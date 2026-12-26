@@ -1,0 +1,66 @@
+import { expect, test } from 'bun:test'
+import * as THREE from 'three'
+import { withTrack } from '../src/agent/moves'
+import type { P3 } from '../src/house/schema'
+import { fitting, fly, poseOf, resolve } from '../src/view/poses'
+import { Moves } from '../src/view/moves'
+import { testHouse } from './house'
+
+const house = testHouse('en')
+const boxAt = ([x, y, z]: P3, size = 1) =>
+  new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(x, z, -y), new THREE.Vector3(size, size, size))
+
+test('a target gets the view that shows it, else the one there is', () => {
+  const viewOf = (target: Parameters<typeof resolve>[1]) => resolve(house, target, 'upper').view
+  expect(viewOf({})).toBe('upper')
+  expect(viewOf({ focus: 'sofa' })).toBe('ground')
+  expect(viewOf({ focus: 'bath' })).toBe('upper')
+  expect(viewOf({ focus: 'apple-tree' })).toBe('outside')
+  expect(viewOf({ focus: 'apple-tree', eyes: 'sofa' })).toBe('ground')
+  expect(viewOf({ focus: 'sofa', view: 'outside' })).toBe('outside')
+})
+
+test('the camera stands where one asks for it, and far enough away', () => {
+  const none = () => null
+  const south = poseOf(house, { view: 'outside', from: 'south' }, 4 / 3, none)
+  const north = poseOf(house, { view: 'outside', from: 'north' }, 4 / 3, none)
+  expect(south.position.z).toBeGreaterThan(south.target.z)
+  expect(north.position.z).toBeLessThan(north.target.z)
+  const above = poseOf(house, { view: 'ground', from: 'above' }, 4 / 3, none)
+  expect(above.position.y - above.target.y).toBeGreaterThan(10)
+  // A narrow picture needs more distance.
+  const narrow = poseOf(house, { view: 'ground', from: 'above' }, 0.5, none)
+  expect(narrow.position.y).toBeGreaterThan(above.position.y)
+  expect(fitting(0.5)).toBeGreaterThan(fitting(1))
+  // Something small isn't looked at from so near that nobody sees where it is.
+  const cup = poseOf(house, { view: 'ground', focus: 'cup' }, 1, () => boxAt([2, 2, 1], 0.1))
+  expect(cup.position.distanceTo(cup.target)).toBeCloseTo(6.5)
+  // On the sofa one sits.
+  const seated = poseOf(house, { view: 'ground', eyes: 'sofa', focus: 'cat' }, 1, () => boxAt([4, 4, 0.5]))
+  expect(seated.position.y).toBeCloseTo(0.15 + 1.15)
+  expect(seated.target.toArray()).toEqual([4, 0.5, -4])
+})
+
+test('a flight goes around the house and arrives', () => {
+  const pose = (x: number) => ({ position: new THREE.Vector3(x, 0, 0), target: new THREE.Vector3() })
+  const flight = { from: pose(-10), to: { ...pose(0), position: new THREE.Vector3(0, 0, 10) }, start: 1000 }
+  const [camera, target] = [new THREE.PerspectiveCamera(), new THREE.Vector3()]
+  expect(fly(flight, 1450, camera, target)).toBe(true)
+  expect(camera.position.distanceTo(target)).toBeCloseTo(10)
+  expect(fly(flight, 1900, camera, target)).toBe(false)
+  expect(camera.position.toArray()).toEqual([0, 0, 10])
+})
+
+test('what is on its way is seen on the floor where it is', () => {
+  const motion = withTrack(house, undefined, 'chair-1', [{ at: [2, 2] }, { at: [3.6, 2] }], 0)
+  const group = new THREE.Group()
+  const moves = new Moves(house, motion, [])
+  moves.time = 100
+  moves.carry(house, 'ground', () => group)
+  expect(group.visible).toBe(true)
+  expect(group.position.x).toBeCloseTo(3.6)
+  expect(group.position.z).toBeCloseTo(-2)
+  moves.carry(house, 'upper', () => group)
+  expect(group.visible).toBe(false)
+  moves.dispose()
+})
