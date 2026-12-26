@@ -80,13 +80,8 @@ function drawn(
   return group
 }
 
-const signs = new Map<string, THREE.SpriteMaterial>()
-
 /** A round sign as electricians draw them; "device" and "sun" are for what is plugged in. */
-function sign(type: string, color = LINE_COLORS.power, pale = false): THREE.SpriteMaterial {
-  const key = `${type} ${color} ${pale}`
-  let found = signs.get(key)
-  if (found) return found
+function sign(type: string, color: string, pale: boolean): THREE.SpriteMaterial {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 96
   const c = canvas.getContext('2d')!
@@ -146,9 +141,8 @@ function sign(type: string, color = LINE_COLORS.power, pale = false): THREE.Spri
   c.stroke()
   const map = new THREE.CanvasTexture(canvas)
   map.colorSpace = THREE.SRGBColorSpace
-  found = new THREE.SpriteMaterial({ map, depthTest: false, sizeAttenuation: false, toneMapped: false })
+  const found = new THREE.SpriteMaterial({ map, depthTest: false, sizeAttenuation: false, toneMapped: false })
   if (pale) found.opacity = PALE
-  signs.set(key, found)
   return found
 }
 
@@ -169,6 +163,8 @@ export class LineLayer extends THREE.Group {
   #signs = new THREE.Group()
   #draft = new THREE.Group()
   #leads = new THREE.Group()
+  /** The signs drawn so far, by what is on them. */
+  #drawn = new Map<string, THREE.SpriteMaterial>()
   #size = 0.05
 
   constructor() {
@@ -218,13 +214,20 @@ export class LineLayer extends THREE.Group {
         const pale = Boolean(paint?.focus && !paint.focus.has(object.id)) && object.type !== 'fusebox'
         this.#sign(
           object.id,
-          sign(object.type, color, pale),
+          this.#look(object.type, color, pale),
           anchorOf(house, object),
           floorElevation(house, object.floor),
         )
       }
       if (paint) this.#devices(house, view, paint)
     }
+  }
+
+  #look(type: string, color = LINE_COLORS.power, pale = false): THREE.SpriteMaterial {
+    const key = `${type} ${color} ${pale}`
+    const known = this.#drawn.get(key) ?? sign(type, color, pale)
+    this.#drawn.set(key, known)
+    return known
   }
 
   #sign(id: string, of: THREE.SpriteMaterial, at: P3, ground: number): void {
@@ -248,7 +251,7 @@ export class LineLayer extends THREE.Group {
       const color = outlet === undefined ? NO_SOCKET : (colors.get(outlet) ?? NO_FUSE)
       const pale = focus !== null && !focus.has(id)
       const middle = middleOf(house, object)
-      this.#sign(id, sign(feeds ? 'sun' : 'device', color, pale), middle, groundOf(object))
+      this.#sign(id, this.#look(feeds ? 'sun' : 'device', color, pale), middle, groundOf(object))
       if (!goal) continue
       // Straight, not along the walls: that is no cable, it only says where.
       const [x, y, z] = anchorOf(house, goal)
@@ -285,8 +288,28 @@ export class LineLayer extends THREE.Group {
 
   /** Signs as large from near and far; `height` of the picture in pixels. */
   face(camera: THREE.PerspectiveCamera, height: number): void {
-    this.#size = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * SIGN) / height
-    for (const one of this.#signs.children) one.scale.setScalar(this.#size)
+    // A page that isn't shown yet has none.
+    if (height) this.size = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * SIGN) / height
+  }
+
+  /** How large the signs are, as `face` finds it. */
+  get size(): number {
+    return this.#size
+  }
+
+  set size(size: number) {
+    this.#size = size
+    for (const one of this.#signs.children) one.scale.setScalar(size)
+  }
+
+  dispose(): void {
+    for (const group of [this.#lines, this.#leads, this.#draft]) this.#clear(group)
+    this.#signs.clear()
+    for (const material of this.#drawn.values()) {
+      material.map?.dispose()
+      material.dispose()
+    }
+    this.#drawn.clear()
   }
 
   /** The end of a line or the line under the pointer. */

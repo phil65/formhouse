@@ -91,6 +91,11 @@ export class Trail extends THREE.Group {
     }
   }
 
+  dispose(): void {
+    this.show(null, [])
+    this.#material.dispose()
+  }
+
   /** Only what is on this floor. */
   on(floor: string | undefined): void {
     for (const child of this.children) child.visible = child.name === floor

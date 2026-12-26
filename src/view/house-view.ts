@@ -53,7 +53,7 @@ export class HouseView implements ViewControl {
   }
 
   current(): ViewTarget {
-    return { ...this.#target }
+    return { ...this.#target, ...(this.stage.seeThrough && { lines: true }) }
   }
 
   /** Nothing can be selected here. */
@@ -63,17 +63,19 @@ export class HouseView implements ViewControl {
 
   /** Goes to a view or a thing. Of the ways of looking (`mode`) it only knows the plan: from above. */
   show(target: ViewTarget): void {
-    const { mode, lines, ...rest } = target
-    if (lines !== undefined) this.stage.seeThrough = lines
+    const { mode, lines = false, ...rest } = target
+    this.stage.seeThrough = lines
     this.#target = resolve(this.stage.house, { ...rest, ...(mode === 'plan' && { from: 'above' }) }, this.#target.view)
     this.stage.show({ view: this.#target.view })
     this.#moveTo(this.stage.pose(this.#target, this.camera.aspect))
     this.onView(this.#target.view)
   }
 
+  /** Empty when the view is gone by then. */
   async capture(target: ViewTarget): Promise<string> {
     // A photo or pattern that was used just now is still loading.
     await this.stage.materials.loaded()
+    if (this.#frame < 0) return ''
     const picture = this.stage.capture(target, { camera: this.camera, view: this.#target.view })
     this.stage.render(this.camera)
     return picture

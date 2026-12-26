@@ -23,6 +23,7 @@ const slot = (id: string, name: Slot['name']) => slotsOf(house, id).find((s) => 
 test('a color keeps the material, a material keeps the color where that makes sense', () => {
   expect(withColor('#aabbcc', '#112233', 'thing')).toBe('#112233')
   expect(withColor('velvet:#aabbcc', '#112233', 'thing')).toBe('velvet:#112233')
+  expect(withColor('snow', '#dce8f5', 'ground')).toBe('snow:#dce8f5')
   expect(withColor('brick', '#112233', 'facade')).toBe('brick:#112233')
   expect(withColor('living-photo', '#112233', 'floor')).toBe('parquet:#112233')
   expect(withMaterial('#aabbcc', 'fabric')).toBe('fabric:#aabbcc')

@@ -128,14 +128,20 @@ export class Stage {
       ...this.#spares,
     )
     this.materials.onLoad = () => this.onChange()
-    // The graphics card was taken away (sleep, a driver update) and is back: three.js uploads everything
-    // again, but the sky's light was drawn on the card and is lost.
-    this.renderer.domElement.addEventListener('webglcontextrestored', () => {
-      this.#skyKey = ''
-      this.#setMood()
-      this.#back()
-      this.onChange()
-    })
+    this.renderer.domElement.addEventListener('webglcontextrestored', this.#restored)
+    this.build(house)
+    this.#back()
+  }
+
+  /**
+   * The graphics card was taken away (sleep, a driver update) and is back: three.js uploads everything again, but the
+   * sky's light was drawn on the card and is lost.
+   */
+  #restored = () => {
+    this.#skyKey = ''
+    this.#setMood()
+    this.#back()
+    this.onChange()
   }
 
   /** Has the card learn beforehand, beside everything else, what it needs once the lamps are on (or off). */
@@ -498,7 +504,7 @@ export class Stage {
     const ratio = renderer.getPixelRatio()
     const size = renderer.getSize(new THREE.Vector2())
     const { visible } = this.marks
-    finishPainting()
+    const signs = this.layer.size
     // Pictures from elsewhere show the house as it is, not something halfway through a door.
     const moves = this.#moves
     if (!seen) this.#pauseMoves()
@@ -526,6 +532,8 @@ export class Stage {
       renderer.setPixelRatio(1)
       renderer.setSize(width, height, false)
       this.layer.face(camera, height)
+      // What this view is built of may be new.
+      finishPainting()
       this.render(camera)
       return renderer.domElement.toDataURL('image/jpeg', quality)
     } finally {
@@ -536,6 +544,8 @@ export class Stage {
       renderer.setPixelRatio(ratio)
       renderer.setSize(size.x, size.y, false)
       this.hazy = this.#hazy
+      this.layer.size = signs
+      this.#trail.visible = true
       this.#back()
     }
   }
@@ -544,6 +554,7 @@ export class Stage {
   #pauseMoves(): void {
     if (!this.#moves) return
     for (const lines of this.#moves.outlines) lines.visible = false
+    this.#trail.visible = false
     this.#moves = null
     this.#placeAll()
   }
@@ -631,14 +642,24 @@ export class Stage {
   }
 
   dispose(): void {
+    this.renderer.domElement.removeEventListener('webglcontextrestored', this.#restored)
     this.#dropMoves()
+    this.#trail.dispose()
+    this.layer.dispose()
+    this.#sun.dispose()
     for (const { group } of this.#objects.values()) discard(group)
     for (const group of this.#structures.values()) discard(group)
+    this.#objects.clear()
+    this.#structures.clear()
+    // Shared by all stages: it would keep hold of this one.
+    FADED.dispose()
     this.#snow?.dispose()
     this.#sky?.dispose()
     this.#environment?.dispose()
     this.materials.dispose()
     this.renderer.dispose()
+    // The card's memory goes at once, also that of textures all stages share.
+    this.renderer.forceContextLoss()
   }
 }
 

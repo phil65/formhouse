@@ -1,4 +1,5 @@
 import { type EditResult, EditError, type FindPiece, applyOps } from './edit.js'
+import type { Keep } from './keep.js'
 import { inOrder } from './plan.js'
 import type { House } from './schema.js'
 import { validateHouse } from './validate.js'
@@ -7,7 +8,7 @@ export interface StoreOptions {
   /** The house as it really is; `restore()` comes back to it. */
   original: House
   /** Where the changed house is kept, usually `localStorage`. */
-  storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+  storage?: Pick<Keep, 'getItem' | 'setItem' | 'removeItem'>
   key?: string
   /** Adds the photos a changed house uses, and takes out those it doesn't use any more. */
   photos?: { fill(house: House, original?: House): House }

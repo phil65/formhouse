@@ -60,6 +60,8 @@ describe('surfaces', () => {
     }
     // The metal, not the CSS color.
     expect(surfaceColor('gold').getHexString()).toBe(FINISHES.gold!.tint.slice(1))
+    // The snow, not the CSS color.
+    expect(surfaceColor('snow').getHexString()).toBe(TEXTURES.snow!.tint.slice(1))
   })
 
   test('canework has holes, in its shadow too', () => {

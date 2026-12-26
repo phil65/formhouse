@@ -35,7 +35,20 @@ try {
     run('node', file)
     run('bun', file)
   }
-  await check('plain.js', load(entries.filter((entry) => !draws(entry))))
+  const plain = entries.filter((entry) => !draws(entry))
+  await check('plain.js', load(plain))
+  // Its types need neither a page nor three.js; psychoscript's own know the fetch of a page or of Node.
+  const tsc = (file, lib) => {
+    const options = `--noEmit --strict --target es2023 --module esnext --moduleResolution bundler --lib ${lib}`
+    run(join(root, 'node_modules/.bin/tsc'), ...options.split(' '), file)
+  }
+  await writeFile(join(folder, 'plain.ts'), plain.map((entry) => `export * from '${entry}'\n`).join(''))
+  try {
+    tsc('plain.ts', 'esnext')
+  } catch ({ stdout }) {
+    const own = stdout.split('\n').filter((line) => !line.startsWith('node_modules/psychoscript/'))
+    assert.deepEqual(own.filter(Boolean), [])
+  }
   for (const [i, code] of (await examples()).entries()) {
     await writeFile(join(folder, `example-${i}.js`), code)
     run('node', `example-${i}.js`)
@@ -48,9 +61,7 @@ try {
   // The types, with the example for a page (psychoscript's own need more than es2023).
   const [, page] = (await readFile(join(root, 'README.md'), 'utf8')).match(/^```ts\n(.*?)^```$/ms)
   await writeFile(join(folder, 'page.ts'), page)
-  const options =
-    '--noEmit --strict --target es2023 --module esnext --moduleResolution bundler --lib esnext,dom,dom.iterable'
-  run(join(root, 'node_modules/.bin/tsc'), ...options.split(' '), 'page.ts')
+  tsc('page.ts', 'esnext,dom,dom.iterable')
   console.log(`ok: ${filename}, ${files.length} files, ${Math.round(size / 1024)} KB, ${entries.join(' ')}`)
 } catch (error) {
   console.error(error.stdout ?? '', error.stderr ?? '')

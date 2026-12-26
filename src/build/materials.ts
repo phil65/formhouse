@@ -206,15 +206,17 @@ export class MaterialLibrary implements Materials {
     for (const { source, texture } of this.#photos.values()) {
       if (texture?.image) this.#ready.set(source.image, texture.image as HTMLImageElement)
     }
+    const ready = this.#ready
     const missing = new Set(Object.values(house.materials).map(({ image }) => image))
     const loading = [...missing]
       .filter((image) => !this.#ready.has(image))
-      .map(async (image) => this.#ready.set(image, await new THREE.ImageLoader().loadAsync(image)))
+      .map(async (image) => ready.set(image, await new THREE.ImageLoader().loadAsync(image)))
     await Promise.race([Promise.allSettled(loading), new Promise((done) => setTimeout(done, most))])
   }
 
   release(): void {
-    this.#ready.clear()
+    // What is still on its way arrives in the old one.
+    this.#ready = new Map()
   }
 
   #arrived(): void {
@@ -277,6 +279,9 @@ export class MaterialLibrary implements Materials {
     this.#room = undefined
     this.#materials.clear()
     this.#photos.clear()
+    this.release()
+    this.onLoad = () => {}
+    for (const done of this.#waiting.splice(0)) done()
   }
 
   #cached<T extends THREE.Material>(key: string, create: () => T): THREE.Material {

@@ -102,9 +102,9 @@ export function cssColor(text: string): string | undefined {
   return CSS_COLORS.has(value) ? value : undefined
 }
 
-/** Whether a surface is nothing but a color. "gold" is the metal, not the CSS color. */
+/** Whether a surface is nothing but a color. "gold" is the metal and "snow" the snow, not the CSS colors. */
 export const isPlainColor = (surface: Surface): boolean =>
-  !Object.hasOwn(FINISHES, surface.trim()) && cssColor(surface) !== undefined
+  !Object.hasOwn(MATERIAL_NAMES, surface.trim()) && cssColor(surface) !== undefined
 
 /** Name and tint of a surface; without a tint the material's own. */
 export function splitSurface(surface: Surface): { name: string; tint: string | undefined } {
