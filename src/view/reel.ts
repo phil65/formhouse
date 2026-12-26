@@ -1,0 +1,613 @@
+/**
+ * A film ready to be shown: a stage of its own with copies of everything in the house, so that nothing that happens in
+ * a film can ever reach the house on view. The copies share shapes and surfaces with it; what a film changes of those
+ * it has for itself.
+ */
+import * as THREE from 'three'
+import type { MaterialLibrary } from '../build/materials.js'
+import { buildObject } from '../build/objects.js'
+import { usuallyOpen } from '../build/openings.js'
+import { buildOne, buildStructure } from '../build/structure.js'
+import { finishPainting } from '../build/textures.js'
+import { buildingTop } from '../house/building.js'
+import { CATALOG, objectSize } from '../house/catalog.js'
+import { clamp, doorBehind, extentOf, hangs, type Rehearsal, SCENE } from '../house/film.js'
+import { entries, find } from '../house/find.js'
+import { placed, restingPose } from '../house/motion.js'
+import { floorElevation } from '../house/plan.js'
+import type { House, HouseObject, Opening, P3, Scene, Wall } from '../house/schema.js'
+import { MAX_LIGHTS } from './stage.js'
+import { alike, Look, NOTHING, twin } from './reel-look.js'
+import { darkness, moodAt, moodBetween, ReelSky } from './reel-sky.js'
+import { Snowfall } from './sky.js'
+
+/** What the house on view lends for the copies. */
+export interface Lender {
+  renderer: THREE.WebGLRenderer
+  materials: MaterialLibrary
+  /** The whole house without its objects. */
+  structure(): THREE.Object3D
+  /** `saw`: what it read from the scene when it was built. */
+  object(id: string): { group: THREE.Object3D; saw: Partial<Scene> } | undefined
+}
+
+/** Where the picture is drawn: `covered` pixels at the left lie under something. */
+export interface Frame {
+  width: number
+  height: number
+  covered: number
+}
+
+/** Steps in which a door swings: each is built once. */
+const SWING = 24
+/** Shadows that only get fainter or wander with the sun are drawn anew so often, in seconds. */
+const SHADOWS = 1 / 15
+/** A narrow picture shows as much from left to right as one of this shape. */
+const NARROW = 1.4
+
+const mix = THREE.MathUtils.lerp
+/** The plan's x, y, z are three's x, -z, y. */
+const there = ([x, y, z]: P3) => new THREE.Vector3(x, z, -y)
+
+interface Piece {
+  id: string
+  /** Moves it; what is in it stands where the house has it. */
+  outer: THREE.Group
+  looks: Map<string, Look>
+  shown: Look[]
+  /** What it is like in this moment, to see whether anything has changed. */
+  state: string
+  floor: string | undefined
+  object?: HouseObject
+  /** The door outside it hangs on. */
+  door?: Piece | undefined
+  opening?: { item: Opening; wall: Wall }
+  /** What an object reads from the scene. */
+  saw: Partial<Scene>
+  build(look: Appearance): THREE.Object3D | undefined
+}
+
+interface Appearance {
+  time: Scene['time']
+  season: Scene['season']
+  on: boolean | null
+  color: string | null
+  open: number
+}
+
+/** Over the whole picture: black, or the end of the shot before. */
+class Veil {
+  #scene = new THREE.Scene()
+  #camera = new THREE.Camera()
+  #material = new THREE.ShaderMaterial({
+    vertexShader: 'varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `varying vec2 at; uniform sampler2D before; uniform float black; uniform float left;
+      void main() { gl_FragColor = black > 0.0 ? vec4(0.0, 0.0, 0.0, black) : vec4(texture2D(before, at).rgb, left); }`,
+    uniforms: { before: { value: null }, black: { value: 0 }, left: { value: 0 } },
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+  })
+  #mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.#material)
+  #before: THREE.FramebufferTexture | undefined
+
+  constructor(private renderer: THREE.WebGLRenderer) {
+    this.#mesh.frustumCulled = false
+    this.#scene.add(this.#mesh)
+  }
+
+  /** Keeps the picture as it is now. */
+  keep(): void {
+    const { x, y } = this.renderer.getDrawingBufferSize(new THREE.Vector2())
+    const { image } = this.#before ?? {}
+    if (image?.width !== x || image.height !== y) {
+      this.#before?.dispose()
+      this.#before = new THREE.FramebufferTexture(x, y)
+      this.#material.uniforms.before!.value = this.#before
+    }
+    this.renderer.copyFramebufferToTexture(this.#before!)
+  }
+
+  draw({ black = 0, left = 0 }: { black?: number; left?: number }): void {
+    this.#material.uniforms.black!.value = black
+    this.#material.uniforms.left!.value = left
+    this.renderer.autoClear = false
+    try {
+      this.renderer.render(this.#scene, this.#camera)
+    } finally {
+      this.renderer.autoClear = true
+    }
+  }
+
+  dispose(): void {
+    this.#before?.dispose()
+    this.#material.dispose()
+    this.#mesh.geometry.dispose()
+  }
+}
+
+export class Reel {
+  #scene = new THREE.Scene()
+  #camera = new THREE.PerspectiveCamera(40, 1, 0.05, 420)
+  #pieces: Piece[] = []
+  #sky: ReelSky
+  #veil: Veil
+  #sun = new THREE.DirectionalLight()
+  #fill = new THREE.HemisphereLight('#ffffff', '#a89f8c')
+  /** Light in the room the camera is in, as for someone who walks there. */
+  #lamp = new THREE.PointLight('#ffe2b8', 0, 14, 1.1)
+  /** As many as the house on view has at most: the card has to learn every other number anew. */
+  #spares = Array.from({ length: MAX_LIGHTS - 1 }, () => new THREE.PointLight('#000000', 0, 0.01))
+  #snow: Snowfall | null = null
+  /** The structure in every season the film needs. */
+  #structures = new Map<string, Map<string, THREE.Object3D>>()
+  /** Surfaces that change with the light: glass, and what mirrors the sky. */
+  #shiny = new Map<THREE.Material, THREE.Material>()
+  /** The middle of a thing's lower side: there it turns and grows. */
+  #bases = new Map<string, THREE.Vector3>()
+  #sunny: boolean
+  #dark = 0
+  #time = Number.NaN
+  #exposure = 1
+  #light = { environment: 1, fill: 1 }
+  #shadowsDue: 'now' | 'soon' | false = 'now'
+  #shadowsAt = 0
+  #built: THREE.Object3D[] = []
+
+  constructor(
+    readonly rehearsal: Rehearsal,
+    private lender: Lender,
+  ) {
+    const { house, changing } = rehearsal
+    this.#sunny = rehearsal.sunAt(0) !== undefined
+    this.#sky = new ReelSky(lender.renderer)
+    this.#veil = new Veil(lender.renderer)
+    this.#sun.castShadow = true
+    this.#sun.shadow.mapSize.set(2048, 2048)
+    this.#sun.shadow.bias = -0.0004
+    this.#sun.shadow.normalBias = 0.03
+    // Only what moves gets new places: a house has thousands of parts.
+    this.#scene.matrixWorldAutoUpdate = false
+    this.#scene.add(this.#sky.dome, this.#sun, this.#sun.target, this.#fill, this.#lamp, ...this.#spares)
+    this.#frameSun()
+    const floors = new Map(entries(house).flatMap((one) => ('floor' in one ? [[one.id, one.floor.id]] : [])))
+    const { scene } = house
+    const seasons = (changing.get(SCENE)?.get('season') ?? [])
+      .flatMap(({ steps }) => steps.map(({ value }) => value as Scene['season'] | null))
+      .filter((one) => one !== null)
+    for (const [id, node] of this.#structure(scene.season)) {
+      const found = find(house, id)
+      const opening = found?.kind === 'opening' ? { item: found.item, wall: found.wall } : undefined
+      this.#add({
+        id,
+        floor: floors.get(id),
+        saw: seasons.some((one) => !alike(node, this.#structure(one).get(id))) ? { season: scene.season } : {},
+        ...(opening && { opening }),
+        build: ({ season, open }) => {
+          if (!opening || open === usuallyOpen(opening.wall, opening.item))
+            return this.#structure(season).get(id) ?? node
+          const own = buildOne(withDoor(house, id, open, season), id, lender.materials)
+          if (own) this.#built.push(own)
+          return own && twin(own, this.#surface)
+        },
+      })
+    }
+    for (const object of house.objects) {
+      const lent = lender.object(object.id)
+      if (!lent) continue
+      this.#add({
+        id: object.id,
+        floor: object.floor,
+        object,
+        door: this.#pieces.find((one) => one.id === doorBehind(house, object)),
+        saw: lent.saw,
+        build: ({ time, season, on, color }) => {
+          const same =
+            on === (object.on ?? null) &&
+            color === null &&
+            (!('time' in lent.saw) || time === house.scene.time) &&
+            (!('season' in lent.saw) || season === house.scene.season)
+          let group = lent.group
+          if (!same) {
+            const next = { ...object, ...(on !== null && { on }), ...(color !== null && { surface: color }) }
+            group = buildObject(next, lender.materials, { ...house.scene, time, season })
+            this.#built.push(group)
+          }
+          const root = twin(group, this.#surface)
+          const { at, z } = restingPose(house, object)
+          const floor = hangs(object.type) && house.floors.find((f) => f.id === object.floor)
+          const top = floor
+            ? floorElevation(house, floor.id) + floor.height + (CATALOG[object.type]?.lift ?? 0) - (object.lift ?? 0)
+            : z
+          root.position.copy(there([...at, top]))
+          root.rotation.set(0, THREE.MathUtils.degToRad(object.rotation), 0)
+          root.scale.set(1, 1, 1)
+          return root
+        },
+      })
+    }
+    if (house.scene.snowfall || changing.get(SCENE)?.has('snow')) {
+      this.#snow = new Snowfall(new THREE.Box3(new THREE.Vector3(), new THREE.Vector3(36, 18, 36)), 11_000)
+      this.#scene.add(this.#snow.points)
+    }
+  }
+
+  #add(piece: Omit<Piece, 'outer' | 'looks' | 'shown' | 'state'>): void {
+    const outer = new THREE.Group()
+    outer.matrixAutoUpdate = false
+    this.#scene.add(outer)
+    this.#pieces.push({ ...piece, outer, looks: new Map(), shown: [], state: '' })
+  }
+
+  /** A film with a sun that moves has glass and mirrors of its own. */
+  #surface = (material: THREE.Material): THREE.Material => {
+    if (!this.#sunny || !(material instanceof THREE.MeshStandardMaterial) || !material.envMap) return material
+    const { materials } = this.lender
+    const source = material === materials.glass(true) ? materials.glass(false) : material
+    let own = this.#shiny.get(source)
+    if (!own) this.#shiny.set(source, (own = source.clone()))
+    return own
+  }
+
+  #structure(season: Scene['season']): Map<string, THREE.Object3D> {
+    let nodes = this.#structures.get(season)
+    if (nodes) return nodes
+    const { house } = this.rehearsal
+    let whole: THREE.Object3D
+    if (season === house.scene.season) whole = this.lender.structure()
+    else {
+      whole = buildStructure({ ...house, scene: { ...house.scene, season } }, 'outside', this.lender.materials)
+      this.#built.push(whole)
+    }
+    nodes = new Map()
+    const add = (id: string, node: THREE.Object3D) => {
+      const group = nodes!.get(id) ?? new THREE.Group()
+      nodes!.set(id, group.add(twin(node, this.#surface)))
+    }
+    for (const [i, child] of whole.children.entries()) {
+      if (child.userData.id === undefined) add(`part-${i}`, child)
+      child.traverse((node) => {
+        if (node.userData.id !== undefined) add(String(node.userData.id), node)
+      })
+    }
+    this.#structures.set(season, nodes)
+    return nodes
+  }
+
+  #frameSun(): void {
+    const { house } = this.rehearsal
+    const [w, s, e, n] = house.scene.plot
+    const tall = house.building ? buildingTop(house) : 0
+    const radius = Math.hypot(e - w, n - s, tall) / 2 + 1 + tall / 2
+    this.#sun.target.position.set((w + e) / 2, 0, -(s + n) / 2)
+    const { camera } = this.#sun.shadow
+    camera.left = camera.bottom = -radius
+    camera.right = camera.top = radius
+    camera.near = 0.5
+    camera.far = radius * 4
+    camera.updateProjectionMatrix()
+    this.#scene.fog = new THREE.Fog('#ffffff', radius * 2.5, radius * 9)
+  }
+
+  /** Has the card learn what this film needs, so that it doesn't stop for it halfway. */
+  prepare(): void {
+    const { seconds } = this.rehearsal
+    // Every look anything has during the film is built now.
+    for (let time = 0; time <= seconds; time += 0.25) this.#set(time)
+    // Surfaces nobody has seen yet would be painted bit by bit.
+    finishPainting()
+    const changing = this.#pieces.flatMap(({ id, looks }) =>
+      looks.size > 1 || this.rehearsal.changing.get(id)?.has('opacity') ? [...looks.values()] : [],
+    )
+    // Only a picture has the card really get everything ready; of that a dot is enough.
+    const { renderer } = this.lender
+    renderer.setScissorTest(true)
+    renderer.setScissor(0, 0, 1, 1)
+    this.#aim(0, 0, { width: 16, height: 9, covered: 0 })
+    try {
+      for (const share of changing.length ? [1, 0.5] : [1]) {
+        for (const look of changing) look.show(share)
+        for (const { outer } of this.#pieces) outer.updateMatrixWorld(true)
+        renderer.compile(this.#scene, this.#camera)
+        renderer.shadowMap.needsUpdate = true
+        renderer.render(this.#scene, this.#camera)
+      }
+    } finally {
+      renderer.setScissorTest(false)
+    }
+    for (const piece of this.#pieces) {
+      for (const look of piece.looks.values()) look.show(piece.shown.includes(look) ? 1 : 0)
+      piece.state = ''
+    }
+    this.#shadowsDue = 'now'
+    this.#time = Number.NaN
+  }
+
+  /** Draws the picture of a second; `only` this shot, without what lies over its beginning and its end. */
+  draw(time: number, frame: Frame, only?: number): void {
+    const { renderer } = this.lender
+    const { shot, before, black } =
+      only === undefined ? this.rehearsal.viewAt(time) : { shot: only, before: undefined, black: 0 }
+    const exposure = renderer.toneMappingExposure
+    this.#set(time)
+    renderer.toneMappingExposure = this.#exposure
+    if (this.#shadowsDue === 'now' || (this.#shadowsDue && Math.abs(time - this.#shadowsAt) >= SHADOWS)) {
+      renderer.shadowMap.needsUpdate = true
+      this.#shadowsDue = false
+      this.#shadowsAt = time
+    }
+    try {
+      if (before) {
+        this.#aim(before.shot, time, frame)
+        renderer.render(this.#scene, this.#camera)
+        this.#veil.keep()
+      }
+      this.#aim(shot, time, frame)
+      renderer.render(this.#scene, this.#camera)
+      if (before) this.#veil.draw({ left: before.left })
+      if (black > 0) this.#veil.draw({ black })
+    } finally {
+      renderer.toneMappingExposure = exposure
+    }
+  }
+
+  /** Everything as it is at this second. */
+  #set(time: number): void {
+    if (time === this.#time) return
+    const passed = Math.min(0.1, Math.abs(time - this.#time) || 0)
+    this.#time = time
+    this.#setLight(time)
+    for (const piece of this.#pieces) this.#setPiece(piece, time)
+    this.#snow?.step(passed, time)
+  }
+
+  #setLight(time: number): void {
+    const { house, between, sunAt } = this.rehearsal
+    const { scene } = house
+    const sun = sunAt(time)
+    const season = between(SCENE, 'season', time)
+    const m = sun
+      ? moodAt(scene, sun)
+      : moodBetween(scene, season?.a ?? scene.season, season?.b ?? scene.season, season?.k ?? 0)
+    const night = 'night' in m ? (m as { night: number }).night : m.stars ? 1 : 0
+    this.#scene.environment = this.#sky.show(m, night, time)
+    this.#light = { environment: m.environment, fill: m.fill }
+    this.#exposure = m.exposure
+    this.#fill.color.set(m.sky[1])
+    this.#scene.fog!.color.set(m.sky[2])
+    this.#sun.color.set(m.sun.color)
+    this.#sun.intensity = m.sun.intensity
+    const from = new THREE.Vector3(...m.sun.from)
+      .normalize()
+      .multiplyScalar(this.#sun.shadow.camera.far / 2)
+      .add(this.#sun.target.position)
+    if (from.distanceTo(this.#sun.position) > 1e-3) this.#shadowsDue ||= 'soon'
+    this.#sun.position.copy(from)
+    this.#sun.updateMatrixWorld()
+    this.#sun.target.updateMatrixWorld()
+    this.#dark = sun ? darkness(sun) : 0
+    for (const [source, own] of this.#shiny as Map<THREE.MeshStandardMaterial, THREE.MeshStandardMaterial>) {
+      own.envMapIntensity = mix(1, 0.3, this.#dark)
+      const { materials } = this.lender
+      if (source !== materials.glass(false)) continue
+      const lit = materials.glass(true) as THREE.MeshStandardMaterial
+      own.color.lerpColors(source.color, lit.color, this.#dark)
+      own.metalness = mix(source.metalness, lit.metalness, this.#dark)
+      own.opacity = mix(source.opacity, lit.opacity, this.#dark)
+      own.emissive.copy(lit.emissive)
+      own.emissiveIntensity = lit.emissiveIntensity * this.#dark
+    }
+  }
+
+  /** The two ways a thing looks between which it is, and how far it has got from the one to the other. */
+  #appearance(piece: Piece, time: number): { a: Appearance; b: Appearance; k: number } {
+    const { house, between } = this.rehearsal
+    const { scene } = house
+    const { object, opening, saw } = piece
+    let far = 0
+    const both = <T>(now: { a: T | null; b: T | null; k: number } | undefined, usual: T): [T, T] => {
+      if (!now) return [usual, usual]
+      const [a, b] = [now.a ?? usual, now.b ?? usual]
+      const k = clamp(now.k)
+      if (a === b || k === 0) return [a, a]
+      if (k === 1) return [b, b]
+      far = Math.max(far, k)
+      return [a, b]
+    }
+    const season = 'season' in saw ? both(between(SCENE, 'season', time), scene.season) : [scene.season, scene.season]
+    const lit =
+      this.#sunny && 'time' in saw
+        ? both<Scene['time']>({ a: 'day', b: 'evening', k: this.#dark }, 'day')
+        : [scene.time, scene.time]
+    const on = object ? both<boolean | null>(between(piece.id, 'on', time), object.on ?? null) : [null, null]
+    const color = object ? both<string | null>(between(piece.id, 'color', time), null) : [null, null]
+    let open: [number, number] = [0, 0]
+    if (opening) {
+      const usual = usuallyOpen(opening.wall, opening.item)
+      const now = between(piece.id, 'open', time)
+      const wide = now ? clamp(mix(now.a ?? usual, now.b ?? usual, now.k)) : usual
+      // The garage door is up or down; the others swing.
+      if (opening.item.type === 'garage') open = both({ a: 0, b: 1, k: wide }, 0)
+      else if (now && wide !== usual) open = [Math.round(wide * SWING) / SWING, Math.round(wide * SWING) / SWING]
+      else open = [usual, usual]
+    }
+    const one = (i: 0 | 1): Appearance => ({
+      season: season[i]!,
+      time: lit[i]!,
+      on: on[i]!,
+      color: color[i]!,
+      open: open[i],
+    })
+    return { a: one(0), b: one(1), k: far }
+  }
+
+  #setPiece(piece: Piece, time: number): void {
+    const { id, object, outer } = piece
+    const { house, film, number, onWay, shifted, pivotOf } = this.rehearsal
+    // What hangs on a door outside goes away with it when it opens.
+    const { door } = piece
+    const opacity =
+      clamp(number(id, 'opacity', time, 1)) * (door ? clamp(1 - this.#appearance(door, time).a.open * 6) : 1)
+    const { a, b, k } = this.#appearance(piece, time)
+    const [by, turn, scale] = [shifted(id, time), number(id, 'turn', time, 0), number(id, 'scale', time, 1)]
+    const way = film.ways.length ? onWay(id, time) : undefined
+    const state = JSON.stringify([opacity, a, b, k, by, turn, scale, way, k || opacity < 1 ? this.#dark : 0])
+    if (state === piece.state) return
+    piece.state = state
+    this.#shadowsDue ||= 'soon'
+
+    // Snow and an open door lie outside of what is beneath: they are laid over it, not the other way round.
+    const turned = k > 0 && ((b.season !== a.season && a.season === 'winter') || b.open > a.open)
+    const [under, over] = turned ? [b, a] : [a, b]
+    const share = turned ? 1 - k : k
+    const looks = [
+      { look: this.#look(piece, under), share: opacity },
+      ...(k > 0 ? [{ look: this.#look(piece, over), share: opacity * share }] : []),
+    ]
+    for (const old of piece.shown) if (!looks.some(({ look }) => look === old)) old.show(0)
+    for (const { look, share } of looks) look.show(share)
+    // A lamp that goes on gets brighter while the dark one is still there beneath it.
+    if (looks[1]) looks[0]!.look.share = opacity * (1 - share)
+    piece.shown = looks.map(({ look }) => look)
+
+    const old = outer.matrix.clone()
+    outer.matrix.identity()
+    if (way && object) {
+      const { axes, origin } = placed(objectSize(object), way)
+      const [x, y, z] = axes.map(there) as [THREE.Vector3, THREE.Vector3, THREE.Vector3]
+      const [root] = piece.shown
+      root!.root.updateMatrix()
+      outer.matrix
+        .makeBasis(x, z, y.negate())
+        .setPosition(there(origin as P3))
+        .multiply(root!.root.matrix.clone().invert())
+    } else if (by.some(Boolean) || turn || scale !== 1) {
+      const pivot = pivotOf(id, time)
+      let base = this.#bases.get(pivot)
+      if (!base) {
+        const { middle, size } = extentOf(house, pivot) ?? { middle: [0, 0, 0] as P3, size: [0, 0, 0] as P3 }
+        base = there([middle[0], middle[1], middle[2] - size[2] / 2])
+        this.#bases.set(pivot, base)
+      }
+      outer.matrix
+        .makeTranslation(base.clone().add(there(by)))
+        .multiply(new THREE.Matrix4().makeRotationY(THREE.MathUtils.degToRad(turn)))
+        .scale(new THREE.Vector3().setScalar(Math.max(scale, 1e-3)))
+        .multiply(new THREE.Matrix4().makeTranslation(base.clone().negate()))
+    }
+    outer.updateMatrixWorld(true)
+    if (!outer.matrix.equals(old)) this.#shadowsDue = 'now'
+  }
+
+  #look(piece: Piece, appearance: Appearance): Look {
+    const key = JSON.stringify(appearance)
+    let look = piece.looks.get(key)
+    if (!look) {
+      look = new Look(piece.build(appearance) ?? new THREE.Group())
+      look.show(0)
+      piece.looks.set(key, look)
+      piece.outer.add(look.root)
+    }
+    return look
+  }
+
+  /** The camera of a shot, and the light where it is. */
+  #aim(shot: number, time: number, { width, height, covered }: Frame): void {
+    const { at, yaw, pitch, fov, roll } = this.rehearsal.eyeAt(shot, time)
+    const { inside, light, floors } = this.rehearsal.indoorsAt(shot, time)
+    const camera = this.#camera
+    const free = Math.max(1, width - covered)
+    const tall = Math.tan(THREE.MathUtils.degToRad(fov / 2)) * Math.max(1, (NARROW * height) / free)
+    camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(tall))
+    camera.setViewOffset(free, height, free - width, 0, width, height)
+    camera.position.copy(there(at))
+    camera.rotation.set(pitch, -yaw, -THREE.MathUtils.degToRad(roll), 'YXZ')
+    camera.updateMatrixWorld()
+    this.#sky.dome.position.copy(camera.position)
+    this.#sky.dome.updateMatrixWorld()
+
+    this.#scene.environmentIntensity = this.#light.environment * mix(1, 0.55, inside)
+    this.#fill.intensity = this.#light.fill * mix(1, 0.45, inside)
+    this.#lamp.intensity = 4 * inside
+    this.#lamp.position.copy(there(light))
+    this.#lamp.updateMatrixWorld()
+    if (this.#snow) {
+      const falling = this.rehearsal.number(SCENE, 'snow', time, this.rehearsal.house.scene.snowfall ? 1 : 0)
+      const opacity = 0.9 * clamp(falling) * (1 - inside)
+      this.#snow.points.visible = opacity > NOTHING
+      this.#snow.follow(camera.position)
+      ;(this.#snow.points.material as THREE.PointsMaterial).opacity = opacity
+    }
+    this.#setLamps(camera.position, inside, floors, time)
+  }
+
+  /** The nearest lamps shine: those of the floor the camera is on, or that one looks into from above. */
+  #setLamps(from: THREE.Vector3, inside: number, floors: Map<string, number>, time: number): void {
+    const open = new Map(
+      this.rehearsal.house.floors.map((floor, i) => [
+        floor.id,
+        Math.max(floors.get(floor.id) ?? 0, (1 - inside) * (1 - this.#cover(i, time))),
+      ]),
+    )
+    const at = new THREE.Vector3()
+    const lamps = this.#pieces.flatMap((piece) => {
+      const share = piece.floor ? (open.get(piece.floor) ?? 0) : 1 - inside
+      return piece.shown.flatMap((look) =>
+        look.lights.flatMap(({ light, strength }) => {
+          light.visible = false
+          const intensity = strength * share * look.share
+          return look.root.visible && intensity > 0.01
+            ? [{ light, intensity, far: light.getWorldPosition(at).distanceTo(from) }]
+            : []
+        }),
+      )
+    })
+    lamps.sort((a, b) => a.far - b.far)
+    const [most, limit] = [MAX_LIGHTS - 1, lamps[MAX_LIGHTS - 1]?.far ?? Infinity]
+    for (const { light, intensity, far } of lamps.slice(0, most)) {
+      light.visible = true
+      // The one whose place another takes is dark by then.
+      light.intensity = intensity * clamp(limit - far)
+    }
+    for (const [i, spare] of this.#spares.entries()) spare.visible = i < most - lamps.length
+  }
+
+  /** How much of what lies over a floor is there: the floor above, or the roof. */
+  #cover(floor: number, time: number): number {
+    const { house, number } = this.rehearsal
+    const above = house.floors[floor + 1]?.rooms.length ? house.floors[floor + 1]!.rooms : house.roofs
+    if (!above.length) return 1
+    return Math.max(...above.map(({ id }) => clamp(number(id, 'opacity', time, 1))))
+  }
+
+  dispose(): void {
+    for (const { looks } of this.#pieces) for (const look of looks.values()) look.dispose()
+    for (const root of this.#built) {
+      root.traverse((node) => {
+        if (node instanceof THREE.Mesh || node instanceof THREE.Line) node.geometry.dispose()
+        if (node instanceof THREE.InstancedMesh) node.dispose()
+      })
+    }
+    for (const own of this.#shiny.values()) own.dispose()
+    this.#snow?.dispose()
+    this.#sun.dispose()
+    this.#sky.dispose()
+    this.#veil.dispose()
+  }
+}
+
+/** The house with one door open so far, in another season. */
+function withDoor(house: House, id: string, open: number, season: Scene['season']): House {
+  const floors = house.floors.map((floor) => ({
+    ...floor,
+    walls: floor.walls.map((wall) =>
+      wall.openings.some((o) => o.id === id)
+        ? {
+            ...wall,
+            openings: wall.openings.map((o) => (o.id === id ? { ...o, open: open as unknown as boolean } : o)),
+          }
+        : wall,
+    ),
+  }))
+  return { ...house, floors, scene: { ...house.scene, season } }
+}

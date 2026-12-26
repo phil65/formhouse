@@ -1,0 +1,138 @@
+/** Copies of what stands in the house, and how they fade without touching the surfaces they share with it. */
+import * as THREE from 'three'
+
+/** Fainter than this is nothing. */
+export const NOTHING = 0.004
+
+/** For the shapes of what fades: so that only its outside is seen through, not everything within. */
+const SHAPES = new Map<string, THREE.Material>()
+function shape(side: THREE.Side, many: boolean): THREE.Material {
+  // The card wants a surface for one thing or for many alike ones, not now this and now that.
+  const key = `${side} ${many}`
+  let material = SHAPES.get(key)
+  if (!material) {
+    material = new THREE.MeshBasicMaterial({
+      colorWrite: false,
+      transparent: true,
+      side,
+      polygonOffset: true,
+      polygonOffsetFactor: 0.5,
+      polygonOffsetUnits: 1,
+    })
+    SHAPES.set(key, material)
+  }
+  return material
+}
+
+const isMesh = (node: THREE.Object3D): node is THREE.Mesh<THREE.BufferGeometry, THREE.Material> =>
+  node instanceof THREE.Mesh
+
+function sameShape(mesh: THREE.Mesh, material: THREE.Material): THREE.Mesh {
+  if (!(mesh instanceof THREE.InstancedMesh)) return new THREE.Mesh(mesh.geometry, material)
+  const twin = new THREE.InstancedMesh(mesh.geometry, material, 0)
+  twin.count = mesh.count
+  twin.instanceMatrix = mesh.instanceMatrix
+  twin.instanceColor = mesh.instanceColor
+  twin.boundingSphere = mesh.boundingSphere
+  return twin
+}
+
+/** The same thing once more, with the same shapes and surfaces. */
+export function twin(node: THREE.Object3D, surface: (material: THREE.Material) => THREE.Material): THREE.Object3D {
+  let copy: THREE.Object3D
+  if (isMesh(node)) {
+    // Pale where one looks at what is in the walls: a film shows it as it is.
+    const { material, castShadow } = (node.userData.solid ?? node) as typeof node
+    copy = sameShape(node, surface(material))
+    copy.castShadow = castShadow
+    copy.receiveShadow = node.receiveShadow
+    copy.renderOrder = node.renderOrder
+  } else if (node instanceof THREE.Light) copy = node.clone(false)
+  else if (node.type === 'Group' || node.type === 'Object3D') copy = new THREE.Group()
+  else copy = node.clone(false)
+  copy.position.copy(node.position)
+  copy.quaternion.copy(node.quaternion)
+  copy.scale.copy(node.scale)
+  copy.visible = true
+  // What has a name of its own is a thing by itself: the chimney on the roof.
+  for (const child of node.children) if (child.userData.id === undefined) copy.add(twin(child, surface))
+  return copy
+}
+
+/** Whether two seasons make no difference to a part of the house: most walls inside. */
+export function alike(a: THREE.Object3D, b: THREE.Object3D | undefined): boolean {
+  if (!b || a.children.length !== b.children.length) return false
+  if (isMesh(a) && isMesh(b)) {
+    if (a.material !== b.material) return false
+    const [p, q] = [a, b].map((one) => one.geometry.getAttribute('position').array)
+    if (p!.length !== q!.length || p!.some((value, i) => value !== q![i])) return false
+  }
+  return a.children.every((child, i) => alike(child, b.children[i]))
+}
+
+/** One way a thing can look: a lamp that is on, a door that stands half open, a hedge in winter. */
+export class Look {
+  readonly lights: { light: THREE.PointLight; strength: number }[] = []
+  #meshes: { mesh: THREE.Mesh; solid: THREE.Material; casts: boolean; faint?: THREE.Material; shape?: THREE.Mesh }[] =
+    []
+  #shadows = [false, true].map(() => new THREE.MeshDepthMaterial({ alphaHash: true }))
+  /** How much of it is there; its lamps shine by it. */
+  share = 1
+
+  constructor(readonly root: THREE.Object3D) {
+    root.traverse((node) => {
+      if (isMesh(node)) this.#meshes.push({ mesh: node, solid: node.material, casts: node.castShadow })
+      else if (node instanceof THREE.PointLight) {
+        this.lights.push({ light: node, strength: node.intensity })
+        node.visible = false
+      }
+    })
+  }
+
+  show(opacity: number): void {
+    this.share = opacity
+    this.root.visible = opacity > NOTHING
+    if (!this.root.visible) return
+    const solid = opacity > 1 - NOTHING
+    for (const shadow of this.#shadows) shadow.opacity = opacity
+    for (const one of this.#meshes) {
+      const { mesh, casts } = one
+      if (solid) {
+        mesh.material = one.solid
+        mesh.castShadow = casts
+        mesh.renderOrder = 0
+        delete (mesh as Partial<THREE.Mesh>).customDepthMaterial
+        one.shape?.removeFromParent()
+        continue
+      }
+      const faint = (one.faint ??= fading(one.solid))
+      faint.opacity = one.solid.opacity * opacity
+      if (faint instanceof THREE.MeshStandardMaterial && one.solid instanceof THREE.MeshStandardMaterial)
+        faint.envMapIntensity = one.solid.envMapIntensity
+      mesh.material = faint
+      if (casts) mesh.customDepthMaterial = this.#shadows[Number(mesh instanceof THREE.InstancedMesh)]!
+      // What is there more comes first: the rest is laid over it. Glass and snow come after all of them.
+      const order = -4 - 2 * Math.round(100 * opacity)
+      mesh.renderOrder = one.solid.transparent ? 0 : order + 1
+      if (one.solid.transparent || one.solid.alphaTest) continue
+      one.shape ??= sameShape(mesh, shape(one.solid.side, mesh instanceof THREE.InstancedMesh))
+      one.shape.renderOrder = order
+      if (!one.shape.parent) mesh.add(one.shape)
+    }
+  }
+
+  dispose(): void {
+    for (const shadow of this.#shadows) shadow.dispose()
+    for (const { faint } of this.#meshes) faint?.dispose()
+  }
+}
+
+function fading(material: THREE.Material): THREE.Material {
+  const faint = material.clone()
+  faint.transparent = true
+  // From behind first and then from the front costs a new look at the surface every time.
+  faint.forceSinglePass = true
+  // Leaves are cut out of pictures.
+  faint.depthWrite = Boolean(material.alphaTest) && material.depthWrite
+  return faint
+}

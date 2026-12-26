@@ -1,0 +1,215 @@
+import { expect, test } from 'bun:test'
+import * as THREE from 'three'
+import { readFilm } from '../src/agent/films'
+import { MaterialLibrary } from '../src/build/materials'
+import { buildObject } from '../src/build/objects'
+import { buildStructure } from '../src/build/structure'
+import { rehearse } from '../src/house/film'
+import type { Scene } from '../src/house/schema'
+import { Reel } from '../src/view/reel'
+import { testHouse } from './house'
+
+/** Everything of the house on view that a film could change by mistake. */
+function snapshot(roots: THREE.Object3D[], materials: MaterialLibrary): string {
+  const lines: unknown[] = []
+  const seen = new Set<THREE.Material>([materials.glass(true), materials.glass(false)])
+  for (const root of roots) {
+    root.updateMatrixWorld(true)
+    root.traverse((node) => {
+      const mesh = node as THREE.Mesh<THREE.BufferGeometry, THREE.Material>
+      if (mesh.isMesh) seen.add(mesh.material)
+      lines.push([
+        node.uuid,
+        node.visible,
+        node.matrixWorld.elements,
+        node.children.length,
+        node.castShadow,
+        node.renderOrder,
+        node.customDepthMaterial?.uuid,
+        mesh.isMesh && [mesh.material.uuid, mesh.geometry.uuid, mesh.geometry.attributes.position!.count],
+        node instanceof THREE.Light && node.intensity,
+      ])
+    })
+  }
+  for (const material of seen) {
+    const { uuid, opacity, transparent, depthWrite, side, version } = material
+    const { envMapIntensity, emissiveIntensity, color, metalness } = material as THREE.MeshStandardMaterial
+    lines.push([
+      uuid,
+      opacity,
+      transparent,
+      depthWrite,
+      side,
+      version,
+      envMapIntensity,
+      emissiveIntensity,
+      color,
+      metalness,
+    ])
+  }
+  return JSON.stringify(lines)
+}
+
+/** A renderer that draws nothing, but remembers what it was asked to. */
+function screen() {
+  const drawn: THREE.Object3D[] = []
+  const renderer = {
+    toneMappingExposure: 0.8,
+    autoClear: true,
+    shadowMap: { needsUpdate: false },
+    toneMapping: THREE.ACESFilmicToneMapping,
+    xr: { enabled: false },
+    render: (scene: THREE.Object3D) => void drawn.push(scene),
+    compile: () => {},
+    copyFramebufferToTexture: () => {},
+    getDrawingBufferSize: (size: THREE.Vector2) => size.set(160, 90),
+    getRenderTarget: () => null,
+    getActiveCubeFace: () => 0,
+    getActiveMipmapLevel: () => 0,
+    setRenderTarget: () => {},
+    getClearColor: () => new THREE.Color(),
+    getClearAlpha: () => 1,
+    coordinateSystem: THREE.WebGLCoordinateSystem,
+    clear: () => {},
+    setScissorTest: () => {},
+    setScissor: () => {},
+    capabilities: { reversedDepthBuffer: false },
+    state: { buffers: { depth: { getReversed: () => false } } },
+  }
+  return { renderer: renderer as unknown as THREE.WebGLRenderer, state: renderer, drawn }
+}
+
+const house = testHouse('en')
+/** Painting its surfaces takes a while. */
+const materials = new MaterialLibrary(house)
+
+function stage() {
+  const structure = buildStructure(house, 'outside', materials)
+  const objects = new Map(
+    house.objects.map((o) => [
+      o.id,
+      { group: buildObject(o, materials, house.scene), saw: { season: 'winter', time: 'day' } as Partial<Scene> },
+    ]),
+  )
+  const { renderer, state, drawn } = screen()
+  const disposed: string[] = []
+  const roots = [structure, ...[...objects.values()].map(({ group }) => group)]
+  for (const root of roots) {
+    root.traverse((node) => {
+      if (node instanceof THREE.Mesh) node.geometry.addEventListener('dispose', () => disposed.push(node.uuid))
+    })
+  }
+  const reel = (shots: unknown, options?: unknown) =>
+    new Reel(rehearse(house, readFilm(house, shots, options)), {
+      renderer,
+      materials,
+      structure: () => structure,
+      object: (id) => objects.get(id),
+    })
+  return { reel, state, drawn, disposed, look: () => snapshot(roots, materials) }
+}
+
+const FRAME = { width: 160, height: 90, covered: 0 }
+const wild = [
+  [
+    [
+      { focus: 'house', from: 'south-west' },
+      { orbit: 90, seconds: 6 },
+    ],
+    {
+      blend: 1,
+      keys: [
+        { at: [4, 2, 1.7], look: 'sofa' },
+        { at: [3, 2, 1.7], seconds: 4 },
+      ],
+    },
+  ],
+  {
+    out: 1,
+    things: [
+      { what: 'house', from: { opacity: 0, up: 3 }, stagger: 0.02 },
+      { what: 'sofa', shot: 2, to: { color: 'red', scale: 0.5, turn: 90 } },
+      { what: 'living-door', shot: 2, keys: [{ open: 0 }, { open: 1, seconds: 2 }] },
+      { what: 'garage-door', shot: 1, to: { open: 1 } },
+      { what: 'living-lamp', shot: 2, to: { on: true } },
+      {
+        what: 'scene',
+        keys: [
+          { sun: { month: 6, hour: 12 }, season: 'summer' },
+          { season: 'winter', sun: { month: 12, hour: 16 }, seconds: 8 },
+        ],
+      },
+    ],
+  },
+] as const
+
+test('whatever happens in a film, the house on view is untouched: played, broken off, or failing halfway', () => {
+  const { reel, state, disposed, look } = stage()
+  const before = look()
+  const told = JSON.stringify(house)
+
+  const whole = reel(...wild)
+  whole.prepare()
+  for (let time = 0; time <= whole.rehearsal.seconds; time += 0.6) whole.draw(time, FRAME)
+  expect(look()).toBe(before)
+  whole.dispose()
+  expect(look()).toBe(before)
+  expect(disposed).toEqual([])
+
+  const broken = reel(...wild)
+  broken.draw(2.3, FRAME)
+  expect(look()).toBe(before)
+  const { render } = state
+  state.render = () => {
+    throw new Error('the card is gone')
+  }
+  expect(() => broken.draw(2.4, FRAME)).toThrow('the card is gone')
+  state.render = render
+  broken.dispose()
+  expect(look()).toBe(before)
+  expect(disposed).toEqual([])
+  expect(state.toneMappingExposure).toBe(0.8)
+  expect(state.autoClear).toBe(true)
+  expect(JSON.stringify(house)).toBe(told)
+})
+
+test('what fades is see-through only while it fades, and there are always as many lights', () => {
+  const { reel, drawn } = stage()
+  const film = reel(
+    [
+      [
+        { at: [4, 2, 1.7], look: 'fireplace' },
+        { at: [3.6, 3, 1.7], seconds: 6 },
+      ],
+    ],
+    {
+      things: [
+        { what: 'sofa', keys: [{ opacity: 1 }, { opacity: 0.4, seconds: 2 }, { opacity: 1, seconds: 2 }] },
+        { what: 'cat', start: 1, seconds: 1, to: { opacity: 0 } },
+      ],
+    },
+  )
+  const at = (time: number) => {
+    film.draw(time, FRAME)
+    const faint: number[] = []
+    let [lights, solid] = [0, 0]
+    drawn.at(-1)!.traverseVisible((node) => {
+      if (node instanceof THREE.PointLight) lights++
+      const { material } = node as THREE.Mesh<THREE.BufferGeometry, THREE.Material>
+      if (!material || material.colorWrite === false) return
+      if (material.transparent && node.customDepthMaterial) faint.push(material.opacity)
+      else solid++
+    })
+    expect(lights).toBe(6)
+    return { faint: [...new Set(faint.map((one) => Math.round(one * 100) / 100))].sort(), solid }
+  }
+  const start = at(0)
+  expect(start.faint).toEqual([])
+  expect(at(1).faint).toHaveLength(1)
+  expect(at(2).faint).toEqual([0.4])
+  const end = at(5)
+  expect(end.faint).toEqual([])
+  // Without the cat.
+  expect(end.solid).toBeLessThan(start.solid)
+  expect(at(0)).toEqual(start)
+})

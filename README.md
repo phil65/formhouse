@@ -22,7 +22,7 @@ npm install formhouse three
 
 | Entry | What is in it | Needs |
 | --- | --- | --- |
-| `formhouse` | format, checks, edits, undo, places, stairs, plans, cables, circuits, ways | nothing |
+| `formhouse` | format, checks, edits, undo, places, stairs, plans, cables, circuits, ways, films | nothing |
 | `formhouse/agent` | tools, prompts and guides for an agent | nothing |
 | `formhouse/three` | a house as three.js objects | `three` |
 | `formhouse/view` | a house on a page, and pictures of it | `three`, a browser |
@@ -106,6 +106,39 @@ const stuck = checkMotion(house, motion).filter((finding) => !finding.tight)
 assert.deepEqual(stuck, [])
 ```
 
+## A film of it
+
+Camera moves from key to key, and what changes meanwhile: lamps, doors, the light of day, a roof that is lifted off. The
+house itself stays as it is. An agent writes the same shots with `film()` in its programs; `readFilm` explains them.
+
+```js
+import assert from 'node:assert/strict'
+import { checkFilm, rehearse } from 'formhouse'
+import { filmGuide, readFilm } from 'formhouse/agent'
+import { exampleHouse } from 'formhouse/example'
+
+const house = exampleHouse()
+const film = readFilm(
+  house,
+  [
+    [{ focus: 'house', from: 'south-west', height: 6 }, { orbit: 60, seconds: 8, say: 'Our garden house' }],
+    { blend: 1, keys: [{ focus: 'house', from: 'above' }, { seconds: 4 }] },
+  ],
+  { things: [{ what: { kind: 'roof' }, shot: 2, after: 1, seconds: 2, to: { opacity: 0, up: 2 } }] },
+)
+
+// Where everything is at any second, without drawing anything …
+const { seconds, eyeAt, wordsAt } = rehearse(house, film)
+assert.equal(seconds, 8 + 4 - 1)
+assert.ok(eyeAt(0, 0).at[2] > 5)
+assert.equal(wordsAt(3), 'Our garden house')
+// … and what is wrong with it: walls in the way, a camera that is too fast, changes nobody sees.
+assert.deepEqual(checkFilm(rehearse(house, film)), [])
+assert.match(filmGuide(), /^film\(shots/)
+```
+
+`HouseView` shows it in the place of the house, on a stage of its own; `view.sheet(film)` gives its keys as numbered stills.
+
 ## On a page
 
 ```ts
@@ -122,12 +155,13 @@ view.show({ view: 'ground' })
 view.show({ focus: 'table' })
 const picture = await view.capture({ view: 'outside', from: 'south' })
 
-// The agent sees it, too.
-const tools = createTools(store, view)
+// The agent sees it, too, and the person its films.
+const tools = createTools(store, view, { onFilms: (tries) => view.playFilm(tries.at(-1)!.film) })
 ```
 
-`HouseView` only shows: turning, zooming, floors, things, pictures and ways through the house. A viewer that selects and
-drags builds on `Stage`, which has the scene and leaves the camera and the pointer to you.
+`HouseView` only shows: turning, zooming, floors, things, pictures, ways through the house and films, which end at a
+touch. A viewer that selects and drags builds on `Stage`, which has the scene and leaves the camera and the pointer to
+you; a `Projector` shows films in its place.
 
 ## Other languages
 

@@ -20,11 +20,13 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
 ## Layout
 
 - `src/house/`: the format (`schema.ts`), its checks (`validate.ts`), edits (`edit.ts`, `store.ts`), where things stand
-  (`place.ts`, `snap.ts`), stairs, roofs, cables (`lines.ts`), circuits (`power.ts`), ways (`motion.ts`), the plan as SVG.
+  (`place.ts`, `snap.ts`), stairs, roofs, cables (`lines.ts`), circuits (`power.ts`), ways (`motion.ts`), films (`film.ts`,
+  `film-check.ts`), the plan as SVG.
 - `src/agent/`: `prompt.ts` and `tools.ts` for the house, `design.ts` and `drawing.ts` for one piece or one pattern;
-  `script.ts` is the `run` tool, `program.ts` the sandbox.
+  `script.ts` is the `run` tool, `program.ts` the sandbox, `moves.ts` and `films.ts` what `move()` and `film()` read.
 - `src/build/`: three.js objects, `objects/` one file per group of furniture; `textures.ts` computes all surfaces.
 - `src/view/`: `stage.ts` has the scene and takes pictures, `house-view.ts` is the slim viewer on it.
+  `projector.ts` shows films in the place of a stage, `reel*.ts` draw them.
 - `src/index.ts` and the `index.ts` of each folder are the public API, name by name. `src/de.ts` has the German texts.
 
 ## Rules
@@ -37,6 +39,9 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
 - English first: names, messages, comments, defaults. Texts for people go through `Words` (`words.ts`), examples in
   prompts through `Examples` (`examples.ts`), both with a German version in `de.ts`. The words by which things are
   recognised (rooms, devices) may be in any language.
+- A film never touches the house on view: `reel.ts` has a scene of its own with copies that share shapes and surfaces. What
+  a film changes of those it clones. Always the same number of lights, everything drawn once before it begins: else the
+  card builds programs halfway. `Stage.onDiscard` says when the copies have to go.
 - Errors and warnings are read by agents: say what is wrong and what to write instead.
 - The prompts have a limit: Codex cuts longer ones (`test/tools.test.ts`).
 - Relative imports in `src` end in `.js`, for Node.

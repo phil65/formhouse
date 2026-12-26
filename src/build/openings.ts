@@ -106,8 +106,8 @@ function glazing(site: Site): void {
     const sashFrame = !(door && opening.open && last)
       ? frame
       : panes > 1
-        ? { ...frame, origin: place(frame, -pane, 0, -(back - front) - 0.02) }
-        : swung(frame, rightwards === 1 ? x0 : x1, -back, 1.4, rightwards === 1)
+        ? { ...frame, origin: place(frame, -pane * wide(opening), 0, -(back - front) - 0.02) }
+        : swung(frame, rightwards === 1 ? x0 : x1, -back, 1.4 * wide(opening), rightwards === 1)
     ring(b, sashFrame, sash, view, -front, -back + 0.012, paint)
     pane2d(b, sashFrame, view, -(front + back) / 2, glass)
     if (panes === 1 || i % 2 === 1 || (door && i === panes - 1)) {
@@ -271,7 +271,7 @@ function outerDoor(site: Site): void {
   const at = (hingeRight ? -1 : 1) * rightwards === 1 ? a1 - 0.065 : a0 + 0.065
   const turn = at > (a0 + a1) / 2 ? -1 : 1
   // The hinges are opposite the handle.
-  const swing = opening.open ? swung(frame, turn === -1 ? a0 : a1, c1, 1.45, turn === -1) : frame
+  const swing = opening.open ? swung(frame, turn === -1 ? a0 : a1, c1, 1.45 * wide(opening), turn === -1) : frame
 
   // The front door has a light at eye level; the others are plain.
   const light = outdoors && high - low > 1.9 ? rect(a0 + width * 0.24, low + 1.38, a1 - width * 0.24, high - 0.22) : []
@@ -339,7 +339,7 @@ function innerDoor({ b, context, wall, opening, outline, frame, metal }: Site): 
   // The frame's c axis points out of the wall's `outer` side.
   const { outer, open } = {
     outer: outerSide(floor, wall, opening.at),
-    open: opening.open === undefined ? ajar(opening.id) : opening.open ? 1.5 : 0,
+    open: opening.open === undefined ? ajar(opening.id) : OPEN * wide(opening),
   }
   const swing = into * outer
   const face = swing === 1 ? 0 : -t
@@ -383,6 +383,14 @@ function swung(frame: Frame, pa: number, pc: number, angle: number, toRight: boo
   const at = place(frame, pa, 0, pc)
   return { ...frame, a, c, origin: at.map((n, i) => n - pa * a[i]! - pc * c[i]!) as V3 }
 }
+
+/** An inner door that is wide open, in radians. */
+const OPEN = 1.5
+/** How far something is open, from 0 to 1: while a film opens it, also a part of it. */
+const wide = ({ open }: Opening): number => Number(open ?? 0)
+/** How far a door stands open in the house, from 0 to 1. */
+export const usuallyOpen = (wall: Wall, opening: Opening): number =>
+  opening.open === undefined && opening.type === 'door' && !wall.exterior ? ajar(opening.id) / OPEN : wide(opening)
 
 /** How far a door stands open (radians): always the same for the same door. */
 function ajar(id: string): number {

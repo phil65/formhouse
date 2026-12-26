@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import type { Scene } from '../house/schema.js'
 import { sunAt } from '../house/sun.js'
 
-interface Mood {
+export interface Mood {
   /** Zenith, middle, horizon. Below the horizon it stays the horizon's color, where the fog ends too. */
   sky: [string, string, string]
   sun: { color: string; intensity: number; from: [number, number, number] }
@@ -128,6 +128,19 @@ export class Snowfall {
       if (p[i * 3 + 1]! < this.#area.min.y) p[i * 3 + 1] = this.#area.max.y
     }
     attribute.needsUpdate = true
+  }
+
+  /** Keeps it around the camera of a film: over a big garden it would be thin. */
+  follow(camera: THREE.Vector3): void {
+    const size = this.#area.getSize(new THREE.Vector3())
+    this.#area.setFromCenterAndSize(camera, size)
+    const { min } = this.#area
+    const p = this.points.geometry.getAttribute('position').array
+    for (let i = 0; i < p.length; i += 3) {
+      p[i] = min.x + THREE.MathUtils.euclideanModulo(p[i]! - min.x, size.x)
+      p[i + 1] = min.y + THREE.MathUtils.euclideanModulo(p[i + 1]! - min.y, size.y)
+      p[i + 2] = min.z + THREE.MathUtils.euclideanModulo(p[i + 2]! - min.z, size.z)
+    }
   }
 
   dispose(): void {

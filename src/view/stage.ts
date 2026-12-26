@@ -74,6 +74,8 @@ export class Stage {
   seeThrough = false
   /** Something has arrived (a photo, a texture, the graphics card again): time for a new picture. */
   onChange: () => void = () => {}
+  /** What it is built of is about to go; whoever has copies of it (a film) lets go of them. */
+  onDiscard: () => void = () => {}
 
   #house: House
   #look: Look = { view: 'outside' }
@@ -138,6 +140,7 @@ export class Stage {
    * sky's light was drawn on the card and is lost.
    */
   #restored = () => {
+    this.onDiscard()
     this.#skyKey = ''
     this.#setMood()
     this.#back()
@@ -163,6 +166,7 @@ export class Stage {
 
   /** Takes a (changed) house; only the parts that differ are built again. `show` puts it into the picture. */
   build(house: House): void {
+    this.onDiscard()
     this.#house = house
     // The floor something was carried on is gone (undone).
     const motion = this.#moves?.motion
@@ -215,6 +219,23 @@ export class Stage {
   /** What an object of the house is built of. */
   group(id: string): THREE.Group {
     return this.#objects.get(id)!.group
+  }
+
+  /** The same, with what it read from the scene when it was built. */
+  object(id: string): { group: THREE.Group; saw: Partial<Scene> } | undefined {
+    return this.#objects.get(id)
+  }
+
+  /** The whole house without its objects, also while another view is shown. */
+  structure(): THREE.Group {
+    let whole = this.#structures.get('outside')
+    if (!whole) {
+      whole = buildStructure(this.#house, 'outside', this.materials)
+      whole.visible = false
+      this.#structures.set('outside', whole)
+      this.scene.add(whole)
+    }
+    return whole
   }
 
   /** Shows an object where it is said to be, before the house is changed. */
@@ -438,12 +459,7 @@ export class Stage {
         ([view, group]) => view !== 'outside' && !view.startsWith(THROUGH) && group.visible,
       )?.[1]
       if (this.#house.scene.sun && cut) {
-        let whole = this.#structures.get('outside')
-        if (!whole) {
-          whole = buildStructure(this.#house, 'outside', this.materials)
-          this.#structures.set('outside', whole)
-          this.scene.add(whole)
-        }
+        const whole = this.structure()
         const objects = [...this.#objects.values()].map(({ group }) => [group, group.visible] as const)
         for (const [group] of objects) group.visible = true
         whole.visible = true
@@ -642,6 +658,7 @@ export class Stage {
   }
 
   dispose(): void {
+    this.onDiscard()
     this.renderer.domElement.removeEventListener('webglcontextrestored', this.#restored)
     this.#dropMoves()
     this.#trail.dispose()

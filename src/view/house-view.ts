@@ -2,22 +2,28 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import type { ViewControl, ViewTarget } from '../agent/tools.js'
+import type { Film } from '../house/film.js'
 import { type Finding, lengthOf, type Motion } from '../house/motion.js'
 import type { House, View } from '../house/schema.js'
 import { type Flight, fly, FOV, fitting, type CameraPose, resolve } from './poses.js'
+import { Projector, type Sheet } from './projector.js'
 import { sees } from './sees.js'
 import { Stage } from './stage.js'
 
 export class HouseView implements ViewControl {
   /** Another floor is shown, or the outside. */
   onView: (view: View) => void = () => {}
+  /** A film is over: its last second, a touch, or something else is shown. */
+  onFilmEnd: () => void = () => {}
   readonly stage: Stage
   readonly camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 400)
   readonly controls: OrbitControls
+  readonly projector: Projector
   #target: ViewTarget & { view: View } = { view: 'outside' }
   #flight: Flight | null = null
   /** When the motion that plays began. */
   #began: number | null = null
+  #film: { film: Film; seconds: number; began: number } | null = null
   #frame = 0
   #last = 0
   #watch = new ResizeObserver(() => this.#resize())
@@ -30,6 +36,15 @@ export class HouseView implements ViewControl {
     const canvas = this.stage.renderer.domElement
     container.append(canvas)
     this.stage.onChange = () => this.draw()
+    this.projector = new Projector(this.stage, {
+      container,
+      draw: () => this.draw(),
+      restore: () => this.#resize(),
+    })
+    this.projector.onStop = () => {
+      this.#film = null
+      this.onFilmEnd()
+    }
     this.controls = new OrbitControls(this.camera, canvas)
     this.controls.enableDamping = true
     this.controls.maxPolarAngle = Math.PI / 2 - 0.04
@@ -63,6 +78,7 @@ export class HouseView implements ViewControl {
 
   /** Goes to a view or a thing. Of the ways of looking (`mode`) it only knows the plan: from above. */
   show(target: ViewTarget): void {
+    this.projector.stop()
     const { mode, lines = false, ...rest } = target
     this.stage.seeThrough = lines
     this.#target = resolve(this.stage.house, { ...rest, ...(mode === 'plan' && { from: 'above' }) }, this.#target.view)
@@ -77,7 +93,7 @@ export class HouseView implements ViewControl {
     await this.stage.materials.loaded()
     if (this.#frame < 0) return ''
     const picture = this.stage.capture(target, { camera: this.camera, view: this.#target.view })
-    this.stage.render(this.camera)
+    this.#render()
     return picture
   }
 
@@ -93,9 +109,27 @@ export class HouseView implements ViewControl {
 
   /** Plays a way through the house once and stays at its end; null: everything is where the house has it. */
   play(motion: Motion | null, findings: Finding[] = []): void {
+    this.projector.stop()
     this.stage.play(motion, findings)
     this.#began = motion && performance.now()
     this.draw()
+  }
+
+  /** Plays a film of the house once; a touch ends it. Then everything is there again as it was. */
+  playFilm(film: Film): void {
+    this.projector.stop()
+    const { seconds } = this.projector.load(film)
+    this.#film = { film, seconds, began: performance.now() }
+    this.projector.show(film, 0, true)
+  }
+
+  stopFilm(): void {
+    this.projector.stop()
+  }
+
+  /** Stills of a film for the agent; the person sees nothing of it. */
+  sheet(film: Film): Promise<Sheet> {
+    return this.projector.sheet(film)
   }
 
   /** Draws with the next frame; it does so by itself when something changes. */
@@ -107,6 +141,8 @@ export class HouseView implements ViewControl {
     this.#frame = 0
     const seconds = Math.min((now - this.#last) / 1000, 0.1)
     this.#last = now
+    if (this.#film) this.#roll(this.#film, now)
+    if (this.projector.on) return this.projector.draw()
     if (this.#flight && !fly(this.#flight, now, this.camera, this.controls.target)) this.#flight = null
     this.controls.update()
     const { stage } = this
@@ -122,6 +158,18 @@ export class HouseView implements ViewControl {
     if (this.#flight || this.#began !== null || snows) this.draw()
   }
 
+  #roll({ film, seconds, began }: { film: Film; seconds: number; began: number }, now: number): void {
+    const time = Math.max(0, now - began) / 1000
+    if (time < seconds) this.projector.show(film, time, true)
+    else this.projector.stop()
+  }
+
+  /** What is on view: the house, or the film in its place. */
+  #render(): void {
+    if (this.projector.on) this.projector.draw()
+    else this.stage.render(this.camera)
+  }
+
   #resize(): void {
     const { clientWidth: width, clientHeight: height } = this.container
     if (!width || !height) return
@@ -133,7 +181,7 @@ export class HouseView implements ViewControl {
     camera.updateProjectionMatrix()
     this.stage.renderer.setSize(width, height)
     // Drawn at once: a resized canvas is empty until the next frame.
-    this.stage.render(camera)
+    this.#render()
     this.draw()
   }
 
@@ -156,6 +204,7 @@ export class HouseView implements ViewControl {
     this.#frame = -1
     this.#watch.disconnect()
     this.controls.dispose()
+    this.projector.dispose()
     this.stage.dispose()
     this.stage.renderer.domElement.remove()
   }
