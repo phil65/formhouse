@@ -32,11 +32,12 @@ import { bringOwn, isPattern, ownOf, patternImage, svgOf } from '../house/patter
 import { surfaceWarnings, validateHouse } from '../house/validate.js'
 import { type Bag, type Content, fail, ideasIn, imageOf, isBag, LABEL, NEXT, runProgram, type Tool } from './program.js'
 import { asTold, describeHouse, facing, furnitureLines, patternLines, powerText } from './text.js'
+import { filmGuide, filmReport, type FilmTry, readFilm, tryFilm } from './films.js'
 import { movesGuide, report, type Try, tryOut, withTrack } from './moves.js'
 import type { ToolOptions, ViewControl, ViewTarget } from './tools.js'
 
 const MAX_PICTURES = 4
-/** Of the ways that were tried in one program the person sees this many. */
+/** Of the ways and films that were tried in one program the person sees this many. */
 const MAX_TRIES = 4
 const SIDES = ['north', 'east', 'south', 'west']
 
@@ -280,6 +281,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
       let shown: ViewTarget | undefined
       /** The ways things were carried in this program, the one that is being put together last. */
       const tries: Try[] = []
+      const films: (FilmTry & { text: string })[] = []
 
       /** Refusals reach the program as errors it can catch, with the line they came from. */
       const guard = <T>(work: () => T): T => {
@@ -459,6 +461,17 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
             return report(draft, tried, tried.motion.tracks.length - 1)
           }),
         ),
+        film: Host.fn(([shots, options]) =>
+          guard(() => {
+            if (shots === undefined) return filmGuide(examples)
+            const tried = tryFilm(draft, readFilm(draft, shots, options, { motion: tries.at(-1)?.motion, before }))
+            const things = isBag(options) ? options.things : isBag(shots) ? shots.things : undefined
+            const told = filmReport(draft, tried, things === undefined ? [] : [things].flat())
+            films.push({ ...tried, text: told.text })
+            if (films.length > MAX_TRIES) films.shift()
+            return told
+          }),
+        ),
         remove: Host.fn(([ids]) => void edit(idsOf(ids).map((id) => ({ op: 'remove', id })))),
         pattern: Host.fn(([name, fields]) =>
           guard(() => {
@@ -598,15 +611,23 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         )
         const last = played.at(-1)
         if (last) {
-          options.onMoves?.(played, wish())
+          // Somebody watching a film sees it there.
+          if (!films.length) options.onMoves?.(played, wish())
           const fits = !last.findings.some((one) => !one.tight)
+          const name = last.motion.tracks.map((track) => track.id).join(', ')
           lines.push(
-            `The person now sees the way of ${last.motion.tracks.map((track) => track.id).join(', ')}, and that it ${fits ? 'gets through' : 'gets stuck'}.`,
+            films.length
+              ? `The way of ${name} ${fits ? 'gets through' : 'gets stuck'}.`
+              : `The person now sees the way of ${name}, and that it ${fits ? 'gets through' : 'gets stuck'}.`,
           )
           // Whoever returns nothing hears it all the same.
           if (value === undefined || value === null)
             lines.push(...last.motion.tracks.map((_, i) => report(draft, last, i).text))
         }
+      }
+      if (films.length) {
+        lines.push('The person now sees the film.')
+        if (value === undefined || value === null) lines.push(films.at(-1)!.text)
       }
       if (value !== undefined && value !== null) {
         lines.push(typeof value === 'string' ? value : JSON.stringify(value))
@@ -626,6 +647,21 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           text: `Picture: ${picture.alone ? `${picture.focus} alone, front and back` : picture.eyes ? `from ${picture.eyes}${picture.focus ? ` to ${picture.focus}` : ''}` : picture.view ? describeTarget(picture) : 'what the person sees'}`,
         })
         content.push(image)
+      }
+      if (films.length) {
+        // The stills first: taking them while it runs would make it stop.
+        const sheet = await view.sheet?.(films.at(-1)!.film).catch(() => undefined)
+        const image = sheet && imageOf(sheet.picture)
+        if (image) {
+          const dark = sheet.dark.length ? ` Nearly black: ${sheet.dark.join(', ')}.` : ''
+          content.push({
+            type: 'text',
+            text: `The film in stills, numbered shot.key with the second ("+": halfway to the next key, or the end of its hold).${dark}`,
+          })
+          content.push(image)
+        }
+        // Meanwhile the house may have become another one.
+        if (active() && store.house === draft) options.onFilms?.(films, wish())
       }
       return content
     },

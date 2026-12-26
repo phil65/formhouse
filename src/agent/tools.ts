@@ -1,9 +1,11 @@
 import type { MyPatterns } from '../house/patterns.js'
 import { find, unknownId } from '../house/find.js'
+import type { Film } from '../house/film.js'
 import { type Furniture, pieceOf } from '../house/furniture.js'
 import type { Side, View } from '../house/schema.js'
 import type { HouseStore } from '../house/store.js'
 import type { Examples } from './examples.js'
+import type { FilmTry } from './films.js'
 import type { Try } from './moves.js'
 import type { Tool } from './program.js'
 import { runTool } from './script.js'
@@ -34,6 +36,8 @@ export interface ViewControl {
   show(target: ViewTarget): void
   /** A PNG or JPEG data URL; doesn't move the person's camera. An empty target: what they see now. */
   capture(target: ViewTarget): Promise<string>
+  /** Stills of a film on one picture; `dark`: the numbers of those that are nearly black. */
+  sheet?(film: Film): Promise<{ picture: string; dark: string[] }>
 }
 
 /** Without a picture, on a server: the agent goes by the numbers. */
@@ -61,6 +65,8 @@ export interface ToolOptions {
   wish?: () => number
   /** Ways that things were carried through the house, one try after the other; `wish` as above. */
   onMoves?: (tries: Try[], wish: number) => void
+  /** Films of the house, one try after the other. */
+  onFilms?: (tries: FilmTry[], wish: number) => void
 }
 
 // ---------------------------------------------------------------- tools

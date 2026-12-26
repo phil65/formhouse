@@ -18,6 +18,8 @@ export interface Examples {
   patterns: string[]
   /** Carrying a sofa: outside the front door, through it, on its end, into the living room. */
   carrying: [string, string, string, string]
+  /** Said in a film while the camera flies to the front door. */
+  comeIn: string
 }
 
 export const ENGLISH_EXAMPLES: Examples = {
@@ -45,4 +47,5 @@ export const ENGLISH_EXAMPLES: Examples = {
     'Stand it on its end',
     'Through the door into the living room',
   ],
+  comeIn: 'Come in',
 }

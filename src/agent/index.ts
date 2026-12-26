@@ -5,6 +5,7 @@ export { differences, newsFor, runTool, viewOfChanges } from './script.js'
 export { patternPrompt, type PromptOptions, systemPrompt, workshopPrompt } from './prompt.js'
 export { ENGLISH_EXAMPLES, type Examples } from './examples.js'
 export { describeHouse, powerText } from './text.js'
+export { filmGuide, filmReport, type FilmTry, readFilm, tryFilm } from './films.js'
 export { movesGuide, readStations, report, type Try, tryOut, withTrack } from './moves.js'
 
 // The workshop: one piece or one pattern

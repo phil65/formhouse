@@ -157,4 +157,5 @@ export const GERMAN_EXAMPLES: Examples = {
   blossoms: 'Blüten',
   patterns: ['Rosentapete', 'Küchenfliesen'],
   carrying: ['Längs vor die Haustür', 'Durch die Haustür', 'Hochkant stellen', 'Durch die Tür ins Wohnzimmer'],
+  comeIn: 'Komm herein',
 }

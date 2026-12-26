@@ -219,3 +219,7 @@ export {
   type Track,
   wordsAt,
 } from './house/motion.js'
+
+// Films of the house
+export { CURVES, type Film, fits, keyTimes, type Rehearsal, rehearse } from './house/film.js'
+export { checkFilm, type Remark } from './house/film-check.js'
