@@ -326,15 +326,7 @@ test('a kept lamp hangs as low as it did, whatever the ops say about others', ()
   expect([add({}), add({ lift: 1.5 })]).toEqual([0.3, 0.4])
 })
 
-test('a lamp finds its place at the height it will hang at', () => {
-  const table = original.objects.find((o) => o.id === 'kitchen-table')!
-  const middle: [number, number] = [8.5, 2.25]
-  const item = { id: 'new', type: 'pendant', lift: 1.7, place: { room: 'kitchen' } }
-  const only = { ...original, objects: [{ ...table, position: middle }] }
-  const { house } = applyOps(only, [{ op: 'add', to: 'objects', item }], undefined, { fromFloor: true })
-  // Above the table there is room for it.
-  expect(house.objects.at(-1)).toMatchObject({ position: middle, lift: 0.2 })
-  // What it says about the change is what the house has.
+test('what an edit says about a lamp is the height the house has', () => {
   const [text] = applyOps(original, [{ op: 'set', id: 'dining-lamp', item: { lift: 1.2 } }], undefined, {
     fromFloor: true,
   }).summary

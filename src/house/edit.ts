@@ -836,14 +836,7 @@ function settle(house: House, object: HouseObject, fields: Bag, place: Place | u
     }
     // A wall and a point: the spot at that wall nearest to it.
     const near = place.against && Array.isArray(fields.position) ? (fields.position as P2) : undefined
-    const look = () => resolvePlace(house, { ...object, rotation: object.rotation ?? 0 } as Placeable, place!, near)
-    let spot = look()
-    if (height !== undefined) {
-      // Only now its floor is known, and with it what is in its way at this height.
-      object.floor = spot.floor
-      hangAt(house, object, height)
-      spot = look()
-    }
+    const spot = resolvePlace(house, { ...object, rotation: object.rotation ?? 0 } as Placeable, place, near)
     object.position = spot.position
     if (typeof fields.rotation !== 'number') object.rotation = spot.rotation
     if (spot.floor === undefined) delete object.floor
@@ -853,6 +846,7 @@ function settle(house: House, object: HouseObject, fields: Bag, place: Place | u
       else object.lift = spot.lift
     }
   }
+  // Only now its floor is known.
   if (height !== undefined) hangAt(house, object, height)
   object.rotation ??= 0
   if (typeof object.rotation === 'number') object.rotation = normalRotation(object.rotation)
