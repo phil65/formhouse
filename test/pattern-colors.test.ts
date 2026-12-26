@@ -22,6 +22,11 @@ test('a color changes everywhere, written in any way', () => {
   expect(svgColors(svg)[0]!.color).toBe('#204060')
 })
 
+test('no color is not one that could change', () => {
+  const svg = '<svg viewBox="0 0 10 10"><rect fill="none" stroke="url(#g)"/></svg>'
+  for (const from of ['none', 'transparent', '', 'url(#g)']) expect(recolor(svg, from, '#f00')).toBe(svg)
+})
+
 test('one element gets a color of its own', () => {
   // The first circle has its fill from the group: it gets its own
   expect(elementColor(SVG, 2)).toBe('#d9773a')

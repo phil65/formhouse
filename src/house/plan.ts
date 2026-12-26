@@ -59,6 +59,27 @@ export function pointInPolygon([x, y]: P2, polygon: P2[]): boolean {
   return inside
 }
 
+/** A point well inside of an outline: the middle of its widest part, seen from south to north. */
+export function innerPoint(outline: P2[]): P2 {
+  const levels = [...new Set(outline.map(([, y]) => y))].sort((a, b) => a - b)
+  let widest = 0
+  let point = outline[0]!
+  for (const [i, low] of levels.slice(0, -1).entries()) {
+    const y = (low + levels[i + 1]!) / 2
+    const crossings = outline
+      .flatMap(([xa, ya], k) => {
+        const [xb, yb] = outline[(k + 1) % outline.length]!
+        return ya > y !== yb > y ? [xa + ((xb - xa) * (y - ya)) / (yb - ya)] : []
+      })
+      .sort((a, b) => a - b)
+    for (let k = 0; k + 1 < crossings.length; k += 2) {
+      const [from, to] = [crossings[k]!, crossings[k + 1]!]
+      if (to - from > widest) [widest, point] = [to - from, [(from + to) / 2, y]]
+    }
+  }
+  return point
+}
+
 export function roomAt(floor: Floor, point: P2): Room | undefined {
   return floor.rooms.find((room) => pointInPolygon(point, room.outline))
 }
@@ -224,7 +245,12 @@ export function sideOf([dx, dy]: P2): Side {
 
 export const SIDE_VECTOR: Record<Side, P2> = { north: [0, 1], east: [1, 0], south: [0, -1], west: [-1, 0] }
 
-/** Bounds of the building on the plan (centre lines of all walls). */
-export function houseBounds(house: House): Rect {
-  return bounds(house.floors.flatMap((f) => f.walls.flatMap((w) => [w.from, w.to])))
+/** Bounds of the building on the plan (centre lines of all walls); without walls its rooms, else a spot on the plot. */
+export function houseBounds({ floors, scene }: House): Rect {
+  const walls = floors.flatMap((f) => f.walls.flatMap((w) => [w.from, w.to]))
+  if (walls.length) return bounds(walls)
+  const rooms = floors.flatMap((f) => f.rooms.flatMap((room) => room.outline))
+  if (rooms.length) return bounds(rooms)
+  const [w, s, e, n] = scene.plot
+  return bounds([[(w + e) / 2, (s + n) / 2]])
 }

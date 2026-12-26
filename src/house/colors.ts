@@ -1,6 +1,7 @@
 /** What of a thing can be given another color by hand, and how. */
 import { CATALOG } from './catalog.js'
 import { find } from './find.js'
+import { readObject } from './keep.js'
 import { roomAt } from './plan.js'
 import type { House, HouseObject, P2, Part, Recipe, Surface, Wall } from './schema.js'
 import { isPlainColor, MATERIAL_NAMES, splitSurface } from './surface.js'
@@ -241,6 +242,14 @@ export function paintOps(house: House, slot: Slot, surface: Surface, all: boolea
 }
 
 const MARK = '// painted by hand '
+/** What stands behind the mark; in older files without the last two. */
+interface Painted {
+  from: string
+  to: string
+  of?: string
+  count?: number
+  names: string[] | null
+}
 
 /**
  * Another surface for some parts. A piece that was made by programs gets one more, so that its sliders go on
@@ -254,22 +263,20 @@ export function recolored(object: HouseObject, which: number[], surface: Surface
   if (!recipe || !first?.surface) return { parts }
   const steps = [...recipe.steps]
   // All that have this color, however many there will be; else those by name.
-  const names = old.every((part, i) => part.surface !== first.surface || which.includes(i))
+  let names: string[] | null = old.every((part, i) => part.surface !== first.surface || which.includes(i))
     ? null
     : which.flatMap((i) => old[i]!.name ?? [])
   let from = first.surface
-  // Choosing goes on: the last choice for the same parts counts.
-  const last = steps.at(-1)
-  if (last?.startsWith(MARK)) {
-    const made = JSON.parse(last.slice(MARK.length, last.indexOf('\n'))) as { from: string; to: string; of: string }
-    if (made.to === from && made.of === first.name) {
-      from = made.from
-      steps.pop()
-    }
+  // Choosing goes on: the last choice for the same parts counts. Others may have had the color it gave them.
+  const [head = ''] = steps.at(-1)?.split('\n', 1) ?? []
+  const made = head.startsWith(MARK) ? (readObject(head.slice(MARK.length)) as Painted | undefined) : undefined
+  if (made && made.to === from && made.of === first.name && made.count === which.length) {
+    ;({ from, names } = made)
+    steps.pop()
   }
   const [is, to] = [JSON.stringify(from), JSON.stringify(surface)]
   steps.push(
-    `${MARK}${JSON.stringify({ from, to: surface, of: first.name })}\n` +
+    `${MARK}${JSON.stringify({ from, to: surface, of: first.name, count: which.length, names })}\n` +
       `for (const p of parts()) if (p.surface === ${is}${names ? ` && ${JSON.stringify(names)}.includes(p.name)` : ''}) part(p.name, {surface: ${to}})`,
   )
   return { parts, recipe: { ...recipe, steps } }

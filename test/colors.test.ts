@@ -95,6 +95,31 @@ test('a designed piece keeps its sliders and its new color', async () => {
   expect((await adjusted(one, { Böden: 3 }, undefined))!.parts.at(-1)!.surface).toBe('brass')
 })
 
+test('parts that get the color of others are still themselves for the sliders', async () => {
+  const at = (x: number) => `{shape: "box", size: [1, 1, 1], at: [${x}, 0, 0]`
+  const steps = [
+    `param("Wide", 1); part("seat", ${at(0)}, surface: "wood"}); part("leg", ${at(1)}, surface: "wood"})
+     part("cushion", ${at(2)}, surface: "#111111"})`,
+  ]
+  const { parts, controls } = (await rebuild({ steps, values: {} }, undefined)).draft
+  const made = { id: 'x', type: 'custom', position: [0, 0], rotation: 0, parts } as unknown as HouseObject
+  let piece: HouseObject = { ...made, recipe: { steps, controls, values: {} } }
+  const looks = async () => (await adjusted(piece, { Wide: 2 }, undefined))!.parts.map((p) => p.surface)
+  // All of the wood, then all that has that color now.
+  piece = { ...piece, ...recolored(piece, [0, 1], '#111111') }
+  piece = { ...piece, ...recolored(piece, [0, 1, 2], '#222222') }
+  expect(await looks()).toEqual(['#222222', '#222222', '#222222'])
+  // One of two, twice: the other one stays.
+  piece = { ...made, recipe: { steps, controls, values: {} } }
+  piece = { ...piece, ...recolored(piece, [0], '#333333') }
+  piece = { ...piece, ...recolored(piece, [0], '#444444') }
+  expect(piece.recipe!.steps).toHaveLength(2)
+  expect(await looks()).toEqual(['#444444', 'wood', '#111111'])
+  // A mark that is none is only a comment.
+  piece = { ...piece, recipe: { ...piece.recipe!, steps: [...steps, '// painted by hand'] } }
+  expect(recolored(piece, [2], 'red').recipe!.steps).toHaveLength(3)
+})
+
 test('another try is one step with what comes of it', () => {
   const mine = store()
   const paint = (surface: string) => mine.edit([{ op: 'set', id: 'main-roof', item: { surface } }], surface)

@@ -138,15 +138,9 @@ export function applyOps(
     try {
       const given = readOp(draft, raw)
       const op = withPatterns(draft, withPiece(draft, given, findPiece))
+      // What a kept piece brings along counts from the ceiling already.
+      if (fromFloor && typeof given.item.lift === 'number') op.height = given.item.lift
       const done = op.op === 'set' ? set(draft, op, repositioned) : op.op === 'add' ? add(draft, op) : remove(draft, op)
-      if (fromFloor && done.kind === 'object' && op.op !== 'remove' && typeof given.item.lift === 'number') {
-        // Now its floor and its size are known. What a kept piece brings along counts from the ceiling already.
-        hangAt(
-          draft,
-          draft.objects.find((o) => o.id === done.ids[0])!,
-          given.item.lift,
-        )
-      }
       changed.push(...done.ids)
       summary.push(done.text)
       const roof = op.item.eaves !== undefined && draft.roofs.find((one) => one.id === done.ids[0])
@@ -213,13 +207,25 @@ interface CleanOp {
   id: string
   to: unknown
   item: Bag
+  /** Of its lower edge above the floor, when the `lift` was given so. */
+  height?: number
+}
+
+/** What was handed in stays as it is, and nobody can change the house through it later. */
+function copyOf(raw: Bag): Bag {
+  try {
+    return structuredClone(raw)
+  } catch {
+    throw new OpError('an op is plain data: texts, numbers, lists and objects, no functions')
+  }
 }
 
 /** One op in its normal form; the fields may be in `item` or next to `op`. */
 function readOp(house: House, raw: unknown): CleanOp {
   if (!isBag(raw)) throw new OpError(`must be an object with "op", got ${JSON.stringify(raw)}`)
-  const { op: verb, ...rest } = raw
-  let op = typeof verb === 'string' ? VERBS[verb.toLowerCase()] : undefined
+  const { op: verb, ...rest } = copyOf(raw)
+  const word = String(verb).toLowerCase()
+  let op = Object.hasOwn(VERBS, word) ? VERBS[word] : undefined
   if (verb !== undefined && !op) throw new OpError(`op must be "set", "add" or "remove", got ${JSON.stringify(verb)}`)
   const wrapper = ['item', 'fields', 'changes', 'set'].find((key) => isBag(parsed(rest[key])))
   const nested = wrapper ? (parsed(rest[wrapper]) as Bag) : undefined
@@ -360,7 +366,7 @@ function set(house: House, op: CleanOp, repositioned: Set<string>): Done {
   }
   // Other parts than its programs make: they would undo that.
   if (kind === 'object' && fields.parts !== undefined && fields.recipe === undefined) delete found.item.recipe
-  if (kind === 'object') settle(house, found.item, fields, place)
+  if (kind === 'object') settle(house, found.item, fields, place, op.height)
   if (kind === 'object' && (fields.size === null || fields.type !== undefined)) fitStairs(house, found.item)
   const followed = end && kind === 'object' && before.floor === target.floor ? followLines(house, found.item, end) : []
   if ((kind === 'room' || kind === 'zone') && fields.outline) counterClockwise(found.item)
@@ -420,7 +426,7 @@ function add(house: House, op: CleanOp): Done {
     if (!place && object.position === undefined) {
       throw new OpError(`${object.id}: say where with \`place\`, such as {"room": "living", "against": "north"}`)
     }
-    settle(house, object, fields, place)
+    settle(house, object, fields, place, op.height)
     fitStairs(house, object)
   }
   list.push(fields)
@@ -587,8 +593,14 @@ function carryResting(before: House, after: House, repositioned: Set<string>, ch
     }
 
     // The direct base was removed: land on the nearest surviving ancestor under it, or on the floor.
+    // Flat things that lie in each other each count as the base of the other.
+    const seen = new Set([oldObj.id, oldBase.id])
     let ancestor = bases.get(oldBase.id)
-    while (ancestor && !afterById.has(ancestor.id)) ancestor = bases.get(ancestor.id)
+    while (ancestor && !seen.has(ancestor.id) && !afterById.has(ancestor.id)) {
+      seen.add(ancestor.id)
+      ancestor = bases.get(ancestor.id)
+    }
+    if (ancestor && seen.has(ancestor.id)) ancestor = undefined
     const surviving = ancestor && afterById.get(ancestor.id)
     if (surviving) {
       const turn = ((surviving.rotation - ancestor!.rotation) * Math.PI) / 180
@@ -626,6 +638,9 @@ function withType(item: Bag): Bag {
   const { kind: _, ...rest } = item
   return { ...rest, type: kind }
 }
+
+/** What says by itself where something goes. */
+const WHERE = ['room', 'under', 'next_to', 'on', 'above', 'outside'] satisfies (keyof Place)[]
 
 /** The list an `add` goes to, and what kind of thing it is. */
 function target(house: House, { to, item: given }: CleanOp) {
@@ -680,6 +695,10 @@ function target(house: House, { to, item: given }: CleanOp) {
       // "add a chair to the kitchen"
       if (!item.place && !item.position && !item.room && !item.next_to) {
         return result('object', house.objects, undefined, { room: parent.id })
+      }
+      item.place = parsed(item.place)
+      if (isBag(item.place) && !WHERE.some((key) => key in item || key in (item.place as Bag))) {
+        item.place = { ...item.place, room: parent.id }
       }
       return result('object', house.objects, undefined, parent.kind === 'room' ? { floor: parent.floor.id } : {})
     case 'floor':
@@ -791,7 +810,7 @@ function freeAt(floor: Floor, wall: Wall, opening: Opening): number {
 }
 
 /** Applies a place and tidies the rotation. What the op itself says about rotation and height wins. */
-function settle(house: House, object: HouseObject, fields: Bag, place: Place | undefined) {
+function settle(house: House, object: HouseObject, fields: Bag, place: Place | undefined, height?: number) {
   // An exact spot wins over a free one in the room; the room then only says on which floor.
   const exact =
     Array.isArray(fields.position) &&
@@ -812,11 +831,19 @@ function settle(house: House, object: HouseObject, fields: Bag, place: Place | u
       // Its size can't be trusted; the check at the end says what is wrong with it.
       object.position ??= [0, 0]
       object.rotation ??= 0
+      if (height !== undefined) hangAt(house, object, height)
       return
     }
     // A wall and a point: the spot at that wall nearest to it.
     const near = place.against && Array.isArray(fields.position) ? (fields.position as P2) : undefined
-    const spot = resolvePlace(house, { ...object, rotation: object.rotation ?? 0 } as Placeable, place, near)
+    const look = () => resolvePlace(house, { ...object, rotation: object.rotation ?? 0 } as Placeable, place!, near)
+    let spot = look()
+    if (height !== undefined) {
+      // Only now its floor is known, and with it what is in its way at this height.
+      object.floor = spot.floor
+      hangAt(house, object, height)
+      spot = look()
+    }
     object.position = spot.position
     if (typeof fields.rotation !== 'number') object.rotation = spot.rotation
     if (spot.floor === undefined) delete object.floor
@@ -826,6 +853,7 @@ function settle(house: House, object: HouseObject, fields: Bag, place: Place | u
       else object.lift = spot.lift
     }
   }
+  if (height !== undefined) hangAt(house, object, height)
   object.rotation ??= 0
   if (typeof object.rotation === 'number') object.rotation = normalRotation(object.rotation)
   // Computed numbers: a tenth of a millimetre means nothing here.

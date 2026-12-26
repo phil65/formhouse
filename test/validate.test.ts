@@ -96,3 +96,20 @@ test('unknown materials are a warning', () => {
   h.materials.velvett = { image: 'x.jpg', size: [1, 1] }
   expect(surfaceWarnings(h, known, ['sofa'])).toEqual([])
 })
+
+test('whatever it is given, it answers and never throws', () => {
+  const circle: Record<string, unknown> = {}
+  circle.self = circle
+  for (const odd of [() => 'x', Symbol('x'), 1n, circle, new Date(NaN), NaN]) {
+    expect(validateHouse(odd).length).toBeGreaterThan(0)
+    expect(validateHouse({ ...house(), name: odd }).join()).toContain('name must be')
+    expect(validateHouse({ ...house(), materials: { x: odd } }).length).toBeGreaterThan(0)
+  }
+  const broken = { image: 'data:image/svg+xml;charset=utf-8,%E0%A4%A', size: [1, 1] }
+  expect(validateHouse({ ...house(), materials: { broken } })).toHaveLength(1)
+})
+
+test('fields that every object has by itself are unknown ones, too', () => {
+  const strange = JSON.parse(`{"toString": "bad", "constructor": 1, ${JSON.stringify(house()).slice(1)}`)
+  expect(validateHouse(strange).filter((text) => text.includes('unknown field'))).toHaveLength(2)
+})

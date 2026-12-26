@@ -19,6 +19,7 @@ test('an SVG of shapes is a pattern; what could load or run something is not', (
     ['<div>no</div>', 'one <svg>'],
     ['<svg viewBox="0 0 4 4"><script>alert(1)</script></svg>', 'no <script>'],
     ['<svg viewBox="0 0 4 4" onload="x()"></svg>', 'event'],
+    ['<svg viewBox="0 0 4 4"onload="x()"></svg>', 'event'],
     ['<svg viewBox="0 0 4 4"><image href="https://example.org/a.png"/></svg>', 'nothing from outside'],
     ['<svg viewBox="0 0 4 4"><rect fill="url(https://example.org/a)"/></svg>', 'url()'],
     ['<svg viewBox="0 0 4 4"><style>@import "x.css";</style></svg>', '@import'],
@@ -50,6 +51,11 @@ function setup() {
   const run = async (code: string) => ((await tool.handler({ code })) as any[])[0].text as string
   return { store, run }
 }
+
+test('an <svg> in a comment before it is none', () => {
+  const [noted, plain] = ['<!-- <svg> -->' + TILE, TILE].map((svg) => svgOf(patternImage(svg)))
+  expect(noted).toBe(`<!-- <svg> -->${plain}`)
+})
 
 test('a program draws a pattern, uses it as a surface, reads it back and takes it away', async () => {
   const { store, run } = setup()

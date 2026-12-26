@@ -4,7 +4,7 @@
  */
 import { slug } from './edit.js'
 import { type Keep, forgiving, freeName, readObject } from './keep.js'
-import { isPattern, svgOf, svgProblem } from './pattern.js'
+import { isPattern, patternProblem } from './pattern.js'
 import type { House, PhotoMaterial } from './schema.js'
 
 export interface MyPattern {
@@ -26,7 +26,7 @@ const valid = (material: unknown): material is PhotoMaterial =>
   !!material &&
   typeof (material as PhotoMaterial).image === 'string' &&
   isPattern((material as PhotoMaterial).image) &&
-  !svgProblem(svgOf((material as PhotoMaterial).image))
+  !patternProblem((material as PhotoMaterial).image)
 
 export class MyPatterns {
   #storage: Keep

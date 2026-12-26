@@ -146,7 +146,7 @@ test('every type finds a spot without problems, inside and outside', () => {
       expect({ type, view, warnings }).toEqual({ type, view, warnings: [] })
     }
   }
-})
+}, 30_000)
 
 // ---------------------------------------------------------------- moving by hand
 

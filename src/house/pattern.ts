@@ -17,17 +17,28 @@ export const isPattern = (image: string): boolean => image.startsWith(PREFIX)
 /** The SVG of a pattern's image. */
 export const svgOf = (image: string): string => decodeURIComponent(image.slice(PREFIX.length))
 
+/** What is wrong with the image of a pattern, or undefined. */
+export function patternProblem(image: string): string | undefined {
+  try {
+    return svgProblem(svgOf(image))
+  } catch {
+    return 'its image is broken: not a valid data URL'
+  }
+}
+
+/** Up to the attributes of the <svg>. A comment ends at the first "-->": with several ways to split them, a row of comments takes forever. */
+const ROOT = /^(\s*(?:<\?xml[^>]*\?>\s*)?(?:<!--(?:(?!-->)[\s\S])*-->\s*)*)<svg\b([^>]*)>/i
+
 /** What is wrong with an SVG for a pattern, or undefined. */
 export function svgProblem(svg: string): string | undefined {
   if (svg.length > LONGEST_SVG) return `at most ${LONGEST_SVG / 1000} KB of SVG`
-  // A comment ends at the first "-->": with several ways to split them, a row of comments takes forever.
-  const root = /^\s*(?:<\?xml[^>]*\?>\s*)?(?:<!--(?:(?!-->)[\s\S])*-->\s*)*<svg\b([^>]*)>/i.exec(svg)
+  const root = ROOT.exec(svg)
   if (!root || !/<\/svg>\s*$/i.test(svg)) return 'it must be one <svg> element'
-  if (!/\bviewBox\s*=\s*["'][^"']+["']/i.test(root[1]!)) return 'the <svg> needs a viewBox'
+  if (!/\bviewBox\s*=\s*["'][^"']+["']/i.test(root[2]!)) return 'the <svg> needs a viewBox'
   if (/<!DOCTYPE|<!ENTITY/i.test(svg)) return 'no DOCTYPE or entities'
   const banned = /<\s*(script|foreignObject|iframe|object|embed|audio|video)\b/i.exec(svg)
   if (banned) return `no <${banned[1]}>`
-  if (/\son[a-z]+\s*=/i.test(svg)) return 'no event attributes (onload, onclick …)'
+  if (/[\s"'/]on[a-z]+\s*=/i.test(svg)) return 'no event attributes (onload, onclick …)'
   for (const [, link] of svg.matchAll(/(?:href|src)\s*=\s*["']([^"']*)["']/gi)) {
     if (!link!.startsWith('#') && !/^data:image\/(png|jpeg|webp|gif);base64,/i.test(link!)) {
       return 'links only to ids in the same SVG ("#name"): nothing from outside'
@@ -44,7 +55,7 @@ export function svgProblem(svg: string): string | undefined {
 export function patternImage(svg: string): string {
   const problem = svgProblem(svg)
   if (problem) throw new Error(problem)
-  const [, attributes = ''] = /<svg\b([^>]*)>/i.exec(svg)!
+  const [, , attributes = ''] = ROOT.exec(svg)!
   const box = /\bviewBox\s*=\s*["']([^"']+)["']/i
     .exec(attributes)![1]!
     .trim()
@@ -57,7 +68,7 @@ export function patternImage(svg: string): string {
     .replace(/\s(width|height)\s*=\s*["'][^"']*["']/gi, '')
     .concat(` width="${Math.round(width * scale)}" height="${Math.round(height * scale)}"`)
   const namespaced = /\bxmlns\s*=/.test(sized) ? sized : `${sized} xmlns="http://www.w3.org/2000/svg"`
-  return PREFIX + encodeURIComponent(svg.replace(/<svg\b[^>]*>/i, `<svg${namespaced}>`).trim())
+  return PREFIX + encodeURIComponent(svg.replace(ROOT, (_, before: string) => `${before}<svg${namespaced}>`).trim())
 }
 
 /** The names of the materials a thing's looks use: its surface, its accent and those of its parts. */
@@ -106,7 +117,7 @@ export function bringPatterns<T extends Parameters<typeof materialNames>[0]>(
   const renamed = new Map<string, string>()
   for (const [name, material] of Object.entries(patterns as Record<string, PhotoMaterial>)) {
     if (typeof material?.image !== 'string') continue
-    if (isPattern(material.image) ? svgProblem(svgOf(material.image)) : !isPhoto(material.image)) continue
+    if (isPattern(material.image) ? patternProblem(material.image) : !isPhoto(material.image)) continue
     const known = materials[name]
     // A house may call a photo "brick"; in another one that is the brick of all its walls.
     const photo = isPhoto(material.image) && !name.startsWith('photo-') && !(known && sameLook(known, material))
@@ -238,6 +249,7 @@ export function svgColors(svg: string): ColorGroup[] {
 /** Every use of one color becomes another. */
 export function recolor(svg: string, from: string, to: string): string {
   const wanted = colorKey(from)
+  if (!wanted) return svg
   const swap = (whole: string, value: string) => (colorKey(value) === wanted ? whole.replace(value, to) : whole)
   return svg
     .replace(PAINTED, (whole, _key, _quote, value: string) => swap(whole, value))

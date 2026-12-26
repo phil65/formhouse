@@ -10,6 +10,7 @@ import {
   floorElevation,
   hasFloorAbove,
   houseBounds,
+  innerPoint,
   pointInPolygon,
   roomAt,
   sideOf,
@@ -137,7 +138,8 @@ export interface Face {
 
 function makeFace(side: Side, from: P2, to: P2, out: P2, depth: number, lo: number, hi: number): Face {
   const length = Math.hypot(to[0] - from[0], to[1] - from[1])
-  const dir: P2 = [(to[0] - from[0]) / length, (to[1] - from[1]) / length]
+  // A house with a single wall has no width: along it is then across the way out.
+  const dir: P2 = length ? [(to[0] - from[0]) / length, (to[1] - from[1]) / length] : [-out[1], out[0]]
   const upwards = Math.abs(dir[0]) > Math.abs(dir[1]) ? dir[0] > 0 : dir[1] > 0
   if (upwards) return { side, origin: from, dir, out, depth, lo, hi }
   return { side, origin: to, dir: [-dir[0], -dir[1]], out, depth, lo: length - hi, hi: length - lo }
@@ -323,12 +325,19 @@ function placeAt(house: House, object: Placeable, place: Place, near?: P2): Plac
     if (centred) yield { floor, position: [round(middle[0]), round(middle[1])] as P2, rotation, lift: keepLift() }
     if (centred && exact) return
     const step = Math.max(0.2, Math.sqrt(((e - w) * (n - s)) / 900))
+    let found = centred
     for (let x = w + step / 2; x < e; x += step) {
       for (let y = s + step / 2; y < n; y += step) {
         if (!pointInPolygon([x, y], outline)) continue
         const cost = Math.hypot(x - middle[0], y - middle[1])
+        found = true
         yield { floor, position: [round(x), round(y)] as P2, rotation, lift: keepLift(), cost }
       }
+    }
+    // A narrow one can lie between all of them.
+    if (!found) {
+      const [x, y] = innerPoint(outline)
+      yield { floor, position: [round(x), round(y)] as P2, rotation, lift: keepLift() }
     }
   }
 

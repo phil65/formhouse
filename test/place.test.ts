@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test'
 import example from './house.json'
-import { clearArea } from '../src/house/plan'
+import { blankHouse } from '../src/house/blank'
+import { validateHouse } from '../src/house/validate'
+import { clearArea, pointInPolygon } from '../src/house/plan'
 import { type Place, type Placeable, normalRotation, placementWarnings, resolvePlace } from '../src/house/place'
 import type { House, HouseObject } from '../src/house/schema'
 
@@ -205,4 +207,33 @@ test('saved rooms with repeated outline points still expose all walls and area',
   expect(at('sofa', { room: room.id, against: 'south' }, closed).rotation).toBe(180)
   expect(at('sofa', { room: room.id, against: 'west' }, closed).rotation).toBe(90)
   expect(clearArea(closed.floors[0]!, room)).toBeCloseTo(expectedArea, 4)
+})
+
+test('a house without walls, or with only one, has places around it', () => {
+  const plain = blankHouse('Test', { floor: 'Ground', room: 'Room' })
+  const walls = plain.floors[0]!.walls
+  const bare = (some: typeof walls): House => ({ ...plain, floors: [{ ...plain.floors[0]!, rooms: [], walls: some }] })
+  for (const h of [bare([]), bare([walls[0]!])]) {
+    expect(validateHouse(h)).toEqual([])
+    for (const outside of ['north', 'east', 'south', 'west'] as const)
+      for (const near of [undefined, [5, 0] as [number, number]]) {
+        const { position } = resolvePlace(h, { id: 'new', type: 'tree' }, { outside }, near)
+        expect(position.every(Number.isFinite), `${outside} ${position}`).toBe(true)
+      }
+  }
+})
+
+test('on a path so narrow that no spot of the usual ones lies on it', () => {
+  const outline: [number, number][] = [
+    [0, -10],
+    [10, -10],
+    [10, -9.92],
+    [0.08, -9.92],
+    [0.08, 0],
+    [0, 0],
+  ]
+  const path = { id: 'path', name: 'Path', outline, surface: 'paving' }
+  const h = { ...empty, scene: { ...empty.scene, zones: [path] } }
+  const { position } = at('bench', { room: 'path' }, h)
+  expect(pointInPolygon(position, outline)).toBe(true)
 })

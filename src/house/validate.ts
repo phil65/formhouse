@@ -1,6 +1,6 @@
 import { storeyAbove } from './building.js'
 import { CATALOG } from './catalog.js'
-import { isPattern, svgOf, svgProblem } from './pattern.js'
+import { isPattern, patternProblem } from './pattern.js'
 import { closest, entries } from './find.js'
 import { canMirror } from './stairs.js'
 import { CSS_COLORS } from './surface.js'
@@ -32,8 +32,17 @@ type Shape = Record<string, Test | { optional: Test }>
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const show = (v: unknown) => {
-  const text = v === undefined ? 'nothing' : JSON.stringify(v)
+  if (v === undefined) return 'nothing'
+  const text = asJson(v) ?? `a ${typeof v}`
   return text.length > 50 ? `${text.slice(0, 47)}...` : text
+}
+/** Nothing for what no file can hold: functions, symbols, objects that contain themselves. */
+function asJson(v: unknown): string | undefined {
+  try {
+    return JSON.stringify(v)
+  } catch {
+    return undefined
+  }
 }
 const round = (n: number) => Math.round(n * 100) / 100
 
@@ -313,7 +322,7 @@ export function validateHouse(value: unknown): string[] {
       if (expected) say(where, `${field} must be ${expected}, got ${show(item[field])}`)
     }
     for (const field of Object.keys(item)) {
-      if (field in shape) continue
+      if (Object.hasOwn(shape, field)) continue
       const near = ALIASES[field] && ALIASES[field] in shape ? [ALIASES[field]] : closest(field, Object.keys(shape), 1)
       say(
         where,
@@ -343,7 +352,7 @@ export function validateHouse(value: unknown): string[] {
     for (const [name, item] of Object.entries(value.materials)) {
       check(item, `material "${name}"`, 'material')
       const image = isRecord(item) && typeof item.image === 'string' ? item.image : ''
-      const problem = isPattern(image) ? svgProblem(svgOf(image)) : undefined
+      const problem = isPattern(image) ? patternProblem(image) : undefined
       if (problem) say(`material "${name}"`, problem)
       if (surface(name) || name.includes(':')) say(`material "${name}"`, 'its name must be letters, digits and "-"')
     }

@@ -5,7 +5,9 @@ import { blankHouse } from '../src/house/blank'
 import { EditError, applyOps, slug } from '../src/house/edit'
 import { testHouse } from './house'
 import { find } from '../src/house/find'
-import type { House } from '../src/house/schema'
+import { roomAt } from '../src/house/plan'
+import type { House, HouseObject } from '../src/house/schema'
+import { validateHouse } from '../src/house/validate'
 
 const house = example as unknown as House
 const run = (...ops: unknown[]) => applyOps(house, ops)
@@ -335,4 +337,66 @@ test('room outlines with repeated or closing points keep all walls for placing',
       expect(() => applyOps(r.house, [{ op: 'add', to: 'objects', item: { type: 'sofa', place } }])).not.toThrow()
     }
   }
+})
+
+test('flat things that lie in each other hold nobody up forever', () => {
+  const flat = { type: 'rug', floor: 'room', position: [2, 2], rotation: 0, lift: 0.5 }
+  const base = blankHouse('Test', { floor: 'Ground', room: 'Room' })
+  const objects = [
+    { ...flat, id: 'a', floor: 'ground' },
+    { ...flat, id: 'b', floor: 'ground' },
+    { ...flat, id: 'c', type: 'candles', floor: 'ground', lift: 0.515 },
+  ] as HouseObject[]
+  const stack: House = { ...base, objects }
+  expect(validateHouse(stack)).toEqual([])
+  const both = applyOps(stack, [
+    { op: 'remove', id: 'a' },
+    { op: 'remove', id: 'b' },
+  ])
+  expect(object(both.house, 'c').lift).toBeUndefined()
+  // Nothing is left under it: it doesn't stand on itself.
+  expect(object(applyOps(stack, [{ op: 'remove', id: 'b' }]).house, 'a').lift).toBeUndefined()
+})
+
+test('what is handed in stays as it was, and the house has its own copy', () => {
+  const wall = { id: 'w1', from: [0, 0], to: [5, 0], thickness: 0.3, exterior: true, openings: [] }
+  const floor = { id: 'attic', name: 'Attic', walls: [wall], rooms: [] }
+  const ops = [
+    { op: 'add', to: 'floors', item: floor },
+    { op: 'set', id: 'w1', item: { thickness: 0.2 } },
+    { op: 'add', to: 'attic', item: { kind: 'wall', id: 'w2', from: [5, 0], to: [5, 5] } },
+  ]
+  const before = JSON.stringify(ops)
+  expect(problems([...ops, { op: 'remove', id: 'nobody' }])).toHaveLength(1)
+  expect(JSON.stringify(ops)).toBe(before)
+  const { house: next } = run(...ops)
+  expect(JSON.stringify(ops)).toBe(before)
+  expect(find(next, 'w1', 'wall')!.item.thickness).toBe(0.2)
+
+  const parts = [{ shape: 'box', size: [1, 1, 1], at: [0, 0, 0], surface: 'red' }]
+  const item = { id: 'cube', type: 'custom', parts, place: { room: 'living' } }
+  const made = run({ op: 'add', to: 'objects', item }).house
+  parts[0]!.surface = 'blue'
+  expect(object(made, 'cube').parts![0]!.surface).toBe('red')
+})
+
+test('only words for an op are one', () => {
+  for (const op of ['constructor', 'toString', '__proto__'])
+    expect(problems([{ op, id: 'sofa' }])[0]).toContain('op must be "set", "add" or "remove"')
+})
+
+test('a place in words within the room or terrace something is added to', () => {
+  const sofa = run({ op: 'add', to: 'study', item: { id: 'new', type: 'armchair', place: { against: 'north' } } })
+  expect(roomAt(house.floors[0]!, object(sofa.house, 'new').position)?.id).toBe('study')
+  const bench = run({ op: 'add', to: 'terrace', item: { id: 'new', type: 'bench', place: { center: true } } })
+  expect(object(bench.house, 'new').floor).toBeUndefined()
+  // Another room in the place wins, as before.
+  const other = run({ op: 'add', to: 'study', item: { id: 'new', type: 'armchair', place: { room: 'living' } } })
+  expect(roomAt(house.floors[0]!, object(other.house, 'new').position)?.id).toBe('living')
+})
+
+test('a broken pattern is refused, whatever is wrong with it', () => {
+  const image = 'data:image/svg+xml;charset=utf-8,%E0%A4%A'
+  const item = { type: 'rug', surface: 'pat', patterns: { pat: { image, size: [1, 1] } }, place: { room: 'living' } }
+  expect(() => run({ op: 'add', to: 'objects', item })).not.toThrow(URIError)
 })
