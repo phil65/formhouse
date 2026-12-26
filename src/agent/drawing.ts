@@ -1,4 +1,4 @@
-import { isPattern, patternImage, svgColors, svgOf } from '../house/pattern.js'
+import { isPattern, patternImage, svgColors, svgOf, tileOf } from '../house/pattern.js'
 import { onPatternBench, withPattern } from '../house/patterns.js'
 import type { P2, PhotoMaterial } from '../house/schema.js'
 import type { HouseStore } from '../house/store.js'
@@ -57,12 +57,8 @@ export function drawTool(store: HouseStore, view: SwatchView, options: DrawingOp
       const text = typeof svg === 'string' && svg.trim() ? svg : old && isPattern(old.image) ? svgOf(old.image) : ''
       if (!text) throw new Error('The bench is empty: give the whole svg of one tile.')
       const image = patternImage(text)
-      const box = /\bviewBox\s*=\s*["']([^"']+)["']/i
-        .exec(text)![1]!
-        .trim()
-        .split(/[\s,]+/)
-        .map(Number)
-      const ratio = box[3]! / box[2]!
+      const [width, height] = tileOf(text)
+      const ratio = height / width
       let tile: P2 = old?.size ?? [0.5, 0.5 * ratio]
       if (Array.isArray(size) && typeof size[0] === 'number' && size[0] > 0) {
         tile = [size[0], typeof size[1] === 'number' && size[1] > 0 ? size[1] : size[0] * ratio]

@@ -614,6 +614,8 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
       lines.push(...hints, ...logs)
       const content: Content[] = [{ type: 'text', text: lines.join('\n') || 'Done; nothing was changed or returned.' }]
       for (const picture of pictures) {
+        // The person may have opened another house in the meantime.
+        if (!active()) break
         const image = imageOf(await view.capture(picture).catch(() => ''))
         if (!image) {
           content.push({ type: 'text', text: 'A picture could not be taken; go by the numbers.' })

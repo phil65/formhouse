@@ -67,7 +67,10 @@ function edges(boxes: Box[]) {
   return { left, right, front, back, bottom, top }
 }
 /** A part with where it ends; a mirrored one with the box of all its copies. */
-const seen = (part: Part): Bag => ({ ...part, ...edges(partBoxes(part)) })
+const seen = (part: Part) => ({ ...part, ...edges(partBoxes(part)) })
+type Seen = ReturnType<typeof seen>
+/** What tells that a program hands a part back as it was shown. */
+const edgesOf = (part: Bag) => [...EDGES, 'top'].map((key) => String(part[key])).join()
 
 const COLOR = /^#[0-9a-f]{6}$/i
 
@@ -106,9 +109,22 @@ function controlOf(name: string, value: unknown, options: Bag): Control {
   }
 }
 
+/** The control as a program gives it. It keeps the value it began with, if that is still one of its values. */
+function declared(name: string, value: unknown, options: Bag, first: Control['initial']): Control {
+  if (first !== undefined) {
+    try {
+      const made = controlOf(name, first, options)
+      if (made.value === first) return made
+    } catch {
+      // Not between the new ends.
+    }
+  }
+  return controlOf(name, value, options)
+}
+
 /** What a control is worth with what was set; a value from an older version of it may not fit any more. */
 function settled(control: Control, set: unknown): Control['value'] {
-  if (set === undefined || typeof set !== typeof control.value) return control.value
+  if (set === undefined || typeof set !== typeof control.value || Number.isNaN(set)) return control.value
   if (control.kind === 'number') return Math.min(control.max!, Math.max(control.min!, set as number))
   if (control.kind === 'choice') return control.options!.includes(set as string) ? (set as string) : control.value
   return set as Control['value']
@@ -138,6 +154,17 @@ export function runStep(draft: Draft, code: string, furniture: Own, hooks: Hooks
     return angle
   }
 
+  /**
+   * `top` is a part's width at its top, and in what a program sees its upper edge. Copied from there it is the width
+   * again: here is which, by the edges.
+   */
+  const widths = new Map<string, number | undefined>()
+  const shown = (part: Part): Seen => {
+    const all = seen(part)
+    widths.set(edgesOf(all), part.top)
+    return all
+  }
+
   const kept = hooks.again ? takenBy(code) : {}
   return runProgram(code, () => ({
     param: Host.fn(([given, value, options]) => {
@@ -145,11 +172,7 @@ export function runStep(draft: Draft, code: string, furniture: Own, hooks: Hooks
       const name = given.trim()
       const index = draft.controls.findIndex((c) => c.name === name)
       if (value !== undefined) {
-        const made = controlOf(
-          name,
-          index < 0 ? value : (draft.controls[index]!.initial ?? value),
-          isBag(options) ? options : {},
-        )
+        const made = declared(name, value, isBag(options) ? options : {}, draft.controls[index]?.initial)
         const control = { ...made, initial: made.value, value: settled(made, draft.values[name]) }
         if (index < 0) draft.controls.push(control)
         else if (isBag(options)) draft.controls[index] = control
@@ -165,15 +188,17 @@ export function runStep(draft: Draft, code: string, furniture: Own, hooks: Hooks
         throw fail(
           `There is no param "${String(name)}"; there is ${draft.controls.map((c) => c.name).join(', ') || 'none'}`,
         )
-      if (typeof value !== typeof control.value)
+      if (typeof value !== typeof control.value || Number.isNaN(value))
         throw fail(`param "${String(name)}" is ${JSON.stringify(control.value)} now`)
       draft.values = { ...draft.values, [control.name]: settled(control, value) }
     }),
-    parts: Host.fn(() => draft.parts.map(seen)),
+    parts: Host.fn(() => draft.parts.map(shown)),
     part: Host.fn(([given, fields]) => {
       if (typeof given !== 'string' || !given.trim()) throw fail('part(name, fields): the name is missing')
       if (!isBag(fields)) throw fail(`part("${given}", fields): the fields are missing`)
       const clean: Bag = { ...fields }
+      const copied = edgesOf(fields)
+      if (widths.has(copied)) clean.top = widths.get(copied)
       for (const key of [...EDGES, 'name']) delete clean[key]
       const index = draft.parts.findIndex((p) => p.name === given)
       const next: Bag = { ...(index < 0 ? {} : draft.parts[index]), ...clean, name: given }
@@ -201,7 +226,7 @@ export function runStep(draft: Draft, code: string, furniture: Own, hooks: Hooks
       draft.cleared = true
     }),
     move: Host.fn(([names, by]) => {
-      if (!Array.isArray(by) || by.length !== 3 || by.some((n) => typeof n !== 'number')) {
+      if (!Array.isArray(by) || by.length !== 3 || !by.every(Number.isFinite)) {
         throw fail('move(names, [right, back, up]) in metres')
       }
       const moved = new Set(pick(names))
@@ -231,13 +256,13 @@ export function runStep(draft: Draft, code: string, furniture: Own, hooks: Hooks
         return [...before, ...now].map(({ id, name, type }) => ({ id, name, type }))
       }
       const wanted = String(ref)
-      if (Object.hasOwn(kept, wanted)) return kept[wanted]!.parts.map(seen)
+      if (Object.hasOwn(kept, wanted)) return kept[wanted]!.parts.map(shown)
       const found = furniture?.find(wanted)
       if (!found) throw fail(`There is no own piece "${wanted}"; mine() lists them`)
       const { id, name, type } = found
       const parts = forBench(found).parts ?? []
       if (hooks.taken) hooks.taken[wanted] = { id, name, type, parts }
-      return parts.map(seen)
+      return parts.map(shown)
     }),
     problems: Host.fn(() => designProblems(draft.parts, typeof draft.lift === 'number')),
     look: Host.fn(([wanted, of]) => {

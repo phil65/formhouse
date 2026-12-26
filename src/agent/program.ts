@@ -38,6 +38,17 @@ export const isBag = (value: unknown): value is Bag =>
 /** An error the program can catch, and else the agent reads. */
 export const fail = (message: string) => Host.fail('Refused', message)
 
+/** Why a program came to no end. */
+export class ProgramError extends Error {
+  constructor(
+    message: string,
+    /** It didn't stop by itself: run again it would take as long. */
+    readonly endless: boolean,
+  ) {
+    super(message)
+  }
+}
+
 /** Throws, with the line, when the program fails: whoever calls has changed nothing yet. */
 export async function runProgram(
   code: string,
@@ -51,10 +62,13 @@ export async function runProgram(
   const result = await runtime.execute(code)
   const logs = result.logs?.length ? ['Log:', ...result.logs] : []
   if (result.ok) return { value: result.value, logs }
-  const { message, location } = result.error
+  const { kind, message, location } = result.error
   const text = message.replace(/\n\s+at .*$/gm, '').replace(/^Error: /, '')
   const where = location ? ` (line ${location.line})` : ''
-  throw new Error([`Nothing was changed. The program stopped${where}: ${text}`, ...logs].join('\n'))
+  throw new ProgramError(
+    [`Nothing was changed. The program stopped${where}: ${text}`, ...logs].join('\n'),
+    kind === 'TimeoutExceeded',
+  )
 }
 
 /** A data URL as MCP content. */

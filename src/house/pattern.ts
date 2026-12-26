@@ -51,17 +51,22 @@ export function svgProblem(svg: string): string | undefined {
   return undefined
 }
 
+/** Width and height of the viewBox of an SVG that is one. */
+export function tileOf(svg: string): [number, number] {
+  const box = /\bviewBox\s*=\s*["']([^"']+)["']/i
+    .exec(ROOT.exec(svg)![2]!)![1]!
+    .trim()
+    .split(/[\s,]+/)
+    .map(Number)
+  return [box[2] ?? 0, box[3] ?? 0]
+}
+
 /** The image of a pattern: the SVG with a size in pixels, so that it is drawn sharp, as a data URL. */
 export function patternImage(svg: string): string {
   const problem = svgProblem(svg)
   if (problem) throw new Error(problem)
   const [, , attributes = ''] = ROOT.exec(svg)!
-  const box = /\bviewBox\s*=\s*["']([^"']+)["']/i
-    .exec(attributes)![1]!
-    .trim()
-    .split(/[\s,]+/)
-    .map(Number)
-  const [width, height] = [box[2] ?? 0, box[3] ?? 0]
+  const [width, height] = tileOf(svg)
   if (!(width > 0 && height > 0)) throw new Error('the viewBox must be "x y width height" with a width and height')
   const scale = PIXELS / Math.max(width, height)
   const sized = attributes

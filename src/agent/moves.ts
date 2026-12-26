@@ -155,7 +155,7 @@ export function readStations(house: House, object: HouseObject, raw: unknown) {
       } else {
         // Further turned than the stairs turn it.
         if (given.turn !== undefined)
-          hold.rel = on ? hold.rel + (given.turn as number) : turned(before.at)! - heading(entry)
+          hold.rel = on ? hold.rel + number(given, 'turn', 1080, wrong) : turned(before.at)! - heading(entry)
         else if (!on) hold.rel = carry.lengthwise(before, entry, hold)
         s = goal(hold.rel)
       }

@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- tool results have no fixed type */
 import { expect, test } from 'bun:test'
-import { adjusted, type Angle } from '../src/agent/carpentry'
+import { adjusted, type Angle, rebuild } from '../src/agent/carpentry'
 import { designTool } from '../src/agent/design'
 import * as THREE from 'three'
 import example from './house.json'
@@ -305,6 +305,72 @@ test('a program that stopped at a mistake leaves the controls working', async ()
     remove("nothing")`)
   const next = await adjusted(onBench(store.house)!, { Width: 1.2 }, undefined)
   expect(partsSize(next!.parts)[0]).toBe(1.2)
+})
+
+test('what never ends or leaves nothing is not kept, and no step of a piece stops', async () => {
+  const { store, run } = setup()
+  const why = (code: string) => run(code).then(String, (error: Error) => error.message)
+  await run(STOOL)
+  const { house } = store
+  const ball = 'part("ball", {shape: "sphere", size: [0.1, 0.1, 0.1], surface: "red"})'
+  expect(await why(`${ball}; while (true) {}`)).toContain('timed out')
+  expect(await why('clear(); part("bad", {shape: "box", size: [-1, 1, 1], surface: "wood"})')).toContain('size')
+  expect(await why('remove("*"); remove("nothing")')).toContain('No part "nothing"')
+  expect(store.house).toBe(house)
+  // Within a line, a loop or a function: what was built until then comes out of it again.
+  await run(
+    `for (const x of [1, 2, 3]) { part("ball " + x, {shape: "sphere", size: [0.1, 0.1, 0.1], at: [x, 0, 0], surface: "red"}); if (x > 1) null.x }`,
+  )
+  const { parts, recipe } = onBench(store.house)!
+  expect(parts!.map((part) => part.name)).toEqual(['seat', 'leg', 'ball 1', 'ball 2'])
+  const again = await rebuild(recipe!, undefined)
+  expect(again).toMatchObject({ stopped: [], draft: { parts } })
+}, 15_000)
+
+test('a part copied from the list keeps its shape', async () => {
+  const { run, parts, furniture } = setup()
+  const { id } = furniture.add(
+    { type: 'custom', parts: [{ name: 'foot', shape: 'box', size: [0.1, 0.1, 0.7], top: 0.5, surface: 'oak' }] },
+    'Foot',
+  )
+  await run(`
+    part("shelf", {shape: "box", size: [0.8, 0.3, 0.03], at: [0, 0, 1.5], surface: "wood"})
+    const [shelf] = parts(), [foot] = mine("${id}")
+    if (shelf.top !== 1.53 || foot.top !== 0.7) throw new Error("top is where it ends")
+    part("shelf 2", {...shelf, at: [0, 0, 1.8]})
+    const {name, ...rest} = foot
+    part("foot 1", rest)
+    part("foot 2", {...foot, at: [1, 0, 0], top: 0.8})
+    part("vase", {shape: "box", size: [0.1, 0.1, 0.2], at: [0, 0, shelf.top], surface: "red"})`)
+  expect(parts().map((part) => part.top)).toEqual([undefined, undefined, 0.5, 0.8, undefined])
+  expect(parts()[4]!.at).toEqual([0, 0, 1.53])
+})
+
+test('a control gets other ends, also without the value it began with', async () => {
+  const { store, run } = setup()
+  await run('part("top", {shape: "box", size: [param("Width", 1, {min: 0.6, max: 2}), 0.5, 0.03], surface: "oak"})')
+  await run('param("Width", 1, {min: 0.8, max: 1.2})')
+  const [control] = onBench(store.house)!.recipe!.controls
+  expect(control).toMatchObject({ value: 1, initial: 1, min: 0.8, max: 1.2 })
+  await run('part("top", {size: [param("Width", 0.38, {min: 0.3, max: 0.5}), 0.5, 0.03]})')
+  expect(onBench(store.house)!.recipe!.controls[0]).toMatchObject({ value: 0.38, initial: 0.38, max: 0.5 })
+  await expect(run('setParam("Width", NaN)')).rejects.toThrow('Width')
+  // Alone on an empty bench it is nothing yet.
+  const empty = setup()
+  await empty.run('param("Width", 1)')
+  expect(empty.store.canUndo).toBe(false)
+})
+
+test('another piece on the bench meanwhile is left alone', async () => {
+  const program = `${STOOL}\nlook("front"); look("back"); show("left")`
+  // Changed while the controls are tried ...
+  let asked = 0
+  const early = setup(() => asked++ < 2)
+  expect((await early.run(program)).pictures).toBe(0)
+  expect([early.names, early.shown]).toEqual([['Hocker'], []])
+  // ... or while the first picture is taken.
+  const late: ReturnType<typeof setup> = setup(() => !late.taken.length)
+  expect((await late.run(program)).pictures).toBe(1)
 })
 
 test('a stretched piece stays stretched, and other parts make its programs void', async () => {

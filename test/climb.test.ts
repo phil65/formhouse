@@ -126,6 +126,7 @@ test('part of the way, turned there, and on from there', () => {
   ])
   expect([over!.floor, Math.round(over!.turn - turned!.turn)]).toEqual(['high', 0])
   // Halfway up and back down: also a way.
+  expect(() => read([{}, { stairs: 'st', up: 0.5 }, { turn: 'left' }])).toThrow('turn is a number')
   expect(read([{}, { stairs: 'st', up: 0.4 }, { at: [1.5, 1] }]).at(-1)).toMatchObject({ floor: 'low', at: [1.5, 1] })
   expect(read([{}, { stairs: 'st', up: 0.5, level: true }])[1]!.lean).toBe(0)
   for (const [stations, message] of [

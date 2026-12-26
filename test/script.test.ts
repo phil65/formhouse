@@ -223,6 +223,7 @@ test('facing a point; check without changes; the view covers the whole wish', as
   expect(get(store, 'armchair').rotation).toBe(0)
   await expect(run('set("armchair", {facing: 3})')).rejects.toThrow('an id or a point')
   expect((await run('return check("sofa", {})')).text).toBe('[]')
+  expect((await run('return check("sofa", {at: [2.5, 0]})')).text).toContain('wall')
   await run('add("picture", {id: "p", room: "craft", against: "west", at: [7.1, 6.2]})')
   expect(get(store, 'p').position[1]).toBeCloseTo(6.2, 1)
   begin()

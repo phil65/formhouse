@@ -6,7 +6,7 @@ import type { HouseStore } from '../house/store.js'
 import { surfaceWarnings } from '../house/validate.js'
 import { designProblems, onBench, PIECE } from '../house/workshop.js'
 import { type Angle, type Draft, newDraft, rebuild, runStep, type Taken, tryControls, withTaken } from './carpentry.js'
-import { type Content, ideasIn, imageOf, LABEL, NEXT, type Tool } from './program.js'
+import { type Content, ideasIn, imageOf, LABEL, NEXT, ProgramError, type Tool } from './program.js'
 
 /** What the tool needs from the view of the bench. */
 export interface BenchView {
@@ -25,6 +25,8 @@ export interface DesignOptions {
   onName?: (name: string) => void
 }
 
+/** A program that stopped at a mistake, as one that ends there: it runs again whenever a control is moved. */
+const untilStopped = (code: string) => `try {\n${code}\n} catch {}`
 const round = (value: number) => Math.round(value * 1000) / 1000 + 0
 
 /** The workshop's tool: a program that builds one piece out of named parts. */
@@ -59,7 +61,8 @@ export function designTool(store: HouseStore, view: BenchView, options: DesignOp
       const pictures: { angles: Angle[]; parts?: string[] }[] = []
       let shown: { angle: Angle; parts?: string[] } | undefined
 
-      // A long program with a mistake near its end: what was built until then is worth keeping.
+      // A long program with a mistake near its end: what was built until then is worth keeping. Not one without an
+      // end, which every control would run again, and not an empty bench.
       let stopped = ''
       const taken: Taken = {}
       const { value, logs } = await runStep(draft, program, furniture, {
@@ -67,14 +70,20 @@ export function designTool(store: HouseStore, view: BenchView, options: DesignOp
         look: (angles, parts) => pictures.length < 3 && pictures.push({ angles, ...(parts && { parts }) }),
         show: (angle, parts) => (shown = { angle, ...(parts && { parts }) }),
       }).catch((error: Error) => {
-        if (JSON.stringify([draft.parts, draft.values]) === start) throw error
+        const nothing = !draft.parts.length || JSON.stringify([draft.parts, draft.values]) === start
+        if (nothing || (error instanceof ProgramError && error.endless)) throw error
         stopped = error.message.replace('Nothing was changed. ', '')
         return { value: undefined, logs: [] as string[] }
       })
-      const changed = JSON.stringify([draft.parts, draft.values]) !== start || draft.lift !== undefined
+      const changed =
+        (old !== undefined || draft.parts.length > 0) &&
+        (JSON.stringify([draft.parts, draft.values]) !== start ||
+          JSON.stringify(draft.controls) !== JSON.stringify(recipe.controls) ||
+          draft.lift !== undefined)
+      const step = withTaken(stopped ? untilStopped(program) : program, taken)
       const made: Recipe = {
         ...(recipe.base && !draft.cleared && { base: recipe.base }),
-        steps: changed ? [...(draft.cleared ? [] : recipe.steps), withTaken(program, taken)] : recipe.steps,
+        steps: changed ? [...(draft.cleared ? [] : recipe.steps), step] : recipe.steps,
         controls: draft.controls,
         values: draft.values,
       }
@@ -101,9 +110,9 @@ export function designTool(store: HouseStore, view: BenchView, options: DesignOp
         ? [stopped, "Everything before that is on the bench. Go on from there with the rest only, don't start over."]
         : []
       const { parts } = draft
-      const step = typeof label === 'string' && label ? label : undefined
+      const title = typeof label === 'string' && label ? label : undefined
       if (changed && !parts.length) {
-        store.commit({ ...before, objects: [] }, step ?? 'cleared')
+        store.commit({ ...before, objects: [] }, title ?? 'cleared')
         lines.push('The bench is empty.')
       } else if (changed) {
         const natural = partsSize(parts)
@@ -120,7 +129,8 @@ export function designTool(store: HouseStore, view: BenchView, options: DesignOp
         const op = old
           ? { op: 'set', id: PIECE, item: looks }
           : { op: 'add', to: 'objects', item: { id: PIECE, position: [0, 0], ...looks } }
-        store.commit(applyOps(before, [op]).house, step ?? 'changed')
+        store.commit(applyOps(before, [op]).house, title ?? 'changed')
+        if (draft.name) onName?.(draft.name)
         const hangs = onBench(store.house)!.lift !== undefined
         const wrong = [...designProblems(parts, hangs), ...(known ? surfaceWarnings(store.house, known, [PIECE]) : [])]
         if (!stopped) wrong.push(...(await tryControls(made, hangs, furniture)))
@@ -134,14 +144,16 @@ export function designTool(store: HouseStore, view: BenchView, options: DesignOp
         if (!pictures.length && !stopped) pictures.push({ angles: ['angle', 'front', 'left', 'back'] })
       }
       if (draft.name) {
-        onName?.(draft.name)
+        if (!changed || !parts.length) onName?.(draft.name)
         lines.push(`It is called "${draft.name}" now.`)
       }
-      if (shown) view.show(shown.angle, shown.parts)
+      // While the controls were tried or a picture was taken, the person may have put something else on the bench.
+      if (shown && active()) view.show(shown.angle, shown.parts)
       if (value !== undefined && value !== null) lines.push(typeof value === 'string' ? value : JSON.stringify(value))
       lines.push(...logs)
       const content: Content[] = [{ type: 'text', text: lines.join('\n') || 'Done; nothing was changed or returned.' }]
       for (const { angles, parts: of } of parts.length ? pictures : []) {
+        if (!active()) break
         const image = imageOf(await view.capture(angles, of).catch(() => ''))
         const what = `${angles.join(', ')}${angles.length > 1 ? ' (left to right, top to bottom)' : ''}${of ? `, close to ${of.join(', ')}` : ''}`
         content.push({
