@@ -346,6 +346,34 @@ test('a part copied from the list keeps its shape', async () => {
   expect(parts()[4]!.at).toEqual([0, 0, 1.53])
 })
 
+test('parts with the same edges keep their own shape when they are copied', async () => {
+  const { run, parts } = setup()
+  await run(`
+    const box = {shape: "cylinder", size: [0.4, 0.4, 0.5], surface: "wood"}
+    part("cone", {...box, top: 0.5})
+    part("post", box)
+    const [cone, post] = parts()
+    part("cone 2", {...cone, at: [1, 0, 0]})
+    part("post 2", {...post, at: [2, 0, 0]})`)
+  expect(parts().map(({ name, top }) => [name, top])).toEqual([
+    ['cone', 0.5],
+    ['post', undefined],
+    ['cone 2', 0.5],
+    ['post 2', undefined],
+  ])
+})
+
+test('a control of another kind begins with its new value', async () => {
+  const { store, run } = setup()
+  await run(`param("Style", true); param("Shade", "#aabbcc"); param("Legs", 4, {min: 3, max: 6})
+    part("top", {shape: "box", size: [1, 0.5, 0.03], surface: "oak"})`)
+  await run('setParam("Style", false); setParam("Legs", 5)')
+  const { text } = await run(`return [param("Style", "oak", {options: ["oak", "walnut"]}),
+    param("Shade", 0.5, {min: 0.2, max: 1}), param("Legs", "#112233")]`)
+  expect(text).toContain('["oak",0.5,"#112233"]')
+  expect(onBench(store.house)!.recipe!.controls.map(({ kind }) => kind)).toEqual(['choice', 'number', 'color'])
+})
+
 test('a control gets other ends, also without the value it began with', async () => {
   const { store, run } = setup()
   await run('part("top", {shape: "box", size: [param("Width", 1, {min: 0.6, max: 2}), 0.5, 0.03], surface: "oak"})')

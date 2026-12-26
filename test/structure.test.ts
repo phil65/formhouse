@@ -5,6 +5,7 @@ import { joinRoofs } from '../src/build/context'
 import { MaterialLibrary } from '../src/build/materials'
 import { buildSeeThrough, buildStructure } from '../src/build/structure'
 import type { Materials } from '../src/build/types'
+import { shared } from '../src/build/shared'
 import { applyOps } from '../src/house/edit'
 import { testHouse } from './house'
 import { floorElevation } from '../src/house/plan'
@@ -575,4 +576,15 @@ test('down the stairs to a cellar one sees the cellar, not the grass over it', (
   expect(seen(1.5, 5.5)).toBeCloseTo(-2.3)
   expect(seen(1.5, 2)).toBeCloseTo(0.15)
   expect(seen(-6, 20)).toBeCloseTo(0)
+})
+
+test('what is shared by all houses is known, so that a view that goes can let go of it', () => {
+  const found = new Set<unknown>()
+  for (const view of ['outside', 'ground']) {
+    buildSeeThrough(house, view, fakeMaterials()).traverse((node) => {
+      if (node instanceof THREE.Mesh || node instanceof THREE.LineSegments) found.add(node.material)
+    })
+  }
+  expect(found.size).toBe(4)
+  expect([...found].filter((material) => !shared.has(material as THREE.Material))).toEqual([])
 })

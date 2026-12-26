@@ -1,5 +1,6 @@
 /** Copies of what stands in the house, and how they fade without touching the surfaces they share with it. */
 import * as THREE from 'three'
+import { share } from '../build/shared.js'
 
 /** Fainter than this is nothing. */
 export const NOTHING = 0.004
@@ -11,14 +12,16 @@ function shape(side: THREE.Side, many: boolean): THREE.Material {
   const key = `${side} ${many}`
   let material = SHAPES.get(key)
   if (!material) {
-    material = new THREE.MeshBasicMaterial({
-      colorWrite: false,
-      transparent: true,
-      side,
-      polygonOffset: true,
-      polygonOffsetFactor: 0.5,
-      polygonOffsetUnits: 1,
-    })
+    material = share(
+      new THREE.MeshBasicMaterial({
+        colorWrite: false,
+        transparent: true,
+        side,
+        polygonOffset: true,
+        polygonOffsetFactor: 0.5,
+        polygonOffsetUnits: 1,
+      }),
+    )
     SHAPES.set(key, material)
   }
   return material

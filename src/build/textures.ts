@@ -4,6 +4,7 @@
  * (mortar and joints keep their own color).
  */
 import * as THREE from 'three'
+import { share } from './shared.js'
 
 /** Texels per side. */
 const SIZE = 512
@@ -913,8 +914,8 @@ export function paintTextures(recipe: Recipe): Textures {
   let textures = painted.get(recipe)
   if (textures) return textures
   textures = {
-    map: new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1),
-    normalMap: new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1),
+    map: share(new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1)),
+    normalMap: share(new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1)),
   }
   textures.map.colorSpace = THREE.SRGBColorSpace
   for (const texture of [textures.map, textures.normalMap]) {

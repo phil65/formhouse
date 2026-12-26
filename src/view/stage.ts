@@ -6,6 +6,7 @@ import * as THREE from 'three'
 import type { ViewTarget } from '../agent/tools.js'
 import { MaterialLibrary } from '../build/materials.js'
 import { buildObject } from '../build/objects.js'
+import { share, shared } from '../build/shared.js'
 import { buildSeeThrough, buildStructure } from '../build/structure.js'
 import { finishPainting } from '../build/textures.js'
 import { buildingTop } from '../house/building.js'
@@ -32,7 +33,9 @@ const PAPER = new THREE.Color('#dfe3e4')
 /** Behind the house one sees through. */
 const SHEET = new THREE.Color('#e3ddd0')
 /** Furniture where one looks at what is in the walls. */
-const FADED = new THREE.MeshLambertMaterial({ color: '#c9c2b4', transparent: true, opacity: 0.22, depthWrite: false })
+const FADED = share(
+  new THREE.MeshLambertMaterial({ color: '#c9c2b4', transparent: true, opacity: 0.22, depthWrite: false }),
+)
 
 /** What a person has before them. */
 export interface Look {
@@ -668,8 +671,7 @@ export class Stage {
     for (const group of this.#structures.values()) discard(group)
     this.#objects.clear()
     this.#structures.clear()
-    // Shared by all stages: it would keep hold of this one.
-    FADED.dispose()
+    for (const one of shared) one.dispose()
     this.#snow?.dispose()
     this.#sky?.dispose()
     this.#environment?.dispose()

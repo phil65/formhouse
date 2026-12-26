@@ -69,8 +69,9 @@ function edges(boxes: Box[]) {
 /** A part with where it ends; a mirrored one with the box of all its copies. */
 const seen = (part: Part) => ({ ...part, ...edges(partBoxes(part)) })
 type Seen = ReturnType<typeof seen>
-/** What tells that a program hands a part back as it was shown. */
-const edgesOf = (part: Bag) => [...EDGES, 'top'].map((key) => String(part[key])).join()
+/** What tells that a program hands a part back as it was shown; some leave out its name. */
+const copyOf = (part: Bag, name = part.name) =>
+  JSON.stringify([name ?? null, part.shape, ...[...EDGES, 'top'].map((key) => part[key])])
 
 const COLOR = /^#[0-9a-f]{6}$/i
 
@@ -109,9 +110,15 @@ function controlOf(name: string, value: unknown, options: Bag): Control {
   }
 }
 
+const kindOf = (value: unknown, options: Bag): Control['kind'] => {
+  if (typeof value === 'boolean') return 'switch'
+  if (Array.isArray(options.options)) return 'choice'
+  return typeof value === 'string' ? 'color' : 'number'
+}
+
 /** The control as a program gives it. It keeps the value it began with, if that is still one of its values. */
 function declared(name: string, value: unknown, options: Bag, first: Control['initial']): Control {
-  if (first !== undefined) {
+  if (first !== undefined && kindOf(first, options) === kindOf(value, options)) {
     try {
       const made = controlOf(name, first, options)
       if (made.value === first) return made
@@ -127,6 +134,7 @@ function settled(control: Control, set: unknown): Control['value'] {
   if (set === undefined || typeof set !== typeof control.value || Number.isNaN(set)) return control.value
   if (control.kind === 'number') return Math.min(control.max!, Math.max(control.min!, set as number))
   if (control.kind === 'choice') return control.options!.includes(set as string) ? (set as string) : control.value
+  if (control.kind === 'color' && !COLOR.test(set as string)) return control.value
   return set as Control['value']
 }
 
@@ -156,12 +164,13 @@ export function runStep(draft: Draft, code: string, furniture: Own, hooks: Hooks
 
   /**
    * `top` is a part's width at its top, and in what a program sees its upper edge. Copied from there it is the width
-   * again: here is which, by the edges.
+   * again: here is which, by name, shape and edges. (A width that is asked for and happens to be the upper edge of the
+   * copied part can't be told from it.)
    */
   const widths = new Map<string, number | undefined>()
   const shown = (part: Part): Seen => {
     const all = seen(part)
-    widths.set(edgesOf(all), part.top)
+    for (const name of [all.name, null]) widths.set(copyOf(all, name as string), part.top)
     return all
   }
 
@@ -174,8 +183,10 @@ export function runStep(draft: Draft, code: string, furniture: Own, hooks: Hooks
       if (value !== undefined) {
         const made = declared(name, value, isBag(options) ? options : {}, draft.controls[index]?.initial)
         const control = { ...made, initial: made.value, value: settled(made, draft.values[name]) }
-        if (index < 0) draft.controls.push(control)
-        else if (isBag(options)) draft.controls[index] = control
+        const { kind } = draft.controls[index] ?? {}
+        if (!kind) draft.controls.push(control)
+        // Without options it is only read, unless it has become something else. (A choice can look like all of them.)
+        else if (isBag(options) || (kind !== 'choice' && kind !== made.kind)) draft.controls[index] = control
       }
       const control = draft.controls.find((c) => c.name === name)
       if (!control) throw fail(`There is no param "${name}" yet: give it a value`)
@@ -197,7 +208,7 @@ export function runStep(draft: Draft, code: string, furniture: Own, hooks: Hooks
       if (typeof given !== 'string' || !given.trim()) throw fail('part(name, fields): the name is missing')
       if (!isBag(fields)) throw fail(`part("${given}", fields): the fields are missing`)
       const clean: Bag = { ...fields }
-      const copied = edgesOf(fields)
+      const copied = copyOf(fields)
       if (widths.has(copied)) clean.top = widths.get(copied)
       for (const key of [...EDGES, 'name']) delete clean[key]
       const index = draft.parts.findIndex((p) => p.name === given)

@@ -299,9 +299,7 @@ function tidy(item: Bag, kind: Kind): { fields: Bag; place: Place | undefined } 
   }
   if (typeof place === 'string') place = { room: place }
   for (const key of PLACE_FIELDS) {
-    if (!(key in fields)) continue
-    // "on" a table is a place; on: true is a lamp.
-    if (key === 'on' && typeof fields.on !== 'string') continue
+    if (!isWhere(fields, key)) continue
     place = { ...(place as Place | undefined), [key]: fields[key] }
     delete fields[key]
   }
@@ -641,6 +639,8 @@ function withType(item: Bag): Bag {
 
 /** What says by itself where something goes. */
 const WHERE = ['room', 'under', 'next_to', 'on', 'above', 'outside'] satisfies (keyof Place)[]
+/** "on" a table is a place; on: true is a lamp. */
+const isWhere = (item: Bag, key: string): boolean => key in item && (key !== 'on' || typeof item.on === 'string')
 
 /** The list an `add` goes to, and what kind of thing it is. */
 function target(house: House, { to, item: given }: CleanOp) {
@@ -697,7 +697,7 @@ function target(house: House, { to, item: given }: CleanOp) {
         return result('object', house.objects, undefined, { room: parent.id })
       }
       item.place = parsed(item.place)
-      if (isBag(item.place) && !WHERE.some((key) => key in item || key in (item.place as Bag))) {
+      if (isBag(item.place) && !WHERE.some((key) => isWhere(item, key) || key in (item.place as Bag))) {
         item.place = { ...item.place, room: parent.id }
       }
       return result('object', house.objects, undefined, parent.kind === 'room' ? { floor: parent.floor.id } : {})

@@ -8,6 +8,7 @@ import { buildBlock } from './block.js'
 import { buildGround, buildZones } from './ground.js'
 import { buildOpening } from './openings.js'
 import { buildRoof } from './roofs.js'
+import { share } from './shared.js'
 import { buildRooms } from './slabs.js'
 import type { Materials } from './types.js'
 import { buildWall, wallHoles } from './walls.js'
@@ -77,10 +78,16 @@ export function buildOne(house: House, id: string, lib: Materials): THREE.Group 
 }
 
 /** The walls one sees through, and thinner ones for doors, windows and the floors of the whole house. */
-const PALE = new THREE.MeshBasicMaterial({ color: '#6f8ba1', transparent: true, opacity: 0.13, depthWrite: false })
-const PALER = new THREE.MeshBasicMaterial({ color: '#6f8ba1', transparent: true, opacity: 0.06, depthWrite: false })
-const PLAIN = new THREE.MeshBasicMaterial({ color: '#f6f1e6' })
-const EDGE = new THREE.LineBasicMaterial({ color: '#4c6275', transparent: true, opacity: 0.4, depthWrite: false })
+const PALE = share(
+  new THREE.MeshBasicMaterial({ color: '#6f8ba1', transparent: true, opacity: 0.13, depthWrite: false }),
+)
+const PALER = share(
+  new THREE.MeshBasicMaterial({ color: '#6f8ba1', transparent: true, opacity: 0.06, depthWrite: false }),
+)
+const PLAIN = share(new THREE.MeshBasicMaterial({ color: '#f6f1e6' }))
+const EDGE = share(
+  new THREE.LineBasicMaterial({ color: '#4c6275', transparent: true, opacity: 0.4, depthWrite: false }),
+)
 
 /**
  * The house for looking at what is in its walls, as plain as a drawing: they are whole, but one sees through them. A

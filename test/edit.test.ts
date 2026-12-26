@@ -390,6 +390,16 @@ test('a place in words within the room or terrace something is added to', () => 
   expect(roomAt(house.floors[0]!, object(sofa.house, 'new').position)?.id).toBe('study')
   const bench = run({ op: 'add', to: 'terrace', item: { id: 'new', type: 'bench', place: { center: true } } })
   expect(object(bench.house, 'new').floor).toBeUndefined()
+  // "on" says that it shines, not where it is.
+  for (const on of [true, false]) {
+    const lamp = run({
+      op: 'add',
+      to: 'study',
+      item: { id: 'new', type: 'floorlamp', on, place: { against: 'north' } },
+    })
+    expect(roomAt(house.floors[0]!, object(lamp.house, 'new').position)?.id).toBe('study')
+    expect(object(lamp.house, 'new').on).toBe(on)
+  }
   // Another room in the place wins, as before.
   const other = run({ op: 'add', to: 'study', item: { id: 'new', type: 'armchair', place: { room: 'living' } } })
   expect(roomAt(house.floors[0]!, object(other.house, 'new').position)?.id).toBe('living')

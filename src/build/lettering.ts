@@ -1,6 +1,7 @@
 /** Lettering as a picture with a transparent ground: every language and font without a font file. */
 import * as THREE from 'three'
 import type { Part } from '../house/schema.js'
+import { share, shared } from './shared.js'
 
 const FONTS: Record<NonNullable<Part['font']>, string> = {
   plain: '600 160px "Segoe UI", "Noto Sans", system-ui, sans-serif',
@@ -26,26 +27,30 @@ export function lettering(text: string, color: string, font: NonNullable<Part['f
   context.textAlign = 'center'
   context.textBaseline = 'middle'
   context.fillText(text, canvas.width / 2, canvas.height / 2, canvas.width - 8)
-  const map = new THREE.CanvasTexture(canvas)
+  const map = share(new THREE.CanvasTexture(canvas))
   map.colorSpace = THREE.SRGBColorSpace
   map.anisotropy = 8
-  const material = new THREE.MeshStandardMaterial({
-    map,
-    transparent: true,
-    alphaTest: 0.04,
-    roughness: 0.6,
-    // On the face of something: just in front of it.
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -2,
-    ...(glow && { emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.9 }),
-  })
+  const material = share(
+    new THREE.MeshStandardMaterial({
+      map,
+      transparent: true,
+      alphaTest: 0.04,
+      roughness: 0.6,
+      // On the face of something: just in front of it.
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+      ...(glow && { emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.9 }),
+    }),
+  )
   const result = { material, ratio: canvas.width / canvas.height }
   // Someone who tries many texts shouldn't fill the graphics card.
   if (made.size > 60) {
     const [oldest, { material: old }] = made.entries().next().value!
-    ;(old as THREE.MeshStandardMaterial).map?.dispose()
-    old.dispose()
+    for (const one of [old, (old as THREE.MeshStandardMaterial).map!]) {
+      one.dispose()
+      shared.delete(one)
+    }
     made.delete(oldest)
   }
   made.set(key, result)
