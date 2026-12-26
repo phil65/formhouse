@@ -24,7 +24,8 @@ export function buildStructure(house: House, view: View, lib: Materials): THREE.
     house,
     view,
     lib,
-    roofs: joinRoofs(house.roofs).filter((roof) => roofVisible(house, roof, view)),
+    // Without the roof it runs into it ends where it would end alone.
+    roofs: joinRoofs(house.roofs.filter((roof) => roofVisible(house, roof, view))),
     winter: house.scene.season === 'winter',
     lit: house.scene.time !== 'day',
   }

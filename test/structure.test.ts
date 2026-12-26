@@ -376,6 +376,49 @@ describe('openings', () => {
   })
 })
 
+test('nothing at a window under a slope is above the roof', () => {
+  const made = box((h) => {
+    const floor = h.floors[0]!
+    floor.height = 5
+    // The left one is cut by the slope, the shutters of the other a little too high for it.
+    const cut = opening('cut', 1.3, { width: 1, sill: 0.3, height: 2.2, panes: 1 })
+    const whole = opening('whole', 3, { height: 2.35 })
+    floor.walls[1]!.openings = [cut, whole].map((one) => ({ ...one, shutters: 'green' }))
+    h.roofs = [gable('roof', [0, 0, 8, 6], 'x', { eaves: 1.2 })]
+  })
+  const built = outside(made)
+  for (const id of ['cut', 'whole']) {
+    const corners = triangles(part(built, id)).flatMap((t) => t.corners)
+    for (const { y, z } of corners) expect(z).toBeLessThan(1.2 + Math.min(y, 6 - y) + 0.02)
+  }
+  const green = (id: string) => triangles(part(built, id)).filter((t) => t.material === 'green').length > 0
+  expect([green('cut'), green('whole')]).toEqual([false, true])
+  // The handle is on the pane, whose middle is lower there.
+  const metal = triangles(part(built, 'cut')).filter((t) => t.material === '#b9b7b0')
+  expect(metal.length).toBeGreaterThan(0)
+})
+
+test('no steps go through a terrace', () => {
+  const door = opening('door', 3, { type: 'glassdoor', sill: 0, height: 2.1 })
+  const steps = (open: boolean) => {
+    const made = box((h) => {
+      const floor = h.floors[0]!
+      floor.elevation = 0.5
+      floor.walls[1]!.openings = [door]
+      const outline: P2[] = [
+        [8, 0],
+        [11, 0],
+        [11, 6],
+        [8, 6],
+      ]
+      if (open) floor.rooms.push({ id: 'deck', name: 'Deck', outline, floor: 'planks', walls: '#fff', open })
+    })
+    return Math.min(...triangles(part(outside(made), 'door')).flatMap((t) => t.corners.map((c) => c.z)))
+  }
+  expect(steps(false)).toBeLessThan(0)
+  expect(steps(true)).toBeGreaterThan(0.4)
+})
+
 describe('views', () => {
   test('a floor is cut open', () => {
     const built = buildStructure(house, 'ground', fakeMaterials())
@@ -452,6 +495,21 @@ test('a lean-to below a gable leaves the gable roof as it is', () => {
     const shed: Roof = { ...roof, id: 'shed', type: 'shed', rect: [10, 1, 14, 7], eaves: 2.5, pitch, fall: 'west' }
     expect(joinRoofs([main, shed])[0]!.rect).toEqual(main.rect)
   }
+})
+
+test('a gable roof does not run out over a lower one, and a wing keeps its roof in the view above it', () => {
+  const main = gable('main', [0, 0, 8, 6], 'x', { eaves: 5.4, pitch: 35 })
+  const garage = gable('garage', [8, 0, 12, 5], 'y', { eaves: 2.75, pitch: 30 })
+  expect(joinRoofs([main, garage])[0]!.rect).toEqual(main.rect)
+  const made = lShape()
+  const [main2, wing] = joinRoofs(made.roofs)
+  expect(main2!.rect).toEqual(made.roofs[0]!.rect)
+  expect(wing!.rect[3]).toBeGreaterThan(1)
+  const [low] = made.floors
+  made.floors.push({ id: 'high', name: 'High', height: 2.4, walls: [], rooms: [{ ...low!.rooms[0]!, id: 'loft' }] })
+  const built = buildStructure(made, 'high', fakeMaterials())
+  expect([has(built, 'main-roof'), has(built, 'wing-roof')]).toEqual([false, true])
+  expect(Math.max(...triangles(part(built, 'wing-roof')).flatMap((t) => t.corners.map((c) => c.y)))).toBeLessThan(0.5)
 })
 
 test('the stairs come up through a hole in the floor above', () => {

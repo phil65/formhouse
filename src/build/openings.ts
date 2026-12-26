@@ -3,7 +3,7 @@ import type * as THREE from 'three'
 import { area, bounds, roomAt, wallDirection, wallLength, wallPoint } from '../house/plan.js'
 import type { Opening, P2, Wall } from '../house/schema.js'
 import type { FloorContext } from './context.js'
-import { outerSide, PROBE, roomBeside, standsOnGround, TRIM } from './context.js'
+import { outerSide, PROBE, roomBeside, standsOnGround, topHeight, TRIM, wallTop } from './context.js'
 import type { Frame, V3 } from './geometry.js'
 import { Builder, clipAll, edges, inset, place, plate, rect, ring, rod } from './geometry.js'
 import type { Hole } from './walls.js'
@@ -113,8 +113,10 @@ function glazing(site: Site): void {
     if (panes === 1 || i % 2 === 1 || (door && i === panes - 1)) {
       const x = panes === 1 ? (rightwards === 1 ? x1 : x0) : x0
       const at = x + (x === x0 ? bar / 2 : -bar / 2)
-      const middle = door ? context.elevation + opening.sill + 1.05 : (outline[0]![1] + bounds(outline)[3]) / 2
-      handle(b, sashFrame, at, middle, -back + 0.012, -1, x === x0 ? 1 : -1, metal)
+      // Under a slope the pane is lower on one side.
+      const [, lower, , upper] = bounds(clipAll(sash, edges(rect(at - 0.02, -100, at + 0.02, 1000))))
+      const middle = door ? Math.min(context.elevation + opening.sill + 1.05, upper - 0.15) : (lower + upper) / 2
+      if (upper - lower > 0.2) handle(b, sashFrame, at, middle, -back + 0.012, -1, x === x0 ? 1 : -1, metal)
     }
   }
 
@@ -152,7 +154,7 @@ function pane2d(b: Builder, frame: Frame, outline: P2[], c: number, glass: THREE
 /** Open shutters on both sides of the window, as wide as there is room for. */
 function shutters({ b, context, wall, opening, outline, frame }: Site, surface: string): void {
   const paint = context.lib.get(surface)
-  const [a0, low, a1, high] = bounds(outline)
+  const [a0, low, a1, upper] = bounds(outline)
   const wanted = Math.min(Math.max(opening.width / 2, 0.3), 0.75)
   const others = wall.openings.filter((o) => o !== opening)
   const space = (o: Opening) => (o.type === 'window' && o.shutters ? 2 : 1)
@@ -166,6 +168,11 @@ function shutters({ b, context, wall, opening, outline, frame }: Site, surface: 
   )
   const width = Math.min(wanted, freeLeft - 0.03, freeRight - 0.03)
   if (width < 0.2) return
+  // Under a slope they are a little lower than the window, or there is no room for them.
+  const whole = { ...context, cut: Infinity }
+  const roofAt = (x: number) => topHeight(wallTop(whole, wall, x), wallPoint(wall, x))
+  const high = Math.min(upper, roofAt(a0 - 0.03 - width) - 0.04, roofAt(a1 + 0.03 + width) - 0.04)
+  if (high - low < 0.75 * (upper - low)) return
   for (const x0 of [a0 - 0.03 - width, a1 + 0.03]) {
     const shape = rect(x0, low + 0.02, x0 + width, high - 0.01)
     const field = inset(shape, 0.055)
@@ -223,10 +230,11 @@ function threshold({ b, context, wall, outline, frame }: Site): void {
   plate(b, frame, rect(a0, low - 0.03, a1, low + 0.012), 0.03, -wall.thickness / 2 - 0.02, context.lib.get('stone'))
 }
 
-/** Steps from the ground up to the door. */
-function steps({ b, context, opening, outline, frame }: Site): void {
+/** Steps from the ground up to the door; from a terrace none are needed. */
+function steps({ b, context, wall, opening, outline, outer, frame }: Site): void {
   const { lib, elevation, winter } = context
   const rise = elevation + opening.sill
+  if (roomAt(context.floor, wallPoint(wall, opening.at, outer * (wall.thickness / 2 + PROBE)))) return
   if (!standsOnGround(context) || rise < 0.05 || rise > 1.2) return
   const [a0, , a1] = bounds(outline)
   const count = Math.ceil(rise / 0.19)

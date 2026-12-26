@@ -146,7 +146,8 @@ export function joinRoofs(roofs: Roof[]): Roof[] {
             break
           }
         }
-        if (i > 1) extended[side] = at(i)[side % 2]!
+        // Nor does a roof run out over a lower one that it wouldn't disappear under.
+        if (i > 1 && roofHeight(other, ...at(i)) > (roof.eaves + ridge) / 2) extended[side] = at(i)[side % 2]!
       }
     }
     return { ...roof, rect: extended }
