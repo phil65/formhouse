@@ -57,7 +57,7 @@ function screen() {
     toneMappingExposure: 0.8,
     autoClear: true,
     shadowMap: { needsUpdate: false },
-    toneMapping: THREE.ACESFilmicToneMapping,
+    toneMapping: THREE.ACESFilmicToneMapping as THREE.ToneMapping,
     xr: { enabled: false },
     render: (scene: THREE.Object3D) => void drawn.push(scene),
     compile: () => {},
@@ -164,6 +164,12 @@ test('whatever happens in a film, the house on view is untouched: played, broken
     throw new Error('the card is gone')
   }
   expect(() => broken.draw(2.4, FRAME)).toThrow('the card is gone')
+  state.toneMapping = THREE.AgXToneMapping
+  // The sky's light is drawn with other settings than a picture.
+  const never = reel(...wild)
+  expect(() => never.prepare()).toThrow('the card is gone')
+  never.dispose()
+  expect(state.toneMapping).toBe(THREE.AgXToneMapping)
   state.render = render
   broken.dispose()
   expect(look()).toBe(before)

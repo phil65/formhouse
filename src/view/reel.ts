@@ -75,6 +75,21 @@ interface Appearance {
   open: number
 }
 
+/** Draws; when that fails halfway, the renderer is again as it was, for the house. */
+function drawing(renderer: THREE.WebGLRenderer, work: () => void): void {
+  const { autoClear, toneMapping, toneMappingExposure } = renderer
+  try {
+    work()
+  } catch (error) {
+    renderer.setRenderTarget(null)
+    renderer.setScissorTest(false)
+    Object.assign(renderer, { autoClear, toneMapping })
+    throw error
+  } finally {
+    renderer.toneMappingExposure = toneMappingExposure
+  }
+}
+
 /** Over the whole picture: black, or the end of the shot before. */
 class Veil {
   #scene = new THREE.Scene()
@@ -112,11 +127,8 @@ class Veil {
     this.#material.uniforms.black!.value = black
     this.#material.uniforms.left!.value = left
     this.renderer.autoClear = false
-    try {
-      this.renderer.render(this.#scene, this.#camera)
-    } finally {
-      this.renderer.autoClear = true
-    }
+    this.renderer.render(this.#scene, this.#camera)
+    this.renderer.autoClear = true
   }
 
   dispose(): void {
@@ -291,6 +303,9 @@ export class Reel {
 
   /** Has the card learn what this film needs, so that it doesn't stop for it halfway. */
   prepare(): void {
+    drawing(this.lender.renderer, () => this.#prepare())
+  }
+  #prepare(): void {
     const { seconds } = this.rehearsal
     // Every look anything has during the film is built now.
     for (let time = 0; time <= seconds; time += 0.25) this.#set(time)
@@ -304,17 +319,14 @@ export class Reel {
     renderer.setScissorTest(true)
     renderer.setScissor(0, 0, 1, 1)
     this.#aim(0, 0, { width: 16, height: 9, covered: 0 })
-    try {
-      for (const share of changing.length ? [1, 0.5] : [1]) {
-        for (const look of changing) look.show(share)
-        for (const { outer } of this.#pieces) outer.updateMatrixWorld(true)
-        renderer.compile(this.#scene, this.#camera)
-        renderer.shadowMap.needsUpdate = true
-        renderer.render(this.#scene, this.#camera)
-      }
-    } finally {
-      renderer.setScissorTest(false)
+    for (const share of changing.length ? [1, 0.5] : [1]) {
+      for (const look of changing) look.show(share)
+      for (const { outer } of this.#pieces) outer.updateMatrixWorld(true)
+      renderer.compile(this.#scene, this.#camera)
+      renderer.shadowMap.needsUpdate = true
+      renderer.render(this.#scene, this.#camera)
     }
+    renderer.setScissorTest(false)
     for (const piece of this.#pieces) {
       for (const look of piece.looks.values()) look.show(piece.shown.includes(look) ? 1 : 0)
       piece.state = ''
@@ -325,10 +337,12 @@ export class Reel {
 
   /** Draws the picture of a second; `only` this shot, without what lies over its beginning and its end. */
   draw(time: number, frame: Frame, only?: number): void {
+    drawing(this.lender.renderer, () => this.#draw(time, frame, only))
+  }
+  #draw(time: number, frame: Frame, only?: number): void {
     const { renderer } = this.lender
     const { shot, before, black } =
       only === undefined ? this.rehearsal.viewAt(time) : { shot: only, before: undefined, black: 0 }
-    const exposure = renderer.toneMappingExposure
     this.#set(time)
     renderer.toneMappingExposure = this.#exposure
     if (this.#shadowsDue === 'now' || (this.#shadowsDue && Math.abs(time - this.#shadowsAt) >= SHADOWS)) {
@@ -336,19 +350,15 @@ export class Reel {
       this.#shadowsDue = false
       this.#shadowsAt = time
     }
-    try {
-      if (before) {
-        this.#aim(before.shot, time, frame)
-        renderer.render(this.#scene, this.#camera)
-        this.#veil.keep()
-      }
-      this.#aim(shot, time, frame)
+    if (before) {
+      this.#aim(before.shot, time, frame)
       renderer.render(this.#scene, this.#camera)
-      if (before) this.#veil.draw({ left: before.left })
-      if (black > 0) this.#veil.draw({ black })
-    } finally {
-      renderer.toneMappingExposure = exposure
+      this.#veil.keep()
     }
+    this.#aim(shot, time, frame)
+    renderer.render(this.#scene, this.#camera)
+    if (before) this.#veil.draw({ left: before.left })
+    if (black > 0) this.#veil.draw({ black })
   }
 
   /** Everything as it is at this second. */
