@@ -48,6 +48,7 @@ export {
   clearOutline,
   clearSize,
   floorElevation,
+  groundsOf,
   groundFloor,
   houseBounds,
   openingPoint,

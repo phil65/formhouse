@@ -18,6 +18,7 @@ import {
   wallLength,
   wallPoint,
   groundFloor,
+  groundsOf,
 } from './plan.js'
 import { roofAt, roofItemOverhang } from './roof.js'
 import { isStairs, stairsGround, stairsRise } from './stairs.js'
@@ -628,7 +629,14 @@ export function slide(
   const free = (position: P2) =>
     !level?.walls.some((wall) => penetration(footprint({ ...object, position }), wallFootprint(wall)) > 0.03)
   if (!floor) {
-    const [west, south, east, north] = house.scene.plot
+    const edges = groundsOf(house)
+    const { position: from } = start ?? object
+    // What stands beyond it already may stay out there.
+    const [west, south, east, north] = bounds([
+      [edges[0], edges[1]],
+      [edges[2], edges[3]],
+      ...shape.map(([x, y]): P2 => [x + from[0], y + from[1]]),
+    ])
     const at = ([x, y]: P2): P2 => [between(x, west - w, east - e), between(y, south - s, north - n)]
     // Along the house instead of into it.
     return [point, [point[0], object.position[1]] as P2, [object.position[0], point[1]] as P2]
@@ -973,7 +981,7 @@ function problemsOf(house: House, object: HouseObject): Problem[] {
     say('indoor', `${name} is indoor furniture standing outside: use a place with \`room\` if that isn't meant`, true)
   }
   if (!floor && !room && !inPlot(house, object.position)) {
-    say('plot', `${name} stands beyond the garden's edge (plot ${house.scene.plot.join(', ')})`, true)
+    say('plot', `${name} stands beyond the garden's edge (plot ${groundsOf(house).join(', ')})`, true)
   }
   if (stands === 'ceiling') {
     for (const other of house.objects) {
@@ -1098,7 +1106,7 @@ function problemsOf(house: House, object: HouseObject): Problem[] {
 }
 
 function inPlot(house: House, [x, y]: P2): boolean {
-  const [w, s, e, n] = house.scene.plot
+  const [w, s, e, n] = groundsOf(house)
   return x >= w && x <= e && y >= s && y <= n
 }
 

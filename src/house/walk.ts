@@ -5,6 +5,7 @@ import { footprint, frontOf, openingRooms } from './place.js'
 import {
   area,
   bounds,
+  groundsOf,
   floorElevation,
   pointInPolygon,
   roomAt,
@@ -100,7 +101,7 @@ function standAt(house: House, floor: string | undefined, point: P2, from?: numb
     const solid = x > x0 - BODY && x < x1 + BODY && y > y0 - BODY && y < y1 + BODY
     if (solid && !ground?.rooms.some((r) => pointInPolygon(point, grown(r.outline, 0.35 + BODY)))) return undefined
   }
-  const [w, s, e, n] = house.scene.plot
+  const [w, s, e, n] = groundsOf(house)
   if (point[0] < w || point[0] > e || point[1] < s || point[1] > n) return undefined
   const zone = house.scene.zones.findLast((z) => pointInPolygon(point, z.outline))
   return { position: point, floor: undefined, height: zone?.elevation ?? 0 }

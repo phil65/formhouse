@@ -69,6 +69,12 @@ export function bounds(points: P2[]): Rect {
   return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
 }
 
+/** What one can use outside: the plot, and what was drawn beyond it (a street in front of it). */
+export function groundsOf({ scene }: House): Rect {
+  const [w, s, e, n] = scene.plot
+  return bounds([[w, s], [e, n], ...scene.zones.flatMap((zone) => zone.outline)])
+}
+
 /** Signed area: positive when counter-clockwise. */
 export function area(polygon: P2[]): number {
   let sum = 0
