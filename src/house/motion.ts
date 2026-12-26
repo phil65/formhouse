@@ -16,7 +16,7 @@ import {
 } from './plan.js'
 import { roofAt } from './roof.js'
 import { isStairs, stairsGround, stepsOf } from './stairs.js'
-import type { House, HouseObject, P2, P3, Side, Wall } from './schema.js'
+import type { House, HouseObject, P2, P3, Part, Side, Wall } from './schema.js'
 
 /** How something is held: the middle of what it covers on the floor, and how it is turned. */
 export interface Pose {
@@ -108,18 +108,38 @@ const cross = (a: P3, b: P3): P3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[
 
 const box = (x: P2, y: P2, z: P2): Box => ({ min: [x[0], y[0], z[0]], max: [x[1], y[1], z[1]] })
 
+interface PartShape {
+  natural: P3
+  boxes: Box[]
+  /** Without those that lie in another one: nothing gets deeper into them. */
+  outer: Box[]
+}
+/** By the list of parts, as in `objectSize`: working it out takes longest in a house full of own pieces. */
+const partShapes = new WeakMap<Part[], PartShape>()
+function partShape(parts: Part[]): PartShape {
+  const known = partShapes.get(parts)
+  if (known) return known
+  const boxes = parts.flatMap(partBoxes)
+  const inside = (a: Box, b: Box) => a.min.every((v, i) => v >= b.min[i]!) && a.max.every((v, i) => v <= b.max[i]!)
+  // Of two that are the same the first one stays.
+  const outer = boxes.filter((a, i) => !boxes.some((b, k) => k !== i && inside(a, b) && (k < i || !inside(b, a))))
+  const shape = { natural: partsSize(parts), boxes, outer }
+  partShapes.set(parts, shape)
+  return shape
+}
+
 /** What a thing fills, in its own frame (x to the right, y to the back, z up; the middle of its base is 0). */
-export function shapeOf(object: HouseObject): Box[] {
+export function shapeOf(object: HouseObject, only?: 'outer'): Box[] {
   const [w, d, h] = objectSize(object)
   const [x, y] = [w / 2, d / 2]
   const seat = h * (CATALOG[object.type]?.top ?? 1)
   switch (object.type) {
     case 'custom': {
       if (!object.parts?.length) break
-      const natural = partsSize(object.parts)
+      const { natural, boxes, outer } = partShape(object.parts)
       const by = [w / natural[0], d / natural[1], h / natural[2]] as const
       const stretch = (p: P3): P3 => [p[0] * by[0], p[1] * by[1], p[2] * by[2]]
-      return object.parts.flatMap(partBoxes).map(({ min, max }) => ({ min: stretch(min), max: stretch(max) }))
+      return (only ? outer : boxes).map(({ min, max }) => ({ min: stretch(min), max: stretch(max) }))
     }
     // Upright they are an L, which gets around a door frame where a box would not.
     case 'sofa':
@@ -210,14 +230,18 @@ export interface Block {
   radius: number
 }
 
-export const corners = ({ middle, axes, half }: Block): P3[] =>
-  [-1, 1].flatMap((a) =>
-    [-1, 1].flatMap((b) =>
-      [-1, 1].map((c) =>
-        add(middle, add(scaled(axes[0], a * half[0]), add(scaled(axes[1], b * half[1]), scaled(axes[2], c * half[2])))),
-      ),
-    ),
-  )
+export function corners({ middle, axes: [x, y, z], half }: Block): P3[] {
+  const out: P3[] = []
+  for (const a of [-half[0], half[0]])
+    for (const b of [-half[1], half[1]])
+      for (const c of [-half[2], half[2]])
+        out.push([
+          middle[0] + (x[0] * a + (y[0] * b + z[0] * c)),
+          middle[1] + (x[1] * a + (y[1] * b + z[1] * c)),
+          middle[2] + (x[2] * a + (y[2] * b + z[2] * c)),
+        ])
+  return out
+}
 
 export function blocks(shape: Box[], { axes, origin }: Placed): Block[] {
   return shape.map(({ min, max }) => {
@@ -226,6 +250,14 @@ export function blocks(shape: Box[], { axes, origin }: Placed): Block[] {
     const half = [0, 1, 2].map((i) => (max[i]! - min[i]!) / 2) as P3
     return { middle, axes, half, radius: Math.hypot(...half) }
   })
+}
+
+type Ball = Pick<Block, 'middle' | 'radius'>
+/** Whether two things are too far apart to matter, by the balls around them. */
+function distant(a: Ball, b: Ball): boolean {
+  const [x, y, z] = [b.middle[0] - a.middle[0], b.middle[1] - a.middle[1], b.middle[2] - a.middle[2]]
+  const near = a.radius + b.radius + TIGHT
+  return x * x + y * y + z * z > near * near
 }
 
 /** How deep two boxes are in each other; below 0 at least so far apart. */
@@ -468,7 +500,7 @@ export function awayIn(house: House, motion: Motion): Set<string> {
 }
 
 /** The part of the blocks inside a wall (`grown`: a little thicker), along it and above the floor. */
-function section(parts: Block[], { wall, along: [dx, dy] }: Barrier, grown = 0) {
+function section(parts: Block[], lists: P3[][], { wall, along: [dx, dy] }: Barrier, grown = 0) {
   const half = wall.thickness / 2 + grown
   let [from, to, low, high, near, far] = [Infinity, -Infinity, Infinity, -Infinity, Infinity, -Infinity]
   const take = (s: number, z: number) => {
@@ -477,8 +509,9 @@ function section(parts: Block[], { wall, along: [dx, dy] }: Barrier, grown = 0) 
     low = Math.min(low, z)
     high = Math.max(high, z)
   }
-  for (const part of parts) {
-    const points = corners(part).map(([x, y, z]): P3 => {
+  for (const [i, { middle, radius }] of parts.entries()) {
+    if (Math.abs((middle[1] - wall.from[1]) * dx - (middle[0] - wall.from[0]) * dy) > radius + half) continue
+    const points = lists[i]!.map(([x, y, z]): P3 => {
       const [px, py] = [x - wall.from[0], y - wall.from[1]]
       return [px * dx + py * dy, py * dx - px * dy, z]
     })
@@ -504,13 +537,13 @@ function section(parts: Block[], { wall, along: [dx, dy] }: Barrier, grown = 0) 
   return { from, to, low, high, deep: Math.min(far + half, half - near) }
 }
 
-function wallHit(parts: Block[], barrier: Barrier): Hit[] {
+function wallHit(parts: Block[], lists: P3[][], barrier: Barrier): Hit[] {
   const { wall, along, length, holes } = barrier
-  const cut = section(parts, barrier)
+  const cut = section(parts, lists, barrier)
   const beside = (at: NonNullable<typeof cut>) =>
     at.to <= 0 || at.from >= length || at.low >= barrier.high - TOUCH.wall || at.high <= barrier.low
   if (!cut || beside(cut)) {
-    const near = section(parts, barrier, TIGHT)
+    const near = section(parts, lists, barrier, TIGHT)
     // What stands along a wall is not in a tight spot.
     const askew = parts[0]!.axes.some(([x, y]) => {
       const level = Math.hypot(x, y)
@@ -573,10 +606,9 @@ function sliceAt(points: P3[], z: number): P2[] {
 
 /** How deep a point is inside of what lies around some points; 0 = outside. */
 function insideBy([x, y]: P2, points: P2[]): number {
-  for (const [i, at] of [x, y].entries()) {
-    const values = points.map((p) => p[i]!)
-    if (at <= Math.min(...values) || at >= Math.max(...values)) return 0
-  }
+  // Mostly all of them are on one side of it.
+  if (points.every((p) => p[0] <= x) || points.every((p) => p[0] >= x)) return 0
+  if (points.every((p) => p[1] <= y) || points.every((p) => p[1] >= y)) return 0
   let least = Infinity
   for (const [i, a] of points.entries()) {
     for (const b of points.slice(i + 1)) {
@@ -608,7 +640,7 @@ function outsideBy(point: P2, outline: P2[]): number {
   )
 }
 
-function betweenHit(house: House, parts: Block[], { under, low, high, wells, edges }: Between): Hit | undefined {
+function betweenHit(house: House, lists: P3[][], { under, low, high, wells, edges }: Between): Hit | undefined {
   // Cut into thin level slices: in every one the thing has to be over the opening. Less than a touch is nothing.
   const [first, last] = [low + TOUCH.wall, high - TOUCH.wall]
   const slices = Math.max(1, Math.ceil((last - first) / SLICE))
@@ -616,12 +648,13 @@ function betweenHit(house: House, parts: Block[], { under, low, high, wells, edg
   let at: P2 | undefined
   let [lowest, highest] = [Infinity, -Infinity]
   let opening: { stairs: string; by: number } | undefined
-  for (const part of parts) {
-    const points = corners(part)
+  for (const points of lists) {
     const heights = points.map((p) => p[2])
     const [bottom, top] = [Math.min(...heights), Math.max(...heights)]
+    if (top < first || bottom > last) continue
     for (let i = 0; i <= slices; i++) {
       const z = between(first, last, i / slices)
+      if (z < bottom || z > top) continue
       const cut = sliceAt(points, z)
       const take = (by: number, point: P2) => {
         if (by <= TOUCH.wall) return
@@ -634,7 +667,7 @@ function betweenHit(house: House, parts: Block[], { under, low, high, wells, edg
       for (const point of cut) {
         let by = Infinity
         for (const { stairs, parts: pieces } of wells) {
-          by = Math.min(by, ...pieces.map((piece) => outsideBy(point, piece)))
+          for (const piece of pieces) if (by > 0) by = Math.min(by, outsideBy(point, piece))
           if (!opening || by < opening.by) opening = { stairs, by }
         }
         if (by > 0 && hasFloorAbove(house, under, point)) take(by, point)
@@ -711,7 +744,7 @@ function surroundings(house: House, motion: Motion, index: number) {
     return [
       {
         id: object.id,
-        parts: blocks(shapeOf(object), held),
+        parts: blocks(shapeOf(object, 'outer'), held),
         middle: add(held.origin, scaled(held.axes[2], size[2] / 2)),
         radius,
       },
@@ -733,9 +766,10 @@ function surroundings(house: House, motion: Motion, index: number) {
       )
     return { under: level.id, low: elevations[i]! + level.height, high: elevations[i + 1]!, wells, edges }
   })
-  /** How high it is at a point where no other floor is above. */
-  const ceilings = ([x, y]: P2) =>
+  /** How high it is at a point where no other floor is above, for something between two heights. */
+  const ceilings = ([x, y]: P2, bottom: number, top: number) =>
     floors.flatMap((level, i) => {
+      if (top <= elevations[i]! || bottom >= elevations[i]! + level.height) return []
       const room = roomAt(level, [x, y])
       if (!room || room.open || hasFloorAbove(house, level.id, [x, y])) return []
       return [
@@ -773,31 +807,43 @@ function hitsAt(parts: Block[], around: ReturnType<typeof surroundings>): Hit[] 
     const [px, py] = [cx - wall.from[0], cy - wall.from[1]]
     const s = Math.min(length, Math.max(0, px * along[0] + py * along[1]))
     const far = Math.hypot(px - along[0] * s, py - along[1] * s)
-    if (far < radius + wall.thickness) out.push(...wallHit(parts, barrier))
+    if (far < radius + wall.thickness) out.push(...wallHit(parts, lists, barrier))
   }
   const ball = Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2
+  const whole = { middle: [cx, cy, (z0 + z1) / 2] as P3, radius: ball }
   for (const { id, middle, radius: reach, parts: others } of obstacles) {
-    if (Math.hypot(middle[0] - cx, middle[1] - cy, middle[2] - (z0 + z1) / 2) > ball + reach + TIGHT) continue
-    const deep = Math.max(...parts.flatMap((a) => others.map((b) => depth(a, b))))
+    if (distant(whole, { middle, radius: reach })) continue
+    let deep = -Infinity
+    for (const b of others) {
+      if (distant(whole, b)) continue
+      for (const a of parts) if (!distant(a, b)) deep = Math.max(deep, depth(a, b))
+    }
     if (deep > TOUCH.thing) out.push({ kind: 'thing', id, amount: deep, tight: false })
     else if (deep > -TIGHT) out.push({ kind: 'thing', id, amount: Math.max(0, -deep), tight: true })
   }
   const stuck = new Map<string, number>()
   for (const { id, middle, radius: reach, step } of steps) {
     if (step.high <= z0 || step.low >= z1 || Math.hypot(middle[0] - cx, middle[1] - cy) > radius + reach) continue
-    const deep = Math.max(...parts.map((part, i) => depthInStep(part, lists[i]!, step)))
+    let deep = 0
+    for (const [i, part] of parts.entries()) {
+      const [mx, my, mz] = part.middle
+      if (mz + part.radius <= step.low || mz - part.radius >= step.high) continue
+      if (Math.hypot(middle[0] - mx, middle[1] - my) > part.radius + reach) continue
+      deep = Math.max(deep, depthInStep(part, lists[i]!, step))
+    }
     if (deep > Math.max(TOUCH.thing, stuck.get(id) ?? 0)) stuck.set(id, deep)
   }
   for (const [id, amount] of stuck) out.push({ kind: 'thing', id, amount, tight: false })
   for (const layer of layers) {
-    const hit = z0 < layer.high && z1 > layer.low && betweenHit(house, parts, layer)
+    const hit = z0 < layer.high && z1 > layer.low && betweenHit(house, lists, layer)
     if (hit) out.push(hit)
   }
   let above: { room: string; by: number } | undefined
   if (z1 > lowest) {
     for (const [x, y, z] of points) {
-      if (z <= lowest) continue
-      for (const { room, floor, height } of ceilings([x, y]))
+      // Not higher than what was found already, whatever is above it.
+      if (z - lowest <= (above?.by ?? 0)) continue
+      for (const { room, floor, height } of ceilings([x, y], z0, z1))
         // On a roof, or under the room: not in it.
         if (z0 < height && z1 > floor && z - height > (above?.by ?? TOUCH.wall)) above = { room, by: z - height }
     }
