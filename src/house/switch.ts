@@ -1,0 +1,46 @@
+/** What people do to a house without changing it: lamps and fires on and off, doors open and shut. */
+import type { Op } from './edit.js'
+import { find } from './find.js'
+import { wallPoint } from './plan.js'
+import type { House, HouseObject, Opening, P2 } from './schema.js'
+
+/** Burn or shine by day too. */
+const ALWAYS = new Set(['fireplace', 'tiledstove', 'candles', 'christmastree', 'wreath', 'reindeer'])
+const LAMPS = new Set([...ALWAYS, 'floorlamp', 'pendant', 'streetlamp', 'tv', 'car', 'pickup', 'gardenshed'])
+
+const canShine = (o: HouseObject) => LAMPS.has(o.type) || Boolean(o.parts?.some((p) => p.glow))
+const canOpen = (o: Opening) => ['door', 'glassdoor', 'garage'].includes(o.type)
+
+/** Whether a thing is on, or open; undefined when it can't be either. */
+export function switched(house: House, id: string): { kind: 'lamp' | 'door'; on: boolean } | undefined {
+  const found = find(house, id)
+  if (found?.kind === 'object' && canShine(found.item)) {
+    return { kind: 'lamp', on: found.item.on ?? (ALWAYS.has(found.item.type) || house.scene.time !== 'day') }
+  }
+  if (found?.kind === 'opening' && canOpen(found.item)) {
+    const { open } = found.item
+    // Doors between rooms stand ajar: the first tap opens them wide.
+    return { kind: 'door', on: open ?? false }
+  }
+  return undefined
+}
+
+/** Whether a point outside is in front of a door that stands open. */
+export function onOpenDoor(house: House, [x, y]: P2): boolean {
+  return house.floors.some((floor) =>
+    floor.walls.some((wall) =>
+      wall.openings.some((o) => {
+        if (!o.open || !wall.exterior || o.type === 'garage') return false
+        const [a, b] = wallPoint(wall, o.at)
+        return Math.hypot(x - a, y - b) < Math.max(o.width, wall.thickness * 2) / 2
+      }),
+    ),
+  )
+}
+
+/** The other way round. */
+export function switchOps(house: House, id: string): Op[] {
+  const now = switched(house, id)
+  if (!now) return []
+  return [{ op: 'set', id, item: { [now.kind === 'lamp' ? 'on' : 'open']: !now.on } }]
+}

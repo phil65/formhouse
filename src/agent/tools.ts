@@ -1,0 +1,140 @@
+import type { MyPatterns } from '../house/patterns.js'
+import { find, unknownId } from '../house/find.js'
+import { type Furniture, pieceOf } from '../house/furniture.js'
+import type { Side, View } from '../house/schema.js'
+import type { HouseStore } from '../house/store.js'
+import type { Examples } from './examples.js'
+import type { Try } from './moves.js'
+import type { Tool } from './program.js'
+import { runTool } from './script.js'
+
+export interface ViewTarget {
+  view?: View
+  from?: Side | 'above'
+  /** Id of what to look at. */
+  focus?: string
+  /** More things that must be in the picture. */
+  around?: string[]
+  /** Id of what the eyes are at: seen as if one sat or stood there. */
+  eyes?: string
+  /** For the person: another way of looking. */
+  mode?: 'free' | 'dollhouse' | 'plan' | 'walk'
+  /** See-through walls with the cables and pipes in them. */
+  lines?: boolean
+  /** Only the thing in `focus`, without the house, from two sides. */
+  alone?: boolean
+}
+
+/** What the tools need from the 3D view. */
+export interface ViewControl {
+  current(): ViewTarget
+  /** Id of what the person clicked. */
+  selected(): string | null
+  /** Moves the person's camera. */
+  show(target: ViewTarget): void
+  /** A PNG or JPEG data URL; doesn't move the person's camera. An empty target: what they see now. */
+  capture(target: ViewTarget): Promise<string>
+}
+
+/** Without a picture, on a server: the agent goes by the numbers. */
+export const NO_VIEW: ViewControl = {
+  current: () => ({ view: 'outside' }),
+  selected: () => null,
+  show: () => {},
+  capture: () => Promise.reject(new Error('there is no picture here')),
+}
+
+export interface ToolOptions {
+  /** Names of the materials there are; others get a hint. */
+  materials?: Record<string, string>
+  /** The person's own furniture. */
+  furniture?: Pick<Furniture, 'list' | 'find' | 'add'>
+  /** The person's own patterns. */
+  patterns?: Pick<MyPatterns, 'list' | 'find'>
+  /** In another language, as for the prompt. */
+  examples?: Examples
+  /** False when the person has opened another house: this chat belongs to the old one. */
+  active?: () => boolean
+  /** What the person might wish for next. */
+  onIdeas?: (ideas: string[]) => void
+  /** Another number with every message of the person. */
+  wish?: () => number
+  /** Ways that things were carried through the house, one try after the other; `wish` as above. */
+  onMoves?: (tries: Try[], wish: number) => void
+}
+
+// ---------------------------------------------------------------- tools
+
+const string = (description?: string, values?: string[]) => ({
+  type: 'string',
+  ...(description && { description }),
+  ...(values && { enum: values }),
+})
+const num = (description?: string) => ({ type: 'number', ...(description && { description }) })
+const object = (properties: Record<string, unknown>, description?: string, required?: string[]) => ({
+  type: 'object',
+  ...(description && { description }),
+  properties,
+  ...(required && { required }),
+})
+/** The agent's tools. Failed calls throw, which the chat reports to the agent as an error. */
+export function createTools(store: HouseStore, view: ViewControl = NO_VIEW, options: ToolOptions = {}): Tool[] {
+  const { furniture, active = () => true } = options
+  const tools: Tool[] = [
+    runTool(store, view, options),
+    {
+      name: 'undo',
+      description: 'Takes back the last change (or the last few).',
+      inputSchema: object({ steps: num('how many, default 1') }),
+      handler({ steps }) {
+        const count = Math.min(50, Math.max(1, Math.round(Number(steps ?? 1)) || 1))
+        const undone: string[] = []
+        while (undone.length < count && store.canUndo) undone.push(store.undo()!)
+        return undone.length ? `Taken back: ${undone.join(' | ')}` : 'There is nothing to take back.'
+      },
+    },
+    {
+      name: 'restore_original',
+      description:
+        'Puts the whole house back to how it really is. Only when the person clearly asks for that; undo brings the changes back.',
+      inputSchema: object({}),
+      handler: () => (store.restore() ? 'The house is back to the original.' : 'The house is the original already.'),
+    },
+  ]
+  if (furniture) {
+    tools.push({
+      name: 'save_furniture',
+      description:
+        "Keeps a copy of an object in the person's own furniture, which they can use in every house. The same name replaces the piece kept before.",
+      inputSchema: object(
+        { id: string('of the object in the house'), name: string('what the person calls it, in their language') },
+        undefined,
+        ['id', 'name'],
+      ),
+      handler({ id, name }) {
+        const found = find(store.house, String(id), 'object')
+        if (!found) throw new Error(unknownId(store.house, id, 'object'))
+        const kept = furniture.add(
+          pieceOf(found.item, store.house),
+          String(name || found.item.name || found.item.type),
+          {
+            replace: true,
+          },
+        )
+        return `Kept in the person's furniture as "${kept.name}" (${kept.id}).`
+      },
+    })
+  }
+  // The person may open another house while the agent is at work: its next step must not land there.
+  return tools.map((tool) => ({
+    ...tool,
+    handler(...args: Parameters<Tool['handler']>) {
+      if (!active()) {
+        throw new Error(
+          'Nothing was done: the person has opened another house, and this chat belongs to the one before. Stop here.',
+        )
+      }
+      return tool.handler(...args)
+    },
+  }))
+}

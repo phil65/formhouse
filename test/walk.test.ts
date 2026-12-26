@@ -1,0 +1,104 @@
+import { expect, test } from 'bun:test'
+import example from './house.json'
+import type { House, P2 } from '../src/house/schema'
+import { footprint } from '../src/house/place'
+import { bounds, pointInPolygon } from '../src/house/plan'
+import { dropAt, inFrontOf, standNear, startAt, step, type Walker } from '../src/house/walk'
+
+const house = example as unknown as House
+const go = (from: Walker, to: P2) => step(house, from, [to[0] - from.position[0], to[1] - from.position[1]])
+
+test('from the garden through the front door into the hall, but not through a wall', () => {
+  const start = startAt(house, undefined)
+  expect(start.floor).toBeUndefined()
+  expect(start.facing).toEqual([6, 0])
+  expect(start.position[0]).toBeCloseTo(6)
+  const hall = go(start, [6, 1.5])
+  expect(hall.floor).toBe('ground')
+  expect(hall.position[1]).toBeCloseTo(1.5)
+  expect(hall.height).toBeCloseTo(0.15)
+  // Left of the door is the wall of the house.
+  const stuck = go({ ...start, position: [3, -3] }, [3, 2])
+  expect(stuck.floor).toBeUndefined()
+  expect(stuck.position[1]).toBeLessThan(-0.3)
+  // Slantwise one slides along it.
+  expect(go({ ...start, position: [2, -1] }, [4, 1]).position[0]).toBeCloseTo(4)
+})
+
+test('up the stairs and down again, not into them from the side', () => {
+  const stairs = house.objects.find((o) => o.type === 'stairs')!
+  const [x, y] = stairs.position
+  const below: Walker = { position: [x, y - 2], floor: 'ground', height: 0.15 }
+  const half = go(below, [x, y])
+  expect(half.height).toBeGreaterThan(1)
+  const up = go(half, [x, y + 1.55])
+  expect(up.floor).toBe('upper')
+  expect(up.height).toBeGreaterThan(2.7)
+  const down = go(up, [x, y - 2])
+  expect(down).toMatchObject({ floor: 'ground' })
+  expect(down.height).toBeCloseTo(0.15)
+  expect(go({ position: [x + 0.8, y + 1.2], floor: 'ground', height: 0.15 }, [x, y + 1.2]).height).toBeCloseTo(0.15)
+})
+
+test('upstairs nobody walks out of the house, nor out of the garden', () => {
+  const start = startAt(house, 'upper')
+  expect(start.floor).toBe('upper')
+  for (const to of [
+    [-5, 4],
+    [15, 4],
+    [5, -5],
+    [5, 14],
+  ] as P2[])
+    expect(go(start, to).floor).toBe('upper')
+  const [, south] = house.scene.plot
+  expect(go(startAt(house, undefined), [6, south - 5]).position[1]).toBeGreaterThanOrEqual(south)
+})
+
+test('every room and every thing can be visited', () => {
+  for (const floor of house.floors) {
+    expect(startAt(house, floor.id).floor).toBe(floor.id)
+    for (const room of floor.rooms) {
+      const [x, y] = [0, 1].map((i) => room.outline.reduce((s, p) => s + p[i]!, 0) / room.outline.length) as P2
+      expect({ room: room.id, floor: standNear(house, floor.id, [x, y])?.floor }).toEqual({
+        room: room.id,
+        floor: floor.id,
+      })
+    }
+  }
+  for (const object of house.objects) {
+    const spot = inFrontOf(house, object)
+    expect({ id: object.id, floor: spot?.floor, found: spot !== undefined }).toEqual({
+      id: object.id,
+      floor: object.floor,
+      found: true,
+    })
+  }
+})
+
+test('the figure is set down in the room, beside the wardrobe and in the garden', () => {
+  const living = house.floors[0]!.rooms.find((r) => r.id === 'living')!
+  const [w, s, e, n] = bounds(living.outline)
+  const empty = { ...house, objects: [] }
+  const there = dropAt(empty, 'ground', [w + 0.8, s + 0.8])!
+  expect(there.floor).toBe('ground')
+  expect(there.position).toEqual([w + 0.8, s + 0.8])
+  expect(there.facing).toEqual([(w + e) / 2, (s + n) / 2])
+  // In the middle one looks along the room.
+  const middle = dropAt(empty, 'ground', [(w + e) / 2, (s + n) / 2])!
+  expect(Math.hypot(middle.facing[0] - middle.position[0], middle.facing[1] - middle.position[1])).toBeGreaterThan(1.5)
+  const spot: P2 = [w + 0.8, s + 0.8]
+  const wardrobe = { id: 'box', type: 'wardrobe', floor: 'ground', position: spot, rotation: 0 }
+  const beside = dropAt({ ...house, objects: [wardrobe] }, 'ground', spot)!
+  expect(pointInPolygon(beside.position, footprint(wardrobe))).toBe(false)
+  // The garden also with the ground floor on view, but not from upstairs.
+  const garden = dropAt(house, 'ground', [5, -3])!
+  expect(garden.floor).toBeUndefined()
+  expect(garden.facing[1]).toBeGreaterThan(0)
+  expect(dropAt(house, 'upper', [5, -6])).toBeUndefined()
+  // Right before the wall one doesn't look at it from close by.
+  const close = dropAt(house, undefined, [3, -0.6])!
+  expect(close.position[1]).toBeLessThan(-0.4)
+  expect(close.facing[1]).toBeLessThan(0.2)
+  // Nor far away from the garden.
+  expect(dropAt(house, undefined, [500, 500])).toBeUndefined()
+})

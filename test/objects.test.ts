@@ -1,0 +1,287 @@
+import { describe, expect, test } from 'bun:test'
+import * as THREE from 'three'
+import example from './house.json'
+import { MaterialLibrary } from '../src/build/materials'
+import { buildObject } from '../src/build/objects'
+import { CATALOG, objectSize } from '../src/house/catalog'
+import { canMirror } from '../src/house/stairs'
+import type { House, HouseObject, Part, Scene } from '../src/house/schema'
+
+const lib = new MaterialLibrary()
+const base = (example as unknown as House).scene
+const scene = (time: Scene['time'], season: Scene['season']): Scene => ({ ...base, time, season })
+const object = (type: string, more: Partial<HouseObject> = {}): HouseObject => ({
+  id: `a-${type}`,
+  type,
+  position: [3, 4],
+  rotation: 90,
+  ...more,
+})
+
+function measure(group: THREE.Group) {
+  let meshes = 0
+  let triangles = 0
+  let finite = true
+  group.updateMatrixWorld(true)
+  const box = new THREE.Box3()
+  group.traverse((child) => {
+    if (!(child instanceof THREE.Mesh)) return
+    meshes++
+    const geometry = child.geometry as THREE.BufferGeometry
+    const points = (geometry.index ?? geometry.getAttribute('position')).count
+    triangles += (points / 3) * (child instanceof THREE.InstancedMesh ? child.count : 1)
+    for (const attribute of Object.values(geometry.attributes)) finite &&= attribute.array.every(Number.isFinite)
+    box.expandByObject(child, true)
+  })
+  return { meshes, triangles, finite, box }
+}
+
+const types = Object.keys(CATALOG).filter((type) => type !== 'custom')
+
+function check(item: HouseObject, at: Scene): void {
+  const group = buildObject(item, lib, at)
+  expect(group.userData).toEqual({ id: item.id, kind: 'object' })
+  expect(group.position.length() + Math.abs(group.rotation.y)).toBe(0)
+  const { meshes, triangles, finite, box } = measure(group)
+  const [w, d, h] = objectSize(item)
+  const hangs = CATALOG[item.type]?.stands === 'ceiling'
+  const where = `${item.type} ${at.season} ${at.time} ${w}x${d}x${h}`
+  expect({ where, finite, meshes: meshes >= 1 && meshes <= 5 }).toEqual({ where, finite: true, meshes: true })
+  const limit = /tree|conifer/.test(item.type) ? 16_000 : 9_500
+  expect({ where, triangles: triangles <= limit ? 'ok' : triangles }).toEqual({ where, triangles: 'ok' })
+  // The banister of stairs reaches above the floor they lead to.
+  const banister = canMirror(item.type) ? 1.05 : 0
+  const over = Math.max(
+    box.max.x - w / 2,
+    -w / 2 - box.min.x,
+    box.max.z - d / 2,
+    -d / 2 - box.min.z,
+    box.max.y - (hangs ? 0 : h) - banister,
+    (hangs ? -h : 0) - box.min.y,
+  )
+  expect({ where, over: over <= 0.05 ? 'ok' : over }).toEqual({ where, over: 'ok' })
+  // It stands on the ground or touches the ceiling, and is about as large as asked for.
+  if (hangs) expect(box.max.y).toBeCloseTo(0, 2)
+  else expect(box.min.y).toBeLessThan(0.05)
+  expect(box.max.y - box.min.y).toBeGreaterThan(h * 0.75)
+  // Round things stay round, so they may be narrower.
+  expect(box.max.x - box.min.x).toBeGreaterThan(w * 0.6)
+}
+
+describe('every type of the catalog', () => {
+  test.each(types)('%s', (type) => {
+    check(object(type, { floor: 'ground' }), scene('day', 'summer'))
+    check(object(type), scene('evening', 'winter'))
+    check(object(type), scene('night', 'autumn'))
+  })
+
+  test.each(types)('%s in other sizes and surfaces', (type) => {
+    const [w, d, h] = CATALOG[type]!.size
+    check(object(type, { size: [w * 1.6, d * 1.15, h * 1.1], surface: 'brick:#998877' }), scene('evening', 'winter'))
+    check(object(type, { size: [w * 0.8, d * 0.9, h * 0.85], accent: 'planks' }), scene('day', 'summer'))
+  })
+})
+
+test('hung things touch the wall behind them', () => {
+  for (const type of types.filter((name) => CATALOG[name]!.stands === 'hung')) {
+    const { box } = measure(buildObject(object(type), lib, scene('day', 'summer')))
+    expect(Math.abs(box.min.z + CATALOG[type]!.size[1] / 2)).toBeLessThan(0.02)
+  }
+})
+
+test('longer things get more parts, not wider ones', () => {
+  for (const type of ['sofa', 'fence', 'shelf', 'kitchen', 'bench']) {
+    const [w, d, h] = CATALOG[type]!.size
+    const count = (width: number) =>
+      measure(buildObject(object(type, { size: [width, d, h] }), lib, scene('day', 'summer'))).triangles
+    expect(count(w * 2.5)).toBeGreaterThan(count(w) * 1.05)
+  }
+})
+
+test('one weak light at most, and only in the dark', () => {
+  const lights = (type: string, time: Scene['time']) => {
+    const found: THREE.Object3D[] = []
+    buildObject(object(type), lib, scene(time, 'winter')).traverse((child) => {
+      if (child instanceof THREE.Light) found.push(child)
+    })
+    return found
+  }
+  for (const type of types) {
+    expect(lights(type, 'day')).toEqual([])
+    const [light, ...more] = lights(type, 'evening')
+    expect(more).toEqual([])
+    if (light) expect([light.userData.light, light.castShadow]).toEqual([true, false])
+  }
+  expect(lights('floorlamp', 'evening')).toHaveLength(1)
+  expect(lights('christmastree', 'night')).toHaveLength(1)
+})
+
+test('the same object always looks the same', () => {
+  const positions = () => {
+    const mesh = buildObject(object('shelf'), lib, base).children[0] as THREE.Mesh
+    return mesh.geometry.getAttribute('position').array
+  }
+  expect(positions()).toEqual(positions())
+})
+
+test('a picture shows a photo once, whatever size the photo has as a surface', () => {
+  const photos = new MaterialLibrary({
+    ...(example as unknown as House),
+    materials: { beach: { image: 'beach.jpg', size: [3, 2] } },
+  })
+  // No picture loads without a DOM: give the material a texture as the browser would.
+  const map = new THREE.Texture()
+  map.repeat.set(1 / 3, 1 / 2)
+  const material = photos.get('beach') as THREE.MeshStandardMaterial
+  material.map = map
+  const group = buildObject(object('picture', { accent: 'beach' }), photos, base)
+  const canvas = group.children.find((child) => (child as THREE.Mesh).material === material) as THREE.Mesh
+  const uv = canvas.geometry.getAttribute('uv')
+  const us = Array.from({ length: uv.count }, (_, i) => uv.getX(i))
+  const vs = Array.from({ length: uv.count }, (_, i) => uv.getY(i))
+  expect([Math.min(...us), Math.max(...us), Math.min(...vs), Math.max(...vs)]).toEqual([0, 3, 0, 2])
+})
+
+describe('custom objects', () => {
+  const box = (part: Partial<Part>) =>
+    measure(
+      buildObject(
+        object('custom', {
+          parts: [{ shape: 'box', size: [0.4, 0.2, 1], at: [0, 0, 0], surface: '#aa3333', ...part }],
+        }),
+        lib,
+        base,
+      ),
+    ).box
+  const near = (actual: THREE.Vector3, expected: [number, number, number]) =>
+    actual.toArray().forEach((value, i) => expect(value).toBeCloseTo(expected[i]!, 4))
+
+  test('x is right, y goes away from the viewer, z is up; `at` is the middle of the lower face', () => {
+    const { min, max } = box({ at: [1, 2, 0.5] })
+    near(min, [0.8, 0.5, -2.1])
+    near(max, [1.2, 1.5, -1.9])
+  })
+
+  test('turns counter-clockwise seen from above', () => {
+    // A long part on the x axis, turned by 90 degrees, lies along y; its right end goes to the back.
+    const { min, max } = box({ size: [2, 0.2, 0.1], rotate: 90 })
+    near(min, [-0.1, 0, -1])
+    near(max, [0.1, 0.1, 1])
+    const half = box({ size: [2, 0.02, 0.1], at: [0, 0, 0], rotate: [0, 0, 30] })
+    expect(half.max.x).toBeCloseTo(Math.cos(Math.PI / 6) + 0.01 * 0.5, 2)
+  })
+
+  test('`size` stretches the whole piece', () => {
+    const { min, max } = measure(
+      buildObject(
+        object('custom', {
+          size: [1, 1, 2],
+          parts: [{ shape: 'box', size: [0.1, 0.1, 1], at: [0.2, 0.2, 0], mirror: 'xy', surface: 'wood' }],
+        }),
+        lib,
+        base,
+      ),
+    ).box
+    near(min, [-0.5, 0, -0.5])
+    near(max, [0.5, 2, 0.5])
+  })
+
+  test('mirrored parts lean the other way', () => {
+    const leg: Part = {
+      shape: 'cylinder',
+      size: [0.05, 0.05, 1],
+      at: [0.3, 0.2, 0],
+      rotate: [10, 20, 0],
+      surface: 'red',
+    }
+    const one = box(leg)
+    const four = box({ ...leg, mirror: 'xy' })
+    expect(four.max.x).toBeCloseTo(one.max.x, 4)
+    expect(four.min.x).toBeCloseTo(-one.max.x, 4)
+    expect(four.max.z).toBeCloseTo(-one.min.z, 4)
+  })
+
+  test('its size counts the tilt', () => {
+    // A handle: a cylinder that lies along x.
+    const parts: Part[] = [
+      { shape: 'cylinder', size: [0.02, 0.02, 0.5], at: [-0.25, 0, 0.7], rotate: [0, 90, 0], surface: 'red' },
+    ]
+    const [w, d, h] = objectSize({ type: 'custom', parts })
+    expect([w, d, h]).toEqual([0.5, 0.02, 0.71])
+    const { min, max } = box(parts[0]!)
+    expect([max.x - min.x, max.y]).toEqual([expect.closeTo(0.5, 3), expect.closeTo(0.71, 3)])
+  })
+
+  test('every shape fills its size', () => {
+    const size: Part['size'] = [0.3, 0.2, 0.5]
+    const shapes: Partial<Part>[] = [
+      { shape: 'box', round: 0.05 },
+      { shape: 'cushion' },
+      { shape: 'cylinder', top: 0.4 },
+      {
+        shape: 'turned',
+        profile: [
+          [1, 0],
+          [0.3, 0.5],
+          [0.8, 1],
+        ],
+      },
+    ]
+    for (const part of shapes) {
+      const { min, max } = box({ size, ...part })
+      expect(
+        [part.shape, max.x - min.x, max.y - min.y].map((v) => (typeof v === 'number' ? Math.round(v * 50) / 50 : v)),
+      ).toEqual([part.shape!, 0.3, 0.5])
+      expect(min.y).toBeCloseTo(0, 3)
+    }
+    // Wider at the top, such as a flower pot.
+    expect(box({ size, top: 1.5 }).max.x).toBeCloseTo(0.225, 3)
+  })
+
+  test('tilts around the plan axes', () => {
+    // Around x by 90 degrees: what was up now points to -y (the front, three's +z).
+    const { min, max } = box({ rotate: [90, 0, 0] })
+    near(min, [-0.2, -0.1, 0])
+    near(max, [0.2, 0.1, 1])
+    // Around y by 90 degrees: up points to +x.
+    near(box({ rotate: [0, 90, 0] }).max, [1, 0.2, 0.1])
+  })
+
+  test('all shapes, shining or not, fill their size', () => {
+    for (const shape of ['box', 'cylinder', 'sphere', 'cone'] as const) {
+      const { min, max } = box({ shape, size: [0.6, 0.4, 0.8], glow: shape === 'sphere' })
+      expect(max.y).toBeCloseTo(0.8, 2)
+      expect(min.y).toBeCloseTo(0, 2)
+      expect(max.x - min.x).toBeCloseTo(0.6, 1)
+      expect(max.z - min.z).toBeCloseTo(0.4, 1)
+    }
+  })
+})
+
+test('an unknown type is a plain box of its size', () => {
+  const { box, meshes } = measure(buildObject(object('constructor', { size: [1, 2, 3] }), lib, base))
+  expect(meshes).toBe(1)
+  expect(
+    box
+      .getSize(new THREE.Vector3())
+      .toArray()
+      .map((v) => Math.round(v * 100) / 100),
+  ).toEqual([1, 3, 2])
+})
+
+test('a large flower bed stays bounded in geometry', () => {
+  for (const [w, d] of [
+    [20, 10],
+    [40, 40],
+    [100, 100],
+  ] as const) {
+    const { triangles, finite } = measure(
+      buildObject(object('flowerbed', { size: [w, d, 0.35] }), lib, scene('day', 'summer')),
+    )
+    expect(finite).toBe(true)
+    expect(triangles).toBeLessThan(200_000)
+  }
+  const winter = measure(buildObject(object('flowerbed', { size: [100, 100, 0.35] }), lib, scene('day', 'winter')))
+  expect(winter.finite).toBe(true)
+  expect(winter.triangles).toBeLessThan(200_000)
+})

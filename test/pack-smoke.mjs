@@ -1,0 +1,60 @@
+// The package as npm gives it: packed, installed in an empty folder, every entry loaded in Node and Bun, its types
+// checked, and the examples of the README run.
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { examples } from './examples.mjs'
+
+const root = resolve(fileURLToPath(import.meta.url), '../..')
+const { name, exports, peerDependencies, devDependencies } = JSON.parse(
+  await readFile(join(root, 'package.json'), 'utf8'),
+)
+const folder = await mkdtemp(join(tmpdir(), 'formhouse-pack-'))
+const run = (command, ...args) => execFileSync(command, args, { cwd: folder, encoding: 'utf8', stdio: 'pipe' })
+try {
+  const packed = execFileSync('npm', ['pack', '--pack-destination', folder, '--json'], { cwd: root, encoding: 'utf8' })
+  const [{ filename, files, size }] = JSON.parse(packed)
+  assert.deepEqual(
+    files
+      .map((file) => file.path)
+      .filter((path) => !/^(dist\/|README\.md$|CHANGELOG\.md$|LICENSE$|package\.json$)/.test(path)),
+    [],
+  )
+  await writeFile(join(folder, 'package.json'), JSON.stringify({ name: 'guest', private: true, type: 'module' }))
+
+  // First without three.js: what needs none of it must load.
+  run('bun', 'add', `./${filename}`)
+  const entries = Object.keys(exports).map((entry) => entry.replace('.', name))
+  const draws = (entry) => /\/(three|view)$/.test(entry)
+  const load = (some) => some.map((entry) => `assert.ok(Object.keys(await import('${entry}')).length, '${entry}')`)
+  const check = async (file, lines) => {
+    await writeFile(join(folder, file), `import assert from 'node:assert/strict'\n${lines.join('\n')}\n`)
+    run('node', file)
+    run('bun', file)
+  }
+  await check('plain.js', load(entries.filter((entry) => !draws(entry))))
+  for (const [i, code] of (await examples()).entries()) {
+    await writeFile(join(folder, `example-${i}.js`), code)
+    run('node', `example-${i}.js`)
+    run('bun', `example-${i}.js`)
+  }
+
+  run('bun', 'add', `three@${peerDependencies.three}`, `@types/three@${devDependencies['@types/three']}`)
+  await check('all.js', load(entries))
+
+  // The types, with the example for a page (psychoscript's own need more than es2023).
+  const [, page] = (await readFile(join(root, 'README.md'), 'utf8')).match(/^```ts\n(.*?)^```$/ms)
+  await writeFile(join(folder, 'page.ts'), page)
+  const options =
+    '--noEmit --strict --target es2023 --module esnext --moduleResolution bundler --lib esnext,dom,dom.iterable'
+  run(join(root, 'node_modules/.bin/tsc'), ...options.split(' '), 'page.ts')
+  console.log(`ok: ${filename}, ${files.length} files, ${Math.round(size / 1024)} KB, ${entries.join(' ')}`)
+} catch (error) {
+  console.error(error.stdout ?? '', error.stderr ?? '')
+  throw error
+} finally {
+  await rm(folder, { recursive: true, force: true })
+}

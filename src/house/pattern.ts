@@ -1,0 +1,279 @@
+/**
+ * Patterns the agent draws itself (wallpaper, tiles, a rug, a sign): an SVG in the house's `materials`, as a data URL
+ * like a photo, so the house file carries it. Pictures are only drawn as images, which run no scripts and load
+ * nothing; the checks here keep the files clean all the same.
+ */
+
+import type { House, PhotoMaterial } from './schema.js'
+
+const PREFIX = 'data:image/svg+xml;charset=utf-8,'
+/** Of the SVG text. */
+export const LONGEST_SVG = 100_000
+/** Pixels of the longer side when it is drawn into a texture. */
+const PIXELS = 1024
+
+export const isPattern = (image: string): boolean => image.startsWith(PREFIX)
+
+/** The SVG of a pattern's image. */
+export const svgOf = (image: string): string => decodeURIComponent(image.slice(PREFIX.length))
+
+/** What is wrong with an SVG for a pattern, or undefined. */
+export function svgProblem(svg: string): string | undefined {
+  if (svg.length > LONGEST_SVG) return `at most ${LONGEST_SVG / 1000} KB of SVG`
+  // A comment ends at the first "-->": with several ways to split them, a row of comments takes forever.
+  const root = /^\s*(?:<\?xml[^>]*\?>\s*)?(?:<!--(?:(?!-->)[\s\S])*-->\s*)*<svg\b([^>]*)>/i.exec(svg)
+  if (!root || !/<\/svg>\s*$/i.test(svg)) return 'it must be one <svg> element'
+  if (!/\bviewBox\s*=\s*["'][^"']+["']/i.test(root[1]!)) return 'the <svg> needs a viewBox'
+  if (/<!DOCTYPE|<!ENTITY/i.test(svg)) return 'no DOCTYPE or entities'
+  const banned = /<\s*(script|foreignObject|iframe|object|embed|audio|video)\b/i.exec(svg)
+  if (banned) return `no <${banned[1]}>`
+  if (/\son[a-z]+\s*=/i.test(svg)) return 'no event attributes (onload, onclick …)'
+  for (const [, link] of svg.matchAll(/(?:href|src)\s*=\s*["']([^"']*)["']/gi)) {
+    if (!link!.startsWith('#') && !/^data:image\/(png|jpeg|webp|gif);base64,/i.test(link!)) {
+      return 'links only to ids in the same SVG ("#name"): nothing from outside'
+    }
+  }
+  for (const [, inside] of svg.matchAll(/url\(\s*([^)]*)\)/gi)) {
+    if (!inside!.replace(/["']/g, '').trim().startsWith('#')) return 'url() only to ids in the same SVG ("#name")'
+  }
+  if (/@import|javascript:/i.test(svg)) return 'no @import or javascript:'
+  return undefined
+}
+
+/** The image of a pattern: the SVG with a size in pixels, so that it is drawn sharp, as a data URL. */
+export function patternImage(svg: string): string {
+  const problem = svgProblem(svg)
+  if (problem) throw new Error(problem)
+  const [, attributes = ''] = /<svg\b([^>]*)>/i.exec(svg)!
+  const box = /\bviewBox\s*=\s*["']([^"']+)["']/i
+    .exec(attributes)![1]!
+    .trim()
+    .split(/[\s,]+/)
+    .map(Number)
+  const [width, height] = [box[2] ?? 0, box[3] ?? 0]
+  if (!(width > 0 && height > 0)) throw new Error('the viewBox must be "x y width height" with a width and height')
+  const scale = PIXELS / Math.max(width, height)
+  const sized = attributes
+    .replace(/\s(width|height)\s*=\s*["'][^"']*["']/gi, '')
+    .concat(` width="${Math.round(width * scale)}" height="${Math.round(height * scale)}"`)
+  const namespaced = /\bxmlns\s*=/.test(sized) ? sized : `${sized} xmlns="http://www.w3.org/2000/svg"`
+  return PREFIX + encodeURIComponent(svg.replace(/<svg\b[^>]*>/i, `<svg${namespaced}>`).trim())
+}
+
+/** The names of the materials a thing's looks use: its surface, its accent and those of its parts. */
+export function materialNames(thing: {
+  surface?: string
+  accent?: string
+  parts?: { surface?: string; accent?: string }[]
+}): string[] {
+  const surfaces = [thing.surface, thing.accent, ...(thing.parts ?? []).flatMap((p) => [p.surface, p.accent])]
+  return [...new Set(surfaces.flatMap((s) => (typeof s === 'string' ? [s.split(':')[0]!.trim()] : [])))]
+}
+
+/** A photo as data, or one that lies beside the houses on this computer: nothing that loads something from elsewhere. */
+const isPhoto = (image: string): boolean =>
+  /^data:image\/(jpeg|png|webp|gif|avif);base64,[a-z0-9+/=]+$/i.test(image) || /^(\.?\/)?photos\/[^\\?#:]+$/.test(image)
+
+/** The patterns and photos of a house that a thing uses: they go with it to the workshop and into "my furniture". */
+export function picturesOf(house: House, thing: Parameters<typeof materialNames>[0]): Record<string, PhotoMaterial> {
+  return Object.fromEntries(
+    materialNames(thing).flatMap((name) => {
+      const material = Object.hasOwn(house.materials, name) ? house.materials[name] : undefined
+      return material && (isPattern(material.image) || isPhoto(material.image)) ? [[name, material]] : []
+    }),
+  )
+}
+
+/** Only the patterns, which can be drawn anew. */
+export const patternsOf = (...of: Parameters<typeof picturesOf>): Record<string, PhotoMaterial> =>
+  Object.fromEntries(Object.entries(picturesOf(...of)).filter(([, { image }]) => isPattern(image)))
+
+/** Whether two materials look the same: the picture, the size of a tile and the shine. */
+const sameLook = (a: PhotoMaterial, b: PhotoMaterial) =>
+  a.image === b.image && String(a.size) === String(b.size) && a.roughness === b.roughness
+
+/**
+ * A house with the patterns and photos a thing brings along. A name that the house has for something else (another
+ * pattern, the same in another size) gets a number, and the thing is changed to match; what is wrong is left out.
+ */
+export function bringPatterns<T extends Parameters<typeof materialNames>[0]>(
+  house: House,
+  patterns: unknown,
+  thing: T,
+): { house: House; thing: T } {
+  if (!patterns || typeof patterns !== 'object') return { house, thing }
+  const materials = { ...house.materials }
+  const renamed = new Map<string, string>()
+  for (const [name, material] of Object.entries(patterns as Record<string, PhotoMaterial>)) {
+    if (typeof material?.image !== 'string') continue
+    if (isPattern(material.image) ? svgProblem(svgOf(material.image)) : !isPhoto(material.image)) continue
+    const known = materials[name]
+    // A house may call a photo "brick"; in another one that is the brick of all its walls.
+    const photo = isPhoto(material.image) && !name.startsWith('photo-') && !(known && sameLook(known, material))
+    const wanted = photo ? `photo-${name}` : name
+    let free = wanted
+    // Other things in the house keep the look theirs has.
+    for (let n = 2; materials[free] && !sameLook(materials[free]!, material); n++) free = `${wanted}-${n}`
+    materials[free] = structuredClone(material)
+    if (free !== name) renamed.set(name, free)
+  }
+  if (!renamed.size) return { house: { ...house, materials }, thing }
+  const rename = (surface: unknown) => {
+    if (typeof surface !== 'string') return surface
+    const [name = '', ...tint] = surface.split(':')
+    const to = renamed.get(name.trim())
+    return to ? [to, ...tint].join(':') : surface
+  }
+  const copy = structuredClone(thing) as T & Record<string, unknown>
+  for (const one of [copy, ...((copy.parts ?? []) as Record<string, unknown>[])]) {
+    for (const key of ['surface', 'accent']) if (one[key] !== undefined) one[key] = rename(one[key])
+  }
+  return { house: { ...house, materials }, thing: copy }
+}
+
+/**
+ * A house with one of the person's own patterns as it looks now, and its name there: a number behind its id when the
+ * house has an earlier look of it, or something else, under that.
+ */
+export function bringOwn(house: House, { id, material }: { id: string; material: PhotoMaterial }) {
+  const brought = bringPatterns(house, { [id]: material }, { surface: id })
+  return { house: brought.house, name: brought.thing.surface }
+}
+
+/** Which of the person's own patterns a material of a house is; `now`: it also looks like it does now. */
+export function ownOf<T extends { id: string; material: PhotoMaterial }>(
+  house: House,
+  name: string,
+  list: T[],
+): { own: T; now: boolean } | undefined {
+  const material = house.materials[name]
+  if (!material) return undefined
+  const same = list.find((one) => named(one.id, name) && sameLook(one.material, material))
+  const own = same ?? list.find(({ id }) => id === name) ?? list.find(({ id }) => named(id, name))
+  return own && { own, now: same !== undefined }
+}
+const named = (id: string, name: string) =>
+  name === id || (name.startsWith(`${id}-`) && /^\d+$/.test(name.slice(id.length + 1)))
+
+// ---------------------------------------------------------------- colors of a pattern, without a DOM
+
+/** One color of a pattern, with the names of what has it ("blossoms") and the elements, by their number. */
+export interface ColorGroup {
+  color: string
+  names: string[]
+  elements: number[]
+}
+
+interface Tag {
+  /** Number in the order of the opening tags, the <svg> itself not counted (it is -1). */
+  index: number
+  start: number
+  end: number
+  attributes: string
+  name: string | undefined
+  /** Fill it has itself or from a group around it. */
+  fill: string | undefined
+}
+
+const PAINTED = /\b(fill|stroke|stop-color)\s*=\s*(["'])([^"']*)\2/gi
+const STYLED = /\b(fill|stroke|stop-color)\s*:\s*([^;"']+)/gi
+
+/** A color as one writes it: #abc and #AABBCC alike, names in lower case; none and gradients are not colors. */
+export function colorKey(value: string): string | undefined {
+  const text = value.trim().toLowerCase()
+  if (!text || text === 'none' || text === 'transparent' || text.startsWith('url(') || text === 'currentcolor')
+    return undefined
+  const short = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/.exec(text)
+  return short ? `#${short[1]}${short[1]}${short[2]}${short[2]}${short[3]}${short[3]}` : text
+}
+
+function tags(svg: string): Tag[] {
+  const out: Tag[] = []
+  const open: { name: string | undefined; fill: string | undefined; tag: string }[] = []
+  let index = -1
+  // What is commented out is no element; everything else stays at its place.
+  const text = svg.replace(/<!--[\s\S]*?(?:-->|$)/g, (comment) => ' '.repeat(comment.length))
+  for (const match of text.matchAll(/<(\/?)([a-zA-Z][\w:-]*)([^>]*?)(\/?)>/g)) {
+    const [, closing, tag, attributes = '', self] = match
+    if (closing) {
+      open.pop()
+      continue
+    }
+    const own = /\bdata-name\s*=\s*(["'])([^"']*)\1/i.exec(attributes)?.[2]
+    const fill =
+      /\bfill\s*=\s*(["'])([^"']*)\1/i.exec(attributes)?.[2] ?? /\bfill\s*:\s*([^;"']+)/i.exec(attributes)?.[1]
+    const parent = open.at(-1)
+    const item: Tag = {
+      index: index++,
+      start: match.index!,
+      end: match.index! + match[0].length,
+      attributes,
+      name: own ?? parent?.name,
+      fill: fill ?? parent?.fill,
+    }
+    out.push(item)
+    if (!self) open.push({ name: item.name, fill: item.fill, tag: tag! })
+  }
+  return out
+}
+
+/** The colors of a pattern, the most used first. */
+export function svgColors(svg: string): ColorGroup[] {
+  const groups = new Map<string, ColorGroup>()
+  for (const tag of tags(svg)) {
+    const values = [...tag.attributes.matchAll(PAINTED)].map((m) => m[3]!)
+    values.push(...[...tag.attributes.matchAll(STYLED)].map((m) => m[2]!))
+    for (const value of values) {
+      const key = colorKey(value)
+      if (!key) continue
+      const group = groups.get(key) ?? { color: key, names: [], elements: [] }
+      if (tag.index >= 0 && !group.elements.includes(tag.index)) group.elements.push(tag.index)
+      if (tag.name && !group.names.includes(tag.name)) group.names.push(tag.name)
+      groups.set(key, group)
+    }
+  }
+  return [...groups.values()].sort((a, b) => b.elements.length - a.elements.length)
+}
+
+/** Every use of one color becomes another. */
+export function recolor(svg: string, from: string, to: string): string {
+  const wanted = colorKey(from)
+  const swap = (whole: string, value: string) => (colorKey(value) === wanted ? whole.replace(value, to) : whole)
+  return svg
+    .replace(PAINTED, (whole, _key, _quote, value: string) => swap(whole, value))
+    .replace(STYLED, (whole, _key, value: string) => swap(whole, value))
+}
+
+/** The color an element is drawn with: its own fill, that of a group around it, else its stroke. */
+export function elementColor(svg: string, index: number): string | undefined {
+  const tag = tags(svg).find((t) => t.index === index)
+  if (!tag) return undefined
+  const stroke = /\bstroke\s*=\s*(["'])([^"']*)\1/i.exec(tag.attributes)?.[2]
+  return colorKey(tag.fill ?? '') ?? colorKey(stroke ?? '')
+}
+
+/** One element gets a color of its own: in place of its fill, or of its stroke when that is all it shows. */
+export function recolorElement(svg: string, index: number, to: string): string {
+  const tag = tags(svg).find((t) => t.index === index)
+  if (!tag) return svg
+  let attributes = tag.attributes
+  const has = (key: string) => new RegExp(`\\b${key}\\s*=\\s*(["'])([^"']*)\\1`, 'i').exec(attributes)
+  const set = (key: string) =>
+    (attributes = has(key)
+      ? attributes.replace(new RegExp(`\\b${key}\\s*=\\s*(["'])[^"']*\\1`, 'i'), `${key}="${to}"`)
+      : `${attributes.trimEnd()} ${key}="${to}"`)
+  // Only a stroke shows (fill="none" or none at all): that is its color
+  if (!colorKey(tag.fill ?? '') && colorKey(has('stroke')?.[2] ?? '')) set('stroke')
+  else set('fill')
+  // A fill in its style would win over the attribute
+  attributes = attributes.replace(/(\bstyle\s*=\s*["'][^"']*?)\bfill\s*:[^;"']+;?/i, '$1')
+  const tagText = svg.slice(tag.start, tag.end)
+  const head = /^<\/?[a-zA-Z][\w:-]*/.exec(tagText)![0]
+  const tail = tagText.endsWith('/>') ? '/>' : '>'
+  return svg.slice(0, tag.start) + head + attributes + tail + svg.slice(tag.end)
+}
+
+/** The name of an element: its own data-name or that of a group around it. */
+export function elementName(svg: string, index: number): string | undefined {
+  return tags(svg).find((t) => t.index === index)?.name
+}

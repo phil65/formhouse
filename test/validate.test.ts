@@ -1,0 +1,98 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- the houses here are broken on purpose */
+import { expect, test } from 'bun:test'
+import example from './house.json'
+import type { House } from '../src/house/schema'
+import { surfaceWarnings, validateHouse } from '../src/house/validate'
+
+const house = () => structuredClone(example) as unknown as House
+/** The messages after a change to the example. */
+const after = (change: (h: any) => void) => {
+  const h = house()
+  change(h)
+  return validateHouse(h)
+}
+
+test('the example house is valid', () => {
+  expect(validateHouse(example)).toEqual([])
+})
+
+test('things that are no house', () => {
+  for (const value of [null, 3, 'house', [], undefined]) expect(validateHouse(value)).toHaveLength(1)
+  expect(validateHouse({}).length).toBeGreaterThan(5)
+})
+
+test('wrong types and values say what is allowed', () => {
+  expect(after((h) => (h.scene.season = 'spring'))).toEqual([
+    'scene: season must be one of "summer", "autumn", "winter", got "spring"',
+  ])
+  const [door] = after((h) => (h.floors[0].walls[0].openings[1].width = '1.2'))
+  expect(door).toContain('opening "front-door": width must be a number from 0.2 to 12 (metres), got "1.2"')
+  expect(after((h) => (h.objects[0].position = [1]))[0]).toContain('position must be [east, north]')
+  expect(after((h) => delete h.objects[0].position)[0]).toContain('got nothing')
+  expect(after((h) => (h.objects[0].position = [NaN, 1]))).toHaveLength(1)
+  expect(after((h) => (h.roofs[0].rect = [5, 0, 1, 3]))[0]).toContain('west < east')
+  expect(after((h) => (h.objects[0] = null))[0]).toContain('must be an object')
+})
+
+test('unknown fields are named', () => {
+  expect(after((h) => (h.objects[0].color = 'red'))[0]).toBe(
+    'object "sofa": unknown field "color", did you mean "surface"?',
+  )
+  expect(after((h) => (h.objects[0].rotaton = 3))[0]).toContain('did you mean "rotation"')
+})
+
+test('ids are unique and not reserved', () => {
+  expect(after((h) => (h.objects[1].id = 'front-door'))[0]).toContain('already in use (opening)')
+  expect(after((h) => (h.objects[1].id = 'outside'))[0]).toContain('reserved')
+  expect(after((h) => (h.objects[1].id = 'my sofa'))[0]).toContain('id must be')
+})
+
+test('openings fit into their wall', () => {
+  expect(after((h) => (h.floors[0].walls[0].openings[0].at = 0.5))[0]).toContain('at must be from 0.9 to 9.1, got 0.5')
+  expect(after((h) => (h.floors[0].walls[0].openings[0].at = 5.5))[0]).toContain('overlaps "front-door"')
+  expect(after((h) => (h.floors[0].walls[0].openings[0].sill = 2))[0]).toContain('the wall is 2.6 m high')
+  expect(
+    after((h) => (h.floors[0].walls[6].openings = [{ ...h.floors[0].walls[0].openings[0], id: 'w', width: 4 }]))[0],
+  ).toContain('only 3 m long')
+})
+
+test('rooms run counter-clockwise', () => {
+  expect(after((h) => h.floors[0].rooms[0].outline.reverse())[0]).toContain('counter-clockwise')
+  expect(after((h) => h.floors[0].rooms[0].outline.splice(2))[0]).toContain('at least 3 points')
+})
+
+test('objects have a known type and floor', () => {
+  expect(after((h) => (h.objects[0].type = 'soffa'))[0]).toContain('did you mean "sofa"')
+  expect(after((h) => (h.objects[0].type = 'toString'))[0]).toContain('no type')
+  expect(after((h) => (h.objects[0].type = 'custom'))[0]).toContain('needs parts')
+  expect(after((h) => (h.objects[0].floor = 'attic'))[0]).toContain('"ground", "upper"')
+})
+
+test('surfaces', () => {
+  const problems = (surface: unknown) => after((h) => (h.objects[0].surface = surface))
+  for (const ok of ['#a33', '#aa3333', 'tomato', 'brick', 'brick:#c8a27a', 'my-photo_2', 'rgb(1, 2, 3)', 'brick:red']) {
+    expect(problems(ok)).toEqual([])
+  }
+  for (const bad of ['', '#ggg', '#12345', 'brick:', 'a:b:c', 7, 'brick:#zz', '#fff:#000']) {
+    expect(problems(bad)).toHaveLength(1)
+  }
+})
+
+test('at most a dozen messages', () => {
+  const problems = after((h) => h.objects.forEach((o: any) => (o.type = 7)))
+  expect(problems).toHaveLength(12)
+  expect(problems.at(-1)).toMatch(/^\.\.\. and \d+ more problems$/)
+})
+
+test('unknown materials are a warning', () => {
+  const h = house()
+  const known = 'grass paving gravel planks plaster parquet tiles concrete rooftiles brick'.split(' ')
+  expect(surfaceWarnings(h, known)).toEqual([])
+  h.objects[0]!.surface = 'velvett'
+  h.objects[1]!.surface = 'tomato'
+  h.floors[0]!.rooms[0]!.floor = 'parket'
+  expect(surfaceWarnings(h, known)).toHaveLength(2)
+  expect(surfaceWarnings(h, known, ['living'])[0]).toContain('no material or color "parket"; try parquet')
+  h.materials.velvett = { image: 'x.jpg', size: [1, 1] }
+  expect(surfaceWarnings(h, known, ['sofa'])).toEqual([])
+})

@@ -1,0 +1,14 @@
+# Changelog
+
+All notable changes to **formhouse** are documented in this file.
+
+## [Unreleased]
+
+First version.
+
+- `formhouse`: the house format with its checks, edits with undo, places in words, stairs, roofs, floor plans as SVG,
+  colors and patterns, cables and circuits, ways through the house.
+- `formhouse/agent`: the tools, the sandboxed programs and the prompts of an agent that changes a house, a piece of
+  furniture or a pattern.
+- `formhouse/three`: houses as three.js objects. `formhouse/view`: `HouseView`, and `Stage` for viewers that do more.
+- `formhouse/de`: the texts in German. `formhouse/example`: a small house.

@@ -1,0 +1,1006 @@
+{
+  "version": 1,
+  "name": "Example house",
+  "scene": {
+    "time": "day",
+    "season": "winter",
+    "snowfall": false,
+    "ground": "grass",
+    "plot": [-8, -10, 20, 18],
+    "zones": [
+      {
+        "id": "path",
+        "name": "Garden path",
+        "outline": [
+          [5.4, -10],
+          [6.6, -10],
+          [6.6, -0.15],
+          [5.4, -0.15]
+        ],
+        "surface": "paving"
+      },
+      {
+        "id": "driveway",
+        "name": "Driveway",
+        "outline": [
+          [10.3, -10],
+          [13.6, -10],
+          [13.6, 0.85],
+          [10.3, 0.85]
+        ],
+        "surface": "gravel"
+      },
+      {
+        "id": "terrace",
+        "name": "Terrace",
+        "outline": [
+          [-0.15, 8.15],
+          [5.2, 8.15],
+          [5.2, 11.6],
+          [-0.15, 11.6]
+        ],
+        "surface": "planks",
+        "elevation": 0.12
+      }
+    ]
+  },
+  "materials": {},
+  "floors": [
+    {
+      "id": "ground",
+      "name": "Ground floor",
+      "height": 2.6,
+      "walls": [
+        {
+          "id": "g-south",
+          "from": [0, 0],
+          "to": [10, 0],
+          "thickness": 0.3,
+          "exterior": true,
+          "surface": "plaster:#f3e6c8",
+          "openings": [
+            {
+              "id": "living-window-south",
+              "type": "window",
+              "at": 2.5,
+              "width": 1.8,
+              "height": 1.4,
+              "sill": 0.85,
+              "panes": 3,
+              "shutters": "#4f7a5a"
+            },
+            {
+              "id": "front-door",
+              "type": "door",
+              "at": 6,
+              "width": 1.05,
+              "height": 2.15,
+              "sill": 0,
+              "surface": "#8c3b2e",
+              "hinge": "left"
+            },
+            {
+              "id": "kitchen-window",
+              "type": "window",
+              "at": 8.5,
+              "width": 1.2,
+              "height": 1.2,
+              "sill": 1,
+              "panes": 2,
+              "shutters": "#4f7a5a"
+            }
+          ]
+        },
+        {
+          "id": "g-east",
+          "from": [10, 0],
+          "to": [10, 8],
+          "thickness": 0.3,
+          "exterior": true,
+          "surface": "plaster:#f3e6c8",
+          "openings": [
+            {
+              "id": "garage-side-door",
+              "type": "door",
+              "at": 2.9,
+              "width": 0.9,
+              "height": 2.05,
+              "sill": 0,
+              "surface": "#d9d4c8"
+            }
+          ]
+        },
+        {
+          "id": "g-north",
+          "from": [10, 8],
+          "to": [0, 8],
+          "thickness": 0.3,
+          "exterior": true,
+          "surface": "plaster:#f3e6c8",
+          "openings": [
+            {
+              "id": "study-window",
+              "type": "window",
+              "at": 1.5,
+              "width": 1.2,
+              "height": 1.3,
+              "sill": 0.9,
+              "panes": 2,
+              "shutters": "#4f7a5a"
+            },
+            {
+              "id": "terrace-door",
+              "type": "glassdoor",
+              "at": 7.5,
+              "width": 2.4,
+              "height": 2.2,
+              "sill": 0,
+              "panes": 2
+            }
+          ]
+        },
+        {
+          "id": "g-west",
+          "from": [0, 8],
+          "to": [0, 0],
+          "thickness": 0.3,
+          "exterior": true,
+          "surface": "plaster:#f3e6c8",
+          "openings": [
+            {
+              "id": "living-window-west",
+              "type": "window",
+              "at": 4,
+              "width": 1.4,
+              "height": 1.4,
+              "sill": 0.85,
+              "panes": 2,
+              "shutters": "#4f7a5a"
+            }
+          ]
+        },
+        {
+          "id": "g-hall-west",
+          "from": [5, 0],
+          "to": [5, 8],
+          "thickness": 0.12,
+          "exterior": false,
+          "openings": [
+            {
+              "id": "living-door",
+              "type": "door",
+              "at": 2,
+              "width": 0.9,
+              "height": 2.05,
+              "sill": 0,
+              "surface": "#f4f0e6"
+            }
+          ]
+        },
+        {
+          "id": "g-hall-east",
+          "from": [7, 0],
+          "to": [7, 8],
+          "thickness": 0.12,
+          "exterior": false,
+          "openings": [
+            {
+              "id": "kitchen-door",
+              "type": "door",
+              "at": 1.6,
+              "width": 0.9,
+              "height": 2.05,
+              "sill": 0,
+              "surface": "#f4f0e6"
+            },
+            {
+              "id": "study-door",
+              "type": "door",
+              "at": 6.4,
+              "width": 0.9,
+              "height": 2.05,
+              "sill": 0,
+              "surface": "#f4f0e6"
+            }
+          ]
+        },
+        {
+          "id": "g-kitchen-study",
+          "from": [7, 4.5],
+          "to": [10, 4.5],
+          "thickness": 0.12,
+          "exterior": false,
+          "openings": []
+        },
+        {
+          "id": "garage-south",
+          "from": [10, 1],
+          "to": [13.5, 1],
+          "thickness": 0.3,
+          "exterior": true,
+          "surface": "plaster:#e9dcc0",
+          "openings": [
+            {
+              "id": "garage-door",
+              "type": "garage",
+              "at": 1.8,
+              "width": 2.5,
+              "height": 2.15,
+              "sill": 0,
+              "surface": "#e9e6df"
+            }
+          ]
+        },
+        {
+          "id": "garage-east",
+          "from": [13.5, 1],
+          "to": [13.5, 7],
+          "thickness": 0.3,
+          "exterior": true,
+          "surface": "plaster:#e9dcc0",
+          "openings": [
+            {
+              "id": "garage-window",
+              "type": "window",
+              "at": 3,
+              "width": 0.9,
+              "height": 0.6,
+              "sill": 1.5,
+              "panes": 1
+            }
+          ]
+        },
+        {
+          "id": "garage-north",
+          "from": [13.5, 7],
+          "to": [10, 7],
+          "thickness": 0.3,
+          "exterior": true,
+          "surface": "plaster:#e9dcc0",
+          "openings": []
+        }
+      ],
+      "rooms": [
+        {
+          "id": "living",
+          "name": "Living room",
+          "outline": [
+            [0, 0],
+            [5, 0],
+            [5, 8],
+            [0, 8]
+          ],
+          "floor": "parquet",
+          "walls": "#f0e6d6"
+        },
+        {
+          "id": "hall",
+          "name": "Hall",
+          "outline": [
+            [5, 0],
+            [7, 0],
+            [7, 8],
+            [5, 8]
+          ],
+          "floor": "tiles:#cfc4b2",
+          "walls": "#f5f1e8"
+        },
+        {
+          "id": "kitchen",
+          "name": "Kitchen",
+          "outline": [
+            [7, 0],
+            [10, 0],
+            [10, 4.5],
+            [7, 4.5]
+          ],
+          "floor": "tiles:#d8d2c4",
+          "walls": "#e3ead9"
+        },
+        {
+          "id": "study",
+          "name": "Study",
+          "outline": [
+            [7, 4.5],
+            [10, 4.5],
+            [10, 8],
+            [7, 8]
+          ],
+          "floor": "parquet",
+          "walls": "#dbe4ea"
+        },
+        {
+          "id": "garage",
+          "name": "Garage",
+          "outline": [
+            [10, 1],
+            [13.5, 1],
+            [13.5, 7],
+            [10, 7]
+          ],
+          "floor": "concrete",
+          "walls": "#e4e2dc"
+        }
+      ]
+    },
+    {
+      "id": "upper",
+      "name": "Upstairs",
+      "height": 2.5,
+      "walls": [
+        {
+          "id": "u-south",
+          "from": [0, 0],
+          "to": [10, 0],
+          "thickness": 0.3,
+          "exterior": true,
+          "surface": "plaster:#f3e6c8",
+          "openings": []
+        },
+        {
+          "id": "u-east",
+          "from": [10, 0],
+          "to": [10, 8],
+          "thickness": 0.3,
+          "exterior": true,
+          "surface": "plaster:#f3e6c8",
+          "openings": [
+            {
+              "id": "bath-window",
+              "type": "window",
+              "at": 2.6,
+              "width": 0.9,
+              "height": 1.1,
+              "sill": 0.9,
+              "panes": 1,
+              "shutters": "#4f7a5a"
+            },
+            {
+              "id": "craft-window",
+              "type": "window",
+              "at": 5.4,
+              "width": 1.1,
+              "height": 1.2,
+              "sill": 0.9,
+              "panes": 2,
+              "shutters": "#4f7a5a"
+            }
+          ]
+        },
+        {
+          "id": "u-north",
+          "from": [10, 8],
+          "to": [0, 8],
+          "thickness": 0.3,
+          "exterior": true,
+          "surface": "plaster:#f3e6c8",
+          "openings": []
+        },
+        {
+          "id": "u-west",
+          "from": [0, 8],
+          "to": [0, 0],
+          "thickness": 0.3,
+          "exterior": true,
+          "surface": "plaster:#f3e6c8",
+          "openings": [
+            {
+              "id": "child-window",
+              "type": "window",
+              "at": 2.4,
+              "width": 1.2,
+              "height": 1.3,
+              "sill": 0.8,
+              "panes": 2,
+              "shutters": "#4f7a5a"
+            },
+            {
+              "id": "bedroom-window",
+              "type": "window",
+              "at": 5.6,
+              "width": 1.2,
+              "height": 1.3,
+              "sill": 0.8,
+              "panes": 2,
+              "shutters": "#4f7a5a"
+            }
+          ]
+        },
+        {
+          "id": "u-hall-west",
+          "from": [5, 0],
+          "to": [5, 8],
+          "thickness": 0.12,
+          "exterior": false,
+          "openings": [
+            {
+              "id": "bedroom-door",
+              "type": "door",
+              "at": 3,
+              "width": 0.9,
+              "height": 2.05,
+              "sill": 0,
+              "surface": "#f4f0e6"
+            },
+            {
+              "id": "child-door",
+              "type": "door",
+              "at": 5,
+              "width": 0.9,
+              "height": 2.05,
+              "sill": 0,
+              "surface": "#f4f0e6"
+            }
+          ]
+        },
+        {
+          "id": "u-hall-east",
+          "from": [7, 0],
+          "to": [7, 8],
+          "thickness": 0.12,
+          "exterior": false,
+          "openings": [
+            {
+              "id": "bath-door",
+              "type": "door",
+              "at": 3,
+              "width": 0.9,
+              "height": 2.05,
+              "sill": 0,
+              "surface": "#f4f0e6"
+            },
+            {
+              "id": "craft-door",
+              "type": "door",
+              "at": 5,
+              "width": 0.9,
+              "height": 2.05,
+              "sill": 0,
+              "surface": "#f4f0e6"
+            }
+          ]
+        },
+        {
+          "id": "u-bed-child",
+          "from": [0, 4],
+          "to": [5, 4],
+          "thickness": 0.12,
+          "exterior": false,
+          "openings": []
+        },
+        {
+          "id": "u-bath-craft",
+          "from": [7, 4],
+          "to": [10, 4],
+          "thickness": 0.12,
+          "exterior": false,
+          "openings": []
+        }
+      ],
+      "rooms": [
+        {
+          "id": "bedroom",
+          "name": "Bedroom",
+          "outline": [
+            [0, 0],
+            [5, 0],
+            [5, 4],
+            [0, 4]
+          ],
+          "floor": "planks",
+          "walls": "#e6dfe6"
+        },
+        {
+          "id": "child",
+          "name": "Children's room",
+          "outline": [
+            [0, 4],
+            [5, 4],
+            [5, 8],
+            [0, 8]
+          ],
+          "floor": "planks",
+          "walls": "#f3dfa8"
+        },
+        {
+          "id": "landing",
+          "name": "Landing",
+          "outline": [
+            [5, 0],
+            [7, 0],
+            [7, 8],
+            [5, 8]
+          ],
+          "floor": "planks",
+          "walls": "#f5f1e8"
+        },
+        {
+          "id": "bath",
+          "name": "Bathroom",
+          "outline": [
+            [7, 0],
+            [10, 0],
+            [10, 4],
+            [7, 4]
+          ],
+          "floor": "tiles:#b9cdd0",
+          "walls": "tiles:#e8f0f0"
+        },
+        {
+          "id": "craft",
+          "name": "Craft room",
+          "outline": [
+            [7, 4],
+            [10, 4],
+            [10, 8],
+            [7, 8]
+          ],
+          "floor": "planks",
+          "walls": "#dfe8d8"
+        }
+      ]
+    }
+  ],
+  "roofs": [
+    {
+      "id": "main-roof",
+      "type": "gable",
+      "rect": [-0.15, -0.15, 10.15, 8.15],
+      "eaves": 4.4,
+      "pitch": 42,
+      "ridge": "x",
+      "overhang": 0.5,
+      "surface": "rooftiles:#9c4a35",
+      "lights": "#ffd08a",
+      "items": [
+        {
+          "id": "chimney",
+          "type": "chimney",
+          "position": [3.2, 4.9],
+          "size": [0.6, 0.6],
+          "surface": "brick"
+        },
+        {
+          "id": "bedroom-skylight",
+          "type": "skylight",
+          "position": [2.5, 1.7],
+          "size": [0.9, 1.2]
+        },
+        {
+          "id": "solar",
+          "type": "solar",
+          "position": [7.6, 1.9],
+          "size": [3.2, 1.8]
+        },
+        {
+          "id": "landing-skylight",
+          "type": "skylight",
+          "position": [6, 6.3],
+          "size": [0.8, 1.1]
+        }
+      ]
+    },
+    {
+      "id": "garage-roof",
+      "type": "flat",
+      "rect": [10.15, 0.85, 13.65, 7.15],
+      "eaves": 2.75,
+      "pitch": 0,
+      "overhang": 0.1,
+      "thickness": 0.2,
+      "surface": "gravel",
+      "items": []
+    }
+  ],
+  "objects": [
+    {
+      "id": "sofa",
+      "type": "sofa",
+      "floor": "ground",
+      "position": [4.44, 3.9],
+      "rotation": 270
+    },
+    {
+      "id": "rug",
+      "type": "rug",
+      "floor": "ground",
+      "position": [2.9, 3.9],
+      "rotation": 90
+    },
+    {
+      "id": "coffee-table",
+      "type": "coffeetable",
+      "floor": "ground",
+      "position": [3.2, 3.9],
+      "rotation": 90
+    },
+    {
+      "id": "armchair",
+      "type": "armchair",
+      "floor": "ground",
+      "position": [2.2, 2.4],
+      "rotation": 150,
+      "name": "Grandma's armchair"
+    },
+    {
+      "id": "fireplace",
+      "type": "fireplace",
+      "floor": "ground",
+      "position": [0.42, 5.75],
+      "rotation": 90
+    },
+    {
+      "id": "christmas-tree",
+      "type": "christmastree",
+      "floor": "ground",
+      "position": [0.95, 0.95],
+      "rotation": 0
+    },
+    {
+      "id": "presents",
+      "type": "presents",
+      "floor": "ground",
+      "position": [1.9, 0.75],
+      "rotation": 0
+    },
+    {
+      "id": "dining-table",
+      "type": "table",
+      "floor": "ground",
+      "position": [3.9, 6.6],
+      "rotation": 0,
+      "size": [1.6, 0.9, 0.75]
+    },
+    {
+      "id": "chair-1",
+      "type": "chair",
+      "floor": "ground",
+      "position": [3.5, 5.95],
+      "rotation": 180
+    },
+    {
+      "id": "chair-2",
+      "type": "chair",
+      "floor": "ground",
+      "position": [4.3, 5.95],
+      "rotation": 180
+    },
+    {
+      "id": "chair-3",
+      "type": "chair",
+      "floor": "ground",
+      "position": [3.5, 7.25],
+      "rotation": 0
+    },
+    {
+      "id": "chair-4",
+      "type": "chair",
+      "floor": "ground",
+      "position": [4.3, 7.25],
+      "rotation": 0
+    },
+    {
+      "id": "dining-lamp",
+      "type": "pendant",
+      "floor": "ground",
+      "position": [3.9, 6.6],
+      "rotation": 0
+    },
+    {
+      "id": "living-lamp",
+      "type": "floorlamp",
+      "floor": "ground",
+      "position": [4.6, 2.65],
+      "rotation": 0
+    },
+    {
+      "id": "living-picture",
+      "type": "picture",
+      "floor": "ground",
+      "position": [4.91, 3.9],
+      "rotation": 270,
+      "size": [1.1, 0.04, 0.75]
+    },
+    {
+      "id": "cat",
+      "type": "cat",
+      "floor": "ground",
+      "position": [2.55, 3.3],
+      "rotation": 120
+    },
+    {
+      "id": "stairs",
+      "type": "stairs",
+      "floor": "ground",
+      "position": [5.55, 5.9],
+      "rotation": 0
+    },
+    {
+      "id": "hall-dresser",
+      "type": "dresser",
+      "floor": "ground",
+      "position": [6.7, 3.4],
+      "rotation": 270,
+      "size": [1.1, 0.4, 0.85]
+    },
+    {
+      "id": "hall-mirror",
+      "type": "mirror",
+      "floor": "ground",
+      "position": [6.91, 3.4],
+      "rotation": 270
+    },
+    {
+      "id": "kitchen-counter",
+      "type": "kitchen",
+      "floor": "ground",
+      "position": [8.12, 4.12],
+      "rotation": 0,
+      "size": [2.1, 0.62, 2.1]
+    },
+    {
+      "id": "fridge",
+      "type": "fridge",
+      "floor": "ground",
+      "position": [9.5, 4.1],
+      "rotation": 0
+    },
+    {
+      "id": "kitchen-table",
+      "type": "roundtable",
+      "floor": "ground",
+      "position": [8.7, 1.4],
+      "rotation": 0
+    },
+    {
+      "id": "kitchen-chair-1",
+      "type": "chair",
+      "floor": "ground",
+      "position": [8, 1.4],
+      "rotation": 90
+    },
+    {
+      "id": "kitchen-chair-2",
+      "type": "chair",
+      "floor": "ground",
+      "position": [9.4, 1.4],
+      "rotation": 270
+    },
+    {
+      "id": "desk",
+      "type": "desk",
+      "floor": "ground",
+      "position": [8.5, 7.48],
+      "rotation": 0
+    },
+    {
+      "id": "desk-chair",
+      "type": "chair",
+      "floor": "ground",
+      "position": [8.5, 6.8],
+      "rotation": 180
+    },
+    {
+      "id": "bookshelf",
+      "type": "shelf",
+      "floor": "ground",
+      "position": [9.67, 5.6],
+      "rotation": 270
+    },
+    {
+      "id": "car",
+      "type": "car",
+      "floor": "ground",
+      "position": [11.8, 3.9],
+      "rotation": 0
+    },
+    {
+      "id": "pickup",
+      "type": "pickup",
+      "position": [11.95, -3.6],
+      "rotation": 180
+    },
+    {
+      "id": "double-bed",
+      "type": "bed",
+      "floor": "upper",
+      "position": [2.4, 2.85],
+      "rotation": 0,
+      "size": [1.8, 2.1, 0.95]
+    },
+    {
+      "id": "wardrobe",
+      "type": "wardrobe",
+      "floor": "upper",
+      "position": [4.62, 1.55],
+      "rotation": 270,
+      "size": [1.5, 0.55, 1.9]
+    },
+    {
+      "id": "child-bed",
+      "type": "bed",
+      "floor": "upper",
+      "position": [0.75, 5.15],
+      "rotation": 0,
+      "size": [1, 2, 0.8],
+      "accent": "#c8553d"
+    },
+    {
+      "id": "child-shelf",
+      "type": "shelf",
+      "floor": "upper",
+      "position": [2.6, 4.24],
+      "rotation": 180,
+      "size": [1, 0.32, 1.6]
+    },
+    {
+      "id": "child-rug",
+      "type": "rug",
+      "floor": "upper",
+      "position": [2.9, 6],
+      "rotation": 0,
+      "surface": "#5a8fa8",
+      "size": [1.8, 1.3, 0.015]
+    },
+    {
+      "id": "bathtub",
+      "type": "bathtub",
+      "floor": "upper",
+      "position": [8.2, 0.57],
+      "rotation": 180
+    },
+    {
+      "id": "basin",
+      "type": "basin",
+      "floor": "upper",
+      "position": [7.33, 1.6],
+      "rotation": 90
+    },
+    {
+      "id": "toilet",
+      "type": "toilet",
+      "floor": "upper",
+      "position": [9.5, 3.58],
+      "rotation": 0
+    },
+    {
+      "id": "sewing-desk",
+      "type": "desk",
+      "floor": "upper",
+      "position": [8.5, 4.43],
+      "rotation": 180
+    },
+    {
+      "id": "craft-chair",
+      "type": "chair",
+      "floor": "upper",
+      "position": [8.5, 5.05],
+      "rotation": 0
+    },
+    {
+      "id": "apple-tree",
+      "type": "tree",
+      "position": [-4.5, 4],
+      "rotation": 0
+    },
+    {
+      "id": "spruce",
+      "type": "conifer",
+      "position": [16.8, 13],
+      "rotation": 0,
+      "size": [3, 3, 7.5]
+    },
+    {
+      "id": "spruce-2",
+      "type": "conifer",
+      "position": [-5.5, 14],
+      "rotation": 0
+    },
+    {
+      "id": "bush-1",
+      "type": "bush",
+      "position": [1, -1.2],
+      "rotation": 0
+    },
+    {
+      "id": "bush-2",
+      "type": "bush",
+      "position": [3.8, -1.1],
+      "rotation": 0
+    },
+    {
+      "id": "bush-3",
+      "type": "bush",
+      "position": [8.4, -1.2],
+      "rotation": 0
+    },
+    {
+      "id": "fence-1",
+      "type": "fence",
+      "position": [-5.8, -9.6],
+      "rotation": 0
+    },
+    {
+      "id": "fence-2",
+      "type": "fence",
+      "position": [-1.8, -9.6],
+      "rotation": 0
+    },
+    {
+      "id": "fence-3",
+      "type": "fence",
+      "position": [2.8, -9.6],
+      "rotation": 0,
+      "size": [5.2, 0.08, 1]
+    },
+    {
+      "id": "garden-gate",
+      "type": "gate",
+      "position": [6, -9.6],
+      "rotation": 0
+    },
+    {
+      "id": "fence-4",
+      "type": "fence",
+      "position": [8.35, -9.6],
+      "rotation": 0,
+      "size": [3.4, 0.08, 1]
+    },
+    {
+      "id": "hedge-1",
+      "type": "hedge",
+      "position": [-7.5, 2],
+      "rotation": 90,
+      "size": [20, 0.7, 1.5]
+    },
+    {
+      "id": "garden-table",
+      "type": "gardentable",
+      "position": [2.5, 9.9],
+      "rotation": 0
+    },
+    {
+      "id": "snowman",
+      "type": "snowman",
+      "position": [3, -5],
+      "rotation": 20
+    },
+    {
+      "id": "bird-house",
+      "type": "birdhouse",
+      "position": [-2, 10],
+      "rotation": 0
+    },
+    {
+      "id": "lamp-post",
+      "type": "streetlamp",
+      "position": [7.1, -6],
+      "rotation": 0
+    },
+    {
+      "id": "mail-box",
+      "type": "mailbox",
+      "position": [7.1, -9.2],
+      "rotation": 0
+    },
+    {
+      "id": "wreath",
+      "type": "wreath",
+      "position": [6, -0.24],
+      "rotation": 0,
+      "lift": 1.55
+    },
+    {
+      "id": "shed",
+      "type": "gardenshed",
+      "position": [13, 15],
+      "rotation": 0
+    },
+    {
+      "id": "sled",
+      "type": "sled",
+      "position": [5, -1.5],
+      "rotation": 60
+    }
+  ]
+}

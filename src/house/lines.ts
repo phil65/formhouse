@@ -1,0 +1,578 @@
+/**
+ * Cables and pipes: where a tap on a wall means, the way from one point to the next, and how far it is from what
+ * one can measure from. Lines run on the faces of the walls, at right angles; heights count from the line's floor.
+ */
+import { CATALOG, objectSize } from './catalog.js'
+import { find } from './find.js'
+import { distance } from './measure.js'
+import { atFace, type Face, faceT, frontOf, HUNG_GAP, roomFaces } from './place.js'
+import { clearOutline, floorElevation, pointInPolygon, roomAt, wallDirection, wallPoint } from './plan.js'
+import type { Floor, House, HouseObject, Line, P2, P3, Room } from './schema.js'
+
+/** Where electricians put things (DIN 18015-3), the middle of each zone: above the floor, below the ceiling, beside doors. */
+export const ZONE = 0.3
+export const SWITCH = 1.05
+const BESIDE = 0.15
+/** Half as wide as a zone is. */
+const WIDE = 0.15
+
+/** What a line begins and ends at. */
+export const OUTLETS = ['socket', 'lightswitch', 'lampoutlet', 'fusebox'] as const
+export const isOutlet = (type: string): boolean => (OUTLETS as readonly string[]).includes(type)
+/** What something is plugged into. */
+export const isPlug = (type: string): boolean => type === 'socket' || type === 'lampoutlet'
+
+const round = (n: number, to = 1000) => Math.round(n * to) / to + 0
+const flat = (a: P3 | P2, b: P3 | P2) => Math.hypot(a[0] - b[0], a[1] - b[1])
+const xy = (p: P3): P2 => [p[0], p[1]]
+
+export const lineLength = (path: P3[]): number =>
+  path.reduce((sum, point, i) => (i ? sum + distance(path[i - 1]!, point) : 0), 0)
+
+/** Without points twice or in the middle of a straight piece. */
+export function tidyPath(path: P3[]): P3[] {
+  const out: P3[] = []
+  for (const point of path.map((p) => p.map((n) => round(n)) as P3)) {
+    if (out.length && distance(out.at(-1)!, point) < 0.004) continue
+    const [a, b] = [out.at(-2), out.at(-1)]
+    if (a && b && Math.abs(distance(a, b) + distance(b, point) - distance(a, point)) < 0.0005) out.pop()
+    out.push(point)
+  }
+  return out
+}
+
+// ---------------------------------------------------------------- points on walls
+
+/** A point on the face of a wall, as seen from its room. */
+export interface OnWall {
+  room: Room
+  face: Face
+  t: number
+}
+
+const facePoint = (face: Face, t: number, z: number): P3 => [
+  round(face.origin[0] + face.dir[0] * t + face.out[0] * face.depth),
+  round(face.origin[1] + face.dir[1] * t + face.out[1] * face.depth),
+  round(z),
+]
+
+/** How far a point is in front of a face (behind it: negative). */
+const before = (face: Face, p: P2) =>
+  (p[0] - face.origin[0]) * face.out[0] + (p[1] - face.origin[1]) * face.out[1] - face.depth
+
+/** The wall a point lies on, at most `reach` away. */
+export function onWall(floor: Floor, point: P2, reach = 0.03): OnWall | undefined {
+  let best: (OnWall & { off: number }) | undefined
+  for (const room of floor.rooms) {
+    if (room.open) continue
+    for (const face of roomFaces(floor, room)) {
+      const t = faceT(face, point)
+      const off = Math.abs(before(face, point))
+      if (off > reach || t < face.lo - 0.02 || t > face.hi + 0.02 || (best && best.off <= off)) continue
+      best = { room, face, t: Math.min(face.hi, Math.max(face.lo, t)), off }
+    }
+  }
+  return best && { room: best.room, face: best.face, t: best.t }
+}
+
+/** The doors and windows of a face as [from, to, sill, top] along it. */
+function holes(floor: Floor, face: Face): [number, number, number, number][] {
+  return floor.walls.flatMap((wall) => {
+    const [dx, dy] = wallDirection(wall)
+    if (Math.abs(dx * face.dir[1] - dy * face.dir[0]) > 0.02) return []
+    return wall.openings.flatMap((o) => {
+      const middle = wallPoint(wall, o.at)
+      if (Math.abs(before(face, middle) + face.depth) > 0.06) return []
+      const t = faceT(face, middle)
+      return [[t - o.width / 2, t + o.width / 2, o.sill, o.sill + o.height]] as [number, number, number, number][]
+    })
+  })
+}
+
+/** Where a line ends at a thing: its middle on the wall, or where it hangs from the ceiling. */
+export function anchorOf(house: House, object: HouseObject): P3 {
+  const stands = CATALOG[object.type]?.stands
+  const [, depth, height] = objectSize(object)
+  const [x, y] = object.position
+  const lift = object.lift ?? CATALOG[object.type]?.lift ?? 0
+  if (stands === 'ceiling') return [x, y, house.floors.find((f) => f.id === object.floor)?.height ?? 0]
+  if (stands !== 'hung') return [x, y, lift]
+  const [fx, fy] = frontOf(object.rotation)
+  const back = depth / 2 + HUNG_GAP
+  const point: P3 = [round(x - fx * back), round(y - fy * back), round(lift + height / 2)]
+  // Positions are whole centimetres, walls aren't.
+  const floor = house.floors.find((f) => f.id === object.floor)
+  const wall = floor && onWall(floor, xy(point), 0.06)
+  return wall ? facePoint(wall.face, wall.t, point[2]) : point
+}
+
+/** How something hangs with its middle at a point of a wall, whole between its corners, the floor and the ceiling. */
+export function hang(house: House, object: HouseObject, [x, y, z]: P3) {
+  const floor = house.floors.find((f) => f.id === object.floor)
+  const wall = floor && onWall(floor, [x, y])
+  if (!wall) return undefined
+  const { face, t } = wall
+  const [width, , height] = objectSize(object)
+  if (face.hi - face.lo < width || floor.height < height) return undefined
+  const along = Math.min(face.hi - width / 2, Math.max(face.lo + width / 2, t))
+  const lift = Math.min(floor.height - height, Math.max(0, z - height / 2))
+  return { ...atFace(face, along, object), lift: round(lift) }
+}
+
+/** Where a socket for something would go: on the nearest wall of its room, beside doors and not in them. */
+export function besideIt(house: House, object: HouseObject) {
+  const floor = house.floors.find((f) => f.id === object.floor)
+  const room = floor && roomAt(floor, object.position)
+  if (!floor || !room || room.open) return undefined
+  const [half, z] = [0.04, ZONE]
+  let best: { off: number; point: P3 } | undefined
+  for (const face of roomFaces(floor, room)) {
+    const gaps = holes(floor, face).filter(([, , sill, top]) => sill < z + half && top > z - half)
+    const taken = house.objects.flatMap((o) => {
+      if (!isOutlet(o.type) || o.floor !== floor.id) return []
+      const [x, y, height] = anchorOf(house, o)
+      const wide = objectSize(o)[0] / 2 + half + 0.02
+      const near = Math.abs(before(face, [x, y])) < 0.05 && Math.abs(height - z) < 0.12
+      return near ? [[faceT(face, [x, y]) - wide, faceT(face, [x, y]) + wide] as const] : []
+    })
+    const blocks = [...gaps.map(([a, b]) => [a - half, b + half] as const), ...taken]
+    const [lo, hi] = [face.lo + half, face.hi - half]
+    const at = Math.min(hi, Math.max(lo, faceT(face, object.position)))
+    const free = [at, ...blocks.flat()].filter(
+      (t) => t >= lo && t <= hi && !blocks.some(([a, b]) => t > a + 1e-6 && t < b - 1e-6),
+    )
+    for (const t of free) {
+      const point = facePoint(face, t, z)
+      const off = flat(point, object.position)
+      if (!best || off < best.off - 1e-6) best = { off, point }
+    }
+  }
+  const socket: HouseObject = { id: 'new', type: 'socket', floor: floor.id, position: object.position, rotation: 0 }
+  return best && hang(house, socket, best.point)
+}
+
+// ---------------------------------------------------------------- what a tap means
+
+export interface WallSpot {
+  point: P3
+  on: 'wall' | 'floor' | 'ceiling'
+}
+
+/**
+ * Where a look from the eye (its height above the ground) meets the inside of a floor whose walls one sees through:
+ * the nearest wall that faces the eye, the floor or the ceiling. From above, `high` means the ceiling instead of
+ * the floor, and the upper zone of a wall one sees from its edge; `edge`: another height there. `only`: something
+ * for the ceiling is meant, whatever wall is behind it.
+ */
+export function spotOn(
+  house: House,
+  floorId: string,
+  eye: P3,
+  way: P3,
+  high: boolean | 'only' = false,
+  edge?: number,
+): WallSpot | undefined {
+  const floor = house.floors.find((f) => f.id === floorId)
+  if (!floor) return undefined
+  const ground = floorElevation(house, floorId)
+  const from: P3 = [eye[0], eye[1], eye[2] - ground]
+  const at = (s: number) => from.map((n, i) => n + way[i]! * s) as P3
+  const level = (z: number) => {
+    const s = (z - from[2]) / way[2]
+    return s > 0 && roomAt(floor, xy(at(s))) ? { s, point: at(s) } : undefined
+  }
+  if (high === 'only') {
+    // Who walks around may also tap the floor under it.
+    const hit = level(floor.height) ?? level(0)
+    return hit && { on: 'ceiling', point: [round(hit.point[0]), round(hit.point[1]), floor.height] }
+  }
+  let best: (WallSpot & { s: number }) | undefined
+  const take = (s: number, on: WallSpot['on'], point: P3) => {
+    if (s > 0 && (!best || s < best.s)) best = { s, on, point }
+  }
+  for (const room of floor.rooms) {
+    if (room.open) continue
+    for (const face of roomFaces(floor, room)) {
+      const facing = way[0] * face.out[0] + way[1] * face.out[1]
+      if (facing > -1e-6) continue
+      const s = -before(face, xy(from)) / facing
+      const point = at(s)
+      const t = faceT(face, xy(point))
+      if (t < face.lo - 0.02 || t > face.hi + 0.02 || point[2] < 0 || point[2] > floor.height) continue
+      take(s, 'wall', facePoint(face, t, point[2]))
+    }
+  }
+  if (Math.abs(way[2]) > 1e-6) {
+    const up = way[2] > 0
+    const hit = level(up ? floor.height : 0)
+    if (hit) take(hit.s, up ? 'ceiling' : 'floor', hit.point)
+  }
+  if (!best) return undefined
+  let { on, point } = best as WallSpot
+  if (on === 'wall') return { on, point }
+  const above = from[2] > floor.height
+  if (high && above) {
+    const hit = level(floor.height)
+    if (hit) [on, point] = ['ceiling', hit.point]
+  }
+  // Straight from above one sees no wall, only its edge.
+  const steep = above && Math.abs(way[2]) > 0.9 * Math.hypot(...way)
+  const wall = onWall(floor, xy(point), steep ? 0.2 : 0.06)
+  if (wall && steep)
+    return { on: 'wall', point: facePoint(wall.face, wall.t, edge ?? (high ? floor.height - ZONE : ZONE)) }
+  if (wall) return { on, point: facePoint(wall.face, wall.t, point[2]) }
+  return { on, point: point.map((n) => round(n)) as P3 }
+}
+
+const nearest = (value: number, to: number[], reach: number) =>
+  to.filter((n) => Math.abs(n - value) <= reach).sort((a, b) => Math.abs(a - value) - Math.abs(b - value))[0]
+
+/** A spot as it was meant: level with the point before, in a corner, and with `zones` where such lines usually are. */
+export function settleSpot(house: House, floorId: string, spot: WallSpot, last?: P3, zones = false): P3 {
+  const floor = house.floors.find((f) => f.id === floorId)!
+  const [x, y, z] = spot.point
+  if (spot.on !== 'wall') {
+    const line = (value: number, other: number | undefined) =>
+      other !== undefined && Math.abs(value - other) < 0.08 ? other : round(value, 100)
+    // On the edge to a wall it stays there.
+    return onWall(floor, [x, y]) ? spot.point : [line(x, last?.[0]), line(y, last?.[1]), z]
+  }
+  const wall = onWall(floor, [x, y])
+  if (!wall) return spot.point
+  const { face, t } = wall
+  const level =
+    nearest(z, last ? [last[2]] : [], 0.06) ??
+    nearest(z, zones ? [ZONE, SWITCH, floor.height - ZONE] : [], 0.12) ??
+    nearest(z, [0, floor.height], 0.03) ??
+    round(z, 100)
+  const same = last && Math.abs(before(face, xy(last))) < 0.03 ? [faceT(face, xy(last))] : []
+  const beside = holes(floor, face).flatMap(([a, b]) => [a - BESIDE, b + BESIDE])
+  const usual = [...beside, face.lo + BESIDE, face.hi - BESIDE].filter((one) => one >= face.lo && one <= face.hi)
+  const along =
+    nearest(t, same, 0.06) ??
+    nearest(t, [face.lo, face.hi], 0.04) ??
+    nearest(t, zones ? usual : [], 0.08) ??
+    // Whole centimetres from the corner: that is what one measures.
+    face.lo + round(t - face.lo, 100)
+  return facePoint(face, along, level)
+}
+
+// ---------------------------------------------------------------- the way from one point to the next
+
+/** Rather a longer way than through a door. */
+const THROUGH = 100
+const BEND = 0.2
+const OFF_ZONE = 1.5
+
+export interface RouteOptions {
+  /** Between rooms: through the ceiling or through the floor. */
+  over?: 'ceiling' | 'floor'
+  /** In the zones where such lines usually are; without it only level and upright at the heights of the two points. */
+  zones?: boolean
+}
+
+/** From one point to another at right angles, along the walls where both are on them. Begins with `a`, ends with `b`. */
+export function route(house: House, floorId: string, a: P3, b: P3, options: RouteOptions = {}): P3[] {
+  const floor = house.floors.find((f) => f.id === floorId)!
+  const { over = 'ceiling', zones = true } = options
+  // From another floor straight up or down first.
+  const inside = (z: number) => Math.min(floor.height, Math.max(0, z))
+  const start: P3 = [a[0], a[1], inside(a[2])]
+  const end: P3 = [b[0], b[1], inside(b[2])]
+  return tidyPath([a, ...within(floor, start, end, over, zones), b])
+}
+
+function within(floor: Floor, a: P3, b: P3, over: 'ceiling' | 'floor', zones: boolean): P3[] {
+  // The other end of the same upright.
+  if (flat(a, b) < 0.01) return [a, b]
+  const [first, second] = [onWall(floor, xy(a)), onWall(floor, xy(b))]
+  const [from, to] = [first?.room ?? roomAt(floor, xy(a)), second?.room ?? roomAt(floor, xy(b))]
+  if (from && from === to) {
+    if (first && second) return alongWalls(floor, from, a, b, zones)
+    const level = (z: number) => z < 0.01 || z > floor.height - 0.01
+    if (first && level(b[2])) return [a, ...across(b, [a[0], a[1], b[2]], first.face).reverse(), b]
+    if (second && level(a[2])) return [a, ...across(a, [b[0], b[1], a[2]], second.face), b]
+    if (a[2] === b[2]) return [a, ...across(a, b)]
+  }
+  // Through a wall into the next room.
+  if (from && first && second && from !== to) {
+    const through = onWall({ ...floor, rooms: [from] }, xy(b), 0.6)
+    const near = through && facePoint(through.face, through.t, b[2])
+    const straightThrough =
+      near && (Math.abs(near[0] - b[0]) < 0.02 || Math.abs(near[1] - b[1]) < 0.02) && !blocked(floor, near, near)
+    if (near && straightThrough) return [...alongWalls(floor, from, a, near, zones), b]
+  }
+  const z = over === 'ceiling' ? floor.height : 0
+  const [up, down]: [P3, P3] = [
+    [a[0], a[1], z],
+    [b[0], b[1], z],
+  ]
+  return [a, ...(first ? across(down, up, first.face).reverse() : across(up, down, second?.face)), down, b]
+}
+
+/** Two pieces at right angles on one level; the last one straight towards the wall of `face`. Without `a`. */
+function across(a: P3, b: P3, face?: Face): P3[] {
+  const corner: P3 = face && Math.abs(face.out[1]) > Math.abs(face.out[0]) ? [b[0], a[1], a[2]] : [a[0], b[1], a[2]]
+  return [a, corner, b]
+}
+
+/** Whether a straight piece on a wall goes through a door or window. */
+function blocked(floor: Floor, a: P3, b: P3): boolean {
+  const middle: P2 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
+  const wall = onWall(floor, middle)
+  if (!wall) return false
+  const [t, u] = [faceT(wall.face, xy(a)), faceT(wall.face, xy(b))].sort((p, q) => p - q) as P2
+  const [low, high] = [a[2], b[2]].sort((p, q) => p - q) as P2
+  return holes(floor, wall.face).some(([from, to, sill, top]) => t < to && u > from && low < top && high > sill)
+}
+
+/** Around the room on its walls, the cheaper way round and at the best height. */
+function alongWalls(floor: Floor, room: Room, a: P3, b: P3, zones: boolean): P3[] {
+  const outline = clearOutline(floor, room)
+  const n = outline.length
+  const sideOfRoom = (p: P3) => {
+    const off = outline.map((from, i) => {
+      const to = outline[(i + 1) % n]!
+      const length = Math.hypot(to[0] - from[0], to[1] - from[1]) || 1
+      const [dx, dy] = [(to[0] - from[0]) / length, (to[1] - from[1]) / length]
+      const along = Math.min(length, Math.max(0, (p[0] - from[0]) * dx + (p[1] - from[1]) * dy))
+      return Math.hypot(from[0] + dx * along - p[0], from[1] + dy * along - p[1])
+    })
+    return off.indexOf(Math.min(...off))
+  }
+  const [i, j] = [sideOfRoom(a), sideOfRoom(b)]
+  const corners = (start: number, end: number) => {
+    const list: P2[] = []
+    for (let k = start; k !== end; k = (k + 1) % n) list.push(outline[(k + 1) % n]!)
+    return list
+  }
+  // On one wall there is a short way; else around to the left or to the right.
+  const ways = i === j ? [[]] : [corners(i, j), corners(j, i).reverse()]
+  const usual = [ZONE, floor.height - ZONE]
+  const heights = [...new Set([a[2], b[2], ...(zones ? usual : [])])]
+  let best: { cost: number; path: P3[] } | undefined
+  for (const way of ways) {
+    for (const z of heights) {
+      const path = tidyPath([a, [a[0], a[1], z], ...way.map((p): P3 => [p[0], p[1], z]), [b[0], b[1], z], b])
+      let cost = lineLength(path) + BEND * path.length
+      if (zones && !usual.some((zone) => Math.abs(z - zone) <= WIDE)) cost += OFF_ZONE
+      path.forEach((p, k) => {
+        const next = path[k + 1]
+        if (!next) return
+        if (blocked(floor, p, next)) cost += THROUGH
+        // Where the room is open to the next one there is no wall.
+        const middle: P2 = [(p[0] + next[0]) / 2, (p[1] + next[1]) / 2]
+        if (!onWall(floor, middle, 0.05)) cost += THROUGH
+      })
+      if (!best || cost < best.cost - 1e-6) best = { cost, path }
+    }
+  }
+  return best!.path
+}
+
+/** The way through several stops: points, or ids of things the line goes to. */
+export function routeStops(house: House, floorId: string, stops: (P3 | string)[], options: RouteOptions = {}): P3[] {
+  const points = stops.map((stop): P3 => {
+    if (typeof stop !== 'string') return stop
+    const object = find(house, stop, 'object')
+    if (!object) throw new Error(`stops: there is no object "${stop}"`)
+    const [x, y, z] = anchorOf(house, object.item)
+    const own = object.item.floor
+    if (!own) return [x, y, z - floorElevation(house, floorId)]
+    return [x, y, round(z + floorElevation(house, own) - floorElevation(house, floorId))]
+  })
+  return tidyPath(points.flatMap((p, i) => (i ? extend(house, floorId, points[i - 1]!, p, options) : [p])))
+}
+
+const lifted = ([x, y, z]: P3, by: number): P3 => [x, y, round(z + by)]
+
+/** The floor a point of a line is on, which may lead to others, and how much higher that is than the line's own. */
+export function levelOf(house: House, floorId: string, z: number): { floor: string; by: number } {
+  const own = floorElevation(house, floorId)
+  const height = house.floors.find((f) => f.id === floorId)?.height ?? 0
+  if (z > -0.01 && z < height + 0.01) return { floor: floorId, by: 0 }
+  const floor = house.floors.findLast((f) => floorElevation(house, f.id) <= z + own + 0.01)?.id ?? floorId
+  return { floor, by: floorElevation(house, floor) - own }
+}
+
+/** Like `route`, but the end may be on another floor: heights count from the line's own floor. */
+export function extend(house: House, floorId: string, a: P3, b: P3, options: RouteOptions = {}): P3[] {
+  const { floor, by } = levelOf(house, floorId, b[2])
+  return route(house, floor, lifted(a, -by), lifted(b, -by), options).map((p) => lifted(p, by))
+}
+
+// ---------------------------------------------------------------- what one measures
+
+export interface Measures {
+  /** Above the floor. */
+  height: number
+  /** To the nearer corner of the room, along the wall. */
+  corner?: { distance: number; side: 'left' | 'right' }
+}
+
+/** Where a point is, as somebody measures it who stands before the wall, on the floor it is on. */
+export function measuresAt(house: House, lineFloor: string, onLine: P3): Measures {
+  const { floor: floorId, by } = levelOf(house, lineFloor, onLine[2])
+  const point = lifted(onLine, -by)
+  const floor = house.floors.find((f) => f.id === floorId)
+  const wall = floor && onWall(floor, xy(point))
+  if (!wall) return { height: point[2] }
+  const { face, t } = wall
+  const [low, high] = [t - face.lo, face.hi - t]
+  // Looking at the wall, against `out`.
+  const upIsRight = face.dir[0] * -face.out[1] + face.dir[1] * face.out[0] > 0
+  const distance = Math.min(low, high)
+  return { height: point[2], corner: { distance, side: low <= high === upIsRight ? 'left' : 'right' } }
+}
+
+/** The same point at another distance from that corner. */
+export function fromCorner(house: House, lineFloor: string, point: P3, distance: number): P3 | undefined {
+  const { floor: floorId } = levelOf(house, lineFloor, point[2])
+  const floor = house.floors.find((f) => f.id === floorId)
+  const wall = floor && onWall(floor, xy(point))
+  if (!wall) return undefined
+  const { face, t } = wall
+  const goal = t - face.lo <= face.hi - t ? face.lo + distance : face.hi - distance
+  return facePoint(face, Math.min(face.hi, Math.max(face.lo, goal)), point[2])
+}
+
+/** The place on a line nearest to a point: the number of the piece and the point on it. */
+export function nearestOn(path: P3[], point: P3): { piece: number; at: P3 } {
+  let best = { piece: 0, at: path[0]!, off: Infinity }
+  path.slice(1).forEach((end, piece) => {
+    const from = path[piece]!
+    const way = end.map((n, i) => n - from[i]!) as P3
+    const length = way.reduce((sum, n) => sum + n * n, 0) || 1
+    const share = way.reduce((sum, n, i) => sum + n * (point[i]! - from[i]!), 0) / length
+    const at = from.map((n, i) => n + way[i]! * Math.min(1, Math.max(0, share))) as P3
+    const off = distance(at, point)
+    if (off < best.off) best = { piece, at, off }
+  })
+  return { piece: best.piece, at: best.at.map((n) => round(n)) as P3 }
+}
+
+/**
+ * Moves a piece of a line sideways, with those that go on straight across that direction; what leads there gets
+ * longer or shorter. An end with a thing at it stays there. Undefined: the pieces beside it would get slanted.
+ */
+export function movePiece(house: House, line: Line, piece: number, by: P3): P3[] | undefined {
+  const { path } = line
+  const size = Math.hypot(...by)
+  if (size < 0.0005) return path
+  const along = (i: number) => {
+    const way = path[i + 1]!.map((n, k) => n - path[i]![k]!) as P3
+    return Math.abs(way.reduce((sum, n, k) => sum + n * by[k]!, 0)) / size / (Math.hypot(...way) || 1)
+  }
+  if (along(piece) > 0.01) return undefined
+  let [first, last] = [piece, piece]
+  while (first > 0 && along(first - 1) < 0.01) first--
+  while (last < path.length - 2 && along(last + 1) < 0.01) last++
+  // Around a corner it can go up and down, but not along one of the walls.
+  if (Math.abs(by[2]) < size - 0.0005 && last > first) return undefined
+  if ((first > 0 && along(first - 1) < 0.99) || (last < path.length - 2 && along(last + 1) < 0.99)) return undefined
+  const moved = path.map((p, i): P3 => (i >= first && i <= last + 1 ? (p.map((n, k) => n + by[k]!) as P3) : p))
+  const own = floorElevation(house, line.floor)
+  const ends = house.objects.flatMap((o) =>
+    o.floor ? [lifted(anchorOf(house, o), floorElevation(house, o.floor) - own)] : [],
+  )
+  const held = (p: P3) => ends.some((end) => distance(end, p) < 0.03)
+  return tidyPath([
+    ...(first === 0 && held(path[0]!) ? [path[0]!] : []),
+    ...moved,
+    ...(last === path.length - 2 && held(path.at(-1)!) ? [path.at(-1)!] : []),
+  ])
+}
+
+/** The lines that ended at a thing before it was moved, or led through it, go to where it is now; their ids. */
+export function followLines(house: House, object: HouseObject, before: P3): string[] {
+  if (!object.floor || !Array.isArray(object.position)) return []
+  const now = anchorOf(house, object)
+  if (distance(now, before) < 0.002) return []
+  const ground = floorElevation(house, object.floor)
+  return (house.lines ?? []).flatMap((line) => {
+    const by = ground - floorElevation(house, line.floor)
+    const [old, end] = [lifted(before, by), lifted(now, by)]
+    const { piece, at } = nearestOn(line.path, old)
+    if (distance(at, old) > 0.03) return []
+    // What leads there from both sides; an end has only one.
+    const left = line.path.slice(0, piece + 1).filter((p) => distance(p, old) > 0.03)
+    const right = line.path.slice(piece + 1).filter((p) => distance(p, old) > 0.03)
+    const others = house.objects.flatMap((o) =>
+      o.floor && o.id !== object.id
+        ? [lifted(anchorOf(house, o), floorElevation(house, o.floor) - floorElevation(house, line.floor))]
+        : [],
+    )
+    /** From `end` to the rest of the line; not first to a corner of the way before and then back again. */
+    const joined = (rest: P3[]): P3[] => {
+      if (!rest.length) return []
+      const way = extend(house, line.floor, rest[0]!, end, { zones: line.state !== 'measured' }).toReversed()
+      const path = tidyPath([...way, ...rest])
+      for (let i = path.findIndex((p) => distance(p, rest[0]!) < 0.004); i > 0 && i < path.length - 1;) {
+        const [a, b, c] = [path[i - 1]!, path[i]!, path[i + 1]!]
+        const back = Math.abs(Math.abs(distance(a, b) - distance(b, c)) - distance(a, c)) < 0.0005
+        if (!back || others.some((other) => distance(other, b) < 0.03)) break
+        path.splice(i, 1)
+      }
+      return path
+    }
+    const path = tidyPath([...joined(left.toReversed()).toReversed(), ...joined(right)])
+    if (path.length < 2) return []
+    line.path = path
+    return [line.id]
+  })
+}
+
+/**
+ * After a floor got another height or elevation: every point of a line stays as high above its floor as it was, at the
+ * ceiling it stays there. `before`: the house until then. The ids of the lines that changed.
+ */
+export function followFloors(before: House, house: House): string[] {
+  return (house.lines ?? []).flatMap((line) => {
+    const own = floorElevation(house, line.floor)
+    const path = line.path.map(([x, y, z]): P3 => {
+      const { floor: id, by } = levelOf(before, line.floor, z)
+      const [was, is] = [before, house].map((one) => one.floors.find((f) => f.id === id)!.height) as [number, number]
+      const height = z - by
+      const now = height > was - 0.011 ? is + height - was : Math.min(height, is)
+      return [x, y, round(now + floorElevation(house, id) - own)]
+    })
+    if (path.every((p, i) => Math.abs(p[2] - line.path[i]![2]) < 0.0015)) return []
+    const tidy = tidyPath(path)
+    line.path = tidy.length > 1 ? tidy : path
+    return [line.id]
+  })
+}
+
+/** Whether a floor has a part of the line. */
+export function onFloor(house: House, line: Line, floorId: string): boolean {
+  if (line.floor === floorId) return true
+  const floor = house.floors.find((f) => f.id === floorId)
+  if (!floor || !house.floors.some((f) => f.id === line.floor)) return false
+  const by = floorElevation(house, line.floor) - floorElevation(house, floorId)
+  const heights = line.path.map((p) => p[2] + by)
+  return Math.max(...heights) > 0.05 && Math.min(...heights) < floor.height - 0.05
+}
+
+/** The sockets, switches and lamp outlets among these things that no cable goes to or past. */
+export function withoutCable(house: House, ids: Iterable<string>): string[] {
+  const wanted = new Set(ids)
+  const above = new Map(house.floors.map((f) => [f.id, floorElevation(house, f.id)]))
+  const cables = (house.lines ?? []).filter((l) => (l.type === 'power' || l.type === 'network') && above.has(l.floor))
+  return house.objects
+    .filter((o) => wanted.has(o.id) && isOutlet(o.type) && o.type !== 'fusebox' && above.has(o.floor ?? ''))
+    .filter((o) => {
+      const [x, y, z] = anchorOf(house, o)
+      return !cables.some((line) => {
+        const point: P3 = [x, y, z + above.get(o.floor!)! - above.get(line.floor)!]
+        return distance(nearestOn(line.path, point).at, point) < 0.1
+      })
+    })
+    .map((o) => o.id)
+}
+
+/** The room a line is mostly in. */
+export function roomOfLine(house: House, line: Line): Room | undefined {
+  const floor = house.floors.find((f) => f.id === line.floor)
+  const middle = floor && line.path[Math.floor(line.path.length / 2)]!
+  return middle && floor.rooms.find((room) => pointInPolygon(xy(middle), room.outline))
+}

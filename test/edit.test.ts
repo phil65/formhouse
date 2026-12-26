@@ -1,0 +1,338 @@
+import { expect, test } from 'bun:test'
+import example from './house.json'
+import { systemPrompt } from '../src/agent/prompt'
+import { blankHouse } from '../src/house/blank'
+import { EditError, applyOps, slug } from '../src/house/edit'
+import { testHouse } from './house'
+import { find } from '../src/house/find'
+import type { House } from '../src/house/schema'
+
+const house = example as unknown as House
+const run = (...ops: unknown[]) => applyOps(house, ops)
+const object = (h: House, id: string) => h.objects.find((o) => o.id === id)!
+const problems = (ops: unknown): string[] => {
+  try {
+    applyOps(house, ops)
+  } catch (error) {
+    if (error instanceof EditError) return error.problems
+    throw error
+  }
+  return []
+}
+
+test('set merges, null deletes, the old house stays as it was', () => {
+  const before = JSON.stringify(house)
+  const result = run(
+    { op: 'set', id: 'front-door', surface: '#c00' },
+    { op: 'set', id: 'armchair', item: { surface: '#345', name: null } },
+    { op: 'set', id: 'scene', snowfall: true, time: 'night' },
+    { op: 'set', id: 'house', name: 'Ours' },
+  )
+  expect(find(result.house, 'front-door', 'opening')!.item.surface).toBe('#c00')
+  expect(object(result.house, 'armchair')).not.toHaveProperty('name')
+  expect(result.house.scene).toMatchObject({ snowfall: true, time: 'night', season: 'winter' })
+  expect(result.house.name).toBe('Ours')
+  expect(result.changed).toEqual(['front-door', 'armchair', 'scene', 'house'])
+  expect(result.summary[0]).toBe('changed front-door: surface #8c3b2e -> #c00')
+  expect(JSON.stringify(house)).toBe(before)
+})
+
+test('set with a place', () => {
+  const { house: h, warnings } = run({ op: 'set', id: 'sofa', place: { under: 'living-window-west' } })
+  expect(object(h, 'sofa')).toMatchObject({ position: [0.65, 4], rotation: 90, floor: 'ground' })
+  expect(warnings).toEqual([])
+  // An explicit rotation wins; things can go to another floor or outside.
+  expect(object(run({ op: 'set', id: 'cat', place: { room: 'child' }, rotation: 45 }).house, 'cat')).toMatchObject({
+    floor: 'upper',
+    rotation: 45,
+  })
+  expect(object(run({ op: 'set', id: 'cat', place: { room: 'terrace' } }).house, 'cat')).not.toHaveProperty('floor')
+})
+
+test('add makes ids and fills in defaults', () => {
+  const { house: h, changed } = run(
+    { op: 'add', to: 'objects', item: { type: 'sofa', place: { room: 'study' } } },
+    { op: 'add', to: 'objects', item: { type: 'tree', name: 'Omas Apfelbäumchen', position: [-3, 9] } },
+    { op: 'add', to: 'g-north', item: { type: 'window' } },
+    { op: 'add', to: 'ground', item: { kind: 'wall', from: [0, 5], to: [2, 5] } },
+    { op: 'add', to: 'main-roof', item: { type: 'skylight', position: [4, 6] } },
+    {
+      op: 'add',
+      to: 'zones',
+      item: {
+        id: 'bed',
+        outline: [
+          [-3, 0],
+          [-3, 2],
+          [-1, 2],
+          [-1, 0],
+        ],
+        surface: 'soil',
+      },
+    },
+  )
+  expect(changed).toEqual(['sofa-2', 'omas-apfelbaumchen', 'window', 'wall', 'skylight', 'bed'])
+  expect(find(h, 'window', 'opening')!.item).toMatchObject({ width: 1.2, sill: 0.9, at: 4.3 })
+  expect(find(h, 'wall', 'wall')!.item).toMatchObject({ thickness: 0.12, exterior: false, openings: [] })
+  expect(find(h, 'skylight', 'roofItem')!.item.size).toEqual([0.8, 1.2])
+  expect(find(h, 'bed', 'zone')!.item.outline[0]).toEqual([-1, 0])
+})
+
+test('a new opening finds a free spot', () => {
+  const { house: h } = run({ op: 'add', to: 'g-south', item: { type: 'window', width: 0.8 } })
+  expect(find(h, 'window', 'opening')!.item.at).toBeCloseTo(4.9, 0)
+  expect(problems([{ op: 'add', to: 'g-south', item: { type: 'garage', at: 6 } }])[0]).toContain('overlaps')
+})
+
+test('remove, and what belongs to it', () => {
+  const { house: h, summary } = run(
+    { op: 'remove', id: 'upper' },
+    { op: 'remove', id: 'chimney' },
+    { op: 'remove', id: 'kitchen-window' },
+  )
+  expect(h.floors).toHaveLength(1)
+  expect(h.objects.some((o) => o.floor === 'upper')).toBe(false)
+  expect(find(h, 'chimney')).toBeUndefined()
+  expect(find(h, 'kitchen-window')).toBeUndefined()
+  expect(summary[0]).toContain('objects on it')
+})
+
+test('changing the type drops what belonged to the old one', () => {
+  const { house: h } = run(
+    { op: 'set', id: 'christmas-tree', type: 'plant' },
+    { op: 'set', id: 'dining-table', type: 'roundtable', surface: '#fff' },
+    { op: 'set', id: 'kitchen-window', type: 'glassdoor' },
+  )
+  expect(object(h, 'dining-table')).toMatchObject({ type: 'roundtable', surface: '#fff' })
+  expect(object(h, 'dining-table')).not.toHaveProperty('size')
+  const door = find(h, 'kitchen-window', 'opening')!.item
+  expect(door).toMatchObject({ sill: 0, height: 2.2, width: 1.2 })
+  expect(door).not.toHaveProperty('shutters')
+})
+
+test('all or nothing, with every problem', () => {
+  const found = problems([
+    { op: 'set', id: 'sofa', surface: '#123' },
+    { op: 'set', id: 'soffa', surface: '#123' },
+    { op: 'remove', id: 'nowhere-at-all' },
+    { op: 'set', id: 'rug', position: 'middle' },
+    { op: 'add', to: 'objects', item: { type: 'chair' } },
+  ])
+  expect(found).toHaveLength(4)
+  expect(found[0]).toContain('op 2: No thing "soffa"; did you mean "sofa"')
+  expect(found.join()).toContain('say where with `place`')
+  expect(found.join()).toContain('object "rug": position must be')
+})
+
+test('broken items give messages, not crashes', () => {
+  for (const item of [
+    { type: 'custom', parts: [{ shape: 'box' }], place: { room: 'living' } },
+    { type: 'custom', parts: 'box', place: { room: 'living' } },
+    { type: 'sofa', size: 'big', place: { room: 'living' } },
+    { type: 'sofa', place: 7 },
+    { type: 'spaceship', place: { room: 'living' } },
+    {},
+    null,
+  ]) {
+    expect(problems([{ op: 'add', to: 'objects', item }]).length).toBeGreaterThan(0)
+  }
+  expect(problems([{ op: 'add', to: 'ground', item: { kind: 'room', outline: [1, 2, 3] } }]).length).toBeGreaterThan(0)
+  expect(problems([{ op: 'add', to: 'ground', item: { kind: 'wall', from: 1, to: 2 } }]).length).toBeGreaterThan(0)
+  expect(problems([{ op: 'add', to: 'g-south', item: { width: 'x' } }]).length).toBeGreaterThan(0)
+  for (const ops of ['nonsense', '[{', 5, [], null, undefined, ['x'], [[]]])
+    expect(problems(ops).length).toBeGreaterThan(0)
+})
+
+test('an op that needs what an earlier one broke', () => {
+  const found = problems([
+    { op: 'set', id: 'g-west', from: null },
+    { op: 'set', id: 'cat', place: { room: 'living', against: 'west' } },
+  ])
+  expect(found).toEqual([expect.stringContaining('from must be [east, north]')])
+})
+
+test('typical slips of models are understood', () => {
+  const red = (ops: unknown) => object(applyOps(house, ops).house, 'sofa').surface
+  expect(red('[{"op":"set","id":"sofa","surface":"red"}]')).toBe('red')
+  expect(red({ ops: '[{"op":"set","id":"sofa","surface":"red"}]' })).toBe('red')
+  expect(red({ op: 'update', id: 'sofa', changes: { color: 'red' } })).toBe('red')
+  expect(red([{ id: 'sofa', surface: 'red' }])).toBe('red')
+  expect(red(['{"id":"SOFA","item":"{\\"surface\\":\\"red\\"}"}'])).toBe('red')
+  expect(run({ to: 'kitchen', type: 'plant' }).house.objects.at(-1)).toMatchObject({ id: 'plant', floor: 'ground' })
+  expect(run({ op: 'add', type: 'plant', room: 'bath' }).house.objects.at(-1)).toMatchObject({ floor: 'upper' })
+  expect(object(run({ op: 'move', id: 'cat', room: 'kitchen' }).house, 'cat').position[0]).toBeGreaterThan(7)
+  // The person's own words for a thing.
+  expect(run({ op: 'set', id: "Grandma's armchair", surface: 'red' }).changed).toEqual(['armchair'])
+  expect(
+    object(run({ op: 'add', to: 'kitchen', item: { id: 'p', type: 'plant', position: [9, 3] } }).house, 'p').floor,
+  ).toBe('ground')
+})
+
+test('what set and add refuse', () => {
+  expect(problems([{ op: 'set', id: 'house', objects: [] }])[0]).toContain("can't be set")
+  expect(problems([{ op: 'set', id: 'ground', walls: [] }])[0]).toContain("can't be set")
+  expect(problems([{ op: 'set', id: 'living', place: { room: 'hall' } }])[0]).toContain('only objects')
+  expect(problems([{ op: 'add', to: 'objects', item: { id: 'sofa', type: 'sofa', position: [1, 1] } }])[0]).toContain(
+    'is taken',
+  )
+  expect(problems([{ op: 'add', to: 'nirgends', item: { outline: [] } }])[0]).toContain('to must be')
+  expect(problems([{ op: 'remove', id: 'scene' }])[0]).toContain("can't be removed")
+  expect(run({ op: 'set', id: 'living', walls: 'brick' }).changed).toEqual(['living'])
+})
+
+test('warnings also for what a moved door does to other things', () => {
+  expect(run({ op: 'set', id: 'garage-side-door', at: 3.9 }).warnings.join()).toContain('fridge blocks')
+  expect(run({ op: 'set', id: 'garage-side-door', surface: 'red' }).warnings).toEqual([])
+  expect(run({ op: 'set', id: 'sofa', position: [3, 3.9] }).warnings.join()).toContain('coffee-table')
+})
+
+test('slugs', () => {
+  expect(slug("Großmutter's Küchentisch!")).toBe('grossmutters-kuchentisch')
+  expect(slug('日本')).toBe('')
+})
+
+test('an added object turns its back to the wall it is placed against', () => {
+  const facing = { north: 0, east: 270, south: 180, west: 90 }
+  for (const [against, rotation] of Object.entries(facing)) {
+    const item = { id: 'new', type: 'dresser', place: { room: 'craft', against } }
+    expect(object(run({ op: 'add', to: 'objects', item }).house, 'new').rotation).toBe(rotation)
+  }
+})
+
+test('a place is resolved while another op of the same edit still has to put something right', () => {
+  const wide = structuredClone(house)
+  const second = { id: 'second', type: 'window', at: 4.2, width: 0.8, height: 1.2, sill: 0.9, panes: 1 } as const
+  wide.floors[0]!.walls[0]!.openings.push(second)
+  const item = { id: 'new', type: 'dresser', place: { under: 'living-window-south' } }
+  const { house: result } = applyOps(wide, [
+    { op: 'set', id: 'living-window-south', item: { width: 2.8 } },
+    { op: 'add', to: 'objects', item },
+    { op: 'remove', id: 'second' },
+  ])
+  expect(object(result, 'new').position[0]).toBeCloseTo(2.5, 1)
+})
+
+test('the photo materials are safe from the agent', () => {
+  const materials = { x: { image: 'https://example.com/x.png', size: [1, 1] } }
+  expect(problems([{ op: 'set', id: 'house', item: { materials } }])).toHaveLength(1)
+})
+
+test('with a cellar, things outside go to the ground floor', () => {
+  const deep = structuredClone(house)
+  deep.floors.unshift({
+    ...structuredClone(deep.floors[1]!),
+    id: 'cellar',
+    name: 'Cellar',
+    height: 2.1,
+    elevation: -2.3,
+  })
+  deep.floors[0]!.walls = deep.floors[0]!.walls.map((w) => ({ ...w, id: `c-${w.id}`, openings: [] }))
+  deep.floors[0]!.rooms = deep.floors[0]!.rooms.map((r) => ({ ...r, id: `c-${r.id}` }))
+  deep.floors[1]!.elevation = 0.15
+  const item = { id: 'new', type: 'wreath', place: { outside: 'south' } }
+  expect(object(applyOps(deep, [{ op: 'add', to: 'objects', item }]).house, 'new').lift).toBeGreaterThan(1)
+})
+
+test('an opening never becomes a window by mistake', () => {
+  const house = testHouse('de')
+  const wall = house.floors[0]!.walls.find((w) => !w.exterior && !w.openings.length)!
+  const add = (item: object, to = wall.id) => applyOps(house, [{ op: 'add', to, item }])
+  const made = (result: ReturnType<typeof add>) => find(result.house, result.changed[0]!)!.item
+  expect(made(add({ kind: 'door', at: 1 }))).toMatchObject({ type: 'door', sill: 0, height: 2.05 })
+  expect(made(add({ kind: 'opening', type: 'passage', at: 1 }))).toMatchObject({ type: 'passage' })
+  expect(() => add({ at: 1, width: 0.9 })).toThrow('an opening needs a type: window, door')
+  expect(() => add({ kind: 'door', type: 'window', at: 1 })).toThrow("don't go together")
+  expect(() => add({ kind: 'dor', at: 1 })).toThrow('type')
+  // The same mistake with a roof, a skylight and furniture.
+  expect(made(add({ kind: 'hip', rect: [20, 0, 24, 4], eaves: 3 }, 'roofs'))).toMatchObject({ type: 'hip' })
+  const roof = house.roofs[0]!.id
+  expect(made(add({ kind: 'skylight', at: [3, 2] }, roof))).toMatchObject({ type: 'skylight', position: [3, 2] })
+  expect(made(add({ kind: 'sofa', at: [2, 2] }, 'ground'))).toMatchObject({ type: 'sofa', position: [2, 2] })
+  // A window down to the floor raises the question; one with a sill doesn't.
+  const doubts = (item: object) =>
+    add({ type: 'window', at: 1, ...item }).warnings.filter((w) => w.includes('is a door meant'))
+  expect(doubts({ width: 0.9, height: 2, sill: 0 })).toHaveLength(1)
+  expect(doubts({ width: 0.9, height: 1.2, sill: 0.9 })).toHaveLength(0)
+})
+
+test('the example of the manual works', () => {
+  const [, code] = /edit\(\[\n([\s\S]*?)\n\]\)/.exec(systemPrompt(testHouse('de'), { documents: true }))!
+  const empty = blankHouse('Test', { floor: 'EG', room: 'Zimmer' })
+  const ground = empty.floors[0]!
+  const house = { ...empty, roofs: [], objects: [], floors: [{ ...ground, id: 'ground', walls: [], rooms: [] }] }
+  // eslint-disable-next-line @typescript-eslint/no-implied-eval -- our own text
+  const ops = new Function(`return [${code}]`)() as unknown[]
+  const { house: next } = applyOps(house, ops)
+  expect(next.floors[0]!.walls[0]!.openings.map((o) => o.type)).toEqual(['door', 'window'])
+  expect(next.roofs[0]).toMatchObject({ type: 'hip', items: [{ type: 'skylight' }] })
+  expect(next.objects.map((o) => o.type)).toEqual(['windingstairs'])
+})
+
+test('new openings stay clear of inner wall ends, and explicit hits warn', () => {
+  for (const [wall, item, wallAt] of [
+    ['g-north', { type: 'window' }, 5],
+    ['g-south', { type: 'door' }, 5],
+    ['u-south', { type: 'window' }, 5],
+    ['u-east', { type: 'window' }, 4],
+  ] as const) {
+    const r = run({ op: 'add', to: wall, item: { id: 'new', ...item } })
+    const o = find(r.house, 'new', 'opening')!.item
+    expect(o.at - o.width / 2 >= wallAt + 0.05 || o.at + o.width / 2 <= wallAt - 0.05).toBe(true)
+    expect(r.warnings.filter((w) => w.includes('meets the wall'))).toEqual([])
+  }
+  const explicit = run({ op: 'add', to: 'g-south', item: { id: 'new', type: 'door', at: 5 } })
+  expect(explicit.warnings.join()).toContain('meets the wall')
+})
+
+test('changing an opening to or from garage adjusts its width and drops unused fields', () => {
+  const toGarage = run({ op: 'set', id: 'front-door', type: 'garage' })
+  const fg = find(toGarage.house, 'front-door', 'opening')!.item
+  expect(fg).toMatchObject({ type: 'garage', width: 2.5, height: 2.15, sill: 0 })
+  expect(fg).not.toHaveProperty('hinge')
+
+  const winToGarage = run({ op: 'set', id: 'kitchen-window', type: 'garage' })
+  const wg = find(winToGarage.house, 'kitchen-window', 'opening')!.item
+  expect(wg).toMatchObject({ type: 'garage', width: 2.5, height: 2.15, sill: 0 })
+  expect(wg).not.toHaveProperty('panes')
+  expect(wg).not.toHaveProperty('shutters')
+
+  const fromGarage = run({ op: 'set', id: 'garage-door', type: 'door' })
+  expect(find(fromGarage.house, 'garage-door', 'opening')!.item).toMatchObject({
+    type: 'door',
+    width: 0.9,
+    height: 2.05,
+    sill: 0,
+  })
+
+  // When a wall has no room for a 2.5 m garage door, keep the width and warn.
+  const tight = applyOps(blankHouse('Test', { floor: 'Ground', room: 'Room' }), [
+    { op: 'add', to: 'ground', item: { kind: 'wall', id: 'short', from: [0, 4], to: [1.8, 4] } },
+    { op: 'add', to: 'short', item: { id: 'd', type: 'door', at: 0.9 } },
+  ]).house
+  const narrow = applyOps(tight, [{ op: 'set', id: 'd', type: 'garage' }])
+  expect(find(narrow.house, 'd', 'opening')!.item.width).toBe(0.9)
+  expect(narrow.warnings.join()).toContain('garage')
+})
+
+test('room outlines with repeated or closing points keep all walls for placing', () => {
+  const corners = [
+    [0, 0],
+    [10, 0],
+    [10, 8],
+    [0, 8],
+  ]
+  for (const outline of [
+    [...corners, corners[0]],
+    [corners[0], corners[1], ...corners.slice(1)],
+  ]) {
+    const r = applyOps(blankHouse('Test', { floor: 'Ground', room: 'Room' }), [{ op: 'set', id: 'room-1', outline }])
+    expect(r.house.floors[0]!.rooms[0]!.outline).toHaveLength(4)
+    for (const place of [
+      { room: 'room-1', against: 'south' },
+      { room: 'room-1', against: 'west' },
+      { room: 'room-1', under: 'window-1' },
+    ]) {
+      expect(() => applyOps(r.house, [{ op: 'add', to: 'objects', item: { type: 'sofa', place } }])).not.toThrow()
+    }
+  }
+})

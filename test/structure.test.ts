@@ -1,0 +1,520 @@
+import { describe, expect, test } from 'bun:test'
+import * as THREE from 'three'
+import example from './house.json'
+import { joinRoofs } from '../src/build/context'
+import { MaterialLibrary } from '../src/build/materials'
+import { buildSeeThrough, buildStructure } from '../src/build/structure'
+import type { Materials } from '../src/build/types'
+import { applyOps } from '../src/house/edit'
+import { testHouse } from './house'
+import { floorElevation } from '../src/house/plan'
+import type { House, Opening, P2, Roof, Wall } from '../src/house/schema'
+import { CUT_HEIGHT } from '../src/house/schema'
+
+/** One plain material per surface, named after it. */
+function fakeMaterials(): Materials {
+  const cache = new Map<string, THREE.Material>()
+  const make = (name: string) => {
+    let material = cache.get(name)
+    if (!material) {
+      material = new THREE.MeshBasicMaterial()
+      material.name = name
+      cache.set(name, material)
+    }
+    return material
+  }
+  return { get: make, glass: (lit) => make(lit ? 'glass-lit' : 'glass'), glow: (color) => make(`glow ${color}`) }
+}
+
+const house = example as unknown as House
+
+const wall = (id: string, from: P2, to: P2, openings: Opening[] = [], more: Partial<Wall> = {}): Wall => ({
+  id,
+  from,
+  to,
+  thickness: 0.3,
+  exterior: true,
+  surface: 'outside',
+  openings,
+  ...more,
+})
+const opening = (id: string, at: number, more: Partial<Opening> = {}): Opening => ({
+  id,
+  type: 'window',
+  at,
+  width: 1.2,
+  height: 1,
+  sill: 0.9,
+  ...more,
+})
+const gable = (id: string, rect: Roof['rect'], ridge: 'x' | 'y', more: Partial<Roof> = {}): Roof => ({
+  id,
+  type: 'gable',
+  rect,
+  eaves: 2.65,
+  pitch: 45,
+  ridge,
+  overhang: 0.4,
+  surface: 'tiles',
+  items: [],
+  ...more,
+})
+
+/** One room of 8 x 6 m, walls 2.5 m high from 0.15 m on. */
+function box(change: (house: House) => void = () => {}): House {
+  const made: House = {
+    version: 1,
+    name: 'Box',
+    scene: {
+      time: 'day',
+      season: 'summer',
+      snowfall: false,
+      ground: 'grass',
+      plot: [-5, -5, 13, 11],
+      zones: [],
+    },
+    materials: {},
+    floors: [
+      {
+        id: 'g',
+        name: 'Ground',
+        height: 2.5,
+        walls: [
+          wall('s', [0, 0], [8, 0], [opening('win', 3)]),
+          wall('e', [8, 0], [8, 6]),
+          wall('n', [8, 6], [0, 6]),
+          wall('w', [0, 6], [0, 0]),
+        ],
+        rooms: [
+          {
+            id: 'room',
+            name: 'Room',
+            outline: [
+              [0, 0],
+              [8, 0],
+              [8, 6],
+              [0, 6],
+            ],
+            floor: 'floor',
+            walls: 'inside',
+          },
+        ],
+      },
+    ],
+    roofs: [],
+    objects: [],
+  }
+  change(made)
+  return made
+}
+
+/** The main house along x, a wing to the south; both with a gable roof. */
+const lShape = (): House =>
+  box((made) => {
+    const [floor] = made.floors
+    floor!.walls = [
+      wall('s', [4, 0], [10, 0]),
+      wall('e', [10, 0], [10, 6]),
+      wall('n', [10, 6], [0, 6]),
+      wall('w', [0, 6], [0, -4]),
+      wall('ws', [0, -4], [4, -4]),
+      wall('we', [4, -4], [4, 0]),
+      wall('mid', [0, 0], [4, 0], [], { exterior: false, thickness: 0.12 }),
+    ]
+    floor!.rooms = [
+      {
+        id: 'main',
+        name: 'Main',
+        outline: [
+          [0, 0],
+          [10, 0],
+          [10, 6],
+          [0, 6],
+        ],
+        floor: 'floor',
+        walls: 'main',
+      },
+      {
+        id: 'wing',
+        name: 'Wing',
+        outline: [
+          [0, -4],
+          [4, -4],
+          [4, 0],
+          [0, 0],
+        ],
+        floor: 'floor',
+        walls: 'wing',
+      },
+    ]
+    made.roofs = [
+      gable('main-roof', [-0.15, -0.15, 10.15, 6.15], 'x'),
+      gable('wing-roof', [-0.15, -4.15, 4.15, -0.15], 'y'),
+    ]
+  })
+
+interface Triangle {
+  /** Corners in plan coordinates. */
+  corners: THREE.Vector3[]
+  normal: THREE.Vector3
+  uv: THREE.Vector2[]
+  area: number
+  material: string
+}
+
+function triangles(root: THREE.Object3D, instanced = false): Triangle[] {
+  const out: Triangle[] = []
+  root.traverse((object) => {
+    if (!(object instanceof THREE.Mesh) || (object instanceof THREE.InstancedMesh && !instanced)) return
+    const { position, normal, uv } = object.geometry.attributes
+    for (let i = 0; i < position!.count; i += 3) {
+      const at = (attribute: THREE.BufferAttribute, k: number) => {
+        const v = new THREE.Vector3().fromBufferAttribute(attribute, k)
+        return new THREE.Vector3(v.x, -v.z, v.y)
+      }
+      const corners = [0, 1, 2].map((k) => at(position as THREE.BufferAttribute, i + k))
+      const [a, b, c] = corners as [THREE.Vector3, THREE.Vector3, THREE.Vector3]
+      out.push({
+        corners,
+        normal: at(normal as THREE.BufferAttribute, i),
+        uv: [0, 1, 2].map((k) => new THREE.Vector2().fromBufferAttribute(uv as THREE.BufferAttribute, i + k)),
+        area: b.clone().sub(a).cross(c.clone().sub(a)).length() / 2,
+        material: (object.material as THREE.Material).name,
+      })
+    }
+  })
+  return out
+}
+
+function part(root: THREE.Object3D, id: string): THREE.Object3D {
+  let found: THREE.Object3D | undefined
+  root.traverse((object) => {
+    if (object.userData.id === id) found ??= object
+  })
+  if (!found) throw new Error(`No part "${id}"`)
+  return found
+}
+
+const has = (root: THREE.Object3D, id: string) => {
+  let found = false
+  root.traverse((object) => (found ||= object.userData.id === id))
+  return found
+}
+const total = (list: Triangle[]) => list.reduce((sum, t) => sum + t.area, 0)
+const top = (list: Triangle[]) => Math.max(...list.flatMap((t) => t.corners.map((c) => c.z)))
+const facing = (list: Triangle[], x: number, y: number) =>
+  list.filter((t) => t.normal.dot(new THREE.Vector3(x, y, 0)) > 0.99)
+const outside = (made: House) => buildStructure(made, 'outside', fakeMaterials())
+
+const variants: [string, House][] = [
+  ['the example', house],
+  ['an L-shaped house', lShape()],
+  ['a box without a roof', box()],
+  ['a hip roof', box((h) => (h.roofs = [gable('r', [-0.15, -0.15, 8.15, 6.15], 'x', { type: 'hip' })]))],
+  ['a shed roof', box((h) => (h.roofs = [gable('r', [-0.15, -0.15, 8.15, 6.15], 'x', { type: 'shed', pitch: 12 })]))],
+  [
+    'slanted walls',
+    box((h) => {
+      h.floors[0]!.walls = [
+        wall('a', [0, 0], [8, 1], [opening('win', 3)]),
+        wall('b', [8, 1], [4, 6]),
+        wall('c', [4, 6], [0, 0]),
+      ]
+      h.floors[0]!.rooms[0]!.outline = [
+        [0, 0],
+        [8, 1],
+        [4, 6],
+      ]
+      h.roofs = [gable('r', [-0.3, -0.3, 8.3, 6.3], 'x', { items: [] })]
+    }),
+  ],
+]
+
+describe('geometry', () => {
+  for (const [name, made] of variants) {
+    for (const view of ['outside', ...made.floors.map((f) => f.id)]) {
+      for (const season of ['summer', 'winter'] as const) {
+        test(`${name}, ${view}, ${season}: clean triangles`, () => {
+          const scene = { ...made.scene, season }
+          for (const t of triangles(buildStructure({ ...made, scene }, view, fakeMaterials()), true)) {
+            const numbers = [...t.corners, t.normal].flatMap((v) => [v.x, v.y, v.z])
+            expect([...numbers, ...t.uv.flatMap((v) => [v.x, v.y])].every(Number.isFinite)).toBe(true)
+            expect(t.area).toBeGreaterThan(1e-8)
+            expect(t.normal.length()).toBeCloseTo(1, 4)
+          }
+        })
+      }
+    }
+  }
+
+  test('UVs are metres', () => {
+    for (const t of triangles(outside(house))) {
+      const [a, b, c] = t.uv as [THREE.Vector2, THREE.Vector2, THREE.Vector2]
+      const size = Math.abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)) / 2
+      // Large faces only: tiny ones and the snow's rounded edges are not textured visibly.
+      if (t.area < 0.02 || t.material === 'snow') continue
+      expect(size / t.area).toBeCloseTo(1, 1)
+    }
+  })
+
+  test('few draw calls, quickly built', () => {
+    let meshes = 0
+    const lib = fakeMaterials()
+    outside(house).traverse((o) => (meshes += o instanceof THREE.Mesh ? 1 : 0))
+    expect(meshes).toBeLessThan(230)
+    expect(buildStructure(house, 'upper', lib).children.length).toBeGreaterThan(10)
+  })
+})
+
+describe('walls', () => {
+  test('the facade is the wall without its window', () => {
+    const facade = facing(triangles(part(outside(box()), 's')), 0, -1).filter((t) => t.material === 'outside')
+    // From outer corner to outer corner.
+    expect(total(facade)).toBeCloseTo(8.3 * 2.5 - 1.2, 4)
+    const xs = facade.flatMap((t) => t.corners.map((c) => c.x))
+    expect(Math.min(...xs)).toBeCloseTo(-0.15, 5)
+    expect(Math.max(...xs)).toBeCloseTo(8.15, 5)
+  })
+
+  test('the inside has the surface of the room', () => {
+    const inner = facing(triangles(part(outside(box()), 's')), 0, 1).filter((t) => t.corners[0]!.y > 0.1)
+    expect(new Set(inner.map((t) => t.material))).toEqual(new Set(['inside']))
+    expect(total(inner)).toBeCloseTo(7.7 * 2.5 - 1.2, 4)
+  })
+
+  test('each side of an inner wall belongs to its room', () => {
+    const built = triangles(part(outside(lShape()), 'mid'))
+    expect(new Set(facing(built, 0, 1).map((t) => t.material))).toEqual(new Set(['main']))
+    expect(new Set(facing(built, 0, -1).map((t) => t.material))).toEqual(new Set(['wing']))
+  })
+
+  test('one wall along several rooms and the garage', () => {
+    const built = triangles(part(outside(house), 'g-east'))
+    const kitchen = facing(built, -1, 0).filter((t) => t.corners.every((c) => c.y < 4.4 && c.x < 9.9))
+    expect(new Set(kitchen.map((t) => t.material))).toEqual(new Set(['#e3ead9']))
+    const garage = facing(built, 1, 0).filter((t) => t.corners.every((c) => c.y > 1.2 && c.y < 6.8 && c.z < 2.7))
+    expect(new Set(garage.map((t) => t.material))).toEqual(new Set(['#e4e2dc']))
+    const free = facing(built, 1, 0).filter((t) => t.corners.every((c) => c.y < 0.9 && c.z > 0.16))
+    expect(new Set(free.map((t) => t.material))).toEqual(new Set(['plaster:#f3e6c8']))
+  })
+
+  test('the gable reaches the ridge, the eaves walls the eaves', () => {
+    const made = box((h) => (h.roofs = [gable('r', [-0.15, -0.15, 8.15, 6.15], 'x')]))
+    const built = outside(made)
+    expect(top(triangles(part(built, 'e')))).toBeCloseTo(2.65 + 3.15, 4)
+    expect(top(facing(triangles(part(built, 's')), 0, -1))).toBeCloseTo(2.65, 4)
+    // Eaves walls follow the slope inwards.
+    expect(top(facing(triangles(part(built, 's')), 0, 1))).toBeCloseTo(2.65 + 0.3, 4)
+  })
+
+  test('an L-shaped house has two gables and closed corners', () => {
+    const built = outside(lShape())
+    expect(top(triangles(part(built, 'e')))).toBeCloseTo(2.65 + 3.15, 4)
+    expect(top(triangles(part(built, 'ws')))).toBeCloseTo(2.65 + 2.15, 4)
+    // At the inner corner the faces meet, at the outer ones they reach around.
+    const xs = (id: string, x: number, y: number) => {
+      const face = facing(triangles(part(built, id)), x, y).filter((t) => t.material === 'outside')
+      const along = face.flatMap((t) => t.corners.map((c) => (x === 0 ? c.x : c.y)))
+      return [Math.min(...along), Math.max(...along)]
+    }
+    expect(xs('s', 0, -1)[0]).toBeCloseTo(4.15, 5)
+    expect(xs('we', 1, 0)[1]).toBeCloseTo(-0.15, 5)
+    expect(xs('ws', 0, -1)[0]).toBeCloseTo(-0.15, 5)
+  })
+
+  test('the roofs of an L-shaped house do not run into each other', () => {
+    const built = triangles(part(outside(lShape()), 'wing-roof')).filter((t) => t.material === 'tiles')
+    // The wing's ridge ends in the main slope: 45°, so as far inside as it is high.
+    const north = Math.max(...built.flatMap((t) => t.corners.map((c) => c.y)))
+    expect(north).toBeGreaterThan(1.8)
+    expect(north).toBeLessThan(2.3)
+  })
+
+  test('nothing sticks out of the roof', () => {
+    const made = box((h) => {
+      h.roofs = [gable('r', [-0.15, -0.15, 8.15, 6.15], 'x')]
+      h.floors[0]!.walls[1]!.openings = [opening('high', 1, { sill: 2.2, height: 2 })]
+    })
+    const built = outside(made)
+    for (const id of ['s', 'e', 'n', 'w', 'high']) {
+      for (const { corners } of triangles(part(built, id))) {
+        for (const c of corners) expect(c.z).toBeLessThan(2.65 + Math.min(c.y + 0.15, 6.15 - c.y) + 1e-3)
+      }
+    }
+  })
+})
+
+describe('openings', () => {
+  test('glass glows in the evening', () => {
+    const at = (time: 'day' | 'evening') => {
+      const lit = box((h) => (h.scene.time = time))
+      return triangles(part(outside(lit), 'win')).map((t) => t.material)
+    }
+    expect(at('day')).toContain('glass')
+    expect(at('evening')).toContain('glass-lit')
+  })
+
+  test('every opening can be picked', () => {
+    const built = outside(house)
+    for (const w of house.floors.flatMap((f) => f.walls)) {
+      for (const o of w.openings) expect(part(built, o.id).userData.kind).toBe('opening')
+    }
+  })
+
+  test('open shutters stay beside the window and off the next one', () => {
+    const made = box((h) => {
+      h.floors[0]!.walls[0]!.openings = [
+        opening('a', 2, { shutters: 'green' }),
+        opening('b', 4.2, { shutters: 'green' }),
+      ]
+    })
+    const xs = triangles(part(outside(made), 'a'))
+      .filter((t) => t.material === 'green')
+      .flatMap((t) => t.corners.map((c) => c.x))
+    expect(xs.some((x) => x > 1.4 && x < 2.6)).toBe(false)
+    expect(Math.max(...xs)).toBeLessThan(3.1)
+  })
+})
+
+describe('views', () => {
+  test('a floor is cut open', () => {
+    const built = buildStructure(house, 'ground', fakeMaterials())
+    for (const w of house.floors[0]!.walls) {
+      expect(top(triangles(part(built, w.id)))).toBeLessThanOrEqual(0.15 + CUT_HEIGHT + 1e-5)
+      for (const o of w.openings) {
+        if (!has(built, o.id)) continue
+        expect(top(triangles(part(built, o.id)))).toBeLessThanOrEqual(0.15 + CUT_HEIGHT + 1e-5)
+      }
+    }
+    for (const id of ['u-south', 'bedroom', 'main-roof', 'garage-roof', 'child-window'])
+      expect(has(built, id)).toBe(false)
+  })
+
+  test('from upstairs the garage keeps its roof', () => {
+    const built = buildStructure(house, 'upper', fakeMaterials())
+    expect(has(built, 'garage-roof')).toBe(true)
+    expect(has(built, 'main-roof')).toBe(false)
+    expect(has(built, 'g-south')).toBe(true)
+    expect(top(triangles(part(built, 'u-south')))).toBeLessThanOrEqual(3 + CUT_HEIGHT + 1e-5)
+  })
+
+  test('the floors join without a gap', () => {
+    const built = outside(house)
+    const lower = top(facing(triangles(part(built, 'g-south')), 0, -1))
+    const upper = facing(triangles(part(built, 'u-south')), 0, -1).flatMap((t) => t.corners.map((c) => c.z))
+    expect(lower).toBeCloseTo(3, 5)
+    expect(Math.min(...upper)).toBeCloseTo(3, 5)
+  })
+})
+
+test('a storey longer than the one above ends below it everywhere', () => {
+  const box = (w: number, s: number, e: number, n: number): P2[] => [
+    [w, s],
+    [e, s],
+    [e, n],
+    [w, n],
+  ]
+  const around = (id: string, outline: P2[]) => outline.map((p, i) => wall(`${id}-${i}`, p, outline[(i + 1) % 4]!))
+  const room = (id: string, outline: P2[]) => ({ id, name: id, outline, floor: 'parquet', walls: '#fff' })
+  const set: House = {
+    ...house,
+    floors: [
+      {
+        id: 'low',
+        name: 'low',
+        height: 2.5,
+        walls: around('l', box(0, 0, 10, 8)),
+        rooms: [room('a', box(0, 0, 10, 8))],
+      },
+      {
+        id: 'high',
+        name: 'high',
+        height: 2.5,
+        walls: around('h', box(0, 0, 6, 8)),
+        rooms: [room('b', box(0, 0, 6, 8)), { ...room('deck', box(6, 0, 10, 8)), open: true }],
+      },
+    ],
+    roofs: [gable('over', [-0.15, -0.15, 6.15, 8.15], 'y', { eaves: 5.5 })],
+    objects: [],
+  }
+  const next = floorElevation(set, 'high')
+  for (const view of ['high', 'outside']) {
+    const built = buildStructure(set, view, fakeMaterials())
+    for (const w of set.floors[0]!.walls) expect(top(triangles(part(built, w.id)))).toBeLessThanOrEqual(next + 1e-5)
+  }
+  expect(top(facing(triangles(part(outside(set), 'l-0')), 0, -1))).toBeCloseTo(next, 5)
+})
+
+test('a lean-to below a gable leaves the gable roof as it is', () => {
+  const roof = { overhang: 0.3, surface: 'rooftiles', items: [] }
+  const main: Roof = { ...roof, id: 'main', type: 'gable', rect: [0, 0, 10, 8], eaves: 6, pitch: 40, ridge: 'x' }
+  for (const pitch of [10, 0.0001]) {
+    const shed: Roof = { ...roof, id: 'shed', type: 'shed', rect: [10, 1, 14, 7], eaves: 2.5, pitch, fall: 'west' }
+    expect(joinRoofs([main, shed])[0]!.rect).toEqual(main.rect)
+  }
+})
+
+test('the stairs come up through a hole in the floor above', () => {
+  const house = testHouse('de')
+  const stairs = house.objects.find((o) => o.type === 'stairs')!
+  const upper = house.floors[1]!
+  const under = (x: number, y: number, view: string, among = house) => {
+    const group = buildStructure(among, view, new MaterialLibrary(among))
+    group.updateMatrixWorld(true)
+    const ray = new THREE.Raycaster(
+      new THREE.Vector3(x, floorElevation(house, upper.id) + 1, -y),
+      new THREE.Vector3(0, -1, 0),
+      0,
+      1.1,
+    )
+    return ray.intersectObject(group, true).length > 0
+  }
+  const [x, y] = stairs.position
+  expect(under(x, y, upper.id)).toBe(false)
+  expect(under(x, y, 'outside')).toBe(false)
+  expect(under(x + 1.2, y, upper.id)).toBe(true)
+  const without = { ...house, objects: house.objects.filter((o) => o !== stairs) }
+  expect(under(x, y, upper.id, without)).toBe(true)
+  const chair = { op: 'add', to: 'objects', item: { type: 'chair', floor: upper.id, position: [x, y] } }
+  expect(applyOps(house, [chair]).warnings.join()).toContain('over the opening the stairs come up through')
+})
+
+test('the house one sees through: whole walls, nothing solid but the floor on view, no shadows', () => {
+  for (const view of ['outside', 'ground', 'upper']) {
+    const group = buildSeeThrough(house, view, fakeMaterials())
+    const box = new THREE.Box3().setFromObject(group)
+    // Not cut open at 1.3 m
+    expect(box.max.y - box.min.y).toBeGreaterThan(2.4)
+    group.traverse((node) => {
+      expect(node.castShadow).toBe(false)
+      if (!(node instanceof THREE.Mesh)) return
+      const pale = (node.material as THREE.Material).transparent
+      let above: THREE.Object3D | null = node
+      while (above && !above.userData.id) above = above.parent
+      if (view === 'outside' || above?.userData.kind !== 'room') expect(pale).toBe(true)
+    })
+  }
+})
+
+test('down the stairs to a cellar one sees the cellar, not the grass over it', () => {
+  const box: P2[] = [
+    [0, 0],
+    [10, 0],
+    [10, 8],
+    [0, 8],
+  ]
+  const deep = applyOps(house, [
+    { op: 'add', to: 'floors', item: { id: 'cellar', height: 2.2, elevation: -2.3 } },
+    { op: 'add', to: 'cellar', item: { kind: 'room', id: 'c-room', outline: box } },
+    { op: 'add', to: 'cellar', item: { type: 'stairs', id: 'c-stairs', position: [1.5, 5.5], rotation: 0 } },
+  ]).house
+  const group = buildStructure(deep, 'ground', fakeMaterials())
+  group.updateMatrixWorld(true)
+  const seen = (x: number, y: number) => {
+    const ray = new THREE.Raycaster(new THREE.Vector3(x, 1, -y), new THREE.Vector3(0, -1, 0))
+    return ray.intersectObject(group, true)[0]!.point.y
+  }
+  expect(seen(1.5, 5.5)).toBeCloseTo(-2.3)
+  expect(seen(1.5, 2)).toBeCloseTo(0.15)
+  expect(seen(-6, 20)).toBeCloseTo(0)
+})

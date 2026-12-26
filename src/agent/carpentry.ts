@@ -1,0 +1,324 @@
+/** The programs that build a piece: running one, and running all of them again with other settings. */
+import { Host } from 'psychoscript'
+import { type Box, partBoxes, partsSize } from '../house/catalog.js'
+import { applyOps } from '../house/edit.js'
+import { closest } from '../house/find.js'
+import type { Furniture } from '../house/furniture.js'
+import { readObject } from '../house/keep.js'
+import type { Control, HouseObject, Part, Recipe } from '../house/schema.js'
+import { bench, designProblems, forBench, named, PIECE } from '../house/workshop.js'
+import { type Bag, fail, isBag, runProgram } from './program.js'
+
+export type Angle = 'angle' | 'front' | 'back' | 'left' | 'right' | 'above'
+export const ANGLES: Angle[] = ['angle', 'front', 'back', 'left', 'right', 'above']
+
+/** A piece while programs work on it. */
+export interface Draft {
+  parts: Part[]
+  controls: Control[]
+  /** What the person (or the agent) has set, by the name of the control. */
+  values: Recipe['values']
+  /** Undefined: nobody has said. */
+  lift?: number | null
+  name?: string
+  /** It was cleared: what came before doesn't count any more. */
+  cleared: boolean
+}
+
+/** What the agent's own run and running it again don't have in common. */
+export interface Hooks {
+  /** A program that ran before: what it set then is among the values, maybe changed by the person since. */
+  again?: boolean
+  /** Gets what the program takes from the person's own pieces. */
+  taken?: Taken
+  look?: (angles: Angle[], parts?: string[]) => void
+  show?: (angle: Angle, parts?: string[]) => void
+}
+type Own = Pick<Furniture, 'list' | 'find'> | undefined
+
+/** What a program got from `mine(…)`, by what it asked for. */
+export type Taken = Record<string, { id: string; name: string; type: string; parts: Part[] }>
+const TAKEN = '// from "My furniture" '
+
+/**
+ * A program with what it took from the person's own pieces, as a comment before it: when it runs again they may be
+ * changed or gone, or it is on another computer.
+ */
+export function withTaken(code: string, taken: Taken): string {
+  // These two end a line of a program, but not one of JSON.
+  const text = JSON.stringify(taken).replace(/[\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16)}`)
+  return Object.keys(taken).length ? `${TAKEN}${text}\n${code}` : code
+}
+
+const takenBy = (code: string): Taken =>
+  (code.startsWith(TAKEN) && (readObject(code.slice(TAKEN.length).split('\n', 1)[0]!) as Taken | undefined)) || {}
+
+const round = (value: number) => Math.round(value * 1000) / 1000 + 0
+const EDGES = ['left', 'right', 'front', 'back', 'bottom']
+
+const around = (boxes: Box[]): Box => ({
+  min: [0, 1, 2].map((i) => Math.min(...boxes.map((b) => b.min[i]!))) as Box['min'],
+  max: [0, 1, 2].map((i) => Math.max(...boxes.map((b) => b.max[i]!))) as Box['max'],
+})
+function edges(boxes: Box[]) {
+  const { min, max } = around(boxes)
+  const [left, front, bottom] = min.map(round)
+  const [right, back, top] = max.map(round)
+  return { left, right, front, back, bottom, top }
+}
+/** A part with where it ends; a mirrored one with the box of all its copies. */
+const seen = (part: Part): Bag => ({ ...part, ...edges(partBoxes(part)) })
+
+const COLOR = /^#[0-9a-f]{6}$/i
+
+/** Reads `param(name, value, options)`: a slider, a choice, a color or a switch, by what the value is. */
+function controlOf(name: string, value: unknown, options: Bag): Control {
+  if (typeof value === 'boolean') return { name, kind: 'switch', value }
+  if (Array.isArray(options.options)) {
+    const list = options.options.filter((one): one is string | number => ['string', 'number'].includes(typeof one))
+    const texts = list.map(String)
+    if (texts.length < 2) throw fail(`param("${name}"): options need at least two texts`)
+    return {
+      name,
+      kind: 'choice',
+      value: texts.includes(String(value)) ? String(value) : texts[0]!,
+      options: texts.slice(0, 12),
+    }
+  }
+  if (typeof value === 'string') {
+    if (!COLOR.test(value)) throw fail(`param("${name}"): a text needs {options: [...]}, a color is "#rrggbb"`)
+    return { name, kind: 'color', value }
+  }
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    throw fail(`param("${name}", value, {min, max}): the value is a number, a color, true or false, or one of options`)
+  }
+  const { min = value / 2, max = value * 2, step } = options as { min?: number; max?: number; step?: number }
+  if (!(min < max) || value < min || value > max) throw fail(`param("${name}"): needs min < max with the value between`)
+  const whole = Number.isInteger(value) && Number.isInteger(min) && Number.isInteger(max)
+  return {
+    name,
+    kind: 'number',
+    value,
+    min,
+    max,
+    step: step ?? (whole ? 1 : max - min > 0.3 ? 0.01 : 0.005),
+    ...(whole && { whole }),
+  }
+}
+
+/** What a control is worth with what was set; a value from an older version of it may not fit any more. */
+function settled(control: Control, set: unknown): Control['value'] {
+  if (set === undefined || typeof set !== typeof control.value) return control.value
+  if (control.kind === 'number') return Math.min(control.max!, Math.max(control.min!, set as number))
+  if (control.kind === 'choice') return control.options!.includes(set as string) ? (set as string) : control.value
+  return set as Control['value']
+}
+
+/** Runs one program on the draft, which it changes; throws where the program stops. */
+export function runStep(draft: Draft, code: string, furniture: Own, hooks: Hooks = {}) {
+  /** Names, also with a star at the end: "slat*". */
+  const pick = (wanted: unknown): string[] => {
+    const list = (Array.isArray(wanted) ? wanted : [wanted]).flatMap((one) => {
+      const text = String(isBag(one) ? one.name : one)
+      const hits = draft.parts.filter(({ name }) =>
+        text.endsWith('*') ? name!.startsWith(text.slice(0, -1)) : name === text,
+      )
+      if (hits.length) return hits.map((p) => p.name!)
+      const all = draft.parts.map((p) => p.name!)
+      const near = closest(text, all)
+      throw fail(
+        `No part "${text}"; ${near.length ? `did you mean ${near.join(', ')}?` : `there is ${all.join(', ') || 'none yet'}`}`,
+      )
+    })
+    return [...new Set(list)]
+  }
+  const angleOf = (value: unknown): Angle => {
+    const angle = ANGLES.find((a) => a === value)
+    if (!angle) throw fail(`a view is one of ${ANGLES.join(', ')}, not ${JSON.stringify(value)}`)
+    return angle
+  }
+
+  const kept = hooks.again ? takenBy(code) : {}
+  return runProgram(code, () => ({
+    param: Host.fn(([given, value, options]) => {
+      if (typeof given !== 'string' || !given.trim()) throw fail('param(name, value, options): the name is missing')
+      const name = given.trim()
+      const index = draft.controls.findIndex((c) => c.name === name)
+      if (value !== undefined) {
+        const made = controlOf(
+          name,
+          index < 0 ? value : (draft.controls[index]!.initial ?? value),
+          isBag(options) ? options : {},
+        )
+        const control = { ...made, initial: made.value, value: settled(made, draft.values[name]) }
+        if (index < 0) draft.controls.push(control)
+        else if (isBag(options)) draft.controls[index] = control
+      }
+      const control = draft.controls.find((c) => c.name === name)
+      if (!control) throw fail(`There is no param "${name}" yet: give it a value`)
+      return control.value
+    }),
+    setParam: Host.fn(([name, value]) => {
+      if (hooks.again) return
+      const control = draft.controls.find((c) => c.name === name)
+      if (!control)
+        throw fail(
+          `There is no param "${String(name)}"; there is ${draft.controls.map((c) => c.name).join(', ') || 'none'}`,
+        )
+      if (typeof value !== typeof control.value)
+        throw fail(`param "${String(name)}" is ${JSON.stringify(control.value)} now`)
+      draft.values = { ...draft.values, [control.name]: settled(control, value) }
+    }),
+    parts: Host.fn(() => draft.parts.map(seen)),
+    part: Host.fn(([given, fields]) => {
+      if (typeof given !== 'string' || !given.trim()) throw fail('part(name, fields): the name is missing')
+      if (!isBag(fields)) throw fail(`part("${given}", fields): the fields are missing`)
+      const clean: Bag = { ...fields }
+      for (const key of [...EDGES, 'name']) delete clean[key]
+      const index = draft.parts.findIndex((p) => p.name === given)
+      const next: Bag = { ...(index < 0 ? {} : draft.parts[index]), ...clean, name: given }
+      for (const [key, v] of Object.entries(next)) if (v === null || v === undefined) delete next[key]
+      const made = next as unknown as Part
+      try {
+        applyOps(bench(), [
+          { op: 'add', to: 'objects', item: { id: PIECE, type: 'custom', position: [0, 0], parts: [made] } },
+        ])
+      } catch (error) {
+        const { message } = error as Error
+        throw fail(message.replaceAll(`object "${PIECE}", `, '').replaceAll(`object "${PIECE}": `, ''))
+      }
+      if (index < 0) draft.parts.push(made)
+      else draft.parts[index] = made
+      return given
+    }),
+    remove: Host.fn(([names]) => {
+      const gone = new Set(pick(names))
+      draft.parts = draft.parts.filter((p) => !gone.has(p.name!))
+    }),
+    clear: Host.fn(() => {
+      draft.parts = []
+      draft.controls = []
+      draft.cleared = true
+    }),
+    move: Host.fn(([names, by]) => {
+      if (!Array.isArray(by) || by.length !== 3 || by.some((n) => typeof n !== 'number')) {
+        throw fail('move(names, [right, back, up]) in metres')
+      }
+      const moved = new Set(pick(names))
+      draft.parts = draft.parts.map((p) =>
+        moved.has(p.name!) ? { ...p, at: (p.at ?? [0, 0, 0]).map((v, i) => round(v + by[i])) as Part['at'] } : p,
+      ) as Part[]
+    }),
+    box: Host.fn(([names]) => {
+      const wanted = names === undefined ? null : new Set(pick(names))
+      const boxes = draft.parts.filter((p) => !wanted || wanted.has(p.name!)).flatMap(partBoxes)
+      if (!boxes.length) throw fail('There are no parts yet')
+      const { min, max } = around(boxes)
+      return { ...edges(boxes), size: max.map((v, i) => round(v - min[i]!)) }
+    }),
+    piece: Host.fn(([fields]) => {
+      if (!isBag(fields)) throw fail('piece({name, lift}): the fields are missing')
+      const { name, lift, ...rest } = fields
+      const [odd] = Object.keys(rest)
+      if (odd) throw fail(`piece takes name and lift, not "${odd}"`)
+      if (typeof name === 'string' && name.trim()) draft.name = name.trim()
+      if (lift === null || typeof lift === 'number') draft.lift = lift
+    }),
+    mine: Host.fn(([ref]) => {
+      if (ref === undefined) {
+        const before = Object.values(kept)
+        const now = (furniture?.list() ?? []).filter(({ id }) => !before.some((one) => one.id === id))
+        return [...before, ...now].map(({ id, name, type }) => ({ id, name, type }))
+      }
+      const wanted = String(ref)
+      if (Object.hasOwn(kept, wanted)) return kept[wanted]!.parts.map(seen)
+      const found = furniture?.find(wanted)
+      if (!found) throw fail(`There is no own piece "${wanted}"; mine() lists them`)
+      const { id, name, type } = found
+      const parts = forBench(found).parts ?? []
+      if (hooks.taken) hooks.taken[wanted] = { id, name, type, parts }
+      return parts.map(seen)
+    }),
+    problems: Host.fn(() => designProblems(draft.parts, typeof draft.lift === 'number')),
+    look: Host.fn(([wanted, of]) => {
+      const angles = (wanted === undefined ? ['angle', 'front', 'left', 'back'] : [wanted].flat()).map(angleOf)
+      hooks.look?.(angles.slice(0, 4), of === undefined ? undefined : pick(of))
+    }),
+    show: Host.fn(([wanted, of]) => hooks.show?.(angleOf(wanted), of === undefined ? undefined : pick(of))),
+  }))
+}
+
+export const newDraft = (recipe: Pick<Recipe, 'base' | 'values'>): Draft => ({
+  parts: structuredClone(named(recipe.base ?? [])),
+  controls: [],
+  values: { ...recipe.values },
+  cleared: false,
+})
+
+/** Builds a piece again from its programs, with these settings. `stopped`: programs that didn't get to their end. */
+export async function rebuild(recipe: Pick<Recipe, 'base' | 'steps' | 'values'>, furniture: Own) {
+  const draft = newDraft(recipe)
+  const stopped: number[] = []
+  for (const [i, code] of recipe.steps.entries()) {
+    await runStep(draft, code, furniture, { again: true }).catch(() => stopped.push(i))
+  }
+  return { draft, stopped }
+}
+
+/** A size that was set for these parts, for others. */
+export function stretched(size: [number, number, number], from: Part[], to: Part[]): [number, number, number] {
+  const [was, now] = [partsSize(from), partsSize(to)]
+  return size.map((n, i) => round((n * now[i]!) / was[i]!)) as [number, number, number]
+}
+
+/** The same piece with a control set to something else; undefined when nothing sensible comes out. */
+export async function adjusted(
+  object: Pick<HouseObject, 'recipe' | 'parts' | 'size'>,
+  values: Recipe['values'],
+  furniture: Own,
+): Promise<{ parts: Part[]; recipe: Recipe; size?: HouseObject['size'] } | undefined> {
+  if (!object.recipe) return undefined
+  const recipe = { ...object.recipe, values: { ...object.recipe.values, ...values } }
+  const { draft, stopped } = await rebuild(recipe, furniture)
+  if (!draft.parts.length) return undefined
+  if (stopped.length) {
+    // The agent may have left a program that stops. But what it built then has to come out of it still.
+    const before = await rebuild(object.recipe, furniture)
+    const names = (parts: Part[] | undefined) => JSON.stringify(parts?.map((part) => part.name))
+    if (stopped.length > before.stopped.length || names(before.draft.parts) !== names(object.parts)) return undefined
+  }
+  const made = { parts: draft.parts, recipe: { ...recipe, controls: draft.controls } }
+  // Stretched by hand: it stays as much larger or smaller than it is made.
+  return object.size && object.parts ? { ...made, size: stretched(object.size, object.parts, draft.parts) } : made
+}
+
+/** Tries both ends of every slider and every choice, and says what goes wrong there and doesn't now. */
+export async function tryControls(recipe: Recipe, hangs: boolean, furniture: Own): Promise<string[]> {
+  const start = Date.now()
+  const now = await rebuild(recipe, furniture)
+  const known = new Set(designProblems(now.draft.parts, hangs))
+  const out: string[] = []
+  for (const control of recipe.controls) {
+    const tries =
+      control.kind === 'number'
+        ? [control.min!, control.max!]
+        : control.kind === 'choice'
+          ? control.options!
+          : control.kind === 'switch'
+            ? [!control.value]
+            : []
+    for (const value of tries) {
+      // The person waits: what isn't tried by then isn't tried.
+      if (Date.now() - start > 3000) return out
+      if (value === control.value) continue
+      const { draft, stopped } = await rebuild(
+        { ...recipe, values: { ...recipe.values, [control.name]: value } },
+        furniture,
+      )
+      const wrong = designProblems(draft.parts, hangs).filter((text) => !known.has(text))
+      if (stopped.length > now.stopped.length) wrong.unshift('the program stops')
+      if (wrong.length) out.push(`with ${control.name} = ${String(value)}: ${wrong.slice(0, 2).join('; ')}`)
+    }
+  }
+  return out
+}

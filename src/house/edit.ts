@@ -1,0 +1,950 @@
+import { CATALOG, topOf } from './catalog.js'
+import { bringPatterns } from './pattern.js'
+import { type Found, type Kind, closest, entries, find, unknownId } from './find.js'
+import {
+  PLACE_FIELDS,
+  type Place,
+  type Placeable,
+  PlaceError,
+  hangAt,
+  liftOf,
+  normalRotation,
+  onFootprint,
+  placementWarnings,
+  resolvePlace,
+  restsOn,
+} from './place.js'
+import { area, dedupeOutline, groundFloor, inOrder, wallJunctions, wallLength } from './plan.js'
+import { anchorOf, followFloors, followLines, isOutlet, isPlug, routeStops } from './lines.js'
+import { wireFor } from './power.js'
+import {
+  type Floor,
+  type House,
+  type HouseObject,
+  LINE_TYPES,
+  type Opening,
+  type P2,
+  type P3,
+  type Rect,
+  type Roof,
+  type RoofItem,
+  type Room,
+  type Scene,
+  type Wall,
+  type Zone,
+} from './schema.js'
+import { timeOf } from './sun.js'
+import { openingsOverlap, validateHouse } from './validate.js'
+import { lowerRoofs, shiftRoofsForFloor } from './roof.js'
+import { adaptFloorStairs, fitStairs, floorElevations, stairsToNowhere } from './stairs.js'
+
+/** Fields of the house file; `null` removes an optional one. Objects also take a `place`. */
+export type Fields = Record<string, unknown> & { place?: Place }
+
+export type Op =
+  | ({ op: 'set'; id: string; item?: Fields } & Record<string, unknown>)
+  /** `to`: "objects", "lines", "circuits", "roofs", "zones", "floors", or the id of a floor, wall or roof. */
+  | { op: 'add'; to: string; item: Fields }
+  | { op: 'remove'; id: string }
+
+export interface EditResult {
+  house: House
+  /** Ids of what was added, changed or removed. */
+  changed: string[]
+  /** One line per change, for the agent. */
+  summary: string[]
+  /** Things that are allowed but look wrong. */
+  warnings: string[]
+}
+
+/** Nothing was changed; `problems` says why. */
+export class EditError extends Error {
+  override name = 'EditError'
+  constructor(readonly problems: string[]) {
+    super(problems.join('\n'))
+  }
+}
+
+type Bag = Record<string, unknown>
+
+const VERBS: Record<string, 'set' | 'add' | 'remove'> = {
+  set: 'set',
+  update: 'set',
+  change: 'set',
+  modify: 'set',
+  edit: 'set',
+  move: 'set',
+  add: 'add',
+  create: 'add',
+  insert: 'add',
+  remove: 'remove',
+  delete: 'remove',
+}
+/** Lists that have their own ops, so a `set` can't wipe them out. */
+const LISTS = ['floors', 'roofs', 'objects', 'lines', 'circuits', 'zones', 'rooms', 'openings', 'items']
+
+const OPENING_DEFAULTS: Record<Opening['type'], Partial<Opening>> = {
+  window: { width: 1.2, height: 1.3, sill: 0.9, panes: 2 },
+  door: { width: 0.9, height: 2.05, sill: 0 },
+  glassdoor: { width: 1.8, height: 2.2, sill: 0, panes: 2 },
+  passage: { width: 1.2, height: 2.1, sill: 0 },
+  garage: { width: 2.5, height: 2.15, sill: 0 },
+}
+/** Types of what isn't an object. */
+const TYPE_WORDS = [
+  ...Object.keys(OPENING_DEFAULTS),
+  ...LINE_TYPES,
+  'gable',
+  'hip',
+  'shed',
+  'flat',
+  'chimney',
+  'skylight',
+  'solar',
+]
+const ROOF_ITEM_SIZES: Record<RoofItem['type'], P2> = { chimney: [0.6, 0.6], skylight: [0.8, 1.2], solar: [3, 1.8] }
+
+const isBag = (v: unknown): v is Bag => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+/** Looks up one of the person's own pieces by the id or name that was given as a `type`. */
+export type FindPiece = (type: string) => Partial<HouseObject> | undefined
+
+export interface EditOptions {
+  /** The `lift` in the ops is the lower edge above the floor for what hangs from the ceiling, too: so the agent has it. */
+  fromFloor?: boolean
+}
+
+/** Applies all ops to a copy of the house, or none: throws `EditError` with everything that is wrong. */
+export function applyOps(
+  house: House,
+  ops: unknown,
+  findPiece?: FindPiece,
+  { fromFloor = false }: EditOptions = {},
+): EditResult {
+  // The pictures in it are large and never changed in place: all steps to undo share them.
+  const { materials, ...rest } = house
+  // In the same order as before: two houses are the same when their texts are.
+  const draft: House = { ...house, ...structuredClone(rest), materials: { ...materials } }
+  const changed: string[] = []
+  const summary: string[] = []
+  const problems: string[] = []
+  const repositioned = new Set<string>()
+  let structural = false
+
+  const list = readOps(ops)
+  /** The eaves these ops give: they stay so, also when a floor below gets higher after that. */
+  const givenEaves = new Map<Roof, number>()
+  for (const [i, raw] of list.entries()) {
+    try {
+      const given = readOp(draft, raw)
+      const op = withPatterns(draft, withPiece(draft, given, findPiece))
+      const done = op.op === 'set' ? set(draft, op, repositioned) : op.op === 'add' ? add(draft, op) : remove(draft, op)
+      if (fromFloor && done.kind === 'object' && op.op !== 'remove' && typeof given.item.lift === 'number') {
+        // Now its floor and its size are known. What a kept piece brings along counts from the ceiling already.
+        hangAt(
+          draft,
+          draft.objects.find((o) => o.id === done.ids[0])!,
+          given.item.lift,
+        )
+      }
+      changed.push(...done.ids)
+      summary.push(done.text)
+      const roof = op.item.eaves !== undefined && draft.roofs.find((one) => one.id === done.ids[0])
+      if (roof) givenEaves.set(roof, roof.eaves)
+      if (done.kind !== 'object' && done.kind !== 'scene' && !['line', 'circuit'].includes(done.kind)) structural = true
+    } catch (error) {
+      if (!(error instanceof PlaceError || error instanceof OpError)) {
+        // An op before this one broke the house; the check at the end says how.
+        if (error instanceof EditError || !validateHouse(draft).length) throw error
+        continue
+      }
+      problems.push(list.length > 1 ? `op ${i + 1}: ${error.message}` : error.message)
+    }
+  }
+  for (const [roof, eaves] of givenEaves) roof.eaves = eaves
+  problems.push(...validateHouse(draft))
+  if (problems.length) throw new EditError(problems)
+
+  carryResting(house, draft, repositioned, changed)
+  const ids = [...new Set(changed)]
+  const warnings = [...placementWarnings(draft, ids), ...stairsToNowhere(house, draft)]
+  if (structural) {
+    // A moved wall or door can get in the way of things nobody touched.
+    const before = new Set(
+      placementWarnings(
+        house,
+        house.objects.map((o) => o.id),
+      ),
+    )
+    const now = placementWarnings(
+      draft,
+      draft.objects.map((o) => o.id),
+    )
+    warnings.push(...now.filter((text) => !before.has(text) && !warnings.includes(text)))
+  }
+  return { house: draft, changed: ids, summary, warnings }
+}
+
+class OpError extends Error {}
+
+// ---------------------------------------------------------------- reading what a model sent
+
+function parsed(value: unknown): unknown {
+  if (typeof value !== 'string' || !/^\s*[[{]/.test(value)) return value
+  try {
+    return JSON.parse(value)
+  } catch {
+    throw new EditError([`This is not valid JSON: ${value.slice(0, 80)}`])
+  }
+}
+
+function readOps(input: unknown): unknown[] {
+  let ops = parsed(input)
+  if (isBag(ops) && 'ops' in ops) ops = parsed(ops.ops)
+  if (isBag(ops)) ops = [ops]
+  if (!Array.isArray(ops) || !ops.length) {
+    throw new EditError(['ops must be a list such as [{"op": "set", "id": "front-door", "item": {"surface": "#a33"}}]'])
+  }
+  return ops.map(parsed)
+}
+
+interface CleanOp {
+  op: 'set' | 'add' | 'remove'
+  id: string
+  to: unknown
+  item: Bag
+}
+
+/** One op in its normal form; the fields may be in `item` or next to `op`. */
+function readOp(house: House, raw: unknown): CleanOp {
+  if (!isBag(raw)) throw new OpError(`must be an object with "op", got ${JSON.stringify(raw)}`)
+  const { op: verb, ...rest } = raw
+  let op = typeof verb === 'string' ? VERBS[verb.toLowerCase()] : undefined
+  if (verb !== undefined && !op) throw new OpError(`op must be "set", "add" or "remove", got ${JSON.stringify(verb)}`)
+  const wrapper = ['item', 'fields', 'changes', 'set'].find((key) => isBag(parsed(rest[key])))
+  const nested = wrapper ? (parsed(rest[wrapper]) as Bag) : undefined
+  if (!op) {
+    const known = typeof rest.id === 'string' && find(house, rest.id)
+    if (known) op = 'set'
+    else if (typeof rest.to === 'string' || 'type' in { ...rest, ...nested }) op = 'add'
+    else if (typeof rest.id === 'string') throw new OpError(unknownId(house, rest.id))
+    else throw new OpError('op is missing: "set", "add" or "remove"')
+  }
+  let item: Bag = { ...rest }
+  let to: unknown
+  if (wrapper) delete item[wrapper]
+  if (op === 'add' || (nested && typeof item.to === 'string')) {
+    to = item.to
+    delete item.to
+  }
+  const id = op === 'add' ? '' : (item.id ?? nested?.id)
+  if (op !== 'add') delete item.id
+  item = { ...item, ...nested }
+  if (op !== 'add') delete item.id
+  if (op !== 'add' && typeof id !== 'string') throw new OpError(`"${op}" needs the id of a thing`)
+  return { op, id: id as string, to, item }
+}
+
+/** An own piece named as the type of an object: its looks go into the house, what the op says itself wins. */
+function withPiece(house: House, op: CleanOp, findPiece: FindPiece | undefined): CleanOp {
+  const { type } = op.item
+  if (op.op === 'remove' || typeof type !== 'string' || TYPE_WORDS.includes(type)) return op
+  if (Object.hasOwn(CATALOG, type) || (op.op === 'set' && find(house, op.id)?.kind !== 'object')) return op
+  const piece = findPiece?.(type)
+  if (!piece) return op
+  const { id: _, ...looks } = piece as Bag
+  // What the op asks for itself, not what the piece has.
+  checkEffectiveFields('object', type, op.item, piece.type)
+  const blank =
+    op.op === 'set'
+      ? { size: null, surface: null, accent: null, lift: null, parts: null, recipe: null, turn: null, power: null }
+      : {}
+  return { ...op, item: { ...blank, ...structuredClone(looks), ...op.item, type: looks.type } }
+}
+
+/** A piece brings the patterns it is drawn with into the house (they are materials, not fields of the thing). */
+function withPatterns(house: House, op: CleanOp): CleanOp {
+  if (op.op === 'remove' || !('patterns' in op.item)) return op
+  const { patterns, ...item } = op.item
+  const brought = bringPatterns(house, patterns, item as Bag & { parts?: [] })
+  house.materials = brought.house.materials
+  return { ...op, item: brought.thing }
+}
+
+/** Moves placing words into `place`, and other names for our fields to the right one. */
+function tidy(item: Bag, kind: Kind): { fields: Bag; place: Place | undefined } {
+  const fields = { ...item }
+  for (const alias of ['color', 'colour', 'material']) {
+    if (alias in fields && !('surface' in fields) && kind !== 'scene' && kind !== 'room') {
+      fields.surface = fields[alias]
+      delete fields[alias]
+    }
+  }
+  // `at` is where an opening is on its wall; for everything else people mean the position.
+  if ((kind === 'object' || kind === 'roofItem') && fields.position === undefined && Array.isArray(parsed(fields.at))) {
+    fields.position = parsed(fields.at)
+    delete fields.at
+  }
+  let place = parsed(fields.place)
+  delete fields.place
+  if (kind !== 'object') {
+    if (place !== undefined && place !== null) throw new OpError('only objects take a `place`')
+    return { fields, place: undefined }
+  }
+  if (typeof place === 'string') place = { room: place }
+  for (const key of PLACE_FIELDS) {
+    if (!(key in fields)) continue
+    // "on" a table is a place; on: true is a lamp.
+    if (key === 'on' && typeof fields.on !== 'string') continue
+    place = { ...(place as Place | undefined), [key]: fields[key] }
+    delete fields[key]
+  }
+  return { fields, place: (place ?? undefined) as Place | undefined }
+}
+
+// ---------------------------------------------------------------- the ops
+
+interface Done {
+  ids: string[]
+  text: string
+  kind: Kind
+}
+
+function set(house: House, op: CleanOp, repositioned: Set<string>): Done {
+  const found = find(house, op.id)
+  if (!found) throw new OpError(unknownId(house, op.id))
+  const { kind, id } = found
+  const target = found.item as unknown as Bag
+  const { fields, place } = tidy(op.item, kind)
+  if (
+    kind === 'object' &&
+    (place !== undefined || 'position' in fields || 'rotation' in fields || 'floor' in fields || 'lift' in fields)
+  ) {
+    repositioned.add(id)
+  }
+  const list = Object.keys(fields).find((key) => LISTS.includes(key) || (key === 'walls' && kind === 'floor'))
+  if (kind === 'house' && (fields.materials !== undefined || fields.scene !== undefined)) {
+    throw new OpError('the photo materials can\'t be changed; season, time and garden are on the id "scene"')
+  }
+  if (list) throw new OpError(`${id}: "${list}" can't be set; use "add", "remove" and "set" with the ids of its parts`)
+  if (!Object.keys(fields).length && !place)
+    throw new OpError(`"set" for "${id}" changes nothing: add the fields to change`)
+
+  if (kind === 'scene') {
+    const { sun } = fields as Partial<Scene>
+    // The one follows from the other; a time that is set by itself is the usual light again.
+    if (isBag(sun)) fields.time = timeOf(sun as NonNullable<Scene['sun']>)
+    else if (fields.time !== undefined) fields.sun = null
+  }
+  if (kind === 'line') lay(house, fields, found.item.floor)
+  const wired = kind === 'circuit' ? wireUp(house, fields, id) : []
+  const before = { ...target }
+  const end = kind === 'object' && house.lines ? anchorOf(house, found.item) : undefined
+
+  checkEffectiveFields(kind, id, fields, (fields.type ?? target.type) as string | undefined)
+  const oldElevs = kind === 'floor' && fields.height !== undefined ? floorElevations(house) : undefined
+  const oldFloors = kind === 'floor' && house.lines && house.floors.map((f) => ({ ...f }))
+  if (fields.type !== undefined && fields.type !== target.type) resetForType(found, fields)
+  for (const [key, value] of Object.entries(fields)) {
+    if (value === null) delete target[key]
+    else if (value !== undefined) target[key] = value
+  }
+  if (kind === 'object' && isOutlet(String(before.type)) && target.type !== before.type) unplug(house, found.item)
+  if (kind === 'roof' && fields.type !== undefined && fields.type !== before.type) {
+    if (target.type !== 'gable') delete target.ridge
+    if (target.type !== 'shed') delete target.fall
+    if (target.type === 'flat' && fields.pitch === undefined) target.pitch = 0
+    else if (before.type === 'flat' && target.type !== 'flat' && fields.pitch === undefined && target.pitch === 0) {
+      target.pitch = 40
+    }
+  }
+  // Other parts than its programs make: they would undo that.
+  if (kind === 'object' && fields.parts !== undefined && fields.recipe === undefined) delete found.item.recipe
+  if (kind === 'object') settle(house, found.item, fields, place)
+  if (kind === 'object' && (fields.size === null || fields.type !== undefined)) fitStairs(house, found.item)
+  const followed = end && kind === 'object' && before.floor === target.floor ? followLines(house, found.item, end) : []
+  if ((kind === 'room' || kind === 'zone') && fields.outline) counterClockwise(found.item)
+  if (
+    kind === 'floor' &&
+    oldElevs &&
+    typeof before.height === 'number' &&
+    typeof target.height === 'number' &&
+    Number.isFinite(before.height) &&
+    Number.isFinite(target.height) &&
+    target.height > 0
+  ) {
+    const idx = house.floors.indexOf(found.item)
+    const delta = target.height - before.height
+    if (idx >= 0 && Math.abs(delta) > 1e-6) {
+      const newElevs = floorElevations(house)
+      followed.push(...shiftRoofsForFloor(house.roofs, oldElevs, newElevs, idx, delta))
+      if (idx + 1 < house.floors.length) {
+        const [was, is] = [oldElevs[idx + 1]! - oldElevs[idx]!, newElevs[idx + 1]! - newElevs[idx]!]
+        followed.push(...adaptFloorStairs(house, id, was, is))
+      }
+    }
+  }
+  if (kind === 'floor') house.floors = inOrder(house).floors
+  // A height or an elevation that is none is told by the check at the end.
+  if (oldFloors && target.height && floorElevations(house).every(Number.isFinite))
+    followed.push(...followFloors({ ...house, floors: oldFloors }, house))
+
+  const keys = new Set([...Object.keys(before), ...Object.keys(target)])
+  const lines = [...keys]
+    .filter((key) => JSON.stringify(before[key]) !== JSON.stringify(target[key]))
+    .map((key) => `${key} ${brief(before[key])} -> ${brief(target[key])}`)
+  if (wired.length) lines.push(`outlets ${wired.join(', ')}`)
+  return {
+    ids: [id, ...followed, ...wired],
+    kind,
+    text: `changed ${id}: ${lines.join(', ') || 'nothing, it was like that'}`,
+  }
+}
+
+function add(house: House, op: CleanOp): Done {
+  const { list, kind, fields, place, parent } = target(house, op)
+  const taken = new Set(entries(house).map((e) => e.id))
+  if (fields.id === undefined) {
+    fields.id = freeId(slug(String(fields.name ?? '')) || slug(String(fields.type ?? '')) || kind, taken)
+  } else if (taken.has(String(fields.id))) {
+    throw new OpError(
+      `the id "${String(fields.id)}" is taken: use "set" to change it, or leave the id out for a new one`,
+    )
+  }
+  for (const key of Object.keys(fields)) if (fields[key] === null) delete fields[key]
+  complete(house, kind, fields, parent)
+  checkEffectiveFields(kind, String(fields.id), fields, fields.type as string | undefined)
+  const wired = kind === 'circuit' ? wireUp(house, fields, String(fields.id)) : []
+  if (kind === 'object') {
+    const object = fields as unknown as HouseObject
+    if (!place && object.position === undefined) {
+      throw new OpError(`${object.id}: say where with \`place\`, such as {"room": "living", "against": "north"}`)
+    }
+    settle(house, object, fields, place)
+    fitStairs(house, object)
+  }
+  list.push(fields)
+  if (kind === 'floor') {
+    const [lowest] = house.floors
+    // A cellar comes before what stands on it.
+    house.floors = inOrder(house).floors
+    // A flat begins one storey lower with it.
+    if (house.building?.storey && house.floors[0] !== lowest && Number(fields.elevation) >= 0) house.building.storey--
+    const below = house.floors[house.floors.findIndex((floor) => floor.id === fields.id) - 1]
+    for (const o of house.objects) if (o.floor === below?.id) fitStairs(house, o)
+  }
+  const what = fields.type && fields.type !== fields.id ? `${String(fields.type)} ` : ''
+  const where = fields.position
+    ? ` at ${brief(fields.position)}${kind === 'object' && fields.floor ? ` on "${String(fields.floor)}"` : ''}`
+    : ''
+  return { ids: [String(fields.id), ...wired], kind, text: `added ${what}"${String(fields.id)}"${where}` }
+}
+
+function remove(house: House, op: CleanOp): Done {
+  const found = find(house, op.id)
+  if (!found) throw new OpError(unknownId(house, op.id))
+  const { kind, id } = found
+  if (kind === 'house' || kind === 'scene') throw new OpError(`"${id}" can't be removed`)
+  const list: { id: string }[] =
+    kind === 'zone'
+      ? house.scene.zones
+      : kind === 'floor'
+        ? house.floors
+        : kind === 'wall'
+          ? found.floor.walls
+          : kind === 'opening'
+            ? found.wall.openings
+            : kind === 'room'
+              ? found.floor.rooms
+              : kind === 'roof'
+                ? house.roofs
+                : kind === 'roofItem'
+                  ? found.roof.items
+                  : kind === 'line'
+                    ? house.lines!
+                    : kind === 'circuit'
+                      ? house.circuits!
+                      : house.objects
+  const before = { ...house, floors: [...house.floors], objects: [...house.objects] }
+  list.splice(
+    list.findIndex((item) => item.id === id),
+    1,
+  )
+  let extra = ''
+  const moved: string[] = []
+  if (kind === 'floor') {
+    if (house.floors.length) moved.push(...lowerRoofs(before, house, found.item))
+    const count = house.objects.length
+    house.objects = house.objects.filter((o) => o.floor !== id)
+    extra = ` with ${count - house.objects.length} objects on it`
+    if (house.lines) house.lines = house.lines.filter((line) => line.floor !== id)
+  }
+  if (!house.lines?.length) delete house.lines
+  if (kind === 'circuit') for (const o of house.objects) if (o.circuit === id) delete o.circuit
+  if (!house.circuits?.length) delete house.circuits
+  // What was plugged in there looks for the nearest one again.
+  const left = new Set(house.objects.map((o) => o.id))
+  for (const gone of before.objects) if (!left.has(gone.id) && isOutlet(gone.type)) unplug(house, gone)
+  return { ids: [id, ...moved], kind, text: `removed ${id}${extra}` }
+}
+
+/** Nothing is plugged into this one any more, unless it still is an outlet. */
+function unplug(house: House, outlet: HouseObject) {
+  const there = house.objects.includes(outlet)
+  if (there && isPlug(outlet.type)) return
+  for (const o of house.objects) if (o.outlet === outlet.id) delete o.outlet
+  if (there && outlet.type === 'fusebox') delete outlet.circuit
+}
+
+/** `outlets` of a circuit are not in the format: every one of them has its circuit. The ids of those that changed. */
+function wireUp(house: House, item: Bag, id: string): string[] {
+  const { outlets } = item
+  delete item.outlets
+  if (outlets === undefined) return []
+  if (!Array.isArray(outlets) || !outlets.every((one) => typeof one === 'string')) {
+    throw new OpError('outlets must be a list of ids of sockets, lightswitches and lampoutlets')
+  }
+  const wanted = new Set(
+    outlets.map((one: string) => {
+      const found = find(house, one, 'object')
+      if (!found) throw new OpError(unknownId(house, one, 'object'))
+      return found.id
+    }),
+  )
+  return house.objects.flatMap((o) => {
+    if (wanted.has(o.id) === (o.circuit === id)) return []
+    if (wanted.has(o.id)) o.circuit = id
+    else delete o.circuit
+    return [o.id]
+  })
+}
+
+/**
+ * Moves or drops things that stood on an object which was moved, turned, resized or removed.
+ * Walks bottom-to-top so multi-level stacks (candles on presents on a desk) follow together.
+ */
+function carryResting(before: House, after: House, repositioned: Set<string>, changed: string[]): void {
+  const bases = new Map<string, HouseObject>()
+  for (const o of before.objects) {
+    const base = restsOn(before, o)
+    if (base) bases.set(o.id, base)
+  }
+  if (!bases.size) return
+
+  const afterById = new Map(after.objects.map((o) => [o.id, o]))
+  const ordered = before.objects.filter((o) => bases.has(o.id)).sort((a, b) => liftOf(a) - liftOf(b))
+
+  const round2 = (n: number) => Math.round(n * 100) / 100 + 0
+  /** Where the cables of the object at hand end before it moves; they follow it as with a `set`. */
+  let end: P3 | undefined
+  const moved = (o: HouseObject, floor: string | undefined) => {
+    changed.push(o.id, ...(end && o.floor === floor ? followLines(after, o, end) : []))
+  }
+  const drop = (o: HouseObject) => {
+    const def = CATALOG[o.type]?.lift
+    if (def === undefined) delete o.lift
+    else o.lift = def
+    moved(o, o.floor)
+  }
+
+  for (const oldObj of ordered) {
+    if (repositioned.has(oldObj.id)) continue
+    const cur = afterById.get(oldObj.id)
+    if (!cur) continue
+    const oldBase = bases.get(oldObj.id)!
+    const newBase = afterById.get(oldBase.id)
+    const { floor } = cur
+    end = after.lines && anchorOf(after, cur)
+
+    if (newBase) {
+      const turn = ((newBase.rotation - oldBase.rotation) * Math.PI) / 180
+      const [dx, dy] = [oldObj.position[0] - oldBase.position[0], oldObj.position[1] - oldBase.position[1]]
+      const nextPos: P2 = [
+        round2(newBase.position[0] + dx * Math.cos(turn) - dy * Math.sin(turn)),
+        round2(newBase.position[1] + dx * Math.sin(turn) + dy * Math.cos(turn)),
+      ]
+      const nextRot = normalRotation(oldObj.rotation + newBase.rotation - oldBase.rotation)
+      const nextLift = round2(topOf(newBase))
+      const baseChanged =
+        newBase.position[0] !== oldBase.position[0] ||
+        newBase.position[1] !== oldBase.position[1] ||
+        newBase.rotation !== oldBase.rotation ||
+        newBase.floor !== oldBase.floor ||
+        Math.abs(topOf(newBase) - topOf(oldBase)) > 1e-6
+      if (!onFootprint(nextPos, newBase)) {
+        drop(cur)
+        continue
+      }
+      if (!baseChanged) continue
+      cur.position = nextPos
+      cur.rotation = nextRot
+      if (newBase.floor === undefined) delete cur.floor
+      else cur.floor = newBase.floor
+      if (nextLift > 0) cur.lift = nextLift
+      else delete cur.lift
+      moved(cur, floor)
+      continue
+    }
+
+    // The direct base was removed: land on the nearest surviving ancestor under it, or on the floor.
+    let ancestor = bases.get(oldBase.id)
+    while (ancestor && !afterById.has(ancestor.id)) ancestor = bases.get(ancestor.id)
+    const surviving = ancestor && afterById.get(ancestor.id)
+    if (surviving) {
+      const turn = ((surviving.rotation - ancestor!.rotation) * Math.PI) / 180
+      const [dx, dy] = [oldObj.position[0] - ancestor!.position[0], oldObj.position[1] - ancestor!.position[1]]
+      const nextPos: P2 = [
+        round2(surviving.position[0] + dx * Math.cos(turn) - dy * Math.sin(turn)),
+        round2(surviving.position[1] + dx * Math.sin(turn) + dy * Math.cos(turn)),
+      ]
+      if (onFootprint(nextPos, surviving)) {
+        cur.position = nextPos
+        cur.rotation = normalRotation(oldObj.rotation + surviving.rotation - ancestor!.rotation)
+        if (surviving.floor === undefined) delete cur.floor
+        else cur.floor = surviving.floor
+        const nextLift = round2(topOf(surviving))
+        if (nextLift > 0) cur.lift = nextLift
+        else delete cur.lift
+        moved(cur, floor)
+        continue
+      }
+    }
+    drop(cur)
+  }
+}
+
+/** The kinds of things an `add` can name; anything else in `kind` is meant as the type. */
+const KIND_WORDS = ['line', 'circuit', 'wall', 'room', 'zone', 'floor', 'roof', 'opening', 'roofItem', 'object']
+
+/** "kind": "door" says the type, too; when both are there and differ, nobody can know which is meant. */
+function withType(item: Bag): Bag {
+  const { kind, type } = item
+  if (typeof kind !== 'string' || KIND_WORDS.includes(kind)) return item
+  if (type !== undefined && type !== kind) {
+    throw new OpError(`"kind": "${kind}" and "type": ${JSON.stringify(type)} don't go together: only give the type`)
+  }
+  const { kind: _, ...rest } = item
+  return { ...rest, type: kind }
+}
+
+/** The list an `add` goes to, and what kind of thing it is. */
+function target(house: House, { to, item: given }: CleanOp) {
+  const item = withType(given)
+  const wanted = to === undefined ? undefined : String(to)
+  const isObject = typeof item.type === 'string' && Object.hasOwn(CATALOG, item.type)
+  const result = (kind: Kind, list: unknown[], parent?: Found, extra: Bag = {}) => {
+    const { kind: _, ...rest } = item
+    const { fields, place } = tidy({ ...extra, ...rest }, kind)
+    return { kind, list: list as Bag[], fields, place, parent }
+  }
+  if (wanted === 'objects' || wanted === 'outside' || (wanted === undefined && isObject)) {
+    return result('object', house.objects)
+  }
+  const isLine = (LINE_TYPES as readonly unknown[]).includes(item.type)
+  if (wanted === 'lines' || (isLine && (wanted === undefined || find(house, wanted, 'floor')))) {
+    return result(
+      'line',
+      (house.lines ??= []),
+      undefined,
+      isLine && wanted !== 'lines' && wanted ? { floor: wanted } : {},
+    )
+  }
+  if (wanted === 'circuits' || (wanted === undefined && item.kind === 'circuit')) {
+    return result('circuit', (house.circuits ??= []))
+  }
+  if (wanted === 'roofs') return result('roof', house.roofs)
+  if (wanted === 'zones' || wanted === 'scene') return result('zone', house.scene.zones)
+  if (wanted === 'floors') return result('floor', house.floors)
+
+  const parent = wanted === undefined ? undefined : find(house, wanted, 'floor', 'wall', 'roof', 'room', 'zone')
+  if (!parent) {
+    const known =
+      'to must be "objects", "lines", "circuits", "roofs", "zones", or the id of a floor, a wall (openings) or a roof (items)'
+    const near = wanted
+      ? closest(
+          wanted,
+          entries(house).map((e) => e.id),
+        )
+      : []
+    throw new OpError(
+      `${known}${wanted ? `, got "${wanted}"` : ''}${near.length ? `; did you mean ${near.join(', ')}?` : ''}`,
+    )
+  }
+  switch (parent.kind) {
+    case 'wall':
+      return result('opening', parent.item.openings, parent)
+    case 'roof':
+      return result('roofItem', parent.item.items, parent)
+    case 'zone':
+    case 'room':
+      // "add a chair to the kitchen"
+      if (!item.place && !item.position && !item.room && !item.next_to) {
+        return result('object', house.objects, undefined, { room: parent.id })
+      }
+      return result('object', house.objects, undefined, parent.kind === 'room' ? { floor: parent.floor.id } : {})
+    case 'floor':
+      if (isObject) return result('object', house.objects, undefined, { floor: parent.id })
+      if (item.kind === 'wall' || ('from' in item && 'to' in item)) return result('wall', parent.item.walls, parent)
+      if (item.kind === 'room' || 'outline' in item) return result('room', parent.item.rooms, parent)
+      throw new OpError('on a floor say what to add: "kind": "wall" (from, to) or "room" (outline)')
+  }
+}
+
+/** Fills in what a new thing needs and nobody said. */
+function complete(house: House, kind: Kind, item: Bag, parent: Found | undefined) {
+  const fill = (values: object) => {
+    for (const [key, value] of Object.entries(values)) if (item[key] === undefined) item[key] = structuredClone(value)
+  }
+  switch (kind) {
+    case 'object':
+      return // `settle` does it: the rotation follows from the place
+    case 'circuit':
+      return fill({ name: item.id, fuse: 16, wire: wireFor(typeof item.fuse === 'number' ? item.fuse : 16) })
+    case 'line': {
+      const first =
+        Array.isArray(item.stops) && typeof item.stops[0] === 'string' && find(house, item.stops[0], 'object')
+      fill({ floor: (first && first.item.floor) || groundFloor(house)?.id, state: 'guessed' })
+      return lay(house, item, String(item.floor))
+    }
+    case 'opening': {
+      const { item: wall, floor } = parent as Extract<Found, { kind: 'wall' }>
+      if (item.type === undefined) {
+        throw new OpError(`an opening needs a type: ${Object.keys(OPENING_DEFAULTS).join(', ')}`)
+      }
+      fill(OPENING_DEFAULTS[item.type as Opening['type']] ?? {})
+      return fill({ at: freeAt(floor, wall, item as unknown as Opening) })
+    }
+    case 'wall': {
+      const { walls } = (parent as { item: Floor }).item
+      fill({ exterior: false, openings: [] })
+      const like = walls.find((w) => w.exterior === item.exterior)
+      fill({ thickness: like?.thickness ?? (item.exterior ? 0.3 : 0.12) })
+      if (item.exterior && like?.surface) fill({ surface: like.surface })
+      return
+    }
+    case 'room': {
+      const like = (parent as { item: Floor }).item.rooms[0]
+      fill({ name: item.id, floor: like?.floor ?? 'parquet', walls: like?.walls ?? '#f0e6d6' })
+      return counterClockwise(item as unknown as Room)
+    }
+    case 'zone':
+      fill({ name: item.id, surface: 'paving' })
+      return counterClockwise(item as unknown as Zone)
+    case 'floor':
+      return fill({ name: item.id, height: 2.5, walls: [], rooms: [] })
+    case 'roof': {
+      const like = house.roofs[0]
+      return fill({
+        type: 'gable',
+        pitch: item.type === 'flat' ? 0 : 40,
+        overhang: 0.4,
+        surface: like?.surface ?? 'rooftiles',
+        items: [],
+      })
+    }
+    case 'roofItem': {
+      const [w, s, e, n] = (parent as { item: Roof }).item.rect
+      if (item.position === undefined)
+        throw new OpError(`${String(item.id)}: needs a position on the roof, x ${w} to ${e}, y ${s} to ${n}`)
+      return fill({ size: ROOF_ITEM_SIZES[item.type as RoofItem['type']] ?? [1, 1] })
+    }
+  }
+}
+
+/** `stops` are not in the format: the way through them is laid at right angles, in the walls. */
+function lay(house: House, item: Bag, floor: string) {
+  const { stops, over } = item
+  delete item.stops
+  delete item.over
+  if (stops === undefined) return
+  const point = (stop: unknown) =>
+    typeof stop === 'string' || (Array.isArray(stop) && stop.length === 3 && stop.every((n) => typeof n === 'number'))
+  if (!Array.isArray(stops) || stops.length < 2 || !stops.every(point)) {
+    throw new OpError('stops must be at least 2 ids of things or points [x, y, height above the floor]')
+  }
+  const own = String(item.floor ?? floor)
+  if (!find(house, own, 'floor')) throw new OpError(unknownId(house, own, 'floor'))
+  for (const stop of stops) {
+    if (typeof stop === 'string' && !find(house, stop, 'object')) throw new OpError(unknownId(house, stop, 'object'))
+  }
+  item.path = routeStops(house, own, stops as (P3 | string)[], { over: over === 'floor' ? 'floor' : 'ceiling' })
+}
+
+/** The free middle of an opening nearest to the wall's middle, staying clear of intersecting walls where possible. */
+function freeAt(floor: Floor, wall: Wall, opening: Opening): number {
+  const length = wallLength(wall)
+  const middle = length / 2
+  const blocked = wallJunctions(floor, wall)
+  const fits = (at: number, checkWalls: boolean) =>
+    !wall.openings.some((other) => openingsOverlap({ ...opening, at }, other)) &&
+    (!checkWalls ||
+      !blocked.some((hit) => at - opening.width / 2 < hit.to - 0.01 && at + opening.width / 2 > hit.from + 0.01))
+  for (const checkWalls of [true, false]) {
+    for (let off = 0; off <= middle - opening.width / 2 + 1e-6; off += 0.1) {
+      for (const at of [middle - off, middle + off]) {
+        if (at - opening.width / 2 < -1e-6 || at + opening.width / 2 > length + 1e-6) continue
+        if (fits(at, checkWalls)) return Math.round(at * 100) / 100
+      }
+    }
+  }
+  return Math.round(middle * 100) / 100
+}
+
+/** Applies a place and tidies the rotation. What the op itself says about rotation and height wins. */
+function settle(house: House, object: HouseObject, fields: Bag, place: Place | undefined) {
+  // An exact spot wins over a free one in the room; the room then only says on which floor.
+  const exact =
+    Array.isArray(fields.position) &&
+    place?.room !== undefined &&
+    Object.keys(place).every((key) => key === 'room' || key === 'facing')
+  if (exact) {
+    const found = find(house, String(place!.room), 'room', 'zone')
+    if (!found) throw new OpError(`place.room: ${unknownId(house, place!.room, 'room', 'zone')}`)
+    if (found.kind === 'room') object.floor = found.floor.id
+    else delete object.floor
+    place = place!.facing === undefined ? undefined : { facing: place!.facing }
+  }
+  if (place) {
+    const probe = { ...object, position: [0, 0], rotation: 0 }
+    // Only what is wrong with the object itself: a later op may still put the rest right.
+    const others = validateHouse({ ...house, objects: [] })
+    if (validateHouse({ ...house, objects: [probe] }).some((problem) => !others.includes(problem))) {
+      // Its size can't be trusted; the check at the end says what is wrong with it.
+      object.position ??= [0, 0]
+      object.rotation ??= 0
+      return
+    }
+    // A wall and a point: the spot at that wall nearest to it.
+    const near = place.against && Array.isArray(fields.position) ? (fields.position as P2) : undefined
+    const spot = resolvePlace(house, { ...object, rotation: object.rotation ?? 0 } as Placeable, place, near)
+    object.position = spot.position
+    if (typeof fields.rotation !== 'number') object.rotation = spot.rotation
+    if (spot.floor === undefined) delete object.floor
+    else object.floor = spot.floor
+    if (typeof fields.lift !== 'number') {
+      if (spot.lift === undefined) delete object.lift
+      else object.lift = spot.lift
+    }
+  }
+  object.rotation ??= 0
+  if (typeof object.rotation === 'number') object.rotation = normalRotation(object.rotation)
+  // Computed numbers: a tenth of a millimetre means nothing here.
+  if (Array.isArray(object.position) && object.position.every((v) => typeof v === 'number')) {
+    object.position = object.position.map((v) => Math.round(v * 100) / 100 + 0) as P2
+  }
+}
+
+/** A new type brings its own size and colors; the old ones would look odd on it. */
+function resetForType(found: Found, fields: Bag) {
+  if (found.kind === 'object') {
+    for (const key of ['size', 'lift', 'surface', 'accent', 'parts', 'recipe', 'turn', 'power'] as const)
+      delete found.item[key]
+    if (isOutlet(String(fields.type))) delete found.item.outlet
+    if (fields.type === 'fusebox') delete found.item.circuit
+  }
+  if (found.kind === 'opening') {
+    const nextType = fields.type as Opening['type']
+    const defaults = OPENING_DEFAULTS[nextType]
+    if (!defaults) return
+    const prevType = found.item.type
+    const isWindow = nextType === 'window'
+    const involvesGarage = prevType === 'garage' || nextType === 'garage'
+    if (isWindow !== (prevType === 'window') || involvesGarage) {
+      found.item.sill = defaults.sill!
+      found.item.height = defaults.height!
+    }
+    if (involvesGarage && fields.width === undefined && defaults.width !== undefined) {
+      const width = defaults.width
+      const at = typeof fields.at === 'number' ? fields.at : found.item.at
+      const probe: Opening = {
+        ...found.item,
+        type: nextType,
+        at,
+        width,
+        sill: typeof fields.sill === 'number' ? fields.sill : found.item.sill,
+        height: typeof fields.height === 'number' ? fields.height : found.item.height,
+      }
+      const fitsWall = at - width / 2 >= -0.001 && at + width / 2 <= wallLength(found.wall) + 0.001
+      const clear = !found.wall.openings.some((other) => other.id !== found.item.id && openingsOverlap(probe, other))
+      if (fitsWall && clear) found.item.width = width
+    }
+    if (nextType !== 'window') delete found.item.shutters
+    if (nextType !== 'door') delete found.item.hinge
+    if (nextType !== 'window' && nextType !== 'glassdoor') delete found.item.panes
+    if (nextType === 'window' || nextType === 'passage') delete found.item.open
+  }
+}
+
+function counterClockwise(item: { outline: P2[] }) {
+  // "rect" is not in the format, but a rectangle is what most rooms are.
+  const { rect } = item as { rect?: Rect }
+  if (!item.outline && Array.isArray(rect) && rect.length === 4) {
+    const [w, s, e, n] = rect
+    item.outline = [
+      [w, s],
+      [e, s],
+      [e, n],
+      [w, n],
+    ]
+    delete (item as { rect?: Rect }).rect
+  }
+  if (Array.isArray(item.outline) && item.outline.every((p) => Array.isArray(p) && p.length === 2)) {
+    item.outline = dedupeOutline(item.outline)
+    if (area(item.outline) < 0) item.outline.reverse()
+  }
+}
+
+/** Refuses fields that have no effect on the target's type, telling what to do instead. */
+function checkEffectiveFields(kind: Kind, id: string, fields: Bag, type: string | undefined): void {
+  if (kind === 'roof') {
+    if (fields.ridge !== undefined && fields.ridge !== null && type !== 'gable') {
+      throw new OpError(
+        `${id}: "ridge" only applies to a gable roof (a ${type ?? 'non-gable'} roof has no ridge direction to choose)`,
+      )
+    }
+    if (fields.fall !== undefined && fields.fall !== null && type !== 'shed') {
+      throw new OpError(`${id}: "fall" only applies to a shed roof`)
+    }
+  }
+  if (
+    kind === 'object' &&
+    type === 'custom' &&
+    // A whole piece may still have one from before; its parts have the colors.
+    fields.parts === undefined &&
+    ((fields.surface !== undefined && fields.surface !== null) ||
+      (fields.accent !== undefined && fields.accent !== null))
+  ) {
+    throw new OpError(
+      `${id}: the color of a designed ("custom") piece is in its parts; change the surface of its parts instead`,
+    )
+  }
+}
+
+export function slug(text: string): string {
+  return text
+    .toLowerCase()
+    .replaceAll('ß', 'ss')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/['’]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40)
+}
+
+function freeId(base: string, taken: Set<string>): string {
+  let id = base
+  for (
+    let i = 2;
+    taken.has(id) || ['objects', 'lines', 'circuits', 'roofs', 'zones', 'floors', 'outside'].includes(id);
+    i++
+  )
+    id = `${base}-${i}`
+  return id
+}
+
+export function brief(value: unknown): string {
+  if (value === undefined) return 'default'
+  const text = typeof value === 'string' ? value : JSON.stringify(value)
+  return text.length > 60 ? `${text.slice(0, 57)}...` : text
+}

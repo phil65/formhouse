@@ -1,0 +1,94 @@
+import { isPattern, patternImage, svgColors, svgOf } from '../house/pattern.js'
+import { onPatternBench, withPattern } from '../house/patterns.js'
+import type { P2, PhotoMaterial } from '../house/schema.js'
+import type { HouseStore } from '../house/store.js'
+import { type Content, ideasIn, imageOf, LABEL, NEXT, type Tool } from './program.js'
+
+/** What the tool needs from the view of the pattern bench. */
+export interface SwatchView {
+  /** A picture of the pattern repeated three times three, as a data URL. */
+  capture(): Promise<string | undefined>
+}
+
+export interface DrawingOptions {
+  active?: () => boolean
+  onIdeas?: (ideas: string[]) => void
+  /** The person's name for the pattern, when the agent gives it one. */
+  onName?: (name: string) => void
+}
+
+const cm = (metres: number) => Math.round(metres * 100)
+
+/** The colors of a pattern as the agent reads them: "#d9773a (blossoms)". */
+export function colorLines(svg: string): string {
+  const groups = svgColors(svg)
+  return groups.length
+    ? groups.map((g) => `${g.color}${g.names.length ? ` (${g.names.join(', ')})` : ' (no name)'}`).join(', ')
+    : 'none'
+}
+
+/** The pattern bench's tool: the whole SVG of the tile, with its size. */
+export function drawTool(store: HouseStore, view: SwatchView, options: DrawingOptions = {}): Tool {
+  const { active = () => true, onName } = options
+  return {
+    name: 'draw',
+    description:
+      'Draws the pattern on the bench: the whole SVG of one tile, and how large one tile is in reality. ' +
+      'One step to undo. You get back its colors and a picture of it repeated three times three.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        label: LABEL,
+        svg: { type: 'string', description: 'one tile, the whole <svg> with a viewBox; leave out to keep it' },
+        size: {
+          type: 'array',
+          items: { type: 'number' },
+          description: '[width, height] of one tile in metres; height follows the viewBox when only the width counts',
+        },
+        name: { type: 'string', description: "what the pattern is called, in the person's language" },
+        roughness: { type: 'number', description: '0 shiny (glazed tiles) to 1 matt (paper, fabric)' },
+        next: NEXT,
+      },
+      required: ['label'],
+    },
+    async handler({ svg, size, name, roughness, label, next }) {
+      if (!active()) throw new Error('Nothing was done: the person has another pattern on the bench now. Stop here.')
+      const old = onPatternBench(store.house)
+      const text = typeof svg === 'string' && svg.trim() ? svg : old && isPattern(old.image) ? svgOf(old.image) : ''
+      if (!text) throw new Error('The bench is empty: give the whole svg of one tile.')
+      const image = patternImage(text)
+      const box = /\bviewBox\s*=\s*["']([^"']+)["']/i
+        .exec(text)![1]!
+        .trim()
+        .split(/[\s,]+/)
+        .map(Number)
+      const ratio = box[3]! / box[2]!
+      let tile: P2 = old?.size ?? [0.5, 0.5 * ratio]
+      if (Array.isArray(size) && typeof size[0] === 'number' && size[0] > 0) {
+        tile = [size[0], typeof size[1] === 'number' && size[1] > 0 ? size[1] : size[0] * ratio]
+      }
+      if (!(tile[0] >= 0.01 && tile[0] <= 100 && tile[1] >= 0.01 && tile[1] <= 100)) {
+        throw new Error('size: one tile is 0.01 to 100 metres wide and high')
+      }
+      const material: PhotoMaterial = { image, size: tile }
+      const shine = typeof roughness === 'number' ? roughness : old?.roughness
+      if (typeof shine === 'number') material.roughness = Math.min(1, Math.max(0, shine))
+      store.commit(withPattern(store.house, material), typeof label === 'string' && label ? label : 'draw')
+      if (typeof name === 'string' && name.trim()) onName?.(name.trim())
+      options.onIdeas?.(ideasIn(next))
+
+      const lines = [
+        `Done. One tile is ${cm(tile[0])} × ${cm(tile[1])} cm. Colors: ${colorLines(text)}.`,
+        ...(svgColors(text).some((g) => !g.names.length)
+          ? ['Give every color a name with data-name on its group, so the person can change it themselves.']
+          : []),
+        'Look at the picture: does it join without seams at the edges, are the proportions right?',
+      ]
+      const picture = await view.capture()
+      const content: Content[] = [{ type: 'text', text: lines.join('\n') }]
+      const image64 = picture && imageOf(picture)
+      if (image64) content.push(image64)
+      return content
+    },
+  }
+}

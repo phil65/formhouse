@@ -1,0 +1,64 @@
+/** Runs what an agent writes: JavaScript that reaches nothing but the functions it is given. */
+import { Host, Runtime } from 'psychoscript'
+
+/** A program that takes longer has a loop that doesn't end. */
+const TIMEOUT = 4000
+const MAX_RESULT = 24_000
+
+export type Bag = Record<string, unknown>
+export type Content = { type: 'text'; text: string } | { type: 'image'; mimeType: string; data: string }
+
+/** A function the agent may call, as MCP describes it. The handler throws when the call fails: the agent reads why. */
+export interface Tool {
+  name: string
+  description: string
+  /** JSON Schema of the arguments. */
+  inputSchema: Record<string, unknown>
+  handler(args: Record<string, unknown>): string | Content[] | Promise<string | Content[]>
+}
+
+/** For the schema of a tool. Comes first: so it is there while the rest is still being written. */
+export const LABEL = {
+  type: 'string',
+  description:
+    "what this call does, in a few plain words in the person's language; they see it while it runs, and a change has this name in the undo list",
+}
+/** For the schema of a tool: agents without suggestions of their own give them along with a change. */
+export const NEXT = {
+  type: 'array',
+  items: { type: 'string' },
+  description:
+    'with the last program for a wish: 2 or 3 short things the person might wish for next, in their words and language; they become buttons',
+}
+export const ideasIn = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((text): text is string => typeof text === 'string' && text.length < 120) : []
+
+export const isBag = (value: unknown): value is Bag =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+/** An error the program can catch, and else the agent reads. */
+export const fail = (message: string) => Host.fail('Refused', message)
+
+/** Throws, with the line, when the program fails: whoever calls has changed nothing yet. */
+export async function runProgram(
+  code: string,
+  globals: () => Runtime.Globals,
+): Promise<{ value: unknown; logs: string[] }> {
+  const runtime = Runtime.make({
+    limits: { timeoutMs: TIMEOUT, maxOutputBytes: MAX_RESULT },
+    translate: { functions: 'drop', promises: 'await' },
+    globals,
+  })
+  const result = await runtime.execute(code)
+  const logs = result.logs?.length ? ['Log:', ...result.logs] : []
+  if (result.ok) return { value: result.value, logs }
+  const { message, location } = result.error
+  const text = message.replace(/\n\s+at .*$/gm, '').replace(/^Error: /, '')
+  const where = location ? ` (line ${location.line})` : ''
+  throw new Error([`Nothing was changed. The program stopped${where}: ${text}`, ...logs].join('\n'))
+}
+
+/** A data URL as MCP content. */
+export function imageOf(url: string): Content | undefined {
+  const parts = /^data:(image\/[\w.+-]+);base64,(.+)$/s.exec(url)
+  return parts ? { type: 'image', mimeType: parts[1]!, data: parts[2]! } : undefined
+}

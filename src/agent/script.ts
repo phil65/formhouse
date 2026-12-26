@@ -1,0 +1,694 @@
+import { Host } from 'psychoscript'
+import { objectSize } from '../house/catalog.js'
+import { applyOps, brief } from '../house/edit.js'
+import { entries, type Found, find, unknownId } from '../house/find.js'
+import { frontOf, lowerEdge, openingRooms, outerSide, placementWarnings, roomArea } from '../house/place.js'
+import {
+  bounds,
+  floorElevation,
+  pointInPolygon,
+  roomAt,
+  sideOf,
+  wallDirection,
+  wallLength,
+  wallPoint,
+} from '../house/plan.js'
+import { isOutlet, lineLength, withoutCable } from '../house/lines.js'
+import { lengthOf } from '../house/motion.js'
+import { powerOf } from '../house/power.js'
+import {
+  type House,
+  type HouseObject,
+  LINE_TYPES,
+  type P2,
+  type PhotoMaterial,
+  type Rect,
+  type Side,
+  type View,
+} from '../house/schema.js'
+import { stairsToNowhere } from '../house/stairs.js'
+import type { HouseStore } from '../house/store.js'
+import { bringOwn, isPattern, ownOf, patternImage, svgOf } from '../house/pattern.js'
+import { surfaceWarnings, validateHouse } from '../house/validate.js'
+import { type Bag, type Content, fail, ideasIn, imageOf, isBag, LABEL, NEXT, runProgram, type Tool } from './program.js'
+import { asTold, describeHouse, facing, furnitureLines, patternLines, powerText } from './text.js'
+import { movesGuide, report, type Try, tryOut, withTrack } from './moves.js'
+import type { ToolOptions, ViewControl, ViewTarget } from './tools.js'
+
+const MAX_PICTURES = 4
+/** Of the ways that were tried in one program the person sees this many. */
+const MAX_TRIES = 4
+const SIDES = ['north', 'east', 'south', 'west']
+
+const round = (value: number) => Math.round(value * 100) / 100 + 0
+
+// ---------------------------------------------------------------- things as a program sees them
+
+const edges = ([west, south, east, north]: Rect) => ({
+  west: round(west),
+  south: round(south),
+  east: round(east),
+  north: round(north),
+})
+
+function objectBounds(object: HouseObject): Rect {
+  const [w, d] = objectSize(object)
+  const [fx, fy] = frontOf(object.rotation).map(Math.abs) as P2
+  const [x, y] = object.position
+  const [dx, dy] = [(fy * w + fx * d) / 2, (fx * w + fy * d) / 2]
+  return [x - dx, y - dy, x + dx, y + dy]
+}
+
+/** A thing with what follows from it: where it ends, what room it is in, what it joins. */
+export function thing(house: House, found: Found): Bag {
+  const { kind, id } = found
+  switch (kind) {
+    case 'object': {
+      const { item } = found
+      const floor = house.floors.find((f) => f.id === item.floor)
+      const size = objectSize(item)
+      const lift = lowerEdge(house, item)
+      const { recipe: _, ...plain } = item
+      return {
+        ...plain,
+        kind,
+        floor: item.floor ?? null,
+        room: (floor && roomAt(floor, item.position)?.id) ?? null,
+        x: item.position[0],
+        y: item.position[1],
+        ...edges(objectBounds(item)),
+        size: size.map(round),
+        faces: facing(item.rotation),
+        lift,
+        top: round(lift + size[2]),
+      }
+    }
+    case 'opening': {
+      const { item, wall, floor } = found
+      const ends = [wallPoint(wall, item.at - item.width / 2), wallPoint(wall, item.at + item.width / 2)]
+      const [x, y] = wallPoint(wall, item.at)
+      const rooms = openingRooms(floor, wall, item).map((room) => room?.id ?? 'outside')
+      return { ...item, kind, wall: wall.id, floor: floor.id, rooms, x: round(x), y: round(y), ...edges(bounds(ends)) }
+    }
+    case 'room': {
+      const { item, floor } = found
+      const box = bounds(item.outline)
+      const objects = house.objects.filter((o) => o.floor === floor.id && pointInPolygon(o.position, item.outline))
+      return {
+        ...item,
+        kind,
+        surface: item.floor,
+        floor: floor.id,
+        x: round((box[0] + box[2]) / 2),
+        y: round((box[1] + box[3]) / 2),
+        ...edges(box),
+        area: round(roomArea(house, floor, item)),
+        objects: objects.map((o) => o.id),
+      }
+    }
+    case 'wall': {
+      const { item, floor } = found
+      const [dx, dy] = wallDirection(item)
+      const left = outerSide(floor, item)
+      return {
+        ...item,
+        kind,
+        floor: floor.id,
+        length: round(wallLength(item)),
+        side: item.exterior ? sideOf([-dy * left, dx * left]) : null,
+        ...edges(bounds([item.from, item.to])),
+        openings: item.openings.map((o) => o.id),
+      }
+    }
+    case 'zone': {
+      const box = bounds(found.item.outline)
+      const [x, y] = [round((box[0] + box[2]) / 2), round((box[1] + box[3]) / 2)]
+      return { ...found.item, kind, x, y, ...edges(box) }
+    }
+    case 'floor': {
+      const { item } = found
+      return {
+        id,
+        kind,
+        name: item.name,
+        height: item.height,
+        elevation: round(floorElevation(house, id)),
+        rooms: item.rooms.map((r) => r.id),
+        walls: item.walls.map((w) => w.id),
+      }
+    }
+    case 'line':
+      return { ...found.item, kind, length: round(lineLength(found.item.path)) }
+    case 'circuit': {
+      const group = powerOf(house).circuits.find((one) => one.circuit!.id === id)!
+      const { outlets, devices, load, feed, length, troubles } = group
+      return { ...found.item, kind, outlets, devices, load, feed, length, troubles }
+    }
+    case 'house':
+      return { id, kind, name: found.item.name, building: found.item.building }
+    default:
+      return { ...found.item, kind, id }
+  }
+}
+
+const LISTS = {
+  objects: 'object',
+  rooms: 'room',
+  walls: 'wall',
+  openings: 'opening',
+  zones: 'zone',
+  floors: 'floor',
+  roofs: 'roof',
+  lines: 'line',
+  circuits: 'circuit',
+} as const
+
+// ---------------------------------------------------------------- what the person sees of a change
+
+/** The view that shows what was changed: the thing itself, its room, or its side of the house. */
+export function viewOfChanges(house: House, ids: string[]): ViewTarget | undefined {
+  const found = ids.map((id) => find(house, id)).filter((f) => f !== undefined && f.kind !== 'circuit') as Found[]
+  if (!found.length) return undefined
+  const views = new Set<View>(found.map(viewOf))
+  // In the walls nobody sees them otherwise.
+  const inWalls = found.filter((f) => f.kind === 'line' || (f.kind === 'object' && isOutlet(f.item.type)))
+  // Power for the whole house is on every floor: the one with most of it, where its cables begin.
+  if ((views.size > 1 || found.length > 24) && inWalls.length * 2 >= found.length)
+    return { view: mostOften(inWalls.map(viewOf)), lines: true }
+  if (views.size > 1) return undefined
+  const [view] = views as unknown as [View]
+  const shown = found.filter((f) => !['scene', 'house', 'floor', 'roof', 'roofItem', 'zone', 'wall'].includes(f.kind))
+  if (shown.length !== found.length || shown.length > 24) return { view }
+  if (view !== 'outside') {
+    const rooms = new Set(
+      shown.map((f) => (f.kind === 'object' ? thing(house, f).room : f.kind === 'room' ? f.id : null)),
+    )
+    const [room] = rooms
+    if (shown.length > 1 && rooms.size === 1 && room) return { view, focus: String(room) }
+  }
+  const [first, ...rest] = shown
+  if (inWalls.length) return { view, lines: true, ...(shown.length < 3 && { focus: first!.id }) }
+  const from = first!.kind === 'opening' && view === 'outside' ? outsideOf(first as never) : undefined
+  return {
+    view,
+    ...(from && { from }),
+    focus: first!.id,
+    ...(rest.length && { around: rest.map((f) => f.id) }),
+  }
+}
+
+function mostOften<T>(values: T[]): T {
+  const count = new Map<T, number>()
+  for (const value of values) count.set(value, (count.get(value) ?? 0) + 1)
+  return [...count].reduce((best, one) => (one[1] > best[1] ? one : best))[0]
+}
+
+const whereabouts = (o: HouseObject | undefined) =>
+  o && JSON.stringify([o.floor, o.position, o.rotation, o.size, o.lift, o.type, o.parts])
+
+/** What is different, one line per thing: for the agent, when the person has changed something itself. */
+export function differences(before: House, after: House): string[] {
+  if (before === after) return []
+  const old = new Map(entries(before).map((e) => [e.id, e]))
+  const lines: string[] = []
+  for (const entry of entries(after)) {
+    const was = old.get(entry.id)
+    old.delete(entry.id)
+    // The parts of these have entries of their own.
+    if (['house', 'floor', 'wall', 'roof', 'scene'].includes(entry.kind) && entry.kind !== 'scene') continue
+    if (was && JSON.stringify(was.item) === JSON.stringify(entry.item)) continue
+    lines.push(`${was ? 'changed' : 'new'}: ${describeThing(after, entry)}`)
+  }
+  for (const id of old.keys()) lines.push(`gone: ${id}`)
+  return lines
+}
+
+/** The same, short enough to go along with a message: what is left out is said. */
+export function newsFor(before: House, after: House, most = 12): string[] {
+  const lines = differences(before, after)
+  if (lines.length <= most + 1) return lines
+  return [...lines.slice(0, most), `... and ${lines.length - most} more: read the house again`]
+}
+
+function describeThing(house: House, entry: Found): string {
+  if (entry.kind === 'scene') {
+    const { time, season, snowfall } = entry.item
+    return `scene ${time}, ${season}${snowfall ? ', snow falling' : ''}`
+  }
+  return ['object', 'line', 'circuit'].includes(entry.kind)
+    ? describeHouse(house, entry.id).split('\n')[0]!
+    : `${entry.kind} ${entry.id}`
+}
+
+// ---------------------------------------------------------------- the tool
+
+/** One tool instead of many: a program reads, changes and looks at the house in a single call. */
+export function runTool(store: HouseStore, view: ViewControl, options: ToolOptions = {}): Tool {
+  const { furniture, active = () => true, wish = () => 0, examples } = options
+  /** What was changed for the wish the agent is at, in one or more programs. */
+  let touched = new Set<string>()
+  let current = wish()
+  const known = options.materials && Object.keys(options.materials)
+
+  return {
+    name: 'run',
+    description:
+      'Runs a short JavaScript program that reads and changes the house; the functions are in your instructions. ' +
+      'All changes of a program are one step to undo; if it fails, nothing is changed. After changes you get what looks wrong and a picture, and the person sees them.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        label: LABEL,
+        code: { type: 'string', description: 'the body of a function; `return` what you want to know' },
+        next: NEXT,
+      },
+      required: ['label', 'code'],
+    },
+    async handler({ code, label, next }) {
+      if (!active()) {
+        throw new Error(
+          'Nothing was done: the person has opened another house, and this chat belongs to the one before. Stop here.',
+        )
+      }
+      const before = store.house
+      let draft = before
+      const changed = new Set<string>()
+      /** Patterns drawn or changed: materials, which have no ids of their own. */
+      const patterned = new Set<string>()
+      const hints = new Set<string>()
+      const pictures: ViewTarget[] = []
+      let shown: ViewTarget | undefined
+      /** The ways things were carried in this program, the one that is being put together last. */
+      const tries: Try[] = []
+
+      /** Refusals reach the program as errors it can catch, with the line they came from. */
+      const guard = <T>(work: () => T): T => {
+        try {
+          return work()
+        } catch (error) {
+          throw error instanceof Error ? fail(error.message) : error
+        }
+      }
+      const edit = (ops: unknown): string[] =>
+        guard(() => {
+          const result = applyOps(draft, ops, (type) => furniture?.find(type), { fromFloor: true })
+          draft = result.house
+          for (const id of result.changed) changed.add(id)
+          return result.changed
+        })
+      const must = (id: unknown, ...kinds: Found['kind'][]) => {
+        const found = find(draft, String(isBag(id) ? id.id : id), ...kinds)
+        if (!found) throw fail(unknownId(draft, isBag(id) ? id.id : id, ...kinds))
+        return found
+      }
+      const idsOf = (ids: unknown) => (Array.isArray(ids) ? ids : [ids]).map((id) => must(id).id)
+      const target = (value: unknown): ViewTarget => {
+        if (value === undefined || value === null) return {}
+        const wanted = isBag(value) ? value : { focus: value }
+        const result: ViewTarget = {}
+        for (const key of Object.keys(wanted)) {
+          if (!['focus', 'from', 'view', 'eyes', 'alone', 'mode', 'lines'].includes(key)) {
+            throw fail(`look and show take focus, from, view, eyes, alone and lines, not "${key}"`)
+          }
+        }
+        if (wanted.from !== undefined) {
+          if (![...SIDES, 'above'].includes(String(wanted.from))) {
+            throw fail(`from must be north, east, south, west or above; to look from a thing use {eyes: id, focus: id}`)
+          }
+          result.from = wanted.from as Side | 'above'
+        }
+        if (wanted.mode !== undefined) {
+          const modes = ['free', 'dollhouse', 'plan', 'walk'] as const
+          const mode = modes.find((m) => m === wanted.mode)
+          if (!mode) throw fail(`mode must be one of ${modes.join(', ')}`)
+          result.mode = mode
+        }
+        if (typeof wanted.lines === 'boolean') result.lines = wanted.lines
+        if (wanted.view !== undefined)
+          result.view = wanted.view === 'outside' ? 'outside' : must(wanted.view, 'floor').id
+        if (wanted.eyes !== undefined) result.eyes = must(wanted.eyes, 'object', 'opening', 'room', 'zone').id
+        const list = (wanted.focus === undefined ? [] : [wanted.focus].flat()).flatMap((id) => {
+          const found = must(id)
+          if (found.kind !== 'circuit') return [found]
+          // A fuse is seen by what hangs on it.
+          const { outlets } = powerOf(draft).circuits.find((one) => one.circuit!.id === found.id)!
+          if (!outlets.length) throw fail(`nothing hangs on the circuit ${found.id} yet`)
+          result.lines ??= true
+          return outlets.map((one) => must(one))
+        })
+        const [first, ...rest] = list
+        if (first?.kind === 'floor') result.view ??= first.id
+        else if (first && first.kind !== 'house' && first.kind !== 'scene') {
+          result.focus = first.id
+          if (rest.length) result.around = rest.map((f) => f.id)
+          // Things in a room show only on their floor, whatever view was asked for.
+          if (!result.eyes) {
+            if (first.kind === 'line') result.lines ??= true
+            if (first.kind === 'object' || first.kind === 'room' || first.kind === 'line') result.view = viewOf(first)
+            result.view ??= viewOf(first)
+          }
+          if (first.kind === 'opening' && result.view === 'outside') result.from ??= outsideOf(first)
+        }
+        if (wanted.alone === true) {
+          if (first?.kind !== 'object') throw fail('alone: only an object can be shown alone')
+          return { focus: first.id, alone: true, view: viewOf(first) }
+        }
+        if (!result.view && !result.from && !result.focus && !result.eyes) return result
+        if (!result.eyes) result.view ??= view.current().view ?? 'outside'
+        return result
+      }
+      const warnings = (ids: string[]) => {
+        const old = new Set(
+          placementWarnings(
+            before,
+            before.objects.map((o) => o.id),
+          ),
+        )
+        // Also what a moved wall or door does to things nobody touched.
+        const all = placementWarnings(
+          draft,
+          draft.objects.map((o) => o.id),
+        ).filter((text) => !old.has(text))
+        return [
+          ...new Set([
+            ...placementWarnings(draft, ids),
+            ...all,
+            ...stairsToNowhere(before, draft),
+            ...(known ? surfaceWarnings(draft, known, ids) : []),
+          ]),
+        ]
+      }
+      const asOp = (type: unknown, fields: unknown, to: unknown) => {
+        const item: Bag = { ...(isBag(fields) ? fields : {}) }
+        if (!['wall', 'room', 'zone', 'floor', 'circuit'].includes(String(type))) item.type = type
+        else item.kind = type
+        // `at` is where an opening is on its wall; for everything else people mean the position.
+        if (Array.isArray(item.at)) {
+          item.position = item.at
+          delete item.at
+        }
+        const list = {
+          gable: 'roofs',
+          hip: 'roofs',
+          shed: 'roofs',
+          flat: 'roofs',
+          zone: 'zones',
+          floor: 'floors',
+          circuit: 'circuits',
+        }
+        const line = (LINE_TYPES as readonly unknown[]).includes(type)
+        const goal = to ?? (line ? 'lines' : list[type as keyof typeof list])
+        return { op: 'add', ...(goal !== undefined && { to: isBag(goal) ? goal.id : goal }), item }
+      }
+
+      const lists = Object.fromEntries(
+        Object.entries(LISTS).map(([name, kind]) => [
+          name,
+          Host.getter(() => entries(draft).flatMap((e) => (e.kind === kind ? [thing(draft, e)] : []))),
+        ]),
+      )
+      const { value, logs } = await runProgram(String(code ?? ''), () => ({
+        house: {
+          ...lists,
+          get: Host.fn(([id]) => thing(draft, must(id))),
+          text: Host.fn(([part]) =>
+            guard(() =>
+              part === 'furniture'
+                ? [...furnitureLines(furniture?.list() ?? []), ...patternLines(options.patterns?.list() ?? [])].join(
+                    '\n',
+                  )
+                : describeHouse(
+                    draft,
+                    part === undefined || part === null ? undefined : String(isBag(part) ? part.id : part),
+                  ),
+            ),
+          ),
+        },
+        set: Host.fn(([ids, fields]) => {
+          if (!isBag(fields)) throw fail('set(id, fields): the fields to change are missing')
+          const { at, ...rest } = fields
+          const list = idsOf(ids)
+          edit(
+            list.map((id) => ({
+              op: 'set',
+              id,
+              item: Array.isArray(at) ? { ...rest, position: at } : fields,
+            })),
+          )
+        }),
+        add: Host.fn(([type, fields, to]) => {
+          if (typeof type !== 'string') throw fail('add(type, fields, to): the type is missing')
+          return edit([asOp(type, fields, to)])[0]
+        }),
+        power: Host.fn(() => powerText(draft)),
+        move: Host.fn(([id, stations, options]) =>
+          guard(() => {
+            if (id === undefined) return movesGuide(examples)
+            const thing = must(id, 'object').id
+            const last = tries.at(-1)?.motion
+            const again = last?.tracks.findIndex((track) => track.id === thing) ?? -1
+            // The same thing again is another try; what was carried before it stays.
+            const kept = again < 0 ? last : { ...last!, tracks: last!.tracks.slice(0, again) }
+            const before = kept?.tracks.length ? kept : undefined
+            const start = before ? lengthOf(before) + 0.6 : 0
+            const tried = tryOut(draft, withTrack(draft, before, thing, stations, start, options))
+            // Further things of the same way are no other try.
+            if (last && again < 0) tries.pop()
+            tries.push(tried)
+            if (tries.length > MAX_TRIES) tries.shift()
+            return report(draft, tried, tried.motion.tracks.length - 1)
+          }),
+        ),
+        remove: Host.fn(([ids]) => void edit(idsOf(ids).map((id) => ({ op: 'remove', id })))),
+        pattern: Host.fn(([name, fields]) =>
+          guard(() => {
+            if (typeof name !== 'string' || !/^[a-z0-9][a-z0-9-]*$/i.test(name)) {
+              throw new Error('pattern(name, {svg, size}): the name is letters, digits and "-"')
+            }
+            const old = draft.materials[name]
+            // One of the person's own patterns comes into this house
+            const own = options.patterns?.find(name)
+            if (isBag(fields) && fields.own === true) {
+              if (!own) throw new Error(`They have no pattern "${name}"; house.text("furniture") lists them`)
+              const brought = bringOwn(draft, own)
+              draft = brought.house
+              patterned.add(brought.name)
+              return brought.name
+            }
+            if (own && !old && fields === undefined) {
+              draft = bringOwn(draft, own).house
+              patterned.add(own.id)
+              return svgOf(own.material.image)
+            }
+            if (own && old && own.id === name && !ownOf(draft, name, [own])?.now) {
+              hints.add(
+                `"${name}" is an earlier look of their pattern "${own.name}" in this house. As it looks now: pattern("${name}", {own: true}) brings it and gives its name here.`,
+              )
+            }
+            if (old && !isPattern(old.image)) {
+              throw new Error(`"${name}" is a photo of the real house: give the pattern another name`)
+            }
+            if (fields === undefined) {
+              if (!old) throw new Error(`There is no pattern "${name}"`)
+              return svgOf(old.image)
+            }
+            const materials = { ...draft.materials }
+            if (fields === null) delete materials[name]
+            else {
+              if (!isBag(fields) || typeof fields.svg !== 'string') {
+                throw new Error('pattern(name, {svg, size: [width, height] in metres, roughness}): the svg is missing')
+              }
+              const { svg, size = old?.size ?? [1, 1], roughness = old?.roughness } = fields
+              const material: PhotoMaterial = { image: patternImage(svg), size: size as P2 }
+              if (typeof roughness === 'number') material.roughness = roughness
+              materials[name] = material
+            }
+            const next = { ...draft, materials }
+            const problem = validateHouse(next).find((text) => text.startsWith(`material "${name}"`))
+            if (problem) throw new Error(problem)
+            draft = next
+            patterned.add(name)
+          }),
+        ),
+        edit: Host.fn(([ops]) => edit(ops)),
+        check: Host.fn(([what, fields]) =>
+          guard(() => {
+            const own = isBag(what) || find(draft, String(what), 'object')
+            if (own && !Object.keys(isBag(fields) ? fields : {}).length) return placementWarnings(draft, idsOf(what))
+            const op = own
+              ? {
+                  op: 'set',
+                  id: must(what, 'object').id,
+                  item: Array.isArray((fields as Bag)?.at)
+                    ? { ...(fields as Bag), position: (fields as Bag).at, at: undefined }
+                    : fields,
+                }
+              : asOp(what, fields, undefined)
+            const { house, changed: ids } = applyOps(draft, [op], (type) => furniture?.find(type), {
+              fromFloor: true,
+            })
+            return placementWarnings(house, ids)
+          }),
+        ),
+        problems: Host.fn(([id]) => (id === undefined ? warnings([...changed]) : placementWarnings(draft, idsOf(id)))),
+        look: Host.fn(([value]) => {
+          if (pictures.length >= MAX_PICTURES) throw fail(`at most ${MAX_PICTURES} pictures in one program`)
+          pictures.push(target(value))
+        }),
+        show: Host.fn(([value]) => {
+          const given = target(value)
+          shown = given.view || given.eyes ? given : { ...view.current(), ...given }
+        }),
+      }))
+      if (!active()) throw new Error('Nothing was done: the person has opened another house. Stop here.')
+      if (store.house !== before)
+        throw new Error('Nothing was changed: the person changed the house just now. Run it again.')
+
+      options.onIdeas?.(ideasIn(next))
+      const lines: string[] = []
+      const ids = [...changed].filter((id) => find(draft, id))
+      if (changed.size || patterned.size) {
+        const summary = [
+          ...summarize(before, draft, [...changed]),
+          ...[...patterned].map((name) => `pattern "${name}" ${draft.materials[name] ? 'drawn' : 'gone'}`),
+        ]
+        const problems = warnings(ids)
+        store.commit(draft, typeof label === 'string' && label ? label : summary.join('; '))
+        lines.push(summary.length ? 'Done.' : 'Everything is as it was.', ...shorten(summary))
+        if (problems.length) lines.push('Check these:', ...problems.slice(0, 8).map((w) => `- ${w}`))
+        // The last correction is mostly something small; they want to see the whole.
+        if (current !== wish()) [touched, current] = [new Set(), wish()]
+        for (const id of ids) touched.add(id)
+        // Only a hint: whoever wants a socket somewhere, or records those there are, needs no cable.
+        const bare = withoutCable(draft, touched)
+        if (bare.length)
+          hints.add(
+            `No cable goes to ${bare.slice(0, 12).join(', ')}${bare.length > 12 ? ` and ${bare.length - 12} more` : ''}. If the person wants power laid, add("power", {stops}) from the fusebox to each; else leave it.`,
+          )
+        const own =
+          viewOfChanges(
+            draft,
+            [...touched].filter((id) => find(draft, id)),
+          ) ?? viewOfChanges(draft, ids)
+        // Other places than before are worth a look; a new color isn't.
+        const old = new Map(before.objects.map((o) => [o.id, o]))
+        const moved = ids.filter((id) => {
+          const object = draft.objects.find((o) => o.id === id)
+          return object
+            ? whereabouts(object) !== whereabouts(old.get(id))
+            : find(draft, id)!.kind !== 'scene' && !colorOnly(before, draft, id)
+        })
+        if (!pictures.length && moved.length) {
+          pictures.push(viewOfChanges(draft, moved) ?? { view: 'outside' })
+          const designed = moved.find((id) => draft.objects.some((o) => o.id === id && o.type === 'custom'))
+          if (designed) pictures.push({ focus: designed, alone: true })
+        }
+        const now = view.current()
+        // They are looking there already: no need to move their view for a color.
+        if (!shown && own && (moved.length || own.view !== (now.view ?? 'outside'))) shown = own
+      }
+      if (shown) {
+        view.show(shown)
+        lines.push(`The person now sees: ${describeTarget(shown)}`)
+      }
+      if (tries.length) {
+        // The house may have changed after it, in the same program.
+        const played = tries.flatMap(({ motion }) =>
+          motion.tracks.every(({ id }) => draft.objects.some((o) => o.id === id)) ? [tryOut(draft, motion)] : [],
+        )
+        const last = played.at(-1)
+        if (last) {
+          options.onMoves?.(played, wish())
+          const fits = !last.findings.some((one) => !one.tight)
+          lines.push(
+            `The person now sees the way of ${last.motion.tracks.map((track) => track.id).join(', ')}, and that it ${fits ? 'gets through' : 'gets stuck'}.`,
+          )
+          // Whoever returns nothing hears it all the same.
+          if (value === undefined || value === null)
+            lines.push(...last.motion.tracks.map((_, i) => report(draft, last, i).text))
+        }
+      }
+      if (value !== undefined && value !== null) {
+        lines.push(typeof value === 'string' ? value : JSON.stringify(value))
+      }
+      lines.push(...hints, ...logs)
+      const content: Content[] = [{ type: 'text', text: lines.join('\n') || 'Done; nothing was changed or returned.' }]
+      for (const picture of pictures) {
+        const image = imageOf(await view.capture(picture).catch(() => ''))
+        if (!image) {
+          content.push({ type: 'text', text: 'A picture could not be taken; go by the numbers.' })
+          continue
+        }
+        content.push({
+          type: 'text',
+          text: `Picture: ${picture.alone ? `${picture.focus} alone, front and back` : picture.eyes ? `from ${picture.eyes}${picture.focus ? ` to ${picture.focus}` : ''}` : picture.view ? describeTarget(picture) : 'what the person sees'}`,
+        })
+        content.push(image)
+      }
+      return content
+    },
+  }
+}
+
+/** What is different in the end, one line per thing, however often a program changed it on the way. */
+function summarize(before: House, after: House, ids: string[]): string[] {
+  return ids.flatMap((id) => {
+    const [a, b] = [find(before, id), find(after, id)]
+    if (!b) return a ? [`removed ${id}`] : []
+    const item = (b.kind === 'object' ? asTold(after, b.item) : b.item) as unknown as Bag
+    if (!a) {
+      const where = item.position ? ` at ${brief(item.position)}` : ''
+      const faces = b.kind === 'object' ? ` facing ${facing(b.item.rotation)}` : ''
+      return [
+        `added ${typeof item.type === 'string' && item.type !== id ? `${item.type} ` : ''}"${id}"${where}${faces}`,
+      ]
+    }
+    const old = (a.kind === 'object' ? asTold(before, a.item) : a.item) as unknown as Bag
+    const fields = [...new Set([...Object.keys(old), ...Object.keys(item)])]
+      .filter((key) => JSON.stringify(old[key]) !== JSON.stringify(item[key]))
+      .map((key) =>
+        key === 'rotation' && b.kind === 'object'
+          ? `now facing ${facing(b.item.rotation)}`
+          : `${key} ${brief(old[key])} -> ${brief(item[key])}`,
+      )
+    return fields.length ? [`changed ${id}: ${fields.join(', ')}`] : []
+  })
+}
+
+const shorten = (lines: string[]) =>
+  (lines.length > 14 ? [...lines.slice(0, 12), `... and ${lines.length - 12} more`] : lines).map((line) => `- ${line}`)
+
+/** Nothing but colors, materials or the name of a room, wall or opening changed. */
+function colorOnly(before: House, after: House, id: string): boolean {
+  const [a, b] = [find(before, id), find(after, id)]
+  if (!a || !b || a.kind !== b.kind) return false
+  const looks = ['surface', 'accent', 'walls', 'name', 'note', 'shutters', ...(a.kind === 'room' ? ['floor'] : [])]
+  const rest = (item: object) => JSON.stringify(Object.entries(item).filter(([key]) => !looks.includes(key)))
+  return rest(a.item) === rest(b.item)
+}
+
+// ---------------------------------------------------------------- where to look
+
+function describeTarget({ view, from, focus, lines }: ViewTarget): string {
+  return [view ?? 'outside', from && `from ${from}`, focus && `at ${focus}`, lines && 'with the cables in the walls']
+    .filter(Boolean)
+    .join(', ')
+}
+
+/** The view that shows a thing best. */
+function viewOf(found: Found): View {
+  if (found.kind === 'line') return found.item.floor
+  if (found.kind === 'object') return found.item.floor ?? 'outside'
+  if (found.kind === 'room') return found.floor.id
+  if (found.kind === 'wall') return found.item.exterior ? 'outside' : found.floor.id
+  if (found.kind === 'opening') return found.wall.exterior ? 'outside' : found.floor.id
+  return 'outside'
+}
+
+/** The side from which an outer opening is seen. */
+function outsideOf({ item, wall, floor }: Extract<Found, { kind: 'opening' }>): Side | undefined {
+  const [left, right] = openingRooms(floor, wall, item)
+  const [dx, dy] = wallDirection(wall)
+  if (left && right) return undefined
+  return sideOf(left ? [dy, -dx] : [-dy, dx])
+}

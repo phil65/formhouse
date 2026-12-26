@@ -1,0 +1,389 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- tool results have no fixed type */
+import { expect, test } from 'bun:test'
+import { adjusted, type Angle } from '../src/agent/carpentry'
+import { designTool } from '../src/agent/design'
+import * as THREE from 'three'
+import example from './house.json'
+import { MaterialLibrary } from '../src/build/materials'
+import { buildObject } from '../src/build/objects'
+import { objectSize, partBoxes, partsSize, topOf } from '../src/house/catalog'
+import { applyOps } from '../src/house/edit'
+import { Furniture, type Piece, pieceOf } from '../src/house/furniture'
+import { patternImage } from '../src/house/pattern'
+import type { House, HouseObject, Part } from '../src/house/schema'
+import { HouseStore } from '../src/house/store'
+import { validateHouse } from '../src/house/validate'
+import { bench, designProblems, forBench, layOnBench, named, onBench, rebuilt } from '../src/house/workshop'
+import { Memory } from './memory'
+
+function setup(active = () => true) {
+  const furniture = new Furniture(new Memory())
+  const store = new HouseStore({ original: bench() })
+  const taken: [Angle[], string[] | undefined][] = []
+  const shown: unknown[] = []
+  const names: string[] = []
+  const ideas: string[][] = []
+  const tool = designTool(
+    store,
+    {
+      capture: (angles, parts) => {
+        taken.push([angles, parts])
+        return Promise.resolve('data:image/png;base64,AAAA')
+      },
+      show: (...args) => void shown.push(args),
+    },
+    { furniture, active, materials: { wood: '' }, onName: (n) => names.push(n), onIdeas: (list) => ideas.push(list) },
+  )
+  const run = async (code: string, more = {}) => {
+    const content = (await tool.handler({ code, ...more })) as any[]
+    return { text: content[0].text as string, pictures: content.filter((c) => c.type === 'image').length }
+  }
+  const parts = () => onBench(store.house)?.parts ?? []
+  return { store, furniture, taken, shown, names, ideas, run, parts }
+}
+
+const STOOL = `
+  const W = "wood:#8a5a3c", h = 0.45
+  part("seat", {shape: "box", size: [0.4, 0.3, 0.035], at: [0, 0, h - 0.035], round: 0.01, surface: W})
+  part("leg", {shape: "tube", path: [[0.12, -0.1, h - 0.03], [0.17, -0.14, 0]], thick: 0.035, top: 0.75, mirror: "xy", surface: W})
+  piece({name: "Hocker"})`
+
+test('a bench is a house like others, only empty', () => {
+  expect(validateHouse(bench())).toEqual([])
+  expect(onBench(bench())).toBeUndefined()
+})
+
+test('a program builds a piece out of named parts', async () => {
+  const { store, taken, names, ideas, run, parts } = setup()
+  const { text, pictures } = await run(STOOL, { label: 'Hocker', next: ['Mit Kissen', 7] })
+  expect(text).toBe('Done: 2 parts, 0.4 wide, 0.315 deep, 0.45 high.\nIt is called "Hocker" now.')
+  expect(pictures).toBe(1)
+  expect(taken).toEqual([[['angle', 'front', 'left', 'back'], undefined]])
+  expect(names).toEqual(['Hocker'])
+  expect(ideas).toEqual([['Mit Kissen']])
+  expect(parts().map((p) => p.name)).toEqual(['seat', 'leg'])
+  expect(store.history).toEqual(['Hocker'])
+  expect(validateHouse(store.house)).toEqual([])
+
+  // Only what is said changes; null takes a field away.
+  await run(
+    'part("seat", {surface: "red", round: null}); move("*", [0, 0, 0]); part("cushion", {shape: "cushion", size: [0.36, 0.26, 0.06], at: [0, 0, box("seat").top - 0.005], surface: "#a33"})',
+  )
+  expect(parts()[0]).toEqual({ name: 'seat', shape: 'box', size: [0.4, 0.3, 0.035], at: [0, 0, 0.415], surface: 'red' })
+  expect(parts()[2]!.at).toEqual([0, 0, 0.445])
+  await run('remove("c*")')
+  expect(parts()).toHaveLength(2)
+  store.undo()
+  expect(parts()).toHaveLength(3)
+  expect((await run('return parts().map((p) => [p.name, p.top])')).text).toBe(
+    '[["seat",0.45],["leg",0.423],["cushion",0.505]]',
+  )
+})
+
+test('what goes wrong names the line and the part, and nothing is changed', async () => {
+  const { store, run } = setup()
+  await run(STOOL)
+  const { house } = store
+  const why = (code: string) => run(code).then(String, (error: Error) => error.message)
+  expect(await why('part("a", {shape: "tube", surface: "red"})')).toContain(
+    '(line 1): part "a": shape "tube" needs path',
+  )
+  expect(await why('\npart("a", {shape: "blob"})')).toContain('(line 2): part "a": shape must be')
+  expect(await why('remove("sat")')).toContain('did you mean seat')
+  const half = await run(
+    'part("a", {shape: "sphere", size: [0.1, 0.1, 0.1], at: [0, 0, 0.45], surface: "red"})\nremove("nothing")',
+  )
+  expect(half.text).toStartWith('The program stopped (line 2): No part "nothing"')
+  expect(half.text).toContain("don't start over")
+  store.undo()
+  expect(await why('look("behind")')).toContain('a view is one of angle, front')
+  expect(await why('part("x", {shape: "piece", piece: "sofaa"})')).toContain('such as sofa')
+  expect(store.house).toBe(house)
+  await expect(setup(() => false).run('return 1')).rejects.toThrow('another piece')
+})
+
+test('notes what no cabinet maker would leave', () => {
+  const seat: Part = { name: 'seat', shape: 'box', size: [0.4, 0.4, 0.04], at: [0, 0, 0.4], surface: 'red' }
+  const leg: Part = {
+    name: 'leg',
+    shape: 'box',
+    size: [0.04, 0.04, 0.4],
+    at: [0.15, 0.15, 0],
+    mirror: 'xy',
+    surface: 'red',
+  }
+  expect(designProblems([seat, leg])).toEqual([])
+  expect(designProblems([seat])).toEqual(['the whole piece floats 40 cm above the floor'])
+  expect(designProblems([seat], true)).toEqual([])
+  const back: Part = { ...seat, name: 'back', at: [0, 0.2, 0.6] }
+  expect(designProblems([seat, leg, back])[0]).toBe('in the air, touching nothing that stands: back')
+  expect(designProblems([{ ...leg, at: [0.15, 0.15, -0.1] }])[0]).toBe('below the floor by 10 cm: leg')
+  expect(designProblems([{ ...seat, at: [0.5, 0, 0] }])).toEqual([
+    'not centred: its middle is 50 cm too far to the right',
+  ])
+})
+
+test('new shapes know how far they reach', () => {
+  const tube: Part = {
+    shape: 'tube',
+    path: [
+      [0.1, 0, 0],
+      [0.2, 0.1, 0.5],
+    ],
+    thick: 0.04,
+    mirror: 'x',
+  } as Part
+  expect(partBoxes(tube)).toHaveLength(2)
+  expect(partsSize([tube])).toEqual([0.439, 0.239, 0.505])
+  expect(
+    partsSize([
+      {
+        shape: 'outline',
+        outline: [
+          [-0.3, 0],
+          [0.3, 0],
+          [0, 0.4],
+        ],
+        thick: 0.02,
+      },
+    ]),
+  ).toEqual([0.6, 0.02, 0.4])
+  expect(
+    partsSize([
+      {
+        shape: 'outline',
+        flat: true,
+        outline: [
+          [-0.3, -0.2],
+          [0.3, -0.2],
+          [0, 0.2],
+        ],
+        thick: 0.02,
+      },
+    ]),
+  ).toEqual([0.6, 0.4, 0.02])
+  expect(
+    partsSize([
+      {
+        shape: 'body',
+        sections: [
+          [0, 0.2, 0.1],
+          [0.3, 0.4, 0.2],
+        ],
+      },
+    ]),
+  ).toEqual([0.4, 0.2, 0.3])
+  expect(partsSize([{ shape: 'piece', piece: 'plant' }])).toEqual([0.5, 0.5, 1.1])
+})
+
+test('everything can go to the bench: own pieces with names for their parts, others as one part', () => {
+  const part: Part = { shape: 'box', size: [1, 1, 1], at: [0, 0, 0], surface: 'red' }
+  expect(named([part, part, { ...part, name: 'top' }]).map((p) => p.name)).toEqual(['box', 'box-2', 'top'])
+  const sofa = forBench({ type: 'sofa', surface: 'red', name: 'Sofa' }, 'Sofa')
+  expect(sofa).toEqual({
+    type: 'custom',
+    name: 'Sofa',
+    parts: [{ name: 'Sofa', shape: 'piece', piece: 'sofa', surface: 'red' }],
+  })
+  expect(validateHouse(bench(sofa))).toEqual([])
+})
+
+test('a piece goes to the bench and back with its patterns', () => {
+  const { store } = setup()
+  const dots = {
+    image: patternImage('<svg viewBox="0 0 4 4"><circle r="1" fill="red"/></svg>'),
+    size: [1, 1] as [number, number],
+  }
+  const parts: Part[] = [{ name: 'seat', shape: 'box', size: [0.5, 0.5, 0.4], surface: 'dots' }]
+  layOnBench(store, { type: 'custom', name: 'Hocker', parts, patterns: { dots } })
+  expect(store.house.materials).toEqual({ dots })
+  expect(pieceOf(onBench(store.house)!, store.house)).toEqual({ type: 'custom', parts, patterns: { dots } })
+  // Laying it there is nothing to undo.
+  expect(store.canUndo).toBe(false)
+})
+
+const TABLE = `
+  const W = param("Breite", 1.2, {min: 0.8, max: 2}), n = param("Böden", 1, {min: 0, max: 3})
+  const oak = param("Farbe", "#8a5a3c"), top = param("Platte", "wood", {options: ["wood", "marble"]})
+  part("top", {shape: "box", size: [W, 0.6, 0.04], at: [0, 0, 0.7], surface: top === "wood" ? "wood:" + oak : top})
+  part("leg", {shape: "box", size: [0.05, 0.05, 0.7], at: [W / 2 - 0.05, 0.25, 0], mirror: "xy", surface: oak})
+  for (let i = 0; i < n; i++) part("shelf " + (i + 1), {shape: "box", size: [W - 0.05, 0.55, 0.02], at: [0, 0, 0.15 + i * 0.18], surface: oak})
+  if (param("Schublade", false)) part("drawer", {shape: "box", size: [0.4, 0.5, 0.1], at: [0, 0, 0.6], surface: oak})`
+
+test('a piece can be adjusted without the helper', async () => {
+  const { store, run } = setup()
+  const { text } = await run(TABLE)
+  expect(text).toContain('Breite')
+  const piece = () => onBench(store.house)!
+  expect(piece().recipe!.controls).toEqual([
+    { name: 'Breite', kind: 'number', value: 1.2, initial: 1.2, min: 0.8, max: 2, step: 0.01 },
+    { name: 'Böden', kind: 'number', value: 1, initial: 1, min: 0, max: 3, step: 1, whole: true },
+    { name: 'Farbe', kind: 'color', value: '#8a5a3c', initial: '#8a5a3c' },
+    { name: 'Platte', kind: 'choice', value: 'wood', initial: 'wood', options: ['wood', 'marble'] },
+    { name: 'Schublade', kind: 'switch', value: false, initial: false },
+  ] as any)
+  expect(validateHouse(store.house)).toEqual([])
+
+  const wide = (await adjusted(piece(), { Breite: 1.8, Böden: 2, Schublade: true }, undefined))!
+  expect(partsSize(wide.parts)[0]).toBe(1.8)
+  expect(wide.parts.map((p) => p.name)).toEqual(['top', 'leg', 'shelf 1', 'shelf 2', 'drawer'])
+  // A later program of the helper builds on what the person has set.
+  store.edit([{ op: 'set', id: piece().id, item: { ...wide } }])
+  await run(
+    'part("vase", {shape: "cylinder", size: [0.1, 0.1, 0.2], at: [0, 0, 0.74], surface: "white"}); setParam("Böden", 0)',
+  )
+  expect(piece().parts!.map((p) => p.name)).toEqual(['top', 'leg', 'drawer', 'vase'])
+  expect(partsSize(piece().parts!)[0]).toBe(1.8)
+  // Beyond the ends there is nothing.
+  const far = (await adjusted(piece(), { Breite: 9 }, undefined))!
+  expect(partsSize(far.parts)[0]).toBe(2)
+  // Without programs there is nothing to run.
+  expect(await adjusted({ parts: piece().parts! }, { Breite: 1 }, undefined)).toBeUndefined()
+})
+
+test('a control the helper has set: the piece survives it, and the person can still change it', async () => {
+  const { store, run } = setup()
+  const piece = () => onBench(store.house)!
+  const build = `const W = param("Breite", 1.2, {min: 0.8, max: 2})
+    part("top", {shape: "box", size: [W, 0.6, 0.04], surface: "red"})`
+  await run(build)
+  // Built anew in the same program: then there is no such control yet when it runs again.
+  const { text } = await run(`setParam("Breite", 1.5); clear(); ${build}`)
+  expect(text).toContain('1.5 wide')
+  expect(partsSize(piece().parts!)[0]).toBe(1.5)
+  const narrow = (await adjusted(piece(), { Breite: 1 }, undefined))!
+  expect(partsSize(narrow.parts)[0]).toBe(1)
+  expect(narrow.recipe.controls[0]!.value).toBe(1)
+  // The same without starting over
+  await run(`setParam("Breite", 1.8); ${build.replace('"top"', '"shelf"')}`)
+  const wide = (await adjusted(piece(), { Breite: 0.9 }, undefined))!
+  expect(wide.parts.map((part) => partsSize([part])[0])).toEqual([0.9, 0.9])
+})
+
+test('what a program took from another own piece stays, also when that one is changed or gone', async () => {
+  const { store, furniture, run } = setup()
+  const leg: Part = {
+    name: 'leg',
+    shape: 'box',
+    size: [0.05, 0.05, 0.7],
+    at: [0.4, 0.2, 0],
+    mirror: 'xy',
+    surface: 'oak',
+  }
+  const legs = furniture.add({ type: 'custom', parts: [leg] }, 'Legs')
+  const top = `part("top", {shape: "box", size: [param("Width", 1, {min: 0.6, max: 2}), 0.5, 0.03], at: [0, 0, 0.7], surface: "oak"})`
+  await run(`${top}
+    const own = mine().find((one) => one.name === "Legs")
+    for (const {name, ...rest} of mine(own.id)) part(name, rest)`)
+  const table = onBench(store.house)!
+  const legOf = async (...from: Parameters<typeof adjusted>) => {
+    const next = await adjusted(...from)
+    return next && [next.parts.length, next.parts.find((part) => part.name === 'leg')?.size]
+  }
+  expect(await legOf(table, { Width: 1.2 }, furniture)).toEqual([2, leg.size])
+  furniture.put({ ...legs, parts: [{ ...leg, size: [0.05, 0.05, 0.4] }] })
+  expect(await legOf(table, { Width: 1.2 }, furniture)).toEqual([2, leg.size])
+  furniture.remove(legs.id)
+  expect(await legOf(table, { Width: 1.2 }, furniture)).toEqual([2, leg.size])
+  expect(await legOf(table, { Width: 1.2 }, undefined)).toEqual([2, leg.size])
+  // Only what it took goes along, not the names of the others.
+  furniture.add({ type: 'custom', parts: [leg] }, 'A secret')
+  expect(JSON.stringify(table.recipe)).toContain('Legs')
+  expect(JSON.stringify(table.recipe)).not.toContain('secret')
+
+  // Built by a version that didn't write it down: rather nothing than a table without legs.
+  const steps = table.recipe!.steps.map((code) => code.slice(code.indexOf('\n') + 1))
+  const old = { ...table, recipe: { ...table.recipe!, steps } }
+  expect(await adjusted(old, { Width: 1.2 }, furniture)).toBeUndefined()
+  furniture.put(legs)
+  expect(await legOf(old, { Width: 1.2 }, furniture)).toEqual([2, leg.size])
+})
+
+test('a program that stopped at a mistake leaves the controls working', async () => {
+  const { store, run } = setup()
+  await run(`part("top", {shape: "box", size: [param("Width", 1, {min: 0.6, max: 2}), 0.5, 0.03], surface: "oak"})
+    remove("nothing")`)
+  const next = await adjusted(onBench(store.house)!, { Width: 1.2 }, undefined)
+  expect(partsSize(next!.parts)[0]).toBe(1.2)
+})
+
+test('a stretched piece stays stretched, and other parts make its programs void', async () => {
+  const { store, run } = setup()
+  await run(TABLE)
+  const { id } = onBench(store.house)!
+  store.edit([{ op: 'set', id, item: { size: [2.4, 0.6, 0.74] } }])
+  const next = (await adjusted(onBench(store.house)!, { Breite: 0.8 }, undefined))!
+  expect(next.size).toEqual([1.6, 0.6, 0.74])
+  store.edit([{ op: 'set', id, item: { parts: [{ shape: 'box', size: [1, 1, 1], surface: 'red' }] } }])
+  expect(onBench(store.house)!.recipe).toBeUndefined()
+})
+
+test('both ends of a slider are tried', async () => {
+  const { run } = setup()
+  const { text } = await run(`
+    const h = param("Höhe", 0.5, {min: 0.3, max: 0.9})
+    part("foot", {shape: "box", size: [0.3, 0.3, 0.5], surface: "red"})
+    part("top", {shape: "box", size: [0.5, 0.5, 0.05], at: [0, 0, h], surface: "red"})`)
+  expect(text).toContain('with Höhe = 0.9')
+})
+
+test('one drag of a slider is one step', () => {
+  const { store } = setup()
+  store.edit([{ op: 'add', to: 'objects', item: { type: 'sofa', position: [0, 0] } }])
+  const { id } = store.house.objects[0]!
+  for (const width of [2.1, 2.2, 2.3])
+    store.edit([{ op: 'set', id, item: { size: [width, 0.9, 0.8] } }], 'Größe', undefined, 'hold-1')
+  store.edit([{ op: 'set', id, item: { size: [2.6, 0.9, 0.8] } }], 'Größe', undefined, 'hold-2')
+  store.undo()
+  expect(store.house.objects[0]!.size).toEqual([2.3, 0.9, 0.8])
+  store.undo()
+  expect(store.house.objects[0]!.size).toBeUndefined()
+})
+
+test('what hangs or stands on a table is where it was after it was rebuilt', () => {
+  const { house } = applyOps(example as unknown as House, [
+    { op: 'add', to: 'objects', item: { id: 'clock', type: 'clock', room: 'living' } },
+    { op: 'add', to: 'objects', item: { id: 'low', type: 'clock', room: 'living', lift: 1.2 } },
+    { op: 'add', to: 'objects', item: { id: 'lamp', type: 'pendant', room: 'living' } },
+    { op: 'add', to: 'objects', item: { id: 'arch', type: 'candles', on: 'dining-table' } },
+  ])
+  const get = (from: House, id: string) => from.objects.find((o) => o.id === id)!
+  const change = (from: House, id: string, change: (piece: Piece) => Piece = (piece) => piece) => {
+    const object = get(from, id)
+    // "Rebuild" lays it on the bench, "Done, change it in the house" brings it back.
+    const laid = bench(forBench(pieceOf(object, from)))
+    const item = rebuilt(from, object, change(pieceOf(onBench(laid)!, laid)))
+    const result = applyOps(from, [{ op: 'set', id, item }])
+    expect(result.warnings).toEqual([])
+    return result.house
+  }
+  let now = house
+  for (const id of ['clock', 'low', 'lamp', 'arch']) now = change(now, id)
+  expect(['clock', 'low', 'lamp', 'arch'].map((id) => get(now, id).lift)).toEqual([1.8, 1.2, 1.9, 0.75])
+  expect(topOf(get(now, 'lamp'))).toBeCloseTo(house.floors[0]!.height)
+  // Once more, as the piece it is now
+  for (const id of ['clock', 'lamp', 'arch']) now = change(now, id)
+  expect(['clock', 'lamp', 'arch'].map((id) => get(now, id).lift)).toEqual([1.8, 1.9, 0.75])
+  // Longer: it hangs lower. The height a piece was given in the workshop wins.
+  const longer = change(house, 'lamp', (piece) => ({ ...piece, size: [0.45, 0.45, 1.1] }))
+  expect(topOf(get(longer, 'lamp'))).toBeCloseTo(house.floors[0]!.height)
+  expect(
+    get(
+      change(house, 'clock', (piece) => ({ ...piece, lift: 0.5 })),
+      'clock',
+    ).lift,
+  ).toBe(0.5)
+  // What stands on the floor has no height
+  expect(get(change(house, 'sofa'), 'sofa')).not.toHaveProperty('lift')
+  // Kept in "My furniture" it knows its height on the wall
+  expect(forBench({ type: 'clock' }).lift).toBe(1.8)
+  expect(forBench({ type: 'candles' })).not.toHaveProperty('lift')
+})
+
+test('a lamp as a part fills the room its size says, not the one below it', () => {
+  const object = { id: 'x', ...forBench({ type: 'pendant' }), position: [0, 0], rotation: 0 } as unknown as HouseObject
+  const group = buildObject(object, new MaterialLibrary(), bench().scene)
+  const { min, max } = new THREE.Box3().setFromObject(group, true)
+  expect(min.y).toBeCloseTo(0, 1)
+  expect(max.y).toBeCloseTo(objectSize(object)[2], 1)
+})

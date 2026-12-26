@@ -1,0 +1,308 @@
+/** The house as compact text for the agent. */
+import { isPattern } from '../house/pattern.js'
+import { buildingRect } from '../house/building.js'
+import { CATALOG, objectSize } from '../house/catalog.js'
+import { type Found, find, unknownId } from '../house/find.js'
+import type { Template } from '../house/furniture.js'
+import { lowerEdge, openingArea, openingRooms, outerSide, placementWarnings, roomArea } from '../house/place.js'
+import {
+  bounds,
+  floorElevation,
+  isBox,
+  pointInPolygon,
+  roomAt,
+  sideOf,
+  wallDirection,
+  wallLength,
+  wallPoint,
+} from '../house/plan.js'
+import { lineLength } from '../house/lines.js'
+import { capacity, FEEDS_ALONE, type CircuitGroup, largestFuse, powerOf, type Trouble } from '../house/power.js'
+import type { Circuit, Floor, House, HouseObject, Line, Opening, P2, Rect, Room, Wall } from '../house/schema.js'
+
+const COMPASS = ['south', 'south-east', 'east', 'north-east', 'north', 'north-west', 'west', 'south-west']
+
+export const n = (value: number) => String(Math.round(value * 100) / 100 + 0)
+const at = ([x, y]: P2) => `(${n(x)}, ${n(y)})`
+export const facing = (rotation: number) => COMPASS[Math.round((((rotation % 360) + 360) % 360) / 45) % 8]!
+const extent = ([w, s, e, north]: Rect) => `x ${n(w)}..${n(e)}, y ${n(s)}..${n(north)}`
+const quoted = (item: { id: string; name?: string }) => (item.name ? `${item.id} "${item.name}"` : item.id)
+/** A note as one line, and not more of it than says what it is about: the whole one has the thing itself. */
+const noted = ({ note }: { note?: string }) => {
+  const line = note?.replace(/\s+/g, ' ')
+  return line ? `, note ${JSON.stringify(line.length > 120 ? `${line.slice(0, 117)}...` : line)}` : ''
+}
+const fields = (item: object, ...names: string[]) =>
+  names.flatMap((name) => {
+    const value = (item as Record<string, unknown>)[name]
+    return value === undefined ? [] : [`${name} ${typeof value === 'number' ? n(value) : String(value)}`]
+  })
+
+// ---------------------------------------------------------------- the house as text
+
+/** An object as the agent knows it: `lift` is the lower edge above the floor, also of what hangs from the ceiling. */
+export const asTold = (house: House, o: HouseObject): HouseObject =>
+  CATALOG[o.type]?.stands === 'ceiling' ? { ...o, lift: lowerEdge(house, o) } : o
+
+function objectLine(house: House, object: HouseObject): string {
+  const o = asTold(house, object)
+  const type = o.type === o.id ? '' : ` ${o.type}`
+  const extra = fields(o, 'lift', 'surface', 'accent', 'power', 'outlet', 'circuit')
+  const size = objectSize(o)
+  const entry = CATALOG[o.type]
+  // Trees and lamps have no front.
+  const round = entry?.stands === 'ceiling' || (entry?.outdoor && size[0] === size[1])
+  return `${quoted(o)}${type} ${at(o.position)}${round ? '' : ` faces ${facing(o.rotation)}`}, ${size.map(n).join('x')}${extra.length ? `, ${extra.join(', ')}` : ''}${noted(o)}`
+}
+
+function openingLine(floor: Floor, wall: Wall, o: Opening): string {
+  const [left, right] = openingRooms(floor, wall, o).map((room) => room?.id ?? 'outside')
+  const ends = [wallPoint(wall, o.at - o.width / 2), wallPoint(wall, o.at + o.width / 2)]
+  const axis = Math.abs(wallDirection(wall)[0]) > 0.5 ? 0 : 1
+  const range = ends.map((p) => p[axis]).sort((a, b) => a - b)
+  const extra = fields(o, 'surface', 'hinge', 'panes', 'shutters')
+  return `${o.id} ${o.type} at ${n(o.at)} (${'xy'[axis]} ${range.map(n).join('..')}), ${n(o.width)}x${n(o.height)}, sill ${n(o.sill)}, joins ${left} and ${right}${extra.length ? `, ${extra.join(', ')}` : ''}`
+}
+
+/** Which side of the house an outer wall is on; how an inner one runs. */
+function wallLine(floor: Floor, wall: Wall): string {
+  const length = wallLength(wall)
+  let kind = `inner wall running ${sideOf(wallDirection(wall))}`
+  if (wall.exterior) {
+    const [dx, dy] = wallDirection(wall)
+    const left = outerSide(floor, wall)
+    const out: P2 = [-dy * left, dx * left]
+    kind = `outer ${sideOf(out)} wall running ${sideOf([dx, dy])}`
+  }
+  const surface = wall.surface ? `, ${wall.surface}` : ''
+  return `${wall.id}: ${kind}, ${at(wall.from)} to ${at(wall.to)}, ${n(length)} m, ${n(wall.thickness)} thick${surface}`
+}
+
+function wallLines(floor: Floor, wall: Wall): string[] {
+  return [`- ${wallLine(floor, wall)}`, ...wall.openings.map((o) => `  - ${openingLine(floor, wall, o)}`)]
+}
+
+function objectsIn(house: House, floor: Floor, room: Room): HouseObject[] {
+  return house.objects.filter((o) => o.floor === floor.id && pointInPolygon(o.position, room.outline))
+}
+
+function roomLines(house: House, floor: Floor, room: Room): string[] {
+  const box = bounds(room.outline)
+  const hole = openingArea(house, floor, room)
+  const without = hole > 0.005 ? ` without the opening of the stairs from below (${n(hole)} m2)` : ''
+  const shape = isBox(room.outline) ? '' : `, outline ${room.outline.map(at).join(' ')}`
+  return [
+    `- ${quoted(room)}: ${extent(box)}${shape}, ${n(roomArea(house, floor, room))} m2${without}, floor ${room.floor}, walls ${room.walls}${room.open ? ', open: a balcony' : ''}${noted(room)}`,
+    ...objectsIn(house, floor, room).map((o) => `  - ${objectLine(house, o)}`),
+  ]
+}
+
+const cableLine = (line: Line) =>
+  `${quoted(line)} ${line.type}, ${line.state}, ${n(lineLength(line.path))} m: ${line.path.map((p) => `(${p.map(n).join(', ')})`).join(' ')}${noted(line)}`
+
+function floorLines(house: House, floor: Floor): string[] {
+  const cables = (house.lines ?? []).filter((line) => line.floor === floor.id)
+  const lost = house.objects.filter((o) => o.floor === floor.id && !roomAt(floor, o.position))
+  return [
+    `Floor ${quoted(floor)}: walls ${n(floor.height)} m high, floor ${n(floorElevation(house, floor.id))} m above the ground`,
+    'Rooms and what is in them:',
+    ...floor.rooms.flatMap((room) => roomLines(house, floor, room)),
+    ...(lost.length ? ['Outside every room:', ...lost.map((o) => `  - ${objectLine(house, o)}`)] : []),
+    "Walls and their openings (at = metres from the wall's first point):",
+    ...floor.walls.flatMap((wall) => wallLines(floor, wall)),
+    ...(cables.length
+      ? ['Cables and pipes (corners as x, y, height above the floor):', ...cables.map((line) => `- ${cableLine(line)}`)]
+      : []),
+  ]
+}
+
+function outsideLines(house: House): string[] {
+  const { scene } = house
+  return [
+    `Scene: ${scene.time}, ${scene.season}, ${scene.snowfall ? 'snow is falling' : 'no snowfall'}, ground ${scene.ground}, plot ${extent(scene.plot)}`,
+    ...scene.zones.map((z) => `- zone ${quoted(z)}: ${extent(bounds(z.outline))}, ${z.surface}${noted(z)}`),
+    'Outside:',
+    ...house.objects.filter((o) => !o.floor).map((o) => `- ${objectLine(house, o)}`),
+  ]
+}
+
+function roofLines(house: House): string[] {
+  return house.roofs.flatMap((roof) => [
+    `- roof ${roof.id}: ${roof.type}, ${extent(roof.rect)}, eaves ${n(roof.eaves)}, pitch ${n(roof.pitch)}, overhang ${n(roof.overhang)}, ${[roof.surface, ...fields(roof, 'ridge', 'fall', 'lights')].join(', ')}`,
+    ...roof.items.map(
+      (i) =>
+        `  - ${[`${i.id} ${i.type} ${at(i.position)} ${i.size.map(n).join('x')}`, ...fields(i, 'surface')].join(', ')}`,
+    ),
+  ])
+}
+
+/** The plan as compact text: everything, or one part (a floor, a room, "outside", any id). */
+export function describeHouse(house: House, part?: string): string {
+  if (!part || part === 'house') {
+    const photos = Object.keys(house.materials).filter((name) => !isPattern(house.materials[name]!.image))
+    const patterns = Object.keys(house.materials).filter((name) => isPattern(house.materials[name]!.image))
+    return [
+      `${house.name}. Metres; x = east, y = north; object sizes are width x depth x height.`,
+      ...(house.building
+        ? [
+            `It is a flat on storey ${house.building.storey} (0 = ground floor) of a building with ${house.building.storeys} storeys, outer faces ${extent(buildingRect(house)!)}. The rest of the building is drawn by itself.`,
+          ]
+        : []),
+      ...(photos.length ? [`Photo materials: ${photos.join(', ')}`] : []),
+      ...(patterns.length ? [`Your patterns: ${patterns.join(', ')}`] : []),
+      ...house.floors.flatMap((floor) => floorLines(house, floor)),
+      'Roofs:',
+      ...roofLines(house),
+      ...outsideLines(house),
+    ].join('\n')
+  }
+  if (part === 'outside' || part === 'scene' || part === 'garden') return outsideLines(house).join('\n')
+  const found = find(house, part)
+  if (!found) throw new Error(`${unknownId(house, part)} Or use "outside".`)
+  return describe(house, found).join('\n')
+}
+
+const kilowatts = (watts: number) => (watts < 1000 ? `${n(watts)} W` : `${n(watts / 1000)} kW`)
+
+function troubleText(trouble: Trouble, { fuse, wire }: Circuit): string {
+  switch (trouble.kind) {
+    case 'device':
+      return `TOO MUCH: ${trouble.id} alone takes ${kilowatts(trouble.watts)}; it needs a circuit of its own, a stove or a wallbox with phases: 3`
+    case 'sum':
+      return 'not everything can run at the same time'
+    case 'thin':
+      return `DANGEROUS: a wire of ${n(wire)} mm2 stands at most ${largestFuse(wire)} A; ${n(trouble.wire)} mm2 for ${fuse} A, or a smaller fuse`
+    case 'long':
+      return `long for its wire (${n(trouble.length)} m, loses more than 3 % of the voltage): better ${trouble.wire ? `${n(trouble.wire)} mm2` : 'a smaller fuse'}`
+    case 'overfed':
+      return 'TOO MUCH is fed in for this fuse'
+    case 'fed':
+      return `DANGEROUS: more than ${FEEDS_ALONE} W are fed in where other things hang, too (the fuse does not see that current): it needs a circuit of its own`
+  }
+}
+
+/** The circuits, what hangs on them and what is wrong with them; `only`: one of them. */
+export function powerText(house: House, only?: string): string {
+  const { circuits, loose, bare, devices, unplugged } = powerOf(house)
+  const what = (id: string) => {
+    const { watts, guessed, outlet } = devices.get(id)!
+    const from = outlet !== undefined && outlet !== id ? ` at ${outlet}` : ''
+    return `${id} ${watts < 0 ? `feeds in ${kilowatts(-watts)}` : kilowatts(watts)}${guessed ? ' (guessed)' : ''}${from}`
+  }
+  const sums = ({ load, feed, length }: CircuitGroup) =>
+    [
+      `${kilowatts(load)} together`,
+      ...(feed ? [`${kilowatts(feed)} fed in`] : []),
+      length === undefined ? 'no cable to the fuse box' : `${n(length)} m of cable from the fuse box`,
+    ].join(', ')
+  const parts = ({ outlets, devices: ids }: CircuitGroup) => [
+    `  outlets: ${outlets.join(', ') || 'none'}`,
+    `  devices: ${ids.map(what).join(', ') || 'none'}`,
+  ]
+  const lines = circuits
+    .filter(({ circuit }) => !only || circuit!.id === only)
+    .flatMap((group) => {
+      const circuit = group.circuit!
+      const { fuse, wire, phases = 1 } = circuit
+      return [
+        `- circuit ${quoted(circuit)}: ${fuse} A${phases === 3 ? ' three-phase' : ''}, ${n(wire)} mm2, takes up to ${kilowatts(capacity(circuit))}; ${sums(group)}`,
+        ...parts(group),
+        ...group.troubles.map((trouble) => `  ! ${troubleText(trouble, circuit)}`),
+      ]
+    })
+  if (only) return lines.join('\n')
+  return [
+    ...(lines.length ? ['Circuits:', ...lines] : ['No circuits yet.']),
+    ...(loose.length ? ['Joined by cables, but without a circuit:'] : []),
+    ...loose.flatMap((group) => [`- ${sums(group)}`, ...parts(group)]),
+    ...(bare.length
+      ? [
+          `Outlets without a cable and a circuit: ${bare.join(', ')}; plugged in there: ${
+            [...devices.values()]
+              .filter((d) => d.outlet !== undefined && bare.includes(d.outlet))
+              .map((d) => what(d.id))
+              .join(', ') || 'nothing'
+          }`,
+        ]
+      : []),
+    ...(unplugged.length ? [`Devices without a socket within reach: ${unplugged.map(what).join(', ')}`] : []),
+    'How to change it:',
+    '- add("circuit", {name: "Kitchen", fuse: 16 (A), wire: 1.5 (mm2), phases: 3 only for stove, wallbox, water heater, outlets: [ids]}), set(id, …), remove(id). One outlet of those a cable joins is enough. The person reads the name: use their language.',
+    '- set(device, {power: watts}): what it takes when it runs; 0 = none, negative = it feeds in (a balcony solar panel: -800); null = the usual again.',
+    '- A device is at the nearest socket of its room (lamps: lampoutlet); set(device, {outlet: id}) for another one, set(device, {circuit: id}) for one wired without a socket.',
+    '- These are rules of thumb for planning. Say that an electrician has to check and connect it.',
+  ].join('\n')
+}
+
+function describe(house: House, found: Found): string[] {
+  switch (found.kind) {
+    case 'floor':
+      return floorLines(house, found.item)
+    case 'room': {
+      const { floor, item: room } = found
+      const box = bounds(room.outline)
+      const near = floor.walls.filter(
+        (wall) => wall.openings.some((o) => openingRooms(floor, wall, o).includes(room)) || touches(wall, room),
+      )
+      return [
+        `Room on floor ${floor.id}, middle ${at([(box[0] + box[2]) / 2, (box[1] + box[3]) / 2])}`,
+        ...roomLines(house, floor, room),
+        'Its walls:',
+        ...near.flatMap((wall) => [
+          `- ${wallLine(floor, wall)}`,
+          ...wall.openings
+            .filter((o) => openingRooms(floor, wall, o).includes(room))
+            .map((o) => `  - ${openingLine(floor, wall, o)}`),
+        ]),
+      ]
+    }
+    case 'wall':
+      return [`On floor ${found.floor.id}:`, ...wallLines(found.floor, found.item)]
+    case 'opening':
+      return [
+        `In wall ${wallLine(found.floor, found.wall)}, floor ${found.floor.id}:`,
+        `- ${openingLine(found.floor, found.wall, found.item)}`,
+      ]
+    case 'object': {
+      const floor = house.floors.find((f) => f.id === found.item.floor)
+      const room = floor && roomAt(floor, found.item.position)
+      return [
+        `${objectLine(house, found.item)}; ${floor ? `in ${room?.id ?? 'no room'} on floor ${floor.id}` : 'outside'}`,
+        // Its programs are for the workshop.
+        JSON.stringify({ ...asTold(house, found.item), recipe: undefined }),
+        ...placementWarnings(house, [found.id]).map((w) => `Note: ${w}`),
+      ]
+    }
+    case 'circuit':
+      return powerText(house, found.id).split('\n')
+    case 'line':
+      return [`On floor ${found.item.floor}: ${cableLine(found.item)}`]
+    default:
+      return [`${found.kind} ${JSON.stringify(found.item)}`]
+  }
+}
+
+function touches(wall: Wall, room: Room): boolean {
+  const reach = wall.thickness / 2 + 0.15
+  const length = wallLength(wall)
+  return [0.1, 0.3, 0.5, 0.7, 0.9].some((f) =>
+    [reach, -reach].some((side) => pointInPolygon(wallPoint(wall, length * f, side), room.outline)),
+  )
+}
+
+/** The person's own patterns, for the agent. */
+export function patternLines(list: { id: string; name: string }[]): string[] {
+  if (!list.length) return []
+  return [
+    "My patterns (the person's own, drawn in the workshop; pattern(id, {own: true}) brings one into this house as it looks now and gives its name there, which is a surface):",
+    ...list.map((p) => `- ${p.id}: ${p.name}`),
+  ]
+}
+
+export function furnitureLines(list: Template[]): string[] {
+  if (!list.length) return ["My furniture (the person's own pieces): nothing yet"]
+  return [
+    "My furniture (the person's own pieces; add one with its id as `type`):",
+    ...list.map((t) => `- ${quoted(t)}: ${t.type}, ${objectSize(t).map(n).join('x')}`),
+  ]
+}

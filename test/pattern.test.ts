@@ -1,0 +1,186 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- tool results have no fixed type */
+import { expect, test } from 'bun:test'
+import example from './house.json'
+import { runTool } from '../src/agent/script'
+import { bringPatterns, isPattern, patternImage, patternsOf, svgOf, svgProblem } from '../src/house/pattern'
+import type { House, PhotoMaterial } from '../src/house/schema'
+import { HouseStore } from '../src/house/store'
+
+const TILE =
+  '<svg viewBox="0 0 40 40"><rect width="40" height="40" fill="#f3ead8"/><circle cx="20" cy="20" r="6" fill="#4a6fa5"/></svg>'
+
+test('an SVG of shapes is a pattern; what could load or run something is not', () => {
+  expect(svgProblem(TILE)).toBeUndefined()
+  expect(
+    svgProblem('<svg viewBox="0 0 4 4"><use href="#a"/><path id="a" d="M0 0h4" fill="url(#g)"/></svg>'),
+  ).toBeUndefined()
+  const bad = [
+    ['<svg><rect/></svg>', 'viewBox'],
+    ['<div>no</div>', 'one <svg>'],
+    ['<svg viewBox="0 0 4 4"><script>alert(1)</script></svg>', 'no <script>'],
+    ['<svg viewBox="0 0 4 4" onload="x()"></svg>', 'event'],
+    ['<svg viewBox="0 0 4 4"><image href="https://example.org/a.png"/></svg>', 'nothing from outside'],
+    ['<svg viewBox="0 0 4 4"><rect fill="url(https://example.org/a)"/></svg>', 'url()'],
+    ['<svg viewBox="0 0 4 4"><style>@import "x.css";</style></svg>', '@import'],
+    ['<svg viewBox="0 0 4 4"><foreignObject/></svg>', 'foreignObject'],
+    [`<svg viewBox="0 0 4 4">${'x'.repeat(100_001)}</svg>`, 'KB'],
+  ] as const
+  for (const [svg, word] of bad) expect(svgProblem(svg)).toContain(word)
+})
+
+test('the image of a pattern is drawn sharp and gives its SVG back', () => {
+  const image = patternImage(TILE.replace('<svg ', '<svg width="10" '))
+  expect(isPattern(image)).toBe(true)
+  const svg = svgOf(image)
+  expect(svg).toContain('width="1024" height="1024"')
+  expect(svg).toContain('xmlns="http://www.w3.org/2000/svg"')
+  expect(svg).not.toContain('width="10"')
+  expect(svg).toContain('<circle')
+  expect(() => patternImage('<svg viewBox="0 0 0 4"></svg>')).toThrow('width and height')
+})
+
+function setup() {
+  const store = new HouseStore({ original: example as unknown as House })
+  const tool = runTool(store, {
+    current: () => ({ view: 'outside' }),
+    selected: () => null,
+    show: () => {},
+    capture: () => Promise.resolve('data:image/png;base64,AAAA'),
+  })
+  const run = async (code: string) => ((await tool.handler({ code })) as any[])[0].text as string
+  return { store, run }
+}
+
+test('a program draws a pattern, uses it as a surface, reads it back and takes it away', async () => {
+  const { store, run } = setup()
+  const svg = JSON.stringify(TILE)
+  const text = await run(
+    `pattern("tapete-punkte", {svg: ${svg}, size: [0.5, 0.5]}); set("living", {walls: "tapete-punkte"})`,
+  )
+  expect(text).toContain('pattern "tapete-punkte" drawn')
+  const material = store.house.materials['tapete-punkte']!
+  expect(isPattern(material.image)).toBe(true)
+  expect(material.size).toEqual([0.5, 0.5])
+  expect(store.house.floors[0]!.rooms.find((r) => r.id === 'living')!.walls).toBe('tapete-punkte')
+  expect(await run('return pattern("tapete-punkte")')).toContain('<circle')
+
+  // One step to undo
+  store.undo()
+  expect(store.house.materials['tapete-punkte']).toBeUndefined()
+  store.redo()
+  expect(await run('pattern("tapete-punkte", null)')).toContain('pattern "tapete-punkte" gone')
+  expect(store.house.materials['tapete-punkte']).toBeUndefined()
+})
+
+test('a bad SVG or a photo of the house is refused, and nothing changes', async () => {
+  const { store, run } = setup()
+  const before = store.house
+  await expect(run(`pattern("x", {svg: '<svg viewBox="0 0 4 4"><script/></svg>'})`)).rejects.toThrow('no <script>')
+  await expect(run('pattern("x", {svg: 3})')).rejects.toThrow('the svg is missing')
+  await expect(run('pattern("has space", {svg: "<svg/>"})')).rejects.toThrow('letters, digits')
+  expect(store.house).toBe(before)
+
+  store.commit({ ...before, materials: { 'photo-1': { image: 'data:image/png;base64,AAAA', size: [1, 1] } } }, 'photo')
+  await expect(run(`pattern("photo-1", {svg: ${JSON.stringify(TILE)}})`)).rejects.toThrow('photo of the real house')
+})
+
+test('a piece drawn with a pattern takes it to the workshop, into my furniture and into another house', async () => {
+  const { bench, forBench, onBench } = await import('../src/house/workshop')
+  const { Furniture, pieceOf } = await import('../src/house/furniture')
+  const { applyOps } = await import('../src/house/edit')
+  const { Memory } = await import('./memory')
+  const { store, run } = setup()
+  await run(
+    `pattern("sonnenbild", {svg: ${JSON.stringify(TILE)}, size: [1.6, 1]}); add("custom", {name: "Sonnenbild", room: "living", against: "north", parts: [{name: "Bild", shape: "piece", piece: "picture", size: [1.6, 0.04, 1], accent: "sonnenbild"}]})`,
+  )
+  const object = store.house.objects.find((o) => o.name === 'Sonnenbild')!
+  const piece = pieceOf(object, store.house)
+  expect(Object.keys(piece.patterns!)).toEqual(['sonnenbild'])
+
+  // On the bench it looks the same, and it comes back with it
+  const onIt = bench(forBench(piece))
+  expect(isPattern(onIt.materials.sonnenbild!.image)).toBe(true)
+  expect('patterns' in onBench(onIt)!).toBe(false)
+  const back = pieceOf(onBench(onIt)!, onIt)
+  expect(back.patterns!.sonnenbild!.image).toBe(store.house.materials.sonnenbild!.image)
+
+  // Kept among my furniture
+  const furniture = new Furniture(new Memory())
+  const kept = furniture.add(back, 'Sonnenbild')
+  expect(furniture.find(kept.id)!.patterns!.sonnenbild).toBeDefined()
+
+  // In another house that has a pattern of that name already, it gets a number
+  const other = structuredClone(store.house)
+  other.objects = other.objects.filter((o) => o.id !== object.id)
+  other.materials.sonnenbild = { image: patternImage(TILE.replace('#4a6fa5', '#aa3333')), size: [1, 1] }
+  const { house } = applyOps(other, [
+    { op: 'add', to: 'objects', item: { ...furniture.find(kept.id)!, id: undefined, position: [2, 2] } },
+  ])
+  const placed = house.objects.find((o) => o.name === 'Sonnenbild')!
+  expect(placed.parts![0]!.accent).toBe('sonnenbild-2')
+  expect(house.materials['sonnenbild-2']!.image).toBe(store.house.materials.sonnenbild!.image)
+  expect(house.materials.sonnenbild).toEqual(other.materials.sonnenbild!)
+  expect('patterns' in placed).toBe(false)
+})
+
+test('a pattern that comes back in another size changes only the thing it comes with', () => {
+  const image = patternImage(TILE)
+  const house: House = { ...(example as unknown as House), materials: { dots: { image, size: [0.4, 0.4] } } }
+  const thing = { surface: 'dots', parts: [{ surface: 'dots:#4a6fa5' }] } as Parameters<typeof bringPatterns>[2]
+  expect(bringPatterns(house, { dots: { image, size: [0.4, 0.4] } }, thing).thing).toEqual(thing)
+  const brought = bringPatterns(house, { dots: { image, size: [1, 1] } }, thing)
+  expect(brought.thing).toEqual({ surface: 'dots-2', parts: [{ surface: 'dots-2:#4a6fa5' }] } as typeof thing)
+  expect(brought.house.materials).toEqual({ dots: { image, size: [0.4, 0.4] }, 'dots-2': { image, size: [1, 1] } })
+  const shiny = bringPatterns(house, { dots: { image, size: [0.4, 0.4], roughness: 0.1 } }, thing)
+  expect(shiny.house.materials.dots).toEqual({ image, size: [0.4, 0.4] })
+  expect(shiny.thing.surface).toBe('dots-2')
+})
+
+test('a photo of the house goes along with a piece, too', async () => {
+  const { bench, forBench, onBench } = await import('../src/house/workshop')
+  const { Furniture, pieceOf } = await import('../src/house/furniture')
+  const { applyOps } = await import('../src/house/edit')
+  const { Memory } = await import('./memory')
+  const photo = (data: string): PhotoMaterial => ({ image: `data:image/png;base64,${btoa(data)}`, size: [1, 1] })
+  const plain = example as unknown as House
+  // Somebody else's house, from a file; one of its own photos has the name of a material.
+  const materials = { 'photo-ab12': photo('portrait'), brick: { ...photo('x'), image: 'photos/1f/brick.jpg' } }
+  const { house: received } = applyOps({ ...plain, materials }, [
+    { op: 'add', to: 'objects', item: { id: 'p', type: 'picture', room: 'living', accent: 'photo-ab12' } },
+    { op: 'add', to: 'objects', item: { id: 'q', type: 'armchair', position: [2, 2], surface: 'brick' } },
+  ])
+  const object = (house: House, id: string) => house.objects.find((o) => o.id === id)!
+  const furniture = new Furniture(new Memory())
+  const portrait = furniture.add(pieceOf(object(received, 'p'), received), 'Portrait')
+  const cushion = furniture.add(pieceOf(object(received, 'q'), received), 'Cushion')
+  expect(furniture.find(portrait.id)!.patterns).toEqual({ 'photo-ab12': materials['photo-ab12'] })
+
+  // On the bench and back in its house
+  const onIt = bench(forBench(portrait))
+  expect(onIt.materials).toEqual({ 'photo-ab12': materials['photo-ab12'] })
+  const back = applyOps(received, [{ op: 'set', id: 'p', item: { ...pieceOf(onBench(onIt)!, onIt) } }]).house
+  expect(object(back, 'p').parts![0]!.accent).toBe('photo-ab12')
+  expect(back.materials).toEqual(received.materials)
+  // To draw anew there are only patterns
+  expect(patternsOf(received, object(received, 'p'))).toEqual({})
+
+  // In another house, also in one that has something else of the name
+  const place = (house: House, type: string) => {
+    const add = { op: 'add', to: 'objects', item: { id: 'new', type, position: [2, 3] } }
+    const { house: next } = applyOps(house, [add], (ref) => furniture.find(ref))
+    return [next, object(next, 'new')] as const
+  }
+  const [first, hung] = place(plain, portrait.id)
+  expect(first.materials[hung.accent!]).toEqual(materials['photo-ab12'])
+  const [second, numbered] = place({ ...plain, materials: { 'photo-ab12': photo('else') } }, portrait.id)
+  expect(numbered.accent).toBe('photo-ab12-2')
+  expect(second.materials['photo-ab12']).toEqual(photo('else'))
+  // Its walls of brick stay as they are
+  const [third, soft] = place(plain, cushion.id)
+  expect(soft.surface).toBe('photo-brick')
+  expect(third.materials).toEqual({ 'photo-brick': materials.brick })
+
+  // Nothing that would be loaded from elsewhere
+  for (const image of ['https://example.org/a.png', '//example.org/photos/a.png', 'data:text/html;base64,AAAA'])
+    expect(bringPatterns(plain, { x: { image, size: [1, 1] } }, { surface: 'x' }).house.materials).toEqual({})
+})

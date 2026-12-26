@@ -1,0 +1,160 @@
+/** A house to look at: turns by mouse or finger, shows a floor or a thing, takes pictures. Nothing is edited in it. */
+import * as THREE from 'three'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import type { ViewControl, ViewTarget } from '../agent/tools.js'
+import { type Finding, lengthOf, type Motion } from '../house/motion.js'
+import type { House, View } from '../house/schema.js'
+import { type Flight, fly, FOV, fitting, type CameraPose, resolve } from './poses.js'
+import { sees } from './sees.js'
+import { Stage } from './stage.js'
+
+export class HouseView implements ViewControl {
+  /** Another floor is shown, or the outside. */
+  onView: (view: View) => void = () => {}
+  readonly stage: Stage
+  readonly camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 400)
+  readonly controls: OrbitControls
+  #target: ViewTarget & { view: View } = { view: 'outside' }
+  #flight: Flight | null = null
+  /** When the motion that plays began. */
+  #began: number | null = null
+  #frame = 0
+  #last = 0
+  #watch = new ResizeObserver(() => this.#resize())
+
+  constructor(
+    private container: HTMLElement,
+    house: House,
+  ) {
+    this.stage = new Stage(house)
+    const canvas = this.stage.renderer.domElement
+    container.append(canvas)
+    this.stage.onChange = () => this.draw()
+    this.controls = new OrbitControls(this.camera, canvas)
+    this.controls.enableDamping = true
+    this.controls.maxPolarAngle = Math.PI / 2 - 0.04
+    this.controls.minDistance = 1.2
+    this.controls.maxDistance = 90
+    this.controls.addEventListener('change', () => this.draw())
+    this.controls.addEventListener('start', () => (this.#flight = null))
+    this.#watch.observe(container)
+    this.setHouse(house)
+    this.#resize()
+    this.#moveTo(this.stage.pose(this.#target, this.camera.aspect), true)
+  }
+
+  /** Shows a (changed) house; only the parts that differ are built again. */
+  setHouse(house: House): void {
+    this.stage.build(house)
+    const { view } = this.#target
+    if (view !== 'outside' && !house.floors.some((f) => f.id === view)) return this.show({ view: 'outside' })
+    this.stage.show({ view })
+    this.draw()
+  }
+
+  current(): ViewTarget {
+    return { ...this.#target }
+  }
+
+  /** Nothing can be selected here. */
+  selected(): string | null {
+    return null
+  }
+
+  /** Goes to a view or a thing. Of the ways of looking (`mode`) it only knows the plan: from above. */
+  show(target: ViewTarget): void {
+    const { mode, lines, ...rest } = target
+    if (lines !== undefined) this.stage.seeThrough = lines
+    this.#target = resolve(this.stage.house, { ...rest, ...(mode === 'plan' && { from: 'above' }) }, this.#target.view)
+    this.stage.show({ view: this.#target.view })
+    this.#moveTo(this.stage.pose(this.#target, this.camera.aspect))
+    this.onView(this.#target.view)
+  }
+
+  async capture(target: ViewTarget): Promise<string> {
+    // A photo or pattern that was used just now is still loading.
+    await this.stage.materials.loaded()
+    const picture = this.stage.capture(target, { camera: this.camera, view: this.#target.view })
+    this.stage.render(this.camera)
+    return picture
+  }
+
+  /** What the person sees, in words for the agent. */
+  sees(): string {
+    const { camera, stage } = this
+    const { view } = this.#target
+    const whole = stage.pose({ view }, camera.aspect)
+    const near = camera.position.distanceTo(this.controls.target)
+    const close = near < 0.7 * whole.position.distanceTo(whole.target)
+    return sees(stage, { camera, target: this.controls.target, view, close })
+  }
+
+  /** Plays a way through the house once and stays at its end; null: everything is where the house has it. */
+  play(motion: Motion | null, findings: Finding[] = []): void {
+    this.stage.play(motion, findings)
+    this.#began = motion && performance.now()
+    this.draw()
+  }
+
+  /** Draws with the next frame; it does so by itself when something changes. */
+  draw(): void {
+    if (this.#frame === 0) this.#frame = requestAnimationFrame((now) => this.#tick(now))
+  }
+
+  #tick(now: number): void {
+    this.#frame = 0
+    const seconds = Math.min((now - this.#last) / 1000, 0.1)
+    this.#last = now
+    if (this.#flight && !fly(this.#flight, now, this.camera, this.controls.target)) this.#flight = null
+    this.controls.update()
+    const { stage } = this
+    if (this.#began !== null && stage.playing) {
+      const time = Math.max(0, now - this.#began) / 1000
+      const length = lengthOf(stage.playing)
+      stage.moveOn(Math.min(time, length))
+      if (time >= length) this.#began = null
+    }
+    const snows = stage.snow(seconds, now / 1000)
+    stage.layer.face(this.camera, this.container.clientHeight)
+    stage.render(this.camera)
+    if (this.#flight || this.#began !== null || snows) this.draw()
+  }
+
+  #resize(): void {
+    const { clientWidth: width, clientHeight: height } = this.container
+    if (!width || !height) return
+    const { camera, controls } = this
+    // What was seen of the house still is, in a picture of another shape.
+    const by = fitting(width / height) / fitting(camera.aspect)
+    camera.position.sub(controls.target).multiplyScalar(by).add(controls.target)
+    camera.aspect = width / height
+    camera.updateProjectionMatrix()
+    this.stage.renderer.setSize(width, height)
+    // Drawn at once: a resized canvas is empty until the next frame.
+    this.stage.render(camera)
+    this.draw()
+  }
+
+  #moveTo(to: CameraPose, now = false): void {
+    if (now || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      this.#flight = null
+      this.camera.position.copy(to.position)
+      this.controls.target.copy(to.target)
+      this.controls.update()
+    } else {
+      const from = { position: this.camera.position.clone(), target: this.controls.target.clone() }
+      this.#flight = { from, to, start: performance.now() }
+    }
+    this.draw()
+  }
+
+  /** Gives back what it holds of the graphics card and leaves the page. */
+  dispose(): void {
+    cancelAnimationFrame(this.#frame)
+    this.#frame = -1
+    this.#watch.disconnect()
+    this.controls.dispose()
+    this.stage.dispose()
+    this.stage.renderer.domElement.remove()
+  }
+}

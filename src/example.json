@@ -1,0 +1,131 @@
+{
+  "version": 1,
+  "name": "Garden house",
+  "scene": {
+    "time": "day",
+    "season": "summer",
+    "snowfall": false,
+    "ground": "grass",
+    "plot": [-5, -6, 9, 8],
+    "zones": [
+      {
+        "id": "path",
+        "name": "Garden path",
+        "outline": [
+          [1.5, -6],
+          [2.5, -6],
+          [2.5, -0.1],
+          [1.5, -0.1]
+        ],
+        "surface": "paving"
+      }
+    ]
+  },
+  "materials": {},
+  "floors": [
+    {
+      "id": "ground",
+      "name": "Ground floor",
+      "height": 2.3,
+      "walls": [
+        {
+          "id": "south",
+          "from": [0, 0],
+          "to": [4, 0],
+          "thickness": 0.16,
+          "exterior": true,
+          "surface": "planks:#a9c1b4",
+          "openings": [
+            {
+              "id": "front-door",
+              "type": "glassdoor",
+              "at": 2,
+              "width": 1.5,
+              "height": 2,
+              "sill": 0,
+              "panes": 2,
+              "surface": "#ffffff"
+            }
+          ]
+        },
+        {
+          "id": "east",
+          "from": [4, 0],
+          "to": [4, 3],
+          "thickness": 0.16,
+          "exterior": true,
+          "surface": "planks:#a9c1b4",
+          "openings": [
+            {
+              "id": "window",
+              "type": "window",
+              "at": 1.5,
+              "width": 1,
+              "height": 1,
+              "sill": 0.9,
+              "panes": 2,
+              "surface": "#ffffff"
+            }
+          ]
+        },
+        {
+          "id": "north",
+          "from": [4, 3],
+          "to": [0, 3],
+          "thickness": 0.16,
+          "exterior": true,
+          "surface": "planks:#a9c1b4",
+          "openings": []
+        },
+        {
+          "id": "west",
+          "from": [0, 3],
+          "to": [0, 0],
+          "thickness": 0.16,
+          "exterior": true,
+          "surface": "planks:#a9c1b4",
+          "openings": []
+        }
+      ],
+      "rooms": [
+        {
+          "id": "room",
+          "name": "Garden house",
+          "outline": [
+            [0, 0],
+            [4, 0],
+            [4, 3],
+            [0, 3]
+          ],
+          "floor": "planks",
+          "walls": "#f3ecdf"
+        }
+      ]
+    }
+  ],
+  "roofs": [
+    {
+      "id": "roof",
+      "type": "gable",
+      "rect": [-0.08, -0.08, 4.08, 3.08],
+      "eaves": 2.35,
+      "pitch": 32,
+      "ridge": "x",
+      "overhang": 0.3,
+      "surface": "rooftiles",
+      "items": []
+    }
+  ],
+  "objects": [
+    {
+      "id": "table",
+      "type": "roundtable",
+      "floor": "ground",
+      "position": [1, 1.7],
+      "rotation": 0,
+      "size": [0.8, 0.8, 0.75]
+    },
+    { "id": "chair", "type": "chair", "floor": "ground", "position": [1, 2.5], "rotation": 0 },
+    { "id": "tree", "type": "tree", "position": [6.5, 5], "rotation": 0, "size": [3, 3, 4.5] }
+  ]
+}

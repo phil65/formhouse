@@ -1,0 +1,156 @@
+import { partsSize } from '../house/catalog.js'
+import { applyOps } from '../house/edit.js'
+import type { Furniture } from '../house/furniture.js'
+import type { Recipe } from '../house/schema.js'
+import type { HouseStore } from '../house/store.js'
+import { surfaceWarnings } from '../house/validate.js'
+import { designProblems, onBench, PIECE } from '../house/workshop.js'
+import { type Angle, type Draft, newDraft, rebuild, runStep, type Taken, tryControls, withTaken } from './carpentry.js'
+import { type Content, ideasIn, imageOf, LABEL, NEXT, type Tool } from './program.js'
+
+/** What the tool needs from the view of the bench. */
+export interface BenchView {
+  /** One picture with a view from each angle, of everything or close to some parts. */
+  capture(angles: Angle[], parts?: string[]): Promise<string>
+  /** Turns what the person sees. */
+  show(angle: Angle, parts?: string[]): void
+}
+
+export interface DesignOptions {
+  furniture?: Pick<Furniture, 'list' | 'find'>
+  materials?: Record<string, string>
+  active?: () => boolean
+  onIdeas?: (ideas: string[]) => void
+  /** The person's name for the piece, when the agent gives it one. */
+  onName?: (name: string) => void
+}
+
+const round = (value: number) => Math.round(value * 1000) / 1000 + 0
+
+/** The workshop's tool: a program that builds one piece out of named parts. */
+export function designTool(store: HouseStore, view: BenchView, options: DesignOptions = {}): Tool {
+  const { furniture, active = () => true, onName } = options
+  const known = options.materials && Object.keys(options.materials)
+  return {
+    name: 'build',
+    description:
+      'Runs a short JavaScript program that builds and changes the piece on the bench; the functions are in your instructions. ' +
+      'All changes of a program are one step to undo; if it stops at a mistake, what it built before stays. You get back the size, what looks wrong and pictures from four sides.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        label: LABEL,
+        code: { type: 'string', description: 'the body of a function; `return` what you want to know' },
+        next: NEXT,
+      },
+      required: ['label', 'code'],
+    },
+    async handler({ code, label, next }) {
+      if (!active()) throw new Error('Nothing was done: the person has another piece on the bench now. Stop here.')
+      const before = store.house
+      const old = onBench(before)
+      const program = String(code ?? '')
+      const recipe = old?.recipe ?? { ...(old?.parts && { base: old.parts }), steps: [], controls: [], values: {} }
+      let draft: Draft = {
+        ...newDraft({ base: old?.parts ?? [], values: recipe.values }),
+        controls: structuredClone(recipe.controls),
+      }
+      const start = JSON.stringify([draft.parts, draft.values])
+      const pictures: { angles: Angle[]; parts?: string[] }[] = []
+      let shown: { angle: Angle; parts?: string[] } | undefined
+
+      // A long program with a mistake near its end: what was built until then is worth keeping.
+      let stopped = ''
+      const taken: Taken = {}
+      const { value, logs } = await runStep(draft, program, furniture, {
+        taken,
+        look: (angles, parts) => pictures.length < 3 && pictures.push({ angles, ...(parts && { parts }) }),
+        show: (angle, parts) => (shown = { angle, ...(parts && { parts }) }),
+      }).catch((error: Error) => {
+        if (JSON.stringify([draft.parts, draft.values]) === start) throw error
+        stopped = error.message.replace('Nothing was changed. ', '')
+        return { value: undefined, logs: [] as string[] }
+      })
+      const changed = JSON.stringify([draft.parts, draft.values]) !== start || draft.lift !== undefined
+      const made: Recipe = {
+        ...(recipe.base && !draft.cleared && { base: recipe.base }),
+        steps: changed ? [...(draft.cleared ? [] : recipe.steps), withTaken(program, taken)] : recipe.steps,
+        controls: draft.controls,
+        values: draft.values,
+      }
+      // A new value counts for everything that was built with it.
+      if (JSON.stringify(draft.values) !== JSON.stringify(recipe.values)) {
+        const again = await rebuild(made, furniture)
+        if (draft.parts.length && !again.draft.parts.length) {
+          throw new Error('Nothing was changed: with these values the program stops before it has built anything.')
+        }
+        draft = {
+          ...again.draft,
+          ...(draft.name && { name: draft.name }),
+          ...(draft.lift !== undefined && { lift: draft.lift }),
+        }
+        made.controls = draft.controls
+      }
+
+      if (!active()) throw new Error('Nothing was done: the person has another piece on the bench now. Stop here.')
+      if (store.house !== before) {
+        throw new Error('Nothing was changed: the person changed the piece just now. Run it again.')
+      }
+      options.onIdeas?.(ideasIn(next))
+      const lines: string[] = stopped
+        ? [stopped, "Everything before that is on the bench. Go on from there with the rest only, don't start over."]
+        : []
+      const { parts } = draft
+      const step = typeof label === 'string' && label ? label : undefined
+      if (changed && !parts.length) {
+        store.commit({ ...before, objects: [] }, step ?? 'cleared')
+        lines.push('The bench is empty.')
+      } else if (changed) {
+        const natural = partsSize(parts)
+        // Stretched by the person: it stays so with other parts.
+        const was = old?.size && old.parts ? partsSize(old.parts) : undefined
+        const size = was ? natural.map((n, i) => round((n * old!.size![i]!) / was[i]!)) : null
+        const looks = {
+          type: 'custom',
+          parts,
+          recipe: made,
+          size,
+          ...(draft.lift !== undefined && { lift: draft.lift }),
+        }
+        const op = old
+          ? { op: 'set', id: PIECE, item: looks }
+          : { op: 'add', to: 'objects', item: { id: PIECE, position: [0, 0], ...looks } }
+        store.commit(applyOps(before, [op]).house, step ?? 'changed')
+        const hangs = onBench(store.house)!.lift !== undefined
+        const wrong = [...designProblems(parts, hangs), ...(known ? surfaceWarnings(store.house, known, [PIECE]) : [])]
+        if (!stopped) wrong.push(...(await tryControls(made, hangs, furniture)))
+        const [w, d, h] = natural.map(round)
+        lines.push(`Done: ${parts.length} parts, ${w} wide, ${d} deep, ${h} high.`)
+        if (size) lines.push(`The person has stretched the whole to ${size.join(' x ')}.`)
+        if (made.controls.length) {
+          lines.push(`Controls: ${made.controls.map((c) => `${c.name} = ${String(c.value)}`).join(', ')}.`)
+        }
+        if (wrong.length) lines.push('Check these:', ...wrong.slice(0, 10).map((text) => `- ${text}`))
+        if (!pictures.length && !stopped) pictures.push({ angles: ['angle', 'front', 'left', 'back'] })
+      }
+      if (draft.name) {
+        onName?.(draft.name)
+        lines.push(`It is called "${draft.name}" now.`)
+      }
+      if (shown) view.show(shown.angle, shown.parts)
+      if (value !== undefined && value !== null) lines.push(typeof value === 'string' ? value : JSON.stringify(value))
+      lines.push(...logs)
+      const content: Content[] = [{ type: 'text', text: lines.join('\n') || 'Done; nothing was changed or returned.' }]
+      for (const { angles, parts: of } of parts.length ? pictures : []) {
+        const image = imageOf(await view.capture(angles, of).catch(() => ''))
+        const what = `${angles.join(', ')}${angles.length > 1 ? ' (left to right, top to bottom)' : ''}${of ? `, close to ${of.join(', ')}` : ''}`
+        content.push({
+          type: 'text',
+          text: image ? `Picture: ${what}` : 'A picture could not be taken; go by the numbers.',
+        })
+        if (image) content.push(image)
+      }
+      return content
+    },
+  }
+}

@@ -1,0 +1,91 @@
+{
+  "name": "formhouse",
+  "version": "0.1.0",
+  "description": "Houses as data: rooms, roofs, stairs, furniture and cables, checked, built in three.js and changed by agents",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/phil65/formhouse.git"
+  },
+  "homepage": "https://github.com/phil65/formhouse#readme",
+  "bugs": {
+    "url": "https://github.com/phil65/formhouse/issues"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./agent": {
+      "types": "./dist/agent/index.d.ts",
+      "import": "./dist/agent/index.js"
+    },
+    "./three": {
+      "types": "./dist/build/index.d.ts",
+      "import": "./dist/build/index.js"
+    },
+    "./view": {
+      "types": "./dist/view/index.d.ts",
+      "import": "./dist/view/index.js"
+    },
+    "./example": {
+      "types": "./dist/example.d.ts",
+      "import": "./dist/example.js"
+    },
+    "./de": {
+      "types": "./dist/de.d.ts",
+      "import": "./dist/de.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "typecheck": "bun check --no-script",
+    "lint": "bun lint --no-script --max-warnings=0 src test",
+    "fmt": "bun fmt --no-script src test",
+    "fmt:check": "bun fmt --no-script --check src test",
+    "test": "bun test",
+    "test:node": "node --test test/node-smoke.mjs",
+    "test:pack": "node test/pack-smoke.mjs",
+    "test:all": "bun test && bun run test:node && bun run test:pack"
+  },
+  "dependencies": {
+    "psychoscript": "^0.20.0"
+  },
+  "peerDependencies": {
+    "three": ">=0.187.0"
+  },
+  "peerDependenciesMeta": {
+    "three": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0",
+    "@types/three": "^0.187.0",
+    "three": "^0.187.0",
+    "typescript": "^7.1.2"
+  },
+  "keywords": [
+    "house",
+    "floor-plan",
+    "architecture",
+    "interior",
+    "three",
+    "3d",
+    "agent",
+    "llm-tools"
+  ]
+}

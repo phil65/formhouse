@@ -1,0 +1,28 @@
+/** Where the sun stands, for a house in the middle of Germany; exact enough to see which room has it when. */
+import type { Scene } from './schema.js'
+
+const LATITUDE = 51
+/** East of Greenwich; the clock there goes by 15°. */
+const LONGITUDE = 10
+const rad = Math.PI / 180
+
+/** The way to the sun as [east, north, up], length 1, in the middle of a month at an hour by the clock. */
+export function sunAt({ month, hour }: { month: number; hour: number }): [number, number, number] {
+  const day = Math.round((month - 1) * 30.4 + 15)
+  const tilt = 23.44 * Math.sin(2 * Math.PI * ((284 + day) / 365)) * rad
+  // The clock is an hour ahead from April to October.
+  const solar = hour - (month >= 4 && month <= 10 ? 1 : 0) + (LONGITUDE - 15) / 15
+  const turn = (solar - 12) * 15 * rad
+  const [sin, cos] = [Math.sin(LATITUDE * rad), Math.cos(LATITUDE * rad)]
+  return [
+    -Math.cos(tilt) * Math.sin(turn),
+    Math.sin(tilt) * cos - Math.cos(tilt) * Math.cos(turn) * sin,
+    sin * Math.sin(tilt) + cos * Math.cos(tilt) * Math.cos(turn),
+  ]
+}
+
+/** Day while the sun is well up, evening around its rise and setting. */
+export function timeOf(sun: NonNullable<Scene['sun']>): Scene['time'] {
+  const height = Math.asin(sunAt(sun)[2]) / rad
+  return height > 2 ? 'day' : height > -7 ? 'evening' : 'night'
+}

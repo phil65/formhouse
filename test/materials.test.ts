@@ -1,0 +1,218 @@
+import { describe, expect, spyOn, test } from 'bun:test'
+import * as THREE from 'three'
+import example from './house.json'
+import { GLOSS, MaterialLibrary, PAINT, parseColor, surfaceColor } from '../src/build/materials'
+import { Kit } from '../src/build/objects/kit'
+import { paint, RECIPES } from '../src/build/textures'
+import type { House, PhotoMaterial } from '../src/house/schema'
+import { CSS_COLORS, cssColor, FINISHES, MATERIAL_NAMES, TEXTURES } from '../src/house/surface'
+
+const standard = (material: THREE.Material) => material as THREE.MeshStandardMaterial
+const withPhotos = (materials: Record<string, PhotoMaterial>, time: House['scene']['time'] = 'day'): House => {
+  const house = structuredClone(example) as unknown as House
+  return { ...house, materials, scene: { ...house.scene, time } }
+}
+
+describe('surfaces', () => {
+  test('a color is a plain material, made once', () => {
+    const lib = new MaterialLibrary()
+    const red = standard(lib.get('#aa3333'))
+    expect(red.color.getHexString()).toBe('aa3333')
+    expect(red.map).toBeNull()
+    expect(lib.get('#aa3333')).toBe(red)
+  })
+
+  test('every recipe has a texture that repeats in metres', () => {
+    const lib = new MaterialLibrary()
+    expect(Object.keys(RECIPES)).toEqual(Object.keys(TEXTURES))
+    for (const [name, { size }] of Object.entries(RECIPES)) {
+      const material = standard(lib.get(name))
+      const { about, tint } = TEXTURES[name]!
+      expect(`#${material.color.getHexString()}`).toBe(tint)
+      expect(MATERIAL_NAMES[name]).toBe(about)
+      expect(about.length).toBeGreaterThan(3)
+      expect(material.map!.repeat.x).toBeCloseTo(1 / size[0])
+      expect(material.map!.wrapS).toBe(THREE.RepeatWrapping)
+      expect(material.map!.colorSpace).toBe(THREE.SRGBColorSpace)
+      expect(material.normalMap).not.toBeNull()
+    }
+  }, 30_000)
+
+  test('tints share the texture of their material', () => {
+    const lib = new MaterialLibrary()
+    const [plain, tinted] = [standard(lib.get('brick')), standard(lib.get('brick:#c8a27a'))]
+    expect(tinted).not.toBe(plain)
+    expect(tinted.map).toBe(plain.map)
+    expect(tinted.color.getHexString()).toBe('c8a27a')
+  })
+
+  test('finishes have no texture, reflect and take a tint', () => {
+    const lib = new MaterialLibrary()
+    for (const [name, { about, tint }] of Object.entries(FINISHES)) {
+      const [plain, tinted] = [standard(lib.get(name)), standard(lib.get(`${name}:#7fa38a`))]
+      expect(MATERIAL_NAMES[name]).toBe(about)
+      expect(RECIPES[name]).toBeUndefined()
+      expect(plain.map).toBeNull()
+      expect(plain.envMap).not.toBeNull()
+      expect(plain.transparent).toBe(name === 'glass')
+      expect(`#${plain.color.getHexString()}`).toBe(tint)
+      expect(tinted.color.getHexString()).toBe('7fa38a')
+    }
+    // The metal, not the CSS color.
+    expect(surfaceColor('gold').getHexString()).toBe(FINISHES.gold!.tint.slice(1))
+  })
+
+  test('canework has holes, in its shadow too', () => {
+    const cane = standard(new MaterialLibrary().get('cane'))
+    expect([cane.alphaTest, cane.side]).toEqual([0.5, THREE.DoubleSide])
+    const { color } = paint(RECIPES.cane!)
+    let open = 0
+    for (let i = 3; i < color.length; i += 4) if (color[i]! < 128) open++
+    expect(open / (color.length / 4)).toBeWithin(0.25, 0.5)
+  })
+
+  test('objects: glass casts no shadow, only textures need UVs', () => {
+    const scene = (example as unknown as House).scene
+    const k = new Kit({ id: 'a', type: 'chair', position: [0, 0], rotation: 0 }, new MaterialLibrary(), scene)
+    for (const skin of ['glass:#7fa38a', 'gold', 'floral', '#aa3333']) {
+      k.box(skin, [1, 1, 1], [0, 0, 0])
+      k.ball(skin, 0.5, [0, 0, 0])
+    }
+    const seen = Object.fromEntries(
+      k.finish().children.map((child) => {
+        const { material, castShadow, geometry } = child as THREE.Mesh<THREE.BufferGeometry, THREE.Material>
+        return [material.name, [castShadow, geometry.hasAttribute('uv'), geometry.hasAttribute('color')]]
+      }),
+    )
+    expect(seen).toEqual({
+      'glass:#7fa38a': [false, false, false],
+      gold: [true, false, false],
+      floral: [true, true, false],
+      [PAINT]: [true, false, true],
+    })
+  })
+
+  test('unknown names are grey, with one warning', () => {
+    const warn = spyOn(console, 'warn').mockImplementation(() => {})
+    const lib = new MaterialLibrary()
+    expect(standard(lib.get('unobtainium')).color.getHexString()).toBe('a9a9a9')
+    lib.get('unobtainium')
+    lib.get('toString')
+    expect(warn).toHaveBeenCalledTimes(2)
+    warn.mockRestore()
+  })
+
+  test('glass, glow and the painted surfaces', () => {
+    const lib = new MaterialLibrary()
+    expect(lib.glass(false)).not.toBe(lib.glass(true))
+    expect(lib.glass(false).transparent).toBe(true)
+    expect(lib.glow('#ffd08a')).toBe(lib.glow('#ffd08a', 1))
+    expect(lib.glow('#ffd08a', 2)).not.toBe(lib.glow('#ffd08a'))
+    expect(lib.get(PAINT).vertexColors).toBe(true)
+    expect(lib.get(GLOSS).vertexColors).toBe(true)
+  })
+
+  test('a clone keeps the look', () => {
+    for (const name of ['grass', 'velvet', 'cane']) {
+      const material = new MaterialLibrary().get(name)
+      expect(material.clone().customProgramCacheKey()).toBe(material.customProgramCacheKey())
+    }
+  })
+})
+
+test('colors in all CSS notations, nothing else', () => {
+  expect(parseColor('#a33')?.getHexString()).toBe('aa3333')
+  expect(parseColor('#aa3333ff')?.getHexString()).toBe('aa3333')
+  expect(parseColor('Tomato')?.getHexString()).toBe('ff6347')
+  expect(parseColor('rgb(255 0 0)')?.getHexString()).toBe('ff0000')
+  expect(parseColor('hsl(120, 100%, 50%)')?.getHexString()).toBe('00ff00')
+  for (const text of ['brick', '#12', 'constructor', '']) expect(parseColor(text)).toBeUndefined()
+  // The names are known without three.js, too.
+  expect([...CSS_COLORS].sort()).toEqual(Object.keys(THREE.Color.NAMES).sort())
+  expect(cssColor('RGB(255 0 0)')).toBe('rgb(255,0,0)')
+  expect(surfaceColor('brick:#c8a27a').getHexString()).toBe('c8a27a')
+})
+
+test('textures are always the same and join at their borders', () => {
+  for (const recipe of [RECIPES.brick!, RECIPES.grass!]) {
+    const first = paint(recipe)
+    expect(first.color).toEqual(paint(recipe).color)
+  }
+  // Soft textures: opposite borders are as alike as neighbours.
+  const { size, color } = paint(RECIPES.concrete!)
+  for (let y = 0; y < size; y++) {
+    expect(Math.abs(color[y * size * 4]! - color[(y * size + size - 1) * 4]!)).toBeLessThan(30)
+  }
+})
+
+describe('photo materials', () => {
+  const beach: PhotoMaterial = { image: 'beach.jpg', size: [2, 1.5] }
+
+  test('only what changed is made anew', () => {
+    const lib = new MaterialLibrary(withPhotos({ beach, wall: { image: 'wall.jpg', size: [3, 3] } }))
+    const [first, wall, brick] = [lib.get('beach'), lib.get('wall:#eeeeee'), lib.get('brick')]
+    lib.setHouse(withPhotos({ beach, wall: { image: 'wall.jpg', size: [4, 3] } }))
+    expect(lib.get('beach')).toBe(first)
+    expect(lib.get('wall:#eeeeee')).not.toBe(wall)
+    expect(lib.get('brick')).toBe(brick)
+  })
+
+  test('a photo may take the name of a built-in material, and leave it again', () => {
+    const lib = new MaterialLibrary(withPhotos({}))
+    const brick = lib.get('brick')
+    lib.setHouse(withPhotos({ brick: beach }))
+    expect(lib.get('brick')).not.toBe(brick)
+    expect(standard(lib.get('brick')).normalMap).toBeNull()
+    lib.setHouse(withPhotos({}))
+    expect(standard(lib.get('brick')).normalMap).not.toBeNull()
+  })
+
+  test('a picture waits for photos, but not forever, and has those of another house at once', async () => {
+    const images: { src?: string; load?: () => void }[] = []
+    const image = () => {
+      const made: (typeof images)[number] & Record<string, unknown> = {}
+      made.addEventListener = (type: string, done: () => void) => type === 'load' && (made.load = () => done.call(made))
+      made.removeEventListener = () => {}
+      images.push(made)
+      return made
+    }
+    Object.assign(globalThis, { document: { createElementNS: image } })
+    try {
+      const lib = new MaterialLibrary(withPhotos({ beach }))
+      expect(lib.loading).toBe(true)
+      // It never comes: the picture is taken all the same
+      await lib.loaded(0)
+      let here = false
+      const waiting = lib.loaded(60_000).then(() => (here = true))
+      await Promise.resolve()
+      expect(here).toBe(false)
+      images[0]!.load!()
+      await waiting
+      expect(lib.loading).toBe(false)
+
+      const other = withPhotos({ beach: { image: 'dunes.jpg', size: [1, 1] } })
+      const prepared = lib.prepare(other)
+      images[1]!.load!()
+      await prepared
+      lib.setHouse(other)
+      expect(standard(lib.get('beach')).map!.image).toBe(images[1])
+      lib.setHouse(withPhotos({ beach }))
+      expect(standard(lib.get('beach')).map!.image).toBe(images[0])
+      expect(lib.loading).toBe(false)
+      expect(images).toHaveLength(2)
+      lib.release()
+      lib.setHouse(other)
+      expect(lib.loading).toBe(true)
+    } finally {
+      Reflect.deleteProperty(globalThis, 'document')
+    }
+  })
+
+  test('less sky in the glass at night', () => {
+    const lib = new MaterialLibrary(withPhotos({}))
+    const glass = standard(lib.glass(false))
+    const day = glass.envMapIntensity
+    lib.setHouse(withPhotos({}, 'night'))
+    expect(glass.envMapIntensity).toBeLessThan(day)
+  })
+})

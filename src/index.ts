@@ -1,0 +1,220 @@
+/** Houses as data: the format, its checks, and everything that works on it. Needs neither three.js nor a page. */
+
+// The format
+export * from './house/schema.js'
+export { MAX_POWER, surfaceWarnings, validateHouse } from './house/validate.js'
+export { ATTIC, blankFlat, blankHouse } from './house/blank.js'
+export {
+  type Box,
+  CATALOG,
+  type CatalogEntry,
+  objectSize,
+  partBoxes,
+  partSize,
+  partsSize,
+  topOf,
+} from './house/catalog.js'
+export {
+  CSS_COLORS,
+  cssColor,
+  FINISHES,
+  isPlainColor,
+  MATERIAL_NAMES,
+  splitSurface,
+  type SurfaceInfo,
+  TEXTURES,
+} from './house/surface.js'
+
+// Changing a house, and keeping it with its steps to undo
+export {
+  applyOps,
+  brief,
+  EditError,
+  type EditOptions,
+  type EditResult,
+  type FindPiece,
+  type Op,
+  slug,
+} from './house/edit.js'
+export { closest, entries, find, type Found, type Kind } from './house/find.js'
+export { HouseStore, type StoreOptions } from './house/store.js'
+export { forgiving, freeName, type Keep, readObject } from './house/keep.js'
+
+// Rooms, walls and where things stand
+export {
+  area,
+  bounds,
+  clearArea,
+  clearOutline,
+  clearSize,
+  floorElevation,
+  groundFloor,
+  houseBounds,
+  openingPoint,
+  pointInPolygon,
+  roomAt,
+  SIDE_VECTOR,
+  sideOf,
+  wallDirection,
+  wallLength,
+  wallPoint,
+} from './house/plan.js'
+export { buildingRect, buildingTop, isUpstairs } from './house/building.js'
+export {
+  footprint,
+  middleOf,
+  type Place,
+  type Placeable,
+  PlaceError,
+  type Placement,
+  placementWarnings,
+  resolvePlace,
+  restsOn,
+  roomArea,
+  slide,
+  stairOpenings,
+} from './house/place.js'
+export { canTurn, moveOps, removeOps, settledAngle, turnedTo, turnOps } from './house/move.js'
+export { align, canStandOn, drag, type Guide, onTop, type Spot } from './house/snap.js'
+export { atWalls, distance, straight } from './house/measure.js'
+export { type Climb, climbOf } from './house/climb.js'
+export {
+  canMirror,
+  type Flight,
+  flightOf,
+  isStairs,
+  madeSize,
+  riseOf,
+  stairsGround,
+  turnOf,
+  upStairs,
+  wayUp,
+} from './house/stairs.js'
+export { roofHeight } from './house/roof.js'
+export { dropAt, inFrontOf, standNear, startAt, step, type Walker } from './house/walk.js'
+export { onOpenDoor, switched, switchOps } from './house/switch.js'
+export { sunAt, timeOf } from './house/sun.js'
+export { describeMark, describePatternMark, describePieceMark, type MarkedSpot, type PieceSpot } from './house/mark.js'
+
+// Names, plans and colors
+export { ENGLISH, type Words } from './house/words.js'
+export { groupOf, GROUPS, names, type TypeGroup, typeName } from './house/names.js'
+export { planSheet, type PlanSheet } from './house/floorplan.js'
+export {
+  type Family,
+  materialOf,
+  MATERIALS,
+  paintOps,
+  recolored,
+  type Slot,
+  slotsOf,
+  valueOf,
+  withColor,
+  withMaterial,
+} from './house/colors.js'
+export {
+  bringOwn,
+  bringPatterns,
+  type ColorGroup,
+  colorKey,
+  elementColor,
+  elementName,
+  isPattern,
+  ownOf,
+  patternImage,
+  patternsOf,
+  recolor,
+  recolorElement,
+  svgColors,
+  svgOf,
+  svgProblem,
+} from './house/pattern.js'
+export {
+  type MyPattern,
+  MyPatterns,
+  type MyPatternsOptions,
+  onPatternBench,
+  patternBench,
+  withPattern,
+} from './house/patterns.js'
+
+// Pieces of one's own, as parts
+export { Furniture, type Piece, pieceOf, placeInSight, type Sight, spotAt, type Template } from './house/furniture.js'
+export {
+  bench,
+  designProblems,
+  forBench,
+  forWorkshop,
+  layOnBench,
+  named,
+  onBench,
+  PIECE,
+  rebuilt,
+} from './house/workshop.js'
+
+// Cables, pipes and circuits
+export {
+  anchorOf,
+  besideIt,
+  extend,
+  fromCorner,
+  hang,
+  isOutlet,
+  isPlug,
+  levelOf,
+  lineLength,
+  type Measures,
+  measuresAt,
+  movePiece,
+  nearestOn,
+  onFloor,
+  OUTLETS,
+  route,
+  type RouteOptions,
+  routeStops,
+  settleSpot,
+  spotOn,
+  tidyPath,
+  type WallSpot,
+} from './house/lines.js'
+export {
+  byRoom,
+  capacity,
+  type CircuitGroup,
+  CORD,
+  type Device,
+  isBad,
+  largestFuse,
+  longest,
+  mainOf,
+  type Power,
+  powerOf,
+  roomOf,
+  type Trouble,
+  usualFuse,
+  wattsOf,
+  wireFor,
+} from './house/power.js'
+
+// Ways through the house
+export {
+  asideIn,
+  checkMotion,
+  type Finding,
+  floorAt,
+  floorsOf,
+  heldSize,
+  legsOf,
+  lengthOf,
+  type Motion,
+  type Placed,
+  placed,
+  type Pose,
+  poseAt,
+  restingPose,
+  shapeOf,
+  type Station,
+  stationTimes,
+  type Track,
+  wordsAt,
+} from './house/motion.js'

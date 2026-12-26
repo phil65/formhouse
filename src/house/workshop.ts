@@ -1,0 +1,146 @@
+import { type Box, CATALOG, objectSize, partBoxes, partsSize } from './catalog.js'
+import type { Piece } from './furniture.js'
+import { liftOf } from './place.js'
+import { isStairs } from './stairs.js'
+import type { House, HouseObject, Part } from './schema.js'
+import type { HouseStore } from './store.js'
+
+/** The id of the piece on the bench. */
+export const PIECE = 'piece'
+
+/**
+ * The bench as a house without rooms, with the piece as its only thing. So it has undo, keeps itself and knows the
+ * photos the person gave a chat like every house does.
+ */
+export function bench(piece?: Piece): House {
+  return {
+    version: 1,
+    name: 'workshop',
+    scene: { time: 'day', season: 'summer', snowfall: false, ground: 'grass', plot: [-20, -20, 20, 20], zones: [] },
+    // The patterns and photos it is drawn with.
+    materials: structuredClone(piece?.patterns ?? {}),
+    // Every house has a floor; this one has no rooms.
+    floors: [{ id: 'bench', name: 'bench', height: 4, walls: [], rooms: [] }],
+    roofs: [],
+    objects: piece ? [{ ...structuredClone(withoutPatterns(piece)), id: PIECE, position: [0, 0], rotation: 0 }] : [],
+  }
+}
+
+const withoutPatterns = ({ patterns: _, ...piece }: Piece): Piece => piece
+
+export const onBench = (house: House): HouseObject | undefined => house.objects.find((o) => o.id === PIECE)
+
+/** Something the workshop can change: designed pieces as they are, others as one finished part to build on. */
+export function forBench(piece: Piece, label = piece.type): Piece {
+  if (piece.type === 'custom') return { ...piece, parts: named(piece.parts ?? []) }
+  const { type, name, size, surface, accent, patterns } = piece
+  const { stands, lift: usual } = CATALOG[type] ?? {}
+  // As one of its own it has no usual height on the wall any more. Of a lamp it counts from the ceiling: that stays there.
+  const lift = stands === 'ceiling' ? undefined : (piece.lift ?? (stands === 'hung' ? usual : undefined))
+  const part: Part = {
+    name: label,
+    shape: 'piece',
+    piece: type,
+    ...(size && { size }),
+    ...(surface && { surface }),
+    ...(accent && { accent }),
+  }
+  return {
+    type: 'custom',
+    ...(name && { name }),
+    ...(lift !== undefined && { lift }),
+    parts: [part],
+    ...(patterns && { patterns }),
+  }
+}
+
+/** What a thing in the house becomes with the looks of a piece: it stays as high as it is, unless the piece says how high. */
+export function rebuilt(house: House, object: HouseObject, piece: Piece): Partial<HouseObject> {
+  const looks = { size: null, surface: null, accent: null, parts: null, recipe: null } as unknown as Piece
+  const floor = CATALOG[object.type]?.stands === 'ceiling' && house.floors.find((f) => f.id === object.floor)
+  const usual = CATALOG[piece.type]?.stands === 'ceiling'
+  // Its top stays at the ceiling.
+  const now = floor ? floor.height - (object.lift ?? 0) - objectSize(piece)[2] : liftOf(object)
+  const lift = usual || now < 0.005 ? undefined : Math.round(now * 1000) / 1000
+  return { ...looks, ...(lift !== undefined && { lift }), ...piece }
+}
+
+/** Puts a piece on an empty bench, with the patterns it is drawn with; undo ends there. */
+export function layOnBench(store: HouseStore, piece: Piece, label?: string): void {
+  const { objects, materials } = bench(forBench(piece, label))
+  store.commit({ ...store.house, objects, materials }, 'start')
+  store.forget()
+}
+
+/** Not for the workshop: what is part of the house rather than furniture. */
+export const forWorkshop = (type: string) => !isStairs(type) && Object.hasOwn(CATALOG, type)
+
+/** Gives every part a name of its own. */
+export function named(parts: Part[]): Part[] {
+  const taken = new Set<string>()
+  return parts.map((part) => {
+    const base = part.name?.trim() || part.shape
+    let name = base
+    for (let i = 2; taken.has(name); i++) name = `${base}-${i}`
+    taken.add(name)
+    return { ...part, name }
+  })
+}
+
+// ---------------------------------------------------------------- what looks wrong
+
+const touch = (a: Box, b: Box, slack: number) =>
+  [0, 1, 2].every((i) => a.min[i]! <= b.max[i]! + slack && b.min[i]! <= a.max[i]! + slack)
+const cm = (metres: number) => `${Math.round(metres * 1000) / 10} cm`
+
+/** What is likely wrong with a piece: parts in the air, below the floor, a size nothing has. */
+export function designProblems(parts: Part[], hangs = false): string[] {
+  const out: string[] = []
+  const boxes = parts.flatMap((part, i) =>
+    partBoxes(part).map((box, copy) => ({ box, name: part.name ?? `part ${i + 1}`, copy })),
+  )
+  if (!boxes.length) return out
+  const lowest = Math.min(...boxes.map(({ box }) => box.min[2]))
+  if (lowest < -0.005) {
+    const low = boxes.filter(({ box }) => box.min[2] < -0.005).map(({ name }) => name)
+    out.push(`below the floor by ${cm(-lowest)}: ${unique(low)}`)
+  }
+  if (!hangs && lowest > 0.01) out.push(`the whole piece floats ${cm(lowest)} above the floor`)
+
+  // From what stands on the floor, along everything that touches.
+  const reached = new Set(boxes.filter(({ box }) => box.min[2] <= lowest + 0.02))
+  for (const from of reached)
+    for (const to of boxes) if (!reached.has(to) && touch(from.box, to.box, 0.003)) reached.add(to)
+  const loose = boxes.filter((entry) => !reached.has(entry))
+  if (loose.length) out.push(`in the air, touching nothing that stands: ${unique(loose.map(({ name }) => name))}`)
+
+  const size = partsSize(parts)
+  if (Math.max(...size) > 6)
+    out.push(`${cm(Math.max(...size))} is very large for a piece of furniture: are these metres?`)
+  if (Math.max(...size) < 0.04) out.push(`only ${cm(Math.max(...size))} large: are these metres?`)
+  const middle = [0, 1].map((i) => {
+    const [low, high] = [
+      Math.min(...boxes.map(({ box }) => box.min[i]!)),
+      Math.max(...boxes.map(({ box }) => box.max[i]!)),
+    ]
+    return { off: (low + high) / 2, wide: high - low }
+  })
+  for (const [i, { off, wide }] of middle.entries()) {
+    if (Math.abs(off) > Math.max(0.05, wide * 0.12)) {
+      out.push(
+        `not centred: its middle is ${cm(Math.abs(off))} too far to the ${
+          [
+            ['left', 'right'],
+            ['front', 'back'],
+          ][i]![off > 0 ? 1 : 0]
+        }`,
+      )
+    }
+  }
+  return out
+}
+
+function unique(names: string[]): string {
+  const list = [...new Set(names)]
+  return list.length > 8 ? `${list.slice(0, 7).join(', ')} and ${list.length - 7} more` : list.join(', ')
+}

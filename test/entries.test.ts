@@ -1,0 +1,48 @@
+import { describe, expect, test } from 'bun:test'
+import { existsSync, readFileSync } from 'node:fs'
+import { relative, resolve } from 'node:path'
+import pkg from '../package.json'
+
+const root = resolve(import.meta.dir, '..')
+const transpiler = new Bun.Transpiler({ loader: 'ts' })
+
+/** What a module loads at run time, and all that it loads (types are left out). */
+function loadedBy(file: string, seen = new Set<string>()): Set<string> {
+  if (seen.has(file)) return seen
+  seen.add(file)
+  if (file.endsWith('.json')) return seen
+  for (const { path } of transpiler.scanImports(readFileSync(file, 'utf8'))) {
+    if (path.startsWith('.')) loadedBy(resolve(file, '..', path.replace(/\.js$/, '.ts')), seen)
+    else seen.add(path)
+  }
+  return seen
+}
+const sourceOf = (entry: keyof typeof pkg.exports) =>
+  resolve(root, pkg.exports[entry].import.replace('./dist/', 'src/').replace(/\.js$/, '.ts'))
+const foreign = (entry: keyof typeof pkg.exports) => [...loadedBy(sourceOf(entry))].filter((path) => !existsSync(path))
+
+test('every entry has its source', () => {
+  for (const entry of Object.keys(pkg.exports) as (keyof typeof pkg.exports)[])
+    expect(existsSync(sourceOf(entry)), entry).toBe(true)
+})
+
+// A server, a worker or a command line loads these.
+describe('without three.js and without what builds and shows a house', () => {
+  for (const [entry, needs] of [
+    ['.', []],
+    ['./agent', ['psychoscript']],
+    ['./example', []],
+    ['./de', []],
+  ] as const) {
+    test(entry, () => {
+      expect(foreign(entry)).toEqual([...needs])
+      const files = [...loadedBy(sourceOf(entry))].map((path) => relative(root, path))
+      expect(files.filter((path) => /^src\/(build|view)\//.test(path))).toEqual([])
+    })
+  }
+})
+
+test('what builds a house needs no page to load: only three.js', () => {
+  expect(foreign('./three').filter((path) => !/^three(\/|$)/.test(path))).toEqual([])
+  expect([...loadedBy(sourceOf('./three'))].filter((path) => path.includes('/src/view/'))).toEqual([])
+})

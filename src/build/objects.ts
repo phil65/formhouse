@@ -1,0 +1,99 @@
+/** Every type of the catalog as a 3D object, built from its size and surfaces. */
+import * as THREE from 'three'
+import { CATALOG, partSize, partsSize } from '../house/catalog.js'
+import type { HouseObject, Part, Scene } from '../house/schema.js'
+import { CHRISTMAS } from './objects/christmas.js'
+import { GARDEN } from './objects/garden.js'
+import { HOME } from './objects/home.js'
+import { KITCHEN } from './objects/kitchen.js'
+import { type Builder, Kit, type V3, shine } from './objects/kit.js'
+import { LIVING } from './objects/living.js'
+import { OUTDOOR } from './objects/outdoor.js'
+import { lettering } from './lettering.js'
+import { surfaceColor } from './materials.js'
+import { mirrored, partGeometry } from './shapes.js'
+import type { Materials } from './types.js'
+
+const BUILDERS: Record<string, Builder> = {
+  ...LIVING,
+  ...HOME,
+  ...KITCHEN,
+  ...GARDEN,
+  ...OUTDOOR,
+  ...CHRISTMAS,
+  custom,
+}
+
+/**
+ * An object in its own frame: origin at the centre of its base, front towards +z, not moved or
+ * turned. "ceiling" types hang down from y = 0, "hung" types have their back at z = -depth / 2.
+ * Lights in it have `userData.light`. A type nobody knows becomes a plain box.
+ */
+export function buildObject(object: HouseObject, lib: Materials, scene: Scene): THREE.Group {
+  const kit = new Kit(object, lib, scene)
+  const build = Object.hasOwn(BUILDERS, object.type) ? BUILDERS[object.type]! : unknown
+  build(kit)
+  return kit.finish()
+}
+
+function unknown(k: Kit): void {
+  k.box(k.surface, [k.w, k.h, k.d], [0, 0, 0], { r: 0.02 })
+}
+
+/** The shapes of `parts`; plan axes x, y, z are three's x, -z, y. A `size` stretches the whole. */
+function custom(k: Kit): void {
+  const { parts, size } = k.object
+  if (!parts?.length) return unknown(k)
+  const natural = partsSize(parts)
+  const [sx, sy, sz] = (size ?? natural).map((n, i) => n / natural[i]!) as [number, number, number]
+  const stretch = new THREE.Matrix4().makeScale(sx, sz, sy)
+  for (const part of parts) {
+    const { shape, at = [0, 0, 0], rotate = 0, mirror = '', surface = '#cccccc', glow } = part
+    const [rx, ry, rz] = (typeof rotate === 'number' ? [0, 0, rotate] : rotate).map(THREE.MathUtils.degToRad) as V3
+    const uneven = shape === 'tube' || shape === 'outline' || shape === 'body'
+    for (const mx of mirror.includes('x') ? [1, -1] : [1]) {
+      for (const my of mirror.includes('y') ? [1, -1] : [1]) {
+        // Tilted around the plan's x, then y, then z, about the middle of the lower face.
+        const turn = (a: number, b: number) => {
+          const euler = new THREE.Euler(rx * b, rz * a * b, -ry * a, 'YZX')
+          return new THREE.Matrix4().makeRotationFromEuler(euler).setPosition(at[0] * a, at[2], -at[1] * b)
+        }
+        if (uneven) {
+          const geometry = mirrored(partGeometry(part).applyMatrix4(turn(1, 1)), mx, my)
+          k.add(glow ? shine(surface, k.power) : surface, geometry.applyMatrix4(stretch))
+          continue
+        }
+        // The others are the same from left and right, front and back: a mirrored one is only turned.
+        const matrix = turn(mx, my).premultiply(stretch)
+        if (shape === 'piece') k.extra(finished(part, k), matrix)
+        else if (shape === 'text') write(k, part, matrix)
+        else k.add(glow ? shine(surface, k.power) : surface, partGeometry(part).applyMatrix4(matrix))
+      }
+    }
+  }
+}
+
+/** Something from the catalog as a part. */
+function finished(part: Part, k: Kit): THREE.Group {
+  const { piece = '', size, surface, accent, name = piece } = part
+  const { floor } = k.object
+  const object = { id: name, type: piece, size, surface, accent, floor, position: [0, 0], rotation: 0 }
+  const group = buildObject(object as HouseObject, k.library, k.scene)
+  // A lamp is built from the ceiling down, a part from its lower face up.
+  if (CATALOG[piece]?.stands === 'ceiling') for (const child of group.children) child.position.y += partSize(part)[2]
+  // Taps are meant for the whole piece.
+  group.userData = {}
+  return group
+}
+
+function write(k: Kit, part: Part, matrix: THREE.Matrix4): void {
+  const color = `#${surfaceColor(part.surface ?? '#333333').getHexString()}`
+  const letters = lettering(part.text ?? '', color, part.font, part.glow)
+  if (!letters) return
+  const [wide, , high] = partSize(part)
+  const height = Math.min(high, wide / letters.ratio)
+  const plane = new THREE.PlaneGeometry(height * letters.ratio, height).translate(0, high / 2, 0.001)
+  const mesh = new THREE.Mesh(plane, letters.material)
+  mesh.receiveShadow = true
+  k.extra(mesh, matrix)
+}
