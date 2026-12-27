@@ -6,7 +6,7 @@ import * as THREE from 'three'
 import type { ViewTarget } from '../agent/tools.js'
 import { MaterialLibrary } from '../build/materials.js'
 import { buildObject } from '../build/objects.js'
-import { placeObject } from '../build/placing.js'
+import { boundsOf, placeObject } from '../build/placing.js'
 import { share, shared } from '../build/shared.js'
 import { buildSeeThrough, buildStructure } from '../build/structure.js'
 import { buildUnderlays, showUnderlays } from '../build/underlays.js'
@@ -622,20 +622,13 @@ export class Stage {
 
   /** The bounds of everything visible that carries this id. */
   box(id: string): THREE.Box3 | null {
-    const box = new THREE.Box3()
     const line = this.#house.lines?.find((l) => l.id === id)
-    if (line) {
-      if (!this.layer.visible) return null
-      const view = this.layer.userData.view as View
-      if (view !== 'outside' && !onFloor(this.#house, line, view)) return null
-      const ground = floorElevation(this.#house, line.floor)
-      return box.setFromPoints(line.path.map(([x, y, z]) => new THREE.Vector3(x, z + ground, -y)))
-    }
-    this.scene.updateMatrixWorld()
-    this.scene.traverseVisible((node) => {
-      if (node.userData.id === id) box.expandByObject(node, true)
-    })
-    return box.isEmpty() ? null : box
+    if (!line) return boundsOf(this.scene, id)
+    if (!this.layer.visible) return null
+    const view = this.layer.userData.view as View
+    if (view !== 'outside' && !onFloor(this.#house, line, view)) return null
+    const ground = floorElevation(this.#house, line.floor)
+    return new THREE.Box3().setFromPoints(line.path.map(([x, y, z]) => new THREE.Vector3(x, z + ground, -y)))
   }
 
   /** What a ray meets first, and where; `floor`: the one that is meant where one sees through the walls. */

@@ -277,9 +277,11 @@ export class Reel {
       nodes!.set(id, group.add(twin(node, this.#surface)))
     }
     for (const [i, child] of whole.children.entries()) {
-      if (child.userData.id === undefined) add(`part-${i}`, child)
+      if (child.userData.id === undefined) add(`~${i}`, child)
       child.traverse((node) => {
-        if (node.userData.id !== undefined) add(String(node.userData.id), node)
+        const { id, kind } = node.userData as { id?: string; kind?: string }
+        // No id begins like that: a thing may be called like the terrain or the block around a flat.
+        if (id !== undefined) add(kind === 'ground' ? `~${id}` : id, node)
       })
     }
     this.#structures.set(season, nodes)

@@ -7,6 +7,7 @@ import { buildSeeThrough, buildStructure } from '../src/build/structure'
 import type { Materials } from '../src/build/types'
 import { shared } from '../src/build/shared'
 import { applyOps } from '../src/house/edit'
+import { blankFlat } from '../src/house/blank'
 import { testHouse } from './house'
 import { floorElevation } from '../src/house/plan'
 import type { House, Opening, P2, Roof, Wall } from '../src/house/schema'
@@ -589,13 +590,24 @@ test('what is shared by all houses is known, so that a view that goes can let go
   expect([...found].filter((material) => !shared.has(material as THREE.Material))).toEqual([])
 })
 
-test('a floor without walls and rooms is built without a complaint', () => {
+test('a storey without walls and rooms is built without a complaint, in a house and in a flat', () => {
   const said = spyOn(console, 'error').mockImplementation(() => {})
   try {
-    const empty = structuredClone(house)
-    empty.floors.push({ id: 'bare', name: 'Bare', height: 2.5, walls: [], rooms: [] })
-    for (const view of ['outside', 'bare']) buildStructure(empty, view, fakeMaterials())
-    buildSeeThrough(empty, 'bare', fakeMaterials())
+    const flat = blankFlat('Flat', 2, { floor: 'Flat', room: 'Room', stairwell: 'Stairs', balcony: 'Balcony' })
+    const below = { id: 'bare', name: 'Bare', height: 2.5, elevation: floorElevation(flat, 'flat') - 2.75 }
+    for (const one of [
+      applyOps(house, [{ op: 'add', to: 'floors', item: { id: 'bare', name: 'Bare', height: 2.5 } }]).house,
+      applyOps(flat, [{ op: 'add', to: 'floors', item: below }]).house,
+    ]) {
+      expect(one.floors.find((floor) => floor.id === 'bare')).toMatchObject({ walls: [], rooms: [] })
+      for (const season of ['summer', 'winter'] as const) {
+        const now = { ...one, scene: { ...one.scene, season } }
+        for (const view of ['outside', ...one.floors.map((floor) => floor.id)]) {
+          buildStructure(now, view, fakeMaterials())
+          buildSeeThrough(now, view, fakeMaterials())
+        }
+      }
+    }
     expect(said.mock.calls).toEqual([])
   } finally {
     said.mockRestore()

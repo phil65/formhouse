@@ -19,9 +19,11 @@ All notable changes to **formhouse** are documented in this file.
   plans, text by text, for hosts with tools of their own.
 - `packHouse` and `unpackHouse`: a house in one file (`.haus`), its pictures in it.
 - `view.onPick`: what was clicked or tapped.
-- `formhouse/three` also has `placeObject`, `resolve` and `poseOf`, for renderers without a page; `stairsToNowhere` is exported.
+- `formhouse/three` also has `placeObject`, `boundsOf`, `resolve` and `poseOf`, for renderers without a page; `stairsToNowhere` is exported.
 - SVGs as Inkscape, Illustrator and Figma write them: a DOCTYPE without definitions of its own is fine, and without a `viewBox`
   it follows from `width` and `height`.
+- A thing called "ground" or "building" is no longer mixed up with the terrain or the block around a flat: not when it is
+  looked at, not in films.
 - A floor without walls and rooms no longer makes three.js complain.
 
 ## [0.1.0] - 2026-12-27

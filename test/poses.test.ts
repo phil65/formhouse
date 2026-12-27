@@ -2,11 +2,15 @@ import { expect, test } from 'bun:test'
 import * as THREE from 'three'
 import { withTrack } from '../src/agent/moves'
 import type { P3 } from '../src/house/schema'
-import { placeObject } from '../src/build/placing'
+import { boundsOf, placeObject } from '../src/build/placing'
 import { fitting, fly, poseOf, resolve } from '../src/build/poses'
+import { blankFlat } from '../src/house/blank'
 import { CATALOG } from '../src/house/catalog'
 import { floorElevation, innerPoint } from '../src/house/plan'
 import { Moves } from '../src/view/moves'
+import { MaterialLibrary } from '../src/build/materials'
+import { buildObject } from '../src/build/objects'
+import { buildStructure } from '../src/build/structure'
 import { testHouse } from './house'
 
 const house = testHouse('en')
@@ -89,4 +93,20 @@ test('a thing is put on its floor, on the terrace or under the ceiling', () => {
   const outside = new THREE.Group()
   placeObject(garden, { ...object, floor: undefined, lift: 0, position: innerPoint(terrace.outline) }, outside)
   expect(outside.position.y).toBeCloseTo(0.4)
+})
+
+test('a thing called like the terrain or the block around a flat is only itself', () => {
+  const flat = blankFlat('Flat', 2, { floor: 'Flat', room: 'Room', stairwell: 'Stairs', balcony: 'Balcony' })
+  const materials = new MaterialLibrary(flat)
+  const scene = new THREE.Group()
+  scene.add(buildStructure(flat, 'outside', materials))
+  expect(boundsOf(scene, 'ground')).toBeNull()
+  expect(boundsOf(scene, 'building')).toBeNull()
+  for (const id of ['ground', 'building']) {
+    const object = { id, type: 'chair', position: [2, -9] as [number, number], rotation: 0 }
+    const group = buildObject(object, materials, flat.scene)
+    placeObject(flat, object, group)
+    scene.add(group)
+    expect(boundsOf(scene, id)!.getSize(new THREE.Vector3()).length()).toBeLessThan(2)
+  }
 })

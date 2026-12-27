@@ -300,8 +300,8 @@ touch. A viewer that selects and drags builds on `Stage`, which has the scene an
 you; a `Projector` shows films in its place.
 
 A renderer of your own, also without a page, takes the parts from `formhouse/three`: `buildStructure(house, view, materials)`,
-`buildObject` with `placeObject(house, object, group)` for where it stands, and `poseOf(house, resolve(house, target), aspect,
-boxOf)` for the camera.
+`buildObject` with `placeObject(house, object, group)` for where it stands, and for the camera
+`poseOf(house, resolve(house, target), aspect, (id) => boundsOf(scene, id))`.
 
 ## Other languages
 

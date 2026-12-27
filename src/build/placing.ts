@@ -19,3 +19,16 @@ export function placeObject(house: House, object: HouseObject, group: THREE.Obje
   // All three: on its way it may have been on its end.
   group.rotation.set(0, THREE.MathUtils.degToRad(object.rotation), 0)
 }
+
+/**
+ * The bounds of what is visible of the thing with this id in something that was built and placed; null: nothing is. The
+ * terrain and the block around a flat are not meant, a thing may be called like them.
+ */
+export function boundsOf(root: THREE.Object3D, id: string): THREE.Box3 | null {
+  const box = new THREE.Box3()
+  root.updateMatrixWorld()
+  root.traverseVisible((node) => {
+    if (node.userData.id === id && node.userData.kind !== 'ground') box.expandByObject(node, true)
+  })
+  return box.isEmpty() ? null : box
+}

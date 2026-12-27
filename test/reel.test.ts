@@ -7,6 +7,7 @@ import { buildStructure } from '../src/build/structure'
 import { rehearse } from '../src/house/film'
 import type { Scene } from '../src/house/schema'
 import { Reel } from '../src/view/reel'
+import { blankFlat } from '../src/house/blank'
 import { testHouse } from './house'
 
 /** Everything of the house on view that a film could change by mistake. */
@@ -83,7 +84,7 @@ const house = testHouse('en')
 /** Painting its surfaces takes a while. */
 const materials = new MaterialLibrary(house)
 
-function stage() {
+function stage(house = testHouse('en')) {
   const structure = buildStructure(house, 'outside', materials)
   const objects = new Map(
     house.objects.map((o) => [
@@ -219,3 +220,21 @@ test('what fades is see-through only while it fades, and there are always as man
   expect(end.solid).toBeLessThan(start.solid)
   expect(at(0)).toEqual(start)
 })
+
+test('a chair called like the building goes without it', () => {
+  const left = (id: string) => {
+    const flat = blankFlat('Flat', 2, { floor: 'Flat', room: 'Room', stairwell: 'Stairs', balcony: 'Balcony' })
+    flat.objects.push({ id, type: 'chair', position: [2, -9], rotation: 0 })
+    const { reel, drawn } = stage(flat)
+    const film = reel([[{ focus: 'house', from: 'south' }, { seconds: 4 }]], {
+      things: [{ what: id, seconds: 1, to: { opacity: 0 } }],
+    })
+    film.draw(3, FRAME)
+    let count = 0
+    drawn.at(-1)!.traverseVisible((node) => void ((node as THREE.Mesh).isMesh && count++))
+    return count
+  }
+  const other = left('seat')
+  expect(left('building')).toBe(other)
+  expect(left('ground')).toBe(other)
+}, 30_000)
