@@ -240,7 +240,10 @@ export class HouseView implements ViewControl {
     const { camera, controls } = this
     // What was seen of the house still is, in a picture of another shape.
     const by = fitting(width / height) / fitting(camera.aspect)
-    camera.position.sub(controls.target).multiplyScalar(by).add(controls.target)
+    const poses = [{ position: camera.position, target: controls.target }]
+    // Else a camera on its way would arrive where the old shape wanted it.
+    if (this.#flight) poses.push(this.#flight.from, this.#flight.to)
+    for (const { position, target } of poses) position.sub(target).multiplyScalar(by).add(target)
     camera.aspect = width / height
     camera.updateProjectionMatrix()
     this.stage.renderer.setSize(width, height)
