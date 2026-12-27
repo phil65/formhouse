@@ -4,6 +4,9 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- `differences` and `newsFor` tell what changed on walls, roofs and floors themselves (the color of a facade, the lights of a
+  roof, the height of a storey), not only what is in or on them. A changed zone no longer counts as a changed scene, too.
+
 ## [0.2.0] - 2026-12-27
 
 - A house can name files: `materials.logo = { image: "../brand/logo.svg", size: [1.2, 0.4] }`. `filesOf(house)` lists them

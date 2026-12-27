@@ -33,7 +33,17 @@ import { fileProblems } from '../house/files.js'
 import { bringOwn, isFileName, isPattern, ownOf, patternImage, svgOf } from '../house/pattern.js'
 import { surfaceWarnings, validateHouse } from '../house/validate.js'
 import { type Bag, type Content, fail, ideasIn, imageOf, isBag, LABEL, NEXT, runProgram, type Tool } from './program.js'
-import { asTold, describeHouse, facing, furnitureLines, patternLines, powerText } from './text.js'
+import {
+  asTold,
+  describeHouse,
+  facing,
+  floorLine,
+  furnitureLines,
+  patternLines,
+  powerText,
+  roofLine,
+  wallLine,
+} from './text.js'
 import { filmGuide, filmReport, type FilmTry, readFilm, tryFilm } from './films.js'
 import { UNDERLAY_GUIDE } from './underlays.js'
 import { movesGuide, report, type Try, tryOut, withTrack } from './moves.js'
@@ -217,17 +227,35 @@ function mostOften<T>(values: T[]): T {
 const whereabouts = (o: HouseObject | undefined) =>
   o && JSON.stringify([o.floor, o.position, o.rotation, o.size, o.lift, o.type, o.parts])
 
+/** A thing without what has an entry of its own. */
+function withoutParts({ kind, item }: Found): object {
+  switch (kind) {
+    case 'floor':
+      return { ...item, walls: undefined, rooms: undefined }
+    case 'wall':
+      return { ...item, openings: undefined }
+    case 'roof':
+      return { ...item, items: undefined }
+    case 'scene':
+      return { ...item, zones: undefined }
+    default:
+      return item
+  }
+}
+
 /** What is different, one line per thing: for the agent, when the person has changed something itself. */
 export function differences(before: House, after: House): string[] {
   if (before === after) return []
   const old = new Map(entries(before).map((e) => [e.id, e]))
+  const floors = new Set(before.floors.map((f) => f.id))
   const lines: string[] = []
   for (const entry of entries(after)) {
     const was = old.get(entry.id)
     old.delete(entry.id)
-    // The parts of these have entries of their own.
-    if (['house', 'floor', 'wall', 'roof', 'scene'].includes(entry.kind) && entry.kind !== 'scene') continue
-    if (was && JSON.stringify(was.item) === JSON.stringify(entry.item)) continue
+    if (entry.kind === 'house') continue
+    if (was && JSON.stringify(withoutParts(was)) === JSON.stringify(withoutParts(entry))) continue
+    // That a new floor has walls goes without saying.
+    if (!was && entry.kind === 'wall' && !floors.has(entry.floor.id)) continue
     lines.push(`${was ? 'changed' : 'new'}: ${describeThing(after, entry)}`)
   }
   for (const id of old.keys()) lines.push(`gone: ${id}`)
@@ -246,6 +274,9 @@ function describeThing(house: House, entry: Found): string {
     const { time, season, snowfall } = entry.item
     return `scene ${time}, ${season}${snowfall ? ', snow falling' : ''}`
   }
+  if (entry.kind === 'floor') return `floor ${floorLine(house, entry.item)}`
+  if (entry.kind === 'wall') return `wall ${wallLine(entry.floor, entry.item)}`
+  if (entry.kind === 'roof') return `roof ${roofLine(entry.item)}`
   return ['object', 'line', 'circuit'].includes(entry.kind)
     ? describeHouse(house, entry.id).split('\n')[0]!
     : `${entry.kind} ${entry.id}`
