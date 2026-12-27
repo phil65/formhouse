@@ -1,13 +1,16 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- tool results have no fixed type */
 import { expect, test } from 'bun:test'
 import example from './house.json'
+import { runProgram } from '../src/agent/program'
 import { differences, newsFor, runTool, viewOfChanges } from '../src/agent/script'
 import type { Try } from '../src/agent/moves'
-import type { ViewTarget } from '../src/agent/tools'
+import { NO_VIEW, type ViewTarget } from '../src/agent/tools'
+import { skylightArea } from '../src/build/roofs'
 import { CATALOG } from '../src/house/catalog'
 import { applyOps } from '../src/house/edit'
 import { Furniture } from '../src/house/furniture'
-import type { House } from '../src/house/schema'
+import type { House, Roof, RoofItem } from '../src/house/schema'
+import { roofItemBounds } from '../src/house/roof'
 import { HouseStore } from '../src/house/store'
 import { Memory } from './memory'
 
@@ -522,4 +525,183 @@ test('cables in one view: the picture is as near as they allow, and the change i
   expect(await change([parts[0], { ...parts[1], surface: 'red' }])).toContain('changed p: 1 of 2 parts changed')
   expect(await change([parts[0]])).toContain('changed p: parts 2 -> 1')
   expect(store.house.objects.find((o) => o.id === 'p')!.parts).toHaveLength(1)
+})
+
+test('programs run on a page that has no crypto.randomUUID', async () => {
+  const { run } = setup()
+  // What the browser leaves out on a page that comes neither by https nor from localhost.
+  Object.defineProperty(crypto, 'randomUUID', { value: undefined, configurable: true })
+  try {
+    expect((await run('set("front-door", {surface: "#2f6b45"})')).text).toStartWith('Done.')
+    expect(await runProgram('return 1 + 1', () => ({}), { foreign: true })).toEqual({ value: 2, logs: [] })
+  } finally {
+    Reflect.deleteProperty(crypto, 'randomUUID')
+  }
+  expect(crypto.randomUUID()).toHaveLength(36)
+})
+
+test('a film is shown whatever the program did to the house besides', async () => {
+  const film = 'film([[{focus: "house", from: "south", height: 5}, {orbit: 40, seconds: 4}]])'
+  const shows = async (code: string, photos?: { fill(house: House): House }) => {
+    let films = 0
+    const store = new HouseStore({ original, ...(photos && { photos }) })
+    const tool = runTool(store, NO_VIEW, { onFilms: () => films++ })
+    await tool.handler({ code: code + film })
+    return films
+  }
+  expect(await shows('')).toBe(1)
+  // What comes to nothing leaves the store with the house it had, and photos give it another one than the program made.
+  expect(await shows('set("scene", {time: house.get("scene").time}); ')).toBe(1)
+  expect(
+    await shows('const {position} = house.get("sofa"); set("sofa", {at: [3, 3]}); set("sofa", {at: position}); '),
+  ).toBe(1)
+  expect(await shows('set("sofa", {surface: "red"}); ', { fill: (house) => ({ ...house }) })).toBe(1)
+})
+
+test('a photo the store brings into the house is no unknown material', async () => {
+  const material = { image: 'data:image/png;base64,iVBORw0KGgo=', size: [1, 1] as [number, number] }
+  const photos = {
+    fill: (house: House): House =>
+      JSON.stringify(house.objects).includes('photo-3k9f')
+        ? { ...house, materials: { ...house.materials, 'photo-3k9f': material } }
+        : house,
+  }
+  const store = new HouseStore({ original, photos })
+  const tool = runTool(store, NO_VIEW, { materials: { brick: '' } })
+  const run = async (code: string) => ((await tool.handler({ code })) as any[])[0].text as string
+  const text = await run('set("sofa", {surface: "photo-3k9f"}); return problems()')
+  expect(text).toContain('surface')
+  expect(text).not.toContain('no material')
+  expect(store.house.materials).toHaveProperty('photo-3k9f')
+  expect(await run('set("sofa", {surface: "photo-0000"})')).toContain('no material or color "photo-0000"')
+})
+
+test('a pattern that is taken away while things still have it is told, once and only for them', async () => {
+  const { run } = setup()
+  const svg = '<svg viewBox="0 0 9 9"><rect width="9" height="9" fill="#d9773a"/></svg>'
+  await run('set("armchair", {surface: "brik"})')
+  await run(
+    `pattern("roses", {svg: '${svg}', size: [0.4, 0.4]}); set("living", {walls: "roses"}); set("sofa", {surface: "roses"})`,
+  )
+  const { text } = await run('pattern("roses", null)')
+  expect(text).toContain('- pattern "roses" gone')
+  expect(text.match(/^- living: there is no material or color "roses"/gm)).toHaveLength(1)
+  expect(text.match(/^- sofa: there is no material or color "roses"/gm)).toHaveLength(1)
+  // That one was wrong before.
+  expect(text).not.toContain('"brik"')
+  expect((await run(`pattern("lilies", {svg: '${svg}'})`)).text).not.toContain('Check these')
+})
+
+test('check with a type and a place is about a new one, also when there is a thing called like it', async () => {
+  const { run } = setup()
+  const { position } = original.objects.find((o) => o.id === 'sofa')!
+  const at = `{room: "living", at: ${JSON.stringify(position)}}`
+  const { text } = await run(`return check("sofa", ${at})`)
+  expect(text).toContain('sofa-2 overlaps sofa')
+  // Whoever meant the one that is there reads how to say so.
+  expect(text).toContain('check({id: "sofa"}, …)')
+  expect((await run(`return check({id: "sofa"}, ${at})`)).text).toBe('[]')
+  // Without a place it can only be that one.
+  expect((await run('return check("sofa", {size: [2, 0.9, 0.8]})')).text).toBe('[]')
+  // In a row the first one is in the way of the second.
+  const row = await run(`const placed = []
+    for (const x of [1, 1.2, 2]) {
+      const place = {room: "living", at: [x, 6.6]}
+      if (!check("chair", place).length) placed.push(add("chair", place))
+    }
+    return placed.map((id) => house.get(id).x)`)
+  expect(row.text).toContain('\n[1,2]')
+  await expect(run('return check("sofa", {room: "livin", at: [1, 1]})')).rejects.toThrow('did you mean "living"')
+})
+
+test('a list of ids may be empty: nothing happens to nothing', async () => {
+  const { store, run } = setup()
+  const { text } = await run(`set("front-door", {surface: "#2f6b45"})
+    const none = house.objects.filter((o) => o.type === "piano").map((o) => o.id)
+    set(none, {on: true}); set(none, {at: [1, 1]}); remove(none)`)
+  expect(text).toBe('Done.\n- changed front-door: surface #8c3b2e -> #2f6b45')
+  expect(store.history).toHaveLength(1)
+  await expect(run('set([])')).rejects.toThrow('the fields to change are missing')
+})
+
+test('more warnings than fit are counted, and problems() has all of them', async () => {
+  const { run, store } = setup()
+  const row = 'for (let i = 0; i < 6; i++) add("chair", {id: "c" + i, room: "living", at: [2.2 + i * 0.1, 6.6]})'
+  const { text } = await run(`${row}\nreturn problems()`)
+  const all = JSON.parse(text.split('\n').at(-1)!) as string[]
+  expect(all.length).toBeGreaterThan(9)
+  expect(text).toContain(`\n- ${all[7]}\n- ... and ${all.length - 8} more: return problems() lists them\n`)
+  // As it says: in the next program, until something else is changed.
+  expect(JSON.parse((await run('return problems()')).text)).toEqual(all)
+  expect((await run('remove(["c1", "c2", "c3", "c4", "c5"])')).text).not.toContain('Check these')
+  expect((await run('return problems()')).text).toBe('[]')
+  store.restore()
+  expect((await run('return problems()')).text).toBe('[]')
+})
+
+test('problems() is not about a change that was taken back, nor about what the person did since', async () => {
+  const wrong = applyOps(original, [{ op: 'set', id: 'sofa', item: { surface: 'brik' } }]).house
+  const store = new HouseStore({ original: wrong })
+  const tool = runTool(store, NO_VIEW, { materials: { velvet: '' } })
+  const run = async (code: string) => ((await tool.handler({ code })) as any[])[0].text as string
+  await run('set("sofa", {surface: "velvet"})')
+  expect(await run('return problems()')).toBe('[]')
+  store.undo()
+  expect(await run('return problems()')).toBe('[]')
+  await run('set("sofa", {surface: "velvet"})')
+  const { position } = original.objects.find((o) => o.id === 'sofa')!
+  store.edit([{ op: 'set', id: 'armchair', item: { position } }])
+  expect(await run('return problems()')).toBe('[]')
+})
+
+test('walls, roofs and what is on them have a middle and ends, as the prompt says', async () => {
+  const { run } = setup()
+  const { text } =
+    await run(`const wall = house.get("g-south"), roof = house.get("main-roof"), chimney = house.get("chimney")
+    const without = Object.entries(house).filter(([name]) => !["floors", "lines", "circuits", "underlays"].includes(name))
+      .flatMap(([, list]) => Array.isArray(list) ? list : [])
+      .filter((one) => !["x", "y", "west", "east", "south", "north"].every((key) => Number.isFinite(one[key])))
+    return [[wall.x, wall.y], [roof.x, roof.y, roof.west, roof.north], [chimney.x, chimney.west, chimney.north],
+      house.get("bedroom-skylight").north < 1.7 + 0.6, without.map((one) => one.id)]`)
+  expect(text).toBe('[[5,0],[5,4,-0.15,8.15],[3.2,2.9,5.2],true,[]]')
+})
+
+test('a window in a roof ends where the 3D model has it, on every slope', () => {
+  const item: RoofItem = { id: 'light', type: 'skylight', position: [0, 0], size: [0.8, 1.4] }
+  const rest: Omit<Roof, 'type'> = {
+    id: 'roof',
+    rect: [0, 0, 10, 8],
+    eaves: 3,
+    pitch: 40,
+    overhang: 0.4,
+    surface: 'red',
+    items: [],
+  }
+  const roofs = (['gable', 'hip', 'shed', 'flat'] as const).flatMap((type) =>
+    (['x', 'y'] as const).map((ridge) => ({ ...rest, type, ridge, ...(ridge === 'y' && { fall: 'east' }) }) as Roof),
+  )
+  for (const one of roofs) {
+    for (const position of [
+      [5, 1.5],
+      [5, 6.5],
+      [1.5, 4],
+      [8.5, 4],
+    ] as [number, number][]) {
+      const bounds = roofItemBounds(one, { ...item, position })
+      const built = skylightArea(one, { ...item, position })
+      for (const [i, edge] of bounds.entries()) expect(edge, JSON.stringify([one, position])).toBeCloseTo(built[i]!, 6)
+    }
+  }
+})
+
+test('that the house became a flat, or has another name, is told', () => {
+  const building = { storey: 3, storeys: 5, rect: [-5, -5, 15, 13] }
+  const { house: flat } = applyOps(original, [{ op: 'set', id: 'house', item: { building } }])
+  expect(differences(original, flat)).toEqual([
+    'changed: house "Example house", a flat on storey 3 (0 = ground floor) of a building with 5 storeys, outer faces x -5..15, y -5..13',
+  ])
+  expect(newsFor(flat, original)).toEqual(['changed: house "Example house", a house of its own, not a flat'])
+  expect(differences(original, { ...original, name: 'Summer house' })).toEqual([
+    'changed: house "Summer house", a house of its own, not a flat',
+  ])
 })

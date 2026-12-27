@@ -118,14 +118,19 @@ export class HouseStore {
   edit(ops: unknown, label?: string, findPiece?: FindPiece, merge?: string): EditResult {
     this.refresh()
     const applied = applyOps(this.#house, ops, findPiece)
-    const result = this.#photos ? { ...applied, house: this.#photos.fill(applied.house, this.original) } : applied
+    const result = this.#photos ? { ...applied, house: this.filled(applied.house) } : applied
     if (!same(result.house, this.#house)) this.#step(result.house, label ?? result.summary.join('; '), { merge })
     return result
   }
 
+  /** A house as `commit` would keep it: with the photos it uses. Changes nothing. */
+  filled(house: House): House {
+    return this.#photos ? this.#photos.fill(house, this.original) : house
+  }
+
   /** Shows a house that `applyOps` made from the current one, as one undo step (`merge`: with the last one of it). */
   commit(house: House, label: string, merge?: string): void {
-    const next = this.#photos ? this.#photos.fill(house, this.original) : house
+    const next = this.filled(house)
     if (!same(next, this.#house)) this.#step(next, label, { merge })
   }
 

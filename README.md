@@ -18,6 +18,8 @@ the walls. TypeScript, three.js for the pictures.
 npm install formhouse three
 ```
 
+It needs Node 24 or newer: the programs of an agent don't run in an older one.
+
 `three` is only needed for the entries that draw. Metres and degrees everywhere; x is east, y is north, z is up.
 
 | Entry | What is in it | Needs |

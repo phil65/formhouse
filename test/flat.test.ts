@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { GERMAN } from '../src/de'
 import * as THREE from 'three'
+import { systemPrompt } from '../src/agent/prompt'
 import { describeHouse } from '../src/agent/text'
 import { MaterialLibrary } from '../src/build/materials'
 import { buildStructure } from '../src/build/structure'
@@ -195,4 +196,15 @@ test('a walk begins in a small hall, not in the larger stairwell, and looks at i
     return (way[0]! * ahead[0]! + way[1]! * ahead[1]!) / Math.hypot(...way) / Math.hypot(...ahead)
   })
   expect(Math.max(...seen)).toBeGreaterThan(0.75)
+})
+
+test('a flat that was cleared to draw it anew can still be described', () => {
+  const start = flat(2)
+  const { rect: _, ...building } = start.building!
+  const { house } = applyOps({ ...start, building }, [
+    ...start.floors[0]!.walls.map(({ id }) => ({ op: 'remove', id })),
+  ])
+  expect(validateHouse(house)).toEqual([])
+  expect(systemPrompt(house)).toContain('a flat on storey 2 (0 = ground floor) of a building with 4 storeys. The rest')
+  expect(describeHouse({ ...start, building })).toContain('4 storeys, outer faces x ')
 })

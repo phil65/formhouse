@@ -865,12 +865,15 @@ const round = (value: number) => Math.round(value * 100) / 100 + 0
 export function filmReport(house: House, { film, remarks }: FilmTry, things: unknown[] = []) {
   const { shots, seconds } = rehearse(house, film)
   const doors = film.changes.filter(({ entry, steps }) => entry < 0 && 'open' in steps[0]!.values).map(({ id }) => id)
-  const counts = things.map((_, i) => film.changes.filter((change) => change.entry === i).length)
+  const counts = things.map((thing, i) => {
+    // That is no change of its own.
+    if (isBag(thing) && thing.way !== undefined) return 'its way'
+    const count = film.changes.filter((change) => change.entry === i).length
+    return count === 1 ? '1 piece' : `${count} pieces`
+  })
   const lines = [
     `The film lasts ${s(seconds)} s: ${shots.map((shot, i) => `shot ${i + 1} from ${s(shot.from)} (${s(shot.seconds)} s, keys at ${[shot.from, ...shot.legs.map((leg) => shot.from + leg.until)].map(s).join(', ')})`).join('; ')}.`,
-    ...(counts.length
-      ? [`things: ${counts.map((count, i) => `${i + 1} = ${count === 1 ? '1 piece' : `${count} pieces`}`).join(', ')}.`]
-      : []),
+    ...(counts.length ? [`things: ${counts.map((count, i) => `${i + 1} = ${count}`).join(', ')}.`] : []),
     ...(doors.length ? [`These doors open for the camera: ${doors.join(', ')}.`] : []),
     ...(remarks.length
       ? ['Look at these:', ...remarks.slice(0, 14).map((one) => `- ${remarkText(house, one, things)}`)]

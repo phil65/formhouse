@@ -16,6 +16,21 @@ All notable changes to **formhouse** are documented in this file.
 - A `position` beside `place.against` that is no point throws an `EditError` that says so.
 - The names of people stay as they are between two rooms ("Door between Anna's room and hall"), and a dining table from the
   list no longer goes into a dressing room.
+- Node 24 or newer is needed, as `engines` says now: the programs of an agent never ran in Node 22, which has no `Float16Array`.
+- The programs of an agent run on a page that comes neither by https nor from localhost (`http://192.168.…`), sliders of designed
+  pieces, too.
+- `check("chair", place)` is about a new chair, also when a thing has the id "chair"; `check({id: "chair"}, place)` is about that one.
+- The agent hears when there are more warnings than it gets, and `problems()` in its next program has all of them. It also hears
+  that a pattern was taken away which things still have, and of pictures in the workshop that were left out.
+- The first use of an attached photo is no "unknown material" any more. `store.filled(house)`: a house as `commit` would keep it.
+- A film is shown also when its program left the house as it was, or the store brought photos into it. Its report says of a
+  thing with `way` that it goes its way, not "0 pieces".
+- `set` and `remove` take an empty list of ids. `draw` is no error when only its picture fails.
+- Walls tell a program their middle, roofs and what is on them their middle and ends.
+- `setParam` sets nothing a control can't be, and says what it can be (a number past the end was the end before). A choice with
+  more than 12 options always offers its own value.
+- `differences` and `newsFor` tell that the house has another name, became a flat, or a house again.
+- `systemPrompt` and `describeHouse` work for a flat without walls.
 
 ## [0.3.0] - 2026-12-27
 

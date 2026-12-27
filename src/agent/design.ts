@@ -28,6 +28,10 @@ export interface DesignOptions {
 /** A program that stopped at a mistake, as one that ends there: it runs again whenever a control is moved. */
 const untilStopped = (code: string) => `try {\n${code}\n} catch {}`
 const round = (value: number) => Math.round(value * 1000) / 1000 + 0
+/** Pictures of one program, besides the one it gets by itself. */
+const MAX_LOOKS = 3
+/** Of what is wrong the agent hears this much at once. */
+const MAX_WRONG = 10
 
 /** The workshop's tool: a program that builds one piece out of named parts. */
 export function designTool(store: HouseStore, view: BenchView, options: DesignOptions = {}): Tool {
@@ -60,6 +64,7 @@ export function designTool(store: HouseStore, view: BenchView, options: DesignOp
       const start = JSON.stringify([draft.parts, draft.values])
       const pictures: { angles: Angle[]; parts?: string[] }[] = []
       let shown: { angle: Angle; parts?: string[] } | undefined
+      const wrong = new Set<string>()
 
       // A long program with a mistake near its end: what was built until then is worth keeping. Not one without an
       // end, which every control would run again, and not an empty bench.
@@ -67,7 +72,11 @@ export function designTool(store: HouseStore, view: BenchView, options: DesignOp
       const taken: Taken = {}
       const { value, logs } = await runStep(draft, program, furniture, {
         taken,
-        look: (angles, parts) => pictures.length < 3 && pictures.push({ angles, ...(parts && { parts }) }),
+        look: (angles, parts) => {
+          if (pictures.length < MAX_LOOKS) pictures.push({ angles, ...(parts && { parts }) })
+          else wrong.add(`look(): at most ${MAX_LOOKS} in one program, the others were left out`)
+        },
+        note: (text) => void wrong.add(text),
         show: (angle, parts) => (shown = { angle, ...(parts && { parts }) }),
       }).catch((error: Error) => {
         const nothing = !draft.parts.length || JSON.stringify([draft.parts, draft.values]) === start
@@ -133,16 +142,21 @@ export function designTool(store: HouseStore, view: BenchView, options: DesignOp
         store.commit(applyOps(before, [op]).house, title ?? 'changed')
         if (draft.name) onName?.(draft.name)
         const hangs = onBench(store.house)!.lift !== undefined
-        const wrong = [...designProblems(parts, hangs), ...(known ? surfaceWarnings(store.house, known, [PIECE]) : [])]
-        if (!stopped) wrong.push(...(await tryControls(made, hangs, furniture)))
+        for (const text of designProblems(parts, hangs)) wrong.add(text)
+        if (known) for (const text of surfaceWarnings(store.house, known, [PIECE])) wrong.add(text)
+        if (!stopped) for (const text of await tryControls(made, hangs, furniture)) wrong.add(text)
         const [w, d, h] = natural.map(round)
         lines.push(`Done: ${parts.length} parts, ${w} wide, ${d} deep, ${h} high.`)
         if (size) lines.push(`The person has stretched the whole to ${size.join(' x ')}.`)
         if (made.controls.length) {
           lines.push(`Controls: ${made.controls.map((c) => `${c.name} = ${String(c.value)}`).join(', ')}.`)
         }
-        if (wrong.length) lines.push('Check these:', ...wrong.slice(0, 10).map((text) => `- ${text}`))
         if (!pictures.length && !stopped) pictures.push({ angles: ['angle', 'front', 'left', 'back'] })
+      }
+      if (wrong.size) {
+        const [first, more] = [[...wrong].slice(0, MAX_WRONG), wrong.size - MAX_WRONG]
+        lines.push('Check these:', ...first.map((text) => `- ${text}`))
+        if (more > 0) lines.push(`- ... and ${more} more: they are told with the next change`)
       }
       if (draft.name) {
         if (!changed || !parts.length) onName?.(draft.name)

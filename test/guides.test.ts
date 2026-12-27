@@ -47,3 +47,12 @@ test('the changes the guide shows work', () => {
   for (const list of ['objects', 'zones', 'roofs', 'floors', 'lines', 'circuits', 'underlays'])
     expect(edits).toContain(`"${list}"`)
 })
+
+test('a new sofa goes into the room, in both ways the guide shows', () => {
+  const [, ...places] = /a sofa that looks at the fireplace is (\{.*?\}) or (\{.*?\})\./.exec(guides().placing)!
+  for (const text of places) {
+    const place = JSON.parse(text.replace(/(\w+):/g, '"$1":'))
+    const { house: next } = applyOps(house, [{ op: 'add', to: 'objects', item: { type: 'sofa', ...place } }])
+    expect(next.objects.at(-1), text).toMatchObject({ type: 'sofa', floor: 'ground' })
+  }
+})

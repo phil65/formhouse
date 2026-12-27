@@ -36,6 +36,7 @@ import {
   type Side,
   type View,
 } from '../house/schema.js'
+import { roofItemBounds } from '../house/roof.js'
 import { stairsToNowhere } from '../house/stairs.js'
 import type { HouseStore } from '../house/store.js'
 import { underlaySize } from '../house/underlay.js'
@@ -49,6 +50,7 @@ import {
   facing,
   floorLine,
   furnitureLines,
+  houseLine,
   patternLines,
   powerText,
   roofLine,
@@ -73,6 +75,8 @@ const edges = ([west, south, east, north]: Rect) => ({
   east: round(east),
   north: round(north),
 })
+
+const middle = ([west, south, east, north]: Rect) => ({ x: round((west + east) / 2), y: round((south + north) / 2) })
 
 function objectBounds(object: HouseObject): Rect {
   const [w, d] = objectSize(object)
@@ -122,8 +126,7 @@ export function thing(house: House, found: Found): Bag {
         kind,
         surface: item.floor,
         floor: floor.id,
-        x: round((box[0] + box[2]) / 2),
-        y: round((box[1] + box[3]) / 2),
+        ...middle(box),
         ...edges(box),
         area: round(roomArea(house, floor, item)),
         objects: objects.map((o) => o.id),
@@ -133,20 +136,28 @@ export function thing(house: House, found: Found): Bag {
       const { item, floor } = found
       const [dx, dy] = wallDirection(item)
       const left = outerSide(floor, item)
+      const box = bounds([item.from, item.to])
       return {
         ...item,
         kind,
         floor: floor.id,
         length: round(wallLength(item)),
         side: item.exterior ? sideOf([-dy * left, dx * left]) : null,
-        ...edges(bounds([item.from, item.to])),
+        ...middle(box),
+        ...edges(box),
         openings: item.openings.map((o) => o.id),
       }
     }
     case 'zone': {
       const box = bounds(found.item.outline)
-      const [x, y] = [round((box[0] + box[2]) / 2), round((box[1] + box[3]) / 2)]
-      return { ...found.item, kind, x, y, ...edges(box) }
+      return { ...found.item, kind, ...middle(box), ...edges(box) }
+    }
+    case 'roof':
+      return { ...found.item, kind, ...middle(found.item.rect), ...edges(found.item.rect) }
+    case 'roofItem': {
+      const { item, roof } = found
+      const [x, y] = item.position
+      return { ...item, kind, roof: roof.id, x, y, ...edges(roofItemBounds(roof, item)) }
     }
     case 'floor': {
       const { item } = found
@@ -171,15 +182,6 @@ export function thing(house: House, found: Found): Bag {
       const { item } = found
       const [x, y] = item.position
       return { ...item, kind, floor: item.floor ?? null, x, y, size: underlaySize(house, item) }
-    }
-    case 'roof': {
-      const { item } = found
-      const [w, s, e, n] = item.rect
-      return { ...item, kind, x: round((w + e) / 2), y: round((s + n) / 2), ...edges(item.rect) }
-    }
-    case 'roofItem': {
-      const [x, y] = found.item.position
-      return { ...found.item, kind, roof: found.roof.id, x, y }
     }
     case 'house':
       return { id, kind, name: found.item.name, building: found.item.building }
@@ -286,6 +288,8 @@ const whereabouts = (o: HouseObject | undefined) =>
 /** A thing without what has an entry of its own. */
 function withoutParts({ kind, item }: Found): object {
   switch (kind) {
+    case 'house':
+      return { name: item.name, building: item.building }
     case 'floor':
       return { ...item, walls: undefined, rooms: undefined }
     case 'wall':
@@ -308,7 +312,6 @@ export function differences(before: House, after: House): string[] {
   for (const entry of entries(after)) {
     const was = old.get(entry.id)
     old.delete(entry.id)
-    if (entry.kind === 'house') continue
     if (was && JSON.stringify(withoutParts(was)) === JSON.stringify(withoutParts(entry))) continue
     // That a new floor has walls goes without saying.
     if (!was && entry.kind === 'wall' && !floors.has(entry.floor.id)) continue
@@ -330,6 +333,7 @@ function describeThing(house: House, entry: Found): string {
     const { time, season, snowfall } = entry.item
     return `scene ${time}, ${season}${snowfall ? ', snow falling' : ''}`
   }
+  if (entry.kind === 'house') return `house ${houseLine(house)}`
   if (entry.kind === 'floor') return `floor ${floorLine(house, entry.item)}`
   if (entry.kind === 'wall') return `wall ${wallLine(entry.floor, entry.item)}`
   if (entry.kind === 'roof') return `roof ${roofLine(entry.item)}`
@@ -346,6 +350,8 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
   /** What was changed for the wish the agent is at, in one or more programs. */
   let touched = new Set<string>()
   let current = wish()
+  /** The last change: of which house, to which one, and which things. */
+  let last: { before: House; after: House; ids: string[] } | undefined
   const known = options.materials && Object.keys(options.materials)
 
   return {
@@ -369,7 +375,10 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         )
       }
       const before = store.house
+      const start = before
       let draft = before
+      /** The house the store has after this program: the old one when all is as it was, or `draft` with its photos. */
+      let kept = before
       const changed = new Set<string>()
       /** Patterns drawn or changed: materials, which have no ids of their own. */
       const patterned = new Set<string>()
@@ -462,12 +471,18 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         if (!result.eyes) result.view ??= view.current().view ?? 'outside'
         return result
       }
-      const warnings = (ids: string[]) => [
-        ...new Set([
-          ...warningsAfter(before, draft, ids),
-          ...stairsToNowhere(before, draft),
-          ...(known ? surfaceWarnings(draft, known, ids) : []),
-        ]),
+      const surfaces = (ids: string[], before: House) => {
+        if (!known) return []
+        const now = store.filled(draft)
+        const own = surfaceWarnings(now, known, ids)
+        if (before.materials === draft.materials) return own
+        // A pattern that is gone was perhaps on things nobody touched. What follows "try" is another list then.
+        const wrong = (text: string) => text.split('; try ')[0]
+        const old = new Set(surfaceWarnings(before, known).map(wrong))
+        return [...own, ...surfaceWarnings(now, known).filter((text) => !old.has(wrong(text)))]
+      }
+      const warnings = (ids: string[], before = start) => [
+        ...new Set([...warningsAfter(before, draft, ids), ...stairsToNowhere(before, draft), ...surfaces(ids, before)]),
       ]
       const asOp = (type: unknown, fields: unknown, to: unknown) => {
         const item: Bag = { ...(isBag(fields) ? fields : {}) }
@@ -519,6 +534,8 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           if (!isBag(fields)) throw fail('set(id, fields): the fields to change are missing')
           const { at, ...rest } = fields
           const list = idsOf(ids)
+          // A filter may find nothing.
+          if (!list.length) return
           edit(
             list.map((id) => ({
               op: 'set',
@@ -567,7 +584,10 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
             return told
           }),
         ),
-        remove: Host.fn(([ids]) => void edit(idsOf(ids).map((id) => ({ op: 'remove', id })))),
+        remove: Host.fn(([ids]) => {
+          const list = idsOf(ids)
+          if (list.length) edit(list.map((id) => ({ op: 'remove', id })))
+        }),
         pattern: Host.fn(([name, fields]) =>
           guard(() => {
             if (typeof name !== 'string' || !/^[a-z0-9][a-z0-9-]*$/i.test(name)) {
@@ -626,21 +646,39 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         edit: Host.fn(([ops]) => edit(ops)),
         check: Host.fn(([what, fields]) =>
           guard(() => {
+            const tried = (op: Bag) =>
+              applyOps(draft, [op], (type) => furniture?.find(type), { fromFloor: true }).warnings
+            const asNew = () => tried(asOp(what, fields, undefined))
             const own = isBag(what) || find(draft, String(what), 'object')
-            if (own && !Object.keys(isBag(fields) ? fields : {}).length) return placementWarnings(draft, idsOf(what))
-            const op = own
-              ? {
-                  op: 'set',
-                  id: must(what, 'object').id,
-                  item: Array.isArray((fields as Bag)?.at)
-                    ? { ...(fields as Bag), position: (fields as Bag).at, at: undefined }
-                    : fields,
-                }
-              : asOp(what, fields, undefined)
-            return applyOps(draft, [op], (type) => furniture?.find(type), { fromFloor: true }).warnings
+            if (!own) return asNew()
+            if (!Object.keys(isBag(fields) ? fields : {}).length) return placementWarnings(draft, idsOf(what))
+            const asIs = () =>
+              tried({
+                op: 'set',
+                id: must(what, 'object').id,
+                item: Array.isArray((fields as Bag)?.at)
+                  ? { ...(fields as Bag), position: (fields as Bag).at, at: undefined }
+                  : fields,
+              })
+            // The first chair is called "chair": whoever says that and a place means another one.
+            const wrong = isBag(what) ? undefined : attempt(asNew)
+            if (!wrong) return asIs()
+            if (wrong.length && attempt(asIs)?.length === 0) {
+              hints.add(
+                `check("${String(what)}", …) was about a new one, next to the one that is there; to move that: check({id: "${String(what)}"}, …)`,
+              )
+            }
+            return wrong
           }),
         ),
-        problems: Host.fn(([id]) => (id === undefined ? warnings([...changed]) : placementWarnings(draft, idsOf(id)))),
+        problems: Host.fn(([id]) => {
+          if (id !== undefined) return placementWarnings(draft, idsOf(id))
+          // Nothing is changed yet: it is about the last change, of which the agent may have heard only a part. Not when
+          // the house is another one since then, by the person's hand or by "undo".
+          if (draft !== before || last?.after !== before) return warnings([...changed])
+          const ids = last.ids.filter((one) => find(draft, one))
+          return warnings(ids, last.before)
+        }),
         look: Host.fn(([value]) => {
           if (pictures.length >= MAX_PICTURES) throw fail(`at most ${MAX_PICTURES} pictures in one program`)
           pictures.push(target(value))
@@ -668,6 +706,8 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         const problems = warnings(ids)
         const names = Object.keys(draft.materials).filter((name) => draft.materials[name] !== before.materials[name])
         store.commit(draft, typeof label === 'string' && label ? label : summary.join('; '))
+        kept = store.house
+        last = { before, after: kept, ids }
         lines.push(summary.length ? 'Done.' : 'Everything is as it was.', ...shorten(summary))
         if (options.files) {
           const found = await troubleOf(options.files, draft)
@@ -675,6 +715,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           if (!active()) return [{ type: 'text', text: lines.join('\n') }]
         }
         if (problems.length) lines.push('Check these:', ...problems.slice(0, 8).map((w) => `- ${w}`))
+        if (problems.length > 8) lines.push(`- ... and ${problems.length - 8} more: return problems() lists them`)
         // The last correction is mostly something small; they want to see the whole.
         if (current !== wish()) [touched, current] = [new Set(), wish()]
         for (const id of ids) touched.add(id)
@@ -774,7 +815,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           content.push(image)
         }
         // Meanwhile the house may have become another one.
-        if (active() && store.house === draft) options.onFilms?.(films, wish())
+        if (active() && store.house === kept) options.onFilms?.(films, wish())
       }
       return content
     },
@@ -813,6 +854,15 @@ function summarize(before: House, after: House, ids: string[]): string[] {
       )
     return fields.length ? [`changed ${id}: ${fields.join(', ')}`] : []
   })
+}
+
+/** Undefined when it can't be done. */
+function attempt<T>(work: () => T): T | undefined {
+  try {
+    return work()
+  } catch {
+    return undefined
+  }
 }
 
 const shorten = (lines: string[]) =>

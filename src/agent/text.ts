@@ -20,6 +20,7 @@ import { lineLength } from '../house/lines.js'
 import { underlaySize } from '../house/underlay.js'
 import { capacity, FEEDS_ALONE, type CircuitGroup, largestFuse, powerOf, type Trouble } from '../house/power.js'
 import type {
+  Building,
   Circuit,
   Floor,
   House,
@@ -174,6 +175,16 @@ function zoneLine(z: Zone): string {
   return `zone ${quoted(z)}: ${extent(bounds(z.outline))}${shape}, ${z.surface}${high}${noted(z)}`
 }
 
+/** Without walls and a `rect` of its own the building has no outer faces yet. */
+function flatText(house: House, { storey, storeys }: Building): string {
+  const rect = buildingRect(house)
+  return `a flat on storey ${storey} (0 = ground floor) of a building with ${storeys} storeys${rect ? `, outer faces ${extent(rect)}` : ''}`
+}
+
+/** What the house itself is, without what is in it. */
+export const houseLine = (house: House) =>
+  `"${house.name}", ${house.building ? flatText(house, house.building) : 'a house of its own, not a flat'}`
+
 /** The plan as compact text: everything, or one part (a floor, a room, "outside", any id). */
 export function describeHouse(house: House, part?: string): string {
   if (!part || part === 'house') {
@@ -182,9 +193,7 @@ export function describeHouse(house: House, part?: string): string {
     return [
       `${house.name}. Metres; x = east, y = north; object sizes are width x depth x height.`,
       ...(house.building
-        ? [
-            `It is a flat on storey ${house.building.storey} (0 = ground floor) of a building with ${house.building.storeys} storeys, outer faces ${extent(buildingRect(house)!)}. The rest of the building is drawn by itself.`,
-          ]
+        ? [`It is ${flatText(house, house.building)}. The rest of the building is drawn by itself.`]
         : []),
       ...(photos.length ? [`Photo materials: ${photos.join(', ')}`] : []),
       ...(patterns.length ? [`Your patterns: ${patterns.join(', ')}`] : []),

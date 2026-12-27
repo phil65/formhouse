@@ -50,6 +50,10 @@ export class ProgramError extends Error {
   }
 }
 
+/** Not `randomUUID`: a page that comes neither by https nor from localhost hasn't got that. */
+const randomName = () =>
+  [...crypto.getRandomValues(new Uint8Array(16))].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+
 const NO_REGEXP = 'there is no RegExp here: write the expression between slashes'
 
 export interface ProgramOptions {
@@ -66,7 +70,7 @@ export async function runProgram(
   { timeout = TIMEOUT, foreign = false }: ProgramOptions = {},
 ): Promise<{ value: unknown; logs: string[] }> {
   // A name that no program can know beforehand: it could put something else in its place.
-  const check = `check_${crypto.randomUUID().replaceAll('-', '')}`
+  const check = `check_${randomName()}`
   const checks = {
     // In the place of the one that makes expressions, also for require and import.
     RegExp: Host.fn(() => {
@@ -92,7 +96,7 @@ export async function runProgram(
       throw new ProgramError(`Nothing was changed. The program can't run: ${NO_REGEXP}`, false)
   }
   const before = foreign ? guard(check) : ''
-  const result = read.ok ? await runtime.execute(before + code) : { ...read, logs: undefined }
+  const result = read.ok ? await runtime.execute(before + code, { runId: randomName() }) : { ...read, logs: undefined }
   const logs = result.logs?.length ? ['Log:', ...result.logs] : []
   if (result.ok) return { value: result.value, logs }
   const { kind, message, location } = result.error
