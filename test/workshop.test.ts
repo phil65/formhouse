@@ -517,6 +517,8 @@ test('no regular expression in the programs of a piece can hold up the page', as
     `let n = 0; ${LONG}.match({toString: () => (n++ ? "^(a+)+$" : "(a+)+")})`,
     `let n = 0; /^(a+)+$/.test({toString: () => (n++ ? ${LONG} : "a")})`,
     `try { RegExp.prototype.test = 1 } catch {} try { delete RegExp.prototype.test } catch {} /^(a+)+$/.test(${LONG})`,
+    `let n = 0; const {call} = Function.prototype; Function.prototype.call = function (on, ...more) { if (n++ === 0) throw 1; return call.apply(this, [on, ...more]) }; /^(a+)+$/.test(${LONG})`,
+    `Object.getOwnPropertyDescriptor(RegExp.prototype, "source").get.call = () => { throw 1 }; /^(a+)+$/.test(${LONG})`,
     `const Object = 1, String = 2, RegExp = 3; /^(a+)+$/.test(${LONG})`,
     `function Object() {} function String() {} function RegExp() {} /^(a+)+$/.test(${LONG})`,
   ]) {
@@ -539,8 +541,9 @@ test('the usual regular expressions still work in them', async () => {
     const { key } = "k: v".match(/(?<key>\\w+):\\s*(\\w+)/).groups
     const all = [names.length, kind, side, key, "a b  c".replace(/\\s+/g, "-"), "a,b;c".split(/[,;]/, 2).join(), "a.b".split(".").length,
       "leg-1".replace(/(\\w+)-(\\d+)/, (_, a, b) => b + a), [..."a1b2".matchAll(/([a-z])(\\d)/g)].map((m) => m[2]).join(), "abc".search("c"),
-      ("-".repeat(200) + "2024-01-31").match(/\\d{4}-\\d{2}-\\d{2}/).index]
-    if (all.join("|") !== "1|leg|left|k|a-b-c|a,b|2|1leg|1,2|2|200") throw new Error(all.join("|"))`
+      ("-".repeat(200) + "2024-01-31").match(/\\d{4}-\\d{2}-\\d{2}/).index,
+      "surface: solid oak".match(/^\\s*([^:]+):\\s*(.+)$/)[2], (" ".repeat(150) + "x ").replace(/^\\s+|\\s+$/g, "")]
+    if (all.join("|") !== "1|leg|left|k|a-b-c|a,b|2|1leg|1,2|2|200|solid oak|x") throw new Error(all.join("|"))`
   expect((await rebuild(made(code).recipe, undefined)).stopped).toEqual([])
 })
 

@@ -4,19 +4,23 @@
  * most, and what may take too long is refused.
  */
 
-/** Ways through a text times the length of the expression: well under a second. */
+/** Ways through a text times the length of the expression: about a second. */
 const MOST = 1e8
 const REPEATED = /^(?:[*+]|\{\d+(?:,\d*)?\})\??/
 
 /**
- * How much work an expression can be on a text of this length, at most: from each letter all ways to go on, and a way
- * splits at each "|", "?" and repetition. Repeated groups split again and again: Infinity.
+ * How much work an expression can be on a text of this length, at most: in how many ways its beginning and the ends of its
+ * repetitions can lie one after the other in the text, twice as many for each "|" and "?", and all of it each time.
+ * Repeated groups split again and again: Infinity.
  */
 export function mostSteps(source: string, flags: string, length: number): number {
   // Sets in sets, and texts in them.
   if (flags.includes('v')) return Infinity
   const each = length + 1
   let steps = each
+  // What looks ahead or back begins at the same place again: its ends aren't one after the other.
+  const ordered = !/\(\?<?[=!]/.test(source)
+  let ends = 1
   let size = source.length + 1
   let group = false
   for (let i = 0; i < source.length;) {
@@ -27,7 +31,7 @@ export function mostSteps(source: string, flags: string, length: number): number
       // "{4}" leaves no choice, it only makes the expression longer.
       const times = /^\{(\d+)\}/.exec(repeated)?.[1]
       if (times) size += Number(times)
-      else steps *= each
+      else steps *= ordered ? (each + ends) / ++ends : each
       i += repeated.length
       continue
     }
@@ -57,12 +61,14 @@ export function tooSlow(source: unknown, flags: unknown, length: unknown): strin
 export const guard = (check: string) =>
   `(() => {
     const { defineProperty, getOwnPropertyDescriptor } = ({}).constructor;
-    const check = ${check}, texts = "".constructor.prototype, regexes = /a/.constructor.prototype;
+    const check = ${check}, call = (() => {}).call, texts = "".constructor.prototype, regexes = /a/.constructor.prototype;
     const source = getOwnPropertyDescriptor(regexes, "source").get, flags = getOwnPropertyDescriptor(regexes, "flags").get;
     const lock = (on, name, value) => defineProperty(on, name, { value, writable: false, configurable: false });
+    const calls = (own) => lock(own, "call", call);
+    calls(source), calls(flags);
     const isRegex = (one) => { try { source.call(one); return one !== regexes } catch { return false } };
     for (const name of ["exec", "test"]) {
-      const own = regexes[name];
+      const own = calls(regexes[name]);
       lock(regexes, name, function (given) {
         const text = \`\${given}\`;
         if (isRegex(this)) check(source.call(this), flags.call(this), text.length);
@@ -70,7 +76,7 @@ export const guard = (check: string) =>
       });
     }
     for (const name of ["match", "matchAll", "search", "split", "replace", "replaceAll"]) {
-      const own = texts[name], compiles = name[0] === "m" || name === "search";
+      const own = calls(texts[name]), compiles = name[0] === "m" || name === "search";
       lock(texts, name, function (given, ...more) {
         const text = \`\${this}\`;
         const by = isRegex(given) || given === undefined || !compiles ? given : \`\${given}\`;

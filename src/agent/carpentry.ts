@@ -285,7 +285,7 @@ export function runStep(draft: Draft, code: string, furniture: Own, hooks: Hooks
     show: Host.fn(([wanted, of]) => hooks.show?.(angleOf(wanted), of === undefined ? undefined : pick(of))),
   })
   // Its piece goes along in a file to other people, who run it again with every slider they move.
-  return runProgram(code, globals, { foreign: true, ...(hooks.timeout && { timeout: hooks.timeout }) })
+  return runProgram(code, globals, { foreign: true, ...(hooks.timeout !== undefined && { timeout: hooks.timeout }) })
 }
 
 export const newDraft = (recipe: Pick<Recipe, 'base' | 'values'>): Draft => ({
@@ -300,14 +300,18 @@ const ALL = 2 * TIMEOUT
 
 /**
  * Builds a piece again from its programs, with these settings. `stopped`: programs that didn't get to their end;
- * `endless`: it took too long, and those after it didn't run any more.
+ * `endless`: it took too long, and those after it didn't run any more. `until`: when it has to be done.
  */
-export async function rebuild(recipe: Pick<Recipe, 'base' | 'steps' | 'values'>, furniture: Own) {
+export async function rebuild(
+  recipe: Pick<Recipe, 'base' | 'steps' | 'values'>,
+  furniture: Own,
+  until = Date.now() + ALL,
+) {
   const draft = newDraft(recipe)
   const stopped: number[] = []
-  const start = Date.now()
   for (const [i, code] of recipe.steps.entries()) {
-    const timeout = Math.max(1, start + ALL - Date.now())
+    const timeout = until - Date.now()
+    if (timeout <= 0) return { draft, stopped: [...stopped, i], endless: true }
     try {
       await runStep(draft, code, furniture, { again: true, timeout })
     } catch (error) {
@@ -332,12 +336,14 @@ export async function adjusted(
 ): Promise<{ parts: Part[]; recipe: Recipe; size?: HouseObject['size'] } | undefined> {
   if (!object.recipe) return undefined
   const recipe = { ...object.recipe, values: { ...object.recipe.values, ...values } }
-  const { draft, stopped, endless } = await rebuild(recipe, furniture)
+  const until = Date.now() + ALL
+  const { draft, stopped, endless } = await rebuild(recipe, furniture, until)
   // The one of before would take as long.
   if (!draft.parts.length || endless) return undefined
   if (stopped.length) {
     // The agent may have left a program that stops. But what it built then has to come out of it still.
-    const before = await rebuild(object.recipe, furniture)
+    const before = await rebuild(object.recipe, furniture, until)
+    if (before.endless) return undefined
     const names = (parts: Part[] | undefined) => JSON.stringify(parts?.map((part) => part.name))
     if (stopped.length > before.stopped.length || names(before.draft.parts) !== names(object.parts)) return undefined
   }
