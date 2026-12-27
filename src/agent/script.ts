@@ -480,6 +480,8 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           if (!isBag(fields)) throw fail('set(id, fields): the fields to change are missing')
           const { at, ...rest } = fields
           const list = idsOf(ids)
+          // A filter may find nothing.
+          if (!list.length) return
           edit(
             list.map((id) => ({
               op: 'set',
@@ -523,7 +525,10 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
             return told
           }),
         ),
-        remove: Host.fn(([ids]) => void edit(idsOf(ids).map((id) => ({ op: 'remove', id })))),
+        remove: Host.fn(([ids]) => {
+          const list = idsOf(ids)
+          if (list.length) edit(list.map((id) => ({ op: 'remove', id })))
+        }),
         pattern: Host.fn(([name, fields]) =>
           guard(() => {
             if (typeof name !== 'string' || !/^[a-z0-9][a-z0-9-]*$/i.test(name)) {

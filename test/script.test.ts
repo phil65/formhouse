@@ -497,3 +497,13 @@ test('check with a type and a place is about a new one, also when there is a thi
   expect(row.text).toContain('\n[1,2]')
   await expect(run('return check("sofa", {room: "livin", at: [1, 1]})')).rejects.toThrow('did you mean "living"')
 })
+
+test('a list of ids may be empty: nothing happens to nothing', async () => {
+  const { store, run } = setup()
+  const { text } = await run(`set("front-door", {surface: "#2f6b45"})
+    const none = house.objects.filter((o) => o.type === "piano").map((o) => o.id)
+    set(none, {on: true}); set(none, {at: [1, 1]}); remove(none)`)
+  expect(text).toBe('Done.\n- changed front-door: surface #8c3b2e -> #2f6b45')
+  expect(store.history).toHaveLength(1)
+  await expect(run('set([])')).rejects.toThrow('the fields to change are missing')
+})
