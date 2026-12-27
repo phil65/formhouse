@@ -64,21 +64,23 @@ function blocked(level: Floor, [x, y]: P2): boolean {
 
 /** The floor and height someone has at a point, coming from `floor` at this height; undefined = can't go there. */
 function standAt(house: House, floor: string | undefined, point: P2, from?: number): Walker | undefined {
+  // In a stairwell one flight lies above the other: the one within reach counts, whichever comes first.
+  let best: { stand: Walker; off: number } | undefined
+  let refused = false
   for (const { stairs, low, high } of flights(house, floor)) {
     const t = upStairs(stairs, point)
     if (t === undefined) continue
     const [bottom, top] = [floorElevation(house, low.id), floorElevation(house, high.id)]
     const height = bottom + (top - bottom) * t
-    if (from === undefined) {
-      // Somewhere to begin: not in the middle of the air, nor under the stairs.
-      if (floor === low.id ? t > 0.75 : t < 0.25) return undefined
-    } else if (Math.abs(height - from) > STEP) {
-      // Not from the side; beneath them where they are high enough.
-      if (height - from > HEADROOM) continue
-      return undefined
-    }
-    return { position: point, floor: t < 0.5 ? low.id : high.id, height }
+    const off = Math.abs(height - (from ?? (floor === low.id ? bottom : top)))
+    // Beneath them where they are high enough.
+    if (from !== undefined && height - from > HEADROOM) continue
+    // Not from the side; somewhere to begin is not in the middle of the air, nor under the stairs.
+    if (from === undefined ? (floor === low.id ? t > 0.75 : t < 0.25) : off > STEP) refused = true
+    else if (!best || off < best.off)
+      best = { stand: { position: point, floor: t < 0.5 ? low.id : high.id, height }, off }
   }
+  if (best || refused) return best?.stand
   const level = levelOf(house, floor)
   if (level && blocked(level, point)) return undefined
   const ground = streetFloor(house)

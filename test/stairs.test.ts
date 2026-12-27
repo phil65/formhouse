@@ -3,10 +3,10 @@ import { objectSize } from '../src/house/catalog'
 import { applyOps } from '../src/house/edit'
 import { testHouse } from './house'
 import { stairOpenings } from '../src/house/place'
-import { area, pointInPolygon } from '../src/house/plan'
+import { area, floorElevation, pointInPolygon } from '../src/house/plan'
 import type { House, HouseObject, P2 } from '../src/house/schema'
 import { flightOf, madeSize, riseOf, stairsGround, upStairs, wayUp } from '../src/house/stairs'
-import { step, type Walker } from '../src/house/walk'
+import { standNear, step, type Walker } from '../src/house/walk'
 
 const plain = (): House => {
   const house = testHouse('de')
@@ -104,6 +104,38 @@ for (const kind of KINDS) {
     })
   }
 }
+
+test('one flight above the other: up to the third floor and down again, whichever stands first in the file', () => {
+  const base = plain()
+  const first = base.floors[1]!
+  const floors = [...base.floors, { ...first, id: 'attic', rooms: first.rooms.map((r) => ({ ...r, id: 'room-2' })) }]
+  const stairs = base.floors.map((f, i): HouseObject => ({
+    id: `s${i}`,
+    type: 'stairs',
+    floor: f.id,
+    position: [4, 4],
+    rotation: 0,
+  }))
+  for (const objects of [stairs, stairs.toReversed()]) {
+    const house = { ...base, floors, objects }
+    const up = along(house, { position: [4, 1.8], floor: first.id, height: 3 }, [
+      [4, 4],
+      [4, 6.2],
+    ])
+    expect(up).toMatchObject({ floor: 'attic' })
+    expect(up.height).toBeCloseTo(floorElevation(house, 'attic'))
+    const down = along(house, up, [
+      [4, 4],
+      [4, 1.8],
+    ])
+    expect(down).toMatchObject({ floor: first.id })
+    expect(down.height).toBeCloseTo(3)
+    // From the side neither of them is walked on.
+    expect(fallen(house, { position: [2, 3.5], floor: first.id, height: 3 }, [4, 3.5])).toBeLessThan(0.46)
+    // Its first steps are a place to begin, although the other one is far below there.
+    expect(standNear(house, first.id, [4, 2.6])?.position).toEqual([4, 2.6])
+  }
+})
 
 test('stairs take a turn, other things do not', () => {
   const house = plain()
