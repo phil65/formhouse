@@ -5,7 +5,7 @@
 import { CATALOG, objectSize } from './catalog.js'
 import { find } from './find.js'
 import { distance } from './measure.js'
-import { atFace, type Face, faceT, frontOf, holes, HUNG_GAP, roomFaces } from './place.js'
+import { atFace, type Face, faceT, frontOf, holes, HUNG_GAP, roomFaces, depthAt, faceOff } from './place.js'
 import { clearOutline, floorElevation, pointInPolygon, roomAt } from './plan.js'
 import type { Floor, House, HouseObject, Line, P2, P3, Room } from './schema.js'
 
@@ -50,15 +50,18 @@ export interface OnWall {
   t: number
 }
 
-const facePoint = (face: Face, t: number, z: number): P3 => [
-  round(face.origin[0] + face.dir[0] * t + face.out[0] * face.depth),
-  round(face.origin[1] + face.dir[1] * t + face.out[1] * face.depth),
-  round(z),
-]
+function facePoint(face: Face, t: number, z: number): P3 {
+  const depth = depthAt(face, t)
+  const at = (i: 0 | 1) => round(face.origin[i] + face.dir[i] * t + face.out[i] * depth)
+  return [at(0), at(1), round(z)]
+}
 
-/** How far a point is in front of a face (behind it: negative). */
-const before = (face: Face, p: P2) =>
-  (p[0] - face.origin[0]) * face.out[0] + (p[1] - face.origin[1]) * face.out[1] - face.depth
+/** How far a point is in front of a face (behind it: negative). Where a thicker wall begins all of the step is on it. */
+function before(face: Face, p: P2): number {
+  const [t, off] = [faceT(face, p), faceOff(face, p)]
+  const [low, high] = [depthAt(face, t - 0.002), depthAt(face, t + 0.002)].sort((a, b) => a - b) as P2
+  return off - Math.min(high, Math.max(low, off))
+}
 
 /** The wall a point lies on, at most `reach` away. */
 export function onWall(floor: Floor, point: P2, reach = 0.03): OnWall | undefined {
@@ -181,11 +184,14 @@ export function spotOn(
     for (const face of roomFaces(floor, room)) {
       const facing = way[0] * face.out[0] + way[1] * face.out[1]
       if (facing > -1e-6) continue
-      const s = -before(face, xy(from)) / facing
-      const point = at(s)
-      const t = faceT(face, xy(point))
-      if (t < face.lo - 0.02 || t > face.hi + 0.02 || point[2] < 0 || point[2] > floor.height) continue
-      take(s, 'wall', facePoint(face, t, point[2]))
+      for (const depth of new Set(face.walls.map((wall) => wall.depth))) {
+        const s = (depth - faceOff(face, xy(from))) / facing
+        const point = at(s)
+        const t = faceT(face, xy(point))
+        if (t < face.lo - 0.02 || t > face.hi + 0.02 || point[2] < 0 || point[2] > floor.height) continue
+        // Deeper there: it went in at the side, where the thicker wall begins.
+        if (depthAt(face, t) >= depth) take(s, 'wall', facePoint(face, t, point[2]))
+      }
     }
   }
   if (Math.abs(way[2]) > 1e-6) {

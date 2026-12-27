@@ -40,8 +40,11 @@ export interface Words {
   withoutStairs: string
 }
 
-/** English writes the names of things small inside a sentence. */
-const lower = (text: string) => (/^\p{Lu}\p{Ll}/u.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text)
+/** "Anna's room", unlike "Children's room". */
+const somebodys = (text: string) => /^\p{Lu}\p{L}*['’]/u.test(text) && !/^(child|kid|guest|parent)/i.test(text)
+/** English writes the names of things small inside a sentence, those of people not. */
+const lower = (text: string) =>
+  /^\p{Lu}\p{Ll}/u.test(text) && !somebodys(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text
 const SIDES: Record<Side, string> = { north: 'North', east: 'East', south: 'South', west: 'West' }
 
 export const ENGLISH: Words = {
@@ -155,10 +158,7 @@ export const ENGLISH: Words = {
   terraceDoor: 'Terrace door',
   balconyDoor: 'Balcony door',
   garageDoor: 'Garage door',
-  inRoom(room) {
-    const somebodys = /^\p{Lu}\p{L}*['’]/u.test(room) && !/^(child|kid|guest|parent)/i.test(room)
-    return somebodys ? `in ${room}` : `in the ${lower(room)}`
-  },
+  inRoom: (room) => (somebodys(room) ? `in ${room}` : `in the ${lower(room)}`),
   between: (one, other) => `between ${lower(one)} and ${lower(other)}`,
   scale: 'Scale',
   withoutStairs: 'without the stairs',

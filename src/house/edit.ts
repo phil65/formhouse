@@ -14,8 +14,9 @@ import {
   resolvePlace,
   restOn,
   restsOn,
+  warningsAfter,
 } from './place.js'
-import { area, dedupeOutline, groundFloor, inOrder, wallJunctions, wallLength } from './plan.js'
+import { area, dedupeOutline, groundFloor, inOrder, wallJunctions, wallLength, floorElevation } from './plan.js'
 import { anchorOf, followFloors, followLines, isOutlet, isPlug, lineLength, routeStops } from './lines.js'
 import { wireFor } from './power.js'
 import {
@@ -38,7 +39,7 @@ import { timeOf } from './sun.js'
 import { fitUnderlay, readFit } from './underlay.js'
 import { openingsOverlap, validateHouse } from './validate.js'
 import { lowerRoofs, shiftRoofsForFloor } from './roof.js'
-import { adaptFloorStairs, fitStairs, floorElevations, stairsToNowhere } from './stairs.js'
+import { adaptFloorStairs, fitStairs, floorElevations, isStairs, stairsToNowhere } from './stairs.js'
 
 /** Fields of the house file; `null` removes an optional one. Objects also take a `place`. */
 export type Fields = Record<string, unknown> & { place?: Place }
@@ -164,22 +165,10 @@ export function applyOps(
 
   carryResting(house, draft, repositioned, changed)
   const ids = [...new Set(changed)]
-  const warnings = [...placementWarnings(draft, ids), ...stairsToNowhere(house, draft)]
-  if (structural) {
-    // A moved wall or door can get in the way of things nobody touched.
-    const before = new Set(
-      placementWarnings(
-        house,
-        house.objects.map((o) => o.id),
-      ),
-    )
-    const now = placementWarnings(
-      draft,
-      draft.objects.map((o) => o.id),
-    )
-    warnings.push(...now.filter((text) => !before.has(text) && !warnings.includes(text)))
-  }
-  return { house: draft, changed: ids, summary, warnings }
+  // Stairs are open to the floor above.
+  const stairs = [house, draft].some((one) => one.objects.some((o) => isStairs(o.type) && ids.includes(o.id)))
+  const wrong = structural || stairs ? warningsAfter(house, draft, ids) : placementWarnings(draft, ids)
+  return { house: draft, changed: ids, summary, warnings: [...wrong, ...stairsToNowhere(house, draft)] }
 }
 
 class OpError extends Error {}
@@ -354,7 +343,8 @@ function set(house: House, op: CleanOp, repositioned: Set<string>): Done {
   const end = kind === 'object' && house.lines ? anchorOf(house, found.item) : undefined
 
   checkEffectiveFields(kind, id, fields, (fields.type ?? target.type) as string | undefined)
-  const oldElevs = kind === 'floor' && fields.height !== undefined ? floorElevations(house) : undefined
+  const rises = kind === 'floor' && (fields.height !== undefined || fields.elevation !== undefined)
+  const oldElevs = rises ? floorElevations(house) : undefined
   const oldFloors = kind === 'floor' && house.lines && house.floors.map((f) => ({ ...f }))
   if (fields.type !== undefined && fields.type !== target.type) resetForType(found, fields)
   for (const [key, value] of Object.entries(fields)) {
@@ -386,13 +376,16 @@ function set(house: House, op: CleanOp, repositioned: Set<string>): Done {
     target.height > 0
   ) {
     const idx = house.floors.indexOf(found.item)
-    const delta = target.height - before.height
-    if (idx >= 0 && Math.abs(delta) > 1e-6) {
-      const newElevs = floorElevations(house)
-      followed.push(...shiftRoofsForFloor(house.roofs, oldElevs, newElevs, idx, delta))
-      if (idx + 1 < house.floors.length) {
-        const [was, is] = [oldElevs[idx + 1]! - oldElevs[idx]!, newElevs[idx + 1]! - newElevs[idx]!]
-        followed.push(...adaptFloorStairs(house, id, was, is))
+    const newElevs = floorElevations(house)
+    // One that goes below or above another becomes another storey: the roofs stay over the rest.
+    if (idx >= 0 && newElevs.every(Number.isFinite) && inOrder(house) === house) {
+      followed.push(...shiftRoofsForFloor(house.roofs, oldElevs, newElevs, idx, target.height - before.height))
+      // The stairs on it, and those that come up to it.
+      for (const i of [idx, idx - 1]) {
+        const floor = house.floors[i]
+        if (!floor || i + 1 >= house.floors.length) continue
+        const [was, is] = [oldElevs[i + 1]! - oldElevs[i]!, newElevs[i + 1]! - newElevs[i]!]
+        followed.push(...adaptFloorStairs(house, floor.id, was, is))
       }
     }
   }
@@ -437,11 +430,12 @@ function add(house: House, op: CleanOp): Done {
   }
   list.push(fields)
   if (kind === 'floor') {
-    const [lowest] = house.floors
+    const lowest = groundFloor({ ...house, floors: house.floors.slice(0, -1) })
+    const overGround = lowest && floorElevation(house, lowest.id) >= 0
     // A cellar comes before what stands on it.
     house.floors = inOrder(house).floors
     // A flat begins one storey lower with it.
-    if (house.building?.storey && house.floors[0] !== lowest && Number(fields.elevation) >= 0) house.building.storey--
+    if (house.building?.storey && overGround && groundFloor(house)?.id === fields.id) house.building.storey--
     const below = house.floors[house.floors.findIndex((floor) => floor.id === fields.id) - 1]
     for (const o of house.objects) if (o.floor === below?.id) fitStairs(house, o)
   }
@@ -488,6 +482,10 @@ function remove(house: House, op: CleanOp): Done {
   const moved: string[] = []
   if (kind === 'floor') {
     if (house.floors.length) moved.push(...lowerRoofs(before, house, found.item))
+    // A flat begins one storey higher without its lowest floor, unless the next one comes down in its place.
+    const next = house.floors[before.floors.indexOf(found.item)]
+    const lowest = groundFloor(before) === found.item && floorElevation(before, id) >= 0
+    if (house.building && lowest && next?.elevation !== undefined) house.building.storey++
     const count = house.objects.length
     house.objects = house.objects.filter((o) => o.floor !== id)
     extra = ` with ${count - house.objects.length} objects on it`
@@ -884,18 +882,18 @@ function settle(house: House, object: HouseObject, fields: Bag, place: Place | u
     place = place!.facing === undefined ? undefined : { facing: place!.facing }
   }
   if (place) {
-    const probe = { ...object, position: [0, 0], rotation: 0 }
+    // A wall and a point: the spot at that wall nearest to it.
+    const near = place.against && Array.isArray(fields.position) ? (fields.position as P2) : undefined
+    const probe = { ...object, position: near ?? [0, 0], rotation: 0 }
     // Only what is wrong with the object itself: a later op may still put the rest right.
     const others = validateHouse({ ...house, objects: [] })
     if (validateHouse({ ...house, objects: [probe] }).some((problem) => !others.includes(problem))) {
-      // Its size can't be trusted; the check at the end says what is wrong with it.
+      // Its size or that point can't be trusted; the check at the end says what is wrong with it.
       object.position ??= [0, 0]
       object.rotation ??= 0
       if (height !== undefined) hangAt(house, object, height)
       return
     }
-    // A wall and a point: the spot at that wall nearest to it.
-    const near = place.against && Array.isArray(fields.position) ? (fields.position as P2) : undefined
     const spot = resolvePlace(house, { ...object, rotation: object.rotation ?? 0 } as Placeable, place, near)
     object.position = spot.position
     if (typeof fields.rotation !== 'number') object.rotation = spot.rotation

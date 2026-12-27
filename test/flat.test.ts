@@ -8,6 +8,7 @@ import { ATTIC, blankFlat } from '../src/house/blank'
 import { buildingTop } from '../src/house/building'
 import { applyOps } from '../src/house/edit'
 import { names } from '../src/house/names'
+import { slide } from '../src/house/place'
 import { floorElevation } from '../src/house/plan'
 import type { House, P2 } from '../src/house/schema'
 import { validateHouse } from '../src/house/validate'
@@ -73,6 +74,29 @@ test('another storey or a cellar below a flat leaves the building as high as it 
     expect(floorElevation(one, 'flat')).toBeCloseTo(floorElevation(house, 'flat'))
     expect(buildingTop(one)).toBeCloseTo(buildingTop(house))
   }
+  // Without it the flat is on the storey it was on; the upper floor of a flat that has two comes down instead.
+  for (const one of [storey, cellar]) {
+    const back = applyOps(one, [{ op: 'remove', id: 'low' }]).house
+    expect(back.building).toEqual(house.building!)
+    expect(buildingTop(back)).toBeCloseTo(buildingTop(house))
+  }
+  // The same with a cellar under both, whichever was there first.
+  const items = [
+    { id: 'low', height: 2.5, elevation: floorElevation(house, 'flat') - 2.75 },
+    { id: 'cellar', height: 2.2, elevation: -2.3 },
+  ]
+  for (const order of [items, items.toReversed()]) {
+    const both = applyOps(
+      house,
+      order.map((item) => ({ op: 'add', to: 'floors', item })),
+    ).house
+    expect(both.building!.storey).toBe(1)
+    const back = applyOps(both, [{ op: 'remove', id: 'low' }]).house
+    expect(back.building!.storey).toBe(2)
+    expect(buildingTop(back)).toBeCloseTo(buildingTop(house))
+  }
+  const two = applyOps(house, [{ op: 'add', to: 'floors', item: { id: 'high', height: 2.5 } }]).house
+  expect(applyOps(two, [{ op: 'remove', id: 'flat' }]).house.building!.storey).toBe(2)
   // The storeys between the cellar and the flat are there, only not over a cellar one looks into.
   const [front] = hits(cellar, 'outside', at(4, -5, 3), at(4, 4, 3))
   expect(front!.object.parent!.userData.id).toBe('building')
@@ -105,6 +129,18 @@ test('the balcony: one gets onto it, not off it, and garden furniture stands the
   expect(names(house, GERMAN).get('front-door')).toStartWith('Wohnungstür')
   expect(describeHouse(house)).toContain('a flat on storey 2 (0 = ground floor) of a building with 4 storeys')
   expect(describeHouse(house)).toContain('open: a balcony')
+})
+
+test('the garden goes on under the balcony of a flat upstairs', () => {
+  const bush = (position: P2) => ({ op: 'add', to: 'objects', item: { id: 'bush', type: 'bush', position } })
+  const { house, warnings } = applyOps(flat(2), [bush([3, -1])])
+  expect(warnings).toEqual([])
+  expect(applyOps(flat(2), [bush([3, 4])]).warnings.join()).toContain('counts as outside but stands in Zimmer')
+  // On the ground floor it is in front of the door.
+  expect(applyOps(flat(0), [bush([3, -0.7])]).warnings.join()).toContain('blocks the glass door balcony-door')
+  const [there] = house.objects
+  expect(slide(house, { ...there!, position: [3, -4] }, [3, -1])?.position).toEqual([3, -1])
+  expect(slide(house, there!, [3, 4])?.position).not.toEqual([3, 4])
 })
 
 test('a house becomes a flat and a house again; what does not fit is said', () => {

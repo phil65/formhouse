@@ -4,7 +4,9 @@ import { type Keep, forgiving, freeName, readObject } from './keep.js'
 import { groupOf } from './names.js'
 import {
   atFace,
+  depthAt,
   type Face,
+  faceOff,
   faceT,
   type Place,
   type Placeable,
@@ -208,8 +210,7 @@ export function spotAt(house: House, piece: Piece, floorId: string | undefined, 
   }
   if (room && stands !== 'ceiling') {
     const [width, depth] = objectSize(object)
-    const before = (face: Face) =>
-      (point[0] - face.origin[0]) * face.out[0] + (point[1] - face.origin[1]) * face.out[1] - face.depth
+    const before = (face: Face) => faceOff(face, point) - depthAt(face, faceT(face, point))
     const walls = roomFaces(floor, room)
       .filter((face) => {
         const t = faceT(face, point)

@@ -159,6 +159,28 @@ test('the opening of spiral stairs is whole, whatever their size and turn', () =
   }
 })
 
+test('the next flight stands above the one from below, but one does not step onto it over the opening', () => {
+  const house = plain()
+  house.floors.push({ ...house.floors[1]!, id: 'attic', rooms: [{ ...house.floors[1]!.rooms[0]!, id: 'room-2' }] })
+  const flight = (floor: string, kind: object, more: object = {}) => ({
+    op: 'add',
+    to: 'objects',
+    item: { id: `${floor}-stairs`, position: [4, 4], rotation: 0, ...kind, size: null, floor, ...more },
+  })
+  const both = (kind: object, upper?: object) =>
+    applyOps(house, [flight('ground', kind), flight('upper', kind, upper)]).warnings
+  for (const kind of KINDS) expect(both(kind)).toEqual([])
+  expect(both({ type: 'stairs' }, { rotation: 180 })).toEqual([])
+  // In front of its first step one would fall down the stairs below.
+  expect(both({ type: 'stairs' }, { position: [4, 5] })).toEqual([
+    'upper-stairs stands over the opening the stairs come up through: move it off there',
+  ])
+  // Also when it is a gap that ends before one stands in front of the first step.
+  for (const upper of [{ position: [4, 4.4] }, { position: [5.6, 4], rotation: 270 }, { position: [4, 5.2] }])
+    expect(both({ type: 'stairs' }, upper).join(), JSON.stringify(upper)).toContain('over the opening')
+  expect(both({ type: 'stairs' }, { position: [4, 4.05] })).toEqual([])
+})
+
 test('stairs take a turn, other things do not', () => {
   const house = plain()
   const add = (item: object) => () =>

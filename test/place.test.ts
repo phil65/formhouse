@@ -1,10 +1,21 @@
 import { expect, test } from 'bun:test'
 import example from './house.json'
 import { blankHouse } from '../src/house/blank'
+import { objectSize } from '../src/house/catalog'
+import { applyOps } from '../src/house/edit'
 import { validateHouse } from '../src/house/validate'
 import { clearArea, pointInPolygon } from '../src/house/plan'
-import { type Place, type Placeable, normalRotation, placementWarnings, resolvePlace } from '../src/house/place'
-import type { House, HouseObject } from '../src/house/schema'
+import {
+  depthAt,
+  type Place,
+  type Placeable,
+  normalRotation,
+  placementWarnings,
+  resolvePlace,
+  roomFaces,
+  slide,
+} from '../src/house/place'
+import type { House, HouseObject, P2, Rect } from '../src/house/schema'
 
 const house = example as unknown as House
 /** Without furniture, so that places don't depend on it. */
@@ -184,6 +195,60 @@ test('an L-shaped room uses its longest wall on a side', () => {
   expect(at('dresser', { room: 'l', against: 'west' }, h).rotation).toBe(90)
 })
 
+test('three walls in one line: at a joint and at a corner counts the wall that is there', () => {
+  const start = blankHouse('Test', { floor: 'Ground', room: 'Room' })
+  const floor = start.floors[0]!
+  const [north, west] = ['g-north', 'g-west'].map((id) => floor.walls.find((wall) => wall.id === id)!)
+  const p = (x: number, y: number): P2 => [x, y]
+  const walls = [
+    ...floor.walls.filter((wall) => wall !== north && wall !== west),
+    { ...north!, id: 'n1', from: p(0, 8), to: p(2, 8), thickness: 0.4, openings: [] },
+    { ...north!, id: 'n2', from: p(2, 8), to: p(5, 8), thickness: 0.24, openings: [] },
+    { ...north!, id: 'n3', from: p(5, 8), to: p(10, 8), thickness: 0.12, openings: [] },
+    { ...west!, id: 'w1', from: p(0, 0), to: p(0, 4), thickness: 0.12, openings: [] },
+    { ...west!, id: 'w2', from: p(0, 4), to: p(0, 8), thickness: 0.36, openings: [] },
+  ]
+  const faces = roomFaces({ ...floor, walls }, floor.rooms[0]!)
+  const at = (side: string) => faces.find((one) => one.side === side)!
+  expect([1, 2, 3, 5, 7].map((t) => depthAt(at('north'), t))).toEqual([0.2, 0.2, 0.12, 0.12, 0.06])
+  expect(at('south').lo).toBeCloseTo(0.06)
+  expect(at('north').lo).toBeCloseTo(0.18)
+})
+
+test('beside a thicker wall in the same line things stand at the wall that is there', () => {
+  const start = blankHouse('Test', { floor: 'Ground', room: 'Room' })
+  const [floor] = start.floors
+  const room = floor!.rooms[0]!.id
+  // The north side goes from east to west: thick up to the middle, thin after it, or the other way round.
+  for (const [east, west] of [
+    [0.36, 0.12],
+    [0.12, 0.36],
+  ] as const) {
+    const north = floor!.walls.find((wall) => wall.id === 'g-north')!
+    const walls = [
+      ...floor!.walls.filter((wall) => wall !== north),
+      { ...north, to: [5, 8] as [number, number], thickness: east, openings: [] },
+      { ...north, id: 'new', from: [5, 8] as [number, number], thickness: west, openings: [] },
+    ]
+    const split: House = { ...start, floors: [{ ...floor!, walls }] }
+    const gap = (type: string, along: number) => {
+      const place = at(type, { room, against: 'north', along }, split)
+      expect(warn({ type, ...place }, split)).toEqual([])
+      return 8 - place.position[1]
+    }
+    // A picture is 4 cm deep and hangs 1 cm off the wall.
+    expect(gap('picture', 0.1)).toBeCloseTo(west / 2 + 0.03)
+    expect(gap('picture', 0.9)).toBeCloseTo(east / 2 + 0.03)
+    // In front of both the thicker one counts.
+    expect(gap('shelf', 0.5)).toBeCloseTo(0.18 + 0.02 + objectSize({ type: 'shelf' })[1] / 2)
+    const shelf: HouseObject = { id: 'shelf', type: 'shelf', floor: floor!.id, position: [5, 4], rotation: 0 }
+    const pushed = (x: number) => 8 - slide(split, shelf, [x, 9])!.position[1] - objectSize(shelf)[1] / 2
+    expect(pushed(2)).toBeCloseTo(west / 2 + 0.02)
+    expect(pushed(8)).toBeCloseTo(east / 2 + 0.02)
+    expect(pushed(5)).toBeCloseTo(0.2)
+  }
+})
+
 test('errors say what to do instead', () => {
   expect(() => at('sofa', { room: 'livin' })).toThrow('did you mean "living"')
   expect(() => at('sofa', { against: 'north' })).toThrow('in which `room`')
@@ -213,6 +278,23 @@ test('warnings', () => {
   expect(warn({ type: 'picture', ...inside, position: [2.5, 4] })[0]).toContain('hangs in the air')
   expect(warn({ type: 'picture', ...inside, position: [0.18, 4], rotation: 90 })[0]).toContain('hangs over the window')
   expect(warn({ type: 'cat', ...inside, position: [4.4, 3.9], lift: 0.45 }, house)).toEqual([])
+})
+
+test('over a roof terrace there is no ceiling, under a storey or a roof there is', () => {
+  const start = blankHouse('Test', { floor: 'Ground', room: 'Room' })
+  const terrace = { kind: 'room', id: 'terrace', rect: [10.2, 0, 15, 8], open: true }
+  const { house: high } = applyOps(start, [
+    { op: 'add', to: 'floors', item: { id: 'upper', height: 2.4 } },
+    { op: 'set', id: 'roof', eaves: 5.5 },
+    { op: 'add', to: 'upper', item: terrace },
+  ])
+  const lamp = { type: 'streetlamp', floor: 'upper', position: [13, 4] as [number, number] }
+  expect(warn(lamp, high)).toEqual([])
+  const storey = { ...high.floors[1]!, id: 'attic', rooms: [{ ...high.floors[1]!.rooms[0]!, id: 'a', open: false }] }
+  expect(warn(lamp, { ...high, floors: [...high.floors, storey] }).join()).toContain('the ceiling is at 2.4 m')
+  const roof = { ...high.roofs[0]!, id: 'low', type: 'flat' as const, pitch: 0, rect: [10.2, 0, 15, 8] as Rect }
+  const under = { ...high, roofs: [...high.roofs, { ...roof, eaves: 5 }] }
+  expect(warn(lamp, under).join()).toContain('the roof slope leaves only 2.1 m')
 })
 
 test('a pair is told once, with names', () => {

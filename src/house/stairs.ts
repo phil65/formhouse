@@ -41,7 +41,8 @@ export interface Flight {
   ground: P2[][]
 }
 
-const mix = (a: P2, b: P2, t: number): P2 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
+/** On the way from one point to another. */
+export const mix = (a: P2, b: P2, t: number): P2 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
 /** Nobody treads nearer to the pole. */
 const POLE = 0.1
 

@@ -2,7 +2,15 @@ import { Host } from 'psychoscript'
 import { objectSize } from '../house/catalog.js'
 import { applyOps, brief, fieldChange } from '../house/edit.js'
 import { entries, type Found, find, unknownId } from '../house/find.js'
-import { frontOf, lowerEdge, openingRooms, outerSide, placementWarnings, roomArea } from '../house/place.js'
+import {
+  frontOf,
+  lowerEdge,
+  openingRooms,
+  outerSide,
+  placementWarnings,
+  roomArea,
+  warningsAfter,
+} from '../house/place.js'
 import {
   bounds,
   floorElevation,
@@ -451,27 +459,13 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         if (!result.eyes) result.view ??= view.current().view ?? 'outside'
         return result
       }
-      const warnings = (ids: string[]) => {
-        const old = new Set(
-          placementWarnings(
-            before,
-            before.objects.map((o) => o.id),
-          ),
-        )
-        // Also what a moved wall or door does to things nobody touched.
-        const all = placementWarnings(
-          draft,
-          draft.objects.map((o) => o.id),
-        ).filter((text) => !old.has(text))
-        return [
-          ...new Set([
-            ...placementWarnings(draft, ids),
-            ...all,
-            ...stairsToNowhere(before, draft),
-            ...(known ? surfaceWarnings(draft, known, ids) : []),
-          ]),
-        ]
-      }
+      const warnings = (ids: string[]) => [
+        ...new Set([
+          ...warningsAfter(before, draft, ids),
+          ...stairsToNowhere(before, draft),
+          ...(known ? surfaceWarnings(draft, known, ids) : []),
+        ]),
+      ]
       const asOp = (type: unknown, fields: unknown, to: unknown) => {
         const item: Bag = { ...(isBag(fields) ? fields : {}) }
         if (!['wall', 'room', 'zone', 'floor', 'circuit', 'underlay'].includes(String(type))) item.type = type
@@ -640,10 +634,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
                     : fields,
                 }
               : asOp(what, fields, undefined)
-            const { house, changed: ids } = applyOps(draft, [op], (type) => furniture?.find(type), {
-              fromFloor: true,
-            })
-            return placementWarnings(house, ids)
+            return applyOps(draft, [op], (type) => furniture?.find(type), { fromFloor: true }).warnings
           }),
         ),
         problems: Host.fn(([id]) => (id === undefined ? warnings([...changed]) : placementWarnings(draft, idsOf(id)))),

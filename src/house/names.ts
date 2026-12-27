@@ -20,7 +20,7 @@ export const GROUPS: TypeGroup[] = [
   },
   {
     id: 'tables',
-    rooms: /ess|dining|wohn|living|küche|kitchen/i,
+    rooms: /\bess|dining|wohn|living|küche|kitchen/i,
     types: ['table', 'roundtable', 'chair', 'desk'],
   },
   {
