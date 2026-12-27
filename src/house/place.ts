@@ -600,9 +600,8 @@ function placeAt(house: House, object: Placeable, place: Place, near?: P2): Plac
       const onIt = faces.some((face) => {
         const behind = dot([spot.position[0] - face.origin[0], spot.position[1] - face.origin[1]], face.out)
         const flat = dot(face.out, frontOf(spot.rotation)) > 0.99
-        return (
-          flat && Math.abs(behind - face.depth - depth / 2) < 0.06 && faceDistance(face, spot.position) < behind + 0.01
-        )
+        const wall = depthAt(face, faceT(face, spot.position), width / 2)
+        return flat && Math.abs(behind - wall - depth / 2) < 0.06 && faceDistance(face, spot.position) < behind + 0.01
       })
       // Beside a thing that stands free it would hang in the air; better there than nowhere.
       yield onIt ? spot : { ...spot, cost: 5000 }

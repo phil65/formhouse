@@ -1,5 +1,6 @@
 /** The garden: ground, paths and terraces. */
 import type * as THREE from 'three'
+import { buildingRect, isUpstairs } from '../house/building.js'
 import { stairOpenings } from '../house/place.js'
 import { bounds, floorElevation } from '../house/plan.js'
 import type { P2 } from '../house/schema.js'
@@ -27,12 +28,15 @@ const SURROUNDINGS = 90
  */
 function sunken(context: Context, z: number): P2[][] {
   const { house } = context
+  // Other people's storeys are over the cellar of a flat upstairs.
+  const block = isUpstairs(house) ? buildingRect(house) : undefined
   return house.floors.flatMap((floor, index) => {
     const { elevation, ceiling, above } = floorContext(context, index)
     if (elevation >= 0 || z <= elevation || z >= ceiling) return []
     const lids = [
       ...(above?.rooms ?? []).flatMap((room) => convexParts(room.outline)),
       ...house.roofs.map((roof) => rectOutline(roof.rect)),
+      ...(block ? [rectOutline(block)] : []),
     ]
     const rooms = floor.rooms.filter((room) => !room.open).flatMap((room) => convexParts(room.outline))
     return [
@@ -83,11 +87,18 @@ export function buildZones(context: Context): THREE.Group[] {
     const holes = sunken(context, z)
     for (const hole of holes) parts = subtractEach(parts, edges(hole))
     for (const part of parts) b.level(part, z, material)
-    outline.forEach((p, k) => {
-      const q = outline[(k + 1) % outline.length]!
-      for (const [from, to] of besides(p, q, [-0.01, 0.01], holes))
-        b.strip(from, to, -0.05, z, material, [q[1] - p[1], p[0] - q[0]])
-    })
+    // Its sides may go past a storey that is half in the ground and on above it.
+    const ceilings = house.floors.map((_, index) => floorContext(context, index).ceiling)
+    const levels = [-0.05, ...ceilings.filter((at) => at > -0.05 && at < z).sort((a, b) => a - b), z]
+    for (const [i, high] of levels.slice(1).entries()) {
+      const low = levels[i]!
+      const beside = sunken(context, (low + high) / 2)
+      outline.forEach((p, k) => {
+        const q = outline[(k + 1) % outline.length]!
+        for (const [from, to] of besides(p, q, [-0.01, 0.01], beside))
+          b.strip(from, to, low, high, material, [q[1] - p[1], p[0] - q[0]])
+      })
+    }
     const group = b.group(zone.id, 'zone')
     if (winter && z < 0.05) addAll(group, drifts(outline, z, lib.get('snow'), holes))
     if (z < 0.05) for (const child of group.children) child.castShadow = false

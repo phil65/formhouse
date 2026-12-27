@@ -405,13 +405,11 @@ export function buildWall(context: FloorContext, walls: Wall[], wall: Wall, hole
     }
     const node = atStart ? wall.from : wall.to
     const height = topHeight(top, node)
-    const open =
-      here.neighbours.length === 0 ||
-      here.neighbours.some(({ wall: other, atStart: theirs }) => {
-        const at = theirs ? 0.01 : wallLength(other) - 0.01
-        return topHeight(wallTop(context, other, at), node) < height - 0.005
-      })
-    if (!open) continue
+    const theirs = here.neighbours.map(({ wall: other, atStart }) =>
+      topHeight(wallTop(context, other, atStart ? 0.01 : wallLength(other) - 0.01), node),
+    )
+    const lowest = Math.min(...theirs)
+    if (theirs.length && lowest >= height - 0.005) continue
     const beyond = roomAt(floor, wallPoint(wall, atStart ? -PROBE : length + PROBE))
     const material = lib.get(beyond?.walls ?? (wall.exterior ? facade(wall) : CEILING))
     const corners = [
@@ -426,10 +424,19 @@ export function buildWall(context: FloorContext, walls: Wall[], wall: Wall, hole
     ] as const) {
       b.strip(p, q, low, (r) => Math.max(low, topHeight(top, r)), material, outwards)
     }
+    // What the next wall closes of this end it closes only as high as it is itself.
+    for (const [p, q, tip] of [
+      [left, corners[0]!, here.leftTip],
+      [corners[2]!, right, here.rightTip],
+    ] as const) {
+      if (tip || same(p, q)) continue
+      const from = Math.max(low, lowest)
+      b.strip(p, q, from, (r) => Math.max(from, topHeight(top, r)), material, outwards)
+    }
   }
 
   for (const hole of holes) reveals(b, context, wall, hole)
-  for (const { outline, left, right } of cellar) {
+  for (const { outline, left, right, cutAt } of cellar) {
     for (const [side, behind] of [
       [1, left],
       [-1, -right],
@@ -439,7 +446,10 @@ export function buildWall(context: FloorContext, walls: Wall[], wall: Wall, hole
       if (behind > out - 1e-3 || roomBeside(floor, wall, (x0 + x1) / 2, side)) continue
       const at = (s: number, depth: number) => wallPoint(wall, s, side * (out - depth))
       outline.forEach((p, i) => {
-        lining(b, wall, [p, outline[(i + 1) % outline.length]!], [0, out - behind], at, lib.get('stone'))
+        const q = outline[(i + 1) % outline.length]!
+        // The opening goes on beside the next wall: no side there.
+        if (cutAt.some((end) => Math.abs(p[0] - end) < 1e-6 && Math.abs(q[0] - end) < 1e-6)) return
+        lining(b, wall, [p, q], [0, out - behind], at, lib.get('stone'))
       })
     }
   }
@@ -482,9 +492,13 @@ function lowerRoof(
 
 /**
  * The openings of the outer walls right under this one, in its own measures: the base of the house stands before them.
- * `left` and `right`: how far that wall reaches to both sides of this one's centre line.
+ * `left` and `right`: how far that wall reaches to both sides of this one's centre line. `cutAt`: the ends of this wall
+ * that an opening goes past.
  */
-function cellarHoles(context: FloorContext, wall: Wall): { outline: P2[]; left: number; right: number }[] {
+function cellarHoles(
+  context: FloorContext,
+  wall: Wall,
+): { outline: P2[]; left: number; right: number; cutAt: number[] }[] {
   const { below, index } = context
   if (!below) return []
   const [dx, dy] = wallDirection(wall)
@@ -498,7 +512,9 @@ function cellarHoles(context: FloorContext, wall: Wall): { outline: P2[]; left: 
     return wallHoles(floorContext(context, index - 1), under).flatMap((hole) => {
       const along = hole.outline.map((p): P2 => [onWall(wall, wallPoint(under, p[0]))[0], p[1]])
       const outline = clipAll(counterClockwise(along), edges(rect(0, BURIED, length, context.elevation)))
-      return outline.length ? [{ outline, left: across + half, right: across - half }] : []
+      const [low, , high] = bounds(along)
+      const cutAt = [...(low < -1e-6 ? [0] : []), ...(high > length + 1e-6 ? [length] : [])]
+      return outline.length ? [{ outline, left: across + half, right: across - half, cutAt }] : []
     })
   })
 }

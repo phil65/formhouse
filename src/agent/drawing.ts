@@ -80,7 +80,7 @@ export function drawTool(store: HouseStore, view: SwatchView, options: DrawingOp
           : []),
       ]
       // It is drawn already: a picture that fails is no reason to do it again.
-      const picture = await view.capture().catch(() => undefined)
+      const picture = await (async () => view.capture())().catch(() => undefined)
       const image64 = picture && imageOf(picture)
       lines.push(
         image64

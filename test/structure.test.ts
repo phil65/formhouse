@@ -693,6 +693,15 @@ describe('walls close where their faces do not meet', () => {
       expect(hit.at[0]).toBeGreaterThan(0.3)
       expect(hit.at[0]).toBeLessThan(0.5)
     }
+    // Under a roof the outer one goes on over a wall between rooms: closed there, too.
+    bent.roofs = [gable('high', [0, -0.3, 8.3, 6.3], 'x', { type: 'shed', eaves: 4.5, pitch: 5 })]
+    bent.floors[0]!.walls[1]!.exterior = false
+    for (const z of [2.7, 3.8, 4.4]) {
+      const hit = look(outside(bent), [-2, -0.17, z], [1, -0.17, z])!
+      expect([z, hit.material]).toEqual([z, 'outside'])
+      expect(hit.at[0]).toBeGreaterThan(0.3)
+      expect(hit.at[0]).toBeLessThan(0.5)
+    }
   })
 
   test('the base is closed where only it is cut short at a corner', () => {
@@ -778,6 +787,41 @@ describe('storeys half in the ground', () => {
       expect(side).toMatchObject({ id: 's', material: 'stone' })
       expect(side.at[0]).toBeCloseTo(4.5)
     }
+  })
+
+  test('a window that goes on beside the next wall of the storey above has no side in its middle', () => {
+    const made = souterrain()
+    const south = made.floors[1]!.walls[0]!
+    const [from, to] = [south.from, south.to]
+    const half: P2 = [4, from[1]]
+    made.floors[1]!.walls.splice(0, 1, { ...south, to: half }, { ...south, id: 's2', from: half, to })
+    const y = -0.155
+    expect(look(outside(made), [3.6, y, 0.3], [5, y, 0.3])!.at[0]).toBeCloseTo(4.5)
+    expect(look(outside(made), [4.4, y, 0.3], [3, y, 0.3])!.at[0]).toBeCloseTo(3.5)
+  })
+
+  test('a terrace higher than their ceiling has no sides in them, only above', () => {
+    const made = souterrain()
+    const outline: P2[] = [[2, -3], [6, -3], [6, 3], [2, 3]] // prettier-ignore
+    made.scene.zones = [{ id: 'terrace', name: 'Terrace', outline, surface: 'gravel', elevation: 0.85 }]
+    const corners = triangles(part(outside(made), 'terrace')).map((t) => t.corners)
+    const inside = corners.filter((c) => c.every((p) => p.y > -0.1))
+    expect(inside.length).toBeGreaterThan(0)
+    expect(Math.min(...inside.flat().map((c) => c.z))).toBeGreaterThan(0.6)
+    // In the garden they go down to the ground.
+    expect(Math.min(...corners.flat().map((c) => c.z))).toBeCloseTo(-0.05)
+  })
+
+  test('the ground is not in the cellar of a flat upstairs either', () => {
+    const made = souterrain()
+    made.roofs = []
+    made.building = { storey: 2, storeys: 4 } as House['building']
+    const ground = triangles(part(outside(made), 'ground')).flatMap((t) => [t.corners])
+    const over = ground.filter((c) => {
+      const [x, y] = [0, 1].map((i) => c.reduce((sum, p) => sum + (i ? p.y : p.x), 0) / 3)
+      return x! > 0.2 && x! < 7.8 && y! > 0.2 && y! < 5.8
+    })
+    expect(over).toEqual([])
   })
 
   test('nothing of the garden goes through their rooms', () => {

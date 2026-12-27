@@ -402,11 +402,16 @@ test('a view that is gone at once does not undo a change either', async () => {
     throw new Error('the view is gone')
   }
   const view = { current: broken, selected: () => null, show: () => {}, capture: broken, sheet: broken }
-  const [{ text }] = (await runTool(store, view).handler({
-    code: 'add("floorlamp", {id: "lamp", room: "living"})',
-  })) as any[]
-  expect(text).toStartWith('Done.')
-  expect(get(store, 'lamp')).toBeDefined()
+  for (const [id, more] of [
+    ['lamp', ''],
+    ['second', '; show({mode: "free"})'],
+    ['third', '; look({from: "south"})'],
+  ]) {
+    const code = `add("floorlamp", {id: "${id}", room: "living"})${more}`
+    const [{ text }] = (await runTool(store, view).handler({ code })) as any[]
+    expect(text).toStartWith('Done.')
+    expect(get(store, id!)).toBeDefined()
+  }
 })
 
 test('an exact spot in a room wins over a free one; a search reports only its end', async () => {

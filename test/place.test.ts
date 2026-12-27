@@ -239,6 +239,23 @@ test('beside a thicker wall in the same line things stand at the wall that is th
     // A picture is 4 cm deep and hangs 1 cm off the wall.
     expect(gap('picture', 0.1)).toBeCloseTo(west / 2 + 0.03)
     expect(gap('picture', 0.9)).toBeCloseTo(east / 2 + 0.03)
+    // Beside a picture, exactly as far as was asked for, also close to a window.
+    const picture = { id: 'p', type: 'picture', ...at('picture', { room, against: 'north', along: 0.2 }, split) }
+    const [wide] = objectSize(picture)
+    for (const side of ['left', 'right'] as const) {
+      const far = side === 'left' ? -1 : 1
+      const goal = picture.position[0] + far * (wide + 0.21)
+      const window = { id: 'close', type: 'window' as const, width: 0.6, height: 1.2, sill: 0.9 }
+      const cut = walls.map((wall) => {
+        const middle = Math.abs(goal + far * (wide / 2 + 0.05 + 0.3) - wall.from[0])
+        return wall.id === 'g-north' || wall.id === 'new'
+          ? { ...wall, openings: [{ ...window, id: wall.id + 'w', at: middle }] }
+          : wall
+      })
+      const two: House = { ...split, floors: [{ ...floor!, walls: cut }], objects: [...split.objects, picture] }
+      const second = at('picture', { next_to: 'p', side, distance: 0.21 }, two)
+      expect(second.position[0]).toBeCloseTo(goal)
+    }
     // In front of both the thicker one counts.
     expect(gap('shelf', 0.5)).toBeCloseTo(0.18 + 0.02 + objectSize({ type: 'shelf' })[1] / 2)
     const shelf: HouseObject = { id: 'shelf', type: 'shelf', floor: floor!.id, position: [5, 4], rotation: 0 }

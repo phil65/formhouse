@@ -131,10 +131,14 @@ test('a pattern without a name, and one from a bench of an earlier version', () 
 
 test('a drawing whose picture fails is drawn all the same, and the helper reads both', async () => {
   const store = new HouseStore({ original: patternBench() })
-  const tool = drawTool(store, { capture: () => Promise.reject(new Error('The view is gone')) })
-  const result = (await tool.handler({ label: 'Dots', svg: TILE, size: [0.4] })) as any[]
-  expect(result).toHaveLength(1)
-  expect(result[0].text).toStartWith('Done. One tile is 40 × 20 cm.')
-  expect(result[0].text).toEndWith('A picture could not be taken; the pattern is drawn all the same.')
-  expect(store.history).toEqual(['Dots'])
+  const gone = () => {
+    throw new Error('The view is gone')
+  }
+  for (const capture of [async () => gone(), gone]) {
+    const result = (await drawTool(store, { capture }).handler({ label: 'Dots', svg: TILE, size: [0.4] })) as any[]
+    expect(result).toHaveLength(1)
+    expect(result[0].text).toStartWith('Done. One tile is 40 × 20 cm.')
+    expect(result[0].text).toEndWith('A picture could not be taken; the pattern is drawn all the same.')
+  }
+  expect(store.history[0]).toBe('Dots')
 })

@@ -462,7 +462,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           return { focus: first.id, alone: true, view: viewOf(draft, first) }
         }
         if (!result.view && !result.from && !result.focus && !result.eyes) return result
-        if (!result.eyes) result.view ??= view.current().view ?? 'outside'
+        if (!result.eyes) result.view ??= attempt(() => view.current())?.view ?? 'outside'
         return result
       }
       const surfaces = (ids: string[], before: House) => {
@@ -679,7 +679,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         }),
         show: Host.fn(([value]) => {
           const given = target(value)
-          const { from, ...now } = view.current()
+          const { from, ...now } = attempt(() => view.current()) ?? {}
           // A plan is seen from above: another way of looking leads out of that.
           const side = given.mode && from === 'above' ? undefined : from
           shown = given.view || given.eyes ? given : { ...now, ...(side && { from: side }), ...given }
