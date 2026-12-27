@@ -3,6 +3,7 @@ export { createTools, NO_VIEW, type ToolOptions, type ViewControl, type ViewTarg
 export { type Content, runProgram, type Tool } from './program.js'
 export { differences, newsFor, runTool, viewOfChanges } from './script.js'
 export { patternPrompt, type PromptOptions, systemPrompt, workshopPrompt } from './prompt.js'
+export { type Guides, guides } from './guides.js'
 export { ENGLISH_EXAMPLES, type Examples } from './examples.js'
 export { describeHouse, powerText } from './text.js'
 export { filmGuide, filmReport, type FilmTry, readFilm, tryFilm } from './films.js'
