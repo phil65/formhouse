@@ -168,6 +168,23 @@ test('nobody looks through a lampshade from above or a parasol from below', () =
       }
 })
 
+test('a fire that is off has no flames', () => {
+  const green = (on?: boolean) => {
+    let count = 0
+    buildObject(object('fireplace', { accent: '#00ff00', on }), lib, base).traverse((node) => {
+      if (!(node instanceof THREE.Mesh)) return
+      if ((node.material as THREE.Material).name.startsWith('@glow')) count++
+      const color = node.geometry.getAttribute('color')
+      for (let i = 0; color && i < color.count; i++)
+        if (color.getX(i) < 0.01 && color.getY(i) > 0.5 && color.getZ(i) < 0.01) count++
+    })
+    return count
+  }
+  expect(green()).toBeGreaterThan(0)
+  expect(green(true)).toBeGreaterThan(0)
+  expect(green(false)).toBe(0)
+})
+
 test('longer things get more parts, not wider ones', () => {
   for (const type of ['sofa', 'fence', 'shelf', 'kitchen', 'bench']) {
     const [w, d, h] = CATALOG[type]!.size

@@ -77,12 +77,13 @@ const plates = (k: Kit, inner: (x: number, r: number) => void): void => {
   for (let i = 0; i < count; i++) inner((i + 0.5) * wide - k.w / 2, Math.min(wide, k.h) / 2)
 }
 
-/** Logs with flames, `w` wide, standing on `at`. */
+/** Logs with flames unless it is off, `w` wide, standing on `at`. */
 function fire(k: Kit, w: number, h: number, at: V3): void {
   const [x, y, z] = at
   k.bar('#5a3b28', [x - w * 0.42, y + 0.045, z + 0.05], [x + w * 0.4, y + 0.045, z + 0.02], 0.04)
   k.bar('#6b4830', [x - w * 0.36, y + 0.045, z - 0.06], [x + w * 0.42, y + 0.045, z - 0.05], 0.038)
   k.bar('#4a3021', [x - w * 0.3, y + 0.11, z - 0.03], [x + w * 0.3, y + 0.12, z + 0.03], 0.036)
+  if (k.off) return
   for (const [dx, dz, size] of [
     [-0.24, 0, 0.62],
     [-0.08, 0.03, 1],
