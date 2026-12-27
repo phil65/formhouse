@@ -19,14 +19,18 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
 
 ## Layout
 
-- `src/house/`: the format (`schema.ts`), its checks (`validate.ts`), edits (`edit.ts`, `store.ts`), where things stand
-  (`place.ts`, `snap.ts`), stairs, roofs, cables (`lines.ts`), circuits (`power.ts`), ways (`motion.ts`), films (`film.ts`,
-  `film-check.ts`), files a house names (`files.ts`), plans to draw over (`underlay.ts`), the plan as SVG.
-- `src/agent/`: `prompt.ts` and `tools.ts` for the house, `design.ts` and `drawing.ts` for one piece or one pattern;
-  `script.ts` is the `run` tool, `program.ts` the sandbox, `moves.ts` and `films.ts` what `move()` and `film()` read.
-- `src/build/`: three.js objects, `objects/` one file per group of furniture; `textures.ts` computes all surfaces.
-- `src/view/`: `stage.ts` has the scene and takes pictures, `house-view.ts` is the slim viewer on it.
-  `projector.ts` shows films in the place of a stage, `reel*.ts` draw them.
+- `src/house/`: the format (`schema.ts`; `format.ts` is its text, written by `bun scripts/format.ts`), the fields and
+  what may be in them (`shapes.ts`, also for `json-schema.ts`), its checks (`validate.ts`, all of them as data:
+  `check.ts`), edits (`edit.ts`, `store.ts`), where things stand (`place.ts`, `snap.ts`), stairs, roofs, cables
+  (`lines.ts`), circuits (`power.ts`), ways (`motion.ts`), films (`film.ts`, `film-check.ts`), files a house names
+  (`files.ts`), plans to draw over (`underlay.ts`), a house in one file (`parcel.ts`), the plan as SVG.
+- `src/agent/`: `prompt.ts` and `tools.ts` for the house, `guides.ts` the texts that hosts take by themselves,
+  `design.ts` and `drawing.ts` for one piece or one pattern; `script.ts` is the `run` tool, `program.ts` the sandbox,
+  `moves.ts` and `films.ts` what `move()` and `film()` read.
+- `src/build/`: three.js objects, where they stand (`placing.ts`) and from where a camera sees them (`poses.ts`),
+  `objects/` one file per group of furniture; `textures.ts` computes all surfaces.
+- `src/view/`: `stage.ts` has the scene and takes pictures, `house-view.ts` is the slim viewer on it. `projector.ts`
+  shows films in the place of a stage, `reel*.ts` draw them.
 - `src/index.ts` and the `index.ts` of each folder are the public API, name by name. `src/de.ts` has the German texts.
 
 ## Rules
@@ -45,7 +49,8 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
 - A film never touches the house on view: `reel.ts` has a scene of its own with copies that share shapes and surfaces. What
   a film changes of those it clones. Always the same number of lights, everything drawn once before it begins: else the
   card builds programs halfway. `Stage.onDiscard` says when the copies have to go.
-- Errors and warnings are read by agents: say what is wrong and what to write instead.
+- Errors and warnings are read by agents: say what is wrong and what to write instead. They are `Fault`s: also hand in the
+  thing and the field, `checkHouse` makes a path of it.
 - The prompts have a limit: Codex cuts longer ones (`test/tools.test.ts`).
 - Relative imports in `src` end in `.js`, for Node.
 - Comments are plain sentences and only where they say something the code doesn't. Short modules, small functions.

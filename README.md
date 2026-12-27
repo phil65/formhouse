@@ -56,6 +56,56 @@ assert.equal(empty.objects.length, 0)
 
 `HouseStore` keeps a house with its steps to undo, and saves it where you want.
 
+## What is wrong, and where
+
+`validateHouse` says in sentences why a file is no house. `checkHouse` says the same as data, and of a house that is one what
+looks wrong: things in walls, materials there are not, and with `files` those that are missing. An editor finds the line by
+`path`, which always leads to something that is in the file.
+
+```js
+import assert from 'node:assert/strict'
+import { checkHouse, houseSchema } from 'formhouse'
+import { exampleHouse } from 'formhouse/example'
+
+const house = exampleHouse()
+house.objects[0].surface = 'velvett'
+const [warning] = checkHouse(house)
+assert.equal(warning.severity, 'warning')
+assert.deepEqual(warning.path, ['objects', 0, 'surface'])
+
+delete house.floors[0].walls[0].thickness
+const [error] = checkHouse(house)
+assert.match(error.message, /thickness must be a number from 0.02 to 1.5 \(metres\), got nothing/)
+// `path` ends at the wall: there is no thickness to point at.
+assert.deepEqual([error.severity, error.path, error.field], ['error', ['floors', 0, 'walls', 0], 'thickness'])
+assert.equal(error.id, house.floors[0].walls[0].id)
+
+// For editors: every field, what may be in it and what it means.
+assert.ok(houseSchema().$defs.wall.required.includes('thickness'))
+```
+
+## A house in one file
+
+`packHouse` makes a text of a house with everything it needs (`.haus`), to send it or to keep it; `unpackHouse` checks one and
+gives the house back. Pictures are in it as data, never as addresses: a file from somewhere loads nothing.
+
+```js
+import assert from 'node:assert/strict'
+import { packHouse, ParcelError, unpackHouse, withPictures } from 'formhouse'
+import { exampleHouse } from 'formhouse/example'
+
+const original = exampleHouse()
+const house = { ...original, materials: { photo: { image: 'photos/wall.jpg', size: [2, 1] } } }
+house.objects = house.objects.map((one, i) => (i ? one : { ...one, surface: 'photo' }))
+
+// The second function converts pictures of a kind that no file takes, on a page with a canvas.
+const load = async (name) => 'data:image/jpeg;base64,/9j/4AAQ'
+const whole = await withPictures(house, load, async () => Promise.reject(new Error('no canvas')))
+const text = packHouse({ name: 'With a photo', house: whole, original })
+assert.deepEqual(unpackHouse(text).house.materials.photo.image, 'data:image/jpeg;base64,/9j/4AAQ')
+assert.throws(() => unpackHouse('{}'), ParcelError)
+```
+
 ## An agent works on it
 
 `createTools` gives plain tools, as MCP describes them: a name, a description, a JSON Schema and a handler. The most
@@ -88,6 +138,9 @@ assert.ok(store.isOriginal)
 ```
 
 Without a view, as here, the agent goes by the numbers. With one it also gets pictures.
+
+A host with tools of its own takes the texts by themselves: `guides({ materials: MATERIAL_NAMES })` has the `format`, the
+`edits` that `applyOps` takes, `placing`, the `catalog` of things, `parts`, `surfaces` and how to rebuild a `floorPlan`.
 
 ## Files beside the house
 
@@ -235,6 +288,8 @@ store.subscribe(() => view.setHouse(store.house))
 view.show({ view: 'ground' })
 view.show({ focus: 'table' })
 const picture = await view.capture({ view: 'outside', from: 'south' })
+// Off unless it is set: what was clicked or tapped, and the floor it is on; null for the ground and the sky.
+view.onPick = (id, floor) => console.log(id, floor)
 
 // The agent sees it, too, and the person its films.
 const tools = createTools(store, view, { onFilms: (tries) => view.playFilm(tries.at(-1)!.film) })
@@ -243,6 +298,10 @@ const tools = createTools(store, view, { onFilms: (tries) => view.playFilm(tries
 `HouseView` only shows: turning, zooming, floors, things, pictures, ways through the house and films, which end at a
 touch. A viewer that selects and drags builds on `Stage`, which has the scene and leaves the camera and the pointer to
 you; a `Projector` shows films in its place.
+
+A renderer of your own, also without a page, takes the parts from `formhouse/three`: `buildStructure(house, view, materials)`,
+`buildObject` with `placeObject(house, object, group)` for where it stands, and `poseOf(house, resolve(house, target), aspect,
+boxOf)` for the camera.
 
 ## Other languages
 

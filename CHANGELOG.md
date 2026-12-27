@@ -12,6 +12,17 @@ All notable changes to **formhouse** are documented in this file.
   over. Two points of the picture and where they are on the plan say how it lies.
 - A piece that is copied to another house or to the workshop takes along a picture that is named by any relative path,
   not only by one in `photos/`.
+- `checkHouse(house, { files })` says what is wrong as data: `{ message, severity, id, path, field }`, the path as in the JSON.
+  `validateHouse`, `placementWarnings`, `surfaceWarnings` and `fileProblems` are the same sentences as before.
+- `houseSchema()`: the format as a JSON Schema with what every field means, and `FORMAT`: its commented types as text.
+- `guides()` in `formhouse/agent`: what the prompt says about the format, edits, places, the catalog, parts, surfaces and floor
+  plans, text by text, for hosts with tools of their own.
+- `packHouse` and `unpackHouse`: a house in one file (`.haus`), its pictures in it.
+- `view.onPick`: what was clicked or tapped.
+- `formhouse/three` also has `placeObject`, `resolve` and `poseOf`, for renderers without a page; `stairsToNowhere` is exported.
+- SVGs as Inkscape, Illustrator and Figma write them: a DOCTYPE without definitions of its own is fine, and without a `viewBox`
+  it follows from `width` and `height`.
+- A floor without walls and rooms no longer makes three.js complain.
 
 ## [0.1.0] - 2026-12-27
 
