@@ -4,6 +4,9 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- `elementColor` and `recolorElement` also know a stroke in the `style` of an element (`style="stroke:#f00"`). Where a paint
+  is both an attribute and in the style, the style counts, as when it is drawn.
+
 ## [0.2.0] - 2026-12-27
 
 - A house can name files: `materials.logo = { image: "../brand/logo.svg", size: [1.2, 0.4] }`. `filesOf(house)` lists them

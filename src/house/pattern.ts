@@ -254,6 +254,14 @@ export function colorKey(value: string): string | undefined {
   return short ? `#${short[1]}${short[1]}${short[2]}${short[2]}${short[3]}${short[3]}` : text
 }
 
+type Paint = 'fill' | 'stroke'
+/** What a style says about a paint: `fill:red;`. */
+const declared = (key: Paint) => new RegExp(`(?<=^|;)\\s*${key}\\s*:([^;]*)(?:;|$)`, 'gi')
+
+/** The fill or stroke that an element has itself: the style wins over the attribute, and in it the last one. */
+const paintOf = (attributes: string, key: Paint): string | undefined =>
+  [...(attribute(attributes, 'style') ?? '').matchAll(declared(key))].at(-1)?.[1]!.trim() ?? attribute(attributes, key)
+
 function tags(svg: string): Tag[] {
   const out: Tag[] = []
   const open: { name: string | undefined; fill: string | undefined; tag: string }[] = []
@@ -267,8 +275,7 @@ function tags(svg: string): Tag[] {
       continue
     }
     const own = /\bdata-name\s*=\s*(["'])([^"']*)\1/i.exec(attributes)?.[2]
-    const fill =
-      /\bfill\s*=\s*(["'])([^"']*)\1/i.exec(attributes)?.[2] ?? /\bfill\s*:\s*([^;"']+)/i.exec(attributes)?.[1]
+    const fill = paintOf(attributes, 'fill')
     const parent = open.at(-1)
     const item: Tag = {
       index: index++,
@@ -316,25 +323,23 @@ export function recolor(svg: string, from: string, to: string): string {
 export function elementColor(svg: string, index: number): string | undefined {
   const tag = tags(svg).find((t) => t.index === index)
   if (!tag) return undefined
-  const stroke = /\bstroke\s*=\s*(["'])([^"']*)\1/i.exec(tag.attributes)?.[2]
-  return colorKey(tag.fill ?? '') ?? colorKey(stroke ?? '')
+  return colorKey(tag.fill ?? '') ?? colorKey(paintOf(tag.attributes, 'stroke') ?? '')
 }
 
 /** One element gets a color of its own: in place of its fill, or of its stroke when that is all it shows. */
 export function recolorElement(svg: string, index: number, to: string): string {
   const tag = tags(svg).find((t) => t.index === index)
   if (!tag) return svg
-  let attributes = tag.attributes
-  const has = (key: string) => new RegExp(`\\b${key}\\s*=\\s*(["'])([^"']*)\\1`, 'i').exec(attributes)
-  const set = (key: string) =>
-    (attributes = has(key)
-      ? attributes.replace(new RegExp(`\\b${key}\\s*=\\s*(["'])[^"']*\\1`, 'i'), `${key}="${to}"`)
-      : `${attributes.trimEnd()} ${key}="${to}"`)
   // Only a stroke shows (fill="none" or none at all): that is its color
-  if (!colorKey(tag.fill ?? '') && colorKey(has('stroke')?.[2] ?? '')) set('stroke')
-  else set('fill')
-  // A fill in its style would win over the attribute
-  attributes = attributes.replace(/(\bstyle\s*=\s*["'][^"']*?)\bfill\s*:[^;"']+;?/i, '$1')
+  const strokeOnly = !colorKey(tag.fill ?? '') && colorKey(paintOf(tag.attributes, 'stroke') ?? '')
+  const key: Paint = strokeOnly ? 'stroke' : 'fill'
+  // One in its style would win over the attribute
+  const plain = tag.attributes.replace(/(?<=\sstyle\s*=\s*)(?:"[^"]*"|'[^']*')/i, (style) => {
+    return style[0] + style.slice(1, -1).replace(declared(key), '') + style[0]
+  })
+  const own = new RegExp(`(?<=\\s)${key}\\s*=\\s*(?:"[^"]*"|'[^']*')`, 'i')
+  const painted = `${key}="${to}"`
+  const attributes = own.test(plain) ? plain.replace(own, painted) : `${plain.trimEnd()} ${painted}`
   const tagText = svg.slice(tag.start, tag.end)
   const head = /^<\/?[a-zA-Z][\w:-]*/.exec(tagText)![0]
   const tail = tagText.endsWith('/>') ? '/>' : '>'

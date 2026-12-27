@@ -39,6 +39,25 @@ test('one element gets a color of its own', () => {
   expect(recolorElement(SVG, 5, '#000000')).toContain('style="opacity:.5" fill="#000000"/>')
 })
 
+test('a stroke in the style counts like the attribute', () => {
+  const line = (attributes: string) => `<svg viewBox="0 0 9 9"><path d="M0 0L9 9" ${attributes}/></svg>`
+  const styled = line('fill="none" style="stroke:#ff0000;stroke-width:4"')
+  expect(elementColor(styled, 0)).toBe('#ff0000')
+  expect(recolorElement(styled, 0, '#0000ff')).toBe(line('fill="none" style="stroke-width:4" stroke="#0000ff"'))
+  // The style wins over the attribute, for both
+  const both = line('fill="red" stroke="green" style="fill:none;stroke:#ff0000"')
+  expect(elementColor(both, 0)).toBe('#ff0000')
+  expect(elementColor(recolorElement(both, 0, '#0000ff'), 0)).toBe('#0000ff')
+  expect(recolorElement(both, 0, '#0000ff')).toContain('fill:none')
+  // What only looks like a stroke isn't one
+  const thick = line('style="fill:red;stroke-width:4"')
+  expect(elementColor(thick, 0)).toBe('red')
+  expect(recolorElement(thick, 0, 'blue')).toBe(line('style="stroke-width:4" fill="blue"'))
+  // A fill that shows wins, and its stroke stays
+  const filled = line('style="stroke:green;fill:red"')
+  expect(recolorElement(filled, 0, 'blue')).toBe(line('style="stroke:green;" fill="blue"'))
+})
+
 test('what is commented out is no element', () => {
   const svg = SVG.replace('<g', '<!-- <rect data-name="Alt" fill="#111"/> --><g')
   expect(svgColors(svg)).toEqual(svgColors(SVG))
