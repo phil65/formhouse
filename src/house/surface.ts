@@ -85,19 +85,32 @@ export const CSS_COLORS = new Set(
   yellowgreen`.split(/\s+/),
 )
 
-/** A CSS color in a notation that everything understands (`rgb` with commas), or undefined when the text is none. */
+/** One of the three values of `rgb` or `hsl`, as it was written before CSS took decimals and shares without a "%". */
+function colorValue(text: string, isHue: boolean, isShare: boolean): string | undefined {
+  const [, minus = '', number, unit] = /^(-?)(\d+(?:\.\d+)?|\.\d+)(%|deg)?$/.exec(text) ?? []
+  if (number === undefined || unit === (isHue ? '%' : 'deg')) return undefined
+  if (isHue) return minus + number
+  const least = minus ? '0' : number
+  return isShare ? `${least}%` : String(Math.round(unit ? (Number(least) * 255) / 100 : Number(least)))
+}
+
+/**
+ * A CSS color in a notation that everything understands (`rgb` with commas), or undefined when the text is none or one
+ * in a notation that isn't drawn (`oklch`, `lab`, `color` …).
+ */
 export function cssColor(text: string): string | undefined {
   const value = text.trim().toLowerCase()
   const hex = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/.exec(value)?.[1]
   if (hex) return `#${hex.length < 5 ? hex.slice(0, 3) : hex.slice(0, 6)}`
-  if (/^(rgb|hsl)a?\([\d\s.,%/-]+\)$/.test(value)) {
-    const [kind, rest] = value.split('(') as [string, string]
-    const numbers = rest
-      .replace(')', '')
+  const [, kind, inside] = /^(rgb|hsl)a?\(([^()]+)\)$/.exec(value) ?? []
+  if (kind && inside) {
+    const texts = inside
       .split(/[\s,/]+/)
       .filter(Boolean)
       .slice(0, 3)
-    if (numbers.length === 3) return `${kind.slice(0, 3)}(${numbers.join(',')})`
+    const shares = kind === 'hsl' || texts.every((text) => text.endsWith('%'))
+    const values = texts.map((text, i) => colorValue(text, kind === 'hsl' && i === 0, shares))
+    if (values.length === 3 && !values.includes(undefined)) return `${kind}(${values.join(',')})`
   }
   return CSS_COLORS.has(value) ? value : undefined
 }

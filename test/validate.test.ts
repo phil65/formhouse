@@ -98,6 +98,21 @@ test('unknown materials are a warning', () => {
   expect(surfaceWarnings(h, known, ['sofa'])).toEqual([])
 })
 
+test('a color in a notation that is not drawn is a warning, not an error', () => {
+  const warnings = (surface: string) => {
+    const h = house()
+    h.objects[0]!.surface = surface
+    expect(validateHouse(h)).toEqual([])
+    return surfaceWarnings(h, ['brick', 'grass'], ['sofa'])
+  }
+  for (const fine of ['#f00', 'hsl(0deg 100% 50%)', 'rgb(1.5 2 3 / 50%)', 'brick:rgb(1, 2, 3)'])
+    expect(warnings(fine)).toEqual([])
+  for (const color of ['oklch(0.63 0.26 29)', 'hwb(0 0% 0%)', 'color(srgb 1 0 0)', 'rgb(a, b, c)']) {
+    const text = `sofa: "${color}" is no color that can be drawn; write it as "#rrggbb"`
+    expect([warnings(color), warnings(`brick:${color}`)]).toEqual([[text], [text]])
+  }
+})
+
 test('also that of the building, of the accent of a part and of a color with a tint', () => {
   const h = house()
   const warnings = () => checkHouse(h).filter(({ message }) => /material|color/.test(message))

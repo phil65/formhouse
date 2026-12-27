@@ -3,7 +3,7 @@ import { CATALOG } from './catalog.js'
 import { isPattern, patternProblem } from './pattern.js'
 import { closest, entries } from './find.js'
 import { canMirror } from './stairs.js'
-import { CSS_COLORS, FINISHES, SURFACE_FIELDS, TEXTURES } from './surface.js'
+import { CSS_COLORS, cssColor, FINISHES, SURFACE_FIELDS, TEXTURES } from './surface.js'
 import { area, wallLength } from './plan.js'
 import type { Fault } from './problem.js'
 import { isOutlet, isPlug } from './lines.js'
@@ -363,8 +363,12 @@ export function surfaceFaults(house: House, known: Iterable<string>, ids?: Itera
     const value = (item as Record<string, unknown>)[key]
     if (typeof value !== 'string' || !value) return
 
-    if (value.startsWith('#') || value.includes('(')) return
+    if (value.startsWith('#')) return
     const [name = '', tint] = value.split(':')
+    const written = name.includes('(') ? value : tint
+    if (written?.includes('(') && !cssColor(written))
+      say(`${id}: "${written}" is no color that can be drawn; write it as "#rrggbb"`, item, key)
+    if (name.includes('(')) return
     const isColor = CSS_COLORS.has(name.toLowerCase())
     if (isColor && tint && !names.has(name)) {
       say(`${id}: "${name}" is a color, and only materials take another one behind ":"; write "${tint}"`, item, key)

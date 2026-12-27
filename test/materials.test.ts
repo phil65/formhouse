@@ -128,7 +128,15 @@ test('colors in all CSS notations, nothing else', () => {
   expect(parseColor('Tomato')?.getHexString()).toBe('ff6347')
   expect(parseColor('rgb(255 0 0)')?.getHexString()).toBe('ff0000')
   expect(parseColor('hsl(120, 100%, 50%)')?.getHexString()).toBe('00ff00')
-  for (const text of ['brick', '#12', 'constructor', '']) expect(parseColor(text)).toBeUndefined()
+  for (const [text, hex] of [
+    ['hsl(-30deg 100% 50%)', 'ff0080'],
+    ['hsl(120 100 50)', '00ff00'],
+    ['rgb(127.5 0 -3)', '800000'],
+    ['rgb(50% 100% 0 / 20%)', '80ff00'],
+  ] as const)
+    expect(parseColor(text)?.getHexString(), text).toBe(hex)
+  for (const text of ['brick', '#12', 'constructor', '', 'rgb(1..2 0 0)', 'hsl(1turn 5% 5%)', 'oklch(0.6 0.2 29)'])
+    expect(parseColor(text), text).toBeUndefined()
   // The names are known without three.js, too.
   expect([...CSS_COLORS].sort()).toEqual(Object.keys(THREE.Color.NAMES).sort())
   expect(cssColor('RGB(255 0 0)')).toBe('rgb(255,0,0)')
