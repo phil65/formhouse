@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-27
+
 - A house can name files: `materials.logo = { image: "../brand/logo.svg", size: [1.2, 0.4] }`. `filesOf(house)` lists them
   with what shows them, `readFiles(house, read)` takes what is in them from the host, `fileProblems(house, files)` says
   what is missing or can't be used, and `view.setFiles(files)` shows them, again when one has changed. What is missing is
