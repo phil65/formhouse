@@ -2,7 +2,7 @@
 import { type Files, fileFaults } from './files.js'
 import { entries } from './find.js'
 import { placementFaults } from './place.js'
-import { type Problem, problemsIn } from './problem.js'
+import { type Problem, problemsIn, unshared } from './problem.js'
 import type { House } from './schema.js'
 import { MATERIAL_NAMES } from './surface.js'
 import { houseFaults, surfaceFaults } from './validate.js'
@@ -19,9 +19,10 @@ export interface CheckOptions {
  * `validateHouse`, `placementWarnings`, `surfaceWarnings` and `fileProblems`.
  */
 export function checkHouse(
-  value: unknown,
+  given: unknown,
   { materials = Object.keys(MATERIAL_NAMES), files }: CheckOptions = {},
 ): Problem[] {
+  const value = unshared(given)
   const errors = houseFaults(value)
   if (errors.length) return problemsIn(value, errors, 'error')
   const house = value as House

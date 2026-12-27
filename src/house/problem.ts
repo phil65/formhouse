@@ -45,6 +45,17 @@ export function problemsIn(house: unknown, faults: Fault[], severity: Problem['s
   })
 }
 
+/**
+ * A copy in which nothing is in two places, as in a file: a program may use an object twice, and then nobody could say
+ * which of the two is meant. What contains itself stays as it is.
+ */
+export function unshared(value: unknown, around: unknown[] = []): unknown {
+  if (typeof value !== 'object' || value === null || around.length > DEEPEST || around.includes(value)) return value
+  const within = [...around, value]
+  if (Array.isArray(value)) return value.map((one) => unshared(one, within))
+  return Object.fromEntries(Object.entries(value).map(([key, one]) => [key, unshared(one, within)]))
+}
+
 /** Where every object and list is, also in a house that is none. */
 function placesIn(house: unknown): Map<unknown, Place> {
   const places = new Map<unknown, Place>()

@@ -1,6 +1,6 @@
 /** A house as one file (`.haus`), to send it or to keep it: a text with everything in it that it needs. */
 import { readObject } from './keep.js'
-import { isPattern } from './pattern.js'
+import { isPattern, patternProblem } from './pattern.js'
 import type { House } from './schema.js'
 import { validateHouse } from './validate.js'
 
@@ -21,8 +21,8 @@ export interface Parcel {
   picture?: string
 }
 
-/** Whether a file takes it. A pattern's SVG is checked with the house. */
-const fits = (image: string) => PICTURE.test(image) || isPattern(image)
+/** Whether a file takes it. */
+const fits = (image: string) => (isPattern(image) ? !patternProblem(image) : PICTURE.test(image))
 
 /** `newer`: written by a later version; `broken`: anything else that is wrong with it. */
 export type ParcelProblem = 'newer' | 'broken'

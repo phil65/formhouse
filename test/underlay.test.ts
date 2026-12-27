@@ -92,6 +92,16 @@ describe('a plan to draw over', () => {
     expect(built.underlays).toHaveLength(1)
   })
 
+  test('a thing nothing can be added to, or only a name, does not hide the list', () => {
+    const plan = { op: 'add', to: 'underlays', item: { surface: 'plan' } }
+    const called = withPlan()
+    called.objects[0]!.id = 'underlays'
+    called.floors[0]!.rooms[0]!.name = 'Underlays'
+    expect(applyOps(called, [plan]).house.underlays).toHaveLength(1)
+    const first = laid({ id: 'underlays' }).house
+    expect(applyOps(first, [plan]).house.underlays).toHaveLength(2)
+  })
+
   test('goes with its floor', () => {
     const two = applyOps(laid().house, [{ op: 'add', to: 'floors', item: { id: 'upper', height: 2.4 } }]).house
     const above = applyOps(two, [{ op: 'set', id: 'old', floor: 'upper' }]).house

@@ -39,6 +39,26 @@ test('pictures of a kind that no file takes are converted, or it is said at once
   await expect(save('image/svg+xml', async (url) => url)).rejects.toThrow('no file takes')
 })
 
+test('an SVG that is too large for a house, or has something in it that it must not have, is converted, too', async () => {
+  const wide = `<svg viewBox="0 0 9 9">${'<path d="M0 0h9v9z"/>'.repeat(6000)}</svg>`
+  const logo: House = { ...house, materials: { logo: { image: 'logo.svg', size: [1, 1] } } }
+  for (const image of [patternImage(wide, 2_000_000), `${patternImage('<svg viewBox="0 0 1 1"></svg>')}%3Cscript%3E`]) {
+    const whole = await withPictures(
+      logo,
+      async () => image,
+      async () => PIXEL,
+    )
+    expect(whole.materials.logo!.image).toBe(PIXEL)
+    await expect(
+      withPictures(
+        logo,
+        async () => image,
+        async (url) => url,
+      ),
+    ).rejects.toThrow('no file takes')
+  }
+})
+
 test('a photo that nothing shows any more does not go along', () => {
   const photo = { image: PIXEL, size: [1, 1] as [number, number] }
   const pattern = { image: patternImage('<svg viewBox="0 0 1 1"></svg>'), size: [1, 1] as [number, number] }

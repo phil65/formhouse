@@ -241,6 +241,8 @@ describe('as drawing programs write them', () => {
     const old = `<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "x.dtd" [\n<!ENTITY ns_svg "http://www.w3.org/2000/svg">\n]>${body}`
     expect(svgProblem(old)).toContain('no DOCTYPE with entities')
     expect(svgProblem(`<!DOCTYPE svg>${body}`)).toBeUndefined()
+    const spoken = patternImage(`<!-- <!DOCTYPE svg> --><!DOCTYPE svg SYSTEM "svg11.dtd">${body}`)
+    expect(svgOf(spoken)).toStartWith('<!-- <!DOCTYPE svg> --><svg')
     expect(svgProblem(`<!DOCTYPE html>${body}`)).toBe('it must be one <svg> element')
     expect(svgProblem(body.replace('<g/>', '<!DOCTYPE svg><g/>'))).toBe('it must be one <svg> element')
     expect(svgProblem(body.replace('<g/>', '<image href="logo.png"/>'))).toContain('nothing from outside')

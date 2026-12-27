@@ -665,6 +665,9 @@ const WHERE = ['room', 'under', 'next_to', 'on', 'above', 'outside'] satisfies (
 /** "on" a table is a place; on: true is a lamp. */
 const isWhere = (item: Bag, key: string): boolean => key in item && (key !== 'on' || typeof item.on === 'string')
 
+/** What something can be added to. */
+const PARENTS = ['floor', 'wall', 'roof', 'room', 'zone'] as const
+
 /** The list an `add` goes to, and what kind of thing it is. */
 function target(house: House, { to, item: given }: CleanOp) {
   const item = withType(given)
@@ -691,7 +694,9 @@ function target(house: House, { to, item: given }: CleanOp) {
     return result('circuit', (house.circuits ??= []))
   }
   // It is no reserved word: a floor in a house from before may have it as its id.
-  const listed = wanted === 'underlays' && !find(house, wanted)
+  const listed =
+    wanted === 'underlays' &&
+    !entries(house).some(({ id, kind }) => id === wanted && PARENTS.some((one) => one === kind))
   if (listed || (item.kind === 'underlay' && (!wanted || find(house, wanted, 'floor')))) {
     const floor = listed ? undefined : wanted
     return result(
@@ -705,7 +710,7 @@ function target(house: House, { to, item: given }: CleanOp) {
   if (wanted === 'zones' || wanted === 'scene') return result('zone', house.scene.zones)
   if (wanted === 'floors') return result('floor', house.floors)
 
-  const parent = wanted === undefined ? undefined : find(house, wanted, 'floor', 'wall', 'roof', 'room', 'zone')
+  const parent = wanted === undefined ? undefined : find(house, wanted, ...PARENTS)
   if (!parent) {
     const known =
       'to must be "objects", "lines", "circuits", "roofs", "zones", "underlays", or the id of a floor, a wall (openings) or a roof (items)'

@@ -168,7 +168,10 @@ export class HouseView implements ViewControl {
   #cancel = () => {
     this.#down = null
   }
-  #lift = ({ clientX, clientY }: PointerEvent) => {
+  #lift = (event: PointerEvent) => {
+    // The last way may come without a move of its own.
+    this.#slide(event)
+    const { clientX, clientY } = event
     if (!this.#down) return
     this.#down = null
     const { left, top, width, height } = this.stage.renderer.domElement.getBoundingClientRect()

@@ -53,6 +53,10 @@ test('an error says where it is: the value, or the thing that lacks it', () => {
   expect(places(after((h) => (h.materials.x = { image: 'x.jpg', size: 3 })))).toEqual([
     [undefined, 'materials.x.size', 'size'],
   ])
+  expect(places(after((h) => (h.materials['bad:name'] = null)))).toEqual([
+    [undefined, 'materials.bad:name', 'bad:name'],
+    [undefined, 'materials.bad:name', 'bad:name'],
+  ])
   const part = { shape: 'tube', path: [], thick: 0.1, surface: 'wood' }
   const custom = { type: 'custom', parts: [{ shape: 'box', size: [1, 1, 1], surface: 'wood' }, part] }
   expect(places(after((h) => Object.assign(h.objects[0], custom)))).toEqual([
@@ -121,9 +125,22 @@ test('a host with other materials says which', () => {
   expect(about(checkHouse(house, { materials: known }))).toEqual([])
 })
 
+test('an object a program has put in two places is found in both', () => {
+  const photo = { image: 'gone.jpg', size: [1, 1] }
+  const missing = after((h) => (h.materials = { a: photo, b: photo }), { files: {} })
+  expect(missing.slice(-2).map(({ path }) => path)).toEqual([
+    ['materials', 'a', 'image'],
+    ['materials', 'b', 'image'],
+  ])
+  expect(places(after((h) => h.objects.push(h.objects[0])))).toEqual([
+    ['sofa', `objects.${testHouse('en').objects.length}.id`, 'id'],
+  ])
+})
+
 test('whatever it is given, it answers and never throws', () => {
   const circle: Record<string, unknown> = {}
   circle.self = circle
+  circle.all = Array.from({ length: 20 }, () => circle)
   let deep: unknown[] = []
   for (let i = 0; i < 5_000; i++) deep = [deep]
   for (const odd of [null, 3, [], undefined, () => 'x', Symbol('x'), 1n, circle, NaN, deep]) {

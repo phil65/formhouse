@@ -128,7 +128,7 @@ export function fieldFaults(value: unknown): Fault[] {
       const problem = isPattern(image) ? patternProblem(image) : undefined
       if (problem) say(`material "${name}"`, problem, item, 'image')
       if (surface(name) || name.includes(':'))
-        say(`material "${name}"`, 'its name must be letters, digits and "-"', item)
+        say(`material "${name}"`, 'its name must be letters, digits and "-"', value.materials, name)
     }
   }
   each(value.floors, '', 'floor', (floor, where) => {

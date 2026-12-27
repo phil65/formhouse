@@ -9,7 +9,9 @@ All notable changes to **formhouse** are documented in this file.
   what is missing or can't be used, and `view.setFiles(files)` shows them, again when one has changed. What is missing is
   a framed cross. With the option `files` the agent can name them, too. Hosts that hand in no files see no difference.
 - `house.underlays`: floor plans, site plans or aerial pictures that lie to scale under a floor or on the plot, to draw
-  over. Two points of the picture and where they are on the plan say how it lies.
+  over. Two points of the picture and where they are on the plan say how it lies (`fitUnderlay`). The agent lays them, too,
+  and `underlay: true` or `false` in `show` and `capture` has them in the picture or not. `formhouse` 0.1.0 refuses a house
+  that has some; all houses from before open as they did.
 - A piece that is copied to another house or to the workshop takes along a picture that is named by any relative path,
   not only by one in `photos/`.
 - `checkHouse(house, { files })` says what is wrong as data: `{ message, severity, id, path, field }`, the path as in the JSON.

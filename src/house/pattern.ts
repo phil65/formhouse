@@ -122,7 +122,8 @@ export function patternImage(svg: string, longest = LONGEST_SVG): string {
     .replace(/\s(width|height)\s*=\s*(?:"[^"]*"|'[^']*')/gi, '')
     .concat(`${box} width="${Math.round(width * scale)}" height="${Math.round(height * scale)}"`)
   const namespaced = /\bxmlns\s*=/.test(sized) ? sized : `${sized} xmlns="http://www.w3.org/2000/svg"`
-  const start = before.replace(/<!DOCTYPE[^>]*>/i, '')
+  // One in a comment is no DOCTYPE.
+  const start = before.replace(/(<!--[\s\S]*?-->)|<!DOCTYPE[^>]*>/gi, (_, comment?: string) => comment ?? '')
   return PREFIX + encodeURIComponent(`${start}<svg${namespaced}>${svg.slice(head.length)}`.trim())
 }
 
