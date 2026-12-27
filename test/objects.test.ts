@@ -5,10 +5,11 @@ import { MaterialLibrary } from '../src/build/materials'
 import { buildObject } from '../src/build/objects'
 import { partGeometry } from '../src/build/shapes'
 import { blankHouse } from '../src/house/blank'
-import { CATALOG, objectSize } from '../src/house/catalog'
+import { CATALOG, objectSize, partsSize } from '../src/house/catalog'
 import { applyOps } from '../src/house/edit'
 import { placementWarnings } from '../src/house/place'
 import { canMirror } from '../src/house/stairs'
+import { validateHouse } from '../src/house/validate'
 import type { House, HouseObject, Part, Scene } from '../src/house/schema'
 
 const lib = new MaterialLibrary()
@@ -397,6 +398,55 @@ describe('custom objects', () => {
       { path: ring.toReversed(), thick: 0.1, closed: true },
     ])
       expect(volume({ shape: 'tube', ...more })).toBeGreaterThan(0.0005)
+  })
+
+  test('a smooth board or tube counts as large as it is between its points, and still fits a given size', () => {
+    const corners: Part['outline'] = [
+      [-0.5, -0.4],
+      [0.5, -0.4],
+      [0.5, 0.4],
+      [-0.5, 0.4],
+    ]
+    const bent: Part['path'] = [
+      [-0.4, 0, 0],
+      [-0.35, 0.1, 0.8],
+      [0.35, 0.1, 0.8],
+      [0.4, 0, 0],
+    ]
+    const surface = 'red'
+    const pieces: Part[] = [
+      { shape: 'outline', flat: true, smooth: true, thick: 0.03, at: [0, 0, 0.7], outline: corners, surface },
+      { shape: 'outline', smooth: true, thick: 0.03, at: [0, 0, 0.5], outline: corners, rotate: 30, surface },
+      { shape: 'tube', closed: true, thick: 0.02, path: corners.map(([x, y]) => [x, y, 0.2]), surface },
+      { shape: 'tube', thick: 0.04, path: bent, surface },
+      { shape: 'tube', thick: 0.04, path: bent, sharp: true, surface },
+    ]
+    for (const [i, part] of pieces.entries()) {
+      const { min, max } = box(part)
+      const reach = [2 * Math.max(max.x, -min.x), 2 * Math.max(max.z, -min.z), max.y]
+      partsSize([part]).forEach((n, k) => expect([i, k, Math.abs(n - reach[k]!) < 0.006]).toEqual([i, k, true]))
+      const size: Part['size'] = [1, 0.5, 0.8]
+      const fitted = measure(buildObject(object('custom', { size, parts: [part] }), lib, base)).box
+      expect(fitted.max.x - fitted.min.x).toBeCloseTo(1, 1)
+    }
+    // Sharp corners are where they are said to be.
+    expect(partsSize([{ ...pieces[0]!, smooth: false }])).toEqual([1, 0.8, 0.73])
+    expect(partsSize([pieces[0]!])[0]).toBeGreaterThan(1.2)
+
+    // A house from before, whose round table now reaches into the wall, stays as valid as it was.
+    const empty = blankHouse('Cabin', { floor: 'Ground', room: 'Room' })
+    const table = {
+      id: 'table',
+      type: 'custom',
+      floor: 'ground',
+      position: [5, 7.42],
+      rotation: 0,
+      parts: [pieces[0]!],
+    }
+    const old: House = { ...empty, objects: [table as HouseObject] }
+    expect(validateHouse(old)).toEqual([])
+    expect(placementWarnings(old, ['table'])[0]).toContain('partly inside the wall')
+    expect(applyOps(old, [{ op: 'set', id: 'table', name: 'Table' }]).house.objects[0]!.position).toEqual([5, 7.42])
   })
 
   test('tilts around the plan axes', () => {

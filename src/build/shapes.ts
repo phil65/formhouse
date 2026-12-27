@@ -2,6 +2,7 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { partSize } from '../house/catalog.js'
+import { curved, distinct } from '../house/curve.js'
 import type { P2, Part } from '../house/schema.js'
 import { softBox } from './objects/kit.js'
 
@@ -109,14 +110,11 @@ function bent(points: THREE.Vector3[], reach: number): THREE.Vector3[] {
 function tube({ path = [], thick = 0.02, closed = false, sharp = false, top = 1 }: Part): THREE.BufferGeometry {
   const flat = Array.isArray(thick)
   const [wide, high] = flat ? thick : [thick, thick]
-  // Doubled points have no direction.
-  const given = path.map(toThree).filter((p, i, all) => i === 0 || p.distanceTo(all[i - 1]!) > 1e-4)
+  const single = distinct(path)
+  const given = single.map(toThree)
   if (given.length < 2) given.push(given[0]!.clone().add(new THREE.Vector3(0, 0.001, 0)))
   const straight = given.length === 2 || sharp
-  const points = straight
-    ? bent(given, 1.5 * Math.max(wide, high))
-    : new THREE.CatmullRomCurve3(given, closed, 'centripetal').getPoints(Math.min(160, given.length * 8))
-  if (closed && !straight) points.pop()
+  const points = straight ? bent(given, 1.5 * Math.max(wide, high)) : curved(single, closed, 160).map(toThree)
   const count = points.length
   const tangents = points.map((_, i) => {
     const before = points[i - 1] ?? (closed ? points.at(-1)! : points[i]!)
@@ -174,15 +172,7 @@ function tube({ path = [], thick = 0.02, closed = false, sharp = false, top = 1 
 
 function board({ outline = [], holes = [], thick = 0.02, round, smooth = false, flat = false }: Part) {
   const deep = Array.isArray(thick) ? thick[0] : thick
-  const curve = (points: P2[]) => {
-    const list = points.map(([x, y]) => new THREE.Vector2(x, y))
-    if (!smooth) return list
-    const spatial = list.map((p) => new THREE.Vector3(p.x, p.y, 0))
-    return new THREE.CatmullRomCurve3(spatial, true, 'centripetal')
-      .getPoints(Math.min(240, points.length * 8))
-      .slice(0, -1)
-      .map((p) => new THREE.Vector2(p.x, p.y))
-  }
+  const curve = (points: P2[]) => (smooth ? curved(points, true, 240) : points).map(([x, y]) => new THREE.Vector2(x, y))
   const shape = new THREE.Shape(curve(outline))
   shape.holes = holes.map((hole) => new THREE.Path(curve(hole)))
   // A fine edge catches the light even when nobody asked for one.

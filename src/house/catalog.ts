@@ -1,4 +1,5 @@
-import type { HouseObject, Part, Surface } from './schema.js'
+import { curved, distinct } from './curve.js'
+import type { HouseObject, P2, Part, Surface } from './schema.js'
 
 /** What an object type is, without its looks (those are in `src/build/objects.ts`). */
 export interface CatalogEntry {
@@ -379,10 +380,12 @@ function cornersOf(part: Part): P3[] {
   switch (part.shape) {
     case 'tube': {
       const half = (Array.isArray(thick) ? Math.max(...thick) : thick) / 2
-      const path = part.path ?? []
+      const { closed = false } = part
+      const given = distinct(part.path ?? [])
+      const path = (given.length < 3 || part.sharp ? given : curved(given, closed, 160)) as P3[]
       return path.flatMap((p, i) => {
         // Round across the direction it goes in, so an upright leg ends where its path does.
-        const [a, b] = [path[i - 1] ?? p, path[i + 1] ?? p]
+        const [a, b] = [path[i - 1] ?? (closed ? path.at(-1)! : p), path[i + 1] ?? (closed ? path[0]! : p)]
         const way = p.map((_, k) => b[k]! - a[k]!)
         const length = Math.hypot(...way) || 1
         const [x, y, z] = way.map((v) => half * Math.sqrt(Math.max(0, 1 - (v / length) ** 2))) as P3
@@ -391,7 +394,8 @@ function cornersOf(part: Part): P3[] {
     }
     case 'outline': {
       const deep = Array.isArray(thick) ? thick[0] : thick
-      return (part.outline ?? []).flatMap(([a, b]): P3[] =>
+      const { outline = [], smooth } = part
+      return ((smooth ? curved(outline, true, 240) : outline) as P2[]).flatMap(([a, b]): P3[] =>
         part.flat
           ? [
               [a, b, 0],
