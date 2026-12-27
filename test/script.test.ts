@@ -373,7 +373,7 @@ test('the helper hears which windows a new wall or a lower roof cuts through', a
   expect(text).toContain('living-window-south meets the wall new')
   expect(text).toMatch(/garage-door reaches [\d.]+ m, but the roof slope leaves only/)
   // Before it is done, too.
-  const { text: tried } = await run('return check("stairs", {position: house.get("double-bed").position})')
+  const { text: tried } = await run('return check({id: "stairs"}, {position: house.get("double-bed").position})')
   expect(tried).toContain('bed stands over the opening the stairs come up through')
 })
 
