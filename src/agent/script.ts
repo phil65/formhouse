@@ -421,7 +421,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
             ...placementWarnings(draft, ids),
             ...all,
             ...stairsToNowhere(before, draft),
-            ...(known ? surfaceWarnings(draft, known, ids) : []),
+            ...(known ? surfaceWarnings(store.filled(draft), known, ids) : []),
           ]),
         ]
       }

@@ -441,3 +441,21 @@ test('a film is shown whatever the program did to the house besides', async () =
   ).toBe(1)
   expect(await shows('set("sofa", {surface: "red"}); ', { fill: (house) => ({ ...house }) })).toBe(1)
 })
+
+test('a photo the store brings into the house is no unknown material', async () => {
+  const material = { image: 'data:image/png;base64,iVBORw0KGgo=', size: [1, 1] as [number, number] }
+  const photos = {
+    fill: (house: House): House =>
+      JSON.stringify(house.objects).includes('photo-3k9f')
+        ? { ...house, materials: { ...house.materials, 'photo-3k9f': material } }
+        : house,
+  }
+  const store = new HouseStore({ original, photos })
+  const tool = runTool(store, NO_VIEW, { materials: { brick: '' } })
+  const run = async (code: string) => ((await tool.handler({ code })) as any[])[0].text as string
+  const text = await run('set("sofa", {surface: "photo-3k9f"}); return problems()')
+  expect(text).toContain('surface')
+  expect(text).not.toContain('no material')
+  expect(store.house.materials).toHaveProperty('photo-3k9f')
+  expect(await run('set("sofa", {surface: "photo-0000"})')).toContain('no material or color "photo-0000"')
+})
