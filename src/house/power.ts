@@ -25,7 +25,12 @@ const COOLING = /(kühl|gefrier|kuehl)schrank$/i
 /** Watts by the name of a designed piece; the first that fits. */
 const BY_NAME: [RegExp, number][] = [
   [/balkonkraftwerk|balcony (solar|power)|(solar|pv)[- ]?(modul|panel|anlage|zelle)|photovoltai/i, -800],
-  [/wallbox|ladestation|car charger|ev charger/i, 11000],
+  [/wallbox|car charger|ev charger/i, 11000],
+  // A phone has one, too.
+  [
+    /^(e-)?ladestation$|(auto|fahrzeug|garagen?|carport)[- ]?ladestation|ladestation.*(autos?|fahrzeuge?|garage|carport)\b/i,
+    11000,
+  ],
   [/durchlauferhitzer|instant(aneous)? water heater|tankless/i, 21000],
   [/wärmepumpe|heat pump/i, 3000],
   [/sauna/i, 8000],
@@ -36,11 +41,12 @@ const BY_NAME: [RegExp, number][] = [
   [/föhn|\bfön\b|haartrockner|hair ?dryer/i, 2000],
   [/trockner|\bdryer\b/i, 2500],
   [/waschmaschine|washing machine/i, 2200],
-  [/wasserkocher|kettle/i, 2200],
+  [/wasserkocher|\b(tea)?kettle\b/i, 2200],
   [/mikrowelle|microwave/i, 1200],
   [/kaffee(maschine|vollautomat)|espresso|coffee (machine|maker)/i, 1500],
   [/toaster/i, 900],
-  [/bügeleisen|\biron\b/i, 2400],
+  // Iron alone is mostly what something is made of.
+  [/bügeleisen|(steam|clothes|travel) iron\b|flatiron|^(flat )?iron$/i, 2400],
   [/heizlüfter|heizstrahler|elektroheizung|fan heater|electric heater|space heater/i, 2000],
   [/klimaanlage|klimagerät|air condition/i, 1000],
   [/staubsauger|vacuum cleaner/i, 800],
