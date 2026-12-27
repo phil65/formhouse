@@ -6,10 +6,11 @@ import { buildStructure } from '../src/build/structure'
 import { applyOps } from '../src/house/edit'
 import { testHouse } from './house'
 import { atWalls, distance, straight } from '../src/house/measure'
-import type { House } from '../src/house/schema'
+import type { House, HouseObject, Part } from '../src/house/schema'
 import { hoursOf, sunAt, timeOf } from '../src/house/sun'
 import { switched, switchOps } from '../src/house/switch'
 import { validateHouse } from '../src/house/validate'
+import { forBench } from '../src/house/workshop'
 
 const house = testHouse('de')
 const lib = new MaterialLibrary(house)
@@ -52,6 +53,29 @@ test('a tv follows the time of day like other lamps until switched', () => {
   expect([switched(off, 'telly')?.on, lights(off, 'telly')]).toEqual([false, 0])
   const backOn = flip(off, 'telly')
   expect([switched(backOn, 'telly')?.on, lights(backOn, 'telly')]).toEqual([true, 1])
+})
+
+test('a lamp from the workshop, and one that is a part of something, can be switched like any other', () => {
+  const { id, floor, position, rotation } = house.objects.find((o) => o.id === lamp)!
+  const as = (more: Partial<HouseObject>): House => ({
+    ...house,
+    objects: [{ id, floor, position, rotation, type: 'custom', ...more }],
+  })
+  const built = as(forBench({ type: 'floorlamp' }))
+  expect(built.objects[0]!.parts).toMatchObject([{ shape: 'piece', piece: 'floorlamp' }])
+  expect([switched(built, lamp)?.on, lights(built, lamp)]).toEqual([false, 0])
+  const on = flip(built, lamp)
+  expect([switched(on, lamp)?.on, lights(on, lamp)]).toEqual([true, 1])
+  const evening: House = { ...built, scene: { ...built.scene, time: 'evening' } }
+  expect([switched(evening, lamp)?.on, lights(evening, lamp)]).toEqual([true, 1])
+  const off = flip(evening, lamp)
+  expect([switched(off, lamp)?.on, lights(off, lamp)]).toEqual([false, 0])
+
+  // Candles on a designed desk burn by day; a desk with a plant can't be switched.
+  const top: Part = { shape: 'box', size: [1, 0.6, 0.7], surface: 'wood' }
+  const desk = (piece: string) => as({ parts: [top, { shape: 'piece', piece, at: [0, 0, 0.7] }] })
+  expect(switched(desk('candles'), lamp)?.on).toBe(true)
+  expect(switched(desk('plant'), lamp)).toBeUndefined()
 })
 
 test('doors open and shut', () => {

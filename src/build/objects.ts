@@ -76,8 +76,8 @@ function custom(k: Kit): void {
 /** Something from the catalog as a part. */
 function finished(part: Part, k: Kit): THREE.Group {
   const { piece = '', size, surface, accent, name = piece } = part
-  const { floor } = k.object
-  const object = { id: name, type: piece, size, surface, accent, floor, position: [0, 0], rotation: 0 }
+  const { floor, on } = k.object
+  const object = { id: name, type: piece, size, surface, accent, floor, on, position: [0, 0], rotation: 0 }
   const group = buildObject(object as HouseObject, k.library, k.scene)
   // A lamp is built from the ceiling down, a part from its lower face up.
   if (CATALOG[piece]?.stands === 'ceiling') for (const child of group.children) child.position.y += partSize(part)[2]
