@@ -4,7 +4,7 @@ import { GERMAN } from '../src/de'
 import { blankFlat } from '../src/house/blank'
 import { planSheet } from '../src/house/floorplan'
 import { middleOf, roomArea } from '../src/house/place'
-import { area, clearArea, clearOutline, clearSize } from '../src/house/plan'
+import { area, clearArea, clearOutline, clearSize, middleIn } from '../src/house/plan'
 import type { House, P2 } from '../src/house/schema'
 import { testHouse } from './house'
 
@@ -105,6 +105,35 @@ test('the middle of a room around another one is in it, and so is its name on th
   const [middle] = at('8.20 m')
   expect(((at('hall')[0] - middle) * scale) / 1000 + 4).toBeCloseTo(4, 1)
   expect(((at('living')[1] - at('hall')[1]) * scale) / 1000).toBeCloseTo(-4, 0)
+})
+
+test('the middle of an even L is in it, whichever corner is missing', () => {
+  const l: P2[] = [
+    [4, 0],
+    [8, 0],
+    [8, 8],
+    [0, 8],
+    [0, 4],
+    [4, 4],
+  ]
+  for (const [x, y] of [
+    [1, 1],
+    [1, -1],
+    [-1, 1],
+    [-1, -1],
+  ] as P2[]) {
+    const [mx, my] = middleIn(l.map(([a, b]): P2 => [(a - 4) * x, (b - 4) * y]))
+    expect(Math.max(Math.abs(mx), Math.abs(my))).toBeGreaterThan(1)
+  }
+  // A narrow room keeps its middle.
+  expect(
+    middleIn([
+      [0, 0],
+      [0.5, 0],
+      [0.5, 4],
+      [0, 4],
+    ]),
+  ).toEqual([0.25, 2])
 })
 
 test('what no XML may have in a name is not on the plan', () => {

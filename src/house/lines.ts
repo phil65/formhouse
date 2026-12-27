@@ -286,8 +286,14 @@ function leaving(house: House, floorId: string, a: P3, goal: P2, zones: boolean)
 }
 
 function within(floor: Floor, a: P3, b: P3, over: 'ceiling' | 'floor', zones: boolean): P3[] {
-  // The other end of the same upright.
-  if (flat(a, b) < 0.01) return [a, b]
+  // The other end of the same upright, around what is between them.
+  if (flat(a, b) < 0.01) {
+    const wall = blocked(floor, a, b) && onWall(floor, xy(a))
+    if (!wall) return [a, b]
+    const [low, high] = a[2] < b[2] ? [a, b] : [b, a]
+    const rise = [...upright(floor, wall, low, high[2], xy(high), zones), high]
+    return low === a ? rise : rise.toReversed()
+  }
   const [first, second] = [onWall(floor, xy(a)), onWall(floor, xy(b))]
   const [from, to] = [first?.room ?? roomAt(floor, xy(a)), second?.room ?? roomAt(floor, xy(b))]
   if (from && from === to) {
