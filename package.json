@@ -62,7 +62,7 @@
     "test:all": "bun test && bun run test:node && bun run test:pack"
   },
   "dependencies": {
-    "psychoscript": "^0.20.0"
+    "psychoscript": "^0.21.0"
   },
   "peerDependencies": {
     "three": ">=0.187.0"
