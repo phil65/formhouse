@@ -1,7 +1,7 @@
 /** Seats, tables, beds and cupboards. */
 import type { Surface } from '../../house/schema.js'
 import { parseColor } from '../materials.js'
-import { blend, BRASS, type Builder, DARK, type Kit, shade, type Skin, spread, type V3 } from './kit.js'
+import { blend, BRASS, type Builder, DARK, grid, type Kit, shade, type Skin, spread, type V3 } from './kit.js'
 
 const LINEN = '#f6f2ea'
 
@@ -241,8 +241,7 @@ export const LIVING: Record<string, Builder> = {
     for (const x of [-1, 1]) {
       for (const z of [-1, 1]) k.rod(surface, 0.014, 0.024, leg, [x * (w / 2 - 0.07), 0, z * (d / 2 - 0.07)])
     }
-    const columns = Math.max(1, Math.round(w / 0.65))
-    const rows = Math.max(1, Math.round((h - leg) / 0.24))
+    const [columns, rows] = grid([w, h - leg], [0.65, 0.24], 800)
     const [cw, ch] = [(w - 0.06) / columns, (h - leg - 0.05) / rows]
     for (const x of spread(columns, -w / 2 + 0.03 + cw / 2, w / 2 - 0.03 - cw / 2)) {
       for (let row = 0; row < rows; row++) {
@@ -261,21 +260,21 @@ export const LIVING: Record<string, Builder> = {
   shelf(k) {
     const { w, d, h, surface } = k
     const board = 0.022
-    const sections = Math.max(1, Math.round(w / 1.1))
+    const [sections, rows] = grid([w, h - 0.07], [1.1, 0.34], 320)
     for (const x of spread(sections + 1, -w / 2 + board / 2, w / 2 - board / 2)) {
       k.box(surface, [board, h, d], [x, 0, 0], { r: 0.003 })
     }
     k.box(shade(surface, 0.72), [w - 0.02, h - 0.05, 0.01], [0, 0.04, -d / 2 + 0.008])
     k.box(surface, [w - 0.02, 0.05, 0.02], [0, 0, d / 2 - 0.03])
-    const rows = Math.max(1, Math.round((h - 0.07) / 0.34))
     const gap = (h - 0.05 - board) / rows
     const inner = (w - board * (sections + 1)) / sections
+    const thicker = Math.max(1, inner / 1.7)
     for (let row = 0; row <= rows; row++) k.box(surface, [w - board, board, d - 0.004], [0, 0.05 + row * gap, 0])
     for (let section = 0; section < sections; section++) {
       const left = -w / 2 + board + section * (inner + board)
       for (let row = 0; row < rows; row++) {
         const y = 0.05 + board + row * gap
-        books(k, left + 0.008, left + inner - 0.008, y, gap - board - 0.02, d - 0.05, row + section)
+        books(k, left + 0.008, left + inner - 0.008, y, gap - board - 0.02, d - 0.05, row + section, false, thicker)
       }
     }
   },
@@ -356,7 +355,7 @@ const SPINES = [
   '#a9b8a2',
 ]
 
-/** A row of books from `left` to `right`, with a gap for something nice now and then. */
+/** A row of books from `left` to `right`, with a gap for something nice now and then; `by`: so much thicker than usual. */
 function books(
   k: Kit,
   left: number,
@@ -366,17 +365,18 @@ function books(
   deep: number,
   row: number,
   full = false,
+  by = 1,
 ): void {
   let x = left
   const treat = full ? -1 : row % 3
   const end = treat === 1 ? right - Math.min(0.26, (right - left) * 0.35) : right
-  while (x < end - 0.045) {
-    const thick = k.random(0.02, 0.042)
+  while (x < end - 0.045 * by) {
+    const thick = k.random(0.02, 0.042) * by
     const height = tall * k.random(0.68, 0.95)
     const depth = deep * k.random(0.72, 0.92)
     k.box(k.pick(SPINES), [thick - 0.002, height, depth], [x + thick / 2, y, -deep * 0.04 + (depth - deep) * 0.3])
     x += thick
-    if (k.random() < 0.05) x += 0.03
+    if (k.random() < 0.05) x += 0.03 * by
   }
   if (treat !== 1) return
   const middle = (end + right) / 2 + 0.01

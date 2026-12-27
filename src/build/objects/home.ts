@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import { flightOf } from '../../house/stairs.js'
 import type { P2 } from '../../house/schema.js'
-import { blend, BRASS, type Builder, DARK, gloss, type Kit, leaf, shade, shine, spread, type V3 } from './kit.js'
+import { blend, BRASS, type Builder, DARK, gloss, grid, type Kit, leaf, shade, shine, spread, type V3 } from './kit.js'
 
 /** A flame standing on `at`: a bright drop in a warmer one. */
 export function flame(k: Kit, color: string, at: V3, height: number, power = k.power): void {
@@ -118,8 +118,7 @@ function fire(k: Kit, w: number, h: number, at: V3): void {
 
 /** Raised ceramic tiles on a wall that faces `turn`; bottom left corner at x, y of the local wall. */
 function tileWall(k: Kit, color: string, w: number, h: number, size: number, at: V3, turn: number): void {
-  const columns = Math.max(1, Math.round(w / size))
-  const rows = Math.max(1, Math.round(h / size))
+  const [columns, rows] = grid([w, h], [size, size], 2000)
   const [tw, th] = [w / columns, h / rows]
   const depth = 0.016
   const inset = 0.014

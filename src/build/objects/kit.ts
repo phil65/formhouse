@@ -458,3 +458,16 @@ export function spread(count: number, from: number, to: number): number[] {
   if (count === 1) return [(from + to) / 2]
   return Array.from({ length: count }, (_, i) => from + ((to - from) * i) / (count - 1))
 }
+
+/**
+ * Columns and rows of pieces about as large as `piece` that fill an area: at most about `most`, and larger ones in an
+ * area that would take more. So a size in centimetres is only odd to look at.
+ */
+export function grid([w, h]: [number, number], piece: [number, number], most: number): [number, number] {
+  const count = (by: number): [number, number] => [
+    Math.max(1, Math.round(w / (piece[0] * by))),
+    Math.max(1, Math.round(h / (piece[1] * by))),
+  ]
+  const [columns, rows] = count(1)
+  return count(Math.max(1, Math.sqrt((columns * rows) / most)))
+}

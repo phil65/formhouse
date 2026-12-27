@@ -322,6 +322,26 @@ test('an unknown type is a plain box of its size', () => {
   ).toEqual([1, 3, 2])
 })
 
+test('a size in centimetres gives larger books, drawers and tiles, not millions of them', () => {
+  const count = (type: string, size: [number, number, number]) => {
+    let triangles = 0
+    buildObject(object(type, { size }), lib, scene('day', 'summer')).traverse((child) => {
+      if (child instanceof THREE.Mesh) triangles += child.geometry.getAttribute('position').count / 3
+    })
+    return triangles
+  }
+  for (const type of ['shelf', 'dresser', 'tiledstove']) {
+    for (const size of [
+      [90, 30, 90],
+      [100, 0.3, 2],
+    ] as [number, number, number][])
+      expect([type, size, count(type, size) < 260_000]).toEqual([type, size, true])
+  }
+  // A whole wall of them still has as many as it needs.
+  expect(count('shelf', [12, 0.4, 4])).toBeGreaterThan(count('shelf', [6, 0.4, 4]) * 1.8)
+  expect(count('dresser', [12, 0.4, 4])).toBeGreaterThan(count('dresser', [6, 0.4, 4]) * 1.8)
+})
+
 test('a large flower bed stays bounded in geometry', () => {
   for (const [w, d] of [
     [20, 10],
