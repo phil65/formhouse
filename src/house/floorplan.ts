@@ -22,8 +22,9 @@ export interface PlanSheet {
 }
 
 const ROUND = new Set(['roundtable', 'floorlamp', 'plant', 'christmastree', 'spiralstairs'])
-const escape = (text: string) =>
-  text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
+const MARKUP: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }
+/** Most control characters may be in no XML; texts from Word have some for a line break. */
+const escape = (text: string) => text.replace(/[&<>"\p{Cc}\ufffe\uffff]/gu, (c) => MARKUP[c] ?? ' ')
 
 export function planSheet(house: House, floor: Floor, title: string, words: Words = ENGLISH): PlanSheet | null {
   const ends = [

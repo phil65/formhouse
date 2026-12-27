@@ -107,6 +107,16 @@ test('the middle of a room around another one is in it, and so is its name on th
   expect(((at('living')[1] - at('hall')[1]) * scale) / 1000).toBeCloseTo(-4, 0)
 })
 
+test('what no XML may have in a name is not on the plan', () => {
+  const [ground] = house.floors
+  const rooms = ground!.rooms.map((room, i) => ({ ...room, name: i ? `${i}\u0000\uffff` : 'Wohn\u000bzimmer & Bar' }))
+  const { svg } = planSheet(house, { ...ground!, rooms }, 'Haus\u000cam See')!
+  expect(svg).toContain('>Wohn zimmer &amp; Bar</text>')
+  expect(svg).toContain('>Haus am See</text>')
+  // What is left may be in XML.
+  expect(svg).not.toMatch(/[^\t\n\r\u0020-\ufffd]/)
+})
+
 test('the plan of the upper floor has the stairs, and the landing is measured without them', () => {
   const [ground, upper] = house.floors as [House['floors'][0], House['floors'][0]]
   const landing = upper.rooms.find((room) => room.id === 'landing')!
