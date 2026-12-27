@@ -14,7 +14,7 @@ import {
   resolvePlace,
   restsOn,
 } from './place.js'
-import { area, dedupeOutline, groundFloor, inOrder, wallJunctions, wallLength } from './plan.js'
+import { area, dedupeOutline, floorElevation, groundFloor, inOrder, wallJunctions, wallLength } from './plan.js'
 import { anchorOf, followFloors, followLines, isOutlet, isPlug, routeStops } from './lines.js'
 import { wireFor } from './power.js'
 import {
@@ -487,6 +487,9 @@ function remove(house: House, op: CleanOp): Done {
   const moved: string[] = []
   if (kind === 'floor') {
     if (house.floors.length) moved.push(...lowerRoofs(before, house, found.item))
+    // A flat begins one storey higher without its lowest floor, unless the next one comes down in its place.
+    const stays = before.floors[0] === found.item && house.floors[0]?.elevation !== undefined
+    if (house.building && stays && floorElevation(before, id) >= 0) house.building.storey++
     const count = house.objects.length
     house.objects = house.objects.filter((o) => o.floor !== id)
     extra = ` with ${count - house.objects.length} objects on it`

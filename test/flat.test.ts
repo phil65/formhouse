@@ -73,6 +73,14 @@ test('another storey or a cellar below a flat leaves the building as high as it 
     expect(floorElevation(one, 'flat')).toBeCloseTo(floorElevation(house, 'flat'))
     expect(buildingTop(one)).toBeCloseTo(buildingTop(house))
   }
+  // Without it the flat is on the storey it was on; the upper floor of a flat that has two comes down instead.
+  for (const one of [storey, cellar]) {
+    const back = applyOps(one, [{ op: 'remove', id: 'low' }]).house
+    expect(back.building).toEqual(house.building!)
+    expect(buildingTop(back)).toBeCloseTo(buildingTop(house))
+  }
+  const two = applyOps(house, [{ op: 'add', to: 'floors', item: { id: 'high', height: 2.5 } }]).house
+  expect(applyOps(two, [{ op: 'remove', id: 'flat' }]).house.building!.storey).toBe(2)
   // The storeys between the cellar and the flat are there, only not over a cellar one looks into.
   const [front] = hits(cellar, 'outside', at(4, -5, 3), at(4, 4, 3))
   expect(front!.object.parent!.userData.id).toBe('building')
