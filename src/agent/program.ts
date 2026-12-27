@@ -1,6 +1,6 @@
 /** Runs what an agent writes: JavaScript that reaches nothing but the functions it is given. */
 import { Host, Runtime } from 'psychoscript'
-import { guard, tooSlow } from './regexes.js'
+import { guard, LONGEST_PROGRAM, tooSlow } from './regexes.js'
 
 /** A program that takes longer has a loop that doesn't end. */
 export const TIMEOUT = 4000
@@ -72,16 +72,27 @@ export async function runProgram(
     }),
   }
   const runtime = Runtime.make({
-    limits: { timeoutMs: Math.min(timeout, TIMEOUT), maxOutputBytes: MAX_RESULT },
+    limits: { timeoutMs: Math.max(1, Math.ceil(Math.min(timeout, TIMEOUT))), maxOutputBytes: MAX_RESULT },
     translate: { functions: 'drop', promises: 'await' },
     globals: foreign ? () => ({ ...globals(), ...checks }) : globals,
   })
+  if (foreign && code.length > LONGEST_PROGRAM) {
+    throw new ProgramError(
+      `Nothing was changed. The program has more than ${LONGEST_PROGRAM} characters: make it shorter.`,
+      false,
+    )
+  }
   const before = foreign ? guard(check) : ''
-  const result = await runtime.execute(before + code)
+  // What can't be read is told without what stands before it.
+  const read = runtime.compile(code)
+  const result = read.ok ? await runtime.execute(before + code) : { ...read, logs: undefined }
   const logs = result.logs?.length ? ['Log:', ...result.logs] : []
   if (result.ok) return { value: result.value, logs }
   const { kind, message, location } = result.error
-  const text = message.replace(/\n\s+at .*$/gm, '').replace(/^Error: /, '')
+  const text =
+    read.ok && kind === 'ParseError'
+      ? 'RegExp is there already: take another name.'
+      : message.replace(/\n\s+at .*$/gm, '').replace(/^Error: /, '')
   // Where it is in the program itself, not in what stands before it.
   const own = [...message.matchAll(/\n\s+at .*<program>:(\d+):(\d+)\)?$/gm)].find(
     ([, line, column]) => Number(line) > 1 || Number(column) > before.length,

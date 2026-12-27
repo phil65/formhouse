@@ -36,6 +36,8 @@ export class Projector {
   /** The last films: tries of the same wish follow each other. */
   #reels = new Map<Film, Reel>()
   #gone = false
+  /** Of the screen: pictures that are lent have one pixel for each. */
+  #ratio: number
   #on: { film: Film; time: number; running: boolean } | null = null
 
   /** Before the viewer's own listeners: this touch only means the film. */
@@ -50,6 +52,7 @@ export class Projector {
     private stage: Stage,
     private host: Host,
   ) {
+    this.#ratio = stage.renderer.getPixelRatio()
     host.container.addEventListener('pointerdown', this.#touched, true)
     host.container.addEventListener('wheel', this.#touched, { capture: true, passive: false })
     stage.onDiscard = () => this.forget()
@@ -171,16 +174,21 @@ export class Projector {
   lend(film: Film, width: number, height: number) {
     this.stop()
     const { renderer } = this.stage
-    const reel = this.#reel(film)
+    this.#reel(film)
     return {
       draw: (time: number): HTMLCanvasElement => {
+        // Not one from before: a surface that has loaded since, or the graphics card, may have done away with it.
+        const reel = this.#reel(film)
         // The helper may have taken a picture in between.
         renderer.setPixelRatio(1)
         renderer.setSize(width, height, false)
         reel.draw(time, { width, height, covered: 0 })
         return renderer.domElement
       },
-      end: () => this.host.restore(),
+      end: () => {
+        renderer.setPixelRatio(this.#ratio)
+        this.host.restore()
+      },
     }
   }
 }

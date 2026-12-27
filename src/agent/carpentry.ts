@@ -354,8 +354,11 @@ export async function adjusted(
 
 /** Tries both ends of every slider and every choice, and says what goes wrong there and doesn't now. */
 export async function tryControls(recipe: Recipe, hangs: boolean, furniture: Own): Promise<string[]> {
+  // The person waits: what isn't tried by then isn't tried.
   const start = Date.now()
+  const until = start + 3000
   const now = await rebuild(recipe, furniture)
+  const usual = Date.now() - start
   const known = new Set(designProblems(now.draft.parts, hangs))
   const out: string[] = []
   for (const control of recipe.controls) {
@@ -368,13 +371,20 @@ export async function tryControls(recipe: Recipe, hangs: boolean, furniture: Own
             ? [!control.value]
             : []
     for (const value of tries) {
-      // The person waits: what isn't tried by then isn't tried.
-      if (Date.now() - start > 3000) return out
+      if (Date.now() > until) return out
       if (value === control.value) continue
-      const { draft, stopped } = await rebuild(
+      const began = Date.now()
+      const { draft, stopped, endless } = await rebuild(
         { ...recipe, values: { ...recipe.values, [control.name]: value } },
         furniture,
+        until,
       )
+      if (endless) {
+        // Not when it only began too late.
+        if (Date.now() - began > 500 + 4 * usual)
+          out.push(`with ${control.name} = ${String(value)}: the program takes too long`)
+        return out
+      }
       const wrong = designProblems(draft.parts, hangs).filter((text) => !known.has(text))
       if (stopped.length > now.stopped.length) wrong.unshift('the program stops')
       if (wrong.length) out.push(`with ${control.name} = ${String(value)}: ${wrong.slice(0, 2).join('; ')}`)

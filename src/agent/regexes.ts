@@ -16,8 +16,9 @@ const REPEATED = /^(?:[*+]|\{\d+(?:,\d*)?\})\??/
  * Repeated groups split again and again: Infinity.
  */
 export function mostSteps(source: string, flags: string, length: number): number {
-  // Sets in sets, and texts in them.
-  if (flags.includes('v') || source.length > LONGEST) return Infinity
+  // Sets in sets and texts in them; and what a group has found, which costs far more than a letter, even when it is empty.
+  if (flags.includes('v') || source.length > LONGEST || /\\(?:[1-9]|k)/.test(source.replaceAll('\\\\', '')))
+    return Infinity
   const each = length + 1
   let steps = each
   // What looks ahead or back begins at the same place again: its ends aren't one after the other.
@@ -40,11 +41,8 @@ export function mostSteps(source: string, flags: string, length: number): number
     if (rest[0] === '?' || rest[0] === '|') steps *= 2
     group = rest[0] === ')'
     if (rest[0] === '(') i += /^\((?:\?(?:[:=!]|<[=!]|<[^>]*>|[a-z-]*:))?/i.exec(rest)![0].length
-    else if (rest[0] === '\\') {
-      // What a group has found: compared letter by letter.
-      if (/^\\(?:[1-9]|k)/.test(rest)) steps *= each
-      i += 2
-    } else if (rest[0] === '[') i += /^\[(?:\\[^]|[^\]\\])*\]?/.exec(rest)![0].length
+    else if (rest[0] === '\\') i += 2
+    else if (rest[0] === '[') i += /^\[(?:\\[^]|[^\]\\])*\]?/.exec(rest)![0].length
     else i++
   }
   return steps * size
@@ -52,16 +50,19 @@ export function mostSteps(source: string, flags: string, length: number): number
 
 export function tooSlow(source: unknown, flags: unknown, length: unknown): string | undefined {
   if (mostSteps(String(source), String(flags), Number(length)) <= MOST) return undefined
-  return `the regular expression /${String(source).slice(0, 80)}/ could take too long on a text of ${String(length)} characters: repeat no groups and few things, or use includes, startsWith or split with a plain text`
+  return `the regular expression /${String(source).slice(0, 80)}/ could take too long${Number(length) ? ` on a text of ${String(length)} characters` : ''}: repeat no groups and few things, use no \\1, or use includes, startsWith or split with a plain text`
 }
 
+/** Characters of a program: what stands between slashes in it is read by the engine before anything can look at it. */
+export const LONGEST_PROGRAM = 50_000
+
 /**
- * Put before a program, on its first line. These eight are all that hands an expression to the engine. They are changed
- * for good, and by nothing the program could have replaced: no names of its own (even `undefined` can be one) and no
+ * Put before a program, on its first line. These eight and `RegExp` are all that hands an expression to the engine. They
+ * are changed for good, and by nothing the program could have replaced: no names of its own (even `undefined` can be one) and no
  * methods it can put others under.
  */
 export const guard = (check: string) =>
-  `(() => {
+  `var RegExp = (() => {
     const { defineProperty, getOwnPropertyDescriptor } = ({}).constructor;
     const check = ${check}, call = (() => {}).call, texts = "".constructor.prototype, regexes = /a/.constructor.prototype;
     const source = getOwnPropertyDescriptor(regexes, "source").get, flags = getOwnPropertyDescriptor(regexes, "flags").get;
@@ -80,6 +81,7 @@ export const guard = (check: string) =>
     for (const name of ["match", "matchAll", "search", "split", "replace", "replaceAll"]) {
       const own = calls(texts[name]), compiles = name[0] === "m" || name === "search";
       lock(texts, name, function (given, ...more) {
+        if (this === null || this === void 0) return own.call(this, given, ...more);
         const text = \`\${this}\`;
         const by = isRegex(given) || given === void 0 || !compiles ? given : \`\${given}\`;
         if (isRegex(by)) check(source.call(by), flags.call(by), text.length);
@@ -87,4 +89,16 @@ export const guard = (check: string) =>
         return own.call(text, by, ...more);
       });
     }
+    const Engine = regexes.constructor;
+    class RegExp {
+      constructor(given, wanted) {
+        const pattern = isRegex(given) ? source.call(given) : given === void 0 ? "" : \`\${given}\`;
+        const how = wanted === void 0 ? (isRegex(given) ? flags.call(given) : "") : \`\${wanted}\`;
+        check(pattern, how, 0);
+        return new Engine(pattern, how);
+      }
+      static escape = Engine.escape;
+    }
+    lock(regexes, "constructor", RegExp);
+    return RegExp;
   })();`.replace(/\n\s*/g, ' ')

@@ -1,7 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- tool results have no fixed type */
 import { expect, test } from 'bun:test'
-import { adjusted, type Angle, rebuild } from '../src/agent/carpentry'
+import { adjusted, type Angle, rebuild, tryControls } from '../src/agent/carpentry'
 import { designTool } from '../src/agent/design'
+import { runProgram } from '../src/agent/program'
 import * as THREE from 'three'
 import example from './house.json'
 import { MaterialLibrary } from '../src/build/materials'
@@ -525,7 +526,12 @@ test('no regular expression in the programs of a piece can hold up the page', as
     `Object.defineProperty(RegExp.prototype, "unicodeSets", {value: false}); Object.defineProperty(RegExp.prototype, "flags", {value: ""}); /^[\\q{a|aa}]+$/v.test(${LONG})`,
     `/()\\1{1000000000,}/.test("")`,
     `"".match("(?<".repeat(200000))`,
-    `const Object = 1, String = 2, RegExp = 3; /^(a+)+$/.test(${LONG})`,
+    `new RegExp("[\\\\p{L}--\\\\p{N}]".repeat(25000), "v")`,
+    `new RegExp("\\\\p{L}".repeat(50000), "u")`,
+    `/a/.constructor("\\\\p{L}".repeat(50000), "u")`,
+    `/${'(?:|)'.repeat(10)}()\\1{90000}b/.test("")`,
+    `/(?<a>)${'(?:|)'.repeat(10)}\\k<a>{90000}b/.test("")`,
+    `const Object = 1, String = 2; /^(a+)+$/.test(${LONG})`,
     `function Object() {} function String() {} function RegExp() {} /^(a+)+$/.test(${LONG})`,
   ]) {
     const start = performance.now()
@@ -557,6 +563,36 @@ test('the helper is told at once when a program of a piece has such an expressio
   const { text } = await setup().run(boxed(`\nif (/^(a+)+$/.test(${LONG})) remove("slat-1")`))
   expect(text).toContain('(line 3): the regular expression /^(a+)+$/ could take too long')
 })
+
+test('a program of a piece that can not be read is told as it was written', async () => {
+  const told = (code: string) =>
+    runProgram(code, () => ({}), { foreign: true }).then(
+      () => '',
+      (error) => String(error),
+    )
+  for (const code of ['const x = ;', 'const a = 1\nconst b = ;', 'const RegExp = 3']) {
+    expect(await told(code)).not.toContain('defineProperty')
+  }
+  expect(await told('const a = 1\nconst b = ;')).toContain('  1 | const a = 1\n> 2 | const b = ;')
+  expect(await told('const RegExp = 3')).toContain('another name')
+  await expect(runProgram('  ', () => ({}), { foreign: true })).rejects.toThrow('empty')
+  await expect(runProgram(`"${'x'.repeat(60_000)}"`, () => ({}), { foreign: true })).rejects.toThrow('shorter')
+})
+
+test('RegExp in the programs of a piece is as it always was', async () => {
+  const code = `const r = new RegExp("(\\\\d+)", "g"), names = RegExp.escape("a.b")
+    let wrong; try { String.prototype.match.call(undefined, /a/) } catch (error) { wrong = error.name }
+    return [new RegExp(/a/i).flags, new RegExp(/a/i, "g").flags, "a1b22".match(r).join(), new RegExp(names).test("a.b"), new RegExp().source, wrong].join("|")`
+  expect((await runProgram(code, () => ({}), { foreign: true, timeout: 1500.5 })).value).toBe(
+    'i|g|1,22|true|(?:)|TypeError',
+  )
+})
+
+test('a slider with an end at which the program never stops is told', async () => {
+  const code = 'if (w === 2) while (true) {}'
+  const recipe = { ...made(code).recipe, controls: [{ name: 'Width', kind: 'number', value: 1, min: 0.5, max: 2 }] }
+  expect(await tryControls(recipe, false, undefined)).toEqual(['with Width = 2: the program takes too long'])
+}, 20_000)
 
 test('programs without an end take the time of one, however many there are', async () => {
   const start = performance.now()
