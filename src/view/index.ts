@@ -1,5 +1,9 @@
 /** A house on the screen: `HouseView` only shows it, `Stage` is what a viewer that does more builds on. */
 export { HouseView } from './house-view.js'
+export { Cameras, type Mode, type Point, taps } from './cameras.js'
+export type { Standing } from './walk.js'
+export { Pace } from './pace.js'
+export { RoomNames } from './room-names.js'
 export { type Look, MAX_LIGHTS, type Shot, Stage } from './stage.js'
 export { type Host, Projector, type Sheet } from './projector.js'
 export { type CameraPose, type Flight, fitting, fly, FOV, hasUnderlays, resolve } from '../build/poses.js'

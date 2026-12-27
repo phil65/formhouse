@@ -3,6 +3,7 @@ import { find, unknownId } from '../house/find.js'
 import type { Film } from '../house/film.js'
 import type { Files } from '../house/files.js'
 import { type Furniture, pieceOf } from '../house/furniture.js'
+import type { Corner } from '../house/plan.js'
 import type { House, Side, View } from '../house/schema.js'
 import type { HouseStore } from '../house/store.js'
 import type { Examples } from './examples.js'
@@ -13,14 +14,17 @@ import { runTool } from './script.js'
 
 export interface ViewTarget {
   view?: View
-  from?: Side | 'above'
+  from?: Side | Corner | 'above'
   /** Id of what to look at. */
   focus?: string
   /** More things that must be in the picture. */
   around?: string[]
   /** Id of what the eyes are at: seen as if one sat or stood there. */
   eyes?: string
-  /** For the person: another way of looking. */
+  /**
+   * For the person: another way of looking. free: turn around the house. dollhouse: at a slant, in quarter turns. plan:
+   * from above. walk: inside or in the garden, at eye level.
+   */
   mode?: 'free' | 'dollhouse' | 'plan' | 'walk'
   /** See-through walls with the cables and pipes in them. */
   lines?: boolean

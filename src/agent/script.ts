@@ -13,6 +13,8 @@ import {
 } from '../house/place.js'
 import {
   bounds,
+  type Corner,
+  DIRECTION_VECTOR,
   floorElevation,
   pointInPolygon,
   roomAt,
@@ -60,7 +62,6 @@ import type { ToolOptions, ViewControl, ViewTarget } from './tools.js'
 const MAX_PICTURES = 4
 /** Of the ways and films that were tried in one program the person sees this many. */
 const MAX_TRIES = 4
-const SIDES = ['north', 'east', 'south', 'west']
 
 const round = (value: number) => Math.round(value * 100) / 100 + 0
 
@@ -410,10 +411,12 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           }
         }
         if (wanted.from !== undefined) {
-          if (![...SIDES, 'above'].includes(String(wanted.from))) {
-            throw fail(`from must be north, east, south, west or above; to look from a thing use {eyes: id, focus: id}`)
+          if (wanted.from !== 'above' && !Object.hasOwn(DIRECTION_VECTOR, String(wanted.from))) {
+            throw fail(
+              `from must be north, east, south, west, a corner like north-east, or above; to look from a thing use {eyes: id, focus: id}`,
+            )
           }
-          result.from = wanted.from as Side | 'above'
+          result.from = wanted.from as Side | Corner | 'above'
         }
         if (wanted.mode !== undefined) {
           const modes = ['free', 'dollhouse', 'plan', 'walk'] as const

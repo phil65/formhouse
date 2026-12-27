@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import type { ViewTarget } from '../agent/tools.js'
 import { buildingRect, buildingTop } from '../house/building.js'
 import { middleOf } from '../house/place.js'
-import { floorElevation, houseBounds, SIDE_VECTOR } from '../house/plan.js'
+import { floorElevation, houseBounds, isCorner, DIRECTION_VECTOR } from '../house/plan.js'
 import type { House, Side, View } from '../house/schema.js'
 
 /** The usual lens, from top to bottom, in degrees. */
@@ -67,9 +67,9 @@ export function poseOf(house: House, target: ViewTarget, aspect: number, boxOf: 
   let direction = new THREE.Vector3()
   if (target.from === 'above') direction.set(0, 1, 0.02)
   else {
-    const [x, y] = SIDE_VECTOR[target.from ?? facing(center, whole, focus !== null && !inside)]
-    // A little off the axis, so that two sides show.
-    const turn = target.from ? 0.25 : 0.55
+    const [x, y] = DIRECTION_VECTOR[target.from ?? facing(center, whole, focus !== null && !inside)]
+    // A little off the axis, so that two sides show; from a corner they do.
+    const turn = isCorner(target.from) ? 0 : target.from ? 0.25 : 0.55
     direction.set(x, 0, -y).applyAxisAngle(new THREE.Vector3(0, 1, 0), focus && !inside ? turn / 2 : -turn)
     direction.y = inside ? 1.5 : focus ? 0.25 : 0.24
     // In a room things are looked at from their front: their back is mostly against a wall that would hide them.

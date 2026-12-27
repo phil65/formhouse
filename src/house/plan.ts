@@ -253,6 +253,21 @@ export function sideOf([dx, dy]: P2): Side {
 
 export const SIDE_VECTOR: Record<Side, P2> = { north: [0, 1], east: [1, 0], south: [0, -1], west: [-1, 0] }
 
+/** Between two sides: from there one sees both. */
+export type Corner = 'north-east' | 'south-east' | 'south-west' | 'north-west'
+
+/** The way to each side and each corner, of length 1. */
+export const DIRECTION_VECTOR: Record<Side | Corner, P2> = {
+  ...SIDE_VECTOR,
+  'north-east': [Math.SQRT1_2, Math.SQRT1_2],
+  'south-east': [Math.SQRT1_2, -Math.SQRT1_2],
+  'south-west': [-Math.SQRT1_2, -Math.SQRT1_2],
+  'north-west': [-Math.SQRT1_2, Math.SQRT1_2],
+}
+
+export const isCorner = (from: string | undefined): from is Corner =>
+  from !== undefined && Object.hasOwn(DIRECTION_VECTOR, from) && !Object.hasOwn(SIDE_VECTOR, from)
+
 /** Bounds of the building on the plan (centre lines of all walls); without walls its rooms, else a spot on the plot. */
 export function houseBounds({ floors, scene }: House): Rect {
   const walls = floors.flatMap((f) => f.walls.flatMap((w) => [w.from, w.to]))
