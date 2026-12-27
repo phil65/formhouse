@@ -1,42 +1,51 @@
-/** A house to look at: turns by mouse or finger, shows a floor or a thing, takes pictures. Nothing is edited in it. */
-import * as THREE from 'three'
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+/**
+ * A house to look at, in all ways there are: around it, at a slant, as a plan, walking through it. Shows a floor or a
+ * thing, takes pictures. Nothing is edited in it.
+ */
+import type * as THREE from 'three'
+import type { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import type { ViewControl, ViewTarget } from '../agent/tools.js'
 import type { Film } from '../house/film.js'
 import type { Files } from '../house/files.js'
 import { type Finding, lengthOf, type Motion } from '../house/motion.js'
 import { floorOf } from '../house/find.js'
 import type { House, View } from '../house/schema.js'
-import { type Flight, fly, FOV, fitting, type CameraPose, hasUnderlays, resolve } from '../build/poses.js'
+import { Cameras, type Mode, type Point, taps } from './cameras.js'
+import { Pace } from './pace.js'
 import { Projector, type Sheet } from './projector.js'
+import { RoomNames } from './room-names.js'
 import { sees } from './sees.js'
 import { Stage } from './stage.js'
 
-/** So many pixels a finger slips when it taps. */
-const SLIP = 6
-
 export class HouseView implements ViewControl {
-  /** Another floor is shown, or the outside. */
+  /** Another floor is shown, or the outside; also when the person has walked there. */
   onView: (view: View) => void = () => {}
+  /** One looks at the house in another way now. */
+  onMode: (mode: Mode) => void = () => {}
+  /** The figure one sets down to walk from there was taken in hand or put away. */
+  onPlacing: (on: boolean) => void = () => {}
+  /** It was set down; false: nobody can stand there, and it is still in hand. */
+  onDrop: (landed: boolean) => void = () => {}
   /**
-   * Something was clicked or tapped, not dragged: its id and the floor it is on; null: the ground or the sky.
+   * Something was clicked or tapped, not dragged: its id and the floor it is on; null: the ground or the sky. In the
+   * walk a tap on a floor, the ground or stairs leads there instead.
    */
   onPick: ((id: string | null, floor?: string) => void) | null = null
   /** A film is over: its last second, a touch, or something else is shown. */
   onFilmEnd: () => void = () => {}
   readonly stage: Stage
-  readonly camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 400)
+  readonly camera: THREE.PerspectiveCamera
   readonly controls: OrbitControls
   readonly projector: Projector
-  #target: ViewTarget & { view: View } = { view: 'outside' }
-  #flight: Flight | null = null
+  #cameras: Cameras
+  #names = new RoomNames()
+  #pace: Pace
   /** When the motion that plays began. */
   #began: number | null = null
   #film: { film: Film; seconds: number; began: number } | null = null
   #frame = 0
   /** Where a click or tap began; null once it is a drag. */
   #down: { x: number; y: number } | null = null
-  #last = 0
   #watch = new ResizeObserver(() => this.#resize())
 
   constructor(
@@ -57,27 +66,55 @@ export class HouseView implements ViewControl {
       this.#film = null
       this.onFilmEnd()
     }
-    this.controls = new OrbitControls(this.camera, canvas)
-    this.controls.enableDamping = true
-    this.controls.maxPolarAngle = Math.PI / 2 - 0.04
-    this.controls.minDistance = 1.2
-    this.controls.maxDistance = 90
-    this.controls.addEventListener('change', () => this.draw())
-    this.controls.addEventListener('start', () => (this.#flight = null))
+    this.#pace = new Pace(this.stage.renderer, () => this.draw())
+    this.#cameras = new Cameras(this.stage, () => this.draw())
+    this.camera = this.#cameras.camera
+    this.controls = this.#cameras.controls
+    this.#cameras.onLook = () => this.#look()
+    this.#cameras.onView = (view) => this.onView(view)
+    this.#cameras.onMode = (mode) => this.onMode(mode)
+    this.#cameras.onDrop = (landed) => this.onDrop(landed)
+    this.#cameras.onPlacing = (on) => {
+      canvas.style.cursor = on ? 'crosshair' : ''
+      this.onPlacing(on)
+    }
+    this.#nameRooms()
+    this.#listen(canvas)
+    this.#watch.observe(container)
+    this.setHouse(house)
+    this.#resize()
+    this.#cameras.show({ view: 'outside' })
+    // The first picture is where it belongs, without a flight.
+    this.#cameras.arrive()
+  }
+
+  /** Over the picture; the page may give them other looks (`.room-names`). */
+  #nameRooms(): void {
+    const { style } = this.#names.element
+    // Legible on every floor, also on a dark one.
+    Object.assign(style, { color: '#2b2620', font: '13px/1.3 system-ui, sans-serif' })
+    style.textShadow = '0 0 3px #fff, 0 0 3px #fff, 0 0 6px #fff'
+    if (getComputedStyle(this.container).position === 'static') this.container.style.position = 'relative'
+    this.container.append(this.#names.element)
+  }
+
+  #listen(canvas: HTMLCanvasElement): void {
+    // The keys work while the view has the focus, and only then: beside it somebody may be typing.
+    canvas.tabIndex = 0
+    canvas.addEventListener('keydown', this.#key)
+    canvas.addEventListener('keyup', (e) => this.#cameras.release(e))
+    canvas.addEventListener('blur', () => this.#cameras.releaseAll())
     canvas.addEventListener('pointerdown', this.#press)
     canvas.addEventListener('pointermove', this.#slide)
     canvas.addEventListener('pointerup', this.#lift)
     canvas.addEventListener('pointercancel', this.#cancel)
-    this.#watch.observe(container)
-    this.setHouse(house)
-    this.#resize()
-    this.#moveTo(this.stage.pose(this.#target, this.camera.aspect), true)
+    canvas.addEventListener('pointerleave', () => this.aim(null))
   }
 
   /** Shows a (changed) house; only the parts that differ are built again. */
   setHouse(house: House): void {
     this.stage.build(house)
-    const { view } = this.#target
+    const { view } = this.#cameras.current
     if (view !== 'outside' && !house.floors.some((f) => f.id === view)) return this.show({ view: 'outside' })
     this.#look()
     this.draw()
@@ -89,7 +126,12 @@ export class HouseView implements ViewControl {
   }
 
   current(): ViewTarget {
-    return { ...this.#target, ...(this.stage.seeThrough && { lines: true }) }
+    const { mode } = this
+    return {
+      ...this.#cameras.current,
+      ...(mode !== 'free' && { mode }),
+      ...(this.stage.seeThrough && { lines: true }),
+    }
   }
 
   /** Nothing can be selected here. */
@@ -97,15 +139,69 @@ export class HouseView implements ViewControl {
     return null
   }
 
-  /** Goes to a view or a thing. Of the ways of looking (`mode`) it only knows the plan: from above. */
+  /**
+   * Goes to a view or a thing. `mode` is the way of looking from then on: `{ mode: 'plan' }` the plan of the floor on view,
+   * `{ mode: 'walk', focus: 'kitchen' }` into the kitchen, `{ mode: 'dollhouse', from: 'north-east' }` into the rooms from
+   * that corner. `from` is a side, a corner or "above".
+   */
   show(target: ViewTarget): void {
     this.projector.stop()
-    const { mode, lines = false, ...rest } = target
-    this.stage.seeThrough = lines
-    this.#target = resolve(this.stage.house, { ...rest, ...(mode === 'plan' && { from: 'above' }) }, this.#target.view)
-    this.#look()
-    this.#moveTo(this.stage.pose(this.#target, this.camera.aspect))
-    this.onView(this.#target.view)
+    this.stage.seeThrough = target.lines ?? false
+    this.#cameras.show(target)
+  }
+
+  // --- Ways of looking ---------------------------------------------------------------------------
+
+  /** How one looks at the house now; `setMode` and `show` change it. */
+  get mode(): Mode {
+    return this.#cameras.mode
+  }
+
+  /**
+   * Another way of looking at what is on view already: the floor stays, from outside the roof, too. `show({ mode })` goes
+   * inside then, since whoever asks for a plan in words means one of a floor.
+   */
+  setMode(mode: Mode): void {
+    this.projector.stop()
+    this.#cameras.setMode(mode)
+  }
+
+  /** The dollhouse by a quarter: 1 to the left, -1 to the right. */
+  turn(by: 1 | -1): void {
+    this.#cameras.turn(by)
+  }
+
+  /** Ends the walk: as one looked before it, at the floor one has come to. The Escape key does it, too. */
+  leave(): void {
+    this.#cameras.leave()
+  }
+
+  /** The figure for the walk is in hand: the next tap sets it down (`onDrop`), Escape puts it away. */
+  get placing(): boolean {
+    return this.#cameras.placing
+  }
+
+  set placing(on: boolean) {
+    if (on) this.projector.stop()
+    this.#cameras.placing = on
+  }
+
+  /** For a figure that is pulled out of a button of the page: shows where it would stand; false: nobody can stand there. */
+  aim(at: Point | null): boolean {
+    if (!this.placing) return false
+    const stands = this.#cameras.aim(at)
+    this.stage.renderer.domElement.style.cursor = at && !stands ? 'not-allowed' : 'crosshair'
+    return stands
+  }
+
+  /** Sets the figure down at this point of the window and walks from there. */
+  drop(at: Point): void {
+    this.#cameras.drop(at)
+  }
+
+  /** The keys are for the view now. Pressing a mouse button or a finger on it does the same. */
+  focus(): void {
+    this.stage.renderer.domElement.focus({ preventScroll: true })
   }
 
   /** Empty when the view is gone by then. */
@@ -113,19 +209,14 @@ export class HouseView implements ViewControl {
     // A photo or pattern that was used just now is still loading.
     await this.stage.materials.loaded()
     if (this.#frame < 0) return ''
-    const picture = this.stage.capture(target, { camera: this.camera, view: this.#target.view })
+    const picture = this.stage.capture(target, { camera: this.camera, view: this.#cameras.current.view })
     this.#render()
     return picture
   }
 
   /** What the person sees, in words for the agent. */
   sees(): string {
-    const { camera, stage } = this
-    const { view } = this.#target
-    const whole = stage.pose({ view }, camera.aspect)
-    const near = camera.position.distanceTo(this.controls.target)
-    const close = near < 0.7 * whole.position.distanceTo(whole.target)
-    return sees(stage, { camera, target: this.controls.target, view, close })
+    return sees(this.stage, this.#cameras.eyes)
   }
 
   /** Plays a way through the house once and stays at its end; null: everything is where the house has it. */
@@ -158,12 +249,26 @@ export class HouseView implements ViewControl {
     if (this.#frame === 0) this.#frame = requestAnimationFrame((now) => this.#tick(now))
   }
 
-  #press = ({ button, isPrimary, clientX: x, clientY: y }: PointerEvent) => {
-    // With a second finger it is zooming.
-    this.#down = this.onPick && isPrimary && button === 0 ? { x, y } : null
+  #key = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      if (this.projector.on) this.projector.stop()
+      else if (this.placing) this.placing = false
+      else if (this.mode === 'walk') this.leave()
+      else return
+    } else if (this.projector.on || !this.#cameras.press(e)) return
+    e.preventDefault()
+    // It is used up: a dialog around the view stays open.
+    e.stopPropagation()
   }
-  #slide = ({ clientX, clientY }: PointerEvent) => {
-    if (this.#down && Math.hypot(clientX - this.#down.x, clientY - this.#down.y) > SLIP) this.#down = null
+  #press = ({ button, isPrimary, clientX: x, clientY: y }: PointerEvent) => {
+    this.focus()
+    // With a second finger it is zooming.
+    this.#down = isPrimary && button === 0 && !this.#cameras.falling ? { x, y } : null
+  }
+  #slide = (e: PointerEvent) => {
+    if (this.#down && !taps(this.#down, e)) this.#down = null
+    // A finger has nothing to show before it is lifted.
+    if (e.pointerType === 'mouse' && !e.buttons) this.aim(e)
   }
   #cancel = () => {
     this.#down = null
@@ -171,32 +276,35 @@ export class HouseView implements ViewControl {
   #lift = (event: PointerEvent) => {
     // The last way may come without a move of its own.
     this.#slide(event)
-    const { clientX, clientY } = event
     if (!this.#down) return
     this.#down = null
-    const { left, top, width, height } = this.stage.renderer.domElement.getBoundingClientRect()
-    const at = new THREE.Vector2(((clientX - left) / width) * 2 - 1, 1 - ((clientY - top) / height) * 2)
-    const ray = new THREE.Raycaster()
-    ray.setFromCamera(at, this.camera)
-    const { view } = this.#target
-    const id = this.stage.hit(ray, view === 'outside' ? undefined : view)?.id ?? null
+    if (this.placing) return this.drop(event)
+    const walks = this.#cameras.standing !== null
+    if (!this.onPick && !walks) return
+    const id = this.stage.hit(this.#cameras.ray(event), this.#cameras.floor)?.id ?? null
+    if (walks && this.#cameras.go(event, id)) return
     this.onPick?.(id, id === null ? undefined : floorOf(this.stage.house, id))
   }
 
   #look(): void {
     const { house } = this.stage
-    this.stage.show({ view: this.#target.view, underlays: hasUnderlays(house, this.#target) })
+    this.stage.show(this.#cameras.look)
+    const plan = this.mode === 'plan' ? house.floors.find((f) => f.id === this.#cameras.floor) : undefined
+    this.#names.show(house, plan)
   }
 
   #tick(now: number): void {
     this.#frame = 0
-    const seconds = Math.min((now - this.#last) / 1000, 0.1)
-    this.#last = now
+    const seconds = this.#pace.begin(now)
     if (this.#film) this.#roll(this.#film, now)
-    if (this.projector.on) return this.projector.draw()
-    if (this.#flight && !fly(this.#flight, now, this.camera, this.controls.target)) this.#flight = null
-    this.controls.update()
+    // A film has no plan to write on.
+    this.#names.element.style.display = this.projector.on ? 'none' : ''
+    if (this.projector.on) {
+      this.projector.draw()
+      return this.#pace.end(this.projector.running)
+    }
     const { stage } = this
+    const moves = this.#cameras.tick(now, seconds)
     if (this.#began !== null && stage.playing) {
       const time = Math.max(0, now - this.#began) / 1000
       const length = lengthOf(stage.playing)
@@ -204,9 +312,12 @@ export class HouseView implements ViewControl {
       if (time >= length) this.#began = null
     }
     const snows = stage.snow(seconds, now / 1000)
-    stage.layer.face(this.camera, this.container.clientHeight)
+    const { clientWidth: width, clientHeight: height } = this.container
+    stage.layer.face(this.camera, height)
+    this.#names.place(this.camera, width, height)
     stage.render(this.camera)
-    if (this.#flight || this.#began !== null || snows) this.draw()
+    if (moves || this.#began !== null || snows) this.draw()
+    this.#pace.end(this.#frame !== 0)
   }
 
   #roll({ film, seconds, began }: { film: Film; seconds: number; began: number }, now: number): void {
@@ -224,28 +335,13 @@ export class HouseView implements ViewControl {
   #resize(): void {
     const { clientWidth: width, clientHeight: height } = this.container
     if (!width || !height) return
-    const { camera, controls } = this
+    const { aspect } = this.camera
+    this.#cameras.resize(width, height)
     // What was seen of the house still is, in a picture of another shape.
-    const by = fitting(width / height) / fitting(camera.aspect)
-    camera.position.sub(controls.target).multiplyScalar(by).add(controls.target)
-    camera.aspect = width / height
-    camera.updateProjectionMatrix()
+    this.#cameras.refit(aspect, true)
     this.stage.renderer.setSize(width, height)
     // Drawn at once: a resized canvas is empty until the next frame.
     this.#render()
-    this.draw()
-  }
-
-  #moveTo(to: CameraPose, now = false): void {
-    if (now || matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      this.#flight = null
-      this.camera.position.copy(to.position)
-      this.controls.target.copy(to.target)
-      this.controls.update()
-    } else {
-      const from = { position: this.camera.position.clone(), target: this.controls.target.clone() }
-      this.#flight = { from, to, start: performance.now() }
-    }
     this.draw()
   }
 
@@ -254,7 +350,9 @@ export class HouseView implements ViewControl {
     cancelAnimationFrame(this.#frame)
     this.#frame = -1
     this.#watch.disconnect()
-    this.controls.dispose()
+    this.#cameras.dispose()
+    this.#pace.dispose()
+    this.#names.element.remove()
     this.projector.dispose()
     this.stage.dispose()
     this.stage.renderer.domElement.remove()

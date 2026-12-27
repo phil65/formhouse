@@ -29,8 +29,9 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
   `moves.ts` and `films.ts` what `move()` and `film()` read.
 - `src/build/`: three.js objects, where they stand (`placing.ts`) and from where a camera sees them (`poses.ts`),
   `objects/` one file per group of furniture; `textures.ts` computes all surfaces.
-- `src/view/`: `stage.ts` has the scene and takes pictures, `house-view.ts` is the slim viewer on it. `projector.ts`
-  shows films in the place of a stage, `reel*.ts` draw them.
+- `src/view/`: `stage.ts` has the scene and takes pictures, `cameras.ts` the ways of looking (its walk: `walk.ts`, the way
+  down into it: `descent.ts`), `house-view.ts` is the slim viewer on both. Other viewers build on the same two: buttons, texts
+  and whatever edits a house stay there. `projector.ts` shows films in the place of a stage, `reel*.ts` draw them.
 - `src/index.ts` and the `index.ts` of each folder are the public API, name by name. `src/de.ts` has the German texts.
 
 ## Rules

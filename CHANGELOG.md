@@ -4,6 +4,15 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- `HouseView` has all ways of looking: `show({ mode })` with `dollhouse` (at a slant into the rooms, `turn` by a quarter), `plan`
+  (from above, with the names and sizes of the rooms) and `walk` (at eye level, through doors and up stairs, with keys, mouse
+  or finger). `mode`, `setMode`, `onMode`, `leave`, `focus`; `placing`, `aim`, `drop` and `onDrop` set a figure down where the walk begins.
+  Before, `mode: 'plan'` was one look from above; now it stays until `mode: 'free'`.
+- `from` also takes the corners: `north-east`, `south-east`, `south-west`, `north-west`.
+- For viewers of their own on a `Stage`: `Cameras`, `Pace` and `RoomNames` in `formhouse/view`. `standIn(house, floor, room)` says
+  where to stand to see a room.
+- The canvas of a `HouseView` can have the focus and takes keys only then. A slow machine draws coarser while the picture moves.
+
 ## [0.2.2] - 2026-12-27
 
 - A cable whose socket is moved is laid again from end to end, if it still runs as it was laid by itself. What is measured, or

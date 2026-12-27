@@ -296,8 +296,44 @@ const tools = createTools(store, view, { onFilms: (tries) => view.playFilm(tries
 ```
 
 `HouseView` only shows: turning, zooming, floors, things, pictures, ways through the house and films, which end at a
-touch. A viewer that selects and drags builds on `Stage`, which has the scene and leaves the camera and the pointer to
-you; a `Projector` shows films in its place.
+touch.
+
+### Ways of looking
+
+```ts
+import { HouseView } from 'formhouse/view'
+import { exampleHouse } from 'formhouse/example'
+
+const view = new HouseView(document.querySelector<HTMLElement>('#house')!, exampleHouse())
+
+view.show({ view: 'outside', from: 'north-east' }) // from a side, a corner or "above"
+view.show({ mode: 'dollhouse' }) // at a slant into the rooms, in quarter turns: view.turn(1)
+view.show({ mode: 'plan' }) // from above, with the names and sizes of the rooms
+view.show({ mode: 'walk', focus: 'room' }) // stands in this room, at eye level
+view.focus() // the keys are for the view now
+view.leave() // as before the walk; the Escape key does it, too
+
+// Or the person chooses where to stand: a figure at the pointer, the next click or tap sets it down.
+view.placing = true
+view.onDrop = (landed) => console.log(landed ? 'on the way down' : "nobody can stand there; it's still in hand")
+
+view.onMode = (mode) => console.log(mode) // for your buttons
+view.onView = (floor) => console.log(floor) // also when somebody has walked up the stairs
+```
+
+A mode stays until another one is shown; `view.mode` says which it is, and `free` is the usual one. For a button there is
+`view.setMode('plan')`: it keeps what is on view, while `show({ mode: 'plan' })` goes from outside to a floor. In the walk one goes
+with the arrows or W, A, S, D, turns the head by dragging or with Q and E, and a tap on the floor or on stairs leads there.
+Doors let through. In the other modes + and − come closer and go away, and the arrows turn the house or change the floor. The
+keys count only while the view has the focus, so nobody's typing beside it moves the house. For a figure that is pulled out
+of a button there are `view.aim(event)` and `view.drop(event)`. Who has asked for less motion is there without a flight.
+
+There are no buttons and no texts in it but the names of the rooms, which the page may style (`.room-names`).
+
+A viewer that selects and drags builds on `Stage`, which has the scene, and takes `Cameras` for all of the above:
+`cameras.tick()` before every picture, `stage.show(cameras.look)` in `cameras.onLook`, and `cameras.held = true` while the
+pointer means something else. A `Projector` shows films in the place of the house, `Pace` draws coarser on slow machines as
+long as the picture moves, `RoomNames` writes on a plan.
 
 A renderer of your own, also without a page, takes the parts from `formhouse/three`: `buildStructure(house, view, materials)`,
 `buildObject` with `placeObject(house, object, group)` for where it stands, and for the camera
