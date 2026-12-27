@@ -185,6 +185,19 @@ test('a fire that is off has no flames', () => {
   expect(green(false)).toBe(0)
 })
 
+test('one skates on the ice of a pond, whatever shape it has', () => {
+  for (const size of [
+    [2.6, 1.8, 0.1],
+    [6, 2, 0.1],
+    [12, 2, 0.1],
+    [2, 6, 0.1],
+  ] as [number, number, number][]) {
+    const { box } = measure(buildObject(object('pond', { size }), lib, scene('day', 'winter')))
+    const summer = measure(buildObject(object('pond', { size }), lib, scene('day', 'summer'))).box
+    expect([size, box.max.z <= summer.max.z + 0.02, box.max.x <= summer.max.x + 0.02]).toEqual([size, true, true])
+  }
+})
+
 test('longer things get more parts, not wider ones', () => {
   for (const type of ['sofa', 'fence', 'shelf', 'kitchen', 'bench']) {
     const [w, d, h] = CATALOG[type]!.size

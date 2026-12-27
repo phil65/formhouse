@@ -508,12 +508,13 @@ export const OUTDOOR: Record<string, Builder> = {
       if (ice) k.ball(SNOW, [size * 0.8, h * 0.2, size * 0.65], [x * 0.985, h * 0.8, z * 0.985], { fine: 6 })
     }
     if (ice) {
-      // Skating tracks.
+      // Skating tracks, on the ice in a long pond, too.
+      const wide = Math.min(w, d * 1.45)
       for (const [r, x] of [
         [0.2, -0.1],
         [0.14, 0.16],
       ] as const)
-        k.ring('#ffffff', w * r, 0.004, [w * x, h * 0.42, 0], { rot: [Math.PI / 2, 0, 0] })
+        k.ring('#ffffff', wide * r, 0.004, [w * x, h * 0.42, 0], { rot: [Math.PI / 2, 0, 0] })
       return
     }
     for (const [x, z, r] of [
