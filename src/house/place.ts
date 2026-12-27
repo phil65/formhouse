@@ -185,6 +185,20 @@ export function roomFaces(floor: Floor, room: Room): Face[] {
   })
 }
 
+/** The doors and windows of a face as [from, to, sill, top] along it. */
+export function holes(floor: Floor, face: Face): [number, number, number, number][] {
+  return floor.walls.flatMap((wall) => {
+    const [dx, dy] = wallDirection(wall)
+    if (Math.abs(dx * face.dir[1] - dy * face.dir[0]) > 0.02) return []
+    return wall.openings.flatMap((o) => {
+      const middle = wallPoint(wall, o.at)
+      if (Math.abs(dot([middle[0] - face.origin[0], middle[1] - face.origin[1]], face.out)) > 0.06) return []
+      const t = faceT(face, middle)
+      return [[t - o.width / 2, t + o.width / 2, o.sill, o.sill + o.height]] as [number, number, number, number][]
+    })
+  })
+}
+
 /** The outer walls of a floor as seen from the garden. */
 function outsideFaces(floor: Floor): Face[] {
   return floor.walls.filter((wall) => wall.exterior).map((wall) => outsideFace(wall, outerSide(floor, wall)))
@@ -396,7 +410,7 @@ function placeAt(house: House, object: Placeable, place: Place, near?: P2): Plac
   if (place.next_to !== undefined) {
     const found = find(others, place.next_to, 'object', 'opening')
     if (!found) throw new PlaceError(`place.next_to: ${unknownId(others, place.next_to, 'object', 'opening')}`)
-    if (found.kind === 'object') return best(beside(found.item))
+    if (found.kind === 'object') return best(stands === 'hung' ? hungBeside(found.item) : beside(found.item))
     const { side } = place
     if (side === 'behind' || side === 'front') {
       throw new PlaceError(
@@ -530,6 +544,39 @@ function placeAt(house: House, object: Placeable, place: Place, near?: P2): Plac
     if (!face)
       throw new PlaceError(`place.${field}: "${opening.id}" is not on the outline of "${room.id}"; use \`position\``)
     return { face, t: faceT(face, center), inside: true }
+  }
+
+  /** What hangs needs a wall: where that is not beside the thing itself, the nearest free spot on a wall of its room. */
+  function* hungBeside(base: HouseObject): Generator<Placement & { cost: number }> {
+    const wanted = [...beside(base)]
+    yield* wanted
+    const floor = house.floors.find((f) => f.id === base.floor)
+    const room = floor && roomAt(floor, base.position)
+    if (!room) return
+    const goals = place.side ? wanted.slice(0, 1) : wanted
+    for (const { position: goal, lift } of goals) {
+      const way: P2 = [goal[0] - base.position[0], goal[1] - base.position[1]]
+      for (const face of roomFaces(floor, room)) {
+        const [first, last] = [face.lo + width / 2, face.hi - width / 2]
+        if (last < first) continue
+        const low = lift ?? CATALOG[object.type]?.lift ?? 0
+        const frames = holes(floor, face).filter(([, , sill, top]) => sill < low + objectSize(object)[2] && top > low)
+        const steps = Math.ceil((last - first) / 0.05)
+        const nearest = Math.min(last, Math.max(first, faceT(face, goal)))
+        const all = [
+          nearest,
+          ...Array.from({ length: steps + 1 }, (_, i) => first + ((last - first) * i) / (steps || 1)),
+        ]
+        for (const t of all) {
+          const spot = atFace(face, t, object)
+          const off = Math.hypot(spot.position[0] - goal[0], spot.position[1] - goal[1])
+          // On the other side of the thing only when there is no room on this one.
+          const there = dot([spot.position[0] - base.position[0], spot.position[1] - base.position[1]], way) > 0
+          const tight = frames.some(([from, to]) => t + width / 2 > from - NEXT_GAP && t - width / 2 < to + NEXT_GAP)
+          yield { ...spot, floor: floor.id, lift, cost: 4 + off + (there ? 0 : 50) + (tight ? 10 : 0) }
+        }
+      }
+    }
   }
 
   /** Spots around another object. */

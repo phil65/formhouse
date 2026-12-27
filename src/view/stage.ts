@@ -24,7 +24,7 @@ import { onOpenDoor } from '../house/switch.js'
 import { LineLayer, type Paint } from './lines.js'
 import { Moves } from './moves.js'
 import { FOV, type CameraPose, hasUnderlays, poseOf, portraitPose, resolve } from '../build/poses.js'
-import { mood, skyTexture, Snowfall } from './sky.js'
+import { type Mood, mood, skyTexture, Snowfall, STUDIO } from './sky.js'
 import { Trail } from './trail.js'
 
 export const MAX_LIGHTS = 6
@@ -98,6 +98,8 @@ export class Stage {
   #skyKey = ''
   #sky: THREE.Texture | null = null
   #environment: THREE.WebGLRenderTarget | null = null
+  /** Of the light for things alone. */
+  #studio: THREE.WebGLRenderTarget | null = null
   #shadowsDue = true
   /** Shine with nothing, so that there are always as many lights when there are any. */
   #spares = Array.from({ length: MAX_LIGHTS }, () => new THREE.PointLight('#000000', 0, 0.01))
@@ -154,6 +156,8 @@ export class Stage {
   #restored = () => {
     this.onDiscard()
     this.#skyKey = ''
+    this.#studio?.dispose()
+    this.#studio = null
     this.#setMood()
     this.#back()
     this.onChange()
@@ -395,6 +399,52 @@ export class Stage {
     this.scene.fog = on ? this.#haze : null
   }
 
+  /** Color, strength and direction of the light; the sky's own comes with `environment`. */
+  #light(m: Mood, environment: THREE.WebGLRenderTarget): void {
+    const { plot } = this.#house.scene
+    const [w, s, e, n] = plot
+    const center = new THREE.Vector3((w + e) / 2, 0, -(s + n) / 2)
+    this.scene.environment = environment.texture
+    this.#daylight = m.environment
+    this.#skylight = m.fill
+    this.scene.environmentIntensity = m.environment
+    this.renderer.toneMappingExposure = m.exposure
+    this.#fill.intensity = m.fill
+    this.#fill.color.set(m.sky[1])
+    this.#sun.color.set(m.sun.color)
+    this.#sun.intensity = m.sun.intensity
+    this.#sun.target.position.copy(center)
+    this.#sun.position
+      .set(...m.sun.from)
+      .normalize()
+      .multiplyScalar(this.#radius() * 2)
+      .add(center)
+  }
+
+  /** Half of what has to lie in the light. */
+  #radius(): number {
+    const [w, s, e, n] = this.#house.scene.plot
+    const tall = this.#house.building ? buildingTop(this.#house) : 0
+    return Math.hypot(e - w, n - s, tall) / 2 + 1 + tall / 2
+  }
+
+  #skyLight(sky: THREE.Texture): THREE.WebGLRenderTarget {
+    const pmrem = new THREE.PMREMGenerator(this.renderer)
+    const light = pmrem.fromEquirectangular(sky)
+    pmrem.dispose()
+    return light
+  }
+
+  /** The same light for everything that is shown alone, whatever time it is in the house. */
+  #studioLight(): void {
+    if (!this.#studio) {
+      const sky = skyTexture(STUDIO)
+      this.#studio = this.#skyLight(sky)
+      sky.dispose()
+    }
+    this.#light(STUDIO, this.#studio)
+  }
+
   #setMood(): void {
     const { scene } = this.#house
     const [w, s, e, n] = scene.plot
@@ -402,35 +452,16 @@ export class Stage {
     if (key === this.#skyKey) return
     this.#skyKey = key
     const m = mood(scene)
-    const center = new THREE.Vector3((w + e) / 2, 0, -(s + n) / 2)
-    const tall = this.#house.building ? buildingTop(this.#house) : 0
-    const radius = Math.hypot(e - w, n - s, tall) / 2 + 1 + tall / 2
+    const radius = this.#radius()
 
     this.#sky?.dispose()
     this.#environment?.dispose()
     this.#sky = skyTexture(m)
-    const pmrem = new THREE.PMREMGenerator(this.renderer)
-    this.#environment = pmrem.fromEquirectangular(this.#sky)
-    pmrem.dispose()
+    this.#environment = this.#skyLight(this.#sky)
     this.scene.background = this.#sky
-    this.scene.environment = this.#environment.texture
-    this.#daylight = m.environment
-    this.scene.environmentIntensity = m.environment
+    this.#light(m, this.#environment)
     this.#haze = new THREE.Fog(m.sky[2], radius * 2.5, radius * 9)
     this.hazy = this.#hazy
-    this.renderer.toneMappingExposure = m.exposure
-    this.#skylight = m.fill
-    this.#fill.intensity = m.fill
-    this.#fill.color.set(m.sky[1])
-
-    this.#sun.color.set(m.sun.color)
-    this.#sun.intensity = m.sun.intensity
-    this.#sun.target.position.copy(center)
-    this.#sun.position
-      .set(...m.sun.from)
-      .normalize()
-      .multiplyScalar(radius * 2)
-      .add(center)
     const shadow = this.#sun.shadow.camera
     shadow.left = shadow.bottom = -radius
     shadow.right = shadow.top = radius
@@ -542,6 +573,7 @@ export class Stage {
     if (!seen) this.#pauseMoves()
     // Everything up to the last line happens within one task, so the person never sees it.
     try {
+      if (portrait !== undefined) this.#studioLight()
       if (!seen || target.lines !== undefined) this.seeThrough = target.lines === true
       if (seen) {
         camera.clearViewOffset()
@@ -570,6 +602,7 @@ export class Stage {
       this.render(camera)
       return renderer.domElement.toDataURL('image/jpeg', quality)
     } finally {
+      if (portrait !== undefined) this.#light(mood(this.#house.scene), this.#environment!)
       this.seeThrough = through
       this.#moves = moves
       scene.background = background
@@ -685,6 +718,7 @@ export class Stage {
     this.#snow?.dispose()
     this.#sky?.dispose()
     this.#environment?.dispose()
+    this.#studio?.dispose()
     this.materials.dispose()
     this.renderer.dispose()
     // The card's memory goes at once, also that of textures all stages share.

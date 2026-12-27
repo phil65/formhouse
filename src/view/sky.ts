@@ -37,6 +37,9 @@ const MOODS: Record<Scene['time'], Mood> = {
   },
 }
 
+/** For a thing that is shown alone. */
+export const STUDIO: Mood = MOODS.day
+
 export function mood(scene: Scene): Mood {
   const m = MOODS[scene.time]
   if (scene.sun) {

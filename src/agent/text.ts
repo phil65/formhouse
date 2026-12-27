@@ -201,7 +201,15 @@ function troubleText(trouble: Trouble, { fuse, wire }: Circuit): string {
   }
 }
 
-/** The circuits, what hangs on them and what is wrong with them; `only`: one of them. */
+const HOW_TO_WIRE = [
+  'How to change it:',
+  '- add("circuit", {name: "Kitchen", fuse: 16 (A), wire: 1.5 (mm2), phases: 3 only for stove, wallbox, water heater, outlets: [ids]}), set(id, …), remove(id). One outlet of those a cable joins is enough. The person reads the name: use their language.',
+  '- set(device, {power: watts}): what it takes when it runs; 0 = none, negative = it feeds in (a balcony solar panel: -800); null = the usual again.',
+  '- A device is at the nearest socket of its room (lamps: lampoutlet); set(device, {outlet: id}) for another one, set(device, {circuit: id}) for one wired without a socket.',
+  '- These are rules of thumb for planning. Say that an electrician has to check and connect it.',
+]
+
+/** The circuits, what hangs on them and what is wrong with them; `only`: the id of one of them, or of a room. */
 export function powerText(house: House, only?: string): string {
   const { circuits, loose, bare, devices, unplugged } = powerOf(house)
   const what = (id: string) => {
@@ -219,38 +227,41 @@ export function powerText(house: House, only?: string): string {
     `  outlets: ${outlets.join(', ') || 'none'}`,
     `  devices: ${ids.map(what).join(', ') || 'none'}`,
   ]
-  const lines = circuits
-    .filter(({ circuit }) => !only || circuit!.id === only)
-    .flatMap((group) => {
-      const circuit = group.circuit!
-      const { fuse, wire, phases = 1 } = circuit
-      return [
-        `- circuit ${quoted(circuit)}: ${fuse} A${phases === 3 ? ' three-phase' : ''}, ${n(wire)} mm2, takes up to ${kilowatts(capacity(circuit))}; ${sums(group)}`,
-        ...parts(group),
-        ...group.troubles.map((trouble) => `  ! ${troubleText(trouble, circuit)}`),
-      ]
-    })
-  if (only) return lines.join('\n')
+  const room = only === undefined ? undefined : find(house, only, 'room')
+  const inRoom = (id: string) => {
+    if (!room) return true
+    const object = house.objects.find((o) => o.id === id)
+    return object?.floor === room.floor.id && pointInPolygon(object.position, room.item.outline)
+  }
+  const isMeant = ({ circuit, outlets, devices: ids }: CircuitGroup) =>
+    room ? [...outlets, ...ids].some(inRoom) : !only || circuit?.id === only
+  const lines = circuits.filter(isMeant).flatMap((group) => {
+    const circuit = group.circuit!
+    const { fuse, wire, phases = 1 } = circuit
+    return [
+      `- circuit ${quoted(circuit)}: ${fuse} A${phases === 3 ? ' three-phase' : ''}, ${n(wire)} mm2, takes up to ${kilowatts(capacity(circuit))}; ${sums(group)}`,
+      ...parts(group),
+      ...group.troubles.map((trouble) => `  ! ${troubleText(trouble, circuit)}`),
+    ]
+  })
+  if (only !== undefined && !room) return lines.join('\n')
+  const [open, without, lost] = [loose.filter(isMeant), bare.filter(inRoom), unplugged.filter(inRoom)]
   return [
-    ...(lines.length ? ['Circuits:', ...lines] : ['No circuits yet.']),
-    ...(loose.length ? ['Joined by cables, but without a circuit:'] : []),
-    ...loose.flatMap((group) => [`- ${sums(group)}`, ...parts(group)]),
-    ...(bare.length
+    ...(lines.length ? ['Circuits:', ...lines] : [room ? `No circuits in ${room.id} yet.` : 'No circuits yet.']),
+    ...(open.length ? ['Joined by cables, but without a circuit:'] : []),
+    ...open.flatMap((group) => [`- ${sums(group)}`, ...parts(group)]),
+    ...(without.length
       ? [
-          `Outlets without a cable and a circuit: ${bare.join(', ')}; plugged in there: ${
+          `Outlets without a cable and a circuit: ${without.join(', ')}; plugged in there: ${
             [...devices.values()]
-              .filter((d) => d.outlet !== undefined && bare.includes(d.outlet))
+              .filter((d) => d.outlet !== undefined && without.includes(d.outlet))
               .map((d) => what(d.id))
               .join(', ') || 'nothing'
           }`,
         ]
       : []),
-    ...(unplugged.length ? [`Devices without a socket within reach: ${unplugged.map(what).join(', ')}`] : []),
-    'How to change it:',
-    '- add("circuit", {name: "Kitchen", fuse: 16 (A), wire: 1.5 (mm2), phases: 3 only for stove, wallbox, water heater, outlets: [ids]}), set(id, …), remove(id). One outlet of those a cable joins is enough. The person reads the name: use their language.',
-    '- set(device, {power: watts}): what it takes when it runs; 0 = none, negative = it feeds in (a balcony solar panel: -800); null = the usual again.',
-    '- A device is at the nearest socket of its room (lamps: lampoutlet); set(device, {outlet: id}) for another one, set(device, {circuit: id}) for one wired without a socket.',
-    '- These are rules of thumb for planning. Say that an electrician has to check and connect it.',
+    ...(lost.length ? [`Devices without a socket within reach: ${lost.map(what).join(', ')}`] : []),
+    ...(room ? [] : HOW_TO_WIRE),
   ].join('\n')
 }
 

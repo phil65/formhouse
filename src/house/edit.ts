@@ -15,7 +15,7 @@ import {
   restsOn,
 } from './place.js'
 import { area, dedupeOutline, groundFloor, inOrder, wallJunctions, wallLength } from './plan.js'
-import { anchorOf, followFloors, followLines, isOutlet, isPlug, routeStops } from './lines.js'
+import { anchorOf, followFloors, followLines, isOutlet, isPlug, lineLength, routeStops } from './lines.js'
 import { wireFor } from './power.js'
 import {
   type Floor,
@@ -403,7 +403,7 @@ function set(house: House, op: CleanOp, repositioned: Set<string>): Done {
   const keys = new Set([...Object.keys(before), ...Object.keys(target)])
   const lines = [...keys]
     .filter((key) => JSON.stringify(before[key]) !== JSON.stringify(target[key]))
-    .map((key) => `${key} ${brief(before[key])} -> ${brief(target[key])}`)
+    .map((key) => fieldChange(key, before[key], target[key]))
   if (wired.length) lines.push(`outlets ${wired.join(', ')}`)
   return {
     ids: [id, ...followed, ...wired],
@@ -1019,6 +1019,26 @@ function freeId(base: string, taken: Set<string>): string {
   )
     id = `${base}-${i}`
   return id
+}
+
+const isPath = (value: unknown): value is P3[] =>
+  Array.isArray(value) && value.length > 1 && value.every((p) => Array.isArray(p) && p.length === 3)
+
+/** What happened to a field, in a few words: what is long is told by what one can tell apart. */
+export function fieldChange(key: string, before: unknown, now: unknown): string {
+  if (key === 'path' && isPath(before) && isPath(now)) {
+    const [was, is] = [before, now].map((path) => `${Math.round(lineLength(path) * 100) / 100} m`)
+    return was === is ? `takes another way, ${is} as before` : `takes another way, ${was} -> ${is}`
+  }
+  if (key === 'parts' && Array.isArray(before) && Array.isArray(now)) {
+    const old = before.map((part) => JSON.stringify(part))
+    const other = now.filter((part, i) => JSON.stringify(part) !== old[i]).length
+    return before.length === now.length
+      ? `${other} of ${now.length} parts changed`
+      : `parts ${before.length} -> ${now.length}`
+  }
+  const [was, is] = [brief(before), brief(now)]
+  return was === is ? `${key} changed` : `${key} ${was} -> ${is}`
 }
 
 export function brief(value: unknown): string {

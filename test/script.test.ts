@@ -409,3 +409,23 @@ test('carrying something: the person sees every try, the house stays as it is', 
   ])
   await expect(run('move("sofa", [{}, {at: "nowhere"}])')).rejects.toThrow('station 2')
 })
+
+test('cables in one view: the picture is as near as they allow, and the change is told in metres', async () => {
+  const { store, run, taken } = setup()
+  await run(`
+    add("fusebox", {id: "box", room: "hall", against: "south"})
+    add("socket", {id: "s", room: "hall", against: "north"})
+    add("power", {id: "c", stops: ["box", "s"]})`)
+  expect(taken).toEqual([{ view: 'ground', lines: true, focus: 'box', around: ['s', 'c'] }])
+  const { text } = await run('set("s", {room: "living", against: "north"})')
+  expect(text).toMatch(/changed c: takes another way, [\d.]+ m -> [\d.]+ m\n/)
+  const parts = [
+    { shape: 'box', size: [1, 1, 0.1], at: [0, 0, 0.05], surface: 'wood' },
+    { shape: 'box', size: [1, 1, 0.1], at: [0, 0, 0.5], surface: 'wood' },
+  ]
+  await run(`add("custom", {id: "p", name: "P", room: "craft", parts: ${JSON.stringify(parts)}})`)
+  const change = async (list: unknown) => (await run(`set("p", {parts: ${JSON.stringify(list)}})`)).text
+  expect(await change([parts[0], { ...parts[1], surface: 'red' }])).toContain('changed p: 1 of 2 parts changed')
+  expect(await change([parts[0]])).toContain('changed p: parts 2 -> 1')
+  expect(store.house.objects.find((o) => o.id === 'p')!.parts).toHaveLength(1)
+})

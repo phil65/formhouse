@@ -4,6 +4,15 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- A cable whose socket is moved is laid again from end to end, if it still runs as it was laid by itself. What is measured, or
+  was drawn otherwise, keeps its way, and only the piece to the socket changes, as before.
+- `next_to` for what hangs (sockets, pictures): where there is no wall beside the thing, or a door, it goes to the nearest
+  free spot on a wall of the room, on the side that was asked for if there is one.
+- Pictures of one thing alone are always in daylight, whatever time it is in the house.
+- The agent's list of changes tells a cable's way in metres and how many parts of a piece are others, instead of the
+  beginnings of two long lists.
+- `power(id)` in the agent's programs is only about one circuit or one room (`powerText(house, id)`).
+- After work on three or more cables and sockets on a floor the picture shows them, not the whole floor.
 - `checkHouse` warns when `scene.time` and `scene.sun` contradict each other: an "evening" at an hour when it is still day looks
   like one in the 3D view, but a film goes by the hour and shows it in daylight.
 - `checkFilm` has a remark `light`: a house with evening or night light whose film has a sun that stands high from beginning to

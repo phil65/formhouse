@@ -103,6 +103,29 @@ test('next to something', () => {
   expect(warn({ type: 'plant', ...plant })).toEqual([])
 })
 
+test('what hangs goes to a wall beside something, not into the air or over a door', () => {
+  // The armchair stands free in the room.
+  for (const side of ['left', 'right', undefined] as const) {
+    const socket = at('socket', { next_to: 'armchair', ...(side && { side }) }, house)
+    expect(warn({ type: 'socket', ...socket })).toEqual([])
+  }
+  // With its left side at the living room's door, which reaches from y 1.55 to 2.45.
+  const chest = {
+    id: 'chest',
+    type: 'dresser',
+    floor: 'ground',
+    position: [5.29, 3.1] as [number, number],
+    rotation: 90,
+  }
+  const beside: House = { ...house, objects: [...house.objects, chest] }
+  const left = resolvePlace(beside, { id: 'new', type: 'socket' }, { next_to: 'chest', side: 'left' })
+  expect(left.position[0]).toBeCloseTo(5.08)
+  expect(left.position[1]).toBeLessThan(1.42)
+  expect(left.position[1]).toBeGreaterThan(1.3)
+  // Where it was right before nothing changes.
+  expect(at('socket', { next_to: 'hall-dresser', side: 'left' }, house).position).toEqual([6.89, 4.09])
+})
+
 test('on top of something', () => {
   expect(at('candles', { on: 'hall-dresser' }, house)).toEqual({
     floor: 'ground',

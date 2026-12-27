@@ -5,8 +5,8 @@
 import { CATALOG, objectSize } from './catalog.js'
 import { find } from './find.js'
 import { distance } from './measure.js'
-import { atFace, type Face, faceT, frontOf, HUNG_GAP, roomFaces } from './place.js'
-import { clearOutline, floorElevation, pointInPolygon, roomAt, wallDirection, wallPoint } from './plan.js'
+import { atFace, type Face, faceT, frontOf, holes, HUNG_GAP, roomFaces } from './place.js'
+import { clearOutline, floorElevation, pointInPolygon, roomAt } from './plan.js'
 import type { Floor, House, HouseObject, Line, P2, P3, Room } from './schema.js'
 
 /** Where electricians put things (DIN 18015-3), the middle of each zone: above the floor, below the ceiling, beside doors. */
@@ -73,20 +73,6 @@ export function onWall(floor: Floor, point: P2, reach = 0.03): OnWall | undefine
     }
   }
   return best && { room: best.room, face: best.face, t: best.t }
-}
-
-/** The doors and windows of a face as [from, to, sill, top] along it. */
-function holes(floor: Floor, face: Face): [number, number, number, number][] {
-  return floor.walls.flatMap((wall) => {
-    const [dx, dy] = wallDirection(wall)
-    if (Math.abs(dx * face.dir[1] - dy * face.dir[0]) > 0.02) return []
-    return wall.openings.flatMap((o) => {
-      const middle = wallPoint(wall, o.at)
-      if (Math.abs(before(face, middle) + face.depth) > 0.06) return []
-      const t = faceT(face, middle)
-      return [[t - o.width / 2, t + o.width / 2, o.sill, o.sill + o.height]] as [number, number, number, number][]
-    })
-  })
 }
 
 /** Where a line ends at a thing: its middle on the wall, or where it hangs from the ceiling. */
@@ -483,6 +469,43 @@ export function movePiece(house: House, line: Line, piece: number, by: P3): P3[]
   ])
 }
 
+/**
+ * The way of a line that still runs as `routeStops` lays it, laid again with the stop at `old` moved to `end`.
+ * Undefined: somebody has measured or drawn it otherwise, and only the piece that leads to the thing may change.
+ */
+function laidAgain(house: House, line: Line, old: P3, end: P3, others: P3[]): P3[] | undefined {
+  if (line.state === 'measured') return undefined
+  const { path } = line
+  const near = (a: P3, b: P3) => distance(a, b) <= 0.03
+  const ground = floorElevation(house, line.floor)
+  const ending = (house.lines ?? []).flatMap((other) => {
+    const by = floorElevation(house, other.floor) - ground
+    return other === line || other.type !== line.type
+      ? []
+      : [other.path[0]!, other.path.at(-1)!].map((p) => lifted(p, by))
+  })
+  // All lines run in the same zones: past an outlet where another one ends this one only goes by.
+  const between = others.filter((p) => !ending.some((one) => near(one, p)))
+  const along = (p: P3) => {
+    const { piece, at } = nearestOn(path, p)
+    return near(at, p) ? [{ p, way: lineLength([...path.slice(0, piece + 1), at]) }] : []
+  }
+  const [first, last] = [path[0]!, path.at(-1)!]
+  const middle = [...between, old]
+    .filter((p) => !near(p, first) && !near(p, last))
+    .flatMap(along)
+    .sort((a, b) => a.way - b.way)
+    .map(({ p }) => p)
+  const stops = [first, ...middle, last]
+  for (const over of ['ceiling', 'floor'] as const) {
+    const laid = routeStops(house, line.floor, stops, { over })
+    if (laid.length !== path.length || laid.some((p, i) => distance(p, path[i]!) > 0.004)) continue
+    const moved = stops.map((p) => (near(p, old) ? end : p))
+    return routeStops(house, line.floor, moved, { over })
+  }
+  return undefined
+}
+
 /** The lines that ended at a thing before it was moved, or led through it, go to where it is now; their ids. */
 export function followLines(house: House, object: HouseObject, before: P3): string[] {
   if (!object.floor || !Array.isArray(object.position)) return []
@@ -497,11 +520,16 @@ export function followLines(house: House, object: HouseObject, before: P3): stri
     // What leads there from both sides; an end has only one.
     const left = line.path.slice(0, piece + 1).filter((p) => distance(p, old) > 0.03)
     const right = line.path.slice(piece + 1).filter((p) => distance(p, old) > 0.03)
-    const others = house.objects.flatMap((o) =>
-      o.floor && o.id !== object.id
-        ? [lifted(anchorOf(house, o), floorElevation(house, o.floor) - floorElevation(house, line.floor))]
-        : [],
-    )
+    const things = house.objects.filter((o) => o.floor && o.id !== object.id)
+    const placeOf = (o: HouseObject) =>
+      lifted(anchorOf(house, o), floorElevation(house, o.floor!) - floorElevation(house, line.floor))
+    const outlets = things.filter((o) => isOutlet(o.type)).map(placeOf)
+    const again = laidAgain(house, line, old, end, outlets)
+    if (again && again.length > 1) {
+      line.path = again
+      return [line.id]
+    }
+    const others = things.map(placeOf)
     /** From `end` to the rest of the line; not first to a corner of the way before and then back again. */
     const joined = (rest: P3[]): P3[] => {
       if (!rest.length) return []

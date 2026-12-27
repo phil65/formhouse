@@ -506,3 +506,73 @@ test('a line to another floor ends at its socket also after a floor got higher',
   expect(Math.max(...lamp.path.map((p) => p[2]))).toBeCloseTo(2.28)
   expect(() => raise(h, { id: 'ground', height: 'high' })).toThrow(EditError)
 })
+
+describe('a cable whose socket moves far', () => {
+  const box = {
+    op: 'add',
+    to: 'objects',
+    item: { id: 'box', type: 'fusebox', place: { room: 'hall', against: 'south' } },
+  }
+  const socket = (id: string, room: string, against: string, along: number) => ({
+    op: 'add',
+    to: 'objects',
+    item: { id, type: 'socket', place: { room, against, along } },
+  })
+  const cable = (id: string, stops: unknown[], rest = {}) => ({
+    op: 'add',
+    to: 'lines',
+    item: { id, type: 'power', stops, ...rest },
+  })
+  const move = (from: House, id: string, place: object) => applyOps(from, [{ op: 'set', id, item: { place } }]).house
+  const pathOf = (of: House, id = 'c') => of.lines!.find((one) => one.id === id)!.path
+
+  test('it is laid again as if it had always gone there', () => {
+    for (const over of ['ceiling', 'floor'] as const) {
+      const { house: h } = run(box, socket('s', 'living', 'north', 0.15), cable('c', ['box', 's'], { over }))
+      const moved = move(h, 's', { room: 'hall', against: 'south', along: 0.9 })
+      expect(pathOf(moved)).toEqual(routeStops(moved, 'ground', ['box', 's'], { over }))
+      expect(lineLength(pathOf(moved))).toBeLessThan(5)
+      // And back.
+      expect(pathOf(move(moved, 's', { room: 'living', against: 'north', along: 0.15 }))[0]).toEqual(pathOf(h)[0]!)
+      const other = move(h, 'box', { room: 'kitchen', against: 'east' })
+      expect(pathOf(other)).toEqual(routeStops(other, 'ground', ['box', 's'], { over }))
+    }
+  })
+
+  test('it still goes through what it went through', () => {
+    const { house: h } = run(
+      box,
+      socket('a', 'living', 'west', 0.2),
+      socket('b', 'living', 'west', 0.8),
+      cable('c', ['box', 'a', 'b']),
+    )
+    const moved = move(h, 'b', { room: 'living', against: 'south', along: 0.9 })
+    expect(pathOf(moved)).toEqual(routeStops(moved, 'ground', ['box', 'a', 'b']))
+    const first = move(h, 'a', { room: 'living', against: 'north', along: 0.5 })
+    expect(pathOf(first)).toEqual(routeStops(first, 'ground', ['box', 'a', 'b']))
+    // Where another cable ends it only goes by.
+    const { house: two } = applyOps(h, [
+      { op: 'remove', id: 'c' },
+      cable('to-a', ['box', 'a']),
+      cable('to-b', ['box', 'b']),
+    ])
+    const own = move(two, 'b', { room: 'living', against: 'south', along: 0.9 })
+    expect(pathOf(own, 'to-b')).toEqual(routeStops(own, 'ground', ['box', 'b']))
+    expect(pathOf(own, 'to-a')).toEqual(pathOf(two, 'to-a'))
+  })
+
+  test('what is measured or drawn otherwise keeps its way', () => {
+    const { house: h } = run(box, socket('s', 'living', 'north', 0.15), cable('c', ['box', 's'], { state: 'measured' }))
+    const drawn = applyOps(h, [
+      {
+        op: 'set',
+        id: 'c',
+        item: { state: 'planned', path: pathOf(h).map(([x, y, z]) => [x, y, z === 2.6 ? 2.5 : z]) },
+      },
+    ]).house
+    for (const from of [h, drawn]) {
+      const kept = pathOf(from).slice(0, 3)
+      expect(pathOf(move(from, 's', { room: 'living', against: 'north', along: 0.5 })).slice(0, 3)).toEqual(kept)
+    }
+  })
+})

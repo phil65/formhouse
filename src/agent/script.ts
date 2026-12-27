@@ -1,6 +1,6 @@
 import { Host } from 'psychoscript'
 import { objectSize } from '../house/catalog.js'
-import { applyOps, brief } from '../house/edit.js'
+import { applyOps, brief, fieldChange } from '../house/edit.js'
 import { entries, type Found, find, unknownId } from '../house/find.js'
 import { frontOf, lowerEdge, openingRooms, outerSide, placementWarnings, roomArea } from '../house/place.js'
 import {
@@ -205,14 +205,15 @@ export function viewOfChanges(house: House, ids: string[]): ViewTarget | undefin
       shown.map((f) => (f.kind === 'object' ? thing(house, f).room : f.kind === 'room' ? f.id : null)),
     )
     const [room] = rooms
-    if (shown.length > 1 && rooms.size === 1 && room) return { view, focus: String(room) }
+    if (shown.length > 1 && rooms.size === 1 && room && inWalls.length < shown.length)
+      return { view, focus: String(room) }
   }
   const [first, ...rest] = shown
-  if (inWalls.length) return { view, lines: true, ...(shown.length < 3 && { focus: first!.id }) }
   const from = first!.kind === 'opening' && view === 'outside' ? outsideOf(first as never) : undefined
   return {
     view,
     ...(from && { from }),
+    ...(inWalls.length && { lines: true }),
     focus: first!.id,
     ...(rest.length && { around: rest.map((f) => f.id) }),
   }
@@ -485,7 +486,12 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           if (typeof type !== 'string') throw fail('add(type, fields, to): the type is missing')
           return edit([asOp(type, fields, to)])[0]
         }),
-        power: Host.fn(() => powerText(draft)),
+        power: Host.fn(([part]) =>
+          guard(() => {
+            if (part === undefined || part === null) return powerText(draft)
+            return powerText(draft, must(part, 'circuit', 'room').id)
+          }),
+        ),
         underlay: Host.fn(() => UNDERLAY_GUIDE),
         move: Host.fn(([id, stations, options]) =>
           guard(() => {
@@ -754,7 +760,7 @@ function summarize(before: House, after: House, ids: string[]): string[] {
       .map((key) =>
         key === 'rotation' && b.kind === 'object'
           ? `now facing ${facing(b.item.rotation)}`
-          : `${key} ${brief(old[key])} -> ${brief(item[key])}`,
+          : fieldChange(key, old[key], item[key]),
       )
     return fields.length ? [`changed ${id}: ${fields.join(', ')}`] : []
   })
