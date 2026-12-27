@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- the houses here are broken on purpose */
 import { expect, test } from 'bun:test'
 import example from './house.json'
+import { checkHouse } from '../src/house/check'
 import type { House } from '../src/house/schema'
 import { surfaceWarnings, validateHouse } from '../src/house/validate'
 
@@ -95,6 +96,31 @@ test('unknown materials are a warning', () => {
   expect(surfaceWarnings(h, known, ['living'])[0]).toContain('no material or color "parket"; try parquet')
   h.materials.velvett = { image: 'x.jpg', size: [1, 1] }
   expect(surfaceWarnings(h, known, ['sofa'])).toEqual([])
+})
+
+test('also that of the building, of the accent of a part and of a color with a tint', () => {
+  const h = house()
+  const warnings = () => checkHouse(h).filter(({ message }) => /material|color/.test(message))
+  h.building = { storey: 0, storeys: 3, surface: 'plastr' }
+  h.objects[0] = {
+    ...h.objects[0]!,
+    type: 'custom',
+    parts: [{ shape: 'piece', piece: 'chair', accent: 'velvett' }],
+  }
+  h.objects[1]!.surface = 'tomato:#ff0000'
+  expect(warnings()).toMatchObject([
+    {
+      message: expect.stringContaining('building: there is no material or color "plastr"'),
+      path: ['building', 'surface'],
+    },
+    { message: expect.stringContaining('try velvet'), path: ['objects', 0, 'parts', 0, 'accent'] },
+    { message: expect.stringContaining('"tomato" is a color'), path: ['objects', 1, 'surface'] },
+  ])
+  expect(warnings()[2]!.message).toEndWith('write "#ff0000"')
+  h.building.surface = 'plaster:tomato'
+  h.objects[0]!.parts![0]!.accent = 'multi'
+  h.materials.tomato = { image: 'x.jpg', size: [1, 1] }
+  expect(warnings()).toEqual([])
 })
 
 test('whatever it is given, it answers and never throws', () => {

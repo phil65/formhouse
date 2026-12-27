@@ -365,8 +365,10 @@ export function surfaceFaults(house: House, known: Iterable<string>, ids?: Itera
 
     if (value.startsWith('#') || value.includes('(')) return
     const [name = '', tint] = value.split(':')
-    const isColor = tint === undefined && CSS_COLORS.has(name.toLowerCase())
-    if (!isColor && !names.has(name)) {
+    const isColor = CSS_COLORS.has(name.toLowerCase())
+    if (isColor && tint && !names.has(name)) {
+      say(`${id}: "${name}" is a color, and only materials take another one behind ":"; write "${tint}"`, item, key)
+    } else if (!isColor && !names.has(name)) {
       const near = closest(name, [...names, ...CSS_COLORS])
       const hint = near.length ? near.join(', ') : [...names].join(', ')
       say(`${id}: there is no material or color "${name}"; try ${hint}`, item, key)
@@ -375,12 +377,18 @@ export function surfaceFaults(house: House, known: Iterable<string>, ids?: Itera
     }
   }
   for (const { kind, id, item } of entries(house)) {
-    if (kind === 'house' || kind === 'floor' || (only && !only.has(id))) continue
+    if (kind === 'floor' || (only && !only.has(id))) continue
+    if (kind === 'house') {
+      if (item.building) check('building', item.building, 'surface')
+      continue
+    }
     for (const field of SURFACE_FIELDS) {
       if (field === 'floor' && kind !== 'room') continue
       check(id, item, field)
     }
-    if (kind === 'object') for (const part of item.parts ?? []) check(id, part, 'surface')
+    if (kind === 'object') {
+      for (const part of item.parts ?? []) for (const field of ['surface', 'accent']) check(id, part, field)
+    }
   }
   return [...out.values()]
 }

@@ -158,8 +158,9 @@ function photoType(bytes: Uint8Array): string | undefined {
 function usersOf(house: House): Map<string, string[]> {
   const users = new Map<string, string[]>()
   for (const { kind, id, item } of entries(house)) {
-    if (kind === 'house' || kind === 'floor') continue
-    const parts = kind === 'object' ? (item.parts ?? []) : []
+    if (kind === 'floor') continue
+    // The house itself shows one on the building around a flat.
+    const parts = kind === 'object' ? (item.parts ?? []) : kind === 'house' && item.building ? [item.building] : []
     // Of a room `floor` is a surface, of other things where they are.
     const fields = SURFACE_FIELDS.filter((field) => field !== 'floor' || kind === 'room')
     const values = [item, ...parts].flatMap((one) =>
