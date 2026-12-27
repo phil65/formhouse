@@ -8,6 +8,8 @@ import { bounds, pointInPolygon, roomAt, wallPoint } from './plan.js'
 import {
   type Face,
   atFace,
+  depthAt,
+  faceOff,
   faceT,
   footprint,
   liftOf,
@@ -131,8 +133,7 @@ function holds(base: HouseObject, point: P2): boolean {
 }
 
 /** How far a point is before a wall. */
-const before = (face: Face, p: P2) =>
-  (p[0] - face.origin[0]) * face.out[0] + (p[1] - face.origin[1]) * face.out[1] - face.depth
+const before = (face: Face, p: P2) => faceOff(face, p) - depthAt(face, faceT(face, p))
 
 /** The walls a point is at that is the middle of something this deep. */
 function near(room: Room, faces: Face[], point: P2, depth: number, reach: number): Face[] {
@@ -172,7 +173,7 @@ function toWall(house: House, object: HouseObject, last: number, start: HouseObj
     const { position, rotation } = atFace(face, along, start)
     const spot = slide(house, { ...object, rotation }, position)
     // Pushed aside along the wall is fine, away from it is not.
-    if (spot && Math.abs(before(face, spot.position) - before(face, position)) < 0.02) return spot
+    if (spot && Math.abs(faceOff(face, spot.position) - faceOff(face, position)) < 0.02) return spot
   }
   return undefined
 }
@@ -259,7 +260,8 @@ function wallsFor(floor: Floor, room: Room, object: HouseObject, half: P2): [num
     const axis = Math.abs(face.out[0]) > 0.999 ? 0 : Math.abs(face.out[1]) > 0.999 ? 1 : undefined
     const t = faceT(face, object.position)
     if (axis === undefined || t < face.lo || t > face.hi) continue
-    out[axis].push(round(face.origin[axis] + Math.sign(face.out[axis]) * (face.depth + 0.02 + half[axis])))
+    const depth = depthAt(face, t, half[1 - axis])
+    out[axis].push(round(face.origin[axis] + Math.sign(face.out[axis]) * (depth + 0.02 + half[axis])))
   }
   return out
 }

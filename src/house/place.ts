@@ -131,20 +131,31 @@ export interface Face {
   dir: P2
   /** Away from the wall, to where the things stand. */
   out: P2
-  /** Half of the wall's thickness. */
+  /** Half of the wall's thickness, of the thickest one when there are several in a line: `depthAt` knows which is where. */
   depth: number
+  walls: { start: number; end: number; depth: number }[]
   /** Free range of t between the neighbouring walls. */
   lo: number
   hi: number
 }
 
-function makeFace(side: Side, from: P2, to: P2, out: P2, depth: number, lo: number, hi: number): Face {
+function makeFace(
+  side: Side,
+  from: P2,
+  to: P2,
+  out: P2,
+  depth: number,
+  lo: number,
+  hi: number,
+  walls: Face['walls'] = [],
+): Face {
   const length = Math.hypot(to[0] - from[0], to[1] - from[1])
   // A house with a single wall has no width: along it is then across the way out.
   const dir: P2 = length ? [(to[0] - from[0]) / length, (to[1] - from[1]) / length] : [-out[1], out[0]]
   const upwards = Math.abs(dir[0]) > Math.abs(dir[1]) ? dir[0] > 0 : dir[1] > 0
-  if (upwards) return { side, origin: from, dir, out, depth, lo, hi }
-  return { side, origin: to, dir: [-dir[0], -dir[1]], out, depth, lo: length - hi, hi: length - lo }
+  if (upwards) return { side, origin: from, dir, out, depth, walls, lo, hi }
+  const turned = walls.map((wall) => ({ ...wall, start: length - wall.end, end: length - wall.start }))
+  return { side, origin: to, dir: [-dir[0], -dir[1]], out, depth, walls: turned, lo: length - hi, hi: length - lo }
 }
 
 /** The walls of a room as seen from inside. */
@@ -166,9 +177,11 @@ export function roomFaces(floor: Floor, room: Room): Face[] {
     const walls = floor.walls.flatMap((wall) => {
       const [a, b] = [local(wall.from), local(wall.to)]
       const [start, end] = [Math.max(0, Math.min(a[0], b[0])), Math.min(length, Math.max(a[0], b[0]))]
-      return Math.abs(a[1]) < 0.06 && Math.abs(b[1]) < 0.06 && end - start > 0.1 ? [{ wall, start, end }] : []
+      return Math.abs(a[1]) < 0.06 && Math.abs(b[1]) < 0.06 && end - start > 0.1
+        ? [{ start, end, depth: wall.thickness / 2 }]
+        : []
     })
-    const depth = Math.max(0, ...walls.map(({ wall }) => wall.thickness / 2))
+    const depth = Math.max(0, ...walls.map((wall) => wall.depth))
     return { from, to, dir, normal, length, walls, depth }
   })
   return edges.flatMap((edge, i) => {
@@ -182,7 +195,7 @@ export function roomFaces(floor: Floor, room: Room): Face[] {
       Math.max(...edge.walls.map((w) => w.end)),
     )
     const side = sideOf([-edge.normal[0], -edge.normal[1]])
-    return [makeFace(side, edge.from, edge.to, edge.normal, edge.depth, lo, hi)]
+    return [makeFace(side, edge.from, edge.to, edge.normal, edge.depth, lo, hi, edge.walls)]
   })
 }
 
@@ -217,6 +230,16 @@ export function openingRooms(floor: Floor, wall: Wall, opening: Opening): [Room 
 
 export const faceT = (face: Face, p: P2) => dot([p[0] - face.origin[0], p[1] - face.origin[1]], face.dir)
 
+/** How far a point is from the centre line of the wall, to where the things stand. */
+export const faceOff = (face: Face, p: P2) => dot([p[0] - face.origin[0], p[1] - face.origin[1]], face.out)
+
+/** Half of the wall's thickness where something stands that reaches this far to both sides of `t`. */
+export function depthAt(face: Face, t: number, half = 0): number {
+  const reach = Math.max(0, half - 0.01)
+  const here = face.walls.filter(({ start, end }) => start < t + reach && end > t - reach)
+  return here.length ? Math.max(...here.map(({ depth }) => depth)) : face.depth
+}
+
 /** From a point to the nearest point of a wall. */
 function faceDistance(face: Face, p: P2): number {
   const t = Math.min(face.hi, Math.max(face.lo, faceT(face, p)))
@@ -226,7 +249,8 @@ function faceDistance(face: Face, p: P2): number {
 /** Where an object stands that has its back to a face, its middle at `t`. */
 export function atFace(face: Face, t: number, object: Placeable, gap?: number): { position: P2; rotation: number } {
   const hung = standing(object.type) === 'hung'
-  const away = face.depth + objectSize(object)[1] / 2 + (gap ?? (hung ? HUNG_GAP : WALL_GAP))
+  const [width, depth] = objectSize(object)
+  const away = depthAt(face, t, width / 2) + depth / 2 + (gap ?? (hung ? HUNG_GAP : WALL_GAP))
   return {
     position: [
       round(face.origin[0] + face.dir[0] * t + face.out[0] * away),
@@ -665,13 +689,17 @@ export function slide(
   const room = roomAt(floor, point) ?? roomAt(floor, object.position)
   if (!room) return { position: point, rotation }
   const [west, south, east, north] = bounds(room.outline)
-  const gap = (side: Side) => {
-    const depths = roomFaces(floor, room).flatMap((f) => (f.side === side ? [f.depth] : []))
+  const faces = roomFaces(floor, room)
+  const gap = (side: Side, at: P2) => {
+    const half = side === 'west' || side === 'east' ? n : e
+    const depths = faces
+      .filter((face) => face.side === side)
+      .map((face) => depthAt(face, Math.min(face.hi - half, Math.max(face.lo + half, faceT(face, at))), half))
     return depths.length ? Math.max(...depths) + WALL_GAP : 0
   }
-  const inside = ([x, y]: P2): P2 => [
-    between(x, west + gap('west') - w, east - gap('east') - e),
-    between(y, south + gap('south') - s, north - gap('north') - n),
+  const inside = (at: P2): P2 => [
+    between(at[0], west + gap('west', at) - w, east - gap('east', at) - e),
+    between(at[1], south + gap('south', at) - s, north - gap('north', at) - n),
   ]
   const fits = (position: P2) => pointInPolygon(position, room.outline) && free(position)
   const position = inside(point)

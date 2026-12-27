@@ -1,10 +1,11 @@
 import { expect, test } from 'bun:test'
 import example from './house.json'
 import { blankHouse } from '../src/house/blank'
+import { objectSize } from '../src/house/catalog'
 import { applyOps } from '../src/house/edit'
 import { validateHouse } from '../src/house/validate'
 import { clearArea, pointInPolygon } from '../src/house/plan'
-import { type Place, type Placeable, normalRotation, placementWarnings, resolvePlace } from '../src/house/place'
+import { type Place, type Placeable, normalRotation, placementWarnings, resolvePlace, slide } from '../src/house/place'
 import type { House, HouseObject, Rect } from '../src/house/schema'
 
 const house = example as unknown as House
@@ -153,6 +154,40 @@ test('an L-shaped room uses its longest wall on a side', () => {
   floor.walls.push({ id: 'bit', from: [5, 4.5], to: [7, 4.5], thickness: 0.12, exterior: false, openings: [] })
   expect(at('dresser', { room: 'l', against: 'north', along: 0 }, h).position[1]).toBeCloseTo(7.61)
   expect(at('dresser', { room: 'l', against: 'west' }, h).rotation).toBe(90)
+})
+
+test('beside a thicker wall in the same line things stand at the wall that is there', () => {
+  const start = blankHouse('Test', { floor: 'Ground', room: 'Room' })
+  const [floor] = start.floors
+  const room = floor!.rooms[0]!.id
+  // The north side goes from east to west: thick up to the middle, thin after it, or the other way round.
+  for (const [east, west] of [
+    [0.36, 0.12],
+    [0.12, 0.36],
+  ] as const) {
+    const north = floor!.walls.find((wall) => wall.id === 'g-north')!
+    const walls = [
+      ...floor!.walls.filter((wall) => wall !== north),
+      { ...north, to: [5, 8] as [number, number], thickness: east, openings: [] },
+      { ...north, id: 'new', from: [5, 8] as [number, number], thickness: west, openings: [] },
+    ]
+    const split: House = { ...start, floors: [{ ...floor!, walls }] }
+    const gap = (type: string, along: number) => {
+      const place = at(type, { room, against: 'north', along }, split)
+      expect(warn({ type, ...place }, split)).toEqual([])
+      return 8 - place.position[1]
+    }
+    // A picture is 4 cm deep and hangs 1 cm off the wall.
+    expect(gap('picture', 0.1)).toBeCloseTo(west / 2 + 0.03)
+    expect(gap('picture', 0.9)).toBeCloseTo(east / 2 + 0.03)
+    // In front of both the thicker one counts.
+    expect(gap('shelf', 0.5)).toBeCloseTo(0.18 + 0.02 + objectSize({ type: 'shelf' })[1] / 2)
+    const shelf: HouseObject = { id: 'shelf', type: 'shelf', floor: floor!.id, position: [5, 4], rotation: 0 }
+    const pushed = (x: number) => 8 - slide(split, shelf, [x, 9])!.position[1] - objectSize(shelf)[1] / 2
+    expect(pushed(2)).toBeCloseTo(west / 2 + 0.02)
+    expect(pushed(8)).toBeCloseTo(east / 2 + 0.02)
+    expect(pushed(5)).toBeCloseTo(0.2)
+  }
 })
 
 test('errors say what to do instead', () => {

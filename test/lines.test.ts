@@ -54,6 +54,35 @@ describe('the way of a line', () => {
     ])
   })
 
+  test('where a thinner wall goes on in the same line the cable stays on both, and a tap finds them', () => {
+    const floors = structuredClone(house.floors)
+    const south = floors[0]!.walls.find((wall) => wall.id === 'g-south')!
+    // 30 cm thick up to x 3.5, 12 cm after that.
+    const thin = { ...south, id: 'thin', from: [3.5, 0] as [number, number], thickness: 0.12, openings: [] }
+    Object.assign(south, { to: [3.5, 0], openings: [] })
+    floors[0]!.walls.push(thin)
+    const split: House = { ...house, floors, objects: [], lines: [] }
+    const { house: next, warnings } = applyOps(split, [
+      { op: 'add', to: 'objects', item: { id: 'a', type: 'socket', floor: 'ground', position: [1, 0.17] } },
+      {
+        op: 'add',
+        to: 'objects',
+        item: { id: 'b', type: 'socket', place: { room: 'living', against: 'south', along: 1 } },
+      },
+      { op: 'add', to: 'lines', item: { id: 'l', type: 'power', stops: ['a', 'b'] } },
+    ])
+    expect(warnings).toEqual([])
+    const [a, b] = next.objects.map((o) => anchorOf(next, o)) as [P3, P3]
+    expect([a[1], b[1]]).toEqual([0.15, 0.06])
+    expect(next.lines![0]!.path).toEqual([a, [3.5, 0.15, 0.3], [3.5, 0.06, 0.3], b])
+    const tap = (x: number, way: P3) =>
+      spotOn(split, 'ground', [x, 5, 1.6 + floorElevation(house, 'ground')], way)?.point
+    expect(tap(2, [0, -1, 0])).toEqual([2, 0.15, 1.6])
+    expect(tap(4, [0, -1, 0])).toEqual([4, 0.06, 1.6])
+    // At the side of the thicker one.
+    expect(tap(4, [-0.102, -1, 0])?.slice(1)).toEqual([0.15, 1.6])
+  })
+
   test('over a door, not through it', () => {
     const path = route(house, 'ground', [4.94, 1, 0.3], [4.94, 3, 0.3])
     expect(path.map((p) => p[2])).toEqual([0.3, 2.3, 2.3, 0.3])
