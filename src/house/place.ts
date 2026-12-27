@@ -1126,9 +1126,12 @@ function problemsOf(house: House, object: HouseObject): Problem[] {
         hasFloorAbove(house, floor.id, p) ? Infinity : (roofAt(house, ...p) ?? Infinity) - elevation,
       ),
     )
-    const free = Math.min(floor.height, slope)
+    // Over a roof terrace is the sky, unless a storey goes over it.
+    const covered = !room?.open || shape.some((p) => hasFloorAbove(house, floor.id, p))
+    const ceiling = covered ? floor.height : Infinity
+    const free = Math.min(ceiling, slope)
     if (high > free + 0.02) {
-      const why = slope < floor.height ? 'the roof slope leaves only' : 'the ceiling is at'
+      const why = slope < ceiling ? 'the roof slope leaves only' : 'the ceiling is at'
       say('height', `${name} reaches ${round(high)} m, but ${why} ${round(free)} m there: move it or make it lower`)
     }
   }

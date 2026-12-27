@@ -1,10 +1,11 @@
 import { expect, test } from 'bun:test'
 import example from './house.json'
 import { blankHouse } from '../src/house/blank'
+import { applyOps } from '../src/house/edit'
 import { validateHouse } from '../src/house/validate'
 import { clearArea, pointInPolygon } from '../src/house/plan'
 import { type Place, type Placeable, normalRotation, placementWarnings, resolvePlace } from '../src/house/place'
-import type { House, HouseObject } from '../src/house/schema'
+import type { House, HouseObject, Rect } from '../src/house/schema'
 
 const house = example as unknown as House
 /** Without furniture, so that places don't depend on it. */
@@ -183,6 +184,23 @@ test('warnings', () => {
   expect(warn({ type: 'picture', ...inside, position: [2.5, 4] })[0]).toContain('hangs in the air')
   expect(warn({ type: 'picture', ...inside, position: [0.18, 4], rotation: 90 })[0]).toContain('hangs over the window')
   expect(warn({ type: 'cat', ...inside, position: [4.4, 3.9], lift: 0.45 }, house)).toEqual([])
+})
+
+test('over a roof terrace there is no ceiling, under a storey or a roof there is', () => {
+  const start = blankHouse('Test', { floor: 'Ground', room: 'Room' })
+  const terrace = { kind: 'room', id: 'terrace', rect: [10.2, 0, 15, 8], open: true }
+  const { house: high } = applyOps(start, [
+    { op: 'add', to: 'floors', item: { id: 'upper', height: 2.4 } },
+    { op: 'set', id: 'roof', eaves: 5.5 },
+    { op: 'add', to: 'upper', item: terrace },
+  ])
+  const lamp = { type: 'streetlamp', floor: 'upper', position: [13, 4] as [number, number] }
+  expect(warn(lamp, high)).toEqual([])
+  const storey = { ...high.floors[1]!, id: 'attic', rooms: [{ ...high.floors[1]!.rooms[0]!, id: 'a', open: false }] }
+  expect(warn(lamp, { ...high, floors: [...high.floors, storey] }).join()).toContain('the ceiling is at 2.4 m')
+  const roof = { ...high.roofs[0]!, id: 'low', type: 'flat' as const, pitch: 0, rect: [10.2, 0, 15, 8] as Rect }
+  const under = { ...high, roofs: [...high.roofs, { ...roof, eaves: 5 }] }
+  expect(warn(lamp, under).join()).toContain('the roof slope leaves only 2.1 m')
 })
 
 test('a pair is told once, with names', () => {
