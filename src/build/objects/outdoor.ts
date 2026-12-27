@@ -1,5 +1,6 @@
 /** Fences, garden furniture, vehicles and small buildings. */
 import * as THREE from 'three'
+import { restHeight } from '../../house/catalog.js'
 import { parseColor } from '../materials.js'
 import { blossom } from './garden.js'
 import {
@@ -200,7 +201,7 @@ export const OUTDOOR: Record<string, Builder> = {
 
   bench(k) {
     const { w, d, h, surface } = k
-    const seat = Math.min(0.44, h * 0.53)
+    const seat = restHeight('bench', h) - 0.028
     const iron = '#33383a'
     const frames = Math.max(2, Math.ceil(w / 1.7) + 1)
     for (const x of spread(frames, -w / 2 + 0.09, w / 2 - 0.09)) {
@@ -234,7 +235,7 @@ export const OUTDOOR: Record<string, Builder> = {
 
   gardentable(k) {
     const { w, d, h, surface } = k
-    const high = Math.min(0.74, h * 0.83)
+    const high = restHeight('gardentable', h)
     const [tw, td] = [w * 0.92, d * 0.42]
     const slats = Math.max(4, Math.round(td / 0.12))
     const each = td / slats
@@ -312,7 +313,13 @@ export const OUTDOOR: Record<string, Builder> = {
     }
     for (let i = 0; i < panels; i++) {
       const data: number[] = []
-      const quad = (a: V3, b: V3, c: V3, e: V3) => data.push(...a, ...b, ...c, ...a, ...c, ...e)
+      // From above, and a little further in from below: a fabric is drawn from one side.
+      const inner = ([x, y, z]: V3): V3 => [x * 0.996, y - 0.004, z * 0.996]
+      const quad = (a: V3, b: V3, c: V3, e: V3) => {
+        data.push(...a, ...b, ...c, ...a, ...c, ...e)
+        const [a2, b2, c2, e2] = [inner(a), inner(b), inner(c), inner(e)]
+        data.push(...a2, ...c2, ...b2, ...a2, ...e2, ...c2)
+      }
       const steps = [0, 0.33, 0.66, 1]
       for (let s = 0; s < 3; s++)
         quad(p(i, steps[s]!), p(i, steps[s + 1]!), p(i + 1, steps[s + 1]!), p(i + 1, steps[s]!))
@@ -501,12 +508,13 @@ export const OUTDOOR: Record<string, Builder> = {
       if (ice) k.ball(SNOW, [size * 0.8, h * 0.2, size * 0.65], [x * 0.985, h * 0.8, z * 0.985], { fine: 6 })
     }
     if (ice) {
-      // Skating tracks.
+      // Skating tracks, on the ice in a long pond, too.
+      const wide = Math.min(w, d * 1.45)
       for (const [r, x] of [
         [0.2, -0.1],
         [0.14, 0.16],
       ] as const)
-        k.ring('#ffffff', w * r, 0.004, [w * x, h * 0.42, 0], { rot: [Math.PI / 2, 0, 0] })
+        k.ring('#ffffff', wide * r, 0.004, [w * x, h * 0.42, 0], { rot: [Math.PI / 2, 0, 0] })
       return
     }
     for (const [x, z, r] of [

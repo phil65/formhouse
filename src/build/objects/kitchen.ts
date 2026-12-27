@@ -1,4 +1,5 @@
 /** Kitchen and bathroom. */
+import { restHeight, sinkOf, wallCupboards } from '../../house/catalog.js'
 import type { Surface } from '../../house/schema.js'
 import { type Builder, DARK, GLASS, gloss, type Kit, shade, type Skin, spread, STEEL, type V3 } from './kit.js'
 
@@ -86,8 +87,8 @@ const rounded = (w: number, d: number, r: number, turns = 6): [number, number][]
 export const KITCHEN: Record<string, Builder> = {
   kitchen(k) {
     const { w, d, h, surface, accent } = k
-    const wall = h > 1.5
-    const top = wall ? 0.92 : h
+    const wall = wallCupboards(h)
+    const top = restHeight('kitchen', h)
     const plate = 0.038
     const cabinet = top - plate
     const front = d / 2 - 0.045
@@ -98,8 +99,7 @@ export const KITCHEN: Record<string, Builder> = {
     k.box(surface, [w - 0.02, 0.2, 0.02], [0, cabinet - 0.2, front - 0.02])
     doors(k, surface, w - 0.01, cabinet - 0.11, [0, 0.105, front], { drawer: true })
     // The worktop around the sink.
-    const [sw, sd] = [Math.min(0.56, w * 0.4), Math.min(0.38, d * 0.62)]
-    const sx = w * 0.16
+    const { at: sx, width: sw, depth: sd } = sinkOf([w, d])
     const [left, right] = [sx - sw / 2, sx + sw / 2]
     const piece = (x0: number, x1: number, z0: number, z1: number) =>
       k.box(accent, [x1 - x0, plate, z1 - z0], [(x0 + x1) / 2, cabinet, (z0 + z1) / 2])
@@ -254,7 +254,7 @@ export const KITCHEN: Record<string, Builder> = {
   toilet(k) {
     const { w, d, h, surface } = k
     const white = gloss(surface)
-    const seat = Math.min(0.42, h * 0.54)
+    const seat = restHeight('toilet', h) - 0.036
     const tank = 0.17
     const front = d / 2
     const back = -d / 2

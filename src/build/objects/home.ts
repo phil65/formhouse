@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import { flightOf } from '../../house/stairs.js'
 import type { P2 } from '../../house/schema.js'
-import { blend, BRASS, type Builder, DARK, gloss, type Kit, leaf, shade, shine, spread, type V3 } from './kit.js'
+import { blend, BRASS, type Builder, DARK, gloss, grid, type Kit, leaf, shade, shine, spread, type V3 } from './kit.js'
 
 /** A flame standing on `at`: a bright drop in a warmer one. */
 export function flame(k: Kit, color: string, at: V3, height: number, power = k.power): void {
@@ -77,12 +77,13 @@ const plates = (k: Kit, inner: (x: number, r: number) => void): void => {
   for (let i = 0; i < count; i++) inner((i + 0.5) * wide - k.w / 2, Math.min(wide, k.h) / 2)
 }
 
-/** Logs with flames, `w` wide, standing on `at`. */
+/** Logs with flames unless it is off, `w` wide, standing on `at`. */
 function fire(k: Kit, w: number, h: number, at: V3): void {
   const [x, y, z] = at
   k.bar('#5a3b28', [x - w * 0.42, y + 0.045, z + 0.05], [x + w * 0.4, y + 0.045, z + 0.02], 0.04)
   k.bar('#6b4830', [x - w * 0.36, y + 0.045, z - 0.06], [x + w * 0.42, y + 0.045, z - 0.05], 0.038)
   k.bar('#4a3021', [x - w * 0.3, y + 0.11, z - 0.03], [x + w * 0.3, y + 0.12, z + 0.03], 0.036)
+  if (k.off) return
   for (const [dx, dz, size] of [
     [-0.24, 0, 0.62],
     [-0.08, 0.03, 1],
@@ -118,8 +119,7 @@ function fire(k: Kit, w: number, h: number, at: V3): void {
 
 /** Raised ceramic tiles on a wall that faces `turn`; bottom left corner at x, y of the local wall. */
 function tileWall(k: Kit, color: string, w: number, h: number, size: number, at: V3, turn: number): void {
-  const columns = Math.max(1, Math.round(w / size))
-  const rows = Math.max(1, Math.round(h / size))
+  const [columns, rows] = grid([w, h], [size, size], 2000)
   const [tw, th] = [w / columns, h / rows]
   const depth = 0.016
   const inset = 0.014
@@ -259,24 +259,20 @@ export const HOME: Record<string, Builder> = {
     )
     k.rod(surface, 0.012, 0.01, h - shade0 * 0.6, [0, 0.02, 0], { sides: 8 })
     const bottom = h - shade0
-    k.lathe(
-      shine(accent, k.power),
-      [
-        [r, bottom],
-        [r * 0.66, h - 0.004],
-      ],
-      [0, 0, 0],
-      { sides: 28 },
-    )
-    k.lathe(
-      shine('#fff3d6', k.power),
-      [
-        [0, bottom + 0.02],
-        [r * 0.94, bottom + 0.02],
-      ],
-      [0, 0, 0],
-      { sides: 20 },
-    )
+    // The shade is open at the top, and what shines is drawn from one side: each layer has another one inside or above.
+    const sheet: [number, number][] = [
+      [r, bottom],
+      [r * 0.66, h - 0.004],
+    ]
+    k.lathe(shine(accent, k.power), sheet, [0, 0, 0], { sides: 28 })
+    const inside = sheet.map(([x, y]): [number, number] => [x - 0.004, y]).toReversed()
+    k.lathe(shine(accent, k.power), inside, [0, 0, 0], { sides: 28 })
+    const disc: [number, number][] = [
+      [0, bottom + 0.02],
+      [r * 0.94, bottom + 0.02],
+    ]
+    k.lathe(shine('#fff3d6', k.power), disc, [0, 0, 0], { sides: 20 })
+    k.lathe(shine('#fff3d6', k.power), disc.toReversed(), [0, 0.004, 0], { sides: 20 })
     k.ring(surface, r * 0.66, 0.005, [0, h - 0.005, 0], { rot: [Math.PI / 2, 0, 0] })
     k.ring(surface, r - 0.002, 0.005, [0, bottom, 0], { rot: [Math.PI / 2, 0, 0] })
     k.light(accent, [0, bottom - 0.12, 0], 1.1, 5)

@@ -3,8 +3,13 @@ import * as THREE from 'three'
 import example from './house.json'
 import { MaterialLibrary } from '../src/build/materials'
 import { buildObject } from '../src/build/objects'
-import { CATALOG, objectSize } from '../src/house/catalog'
+import { partGeometry } from '../src/build/shapes'
+import { blankHouse } from '../src/house/blank'
+import { CATALOG, objectSize, partsSize } from '../src/house/catalog'
+import { applyOps } from '../src/house/edit'
+import { placementWarnings } from '../src/house/place'
 import { canMirror } from '../src/house/stairs'
+import { validateHouse } from '../src/house/validate'
 import type { House, HouseObject, Part, Scene } from '../src/house/schema'
 
 const lib = new MaterialLibrary()
@@ -86,6 +91,111 @@ test('hung things touch the wall behind them', () => {
   for (const type of types.filter((name) => CATALOG[name]!.stands === 'hung')) {
     const { box } = measure(buildObject(object(type), lib, scene('day', 'summer')))
     expect(Math.abs(box.min.z + CATALOG[type]!.size[1] / 2)).toBeLessThan(0.02)
+  }
+})
+
+test('what is put on a thing stands on it, however high its back is and wherever the kitchen has its sink', () => {
+  const empty = blankHouse('Cabin', { floor: 'Ground', room: 'Room' })
+  const items: [string, [number, number, number]][] = [
+    ...[0.5, 0.95, 1.25, 1.5].map((h): [string, [number, number, number]] => ['bed', [1.8, 2.1, h]]),
+    ...[0.7, 0.9, 1.15].map((h): [string, [number, number, number]] => ['chair', [0.45, 0.5, h]]),
+    ...[0.6, 0.8, 1.1].map((h): [string, [number, number, number]] => ['toilet', [0.38, 0.65, h]]),
+    ...[0.7, 0.85, 1.2].map((h): [string, [number, number, number]] => ['bench', [1.5, 0.6, h]]),
+    ...[1.4, 1.8, 2.4, 4].map((w): [string, [number, number, number]] => ['kitchen', [w, 0.62, 2.1]]),
+    ['kitchen', [2.4, 0.62, 2.4]],
+    ['kitchen', [2.4, 0.62, 0.92]],
+  ]
+  for (const [type, size] of items) {
+    for (const rotation of [0, 90]) {
+      const { house } = applyOps(empty, [
+        { op: 'add', to: 'objects', item: { id: 'base', type, floor: 'ground', position: [5, 4], rotation, size } },
+        { op: 'add', to: 'objects', item: { id: 'pot', type: 'plant', size: [0.2, 0.2, 0.3], place: { on: 'base' } } },
+      ])
+      const [on, thing] = house.objects as [HouseObject, HouseObject]
+      const root = buildObject(on, lib, house.scene)
+      root.position.set(on.position[0], 0, -on.position[1])
+      root.rotation.y = THREE.MathUtils.degToRad(rotation)
+      root.updateMatrixWorld(true)
+      // At its middle and, in a kitchen with a sink and cupboards around it, at its corners, too.
+      for (const [a, b] of type === 'kitchen' ? [0, 1, 2, 3, 4].map((i) => [i % 3, i >> 1]) : [[1, 1]]) {
+        const [x, y] = [thing.position[0] + (a! - 1) * 0.09, thing.position[1] + (b! - 1) * 0.09]
+        const ray = new THREE.Raycaster(new THREE.Vector3(x, 5, -y), new THREE.Vector3(0, -1, 0))
+        const top = ray.intersectObject(root)[0]!.point.y
+        const where = `${type} ${size.join(' x ')} turned by ${rotation}`
+        expect([where, Math.abs(thing.lift! - top) < 0.015 ? 'on top' : [thing.lift, top]]).toEqual([where, 'on top'])
+      }
+      expect(placementWarnings(house, ['pot', 'base'])).toEqual([])
+    }
+  }
+})
+
+test('the feet of a round table carry it, and one sees its column from outside', () => {
+  for (const size of [
+    [1.1, 1.1, 0.75],
+    [0.7, 0.7, 0.75],
+    [1.6, 1.2, 0.7],
+    [0.8, 0.8, 1.1],
+  ] as [number, number, number][]) {
+    const root = buildObject(object('roundtable', { size }), lib, base)
+    const mesh = root.children[0] as THREE.Mesh
+    mesh.material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })
+    const hits = (from: THREE.Vector3, way: THREE.Vector3) => new THREE.Raycaster(from, way).intersectObject(mesh)
+    const ahead = new THREE.Vector3(0, 0, -1)
+    expect(hits(new THREE.Vector3(0, size[2] / 2, 2), ahead)[0]!.face!.normal.z).toBeGreaterThan(0)
+    // Down through the end of a leg: it begins below the top of its foot, or there is a gap.
+    const far = (Math.min(size[0], size[1]) * 0.34 - 0.03) * Math.SQRT1_2
+    const heights = hits(new THREE.Vector3(far, size[2] / 2, far), new THREE.Vector3(0, -1, 0)).map((h) => h.point.y)
+    const [, legEnds = 1] = heights
+    expect([size, heights.length, legEnds < 0.05]).toEqual([size, 4, true])
+  }
+})
+
+test('nobody looks through a lampshade from above or a parasol from below', () => {
+  const seen = (type: string, more: Partial<HouseObject>, from: THREE.Vector3, to: THREE.Vector3) => {
+    const root = buildObject(object(type, more), lib, base)
+    const [hit] = new THREE.Raycaster(from, to.sub(from).normalize()).intersectObject(root)
+    return hit && Math.round(hit.point.y * 10) / 10
+  }
+  // The inside of the shade, and what shines in it.
+  for (const on of [true, false]) {
+    expect(seen('floorlamp', { on }, new THREE.Vector3(0, 2.2, 0.6), new THREE.Vector3(0, 1.5, -0.15))).toBe(1.5)
+    expect(seen('floorlamp', { on }, new THREE.Vector3(0.05, 3, 0), new THREE.Vector3(0.05, 0, 0))).toBe(1.3)
+  }
+  for (const surface of ['red', 'stripes', 'wicker'])
+    for (const x of [0.45, -0.45])
+      for (const z of [0.2, 0.45]) {
+        const to = new THREE.Vector3(x, 2.1, z)
+        expect(seen('parasol', { surface }, new THREE.Vector3(x * 1.3, 1.5, z * 1.8), to)).toBeGreaterThanOrEqual(1.9)
+      }
+})
+
+test('a fire that is off has no flames', () => {
+  const green = (on?: boolean) => {
+    let count = 0
+    buildObject(object('fireplace', { accent: '#00ff00', on }), lib, base).traverse((node) => {
+      if (!(node instanceof THREE.Mesh)) return
+      if ((node.material as THREE.Material).name.startsWith('@glow')) count++
+      const color = node.geometry.getAttribute('color')
+      for (let i = 0; color && i < color.count; i++)
+        if (color.getX(i) < 0.01 && color.getY(i) > 0.5 && color.getZ(i) < 0.01) count++
+    })
+    return count
+  }
+  expect(green()).toBeGreaterThan(0)
+  expect(green(true)).toBeGreaterThan(0)
+  expect(green(false)).toBe(0)
+})
+
+test('one skates on the ice of a pond, whatever shape it has', () => {
+  for (const size of [
+    [2.6, 1.8, 0.1],
+    [6, 2, 0.1],
+    [12, 2, 0.1],
+    [2, 6, 0.1],
+  ] as [number, number, number][]) {
+    const { box } = measure(buildObject(object('pond', { size }), lib, scene('day', 'winter')))
+    const summer = measure(buildObject(object('pond', { size }), lib, scene('day', 'summer'))).box
+    expect([size, box.max.z <= summer.max.z + 0.02, box.max.x <= summer.max.x + 0.02]).toEqual([size, true, true])
   }
 })
 
@@ -238,6 +348,107 @@ describe('custom objects', () => {
     expect(box({ size, top: 1.5 }).max.x).toBeCloseTo(0.225, 3)
   })
 
+  test('the faces of tubes and bodies look outwards, as those of a cylinder do', () => {
+    const volume = (part: Partial<Part>) => {
+      const geometry = partGeometry({ surface: 'wood', ...part } as Part)
+      const points = (geometry.index ? geometry.toNonIndexed() : geometry).getAttribute('position')
+      const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]
+      let sum = 0
+      for (let i = 0; i < points.count; i += 3) {
+        a.fromBufferAttribute(points, i)
+        b.fromBufferAttribute(points, i + 1)
+        sum += a.dot(b.cross(c.fromBufferAttribute(points, i + 2))) / 6
+      }
+      return sum
+    }
+    const upright: Part['path'] = [
+      [0, 0, 0],
+      [0, 0, 0.7],
+    ]
+    const leaning: Part['path'] = [
+      [0, 0, 0],
+      [0.2, 0, 0.3],
+      [0.1, 0.3, 0.7],
+    ]
+    const ring: Part['path'] = [
+      [-0.3, -0.3, 0],
+      [0.3, -0.3, 0],
+      [0.3, 0.3, 0],
+      [-0.3, 0.3, 0],
+    ]
+    const cylinder = volume({ shape: 'cylinder', size: [0.1, 0.1, 0.7] })
+    const tube = volume({ shape: 'tube', path: upright, thick: 0.1 })
+    expect(cylinder).toBeGreaterThan(0.005)
+    expect(tube / cylinder).toBeCloseTo(0.95, 1)
+    const section = [0.1, 0.1] as const
+    expect(
+      volume({
+        shape: 'body',
+        sections: [
+          [0, ...section],
+          [0.7, ...section],
+        ],
+      }),
+    ).toBeGreaterThan(0.005)
+    for (const more of [
+      { path: leaning, thick: 0.1 },
+      { path: leaning, thick: 0.1, sharp: true, top: 0.5 },
+      { path: leaning, thick: [0.1, 0.02] as [number, number] },
+      { path: ring, thick: 0.1, closed: true },
+      { path: ring.toReversed(), thick: 0.1, closed: true },
+    ])
+      expect(volume({ shape: 'tube', ...more })).toBeGreaterThan(0.0005)
+  })
+
+  test('a smooth board or tube counts as large as it is between its points, and still fits a given size', () => {
+    const corners: Part['outline'] = [
+      [-0.5, -0.4],
+      [0.5, -0.4],
+      [0.5, 0.4],
+      [-0.5, 0.4],
+    ]
+    const bent: Part['path'] = [
+      [-0.4, 0, 0],
+      [-0.35, 0.1, 0.8],
+      [0.35, 0.1, 0.8],
+      [0.4, 0, 0],
+    ]
+    const surface = 'red'
+    const pieces: Part[] = [
+      { shape: 'outline', flat: true, smooth: true, thick: 0.03, at: [0, 0, 0.7], outline: corners, surface },
+      { shape: 'outline', smooth: true, thick: 0.03, at: [0, 0, 0.5], outline: corners, rotate: 30, surface },
+      { shape: 'tube', closed: true, thick: 0.02, path: corners.map(([x, y]) => [x, y, 0.2]), surface },
+      { shape: 'tube', thick: 0.04, path: bent, surface },
+      { shape: 'tube', thick: 0.04, path: bent, sharp: true, surface },
+    ]
+    for (const [i, part] of pieces.entries()) {
+      const { min, max } = box(part)
+      const reach = [2 * Math.max(max.x, -min.x), 2 * Math.max(max.z, -min.z), max.y]
+      partsSize([part]).forEach((n, k) => expect([i, k, Math.abs(n - reach[k]!) < 0.006]).toEqual([i, k, true]))
+      const size: Part['size'] = [1, 0.5, 0.8]
+      const fitted = measure(buildObject(object('custom', { size, parts: [part] }), lib, base)).box
+      expect(fitted.max.x - fitted.min.x).toBeCloseTo(1, 1)
+    }
+    // Sharp corners are where they are said to be.
+    expect(partsSize([{ ...pieces[0]!, smooth: false }])).toEqual([1, 0.8, 0.73])
+    expect(partsSize([pieces[0]!])[0]).toBeGreaterThan(1.2)
+
+    // A house from before, whose round table now reaches into the wall, stays as valid as it was.
+    const empty = blankHouse('Cabin', { floor: 'Ground', room: 'Room' })
+    const table = {
+      id: 'table',
+      type: 'custom',
+      floor: 'ground',
+      position: [5, 7.42],
+      rotation: 0,
+      parts: [pieces[0]!],
+    }
+    const old: House = { ...empty, objects: [table as HouseObject] }
+    expect(validateHouse(old)).toEqual([])
+    expect(placementWarnings(old, ['table'])[0]).toContain('partly inside the wall')
+    expect(applyOps(old, [{ op: 'set', id: 'table', name: 'Table' }]).house.objects[0]!.position).toEqual([5, 7.42])
+  })
+
   test('tilts around the plan axes', () => {
     // Around x by 90 degrees: what was up now points to -y (the front, three's +z).
     const { min, max } = box({ rotate: [90, 0, 0] })
@@ -267,6 +478,26 @@ test('an unknown type is a plain box of its size', () => {
       .toArray()
       .map((v) => Math.round(v * 100) / 100),
   ).toEqual([1, 3, 2])
+})
+
+test('a size in centimetres gives larger books, drawers and tiles, not millions of them', () => {
+  const count = (type: string, size: [number, number, number]) => {
+    let triangles = 0
+    buildObject(object(type, { size }), lib, scene('day', 'summer')).traverse((child) => {
+      if (child instanceof THREE.Mesh) triangles += child.geometry.getAttribute('position').count / 3
+    })
+    return triangles
+  }
+  for (const type of ['shelf', 'dresser', 'tiledstove']) {
+    for (const size of [
+      [90, 30, 90],
+      [100, 0.3, 2],
+    ] as [number, number, number][])
+      expect([type, size, count(type, size) < 260_000]).toEqual([type, size, true])
+  }
+  // A whole wall of them still has as many as it needs.
+  expect(count('shelf', [12, 0.4, 4])).toBeGreaterThan(count('shelf', [6, 0.4, 4]) * 1.8)
+  expect(count('dresser', [12, 0.4, 4])).toBeGreaterThan(count('dresser', [6, 0.4, 4]) * 1.8)
 })
 
 test('a large flower bed stays bounded in geometry', () => {
