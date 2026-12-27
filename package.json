@@ -12,7 +12,7 @@
     "url": "https://github.com/phil65/formhouse/issues"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=24"
   },
   "type": "module",
   "sideEffects": false,

@@ -46,3 +46,8 @@ test('what builds a house needs no page to load: only three.js', () => {
   expect(foreign('./three').filter((path) => !/^three(\/|$)/.test(path))).toEqual([])
   expect([...loadedBy(sourceOf('./three'))].filter((path) => path.includes('/src/view/'))).toEqual([])
 })
+
+test('no older Node is promised than the programs of an agent run in', () => {
+  const needs = JSON.parse(readFileSync(resolve(root, 'node_modules/psychoscript/package.json'), 'utf8')).engines.node
+  expect(pkg.engines.node).toBe(needs)
+})
