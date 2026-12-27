@@ -377,7 +377,7 @@ export const CHRISTMAS: Record<string, Builder> = {
 
   reindeer(k) {
     const { w, d, h, surface, accent } = k
-    const wire = parseColor(surface) ? blend(surface, '#8a8478', 0.35) : surface
+    const wire = parseColor(surface) && !k.isPhoto(surface) ? blend(surface, '#8a8478', 0.35) : surface
     const lights: V3[] = []
     // Wire lines with bulbs along them.
     const line = (points: V3[], closed = false, gap = h * 0.037) => {

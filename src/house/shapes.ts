@@ -112,6 +112,20 @@ const settings = (fields: JsonSchema): JsonSchema => ({
   properties: fields,
   required: Object.keys(fields),
 })
+/** Lists in lists: deeper than this nothing is that a program made, and a few thousand can't even be written down. */
+const DEEPEST_VALUE = 500
+function isTooDeep(value: unknown): boolean {
+  let level = new Set([value])
+  for (let depth = 0; level.size; depth++) {
+    if (depth > DEEPEST_VALUE) return true
+    const within = [...level].flatMap((one) =>
+      typeof one === 'object' && one ? (Object.values(one) as unknown[]) : [],
+    )
+    level = new Set(within.filter((one) => typeof one === 'object' && one !== null))
+  }
+  return false
+}
+/** What else is wrong in it is a warning of `recipeFaults`: files have always opened with it. */
 const recipe = test(
   settings({
     steps: { type: 'array', items: { type: 'string' } },
@@ -125,7 +139,9 @@ const recipe = test(
     Array.isArray(v.controls) &&
     v.controls.every((control) => isRecord(control) && typeof control.name === 'string') &&
     isRecord(v.values)
-      ? undefined
+      ? isTooDeep(v)
+        ? `at most ${DEEPEST_VALUE} lists in each other`
+        : undefined
       : 'the programs of a designed piece',
 )
 /** Of a small object that has no shape of its own: all its fields, and which of them it needs. */

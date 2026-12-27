@@ -13,6 +13,7 @@ import { Furniture, type Piece, pieceOf } from '../src/house/furniture'
 import { patternImage } from '../src/house/pattern'
 import type { House, HouseObject, Part } from '../src/house/schema'
 import { HouseStore } from '../src/house/store'
+import { checkHouse } from '../src/house/check'
 import { validateHouse } from '../src/house/validate'
 import { bench, designProblems, forBench, layOnBench, named, onBench, rebuilt } from '../src/house/workshop'
 import { Memory } from './memory'
@@ -494,6 +495,41 @@ const made = (...codes: string[]) => ({
     controls: [{ name: 'Width', kind: 'number', value: 1 }],
   } as any,
 })
+
+test('a recipe that is damaged opens, is told about, and its slider throws nothing', async () => {
+  const house = (recipe: any): House => ({
+    ...bench(),
+    objects: [{ id: 'chest', type: 'custom', position: [0, 0], rotation: 0, parts: made().parts, recipe }],
+  })
+  const about = (recipe: any) =>
+    checkHouse(house(recipe)).flatMap(({ message, path }) =>
+      message.includes('recipe') ? [[path.slice(3).join('.'), message.split('nothing: ')[1]]] : [],
+    )
+  const { recipe } = made('')
+  const old = [recipe, { ...recipe, base: undefined }, { ...recipe, base: null }, { ...recipe, base: made().parts }]
+  for (const fine of old) expect(about(fine)).toEqual([])
+  const options = { name: 'Look', kind: 'choice', value: 'a', options: [1] }
+  for (const [part, path, text] of [
+    [{ base: 'x' }, 'base', 'base must be the parts it began with'],
+    [{ base: [null, ...made().parts] }, 'base', 'part 1'],
+    [{ base: [{ shape: 'box', name: 7 }] }, 'base', 'name must be a text'],
+    [{ values: { Width: [[]], Look: 'a' } }, 'values.Width', '"Width" must be a number, a text'],
+    [{ controls: [{ name: 'Width' }] }, '', 'control "Width": kind must be'],
+    [{ controls: [{ name: 'Width', kind: 'number', value: null }] }, 'value', 'value must be'],
+    [{ controls: [options] }, 'options', 'options must be a list of texts'],
+  ] as const) {
+    const damaged = { ...recipe, ...part }
+    expect(validateHouse(house(damaged)), text).toEqual([])
+    expect(about(damaged), text).toEqual([[expect.stringContaining(path), expect.stringContaining(text)]])
+    const [object] = new HouseStore({ original: house(damaged) }).house.objects
+    const other = await adjusted(object!, { Width: 2 }, undefined)
+    expect(other!.parts.at(-1)!.size, text).toEqual([2, 1, 1])
+    expect(await adjusted({ ...object!, recipe: { ...damaged, steps: [] } }, {}, undefined), text).toEqual(
+      text === 'part 1' ? expect.anything() : undefined,
+    )
+  }
+})
+
 const LONG = '("a".repeat(40) + "b")'
 /** Harmless until it meets a text: only the check right before can stop it. */
 const LATE = `/${'.*'.repeat(12)}c/`

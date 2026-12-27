@@ -3,7 +3,7 @@ import { CATALOG } from './catalog.js'
 import { isPattern, patternProblem } from './pattern.js'
 import { closest, entries } from './find.js'
 import { canMirror } from './stairs.js'
-import { CSS_COLORS, FINISHES, SURFACE_FIELDS, TEXTURES } from './surface.js'
+import { CSS_COLORS, cssColor, FINISHES, SURFACE_FIELDS, TEXTURES } from './surface.js'
 import { area, wallLength } from './plan.js'
 import type { Fault } from './problem.js'
 import { isOutlet, isPlug } from './lines.js'
@@ -336,6 +336,36 @@ function checkRelations(house: House, say: Say) {
   }
 }
 
+const isSetting = (value: unknown) => ['number', 'string', 'boolean'].includes(typeof value)
+
+/** What is damaged in the recipes of designed pieces. They look right, but don't change as they should. */
+export function recipeFaults(house: House): Fault[] {
+  const out: Fault[] = []
+  for (const { id, recipe } of house.objects) {
+    if (!recipe) continue
+    const say = (message: string, item: unknown, key: string) =>
+      out.push({ message: `${id}: the recipe is damaged, its settings may do nothing: ${message}`, item, key })
+    const base: unknown = recipe.base ?? []
+    const [wrong] = Array.isArray(base) && !base.length ? [] : validateObject({ type: 'custom', parts: base })
+    if (wrong) say(`base must be the parts it began with; ${wrong}`, recipe, 'base')
+    for (const control of recipe.controls) {
+      const { name, kind, value, options } = control
+      const what = `control "${name}"`
+      if (!['number', 'choice', 'color', 'switch'].includes(kind))
+        say(`${what}: kind must be "number", "choice", "color" or "switch", got ${show(kind)}`, control, 'kind')
+      else if (!isSetting(value))
+        say(`${what}: value must be a number, a text or true or false, got ${show(value)}`, control, 'value')
+      else if (kind === 'choice' && !(Array.isArray(options) && options.every((one) => typeof one === 'string')))
+        say(`${what}: options must be a list of texts, got ${show(options)}`, control, 'options')
+    }
+    for (const [name, value] of Object.entries(recipe.values)) {
+      if (!isSetting(value))
+        say(`values: "${name}" must be a number, a text or true or false, got ${show(value)}`, recipe.values, name)
+    }
+  }
+  return out
+}
+
 export function openingsOverlap(a: Opening, b: Opening): boolean {
   return (
     Math.abs(a.at - b.at) < (a.width + b.width) / 2 - 0.001 &&
@@ -363,10 +393,16 @@ export function surfaceFaults(house: House, known: Iterable<string>, ids?: Itera
     const value = (item as Record<string, unknown>)[key]
     if (typeof value !== 'string' || !value) return
 
-    if (value.startsWith('#') || value.includes('(')) return
+    if (value.startsWith('#')) return
     const [name = '', tint] = value.split(':')
-    const isColor = tint === undefined && CSS_COLORS.has(name.toLowerCase())
-    if (!isColor && !names.has(name)) {
+    const written = name.includes('(') ? value : tint
+    if (written?.includes('(') && !cssColor(written))
+      say(`${id}: "${written}" is no color that can be drawn; write it as "#rrggbb"`, item, key)
+    if (name.includes('(')) return
+    const isColor = CSS_COLORS.has(name.toLowerCase())
+    if (isColor && tint && !names.has(name)) {
+      say(`${id}: "${name}" is a color, and only materials take another one behind ":"; write "${tint}"`, item, key)
+    } else if (!isColor && !names.has(name)) {
       const near = closest(name, [...names, ...CSS_COLORS])
       const hint = near.length ? near.join(', ') : [...names].join(', ')
       say(`${id}: there is no material or color "${name}"; try ${hint}`, item, key)
@@ -375,12 +411,18 @@ export function surfaceFaults(house: House, known: Iterable<string>, ids?: Itera
     }
   }
   for (const { kind, id, item } of entries(house)) {
-    if (kind === 'house' || kind === 'floor' || (only && !only.has(id))) continue
+    if (kind === 'floor' || (only && !only.has(id))) continue
+    if (kind === 'house') {
+      if (item.building) check('building', item.building, 'surface')
+      continue
+    }
     for (const field of SURFACE_FIELDS) {
       if (field === 'floor' && kind !== 'room') continue
       check(id, item, field)
     }
-    if (kind === 'object') for (const part of item.parts ?? []) check(id, part, 'surface')
+    if (kind === 'object') {
+      for (const part of item.parts ?? []) for (const field of ['surface', 'accent']) check(id, part, field)
+    }
   }
   return [...out.values()]
 }

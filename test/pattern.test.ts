@@ -8,12 +8,17 @@ import {
   patternImage,
   patternProblem,
   patternsOf,
+  svgColors,
   svgOf,
   svgProblem,
   tileOf,
 } from '../src/house/pattern'
 import type { House, PhotoMaterial } from '../src/house/schema'
 import { HouseStore } from '../src/house/store'
+import { checkHouse } from '../src/house/check'
+import { packHouse, unpackHouse } from '../src/house/parcel'
+import { validateHouse } from '../src/house/validate'
+import { testHouse } from './house'
 
 const TILE =
   '<svg viewBox="0 0 40 40"><rect width="40" height="40" fill="#f3ead8"/><circle cx="20" cy="20" r="6" fill="#4a6fa5"/></svg>'
@@ -198,6 +203,60 @@ test('a photo of the house goes along with a piece, too', async () => {
   // Nothing that would be loaded from elsewhere
   for (const image of ['https://example.org/a.png', '//example.org/photos/a.png', 'data:text/html;base64,AAAA'])
     expect(bringPatterns(plain, { x: { image, size: [1, 1] } }, { surface: 'x' }).house.materials).toEqual({})
+})
+
+test('what loads or runs something is found however it is written, but a house that has it opens', () => {
+  const box = (inside: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9">${inside}</svg>`
+  const bad = [
+    ['<rect style="fill:\\75rl(http://example.org/x.svg#a)"/>', 'url()'],
+    ['<rect style="fill:\\000075 r\\l(http://example.org/x.svg#a)"/>', 'url()'],
+    ['<rect fill="u&#114;l(http://example.org/x.svg#a)"/>', 'url()'],
+    ['<rect fill="&#x0075;rl&lpar;http://example.org/x.svg#a)"/>', 'url()'],
+    ['<rect style="/*url(#*/fill:url(http://example.org/x.svg#a)"/>', 'url()'],
+    ['<rect style="fill:url(http://example.org/x.svg#a"/>', 'url()'],
+    ['<style>@\\69mport "http://example.org/a.css";</style>', '@import'],
+    ['<style>&#64;import "http://example.org/a.css";</style>', '@import'],
+    [`<rect style="mask-image:image-set('http://example.org/a.png' 1x)"/>`, 'image-set()'],
+    ['<s:script xmlns:s="http://www.w3.org/2000/svg">alert(1)</s:script>', 'no <s:script>'],
+    ['<h:iframe xmlns:h="http://www.w3.org/1999/xhtml" />', 'no <h:iframe>'],
+  ] as const
+  for (const [inside, word] of bad) {
+    expect(svgProblem(box(inside)), inside).toContain(word)
+    const image = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(box(inside))}`
+    const house = { ...testHouse('en'), materials: { odd: { image, size: [1, 1] as [number, number] } } }
+    expect(validateHouse(house), inside).toEqual([])
+    expect(unpackHouse(packHouse({ name: 'x', house, original: house })).house).toEqual(house)
+    const about = checkHouse(house).filter(({ path }) => path[0] === 'materials')
+    expect(about, inside).toMatchObject([{ severity: 'warning', path: ['materials', 'odd', 'image'] }])
+    expect(about[0]!.message).toContain(word)
+  }
+  // Drawing programs write all of this.
+  for (const fine of [
+    '<style>.\\31 0,.a\\.b{fill:url(#g);marker:url(\'#m\')} text{font-family:"\\201C Arial"}</style>',
+    '<rect style="fill:url(&quot;#g&quot;);stroke:url( &quot;#s&quot; )" sodipodi:docname="C:\\art\\75.svg"/>',
+    '<text>&lt;script&gt; &#38; &amp;#117; C:\\Users\\rl</text><metadata><rdf:object xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"/></metadata>',
+    '<style><![CDATA[@media screen{.a{fill:red}} @font-face{src:local("Arial")}]]></style>',
+  ])
+    expect(patternProblem(patternImage(box(fine))), fine).toBeUndefined()
+})
+
+test('no pattern a file may have takes long to check', () => {
+  const box = (inside: string, attributes = 'viewBox="0 0 9 9"') => `<svg ${attributes}>${inside}</svg>`
+  const long = (text: string, length = 99_000) => text.repeat(length / text.length)
+  const start = performance.now()
+  for (const svg of [box(`url(${long(' ')}`), box(long('url('))]) {
+    expect(svgProblem(svg)).toContain('url()')
+    // Houses could always have it.
+    expect(patternProblem(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`)).toBeUndefined()
+  }
+  for (const text of ['&#0', '&#', '\\75 ', '\\', 'xmlns:', '<a:', 'image-set'])
+    expect(svgProblem(box(long(text)))).toBeUndefined()
+  expect(svgProblem(box(`url(${long(' ')}#a) url(${long(' ', 900)}x)`))).toContain('url()')
+  expect(svgProblem(long('<!DOCTYPE ', 1_900_000), 2_000_000)).toContain('one <svg>')
+  for (const width of [long('1'), `1${long(' ')}`, long('1', 45_000) + long(' ', 45_000)])
+    expect(svgProblem(box('', `width="${width}!" height="1"`))).toContain('needs a viewBox')
+  expect(svgColors(`${box(long('<a'))}<!--`)).toEqual([])
+  expect(performance.now() - start).toBeLessThan(1000)
 })
 
 describe('as drawing programs write them', () => {

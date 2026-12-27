@@ -316,6 +316,11 @@ export class MaterialLibrary implements Materials {
     return material
   }
 
+  /** Whether a surface is a photo or a pattern of the house, which may be called like a color. */
+  isPhoto(surface: Surface): boolean {
+    return this.#photos.has(splitSurface(surface).name)
+  }
+
   /** Window glass; `lit`: a warm light behind it. */
   glass(lit: boolean): THREE.Material {
     return this.#cached(lit ? '@glass-lit' : '@glass', () => {

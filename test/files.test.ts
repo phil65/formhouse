@@ -72,6 +72,13 @@ describe('files a house names', () => {
     ])
   })
 
+  test('a photo that only the building around a flat shows has the house as its user', () => {
+    const house = signed()
+    house.materials.facade = { image: 'photos/facade.jpg', size: [2, 2] }
+    house.building = { storey: 0, storeys: 3, surface: 'facade' }
+    expect(filesOf(house).at(-1)!.uses[0]!.ids).toEqual(['house'])
+  })
+
   test('are read by the host; what is wrong points to the material, and the house stays as it was', async () => {
     const house = signed()
     const before = JSON.stringify(house)

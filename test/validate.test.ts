@@ -1,7 +1,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- the houses here are broken on purpose */
 import { expect, test } from 'bun:test'
 import example from './house.json'
+import { checkHouse } from '../src/house/check'
 import type { House } from '../src/house/schema'
+import { HouseStore } from '../src/house/store'
 import { surfaceWarnings, validateHouse } from '../src/house/validate'
 
 const house = () => structuredClone(example) as unknown as House
@@ -95,6 +97,67 @@ test('unknown materials are a warning', () => {
   expect(surfaceWarnings(h, known, ['living'])[0]).toContain('no material or color "parket"; try parquet')
   h.materials.velvett = { image: 'x.jpg', size: [1, 1] }
   expect(surfaceWarnings(h, known, ['sofa'])).toEqual([])
+})
+
+test('a color in a notation that is not drawn is a warning, not an error', () => {
+  const warnings = (surface: string) => {
+    const h = house()
+    h.objects[0]!.surface = surface
+    expect(validateHouse(h)).toEqual([])
+    return surfaceWarnings(h, ['brick', 'grass'], ['sofa'])
+  }
+  for (const fine of ['#f00', 'hsl(0deg 100% 50%)', 'rgb(1.5 2 3 / 50%)', 'brick:rgb(1, 2, 3)'])
+    expect(warnings(fine)).toEqual([])
+  for (const color of ['oklch(0.63 0.26 29)', 'hwb(0 0% 0%)', 'color(srgb 1 0 0)', 'rgb(a, b, c)']) {
+    const text = `sofa: "${color}" is no color that can be drawn; write it as "#rrggbb"`
+    expect([warnings(color), warnings(`brick:${color}`)]).toEqual([[text], [text]])
+  }
+})
+
+test('also that of the building, of the accent of a part and of a color with a tint', () => {
+  const h = house()
+  const warnings = () => checkHouse(h).filter(({ message }) => /material|color/.test(message))
+  h.building = { storey: 0, storeys: 3, surface: 'plastr' }
+  h.objects[0] = {
+    ...h.objects[0]!,
+    type: 'custom',
+    parts: [{ shape: 'piece', piece: 'chair', accent: 'velvett' }],
+  }
+  h.objects[1]!.surface = 'tomato:#ff0000'
+  expect(warnings()).toMatchObject([
+    {
+      message: expect.stringContaining('building: there is no material or color "plastr"'),
+      path: ['building', 'surface'],
+    },
+    { message: expect.stringContaining('try velvet'), path: ['objects', 0, 'parts', 0, 'accent'] },
+    { message: expect.stringContaining('"tomato" is a color'), path: ['objects', 1, 'surface'] },
+  ])
+  expect(warnings()[2]!.message).toEndWith('write "#ff0000"')
+  h.building.surface = 'plaster:tomato'
+  h.objects[0]!.parts![0]!.accent = 'multi'
+  h.materials.tomato = { image: 'x.jpg', size: [1, 1] }
+  expect(warnings()).toEqual([])
+})
+
+test('a value too deep for any store is refused, one that is held is not', () => {
+  const nested = (depth: number) => JSON.parse('['.repeat(depth) + ']'.repeat(depth))
+  const made = (values: unknown) => {
+    const h = house()
+    const parts = [{ shape: 'box', size: [1, 1, 1], surface: 'red' }]
+    Object.assign(h.objects[0]!, { type: 'custom', parts, recipe: { steps: [], controls: [], values } })
+    return h
+  }
+  const held = made({ a: nested(400) })
+  expect(validateHouse(held)).toEqual([])
+  expect(new HouseStore({ original: held }).house).toEqual(held)
+  const circle: Record<string, unknown> = {}
+  circle.all = Array.from({ length: 20 }, () => circle)
+  for (const values of [{ a: nested(8000) }, { a: nested(8000), b: nested(8000) }, circle]) {
+    expect(validateHouse(made(values))).toEqual([
+      expect.stringContaining('recipe must be at most 500 lists in each other'),
+    ])
+    expect(checkHouse(made(values))).toMatchObject([{ severity: 'error', path: ['objects', 0, 'recipe'] }])
+  }
 })
 
 test('whatever it is given, it answers and never throws', () => {

@@ -1,12 +1,13 @@
 /** Everything the library can say about a house file at once. */
 import { type Files, fileFaults } from './files.js'
 import { entries } from './find.js'
+import { disguisedIn } from './pattern.js'
 import { placementFaults } from './place.js'
 import { type Fault, type Problem, problemsIn, unshared } from './problem.js'
 import type { House } from './schema.js'
 import { hoursOf, timeOf } from './sun.js'
 import { MATERIAL_NAMES } from './surface.js'
-import { houseFaults, surfaceFaults } from './validate.js'
+import { houseFaults, recipeFaults, surfaceFaults } from './validate.js'
 
 export interface CheckOptions {
   /** The materials there are besides the house's own; default those of `formhouse/three`. */
@@ -32,6 +33,8 @@ export function checkHouse(
     ...placementFaults(house, ids),
     ...surfaceFaults(house, materials),
     ...lightFaults(house),
+    ...patternFaults(house),
+    ...recipeFaults(house),
     ...(files ? fileFaults(house, files) : []),
   ]
   return problemsIn(house, warnings, 'warning')
@@ -51,3 +54,11 @@ function lightFaults({ scene }: House): Fault[] {
     },
   ]
 }
+
+/** Patterns that this library only draws as pictures, but that load or run something in a page that takes in the SVG. */
+const patternFaults = ({ materials }: House): Fault[] =>
+  Object.entries(materials).flatMap(([name, item]) => {
+    const problem = disguisedIn(item.image)
+    if (!problem) return []
+    return [{ message: `material "${name}": ${problem}; it still shows, but draw it without that`, item, key: 'image' }]
+  })

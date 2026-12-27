@@ -6,6 +6,7 @@ import { closest } from '../house/find.js'
 import type { Furniture } from '../house/furniture.js'
 import { readObject } from '../house/keep.js'
 import type { Control, HouseObject, Part, Recipe } from '../house/schema.js'
+import { validateObject } from '../house/validate.js'
 import { bench, designProblems, forBench, named, PIECE } from '../house/workshop.js'
 import { type Bag, fail, isBag, ProgramError, runProgram, TIMEOUT } from './program.js'
 
@@ -288,8 +289,15 @@ export function runStep(draft: Draft, code: string, furniture: Own, hooks: Hooks
   return runProgram(code, globals, { foreign: true, ...(hooks.timeout !== undefined && { timeout: hooks.timeout }) })
 }
 
+/** The parts a piece began with, without what is none in a damaged file. */
+function partsOf({ base }: Pick<Recipe, 'base'>): Part[] {
+  const isPiece = (parts: Part[]) => !validateObject({ type: 'custom', parts }).length
+  if (!Array.isArray(base)) return []
+  return isPiece(base) ? base : base.filter((part) => isPiece([part]))
+}
+
 export const newDraft = (recipe: Pick<Recipe, 'base' | 'values'>): Draft => ({
-  parts: structuredClone(named(recipe.base ?? [])),
+  parts: structuredClone(named(partsOf(recipe))),
   controls: [],
   values: { ...recipe.values },
   cleared: false,

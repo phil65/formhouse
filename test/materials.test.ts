@@ -2,6 +2,7 @@ import { describe, expect, spyOn, test } from 'bun:test'
 import * as THREE from 'three'
 import example from './house.json'
 import { GLOSS, MaterialLibrary, PAINT, parseColor, surfaceColor } from '../src/build/materials'
+import { buildObject } from '../src/build/objects'
 import { Kit } from '../src/build/objects/kit'
 import { paint, RECIPES } from '../src/build/textures'
 import type { House, PhotoMaterial } from '../src/house/schema'
@@ -94,6 +95,32 @@ describe('surfaces', () => {
     })
   })
 
+  test('a pattern called like a color is a pattern on furniture, too', () => {
+    const flowers: PhotoMaterial = { image: 'flowers.png', size: [0.2, 0.2] }
+    const house = withPhotos({ lavender: flowers, 'lavender-2': flowers })
+    const lib = new MaterialLibrary(house)
+    // Without a page no picture loads.
+    for (const name of Object.keys(house.materials)) standard(lib.get(name)).map = new THREE.Texture()
+    const used = (type: string, surface: string) => {
+      const object = { id: 'a', type, position: [0, 0] as [number, number], rotation: 0, surface }
+      const meshes = buildObject(object, lib, house.scene).children as THREE.Mesh<
+        THREE.BufferGeometry,
+        THREE.Material
+      >[]
+      return Object.fromEntries(
+        meshes.map(({ geometry, material }) => [
+          material.name.replace(surface, 'it'),
+          [geometry.getAttribute('position').count, geometry.hasAttribute('uv')],
+        ]),
+      )
+    }
+    for (const type of ['sofa', 'curtains', 'reindeer', 'car']) {
+      expect(used(type, 'lavender').it, type).toEqual([expect.any(Number), true])
+      expect(used(type, 'lavender'), type).toEqual(used(type, 'lavender-2'))
+    }
+    expect(Object.keys(used('sofa', 'olive'))).toEqual([PAINT])
+  })
+
   test('unknown names are grey, with one warning', () => {
     const warn = spyOn(console, 'warn').mockImplementation(() => {})
     const lib = new MaterialLibrary()
@@ -128,7 +155,15 @@ test('colors in all CSS notations, nothing else', () => {
   expect(parseColor('Tomato')?.getHexString()).toBe('ff6347')
   expect(parseColor('rgb(255 0 0)')?.getHexString()).toBe('ff0000')
   expect(parseColor('hsl(120, 100%, 50%)')?.getHexString()).toBe('00ff00')
-  for (const text of ['brick', '#12', 'constructor', '']) expect(parseColor(text)).toBeUndefined()
+  for (const [text, hex] of [
+    ['hsl(-30deg 100% 50%)', 'ff0080'],
+    ['hsl(120 100 50)', '00ff00'],
+    ['rgb(127.5 0 -3)', '800000'],
+    ['rgb(50% 100% 0 / 20%)', '80ff00'],
+  ] as const)
+    expect(parseColor(text)?.getHexString(), text).toBe(hex)
+  for (const text of ['brick', '#12', 'constructor', '', 'rgb(1..2 0 0)', 'hsl(1turn 5% 5%)', 'oklch(0.6 0.2 29)'])
+    expect(parseColor(text), text).toBeUndefined()
   // The names are known without three.js, too.
   expect([...CSS_COLORS].sort()).toEqual(Object.keys(THREE.Color.NAMES).sort())
   expect(cssColor('RGB(255 0 0)')).toBe('rgb(255,0,0)')

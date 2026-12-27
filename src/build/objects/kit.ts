@@ -329,6 +329,11 @@ export class Kit {
     return this.#lib.get(surface)
   }
 
+  /** Whether a surface is a photo or a pattern of the house, which may be called like a color. */
+  isPhoto(surface: Surface): boolean {
+    return this.#lib.isPhoto?.(surface) ?? false
+  }
+
   #material(skin: Skin): {
     material: THREE.Material
     kind: Kind
@@ -343,7 +348,7 @@ export class Kit {
       }
     }
     const surface = typeof skin === 'string' ? skin : skin.gloss
-    const color = plainColor(surface)
+    const color = this.isPhoto(surface) ? undefined : plainColor(surface)
     if (color) return { material: this.#lib.get(typeof skin === 'string' ? PAINT : GLOSS), kind: 'paint', color }
     const material = this.#lib.get(surface)
     if (material.transparent) return { material, kind: 'glass' }
