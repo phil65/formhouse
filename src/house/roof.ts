@@ -98,25 +98,41 @@ function clip(polygon: P2[], inside: (p: P2) => number): P2[] {
   return out
 }
 
-/** How far a skylight or solar panel sticks out over a ridge/hip or past the roof edge (metres). */
-export function roofItemOverhang(roof: Roof, item: RoofItem): { ridge: number; edge: number } {
-  const planes = roofPlanes(roof)
+/** What a thing on a roof covers, seen from above: a chimney stands upright, the others lie on the slope. */
+export function roofItemBounds(roof: Roof, item: RoofItem): Rect {
   const [x, y] = item.position
-  const plane = planes.reduce((a, b) => (planeHeight(b, x, y) < planeHeight(a, x, y) ? b : a))
+  if (item.type === 'chimney') {
+    const [w, d] = item.size
+    return [x - w / 2, y - d / 2, x + w / 2, y + d / 2]
+  }
+  const corners = itemCorners(item, planeUnder(roof, item.position))
+  const [xs, ys] = [corners.map((p) => p[0]), corners.map((p) => p[1])]
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
+}
+
+/** The slope at a point. */
+const planeUnder = (roof: Roof, [x, y]: P2): RoofPlane =>
+  roofPlanes(roof).reduce((a, b) => (planeHeight(b, x, y) < planeHeight(a, x, y) ? b : a))
+
+function itemCorners({ position: [x, y], size }: RoofItem, plane: RoofPlane): P2[] {
   const steep = Math.hypot(plane.gx, plane.gy)
   const up: P2 = steep < 1e-9 ? [0, 1] : [plane.gx / steep, plane.gy / steep]
   const side: P2 = [up[1], -up[0]]
-  const [half, rise] = [item.size[0] / 2, item.size[1] / 2 / Math.hypot(1, steep)]
+  const [half, rise] = [size[0] / 2, size[1] / 2 / Math.hypot(1, steep)]
+  return [-1, 1].flatMap((a) =>
+    [-1, 1].map((b): P2 => [x + a * side[0] * half + b * up[0] * rise, y + a * side[1] * half + b * up[1] * rise]),
+  )
+}
+
+/** How far a skylight or solar panel sticks out over a ridge/hip or past the roof edge (metres). */
+export function roofItemOverhang(roof: Roof, item: RoofItem): { ridge: number; edge: number } {
+  const plane = planeUnder(roof, item.position)
   const [w, s, e, n] = roofFootprint(roof)
   let ridge = 0
   let edge = 0
-  for (const a of [-1, 1]) {
-    for (const b of [-1, 1]) {
-      const cx = x + a * side[0] * half + b * up[0] * rise
-      const cy = y + a * side[1] * half + b * up[1] * rise
-      ridge = Math.max(ridge, planeHeight(plane, cx, cy) - roofHeight(roof, cx, cy))
-      edge = Math.max(edge, w - cx, cx - e, s - cy, cy - n)
-    }
+  for (const [cx, cy] of itemCorners(item, plane)) {
+    ridge = Math.max(ridge, planeHeight(plane, cx, cy) - roofHeight(roof, cx, cy))
+    edge = Math.max(edge, w - cx, cx - e, s - cy, cy - n)
   }
   return { ridge, edge }
 }

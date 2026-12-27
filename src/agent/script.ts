@@ -26,6 +26,7 @@ import {
   type Side,
   type View,
 } from '../house/schema.js'
+import { roofItemBounds } from '../house/roof.js'
 import { stairsToNowhere } from '../house/stairs.js'
 import type { HouseStore } from '../house/store.js'
 import { underlaySize } from '../house/underlay.js'
@@ -64,6 +65,8 @@ const edges = ([west, south, east, north]: Rect) => ({
   east: round(east),
   north: round(north),
 })
+
+const middle = ([west, south, east, north]: Rect) => ({ x: round((west + east) / 2), y: round((south + north) / 2) })
 
 function objectBounds(object: HouseObject): Rect {
   const [w, d] = objectSize(object)
@@ -113,8 +116,7 @@ export function thing(house: House, found: Found): Bag {
         kind,
         surface: item.floor,
         floor: floor.id,
-        x: round((box[0] + box[2]) / 2),
-        y: round((box[1] + box[3]) / 2),
+        ...middle(box),
         ...edges(box),
         area: round(roomArea(house, floor, item)),
         objects: objects.map((o) => o.id),
@@ -124,20 +126,28 @@ export function thing(house: House, found: Found): Bag {
       const { item, floor } = found
       const [dx, dy] = wallDirection(item)
       const left = outerSide(floor, item)
+      const box = bounds([item.from, item.to])
       return {
         ...item,
         kind,
         floor: floor.id,
         length: round(wallLength(item)),
         side: item.exterior ? sideOf([-dy * left, dx * left]) : null,
-        ...edges(bounds([item.from, item.to])),
+        ...middle(box),
+        ...edges(box),
         openings: item.openings.map((o) => o.id),
       }
     }
     case 'zone': {
       const box = bounds(found.item.outline)
-      const [x, y] = [round((box[0] + box[2]) / 2), round((box[1] + box[3]) / 2)]
-      return { ...found.item, kind, x, y, ...edges(box) }
+      return { ...found.item, kind, ...middle(box), ...edges(box) }
+    }
+    case 'roof':
+      return { ...found.item, kind, ...middle(found.item.rect), ...edges(found.item.rect) }
+    case 'roofItem': {
+      const { item, roof } = found
+      const [x, y] = item.position
+      return { ...item, kind, x, y, ...edges(roofItemBounds(roof, item)) }
     }
     case 'floor': {
       const { item } = found

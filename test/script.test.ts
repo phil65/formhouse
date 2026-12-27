@@ -5,10 +5,12 @@ import { runProgram } from '../src/agent/program'
 import { differences, newsFor, runTool, viewOfChanges } from '../src/agent/script'
 import type { Try } from '../src/agent/moves'
 import { NO_VIEW, type ViewTarget } from '../src/agent/tools'
+import { skylightArea } from '../src/build/roofs'
 import { CATALOG } from '../src/house/catalog'
 import { applyOps } from '../src/house/edit'
 import { Furniture } from '../src/house/furniture'
-import type { House } from '../src/house/schema'
+import type { House, Roof, RoofItem } from '../src/house/schema'
+import { roofItemBounds } from '../src/house/roof'
 import { HouseStore } from '../src/house/store'
 import { Memory } from './memory'
 
@@ -521,4 +523,44 @@ test('more warnings than fit are counted, and problems() has all of them', async
   expect((await run('return problems()')).text).toBe('[]')
   store.restore()
   expect((await run('return problems()')).text).toBe('[]')
+})
+
+test('walls, roofs and what is on them have a middle and ends, as the prompt says', async () => {
+  const { run } = setup()
+  const { text } =
+    await run(`const wall = house.get("g-south"), roof = house.get("main-roof"), chimney = house.get("chimney")
+    const without = Object.entries(house).filter(([name]) => !["floors", "lines", "circuits", "underlays"].includes(name))
+      .flatMap(([, list]) => Array.isArray(list) ? list : [])
+      .filter((one) => !["x", "y", "west", "east", "south", "north"].every((key) => Number.isFinite(one[key])))
+    return [[wall.x, wall.y], [roof.x, roof.y, roof.west, roof.north], [chimney.x, chimney.west, chimney.north],
+      house.get("bedroom-skylight").north < 1.7 + 0.6, without.map((one) => one.id)]`)
+  expect(text).toBe('[[5,0],[5,4,-0.15,8.15],[3.2,2.9,5.2],true,[]]')
+})
+
+test('a window in a roof ends where the 3D model has it, on every slope', () => {
+  const item: RoofItem = { id: 'light', type: 'skylight', position: [0, 0], size: [0.8, 1.4] }
+  const rest: Omit<Roof, 'type'> = {
+    id: 'roof',
+    rect: [0, 0, 10, 8],
+    eaves: 3,
+    pitch: 40,
+    overhang: 0.4,
+    surface: 'red',
+    items: [],
+  }
+  const roofs = (['gable', 'hip', 'shed', 'flat'] as const).flatMap((type) =>
+    (['x', 'y'] as const).map((ridge) => ({ ...rest, type, ridge, ...(ridge === 'y' && { fall: 'east' }) }) as Roof),
+  )
+  for (const one of roofs) {
+    for (const position of [
+      [5, 1.5],
+      [5, 6.5],
+      [1.5, 4],
+      [8.5, 4],
+    ] as [number, number][]) {
+      const bounds = roofItemBounds(one, { ...item, position })
+      const built = skylightArea(one, { ...item, position })
+      for (const [i, edge] of bounds.entries()) expect(edge, JSON.stringify([one, position])).toBeCloseTo(built[i]!, 6)
+    }
+  }
 })
