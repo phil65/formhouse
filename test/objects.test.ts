@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import example from './house.json'
 import { MaterialLibrary } from '../src/build/materials'
 import { buildObject } from '../src/build/objects'
+import { partGeometry } from '../src/build/shapes'
 import { CATALOG, objectSize } from '../src/house/catalog'
 import { canMirror } from '../src/house/stairs'
 import type { House, HouseObject, Part, Scene } from '../src/house/schema'
@@ -236,6 +237,58 @@ describe('custom objects', () => {
     }
     // Wider at the top, such as a flower pot.
     expect(box({ size, top: 1.5 }).max.x).toBeCloseTo(0.225, 3)
+  })
+
+  test('the faces of tubes and bodies look outwards, as those of a cylinder do', () => {
+    const volume = (part: Partial<Part>) => {
+      const geometry = partGeometry({ surface: 'wood', ...part } as Part)
+      const points = (geometry.index ? geometry.toNonIndexed() : geometry).getAttribute('position')
+      const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]
+      let sum = 0
+      for (let i = 0; i < points.count; i += 3) {
+        a.fromBufferAttribute(points, i)
+        b.fromBufferAttribute(points, i + 1)
+        sum += a.dot(b.cross(c.fromBufferAttribute(points, i + 2))) / 6
+      }
+      return sum
+    }
+    const upright: Part['path'] = [
+      [0, 0, 0],
+      [0, 0, 0.7],
+    ]
+    const leaning: Part['path'] = [
+      [0, 0, 0],
+      [0.2, 0, 0.3],
+      [0.1, 0.3, 0.7],
+    ]
+    const ring: Part['path'] = [
+      [-0.3, -0.3, 0],
+      [0.3, -0.3, 0],
+      [0.3, 0.3, 0],
+      [-0.3, 0.3, 0],
+    ]
+    const cylinder = volume({ shape: 'cylinder', size: [0.1, 0.1, 0.7] })
+    const tube = volume({ shape: 'tube', path: upright, thick: 0.1 })
+    expect(cylinder).toBeGreaterThan(0.005)
+    expect(tube / cylinder).toBeCloseTo(0.95, 1)
+    const section = [0.1, 0.1] as const
+    expect(
+      volume({
+        shape: 'body',
+        sections: [
+          [0, ...section],
+          [0.7, ...section],
+        ],
+      }),
+    ).toBeGreaterThan(0.005)
+    for (const more of [
+      { path: leaning, thick: 0.1 },
+      { path: leaning, thick: 0.1, sharp: true, top: 0.5 },
+      { path: leaning, thick: [0.1, 0.02] as [number, number] },
+      { path: ring, thick: 0.1, closed: true },
+      { path: ring.toReversed(), thick: 0.1, closed: true },
+    ])
+      expect(volume({ shape: 'tube', ...more })).toBeGreaterThan(0.0005)
   })
 
   test('tilts around the plan axes', () => {

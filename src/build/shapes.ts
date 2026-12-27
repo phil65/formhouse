@@ -131,7 +131,7 @@ function tube({ path = [], thick = 0.02, closed = false, sharp = false, top = 1 
     if (flat && Math.abs(t.y) < 0.9) side = up.clone()
     const normal = side.clone().addScaledVector(t, -side.dot(t)).normalize()
     side = normal
-    const across = t.clone().cross(normal)
+    const across = normal.clone().cross(t)
     const by = 1 + (top - 1) * (i / Math.max(1, count - 1))
     const ring = flat
       ? [
