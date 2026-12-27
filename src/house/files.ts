@@ -4,6 +4,7 @@
  */
 import { entries } from './find.js'
 import { isAddress, LARGEST_SVG_FILE, patternImage } from './pattern.js'
+import type { Fault } from './problem.js'
 import type { House } from './schema.js'
 import { SURFACE_FIELDS } from './surface.js'
 
@@ -67,10 +68,18 @@ export async function readFiles(
 }
 
 /** What is wrong with the files a house names, said like the problems of a house. It still shows without them. */
-export function fileProblems(house: House, files: Files): string[] {
+export const fileProblems = (house: House, files: Files): string[] =>
+  fileFaults(house, files).map(({ message }) => message)
+
+export function fileFaults(house: House, files: Files): Fault[] {
   return filesOf(house).flatMap(({ name, uses }) => {
     const { problem } = pictureIn(files, name)
-    return problem ? uses.map(({ where }) => `${where}: the file "${name}" ${problem}`) : []
+    if (!problem) return []
+    return uses.map(({ where, path }) => ({
+      message: `${where}: the file "${name}" ${problem}`,
+      item: house.materials[path[1]!],
+      key: 'image',
+    }))
   })
 }
 

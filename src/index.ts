@@ -3,6 +3,8 @@
 // The format
 export * from './house/schema.js'
 export { MAX_POWER, surfaceWarnings, validateHouse } from './house/validate.js'
+export { checkHouse, type CheckOptions } from './house/check.js'
+export type { Problem } from './house/problem.js'
 export { ATTIC, blankFlat, blankHouse } from './house/blank.js'
 export {
   type Box,

@@ -1,5 +1,5 @@
 import { CATALOG, objectSize, topOf } from './catalog.js'
-import { closest, find, unknownId } from './find.js'
+import { closest, find, type Found, type Kind, unknownId } from './find.js'
 import {
   SIDE_VECTOR,
   area,
@@ -21,6 +21,7 @@ import {
   groundFloor,
   groundsOf,
 } from './plan.js'
+import type { Fault } from './problem.js'
 import { roofAt, roofItemOverhang } from './roof.js'
 import { isStairs, stairsGround, stairsRise } from './stairs.js'
 import type { Floor, House, HouseObject, Opening, P2, Room, Side, Wall } from './schema.js'
@@ -729,6 +730,8 @@ export function onFootprint(point: P2, object: HouseObject, margin = 0.02): bool
 
 // ---------------------------------------------------------------- what is wrong with a place
 
+type FoundOf<K extends Kind> = Extract<Found, { kind: K }>
+
 interface Problem {
   text: string
   /** The same for both sides of a pair, so it is told once. */
@@ -737,7 +740,6 @@ interface Problem {
   mild?: boolean
 }
 
-/** What looks wrong about where these objects stand: one line each, with a hint. */
 /** Where the floor with this index is open for the stairs that come up from the floor below. */
 export function stairOpenings(house: House, index: number): P2[][] {
   const below = house.floors[index - 1]
@@ -761,10 +763,7 @@ export const roomArea = (house: House, floor: Floor, room: Room): number =>
   Math.max(0, clearArea(floor, room) - openingArea(house, floor, room))
 
 /** Problems of an opening: floor-to-ceiling window, hitting another wall, or a too-narrow garage door. */
-function openingProblems(house: House, id: string): string[] {
-  const found = find(house, id, 'opening')
-  if (!found) return []
-  const { item, wall, floor } = found
+function openingProblems({ id, item, wall, floor }: FoundOf<'opening'>): string[] {
   const out: string[] = []
   if (item.type === 'window' && item.sill <= 0.1 && item.height >= 1.8) {
     const instead = wall.exterior ? '"glassdoor" or "door"' : '"door", "glassdoor" or "passage"'
@@ -784,28 +783,36 @@ function openingProblems(house: House, id: string): string[] {
   return out
 }
 
-export function placementWarnings(house: House, ids: Iterable<string>): string[] {
-  const told = new Map<string, string>()
+/** What looks wrong about where these things are: one line each, with a hint. */
+export const placementWarnings = (house: House, ids: Iterable<string>): string[] =>
+  placementFaults(house, ids).map(({ message }) => message)
+
+/** The same with the things: of two that are in each other's way, the one that comes first in `ids`. */
+export function placementFaults(house: House, ids: Iterable<string>): Fault[] {
+  const told = new Map<string, Fault>()
   for (const id of new Set(ids)) {
-    for (const [i, text] of openingProblems(house, id).entries()) told.set(`${id} opening ${i}`, text)
+    const opening = find(house, id, 'opening')
+    for (const [i, message] of (opening ? openingProblems(opening) : []).entries()) {
+      told.set(`${id} opening ${i}`, { message, item: opening!.item })
+    }
     const object = house.objects.find((o) => o.id === id)
     for (const problem of object ? problemsOf(house, object) : []) {
-      if (!told.has(problem.key)) told.set(problem.key, problem.text)
+      if (!told.has(problem.key)) told.set(problem.key, { message: problem.text, item: object })
     }
   }
   for (const id of new Set(ids)) {
-    for (const [key, text] of structureWarnings(house, id)) {
-      if (!told.has(key)) told.set(key, text)
+    const found = find(house, id, 'opening', 'roofItem', 'floor')
+    for (const [key, message] of found ? structureWarnings(house, found) : []) {
+      if (!told.has(key)) told.set(key, { message, item: found!.item })
     }
   }
   return [...told.values()]
 }
 
 /** Warnings about openings clipped by a roof slope, roof items overhanging a ridge or roof edge, and floors in each other. */
-function structureWarnings(house: House, id: string): [string, string][] {
+function structureWarnings(house: House, found: FoundOf<'opening' | 'roofItem' | 'floor'>): [string, string][] {
   const out: [string, string][] = []
-  const found = find(house, id, 'opening', 'roofItem', 'floor')
-  if (!found) return out
+  const { id } = found
   if (found.kind === 'floor') {
     const index = house.floors.indexOf(found.item)
     for (const i of [index - 1, index]) {

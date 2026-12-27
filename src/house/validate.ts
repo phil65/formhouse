@@ -5,6 +5,7 @@ import { closest, entries } from './find.js'
 import { canMirror } from './stairs.js'
 import { CSS_COLORS, FINISHES, SURFACE_FIELDS, TEXTURES } from './surface.js'
 import { area, wallLength } from './plan.js'
+import type { Fault } from './problem.js'
 import { isOutlet, isPlug } from './lines.js'
 import {
   FUSES,
@@ -316,13 +317,29 @@ const ALIASES: Record<string, string> = { color: 'surface', colour: 'surface', m
 
 /** Problems of a house file, for a person or a model to fix; empty = valid. At most a dozen. */
 export function validateHouse(value: unknown): string[] {
-  const problems: string[] = []
-  const say = (where: string, message: string) => problems.push(`${where}: ${message}`)
+  const problems = houseFaults(value).map(({ message }) => message)
+  if (problems.length <= MAX_MESSAGES) return problems
+  return [...problems.slice(0, MAX_MESSAGES - 1), `... and ${problems.length - MAX_MESSAGES + 1} more problems`]
+}
 
-  /** Checks the fields of one thing; true when its lists may be walked. */
-  function check(item: unknown, where: string, kind: keyof typeof SHAPES): item is Record<string, unknown> {
+/** Notes a problem of `item`, or of a field of it; `where` is how a person calls that. */
+type Say = (where: string, message: string, item: unknown, key?: string | number) => void
+
+/** All the problems, with where they are. */
+export function houseFaults(value: unknown): Fault[] {
+  const problems: Fault[] = []
+  const say: Say = (where, message, item, key) => problems.push({ message: `${where}: ${message}`, item, key })
+
+  /** Checks the fields of one thing, `around[key]`; true when its lists may be walked. */
+  function check(
+    item: unknown,
+    where: string,
+    kind: keyof typeof SHAPES,
+    around?: unknown,
+    key?: string | number,
+  ): item is Record<string, unknown> {
     if (!isRecord(item)) {
-      say(where, `must be an object, got ${show(item)}`)
+      say(where, `must be an object, got ${show(item)}`, around, key)
       return false
     }
     const shape: Shape = SHAPES[kind]
@@ -330,7 +347,7 @@ export function validateHouse(value: unknown): string[] {
       const isOptional = typeof rule !== 'function'
       if (isOptional && item[field] === undefined) continue
       const expected = (isOptional ? rule.optional : rule)(item[field])
-      if (expected) say(where, `${field} must be ${expected}, got ${show(item[field])}`)
+      if (expected) say(where, `${field} must be ${expected}, got ${show(item[field])}`, item, field)
     }
     for (const field of Object.keys(item)) {
       if (Object.hasOwn(shape, field)) continue
@@ -338,6 +355,8 @@ export function validateHouse(value: unknown): string[] {
       say(
         where,
         `unknown field "${field}"${near.length ? `, did you mean "${near[0]}"?` : `; fields: ${Object.keys(shape).join(', ')}`}`,
+        item,
+        field,
       )
     }
     return true
@@ -353,7 +372,7 @@ export function validateHouse(value: unknown): string[] {
       const called = isRecord(item) ? (kind === 'part' ? item.name : item.id) : undefined
       const name = typeof called === 'string' ? `"${called}"` : i + 1
       const where = `${parent}${kind === 'roofItem' ? 'item' : kind} ${name}`
-      if (check(item, where, kind)) then?.(item, where)
+      if (check(item, where, kind, list, i)) then?.(item, where)
     })
   }
 
@@ -361,11 +380,12 @@ export function validateHouse(value: unknown): string[] {
   if (isRecord(value.scene) && check(value.scene, 'scene', 'scene')) each(value.scene.zones, '', 'zone')
   if (isRecord(value.materials)) {
     for (const [name, item] of Object.entries(value.materials)) {
-      check(item, `material "${name}"`, 'material')
+      check(item, `material "${name}"`, 'material', value.materials, name)
       const image = isRecord(item) && typeof item.image === 'string' ? item.image : ''
       const problem = isPattern(image) ? patternProblem(image) : undefined
-      if (problem) say(`material "${name}"`, problem)
-      if (surface(name) || name.includes(':')) say(`material "${name}"`, 'its name must be letters, digits and "-"')
+      if (problem) say(`material "${name}"`, problem, item, 'image')
+      if (surface(name) || name.includes(':'))
+        say(`material "${name}"`, 'its name must be letters, digits and "-"', item)
     }
   }
   each(value.floors, '', 'floor', (floor, where) => {
@@ -380,8 +400,7 @@ export function validateHouse(value: unknown): string[] {
 
   // How things fit together is only worth a look when every field is what it should be.
   if (!problems.length) checkRelations(value as unknown as House, say)
-  if (problems.length <= MAX_MESSAGES) return problems
-  return [...problems.slice(0, MAX_MESSAGES - 1), `... and ${problems.length - MAX_MESSAGES + 1} more problems`]
+  return problems
 }
 
 /** Problems of a piece of furniture on its own, without a place. */
@@ -401,51 +420,72 @@ export function validateObject(piece: Record<string, unknown>): string[] {
 const isPlain = (name: string) =>
   CSS_COLORS.has(name.toLowerCase()) || Object.hasOwn(TEXTURES, name) || Object.hasOwn(FINISHES, name)
 
-function checkRelations(house: House, say: (where: string, message: string) => void) {
-  if (!house.floors.length) say('house', 'floors must have at least one floor')
+function checkRelations(house: House, say: Say) {
+  if (!house.floors.length) say('house', 'floors must have at least one floor', house, 'floors')
 
   const { building } = house
   if (building && storeyAbove(house) > building.storeys)
-    say('building', `has ${building.storeys} storeys, too few for a flat on storey ${building.storey}`)
+    say(
+      'building',
+      `has ${building.storeys} storeys, too few for a flat on storey ${building.storey}`,
+      building,
+      'storeys',
+    )
 
   const seen = new Map<string, string>()
-  for (const { kind, id } of entries(house)) {
+  for (const { kind, id, item } of entries(house)) {
     const other = seen.get(id)
-    if (other) say(`${kind} "${id}"`, `the id is already in use (${other}); ids are unique in the whole house`)
+    if (other)
+      say(`${kind} "${id}"`, `the id is already in use (${other}); ids are unique in the whole house`, item, 'id')
     seen.set(id, kind)
   }
 
-  const ccw = (where: string, points: P2[]) => {
-    const size = area(points)
-    if (Math.abs(size) < 0.01) say(where, 'outline has no area')
-    else if (size < 0) say(where, 'outline must run counter-clockwise; reverse the order of its points')
+  const ccw = (where: string, item: { outline: P2[] }) => {
+    const size = area(item.outline)
+    if (Math.abs(size) < 0.01) say(where, 'outline has no area', item, 'outline')
+    else if (size < 0)
+      say(where, 'outline must run counter-clockwise; reverse the order of its points', item, 'outline')
   }
-  for (const zone of house.scene.zones) ccw(`zone "${zone.id}"`, zone.outline)
+  for (const zone of house.scene.zones) ccw(`zone "${zone.id}"`, zone)
 
   for (const floor of house.floors) {
-    for (const room of floor.rooms) ccw(`room "${room.id}"`, room.outline)
+    for (const room of floor.rooms) ccw(`room "${room.id}"`, room)
     for (const wall of floor.walls) {
       const length = wallLength(wall)
-      if (length < 0.05) say(`wall "${wall.id}"`, 'from and to are the same point')
+      if (length < 0.05) say(`wall "${wall.id}"`, 'from and to are the same point', wall, 'to')
       wall.openings.forEach((opening, i) => {
         const where = `opening "${opening.id}"`
         const half = opening.width / 2
         if (opening.width > length + 0.001) {
-          say(where, `is ${opening.width} m wide, but wall "${wall.id}" is only ${round(length)} m long`)
+          say(
+            where,
+            `is ${opening.width} m wide, but wall "${wall.id}" is only ${round(length)} m long`,
+            opening,
+            'width',
+          )
         } else if (opening.at - half < -0.001 || opening.at + half > length + 0.001) {
           say(
             where,
             `sticks out of wall "${wall.id}" (${round(length)} m long): at must be from ${round(half)} to ${round(length - half)}, got ${opening.at}`,
+            opening,
+            'at',
           )
         }
         if (opening.sill + opening.height > floor.height + 0.001) {
-          say(where, `sill + height is ${round(opening.sill + opening.height)}, but the wall is ${floor.height} m high`)
+          say(
+            where,
+            `sill + height is ${round(opening.sill + opening.height)}, but the wall is ${floor.height} m high`,
+            opening,
+            'height',
+          )
         }
         for (const other of wall.openings.slice(i + 1)) {
           if (openingsOverlap(opening, other)) {
             say(
               where,
               `overlaps "${other.id}" in wall "${wall.id}": centres ${round(Math.abs(opening.at - other.at))} m apart, need ${round(half + other.width / 2)}`,
+              opening,
+              'at',
             )
           }
         }
@@ -458,7 +498,12 @@ function checkRelations(house: House, say: (where: string, message: string) => v
     for (const item of roof.items) {
       const [x, y] = item.position
       if (x < w || x > e || y < s || y > n) {
-        say(`roof item "${item.id}"`, `position must be on roof "${roof.id}": x ${w} to ${e}, y ${s} to ${n}`)
+        say(
+          `roof item "${item.id}"`,
+          `position must be on roof "${roof.id}": x ${w} to ${e}, y ${s} to ${n}`,
+          item,
+          'position',
+        )
       }
     }
   }
@@ -468,27 +513,39 @@ function checkRelations(house: House, say: (where: string, message: string) => v
     if (!Object.hasOwn(CATALOG, object.type)) {
       const near = closest(object.type, Object.keys(CATALOG))
       const hint = near.length ? `did you mean ${near.map((t) => `"${t}"`).join(', ')}?` : 'use "custom" with parts'
-      say(where, `there is no type "${object.type}"; ${hint}`)
+      say(where, `there is no type "${object.type}"; ${hint}`, object, 'type')
     }
-    if (object.type === 'custom' && !object.parts?.length) say(where, 'type "custom" needs parts')
+    if (object.type === 'custom' && !object.parts?.length) say(where, 'type "custom" needs parts', object, 'parts')
     for (const [i, part] of (object.parts ?? []).entries()) {
       const at = `${where}, part ${part.name ? `"${part.name}"` : i + 1}`
       for (const field of NEEDED[part.shape]) {
-        if (part[field] === undefined) say(at, `shape "${part.shape}" needs ${field}`)
+        if (part[field] === undefined) say(at, `shape "${part.shape}" needs ${field}`, part, field)
       }
       if (part.piece !== undefined && (part.piece === 'custom' || !Object.hasOwn(CATALOG, part.piece))) {
         const near = closest(part.piece, Object.keys(CATALOG))
-        say(at, `piece must be a type from the catalog${near.length ? `, such as ${near.join(', ')}` : ''}`)
+        say(
+          at,
+          `piece must be a type from the catalog${near.length ? `, such as ${near.join(', ')}` : ''}`,
+          part,
+          'piece',
+        )
       }
       if (part.sections?.some(([z], n, all) => n > 0 && z! <= all[n - 1]![0]!)) {
-        say(at, 'sections must go upwards: every z higher than the one before; turn the part with rotate')
+        say(
+          at,
+          'sections must go upwards: every z higher than the one before; turn the part with rotate',
+          part,
+          'sections',
+        )
       }
     }
-    if (object.turn !== undefined && !canMirror(object.type)) say(where, 'only stairs that wind have a turn')
-    if (object.type !== 'custom' && (object.parts || object.recipe)) say(where, 'parts are only for type "custom"')
+    if (object.turn !== undefined && !canMirror(object.type))
+      say(where, 'only stairs that wind have a turn', object, 'turn')
+    if (object.type !== 'custom' && (object.parts || object.recipe))
+      say(where, 'parts are only for type "custom"', object, object.parts ? 'parts' : 'recipe')
     if (object.floor !== undefined && !house.floors.some((f) => f.id === object.floor)) {
       const ids = house.floors.map((f) => `"${f.id}"`).join(', ')
-      say(where, `floor must be one of ${ids}, or left out for outside; got "${object.floor}"`)
+      say(where, `floor must be one of ${ids}, or left out for outside; got "${object.floor}"`, object, 'floor')
     }
   }
 
@@ -499,29 +556,43 @@ function checkRelations(house: House, say: (where: string, message: string) => v
     const { outlet, circuit } = object
     const known = (ids: string[]) => (ids.length ? ids.slice(0, 8).join(', ') : 'none yet')
     if (outlet !== undefined && !plugs.includes(outlet))
-      say(where, `outlet must be the id of a socket or a lampoutlet (${known(plugs)}), got "${outlet}"`)
-    if (outlet !== undefined && isOutlet(object.type)) say(where, 'an outlet is not plugged into another one')
+      say(
+        where,
+        `outlet must be the id of a socket or a lampoutlet (${known(plugs)}), got "${outlet}"`,
+        object,
+        'outlet',
+      )
+    if (outlet !== undefined && isOutlet(object.type))
+      say(where, 'an outlet is not plugged into another one', object, 'outlet')
     if (object.power !== undefined && isOutlet(object.type))
-      say(where, 'power belongs to what is plugged in, not to the outlet')
+      say(where, 'power belongs to what is plugged in, not to the outlet', object, 'power')
     if (circuit === undefined) continue
-    if (object.type === 'fusebox') say(where, 'the fuse box has no circuit: all of them begin there')
-    else if (outlet !== undefined) say(where, 'has an outlet, or a circuit when it is wired to it directly, not both')
+    if (object.type === 'fusebox') say(where, 'the fuse box has no circuit: all of them begin there', object, 'circuit')
+    else if (outlet !== undefined)
+      say(where, 'has an outlet, or a circuit when it is wired to it directly, not both', object, 'circuit')
     else if (!circuits.includes(circuit))
-      say(where, `circuit must be the id of a circuit (${known(circuits)}), got "${circuit}"`)
+      say(where, `circuit must be the id of a circuit (${known(circuits)}), got "${circuit}"`, object, 'circuit')
   }
 
   const floors = house.floors.map((f) => f.id)
   const known = floors.map((one) => `"${one}"`).join(', ')
   for (const line of house.lines ?? []) {
-    if (!floors.includes(line.floor)) say(`line "${line.id}"`, `floor must be one of ${known}, got "${line.floor}"`)
+    if (!floors.includes(line.floor))
+      say(`line "${line.id}"`, `floor must be one of ${known}, got "${line.floor}"`, line, 'floor')
   }
-  for (const { id: name, floor, surface: picture } of house.underlays ?? []) {
-    const where = `underlay "${name}"`
+  for (const underlay of house.underlays ?? []) {
+    const { floor, surface: picture } = underlay
+    const where = `underlay "${underlay.id}"`
     if (floor !== undefined && !floors.includes(floor))
-      say(where, `floor must be one of ${known}, or left out for the ground; got "${floor}"`)
+      say(where, `floor must be one of ${known}, or left out for the ground; got "${floor}"`, underlay, 'floor')
     // One that the house doesn't have (yet) shows as grey.
     if (!Object.hasOwn(house.materials, picture) && (/[#(:]/.test(picture) || isPlain(picture)))
-      say(where, `surface must be the name of a photo material of the house, not a color; got ${show(picture)}`)
+      say(
+        where,
+        `surface must be the name of a photo material of the house, not a color; got ${show(picture)}`,
+        underlay,
+        'surface',
+      )
   }
 }
 
@@ -537,30 +608,39 @@ export function openingsOverlap(a: Opening, b: Opening): boolean {
  * Surfaces that are neither a color nor one of the `known` materials nor a photo material of the
  * house. `ids` limits it to some things. Only a warning: the renderer has a fallback.
  */
-export function surfaceWarnings(house: House, known: Iterable<string>, ids?: Iterable<string>): string[] {
+export const surfaceWarnings = (house: House, known: Iterable<string>, ids?: Iterable<string>): string[] =>
+  surfaceFaults(house, known, ids).map(({ message }) => message)
+
+/** Of the same mistake in several places of a thing only the first one. */
+export function surfaceFaults(house: House, known: Iterable<string>, ids?: Iterable<string>): Fault[] {
   const names = new Set([...known, ...Object.keys(house.materials), 'multi'])
   const only = ids && new Set(ids)
-  const out: string[] = []
-  const check = (id: string, value: string) => {
+  const out = new Map<string, Fault>()
+  const say = (message: string, item: unknown, key: string) => {
+    if (!out.has(message)) out.set(message, { message, item, key })
+  }
+  const check = (id: string, item: object, key: string) => {
+    const value = (item as Record<string, unknown>)[key]
+    if (typeof value !== 'string' || !value) return
+
     if (value.startsWith('#') || value.includes('(')) return
     const [name = '', tint] = value.split(':')
     const isColor = tint === undefined && CSS_COLORS.has(name.toLowerCase())
     if (!isColor && !names.has(name)) {
       const near = closest(name, [...names, ...CSS_COLORS])
       const hint = near.length ? near.join(', ') : [...names].join(', ')
-      out.push(`${id}: there is no material or color "${name}"; try ${hint}`)
+      say(`${id}: there is no material or color "${name}"; try ${hint}`, item, key)
     } else if (tint && !tint.startsWith('#') && !tint.includes('(') && !CSS_COLORS.has(tint.toLowerCase())) {
-      out.push(`${id}: "${tint}" is not a color`)
+      say(`${id}: "${tint}" is not a color`, item, key)
     }
   }
   for (const { kind, id, item } of entries(house)) {
     if (kind === 'house' || kind === 'floor' || (only && !only.has(id))) continue
     for (const field of SURFACE_FIELDS) {
       if (field === 'floor' && kind !== 'room') continue
-      const value = (item as unknown as Record<string, unknown>)[field]
-      if (typeof value === 'string') check(id, value)
+      check(id, item, field)
     }
-    if (kind === 'object') for (const part of item.parts ?? []) if (part.surface) check(id, part.surface)
+    if (kind === 'object') for (const part of item.parts ?? []) check(id, part, 'surface')
   }
-  return [...new Set(out)]
+  return [...out.values()]
 }
