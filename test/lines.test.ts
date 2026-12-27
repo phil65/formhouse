@@ -138,6 +138,18 @@ describe('the way of a line', () => {
     // Right under the ceiling of the floor above it is no other way.
     const upstairs = routeStops(house, 'ground', [socket, [2.5, 4, 5.35]])
     expect(upstairs.slice(0, 3)).toEqual(beside(1.45, 5.35))
+    // The other way round, too, and up to a point right above the window.
+    for (const stops of [
+      [[2, 0.15, 3.15], socket],
+      [socket, [2, 0.15, 2.6]],
+      [[2, 0.15, 2.6], socket],
+    ] as P3[][]) {
+      const path = routeStops(house, 'ground', stops)
+      expect([path[0], path.at(-1)]).toEqual([stops[0], stops[1]])
+      expect(path).toContainEqual([1.45, 0.15, 0.3])
+      expect(path).toContainEqual([1.45, 0.15, 2.6])
+      expect(path.length).toBeLessThanOrEqual(5)
+    }
     // Through the floor nothing is in the way.
     expect(route(house, 'ground', socket, [9.85, 1, 1.5], { over: 'floor' })[1]).toEqual([2, 0.15, 0])
   })
