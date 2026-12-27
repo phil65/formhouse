@@ -6,6 +6,8 @@
 
 /** Ways through a text times the length of the expression: about a second. */
 const MOST = 1e8
+/** Characters of an expression; nobody writes a longer one by hand. */
+const LONGEST = 1000
 const REPEATED = /^(?:[*+]|\{\d+(?:,\d*)?\})\??/
 
 /**
@@ -15,7 +17,7 @@ const REPEATED = /^(?:[*+]|\{\d+(?:,\d*)?\})\??/
  */
 export function mostSteps(source: string, flags: string, length: number): number {
   // Sets in sets, and texts in them.
-  if (flags.includes('v')) return Infinity
+  if (flags.includes('v') || source.length > LONGEST) return Infinity
   const each = length + 1
   let steps = each
   // What looks ahead or back begins at the same place again: its ends aren't one after the other.
@@ -28,10 +30,9 @@ export function mostSteps(source: string, flags: string, length: number): number
     const repeated = REPEATED.exec(rest)?.[0]
     if (repeated) {
       if (group) return Infinity
-      // "{4}" leaves no choice, it only makes the expression longer.
-      const times = /^\{(\d+)\}/.exec(repeated)?.[1]
-      if (times) size += Number(times)
-      else steps *= ordered ? (each + ends) / ++ends : each
+      // What has to be there four times makes the expression longer; "{4}" leaves no choice then.
+      size += Number(/^\{(\d+)/.exec(repeated)?.[1] ?? 0)
+      if (!/^\{\d+\}/.test(repeated)) steps *= ordered ? (each + ends) / ++ends : each
       i += repeated.length
       continue
     }
@@ -56,7 +57,8 @@ export function tooSlow(source: unknown, flags: unknown, length: unknown): strin
 
 /**
  * Put before a program, on its first line. These eight are all that hands an expression to the engine. They are changed
- * for good, and by nothing the program could have replaced: it knows neither `check` nor the names used here.
+ * for good, and by nothing the program could have replaced: no names of its own (even `undefined` can be one) and no
+ * methods it can put others under.
  */
 export const guard = (check: string) =>
   `(() => {
@@ -79,9 +81,9 @@ export const guard = (check: string) =>
       const own = calls(texts[name]), compiles = name[0] === "m" || name === "search";
       lock(texts, name, function (given, ...more) {
         const text = \`\${this}\`;
-        const by = isRegex(given) || given === undefined || !compiles ? given : \`\${given}\`;
+        const by = isRegex(given) || given === void 0 || !compiles ? given : \`\${given}\`;
         if (isRegex(by)) check(source.call(by), flags.call(by), text.length);
-        else if (compiles && by !== undefined) check(by, "", text.length);
+        else if (compiles && by !== void 0) check(by, "", text.length);
         return own.call(text, by, ...more);
       });
     }

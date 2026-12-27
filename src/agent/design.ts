@@ -90,6 +90,7 @@ export function designTool(store: HouseStore, view: BenchView, options: DesignOp
       // A new value counts for everything that was built with it.
       if (JSON.stringify(draft.values) !== JSON.stringify(recipe.values)) {
         const again = await rebuild(made, furniture)
+        if (again.endless) throw new Error('Nothing was changed: with these values its programs take too long.')
         if (draft.parts.length && !again.draft.parts.length) {
           throw new Error('Nothing was changed: with these values the program stops before it has built anything.')
         }

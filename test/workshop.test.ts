@@ -519,6 +519,12 @@ test('no regular expression in the programs of a piece can hold up the page', as
     `try { RegExp.prototype.test = 1 } catch {} try { delete RegExp.prototype.test } catch {} /^(a+)+$/.test(${LONG})`,
     `let n = 0; const {call} = Function.prototype; Function.prototype.call = function (on, ...more) { if (n++ === 0) throw 1; return call.apply(this, [on, ...more]) }; /^(a+)+$/.test(${LONG})`,
     `Object.getOwnPropertyDescriptor(RegExp.prototype, "source").get.call = () => { throw 1 }; /^(a+)+$/.test(${LONG})`,
+    `const undefined = "^(a+)+$"; ${LONG}.match("^(a+)+$")`,
+    `const undefined = "^(a+)+$"; ${LONG}.search("^(a+)+$")`,
+    `const r = /^[\\q{a|aa}]+$/v; Object.defineProperty(r, "unicodeSets", {value: false}); r.test(${LONG})`,
+    `Object.defineProperty(RegExp.prototype, "unicodeSets", {value: false}); Object.defineProperty(RegExp.prototype, "flags", {value: ""}); /^[\\q{a|aa}]+$/v.test(${LONG})`,
+    `/()\\1{1000000000,}/.test("")`,
+    `"".match("(?<".repeat(200000))`,
     `const Object = 1, String = 2, RegExp = 3; /^(a+)+$/.test(${LONG})`,
     `function Object() {} function String() {} function RegExp() {} /^(a+)+$/.test(${LONG})`,
   ]) {
