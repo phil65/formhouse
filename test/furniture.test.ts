@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import example from './house.json'
 import { EXAMPLE_NAMES, GERMAN as WORDS } from '../src/de'
+import { blankHouse } from '../src/house/blank'
 import { CATALOG, objectSize } from '../src/house/catalog'
 import { applyOps } from '../src/house/edit'
 import { exampleHouse, renamed } from '../src/example'
@@ -225,6 +226,42 @@ test('what an older house has on a sofa, at its full height, goes with it, too',
   expect(thing('kitty', applyOps(old, moveOps(old, sofa, to)).house).position).toEqual([2, 3])
   const byAgent = applyOps(old, [{ op: 'set', id: 'sofa', ...to }]).house
   expect(thing('kitty', byAgent).position).toEqual([2, 3])
+})
+
+test('what an older house has high above a mattress, or on wall cupboards, stays there until its base is changed', () => {
+  const empty = blankHouse('Cabin', { floor: 'Ground', room: 'Room' })
+  const at = { floor: 'ground', position: [5, 4] as P2, rotation: 0 }
+  const old: House = {
+    ...empty,
+    objects: [
+      { id: 'bed', type: 'bed', size: [1.8, 2.1, 1.25], ...at },
+      { id: 'cat', type: 'cat', ...at, lift: 0.74 },
+      { id: 'units', type: 'kitchen', ...at, position: [2, 4] },
+      { id: 'herbs', type: 'plant', size: [0.2, 0.2, 0.3], ...at, position: [2, 4], lift: 2.1 },
+      { id: 'box', type: 'presents', size: [0.3, 0.3, 0.2], ...at, position: [2.5, 4], lift: 2.1 },
+      { id: 'candle', type: 'candles', size: [0.1, 0.1, 0.2], ...at, position: [2.5, 4], lift: 2.3 },
+    ],
+  }
+  const lifts = (h: House) => ['cat', 'herbs', 'box', 'candle'].map((id) => thing(id, h)?.lift)
+  expect(validateHouse(old)).toEqual([])
+  expect(lifts(applyOps(old, [{ op: 'set', id: 'scene', time: 'evening' }]).house)).toEqual([0.74, 2.1, 2.1, 2.3])
+  const moved = applyOps(old, [
+    { op: 'set', id: 'bed', position: [5, 5] },
+    { op: 'set', id: 'units', position: [2, 5] },
+  ]).house
+  expect([thing('cat', moved).position, thing('herbs', moved).position]).toEqual([
+    [5, 5],
+    [2, 5],
+  ])
+  // It lies down on the mattress; the wall cupboards are a place to stand, too.
+  expect(lifts(moved)).toEqual([0.56, 2.1, 2.1, 2.3])
+  expect(lifts(applyOps(old, [{ op: 'set', id: 'units', size: [2.4, 0.62, 2.3] }]).house)).toEqual([
+    0.74, 2.3, 2.3, 2.5,
+  ])
+  expect(thing('candle', applyOps(old, [{ op: 'remove', id: 'box' }]).house).lift).toBe(2.1)
+  // What stands on the worktop stays on that.
+  const low = applyOps(old, [{ op: 'set', id: 'herbs', lift: 0.92 }]).house
+  expect(thing('herbs', applyOps(low, [{ op: 'set', id: 'units', size: [2.4, 0.62, 2.3] }]).house).lift).toBe(0.92)
 })
 
 test('turning beside a wall makes room for the corners', () => {

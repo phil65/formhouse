@@ -1,4 +1,4 @@
-import { CATALOG, topOf } from './catalog.js'
+import { CATALOG } from './catalog.js'
 import { bringPatterns } from './pattern.js'
 import { type Found, type Kind, closest, entries, find, unknownId } from './find.js'
 import {
@@ -12,6 +12,7 @@ import {
   onFootprint,
   placementWarnings,
   resolvePlace,
+  restOn,
   restsOn,
 } from './place.js'
 import { area, dedupeOutline, groundFloor, inOrder, wallJunctions, wallLength } from './plan.js'
@@ -579,13 +580,14 @@ function carryResting(before: House, after: House, repositioned: Set<string>, ch
         round2(newBase.position[1] + dx * Math.sin(turn) + dy * Math.cos(turn)),
       ]
       const nextRot = normalRotation(oldObj.rotation + newBase.rotation - oldBase.rotation)
-      const nextLift = round2(topOf(newBase))
+      const top = restOn(oldBase, oldObj, newBase)
+      const nextLift = round2(top)
       const baseChanged =
         newBase.position[0] !== oldBase.position[0] ||
         newBase.position[1] !== oldBase.position[1] ||
         newBase.rotation !== oldBase.rotation ||
         newBase.floor !== oldBase.floor ||
-        Math.abs(topOf(newBase) - topOf(oldBase)) > 1e-6
+        Math.abs(top - restOn(oldBase, oldObj, oldBase)) > 1e-6
       if (!onFootprint(nextPos, newBase)) {
         drop(cur)
         continue
@@ -605,8 +607,10 @@ function carryResting(before: House, after: House, repositioned: Set<string>, ch
     // Flat things that lie in each other each count as the base of the other.
     const seen = new Set([oldObj.id, oldBase.id])
     let ancestor = bases.get(oldBase.id)
+    let upon = oldBase
     while (ancestor && !seen.has(ancestor.id) && !afterById.has(ancestor.id)) {
       seen.add(ancestor.id)
+      upon = ancestor
       ancestor = bases.get(ancestor.id)
     }
     if (ancestor && seen.has(ancestor.id)) ancestor = undefined
@@ -623,7 +627,7 @@ function carryResting(before: House, after: House, repositioned: Set<string>, ch
         cur.rotation = normalRotation(oldObj.rotation + surviving.rotation - ancestor!.rotation)
         if (surviving.floor === undefined) delete cur.floor
         else cur.floor = surviving.floor
-        const nextLift = round2(topOf(surviving))
+        const nextLift = round2(restOn(ancestor!, upon, surviving))
         if (nextLift > 0) cur.lift = nextLift
         else delete cur.lift
         moved(cur, floor)

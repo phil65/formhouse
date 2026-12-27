@@ -2,7 +2,7 @@
  * Things on their way through the house: stations with how something is held there, the poses between them and what
  * is in the way. The house itself isn't changed by it. Every thing has a track on one time axis.
  */
-import { type Box, CATALOG, objectSize, partBoxes, partsSize } from './catalog.js'
+import { type Box, CATALOG, objectSize, partBoxes, partsSize, restHeight } from './catalog.js'
 import { restsOn } from './place.js'
 import {
   floorElevation,
@@ -132,7 +132,7 @@ function partShape(parts: Part[]): PartShape {
 export function shapeOf(object: HouseObject, only?: 'outer'): Box[] {
   const [w, d, h] = objectSize(object)
   const [x, y] = [w / 2, d / 2]
-  const seat = h * (CATALOG[object.type]?.top ?? 1)
+  const seat = restHeight(object.type, h)
   switch (object.type) {
     case 'custom': {
       if (!object.parts?.length) break

@@ -1,5 +1,6 @@
 /** Fences, garden furniture, vehicles and small buildings. */
 import * as THREE from 'three'
+import { restHeight } from '../../house/catalog.js'
 import { parseColor } from '../materials.js'
 import { blossom } from './garden.js'
 import {
@@ -200,7 +201,7 @@ export const OUTDOOR: Record<string, Builder> = {
 
   bench(k) {
     const { w, d, h, surface } = k
-    const seat = Math.min(0.44, h * 0.53)
+    const seat = restHeight('bench', h) - 0.028
     const iron = '#33383a'
     const frames = Math.max(2, Math.ceil(w / 1.7) + 1)
     for (const x of spread(frames, -w / 2 + 0.09, w / 2 - 0.09)) {
@@ -234,7 +235,7 @@ export const OUTDOOR: Record<string, Builder> = {
 
   gardentable(k) {
     const { w, d, h, surface } = k
-    const high = Math.min(0.74, h * 0.83)
+    const high = restHeight('gardentable', h)
     const [tw, td] = [w * 0.92, d * 0.42]
     const slats = Math.max(4, Math.round(td / 0.12))
     const each = td / slats

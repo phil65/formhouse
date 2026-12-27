@@ -1,4 +1,4 @@
-import { CATALOG, objectSize, topOf } from './catalog.js'
+import { CATALOG, objectSize, restSpot, topOf } from './catalog.js'
 import { closest, find, type Found, type Kind, unknownId } from './find.js'
 import {
   SIDE_VECTOR,
@@ -354,9 +354,15 @@ function placeAt(house: House, object: Placeable, place: Place, near?: P2): Plac
   if (place.on !== undefined) {
     const base = find(others, place.on, 'object')?.item
     if (!base) throw new PlaceError(`place.on: ${unknownId(others, place.on, 'object')}`)
+    const [front, [x, y]] = [frontOf(base.rotation), base.position]
+    const [right, forward] = restSpot(base, [width, depth])
+    const aside: P2 = [
+      round(x - front[1] * right + front[0] * forward),
+      round(y + front[0] * right + front[1] * forward),
+    ]
     return {
       floor: base.floor,
-      position: base.position,
+      position: right || forward ? aside : base.position,
       rotation: base.rotation,
       lift: round(topOf(base)),
     }
@@ -704,13 +710,22 @@ function besideWalls(walls: Wall[], shape: P2[], [x, y]: P2): P2 {
   return [x, y]
 }
 
+/** How high above the floor an object reaches. */
+const fullOf = (object: HouseObject) => liftOf(object) + objectSize(object)[2]
+
+/** How high something stands on its base once that has changed: what is up on the wall cupboards stays on them. */
+export function restOn(base: HouseObject, object: HouseObject, changed: HouseObject): number {
+  const off = (height: number) => Math.abs(height - liftOf(object))
+  return base.type === 'kitchen' && off(fullOf(base)) < off(topOf(base)) ? fullOf(changed) : topOf(changed)
+}
+
 /** What an object stands on (a candle arch on a table), going by its height. */
 export function restsOn(house: House, object: HouseObject): HouseObject | undefined {
   const lift = liftOf(object)
   if (lift < 0.05 || standing(object.type) === 'hung' || standing(object.type) === 'ceiling') return undefined
-  // On a sofa or a bed, houses from before `top` have things at its full height.
-  const full = (o: HouseObject) => liftOf(o) + objectSize(o)[2]
-  const off = (o: HouseObject) => Math.min(...[topOf(o), full(o)].map((height) => Math.abs(height - lift)))
+  // On a sofa or a bed, houses from before `top` have things at its full height, later ones at a share of any height.
+  const share = (o: HouseObject) => liftOf(o) + objectSize(o)[2] * (CATALOG[o.type]?.top ?? 1)
+  const off = (o: HouseObject) => Math.min(...[topOf(o), fullOf(o), share(o)].map((height) => Math.abs(height - lift)))
   const under = house.objects.filter(
     (o) =>
       o.id !== object.id &&

@@ -1,4 +1,5 @@
 /** Seats, tables, beds and cupboards. */
+import { restHeight } from '../../house/catalog.js'
 import type { Surface } from '../../house/schema.js'
 import { parseColor } from '../materials.js'
 import { blend, BRASS, type Builder, DARK, grid, type Kit, shade, type Skin, spread, type V3 } from './kit.js'
@@ -75,9 +76,9 @@ function legs(k: Kit, skin: Skin, w: number, d: number, h: number, thick: number
   }
 }
 
-/** A chair with its seat at 0.5 of the height; also used around the garden table. */
+/** A chair, its cushion at the height where things stand on it; also used around the garden table. */
 export function chair(k: Kit, [w, d, h]: V3, wood: Surface, cushion: Surface | undefined): void {
-  const seat = Math.min(0.46, h * 0.5)
+  const seat = restHeight('chair', h) - 0.04
   const post = 0.035
   const x = w / 2 - post * 0.8
   const lean = 0.07
@@ -181,7 +182,7 @@ export const LIVING: Record<string, Builder> = {
 
   bed(k) {
     const { w, d, h, surface, accent } = k
-    const top = Math.min(0.56, h * 0.6)
+    const top = restHeight('bed', h)
     k.box(surface, [w, h - 0.12, 0.05], [0, 0.12, -d / 2 + 0.025], { r: 0.02 })
     k.box(surface, [w, 0.06, 0.07], [0, h - 0.06, -d / 2 + 0.035], { r: 0.025 })
     k.box(surface, [w, top * 0.36, 0.045], [0, 0.14, d / 2 - 0.0225], { r: 0.015 })

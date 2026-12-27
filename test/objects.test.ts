@@ -4,7 +4,10 @@ import example from './house.json'
 import { MaterialLibrary } from '../src/build/materials'
 import { buildObject } from '../src/build/objects'
 import { partGeometry } from '../src/build/shapes'
+import { blankHouse } from '../src/house/blank'
 import { CATALOG, objectSize } from '../src/house/catalog'
+import { applyOps } from '../src/house/edit'
+import { placementWarnings } from '../src/house/place'
 import { canMirror } from '../src/house/stairs'
 import type { House, HouseObject, Part, Scene } from '../src/house/schema'
 
@@ -87,6 +90,41 @@ test('hung things touch the wall behind them', () => {
   for (const type of types.filter((name) => CATALOG[name]!.stands === 'hung')) {
     const { box } = measure(buildObject(object(type), lib, scene('day', 'summer')))
     expect(Math.abs(box.min.z + CATALOG[type]!.size[1] / 2)).toBeLessThan(0.02)
+  }
+})
+
+test('what is put on a thing stands on it, however high its back is and wherever the kitchen has its sink', () => {
+  const empty = blankHouse('Cabin', { floor: 'Ground', room: 'Room' })
+  const items: [string, [number, number, number]][] = [
+    ...[0.5, 0.95, 1.25, 1.5].map((h): [string, [number, number, number]] => ['bed', [1.8, 2.1, h]]),
+    ...[0.7, 0.9, 1.15].map((h): [string, [number, number, number]] => ['chair', [0.45, 0.5, h]]),
+    ...[0.6, 0.8, 1.1].map((h): [string, [number, number, number]] => ['toilet', [0.38, 0.65, h]]),
+    ...[0.7, 0.85, 1.2].map((h): [string, [number, number, number]] => ['bench', [1.5, 0.6, h]]),
+    ...[1.4, 1.8, 2.4, 4].map((w): [string, [number, number, number]] => ['kitchen', [w, 0.62, 2.1]]),
+    ['kitchen', [2.4, 0.62, 2.4]],
+    ['kitchen', [2.4, 0.62, 0.92]],
+  ]
+  for (const [type, size] of items) {
+    for (const rotation of [0, 90]) {
+      const { house } = applyOps(empty, [
+        { op: 'add', to: 'objects', item: { id: 'base', type, floor: 'ground', position: [5, 4], rotation, size } },
+        { op: 'add', to: 'objects', item: { id: 'pot', type: 'plant', size: [0.2, 0.2, 0.3], place: { on: 'base' } } },
+      ])
+      const [on, thing] = house.objects as [HouseObject, HouseObject]
+      const root = buildObject(on, lib, house.scene)
+      root.position.set(on.position[0], 0, -on.position[1])
+      root.rotation.y = THREE.MathUtils.degToRad(rotation)
+      root.updateMatrixWorld(true)
+      // At its middle and, in a kitchen with a sink and cupboards around it, at its corners, too.
+      for (const [a, b] of type === 'kitchen' ? [0, 1, 2, 3, 4].map((i) => [i % 3, i >> 1]) : [[1, 1]]) {
+        const [x, y] = [thing.position[0] + (a! - 1) * 0.09, thing.position[1] + (b! - 1) * 0.09]
+        const ray = new THREE.Raycaster(new THREE.Vector3(x, 5, -y), new THREE.Vector3(0, -1, 0))
+        const top = ray.intersectObject(root)[0]!.point.y
+        const where = `${type} ${size.join(' x ')} turned by ${rotation}`
+        expect([where, Math.abs(thing.lift! - top) < 0.015 ? 'on top' : [thing.lift, top]]).toEqual([where, 'on top'])
+      }
+      expect(placementWarnings(house, ['pot', 'base'])).toEqual([])
+    }
   }
 })
 

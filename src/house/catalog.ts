@@ -14,7 +14,7 @@ export interface CatalogEntry {
   accent?: Surface
   /** Flat on the floor: other things may stand on it. */
   flat?: boolean
-  /** Share of the height where things stand on it (seat, mattress, tabletop); default 1. */
+  /** Share of the usual height where things stand on it (seat, mattress, tabletop); default 1. `topOf` knows it for any size. */
   top?: number
   /** Watts it usually takes when it runs. */
   power?: number
@@ -282,9 +282,50 @@ export function objectSize(object: Pick<HouseObject, 'type' | 'size' | 'parts'>)
   return CATALOG[object.type]?.size ?? [1, 1, 1]
 }
 
+/** Seats, mattresses and worktops stay at the height people need, however high the rest is. */
+const RESTS: Record<string, (height: number) => number> = {
+  chair: (h) => Math.min(0.5, h * 0.5 + 0.04),
+  bed: (h) => Math.min(0.56, h * 0.6),
+  bench: (h) => Math.min(0.468, h * 0.53 + 0.028),
+  gardentable: (h) => Math.min(0.74, h * 0.83),
+  toilet: (h) => Math.min(0.456, h * 0.54 + 0.036),
+  kitchen: (h) => (wallCupboards(h) ? 0.92 : h),
+}
+
+/** Whether kitchen units of this height go up the wall, or end at the worktop. */
+export const wallCupboards = (height: number): boolean => height > 1.5
+
+/** How high above its lower edge things stand on a type that is this high: its builder takes it from here, too. */
+export function restHeight(type: string, height: number): number {
+  return RESTS[type]?.(height) ?? height * (CATALOG[type]?.top ?? 1)
+}
+
 /** Height above the floor where things placed `on` this object rest. */
 export function topOf(object: Pick<HouseObject, 'type' | 'size' | 'parts' | 'lift'>): number {
-  return (object.lift ?? CATALOG[object.type]?.lift ?? 0) + objectSize(object)[2] * (CATALOG[object.type]?.top ?? 1)
+  return (object.lift ?? CATALOG[object.type]?.lift ?? 0) + restHeight(object.type, objectSize(object)[2])
+}
+
+/** The sink in kitchen units of this size: how far right of their middle, its width and its depth. */
+export function sinkOf([w, d]: readonly number[]): { at: number; width: number; depth: number } {
+  return { at: w! * 0.16, width: Math.min(0.56, w! * 0.4), depth: Math.min(0.38, d! * 0.62) }
+}
+
+/**
+ * Where something this wide and deep is put down on a thing: how far to the right of its middle and to the front. In a
+ * kitchen beside the sink and before the wall cupboards, on others in the middle.
+ */
+export function restSpot(
+  on: Pick<HouseObject, 'type' | 'size' | 'parts'>,
+  [w, d]: readonly number[],
+): [number, number] {
+  if (on.type !== 'kitchen') return [0, 0]
+  const size = objectSize(on)
+  const { at, width } = sinkOf(size)
+  const end = size[0] / 2
+  const [left, right] = [at - width / 2 - 0.02, at + width / 2 + 0.02]
+  // At the left end stands the kettle.
+  const x = w! <= end - right ? (right + end) / 2 : (left - end + (wallCupboards(size[2]) ? 0.33 : 0)) / 2
+  return [x, Math.max(0, (size[1] - d!) / 2 - 0.03)]
 }
 
 /** What the parts of a custom object fill, with its origin in the middle. */
