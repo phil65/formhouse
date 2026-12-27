@@ -669,8 +669,10 @@ export class Cameras {
       for (const { position, target } of poses) position.sub(target).multiplyScalar(by).add(target)
       return
     }
-    const target = controls.target.clone()
-    this.#moveTo({ position: camera.position.clone().sub(target).multiplyScalar(by).add(target), target })
+    // On the way somewhere: to there.
+    const goal = this.#flight?.to ?? { position: camera.position, target: controls.target }
+    const target = goal.target.clone()
+    this.#moveTo({ position: goal.position.clone().sub(target).multiplyScalar(by).add(target), target })
   }
 
   /** Moves the camera by one frame, before the picture is drawn; true while it goes on moving. */

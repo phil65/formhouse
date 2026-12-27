@@ -284,3 +284,18 @@ test('a second finger does not end the look around of the first', () => {
   touch('pointermove', 1, 400)
   expect(looks().angleTo(after)).toBeCloseTo(0)
 })
+
+test('another shape of the picture on the way somewhere: the camera goes on to there', () => {
+  const there = (meanwhile: boolean) => {
+    calm = true
+    const { cameras, run } = viewer()
+    calm = false
+    cameras.show({ view: 'ground' })
+    run(meanwhile ? 5 : undefined)
+    cameras.resize(SIZE.width, SIZE.height, 300)
+    cameras.refit(SIZE.width / SIZE.height)
+    run()
+    return cameras.camera.position
+  }
+  expect(there(true).distanceTo(there(false))).toBeLessThan(0.01)
+})

@@ -1,7 +1,7 @@
 /** The names and sizes of the rooms, over a floor seen from above. */
 import * as THREE from 'three'
 import { roomArea } from '../house/place.js'
-import { bounds, floorElevation } from '../house/plan.js'
+import { bounds, floorElevation, middleIn } from '../house/plan.js'
 import type { Floor, House } from '../house/schema.js'
 
 /** Narrower than this many pixels a room has no name. */
@@ -38,7 +38,7 @@ export class RoomNames {
     )
   }
 
-  /** Each in the middle of its room, as this camera sees them in a picture of this size. */
+  /** Each in the middle of its room (around a corner: of its widest part), as this camera sees them in a picture of this size. */
   place(camera: THREE.PerspectiveCamera, width: number, height: number): void {
     if (!this.#shown) return
     const { house, floor } = this.#shown
@@ -46,12 +46,12 @@ export class RoomNames {
     const y = floorElevation(house, floor.id)
     for (const [i, room] of floor.rooms.entries()) {
       const label = this.element.children[i] as HTMLElement
-      const [w, s, e, n] = bounds(room.outline)
-      const [a, b] = [new THREE.Vector3(w, y, -n), new THREE.Vector3(e, y, -s)].map((p) => p.project(camera))
-      const [left, right] = [a!.x, b!.x].map((x) => ((x + 1) * width) / 2) as [number, number]
-      const [top, low] = [a!.y, b!.y].map((y) => ((1 - y) * height) / 2) as [number, number]
-      label.style.transform = `translate(${(left + right) / 2}px, ${(top + low) / 2}px) translate(-50%, -50%)`
-      label.style.visibility = right - left > NARROW ? 'visible' : 'hidden'
+      const [w, , e] = bounds(room.outline)
+      const [x, north] = middleIn(room.outline)
+      const [left, at, right] = [w, x, e].map((x) => new THREE.Vector3(x, y, -north).project(camera))
+      const [px, py] = [((at!.x + 1) * width) / 2, ((1 - at!.y) * height) / 2]
+      label.style.transform = `translate(${px}px, ${py}px) translate(-50%, -50%)`
+      label.style.visibility = ((right!.x - left!.x) * width) / 2 > NARROW ? 'visible' : 'hidden'
     }
   }
 }

@@ -40,7 +40,8 @@ All notable changes to **formhouse** are documented in this file.
 - `HouseView` does nothing any more once it is disposed, and a view, `onMoves` or `onFilms` that fails no longer makes a
   change of the agent look undone.
 - `HouseView` lets go of a way when its thing is taken out of the house, and a camera on its way arrives in the right place
-  when the view changes its size.
+  when the view changes its size. `Cameras.refit` during a flight goes on to where that leads.
+- On the plan the name of an L-shaped room stands in it, not in the room it goes around.
 
 ## [0.3.0] - 2026-12-27
 
