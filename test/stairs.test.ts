@@ -5,7 +5,7 @@ import { testHouse } from './house'
 import { stairOpenings } from '../src/house/place'
 import { area, floorElevation, pointInPolygon } from '../src/house/plan'
 import type { House, HouseObject, P2 } from '../src/house/schema'
-import { flightOf, madeSize, riseOf, stairsGround, upStairs, wayUp } from '../src/house/stairs'
+import { flightOf, madeSize, riseOf, stairsGround, stepsOf, upStairs, wayUp } from '../src/house/stairs'
 import { standNear, step, type Walker } from '../src/house/walk'
 
 const plain = (): House => {
@@ -134,6 +134,28 @@ test('one flight above the other: up to the third floor and down again, whicheve
     expect(fallen(house, { position: [2, 3.5], floor: first.id, height: 3 }, [4, 3.5])).toBeLessThan(0.46)
     // Its first steps are a place to begin, although the other one is far below there.
     expect(standNear(house, first.id, [4, 2.6])?.position).toEqual([4, 2.6])
+  }
+})
+
+test('the opening of spiral stairs is whole, whatever their size and turn', () => {
+  for (const [size, turn] of [
+    [1.5, 210],
+    [1.5, -210],
+    [2.5, 240],
+  ] as const) {
+    const stairs: HouseObject = {
+      id: 's',
+      type: 'spiralstairs',
+      floor: 'ground',
+      position: [0, 0],
+      rotation: 0,
+      size: [size, size, 2.65],
+      turn,
+    }
+    const whole = (Math.PI * (size / 2) ** 2 * Math.abs(turn)) / 360
+    const sum = (parts: P2[][]) => parts.reduce((all, part) => all + area(part), 0)
+    expect(sum(stairsGround(stairs)) / whole).toBeCloseTo(1, 1)
+    expect(sum(stepsOf(stairs).map((one) => one.outline)) / whole).toBeCloseTo(1, 1)
   }
 })
 

@@ -114,7 +114,8 @@ function turnLeft(type: string, w: number, d: number, turn: number): Flight {
         [east, s - back],
       ]
     }
-    if (s <= bend[1]) return [pivot, outer((s - first) / reach)]
+    // A pole has nothing behind the bend: the last edge may lie past it by a rounding error.
+    if (round || s <= bend[1]) return [pivot, outer((Math.min(s, bend[1]) - first) / reach)]
     const on = s - bend[1]
     return type === 'windingstairs'
       ? [
