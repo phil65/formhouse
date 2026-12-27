@@ -8,9 +8,11 @@ import { MaterialLibrary } from '../build/materials.js'
 import { buildObject } from '../build/objects.js'
 import { share, shared } from '../build/shared.js'
 import { buildSeeThrough, buildStructure } from '../build/structure.js'
+import { buildUnderlays, showUnderlays } from '../build/underlays.js'
 import { finishPainting } from '../build/textures.js'
 import { buildingTop } from '../house/building.js'
 import { CATALOG } from '../house/catalog.js'
+import type { Files } from '../house/files.js'
 import { isOutlet, onFloor, spotOn } from '../house/lines.js'
 import { awayIn, type Finding, floorsOf, type Motion } from '../house/motion.js'
 import { stairOpenings } from '../house/place.js'
@@ -20,7 +22,7 @@ import { isStairs } from '../house/stairs.js'
 import { onOpenDoor } from '../house/switch.js'
 import { LineLayer, type Paint } from './lines.js'
 import { Moves } from './moves.js'
-import { FOV, type CameraPose, poseOf, portraitPose, resolve } from './poses.js'
+import { FOV, type CameraPose, hasUnderlays, poseOf, portraitPose, resolve } from './poses.js'
 import { mood, skyTexture, Snowfall } from './sky.js'
 import { Trail } from './trail.js'
 
@@ -49,6 +51,8 @@ export interface Look {
   /** Cables and pipes that are out of sight; pictures from elsewhere have all of them. */
   without?: ReadonlySet<LineType>
   paint?: Paint | null
+  /** The plans one draws over; default: where a floor is seen cut open. */
+  underlays?: boolean
 }
 
 export interface Shot {
@@ -64,7 +68,7 @@ export interface Shot {
 }
 
 export class Stage {
-  readonly materials = new MaterialLibrary()
+  readonly materials: MaterialLibrary
   readonly renderer: THREE.WebGLRenderer
   readonly scene = new THREE.Scene()
   /** What lies over the house (a selection, a ruler): not in pictures, and nothing one can hit. */
@@ -86,6 +90,7 @@ export class Stage {
   #fill = new THREE.HemisphereLight('#ffffff', '#a89f8c')
   #structures = new Map<View, THREE.Group>()
   #structureKey = ''
+  #underlays = new THREE.Group()
   /** `saw`: what the object read from the scene when it was built. */
   #objects = new Map<string, { key: string; saw: Partial<Scene>; group: THREE.Group }>()
   #snow: Snowfall | null = null
@@ -107,8 +112,10 @@ export class Stage {
   /** The view whose things are visible right now, also in pictures from elsewhere. */
   #shown: View = 'outside'
 
-  constructor(house: House) {
+  /** `files`: what is in those the house names (`readFiles`), or {} until they are read; without, names are addresses. */
+  constructor(house: House, { files }: { files?: Files } = {}) {
     this.#house = house
+    this.materials = new MaterialLibrary(undefined, files)
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
@@ -216,7 +223,21 @@ export class Stage {
       }
       this.place(object)
     }
+    discard(this.#underlays)
+    this.#underlays = buildUnderlays(house, this.materials)
+    this.scene.add(this.#underlays)
     this.#setMood()
+  }
+
+  /** Takes what is in the files the house names, all or those that have changed: only the pictures are new. */
+  setFiles(files: Files): void {
+    const { revision } = this.materials
+    this.materials.setFiles(files)
+    if (this.materials.revision !== revision) {
+      this.build(this.#house)
+      this.#back()
+    }
+    this.onChange()
   }
 
   /** What an object of the house is built of. */
@@ -316,9 +337,10 @@ export class Stage {
 
   /** What the person has before them, again. */
   #back(): void {
-    const { view, room, lit = false, without, paint } = this.#look
+    const { view, room, lit = false, without, paint, underlays = view !== 'outside' } = this.#look
     // Through the ceiling one would see the floors above, too.
     this.#apply(this.seeThrough && room !== undefined ? room : view, room, without, paint)
+    this.#underlays.visible = underlays
     this.lamp.visible = lit
     const inside = room !== undefined
     this.scene.environmentIntensity = this.#daylight * (inside ? 0.55 : 1)
@@ -368,6 +390,7 @@ export class Stage {
         if (node.userData.light) node.visible = useful && lights++ < most
       })
     }
+    showUnderlays(this.#underlays, this.#house, view)
     this.#shown = view
     this.#carry()
     this.#trail.on(room ?? view)
@@ -588,6 +611,7 @@ export class Stage {
   /** Leaves the target's view in the scene. */
   #pose(target: ViewTarget, aspect: number): CameraPose {
     this.#apply(target.view ?? 'outside')
+    this.#underlays.visible = hasUnderlays(this.#house, target)
     return poseOf(this.#house, target, aspect, (id) => this.box(id))
   }
 
@@ -597,6 +621,7 @@ export class Stage {
     for (const group of this.#structures.values()) group.visible = false
     for (const [other, { group }] of this.#objects) group.visible = other === id
     if (this.#snow) this.#snow.points.visible = false
+    this.#underlays.visible = false
     const box = this.box(id)
     if (!box) throw new Error(`"${id}" can't be shown alone; only objects can`)
     return portraitPose(box, this.#house.objects.find((o) => o.id === id)?.rotation ?? 0, turn, aspect)
@@ -669,6 +694,7 @@ export class Stage {
     this.#sun.dispose()
     for (const { group } of this.#objects.values()) discard(group)
     for (const group of this.#structures.values()) discard(group)
+    discard(this.#underlays)
     this.#objects.clear()
     this.#structures.clear()
     for (const one of shared) one.dispose()

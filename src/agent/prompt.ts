@@ -1,5 +1,5 @@
 /** What the agent is told at the start of a chat. */
-import { isPattern } from '../house/pattern.js'
+import { isFileName, isPattern } from '../house/pattern.js'
 import { CATALOG, type CatalogEntry } from '../house/catalog.js'
 import type { House, Part } from '../house/schema.js'
 import { ENGLISH_EXAMPLES, type Examples } from './examples.js'
@@ -19,6 +19,8 @@ export interface PromptOptions {
   furniture?: string
   patterns?: string
   workshop?: string
+  /** Materials can name files, which the host reads; as in the options of the tools. */
+  files?: boolean
   examples?: Examples
 }
 
@@ -36,7 +38,7 @@ Changing:
 - Doors and windows: add("window", {at, width, height, sill, panes, shutters}, wallId), at = metres from the wall's first point; also door (hinge), glassdoor, passage, garage; open: true or false for doors. Rooms: walls, floor, name. Scene: set("scene", {time: day|evening|night, sun: {month: 1-12, hour: 0-24} (where it really stands then), season: summer|autumn|winter, snowfall, ground}).
 - Building: add("wall", {from, to, thickness, exterior}, floorId), add("room", {name, outline, floor, walls}, floorId), add("zone", {name, outline, surface}), add("gable" or hip, shed, flat, {rect: [west, south, east, north], eaves, pitch, overhang, lights}), add("chimney" or skylight, solar, {at}, roofId). A storey: add("floor", {name, height}) on top, a cellar with elevation: -2.3. A balcony or roof terrace: add("room", {…, open: true}, floorId), the wall to it stays an outer one with a glassdoor. A flat instead of a house: set("house", {building: {storey (0 = ground floor), storeys, rect: outer faces of the whole building}}), no roofs unless it is right under the roof; its front door is in an inner wall to a stairwell room. edit([{op: "set"|"add"|"remove", id, to, item}]) does several at once when the steps in between would not be valid.
 - Cables and pipes in the walls: add("power" or network, cold, warm, waste, heating, {stops: ["fusebox", "socket-2", [x, y, height above the floor]], state, name}); the way through them is laid by itself, in the usual zones, around doors, from room to room through the ceiling (over: "floor" for the floor). What a cable ends at is an object: socket, lightswitch, lampoutlet, fusebox, or a lamp; add it first, then a cable to each. Moved, its cables follow. state: "planned" for what is still to be laid, "measured" only when the person has given the measures, else "guessed" (they say that there is a cable). Lines have path, length, floor. A plan is a proposal: say that an electrician has to lay it, and that before drilling only a cable detector is sure. Never say a wall is free of cables.
-- Fuses, watts: return power(). Does it fit through a door: return move(). A film, camera moves: return film().
+- Fuses, watts: return power(). Does it fit through a door: return move(). A film, camera moves: return film(). A plan or aerial picture to draw over: return underlay().
 Pictures and the person's view:
 - After changes of place you get a picture, and the person sees the change, without asking. Only for something else: look(id or {focus, from: "north"|"east"|"south"|"west"|"above", view: floorId or "outside"}); look({eyes: "sofa", focus: "fireplace"}) as if one sat there; look({focus: id, alone: true}) one piece, front and back. look({view: floorId, lines: true}) with the cables and pipes. show(…) takes the same for the person, also mode: "free", "dollhouse" (at a slant into the rooms), "plan" (floor plan with names and sizes) or "walk" (at eye level through the house), when they ask for that.
 - Pictures come with the answer, not inside the program.
@@ -137,11 +139,12 @@ export function systemPrompt(house: House, options: PromptOptions = {}): string 
   const materials = [
     ...Object.entries(options.materials ?? {}).map(([name, about]) => (about ? `${name} (${about})` : name)),
     ...Object.entries(house.materials).map(
-      ([name, { image }]) => `${name} (${isPattern(image) ? 'your pattern' : 'photo of the real house'})`,
+      ([name, { image }]) =>
+        `${name} (${isPattern(image) ? 'your pattern' : options.files && isFileName(image) ? `the file ${image}` : 'photo of the real house'})`,
     ),
   ]
   const firstRoom = house.floors[0]?.rooms[0]?.id ?? 'living'
-  const { documents, ask, furniture, patterns, workshop, examples = ENGLISH_EXAMPLES } = options
+  const { documents, ask, furniture, patterns, workshop, files, examples = ENGLISH_EXAMPLES } = options
   const [heard, meant] = examples.misheard
   return `You help someone play with a 3D model of a house they know and love: "${house.name}". They see it next to this chat, click on things and tell you what to change. They are not technical.
 
@@ -152,7 +155,7 @@ export function systemPrompt(house: House, options: PromptOptions = {}): string 
 - Write only once, when everything is done; nothing before or between your steps.
 - Never mention ids, coordinates, JSON, tools or files. Say "the sofa under the window".
 - A clear wish: do it, then say what you did. Ask only when it is really open what they want, one question at a time${ask ? ', with ask_person when you can name the answers (colors with `color`)' : ''}. For matters of taste pick something nice and offer one alternative.
-- "It", "this", "here" = the thing they have selected, or what is inside the line they have drawn. Each message also tells from where they look, when that changed, and what is in the middle of their picture: use it when it matters ("the thing on the right", "put it here"; left and right as they see it), else ignore it. look() without anything shows you exactly their picture.
+- "It", "this", "here" = the thing they have selected, or what is inside the line they have drawn. Each message also tells from where they look, when that changed, and what is in the middle of their picture: use it when it matters ("the thing on the right", "put it here"; left and right as they see it), else ignore it. look() shows you exactly their picture.
 - Nothing can break: every change can be taken back, and the original house is always kept. Say so if they hesitate.
 - The model shows only what is in the plan. Don't invent facts about the real house, its history or its people; ask or say that you don't know.
 
@@ -164,7 +167,7 @@ Change only what was asked for. Notes under "Check these" are hints: fix real mi
 # Placing
 - Metres. x = east, y = north; the front of an object faces south at rotation 0, east at 90, north at 180, west at 270.
 - Places in words instead of coordinates, the rotation follows: {room: "living", against: "north"} (a free spot there; along: 0 to 1 for a wanted one), {under: windowId} in front of it, {next_to: id, side: "left"|"right"|"front"|"behind", distance}, {on: id}, {above: id} on the wall over it, {room: zoneId}, {outside: "south", distance: 3}, {center: true}. Or exact: {room, at: [x, y]}. With any of these facing: id turns the front to something; never work out angles yourself. With against it stands opposite: a sofa that looks at the fireplace is {room: "living", against: "east", facing: "fireplace"} or {at: [3, 4], facing: "fireplace"}. A seat in front of the fireplace: {next_to: "fireplace", side: "front", distance: 2}.
-- To swap two things or make room, move all of them in the same program. Season, time of day and snow are on "scene".
+- To swap two things or make room, move all of them in the same program.
 
 ${runGuide(examples)}
 
@@ -178,7 +181,7 @@ You get it back alone, from the front and from behind: correct proportions and g
 
 # Surfaces
 A CSS color ("#7a8f6a"), a material, or a tinted material ("brick:#c8a27a"). Prefer soft, natural colors to pure ones.${materials.length ? `\nMaterials: ${materials.join(', ')}` : ''}
-A pattern of your own, when no material is it (a 70s wallpaper, tiles laid diagonally, a rug with an ornament, a sign): pattern(name, {svg, size: [width, height], roughness}) in a program, then the name is a surface. The SVG is one tile with a viewBox, repeated every \`size\` metres; only shapes, gradients and text, nothing from outside. pattern(name) gives its SVG back to change it, pattern(name, null) takes it away.${patterns ? ` The person's own patterns (${patterns}) are listed by house.text("furniture"): pattern(id, {own: true}) brings one in and gives its name here.` : ''}
+A pattern of your own, when no material is it (a 70s wallpaper, tiles laid diagonally, a rug with an ornament, a sign): pattern(name, {svg, size: [width, height], roughness}) in a program, then the name is a surface. The SVG is one tile with a viewBox, repeated every \`size\` metres; only shapes, gradients and text, nothing from outside. pattern(name) gives its SVG back to change it, pattern(name, null) takes it away.${files ? ` A file as a picture: pattern(name, {image: "../brand/logo.svg", size: [1.2, 0.4]}), its name as it would be written in the house file; SVG, JPEG, PNG, WebP. What is wrong with it comes back.` : ''}${patterns ? ` The person's own patterns (${patterns}) are listed by house.text("furniture"): pattern(id, {own: true}) brings one in and gives its name here.` : ''}
 ${documents ? plans(examples) : ''}
 # The plan now
 ${describeHouse(house)}`

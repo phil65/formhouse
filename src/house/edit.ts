@@ -34,6 +34,7 @@ import {
   type Zone,
 } from './schema.js'
 import { timeOf } from './sun.js'
+import { fitUnderlay, readFit } from './underlay.js'
 import { openingsOverlap, validateHouse } from './validate.js'
 import { lowerRoofs, shiftRoofsForFloor } from './roof.js'
 import { adaptFloorStairs, fitStairs, floorElevations, stairsToNowhere } from './stairs.js'
@@ -43,7 +44,7 @@ export type Fields = Record<string, unknown> & { place?: Place }
 
 export type Op =
   | ({ op: 'set'; id: string; item?: Fields } & Record<string, unknown>)
-  /** `to`: "objects", "lines", "circuits", "roofs", "zones", "floors", or the id of a floor, wall or roof. */
+  /** `to`: "objects", "lines", "circuits", "roofs", "zones", "floors", "underlays", or the id of a floor, wall or roof. */
   | { op: 'add'; to: string; item: Fields }
   | { op: 'remove'; id: string }
 
@@ -81,7 +82,7 @@ const VERBS: Record<string, 'set' | 'add' | 'remove'> = {
   delete: 'remove',
 }
 /** Lists that have their own ops, so a `set` can't wipe them out. */
-const LISTS = ['floors', 'roofs', 'objects', 'lines', 'circuits', 'zones', 'rooms', 'openings', 'items']
+const LISTS = ['floors', 'roofs', 'objects', 'lines', 'circuits', 'zones', 'rooms', 'openings', 'items', 'underlays']
 
 const OPENING_DEFAULTS: Record<Opening['type'], Partial<Opening>> = {
   window: { width: 1.2, height: 1.3, sill: 0.9, panes: 2 },
@@ -145,7 +146,8 @@ export function applyOps(
       summary.push(done.text)
       const roof = op.item.eaves !== undefined && draft.roofs.find((one) => one.id === done.ids[0])
       if (roof) givenEaves.set(roof, roof.eaves)
-      if (done.kind !== 'object' && done.kind !== 'scene' && !['line', 'circuit'].includes(done.kind)) structural = true
+      if (done.kind !== 'object' && done.kind !== 'scene' && !['line', 'circuit', 'underlay'].includes(done.kind))
+        structural = true
     } catch (error) {
       if (!(error instanceof PlaceError || error instanceof OpError)) {
         // An op before this one broke the house; the check at the end says how.
@@ -287,7 +289,11 @@ function tidy(item: Bag, kind: Kind): { fields: Bag; place: Place | undefined } 
     }
   }
   // `at` is where an opening is on its wall; for everything else people mean the position.
-  if ((kind === 'object' || kind === 'roofItem') && fields.position === undefined && Array.isArray(parsed(fields.at))) {
+  if (
+    ['object', 'roofItem', 'underlay'].includes(kind) &&
+    fields.position === undefined &&
+    Array.isArray(parsed(fields.at))
+  ) {
     fields.position = parsed(fields.at)
     delete fields.at
   }
@@ -341,6 +347,7 @@ function set(house: House, op: CleanOp, repositioned: Set<string>): Done {
     else if (fields.time !== undefined) fields.sun = null
   }
   if (kind === 'line') lay(house, fields, found.item.floor)
+  if (kind === 'underlay') fit(fields)
   const wired = kind === 'circuit' ? wireUp(house, fields, id) : []
   const before = { ...target }
   const end = kind === 'object' && house.lines ? anchorOf(house, found.item) : undefined
@@ -468,7 +475,9 @@ function remove(house: House, op: CleanOp): Done {
                     ? house.lines!
                     : kind === 'circuit'
                       ? house.circuits!
-                      : house.objects
+                      : kind === 'underlay'
+                        ? house.underlays!
+                        : house.objects
   const before = { ...house, floors: [...house.floors], objects: [...house.objects] }
   list.splice(
     list.findIndex((item) => item.id === id),
@@ -482,10 +491,12 @@ function remove(house: House, op: CleanOp): Done {
     house.objects = house.objects.filter((o) => o.floor !== id)
     extra = ` with ${count - house.objects.length} objects on it`
     if (house.lines) house.lines = house.lines.filter((line) => line.floor !== id)
+    if (house.underlays) house.underlays = house.underlays.filter((one) => one.floor !== id)
   }
   if (!house.lines?.length) delete house.lines
   if (kind === 'circuit') for (const o of house.objects) if (o.circuit === id) delete o.circuit
   if (!house.circuits?.length) delete house.circuits
+  if (!house.underlays?.length) delete house.underlays
   // What was plugged in there looks for the nearest one again.
   const left = new Set(house.objects.map((o) => o.id))
   for (const gone of before.objects) if (!left.has(gone.id) && isOutlet(gone.type)) unplug(house, gone)
@@ -624,7 +635,19 @@ function carryResting(before: House, after: House, repositioned: Set<string>, ch
 }
 
 /** The kinds of things an `add` can name; anything else in `kind` is meant as the type. */
-const KIND_WORDS = ['line', 'circuit', 'wall', 'room', 'zone', 'floor', 'roof', 'opening', 'roofItem', 'object']
+const KIND_WORDS = [
+  'line',
+  'circuit',
+  'wall',
+  'room',
+  'zone',
+  'floor',
+  'roof',
+  'opening',
+  'roofItem',
+  'object',
+  'underlay',
+]
 
 /** "kind": "door" says the type, too; when both are there and differ, nobody can know which is meant. */
 function withType(item: Bag): Bag {
@@ -667,6 +690,15 @@ function target(house: House, { to, item: given }: CleanOp) {
   if (wanted === 'circuits' || (wanted === undefined && item.kind === 'circuit')) {
     return result('circuit', (house.circuits ??= []))
   }
+  if (wanted === 'underlays' || (item.kind === 'underlay' && (!wanted || find(house, wanted, 'floor')))) {
+    const floor = wanted === 'underlays' ? undefined : wanted
+    return result(
+      'underlay',
+      (house.underlays ??= []),
+      undefined,
+      floor ? { floor: find(house, floor, 'floor')!.id } : {},
+    )
+  }
   if (wanted === 'roofs') return result('roof', house.roofs)
   if (wanted === 'zones' || wanted === 'scene') return result('zone', house.scene.zones)
   if (wanted === 'floors') return result('floor', house.floors)
@@ -674,7 +706,7 @@ function target(house: House, { to, item: given }: CleanOp) {
   const parent = wanted === undefined ? undefined : find(house, wanted, 'floor', 'wall', 'roof', 'room', 'zone')
   if (!parent) {
     const known =
-      'to must be "objects", "lines", "circuits", "roofs", "zones", or the id of a floor, a wall (openings) or a roof (items)'
+      'to must be "objects", "lines", "circuits", "roofs", "zones", "underlays", or the id of a floor, a wall (openings) or a roof (items)'
     const near = wanted
       ? closest(
           wanted,
@@ -746,6 +778,11 @@ function complete(house: House, kind: Kind, item: Bag, parent: Found | undefined
       fill({ name: item.id, floor: like?.floor ?? 'parquet', walls: like?.walls ?? '#f0e6d6' })
       return counterClockwise(item as unknown as Room)
     }
+    case 'underlay': {
+      fit(item)
+      const [w, s, e, n] = house.scene.plot
+      return fill({ position: [(w + e) / 2, (s + n) / 2] })
+    }
     case 'zone':
       fill({ name: item.id, surface: 'paving' })
       return counterClockwise(item as unknown as Zone)
@@ -787,6 +824,18 @@ function lay(house: House, item: Bag, floor: string) {
     if (typeof stop === 'string' && !find(house, stop, 'object')) throw new OpError(unknownId(house, stop, 'object'))
   }
   item.path = routeStops(house, own, stops as (P3 | string)[], { over: over === 'floor' ? 'floor' : 'ceiling' })
+}
+
+/** `points` of the picture and where they belong are not in the format: size, position and rotation follow from them. */
+function fit(item: Bag) {
+  const { picture, points, onto, metres, ...rest } = item
+  if ([picture, points, onto, metres].every((one) => one === undefined)) return
+  for (const key of ['picture', 'points', 'onto', 'metres']) delete item[key]
+  try {
+    Object.assign(item, fitUnderlay(readFit({ picture, points, onto, metres })), rest)
+  } catch (error) {
+    throw new OpError((error as Error).message)
+  }
 }
 
 /** The free middle of an opening nearest to the wall's middle, staying clear of intersecting walls where possible. */

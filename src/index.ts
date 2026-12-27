@@ -139,6 +139,19 @@ export {
   withPattern,
 } from './house/patterns.js'
 
+// Files the house names, and plans to draw over
+export {
+  type FileContent,
+  type FileKind,
+  fileProblems,
+  type Files,
+  filesOf,
+  type FileUse,
+  type NamedFile,
+  readFiles,
+} from './house/files.js'
+export { type Fit, fitUnderlay, underlaySize } from './house/underlay.js'
+
 // Pieces of one's own, as parts
 export { Furniture, type Piece, pieceOf, placeInSight, type Sight, spotAt, type Template } from './house/furniture.js'
 export {

@@ -9,6 +9,7 @@ import type {
   RoofItem,
   Room,
   Scene,
+  Underlay,
   Wall,
   Zone,
 } from './schema.js'
@@ -27,6 +28,7 @@ export type Found =
   | { kind: 'object'; id: string; item: HouseObject }
   | { kind: 'line'; id: string; item: Line }
   | { kind: 'circuit'; id: string; item: Circuit }
+  | { kind: 'underlay'; id: string; item: Underlay }
 
 export type Kind = Found['kind']
 
@@ -51,6 +53,7 @@ export function entries(house: House): Found[] {
     ...house.objects.map((item) => ({ kind: 'object', id: item.id, item }) as const),
     ...(house.lines ?? []).map((item) => ({ kind: 'line', id: item.id, item }) as const),
     ...(house.circuits ?? []).map((item) => ({ kind: 'circuit', id: item.id, item }) as const),
+    ...(house.underlays ?? []).map((item) => ({ kind: 'underlay', id: item.id, item }) as const),
   ]
 }
 

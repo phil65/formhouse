@@ -17,6 +17,7 @@ import {
   wallPoint,
 } from '../house/plan.js'
 import { lineLength } from '../house/lines.js'
+import { underlaySize } from '../house/underlay.js'
 import { capacity, FEEDS_ALONE, type CircuitGroup, largestFuse, powerOf, type Trouble } from '../house/power.js'
 import type { Circuit, Floor, House, HouseObject, Line, Opening, P2, Rect, Room, Wall } from '../house/schema.js'
 
@@ -100,6 +101,17 @@ function roomLines(house: House, floor: Floor, room: Room): string[] {
 const cableLine = (line: Line) =>
   `${quoted(line)} ${line.type}, ${line.state}, ${n(lineLength(line.path))} m: ${line.path.map((p) => `(${p.map(n).join(', ')})`).join(' ')}${noted(line)}`
 
+/** The plans to draw over, on a floor or on the plot. */
+function underlayLines(house: House, floor?: string): string[] {
+  return (house.underlays ?? [])
+    .filter((one) => one.floor === floor)
+    .map((one) => {
+      const size = underlaySize(house, one).map(n).join('x')
+      const turned = one.rotation ? `, turned ${n(one.rotation)}` : ''
+      return `Under it to draw over: ${one.id} ${at(one.position)}, ${one.surface}, ${size} m${turned}${one.hidden ? ', hidden' : ''}`
+    })
+}
+
 function floorLines(house: House, floor: Floor): string[] {
   const cables = (house.lines ?? []).filter((line) => line.floor === floor.id)
   const lost = house.objects.filter((o) => o.floor === floor.id && !roomAt(floor, o.position))
@@ -113,6 +125,7 @@ function floorLines(house: House, floor: Floor): string[] {
     ...(cables.length
       ? ['Cables and pipes (corners as x, y, height above the floor):', ...cables.map((line) => `- ${cableLine(line)}`)]
       : []),
+    ...underlayLines(house, floor.id),
   ]
 }
 
@@ -121,6 +134,7 @@ function outsideLines(house: House): string[] {
   return [
     `Scene: ${scene.time}, ${scene.season}, ${scene.snowfall ? 'snow is falling' : 'no snowfall'}, ground ${scene.ground}, plot ${extent(scene.plot)}`,
     ...scene.zones.map((z) => `- zone ${quoted(z)}: ${extent(bounds(z.outline))}, ${z.surface}${noted(z)}`),
+    ...underlayLines(house),
     'Outside:',
     ...house.objects.filter((o) => !o.floor).map((o) => `- ${objectLine(house, o)}`),
   ]

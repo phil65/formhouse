@@ -9,10 +9,21 @@ import type { House, PhotoMaterial } from './schema.js'
 const PREFIX = 'data:image/svg+xml;charset=utf-8,'
 /** Of the SVG text. */
 export const LONGEST_SVG = 100_000
+/** The same of an SVG that lies in a file of its own: the house doesn't carry it. */
+export const LARGEST_SVG_FILE = 2_000_000
 /** Pixels of the longer side when it is drawn into a texture. */
 const PIXELS = 1024
 
 export const isPattern = (image: string): boolean => image.startsWith(PREFIX)
+
+/** What is in the image itself, or in the memory of the page; everything else is a name. */
+export const isAddress = (image: string): boolean => /^(data|blob):/i.test(image)
+
+/** The name of a file, wherever it is relative to; nothing that leads to another place on the web. */
+export const isFileName = (image: string): boolean =>
+  // Browsers leave out tabs and line breaks in an address, and read "\" as "/".
+  // oxlint-disable-next-line no-control-regex
+  image !== '' && !/^\s|[\\\x00-\x1f]|^\/\/|^[a-z][a-z\d+.-]*:/i.test(image)
 
 /** The SVG of a pattern's image. */
 export const svgOf = (image: string): string => decodeURIComponent(image.slice(PREFIX.length))
@@ -30,8 +41,8 @@ export function patternProblem(image: string): string | undefined {
 const ROOT = /^(\s*(?:<\?xml[^>]*\?>\s*)?(?:<!--(?:(?!-->)[\s\S])*-->\s*)*)<svg\b([^>]*)>/i
 
 /** What is wrong with an SVG for a pattern, or undefined. */
-export function svgProblem(svg: string): string | undefined {
-  if (svg.length > LONGEST_SVG) return `at most ${LONGEST_SVG / 1000} KB of SVG`
+export function svgProblem(svg: string, longest = LONGEST_SVG): string | undefined {
+  if (svg.length > longest) return `at most ${longest / 1000} KB of SVG`
   const root = ROOT.exec(svg)
   if (!root || !/<\/svg>\s*$/i.test(svg)) return 'it must be one <svg> element'
   if (!/\bviewBox\s*=\s*["'][^"']+["']/i.test(root[2]!)) return 'the <svg> needs a viewBox'
@@ -62,8 +73,8 @@ export function tileOf(svg: string): [number, number] {
 }
 
 /** The image of a pattern: the SVG with a size in pixels, so that it is drawn sharp, as a data URL. */
-export function patternImage(svg: string): string {
-  const problem = svgProblem(svg)
+export function patternImage(svg: string, longest = LONGEST_SVG): string {
+  const problem = svgProblem(svg, longest)
   if (problem) throw new Error(problem)
   const [, , attributes = ''] = ROOT.exec(svg)!
   const [width, height] = tileOf(svg)
@@ -86,11 +97,11 @@ export function materialNames(thing: {
   return [...new Set(surfaces.flatMap((s) => (typeof s === 'string' ? [s.split(':')[0]!.trim()] : [])))]
 }
 
-/** A photo as data, or one that lies beside the houses on this computer: nothing that loads something from elsewhere. */
+/** A photo as data, or a file by its name: nothing that loads something from elsewhere. */
 const isPhoto = (image: string): boolean =>
-  /^data:image\/(jpeg|png|webp|gif|avif);base64,[a-z0-9+/=]+$/i.test(image) || /^(\.?\/)?photos\/[^\\?#:]+$/.test(image)
+  /^data:image\/(jpeg|png|webp|gif|avif);base64,[a-z0-9+/=]+$/i.test(image) || isFileName(image)
 
-/** The patterns and photos of a house that a thing uses: they go with it to the workshop and into "my furniture". */
+/** The patterns and photos of a house that a thing uses, also named ones: they go with it wherever it goes. */
 export function picturesOf(house: House, thing: Parameters<typeof materialNames>[0]): Record<string, PhotoMaterial> {
   return Object.fromEntries(
     materialNames(thing).flatMap((name) => {

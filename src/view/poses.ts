@@ -36,6 +36,8 @@ export function resolve(house: House, target: ViewTarget, current: View = 'outsi
   if (object) return { ...target, view: object.floor ?? 'outside' }
   const line = house.lines?.find((l) => l.id === id)
   if (line) return { ...target, view: line.floor }
+  const underlay = house.underlays?.find((one) => one.id === id)
+  if (underlay) return { from: 'above', ...target, view: underlay.floor ?? 'outside' }
   const floor = house.floors.find((f) => f.id === id || f.rooms.some((r) => r.id === id))
   if (floor) return { ...target, view: floor.id }
   const wallFloor = house.floors.find((f) =>
@@ -43,6 +45,11 @@ export function resolve(house: House, target: ViewTarget, current: View = 'outsi
   )
   return { ...target, view: wallFloor?.id ?? 'outside' }
 }
+
+/** Whether a picture has the plans one draws over: a floor and what is seen from above do, unless it says otherwise. */
+export const hasUnderlays = (house: House, { underlay, view = 'outside', from, focus, eyes }: ViewTarget): boolean =>
+  underlay ??
+  (!eyes && (view !== 'outside' || from === 'above' || Boolean(house.underlays?.some((one) => one.id === focus))))
 
 /** For a picture of this shape. The view has to be the one that is shown, for `boxOf`. */
 export function poseOf(house: House, target: ViewTarget, aspect: number, boxOf: BoxOf): CameraPose {
@@ -73,7 +80,9 @@ export function poseOf(house: House, target: ViewTarget, aspect: number, boxOf: 
     }
   }
   direction = direction.normalize()
-  const distance = radius * fitting(aspect) * (target.around ? 1.1 : focus ? 1.5 : inside ? 1.05 : 1.2)
+  // A plan is there to be read, not to be found.
+  const flat = house.underlays?.some((one) => one.id === target.focus)
+  const distance = radius * fitting(aspect) * (flat ? 1 : target.around ? 1.1 : focus ? 1.5 : inside ? 1.05 : 1.2)
   const position = center
     .clone()
     .addScaledVector(direction, Math.max(distance, focus ? (inside ? CLOSEST + 1 : CLOSEST) : 0))

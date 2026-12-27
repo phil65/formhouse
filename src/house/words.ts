@@ -12,6 +12,8 @@ export interface Words {
   custom: string
   lines: Record<LineType, string>
   roofItems: Record<RoofItem['type'], string>
+  /** A plan or aerial picture to draw over; without it the English one. */
+  underlay?: string
   roof: string
   garageRoof: string
   garden: string
@@ -137,6 +139,7 @@ export const ENGLISH: Words = {
     heating: 'Heating pipe',
   },
   roofItems: { chimney: 'Chimney', skylight: 'Skylight', solar: 'Solar panels' },
+  underlay: 'Plan to draw over',
   roof: 'Roof',
   garageRoof: 'Garage roof',
   garden: 'Garden',

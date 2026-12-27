@@ -58,10 +58,14 @@ try {
   run('bun', 'add', `three@${peerDependencies.three}`, `@types/three@${devDependencies['@types/three']}`)
   await check('all.js', load(entries))
 
-  // The types, with the example for a page (psychoscript's own need more than es2023).
-  const [, page] = (await readFile(join(root, 'README.md'), 'utf8')).match(/^```ts\n(.*?)^```$/ms)
-  await writeFile(join(folder, 'page.ts'), page)
-  tsc('page.ts', 'esnext,dom,dom.iterable')
+  // The types, with the examples for a page (psychoscript's own need more than es2023).
+  const readme = await readFile(join(root, 'README.md'), 'utf8')
+  const pages = [...readme.matchAll(/^```ts\n(.*?)^```$/gms)].map(([, page]) => page)
+  assert.equal(pages.length, 2)
+  for (const [i, page] of pages.entries()) {
+    await writeFile(join(folder, `page-${i}.ts`), page)
+    tsc(`page-${i}.ts`, 'esnext,dom,dom.iterable')
+  }
   console.log(`ok: ${filename}, ${files.length} files, ${Math.round(size / 1024)} KB, ${entries.join(' ')}`)
 } catch (error) {
   console.error(error.stdout ?? '', error.stderr ?? '')

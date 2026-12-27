@@ -104,6 +104,7 @@ export const GERMAN: Words = {
     heating: 'Heizungsrohr',
   },
   roofItems: { chimney: 'Schornstein', skylight: 'Dachfenster', solar: 'Solaranlage' },
+  underlay: 'Plan zum Abzeichnen',
   roof: 'Dach',
   garageRoof: 'Garagendach',
   garden: 'Garten',

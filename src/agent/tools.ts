@@ -1,8 +1,9 @@
 import type { MyPatterns } from '../house/patterns.js'
 import { find, unknownId } from '../house/find.js'
 import type { Film } from '../house/film.js'
+import type { Files } from '../house/files.js'
 import { type Furniture, pieceOf } from '../house/furniture.js'
-import type { Side, View } from '../house/schema.js'
+import type { House, Side, View } from '../house/schema.js'
 import type { HouseStore } from '../house/store.js'
 import type { Examples } from './examples.js'
 import type { FilmTry } from './films.js'
@@ -23,6 +24,8 @@ export interface ViewTarget {
   mode?: 'free' | 'dollhouse' | 'plan' | 'walk'
   /** See-through walls with the cables and pipes in them. */
   lines?: boolean
+  /** Plans to draw over: false = without them, true = those on the plot from every side. Else: on floors and from above. */
+  underlay?: boolean
   /** Only the thing in `focus`, without the house, from two sides. */
   alone?: boolean
 }
@@ -55,6 +58,11 @@ export interface ToolOptions {
   furniture?: Pick<Furniture, 'list' | 'find' | 'add'>
   /** The person's own patterns. */
   patterns?: Pick<MyPatterns, 'list' | 'find'>
+  /**
+   * There are files a house can name, as for the prompt. Called after every change: reads those of the house, hands them
+   * to the view, too, and resolves to them, so that the pictures have them and the agent hears what is missing.
+   */
+  files?: (house: House) => Files | Promise<Files>
   /** In another language, as for the prompt. */
   examples?: Examples
   /** False when the person has opened another house: this chat belongs to the old one. */

@@ -28,11 +28,14 @@ import {
 } from '../house/schema.js'
 import { stairsToNowhere } from '../house/stairs.js'
 import type { HouseStore } from '../house/store.js'
-import { bringOwn, isPattern, ownOf, patternImage, svgOf } from '../house/pattern.js'
+import { underlaySize } from '../house/underlay.js'
+import { fileProblems } from '../house/files.js'
+import { bringOwn, isFileName, isPattern, ownOf, patternImage, svgOf } from '../house/pattern.js'
 import { surfaceWarnings, validateHouse } from '../house/validate.js'
 import { type Bag, type Content, fail, ideasIn, imageOf, isBag, LABEL, NEXT, runProgram, type Tool } from './program.js'
 import { asTold, describeHouse, facing, furnitureLines, patternLines, powerText } from './text.js'
 import { filmGuide, filmReport, type FilmTry, readFilm, tryFilm } from './films.js'
+import { UNDERLAY_GUIDE } from './underlays.js'
 import { movesGuide, report, type Try, tryOut, withTrack } from './moves.js'
 import type { ToolOptions, ViewControl, ViewTarget } from './tools.js'
 
@@ -145,6 +148,11 @@ export function thing(house: House, found: Found): Bag {
       const { outlets, devices, load, feed, length, troubles } = group
       return { ...found.item, kind, outlets, devices, load, feed, length, troubles }
     }
+    case 'underlay': {
+      const { item } = found
+      const [x, y] = item.position
+      return { ...item, kind, floor: item.floor ?? null, x, y, size: underlaySize(house, item) }
+    }
     case 'house':
       return { id, kind, name: found.item.name, building: found.item.building }
     default:
@@ -162,6 +170,7 @@ const LISTS = {
   roofs: 'roof',
   lines: 'line',
   circuits: 'circuit',
+  underlays: 'underlay',
 } as const
 
 // ---------------------------------------------------------------- what the person sees of a change
@@ -178,6 +187,7 @@ export function viewOfChanges(house: House, ids: string[]): ViewTarget | undefin
     return { view: mostOften(inWalls.map(viewOf)), lines: true }
   if (views.size > 1) return undefined
   const [view] = views as unknown as [View]
+  if (found.every((f) => f.kind === 'underlay')) return { view, from: 'above', focus: found[0]!.id }
   const shown = found.filter((f) => !['scene', 'house', 'floor', 'roof', 'roofItem', 'zone', 'wall'].includes(f.kind))
   if (shown.length !== found.length || shown.length > 24) return { view }
   if (view !== 'outside') {
@@ -309,8 +319,8 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         const wanted = isBag(value) ? value : { focus: value }
         const result: ViewTarget = {}
         for (const key of Object.keys(wanted)) {
-          if (!['focus', 'from', 'view', 'eyes', 'alone', 'mode', 'lines'].includes(key)) {
-            throw fail(`look and show take focus, from, view, eyes, alone and lines, not "${key}"`)
+          if (!['focus', 'from', 'view', 'eyes', 'alone', 'mode', 'lines', 'underlay'].includes(key)) {
+            throw fail(`look and show take focus, from, view, eyes, alone, lines and underlay, not "${key}"`)
           }
         }
         if (wanted.from !== undefined) {
@@ -326,6 +336,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           result.mode = mode
         }
         if (typeof wanted.lines === 'boolean') result.lines = wanted.lines
+        if (typeof wanted.underlay === 'boolean') result.underlay = wanted.underlay
         if (wanted.view !== undefined)
           result.view = wanted.view === 'outside' ? 'outside' : must(wanted.view, 'floor').id
         if (wanted.eyes !== undefined) result.eyes = must(wanted.eyes, 'object', 'opening', 'room', 'zone').id
@@ -350,6 +361,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
             result.view ??= viewOf(first)
           }
           if (first.kind === 'opening' && result.view === 'outside') result.from ??= outsideOf(first)
+          if (first.kind === 'underlay') result.from ??= 'above'
         }
         if (wanted.alone === true) {
           if (first?.kind !== 'object') throw fail('alone: only an object can be shown alone')
@@ -382,7 +394,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
       }
       const asOp = (type: unknown, fields: unknown, to: unknown) => {
         const item: Bag = { ...(isBag(fields) ? fields : {}) }
-        if (!['wall', 'room', 'zone', 'floor', 'circuit'].includes(String(type))) item.type = type
+        if (!['wall', 'room', 'zone', 'floor', 'circuit', 'underlay'].includes(String(type))) item.type = type
         else item.kind = type
         // `at` is where an opening is on its wall; for everything else people mean the position.
         if (Array.isArray(item.at)) {
@@ -443,6 +455,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           return edit([asOp(type, fields, to)])[0]
         }),
         power: Host.fn(() => powerText(draft)),
+        underlay: Host.fn(() => UNDERLAY_GUIDE),
         move: Host.fn(([id, stations, options]) =>
           guard(() => {
             if (id === undefined) return movesGuide(examples)
@@ -498,21 +511,26 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
                 `"${name}" is an earlier look of their pattern "${own.name}" in this house. As it looks now: pattern("${name}", {own: true}) brings it and gives its name here.`,
               )
             }
-            if (old && !isPattern(old.image)) {
+            const named = options.files && (!old || isFileName(old.image))
+            if (old && !isPattern(old.image) && !named) {
               throw new Error(`"${name}" is a photo of the real house: give the pattern another name`)
             }
             if (fields === undefined) {
               if (!old) throw new Error(`There is no pattern "${name}"`)
-              return svgOf(old.image)
+              return isPattern(old.image) ? svgOf(old.image) : { ...old }
             }
             const materials = { ...draft.materials }
             if (fields === null) delete materials[name]
             else {
-              if (!isBag(fields) || typeof fields.svg !== 'string') {
+              const { svg, image, size = old?.size ?? [1, 1], roughness = old?.roughness } = isBag(fields) ? fields : {}
+              const file = options.files && svg === undefined && typeof image === 'string' ? image : undefined
+              if (file !== undefined && !isFileName(file)) {
+                throw new Error(`image must be the name of a file, not an address: ${file.slice(0, 60)}`)
+              }
+              if (file === undefined && typeof svg !== 'string') {
                 throw new Error('pattern(name, {svg, size: [width, height] in metres, roughness}): the svg is missing')
               }
-              const { svg, size = old?.size ?? [1, 1], roughness = old?.roughness } = fields
-              const material: PhotoMaterial = { image: patternImage(svg), size: size as P2 }
+              const material: PhotoMaterial = { image: file ?? patternImage(svg as string), size: size as P2 }
               if (typeof roughness === 'number') material.roughness = roughness
               materials[name] = material
             }
@@ -563,11 +581,20 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
       if (changed.size || patterned.size) {
         const summary = [
           ...summarize(before, draft, [...changed]),
-          ...[...patterned].map((name) => `pattern "${name}" ${draft.materials[name] ? 'drawn' : 'gone'}`),
+          ...[...patterned].map(
+            (name) =>
+              `pattern "${name}" ${draft.materials[name] ? (isPattern(draft.materials[name].image) ? 'drawn' : 'set') : 'gone'}`,
+          ),
         ]
         const problems = warnings(ids)
+        const names = Object.keys(draft.materials).filter((name) => draft.materials[name] !== before.materials[name])
         store.commit(draft, typeof label === 'string' && label ? label : summary.join('; '))
         lines.push(summary.length ? 'Done.' : 'Everything is as it was.', ...shorten(summary))
+        if (options.files) {
+          const found = await troubleOf(options.files, draft)
+          problems.unshift(...found.filter((text) => names.some((name) => text.startsWith(`material "${name}":`))))
+          if (!active()) return [{ type: 'text', text: lines.join('\n') }]
+        }
         if (problems.length) lines.push('Check these:', ...problems.slice(0, 8).map((w) => `- ${w}`))
         // The last correction is mostly something small; they want to see the whole.
         if (current !== wish()) [touched, current] = [new Set(), wish()]
@@ -668,6 +695,15 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
   }
 }
 
+/** What is wrong with the files of a house that was changed already: whatever happens here is no reason to do it again. */
+async function troubleOf(files: NonNullable<ToolOptions['files']>, house: House): Promise<string[]> {
+  try {
+    return fileProblems(house, await files(house))
+  } catch (error) {
+    return Object.keys(house.materials).map((name) => `material "${name}": the files can't be read: ${String(error)}`)
+  }
+}
+
 /** What is different in the end, one line per thing, however often a program changed it on the way. */
 function summarize(before: House, after: House, ids: string[]): string[] {
   return ids.flatMap((id) => {
@@ -707,8 +743,14 @@ function colorOnly(before: House, after: House, id: string): boolean {
 
 // ---------------------------------------------------------------- where to look
 
-function describeTarget({ view, from, focus, lines }: ViewTarget): string {
-  return [view ?? 'outside', from && `from ${from}`, focus && `at ${focus}`, lines && 'with the cables in the walls']
+function describeTarget({ view, from, focus, lines, underlay }: ViewTarget): string {
+  return [
+    view ?? 'outside',
+    from && `from ${from}`,
+    focus && `at ${focus}`,
+    lines && 'with the cables in the walls',
+    underlay === false && 'without the plan under it',
+  ]
     .filter(Boolean)
     .join(', ')
 }
@@ -716,7 +758,7 @@ function describeTarget({ view, from, focus, lines }: ViewTarget): string {
 /** The view that shows a thing best. */
 function viewOf(found: Found): View {
   if (found.kind === 'line') return found.item.floor
-  if (found.kind === 'object') return found.item.floor ?? 'outside'
+  if (found.kind === 'object' || found.kind === 'underlay') return found.item.floor ?? 'outside'
   if (found.kind === 'room') return found.floor.id
   if (found.kind === 'wall') return found.item.exterior ? 'outside' : found.floor.id
   if (found.kind === 'opening') return found.wall.exterior ? 'outside' : found.floor.id

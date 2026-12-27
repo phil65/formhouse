@@ -3,9 +3,11 @@
  * Every surface is made once and shared; the viewer never disposes them.
  */
 import * as THREE from 'three'
+import { type FileContent, type Files, pictureIn } from '../house/files.js'
+import { isAddress } from '../house/pattern.js'
 import type { House, PhotoMaterial, Surface } from '../house/schema.js'
 import { cssColor, FINISHES, isPlainColor, splitSurface, TEXTURES } from '../house/surface.js'
-import { onPainted, paintTextures, RECIPES, roomTexture, setUpTexture, skyTexture } from './textures.js'
+import { missingPicture, onPainted, paintTextures, RECIPES, roomTexture, setUpTexture, skyTexture } from './textures.js'
 import type { Materials } from './types.js'
 
 /** Reserved surfaces: white, colored per vertex. Many colors in one mesh, matt or glossy. */
@@ -124,8 +126,14 @@ class GlowMaterial extends THREE.MeshStandardMaterial {
   }
 }
 
+/** The color a photo is seen through, or that of a surface without its picture. */
+const photoColor = (surface: Surface, texture: THREE.Texture | undefined): THREE.Color =>
+  parseColor(splitSurface(surface).tint ?? '') ?? new THREE.Color(texture ? '#ffffff' : '#a9a9a9')
+
 interface Photo {
   source: PhotoMaterial
+  /** Where its picture comes from; missing when the file is. */
+  image: string | undefined
   /** Missing when the picture could not be loaded. */
   texture: THREE.Texture | undefined
 }
@@ -135,6 +143,10 @@ export class MaterialLibrary implements Materials {
   onLoad: () => void = () => {}
 
   #materials = new Map<string, THREE.Material>()
+  /** What is in the files a house names; undefined: their names are addresses. */
+  #files: Files | undefined
+  /** The pictures in them. */
+  #read = new Map<string, { content: FileContent; image: string | undefined }>()
   #photos = new Map<string, Photo>()
   #unknown = new Set<string>()
   #sky: THREE.Texture | undefined
@@ -149,7 +161,8 @@ export class MaterialLibrary implements Materials {
   /** Changes whenever surfaces got other materials: what was built with them must be built again. */
   revision = 0
 
-  constructor(house?: House) {
+  constructor(house?: House, files?: Files) {
+    this.#files = files
     onPainted.add(this.#painted)
     if (house) this.setHouse(house)
   }
@@ -165,22 +178,84 @@ export class MaterialLibrary implements Materials {
       const next = wanted[name]
       if (old && next && JSON.stringify(old.source) === JSON.stringify(next)) continue
       this.revision++
-      const sameImage = old && next && old.source.image === next.image
+      const image = next && this.#imageOf(next.image)
+      const sameImage = old && next && old.source.image === next.image && old.image === image
       if (!sameImage) old?.texture?.dispose()
       this.#photos.delete(name)
       if (next) {
-        const texture = sameImage ? old.texture : this.#load(name, next.image)
+        const texture = sameImage ? old.texture : this.#load(name, image)
         if (texture) setUpTexture(texture, next.size)
-        this.#photos.set(name, { source: structuredClone(next), texture })
+        this.#photos.set(name, { source: structuredClone(next), image, texture })
       }
-      for (const [surface, material] of this.#materials) {
-        if (splitSurface(surface).name !== name) continue
-        material.dispose()
-        this.#materials.delete(surface)
-      }
+      this.#forget(name)
     }
     this.#time = house.scene.time
     for (const material of this.#materials.values()) this.#reflect(material)
+  }
+
+  /**
+   * Takes what is in the files the house names (`filesOf`), all of them or those that have changed; from then on no name
+   * is loaded as an address. What is built stays, only its picture is another one.
+   */
+  setFiles(files: Files): void {
+    this.#files = { ...this.#files, ...files }
+    for (const [name, photo] of this.#photos) {
+      const image = this.#imageOf(photo.source.image)
+      if (image === photo.image) continue
+      const old = photo.texture
+      photo.image = image
+      photo.texture = this.#load(name, image)
+      if (photo.texture) setUpTexture(photo.texture, photo.source.size)
+      if (old && photo.texture) {
+        // Until the new one is here the old one stays.
+        if (photo.texture.image) this.#hang(name, photo)
+        continue
+      }
+      if (!old && !photo.texture) continue
+      // What is built without a picture is built differently.
+      old?.dispose()
+      this.#forget(name)
+      this.revision++
+    }
+  }
+
+  /** The address of a picture; undefined when its file has none. */
+  #imageOf(name: string): string | undefined {
+    if (!this.#files || isAddress(name)) return name
+    const content = Object.hasOwn(this.#files, name) ? this.#files[name] : undefined
+    const known = this.#read.get(name)
+    if (known && known.content === content) return known.image
+    const image = pictureIn(this.#files, name).image
+    this.#read.set(name, { content, image })
+    return image
+  }
+
+  /** The surfaces with a photo of the house. */
+  *#showing(name: string): Generator<[string, THREE.MeshStandardMaterial | THREE.MeshBasicMaterial]> {
+    for (const [surface, material] of this.#materials) {
+      if (splitSurface(surface).name === name) yield [surface, material as THREE.MeshStandardMaterial]
+    }
+  }
+
+  /** Its surfaces are made anew when they are asked for again. */
+  #forget(name: string): void {
+    for (const [surface, material] of this.#showing(name)) {
+      material.dispose()
+      this.#materials.delete(surface)
+    }
+  }
+
+  /** Puts the picture a photo has now on its surfaces, in place of the one before. */
+  #hang(name: string, { texture }: Photo): void {
+    const old = new Set<THREE.Texture>()
+    for (const [surface, material] of this.#showing(name)) {
+      if (material.map && material.map !== texture) old.add(material.map)
+      material.map = texture ?? null
+      material.color.copy(photoColor(surface, texture))
+      material.needsUpdate = true
+    }
+    for (const one of old) one.dispose()
+    this.onLoad()
   }
 
   /** Photos are on their way: until they are here, what they cover is black. */
@@ -203,13 +278,13 @@ export class MaterialLibrary implements Materials {
    */
   async prepare(house: House, most = 3000): Promise<void> {
     if (typeof document === 'undefined') return
-    for (const { source, texture } of this.#photos.values()) {
-      if (texture?.image) this.#ready.set(source.image, texture.image as HTMLImageElement)
+    for (const { image, texture } of this.#photos.values()) {
+      if (image && texture?.image) this.#ready.set(image, texture.image as HTMLImageElement)
     }
     const ready = this.#ready
-    const missing = new Set(Object.values(house.materials).map(({ image }) => image))
-    const loading = [...missing]
-      .filter((image) => !this.#ready.has(image))
+    const wanted = new Set(Object.values(house.materials).flatMap(({ image }) => this.#imageOf(image) ?? []))
+    const loading = [...wanted]
+      .filter((image) => !ready.has(image))
       .map(async (image) => ready.set(image, await new THREE.ImageLoader().loadAsync(image)))
     await Promise.race([Promise.allSettled(loading), new Promise((done) => setTimeout(done, most))])
   }
@@ -251,6 +326,24 @@ export class MaterialLibrary implements Materials {
         material.emissiveIntensity = 0.32
       }
       return this.#mirrorSky(material)
+    })
+  }
+
+  /** A photo of the house that lies somewhere to be drawn over: as it is, without light and shade. */
+  sheet(name: string, opacity: number): THREE.Material {
+    // As if this were a tint, so that it goes along with the other surfaces of the photo.
+    return this.#cached(`${name}:@sheet ${opacity}`, () => {
+      const map = this.#photos.get(name)?.texture ?? null
+      const color = photoColor(name, map ?? undefined)
+      return new THREE.MeshBasicMaterial({
+        map,
+        color,
+        opacity,
+        transparent: true,
+        depthWrite: false,
+        toneMapped: false,
+        fog: false,
+      })
     })
   }
 
@@ -309,7 +402,7 @@ export class MaterialLibrary implements Materials {
     const photo = this.#photos.get(name)
     if (photo) {
       return new THREE.MeshStandardMaterial({
-        color: (tint && parseColor(tint)) || (photo.texture ? '#ffffff' : '#a9a9a9'),
+        color: photoColor(surface, photo.texture),
         map: photo.texture ?? null,
         roughness: photo.source.roughness ?? 0.9,
       })
@@ -375,7 +468,8 @@ export class MaterialLibrary implements Materials {
     }
   }
 
-  #load(name: string, image: string): THREE.Texture | undefined {
+  #load(name: string, image: string | undefined): THREE.Texture | undefined {
+    if (image === undefined) return missingPicture()
     if (typeof document === 'undefined') return undefined
     const ready = this.#ready.get(image)
     if (ready) {
@@ -389,7 +483,10 @@ export class MaterialLibrary implements Materials {
       image,
       () => {
         this.#arrived()
-        this.onLoad()
+        const photo = this.#photos.get(name)
+        if (photo?.texture === texture) this.#hang(name, photo)
+        // Another one has come after it.
+        else texture.dispose()
       },
       undefined,
       () => {
@@ -397,14 +494,9 @@ export class MaterialLibrary implements Materials {
         console.warn(`Picture of material "${name}" could not be loaded`)
         const photo = this.#photos.get(name)
         if (photo?.texture !== texture) return
-        photo.texture = undefined
-        for (const [surface, material] of this.#materials) {
-          if (splitSurface(surface).name !== name || !(material instanceof THREE.MeshStandardMaterial)) continue
-          material.map = null
-          material.color.set('#a9a9a9')
-          material.needsUpdate = true
-        }
-        this.onLoad()
+        photo.texture = this.#files && missingPicture()
+        if (photo.texture) setUpTexture(photo.texture, photo.source.size)
+        this.#hang(name, photo)
       },
     )
     texture.colorSpace = THREE.SRGBColorSpace

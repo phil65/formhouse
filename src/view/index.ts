@@ -2,7 +2,7 @@
 export { HouseView } from './house-view.js'
 export { type Look, MAX_LIGHTS, type Shot, Stage } from './stage.js'
 export { type Host, Projector, type Sheet } from './projector.js'
-export { type CameraPose, type Flight, fitting, fly, FOV, resolve } from './poses.js'
+export { type CameraPose, type Flight, fitting, fly, FOV, hasUnderlays, resolve } from './poses.js'
 export { type Eyes, sees } from './sees.js'
 export { LINE_COLORS, type Paint } from './lines.js'
 export { stateAt, TRAIL } from './trail.js'

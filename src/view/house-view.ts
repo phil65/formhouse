@@ -3,9 +3,10 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import type { ViewControl, ViewTarget } from '../agent/tools.js'
 import type { Film } from '../house/film.js'
+import type { Files } from '../house/files.js'
 import { type Finding, lengthOf, type Motion } from '../house/motion.js'
 import type { House, View } from '../house/schema.js'
-import { type Flight, fly, FOV, fitting, type CameraPose, resolve } from './poses.js'
+import { type Flight, fly, FOV, fitting, type CameraPose, hasUnderlays, resolve } from './poses.js'
 import { Projector, type Sheet } from './projector.js'
 import { sees } from './sees.js'
 import { Stage } from './stage.js'
@@ -31,8 +32,9 @@ export class HouseView implements ViewControl {
   constructor(
     private container: HTMLElement,
     house: House,
+    options: { files?: Files } = {},
   ) {
-    this.stage = new Stage(house)
+    this.stage = new Stage(house, options)
     const canvas = this.stage.renderer.domElement
     container.append(canvas)
     this.stage.onChange = () => this.draw()
@@ -63,8 +65,13 @@ export class HouseView implements ViewControl {
     this.stage.build(house)
     const { view } = this.#target
     if (view !== 'outside' && !house.floors.some((f) => f.id === view)) return this.show({ view: 'outside' })
-    this.stage.show({ view })
+    this.#look()
     this.draw()
+  }
+
+  /** What is in the files the house names (`readFiles`): all of them, or those that have changed. */
+  setFiles(files: Files): void {
+    this.stage.setFiles(files)
   }
 
   current(): ViewTarget {
@@ -82,7 +89,7 @@ export class HouseView implements ViewControl {
     const { mode, lines = false, ...rest } = target
     this.stage.seeThrough = lines
     this.#target = resolve(this.stage.house, { ...rest, ...(mode === 'plan' && { from: 'above' }) }, this.#target.view)
-    this.stage.show({ view: this.#target.view })
+    this.#look()
     this.#moveTo(this.stage.pose(this.#target, this.camera.aspect))
     this.onView(this.#target.view)
   }
@@ -135,6 +142,11 @@ export class HouseView implements ViewControl {
   /** Draws with the next frame; it does so by itself when something changes. */
   draw(): void {
     if (this.#frame === 0) this.#frame = requestAnimationFrame((now) => this.#tick(now))
+  }
+
+  #look(): void {
+    const { house } = this.stage
+    this.stage.show({ view: this.#target.view, underlays: hasUnderlays(house, this.#target) })
   }
 
   #tick(now: number): void {

@@ -158,6 +158,8 @@ function plainName(house: House, found: Found, words: Words): Name {
       return [words.roofItems[found.item.type]]
     case 'line':
       return [found.item.name ?? words.lines[found.item.type]]
+    case 'underlay':
+      return [words.underlay ?? ENGLISH.underlay!]
   }
 }
 

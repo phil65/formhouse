@@ -45,6 +45,29 @@ export interface House {
   lines?: Line[]
   /** The fuses in the fuse box. What hangs on each says the `circuit` of the sockets, and the cables between them. */
   circuits?: Circuit[]
+  /** Pictures to draw over: plans, aerial pictures. */
+  underlays?: Underlay[]
+}
+
+/**
+ * A floor plan, a site plan or an aerial picture that lies to scale under a floor or on the plot. Only an aid for
+ * drawing: no check, area or printed plan knows it, and from outside it is not seen.
+ */
+export interface Underlay {
+  id: string
+  /** The picture: one of the house's own `materials`. */
+  surface: Surface
+  /** The floor it lies on; without one the ground. */
+  floor?: string
+  /** Its middle. */
+  position: P2
+  /** Degrees; at 0 its upper edge is in the north. */
+  rotation?: number
+  /** Width and height in metres; default what its material says. */
+  size?: P2
+  /** From 0 to 1; default 0.6. */
+  opacity?: number
+  hidden?: boolean
 }
 
 /** The thicknesses of a cable, in mm² for each of its wires. */
@@ -126,7 +149,7 @@ export interface Zone {
 }
 
 export interface PhotoMaterial {
-  /** URL or data URL. */
+  /** A data URL, or the name of a file ("../brand/logo.svg"): the host hands in what is in it (`files.ts`), or it is a URL. */
   image: string
   /** What the picture covers in reality, metres [width, height]; it repeats beyond that. */
   size: P2

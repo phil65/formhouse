@@ -893,6 +893,23 @@ export function setUpTexture(texture: THREE.Texture, size: [number, number], tur
   texture.generateMipmaps = true
 }
 
+/** In the place of a picture whose file is not there: a framed cross, as large as the picture would be. */
+export function missingPicture(): THREE.DataTexture {
+  const size = 256
+  const data = new Uint8Array(size * size * 4)
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const edge = Math.min(x, y, size - 1 - x, size - 1 - y)
+      const line = edge < 6 || Math.min(Math.abs(x - y), Math.abs(x + y - size + 1)) < 4
+      data.set(line ? [196, 92, 74, 255] : [232, 228, 220, 255], (y * size + x) * 4)
+    }
+  }
+  const texture = new THREE.DataTexture(data, size, size)
+  texture.colorSpace = THREE.SRGBColorSpace
+  texture.needsUpdate = true
+  return texture
+}
+
 interface Textures {
   map: THREE.DataTexture
   normalMap: THREE.DataTexture

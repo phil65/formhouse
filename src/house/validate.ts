@@ -3,7 +3,7 @@ import { CATALOG } from './catalog.js'
 import { isPattern, patternProblem } from './pattern.js'
 import { closest, entries } from './find.js'
 import { canMirror } from './stairs.js'
-import { CSS_COLORS } from './surface.js'
+import { CSS_COLORS, FINISHES, SURFACE_FIELDS, TEXTURES } from './surface.js'
 import { area, wallLength } from './plan.js'
 import { isOutlet, isPlug } from './lines.js'
 import {
@@ -150,6 +150,17 @@ const SHAPES = {
     objects: array,
     lines: optional(array),
     circuits: optional(array),
+    underlays: optional(array),
+  },
+  underlay: {
+    id,
+    surface: text,
+    floor: optional(text),
+    position: point,
+    rotation: optional(number(-3600, 3600, ' (degrees)')),
+    size: optional(numbers('width, height', 0.1, 2000)),
+    opacity: optional(number(0.05, 1, '')),
+    hidden: optional(boolean),
   },
   circuit: { id, name: text, fuse: oneOf(...FUSES), wire: oneOf(...WIRES), phases: optional(oneOf(1, 3)) },
   scene: {
@@ -365,6 +376,7 @@ export function validateHouse(value: unknown): string[] {
   each(value.objects, '', 'object', (object, where) => each(object.parts, `${where}, `, 'part'))
   each(value.lines, '', 'line')
   each(value.circuits, '', 'circuit')
+  each(value.underlays, '', 'underlay')
 
   // How things fit together is only worth a look when every field is what it should be.
   if (!problems.length) checkRelations(value as unknown as House, say)
@@ -385,6 +397,9 @@ export function validateObject(piece: Record<string, unknown>): string[] {
   }
   return validateHouse(house)
 }
+
+const isPlain = (name: string) =>
+  CSS_COLORS.has(name.toLowerCase()) || Object.hasOwn(TEXTURES, name) || Object.hasOwn(FINISHES, name)
 
 function checkRelations(house: House, say: (where: string, message: string) => void) {
   if (!house.floors.length) say('house', 'floors must have at least one floor')
@@ -495,12 +510,18 @@ function checkRelations(house: House, say: (where: string, message: string) => v
       say(where, `circuit must be the id of a circuit (${known(circuits)}), got "${circuit}"`)
   }
 
+  const floors = house.floors.map((f) => f.id)
+  const known = floors.map((one) => `"${one}"`).join(', ')
   for (const line of house.lines ?? []) {
-    if (house.floors.some((f) => f.id === line.floor)) continue
-    say(
-      `line "${line.id}"`,
-      `floor must be one of ${house.floors.map((f) => `"${f.id}"`).join(', ')}, got "${line.floor}"`,
-    )
+    if (!floors.includes(line.floor)) say(`line "${line.id}"`, `floor must be one of ${known}, got "${line.floor}"`)
+  }
+  for (const { id: name, floor, surface: picture } of house.underlays ?? []) {
+    const where = `underlay "${name}"`
+    if (floor !== undefined && !floors.includes(floor))
+      say(where, `floor must be one of ${known}, or left out for the ground; got "${floor}"`)
+    // One that the house doesn't have (yet) shows as grey.
+    if (!Object.hasOwn(house.materials, picture) && (/[#(:]/.test(picture) || isPlain(picture)))
+      say(where, `surface must be the name of a photo material of the house, not a color; got ${show(picture)}`)
   }
 }
 
@@ -511,8 +532,6 @@ export function openingsOverlap(a: Opening, b: Opening): boolean {
     b.sill < a.sill + a.height - 0.001
   )
 }
-
-const SURFACE_FIELDS = ['surface', 'accent', 'shutters', 'lights', 'ground', 'floor', 'walls'] as const
 
 /**
  * Surfaces that are neither a color nor one of the `known` materials nor a photo material of the
