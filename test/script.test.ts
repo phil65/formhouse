@@ -199,6 +199,32 @@ test('what the person changed is told in a line each', () => {
   expect(differences(original, original)).toEqual([])
 })
 
+test('what the person painted or built on walls, roofs and floors is told, their parts only by themselves', () => {
+  const after = (...ops: object[]) => differences(original, applyOps(original, ops).house)
+  expect(after({ op: 'set', id: 'g-south', item: { surface: '#335588' } })).toEqual([
+    'changed: wall g-south: outer south wall running east, (0, 0) to (10, 0), 10 m, 0.3 thick, #335588',
+  ])
+  const [roof, ...others] = after({ op: 'set', id: 'main-roof', item: { surface: 'metal:#222222', lights: 'multi' } })
+  expect(roof).toStartWith('changed: roof main-roof: gable, x ')
+  expect(roof).toEndWith('metal:#222222, ridge x, lights multi')
+  expect(others).toEqual([])
+  expect(after({ op: 'set', id: 'upper', item: { name: 'Attic' } })).toEqual([
+    'changed: floor upper "Attic": walls 2.5 m high, floor 3 m above the ground',
+  ])
+  const floor = structuredClone(original.floors[1]!)
+  floor.id = 'attic'
+  for (const part of [...floor.walls, ...floor.walls.flatMap((wall) => wall.openings), ...floor.rooms])
+    part.id = `a-${part.id}`
+  const higher = differences(original, { ...original, floors: [...original.floors, floor] })
+  expect(higher[0]).toStartWith('new: floor attic')
+  expect(higher.filter((line) => line.includes('wall ')).length).toBe(0)
+  // What is in a wall, on a roof, on a floor or on the ground has a line of its own.
+  expect(after({ op: 'set', id: 'front-door', item: { surface: 'green' } })).toEqual(['changed: opening front-door'])
+  expect(after({ op: 'set', id: 'chimney', item: { surface: 'red' } })).toEqual(['changed: roofItem chimney'])
+  expect(after({ op: 'set', id: 'kitchen', item: { walls: 'red' } })).toEqual(['changed: room kitchen'])
+  expect(after({ op: 'set', id: 'terrace', item: { surface: 'gravel' } })).toEqual(['changed: zone terrace'])
+})
+
 test('the view follows the change', () => {
   expect(viewOfChanges(original, ['sofa', 'armchair'])).toEqual({ view: 'ground', focus: 'living' })
   expect(viewOfChanges(original, ['front-door'])).toEqual({ view: 'outside', from: 'south', focus: 'front-door' })
