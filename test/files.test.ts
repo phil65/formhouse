@@ -28,6 +28,24 @@ function signed(image = NAME) {
   ]).house
 }
 
+/** A page that has nothing but pictures, which come when the test says so. */
+function page() {
+  const images: { src?: string; load: () => void; fail: () => void }[] = []
+  const made = () => {
+    const on: Record<string, () => void> = {}
+    const image = {
+      addEventListener: (type: string, done: () => void) => (on[type] = () => done.call(image)),
+      removeEventListener: () => {},
+      load: () => on.load!(),
+      fail: () => on.error!(),
+    }
+    images.push(image)
+    return image
+  }
+  Object.assign(globalThis, { document: { createElementNS: made } })
+  return images
+}
+
 describe('files a house names', () => {
   test('are listed once, with what shows them', () => {
     const house = signed()
@@ -127,19 +145,7 @@ describe('on the surfaces', () => {
   })
 
   test('a changed one is hung in place of the old one, and nothing is built again', async () => {
-    const images: { src?: string; load: () => void; fail: () => void }[] = []
-    const made = () => {
-      const on: Record<string, () => void> = {}
-      const image = {
-        addEventListener: (type: string, done: () => void) => (on[type] = () => done.call(image)),
-        removeEventListener: () => {},
-        load: () => on.load!(),
-        fail: () => on.error!(),
-      }
-      images.push(image)
-      return image
-    }
-    Object.assign(globalThis, { document: { createElementNS: made } })
+    const images = page()
     try {
       const lib = new MaterialLibrary(signed(), {})
       const [plain, tinted, sheet] = [lib.get('logo'), lib.get('logo:#ff0000'), lib.sheet('logo', 0.5)]
@@ -181,6 +187,69 @@ describe('on the surfaces', () => {
       expect((map(lib)!.image as { width: number }).width).toBe(256)
       expect(lib.revision).toBe(revision)
     } finally {
+      Reflect.deleteProperty(globalThis, 'document')
+    }
+  })
+  test('no picture that was replaced stays on the card, whatever comes in between', () => {
+    const images = page()
+    try {
+      const gone = new Set<THREE.Texture>()
+      const watch = (texture: THREE.Texture) => (texture.addEventListener('dispose', () => gone.add(texture)), texture)
+      const swaps: number[] = []
+      const start = (house = signed()) => {
+        const lib = new MaterialLibrary(house, {})
+        lib.onSwap = () => swaps.push(1)
+        return [lib, watch(map(lib)!)] as const
+      }
+      const last = () => images.at(-1)!
+      const bigger = signed()
+      bigger.materials.logo = { image: NAME, size: [2, 2] }
+
+      // Its size changes while the new one is on its way.
+      const [resized, cross] = start()
+      resized.setFiles({ [NAME]: LOGO })
+      resized.setHouse(bigger)
+      expect(gone.has(cross)).toBe(true)
+      last().load()
+      expect(map(resized)!.image).toBe(last())
+      // The house has it no more, or the library goes.
+      const [dropped, second] = start()
+      dropped.setFiles({ [NAME]: LOGO })
+      dropped.setHouse(exampleHouse())
+      expect(gone.has(second)).toBe(true)
+      const [closed, third] = start()
+      closed.setFiles({ [NAME]: LOGO })
+      closed.dispose()
+      expect(gone.has(third)).toBe(true)
+      expect(swaps).toEqual([])
+      // Copies of a surface (a film fades them) hear that its picture is another one.
+      const [shown] = start()
+      shown.setFiles({ [NAME]: LOGO })
+      last().load()
+      expect(swaps).toEqual([1])
+    } finally {
+      Reflect.deleteProperty(globalThis, 'document')
+    }
+  })
+
+  test('the cross in place of a broken picture is not taken for that picture', async () => {
+    const images = page()
+    const warn = console.warn
+    console.warn = () => {}
+    try {
+      const lib = new MaterialLibrary(signed(), { [NAME]: PNG })
+      images[0]!.fail()
+      const preparing = lib.prepare(signed())
+      images[1]?.fail()
+      await preparing
+      const bigger = signed()
+      bigger.materials.logo = { image: 'other.png', size: [2, 2] }
+      lib.setHouse(bigger)
+      lib.setHouse(signed())
+      images.at(-1)!.fail()
+      expect((map(lib) as THREE.DataTexture).isDataTexture).toBe(true)
+    } finally {
+      console.warn = warn
       Reflect.deleteProperty(globalThis, 'document')
     }
   })

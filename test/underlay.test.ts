@@ -77,6 +77,21 @@ describe('a plan to draw over', () => {
     expect(describeHouse(site, 'outside')).toContain('Under it to draw over: site')
   })
 
+  test('a floor may be called like the list, and is still the floor', () => {
+    const { house, changed } = applyOps(withPlan(), [{ op: 'add', to: 'floors', item: { name: 'Underlays' } }])
+    expect(changed).toEqual(['underlays-2'])
+    // One that says its id itself, also in a house from before.
+    house.floors.at(-1)!.id = 'underlays'
+    expect(validateHouse(house)).toEqual([])
+    const wall = { kind: 'wall', id: 'w', from: [0, 0], to: [3, 0] }
+    const built = applyOps(house, [
+      { op: 'add', to: 'underlays', item: wall },
+      { op: 'add', item: { kind: 'underlay', id: 'old', surface: 'plan' } },
+    ]).house
+    expect(built.floors.at(-1)!.walls[0]!.id).toBe('w')
+    expect(built.underlays).toHaveLength(1)
+  })
+
   test('goes with its floor', () => {
     const two = applyOps(laid().house, [{ op: 'add', to: 'floors', item: { id: 'upper', height: 2.4 } }]).house
     const above = applyOps(two, [{ op: 'set', id: 'old', floor: 'upper' }]).house

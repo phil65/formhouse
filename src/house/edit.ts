@@ -690,8 +690,10 @@ function target(house: House, { to, item: given }: CleanOp) {
   if (wanted === 'circuits' || (wanted === undefined && item.kind === 'circuit')) {
     return result('circuit', (house.circuits ??= []))
   }
-  if (wanted === 'underlays' || (item.kind === 'underlay' && (!wanted || find(house, wanted, 'floor')))) {
-    const floor = wanted === 'underlays' ? undefined : wanted
+  // It is no reserved word: a floor in a house from before may have it as its id.
+  const listed = wanted === 'underlays' && !find(house, wanted)
+  if (listed || (item.kind === 'underlay' && (!wanted || find(house, wanted, 'floor')))) {
+    const floor = listed ? undefined : wanted
     return result(
       'underlay',
       (house.underlays ??= []),
@@ -1007,7 +1009,7 @@ function freeId(base: string, taken: Set<string>): string {
   let id = base
   for (
     let i = 2;
-    taken.has(id) || ['objects', 'lines', 'circuits', 'roofs', 'zones', 'floors', 'outside'].includes(id);
+    taken.has(id) || ['objects', 'lines', 'circuits', 'roofs', 'zones', 'floors', 'underlays', 'outside'].includes(id);
     i++
   )
     id = `${base}-${i}`

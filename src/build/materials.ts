@@ -136,11 +136,15 @@ interface Photo {
   image: string | undefined
   /** Missing when the picture could not be loaded. */
   texture: THREE.Texture | undefined
+  /** What its surfaces show until this one is here. */
+  before?: THREE.Texture[]
 }
 
 export class MaterialLibrary implements Materials {
   /** Called when a picture has finished loading: time to draw again. */
   onLoad: () => void = () => {}
+  /** Called when surfaces show another picture than before, which is gone: copies of them are out of date. */
+  onSwap: () => void = () => {}
 
   #materials = new Map<string, THREE.Material>()
   /** What is in the files a house names; undefined: their names are addresses. */
@@ -181,6 +185,7 @@ export class MaterialLibrary implements Materials {
       const image = next && this.#imageOf(next.image)
       const sameImage = old && next && old.source.image === next.image && old.image === image
       if (!sameImage) old?.texture?.dispose()
+      for (const one of old?.before ?? []) one.dispose()
       this.#photos.delete(name)
       if (next) {
         const texture = sameImage ? old.texture : this.#load(name, image)
@@ -207,7 +212,7 @@ export class MaterialLibrary implements Materials {
       photo.texture = this.#load(name, image)
       if (photo.texture) setUpTexture(photo.texture, photo.source.size)
       if (old && photo.texture) {
-        // Until the new one is here the old one stays.
+        photo.before = [...(photo.before ?? []), old]
         if (photo.texture.image) this.#hang(name, photo)
         continue
       }
@@ -246,15 +251,16 @@ export class MaterialLibrary implements Materials {
   }
 
   /** Puts the picture a photo has now on its surfaces, in place of the one before. */
-  #hang(name: string, { texture }: Photo): void {
-    const old = new Set<THREE.Texture>()
+  #hang(name: string, photo: Photo): void {
+    const { texture, before } = photo
     for (const [surface, material] of this.#showing(name)) {
-      if (material.map && material.map !== texture) old.add(material.map)
       material.map = texture ?? null
       material.color.copy(photoColor(surface, texture))
       material.needsUpdate = true
     }
-    for (const one of old) one.dispose()
+    delete photo.before
+    for (const one of before ?? []) one.dispose()
+    if (before) this.onSwap()
     this.onLoad()
   }
 
@@ -279,7 +285,9 @@ export class MaterialLibrary implements Materials {
   async prepare(house: House, most = 3000): Promise<void> {
     if (typeof document === 'undefined') return
     for (const { image, texture } of this.#photos.values()) {
-      if (image && texture?.image) this.#ready.set(image, texture.image as HTMLImageElement)
+      // Not the cross in place of one that is broken.
+      if (image && texture?.image && !(texture instanceof THREE.DataTexture))
+        this.#ready.set(image, texture.image as HTMLImageElement)
     }
     const ready = this.#ready
     const wanted = new Set(Object.values(house.materials).flatMap(({ image }) => this.#imageOf(image) ?? []))
@@ -365,7 +373,7 @@ export class MaterialLibrary implements Materials {
   dispose(): void {
     for (const material of this.#materials.values()) material.dispose()
     onPainted.delete(this.#painted)
-    for (const { texture } of this.#photos.values()) texture?.dispose()
+    for (const { texture, before = [] } of this.#photos.values()) for (const one of [texture, ...before]) one?.dispose()
     this.#sky?.dispose()
     this.#sky = undefined
     this.#room?.dispose()
@@ -374,6 +382,7 @@ export class MaterialLibrary implements Materials {
     this.#photos.clear()
     this.release()
     this.onLoad = () => {}
+    this.onSwap = () => {}
     for (const done of this.#waiting.splice(0)) done()
   }
 
@@ -493,7 +502,8 @@ export class MaterialLibrary implements Materials {
         this.#arrived()
         console.warn(`Picture of material "${name}" could not be loaded`)
         const photo = this.#photos.get(name)
-        if (photo?.texture !== texture) return
+        if (photo?.texture !== texture) return texture.dispose()
+        photo.before = [...(photo.before ?? []), texture]
         photo.texture = this.#files && missingPicture()
         if (photo.texture) setUpTexture(photo.texture, photo.source.size)
         this.#hang(name, photo)

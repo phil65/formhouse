@@ -140,6 +140,7 @@ export class Stage {
       ...this.#spares,
     )
     this.materials.onLoad = () => this.onChange()
+    this.materials.onSwap = () => this.onDiscard()
     this.renderer.domElement.addEventListener('webglcontextrestored', this.#restored)
     this.build(house)
     this.#back()
@@ -558,6 +559,7 @@ export class Stage {
         camera.aspect = width / height
         camera.updateProjectionMatrix()
         this.#back()
+        this.#underlays.visible = target.underlay ?? this.#underlays.visible
       } else {
         const pose =
           portrait === undefined
