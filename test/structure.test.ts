@@ -10,7 +10,7 @@ import { applyOps } from '../src/house/edit'
 import { blankFlat } from '../src/house/blank'
 import { testHouse } from './house'
 import { floorElevation } from '../src/house/plan'
-import type { House, Opening, P2, Roof, Wall } from '../src/house/schema'
+import type { House, Opening, P2, P3, Roof, Wall } from '../src/house/schema'
 import { CUT_HEIGHT } from '../src/house/schema'
 
 /** One plain material per surface, named after it. */
@@ -611,5 +611,30 @@ test('a storey without walls and rooms is built without a complaint, in a house 
     expect(said.mock.calls).toEqual([])
   } finally {
     said.mockRestore()
+  }
+})
+
+/** What a look from one point of the plan to another meets first of what is drawn, and where. */
+function look(root: THREE.Object3D, from: P3, to: P3) {
+  root.updateMatrixWorld(true)
+  const at = ([x, y, z]: P3) => new THREE.Vector3(x, z, -y)
+  const ray = new THREE.Raycaster(at(from), at(to).sub(at(from)).normalize())
+  const [hit] = ray.intersectObject(root)
+  if (!hit) return undefined
+  const material = ((hit.object as THREE.Mesh).material as THREE.Material).name
+  return { id: hit.object.parent!.name, material, at: [hit.point.x, -hit.point.z, hit.point.y] as P3 }
+}
+
+test('the wall goes up to the frames of its windows and glass doors', () => {
+  for (const type of ['window', 'glassdoor'] as const) {
+    const sill = type === 'window' ? 0.9 : 0
+    const built = outside(
+      box((h) => (h.floors[0]!.walls[0]!.openings = [opening('win', 3, { type, sill, height: 1.5 })])),
+    )
+    for (const depth of [0.09, 0.104, 0.11]) {
+      const from: P3 = [3.5985, depth - 0.15, 1.3]
+      const hit = look(built, from, [from[0] + 1, from[1], from[2]])!
+      expect(hit.at[0]).toBeCloseTo(3.6)
+    }
   }
 })

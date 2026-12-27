@@ -19,6 +19,9 @@ export function frameDepth(wall: Wall, opening: Opening): P2 {
   return [front, front + depth]
 }
 
+/** So far the sashes of a window or glass door stand out of the frame around them. */
+export const SASH = 0.012
+
 interface Site {
   b: Builder
   context: FloorContext
@@ -91,7 +94,7 @@ function glazing(site: Site): void {
   const width = door ? 0.05 : Math.min(0.055, opening.width / 8)
   const inner = inset(outline, width)
   if (inner.length === 0) return
-  ring(b, frame, outline, inner, -front - 0.012, -back, paint)
+  ring(b, frame, outline, inner, -front - SASH, -back, paint)
   const [left, , right] = bounds(inner)
   const panes = Math.max(1, Math.round(opening.panes ?? (opening.width > 1.1 ? 2 : 1)))
   const pane = (right - left) / panes

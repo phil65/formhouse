@@ -21,7 +21,7 @@ import {
 } from './context.js'
 import type { Half } from './geometry.js'
 import { Builder, clip, clipAll, convexParts, edges, rect, subtract } from './geometry.js'
-import { frameDepth } from './openings.js'
+import { frameDepth, SASH } from './openings.js'
 
 /** How far the base of the house stands out. */
 const PLINTH_DEPTH = 0.02
@@ -384,7 +384,8 @@ function reveals(b: Builder, context: FloorContext, wall: Wall, { opening, outli
   const { cut, floor } = context
   const h = wall.thickness / 2
   const outer = outerSide(floor, wall, opening.at)
-  const [near, far] = frameDepth(wall, opening)
+  const [front, far] = frameDepth(wall, opening)
+  const near = opening.type === 'window' || opening.type === 'glassdoor' ? front + SASH : front
   const visible = cut === undefined ? outline : clip(outline, (p) => cut - p[1])
   const length = wallLength(wall)
   visible.forEach((p, i) => {
