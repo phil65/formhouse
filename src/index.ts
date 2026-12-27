@@ -39,6 +39,16 @@ export {
 export { closest, entries, find, type Found, type Kind } from './house/find.js'
 export { HouseStore, type StoreOptions } from './house/store.js'
 export { forgiving, freeName, type Keep, readObject } from './house/keep.js'
+export {
+  packHouse,
+  type Parcel,
+  PARCEL_EXTENSION,
+  ParcelError,
+  type ParcelProblem,
+  unpackHouse,
+  withoutUnused,
+  withPictures,
+} from './house/parcel.js'
 
 // Rooms, walls and where things stand
 export {
