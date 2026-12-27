@@ -314,6 +314,8 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
       }
       const before = store.house
       let draft = before
+      /** The house the store has after this program: the old one when all is as it was, or `draft` with its photos. */
+      let kept = before
       const changed = new Set<string>()
       /** Patterns drawn or changed: materials, which have no ids of their own. */
       const patterned = new Set<string>()
@@ -620,6 +622,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         const problems = warnings(ids)
         const names = Object.keys(draft.materials).filter((name) => draft.materials[name] !== before.materials[name])
         store.commit(draft, typeof label === 'string' && label ? label : summary.join('; '))
+        kept = store.house
         lines.push(summary.length ? 'Done.' : 'Everything is as it was.', ...shorten(summary))
         if (options.files) {
           const found = await troubleOf(options.files, draft)
@@ -719,7 +722,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           content.push(image)
         }
         // Meanwhile the house may have become another one.
-        if (active() && store.house === draft) options.onFilms?.(films, wish())
+        if (active() && store.house === kept) options.onFilms?.(films, wish())
       }
       return content
     },

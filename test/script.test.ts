@@ -4,7 +4,7 @@ import example from './house.json'
 import { runProgram } from '../src/agent/program'
 import { differences, newsFor, runTool, viewOfChanges } from '../src/agent/script'
 import type { Try } from '../src/agent/moves'
-import type { ViewTarget } from '../src/agent/tools'
+import { NO_VIEW, type ViewTarget } from '../src/agent/tools'
 import { CATALOG } from '../src/house/catalog'
 import { applyOps } from '../src/house/edit'
 import { Furniture } from '../src/house/furniture'
@@ -422,4 +422,22 @@ test('programs run on a page that has no crypto.randomUUID', async () => {
     Reflect.deleteProperty(crypto, 'randomUUID')
   }
   expect(crypto.randomUUID()).toHaveLength(36)
+})
+
+test('a film is shown whatever the program did to the house besides', async () => {
+  const film = 'film([[{focus: "house", from: "south", height: 5}, {orbit: 40, seconds: 4}]])'
+  const shows = async (code: string, photos?: { fill(house: House): House }) => {
+    let films = 0
+    const store = new HouseStore({ original, ...(photos && { photos }) })
+    const tool = runTool(store, NO_VIEW, { onFilms: () => films++ })
+    await tool.handler({ code: code + film })
+    return films
+  }
+  expect(await shows('')).toBe(1)
+  // What comes to nothing leaves the store with the house it had, and photos give it another one than the program made.
+  expect(await shows('set("scene", {time: house.get("scene").time}); ')).toBe(1)
+  expect(
+    await shows('const {position} = house.get("sofa"); set("sofa", {at: [3, 3]}); set("sofa", {at: position}); '),
+  ).toBe(1)
+  expect(await shows('set("sofa", {surface: "red"}); ', { fill: (house) => ({ ...house }) })).toBe(1)
 })
