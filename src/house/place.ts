@@ -23,7 +23,7 @@ import {
 } from './plan.js'
 import type { Fault } from './problem.js'
 import { roofAt, roofItemOverhang } from './roof.js'
-import { isStairs, stairsGround, stairsRise } from './stairs.js'
+import { isStairs, stairsGround, stairsRise, wayUp } from './stairs.js'
 import type { Floor, House, HouseObject, Opening, P2, Room, Side, Wall } from './schema.js'
 
 /** Where something should stand, in words instead of coordinates. */
@@ -1040,7 +1040,11 @@ function problemsOf(house: House, object: HouseObject): Problem[] {
   }
 
   if (floor && !flat && stands !== 'hung') {
-    const hole = stairOpenings(house, house.floors.indexOf(floor)).find((one) => penetration(shape, one) > 0.05)
+    // The next flight belongs above the one from below; only where one steps onto it there must be a floor.
+    const foot = isStairs(object.type) ? wayUp(object)[0]! : undefined
+    const hole = stairOpenings(house, house.floors.indexOf(floor)).find((one) =>
+      foot ? pointInPolygon(foot, one) : penetration(shape, one) > 0.05,
+    )
     if (hole) say('stairs', `${name} stands over the opening the stairs come up through: move it off there`)
   }
 
