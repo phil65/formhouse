@@ -1,6 +1,6 @@
 /** Runs what an agent writes: JavaScript that reaches nothing but the functions it is given. */
 import { Host, Runtime } from 'psychoscript'
-import { guard, LONGEST_PROGRAM, tooSlow } from './regexes.js'
+import { guard, slowLiteral, tooSlow } from './regexes.js'
 
 /** A program that takes longer has a loop that doesn't end. */
 export const TIMEOUT = 4000
@@ -50,6 +50,8 @@ export class ProgramError extends Error {
   }
 }
 
+const NO_REGEXP = 'there is no RegExp here: write the expression between slashes'
+
 export interface ProgramOptions {
   /** Milliseconds; at most, and by default, `TIMEOUT`. */
   timeout?: number
@@ -66,6 +68,10 @@ export async function runProgram(
   // A name that no program can know beforehand: it could put something else in its place.
   const check = `check_${crypto.randomUUID().replaceAll('-', '')}`
   const checks = {
+    // In the place of the one that makes expressions, also for require and import.
+    RegExp: Host.fn(() => {
+      throw fail(NO_REGEXP)
+    }),
     [check]: Host.fn(([source, flags, length]) => {
       const problem = tooSlow(source, flags, length)
       if (problem) throw fail(problem)
@@ -76,15 +82,16 @@ export async function runProgram(
     translate: { functions: 'drop', promises: 'await' },
     globals: foreign ? () => ({ ...globals(), ...checks }) : globals,
   })
-  if (foreign && code.length > LONGEST_PROGRAM) {
-    throw new ProgramError(
-      `Nothing was changed. The program has more than ${LONGEST_PROGRAM} characters: make it shorter.`,
-      false,
-    )
-  }
-  const before = foreign ? guard(check) : ''
   // What can't be read is told without what stands before it.
   const read = runtime.compile(code)
+  if (foreign && read.ok) {
+    const slow = slowLiteral(read.value.ast)
+    if (slow)
+      throw new ProgramError(`Nothing was changed. The program can't run (line ${slow.line}): ${slow.problem}`, false)
+    if (read.value.globals.includes('RegExp'))
+      throw new ProgramError(`Nothing was changed. The program can't run: ${NO_REGEXP}`, false)
+  }
+  const before = foreign ? guard(check) : ''
   const result = read.ok ? await runtime.execute(before + code) : { ...read, logs: undefined }
   const logs = result.logs?.length ? ['Log:', ...result.logs] : []
   if (result.ok) return { value: result.value, logs }

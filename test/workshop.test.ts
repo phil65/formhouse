@@ -495,6 +495,8 @@ const made = (...codes: string[]) => ({
   } as any,
 })
 const LONG = '("a".repeat(40) + "b")'
+/** Harmless until it meets a text: only the check right before can stop it. */
+const LATE = `/${'.*'.repeat(12)}c/`
 
 test('no regular expression in the programs of a piece can hold up the page', async () => {
   for (const code of [
@@ -514,14 +516,14 @@ test('no regular expression in the programs of a piece can hold up the page', as
     `/^(?:a{1,20}){1,20}$/.test(${LONG})`,
     `/^${'a{999999999}'.repeat(3)}/.test(${LONG})`,
     // Not around the check either
-    `const r = /^(a+)+$/; Object.defineProperty(r, "source", {value: "a"}); r.test(${LONG})`,
-    `let n = 0; ${LONG}.match({toString: () => (n++ ? "^(a+)+$" : "(a+)+")})`,
-    `let n = 0; /^(a+)+$/.test({toString: () => (n++ ? ${LONG} : "a")})`,
-    `try { RegExp.prototype.test = 1 } catch {} try { delete RegExp.prototype.test } catch {} /^(a+)+$/.test(${LONG})`,
-    `let n = 0; const {call} = Function.prototype; Function.prototype.call = function (on, ...more) { if (n++ === 0) throw 1; return call.apply(this, [on, ...more]) }; /^(a+)+$/.test(${LONG})`,
-    `Object.getOwnPropertyDescriptor(RegExp.prototype, "source").get.call = () => { throw 1 }; /^(a+)+$/.test(${LONG})`,
-    `const undefined = "^(a+)+$"; ${LONG}.match("^(a+)+$")`,
-    `const undefined = "^(a+)+$"; ${LONG}.search("^(a+)+$")`,
+    `const r = ${LATE}; Object.defineProperty(r, "source", {value: "a"}); r.test(${LONG})`,
+    `let n = 0; ${LONG}.match({toString: () => (n++ ? "${LATE.slice(1, -1)}" : "(a+)+")})`,
+    `let n = 0; ${LATE}.test({toString: () => (n++ ? "a" : ${LONG})})`,
+    `try { RegExp.prototype.test = 1 } catch {} try { delete RegExp.prototype.test } catch {} ${LATE}.test(${LONG})`,
+    `let n = 0; const {call} = Function.prototype; Function.prototype.call = function (on, ...more) { if (n++ === 0) throw 1; return call.apply(this, [on, ...more]) }; ${LATE}.test(${LONG})`,
+    `Object.getOwnPropertyDescriptor(RegExp.prototype, "source").get.call = () => { throw 1 }; ${LATE}.test(${LONG})`,
+    `const undefined = "${LATE.slice(1, -1)}"; ${LONG}.match("${LATE.slice(1, -1)}")`,
+    `const undefined = "${LATE.slice(1, -1)}"; ${LONG}.search("${LATE.slice(1, -1)}")`,
     `const r = /^[\\q{a|aa}]+$/v; Object.defineProperty(r, "unicodeSets", {value: false}); r.test(${LONG})`,
     `Object.defineProperty(RegExp.prototype, "unicodeSets", {value: false}); Object.defineProperty(RegExp.prototype, "flags", {value: ""}); /^[\\q{a|aa}]+$/v.test(${LONG})`,
     `/()\\1{1000000000,}/.test("")`,
@@ -531,16 +533,21 @@ test('no regular expression in the programs of a piece can hold up the page', as
     `/a/.constructor("\\\\p{L}".repeat(50000), "u")`,
     `/${'(?:|)'.repeat(10)}()\\1{90000}b/.test("")`,
     `/(?<a>)${'(?:|)'.repeat(10)}\\k<a>{90000}b/.test("")`,
-    `const Object = 1, String = 2; /^(a+)+$/.test(${LONG})`,
-    `function Object() {} function String() {} function RegExp() {} /^(a+)+$/.test(${LONG})`,
+    `const R = require("RegExp"); R("a")`,
+    `const R = (await import("node:RegExp")).default; R("a")`,
+    `/a/.constructor("a")`,
+    `/${'\\p{RGI_Emoji}'.repeat(3800)}/iv.test("a")`,
+    `/${'\\p{L}'.repeat(3800)}/iu.test("a")`,
+    `const Object = 1, String = 2; ${LATE}.test(${LONG})`,
+    `function Object() {} function String() {} function RegExp() {} ${LATE}.test(${LONG})`,
   ]) {
     const start = performance.now()
     const { stopped, endless, draft } = await rebuild(made(code).recipe, undefined)
-    expect({ code, stopped, endless, parts: draft.parts.length }).toEqual({
+    expect({ code, stopped, endless, parts: draft.parts.length <= 1 }).toEqual({
       code,
       stopped: [0],
       endless: false,
-      parts: 1,
+      parts: true,
     })
     expect(performance.now() - start).toBeLessThan(2000)
   }
@@ -560,8 +567,10 @@ test('the usual regular expressions still work in them', async () => {
 })
 
 test('the helper is told at once when a program of a piece has such an expression', async () => {
-  const { text } = await setup().run(boxed(`\nif (/^(a+)+$/.test(${LONG})) remove("slat-1")`))
-  expect(text).toContain('(line 3): the regular expression /^(a+)+$/ could take too long')
+  const { run } = setup()
+  const told = '(line 3): the regular expression /'
+  await expect(run(boxed(`\nif (/^(a+)+$/.test(${LONG})) remove("slat-1")`))).rejects.toThrow(told)
+  expect((await run(boxed(`\nif (${LATE}.test(${LONG})) remove("slat-1")`))).text).toContain(told)
 })
 
 test('a program of a piece that can not be read is told as it was written', async () => {
@@ -570,22 +579,13 @@ test('a program of a piece that can not be read is told as it was written', asyn
       () => '',
       (error) => String(error),
     )
-  for (const code of ['const x = ;', 'const a = 1\nconst b = ;', 'const RegExp = 3']) {
+  for (const code of ['const x = ;', 'const a = 1\nconst b = ;']) {
     expect(await told(code)).not.toContain('defineProperty')
   }
   expect(await told('const a = 1\nconst b = ;')).toContain('  1 | const a = 1\n> 2 | const b = ;')
-  expect(await told('const RegExp = 3')).toContain('another name')
+  expect(await told('return new RegExp("a")')).toContain('between slashes')
+  expect(await told('const RegExp = 3')).toBe('')
   await expect(runProgram('  ', () => ({}), { foreign: true })).rejects.toThrow('empty')
-  await expect(runProgram(`"${'x'.repeat(60_000)}"`, () => ({}), { foreign: true })).rejects.toThrow('shorter')
-})
-
-test('RegExp in the programs of a piece is as it always was', async () => {
-  const code = `const r = new RegExp("(\\\\d+)", "g"), names = RegExp.escape("a.b")
-    let wrong; try { String.prototype.match.call(undefined, /a/) } catch (error) { wrong = error.name }
-    return [new RegExp(/a/i).flags, new RegExp(/a/i, "g").flags, "a1b22".match(r).join(), new RegExp(names).test("a.b"), new RegExp().source, wrong].join("|")`
-  expect((await runProgram(code, () => ({}), { foreign: true, timeout: 1500.5 })).value).toBe(
-    'i|g|1,22|true|(?:)|TypeError',
-  )
 })
 
 test('a slider with an end at which the program never stops is told', async () => {

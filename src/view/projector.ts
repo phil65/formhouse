@@ -36,8 +36,8 @@ export class Projector {
   /** The last films: tries of the same wish follow each other. */
   #reels = new Map<Film, Reel>()
   #gone = false
-  /** Of the screen: pictures that are lent have one pixel for each. */
-  #ratio: number
+  /** Of the view, while pictures are lent: these have one pixel for each. */
+  #ratio = 1
   #on: { film: Film; time: number; running: boolean } | null = null
 
   /** Before the viewer's own listeners: this touch only means the film. */
@@ -52,7 +52,6 @@ export class Projector {
     private stage: Stage,
     private host: Host,
   ) {
-    this.#ratio = stage.renderer.getPixelRatio()
     host.container.addEventListener('pointerdown', this.#touched, true)
     host.container.addEventListener('wheel', this.#touched, { capture: true, passive: false })
     stage.onDiscard = () => this.forget()
@@ -177,16 +176,25 @@ export class Projector {
     this.#reel(film)
     return {
       draw: (time: number): HTMLCanvasElement => {
+        if (this.#gone) throw new Error('The view is gone')
         // Not one from before: a surface that has loaded since, or the graphics card, may have done away with it.
         const reel = this.#reel(film)
         // The helper may have taken a picture in between.
+        const ratio = renderer.getPixelRatio()
+        if (ratio !== 1) this.#ratio = ratio
         renderer.setPixelRatio(1)
         renderer.setSize(width, height, false)
         reel.draw(time, { width, height, covered: 0 })
         return renderer.domElement
       },
       end: () => {
-        renderer.setPixelRatio(this.#ratio)
+        if (this.#gone) return
+        if (this.#ratio !== 1) {
+          // Else the large picture would become larger still for a moment.
+          renderer.setSize(1, 1, false)
+          renderer.setPixelRatio(this.#ratio)
+          this.#ratio = 1
+        }
         this.host.restore()
       },
     }

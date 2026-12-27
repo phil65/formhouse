@@ -53,16 +53,31 @@ export function tooSlow(source: unknown, flags: unknown, length: unknown): strin
   return `the regular expression /${String(source).slice(0, 80)}/ could take too long${Number(length) ? ` on a text of ${String(length)} characters` : ''}: repeat no groups and few things, use no \\1, or use includes, startsWith or split with a plain text`
 }
 
-/** Characters of a program: what stands between slashes in it is read by the engine before anything can look at it. */
-export const LONGEST_PROGRAM = 50_000
+/** What stands between slashes is read by the engine before anything in the program can look at it: so before it runs. */
+export function slowLiteral(ast: unknown): { problem: string; line: number } | undefined {
+  const open = [ast]
+  while (open.length) {
+    const node = open.pop()
+    if (typeof node !== 'object' || node === null) continue
+    const { type, regex, loc } = node as Partial<{
+      type: string
+      regex: { pattern: string; flags: string }
+      loc: { start: { line: number } }
+    }>
+    const problem = type === 'Literal' && regex && tooSlow(regex.pattern, regex.flags, 0)
+    if (problem) return { problem, line: loc?.start.line ?? 1 }
+    open.push(...Object.values(node))
+  }
+  return undefined
+}
 
 /**
- * Put before a program, on its first line. These eight and `RegExp` are all that hands an expression to the engine. They
- * are changed for good, and by nothing the program could have replaced: no names of its own (even `undefined` can be one) and no
- * methods it can put others under.
+ * Put before a program, on its first line. These eight are all that hands an expression to the engine; `RegExp`, which makes
+ * new ones, isn't there for the program (`program.ts`). They are changed for good, and by nothing the program could have
+ * replaced: no names of its own (even `undefined` can be one) and no methods it can put others under.
  */
 export const guard = (check: string) =>
-  `var RegExp = (() => {
+  `(() => {
     const { defineProperty, getOwnPropertyDescriptor } = ({}).constructor;
     const check = ${check}, call = (() => {}).call, texts = "".constructor.prototype, regexes = /a/.constructor.prototype;
     const source = getOwnPropertyDescriptor(regexes, "source").get, flags = getOwnPropertyDescriptor(regexes, "flags").get;
@@ -89,16 +104,5 @@ export const guard = (check: string) =>
         return own.call(text, by, ...more);
       });
     }
-    const Engine = regexes.constructor;
-    class RegExp {
-      constructor(given, wanted) {
-        const pattern = isRegex(given) ? source.call(given) : given === void 0 ? "" : \`\${given}\`;
-        const how = wanted === void 0 ? (isRegex(given) ? flags.call(given) : "") : \`\${wanted}\`;
-        check(pattern, how, 0);
-        return new Engine(pattern, how);
-      }
-      static escape = Engine.escape;
-    }
-    lock(regexes, "constructor", RegExp);
-    return RegExp;
+    lock(regexes, "constructor", void 0);
   })();`.replace(/\n\s*/g, ' ')

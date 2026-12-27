@@ -8,10 +8,11 @@ All notable changes to **formhouse** are documented in this file.
   group around it. They and `svgColors` read a paint as a browser does: the style wins over the attribute.
 - `differences` and `newsFor` tell what changed on walls, roofs and floors themselves (the color of a facade, the lights of a
   roof, the height of a storey), not only what is in or on them. A changed zone no longer counts as a changed scene, too.
-- The programs of a piece can't hold up the page with a regular expression any more: one that could take too long on its
-  text is refused, and whoever writes the program reads why. So is one that names what a group has
-  found (`\1`). All programs of a piece together have 8 seconds, and after one without an end the others don't run.
-  (`runProgram(code, globals, { foreign: true })` for programs of your own.)
+- The programs of a piece can't hold up the page with a regular expression any more: one that could take too long is refused,
+  before the program runs or right before a long text, and whoever writes it reads why. `RegExp` itself isn't there: an
+  expression stands between slashes, and none names what a group has found (`\1`). All programs of a piece together have
+  8 seconds, and after one without an end the others don't run. (`runProgram(code, globals, { foreign: true })` for programs
+  of your own.)
 - `projector.lend` (pictures of a film for a video) gives the view its sharpness back on screens with a higher pixel ratio, and
   goes on when a surface has loaded or the graphics card was reset meanwhile.
 - After each change of a piece the agent also reads which end of a slider makes its programs run without an end.
