@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test'
 import example from './house.json'
 import { checkHouse } from '../src/house/check'
 import type { House } from '../src/house/schema'
+import { HouseStore } from '../src/house/store'
 import { surfaceWarnings, validateHouse } from '../src/house/validate'
 
 const house = () => structuredClone(example) as unknown as House
@@ -136,6 +137,27 @@ test('also that of the building, of the accent of a part and of a color with a t
   h.objects[0]!.parts![0]!.accent = 'multi'
   h.materials.tomato = { image: 'x.jpg', size: [1, 1] }
   expect(warnings()).toEqual([])
+})
+
+test('a value too deep for any store is refused, one that is held is not', () => {
+  const nested = (depth: number) => JSON.parse('['.repeat(depth) + ']'.repeat(depth))
+  const made = (values: unknown) => {
+    const h = house()
+    const parts = [{ shape: 'box', size: [1, 1, 1], surface: 'red' }]
+    Object.assign(h.objects[0]!, { type: 'custom', parts, recipe: { steps: [], controls: [], values } })
+    return h
+  }
+  const held = made({ a: nested(400) })
+  expect(validateHouse(held)).toEqual([])
+  expect(new HouseStore({ original: held }).house).toEqual(held)
+  const circle: Record<string, unknown> = {}
+  circle.all = Array.from({ length: 20 }, () => circle)
+  for (const values of [{ a: nested(8000) }, { a: nested(8000), b: nested(8000) }, circle]) {
+    expect(validateHouse(made(values))).toEqual([
+      expect.stringContaining('recipe must be at most 500 lists in each other'),
+    ])
+    expect(checkHouse(made(values))).toMatchObject([{ severity: 'error', path: ['objects', 0, 'recipe'] }])
+  }
 })
 
 test('whatever it is given, it answers and never throws', () => {

@@ -7,7 +7,7 @@ import { type Fault, type Problem, problemsIn, unshared } from './problem.js'
 import type { House } from './schema.js'
 import { hoursOf, timeOf } from './sun.js'
 import { MATERIAL_NAMES } from './surface.js'
-import { houseFaults, surfaceFaults } from './validate.js'
+import { houseFaults, recipeFaults, surfaceFaults } from './validate.js'
 
 export interface CheckOptions {
   /** The materials there are besides the house's own; default those of `formhouse/three`. */
@@ -34,6 +34,7 @@ export function checkHouse(
     ...surfaceFaults(house, materials),
     ...lightFaults(house),
     ...patternFaults(house),
+    ...recipeFaults(house),
     ...(files ? fileFaults(house, files) : []),
   ]
   return problemsIn(house, warnings, 'warning')

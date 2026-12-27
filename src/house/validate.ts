@@ -336,6 +336,36 @@ function checkRelations(house: House, say: Say) {
   }
 }
 
+const isSetting = (value: unknown) => ['number', 'string', 'boolean'].includes(typeof value)
+
+/** What is damaged in the recipes of designed pieces. They look right, but don't change as they should. */
+export function recipeFaults(house: House): Fault[] {
+  const out: Fault[] = []
+  for (const { id, recipe } of house.objects) {
+    if (!recipe) continue
+    const say = (message: string, item: unknown, key: string) =>
+      out.push({ message: `${id}: the recipe is damaged, its settings may do nothing: ${message}`, item, key })
+    const base: unknown = recipe.base ?? []
+    const [wrong] = Array.isArray(base) && !base.length ? [] : validateObject({ type: 'custom', parts: base })
+    if (wrong) say(`base must be the parts it began with; ${wrong}`, recipe, 'base')
+    for (const control of recipe.controls) {
+      const { name, kind, value, options } = control
+      const what = `control "${name}"`
+      if (!['number', 'choice', 'color', 'switch'].includes(kind))
+        say(`${what}: kind must be "number", "choice", "color" or "switch", got ${show(kind)}`, control, 'kind')
+      else if (!isSetting(value))
+        say(`${what}: value must be a number, a text or true or false, got ${show(value)}`, control, 'value')
+      else if (kind === 'choice' && !(Array.isArray(options) && options.every((one) => typeof one === 'string')))
+        say(`${what}: options must be a list of texts, got ${show(options)}`, control, 'options')
+    }
+    for (const [name, value] of Object.entries(recipe.values)) {
+      if (!isSetting(value))
+        say(`values: "${name}" must be a number, a text or true or false, got ${show(value)}`, recipe.values, name)
+    }
+  }
+  return out
+}
+
 export function openingsOverlap(a: Opening, b: Opening): boolean {
   return (
     Math.abs(a.at - b.at) < (a.width + b.width) / 2 - 0.001 &&
