@@ -78,11 +78,16 @@ export function drawTool(store: HouseStore, view: SwatchView, options: DrawingOp
         ...(svgColors(text).some((g) => !g.names.length)
           ? ['Give every color a name with data-name on its group, so the person can change it themselves.']
           : []),
-        'Look at the picture: does it join without seams at the edges, are the proportions right?',
       ]
-      const picture = await view.capture()
-      const content: Content[] = [{ type: 'text', text: lines.join('\n') }]
+      // It is drawn already: a picture that fails is no reason to do it again.
+      const picture = await view.capture().catch(() => undefined)
       const image64 = picture && imageOf(picture)
+      lines.push(
+        image64
+          ? 'Look at the picture: does it join without seams at the edges, are the proportions right?'
+          : 'A picture could not be taken; the pattern is drawn all the same.',
+      )
+      const content: Content[] = [{ type: 'text', text: lines.join('\n') }]
       if (image64) content.push(image64)
       return content
     },
