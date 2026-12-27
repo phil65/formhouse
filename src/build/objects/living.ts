@@ -158,21 +158,27 @@ export const LIVING: Record<string, Builder> = {
     k.lathe(
       surface,
       [
-        [0.13, h - 0.03],
-        [0.06, h - 0.1],
-        [0.045, h * 0.62],
-        [0.075, h * 0.42],
-        [0.055, h * 0.3],
-        [0.07, h * 0.14],
         [0, h * 0.13],
+        [0.07, h * 0.14],
+        [0.055, h * 0.3],
+        [0.075, h * 0.42],
+        [0.045, h * 0.62],
+        [0.06, h - 0.1],
+        [0.13, h - 0.03],
       ],
       [0, 0, 0],
       { sides: 14 },
     )
     const reach = Math.min(r, d / 2) * 0.68
+    // From the column down into the feet.
+    const [high, low] = [h * 0.2, 0.02]
+    const slope = Math.atan((high - low) / reach)
     for (let i = 0; i < 4; i++) {
       k.place([0, 0, 0], (i * Math.PI) / 2 + Math.PI / 4, () => {
-        k.box(surface, [0.05, 0.05, reach], [0, h * 0.17, reach / 2 - 0.02], { r: 0.015, rot: [0.2, 0, 0] })
+        k.box(surface, [0.05, 0.05, reach / Math.cos(slope)], [0, (high + low) / 2, reach / 2 - 0.02], {
+          r: 0.015,
+          rot: [slope, 0, 0],
+        })
         k.soft(surface, [0.07, 0.05, 0.1], [0, 0, reach - 0.02], { n: 4, fine: 3 })
       })
     }

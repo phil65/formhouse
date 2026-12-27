@@ -128,6 +128,27 @@ test('what is put on a thing stands on it, however high its back is and wherever
   }
 })
 
+test('the feet of a round table carry it, and one sees its column from outside', () => {
+  for (const size of [
+    [1.1, 1.1, 0.75],
+    [0.7, 0.7, 0.75],
+    [1.6, 1.2, 0.7],
+    [0.8, 0.8, 1.1],
+  ] as [number, number, number][]) {
+    const root = buildObject(object('roundtable', { size }), lib, base)
+    const mesh = root.children[0] as THREE.Mesh
+    mesh.material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })
+    const hits = (from: THREE.Vector3, way: THREE.Vector3) => new THREE.Raycaster(from, way).intersectObject(mesh)
+    const ahead = new THREE.Vector3(0, 0, -1)
+    expect(hits(new THREE.Vector3(0, size[2] / 2, 2), ahead)[0]!.face!.normal.z).toBeGreaterThan(0)
+    // Down through the end of a leg: it begins below the top of its foot, or there is a gap.
+    const far = (Math.min(size[0], size[1]) * 0.34 - 0.03) * Math.SQRT1_2
+    const heights = hits(new THREE.Vector3(far, size[2] / 2, far), new THREE.Vector3(0, -1, 0)).map((h) => h.point.y)
+    const [, legEnds = 1] = heights
+    expect([size, heights.length, legEnds < 0.05]).toEqual([size, 4, true])
+  }
+})
+
 test('longer things get more parts, not wider ones', () => {
   for (const type of ['sofa', 'fence', 'shelf', 'kitchen', 'bench']) {
     const [w, d, h] = CATALOG[type]!.size
