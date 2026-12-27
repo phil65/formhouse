@@ -8,6 +8,78 @@ All notable changes to **formhouse** are documented in this file.
   like one in the 3D view, but a film goes by the hour and shows it in daylight.
 - `checkFilm` has a remark `light`: a house with evening or night light whose film has a sun that stands high from beginning to
   end. The film guide says what the light of a film goes by, and when it is evening.
+- After an edit of walls, floors, roofs or stairs the warnings also name the windows, doors, skylights and furniture nobody
+  touched that it spoils: a new wall that ends in a window, a roof let down over the front door, a bed over the new stairs.
+  What was wrong before is not told again.
+- A floor that is raised or lowered by its `elevation` takes the roofs over it and the stairs along, as with its `height`.
+- Beside a thicker wall in the same line, furniture, pictures, sockets and cables stand at the thinner wall itself, not as far
+  off as the thick one reaches.
+- No more wrong warnings: about the next flight of stairs above the one from below, about what stands in the garden under the
+  balcony of a flat upstairs, and about a ceiling over a roof terrace.
+- A flat is on its old storey again when a floor that was added below it is removed.
+- A `position` beside `place.against` that is no point throws an `EditError` that says so.
+- The names of people stay as they are between two rooms ("Door between Anna's room and hall"), and a dining table from the
+  list no longer goes into a dressing room.
+- Where one flight of stairs lies above the other, somebody who walks through the house gets past the first upper floor, up and down.
+- A cable to another room, to a lamp or to another floor goes around the door or window above its socket, no longer through it.
+- A cable that begins right beside a corner that juts into the room takes the short way, not the one around the whole room.
+- Rooms that aren't convex have their name and area in them on the floor plan, and `move(id, [{at: "hall"}])` ends in the hall.
+- The opening of spiral stairs is whole at every size and turn: with some a piece was missing.
+- `sunAt` takes months in fractions: summer time comes and goes between March and April and between October and November, and the
+  sun of a film in which months go by doesn't jump.
+- `film()`: the blends at both ends of a shot share its seconds when they are longer together; they ended in a cut.
+- What a designed piece takes isn't guessed from "iron" as a material any more, nor a wallbox from a phone's "Ladestation" or a
+  kettle from a kettlebell.
+- A control character in a name doesn't make the floor plan unreadable for XML readers any more.
+- Walls close where one goes on thinner in the same line and at sharp corners: there was a slit from the floor to the roof.
+  Beside the frames of windows and glass doors there is no gap any more either.
+- Windows and doors of a cellar are seen in the base of the house, and the garden no longer goes through rooms that are half
+  in the ground.
+- A look at an outer wall or window that is mostly under the ground shows its floor, not the lawn over it.
+- `show({mode: "free"})` and `"dollhouse"` lead out of the plan again.
+- `HouseView` does nothing any more once it is disposed, and a view, `onMoves` or `onFilms` that fails no longer makes a
+  change of the agent look undone.
+- `HouseView` lets go of a way when its thing is taken out of the house, and a camera on its way arrives in the right place
+  when the view changes its size.
+- What is placed `on` a kitchen stands on the worktop beside the sink, not on the wall cupboards at 2.10 m; on a bed, a chair, a
+  garden table or a toilet that is higher than usual it lies on the mattress or the seat instead of hovering over it. What has
+  a height in a house from before keeps it.
+- Own pieces with `smooth` boards or curved tubes count as large as they are: the curve reaches further than its points. One that
+  has a `size` of its own now fills just that, it was up to a quarter larger. Checks may name a piece that stood in a wall unnoticed.
+- The tubes of own pieces show their outside with wood, metal and patterns, not the inside of their far wall.
+- A lamp, a fire or a tv that went through the workshop, or is a part of a designed piece, can be switched on and off.
+- A shelf, a dresser or a tiled stove with a size in centimetres gets larger books, drawers and tiles instead of millions of them.
+- The round table stands on its feet, a lampshade and a striped parasol have an inside, a fireplace that is off has no flames, and
+  the skating tracks of a long pond stay on its ice.
+- A pattern made to hold up the check (`url(` and 99,000 spaces, a width of 99,000 digits) is looked at in milliseconds. It took
+  seconds to minutes, at every change of the house.
+- `svgProblem` reads an address as a browser does: it finds `\75rl(`, `&#117;rl(`, `@\69mport`, `image-set()`, a `url(` without an
+  end and `<s:script>`, too. New patterns and the SVG files a house names are refused with them; a house that has such a pattern
+  opens as before, and `checkHouse` warns.
+- `surfaceWarnings` and `checkHouse` also look at the building around a flat and at the `accent` of the parts of a piece, and say
+  what to write instead of a color with a tint (`tomato:#ff0000`). `filesOf` names the house as the user of a photo that only its
+  building shows.
+- Colors in a notation that isn't drawn (`oklch(...)`, `hwb(...)`, `color(...)` …) are a warning instead of silently grey. A hue in
+  `deg`, decimals in `rgb` and shares without `%` in `hsl` are drawn.
+- A pattern or photo called like a CSS color ("lavender", "linen") shows on furniture as it does on walls. (`Materials` has an
+  optional `isPhoto(surface)` for this.)
+- `checkHouse` tells what is damaged in the recipe of a designed piece, and `adjusted` goes by the parts of its `base` that are
+  some instead of throwing. Lists nested more than 500 deep in a recipe are an error: no store could hold them.
+- Node 24 or newer is needed, as `engines` says now: the programs of an agent never ran in Node 22, which has no `Float16Array`.
+- The programs of an agent run on a page that comes neither by https nor from localhost (`http://192.168.…`), sliders of designed
+  pieces, too.
+- `check("chair", place)` is about a new chair, also when a thing has the id "chair"; `check({id: "chair"}, place)` is about that one.
+- The agent hears when there are more warnings than it gets, and `problems()` in its next program has all of them. It also hears
+  that a pattern was taken away which things still have, and of pictures in the workshop that were left out.
+- The first use of an attached photo is no "unknown material" any more. `store.filled(house)`: a house as `commit` would keep it.
+- A film is shown also when its program left the house as it was, or the store brought photos into it. Its report says of a
+  thing with `way` that it goes its way, not "0 pieces".
+- `set` and `remove` take an empty list of ids. `draw` is no error when only its picture fails.
+- Walls tell a program their middle, roofs and what is on them their middle and ends.
+- `setParam` sets nothing a control can't be, and says what it can be (a number past the end was the end before). A choice with
+  more than 12 options always offers its own value.
+- `differences` and `newsFor` tell that the house has another name, became a flat, or a house again.
+- `systemPrompt` and `describeHouse` work for a flat without walls.
 
 ## [0.2.1] - 2026-12-27
 
