@@ -20,6 +20,7 @@ import {
   wallPoint,
   groundFloor,
   groundsOf,
+  streetFloor,
 } from './plan.js'
 import type { Fault } from './problem.js'
 import { roofAt, roofItemOverhang } from './roof.js'
@@ -607,6 +608,13 @@ function checkPlace(place: Place) {
   }
 }
 
+/** The room something outside is in by mistake. The garden goes on under the balcony of a flat upstairs. */
+function roomOver(house: House, point: P2): Room | undefined {
+  const level = groundFloor(house)
+  const room = level && roomAt(level, point)
+  return room?.open && !streetFloor(house) ? undefined : room
+}
+
 // ---------------------------------------------------------------- moving by hand
 
 /**
@@ -651,7 +659,7 @@ export function slide(
     // Along the house instead of into it.
     return [point, [point[0], object.position[1]] as P2, [object.position[0], point[1]] as P2]
       .map(at)
-      .filter((position) => free(position) && !(level && roomAt(level, position)))
+      .filter((position) => free(position) && !roomOver(house, position))
       .map((position) => ({ position, rotation }))[0]
   }
   const room = roomAt(floor, point) ?? roomAt(floor, object.position)
@@ -986,7 +994,7 @@ function problemsOf(house: House, object: HouseObject): Problem[] {
   const say = (key: string, text: string, mild = false) => out.push({ key: `${object.id} ${key}`, text, mild })
 
   // Where it stands.
-  const room = level && roomAt(level, object.position)
+  const room = floor ? roomAt(floor, object.position) : roomOver(house, object.position)
   if (floor && !room) {
     say('room', `${name} is outside every room of "${floor.id}": give it a place with \`room\``)
   }
@@ -1070,6 +1078,8 @@ function problemsOf(house: House, object: HouseObject): Problem[] {
     for (const opening of wall.openings) {
       const isWindow = opening.type === 'window'
       if (flat || (!floor && (isWindow || !wall.exterior))) continue
+      // Nothing that stands in the garden is in the way of a door upstairs.
+      if (!floor && stands !== 'hung' && !streetFloor(house)) continue
       const [from, to] = [opening.at - opening.width / 2, opening.at + opening.width / 2]
       const range = ([1, -1] as const).flatMap((left) => {
         // Only the side of the wall the object is on.

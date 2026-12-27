@@ -8,6 +8,7 @@ import { ATTIC, blankFlat } from '../src/house/blank'
 import { buildingTop } from '../src/house/building'
 import { applyOps } from '../src/house/edit'
 import { names } from '../src/house/names'
+import { slide } from '../src/house/place'
 import { floorElevation } from '../src/house/plan'
 import type { House, P2 } from '../src/house/schema'
 import { validateHouse } from '../src/house/validate'
@@ -113,6 +114,18 @@ test('the balcony: one gets onto it, not off it, and garden furniture stands the
   expect(names(house, GERMAN).get('front-door')).toStartWith('Wohnungstür')
   expect(describeHouse(house)).toContain('a flat on storey 2 (0 = ground floor) of a building with 4 storeys')
   expect(describeHouse(house)).toContain('open: a balcony')
+})
+
+test('the garden goes on under the balcony of a flat upstairs', () => {
+  const bush = (position: P2) => ({ op: 'add', to: 'objects', item: { id: 'bush', type: 'bush', position } })
+  const { house, warnings } = applyOps(flat(2), [bush([3, -1])])
+  expect(warnings).toEqual([])
+  expect(applyOps(flat(2), [bush([3, 4])]).warnings.join()).toContain('counts as outside but stands in Zimmer')
+  // On the ground floor it is in front of the door.
+  expect(applyOps(flat(0), [bush([3, -0.7])]).warnings.join()).toContain('blocks the glass door balcony-door')
+  const [there] = house.objects
+  expect(slide(house, { ...there!, position: [3, -4] }, [3, -1])?.position).toEqual([3, -1])
+  expect(slide(house, there!, [3, 4])?.position).not.toEqual([3, 4])
 })
 
 test('a house becomes a flat and a house again; what does not fit is said', () => {
