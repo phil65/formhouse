@@ -12,6 +12,7 @@ import {
   wallDirection,
   wallLength,
   wallPoint,
+  wallView,
 } from '../house/plan.js'
 import { isOutlet, lineLength, withoutCable } from '../house/lines.js'
 import { lengthOf } from '../house/motion.js'
@@ -189,12 +190,12 @@ const LISTS = {
 export function viewOfChanges(house: House, ids: string[]): ViewTarget | undefined {
   const found = ids.map((id) => find(house, id)).filter((f) => f !== undefined && f.kind !== 'circuit') as Found[]
   if (!found.length) return undefined
-  const views = new Set<View>(found.map(viewOf))
+  const views = new Set<View>(found.map((f) => viewOf(house, f)))
   // In the walls nobody sees them otherwise.
   const inWalls = found.filter((f) => f.kind === 'line' || (f.kind === 'object' && isOutlet(f.item.type)))
   // Power for the whole house is on every floor: the one with most of it, where its cables begin.
   if ((views.size > 1 || found.length > 24) && inWalls.length * 2 >= found.length)
-    return { view: mostOften(inWalls.map(viewOf)), lines: true }
+    return { view: mostOften(inWalls.map((f) => viewOf(house, f))), lines: true }
   if (views.size > 1) return undefined
   const [view] = views as unknown as [View]
   if (found.every((f) => f.kind === 'underlay')) return { view, from: 'above', focus: found[0]!.id }
@@ -388,15 +389,16 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           // Things in a room show only on their floor, whatever view was asked for.
           if (!result.eyes) {
             if (first.kind === 'line') result.lines ??= true
-            if (first.kind === 'object' || first.kind === 'room' || first.kind === 'line') result.view = viewOf(first)
-            result.view ??= viewOf(first)
+            if (first.kind === 'object' || first.kind === 'room' || first.kind === 'line')
+              result.view = viewOf(draft, first)
+            result.view ??= viewOf(draft, first)
           }
           if (first.kind === 'opening' && result.view === 'outside') result.from ??= outsideOf(first)
           if (first.kind === 'underlay') result.from ??= 'above'
         }
         if (wanted.alone === true) {
           if (first?.kind !== 'object') throw fail('alone: only an object can be shown alone')
-          return { focus: first.id, alone: true, view: viewOf(first) }
+          return { focus: first.id, alone: true, view: viewOf(draft, first) }
         }
         if (!result.view && !result.from && !result.focus && !result.eyes) return result
         if (!result.eyes) result.view ??= view.current().view ?? 'outside'
@@ -787,12 +789,12 @@ function describeTarget({ view, from, focus, lines, underlay }: ViewTarget): str
 }
 
 /** The view that shows a thing best. */
-function viewOf(found: Found): View {
+function viewOf(house: House, found: Found): View {
   if (found.kind === 'line') return found.item.floor
   if (found.kind === 'object' || found.kind === 'underlay') return found.item.floor ?? 'outside'
   if (found.kind === 'room') return found.floor.id
-  if (found.kind === 'wall') return found.item.exterior ? 'outside' : found.floor.id
-  if (found.kind === 'opening') return found.wall.exterior ? 'outside' : found.floor.id
+  if (found.kind === 'wall') return wallView(house, found.floor, found.item)
+  if (found.kind === 'opening') return wallView(house, found.floor, found.wall, found.item)
   return 'outside'
 }
 

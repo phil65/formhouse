@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import example from './house.json'
 import { differences, newsFor, runTool, viewOfChanges } from '../src/agent/script'
 import type { Try } from '../src/agent/moves'
-import type { ViewTarget } from '../src/agent/tools'
+import type { ViewControl, ViewTarget } from '../src/agent/tools'
 import { CATALOG } from '../src/house/catalog'
 import { applyOps } from '../src/house/edit'
 import { Furniture } from '../src/house/furniture'
@@ -230,6 +230,43 @@ test('the view follows the change', () => {
   expect(viewOfChanges(original, ['front-door'])).toEqual({ view: 'outside', from: 'south', focus: 'front-door' })
   expect(viewOfChanges(original, ['sofa', 'snowman'])).toBeUndefined()
   expect(viewOfChanges(original, ['scene'])).toEqual({ view: 'outside' })
+})
+
+test('what is mostly under the ground is seen on its floor, not from the garden', async () => {
+  const house = structuredClone(original)
+  const cellar = (id: string, elevation: number) => ({
+    ...structuredClone(house.floors[0]!),
+    id,
+    elevation,
+    height: 2.2,
+    rooms: [],
+    walls: [
+      {
+        id: `${id}-wall`,
+        from: [0, 0] as [number, number],
+        to: [4, 0] as [number, number],
+        thickness: 0.3,
+        exterior: true,
+        openings: [{ id: `${id}-window`, type: 'window' as const, at: 2, width: 1, height: 0.4, sill: 1.7 }],
+      },
+    ],
+  })
+  house.floors.unshift(cellar('deep', -2.3))
+  expect(viewOfChanges(house, ['deep-wall'])).toEqual({ view: 'deep' })
+  expect(viewOfChanges(house, ['deep-window'])).toEqual({ view: 'deep', focus: 'deep-window' })
+  // Its window is above the ground, its wall for the greater part not.
+  house.floors[0] = cellar('half', -1.5)
+  expect(viewOfChanges(house, ['half-wall'])).toEqual({ view: 'half' })
+  expect(viewOfChanges(house, ['half-window'])).toMatchObject({ view: 'outside', focus: 'half-window' })
+  const taken: ViewTarget[] = []
+  const view: ViewControl = {
+    current: () => ({ view: 'outside' }),
+    selected: () => null,
+    show: () => {},
+    capture: (target) => (taken.push(target), Promise.resolve('')),
+  }
+  await runTool(new HouseStore({ original: house }), view, {}).handler({ code: 'look("half-wall")' })
+  expect(taken).toEqual([{ view: 'half', focus: 'half-wall' }])
 })
 
 test('an exact spot in a room wins over a free one; a search reports only its end', async () => {

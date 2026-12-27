@@ -25,6 +25,15 @@ test('a target gets the view that shows it, else the one there is', () => {
   expect(viewOf({ focus: 'apple-tree' })).toBe('outside')
   expect(viewOf({ focus: 'apple-tree', eyes: 'sofa' })).toBe('ground')
   expect(viewOf({ focus: 'sofa', view: 'outside' })).toBe('outside')
+  // An outer wall is seen from outside, but not that of a cellar.
+  const [ground] = house.floors
+  const walls = ground!.walls.map((wall) => ({ ...wall, id: `c-${wall.id}`, openings: [] }))
+  const deep = {
+    ...house,
+    floors: [{ ...ground!, id: 'cellar', elevation: -2.3, height: 2.2, walls }, ...house.floors],
+  }
+  const seen = ['g-south', 'front-door', 'c-g-south'].map((focus) => resolve(deep, { focus }).view)
+  expect(seen).toEqual(['outside', 'outside', 'cellar'])
 })
 
 test('the camera stands where one asks for it, and far enough away', () => {

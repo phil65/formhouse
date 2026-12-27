@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import type { ViewTarget } from '../agent/tools.js'
 import { buildingRect, buildingTop } from '../house/building.js'
 import { middleOf } from '../house/place.js'
-import { floorElevation, houseBounds, SIDE_VECTOR } from '../house/plan.js'
+import { floorElevation, houseBounds, SIDE_VECTOR, wallView } from '../house/plan.js'
 import type { House, Side, View } from '../house/schema.js'
 
 /** The usual lens, from top to bottom, in degrees. */
@@ -40,10 +40,13 @@ export function resolve(house: House, target: ViewTarget, current: View = 'outsi
   if (underlay) return { from: 'above', ...target, view: underlay.floor ?? 'outside' }
   const floor = house.floors.find((f) => f.id === id || f.rooms.some((r) => r.id === id))
   if (floor) return { ...target, view: floor.id }
-  const wallFloor = house.floors.find((f) =>
-    f.walls.some((w) => !w.exterior && (w.id === id || w.openings.some((o) => o.id === id))),
-  )
-  return { ...target, view: wallFloor?.id ?? 'outside' }
+  for (const level of house.floors) {
+    for (const wall of level.walls) {
+      const opening = wall.openings.find((o) => o.id === id)
+      if (opening || wall.id === id) return { ...target, view: wallView(house, level, wall, opening) }
+    }
+  }
+  return { ...target, view: 'outside' }
 }
 
 /** Whether a picture has the plans one draws over: a floor and what is seen from above do, unless it says otherwise. */
