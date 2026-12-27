@@ -2,6 +2,7 @@ import { describe, expect, spyOn, test } from 'bun:test'
 import * as THREE from 'three'
 import example from './house.json'
 import { GLOSS, MaterialLibrary, PAINT, parseColor, surfaceColor } from '../src/build/materials'
+import { buildObject } from '../src/build/objects'
 import { Kit } from '../src/build/objects/kit'
 import { paint, RECIPES } from '../src/build/textures'
 import type { House, PhotoMaterial } from '../src/house/schema'
@@ -92,6 +93,32 @@ describe('surfaces', () => {
       floral: [true, true, false],
       [PAINT]: [true, false, true],
     })
+  })
+
+  test('a pattern called like a color is a pattern on furniture, too', () => {
+    const flowers: PhotoMaterial = { image: 'flowers.png', size: [0.2, 0.2] }
+    const house = withPhotos({ lavender: flowers, 'lavender-2': flowers })
+    const lib = new MaterialLibrary(house)
+    // Without a page no picture loads.
+    for (const name of Object.keys(house.materials)) standard(lib.get(name)).map = new THREE.Texture()
+    const used = (type: string, surface: string) => {
+      const object = { id: 'a', type, position: [0, 0] as [number, number], rotation: 0, surface }
+      const meshes = buildObject(object, lib, house.scene).children as THREE.Mesh<
+        THREE.BufferGeometry,
+        THREE.Material
+      >[]
+      return Object.fromEntries(
+        meshes.map(({ geometry, material }) => [
+          material.name.replace(surface, 'it'),
+          [geometry.getAttribute('position').count, geometry.hasAttribute('uv')],
+        ]),
+      )
+    }
+    for (const type of ['sofa', 'curtains', 'reindeer', 'car']) {
+      expect(used(type, 'lavender').it, type).toEqual([expect.any(Number), true])
+      expect(used(type, 'lavender'), type).toEqual(used(type, 'lavender-2'))
+    }
+    expect(Object.keys(used('sofa', 'olive'))).toEqual([PAINT])
   })
 
   test('unknown names are grey, with one warning', () => {

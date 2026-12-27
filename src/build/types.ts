@@ -5,6 +5,8 @@ import type { Surface } from '../house/schema.js'
 export interface Materials {
   /** The material of a surface; cached, UVs are metres. */
   get(surface: Surface): THREE.Material
+  /** Whether the house has a photo or a pattern of this name: then "lavender" is no color. Missing: it has none. */
+  isPhoto?(surface: Surface): boolean
   /** Window glass; `lit` = warm light behind it (evening, night). */
   glass(lit: boolean): THREE.Material
   /** A shining material (bulbs, candles). */
