@@ -108,6 +108,9 @@ test('the sun is where it should be', () => {
   expect(timeOf({ month: 12, hour: 21 })).toBe('night')
   expect(hoursOf('evening', 10)).toBe('18.3 to 19.2')
   expect(hoursOf('night', 6)).toBe('22.6 to 24')
+  // Months that go by, as in a film: from one day to the next the sun never jumps.
+  const up = (month: number) => (Math.asin(sunAt({ month, hour: 17 })[2]) * 180) / Math.PI
+  for (let month = 1; month < 12.9; month += 0.03) expect(Math.abs(up(month + 0.03) - up(month))).toBeLessThan(1)
   const sunny = applyOps(house, [{ op: 'set', id: 'scene', sun: { month: 12, hour: 21 } }]).house
   expect(sunny.scene.time).toBe('night')
   // The buttons for the time of day bring the usual light back.

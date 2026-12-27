@@ -6,12 +6,16 @@ const LATITUDE = 51
 const LONGITUDE = 10
 const rad = Math.PI / 180
 
-/** The way to the sun as [east, north, up], length 1, in the middle of a month at an hour by the clock. */
+/**
+ * The way to the sun as [east, north, up], length 1, in the middle of a month at an hour by the clock. In a film months
+ * go by in fractions.
+ */
 export function sunAt({ month, hour }: { month: number; hour: number }): [number, number, number] {
   const day = Math.round((month - 1) * 30.4 + 15)
   const tilt = 23.44 * Math.sin(2 * Math.PI * ((284 + day) / 365)) * rad
-  // The clock is an hour ahead from April to October.
-  const solar = hour - (month >= 4 && month <= 10 ? 1 : 0) + (LONGITUDE - 15) / 15
+  // The clock is an hour ahead from April to October; in between it goes over, or the sun would jump.
+  const ahead = Math.min(1, Math.max(0, Math.min(month - 3, 11 - month)))
+  const solar = hour - ahead + (LONGITUDE - 15) / 15
   const turn = (solar - 12) * 15 * rad
   const [sin, cos] = [Math.sin(LATITUDE * rad), Math.cos(LATITUDE * rad)]
   return [
