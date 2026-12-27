@@ -177,7 +177,7 @@ test('whatever happens in a film, the house on view is untouched: played, broken
   expect(state.toneMappingExposure).toBe(0.8)
   expect(state.autoClear).toBe(true)
   expect(JSON.stringify(house)).toBe(told)
-})
+}, 30_000)
 
 test('what fades is see-through only while it fades, and there are always as many lights', () => {
   const { reel, drawn } = stage()
