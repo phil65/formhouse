@@ -7,7 +7,7 @@ import type { Furniture } from '../house/furniture.js'
 import { readObject } from '../house/keep.js'
 import type { Control, HouseObject, Part, Recipe } from '../house/schema.js'
 import { bench, designProblems, forBench, named, PIECE } from '../house/workshop.js'
-import { type Bag, fail, isBag, runProgram } from './program.js'
+import { type Bag, fail, isBag, ProgramError, runProgram, TIMEOUT } from './program.js'
 
 export type Angle = 'angle' | 'front' | 'back' | 'left' | 'right' | 'above'
 export const ANGLES: Angle[] = ['angle', 'front', 'back', 'left', 'right', 'above']
@@ -29,6 +29,8 @@ export interface Draft {
 export interface Hooks {
   /** A program that ran before: what it set then is among the values, maybe changed by the person since. */
   again?: boolean
+  /** Milliseconds it may take. */
+  timeout?: number
   /** Gets what the program takes from the person's own pieces. */
   taken?: Taken
   look?: (angles: Angle[], parts?: string[]) => void
@@ -175,7 +177,7 @@ export function runStep(draft: Draft, code: string, furniture: Own, hooks: Hooks
   }
 
   const kept = hooks.again ? takenBy(code) : {}
-  return runProgram(code, () => ({
+  const globals = () => ({
     param: Host.fn(([given, value, options]) => {
       if (typeof given !== 'string' || !given.trim()) throw fail('param(name, value, options): the name is missing')
       const name = given.trim()
@@ -281,7 +283,9 @@ export function runStep(draft: Draft, code: string, furniture: Own, hooks: Hooks
       hooks.look?.(angles.slice(0, 4), of === undefined ? undefined : pick(of))
     }),
     show: Host.fn(([wanted, of]) => hooks.show?.(angleOf(wanted), of === undefined ? undefined : pick(of))),
-  }))
+  })
+  // Its piece goes along in a file to other people, who run it again with every slider they move.
+  return runProgram(code, globals, { foreign: true, ...(hooks.timeout && { timeout: hooks.timeout }) })
 }
 
 export const newDraft = (recipe: Pick<Recipe, 'base' | 'values'>): Draft => ({
@@ -291,14 +295,27 @@ export const newDraft = (recipe: Pick<Recipe, 'base' | 'values'>): Draft => ({
   cleared: false,
 })
 
-/** Builds a piece again from its programs, with these settings. `stopped`: programs that didn't get to their end. */
+/** All programs of a piece together; one of them has `TIMEOUT`. */
+const ALL = 2 * TIMEOUT
+
+/**
+ * Builds a piece again from its programs, with these settings. `stopped`: programs that didn't get to their end;
+ * `endless`: it took too long, and those after it didn't run any more.
+ */
 export async function rebuild(recipe: Pick<Recipe, 'base' | 'steps' | 'values'>, furniture: Own) {
   const draft = newDraft(recipe)
   const stopped: number[] = []
+  const start = Date.now()
   for (const [i, code] of recipe.steps.entries()) {
-    await runStep(draft, code, furniture, { again: true }).catch(() => stopped.push(i))
+    const timeout = Math.max(1, start + ALL - Date.now())
+    try {
+      await runStep(draft, code, furniture, { again: true, timeout })
+    } catch (error) {
+      stopped.push(i)
+      if (error instanceof ProgramError && error.endless) return { draft, stopped, endless: true }
+    }
   }
-  return { draft, stopped }
+  return { draft, stopped, endless: false }
 }
 
 /** A size that was set for these parts, for others. */
@@ -315,8 +332,9 @@ export async function adjusted(
 ): Promise<{ parts: Part[]; recipe: Recipe; size?: HouseObject['size'] } | undefined> {
   if (!object.recipe) return undefined
   const recipe = { ...object.recipe, values: { ...object.recipe.values, ...values } }
-  const { draft, stopped } = await rebuild(recipe, furniture)
-  if (!draft.parts.length) return undefined
+  const { draft, stopped, endless } = await rebuild(recipe, furniture)
+  // The one of before would take as long.
+  if (!draft.parts.length || endless) return undefined
   if (stopped.length) {
     // The agent may have left a program that stops. But what it built then has to come out of it still.
     const before = await rebuild(object.recipe, furniture)

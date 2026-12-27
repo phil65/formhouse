@@ -1,0 +1,82 @@
+/**
+ * Regular expressions in the programs of a piece. One runs on the engine of the page, where nothing can end it: /^(a+)+$/
+ * takes a second on 27 letters and doubles with each more. So before each of them it is counted how long it can take at
+ * most, and what may take too long is refused.
+ */
+
+/** Ways through a text times the length of the expression: well under a second. */
+const MOST = 1e8
+const REPEATED = /^(?:[*+]|\{\d+(?:,\d*)?\})\??/
+
+/**
+ * How much work an expression can be on a text of this length, at most: from each letter all ways to go on, and a way
+ * splits at each "|", "?" and repetition. Repeated groups split again and again: Infinity.
+ */
+export function mostSteps(source: string, flags: string, length: number): number {
+  // Sets in sets, and texts in them.
+  if (flags.includes('v')) return Infinity
+  const each = length + 1
+  let steps = each
+  let size = source.length + 1
+  let group = false
+  for (let i = 0; i < source.length;) {
+    const rest = source.slice(i)
+    const repeated = REPEATED.exec(rest)?.[0]
+    if (repeated) {
+      if (group) return Infinity
+      // "{4}" leaves no choice, it only makes the expression longer.
+      const times = /^\{(\d+)\}/.exec(repeated)?.[1]
+      if (times) size += Number(times)
+      else steps *= each
+      i += repeated.length
+      continue
+    }
+    // Not the one of "(?:", "(?=", "(?<name>".
+    if (rest[0] === '?' || rest[0] === '|') steps *= 2
+    group = rest[0] === ')'
+    if (rest[0] === '(') i += /^\((?:\?(?:[:=!]|<[=!]|<[^>]*>|[a-z-]*:))?/i.exec(rest)![0].length
+    else if (rest[0] === '\\') {
+      // What a group has found: compared letter by letter.
+      if (/^\\(?:[1-9]|k)/.test(rest)) steps *= each
+      i += 2
+    } else if (rest[0] === '[') i += /^\[(?:\\[^]|[^\]\\])*\]?/.exec(rest)![0].length
+    else i++
+  }
+  return steps * size
+}
+
+export function tooSlow(source: unknown, flags: unknown, length: unknown): string | undefined {
+  if (mostSteps(String(source), String(flags), Number(length)) <= MOST) return undefined
+  return `the regular expression /${String(source).slice(0, 80)}/ could take too long on a text of ${String(length)} characters: repeat no groups and few things, or use includes, startsWith or split with a plain text`
+}
+
+/**
+ * Put before a program, on its first line. These eight are all that hands an expression to the engine. They are changed
+ * for good, and by nothing the program could have replaced: it knows neither `check` nor the names used here.
+ */
+export const guard = (check: string) =>
+  `(() => {
+    const { defineProperty, getOwnPropertyDescriptor } = ({}).constructor;
+    const check = ${check}, texts = "".constructor.prototype, regexes = /a/.constructor.prototype;
+    const source = getOwnPropertyDescriptor(regexes, "source").get, flags = getOwnPropertyDescriptor(regexes, "flags").get;
+    const lock = (on, name, value) => defineProperty(on, name, { value, writable: false, configurable: false });
+    const isRegex = (one) => { try { source.call(one); return one !== regexes } catch { return false } };
+    for (const name of ["exec", "test"]) {
+      const own = regexes[name];
+      lock(regexes, name, function (given) {
+        const text = \`\${given}\`;
+        if (isRegex(this)) check(source.call(this), flags.call(this), text.length);
+        return own.call(this, text);
+      });
+    }
+    for (const name of ["match", "matchAll", "search", "split", "replace", "replaceAll"]) {
+      const own = texts[name], compiles = name[0] === "m" || name === "search";
+      lock(texts, name, function (given, ...more) {
+        const text = \`\${this}\`;
+        const by = isRegex(given) || given === undefined || !compiles ? given : \`\${given}\`;
+        if (isRegex(by)) check(source.call(by), flags.call(by), text.length);
+        else if (compiles && by !== undefined) check(by, "", text.length);
+        return own.call(text, by, ...more);
+      });
+    }
+  })();`.replace(/\n\s*/g, ' ')

@@ -481,3 +481,78 @@ test('a lamp as a part fills the room its size says, not the one below it', () =
   expect(min.y).toBeCloseTo(0, 1)
   expect(max.y).toBeCloseTo(objectSize(object)[2], 1)
 })
+
+const boxed = (code: string) => `const w = param("Width", 1, {min: 0.5, max: 2})
+  part("slat-1", {shape: "box", size: [w, 1, 1], surface: "red"}); ${code}`
+const made = (...codes: string[]) => ({
+  parts: [{ name: 'slat-1', shape: 'box', size: [1, 1, 1], surface: 'red' }] as any,
+  recipe: {
+    base: [],
+    steps: codes.map(boxed),
+    values: {},
+    controls: [{ name: 'Width', kind: 'number', value: 1 }],
+  } as any,
+})
+const LONG = '("a".repeat(40) + "b")'
+
+test('no regular expression in the programs of a piece can hold up the page', async () => {
+  for (const code of [
+    `/^(a+)+$/.test(${LONG})`,
+    `/^(a+)+$/.exec(${LONG})`,
+    `${LONG}.match(/^(a+)+$/)`,
+    `${LONG}.match("^(a+)+$")`,
+    `${LONG}.matchAll(/^(a+)+$/g)`,
+    `${LONG}.search("^(a+)+$")`,
+    `${LONG}.split(/^(a+)+$/)`,
+    `${LONG}.replace(/^(a+)+$/, "")`,
+    `${LONG}.replaceAll(/^(a+)+$/g, "")`,
+    `new RegExp("^(a|a)*$").test(${LONG})`,
+    `/^${'a?'.repeat(40)}${'a'.repeat(40)}$/.test("a".repeat(40))`,
+    `/^${'(a|a)'.repeat(40)}c/.test(${LONG})`,
+    `/${'.*'.repeat(12)}c/.test(${LONG})`,
+    `/^(?:a{1,20}){1,20}$/.test(${LONG})`,
+    `/^${'a{999999999}'.repeat(3)}/.test(${LONG})`,
+    // Not around the check either
+    `const r = /^(a+)+$/; Object.defineProperty(r, "source", {value: "a"}); r.test(${LONG})`,
+    `let n = 0; ${LONG}.match({toString: () => (n++ ? "^(a+)+$" : "(a+)+")})`,
+    `let n = 0; /^(a+)+$/.test({toString: () => (n++ ? ${LONG} : "a")})`,
+    `try { RegExp.prototype.test = 1 } catch {} try { delete RegExp.prototype.test } catch {} /^(a+)+$/.test(${LONG})`,
+    `const Object = 1, String = 2, RegExp = 3; /^(a+)+$/.test(${LONG})`,
+    `function Object() {} function String() {} function RegExp() {} /^(a+)+$/.test(${LONG})`,
+  ]) {
+    const start = performance.now()
+    const { stopped, endless, draft } = await rebuild(made(code).recipe, undefined)
+    expect({ code, stopped, endless, parts: draft.parts.length }).toEqual({
+      code,
+      stopped: [0],
+      endless: false,
+      parts: 1,
+    })
+    expect(performance.now() - start).toBeLessThan(2000)
+  }
+}, 60_000)
+
+test('the usual regular expressions still work in them', async () => {
+  const code = `
+    const names = parts().map((p) => p.name).filter((name) => /^slat-(\\d+)$/.test(name))
+    const [, kind, side] = "leg-left".match(/^(leg|seat)(?:-(left|right))?$/)
+    const { key } = "k: v".match(/(?<key>\\w+):\\s*(\\w+)/).groups
+    const all = [names.length, kind, side, key, "a b  c".replace(/\\s+/g, "-"), "a,b;c".split(/[,;]/, 2).join(), "a.b".split(".").length,
+      "leg-1".replace(/(\\w+)-(\\d+)/, (_, a, b) => b + a), [..."a1b2".matchAll(/([a-z])(\\d)/g)].map((m) => m[2]).join(), "abc".search("c"),
+      ("-".repeat(200) + "2024-01-31").match(/\\d{4}-\\d{2}-\\d{2}/).index]
+    if (all.join("|") !== "1|leg|left|k|a-b-c|a,b|2|1leg|1,2|2|200") throw new Error(all.join("|"))`
+  expect((await rebuild(made(code).recipe, undefined)).stopped).toEqual([])
+})
+
+test('the helper is told at once when a program of a piece has such an expression', async () => {
+  const { text } = await setup().run(boxed(`\nif (/^(a+)+$/.test(${LONG})) remove("slat-1")`))
+  expect(text).toContain('(line 3): the regular expression /^(a+)+$/ could take too long')
+})
+
+test('programs without an end take the time of one, however many there are', async () => {
+  const start = performance.now()
+  expect(
+    await adjusted(made(...Array.from({ length: 5 }, () => 'while (true) {}')), { Width: 2 }, undefined),
+  ).toBeUndefined()
+  expect(performance.now() - start).toBeLessThan(7000)
+}, 60_000)

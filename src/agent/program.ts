@@ -1,8 +1,9 @@
 /** Runs what an agent writes: JavaScript that reaches nothing but the functions it is given. */
 import { Host, Runtime } from 'psychoscript'
+import { guard, tooSlow } from './regexes.js'
 
 /** A program that takes longer has a loop that doesn't end. */
-const TIMEOUT = 4000
+export const TIMEOUT = 4000
 const MAX_RESULT = 24_000
 
 export type Bag = Record<string, unknown>
@@ -49,22 +50,44 @@ export class ProgramError extends Error {
   }
 }
 
+export interface ProgramOptions {
+  /** Milliseconds; at most, and by default, `TIMEOUT`. */
+  timeout?: number
+  /** It may come from anywhere: no regular expression that could take forever. */
+  foreign?: boolean
+}
+
 /** Throws, with the line, when the program fails: whoever calls has changed nothing yet. */
 export async function runProgram(
   code: string,
   globals: () => Runtime.Globals,
+  { timeout = TIMEOUT, foreign = false }: ProgramOptions = {},
 ): Promise<{ value: unknown; logs: string[] }> {
+  // A name that no program can know beforehand: it could put something else in its place.
+  const check = `check_${crypto.randomUUID().replaceAll('-', '')}`
+  const checks = {
+    [check]: Host.fn(([source, flags, length]) => {
+      const problem = tooSlow(source, flags, length)
+      if (problem) throw fail(problem)
+    }),
+  }
   const runtime = Runtime.make({
-    limits: { timeoutMs: TIMEOUT, maxOutputBytes: MAX_RESULT },
+    limits: { timeoutMs: Math.min(timeout, TIMEOUT), maxOutputBytes: MAX_RESULT },
     translate: { functions: 'drop', promises: 'await' },
-    globals,
+    globals: foreign ? () => ({ ...globals(), ...checks }) : globals,
   })
-  const result = await runtime.execute(code)
+  const before = foreign ? guard(check) : ''
+  const result = await runtime.execute(before + code)
   const logs = result.logs?.length ? ['Log:', ...result.logs] : []
   if (result.ok) return { value: result.value, logs }
   const { kind, message, location } = result.error
   const text = message.replace(/\n\s+at .*$/gm, '').replace(/^Error: /, '')
-  const where = location ? ` (line ${location.line})` : ''
+  // Where it is in the program itself, not in what stands before it.
+  const own = [...message.matchAll(/\n\s+at .*<program>:(\d+):(\d+)\)?$/gm)].find(
+    ([, line, column]) => Number(line) > 1 || Number(column) > before.length,
+  )
+  const line = own?.[1] ?? location?.line
+  const where = line ? ` (line ${line})` : ''
   throw new ProgramError(
     [`Nothing was changed. The program stopped${where}: ${text}`, ...logs].join('\n'),
     kind === 'TimeoutExceeded',

@@ -8,6 +8,9 @@ All notable changes to **formhouse** are documented in this file.
   group around it. They and `svgColors` read a paint as a browser does: the style wins over the attribute.
 - `differences` and `newsFor` tell what changed on walls, roofs and floors themselves (the color of a facade, the lights of a
   roof, the height of a storey), not only what is in or on them. A changed zone no longer counts as a changed scene, too.
+- The programs of a piece can't hold up the page with a regular expression any more: one that could take too long on its
+  text is refused, and whoever writes the program reads why. All programs of a piece together have 8 seconds, and after one
+  without an end the others don't run. (`runProgram(code, globals, { foreign: true })` for programs of your own.)
 
 ## [0.2.0] - 2026-12-27
 
