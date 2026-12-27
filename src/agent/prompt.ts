@@ -32,7 +32,7 @@ Reading, all with ids and numbers in metres:
 - Every thing has id, kind, name, x, y (its middle) and west, east, south, north (where it ends). Objects also: type, room, floor, faces, rotation, size [width, depth, height], lift (lower edge above the floor, of lamps too), top, surface, accent. Openings: type, wall, at, width, height, sill, rooms. Rooms: outline, area, objects, surface (its floor), walls (their color). Walls: from, to, length, side.
 Changing:
 - set(id or [ids], fields), add(type, fields, to) returns the new id, remove(id or [ids])
-- check(type or id, fields): what would be wrong with it there; [] = it fits. Use it to try places, not set. What is wrong at the end comes back by itself.
+- check(type or id, fields): what would be wrong with it there; [] = it fits. "chair" and a place is a new chair, {id: "chair"} the one that is there. Use it to try places, not set. What is wrong at the end comes back by itself.
 - Fields of objects: surface, accent, on (lamps, fires, the tv: true or false; null = with the time of day), name, size, rotation, lift, parts (custom), a place in words (see above) or at: [x, y]. null = back to the default.
 - note (objects, rooms, zones, lines): to remember about it ("${examples.remember}"); add to it.
 - Doors and windows: add("window", {at, width, height, sill, panes, shutters}, wallId), at = metres from the wall's first point; also door (hinge), glassdoor, passage, garage; open: true or false for doors. Rooms: walls, floor, name. Scene: set("scene", {time: day|evening|night, sun: {month: 1-12, hour: 0-24} (where it really stands then), season: summer|autumn|winter, snowfall, ground}).

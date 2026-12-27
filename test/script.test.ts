@@ -475,3 +475,25 @@ test('a pattern that is taken away while things still have it is told, once and 
   expect(text).not.toContain('"brik"')
   expect((await run(`pattern("lilies", {svg: '${svg}'})`)).text).not.toContain('Check these')
 })
+
+test('check with a type and a place is about a new one, also when there is a thing called like it', async () => {
+  const { run } = setup()
+  const { position } = original.objects.find((o) => o.id === 'sofa')!
+  const at = `{room: "living", at: ${JSON.stringify(position)}}`
+  const { text } = await run(`return check("sofa", ${at})`)
+  expect(text).toContain('sofa-2 overlaps sofa')
+  // Whoever meant the one that is there reads how to say so.
+  expect(text).toContain('check({id: "sofa"}, …)')
+  expect((await run(`return check({id: "sofa"}, ${at})`)).text).toBe('[]')
+  // Without a place it can only be that one.
+  expect((await run('return check("sofa", {size: [2, 0.9, 0.8]})')).text).toBe('[]')
+  // In a row the first one is in the way of the second.
+  const row = await run(`const placed = []
+    for (const x of [1, 1.2, 2]) {
+      const place = {room: "living", at: [x, 6.6]}
+      if (!check("chair", place).length) placed.push(add("chair", place))
+    }
+    return placed.map((id) => house.get(id).x)`)
+  expect(row.text).toContain('\n[1,2]')
+  await expect(run('return check("sofa", {room: "livin", at: [1, 1]})')).rejects.toThrow('did you mean "living"')
+})

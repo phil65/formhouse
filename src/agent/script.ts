@@ -582,21 +582,33 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         edit: Host.fn(([ops]) => edit(ops)),
         check: Host.fn(([what, fields]) =>
           guard(() => {
+            const tried = (op: Bag) => {
+              const { house, changed: ids } = applyOps(draft, [op], (type) => furniture?.find(type), {
+                fromFloor: true,
+              })
+              return placementWarnings(house, ids)
+            }
+            const asNew = () => tried(asOp(what, fields, undefined))
             const own = isBag(what) || find(draft, String(what), 'object')
-            if (own && !Object.keys(isBag(fields) ? fields : {}).length) return placementWarnings(draft, idsOf(what))
-            const op = own
-              ? {
-                  op: 'set',
-                  id: must(what, 'object').id,
-                  item: Array.isArray((fields as Bag)?.at)
-                    ? { ...(fields as Bag), position: (fields as Bag).at, at: undefined }
-                    : fields,
-                }
-              : asOp(what, fields, undefined)
-            const { house, changed: ids } = applyOps(draft, [op], (type) => furniture?.find(type), {
-              fromFloor: true,
-            })
-            return placementWarnings(house, ids)
+            if (!own) return asNew()
+            if (!Object.keys(isBag(fields) ? fields : {}).length) return placementWarnings(draft, idsOf(what))
+            const asIs = () =>
+              tried({
+                op: 'set',
+                id: must(what, 'object').id,
+                item: Array.isArray((fields as Bag)?.at)
+                  ? { ...(fields as Bag), position: (fields as Bag).at, at: undefined }
+                  : fields,
+              })
+            // The first chair is called "chair": whoever says that and a place means another one.
+            const wrong = isBag(what) ? undefined : attempt(asNew)
+            if (!wrong) return asIs()
+            if (wrong.length && attempt(asIs)?.length === 0) {
+              hints.add(
+                `check("${String(what)}", …) was about a new one, next to the one that is there; to move that: check({id: "${String(what)}"}, …)`,
+              )
+            }
+            return wrong
           }),
         ),
         problems: Host.fn(([id]) => (id === undefined ? warnings([...changed]) : placementWarnings(draft, idsOf(id)))),
@@ -766,6 +778,15 @@ function summarize(before: House, after: House, ids: string[]): string[] {
       )
     return fields.length ? [`changed ${id}: ${fields.join(', ')}`] : []
   })
+}
+
+/** Undefined when it can't be done. */
+function attempt<T>(work: () => T): T | undefined {
+  try {
+    return work()
+  } catch {
+    return undefined
+  }
 }
 
 const shorten = (lines: string[]) =>
