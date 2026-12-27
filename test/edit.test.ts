@@ -214,6 +214,17 @@ test('a place is resolved while another op of the same edit still has to put som
   expect(object(result, 'new').position[0]).toBeCloseTo(2.5, 1)
 })
 
+test('a point beside a wall is the spot at the wall next to it, and what is no point is told', () => {
+  const place = { room: 'living', against: 'west' }
+  const sofa = (item: object) => [{ op: 'add', to: 'objects', item: { id: 'new', type: 'sofa', ...item } }]
+  const [x, y] = object(applyOps({ ...house, objects: [] }, sofa({ place, position: [3, 2.4] })).house, 'new').position
+  expect(x).toBeLessThan(1)
+  expect(y).toBe(2.4)
+  for (const position of [[2], ['2 m', 1], [2, null]])
+    expect(problems(sofa({ place, position })).join()).toStartWith('object "new": position must be [east, north]')
+  expect(problems(sofa({ place: { ...place, facing: [Number.NaN, 1] } })).join()).toContain('place.facing must be')
+})
+
 test('the photo materials are safe from the agent', () => {
   const materials = { x: { image: 'https://example.com/x.png', size: [1, 1] } }
   expect(problems([{ op: 'set', id: 'house', item: { materials } }])).toHaveLength(1)

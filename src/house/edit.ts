@@ -880,18 +880,18 @@ function settle(house: House, object: HouseObject, fields: Bag, place: Place | u
     place = place!.facing === undefined ? undefined : { facing: place!.facing }
   }
   if (place) {
-    const probe = { ...object, position: [0, 0], rotation: 0 }
+    // A wall and a point: the spot at that wall nearest to it.
+    const near = place.against && Array.isArray(fields.position) ? (fields.position as P2) : undefined
+    const probe = { ...object, position: near ?? [0, 0], rotation: 0 }
     // Only what is wrong with the object itself: a later op may still put the rest right.
     const others = validateHouse({ ...house, objects: [] })
     if (validateHouse({ ...house, objects: [probe] }).some((problem) => !others.includes(problem))) {
-      // Its size can't be trusted; the check at the end says what is wrong with it.
+      // Its size or that point can't be trusted; the check at the end says what is wrong with it.
       object.position ??= [0, 0]
       object.rotation ??= 0
       if (height !== undefined) hangAt(house, object, height)
       return
     }
-    // A wall and a point: the spot at that wall nearest to it.
-    const near = place.against && Array.isArray(fields.position) ? (fields.position as P2) : undefined
     const spot = resolvePlace(house, { ...object, rotation: object.rotation ?? 0 } as Placeable, place, near)
     object.position = spot.position
     if (typeof fields.rotation !== 'number') object.rotation = spot.rotation

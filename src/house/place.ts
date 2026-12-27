@@ -596,7 +596,7 @@ function checkPlace(place: Place) {
     if (field === 'distance' && !(typeof value === 'number' && value >= 0 && value <= 200)) {
       wrong(`.distance must be metres from 0 to 200, got ${JSON.stringify(value)}`)
     }
-    const isPoint = Array.isArray(value) && value.length === 2 && value.every((v) => typeof v === 'number')
+    const isPoint = Array.isArray(value) && value.length === 2 && value.every((v) => Number.isFinite(v))
     if (field === 'facing' && typeof value !== 'string' && !isPoint) {
       wrong(`.facing must be an id or a point [x, y], got ${JSON.stringify(value)}`)
     }
