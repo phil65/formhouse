@@ -174,7 +174,7 @@ function board({ outline = [], holes = [], thick = 0.02, round, smooth = false, 
   const deep = Array.isArray(thick) ? thick[0] : thick
   const curve = (points: P2[]) => (smooth ? curved(points, true, 240) : points).map(([x, y]) => new THREE.Vector2(x, y))
   const shape = new THREE.Shape(curve(outline))
-  shape.holes = holes.map((hole) => new THREE.Path(curve(hole)))
+  shape.holes.push(...holes.map((hole) => new THREE.Path(curve(hole))))
   // A fine edge catches the light even when nobody asked for one.
   const edge = Math.min(round ?? Math.min(0.002, deep * 0.15), deep * 0.45)
   const geometry = new THREE.ExtrudeGeometry(shape, {

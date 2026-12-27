@@ -212,7 +212,7 @@ export class Kit {
   ): void {
     const points = (list: [number, number][]) => list.map(([x, y]) => new THREE.Vector2(x, y))
     const shape = new THREE.Shape(points(outline))
-    shape.holes = holes.map((hole) => new THREE.Path(points(hole)))
+    shape.holes.push(...holes.map((hole) => new THREE.Path(points(hole))))
     const geometry = new THREE.ExtrudeGeometry(shape, {
       depth: depth - 2 * r,
       bevelEnabled: r > 0,
