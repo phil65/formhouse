@@ -46,6 +46,17 @@ All notable changes to **formhouse** are documented in this file.
   optional `isPhoto(surface)` for this.)
 - `checkHouse` tells what is damaged in the recipe of a designed piece, and `adjusted` goes by the parts of its `base` that are
   some instead of throwing. Lists nested more than 500 deep in a recipe are an error: no store could hold them.
+- Where one flight of stairs lies above the other, somebody who walks through the house gets past the first upper floor, up and down.
+- A cable to another room, to a lamp or to another floor goes around the door or window above its socket, no longer through it.
+- A cable that begins right beside a corner that juts into the room takes the short way, not the one around the whole room.
+- Rooms that aren't convex have their name and area in them on the floor plan, and `move(id, [{at: "hall"}])` ends in the hall.
+- The opening of spiral stairs is whole at every size and turn: with some a piece was missing.
+- `sunAt` takes months in fractions: summer time comes and goes between March and April and between October and November, and the
+  sun of a film in which months go by doesn't jump.
+- `film()`: the blends at both ends of a shot share its seconds when they are longer together; they ended in a cut.
+- What a designed piece takes isn't guessed from "iron" as a material any more, nor a wallbox from a phone's "Ladestation" or a
+  kettle from a kettlebell.
+- A control character in a name doesn't make the floor plan unreadable for XML readers any more.
 
 ## [0.2.1] - 2026-12-27
 
