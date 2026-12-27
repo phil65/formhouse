@@ -401,3 +401,13 @@ test('a film in daylight of a house in the evening is worth a remark', () => {
   expect(lights(evening, [16.6, 18.6])).toBeNull()
   expect(lights(house, [16.6, 18.2])).toBeNull()
 })
+
+test('a thing that goes its way is reported as that, not as nothing', async () => {
+  const [tool] = createTools(new HouseStore({ original: house }))
+  const [text] = (await tool!.handler({
+    code: `move('armchair', [{}, {at: [3, 5]}])
+      return film([[{focus: 'living', from: 'above'}, {seconds: 4}]],
+        {things: [{what: 'armchair', way: true}, {what: 'sofa', to: {opacity: 0}}]}).text`,
+  })) as { text: string }[]
+  expect(text!.text).toContain('things: 1 = its way, 2 = 1 piece.')
+})
