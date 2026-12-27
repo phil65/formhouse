@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-27
+
 - `HouseView` has all ways of looking: `show({ mode })` with `dollhouse` (at a slant into the rooms, `turn` by a quarter), `plan`
   (from above, with the names and sizes of the rooms) and `walk` (at eye level, through doors and up stairs, with keys, mouse
   or finger). `mode`, `setMode`, `onMode`, `leave`, `focus`; `placing`, `aim`, `drop` and `onDrop` set a figure down where the walk begins.
