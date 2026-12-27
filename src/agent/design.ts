@@ -73,10 +73,10 @@ export function designTool(store: HouseStore, view: BenchView, options: DesignOp
       const { value, logs } = await runStep(draft, program, furniture, {
         taken,
         look: (angles, parts) => {
-          // No error: the program would end here, and not when a control makes it run again.
           if (pictures.length < MAX_LOOKS) pictures.push({ angles, ...(parts && { parts }) })
           else wrong.add(`look(): at most ${MAX_LOOKS} in one program, the others were left out`)
         },
+        note: (text) => void wrong.add(text),
         show: (angle, parts) => (shown = { angle, ...(parts && { parts }) }),
       }).catch((error: Error) => {
         const nothing = !draft.parts.length || JSON.stringify([draft.parts, draft.values]) === start

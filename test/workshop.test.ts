@@ -615,3 +615,41 @@ test('more warnings and pictures than fit are said', async () => {
   expect(looks.text).toBe('Check these:\n- look(): at most 3 in one program, the others were left out')
   expect(store.history).toEqual(history)
 })
+
+test('a control is not set to what it can not be, and the helper reads what it can be', async () => {
+  const { store, run } = setup()
+  await run(`param("Height", 0.5, {min: 0.3, max: 0.6}); param("Shade", "#aabbcc")
+    part("a", {shape: "box", size: [0.4, 0.3, param("Height")], surface: param("Fabric", "wood", {options: ["wood", "wood:#8a5a3c"]})})`)
+  const { house } = store
+  const { text } = await run('setParam("Fabric", "leather"); setParam("Height", 0.9); setParam("Shade", "red")')
+  expect(text.split('\n')).toEqual([
+    'Check these:',
+    `- setParam: "Fabric" can't be "leather", its options are wood, wood:#8a5a3c; it stays "wood"`,
+    `- setParam: "Height" can't be 0.9, it goes from 0.3 to 0.6; it stays 0.5`,
+    `- setParam: "Shade" can't be "red", a color is "#rrggbb"; it stays "#aabbcc"`,
+  ])
+  expect(store.house).toBe(house)
+  // The ends themselves are fine, and what else the program does is done.
+  const both = await run('setParam("Height", 0.6); setParam("Fabric", "leather")')
+  expect(both.text).toContain(
+    'Controls: Height = 0.6, Shade = #aabbcc, Fabric = wood.\nCheck these:\n- setParam: "Fabric"',
+  )
+  expect(store.history).toHaveLength(2)
+})
+
+test('a choice offers twelve options and among them its own value; the helper hears which are left out', async () => {
+  const { store, run } = setup()
+  const names = Array.from({ length: 14 }, (_, i) => `wood:#8a5a${10 + i}`)
+  const { text } = await run(
+    `part("a", {shape: "box", size: [0.4, 0.3, 0.5], surface: param("Wood", "${names[13]}", {options: ${JSON.stringify(names)}})})`,
+  )
+  expect(text).toContain(`- param("Wood") offers at most 12 options; left out: ${names[11]}, ${names[12]}`)
+  const [control] = onBench(store.house)!.recipe!.controls
+  expect(control!.options).toEqual([...names.slice(0, 11), names[13]!])
+  expect(control!.value).toBe(names[13]!)
+  // Chosen and chosen back.
+  const other = (await adjusted(onBench(store.house)!, { Wood: names[0]! }, undefined))!
+  expect(other.recipe.controls[0]).toMatchObject({ value: names[0], options: control!.options })
+  const back = (await adjusted({ ...onBench(store.house)!, ...other }, { Wood: names[13]! }, undefined))!
+  expect(back.parts[0]!.surface).toBe(names[13]!)
+})

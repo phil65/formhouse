@@ -35,6 +35,11 @@ export interface Hooks {
   taken?: Taken
   look?: (angles: Angle[], parts?: string[]) => void
   show?: (angle: Angle, parts?: string[]) => void
+  /**
+   * Hears what was not done as the program says. No error: it would end the program here, but not when it runs again
+   * for a control.
+   */
+  note?: (text: string) => void
 }
 type Own = Pick<Furniture, 'list' | 'find'> | undefined
 
@@ -76,20 +81,27 @@ const copyOf = (part: Bag, name = part.name) =>
   JSON.stringify([name ?? null, part.shape, ...[...EDGES, 'top'].map((key) => part[key])])
 
 const COLOR = /^#[0-9a-f]{6}$/i
+/** A choice offers this many. */
+const MAX_OPTIONS = 12
+
+/** The texts of `{options: [...]}`. */
+const textsOf = (options: unknown[]) =>
+  options.filter((one): one is string | number => ['string', 'number'].includes(typeof one)).map(String)
+
+/** Those there is room for, always with the one that is chosen. */
+const offered = (texts: string[], value: string) => {
+  const first = texts.slice(0, MAX_OPTIONS)
+  return first.includes(value) ? first : [...first.slice(0, -1), value]
+}
 
 /** Reads `param(name, value, options)`: a slider, a choice, a color or a switch, by what the value is. */
 function controlOf(name: string, value: unknown, options: Bag): Control {
   if (typeof value === 'boolean') return { name, kind: 'switch', value }
   if (Array.isArray(options.options)) {
-    const list = options.options.filter((one): one is string | number => ['string', 'number'].includes(typeof one))
-    const texts = list.map(String)
+    const texts = textsOf(options.options)
     if (texts.length < 2) throw fail(`param("${name}"): options need at least two texts`)
-    return {
-      name,
-      kind: 'choice',
-      value: texts.includes(String(value)) ? String(value) : texts[0]!,
-      options: texts.slice(0, 12),
-    }
+    const chosen = texts.includes(String(value)) ? String(value) : texts[0]!
+    return { name, kind: 'choice', value: chosen, options: offered(texts, chosen) }
   }
   if (typeof value === 'string') {
     if (!COLOR.test(value)) throw fail(`param("${name}"): a text needs {options: [...]}, a color is "#rrggbb"`)
@@ -140,6 +152,14 @@ function settled(control: Control, set: unknown): Control['value'] {
   return set as Control['value']
 }
 
+/** What a control can be, in words. */
+const rangeOf = ({ kind, min, max, options }: Control) =>
+  kind === 'number'
+    ? `it goes from ${min} to ${max}`
+    : kind === 'choice'
+      ? `its options are ${options!.join(', ')}`
+      : 'a color is "#rrggbb"'
+
 /** Runs one program on the draft, which it changes; throws where the program stops. */
 export function runStep(draft: Draft, code: string, furniture: Own, hooks: Hooks = {}) {
   /** Names, also with a star at the end: "slat*". */
@@ -185,6 +205,10 @@ export function runStep(draft: Draft, code: string, furniture: Own, hooks: Hooks
       if (value !== undefined) {
         const made = declared(name, value, isBag(options) ? options : {}, draft.controls[index]?.initial)
         const control = { ...made, initial: made.value, value: settled(made, draft.values[name]) }
+        const all = made.kind === 'choice' ? textsOf((options as Bag).options as unknown[]) : []
+        const left = all.filter((text) => !made.options!.includes(text))
+        if (left.length)
+          hooks.note?.(`param("${name}") offers at most ${MAX_OPTIONS} options; left out: ${left.join(', ')}`)
         const { kind } = draft.controls[index] ?? {}
         if (!kind) draft.controls.push(control)
         // Without options it is only read, unless it has become something else. (A choice can look like all of them.)
@@ -203,7 +227,14 @@ export function runStep(draft: Draft, code: string, furniture: Own, hooks: Hooks
         )
       if (typeof value !== typeof control.value || Number.isNaN(value))
         throw fail(`param "${String(name)}" is ${JSON.stringify(control.value)} now`)
-      draft.values = { ...draft.values, [control.name]: settled(control, value) }
+      if (settled(control, value) !== value) {
+        const stays = settled(control, draft.values[control.name])
+        hooks.note?.(
+          `setParam: "${control.name}" can't be ${JSON.stringify(value)}, ${rangeOf(control)}; it stays ${JSON.stringify(stays)}`,
+        )
+        return
+      }
+      draft.values = { ...draft.values, [control.name]: value as Control['value'] }
     }),
     parts: Host.fn(() => draft.parts.map(shown)),
     part: Host.fn(([given, fields]) => {
