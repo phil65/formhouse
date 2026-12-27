@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-27
+
 - After an edit of walls, floors, roofs or stairs the warnings also name the windows, doors, skylights and furniture nobody
   touched that it spoils: a new wall that ends in a window, a roof let down over the front door, a bed over the new stairs.
   What was wrong before is not told again.
