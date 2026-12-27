@@ -1,7 +1,6 @@
 /** Fences, garden furniture, vehicles and small buildings. */
 import * as THREE from 'three'
 import { restHeight } from '../../house/catalog.js'
-import { parseColor } from '../materials.js'
 import { blossom } from './garden.js'
 import {
   blend,
@@ -413,7 +412,7 @@ export const OUTDOOR: Record<string, Builder> = {
 
   greenhouse(k) {
     const { w, d, h, surface } = k
-    const frame = parseColor(surface) ? gloss(surface) : surface
+    const frame = k.isColor(surface) ? gloss(surface) : surface
     const rise = h * 0.25
     const wall = h - rise - 0.02
     const [x, z] = [w / 2 - 0.02, d / 2 - 0.02]
@@ -495,7 +494,7 @@ export const OUTDOOR: Record<string, Builder> = {
     // Stones around it.
     const ring = edge(0.93)
     const stones = Math.round((w + d) * 7.5)
-    const textured = parseColor(accent) ? accent : '#a49b8c'
+    const textured = k.isColor(accent) ? accent : '#a49b8c'
     for (let i = 0; i < stones; i++) {
       const [x, z] = ring[Math.floor((i / stones) * ring.length)]!
       const size = k.random(0.07, 0.115)
@@ -543,7 +542,7 @@ export const OUTDOOR: Record<string, Builder> = {
 
   car(k) {
     const { w, d, h, surface } = k
-    const paint = parseColor(surface) ? gloss(surface) : surface
+    const paint = k.isColor(surface) ? gloss(surface) : surface
     const f = d / 4.2
     const r = Math.min(0.33, h * 0.22)
     const half = w / 2 - 0.07
@@ -632,8 +631,8 @@ export const OUTDOOR: Record<string, Builder> = {
   /** A lowered double-cab van with an open steel bed instead of its rear: roll bar, stripe, tailgate down. */
   pickup(k) {
     const { w, d, h, surface, accent } = k
-    const paint = parseColor(surface) ? gloss(surface) : surface
-    const stripe = parseColor(accent) ? gloss(accent) : accent
+    const paint = k.isColor(surface) ? gloss(surface) : surface
+    const stripe = k.isColor(accent) ? gloss(accent) : accent
     const glass = gloss('#20282e')
     const plate = '#a4a9ad'
     const f = d / 5.5
@@ -794,7 +793,7 @@ export const OUTDOOR: Record<string, Builder> = {
     const f = d / 1.75
     const r = Math.min(0.33 * f, h * 0.32)
     const [back, front] = [-d / 2 + r + 0.005, d / 2 - r - 0.005]
-    const paint = parseColor(surface) ? gloss(surface) : surface
+    const paint = k.isColor(surface) ? gloss(surface) : surface
     const turn: V3 = [0, Math.PI / 2, 0]
     for (const z of [back, front]) {
       k.ring('#232326', r - 0.018, 0.018, [0, r, z], { rot: turn, sides: 32 })
@@ -870,7 +869,7 @@ export const OUTDOOR: Record<string, Builder> = {
     const { w, d, h, surface } = k
     const box = Math.min(0.34, h * 0.32)
     const y = h - box - 0.03
-    const paint = parseColor(surface) ? gloss(surface) : surface
+    const paint = k.isColor(surface) ? gloss(surface) : surface
     k.box('#5c4736', [0.08, y + 0.05, 0.08], [0, 0, -d * 0.1], { r: 0.008 })
     k.cutout(
       paint,

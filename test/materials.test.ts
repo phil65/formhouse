@@ -114,7 +114,7 @@ describe('surfaces', () => {
         ]),
       )
     }
-    for (const type of ['sofa', 'curtains', 'reindeer', 'car']) {
+    for (const type of ['sofa', 'curtains', 'reindeer', 'car', 'mailbox']) {
       expect(used(type, 'lavender').it, type).toEqual([expect.any(Number), true])
       expect(used(type, 'lavender'), type).toEqual(used(type, 'lavender-2'))
     }
@@ -160,9 +160,20 @@ test('colors in all CSS notations, nothing else', () => {
     ['hsl(120 100 50)', '00ff00'],
     ['rgb(127.5 0 -3)', '800000'],
     ['rgb(50% 100% 0 / 20%)', '80ff00'],
+    ['rgb(1000000000000000000000000 0 0)', 'ff0000'],
   ] as const)
     expect(parseColor(text)?.getHexString(), text).toBe(hex)
-  for (const text of ['brick', '#12', 'constructor', '', 'rgb(1..2 0 0)', 'hsl(1turn 5% 5%)', 'oklch(0.6 0.2 29)'])
+  for (const text of [
+    'brick',
+    '#12',
+    'constructor',
+    '',
+    'rgb(1..2 0 0)',
+    'hsl(1turn 5% 5%)',
+    'oklch(0.6 0.2 29)',
+    'rgb(1, 2, 3, foo)',
+    'rgb(1 2 3 4 5)',
+  ])
     expect(parseColor(text), text).toBeUndefined()
   // The names are known without three.js, too.
   expect([...CSS_COLORS].sort()).toEqual(Object.keys(THREE.Color.NAMES).sort())

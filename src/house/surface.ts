@@ -90,8 +90,8 @@ function colorValue(text: string, isHue: boolean, isShare: boolean): string | un
   const [, minus = '', number, unit] = /^(-?)(\d+(?:\.\d+)?|\.\d+)(%|deg)?$/.exec(text) ?? []
   if (number === undefined || unit === (isHue ? '%' : 'deg')) return undefined
   if (isHue) return minus + number
-  const least = minus ? '0' : number
-  return isShare ? `${least}%` : String(Math.round(unit ? (Number(least) * 255) / 100 : Number(least)))
+  const least = minus ? 0 : Math.min(Number(number), unit || isShare ? 100 : 255)
+  return isShare ? `${least}%` : String(Math.round(unit ? (least * 255) / 100 : least))
 }
 
 /**
@@ -104,10 +104,10 @@ export function cssColor(text: string): string | undefined {
   if (hex) return `#${hex.length < 5 ? hex.slice(0, 3) : hex.slice(0, 6)}`
   const [, kind, inside] = /^(rgb|hsl)a?\(([^()]+)\)$/.exec(value) ?? []
   if (kind && inside) {
-    const texts = inside
-      .split(/[\s,/]+/)
-      .filter(Boolean)
-      .slice(0, 3)
+    const all = inside.split(/[\s,/]+/).filter(Boolean)
+    // How see-through it is isn't drawn, but it must be one.
+    if (all.length > 4 || !/^(\d+(\.\d*)?|\.\d+)%?$/.test(all[3] ?? '1')) return undefined
+    const texts = all.slice(0, 3)
     const shares = kind === 'hsl' || texts.every((text) => text.endsWith('%'))
     const values = texts.map((text, i) => colorValue(text, kind === 'hsl' && i === 0, shares))
     if (values.length === 3 && !values.includes(undefined)) return `${kind}(${values.join(',')})`

@@ -1,7 +1,6 @@
 /** Seats, tables, beds and cupboards. */
 import { restHeight } from '../../house/catalog.js'
 import type { Surface } from '../../house/schema.js'
-import { parseColor } from '../materials.js'
 import { blend, BRASS, type Builder, DARK, grid, type Kit, shade, type Skin, spread, type V3 } from './kit.js'
 
 const LINEN = '#f6f2ea'
@@ -16,7 +15,7 @@ function couch(k: Kit, options: { wings: boolean; feet: Surface; cushions: Surfa
   const inner = w - 2 * arm
   const back = Math.min(0.24, d * 0.27)
   const light = shade(surface, 1.06)
-  const fabric = (color: string) => (parseColor(surface) && !k.isPhoto(surface) ? color : surface)
+  const fabric = (color: string) => (k.isColor(surface) ? color : surface)
 
   for (const x of [-1, 1]) {
     for (const z of [-1, 1]) k.rod(feet, 0.016, 0.026, floor + 0.02, [x * (w / 2 - 0.09), 0, z * (d / 2 - 0.09)])

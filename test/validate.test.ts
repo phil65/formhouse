@@ -133,6 +133,12 @@ test('also that of the building, of the accent of a part and of a color with a t
     { message: expect.stringContaining('"tomato" is a color'), path: ['objects', 1, 'surface'] },
   ])
   expect(warnings()[2]!.message).toEndWith('write "#ff0000"')
+  for (const tint of ['notacolor', 'oklch(0.63 0.26 29)']) {
+    h.objects[1]!.surface = `tomato:${tint}`
+    expect(warnings()).toHaveLength(3)
+    expect(warnings()[2]!.message).toEndWith('write one color, such as "#rrggbb"')
+  }
+  h.objects[1]!.surface = 'tomato:#ff0000'
   h.building.surface = 'plaster:tomato'
   h.objects[0]!.parts![0]!.accent = 'multi'
   h.materials.tomato = { image: 'x.jpg', size: [1, 1] }

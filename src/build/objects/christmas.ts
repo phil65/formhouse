@@ -1,6 +1,5 @@
 /** Christmas inside and outside. */
 import * as THREE from 'three'
-import { parseColor } from '../materials.js'
 import { bulbs, conifer } from './garden.js'
 import { flame } from './home.js'
 import { blend, type Builder, gloss, type Kit, leaf, shade, shine, SNOW, spread, STEEL, type V3 } from './kit.js'
@@ -377,7 +376,7 @@ export const CHRISTMAS: Record<string, Builder> = {
 
   reindeer(k) {
     const { w, d, h, surface, accent } = k
-    const wire = parseColor(surface) && !k.isPhoto(surface) ? blend(surface, '#8a8478', 0.35) : surface
+    const wire = k.isColor(surface) ? blend(surface, '#8a8478', 0.35) : surface
     const lights: V3[] = []
     // Wire lines with bulbs along them.
     const line = (points: V3[], closed = false, gap = h * 0.037) => {

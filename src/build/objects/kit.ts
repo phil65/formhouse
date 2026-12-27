@@ -10,7 +10,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { CATALOG, objectSize } from '../../house/catalog.js'
 import type { HouseObject, Scene, Surface } from '../../house/schema.js'
-import { deepen, GLOSS, PAINT, plainColor, surfaceColor } from '../materials.js'
+import { deepen, GLOSS, PAINT, parseColor, plainColor, surfaceColor } from '../materials.js'
 import type { Materials } from '../types.js'
 
 export type V3 = [number, number, number]
@@ -332,6 +332,11 @@ export class Kit {
   /** Whether a surface is a photo or a pattern of the house, which may be called like a color. */
   isPhoto(surface: Surface): boolean {
     return this.#lib.isPhoto?.(surface) ?? false
+  }
+
+  /** Whether a surface is a color and no photo or pattern that is called like one. */
+  isColor(surface: Surface): boolean {
+    return parseColor(surface) !== undefined && !this.isPhoto(surface)
   }
 
   #material(skin: Skin): {

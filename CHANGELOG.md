@@ -32,6 +32,20 @@ All notable changes to **formhouse** are documented in this file.
 - A shelf, a dresser or a tiled stove with a size in centimetres gets larger books, drawers and tiles instead of millions of them.
 - The round table stands on its feet, a lampshade and a striped parasol have an inside, a fireplace that is off has no flames, and
   the skating tracks of a long pond stay on its ice.
+- A pattern made to hold up the check (`url(` and 99,000 spaces, a width of 99,000 digits) is looked at in milliseconds. It took
+  seconds to minutes, at every change of the house.
+- `svgProblem` reads an address as a browser does: it finds `\75rl(`, `&#117;rl(`, `@\69mport`, `image-set()`, a `url(` without an
+  end and `<s:script>`, too. New patterns and the SVG files a house names are refused with them; a house that has such a pattern
+  opens as before, and `checkHouse` warns.
+- `surfaceWarnings` and `checkHouse` also look at the building around a flat and at the `accent` of the parts of a piece, and say
+  what to write instead of a color with a tint (`tomato:#ff0000`). `filesOf` names the house as the user of a photo that only its
+  building shows.
+- Colors in a notation that isn't drawn (`oklch(...)`, `hwb(...)`, `color(...)` …) are a warning instead of silently grey. A hue in
+  `deg`, decimals in `rgb` and shares without `%` in `hsl` are drawn.
+- A pattern or photo called like a CSS color ("lavender", "linen") shows on furniture as it does on walls. (`Materials` has an
+  optional `isPhoto(surface)` for this.)
+- `checkHouse` tells what is damaged in the recipe of a designed piece, and `adjusted` goes by the parts of its `base` that are
+  some instead of throwing. Lists nested more than 500 deep in a recipe are an error: no store could hold them.
 
 ## [0.2.1] - 2026-12-27
 
