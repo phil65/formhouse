@@ -385,16 +385,18 @@ test('a rearrangement as a film: from where things were before the program', asy
 
 test('a film in daylight of a house in the evening is worth a remark', () => {
   const evening: House = { ...house, scene: { ...house.scene, time: 'evening' } }
-  const things = (hours: [number, number]) => [
-    { what: 'scene', keys: hours.map((hour, i) => ({ sun: { month: 10, hour }, ...(i && { seconds: 2 }) })) },
+  const things = (hours: [number, number], month: number) => [
+    { what: 'scene', keys: hours.map((hour, i) => ({ sun: { month, hour }, ...(i && { seconds: 2 }) })) },
   ]
-  const lights = (of: House, hours: [number, number]) => {
-    const options = { things: things(hours) }
+  const lights = (of: House, hours: [number, number], month = 10) => {
+    const options = { things: things(hours, month) }
     const film = readFilm(of, [[{ focus: 'house' }, { orbit: 20, seconds: 4 }]], options)
     const tried = { film, remarks: checkFilm(rehearse(of, film)).filter(({ kind }) => kind === 'light') }
     return tried.remarks.length ? filmReport(of, tried, options.things).text : null
   }
   expect(lights(evening, [16.6, 18.2])).toContain('in month 10 evening is from 18.3 to 19.2')
+  // The end of December is no month 13.
+  expect(lights(evening, [12, 15], 12.9)).toContain('in month 12 evening is from 16 to 17')
   // On purpose: from day to evening, or a house by day.
   expect(lights(evening, [16.6, 18.6])).toBeNull()
   expect(lights(house, [16.6, 18.2])).toBeNull()

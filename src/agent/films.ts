@@ -921,7 +921,7 @@ function remarkText(house: House, remark: Remark, things: unknown[]): string {
     }
     case 'light': {
       const { time } = house.scene
-      const month = Math.round(amount)
+      const month = Math.min(12, Math.max(1, Math.round(amount)))
       return `things ${Number(id) + 1}: the house has its light of the ${time}, but the sun of this film stands high from beginning to end, so all of it is in daylight: without sun in the film it keeps the light of the house, or take hours when it is dark (in month ${month} ${time} is from ${hoursOf(time === 'day' ? 'evening' : time, month)})`
     }
   }
