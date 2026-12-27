@@ -564,3 +564,15 @@ test('a window in a roof ends where the 3D model has it, on every slope', () => 
     }
   }
 })
+
+test('that the house became a flat, or has another name, is told', () => {
+  const building = { storey: 3, storeys: 5, rect: [-5, -5, 15, 13] }
+  const { house: flat } = applyOps(original, [{ op: 'set', id: 'house', item: { building } }])
+  expect(differences(original, flat)).toEqual([
+    'changed: house "Example house", a flat on storey 3 (0 = ground floor) of a building with 5 storeys, outer faces x -5..15, y -5..13',
+  ])
+  expect(newsFor(flat, original)).toEqual(['changed: house "Example house", a house of its own, not a flat'])
+  expect(differences(original, { ...original, name: 'Summer house' })).toEqual([
+    'changed: house "Summer house", a house of its own, not a flat',
+  ])
+})

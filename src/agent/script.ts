@@ -40,6 +40,7 @@ import {
   facing,
   floorLine,
   furnitureLines,
+  houseLine,
   patternLines,
   powerText,
   roofLine,
@@ -240,6 +241,8 @@ const whereabouts = (o: HouseObject | undefined) =>
 /** A thing without what has an entry of its own. */
 function withoutParts({ kind, item }: Found): object {
   switch (kind) {
+    case 'house':
+      return { name: item.name, building: item.building }
     case 'floor':
       return { ...item, walls: undefined, rooms: undefined }
     case 'wall':
@@ -262,7 +265,6 @@ export function differences(before: House, after: House): string[] {
   for (const entry of entries(after)) {
     const was = old.get(entry.id)
     old.delete(entry.id)
-    if (entry.kind === 'house') continue
     if (was && JSON.stringify(withoutParts(was)) === JSON.stringify(withoutParts(entry))) continue
     // That a new floor has walls goes without saying.
     if (!was && entry.kind === 'wall' && !floors.has(entry.floor.id)) continue
@@ -284,6 +286,7 @@ function describeThing(house: House, entry: Found): string {
     const { time, season, snowfall } = entry.item
     return `scene ${time}, ${season}${snowfall ? ', snow falling' : ''}`
   }
+  if (entry.kind === 'house') return `house ${houseLine(house)}`
   if (entry.kind === 'floor') return `floor ${floorLine(house, entry.item)}`
   if (entry.kind === 'wall') return `wall ${wallLine(entry.floor, entry.item)}`
   if (entry.kind === 'roof') return `roof ${roofLine(entry.item)}`

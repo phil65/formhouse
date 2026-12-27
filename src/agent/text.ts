@@ -175,6 +175,10 @@ function flatText(house: House, { storey, storeys }: Building): string {
   return `a flat on storey ${storey} (0 = ground floor) of a building with ${storeys} storeys${rect ? `, outer faces ${extent(rect)}` : ''}`
 }
 
+/** What the house itself is, without what is in it. */
+export const houseLine = (house: House) =>
+  `"${house.name}", ${house.building ? flatText(house, house.building) : 'a house of its own, not a flat'}`
+
 /** The plan as compact text: everything, or one part (a floor, a room, "outside", any id). */
 export function describeHouse(house: House, part?: string): string {
   if (!part || part === 'house') {
