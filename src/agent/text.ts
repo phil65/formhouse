@@ -19,7 +19,7 @@ import {
 import { lineLength } from '../house/lines.js'
 import { underlaySize } from '../house/underlay.js'
 import { capacity, FEEDS_ALONE, type CircuitGroup, largestFuse, powerOf, type Trouble } from '../house/power.js'
-import type { Circuit, Floor, House, HouseObject, Line, Opening, P2, Rect, Room, Wall } from '../house/schema.js'
+import type { Circuit, Floor, House, HouseObject, Line, Opening, P2, Rect, Roof, Room, Wall } from '../house/schema.js'
 
 const COMPASS = ['south', 'south-east', 'east', 'north-east', 'north', 'north-west', 'west', 'south-west']
 
@@ -66,7 +66,7 @@ function openingLine(floor: Floor, wall: Wall, o: Opening): string {
 }
 
 /** Which side of the house an outer wall is on; how an inner one runs. */
-function wallLine(floor: Floor, wall: Wall): string {
+export function wallLine(floor: Floor, wall: Wall): string {
   const length = wallLength(wall)
   let kind = `inner wall running ${sideOf(wallDirection(wall))}`
   if (wall.exterior) {
@@ -112,11 +112,14 @@ function underlayLines(house: House, floor?: string): string[] {
     })
 }
 
+export const floorLine = (house: House, floor: Floor) =>
+  `${quoted(floor)}: walls ${n(floor.height)} m high, floor ${n(floorElevation(house, floor.id))} m above the ground`
+
 function floorLines(house: House, floor: Floor): string[] {
   const cables = (house.lines ?? []).filter((line) => line.floor === floor.id)
   const lost = house.objects.filter((o) => o.floor === floor.id && !roomAt(floor, o.position))
   return [
-    `Floor ${quoted(floor)}: walls ${n(floor.height)} m high, floor ${n(floorElevation(house, floor.id))} m above the ground`,
+    `Floor ${floorLine(house, floor)}`,
     'Rooms and what is in them:',
     ...floor.rooms.flatMap((room) => roomLines(house, floor, room)),
     ...(lost.length ? ['Outside every room:', ...lost.map((o) => `  - ${objectLine(house, o)}`)] : []),
@@ -140,9 +143,12 @@ function outsideLines(house: House): string[] {
   ]
 }
 
+export const roofLine = (roof: Roof) =>
+  `${roof.id}: ${roof.type}, ${extent(roof.rect)}, eaves ${n(roof.eaves)}, pitch ${n(roof.pitch)}, overhang ${n(roof.overhang)}, ${[roof.surface, ...fields(roof, 'ridge', 'fall', 'lights')].join(', ')}`
+
 function roofLines(house: House): string[] {
   return house.roofs.flatMap((roof) => [
-    `- roof ${roof.id}: ${roof.type}, ${extent(roof.rect)}, eaves ${n(roof.eaves)}, pitch ${n(roof.pitch)}, overhang ${n(roof.overhang)}, ${[roof.surface, ...fields(roof, 'ridge', 'fall', 'lights')].join(', ')}`,
+    `- roof ${roofLine(roof)}`,
     ...roof.items.map(
       (i) =>
         `  - ${[`${i.id} ${i.type} ${at(i.position)} ${i.size.map(n).join('x')}`, ...fields(i, 'surface')].join(', ')}`,
