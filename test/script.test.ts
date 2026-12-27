@@ -269,6 +269,26 @@ test('what is mostly under the ground is seen on its floor, not from the garden'
   expect(taken).toEqual([{ view: 'half', focus: 'half-wall' }])
 })
 
+test('another way of looking leads out of the plan', async () => {
+  let now: ViewTarget = { view: 'ground' }
+  const view: ViewControl = {
+    current: () => now,
+    selected: () => null,
+    // As HouseView does it.
+    show: ({ mode, ...rest }) => (now = { ...rest, ...(mode === 'plan' && { from: 'above' as const }) }),
+    capture: () => Promise.resolve(''),
+  }
+  const tool = runTool(new HouseStore({ original }), view, {})
+  const after = async (code: string) => (await tool.handler({ code }), now)
+  expect(await after('show({mode: "plan"})')).toEqual({ view: 'ground', from: 'above' })
+  expect(await after('show({lines: true})')).toEqual({ view: 'ground', from: 'above', lines: true })
+  expect(await after('show({lines: false, mode: "free"})')).toEqual({ view: 'ground', lines: false })
+  // A side they were looking from stays.
+  await after('show({from: "south"})')
+  expect(await after('show({mode: "dollhouse"})')).toMatchObject({ view: 'ground', from: 'south' })
+  expect(await after('show({mode: "plan"})')).toMatchObject({ view: 'ground', from: 'above' })
+})
+
 test('an exact spot in a room wins over a free one; a search reports only its end', async () => {
   const { store, run } = setup()
   await run('add("chair", {id: "exact", room: "craft", at: [8.123, 6], facing: "craft-window"})')

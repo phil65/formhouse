@@ -601,7 +601,10 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         }),
         show: Host.fn(([value]) => {
           const given = target(value)
-          shown = given.view || given.eyes ? given : { ...view.current(), ...given }
+          const { from, ...now } = view.current()
+          // A plan is seen from above: another way of looking leads out of that.
+          const side = given.mode && from === 'above' ? undefined : from
+          shown = given.view || given.eyes ? given : { ...now, ...(side && { from: side }), ...given }
         }),
       }))
       if (!active()) throw new Error('Nothing was done: the person has opened another house. Stop here.')
