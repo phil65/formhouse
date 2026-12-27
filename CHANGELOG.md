@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- `elementColor` and `recolorElement` also know a stroke in the `style` of an element (`style="stroke:#f00"`) and one of a
+  group around it. They and `svgColors` read a paint as a browser does: the style wins over the attribute.
 - `differences` and `newsFor` tell what changed on walls, roofs and floors themselves (the color of a facade, the lights of a
   roof, the height of a storey), not only what is in or on them. A changed zone no longer counts as a changed scene, too.
 
