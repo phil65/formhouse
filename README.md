@@ -89,6 +89,87 @@ assert.ok(store.isOriginal)
 
 Without a view, as here, the agent goes by the numbers. With one it also gets pictures.
 
+## Files beside the house
+
+A picture on a wall, a sign, a rug: `materials` has it as a data URL, or by the name of a file. The library reads no files.
+It says which ones a house names, and takes what is in them: the text of an SVG, the bytes of a photo, or a data URL. What a
+name is relative to is your matter; the house you save keeps the name.
+
+```js
+import assert from 'node:assert/strict'
+import { applyOps, fileProblems, filesOf, readFiles } from 'formhouse'
+import { exampleHouse } from 'formhouse/example'
+
+const start = exampleHouse()
+start.materials.logo = { image: '../brand/logo.svg', size: [1.2, 0.4] }
+start.materials.plan = { image: 'plans/ground.png', size: [12, 9] }
+const { house } = applyOps(start, [
+  { op: 'add', to: 'objects', item: { id: 'sign', type: 'picture', accent: 'logo', place: { room: 'room', against: 'north' } } },
+  // A scanned plan under the floor, to draw over: two of its points in pixels, and where they are in metres.
+  {
+    op: 'add',
+    to: 'underlays',
+    item: {
+      id: 'old-plan',
+      surface: 'plan',
+      floor: 'ground',
+      picture: [1600, 1200],
+      points: [[200, 1000], [1400, 1000]],
+      onto: [[0, 0], [6, 0]],
+    },
+  },
+])
+assert.deepEqual(house.underlays[0].size, [8, 6])
+assert.deepEqual(filesOf(house).map((file) => [file.name, file.uses[0].ids]), [
+  ['../brand/logo.svg', ['sign']],
+  ['plans/ground.png', ['old-plan']],
+])
+
+const disk = { '../brand/logo.svg': '<svg viewBox="0 0 3 1"><rect width="3" height="1" fill="#17324d"/></svg>' }
+const files = await readFiles(house, async (name) => disk[name])
+assert.deepEqual(fileProblems(house, files), ['material "plan": the file "plans/ground.png" is missing'])
+```
+
+On a page:
+
+```ts
+import { type House, HouseStore, readFiles } from 'formhouse'
+import { createTools } from 'formhouse/agent'
+import { exampleHouse } from 'formhouse/example'
+import { HouseView } from 'formhouse/view'
+
+const store = new HouseStore({ original: exampleHouse() })
+// Until they are read, and for those that are missing, there is a framed cross.
+const view = new HouseView(document.querySelector<HTMLElement>('#house')!, store.house, { files: {} })
+const read = async (name: string) => {
+  const answer = await fetch(`/files?name=${encodeURIComponent(name)}`)
+  return answer.ok ? new Uint8Array(await answer.arrayBuffer()) : null
+}
+// When one of them has changed, `setFiles` with that one is enough: its picture is new, nothing is built again.
+const files = async (house: House) => {
+  const found = await readFiles(house, read)
+  view.setFiles(found)
+  return found
+}
+store.subscribe(async (house) => {
+  view.setHouse(house)
+  await files(house)
+})
+await files(store.house)
+
+// The agent may name files, too, and hears what is wrong with them; its prompt has the same option: `files: true`.
+const tools = createTools(store, view, { files })
+```
+
+A view that is handed no `files` takes a name as an address the browser loads.
+
+An underlay shows on its floor (or on the plot, without `floor`) and from above, not from outside or in films, and no check,
+area or printed plan counts it. `opacity`, `rotation`, `position`, `size` and `hidden` are its other fields.
+
+Every file has a `kind`, so far always `'picture'`. Others would go the same way: a `'shape'`, the path of an SVG as the
+outline of a part (a logo in solid letters), or a `'mesh'`, a part from CAD that stands in the house as furniture. Each is
+one more place where `filesOf` looks for names, a check of its own, and what is built from it; hosts only read another file.
+
 ## Does it fit through the door?
 
 ```js

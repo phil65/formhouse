@@ -2,6 +2,17 @@
 
 All notable changes to **formhouse** are documented in this file.
 
+## [Unreleased]
+
+- A house can name files: `materials.logo = { image: "../brand/logo.svg", size: [1.2, 0.4] }`. `filesOf(house)` lists them
+  with what shows them, `readFiles(house, read)` takes what is in them from the host, `fileProblems(house, files)` says
+  what is missing or can't be used, and `view.setFiles(files)` shows them, again when one has changed. What is missing is
+  a framed cross. With the option `files` the agent can name them, too. Hosts that hand in no files see no difference.
+- `house.underlays`: floor plans, site plans or aerial pictures that lie to scale under a floor or on the plot, to draw
+  over. Two points of the picture and where they are on the plan say how it lies.
+- A piece that is copied to another house or to the workshop takes along a picture that is named by any relative path,
+  not only by one in `photos/`.
+
 ## [0.1.0] - 2026-12-27
 
 First version.
