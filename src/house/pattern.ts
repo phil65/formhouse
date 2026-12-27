@@ -37,38 +37,75 @@ export function patternProblem(image: string): string | undefined {
   }
 }
 
-/** Up to the attributes of the <svg>. A comment ends at the first "-->": with several ways to split them, a row of comments takes forever. */
-const ROOT = /^(\s*(?:<\?xml[^>]*\?>\s*)?(?:<!--(?:(?!-->)[\s\S])*-->\s*)*)<svg\b([^>]*)>/i
+/**
+ * Up to the attributes of the <svg>, past what drawing programs write before it: an XML declaration, a DOCTYPE that only
+ * says where SVG is defined, comments. A comment ends at the first "-->": with several ways to split them, a row of
+ * comments takes forever.
+ */
+const ROOT =
+  /^((?:\s|<\?xml[^>]*\?>|<!--(?:(?!-->)[\s\S])*-->|<!DOCTYPE\s+svg(?:\s+(?:PUBLIC|SYSTEM)(?:\s+(?:"[^"<>[]*"|'[^'<>[]*'))+)?\s*>)*)<svg\b([^>]*)>/i
+/** Pixels in a unit of length. */
+const UNITS: Record<string, number> = {
+  '': 1,
+  px: 1,
+  in: 96,
+  cm: 96 / 2.54,
+  mm: 96 / 25.4,
+  pt: 96 / 72,
+  pc: 16,
+}
+
+const attribute = (attributes: string, name: string): string | undefined =>
+  new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i')
+    .exec(attributes)
+    ?.slice(1)
+    .find((one) => one !== undefined)
+
+/** The viewBox of an <svg>, or the one that follows from its width and height. */
+function boxOf(attributes: string): string | undefined {
+  const box = attribute(attributes, 'viewBox')
+  if (box?.trim()) return box.trim()
+  const [width, height] = ['width', 'height'].map((side) => {
+    const [, number, unit = ''] =
+      /^\s*(\d*\.?\d+(?:e[+-]?\d+)?)\s*([a-z]*)\s*$/i.exec(attribute(attributes, side) ?? '') ?? []
+    const pixels = Number(number) * (Object.hasOwn(UNITS, unit.toLowerCase()) ? UNITS[unit.toLowerCase()]! : NaN)
+    return Math.round(pixels * 1000) / 1000
+  })
+  return width! > 0 && height! > 0 ? `0 0 ${width} ${height}` : undefined
+}
 
 /** What is wrong with an SVG for a pattern, or undefined. */
 export function svgProblem(svg: string, longest = LONGEST_SVG): string | undefined {
   if (svg.length > longest) return `at most ${longest / 1000} KB of SVG`
+  if (/<!ENTITY|<!DOCTYPE[^>]*\[/i.test(svg)) return 'no DOCTYPE with entities: save it as plain SVG'
   const root = ROOT.exec(svg)
-  if (!root || !/<\/svg>\s*$/i.test(svg)) return 'it must be one <svg> element'
-  if (!/\bviewBox\s*=\s*["'][^"']+["']/i.test(root[2]!)) return 'the <svg> needs a viewBox'
-  if (/<!DOCTYPE|<!ENTITY/i.test(svg)) return 'no DOCTYPE or entities'
+  if (!root || !/<\/svg>\s*$/i.test(svg) || /<!DOCTYPE/i.test(svg.slice(root[0].length)))
+    return 'it must be one <svg> element'
+  if (!boxOf(root[2]!)) return 'the <svg> needs a viewBox, or a width and a height (px, mm, cm, in, pt)'
   const banned = /<\s*(script|foreignObject|iframe|object|embed|audio|video)\b/i.exec(svg)
   if (banned) return `no <${banned[1]}>`
   if (/[\s"'/]on[a-z]+\s*=/i.test(svg)) return 'no event attributes (onload, onclick …)'
   for (const [, link] of svg.matchAll(/(?:href|src)\s*=\s*["']([^"']*)["']/gi)) {
-    if (!link!.startsWith('#') && !/^data:image\/(png|jpeg|webp|gif);base64,/i.test(link!)) {
+    if (!link!.startsWith('#') && !/^data:image\/(png|jpe?g|webp|gif);base64,/i.test(link!)) {
       return 'links only to ids in the same SVG ("#name"): nothing from outside'
     }
   }
   for (const [, inside] of svg.matchAll(/url\(\s*([^)]*)\)/gi)) {
-    if (!inside!.replace(/["']/g, '').trim().startsWith('#')) return 'url() only to ids in the same SVG ("#name")'
+    if (
+      !inside!
+        .replace(/["']|&quot;|&apos;/g, '')
+        .trim()
+        .startsWith('#')
+    )
+      return 'url() only to ids in the same SVG ("#name")'
   }
   if (/@import|javascript:/i.test(svg)) return 'no @import or javascript:'
   return undefined
 }
 
-/** Width and height of the viewBox of an SVG that is one. */
+/** Width and height of what an SVG shows, in its own units. */
 export function tileOf(svg: string): [number, number] {
-  const box = /\bviewBox\s*=\s*["']([^"']+)["']/i
-    .exec(ROOT.exec(svg)![2]!)![1]!
-    .trim()
-    .split(/[\s,]+/)
-    .map(Number)
+  const box = (boxOf(ROOT.exec(svg)?.[2] ?? '') ?? '').split(/[\s,]+/).map(Number)
   return [box[2] ?? 0, box[3] ?? 0]
 }
 
@@ -76,15 +113,17 @@ export function tileOf(svg: string): [number, number] {
 export function patternImage(svg: string, longest = LONGEST_SVG): string {
   const problem = svgProblem(svg, longest)
   if (problem) throw new Error(problem)
-  const [, , attributes = ''] = ROOT.exec(svg)!
+  const [head, before = '', attributes = ''] = ROOT.exec(svg)!
   const [width, height] = tileOf(svg)
   if (!(width > 0 && height > 0)) throw new Error('the viewBox must be "x y width height" with a width and height')
   const scale = PIXELS / Math.max(width, height)
+  const box = attribute(attributes, 'viewBox')?.trim() ? '' : ` viewBox="${boxOf(attributes)}"`
   const sized = attributes
-    .replace(/\s(width|height)\s*=\s*["'][^"']*["']/gi, '')
-    .concat(` width="${Math.round(width * scale)}" height="${Math.round(height * scale)}"`)
+    .replace(/\s(width|height)\s*=\s*(?:"[^"]*"|'[^']*')/gi, '')
+    .concat(`${box} width="${Math.round(width * scale)}" height="${Math.round(height * scale)}"`)
   const namespaced = /\bxmlns\s*=/.test(sized) ? sized : `${sized} xmlns="http://www.w3.org/2000/svg"`
-  return PREFIX + encodeURIComponent(svg.replace(ROOT, (_, before: string) => `${before}<svg${namespaced}>`).trim())
+  const start = before.replace(/<!DOCTYPE[^>]*>/i, '')
+  return PREFIX + encodeURIComponent(`${start}<svg${namespaced}>${svg.slice(head.length)}`.trim())
 }
 
 /** The names of the materials a thing's looks use: its surface, its accent and those of its parts. */

@@ -1,8 +1,17 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- tool results have no fixed type */
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import example from './house.json'
 import { runTool } from '../src/agent/script'
-import { bringPatterns, isPattern, patternImage, patternsOf, svgOf, svgProblem } from '../src/house/pattern'
+import {
+  bringPatterns,
+  isPattern,
+  patternImage,
+  patternProblem,
+  patternsOf,
+  svgOf,
+  svgProblem,
+  tileOf,
+} from '../src/house/pattern'
 import type { House, PhotoMaterial } from '../src/house/schema'
 import { HouseStore } from '../src/house/store'
 
@@ -189,4 +198,56 @@ test('a photo of the house goes along with a piece, too', async () => {
   // Nothing that would be loaded from elsewhere
   for (const image of ['https://example.org/a.png', '//example.org/photos/a.png', 'data:text/html;base64,AAAA'])
     expect(bringPatterns(plain, { x: { image, size: [1, 1] } }, { surface: 'x' }).house.materials).toEqual({})
+})
+
+describe('as drawing programs write them', () => {
+  test('an SVG from Inkscape, Illustrator or Figma is taken as it is', async () => {
+    const sizes: Record<string, [number, number]> = {
+      inkscape: [340.157, 113.386],
+      illustrator: [300, 100],
+      figma: [300, 100],
+    }
+    for (const [name, size] of Object.entries(sizes)) {
+      const svg = await Bun.file(`${import.meta.dir}/svg/${name}.svg`).text()
+      expect(svgProblem(svg), name).toBeUndefined()
+      expect(tileOf(svg), name).toEqual(size)
+      const drawn = svgOf(patternImage(svg))
+      expect(patternProblem(patternImage(svg)), name).toBeUndefined()
+      expect(drawn).not.toContain('DOCTYPE')
+      expect(drawn.match(/viewBox=/g), name).toHaveLength(1)
+      expect(drawn).toContain(` width="1024" height="341"`)
+    }
+  })
+
+  test('without a viewBox width and height say what it shows', () => {
+    const box = (attributes: string) => tileOf(`<svg ${attributes}><g/></svg>`)
+    expect(box('width="20" height="10px"')).toEqual([20, 10])
+    expect(box("height='1in' width='2.54cm'")).toEqual([96, 96])
+    expect(box('width="25.4mm" height="72pt"')).toEqual([96, 96])
+    expect(box('width="6pc" height=".5in" stroke-width="3"')).toEqual([96, 48])
+    expect(box('width="9" height="9" viewBox="0 0 3 1"')).toEqual([3, 1])
+    for (const none of [
+      'width="100%" height="100%"',
+      'width="20"',
+      'width="2em" height="2em"',
+      'width="0" height="5"',
+      '',
+    ])
+      expect(svgProblem(`<svg ${none}><g/></svg>`), none).toContain('needs a viewBox, or a width and a height')
+  })
+
+  test('what loads or runs something stays refused', () => {
+    const body = '<svg viewBox="0 0 1 1"><g/></svg>'
+    const old = `<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "x.dtd" [\n<!ENTITY ns_svg "http://www.w3.org/2000/svg">\n]>${body}`
+    expect(svgProblem(old)).toContain('no DOCTYPE with entities')
+    expect(svgProblem(`<!DOCTYPE svg>${body}`)).toBeUndefined()
+    expect(svgProblem(`<!DOCTYPE html>${body}`)).toBe('it must be one <svg> element')
+    expect(svgProblem(body.replace('<g/>', '<!DOCTYPE svg><g/>'))).toBe('it must be one <svg> element')
+    expect(svgProblem(body.replace('<g/>', '<image href="logo.png"/>'))).toContain('nothing from outside')
+    expect(svgProblem(body.replace('<g/>', '<style>@import "a.css";</style>'))).toContain('no @import')
+    expect(svgProblem(body.replace('<g/>', '<foreignObject/>'))).toBe('no <foreignObject>')
+    const long = performance.now()
+    expect(svgProblem(`${' '.repeat(50_000)}<!DOCTYPE svg PUBLIC ${'"a" '.repeat(8000)}`)).toBeString()
+    expect(performance.now() - long).toBeLessThan(500)
+  })
 })

@@ -1,0 +1,28 @@
+<svg width="300" height="100" viewBox="0 0 300 100" fill="none" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g clip-path="url(#clip0_1_2)">
+<rect width="300" height="100" rx="14" fill="url(#paint0_linear_1_2)"/>
+<rect x="20" y="20" width="60" height="60" fill="url(#pattern0_1_2)"/>
+<g filter="url(#filter0_d_1_2)">
+<path d="M110 70V30H122L142 56V30H152V70H140L120 44V70H110Z" fill="white"/>
+</g>
+</g>
+<defs>
+<filter id="filter0_d_1_2" x="106" y="30" width="50" height="48" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feOffset dy="4"/>
+<feGaussianBlur stdDeviation="2"/>
+<feBlend mode="normal" in="SourceGraphic" result="shape"/>
+</filter>
+<pattern id="pattern0_1_2" patternContentUnits="objectBoundingBox" width="1" height="1">
+<use xlink:href="#image0_1_2" transform="scale(0.125)"/>
+</pattern>
+<linearGradient id="paint0_linear_1_2" x1="0" y1="0" x2="300" y2="100" gradientUnits="userSpaceOnUse">
+<stop stop-color="#5B2A86"/>
+<stop offset="1" stop-color="#C8475A"/>
+</linearGradient>
+<clipPath id="clip0_1_2">
+<rect width="300" height="100" fill="white"/>
+</clipPath>
+<image id="image0_1_2" width="8" height="8" preserveAspectRatio="none" xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAMklEQVR4nG3CgRAAIAAEwcd5iCCCCCKIIIII4rASuJ0NozrM6rCqw64Opzrc6vCqA9UfvHdcgYQraXMAAAAASUVORK5CYII="/>
+</defs>
+</svg>
