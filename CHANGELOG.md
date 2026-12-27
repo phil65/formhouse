@@ -4,8 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
-- `elementColor` and `recolorElement` also know a stroke in the `style` of an element (`style="stroke:#f00"`). Where a paint
-  is both an attribute and in the style, the style counts, as when it is drawn.
+- `elementColor` and `recolorElement` also know a stroke in the `style` of an element (`style="stroke:#f00"`) and one of a
+  group around it. They and `svgColors` read a paint as a browser does: the style wins over the attribute.
 
 ## [0.2.0] - 2026-12-27
 

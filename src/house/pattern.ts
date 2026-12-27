@@ -238,8 +238,9 @@ interface Tag {
   end: number
   attributes: string
   name: string | undefined
-  /** Fill it has itself or from a group around it. */
+  /** Fill and stroke it has itself or from a group around it. */
   fill: string | undefined
+  stroke: string | undefined
 }
 
 const PAINTED = /\b(fill|stroke|stop-color)\s*=\s*(["'])([^"']*)\2/gi
@@ -254,28 +255,40 @@ export function colorKey(value: string): string | undefined {
   return short ? `#${short[1]}${short[1]}${short[2]}${short[2]}${short[3]}${short[3]}` : text
 }
 
-type Paint = 'fill' | 'stroke'
-/** What a style says about a paint: `fill:red;`. */
-const declared = (key: Paint) => new RegExp(`(?<=^|;)\\s*${key}\\s*:([^;]*)(?:;|$)`, 'gi')
+type Paint = 'fill' | 'stroke' | 'stop-color'
+const PAINTS: Paint[] = ['fill', 'stroke', 'stop-color']
 
-/** The fill or stroke that an element has itself: the style wins over the attribute, and in it the last one. */
-const paintOf = (attributes: string, key: Paint): string | undefined =>
-  [...(attribute(attributes, 'style') ?? '').matchAll(declared(key))].at(-1)?.[1]!.trim() ?? attribute(attributes, key)
+/** An attribute, from the beginning of its name: what is written in the value of another one is none. */
+const ATTRIBUTE = /(?<=^|[\s"'])([^\s="']+)\s*=\s*("[^"]*"|'[^']*')/g
+
+const withoutComments = (style: string) => style.replace(/\/\*[^]*?(?:\*\/|$)/g, '')
+/** What a style says about a paint: `fill:red;`. */
+const declared = (paint: Paint) => new RegExp(`(?<=^|;)\\s*${paint}\\s*:([^;]*)(?:;|$)`, 'gi')
+const IMPORTANT = /!\s*important$/i
+
+/** A paint that an element has itself, as it is drawn: the style wins over the attribute, and in it the last one. */
+function paintOf(attributes: string, paint: Paint): string | undefined {
+  const all = [...attributes.matchAll(ATTRIBUTE)]
+  const valueOf = (name: string) => all.find((one) => one[1]!.toLowerCase() === name)?.[2]!.slice(1, -1)
+  const style = withoutComments(valueOf('style') ?? '')
+  const said = [...style.matchAll(declared(paint))].map((match) => match[1]!.trim()).filter(Boolean)
+  const wins = said.findLast((value) => IMPORTANT.test(value)) ?? said.at(-1)
+  return wins?.replace(IMPORTANT, '').trim() ?? valueOf(paint)
+}
 
 function tags(svg: string): Tag[] {
   const out: Tag[] = []
-  const open: { name: string | undefined; fill: string | undefined; tag: string }[] = []
+  const open: Pick<Tag, 'name' | 'fill' | 'stroke'>[] = []
   let index = -1
   // What is commented out is no element; everything else stays at its place.
   const text = svg.replace(/<!--[\s\S]*?(?:-->|$)/g, (comment) => ' '.repeat(comment.length))
   for (const match of text.matchAll(/<(\/?)([a-zA-Z][\w:-]*)([^>]*?)(\/?)>/g)) {
-    const [, closing, tag, attributes = '', self] = match
+    const [, closing, , attributes = '', self] = match
     if (closing) {
       open.pop()
       continue
     }
     const own = /\bdata-name\s*=\s*(["'])([^"']*)\1/i.exec(attributes)?.[2]
-    const fill = paintOf(attributes, 'fill')
     const parent = open.at(-1)
     const item: Tag = {
       index: index++,
@@ -283,10 +296,11 @@ function tags(svg: string): Tag[] {
       end: match.index! + match[0].length,
       attributes,
       name: own ?? parent?.name,
-      fill: fill ?? parent?.fill,
+      fill: paintOf(attributes, 'fill') ?? parent?.fill,
+      stroke: paintOf(attributes, 'stroke') ?? parent?.stroke,
     }
     out.push(item)
-    if (!self) open.push({ name: item.name, fill: item.fill, tag: tag! })
+    if (!self) open.push(item)
   }
   return out
 }
@@ -295,10 +309,8 @@ function tags(svg: string): Tag[] {
 export function svgColors(svg: string): ColorGroup[] {
   const groups = new Map<string, ColorGroup>()
   for (const tag of tags(svg)) {
-    const values = [...tag.attributes.matchAll(PAINTED)].map((m) => m[3]!)
-    values.push(...[...tag.attributes.matchAll(STYLED)].map((m) => m[2]!))
-    for (const value of values) {
-      const key = colorKey(value)
+    for (const paint of PAINTS) {
+      const key = colorKey(paintOf(tag.attributes, paint) ?? '')
       if (!key) continue
       const group = groups.get(key) ?? { color: key, names: [], elements: [] }
       if (tag.index >= 0 && !group.elements.includes(tag.index)) group.elements.push(tag.index)
@@ -319,11 +331,11 @@ export function recolor(svg: string, from: string, to: string): string {
     .replace(STYLED, (whole, _key, value: string) => swap(whole, value))
 }
 
-/** The color an element is drawn with: its own fill, that of a group around it, else its stroke. */
+/** The color an element is drawn with: its fill, or its stroke when it has none; its own, or that of a group around it. */
 export function elementColor(svg: string, index: number): string | undefined {
   const tag = tags(svg).find((t) => t.index === index)
   if (!tag) return undefined
-  return colorKey(tag.fill ?? '') ?? colorKey(paintOf(tag.attributes, 'stroke') ?? '')
+  return colorKey(tag.fill ?? '') ?? colorKey(tag.stroke ?? '')
 }
 
 /** One element gets a color of its own: in place of its fill, or of its stroke when that is all it shows. */
@@ -331,15 +343,20 @@ export function recolorElement(svg: string, index: number, to: string): string {
   const tag = tags(svg).find((t) => t.index === index)
   if (!tag) return svg
   // Only a stroke shows (fill="none" or none at all): that is its color
-  const strokeOnly = !colorKey(tag.fill ?? '') && colorKey(paintOf(tag.attributes, 'stroke') ?? '')
-  const key: Paint = strokeOnly ? 'stroke' : 'fill'
-  // One in its style would win over the attribute
-  const plain = tag.attributes.replace(/(?<=\sstyle\s*=\s*)(?:"[^"]*"|'[^']*')/i, (style) => {
-    return style[0] + style.slice(1, -1).replace(declared(key), '') + style[0]
+  const paint: Paint = !colorKey(tag.fill ?? '') && colorKey(tag.stroke ?? '') ? 'stroke' : 'fill'
+  const painted = `${paint}="${to}"`
+  let has = false
+  let attributes = tag.attributes.replace(ATTRIBUTE, (whole, name: string, quoted: string) => {
+    if (name.toLowerCase() === paint) {
+      has = true
+      return painted
+    }
+    if (name.toLowerCase() !== 'style') return whole
+    // One in its style would win over the attribute
+    const quote = quoted[0]!
+    return `${name}=${quote}${withoutComments(quoted.slice(1, -1)).replace(declared(paint), '')}${quote}`
   })
-  const own = new RegExp(`(?<=\\s)${key}\\s*=\\s*(?:"[^"]*"|'[^']*')`, 'i')
-  const painted = `${key}="${to}"`
-  const attributes = own.test(plain) ? plain.replace(own, painted) : `${plain.trimEnd()} ${painted}`
+  if (!has) attributes = `${attributes.trimEnd()} ${painted}`
   const tagText = svg.slice(tag.start, tag.end)
   const head = /^<\/?[a-zA-Z][\w:-]*/.exec(tagText)![0]
   const tail = tagText.endsWith('/>') ? '/>' : '>'

@@ -58,6 +58,45 @@ test('a stroke in the style counts like the attribute', () => {
   expect(recolorElement(filled, 0, 'blue')).toBe(line('style="stroke:green;" fill="blue"'))
 })
 
+test('a paint is read as a browser reads it', () => {
+  const rect = (attributes: string) => `<svg viewBox="0 0 9 9"><rect ${attributes}/></svg>`
+  for (const [attributes, color, after] of [
+    // What is written in another value is no attribute.
+    [`data-name="a fill='red'" fill="blue"`, 'blue', `data-name="a fill='red'" fill="#000"`],
+    [`data-name="a style=" fill="blue" style="fill:red"`, 'red', `data-name="a style=" fill="#000" style=""`],
+    // Without a value it says nothing.
+    [`fill="red" stroke="green" style="fill:"`, 'red', `fill="#000" stroke="green" style=""`],
+    [`fill="none" style="stroke:red;stroke:"`, 'red', `fill="none" style="" stroke="#000"`],
+    [`style="fill:none !important;stroke:red !important"`, 'red', `style="fill:none !important;" stroke="#000"`],
+    [`style="fill:red !important;fill:blue"`, 'red', `style="" fill="#000"`],
+    [`style="/*;fill:blue*/stroke:red" fill="none"`, 'red', `style="" fill="none" stroke="#000"`],
+  ] as const) {
+    expect(elementColor(rect(attributes), 0)).toBe(color)
+    expect(recolorElement(rect(attributes), 0, '#000')).toBe(rect(after))
+    expect(svgColors(rect(attributes)).map((group) => group.color)).toContain(color)
+  }
+  // A color that the style hides isn't one of the pattern's.
+  expect(svgColors(rect('fill="red" style="fill:blue"')).map((group) => group.color)).toEqual(['blue'])
+})
+
+test('a long and odd element takes no time', () => {
+  const start = performance.now()
+  for (const odd of [
+    'x'.repeat(90_000),
+    `style="fill:a${' '.repeat(90_000)}b"`,
+    'a="'.repeat(30_000),
+    `a${' '.repeat(90_000)}`,
+  ])
+    svgColors(`<svg viewBox="0 0 9 9"><rect ${odd}/></svg>`)
+  expect(performance.now() - start).toBeLessThan(1000)
+})
+
+test('a stroke comes from a group around it, like a fill', () => {
+  const svg = '<svg viewBox="0 0 9 9" fill="none" stroke="#ff0000"><path d="M0 0L9 9"/></svg>'
+  expect(elementColor(svg, 0)).toBe('#ff0000')
+  expect(recolorElement(svg, 0, '#0000ff')).toContain('<path d="M0 0L9 9" stroke="#0000ff"/>')
+})
+
 test('what is commented out is no element', () => {
   const svg = SVG.replace('<g', '<!-- <rect data-name="Alt" fill="#111"/> --><g')
   expect(svgColors(svg)).toEqual(svgColors(SVG))
