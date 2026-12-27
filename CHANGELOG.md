@@ -22,6 +22,16 @@ All notable changes to **formhouse** are documented in this file.
   like one in the 3D view, but a film goes by the hour and shows it in daylight.
 - `checkFilm` has a remark `light`: a house with evening or night light whose film has a sun that stands high from beginning to
   end. The film guide says what the light of a film goes by, and when it is evening.
+- What is placed `on` a kitchen stands on the worktop beside the sink, not on the wall cupboards at 2.10 m; on a bed, a chair, a
+  garden table or a toilet that is higher than usual it lies on the mattress or the seat instead of hovering over it. What has
+  a height in a house from before keeps it.
+- Own pieces with `smooth` boards or curved tubes count as large as they are: the curve reaches further than its points. One that
+  has a `size` of its own now fills just that, it was up to a quarter larger. Checks may name a piece that stood in a wall unnoticed.
+- The tubes of own pieces show their outside with wood, metal and patterns, not the inside of their far wall.
+- A lamp, a fire or a tv that went through the workshop, or is a part of a designed piece, can be switched on and off.
+- A shelf, a dresser or a tiled stove with a size in centimetres gets larger books, drawers and tiles instead of millions of them.
+- The round table stands on its feet, a lampshade and a striped parasol have an inside, a fireplace that is off has no flames, and
+  the skating tracks of a long pond stay on its ice.
 
 ## [0.2.1] - 2026-12-27
 

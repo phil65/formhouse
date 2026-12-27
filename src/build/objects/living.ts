@@ -248,7 +248,7 @@ export const LIVING: Record<string, Builder> = {
     for (const x of [-1, 1]) {
       for (const z of [-1, 1]) k.rod(surface, 0.014, 0.024, leg, [x * (w / 2 - 0.07), 0, z * (d / 2 - 0.07)])
     }
-    const [columns, rows] = grid([w, h - leg], [0.65, 0.24], 800)
+    const [columns, rows] = grid([w, h - leg], [0.65, 0.24], 320)
     const [cw, ch] = [(w - 0.06) / columns, (h - leg - 0.05) / rows]
     for (const x of spread(columns, -w / 2 + 0.03 + cw / 2, w / 2 - 0.03 - cw / 2)) {
       for (let row = 0; row < rows; row++) {
@@ -267,7 +267,7 @@ export const LIVING: Record<string, Builder> = {
   shelf(k) {
     const { w, d, h, surface } = k
     const board = 0.022
-    const [sections, rows] = grid([w, h - 0.07], [1.1, 0.34], 320)
+    const [sections, rows] = grid([w, h - 0.07], [1.1, 0.34], 160)
     for (const x of spread(sections + 1, -w / 2 + board / 2, w / 2 - board / 2)) {
       k.box(surface, [board, h, d], [x, 0, 0], { r: 0.003 })
     }
