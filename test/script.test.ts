@@ -459,3 +459,19 @@ test('a photo the store brings into the house is no unknown material', async () 
   expect(store.house.materials).toHaveProperty('photo-3k9f')
   expect(await run('set("sofa", {surface: "photo-0000"})')).toContain('no material or color "photo-0000"')
 })
+
+test('a pattern that is taken away while things still have it is told, once and only for them', async () => {
+  const { run } = setup()
+  const svg = '<svg viewBox="0 0 9 9"><rect width="9" height="9" fill="#d9773a"/></svg>'
+  await run('set("armchair", {surface: "brik"})')
+  await run(
+    `pattern("roses", {svg: '${svg}', size: [0.4, 0.4]}); set("living", {walls: "roses"}); set("sofa", {surface: "roses"})`,
+  )
+  const { text } = await run('pattern("roses", null)')
+  expect(text).toContain('- pattern "roses" gone')
+  expect(text.match(/^- living: there is no material or color "roses"/gm)).toHaveLength(1)
+  expect(text.match(/^- sofa: there is no material or color "roses"/gm)).toHaveLength(1)
+  // That one was wrong before.
+  expect(text).not.toContain('"brik"')
+  expect((await run(`pattern("lilies", {svg: '${svg}'})`)).text).not.toContain('Check these')
+})

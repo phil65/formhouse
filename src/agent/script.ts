@@ -404,6 +404,16 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         if (!result.eyes) result.view ??= view.current().view ?? 'outside'
         return result
       }
+      const surfaces = (ids: string[]) => {
+        if (!known) return []
+        const now = store.filled(draft)
+        const own = surfaceWarnings(now, known, ids)
+        if (before.materials === draft.materials) return own
+        // A pattern that is gone was perhaps on things nobody touched. What follows "try" is another list then.
+        const wrong = (text: string) => text.split('; try ')[0]
+        const old = new Set(surfaceWarnings(before, known).map(wrong))
+        return [...own, ...surfaceWarnings(now, known).filter((text) => !old.has(wrong(text)))]
+      }
       const warnings = (ids: string[]) => {
         const old = new Set(
           placementWarnings(
@@ -417,12 +427,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           draft.objects.map((o) => o.id),
         ).filter((text) => !old.has(text))
         return [
-          ...new Set([
-            ...placementWarnings(draft, ids),
-            ...all,
-            ...stairsToNowhere(before, draft),
-            ...(known ? surfaceWarnings(store.filled(draft), known, ids) : []),
-          ]),
+          ...new Set([...placementWarnings(draft, ids), ...all, ...stairsToNowhere(before, draft), ...surfaces(ids)]),
         ]
       }
       const asOp = (type: unknown, fields: unknown, to: unknown) => {
