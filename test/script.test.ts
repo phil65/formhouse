@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- tool results have no fixed type */
-import { expect, test } from 'bun:test'
+import { expect, spyOn, test } from 'bun:test'
 import example from './house.json'
 import { differences, newsFor, runTool, viewOfChanges } from '../src/agent/script'
 import type { Try } from '../src/agent/moves'
@@ -287,6 +287,28 @@ test('another way of looking leads out of the plan', async () => {
   await after('show({from: "south"})')
   expect(await after('show({mode: "dollhouse"})')).toMatchObject({ view: 'ground', from: 'south' })
   expect(await after('show({mode: "plan"})')).toMatchObject({ view: 'ground', from: 'above' })
+})
+
+test('a view that fails does not make a change look undone', async () => {
+  const reported = spyOn(globalThis, 'reportError').mockImplementation(() => {})
+  try {
+    const store = new HouseStore({ original })
+    const broken = () => {
+      throw new Error('the view is gone')
+    }
+    const view = { current: () => ({}), selected: () => null, show: broken, capture: () => Promise.resolve('') }
+    const tool = runTool(store, view, { onMoves: broken })
+    const code = 'add("floorlamp", {id: "lamp", room: "living"}); move("lamp", [{}, {at: [2.5, 2.2]}])'
+    const [{ text }] = (await tool.handler({ code })) as any[]
+    expect(get(store, 'lamp')).toBeDefined()
+    expect(text).toStartWith('Done.')
+    expect(text).toContain('Their view could not be moved (the view is gone)')
+    expect(text).toContain('The way of lamp')
+    expect(text).not.toContain('The person now sees')
+    expect(reported).toHaveBeenCalledTimes(2)
+  } finally {
+    reported.mockRestore()
+  }
 })
 
 test('an exact spot in a room wins over a free one; a search reports only its end', async () => {

@@ -76,6 +76,7 @@ export class HouseView implements ViewControl {
 
   /** Shows a (changed) house; only the parts that differ are built again. */
   setHouse(house: House): void {
+    if (this.#gone) return
     this.stage.build(house)
     const { view } = this.#target
     if (view !== 'outside' && !house.floors.some((f) => f.id === view)) return this.show({ view: 'outside' })
@@ -85,6 +86,7 @@ export class HouseView implements ViewControl {
 
   /** What is in the files the house names (`readFiles`): all of them, or those that have changed. */
   setFiles(files: Files): void {
+    if (this.#gone) return
     this.stage.setFiles(files)
   }
 
@@ -99,6 +101,7 @@ export class HouseView implements ViewControl {
 
   /** Goes to a view or a thing. Of the ways of looking (`mode`) it only knows the plan: from above. */
   show(target: ViewTarget): void {
+    if (this.#gone) return
     this.projector.stop()
     const { mode, lines = false, ...rest } = target
     this.stage.seeThrough = lines
@@ -112,14 +115,15 @@ export class HouseView implements ViewControl {
   async capture(target: ViewTarget): Promise<string> {
     // A photo or pattern that was used just now is still loading.
     await this.stage.materials.loaded()
-    if (this.#frame < 0) return ''
+    if (this.#gone) return ''
     const picture = this.stage.capture(target, { camera: this.camera, view: this.#target.view })
     this.#render()
     return picture
   }
 
-  /** What the person sees, in words for the agent. */
+  /** What the person sees, in words for the agent; empty when the view is gone. */
   sees(): string {
+    if (this.#gone) return ''
     const { camera, stage } = this
     const { view } = this.#target
     const whole = stage.pose({ view }, camera.aspect)
@@ -130,6 +134,7 @@ export class HouseView implements ViewControl {
 
   /** Plays a way through the house once and stays at its end; null: everything is where the house has it. */
   play(motion: Motion | null, findings: Finding[] = []): void {
+    if (this.#gone) return
     this.projector.stop()
     this.stage.play(motion, findings)
     this.#began = motion && performance.now()
@@ -138,6 +143,7 @@ export class HouseView implements ViewControl {
 
   /** Plays a film of the house once; a touch ends it. Then everything is there again as it was. */
   playFilm(film: Film): void {
+    if (this.#gone) return
     this.projector.stop()
     const { seconds } = this.projector.load(film)
     this.#film = { film, seconds, began: performance.now() }
@@ -181,6 +187,11 @@ export class HouseView implements ViewControl {
     const { view } = this.#target
     const id = this.stage.hit(ray, view === 'outside' ? undefined : view)?.id ?? null
     this.onPick?.(id, id === null ? undefined : floorOf(this.stage.house, id))
+  }
+
+  /** Disposed: an app may still have it in hand, or an agent that works on. */
+  get #gone(): boolean {
+    return this.#frame < 0
   }
 
   #look(): void {

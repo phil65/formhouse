@@ -664,8 +664,13 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         if (!shown && own && (moved.length || own.view !== (now.view ?? 'outside'))) shown = own
       }
       if (shown) {
-        view.show(shown)
-        lines.push(`The person now sees: ${describeTarget(shown)}`)
+        const target = shown
+        const trouble = failure(() => view.show(target))
+        lines.push(
+          trouble === undefined
+            ? `The person now sees: ${describeTarget(target)}`
+            : `Their view could not be moved (${trouble}); what was changed stays changed.`,
+        )
       }
       if (tries.length) {
         // The house may have changed after it, in the same program.
@@ -675,11 +680,11 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         const last = played.at(-1)
         if (last) {
           // Somebody watching a film sees it there.
-          if (!films.length) options.onMoves?.(played, wish())
+          const trouble = films.length ? undefined : failure(() => options.onMoves?.(played, wish()))
           const fits = !last.findings.some((one) => !one.tight)
           const name = last.motion.tracks.map((track) => track.id).join(', ')
           lines.push(
-            films.length
+            films.length || trouble !== undefined
               ? `The way of ${name} ${fits ? 'gets through' : 'gets stuck'}.`
               : `The person now sees the way of ${name}, and that it ${fits ? 'gets through' : 'gets stuck'}.`,
           )
@@ -724,7 +729,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           content.push(image)
         }
         // Meanwhile the house may have become another one.
-        if (active() && store.house === draft) options.onFilms?.(films, wish())
+        if (active() && store.house === draft) failure(() => options.onFilms?.(films, wish()))
       }
       return content
     },
@@ -775,6 +780,18 @@ function colorOnly(before: House, after: House, id: string): boolean {
   const looks = ['surface', 'accent', 'walls', 'name', 'note', 'shutters', ...(a.kind === 'room' ? ['floor'] : [])]
   const rest = (item: object) => JSON.stringify(Object.entries(item).filter(([key]) => !looks.includes(key)))
   return rest(a.item) === rest(b.item)
+}
+
+/** What goes wrong at the person's end once the house is changed: an error would tell the agent that nothing is. */
+function failure(work: () => void): string | undefined {
+  try {
+    work()
+    return undefined
+  } catch (error) {
+    // Not every server has it.
+    if (typeof reportError === 'function') reportError(error)
+    return error instanceof Error ? error.message : String(error)
+  }
 }
 
 // ---------------------------------------------------------------- where to look
