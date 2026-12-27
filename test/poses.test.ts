@@ -2,7 +2,10 @@ import { expect, test } from 'bun:test'
 import * as THREE from 'three'
 import { withTrack } from '../src/agent/moves'
 import type { P3 } from '../src/house/schema'
-import { fitting, fly, poseOf, resolve } from '../src/view/poses'
+import { placeObject } from '../src/build/placing'
+import { fitting, fly, poseOf, resolve } from '../src/build/poses'
+import { CATALOG } from '../src/house/catalog'
+import { floorElevation, innerPoint } from '../src/house/plan'
 import { Moves } from '../src/view/moves'
 import { testHouse } from './house'
 
@@ -63,4 +66,27 @@ test('what is on its way is seen on the floor where it is', () => {
   moves.carry(house, 'upper', () => group)
   expect(group.visible).toBe(false)
   moves.dispose()
+})
+
+test('a thing is put on its floor, on the terrace or under the ceiling', () => {
+  const placed = (id: string, more: object = {}) => {
+    const group = new THREE.Group()
+    const object = { ...house.objects.find((o) => o.id === id)!, ...more }
+    placeObject(house, object, group)
+    return { group, object }
+  }
+  const { group, object } = placed('sofa', { floor: 'upper', rotation: 90 })
+  expect(group.position.x).toBe(object.position[0])
+  expect(group.position.z).toBe(-object.position[1])
+  expect(group.position.y).toBeCloseTo(floorElevation(house, 'upper'))
+  expect(group.rotation.y).toBeCloseTo(Math.PI / 2)
+  const height = house.floors.find((f) => f.id === 'ground')!.height
+  expect(placed('sofa', { type: 'pendant', lift: undefined }).group.position.y).toBeCloseTo(
+    floorElevation(house, 'ground') + height + (CATALOG['pendant']!.lift ?? 0),
+  )
+  const terrace = { ...house.scene.zones[0]!, elevation: 0.4 }
+  const garden = { ...house, scene: { ...house.scene, zones: [terrace] } }
+  const outside = new THREE.Group()
+  placeObject(garden, { ...object, floor: undefined, lift: 0, position: innerPoint(terrace.outline) }, outside)
+  expect(outside.position.y).toBeCloseTo(0.4)
 })

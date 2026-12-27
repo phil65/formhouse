@@ -6,6 +6,7 @@ import * as THREE from 'three'
 import type { ViewTarget } from '../agent/tools.js'
 import { MaterialLibrary } from '../build/materials.js'
 import { buildObject } from '../build/objects.js'
+import { placeObject } from '../build/placing.js'
 import { share, shared } from '../build/shared.js'
 import { buildSeeThrough, buildStructure } from '../build/structure.js'
 import { buildUnderlays, showUnderlays } from '../build/underlays.js'
@@ -16,13 +17,13 @@ import type { Files } from '../house/files.js'
 import { isOutlet, onFloor, spotOn } from '../house/lines.js'
 import { awayIn, type Finding, floorsOf, type Motion } from '../house/motion.js'
 import { stairOpenings } from '../house/place.js'
-import { floorElevation, pointInPolygon } from '../house/plan.js'
+import { floorElevation } from '../house/plan.js'
 import type { House, HouseObject, LineType, P3, Scene, View } from '../house/schema.js'
 import { isStairs } from '../house/stairs.js'
 import { onOpenDoor } from '../house/switch.js'
 import { LineLayer, type Paint } from './lines.js'
 import { Moves } from './moves.js'
-import { FOV, type CameraPose, hasUnderlays, poseOf, portraitPose, resolve } from './poses.js'
+import { FOV, type CameraPose, hasUnderlays, poseOf, portraitPose, resolve } from '../build/poses.js'
 import { mood, skyTexture, Snowfall } from './sky.js'
 import { Trail } from './trail.js'
 
@@ -265,19 +266,7 @@ export class Stage {
 
   /** Shows an object where it is said to be, before the house is changed. */
   place(object: HouseObject): void {
-    const group = this.group(object.id)
-    const entry = CATALOG[object.type]
-    let z = object.lift ?? entry?.lift ?? 0
-    const floor = this.#house.floors.find((f) => f.id === object.floor)
-    if (floor) {
-      z += floorElevation(this.#house, floor.id)
-      if (entry?.stands === 'ceiling') z += floor.height - 2 * (object.lift ?? 0)
-    } else {
-      z += this.#house.scene.zones.findLast((zone) => pointInPolygon(object.position, zone.outline))?.elevation ?? 0
-    }
-    group.position.set(object.position[0], z, -object.position[1])
-    // All three: on its way it may have been on its end.
-    group.rotation.set(0, THREE.MathUtils.degToRad(object.rotation), 0)
+    placeObject(this.#house, object, this.group(object.id))
   }
 
   /** The house with this object somewhere else on its floor, without building anything. */

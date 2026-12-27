@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 import * as THREE from 'three'
 import example from './house.json'
 import { joinRoofs } from '../src/build/context'
@@ -587,4 +587,17 @@ test('what is shared by all houses is known, so that a view that goes can let go
   }
   expect(found.size).toBe(4)
   expect([...found].filter((material) => !shared.has(material as THREE.Material))).toEqual([])
+})
+
+test('a floor without walls and rooms is built without a complaint', () => {
+  const said = spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    const empty = structuredClone(house)
+    empty.floors.push({ id: 'bare', name: 'Bare', height: 2.5, walls: [], rooms: [] })
+    for (const view of ['outside', 'bare']) buildStructure(empty, view, fakeMaterials())
+    buildSeeThrough(empty, 'bare', fakeMaterials())
+    expect(said.mock.calls).toEqual([])
+  } finally {
+    said.mockRestore()
+  }
 })

@@ -87,6 +87,7 @@ export {
   madeSize,
   riseOf,
   stairsGround,
+  stairsToNowhere,
   turnOf,
   upStairs,
   wayUp,

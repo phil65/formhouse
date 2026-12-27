@@ -226,6 +226,11 @@ export class Builder {
   }
 }
 
+/** All of them, also when there are none: three.js takes `add()` for a mistake. */
+export function addAll(group: THREE.Group, nodes: THREE.Object3D[]): void {
+  for (const node of nodes) group.add(node)
+}
+
 /** A flat coordinate system in space: `a` to the side, `b` up, `c` out of the plane. */
 export interface Frame {
   origin: V3

@@ -9,6 +9,7 @@ import { CEILING, inRect, roofRaise, roofTop } from './context.js'
 import type { Frame, Half, V3 } from './geometry.js'
 import {
   add,
+  addAll,
   box,
   Builder,
   clipAll,
@@ -121,9 +122,9 @@ export function buildRoof(context: Context, roof: Roof): THREE.Group {
   const group = b.group(roof.id, 'roof')
   if (winter && roof.pitch < 58) {
     const snow = snowCover(context, roof, slopes, raise, items)
-    if (snow) group.add(...snow.meshes())
+    if (snow) addAll(group, snow.meshes())
   }
-  if (roof.lights) group.add(...lights(context, roof.lights, outer))
+  if (roof.lights) addAll(group, lights(context, roof.lights, outer))
   for (const { item, spot } of items) group.add(buildItem(context, roof, item, spot, raise))
   return group
 }

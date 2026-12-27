@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { Line2 } from 'three/addons/lines/Line2.js'
 import { LineLayer } from '../src/view/lines'
-import { FOV } from '../src/view/poses'
+import { FOV } from '../src/build/poses'
 import { testHouse } from './house'
 import * as THREE from 'three'
 

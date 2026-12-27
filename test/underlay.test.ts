@@ -17,7 +17,7 @@ import type { House, P2 } from '../src/house/schema'
 import { HouseStore } from '../src/house/store'
 import { fitUnderlay } from '../src/house/underlay'
 import { validateHouse } from '../src/house/validate'
-import { hasUnderlays, resolve } from '../src/view/poses'
+import { hasUnderlays, resolve } from '../src/build/poses'
 
 const withPlan = (): House => {
   const house = exampleHouse()

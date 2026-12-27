@@ -5,15 +5,23 @@ import type { ViewControl, ViewTarget } from '../agent/tools.js'
 import type { Film } from '../house/film.js'
 import type { Files } from '../house/files.js'
 import { type Finding, lengthOf, type Motion } from '../house/motion.js'
+import { floorOf } from '../house/find.js'
 import type { House, View } from '../house/schema.js'
-import { type Flight, fly, FOV, fitting, type CameraPose, hasUnderlays, resolve } from './poses.js'
+import { type Flight, fly, FOV, fitting, type CameraPose, hasUnderlays, resolve } from '../build/poses.js'
 import { Projector, type Sheet } from './projector.js'
 import { sees } from './sees.js'
 import { Stage } from './stage.js'
 
+/** So many pixels a finger slips when it taps. */
+const SLIP = 6
+
 export class HouseView implements ViewControl {
   /** Another floor is shown, or the outside. */
   onView: (view: View) => void = () => {}
+  /**
+   * Something was clicked or tapped, not dragged: its id and the floor it is on; null: the ground or the sky.
+   */
+  onPick: ((id: string | null, floor?: string) => void) | null = null
   /** A film is over: its last second, a touch, or something else is shown. */
   onFilmEnd: () => void = () => {}
   readonly stage: Stage
@@ -26,6 +34,8 @@ export class HouseView implements ViewControl {
   #began: number | null = null
   #film: { film: Film; seconds: number; began: number } | null = null
   #frame = 0
+  /** Where a click or tap began; null once it is a drag. */
+  #down: { x: number; y: number } | null = null
   #last = 0
   #watch = new ResizeObserver(() => this.#resize())
 
@@ -54,6 +64,10 @@ export class HouseView implements ViewControl {
     this.controls.maxDistance = 90
     this.controls.addEventListener('change', () => this.draw())
     this.controls.addEventListener('start', () => (this.#flight = null))
+    canvas.addEventListener('pointerdown', this.#press)
+    canvas.addEventListener('pointermove', this.#slide)
+    canvas.addEventListener('pointerup', this.#lift)
+    canvas.addEventListener('pointercancel', this.#cancel)
     this.#watch.observe(container)
     this.setHouse(house)
     this.#resize()
@@ -142,6 +156,28 @@ export class HouseView implements ViewControl {
   /** Draws with the next frame; it does so by itself when something changes. */
   draw(): void {
     if (this.#frame === 0) this.#frame = requestAnimationFrame((now) => this.#tick(now))
+  }
+
+  #press = ({ button, isPrimary, clientX: x, clientY: y }: PointerEvent) => {
+    // With a second finger it is zooming.
+    this.#down = this.onPick && isPrimary && button === 0 ? { x, y } : null
+  }
+  #slide = ({ clientX, clientY }: PointerEvent) => {
+    if (this.#down && Math.hypot(clientX - this.#down.x, clientY - this.#down.y) > SLIP) this.#down = null
+  }
+  #cancel = () => {
+    this.#down = null
+  }
+  #lift = ({ clientX, clientY }: PointerEvent) => {
+    if (!this.#down) return
+    this.#down = null
+    const { left, top, width, height } = this.stage.renderer.domElement.getBoundingClientRect()
+    const at = new THREE.Vector2(((clientX - left) / width) * 2 - 1, 1 - ((clientY - top) / height) * 2)
+    const ray = new THREE.Raycaster()
+    ray.setFromCamera(at, this.camera)
+    const { view } = this.#target
+    const id = this.stage.hit(ray, view === 'outside' ? undefined : view)?.id ?? null
+    this.onPick?.(id, id === null ? undefined : floorOf(this.stage.house, id))
   }
 
   #look(): void {

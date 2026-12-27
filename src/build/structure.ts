@@ -5,6 +5,7 @@ import type { House, View } from '../house/schema.js'
 import type { Context, FloorContext } from './context.js'
 import { floorContext, joinRoofs, roofVisible, seeThrough } from './context.js'
 import { buildBlock } from './block.js'
+import { addAll } from './geometry.js'
 import { buildGround, buildZones } from './ground.js'
 import { buildOpening } from './openings.js'
 import { buildRoof } from './roofs.js'
@@ -40,7 +41,7 @@ export function buildStructure(house: House, view: View, lib: Materials): THREE.
   house.floors.forEach((floor, index) => {
     if (shown >= 0 && index > shown) return
     const own = floorContext(context, index)
-    group.add(...buildRooms(own))
+    addAll(group, buildRooms(own))
     for (const wall of floor.walls) {
       // From above only the shell of the lower floors is visible.
       if (index < shown && !wall.exterior) continue
@@ -101,7 +102,7 @@ export function buildSeeThrough(house: House, view: View, lib: Materials): THREE
   house.floors.forEach((floor, index) => {
     if (shown >= 0 && index !== shown) return
     const own = floorContext(context, index)
-    group.add(...buildRooms({ ...own, cut: own.ceiling, lib: seeThrough(shown < 0 ? PALER : PLAIN) }))
+    addAll(group, buildRooms({ ...own, cut: own.ceiling, lib: seeThrough(shown < 0 ? PALER : PLAIN) }))
     const { cut: _, ...whole } = own
     for (const wall of floor.walls) {
       const pale: FloorContext = { ...whole, lib: seeThrough(PALE) }

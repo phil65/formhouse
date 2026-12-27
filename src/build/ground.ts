@@ -4,7 +4,7 @@ import { stairOpenings } from '../house/place.js'
 import { floorElevation } from '../house/plan.js'
 import type { P2 } from '../house/schema.js'
 import type { Context } from './context.js'
-import { Builder, convexParts, counterClockwise, edges, rect, subtractEach } from './geometry.js'
+import { addAll, Builder, convexParts, counterClockwise, edges, rect, subtractEach } from './geometry.js'
 
 /** How far the ground reaches beyond the plot. */
 const SURROUNDINGS = 90
@@ -45,7 +45,7 @@ export function buildZones({ house, lib, winter }: Context): THREE.Group[] {
       b.strip(p, q, -0.05, z, material, [q[1] - p[1], p[0] - q[0]])
     })
     const group = b.group(zone.id, 'zone')
-    if (winter && z < 0.05) group.add(...drifts(outline, z, lib.get('snow')))
+    if (winter && z < 0.05) addAll(group, drifts(outline, z, lib.get('snow')))
     if (z < 0.05) for (const child of group.children) child.castShadow = false
     return group
   })

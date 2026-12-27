@@ -77,6 +77,15 @@ export function find<K extends Kind = Kind>(
   return hit as Extract<Found, { kind: K }> | undefined
 }
 
+/** The id of the floor a thing is on or belongs to; undefined: outside, or there is no such thing. */
+export function floorOf(house: House, id: string): string | undefined {
+  const found = find(house, id)
+  if (!found) return undefined
+  if ('floor' in found) return found.floor.id
+  if (found.kind === 'floor') return found.id
+  return 'floor' in found.item ? found.item.floor : undefined
+}
+
 /** `No room "livng"; did you mean "living"?`, or the list of ids when nothing is close. */
 export function unknownId(house: House, ref: unknown, ...kinds: Kind[]): string {
   const all = entries(house).filter((e) => !kinds.length || kinds.includes(e.kind))
