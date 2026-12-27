@@ -673,6 +673,40 @@ describe('walls close where their faces do not meet', () => {
   })
 })
 
+describe('storeys half in the ground', () => {
+  /** The box with another storey under it that reaches up to 65 cm above the garden, its windows in the base. */
+  const souterrain = (thickness = 0.3) =>
+    box((h) => {
+      const [ground] = h.floors
+      ground!.elevation = 0.9
+      const walls = ground!.walls.map((one) => ({
+        ...one,
+        id: `c-${one.id}`,
+        thickness,
+        openings: [opening(`c-${one.id}-win`, 4, { width: 1, height: 0.5, sill: 1.65 })],
+      }))
+      h.floors.unshift({ ...ground!, id: 'low', elevation: -1.6, height: 2.25, walls })
+      h.floors[0]!.rooms = ground!.rooms.map((room) => ({ ...room, id: 'store', floor: 'concrete' }))
+    })
+
+  test('their windows are seen in the base of the house', () => {
+    for (const thickness of [0.2, 0.3, 0.4]) {
+      const built = outside(souterrain(thickness))
+      // Straight at a pane, 30 cm above the garden, from the south and the north.
+      expect(look(built, [3.8, -5, 0.3], [3.8, 0, 0.3])).toMatchObject({ id: 'c-s-win', material: 'glass' })
+      expect(look(built, [3.8, 11, 0.3], [3.8, 6, 0.3])).toMatchObject({ id: 'c-n-win', material: 'glass' })
+      // A thicker wall stands before the base.
+      if (thickness === 0.4) continue
+      expect(look(built, [2, -5, 0.3], [2, 0, 0.3])).toMatchObject({ id: 's', material: 'stone' })
+      // Between the base and the wall behind it the hole has sides.
+      const y = -thickness / 2 - 0.005
+      const side = look(built, [3.9, y, 0.4], [5, y, 0.4])!
+      expect(side).toMatchObject({ id: 's', material: 'stone' })
+      expect(side.at[0]).toBeCloseTo(4.5)
+    }
+  })
+})
+
 test('the wall goes up to the frames of its windows and glass doors', () => {
   for (const type of ['window', 'glassdoor'] as const) {
     const sill = type === 'window' ? 0.9 : 0

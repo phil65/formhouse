@@ -20,7 +20,17 @@ import {
   wallTop,
 } from './context.js'
 import type { Half } from './geometry.js'
-import { Builder, clip, clipAll, convexParts, edges, rect, subtract } from './geometry.js'
+import {
+  Builder,
+  clip,
+  clipAll,
+  convexParts,
+  counterClockwise,
+  edges,
+  rect,
+  subtract,
+  subtractEach,
+} from './geometry.js'
 import { frameDepth, SASH } from './openings.js'
 
 /** How far the base of the house stands out. */
@@ -229,6 +239,7 @@ export function buildWall(context: FloorContext, walls: Wall[], wall: Wall, hole
   const [outerStart, outerEnd] = plinth
     ? [joint(walls, wall, true, PLINTH_DEPTH), joint(walls, wall, false, PLINTH_DEPTH)]
     : [start, end]
+  const cellar = plinth ? cellarHoles(context, wall) : []
   const levels = [...new Set(holes.flatMap((hole) => hole.outline.map((p) => Math.round(p[1] * 1e4) / 1e4)))].toSorted(
     (x, y) => x - y,
   )
@@ -298,22 +309,16 @@ export function buildWall(context: FloorContext, walls: Wall[], wall: Wall, hole
         const [p0, p1] = [first ? outerStart[key] : from, last ? length - outerEnd[key] : to]
         const out = (s: number) => wallPoint(wall, s, side * (h + PLINTH_DEPTH))
         const stone = lib.get('stone')
-        b.face(
-          [
-            [...out(p0), BURIED],
-            [...out(p1), BURIED],
-            [...out(p1), elevation],
-            [...out(p0), elevation],
-          ],
-          [
-            [p0 * -side, BURIED],
-            [p1 * -side, BURIED],
-            [p1 * -side, elevation],
-            [p0 * -side, elevation],
-          ],
-          stone,
-          [...toward, 0],
-        )
+        let pieces = [rect(p0, BURIED, p1, elevation)]
+        for (const { outline } of cellar) pieces = subtractEach(pieces, edges(outline))
+        for (const piece of pieces) {
+          b.face(
+            piece.map((p) => [...out(p[0]), p[1]]),
+            piece.map((p) => [p[0] * -side, p[1]]),
+            stone,
+            [...toward, 0],
+          )
+        }
         const ledge = [out(p0), out(p1), face(hi), face(lo)]
         b.level(ledge, elevation, stone)
       }
@@ -401,6 +406,20 @@ export function buildWall(context: FloorContext, walls: Wall[], wall: Wall, hole
   }
 
   for (const hole of holes) reveals(b, context, wall, hole)
+  for (const { outline, left, right } of cellar) {
+    for (const [side, behind] of [
+      [1, left],
+      [-1, -right],
+    ] as const) {
+      const [x0, , x1] = bounds(outline)
+      const out = h + PLINTH_DEPTH
+      if (behind > out - 1e-3 || roomBeside(floor, wall, (x0 + x1) / 2, side)) continue
+      const at = (s: number, depth: number) => wallPoint(wall, s, side * (out - depth))
+      outline.forEach((p, i) => {
+        lining(b, wall, [p, outline[(i + 1) % outline.length]!], [0, out - behind], at, lib.get('stone'))
+      })
+    }
+  }
   return b.group(wall.id, 'wall')
 }
 
@@ -438,6 +457,60 @@ function lowerRoof(
   )
 }
 
+/**
+ * The openings of the outer walls right under this one, in its own measures: the base of the house stands before them.
+ * `left` and `right`: how far that wall reaches to both sides of this one's centre line.
+ */
+function cellarHoles(context: FloorContext, wall: Wall): { outline: P2[]; left: number; right: number }[] {
+  const { below, index } = context
+  if (!below) return []
+  const [dx, dy] = wallDirection(wall)
+  const length = wallLength(wall)
+  return below.walls.flatMap((under) => {
+    const [ox, oy] = wallDirection(under)
+    const [, across] = onWall(wall, under.from)
+    const half = under.thickness / 2
+    const apart = Math.abs(across) > half + wall.thickness / 2 || Math.abs(dx * oy - dy * ox) > 0.02
+    if (apart || !under.exterior || !under.openings.length) return []
+    return wallHoles(floorContext(context, index - 1), under).flatMap((hole) => {
+      const along = hole.outline.map((p): P2 => [onWall(wall, wallPoint(under, p[0]))[0], p[1]])
+      const outline = clipAll(counterClockwise(along), edges(rect(0, BURIED, length, context.elevation)))
+      return outline.length ? [{ outline, left: across + half, right: across - half }] : []
+    })
+  })
+}
+
+/** A side of a hole in a wall, along the edge from `p` to `q` and from one depth to another; `at`: where that is. */
+function lining(
+  b: Builder,
+  wall: Wall,
+  [p, q]: [P2, P2],
+  [from, to]: P2,
+  at: (s: number, depth: number) => P2,
+  material: THREE.Material,
+): void {
+  const l = Math.hypot(q[0] - p[0], q[1] - p[1])
+  // Into the opening: left of a counter-clockwise edge.
+  const [nx, nz] = [(p[1] - q[1]) / l, (q[0] - p[0]) / l]
+  const [dx, dy] = wallDirection(wall)
+  b.face(
+    [
+      [...at(p[0], from), p[1]],
+      [...at(q[0], from), q[1]],
+      [...at(q[0], to), q[1]],
+      [...at(p[0], to), p[1]],
+    ],
+    [
+      [from, 0],
+      [from, l],
+      [to, l],
+      [to, 0],
+    ],
+    material,
+    [dx * nx, dy * nx, nz],
+  )
+}
+
 /** The wall's thickness around an opening, up to its frame on both sides. */
 function reveals(b: Builder, context: FloorContext, wall: Wall, { opening, outline }: Hole): void {
   const { cut, floor } = context
@@ -452,32 +525,13 @@ function reveals(b: Builder, context: FloorContext, wall: Wall, { opening, outli
     if (cut !== undefined && Math.min(p[1], q[1]) > cut - 1e-6) return
     // At the floor the rooms' floors meet, or there is a threshold.
     if (Math.max(p[1], q[1]) < context.elevation + 0.01) return
-    const l = Math.hypot(q[0] - p[0], q[1] - p[1])
-    // Into the opening: left of a counter-clockwise edge.
-    const [nx, nz] = [(p[1] - q[1]) / l, (q[0] - p[0]) / l]
-    const [dx, dy] = wallDirection(wall)
     for (const [from, to, side] of [
       [0, near, outer],
       [far, wall.thickness, -outer],
     ] as const) {
       if (to - from < 1e-3) continue
       const at = (s: number, depth: number) => wallPoint(wall, Math.min(Math.max(s, 0), length), outer * (h - depth))
-      b.face(
-        [
-          [...at(p[0], from), p[1]],
-          [...at(q[0], from), q[1]],
-          [...at(q[0], to), q[1]],
-          [...at(p[0], to), p[1]],
-        ],
-        [
-          [from, 0],
-          [from, l],
-          [to, l],
-          [to, 0],
-        ],
-        sideMaterial(context, wall, opening.at, side),
-        [dx * nx, dy * nx, nz],
-      )
+      lining(b, wall, [p, q], [from, to], at, sideMaterial(context, wall, opening.at, side))
     }
   })
 }
