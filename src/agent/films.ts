@@ -798,6 +798,14 @@ export function readFilm(
     const least = Math.min(secondsOf(shots[i]!), i ? secondsOf(shots[i - 1]!) : Infinity)
     enter.seconds = Math.min(enter.seconds, least * 0.9)
   }
+  for (const [i, shot] of shots.entries()) {
+    // Never three at once: what melts in at the beginning of a shot is there before the next one begins to.
+    const blends = [i ? shot : undefined, shots[i + 1]].flatMap((one) =>
+      one?.enter.how === 'blend' ? [one.enter] : [],
+    )
+    const share = secondsOf(shot) / blends.reduce((sum, enter) => sum + enter.seconds, 0)
+    if (share < 1) for (const enter of blends) enter.seconds *= share
+  }
   const film: Film = { shots, changes: [], ways: [], out: black('out') }
   let rehearsal = rehearse(house, film)
   if (rehearsal.seconds > MOST.seconds) throw new Error(`film: ${s(rehearsal.seconds)} s; at most ${MOST.seconds}`)

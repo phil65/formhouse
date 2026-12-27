@@ -99,6 +99,26 @@ test('shots: cut, blend and fade', () => {
   expect([0, 2, 2.5, 4, 5].map(spoken.wordsAt)).toEqual(['a', 'a', 'b', 'b', undefined])
 })
 
+test('two long blends one after the other: no shot is gone from one picture to the next', () => {
+  const from = (side: string) => ({ focus: 'house', from: side, seconds: 2 })
+  const film = played([
+    [from('south')],
+    { blend: 1.5, keys: [from('east')] },
+    { blend: 1.5, keys: [from('north')] },
+    { blend: 0.5, keys: [from('west')] },
+  ])
+  const shares = (time: number) => {
+    const { shot, before } = film.viewAt(time)
+    return film.shots.map((_, i) => (i === shot ? 1 - (before?.left ?? 0) : i === before?.shot ? before.left : 0))
+  }
+  for (let time = 0.01; time <= film.seconds; time += 0.01) {
+    const last = shares(time - 0.01)
+    for (const [i, share] of shares(time).entries()) expect(Math.abs(share - last[i]!)).toBeLessThan(0.05)
+  }
+  // Both get as much of the shot between them; what fits stays as it was asked for.
+  expect(film.shots.map(({ enter }) => enter.seconds)).toEqual([0, 1, 1, 0.5])
+})
+
 test('things have keys of their own, one after the other in a group', () => {
   const shot = [
     { focus: 'house', from: 'south' },
