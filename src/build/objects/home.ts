@@ -258,24 +258,20 @@ export const HOME: Record<string, Builder> = {
     )
     k.rod(surface, 0.012, 0.01, h - shade0 * 0.6, [0, 0.02, 0], { sides: 8 })
     const bottom = h - shade0
-    k.lathe(
-      shine(accent, k.power),
-      [
-        [r, bottom],
-        [r * 0.66, h - 0.004],
-      ],
-      [0, 0, 0],
-      { sides: 28 },
-    )
-    k.lathe(
-      shine('#fff3d6', k.power),
-      [
-        [0, bottom + 0.02],
-        [r * 0.94, bottom + 0.02],
-      ],
-      [0, 0, 0],
-      { sides: 20 },
-    )
+    // The shade is open at the top, and what shines is drawn from one side: each layer has another one inside or above.
+    const sheet: [number, number][] = [
+      [r, bottom],
+      [r * 0.66, h - 0.004],
+    ]
+    k.lathe(shine(accent, k.power), sheet, [0, 0, 0], { sides: 28 })
+    const inside = sheet.map(([x, y]): [number, number] => [x - 0.004, y]).toReversed()
+    k.lathe(shine(accent, k.power), inside, [0, 0, 0], { sides: 28 })
+    const disc: [number, number][] = [
+      [0, bottom + 0.02],
+      [r * 0.94, bottom + 0.02],
+    ]
+    k.lathe(shine('#fff3d6', k.power), disc, [0, 0, 0], { sides: 20 })
+    k.lathe(shine('#fff3d6', k.power), disc.toReversed(), [0, 0.004, 0], { sides: 20 })
     k.ring(surface, r * 0.66, 0.005, [0, h - 0.005, 0], { rot: [Math.PI / 2, 0, 0] })
     k.ring(surface, r - 0.002, 0.005, [0, bottom, 0], { rot: [Math.PI / 2, 0, 0] })
     k.light(accent, [0, bottom - 0.12, 0], 1.1, 5)

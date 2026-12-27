@@ -313,7 +313,13 @@ export const OUTDOOR: Record<string, Builder> = {
     }
     for (let i = 0; i < panels; i++) {
       const data: number[] = []
-      const quad = (a: V3, b: V3, c: V3, e: V3) => data.push(...a, ...b, ...c, ...a, ...c, ...e)
+      // From above, and a little further in from below: a fabric is drawn from one side.
+      const inner = ([x, y, z]: V3): V3 => [x * 0.996, y - 0.004, z * 0.996]
+      const quad = (a: V3, b: V3, c: V3, e: V3) => {
+        data.push(...a, ...b, ...c, ...a, ...c, ...e)
+        const [a2, b2, c2, e2] = [inner(a), inner(b), inner(c), inner(e)]
+        data.push(...a2, ...c2, ...b2, ...a2, ...e2, ...c2)
+      }
       const steps = [0, 0.33, 0.66, 1]
       for (let s = 0; s < 3; s++)
         quad(p(i, steps[s]!), p(i, steps[s + 1]!), p(i + 1, steps[s + 1]!), p(i + 1, steps[s]!))

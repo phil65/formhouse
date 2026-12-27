@@ -149,6 +149,25 @@ test('the feet of a round table carry it, and one sees its column from outside',
   }
 })
 
+test('nobody looks through a lampshade from above or a parasol from below', () => {
+  const seen = (type: string, more: Partial<HouseObject>, from: THREE.Vector3, to: THREE.Vector3) => {
+    const root = buildObject(object(type, more), lib, base)
+    const [hit] = new THREE.Raycaster(from, to.sub(from).normalize()).intersectObject(root)
+    return hit && Math.round(hit.point.y * 10) / 10
+  }
+  // The inside of the shade, and what shines in it.
+  for (const on of [true, false]) {
+    expect(seen('floorlamp', { on }, new THREE.Vector3(0, 2.2, 0.6), new THREE.Vector3(0, 1.5, -0.15))).toBe(1.5)
+    expect(seen('floorlamp', { on }, new THREE.Vector3(0.05, 3, 0), new THREE.Vector3(0.05, 0, 0))).toBe(1.3)
+  }
+  for (const surface of ['red', 'stripes', 'wicker'])
+    for (const x of [0.45, -0.45])
+      for (const z of [0.2, 0.45]) {
+        const to = new THREE.Vector3(x, 2.1, z)
+        expect(seen('parasol', { surface }, new THREE.Vector3(x * 1.3, 1.5, z * 1.8), to)).toBeGreaterThanOrEqual(1.9)
+      }
+})
+
 test('longer things get more parts, not wider ones', () => {
   for (const type of ['sofa', 'fence', 'shelf', 'kitchen', 'bench']) {
     const [w, d, h] = CATALOG[type]!.size
