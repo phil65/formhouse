@@ -20,8 +20,18 @@ import {
   wallTop,
 } from './context.js'
 import type { Half } from './geometry.js'
-import { Builder, clip, clipAll, convexParts, edges, rect, subtract } from './geometry.js'
-import { frameDepth } from './openings.js'
+import {
+  Builder,
+  clip,
+  clipAll,
+  convexParts,
+  counterClockwise,
+  edges,
+  rect,
+  subtract,
+  subtractEach,
+} from './geometry.js'
+import { frameDepth, SASH } from './openings.js'
 
 /** How far the base of the house stands out. */
 const PLINTH_DEPTH = 0.02
@@ -33,6 +43,12 @@ interface Joint {
   /** Distance of the face's end from the centre line's end; positive = shorter. */
   left: number
   right: number
+  /** Where a face that ends before the next wall's is closed, on the plan: up to here by this wall. */
+  leftTip?: P2 | undefined
+  rightTip?: P2 | undefined
+  /** Where the next wall's face ends, on the plan, when one of the two is closed there. */
+  leftNext?: P2 | undefined
+  rightNext?: P2 | undefined
   /** Walls that share the end point. */
   neighbours: { wall: Wall; atStart: boolean }[]
   /** Ends at the face of a wall that runs through. */
@@ -40,6 +56,18 @@ interface Joint {
 }
 
 const same = (a: P2, b: P2) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.02
+
+/**
+ * How far from their common end the face of a wall `h` thick (half of it) meets that of the next one, `turn` away.
+ * `short`: it ends before that, at a sharp corner or at a thinner wall in the same line.
+ */
+function mitre(h: number, next: number, extra: number, turn: number): { reach: number; short: boolean } {
+  const [sin, cos] = [Math.sin(turn), Math.cos(turn)]
+  if (Math.abs(sin) < 0.05) return { reach: 0, short: cos < 0 && h > next + extra + 1e-3 }
+  const reach = (next + extra + h * cos) / sin
+  const most = 2 * Math.max(h, next + extra)
+  return { reach: Math.max(-most, Math.min(most, reach)), short: reach < -most }
+}
 
 /** How the wall's end meets its neighbours; `extra` = the same for faces that much further out. */
 function joint(walls: Wall[], wall: Wall, atStart: boolean, extra = 0): Joint {
@@ -73,25 +101,71 @@ function joint(walls: Wall[], wall: Wall, atStart: boolean, extra = 0): Joint {
     return []
   })
   let [left, right] = [0, 0]
+  let [leftTip, rightTip, leftNext, rightNext]: (P2 | undefined)[] = []
   let [nextLeft, nextRight] = [Infinity, Infinity]
   for (const other of neighbours) {
     const d = wallDirection(other.wall)
     const v: P2 = other.atStart ? d : [-d[0], -d[1]]
     const angle = Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1])
-    const meet = (turn: number) => {
-      const sin = Math.sin(turn)
-      if (Math.abs(sin) < 0.05) return 0
-      const reach = (other.wall.thickness / 2 + extra + h * Math.cos(turn)) / sin
-      const most = 2 * Math.max(h, other.wall.thickness / 2)
-      return Math.max(-most, Math.min(most, reach))
+    /** `side`: 1 = the left face, -1 = the right one. */
+    const meet = (turn: number, side: 1 | -1): [number, P2 | undefined, P2 | undefined] => {
+      const half = other.wall.thickness / 2
+      const { reach, short } = mitre(h, half, extra, turn)
+      const theirs = mitre(half + extra, wall.thickness / 2, extra, turn)
+      const corner = ([x, y]: P2, along: number, across: number): P2 => [
+        end[0] + x * along - y * across,
+        end[1] + y * along + x * across,
+      ]
+      const [mine, next] = [corner(u, reach, side * h), corner(v, theirs.reach, -side * (half + extra))]
+      if (!short) return [reach, undefined, theirs.short ? next : undefined]
+      // Where both are short each closes its half.
+      const tip: P2 = theirs.short ? [(mine[0] + next[0]) / 2, (mine[1] + next[1]) / 2] : next
+      return [reach, tip, tip]
     }
     const ccw = (angle + 2 * Math.PI) % (2 * Math.PI)
-    if (ccw < nextLeft) [nextLeft, left] = [ccw, meet(ccw)]
+    if (ccw < nextLeft) [nextLeft, [left, leftTip, leftNext]] = [ccw, meet(ccw, 1)]
     const cw = 2 * Math.PI - ccw
-    if (cw < nextRight) [nextRight, right] = [cw, meet(cw)]
+    if (cw < nextRight) [nextRight, [right, rightTip, rightNext]] = [cw, meet(cw, -1)]
   }
-  return { ...(atStart ? { left, right } : { left: right, right: left }), neighbours, butt: false }
+  const sides = atStart
+    ? { left, right, leftTip, rightTip, leftNext, rightNext }
+    : { left: right, right: left, leftTip: rightTip, rightTip: leftTip, leftNext: rightNext, rightNext: leftNext }
+  return { ...sides, neighbours, butt: false }
 }
+
+/** A point of the plan as [distance along the wall, to its left]. */
+function onWall(wall: Wall, [x, y]: P2): P2 {
+  const [dx, dy] = wallDirection(wall)
+  const [px, py] = [x - wall.from[0], y - wall.from[1]]
+  return [px * dx + py * dy, py * dx - px * dy]
+}
+
+/** Whether a point is no further out than the faces of a wall. */
+const isWithin = (wall: Wall, p: P2 | undefined): p is P2 =>
+  p !== undefined && Math.abs(onWall(wall, p)[1]) < wall.thickness / 2 + 1e-6
+
+/** The plan of the whole wall between its joints: [along, left]. */
+function planOf(wall: Wall, start: Joint, end: Joint): P2[] {
+  const [length, h] = [wallLength(wall), wall.thickness / 2]
+  // A step between two thicknesses belongs to the thicker wall; else the outline of the thinner one would cross itself.
+  const tip = (p: P2 | undefined): P2[] => (isWithin(wall, p) ? [onWall(wall, p)] : [])
+  return [
+    [start.left, h],
+    ...tip(start.leftNext),
+    ...(start.butt ? [] : [[0, 0] as P2]),
+    ...tip(start.rightNext),
+    [start.right, -h],
+    [length - end.right, -h],
+    ...tip(end.rightNext),
+    ...(end.butt ? [] : [[length, 0] as P2]),
+    ...tip(end.leftNext),
+    [length - end.left, h],
+  ]
+}
+
+/** The ground a wall stands on, among the others of its floor. */
+export const footprintOf = (walls: Wall[], wall: Wall): P2[] =>
+  planOf(wall, joint(walls, wall, true), joint(walls, wall, false)).map((p) => wallPoint(wall, ...p))
 
 /** The shape of an opening in the wall's face [distance along the wall, height above the ground]. */
 export interface Hole {
@@ -178,6 +252,7 @@ export function buildWall(context: FloorContext, walls: Wall[], wall: Wall, hole
   const [outerStart, outerEnd] = plinth
     ? [joint(walls, wall, true, PLINTH_DEPTH), joint(walls, wall, false, PLINTH_DEPTH)]
     : [start, end]
+  const cellar = plinth ? cellarHoles(context, wall) : []
   const levels = [...new Set(holes.flatMap((hole) => hole.outline.map((p) => Math.round(p[1] * 1e4) / 1e4)))].toSorted(
     (x, y) => x - y,
   )
@@ -190,15 +265,8 @@ export function buildWall(context: FloorContext, walls: Wall[], wall: Wall, hole
     return underside
   }
 
-  // The plan of the whole wall, to cap it piece by piece: [along, left].
-  const footprint: P2[] = [
-    [start.left, h],
-    ...(start.butt ? [] : [[0, 0] as P2]),
-    [start.right, -h],
-    [length - end.right, -h],
-    ...(end.butt ? [] : [[length, 0] as P2]),
-    [length - end.left, h],
-  ]
+  // To cap the wall piece by piece.
+  const footprint = planOf(wall, start, end)
 
   for (let i = 0; i < stops.length - 1; i++) {
     const [first, last] = [i === 0, i === stops.length - 2]
@@ -254,22 +322,16 @@ export function buildWall(context: FloorContext, walls: Wall[], wall: Wall, hole
         const [p0, p1] = [first ? outerStart[key] : from, last ? length - outerEnd[key] : to]
         const out = (s: number) => wallPoint(wall, s, side * (h + PLINTH_DEPTH))
         const stone = lib.get('stone')
-        b.face(
-          [
-            [...out(p0), BURIED],
-            [...out(p1), BURIED],
-            [...out(p1), elevation],
-            [...out(p0), elevation],
-          ],
-          [
-            [p0 * -side, BURIED],
-            [p1 * -side, BURIED],
-            [p1 * -side, elevation],
-            [p0 * -side, elevation],
-          ],
-          stone,
-          [...toward, 0],
-        )
+        let pieces = [rect(p0, BURIED, p1, elevation)]
+        for (const { outline } of cellar) pieces = subtractEach(pieces, edges(outline))
+        for (const piece of pieces) {
+          b.face(
+            piece.map((p) => [...out(p[0]), p[1]]),
+            piece.map((p) => [p[0] * -side, p[1]]),
+            stone,
+            [...toward, 0],
+          )
+        }
         const ledge = [out(p0), out(p1), face(hi), face(lo)]
         b.level(ledge, elevation, stone)
       }
@@ -312,13 +374,35 @@ export function buildWall(context: FloorContext, walls: Wall[], wall: Wall, hole
     }
   }
 
-  for (const [here, atStart] of [
-    [start, true],
-    [end, false],
+  for (const [here, outer, atStart] of [
+    [start, outerStart, true],
+    [end, outerEnd, false],
   ] as const) {
     if (here.butt) continue
     const inwards = atStart ? 0.01 : length - 0.01
     const top = wallTop(context, wall, inwards)
+    const at = (s: number, t: number) => wallPoint(wall, atStart ? s : length - s, t)
+    const outwards: P2 = atStart ? [-dx, -dy] : [dx, dy]
+    const [left, right] = [at(here.left, h), at(here.right, -h)]
+    // Where its face ends before the next wall's.
+    for (const [corner, tip, out, outTip, side] of [
+      [left, here.leftTip, at(outer.left, h + PLINTH_DEPTH), outer.leftTip, 1],
+      [right, here.rightTip, at(outer.right, -h - PLINTH_DEPTH), outer.rightTip, -1],
+    ] as const) {
+      // To the side one sees the face from: with a thicker wall behind the corner that is back along this one.
+      const away = (from: P2, to: P2): P2 => {
+        const by = side * (atStart ? 1 : -1)
+        return [by * (to[1] - from[1]), by * (from[0] - to[0])]
+      }
+      if (tip) {
+        const low = bottomAt(inwards)
+        const material = sideMaterial(context, wall, inwards, side)
+        b.strip(corner, tip, low, (r) => Math.max(low, topHeight(top, r)), material, away(corner, tip))
+      }
+      if (!plinth || !(tip || outTip) || roomBeside(floor, wall, inwards, side)) continue
+      if (outTip) b.strip(out, outTip, BURIED, elevation, lib.get('stone'), away(out, outTip))
+      b.level([out, ...(outTip ? [outTip] : []), ...(tip ? [tip] : []), corner], elevation, lib.get('stone'))
+    }
     const node = atStart ? wall.from : wall.to
     const height = topHeight(top, node)
     const open =
@@ -330,18 +414,35 @@ export function buildWall(context: FloorContext, walls: Wall[], wall: Wall, hole
     if (!open) continue
     const beyond = roomAt(floor, wallPoint(wall, atStart ? -PROBE : length + PROBE))
     const material = lib.get(beyond?.walls ?? (wall.exterior ? facade(wall) : CEILING))
-    const at = (s: number, t: number) => wallPoint(wall, atStart ? s : length - s, t)
-    const corners = [at(here.left, h), at(0, 0), at(here.right, -h)]
+    const corners = [
+      isWithin(wall, here.leftNext) ? here.leftNext : left,
+      at(0, 0),
+      isWithin(wall, here.rightNext) ? here.rightNext : right,
+    ]
     const low = bottomAt(inwards) - (here.neighbours.length === 0 && plinth ? elevation - BURIED : 0)
     for (const [p, q] of [
       [corners[0]!, corners[1]!],
       [corners[1]!, corners[2]!],
     ] as const) {
-      b.strip(p, q, low, (r) => Math.max(low, topHeight(top, r)), material, atStart ? [-dx, -dy] : [dx, dy])
+      b.strip(p, q, low, (r) => Math.max(low, topHeight(top, r)), material, outwards)
     }
   }
 
   for (const hole of holes) reveals(b, context, wall, hole)
+  for (const { outline, left, right } of cellar) {
+    for (const [side, behind] of [
+      [1, left],
+      [-1, -right],
+    ] as const) {
+      const [x0, , x1] = bounds(outline)
+      const out = h + PLINTH_DEPTH
+      if (behind > out - 1e-3 || roomBeside(floor, wall, (x0 + x1) / 2, side)) continue
+      const at = (s: number, depth: number) => wallPoint(wall, s, side * (out - depth))
+      outline.forEach((p, i) => {
+        lining(b, wall, [p, outline[(i + 1) % outline.length]!], [0, out - behind], at, lib.get('stone'))
+      })
+    }
+  }
   return b.group(wall.id, 'wall')
 }
 
@@ -379,12 +480,67 @@ function lowerRoof(
   )
 }
 
+/**
+ * The openings of the outer walls right under this one, in its own measures: the base of the house stands before them.
+ * `left` and `right`: how far that wall reaches to both sides of this one's centre line.
+ */
+function cellarHoles(context: FloorContext, wall: Wall): { outline: P2[]; left: number; right: number }[] {
+  const { below, index } = context
+  if (!below) return []
+  const [dx, dy] = wallDirection(wall)
+  const length = wallLength(wall)
+  return below.walls.flatMap((under) => {
+    const [ox, oy] = wallDirection(under)
+    const [, across] = onWall(wall, under.from)
+    const half = under.thickness / 2
+    const apart = Math.abs(across) > half + wall.thickness / 2 || Math.abs(dx * oy - dy * ox) > 0.02
+    if (apart || !under.exterior || !under.openings.length) return []
+    return wallHoles(floorContext(context, index - 1), under).flatMap((hole) => {
+      const along = hole.outline.map((p): P2 => [onWall(wall, wallPoint(under, p[0]))[0], p[1]])
+      const outline = clipAll(counterClockwise(along), edges(rect(0, BURIED, length, context.elevation)))
+      return outline.length ? [{ outline, left: across + half, right: across - half }] : []
+    })
+  })
+}
+
+/** A side of a hole in a wall, along the edge from `p` to `q` and from one depth to another; `at`: where that is. */
+function lining(
+  b: Builder,
+  wall: Wall,
+  [p, q]: [P2, P2],
+  [from, to]: P2,
+  at: (s: number, depth: number) => P2,
+  material: THREE.Material,
+): void {
+  const l = Math.hypot(q[0] - p[0], q[1] - p[1])
+  // Into the opening: left of a counter-clockwise edge.
+  const [nx, nz] = [(p[1] - q[1]) / l, (q[0] - p[0]) / l]
+  const [dx, dy] = wallDirection(wall)
+  b.face(
+    [
+      [...at(p[0], from), p[1]],
+      [...at(q[0], from), q[1]],
+      [...at(q[0], to), q[1]],
+      [...at(p[0], to), p[1]],
+    ],
+    [
+      [from, 0],
+      [from, l],
+      [to, l],
+      [to, 0],
+    ],
+    material,
+    [dx * nx, dy * nx, nz],
+  )
+}
+
 /** The wall's thickness around an opening, up to its frame on both sides. */
 function reveals(b: Builder, context: FloorContext, wall: Wall, { opening, outline }: Hole): void {
   const { cut, floor } = context
   const h = wall.thickness / 2
   const outer = outerSide(floor, wall, opening.at)
-  const [near, far] = frameDepth(wall, opening)
+  const [front, far] = frameDepth(wall, opening)
+  const near = opening.type === 'window' || opening.type === 'glassdoor' ? front + SASH : front
   const visible = cut === undefined ? outline : clip(outline, (p) => cut - p[1])
   const length = wallLength(wall)
   visible.forEach((p, i) => {
@@ -392,32 +548,13 @@ function reveals(b: Builder, context: FloorContext, wall: Wall, { opening, outli
     if (cut !== undefined && Math.min(p[1], q[1]) > cut - 1e-6) return
     // At the floor the rooms' floors meet, or there is a threshold.
     if (Math.max(p[1], q[1]) < context.elevation + 0.01) return
-    const l = Math.hypot(q[0] - p[0], q[1] - p[1])
-    // Into the opening: left of a counter-clockwise edge.
-    const [nx, nz] = [(p[1] - q[1]) / l, (q[0] - p[0]) / l]
-    const [dx, dy] = wallDirection(wall)
     for (const [from, to, side] of [
       [0, near, outer],
       [far, wall.thickness, -outer],
     ] as const) {
       if (to - from < 1e-3) continue
       const at = (s: number, depth: number) => wallPoint(wall, Math.min(Math.max(s, 0), length), outer * (h - depth))
-      b.face(
-        [
-          [...at(p[0], from), p[1]],
-          [...at(q[0], from), q[1]],
-          [...at(q[0], to), q[1]],
-          [...at(p[0], to), p[1]],
-        ],
-        [
-          [from, 0],
-          [from, l],
-          [to, l],
-          [to, 0],
-        ],
-        sideMaterial(context, wall, opening.at, side),
-        [dx * nx, dy * nx, nz],
-      )
+      lining(b, wall, [p, q], [from, to], at, sideMaterial(context, wall, opening.at, side))
     }
   })
 }

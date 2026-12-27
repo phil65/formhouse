@@ -25,6 +25,15 @@ test('a target gets the view that shows it, else the one there is', () => {
   expect(viewOf({ focus: 'apple-tree' })).toBe('outside')
   expect(viewOf({ focus: 'apple-tree', eyes: 'sofa' })).toBe('ground')
   expect(viewOf({ focus: 'sofa', view: 'outside' })).toBe('outside')
+  // An outer wall is seen from outside, but not that of a cellar.
+  const [ground] = house.floors
+  const walls = ground!.walls.map((wall) => ({ ...wall, id: `c-${wall.id}`, openings: [] }))
+  const deep = {
+    ...house,
+    floors: [{ ...ground!, id: 'cellar', elevation: -2.3, height: 2.2, walls }, ...house.floors],
+  }
+  const seen = ['g-south', 'front-door', 'c-g-south'].map((focus) => resolve(deep, { focus }).view)
+  expect(seen).toEqual(['outside', 'outside', 'cellar'])
 })
 
 test('the camera stands where one asks for it, and far enough away', () => {
@@ -69,6 +78,25 @@ test('what is on its way is seen on the floor where it is', () => {
   expect(group.position.z).toBeCloseTo(-2)
   moves.carry(house, 'upper', () => group)
   expect(group.visible).toBe(false)
+  moves.dispose()
+})
+
+test('a way ends when its thing is taken out of the house, and takes its new size', () => {
+  const motion = withTrack(house, undefined, 'chair-1', [{ at: [2, 2] }, { at: [3.6, 2] }], 0)
+  const moves = new Moves(house, motion, [])
+  const width = () => {
+    const [lines] = moves.outlines
+    lines!.geometry.computeBoundingBox()
+    return lines!.geometry.boundingBox!.getSize(new THREE.Vector3()).x
+  }
+  const before = width()
+  expect(moves.follow(house)).toBe(true)
+  expect(width()).toBe(before)
+  const larger = house.objects.map((o) => (o.id === 'chair-1' ? { ...o, size: [2, 0.5, 0.9] as P3 } : o))
+  expect(moves.follow({ ...house, objects: larger })).toBe(true)
+  expect(width()).toBeCloseTo(2)
+  expect(moves.follow({ ...house, objects: house.objects.filter((o) => o.id !== 'chair-1') })).toBe(false)
+  expect(moves.follow({ ...house, floors: house.floors.slice(1) })).toBe(false)
   moves.dispose()
 })
 

@@ -6,11 +6,12 @@ import { MaterialLibrary } from '../src/build/materials'
 import { buildSeeThrough, buildStructure } from '../src/build/structure'
 import type { Materials } from '../src/build/types'
 import { shared } from '../src/build/shared'
+import { footprintOf } from '../src/build/walls'
 import { applyOps } from '../src/house/edit'
 import { blankFlat } from '../src/house/blank'
 import { testHouse } from './house'
 import { floorElevation } from '../src/house/plan'
-import type { House, Opening, P2, Roof, Wall } from '../src/house/schema'
+import type { House, Opening, P2, P3, Roof, Wall } from '../src/house/schema'
 import { CUT_HEIGHT } from '../src/house/schema'
 
 /** One plain material per surface, named after it. */
@@ -611,5 +612,239 @@ test('a storey without walls and rooms is built without a complaint, in a house 
     expect(said.mock.calls).toEqual([])
   } finally {
     said.mockRestore()
+  }
+})
+
+/** What a look from one point of the plan to another meets first of what is drawn, and where. */
+function look(root: THREE.Object3D, from: P3, to: P3) {
+  root.updateMatrixWorld(true)
+  const at = ([x, y, z]: P3) => new THREE.Vector3(x, z, -y)
+  const ray = new THREE.Raycaster(at(from), at(to).sub(at(from)).normalize())
+  const [hit] = ray.intersectObject(root)
+  if (!hit) return undefined
+  const material = ((hit.object as THREE.Mesh).material as THREE.Material).name
+  return { id: hit.object.parent!.name, material, at: [hit.point.x, -hit.point.z, hit.point.y] as P3 }
+}
+
+describe('walls close where their faces do not meet', () => {
+  test('of different thickness in one line', () => {
+    const made = box((h) => {
+      const [first, ...others] = h.floors[0]!.walls
+      const thick = { ...first!, to: [4, 0] as P2, thickness: 0.4, openings: [] }
+      h.floors[0]!.walls = [thick, { ...thick, id: 'thin', from: [4, 0], to: [8, 0], thickness: 0.15 }, ...others]
+    })
+    for (const view of ['outside', 'g']) {
+      const built = buildStructure(made, view, fakeMaterials())
+      const outer = look(built, [6, -2, 1.2], [4, -0.15, 1])!
+      expect(outer).toMatchObject({ id: 's', material: 'outside' })
+      expect(outer.at[0]).toBeCloseTo(4)
+      // In the room the step has its wallpaper, below it the base goes on.
+      expect(look(built, [6, 2, 1.2], [4, 0.15, 1])).toMatchObject({ id: 's', material: 'inside' })
+      const base = look(built, [6, -2, 0.3], [4, -0.15, 0.1])!
+      expect(base).toMatchObject({ id: 's', material: 'stone' })
+      expect(base.at[0]).toBeCloseTo(4)
+    }
+  })
+
+  const sides = (p: P2[]) => p.map((a, i) => [a, p[(i + 1) % p.length]!] as const)
+  const turned = (a: P2, b: P2, c: P2) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+  /** Whether an outline crosses itself. */
+  const crosses = (p: P2[]) =>
+    sides(p).some(([a, b], i) =>
+      sides(p).some(
+        ([c, d], k) =>
+          k > i + 1 && turned(a, b, c) * turned(a, b, d) < -1e-9 && turned(c, d, a) * turned(c, d, b) < -1e-9,
+      ),
+    )
+
+  test('of different thickness at a slight bend, and at every other one', () => {
+    for (const thin of [0.12, 0.15, 0.24]) {
+      for (let degrees = -160; degrees <= 160; degrees += 4) {
+        const angle = Math.PI + (degrees * Math.PI) / 180
+        const far: P2 = [Math.cos(angle) * 8, Math.sin(angle) * 8]
+        for (const back of [false, true]) {
+          const walls = [
+            { ...wall('thick', [0, 0], [8, 0]), thickness: 0.4 },
+            { ...wall('thin', back ? far : [0, 0], back ? [0, 0] : far), thickness: thin },
+          ]
+          for (const one of walls)
+            expect([thin, degrees, one.id, crosses(footprintOf(walls, one))]).toEqual([thin, degrees, one.id, false])
+        }
+      }
+    }
+    const bent = box((h) => {
+      const thick = { ...wall('thick', [0, 0], [8, 0]), thickness: 0.4 }
+      h.floors[0]!.walls = [thick, { ...wall('thin', [0, 0], [-8, 0.7]), thickness: 0.15 }]
+      h.floors[0]!.rooms[0]!.outline = [
+        [0, 0],
+        [8, 0],
+        [8, 6],
+        [-8, 6],
+        [-8, 0.7],
+      ]
+    })
+    // Along the thin wall one sees the end of the thick one, and the stone below it.
+    for (const [z, material] of [
+      [1, 'outside'],
+      [0.05, 'stone'],
+    ] as const) {
+      const hit = look(outside(bent), [-2, -0.17, z], [1, -0.17, z])!
+      expect([z, hit.material]).toEqual([z, material])
+      expect(hit.at[0]).toBeGreaterThan(0.3)
+      expect(hit.at[0]).toBeLessThan(0.5)
+    }
+  })
+
+  test('the base is closed where only it is cut short at a corner', () => {
+    for (let degrees = 48; degrees < 57; degrees++) {
+      const angle = (degrees * Math.PI) / 180
+      const end: P2 = [Math.cos(angle) * 8, Math.sin(angle) * 8]
+      const built = outside(
+        box((h) => {
+          h.floors[0]!.walls = [
+            { ...wall('a', [0, 0], [8, 0]), thickness: 0.4 },
+            { ...wall('b', [8, 0], end), thickness: 0.3 },
+            { ...wall('c', end, [0, 0]), thickness: 0.3 },
+          ]
+          h.floors[0]!.rooms[0]!.outline = [[0, 0], [8, 0], end]
+        }),
+      )
+      // Past the tip from both sides: nowhere one looks in between the two walls.
+      for (let turn = -1.2; turn <= 1.2; turn += 0.01) {
+        const way = angle / 2 + Math.PI + turn
+        const hit = look(built, [Math.cos(way) * 3, Math.sin(way) * 3, 0.05], [0, 0, 0.05])!
+        expect([degrees, turn, hit.material]).toEqual([degrees, turn, 'stone'])
+        expect(Math.hypot(hit.at[0], hit.at[1])).toBeGreaterThan(0.15)
+      }
+    }
+  })
+
+  test('at a sharp corner', () => {
+    const outline: P2[] = [
+      [0, 0],
+      [8, 0],
+      [8, 8],
+    ]
+    const made = box((h) => {
+      h.floors[0]!.walls = outline.map((p, i) => wall(`w${i}`, p, outline[(i + 1) % 3]!))
+      h.floors[0]!.rooms[0]!.outline = outline
+    })
+    const built = outside(made)
+    const angle = Math.PI / 8
+    const tip = (far: number, z: number): P3 => [-Math.cos(angle) * far, -Math.sin(angle) * far, z]
+    for (const [z, material] of [
+      [1.4, 'outside'],
+      [0.05, 'stone'],
+    ] as const) {
+      const hit = look(built, tip(3, z), tip(0, z))!
+      expect(hit.material).toBe(material)
+      expect(Math.hypot(...(hit.at.slice(0, 2) as P2))).toBeGreaterThan(0.3)
+    }
+    // Cut open, the tip has its cap, too.
+    const above = tip(0.32, 5)
+    const cut = buildStructure(made, 'g', fakeMaterials())
+    expect(look(cut, above, [above[0], above[1], 0])!.at[2]).toBeCloseTo(0.15 + CUT_HEIGHT)
+  })
+})
+
+describe('storeys half in the ground', () => {
+  /** The box with another storey under it that reaches up to 65 cm above the garden, its windows in the base. */
+  const souterrain = (thickness = 0.3) =>
+    box((h) => {
+      const [ground] = h.floors
+      ground!.elevation = 0.9
+      const walls = ground!.walls.map((one) => ({
+        ...one,
+        id: `c-${one.id}`,
+        thickness,
+        openings: [opening(`c-${one.id}-win`, 4, { width: 1, height: 0.5, sill: 1.65 })],
+      }))
+      h.floors.unshift({ ...ground!, id: 'low', elevation: -1.6, height: 2.25, walls })
+      h.floors[0]!.rooms = ground!.rooms.map((room) => ({ ...room, id: 'store', floor: 'concrete' }))
+    })
+
+  test('their windows are seen in the base of the house', () => {
+    for (const thickness of [0.2, 0.3, 0.4]) {
+      const built = outside(souterrain(thickness))
+      // Straight at a pane, 30 cm above the garden, from the south and the north.
+      expect(look(built, [3.8, -5, 0.3], [3.8, 0, 0.3])).toMatchObject({ id: 'c-s-win', material: 'glass' })
+      expect(look(built, [3.8, 11, 0.3], [3.8, 6, 0.3])).toMatchObject({ id: 'c-n-win', material: 'glass' })
+      // A thicker wall stands before the base.
+      if (thickness === 0.4) continue
+      expect(look(built, [2, -5, 0.3], [2, 0, 0.3])).toMatchObject({ id: 's', material: 'stone' })
+      // Between the base and the wall behind it the hole has sides.
+      const y = -thickness / 2 - 0.005
+      const side = look(built, [3.9, y, 0.4], [5, y, 0.4])!
+      expect(side).toMatchObject({ id: 's', material: 'stone' })
+      expect(side.at[0]).toBeCloseTo(4.5)
+    }
+  })
+
+  test('nothing of the garden goes through their rooms', () => {
+    const made = souterrain()
+    const under: P2[] = [
+      [2, -3],
+      [4, -3],
+      [4, 3],
+      [2, 3],
+    ]
+    made.scene.zones = [{ id: 'path', name: 'Path', outline: under, surface: 'gravel' }]
+    // Nor its sides, a terrace before a window or the snow beside a path.
+    const terrace: P2[] = [
+      [2, -3],
+      [6, -3],
+      [6, 0],
+      [2, 0],
+    ]
+    for (const [outline, elevation] of [
+      [under, undefined],
+      [terrace, undefined],
+      [terrace, 0.45],
+    ] as const) {
+      const winter = structuredClone(made)
+      winter.scene.season = 'winter'
+      winter.scene.zones = [
+        { id: 'path', name: 'Path', outline: [...outline], surface: 'gravel', ...(elevation && { elevation }) },
+      ]
+      const all = triangles(part(outside(winter), 'path')).flatMap((t) => t.corners)
+      expect(all.length).toBeGreaterThan(0)
+      expect(Math.max(...all.map((c) => c.y))).toBeLessThan(-0.13)
+    }
+    const down = (house: House, [x, y]: P2) => look(outside(house), [x, y, 0.5], [x, y, 0])!.material
+    expect(down(made, [6, 3])).toBe('concrete')
+    expect(down(made, [3, 2])).toBe('concrete')
+    // Not in the depth of a window either.
+    const ground = triangles(part(outside(made), 'path')).filter((t) => t.normal.z > 0.9)
+    expect(Math.max(...ground.flatMap((t) => t.corners.map((c) => c.y)))).toBeCloseTo(-0.15)
+    // Outside everything is as it was.
+    for (const [x, y] of [
+      [-0.2, 3],
+      [8.2, 3],
+      [6, -0.2],
+      [6, 6.2],
+      [90, 90],
+    ] as P2[])
+      expect(look(buildStructure(made, 'g', fakeMaterials()), [x, y, 5], [x, y, 0])!.material).toBe('grass')
+    // Where nothing stands on such a room the lawn stays on it, and over a cellar that is wholly in the ground.
+    const lid = structuredClone(made)
+    lid.floors[1]!.rooms[0]!.outline = lid.floors[1]!.rooms[0]!.outline.map(([x, y]) => [Math.min(x, 5), y])
+    expect(down(lid, [6, 3])).toBe('grass')
+    const deep = structuredClone(made)
+    deep.floors[0]!.height = 1.5
+    expect(down(deep, [6, 3])).toBe('grass')
+  })
+})
+
+test('the wall goes up to the frames of its windows and glass doors', () => {
+  for (const type of ['window', 'glassdoor'] as const) {
+    const sill = type === 'window' ? 0.9 : 0
+    const built = outside(
+      box((h) => (h.floors[0]!.walls[0]!.openings = [opening('win', 3, { type, sill, height: 1.5 })])),
+    )
+    for (const depth of [0.09, 0.104, 0.11]) {
+      const from: P3 = [3.5985, depth - 0.15, 1.3]
+      const hit = look(built, from, [from[0] + 1, from[1], from[2]])!
+      expect(hit.at[0]).toBeCloseTo(3.6)
+    }
   }
 })

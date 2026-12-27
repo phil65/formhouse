@@ -1,10 +1,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- tool results have no fixed type */
-import { expect, test } from 'bun:test'
+import { expect, spyOn, test } from 'bun:test'
 import example from './house.json'
 import { runProgram } from '../src/agent/program'
 import { differences, newsFor, runTool, viewOfChanges } from '../src/agent/script'
 import type { Try } from '../src/agent/moves'
-import { NO_VIEW, type ViewTarget } from '../src/agent/tools'
+import { NO_VIEW, type ViewControl, type ViewTarget } from '../src/agent/tools'
 import { skylightArea } from '../src/build/roofs'
 import { CATALOG } from '../src/house/catalog'
 import { applyOps } from '../src/house/edit'
@@ -315,6 +315,98 @@ test('a roof has edges and a short text like everything else', async () => {
   const terrace = (await run('return house.text("terrace")')).text
   expect(terrace).toContain('0.45 m above the ground')
   expect(terrace).toContain('outline (0, 8) (6, 8) (6, 10) (3, 10) (3, 12) (0, 12)')
+})
+
+test('what is mostly under the ground is seen on its floor, not from the garden', async () => {
+  const house = structuredClone(original)
+  const cellar = (id: string, elevation: number) => ({
+    ...structuredClone(house.floors[0]!),
+    id,
+    elevation,
+    height: 2.2,
+    rooms: [],
+    walls: [
+      {
+        id: `${id}-wall`,
+        from: [0, 0] as [number, number],
+        to: [4, 0] as [number, number],
+        thickness: 0.3,
+        exterior: true,
+        openings: [{ id: `${id}-window`, type: 'window' as const, at: 2, width: 1, height: 0.4, sill: 1.7 }],
+      },
+    ],
+  })
+  house.floors.unshift(cellar('deep', -2.3))
+  expect(viewOfChanges(house, ['deep-wall'])).toEqual({ view: 'deep' })
+  expect(viewOfChanges(house, ['deep-window'])).toEqual({ view: 'deep', focus: 'deep-window' })
+  // Its window is above the ground, its wall for the greater part not.
+  house.floors[0] = cellar('half', -1.5)
+  expect(viewOfChanges(house, ['half-wall'])).toEqual({ view: 'half' })
+  expect(viewOfChanges(house, ['half-window'])).toMatchObject({ view: 'outside', focus: 'half-window' })
+  const taken: ViewTarget[] = []
+  const view: ViewControl = {
+    current: () => ({ view: 'outside' }),
+    selected: () => null,
+    show: () => {},
+    capture: (target) => (taken.push(target), Promise.resolve('')),
+  }
+  await runTool(new HouseStore({ original: house }), view, {}).handler({ code: 'look("half-wall")' })
+  expect(taken).toEqual([{ view: 'half', focus: 'half-wall' }])
+})
+
+test('another way of looking leads out of the plan', async () => {
+  let now: ViewTarget = { view: 'ground' }
+  const view: ViewControl = {
+    current: () => now,
+    selected: () => null,
+    // As HouseView does it.
+    show: ({ mode, ...rest }) => (now = { ...rest, ...(mode === 'plan' && { from: 'above' as const }) }),
+    capture: () => Promise.resolve(''),
+  }
+  const tool = runTool(new HouseStore({ original }), view, {})
+  const after = async (code: string) => (await tool.handler({ code }), now)
+  expect(await after('show({mode: "plan"})')).toEqual({ view: 'ground', from: 'above' })
+  expect(await after('show({lines: true})')).toEqual({ view: 'ground', from: 'above', lines: true })
+  expect(await after('show({lines: false, mode: "free"})')).toEqual({ view: 'ground', lines: false })
+  // A side they were looking from stays.
+  await after('show({from: "south"})')
+  expect(await after('show({mode: "dollhouse"})')).toMatchObject({ view: 'ground', from: 'south' })
+  expect(await after('show({mode: "plan"})')).toMatchObject({ view: 'ground', from: 'above' })
+})
+
+test('a view that fails does not make a change look undone', async () => {
+  const reported = spyOn(globalThis, 'reportError').mockImplementation(() => {})
+  try {
+    const store = new HouseStore({ original })
+    const broken = () => {
+      throw new Error('the view is gone')
+    }
+    const view = { current: () => ({}), selected: () => null, show: broken, capture: () => Promise.resolve('') }
+    const tool = runTool(store, view, { onMoves: broken })
+    const code = 'add("floorlamp", {id: "lamp", room: "living"}); move("lamp", [{}, {at: [2.5, 2.2]}])'
+    const [{ text }] = (await tool.handler({ code })) as any[]
+    expect(get(store, 'lamp')).toBeDefined()
+    expect(text).toStartWith('Done.')
+    expect(text).toContain('Their view could not be moved (the view is gone)')
+    expect(text).toContain('The way of lamp')
+    expect(text).not.toContain('The person now sees')
+    expect(reported).toHaveBeenCalledTimes(2)
+  } finally {
+    reported.mockRestore()
+  }
+})
+
+test('a view that is gone at once does not undo a change either', async () => {
+  const store = new HouseStore({ original })
+  const broken = () => {
+    throw new Error('the view is gone')
+  }
+  const view = { current: broken, selected: () => null, show: () => {}, capture: broken, sheet: broken }
+  const [{ text }] = (await runTool(store, view).handler({
+    code: 'add("floorlamp", {id: "lamp", room: "living"})',
+  })) as any[]
+  expect(text).toStartWith('Done.')
+  expect(get(store, 'lamp')).toBeDefined()
 })
 
 test('an exact spot in a room wins over a free one; a search reports only its end', async () => {

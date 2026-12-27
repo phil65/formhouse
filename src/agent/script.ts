@@ -22,6 +22,7 @@ import {
   wallDirection,
   wallLength,
   wallPoint,
+  wallView,
 } from '../house/plan.js'
 import { isOutlet, lineLength, withoutCable } from '../house/lines.js'
 import { lengthOf } from '../house/motion.js'
@@ -205,21 +206,14 @@ const LISTS = {
 
 // ---------------------------------------------------------------- what the person sees of a change
 
-/** Where something that was changed is seen; walls under the ground only on their floor. */
-function seenIn(house: House, found: Found): View {
-  if (found.kind !== 'wall') return viewOf(found)
-  const { floor } = found
-  return floorElevation(house, floor.id) + floor.height / 2 < 0 ? floor.id : viewOf(found)
-}
-
 /** Whether what was changed inside belongs to a building whose outer walls were, too: rooms, and things in these. */
 function isBuilding(house: House, found: Found[]): boolean {
   const floors = new Set(
-    found.flatMap((f) => (f.kind === 'wall' && seenIn(house, f) === 'outside' ? [f.floor.id] : [])),
+    found.flatMap((f) => (f.kind === 'wall' && viewOf(house, f) === 'outside' ? [f.floor.id] : [])),
   )
   const rooms = new Set(found.flatMap((f) => (f.kind === 'room' ? [f.id] : [])))
   return found.every((f) => {
-    if (seenIn(house, f) === 'outside') return true
+    if (viewOf(house, f) === 'outside') return true
     if (f.kind === 'object') return rooms.has(String(thing(house, f).room))
     return (f.kind === 'wall' || f.kind === 'room' || f.kind === 'opening') && floors.has(f.floor.id)
   })
@@ -229,12 +223,12 @@ function isBuilding(house: House, found: Found[]): boolean {
 export function viewOfChanges(house: House, ids: string[]): ViewTarget | undefined {
   const found = ids.map((id) => find(house, id)).filter((f) => f !== undefined && f.kind !== 'circuit') as Found[]
   if (!found.length) return undefined
-  const views = new Set<View>(found.map((f) => seenIn(house, f)))
+  const views = new Set<View>(found.map((f) => viewOf(house, f)))
   // In the walls nobody sees them otherwise.
   const inWalls = found.filter((f) => f.kind === 'line' || (f.kind === 'object' && isOutlet(f.item.type)))
   // Power for the whole house is on every floor: the one with most of it, where its cables begin.
   if ((views.size > 1 || found.length > 24) && inWalls.length * 2 >= found.length)
-    return { view: mostOften(inWalls.map(viewOf)), lines: true }
+    return { view: mostOften(inWalls.map((f) => viewOf(house, f))), lines: true }
   if (views.size > 1 && !isBuilding(house, found)) return undefined
   const view = views.size > 1 ? 'outside' : [...views][0]!
   if (found.every((f) => f.kind === 'underlay')) return { view, from: 'above', focus: found[0]!.id }
@@ -243,7 +237,7 @@ export function viewOfChanges(house: House, ids: string[]): ViewTarget | undefin
   // Of a new building its outside; what is in a wall or on a roof is seen with these.
   const all = new Set(found.map((f) => f.id))
   const shown = found.filter((f) => {
-    if (views.size > 1 && seenIn(house, f) !== 'outside') return false
+    if (views.size > 1 && viewOf(house, f) !== 'outside') return false
     return !(f.kind === 'opening' && all.has(f.wall.id)) && !(f.kind === 'roofItem' && all.has(f.roof.id))
   })
   if (shown.length > 24) return { view }
@@ -457,15 +451,15 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
             if (first.kind === 'line') result.lines ??= true
             // A room can also be meant as the part of the house one sees from the garden.
             const inside = first.kind === 'object' || first.kind === 'line'
-            if (inside || (first.kind === 'room' && result.view !== 'outside')) result.view = viewOf(first)
-            result.view ??= viewOf(first)
+            if (inside || (first.kind === 'room' && result.view !== 'outside')) result.view = viewOf(draft, first)
+            result.view ??= viewOf(draft, first)
           }
           if (first.kind === 'opening' && result.view === 'outside') result.from ??= outsideOf(first)
           if (first.kind === 'underlay') result.from ??= 'above'
         }
         if (wanted.alone === true) {
           if (first?.kind !== 'object') throw fail('alone: only an object can be shown alone')
-          return { focus: first.id, alone: true, view: viewOf(first) }
+          return { focus: first.id, alone: true, view: viewOf(draft, first) }
         }
         if (!result.view && !result.from && !result.focus && !result.eyes) return result
         if (!result.eyes) result.view ??= view.current().view ?? 'outside'
@@ -685,7 +679,10 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         }),
         show: Host.fn(([value]) => {
           const given = target(value)
-          shown = given.view || given.eyes ? given : { ...view.current(), ...given }
+          const { from, ...now } = view.current()
+          // A plan is seen from above: another way of looking leads out of that.
+          const side = given.mode && from === 'above' ? undefined : from
+          shown = given.view || given.eyes ? given : { ...now, ...(side && { from: side }), ...given }
         }),
       }))
       if (!active()) throw new Error('Nothing was done: the person has opened another house. Stop here.')
@@ -750,13 +747,18 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           const rest = designed.slice(most)
           if (rest.length) hints.add(`Not shown alone: ${rest.join(', ')}; look({focus: id, alone: true}) does it.`)
         }
-        const now = view.current()
+        const now = attempt(() => view.current()) ?? {}
         // They are looking there already: no need to move their view for a color.
         if (!shown && own && (moved.length || own.view !== (now.view ?? 'outside'))) shown = own
       }
       if (shown) {
-        view.show(shown)
-        lines.push(`The person now sees: ${describeTarget(shown)}`)
+        const target = shown
+        const trouble = failure(() => view.show(target))
+        lines.push(
+          trouble === undefined
+            ? `The person now sees: ${describeTarget(target)}`
+            : `Their view could not be moved (${trouble}); what was changed stays changed.`,
+        )
       }
       if (tries.length) {
         // The house may have changed after it, in the same program.
@@ -766,11 +768,11 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         const last = played.at(-1)
         if (last) {
           // Somebody watching a film sees it there.
-          if (!films.length) options.onMoves?.(played, wish())
+          const trouble = films.length ? undefined : failure(() => options.onMoves?.(played, wish()))
           const fits = !last.findings.some((one) => !one.tight)
           const name = last.motion.tracks.map((track) => track.id).join(', ')
           lines.push(
-            films.length
+            films.length || trouble !== undefined
               ? `The way of ${name} ${fits ? 'gets through' : 'gets stuck'}.`
               : `The person now sees the way of ${name}, and that it ${fits ? 'gets through' : 'gets stuck'}.`,
           )
@@ -791,7 +793,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
       for (const picture of pictures) {
         // The person may have opened another house in the meantime.
         if (!active()) break
-        const image = imageOf(await view.capture(picture).catch(() => ''))
+        const image = imageOf((await asked(() => view.capture(picture))) ?? '')
         if (!image) {
           content.push({ type: 'text', text: 'A picture could not be taken; go by the numbers.' })
           continue
@@ -804,7 +806,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
       }
       if (films.length) {
         // The stills first: taking them while it runs would make it stop.
-        const sheet = await view.sheet?.(films.at(-1)!.film).catch(() => undefined)
+        const sheet = await asked(() => view.sheet?.(films.at(-1)!.film))
         const image = sheet && imageOf(sheet.picture)
         if (image) {
           const dark = sheet.dark.length ? ` Nearly black: ${sheet.dark.join(', ')}.` : ''
@@ -815,7 +817,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           content.push(image)
         }
         // Meanwhile the house may have become another one.
-        if (active() && store.house === kept) options.onFilms?.(films, wish())
+        if (active() && store.house === kept) failure(() => options.onFilms?.(films, wish()))
       }
       return content
     },
@@ -865,6 +867,15 @@ function attempt<T>(work: () => T): T | undefined {
   }
 }
 
+/** The same of the person's view, which may be gone by now or fail at once. */
+async function asked<T>(work: () => T | Promise<T>): Promise<T | undefined> {
+  try {
+    return await work()
+  } catch {
+    return undefined
+  }
+}
+
 const shorten = (lines: string[]) =>
   (lines.length > 14 ? [...lines.slice(0, 12), `... and ${lines.length - 12} more`] : lines).map((line) => `- ${line}`)
 
@@ -875,6 +886,18 @@ function colorOnly(before: House, after: House, id: string): boolean {
   const looks = ['surface', 'accent', 'walls', 'name', 'note', 'shutters', ...(a.kind === 'room' ? ['floor'] : [])]
   const rest = (item: object) => JSON.stringify(Object.entries(item).filter(([key]) => !looks.includes(key)))
   return rest(a.item) === rest(b.item)
+}
+
+/** What goes wrong at the person's end once the house is changed: an error would tell the agent that nothing is. */
+function failure(work: () => void): string | undefined {
+  try {
+    work()
+    return undefined
+  } catch (error) {
+    // Not every server has it.
+    if (typeof reportError === 'function') reportError(error)
+    return error instanceof Error ? error.message : String(error)
+  }
 }
 
 // ---------------------------------------------------------------- where to look
@@ -892,12 +915,12 @@ function describeTarget({ view, from, focus, around, lines, underlay }: ViewTarg
 }
 
 /** The view that shows a thing best. */
-function viewOf(found: Found): View {
+function viewOf(house: House, found: Found): View {
   if (found.kind === 'line') return found.item.floor
   if (found.kind === 'object' || found.kind === 'underlay') return found.item.floor ?? 'outside'
   if (found.kind === 'room') return found.floor.id
-  if (found.kind === 'wall') return found.item.exterior ? 'outside' : found.floor.id
-  if (found.kind === 'opening') return found.wall.exterior ? 'outside' : found.floor.id
+  if (found.kind === 'wall') return wallView(house, found.floor, found.item)
+  if (found.kind === 'opening') return wallView(house, found.floor, found.wall, found.item)
   return 'outside'
 }
 

@@ -661,11 +661,16 @@ export class Cameras {
   refit(before: number, now = false): void {
     if (this.#walk || this.#descent) return
     const { camera, controls } = this
-    const target = controls.target.clone()
     const by = fitting(camera.aspect) / fitting(before)
-    const position = camera.position.clone().sub(target).multiplyScalar(by).add(target)
-    if (now) camera.position.copy(position)
-    else this.#moveTo({ position, target })
+    if (now) {
+      const poses = [{ position: camera.position, target: controls.target }]
+      // Else a camera on its way would arrive where the old shape wanted it.
+      if (this.#flight) poses.push(this.#flight.from, this.#flight.to)
+      for (const { position, target } of poses) position.sub(target).multiplyScalar(by).add(target)
+      return
+    }
+    const target = controls.target.clone()
+    this.#moveTo({ position: camera.position.clone().sub(target).multiplyScalar(by).add(target), target })
   }
 
   /** Moves the camera by one frame, before the picture is drawn; true while it goes on moving. */

@@ -1,29 +1,70 @@
 /** The garden: ground, paths and terraces. */
 import type * as THREE from 'three'
 import { stairOpenings } from '../house/place.js'
-import { floorElevation } from '../house/plan.js'
+import { bounds, floorElevation } from '../house/plan.js'
 import type { P2 } from '../house/schema.js'
 import type { Context } from './context.js'
-import { addAll, Builder, convexParts, counterClockwise, edges, rect, subtractEach } from './geometry.js'
+import { floorContext } from './context.js'
+import {
+  addAll,
+  Builder,
+  clipAll,
+  convexParts,
+  counterClockwise,
+  edges,
+  rect,
+  rectOutline,
+  subtractEach,
+} from './geometry.js'
+import { footprintOf } from './walls.js'
 
 /** How far the ground reaches beyond the plot. */
 const SURROUNDINGS = 90
 
-export function buildGround({ house, lib, winter }: Context): THREE.Group {
+/**
+ * What of the rooms and outer walls of storeys half in the ground is at this height: nothing of the garden goes
+ * through there. Where no storey and no roof is over a room, the ground stays on it like a lid.
+ */
+function sunken(context: Context, z: number): P2[][] {
+  const { house } = context
+  return house.floors.flatMap((floor, index) => {
+    const { elevation, ceiling, above } = floorContext(context, index)
+    if (elevation >= 0 || z <= elevation || z >= ceiling) return []
+    const lids = [
+      ...(above?.rooms ?? []).flatMap((room) => convexParts(room.outline)),
+      ...house.roofs.map((roof) => rectOutline(roof.rect)),
+    ]
+    const rooms = floor.rooms.filter((room) => !room.open).flatMap((room) => convexParts(room.outline))
+    return [
+      ...rooms.flatMap((part) => lids.map((lid) => clipAll(part, edges(lid)))).filter((part) => part.length),
+      ...floor.walls.filter((wall) => wall.exterior).flatMap((wall) => convexParts(footprintOf(floor.walls, wall))),
+    ]
+  })
+}
+
+export function buildGround(context: Context): THREE.Group {
+  const { house, lib, winter } = context
   const b = new Builder()
   const [w, s, e, n] = house.scene.plot
   const r = SURROUNDINGS
   // Down the stairs one looks into the cellar, not onto grass.
   const first = house.floors.findIndex((floor) => floorElevation(house, floor.id) >= 0)
   let parts = [rect(w - r, s - r, e + r, n + r)]
-  for (const hole of stairOpenings(house, first)) parts = subtractEach(parts, edges(hole))
+  const rooms = sunken(context, 0)
+  if (rooms.length) {
+    // In small pieces only around the house, not out to the horizon.
+    const near = rect(...bounds(rooms.flat()))
+    parts = [...subtractEach(parts, edges(near)), near]
+  }
+  for (const hole of [...rooms, ...stairOpenings(house, first)]) parts = subtractEach(parts, edges(hole))
   for (const part of parts) b.level(part, 0, lib.get(winter ? 'snow' : house.scene.ground))
   const group = b.group('ground', 'ground')
   for (const child of group.children) child.castShadow = false
   return group
 }
 
-export function buildZones({ house, lib, winter }: Context): THREE.Group[] {
+export function buildZones(context: Context): THREE.Group[] {
+  const { house, lib, winter } = context
   const first = house.floors.find((floor) => floorElevation(house, floor.id) > 0)
   const surface = first ? floorElevation(house, first.id) : Infinity
   return house.scene.zones.map((zone, i) => {
@@ -39,23 +80,47 @@ export function buildZones({ house, lib, winter }: Context): THREE.Group[] {
         for (const part of convexParts(room.outline)) parts = subtractEach(parts, edges(part))
       }
     }
+    const holes = sunken(context, z)
+    for (const hole of holes) parts = subtractEach(parts, edges(hole))
     for (const part of parts) b.level(part, z, material)
     outline.forEach((p, k) => {
       const q = outline[(k + 1) % outline.length]!
-      b.strip(p, q, -0.05, z, material, [q[1] - p[1], p[0] - q[0]])
+      for (const [from, to] of besides(p, q, [-0.01, 0.01], holes))
+        b.strip(from, to, -0.05, z, material, [q[1] - p[1], p[0] - q[0]])
     })
     const group = b.group(zone.id, 'zone')
-    if (winter && z < 0.05) addAll(group, drifts(outline, z, lib.get('snow')))
+    if (winter && z < 0.05) addAll(group, drifts(outline, z, lib.get('snow'), holes))
     if (z < 0.05) for (const child of group.children) child.castShadow = false
     return group
   })
 }
 
-/** Snow shovelled to the edges of a path. */
-function drifts(outline: P2[], z: number, snow: THREE.Material): THREE.Mesh[] {
+/** What is left of an edge where none of the holes is beside it, from so far to so far to its right. */
+function besides(p: P2, q: P2, [near, far]: [number, number], holes: P2[][]): [P2, P2][] {
+  const l = Math.hypot(q[0] - p[0], q[1] - p[1])
+  if (!holes.length || l < 1e-6) return [[p, q]]
+  const [dx, dy] = [(q[0] - p[0]) / l, (q[1] - p[1]) / l]
+  const at = (s: number, out = 0): P2 => [p[0] + dx * s + dy * out, p[1] + dy * s - dx * out]
+  let left: [number, number][] = [[0, l]]
+  for (const hole of holes) {
+    const there = clipAll([at(0, near), at(l, near), at(l, far), at(0, far)], edges(hole))
+    if (there.length < 3) continue
+    const along = there.map(([x, y]) => (x - p[0]) * dx + (y - p[1]) * dy)
+    const [from, to] = [Math.min(...along), Math.max(...along)]
+    left = left.flatMap(([a, b]): [number, number][] => [
+      [a, Math.min(b, from)],
+      [Math.max(a, to), b],
+    ])
+    left = left.filter(([a, b]) => b - a > 0.01)
+  }
+  return left.map(([a, b]) => [at(a), at(b)])
+}
+
+/** Snow shovelled to the edges of a path; not into rooms that are half in the ground. */
+function drifts(outline: P2[], z: number, snow: THREE.Material, holes: P2[][]): THREE.Mesh[] {
   const b = new Builder()
-  outline.forEach((p, i) => {
-    const q = outline[(i + 1) % outline.length]!
+  const pieces = outline.flatMap((p, i) => besides(p, outline[(i + 1) % outline.length]!, [-0.05, 0.6], holes))
+  pieces.forEach(([p, q]) => {
     const l = Math.hypot(q[0] - p[0], q[1] - p[1])
     if (l < 0.3) return
     const n: P2 = [(q[1] - p[1]) / l, (p[0] - q[0]) / l]

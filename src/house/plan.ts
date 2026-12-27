@@ -1,4 +1,4 @@
-import type { Floor, House, Opening, P2, Rect, Room, Side, Wall } from './schema.js'
+import type { Floor, House, Opening, P2, Rect, Room, Side, View, Wall } from './schema.js'
 import { PLINTH, SLAB } from './schema.js'
 
 /** Height of a floor's surface above the ground. */
@@ -27,6 +27,12 @@ export function inOrder(house: House): House {
     return same ? floor : { ...floor, elevation: Math.round(heights[i]! * 1e4) / 1e4 }
   })
   return { ...house, floors }
+}
+
+/** Where a wall or an opening in it is seen: an outer one from outside, unless most of it is under the ground. */
+export function wallView(house: House, floor: Floor, wall: Wall, opening?: Opening): View {
+  const middle = opening ? opening.sill + opening.height / 2 : floor.height / 2
+  return wall.exterior && floorElevation(house, floor.id) + middle > 0 ? 'outside' : floor.id
 }
 
 export function wallLength(wall: Wall): number {

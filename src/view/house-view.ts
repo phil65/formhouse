@@ -113,6 +113,7 @@ export class HouseView implements ViewControl {
 
   /** Shows a (changed) house; only the parts that differ are built again. */
   setHouse(house: House): void {
+    if (this.#gone) return
     this.stage.build(house)
     const { view } = this.#cameras.current
     if (view !== 'outside' && !house.floors.some((f) => f.id === view)) return this.show({ view: 'outside' })
@@ -122,6 +123,7 @@ export class HouseView implements ViewControl {
 
   /** What is in the files the house names (`readFiles`): all of them, or those that have changed. */
   setFiles(files: Files): void {
+    if (this.#gone) return
     this.stage.setFiles(files)
   }
 
@@ -145,6 +147,7 @@ export class HouseView implements ViewControl {
    * that corner. `from` is a side, a corner or "above".
    */
   show(target: ViewTarget): void {
+    if (this.#gone) return
     this.projector.stop()
     this.stage.seeThrough = target.lines ?? false
     this.#cameras.show(target)
@@ -162,17 +165,20 @@ export class HouseView implements ViewControl {
    * inside then, since whoever asks for a plan in words means one of a floor.
    */
   setMode(mode: Mode): void {
+    if (this.#gone) return
     this.projector.stop()
     this.#cameras.setMode(mode)
   }
 
   /** The dollhouse by a quarter: 1 to the left, -1 to the right. */
   turn(by: 1 | -1): void {
+    if (this.#gone) return
     this.#cameras.turn(by)
   }
 
   /** Ends the walk: as one looked before it, at the floor one has come to. The Escape key does it, too. */
   leave(): void {
+    if (this.#gone) return
     this.#cameras.leave()
   }
 
@@ -182,13 +188,14 @@ export class HouseView implements ViewControl {
   }
 
   set placing(on: boolean) {
+    if (this.#gone) return
     if (on) this.projector.stop()
     this.#cameras.placing = on
   }
 
   /** For a figure that is pulled out of a button of the page: shows where it would stand; false: nobody can stand there. */
   aim(at: Point | null): boolean {
-    if (!this.placing) return false
+    if (this.#gone || !this.placing) return false
     const stands = this.#cameras.aim(at)
     this.stage.renderer.domElement.style.cursor = at && !stands ? 'not-allowed' : 'crosshair'
     return stands
@@ -196,6 +203,7 @@ export class HouseView implements ViewControl {
 
   /** Sets the figure down at this point of the window and walks from there. */
   drop(at: Point): void {
+    if (this.#gone) return
     this.#cameras.drop(at)
   }
 
@@ -208,19 +216,21 @@ export class HouseView implements ViewControl {
   async capture(target: ViewTarget): Promise<string> {
     // A photo or pattern that was used just now is still loading.
     await this.stage.materials.loaded()
-    if (this.#frame < 0) return ''
+    if (this.#gone) return ''
     const picture = this.stage.capture(target, this.#cameras.eyes)
     this.#render()
     return picture
   }
 
-  /** What the person sees, in words for the agent. */
+  /** What the person sees, in words for the agent; empty when the view is gone. */
   sees(): string {
+    if (this.#gone) return ''
     return sees(this.stage, this.#cameras.eyes)
   }
 
   /** Plays a way through the house once and stays at its end; null: everything is where the house has it. */
   play(motion: Motion | null, findings: Finding[] = []): void {
+    if (this.#gone) return
     this.projector.stop()
     this.stage.play(motion, findings)
     this.#began = motion && performance.now()
@@ -229,6 +239,7 @@ export class HouseView implements ViewControl {
 
   /** Plays a film of the house once; a touch ends it. Then everything is there again as it was. */
   playFilm(film: Film): void {
+    if (this.#gone) return
     this.projector.stop()
     this.#cameras.settle()
     const { seconds } = this.projector.load(film)
@@ -287,6 +298,11 @@ export class HouseView implements ViewControl {
     this.onPick?.(id, id === null ? undefined : floorOf(this.stage.house, id))
   }
 
+  /** Disposed: an app may still have it in hand, or an agent that works on. */
+  get #gone(): boolean {
+    return this.#frame < 0
+  }
+
   #look(): void {
     const { house } = this.stage
     this.stage.show(this.#cameras.look)
@@ -306,7 +322,9 @@ export class HouseView implements ViewControl {
     }
     const { stage } = this
     const moves = this.#cameras.tick(now, seconds)
-    if (this.#began !== null && stage.playing) {
+    // The stage lets go of a way whose thing is no longer in the house.
+    if (!stage.playing) this.#began = null
+    else if (this.#began !== null) {
       const time = Math.max(0, now - this.#began) / 1000
       const length = lengthOf(stage.playing)
       stage.moveOn(Math.min(time, length))

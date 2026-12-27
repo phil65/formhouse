@@ -31,6 +31,16 @@ All notable changes to **formhouse** are documented in this file.
   more than 12 options always offers its own value.
 - `differences` and `newsFor` tell that the house has another name, became a flat, or a house again.
 - `systemPrompt` and `describeHouse` work for a flat without walls.
+- Walls close where one goes on thinner in the same line and at sharp corners: there was a slit from the floor to the roof.
+  Beside the frames of windows and glass doors there is no gap any more either.
+- Windows and doors of a cellar are seen in the base of the house, and the garden no longer goes through rooms that are half
+  in the ground.
+- A look at an outer wall or window that is mostly under the ground shows its floor, not the lawn over it.
+- `show({mode: "free"})` and `"dollhouse"` lead out of the plan again.
+- `HouseView` does nothing any more once it is disposed, and a view, `onMoves` or `onFilms` that fails no longer makes a
+  change of the agent look undone.
+- `HouseView` lets go of a way when its thing is taken out of the house, and a camera on its way arrives in the right place
+  when the view changes its size.
 
 ## [0.3.0] - 2026-12-27
 
