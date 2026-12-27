@@ -3,7 +3,7 @@ import { describeHouse } from '../src/agent/text'
 import { GERMAN } from '../src/de'
 import { blankFlat } from '../src/house/blank'
 import { planSheet } from '../src/house/floorplan'
-import { roomArea } from '../src/house/place'
+import { middleOf, roomArea } from '../src/house/place'
 import { area, clearArea, clearOutline, clearSize } from '../src/house/plan'
 import type { House, P2 } from '../src/house/schema'
 import { testHouse } from './house'
@@ -64,6 +64,47 @@ test('a floor plan fits on a sheet, with rooms, measures and scale', () => {
   }
   expect(planSheet(house, house.floors[0]!, 'x', GERMAN)!.svg).toContain('4,79 × 7,7')
   expect(planSheet(house, { ...house.floors[0]!, walls: [], rooms: [] }, 'x')).toBeNull()
+})
+
+test('the middle of a room around another one is in it, and so is its name on the plan', () => {
+  const hall: P2[] = [
+    [0, 0],
+    [8, 0],
+    [8, 2],
+    [2, 2],
+    [2, 8],
+    [0, 8],
+  ]
+  const living: P2[] = [
+    [2, 2],
+    [8, 2],
+    [8, 8],
+    [2, 8],
+  ]
+  const rooms = Object.entries({ hall, living }).map(([id, outline]) => ({
+    id,
+    name: id,
+    outline,
+    floor: 'parquet',
+    walls: '#ffffff',
+  }))
+  const wall = (from: P2, to: P2) => ({ id: `${from}`, from, to, thickness: 0.2, exterior: true, openings: [] })
+  const floor = { id: 'f', name: 'F', height: 2.5, walls: [wall([0, 0], [8, 0]), wall([8, 8], [0, 8])], rooms }
+  const flat: House = { ...house, floors: [floor], roofs: [], objects: [] }
+  const middles = rooms.map(({ id }) => middleOf(flat, id)!)
+  expect(middles).toEqual([
+    [4, 1],
+    [5, 5],
+  ])
+  const { svg, scale } = planSheet(flat, floor, 'x')!
+  const at = (text: string) => {
+    const [, x, y] = svg.match(new RegExp(`<text x="([\\d.]+)" y="([\\d.]+)"[^>]*>${text}<`))!
+    return [Number(x), Number(y)] as P2
+  }
+  // The measure below the plan is written at its middle.
+  const [middle] = at('8.20 m')
+  expect(((at('hall')[0] - middle) * scale) / 1000 + 4).toBeCloseTo(4, 1)
+  expect(((at('living')[1] - at('hall')[1]) * scale) / 1000).toBeCloseTo(-4, 0)
 })
 
 test('the plan of the upper floor has the stairs, and the landing is measured without them', () => {
