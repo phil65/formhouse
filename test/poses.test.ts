@@ -81,6 +81,25 @@ test('what is on its way is seen on the floor where it is', () => {
   moves.dispose()
 })
 
+test('a way ends when its thing is taken out of the house, and takes its new size', () => {
+  const motion = withTrack(house, undefined, 'chair-1', [{ at: [2, 2] }, { at: [3.6, 2] }], 0)
+  const moves = new Moves(house, motion, [])
+  const width = () => {
+    const [lines] = moves.outlines
+    lines!.geometry.computeBoundingBox()
+    return lines!.geometry.boundingBox!.getSize(new THREE.Vector3()).x
+  }
+  const before = width()
+  expect(moves.follow(house)).toBe(true)
+  expect(width()).toBe(before)
+  const larger = house.objects.map((o) => (o.id === 'chair-1' ? { ...o, size: [2, 0.5, 0.9] as P3 } : o))
+  expect(moves.follow({ ...house, objects: larger })).toBe(true)
+  expect(width()).toBeCloseTo(2)
+  expect(moves.follow({ ...house, objects: house.objects.filter((o) => o.id !== 'chair-1') })).toBe(false)
+  expect(moves.follow({ ...house, floors: house.floors.slice(1) })).toBe(false)
+  moves.dispose()
+})
+
 test('a thing is put on its floor, on the terrace or under the ceiling', () => {
   const placed = (id: string, more: object = {}) => {
     const group = new THREE.Group()

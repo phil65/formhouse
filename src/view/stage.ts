@@ -15,7 +15,7 @@ import { buildingTop } from '../house/building.js'
 import { CATALOG } from '../house/catalog.js'
 import type { Files } from '../house/files.js'
 import { isOutlet, onFloor, spotOn } from '../house/lines.js'
-import { awayIn, type Finding, floorsOf, type Motion } from '../house/motion.js'
+import { awayIn, type Finding, type Motion } from '../house/motion.js'
 import { stairOpenings } from '../house/place.js'
 import { floorElevation } from '../house/plan.js'
 import type { House, HouseObject, LineType, P3, Scene, View } from '../house/schema.js'
@@ -180,9 +180,8 @@ export class Stage {
   build(house: House): void {
     this.onDiscard()
     this.#house = house
-    // The floor something was carried on is gone (undone).
-    const motion = this.#moves?.motion
-    if (motion && !floorsOf(motion).every((id) => house.floors.some((f) => f.id === id))) this.#dropMoves()
+    // What was carried, or the floor it was carried on, is gone (undone).
+    if (this.#moves?.follow(house) === false) this.#dropMoves()
     this.materials.setHouse(house)
     const { floors, roofs, scene } = house
     const { revision } = this.materials

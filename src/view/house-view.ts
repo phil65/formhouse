@@ -208,7 +208,9 @@ export class HouseView implements ViewControl {
     if (this.#flight && !fly(this.#flight, now, this.camera, this.controls.target)) this.#flight = null
     this.controls.update()
     const { stage } = this
-    if (this.#began !== null && stage.playing) {
+    // The stage lets go of a way whose thing is no longer in the house.
+    if (!stage.playing) this.#began = null
+    else if (this.#began !== null) {
       const time = Math.max(0, now - this.#began) / 1000
       const length = lengthOf(stage.playing)
       stage.moveOn(Math.min(time, length))

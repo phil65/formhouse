@@ -102,8 +102,17 @@ export class Trail extends THREE.Group {
   }
 }
 
+type Boxes = { min: number[]; max: number[] }[]
+
 /** Where a box of a thing's shape ends, as lines in the frame of its group. */
-export function outline(boxes: { min: number[]; max: number[] }[]): THREE.LineSegments {
+export function outline(boxes: Boxes): THREE.LineSegments {
+  const material = new THREE.LineBasicMaterial({ depthTest: false, transparent: true, toneMapped: false })
+  const lines = new THREE.LineSegments(edgesOf(boxes), material)
+  lines.renderOrder = 9
+  return lines
+}
+
+export function edgesOf(boxes: Boxes): THREE.BufferGeometry {
   const points: number[] = []
   for (const { min, max } of boxes) {
     const at = (i: number) => {
@@ -112,9 +121,5 @@ export function outline(boxes: { min: number[]; max: number[] }[]): THREE.LineSe
     }
     for (let i = 0; i < 8; i++) for (const bit of [1, 2, 4]) if (!(i & bit)) points.push(...at(i), ...at(i | bit))
   }
-  const geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(points, 3))
-  const material = new THREE.LineBasicMaterial({ depthTest: false, transparent: true, toneMapped: false })
-  const lines = new THREE.LineSegments(geometry, material)
-  lines.renderOrder = 9
-  return lines
+  return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(points, 3))
 }

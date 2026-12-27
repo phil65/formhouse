@@ -1,9 +1,9 @@
 /** Things on their way through the house: the house itself doesn't know of it. */
 import * as THREE from 'three'
 import { objectSize } from '../house/catalog.js'
-import { type Finding, type Motion, placed, poseAt, shapeOf } from '../house/motion.js'
+import { type Finding, floorsOf, type Motion, placed, poseAt, shapeOf } from '../house/motion.js'
 import type { House, View } from '../house/schema.js'
-import { outline, stateAt, TRAIL } from './trail.js'
+import { edgesOf, outline, stateAt, TRAIL } from './trail.js'
 
 export class Moves {
   /** The second that is shown. */
@@ -24,6 +24,19 @@ export class Moves {
 
   get outlines(): THREE.LineSegments[] {
     return [...this.#outlines.values()]
+  }
+
+  /** Goes on in a changed house; false when what is carried, or a floor of its way, is no longer in it. */
+  follow(house: House): boolean {
+    if (!floorsOf(this.motion).every((id) => house.floors.some((floor) => floor.id === id))) return false
+    for (const [id, lines] of this.#outlines) {
+      const object = house.objects.find((o) => o.id === id)
+      if (!object) return false
+      // It may have another size now.
+      lines.geometry.dispose()
+      lines.geometry = edgesOf(shapeOf(object))
+    }
+    return true
   }
 
   /** Puts what is on its way where it is now, in the view that is shown. */
