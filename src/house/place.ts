@@ -549,18 +549,34 @@ function placeAt(house: House, object: Placeable, place: Place, near?: P2): Plac
   /** What hangs needs a wall: where that is not beside the thing itself, the nearest free spot on a wall of its room. */
   function* hungBeside(base: HouseObject): Generator<Placement & { cost: number }> {
     const wanted = [...beside(base)]
-    yield* wanted
     const floor = house.floors.find((f) => f.id === base.floor)
     const room = floor && roomAt(floor, base.position)
-    if (!room) return
-    const goals = place.side ? wanted.slice(0, 1) : wanted
-    for (const { position: goal, lift } of goals) {
+    if (!room) return yield* wanted
+    const faces = roomFaces(floor, room)
+    const [front, half] = [frontOf(base.rotation), objectSize(base).map((size) => size / 2) as [number, number, number]]
+    const right: P2 = [-front[1], front[0]]
+    const low = CATALOG[object.type]?.lift ?? 0
+    for (const spot of wanted) {
+      const onIt = faces.some((face) => {
+        const behind = dot([spot.position[0] - face.origin[0], spot.position[1] - face.origin[1]], face.out)
+        const flat = dot(face.out, frontOf(spot.rotation)) > 0.99
+        return (
+          flat && Math.abs(behind - face.depth - depth / 2) < 0.06 && faceDistance(face, spot.position) < behind + 0.01
+        )
+      })
+      // Beside a thing that stands free it would hang in the air; better there than nowhere.
+      yield onIt ? spot : { ...spot, cost: 5000 }
+    }
+    for (const { position: goal, lift: given } of wanted) {
+      const lift = given ?? low
       const way: P2 = [goal[0] - base.position[0], goal[1] - base.position[1]]
-      for (const face of roomFaces(floor, room)) {
+      const across = Math.abs(dot(way, right)) > Math.abs(dot(way, front))
+      const axis = (across ? right : front).map((n) => n * Math.sign(dot(way, across ? right : front))) as P2
+      for (const face of faces) {
         const [first, last] = [face.lo + width / 2, face.hi - width / 2]
         if (last < first) continue
-        const low = lift ?? CATALOG[object.type]?.lift ?? 0
-        const frames = holes(floor, face).filter(([, , sill, top]) => sill < low + objectSize(object)[2] && top > low)
+        const frames = holes(floor, face).filter(([, , sill, top]) => sill < lift + objectSize(object)[2] && top > lift)
+        const reach = (Math.abs(dot(axis, face.dir)) * width + Math.abs(dot(axis, face.out)) * depth) / 2
         const steps = Math.ceil((last - first) / 0.05)
         const nearest = Math.min(last, Math.max(first, faceT(face, goal)))
         const all = [
@@ -570,10 +586,11 @@ function placeAt(house: House, object: Placeable, place: Place, near?: P2): Plac
         for (const t of all) {
           const spot = atFace(face, t, object)
           const off = Math.hypot(spot.position[0] - goal[0], spot.position[1] - goal[1])
-          // On the other side of the thing only when there is no room on this one.
-          const there = dot([spot.position[0] - base.position[0], spot.position[1] - base.position[1]], way) > 0
+          // Over the thing or on its other side only when there is no room on this one.
+          const along = dot([spot.position[0] - base.position[0], spot.position[1] - base.position[1]], axis)
+          const there = along > half[across ? 0 : 1] + reach - 0.02
           const tight = frames.some(([from, to]) => t + width / 2 > from - NEXT_GAP && t - width / 2 < to + NEXT_GAP)
-          yield { ...spot, floor: floor.id, lift, cost: 4 + off + (there ? 0 : 50) + (tight ? 10 : 0) }
+          yield { ...spot, floor: floor.id, lift: given, cost: 4 + off + (there ? 0 : 50) + (tight ? 10 : 0) }
         }
       }
     }

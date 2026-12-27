@@ -131,6 +131,10 @@ test('power() says what hangs on which fuse, and how to change it', async () => 
   expect(kitchen).toContain('No circuits in kitchen yet.')
   expect(kitchen).toContain('Outlets without a cable and a circuit: s2')
   expect(await run(`return power('living-room')`)).toStartWith('- circuit living-room')
+  // A circuit with the name of a room that has another id.
+  await run(`set('living', {name: 'Parlour'}); add('circuit', {name: 'Parlour', outlets: ['s1']})`)
+  expect(await run(`return power('parlour')`)).toStartWith('- circuit parlour')
+  await run(`set('living-room', {outlets: ['s1']})`)
   await expect(run(`return power('sofa')`)).rejects.toThrow('sofa')
   await run(`show('living-room')`)
   await run(`add('circuit', {name: 'Empty'})`)
