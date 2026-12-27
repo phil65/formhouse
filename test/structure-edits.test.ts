@@ -66,6 +66,42 @@ test('raising a floor moves roofs above and stairs along, and openings under low
   }
 })
 
+test('a floor that is raised by its elevation takes the roofs over it along, and the stairs reach it', () => {
+  const eaves = (h: House) => h.roofs.map((roof) => roof.eaves)
+  const steps = (h: House, id = 'stairs') => objectSize(h.objects.find((o) => o.id === id)!)[2]
+  const set = (from: House, item: object, ...more: object[]) => applyOps(from, [{ op: 'set', ...item }, ...more])
+
+  // The whole house half a metre higher, and back.
+  const high = set(house, { id: 'ground', elevation: 0.65 })
+  expect(floorElevation(high.house, 'upper')).toBeCloseTo(floorElevation(house, 'upper') + 0.5)
+  expect(eaves(high.house)).toEqual([4.9, 3.25])
+  expect(high.changed).toEqual(['ground', 'main-roof', 'garage-roof'])
+  expect(high.warnings).toEqual([])
+  expect(eaves(set(high.house, { id: 'ground', elevation: null }).house)).toEqual(eaves(house))
+  // Only what is said about the roof itself counts more, and a floor that is higher and lower at once stays as it is.
+  expect(eaves(set(house, { id: 'ground', elevation: 0.65 }, { op: 'set', id: 'main-roof', eaves: 5 }).house)[0]).toBe(
+    5,
+  )
+  expect(eaves(set(house, { id: 'upper', elevation: 2.8, height: 2.7 }).house)).toEqual([4.4, 2.75])
+
+  const upper = set(house, { id: 'upper', elevation: 3.2 })
+  expect(eaves(upper.house)).toEqual([4.6, 2.75])
+  expect(steps(upper.house)).toBeCloseTo(steps(house) + 0.2)
+  expect(upper.warnings).toEqual([])
+  const deep = applyOps(house, cellar).house
+  const deeper = set(deep, { id: 'cellar', elevation: -2.6 }).house
+  expect(steps(deeper, 'c-stairs')).toBeCloseTo(steps(deep, 'c-stairs') + 0.3)
+  expect(eaves(deeper)).toEqual(eaves(house))
+
+  // What was on top and becomes the cellar leaves the roof where it is.
+  const start = blankHouse('Test', { floor: 'Ground', room: 'Room' })
+  const attic = applyOps(start, [
+    { op: 'add', to: 'floors', item: { id: 'low', height: 2.2 } },
+    { op: 'set', id: 'roof', eaves: 3 },
+  ]).house
+  expect(eaves(set(attic, { id: 'low', elevation: -2.3 }).house)).toEqual([3])
+})
+
 test('stairs match floor-to-floor height and warn when an explicit height differs (#7)', () => {
   const twoFloor = applyOps(blankHouse('Test', { floor: 'Ground', room: 'Room' }), [
     { op: 'add', to: 'floors', item: { id: 'upper', name: 'Upper' } },

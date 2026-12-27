@@ -353,7 +353,8 @@ function set(house: House, op: CleanOp, repositioned: Set<string>): Done {
   const end = kind === 'object' && house.lines ? anchorOf(house, found.item) : undefined
 
   checkEffectiveFields(kind, id, fields, (fields.type ?? target.type) as string | undefined)
-  const oldElevs = kind === 'floor' && fields.height !== undefined ? floorElevations(house) : undefined
+  const rises = kind === 'floor' && (fields.height !== undefined || fields.elevation !== undefined)
+  const oldElevs = rises ? floorElevations(house) : undefined
   const oldFloors = kind === 'floor' && house.lines && house.floors.map((f) => ({ ...f }))
   if (fields.type !== undefined && fields.type !== target.type) resetForType(found, fields)
   for (const [key, value] of Object.entries(fields)) {
@@ -385,13 +386,16 @@ function set(house: House, op: CleanOp, repositioned: Set<string>): Done {
     target.height > 0
   ) {
     const idx = house.floors.indexOf(found.item)
-    const delta = target.height - before.height
-    if (idx >= 0 && Math.abs(delta) > 1e-6) {
-      const newElevs = floorElevations(house)
-      followed.push(...shiftRoofsForFloor(house.roofs, oldElevs, newElevs, idx, delta))
-      if (idx + 1 < house.floors.length) {
-        const [was, is] = [oldElevs[idx + 1]! - oldElevs[idx]!, newElevs[idx + 1]! - newElevs[idx]!]
-        followed.push(...adaptFloorStairs(house, id, was, is))
+    const newElevs = floorElevations(house)
+    // One that goes below or above another becomes another storey: the roofs stay over the rest.
+    if (idx >= 0 && newElevs.every(Number.isFinite) && inOrder(house) === house) {
+      followed.push(...shiftRoofsForFloor(house.roofs, oldElevs, newElevs, idx, target.height - before.height))
+      // The stairs on it, and those that come up to it.
+      for (const i of [idx, idx - 1]) {
+        const floor = house.floors[i]
+        if (!floor || i + 1 >= house.floors.length) continue
+        const [was, is] = [oldElevs[i + 1]! - oldElevs[i]!, newElevs[i + 1]! - newElevs[i]!]
+        followed.push(...adaptFloorStairs(house, floor.id, was, is))
       }
     }
   }
