@@ -8,6 +8,7 @@ import {
   patternImage,
   patternProblem,
   patternsOf,
+  svgColors,
   svgOf,
   svgProblem,
   tileOf,
@@ -198,6 +199,20 @@ test('a photo of the house goes along with a piece, too', async () => {
   // Nothing that would be loaded from elsewhere
   for (const image of ['https://example.org/a.png', '//example.org/photos/a.png', 'data:text/html;base64,AAAA'])
     expect(bringPatterns(plain, { x: { image, size: [1, 1] } }, { surface: 'x' }).house.materials).toEqual({})
+})
+
+test('no pattern a file may have takes long to check', () => {
+  const box = (inside: string, attributes = 'viewBox="0 0 9 9"') => `<svg ${attributes}>${inside}</svg>`
+  const long = (text: string, length = 99_000) => text.repeat(length / text.length)
+  const start = performance.now()
+  // An address without an end is none, as before.
+  for (const svg of [box(`url(${long(' ')}`), box(long('url('))]) expect(svgProblem(svg)).toBeUndefined()
+  expect(svgProblem(box(`url(${long(' ')}#a) url(${long(' ', 900)}x)`))).toContain('url()')
+  expect(svgProblem(long('<!DOCTYPE ', 1_900_000), 2_000_000)).toContain('one <svg>')
+  for (const width of [long('1'), `1${long(' ')}`, long('1', 45_000) + long(' ', 45_000)])
+    expect(svgProblem(box('', `width="${width}!" height="1"`))).toContain('needs a viewBox')
+  expect(svgColors(`${box(long('<a'))}<!--`)).toEqual([])
+  expect(performance.now() - start).toBeLessThan(1000)
 })
 
 describe('as drawing programs write them', () => {

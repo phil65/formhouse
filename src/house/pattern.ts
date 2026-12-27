@@ -67,17 +67,20 @@ function boxOf(attributes: string): string | undefined {
   if (box?.trim()) return box.trim()
   const [width, height] = ['width', 'height'].map((side) => {
     const [, number, unit = ''] =
-      /^\s*(\d*\.?\d+(?:e[+-]?\d+)?)\s*([a-z]*)\s*$/i.exec(attribute(attributes, side) ?? '') ?? []
+      /^((?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?)\s*([a-z]*)$/i.exec(attribute(attributes, side)?.trim() ?? '') ?? []
     const pixels = Number(number) * (Object.hasOwn(UNITS, unit.toLowerCase()) ? UNITS[unit.toLowerCase()]! : NaN)
     return Math.round(pixels * 1000) / 1000
   })
   return width! > 0 && height! > 0 ? `0 0 ${width} ${height}` : undefined
 }
 
-/** What is wrong with an SVG for a pattern, or undefined. */
+/**
+ * What is wrong with an SVG for a pattern, or undefined. The files of others pass through here at every change of a
+ * house, so no expression may have several ways to take the same text: else a small file takes minutes.
+ */
 export function svgProblem(svg: string, longest = LONGEST_SVG): string | undefined {
   if (svg.length > longest) return `at most ${longest / 1000} KB of SVG`
-  if (/<!ENTITY|<!DOCTYPE[^>]*\[/i.test(svg)) return 'no DOCTYPE with entities: save it as plain SVG'
+  if (/<!ENTITY|<!DOCTYPE[^<>[]*\[/i.test(svg)) return 'no DOCTYPE with entities: save it as plain SVG'
   const root = ROOT.exec(svg)
   if (!root || !/<\/svg>\s*$/i.test(svg) || /<!DOCTYPE/i.test(svg.slice(root[0].length)))
     return 'it must be one <svg> element'
@@ -90,8 +93,9 @@ export function svgProblem(svg: string, longest = LONGEST_SVG): string | undefin
       return 'links only to ids in the same SVG ("#name"): nothing from outside'
     }
   }
-  for (const [, inside] of svg.matchAll(/url\(\s*([^)]*)\)/gi)) {
+  for (const [, inside, end] of svg.matchAll(/url\(([^)]*)(\)?)/gi)) {
     if (
+      end &&
       !inside!
         .replace(/["']|&quot;|&apos;/g, '')
         .trim()
@@ -287,7 +291,9 @@ function tags(svg: string): Tag[] {
   const open: Pick<Tag, 'name' | 'fill' | 'stroke'>[] = []
   let index = -1
   // What is commented out is no element; everything else stays at its place.
-  const text = svg.replace(/<!--[\s\S]*?(?:-->|$)/g, (comment) => ' '.repeat(comment.length))
+  const blanked = svg.replace(/<!--[\s\S]*?(?:-->|$)/g, (comment) => ' '.repeat(comment.length))
+  // Behind the last ">" there is no tag, only many beginnings to look at.
+  const text = blanked.slice(0, blanked.lastIndexOf('>') + 1)
   for (const match of text.matchAll(/<(\/?)([a-zA-Z][\w:-]*)([^>]*?)(\/?)>/g)) {
     const [, closing, , attributes = '', self] = match
     if (closing) {
