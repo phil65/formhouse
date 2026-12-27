@@ -8,16 +8,30 @@ import { floorElevation, houseBounds, pointInPolygon, roomAt, wallDirection, wal
 import { roofFootprint, roofHeight, ROOF_THICKNESS } from './roof.js'
 import { isStairs } from './stairs.js'
 import type { House, Part, Opening, P2, P3, Roof, Wall } from './schema.js'
+import { timeOf } from './sun.js'
 
 export interface Remark {
-  kind: 'wall' | 'window' | 'ceiling' | 'roof' | 'ground' | 'thing' | 'fast' | 'turn' | 'jerk' | 'hidden' | 'unseen'
+  kind:
+    | 'wall'
+    | 'window'
+    | 'ceiling'
+    | 'roof'
+    | 'ground'
+    | 'thing'
+    | 'fast'
+    | 'turn'
+    | 'jerk'
+    | 'hidden'
+    | 'unseen'
+    | 'light'
   shot: number
   /** Seconds of the film. */
   from: number
   to: number
-  /** What is gone through, hides something or is hidden; for changes nobody sees the number of the entry. */
+  /** What is gone through, hides something or is hidden; for changes nobody sees, and for a sun
+   * that never gets to the time of the house (light), the number of the entry. */
   id: string
-  /** fast: metres, turn: degrees per second. */
+  /** fast: metres, turn: degrees per second; light: the month. */
   amount: number
   /** What would be calm there. */
   calm: number
@@ -406,6 +420,19 @@ export function checkFilm(rehearsal: Rehearsal): Remark[] {
     const [first] = ids
     const by = ids.size > 1 ? `${first} and ${ids.size - 1} more` : first!
     found.push({ kind: 'unseen', shot, from, to, id: String(entry), amount: 0, calm: 0, at: [0, 0, 0], by })
+  }
+  const sun = rehearsal.film.changes.find(
+    ({ id, steps }) => id === SCENE && steps.some(({ values }) => 'hour' in values || 'month' in values),
+  )
+  if (sun && house.scene.time !== 'day') {
+    const { seconds } = rehearsal
+    const moments = Array.from({ length: Math.ceil(seconds * 4) + 1 }, (_, i) => Math.min(i / 4, seconds))
+    if (moments.every((time) => timeOf(rehearsal.sunAt(time)!) === 'day')) {
+      const { shot } = rehearsal.viewAt(sun.from)
+      const id = String(sun.entry)
+      const { month } = rehearsal.sunAt(seconds)!
+      found.push({ kind: 'light', shot, from: 0, to: seconds, id, amount: month, calm: 0, at: [0, 0, 0] })
+    }
   }
   return found.filter((one) => one.kind !== 'hidden' || one.to - one.from >= GLIMPSE).sort((a, b) => a.from - b.from)
 }

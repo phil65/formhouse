@@ -23,6 +23,7 @@ import { entries, type Found, find, unknownId } from '../house/find.js'
 import { awayIn, lengthOf, loadOf, type Motion, restingPose, turnBetween } from '../house/motion.js'
 import { bounds, clearOutline, floorElevation, houseBounds, pointInPolygon, roomAt, wallPoint } from '../house/plan.js'
 import type { Floor, House, P2, P3, Scene, Wall } from '../house/schema.js'
+import { hoursOf } from '../house/sun.js'
 import { switched } from '../house/switch.js'
 import { ENGLISH_EXAMPLES, type Examples } from './examples.js'
 import { type Bag, isBag } from './program.js'
@@ -62,7 +63,7 @@ There are no presets: turn the words of the person (calm, elegant, a drone, over
   - from: {…} = comes from this to how it is in the house; to: {…} = goes from how it is to this; or keys: [{…}, {…, seconds, hold, ease}, …] as many as you like, the first = how it begins. seconds: how long it takes (1), ease as above ([0.3, 1.5, 0.6, 1] goes a little too far and back: popping up). stagger: 0.1 = each begins so much after the one before, in the order of your list (sort it in the program).
   - what can change: opacity 0 to 1 (walls, roofs, floors too), up: metres (or by: [x, y, z]), at: [x, y] and rotation (another place), turn: degrees, scale, color, on (lamps), open: 0 to 1 (doors). from: "before" = from where it was before the changes of this program: a rearrangement as a move.
   - {what: "sofa", way: true, shot: 1} = it goes the way move() found for it in this program (follow does that by itself).
-  - what: "scene" with sun: {month, hour}, snowfall: 0 to 1, season: {what: "scene", keys: [{sun: {month: 6, hour: 15}}, {sun: {month: 6, hour: 22}, seconds: 10}]}. When it gets dark the lamps and windows light up by themselves.
+  - what: "scene" with sun: {month, hour}, snowfall: 0 to 1, season: {what: "scene", keys: [{sun: {month: 6, hour: 15}}, {sun: {month: 6, hour: 22}, seconds: 10}]}. When it gets dark the lamps and windows light up by themselves. Without sun the film has the light of the house; with it only month and hour count, from the first second on, not the time of the house (evening is 18.3 to 19.2 in October, 21.3 to 22.5 in June).
 - Through doors, openings and stairs the camera is free: a key in front of and one behind each door, in line with it, at 1.4 to 1.7 above the floor. Doors open by themselves when it comes, and shut behind it. Through a wall, roof or ceiling only while that is faded out: fade it out before, and in again behind the camera.
 - Seen from above a floor needs what is over it gone: {what: ["main-roof"], to: {opacity: 0, up: 2}} (and the upper floor by its id).
 - For the whole film: in: 1, out: 1.5 = seconds out of black at the beginning, into black at the end.
@@ -917,6 +918,11 @@ function remarkText(house: House, remark: Remark, things: unknown[]): string {
       const entry = things[Number(id)]
       const label = isBag(entry) && typeof entry.what === 'string' ? entry.what : by
       return `Shot ${shot + 1}, ${when}: nobody sees things ${Number(id) + 1} (${label}) change: it isn't in the picture or hidden then`
+    }
+    case 'light': {
+      const { time } = house.scene
+      const month = Math.round(amount)
+      return `things ${Number(id) + 1}: the house has its light of the ${time}, but the sun of this film stands high from beginning to end, so all of it is in daylight: without sun in the film it keeps the light of the house, or take hours when it is dark (in month ${month} ${time} is from ${hoursOf(time === 'day' ? 'evening' : time, month)})`
     }
   }
 }

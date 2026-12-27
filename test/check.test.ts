@@ -5,6 +5,7 @@ import { fileProblems } from '../src/house/files'
 import { entries } from '../src/house/find'
 import { placementWarnings } from '../src/house/place'
 import type { Problem } from '../src/house/problem'
+import type { House } from '../src/house/schema'
 import { MATERIAL_NAMES } from '../src/house/surface'
 import { surfaceWarnings, validateHouse } from '../src/house/validate'
 import { testHouse } from './house'
@@ -148,4 +149,15 @@ test('whatever it is given, it answers and never throws', () => {
     expect(checkHouse({ ...testHouse('en'), name: odd })).toMatchObject([{ path: ['name'], field: 'name' }])
     expect(checkHouse({ ...testHouse('en'), materials: { x: odd } })[0]).toMatchObject({ path: ['materials', 'x'] })
   }
+})
+
+test('the time of day has to go with the hour of the sun', () => {
+  const house = testHouse('en')
+  const light = (scene: Partial<House['scene']>) =>
+    checkHouse({ ...house, scene: { ...house.scene, ...scene } }).filter(({ path }) => path[0] === 'scene')
+  expect(light({ time: 'evening', sun: { month: 10, hour: 17 } })).toMatchObject([
+    { severity: 'warning', path: ['scene', 'sun'], message: expect.stringContaining('an hour from 18.3 to 19.2') },
+  ])
+  expect(light({ time: 'evening', sun: { month: 10, hour: 18.5 } })).toEqual([])
+  expect(light({ time: 'evening' })).toEqual([])
 })

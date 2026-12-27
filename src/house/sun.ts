@@ -26,3 +26,10 @@ export function timeOf(sun: NonNullable<Scene['sun']>): Scene['time'] {
   const height = Math.asin(sunAt(sun)[2]) / rad
   return height > 2 ? 'day' : height > -7 ? 'evening' : 'night'
 }
+
+/** The hours of an evening or a night in a month, until midnight: "18.3 to 19.2". */
+export function hoursOf(time: 'evening' | 'night', month: number): string {
+  const hours = Array.from({ length: 120 }, (_, i) => 12 + i / 10)
+  const late = hours.filter((hour) => timeOf({ month, hour }) === time)
+  return `${late[0]} to ${time === 'night' ? 24 : late.at(-1)}`
+}

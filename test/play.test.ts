@@ -7,7 +7,7 @@ import { applyOps } from '../src/house/edit'
 import { testHouse } from './house'
 import { atWalls, distance, straight } from '../src/house/measure'
 import type { House } from '../src/house/schema'
-import { sunAt, timeOf } from '../src/house/sun'
+import { hoursOf, sunAt, timeOf } from '../src/house/sun'
 import { switched, switchOps } from '../src/house/switch'
 import { validateHouse } from '../src/house/validate'
 
@@ -106,6 +106,8 @@ test('the sun is where it should be', () => {
   expect(timeOf({ month: 6, hour: 21 })).toBe('day')
   expect(timeOf({ month: 12, hour: 17 })).toBe('evening')
   expect(timeOf({ month: 12, hour: 21 })).toBe('night')
+  expect(hoursOf('evening', 10)).toBe('18.3 to 19.2')
+  expect(hoursOf('night', 6)).toBe('22.6 to 24')
   const sunny = applyOps(house, [{ op: 'set', id: 'scene', sun: { month: 12, hour: 21 } }]).house
   expect(sunny.scene.time).toBe('night')
   // The buttons for the time of day bring the usual light back.

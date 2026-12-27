@@ -4,6 +4,11 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- `checkHouse` warns when `scene.time` and `scene.sun` contradict each other: an "evening" at an hour when it is still day looks
+  like one in the 3D view, but a film goes by the hour and shows it in daylight.
+- `checkFilm` has a remark `light`: a house with evening or night light whose film has a sun that stands high from beginning to
+  end. The film guide says what the light of a film goes by, and when it is evening.
+
 ## [0.2.1] - 2026-12-27
 
 - `elementColor` and `recolorElement` also know a stroke in the `style` of an element (`style="stroke:#f00"`) and one of a

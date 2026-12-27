@@ -2,8 +2,8 @@ import { expect, test } from 'bun:test'
 import { filmGuide, filmReport, readFilm, tryFilm } from '../src/agent/films'
 import { createTools } from '../src/agent/tools'
 import { CURVES, eased, type Film, fits, rehearse } from '../src/house/film'
-import type { Remark } from '../src/house/film-check'
-import type { P3 } from '../src/house/schema'
+import { checkFilm, type Remark } from '../src/house/film-check'
+import type { House, P3 } from '../src/house/schema'
 import { HouseStore } from '../src/house/store'
 import { testHouse } from './house'
 
@@ -381,4 +381,21 @@ test('a rearrangement as a film: from where things were before the program', asy
   near(film.whereIs('armchair', 0), [old[0], old[1], film.whereIs('armchair', 0)[2]])
   near(film.whereIs('armchair', film.seconds), [1.2, 5, film.whereIs('armchair', 0)[2]])
   expect(films[0]!.changes.map(({ id }) => id)).toEqual(['armchair'])
+})
+
+test('a film in daylight of a house in the evening is worth a remark', () => {
+  const evening: House = { ...house, scene: { ...house.scene, time: 'evening' } }
+  const things = (hours: [number, number]) => [
+    { what: 'scene', keys: hours.map((hour, i) => ({ sun: { month: 10, hour }, ...(i && { seconds: 2 }) })) },
+  ]
+  const lights = (of: House, hours: [number, number]) => {
+    const options = { things: things(hours) }
+    const film = readFilm(of, [[{ focus: 'house' }, { orbit: 20, seconds: 4 }]], options)
+    const tried = { film, remarks: checkFilm(rehearse(of, film)).filter(({ kind }) => kind === 'light') }
+    return tried.remarks.length ? filmReport(of, tried, options.things).text : null
+  }
+  expect(lights(evening, [16.6, 18.2])).toContain('in month 10 evening is from 18.3 to 19.2')
+  // On purpose: from day to evening, or a house by day.
+  expect(lights(evening, [16.6, 18.6])).toBeNull()
+  expect(lights(house, [16.6, 18.2])).toBeNull()
 })

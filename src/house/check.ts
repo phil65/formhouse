@@ -2,8 +2,9 @@
 import { type Files, fileFaults } from './files.js'
 import { entries } from './find.js'
 import { placementFaults } from './place.js'
-import { type Problem, problemsIn, unshared } from './problem.js'
+import { type Fault, type Problem, problemsIn, unshared } from './problem.js'
 import type { House } from './schema.js'
+import { hoursOf, timeOf } from './sun.js'
 import { MATERIAL_NAMES } from './surface.js'
 import { houseFaults, surfaceFaults } from './validate.js'
 
@@ -30,7 +31,23 @@ export function checkHouse(
   const warnings = [
     ...placementFaults(house, ids),
     ...surfaceFaults(house, materials),
+    ...lightFaults(house),
     ...(files ? fileFaults(house, files) : []),
   ]
   return problemsIn(house, warnings, 'warning')
+}
+
+/** `time` follows from `sun`: by hand one can write an evening at an hour when it is still day. */
+function lightFaults({ scene }: House): Fault[] {
+  const { sun, time } = scene
+  if (!sun || timeOf(sun) === time) return []
+  const { month, hour } = sun
+  const instead = time === 'day' ? 'an hour by day' : `an hour from ${hoursOf(time, month)}`
+  return [
+    {
+      message: `scene: time is "${time}", but at ${hour} o'clock in month ${month} it is ${timeOf(sun)}, and in a film it looks so: write ${instead}, time "${timeOf(sun)}", or leave sun out`,
+      item: scene,
+      key: 'sun',
+    },
+  ]
 }
