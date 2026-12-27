@@ -230,6 +230,61 @@ test('the view follows the change', () => {
   expect(viewOfChanges(original, ['front-door'])).toEqual({ view: 'outside', from: 'south', focus: 'front-door' })
   expect(viewOfChanges(original, ['sofa', 'snowman'])).toBeUndefined()
   expect(viewOfChanges(original, ['scene'])).toEqual({ view: 'outside' })
+  expect(viewOfChanges(original, ['terrace'])).toEqual({ view: 'outside', focus: 'terrace' })
+  expect(viewOfChanges(original, ['main-roof'])).toEqual({ view: 'outside', focus: 'main-roof' })
+  expect(viewOfChanges(original, ['ground', 'g-south'])).toEqual({ view: 'outside' })
+  // An inner wall: the whole floor.
+  expect(viewOfChanges(original, ['g-hall-west'])).toEqual({ view: 'ground' })
+})
+
+test('a new building in the garden is in the picture, from outside', async () => {
+  const { run, shown, taken } = setup()
+  const corners = [
+    [14, 10],
+    [18, 10],
+    [18, 13],
+    [14, 13],
+  ]
+  const { text } = await run(`
+    const corners = ${JSON.stringify(corners)}
+    edit([
+      ...corners.map((from, i) => ({op: "add", to: "ground", item: {kind: "wall", id: "o" + i, from, to: corners[(i + 1) % 4], exterior: true}})),
+      {op: "add", to: "ground", item: {kind: "room", id: "orangerie", outline: corners}},
+      {op: "add", to: "o0", item: {type: "glassdoor", id: "o-door"}},
+    ])`)
+  const target = { view: 'outside', focus: 'o0', around: ['o1', 'o2', 'o3'] }
+  expect([taken, shown]).toEqual([[target], [target]])
+  expect(text).toContain('now sees: outside, at o0 and 3 more')
+  // A room as one asks for it; a thing in it can only be seen on its floor.
+  await run(
+    'look({focus: "orangerie", view: "outside", from: "south"}); look("orangerie"); look({focus: "sofa", view: "outside"})',
+  )
+  expect(taken.slice(1)).toEqual([
+    { view: 'outside', focus: 'orangerie', from: 'south' },
+    { view: 'ground', focus: 'orangerie' },
+    { view: 'ground', focus: 'sofa' },
+  ])
+})
+
+test('every new piece is shown alone, as many as there is room for', async () => {
+  const { run, taken } = setup()
+  const parts = '[{shape: "box", size: [0.4, 0.4, 0.4], at: [0, 0, 0.2], surface: "wood"}]'
+  const { text } = await run(
+    `for (const id of ["a", "b", "c", "d"]) add("custom", {id, name: id, room: "craft", parts: ${parts}})`,
+  )
+  expect(taken.filter((one) => one.alone).map((one) => one.focus)).toEqual(['a', 'b', 'c'])
+  expect(text).toContain('Not shown alone: d;')
+})
+
+test('a roof has edges and a short text like everything else', async () => {
+  const { run } = setup()
+  const roof = await run('return JSON.stringify(house.get("main-roof"))')
+  expect(JSON.parse(roof.text)).toMatchObject({ west: -0.15, south: -0.15, east: 10.15, north: 8.15, x: 5, y: 4 })
+  const { text } = await run('return house.text("main-roof")')
+  expect(text).toStartWith('roof main-roof: gable, x -0.15..10.15')
+  expect(text).toContain('\n  - chimney chimney (3.2, 4.9)')
+  expect((await run('return house.text("solar")')).text).toStartWith('On roof main-roof: solar')
+  expect((await run('return house.text("terrace")')).text).toStartWith('zone terrace')
 })
 
 test('an exact spot in a room wins over a free one; a search reports only its end', async () => {

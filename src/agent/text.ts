@@ -19,7 +19,21 @@ import {
 import { lineLength } from '../house/lines.js'
 import { underlaySize } from '../house/underlay.js'
 import { capacity, FEEDS_ALONE, type CircuitGroup, largestFuse, powerOf, type Trouble } from '../house/power.js'
-import type { Circuit, Floor, House, HouseObject, Line, Opening, P2, Rect, Roof, Room, Wall } from '../house/schema.js'
+import type {
+  Circuit,
+  Floor,
+  House,
+  HouseObject,
+  Line,
+  Opening,
+  P2,
+  Rect,
+  Roof,
+  RoofItem,
+  Room,
+  Wall,
+  Zone,
+} from '../house/schema.js'
 
 const COMPASS = ['south', 'south-east', 'east', 'north-east', 'north', 'north-west', 'west', 'south-west']
 
@@ -136,7 +150,7 @@ function outsideLines(house: House): string[] {
   const { scene } = house
   return [
     `Scene: ${scene.time}, ${scene.season}, ${scene.snowfall ? 'snow is falling' : 'no snowfall'}, ground ${scene.ground}, plot ${extent(scene.plot)}`,
-    ...scene.zones.map((z) => `- zone ${quoted(z)}: ${extent(bounds(z.outline))}, ${z.surface}${noted(z)}`),
+    ...scene.zones.map((z) => `- ${zoneLine(z)}`),
     ...underlayLines(house),
     'Outside:',
     ...house.objects.filter((o) => !o.floor).map((o) => `- ${objectLine(house, o)}`),
@@ -146,15 +160,15 @@ function outsideLines(house: House): string[] {
 export const roofLine = (roof: Roof) =>
   `${roof.id}: ${roof.type}, ${extent(roof.rect)}, eaves ${n(roof.eaves)}, pitch ${n(roof.pitch)}, overhang ${n(roof.overhang)}, ${[roof.surface, ...fields(roof, 'ridge', 'fall', 'lights')].join(', ')}`
 
-function roofLines(house: House): string[] {
-  return house.roofs.flatMap((roof) => [
-    `- roof ${roofLine(roof)}`,
-    ...roof.items.map(
-      (i) =>
-        `  - ${[`${i.id} ${i.type} ${at(i.position)} ${i.size.map(n).join('x')}`, ...fields(i, 'surface')].join(', ')}`,
-    ),
-  ])
-}
+const roofItemLine = (i: RoofItem) =>
+  [`${i.id} ${i.type} ${at(i.position)} ${i.size.map(n).join('x')}`, ...fields(i, 'surface')].join(', ')
+
+const roofLines = (roof: Roof): string[] => [
+  `- roof ${roofLine(roof)}`,
+  ...roof.items.map((item) => `  - ${roofItemLine(item)}`),
+]
+
+const zoneLine = (z: Zone) => `zone ${quoted(z)}: ${extent(bounds(z.outline))}, ${z.surface}${noted(z)}`
 
 /** The plan as compact text: everything, or one part (a floor, a room, "outside", any id). */
 export function describeHouse(house: House, part?: string): string {
@@ -172,7 +186,7 @@ export function describeHouse(house: House, part?: string): string {
       ...(patterns.length ? [`Your patterns: ${patterns.join(', ')}`] : []),
       ...house.floors.flatMap((floor) => floorLines(house, floor)),
       'Roofs:',
-      ...roofLines(house),
+      ...house.roofs.flatMap(roofLines),
       ...outsideLines(house),
     ].join('\n')
   }
@@ -308,6 +322,12 @@ function describe(house: House, found: Found): string[] {
       return powerText(house, found.id).split('\n')
     case 'line':
       return [`On floor ${found.item.floor}: ${cableLine(found.item)}`]
+    case 'roof':
+      return [`roof ${roofLine(found.item)}`, ...roofLines(found.item).slice(1)]
+    case 'roofItem':
+      return [`On roof ${found.roof.id}: ${roofItemLine(found.item)}`]
+    case 'zone':
+      return [zoneLine(found.item)]
     default:
       return [`${found.kind} ${JSON.stringify(found.item)}`]
   }

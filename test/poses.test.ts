@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import * as THREE from 'three'
 import { withTrack } from '../src/agent/moves'
 import type { P3 } from '../src/house/schema'
-import { boundsOf, placeObject } from '../src/build/placing'
+import { boundsOf, placeObject, roomBox } from '../src/build/placing'
 import { fitting, fly, poseOf, resolve } from '../src/build/poses'
 import { blankFlat } from '../src/house/blank'
 import { CATALOG } from '../src/house/catalog'
@@ -109,4 +109,12 @@ test('a thing called like the terrain or the block around a flat is only itself'
     scene.add(group)
     expect(boundsOf(scene, id)!.getSize(new THREE.Vector3()).length()).toBeLessThan(2)
   }
+})
+
+test('a room seen from outside is its part of the house, up to the ceiling', () => {
+  const box = roomBox(house, 'study')!
+  const ground = floorElevation(house, 'ground')
+  expect(box.min.toArray()).toEqual([7, ground, -8])
+  expect(box.max.toArray()).toEqual([10, ground + 2.6, -4.5])
+  expect(roomBox(house, 'sofa')).toBeNull()
 })

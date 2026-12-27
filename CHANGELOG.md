@@ -12,6 +12,11 @@ All notable changes to **formhouse** are documented in this file.
 - The agent's list of changes tells a cable's way in metres and how many parts of a piece are others, instead of the
   beginnings of two long lists.
 - `power(id)` in the agent's programs is only about one circuit or one room (`powerText(house, id)`).
+- The agent's picture after new walls or roofs shows these from outside, not the whole house from the front, and a changed zone or
+  roof is looked at, too. A room can be looked at from outside (`{focus: room, view: "outside"}`).
+- Every designed piece of a program gets its own picture, not only the first (four pictures at most; the rest is named).
+- Roofs have `west`, `east`, `south`, `north`, `x` and `y` in the agent's programs, and `house.text(id)` of a roof, of what is on
+  it and of a zone is a short text instead of JSON.
 - After work on three or more cables and sockets on a floor the picture shows them, not the whole floor.
 - `checkHouse` warns when `scene.time` and `scene.sun` contradict each other: an "evening" at an hour when it is still day looks
   like one in the 3D view, but a film goes by the hour and shows it in daylight.

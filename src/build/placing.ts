@@ -1,7 +1,7 @@
 /** Where the things of a house stand, in the coordinates of three.js: y is up, north is -z. */
 import * as THREE from 'three'
 import { CATALOG } from '../house/catalog.js'
-import { floorElevation, pointInPolygon } from '../house/plan.js'
+import { bounds, floorElevation, pointInPolygon } from '../house/plan.js'
 import type { House, HouseObject } from '../house/schema.js'
 
 /** Puts what `buildObject` has built of a thing to where the house has it: on its floor, a terrace, under the ceiling. */
@@ -18,6 +18,15 @@ export function placeObject(house: House, object: HouseObject, group: THREE.Obje
   group.position.set(object.position[0], z, -object.position[1])
   // All three: on its way it may have been on its end.
   group.rotation.set(0, THREE.MathUtils.degToRad(object.rotation), 0)
+}
+
+/** The part of the house a room is, up to its ceiling: from outside one sees nothing of the room itself. */
+export function roomBox(house: House, id: string): THREE.Box3 | null {
+  const floor = house.floors.find((f) => f.rooms.some((room) => room.id === id))
+  if (!floor) return null
+  const [w, s, e, n] = bounds(floor.rooms.find((room) => room.id === id)!.outline)
+  const ground = floorElevation(house, floor.id)
+  return new THREE.Box3(new THREE.Vector3(w, ground, -n), new THREE.Vector3(e, ground + floor.height, -s))
 }
 
 /**

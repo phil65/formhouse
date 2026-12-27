@@ -163,6 +163,15 @@ export function thing(house: House, found: Found): Bag {
       const [x, y] = item.position
       return { ...item, kind, floor: item.floor ?? null, x, y, size: underlaySize(house, item) }
     }
+    case 'roof': {
+      const { item } = found
+      const [w, s, e, n] = item.rect
+      return { ...item, kind, x: round((w + e) / 2), y: round((s + n) / 2), ...edges(item.rect) }
+    }
+    case 'roofItem': {
+      const [x, y] = found.item.position
+      return { ...found.item, kind, roof: found.roof.id, x, y }
+    }
     case 'house':
       return { id, kind, name: found.item.name, building: found.item.building }
     default:
@@ -195,10 +204,16 @@ export function viewOfChanges(house: House, ids: string[]): ViewTarget | undefin
   // Power for the whole house is on every floor: the one with most of it, where its cables begin.
   if ((views.size > 1 || found.length > 24) && inWalls.length * 2 >= found.length)
     return { view: mostOften(inWalls.map(viewOf)), lines: true }
+  // A new building is seen from outside, whatever was done in it.
+  const built = found.filter((f) => ['wall', 'roof', 'roofItem'].includes(f.kind) && viewOf(f) === 'outside')
+  if (built.length && !found.some((f) => f.kind === 'floor')) {
+    const around = built.slice(1).map((f) => f.id)
+    return { view: 'outside', focus: built[0]!.id, ...(around.length && { around }) }
+  }
   if (views.size > 1) return undefined
   const [view] = views as unknown as [View]
   if (found.every((f) => f.kind === 'underlay')) return { view, from: 'above', focus: found[0]!.id }
-  const shown = found.filter((f) => !['scene', 'house', 'floor', 'roof', 'roofItem', 'zone', 'wall'].includes(f.kind))
+  const shown = found.filter((f) => !['scene', 'house', 'floor', 'wall'].includes(f.kind))
   if (shown.length !== found.length || shown.length > 24) return { view }
   if (view !== 'outside') {
     const rooms = new Set(
@@ -389,7 +404,9 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           // Things in a room show only on their floor, whatever view was asked for.
           if (!result.eyes) {
             if (first.kind === 'line') result.lines ??= true
-            if (first.kind === 'object' || first.kind === 'room' || first.kind === 'line') result.view = viewOf(first)
+            // A room can also be meant as the part of the house one sees from the garden.
+            const inside = first.kind === 'object' || first.kind === 'line'
+            if (inside || (first.kind === 'room' && result.view !== 'outside')) result.view = viewOf(first)
             result.view ??= viewOf(first)
           }
           if (first.kind === 'opening' && result.view === 'outside') result.from ??= outsideOf(first)
@@ -657,8 +674,11 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         })
         if (!pictures.length && moved.length) {
           pictures.push(viewOfChanges(draft, moved) ?? { view: 'outside' })
-          const designed = moved.find((id) => draft.objects.some((o) => o.id === id && o.type === 'custom'))
-          if (designed) pictures.push({ focus: designed, alone: true })
+          const designed = moved.filter((id) => draft.objects.some((o) => o.id === id && o.type === 'custom'))
+          const most = MAX_PICTURES - pictures.length
+          for (const id of designed.slice(0, most)) pictures.push({ focus: id, alone: true })
+          const rest = designed.slice(most)
+          if (rest.length) hints.add(`Not shown alone: ${rest.join(', ')}; look({focus: id, alone: true}) does it.`)
         }
         const now = view.current()
         // They are looking there already: no need to move their view for a color.
@@ -780,11 +800,11 @@ function colorOnly(before: House, after: House, id: string): boolean {
 
 // ---------------------------------------------------------------- where to look
 
-function describeTarget({ view, from, focus, lines, underlay }: ViewTarget): string {
+function describeTarget({ view, from, focus, around, lines, underlay }: ViewTarget): string {
   return [
     view ?? 'outside',
     from && `from ${from}`,
-    focus && `at ${focus}`,
+    focus && `at ${focus}${around?.length ? ` and ${around.length} more` : ''}`,
     lines && 'with the cables in the walls',
     underlay === false && 'without the plan under it',
   ]

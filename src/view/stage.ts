@@ -6,7 +6,7 @@ import * as THREE from 'three'
 import type { ViewTarget } from '../agent/tools.js'
 import { MaterialLibrary } from '../build/materials.js'
 import { buildObject } from '../build/objects.js'
-import { boundsOf, placeObject } from '../build/placing.js'
+import { boundsOf, placeObject, roomBox } from '../build/placing.js'
 import { share, shared } from '../build/shared.js'
 import { buildSeeThrough, buildStructure } from '../build/structure.js'
 import { buildUnderlays, showUnderlays } from '../build/underlays.js'
@@ -656,7 +656,7 @@ export class Stage {
   /** The bounds of everything visible that carries this id. */
   box(id: string): THREE.Box3 | null {
     const line = this.#house.lines?.find((l) => l.id === id)
-    if (!line) return boundsOf(this.scene, id)
+    if (!line) return (this.#shown === 'outside' && roomBox(this.#house, id)) || boundsOf(this.scene, id)
     if (!this.layer.visible) return null
     const view = this.layer.userData.view as View
     if (view !== 'outside' && !onFloor(this.#house, line, view)) return null
