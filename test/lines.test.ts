@@ -117,6 +117,31 @@ describe('the way of a line', () => {
     expect(route(house, 'ground', [4.94, 2.6, 1.05], [2.5, 4, 2.6])).toEqual(path.toReversed())
   })
 
+  test('from under a window: beside it up to the ceiling, not through it', () => {
+    // The window is over x 1.6 to 3.4 of the south wall, 0.85 to 2.25 high.
+    const socket: P3 = [2, 0.15, 0.3]
+    const beside = (x: number, top = 2.6): P3[] => [socket, [x, 0.15, 0.3], [x, 0.15, top]]
+    // To the lamp the west side of the window is shorter, to the kitchen the east side.
+    for (const [goal, way] of [
+      [
+        [2.5, 4, 2.6],
+        [...beside(1.45), [1.45, 4, 2.6], [2.5, 4, 2.6]],
+      ],
+      [
+        [9.85, 1, 1.5],
+        [...beside(3.55), [3.55, 1, 2.6], [9.85, 1, 2.6], [9.85, 1, 1.5]],
+      ],
+    ] as [P3, P3[]][]) {
+      expect(route(house, 'ground', socket, goal)).toEqual(way)
+      expect(route(house, 'ground', goal, socket)).toEqual(way.toReversed())
+    }
+    // Right under the ceiling of the floor above it is no other way.
+    const upstairs = routeStops(house, 'ground', [socket, [2.5, 4, 5.35]])
+    expect(upstairs.slice(0, 3)).toEqual(beside(1.45, 5.35))
+    // Through the floor nothing is in the way.
+    expect(route(house, 'ground', socket, [9.85, 1, 1.5], { over: 'floor' })[1]).toEqual([2, 0.15, 0])
+  })
+
   test('into another room: through the wall, over the ceiling or through the floor', () => {
     expect(route(house, 'ground', [4.94, 5, 0.3], [5.06, 5, 0.3])).toEqual([
       [4.94, 5, 0.3],
