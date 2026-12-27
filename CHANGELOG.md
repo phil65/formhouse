@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-27
+
 - A cable whose socket is moved is laid again from end to end, if it still runs as it was laid by itself. What is measured, or
   was drawn otherwise, keeps its way, and only the piece to the socket changes, as before.
 - `next_to` for what hangs (sockets, pictures): where there is no wall beside the thing, or a door, it goes to the nearest
