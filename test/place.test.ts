@@ -122,6 +122,13 @@ test('what hangs goes to a wall beside something, not into the air or over a doo
   expect(left.position[0]).toBeCloseTo(5.08)
   expect(left.position[1]).toBeLessThan(1.42)
   expect(left.position[1]).toBeGreaterThan(1.3)
+  // Near a wall, but not on it.
+  for (const side of [undefined, 'right'] as const) {
+    const socket = at('socket', { next_to: 'dining-table', ...(side && { side }) }, house)
+    expect(socket).toMatchObject({ position: [4.92, 6.6], rotation: 270 })
+  }
+  // Past the door, not over the sofa.
+  expect(at('picture', { next_to: 'sofa', side: 'right' }, house).position[1]).toBeLessThan(1.2)
   // Where it was right before nothing changes.
   expect(at('socket', { next_to: 'hall-dresser', side: 'left' }, house).position).toEqual([6.89, 4.09])
 })

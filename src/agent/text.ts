@@ -241,7 +241,9 @@ export function powerText(house: House, only?: string): string {
     `  outlets: ${outlets.join(', ') || 'none'}`,
     `  devices: ${ids.map(what).join(', ') || 'none'}`,
   ]
-  const room = only === undefined ? undefined : find(house, only, 'room')
+  // By its id: a circuit may have the name of a room.
+  const floor = house.floors.find((f) => f.rooms.some((one) => one.id === only))
+  const room = floor && { floor, item: floor.rooms.find((one) => one.id === only)! }
   const inRoom = (id: string) => {
     if (!room) return true
     const object = house.objects.find((o) => o.id === id)
@@ -261,7 +263,7 @@ export function powerText(house: House, only?: string): string {
   if (only !== undefined && !room) return lines.join('\n')
   const [open, without, lost] = [loose.filter(isMeant), bare.filter(inRoom), unplugged.filter(inRoom)]
   return [
-    ...(lines.length ? ['Circuits:', ...lines] : [room ? `No circuits in ${room.id} yet.` : 'No circuits yet.']),
+    ...(lines.length ? ['Circuits:', ...lines] : [room ? `No circuits in ${room.item.id} yet.` : 'No circuits yet.']),
     ...(open.length ? ['Joined by cables, but without a circuit:'] : []),
     ...open.flatMap((group) => [`- ${sums(group)}`, ...parts(group)]),
     ...(without.length

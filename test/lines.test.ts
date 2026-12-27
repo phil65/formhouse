@@ -561,6 +561,56 @@ describe('a cable whose socket moves far', () => {
     expect(pathOf(own, 'to-a')).toEqual(pathOf(two, 'to-a'))
   })
 
+  test('lamps on its way stay on it', () => {
+    const lamp = (id: string, position: number[]) => ({
+      op: 'add',
+      to: 'objects',
+      item: { id, type: 'pendant', floor: 'ground', position },
+    })
+    const north = { ...box, item: { id: 'box', type: 'fusebox', place: { room: 'living', against: 'north' } } }
+    const start = run(north).house
+    const [x] = anchorOf(
+      start,
+      start.objects.find((o) => o.id === 'box')!,
+    )
+    const { house: h } = applyOps(start, [lamp('p1', [x, 5]), lamp('p2', [x, 2]), cable('c', ['box', 'p1', 'p2'])])
+    const moved = applyOps(h, [{ op: 'set', id: 'p2', item: { position: [1.2, 6] } }]).house
+    expect(pathOf(moved)).toContainEqual([x, 5, 2.6])
+    expect(pathOf(moved).at(-1)).toEqual([1.2, 6, 2.6])
+  })
+
+  test('cables that share a wall: each keeps its own stops', () => {
+    const west = [socket('a', 'living', 'west', 0.45), socket('b', 'living', 'west', 0.95)]
+    const start = [
+      { ...box, item: { id: 'box', type: 'fusebox', place: { room: 'living', against: 'west', along: 0.1 } } },
+    ]
+    const south = { room: 'living', against: 'south', along: 0.5 }
+    // A network cable goes past the socket of the power cable.
+    const two = run(
+      ...start,
+      ...west,
+      cable('power', ['box', 'a']),
+      cable('net', ['box', 'b'], { type: 'network' }),
+    ).house
+    const net = move(two, 'b', south)
+    expect(pathOf(net, 'net')).toEqual(routeStops(net, 'ground', ['box', 'b']))
+    // Another cable goes on from a socket on the way: that one stays a stop.
+    const branch = run(
+      ...start,
+      ...west,
+      socket('c', 'living', 'south', 0.8),
+      cable('c1', ['box', 'a', 'b']),
+      cable('c2', ['a', 'c']),
+    ).house
+    const kept = move(branch, 'b', south)
+    expect(pathOf(kept, 'c1')).toEqual(routeStops(kept, 'ground', ['box', 'a', 'b']))
+    // The socket a cable only goes past does not take it along.
+    const past = run(...start, ...west, cable('to-a', ['box', 'a']), cable('to-b', ['box', 'b'])).house
+    const away = applyOps(past, [{ op: 'set', id: 'a', item: { place: { room: 'living', against: 'north' } } }])
+    expect(pathOf(away.house, 'to-b')).toEqual(pathOf(past, 'to-b'))
+    expect(away.changed).toEqual(['a', 'to-a'])
+  })
+
   test('what is measured or drawn otherwise keeps its way', () => {
     const { house: h } = run(box, socket('s', 'living', 'north', 0.15), cable('c', ['box', 's'], { state: 'measured' }))
     const drawn = applyOps(h, [

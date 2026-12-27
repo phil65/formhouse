@@ -469,33 +469,47 @@ export function movePiece(house: House, line: Line, piece: number, by: P3): P3[]
   ])
 }
 
+const near = (a: P3, b: P3) => distance(a, b) <= 0.03
+
+/** Where the lines end, above the ground. */
+const endsOf = (house: House) =>
+  (house.lines ?? []).map(({ id, type, floor, path }) => {
+    const ground = floorElevation(house, floor)
+    return { id, type, ends: [lifted(path[0]!, ground), lifted(path.at(-1)!, ground)] as const }
+  })
+
+/**
+ * Whether a line only goes past a place on its way. All lines run in the same zones, so that says nothing by itself; but
+ * where one of another kind ends, or one that comes from the same place as this one, that one is meant for it.
+ */
+function goesPast(house: House, line: Line, place: P3, all: ReturnType<typeof endsOf>): boolean {
+  const ground = floorElevation(house, line.floor)
+  const [at, first, last] = [place, line.path[0]!, line.path.at(-1)!].map((p) => lifted(p, ground)) as [P3, P3, P3]
+  if (near(at, first) || near(at, last)) return false
+  return all.some(({ id, type, ends: [a, b] }) => {
+    if (id === line.id || (!near(a, at) && !near(b, at))) return false
+    const other = near(a, at) ? b : a
+    return type !== line.type || near(other, first) || near(other, last)
+  })
+}
+
 /**
  * The way of a line that still runs as `routeStops` lays it, laid again with the stop at `old` moved to `end`.
  * Undefined: somebody has measured or drawn it otherwise, and only the piece that leads to the thing may change.
  */
-function laidAgain(house: House, line: Line, old: P3, end: P3, others: P3[]): P3[] | undefined {
+function laidAgain(house: House, line: Line, old: P3, end: P3, between: P3[]): P3[] | undefined {
   if (line.state === 'measured') return undefined
   const { path } = line
-  const near = (a: P3, b: P3) => distance(a, b) <= 0.03
-  const ground = floorElevation(house, line.floor)
-  const ending = (house.lines ?? []).flatMap((other) => {
-    const by = floorElevation(house, other.floor) - ground
-    return other === line || other.type !== line.type
-      ? []
-      : [other.path[0]!, other.path.at(-1)!].map((p) => lifted(p, by))
-  })
-  // All lines run in the same zones: past an outlet where another one ends this one only goes by.
-  const between = others.filter((p) => !ending.some((one) => near(one, p)))
-  const along = (p: P3) => {
-    const { piece, at } = nearestOn(path, p)
-    return near(at, p) ? [{ p, way: lineLength([...path.slice(0, piece + 1), at]) }] : []
-  }
   const [first, last] = [path[0]!, path.at(-1)!]
   const middle = [...between, old]
     .filter((p) => !near(p, first) && !near(p, last))
-    .flatMap(along)
+    .flatMap((p) => {
+      const { piece, at } = nearestOn(path, p)
+      // The point on the line: something may hang a centimetre beside it.
+      return near(at, p) ? [{ at, way: lineLength([...path.slice(0, piece + 1), at]) }] : []
+    })
     .sort((a, b) => a.way - b.way)
-    .map(({ p }) => p)
+    .map(({ at }) => at)
   const stops = [first, ...middle, last]
   for (const over of ['ceiling', 'floor'] as const) {
     const laid = routeStops(house, line.floor, stops, { over })
@@ -512,24 +526,26 @@ export function followLines(house: House, object: HouseObject, before: P3): stri
   const now = anchorOf(house, object)
   if (distance(now, before) < 0.002) return []
   const ground = floorElevation(house, object.floor)
+  // As they were before the first of them changed.
+  const all = endsOf(house)
   return (house.lines ?? []).flatMap((line) => {
     const by = ground - floorElevation(house, line.floor)
     const [old, end] = [lifted(before, by), lifted(now, by)]
     const { piece, at } = nearestOn(line.path, old)
-    if (distance(at, old) > 0.03) return []
+    if (distance(at, old) > 0.03 || goesPast(house, line, old, all)) return []
     // What leads there from both sides; an end has only one.
     const left = line.path.slice(0, piece + 1).filter((p) => distance(p, old) > 0.03)
     const right = line.path.slice(piece + 1).filter((p) => distance(p, old) > 0.03)
     const things = house.objects.filter((o) => o.floor && o.id !== object.id)
     const placeOf = (o: HouseObject) =>
       lifted(anchorOf(house, o), floorElevation(house, o.floor!) - floorElevation(house, line.floor))
-    const outlets = things.filter((o) => isOutlet(o.type)).map(placeOf)
-    const again = laidAgain(house, line, old, end, outlets)
+    const others = things.map(placeOf)
+    const between = others.filter((p) => !goesPast(house, line, p, all))
+    const again = laidAgain(house, line, old, end, between)
     if (again && again.length > 1) {
       line.path = again
       return [line.id]
     }
-    const others = things.map(placeOf)
     /** From `end` to the rest of the line; not first to a corner of the way before and then back again. */
     const joined = (rest: P3[]): P3[] => {
       if (!rest.length) return []
