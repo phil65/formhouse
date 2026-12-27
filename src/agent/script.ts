@@ -290,6 +290,8 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
   /** What was changed for the wish the agent is at, in one or more programs. */
   let touched = new Set<string>()
   let current = wish()
+  /** The last change: of which house, and which things. */
+  let last: { before: House; ids: string[] } | undefined
   const known = options.materials && Object.keys(options.materials)
 
   return {
@@ -313,6 +315,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         )
       }
       const before = store.house
+      const start = before
       let draft = before
       /** The house the store has after this program: the old one when all is as it was, or `draft` with its photos. */
       let kept = before
@@ -404,7 +407,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         if (!result.eyes) result.view ??= view.current().view ?? 'outside'
         return result
       }
-      const surfaces = (ids: string[]) => {
+      const surfaces = (ids: string[], before: House) => {
         if (!known) return []
         const now = store.filled(draft)
         const own = surfaceWarnings(now, known, ids)
@@ -414,7 +417,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         const old = new Set(surfaceWarnings(before, known).map(wrong))
         return [...own, ...surfaceWarnings(now, known).filter((text) => !old.has(wrong(text)))]
       }
-      const warnings = (ids: string[]) => {
+      const warnings = (ids: string[], before = start) => {
         const old = new Set(
           placementWarnings(
             before,
@@ -427,7 +430,12 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           draft.objects.map((o) => o.id),
         ).filter((text) => !old.has(text))
         return [
-          ...new Set([...placementWarnings(draft, ids), ...all, ...stairsToNowhere(before, draft), ...surfaces(ids)]),
+          ...new Set([
+            ...placementWarnings(draft, ids),
+            ...all,
+            ...stairsToNowhere(before, draft),
+            ...surfaces(ids, before),
+          ]),
         ]
       }
       const asOp = (type: unknown, fields: unknown, to: unknown) => {
@@ -616,7 +624,13 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
             return wrong
           }),
         ),
-        problems: Host.fn(([id]) => (id === undefined ? warnings([...changed]) : placementWarnings(draft, idsOf(id)))),
+        problems: Host.fn(([id]) => {
+          if (id !== undefined) return placementWarnings(draft, idsOf(id))
+          if (draft !== before || !last) return warnings([...changed])
+          // Nothing is changed yet: it is about the last change, of which the agent may have heard only a part.
+          const ids = last.ids.filter((one) => find(draft, one))
+          return warnings(ids, last.before)
+        }),
         look: Host.fn(([value]) => {
           if (pictures.length >= MAX_PICTURES) throw fail(`at most ${MAX_PICTURES} pictures in one program`)
           pictures.push(target(value))
@@ -645,6 +659,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         const names = Object.keys(draft.materials).filter((name) => draft.materials[name] !== before.materials[name])
         store.commit(draft, typeof label === 'string' && label ? label : summary.join('; '))
         kept = store.house
+        last = { before, ids }
         lines.push(summary.length ? 'Done.' : 'Everything is as it was.', ...shorten(summary))
         if (options.files) {
           const found = await troubleOf(options.files, draft)
@@ -652,6 +667,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           if (!active()) return [{ type: 'text', text: lines.join('\n') }]
         }
         if (problems.length) lines.push('Check these:', ...problems.slice(0, 8).map((w) => `- ${w}`))
+        if (problems.length > 8) lines.push(`- ... and ${problems.length - 8} more: return problems() lists them`)
         // The last correction is mostly something small; they want to see the whole.
         if (current !== wish()) [touched, current] = [new Set(), wish()]
         for (const id of ids) touched.add(id)

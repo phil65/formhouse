@@ -507,3 +507,18 @@ test('a list of ids may be empty: nothing happens to nothing', async () => {
   expect(store.history).toHaveLength(1)
   await expect(run('set([])')).rejects.toThrow('the fields to change are missing')
 })
+
+test('more warnings than fit are counted, and problems() has all of them', async () => {
+  const { run, store } = setup()
+  const row = 'for (let i = 0; i < 6; i++) add("chair", {id: "c" + i, room: "living", at: [2.2 + i * 0.1, 6.6]})'
+  const { text } = await run(`${row}\nreturn problems()`)
+  const all = JSON.parse(text.split('\n').at(-1)!) as string[]
+  expect(all.length).toBeGreaterThan(9)
+  expect(text).toContain(`\n- ${all[7]}\n- ... and ${all.length - 8} more: return problems() lists them\n`)
+  // As it says: in the next program, until something else is changed.
+  expect(JSON.parse((await run('return problems()')).text)).toEqual(all)
+  expect((await run('remove(["c1", "c2", "c3", "c4", "c5"])')).text).not.toContain('Check these')
+  expect((await run('return problems()')).text).toBe('[]')
+  store.restore()
+  expect((await run('return problems()')).text).toBe('[]')
+})

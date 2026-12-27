@@ -601,3 +601,17 @@ test('programs without an end take the time of one, however many there are', asy
   ).toBeUndefined()
   expect(performance.now() - start).toBeLessThan(7000)
 }, 60_000)
+
+test('more warnings and pictures than fit are said', async () => {
+  const { store, run } = setup()
+  const { text } = await run(
+    'for (let i = 0; i < 14; i++) part("p" + i, {shape: "box", size: [0.1, 0.1, 0.1], at: [i * 0.1 - 0.65, 0, 0], surface: "nix" + i})',
+  )
+  expect(text.match(/no material/g)).toHaveLength(10)
+  expect(text).toEndWith('\n- ... and 4 more: they are told with the next change')
+  const { history } = store
+  const looks = await run('for (const angle of ["front", "back", "left", "right", "above"]) look(angle)')
+  expect(looks.pictures).toBe(3)
+  expect(looks.text).toBe('Check these:\n- look(): at most 3 in one program, the others were left out')
+  expect(store.history).toEqual(history)
+})
