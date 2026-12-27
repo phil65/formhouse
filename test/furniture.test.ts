@@ -284,6 +284,8 @@ test('things have names for people', () => {
     "in the children's room",
     "in Anna's room",
   ])
+  expect(ENGLISH.between("Anna's room", "Children's room")).toBe("between Anna's room and children's room")
+  expect(ENGLISH.outerWall('south', "Grandma's floor")).toEqual(['South wall', ", Grandma's floor"])
   for (const room of [
     'Dusche',
     'Lounge',
