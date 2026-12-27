@@ -28,13 +28,18 @@ export const isFileName = (image: string): boolean =>
 /** The SVG of a pattern's image. */
 export const svgOf = (image: string): string => decodeURIComponent(image.slice(PREFIX.length))
 
-/** What is wrong with the image of a pattern, or undefined. */
+/** What is wrong with the image of a pattern, or undefined: what houses were never allowed to have. */
 export function patternProblem(image: string): string | undefined {
   try {
-    return svgProblem(svgOf(image))
+    return plainProblem(svgOf(image), LONGEST_SVG)
   } catch {
     return 'its image is broken: not a valid data URL'
   }
+}
+
+/** What `svgProblem` finds in a pattern beyond that. As a picture it is harmless, and the house opens. */
+export function disguisedIn(image: string): string | undefined {
+  return isPattern(image) && !patternProblem(image) ? disguisedProblem(svgOf(image)) : undefined
 }
 
 /**
@@ -74,11 +79,15 @@ function boxOf(attributes: string): string | undefined {
   return width! > 0 && height! > 0 ? `0 0 ${width} ${height}` : undefined
 }
 
+/** What is wrong with an SVG for a pattern, or undefined. */
+export const svgProblem = (svg: string, longest = LONGEST_SVG): string | undefined =>
+  plainProblem(svg, longest) ?? disguisedProblem(svg)
+
 /**
- * What is wrong with an SVG for a pattern, or undefined. The files of others pass through here at every change of a
- * house, so no expression may have several ways to take the same text: else a small file takes minutes.
+ * What is wrong with an SVG as it is written. The files of others pass through here at every change of a house, so no
+ * expression may have several ways to take the same text: else a small file takes minutes.
  */
-export function svgProblem(svg: string, longest = LONGEST_SVG): string | undefined {
+function plainProblem(svg: string, longest: number): string | undefined {
   if (svg.length > longest) return `at most ${longest / 1000} KB of SVG`
   if (/<!ENTITY|<!DOCTYPE[^<>[]*\[/i.test(svg)) return 'no DOCTYPE with entities: save it as plain SVG'
   const root = ROOT.exec(svg)
@@ -104,6 +113,38 @@ export function svgProblem(svg: string, longest = LONGEST_SVG): string | undefin
       return 'url() only to ids in the same SVG ("#name")'
   }
   if (/@import|javascript:/i.test(svg)) return 'no @import or javascript:'
+  return undefined
+}
+
+const MARKS: Record<string, string> = { quot: '"', apos: "'", lpar: '(', num: '#', commat: '@', colon: ':', bsol: '\\' }
+const character = (code: number) => (code <= 0x10ffff ? String.fromCodePoint(code) : '\uFFFD')
+
+/** The text a browser reads: `&#117;` and `&lpar;` are characters, and so is `\75` in a style. */
+const withoutReferences = (svg: string) =>
+  svg.replace(
+    /&(?:#x0*([\da-f]{1,6})|#0*(\d{1,7})|(quot|apos|lpar|num|commat|colon|bsol));?/gi,
+    (whole, hex, dec, name) => (name ? (MARKS[name] ?? whole) : character(hex ? parseInt(hex, 16) : Number(dec))),
+  )
+const withoutEscapes = (style: string) =>
+  style.replace(/\\(?:([\da-f]{1,6})(?:\r\n|\s)?|([^]))/gi, (_, hex, plain) =>
+    hex ? character(parseInt(hex, 16)) : plain,
+  )
+
+/** The same as a browser reads it: what loads or runs something in a page although it is written differently. */
+function disguisedProblem(svg: string): string | undefined {
+  const text = withoutReferences(svg)
+  // `<s:script>` is a script when s stands for SVG or HTML; other programs have elements of their own called "object".
+  const spaces = text.matchAll(/xmlns:([^\s=:]+)\s*=\s*["']\s*http:\/\/www\.w3\.org\/(?:2000\/svg|1999\/xhtml)/g)
+  const drawing = new Set([...spaces].map(([, prefix]) => prefix))
+  for (const [, prefix, name] of svg.matchAll(
+    /<([^\s<>:/]+):(script|foreignObject|iframe|object|embed|audio|video)\b/gi,
+  )) {
+    if (drawing.has(prefix)) return `no <${prefix}:${name}>`
+  }
+  const styles = withoutEscapes(text)
+  if (/url\(\s*(?!\s|["']?\s*#)/i.test(styles)) return 'url() only to ids in the same SVG ("#name")'
+  if (/image-set\(/i.test(styles)) return 'no image-set()'
+  if (/@import|javascript:/i.test(styles)) return 'no @import or javascript:'
   return undefined
 }
 
