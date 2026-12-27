@@ -87,6 +87,16 @@ test('a picked piece goes where the person looks, or where it belongs', () => {
   expect(roomOf('stove', { selected: 'sofa' })).toBe('living')
 })
 
+test('a dining table goes to no dressing room, but to an Essecke', () => {
+  const [study, ...others] = house.floors[0]!.rooms.toSorted((a, b) => +(b.id === 'study') - +(a.id === 'study'))
+  const first = (name: string) => {
+    const called = { ...house.floors[0]!, rooms: [{ ...study!, name }, ...others] }
+    return placeInSight({ ...house, floors: [called, house.floors[1]!] }, { type: 'table' }, sight()).position
+  }
+  expect(roomAt(house.floors[0]!, first('Dressing room'))!.id).toBe('living')
+  expect(roomAt(house.floors[0]!, first('Essecke'))!.id).toBe('study')
+})
+
 test('in a house with a cellar a lamp picked from outside hangs on the ground floor', () => {
   const room = { ...house.floors[0]!.rooms[0]!, id: 'c-room' }
   const cellar = { id: 'cellar', name: 'Cellar', height: 2.2, elevation: -2.3, walls: [], rooms: [room] }
