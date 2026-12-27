@@ -625,6 +625,54 @@ function look(root: THREE.Object3D, from: P3, to: P3) {
   return { id: hit.object.parent!.name, material, at: [hit.point.x, -hit.point.z, hit.point.y] as P3 }
 }
 
+describe('walls close where their faces do not meet', () => {
+  test('of different thickness in one line', () => {
+    const made = box((h) => {
+      const [first, ...others] = h.floors[0]!.walls
+      const thick = { ...first!, to: [4, 0] as P2, thickness: 0.4, openings: [] }
+      h.floors[0]!.walls = [thick, { ...thick, id: 'thin', from: [4, 0], to: [8, 0], thickness: 0.15 }, ...others]
+    })
+    for (const view of ['outside', 'g']) {
+      const built = buildStructure(made, view, fakeMaterials())
+      const outer = look(built, [6, -2, 1.2], [4, -0.15, 1])!
+      expect(outer).toMatchObject({ id: 's', material: 'outside' })
+      expect(outer.at[0]).toBeCloseTo(4)
+      // In the room the step has its wallpaper, below it the base goes on.
+      expect(look(built, [6, 2, 1.2], [4, 0.15, 1])).toMatchObject({ id: 's', material: 'inside' })
+      const base = look(built, [6, -2, 0.3], [4, -0.15, 0.1])!
+      expect(base).toMatchObject({ id: 's', material: 'stone' })
+      expect(base.at[0]).toBeCloseTo(4)
+    }
+  })
+
+  test('at a sharp corner', () => {
+    const outline: P2[] = [
+      [0, 0],
+      [8, 0],
+      [8, 8],
+    ]
+    const made = box((h) => {
+      h.floors[0]!.walls = outline.map((p, i) => wall(`w${i}`, p, outline[(i + 1) % 3]!))
+      h.floors[0]!.rooms[0]!.outline = outline
+    })
+    const built = outside(made)
+    const angle = Math.PI / 8
+    const tip = (far: number, z: number): P3 => [-Math.cos(angle) * far, -Math.sin(angle) * far, z]
+    for (const [z, material] of [
+      [1.4, 'outside'],
+      [0.05, 'stone'],
+    ] as const) {
+      const hit = look(built, tip(3, z), tip(0, z))!
+      expect(hit.material).toBe(material)
+      expect(Math.hypot(...(hit.at.slice(0, 2) as P2))).toBeGreaterThan(0.3)
+    }
+    // Cut open, the tip has its cap, too.
+    const above = tip(0.32, 5)
+    const cut = buildStructure(made, 'g', fakeMaterials())
+    expect(look(cut, above, [above[0], above[1], 0])!.at[2]).toBeCloseTo(0.15 + CUT_HEIGHT)
+  })
+})
+
 test('the wall goes up to the frames of its windows and glass doors', () => {
   for (const type of ['window', 'glassdoor'] as const) {
     const sill = type === 'window' ? 0.9 : 0
