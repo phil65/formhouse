@@ -80,6 +80,13 @@ export function innerPoint(outline: P2[]): P2 {
   return point
 }
 
+/** The middle of an outline; where that lies outside of it (an L), a point well inside. */
+export function middleIn(outline: P2[]): P2 {
+  const [w, s, e, n] = bounds(outline)
+  const middle: P2 = [(w + e) / 2, (s + n) / 2]
+  return pointInPolygon(middle, outline) ? middle : innerPoint(outline)
+}
+
 export function roomAt(floor: Floor, point: P2): Room | undefined {
   return floor.rooms.find((room) => pointInPolygon(point, room.outline))
 }

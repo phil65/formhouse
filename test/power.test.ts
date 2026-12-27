@@ -54,6 +54,22 @@ describe('what things take', () => {
     expect(custom('Backofen', 0)).toEqual({ watts: 0, guessed: false })
   })
 
+  test('is not taken from a material, nor for a machine from something small', () => {
+    for (const name of [
+      'Wrought iron bed',
+      'Coat hooks, cast iron',
+      'Phone holder with iron foot',
+      'Handy-Ladestation',
+      'Automower-Ladestation',
+      'Kettlebell',
+    ])
+      expect({ name, watts: custom(name).watts }).toEqual({ name, watts: 0 })
+    for (const name of ['Iron', 'Steam iron', 'Bügeleisen']) expect(custom(name).watts).toBe(2400)
+    for (const name of ['Kettle', 'Tea kettle, blue', 'Wasserkocher']) expect(custom(name).watts).toBe(2200)
+    for (const name of ['Wallbox', 'Ladestation', 'E-Auto-Ladestation', 'Ladestation für das Elektroauto'])
+      expect(custom(name).watts).toBe(11000)
+  })
+
   test('is nothing for furniture that is only called like it', () => {
     for (const name of [
       'Kaffeetisch',

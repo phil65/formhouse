@@ -2,7 +2,7 @@
 import { CATALOG, objectSize } from './catalog.js'
 import { typeName } from './names.js'
 import { openingArea, openingRooms, outerSide, roomArea } from './place.js'
-import { bounds, clearOutline, clearSize, isBox, wallLength, wallPoint } from './plan.js'
+import { bounds, clearOutline, clearSize, isBox, middleIn, wallLength, wallPoint } from './plan.js'
 import type { Floor, House, HouseObject, Opening, P2, Room, Wall } from './schema.js'
 import { flightOf, isStairs } from './stairs.js'
 import { ENGLISH, type Words } from './words.js'
@@ -22,8 +22,9 @@ export interface PlanSheet {
 }
 
 const ROUND = new Set(['roundtable', 'floorlamp', 'plant', 'christmastree', 'spiralstairs'])
-const escape = (text: string) =>
-  text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
+const MARKUP: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }
+/** Most control characters may be in no XML; texts from Word have some for a line break. */
+const escape = (text: string) => text.replace(/[&<>"\p{Cc}\ufffe\uffff]/gu, (c) => MARKUP[c] ?? ' ')
 
 export function planSheet(house: House, floor: Floor, title: string, words: Words = ENGLISH): PlanSheet | null {
   const ends = [
@@ -79,14 +80,14 @@ export function planSheet(house: House, floor: Floor, title: string, words: Word
 
   for (const room of floor.rooms) {
     const inside = clearOutline(floor, room)
-    const [x0, y0, x1, y1] = bounds(inside)
+    const [x0, , x1] = bounds(inside)
     const [across, deep] = clearSize(floor, room)
     const lines = [
       `${number(roomArea(house, floor, room), 1)} m²`,
       ...(openingArea(house, floor, room) > 0.05 ? [words.withoutStairs] : []),
       ...(isBox(room.outline) ? [`${number(across, 2)} × ${number(deep, 2)} m`] : []),
     ]
-    const [cx, cy] = at([(x0 + x1) / 2, (y0 + y1) / 2])
+    const [cx, cy] = at(middleIn(inside))
     const size = Math.min(3.4, Math.max(1.9, ((x1 - x0) * k) / Math.max(room.name.length * 0.62, 10)))
     const small = size * 0.82
     const half = (Math.max(room.name.length * size, ...lines.map((line) => line.length * small)) * 0.56) / 2 + 0.8

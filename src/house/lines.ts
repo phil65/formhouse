@@ -263,9 +263,20 @@ export function route(house: House, floorId: string, a: P3, b: P3, options: Rout
   const { over = 'ceiling', zones = true } = options
   // From another floor straight up or down first.
   const inside = (z: number) => Math.min(floor.height, Math.max(0, z))
-  const start: P3 = [a[0], a[1], inside(a[2])]
+  const rise = leaving(house, floorId, a, xy(b), zones)
+  const [x, y] = rise.at(-1)!
+  const start: P3 = [x, y, inside(a[2])]
   const end: P3 = [b[0], b[1], inside(b[2])]
-  return tidyPath([a, ...within(floor, start, end, over, zones), b])
+  return tidyPath([...rise, ...within(floor, start, end, over, zones), b])
+}
+
+/** From a point on another floor to the ceiling or the floor of that one, towards the floor of the line. */
+function leaving(house: House, floorId: string, a: P3, goal: P2, zones: boolean): P3[] {
+  const { floor: id, by } = levelOf(house, floorId, a[2])
+  const floor = id !== floorId && house.floors.find((f) => f.id === id)
+  const wall = floor && onWall(floor, xy(a))
+  if (!wall) return [a]
+  return upright(floor, wall, lifted(a, -by), by < 0 ? floor.height : 0, goal, zones).map((p) => lifted(p, by))
 }
 
 function within(floor: Floor, a: P3, b: P3, over: 'ceiling' | 'floor', zones: boolean): P3[] {
@@ -276,8 +287,14 @@ function within(floor: Floor, a: P3, b: P3, over: 'ceiling' | 'floor', zones: bo
   if (from && from === to) {
     if (first && second) return alongWalls(floor, from, a, b, zones)
     const level = (z: number) => z < 0.01 || z > floor.height - 0.01
-    if (first && level(b[2])) return [a, ...across(b, [a[0], a[1], b[2]], first.face).reverse(), b]
-    if (second && level(a[2])) return [a, ...across(a, [b[0], b[1], a[2]], second.face), b]
+    if (first && level(b[2])) {
+      const rise = upright(floor, first, a, b[2], xy(b), zones)
+      return [...rise, ...across(b, rise.at(-1)!, first.face).reverse(), b]
+    }
+    if (second && level(a[2])) {
+      const fall = upright(floor, second, b, a[2], xy(a), zones)
+      return [a, ...across(a, fall.at(-1)!, second.face), ...fall.toReversed()]
+    }
     if (a[2] === b[2]) return [a, ...across(a, b)]
   }
   // Through a wall into the next room.
@@ -289,11 +306,40 @@ function within(floor: Floor, a: P3, b: P3, over: 'ceiling' | 'floor', zones: bo
     if (near && straightThrough) return [...alongWalls(floor, from, a, near, zones), b]
   }
   const z = over === 'ceiling' ? floor.height : 0
-  const [up, down]: [P3, P3] = [
-    [a[0], a[1], z],
-    [b[0], b[1], z],
-  ]
-  return [a, ...(first ? across(down, up, first.face).reverse() : across(up, down, second?.face)), down, b]
+  const straight = (p: P3): P3[] => [p, [p[0], p[1], z]]
+  const rise = first ? upright(floor, first, a, z, xy(b), zones) : straight(a)
+  const fall = second ? upright(floor, second, b, z, xy(a), zones) : straight(b)
+  const [up, down] = [rise.at(-1)!, fall.at(-1)!]
+  const above = first ? across(down, up, first.face).reverse() : across(up, down, second?.face)
+  return [...rise, ...above, ...fall.toReversed()]
+}
+
+/**
+ * From a point on a wall to a level, mostly the ceiling or the floor: straight up or down, or where a door or window
+ * is in the way first along the wall to beside it, on the side that is better for the way to the goal.
+ */
+function upright(floor: Floor, { room, face }: OnWall, from: P3, z: number, goal: P2, zones: boolean): P3[] {
+  const straight: P3[] = [from, [from[0], from[1], z]]
+  if (!blocked(floor, straight[0]!, straight[1]!)) return straight
+  const t = faceT(face, xy(from))
+  const beside = holes(floor, face)
+    .flatMap(([a, b]) => [a - BESIDE, b + BESIDE])
+    .concat(face.lo, face.hi)
+    .filter((one) => one >= face.lo && one <= face.hi)
+    .sort((p, q) => Math.abs(p - t) - Math.abs(q - t))
+  let best: { cost: number; path: P3[] } | undefined
+  for (const one of beside) {
+    const [x, y]: P2 = [from[0] + face.dir[0] * (one - t), from[1] + face.dir[1] * (one - t)]
+    for (const height of new Set([from[2], ...(zones ? usualIn(floor) : [])])) {
+      const path = tidyPath([from, [from[0], from[1], height], [x, y, height], [x, y, z]])
+      const cost = costOf(floor, room, path, height, zones)
+      if (cost >= THROUGH) continue
+      const whole = cost + Math.abs(x - goal[0]) + Math.abs(y - goal[1])
+      if (!best || whole < best.cost - 1e-6) best = { cost: whole, path }
+    }
+  }
+  // With nothing but doors and windows there is no way around them.
+  return best?.path ?? straight
 }
 
 /** Two pieces at right angles on one level; the last one straight towards the wall of `face`. Without `a`. */
@@ -310,6 +356,41 @@ function blocked(floor: Floor, a: P3, b: P3): boolean {
   const [t, u] = [faceT(wall.face, xy(a)), faceT(wall.face, xy(b))].sort((p, q) => p - q) as P2
   const [low, high] = [a[2], b[2]].sort((p, q) => p - q) as P2
   return holes(floor, wall.face).some(([from, to, sill, top]) => t < to && u > from && low < top && high > sill)
+}
+
+/**
+ * Whether a point is on the last piece of a wall before a corner that juts into the room: a face ends at the middle of
+ * the wall behind that corner, what one sees of it goes on by half of that wall's thickness.
+ */
+function atCorner(floor: Floor, room: Room, p: P2): boolean {
+  const faces = roomFaces(floor, room)
+  const past = (face: Face) => Math.max(0, face.lo - faceT(face, p), faceT(face, p) - face.hi)
+  return faces.some(
+    (face) =>
+      Math.abs(before(face, p)) <= 0.05 &&
+      faces.some((next) => {
+        const off = before(next, p)
+        const behind = next !== face && off < 0.02 && off > -next.depth - 0.02
+        return behind && past(face) <= next.depth + 0.02 && past(next) <= face.depth + 0.02
+      }),
+  )
+}
+
+const usualIn = (floor: Floor) => [ZONE, floor.height - ZONE]
+
+/** What a way on the walls of a room costs that goes along them at a height. */
+function costOf(floor: Floor, room: Room, path: P3[], z: number, zones: boolean): number {
+  let cost = lineLength(path) + BEND * path.length
+  if (zones && !usualIn(floor).some((zone) => Math.abs(z - zone) <= WIDE)) cost += OFF_ZONE
+  path.forEach((p, k) => {
+    const next = path[k + 1]
+    if (!next) return
+    if (blocked(floor, p, next)) cost += THROUGH
+    // Where the room is open to the next one there is no wall.
+    const middle: P2 = [(p[0] + next[0]) / 2, (p[1] + next[1]) / 2]
+    if (!onWall(floor, middle, 0.05) && !atCorner(floor, room, middle)) cost += THROUGH
+  })
+  return cost
 }
 
 /** Around the room on its walls, the cheaper way round and at the best height. */
@@ -334,22 +415,12 @@ function alongWalls(floor: Floor, room: Room, a: P3, b: P3, zones: boolean): P3[
   }
   // On one wall there is a short way; else around to the left or to the right.
   const ways = i === j ? [[]] : [corners(i, j), corners(j, i).reverse()]
-  const usual = [ZONE, floor.height - ZONE]
-  const heights = [...new Set([a[2], b[2], ...(zones ? usual : [])])]
+  const heights = [...new Set([a[2], b[2], ...(zones ? usualIn(floor) : [])])]
   let best: { cost: number; path: P3[] } | undefined
   for (const way of ways) {
     for (const z of heights) {
       const path = tidyPath([a, [a[0], a[1], z], ...way.map((p): P3 => [p[0], p[1], z]), [b[0], b[1], z], b])
-      let cost = lineLength(path) + BEND * path.length
-      if (zones && !usual.some((zone) => Math.abs(z - zone) <= WIDE)) cost += OFF_ZONE
-      path.forEach((p, k) => {
-        const next = path[k + 1]
-        if (!next) return
-        if (blocked(floor, p, next)) cost += THROUGH
-        // Where the room is open to the next one there is no wall.
-        const middle: P2 = [(p[0] + next[0]) / 2, (p[1] + next[1]) / 2]
-        if (!onWall(floor, middle, 0.05)) cost += THROUGH
-      })
+      const cost = costOf(floor, room, path, z, zones)
       if (!best || cost < best.cost - 1e-6) best = { cost, path }
     }
   }

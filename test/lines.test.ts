@@ -23,7 +23,7 @@ import {
 } from '../src/house/lines'
 import { names } from '../src/house/names'
 import { floorElevation } from '../src/house/plan'
-import type { House, Line, P3 } from '../src/house/schema'
+import type { Floor, House, Line, P2, P3 } from '../src/house/schema'
 import { validateHouse } from '../src/house/validate'
 
 // Living room, inside: x 0.15 to 4.94, y 0.15 to 7.85, 2.6 high; the door in its east wall from y 1.55 to 2.45.
@@ -69,6 +69,43 @@ describe('the way of a line', () => {
     ])
   })
 
+  test('from right beside a corner that juts into the room', () => {
+    const l: P2[] = [
+      [0, 0],
+      [9, 0],
+      [9, 4],
+      [4, 4],
+      [4, 9],
+      [0, 9],
+    ]
+    const ground: Floor = {
+      ...house.floors[0]!,
+      walls: l.map((from, i) => ({
+        id: `w${i}`,
+        from,
+        to: l[(i + 1) % l.length]!,
+        thickness: 0.3,
+        exterior: true,
+        openings: [],
+      })),
+      rooms: [{ id: 'l', name: 'L', outline: l, floor: 'parquet', walls: '#ffffff' }],
+    }
+    // One sees the walls of that corner up to x and y 3.85, and they are 4 at their middle.
+    const only = { ...house, floors: [ground] }
+    for (const x of [4.15, 4.1, 4]) {
+      const path = route(only, 'ground', [x, 3.85, 0.3], [3.85, 6, 0.3])
+      expect(path).toEqual([
+        [x, 3.85, 0.3],
+        [3.85, 3.85, 0.3],
+        [3.85, 6, 0.3],
+      ])
+      expect(route(only, 'ground', [3.85, 6, 0.3], [x, 3.85, 0.3])).toEqual(path.toReversed())
+    }
+    // Without a wall on the other side of the corner there is still nothing to lay a cable on.
+    const open = { ...only, floors: [{ ...ground, walls: ground.walls.filter((wall) => wall.id !== 'w3') }] }
+    expect(lineLength(route(open, 'ground', [4.4, 3.85, 0.3], [0.15, 6, 0.3]))).toBeGreaterThan(18)
+  })
+
   test('from a lamp to the switch: along the ceiling, down the wall', () => {
     const path = route(house, 'ground', [2.5, 4, 2.6], [4.94, 2.6, 1.05])
     expect(path).toEqual([
@@ -78,6 +115,31 @@ describe('the way of a line', () => {
       [4.94, 2.6, 1.05],
     ])
     expect(route(house, 'ground', [4.94, 2.6, 1.05], [2.5, 4, 2.6])).toEqual(path.toReversed())
+  })
+
+  test('from under a window: beside it up to the ceiling, not through it', () => {
+    // The window is over x 1.6 to 3.4 of the south wall, 0.85 to 2.25 high.
+    const socket: P3 = [2, 0.15, 0.3]
+    const beside = (x: number, top = 2.6): P3[] => [socket, [x, 0.15, 0.3], [x, 0.15, top]]
+    // To the lamp the west side of the window is shorter, to the kitchen the east side.
+    for (const [goal, way] of [
+      [
+        [2.5, 4, 2.6],
+        [...beside(1.45), [1.45, 4, 2.6], [2.5, 4, 2.6]],
+      ],
+      [
+        [9.85, 1, 1.5],
+        [...beside(3.55), [3.55, 1, 2.6], [9.85, 1, 2.6], [9.85, 1, 1.5]],
+      ],
+    ] as [P3, P3[]][]) {
+      expect(route(house, 'ground', socket, goal)).toEqual(way)
+      expect(route(house, 'ground', goal, socket)).toEqual(way.toReversed())
+    }
+    // Right under the ceiling of the floor above it is no other way.
+    const upstairs = routeStops(house, 'ground', [socket, [2.5, 4, 5.35]])
+    expect(upstairs.slice(0, 3)).toEqual(beside(1.45, 5.35))
+    // Through the floor nothing is in the way.
+    expect(route(house, 'ground', socket, [9.85, 1, 1.5], { over: 'floor' })[1]).toEqual([2, 0.15, 0])
   })
 
   test('into another room: through the wall, over the ceiling or through the floor', () => {

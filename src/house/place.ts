@@ -11,6 +11,7 @@ import {
   hasFloorAbove,
   houseBounds,
   innerPoint,
+  middleIn,
   pointInPolygon,
   roomAt,
   sideOf,
@@ -279,8 +280,7 @@ export function middleOf(house: House, id: string): P2 | undefined {
   if (!found) return undefined
   if (found.kind === 'object') return found.item.position
   if (found.kind === 'opening') return wallPoint(found.wall, found.item.at)
-  const [w, s, e, n] = bounds(found.item.outline)
-  return [(w + e) / 2, (s + n) / 2]
+  return middleIn(found.item.outline)
 }
 
 function placeAt(house: House, object: Placeable, place: Place, near?: P2): Placement {
