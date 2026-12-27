@@ -11,6 +11,8 @@ All notable changes to **formhouse** are documented in this file.
 - `from` also takes the corners: `north-east`, `south-east`, `south-west`, `north-west`.
 - For viewers of their own on a `Stage`: `Cameras`, `Pace` and `RoomNames` in `formhouse/view`. `standIn(house, floor, room)` says
   where to stand to see a room.
+- `capture({})` and `sees()` right after `show` are about what was asked for, not about where the camera still is on its way there.
+  `show` with another `mode` is there at once, without a flight, and calls `onView` once.
 - The canvas of a `HouseView` can have the focus and takes keys only then. A slow machine draws coarser while the picture moves.
 
 ## [0.2.2] - 2026-12-27

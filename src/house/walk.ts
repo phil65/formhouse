@@ -15,7 +15,7 @@ import {
   wallLength,
   wallPoint,
 } from './plan.js'
-import type { Floor, House, HouseObject, P2, Room } from './schema.js'
+import type { Floor, House, HouseObject, P2, Rect, Room } from './schema.js'
 
 /** Where someone stands who walks through the house. */
 export interface Walker {
@@ -260,11 +260,14 @@ export function standIn(house: House, floor: Floor, { outline }: Room): (Walker 
       if (free) best = { spot, far }
     }
   }
-  const spot = best?.spot ?? standNear(house, floor.id, middle)
-  if (!spot) return undefined
-  // In a tiny room one stands in the middle and looks along it.
-  if (!best || best.far < 0.5) return dropAt(house, floor.id, spot.position)
-  return { ...spot, facing: middle }
+  if (best && best.far >= 0.5) return { ...best.spot, facing: middle }
+  // In a tiny room one stands in the middle and looks along it. Never in the next one, behind its wall.
+  const inside = ({ position }: Walker) => pointInPolygon(position, outline)
+  const spot =
+    best?.spot ??
+    standNear(house, floor.id, middle, (at) => inside(at) && !boxedIn(house, at)) ??
+    standNear(house, floor.id, middle, inside)
+  return spot && { ...spot, facing: across([w, s, e, n], spot.position) }
 }
 
 /** Whether one would look at the inside of a wardrobe there. */
@@ -315,19 +318,22 @@ export function dropAt(house: House, floor: string | undefined, point: P2): (Wal
     standNear(house, floor, point, free) ??
     standNear(house, floor, point)
   if (!spot) return undefined
-  const [x, y] = spot.position
   const inside = house.floors.find((f) => f.id === spot.floor)
   const room = inside && roomAt(inside, spot.position)
   const walls = streetFloor(house)?.walls.flatMap((wall) => [wall.from, wall.to]) ?? []
   const [w, s, e, n] = room
     ? bounds(room.outline)
     : (buildingRect(house) ?? (walls.length ? bounds(walls) : house.scene.plot))
+  if (!room) return { ...spot, facing: pastWalls(house, spot, [(w + e) / 2, (s + n) / 2]) }
+  return { ...spot, facing: across([w, s, e, n], spot.position) }
+}
+
+/** What to look at in a room with these bounds: its middle, or, when one stands there, along it, where there is more. */
+function across([w, s, e, n]: Rect, [x, y]: P2): P2 {
   const middle: P2 = [(w + e) / 2, (s + n) / 2]
-  if (!room) return { ...spot, facing: pastWalls(house, spot, middle) }
-  if (Math.hypot(middle[0] - x, middle[1] - y) > 1) return { ...spot, facing: middle }
-  // In the middle already: along the room, where there is more of it.
-  if (e - w > n - s) return { ...spot, facing: [x > middle[0] ? w : e, y] }
-  return { ...spot, facing: [x, y > middle[1] ? s : n] }
+  if (Math.hypot(middle[0] - x, middle[1] - y) > 1) return middle
+  if (e - w > n - s) return [x > middle[0] ? w : e, y]
+  return [x, y > middle[1] ? s : n]
 }
 
 /** Where to stand to look at a thing: in front of it, in the same room. */

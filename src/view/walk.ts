@@ -4,7 +4,7 @@
  */
 import type { House, HouseObject, P2 } from '../house/schema.js'
 import { upStairs, wayUp } from '../house/stairs.js'
-import { step, type Walker } from '../house/walk.js'
+import { standNear, step, type Walker } from '../house/walk.js'
 
 /** Height of the eyes above the feet. */
 export const EYES = 1.62
@@ -36,6 +36,8 @@ export class Walk implements Walker {
   /** Where a tap on the floor leads, and further goals after it: the way up the stairs. */
   #goal: P2 | undefined
   #way: P2[] | undefined
+  /** As it was in the last frame. */
+  #house: House | undefined
 
   constructor({ facing, position, floor, height }: Standing) {
     this.position = position
@@ -95,6 +97,8 @@ export class Walk implements Walker {
 
   /** One frame of walking; true while something moves. */
   stride(house: House, seconds: number, { ahead, aside, turn }: Steps): boolean {
+    if (this.#house && this.#house !== house) this.#keepFeet(house)
+    this.#house = house
     this.yaw += turn * TURN * seconds
     const [dx, dy] = ahead || aside ? this.#byKeys(ahead, aside) : this.#towardsGoal(seconds)
     const moving = dx !== 0 || dy !== 0
@@ -109,6 +113,14 @@ export class Walk implements Walker {
     this.eyes += (height - this.eyes) * Math.min(1, seconds * 9)
     if (Math.abs(height - this.eyes) < 0.002) this.eyes = height
     return moving || turn !== 0 || this.#goal !== undefined || this.eyes !== height
+  }
+
+  /** Somebody has built meanwhile: on the floor as it is now, beside a wall that is new. */
+  #keepFeet(house: House): void {
+    const here = step(house, this, [0, 0])
+    if (here !== this) return void Object.assign(this, here)
+    const spot = standNear(house, this.floor, this.position)
+    if (spot) this.standAt(spot)
   }
 
   #byKeys(ahead: number, aside: number): P2 {

@@ -5,6 +5,7 @@ import { floorElevation, roomAt } from '../src/house/plan'
 import type { House, View } from '../src/house/schema'
 import type { ViewTarget } from '../src/agent/tools'
 import { Cameras, type Mode } from '../src/view/cameras'
+import { sees } from '../src/view/sees'
 import type { Stage } from '../src/view/stage'
 import { testHouse } from './house'
 
@@ -31,6 +32,8 @@ const stageOf = (house: House) => ({
   hazy: true,
   box: () => null,
   hit: () => null,
+  hidden: () => false,
+  group: () => new THREE.Group(),
   pose: (target: ViewTarget & { view: View }, aspect: number) => poseOf(house, target, aspect, () => null),
 })
 
@@ -142,10 +145,13 @@ test('the figure stands where it is dropped, but not in the sky', () => {
   expect(cameras.aim(middle)).toBe(true)
   cameras.drop(middle)
   expect(heard).toEqual(['mode walk', 'landed'])
+  heard.length = 0
   expect([cameras.mode, cameras.falling, cameras.placing, cameras.standing]).toEqual(['walk', true, false, null])
   run()
   expect(cameras.falling).toBe(false)
   expect(cameras.standing!.floor).toBe('ground')
+  // Who listens has heard of the walk already.
+  expect(heard).toEqual(['view ground'])
   // From the garden one looks up into the sky.
   cameras.setMode('free')
   cameras.placing = true
@@ -201,4 +207,80 @@ test('while a thing is dragged the camera keeps still, whatever happens meanwhil
   }
   cameras.held = false
   expect(cameras.controls.enabled).toBe(true)
+})
+
+test('whoever asks right after a wish hears of what was wished for, not of the way there', () => {
+  const { cameras, stage } = viewer()
+  const seen = () => sees(stage as unknown as Stage, cameras.eyes)
+  calm = false
+  cameras.show({ mode: 'plan', view: 'upper' })
+  cameras.show({ mode: 'walk', focus: 'bedroom' })
+  expect(seen()).toStartWith('they stand in bedroom at eye level')
+  expect(cameras.camera.position.y).toBeCloseTo(floorElevation(stage.house, 'upper') + 1.62)
+  expect(stage.lamp.intensity).toBeGreaterThan(0)
+  // The light is in the next room at once, too.
+  const lamp = stage.lamp.position.clone()
+  cameras.show({ focus: 'bath' })
+  expect(seen()).toStartWith('they stand in bath')
+  expect(stage.lamp.position.distanceTo(lamp)).toBeGreaterThan(1)
+  cameras.show({ mode: 'free', view: 'outside' })
+  cameras.show({ from: 'north' })
+  expect(seen()).toStartWith('seen from the north,')
+})
+
+test('another way of looking at something else is one step, not two', () => {
+  const { cameras, heard, run } = viewer()
+  calm = false
+  cameras.show({ mode: 'dollhouse', view: 'ground', from: 'north-east' })
+  expect(heard).toEqual(['mode dollhouse', 'view ground'])
+  // There at once: a flight between lenses would make dizzy.
+  const { x, z } = side(cameras)
+  expect([Math.sign(x), Math.sign(z)]).toEqual([1, -1])
+  cameras.placing = true
+  cameras.drop({ clientX: 400, clientY: 300 })
+  run(5)
+  // "They should walk", while they are on their way down: where they wanted to.
+  const spot = { ...cameras.eyes.target }
+  cameras.show({ mode: 'walk' })
+  expect([cameras.falling, cameras.standing!.floor]).toEqual([false, 'ground'])
+  expect(Math.hypot(cameras.standing!.position[0] - spot.x, cameras.standing!.position[1] + spot.z)).toBeLessThan(3)
+})
+
+test('on a floor without rooms one stands outside, and everybody knows', () => {
+  const house = testHouse('en')
+  house.floors[1]!.rooms = []
+  const { cameras, heard } = viewer(house)
+  cameras.show({ mode: 'walk', view: 'upper' })
+  expect([cameras.standing!.floor, cameras.current.view, heard.at(-1)]).toEqual([undefined, 'outside', 'view outside'])
+})
+
+test('a second finger does not end the look around of the first', () => {
+  const { cameras, stage } = viewer()
+  cameras.show({ mode: 'walk', view: 'ground' })
+  const touch = (type: string, pointerId: number, clientX: number, more = {}) =>
+    stage.renderer.domElement.dispatchEvent(
+      Object.assign(new Event(type), {
+        pointerId,
+        clientX,
+        clientY: 300,
+        isPrimary: pointerId === 1,
+        button: 0,
+        ...more,
+      }),
+    )
+  const looks = () => {
+    cameras.tick(0, 0)
+    return cameras.camera.getWorldDirection(new THREE.Vector3())
+  }
+  const before = looks()
+  touch('pointerdown', 1, 400)
+  touch('pointerdown', 2, 100)
+  touch('pointerup', 2, 100)
+  touch('pointermove', 1, 200)
+  const after = looks()
+  expect(after.angleTo(before)).toBeGreaterThan(0.1)
+  touch('pointerup', 1, 200)
+  touch('pointerdown', 1, 200, { button: 2 })
+  touch('pointermove', 1, 400)
+  expect(looks().angleTo(after)).toBeCloseTo(0)
 })

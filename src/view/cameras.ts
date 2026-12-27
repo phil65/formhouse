@@ -132,14 +132,15 @@ export class Cameras {
     return { view, room: undefined, lit: false, lamps: MAX_LIGHTS, underlays }
   }
 
-  /** For `sees`. */
+  /** For `sees`, and for a picture of what is on view: at the end of a flight, also when that has only just begun. */
   get eyes(): Eyes {
-    const { target } = this.controls
+    const camera = this.#arrived()
+    const target = this.#flight?.to.target ?? this.controls.target
     const { view } = this.#current
     const whole = this.#walk ? null : this.#poseFor({ view })
-    const near = this.camera.position.distanceTo(target)
+    const near = camera.position.distanceTo(target)
     const close = !whole || near < 0.7 * whole.position.distanceTo(whole.target)
-    return { camera: this.camera, target, view, close, standing: this.#walk }
+    return { camera, target, view, close, standing: this.#walk }
   }
 
   /** Where the lowest floor above the ground is; what one means by "the floor plan" without saying of which. */
@@ -153,31 +154,36 @@ export class Cameras {
   /** Goes to a view or a thing, in the way one looks already or in another one (`mode`). */
   show(target: ViewTarget): void {
     const { mode, lines: _, ...rest } = target
-    if (this.#descent && !mode) this.#land()
+    const before = this.mode
+    // Asked for something else on the way down, one is there already.
+    const spot = !mode || mode === 'walk' ? this.#spot() : undefined
     this.#figure.put(null)
-    if (mode) this.setMode(mode)
+    const entered = mode || spot ? this.#enter(mode ?? 'walk', spot) : false
     if (this.#mode === 'dollhouse' && isCorner(rest.from)) this.#quarter = CORNERS.indexOf(rest.from)
     // Asked for a floor plan without saying of which floor: not of the roof.
     const which = mode && this.#far && this.#current.view === 'outside' && !rest.view && !rest.focus
     this.#current = this.#resolve(which ? { ...rest, view: this.entrance } : rest)
-    if (this.#walk) this.#standBefore(this.#walk)
-    this.onLook()
-    if (!this.#walk) this.#moveTo(this.#poseFor(this.#current))
-    this.draw()
-    this.onView(this.#current.view)
+    if (this.#walk && (!spot || rest.view || rest.focus)) this.#standBefore(this.#walk)
+    this.#present(before, entered)
   }
 
   /** Another way of looking, at the same floor. The walk begins at a usual place; `drop` begins it elsewhere. */
   setMode(mode: Mode): void {
     // Asked for the walk on the way down: there at once.
-    this.#switch(mode, mode === 'walk' ? this.#descent?.spot : undefined)
+    this.#switch(mode, mode === 'walk' ? this.#spot() : undefined)
   }
 
   #switch(mode: Mode, start?: Standing): void {
+    const before = this.mode
+    if (this.#enter(mode, start)) this.#present(before, true)
+  }
+
+  /** Gets another way of looking ready; false when it is the one there is. */
+  #enter(mode: Mode, start?: Standing): boolean {
     this.placing = false
     const falling = this.#descent !== null
     this.#descent = null
-    if (mode === this.#mode && !falling) return
+    if (mode === this.#mode && !falling) return false
     if (mode === 'walk' && this.#mode !== 'walk') this.#before = this.#mode
     this.#mode = mode
     this.stop()
@@ -193,11 +199,19 @@ export class Cameras {
     this.#walk = mode === 'walk' ? new Walk(start ?? startAt(house, view === 'outside' ? undefined : view)) : null
     this.#grip()
     this.#keys.clear()
+    return true
+  }
+
+  /** Goes to what there is to see now. A flight between lenses would only make dizzy: `now`. */
+  #present(before: Mode, now: boolean): void {
+    const { mode } = this
+    // Where nobody can stand on a floor, one stands outside.
+    if (this.#walk) this.#current.view = this.#walk.floor ?? 'outside'
     this.onLook()
-    // A flight between lenses would only make dizzy.
-    if (!this.#walk) this.#moveTo(this.#poseFor(this.#current), true)
+    if (this.#walk) this.#follow(this.#walk, 1)
+    else this.#moveTo(this.#poseFor(this.#current), now)
     this.draw()
-    this.onMode(mode)
+    if (mode !== before) this.onMode(mode)
     this.onView(this.#current.view)
   }
 
@@ -387,12 +401,16 @@ export class Cameras {
     return dropAt(house, floor, point) ?? (!floor && hit.y > 0.5 ? startAt(house, undefined) : null)
   }
 
-  #land(): void {
-    const { spot, house } = this.#descent!
+  /** Where the way down ends; the house may have changed on the way. */
+  #spot(): Standing | undefined {
+    if (!this.#descent) return undefined
+    const { spot, house } = this.#descent
     const now = this.stage.house
-    // The house may have changed on the way.
-    const there = house === now ? spot : dropAt(now, spot.floor, spot.position)
-    this.#switch('walk', there ?? startAt(now, undefined))
+    return house === now ? spot : (dropAt(now, spot.floor, spot.position) ?? startAt(now, undefined))
+  }
+
+  #land(): void {
+    this.#switch('walk', this.#spot())
   }
 
   // --- Walking -----------------------------------------------------------------------------------
@@ -460,12 +478,17 @@ export class Cameras {
       this.onLook()
       this.onView(this.#current.view)
     }
+    this.#follow(walk, seconds)
+    return moving
+  }
+
+  /** The camera is in their eyes, and the light goes along. */
+  #follow(walk: Walk, seconds: number): void {
     this.#carryLamp(walk, seconds)
     const { x, z } = this.camera.position.set(walk.position[0], walk.eyes, -walk.position[1])
     this.camera.lookAt(gaze(walk).add(this.camera.position))
     // What new things are put near to.
     this.controls.target.set(x + Math.sin(walk.yaw) * 2, walk.height, z - Math.cos(walk.yaw) * 2)
-    return moving
   }
 
   /** Under the ceiling of the room one is in. */
@@ -507,7 +530,7 @@ export class Cameras {
     canvas.addEventListener(
       'pointerdown',
       (e) => {
-        if (!this.#walk || this.#held || !e.isPrimary) return
+        if (!this.#walk || this.#held || !e.isPrimary || e.button) return
         last = from(e)
         canvas.setPointerCapture(e.pointerId)
       },
@@ -525,7 +548,7 @@ export class Cameras {
       { signal },
     )
     for (const end of ['pointerup', 'pointercancel'] as const)
-      canvas.addEventListener(end, () => (last = null), { signal })
+      canvas.addEventListener(end, (e) => void (last?.id === e.pointerId && (last = null)), { signal })
   }
 
   /** Whether one of these keys is down, as a number. */

@@ -35,7 +35,10 @@ export class Pace {
       else if (middle! < 18) this.#share = Math.min(1, this.#share * 1.1)
       this.#sharpen(this.#share)
     }
+    const ratio = this.renderer.getPixelRatio()
     this.#rest = setTimeout(() => {
+      // Lent for a film meanwhile, whose pictures have a size of their own.
+      if (this.renderer.getPixelRatio() !== ratio) return
       this.#took = []
       if (this.#sharpen(1)) this.draw()
     }, 250)

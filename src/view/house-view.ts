@@ -209,7 +209,7 @@ export class HouseView implements ViewControl {
     // A photo or pattern that was used just now is still loading.
     await this.stage.materials.loaded()
     if (this.#frame < 0) return ''
-    const picture = this.stage.capture(target, { camera: this.camera, view: this.#cameras.current.view })
+    const picture = this.stage.capture(target, this.#cameras.eyes)
     this.#render()
     return picture
   }
@@ -230,6 +230,7 @@ export class HouseView implements ViewControl {
   /** Plays a film of the house once; a touch ends it. Then everything is there again as it was. */
   playFilm(film: Film): void {
     this.projector.stop()
+    this.#cameras.settle()
     const { seconds } = this.projector.load(film)
     this.#film = { film, seconds, began: performance.now() }
     this.projector.show(film, 0, true)

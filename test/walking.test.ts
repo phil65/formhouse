@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import * as THREE from 'three'
 import { bounds, floorElevation, pointInPolygon } from '../src/house/plan'
 import type { P2 } from '../src/house/schema'
-import { dropAt, standIn, startAt } from '../src/house/walk'
+import { dropAt, standIn, standNear, startAt } from '../src/house/walk'
 import { Descent, EYE_FOV } from '../src/view/descent'
 import { EYES, Walk } from '../src/view/walk'
 import { testHouse } from './house'
@@ -101,4 +101,46 @@ test('the way down begins with the picture there was and ends in the eyes of who
   expect(camera.fov).toBeCloseTo(EYE_FOV, 1)
   const [x, y]: P2 = spot.position
   expect(camera.position.distanceTo(new THREE.Vector3(x, spot.height + EYES, -y))).toBeLessThan(0.02)
+})
+
+test('whoever walks stays on their feet when the house changes', () => {
+  const walk = new Walk(startAt(house, 'upper'))
+  walk.stride(house, 0.1, STILL)
+  const [position, { yaw }] = [walk.position, walk]
+  const higher = structuredClone(house)
+  higher.floors[0]!.height += 0.8
+  walk.stride(higher, 0.1, STILL)
+  expect([walk.position, walk.yaw, walk.floor]).toEqual([position, yaw, 'upper'])
+  expect(walk.height).toBeCloseTo(floorElevation(higher, 'upper'))
+  // They get on, and further changes that aren't theirs move nobody.
+  walk.stride(structuredClone(higher), 0.1, { ...STILL, ahead: 1 })
+  expect(walk.position).not.toEqual(position)
+  // Halfway up the stairs a new color elsewhere is no reason to be anywhere else.
+  const climbs = new Walk(dropAt(house, 'ground', [stairs.position[0], stairs.position[1] - 2.2])!)
+  climbs.climb(house, stairs)
+  while (climbs.height < 1.4) climbs.stride(house, 1 / 60, STILL)
+  const { height } = climbs
+  expect(climbs.stride(structuredClone(house), 1 / 60, STILL)).toBe(true)
+  expect(Math.abs(climbs.height - height)).toBeLessThan(0.1)
+  arrive(climbs)
+  expect(climbs.floor).toBe('upper')
+})
+
+test('for a room that is full nobody is sent into the next one', () => {
+  const [floor] = house.floors
+  const hall = floor!.rooms.find((r) => r.id === 'hall')!
+  const [w, s] = bounds(hall.outline)
+  // So narrow that there is no place for a person between its walls.
+  const closet = {
+    ...hall,
+    id: 'closet',
+    outline: [
+      [w, s],
+      [w + 0.3, s],
+      [w + 0.3, s + 0.3],
+      [w, s + 0.3],
+    ] as P2[],
+  }
+  expect(standNear(house, floor!.id, [w + 0.15, s + 0.15])).toBeDefined()
+  expect(standIn(house, floor!, closet)).toBeUndefined()
 })
