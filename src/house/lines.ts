@@ -326,6 +326,24 @@ function blocked(floor: Floor, a: P3, b: P3): boolean {
   return holes(floor, wall.face).some(([from, to, sill, top]) => t < to && u > from && low < top && high > sill)
 }
 
+/**
+ * Whether a point is on the last piece of a wall before a corner that juts into the room: a face ends at the middle of
+ * the wall behind that corner, what one sees of it goes on by half of that wall's thickness.
+ */
+function atCorner(floor: Floor, room: Room, p: P2): boolean {
+  const faces = roomFaces(floor, room)
+  const past = (face: Face) => Math.max(0, face.lo - faceT(face, p), faceT(face, p) - face.hi)
+  return faces.some(
+    (face) =>
+      Math.abs(before(face, p)) <= 0.05 &&
+      faces.some((next) => {
+        const off = before(next, p)
+        const behind = next !== face && off < 0.02 && off > -next.depth - 0.02
+        return behind && past(face) <= next.depth + 0.02 && past(next) <= face.depth + 0.02
+      }),
+  )
+}
+
 /** Around the room on its walls, the cheaper way round and at the best height. */
 function alongWalls(floor: Floor, room: Room, a: P3, b: P3, zones: boolean): P3[] {
   const outline = clearOutline(floor, room)
@@ -362,7 +380,7 @@ function alongWalls(floor: Floor, room: Room, a: P3, b: P3, zones: boolean): P3[
         if (blocked(floor, p, next)) cost += THROUGH
         // Where the room is open to the next one there is no wall.
         const middle: P2 = [(p[0] + next[0]) / 2, (p[1] + next[1]) / 2]
-        if (!onWall(floor, middle, 0.05)) cost += THROUGH
+        if (!onWall(floor, middle, 0.05) && !atCorner(floor, room, middle)) cost += THROUGH
       })
       if (!best || cost < best.cost - 1e-6) best = { cost, path }
     }
