@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- tool results have no fixed type */
 import { expect, test } from 'bun:test'
 import example from './house.json'
+import { runProgram } from '../src/agent/program'
 import { differences, newsFor, runTool, viewOfChanges } from '../src/agent/script'
 import type { Try } from '../src/agent/moves'
 import type { ViewTarget } from '../src/agent/tools'
@@ -408,4 +409,17 @@ test('carrying something: the person sees every try, the house stays as it is', 
     [undefined, undefined],
   ])
   await expect(run('move("sofa", [{}, {at: "nowhere"}])')).rejects.toThrow('station 2')
+})
+
+test('programs run on a page that has no crypto.randomUUID', async () => {
+  const { run } = setup()
+  // What the browser leaves out on a page that comes neither by https nor from localhost.
+  Object.defineProperty(crypto, 'randomUUID', { value: undefined, configurable: true })
+  try {
+    expect((await run('set("front-door", {surface: "#2f6b45"})')).text).toStartWith('Done.')
+    expect(await runProgram('return 1 + 1', () => ({}), { foreign: true })).toEqual({ value: 2, logs: [] })
+  } finally {
+    Reflect.deleteProperty(crypto, 'randomUUID')
+  }
+  expect(crypto.randomUUID()).toHaveLength(36)
 })
