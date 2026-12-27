@@ -705,6 +705,39 @@ describe('storeys half in the ground', () => {
       expect(side.at[0]).toBeCloseTo(4.5)
     }
   })
+
+  test('nothing of the garden goes through their rooms', () => {
+    const made = souterrain()
+    const under: P2[] = [
+      [2, -3],
+      [4, -3],
+      [4, 3],
+      [2, 3],
+    ]
+    made.scene.zones = [{ id: 'path', name: 'Path', outline: under, surface: 'gravel' }]
+    const down = (house: House, [x, y]: P2) => look(outside(house), [x, y, 0.5], [x, y, 0])!.material
+    expect(down(made, [6, 3])).toBe('concrete')
+    expect(down(made, [3, 2])).toBe('concrete')
+    // Not in the depth of a window either.
+    const ground = triangles(part(outside(made), 'path')).filter((t) => t.normal.z > 0.9)
+    expect(Math.max(...ground.flatMap((t) => t.corners.map((c) => c.y)))).toBeCloseTo(-0.15)
+    // Outside everything is as it was.
+    for (const [x, y] of [
+      [-0.2, 3],
+      [8.2, 3],
+      [6, -0.2],
+      [6, 6.2],
+      [90, 90],
+    ] as P2[])
+      expect(look(buildStructure(made, 'g', fakeMaterials()), [x, y, 5], [x, y, 0])!.material).toBe('grass')
+    // Where nothing stands on such a room the lawn stays on it, and over a cellar that is wholly in the ground.
+    const lid = structuredClone(made)
+    lid.floors[1]!.rooms[0]!.outline = lid.floors[1]!.rooms[0]!.outline.map(([x, y]) => [Math.min(x, 5), y])
+    expect(down(lid, [6, 3])).toBe('grass')
+    const deep = structuredClone(made)
+    deep.floors[0]!.height = 1.5
+    expect(down(deep, [6, 3])).toBe('grass')
+  })
 })
 
 test('the wall goes up to the frames of its windows and glass doors', () => {

@@ -154,6 +154,10 @@ function planOf(wall: Wall, start: Joint, end: Joint): P2[] {
   ]
 }
 
+/** The ground a wall stands on, among the others of its floor. */
+export const footprintOf = (walls: Wall[], wall: Wall): P2[] =>
+  planOf(wall, joint(walls, wall, true), joint(walls, wall, false)).map((p) => wallPoint(wall, ...p))
+
 /** The shape of an opening in the wall's face [distance along the wall, height above the ground]. */
 export interface Hole {
   opening: Opening
