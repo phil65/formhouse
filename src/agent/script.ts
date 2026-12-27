@@ -194,27 +194,48 @@ const LISTS = {
 
 // ---------------------------------------------------------------- what the person sees of a change
 
+/** Where something that was changed is seen; walls under the ground only on their floor. */
+function seenIn(house: House, found: Found): View {
+  if (found.kind !== 'wall') return viewOf(found)
+  const { floor } = found
+  return floorElevation(house, floor.id) + floor.height / 2 < 0 ? floor.id : viewOf(found)
+}
+
+/** Whether what was changed inside belongs to a building whose outer walls were, too: rooms, and things in these. */
+function isBuilding(house: House, found: Found[]): boolean {
+  const floors = new Set(
+    found.flatMap((f) => (f.kind === 'wall' && seenIn(house, f) === 'outside' ? [f.floor.id] : [])),
+  )
+  const rooms = new Set(found.flatMap((f) => (f.kind === 'room' ? [f.id] : [])))
+  return found.every((f) => {
+    if (seenIn(house, f) === 'outside') return true
+    if (f.kind === 'object') return rooms.has(String(thing(house, f).room))
+    return (f.kind === 'wall' || f.kind === 'room' || f.kind === 'opening') && floors.has(f.floor.id)
+  })
+}
+
 /** The view that shows what was changed: the thing itself, its room, or its side of the house. */
 export function viewOfChanges(house: House, ids: string[]): ViewTarget | undefined {
   const found = ids.map((id) => find(house, id)).filter((f) => f !== undefined && f.kind !== 'circuit') as Found[]
   if (!found.length) return undefined
-  const views = new Set<View>(found.map(viewOf))
+  const views = new Set<View>(found.map((f) => seenIn(house, f)))
   // In the walls nobody sees them otherwise.
   const inWalls = found.filter((f) => f.kind === 'line' || (f.kind === 'object' && isOutlet(f.item.type)))
   // Power for the whole house is on every floor: the one with most of it, where its cables begin.
   if ((views.size > 1 || found.length > 24) && inWalls.length * 2 >= found.length)
     return { view: mostOften(inWalls.map(viewOf)), lines: true }
-  // A new building is seen from outside, whatever was done in it.
-  const built = found.filter((f) => ['wall', 'roof', 'roofItem'].includes(f.kind) && viewOf(f) === 'outside')
-  if (built.length && !found.some((f) => f.kind === 'floor')) {
-    const around = built.slice(1).map((f) => f.id)
-    return { view: 'outside', focus: built[0]!.id, ...(around.length && { around }) }
-  }
-  if (views.size > 1) return undefined
-  const [view] = views as unknown as [View]
+  if (views.size > 1 && !isBuilding(house, found)) return undefined
+  const view = views.size > 1 ? 'outside' : [...views][0]!
   if (found.every((f) => f.kind === 'underlay')) return { view, from: 'above', focus: found[0]!.id }
-  const shown = found.filter((f) => !['scene', 'house', 'floor', 'wall'].includes(f.kind))
-  if (shown.length !== found.length || shown.length > 24) return { view }
+  const whole = ['scene', 'house', 'floor', ...(view === 'outside' ? [] : ['wall'])]
+  if (found.some((f) => whole.includes(f.kind))) return { view }
+  // Of a new building its outside; what is in a wall or on a roof is seen with these.
+  const all = new Set(found.map((f) => f.id))
+  const shown = found.filter((f) => {
+    if (views.size > 1 && seenIn(house, f) !== 'outside') return false
+    return !(f.kind === 'opening' && all.has(f.wall.id)) && !(f.kind === 'roofItem' && all.has(f.roof.id))
+  })
+  if (shown.length > 24) return { view }
   if (view !== 'outside') {
     const rooms = new Set(
       shown.map((f) => (f.kind === 'object' ? thing(house, f).room : f.kind === 'room' ? f.id : null)),
@@ -224,14 +245,24 @@ export function viewOfChanges(house: House, ids: string[]): ViewTarget | undefin
       return { view, focus: String(room) }
   }
   const [first, ...rest] = shown
-  const from = first!.kind === 'opening' && view === 'outside' ? outsideOf(first as never) : undefined
+  const from = view === 'outside' && !(rest.length && first!.kind === 'wall') ? sideSeen(first!) : undefined
+  const lines = view !== 'outside' && inWalls.length > 0
   return {
     view,
     ...(from && { from }),
-    ...(inWalls.length && { lines: true }),
+    ...(lines && { lines }),
     focus: first!.id,
     ...(rest.length && { around: rest.map((f) => f.id) }),
   }
+}
+
+/** The side of the house from which an outer wall, a door or a window is seen. */
+function sideSeen(found: Found): Side | undefined {
+  if (found.kind === 'opening') return outsideOf(found)
+  if (found.kind !== 'wall') return undefined
+  const [dx, dy] = wallDirection(found.item)
+  const left = outerSide(found.floor, found.item)
+  return sideOf([-dy * left, dx * left])
 }
 
 function mostOften<T>(values: T[]): T {
@@ -674,7 +705,11 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         })
         if (!pictures.length && moved.length) {
           pictures.push(viewOfChanges(draft, moved) ?? { view: 'outside' })
-          const designed = moved.filter((id) => draft.objects.some((o) => o.id === id && o.type === 'custom'))
+          const looks = (o: HouseObject | undefined) => o && JSON.stringify([o.type, o.size, o.parts])
+          const designed = moved.filter((id) => {
+            const object = draft.objects.find((o) => o.id === id)
+            return object?.type === 'custom' && looks(object) !== looks(old.get(id))
+          })
           const most = MAX_PICTURES - pictures.length
           for (const id of designed.slice(0, most)) pictures.push({ focus: id, alone: true })
           const rest = designed.slice(most)

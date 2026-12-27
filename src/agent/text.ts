@@ -168,7 +168,11 @@ const roofLines = (roof: Roof): string[] => [
   ...roof.items.map((item) => `  - ${roofItemLine(item)}`),
 ]
 
-const zoneLine = (z: Zone) => `zone ${quoted(z)}: ${extent(bounds(z.outline))}, ${z.surface}${noted(z)}`
+function zoneLine(z: Zone): string {
+  const shape = isBox(z.outline) ? '' : `, outline ${z.outline.map(at).join(' ')}`
+  const high = z.elevation === undefined ? '' : `, ${n(z.elevation)} m above the ground`
+  return `zone ${quoted(z)}: ${extent(bounds(z.outline))}${shape}, ${z.surface}${high}${noted(z)}`
+}
 
 /** The plan as compact text: everything, or one part (a floor, a room, "outside", any id). */
 export function describeHouse(house: House, part?: string): string {

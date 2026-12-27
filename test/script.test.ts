@@ -233,6 +233,22 @@ test('the view follows the change', () => {
   expect(viewOfChanges(original, ['terrace'])).toEqual({ view: 'outside', focus: 'terrace' })
   expect(viewOfChanges(original, ['main-roof'])).toEqual({ view: 'outside', focus: 'main-roof' })
   expect(viewOfChanges(original, ['ground', 'g-south'])).toEqual({ view: 'outside' })
+  // A single wall from its own side, and everything that was changed with a roof.
+  expect(viewOfChanges(original, ['g-north'])).toEqual({ view: 'outside', focus: 'g-north', from: 'north' })
+  expect(viewOfChanges(original, ['main-roof', 'solar', 'terrace', 'snowman'])).toEqual({
+    view: 'outside',
+    focus: 'main-roof',
+    around: ['terrace', 'snowman'],
+  })
+  expect(viewOfChanges(original, ['scene', 'main-roof'])).toEqual({ view: 'outside' })
+  // What was done on the roof does not lead away from the bedroom, nor a painted wall from the sofa.
+  expect(viewOfChanges(original, ['landing-skylight', 'double-bed', 'wardrobe'])).toBeUndefined()
+  expect(viewOfChanges(original, ['g-south', 'sofa'])).toBeUndefined()
+  // Under the ground one sees nothing from outside.
+  const wall = { id: 'c0', from: [0, 0], to: [5, 0], thickness: 0.3, exterior: true, openings: [] }
+  const cellar = { id: 'cellar', name: 'Cellar', elevation: -2.4, height: 2.2, walls: [wall], rooms: [] }
+  const deep = { ...original, floors: [cellar, ...original.floors] } as unknown as House
+  expect(viewOfChanges(deep, ['c0'])).toEqual({ view: 'cellar' })
   // An inner wall: the whole floor.
   expect(viewOfChanges(original, ['g-hall-west'])).toEqual({ view: 'ground' })
 })
@@ -274,6 +290,13 @@ test('every new piece is shown alone, as many as there is room for', async () =>
   )
   expect(taken.filter((one) => one.alone).map((one) => one.focus)).toEqual(['a', 'b', 'c'])
   expect(text).toContain('Not shown alone: d;')
+  // Those that are only moved aside look as before.
+  taken.length = 0
+  const more = await run(`
+    for (const id of ["a", "b", "c", "d"]) set(id, {room: "child"})
+    add("custom", {id: "e", name: "e", room: "craft", parts: ${parts}})`)
+  expect(taken.filter((one) => one.alone).map((one) => one.focus)).toEqual(['e'])
+  expect(more.text).not.toContain('Not shown alone')
 })
 
 test('a roof has edges and a short text like everything else', async () => {
@@ -285,6 +308,10 @@ test('a roof has edges and a short text like everything else', async () => {
   expect(text).toContain('\n  - chimney chimney (3.2, 4.9)')
   expect((await run('return house.text("solar")')).text).toStartWith('On roof main-roof: solar')
   expect((await run('return house.text("terrace")')).text).toStartWith('zone terrace')
+  await run('set("terrace", {elevation: 0.45, outline: [[0, 8], [6, 8], [6, 10], [3, 10], [3, 12], [0, 12]]})')
+  const terrace = (await run('return house.text("terrace")')).text
+  expect(terrace).toContain('0.45 m above the ground')
+  expect(terrace).toContain('outline (0, 8) (6, 8) (6, 10) (3, 10) (3, 12) (0, 12)')
 })
 
 test('an exact spot in a room wins over a free one; a search reports only its end', async () => {
