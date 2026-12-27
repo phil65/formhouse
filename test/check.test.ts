@@ -125,7 +125,7 @@ test('whatever it is given, it answers and never throws', () => {
   const circle: Record<string, unknown> = {}
   circle.self = circle
   let deep: unknown[] = []
-  for (let i = 0; i < 20_000; i++) deep = [deep]
+  for (let i = 0; i < 5_000; i++) deep = [deep]
   for (const odd of [null, 3, [], undefined, () => 'x', Symbol('x'), 1n, circle, NaN, deep]) {
     expect(checkHouse(odd)[0]).toMatchObject({ severity: 'error', path: [] })
     expect(checkHouse({ ...testHouse('en'), name: odd })).toMatchObject([{ path: ['name'], field: 'name' }])

@@ -2,9 +2,12 @@
 
 // The format
 export * from './house/schema.js'
-export { MAX_POWER, surfaceWarnings, validateHouse } from './house/validate.js'
+export { surfaceWarnings, validateHouse } from './house/validate.js'
+export { type JsonSchema, MAX_POWER } from './house/shapes.js'
 export { checkHouse, type CheckOptions } from './house/check.js'
 export type { Problem } from './house/problem.js'
+export { houseSchema } from './house/json-schema.js'
+export { FORMAT } from './house/format.js'
 export { ATTIC, blankFlat, blankHouse } from './house/blank.js'
 export {
   type Box,

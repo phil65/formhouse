@@ -53,9 +53,9 @@
   "scripts": {
     "build": "rm -rf dist && tsc -p tsconfig.build.json",
     "typecheck": "bun check --no-script",
-    "lint": "bun lint --no-script --max-warnings=0 src test",
-    "fmt": "bun fmt --no-script src test",
-    "fmt:check": "bun fmt --no-script --check src test",
+    "lint": "bun lint --no-script --max-warnings=0 src test scripts",
+    "fmt": "bun fmt --no-script src test scripts",
+    "fmt:check": "bun fmt --no-script --check src test scripts",
     "test": "bun test",
     "test:node": "node --test test/node-smoke.mjs",
     "test:pack": "node test/pack-smoke.mjs",
