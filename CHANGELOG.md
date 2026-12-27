@@ -4,6 +4,19 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- After an edit of walls, floors, roofs or stairs the warnings also name the windows, doors, skylights and furniture nobody
+  touched that it spoils: a new wall that ends in a window, a roof let down over the front door, a bed over the new stairs.
+  What was wrong before is not told again.
+- A floor that is raised or lowered by its `elevation` takes the roofs over it and the stairs along, as with its `height`.
+- Beside a thicker wall in the same line, furniture, pictures, sockets and cables stand at the thinner wall itself, not as far
+  off as the thick one reaches.
+- No more wrong warnings: about the next flight of stairs above the one from below, about what stands in the garden under the
+  balcony of a flat upstairs, and about a ceiling over a roof terrace.
+- A flat is on its old storey again when a floor that was added below it is removed.
+- A `position` beside `place.against` that is no point throws an `EditError` that says so.
+- The names of people stay as they are between two rooms ("Door between Anna's room and hall"), and a dining table from the
+  list no longer goes into a dressing room.
+
 ## [0.2.2] - 2026-12-27
 
 - A cable whose socket is moved is laid again from end to end, if it still runs as it was laid by itself. What is measured, or
