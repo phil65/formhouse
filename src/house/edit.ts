@@ -13,6 +13,7 @@ import {
   placementWarnings,
   resolvePlace,
   restsOn,
+  warningsAfter,
 } from './place.js'
 import { area, dedupeOutline, floorElevation, groundFloor, inOrder, wallJunctions, wallLength } from './plan.js'
 import { anchorOf, followFloors, followLines, isOutlet, isPlug, routeStops } from './lines.js'
@@ -37,7 +38,7 @@ import { timeOf } from './sun.js'
 import { fitUnderlay, readFit } from './underlay.js'
 import { openingsOverlap, validateHouse } from './validate.js'
 import { lowerRoofs, shiftRoofsForFloor } from './roof.js'
-import { adaptFloorStairs, fitStairs, floorElevations, stairsToNowhere } from './stairs.js'
+import { adaptFloorStairs, fitStairs, floorElevations, isStairs, stairsToNowhere } from './stairs.js'
 
 /** Fields of the house file; `null` removes an optional one. Objects also take a `place`. */
 export type Fields = Record<string, unknown> & { place?: Place }
@@ -163,22 +164,10 @@ export function applyOps(
 
   carryResting(house, draft, repositioned, changed)
   const ids = [...new Set(changed)]
-  const warnings = [...placementWarnings(draft, ids), ...stairsToNowhere(house, draft)]
-  if (structural) {
-    // A moved wall or door can get in the way of things nobody touched.
-    const before = new Set(
-      placementWarnings(
-        house,
-        house.objects.map((o) => o.id),
-      ),
-    )
-    const now = placementWarnings(
-      draft,
-      draft.objects.map((o) => o.id),
-    )
-    warnings.push(...now.filter((text) => !before.has(text) && !warnings.includes(text)))
-  }
-  return { house: draft, changed: ids, summary, warnings }
+  // Stairs are open to the floor above.
+  const stairs = [house, draft].some((one) => one.objects.some((o) => isStairs(o.type) && ids.includes(o.id)))
+  const wrong = structural || stairs ? warningsAfter(house, draft, ids) : placementWarnings(draft, ids)
+  return { house: draft, changed: ids, summary, warnings: [...wrong, ...stairsToNowhere(house, draft)] }
 }
 
 class OpError extends Error {}

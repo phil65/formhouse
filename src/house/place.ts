@@ -1,5 +1,5 @@
 import { CATALOG, objectSize, topOf } from './catalog.js'
-import { closest, find, type Found, type Kind, unknownId } from './find.js'
+import { closest, entries, find, type Found, type Kind, unknownId } from './find.js'
 import {
   SIDE_VECTOR,
   area,
@@ -795,11 +795,34 @@ function openingProblems({ id, item, wall, floor }: FoundOf<'opening'>): string[
 export const placementWarnings = (house: House, ids: Iterable<string>): string[] =>
   placementFaults(house, ids).map(({ message }) => message)
 
+/**
+ * After a change to the things with these ids: what looks wrong about them, and what does since then about others. A new
+ * wall cuts through a window nobody touched, a lower roof through a door; what was wrong before is not told again.
+ */
+export function warningsAfter(before: House, after: House, ids: string[]): string[] {
+  const all = (house: House) => entries(house).map(({ id }) => id)
+  const own = placementWarnings(after, ids)
+  // The changed ones first here, too: of two in each other's way it is the same line then.
+  const others = placementWarnings(after, [...ids, ...all(after)]).filter((text) => !own.includes(text))
+  const old = others.length ? placementWarnings(before, all(before)) : []
+  return [...own, ...others.filter((text) => !old.some((one) => sameWarning(one, text)))]
+}
+
+/** A house that is raised rounds its heights another way: a centimetre is nothing new. */
+function sameWarning(a: string, b: string): boolean {
+  const [old, now] = [a, b].map((text) => text.split(/(\d+(?:\.\d+)?)/)) as [string[], string[]]
+  const same = (part: string, i: number) => part === now[i] || (i % 2 > 0 && Math.abs(+part - +now[i]!) < 0.011)
+  return old.length === now.length && old.every(same)
+}
+
 /** The same with the things: of two that are in each other's way, the one that comes first in `ids`. */
 export function placementFaults(house: House, ids: Iterable<string>): Fault[] {
   const told = new Map<string, Fault>()
+  const known = new Map(entries(house).map((found) => [found.id, found]))
+  const look = (id: string) => known.get(id) ?? find(house, id, 'opening', 'roofItem', 'floor')
   for (const id of new Set(ids)) {
-    const opening = find(house, id, 'opening')
+    const found = look(id)
+    const opening = found?.kind === 'opening' ? found : undefined
     for (const [i, message] of (opening ? openingProblems(opening) : []).entries()) {
       told.set(`${id} opening ${i}`, { message, item: opening!.item })
     }
@@ -809,9 +832,10 @@ export function placementFaults(house: House, ids: Iterable<string>): Fault[] {
     }
   }
   for (const id of new Set(ids)) {
-    const found = find(house, id, 'opening', 'roofItem', 'floor')
-    for (const [key, message] of found ? structureWarnings(house, found) : []) {
-      if (!told.has(key)) told.set(key, { message, item: found!.item })
+    const found = look(id)
+    if (found?.kind !== 'opening' && found?.kind !== 'roofItem' && found?.kind !== 'floor') continue
+    for (const [key, message] of structureWarnings(house, found)) {
+      if (!told.has(key)) told.set(key, { message, item: found.item })
     }
   }
   return [...told.values()]

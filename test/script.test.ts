@@ -365,6 +365,18 @@ test('the helper hears that the roof came down with a storey and that the stairs
   expect(text).toContain('stairs leads nowhere now')
 })
 
+test('the helper hears which windows a new wall or a lower roof cuts through', async () => {
+  const { run } = setup()
+  const { text } = await run(
+    'add("wall", {id: "new", from: [2, 0], to: [2, 3]}, "ground"); set("garage-roof", {eaves: 2})',
+  )
+  expect(text).toContain('living-window-south meets the wall new')
+  expect(text).toMatch(/garage-door reaches [\d.]+ m, but the roof slope leaves only/)
+  // Before it is done, too.
+  const { text: tried } = await run('return check("stairs", {position: house.get("double-bed").position})')
+  expect(tried).toContain('bed stands over the opening the stairs come up through')
+})
+
 test('what the person changed goes along with a message, and that there was more', () => {
   const chairs = (count: number) =>
     applyOps(

@@ -170,6 +170,50 @@ test('no-op fields (ridge on non-gable roof, fall on non-shed roof, surface on c
   )
 })
 
+test('a new wall, a lower roof or new stairs are told by what they spoil, and only by that', () => {
+  const start = blankHouse('Test', { floor: 'Ground', room: 'Room' })
+  const told = (from: House, ...ops: object[]) => applyOps(from, ops).warnings
+  const wall = { op: 'add', to: 'ground', item: { kind: 'wall', id: 'new', from: [2.5, 0], to: [2.5, 8] } }
+  const cut = applyOps(start, [wall])
+  expect(cut.warnings.map((text) => text.split(':')[0])).toEqual([
+    'window-1 meets the wall new',
+    'window-5 meets the wall new',
+  ])
+  // Once is enough, also when the numbers of an old one are rounded another way.
+  expect(told(cut.house, { op: 'set', id: 'g-west', surface: '#fff' })).toEqual([])
+  expect(told(cut.house, { op: 'set', id: 'new', to: [2.5, 7.9] })).toEqual([])
+  const low = applyOps(start, [{ op: 'set', id: 'roof', eaves: 1.876 }])
+  expect(low.warnings).toHaveLength(5)
+  expect(low.warnings.join()).toContain('front-door reaches 2.1 m, but the roof slope leaves only')
+  for (let i = 1; i < 40; i++) {
+    const raised = applyOps(low.house, [{ op: 'set', id: 'ground', elevation: 0.15 + i * 0.0123 }])
+    expect(raised.warnings).toEqual([])
+  }
+  expect(told(low.house, { op: 'set', id: 'roof', eaves: 1.5 })).toHaveLength(5)
+
+  const light = { id: 'light', type: 'skylight', position: [5, 2.5], size: [0.8, 1.6] }
+  const lit = applyOps(start, [{ op: 'add', to: 'roof', item: light }]).house
+  expect(told(lit, { op: 'set', id: 'roof', rect: [-0.15, -0.15, 10.15, 6] }).join()).toContain('light sticks out over')
+
+  const two = applyOps(start, [
+    { op: 'add', to: 'floors', item: { id: 'upper', height: 2.4 } },
+    { op: 'add', to: 'upper', item: { kind: 'room', id: 'bedroom', rect: [0, 0, 10, 8] } },
+    { op: 'set', id: 'roof', eaves: 5.5 },
+    { op: 'add', to: 'objects', item: { id: 'bed', type: 'bed', floor: 'upper', position: [5, 4] } },
+  ]).house
+  const stairs = applyOps(two, [
+    { op: 'add', to: 'objects', item: { id: 'stairs', type: 'stairs', floor: 'ground', position: [5, 4] } },
+  ])
+  expect(stairs.warnings).toEqual(['bed stands over the opening the stairs come up through: move it off there'])
+  expect(told(stairs.house, { op: 'set', id: 'stairs', surface: 'wood' })).toEqual([])
+  // Of a pair the changed one is told, once.
+  const both = [
+    { op: 'add', to: 'objects', item: { id: 'desk', type: 'desk', floor: 'upper', position: [5, 4] } },
+    { op: 'set', id: 'ground', name: 'Downstairs' },
+  ]
+  expect(told(two, ...both)).toEqual(['desk overlaps bed: move one of them'])
+})
+
 const box = (w: number, s: number, e: number, n: number): P2[] => [
   [w, s],
   [e, s],
