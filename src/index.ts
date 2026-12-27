@@ -62,6 +62,8 @@ export {
   clearArea,
   clearOutline,
   clearSize,
+  type Corner,
+  DIRECTION_VECTOR,
   floorElevation,
   groundsOf,
   groundFloor,
@@ -108,7 +110,7 @@ export {
   wayUp,
 } from './house/stairs.js'
 export { roofHeight } from './house/roof.js'
-export { dropAt, inFrontOf, standNear, startAt, step, type Walker } from './house/walk.js'
+export { dropAt, inFrontOf, standIn, standNear, startAt, step, type Walker } from './house/walk.js'
 export { onOpenDoor, switched, switchOps } from './house/switch.js'
 export { sunAt, timeOf } from './house/sun.js'
 export { describeMark, describePatternMark, describePieceMark, type MarkedSpot, type PieceSpot } from './house/mark.js'

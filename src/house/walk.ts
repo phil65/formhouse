@@ -7,6 +7,7 @@ import {
   bounds,
   groundsOf,
   floorElevation,
+  innerPoint,
   pointInPolygon,
   roomAt,
   streetFloor,
@@ -14,7 +15,7 @@ import {
   wallLength,
   wallPoint,
 } from './plan.js'
-import type { Floor, House, HouseObject, P2 } from './schema.js'
+import type { Floor, House, HouseObject, P2, Room } from './schema.js'
 
 /** Where someone stands who walks through the house. */
 export interface Walker {
@@ -232,6 +233,38 @@ export function startAt(house: House, floor: string | undefined): Walker & { fac
   }
   const [w, s, e, n] = house.scene.plot
   return { position: [(w + e) / 2, s + 1], floor: undefined, height: 0, facing: [(w + e) / 2, (s + n) / 2] }
+}
+
+/**
+ * Where to stand to see a room: as far from its middle as one can, with nothing tall right before one's eyes, looking
+ * across it.
+ */
+export function standIn(house: House, floor: Floor, { outline }: Room): (Walker & { facing: P2 }) | undefined {
+  const middle = innerPoint(outline)
+  const [w, s, e, n] = bounds(outline)
+  // Not in a doorway: its frame would fill half the picture.
+  const closed = { ...floor, walls: floor.walls.map((wall) => ({ ...wall, openings: [] })) }
+  let best: { spot: Walker; far: number } | undefined
+  for (let x = w + 0.4; x < e; x += 0.4) {
+    for (let y = s + 0.4; y < n; y += 0.4) {
+      const far = Math.hypot(x - middle[0], y - middle[1])
+      if (far <= (best?.far ?? 0) || !pointInPolygon([x, y], outline) || blocked(closed, [x, y])) continue
+      const spot = standAt(house, floor.id, [x, y])
+      if (spot?.floor !== floor.id) continue
+      // Half a step, a step and two ahead, and what lies between: around a corner one sees only a wall.
+      const free = [0, 0.4, 0.8, 1.6, far / 2].every((by) => {
+        const t = Math.min(1, by / far)
+        const position: P2 = [x + (middle[0] - x) * t, y + (middle[1] - y) * t]
+        return pointInPolygon(position, outline) && !boxedIn(house, { ...spot, position })
+      })
+      if (free) best = { spot, far }
+    }
+  }
+  const spot = best?.spot ?? standNear(house, floor.id, middle)
+  if (!spot) return undefined
+  // In a tiny room one stands in the middle and looks along it.
+  if (!best || best.far < 0.5) return dropAt(house, floor.id, spot.position)
+  return { ...spot, facing: middle }
 }
 
 /** Whether one would look at the inside of a wardrobe there. */
