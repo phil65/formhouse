@@ -447,7 +447,14 @@ export default (plot, dice, set) => {
       expect(['#112233', '#445566'].map((color) => JSON.stringify(list.grown).includes(color))).toEqual([true, true])
       const { schema } = await styleOptions(style)
       const heard = lookOptions(schema!, { values: { ...values, walls: ['#112233', 'yellow', 'no such word', 3] } })
-      expect(Object.values(heard).flat().sort()).toEqual(['#112233', '#1f8a5f', '#2f6f8f', '#b3261e', 'yellow'])
+      expect(Object.values(heard).flat().sort()).toEqual([
+        '#112233',
+        '#1f8a5f',
+        '#2f6f8f',
+        '#b3261e',
+        'mixed',
+        'yellow',
+      ])
     },
   )
 
@@ -461,6 +468,11 @@ export default (plot, dice, set) => {
     expect(lookOptions(schema!, '{"values": {"roof": "#345678", "wood": ["#111111", "#222222"]}}')).toEqual({
       beams: ['#111111', '#222222'],
       roof: '#345678',
+    })
+    // What a house gets when the list gives it one that doesn't fit.
+    expect(of({ wood: '#123456', beams: ['black', 'pink'], walls: ['white', 'pink'] })).toEqual({
+      beams: ['black', '#123456'],
+      walls: ['white', 'mixed'],
     })
     expect(lookOptions(schema!, 'no look')).toEqual({})
   })

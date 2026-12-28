@@ -228,8 +228,9 @@ function kindOf(
   if (option.type === 'string') {
     const texts = textsOf(option)
     if (!texts.length) return { kind: 'color' }
-    // Where a color will do as well, one that is set is one more to choose.
-    return { kind: 'choice', options: [...new Set([...texts, String(value)])] }
+    // Where a color will do as well, one that is there already is one more to choose.
+    const colors = 'anyOf' in option ? [option.default, String(value)] : []
+    return { kind: 'choice', options: [...new Set([...texts, ...colors])] }
   }
   const { minimum: min, maximum: max, type } = option
   const whole = type === 'integer'

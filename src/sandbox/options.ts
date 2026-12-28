@@ -239,21 +239,31 @@ export function optionFaults(options: Options, set: object): { key: string; mess
 export const taken = (options: Options, values: OptionValues): OptionValues =>
   Object.fromEntries(Object.entries(values).filter(([key, value]) => !optionFaults(options, { [key]: value }).length))
 
-/**
- * What the values of a look are for a program, by its options: under an option's own name, or the one it takes from a look.
- * Of a list what fits, for nobody has rolled it yet.
- */
-export function heard<Value extends Setting | Setting[]>(options: Options, values: Readonly<Record<string, Value>>) {
-  const found: Record<string, Value> = {}
+/** The names in a look by which an option takes a value, the stronger one first. */
+const namesOf = (name: string, { look }: Option) => (look === undefined ? [name] : [name, look])
+
+/** What the values of a look, one of each list, are for a program: those that its options take. */
+export function heard(options: Options, values: OptionValues): OptionValues {
+  const found = Object.entries(options).flatMap(([name, option]) => {
+    const must = mustOf(option)
+    const key = namesOf(name, option).find((one) => Object.hasOwn(values, one) && !must(values[one]))
+    return key === undefined ? [] : [[name, values[key]!] as const]
+  })
+  return Object.fromEntries(found)
+}
+
+/** The same before anybody has rolled: all that `heard` may give for an option, with the default where a roll may miss. */
+export function mayHear(options: Options, values: Readonly<Record<string, Setting | Setting[]>>) {
+  const found: Record<string, Setting | Setting[]> = {}
   for (const [name, option] of Object.entries(options)) {
     const must = mustOf(option)
-    for (const key of [name, option.look]) {
-      if (key === undefined || !Object.hasOwn(values, key)) continue
-      const value = values[key]!
-      const fine = Array.isArray(value) ? value.filter((one) => !must(one)) : must(value) ? [] : [value]
+    let all: Setting[] = [option.default]
+    for (const key of namesOf(name, option).reverse()) {
+      const given = Object.hasOwn(values, key) ? [values[key]!].flat() : []
+      const fine = given.filter((one) => !must(one))
       if (!fine.length) continue
-      found[name] = (Array.isArray(value) && fine.length > 1 ? fine : fine[0]) as Value
-      break
+      all = [...new Set([...fine, ...(fine.length < given.length ? all : [])])]
+      found[name] = all.length > 1 ? all : all[0]!
     }
   }
   return found

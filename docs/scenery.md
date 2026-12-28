@@ -240,7 +240,7 @@ const { schema, problems } = await styleOptions('coast') // or the text of a sty
 ```
 
 `lookOptions(schema, look)` gives what a look sets there, `{ beams: '#7a2f24', walls: ['#f2c230', '#3fa7c4'] }`: what a control shows
-where the scenery says nothing, instead of the default. A list is rolled for each house. `look` is one, or the text of its file.
+where the scenery says nothing, instead of the default. A list is rolled for each house; where some of it doesn't fit, the default may come, too. `look` is one, or the text of its file.
 
 `styleOptions` grows nothing. For a name that comes along it is there at once; a text is read, which takes a moment for a long one: keep the
 result as long as the text is the same.
