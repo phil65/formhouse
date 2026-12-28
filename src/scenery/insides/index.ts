@@ -10,7 +10,7 @@ import type { Steps } from '../../steps.js'
 import type { Wishes } from '../schema.js'
 import { mm, reach } from '../dice.js'
 import { connect, heightIn } from './doors.js'
-import { FEW, halvesOf, layoutOf, type Storey, THIN } from './layout.js'
+import { FEW, layoutOf, partsOf, type Storey, THIN } from './layout.js'
 import type { Inner } from './purpose.js'
 import { Names, purposes } from './rooms.js'
 import { outlineOf, type Shell, shellOf } from './shell.js'
@@ -244,8 +244,8 @@ function* build(house: House, { column }: Unit, names: Names, wishes: Wishes): S
     }
   else if (storeys[0]) {
     const { floor, room, shell } = storeys[0]
-    const two = sizeOf(room) >= ONE_ROOM ? halvesOf(shell) : undefined
-    const rooms = two ? divide(floor, room, shell, two, names) : [room]
+    const parts = sizeOf(room) >= ONE_ROOM ? partsOf(shell, needed[0]!.need) : []
+    const rooms = parts.length > 1 ? divide(floor, room, shell, parts, names) : [room]
     for (const made of rooms) all.push({ floor, room: made, kind: 'room', level: 0 })
     done.add(room)
   }

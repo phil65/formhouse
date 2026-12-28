@@ -203,6 +203,7 @@ describe('what is wrong with the lines', () => {
     expect(texts((await growHouse(both)).problems)).toEqual([said])
     expect(texts(checkHouse(both))).toEqual([said])
     expect(texts(checkStyledHouse({ ...few, objects: [] }))[0]).toContain('"objects"')
+    expect(texts(checkHouse({ ...few, objects: [] }))[0]).toContain('"objects"')
     expect(texts(checkHouse(few))).toEqual([expect.stringContaining('growHouse')])
   })
 
@@ -260,6 +261,36 @@ describe('wishes for the rooms', () => {
       for (const { room } of sizes) expect(Math.abs(area(room.outline))).toBeGreaterThanOrEqual(7.5)
     }
     expect(all.filter(({ told }) => !told.length).length).toBeGreaterThanOrEqual(5)
+  })
+
+  test('by name are enough, also where no bedroom is left', async () => {
+    for (const { whole, told } of await inside({ bedrooms: 2, rooms: ['children', 'guestroom'] }))
+      expect([told, count(whole, 'children', 'guestroom'), count(whole, 'bedroom')]).toEqual([[], 2, 0])
+    for (const { whole, told } of await inside({ bedrooms: 0 }))
+      expect([told, count(whole, 'bedroom', 'children', 'guestroom')]).toEqual([[], 0])
+  })
+
+  test('count in a house of one storey without stairs', async () => {
+    const [, , coast] = await outer
+    const [floor] = coast!.floors
+    const corners: [number, number][] = [[0, 0], [14, 0], [14, 9], [0, 9]] // prettier-ignore
+    const walls = corners.map((from, i) => ({
+      ...{ id: `w${i}`, from, to: corners[(i + 1) % 4]!, thickness: 0.3, exterior: true },
+      openings: i ? [] : [{ id: 'front-door', type: 'door' as const, at: 4, width: 1, height: 2.1, sill: 0 }],
+    }))
+    const hut: House = {
+      ...{ ...coast!, objects: [], roofs: [] },
+      floors: [{ ...floor!, walls, rooms: [{ ...floor!.rooms[0]!, outline: corners }] }],
+    }
+    const wishes: Wishes = { bedrooms: 2, baths: 1, kitchen: 'back' }
+    const whole = atOnce(withInside(hut, 'hut', wishes))
+    expect([kinds(whole).toSorted(), unmet(whole, wishes, false)]).toEqual([
+      expect.arrayContaining(['bath', 'bedroom', 'kitchen', 'living']),
+      [],
+    ])
+    expect(errorsOf(whole)).toEqual([])
+    const doors = whole.floors[0]!.walls.flatMap(({ openings }) => openings)
+    expect(doors.length).toBeGreaterThanOrEqual(whole.floors[0]!.rooms.length)
   })
 
   test('for fewer rooms count as well', async () => {

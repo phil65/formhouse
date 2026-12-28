@@ -63,15 +63,17 @@ export function validateHouse(value: unknown): string[] {
 type Say = (where: string, message: string, item: unknown, key?: string | number) => void
 
 const STYLED =
-  'this house names a style in "from" and has no floors of its own: growHouse of formhouse/scenery makes a whole house of it'
+  'this house names a style in "from" instead of having floors and walls: growHouse of formhouse/scenery makes a whole house of it'
 /** A house that names a style, and has something of a house written out as well. */
 export const mixed = (field: string): string =>
   `a house either names a style in "from" or has "${field}" of its own: leave out one of them. To go on by hand with a house from a style, write down the one that was made`
 
 /** All the problems, with where they are. */
 export function houseFaults(value: unknown): Fault[] {
-  if (isRecord(value) && value.from !== undefined)
-    return [{ message: value.floors === undefined ? STYLED : mixed('floors'), item: value, key: 'from' }]
+  if (isRecord(value) && value.from !== undefined) {
+    const own = ['floors', 'roofs', 'objects', 'scene', 'materials'].find((field) => value[field] !== undefined)
+    return [{ message: own ? mixed(own) : STYLED, item: value, key: 'from' }]
+  }
   const problems = fieldFaults(value)
   // How things fit together is only worth a look when every field is what it should be.
   if (!problems.length) checkRelations(value as House, noteIn(problems))
