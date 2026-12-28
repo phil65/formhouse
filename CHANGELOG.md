@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-28
+
 - Plants in a garden may grow into each other: no more warnings about the bushes of a hedge, a bush in a flowerbed or at the
   foot of a tree. Two of a kind in the very same spot still are one.
 - Stairs in two flights: one that begins on a landing (`lift`) is as high as what is left, and one that ends on a landing is
