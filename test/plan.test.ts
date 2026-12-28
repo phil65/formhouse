@@ -25,6 +25,16 @@ test('a size is said where it is not the usual one', () => {
   expect(lineOf(plan, 'double-bed')).toBe('  - double-bed bed (2.4, 2.85) faces south, 1.8x2.1x0.95')
   // The text of a thing has it all the same.
   expect(describeHouse(house, 'sofa')).toContain('2.1x0.95x0.85')
+  // A piece of one's own has no usual size: also a cube of a metre says it.
+  const cube: HouseObject = {
+    id: 'cube',
+    type: 'custom',
+    position: [2, 2],
+    rotation: 0,
+    floor: 'ground',
+    parts: [{ shape: 'box', size: [1, 1, 1], at: [0, 0, 0] }],
+  }
+  expect(lineOf(planText({ ...house, objects: [...house.objects, cube] }), 'cube')).toContain('1x1x1')
 })
 
 test('doors and windows say where they are, walls only what is unusual', () => {

@@ -65,7 +65,8 @@ function grouped<T>(list: T[], key: (one: T) => string): [string, T[]][] {
 
 const sizeText = (o: HouseObject) => {
   const size = objectSize(o).map(n).join('x')
-  return size === CATALOG[o.type]?.size.map(n).join('x') ? '' : size
+  // A piece of one's own has no usual size.
+  return o.type !== 'custom' && size === CATALOG[o.type]?.size.map(n).join('x') ? '' : size
 }
 
 const facingText = (o: HouseObject) => (hasFront(o) ? `faces ${facing(o.rotation)}` : '')
