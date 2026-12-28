@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-28
+
 - **The plan in the prompt is shorter**: things say their size only where it is not the usual one of their type, three or
   more of a type in one room or outside share a line, more than ten are only counted, with their ids and where they
   are. Doors and windows say where they are, and cables are counted. The plan says how to get the rest: `house.text(id)`,
