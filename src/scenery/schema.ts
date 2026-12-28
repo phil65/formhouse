@@ -39,6 +39,17 @@ export interface Scenery {
   changes?: Record<string, PlotChange | 'none'>
 }
 
+/** What somebody wants of the rooms of a house. What it has no place for is told, and is no error. */
+export interface Wishes {
+  /** How many rooms to sleep in, those for children and guests as well. */
+  bedrooms?: number
+  baths?: number
+  /** Others there must be. */
+  rooms?: ('living' | 'kitchen' | 'dining' | 'study' | 'sitting' | 'children' | 'guestroom' | 'storeroom')[]
+  /** On which side the kitchen lies, seen from the street. */
+  kitchen?: 'front' | 'back' | 'left' | 'right'
+}
+
 /** What is different on one plot. Everything else stays where it is. */
 export interface PlotChange {
   /** Another one is another house. */
@@ -51,12 +62,29 @@ export interface PlotChange {
   look?: string | Look
   /** What the house is called. */
   name?: string
+  /** What its rooms are to be, once somebody goes in (`growInsides`). */
+  wishes?: Wishes
   /** By the id of something in the house. */
   changes?: Changes
   /** This house in the place of one of the style, as it is: `freezeScenery` writes that. Its front is in the south. */
   house?: House
   /** It lies in the plot as its own coordinates say: x from 0 to the plot's width, y from 0 at the front. Without it, its front is where the plot begins. */
   inPlot?: true
+}
+
+/**
+ * A house in a few lines: the style that makes it, and what is to be different. It stands in a house file in the place of
+ * floors, walls and all the rest; `growHouse` makes a `House` of it.
+ */
+export interface StyledHouse extends Omit<PlotChange, 'from' | 'house' | 'inPlot'> {
+  /** That of a house. */
+  version?: 1
+  /** The style: one of `STYLES`, or what the host knows a style file by. */
+  from: string
+  /** The room there is for the house and its garden, in metres; default the largest its style asks for. */
+  plot?: { wide?: number; deep?: number }
+  /** `false`: only what one sees from outside. */
+  inside?: boolean
 }
 
 /** A rectangle that stands anywhere on the plan: its middle, its half width and depth. At rotation 0 its front is in the south. */

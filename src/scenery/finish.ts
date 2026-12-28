@@ -9,6 +9,7 @@ import { type FindProp, type NamedProp, propFaults } from '../house/props.js'
 import type { Changes, House, HouseObject } from '../house/schema.js'
 import type { Turns } from '../steps.js'
 import { type Around, aroundIn, type PropsOptions, runProps, type Text } from '../props/fill.js'
+import { inChanges } from './household.js'
 import { forOthers, isWithin } from './insides/changes.js'
 import { withInside } from './insides/index.js'
 import { misfit, wallless } from './fit.js'
@@ -61,7 +62,7 @@ export async function withChanges(
   if (!ids.length) return { ...one, house: made, made, changes }
 
   const say = (path: string[], message: string) =>
-    void found.push({ message: `changes "${plot.id}", "${path.join('.')}": ${message}`, item: changes, key: path[0]! })
+    void found.push({ message: inChanges(plot.id, `"${path.join('.')}": ${message}`), item: changes, key: path[0]! })
   const written = structuredClone(made)
   const items = new Map(entries(written).map(({ id, item }) => [id, item as { look?: LookField }]))
   const laid: Changes = { ...changes }
@@ -83,7 +84,7 @@ export async function withChanges(
   const others = ids.filter((id) => !items.has(id))
   if (others.length) {
     const known = Object.fromEntries(Object.entries(laid).filter(([id]) => items.has(id)))
-    const whole = await turns.run(withInside(changedHouse(start, known, isWrong).house, one.seed))
+    const whole = await turns.run(withInside(changedHouse(start, known, isWrong).house, one.seed, change.wishes))
     for (const id of others) if (isWithin(whole, id, changes)) delete laid[id]
   }
   const { house, faults } = changedHouse(start, laid, isWrong)
@@ -100,7 +101,7 @@ function putBack(one: Standing, ids: string[], found: Fault[]): Standing {
   // What else has changed may leave no place for it.
   const why = wrongWith(one, house)
   if (why) {
-    const message = `changes "${plot.id}": the house is as it was made, without any of them: ${why}`
+    const message = inChanges(plot.id, `the house is as it was made, without any of them: ${why}`)
     found.push({ message, item: change!, key: 'changes' })
     return { ...one, house: made, changes: {} }
   }
@@ -139,7 +140,7 @@ export async function withPieces(
           for (const { message } of propFaults({ ...house, objects: [object] }, of, kind))
             // Whoever has changed it hears of it at the change.
             if (isChanged(object))
-              found.push({ message: `changes "${plot.id}": ${message}`, item: one.change!.changes, key: object.id })
+              found.push({ message: inChanges(plot.id, message), item: one.change!.changes, key: object.id })
             else reasons.add(plot.id, 'warning', message)
     }
     const failed = named.filter((object) => isChanged(object) && !of(object)!.parts)
@@ -162,7 +163,7 @@ export async function withPieces(
       const without = (id: string) => ({ ...whole, objects: whole.objects.filter((object) => object.id !== id) })
       const [odd] = mine.filter((id) => !misfit(without(id), facts))
       for (const id of odd === undefined ? mine : [odd])
-        found.push({ message: `changes "${plot.id}", "${id}": ${why}`, item: one.change!.changes, key: id })
+        found.push({ message: inChanges(plot.id, `"${id}": ${why}`), item: one.change!.changes, key: id })
       back.push(i)
       return putBack(one, odd === undefined ? mine : [odd], found)
     }

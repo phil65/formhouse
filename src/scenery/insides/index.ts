@@ -7,11 +7,14 @@ import { isFurnished } from '../../house/rooms.js'
 import { stairsRise } from '../../house/stairs.js'
 import type { Floor, House, P2, Rect, Room } from '../../house/schema.js'
 import type { Steps } from '../../steps.js'
+import type { Wishes } from '../schema.js'
 import { mm, reach } from '../dice.js'
 import { connect, heightIn } from './doors.js'
-import { halvesOf, layoutOf, type Storey, THIN } from './layout.js'
-import { type Inner, Names, purposes } from './rooms.js'
+import { FEW, halvesOf, layoutOf, type Storey, THIN } from './layout.js'
+import type { Inner } from './purpose.js'
+import { Names, purposes } from './rooms.js'
 import { outlineOf, type Shell, shellOf } from './shell.js'
+import { needsOf } from './wishes.js'
 
 /** Whether somebody has thought of the inside already: stairs, doors between rooms, things in them, or files that furnish them. */
 export const hasInside = ({ floors, objects }: House): boolean =>
@@ -182,11 +185,11 @@ function frontDoor({ walls }: Floor, group: readonly Room[]): { id: string; room
 }
 
 /** The stairs and walls of one unit; what its rooms are is not decided yet. */
-function* build(house: House, { column }: Unit, names: Names): Steps<Inner[]> {
+function* build(house: House, { column }: Unit, names: Names, wishes: Wishes): Steps<Inner[]> {
   const [{ floor: ground, group }] = column
   const front = frontDoor(ground, group)
   const all: Inner[] = []
-  const storeys: (Storey & Stacked)[] = []
+  const storeys: (Omit<Storey, 'need'> & Stacked)[] = []
   for (const { floor, room, group } of column) {
     const shell = shellOf(floor, room, (id) => id === front?.id)
     if (!shell) break
@@ -197,11 +200,17 @@ function* build(house: House, { column }: Unit, names: Names): Steps<Inner[]> {
     storeys.push({ floor, room, group, shell, ...(high && { high }) })
     if (high) break
   }
+  const needs = needsOf(
+    storeys.flatMap(({ room, high }) => (high ? [] : [sizeOf(room)])),
+    wishes,
+  )
+  // Under the roof there is nothing to divide.
+  const needed = storeys.map((one, i): Storey => ({ ...one, need: needs[i] ?? { rooms: FEW, large: 0, small: 0 } }))
   let count = storeys.length
   let layout
   for (; count > 1 && !layout; count--) {
     const rises = storeys.slice(0, count - 1).map(({ floor }) => stairsRise(house, floor.id)!)
-    layout = yield* layoutOf(storeys.slice(0, count), Math.max(...rises))
+    layout = yield* layoutOf(needed.slice(0, count), Math.max(...rises))
     if (layout) break
   }
   const done = new Set<Room>()
@@ -257,17 +266,19 @@ const isIn = (floor: Floor, id: string, { outline }: Room): boolean =>
 
 /**
  * The house with inner walls, doors, stairs and rooms that say what they are for. `seed`: another one is another household.
- * One that has an inside of its own keeps that.
+ * One that has an inside of its own keeps that. `unmet` tells which of the wishes haven't come true.
  */
-export function* withInside(given: House, seed: string): Steps<House> {
+export function* withInside(given: House, seed: string, wishes: Wishes = {}): Steps<House> {
   const house = structuredClone(given)
   const ground = groundFloor(house)
   if (!ground || hasInside(house)) return house
   const names = new Names(house)
-  for (const unit of unitsOf(house, ground)) {
-    const inner = yield* build(house, unit, names)
-    purposes(inner, seed, names)
-    connect(house, inner, names)
-  }
+  const units = unitsOf(house, ground)
+  const sizes = units.map(({ column }) => column.reduce((sum, { room }) => sum + sizeOf(room), 0))
+  const largest = sizes.indexOf(Math.max(...sizes))
+  const inners: Inner[][] = []
+  for (const [i, unit] of units.entries()) inners.push(yield* build(house, unit, names, i === largest ? wishes : {}))
+  purposes(inners, seed, names, wishes)
+  for (const inner of inners) connect(house, inner, names)
   return house
 }

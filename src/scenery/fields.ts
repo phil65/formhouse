@@ -2,9 +2,11 @@
 import { changesFault, lookFault } from '../house/look.js'
 import { integer, isRecord, type JsonSchema, number, test, type Test } from '../house/shapes.js'
 import { MOST_OPTIONS } from '../sandbox/options.js'
-import { USUAL } from './schema.js'
+import { joined } from '../sandbox/words.js'
+import { USUAL, type Wishes } from './schema.js'
 import { GROUND_KINDS, isTint, kindFault } from './kinds.js'
 import { SHIPPED } from './styles/index.js'
+import { DEEP, WIDE } from './style.js'
 import { MOST_WAYS } from './ways.js'
 
 export interface Field {
@@ -101,6 +103,40 @@ export const VILLAGE: Shape = {
   },
   needed: ['houses'],
 }
+const amount = (most: number) => integer(0, most)
+/** What a wish can name besides `bedrooms` and `baths`, which are counted. */
+export const ROOMS = [
+  'living',
+  'kitchen',
+  'dining',
+  'study',
+  'sitting',
+  'children',
+  'guestroom',
+  'storeroom',
+] as const satisfies NonNullable<Wishes['rooms']>
+const SIDES = ['front', 'back', 'left', 'right'] as const satisfies Wishes['kitchen'][]
+export const WISHES: Shape = {
+  fields: {
+    bedrooms: { must: amount(12), text: 'How many rooms to sleep in, those for children and guests as well.' },
+    baths: { must: amount(6), text: 'How many bathrooms; left out, one where the house has enough rooms.' },
+    rooms: {
+      must: test({ type: 'array', items: { type: 'string', enum: [...ROOMS] }, uniqueItems: true }, (v) =>
+        Array.isArray(v) && new Set(v).size === v.length && Array.from(v).every((one) => ROOMS.includes(one))
+          ? undefined
+          : `a list of ${joined(ROOMS)}, each once; how many bedrooms and baths there are is bedrooms: 3, baths: 2`,
+      ),
+      text: 'Other rooms there must be; those for children and guests are among the bedrooms.',
+    },
+    kitchen: {
+      must: test({ type: 'string', enum: [...SIDES] }, (v) =>
+        SIDES.includes(v as (typeof SIDES)[number]) ? undefined : joined(SIDES.map((side) => `"${side}"`)),
+      ),
+      text: 'On which side of the house the kitchen lies, seen from the street.',
+    },
+  },
+  needed: [],
+}
 /** What `changes` says about a plot that is to have a house. */
 export const CHANGE: Shape = {
   fields: {
@@ -109,6 +145,7 @@ export const CHANGE: Shape = {
     from: { must: test({ type: 'string' }, named), text: 'Another style for this house.' },
     look: { must: look, text: 'Laid over that of the scenery, name by name; or the name of a file with one.' },
     name: { must: test({ type: 'string' }, named), text: 'What the house is called.' },
+    wishes: { must: record(schemaOf(WISHES)), text: 'What the rooms inside are to be; what has no place is told.' },
     changes: {
       must: test(
         { type: 'object', additionalProperties: { anyOf: [{ const: 'none' }, { type: 'object' }] } },
@@ -120,6 +157,49 @@ export const CHANGE: Shape = {
     inPlot: { must: boolean, text: 'Its own coordinates are those of the plot.' },
   },
   needed: [],
+}
+export const PLOT: Shape = {
+  fields: {
+    wide: {
+      must: number(...WIDE, ' (metres)'),
+      text: 'Metres along the street; left out, the most its style asks for.',
+    },
+    deep: {
+      must: number(...DEEP, ' (metres)'),
+      text: 'Metres from the street to the back; left out, as its style says.',
+    },
+  },
+  needed: [],
+}
+const { house: _, inPlot: __, ...IN_BOTH } = CHANGE.fields
+/** A house that names a style. */
+export const HOUSE: Shape = {
+  fields: {
+    version: {
+      must: test({ type: 'integer', const: 1 }, (v) => (v === 1 ? undefined : '1, or leave it out')),
+      text: 'Of the house format.',
+    },
+    ...IN_BOTH,
+    from: {
+      must: test({ type: 'string', examples: [...STYLES] }, named),
+      text: 'What makes the house: a style that comes along, or a style file by the name its host knows it by.',
+    },
+    seed: { must: seed, text: 'Another one is another house.', usual: USUAL.seed },
+    options: {
+      must: record(settings),
+      text: 'What the style has to set, by name; only what is to differ from its defaults.',
+    },
+    look: {
+      must: look,
+      text: 'Colors and more by names that the style and all things in the house hear, and which file stands for a kind of piece; or the name of a file with that.',
+    },
+    plot: { must: record(schemaOf(PLOT)), text: 'The room there is for the house and its garden.' },
+    inside: {
+      must: test({ type: 'boolean' }, (v) => (typeof v === 'boolean' ? undefined : 'true or false')),
+      text: 'false: only what one sees from outside, without rooms, stairs and furniture.',
+    },
+  },
+  needed: ['from'],
 }
 export const SCENERY: Shape = {
   fields: {
@@ -173,4 +253,12 @@ export const SCENERY_SCHEMA: Readonly<JsonSchema> = frozen({
   title: 'Scenery',
   description: 'A whole village from a small file.',
   ...schemaOf(SCENERY),
+})
+
+/** A house that names a style (`StyledHouse`) as a JSON Schema, in the same way. `houseSchema` has that of one written out. */
+export const STYLED_HOUSE_SCHEMA: Readonly<JsonSchema> = frozen({
+  $schema: 'https://json-schema.org/draft/2020-12/schema',
+  title: 'Styled house',
+  description: 'A house in a few lines: the style that makes it, and what is to be different.',
+  ...schemaOf(HOUSE),
 })

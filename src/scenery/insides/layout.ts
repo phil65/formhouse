@@ -23,6 +23,12 @@ export const STAIRS_WIDE = 1.8
 const ROOM = 2.3
 const CLOSET = 1.45
 const LARGE = 7
+/** Square metres, walls included: less is no room to live in. */
+export const LITTLE = 7.5
+/** And more is too much for a bath. */
+export const MOST_BATH = 18
+/** So far from the middle of a storey a room lies at one of its sides. */
+export const ASIDE = 0.2
 /** Steps in which places for the stairs and for walls are tried. */
 const STEP = 1.2
 
@@ -40,8 +46,19 @@ export interface Layout {
   }
   storeys: (Divided | undefined)[]
 }
+/** What a storey has to have room for: dividing it so that something is missing is worse, but no error. */
+export interface Need {
+  rooms: number
+  /** So many of them are no closets. */
+  large: number
+  /** So many are no larger than a bath. */
+  small: number
+  /** A large one is wished at this side. */
+  side?: Edge
+}
 export interface Storey {
   shell: Shell
+  need: Need
   /** Under a roof that leaves little room: it is only reached, and stays one room. */
   high?: (p: P2) => number
 }
@@ -121,19 +138,27 @@ function goodOf(part: Rect, shell: Shell): number {
   return good - Math.max(0, long / short - 1.5) * 5 - (isLight ? 0 : 4)
 }
 
-/** A part as it is best: whole, or as two rooms. */
-function bestOf(part: Rect, shell: Shell, hall: Hall): { good: number; parts: Rect[] } | undefined {
+interface Cut {
+  good: number
+  parts: Rect[]
+}
+/** Whether it is a room to live in, and no closet. */
+const isLarge = ([w, s, e, n]: Rect) => Math.min(e - w, n - s) >= ROOM && (e - w) * (n - s) >= LITTLE
+
+/** What a part may be, the best first: whole, or as two rooms, the best two of all, without a closet, and with one for a bath. */
+function cutsOf(part: Rect, shell: Shell, hall: Hall): Cut[] {
   const toHall = doorTo(part, hall)
   const whole = goodOf(part, shell)
-  let best = toHall && whole > -Infinity ? { good: whole, parts: [part] } : undefined
+  const cuts: Cut[] = toHall && whole > -Infinity ? [{ good: whole, parts: [part] }] : []
   const [wide, deep] = [part[2] - part[0], part[3] - part[1]]
   const across = wide >= deep
   const [from, to] = across ? [part[0], part[2]] : [part[1], part[3]]
-  if (to - from < 2 * CLOSET) return best
+  if (to - from < 2 * CLOSET) return cuts
   const ends = across ? ([1, 3] as const) : ([0, 2] as const)
+  let [two, large, small]: (Cut | undefined)[] = []
   for (let at = from + CLOSET; at <= to - CLOSET; at += STEP / 3) {
     if (!ends.every((edge) => Math.abs(part[edge] - shell.rect[edge]) > 0.01 || isFree(shell, edge, at))) continue
-    const two: Rect[] = across
+    const parts: Rect[] = across
       ? [
           [part[0], part[1], at, part[3]],
           [at, part[1], part[2], part[3]],
@@ -142,12 +167,48 @@ function bestOf(part: Rect, shell: Shell, hall: Hall): { good: number; parts: Re
           [part[0], part[1], part[2], at],
           [part[0], at, part[2], part[3]],
         ]
-    const doors = two.map((one) => doorTo(one, hall))
+    const doors = parts.map((one) => doorTo(one, hall))
     if (!doors[0] && !doors[1]) continue
-    const good = goodOf(two[0]!, shell) + goodOf(two[1]!, shell) - (doors[0] && doors[1] ? 0 : 3.5)
-    if (good > (best?.good ?? -Infinity)) best = { good, parts: two }
+    const good = goodOf(parts[0]!, shell) + goodOf(parts[1]!, shell) - (doors[0] && doors[1] ? 0 : 3.5)
+    if (good === -Infinity) continue
+    if (!two || good > two.good) two = { good, parts }
+    if (parts.every(isLarge) && (!large || good > large.good)) large = { good, parts }
+    if (parts.some((one) => sizeOf(one) <= MOST_BATH) && (!small || good > small.good)) small = { good, parts }
   }
-  return best
+  cuts.push(...[two, large, small].filter((one) => one !== undefined))
+  // Of two that are as good, the one with fewer rooms.
+  return cuts.sort((a, b) => b.good - a.good || a.parts.length - b.parts.length)
+}
+
+/** Whether a room lies at a side of the storey: at its wall, and in that half. */
+function isAt(part: Rect, rect: Rect, side: Edge): boolean {
+  const middle = ([w, s, e, n]: Rect) => (side % 2 ? s + n : w + e) / 2
+  return Math.abs(part[side] - rect[side]) < 0.01 && (middle(part) - middle(rect)) * (side < 2 ? -1 : 1) > ASIDE
+}
+
+/** What a storey with these rooms lacks. */
+function lackOf(parts: readonly Rect[], { rooms, large, small, side }: Need, rect: Rect): number {
+  const some = parts.filter(isLarge)
+  // One to live in may be a bath, where there are more of them than anybody needs.
+  const spare = Math.min(Math.max(0, some.length - large), some.filter((part) => sizeOf(part) <= MOST_BATH).length)
+  const few = Math.max(0, large - some.length) * 1.25 + Math.max(0, small - spare - (parts.length - some.length))
+  // The largest one is to live in.
+  const most = Math.max(...some.map(sizeOf))
+  const isThere = side === undefined || some.some((part) => isAt(part, rect, side) && sizeOf(part) < most)
+  return Math.max(few, rooms - parts.length, 0) * MISSING + (isThere ? 0 : ELSEWHERE)
+}
+
+/** One cut of each part, so that the storey as a whole is best. */
+function together(all: readonly Cut[][], need: Need, rect: Rect): Cut {
+  const first: Cut = { good: 0, parts: [] }
+  const joined = (a: Cut, b: Cut): Cut => ({ good: a.good + b.good, parts: [...a.parts, ...b.parts] })
+  const usual = all.reduce((sum, [one]) => joined(sum, one!), first)
+  usual.good -= lackOf(usual.parts, need, rect)
+  if (usual.good === all.reduce((sum, [one]) => sum + one!.good, 0)) return usual
+  return all
+    .reduce((some, cuts) => some.flatMap((one) => cuts.map((cut) => joined(one, cut))), [first])
+    .map((one) => ({ ...one, good: one.good - lackOf(one.parts, need, rect) }))
+    .reduce((best, one) => (one.good > best.good + 1e-9 ? one : best), usual)
 }
 
 const isEndFree = (part: Rect, shell: Shell): boolean =>
@@ -197,8 +258,10 @@ function sidesOf(shell: Shell, stairs: Rect): [number[], number[], number[], num
 const HALL_MOST = 24
 /** What it is worth that one comes into the house in the hall. */
 const AT_DOOR = 11
-/** For each room too few to live, cook and sleep. */
+/** For each room too few to live, cook and sleep, and for each that is wished. */
 const MISSING = 8
+/** When no room lies where one is wished. */
+const ELSEWHERE = 12
 /** When there is no way into the room beside this one. */
 const CUT_OFF = 30
 /** No room is better than that for its size. */
@@ -211,7 +274,7 @@ const mostOf = ({ rect, holes }: Shell) =>
   hallGood(LEAST) + (holes.some(({ isWayIn }) => isWayIn) ? AT_DOOR : 0) + BEST * (sizeOf(rect) - LEAST)
 
 /** The best way to divide a storey around stairs that begin at their south side; nothing when none is better than `least`. */
-function divided(shell: Shell, stairs: Rect, least: number, few: number): (Divided & { good: number }) | undefined {
+function divided(shell: Shell, stairs: Rect, least: number, need: Need): (Divided & { good: number }) | undefined {
   const { rect, holes } = shell
   const [wests, souths, easts, norths] = sidesOf(shell, stairs)
   const ways = holes.filter(({ isWayIn }) => isWayIn)
@@ -234,23 +297,26 @@ function divided(shell: Shell, stairs: Rect, least: number, few: number): (Divid
           for (const all of around(hall.rect, rect)) {
             let sum = good
             let left = sizeOf(rect) - size
-            const parts: Rect[] = []
+            const cuts: Cut[][] = []
             for (const part of all) {
-              const one = isEndFree(part, shell) ? bestOf(part, shell, hall) : undefined
+              const some = isEndFree(part, shell) ? cutsOf(part, shell, hall) : []
+              const [one] = some
               left -= sizeOf(part)
               if (!one || sum + one.good + left * BEST <= Math.max(least, best?.good ?? -Infinity)) {
                 sum = -Infinity
                 break
               }
               sum += one.good
-              parts.push(...one.parts)
+              cuts.push(some)
             }
-            sum -= Math.max(0, few - parts.length) * MISSING
+            if (sum === -Infinity) continue
+            const { good: rooms, parts } = together(cuts, need, rect)
+            sum = good + rooms
             for (const { edge, from, to, kind } of holes) {
-              const isAt = (one: Rect) => Math.abs(one[edge] - rect[edge]) < 0.01
+              const isThere = (one: Rect) => Math.abs(one[edge] - rect[edge]) < 0.01
               const has = (span: readonly [number, number]) => overlap(span, [from, to]) > DOORWAY + 0.2
-              if (kind !== 'room' || (isAt(hall.rect) && has(hall.open[edge]!))) continue
-              if (!parts.some((part) => isAt(part) && has(spanOf(part, edge)))) sum -= CUT_OFF
+              if (kind !== 'room' || (isThere(hall.rect) && has(hall.open[edge]!))) continue
+              if (!parts.some((part) => isThere(part) && has(spanOf(part, edge)))) sum -= CUT_OFF
             }
             if (sum > (best?.good ?? -Infinity)) best = { hall: hall.rect, parts, good: sum }
           }
@@ -277,6 +343,8 @@ function costOf({ rect, holes, depth }: Shell, stairs: Rect): number {
 
 /** What a storey is worth that stays one room around the stairs. */
 const UNDIVIDED = -8
+/** So few rooms a storey of several has at least. */
+export const FEW = 2
 /** Metres from one step to the next, up and along. */
 const RISE = 0.18
 const TREAD = 0.24
@@ -305,10 +373,15 @@ export function* layoutOf(storeys: readonly Storey[], rise: number): Steps<Layou
   const size: [number, number] = [STAIRS_WIDE, deepFor(rise)]
   let best: Best | undefined
   /** Where one is like another below it, that has been divided already. */
-  const texts = storeys.map(({ shell }) => JSON.stringify(shell))
+  const texts = storeys.map(({ shell, need }) => JSON.stringify([shell, need]))
   const alike = texts.map((text) => texts.indexOf(text))
-  /** One storey alone needs as many rooms as a household does. */
-  const few = storeys.filter(({ high }) => !high).length > 1 ? 2 : 3
+  /** One that stays a single room lacks all the others, too. */
+  const undivided = storeys.map(({ need }) => UNDIVIDED - Math.max(0, need.rooms - FEW) * MISSING)
+  const needs = [0, 1, 2, 3].map((quarters) =>
+    storeys.map(({ need: { side, ...need } }): Need => {
+      return side === undefined ? need : { ...need, side: ((side + quarters) % 4) as Edge }
+    }),
+  )
   const turned = [0, 1, 2, 3].map((quarters) => storeys.map(({ shell }) => turnedShell(shell, quarters)))
   function* attempt(quarters: number, places: Rect[]): Steps {
     const shells = turned[quarters]!
@@ -337,9 +410,9 @@ export function* layoutOf(storeys: readonly Storey[], rise: number): Steps<Layou
         const one =
           high || least > mostOf(shell)
             ? undefined
-            : (made[alike[i]!] ?? divided(shell, stairs, Math.max(least, UNDIVIDED), few))
+            : (made[alike[i]!] ?? divided(shell, stairs, Math.max(least, undivided[i]!), needs[quarters]![i]!))
         made.push(one)
-        good += one?.good ?? (high ? 0 : UNDIVIDED)
+        good += one?.good ?? (high ? 0 : undivided[i]!)
       }
       if (!best || good > best.good + 1e-6)
         best = {

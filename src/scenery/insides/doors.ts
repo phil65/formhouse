@@ -6,7 +6,8 @@ import { Ways } from '../../house/ways.js'
 import type { Floor, House, HouseObject, Opening, P2, Room, Wall } from '../../house/schema.js'
 import { cm } from '../dice.js'
 import { DOORWAY } from './layout.js'
-import type { Inner, Names } from './rooms.js'
+import type { Inner } from './purpose.js'
+import type { Names } from './rooms.js'
 
 const WIDE = 0.86
 const HIGH = 2.05
