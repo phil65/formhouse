@@ -338,6 +338,7 @@ import { checkScenery, describeScenery, growScenery, houseOf } from 'formhouse/s
 const scenery = {
   seed: 7, // another one is another place
   style: 'fachwerk', // or 'timber', 'coast', 'harbour' (`STYLES`), or one of your own
+  options: { walls: 'white', pitch: 56 }, // what this style has to set; the rest is as usual
   ground: { size: 340, hills: 4 }, // metres a side, and how far the highest point is above the square
   village: { houses: 40, ways: ['Mill Lane', 'Church Way'] },
   trees: 120,
@@ -389,6 +390,23 @@ const { grown, problems, style } = await growScenery(scenery, { styleOf: (name) 
 assert.equal(grown.houses.length, 12)
 assert.deepEqual(problems, [])
 assert.match(styleLines(style)[0], /^way-1-l1 got a plain house: roof "roof" with its overhang reaches 2 m beyond/)
+```
+
+A style can have **options**, which a scenery sets and a host makes sliders from: `styleOptions` gives them as a JSON Schema, and
+`SCENERY_SCHEMA` has the fields all sceneries share.
+
+```js
+import assert from 'node:assert/strict'
+import { checkScenery, SCENERY_SCHEMA, styleOptions } from 'formhouse/scenery'
+
+// By name for a style that comes along; of any other its text, with `export const options = { … }`.
+const { schema } = await styleOptions('fachwerk')
+const { type, minimum, maximum } = schema.properties.pitch
+assert.deepEqual([type, minimum, maximum], ['integer', 40, 60])
+assert.equal(SCENERY_SCHEMA.properties.ground.properties.size.default, 340)
+
+const [problem] = checkScenery({ style: 'fachwerk', options: { pitch: 80 }, village: { houses: 12 } })
+assert.deepEqual(problem.path, ['options', 'pitch'])
 ```
 
 `buildScenery` draws it from outside, in some 20 meshes. Light and sky are yours.

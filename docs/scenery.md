@@ -17,6 +17,7 @@ paved square lies around `[0, 0]`, the ways lead out from it.
 ```yaml
 seed: 7
 style: fachwerk
+options: { walls: white, pitch: 56 }
 ground: { size: 340, hills: 4 }
 village: { houses: 40, ways: [Mill Lane, Church Way] }
 trees: 120
@@ -30,6 +31,7 @@ plots:
 | `version` | 0: a trial | 0 |
 | `seed` | a whole number; another one is another place | 1 |
 | `style` | `fachwerk`, one that comes along, or a program the host knows by this name: [below](#a-style-as-a-program) | needed |
+| `options` | what the style has to set, by name: [below](#options-of-a-style) | its defaults |
 | `ground.size`, `.hills` | metres a side, 100 to 400; how far the highest point is above the square, 0 to 30 | 340, 0 |
 | `village.houses` | how many, 0 to 100 | needed |
 | `village.ways` | the names of 1 to 5 ways, up to 60 letters each; ids come from them: `Mühlgasse` is `muehlgasse` | three: `way-1` … |
@@ -37,6 +39,9 @@ plots:
 | `plots` | by id: `{ seed }` for another house, or `empty`: then one more comes at the end; 200 at most, no place has more plots | none |
 
 Two ways with the same id, or one with the id `square`, are an error.
+
+`SCENERY_SCHEMA` has the same as a JSON Schema, made from the table the checks use (`fields.ts`): ranges, defaults and a line for each
+field. `village.houses` has no default, for the file must say it, and `seed` no upper end.
 
 **No promise over time.** The same file gives the same place in every engine, but only within one release: a later one may lay it
 out differently, and no old layout code is kept. Who needs a place to stay keeps what has grown.
@@ -98,6 +103,8 @@ Beside a way there is a gap of 1.8 m at least between two plots, and a front is 
 up to the program. Walls, rooms, roofs with their overhang, zones and objects have to be inside; half a metre more is let through, and
 the crown of a tree may hang over the edge for a metre.
 
+**The third argument** is what is set: [the options](#options-of-a-style), if the style has any.
+
 **`dice`** has no stream of random numbers: every number belongs to a name. The same name on the same plot is always the same, so a
 new decision changes none of the others, and each needs a name of its own (`window-0-3`, not `window` in a loop).
 
@@ -110,7 +117,7 @@ dice.chance('balcony', 0.3)
 
 A `seed` in `plots` throws them all again for that plot.
 
-**It runs as foreign code**: in a sandbox without network, files, clock or `Math.random`, with nothing but the plot and the dice, and
+**It runs as foreign code**: in a sandbox without network, files, clock or `Math.random`, with nothing but the plot, the dice and the options, and
 each plot anew. It has 15 s for a whole place (`timeout`), 3 s for one house and 300 kB for its data; its text is at most 150,000
 letters with 20 exports. A house holds up to 1500 walls, openings and parts, where a whole piece of the catalog (a tree, a bench)
 counts as 30. Some 250 openings and parts are fine; more get slow to draw.
@@ -145,6 +152,72 @@ They are in `styles/`; `bun scripts/styles.ts` makes modules of them, which are 
 
 The part that isn't about houses is in `src/sandbox/`: `generatorOf(text, limits)` runs any file with `export default function
 (input, dice)` and constants beside it.
+
+## Options of a style
+
+A style can have dials of its own, so that one serves many villages. It exports what can be set, and gets it as the third argument,
+always all of it, with the defaults where the scenery says nothing:
+
+```ts
+import type { Dice, OptionsOf, StylePlot } from 'formhouse/scenery'
+
+export const options = {
+  floors: { type: 'integer', minimum: 1, maximum: 4, default: 2, description: 'Storeys of a house' },
+  walls: { type: 'string', enum: ['brick', 'plaster'], default: 'brick', description: 'What the walls are made of' },
+} as const
+
+export default function house(plot: StylePlot, dice: Dice, { floors, walls }: OptionsOf<typeof options>) {
+  // …
+}
+```
+
+```yaml
+style: boxes.style.ts
+options: { floors: 3 } # only what is to differ
+```
+
+They are a small part of JSON Schema, from which a slider, a list, a color field or a switch can always be made, and a message that
+says what to write instead:
+
+| `type` | Needs | May have |
+| --- | --- | --- |
+| `number`, `integer` | `minimum` and `maximum` | `multipleOf`: both ends are multiples too, so it is the step of a slider |
+| `string` | `enum`, 2 to 24 texts, or `format: 'color'` for `#rrggbb` | |
+| `boolean` | | |
+
+Each has a `default`, and may have a `title` and a `description` of up to 200 letters. There are 12 at most, with names like `floors` or
+`roofColor`. Anything else is an error of the style, with its line. `room` is the same whatever is set, so the plots stay where they
+are.
+
+**What a scenery sets wrong** is an error at that field, and there is no village:
+
+```
+options: the style "coast" has no option "pitch": leave it out. It has walls, roofs, shutters, pergolas
+options: storeys must be "mixed", "one" or "two" in the style "fachwerk", got "three"; without it, it is "mixed"
+```
+
+`checkScenery` knows the options of the styles that come along. Of others only `growScenery` can say this, for their text has to be
+read; until then it is only looked at whether each is a number, a text, true or false.
+
+```ts
+const { schema, problems } = await styleOptions('coast') // or the text of a style
+// { type: 'object', properties: { walls: { type: 'string', enum: […], default: 'mixed', … }, … }, additionalProperties: false }
+```
+
+That grows nothing. For a name that comes along it is there at once; a text is read, which takes a moment for a long one: keep the
+result as long as the text is the same.
+
+The styles that come along:
+
+| Style | Options |
+| --- | --- |
+| `fachwerk` | `storeys`, `pitch` of the roofs, `walls`, `beams` |
+| `timber` | `storeys`, `pitch`, `walls`, `framing`: plain or rich |
+| `coast` | `walls`, `roofs`: tiled or flat, `shutters`, `pergolas` |
+| `harbour` | `storeys`, `gables`, `walls`, `frames`: the color of the windows |
+
+`mixed` is what a style does by itself. **An option for a new thing keeps the old houses**: a die thrown before is thrown under the same name,
+and the default takes the old way.
 
 ## The style that is built in
 
@@ -189,6 +262,7 @@ a plot is: the way, the side seen from the square, the number (`mill-lane-l3`), 
 `checkScenery` finds everything at once, as `Problem`s with their path, like `checkHouse`. Errors say what to write instead:
 
 - `village: houses is 90, but 3 ways have room for 62: fewer houses, another way or a larger ground.size than 340`
+- [what is wrong with `options`](#options-of-a-style)
 - `"keep" is not there yet: houses made by hand can't be put into a place yet. Leave it out`
 
 A warning, since another seed moves plots: `plots "church-way-r15": no house gets there, the 40 houses end before it`.
@@ -225,6 +299,7 @@ smaller part of the time.
 - **Houses made by hand** (`keep`): in a plot or at a point, with their front to the way.
 - **A river** with banks and one bridge.
 - **For films**: growing house by house, a place by its name for a camera, a way from one to another, lit panes, snow.
+- **Options that change the plots**: `room` that depends on them; options in groups, or only with others.
 - **Programs for more than one house**: a castle, a quay, or how a place is laid out.
 - **A promise over years**, with a `version` that also stands for the layout. Not needed for now.
 - A street without a square, words for places (`beside: bridge`), surfaces that never repeat.

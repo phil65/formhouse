@@ -3,6 +3,7 @@
  * in, or a file somebody writes, with these types for it.
  */
 import type { House } from '../house/schema.js'
+import type { OptionValues, StyleOptions } from './options.js'
 
 /** What lies beside a plot. */
 export type Edge = 'street' | 'square' | 'neighbour' | 'open'
@@ -52,9 +53,10 @@ export const ROOM: Room = { wide: [11, 16], deep: 18, setback: [0.6, 2.4] }
 /** One that is built in. */
 export interface Style {
   room: Room
+  options: StyleOptions
   /**
-   * One house with its front in the south, no larger than the room. It knows of no other house, and the same facts and
-   * the same seed always give the same one.
+   * One house with its front in the south, no larger than the room. It knows of no other house, and the same facts, the
+   * same seed and the same options always give the same one. `set` has every option.
    */
-  house(plot: StylePlot, seed: string): House
+  house(plot: StylePlot, seed: string, set: OptionValues): House
 }

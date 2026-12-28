@@ -110,6 +110,23 @@ export function firstTexts(source: string, name: string): string[] {
   return texts
 }
 
+interface Node {
+  type: string
+  loc?: { start: { line: number } }
+  body?: Node[]
+  declarations?: { id: { name?: string }; init?: Node }[]
+  properties?: (Node & { key?: { name?: string; value?: unknown } })[]
+}
+
+/** The line a constant of the file begins at, or one of its fields where the text has that; none when it can't be found. */
+export function lineOf(source: string, name: string, field?: string): number | undefined {
+  const statements = (read(source)?.ast as Node | undefined)?.body ?? []
+  const all = statements.flatMap((node) => (node.declarations ?? []).map((one) => ({ node, ...one })))
+  const found = all.find(({ id }) => id.name === name)
+  const at = found?.init?.properties?.find(({ key }) => field !== undefined && (key?.name ?? key?.value) === field)
+  return (at ?? found?.node)?.loc?.start.line
+}
+
 const NO_REGEXP = 'there is no RegExp here: write the expression between slashes'
 
 /** Reads it; throws a `CodeError` when that can't be done. */

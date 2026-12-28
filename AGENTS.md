@@ -34,7 +34,8 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
   regular expression (`regexes.ts`); `generator.ts` runs a file that makes data from an input and dice. Nothing here is about houses.
 - `src/build/`: three.js objects, where they stand (`placing.ts`) and from where a camera sees them (`poses.ts`),
   `objects/` one file per group of furniture; `textures.ts` computes all surfaces.
-- `src/scenery/`: a village from a small file. `check.ts` says what is wrong with one, `layout.ts` puts ways (`ways.ts`), plots
+- `src/scenery/`: a village from a small file. `fields.ts` is the table of its fields, for the checks and the schema, `check.ts` says
+  what is wrong with one, `options.ts` what a style lets one set, `layout.ts` puts ways (`ways.ts`), plots
   (`plots.ts`) and hills (`ground.ts`) together, `grow.ts` makes the place. A style (`style.ts`) is how much room its houses need
   and one function from a plot and a seed to a `House`: nothing else knows about `fachwerk/`, whose rules `rules.ts` runs. A style
   that is a program goes through `program.ts`, which is only loaded then; `fit.ts` says whether a house fits its plot. Those that

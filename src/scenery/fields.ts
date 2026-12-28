@@ -1,0 +1,136 @@
+/** The fields of a scenery and what may be in them: one table for the checks and for the JSON Schema. */
+import { integer, isRecord, type JsonSchema, number, test, type Test } from '../house/shapes.js'
+import { MOST_OPTIONS } from './options.js'
+import { USUAL } from './schema.js'
+import { SHIPPED } from './styles/index.js'
+import { MOST_WAYS } from './ways.js'
+
+export interface Field {
+  must: Test
+  /** One line for the schema. */
+  text: string
+  /** What applies when it is left out. */
+  usual?: number
+}
+export interface Shape {
+  fields: Record<string, Field>
+  needed: readonly string[]
+}
+
+/** Metres a side. */
+export const LARGEST_SIZE = 400
+/** No place has as many plots. */
+export const MOST_WISHES = 200
+/** Letters in the name of a way. */
+export const LONGEST_NAME = 60
+
+/** Styles that are always there. */
+export const STYLES: readonly string[] = ['fachwerk', ...Object.keys(SHIPPED)]
+
+const seed = test({ type: 'integer', minimum: 0 }, (v) =>
+  Number.isSafeInteger(v) && (v as number) >= 0 ? undefined : 'a whole number like 7; another one is another place',
+)
+const names = test(
+  {
+    type: 'array',
+    items: { type: 'string', pattern: '\\S', maxLength: LONGEST_NAME },
+    minItems: 1,
+    maxItems: MOST_WAYS,
+  },
+  (v) =>
+    Array.isArray(v) &&
+    v.length >= 1 &&
+    v.length <= MOST_WAYS &&
+    // Also what a gap in the list is.
+    Array.from(v).every((name) => typeof name === 'string' && name.trim() && name.length <= LONGEST_NAME)
+      ? undefined
+      : `a list of 1 to ${MOST_WAYS} names with up to ${LONGEST_NAME} letters, like [Mill Lane, Church Way]`,
+)
+const record = (schema: JsonSchema): Test => test(schema, (v) => (isRecord(v) ? undefined : 'fields of its own'))
+
+function schemaOf({ fields, needed }: Shape): JsonSchema {
+  const properties = Object.entries(fields).map(([name, { must, text, usual }]) => [
+    name,
+    { ...must.schema, ...(usual !== undefined && { default: usual }), description: text },
+  ])
+  return {
+    type: 'object',
+    properties: Object.fromEntries(properties),
+    ...(needed.length > 0 && { required: [...needed] }),
+    additionalProperties: false,
+  }
+}
+
+export const GROUND: Shape = {
+  fields: {
+    size: { must: number(100, LARGEST_SIZE, ' (metres a side)'), text: 'Metres a side.', usual: USUAL.size },
+    hills: {
+      must: number(0, 30, ' (metres)'),
+      text: 'How far the highest point is above the square, in metres.',
+      usual: USUAL.hills,
+    },
+  },
+  needed: [],
+}
+export const VILLAGE: Shape = {
+  fields: {
+    houses: { must: integer(0, 100), text: 'How many houses; the size and the ways say how many there is room for.' },
+    ways: { must: names, text: `The names of the ways that lead out from the square; left out: ${USUAL.ways.length}.` },
+  },
+  needed: ['houses'],
+}
+/** What `plots` says about one that isn't to be empty. */
+export const WISH: Shape = {
+  fields: { seed: { must: seed, text: 'Another one is another house.' } },
+  needed: ['seed'],
+}
+export const SCENERY: Shape = {
+  fields: {
+    version: {
+      must: test({ type: 'integer', const: 0 }, (v) =>
+        v === 0 ? undefined : '0, or leave it out: sceneries are still a trial',
+      ),
+      text: 'Of the format: a trial.',
+      usual: 0,
+    },
+    seed: { must: seed, text: 'Another one is another place.', usual: USUAL.seed },
+    style: {
+      // Which there are besides ours, only the host knows.
+      must: test({ type: 'string', examples: [...STYLES] }, (v) => (typeof v === 'string' ? undefined : 'a name')),
+      text: 'What the houses look like: one that comes along, or a style file by the name its host knows it by.',
+    },
+    options: {
+      must: record({
+        type: 'object',
+        additionalProperties: { type: ['number', 'string', 'boolean'] },
+        maxProperties: MOST_OPTIONS,
+      }),
+      text: 'What the style has to set, by name; only what is to differ from its defaults.',
+    },
+    ground: { must: record(schemaOf(GROUND)), text: 'The land the place lies on.' },
+    village: { must: record(schemaOf(VILLAGE)), text: 'The houses and the ways between them.' },
+    trees: { must: integer(0, 400), text: 'How many trees, where nothing else is.', usual: USUAL.trees },
+    plots: {
+      must: record({
+        type: 'object',
+        additionalProperties: { anyOf: [{ const: 'empty' }, schemaOf(WISH)] },
+        maxProperties: MOST_WISHES,
+      }),
+      text: 'By the id of a plot, such as mill-lane-l3: another house there, or none.',
+    },
+  },
+  needed: ['style', 'village'],
+}
+
+const frozen = <T>(value: T): T => {
+  if (typeof value === 'object' && value !== null) for (const one of Object.values(value)) frozen(one)
+  return Object.freeze(value)
+}
+
+/** A scenery as a JSON Schema (draft 2020-12): what every style has in common. `styleOptions` gives the rest. */
+export const SCENERY_SCHEMA: Readonly<JsonSchema> = frozen({
+  $schema: 'https://json-schema.org/draft/2020-12/schema',
+  title: 'Scenery',
+  description: 'A whole village from a small file.',
+  ...schemaOf(SCENERY),
+})

@@ -15,6 +15,7 @@ import { chance } from '../src/scenery/dice.js'
 import { FACHWERK } from '../src/scenery/fachwerk/index.js'
 import { nearestOn } from '../src/scenery/ground.js'
 import { layoutOf } from '../src/scenery/layout.js'
+import { valuesOf } from '../src/scenery/options.js'
 import { grow as growRules, type Rule, type Thing } from '../src/scenery/rules.js'
 import type { Box } from '../src/scenery/schema.js'
 
@@ -105,6 +106,7 @@ describe('a house', () => {
       const house = FACHWERK.house(
         { id: `x-${i}`, at, number: 1 + (i % 7), wide: room(i)[0], deep: room(i)[1], edges, slope: level, free },
         `seed ${i}`,
+        valuesOf(FACHWERK.options),
       )
       expect({ i, problems: checkHouse(house) }).toEqual({ i, problems: [] })
     }

@@ -1,73 +1,30 @@
 /** What is wrong with a scenery, with the field and what to write instead. */
 import { closest } from '../house/find.js'
 import { type Fault, type Problem, problemsIn, unshared } from '../house/problem.js'
-import { isRecord } from '../house/shapes.js'
+import { isRecord, test, type Test } from '../house/shapes.js'
 import { FACHWERK } from './fachwerk/index.js'
+import {
+  GROUND,
+  LARGEST_SIZE,
+  LONGEST_NAME,
+  MOST_WISHES,
+  SCENERY,
+  type Shape,
+  STYLES,
+  VILLAGE,
+  WISH,
+} from './fields.js'
 import { type Layout, layoutOf } from './layout.js'
+import { MOST_OPTIONS, optionFaults, type StyleOptions } from './options.js'
+import { got, joined } from './reasons.js'
 import { type Scenery, USUAL } from './schema.js'
 import { ROOM, type Room } from './style.js'
 import { SHIPPED } from './styles/index.js'
 import { MOST_WAYS, wayId } from './ways.js'
 
-/** Metres a side, and other limits. */
-const SIZE = [100, 400] as const
-const HILLS = [0, 30] as const
-const MOST_HOUSES = 100
-const MOST_TREES = 400
-/** No place has as many plots. */
-const MOST_WISHES = 200
-/** Letters in the name of a way. */
-const LONGEST_NAME = 60
 /** So many wrong ids are told which ones are like them: comparing takes a while. */
 const COMPARED = 10
 
-type Fields = Record<string, unknown>
-/** Says what a value must be, or nothing when it is fine. */
-type Must = (value: unknown) => string | undefined
-
-const number =
-  ([low, high]: readonly [number, number], unit: string): Must =>
-  (v) =>
-    typeof v === 'number' && v >= low && v <= high ? undefined : `a number from ${low} to ${high} (${unit})`
-const whole =
-  (low: number, high: number): Must =>
-  (v) =>
-    Number.isInteger(v) && (v as number) >= low && (v as number) <= high
-      ? undefined
-      : `a whole number from ${low} to ${high}`
-const seed: Must = (v) =>
-  Number.isSafeInteger(v) && (v as number) >= 0 ? undefined : 'a whole number like 7; another one is another place'
-const record: Must = (v) => (isRecord(v) ? undefined : 'fields of its own')
-const joined = (parts: readonly string[]) =>
-  parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} or ${parts.at(-1)}`
-
-/** Styles that are always there. */
-export const STYLES: readonly string[] = ['fachwerk', ...Object.keys(SHIPPED)]
-const styleIn =
-  (names: readonly string[]): Must =>
-  (v) =>
-    names.includes(v as string) ? undefined : joined(names.map((name) => `"${name}"`))
-const version: Must = (v) => (v === 0 ? undefined : '0, or leave it out: sceneries are still a trial')
-const names: Must = (v) =>
-  Array.isArray(v) &&
-  v.length >= 1 &&
-  v.length <= MOST_WAYS &&
-  // Also what a gap in the list is.
-  Array.from(v).every((name) => typeof name === 'string' && name.trim() && name.length <= LONGEST_NAME)
-    ? undefined
-    : `a list of 1 to ${MOST_WAYS} names with up to ${LONGEST_NAME} letters, like [Mill Lane, Church Way]`
-
-const top = (styles: readonly string[]): Record<string, Must> => ({
-  version,
-  seed,
-  style: styleIn(styles),
-  ground: record,
-  village: record,
-  trees: whole(0, MOST_TREES),
-  plots: record,
-})
-const GROUND: Record<string, Must> = { size: number(SIZE, 'metres a side'), hills: number(HILLS, 'metres') }
-const VILLAGE: Record<string, Must> = { houses: whole(0, MOST_HOUSES), ways: names }
 /** What the format is meant to have one day: who has read of it hears that it isn't a typing error. */
 const LATER: Record<string, string> = {
   keep: "houses made by hand can't be put into a place yet",
@@ -77,17 +34,9 @@ const LATER: Record<string, string> = {
   time: 'a place always has its summer day so far; time and season are up to who shows it',
 }
 
-function got(value: unknown): string {
-  if (value === undefined) return 'nothing'
-  try {
-    return (JSON.stringify(value) ?? String(value)).slice(0, 60)
-  } catch {
-    // It contains itself, or a number JSON doesn't have.
-    return 'something no file can hold'
-  }
-}
+type Fields = Record<string, unknown>
 
-function fieldFaults(where: string, item: Fields, fields: Record<string, Must>, needed: string[]): Fault[] {
+function fieldFaults(where: string, item: Fields, { fields, needed }: Shape): Fault[] {
   const own = where ? `${where}: ` : ''
   const unknown = Object.keys(item).flatMap((key): Fault[] => {
     if (Object.hasOwn(fields, key)) return []
@@ -97,7 +46,7 @@ function fieldFaults(where: string, item: Fields, fields: Record<string, Must>, 
     const instead = like ? `did you mean "${like}"?` : `there are ${Object.keys(fields).join(', ')}`
     return [{ message: `${own}no field is called "${key}"; ${instead}`, item, key }]
   })
-  const wrong = Object.entries(fields).flatMap(([key, must]): Fault[] => {
+  const wrong = Object.entries(fields).flatMap(([key, { must }]): Fault[] => {
     const value = item[key]
     if (value === undefined && !needed.includes(key)) return []
     const what = must(value)
@@ -130,19 +79,38 @@ function plotFaults(plots: Fields, item: Fields): Fault[] {
     if (wish === 'empty') return []
     const fault = (what: string) => [{ message: `plots "${id}": ${what}`, item: plots, key: id }]
     if (!isRecord(wish)) return fault(`must be empty, or { seed: 2 } for another house there, got ${got(wish)}`)
-    return fieldFaults(`plots "${id}"`, wish, { seed }, ['seed'])
+    return fieldFaults(`plots "${id}"`, wish, WISH)
   })
 }
 
-/** Everything that can be said without growing anything. */
+/** Of `options`, what can be said without knowing those of the style. */
+function settingFaults(options: Fields, item: Fields): Fault[] {
+  const set = Object.entries(options)
+  if (set.length > MOST_OPTIONS) {
+    const message = `options can set ${MOST_OPTIONS} at most, no style has more; got ${set.length}`
+    return [{ message, item, key: 'options' }]
+  }
+  return set.flatMap(([key, value]): Fault[] => {
+    if (['number', 'string', 'boolean', 'undefined'].includes(typeof value)) return []
+    const message = `options: ${key.slice(0, LONGEST_NAME)} must be a number, a text, true or false, got ${got(value)}`
+    return [{ message, item: options, key }]
+  })
+}
+
+const styleIn = (names: readonly string[]): Test =>
+  test({}, (v) => (names.includes(v as string) ? undefined : joined(names.map((name) => `"${name}"`))))
+
+/** Everything that can be said without knowing the style. */
 function shapeFaults(value: unknown, styles: readonly string[]): Fault[] {
   if (!isRecord(value)) return [{ message: 'a scenery has fields: style, village, and more', item: value }]
-  const { ground, village, plots } = value
+  const { ground, village, plots, options } = value
+  const style = { ...SCENERY.fields.style!, must: styleIn(styles) }
   return [
-    ...fieldFaults('', value, top(styles), ['style', 'village']),
-    ...(isRecord(ground) ? fieldFaults('ground', ground, GROUND, []) : []),
-    ...(isRecord(village) ? fieldFaults('village', village, VILLAGE, ['houses']) : []),
-    ...(isRecord(village) && village.ways !== undefined && !names(village.ways)
+    ...fieldFaults('', value, { ...SCENERY, fields: { ...SCENERY.fields, style } }),
+    ...(isRecord(options) ? settingFaults(options, value) : []),
+    ...(isRecord(ground) ? fieldFaults('ground', ground, GROUND) : []),
+    ...(isRecord(village) ? fieldFaults('village', village, VILLAGE) : []),
+    ...(isRecord(village) && village.ways !== undefined && !VILLAGE.fields.ways!.must(village.ways)
       ? wayFaults(village.ways as string[])
       : []),
     ...(isRecord(plots) ? plotFaults(plots, value) : []),
@@ -156,7 +124,7 @@ function roomFaults(scenery: Scenery, { used, size, ways }: Layout): Fault[] {
   const instead = joined([
     'fewer houses',
     ...(ways.length < MOST_WAYS ? ['another way'] : []),
-    ...(size < SIZE[1] ? [`a larger ground.size than ${size}`] : []),
+    ...(size < LARGEST_SIZE ? [`a larger ground.size than ${size}`] : []),
     ...((ground?.hills ?? USUAL.hills) > 4 ? ['lower ground.hills'] : []),
     ...(Object.values(scenery.plots ?? {}).includes('empty') ? ['fewer empty plots'] : []),
   ])
@@ -179,12 +147,15 @@ function wishFaults({ plots: wishes = {}, village }: Scenery, { plots, used }: L
   })
 }
 
+/** What a place has to know of its style. */
+export type Terms = { room: Room; options: StyleOptions }
+
 /** Of a style that is always there. */
-const roomOf = (style: string): Room | undefined =>
+export const termsOf = (style: string): Terms | undefined =>
   style === 'fachwerk'
-    ? FACHWERK.room
+    ? FACHWERK
     : Object.hasOwn(SHIPPED, style)
-      ? { ...ROOM, ...SHIPPED[style]!.room }
+      ? { room: { ...ROOM, ...SHIPPED[style]!.room }, options: SHIPPED[style]!.options }
       : undefined
 
 /** A copy of a scenery whose fields are all right, or what is wrong with them. */
@@ -194,22 +165,22 @@ export function shapeOf(given: unknown, styles: readonly string[]): { problems: 
   return faults.length ? { problems: problemsIn(value, faults, 'error') } : { problems: [], scenery: value as Scenery }
 }
 
-/** Where its houses are, when they need so much room, or why they have none. */
-export function placeOf(scenery: Scenery, room: Room): { problems: Problem[]; layout?: Layout } {
+/** Where the houses of such a style are, or why there are none. */
+export function placeOf(scenery: Scenery, { room, options }: Terms): { problems: Problem[]; layout?: Layout } {
   const layout = layoutOf(scenery, room)
-  const faults = roomFaults(scenery, layout)
+  const faults = [...optionFaults(scenery.style, options, scenery.options ?? {}), ...roomFaults(scenery, layout)]
   if (faults.length) return { problems: problemsIn(scenery, faults, 'error') }
   return { problems: problemsIn(scenery, wishFaults(scenery, layout), 'warning'), layout }
 }
 
 /**
  * What is wrong with a scenery: its errors, or the warnings of one without any. `path` leads to the place in the file as
- * with `checkHouse`. `styles` are the names of those the host has besides ours: how much room their houses need, only
- * `growScenery` hears from them, so it may still say that there isn't enough.
+ * with `checkHouse`. `styles` are the names of those the host has besides ours: how much room their houses need and
+ * which options they have, only `growScenery` hears from them, so it may still find something wrong with these.
  */
 export function checkScenery(value: unknown, { styles = [] }: { styles?: readonly string[] } = {}): Problem[] {
   const { problems, scenery } = shapeOf(value, [...STYLES, ...styles])
   if (!scenery) return problems
-  const room = roomOf(scenery.style)
-  return room ? placeOf(scenery, room).problems : []
+  const terms = termsOf(scenery.style)
+  return terms ? placeOf(scenery, terms).problems : []
 }

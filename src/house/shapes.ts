@@ -18,14 +18,14 @@ export const MAX_POWER = 100_000
 export const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
 
-const test = (schema: JsonSchema, check: (value: unknown) => string | undefined): Test =>
+export const test = (schema: JsonSchema, check: (value: unknown) => string | undefined): Test =>
   Object.assign((value: unknown) => check(value), { schema })
 
-const number = (min: number, max: number, unit = ' (metres)'): Test =>
+export const number = (min: number, max: number, unit = ' (metres)'): Test =>
   test({ type: 'number', minimum: min, maximum: max }, (v) =>
     typeof v === 'number' && v >= min && v <= max ? undefined : `a number from ${min} to ${max}${unit}`,
   )
-const integer = (min: number, max: number): Test =>
+export const integer = (min: number, max: number): Test =>
   test({ type: 'integer', minimum: min, maximum: max }, (v) =>
     Number.isInteger(v) && (v as number) >= min && (v as number) <= max
       ? undefined
@@ -53,7 +53,7 @@ const listOf = (item: Test, min: number, max: number, what: string): Test =>
     Array.isArray(v) && v.length >= min && v.length <= max && v.every((one) => !item(one)) ? undefined : what,
   )
 
-const boolean = test({ type: 'boolean' }, (v) => (typeof v === 'boolean' ? undefined : 'true or false'))
+export const boolean = test({ type: 'boolean' }, (v) => (typeof v === 'boolean' ? undefined : 'true or false'))
 const text = test({ type: 'string', pattern: '\\S' }, (v) => (typeof v === 'string' && v.trim() ? undefined : 'a text'))
 const remark = {
   optional: test(

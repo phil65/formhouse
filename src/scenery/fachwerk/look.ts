@@ -1,4 +1,5 @@
 /** Half-timbered houses: how large they are, their colors, and the rules by which they get doors, windows and beams. */
+import type { OptionsOf } from '../options.js'
 import type { Rule } from '../rules.js'
 
 type Range = readonly [number, number]
@@ -69,10 +70,51 @@ export const WINDOW = { wide: 0.8, high: 1.1, sill: 0.95 }
 export const DOOR = { wide: 1.05, high: 2.1 }
 export const GATE = { wide: 2.8, high: 2.8 }
 
+export const OPTIONS = {
+  storeys: {
+    type: 'string',
+    enum: ['mixed', 'one', 'two'],
+    default: 'mixed',
+    description: 'Storeys below the roof; a barn always has one',
+  },
+  pitch: {
+    type: 'integer',
+    minimum: 40,
+    maximum: 60,
+    default: 51,
+    description: 'How steep the roofs are, in degrees; each house is a little different',
+  },
+  walls: {
+    type: 'string',
+    enum: ['mixed', 'white', 'yellow', 'colorful'],
+    default: 'mixed',
+    description: 'The plaster between the beams',
+  },
+  beams: {
+    type: 'string',
+    enum: ['brown', 'black', 'red'],
+    default: 'brown',
+    description: 'The timber of the frames',
+  },
+} as const
+export type Options = OptionsOf<typeof OPTIONS>
+
+const WALLS: Record<Options['walls'], readonly string[]> = {
+  mixed: ['plaster:#f3efe4', 'plaster:#efe2bf', 'plaster:#e6c795'],
+  white: ['plaster:#f7f4ec', 'plaster:#f3efe4', 'plaster:#ebe7dc'],
+  yellow: ['plaster:#efe2bf', 'plaster:#e6c795', 'plaster:#ecd49a'],
+  colorful: ['plaster:#e3b9a2', 'plaster:#c9d6bd', 'plaster:#bfd0d8', 'plaster:#e6c795', 'plaster:#d9a08c'],
+}
+const BEAMS: Record<Options['beams'], readonly string[]> = {
+  brown: ['#4a3324', '#3b2a20', '#5a3d2a'],
+  black: ['#241f1d', '#2b2624', '#1f1c1b'],
+  red: ['#7a3328', '#6d2d25', '#87402f'],
+}
+/** What a house takes one of, by its options. */
+export const colorsFor = ({ walls, beams }: Options) => ({ ...COLORS, wall: WALLS[walls], beam: BEAMS[beams] })
+
 export const COLORS = {
-  wall: ['plaster:#f3efe4', 'plaster:#efe2bf', 'plaster:#e6c795'],
   roof: ['rooftiles', 'rooftiles:#94493a', 'rooftiles:#7d5546'],
-  beam: ['#4a3324', '#3b2a20', '#5a3d2a'],
   shutter: ['#4f6b4a', '#7b3a32', '#3f5a70', '#7a6a4a'],
   boards: 'planks:#77593d',
 }

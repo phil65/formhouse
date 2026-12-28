@@ -4,6 +4,15 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- **A style has options**, so that one serves many villages: a style that is a program exports `options`, a small part of JSON
+  Schema (numbers with both ends, choices, colors, switches, each with a default), and gets them as its third argument;
+  a scenery sets them with `options: { floors: 3 }`. What is wrong there is an error at that field.
+- `styleOptions` gives the options of a style as one JSON Schema, without growing anything, and `SCENERY_SCHEMA` has the
+  fields that all sceneries share, with their ranges and defaults: for sliders. The types for authors are `OptionsOf`,
+  `StyleOption` and `StyleOptions`.
+- `fachwerk`, `timber`, `coast` and `harbour` have four options each, such as storeys, walls and roofs. Without them every
+  village is as it was.
+
 ## [0.7.1] - 2026-12-28
 
 - The helper's prompt is about 500 characters shorter (600 with `documents`), with the same content: the example piece in

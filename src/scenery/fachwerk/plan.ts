@@ -4,7 +4,7 @@ import { PLINTH, SLAB } from '../../house/schema.js'
 import { chance, cm, within } from '../dice.js'
 import { type Facts, grow, type Thing } from '../rules.js'
 import type { StylePlot } from '../style.js'
-import { DOOR, GATE, type Mass, type MassName, MASSES, RULES, WINDOW } from './look.js'
+import { DOOR, GATE, type Mass, type MassName, MASSES, type Options, OPTIONS, RULES, WINDOW } from './look.js'
 
 /** Of the outer walls. */
 export const THICK = 0.3
@@ -74,7 +74,7 @@ const thing = (id: string, kind: string, facts: Facts, of?: Thing, slot?: Slot):
   apply: (deed) => ('put' in deed ? slot?.put(deed.put) : Object.assign(facts, deed.set)),
 })
 
-export function planOf(plot: StylePlot, seed: string): Plan {
+export function planOf(plot: StylePlot, seed: string, options: Options): Plan {
   const { at, number } = plot
   const room: P2 = [plot.wide, plot.deep]
   const chosen = { mass: 'house' as MassName, at, number, room: room[0] }
@@ -86,9 +86,10 @@ export function planOf(plot: StylePlot, seed: string): Plan {
     cm(within([low, Math.min(high, most)], seed, who) - THICK)
   const wide = inside(mass.wide, room[0], 'wide')
   const deep = inside(mass.deep, room[1], 'deep')
-  const pitch = Math.round(within(mass.pitch, seed, 'pitch'))
+  const pitch = Math.round(within(mass.pitch, seed, 'pitch')) + options.pitch - OPTIONS.pitch.default
   const rise = Math.round(Math.tan((pitch * Math.PI) / 180) * 1e4) / 1e4
-  const storeys = chance(seed, 'storeys') < mass.low ? 1 : 2
+  const low = { mixed: mass.low, one: 1, two: mass.low === 1 ? 1 : 0 }[options.storeys]
+  const storeys = chance(seed, 'storeys') < low ? 1 : 2
   const names: FloorName[] = storeys === 1 ? ['ground', 'attic'] : ['ground', 'upper', 'attic']
   const floors = names.map((name, i) => ({
     name,

@@ -1,9 +1,10 @@
 /** The style `fachwerk`: a village of half-timbered houses. */
 import type { House, Opening, P2, Wall } from '../../house/schema.js'
 import { chance, cm, pick } from '../dice.js'
+import type { OptionValues } from '../options.js'
 import type { StylePlot, Style } from '../style.js'
 import { frameOf } from './frame.js'
-import { COLORS, DOOR, GATE, WINDOW } from './look.js'
+import { COLORS, colorsFor, DOOR, GATE, type Options, OPTIONS, WINDOW } from './look.js'
 import { type Bay, type Face, type Material, type Plan, planOf, THICK } from './plan.js'
 
 interface Colors {
@@ -69,10 +70,12 @@ function roofOf(
   }
 }
 
-function house(plot: StylePlot, seed: string): House {
-  const plan = planOf(plot, seed)
+function house(plot: StylePlot, seed: string, set: OptionValues): House {
+  const options = set as Options
+  const plan = planOf(plot, seed, options)
   const { wide, deep } = plan
-  const color = (what: 'wall' | 'roof' | 'beam' | 'shutter') => pick(COLORS[what], seed, what)
+  const palette = colorsFor(options)
+  const color = (what: 'wall' | 'roof' | 'beam' | 'shutter') => pick(palette[what], seed, what)
   const colors = { wall: color('wall'), roof: color('roof'), beam: color('beam'), shutter: color('shutter') }
   const outline: P2[] = [
     [0, 0],
@@ -107,4 +110,4 @@ function house(plot: StylePlot, seed: string): House {
   }
 }
 
-export const FACHWERK: Style = { room: { wide: [8.5, 12.7], deep: 12.8, setback: [0.6, 2.8] }, house }
+export const FACHWERK: Style = { room: { wide: [8.5, 12.7], deep: 12.8, setback: [0.6, 2.8] }, options: OPTIONS, house }

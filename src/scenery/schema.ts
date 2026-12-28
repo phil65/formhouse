@@ -12,6 +12,8 @@ export interface Scenery {
   seed?: number
   /** One of `STYLES`, or what the host knows a style file by. */
   style: string
+  /** What the style has to set, by name; only what is to differ from its defaults. */
+  options?: Record<string, number | string | boolean>
   ground?: {
     /** Metres a side; default 340. */
     size?: number

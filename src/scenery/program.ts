@@ -7,6 +7,7 @@ import { type Generator, generatorOf } from '../sandbox/generator.js'
 import { chance } from './dice.js'
 import { misfit } from './fit.js'
 import { plainHouse } from './plain.js'
+import { optionsIn, type OptionValues, type StyleOptions } from './options.js'
 import { StyleError, type StyleProblem } from './reasons.js'
 import { ROOM, type Room, type StylePlot } from './style.js'
 
@@ -81,12 +82,13 @@ class Reasons {
 const plainData = (value: unknown): unknown =>
   JSON.parse(JSON.stringify(value, (_, v) => (typeof v === 'number' ? Math.round(v * 1e4) / 1e4 + 0 : v)) ?? 'null')
 
-/** A style that can be read, with how large its plots are. */
+/** A style that can be read, with how large its plots are and what can be set. */
 export class Program {
   private constructor(
     private readonly generator: Generator,
     private readonly work: Work,
     readonly room: Room,
+    readonly options: StyleOptions,
     /** When all has to be done, by `performance.now()`. */
     private readonly end: number,
   ) {}
@@ -99,8 +101,12 @@ export class Program {
     try {
       const generator = generatorOf(text, { timeout, most: LARGEST })
       work.signal?.throwIfAborted()
-      const room = roomIn(await generator.constant('room', { timeout, signal: work.signal }))
-      return new Program(generator, work, room, end)
+      const limits = { timeout, signal: work.signal }
+      const room = roomIn(await generator.constant('room', limits))
+      const { options, wrong } = optionsIn(await generator.constant('options', limits))
+      if (wrong.length)
+        throw new StyleError(wrong.map(({ message, name }) => whole(message, generator.lineOf('options', name))))
+      return new Program(generator, work, room, options, end)
     } catch (error) {
       work.signal?.throwIfAborted()
       if (!(error instanceof CodeError)) throw error
@@ -109,15 +115,16 @@ export class Program {
     }
   }
 
-  /** One house for each plot, whatever the style does. Throws a `StyleError` when it takes too long. */
+  /** One house for each plot, with all options `set`, whatever the style does. Throws a `StyleError` when it takes too long. */
   async houses(
     plots: readonly { facts: StylePlot; seed: string }[],
+    set: OptionValues,
   ): Promise<{ made: Made[]; problems: StyleProblem[] }> {
     const reasons = new Reasons()
     const made: Made[] = []
     for (const { facts, seed } of plots) {
       const left = this.end - performance.now()
-      const house = left > 0 && (await this.house(facts, seed, Math.min(ONE, left), reasons))
+      const house = left > 0 && (await this.house(facts, seed, set, Math.min(ONE, left), reasons))
       if (house === false) {
         const seconds = (this.work.timeout ?? ALL) / 1000
         const slow = `the style takes too long: after ${seconds} s only ${made.length} of ${plots.length} houses were there`
@@ -132,13 +139,17 @@ export class Program {
   private async house(
     plot: StylePlot,
     seed: string,
+    set: OptionValues,
     timeout: number,
     reasons: Reasons,
   ): Promise<House | false | undefined> {
     const { signal } = this.work
     let house: House
     try {
-      house = plainData(await this.generator.make(plot, (name) => chance(seed, name), { timeout, signal })) as House
+      // A style without options has only two arguments.
+      const settings = Object.keys(this.options).length ? set : undefined
+      const limits = { timeout, signal, ...(settings && { settings }) }
+      house = plainData(await this.generator.make(plot, (name) => chance(seed, name), limits)) as House
     } catch (error) {
       signal?.throwIfAborted()
       if (error instanceof CodeError) {
