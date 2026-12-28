@@ -193,8 +193,8 @@ function lackOf(parts: readonly Rect[], { rooms, large, small, side }: Need, rec
   const spare = Math.min(Math.max(0, some.length - large), some.filter((part) => sizeOf(part) <= MOST_BATH).length)
   const few = Math.max(0, large - some.length) * 1.25 + Math.max(0, small - spare - (parts.length - some.length))
   // The largest one is to live in.
-  const most = Math.max(...some.map(sizeOf))
-  const isThere = side === undefined || some.some((part) => isAt(part, rect, side) && sizeOf(part) < most)
+  const isLargest = (part: Rect) => !some.some((one) => one !== part && sizeOf(one) >= sizeOf(part))
+  const isThere = side === undefined || some.some((part) => isAt(part, rect, side) && !isLargest(part))
   return Math.max(few, rooms - parts.length, 0) * MISSING + (isThere ? 0 : ELSEWHERE)
 }
 
@@ -477,14 +477,32 @@ function placesFor(shells: readonly Shell[], [wide, deep]: [number, number]): Re
     .sort((a, b) => inside(a[0], a[1]) - inside(b[0], b[1]))
 }
 
-/** A storey without stairs as two rooms. */
-export function halvesOf(shell: Shell): [Rect, Rect] | undefined {
-  const { rect } = shell
+/** No room is made smaller than half of that where there are no stairs, and so no hall. */
+const DIVISIBLE = 24
+
+/** A storey without stairs as two rooms, or as many as are needed as long as they are large; they lead into each other. */
+export function partsOf(shell: Shell, { rooms }: Pick<Need, 'rooms'>): Rect[] {
+  const parts = [shell.rect]
+  while (parts.length < Math.max(2, rooms)) {
+    const largest = parts.reduce((a, b) => (sizeOf(b) > sizeOf(a) ? b : a))
+    const two = parts.length === 1 || sizeOf(largest) >= DIVISIBLE ? halvesOf(shell, largest) : undefined
+    if (!two) break
+    parts.splice(parts.indexOf(largest), 1, ...two)
+  }
+  return parts
+}
+
+function halvesOf(shell: Shell, rect: Rect): [Rect, Rect] | undefined {
   let best: { good: number; two: [Rect, Rect] } | undefined
   for (const across of [true, false]) {
     const [from, to] = across ? [rect[0], rect[2]] : [rect[1], rect[3]]
     for (let at = from + ROOM; at <= to - ROOM; at += STEP / 8) {
-      if (!(across ? ([1, 3] as const) : ([0, 2] as const)).every((edge) => isFree(shell, edge, at))) continue
+      if (
+        !(across ? ([1, 3] as const) : ([0, 2] as const)).every(
+          (edge) => Math.abs(rect[edge] - shell.rect[edge]) > 0.01 || isFree(shell, edge, at),
+        )
+      )
+        continue
       const two: [Rect, Rect] = across
         ? [[rect[0], rect[1], cm(at), rect[3]], [cm(at), rect[1], rect[2], rect[3]]]
         : [[rect[0], rect[1], rect[2], cm(at)], [rect[0], cm(at), rect[2], rect[3]]] // prettier-ignore

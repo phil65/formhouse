@@ -62,8 +62,9 @@ They are for [the step that makes the insides](scenery.md#inside-the-houses), so
 
 ## Changes and freezing
 
-`changes` reach everything in the house by its id, outside and inside, with the rules of [all changes](programs.md#changes-by-hand): `front-door`, `roof`, `living.sofa`,
-`kitchen-door`, `stairs`, `living` for the room itself (`{ "from": "study" }`). They stay when the look, an option or a wish changes, as long as there is a thing of that id.
+`changes` reach everything in the house by its id, outside and inside, with the rules of [all changes](programs.md#changes-by-hand): `living.sofa`,
+`kitchen-door`, `stairs`, `living` for the room itself (`{ "from": "study" }`). Outside each style has ids of its own, `front-door` or
+`door-s`: they are in the `House` that was made. Changes stay when the look, an option or a wish changes, as long as there is a thing of that id.
 
 **To freeze it, write `house` in the place of the lines.** It is plain data without a file, a seed or a style, so it is the same house from then on, whatever becomes of the style. Not when
 `plain` is there: that is none to keep. From then on it is changed as any house is, things are added to it, and wishes and seeds are over. Its pieces have no sliders any more, as in a

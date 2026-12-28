@@ -61,15 +61,16 @@ class Settling {
   /** Whether the house needs it as it is. */
   #isNeeded(used: Used, next: Purpose): boolean {
     const { id } = used.purpose
-    const { bedrooms = 1, baths = 1, rooms = [] } = this.wishes
+    const { bedrooms, baths = 1, rooms = [] } = this.wishes
     const isLast = this.of(id).length < 2
     if (id === 'living' || id === 'kitchen') return true
     if (isLast && (rooms as string[]).includes(id)) return true
     if (id === 'bath') return this.of(id).length <= baths
     if (!isSleeping(used)) return false
-    // Where the parents sleep, unless a single room is wished to be another one.
-    if (isLast && id === 'bedroom' && bedrooms !== 1) return true
-    return !SLEEPING.includes(next.id) && this.sleeping.length <= bedrooms
+    // Where the parents sleep, unless the rooms that are wished by name are all there are to be.
+    const byName = rooms.filter((one) => SLEEPING.includes(one)).length
+    if (isLast && id === 'bedroom' && (bedrooms ?? Infinity) > byName) return true
+    return !SLEEPING.includes(next.id) && this.sleeping.length <= (bedrooms ?? 1)
   }
 
   /** How much is lost when this room becomes that. */
@@ -125,13 +126,13 @@ class Settling {
     return true
   }
 
-  /** Puts the kitchen on that side: it changes places with what is there. */
-  kitchenAt(side: NonNullable<Wishes['kitchen']>): void {
+  /** Puts the kitchen on that side: it changes places with what is there. `false`: it lies elsewhere. */
+  kitchenAt(side: NonNullable<Wishes['kitchen']>): boolean {
     const [kitchen] = this.of('kitchen')
-    if (!kitchen) return
+    if (!kitchen) return false
     const { floor } = kitchen.one
     const isThere = ({ one }: Used) => one.floor === floor && liesAt(floor, one.room, SIDES[side])
-    if (isThere(kitchen)) return
+    if (isThere(kitchen)) return true
     const size = sizeOf(kitchen.one)
     const [best] = this.#all
       .filter((used) => isThere(used) && sizeOf(used.one) >= LITTLE && (used.purpose !== BATH || size <= MOST_BATH))
@@ -141,6 +142,7 @@ class Settling {
         return cost(a) - cost(b)
       })
     if (best) [best.purpose, kitchen.purpose] = [kitchen.purpose, best.purpose]
+    return !!best
   }
 }
 
@@ -164,6 +166,8 @@ export function settled(units: readonly Given[][], seed: string, wishes: Wishes)
       if (unit.filter(({ one }) => one.kind === 'room').length >= FOR_BATH && !own.of('bath').length)
         own.make(BATH, undefined, MOST_BATH)
     }
-  if (kitchen !== undefined) house.kitchenAt(kitchen)
+  // Each part of a house with doors of its own keeps its own kitchen; one of them on that side is enough.
+  if (kitchen !== undefined)
+    units.toSorted((a, b) => b.length - a.length).some((unit) => new Settling(unit, seed, wishes).kitchenAt(kitchen))
   return all
 }

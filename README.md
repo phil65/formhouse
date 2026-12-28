@@ -538,7 +538,7 @@ const lines = {
   from: 'timber', // the style; another `seed` is another house
   seed: 7,
   wishes: { bedrooms: 4, baths: 2, kitchen: 'back' },
-  changes: { 'living.sofa': 'none', 'front-door': { surface: '#b3261e' } }, // by hand, laid over what was made
+  changes: { 'living.sofa': 'none', 'door-s': { surface: '#b3261e' } }, // by hand, by the ids in the house that was made
 }
 const { house: made, problems: remarks } = await growHouse(lines)
 assert.deepEqual(remarks, [])
