@@ -6,10 +6,11 @@ import type { Grown, GrownHouse } from '../../scenery/schema.js'
 import { atOnce, type Steps, Turns } from '../../steps.js'
 import { paintSteps } from '../textures.js'
 import type { Materials } from '../types.js'
-import { landSteps } from './land.js'
+import { landSteps, pavedIn } from './land.js'
 import { bytesOf, joined, meshesIn, type Thing, thingOf } from './merge.js'
 import { shellSteps, wholeSteps } from './shell.js'
 import { buildTrees, lindensOf } from './trees.js'
+import { inSeason } from './winter.js'
 
 export interface SceneryBuildOptions {
   /**
@@ -76,7 +77,7 @@ function* scenerySteps(
   // Surfaces that got other materials since are other surfaces.
   const named = (key: string) => `${lib.revision ?? 0} ${key}`
   const all: { thing: Thing; at: THREE.Matrix4 }[] = []
-  for (const one of grown.houses) {
+  for (const one of inSeason(grown).houses) {
     const whole = chosen.has(one.id)
     const key = named(`${whole ? 'apart ' : ''}${JSON.stringify(one.house)}`)
     let thing = things.get(key)
@@ -97,7 +98,7 @@ function* scenerySteps(
     all.push({ thing, at })
     yield
   }
-  const place = named(JSON.stringify([grown.ground, grown.square, grown.ways]))
+  const place = named(JSON.stringify([grown.seed, grown.ground, grown.square, grown.ways, pavedIn(grown)]))
   let ground = land.get(place)
   if (!ground) land.set(place, (ground = yield* landSteps(grown, lib)))
   const group = new THREE.Group()

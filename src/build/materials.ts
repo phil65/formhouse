@@ -43,6 +43,8 @@ class TintedMaterial extends THREE.MeshStandardMaterial {
   sheen = 0
   /** The texture's alpha cuts holes instead of masking the tint. */
   holes = false
+  /** Runs out where the alpha of the points does, between its blades and grains. */
+  fades = false
 
   override onBeforeCompile(shader: THREE.WebGLProgramParametersWithUniforms): void {
     const patches = this.patches.toFixed(3)
@@ -64,6 +66,14 @@ class TintedMaterial extends THREE.MeshStandardMaterial {
         }
       #endif`,
     )
+    if (this.fades)
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `#if defined(USE_MAP) && defined(USE_COLOR_ALPHA)
+          float lift = texel.g - textureLod(map, vMapUv, 9.0).g;
+          diffuseColor.a = smoothstep(0.3, 0.7, vColor.a + 0.55 * lift);
+        #endif`,
+      )
     if (!this.sheen) return
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <normal_fragment_maps>',
@@ -75,7 +85,7 @@ class TintedMaterial extends THREE.MeshStandardMaterial {
   }
 
   override customProgramCacheKey(): string {
-    return `tinted ${this.patches} ${this.sheen} ${this.holes}`
+    return `tinted ${this.patches} ${this.sheen} ${this.holes} ${this.fades}`
   }
 
   override copy(source: this): this {
@@ -83,6 +93,7 @@ class TintedMaterial extends THREE.MeshStandardMaterial {
     this.patches = source.patches
     this.sheen = source.sheen
     this.holes = source.holes
+    this.fades = source.fades
     return this
   }
 }
@@ -323,6 +334,17 @@ export class MaterialLibrary implements Materials {
       material.name = surface
       this.#materials.set(surface, material)
     }
+    return material
+  }
+
+  fading(surface: Surface): THREE.Material {
+    const material = this.#cached(`${surface}:@fading`, () => {
+      const copy = this.get(surface).clone()
+      Object.assign(copy, { vertexColors: true, transparent: true, depthWrite: false })
+      if (copy instanceof TintedMaterial) copy.fades = true
+      return copy
+    })
+    material.name = surface
     return material
   }
 

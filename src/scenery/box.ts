@@ -11,7 +11,7 @@ export function seenFrom({ at, rotation }: Box, [x, y]: P2): P2 {
 }
 
 /** The other way round. */
-export function onPlan({ at, rotation }: Box, [x, y]: P2): P2 {
+export function onPlan({ at, rotation }: Pick<Box, 'at' | 'rotation'>, [x, y]: P2): P2 {
   const [c, s] = towards(rotation)
   return [at[0] + x * c - y * s, at[1] + x * s + y * c]
 }

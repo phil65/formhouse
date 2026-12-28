@@ -4,6 +4,17 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- **Kinds of ground for a scenery**: `ground: { kind: beach }`, or `heath`, `desert`, `snow`, and `meadow` as before. A kind sets the ground
+  with a second surface in patches, what ways and square are made of, and what grows there: pines, palms, bare trees, firs with snow, shrubs. In
+  `snow` the roofs have it, too. `ground.color` is a color of one's own. No house and no way moves with it. See [docs/scenery.md](docs/scenery.md#the-ground).
+- **A style can propose its ground**: `export const ground = 'beach'`. **`coast` does**, so its villages lie on sand now; `ground: { kind: meadow }` gives the
+  lawn back. A look may name one as `ground`.
+- `trees` has no fixed default any more: without it there are as many as suit the ground, 60 on a meadow. `Tree.kind` has new words, and
+  `grown.ground` has the `kind`. `groundSurfaces(grown.ground)` and `GROUND_KINDS` are exported.
+- **`standAt(grown, [x, y])`** in `formhouse/scenery` says how high one stands in a place: on the square, on a way or on the ground.
+- `heightAt` takes the whole place: beyond the edge other grounds than a meadow have low hills.
+- New surface `sand`, also bare earth in a brown tint. `Materials` may have `fading(surface)`, for a surface that runs out softly.
+
 ## [0.15.0] - 2026-12-28
 
 What a host with a stage of its own needs to show a house or a village there: see "On a stage of your own" in the README.

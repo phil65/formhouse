@@ -5,6 +5,11 @@ import type { Surface } from '../house/schema.js'
 export interface Materials {
   /** The material of a surface; cached, UVs are metres. */
   get(surface: Surface): THREE.Material
+  /**
+   * The same surface for a mesh whose points have a color with an alpha: there it runs out into what is below it. Missing: `get`
+   * does, and it ends where the mesh ends.
+   */
+  fading?(surface: Surface): THREE.Material
   /** Whether the house has a photo or a pattern of this name: then "lavender" is no color. Missing: it has none. */
   isPhoto?(surface: Surface): boolean
   /** Another number once surfaces have got other materials: what was built with the old ones is out of date. */

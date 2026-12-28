@@ -2,7 +2,7 @@
 
 A **scenery** is a village grown from some 5 to 15 lines, as a backdrop for pictures and films. Its 40 houses as data are 610 kB
 of JSON; the file names a style and a seed, says how many, and gets a place and the names of what is there. **A first version is
-built** (`src/scenery`, `src/build/scenery`): styles, a square, ways, hills, houses, trees. It is a trial. What is not built is
+built** (`src/scenery`, `src/build/scenery`): styles, a square, ways, hills, kinds of ground, houses, trees. It is a trial. What is not built is
 under [Later](#later).
 
 The idea of an ordered list of rewrite rules is from [MarkovJunior](https://github.com/mxgmn/MarkovJunior). This is no
@@ -18,7 +18,7 @@ paved square lies around `[0, 0]`, the ways lead out from it.
 seed: 7
 style: fachwerk
 options: { walls: white, pitch: 56 }
-ground: { size: 340, hills: 4 }
+ground: { kind: heath, size: 340, hills: 4 }
 village: { houses: 40, ways: [Mill Lane, Church Way] }
 trees: 120
 look: { values: { wood: '#7a2f24', roof: ['#2f6f8f', '#b8432f'] } }
@@ -33,10 +33,11 @@ changes:
 | `seed` | a whole number; another one is another place | 1 |
 | `style` | `fachwerk`, one that comes along, or a program the host knows by this name: [below](#a-style-as-a-program) | needed |
 | `options` | what the style has to set, by name: [below](#options-of-a-style) | its defaults |
+| `ground.kind`, `.color` | what the place lies on, `beach` or `snow` for instance; its color as `#rrggbb` in the place of the kind's own: [below](#the-ground) | what the style proposes, else `meadow` |
 | `ground.size`, `.hills` | metres a side, 100 to 400; how far the highest point is above the square, 0 to 30 | 340, 0 |
 | `village.houses` | how many, 0 to 100 | needed |
 | `village.ways` | the names of 1 to 5 ways, up to 60 letters each; ids come from them: `Mühlgasse` is `muehlgasse` | three: `way-1` … |
-| `trees` | how many, 0 to 400 | 60 |
+| `trees` | how many trees and shrubs, 0 to 400 | what suits the ground: 60 on a meadow |
 | `look` | what the style and all pieces in the houses hear, or the name of a JSON file with that: [looks](programs.md#looks) | none |
 | `changes` | by the id of a plot what is different there, or `none`: then one more house comes at the end; 200 at most, no place has more plots: [below](#changes-by-hand) | none |
 
@@ -55,7 +56,7 @@ out differently, and no old layout code is kept. Who needs a place to stay keeps
 2. **Plots**: the other places around the square, and both sides of the ways. Each has an id and an order.
 3. The first `houses` of them that aren't `none` get a house, all by themselves: the style makes a `House` of what it hears
    about the plot, and a seed.
-4. Trees where nothing else is: an old one on the square, some behind the houses, the others in small woods.
+4. Trees where nothing else is, by the kind of ground: an old one on the square, some behind the houses, the others in small woods.
 
 `growScenery` gives all of that as plain data (`grown`: `ground`, `square`, `ways`, `plots`, the `next` one to get a house, `houses`, `trees`), `buildScenery`
 makes three.js objects of it.
@@ -65,6 +66,32 @@ makes three.js objects of it.
 - **Every plot is level**, as high as the way before it, and runs into the slope within 3.5 m; where that
   is more than 1.5 m off the hill there is no plot: steep hills have room for fewer houses. Used or not, all plots are level, so
   the ground doesn't change with the houses.
+
+## The ground
+
+One word makes a beach or a winter of a place: `ground: { kind: beach }`.
+
+| Kind | Ground, and patches in it | Ways, square | What grows there, and how much when the file doesn't say |
+| --- | --- | --- | --- |
+| `meadow` | grass | gravel, paving | round trees and firs, an old linden on the square; 60 |
+| `beach` | sand, with more and more dry grass away from the square | trodden sand, pale paving | pines like umbrellas, palms behind the houses, low tufts; 90 |
+| `heath` | dry grass, bare earth | sand, paving | heather and other shrubs all over, a few pines and firs; 260 |
+| `desert` | sand, darker earth | hard sand, sand-colored paving | a few palms and tufts; 24 |
+| `snow` | snow, a little old grass | trodden snow | bare trees, firs with snow; 60 |
+
+- **No house, way or hill moves with it**, only the trees are others. A place on a meadow is what it was before there were kinds.
+- **Who says it**, the strongest first: the file (`ground.kind`); an option of the style called `ground`, if it has one, as the scenery or a look
+  sets it; the name `ground` in the look of the scenery, also where an option of that name means something else; what [the style](#a-style-as-a-program) proposes (`coast` a beach); else it is a meadow. A look may
+  have a color under that name instead. The looks of single houses say nothing about the ground.
+- **`color`** is the ground's; ways and patches of the same material get a darker shade of it.
+- In `snow` the houses are drawn as in winter, with snow on their roofs, except on those steeper than 58 degrees. In the data they stay in summer, so a
+  frozen house has no winter in it.
+- Beyond the edge all but the meadow have low hills, with gaps for the ways: the horizon is no ruler. `heightAt` knows them.
+- **For hosts that draw by themselves**: `groundSurfaces(grown.ground)` has the four surfaces. Each mesh has the name of its surface as
+  that of its material, and each surface has a color without its texture (`surfaceColor`). Patches are a mesh of their own, 2 cm above the
+  ground, cut out along their edges and around terraces. `Materials` may have `fading(surface)`, as `MaterialLibrary` does: then they begin softly.
+- **For somebody who walks there**: `standAt(grown, [east, north])` is how high one stands at a point of the plan, on the square, on a way or
+  on the ground, for every kind of ground and beyond its edge. Houses, their steps and their terraces are not in it. `heightAt` is the bare ground.
 
 ## Changes by hand
 
@@ -118,6 +145,9 @@ It is called once for each plot that gets a house. Types may be in it, they are 
 **`room`** says how large the plots are, in metres: `wide` from 6 to 24, `deep` from 6 to 30. Without it they are as above. Around the
 square each is as wide as the narrowest, or 10.6 m if the range has that in it, and the square is as large as ten of them need.
 Beside a way there is a gap of 1.8 m at least between two plots, and a front is 0.6 to 2.4 m from the edge of the way.
+
+**`ground`**, if the style exports it, is the kind of ground it goes with: `export const ground = 'beach'`. The scenery and its look [may say
+another one](#the-ground). A house doesn't hear which it is.
 
 **`plot`** is all a house hears. It never knows another house, so none changes another.
 
@@ -317,7 +347,7 @@ A warning, since another seed moves plots: `changes "church-way-r15": no house g
   built whole, without its lawn; zones lie as high as its plot, also where the hill goes on beside it. What a house brings as
   `materials` (photos, patterns) isn't shown yet: a library has the pictures of one house.
 - **One mesh a surface** as it is written (`plaster:#efe2bf`), and one with vertex colors for everything plain.
-- **Light, sky, haze, time and season are the host's.** Shells know only a day in summer.
+- **Light, sky, haze and time are the host's.** Shells know only the day, in summer or, on `snow`, in winter.
 - The ground goes on for 280 m beyond the edge of the place, for the haze to end it.
 
 ## Building it again
@@ -366,8 +396,8 @@ smaller part of the time.
 ## Later
 
 - **A house at any point**, not only on a plot, and one from a file of its own.
-- **A river** with banks and one bridge.
-- **For films**: growing house by house, a place by its name for a camera, a way from one to another, lit panes, snow.
+- **Water and more for the ground**: [ideas](ideas.md#more-for-the-ground-of-a-scenery-2026-12-28).
+- **For films**: growing house by house, a place by its name for a camera, a way from one to another, lit panes, falling snow.
 - **Options that change the plots**: `room` that depends on them; options in groups, or only with others.
 - **Programs for more than one house**: a castle, a quay, or how a place is laid out.
 - **A promise over years**, with a `version` that also stands for the layout. Not needed for now.

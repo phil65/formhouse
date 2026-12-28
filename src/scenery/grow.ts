@@ -18,6 +18,7 @@ import { STYLES } from './fields.js'
 import { type Standing, withChanges, withPieces } from './finish.js'
 import { wallsOf } from './fit.js'
 import { levelled } from './ground.js'
+import { groundFrom } from './kinds.js'
 import type { Layout } from './layout.js'
 import { factsOf } from './plots.js'
 import type { Count, Made, Program, Work } from './program.js'
@@ -127,19 +128,31 @@ function asItLies(plot: Plot, { house, plain }: Made): GrownHouse {
   return { id, at, rotation, half: own, height, house, walls, ...(plain && { plain }), inPlot: true }
 }
 
-function* grownFrom(scenery: Scenery, layout: Layout, houses: GrownHouse[]): Steps<Grown> {
+type Land = ReturnType<typeof groundFrom>
+/** The ground of a place: what the file says, else an option of the style with this name, else what a look says, else what the style proposes. */
+function landOf(
+  { seed = USUAL.seed, ground = {}, options: set }: Scenery,
+  { options, ground: own }: Terms,
+  looks: Look[],
+): Land {
+  const { values } = rolled(overlaid(looks), String(seed))
+  const chosen = Object.hasOwn(options, 'ground') && valuesOf(options, { ...heard(options, values), ...set }).ground
+  return groundFrom([ground.kind, ground.color, chosen, values.ground, own])
+}
+
+function* grownFrom(scenery: Scenery, layout: Layout, land: Land, houses: GrownHouse[]): Steps<Grown> {
   const { seed, paving, ways, plots, next } = layout
   const ground = yield* levelled(layout)
   return {
     seed,
     style: scenery.style,
-    ground,
+    ground: { ...land, ...ground },
     square: paving,
     ways,
     plots,
     ...(next && { next: next.id }),
     houses,
-    trees: treesOf(layout, scenery.trees ?? USUAL.trees),
+    trees: treesOf(layout, land.kind, scenery.trees),
   }
 }
 
@@ -182,7 +195,7 @@ export async function growScenery(given: unknown, options: GrowOptions = {}): Pr
     let program = round.get(text)
     if (!program) round.set(text, (program = await Program.read(text, options)))
     await turns.next()
-    return { style, room: program.room, options: program.options, program }
+    return { style, room: program.room, options: program.options, ground: program.ground, program }
   }
 
   try {
@@ -192,7 +205,7 @@ export async function growScenery(given: unknown, options: GrowOptions = {}): Pr
     const found: Fault[] = []
     const reasons = new Reasons()
     const textOf = reader({}, options.read)
-    const tasks = await tasksOf(scenery, layout, { main, makerOf, textOf, found })
+    const { looks, tasks } = await tasksOf(scenery, layout, { main, makerOf, textOf, found })
     const work = { ...options, since, turns, count: memory.count, reasons }
     let all: Standing[] = []
     for (const one of await madeBy(tasks, work)) {
@@ -208,7 +221,7 @@ export async function growScenery(given: unknown, options: GrowOptions = {}): Pr
     })
     all = pieces.all
     const houses = all.map((one) => (one.inPlot ? asItLies(one.plot, one) : atFront(one.plot, one.house)))
-    grown = await turns.run(grownFrom(scenery, layout, houses))
+    grown = await turns.run(grownFrom(scenery, layout, landOf(scenery, main, looks), houses))
     memory.pieces = pieces.of
     return { grown, problems: [...rest.problems, ...problemsIn(scenery, found, 'warning')], style: reasons.list() }
   } catch (error) {
@@ -220,7 +233,7 @@ export async function growScenery(given: unknown, options: GrowOptions = {}): Pr
   }
 }
 
-/** Which style makes the house on each plot, with which seed and options. What is wrong with a change is left out. */
+/** Which style makes the house on each plot, with which seed and options; and the looks of the whole place. What is wrong with a change is left out. */
 async function tasksOf(
   scenery: Scenery,
   layout: Layout,
@@ -235,7 +248,7 @@ async function tasksOf(
     textOf: (name: string) => Promise<Text>
     found: Fault[]
   },
-): Promise<Task[]> {
+): Promise<{ looks: Look[]; tasks: Task[] }> {
   const makers = new Map<string, Maker | string>([[main.style, main]])
   async function other(style: string): Promise<Maker | string> {
     const known = makers.get(style)
@@ -284,7 +297,7 @@ async function tasksOf(
     })
     tasks.push({ plot, facts: factsOf(plot, layout), seed, change, looks, maker, set })
   }
-  return tasks
+  return { looks: outer, tasks }
 }
 
 /** The house of each, style by style. */

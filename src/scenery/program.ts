@@ -9,6 +9,7 @@ import { type Generator, generatorOf } from '../sandbox/generator.js'
 import { type Options, optionsIn, type OptionValues } from '../sandbox/options.js'
 import type { Turns } from '../steps.js'
 import { misfit } from './fit.js'
+import { type GroundKind, proposalFault } from './kinds.js'
 import { plainHouse } from './plain.js'
 import { Reasons, StyleError, type StyleProblem } from './reasons.js'
 import { ROOM, type Room, type StylePlot } from './style.js'
@@ -92,6 +93,7 @@ export class Program {
     private readonly generator: Generator,
     readonly room: Room,
     readonly options: Options,
+    readonly ground: GroundKind | undefined,
   ) {}
 
   /** Throws a `StyleError` when it can't run. */
@@ -101,12 +103,14 @@ export class Program {
       const generator = generatorOf(text, { timeout, most: LARGEST })
       work.signal?.throwIfAborted()
       const limits = { timeout, signal: work.signal }
-      const found = await generator.constants(['room', 'options'], limits)
+      const found = await generator.constants(['room', 'options', 'ground'], limits)
       const room = roomIn(found.room)
       const { options, wrong } = optionsIn(found.options)
       if (wrong.length)
         throw new StyleError(wrong.map(({ message, name }) => whole(message, generator.lineOf('options', name))))
-      return new Program(generator, room, options)
+      const fault = proposalFault(found.ground)
+      if (fault) throw new StyleError([whole(fault, generator.lineOf('ground'))])
+      return new Program(generator, room, options, found.ground as GroundKind | undefined)
     } catch (error) {
       work.signal?.throwIfAborted()
       if (!(error instanceof CodeError)) throw error

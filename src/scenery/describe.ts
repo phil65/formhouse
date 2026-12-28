@@ -2,6 +2,7 @@
 import { sideOf } from '../house/plan.js'
 import type { P2 } from '../house/schema.js'
 import { reach } from './dice.js'
+import { KINDS as GROUNDS } from './kinds.js'
 import type { Grown, Plot } from './schema.js'
 
 const metres = ([x, y]: P2) => `[${Math.round(x)}, ${Math.round(y)}]`
@@ -38,6 +39,8 @@ function sidesOf(way: string, plots: Plot[]): string {
 /** Ways, houses and free plots with their ids. */
 export function describeScenery({ seed, style, ground, square, ways, plots, next, houses, trees }: Grown): string {
   const high = Math.max(...ground.heights)
+  const shrubs = trees.filter(({ kind }) => kind === 'shrub').length
+  const grows = shrubs ? `${some(trees.length - shrubs, 'tree')}, ${some(shrubs, 'shrub')}` : some(trees.length, 'tree')
   const used = plots.filter(({ id }) => houses.some((house) => house.id === id))
   const free = plots.filter((plot) => !used.includes(plot))
   const names = houses.map(({ house }) => kindOf(house.name))
@@ -57,7 +60,8 @@ export function describeScenery({ seed, style, ground, square, ways, plots, next
     )
   const freeIds = [atSquare(free), ...ways.map(({ id }) => sidesOf(id, free))].filter(Boolean).join('; ')
   return [
-    `Style ${style}, seed ${seed}: ${some(houses.length, 'house')}, ${some(ways.length, 'way')} and ${some(trees.length, 'tree')} on ${ground.size} x ${ground.size} m; the highest point is ${high.toFixed(1)} m above the square.`,
+    `Style ${style}, seed ${seed}: ${some(houses.length, 'house')}, ${some(ways.length, 'way')} and ${grows} on ${ground.size} x ${ground.size} m; the highest point is ${high.toFixed(1)} m above the square.`,
+    `The ground is ${GROUNDS[ground.kind ?? 'meadow'].about}${ground.color ? `, in ${ground.color}` : ''}.`,
     'Points are [east, north] in metres, [0, 0] is the middle of the square. l and r are the sides of a way seen from the square.',
     `Square, ${Math.round(across)} m across: ${atSquare(used) || 'no houses'}.`,
     ...ways.map(({ id, name, line }) => {

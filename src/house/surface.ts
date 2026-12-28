@@ -22,6 +22,7 @@ export const TEXTURES: Record<string, SurfaceInfo> = {
   gravel: { about: 'fine grey gravel', tint: '#d2ccc2' },
   concrete: { about: 'smooth grey concrete', tint: '#b4b2ad' },
   grass: { about: 'lawn', tint: '#93ab68' },
+  sand: { about: 'fine sand, or bare earth in a brown tint', tint: '#e6d2a8' },
   snow: { about: 'fresh snow', tint: '#f6f9fd' },
   metal: { about: 'brushed metal', tint: '#c3c7ca' },
   bark: { about: 'tree bark', tint: '#8d7965' },

@@ -424,7 +424,8 @@ const scenery = {
   seed: 7, // another one is another place
   style: 'fachwerk', // or 'timber', 'coast', 'harbour' (`STYLES`), or one of your own
   options: { walls: 'white', pitch: 56 }, // what this style has to set; the rest is as usual
-  ground: { size: 340, hills: 4 }, // metres a side, and how far the highest point is above the square
+  // Or 'beach', 'heath', 'desert', 'snow'; metres a side, and how far the highest point is above the square
+  ground: { kind: 'meadow', size: 340, hills: 4 },
   village: { houses: 40, ways: ['Mill Lane', 'Church Way'] },
   trees: 120,
   changes: { 'mill-lane-l3': { seed: 2 }, 'square-2': 'none' }, // another house here, none there

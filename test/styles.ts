@@ -32,24 +32,26 @@ export async function styleFiles(folder: string): Promise<Record<string, string>
     const text = readFileSync(`${folder}/${file}`, 'utf8')
     files[`${name}.ts`] = `${HEAD}${asModule(text)}`
     const generator = generatorOf(text, { timeout: 5000, most: 10_000 })
-    const { room, options = {} } = await generator.constants(['room', 'options'])
+    const { room, options = {}, ground } = await generator.constants(['room', 'options', 'ground'])
     const { wide, deep } = room as { wide: number[]; deep: number }
     rows.push(`  ${name}: {
     room: { wide: [${wide.join(', ')}], deep: ${deep} },
-    options: ${written(options, '    ')},
+    options: ${written(options, '    ')},${ground === undefined ? '' : `\n    ground: ${written(ground, '')},`}
     text: () => import('./${name}.js'),
   },\n`)
   }
   files['index.ts'] = `${HEAD}import type { Options } from '../../sandbox/options.js'
+import type { GroundKind } from '../kinds.js'
 import type { StyleRoom } from '../style.js'
 
 interface Shipped {
   room: StyleRoom
   options: Options
+  ground?: GroundKind
   text: () => Promise<{ default: string }>
 }
 
-/** Styles that come along: how large their plots are, what can be set, and their text, which is only loaded when somebody wants it. */
+/** Styles that come along: how large their plots are, what can be set, which ground they propose, and their text, which is only loaded when somebody wants it. */
 export const SHIPPED: Record<string, Shipped> = {
 ${rows.join('')}}
 `

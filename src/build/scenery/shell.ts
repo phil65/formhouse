@@ -15,6 +15,7 @@ import { add, addAll, box, Builder, clipAll, type Frame, type Half, place, plate
 import { surfaceColor } from '../materials.js'
 import { buildObject } from '../objects.js'
 import { shutterRoom } from '../openings.js'
+import { snowOn, STEEPEST_SNOW } from '../roofs.js'
 import { placeObject } from '../placing.js'
 import { structureSteps } from '../structure.js'
 import type { Materials } from '../types.js'
@@ -131,7 +132,8 @@ function walls(b: Builder, house: House, roof: Roof, lib: Materials): void {
   }
 }
 
-function covering(b: Builder, roof: Roof, lib: Materials): void {
+/** Gives back the snow on it, in winter. */
+function covering(b: Builder, roof: Roof, lib: Materials, winter: boolean): THREE.Mesh[] {
   const { thickness = ROOF_THICKNESS, pitch, type, surface } = roof
   const thick = type === 'flat' ? thickness : thickness / Math.cos((pitch * Math.PI) / 180)
   const wood = lib.get(EAVES)
@@ -172,8 +174,15 @@ function covering(b: Builder, roof: Roof, lib: Materials): void {
     const [w, d] = [size[0] / 2, size[1] / 2]
     const foot = Math.min(...rect(x - w, y - d, x + w, y + d).map((p) => roofHeight(roof, ...p)))
     box(b, [x - w, y - d, x + w, y + d], foot, top + 0.6, lib.get(own))
-    box(b, [x - w - 0.06, y - d - 0.06, x + w + 0.06, y + d + 0.06], top + 0.6, top + 0.68, lib.get('#8d8b86'))
+    box(
+      b,
+      [x - w - 0.06, y - d - 0.06, x + w + 0.06, y + d + 0.06],
+      top + 0.6,
+      top + 0.68,
+      lib.get(winter ? 'snow' : '#8d8b86'),
+    )
   }
+  return winter && pitch < STEEPEST_SNOW ? snowOn(roof, thick, lib) : []
 }
 
 const isIn = (outline: P2[], [x, y]: P2) =>
@@ -230,7 +239,7 @@ export function* shellSteps(house: House, lib: Materials): Steps<THREE.Group> {
   }
   if (plain) {
     walls(b, house, house.roofs[0]!, lib)
-    covering(b, house.roofs[0]!, lib)
+    for (const snow of covering(b, house.roofs[0]!, lib, house.scene.season === 'winter')) group.add(snow)
   } else {
     addAll(group, yield* withoutLawn(house, lib))
   }

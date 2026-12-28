@@ -5,6 +5,7 @@ import type { RoofPlane } from '../house/roof.js'
 import { planeHeight, roofFootprint, roofPlanes, roofPolygons } from '../house/roof.js'
 import type { House, P2, Rect, Roof, RoofItem } from '../house/schema.js'
 import type { Context } from './context.js'
+import type { Materials } from './types.js'
 import { CEILING, inRect, roofRaise, roofTop } from './context.js'
 import type { Frame, Half, V3 } from './geometry.js'
 import {
@@ -120,7 +121,7 @@ export function buildRoof(context: Context, roof: Roof): THREE.Group {
   }
 
   const group = b.group(roof.id, 'roof')
-  if (winter && roof.pitch < 58) {
+  if (winter && roof.pitch < STEEPEST_SNOW) {
     const snow = snowCover(context, roof, slopes, raise, items)
     if (snow) addAll(group, snow.meshes())
   }
@@ -481,9 +482,22 @@ function buildItem(context: Context, roof: Roof, item: RoofItem, spot: Spot, rai
   return b.group(item.id, 'roofItem')
 }
 
+/** Snow on the slopes of a roof by itself, whose tiles are `raise` above its planes. */
+export const snowOn = (roof: Roof, raise: number, lib: Materials): THREE.Mesh[] =>
+  snowCover(
+    { lib, roofs: [roof] },
+    roof,
+    roofPolygons(roof).map(({ plane, outline }) => ({ plane, outline, upper: [outline], lower: [outline] })),
+    raise,
+    [],
+  )?.meshes() ?? []
+
+/** Steeper than this no snow stays. */
+export const STEEPEST_SNOW = 58
+
 /** Snow on the slopes, a little back from the edges so that the tiles show. */
 function snowCover(
-  { lib, roofs }: Context,
+  { lib, roofs }: Pick<Context, 'lib' | 'roofs'>,
   roof: Roof,
   slopes: Slope[],
   raise: number,

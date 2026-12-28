@@ -564,6 +564,21 @@ export const RECIPES: Record<string, Recipe> = {
     patches: 0.24,
     painter: () => strokes(17000, 121),
   },
+  sand: {
+    size: [3.6, 3.6],
+    roughness: 1,
+    relief: 0.5,
+    patches: 0.16,
+    painter: () => (u, v, out) => {
+      const cloud = fbm(u, v, 3, 3, 4, 261)
+      // Ripples from the wind, coming and going.
+      const ripple = Math.sin((v * 22 + (fbm(u, v, 4, 4, 3, 265) - 0.5) * 7) * Math.PI * 2)
+      const blown = smooth(0.42, 0.68, noise(u, v, 4, 4, 269))
+      const grains = noise(u, v, 256, 256, 271)
+      const light = clamp(0.88 + (cloud - 0.5) * 0.18 + ripple * blown * 0.035 + (grains - 0.5) * 0.14)
+      put(out, light, light * 0.99, light * 0.97, 1, ripple * blown * 0.006 + cloud * 0.03 + grains * 0.002)
+    },
+  },
   snow: {
     size: [3.2, 3.2],
     roughness: 0.85,

@@ -1,0 +1,34 @@
+/** How high one stands in a place, and what lies over its ground: `src/build/scenery/land.ts` draws it by these numbers. */
+import { pointInPolygon } from '../house/plan.js'
+import type { P2 } from '../house/schema.js'
+import { heightAt, nearestOn } from './ground.js'
+import type { Grown, Way } from './schema.js'
+
+/** Metres above the ground: a way, and the square over the ways that begin in it. */
+export const WAY = 0.06
+export const SQUARE = 0.1
+/** A way is level so far to each side, as a share of its width; from there its edge goes down into the ground. */
+export const LEVEL = 0.48
+export const EDGE = { share: 0.57, up: -0.35 }
+
+/** The line of a way as it is drawn: beyond the edge of the ground it goes straight on, as far as the haze. */
+export function drawnLine({ line }: Way): P2[] {
+  const [before, last] = [line.at(-2)!, line.at(-1)!]
+  const on = 40
+  return [...line, [last[0] + (last[0] - before[0]) * on, last[1] + (last[1] - before[1]) * on]]
+}
+
+/**
+ * How high one stands at a point of the plan: on the square, on a way, or else on the ground. Houses, their steps and terraces
+ * and all that stands around are not in it.
+ */
+export function standAt(grown: Pick<Grown, 'ground' | 'seed' | 'square' | 'ways'>, p: P2): number {
+  const ground = heightAt(grown, p)
+  // The square is level, and so is the ground below it.
+  if (pointInPolygon(p, grown.square)) return Math.max(ground, SQUARE)
+  const over = grown.ways.map((way) => {
+    const share = nearestOn(drawnLine(way), p).far / way.wide
+    return share <= LEVEL ? WAY : WAY + ((EDGE.up - WAY) * (share - LEVEL)) / (EDGE.share - LEVEL)
+  })
+  return ground + Math.max(0, ...over)
+}

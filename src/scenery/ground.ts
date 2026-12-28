@@ -4,7 +4,8 @@ import type { Steps } from '../steps.js'
 import { farFrom } from './box.js'
 import { bumps, mm, reach, smooth } from './dice.js'
 import type { Layout } from './layout.js'
-import type { Ground } from './schema.js'
+import { KINDS } from './kinds.js'
+import type { Ground, Grown } from './schema.js'
 import type { Square } from './square.js'
 
 /** So many metres from where they begin hills are as high as they get. */
@@ -107,8 +108,69 @@ export function* levelled({ size, hills, square: { radius }, ways, plots }: Layo
   return { size, count, heights }
 }
 
-/** How high the ground is at a point of the plan, as it is drawn: in flat triangles. Outside as at its edge. */
-export function heightAt({ ground: { size, count, heights } }: { ground: Ground }, [x, y]: P2): number {
+/** Metres beyond the edge after which the hills there are as high as they get, and how far from a way they begin. */
+const RIM = 110
+const GAP = [12, 60] as const
+/** The ground goes on as at its edge, in larger and larger cells: nobody sees where the place ends. Metres beyond the edge. */
+const BEYOND = [6, 16, 34, 70, 140, 280]
+
+/** Where the ground is cut from west to east, and from south to north, as it is drawn. */
+export function cutsOf({ size, count }: Ground): number[] {
+  const inner = Array.from({ length: count + 1 }, (_, i) => (i / count - 0.5) * size)
+  return [...BEYOND.toReversed().map((far) => -size / 2 - far), ...inner, ...BEYOND.map((far) => size / 2 + far)]
+}
+
+/** Between which of these cuts a number is, and how far from the first to the second. */
+function cellOf({ size, count }: Ground, n: number): [from: number, to: number, share: number] {
+  const out = Math.abs(n) - size / 2
+  if (out <= 0) {
+    const i = Math.min(count - 1, Math.floor((n / size + 0.5) * count))
+    return [(i / count - 0.5) * size, ((i + 1) / count - 0.5) * size, (n / size + 0.5) * count - i]
+  }
+  const found = BEYOND.findIndex((far) => far >= out)
+  const k = found < 0 ? BEYOND.length - 1 : found
+  const [near, far] = [BEYOND[k - 1] ?? 0, BEYOND[k]!]
+  const share = Math.min(1, (out - near) / (far - near))
+  return n < 0 ? [-size / 2 - far, -size / 2 - near, 1 - share] : [size / 2 + near, size / 2 + far, share]
+}
+
+type Place = Partial<Grown> & { ground: Ground }
+
+/** The hills beyond the edge as they are drawn, in flat triangles. */
+function rimAt(place: Place, [x, y]: P2): number {
+  const { ground } = place
+  if (!KINDS[ground.kind ?? 'meadow'].rim || Math.max(Math.abs(x), Math.abs(y)) <= ground.size / 2) return 0
+  const [[west, east, s], [south, north, t]] = [cellOf(ground, x), cellOf(ground, y)]
+  const at = (p: P2) => hillBeyond(place, p)
+  const [second, third] = [at([east, south]), at([west, north])]
+  if (s + t <= 1) return at([west, south]) * (1 - s - t) + second * s + third * t
+  return at([east, north]) * (s + t - 1) + third * (1 - s) + second * (1 - t)
+}
+
+/** Low hills beyond the edge, where the ground has some. The ways go on through gaps. */
+function hillBeyond({ ground: { size, kind = 'meadow' }, seed, ways }: Place, p: P2): number {
+  const out = Math.max(Math.abs(p[0]), Math.abs(p[1])) - size / 2
+  const { rim } = KINDS[kind]
+  if (!rim || out <= 0 || seed === undefined || !ways) return 0
+  const gap = ways.reduce((least, { line }) => {
+    const [before, last] = [line.at(-2)!, line.at(-1)!]
+    const [dx, dy] = [last[0] - before[0], last[1] - before[1]]
+    const on: P2 = [last[0] + dx * 200, last[1] + dy * 200]
+    return Math.min(least, nearestOn([last, on], p).far)
+  }, Infinity)
+  const open = smooth((gap - GAP[0]) / (GAP[1] - GAP[0]))
+  return mm(rim * smooth(out / RIM) * open * (0.35 + 0.65 * bumps(70, seed, 'rim')(...p)))
+}
+
+/**
+ * How high the ground is at a point of the plan, as it is drawn: in flat triangles. Outside as at its edge, and with the
+ * hills that some kinds of ground have there.
+ */
+export function heightAt(place: Place, p: P2): number {
+  return withinAt(place.ground, p) + rimAt(place, p)
+}
+
+function withinAt({ size, count, heights }: Ground, [x, y]: P2): number {
   const cell = (n: number) => Math.min(count, Math.max(0, (n / size + 0.5) * count))
   const [u, v] = [cell(x), cell(y)]
   const [i, j] = [Math.min(count - 1, Math.floor(u)), Math.min(count - 1, Math.floor(v))]

@@ -3,6 +3,7 @@
  * degrees as in a house: x = east, y = north; a paved square lies around [0, 0], the ways lead out from it.
  */
 import type { Changes, House, Look, P2, Rect } from '../house/schema.js'
+import type { GroundKind } from './kinds.js'
 
 /** What somebody writes. Everything else follows from it, always the same way within one release. */
 export interface Scenery {
@@ -15,6 +16,10 @@ export interface Scenery {
   /** What the style has to set, by name; only what is to differ from its defaults. */
   options?: Record<string, number | string | boolean>
   ground?: {
+    /** What the place lies on; default what the style proposes, else a meadow. */
+    kind?: GroundKind
+    /** `#rrggbb`, in the place of the kind's own color. */
+    color?: string
     /** Metres a side; default 340. */
     size?: number
     /** How far the highest point is above the square, in metres; default 0. */
@@ -26,7 +31,7 @@ export interface Scenery {
     /** Their names, 1 to 5; default three without a name of their own. */
     ways?: string[]
   }
-  /** How many; default 60. */
+  /** How many; default 60, on another ground than a meadow what suits it. */
   trees?: number
   /** What the style and all pieces in the houses hear, or the name of a file with that. */
   look?: string | Look
@@ -96,6 +101,10 @@ export interface Way {
 
 /** Heights on a square grid, row by row from the south-west: (count + 1)² of them. */
 export interface Ground {
+  /** What it is made of and what grows on it; a meadow when it isn't there. */
+  kind?: GroundKind
+  /** In the place of the kind's own. `groundSurfaces` has all surfaces. */
+  color?: string
   size: number
   /** Cells a side. */
   count: number
@@ -104,9 +113,9 @@ export interface Ground {
 
 export interface Tree {
   at: P2
-  /** The linden is the old one on the square. */
-  kind: 'linden' | 'round' | 'fir'
-  /** 1 is some 6 m high. */
+  /** The linden is the old one on the square, where the ground has one. */
+  kind: 'linden' | 'round' | 'fir' | 'pine' | 'palm' | 'bare' | 'snowfir' | 'shrub'
+  /** 1 is some 6 m high, of a shrub 1 m. */
   size: number
   rotation: number
 }
@@ -127,4 +136,4 @@ export interface Grown {
 }
 
 /** What applies where the file says nothing. */
-export const USUAL = { seed: 1, size: 340, hills: 0, ways: ['Way 1', 'Way 2', 'Way 3'], trees: 60 }
+export const USUAL = { seed: 1, size: 340, hills: 0, ways: ['Way 1', 'Way 2', 'Way 3'] }

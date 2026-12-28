@@ -1,28 +1,26 @@
 /** What the houses stand on: the ground with its hills, the paved square and the ways. */
 import * as THREE from 'three'
 import type { P2 } from '../../house/schema.js'
-import { heightAt, nearestOn } from '../../scenery/ground.js'
-import type { Grown, Way } from '../../scenery/schema.js'
+import { farFrom, onPlan } from '../../scenery/box.js'
+import { cutsOf, heightAt, nearestOn } from '../../scenery/ground.js'
+import { groundSurfaces, patchesOf } from '../../scenery/kinds.js'
+import type { Box, Grown, Way } from '../../scenery/schema.js'
+import { drawnLine, EDGE, LEVEL, SQUARE, WAY } from '../../scenery/stand.js'
 import type { Steps } from '../../steps.js'
 import type { Materials } from '../types.js'
 
-/** The ground goes on as at its edge, in larger and larger cells: nobody sees where the place ends. */
-const BEYOND = [6, 16, 34, 70, 140, 280]
-/** Above the ground: a way, and the square over the ways that begin in it. */
-const WAY = 0.06
-const SQUARE = 0.1
 /** Metres between the cuts of a way, and the cuts across it as shares of its width; its edges go into the ground. */
 const PIECE = 1
 /** The ground under a way is lower than one walks: on a slope no corner of it comes through. */
 const SUNK = 0.3
 const ACROSS = [
-  [-0.57, -0.35],
-  [-0.48, WAY],
-  [-0.24, WAY],
+  [-EDGE.share, EDGE.up],
+  [-LEVEL, WAY],
+  [-LEVEL / 2, WAY],
   [0, WAY],
-  [0.24, WAY],
-  [0.48, WAY],
-  [0.57, -0.35],
+  [LEVEL / 2, WAY],
+  [LEVEL, WAY],
+  [EDGE.share, EDGE.up],
 ] as const
 
 /** Points of the plan with their heights in rows of the same length, as one skin seen from above. */
@@ -69,10 +67,8 @@ function underWay({ line, wide }: Way, grid: number[]): number[] {
   })
 }
 
-function* groundOf(grown: Grown, lib: Materials): Steps<THREE.Mesh> {
-  const { size, count } = grown.ground
-  const inner = Array.from({ length: count + 1 }, (_, i) => (i / count - 0.5) * size)
-  const line = [...BEYOND.toReversed().map((far) => -size / 2 - far), ...inner, ...BEYOND.map((far) => size / 2 + far)]
+function* groundOf(grown: Grown, lib: Materials): Steps<THREE.Mesh[]> {
+  const line = cutsOf(grown.ground)
   const under = new Set<number>()
   for (const way of grown.ways) {
     for (const i of underWay(way, line)) under.add(i)
@@ -84,17 +80,98 @@ function* groundOf(grown: Grown, lib: Materials): Steps<THREE.Mesh> {
     yield
   }
   const uvs = points.map(([x, y]): P2 => [x, y])
-  return skin(points, line.length, uvs, lib.get('grass'))
+  const made = groundSurfaces(grown.ground)
+  const ground = skin(points, line.length, uvs, lib.get(made.ground))
+  const cover = patchesOf(grown)
+  if (!cover || !made.patches) return [ground]
+  yield
+  const paved = pavedIn(grown)
+  const patches = patchesOn(
+    ground,
+    points.map(([x, y]) =>
+      paved.reduce((most, box) => Math.min(most, (farFrom(box, [x, y]) - CLEAR) / 2), cover([x, y])),
+    ),
+    lib.fading?.(made.patches) ?? lib.get(made.patches),
+  )
+  // Before all else that one can see through, such as panes.
+  ground.renderOrder = -2
+  patches.renderOrder = -1
+  return [ground, patches]
 }
 
-function wayOf(grown: Grown, { line, wide }: Way, lib: Materials): THREE.Mesh {
+/** Metres around paving without patches: more than a cell of the ground from corner to corner. */
+const CLEAR = 3.2
+/** The terraces and yards of the houses that lie on the ground: patches would cover them. Nothing where there are no patches. */
+export const pavedIn = ({ ground, houses }: Grown): Box[] =>
+  groundSurfaces(ground).patches
+    ? houses.flatMap(({ at, rotation, walls, house }) =>
+        house.scene.zones
+          .filter(({ elevation = 0 }) => elevation < 0.05)
+          .map(({ outline }) => {
+            const [xs, ys] = [outline.map(([x]) => x), outline.map(([, y]) => y)]
+            const [west, east, south, north] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
+            const middle: P2 = [(west + east - walls[0] - walls[2]) / 2, (south + north - walls[1] - walls[3]) / 2]
+            return { at: onPlan({ at, rotation }, middle), rotation, half: [(east - west) / 2, (north - south) / 2] }
+          }),
+      )
+    : []
+
+/** So far over the ground, so that nothing flickers. */
+const OVER = 0.02
+/**
+ * What of the ground is covered, cut out along the line where `cover` is 0: so patches have round edges also where a host draws
+ * nothing but plain colors. In the alpha of its points they begin softly.
+ */
+function patchesOn(ground: THREE.Mesh, cover: number[], material: THREE.Material): THREE.Mesh {
+  const { position, normal, uv } = ground.geometry.attributes as Record<string, THREE.BufferAttribute>
+  const index = ground.geometry.index!
+  type Corner = number[]
+  const corner = (i: number): Corner => [
+    position!.getX(i),
+    position!.getY(i) + OVER,
+    position!.getZ(i),
+    normal!.getX(i),
+    normal!.getY(i),
+    normal!.getZ(i),
+    uv!.getX(i),
+    uv!.getY(i),
+    cover[i]!,
+  ]
+  const [points, normals, uvs, colors]: number[][] = [[], [], [], []]
+  for (let i = 0; i < index.count; i += 3) {
+    const three = [index.getX(i), index.getX(i + 1), index.getX(i + 2)]
+    if (three.every((k) => cover[k]! <= 0)) continue
+    const outline: Corner[] = []
+    for (const [k, p] of three.map(corner).entries()) {
+      const q = corner(three[(k + 1) % 3]!)
+      const [from, to] = [p.at(-1)!, q.at(-1)!]
+      if (from > 0) outline.push(p)
+      if (from > 0 !== to > 0) outline.push(p.map((n, at) => n + ((q[at]! - n) * from) / (from - to)))
+    }
+    for (let k = 2; k < outline.length; k++)
+      for (const [x, y, z, a, b, c, u, v, share] of [outline[0]!, outline[k - 1]!, outline[k]!]) {
+        points!.push(x!, y!, z!)
+        normals!.push(a!, b!, c!)
+        uvs!.push(u!, v!)
+        colors!.push(1, 1, 1, Math.min(1, Math.max(0, share!)))
+      }
+  }
+  const geometry = new THREE.BufferGeometry()
+  const lists = { position: [points, 3], normal: [normals, 3], uv: [uvs, 2], color: [colors, 4] } as const
+  for (const [name, [list, size]] of Object.entries(lists))
+    geometry.setAttribute(name, new THREE.Float32BufferAttribute(list!, size))
+  geometry.computeBoundingSphere()
+  const mesh = new THREE.Mesh(geometry, material)
+  mesh.receiveShadow = true
+  return mesh
+}
+
+function wayOf(grown: Grown, way: Way, lib: Materials): THREE.Mesh {
+  const { wide } = way
   const points: [number, number, number][] = []
   const uvs: P2[] = []
   let run = 0
-  // Beyond the edge of the ground it goes straight on, as far as the haze.
-  const [last, before] = [line.at(-1)!, line.at(-2)!]
-  const on = 40
-  const ends: P2[] = [...line, [last[0] + (last[0] - before[0]) * on, last[1] + (last[1] - before[1]) * on]]
+  const ends = drawnLine(way)
   for (let i = 1; i < ends.length; i++) {
     const [a, b] = [ends[i - 1]!, ends[i]!]
     const long = Math.hypot(b[0] - a[0], b[1] - a[1])
@@ -113,7 +190,7 @@ function wayOf(grown: Grown, { line, wide }: Way, lib: Materials): THREE.Mesh {
     run += long
   }
   // Row by row to the right-hand side of the one before: seen from above.
-  return skin(points, ACROSS.length, uvs, lib.get('gravel'))
+  return skin(points, ACROSS.length, uvs, lib.get(groundSurfaces(grown.ground).way))
 }
 
 /** The direction to the right of a line at one of its points. */
@@ -123,7 +200,7 @@ function across(line: P2[], i: number): P2 {
   return [(b[1] - a[1]) / long, (a[0] - b[0]) / long]
 }
 
-function squareOf({ square }: Grown, lib: Materials): THREE.Mesh {
+function squareOf({ square, ground }: Grown, lib: Materials): THREE.Mesh {
   // From the middle, with an edge that goes into the ground.
   const rim = [...square, square[0]!]
   const rows: [number, number, number][][] = [
@@ -137,7 +214,7 @@ function squareOf({ square }: Grown, lib: Materials): THREE.Mesh {
     points,
     rim.length,
     points.map(([x, y]): P2 => [x, y]),
-    lib.get('paving'),
+    lib.get(groundSurfaces(ground).square),
   )
   mesh.geometry.setIndex([...mesh.geometry.index!.array].toReversed())
   mesh.geometry.computeVertexNormals()
@@ -145,7 +222,7 @@ function squareOf({ square }: Grown, lib: Materials): THREE.Mesh {
 }
 
 export function* landSteps(grown: Grown, lib: Materials): Steps<THREE.Mesh[]> {
-  const meshes = [yield* groundOf(grown, lib)]
+  const meshes = yield* groundOf(grown, lib)
   for (const way of grown.ways) {
     meshes.push(wayOf(grown, way, lib))
     yield

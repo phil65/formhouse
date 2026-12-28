@@ -23,6 +23,7 @@ import { type Layout, layoutOf } from './layout.js'
 import { type PlotChange, type Scenery, USUAL } from './schema.js'
 import { ROOM, type Room } from './style.js'
 import { SHIPPED } from './styles/index.js'
+import type { GroundKind } from './kinds.js'
 import { MOST_WAYS, wayId } from './ways.js'
 
 /** So many wrong ids are told which ones are like them: comparing takes a while. */
@@ -32,7 +33,7 @@ const COMPARED = 10
 const LATER: Record<string, string> = {
   river: 'there are no rivers and bridges yet',
   bridge: 'there are no rivers and bridges yet',
-  season: 'a place always has its summer day so far; time and season are up to who shows it',
+  season: 'winter is ground: { kind: snow }, and else a place has its summer day',
   time: 'a place always has its summer day so far; time and season are up to who shows it',
 }
 
@@ -199,14 +200,19 @@ function plotFaults({ style, changes = {} }: Scenery, { used }: Layout, styles: 
 }
 
 /** What a place has to know of its style. */
-export type Terms = { room: Room; options: Options }
+export type Terms = {
+  room: Room
+  options: Options
+  /** The ground it proposes. */
+  ground?: GroundKind
+}
 
 /** Of a style that is always there. */
 export const termsOf = (style: string): Terms | undefined =>
   style === 'fachwerk'
     ? FACHWERK
     : Object.hasOwn(SHIPPED, style)
-      ? { room: { ...ROOM, ...SHIPPED[style]!.room }, options: SHIPPED[style]!.options }
+      ? { ...SHIPPED[style]!, room: { ...ROOM, ...SHIPPED[style]!.room } }
       : undefined
 
 /** A copy of a scenery whose fields are all right, or what is wrong with them. */

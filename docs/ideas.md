@@ -103,3 +103,19 @@ And for a scenery on a stage, which is next there:
 - **A place that stays the same over releases**: `freezeScenery` writes whole houses into the scenery, some 15,000
   characters each, more than a host lets a file that is read while one types have. Open: the grown place as a file of
   its own that is not grown again.
+
+## More for the ground of a scenery (2026-12-28)
+
+`ground.kind` sets surfaces, ways and trees ([scenery.md](scenery.md#the-ground)). What comes after that, roughly in this order:
+
+- **Water**: a sea on one side (`ground: { sea: south }`), a lake, a river with a bridge. The sea does most for a beach: today it is sand
+  without a shore. It needs a side of the place where no way leads and no plot is, a shore that runs out below the surface, and a
+  surface of its own that also a host with plain colors can show. A river has to cross ways, which needs the bridge.
+- **Trees along ways**, one kind for each: an avenue, palms at a promenade.
+- **Fields** beyond the houses, in strips of a few colors, and hedges between them.
+- **Fences and walls** around gardens, by the kind of ground: dry stone, wood, none in a desert.
+- **Ways that suit the place**: planks over sand, ruts in a heath, tracks in snow.
+- **What houses hear**: a style can't know that it stands in snow or sand. As a field of `plot` it could leave out flowers or shut its
+  parasols; today only what the catalog knows of winter changes.
+- **A meadow with patches and hills at its horizon** like the others have: it was left as it is so that existing places look the same.
+- **Falling snow**, tracks, icicles; a sky that goes with the kind is the host's.

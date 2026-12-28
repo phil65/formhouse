@@ -3,6 +3,7 @@ import { changesFault, lookFault } from '../house/look.js'
 import { integer, isRecord, type JsonSchema, number, test, type Test } from '../house/shapes.js'
 import { MOST_OPTIONS } from '../sandbox/options.js'
 import { USUAL } from './schema.js'
+import { GROUND_KINDS, isTint, kindFault } from './kinds.js'
 import { SHIPPED } from './styles/index.js'
 import { MOST_WAYS } from './ways.js'
 
@@ -74,6 +75,16 @@ function schemaOf({ fields, needed }: Shape): JsonSchema {
 
 export const GROUND: Shape = {
   fields: {
+    kind: {
+      must: test({ type: 'string', enum: [...GROUND_KINDS] }, kindFault),
+      text: 'What it is: surfaces, ways and trees go with it; left out, what the style proposes, else a meadow.',
+    },
+    color: {
+      must: test({ type: 'string', pattern: '^#[0-9a-fA-F]{6}$' }, (v) =>
+        isTint(v) ? undefined : 'a color like "#d9b98a"',
+      ),
+      text: "In the place of the kind's own color.",
+    },
     size: { must: number(100, LARGEST_SIZE, ' (metres a side)'), text: 'Metres a side.', usual: USUAL.size },
     hills: {
       must: number(0, 30, ' (metres)'),
@@ -131,7 +142,10 @@ export const SCENERY: Shape = {
     },
     ground: { must: record(schemaOf(GROUND)), text: 'The land the place lies on.' },
     village: { must: record(schemaOf(VILLAGE)), text: 'The houses and the ways between them.' },
-    trees: { must: integer(0, 400), text: 'How many trees, where nothing else is.', usual: USUAL.trees },
+    trees: {
+      must: integer(0, 400),
+      text: 'How many trees and shrubs, where nothing else is; left out, as many as suit the ground: 60 on a meadow.',
+    },
     look: {
       must: look,
       text: 'Colors and more by names that the style and all pieces in the houses hear, and which file stands for a kind of piece; or the name of a file with that.',
