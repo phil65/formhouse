@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-28
+
 - A piece made of parts is in the way only where one of its parts is: no more warnings about an arc lamp over a table, curtains
   that frame their window, lights along a facade or a canopy over the door. Nor about the lamp at its outlet, what stands under
   stairs, and what stands on a terrace over a flat roof. Three large houses have 211 warnings instead of 818. A free spot is still
