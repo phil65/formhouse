@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-28
+
 - **Houses of a scenery have an inside**: `growInsides(scenery, grown, { ids: ['square-3'], read })` in `formhouse/scenery` gives the same place with inner walls,
   doors, stairs and furnished rooms in the houses on these plots, for all styles, in the look of the scenery. Build them with `apart`. Outside nothing
   moves, and growing a village does no more than before. See [docs/scenery.md](docs/scenery.md#inside-the-houses).
