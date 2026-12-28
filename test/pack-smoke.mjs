@@ -54,7 +54,8 @@ try {
     const options = `--noEmit --strict --target es2023 --module esnext --moduleResolution bundler --lib ${lib}`
     run('bun', 'check', '--no-script', '--no-pretty', ...options.split(' '), file)
   }
-  await writeFile(join(folder, 'plain.ts'), plain.map((entry) => `export * from '${entry}'\n`).join(''))
+  // Each under a name of its own: a piece and a room both have their `Where`.
+  await writeFile(join(folder, 'plain.ts'), plain.map((entry, i) => `export * as entry${i} from '${entry}'\n`).join(''))
   try {
     types('plain.ts', 'esnext')
   } catch ({ stdout }) {
