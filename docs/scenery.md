@@ -21,9 +21,10 @@ options: { walls: white, pitch: 56 }
 ground: { size: 340, hills: 4 }
 village: { houses: 40, ways: [Mill Lane, Church Way] }
 trees: 120
-plots:
+look: { values: { beams: black } }
+changes:
   mill-lane-l3: { seed: 2 } # another house here, please
-  square-2: empty
+  square-2: none
 ```
 
 | Field | What it says | Without it |
@@ -36,7 +37,8 @@ plots:
 | `village.houses` | how many, 0 to 100 | needed |
 | `village.ways` | the names of 1 to 5 ways, up to 60 letters each; ids come from them: `Mühlgasse` is `muehlgasse` | three: `way-1` … |
 | `trees` | how many, 0 to 400 | 60 |
-| `plots` | by id: `{ seed }` for another house, or `empty`: then one more comes at the end; 200 at most, no place has more plots | none |
+| `look` | what the style and all pieces in the houses hear, or the name of a JSON file with that: [looks](programs.md#looks) | none |
+| `changes` | by the id of a plot what is different there, or `none`: then one more house comes at the end; 200 at most, no place has more plots: [below](#changes-by-hand) | none |
 
 Two ways with the same id, or one with the id `square`, are an error.
 
@@ -51,7 +53,7 @@ out differently, and no old layout code is kept. Who needs a place to stay keeps
 1. Hills on a grid, flat at the square. Around the square are ten places, 36 degrees apart; the ways take the 1st, 5th, 9th, 3rd
    and 7th of them, in the order of the file, and wind out to the edge. So one more way takes one place and moves no other way.
 2. **Plots**: the other places around the square, and both sides of the ways. Each has an id and an order.
-3. The first `houses` of them that aren't `empty` get a house, all by themselves: the style makes a `House` of what it hears
+3. The first `houses` of them that aren't `none` get a house, all by themselves: the style makes a `House` of what it hears
    about the plot, and a seed.
 4. Trees where nothing else is: an old one on the square, some behind the houses, the others in small woods.
 
@@ -63,6 +65,33 @@ makes three.js objects of it.
 - **Every plot is level**, as high as the way before it, and runs into the slope within 3.5 m; where that
   is more than 1.5 m off the hill there is no plot: steep hills have room for fewer houses. Used or not, all plots are level, so
   the ground doesn't change with the houses.
+
+## Changes by hand
+
+```yaml
+changes:
+  square-2: none
+  mill-lane-l3: { seed: 2, options: { walls: yellow }, name: Bakery }
+  mill-lane-l4: { from: timber, look: rustic.look.json }
+  mill-lane-r1: { changes: { front-door: { surface: '#b3261e' }, ground-back-3: none } }
+```
+
+| Field | |
+| --- | --- |
+| `seed` | another house of the same style |
+| `options` | those that are different, one by one |
+| `from` | another style for this house. The plot stays as large as the scenery's own style wants it, so its house has to fit there |
+| `look` | laid over that of the scenery |
+| `name` | what the house is called |
+| `changes` | by the id of something in the house: `none`, or its fields that are different, `null` for one that goes. For a piece from a file they are as [in a house](props.md#changes-by-hand) |
+| `house` | a `House` that stands there as it is, made by hand or frozen, with its front in the south where the plot begins |
+
+No other house and no plot changes with that. A change that can't be done is a warning in `problems`, and the house is there without it: a
+wrong option, a style that doesn't exist, a thing that is gone, a wall after which the house would be broken.
+
+**`freezeScenery(scenery, grown, ids?)`** puts the houses that have grown into `changes`, all or some. The same place grows from it, whatever becomes of the
+style; ways, hills and trees still follow from the file. (`inPlot` says there that a house lies in its plot by its own coordinates.) Such a file is
+large: some 15 kB a house with `fachwerk`, more with others. A plain house that stands in for a broken one isn't frozen.
 
 ## A style as a program
 
@@ -115,7 +144,10 @@ dice.pick('plaster', ['#f6f2ea', '#ebd0a2'])
 dice.chance('balcony', 0.3)
 ```
 
-A `seed` in `plots` throws them all again for that plot.
+A `seed` in `changes` throws them all again for that plot.
+
+**Pieces from files** may be named in the house (`from`, `options`, `seed`, as in [any house](props.md#in-a-house)), if the host hands `growScenery` a `read` for them. The
+grown house has their parts in it. One that can't be made is left out, with the reason in `style`.
 
 **It runs as foreign code**: in a sandbox without network, files, clock or `Math.random`, with nothing but the plot, the dice and the options, and
 each plot anew. It has 15 s for a whole place (`timeout`), 3 s for one house and 300 kB for its data; its text is at most 150,000
@@ -139,10 +171,10 @@ before the door) isn't looked at, for that takes longer than all the rest. A pro
 made or takes too long is an error of the whole place.
 
 ```ts
-const { grown, problems, style } = await growScenery(scenery, { styleOf: (name) => textOf(name) })
+const { grown, problems, style } = await growScenery(scenery, { styleOf: (name) => textOf(name), read })
 ```
 
-`grown` is the place, `problems` is about the scenery as from `checkScenery`, `style` about the program, for `styleLines` to put into
+`read` gives what is in the files of looks and pieces. `grown` is the place, `problems` is about the scenery as from `checkScenery`, `style` about the program, for `styleLines` to put into
 words. `checkScenery(scenery, { styles: ['coast.style.ts'] })` takes these names for known; how many houses there is room for only
 `growScenery` can say, for it depends on `room`.
 
@@ -247,12 +279,12 @@ Of 4,000 houses `checkHouse` had nothing against any.
 
 ## Seeds and what stays
 
-The dice of a house are the hash of the scenery's seed and its plot's id, or of its own `seed` in `plots`. Ids say where
+The dice of a house are the hash of the scenery's seed and its plot's id, or of its own `seed` in `changes`. Ids say where
 a plot is: the way, the side seen from the square, the number (`mill-lane-l3`), and `square-1` onwards.
 
 - **More houses**: `houses: 41` is the 40 before and one more, at the end of the order, which runs from the square outwards. A
   tree in its garden may go; another one comes elsewhere.
-- **Another `seed` in `plots`** changes that house.
+- **Another `seed` in `changes`** changes that house.
 - **A new way** at the end of the list takes its place at the square and the plots it crosses. A renamed one has other houses.
 - **Same place in every engine**: `Math.sin` and `Math.hypot` differ in the last digits between them, so lengths are
   rounded to 1 mm before anything is decided by them. A test compares Node and Bun.
@@ -263,9 +295,8 @@ a plot is: the way, the side seen from the square, the number (`mill-lane-l3`), 
 
 - `village: houses is 90, but 3 ways have room for 62: fewer houses, another way or a larger ground.size than 340`
 - [what is wrong with `options`](#options-of-a-style)
-- `"keep" is not there yet: houses made by hand can't be put into a place yet. Leave it out`
 
-A warning, since another seed moves plots: `plots "church-way-r15": no house gets there, the 40 houses end before it`.
+A warning, since another seed moves plots: `changes "church-way-r15": no house gets there, the 40 houses end before it`.
 
 ## What is drawn
 
@@ -284,7 +315,7 @@ An editor shows a new version after each change, and mostly one house of 24 is a
 what the next version needs again:
 
 - **`SceneryMemory`** for `growScenery(scenery, { memory })`: the style as it was read, and its houses, as text. A house is made again
-  only when the text of the style, what is set, what the plot hears or its seed is new. What was wrong with a kept house is said
+  only when the text of the style, what is set (options, looks), what the plot hears or its seed is new. What was wrong with a kept house is said
   again. This is sound because each house has a run of its own: nothing a program leaves behind, in a variable of the file or in a
   prototype, is there in the next run. A house that took more than its 3 s isn't kept. `fachwerk` needs a millisecond for a house
   and is always made anew.
@@ -322,7 +353,7 @@ smaller part of the time.
 
 ## Later
 
-- **Houses made by hand** (`keep`): in a plot or at a point, with their front to the way.
+- **A house at any point**, not only on a plot, and one from a file of its own.
 - **A river** with banks and one bridge.
 - **For films**: growing house by house, a place by its name for a camera, a way from one to another, lit panes, snow.
 - **Options that change the plots**: `room` that depends on them; options in groups, or only with others.

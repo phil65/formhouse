@@ -33,22 +33,31 @@ Built, for pieces, and as far as they apply for styles:
 6. Options are read without making anything, the same ones everywhere (`src/sandbox/options.ts`), and all files run through one place
    (`src/sandbox/generator.ts`).
 
-## Next: looks and changes (not built)
+## Looks
 
-**A look** is a small file of plain data that every level hears:
+A **look** is plain data that every level hears, written in place or as the name of a JSON file (`"look": "rustic.look.json"`):
 
 ```json
 { "values": { "era": "rustic", "wood": "#8a5f38", "accent": ["#c9402f", "#e0a030"] }, "kinds": { "armchair": "toadstool.prop.ts" } }
 ```
 
-- `values`: each program takes those it has an option for, if the value fits. A list means one of these, rolled once per house.
-- `kinds`: which file stands for a kind of thing (`from: 'armchair'`, without an ending). Without one it is the standard piece, which comes with the
-  package and can be replaced by the host.
-- `look` may stand in a scenery, at a house, a room and a thing; a lower one is laid over the upper one, name by name.
-- Who wins, weakest first: the file's default, the look from the outside in, what the program above asks for, what somebody changed by hand.
-- Names to agree on: `fabric` (seats), `soft` (curtains, rugs), `cloth`, `wood`, `metal`, `accent`, `era`, `walls`, `roof`.
+- **`values`**: each program takes those it has an option for, if the value fits; the others are not for it, and nobody hears of them.
+- **A list means one of these**, rolled once per house: all its things have the same one. In a scenery it goes by the seed and the plot. A
+  house by itself has no seed, so there a list always gives the same one.
+- **`kinds`**: which file stands for a kind of thing, a `from` without an ending (`"from": "armchair"`). Without one it is what the host
+  has under that very name, else the thing is missing, with the line to write. Options the named file doesn't have fall away.
+- `look` may stand in a scenery, on a plot (in `changes`), at a house, a room and a thing. An inner one is laid over the outer one, name by name.
+  The one of a room only counts for the pieces in it, as long as no program makes rooms.
+- **Who wins**, weakest first: the default in the file, the look from the outside in, what the file above asks for (`options`), what
+  somebody changed by hand.
+- What is wrong in a look is left out and the rest counts: a warning with the line in its file. Written in place it is an
+  error at that field.
+- Names to agree on: `fabric` (seats), `soft` (curtains, rugs), `cloth`, `wood`, `metal`, `accent`, `era`, `walls`, `roof`. Styles and pieces
+  only follow a look in what they have an option for.
 
-**Changes by hand** survive making it again:
+## Changes by hand
+
+They survive making it again:
 
 ```yaml
 changes:
@@ -56,11 +65,22 @@ changes:
   mill-lane-l3: { seed: 2, changes: { front-door: { surface: '#b3261e' } } }
 ```
 
-- An id, and `none` or what is different: `seed`, `options`, `from`, `look`, a plain field, and `changes` for what is in it. `plots` of a scenery becomes this.
+- An id, and `none` or what is different: `seed`, `options`, `from`, `look`, a plain field, and `changes` for what is in it. `null` takes a field away.
+- `changes` may stand in a [scenery](scenery.md#changes-by-hand), by plots, and at a thing with `from` in a [house](props.md#changes-by-hand), by parts. Inside
+  of these it goes on: the things of the house, their parts, the parts of what stands on them, six deep at most.
 - Everything is made as if there were no changes, and they are laid over it: without the chair nothing else moves. A change whose thing is gone
-  stays, does nothing, and says so.
+  stays, does nothing, and says so. One that would leave something broken is left out, with the reason.
+- A name or an id can't be changed, for the change is found by it.
 - So a program names things by what they are for (`chair-left`, not `thing-7`), names its dice after them, and makes last what is only there sometimes.
-- `freeze` puts the made data in the place of `from`, for a finished film: a seed is no promise over releases. `embedProps` is this for pieces.
+
+## Freezing
+
+A seed is no promise over releases. For a finished film, or for a file that goes elsewhere, the made data takes the place of what made it:
+
+- `freezeHouse(house, files, { ids })`: pieces, all or some, become parts with a `recipe` that keeps their sliders.
+- `freezeScenery(scenery, grown, ids)`: houses, all or some, stand in `changes` of their plots as they are.
+
+Built from it, everything is exactly the same as before. What is frozen no longer follows a look, a seed or its file.
 
 ## After that
 

@@ -46,6 +46,8 @@ export default function armchair(where: Where, dice: Dice, set: OptionsOf<typeof
 - One run may take 3 s, and a piece has 2,000 parts at most, with what is on it.
 - `import type … from 'formhouse/piece'` also tells an editor what `part` and `put` are.
 
+An option called `wood`, `fabric` or `accent` also follows the [look](programs.md#looks) of the house, where nobody has set it.
+
 ### Things on a piece
 
 `put(id, { from, options, seed, at, turn })` puts a piece from another file on this one: cups on a table, a lamp on a shelf. `at` is the middle of its lower
@@ -70,14 +72,31 @@ of the `put`; the rest is there.
 take is an error at that option. **`seed`** is a whole number or a text. **Without one it is the `id`**: two sofas of one file differ, and each stays as
 it is when the house is loaded again. With the same seed they are alike.
 
+`from` may also be a **kind** without an ending, such as `"armchair"`: the look says which file that is. No pieces come along yet, so without a
+look the host has to have a file of that very name.
+
+### Changes by hand
+
+`changes` beside `from` are laid over the finished piece, by the names of its parts:
+
+```json
+{ "id": "chair-1", "type": "custom", "from": "armchair.prop.ts", "look": { "values": { "fabric": "#33506e" } },
+  "changes": { "pillow": "none", "seat": { "surface": "#b3261e" } }, "floor": "ground", "position": [2, 3], "rotation": 90 }
+```
+
+`none` leaves a part out, `null` takes a field away, all other fields take the place of the part's own. What the piece `put` on itself goes by the id
+there (`cup`): `none`, `options`, `seed`, `from`, `look`, `at`, `turn`, and `changes` for its own parts. A change for which there is no part does nothing,
+which is a warning of `fillProps`; one that breaks the part is an error at that change, and the part is as it was made.
+
 **formhouse reads no files.** The host resolves the names, as with pictures:
 
-1. `filesOf(house)` says which files a house names; those of props have the kind `prop`.
+1. `filesOf(house)` says which files a house names; those of props have the kind `prop`, those of looks `look`. As long as a look is only a name, nobody knows
+   which files its `kinds` name: they come through `read`, too.
 2. The host reads them (`readFiles`). What a name is relative to, and who may read what, is up to the host.
 3. `fillProps(house, files)` runs each file once for the same options (and seed, if it has dice) and gives `{ house, problems, of, puts }`: the
    house with all parts in it, what is wrong, what each prop is, and the files that props put on themselves. With `before`, what came out the last time,
    only what is new runs. All together may take 15 s (`timeout`), and `signal` stops them.
-4. Nobody knows what a piece puts on itself before it runs. Hand in `read`, a function from a name to what is in the file, and it is called for
+4. Nobody knows what a piece puts on itself before it runs, or what a look names before it is read. Hand in `read`, a function from a name to what is in the file, and it is called for
    those. A host that can't (its files go to another process) reads the names in `puts` and fills the house again.
 
 Plans, views and films get the filled house and need to know nothing about props: size, room around it, what stands on it, light
@@ -95,7 +114,7 @@ A prop that is missing or stops is an error at the object that names it, with th
 `object "chair-1": the file "armchair.prop.ts", line 3, stopped: ...`. Warnings are for who writes the file (`checkProp`), not for the house. In the picture a plain box of 0.5 m stands there, as for a house
 nobody has filled: the rest still shows.
 
-For an editor of such files there is `checkProp(text, { options, seed, high, files, read })`: parts, size, `controls`, and errors and warnings with their lines.
+For an editor of such files there is `checkProp(text, { options, seed, high, look, changes, files, read })`: parts, size, `controls`, and errors and warnings with their lines.
 `controls` are the options with their values of now, as the sliders of the workshop are.
 
 ## Named or copied
@@ -107,12 +126,12 @@ For an editor of such files there is `checkProp(text, { options, seed, high, fil
 | Size in the file | one line | often several kB |
 
 - Hosts with files should name, hosts that keep everything in a house should go on copying.
-- `embedProps(house, files)` makes a copy of each, or of some (`ids`): for a file that goes to somebody else, or for changing one piece by
-  hand. `packHouse` refuses a house that still names props.
+- `freezeHouse(house, files)` makes a copy of each, or of some (`ids`): for a file that goes to somebody else, or for a house that is to stay as it is.
+  Looks and changes are in the copies. `packHouse` refuses a house that still names props.
 - **A copy keeps its sliders.** Its `recipe` has the text of the file as its first step, `controls`, `values`, and in `recipe.file` the seed, the height of the
-  room and the files of what it puts on itself. Whoever moves sliders with `adjusted` needs to know nothing about it, and in the workshop one can go on
+  room, its look, its changes and the files of what it puts on itself. Whoever moves sliders with `adjusted` needs to know nothing about it, and in the workshop one can go on
   building on it.
-- `propText(object)` goes the other way round. A copy gives back its text, `options`, `seed` and `files`. Of a piece from the workshop the sliders become
+- `propText(object)` goes the other way round. A copy gives back its text, `options`, `seed`, `look`, `changes` and `files`. Of a piece from the workshop the sliders become
   `options`, and its programs run in the file with small functions in the place of those they had. It runs the text and compares. Where that can't be done
   (`mine()`, `box()`, or programs that make something else by now), the file has the parts as they are, and `fixed` says why.
 - A thing that is only in one house stays there. No house has to be cut into files.
@@ -121,7 +140,7 @@ For an editor of such files there is `checkProp(text, { options, seed, high, fil
 
 - Materials of a house can be named in a prop, but then it only looks right in houses that have them.
 - A prop has one surface per part and no slots to paint: its colors change by its `options`.
-- What stands on a piece can't be changed in the house by itself, only by the options of the piece.
+- A list in the look of a house written by hand always gives the same one: a house has no seed.
 
 ## Later
 
@@ -137,4 +156,4 @@ Nothing of this is built.
 Open:
 
 - **Groups**: a table with six chairs around it, placed as one but still six chairs to move. That is a room, not a piece.
-- **A house as a prop**, for a doll's house or a village of houses made by hand. The latter is `keep` in [sceneries](scenery.md#later).
+- **A house as a prop**, for a doll's house or a village of houses made by hand. The latter stands in `changes` of a [scenery](scenery.md#changes-by-hand).

@@ -4,6 +4,20 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- **Looks**: a scenery, a plot, a house, a room and a thing can have a `look`, or name a JSON file with one: `values` such as
+  `wood` or `accent`, which every style and piece takes when it has an option of that name, and `kinds`, which file stands for a kind
+  of thing (`from: 'armchair'`). An inner one is laid over the outer one, name by name; a list is rolled once per house. `readFiles`
+  has the new kind `look`.
+- **Changes by hand** (`changes`) to what a program has made: on the plots of a scenery, on things in the house of a style, and on
+  the parts of a piece. `none` takes something away; `seed`, `options`, `from`, `look`, plain fields and `changes` inside make it
+  different, and nothing else moves. One whose thing is gone does nothing and says so.
+- **In a scenery `changes` takes the place of `plots`, and `none` that of `empty`.** The error says what to write.
+- **`freezeHouse(house, files)` takes the place of `embedProps`**, and `freezeScenery(scenery, grown)` is new: what was made instead of
+  what makes it. A place with frozen houses is exactly the same. A house made by hand can stand on a plot, too.
+- `growScenery` takes `read`, for looks and for pieces that the houses of a style name; grown houses have all their parts in them.
+- `checkProp` takes `look` and `changes`, and `propText` gives them back. A fault about a change has `change`, the names that lead there.
+  `fillProps` also gives warnings: changes that do nothing, and what is wrong in the file of a look.
+
 ## [0.11.0] - 2026-12-28
 
 - **The plan in the prompt is shorter**: things say their size only where it is not the usual one of their type, three or
