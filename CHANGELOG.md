@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-29
+
 - **A house from a few lines**: `growHouse({ from: 'timber', seed: 7 }, { styleOf, read })` in `formhouse/scenery` gives a whole `House` with rooms, stairs, doors and
   furniture, of a style that comes along or a `.style.ts`. A house file may have these lines in the place of floors and walls: `from`, `seed`, `options`, `look`, `wishes`,
   `changes`, `name`, `plot`, `inside`. What is made is plain data: written in the place of the lines it is frozen. `checkStyledHouse`, `isStyledHouse` and

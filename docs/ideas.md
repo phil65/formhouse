@@ -66,14 +66,12 @@ Open:
 ## A film that is not the house's: what a stage needs from here (2026-12-28)
 
 `film()` is the film *of a house*: its targets are the house's ids, its checks are walls, ceilings and roofs, its things
-are furniture, and doors open for its camera. It stays that (housewizard keeps such films with the house, contexter has
-them as `.film.yaml`). It is not the place for people: figures come from formfolk, which is a sibling and knows nothing
-of houses, and they need what this film has not, targets that move, a time that follows what somebody does, a timeline
-of their own.
+are furniture, and doors open for its camera. It stays that. It is not the place for people: figures come from
+another library, which knows nothing of houses, and they need what this film has not, targets that move, a time that
+follows what somebody does, a timeline of their own.
 
-A host with a stage of its own (contexter's 3D stage in an animation: three.js code an agent writes, with its own
-shots, animals and formfolk's characters) keeps its own camera when houses and sceneries come onto that stage (owner,
-2026-12-28). From here it takes the world and what the world knows, not the film:
+A host with a stage of its own (three.js code an agent writes, with its own shots, animals and characters) keeps its
+own camera when houses and sceneries come onto that stage. From here it takes the world and what the world knows, not the film:
 
 - **The world**: a house or a scenery as a three.js group, as a view builds it.
 - **Where things are, by name**: the point and the box of a door, a room or a piece (`extentOf`), the height of the
@@ -87,8 +85,7 @@ shots, animals and formfolk's characters) keeps its own camera when houses and s
 The price is two languages for cameras, the film's keys here and the stage's shots there; two hosts with two aims can
 carry that.
 
-**A stage shows a single house since 2026-12-28** (contexter, with `formhouse/three` in its page: the host fills the
-house, plain data crosses into the page, the page builds). So the check for a camera's way has a user. What that
+**A stage shows a single house since 2026-12-28** (a host with `formhouse/three` in its page: the host fills the house, plain data crosses into the page, the page builds). So the check for a camera's way has a user. What that
 first host missed is there since (`leafOf`, `standFor`, a library without reflections, houses of a scenery built
 `apart`: see the README). Still open:
 
