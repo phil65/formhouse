@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-28
+
 - **Films are kept with the house**: `house.films` holds them as they were written for `film()`, with an id and a
   name, so each is read anew against the house as it is. `keepFilm`, `dropFilm`, `renameFilm`, `findKept` change the
   list; `tryKept` reads and checks one, `newlyInTheWay` says what a change of the house put in its way; `inTheWay`
