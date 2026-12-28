@@ -78,16 +78,12 @@ export async function runProgram(
   }
 }
 
-/** As JavaScript when it is that: it goes on meaning what it always did. */
+/** As JavaScript when it is that: it goes on meaning what it always did. What is neither is told as TypeScript. */
 function withTypes(code: string, options: CodeOptions): Code {
   try {
     return codeOf(code, options)
-  } catch (error) {
-    try {
-      return codeOf(code, { ...options, typescript: true })
-    } catch {
-      throw error
-    }
+  } catch {
+    return codeOf(code, { ...options, typescript: true })
   }
 }
 

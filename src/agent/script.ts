@@ -583,7 +583,10 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         ...(props && {
           prop: Host.fn(([ref]) =>
             guard(() => {
-              const { from = String(ref), values } = find(draft, String(ref), 'object')?.item ?? {}
+              const there = find(draft, String(ref))
+              const { from, values } = there ? (there.item as Partial<HouseObject>) : { from: String(ref) }
+              if (from === undefined || (there && there.kind !== 'object'))
+                throw new Error(`"${String(ref)}" is in the house, but not from a file: house.get(id) has what it is`)
               const found = props({ from, values })
               if (!found?.parts) throw new Error(`the file "${from}" ${found?.faults[0]?.message ?? 'was never read'}`)
               const { parts, controls, name, lift } = found
