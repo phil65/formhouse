@@ -66,27 +66,6 @@ export function* structureSteps(house: House, view: View, lib: Materials): Steps
   return group
 }
 
-/** One door or window by itself, as it is in the whole house: for a film, which opens it. */
-export function buildOne(house: House, id: string, lib: Materials): THREE.Group | undefined {
-  const { season, time } = house.scene
-  const context: Context = {
-    house,
-    view: 'outside',
-    lib,
-    roofs: house.roofs,
-    winter: season === 'winter',
-    lit: time !== 'day',
-  }
-  for (const [index, floor] of house.floors.entries()) {
-    const wall = floor.walls.find((one) => one.openings.some((o) => o.id === id))
-    if (!wall) continue
-    const own = floorContext(context, index)
-    const hole = wallHoles(own, wall).find(({ opening }) => opening.id === id)
-    return hole && buildOpening(own, wall, hole)
-  }
-  return undefined
-}
-
 /** The walls one sees through, and thinner ones for doors, windows and the floors of the whole house. */
 const PALE = share(
   new THREE.MeshBasicMaterial({ color: '#6f8ba1', transparent: true, opacity: 0.13, depthWrite: false }),

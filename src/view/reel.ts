@@ -6,8 +6,7 @@
 import * as THREE from 'three'
 import type { MaterialLibrary } from '../build/materials.js'
 import { buildObject } from '../build/objects.js'
-import { leafIn } from '../build/openings.js'
-import { buildOne, buildStructure } from '../build/structure.js'
+import { buildStructure } from '../build/structure.js'
 import { finishPainting } from '../build/textures.js'
 import { buildingTop } from '../house/building.js'
 import { CATALOG, objectSize } from '../house/catalog.js'
@@ -15,7 +14,7 @@ import { clamp, doorBehind, extentOf, hangs, type Rehearsal, SCENE } from '../ho
 import { entries, find } from '../house/find.js'
 import { placed, restingPose } from '../house/motion.js'
 import { floorElevation } from '../house/plan.js'
-import type { House, HouseObject, Opening, P3, Scene, Wall } from '../house/schema.js'
+import type { HouseObject, Opening, P3, Scene, Wall } from '../house/schema.js'
 import { usuallyOpen } from '../house/switch.js'
 import { MAX_LIGHTS } from './stage.js'
 import { alike, Look, NOTHING, twin } from './reel-look.js'
@@ -39,8 +38,6 @@ export interface Frame {
   covered: number
 }
 
-/** Steps in which a glass door slides: each is built once. */
-const SLIDE = 24
 /** Shadows that only get fainter or wander with the sun are drawn anew so often, in seconds. */
 const SHADOWS = 1 / 15
 /** A narrow picture shows as much from left to right as one of this shape. */
@@ -62,8 +59,7 @@ interface Piece {
   object?: HouseObject
   /** The door outside it hangs on. */
   door?: Piece | undefined
-  /** `turns`: it has a leaf, and looks the same however far that is open. */
-  opening?: { item: Opening; wall: Wall; turns: boolean }
+  opening?: { item: Opening; wall: Wall }
   /** What an object reads from the scene. */
   saw: Partial<Scene>
   build(look: Appearance): THREE.Object3D | undefined
@@ -74,7 +70,6 @@ interface Appearance {
   season: Scene['season']
   on: boolean | null
   color: string | null
-  open: number
 }
 
 /** Draws; when that fails halfway, the renderer is again as it was, for the house. */
@@ -191,20 +186,12 @@ export class Reel {
       .filter((one) => one !== null)
     for (const [id, node] of this.#structure(scene.season)) {
       const found = find(house, id)
-      const opening =
-        found?.kind === 'opening' ? { item: found.item, wall: found.wall, turns: Boolean(leafIn(node)) } : undefined
       this.#add({
         id,
         floor: floors.get(id),
         saw: seasons.some((one) => !alike(node, this.#structure(one).get(id))) ? { season: scene.season } : {},
-        ...(opening && { opening }),
-        build: ({ season, open }) => {
-          if (!opening || opening.turns || open === usuallyOpen(opening.wall, opening.item))
-            return this.#structure(season).get(id) ?? node
-          const own = buildOne(withDoor(house, id, open, season), id, lender.materials)
-          if (own) this.#built.push(own)
-          return own && twin(own, this.#surface)
-        },
+        ...(found?.kind === 'opening' && { opening: { item: found.item, wall: found.wall } }),
+        build: ({ season }) => this.#structure(season).get(id) ?? node,
       })
     }
     for (const object of house.objects) {
@@ -418,7 +405,7 @@ export class Reel {
   #appearance(piece: Piece, time: number): { a: Appearance; b: Appearance; k: number } {
     const { house, between } = this.rehearsal
     const { scene } = house
-    const { object, opening, saw } = piece
+    const { object, saw } = piece
     let far = 0
     const both = <T>(now: { a: T | null; b: T | null; k: number } | undefined, usual: T): [T, T] => {
       if (!now) return [usual, usual]
@@ -436,24 +423,21 @@ export class Reel {
         : [scene.time, scene.time]
     const on = object ? both<boolean | null>(between(piece.id, 'on', time), object.on ?? null) : [null, null]
     const color = object ? both<string | null>(between(piece.id, 'color', time), null) : [null, null]
-    let open: [number, number] = [0, 0]
-    if (opening) {
-      const usual = usuallyOpen(opening.wall, opening.item)
-      const now = between(piece.id, 'open', time)
-      const wide = now ? clamp(mix(now.a ?? usual, now.b ?? usual, now.k)) : usual
-      // The garage door is up or down; the others turn or slide.
-      if (opening.item.type === 'garage') open = both({ a: 0, b: 1, k: wide }, 0)
-      else if (opening.turns || !now || wide === usual) open = [wide, wide]
-      else open = [Math.round(wide * SLIDE) / SLIDE, Math.round(wide * SLIDE) / SLIDE]
-    }
     const one = (i: 0 | 1): Appearance => ({
       season: season[i]!,
       time: lit[i]!,
       on: on[i]!,
       color: color[i]!,
-      open: open[i],
     })
     return { a: one(0), b: one(1), k: far }
+  }
+
+  /** How far a door is open, from 0 to 1. */
+  #open({ id, opening }: Piece, time: number): number {
+    if (!opening) return 0
+    const usual = usuallyOpen(opening.wall, opening.item)
+    const now = this.rehearsal.between(id, 'open', time)
+    return now ? clamp(mix(now.a ?? usual, now.b ?? usual, now.k)) : usual
   }
 
   #setPiece(piece: Piece, time: number): void {
@@ -461,18 +445,18 @@ export class Reel {
     const { house, film, number, onWay, shifted, pivotOf } = this.rehearsal
     // What hangs on a door outside goes away with it when it opens.
     const { door } = piece
-    const opacity =
-      clamp(number(id, 'opacity', time, 1)) * (door ? clamp(1 - this.#appearance(door, time).a.open * 6) : 1)
+    const opacity = clamp(number(id, 'opacity', time, 1)) * (door ? clamp(1 - this.#open(door, time) * 6) : 1)
     const { a, b, k } = this.#appearance(piece, time)
+    const open = this.#open(piece, time)
     const [by, turn, scale] = [shifted(id, time), number(id, 'turn', time, 0), number(id, 'scale', time, 1)]
     const way = film.ways.length ? onWay(id, time) : undefined
-    const state = JSON.stringify([opacity, a, b, k, by, turn, scale, way, k || opacity < 1 ? this.#dark : 0])
+    const state = JSON.stringify([opacity, a, b, k, open, by, turn, scale, way, k || opacity < 1 ? this.#dark : 0])
     if (state === piece.state) return
     piece.state = state
     this.#shadowsDue ||= 'soon'
 
-    // Snow and an open door lie outside of what is beneath: they are laid over it, not the other way round.
-    const turned = k > 0 && ((b.season !== a.season && a.season === 'winter') || b.open > a.open)
+    // Snow lies outside of what is beneath: it is laid over it, not the other way round.
+    const turned = k > 0 && b.season !== a.season && a.season === 'winter'
     const [under, over] = turned ? [b, a] : [a, b]
     const share = turned ? 1 - k : k
     const looks = [
@@ -480,7 +464,10 @@ export class Reel {
       ...(k > 0 ? [{ look: this.#look(piece, over), share: opacity * share }] : []),
     ]
     for (const old of piece.shown) if (!looks.some(({ look }) => look === old)) old.show(0)
-    for (const { look, share } of looks) look.show(share)
+    for (const { look, share } of looks) {
+      look.open(open)
+      look.show(share)
+    }
     // A lamp that goes on gets brighter while the dark one is still there beneath it.
     if (looks[1]) looks[0]!.look.share = opacity * (1 - share)
     piece.shown = looks.map(({ look }) => look)
@@ -515,7 +502,7 @@ export class Reel {
   }
 
   #look(piece: Piece, appearance: Appearance): Look {
-    const key = JSON.stringify(piece.opening?.turns ? { ...appearance, open: null } : appearance)
+    const key = JSON.stringify(appearance)
     let look = piece.looks.get(key)
     if (!look) {
       look = new Look(piece.build(appearance) ?? new THREE.Group())
@@ -523,7 +510,6 @@ export class Reel {
       piece.looks.set(key, look)
       piece.outer.add(look.root)
     }
-    look.open(appearance.open)
     return look
   }
 
@@ -610,20 +596,4 @@ export class Reel {
     this.#sky.dispose()
     this.#veil.dispose()
   }
-}
-
-/** The house with one door open so far, in another season. */
-function withDoor(house: House, id: string, open: number, season: Scene['season']): House {
-  const floors = house.floors.map((floor) => ({
-    ...floor,
-    walls: floor.walls.map((wall) =>
-      wall.openings.some((o) => o.id === id)
-        ? {
-            ...wall,
-            openings: wall.openings.map((o) => (o.id === id ? { ...o, open: open as unknown as boolean } : o)),
-          }
-        : wall,
-    ),
-  }))
-  return { ...house, floors, scene: { ...house.scene, season } }
 }

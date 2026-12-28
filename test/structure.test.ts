@@ -168,12 +168,16 @@ interface Triangle {
 
 function triangles(root: THREE.Object3D, instanced = false): Triangle[] {
   const out: Triangle[] = []
+  // The leaf of a door has a place of its own.
+  root.updateWorldMatrix(true, true)
   root.traverse((object) => {
     if (!(object instanceof THREE.Mesh) || (object instanceof THREE.InstancedMesh && !instanced)) return
     const { position, normal, uv } = object.geometry.attributes
     for (let i = 0; i < position!.count; i += 3) {
       const at = (attribute: THREE.BufferAttribute, k: number) => {
         const v = new THREE.Vector3().fromBufferAttribute(attribute, k)
+        if (attribute === normal) v.transformDirection(object.matrixWorld)
+        else v.applyMatrix4(object.matrixWorld)
         return new THREE.Vector3(v.x, -v.z, v.y)
       }
       const corners = [0, 1, 2].map((k) => at(position as THREE.BufferAttribute, i + k))
@@ -404,16 +408,14 @@ describe('the leaf of a door', () => {
         walls[0]!.openings = [one]
       }),
     )
-  const spots = (root: THREE.Object3D) => {
-    root.updateMatrixWorld(true)
-    return triangles(root)
+  const spots = (root: THREE.Object3D) =>
+    triangles(root)
       .flatMap(({ material, corners }) =>
         corners.map(
           (c) => `${material} ${[c.x, c.y, c.z].map((n) => (Math.round(n * 1e3) / 1e3 + 0).toFixed(3)).join()}`,
         ),
       )
       .toSorted()
-  }
 
   for (const [what, more, wallOf] of [
     ['front door', {}, 0],
@@ -425,7 +427,8 @@ describe('the leaf of a door', () => {
     for (const turned of [false, true])
       test(`turns about its hinge, as the house has it when it is open: ${what}${turned ? ', other way' : ''}`, () => {
         const built = door({ ...more, open: false }, wallOf, turned)
-        const { object, open } = leafOf(built, 'door')!
+        const { object, kind, open } = leafOf(built, 'door')!
+        expect(kind).toBe('turns')
         expect(object.rotation.y).toBeCloseTo(0)
         const shut = new THREE.Box3().setFromObject(object).getSize(new THREE.Vector3())
         // It fills the frame, thin as it is, and its hinge is at one end of it.
@@ -436,10 +439,17 @@ describe('the leaf of a door', () => {
         const [low, high] = wallOf ? [local.min.z, local.max.z] : [local.min.x, local.max.x]
         expect(Math.min(-low, high)).toBeLessThan(0.02)
 
-        object.rotation.y = open
+        const closed = spots(built)
+        open(1)
         expect(spots(built)).toEqual(spots(door({ ...more, open: true }, wallOf, turned)))
-        expect(Math.abs(open)).toBeGreaterThan(1.3)
-        expect(Math.abs(open)).toBeLessThan(Math.PI / 2)
+        const angle = object.rotation.y
+        expect(Math.abs(angle)).toBeGreaterThan(1.3)
+        expect(Math.abs(angle)).toBeLessThan(Math.PI / 2)
+        open(0.5)
+        expect(object.rotation.y).toBeCloseTo(angle / 2)
+        open(0)
+        expect(spots(built)).toEqual(closed)
+        open(1)
         // The front door goes into the house: north, on the plan.
         if (!wallOf) expect(new THREE.Box3().setFromObject(object).min.z).toBeLessThan(-0.8)
         // Whoever clicks it means the door.
@@ -459,15 +469,96 @@ describe('the leaf of a door', () => {
   test('stands as far open as the house has it, ajar between rooms', () => {
     const share = (more: Partial<Opening>, wallOf: number) => {
       const { object, open } = leafOf(door(more, wallOf), 'door')!
-      return object.rotation.y / open
+      const now = object.rotation.y
+      open(1)
+      return now / object.rotation.y
     }
     expect([share({}, 0), share({ open: true }, 0), share({ open: false }, 1)]).toEqual([0, 1, 0])
     expect(share({}, 1)).toBeGreaterThan(0.2)
     expect(share({}, 1)).toBeLessThan(0.9)
   })
 
-  test('is only where something turns', () => {
-    for (const more of [{ type: 'window' }, { type: 'passage' }, { type: 'garage' }, { type: 'glassdoor', panes: 2 }])
+  const boxOf = (one: THREE.Object3D) => {
+    one.updateWorldMatrix(true, true)
+    return new THREE.Box3().setFromObject(one)
+  }
+  // The south wall is 0.3 m thick, its outer face at z = 0.15 and its inner one at -0.15.
+  for (const turned of [false, true])
+    test(`slides behind the pane beside it${turned ? ', other way' : ''}`, () => {
+      const built = door({ type: 'glassdoor', panes: 3, width: 2.4, open: false }, 0, turned)
+      const { object, kind, open } = leafOf(built, 'door')!
+      expect(kind).toBe('slides')
+      const closed = spots(built)
+      const shut = boxOf(object)
+      const pane = shut.max.x - shut.min.x
+      expect(pane).toBeGreaterThan(0.7)
+      expect(pane).toBeLessThan(0.8)
+      const moved = (share: number) => {
+        open(share)
+        const { min, max } = boxOf(object)
+        expect([max.y, max.x - min.x, max.z - min.z]).toEqual([
+          expect.closeTo(shut.max.y),
+          expect.closeTo(pane),
+          expect.closeTo(shut.max.z - shut.min.z),
+        ])
+        return [(min.x - shut.min.x) * (turned ? 1 : -1), shut.max.z - max.z]
+      }
+      const [along, into] = moved(1) as P2
+      expect(spots(built)).toEqual(spots(door({ type: 'glassdoor', panes: 3, width: 2.4, open: true }, 0, turned)))
+      expect(along).toBeCloseTo(pane, 1)
+      // Behind the other one, not in it.
+      expect(into).toBeGreaterThan(0.08)
+      expect(moved(0.5)).toEqual([expect.closeTo(along / 2), expect.closeTo(into)])
+      open(0)
+      expect(spots(built)).toEqual(closed)
+    })
+
+  for (const turned of [false, true])
+    test(`goes up under the ceiling and never sticks out, for a garage${turned ? ', other way' : ''}`, () => {
+      const more = { type: 'garage', width: 2.5, height: 2.1 } as const
+      const built = door({ ...more, open: false }, 0, turned)
+      const { object, kind, open } = leafOf(built, 'door')!
+      expect(kind).toBe('lifts')
+      const closed = spots(built)
+      const shut = boxOf(object)
+      expect(shut.max.y - shut.min.y).toBeGreaterThan(2)
+      let low = shut.min.y
+      for (const share of [0.1, 0.3, 0.5, 0.8, 1]) {
+        open(share)
+        const { min, max } = boxOf(object)
+        expect(max.y).toBeLessThan(shut.max.y + 1e-6)
+        expect(max.z).toBeLessThan(shut.max.z + 1e-6)
+        expect([min.x, max.x]).toEqual([expect.closeTo(shut.min.x), expect.closeTo(shut.max.x)])
+        // So far open as it says.
+        expect(Math.abs(min.y - shut.min.y - share * (shut.max.y - shut.min.y))).toBeLessThan(0.1)
+        low = min.y
+      }
+      // All of the way is free, and it lies in the house.
+      expect(low).toBeGreaterThan(shut.max.y - 0.15)
+      expect(boxOf(object).min.z).toBeLessThan(-1.9)
+      expect(spots(built)).toEqual(spots(door({ ...more, open: true }, 0, turned)))
+      open(0)
+      expect(spots(built)).toEqual(closed)
+    })
+
+  test('of a garage is not in a floor that is cut open once it is up', () => {
+    const made = (open: boolean) => {
+      const h = box(
+        (h) =>
+          (h.floors[0]!.walls[0]!.openings = [
+            opening('door', 3, { type: 'garage', width: 2.5, height: 2.1, sill: 0, open }),
+          ]),
+      )
+      return leafOf(buildStructure(h, h.floors[0]!.id, fakeMaterials()), 'door')!
+    }
+    expect([made(false).object.visible, made(true).object.visible]).toEqual([true, false])
+    const { object, open } = made(true)
+    open(0.2)
+    expect(object.visible).toBe(true)
+  })
+
+  test('is only where something opens', () => {
+    for (const more of [{ type: 'window' }, { type: 'window', panes: 2 }, { type: 'passage' }])
       expect(leafOf(door(more as Partial<Opening>), 'door')).toBeUndefined()
     expect(leafOf(door({}), 's')).toBeUndefined()
   })

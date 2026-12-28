@@ -63,6 +63,14 @@ test('a door between rooms stands ajar, unless it is shut', () => {
   expect(told(check(way, { doors: [{ id: 'kitchen-door', time: 0, open: 0 }] }))).toEqual(['door kitchen-door'])
 })
 
+test('beneath a garage door that is not all the way up', () => {
+  const door = (open: number, high: number) =>
+    told(check(line([11.8, -1, high], [11.8, 3, high], 4), { doors: [{ id: 'garage-door', time: 0, open }] })).filter(
+      (one) => one.startsWith('door'),
+    )
+  expect([door(0.5, 1.7), door(0.5, 0.7), door(1, 1.7)]).toEqual([['door garage-door'], [], []])
+})
+
 test('a roof is in the way, unless it is away', () => {
   expect(told(check(down))).toEqual(['roof main-roof'])
   expect(check(down, { away: [{ id: 'main-roof', from: 1, until: 6 }] })).toEqual([])

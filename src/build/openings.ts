@@ -37,19 +37,25 @@ interface Site {
   /** Seen from outside, +1 if the wall's direction runs to the right. */
   rightwards: 1 | -1
   metal: THREE.Material
-  /** What of it turns. */
+  /** What of it moves. */
   leaf?: Hung
 }
 
-/** A leaf on its hinge: what is built with `b` in a frame made by `hang` turns with it. */
+/** A leaf where it hangs: what is built with `b` in a frame made by `hang` moves with it. */
 interface Hung {
   b: Builder
-  hinge: V3
-  /** How far it turns when it is wide open: radians, counterclockwise from above. */
-  open: number
-  /** So far it stands open now, from 0 to 1. */
-  share: number
+  at: V3
+  moves: Moves
 }
+
+/** How a leaf moves, in three's directions and as plain data: it stays with a copy of the object. */
+type Moves =
+  /** `by`: radians when it is wide open, counterclockwise from above. */
+  | { kind: 'turns'; by: number }
+  /** From `at`: `into` the room, off the pane beside it, and `along` behind that. */
+  | { kind: 'slides'; at: V3; along: V3; into: V3 }
+  /** From its upper edge at `at`, `into` (one metre) the room; `high`: how tall it is; `until`: from this share on it is above the cut. */
+  | { kind: 'lifts'; at: V3; into: V3; high: number; until: number }
 
 export function buildOpening(context: FloorContext, wall: Wall, { opening, outline }: Hole): THREE.Group {
   const b = new Builder()
@@ -92,39 +98,41 @@ export function buildOpening(context: FloorContext, wall: Wall, { opening, outli
   const group = b.group(opening.id, 'opening')
   const meshes = site.leaf?.b.meshes() ?? []
   if (site.leaf && meshes.length) {
-    const { hinge, open, share } = site.leaf
+    const { at, moves } = site.leaf
     const leaf = new THREE.Group().add(...meshes)
     leaf.name = `${opening.id} leaf`
     // No id: whoever picks it means the door.
-    leaf.userData = { leaf: { open } }
-    leaf.position.set(...toThree(hinge))
-    leaf.rotation.y = open * share
+    leaf.userData = { leaf: moves }
+    leaf.position.set(...toThree(at))
+    moveLeaf(leaf, moves, usuallyOpen(wall, opening))
     group.add(leaf)
   }
   return group
 }
 
-/** The part of a door that turns. */
+/** The part of a door that moves, whatever kind of door it is. */
 export interface DoorLeaf {
-  /** It stands at its hinge: with `rotation.y` 0 it is shut, whatever the house says. */
+  /** What is moved; where it stands when the door is shut is its own business. */
   object: THREE.Object3D
-  /** Its `rotation.y` when it is wide open, in radians; below 0 where it turns clockwise, seen from above. */
-  open: number
+  /** On a hinge, behind the pane beside it, or up under the ceiling as a garage door. */
+  kind: 'turns' | 'slides' | 'lifts'
+  /** Opens the door so far: 0 is shut, 1 wide open, whatever the house says. */
+  open(share: number): void
 }
 
 /** The leaf in something that was built, if there is one. */
 export function leafIn(root: THREE.Object3D): DoorLeaf | undefined {
   let found: DoorLeaf | undefined
-  root.traverse((node) => {
-    const leaf = node.userData.leaf as { open: number } | undefined
-    if (leaf) found ??= { object: node, open: leaf.open }
+  root.traverse((object) => {
+    const moves = object.userData.leaf as Moves | undefined
+    if (moves) found ??= { object, kind: moves.kind, open: (share) => moveLeaf(object, moves, share) }
   })
   return found
 }
 
 /**
- * The leaf of the door with this id in what `buildStructure` has built, to open it: `object.rotation.y = open * share`.
- * Undefined for what has none: windows, passages, garage doors, and glass doors with several panes, which slide.
+ * The leaf of the door with this id in what `buildStructure` has built, to open it: `leafOf(structure, id)?.open(0.8)`.
+ * Undefined for what has none: windows and passages.
  */
 export function leafOf(built: THREE.Object3D, id: string): DoorLeaf | undefined {
   let door: THREE.Object3D | undefined
@@ -134,18 +142,44 @@ export function leafOf(built: THREE.Object3D, id: string): DoorLeaf | undefined 
   return door && leafIn(door)
 }
 
-/** Hangs a leaf at a point of the wall's frame; gives back that frame, in which it is built as it is when shut. */
-function hang(site: Site, at: V3, open: number, share: number): { b: Builder; frame: Frame } {
-  const { frame } = site
-  const hinge = place(frame, ...at)
-  const b = new Builder()
-  site.leaf = { b, hinge, open, share }
-  return { b, frame: { ...frame, origin: minus(frame.origin, hinge) } }
+const UP = new THREE.Vector3(0, 1, 0)
+/** A pane is clear of the one beside it after this part of its way. */
+const CLEAR = 0.05
+
+function moveLeaf(leaf: THREE.Object3D, moves: Moves, wanted: number): void {
+  const share = THREE.MathUtils.clamp(wanted, 0, 1)
+  if (moves.kind === 'turns') {
+    leaf.rotation.y = moves.by * share
+    return
+  }
+  leaf.position.set(...moves.at)
+  const into = new THREE.Vector3(...moves.into)
+  if (moves.kind === 'slides') {
+    leaf.position.addScaledVector(new THREE.Vector3(...moves.along), share)
+    leaf.position.addScaledVector(into, Math.min(1, share / CLEAR))
+    return
+  }
+  // The lower edge goes straight up, so far as it is open, and the upper one in under the ceiling: it never leaves the house.
+  const angle = Math.acos(1 - share)
+  leaf.position.addScaledVector(into, moves.high * Math.sin(angle))
+  leaf.quaternion.setFromAxisAngle(UP.clone().cross(into), angle)
+  leaf.visible = share < moves.until
 }
 
-/** The same for one that opens inwards, off the wall's outer face. `atStart`: its hinge is at its end nearer to the wall's start. */
+/** Hangs a leaf at a point of the wall's frame; gives back that frame, in which it is built as it is when shut. */
+function hang(site: Site, at: V3, moves: (at: V3) => Moves): { b: Builder; frame: Frame } {
+  const { frame } = site
+  const point = place(frame, ...at)
+  const b = new Builder()
+  site.leaf = { b, moves: moves(toThree(point)), at: point }
+  return { b, frame: { ...frame, origin: minus(frame.origin, point) } }
+}
+
+/** On a hinge that opens inwards, off the wall's outer face. `atStart`: it is at the end nearer to the wall's start. */
 const hangInwards = (site: Site, at: V3, atStart: boolean, open: number) =>
-  hang(site, at, site.outer * (atStart ? -1 : 1) * open, usuallyOpen(site.wall, site.opening))
+  hang(site, at, () => ({ kind: 'turns', by: site.outer * (atStart ? -1 : 1) * open }))
+
+const times = ([x, y, z]: V3, by: number): V3 => [x * by, y * by, z * by]
 
 /** An inset that leaves the lower edge where it is (doors have no frame at the floor). */
 const doorInset = (outline: P2[], by: number) =>
@@ -177,11 +211,13 @@ function glazing(site: Site): void {
     const { b, frame: sashFrame } =
       door && panes === 1
         ? hangInwards(site, [rightwards === 1 ? x0 : x1, low, -back], rightwards === 1, 1.4)
-        : door && opening.open && last
-          ? {
-              ...site,
-              frame: { ...frame, origin: place(frame, -pane * usuallyOpen(wall, opening), 0, -(back - front) - 0.02) },
-            }
+        : door && last
+          ? hang(site, [x0, low, -back], (at) => ({
+              kind: 'slides',
+              at,
+              along: toThree(times(frame.a, -pane)),
+              into: toThree(times(frame.c, front - back - 0.02)),
+            }))
           : site
     ring(b, sashFrame, sash, view, -front, -back + 0.012, paint)
     pane2d(b, sashFrame, view, -(front + back) / 2, b.noShadow(glass))
@@ -437,13 +473,13 @@ function innerDoor(site: Site): void {
   const swing = into * outer
   const along = hingeAtStart ? 1 : -1
   // It lies flush with the side of the wall it opens to.
-  const { b } = hang(site, [pivot, z0, swing === 1 ? 0 : -t], into * along * INNER_TURN, usuallyOpen(wall, opening))
+  const { b } = hang(site, [pivot, z0, swing === 1 ? 0 : -t], () => ({ kind: 'turns', by: into * along * INNER_TURN }))
   // From the hinge: a leads to the handle, c to where it opens.
   const leaf: Frame = {
     ...frame,
     origin: [0, 0, -z0],
-    a: frame.a.map((n) => n * along) as V3,
-    c: frame.c.map((n) => n * swing) as V3,
+    a: times(frame.a, along),
+    c: times(frame.c, swing),
   }
   const width = a1 - a0 - 0.008
   const slope = (x: number) => pivot + along * x
@@ -480,48 +516,42 @@ function doorCount({ floor }: FloorContext, roomId: string): number {
 }
 
 function garageDoor(site: Site): void {
-  const { b, context, wall, opening, outline, frame, metal } = site
+  const { context, wall, opening, outline, frame, metal } = site
   const { lib } = context
   const [front, back] = frameDepth(wall, opening)
   const paint = lib.get(opening.surface ?? '#e6e3db')
   const inner = doorInset(outline, 0.05)
   if (inner.length === 0) return
-  ring(b, frame, outline, inner, -front, -back, paint)
-  const [a0, low, a1, high] = bounds(inner)
-  if (opening.open) {
-    // Up under the ceiling, unless that is cut off.
-    if (frame.top === undefined || frame.top > high) {
-      const under: Frame = {
-        origin: place(frame, 0, high - 0.06, -back),
-        a: frame.a,
-        b: frame.c.map((n) => -n) as V3,
-        c: [0, 0, 1],
-      }
-      plate(b, under, rect(a0, 0, a1, (high - low) * 0.92), 0, 0.045, paint)
-    }
-    threshold(site)
-    ramp(site, a0, low, a1)
-    return
-  }
-  plate(b, frame, inner, -front - 0.045, -back + 0.01, lib.get('#8b8a86'))
-  const rows = Math.max(3, Math.round((high - low) / 0.5))
+  ring(site.b, frame, outline, inner, -front, -back, paint)
+  const [a0, low, a1, z1] = bounds(inner)
+  const high = z1 - low
+  // The handle stands out most: up under the ceiling nothing is above the upper edge.
+  const { b, frame: shut } = hang(site, [a0, z1, -front + 0.02], (at) => ({
+    kind: 'lifts',
+    at,
+    into: toThree(times(frame.c, -1)),
+    high,
+    until: frame.top === undefined || frame.top > z1 ? Infinity : (frame.top - low) / high,
+  }))
+  plate(b, shut, inner, -front - 0.045, -back + 0.01, lib.get('#8b8a86'))
+  const rows = Math.max(3, Math.round(high / 0.5))
   const columns = Math.max(2, Math.round((a1 - a0) / 0.62))
-  const [w, h] = [(a1 - a0) / columns, (high - low) / rows]
+  const [w, h] = [(a1 - a0) / columns, high / rows]
   for (let r = 0; r < rows; r++) {
     const z = low + r * h
     const c = -front - 0.022
-    plate(b, frame, clipAll(rect(a0, z + 0.006, a1, z + h - 0.006), edges(inner)), -front - 0.05, c, paint)
+    plate(b, shut, clipAll(rect(a0, z + 0.006, a1, z + h - 0.006), edges(inner)), -front - 0.05, c, paint)
     for (let k = 0; k < columns; k++) {
       const x = a0 + k * w
       const panel = clipAll(rect(x + 0.05, z + 0.07, x + w - 0.05, z + h - 0.07), edges(inner))
       if (panel.length === 0 || Math.abs(area(panel)) < 0.01) continue
-      plate(b, frame, panel, c, c + 0.01, paint)
+      plate(b, shut, panel, c, c + 0.01, paint)
     }
   }
   const middle = (a0 + a1) / 2
   plate(
     b,
-    frame,
+    shut,
     rect(middle - 0.09, low + h * 1.0 - 0.02, middle + 0.09, low + h * 1.0 + 0.02),
     -front - 0.022,
     -front + 0.02,

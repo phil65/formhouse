@@ -92,9 +92,7 @@ house, plain data crosses into the page, the page builds). So the check for a ca
 first host missed is there since (`leafOf`, `standFor`, a library without reflections, houses of a scenery built
 `apart`: see the README). Still open:
 
-- **What slides or lifts as an object of its own**: a glass door with several panes and a garage door. They are built
-  open or shut, also by the film, which slides the pane in 24 steps and fades the garage door from the one to the other.
-- **How far a door can turn before it meets something**: `leafOf` says how far it is when it is wide open, not that a
+- **How far a door can turn before it meets something**: `leafOf` opens it wide, whatever kind of door it is, also where a
   wardrobe stands behind it.
 
 And for a scenery on a stage, which is next there:

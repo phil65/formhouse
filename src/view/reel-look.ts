@@ -75,7 +75,7 @@ export function alike(a: THREE.Object3D, b: THREE.Object3D | undefined): boolean
   return a.children.every((child, i) => alike(child, b.children[i]))
 }
 
-/** One way a thing can look: a lamp that is on, a garage door that is up, a hedge in winter. */
+/** One way a thing can look: a lamp that is on, a chair in another color, a hedge in winter. */
 export class Look {
   readonly lights: { light: THREE.PointLight; strength: number }[] = []
   #meshes: { mesh: THREE.Mesh; solid: THREE.Material; casts: boolean; faint?: THREE.Material; shape?: THREE.Mesh }[] =
@@ -96,9 +96,9 @@ export class Look {
     })
   }
 
-  /** Turns the leaf of a door so far, from 0 to 1. */
+  /** Opens a door so far, from 0 to 1. */
   open(share: number): void {
-    if (this.#leaf) this.#leaf.object.rotation.y = this.#leaf.open * share
+    this.#leaf?.open(share)
   }
 
   show(opacity: number): void {

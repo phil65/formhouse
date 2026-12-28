@@ -703,7 +703,8 @@ export class Stage {
   /** Whether walls, floors or roofs are in the way of a ray. */
   hidden(ray: THREE.Raycaster): boolean {
     const walls = [...this.#structures.values()].filter((group) => group.visible)
-    return ray.intersectObjects(walls, true).length > 0
+    // A garage door that is up is not there where the floor is cut open.
+    return ray.intersectObjects(walls, true).some(({ object }) => object.parent?.visible)
   }
 
   dispose(): void {

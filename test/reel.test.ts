@@ -4,6 +4,7 @@ import { readFilm } from '../src/agent/films'
 import { MaterialLibrary } from '../src/build/materials'
 import { buildObject } from '../src/build/objects'
 import { buildStructure } from '../src/build/structure'
+import { find } from '../src/house/find'
 import { rehearse } from '../src/house/film'
 import type { Scene } from '../src/house/schema'
 import { Reel } from '../src/view/reel'
@@ -221,32 +222,42 @@ test('what fades is see-through only while it fades, and there are always as man
   expect(at(0)).toEqual(start)
 })
 
-test('a door swings on its hinge, without a step and without being built again', () => {
-  const { reel, drawn, look } = stage()
-  const before = look()
-  const film = reel([[{ focus: 'house', from: 'south' }, { seconds: 4 }]], {
-    things: [{ what: 'living-door', keys: [{ open: 0 }, { open: 1, seconds: 4 }] }],
-  })
-  const at = (time: number) => {
-    film.draw(time, FRAME)
-    const door: THREE.Object3D[] = []
-    drawn.at(-1)!.traverseVisible((node) => {
-      if (node.userData.leaf) door.push(node)
+for (const [what, id] of [
+  ['swings on its hinge', 'living-door'],
+  ['slides behind its other pane', 'living-window-south'],
+  ['goes up under the ceiling', 'garage-door'],
+] as const)
+  test(`a door ${what}, without a step and without being built again`, () => {
+    const of = testHouse('en')
+    const glass = find(of, 'living-window-south', 'opening')!.item
+    Object.assign(glass, { type: 'glassdoor', sill: 0, height: 2.1, panes: 2 })
+    const { reel, drawn, look } = stage(of)
+    const before = look()
+    const film = reel([[{ focus: 'house', from: 'south' }, { seconds: 4 }]], {
+      things: [{ what: id, keys: [{ open: 0 }, { open: 1, seconds: 4 }] }],
     })
-    const shapes = new Set<THREE.BufferGeometry>()
-    for (const one of door) one.traverse((node) => node instanceof THREE.Mesh && shapes.add(node.geometry))
-    return { turns: door.map(({ rotation }) => rotation.y), shapes }
-  }
-  const [start, soon, late] = [at(1.9), at(1.92), at(3.9)]
-  const moved = (a: number[], b: number[]) => a.flatMap((turn, i) => (turn === b[i] ? [] : [Math.abs(turn - b[i]!)]))
-  // Only this one door.
-  expect(moved(start.turns, soon.turns)).toHaveLength(1)
-  expect(moved(start.turns, soon.turns)[0]).toBeLessThan(0.05)
-  expect(moved(start.turns, late.turns)[0]).toBeGreaterThan(0.4)
-  expect(late.shapes).toEqual(start.shapes)
-  expect(look()).toBe(before)
-  film.dispose()
-}, 30_000)
+    const at = (time: number) => {
+      film.draw(time, FRAME)
+      const door: THREE.Object3D[] = []
+      drawn.at(-1)!.traverseVisible((node) => {
+        if (node.userData.leaf) door.push(node)
+      })
+      const shapes = new Set<THREE.BufferGeometry>()
+      for (const one of door) one.traverse((node) => node instanceof THREE.Mesh && shapes.add(node.geometry))
+      return { matrices: door.map(({ matrixWorld }) => matrixWorld.toArray()), shapes }
+    }
+    const [start, soon, late] = [at(1.9), at(1.92), at(3.9)]
+    const moved = (a: number[][], b: number[][]) =>
+      a.map((one, i) => Math.max(...one.map((value, k) => Math.abs(value - b[i]![k]!)))).filter(Boolean)
+    // Only this one door, and nothing beside it fades.
+    expect(late.matrices).toHaveLength(start.matrices.length)
+    expect(moved(start.matrices, soon.matrices)).toHaveLength(1)
+    expect(moved(start.matrices, soon.matrices)[0]).toBeLessThan(0.05)
+    expect(moved(start.matrices, late.matrices)[0]).toBeGreaterThan(0.3)
+    expect(late.shapes).toEqual(start.shapes)
+    expect(look()).toBe(before)
+    film.dispose()
+  }, 30_000)
 
 test('a chair called like the building goes without it', () => {
   const left = (id: string) => {

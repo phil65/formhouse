@@ -630,16 +630,19 @@ const materials = new MaterialLibrary(house, undefined, { reflections: false })
 const structure = buildStructure(house, 'outside', materials)
 const scene = new Scene().add(structure)
 
-// A door's leaf stands at its hinge: 0 is shut, `open` how far it turns when it is wide open.
+// Any door, from 0 (shut) to 1 (wide open): it turns on its hinge, slides behind its other pane or goes up under the ceiling.
 const door = leafOf(structure, 'front-door')
-const openDoor = (share: number) => door && (door.object.rotation.y = door.open * share)
-openDoor(0.5)
+door?.open(0.8)
 
 // Before the door, in front of a thing or in the middle of a room: a point of the plan, the floor and its height there.
 const guest = standFor(house, 'front-door', 1.2)
 if (guest) console.log(guest.position, guest.height, guest.facing)
 console.log(roomBox(house, 'room'), scene.children.length)
 ```
+
+`leafOf` finds the part of a door that moves: call it once and keep it, `open` is for every picture. Its `kind` is `turns`, `slides` or
+`lifts`, its `object` what is moved; windows and passages have none. A door that nobody opens stands as the house has it.
+`frontOf(rotation)` and `middleIn(outline)` are what `standFor` goes by. `formhouse/package.json` can be imported for its version.
 
 The camera is the stage's, too, but formhouse knows what stands in its way. `checkWay` takes where it was at which second, and
 what was open or away meanwhile: plain data, so a page can send it to where the agent is told.
@@ -668,10 +671,8 @@ assert.deepEqual(checkWay(house, samples, { doors }), [])
 A sample every 0.05 seconds is best, and more than 0.1 makes jerks of what is none. `cut: true` on a sample says that a new shot
 begins with it. Of a camera in three.js, with the house where it was built, `at` is `[x, -z, y]` of its position, and with
 `d = camera.getWorldDirection(new Vector3())` its `yaw` is `Math.atan2(d.x, -d.z)` and its `pitch` `Math.atan2(d.y, Math.hypot(d.x, d.z))`.
-The remarks are those of `checkFilm` that need no film, and `door`: a door less than a quarter open.
-
-`leafOf` finds hinged doors, a glass door with one pane among them; those that slide and garage doors are built as the house has them.
-`frontOf(rotation)` and `middleIn(outline)` are what `standFor` goes by. `formhouse/package.json` can be imported for its version.
+The remarks are those of `checkFilm` that need no film, and `door`: a door less than a quarter open, or a garage door that
+hangs lower than the camera.
 
 ## Other languages
 

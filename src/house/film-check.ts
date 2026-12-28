@@ -106,6 +106,14 @@ const inFilm = ({ changing, number, shifted, onWay }: Rehearsal): Moments => ({
   open: () => undefined,
 })
 
+interface Hit {
+  wall: Wall
+  at: P3
+  /** What it goes through there, and how high in it: 0 is its lower edge, 1 the upper one. */
+  opening?: Opening
+  level?: number
+}
+
 /** What can be in the way of a camera or a look, at any second. */
 function solids(house: House, { gone, carried, opens }: Moments) {
   const elevations = house.floors.map((floor) => floorElevation(house, floor.id))
@@ -127,7 +135,7 @@ function solids(house: House, { gone, carried, opens }: Moments) {
   const wells = house.floors.map((_, i) => stairOpenings(house, i))
 
   /** The wall between two points, or beside the way (`near`), and the opening it goes through. */
-  function wallsHit(a: P3, b: P3, time: number, near: number): { wall: Wall; opening?: Opening; at: P3 }[] {
+  function wallsHit(a: P3, b: P3, time: number, near: number): Hit[] {
     return walls.flatMap(({ wall, along: [dx, dy], length, low, high, top }) => {
       const local = (p: P3): P2 => {
         const [px, py] = [p[0] - wall.from[0], p[1] - wall.from[1]]
@@ -151,7 +159,8 @@ function solids(house: House, { gone, carried, opens }: Moments) {
           at[2] > low + o.sill &&
           at[2] < low + o.sill + o.height - near / 2,
       )
-      return [{ wall, at, ...(opening && { opening }) }]
+      if (!opening) return [{ wall, at }]
+      return [{ wall, at, opening, level: (at[2] - low - opening.sill) / opening.height }]
     })
   }
 
@@ -320,13 +329,15 @@ export function followCamera(house: House, moments: Moments) {
       const time = from + i * tick
       const last = eyes[i - 1] ?? eye
       const remark = { shot: index, amount: 0, calm: 0, at: eye.at }
-      for (const { wall, opening } of wallsHit(last.at, eye.at, time, NEAR)) {
+      for (const { wall, opening, level = 0 } of wallsHit(last.at, eye.at, time, NEAR)) {
         if (!opening) tell({ ...remark, kind: 'wall', id: wall.id }, time)
         else if (opening.type === 'passage' || moments.gone(opening.id, time)) continue
         else if (!DOORS.includes(opening.type)) tell({ ...remark, kind: 'window', id: opening.id }, time)
         else {
           const open = moments.open(wall, opening, time)
-          if (open !== undefined && open < SHUT) tell({ ...remark, kind: 'door', id: opening.id, amount: open }, time)
+          // A garage door goes up: below it the way is free.
+          const enough = opening.type === 'garage' ? Math.max(SHUT, level) : SHUT
+          if (open !== undefined && open < enough) tell({ ...remark, kind: 'door', id: opening.id, amount: open }, time)
         }
       }
       const room = slabHit(last.at, eye.at, time)
