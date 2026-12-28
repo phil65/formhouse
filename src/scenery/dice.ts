@@ -1,17 +1,10 @@
 /**
- * Chance without a stream of random numbers, in which one more throw would change all after it: every number comes from
- * who asks for it. And sizes that are the same in every engine: `Math.sin` and its like differ in the last digits, so
+ * The dice of a place, and sizes that are the same in every engine: `Math.sin` and its like differ in the last digits, so
  * what comes from them is rounded before anything is decided by it.
  */
+import { chance } from '../sandbox/dice.js'
 
-/** From 0 to 1 (not included), always the same for the same words. */
-export function chance(...who: (string | number)[]): number {
-  let s = 2166136261
-  for (const letter of who.join('|')) s = Math.imul(s ^ letter.codePointAt(0)!, 16777619)
-  s = Math.imul(s ^ (s >>> 15), 0x2c1b3c6d)
-  s = Math.imul(s ^ (s >>> 12), 0x297a2d39)
-  return ((s ^ (s >>> 15)) >>> 0) / 4294967296
-}
+export { chance }
 
 export const within = ([low, high]: readonly [number, number], ...who: (string | number)[]): number =>
   mm(low + (high - low) * chance(...who))

@@ -15,7 +15,7 @@ import { chance } from '../src/scenery/dice.js'
 import { FACHWERK } from '../src/scenery/fachwerk/index.js'
 import { nearestOn } from '../src/scenery/ground.js'
 import { layoutOf } from '../src/scenery/layout.js'
-import { valuesOf } from '../src/scenery/options.js'
+import { valuesOf } from '../src/sandbox/options.js'
 import { grow as growRules, type Rule, type Thing } from '../src/scenery/rules.js'
 import type { Box } from '../src/scenery/schema.js'
 

@@ -1,5 +1,5 @@
 /** Half-timbered houses: how large they are, their colors, and the rules by which they get doors, windows and beams. */
-import type { OptionsOf } from '../options.js'
+import type { OptionsOf } from '../../sandbox/options.js'
 import type { Rule } from '../rules.js'
 
 type Range = readonly [number, number]

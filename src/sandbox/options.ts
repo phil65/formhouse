@@ -1,8 +1,10 @@
-/** The options of a style: what it may declare, and what a scenery may set. A host makes a slider, a list or a switch of each. */
+/**
+ * The options of a program: what it may declare as `export const options`, and what may be set. A host makes a slider, a
+ * list or a switch of each.
+ */
 import { closest } from '../house/find.js'
-import type { Fault } from '../house/problem.js'
 import { boolean, integer, isRecord, number, test, type Test } from '../house/shapes.js'
-import { got, joined } from './reasons.js'
+import { got, joined } from './words.js'
 
 interface About {
   title?: string
@@ -10,7 +12,7 @@ interface About {
   description?: string
 }
 /** One thing that can be set, as a small part of JSON Schema. It always has a default. */
-export type StyleOption = About &
+export type Option = About &
   (
     | {
         type: 'number' | 'integer'
@@ -25,30 +27,30 @@ export type StyleOption = About &
     | { type: 'string'; format: 'color'; default: string }
     | { type: 'boolean'; default: boolean }
   )
-/** What a style has to set, by name: its `export const options`. */
-export type StyleOptions = Readonly<Record<string, StyleOption>>
+/** What a program has to set, by name. */
+export type Options = Readonly<Record<string, Option>>
 export type OptionValues = Record<string, number | string | boolean>
 
-/** What the third argument of a style is, with its options written `as const`: `OptionsOf<typeof options>`. */
-export type OptionsOf<Options extends StyleOptions> = {
-  [Name in keyof Options]: Options[Name] extends { type: 'boolean' }
+/** What the third argument of a program is, with its options written `as const`: `OptionsOf<typeof options>`. */
+export type OptionsOf<Own extends Options> = {
+  [Name in keyof Own]: Own[Name] extends { type: 'boolean' }
     ? boolean
-    : Options[Name] extends { type: 'string' }
-      ? Options[Name] extends { enum: readonly (infer Value)[] }
+    : Own[Name] extends { type: 'string' }
+      ? Own[Name] extends { enum: readonly (infer Value)[] }
         ? Value
         : string
       : number
 }
 
-/** The options of a style as a JSON Schema. */
+/** The options of a program as a JSON Schema. */
 export interface OptionsSchema {
   type: 'object'
-  properties: Record<string, StyleOption>
+  properties: Record<string, Option>
   additionalProperties: false
 }
-export const schemaOf = (options: StyleOptions): OptionsSchema => ({
+export const schemaOf = (options: Options): OptionsSchema => ({
   type: 'object',
-  properties: structuredClone(options) as Record<string, StyleOption>,
+  properties: structuredClone(options) as Record<string, Option>,
   additionalProperties: false,
 })
 
@@ -81,14 +83,14 @@ const MEANT: Record<string, string> = {
 }
 
 /** Dividing leaves noise in the last digits, the more the larger the result is. */
-const isMultiple = (n: number, of: number) => {
+export const isMultiple = (n: number, of: number) => {
   const times = Math.abs(n / of)
   return Math.abs(times - Math.round(times)) <= 1e-12 * Math.max(1, times)
 }
 const isColor = (v: unknown) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)
 
 /** What a value of an option must be. */
-function mustOf(option: StyleOption): Test {
+function mustOf(option: Option): Test {
   if (option.type === 'boolean') return boolean
   if (option.type === 'string') {
     if ('format' in option) return test({}, (v) => (isColor(v) ? undefined : 'a color as #rrggbb, like #c8a27a'))
@@ -146,8 +148,8 @@ function wrongOption(option: unknown): string | undefined {
   }
   const wrong = type === 'string' ? wrongTexts(option) : type === 'boolean' ? undefined : wrongNumbers(option)
   if (wrong) return wrong
-  const must = mustOf(option as unknown as StyleOption)(option.default)
-  if (must) return `default must be ${must}, got ${got(option.default)}: it is what a scenery gets that says nothing`
+  const must = mustOf(option as unknown as Option)(option.default)
+  if (must) return `default must be ${must}, got ${got(option.default)}: it is what counts where nobody says anything`
   const about = ['title', 'description'].find((name) => {
     const text = option[name]
     return text !== undefined && (typeof text !== 'string' || !text.trim() || text.length > LONGEST.about)
@@ -155,8 +157,8 @@ function wrongOption(option: unknown): string | undefined {
   return about && `${about} must be a text of up to ${LONGEST.about} letters`
 }
 
-/** What a style exports as `options`, or what is wrong with it: of one option by its name, or of all. */
-export function optionsIn(value: unknown): { options: StyleOptions; wrong: { message: string; name?: string }[] } {
+/** What a program exports as `options`, or what is wrong with it: of one option by its name, or of all. */
+export function optionsIn(value: unknown): { options: Options; wrong: { message: string; name?: string }[] } {
   const none = (message: string) => ({ options: {}, wrong: [{ message }] })
   if (value === undefined) return { options: {}, wrong: [] }
   if (!isRecord(value)) return none(`options must be like { floors: ${LIKE} }, got ${got(value)}`)
@@ -172,32 +174,30 @@ export function optionsIn(value: unknown): { options: StyleOptions; wrong: { mes
       : `an option's name must be a word like floors or roofColor, of up to ${LONGEST.name} letters`
     return message ? [{ message: `option ${got(name)}: ${message}`, name }] : []
   })
-  return { options: wrong.length ? {} : (value as StyleOptions), wrong }
+  return { options: wrong.length ? {} : (value as Options), wrong }
 }
 
-/** What is wrong with the options a scenery sets, for a style that has these. */
-export function optionFaults(style: string, options: StyleOptions, set: Readonly<Record<string, unknown>>): Fault[] {
+/** What is wrong with what is set for a program that has these, each to be said behind what the program is called. */
+export function optionFaults(options: Options, set: object): { key: string; message: string }[] {
   const names = Object.keys(options)
-  return Object.entries(set).flatMap(([key, value]): Fault[] => {
+  return Object.entries(set).flatMap(([key, value]) => {
     if (value === undefined) return []
-    const fault = (message: string) => [{ message: `options: ${message}`, item: set, key }]
+    const fault = (message: string) => [{ key, message }]
     if (!Object.hasOwn(options, key)) {
       const [like] = key.length <= LONGEST.name ? closest(key, names, 1) : []
-      const none = `the style "${style}" has no option ${got(key)}`
+      const none = `has no option ${got(key)}`
       if (like) return fault(`${none}; did you mean "${like}"?`)
       return fault(`${none}: leave it out${names.length ? `. It has ${names.join(', ')}` : ', it has none at all'}`)
     }
     const option = options[key]!
     const must = mustOf(option)(value)
     if (!must) return []
-    return fault(
-      `${key} must be ${must} in the style "${style}", got ${got(value)}; without it, it is ${got(option.default)}`,
-    )
+    return fault(`takes ${must} for ${key}, got ${got(value)}; without it, it is ${got(option.default)}`)
   })
 }
 
-/** Every option of a style, as the scenery sets it or else its default. */
-export const valuesOf = (options: StyleOptions, set: OptionValues = {}): OptionValues =>
+/** Every option of a program, as it is set or else its default. */
+export const valuesOf = (options: Options, set: OptionValues = {}): OptionValues =>
   Object.fromEntries(
     // What every object has, such as "constructor", is not set.
     Object.entries(options).map(([name, option]) => [

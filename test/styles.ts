@@ -34,12 +34,12 @@ export async function styleFiles(folder: string): Promise<Record<string, string>
     text: () => import('./${name}.js'),
   },\n`)
   }
-  files['index.ts'] = `${HEAD}import type { StyleOptions } from '../options.js'
+  files['index.ts'] = `${HEAD}import type { Options } from '../../sandbox/options.js'
 import type { StyleRoom } from '../style.js'
 
 interface Shipped {
   room: StyleRoom
-  options: StyleOptions
+  options: Options
   text: () => Promise<{ default: string }>
 }
 

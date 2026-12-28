@@ -1,6 +1,6 @@
 /** The fields of a scenery and what may be in them: one table for the checks and for the JSON Schema. */
 import { integer, isRecord, type JsonSchema, number, test, type Test } from '../house/shapes.js'
-import { MOST_OPTIONS } from './options.js'
+import { MOST_OPTIONS } from '../sandbox/options.js'
 import { USUAL } from './schema.js'
 import { SHIPPED } from './styles/index.js'
 import { MOST_WAYS } from './ways.js'

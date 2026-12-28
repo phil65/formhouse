@@ -3,7 +3,7 @@
  * in, or a file somebody writes, with these types for it.
  */
 import type { House } from '../house/schema.js'
-import type { OptionValues, StyleOptions } from './options.js'
+import type { Options, OptionValues } from '../sandbox/options.js'
 
 /** What lies beside a plot. */
 export type Edge = 'street' | 'square' | 'neighbour' | 'open'
@@ -26,16 +26,6 @@ export interface StylePlot {
   slope: { front: number; right: number; back: number; left: number }
 }
 
-/** Chance by name: the same name on the same plot is always the same number, so each decision needs one of its own. */
-export interface Dice {
-  between(name: string, from: number, to: number): number
-  /** Both included. */
-  whole(name: string, from: number, to: number): number
-  pick<T>(name: string, list: readonly T[]): T
-  /** True for this share of all plots, from 0 to 1. */
-  chance(name: string, share: number): boolean
-}
-
 /** How large the plots of a style are, in metres. Around the square all are as wide as the narrowest, or some 10.6. */
 export interface StyleRoom {
   wide: readonly [number, number]
@@ -53,7 +43,7 @@ export const ROOM: Room = { wide: [11, 16], deep: 18, setback: [0.6, 2.4] }
 /** One that is built in. */
 export interface Style {
   room: Room
-  options: StyleOptions
+  options: Options
   /**
    * One house with its front in the south, no larger than the room. It knows of no other house, and the same facts, the
    * same seed and the same options always give the same one. `set` has every option.

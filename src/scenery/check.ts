@@ -2,6 +2,8 @@
 import { closest } from '../house/find.js'
 import { type Fault, type Problem, problemsIn, unshared } from '../house/problem.js'
 import { isRecord, test, type Test } from '../house/shapes.js'
+import { MOST_OPTIONS, optionFaults, type Options } from '../sandbox/options.js'
+import { got, joined } from '../sandbox/words.js'
 import { FACHWERK } from './fachwerk/index.js'
 import {
   GROUND,
@@ -15,8 +17,6 @@ import {
   WISH,
 } from './fields.js'
 import { type Layout, layoutOf } from './layout.js'
-import { MOST_OPTIONS, optionFaults, type StyleOptions } from './options.js'
-import { got, joined } from './reasons.js'
 import { type Scenery, USUAL } from './schema.js'
 import { ROOM, type Room } from './style.js'
 import { SHIPPED } from './styles/index.js'
@@ -148,7 +148,7 @@ function wishFaults({ plots: wishes = {}, village }: Scenery, { plots, used }: L
 }
 
 /** What a place has to know of its style. */
-export type Terms = { room: Room; options: StyleOptions }
+export type Terms = { room: Room; options: Options }
 
 /** Of a style that is always there. */
 export const termsOf = (style: string): Terms | undefined =>
@@ -168,7 +168,11 @@ export function shapeOf(given: unknown, styles: readonly string[]): { problems: 
 /** Where the houses of such a style are, or why there are none. */
 export function placeOf(scenery: Scenery, { room, options }: Terms): { problems: Problem[]; layout?: Layout } {
   const layout = layoutOf(scenery, room)
-  const faults = [...optionFaults(scenery.style, options, scenery.options ?? {}), ...roomFaults(scenery, layout)]
+  const { style, options: set = {} } = scenery
+  const wrong = optionFaults(options, set).map(({ key, message }): Fault => {
+    return { message: `options: the style "${style}" ${message}`, item: set, key }
+  })
+  const faults = [...wrong, ...roomFaults(scenery, layout)]
   if (faults.length) return { problems: problemsIn(scenery, faults, 'error') }
   return { problems: problemsIn(scenery, wishFaults(scenery, layout), 'warning'), layout }
 }

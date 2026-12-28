@@ -69,24 +69,21 @@ describe('what a scenery sets', () => {
     ],
     [
       { floors: 7 },
-      'options: floors must be a whole number from 1 to 4 in the style "boxes", got 7; without it, it is 2',
+      'options: the style "boxes" takes a whole number from 1 to 4 for floors, got 7; without it, it is 2',
     ],
     [
       { overhang: 0.25 },
-      'options: overhang must be a number from 0 to 1.2 in steps of 0.1 in the style "boxes", got 0.25; without it, it is 0.3',
+      'options: the style "boxes" takes a number from 0 to 1.2 in steps of 0.1 for overhang, got 0.25; without it, it is 0.3',
     ],
     [
       { walls: 'red' },
-      'options: walls must be "brick" or "plaster" in the style "boxes", got "red"; without it, it is "brick"',
+      'options: the style "boxes" takes "brick" or "plaster" for walls, got "red"; without it, it is "brick"',
     ],
     [
       { door: 'red' },
-      'options: door must be a color as #rrggbb, like #c8a27a in the style "boxes", got "red"; without it, it is "#7a4a2a"',
+      'options: the style "boxes" takes a color as #rrggbb, like #c8a27a for door, got "red"; without it, it is "#7a4a2a"',
     ],
-    [
-      { garden: 'yes' },
-      'options: garden must be true or false in the style "boxes", got "yes"; without it, it is true',
-    ],
+    [{ garden: 'yes' }, 'options: the style "boxes" takes true or false for garden, got "yes"; without it, it is true'],
   ])('is told when it is wrong: %p', async (options, message) => {
     const { grown, problems } = await grow(options as Scenery['options'])
     expect(grown).toBeUndefined()
@@ -163,7 +160,7 @@ describe('what a scenery sets', () => {
     // What is left from another style.
     expect(said({ ...PLACE, style: 'coast', options: { pitch: 50, walls: 'white', shutters: 'pink' } })).toEqual([
       'options: the style "coast" has no option "pitch": leave it out. It has walls, roofs, shutters, pergolas',
-      'options: shutters must be "mixed", "blue", "green" or "brown" in the style "coast", got "pink"; without it, it is "mixed"',
+      'options: the style "coast" takes "mixed", "blue", "green" or "brown" for shutters, got "pink"; without it, it is "mixed"',
     ])
   })
 })

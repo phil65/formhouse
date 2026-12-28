@@ -1,10 +1,10 @@
 /** Written by `bun scripts/styles.ts` from styles/. */
-import type { StyleOptions } from '../options.js'
+import type { Options } from '../../sandbox/options.js'
 import type { StyleRoom } from '../style.js'
 
 interface Shipped {
   room: StyleRoom
-  options: StyleOptions
+  options: Options
   text: () => Promise<{ default: string }>
 }
 

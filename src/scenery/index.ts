@@ -13,7 +13,8 @@ export {
   styleOptions,
   styleText,
 } from './grow.js'
-export type { OptionsOf, OptionsSchema, StyleOption, StyleOptions } from './options.js'
+export type { Dice } from '../sandbox/dice.js'
+export type { Option as StyleOption, Options as StyleOptions, OptionsOf, OptionsSchema } from '../sandbox/options.js'
 export { type StyleProblem, styleLines } from './reasons.js'
 export type { Ground, Grown, GrownHouse, Plot, Scenery, Tree, Way } from './schema.js'
-export type { Dice, Edge, StylePlot, StyleRoom } from './style.js'
+export type { Edge, StylePlot, StyleRoom } from './style.js'

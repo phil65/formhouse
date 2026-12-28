@@ -4,12 +4,12 @@ import { isRecord } from '../house/shapes.js'
 import type { House } from '../house/schema.js'
 import { Kept } from '../kept.js'
 import { CodeError, type Signal } from '../sandbox/code.js'
+import { chance } from '../sandbox/dice.js'
 import { type Generator, generatorOf } from '../sandbox/generator.js'
+import { type Options, optionsIn, type OptionValues } from '../sandbox/options.js'
 import type { Turns } from '../steps.js'
-import { chance } from './dice.js'
 import { misfit } from './fit.js'
 import { plainHouse } from './plain.js'
-import { optionsIn, type OptionValues, type StyleOptions } from './options.js'
 import { StyleError, type StyleProblem } from './reasons.js'
 import { ROOM, type Room, type StylePlot } from './style.js'
 
@@ -110,7 +110,7 @@ export class Program {
   private constructor(
     private readonly generator: Generator,
     readonly room: Room,
-    readonly options: StyleOptions,
+    readonly options: Options,
   ) {}
 
   /** Throws a `StyleError` when it can't run. */
