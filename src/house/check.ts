@@ -7,22 +7,24 @@ import { type Fault, type Problem, problemsIn, unshared } from './problem.js'
 import type { House } from './schema.js'
 import { hoursOf, timeOf } from './sun.js'
 import { MATERIAL_NAMES } from './surface.js'
-import { houseFaults, recipeFaults, surfaceFaults } from './validate.js'
+import { houseFaults, recipeFaults, sizeFaults, surfaceFaults } from './validate.js'
 
 export interface CheckOptions {
   /** The materials there are besides the house's own; default those of `formhouse/three`. */
   materials?: Iterable<string>
   /** What is in the files the house names (`readFiles`); without it they are not looked at. */
   files?: Files
+  /** Also whether things stand well, block doors or are in each other: what takes longest. Default true. */
+  placement?: boolean
 }
 
 /**
  * What is wrong with a house and where: its errors, or the warnings of one without any. The texts are those of
- * `validateHouse`, `placementWarnings`, `surfaceWarnings` and `fileProblems`.
+ * `validateHouse`, `placementWarnings`, `surfaceWarnings` and `fileProblems`, and one about pieces out of shape.
  */
 export function checkHouse(
   given: unknown,
-  { materials = Object.keys(MATERIAL_NAMES), files }: CheckOptions = {},
+  { materials = Object.keys(MATERIAL_NAMES), files, placement = true }: CheckOptions = {},
 ): Problem[] {
   const value = unshared(given)
   const errors = houseFaults(value)
@@ -30,11 +32,12 @@ export function checkHouse(
   const house = value as House
   const ids = entries(house).map(({ id }) => id)
   const warnings = [
-    ...placementFaults(house, ids),
+    ...(placement ? placementFaults(house, ids) : []),
     ...surfaceFaults(house, materials),
     ...lightFaults(house),
     ...patternFaults(house),
     ...recipeFaults(house),
+    ...sizeFaults(house),
     ...(files ? fileFaults(house, files) : []),
   ]
   return problemsIn(house, warnings, 'warning')

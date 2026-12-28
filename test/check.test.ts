@@ -162,3 +162,27 @@ test('the time of day has to go with the hour of the sun', () => {
   expect(light({ time: 'evening', sun: { month: 10, hour: 18.5 } })).toEqual([])
   expect(light({ time: 'evening' })).toEqual([])
 })
+
+test('a size that presses the parts of a piece flat is a warning, one that fits them is none', () => {
+  const beams = [
+    { shape: 'box', size: [0.2, 0.1, 3], at: [-2, 0, 0], surface: 'wood' },
+    { shape: 'box', size: [4, 0.1, 0.2], at: [0, 0, 1.4], surface: 'wood' },
+  ]
+  const said = (size?: number[], parts: object[] = beams) => {
+    const house = testHouse('en') as any
+    house.objects = [{ id: 'frame', type: 'custom', position: [40, 40], rotation: 0, parts, ...(size && { size }) }]
+    return checkHouse(house, { placement: false })
+  }
+  expect(said()).toEqual([])
+  expect(said([4.2, 0.1, 3])).toEqual([])
+  expect(said([8.4, 0.3, 6])).toEqual([])
+  const message =
+    'frame: size [0.1, 0.1, 0.1] presses its parts out of shape, together they are [4.2, 0.1, 3]: leave size out, or make all three sides larger or smaller by about the same'
+  // Half as wide as high: nothing anybody would notice.
+  expect(said([2.1, 0.1, 3])).toEqual([])
+  expect(said([0.1, 0.1, 0.1])).toEqual([
+    { message, severity: 'warning', kind: 'piece', id: 'frame', path: ['objects', 0, 'size'], field: 'size' },
+  ])
+  // A thin board may be as thick as one likes.
+  expect(said([1, 0.12, 1], [{ shape: 'box', size: [1, 0.01, 1], surface: 'wood' }])).toEqual([])
+})

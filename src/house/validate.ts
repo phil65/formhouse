@@ -1,5 +1,5 @@
 import { storeyAbove } from './building.js'
-import { CATALOG } from './catalog.js'
+import { CATALOG, objectSize } from './catalog.js'
 import { isPattern, patternProblem } from './pattern.js'
 import { closest, entries } from './find.js'
 import { canMirror } from './stairs.js'
@@ -370,6 +370,27 @@ export function recipeFaults(house: House): Fault[] {
     }
   }
   return out
+}
+
+/** From here on a piece is no longer what its parts make: one side is so many times as much smaller or larger as another. */
+const DISTORTED = 5
+
+/** Pieces whose `size` presses their parts flat: it is that of all of them together, and most need none. */
+export function sizeFaults(house: House): Fault[] {
+  return house.objects.flatMap((object): Fault[] => {
+    const { id, type, size, parts } = object
+    if (type !== 'custom' || !size || !parts?.length) return []
+    const natural = objectSize({ type, parts })
+    const by = size.map((side, i) => side / natural[i]!)
+    const thin = (i: number) => Math.max(size[i]!, natural[i]!) <= 0.3
+    const wide = Math.max(1, ...by.filter((_, i) => !thin(i)))
+    // A thin sheet may become a thick one: nobody sees that.
+    const seen = by.map((n, i) => (thin(i) ? Math.min(n, wide) : n))
+    if (Math.max(...seen) < DISTORTED * Math.min(...seen)) return []
+    const [is, own] = [size, natural].map((one) => `[${one.map(round).join(', ')}]`)
+    const message = `${id}: size ${is} presses its parts out of shape, together they are ${own}: leave size out, or make all three sides larger or smaller by about the same`
+    return [{ message, item: object, key: 'size', kind: 'piece', id }]
+  })
 }
 
 export function openingsOverlap(a: Opening, b: Opening): boolean {
