@@ -94,9 +94,22 @@ first host missed is there since (`leafOf`, `standFor`, a library without reflec
 
 - **How far a door can turn before it meets something**: `leafOf` opens it wide, whatever kind of door it is, also where a
   wardrobe stands behind it.
+- **A way for somebody from one place to another**: a figure on a stage walks straight through walls. Most of what it takes
+  is here: `step` (`src/house/walk.ts`) takes one step with walls, doors and the height on stairs, as the view's walk does, and
+  `Ways` (`src/house/ways.ts`) knows what is free in a room around its furniture. Missing is the way itself: the rooms joined by
+  their doors and stairs, then through each room around what stands in it, as points with their height and storey that a host's
+  walker follows. A host needs the storey with it: its ground knows only the floor one enters.
+- **The check for a way through a place**: `checkWay` knows one house. A camera in a village needs the houses where they stand
+  and the ground; houses built `apart` are the ones it may go into.
+- **Words for a camera that is no film's**: `remarkText` tells a wall with "a key on either side of it" and "fade it out
+  before". A host with shots of its own has to say it in its words, or these texts take the host's.
+- **What moves besides doors**: a host says what is away by ids and seconds (`away`). A roof that is lifted only a little, or a
+  wall that is moved aside, is all or nothing there.
 
 And for a scenery on a stage, which is next there:
 
+- **Evening and winter in a place**: a single house has `time` and `season`, so its windows glow and its roof has snow. A
+  scenery has snow as a kind of ground only, and no evening: a stage can't light the windows of a village.
 - **A place that stays the same over releases**: `freezeScenery` writes whole houses into the scenery, some 15,000
   characters each, more than a host lets a file that is read while one types have. Open: the grown place as a file of
   its own that is not grown again.

@@ -95,3 +95,6 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
 ## Releases
 
 The version is in `package.json`. A pushed tag `vX.Y.Z` publishes to npm through Trusted Publishing.
+Before a release that changes what a page builds or moves (`src/build`), try it in a host: `bun run build`, `bun pm pack`,
+install the file in a worktree of contexter and render one sheet of a stage with a house on it. The tests here build a house
+by itself; a host moves and regroups its parts, and 0.17.0's sliding and garage doors left the wall there until that was tried.
