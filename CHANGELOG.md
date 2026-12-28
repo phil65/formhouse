@@ -4,6 +4,13 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- **A scenery that changes is there again at once, and the page never stands still.** `new SceneryBuilder(materials)` builds one
+  version of a place after the other: `await builder.build(grown, { signal })` only builds houses that are new and puts the others
+  where they stand now, stops between its short steps for whatever the page has to do, and comes back with the textures painted.
+  The place before stays as it is until you dispose of it. What is drawn is exactly what `buildScenery` makes.
+- `growScenery` takes a `memory` (`new SceneryMemory()`): a style that is a program then only runs for plots whose facts, seed or
+  options are new. With or without it, growing lets the page have its turn between two houses, and `signal` stops `fachwerk`, too.
+
 ## [0.8.1] - 2026-12-28
 
 - Fixed: looking at a cellar shows the cellar only. Before, everything that stands in the garden (trees, a pool, hedges)

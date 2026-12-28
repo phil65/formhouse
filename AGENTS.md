@@ -41,6 +41,8 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
   that is a program goes through `program.ts`, which is only loaded then; `fit.ts` says whether a house fits its plot. Those that
   come along are in `styles/` at the top; `src/scenery/styles/` is written from them by `bun scripts/styles.ts`.
   Chance and sizes come from `dice.ts`. `src/build/scenery/` draws the result. The design: `docs/scenery.md`.
+- `src/steps.ts` is long work in short steps, at once or with breaks for the page and a signal that stops it; `src/kept.ts` what
+  was made for one version of a place and serves the next. Both are for growing and building a scenery again after a change.
 - `src/view/`: `stage.ts` has the scene and takes pictures, `cameras.ts` the ways of looking (its walk: `walk.ts`, the way
   down into it: `descent.ts`), `house-view.ts` is the slim viewer on both. Other viewers build on the same two: buttons, texts
   and whatever edits a house stay there. `projector.ts` shows films in the place of a stage, `reel*.ts` draw them.
@@ -68,6 +70,8 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
   card builds programs halfway. `Stage.onDiscard` says when the copies have to go.
 - Errors and warnings are read by agents: say what is wrong and what to write instead. They are `Fault`s: also hand in the
   thing and the field, `checkHouse` makes a path of it.
+- A scenery that is built or grown again is exactly what it would be from scratch (`test/rebuild.test.ts`). So the key of what is
+  kept has everything it was made from, and only who called for it holds it: no cache of a module.
 - A scenery gives the same place in Node, Bun and every browser: no `Math.random`, no `Math.hypot` or `**` with fractions, and what comes from
   sines, tangents and the like is rounded before anything is decided by it (`dice.ts`). It may change from release to release.
 - The prompts have a limit: Codex cuts longer ones (`test/tools.test.ts`). Ideas for later, also for a shorter prompt:

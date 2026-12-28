@@ -278,6 +278,32 @@ A warning, since another seed moves plots: `plots "church-way-r15": no house get
 - **Light, sky, haze, time and season are the host's.** Shells know only a day in summer.
 - The ground goes on for 280 m beyond the edge of the place, for the haze to end it.
 
+## Building it again
+
+An editor shows a new version after each change, and mostly one house of 24 is another one, or none. Two objects of the host have
+what the next version needs again:
+
+- **`SceneryMemory`** for `growScenery(scenery, { memory })`: the style as it was read, and its houses, as text. A house is made again
+  only when the text of the style, what is set, what the plot hears or its seed is new. What was wrong with a kept house is said
+  again. This is sound because each house has a run of its own: nothing a program leaves behind, in a variable of the file or in a
+  prototype, is there in the next run. A house that took more than its 3 s isn't kept. `fachwerk` needs a millisecond for a house
+  and is always made anew.
+- **`SceneryBuilder`** in the place of `buildScenery`: the shapes of each house in its own coordinates, by its data. Where it stands
+  isn't part of that, so a house that is only moved is there already. The ground stays as well while the hills, ways and plots do.
+
+Both hold what the latest place has and what the last different one had, so that going back costs nothing; what a stopped build had
+made is there for the next one. The rest goes. The builder has at most 256 MB (`most`), and `held` says how many bytes it has: 24
+houses of `timber`, `coast` or `harbour` are 70 to 110 MB, as much as the place itself, of `fachwerk` 8 MB. The memory has some 25 kB
+a house.
+
+**A place is the same with and without them**, to the last bit. `buildScenery` goes the same way, only with nothing kept.
+
+Growing and building work in steps of some milliseconds, with a break after 8 ms in which the page can draw and hear its user. An
+`AbortSignal` stops them there, and they reject. `build` also paints the textures, step by step: nobody has to call
+`finishPainting()`. A place it gives back is complete and belongs to the host, who then takes the one before away and disposes of it.
+What stays in one piece: reading a new text of a style (0.1 s), one run of it for one house (10 to 20 ms), and three.js bringing the
+new place to the graphics card with the first picture.
+
 ## Measured
 
 40 houses, two ways, 120 trees, hills of 4 m; Ryzen 7 7840U, **with other work on it** (load 7 to 10), so times are for comparing.

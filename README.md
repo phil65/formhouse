@@ -425,6 +425,32 @@ const scene = new Scene().add(group, new DirectionalLight(), new HemisphereLight
 console.log(scene.children.length, plotAt(village, [20, -8])?.id, dispose)
 ```
 
+An editor builds the place again after each change. A `SceneryBuilder` and a `SceneryMemory` keep the houses that stay the same, and
+work in short steps, so the page doesn't stand still:
+
+```ts
+import { Scene } from 'three'
+import { growScenery, SceneryMemory } from 'formhouse/scenery'
+import { type BuiltScenery, MaterialLibrary, SceneryBuilder } from 'formhouse/three'
+
+const scene = new Scene()
+const memory = new SceneryMemory()
+const builder = new SceneryBuilder(new MaterialLibrary())
+let shown: BuiltScenery | undefined
+
+/** `signal` stops it when the next change comes: it rejects, and the place before is still there. */
+async function show(scenery: object, signal: AbortSignal) {
+  const { grown } = await growScenery(scenery, { memory, signal })
+  if (!grown) return
+  const next = await builder.build(grown, { signal })
+  if (shown) scene.remove(shown.group)
+  shown?.dispose()
+  shown = next
+  scene.add(next.group)
+}
+await show({ style: 'timber', village: { houses: 24 } }, new AbortController().signal)
+```
+
 It is a trial: a later release may lay out the same file differently. [docs/scenery.md](docs/scenery.md) has the format and what may
 come.
 
