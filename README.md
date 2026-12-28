@@ -28,7 +28,7 @@ It needs Node 24 or newer: the programs of an agent don't run in an older one.
 | `formhouse/agent` | tools, prompts and guides for an agent | nothing |
 | `formhouse/three` | a house as three.js objects | `three` |
 | `formhouse/view` | a house on a page, and pictures of it | `three`, a browser |
-| `formhouse/scenery` | a village from a small file | nothing |
+| `formhouse/scenery` | a village from a small file, a house from a few lines | nothing |
 | `formhouse/piece`, `formhouse/room` | types for files of your own: a piece, a room | nothing |
 | `formhouse/example` | a small house to begin with | nothing |
 | `formhouse/de` | the texts in German | nothing |
@@ -526,6 +526,27 @@ const { grown: village } = await growScenery(scenery)
 const { grown: open } = await growInsides(scenery, village, { ids: ['square-1'] })
 assert.ok(houseOf(open, 'square-1').objects.some(({ id }) => id === 'living.sofa'))
 ```
+
+**One house by itself** comes from the same styles, in a few lines that stand where a house file has its floors and walls:
+
+```js
+import assert from 'node:assert/strict'
+import { checkHouse } from 'formhouse'
+import { growHouse } from 'formhouse/scenery'
+
+const lines = {
+  from: 'timber', // the style; another `seed` is another house
+  seed: 7,
+  wishes: { bedrooms: 4, baths: 2, kitchen: 'back' },
+  changes: { 'living.sofa': 'none', 'front-door': { surface: '#b3261e' } }, // by hand, laid over what was made
+}
+const { house: made, problems: remarks } = await growHouse(lines)
+assert.deepEqual(remarks, [])
+assert.ok(made.objects.some(({ id }) => id === 'kitchen.stove'))
+assert.ok(checkHouse(made).every(({ severity }) => severity === 'warning'))
+```
+
+`made` is a `House` as any other: written in the place of the lines it is frozen. A wish the house has no place for is told in `problems`. More in [docs/house.md](docs/house.md).
 
 An editor builds the place again after each change. A `SceneryBuilder` and a `SceneryMemory` keep the houses that stay the same, and
 work in short steps, so the page doesn't stand still:

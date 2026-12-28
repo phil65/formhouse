@@ -4,6 +4,15 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- **A house from a few lines**: `growHouse({ from: 'timber', seed: 7 }, { styleOf, read })` in `formhouse/scenery` gives a whole `House` with rooms, stairs, doors and
+  furniture, of a style that comes along or a `.style.ts`. A house file may have these lines in the place of floors and walls: `from`, `seed`, `options`, `look`, `wishes`,
+  `changes`, `name`, `plot`, `inside`. What is made is plain data: written in the place of the lines it is frozen. `checkStyledHouse`, `isStyledHouse` and
+  `STYLED_HOUSE_SCHEMA` are for such files, and `checkHouse` says what to do with one. See [docs/house.md](docs/house.md).
+- **Wishes for the rooms**: `wishes: { bedrooms: 4, baths: 2, rooms: ['study'], kitchen: 'back' }`, for a house by itself and in `changes` of a plot of a village
+  (`growInsides`). What a house has no place for is told, with what there is and why.
+- A house of a scenery with four rooms or more has a bath, and one with a very small room behind its front door lives in a larger one. Some insides are divided differently than before.
+- Who looks into a storey no longer sees dormers, gables and beams of the storeys above hanging in the air.
+
 ## [0.18.0] - 2026-12-28
 
 - **Houses of a scenery have an inside**: `growInsides(scenery, grown, { ids: ['square-3'], read })` in `formhouse/scenery` gives the same place with inner walls,

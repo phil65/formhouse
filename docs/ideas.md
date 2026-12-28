@@ -120,7 +120,8 @@ And for a scenery on a stage, which is next there:
 
 - **A hall with something in it**: a room `hall` with coats, a bench and a mirror; shelves for the storeroom, chests for the attic.
 - **Kitchen and bath as pieces**: units, a stove, a tub that a look can replace, as it does all other furniture. Today a gnome has a fridge.
-- **What the style knows of its rooms**: floors and walls by the kind of room; a hint such as `inside: { stairs: 'back' }` where the common way isn't good enough.
+- **What the style knows of its rooms**: floors and walls by the kind of room; a hint such as `inside: { stairs: 'back' }` where the common way isn't good enough. Wishes
+  for the rooms are [built](house.md#wishes-for-the-rooms), but the style doesn't hear them: it makes the house no larger.
 - **Towers and wings**: spiral stairs up a tower, a wing divided as well.
 - **Fewer things for a camera that only looks in at the door**: the rooms behind it, not the whole house.
 

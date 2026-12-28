@@ -110,6 +110,7 @@ changes:
 | `from` | another style for this house. The plot stays as large as the scenery's own style wants it, so its house has to fit there |
 | `look` | laid over that of the scenery |
 | `name` | what the house is called |
+| `wishes` | how many bedrooms and baths, where the kitchen lies: [for the inside](house.md#wishes-for-the-rooms) |
 | `changes` | by the id of something in the house, also [inside](#inside-the-houses): `none`, or its fields that are different, `null` for one that goes. For a piece from a file they are as [in a house](props.md#changes-by-hand) |
 | `house` | a `House` that stands there as it is, made by hand or frozen, with its front in the south where the plot begins |
 
@@ -140,6 +141,7 @@ for a house of three storeys (with other work on the machine) and adds 60 to 320
   rooms, each with a door; no wall ends at a window, no stairs stand before a door. Every room is reached from the front door. Under a low roof the attic is reached and stays one empty room.
 - **What a room is for** comes from its size and its storey: `living`, `kitchen`, `dining`, `bedroom`, `children`, `guestroom`, `study`, `sitting`, `bath`,
   and `hall`, `landing`, `storeroom`, which stay empty. A second one is `bedroom-2`. [Standard rooms](rooms.md#standard-rooms) furnish them, or those a look names in `kinds`.
+- **Wishes** of a plot say what its rooms are to be, `square-3: { wishes: { bedrooms: 3, kitchen: back } }`: [the same as for a house by itself](house.md#wishes-for-the-rooms).
 - **The look** is that of the scenery and of the plot, as for the outside: with `look: gnome.look.json` there are toadstools to sit on.
 - **The dice** are those of the plot: the same file gives the same household, another `seed` another one.
 - **Changes** go where all others are, `living.sofa` for a thing in a room, `kitchen-door`, `stairs` or `living` for the rest:
@@ -156,7 +158,7 @@ for a house of three storeys (with other work on the machine) and adds 60 to 320
   that says what furnishes it (`from: 'living'`). Those rooms are furnished.
 
 What it can't do: a tower or a dormer above the last storey as large as the house gets no stairs and stays empty; a wing behind a wall is one room. Rooms with slanting walls aren't
-divided. Stairs may cover part of a window where there is no better place. A small house may have no bath. Halls have no furniture yet.
+divided. Stairs may cover part of a window where there is no better place. A house of three rooms or fewer may have no bath. Halls have no furniture yet.
 
 ## A style as a program
 
@@ -432,7 +434,7 @@ smaller part of the time.
 
 ## Later
 
-- **A house at any point**, not only on a plot, and one from a file of its own.
+- **A house at any point**, not only on a plot, and one from a file of its own: [a house by itself](house.md) can't be named here yet.
 - **Water and more for the ground**: [ideas](ideas.md#more-for-the-ground-of-a-scenery-2026-12-28).
 - **For films**: growing house by house, a place by its name for a camera, a way from one to another, lit panes, falling snow.
 - **Options that change the plots**: `room` that depends on them; options in groups, or only with others.
