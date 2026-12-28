@@ -165,3 +165,12 @@ test("a film's way tells the same as the film", () => {
   expect(remarks.map(([kind]) => kind)).toEqual(expect.arrayContaining(['wall', 'window', 'ceiling']))
   expect(remarks.map(([kind]) => kind)).not.toContain('door')
 })
+
+test('what hangs on a door is in the way, unless somebody moves that door or it is told itself', () => {
+  // Along the wall outside, through the wreath and not through the doorway.
+  const along = line([4.5, -0.33, 1.8], [7.5, -0.33, 1.8], 3)
+  expect(told(check(along))).toEqual(['thing wreath'])
+  expect(told(check(along, { doors: [{ id: 'front-door', time: 0, open: 1 }] }))).toEqual([])
+  // One word for a shut door and its wreath.
+  expect(told(check(line([6, -2, 1.8], [6, 2, 1.8], 4)))).toEqual(['door front-door'])
+})

@@ -3,7 +3,7 @@
  * open or away meanwhile, and hears what the camera goes through and where it is too fast. All of it is plain data.
  */
 import { followCamera, type Moments, type Remark, ticksIn, type View } from './film-check.js'
-import { clamp } from './film.js'
+import { clamp, doorBehind } from './film.js'
 import { entries } from './find.js'
 import { usuallyOpen } from './switch.js'
 import type { House, P3 } from './schema.js'
@@ -53,7 +53,14 @@ export function checkWay(house: House, samples: CameraSample[], meanwhile: Meanw
     })
     follow(index, from, seconds, eyes)
   }
-  return found.sort((a, b) => a.from - b.from)
+  // One word for a shut door and what hangs on it.
+  const shut = found.filter((one) => one.kind === 'door')
+  const onShut = ({ kind, id, from, to }: Remark) => {
+    const thing = kind === 'thing' ? house.objects.find((object) => object.id === id) : undefined
+    const door = thing && doorBehind(house, thing)
+    return shut.some((one) => one.id === door && from <= one.to + 1 && to >= one.from - 1)
+  }
+  return found.filter((one) => !onShut(one)).sort((a, b) => a.from - b.from)
 }
 
 function shotsIn(samples: CameraSample[]): CameraSample[][] {
@@ -96,8 +103,8 @@ function asTold(house: House, { doors = [], away = [] }: Meanwhile): Moments {
   return {
     gone: (id, time) => Boolean(spans.get(id)?.some(({ from, until }) => time >= from && time <= until)),
     carried: () => false,
-    // A shut door is told itself: what hangs on it needs no word of its own.
-    opens: () => true,
+    // As in a film: what hangs on a door somebody moves goes with it, on one nobody touches it is in the way.
+    opens: (door) => keys.has(door),
     open(wall, opening, time) {
       const mine = keys.get(opening.id) ?? []
       const next = mine.findIndex((key) => key.time > time)
