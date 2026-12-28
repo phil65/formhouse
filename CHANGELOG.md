@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-28
+
 - **A style has options**, so that one serves many villages: a style that is a program exports `options`, a small part of JSON
   Schema (numbers with both ends, choices, colors, switches, each with a default), and gets them as its third argument;
   a scenery sets them with `options: { floors: 3 }`. What is wrong there is an error at that field.
