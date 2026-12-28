@@ -55,7 +55,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "build": "rm -rf dist && bun build src/index.ts src/agent/index.ts src/build/index.ts src/view/index.ts src/setting/index.ts src/example.ts src/de.ts --outdir dist --root src --target browser --format esm --splitting --packages external --dts",
     "typecheck": "bun check --no-script",
     "lint": "bun lint --no-script --max-warnings=0 src test scripts",
     "fmt": "bun fmt --no-script src test scripts",
@@ -79,8 +79,7 @@
   "devDependencies": {
     "@types/bun": "^1.5.0",
     "@types/three": "^0.188.0",
-    "three": "^0.188.0",
-    "typescript": "^7.1.2"
+    "three": "^0.188.0"
   },
   "keywords": [
     "house",

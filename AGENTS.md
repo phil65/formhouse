@@ -9,10 +9,10 @@ working **on** formhouse; the README shows how to use it.
 bun install
 bun test                 # everything but the built package
 bun test test/lines.test.ts   # one file
-bun run typecheck        # bun check; tsc only builds dist/
+bun run typecheck        # bun check
 bun run lint             # warnings fail
 bun run fmt              # single quotes, no semicolons, 120 columns
-bun run build            # dist/ with types
+bun run build            # dist/ with types, one file per entry (bun build --dts)
 bun run test:node        # dist/ in Node, after a build
 bun run test:pack        # packs, installs in an empty folder, loads every entry, runs the README
 ```

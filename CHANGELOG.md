@@ -4,6 +4,9 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- The package is built by Bun (`bun build --dts`): one file per entry in `dist/` plus shared chunks, types per source file as
+  before. Import only what `exports` names; the single files under `dist/house/` and the like are gone.
+
 ## [0.4.0] - 2026-12-28
 
 - A village from a small file: `formhouse/setting` grows a square, ways, hills, trees and up to 100 half-timbered houses from a

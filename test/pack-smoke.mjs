@@ -38,13 +38,13 @@ try {
   const plain = entries.filter((entry) => !draws(entry))
   await check('plain.js', load(plain))
   // Its types need neither a page nor three.js; psychoscript's own know the fetch of a page or of Node.
-  const tsc = (file, lib) => {
+  const types = (file, lib) => {
     const options = `--noEmit --strict --target es2023 --module esnext --moduleResolution bundler --lib ${lib}`
-    run(join(root, 'node_modules/.bin/tsc'), ...options.split(' '), file)
+    run('bun', 'check', '--no-script', '--no-pretty', ...options.split(' '), file)
   }
   await writeFile(join(folder, 'plain.ts'), plain.map((entry) => `export * from '${entry}'\n`).join(''))
   try {
-    tsc('plain.ts', 'esnext')
+    types('plain.ts', 'esnext')
   } catch ({ stdout }) {
     const own = stdout.split('\n').filter((line) => !line.startsWith('node_modules/psychoscript/'))
     assert.deepEqual(own.filter(Boolean), [])
@@ -64,7 +64,7 @@ try {
   assert.equal(pages.length, 4)
   for (const [i, page] of pages.entries()) {
     await writeFile(join(folder, `page-${i}.ts`), page)
-    tsc(`page-${i}.ts`, 'esnext,dom,dom.iterable')
+    types(`page-${i}.ts`, 'esnext,dom,dom.iterable')
   }
   console.log(`ok: ${filename}, ${files.length} files, ${Math.round(size / 1024)} KB, ${entries.join(' ')}`)
 } catch (error) {
