@@ -53,13 +53,31 @@ function skin(
   return mesh
 }
 
+/** The points of a grid that are under a way, by their number. Looks only at those around each piece of it. */
+function underWay({ line, wide }: Way, grid: number[]): number[] {
+  const most = wide / 2 - 0.25
+  const near = (a: number, b: number) =>
+    grid.flatMap((n, i) => (n > Math.min(a, b) - most && n < Math.max(a, b) + most ? [i] : []))
+  return line.slice(1).flatMap((b, k) => {
+    const a = line[k]!
+    const across = near(a[0], b[0])
+    return near(a[1], b[1]).flatMap((j) =>
+      across.filter((i) => nearestOn([a, b], [grid[i]!, grid[j]!]).far < most).map((i) => j * grid.length + i),
+    )
+  })
+}
+
 function groundOf(grown: Grown, lib: Materials): THREE.Mesh {
   const { size, count } = grown.ground
   const inner = Array.from({ length: count + 1 }, (_, i) => (i / count - 0.5) * size)
   const line = [...BEYOND.toReversed().map((far) => -size / 2 - far), ...inner, ...BEYOND.map((far) => size / 2 + far)]
-  const under = (p: P2) => grown.ways.some((way) => nearestOn(way.line, p).far < way.wide / 2 - 0.25)
-  const points = line.flatMap((y) =>
-    line.map((x): [number, number, number] => [x, y, heightAt(grown, [x, y]) - (under([x, y]) ? SUNK : 0)]),
+  const under = new Set(grown.ways.flatMap((way) => underWay(way, line)))
+  const points = line.flatMap((y, j) =>
+    line.map((x, i): [number, number, number] => [
+      x,
+      y,
+      heightAt(grown, [x, y]) - (under.has(j * line.length + i) ? SUNK : 0),
+    ]),
   )
   const uvs = points.map(([x, y]): P2 => [x, y])
   return skin(points, line.length, uvs, lib.get('grass'))
