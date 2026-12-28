@@ -12,6 +12,13 @@ All notable changes to **formhouse** are documented in this file.
   (`growInsides`). What a house has no place for is told, with what there is and why.
 - A house of a scenery with four rooms or more has a bath, and one with a very small room behind its front door lives in a larger one. Some insides are divided differently than before.
 - Who looks into a storey no longer sees dormers, gables and beams of the storeys above hanging in the air.
+- **Villages are lived in**: a scenery has a fountain or a well with benches on its square, market stalls, street lamps, signposts, an avenue, gardens with a
+  hedge, a fence or a wall and a path to the door, and fields, as it suits its ground. No way and no house moves for it. **An existing file gets it
+  too**: `outside: none` leaves it all away, `outside: { square: well, lamps: false, avenue: palm }` says one by one, a look can say it in its `values`.
+  `changes` take the id of a thing (`bench-1: none`), and `garden` for a plot. See [docs/scenery.md](docs/scenery.md#around-the-houses).
+- `grown.outside` has it as plain data. Lamps have a point for a light, `light: [east, north, up]`; there are no lights in what is built.
+  `groundSurfaces` has a fifth surface, `path`, and a tree of an avenue the id of its `way`.
+- **Five more standard pieces**: `fountain`, `well`, `stall`, `streetlamp`, `signpost`.
 
 ## [0.18.0] - 2026-12-28
 

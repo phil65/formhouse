@@ -495,7 +495,7 @@ const [problem] = checkScenery({ style: 'fachwerk', options: { pitch: 80 }, vill
 assert.deepEqual(problem.path, ['options', 'pitch'])
 ```
 
-`buildScenery` draws it from outside, in some 20 meshes. Light and sky are yours.
+`buildScenery` draws it from outside, in some 30 meshes. Light and sky are yours.
 
 ```ts
 import { DirectionalLight, HemisphereLight, Scene } from 'three'

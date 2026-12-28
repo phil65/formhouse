@@ -152,15 +152,20 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 | `desk` | A desk to sit at from the front, with a chest of drawers under one end | `width`, `depth`, `drawers`, `era`, `wood`, `metal`, `laid` |
 | `dresser` | A chest of drawers | `width`, `height`, `rows`, `columns`, `era`, `handles`, `wood`, `metal` |
 | `floorlamp` | A floor lamp with a shade of cloth | `height`, `shade`, `foot`, `wood`, `metal`, `soft` |
+| `fountain` | A fountain of stone: a round basin with one or two bowls in it, and water | `width`, `height`, `bowls`, `jets`, `stone`, `water` |
 | `nightstand` | A small chest beside a bed: drawers above, open below | `width`, `height`, `drawers`, `era`, `wood`, `metal`, `book` |
 | `plant` | A plant with large leaves in a pot: each seed grows in its own way | `height`, `leaves`, `broad`, `green`, `pot`, `accent` |
 | `rug` | A rug | `shape`, `width`, `depth`, `pattern`, `fringe`, `soft`, `accent` |
 | `shelf` | A bookshelf, filled by chance: each seed has other books in it | `width`, `height`, `boards`, `back`, `full`, `wood`, `accent` |
+| `signpost` | A signpost at a way, with the names on its boards | `height`, `arms`, `long`, `wood`, `board`, `letters` |
 | `sofa` | A sofa with loose cushions; how many seats it has follows from its width | `width`, `arms`, `era`, `wood`, `fabric`, `cloth`, `pillows`, `accent` |
+| `stall` | A market stall | `width`, `goods`, `wood`, `accent`, `snow` |
+| `streetlamp` | A street lamp | `height`, `form`, `lantern`, `metal`, `light` |
 | `table` | A table to eat at, for two to ten | `shape`, `width`, `depth`, `era`, `wood`, `top`, `runner`, `soft` |
 | `tablelamp` | A small lamp for a table or a chest | `height`, `base`, `stuff`, `accent`, `wood`, `metal`, `soft` |
 | `vase` | A small vase, to stand on something | `height`, `twigs`, `accent` |
 | `wardrobe` | A wardrobe with doors; how many follows from its width | `width`, `height`, `era`, `drawers`, `mirror`, `wood`, `metal` |
+| `well` | A well | `width`, `covered`, `stone`, `wood`, `roof`, `snow` |
 
 - **Another file takes the place of one**: one the look names in `kinds`, or one the host has under that very name. The host is asked for it
   (`filesOf`, `read`) and gives `null` when it has none; an error counts as none, too.
@@ -201,8 +206,8 @@ of them and have the same defaults, so that a room fits together without a look:
 Nothing of this is built.
 
 1. **In a film**: a function that gives the three.js object of a prop by itself, without a house around it.
-2. **In a scenery**: `things: [{ from: fountain.prop.ts, at: square }]`. Many of one kind, like lamps along a way, are one shape drawn many
-   times. What a place is called there is open.
+2. **In a scenery, at any place**: `things: [{ from: cart.prop.ts, at: square }]`. A piece of one's own can take the place of what
+   [stands there](scenery.md#around-the-houses), but not be put somewhere else. What a place is called there is open.
 3. **Models from elsewhere**: a `.glb` or a CAD part is a finished shape, with no parts, no sliders, no colors to change. It needs its size in
    metres, which way its front is, and a box to check against. That is a kind of thing of its own (`type: "model"`) with a builder the host
    gives: the checks see one box, and files are large.
