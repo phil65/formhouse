@@ -85,13 +85,13 @@ function plotFaults(plots: Fields, item: Fields): Fault[] {
 
 /** Of `options`, what can be said without knowing those of the style. */
 function settingFaults(options: Fields, item: Fields): Fault[] {
-  const set = Object.entries(options)
+  const set = Object.entries(options).filter(([, value]) => value !== undefined)
   if (set.length > MOST_OPTIONS) {
     const message = `options can set ${MOST_OPTIONS} at most, no style has more; got ${set.length}`
     return [{ message, item, key: 'options' }]
   }
   return set.flatMap(([key, value]): Fault[] => {
-    if (['number', 'string', 'boolean', 'undefined'].includes(typeof value)) return []
+    if (['string', 'boolean'].includes(typeof value) || Number.isFinite(value)) return []
     const message = `options: ${key.slice(0, LONGEST_NAME)} must be a number, a text, true or false, got ${got(value)}`
     return [{ message, item: options, key }]
   })

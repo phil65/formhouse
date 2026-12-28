@@ -5,9 +5,13 @@ const HEAD = '/** Written by `bun scripts/styles.ts` from styles/. */\n'
 
 /** Data as the formatter leaves it. */
 function written(value: unknown, indent: string): string {
+  if (typeof value === 'string' && /[\\\n]/.test(value))
+    throw new Error(`no backslash or new line in what a style exports: ${JSON.stringify(value)}`)
   if (typeof value === 'string') return value.includes("'") ? JSON.stringify(value) : `'${value}'`
   if (Array.isArray(value)) return `[${value.map((one) => written(one, indent)).join(', ')}]`
-  if (typeof value !== 'object' || value === null) return String(value)
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value)
+  if (typeof value !== 'object' || value === null) throw new Error(`can't be written: ${value}`)
+  if (!Object.keys(value).length) return '{}'
   const fields = Object.entries(value).map(([name, one]) => `${indent}  ${name}: ${written(one, `${indent}  `)},\n`)
   return `{\n${fields.join('')}${indent}}`
 }
@@ -22,10 +26,11 @@ export async function styleFiles(folder: string): Promise<Record<string, string>
     files[`${name}.ts`] =
       `${HEAD}const text: string = ${'`'}${text.replace(/[\\`$]/g, '\\$&')}${'`'}\n\nexport default text\n`
     const generator = generatorOf(text, { timeout: 5000, most: 10_000 })
-    const { wide, deep } = (await generator.constant('room')) as { wide: number[]; deep: number }
+    const { room, options = {} } = await generator.constants(['room', 'options'])
+    const { wide, deep } = room as { wide: number[]; deep: number }
     rows.push(`  ${name}: {
     room: { wide: [${wide.join(', ')}], deep: ${deep} },
-    options: ${written(await generator.constant('options'), '    ')},
+    options: ${written(options, '    ')},
     text: () => import('./${name}.js'),
   },\n`)
   }

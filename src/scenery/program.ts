@@ -102,8 +102,9 @@ export class Program {
       const generator = generatorOf(text, { timeout, most: LARGEST })
       work.signal?.throwIfAborted()
       const limits = { timeout, signal: work.signal }
-      const room = roomIn(await generator.constant('room', limits))
-      const { options, wrong } = optionsIn(await generator.constant('options', limits))
+      const found = await generator.constants(['room', 'options'], limits)
+      const room = roomIn(found.room)
+      const { options, wrong } = optionsIn(found.options)
       if (wrong.length)
         throw new StyleError(wrong.map(({ message, name }) => whole(message, generator.lineOf('options', name))))
       return new Program(generator, work, room, options, end)

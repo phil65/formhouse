@@ -7,8 +7,8 @@ import { Host } from 'psychoscript'
 import { CodeError, codeOf, fail, lineOf, reader, type RunOptions } from './code.js'
 
 export interface Generator {
-  /** What it exports by this name; undefined when it doesn't. */
-  constant(name: string, options?: RunOptions): Promise<unknown>
+  /** What it exports by these names, those it has, from one run. */
+  constants(names: readonly string[], options?: RunOptions): Promise<Record<string, unknown>>
   /** The line of such a constant, or of a field in it. */
   lineOf(name: string, field?: string): number | undefined
   /**
@@ -142,21 +142,21 @@ function offsetOf(text: string, { line, column }: { line: number; column: number
 export function generatorOf(source: string, options: { timeout: number; most: number }): Generator {
   if (source.length > LONGEST) throw new CodeError(`it is longer than ${LONGEST / 1000},000 letters`, undefined, 'read')
   const { text, constants, main } = withoutExports(source, options.timeout)
-  const after = `if (__asked !== null) return { ${constants.join(', ')} }[__asked]; if (typeof ${main} !== 'function') throw new Error('what "export default" stands before is no function'); return ${main}(__input, __dice, __settings)`
+  const after = `if (__asked !== null) { const __all = { ${constants.join(', ')} }; return Object.fromEntries(__asked.map((name) => [name, __all[name]])) } if (typeof ${main} !== 'function') throw new Error('what "export default" stands before is no function'); return ${main}(__input, __dice, __settings)`
   const code = codeOf(text, { ...options, foreign: true, typescript: true, before: BEFORE, after })
   if (!main) throw new CodeError('there is no "export default function": that is what is called', undefined, 'read')
   const tooMuch = (what: string) => new CodeError(`${what} more than ${options.most / 1000} kB`, undefined, 'run')
   const none = Host.fn(() => 0)
   return {
-    constant: async (name, more) => {
-      // The file runs all the same: it may fail before anything is asked.
-      const known = constants.includes(name)
+    constants: async (names, more) => {
+      // The file runs also when it has none of them: it may fail before anything is asked.
+      const known = names.filter((name) => constants.includes(name))
       const { value, cut } = await code(
-        { ...REFUSED, __asked: known ? name : '', __input: null, __settings: undefined, __roll: none },
+        { ...REFUSED, __asked: known, __input: null, __settings: undefined, __roll: none },
         more,
       )
-      if (cut) throw tooMuch(`${name} is`)
-      return known ? value : undefined
+      if (cut) throw tooMuch(`${known.join(' and ')} is`)
+      return value as Record<string, unknown>
     },
     lineOf: (name, field) => lineOf(text, name, field),
     make: async (input, roll, { settings, ...more } = {}) => {

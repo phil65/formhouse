@@ -80,8 +80,11 @@ const MEANT: Record<string, string> = {
   name: 'title',
 }
 
-/** Dividing leaves noise in the last digits. */
-const isMultiple = (n: number, of: number) => Math.abs(n / of - Math.round(n / of)) < 1e-6
+/** Dividing leaves noise in the last digits, the more the larger the result is. */
+const isMultiple = (n: number, of: number) => {
+  const times = Math.abs(n / of)
+  return Math.abs(times - Math.round(times)) <= 1e-12 * Math.max(1, times)
+}
 const isColor = (v: unknown) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)
 
 /** What a value of an option must be. */
@@ -195,4 +198,10 @@ export function optionFaults(style: string, options: StyleOptions, set: Readonly
 
 /** Every option of a style, as the scenery sets it or else its default. */
 export const valuesOf = (options: StyleOptions, set: OptionValues = {}): OptionValues =>
-  Object.fromEntries(Object.entries(options).map(([name, option]) => [name, set[name] ?? option.default]))
+  Object.fromEntries(
+    // What every object has, such as "constructor", is not set.
+    Object.entries(options).map(([name, option]) => [
+      name,
+      (Object.hasOwn(set, name) ? set[name] : undefined) ?? option.default,
+    ]),
+  )

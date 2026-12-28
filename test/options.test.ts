@@ -94,6 +94,41 @@ describe('what a scenery sets', () => {
     expect(problems).toEqual([{ message, severity: 'error', path: ['options', key!], field: key! }])
   })
 
+  test("is each plot's own: what a house does to it, the next one never sees", async () => {
+    const text = BOXES.replace('const outline', 'set.floors++; set.more = 1; const outline')
+    const { grown } = await grow({ floors: 1 }, text)
+    expect(grown!.houses.map(({ house }) => JSON.parse(house.name))).toEqual(
+      Array(3).fill({ ...usual, floors: 2, more: 1 }),
+    )
+  })
+
+  test('may have the name of what every object has', async () => {
+    const text = style(
+      "export const options = { constructor: { type: 'integer', minimum: 1, maximum: 3, default: 2 } }",
+    )
+    expect([...(await got(undefined, text))][0]).toEqual({ constructor: 2 })
+  })
+
+  test('has a step that is right for large and small numbers', async () => {
+    const step = (type: string, maximum: number, multipleOf: number, value: number) =>
+      grow(
+        { n: value },
+        style(`export const options = { n: ${JSON.stringify({ type, minimum: 0, maximum, multipleOf, default: 0 })} }`),
+      )
+    for (const [type, maximum, multipleOf, value] of [
+      ['integer', 10_000_000, 2_000_000, 1],
+      ['number', 10_000, 1000, 0.0005],
+      ['number', 1, 0.1, 0.35],
+    ] as const)
+      expect((await step(type, maximum, multipleOf, value)).problems).toHaveLength(1)
+    for (const [type, maximum, multipleOf, value] of [
+      ['integer', 10_000_000, 2_000_000, 4_000_000],
+      ['number', 1, 0.1, 0.1 + 0.2],
+      ['number', 1_000_000, 0.01, 999_999.99],
+    ] as const)
+      expect((await step(type, maximum, multipleOf, value)).problems).toEqual([])
+  })
+
   test('is told all at once, also with too many houses', async () => {
     const { problems } = await growScenery(
       { ...PLACE, village: { houses: 90 }, options: { flors: 1, walls: 3 } },
@@ -120,7 +155,10 @@ describe('what a scenery sets', () => {
     expect(said({ ...PLACE, options: { floors: [1] } })).toEqual([
       'options: floors must be a number, a text, true or false, got [1]',
     ])
+    expect(said({ ...PLACE, options: { floors: NaN } })).toHaveLength(1)
     const many = Object.fromEntries(Array.from({ length: 13 }, (_, i) => [`o${i}`, 1]))
+    const unset = Object.fromEntries(Object.keys(many).map((key) => [key, undefined]))
+    expect(said({ ...PLACE, options: { ...unset, floors: 1 } })).toEqual([])
     expect(said({ ...PLACE, options: many })).toEqual(['options can set 12 at most, no style has more; got 13'])
     // What is left from another style.
     expect(said({ ...PLACE, style: 'coast', options: { pitch: 50, walls: 'white', shutters: 'pink' } })).toEqual([
@@ -149,6 +187,11 @@ describe('the options of a style', () => {
       all[0]!.description = 'mine'
       expect(Object.values((await styleOptions(name)).schema!.properties)[0]!.description).not.toBe('mine')
     }
+  })
+
+  test('take a color in capital letters, too', async () => {
+    const { style: wrong, problems } = await growScenery({ ...PLACE, style: 'harbour', options: { frames: '#AABBCC' } })
+    expect({ wrong, problems }).toEqual({ wrong: [], problems: [] })
   })
 
   test('are none for a name that nobody knows, and a broken text', async () => {
@@ -204,6 +247,33 @@ describe('the options of a style', () => {
     // It is the style that can't be used, not the scenery.
     const { grown, style: wrong } = await grow(undefined, text)
     expect([grown, wrong]).toEqual([undefined, problems])
+  })
+
+  test.each([
+    ['as const', ''],
+    ['satisfies StyleOptions', ''],
+    ['as const satisfies StyleOptions', ''],
+    ['', ': StyleOptions'],
+  ])('have the line of a wrong one also with types: %s%s', async (after, before) => {
+    const text = style(`import type { StyleOptions } from 'formhouse/scenery'
+export const options${before} = {
+  fine: { type: 'boolean', default: true },
+  'floors': { type: 'integer', minimum: 1, maximum: 4, default: 9 },
+} ${after}`)
+    expect((await styleOptions(text)).problems.map(({ line }) => line)).toEqual([5])
+  })
+
+  test('take a field that is undefined for one that is not there, and no list with gaps', async () => {
+    const one = "{ type: 'string', enum: ['brick', 'plaster'], format: undefined, default: 'brick' }"
+    const { schema, problems } = await styleOptions(style(`export const options = { walls: ${one} }`))
+    expect({ schema: schema?.properties, problems }).toEqual({
+      schema: { walls: { type: 'string', enum: ['brick', 'plaster'], default: 'brick' } },
+      problems: [],
+    })
+    const gap = await styleOptions(
+      style(`export const options = { walls: ${one.replace("['brick', ", "['brick', , ")} }`),
+    )
+    expect(gap.problems[0]?.message).toContain('enum must be 2 to 24 different texts')
   })
 
   test('are told as a whole when they are no list of options', async () => {

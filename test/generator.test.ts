@@ -31,9 +31,7 @@ export default function box(size: Size, dice: Dice) {
 export const other = 'after'`
     const generator = generatorOf(text, LIMITS)
     expect(await generator.make({ wide: 4 }, roll)).toEqual({ wide: 8, room: { wide: 3 } })
-    expect(await generator.constant('room')).toEqual({ wide: 3 })
-    expect(await generator.constant('other')).toBe('after')
-    expect(await generator.constant('else')).toBeUndefined()
+    expect(await generator.constants(['room', 'else', 'other'])).toEqual({ room: { wide: 3 }, other: 'after' })
   })
 
   test.each([
@@ -121,9 +119,11 @@ export const other = 'after'`
     expect(await make('export default () => {\n  console.log("x".repeat(20000))\n  return 5\n}')).toBe(5)
     const text = 'export const small = 1\nexport const big = "x".repeat(20000)\nexport default () => 1'
     const generator = generatorOf(text, LIMITS)
-    expect(await generator.constant('small')).toBe(1)
-    await expect(generator.constant('big')).rejects.toThrow('big is more than 10 kB')
-    expect(await generator.constant('toString')).toBeUndefined()
+    expect(await generator.constants(['small'])).toEqual({ small: 1 })
+    await expect(generator.constants(['big'])).rejects.toThrow('big is more than 10 kB')
+    expect(await generator.constants(['toString'])).toEqual({})
+    const names = 'export const all = 1\nexport const name = 2\nexport default () => 1'
+    expect(await generatorOf(names, LIMITS).constants(['all', 'name'])).toEqual({ all: 1, name: 2 })
   })
 
   test('is no longer than it may be', async () => {
