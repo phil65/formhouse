@@ -45,6 +45,7 @@ import type { HouseStore } from '../house/store.js'
 import { underlaySize } from '../house/underlay.js'
 import { MOST_WARNINGS, type Warning, WARNING_KINDS, warningLines } from '../house/problem.js'
 import { fileProblems } from '../house/files.js'
+import type { FindRoom } from '../house/rooms.js'
 import { filled, type FindProp, namesProps, type NamedProp, type WrittenHouse } from '../house/props.js'
 import { asking, isAlike, propRunner, refuseBroken } from '../props/edit.js'
 import { bringOwn, isFileName, isPattern, ownOf, patternImage, svgOf } from '../house/pattern.js'
@@ -389,7 +390,11 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
       const before: WrittenHouse = store.house
       /** Things that name a prop nobody has run yet. */
       const unknown: NamedProp[] = []
-      const props: FindProp | undefined = options.props && ((object) => asking(ran, unknown)(object))
+      const props: FindProp | undefined =
+        options.props &&
+        Object.assign((object: NamedProp) => asking(ran, unknown)(object), {
+          room: (...[house, room]: Parameters<FindRoom>) => ran?.room?.(house, room),
+        })
       const runNamed = options.props && propRunner(before, options.props)
       // A file may be another one by now.
       const old = ran

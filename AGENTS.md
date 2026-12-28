@@ -26,10 +26,12 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
   (`files.ts`), plans to draw over (`underlay.ts`), a house in one file (`parcel.ts`), the plan as SVG.
 - `src/props/`: pieces in files of their own. `program.ts` runs one (the only file here that loads the sandbox), `fill.ts` all of a
   house with what stands on them (`onto.ts`), `edit.ts` changes a house that has some, `text.ts` makes a file from a piece. The types
-  for such a file are the entry `src/piece.ts`. The pieces that come along are in `pieces/` at the top; `src/pieces/` is written from
+  for such a file are the entry `src/piece.ts`. Rooms that furnish themselves are files, too (`room.ts` runs one, `furnish.ts` tells it what is
+  there and finds the places, with `src/house/ways.ts` for the ways to walk; types: `src/room.ts`): in a filled house their things are
+  objects as any other, and `src/house/rooms.ts` puts them there and takes edits of them back into the room's `changes`. The pieces that come along are in `pieces/` at the top, the rooms in `rooms/`; `src/pieces/` and `src/rooms/` are written from
   them by `bun scripts/pieces.ts`, and `standard.ts` lists them. `examples/gnome/` is a look with pieces of its own. What needs no program is in
   `src/house/props.ts`: the type of a filled house, and what keeps its parts out of the saved one. Looks are in `src/house/look.ts`, changes
-  by hand to what a program has made in `src/house/changes.ts`, for pieces and sceneries alike. The design: `docs/props.md`; what
+  by hand to what a program has made in `src/house/changes.ts`, for pieces and sceneries alike. The design: `docs/props.md`, `docs/rooms.md`; what
   all files that make something have in common: `docs/programs.md`.
 - `src/agent/`: `prompt.ts` and `tools.ts` for the house, `plan.ts` the house in short for the prompt, a large one shorter still
   (`text.ts`: all of it),

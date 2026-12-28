@@ -2,6 +2,7 @@
 import { readObject } from './keep.js'
 import { isPattern, patternProblem } from './pattern.js'
 import { namesProps, refuseFilled, type WrittenHouse } from './props.js'
+import { isFurnished } from './rooms.js'
 import type { House } from './schema.js'
 import { validateHouse } from './validate.js'
 
@@ -47,6 +48,9 @@ export function packHouse({ name, picture, ...both }: Parcel): string {
     refuseFilled(one)
     const prop = one.objects.find(({ from }) => from !== undefined)
     if (prop) throw new Error(`object "${prop.id}" names the file "${prop.from}": freezeHouse puts it into the house`)
+    const room = one.floors.flatMap(({ rooms }) => rooms).find(isFurnished)
+    if (room)
+      throw new Error(`room "${room.id}" names the file "${room.from}": freezeHouse puts its things into the house`)
   }
   // What was tried and taken down again is nobody else's business.
   const [house, original] = [withoutUnused(both.house), withoutUnused(both.original)]

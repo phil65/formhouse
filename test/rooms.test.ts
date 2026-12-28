@@ -1,0 +1,513 @@
+import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import {
+  applyOps,
+  bench,
+  type Changes,
+  checkHouse,
+  checkRoom,
+  editWithProps,
+  type Files,
+  filesOf,
+  fillProps,
+  freezeHouse,
+  type House,
+  type HouseObject,
+  HouseStore,
+  type Look,
+  type Opening,
+  type P2,
+  packHouse,
+  type Props,
+  type Room,
+  settleRooms,
+  STANDARD_ROOMS,
+  standardRooms,
+  validateHouse,
+} from '../src/index'
+import { footprint, roomFaces } from '../src/house/place'
+import { createTools } from '../src/agent/tools'
+import { clearOutline, pointInPolygon } from '../src/house/plan'
+import { doorsOf, isInTheWay, Ways } from '../src/house/ways'
+
+type Hole = [wall: number, type: 'door' | 'window', at: number, width: number]
+const box = (w: number, d: number): P2[] => [[0, 0], [w, 0], [w, d], [0, d]] // prettier-ignore
+/** Walls from the south, against the clock. */
+const SHAPES: Record<string, [P2[], Hole[]]> = {
+  small: [box(3.4, 3.2), [[0, 'door', 0.6, 0.9], [2, 'window', 1.7, 1.4]]],
+  usual: [box(5, 4.2), [[3, 'door', 0.7, 0.9], [2, 'window', 1.6, 1.4], [2, 'window', 3.6, 1.4]]],
+  large: [box(8.4, 5.4), [[0, 'door', 1.2, 0.9], [2, 'window', 2, 1.8], [2, 'window', 6, 1.8], [1, 'window', 2.7, 1.6]]],
+  narrow: [box(6.4, 2.7), [[3, 'door', 1.3, 0.9], [1, 'window', 1.35, 1.4]]],
+  ell: [
+    [[0, 0], [7, 0], [7, 3.4], [3.8, 3.4], [3.8, 6.4], [0, 6.4]],
+    [[0, 'door', 0.8, 0.9], [0, 'window', 4.6, 1.6], [4, 'window', 1.9, 1.6], [5, 'window', 3, 1.2]],
+  ],
+  'two doors': [box(5.4, 4.4), [[3, 'door', 2.2, 0.9], [1, 'door', 2.2, 0.9], [2, 'door', 4.6, 0.9], [0, 'window', 2.7, 1.6]]],
+  'many windows': [
+    box(5.6, 4.6),
+    [[2, 'door', 0.7, 0.9], [0, 'window', 1.4, 1.6], [0, 'window', 4.2, 1.6], [1, 'window', 1.2, 1.5], [1, 'window', 3.3, 1.5], [3, 'window', 2.3, 2]],
+  ],
+} // prettier-ignore
+
+/** A house of one room. */
+function houseOf(shape: string, room: Partial<Room>, more: Partial<House> = {}): House {
+  const [outline, holes] = SHAPES[shape]!
+  const openings = (wall: number): Opening[] =>
+    holes.flatMap(([on, type, at, width], i) => {
+      const [sill, height] = type === 'door' ? [0, 2.05] : [0.9, 1.3]
+      return on === wall ? [{ id: `${type}-${i}`, type, at, width, sill, height }] : []
+    })
+  const walls = outline.map((from, i) => {
+    const to = outline[(i + 1) % outline.length]!
+    return { id: `w${i}`, from, to, thickness: 0.2, exterior: true, surface: 'plaster', openings: openings(i) }
+  })
+  const rooms = [{ id: 'living', name: 'Living room', outline, floor: 'planks', walls: '#ffffff', ...room }]
+  return { ...bench(), floors: [{ id: 'ground', name: 'Ground', height: 2.6, walls, rooms }], ...more }
+}
+const messages = (all: { message: string }[]) => all.map(({ message }) => message)
+/** All that is wrong with a house that names files, as an app would tell it. */
+const wrongWith = async (house: House, files: Files = {}) => {
+  const { problems, of } = await fillProps(house, files)
+  return [...new Set(messages([...problems, ...checkHouse(house, { files, props: of })]))]
+}
+const namesIn = ({ objects }: House, room = 'living') =>
+  objects.flatMap(({ id }) => (id.startsWith(`${room}.`) ? [id.slice(room.length + 1)] : []))
+
+const MAIN: Record<string, string[]> = {
+  living: ['sofa', 'coffeetable'],
+  bedroom: ['bed', 'wardrobe'],
+  dining: ['table', 'chair-1', 'chair-2'],
+  study: ['desk', 'chair', 'shelf'],
+  children: ['bed', 'desk', 'chair', 'toys', 'wardrobe'],
+}
+
+describe('the standard rooms', () => {
+  test('are listed with a line each, their options and their text', async () => {
+    expect(Object.keys(STANDARD_ROOMS).sort()).toEqual(Object.keys(MAIN).sort())
+    for (const { name, about, options, text } of await standardRooms()) {
+      expect(about).toBe(STANDARD_ROOMS[name]!)
+      expect(Object.keys(options.properties)).toContain('tidy')
+      expect(text).toContain('export default function')
+    }
+  })
+
+  describe.each(Object.keys(MAIN))('%s', (from) => {
+    /** Many rooms have the same pieces: they are only made once. */
+    let before: Props | undefined
+    test.each(Object.keys(SHAPES))(
+      '%s: the main things are there, no fault, and one gets everywhere',
+      async (shape) => {
+        for (const seed of [1, 2]) {
+          const house = houseOf(shape, { from, seed })
+          expect(validateHouse(house)).toEqual([])
+          before = await fillProps(house, {}, { before })
+          const { house: full, problems, of } = before
+          expect(messages([...problems, ...checkHouse(house, { files: {}, props: of })])).toEqual([])
+          const names = namesIn(full)
+          expect(names).toEqual(expect.arrayContaining(MAIN[from]!))
+          expect(names.length).toBe(full.objects.length)
+
+          const [floor] = full.floors
+          const [room] = floor!.rooms
+          const outline = clearOutline(floor!, room!)
+          for (const object of full.objects)
+            expect([object.id, footprint(object, -0.04).every((p) => pointInPolygon(p, outline))]).toEqual([
+              object.id,
+              true,
+            ])
+          // Put there one after the other, none shuts a door or something large off.
+          const ways = new Ways(floor!, room!)
+          const there: HouseObject[] = []
+          for (const object of full.objects) {
+            expect([object.id, ways.leaves([...there], object)]).toEqual([object.id, true])
+            there.push(object)
+          }
+          for (const { at, opening, face } of doorsOf(floor!, roomFaces(floor!, room!))) {
+            const before: P2 = [at[0] + face.out[0] * 0.5, at[1] + face.out[1] * 0.5]
+            for (const object of full.objects.filter(isInTheWay))
+              expect([opening.id, object.id, pointInPolygon(before, footprint(object))]).toEqual([
+                opening.id,
+                object.id,
+                false,
+              ])
+          }
+        }
+      },
+    )
+  })
+
+  test('a large room and an L are used in all their parts', async () => {
+    for (const from of ['living', 'dining'])
+      for (const shape of ['large', 'ell']) {
+        const { house } = await fillProps(houseOf(shape, { from, seed: 5 }), {})
+        const east = house.objects.filter(({ position: [x] }) => x > 4).length
+        expect([from, shape, east > 1, house.objects.length - east > 1]).toEqual([from, shape, true, true])
+      }
+  })
+
+  test('in one with three parts each gets something else, and a large bedroom its bench', async () => {
+    const outline: P2[] = [[0, 0], [12, 0], [12, 4], [8, 4], [8, 8], [4, 8], [4, 4], [0, 4]] // prettier-ignore
+    const house = houseOf('usual', { from: 'living', outline })
+    const [wall] = house.floors[0]!.walls
+    const walls = outline.map((from, i) => {
+      const to = outline[(i + 1) % outline.length]!
+      return {
+        ...wall!,
+        id: `w${i}`,
+        from,
+        to,
+        openings: i ? [] : [{ ...houseOf('small', {}).floors[0]!.walls[0]!.openings[0]! }],
+      }
+    })
+    house.floors[0]!.walls = walls
+    for (const seed of [1, 2, 3]) {
+      house.floors[0]!.rooms[0]!.seed = seed
+      expect(await wrongWith(house)).toEqual([])
+    }
+    const benches = await Promise.all(
+      [1, 2, 3, 4, 5, 6].map(async (seed) => {
+        const options = { full: 1, beds: 'double' }
+        return namesIn((await fillProps(houseOf('large', { from: 'bedroom', seed, options }), {})).house)
+      }),
+    )
+    expect(benches.some((names) => names.includes('bench'))).toBe(true)
+  })
+
+  test('another seed gives another room, the same one the same; so do options', async () => {
+    const spots = async (room: Partial<Room>) => {
+      const { house } = await fillProps(houseOf('usual', { from: 'living', ...room }), {})
+      return JSON.stringify(house.objects.map(({ id, position }) => [id, position]))
+    }
+    const all = await Promise.all([1, 2, 3, 4].map((seed) => spots({ seed })))
+    expect(new Set(all).size).toBeGreaterThan(2)
+    expect(await spots({ seed: 1 })).toBe(all[0]!)
+    expect(await wrongWith(houseOf('usual', { from: 'living', options: { seats: 99 } }))).toEqual([
+      'room "living": the file "living" takes a whole number from 2 to 9 for seats, got 99; without it, it is 4',
+    ])
+  })
+})
+
+const PLAIN = `export const options = { width: { type: 'number', minimum: 1.3, maximum: 3, multipleOf: 0.1, default: 2 } }
+export default (where, dice, set) => ({
+  things: [
+    thing('sofa', { from: 'sofa', options: { width: set.width }, place: { against: 'east' } }),
+    thing('table', { from: 'coffeetable', place: { next_to: 'sofa', side: 'front' } }),
+    thing('lamp', { from: 'floorlamp', extra: true, place: { next_to: 'sofa', side: 'left' } }),
+  ],
+  look: { values: { fabric: '#112233', wood: '#445566' } },
+})`
+const FILES: Files = { 'plain.room.ts': PLAIN }
+const plain = (room: Partial<Room> = {}, more?: Partial<House>, shape = 'usual') =>
+  houseOf(shape, { from: 'plain.room.ts', ...room }, more)
+const one = (house: House, name: string) => house.objects.find(({ id }) => id === `living.${name}`)
+
+describe('the file of a room', () => {
+  test('hears its walls, doors and windows, and what is there', async () => {
+    const say = `export default (where) => { throw new Error(JSON.stringify(where)) }`
+    const seat = { id: 'seat', type: 'armchair', floor: 'ground', position: [1, 1] as P2, rotation: 0 }
+    const { problems } = await checkRoom(say, { house: houseOf('ell', {}, { objects: [seat] }), room: 'living' })
+    const where = JSON.parse(/{.*}/.exec(problems[0]!.message)![0])
+    expect(where).toMatchObject({
+      name: 'Living room',
+      high: 2.6,
+      things: [{ id: 'seat', type: 'armchair', at: [1, 1] }],
+    })
+    expect(where.doors).toEqual([{ id: 'door-0', type: 'door', width: 0.9, at: [0.8, 0] }])
+    expect(where.windows).toHaveLength(3)
+    expect(where.zones).toHaveLength(3)
+    for (const { rect, walls, corners } of where.zones) {
+      expect(rect[2] - rect[0]).toBeGreaterThan(1.7)
+      for (const { side, length, free, low, place } of walls) {
+        expect(place).toEqual({ against: side, within: rect })
+        expect(free <= low && low <= length).toBe(true)
+      }
+      expect(corners.length % 2).toBe(0)
+    }
+  })
+
+  test('goes around what somebody has put there, and may name it', async () => {
+    const mine = { id: 'mine', type: 'wardrobe', floor: 'ground', position: [4.55, 2.1] as P2, rotation: 270 }
+    const { house } = await fillProps(plain({}, { objects: [mine] }), FILES)
+    const [free, taken] = [(await fillProps(plain(), FILES)).house, house].map((all) => one(all, 'sofa')?.position)
+    expect(free).not.toEqual(taken)
+    expect(await wrongWith(plain({}, { objects: [mine] }), FILES)).not.toContainEqual(
+      expect.stringContaining('overlaps'),
+    )
+
+    const beside = PLAIN.replace("{ against: 'east' }", "{ next_to: 'mine', side: 'front', distance: 1 }")
+    expect((await fillProps(plain({}, { objects: [mine] }), { 'plain.room.ts': beside })).problems).toEqual([])
+    expect(messages((await fillProps(plain(), { 'plain.room.ts': beside })).problems)[0]).toContain(
+      'line 4, thing "sofa": place.next_to: No object or opening "mine"',
+    )
+  })
+
+  test('says what there was no room for, what matters most first, and takes the arrangement with most in it', async () => {
+    const many = (count: number) =>
+      `Array.from({ length: ${count} }, (_, i) => thing('bed-' + i, { from: 'bed', place: { against: 'east' } }))`
+    const text = `export default () => ({
+      arrangements: [${many(5)}, ${many(2)}, [thing('bed', { from: 'bed', place: [{ against: 'west' }, { against: 'east' }] })]],
+      things: [thing('plant', { from: 'plant', extra: true, place: { within: [0, 0, 0.3, 0.3] } })],
+    })`
+    const { house, problems } = await checkRoom(text)
+    expect(namesIn(house, 'room')).toEqual(['bed'])
+    expect(problems).toEqual([])
+    const few = await checkRoom(
+      text.replace(/arrangements: .*\n/, `things: ${many(4)},\n`).replace(/things: \[thing.*\n/, ''),
+    )
+    expect(namesIn(few.house, 'room').length).toBeLessThan(4)
+    expect(few.problems).toMatchObject([
+      { severity: 'warning', message: expect.stringMatching(/^there was no room for bed-\d/) },
+    ])
+    const files = { 'plain.room.ts': `export default () => ({ things: ${many(4)} })` }
+    expect(await wrongWith(plain(), files)).toContainEqual(
+      expect.stringMatching(/^room "living": there was no room for bed-/),
+    )
+  })
+
+  test('its colors are weaker than any look, and options of a thing are stronger', async () => {
+    const color = async (house: House, name = 'sofa') => {
+      const { house: full, of } = await fillProps(house, FILES)
+      return of(one(full, name)!)!.controls.find((control) => control.name === 'fabric')!.value
+    }
+    const look = (fabric: string): Look => ({ values: { fabric } })
+    expect(await color(plain())).toBe('#112233')
+    expect(await color(plain({}, { look: look('#aa0000') }))).toBe('#aa0000')
+    expect(await color(plain({ look: look('#00aa00') }, { look: look('#aa0000') }))).toBe('#00aa00')
+  })
+
+  test.each([
+    ["thing('a', { from: 'sofa' })", 'line 1, stopped: thing "a" needs a place'],
+    ["thing('a b', { from: 'sofa', place: {} })", 'its name must be letters'],
+    ["thing('a', { place: { center: true } })", 'thing "a" needs from'],
+    ["thing('a', { from: 'sofa', place: { against: 'up' } })", 'place.against must be one of'],
+    ["thing('a', { from: 'sofa', place: { center: true }, color: 'red' })", 'has no field "color"'],
+    ["thing('a', { from: 'throne', place: { center: true } })", 'thing "a": the file "throne"'],
+    ["part('a', {})", 'part() is for the file of a piece'],
+    ['7', 'gives back something that no thing(…) made'],
+  ])('%s is told', async (made, message) => {
+    const { problems } = await checkRoom(`export default () => ({ things: [${made}] })`)
+    expect(messages(problems).join('\n')).toContain(message.replace('line 1, ', ''))
+    if (message.startsWith('line 1')) expect(problems[0]!.line).toBe(1)
+  })
+
+  test('only what thing(…) has checked counts, however it is changed after that', async () => {
+    const forged = `const a = thing('a', { from: 'sofa', place: { center: true } })`
+    const { house } = await checkRoom(
+      `export default () => { ${forged}; a.place = { against: 'up' }; a.id = 'b c'; return { things: [a] } }`,
+    )
+    expect(namesIn(house, 'room')).toEqual(['a'])
+    for (const call of ['0', '1.5', '-1', '2', "'x'"]) {
+      const { problems } = await checkRoom(
+        `export default () => { ${forged}; return { things: [{ id: 'z', call: ${call}, place: 7 }] } }`,
+      )
+      expect(messages(problems).join()).toContain('that no thing(…) made')
+    }
+  })
+
+  test('an empty list of places is nowhere: it is left out, and said unless it is extra', async () => {
+    const text = (extra: boolean) =>
+      `export default () => ({ things: [thing('a', { from: 'sofa', extra: ${extra}, place: [] })] })`
+    expect((await checkRoom(text(true))).problems).toEqual([])
+    expect(messages((await checkRoom(text(false))).problems)).toEqual(['there was no room for a'])
+  })
+
+  test('in a room with slanting walls and in a tiny one there is a part of it to furnish', async () => {
+    const outlines: P2[][] = [
+      [[0, 0], [3, 0], [0, 3]],
+      [[0, 0], [1.2, 0], [1.2, 1.2], [0, 1.2]],
+    ] // prettier-ignore
+    for (const outline of outlines)
+      for (const from of Object.keys(STANDARD_ROOMS)) {
+        const house = houseOf('small', { from, outline })
+        house.floors[0]!.walls = outline.map((start, i) => ({
+          ...house.floors[0]!.walls[0]!,
+          id: `w${i}`,
+          from: start,
+          to: outline[(i + 1) % outline.length]!,
+          openings: [],
+        }))
+        const { problems } = await fillProps(house, {})
+        expect(problems.filter(({ severity }) => severity === 'error')).toEqual([])
+      }
+  })
+
+  test('is made anew when the file of a piece in it is another one', async () => {
+    const shelf = (width: number) =>
+      `export default () => ({ name: 'Box', parts: [part('box', { shape: 'box', surface: 'wood', size: [${width}, 0.4, 1], at: [0, 0, 0.5] })] })`
+    const room = `export default () => ({ things: [thing('a', { from: 'my.prop.ts', place: { against: 'east' } })] })`
+    const files = (width: number): Files => ({ 'plain.room.ts': room, 'my.prop.ts': shelf(width) })
+    const first = await fillProps(plain(), files(1))
+    expect(first.problems).toEqual([])
+    const again = await fillProps(plain(), files(4), { before: first })
+    const anew = await fillProps(plain(), files(4))
+    expect(again.house.objects).toEqual(anew.house.objects)
+    expect(again.house.objects).not.toEqual(first.house.objects)
+  })
+
+  test('the one in docs/rooms.md furnishes a room', async () => {
+    const [, text] = /```ts\n([^]*?)```/.exec(readFileSync(resolve(import.meta.dir, '../docs/rooms.md'), 'utf8'))!
+    const { problems, controls, house } = await checkRoom(text!, { seed: 4, options: { seats: 4 } })
+    expect(problems).toEqual([])
+    expect(controls.map(({ name }) => name)).toEqual(['seats', 'fabric'])
+    expect(namesIn(house, 'room')).toEqual(expect.arrayContaining(['sofa', 'table', 'rug']))
+  })
+
+  test('a warning about its walls is at the name of its file, one about walls of its own at them', async () => {
+    const about = async (gives: string, walls: string) => {
+      const files = {
+        'plain.room.ts': `export default () => ({ things: [thing('a', { from: 'plant', place: { center: true } })]${gives} })`,
+      }
+      const house = plain({ walls })
+      const { of } = await fillProps(house, files)
+      return checkHouse(house, { files, props: of }).map(({ id, field }) => [id, field])
+    }
+    expect(await about('', '#ffffff')).toEqual([])
+    expect(await about(", walls: 'stuff'", '#ffffff')).toEqual([['living', 'from']])
+    expect(await about(", floor: 'planks'", 'stuff')).toEqual([['living', 'walls']])
+  })
+
+  test('a room without a file for it says which ones there are', async () => {
+    const [message] = await wrongWith(houseOf('usual', { from: 'cellar' }))
+    expect(message).toContain('room "living"')
+    expect(message).toContain('"cellar"')
+    expect(filesOf(plain())).toEqual([expect.objectContaining({ name: 'plain.room.ts', kind: 'room' })])
+    expect(validateHouse(houseOf('usual', { seed: 3 }))[0]).toContain('from')
+  })
+})
+
+test('a door that something stands before counts as shut, and the others go on', () => {
+  const house = houseOf('two doors', {})
+  const [floor] = house.floors
+  const ways = new Ways(floor!, floor!.rooms[0]!)
+  const wardrobe = (id: string, position: P2, rotation: number): HouseObject => ({
+    id,
+    type: 'wardrobe',
+    floor: 'ground',
+    position,
+    rotation,
+  })
+  const [first] = doorsOf(floor!, roomFaces(floor!, floor!.rooms[0]!))
+  const { at, face } = first!
+  const before = [wardrobe('before', [at[0] + face.out[0] * 0.4, at[1] + face.out[1] * 0.4], 0)]
+  expect(ways.leaves([], before[0]!)).toBe(false)
+  // With that one there anyway, another may still not shut one of the rest.
+  const others = doorsOf(floor!, roomFaces(floor!, floor!.rooms[0]!)).slice(1)
+  for (const { at, face } of others)
+    expect(ways.leaves(before, wardrobe('more', [at[0] + face.out[0] * 0.4, at[1] + face.out[1] * 0.4], 0))).toBe(false)
+  expect(ways.leaves(before, wardrobe('free', [4, 0.4], 180))).toBe(true)
+})
+
+describe('changes by hand', () => {
+  test('reach the things by their names, and say so when one is gone', async () => {
+    const changes: Changes = {
+      sofa: { options: { width: 1.5 }, position: [2, 2] },
+      lamp: 'none',
+      throne: { rotation: 5 },
+    }
+    const house = plain({ changes })
+    const { house: full, problems } = await fillProps(house, FILES)
+    expect(one(full, 'sofa')).toMatchObject({ position: [2, 2], options: { width: 1.5 } })
+    expect(one(full, 'lamp')).toBeUndefined()
+    expect(messages(problems)).toEqual([expect.stringContaining('room "living": changes "throne"')])
+  })
+
+  test('edits of a thing in a room are kept in the changes of the room', async () => {
+    const house = plain()
+    const read = (name: string) => FILES[name] ?? null
+    const move = await editWithProps(house, [{ op: 'set', id: 'living.table', position: [2.5, 2] }], read)
+    expect(move.house.objects).toEqual([])
+    expect(move.house.floors[0]!.rooms[0]!.changes).toEqual({ table: { position: [2.5, 2] } })
+    expect(move.changed).toContain('living')
+    const gone = await editWithProps(move.house, [{ op: 'remove', id: 'living.lamp' }], read, { before: move })
+    expect(gone.house.floors[0]!.rooms[0]!.changes).toEqual({ table: { position: [2.5, 2] }, lamp: 'none' })
+    const { house: full } = await fillProps(gone.house, FILES)
+    expect(namesIn(full)).toEqual(['sofa', 'table'])
+    expect(one(full, 'table')!.position).toEqual([2.5, 2])
+    // Beside one of them something new finds its place.
+    const next = await editWithProps(
+      gone.house,
+      [{ op: 'add', id: 'cat', type: 'cat', place: { on: 'living.sofa' } }],
+      read,
+    )
+    expect(next.house.objects.map(({ id }) => id)).toEqual(['cat'])
+    expect(next.house.objects[0]!.lift).toBeGreaterThan(0.2)
+    expect(next.house.floors[0]!.rooms[0]!.changes).toEqual(gone.house.floors[0]!.rooms[0]!.changes)
+  })
+
+  test('a later edit takes the place of the one before, and one back to what it was leaves none', async () => {
+    const read = (name: string) => FILES[name] ?? null
+    const set = async (house: House, id: string, fields: object) => {
+      const next = await editWithProps(house, [{ op: 'set', id: `living.${id}`, ...fields }], read)
+      return { house: next.house, changes: next.house.floors[0]!.rooms[0]!.changes }
+    }
+    const cloth = await set(plain(), 'sofa', { options: { width: 2, cloth: 'velvet' } })
+    expect(cloth.changes).toEqual({ sofa: { options: { cloth: 'velvet' } } })
+    expect((await set(cloth.house, 'sofa', { options: { width: 2 } })).changes).toBeUndefined()
+
+    const other = await set(cloth.house, 'sofa', { from: 'armchair' })
+    expect(other.changes!.sofa).toMatchObject({ from: 'armchair' })
+    expect(other.changes!.sofa).not.toHaveProperty('options')
+    const wide = await set(plain(), 'sofa', { from: 'bench', options: { width: 2 } })
+    expect(wide.changes!.sofa).toMatchObject({ from: 'bench', options: { width: 2 } })
+    expect(await wrongWith(other.house, FILES)).toEqual([])
+  })
+
+  test('what is wrong elsewhere in the house is not the fault of a change', async () => {
+    const house = plain({ changes: { table: { position: [2.5, 2] } } })
+    house.floors[0]!.walls[0]!.thickness = -1
+    const { problems } = await fillProps(house, FILES)
+    expect(messages(problems).filter((message) => message.includes('changes "table"'))).toEqual([])
+  })
+})
+
+test('an agent has a room furnish itself, and then changes a thing in it', async () => {
+  const store = new HouseStore({ original: houseOf('usual', {}) })
+  const run = createTools(store, undefined, { props: () => null }).find(({ name }) => name === 'run')!
+  const code = async (text: string) => JSON.stringify(await run.handler({ label: 'room', code: text }))
+  expect(await code(`set('living', { from: 'living', seed: 1 })`)).not.toContain('rror')
+  expect(await code(`return house.get('living.sofa').from`)).toContain('sofa')
+  await code(`set('living.sofa', { options: { cloth: 'velvet' } })\nremove('living.floorlamp')`)
+  expect(store.house.objects).toEqual([])
+  expect(store.house.floors[0]!.rooms[0]).toMatchObject({
+    from: 'living',
+    seed: 1,
+    changes: { sofa: { options: { cloth: 'velvet' } }, floorlamp: 'none' },
+  })
+})
+
+describe('as data', () => {
+  const same = (house: House) =>
+    house.objects.map(({ id, position, rotation, parts }) => ({ id, position, rotation, parts: parts?.length }))
+
+  test('settled its things are written down, frozen their parts as well; both look as before', async () => {
+    const house = plain({ changes: { sofa: { rotation: 80 } }, look: { values: { accent: '#ffcc00' } } })
+    const { house: full } = await fillProps(house, FILES)
+    const settled = await settleRooms(house, FILES)
+    expect(settled.problems).toEqual([])
+    expect(validateHouse(settled.house)).toEqual([])
+    expect(settled.house.floors[0]!.rooms[0]).not.toHaveProperty('from')
+    expect(settled.house.objects.map(({ from }) => from)).toEqual(['sofa', 'coffeetable', 'floorlamp'])
+    expect(same((await fillProps(settled.house, FILES)).house)).toEqual(same(full))
+
+    expect(() => packHouse({ name: 'x', house, original: house })).toThrow('freezeHouse')
+    const frozen = await freezeHouse(house, FILES)
+    expect(frozen.problems).toEqual([])
+    expect(validateHouse(frozen.house)).toEqual([])
+    expect(same(frozen.house)).toEqual(same(full))
+    expect(filesOf(frozen.house)).toEqual([])
+    packHouse({ name: 'x', house: frozen.house, original: frozen.house })
+  })
+
+  test('a room that can not be furnished stays as it is', async () => {
+    const house = plain()
+    const { house: next, problems } = await settleRooms(house, { 'plain.room.ts': 'export default 7' })
+    expect(next).toEqual(house)
+    expect(problems).toHaveLength(1)
+  })
+
+  test('without a program nothing is edited in a room', () => {
+    const house = plain()
+    expect(() => applyOps(house, [{ op: 'remove', id: 'living.sofa' }])).toThrow('living.sofa')
+  })
+})

@@ -1,7 +1,7 @@
 # Props: furniture and other things in files of their own
 
 A **prop** is one thing that is used in many places: an armchair, a street lamp, a fountain. It is a small file, and houses name it.
-Naming props in houses is built; sceneries, films and finished models are not, see [Later](#later).
+A [room](rooms.md) can furnish itself with them. Naming props in houses is built; sceneries, films and finished models are not, see [Later](#later).
 
 A house can hold a piece in two ways, side by side: **inline**, with its `parts` and the `recipe` they came from, or **named**, with
 `from`, `options` and `seed`. `Furniture` still keeps a person's own pieces and gives a house copies. How this fits together with styles
@@ -209,5 +209,4 @@ Nothing of this is built.
 
 Open:
 
-- **Groups**: a table with six chairs around it, placed as one but still six chairs to move. That is a room, not a piece.
 - **A house as a prop**, for a doll's house or a village of houses made by hand. The latter stands in `changes` of a [scenery](scenery.md#changes-by-hand).

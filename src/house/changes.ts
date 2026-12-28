@@ -81,6 +81,11 @@ export function changedParts(
 const WHATEVER_IT_IS = ['id', 'name', 'note', 'floor', 'position', 'rotation', 'outlet', 'circuit', 'look'] as const
 const pick = <T extends object>(item: T, keys: readonly (keyof T)[]): Partial<T> =>
   Object.fromEntries(keys.flatMap((key) => (item[key] === undefined ? [] : [[key, item[key]]]))) as Partial<T>
+/** What it looked like was that of another piece. */
+export const asOther = (item: HouseObject): HouseObject => ({
+  ...(pick(item, WHATEVER_IT_IS) as HouseObject),
+  type: 'custom',
+})
 
 const listOf = (house: House, found: Found): { id: string }[] | undefined => {
   switch (found.kind) {
@@ -141,9 +146,7 @@ export function changedHouse(
       const { changes: within, ...fields } = change
       const own = found.item as HouseObject
       const isOther = found.kind === 'object' && fields.from && fields.from !== own.from
-      // What it looked like was that of another piece.
-      const kept = isOther ? (pick(own, WHATEVER_IT_IS) as HouseObject) : own
-      const item = changed(kept, { ...(isOther && { type: 'custom' }), ...fields })
+      const item = changed(isOther ? asOther(own) : own, fields)
       if (within && !(found.kind === 'object' && (item.parts || item.from !== undefined))) {
         say('has nothing in it that could have changes of its own: name that here by its id')
         continue

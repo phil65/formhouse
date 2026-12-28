@@ -29,6 +29,7 @@ It needs Node 24 or newer: the programs of an agent don't run in an older one.
 | `formhouse/three` | a house as three.js objects | `three` |
 | `formhouse/view` | a house on a page, and pictures of it | `three`, a browser |
 | `formhouse/scenery` | a village from a small file | nothing |
+| `formhouse/piece`, `formhouse/room` | types for files of your own: a piece, a room | nothing |
 | `formhouse/example` | a small house to begin with | nothing |
 | `formhouse/de` | the texts in German | nothing |
 
@@ -258,6 +259,32 @@ const { options, text } = await standardPiece('chair')
 assert.deepEqual(options.properties.back.enum, ['slats', 'rails', 'panel'])
 assert.match(text, /export default function chair/)
 ```
+
+### Rooms that furnish themselves
+
+`from: 'living'` on a room is enough: sofa, table, lamps and more are placed to fit its doors, windows and size, around what stands there already, and
+one still gets from door to door. Another `seed` gives another arrangement. `bedroom`, `dining`, `study` and `children` come along, too.
+
+```js
+import assert from 'node:assert/strict'
+import { editWithProps, fillProps } from 'formhouse'
+import { exampleHouse } from 'formhouse/example'
+
+const house = { ...exampleHouse(), objects: [] }
+const [room] = house.floors[0].rooms
+room.from = 'living'
+room.options = { seats: 5 }
+const read = () => null // files of your own, by name
+const { house: full, problems } = await fillProps(house, {}, { read })
+assert.deepEqual(problems, [])
+assert.ok(full.objects.some(({ id }) => id === 'room.sofa'))
+
+// Whoever takes something away or moves it changes only that.
+const { house: next } = await editWithProps(house, [{ op: 'remove', id: 'room.sofa' }], read)
+assert.deepEqual(next.floors[0].rooms[0].changes, { sofa: 'none' })
+```
+
+More, and how to write such a file: [docs/rooms.md](docs/rooms.md).
 
 ### Files on a page
 

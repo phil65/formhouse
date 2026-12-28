@@ -85,6 +85,7 @@ export {
   type Placeable,
   PlaceError,
   type Placement,
+  type Places,
   placementWarnings,
   resolvePlace,
   restsOn,
@@ -174,6 +175,7 @@ export { type Fit, fitUnderlay, underlaySize } from './house/underlay.js'
 export type { FilledHouse, FindProp, NamedProp, Prop, PropFault, Props, WrittenHouse } from './house/props.js'
 export {
   checkProp,
+  checkRoom,
   fillProps,
   freezeHouse,
   type PropCheck,
@@ -181,9 +183,22 @@ export {
   propOptions,
   type PropsOptions,
   type ReadProp,
+  type RoomCheck,
+  type RoomCheckOptions,
+  roomOptions,
+  settleRooms,
 } from './props/fill.js'
 export { editWithProps, type PropEditOptions } from './props/edit.js'
-export { STANDARD_PIECES, type StandardPiece, standardPiece, standardPieces } from './props/standard.js'
+export type { Furnished } from './house/rooms.js'
+export {
+  STANDARD_PIECES,
+  STANDARD_ROOMS,
+  type StandardPiece,
+  standardPiece,
+  standardPieces,
+  standardRoom,
+  standardRooms,
+} from './props/standard.js'
 export type { Option, Options, OptionsOf, OptionsSchema, OptionValues } from './sandbox/options.js'
 export { type PropText, propText } from './props/text.js'
 

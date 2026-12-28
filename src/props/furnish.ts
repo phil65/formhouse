@@ -1,0 +1,484 @@
+/** Furnishes a room: tells its program what is there, and finds a place for each thing in the arrangement that fits best. */
+import { objectSize } from '../house/catalog.js'
+import { readLook, type Rolled, withKind } from '../house/look.js'
+import {
+  depthAt,
+  type Face,
+  faceIn,
+  faceOff,
+  faceT,
+  findPlace,
+  footprint,
+  holes,
+  type Judge,
+  liftOf,
+  type Place,
+  PlaceError,
+  roomFaces,
+} from '../house/place.js'
+import { bounds, clearArea, clearOutline, innerPoint, pointInPolygon, wallPoint } from '../house/plan.js'
+import { errorsIn, type FindProp, type NamedProp, type PropFault } from '../house/props.js'
+import { type Furnished, idIn } from '../house/rooms.js'
+import type { Floor, House, HouseObject, Look, P2, Rect, Room, Side } from '../house/schema.js'
+import { isStairs } from '../house/stairs.js'
+import { doorsOf, isInTheWay, Ways } from '../house/ways.js'
+import { chance } from '../sandbox/dice.js'
+import { heard, optionFaults, taken, valuesOf } from '../sandbox/options.js'
+import type { PropsOptions, Text } from './fill.js'
+import { controlsOf, NoTime, ONE } from './program.js'
+import { type Listed, roomProgramOf, type RoomWhere, type Zone } from './room.js'
+
+const cm = (n: number) => Math.round(n * 100) / 100 + 0
+
+// ---------------------------------------------------------------- what a program hears of its room
+
+/** From this length on a part of a room has room for two groups of furniture. */
+const LONG = 6
+/** Of the longer half: there is where most happens. */
+const SHARE = 0.57
+/** Smaller than this in one direction no group fits. */
+const SHORT = 1.7
+/** Along each side of a room with slanting walls. */
+const STEPS = 20
+
+/** The largest rectangles in an outline, one after the other. */
+function rectsIn(outline: P2[]): Rect[] {
+  const isStraight = outline.every((p, i) => {
+    const q = outline[(i + 1) % outline.length]!
+    return Math.min(Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1])) < 0.02
+  })
+  const [w, s, e, n] = bounds(outline)
+  // Slanting walls: in small steps.
+  const steps = (from: number, to: number) =>
+    Array.from({ length: STEPS + 1 }, (_, i) => from + ((to - from) * i) / STEPS)
+  const sort = (all: number[]) =>
+    [...all].sort((a, b) => a - b).filter((one, i, list) => !i || one - list[i - 1]! > 0.05)
+  const xs = isStraight ? sort(outline.map((p) => p[0])) : steps(w, e)
+  const ys = isStraight ? sort(outline.map((p) => p[1])) : steps(s, n)
+  const inside = xs.slice(1).map((x, i) =>
+    ys.slice(1).map((y, j) => {
+      const [x0, y0] = [xs[i]!, ys[j]!]
+      return [0.02, 0.5, 0.98].every((a) =>
+        [0.02, 0.5, 0.98].every((b) => pointInPolygon([x0 + (x - x0) * a, y0 + (y - y0) * b], outline)),
+      )
+    }),
+  )
+  const found: Rect[] = []
+  for (let count = 0; count < 3; count++) {
+    let best: { size: number; at: [number, number, number, number] } | undefined
+    for (let i = 0; i < inside.length; i++)
+      for (let j = 0; j < ys.length - 1; j++) {
+        let top = ys.length - 1
+        for (let k = i; k < inside.length && top > j; k++) {
+          let l = j
+          while (l < top && inside[k]![l]) l++
+          top = l
+          const size = (xs[k + 1]! - xs[i]!) * (ys[top]! - ys[j]!)
+          if (top > j && size > (best?.size ?? 0)) best = { size, at: [i, j, k, top] }
+        }
+      }
+    if (!best) break
+    const [i, j, k, top] = best.at
+    for (let x = i; x <= k; x++) for (let y = j; y < top; y++) inside[x]![y] = false
+    const rect: Rect = [xs[i]!, ys[j]!, xs[k + 1]!, ys[top]!]
+    if (!found.length || Math.min(rect[2] - rect[0], rect[3] - rect[1]) >= SHORT) found.push(rect)
+  }
+  // One that is narrower than all of that is a part as it is.
+  return found.length ? found : [[w, s, e, n]]
+}
+
+/** A long one as two, the larger one where the windows are. */
+function halves([w, s, e, n]: Rect, windows: P2[]): Rect[] {
+  const [wide, deep] = [e - w, n - s]
+  if (Math.max(wide, deep) < LONG) return [[w, s, e, n]]
+  const across = wide >= deep
+  const at = (p: P2) => (across ? (p[0] - w) / wide : (p[1] - s) / deep)
+  const there = windows.filter(([x, y]) => x > w - 0.4 && x < e + 0.4 && y > s - 0.4 && y < n + 0.4)
+  const late = there.filter((p) => at(p) > 0.5).length > there.length / 2
+  const cut = late ? 1 - SHARE : SHARE
+  const parts: Rect[] = across
+    ? [
+        [w, s, w + wide * cut, n],
+        [w + wide * cut, s, e, n],
+      ]
+    : [
+        [w, s, e, s + deep * cut],
+        [w, s + deep * cut, e, n],
+      ]
+  return late ? parts.reverse() : parts
+}
+
+function wallsIn(floor: Floor, faces: Face[], rect: Rect): Zone['walls'] {
+  const walls = faces.flatMap((face) => {
+    const part = faceIn(face, rect)
+    if (!part) return []
+    const open = holes(floor, face).sort((a, b) => a[0] - b[0])
+    const longest = (all: typeof open) => {
+      let [free, at] = [0, part.lo]
+      for (const [from, to] of all) {
+        free = Math.max(free, Math.min(from, part.hi) - at)
+        at = Math.max(at, to)
+      }
+      return cm(Math.max(0, free, part.hi - at))
+    }
+    const names = (isDoor: boolean) =>
+      floor.walls.flatMap((wall) =>
+        wall.openings.flatMap((one) => {
+          const at = wallPoint(wall, one.at)
+          const t = faceT(face, at)
+          const isThere = Math.abs(faceOff(face, at)) < 0.06 && t > part.lo && t < part.hi
+          return isThere && (one.type !== 'window') === isDoor ? [one.id] : []
+        }),
+      )
+    return [
+      {
+        side: face.side,
+        place: { against: face.side, within: rect.map(cm) as Rect },
+        length: cm(part.hi - part.lo),
+        free: longest(open),
+        low: longest(open.filter(([, , sill]) => sill < 0.8)),
+        windows: names(false),
+        doors: names(true),
+      },
+    ]
+  })
+  return walls.sort((a, b) => b.free - a.free)
+}
+
+/** From west to east, or from south to north. */
+const ENDS: Record<Side, [Side, Side]> = {
+  north: ['west', 'east'],
+  south: ['west', 'east'],
+  east: ['south', 'north'],
+  west: ['south', 'north'],
+}
+const cornersOf = (walls: Zone['walls']): Place[] =>
+  walls.flatMap(({ side, place }) =>
+    ENDS[side].flatMap((end, along) => (walls.some((one) => one.side === end) ? [{ ...place, along }] : [])),
+  )
+
+/** `house` has the parts of its pieces in it. */
+export function whereOf(house: House, floor: Floor, room: Room): RoomWhere {
+  const faces = roomFaces(floor, room)
+  const openings = faces.flatMap((face) =>
+    floor.walls.flatMap((wall) =>
+      wall.openings.flatMap((one) => {
+        const at = wallPoint(wall, one.at)
+        const t = faceT(face, at)
+        if (Math.abs(faceOff(face, at)) > 0.06 || t < face.lo || t > face.hi) return []
+        return [{ ...one, at: at.map(cm) as P2 }]
+      }),
+    ),
+  )
+  const windows = openings.filter(({ type }) => type === 'window')
+  const parts = rectsIn(clearOutline(floor, room)).flatMap((rect) =>
+    halves(
+      rect,
+      windows.map(({ at }) => at),
+    ),
+  )
+  const area = ([w, s, e, n]: Rect) => (e - w) * (n - s)
+  return {
+    name: room.name,
+    high: floor.height,
+    area: cm(clearArea(floor, room)),
+    zones: parts
+      .sort((a, b) => area(b) - area(a))
+      .map((rect) => {
+        const walls = wallsIn(floor, faces, rect)
+        return {
+          rect: rect.map(cm) as Rect,
+          size: [cm(rect[2] - rect[0]), cm(rect[3] - rect[1])],
+          walls,
+          corners: cornersOf(walls),
+        }
+      }),
+    doors: openings.filter(({ type }) => type !== 'window').map(({ id, type, width, at }) => ({ id, type, width, at })),
+    windows: windows.map(({ id, type, width, at, sill, height }) => ({ id, type, width, at, sill, height })),
+    things: house.objects
+      .filter((one) => one.floor === floor.id && pointInPolygon(one.position, room.outline))
+      .map((one) => ({
+        id: one.id,
+        type: one.type,
+        ...(one.from !== undefined && { from: one.from }),
+        at: one.position,
+        size: objectSize(one),
+        rotation: one.rotation,
+      })),
+  }
+}
+
+// ---------------------------------------------------------------- finding a place for each thing
+
+/** What a thing is, before it stands anywhere; nothing when it couldn't be made. */
+export type FindPiece = (thing: Listed) => Omit<HouseObject, 'position' | 'rotation'> | undefined
+
+export interface Arranged {
+  things: HouseObject[]
+  /** Of what matters: the names of those there was no room for, in the order of the program. */
+  left: string[]
+  /** References to what isn't there, by the line. */
+  faults: { message: string; line: number | undefined }[]
+}
+
+/** Metres before a door where nothing stands, and before a window nothing high. */
+const BEFORE_DOOR = 0.6
+const BEFORE_WINDOW = 0.45
+/** So much of a window may be behind something high. */
+const COVERED = 0.12
+const NAMES = ['under', 'next_to', 'on', 'above', 'opposite', 'around', 'facing'] as const
+
+/** The arrangement in which most is there; of several like that the first one. `stop` is asked before each: only then are its pieces made. */
+export async function arrange(
+  house: House,
+  floor: Floor,
+  room: Room,
+  arrangements: Listed[][],
+  piecesOf: (things: Listed[]) => Promise<FindPiece>,
+  stop: () => void,
+): Promise<Arranged> {
+  const near = nearby(house, floor, room)
+  const judge = judgeOf(
+    near,
+    near.floors.find(({ id }) => id === floor.id)!,
+    room,
+  )
+  let best: (Arranged & { cost: number }) | undefined
+  for (const things of arrangements) {
+    stop()
+    const one = placeAll(near, room, things, await piecesOf(things), judge, best?.cost ?? Infinity)
+    if (!one) continue
+    if (!best || one.cost < best.cost) best = one
+    if (one.cost < 1) break
+  }
+  const { cost: _, ...arranged } = best!
+  return arranged
+}
+
+/** The house with only what can be in the way in a room. */
+function nearby(house: House, floor: Floor, room: Room): House {
+  const [w, s, e, n] = bounds(room.outline)
+  const isNear = ([x, y]: P2, by: number) => x > w - by && x < e + by && y > s - by && y < n + by
+  const walls = floor.walls.filter(({ from, to }) => {
+    const [a, b, c, d] = bounds([from, to])
+    return a < e + 0.5 && c > w - 0.5 && b < n + 0.5 && d > s - 0.5
+  })
+  return {
+    ...house,
+    floors: house.floors.map((one) => (one === floor ? { ...floor, walls, rooms: [room] } : one)),
+    objects: house.objects.filter((one) => isStairs(one.type) || (one.floor === floor.id && isNear(one.position, 2))),
+  }
+}
+
+type RoomJudge = (others: readonly HouseObject[]) => Judge
+
+/** What nobody would do who furnishes a room, though the house may have it so. */
+function judgeOf(house: House, floor: Floor, room: Room): RoomJudge {
+  const ways = new Ways(floor, room)
+  const faces = roomFaces(floor, room)
+  const doors = doorsOf(floor, faces)
+  const windows = faces.flatMap((face) =>
+    holes(floor, face)
+      .filter(([, , sill]) => sill > 0.05)
+      .map(([from, to, sill, top]) => ({ face, from, to, sill, top })),
+  )
+  const outline = clearOutline(floor, room)
+  /** From where to where a shape is before a wall; nothing when it is further away from it. */
+  const before = (shape: P2[], face: Face, reach: number): P2 | undefined => {
+    const ts = shape.map((p) => faceT(face, p))
+    const off = Math.min(...shape.map((p) => faceOff(face, p)))
+    const middle = (Math.min(...ts) + Math.max(...ts)) / 2
+    return off < depthAt(face, middle) + reach && off > 0 ? [Math.min(...ts), Math.max(...ts)] : undefined
+  }
+  return (others) => (object) => {
+    const shape = footprint(object, -0.03)
+    if (!shape.every((p) => pointInPolygon(p, outline))) return false
+    const [low, high] = [liftOf(object), liftOf(object) + objectSize(object)[2]]
+    if (isInTheWay(object))
+      for (const { face, t, opening } of doors) {
+        const range = before(shape, face, BEFORE_DOOR)
+        if (range && range[0] < t + opening.width / 2 && range[1] > t - opening.width / 2) return false
+      }
+    for (const { face, from, to, sill, top } of windows) {
+      if (low >= top || high <= sill + 0.05) continue
+      const range = before(shape, face, BEFORE_WINDOW)
+      if (range && Math.min(range[1], to) - Math.max(range[0], from) > COVERED * (to - from)) return false
+    }
+    return ways.leaves(others, object)
+  }
+}
+
+/** Every thing in its order; nothing when it can't get better than another arrangement any more. */
+function placeAll(
+  house: House,
+  room: Room,
+  things: Listed[],
+  pieceOf: FindPiece,
+  judge: RoomJudge,
+  most: number,
+): (Arranged & { cost: number }) | undefined {
+  const placed: HouseObject[] = []
+  const left: string[] = []
+  const faults: Arranged['faults'] = []
+  const names = new Set(things.map(({ id }) => id))
+  let cost = 0
+  let now = house
+  for (const [i, thing] of things.entries()) {
+    const piece = pieceOf(thing)
+    // Why it couldn't be made is told elsewhere.
+    if (!piece) continue
+    try {
+      const places = [thing.place].flat().map((one: Place) => named(one, room, names))
+      const found = places.length ? findPlace(now, piece, places, undefined, judge(now.objects)) : undefined
+      if (found && found.wrong < 1) {
+        const { spot } = found
+        const { floor, position, rotation, lift } = spot
+        const { parts: _, ...rest } = piece
+        placed.push({ ...rest, floor: floor!, position, rotation, ...(lift !== undefined && { lift }) })
+        now = { ...now, objects: [...now.objects, { ...piece, ...spot } as HouseObject] }
+        continue
+      }
+    } catch (error) {
+      if (!(error instanceof PlaceError)) throw error
+      // Going by what has been left out itself is no mistake.
+      const isMistake = !namesIn(thing.place).some((name) => names.has(name))
+      if (isMistake) faults.push({ message: `thing "${thing.id}": ${error.message}`, line: thing.line })
+    }
+    if (!thing.extra) left.push(thing.id)
+    // What is named first matters most.
+    cost += thing.extra ? 0.9 / things.length : 10 + 10 * (1 - i / things.length)
+    if (cost >= most) return undefined
+  }
+  return { things: placed, left, faults, cost }
+}
+
+const namesIn = (place: Listed['place']): string[] =>
+  [place]
+    .flat()
+    .flatMap((one: Place) => [
+      ...NAMES.flatMap((key) => (typeof one[key] === 'string' ? [one[key]] : [])),
+      ...[one.beneath ?? []].flat(),
+    ])
+
+/** With the ids that things of this room have in the house. */
+function named(place: Place, room: Room, names: Set<string>): Place {
+  const idOf = (name: string) => (names.has(name) ? idIn(room, name) : name)
+  const next: Place = { room: room.id, ...place }
+  for (const key of NAMES) if (typeof next[key] === 'string') next[key] = idOf(next[key])
+  if (next.beneath !== undefined) next.beneath = [next.beneath].flat().map(idOf)
+  return next
+}
+
+// ---------------------------------------------------------------- a room
+
+interface Work {
+  /** The file that stands for the kind, and what is in it. */
+  from: string
+  text: Text
+  /** Of the house and the room. */
+  look: Rolled
+  limits: () => { timeout: number; signal: PropsOptions['signal'] }
+  /** Makes these pieces. */
+  run: (things: NamedProp[]) => Promise<FindProp>
+}
+
+/** What a room is with its file. `house` has the parts of its own pieces in it; `late`: there was no time for it. */
+export async function furnish(
+  house: House,
+  floor: Floor,
+  room: Room & { from: string },
+  { from, text: { text, problem }, look, limits, run }: Work,
+): Promise<Furnished & { late?: true }> {
+  const none = (faults: PropFault[], more: Partial<Furnished> = {}): Furnished => ({
+    things: [],
+    controls: [],
+    left: [],
+    ...more,
+    faults,
+  })
+  const failed = (message: string, more: Partial<PropFault> = {}): PropFault => ({
+    severity: 'error',
+    message,
+    ...more,
+  })
+  if (text === undefined) return none([failed(withKind(from, problem, 'room'))])
+  const time = () => {
+    const { timeout, signal } = limits()
+    signal?.throwIfAborted()
+    if (timeout <= 0) throw new NoTime()
+    return { timeout: Math.min(ONE, timeout), signal }
+  }
+  try {
+    const program = await roomProgramOf(text, time())
+    if (Array.isArray(program)) return none(program)
+    const { seed = room.id, options = {} } = room
+    // What was asked of a kind may be more than this file has.
+    const isOther = from !== room.from
+    const fine = { ...heard(program.options, look.values), ...taken(program.options, options) }
+    const controls = controlsOf(program.options, fine)
+    const wrong = optionFaults(program.options, options)
+    if (wrong.length && !isOther)
+      return none(
+        wrong.map(({ key, message }) => failed(message, { option: key })),
+        { controls },
+      )
+    const roll = (name: string) => chance(seed, name)
+    const made = await program.run(whereOf(house, floor, room), roll, valuesOf(program.options, fine), time())
+    if (!made.arrangements.length) return none(made.faults, { controls })
+
+    const own = weaker(made.look, look)
+    const position = innerPoint(room.outline)
+    const written = ({ line: _, place: __, extra: ___, ...thing }: Listed): HouseObject => ({
+      type: 'custom',
+      ...thing,
+      id: idIn(room, thing.id),
+      floor: floor.id,
+      position,
+      rotation: 0,
+      ...(thing.from !== undefined && { seed: thing.seed ?? `${seed}/${thing.id}`, ...(own && { look: own }) }),
+    })
+    const faults = new Map<string, PropFault>()
+    const piecesOf = async (things: Listed[]): Promise<FindPiece> => {
+      const objects = new Map(things.map((thing) => [thing, written(thing)]))
+      const of = await run([...objects.values()])
+      const pieces = new Map<Listed, ReturnType<FindPiece>>()
+      for (const [thing, object] of objects) {
+        const prop = thing.from === undefined ? undefined : of(object)
+        const { position: _, rotation: __, ...rest } = object
+        if (!prop || prop.parts)
+          pieces.set(thing, { ...(prop?.lift !== undefined && { lift: prop.lift }), ...rest, parts: prop?.parts })
+        for (const fault of errorsIn(prop?.faults ?? [])) {
+          const at = fault.line === undefined || fault.option ? '' : `, line ${fault.line},`
+          const message = `thing "${thing.id}": the file "${prop?.file ?? thing.from}"${at} ${fault.message}`
+          faults.set(message, failed(message, { line: thing.line }))
+        }
+      }
+      return (thing) => pieces.get(thing)
+    }
+    const { things, left, faults: lost } = await arrange(house, floor, room, made.arrangements, piecesOf, time)
+    for (const { message, line } of lost) faults.set(message, failed(message, { line }))
+    const { walls, floor: ground } = made
+    return {
+      things,
+      left,
+      controls,
+      ...(walls && { walls }),
+      ...(ground && { floor: ground }),
+      faults: [...made.faults, ...faults.values()],
+    }
+  } catch (error) {
+    if (!(error instanceof NoTime)) throw error
+    return { ...none([failed('had no time left', { endless: true })]), late: true }
+  }
+}
+
+/** Of the look a room thinks up for itself, what no other one has: that is the weaker one. */
+function weaker(own: unknown, { values, kinds }: Rolled): Look | undefined {
+  if (own === undefined) return undefined
+  const { look } = readLook(own)
+  const rest = <T>(all: Record<string, T> = {}, others: object) =>
+    Object.fromEntries(Object.entries(all).filter(([name]) => !Object.hasOwn(others, name)))
+  const next: Look = { values: rest(look.values, values), kinds: rest(look.kinds, kinds) }
+  for (const key of ['values', 'kinds'] as const) if (!Object.keys(next[key]!).length) delete next[key]
+  return Object.keys(next).length ? next : undefined
+}

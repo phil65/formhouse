@@ -203,7 +203,12 @@ function checkRelations(house: House, say: Say) {
   for (const zone of house.scene.zones) ccw(`zone "${zone.id}"`, zone)
 
   for (const floor of house.floors) {
-    for (const room of floor.rooms) ccw(`room "${room.id}"`, room)
+    for (const room of floor.rooms) {
+      ccw(`room "${room.id}"`, room)
+      const lost = (['options', 'seed', 'changes'] as const).find((key) => room[key] !== undefined)
+      if (room.from === undefined && lost)
+        say(`room "${room.id}"`, `${lost} is for a room that a file furnishes: name it in from`, room, lost)
+    }
     for (const wall of floor.walls) {
       const length = wallLength(wall)
       if (length < 0.05) say(`wall "${wall.id}"`, 'from and to are the same point', wall, 'to')

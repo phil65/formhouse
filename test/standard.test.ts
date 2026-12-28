@@ -20,7 +20,7 @@ import {
   standardPieces,
   validateHouse,
 } from '../src/index'
-import { pieceFiles } from './standard'
+import { standardFiles } from './standard'
 
 const root = resolve(import.meta.dir, '..')
 const KINDS = Object.keys(STANDARD_PIECES)
@@ -37,12 +37,15 @@ const furnished = (look?: House['look'], kinds = KINDS): House => {
   return { ...house, objects, ...(look !== undefined && { look }) }
 }
 
-test('src/pieces is what is in pieces/ (bun scripts/pieces.ts)', async () => {
-  const files = await pieceFiles(`${root}/pieces`)
-  expect(readdirSync(`${root}/src/pieces`).sort()).toEqual(Object.keys(files).sort())
-  for (const [file, text] of Object.entries(files))
-    expect(readFileSync(`${root}/src/pieces/${file}`, 'utf8')).toBe(text)
-})
+test.each(['pieces', 'rooms'])(
+  'src/%s is what is in the folder of that name (bun scripts/pieces.ts)',
+  async (folder) => {
+    const files = await standardFiles(`${root}/${folder}`)
+    expect(readdirSync(`${root}/src/${folder}`).sort()).toEqual(Object.keys(files).sort())
+    for (const [file, text] of Object.entries(files))
+      expect(readFileSync(`${root}/src/${folder}/${file}`, 'utf8')).toBe(text)
+  },
+)
 
 describe('the standard pieces', () => {
   test('are listed with a line each, their options and their text', async () => {

@@ -286,6 +286,10 @@ export const SHAPES = {
     walls: surface,
     open: optional(boolean),
     look: optional(look),
+    from: optional(text),
+    options: optional(options),
+    seed: optional(seed),
+    changes: optional(changes),
   },
   roof: {
     id,

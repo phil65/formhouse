@@ -13,7 +13,7 @@
     "isolatedModules": true,
     "resolveJsonModule": true,
     "verbatimModuleSyntax": true,
-    "paths": { "formhouse/piece": ["./src/piece.ts"] }
+    "paths": { "formhouse/piece": ["./src/piece.ts"], "formhouse/room": ["./src/room.ts"] }
   },
-  "include": ["pieces/**/*.ts", "examples/**/*.ts", "src/**/*.ts", "test/**/*.ts", "scripts/**/*.ts"]
+  "include": ["pieces/**/*.ts", "rooms/**/*.ts", "examples/**/*.ts", "src/**/*.ts", "test/**/*.ts", "scripts/**/*.ts"]
 }

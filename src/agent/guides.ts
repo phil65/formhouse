@@ -1,5 +1,5 @@
 /** What an agent needs to know to change a house, text by text: for the prompts here, and for hosts with tools of their own. */
-import { STANDARD_PIECES } from '../props/standard.js'
+import { STANDARD_PIECES, STANDARD_ROOMS } from '../props/standard.js'
 import { CATALOG, type CatalogEntry } from '../house/catalog.js'
 import { FORMAT } from '../house/format.js'
 import type { Part } from '../house/schema.js'
@@ -164,7 +164,7 @@ export const surfaceGuide = (materials: string[], tinted = 'brick:#c8a27a'): str
   `A CSS color ("#7a8f6a"), a material, or a tinted material ("${tinted}"). Prefer soft, natural colors to pure ones.${materials.length ? `\nMaterials: ${materials.join(', ')}` : ''}`
 
 export const PLACING = `- Metres. x = east, y = north; the front of an object faces south at rotation 0, east at 90, north at 180, west at 270.
-- Places in words instead of coordinates, the rotation follows: {room: "living", against: "north"} (a free spot there; along: 0 to 1 for a wanted one), {under: windowId} in front of it, {next_to: id, side: "left"|"right"|"front"|"behind", distance}, {on: id}, {above: id} on the wall over it, {room: zoneId}, {outside: "south", distance: 3}, {center: true}. Or exact: {room, at: [x, y]}. With any of these facing: id turns the front to something; never work out angles yourself. With against it stands opposite: a sofa that looks at the fireplace is {room: "living", against: "east", facing: "fireplace"} or {room: "living", at: [3, 4], facing: "fireplace"}. A seat in front of the fireplace: {next_to: "fireplace", side: "front", distance: 2}.
+- Places in words instead of coordinates, the rotation follows: {room: "living", against: "north"} (a free spot there; along: 0 to 1 for a wanted one), {under: windowId} in front of it, {next_to: id, side: "left"|"right"|"front"|"behind", distance}, {on: id}, {above: id} on the wall over it, {room: zoneId}, {outside: "south", distance: 3}, {center: true}, {opposite: "sofa"} at the wall it faces, {around: "table"} for a seat, {beneath: "table"} a rug. clear: metres kept free before it. A list: the first one free. Or exact: {room, at: [x, y]}. With any of these facing: id turns the front to something; never work out angles yourself. With against it stands opposite: a sofa that looks at the fireplace is {room: "living", against: "east", facing: "fireplace"} or {room: "living", at: [3, 4], facing: "fireplace"}. A seat in front of the fireplace: {next_to: "fireplace", side: "front", distance: 2}.
 - To swap two things or make room, move all of them in the same program.`
 
 /** The types there are, with their sizes. */
@@ -234,7 +234,7 @@ const literal = (value: unknown) => JSON.stringify(value).replace(/"(\w+)":/g, '
 /** Of a piece in a file of its own. */
 export const PROPS =
   'A piece from a file of its own: add("custom", {from: "armchair.prop.ts", options: {width: 0.9}, room: "living"}), its name as it would be written in the house file. `options`: those that differ from the file, set as a whole; its looks change by them, it has no `parts` and no `surface` here. Two of one file may differ in small things: with the same `seed` (2) they are alike. Without an ending `from` is a kind, for which a file is there or the `look` has one: ' +
-  `${Object.keys(STANDARD_PIECES).join(', ')}.`
+  `${Object.keys(STANDARD_PIECES).join(', ')}. A room furnishes itself: set("living", {from: "living", seed: 3}), another seed for another arrangement. Kinds: ${Object.keys(STANDARD_ROOMS).join(', ')}. Its things ("living.sofa") are set and removed like any other.`
 
 /** How things are made of parts, with one that is worth copying. */
 export const pieceGuide = (examples: Examples, room: string): string => `${PARTS_GUIDE}

@@ -3,6 +3,7 @@
  * kind of thing. And what may be written as a look, or as changes by hand.
  */
 import { STANDARD } from '../pieces/index.js'
+import { STANDARD_ROOM } from '../rooms/index.js'
 import { chance } from '../sandbox/dice.js'
 import { closest } from './find.js'
 import { roomAt } from './plan.js'
@@ -141,9 +142,9 @@ export function looksOf(
 }
 
 /** Why a kind has no file; of any other file, what is wrong with it. */
-export const withKind = (name: string, problem: string): string =>
+export const withKind = (name: string, problem: string, what: 'prop' | 'room' = 'prop'): string =>
   isKind(name) && problem === 'is missing'
-    ? `is missing: no look says which file stands for this kind, as in "kinds": {"${name}": "my-${name}.prop.ts"}, and none of this name comes along: there are ${Object.keys(STANDARD).join(', ')}`
+    ? `is missing: no look says which file stands for this kind, as in "kinds": {"${name}": "my-${name}.${what}.ts"}, and none of this name comes along: there are ${Object.keys(what === 'prop' ? STANDARD : STANDARD_ROOM).join(', ')}`
     : problem
 
 /** A look as a field of something. */

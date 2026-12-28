@@ -1173,7 +1173,7 @@ describe('the tools of an agent', () => {
     expect(guides().parts).not.toContain('.prop.ts')
     const [without, more] = [systemPrompt(house), systemPrompt(house, { props: true })]
     expect(more).toContain('prop("armchair.prop.ts")')
-    expect(more.length - without.length).toBeLessThan(750)
+    expect(more.length - without.length).toBeLessThan(1000)
     expect(guides({ props: true }).parts).toContain('from: "armchair.prop.ts"')
   })
 })

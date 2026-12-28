@@ -5,7 +5,8 @@ import { disguisedIn } from './pattern.js'
 import { placementFaults } from './place.js'
 import { type Fault, type Problem, problemsIn, unshared } from './problem.js'
 import { filled, type FindProp, propFaults, refuseFilled } from './props.js'
-import type { House } from './schema.js'
+import { idIn } from './rooms.js'
+import type { House, HouseObject, Room } from './schema.js'
 import { hoursOf, timeOf } from './sun.js'
 import { MATERIAL_NAMES } from './surface.js'
 import { houseFaults, recipeFaults, sizeFaults, surfaceFaults } from './validate.js'
@@ -39,7 +40,7 @@ export function checkHouse(
   const full = props ? filled(house, props) : house
   const ids = entries(house).map(({ id }) => id)
   const warnings = [
-    ...(placement ? placementFaults(full, ids) : []),
+    ...(placement ? placementFaults(full, [...ids, ...full.objects.map(({ id }) => id)]) : []),
     ...surfaceFaults(full, materials),
     ...lightFaults(house),
     ...patternFaults(house),
@@ -57,15 +58,27 @@ export function checkHouse(
 
 /** What is about a part of a prop is at the name of its file: the part is nowhere in the house. */
 function asWritten(house: House, full: House): (fault: Fault) => Fault {
-  const written = new Map<unknown, unknown>(full.objects.map((object, i) => [object, house.objects[i]]))
+  const rooms = house.floors.flatMap((floor) => floor.rooms)
+  const roomOf = ({ id }: HouseObject) => rooms.find((room) => room.from !== undefined && id.startsWith(idIn(room, '')))
+  // Those that come from the file of a room are after all others, and nowhere in the file.
+  const at = (object: HouseObject, i: number) => house.objects[i] ?? roomOf(object)
+  const written = new Map<unknown, unknown>(full.objects.map((object, i) => [object, at(object, i)]))
+  // With the walls and the floor that its file gave it.
+  const painted = full.floors.flatMap((floor) => floor.rooms)
+  for (const [i, room] of rooms.entries()) if (painted[i] !== room) written.set(painted[i], room)
   const parts = new Map<unknown, unknown>(
     full.objects.flatMap((object, i) =>
-      object.from === undefined || !object.parts ? [] : [[object.id, house.objects[i]] as const],
+      object.from === undefined || !object.parts ? [] : [[object.id, at(object, i)] as const],
     ),
   )
   return (fault) => {
     const item = written.get(fault.item)
-    if (item) return { ...fault, item }
+    // Of a room that has it itself it is where it stands.
+    const isOwn =
+      painted.includes(fault.item as Room) &&
+      (fault.item as Record<string, unknown>)[fault.key!] ===
+        (item as Record<string, unknown> | undefined)?.[fault.key!]
+    if (item) return { ...fault, item, ...(rooms.includes(item as Room) && !isOwn && { key: 'from' }) }
     const object = fault.id !== undefined && fault.kind === 'material' ? parts.get(fault.id) : undefined
     return object ? { ...fault, item: object, key: 'from' } : fault
   }

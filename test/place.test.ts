@@ -407,3 +407,86 @@ test('on a path so narrow that no spot of the usual ones lies on it', () => {
   const { position } = at('bench', { room: 'path' }, h)
   expect(pointInPolygon(position, outline)).toBe(true)
 })
+
+const table = { id: 'table', type: 'table', floor: 'ground', position: [2, 2], rotation: 0 } as HouseObject
+const room = (objects: HouseObject[] = []): House => {
+  const outline: P2[] = [[0, 0], [6, 0], [6, 5], [0, 5]] // prettier-ignore
+  const floor = {
+    ...blankHouse('Room', { floor: 'Ground', room: 'Room' }).floors[0]!,
+    id: 'ground',
+    walls: outline.map((from, i) => {
+      const to = outline[(i + 1) % 4]!
+      return { id: `w${i}`, from, to, thickness: 0.2, exterior: true, surface: 'plaster', openings: [] }
+    }),
+    rooms: [{ id: 'room', name: 'Room', outline, floor: 'planks', walls: '#fff' }],
+  }
+  return { ...blankHouse('Room', { floor: 'Ground', room: 'Room' }), floors: [floor], objects }
+}
+
+test('opposite: at the wall something looks at, across from it', () => {
+  const sofa = { id: 'sofa', type: 'sofa', floor: 'ground', position: [5.4, 2], rotation: 270 } as HouseObject
+  const spot = at('shelf', { opposite: 'sofa' }, room([sofa]))
+  expect(spot.rotation).toBe(90)
+  expect(spot.position[0]).toBeLessThan(0.5)
+  expect(spot.position[1]).toBeCloseTo(2, 1)
+  expect(() => at('shelf', { opposite: 'throne' }, room([sofa]))).toThrow('place.opposite')
+})
+
+test('around: one chair after the other has its own seat and looks at the table', () => {
+  let house = room([table])
+  for (let i = 0; i < 4; i++) {
+    const spot = resolvePlace(house, { id: `chair-${i}`, type: 'chair' } as Placeable, { around: 'table' })
+    const chair = { id: `chair-${i}`, type: 'chair', ...spot } as HouseObject
+    const [dx, dy] = [2 - chair.position[0], 2 - chair.position[1]]
+    const front = [Math.sin((chair.rotation * Math.PI) / 180), -Math.cos((chair.rotation * Math.PI) / 180)]
+    expect([i, front[0]! * dx + front[1]! * dy > 0]).toEqual([i, true])
+    house = { ...house, objects: [...house.objects, chair] }
+  }
+  expect(new Set(house.objects.map(({ position }) => position.join())).size).toBe(5)
+  expect(placementWarnings(house, ['chair-0', 'chair-1', 'chair-2', 'chair-3'])).toEqual([])
+})
+
+test('beneath, within, clear, aside, turn, and distance from a wall', () => {
+  const far = { ...table, id: 'far', position: [4, 3] } as HouseObject
+  expect(at('rug', { beneath: ['table', 'far'] }, room([table, far])).position).toEqual([3, 2.5])
+  const inPart = at('table', { room: 'room', within: [3, 0, 6, 5] }, room())
+  expect(inPart.position[0]).toBeGreaterThan(3)
+  expect(at('sofa', { room: 'room', against: 'north', within: [3, 0, 6, 5] }, room()).position[0]).toBeCloseTo(4.45, 1)
+
+  const near = at('sofa', { room: 'room', against: 'north' }, room())
+  expect(at('sofa', { room: 'room', against: 'north', distance: 0.5 }, room()).position[1]).toBeCloseTo(
+    near.position[1] - 0.48,
+    2,
+  )
+  const inFront = { ...table, position: [3, 3.2] } as HouseObject
+  expect(at('sofa', { room: 'room', against: 'north' }, room([inFront])).position[0]).toBe(near.position[0])
+  expect(at('sofa', { room: 'room', against: 'north', clear: 1 }, room([inFront])).position[0]).not.toBe(
+    near.position[0],
+  )
+  expect(at('sofa', { room: 'room', against: 'north', turn: 5 }, room()).rotation).toBe(5)
+
+  const lamp = (aside: number) => at('tablelamp', { on: 'table', aside }, room([table])).position[0]
+  expect(lamp(0.3) - lamp(0)).toBeCloseTo(0.3)
+})
+
+test('a list of places: the first one where it stands well, else the least bad', () => {
+  const wardrobe = {
+    id: 'wardrobe',
+    type: 'wardrobe',
+    floor: 'ground',
+    position: [0.45, 2.5],
+    rotation: 90,
+  } as HouseObject
+  const spot = (places: Place[]) =>
+    resolvePlace(room([table, wardrobe]), { id: 'new', type: 'armchair' } as Placeable, places)
+  expect(
+    spot([
+      { next_to: 'table', side: 'left' },
+      { room: 'room', against: 'east' },
+    ]).rotation,
+  ).toBe(270)
+  expect(spot([{ next_to: 'throne' }, { room: 'room', against: 'east' }]).rotation).toBe(270)
+  expect(() => spot([{ next_to: 'throne' }])).toThrow('throne')
+  expect(() => spot([])).toThrow('a list has 1 to')
+  expect(() => spot([{ nextto: 'table' } as Place])).toThrow('unknown field "nextto"')
+})

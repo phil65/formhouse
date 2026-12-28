@@ -6,6 +6,7 @@ import { entries } from '../house/find.js'
 import { type LookField, lookIn, looksOf } from '../house/look.js'
 import type { Fault } from '../house/problem.js'
 import { type FindProp, type NamedProp, propFaults } from '../house/props.js'
+import { isFurnished } from '../house/rooms.js'
 import type { Changes, House, HouseObject } from '../house/schema.js'
 import { type Around, aroundIn, type PropsOptions, runProps, type Text } from '../props/fill.js'
 import { misfit, wallless } from './fit.js'
@@ -102,7 +103,9 @@ export async function withPieces(
 ): Promise<{ all: Standing[]; of?: FindProp }> {
   const since = performance.now()
   const around = new Map<NamedProp, Around>()
-  for (const { house, looks, seed } of all) {
+  for (const { house, looks, seed, plot } of all) {
+    for (const { id } of house.floors.flatMap(({ rooms }) => rooms).filter(isFurnished))
+      reasons.add(plot.id, 'warning', `room "${id}" stays empty: files of rooms are for a house by itself`)
     const inHouse = aroundIn(house)
     for (const object of house.objects)
       if (object.from !== undefined)

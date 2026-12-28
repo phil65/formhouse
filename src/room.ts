@@ -1,0 +1,32 @@
+/**
+ * Types for the file of a room, "living.room.ts". `import type { Dice, OptionsOf, Where } from 'formhouse/room'` also tells an
+ * editor what `thing` is, which is there in every such file.
+ */
+import type { Look, Surface } from './house/schema.js'
+import type { Thing, ThingFields } from './props/room.js'
+
+export type { Place, Places } from './house/place.js'
+export type { Look, P2, P3, Rect, Side } from './house/schema.js'
+export type { RoomWhere as Where, Thing, ThingFields, WhereDoor, Zone, ZoneWall } from './props/room.js'
+export type { Dice } from './sandbox/dice.js'
+export type { Options, OptionsOf } from './sandbox/options.js'
+
+/** Lists in lists are fine, and what is false or undefined is left out: `set.full > 0.5 && thing('plant', { … })`. */
+export type Things = Thing | readonly Things[] | false | null | undefined
+/** What the function of such a file gives back. */
+export interface RoomMade {
+  /** Several ways to furnish it, the one that is liked best first. The first in which all has room is taken, else the best one. */
+  arrangements?: readonly Things[]
+  /** What comes after that in every one of them; without `arrangements` all there is. */
+  things?: readonly Things[]
+  /** Colors that go together, for all that is in it. Any look of the house or the room is stronger. */
+  look?: Look
+  /** In the place of those of the house. */
+  walls?: Surface
+  floor?: Surface
+}
+
+declare global {
+  /** Names something and says where it stands, or at once what is wrong with that. Give back what it returns. */
+  function thing(name: string, fields: ThingFields): Thing
+}

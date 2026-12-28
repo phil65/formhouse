@@ -16,13 +16,13 @@ export default function armchair(where: Where, dice: Dice, set: OptionsOf<typeof
 | Level | File | Hears | Gives | State |
 | --- | --- | --- | --- | --- |
 | Piece | `*.prop.ts` | how high the room is | parts, small things on it | **built**, [props](props.md) |
-| Room | `*.room.ts` | walls with their free stretch, doors, windows, what is there | things with a `place`, colors | planned |
+| Room | `*.room.ts` | walls with their free stretch, doors, windows, what is there | things with a `place`, colors | **built**, [rooms](rooms.md) |
 | House | `*.style.ts` | the plot: size, slope, neighbours' sides | a `House` | **built**, [sceneries](scenery.md); rooms by name planned |
 | Scenery | a data file | nothing | plots that name a style | **built** |
 
 ## Rules
 
-Built, for pieces, and as far as they apply for styles:
+Built, for pieces and rooms, and as far as they apply for styles:
 
 1. **Helpers check at once** and give back what they made: a mistake has its line. What is made and not given back is a warning.
 2. **One way to name a file of the next level**: `from`, `options`, `seed`.
@@ -48,7 +48,7 @@ A **look** is plain data that every level hears, written in place or as the name
 - **`kinds`**: which file stands for a kind of thing, a `from` without an ending (`"from": "armchair"`). Without one it is what the host
   has under that very name, else the [standard piece](props.md#standard-pieces); of a kind that has none the thing is missing, with the line to write. Options the named file doesn't have fall away.
 - `look` may stand in a scenery, on a plot (in `changes`), at a house, a room and a thing. An inner one is laid over the outer one, name by name.
-  The one of a room only counts for the pieces in it, as long as no program makes rooms.
+  A [room](rooms.md) that furnishes itself rolls colors of its own: they are weaker than any look, the default of the file aside.
 - **Who wins**, weakest first: the default in the file, the look from the outside in, what the file above asks for (`options`), what
   somebody changed by hand (`options` in `changes`). A look is always the weaker one, also on one plot: where the scenery sets `walls`, its house
   needs `options: { walls: … }` there.
@@ -70,7 +70,8 @@ changes:
 ```
 
 - An id, and `none` or what is different: `seed`, `options`, `from`, `look`, a plain field, and `changes` for what is in it. `null` takes a field away.
-- `changes` may stand in a [scenery](scenery.md#changes-by-hand), by plots, and at a thing with `from` in a [house](props.md#changes-by-hand), by parts. Inside
+- `changes` may stand in a [scenery](scenery.md#changes-by-hand), by plots, and at a thing with `from` in a [house](props.md#changes-by-hand), by
+  parts, and at a [room](rooms.md#changing-something-by-hand) with `from`, by its things. Inside
   of these it goes on: the things of the house, their parts, the parts of what stands on them, six deep at most.
 - Everything is made as if there were no changes, and they are laid over it: without the chair nothing else moves. A change whose thing is gone
   stays, does nothing, and says so. One that would leave something broken is left out, with the reason, and the thing is as it
@@ -82,20 +83,16 @@ changes:
 
 A seed is no promise over releases. For a finished film, or for a file that goes elsewhere, the made data takes the place of what made it:
 
-- `freezeHouse(house, files, { ids })`: pieces, all or some, become parts with a `recipe` that keeps their sliders.
+- `freezeHouse(house, files, { ids })`: pieces, all or some, become parts with a `recipe` that keeps their sliders. Of a room the things are written down first;
+  `settleRooms(house, files)` does only that.
 - `freezeScenery(scenery, grown, ids)`: houses, all or some, stand in `changes` of their plots as they are.
 
 Built from it, everything is exactly the same as before. What is frozen no longer follows a look, a seed or its file.
 
 ## After that
 
-1. New words of `Place`: a list of places in order, `opposite`, `around`, `beneath`, a group placed as one.
-2. `*.room.ts`: placing, ways to walk, and what was left out for want of room. It goes around what is in the room already.
-3. Rooms to sleep, cook and eat in, from the [standard pieces](props.md#standard-pieces), and more of these: for a kitchen, a bath, a garden.
-4. `scale` beside a scenery, a house or a piece: made and checked at normal size, scaled as a whole at the end.
-5. Helpers for styles: `wall(id, …)`, `opening(id, …)`, `object(id, …)`.
-6. The workshop edits such a file instead of adding steps, if a comparison shows that pieces get as good that way.
-7. Inner walls and stairs in one style, with a camera going in.
-
-A trial of the first three with a living room showed what still looks bad then: small rooms are much
-alike, large ones keep an empty half, and in an L-shaped room things are left out rather than another arrangement tried.
+1. Rooms furnished in the houses of a style, with inner walls and stairs, and a camera going in.
+2. Pieces for a kitchen, a bath and a garden, and rooms from them; pictures, curtains, lamps at the ceiling.
+3. `scale` beside a scenery, a house or a piece: made and checked at normal size, scaled as a whole at the end.
+4. Helpers for styles: `wall(id, …)`, `opening(id, …)`, `object(id, …)`.
+5. The workshop edits such a file instead of adding steps, if a comparison shows that pieces get as good that way.

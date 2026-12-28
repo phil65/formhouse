@@ -1,0 +1,130 @@
+# Rooms that furnish themselves
+
+`"from": "living"` on a room is enough: it is furnished to fit its doors, its windows and its size.
+
+```json
+{ "id": "living", "name": "Living room", "outline": [[0, 0], [5, 0], [5, 4.2], [0, 4.2]], "floor": "planks", "walls": "#f2eee6",
+  "from": "living", "seed": 3, "options": { "seats": 5, "corner": "reading" } }
+```
+
+- **`from`** is a file, `"cosy.room.ts"`, or a kind that comes along, see [below](#standard-rooms). A look may name another file for a kind (`kinds`).
+- **`seed`** gives another arrangement, other colors, other things. Without one it is the id of the room.
+- **`options`** are those of the file, `look` colors what is in it, `changes` is what somebody has changed by hand.
+- It goes around what stands there already: what a person puts into the room is in `objects`, and stays where it is.
+- When a wall, a door, a window, the outline or something of the person's in the room changes, it is furnished anew.
+
+`fillProps(house, files)` does it, as for [pieces](props.md): the filled house has the things of the room among its `objects`, called `living.sofa`,
+`living.chair-left`. The written house keeps the few lines above. `checkHouse(house, { files, props: of })` checks both, and what there was no
+room for is a warning, what matters most first: `room "living": there was no room for desk, desk-chair`.
+
+## Changing something by hand
+
+`changes` of the room reach its things by their names, with the rules of [all changes](programs.md#changes-by-hand):
+
+```json
+"changes": { "chair-left": "none", "sofa": { "position": [2.4, 3.5], "options": { "width": 2.4 } } }
+```
+
+Nobody has to write that: `editWithProps`, or `applyOps` with `props`, takes `living.sofa` as an id like any other. What an op changes about it is in the `changes`
+of the room afterwards, and `changed` has the id of the room. Nothing else in the room moves.
+
+**When most of it is to be done by hand**, `settleRooms(house, files, { rooms: ['living'] })` writes the things down as `objects` of the house. The room
+has no `from` any more, its things still name their files. `freezeHouse` does that, too, and puts the parts of all pieces in.
+
+## The file
+
+```ts
+import type { Dice, OptionsOf, Place, Where } from 'formhouse/room'
+
+export const options = {
+  seats: { type: 'integer', minimum: 2, maximum: 4, default: 3 },
+  fabric: { type: 'string', format: 'color', default: '#7a8f6a' },
+} as const
+
+export default function nook(where: Where, dice: Dice, set: OptionsOf<typeof options>) {
+  const [zone] = where.zones
+  const sofa = (place: Place) => thing('sofa', { from: 'sofa', options: { width: 0.7 * set.seats }, place: { ...place, clear: 0.9 } })
+  return {
+    arrangements: zone.walls.map(({ place }) => [sofa(place)]),
+    things: [
+      thing('table', { from: 'coffeetable', place: { next_to: 'sofa', side: 'front', distance: 0.4 } }),
+      thing('rug', { from: 'rug', extra: true, place: { beneath: 'table' } }),
+      dice.chance('plant', 0.5) && thing('plant', { from: 'plant', extra: true, place: zone.corners }),
+    ],
+    look: { values: { fabric: set.fabric } },
+  }
+}
+```
+
+**`where`** is what it hears of the room:
+
+- `name`, `high`, `area`; `doors` and `windows` with `id`, `width` and `at`; `things` that are there already, with `id`, `type`, `from`, `at`, `size`.
+- `zones`: parts of the room for one group of furniture each, the largest first. A room of usual size is one; one longer than 6 m and an L have two or three.
+  Each has a `rect`, a `size`, its `corners` as places, and its `walls`, the one with most room first. A wall has `side`, `length`, `place` (with the back to it),
+  `free` (the longest stretch without a door or a window), `low` (the same, but below a window counts as free) and the ids of its `doors` and `windows`.
+
+**`thing(name, { … })`** names something and says where it stands. Give back what it returns.
+
+- `from` with `options` and `seed`, or a `type` of the catalog with `size`, `surface`, `accent`.
+- `place`: [words](#places), or a list of them: the first place where nothing is in the way; with an empty one (a zone may have no corners) it is left out. `next_to: 'sofa'` means the one of this room; other names
+  are ids of the house.
+- `extra: true`: when there is no room for it nobody hears of it.
+- Names say what a thing is for, `chair-left`, so that changes find it with every seed.
+
+**It gives back** `{ things?, arrangements?, look?, walls?, floor? }`:
+
+- `arrangements`: up to 24 ways to furnish the room, the best one first; each gets the `things` as well. They are tried in this order until one has everything in it but
+  extras. Else it is the one where least is missing, and what comes first in a list counts most.
+- `look`: colors that go together. Any look of the house or the room is stronger, `options` of a thing are stronger still.
+- `walls`, `floor`: surfaces in the place of those of the room.
+
+Only small things have to be thought of there. For each thing a spot is looked for where it overlaps nothing, stands in no doorway and covers no window, and from which **one
+still gets from every door to every other one and to all that is large**.
+
+A run may take 3 s; it shares the 15 s of the house. `checkRoom(text, { house, room, options, seed, look, changes, files, read })` is for an editor of such files:
+`{ problems, controls, house }`, in a room of usual size or in one of a given house. `roomOptions(text)` gives only the options.
+
+## Places
+
+All of this works for whoever furnishes by hand as well, in `place` of an op:
+
+| | |
+| --- | --- |
+| `against: 'north'` | with its back to that wall, at the free spot nearest to its middle; `along` 0 to 1, `distance` from it |
+| `under: window` | in front of it |
+| `next_to: id`, `side`, `distance` | beside, in front of or behind something; `aside`: metres to the right of the middle |
+| `on: id`, `above: id` | on something, on the wall over it; `aside` |
+| `opposite: 'sofa'` | at the wall the sofa looks at, across from it |
+| `around: 'table'` | at the next free seat of the table, looking at it: one chair after the other |
+| `beneath: 'table'` or a list | flat under them, in their middle: a rug |
+| `center: true`, or only the room | in the middle; a free spot near it |
+| `within: [w, s, e, n]` | only in that part of the room |
+| `facing: id` | the front looks there |
+| `clear: 0.8` | metres that have to be free before it, or around it when it stands free |
+| `turn: 5` | degrees more in the end |
+| a list `[{ … }, { … }]` | the first one where it stands well |
+
+**A group** needs no word of its own: `clear` keeps the space, and the others go by the first with `around`, `next_to` and `beneath`.
+
+## Standard rooms
+
+| `from` | | Options |
+| --- | --- | --- |
+| `living` | A sofa, a low table and seats; a large one also has a corner to read, to work or to eat | `seats`, `corner`, `full`, `tidy`, `colors`, `paint` |
+| `bedroom` | A bed for one or two, a wardrobe, and what else there is room for | `beds`, `corner`, `full`, `tidy`, `colors`, `paint` |
+| `dining` | A table with chairs around it, and a dresser | `seats`, `shape`, `corner`, `full`, `tidy`, `colors`, `paint` |
+| `study` | A desk with light from a window, shelves, and a chair to read in | `desks`, `middle`, `full`, `tidy`, `colors`, `paint` |
+| `children` | Beds along the walls, a low shelf for toys, a desk, and a rug to play on | `children`, `desk`, `full`, `tidy`, `colors`, `paint` |
+
+- In all of them `full` is how much else there is, `tidy` how straight it stands, `colors` one of `any`, `earth`, `sea`, `berry`, `forest`, `plain`, and `paint` the color of the
+  walls (`none`: as they are).
+- They only name [standard pieces](props.md#standard-pieces) as kinds. So a look furnishes them in its own way: with [examples/gnome](../examples/gnome) each becomes one
+  for gnomes.
+- `STANDARD_ROOMS`, `standardRooms()` and `standardRoom('living')` list them as the pieces are, with options and text. To make one's own, copy the text from [rooms/](../rooms).
+
+## Limits
+
+- There is no kitchen and no bath: there are no pieces for them. Nor are there pictures, curtains or lamps at the ceiling.
+- **Not in a scenery yet**: a style can't furnish the rooms of its houses. A room there that names a file stays empty, with a warning.
+- A room with slanting walls is furnished along those that aren't.
+- Rooms don't know of each other: each rolls its own colors, unless the house has a look.

@@ -27,7 +27,7 @@ import { column, type Column, columnsOf } from './filled.js'
 import type { Fault, Warning, WarningKind } from './problem.js'
 import { roofAt, roofItemOverhang } from './roof.js'
 import { isStairs, mix, stairsGround, stairsRise, wayUp } from './stairs.js'
-import type { Floor, House, HouseObject, Opening, P2, Rect, Room, Side, Wall } from './schema.js'
+import type { Floor, House, HouseObject, Opening, P2, P3, Rect, Room, Side, Wall } from './schema.js'
 
 /** Where something should stand, in words instead of coordinates. */
 export interface Place {
@@ -47,14 +47,30 @@ export interface Place {
   on?: string
   /** On the wall over a piece of furniture, a door or a window. */
   above?: string
+  /** At the wall this thing looks at, right across from it. */
+  opposite?: string
+  /** At the next free seat of this table, looking at it. */
+  around?: string
+  /** Flat under these things, in their middle: a rug. */
+  beneath?: string | string[]
   /** The front looks at this thing or point. With `against` the spot opposite it. Alone: it only turns. */
   facing?: string | P2
   center?: boolean
   /** On this side of the house. */
   outside?: Side
-  /** Metres from the house (`outside`, default 1.5; 0 = at its wall), the opening (`under`) or the thing (`next_to`). */
+  /** Only in this part of the room: [west, south, east, north]. */
+  within?: Rect
+  /** Metres from the house (`outside`, default 1.5; 0 = at its wall), the wall (`against`), the opening or the thing. */
   distance?: number
+  /** Metres that must be free: in front of what has its back to a wall, around everything else (a table, for its chairs). */
+  clear?: number
+  /** Metres to the right of there, as the thing stands that it goes by (`next_to`, `on`). */
+  aside?: number
+  /** Degrees it is turned in the end, counter-clockwise: nothing stands quite straight. */
+  turn?: number
 }
+/** One, or several in order: the first one where it stands well. */
+export type Places = Place | readonly Place[]
 
 export const PLACE_FIELDS = [
   'room',
@@ -65,11 +81,20 @@ export const PLACE_FIELDS = [
   'side',
   'on',
   'above',
+  'opposite',
+  'around',
+  'beneath',
   'facing',
   'center',
   'outside',
+  'within',
   'distance',
+  'clear',
+  'aside',
 ] as const satisfies (keyof Place)[]
+
+/** `turn` is also a field of stairs: only within a `place` it is this one. */
+const ALL_FIELDS = [...PLACE_FIELDS, 'turn'] as const
 
 export interface Placement {
   /** Undefined = outside. */
@@ -287,26 +312,97 @@ export function atFace(face: Face, t: number, object: Placeable, gap?: number): 
 
 // ---------------------------------------------------------------- finding a place
 
+/** What else is wrong with a spot, beside what is always checked. */
+export type Judge = (object: HouseObject) => boolean
+/** The words that say where, not how it stands there. */
+const SPOTS = [
+  'room',
+  'against',
+  'under',
+  'next_to',
+  'on',
+  'above',
+  'opposite',
+  'around',
+  'beneath',
+  'center',
+  'outside',
+] as const
+const MOST_PLACES = 60
+
 /** Turns a place in words into coordinates; free spots close to `near` are preferred. Throws `PlaceError`. */
-export function resolvePlace(house: House, object: Placeable, place: Place, near?: P2): Placement {
-  checkPlace(place)
-  const { facing, ...rest } = place
-  if (facing === undefined) return placeAt(house, object, rest, near)
+export const resolvePlace = (house: House, object: Placeable, place: Places, near?: P2): Placement =>
+  findPlace(house, object, place, near).spot
+
+/** The same with how wrong it is there. With a `judge` only a spot where nothing at all is wrong ends the list. */
+export function findPlace(
+  house: House,
+  object: Placeable,
+  place: Places,
+  near?: P2,
+  judge?: Judge,
+): { spot: Placement; wrong: number } {
+  const all = Array.isArray(place) ? (place as Place[]) : [place as Place]
+  if (!all.length || all.length > MOST_PLACES)
+    throw new PlaceError(
+      `place: a list has 1 to ${MOST_PLACES} places, in order, such as [{"next_to": "sofa"}, {"room": "living"}]`,
+    )
+  for (const one of all) checkPlace(one)
+  let least: { spot: Placement; wrong: number } | undefined
+  let refused: PlaceError | undefined
+  for (const one of all) {
+    try {
+      const spot = placeOne(house, object, one, near, judge)
+      if (all.length === 1 && !judge) return { spot, wrong: 0 }
+      const there = { ...object, ...spot } as HouseObject
+      const wrong =
+        penalty(house, roomy(there, one), one.around === undefined ? undefined : exactly()) + judged(judge, there)
+      if (!least || wrong < least.wrong) least = { spot, wrong }
+      if (wrong < (judge ? 1 : 1000)) break
+    } catch (error) {
+      if (!(error instanceof PlaceError)) throw error
+      refused ??= error
+    }
+  }
+  if (!least) throw refused!
+  return least
+}
+const judged = (judge: Judge | undefined, object: HouseObject) => (judge && !judge(object) ? 1000 : 0)
+
+/** With what is to be free around it, as a thing of that size. */
+function roomy(object: HouseObject, { clear = 0, against, under, opposite }: Place): HouseObject {
+  if (clear <= 0) return object
+  const { parts: _, recipe: __, ...rest } = object
+  const [w, d, h] = objectSize(object)
+  // The back of it stays where it is.
+  const isBack = against !== undefined || under !== undefined || opposite !== undefined
+  if (!isBack) return { ...rest, size: [w + 2 * clear, d + 2 * clear, h] }
+  const [front, [x, y]] = [frontOf(object.rotation), object.position]
+  return { ...rest, size: [w, d + clear, h], position: [x + (front[0] * clear) / 2, y + (front[1] * clear) / 2] }
+}
+
+function placeOne(house: House, object: Placeable, place: Place, near?: P2, judge?: Judge): Placement {
+  const { facing, turn = 0, ...rest } = place
+  const turned = (spot: Placement, by = turn): Placement =>
+    by ? { ...spot, rotation: normalRotation(spot.rotation + by) } : spot
+  if (facing === undefined) return placeAt(house, object, rest, turned, near, judge)
   const goal = typeof facing === 'string' ? middleOf(house, facing) : facing
   if (!goal)
     throw new PlaceError(`place.facing: ${unknownId(house, String(facing), 'object', 'opening', 'room', 'zone')}`)
-  const words = Object.values(rest).some((value) => value !== undefined)
+  const words = SPOTS.some((key) => rest[key] !== undefined)
   if (!words && !object.position) throw new PlaceError('place.facing: say also where, such as {"room": "living"}')
-  const spot = words
-    ? placeAt(house, object, rest, near ?? (rest.against ? goal : undefined))
-    : { floor: object.floor, position: object.position!, rotation: 0, lift: object.lift }
+  const looking = (spot: Placement): Placement => {
+    const [dx, dy] = [goal[0] - spot.position[0], goal[1] - spot.position[1]]
+    if (Math.hypot(dx, dy) < 0.05) return turned(spot)
+    const exact = rotationTo([dx, dy])
+    const straight = Math.round(exact / 90) * 90
+    const rotation = Math.abs(exact - straight) < 20 ? straight : Math.round(exact / 5) * 5
+    return { ...spot, rotation: normalRotation(rotation + turn) }
+  }
+  if (!words) return looking({ floor: object.floor, position: object.position!, rotation: 0, lift: object.lift })
   // What has its back to a wall keeps it there.
-  if (words && (rest.against || rest.under || rest.above || standing(object.type) === 'hung')) return spot
-  const [dx, dy] = [goal[0] - spot.position[0], goal[1] - spot.position[1]]
-  if (Math.hypot(dx, dy) < 0.05) return spot
-  const exact = rotationTo([dx, dy])
-  const straight = Math.round(exact / 90) * 90
-  return { ...spot, rotation: normalRotation(Math.abs(exact - straight) < 20 ? straight : Math.round(exact / 5) * 5) }
+  const keeps = rest.against || rest.under || rest.above || rest.opposite || standing(object.type) === 'hung'
+  return placeAt(house, object, rest, keeps ? turned : looking, near ?? (rest.against ? goal : undefined), judge)
 }
 
 /** The middle of a thing on the plan. */
@@ -318,7 +414,15 @@ export function middleOf(house: House, id: string): P2 | undefined {
   return middleIn(found.item.outline)
 }
 
-function placeAt(house: House, object: Placeable, place: Place, near?: P2): Placement {
+/** `turned`: how it stands in the end, for a spot where it is found. */
+function placeAt(
+  house: House,
+  object: Placeable,
+  place: Place,
+  turned: (spot: Placement) => Placement,
+  near?: P2,
+  judge?: Judge,
+): Placement {
   const others: House = { ...house, objects: house.objects.filter((o) => o.id !== object.id) }
   const [width, depth] = objectSize(object)
   const stands = standing(object.type)
@@ -329,9 +433,13 @@ function placeAt(house: House, object: Placeable, place: Place, near?: P2): Plac
   function best(candidates: Iterable<Placement & { cost?: number }>): Placement {
     let winner: Placement | undefined
     let lowest = Infinity
-    for (const { cost = 0, ...candidate } of candidates) {
+    const exact = place.around === undefined ? undefined : exactly()
+    for (const { cost = 0, ...one } of candidates) {
       if (cost >= lowest) continue
-      const total = cost + penalty(others, { ...object, ...candidate })
+      const candidate = turned(one)
+      const there = { ...object, ...candidate } as HouseObject
+      let total = cost + penalty(others, roomy(there, place), exact)
+      if (total < lowest) total += judged(judge, there)
       if (total < lowest) [winner, lowest] = [candidate, total]
     }
     return winner!
@@ -404,17 +512,39 @@ function placeAt(house: House, object: Placeable, place: Place, near?: P2): Plac
     const base = find(others, place.on, 'object')?.item
     if (!base) throw new PlaceError(`place.on: ${unknownId(others, place.on, 'object')}`)
     const [front, [x, y]] = [frontOf(base.rotation), base.position]
-    const [right, forward] = restSpot(base, [width, depth])
+    const [middle, forward] = restSpot(base, [width, depth])
+    const right = middle + (place.aside ?? 0)
     const aside: P2 = [
       round(x - front[1] * right + front[0] * forward),
       round(y + front[0] * right + front[1] * forward),
     ]
-    return {
+    return turned({
       floor: base.floor,
       position: right || forward ? aside : base.position,
       rotation: base.rotation,
       lift: round(topOf(base)),
-    }
+    })
+  }
+
+  if (place.beneath !== undefined) {
+    const ids = [place.beneath].flat()
+    const over = ids.flatMap((id) => find(others, id, 'object')?.item ?? [])
+    if (!over.length) throw new PlaceError(`place.beneath: ${unknownId(others, ids[0], 'object')}`)
+    const [w, s, e, n] = bounds(over.flatMap((one) => footprint(one)))
+    const { floor, rotation } = over[0]!
+    return turned({ floor, position: [round((w + e) / 2), round((s + n) / 2)], rotation, lift: undefined })
+  }
+
+  if (place.around !== undefined) {
+    const table = find(others, place.around, 'object')?.item
+    if (!table) throw new PlaceError(`place.around: ${unknownId(others, place.around, 'object')}`)
+    return best(seatsAt(table))
+  }
+
+  if (place.opposite !== undefined) {
+    const from = find(others, place.opposite, 'object')?.item
+    if (!from) throw new PlaceError(`place.opposite: ${unknownId(others, place.opposite, 'object')}`)
+    return best(acrossFrom(from))
   }
 
   if (place.above !== undefined) {
@@ -529,18 +659,19 @@ function placeAt(house: House, object: Placeable, place: Place, near?: P2): Plac
     return best(areaSpots(target.item.outline, undefined, place.center === true))
   }
   const { item: room, floor } = target
+  const part = place.within
   if (place.against === undefined && (place.center || stands === 'ceiling' || stands === 'free')) {
-    return best(areaSpots(room.outline, floor.id, place.center === true))
+    return best(areaSpots(part ? partOf(room, part) : room.outline, floor.id, place.center === true))
   }
-  const all = roomFaces(floor, room)
+  const all = roomFaces(floor, room).flatMap((face) => (part ? (faceIn(face, part) ?? []) : [face]))
   const faces = place.against ? all.filter((face) => face.side === place.against) : all
   if (!faces.length) {
     const sides = SIDES.filter((side) => all.some((face) => face.side === side))
     throw new PlaceError(
-      `place.against: ${label(room)} has no wall on its ${place.against ?? 'sides'}; ${sides.length ? `it has ${sides.join(', ')}` : 'use {"center": true}'}`,
+      `place.against: ${label(room)} has no wall on its ${place.against ?? 'sides'}${part ? ' in that part' : ''}; ${sides.length ? `it has ${sides.join(', ')}` : 'use {"center": true}'}`,
     )
   }
-  return best(spots(faces, floor, true))
+  return best(spots(faces, floor, true, undefined, place.distance))
 
   function currentRoom() {
     const floor = house.floors.find((f) => f.id === object.floor)
@@ -641,7 +772,7 @@ function placeAt(house: House, object: Placeable, place: Place, near?: P2): Plac
     const [bw, bd] = objectSize(base)
     const isTable = TABLES.includes(base.type)
     const chair = object.type === 'chair' && isTable
-    const backs = standing(base.type) === 'wall' || standing(base.type) === 'hung'
+    const backs = standing(base.type) === 'wall' || standing(base.type) === 'hung' || hasBackToWall(house, base)
     const sides = place.side ? [place.side] : (['right', 'left', 'front', 'behind'] as const)
     const front = frontOf(base.rotation)
     const right: P2 = [-front[1], front[0]]
@@ -660,11 +791,13 @@ function placeAt(house: House, object: Placeable, place: Place, near?: P2): Plac
       gap = place.distance ?? gap
       const offset = away * ((across ? bw : bd) / 2 + gap + reach / 2)
       const back = across && backs && !faces ? (depth - bd) / 2 : 0
+      const { aside = 0 } = place
+      const [more, on] = across ? [front, back] : [right, aside]
       yield {
         floor: base.floor,
         position: [
-          round(base.position[0] + axis[0] * offset + (across ? front[0] * back : 0)),
-          round(base.position[1] + axis[1] * offset + (across ? front[1] * back : 0)),
+          round(base.position[0] + axis[0] * offset + more[0] * on),
+          round(base.position[1] + axis[1] * offset + more[1] * on),
         ],
         rotation: normalRotation(rotation),
         lift: stands === 'hung' && standing(base.type) === 'hung' ? base.lift : keepLift(),
@@ -673,9 +806,111 @@ function placeAt(house: House, object: Placeable, place: Place, near?: P2): Plac
       }
     }
   }
+
+  /** Where one sits at a table: along its sides, one across from the other, then at its ends. */
+  function* seatsAt(table: HouseObject): Generator<Placement & { cost: number }> {
+    const [w, d] = objectSize(table)
+    const front = frontOf(table.rotation)
+    const right: P2 = [-front[1], front[0]]
+    const many = Math.max(1, Math.floor((w - 0.3) / 0.62))
+    const spots = Array.from({ length: many }, (_, i) => ((i + 0.5) / many - 0.5) * w)
+    // [to the right, to the front, turned by]
+    const sides = spots.flatMap((x, i): P3[] => [
+      [x, 1, 180],
+      [spots[many - 1 - i]!, -1, 0],
+    ])
+    const ends: P3[] = [
+      [1, 0, -90],
+      [-1, 0, 90],
+    ]
+    const under = place.distance === undefined ? -0.14 : place.distance
+    const out = (half: number) => half + depth / 2 + under
+    for (const [i, [x, y, turn]] of [...sides, ...ends].entries()) {
+      const [across, forward] = y ? [x, y * out(d / 2)] : [x * out(w / 2), 0]
+      yield {
+        floor: table.floor,
+        position: [
+          round(table.position[0] + right[0] * across + front[0] * forward),
+          round(table.position[1] + right[1] * across + front[1] * forward),
+        ],
+        rotation: normalRotation(table.rotation + turn),
+        lift: keepLift(),
+        cost: i,
+      }
+    }
+  }
+
+  /** At the wall a thing looks at: right across, or a little beside that. */
+  function* acrossFrom(from: HouseObject): Generator<Placement & { cost: number }> {
+    const floor = house.floors.find((f) => f.id === from.floor)
+    const room = floor && roomAt(floor, from.position)
+    const front = frontOf(from.rotation)
+    const [near] = (room ? roomFaces(floor, room) : [])
+      .flatMap((face) => {
+        const down = -dot(front, face.out)
+        const off = faceOff(face, from.position)
+        const hit: P2 = [from.position[0] + (front[0] * off) / down, from.position[1] + (front[1] * off) / down]
+        const t = faceT(face, hit)
+        return down > 0.7 && off > 0 && t > face.lo && t < face.hi ? [{ face, off, t }] : []
+      })
+      .sort((a, b) => a.off - b.off)
+    if (!near) throw new PlaceError(`place.opposite: "${from.id}" looks at no wall; use \`against\``)
+    const { face, t } = near
+    const [first, last] = [face.lo + width / 2, face.hi - width / 2]
+    if (last < first) throw new PlaceError(`place.opposite: the wall "${from.id}" looks at is too short for it`)
+    const middle = Math.min(last, Math.max(first, t))
+    for (let off = 0; off <= MOST_ASIDE; off += 0.1)
+      for (const at of off ? [middle - off, middle + off] : [middle])
+        if (at >= first - 1e-6 && at <= last + 1e-6)
+          yield { ...atFace(face, at, object), floor: floor!.id, lift: wallLift(floor!, true), cost: off }
+  }
 }
 
-function checkPlace(place: Place) {
+/** Metres beside the middle where one still looks at a thing. */
+const MOST_ASIDE = 1.2
+
+/** Whether a piece of parts, which may stand anywhere, was put with its back to a wall. */
+function hasBackToWall(house: House, object: HouseObject): boolean {
+  if (object.type !== 'custom') return false
+  const floor = house.floors.find((f) => f.id === object.floor)
+  const room = floor && roomAt(floor, object.position)
+  if (!room) return false
+  const front = frontOf(object.rotation)
+  return roomFaces(floor, room).some((face) => {
+    const behind = faceOff(face, object.position) - objectSize(object)[1] / 2
+    const t = faceT(face, object.position)
+    const isThere = t > face.lo && t < face.hi
+    return isThere && dot(face.out, front) > 0.99 && behind - depthAt(face, t) < 0.1 && behind > 0
+  })
+}
+
+const cornersOf = ([w, s, e, n]: Rect): P2[] => [
+  [w, s],
+  [e, s],
+  [e, n],
+  [w, n],
+]
+
+/** The corners of a part of a room, or an error when it isn't in it. */
+function partOf(room: Room, part: Rect): P2[] {
+  const middle: P2 = [(part[0] + part[2]) / 2, (part[1] + part[3]) / 2]
+  if (!pointInPolygon(middle, room.outline))
+    throw new PlaceError(`place.within: the middle of [${part.join(', ')}] is not in ${label(room)}`)
+  return cornersOf(part)
+}
+
+/** What of a wall is in a part of the room; nothing when that doesn't reach it. */
+export function faceIn(face: Face, part: Rect): Face | undefined {
+  const corners = cornersOf(part)
+  const [ts, offs] = [corners.map((p) => faceT(face, p)), corners.map((p) => faceOff(face, p))]
+  // As a rule a part goes from wall to wall, not from the middle of one to that of the other.
+  if (Math.min(...offs) > face.depth + 0.15 || Math.max(...offs) < 0.3) return undefined
+  const [lo, hi] = [Math.max(face.lo, Math.min(...ts)), Math.min(face.hi, Math.max(...ts))]
+  return hi - lo > 0.1 ? { ...face, lo, hi } : undefined
+}
+
+/** Throws a `PlaceError` when one of its words isn't right in itself; whether there is such a thing is not looked at. */
+export function checkPlace(place: Place) {
   const wrong = (message: string) => {
     throw new PlaceError(`place${message}`)
   }
@@ -684,9 +919,9 @@ function checkPlace(place: Place) {
   }
   for (const [field, value] of Object.entries(place) as [string, unknown][]) {
     if (value === undefined) continue
-    if (!(PLACE_FIELDS as readonly string[]).includes(field)) {
-      const near = closest(field, PLACE_FIELDS, 1)[0]
-      wrong(`: unknown field "${field}"${near ? `, did you mean "${near}"?` : `; it takes ${PLACE_FIELDS.join(', ')}`}`)
+    if (!(ALL_FIELDS as readonly string[]).includes(field)) {
+      const near = closest(field, ALL_FIELDS, 1)[0]
+      wrong(`: unknown field "${field}"${near ? `, did you mean "${near}"?` : `; it takes ${ALL_FIELDS.join(', ')}`}`)
     }
     if ((field === 'against' || field === 'outside') && !SIDES.includes(value as Side)) {
       wrong(`.${field} must be one of ${SIDES.join(', ')}, got ${JSON.stringify(value)}`)
@@ -694,18 +929,38 @@ function checkPlace(place: Place) {
     if (field === 'side' && !['left', 'right', 'front', 'behind'].includes(value as string)) {
       wrong(`.side must be left, right, front or behind, got ${JSON.stringify(value)}`)
     }
+    if (field === 'within' && !(Array.isArray(value) && value.length === 4 && value.every(Number.isFinite))) {
+      wrong(`.within must be [west, south, east, north] in metres, got ${JSON.stringify(value)}`)
+    }
+    if (field === 'beneath') {
+      const ids = [value].flat()
+      if (!ids.length || !ids.every((one) => typeof one === 'string'))
+        wrong(`.beneath must be an id or a list of ids, got ${JSON.stringify(value)}`)
+    }
     if (field === 'along' && !(typeof value === 'number' && value >= 0 && value <= 1)) {
       wrong(`.along must be a number from 0 (west or south end) to 1, got ${JSON.stringify(value)}`)
     }
     if (field === 'distance' && !(typeof value === 'number' && value >= 0 && value <= 200)) {
       wrong(`.distance must be metres from 0 to 200, got ${JSON.stringify(value)}`)
     }
+    if (field === 'clear' && !(typeof value === 'number' && value >= 0 && value <= 10)) {
+      wrong(`.clear must be metres from 0 to 10, got ${JSON.stringify(value)}`)
+    }
+    if (field === 'aside' && !(typeof value === 'number' && Math.abs(value) <= 50)) {
+      wrong(`.aside must be metres to the right, or to the left below 0, got ${JSON.stringify(value)}`)
+    }
+    if (field === 'turn' && !Number.isFinite(value)) {
+      wrong(`.turn must be degrees, got ${JSON.stringify(value)}`)
+    }
     const isPoint = Array.isArray(value) && value.length === 2 && value.every((v) => Number.isFinite(v))
     if (field === 'facing' && typeof value !== 'string' && !isPoint) {
       wrong(`.facing must be an id or a point [x, y], got ${JSON.stringify(value)}`)
     }
     if (field === 'center' && typeof value !== 'boolean') wrong('.center must be true')
-    if (['room', 'under', 'next_to', 'on', 'above'].includes(field) && typeof value !== 'string') {
+    if (
+      ['room', 'under', 'next_to', 'on', 'above', 'opposite', 'around'].includes(field) &&
+      typeof value !== 'string'
+    ) {
       wrong(`.${field} must be an id, got ${JSON.stringify(value)}`)
     }
   }
@@ -1016,8 +1271,8 @@ function structureWarnings(house: House, found: FoundOf<'opening' | 'roofItem' |
   return out
 }
 
-const penalty = (house: House, object: HouseObject) =>
-  problemsOf(house, object).reduce((sum, problem) => sum + (problem.mild ? 100 : 1000), 0)
+const penalty = (house: House, object: HouseObject, exact?: Exact) =>
+  problemsOf(house, object, exact).reduce((sum, problem) => sum + (problem.mild ? 100 : 1000), 0)
 
 export const liftOf = (object: HouseObject) => object.lift ?? CATALOG[object.type]?.lift ?? 0
 

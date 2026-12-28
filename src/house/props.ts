@@ -3,7 +3,8 @@
  * (`fillProps`). Here is what comes out of that, and how it gets into a house for everything that only looks at one.
  */
 import type { Fault, Problem } from './problem.js'
-import type { Control, House, HouseObject, Look, Part } from './schema.js'
+import { type FindRoom, isFilledRoom, isFurnished, thingsOf, withRooms } from './rooms.js'
+import type { Control, House, HouseObject, Look, Part, Room } from './schema.js'
 
 /** What is wrong with a prop, said behind the name of its file: "stopped: part "leg", shape …". */
 export interface PropFault {
@@ -41,7 +42,11 @@ export interface Prop {
 export type NamedProp = Pick<HouseObject, 'from' | 'options' | 'seed' | 'look' | 'changes' | 'floor'> &
   Partial<Pick<HouseObject, 'id' | 'position'>>
 /** Finds what a thing of a house is; undefined when that is not known (yet). */
-export type FindProp = (object: NamedProp) => Prop | undefined
+export interface FindProp {
+  (object: NamedProp): Prop | undefined
+  /** What the file of a room made of it; when it has changed since, what it made the last time. */
+  room?: FindRoom
+}
 
 declare const FILLED: unique symbol
 /**
@@ -71,23 +76,62 @@ export const isPutIn = (parts: Part[] | undefined): boolean => parts !== undefin
 /** The same house with the parts of its props, as far as they are known. */
 export function filled(house: WrittenHouse, of: FindProp): FilledHouse {
   refuseFilled(house)
-  const objects = house.objects.map((object) => {
+  const whole = withRooms(house, of)
+  const objects = whole.objects.map((object) => {
     const prop = object.from === undefined ? undefined : of(object)
     if (!prop?.parts) return object
     const { name, lift, parts } = prop
     putIn.add(parts)
     return { ...(name !== undefined && { name }), ...(lift !== undefined && { lift }), ...object, parts }
   })
-  const same = objects.every((object, i) => object === house.objects[i])
-  return (same ? house : { ...house, objects }) as House as FilledHouse
+  const same = objects.every((object, i) => object === whole.objects[i])
+  return (same ? whole : { ...whole, objects }) as House as FilledHouse
 }
 
 /**
- * The errors in the props of a house, at the things that name them. The warnings are about changes by hand that do nothing;
- * others are for who writes the file.
+ * The errors in the props of a house, at the things and rooms that name them. The warnings are about changes by hand that do
+ * nothing, and what there was no room for in a room; others are for who writes the file.
  */
-export const propFaults = (house: House, of: FindProp, severity: PropFault['severity'] = 'error'): Fault[] =>
-  house.objects.flatMap((object) => {
+export const propFaults = (house: House, of: FindProp, severity: PropFault['severity'] = 'error'): Fault[] => [
+  ...objectFaults(house.objects, of, severity),
+  ...house.floors.flatMap(({ rooms }) => rooms.flatMap((room) => roomFaults(house, room, of, severity))),
+]
+
+/** The same for the file of one room, and for what it names. */
+export function roomFaults(house: House, room: Room, of: FindProp, severity: PropFault['severity']): Fault[] {
+  const made = isFurnished(room) ? of.room?.(house, room) : undefined
+  if (!made) return []
+  const { id, from, options, changes } = room
+  const { file = from, left } = made
+  const { things, faults } = thingsOf(house, room, made)
+  const where = `room "${id}"`
+  const kind = severity === 'warning' ? { kind: 'room' as const, id } : {}
+  const own = [...made.faults, ...faults].flatMap((fault): Fault[] => {
+    if (fault.severity !== severity) return []
+    const { message, line, option, change } = fault
+    if (change)
+      return [
+        { message: `${where}: changes "${change.join('.')}": ${message}`, item: changes, key: change[0]!, ...kind },
+      ]
+    // What does nothing in the file is for who writes it.
+    if (severity === 'warning' && line !== undefined) return []
+    const at = line === undefined ? '' : `, line ${line},`
+    return [
+      {
+        message: `${where}: the file "${file}"${at} ${message}`,
+        ...(option === undefined ? { item: room, key: 'from' } : { item: options, key: option }),
+        ...kind,
+      },
+    ]
+  })
+  const inside = objectFaults(things, of, severity).map((fault) => ({ ...fault, item: room, key: 'from', ...kind }))
+  const none: Fault = { message: `${where}: ${NO_ROOM} ${left.join(', ')}`, item: room, key: 'from', ...kind }
+  return [...own, ...inside, ...(severity === 'warning' && left.length ? [none] : [])]
+}
+const NO_ROOM = 'there was no room for'
+
+const objectFaults = (objects: readonly HouseObject[], of: FindProp, severity: PropFault['severity']): Fault[] =>
+  objects.flatMap((object) => {
     const { id, from, options, changes } = object
     const { faults = [], file = from } = (from === undefined ? undefined : of(object)) ?? {}
     return faults.flatMap((fault): Fault[] => {
@@ -109,12 +153,16 @@ export const propFaults = (house: House, of: FindProp, severity: PropFault['seve
 
 export const errorsIn = (faults: PropFault[]): PropFault[] => faults.filter(({ severity }) => severity === 'error')
 
-export const namesProps = ({ objects }: House): boolean => objects.some(({ from }) => from !== undefined)
+export const namesProps = ({ objects, floors }: House): boolean =>
+  objects.some(({ from }) => from !== undefined) || floors.some(({ rooms }) => rooms.some(isFurnished))
 
 /** For whoever has no types: what is filled in must not get into a file. What is no house is somebody else's matter. */
 export function refuseFilled(house: unknown): void {
-  const { objects } = (house ?? {}) as Partial<House>
-  if (Array.isArray(objects) && objects.some((object) => object?.from !== undefined && isPutIn(object.parts)))
+  const { objects, floors } = (house ?? {}) as Partial<House>
+  if (
+    (Array.isArray(objects) && objects.some((object) => object?.from !== undefined && isPutIn(object.parts))) ||
+    (Array.isArray(floors) && floors.some((floor) => Array.isArray(floor?.rooms) && floor.rooms.some(isFilledRoom)))
+  )
     throw new TypeError(
       'This house has the parts of its props filled in: change, keep and check the one that was written (to check it with them: checkHouse(house, { props: of }))',
     )

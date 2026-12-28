@@ -6,6 +6,7 @@ import {
   PLACE_FIELDS,
   type Place,
   type Placeable,
+  type Places,
   PlaceError,
   hangAt,
   liftOf,
@@ -39,13 +40,14 @@ import {
 } from './schema.js'
 import { timeOf } from './sun.js'
 import { filled, type FindProp, Guests, refuseFilled, type WrittenHouse } from './props.js'
+import { RoomGuests } from './rooms.js'
 import { fitUnderlay, readFit } from './underlay.js'
 import { openingsOverlap, validateHouse } from './validate.js'
 import { lowerRoofs, shiftRoofsForFloor } from './roof.js'
 import { adaptFloorStairs, fitStairs, floorElevations, isStairs, stairsToNowhere } from './stairs.js'
 
 /** Fields of the house file; `null` removes an optional one. Objects also take a `place`. */
-export type Fields = Record<string, unknown> & { place?: Place }
+export type Fields = Record<string, unknown> & { place?: Places }
 
 export type Op =
   | ({ op: 'set'; id: string; item?: Fields } & Record<string, unknown>)
@@ -156,6 +158,7 @@ export function applyOps(
   // In the same order as before: two houses are the same when their texts are.
   const draft: House = { ...house, ...structuredClone(rest), materials: { ...materials } }
   // While it is changed the parts of its props are in it.
+  const fromRooms = new RoomGuests(draft, props)
   const guests = new Guests(props)
   for (const object of draft.objects) guests.enter(object)
   const changed: string[] = []
@@ -208,6 +211,8 @@ export function applyOps(
     ...stairsToNowhere(house, draft).map((message): Warning => ({ kind: 'stairs', message })),
   ]
   for (const object of draft.objects) guests.leave(object)
+  // What was changed about a thing of a room is a change of that.
+  ids.push(...fromRooms.leave(draft).filter((id) => !ids.includes(id)))
   return { house: draft, changed: ids, summary, warnings: wrong.map(({ message }) => message), wrong }
 }
 
@@ -307,7 +312,7 @@ function withPatterns(house: House, op: CleanOp): CleanOp {
 }
 
 /** Moves placing words into `place`, and other names for our fields to the right one. */
-function tidy(item: Bag, kind: Kind): { fields: Bag; place: Place | undefined } {
+function tidy(item: Bag, kind: Kind): { fields: Bag; place: Places | undefined } {
   const fields = { ...item }
   for (const alias of ['color', 'colour', 'material']) {
     if (alias in fields && !('surface' in fields) && kind !== 'scene' && kind !== 'room') {
@@ -333,10 +338,13 @@ function tidy(item: Bag, kind: Kind): { fields: Bag; place: Place | undefined } 
   if (typeof place === 'string') place = { room: place }
   for (const key of PLACE_FIELDS) {
     if (!isWhere(fields, key)) continue
-    place = { ...(place as Place | undefined), [key]: fields[key] }
+    const more = { [key]: fields[key] }
+    place = Array.isArray(place)
+      ? place.map((one: Place) => ({ ...one, ...more }))
+      : { ...(place as Place | undefined), ...more }
     delete fields[key]
   }
-  return { fields, place: (place ?? undefined) as Place | undefined }
+  return { fields, place: (place ?? undefined) as Places | undefined }
 }
 
 // ---------------------------------------------------------------- the ops
@@ -909,7 +917,8 @@ function freeAt(floor: Floor, wall: Wall, opening: Opening): number {
 }
 
 /** Applies a place and tidies the rotation. What the op itself says about rotation and height wins. */
-function settle(house: House, object: HouseObject, fields: Bag, place: Place | undefined, height?: number) {
+function settle(house: House, object: HouseObject, fields: Bag, given: Places | undefined, height?: number) {
+  let place = Array.isArray(given) && given.length === 1 ? (given[0] as Place) : (given as Place | undefined)
   // An exact spot wins over a free one in the room; the room then only says on which floor.
   const exact =
     Array.isArray(fields.position) &&
@@ -960,7 +969,7 @@ function stand(
   house: House,
   object: HouseObject,
   fields: Bag,
-  place: Place | undefined,
+  place: Places | undefined,
   height: number | undefined,
   guests: Guests,
 ) {
@@ -971,7 +980,7 @@ function stand(
     guests.enter(object)
     settle(house, object, fields, place, height)
   }
-  guests.placed(object, place)
+  for (const one of [place ?? []].flat() as Place[]) guests.placed(object, one)
 }
 
 const OF_FILE = ['options', 'seed', 'look', 'changes'] as const

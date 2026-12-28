@@ -35,10 +35,10 @@ try {
   run('bun', 'add', `./${filename}`)
   const entries = Object.keys(exports).map((entry) => entry.replace('.', name))
   const draws = (entry) => /\/(three|view)$/.test(entry)
-  // That one has only types.
+  // Those have only types.
   const load = (some) =>
     some.map((entry) =>
-      entry.endsWith('/piece')
+      /\/(piece|room)$/.test(entry)
         ? `await import('${entry}')`
         : `assert.ok(Object.keys(await import('${entry}')).length, '${entry}')`,
     )

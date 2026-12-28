@@ -126,7 +126,7 @@ async function runOnce(
 }
 
 /** Numbers as in a file, to a tenth of a millimetre: that is the same in every engine. */
-const rounded = (value: unknown): unknown =>
+export const rounded = (value: unknown): unknown =>
   JSON.parse(
     JSON.stringify(value, (_, v: unknown) => (typeof v === 'number' ? Math.round(v * 1e4) / 1e4 + 0 : v)) ?? 'null',
   )

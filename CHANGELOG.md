@@ -4,6 +4,17 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- **Rooms furnish themselves**: `from: 'living'` on a room is enough. Its things fit its doors, windows and size, go around what stands there already, and
+  leave the ways between doors and furniture free. `living`, `bedroom`, `dining`, `study` and `children` come along (`STANDARD_ROOMS`, `standardRooms()`,
+  `standardRoom(name)`); `*.room.ts` is a file of one's own, with types in `formhouse/room`. `options`, `seed`, `look` and `changes` work as for a piece. `fillProps`,
+  `checkHouse`, `editWithProps` and `freezeHouse` know them; `readFiles` has the new kind `room`. See [docs/rooms.md](docs/rooms.md).
+- An op on a thing of such a room (`living.sofa`) is kept in the `changes` of the room. `settleRooms(house, files)` writes its things down as those of the house.
+- `checkRoom(text, …)` and `roomOptions(text)` are for editors of such files.
+- **New words for places**: `opposite`, `around` (the next free seat at a table), `beneath` (a rug), `within` a part of the room, `clear` space before or around it, `aside`,
+  `turn`, `distance` from the wall with `against`, and a list of places, of which the first one counts where it stands well.
+- Beside a piece of parts that has its back to a wall, another one has its back to that wall, too.
+- `packHouse` also refuses a house with rooms that name a file: `freezeHouse` puts their things in.
+
 ## [0.13.0] - 2026-12-28
 
 - **18 standard pieces come along**, from sofa and bed to desk, lamp and plant: `from: 'sofa'` needs no file any more. A look's `kinds` or a file of

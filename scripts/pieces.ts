@@ -1,8 +1,9 @@
 #!/usr/bin/env bun
-/** Writes src/pieces/ from pieces/*.prop.ts: the pieces that come along, as texts one can load. */
+/** Writes src/pieces/ from pieces/*.prop.ts and src/rooms/ from rooms/*.room.ts: what comes along, as texts one can load. */
 import { resolve } from 'node:path'
-import { pieceFiles } from '../test/standard'
+import { standardFiles } from '../test/standard'
 
 const root = resolve(import.meta.dir, '..')
-for (const [file, text] of Object.entries(await pieceFiles(`${root}/pieces`)))
-  await Bun.write(`${root}/src/pieces/${file}`, text)
+for (const folder of ['pieces', 'rooms'])
+  for (const [file, text] of Object.entries(await standardFiles(`${root}/${folder}`)))
+    await Bun.write(`${root}/src/${folder}/${file}`, text)

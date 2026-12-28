@@ -1,14 +1,15 @@
 /** Changes that name props: how large one is, is only known once its program has run. */
 import { applyOps, EditError, type EditOptions, type EditResult, type FindPiece } from '../house/edit.js'
 import { type FileContent, type Files, readFiles } from '../house/files.js'
-import { type FindProp, type NamedProp, propFaults, type WrittenHouse } from '../house/props.js'
+import { type FindProp, type NamedProp, propFaults, roomFaults, type WrittenHouse } from '../house/props.js'
+import { isFurnished, roomKey } from '../house/rooms.js'
 import type { House, HouseObject } from '../house/schema.js'
-import { ALL, aroundIn, type PropsOptions, type ReadProp, runProps } from './fill.js'
+import { ALL, type PropsOptions, type ReadProp, runHouse } from './fill.js'
 
 /** Runs the props of a house, and others as they are asked for; each file is read once. */
 export function propRunner(house: WrittenHouse, read: ReadProp, { timeout = ALL, signal }: PropsOptions = {}) {
   const end = performance.now() + timeout
-  const named: NamedProp[] = house.objects.filter(({ from }) => from !== undefined)
+  const things: NamedProp[] = []
   let files: Files = {}
   const readOne = async (name: string) => {
     let content: FileContent
@@ -20,17 +21,15 @@ export function propRunner(house: WrittenHouse, read: ReadProp, { timeout = ALL,
     files = { ...files, [name]: content }
     return content
   }
-  return async (
-    more: NamedProp[],
-    before: FindProp | undefined,
-    now: Pick<House, 'floors' | 'look'> = house,
-  ): Promise<FindProp> => {
-    named.push(...more)
+  return async (more: NamedProp[], before: FindProp | undefined, now: WrittenHouse = house): Promise<FindProp> => {
+    things.push(...more)
+    const named = [...house.objects, ...things].filter(({ from }) => from !== undefined)
     const objects = named.filter(({ from }) => !Object.hasOwn(files, from!)) as HouseObject[]
-    files = { ...files, ...(await readFiles({ ...house, ...now, materials: {}, objects }, read)) }
+    files = { ...(await readFiles({ ...now, materials: {}, objects }, read)), ...files }
     const left = Math.max(0, end - performance.now())
-    const options = { timeout: left, signal, read: readOne, around: aroundIn(now) }
-    return runProps(named, files, { ...options, ...(before && { before: { of: before } }) })
+    // Those that were taken away are asked for once more: the ops may begin anew.
+    const options = { timeout: left, signal, read: readOne, things: named }
+    return runHouse(now, files, { ...options, ...(before && { before: { of: before } }) })
   }
 }
 
@@ -71,26 +70,31 @@ export async function editWithProps(
 }
 
 /** What pieces hear of a house. */
-const heard = ({ floors, look }: Pick<House, 'floors' | 'look'>) =>
+const heard = (house: House) =>
   JSON.stringify([
-    look,
-    floors.map(({ id, height, rooms }) => [
-      id,
-      height,
-      rooms.flatMap(({ look, outline }) => (look === undefined ? [] : [[look, outline]])),
+    house.look,
+    house.floors.map((floor) => [
+      floor.id,
+      floor.height,
+      floor.rooms.flatMap((room) => [
+        ...(room.look === undefined ? [] : [[room.look, room.outline]]),
+        ...(isFurnished(room) ? [[roomKey(house, floor, room), room.changes]] : []),
+      ]),
     ]),
   ])
 export const isAlike = (a: House, b: House): boolean => heard(a) === heard(b)
 
 /** What is known, and a note of what isn't. */
-export const asking =
-  (of: FindProp | undefined, unknown: NamedProp[]): FindProp =>
-  (object) => {
-    const found = of?.(object)
-    const { from, options, seed, look, changes, floor, position, id } = object
-    if (!found && from !== undefined) unknown.push({ from, options, seed, look, changes, floor, position, id })
-    return found
-  }
+export const asking = (of: FindProp | undefined, unknown: NamedProp[]): FindProp =>
+  Object.assign(
+    (object: NamedProp) => {
+      const found = of?.(object)
+      const { from, options, seed, look, changes, floor, position, id } = object
+      if (!found && from !== undefined) unknown.push({ from, options, seed, look, changes, floor, position, id })
+      return found
+    },
+    { room: of?.room },
+  )
 
 /** Throws when these ops name a prop with an error; those that were there before are not their fault. */
 export function refuseBroken(
@@ -99,9 +103,21 @@ export function refuseBroken(
   of: FindProp,
 ): void {
   const old = new Map(before.objects.map((object) => [object.id, object]))
-  const named = ({ from, options, seed, look, changes }: Partial<HouseObject> = {}) =>
+  const named = ({
+    from,
+    options,
+    seed,
+    look,
+    changes,
+  }: Partial<Pick<HouseObject, 'from' | 'options' | 'seed' | 'look' | 'changes'>> = {}) =>
     JSON.stringify([from, options, seed, look, changes])
   const objects = house.objects.filter((one) => changed.includes(one.id) && named(one) !== named(old.get(one.id)))
-  const faults = propFaults({ ...house, objects }, of)
+  const written = new Map(before.floors.flatMap(({ rooms }) => rooms).map((room) => [room.id, room]))
+  // Only the rooms these ops have changed.
+  const rooms = house.floors.flatMap((floor) => floor.rooms).filter((one) => named(one) !== named(written.get(one.id)))
+  const faults = [
+    ...propFaults({ ...house, floors: [], objects }, of),
+    ...rooms.flatMap((room) => roomFaults(house, room, of, 'error')),
+  ]
   if (faults.length) throw new EditError(faults.map(({ message }) => message))
 }
