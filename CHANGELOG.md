@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-28
+
 - **A setting is called a scenery now**, everywhere, and the old names are gone: the entry is `formhouse/scenery`, the
   functions are `checkScenery`, `growScenery`, `describeScenery` and `buildScenery`, the type is `Scenery`, messages speak
   of "a scenery", and the design is in `docs/scenery.md`. A style that is a program takes its types from
