@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-28
+
 - Fixed: looking at a cellar shows the cellar only. Before, everything that stands in the garden (trees, a pool, hedges)
   and roofs over no room hung in the air above it, though the ground and the terraces were left out. The helper is not
   told of those things there either, and a picture of a storey is framed by the storeys it shows, so that a small cellar
