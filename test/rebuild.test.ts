@@ -163,19 +163,22 @@ describe('growing with a memory', () => {
   })
 })
 
-/** Whoever waits for the page to have a moment. */
-const moment = () => new Promise<void>((done) => setImmediate(done))
-
 describe('stopped in the middle', () => {
   test('growing keeps the houses it has, for the next try', async () => {
     const memory = new SceneryMemory()
-    const controller = new AbortController()
     const place = { ...PLACE, village: { houses: 24, ways: ['A', 'B', 'C', 'D', 'E'] } }
-    const growing = grow(place, { memory, signal: controller.signal })
-    while (memory.count.made < 2) await moment()
-    controller.abort(new Error('another text'))
-    await expect(growing).rejects.toThrow('another text')
-    expect(memory.count.made).toBeLessThan(24)
+    // By houses, not by time: a fast machine has all of them before somebody else gets a turn.
+    const controller = new AbortController()
+    let made = 0
+    Object.defineProperty(memory.count, 'made', {
+      get: () => made,
+      set(count: number) {
+        made = count
+        if (made === 2) controller.abort(new Error('another text'))
+      },
+    })
+    await expect(grow(place, { memory, signal: controller.signal })).rejects.toThrow('another text')
+    expect(memory.count.made).toBe(2)
     expect(await grow(place, { memory })).toEqual(await grow(place))
     expect(memory.count.made).toBe(24)
   }, 30_000)

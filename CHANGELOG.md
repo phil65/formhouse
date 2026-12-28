@@ -4,7 +4,9 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
-## [0.9.0] - 2026-12-28
+## [0.9.1] - 2026-12-28
+
+(0.9.0 never got to npm.)
 
 - **A scenery that changes is there again at once, and the page never stands still.** `new SceneryBuilder(materials)` builds one
   version of a place after the other: `await builder.build(grown, { signal })` only builds houses that are new and puts the others
