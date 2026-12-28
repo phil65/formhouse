@@ -22,5 +22,21 @@ export type { Dice } from '../sandbox/dice.js'
 export type { Option as StyleOption, Options as StyleOptions, OptionsOf, OptionsSchema } from '../sandbox/options.js'
 export { type StyleProblem, styleLines } from './reasons.js'
 export { standAt } from './stand.js'
-export type { Ground, Grown, GrownHouse, Plot, PlotChange, Scenery, StyledHouse, Tree, Way, Wishes } from './schema.js'
+export type { OutsideWords } from './outside/words.js'
+export type {
+  Field,
+  Garden,
+  Ground,
+  Grown,
+  GrownHouse,
+  Outside,
+  OutsideThing,
+  Plot,
+  PlotChange,
+  Scenery,
+  StyledHouse,
+  Tree,
+  Way,
+  Wishes,
+} from './schema.js'
 export type { Edge, StylePlot, StyleRoom } from './style.js'

@@ -505,8 +505,10 @@ export default (plot, dice, set) => {
       },
     })
     expect(said).toEqual([])
-    expect({ ...grown, houses: grown.houses.slice(3) }).toEqual({
+    // Another house has another garden: test/scenery.test.ts.
+    expect({ ...grown, outside: undefined, houses: grown.houses.slice(3) }).toEqual({
       ...before.grown,
+      outside: undefined,
       houses: before.grown.houses.slice(3),
     })
     const old = before.house(first).house

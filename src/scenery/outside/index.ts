@@ -1,0 +1,95 @@
+/** All that stands around the houses of a place, once these are there: gardens, things on the square and along the ways, fields. */
+import { closest } from '../../house/find.js'
+import { overlaid, rolled } from '../../house/look.js'
+import type { P2 } from '../../house/schema.js'
+import type { FindProp } from '../../house/props.js'
+import { joined } from '../../sandbox/words.js'
+import type { Turns } from '../../steps.js'
+import { farFrom } from '../box.js'
+import { nearestOn } from '../ground.js'
+import { isTint } from '../kinds.js'
+import type { Layout } from '../layout.js'
+import type { Grown, Outside, PlotChange, Scenery, Tree } from '../schema.js'
+import { aroundOf } from './around.js'
+import { gardensOf } from './gardens.js'
+import { isThingId } from './ids.js'
+import { fieldsOf } from './land.js'
+import { type PieceWork, withShapes } from './pieces.js'
+import { Site } from './site.js'
+import { avenueOf, lamps, onSquare, signposts, type Wanted } from './things.js'
+import { wordsOf } from './words.js'
+
+/** From the trunk of a tree to a path, a border and a hedge, and to a field. */
+const CLEAR = { path: 0.5, border: 0.6, field: 1 }
+
+/** The place with all of that, and with its trees: those in the way of a path, a border or a field are gone. */
+export async function withOutside(
+  grown: Grown,
+  layout: Layout,
+  scenery: Scenery,
+  { turns, ...work }: PieceWork & { turns: Turns },
+): Promise<{ grown: Grown; of?: FindProp }> {
+  const { changes = {} } = scenery
+  const kind = grown.ground.kind ?? 'meadow'
+  const { values } = rolled(overlaid(work.looks), String(layout.seed))
+  const words = wordsOf(layout.seed, kind, scenery.outside, values)
+  const arounds = grown.houses.map((house) =>
+    aroundOf(
+      house,
+      layout.plots.find(({ id }) => id === house.id)!,
+    ),
+  )
+  await turns.next()
+  const site = new Site(layout, grown, arounds, grown.trees)
+  const gardens = await turns.run(
+    gardensOf(site, {
+      gardens: words.gardens,
+      ground: kind,
+      wood: isTint(values.wood) ? values.wood : undefined,
+      kindAt: (id) => (changes[id] as PlotChange | undefined)?.garden,
+    }),
+  )
+  for (const { path, border } of gardens) {
+    if (path) site.takeLine(path.line, path.wide)
+    for (const line of border?.lines ?? []) site.takeLine(line, 0.3)
+  }
+  const wanted: Wanted[] = [...onSquare(site, words, kind)]
+  await turns.next()
+  if (words.signposts) wanted.push(...signposts(site))
+  if (words.lamps) wanted.push(...lamps(site))
+  await turns.next()
+  const avenue = avenueOf(site, words)
+  await turns.next()
+  const fields = words.fields ? await turns.run(fieldsOf(site)) : []
+  // All is as it would be without changes, and they come over it.
+  const isThere = ({ id = '' }: { id?: string }) => changes[id] !== 'none'
+  const { of, ...made } = await withShapes(wanted.filter(isThere), scenery, site, work)
+  const outside: Outside = { ...made, gardens, fields: fields.filter(isThere) }
+  idle(
+    scenery,
+    layout,
+    [...wanted, ...fields].map(({ id }) => id!),
+    work,
+  )
+  const trees = [...grown.trees.filter((tree) => !isInWay(tree, outside)), ...avenue]
+  return { grown: { ...grown, trees, outside }, ...(of && { of }) }
+}
+
+const isNear = (lines: readonly P2[][], tree: Tree, far: number) =>
+  lines.some((line) => nearestOn(line, tree.at).far < far)
+const isInWay = (tree: Tree, { gardens, fields }: Outside): boolean =>
+  gardens.some(
+    ({ path, border }) =>
+      (path && isNear([path.line], tree, path.wide / 2 + CLEAR.path)) ||
+      isNear(border?.lines ?? [], tree, CLEAR.border),
+  ) || fields.some((field) => farFrom(field, tree.at) < CLEAR.field || isNear(field.hedges ?? [], tree, CLEAR.border))
+
+/** Changes to things that aren't there. */
+function idle({ changes = {} }: Scenery, { ways, plots }: Layout, ids: string[], { found }: PieceWork): void {
+  for (const id of Object.keys(changes)) {
+    if (ids.includes(id) || !isThingId(id, ways) || plots.some((plot) => plot.id === id)) continue
+    const like = closest(id, ids, 3)
+    const message = `changes "${id}": there is no such thing outside${like.length ? `; there is ${joined(like)}` : ''}`
+    found.push({ message, item: changes, key: id })
+  }
+}

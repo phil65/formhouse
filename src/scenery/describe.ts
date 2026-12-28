@@ -3,7 +3,7 @@ import { sideOf } from '../house/plan.js'
 import type { P2 } from '../house/schema.js'
 import { reach } from './dice.js'
 import { KINDS as GROUNDS } from './kinds.js'
-import type { Grown, Plot } from './schema.js'
+import type { Grown, Outside, Plot, Tree } from './schema.js'
 
 const metres = ([x, y]: P2) => `[${Math.round(x)}, ${Math.round(y)}]`
 const some = (count: number, one: string, many = `${one}s`) => `${count || 'no'} ${count === 1 ? one : many}`
@@ -36,8 +36,51 @@ function sidesOf(way: string, plots: Plot[]): string {
   return sides.filter(Boolean).join(', ')
 }
 
+/** `bench-1 to bench-3`: of things with the same name before their number. */
+function idsOf(ids: string[]): string {
+  const [first, last] = [ids[0]!, ids.at(-1)!]
+  return ids.length === 1 ? first : `${first} to ${last}`
+}
+
+/** What is around the houses: things by their kinds, with ids one can change. */
+function aroundThem({ things, gardens, fields }: Outside, trees: Tree[], ways: Grown['ways']): string[] {
+  const alike = new Map<string, string[]>()
+  for (const { id } of things) {
+    const kind = id.replace(/-\d+$/, '')
+    alike.set(kind, [...(alike.get(kind) ?? []), id])
+  }
+  const named = [...alike.values()].map(idsOf)
+  const lined = ways.flatMap(({ id }) => {
+    const count = trees.filter(({ way }) => way === id).length
+    return count ? [`an avenue of ${some(count, 'tree')} along ${id}`] : []
+  })
+  const borders = (['hedge', 'fence', 'wall'] as const).flatMap((kind) => {
+    const count = gardens.filter(({ border }) => border?.kind === kind).length
+    return count ? [some(count, kind)] : []
+  })
+  const paths = gardens.filter(({ path }) => path).length
+  const land = [
+    ...(borders.length ? [`${borders.join(', ')} around gardens`] : []),
+    ...(paths ? [`${some(paths, 'path')} to a door`] : []),
+    ...(fields.length ? [`fields ${idsOf(fields.map(({ id }) => id!))}`] : []),
+  ]
+  const all = [...named, ...lined, ...land]
+  return all.length ? [`Outside: ${all.join('; ')}.`] : []
+}
+
 /** Ways, houses and free plots with their ids. */
-export function describeScenery({ seed, style, ground, square, ways, plots, next, houses, trees }: Grown): string {
+export function describeScenery({
+  seed,
+  style,
+  ground,
+  square,
+  ways,
+  plots,
+  next,
+  houses,
+  trees,
+  outside,
+}: Grown): string {
   const high = Math.max(...ground.heights)
   const shrubs = trees.filter(({ kind }) => kind === 'shrub').length
   const grows = shrubs ? `${some(trees.length - shrubs, 'tree')}, ${some(shrubs, 'shrub')}` : some(trees.length, 'tree')
@@ -82,6 +125,7 @@ export function describeScenery({ seed, style, ground, square, ways, plots, next
           `${plain.length === 1 ? 'A plain house stands' : 'Plain houses stand'} on ${plain.map(({ id }) => id).join(', ')}: the style has none for ${plain.length === 1 ? 'it' : 'them'}.`,
         ]
       : []),
+    ...(outside ? aroundThem(outside, trees, ways) : []),
     `Free plots: ${freeIds || 'none'}.${next ? ` One more house would stand on ${next}.` : ''}`,
   ].join('\n')
 }

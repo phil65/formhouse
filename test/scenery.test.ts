@@ -67,7 +67,14 @@ describe('the same file', () => {
     const before = places(village)
     const changed = [...places(other)].filter(([id, text]) => before.get(id) !== text).map(([id]) => id)
     expect(changed).toEqual(['muehlgasse-l3'])
-    expect({ ...other, houses: [] }).toEqual({ ...village, houses: [] })
+    expect({ ...other, houses: [], outside: undefined }).toEqual({ ...village, houses: [], outside: undefined })
+    // Its garden is another one, up to the borders it has in common with its neighbours.
+    expect(other.outside!.things).toEqual(village.outside!.things)
+    expect(other.outside!.fields).toEqual(village.outside!.fields)
+    const gardens = (of: Grown) => new Map(of.outside!.gardens.map((garden) => [garden.id, JSON.stringify(garden)]))
+    const old = gardens(village)
+    const others = [...gardens(other)].filter(([id, text]) => old.get(id) !== text).map(([id]) => id)
+    expect(others.filter((id) => !['muehlgasse-l2', 'muehlgasse-l3', 'muehlgasse-l4'].includes(id))).toEqual([])
   })
 
   test('with none on a plot has one more house at the end', async () => {
@@ -178,12 +185,16 @@ describe('no house is in the way', () => {
   })
 
   test('and trees stand beside all of it', () => {
-    for (const { at, kind } of village.trees) {
-      if (kind === 'linden') continue
+    for (const { at, kind, way } of village.trees) {
+      // Those of an avenue: test/scenery-outside.test.ts.
+      if (kind === 'linden' || way) continue
       expect(Math.min(...village.houses.map((house) => farFrom(house, at)))).toBeGreaterThan(1.5)
       expect(Math.min(...village.ways.map(({ line, wide }) => nearestOn(line, at).far - wide / 2))).toBeGreaterThan(2)
     }
-    expect(village.trees).toHaveLength(120)
+    // Some of the 120 made room for what is around the houses.
+    const count = village.trees.filter(({ way }) => !way).length
+    expect(count).toBeGreaterThan(110)
+    expect(count).toBeLessThanOrEqual(120)
   })
 })
 

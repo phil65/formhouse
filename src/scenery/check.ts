@@ -13,6 +13,7 @@ import {
   LARGEST_SIZE,
   LONGEST_NAME,
   MOST_CHANGES,
+  OUTSIDE,
   SCENERY,
   type Shape,
   STYLES,
@@ -25,6 +26,7 @@ import { type PlotChange, type Scenery, USUAL } from './schema.js'
 import { ROOM, type Room } from './style.js'
 import { SHIPPED } from './styles/index.js'
 import type { GroundKind } from './kinds.js'
+import { isThingId } from './outside/ids.js'
 import { MOST_WAYS, wayId } from './ways.js'
 
 /** So many wrong ids are told which ones are like them: comparing takes a while. */
@@ -131,12 +133,13 @@ export const styleIn = (names: readonly string[]): Test =>
 /** Everything that can be said without knowing the style. */
 function shapeFaults(value: unknown, styles: readonly string[]): Fault[] {
   if (!isRecord(value)) return [{ message: 'a scenery has fields: style, village, and more', item: value }]
-  const { ground, village, changes, options } = value
+  const { ground, village, changes, options, outside } = value
   const style = { ...SCENERY.fields.style!, must: styleIn(styles) }
   return [
     ...fieldFaults('', value, { ...SCENERY, fields: { ...SCENERY.fields, style } }),
     ...(isRecord(options) ? settingFaults(options, value) : []),
     ...(isRecord(ground) ? fieldFaults('ground', ground, GROUND) : []),
+    ...(isRecord(outside) ? fieldFaults('outside', outside, OUTSIDE) : []),
     ...(isRecord(village) ? fieldFaults('village', village, VILLAGE) : []),
     ...(isRecord(village) && village.ways !== undefined && !VILLAGE.fields.ways!.must(village.ways)
       ? wayFaults(village.ways as string[])
@@ -161,12 +164,14 @@ function roomFaults(scenery: Scenery, { used, size, ways }: Layout): Fault[] {
 }
 
 /** Changes to plots without a house: another seed may have moved them, so they are no errors. */
-function idleFaults({ changes = {}, village }: Scenery, { plots, used }: Layout): Fault[] {
+function idleFaults({ changes = {}, village }: Scenery, { plots, used, ways }: Layout): Fault[] {
   const ids = plots.map((plot) => plot.id)
   let compared = 0
   return Object.keys(changes).flatMap((id): Fault[] => {
     const fault = (message: string) => [{ message: `changes "${id}": ${message}`, item: changes, key: id }]
     if (!ids.includes(id)) {
+      // Which of these there are is only known once the houses stand.
+      if (isThingId(id, ways)) return []
       const like = id.length <= 2 * LONGEST_NAME && compared++ < COMPARED ? closest(id, ids, 3) : []
       return fault(`there is no such plot in this place${like.length ? `; there is ${joined(like)}` : ''}`)
     }

@@ -20,6 +20,7 @@ import { levelled } from './ground.js'
 import { looksAt, seedAt } from './household.js'
 import { groundFrom } from './kinds.js'
 import type { Layout } from './layout.js'
+import { withOutside } from './outside/index.js'
 import { factsOf } from './plots.js'
 import type { Count, Made, Program, Work } from './program.js'
 import { Reasons, StyleError, type StyleProblem } from './reasons.js'
@@ -30,6 +31,8 @@ import { treesOf } from './trees.js'
 
 /** Milliseconds for all houses of a place, with their pieces. */
 export const ALL = 15_000
+/** And for what stands around them. */
+const THINGS = 5_000
 
 /**
  * What `growScenery` needs again for the next version of a place: the style as it was read, and the houses it made. The
@@ -42,6 +45,8 @@ export class SceneryMemory {
   readonly #programs = new Kept<Program>()
   /** The pieces of the latest place, for `growScenery`. */
   pieces: FindProp | undefined
+  /** The same for what stands around the houses. */
+  things: FindProp | undefined
 
   /** For `growScenery`. */
   round(): ReturnType<Kept<Program>['round']> {
@@ -52,6 +57,7 @@ export class SceneryMemory {
   clear(): void {
     this.#programs.clear()
     this.pieces = undefined
+    this.things = undefined
   }
 }
 
@@ -231,8 +237,20 @@ export async function growScenery(given: unknown, options: GrowOptions = {}): Pr
     })
     all = pieces.all
     const houses = all.map((one) => (one.inPlot ? asItLies(one.plot, one) : atFront(one.plot, one.house)))
-    grown = await turns.run(grownFrom(scenery, layout, landOf(scenery, main, looks), houses))
+    const bare = await turns.run(grownFrom(scenery, layout, landOf(scenery, main, looks), houses))
+    const outside = await withOutside(bare, layout, scenery, {
+      textOf,
+      looks,
+      found,
+      turns,
+      // It has some time of its own: slow houses leave no village without lamps.
+      timeout: THINGS,
+      signal: options.signal,
+      ...(memory.things && { before: { of: memory.things } }),
+    })
+    grown = outside.grown
     memory.pieces = pieces.of
+    memory.things = outside.of
     return { grown, problems: [...rest.problems, ...problemsIn(scenery, found, 'warning')], style: reasons.list() }
   } catch (error) {
     if (error instanceof StyleError) return { problems, style: error.problems }

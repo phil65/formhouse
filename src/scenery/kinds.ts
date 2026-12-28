@@ -35,6 +35,8 @@ interface Kind {
   patches?: Patches
   way: Surface
   square: Surface
+  /** Which of the two a path to a door is made of. */
+  path: 'way' | 'square'
   /** Metres: low hills beyond the edge of the place, so that the horizon is no ruler. */
   rim: number
   trees: Woods
@@ -46,6 +48,7 @@ export const KINDS: Record<GroundKind, Kind> = {
     surface: 'grass',
     way: 'gravel',
     square: 'paving',
+    path: 'square',
     rim: 0,
     trees: { count: 60, old: 'linden', wood: 'round', far: 'fir', garden: 'round', shrubs: 0, single: 0.02 },
   },
@@ -55,6 +58,7 @@ export const KINDS: Record<GroundKind, Kind> = {
     patches: { surface: 'grass:#efdba0', bare: 0.55, outwards: 0.2 },
     way: 'sand:#d3b98a',
     square: 'paving:#dccdb0',
+    path: 'square',
     rim: 9,
     trees: { count: 90, old: 'pine', wood: 'pine', far: 'pine', garden: 'palm', shrubs: 0.5, single: 0.12 },
   },
@@ -64,6 +68,7 @@ export const KINDS: Record<GroundKind, Kind> = {
     patches: { surface: 'sand:#a98c66', bare: 0.6, outwards: 0 },
     way: 'sand:#c9b08a',
     square: 'paving',
+    path: 'way',
     rim: 11,
     trees: { count: 260, old: 'linden', wood: 'pine', far: 'fir', garden: 'round', shrubs: 0.88, single: 0.5 },
   },
@@ -73,6 +78,7 @@ export const KINDS: Record<GroundKind, Kind> = {
     patches: { surface: 'sand:#bd8455', bare: 0.55, outwards: 0 },
     way: 'sand:#c9a27a',
     square: 'paving:#d3b48c',
+    path: 'way',
     rim: 20,
     trees: { count: 24, old: 'palm', wood: 'palm', far: 'shrub', garden: 'palm', shrubs: 0.6, single: 0.1 },
   },
@@ -82,6 +88,7 @@ export const KINDS: Record<GroundKind, Kind> = {
     patches: { surface: 'grass:#e2cfa8', bare: 0.74, outwards: 0 },
     way: 'snow:#cdd0d2',
     square: 'snow:#d9dcdf',
+    path: 'way',
     rim: 16,
     trees: { count: 60, old: 'linden', wood: 'bare', far: 'snowfir', garden: 'bare', shrubs: 0, single: 0.03 },
   },
@@ -112,21 +119,25 @@ const darker = (color: string, by: number) =>
     )
     .join('')}`
 
-/** What the ground, the patches on it, the ways and the square are made of. A color of one's own is on all that is of the same material. */
+/** What the ground, the patches on it, the ways, the square and the paths are made of. A color of one's own is on all that is of the same material. */
 export function groundSurfaces({ kind = 'meadow', color }: Pick<Ground, 'kind' | 'color'>): {
   ground: Surface
   patches?: Surface
   way: Surface
   square: Surface
+  /** Of the paths to the doors. */
+  path: Surface
 } {
-  const { surface, patches, way, square } = KINDS[kind]
+  const { surface, patches, path, ...paved } = KINDS[kind]
   const own = nameOf(surface)
   const tinted = (one: Surface, by: number) => (color && nameOf(one) === own ? `${own}:${darker(color, by)}` : one)
+  const [way, square] = [tinted(paved.way, 0.87), tinted(paved.square, 0.92)]
   return {
     ground: tinted(surface, 1),
     ...(patches && { patches: tinted(patches.surface, 0.8) }),
-    way: tinted(way, 0.87),
-    square: tinted(square, 0.92),
+    way,
+    square,
+    path: path === 'way' ? way : square,
   }
 }
 

@@ -19,8 +19,7 @@ export function freezeScenery(scenery: Scenery, grown: Grown, ids?: readonly str
   if (!kept.length) return scenery
   const made = kept.map(({ id, house, inPlot }) => {
     const change = scenery.changes?.[id]
-    const changes = typeof change === 'object' ? (change.changes ?? {}) : {}
-    const wishes = typeof change === 'object' ? change.wishes : undefined
+    const { changes = {}, garden, wishes } = typeof change === 'object' ? change : {}
     const all = Object.entries(changes)
     // Those for an inside that isn't there yet stay, too.
     const known = new Set(entries(house).map((one) => one.id))
@@ -34,6 +33,7 @@ export function freezeScenery(scenery: Scenery, grown: Grown, ids?: readonly str
         house: structuredClone(house),
         ...(inPlot && { inPlot }),
         ...(wishes && !hasInside(house) && { wishes }),
+        ...(garden && { garden }),
         ...(later.length && { changes: Object.fromEntries(later) }),
       },
     ] as const
