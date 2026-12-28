@@ -2,6 +2,7 @@
 export { checkScenery } from './check.js'
 export { describeScenery } from './describe.js'
 export { SCENERY_SCHEMA, STYLES } from './fields.js'
+export { freezeScenery } from './freeze.js'
 export { heightAt } from './ground.js'
 export {
   type GrowOptions,
@@ -16,5 +17,5 @@ export {
 export type { Dice } from '../sandbox/dice.js'
 export type { Option as StyleOption, Options as StyleOptions, OptionsOf, OptionsSchema } from '../sandbox/options.js'
 export { type StyleProblem, styleLines } from './reasons.js'
-export type { Ground, Grown, GrownHouse, Plot, Scenery, Tree, Way } from './schema.js'
+export type { Ground, Grown, GrownHouse, Plot, PlotChange, Scenery, Tree, Way } from './schema.js'
 export type { Edge, StylePlot, StyleRoom } from './style.js'

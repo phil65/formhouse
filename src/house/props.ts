@@ -3,7 +3,7 @@
  * (`fillProps`). Here is what comes out of that, and how it gets into a house for everything that only looks at one.
  */
 import type { Fault, Problem } from './problem.js'
-import type { Control, House, HouseObject, Part } from './schema.js'
+import type { Control, House, HouseObject, Look, Part } from './schema.js'
 
 /** What is wrong with a prop, said behind the name of its file: "stopped: part "leg", shape …". */
 export interface PropFault {
@@ -14,6 +14,8 @@ export interface PropFault {
   line?: number
   /** The one of the house's `options` it is about. */
   option?: string
+  /** The change by hand it is about: the names that lead to it. */
+  change?: string[]
   /** It was stopped because it took too long. */
   endless?: true
 }
@@ -28,11 +30,16 @@ export interface Prop {
   lift?: number
   /** The files of what it puts on itself, and of what those do; also those that nobody has read. */
   puts?: string[]
+  /** The one it came out of, where a look says which one stands for the kind. */
+  file?: string
+  /** The look it stood in, one of each list. */
+  look?: Look
   faults: PropFault[]
 }
 
-/** What decides how a prop is made: its seed, or else its id, and how high the room is on its floor. */
-export type NamedProp = Pick<HouseObject, 'from' | 'options' | 'seed' | 'floor'> & { id?: string }
+/** What decides how a prop is made: its seed, or else its id, and where it stands: how high the room is, and the looks there. */
+export type NamedProp = Pick<HouseObject, 'from' | 'options' | 'seed' | 'look' | 'changes' | 'floor'> &
+  Partial<Pick<HouseObject, 'id' | 'position'>>
 /** Finds what a thing of a house is; undefined when that is not known (yet). */
 export type FindProp = (object: NamedProp) => Prop | undefined
 
@@ -75,15 +82,29 @@ export function filled(house: WrittenHouse, of: FindProp): FilledHouse {
   return (same ? house : { ...house, objects }) as House as FilledHouse
 }
 
-/** The errors in the props of a house, at the things that name them. What is only a warning is for who writes the file. */
-export const propFaults = (house: House, of: FindProp): Fault[] =>
+/**
+ * The errors in the props of a house, at the things that name them. The warnings are about changes by hand that do nothing;
+ * others are for who writes the file.
+ */
+export const propFaults = (house: House, of: FindProp, severity: PropFault['severity'] = 'error'): Fault[] =>
   house.objects.flatMap((object) => {
-    const { id, from, options } = object
-    const faults = from === undefined ? [] : (of(object)?.faults ?? [])
-    return errorsIn(faults).map(({ message, line, option }) => ({
-      message: `object "${id}": the file "${from}"${line === undefined ? '' : `, line ${line},`} ${message}`,
-      ...(option === undefined ? { item: object, key: 'from' } : { item: options, key: option }),
-    }))
+    const { id, from, options, changes } = object
+    const { faults = [], file = from } = (from === undefined ? undefined : of(object)) ?? {}
+    return faults.flatMap((fault): Fault[] => {
+      if (fault.severity !== severity || (severity === 'warning' && !fault.change)) return []
+      const { message, line, option, change } = fault
+      const kind = severity === 'warning' ? { kind: 'piece' as const, id } : {}
+      if (change) {
+        const said = `object "${id}": changes "${change.join('.')}": ${message}`
+        return [{ message: said, item: changes, key: change[0]!, ...kind }]
+      }
+      return [
+        {
+          message: `object "${id}": the file "${file}"${line === undefined ? '' : `, line ${line},`} ${message}`,
+          ...(option === undefined ? { item: object, key: 'from' } : { item: options, key: option }),
+        },
+      ]
+    })
   })
 
 export const errorsIn = (faults: PropFault[]): PropFault[] => faults.filter(({ severity }) => severity === 'error')

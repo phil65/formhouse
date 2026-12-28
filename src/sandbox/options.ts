@@ -196,6 +196,10 @@ export function optionFaults(options: Options, set: object): { key: string; mess
   })
 }
 
+/** Of values that weren't meant for this program alone, those it has an option for that takes them. */
+export const taken = (options: Options, values: OptionValues): OptionValues =>
+  Object.fromEntries(Object.entries(values).filter(([key, value]) => !optionFaults(options, { [key]: value }).length))
+
 /** Every option of a program, as it is set or else its default. */
 export const valuesOf = (options: Options, set: OptionValues = {}): OptionValues =>
   Object.fromEntries(

@@ -174,8 +174,8 @@ export { type Fit, fitUnderlay, underlaySize } from './house/underlay.js'
 export type { FilledHouse, FindProp, NamedProp, Prop, PropFault, Props, WrittenHouse } from './house/props.js'
 export {
   checkProp,
-  embedProps,
   fillProps,
+  freezeHouse,
   type PropCheck,
   type PropCheckOptions,
   propOptions,

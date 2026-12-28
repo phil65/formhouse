@@ -2,7 +2,7 @@
  * A scenery: a whole village from a small file, and what grows from it. Plain data, no three.js types. Metres and
  * degrees as in a house: x = east, y = north; a paved square lies around [0, 0], the ways lead out from it.
  */
-import type { House, P2, Rect } from '../house/schema.js'
+import type { Changes, House, Look, P2, Rect } from '../house/schema.js'
 
 /** What somebody writes. Everything else follows from it, always the same way within one release. */
 export interface Scenery {
@@ -28,8 +28,30 @@ export interface Scenery {
   }
   /** How many; default 60. */
   trees?: number
-  /** By the id of a plot: another house there, or none. */
-  plots?: Record<string, { seed: number } | 'empty'>
+  /** What the style and all pieces in the houses hear, or the name of a file with that. */
+  look?: string | Look
+  /** Changes by hand, by the id of a plot: what is different there, or no house at all. */
+  changes?: Record<string, PlotChange | 'none'>
+}
+
+/** What is different on one plot. Everything else stays where it is. */
+export interface PlotChange {
+  /** Another one is another house. */
+  seed?: number
+  /** One by one, over those of the scenery. */
+  options?: Record<string, number | string | boolean>
+  /** Another style for this house. */
+  from?: string
+  /** Laid over that of the scenery. */
+  look?: string | Look
+  /** What the house is called. */
+  name?: string
+  /** By the id of something in the house. */
+  changes?: Changes
+  /** This house in the place of one of the style, as it is: `freezeScenery` writes that. Its front is in the south. */
+  house?: House
+  /** It lies in the plot as its own coordinates say: x from 0 to the plot's width, y from 0 at the front. Without it, its front is where the plot begins. */
+  inPlot?: true
 }
 
 /** A rectangle that stands anywhere on the plan: its middle, its half width and depth. At rotation 0 its front is in the south. */
@@ -60,6 +82,8 @@ export interface GrownHouse extends Box {
   walls: Rect
   /** It stands in for one of the style that can't be shown. */
   plain?: true
+  /** The house's own coordinates are those of the plot. */
+  inPlot?: true
 }
 
 export interface Way {

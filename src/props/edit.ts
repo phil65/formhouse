@@ -2,8 +2,8 @@
 import { applyOps, EditError, type EditOptions, type EditResult, type FindPiece } from '../house/edit.js'
 import { type FileContent, type Files, readFiles } from '../house/files.js'
 import { type FindProp, type NamedProp, propFaults, type WrittenHouse } from '../house/props.js'
-import type { Floor, HouseObject } from '../house/schema.js'
-import { ALL, heightsOf, type PropsOptions, type ReadProp, runProps } from './fill.js'
+import type { House, HouseObject } from '../house/schema.js'
+import { ALL, aroundIn, type PropsOptions, type ReadProp, runProps } from './fill.js'
 
 /** Runs the props of a house, and others as they are asked for; each file is read once. */
 export function propRunner(house: WrittenHouse, read: ReadProp, { timeout = ALL, signal }: PropsOptions = {}) {
@@ -23,13 +23,13 @@ export function propRunner(house: WrittenHouse, read: ReadProp, { timeout = ALL,
   return async (
     more: NamedProp[],
     before: FindProp | undefined,
-    floors: readonly Floor[] = house.floors,
+    now: Pick<House, 'floors' | 'look'> = house,
   ): Promise<FindProp> => {
     named.push(...more)
     const objects = named.filter(({ from }) => !Object.hasOwn(files, from!)) as HouseObject[]
-    files = { ...files, ...(await readFiles({ ...house, materials: {}, objects }, read)) }
+    files = { ...files, ...(await readFiles({ ...house, ...now, materials: {}, objects }, read)) }
     const left = Math.max(0, end - performance.now())
-    const options = { timeout: left, signal, read: readOne, heights: heightsOf(floors) }
+    const options = { timeout: left, signal, read: readOne, around: aroundIn(now) }
     return runProps(named, files, { ...options, ...(before && { before: { of: before } }) })
   }
 }
@@ -50,36 +50,45 @@ export async function editWithProps(
   { findPiece, fromFloor = false, before, ...options }: PropEditOptions = {},
 ): Promise<EditResult & { of: FindProp }> {
   const runNamed = propRunner(house, read, options)
-  let { floors } = house
+  let now: WrittenHouse = house
   let of = await runNamed([], before?.of)
   while (true) {
     const unknown: NamedProp[] = []
     const props = asking(of, unknown)
     try {
       const result = applyOps(house, ops, findPiece, { fromFloor, props })
-      // A floor these ops add, or make higher: a piece may be as high as the room.
-      const same = isAsHigh(result.house.floors, floors)
+      // A floor these ops make higher, or another look: what stands there is another piece.
+      const same = isAlike(result.house, now)
       if (same) refuseBroken(house, result, props)
       if (same && !unknown.length) return { ...result, of }
-      floors = result.house.floors
+      now = result.house
     } catch (error) {
       // It may only be wrong because the size of a new one wasn't known.
       if (!unknown.length) throw error
     }
-    of = await runNamed(unknown, of, floors)
+    of = await runNamed(unknown, of, now)
   }
 }
 
-const heights = (floors: readonly Floor[]) => JSON.stringify(floors.map(({ id, height }) => [id, height]))
-export const isAsHigh = (a: readonly Floor[], b: readonly Floor[]): boolean => heights(a) === heights(b)
+/** What pieces hear of a house. */
+const heard = ({ floors, look }: Pick<House, 'floors' | 'look'>) =>
+  JSON.stringify([
+    look,
+    floors.map(({ id, height, rooms }) => [
+      id,
+      height,
+      rooms.flatMap(({ look, outline }) => (look === undefined ? [] : [[look, outline]])),
+    ]),
+  ])
+export const isAlike = (a: House, b: House): boolean => heard(a) === heard(b)
 
 /** What is known, and a note of what isn't. */
 export const asking =
   (of: FindProp | undefined, unknown: NamedProp[]): FindProp =>
   (object) => {
     const found = of?.(object)
-    const { from, options, seed, floor, id } = object
-    if (!found && from !== undefined) unknown.push({ from, options, seed, floor, id })
+    const { from, options, seed, look, changes, floor, position, id } = object
+    if (!found && from !== undefined) unknown.push({ from, options, seed, look, changes, floor, position, id })
     return found
   }
 
@@ -90,7 +99,8 @@ export function refuseBroken(
   of: FindProp,
 ): void {
   const old = new Map(before.objects.map((object) => [object.id, object]))
-  const named = (object?: HouseObject) => JSON.stringify([object?.from, object?.options, object?.seed])
+  const named = ({ from, options, seed, look, changes }: Partial<HouseObject> = {}) =>
+    JSON.stringify([from, options, seed, look, changes])
   const objects = house.objects.filter((one) => changed.includes(one.id) && named(one) !== named(old.get(one.id)))
   const faults = propFaults({ ...house, objects }, of)
   if (faults.length) throw new EditError(faults.map(({ message }) => message))

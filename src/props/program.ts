@@ -190,7 +190,8 @@ function wrongPiece(piece: Partial<Record<keyof HouseObject, unknown>>): string 
 }
 
 const PUT = ['from', 'at', 'turn', 'options', 'seed']
-function wrongPut({ id, ...fields }: Record<string, unknown>): string | undefined {
+/** What is wrong with a `put`, also with one that was changed by hand. */
+export function wrongPut({ id, ...fields }: Record<string, unknown>): string | undefined {
   const { from, at = [0, 0, 0], turn = 0, options, seed } = fields
   const own = `put "${String(id)}"`
   const odd = Object.keys(fields).find((key) => !PUT.includes(key))

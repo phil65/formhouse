@@ -63,15 +63,15 @@ describe('the same file', () => {
   })
 
   test('with another seed for one plot has another house there, and nothing else is new', async () => {
-    const other = await grow({ ...VILLAGE, plots: { 'muehlgasse-l3': { seed: 2 } } })
+    const other = await grow({ ...VILLAGE, changes: { 'muehlgasse-l3': { seed: 2 } } })
     const before = places(village)
     const changed = [...places(other)].filter(([id, text]) => before.get(id) !== text).map(([id]) => id)
     expect(changed).toEqual(['muehlgasse-l3'])
     expect({ ...other, houses: [] }).toEqual({ ...village, houses: [] })
   })
 
-  test('with an empty plot has one more house at the end', async () => {
-    const other = await grow({ ...VILLAGE, plots: { 'square-2': 'empty' } })
+  test('with none on a plot has one more house at the end', async () => {
+    const other = await grow({ ...VILLAGE, changes: { 'square-2': 'none' } })
     const ids = other.houses.map(({ id }) => id)
     expect(ids).toHaveLength(40)
     expect(ids).toEqual([...village.houses.map(({ id }) => id).filter((id) => id !== 'square-2'), ids.at(-1)!])
@@ -236,7 +236,7 @@ describe('what is wrong', () => {
   test('names a field that is written wrong, and one that is not there yet', () => {
     expect(messages({ ...small(), tree: 4 })).toEqual(['no field is called "tree"; did you mean "trees"?'])
     expect(messages({ ...small(), ground: { river: { wide: 7 } }, keep: [] })).toEqual([
-      '"keep" is not there yet: houses made by hand can\'t be put into a place yet. Leave it out',
+      'no field is called "keep": a house made by hand is in changes, by the id of its plot: changes: { square-1: { house: … } }',
       'ground: "river" is not there yet: there are no rivers and bridges yet. Leave it out',
     ])
   })
@@ -257,23 +257,30 @@ describe('what is wrong', () => {
     expect(first!.path).toEqual(['village', 'ways', 1])
   })
 
-  test('plots get a seed or stay empty; one that is not there is a warning', () => {
-    const plots = (value: unknown) => checkScenery({ ...VILLAGE, plots: value })
-    expect(plots({ 'square-1': null })[0]!.message).toBe(
-      'plots "square-1": must be empty, or { seed: 2 } for another house there, got null',
-    )
-    expect(plots({ 'square-1': { sed: 2 } }).map(({ message }) => message)).toEqual([
-      'plots "square-1": no field is called "sed"; did you mean "seed"?',
-      'plots "square-1": seed must be a whole number like 7; another one is another place, got nothing',
+  test('changes are what is different on a plot, or none; one that is not there is a warning', () => {
+    const changes = (value: unknown) => checkScenery({ ...VILLAGE, changes: value })
+    const said = (value: unknown) => changes(value).map(({ message }) => message)
+    expect(said({ 'square-1': null })).toEqual([
+      'changes "square-1": must be none, or what is different such as { seed: 2 }, got null',
     ])
-    const [warning] = plots({ 'muehlgase-l3': { seed: 2 } })
+    expect(said({ 'square-1': { sed: 2 }, 'square-2': { seed: 'a' } })).toEqual([
+      'changes "square-1": no field is called "sed"; did you mean "seed"?',
+      'changes "square-2": seed must be a whole number like 7; another one is another place, got "a"',
+    ])
+    expect(said({ 'square-1': { options: { pitch: [] } } })).toEqual([
+      'changes "square-1", options: pitch must be a number, a text, true or false, got []',
+    ])
+    expect(messages({ ...VILLAGE, plots: {} })).toEqual([
+      '"plots" is called "changes" now, and "empty" is "none": changes: { square-2: none, mill-lane-l3: { seed: 2 } }',
+    ])
+    const [warning] = changes({ 'muehlgase-l3': { seed: 2 } })
     expect(warning!.severity).toBe('warning')
-    expect(warning!.path).toEqual(['plots', 'muehlgase-l3'])
+    expect(warning!.path).toEqual(['changes', 'muehlgase-l3'])
     expect(warning!.message).toContain('there is no such plot in this place; there is muehlgasse-l3')
     const last = village.plots.at(-1)!.id
-    expect(plots({ [last]: { seed: 2 } })[0]!.message).toBe(
-      `plots "${last}": no house gets there, the 40 houses end before it`,
-    )
+    expect(said({ [last]: { seed: 2 } })).toEqual([
+      `changes "${last}": no house gets there, the 40 houses end before it`,
+    ])
   })
 
   test('what no file can hold', () => {
@@ -288,21 +295,21 @@ describe('what is wrong', () => {
     ])
   })
 
-  test('more wishes than there can be plots', () => {
-    const plots = Object.fromEntries(Array.from({ length: 3800 }, (_, i) => [`p${i}`, 'empty']))
-    const [error, ...more] = checkScenery({ ...VILLAGE, plots })
+  test('more changes than there can be plots', () => {
+    const changes = Object.fromEntries(Array.from({ length: 3800 }, (_, i) => [`p${i}`, 'none']))
+    const [error, ...more] = checkScenery({ ...VILLAGE, changes })
     expect(more).toEqual([])
     expect(error!).toEqual({
-      message: 'plots can say something about 200 plots at most, no place has more; got 3800',
+      message: 'changes can say something about 200 plots at most, no place has more; got 3800',
       severity: 'error',
-      path: ['plots'],
-      field: 'plots',
+      path: ['changes'],
+      field: 'changes',
     })
   })
 
   test('and only the first wrong ids are compared with all there are, which takes a while', () => {
-    const plots = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`mulgasse-l${i}`, 'empty']))
-    const all = messages({ ...VILLAGE, plots })
+    const changes = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`mulgasse-l${i}`, 'none']))
+    const all = messages({ ...VILLAGE, changes })
     expect(all).toHaveLength(30)
     expect(all.filter((message) => message.includes('; there is muehlgasse-'))).toHaveLength(10)
     const long = { style: 'fachwerk', village: { houses: 1, ways: ['x'.repeat(61)] } }
@@ -330,11 +337,11 @@ test('a description names ways and plots in a few lines', async () => {
   const next = /One more house would stand on (.+)\./.exec(text)![1]
   const more = await grow({ ...VILLAGE, village: { ...VILLAGE.village, houses: 41 } })
   expect(more.houses.at(-1)!.id).toBe(next!)
-  // One that is to stay empty doesn't get it.
-  const plots = { [next!]: 'empty' } as const
-  const other = await grow({ ...VILLAGE, plots })
+  // One that is to have none doesn't get it.
+  const changes = { [next!]: 'none' } as const
+  const other = await grow({ ...VILLAGE, changes })
   const [, after] = /One more house would stand on (.+)\./.exec(describeScenery(other))!
-  const grownOn = await grow({ ...VILLAGE, plots, village: { ...VILLAGE.village, houses: 41 } })
+  const grownOn = await grow({ ...VILLAGE, changes, village: { ...VILLAGE.village, houses: 41 } })
   expect(grownOn.houses.at(-1)!.id).toBe(after!)
   expect(describeScenery(await grow(small({ village: { houses: 0 }, trees: 0 })))).toContain('no houses')
 })

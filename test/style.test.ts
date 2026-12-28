@@ -123,7 +123,7 @@ describe('a style as a program', () => {
   })
 
   test('has another house where a plot has a seed of its own', async () => {
-    const [before, after] = [await grow(style()), await grow(style(), { plots: { 'mill-lane-l1': { seed: 2 } } })]
+    const [before, after] = [await grow(style()), await grow(style(), { changes: { 'mill-lane-l1': { seed: 2 } } })]
     const changed = after.grown!.houses.filter(({ id, house }) => {
       const old = before.grown!.houses.find((one) => one.id === id)!
       return JSON.stringify(old.house) !== JSON.stringify(house)

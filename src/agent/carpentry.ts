@@ -382,12 +382,13 @@ export async function rebuild(
 async function runFile(
   draft: Draft,
   text: string,
-  { seed, high, files }: NonNullable<Recipe['file']>,
+  { seed, high, files, look, changes }: NonNullable<Recipe['file']>,
   timeout: number,
 ): Promise<PropFault[]> {
   const run = async (options: Recipe['values']) => {
-    const piece = { from: '', options, seed }
-    return (await runProps([piece], { ...files, '': text }, { timeout, heights: () => high }))(piece)!
+    const piece = { from: '', options, seed, changes }
+    const around = () => ({ high, looks: look ? [look] : [], roll: 'house' })
+    return (await runProps([piece], { ...files, '': text }, { timeout, around }))(piece)!
   }
   let prop = await run(draft.values)
   const wrong = new Set(prop.faults.map(({ option }) => option))

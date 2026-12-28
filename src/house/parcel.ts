@@ -40,13 +40,13 @@ export class ParcelError extends Error {
 
 /**
  * The text of a file. The pictures of the house have to be data: `withPictures` makes them so. And its props have to be in
- * it (`embedProps`): it throws when it names one.
+ * it (`freezeHouse`): it throws when it names one.
  */
 export function packHouse({ name, picture, ...both }: Parcel): string {
   for (const one of [both.house, both.original]) {
     refuseFilled(one)
     const prop = one.objects.find(({ from }) => from !== undefined)
-    if (prop) throw new Error(`object "${prop.id}" names the file "${prop.from}": embedProps puts it into the house`)
+    if (prop) throw new Error(`object "${prop.id}" names the file "${prop.from}": freezeHouse puts it into the house`)
   }
   // What was tried and taken down again is nobody else's business.
   const [house, original] = [withoutUnused(both.house), withoutUnused(both.original)]

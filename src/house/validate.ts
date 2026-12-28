@@ -277,7 +277,7 @@ function checkRelations(house: House, say: Say) {
       else if (own)
         say(where, `has from and ${own}: a piece is either in a file or in the house; leave one out`, object, own)
     } else {
-      const lost = (['options', 'seed'] as const).find((key) => object[key] !== undefined)
+      const lost = (['options', 'seed', 'look', 'changes'] as const).find((key) => object[key] !== undefined)
       if (lost) say(where, `${lost} is for a piece from a file: name it in from`, object, lost)
     }
     for (const [i, part] of (object.parts ?? []).entries()) {

@@ -3,13 +3,15 @@
  * told which ones there are, reads them as it sees fit and hands in what is in them; the house keeps the name.
  */
 import { entries } from './find.js'
+import { isKind, lookIn, looksOf, overlaid, readLook, withKind } from './look.js'
 import { isAddress, LARGEST_SVG_FILE, patternImage } from './pattern.js'
 import type { Fault } from './problem.js'
-import type { House } from './schema.js'
+import { pointInPolygon } from './plan.js'
+import type { House, HouseObject, Room } from './schema.js'
 import { SURFACE_FIELDS } from './surface.js'
 
-/** What a file is used as: a picture on a surface, or the program of a piece (`from`), which `fillProps` runs. */
-export type FileKind = 'picture' | 'prop'
+/** What a file is used as: a picture on a surface, the program of a piece (`from`), which `fillProps` runs, or a `look`. */
+export type FileKind = 'picture' | 'prop' | 'look'
 
 export interface FileUse {
   /** As in the findings: `material "logo"`, `object "chair-1"`. */
@@ -52,11 +54,41 @@ export function filesOf(house: House): NamedFile[] {
     const path = ['materials', material, 'image']
     note(image, 'picture', { where: `material "${material}"`, path, ids: shown.get(material) ?? [] })
   }
-  for (const [i, { id, from }] of house.objects.entries()) {
+  for (const { name, where, path, ids } of lookUses(house)) note(name, 'look', { where, path, ids })
+  for (const [i, object] of house.objects.entries()) {
+    const { id } = object
+    const from = object.from === undefined ? undefined : fileFor(house, object, object.from)
     if (from === undefined) continue
     note(from, 'prop', { where: `object "${id}"`, path: ['objects', String(i), 'from'], ids: [id] })
   }
   return [...files.values()]
+}
+
+/** All that names the file of a look, with the way there. */
+function lookUses(house: House): (FileUse & { name: string; item: House | Room | HouseObject })[] {
+  const pieces = (items: HouseObject[]) => items.flatMap(({ id, from }) => (from === undefined ? [] : [id]))
+  const use = (item: House | Room | HouseObject, where: string, path: string[], shown: () => string[]) =>
+    typeof item.look === 'string' ? [{ name: item.look, where, path: [...path, 'look'], ids: shown(), item }] : []
+  return [
+    ...use(house, 'house', [], () => pieces(house.objects)),
+    ...house.floors.flatMap(({ id, rooms }, i) =>
+      rooms.flatMap((room, j) =>
+        use(room, `room "${room.id}"`, ['floors', String(i), 'rooms', String(j)], () =>
+          pieces(house.objects.filter((o) => o.floor === id && pointInPolygon(o.position, room.outline))),
+        ),
+      ),
+    ),
+    ...house.objects.flatMap((one, i) => use(one, `object "${one.id}"`, ['objects', String(i)], () => [one.id])),
+  ]
+}
+
+/** The file that stands for a kind; nothing while that is in the file of a look, which nobody has read. */
+function fileFor(house: House, object: HouseObject, from: string): string | undefined {
+  if (!isKind(from)) return from
+  const looks = looksOf(house, object)
+  if (looks.some((look) => typeof look === 'string')) return undefined
+  const { kinds = {} } = overlaid(looks.map((look) => readLook(look).look))
+  return Object.hasOwn(kinds, from) ? kinds[from] : from
 }
 
 /** Reads the files a house names, side by side. What `read` throws is kept as the reason why there is nothing. */
@@ -79,16 +111,38 @@ export const fileProblems = (house: House, files: Files): string[] =>
   fileFaults(house, files).map(({ message }) => message)
 
 export function fileFaults(house: House, files: Files): Fault[] {
-  return filesOf(house).flatMap(({ name, kind, uses }) => {
+  const others = filesOf(house).flatMap(({ name, kind, uses }) => {
+    if (kind === 'look') return []
     const { problem } = kind === 'prop' ? textIn(files, name) : pictureIn(files, name)
     if (!problem) return []
     return uses.map(({ where, path: [, at, key] }) => ({
-      message: `${where}: the file "${name}" ${problem}`,
+      message: `${where}: the file "${name}" ${kind === 'prop' ? withKind(name, problem) : problem}`,
       item: kind === 'prop' ? house.objects[Number(at)] : house.materials[at!],
       key: key!,
       kind: 'file' as const,
     }))
   })
+  return [...others, ...lookFaults(house, (name) => textIn(files, name))]
+}
+
+/** What is wrong with the looks a house names. What is right in them counts all the same. */
+export function lookFaults(house: House, textOf: (name: string) => ReturnType<typeof textIn>): Fault[] {
+  return lookUses(house).flatMap(({ name, where, item }) =>
+    wrongInLook(name, textOf(name)).map((message) => ({
+      message: `${where}: ${message}`,
+      item,
+      key: 'look',
+      kind: 'file' as const,
+    })),
+  )
+}
+
+/** What is wrong with the file of a look, with the line. */
+export function wrongInLook(name: string, { text, problem }: ReturnType<typeof textIn>): string[] {
+  if (text === undefined) return [`the file "${name}" ${problem}`]
+  return lookIn(text).wrong.map(
+    ({ message, line }) => `the file "${name}"${line === undefined ? '' : `, line ${line}`}: ${message}`,
+  )
 }
 
 /** What is in a file, whatever that is, or why there is nothing. */

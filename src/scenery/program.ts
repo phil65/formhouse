@@ -10,7 +10,7 @@ import { type Options, optionsIn, type OptionValues } from '../sandbox/options.j
 import type { Turns } from '../steps.js'
 import { misfit } from './fit.js'
 import { plainHouse } from './plain.js'
-import { StyleError, type StyleProblem } from './reasons.js'
+import { Reasons, StyleError, type StyleProblem } from './reasons.js'
 import { ROOM, type Room, type StylePlot } from './style.js'
 
 /** Milliseconds for all houses of a place, and for one of them. */
@@ -77,25 +77,6 @@ function roomIn(value: unknown): Room {
   return { ...ROOM, wide: [from, to], deep: deep as number }
 }
 
-/** Notes what is wrong with which plots: the same thing with other numbers in it is the same. */
-class Reasons {
-  private readonly found = new Map<string, StyleProblem>()
-
-  add(plot: string, severity: StyleProblem['severity'], message: string, line?: number): void {
-    const key = [severity, line, message.replace(/\d+(\.\d+)?/g, '0')].join('|')
-    const known = this.found.get(key)
-    if (!known) this.found.set(key, { ...whole(message, line), severity, plots: [plot] })
-    else if (!known.plots.includes(plot)) known.plots.push(plot)
-  }
-
-  /** Errors first, and what most houses have. */
-  list(): StyleProblem[] {
-    return [...this.found.values()].sort(
-      (a, b) => a.severity.localeCompare(b.severity) || b.plots.length - a.plots.length,
-    )
-  }
-}
-
 /** As in a file, and to a tenth of a millimetre: that is the same in every engine. */
 const plainText = (value: unknown): string =>
   JSON.stringify(value, (_, v) => (typeof v === 'number' ? Math.round(v * 1e4) / 1e4 + 0 : v)) ?? 'null'
@@ -135,19 +116,24 @@ export class Program {
   }
 
   /**
-   * One house for each plot, with all options `set`, whatever the style does. Throws a `StyleError` when it takes too long:
-   * the time began with `since`.
+   * One house for each plot, with all options `set` there, whatever the style does; what is wrong is noted in `reasons`.
+   * Throws a `StyleError` when it takes too long: the time began with `since`.
    */
   async houses(
-    plots: readonly { facts: StylePlot; seed: string }[],
-    set: OptionValues,
-    { timeout = ALL, signal, since, turns, count }: Work & { since: number; turns: Turns; count: Count },
-  ): Promise<{ made: Made[]; problems: StyleProblem[] }> {
-    const reasons = new Reasons()
+    plots: readonly { facts: StylePlot; seed: string; set: OptionValues }[],
+    {
+      timeout = ALL,
+      signal,
+      since,
+      turns,
+      count,
+      reasons,
+    }: Work & { since: number; turns: Turns; count: Count; reasons: Reasons },
+  ): Promise<Made[]> {
     const made: Made[] = []
     const round = this.#answers.round()
     try {
-      for (const { facts, seed } of plots) {
+      for (const { facts, seed, set } of plots) {
         const key = JSON.stringify([facts, seed, set])
         let answer = round.get(key)
         if (answer) count.kept++
@@ -170,7 +156,7 @@ export class Program {
       throw error
     }
     round.done()
-    return { made, problems: reasons.list() }
+    return made
   }
 
   /** Nothing when there was no time left for it. */

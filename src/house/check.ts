@@ -46,6 +46,7 @@ export function checkHouse(
     ...recipeFaults(house),
     ...sizeFaults(full),
     ...(files ? fileFaults(house, files) : []),
+    ...(props ? propFaults(house, props, 'warning') : []),
   ]
   if (!props) return problemsIn(house, warnings, 'warning')
   const broken = propFaults(house, props)

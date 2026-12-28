@@ -121,6 +121,8 @@ const LOOKS = [
   'from',
   'options',
   'seed',
+  'look',
+  'changes',
   'turn',
   'power',
 ] as const
@@ -972,14 +974,15 @@ function stand(
   guests.placed(object, place)
 }
 
-const OF_FILE = ['options', 'seed'] as const
+const OF_FILE = ['options', 'seed', 'look', 'changes'] as const
 /** The looks of a piece come from its programs, from its parts alone or from a file: what is new takes the place of the rest. */
 function keepOneSource(object: HouseObject, before: Partial<HouseObject>, fields: Bag) {
   if (isGiven(fields.from)) {
     if (!isGiven(fields.parts)) delete object.parts
     if (!isGiven(fields.recipe)) delete object.recipe
     // Another file has other options.
-    if (fields.from !== before.from) for (const key of OF_FILE) if (!isGiven(fields[key])) delete object[key]
+    if (fields.from !== before.from)
+      for (const key of OF_FILE) if (key !== 'look' && !isGiven(fields[key])) delete object[key]
     return
   }
   // Other parts than its programs make: they would undo that.

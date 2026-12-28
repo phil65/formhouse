@@ -1,8 +1,8 @@
 /** The way back: a piece that is in a house, as the text of a file. */
-import type { Control, HouseObject, Part, Recipe } from '../house/schema.js'
+import type { Changes, Control, HouseObject, Look, Part, Recipe } from '../house/schema.js'
 import { named } from '../house/workshop.js'
 import { isMultiple, MOST_OPTIONS, type OptionValues } from '../sandbox/options.js'
-import { heightsOf, runProps } from './fill.js'
+import { runProps, USUAL_HIGH } from './fill.js'
 
 export type PropText =
   | {
@@ -13,6 +13,9 @@ export type PropText =
       seed?: number | string
       /** Of a copy, too: the files it puts on itself, by the names it has for them. */
       files?: Record<string, string>
+      /** The look it stood in, and the changes by hand to it. */
+      look?: Look
+      changes?: Changes
       /** Why the file has only the parts as they are now, and no options. Not there when the piece had none either. */
       fixed?: string
       problem?: never
@@ -43,10 +46,10 @@ export async function propText(object: Pick<HouseObject, 'type' | 'name' | 'part
 
 /** Whether the file makes something else than these parts. */
 async function differs(made: PropText, parts: Part[], recipe?: Recipe): Promise<string | undefined> {
-  const { text = '', options, seed, files } = made as Exclude<PropText, { problem: string }>
-  const thing = { from: '', options, seed }
-  const heights = recipe?.file ? () => recipe.file!.high : heightsOf([])
-  const prop = (await runProps([thing], { ...files, '': text }, { heights }))(thing)!
+  const { text = '', options, seed, files, look, changes } = made as Exclude<PropText, { problem: string }>
+  const thing = { from: '', options, seed, changes }
+  const around = () => ({ high: recipe?.file?.high ?? USUAL_HIGH, looks: look ? [look] : [], roll: 'house' })
+  const prop = (await runProps([thing], { ...files, '': text }, { around }))(thing)!
   const wrong = prop.faults.find(({ severity }) => severity === 'error')
   if (wrong) return `as a file it ${wrong.message}`
   return isSame(prop.parts!, named(parts)) ? undefined : 'its programs make something else than its parts by now'
@@ -63,9 +66,16 @@ async function fromRecipe(recipe: Recipe): Promise<Exclude<PropText, { problem: 
   const set = now.filter((control) => Object.hasOwn(values, control.name) && control.value !== own(control))
   if (file) {
     if (steps.length > 1) return 'it was changed since it was copied from its file'
-    const { seed, files } = file
+    const { seed, files, look, changes } = file
     const options = Object.fromEntries(set.map(({ name, value }) => [name, value]))
-    return { text: steps[0]!, options, seed, ...(files && { files }) }
+    return {
+      text: steps[0]!,
+      options,
+      seed,
+      ...(files && { files }),
+      ...(look && { look }),
+      ...(changes && { changes }),
+    }
   }
   const { globalsOf } = await import('../sandbox/code.js')
   const used = steps.map(globalsOf)

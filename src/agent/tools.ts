@@ -6,7 +6,7 @@ import { type Furniture, pieceOf } from '../house/furniture.js'
 import type { Corner } from '../house/plan.js'
 import type { House, Side, View } from '../house/schema.js'
 import type { HouseStore } from '../house/store.js'
-import { embedProps, type ReadProp } from '../props/fill.js'
+import { freezeHouse, type ReadProp } from '../props/fill.js'
 import type { Examples } from './examples.js'
 import type { FilmTry } from './films.js'
 import type { Try } from './moves.js'
@@ -140,7 +140,7 @@ export function createTools(store: HouseStore, view: ViewControl = NO_VIEW, opti
         if (props && named.item.from !== undefined) {
           // In another house the name of its file may mean nothing.
           const files = await readFiles({ ...house, materials: {}, objects: [named.item] }, props)
-          const whole = await embedProps(house, files, { ids: [named.item.id], read: props })
+          const whole = await freezeHouse(house, files, { ids: [named.item.id], read: props })
           if (whole.problems.length) throw new Error(whole.problems[0]!.message)
           house = whole.house
         }

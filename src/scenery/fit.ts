@@ -72,9 +72,13 @@ function tooFull({ floors, roofs, objects, scene }: House): string | undefined {
   return `it holds too much: ${all} walls, openings, parts and so on, at most ${MOST}; a whole piece like a tree counts as ${PIECE}`
 }
 
+/** The walls say where a house is. */
+export const wallless = (house: House): string | undefined =>
+  outerOf(house).length ? undefined : 'it has no outer walls: walls with exterior: true'
+
 /** Why a house without errors can't stand on a plot. */
 export const misfit = (house: House, plot: StylePlot): string | undefined =>
-  outerOf(house).length ? (tooFull(house) ?? tooLarge(house, plot)) : 'it has no outer walls: walls with exterior: true'
+  wallless(house) ?? tooFull(house) ?? tooLarge(house, plot)
 
 /** What reaches beyond the plot, the part that does so most; nothing when the house has room there. */
 function tooLarge(house: House, { wide, deep }: StylePlot): string | undefined {

@@ -3,13 +3,26 @@
  * host. What runs them is only loaded when there is one to run.
  */
 import { partsSize } from '../house/catalog.js'
-import { type FileContent, type Files, textIn } from '../house/files.js'
+import { changed, changedParts, gone } from '../house/changes.js'
+import { type FileContent, type Files, filesOf, lookFaults, textIn, wrongInLook } from '../house/files.js'
+import {
+  changesFault,
+  type LookField,
+  lookIn,
+  looksOf,
+  overlaid,
+  readLook,
+  type Rolled,
+  rolled,
+  withKind,
+} from '../house/look.js'
 import { problemsIn } from '../house/problem.js'
 import {
   errorsIn,
   filled,
   type FindProp,
   type NamedProp,
+  namesProps,
   type Prop,
   propFaults,
   type PropFault,
@@ -17,14 +30,14 @@ import {
   refuseFilled,
   type WrittenHouse,
 } from '../house/props.js'
-import type { Floor, HouseObject, P3, Part } from '../house/schema.js'
+import type { Change, Changes, House, HouseObject, P3 } from '../house/schema.js'
 import { validateObject } from '../house/validate.js'
 import { designProblems, named } from '../house/workshop.js'
 import type { Signal } from '../sandbox/code.js'
 import { chance } from '../sandbox/dice.js'
-import { optionFaults, type OptionsSchema, schemaOf, valuesOf } from '../sandbox/options.js'
+import { optionFaults, type OptionsSchema, schemaOf, taken, valuesOf } from '../sandbox/options.js'
 import { onto } from './onto.js'
-import type { PropProgram } from './program.js'
+import type { Placed, PropProgram } from './program.js'
 
 /** Milliseconds for all props of a house, however many there are; one run may take 3000. */
 export const ALL = 15_000
@@ -35,7 +48,7 @@ const MOST_PUTS = 100
 /** A tray on a table, a cup on the tray, a spoon on the cup. */
 const DEEPEST = 3
 /** Metres, where nobody knows the floor. */
-const USUAL_HIGH = 2.5
+export const USUAL_HIGH = 2.5
 
 /** Reads the file of a prop by the name the house has for it. */
 export type ReadProp = (name: string) => FileContent | Promise<FileContent>
@@ -48,24 +61,40 @@ export interface PropsOptions {
   /** What came out the last time: only files, options and seeds that are new are run. */
   before?: Pick<Props, 'of'>
   /**
-   * Reads the files that props put on themselves: nobody knows them before a run. Without it `puts` says which ones there
-   * are; those that are not in `files` are an error until they are.
+   * Reads the files that props put on themselves, and those a look has for a kind: nobody knows them before. Without it
+   * `puts` says which ones there are; those that are not in `files` are an error until they are.
    */
   read?: ReadProp
 }
 
-/** How high the room on such a floor is. */
-export type Heights = (floor: string | undefined) => number
-export const heightsOf =
-  (floors: readonly Floor[] | undefined): Heights =>
-  (floor) =>
-    floors?.find(({ id }) => id === floor)?.height ?? USUAL_HIGH
-
-interface Asked {
-  from: string
-  options: NonNullable<HouseObject['options']>
-  seed: number | string
+/** What a thing hears of where it stands. */
+export interface Around {
   high: number
+  /** From the outside in, with its own. */
+  looks: LookField[]
+  /** What one of a list in a look is taken by: the same for a whole house. */
+  roll: string
+  /** Before its id, where that alone is its seed: ids are the same in many houses. */
+  seed?: string
+}
+export type Surroundings = (thing: NamedProp) => Around
+/** Of a house by itself. It has no seed: a list in its look always gives the same one. */
+export const aroundIn =
+  (house: Pick<House, 'floors' | 'look'>): Surroundings =>
+  (thing) => ({
+    high: house.floors.find(({ id }) => id === thing.floor)?.height ?? USUAL_HIGH,
+    looks: looksOf(house, thing),
+    roll: 'house',
+  })
+
+type Values = NonNullable<HouseObject['options']>
+interface Asked extends Pick<Around, 'high' | 'looks' | 'roll'> {
+  from: string
+  options: Values
+  /** Meant for another file: only those that fit this one count. */
+  wishes: Values
+  seed: number | string
+  changes: Changes
 }
 interface Entry {
   prop: Prop
@@ -86,8 +115,11 @@ type Made = Map<string, Entry>
 const known = new WeakMap<FindProp, Made>()
 
 /** The same for the same file and options, in whatever order those are. */
-const keyOf = ({ from, options, high }: Asked) =>
-  JSON.stringify([from, high, Object.entries(options).sort(([a], [b]) => (a < b ? -1 : 1))])
+const keyOf = ({ from, options, wishes, high, looks, roll, changes }: Asked) => {
+  const sorted = (values: Values) => Object.entries(values).sort(([a], [b]) => (a < b ? -1 : 1))
+  const more = looks.length || Object.keys(changes).length ? [looks, looks.length ? roll : '', changes] : []
+  return JSON.stringify([from, high, sorted(options), sorted(wishes), ...more])
+}
 /** Those without dice are the same with every seed. */
 const findIn = (made: Made | undefined, asked: Asked) =>
   made?.get(keyOf(asked)) ?? made?.get(`${keyOf(asked)} ${asked.seed}`)
@@ -105,29 +137,68 @@ const noTime = (timeout: number) =>
 const behind = (file: string, { line, message }: PropFault) =>
   `the file "${file}"${line === undefined ? '' : `, line ${line},`} ${message}`
 
+/** With what somebody has changed about it. */
+type ChangedPut = Placed & { by?: Change }
+export type Text = ReturnType<typeof textIn>
+/** What is in the files, each read once. */
+export function reader(files: Files, read: ReadProp | undefined): (name: string) => Promise<Text> {
+  const texts = new Map<string, Promise<Text>>()
+  const readOne = async (name: string) =>
+    textIn(Object.hasOwn(files, name) || !read ? files : { [name]: await contentOf(read, name) }, name)
+  return (name) => {
+    const text = texts.get(name) ?? readOne(name)
+    texts.set(name, text)
+    return text
+  }
+}
+
 /** Runs what these things name, each file once for the same options, and for each seed when it has dice. */
 export async function runProps(
   things: readonly NamedProp[],
   files: Files,
-  { timeout = ALL, signal, before, read, heights = heightsOf([]) }: PropsOptions & { heights?: Heights } = {},
+  {
+    timeout = ALL,
+    signal,
+    before,
+    read,
+    around = aroundIn({ floors: [] }),
+    textOf = reader(files, read),
+  }: PropsOptions & { around?: Surroundings; textOf?: ReturnType<typeof reader> } = {},
 ): Promise<FindProp> {
   const end = performance.now() + timeout
   const old = before && known.get(before.of)
   const made: Made = new Map()
   const programs = new Map<string, PropProgram | PropFault[]>()
-  const texts = new Map<string, ReturnType<typeof textIn>>()
-  const asked = ({ from = '', options, seed, id = '', floor }: NamedProp): Asked => {
-    return { from, options: options ?? {}, seed: seed ?? id, high: heights(floor) }
-  }
-
-  async function textOf(name: string) {
-    let text = texts.get(name)
-    if (!text) {
-      const own = Object.hasOwn(files, name) || !read ? files : { [name]: await contentOf(read, name) }
-      texts.set(name, (text = textIn(own, name)))
+  const asked = (thing: NamedProp): Asked => {
+    const { from = '', options, seed, id = '', changes } = thing
+    const { high, looks, roll, seed: outer } = around(thing)
+    return {
+      from,
+      options: options ?? {},
+      wishes: {},
+      seed: seed ?? (outer === undefined ? id : `${outer}/${id}`),
+      high,
+      looks,
+      roll,
+      // The check of the house says what is wrong with them.
+      changes: changes && !changesFault(changes) ? changes : {},
     }
-    return text
   }
+  /** The look it all comes to, and which files that came from. */
+  async function lookOf({ looks, roll }: Pick<Asked, 'looks' | 'roll'>) {
+    const read = new Map<string, string>()
+    const all = []
+    for (const one of looks) {
+      if (typeof one !== 'string') all.push(readLook(one).look)
+      else {
+        const file = await textOf(one)
+        read.set(one, contentIn(file))
+        if (file.text !== undefined) all.push(lookIn(file.text).look)
+      }
+    }
+    return { look: rolled(overlaid(all), roll), read }
+  }
+  const fileOf = (from: string, { kinds }: Rolled) => (Object.hasOwn(kinds, from) ? kinds[from]! : from)
   async function isSame({ texts, late }: Entry) {
     if (late) return false
     for (const [name, text] of texts) if (contentIn(await textOf(name)) !== text) return false
@@ -143,19 +214,31 @@ export async function runProps(
     return entry
   }
 
-  async function run({ from, options, seed, high }: Asked, below: readonly string[]): Promise<Entry> {
+  async function run(one: Asked, below: readonly string[]): Promise<Entry> {
+    const { seed, high } = one
     signal?.throwIfAborted()
     const { controlsOf, NoTime, ONE, programOf } = await import('./program.js')
+    const { look, read: looks } = await lookOf(one)
+    const from = fileOf(one.from, look)
+    // What was asked of a kind may be more than this file has.
+    const [options, wishes] = from === one.from ? [one.options, one.wishes] : [{}, { ...one.wishes, ...one.options }]
     const read = await textOf(from)
     const { text, problem } = read
+    const hasLook = [look.values, look.kinds].some((some) => Object.keys(some).length)
     const entry = (prop: Partial<Prop>, more: Partial<Entry> = {}): Entry => ({
-      prop: { controls: [], faults: [], ...prop },
-      texts: new Map([[from, contentIn(read)]]),
+      prop: {
+        controls: [],
+        faults: [],
+        ...(from !== one.from && { file: from, puts: [from] }),
+        ...(hasLook && { look }),
+        ...prop,
+      },
+      texts: new Map([...looks, [from, contentIn(read)]]),
       count: 0,
       deep: 0,
       ...more,
     })
-    if (text === undefined) return entry({ faults: [failed(problem)] })
+    if (text === undefined) return entry({ faults: [failed(withKind(from, problem))] })
     const limits = () => {
       const left = Math.min(ONE, end - performance.now())
       if (left <= 0) throw new NoTime()
@@ -167,9 +250,11 @@ export async function runProps(
       programs.set(text, program)
       if (Array.isArray(program)) return entry({ faults: program })
       const wrong = optionFaults(program.options, options)
-      const fine = Object.fromEntries(
-        Object.entries(options).filter(([name]) => !wrong.some(({ key }) => key === name)),
-      )
+      const fine = {
+        ...taken(program.options, look.values),
+        ...taken(program.options, wishes),
+        ...taken(program.options, options),
+      }
       const controls = controlsOf(program.options, fine)
       if (wrong.length)
         return entry({ controls, faults: wrong.map(({ key, message }) => failed(message, { option: key })) })
@@ -177,9 +262,12 @@ export async function runProps(
       const { puts, ...own } = await program.run({ high }, roll, valuesOf(program.options, fine), limits())
       // With other options it would take as long.
       if (own.faults.some(({ endless }) => endless)) programs.set(text, own.faults)
-      const whole = entry({ ...own, controls }, rolled ? { rolled } : {})
-      if (own.faults.some(({ severity }) => severity === 'error')) delete whole.prop.parts
-      else await fit(whole, puts, seed, [...below, from], high)
+      const lost = optionFaults(program.options, wishes).map(({ message }): PropFault => {
+        return { severity: 'warning', message: `${message}: that falls away` }
+      })
+      const whole = entry({ ...own, controls, faults: [...own.faults, ...lost] }, rolled ? { rolled } : {})
+      if (errorsIn(own.faults).length) delete whole.prop.parts
+      else await fit(whole, await changedBy(one.changes, whole, puts), one, [...below, from])
       return whole
     } catch (error) {
       if (!(error instanceof NoTime)) throw error
@@ -187,19 +275,63 @@ export async function runProps(
     }
   }
 
+  /** Its parts and what is to stand on it, as somebody has changed them by hand. */
+  async function changedBy(changes: Changes, { prop }: Entry, puts: Placed[]): Promise<ChangedPut[]> {
+    const { wrongPut } = await import('./program.js')
+    let all: ChangedPut[] = puts
+    for (const [id, change] of Object.entries(changes)) {
+      const say = (message: string, severity: PropFault['severity'] = 'error') =>
+        void prop.faults.push({ severity, message, change: [id] })
+      const put = all.find((one) => one.id === id)
+      if (!put) {
+        const parts = changedParts(prop.parts!, id, change)
+        if (!parts) say(gone([...prop.parts!.map(({ name }) => name!), ...all.map((one) => one.id)]), 'warning')
+        else if ('wrong' in parts) say(parts.wrong)
+        else prop.parts = parts
+      } else if (change === 'none') all = all.filter((one) => one !== put)
+      else {
+        const { look, changes: within, ...fields } = change
+        const { line, ...own } = put
+        const next = changed(own, fields)
+        const wrong = next.id === id ? wrongPut({ ...next }) : 'its id stays: changes find it by that'
+        if (wrong) say(wrong.replace(`put "${id}": `, ''))
+        else all = all.map((one) => (one === put ? { ...next, line, by: { ...change, look, changes: within } } : one))
+      }
+    }
+    return all
+  }
+
   /** Puts the other pieces on it. One that fails is left out, and that is told; the rest is there. */
-  async function fit(
-    entry: Entry,
-    puts: Awaited<ReturnType<PropProgram['run']>>['puts'],
-    seed: Asked['seed'],
-    chain: string[],
-    high: number,
-  ) {
+  async function fit(entry: Entry, puts: ChangedPut[], one: Asked, chain: string[]) {
     const { prop, texts } = entry
-    const names = new Set<string>()
-    for (const { id, from, line, at, turn, options = {}, seed: own = `${seed}/${id}` } of puts) {
-      const say = (message: string, { endless }: Partial<PropFault> = {}) =>
-        prop.faults.push(failed(`put "${id}": ${message}`, { line, ...(endless && { endless }) }))
+    const names = new Set<string>(prop.puts)
+    for (const { id, from: kind, line, at, turn, options = {}, seed = `${one.seed}/${id}`, by } of puts) {
+      const say = (message: string, { endless, option }: Partial<PropFault> = {}) => {
+        // What somebody has changed isn't the fault of the file.
+        const isMine =
+          by && (by.from !== undefined || (option !== undefined && Object.hasOwn(by.options ?? {}, option)))
+        const where = isMine ? { change: [id] } : { line }
+        prop.faults.push(
+          failed(isMine ? message : `put "${id}": ${message}`, { ...where, ...(endless && { endless }) }),
+        )
+      }
+      const child: Asked = {
+        ...one,
+        from: kind,
+        // Those the program gave were for the file it named.
+        ...(by?.from === undefined ? { options, wishes: {} } : { options: by.options ?? {}, wishes: options }),
+        seed,
+        looks: by?.look === undefined ? one.looks : [...one.looks, by.look],
+        changes: by?.changes ?? {},
+      }
+      const { look, read } = await lookOf(child)
+      const from = fileOf(kind, look)
+      for (const [name, text] of read) texts.set(name, text)
+      if (typeof by?.look === 'string') {
+        names.add(by.look)
+        for (const message of wrongInLook(by.look, await textOf(by.look)))
+          prop.faults.push({ severity: 'warning', message: `look: ${message}`, change: [id] })
+      }
       names.add(from)
       if (chain.includes(from) || chain.length > DEEPEST) {
         entry.only = true
@@ -210,20 +342,23 @@ export async function runProps(
         )
         continue
       }
-      const child = await make({ from, options, seed: own, high }, chain)
-      entry.count += 1 + child.count
-      entry.deep = Math.max(entry.deep, 1 + child.deep)
-      if (child.late) entry.late = true
-      if (child.only) entry.only = true
-      if (child.rolled) entry.rolled = true
-      for (const [name, text] of child.texts) texts.set(name, text)
-      for (const name of child.prop.puts ?? []) names.add(name)
-      for (const fault of errorsIn(child.prop.faults)) say(behind(from, fault), fault)
+      const made = await make(child, chain)
+      entry.count += 1 + made.count
+      entry.deep = Math.max(entry.deep, 1 + made.deep)
+      if (made.late) entry.late = true
+      if (made.only) entry.only = true
+      if (made.rolled) entry.rolled = true
+      for (const [name, text] of made.texts) texts.set(name, text)
+      for (const name of made.prop.puts ?? []) names.add(name)
+      for (const fault of made.prop.faults) {
+        if (fault.change) prop.faults.push({ ...fault, change: [id, ...fault.change] })
+        else if (fault.severity === 'error') say(behind(from, fault), fault)
+      }
       if (entry.count > MOST_PUTS) {
         say(`at most ${MOST_PUTS} things can stand on a piece, with those on them`)
         break
       }
-      ;(prop.parts as Part[]).push(...onto(child.prop.parts ?? [], { id, at, turn }))
+      prop.parts = [...prop.parts!, ...onto(made.prop.parts ?? [], { id, at, turn })]
     }
     if (names.size) {
       prop.puts = [...names]
@@ -235,6 +370,7 @@ export async function runProps(
     if (count > MOST_PARTS) prop.faults.push(failed(`makes ${count} parts, at most ${MOST_PARTS}`))
     else if (wrong)
       prop.faults.push(failed(`is no piece with all that is on it: ${wrong.replace(/^object "piece", /, '')}`))
+    else if (!count && Object.keys(one.changes).length) prop.faults.push(failed('has nothing left with these changes'))
     // All that was to be on it failed, and there was nothing else.
     if (!count || count > MOST_PARTS || wrong) delete prop.parts
   }
@@ -260,57 +396,81 @@ async function contentOf(read: ReadProp, name: string): Promise<FileContent> {
  */
 export async function fillProps(house: WrittenHouse, files: Files, options?: PropsOptions): Promise<Props> {
   refuseFilled(house)
-  const of = await runProps(house.objects, files, { ...options, heights: heightsOf(house.floors) })
+  const textOf = reader(files, options?.read)
+  const of = await runProps(house.objects, files, { ...options, around: aroundIn(house), textOf })
+  const looks = new Map<string, Text>()
+  for (const { name, kind } of filesOf(house)) if (kind === 'look') looks.set(name, await textOf(name))
   return {
     house: filled(house, of),
-    problems: problemsIn(house, propFaults(house, of), 'error'),
+    problems: [
+      ...problemsIn(house, propFaults(house, of), 'error'),
+      ...problemsIn(
+        house,
+        [...propFaults(house, of, 'warning'), ...lookFaults(house, (name) => looks.get(name)!)],
+        'warning',
+      ),
+    ],
     of,
     puts: [...new Set(house.objects.flatMap((object) => of(object)?.puts ?? []))],
   }
 }
 
 /**
- * The house with copies of its props instead of their names: for a file that goes to somebody else, or to change one of
- * them by hand (`ids`). They keep their sliders and their seed. What `problems` is about still names its file.
+ * The house with what its props are now in the place of their names, so that no other file and no later release changes
+ * them: for a finished film, for somebody else, or to change one of them by hand (`ids`). They keep their sliders, their
+ * seed, their look and their changes. What `problems` is about still names its file.
  */
-export async function embedProps(
+export async function freezeHouse(
   house: WrittenHouse,
   files: Files,
   { ids, read, ...options }: PropsOptions & { ids?: string[] } = {},
 ): Promise<{ house: WrittenHouse; problems: Props['problems'] }> {
   refuseFilled(house)
   const meant = house.objects.filter(({ id, from }) => from !== undefined && (!ids || ids.includes(id)))
-  if (!meant.length) return { house, problems: [] }
-  const heights = heightsOf(house.floors)
+  const around = aroundIn(house)
   // What they put on themselves goes along.
   const all: Record<string, FileContent> = { ...files }
   const more = read && (async (name: string) => (all[name] = await contentOf(read, name)))
-  const of = await runProps(meant, files, { ...options, ...(more && { read: more }), heights })
-  const faults = propFaults(house, (object) => (meant.includes(object as HouseObject) ? of(object) : undefined))
-  const wrong = new Set(faults.map(({ item }) => item))
+  const of = await runProps(meant, files, { ...options, ...(more && { read: more }), around })
   const objects = house.objects.map((object) => {
-    const { from, options: values = {}, seed = object.id, ...own } = object
-    const prop = meant.includes(object) && !wrong.has(object) ? of(object) : undefined
-    if (!prop?.parts) return object
-    const { parts, controls, name, lift, puts } = prop
+    const { from, options: values = {}, seed = object.id, look: _, changes, ...own } = object
+    const prop = meant.includes(object) ? of(object) : undefined
+    if (!prop?.parts || errorsIn(prop.faults).length) return object
+    const { parts, controls, name, lift, puts, file = from!, look } = prop
+    const others = puts?.filter((one) => one !== file)
+    // Of a kind more may have been asked than its file has.
+    const known = Object.entries(values).filter(([option]) => controls.some((one) => one.name === option))
     return {
       ...own,
       ...(own.name === undefined && name !== undefined && { name }),
       ...(own.lift === undefined && lift !== undefined && { lift }),
       parts: structuredClone(parts),
       recipe: {
-        steps: [textIn(all, from!).text!],
+        steps: [textIn(all, file).text!],
         controls: structuredClone(controls),
-        values: { ...values },
+        values: Object.fromEntries(known),
         file: {
           seed,
-          high: heights(own.floor),
-          ...(puts && { files: Object.fromEntries(puts.map((file) => [file, textIn(all, file).text!])) }),
+          high: around(object).high,
+          ...(others?.length && { files: Object.fromEntries(others.map((one) => [one, textIn(all, one).text ?? ''])) }),
+          ...(look && { look: structuredClone(look) }),
+          ...(changes && { changes: structuredClone(changes) }),
         },
       },
     }
   })
-  return { house: { ...house, objects }, problems: problemsIn(house, faults, 'error') }
+  const faults = propFaults(house, (object) => (meant.includes(object as HouseObject) ? of(object) : undefined))
+  const next = { ...house, objects }
+  return { house: namesProps(next) ? next : withoutLooks(next), problems: problemsIn(house, faults, 'error') }
+}
+
+/** Nothing in it hears one any more, and the file of one may not be there. */
+function withoutLooks({ look: _, ...house }: WrittenHouse): WrittenHouse {
+  if (!house.floors.some(({ rooms }) => rooms.some((room) => room.look !== undefined))) return house
+  const floors = house.floors.map(({ rooms, ...floor }) => {
+    return { ...floor, rooms: rooms.map(({ look: _, ...room }) => room) }
+  })
+  return { ...house, floors }
 }
 
 /** What a file of a piece can be set to, as one JSON Schema, without making the piece; or why it can't be used. */
@@ -332,29 +492,38 @@ export interface PropCheck extends Omit<Prop, 'faults'> {
   /** Errors: without `parts` it makes no piece, with them something on it is missing. Warnings: something looks wrong. */
   problems: PropFault[]
 }
-export interface PropCheckOptions extends Omit<PropsOptions, 'before'>, Pick<HouseObject, 'options' | 'seed'> {
+export interface PropCheckOptions
+  extends Omit<PropsOptions, 'before'>, Pick<HouseObject, 'options' | 'seed' | 'look' | 'changes'> {
   /** How high the room is; default 2.5. */
   high?: number
   /** Those that it puts on itself, as far as they are read; `read` gets the others. */
   files?: Files
 }
 
-/** A prop by itself, for an editor of its file; `options` and `seed`: what the person tries there. */
+/** A prop by itself, for an editor of its file; `options`, `seed`, `look` and `changes`: what the person tries there. */
 export async function checkProp(
   text: string,
-  { options, seed, high = USUAL_HIGH, files, ...work }: PropCheckOptions = {},
+  { options, seed, look, changes, high = USUAL_HIGH, files, ...work }: PropCheckOptions = {},
 ): Promise<PropCheck> {
   // No file has this name.
-  const thing = { from: '', options, seed }
-  const { faults, ...prop } = (await runProps([thing], { ...files, '': text }, { ...work, heights: () => high }))(
-    thing,
-  )!
+  const thing = { from: '', options, seed, look, changes }
+  const all = { ...files, '': text }
+  const textOf = reader(all, work.read)
+  const around: Surroundings = () => ({ high, looks: look === undefined ? [] : [look], roll: 'house' })
+  const { faults, ...prop } = (await runProps([thing], all, { ...work, around, textOf }))(thing)!
+  const wrongLook =
+    look === undefined
+      ? []
+      : typeof look === 'string'
+        ? wrongInLook(look, await textOf(look))
+        : readLook(look).wrong.map(({ message }) => message)
   const { parts, lift } = prop
   return {
     ...prop,
     ...(parts && { size: partsSize(parts) }),
     problems: [
       ...faults,
+      ...wrongLook.map((message): PropFault => ({ severity: 'warning', message: `look: ${message}` })),
       ...(parts ? designProblems(parts, lift !== undefined) : []).map((message): PropFault => ({
         severity: 'warning',
         message,

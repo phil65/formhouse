@@ -1,4 +1,5 @@
 /** The fields of a scenery and what may be in them: one table for the checks and for the JSON Schema. */
+import { changesFault, lookFault } from '../house/look.js'
 import { integer, isRecord, type JsonSchema, number, test, type Test } from '../house/shapes.js'
 import { MOST_OPTIONS } from '../sandbox/options.js'
 import { USUAL } from './schema.js'
@@ -20,13 +21,16 @@ export interface Shape {
 /** Metres a side. */
 export const LARGEST_SIZE = 400
 /** No place has as many plots. */
-export const MOST_WISHES = 200
+export const MOST_CHANGES = 200
 /** Letters in the name of a way. */
 export const LONGEST_NAME = 60
 
 /** Styles that are always there. */
 export const STYLES: readonly string[] = ['fachwerk', ...Object.keys(SHIPPED)]
 
+function named(v: unknown): string | undefined {
+  return typeof v === 'string' && v.trim() ? undefined : 'a name'
+}
 const seed = test({ type: 'integer', minimum: 0 }, (v) =>
   Number.isSafeInteger(v) && (v as number) >= 0 ? undefined : 'a whole number like 7; another one is another place',
 )
@@ -46,6 +50,13 @@ const names = test(
       ? undefined
       : `a list of 1 to ${MOST_WAYS} names with up to ${LONGEST_NAME} letters, like [Mill Lane, Church Way]`,
 )
+const boolean = test({ const: true }, (v) => (v === true ? undefined : 'true, or left out'))
+const look = test({ anyOf: [{ type: 'string' }, { type: 'object' }] }, lookFault)
+const settings = {
+  type: 'object',
+  additionalProperties: { type: ['number', 'string', 'boolean'] },
+  maxProperties: MOST_OPTIONS,
+}
 const record = (schema: JsonSchema): Test => test(schema, (v) => (isRecord(v) ? undefined : 'fields of its own'))
 
 function schemaOf({ fields, needed }: Shape): JsonSchema {
@@ -79,10 +90,25 @@ export const VILLAGE: Shape = {
   },
   needed: ['houses'],
 }
-/** What `plots` says about one that isn't to be empty. */
-export const WISH: Shape = {
-  fields: { seed: { must: seed, text: 'Another one is another house.' } },
-  needed: ['seed'],
+/** What `changes` says about a plot that is to have a house. */
+export const CHANGE: Shape = {
+  fields: {
+    seed: { must: seed, text: 'Another one is another house.' },
+    options: { must: record(settings), text: 'Of the style, over those of the scenery, one by one.' },
+    from: { must: test({ type: 'string' }, named), text: 'Another style for this house.' },
+    look: { must: look, text: 'Laid over that of the scenery, name by name; or the name of a file with one.' },
+    name: { must: test({ type: 'string' }, named), text: 'What the house is called.' },
+    changes: {
+      must: test(
+        { type: 'object', additionalProperties: { anyOf: [{ const: 'none' }, { type: 'object' }] } },
+        changesFault,
+      ),
+      text: 'By the id of something in the house: none, or the fields that are different.',
+    },
+    house: { must: record({ type: 'object' }), text: 'A finished house, in the place of one of the style.' },
+    inPlot: { must: boolean, text: 'Its own coordinates are those of the plot.' },
+  },
+  needed: [],
 }
 export const SCENERY: Shape = {
   fields: {
@@ -100,23 +126,23 @@ export const SCENERY: Shape = {
       text: 'What the houses look like: one that comes along, or a style file by the name its host knows it by.',
     },
     options: {
-      must: record({
-        type: 'object',
-        additionalProperties: { type: ['number', 'string', 'boolean'] },
-        maxProperties: MOST_OPTIONS,
-      }),
+      must: record(settings),
       text: 'What the style has to set, by name; only what is to differ from its defaults.',
     },
     ground: { must: record(schemaOf(GROUND)), text: 'The land the place lies on.' },
     village: { must: record(schemaOf(VILLAGE)), text: 'The houses and the ways between them.' },
     trees: { must: integer(0, 400), text: 'How many trees, where nothing else is.', usual: USUAL.trees },
-    plots: {
+    look: {
+      must: look,
+      text: 'Colors and more by names that the style and all pieces in the houses hear, and which file stands for a kind of piece; or the name of a file with that.',
+    },
+    changes: {
       must: record({
         type: 'object',
-        additionalProperties: { anyOf: [{ const: 'empty' }, schemaOf(WISH)] },
-        maxProperties: MOST_WISHES,
+        additionalProperties: { anyOf: [{ const: 'none' }, schemaOf(CHANGE)] },
+        maxProperties: MOST_CHANGES,
       }),
-      text: 'By the id of a plot, such as mill-lane-l3: another house there, or none.',
+      text: 'By the id of a plot, such as mill-lane-l3: what is different about the house there, or none.',
     },
   },
   needed: ['style', 'village'],

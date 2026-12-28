@@ -1,0 +1,144 @@
+/**
+ * Changes by hand to what a program has made. Everything is made as if there were none, and they are laid over it: so
+ * nothing else moves. One whose thing is gone does nothing and says so.
+ */
+import { entries, type Found } from './find.js'
+import { overlaid } from './look.js'
+import type { Change, Changes, House, HouseObject, Look, Part } from './schema.js'
+import { validateObject } from './validate.js'
+
+/** What is wrong with a change: the names that lead to it. */
+export interface ChangeFault {
+  /** `warning`: it does nothing. `error`: it can't be done, and the thing is as it was made. */
+  severity: 'error' | 'warning'
+  change: string[]
+  message: string
+}
+
+const NAMED = 8
+/** Nobody guesses which other one was meant. */
+export const gone = (names: string[]): string => {
+  const more = names.length > NAMED ? ` and ${names.length - NAMED} more` : ''
+  return `there is none (any more), so this does nothing; there is ${names.slice(0, NAMED).join(', ') || 'nothing'}${more}`
+}
+
+const inline = (look: unknown): look is Look => typeof look === 'object' && look !== null
+
+/** The thing with these fields: options, looks and changes one by one, all others in the place of its own; null takes one away. */
+export function changed<T extends object>(item: T, fields: Change): T {
+  const own = item as Record<string, unknown>
+  const next = { ...own }
+  for (const [key, value] of Object.entries(fields)) {
+    if (value === undefined) continue
+    if (value === null) delete next[key]
+    else if (key === 'options' || key === 'changes') next[key] = { ...(own[key] as object | undefined), ...value }
+    else if (key === 'look' && inline(value) && inline(own.look)) next.look = overlaid([own.look, value])
+    else next[key] = value
+  }
+  return next as T
+}
+
+/** The parts with one of them changed; `undefined`: there is no such part. */
+export function changedParts(
+  parts: readonly Part[],
+  name: string,
+  change: 'none' | Change,
+): Part[] | { wrong: string } | undefined {
+  const part = parts.find((one) => one.name === name)
+  if (!part) return undefined
+  if (change === 'none') return parts.filter((one) => one !== part)
+  const next = changed(part, change)
+  if (next.name !== name) return { wrong: 'its name stays: changes find it by that' }
+  const [wrong] = validateObject({ type: 'custom', parts: [next] })
+  if (wrong) return { wrong: wrong.replace(/^object "piece", part [^:]*: /, '') }
+  return parts.map((one) => (one === part ? next : one))
+}
+
+const listOf = (house: House, found: Found): { id: string }[] | undefined => {
+  switch (found.kind) {
+    case 'zone':
+      return house.scene.zones
+    case 'floor':
+      return house.floors
+    case 'wall':
+      return found.floor.walls
+    case 'opening':
+      return found.wall.openings
+    case 'room':
+      return found.floor.rooms
+    case 'roof':
+      return house.roofs
+    case 'roofItem':
+      return found.roof.items
+    case 'object':
+      return house.objects
+    case 'line':
+      return house.lines
+    case 'circuit':
+      return house.circuits
+    case 'underlay':
+      return house.underlays
+    default:
+      return undefined
+  }
+}
+
+/**
+ * A house that a program has made with these changes, each by the id of a thing in it. One after which `wrongWith` finds
+ * something is left out.
+ */
+export function changedHouse(
+  house: House,
+  changes: Changes,
+  wrongWith: (house: House) => string | undefined,
+): { house: House; faults: ChangeFault[] } {
+  const faults: ChangeFault[] = []
+  for (const [id, change] of Object.entries(changes)) {
+    const say = (message: string, path: string[] = [id], severity: ChangeFault['severity'] = 'error') =>
+      faults.push({ severity, change: path, message })
+    const next = structuredClone(house)
+    const all = entries(next).filter(({ kind }) => kind !== 'house' && kind !== 'scene')
+    const found = all.find((one) => one.id === id)
+    const list = found && listOf(next, found)
+    if (!list) {
+      say(gone(all.map((one) => one.id)), [id], 'warning')
+      continue
+    }
+    const at = list.indexOf(found.item as { id: string })
+    if (change === 'none') list.splice(at, 1)
+    else if (change.id !== undefined) {
+      say('its id stays: changes find it by that')
+      continue
+    } else {
+      const { changes: within, ...fields } = change
+      const isPiece = found.kind === 'object' && (found.item.parts || (fields.from ?? found.item.from) !== undefined)
+      if (within && !isPiece) {
+        say('has nothing in it that could have changes of its own: name that here by its id')
+        continue
+      }
+      const item = changed(found.item as HouseObject, fields)
+      if (fields.from && found.kind === 'object') {
+        // What it looked like was that of another piece.
+        item.type = 'custom'
+        for (const key of ['parts', 'recipe', 'size', 'surface', 'accent'] as const)
+          if (fields[key] === undefined) delete item[key]
+      }
+      if (within && item.from !== undefined) item.changes = { ...item.changes, ...within }
+      else if (within) {
+        // Its programs would undo that.
+        delete item.recipe
+        for (const [name, one] of Object.entries(within)) {
+          const parts = changedParts(item.parts!, name, one)
+          if (!parts) say(gone(item.parts!.map((part, i) => part.name ?? String(i + 1))), [id, name], 'warning')
+          else if ('wrong' in parts) say(parts.wrong, [id, name])
+          else item.parts = parts
+        }
+      }
+      list[at] = item
+    }
+    const wrong = wrongWith(next)
+    if (wrong) say(wrong)
+    else house = next
+  }
+  return { house, faults }
+}

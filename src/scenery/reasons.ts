@@ -11,6 +11,25 @@ export interface StyleProblem {
   plots: string[]
 }
 
+/** Notes what is wrong with which plots: the same thing with other numbers in it is the same. */
+export class Reasons {
+  private readonly found = new Map<string, StyleProblem>()
+
+  add(plot: string, severity: StyleProblem['severity'], message: string, line?: number): void {
+    const key = [severity, line, message.replace(/\d+(\.\d+)?/g, '0')].join('|')
+    const known = this.found.get(key)
+    if (!known) this.found.set(key, { severity, message, ...(line !== undefined && { line }), plots: [plot] })
+    else if (!known.plots.includes(plot)) known.plots.push(plot)
+  }
+
+  /** Errors first, and what most houses have. */
+  list(): StyleProblem[] {
+    return [...this.found.values()].sort(
+      (a, b) => a.severity.localeCompare(b.severity) || b.plots.length - a.plots.length,
+    )
+  }
+}
+
 /** The style can't make any house. */
 export class StyleError extends Error {
   constructor(readonly problems: StyleProblem[]) {

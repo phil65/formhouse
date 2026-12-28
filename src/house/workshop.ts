@@ -34,7 +34,7 @@ export const onBench = (house: House): HouseObject | undefined => house.objects.
 export function forBench(piece: Piece, label = piece.type): Piece {
   if (piece.type === 'custom') {
     // What is changed here is a copy: its file stays as it is.
-    const { from: _, options: __, seed: ___, ...own } = piece
+    const { from: _, options: __, seed: ___, look: ____, changes: _____, ...own } = piece
     return { ...own, parts: named(piece.parts ?? []) }
   }
   const { type, name, size, surface, accent, patterns } = piece
@@ -69,6 +69,8 @@ export function rebuilt(house: House, object: HouseObject, piece: Piece): Partia
     from: null,
     options: null,
     seed: null,
+    look: null,
+    changes: null,
   } as unknown as Piece
   const floor = CATALOG[object.type]?.stands === 'ceiling' && house.floors.find((f) => f.id === object.floor)
   const usual = CATALOG[piece.type]?.stands === 'ceiling'

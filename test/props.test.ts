@@ -15,7 +15,7 @@ import {
   checkHouse,
   checkProp,
   editWithProps,
-  embedProps,
+  freezeHouse,
   fileProblems,
   filesOf,
   fillProps,
@@ -682,7 +682,7 @@ describe('named and copied', () => {
       name: 'Mine',
     })
     const { house: full } = await fillProps(house, FILES)
-    const { house: whole, problems } = await embedProps(house, FILES)
+    const { house: whole, problems } = await freezeHouse(house, FILES)
     expect(problems).toEqual([])
     expect(filesOf(whole)).toEqual([])
     expect(checkHouse(JSON.parse(JSON.stringify(whole)), { placement: false })).toEqual([])
@@ -702,10 +702,10 @@ describe('named and copied', () => {
 
   test('only some of them, and not what is broken', async () => {
     const house = furnished(chair(), chair({ id: 'b' }), { id: 'gone', from: 'gone.prop.ts' })
-    const one = await embedProps(house, FILES, { ids: ['b'] })
+    const one = await freezeHouse(house, FILES, { ids: ['b'] })
     expect(one.house.objects.map(({ from }) => from)).toEqual(['chair.prop.ts', undefined, 'gone.prop.ts'])
     expect(one.problems).toEqual([])
-    const all = await embedProps(house, FILES)
+    const all = await freezeHouse(house, FILES)
     expect(all.problems.map(({ id }) => id)).toEqual(['gone'])
     expect(all.house.objects[2]).toBe(house.objects[2]!)
   })
@@ -714,7 +714,7 @@ describe('named and copied', () => {
     const house = furnished(chair())
     const parcel = (one: House) => ({ name: 'x', house: one, original: one })
     expect(() => packHouse(parcel(house))).toThrow('object "chair" names the file "chair.prop.ts"')
-    const { house: whole } = await embedProps(house, FILES)
+    const { house: whole } = await freezeHouse(house, FILES)
     expect(unpackHouse(packHouse(parcel(whole))).house.objects[0]!.recipe!.steps).toEqual([CHAIR])
     const text = packHouse(parcel(exampleHouse()))
     const smuggled = { ...JSON.parse(text), house }
@@ -725,7 +725,7 @@ describe('named and copied', () => {
   })
 
   test('a named piece, copied, is the same file again', async () => {
-    const { house } = await embedProps(furnished(chair({ options: { width: 1 } })), FILES)
+    const { house } = await freezeHouse(furnished(chair({ options: { width: 1 } })), FILES)
     expect(await propText(house.objects[0]!)).toEqual({ text: CHAIR, options: { width: 1 }, seed: 'chair' })
   })
 
@@ -823,7 +823,7 @@ describe('named and copied', () => {
     expect(await made([`part('a', {shape: 'box', size: [1, 1, 2], surface: 'wood'})`])).toContain('something else')
     expect(await made([BOX])).toBeUndefined()
     // Painted by hand since.
-    const { house } = await embedProps(furnished(chair()), FILES)
+    const { house } = await freezeHouse(furnished(chair()), FILES)
     const object = house.objects[0]!
     const painted = { ...object, recipe: { ...object.recipe!, steps: [CHAIR, 'const nothing = 1'] } }
     expect((await fileOf(painted)).fixed).toBe('it was changed since it was copied from its file')
@@ -831,7 +831,7 @@ describe('named and copied', () => {
   })
 
   test('the workshop goes on with a copy: what is built there comes after its file', async () => {
-    const { house } = await embedProps(furnished(chair({ options: { width: 1 } })), FILES)
+    const { house } = await freezeHouse(furnished(chair({ options: { width: 1 } })), FILES)
     const { recipe } = house.objects[0]!
     const store = new HouseStore({ original: bench(pieceOf(house.objects[0]!)) })
     const tool = designTool(store, { capture: async () => '', show: () => {} })
@@ -984,7 +984,7 @@ export default (where, dice, { high }) => ({ parts: [
   test('go along with a copy, and its sliders move them', async () => {
     const reads: string[] = []
     const read = (name: string) => (reads.push(name), DISK[name])
-    const { house, problems } = await embedProps(furnished(tray({ seed: 4 })), only, { read })
+    const { house, problems } = await freezeHouse(furnished(tray({ seed: 4 })), only, { read })
     expect([problems, reads]).toEqual([[], ['cup.prop.ts']])
     const [object] = house.objects
     expect(object!.recipe!.file).toEqual({ seed: 4, high: 2.3, files: { 'cup.prop.ts': CUP } })

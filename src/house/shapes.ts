@@ -1,5 +1,6 @@
 /** The fields of everything in a house file and what may be in them, as a check with words and as a JSON Schema. */
 import { CATALOG } from './catalog.js'
+import { changesFault, lookFault } from './look.js'
 import { FUSES, LINE_STATES, LINE_TYPES, LONGEST_REMARK, type Rect, WIRES } from './schema.js'
 
 export type JsonSchema = Record<string, unknown>
@@ -148,11 +149,18 @@ const recipe = test(
       : 'the programs of a designed piece',
 )
 const seed = either(integer(0, Number.MAX_SAFE_INTEGER), text, 'a whole number from 0, or a text')
+const look = test({ anyOf: [{ type: 'string' }, { type: 'object' }] }, lookFault)
+const changes = test(
+  { type: 'object', additionalProperties: { anyOf: [{ const: 'none' }, { type: 'object' }] } },
+  changesFault,
+)
 const file = test({}, (v) =>
   v === undefined ||
   (isRecord(v) &&
     !seed(v.seed) &&
     typeof v.high === 'number' &&
+    (v.look === undefined || !lookFault(v.look)) &&
+    (v.changes === undefined || !changesFault(v.changes)) &&
     (v.files === undefined || (isRecord(v.files) && Object.values(v.files).every((one) => typeof one === 'string'))))
     ? undefined
     : 'wrong',
@@ -205,6 +213,7 @@ export const SHAPES = {
     circuits: optional(many('circuit')),
     underlays: optional(many('underlay')),
     films: optional(many('film')),
+    look: optional(look),
   },
   film: {
     id,
@@ -268,7 +277,16 @@ export const SHAPES = {
     shutters: optional(surface),
     open: optional(boolean),
   },
-  room: { id, name: text, note: remark, outline, floor: surface, walls: surface, open: optional(boolean) },
+  room: {
+    id,
+    name: text,
+    note: remark,
+    outline,
+    floor: surface,
+    walls: surface,
+    open: optional(boolean),
+    look: optional(look),
+  },
   roof: {
     id,
     type: oneOf('gable', 'hip', 'shed', 'flat'),
@@ -312,6 +330,8 @@ export const SHAPES = {
     from: optional(text),
     options: optional(options),
     seed: optional(seed),
+    look: optional(look),
+    changes: optional(changes),
   },
   line: {
     id,

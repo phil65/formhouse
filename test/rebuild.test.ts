@@ -60,7 +60,7 @@ describe('the next version of a place', () => {
       const options: Scenery['options'] = name === 'box' ? { roofs: 'copper' } : { walls: 'white' }
       const changes: [what: string, scenery: Scenery, built: number][] = [
         ['first', place, 8],
-        ['another house', { ...place, plots: { 'square-3': { seed: 9 } } }, 1],
+        ['another house', { ...place, changes: { 'square-3': { seed: 9 } } }, 1],
         ['back again', place, 0],
         ['one more', { ...place, village: { houses: 9 } }, 1],
         ['fewer', { ...place, village: { houses: 5 } }, 0],
@@ -129,7 +129,7 @@ describe('growing with a memory', () => {
       return memory.count.made - before
     }
     expect(await made({})).toBe(8)
-    expect(await made({ plots: { 'square-3': { seed: 2 } } })).toBe(1)
+    expect(await made({ changes: { 'square-3': { seed: 2 } } })).toBe(1)
     expect(await made({})).toBe(0)
     expect(await made({ village: { houses: 11 } })).toBe(3)
     expect(await made({ trees: 3 })).toBe(0)

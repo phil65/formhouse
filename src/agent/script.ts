@@ -46,7 +46,7 @@ import { underlaySize } from '../house/underlay.js'
 import { MOST_WARNINGS, type Warning, WARNING_KINDS, warningLines } from '../house/problem.js'
 import { fileProblems } from '../house/files.js'
 import { filled, type FindProp, namesProps, type NamedProp, type WrittenHouse } from '../house/props.js'
-import { asking, isAsHigh, propRunner, refuseBroken } from '../props/edit.js'
+import { asking, isAlike, propRunner, refuseBroken } from '../props/edit.js'
 import { bringOwn, isFileName, isPattern, ownOf, patternImage, svgOf } from '../house/pattern.js'
 import { surfaceFaults, validateHouse } from '../house/validate.js'
 import { type Bag, type Content, fail, ideasIn, imageOf, isBag, LABEL, NEXT, runProgram, type Tool } from './program.js'
@@ -822,9 +822,9 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         }),
       })
       const run = () => runProgram(String(code ?? ''), globals)
-      let { floors } = before
-      /** Everything it asked for has run, for rooms as high as they are now. */
-      const isKnown = () => !unknown.length && (!namesProps(written) || !ran || isAsHigh(written.floors, floors))
+      let heard = before
+      /** Everything it asked for has run, for rooms as high as they are now and in their looks. */
+      const isKnown = () => !unknown.length && (!namesProps(written) || !ran || isAlike(written, heard))
       /** How large a prop is, is only known once it has run: then the program begins anew. */
       const { value, logs } = await (async () => {
         for (let round = 0; round < MAX_ROUNDS; round++) {
@@ -834,15 +834,15 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           } catch (error) {
             if (isKnown()) throw error
           }
-          floors = written.floors
-          ran = await runNamed!(unknown.splice(0), ran ?? old, floors)
+          heard = written
+          ran = await runNamed!(unknown.splice(0), ran ?? old, heard)
           change(before)
           for (const list of [changed, patterned, hints]) list.clear()
           for (const list of [pictures, tries, films]) list.length = 0
           shown = undefined
         }
         throw new Error(
-          'Nothing was changed: the program names other props, other options or other heights of floors each time it runs.',
+          'Nothing was changed: the program names other props, other options, looks or heights of floors each time it runs.',
         )
       })()
       if (!active()) throw new Error('Nothing was done: the person has opened another house. Stop here.')

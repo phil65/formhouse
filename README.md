@@ -103,7 +103,7 @@ const original = exampleHouse()
 const house = { ...original, materials: { photo: { image: 'photos/wall.jpg', size: [2, 1] } } }
 house.objects = house.objects.map((one, i) => (i ? one : { ...one, surface: 'photo' }))
 
-// What it names has to be in it: pieces come in by `embedProps`, pictures like this.
+// What it names has to be in it: pieces come in by `freezeHouse`, pictures like this.
 // The second function converts pictures of a kind that no file takes, on a page with a canvas.
 const load = async (name) => 'data:image/jpeg;base64,/9j/4AAQ'
 const whole = await withPictures(house, load, async () => Promise.reject(new Error('no canvas')))
@@ -201,7 +201,7 @@ That one is for drawing, measuring and reading. The house you change, check and 
 
 ```js
 import assert from 'node:assert/strict'
-import { checkHouse, editWithProps, embedProps, fillProps, objectSize, readFiles } from 'formhouse'
+import { checkHouse, editWithProps, freezeHouse, fillProps, objectSize, readFiles } from 'formhouse'
 import { exampleHouse } from 'formhouse/example'
 
 const disk = {
@@ -229,7 +229,7 @@ assert.deepEqual(objectSize(full.objects.at(-1)), [0.5, 0.5, 0.45])
 assert.deepEqual(checkHouse(house, { files, props: of }), [])
 
 // Copies instead of names, for a house that goes to somebody else.
-const { house: whole } = await embedProps(house, files, { read })
+const { house: whole } = await freezeHouse(house, files, { read })
 assert.equal(whole.objects.at(-1).recipe.values.width, 0.5)
 ```
 
@@ -378,7 +378,7 @@ const scenery = {
   ground: { size: 340, hills: 4 }, // metres a side, and how far the highest point is above the square
   village: { houses: 40, ways: ['Mill Lane', 'Church Way'] },
   trees: 120,
-  plots: { 'mill-lane-l3': { seed: 2 }, 'square-2': 'empty' }, // another house here, none there
+  changes: { 'mill-lane-l3': { seed: 2 }, 'square-2': 'none' }, // another house here, none there
 }
 assert.deepEqual(checkScenery(scenery), [])
 const { grown: village } = await growScenery(scenery)
@@ -487,7 +487,11 @@ async function show(scenery: object, signal: AbortSignal) {
 await show({ style: 'timber', village: { houses: 24 } }, new AbortController().signal)
 ```
 
-It is a trial: a later release may lay out the same file differently. [docs/scenery.md](docs/scenery.md) has the format and what may
+A **look** (`look: { values: { walls: 'brick' }, kinds: { bench: 'log.prop.ts' } }`) is heard by the style and by every piece in the houses, and a
+house, a room or a thing can have its own. `changes` are what somebody has changed by hand, down to one part of one thing; they stay when the
+place is made again. [docs/programs.md](docs/programs.md) has both.
+
+It is a trial: a later release may lay out the same file differently; `freezeScenery` keeps the houses as they are. [docs/scenery.md](docs/scenery.md) has the format and what may
 come.
 
 ## On a page

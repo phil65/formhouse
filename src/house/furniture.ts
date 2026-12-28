@@ -26,7 +26,20 @@ import { validateObject } from './validate.js'
 /** A piece of furniture without a place: everything that makes its looks. */
 export type Piece = Pick<
   HouseObject,
-  'type' | 'name' | 'size' | 'surface' | 'accent' | 'parts' | 'recipe' | 'from' | 'options' | 'seed' | 'lift' | 'turn'
+  | 'type'
+  | 'name'
+  | 'size'
+  | 'surface'
+  | 'accent'
+  | 'parts'
+  | 'recipe'
+  | 'from'
+  | 'options'
+  | 'seed'
+  | 'look'
+  | 'changes'
+  | 'lift'
+  | 'turn'
 > & {
   /** The drawn patterns and the photos it uses, which belong to a house: so they go along with it. */
   patterns?: Record<string, PhotoMaterial>
@@ -48,12 +61,14 @@ const LOOKS = [
   'from',
   'options',
   'seed',
+  'look',
+  'changes',
   'lift',
   'turn',
   'power',
 ] as const
 
-/** The looks of an object, without where it stands. A prop goes on naming its file; `embedProps` makes a copy of it. */
+/** The looks of an object, without where it stands. A prop goes on naming its file; `freezeHouse` makes a copy of it. */
 export function pieceOf(object: HouseObject, house?: House): Piece {
   const piece = structuredClone(
     Object.fromEntries(LOOKS.flatMap((key) => (object[key] === undefined ? [] : [[key, object[key]]]))),

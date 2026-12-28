@@ -24,13 +24,13 @@ export interface Layout {
 }
 
 /** Of a scenery whose fields are all right, for houses that need so much room. */
-export function layoutOf({ seed = USUAL.seed, ground = {}, village, plots: wishes = {} }: Scenery, room: Room): Layout {
+export function layoutOf({ seed = USUAL.seed, ground = {}, village, changes = {} }: Scenery, room: Room): Layout {
   const { size = USUAL.size, hills: high = USUAL.hills } = ground
   const square = squareFor(room)
   const hills = hillsOf(seed, size, high, square)
   const ways = waysOf(seed, size, village.ways ?? USUAL.ways, square)
   const plots = plotsOf({ seed, size, room, hills, square, ways })
-  const open = plots.filter(({ id }) => wishes[id] !== 'empty')
+  const open = plots.filter(({ id }) => changes[id] !== 'none')
   const [used, next] = [open.slice(0, village.houses), open[village.houses]]
   return { seed, size, room, hills, square, paving: paving(seed, square), ways, plots, used, next }
 }
