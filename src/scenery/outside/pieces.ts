@@ -1,13 +1,13 @@
 /** What the things outside look like: pieces as in a house, run once for all that are alike. */
 import { partBoxes, partsSize } from '../../house/catalog.js'
-import { overlaid, rolled } from '../../house/look.js'
 import type { Fault } from '../../house/problem.js'
 import type { FindProp, NamedProp } from '../../house/props.js'
-import type { Changes, Look, P2, Part } from '../../house/schema.js'
+import type { Look, P2, Part } from '../../house/schema.js'
 import { type PropsOptions, runProps, type Text, USUAL_HIGH } from '../../props/fill.js'
 import { onPlan } from '../box.js'
 import { mm } from '../dice.js'
 import type { Outside, OutsideThing, PlotChange, Scenery } from '../schema.js'
+import { footOf } from './foot.js'
 import type { Site } from './site.js'
 import type { Wanted } from './things.js'
 
@@ -29,23 +29,31 @@ export async function withShapes(
   { looks, found, ...work }: PieceWork,
 ): Promise<Pick<Outside, 'pieces' | 'things'> & { of?: FindProp }> {
   if (!wanted.length) return { pieces: {}, things: [] }
-  const { values } = rolled(overlaid(looks), String(seed))
   const changeOf = ({ id }: Wanted) => all[id] as PlotChange | undefined
-  const named = wanted.map((one) => asProp(one, values))
+  const named = wanted.map(asProp)
   const changed = wanted.map((one, i) => {
     const change = changeOf(one)
     return change && withChange(named[i]!, change)
   })
-  const own = new Map(changed.flatMap((prop, i) => (prop ? [[prop, changeOf(wanted[i]!)!.look] as const] : [])))
+  // What the place would like is the weakest look, and nothing for another file.
+  const looksOf = new Map<unknown, Look[]>()
+  for (const [i, one] of wanted.entries()) {
+    const usual = one.options ? [{ values: one.options }] : []
+    looksOf.set(named[i], [...usual, ...looks])
+    const change = changeOf(one)
+    if (change)
+      looksOf.set(changed[i], [
+        ...(change.from === undefined ? usual : []),
+        ...looks,
+        ...(change.look === undefined ? [] : [change.look as Look]),
+      ])
+  }
   const of = await runProps(
-    [...named, ...own.keys()],
+    [...named, ...changed.filter((prop) => prop !== undefined)],
     {},
     {
       ...work,
-      around: (thing) => {
-        const look = own.get(thing)
-        return { high: USUAL_HIGH, looks: look === undefined ? looks : [...looks, look], roll: String(seed) }
-      },
+      around: (thing) => ({ high: USUAL_HIGH, looks: looksOf.get(thing) ?? looks, roll: String(seed) }),
     },
   )
   const pieces: Outside['pieces'] = {}
@@ -57,9 +65,11 @@ export async function withShapes(
     if (change) {
       for (const key of Object.keys(change).filter((key) => !FIELDS.includes(key)))
         tell(`changes "${id}": ${key} is for a house, not for this`, change, key)
-      for (const { message } of of(changed[i]!)!.faults) tell(`changes "${id}": ${message}`, all, id)
+      const { faults, parts } = of(changed[i]!)!
+      for (const { message } of faults) tell(`changes "${id}": ${message}`, all, id)
+      if (!faults.length && !parts?.length) tell(`changes "${id}": nothing of it is left; none takes it away`, all, id)
     }
-    const made = (change && of(changed[i]!)!.parts ? of(changed[i]!) : of(named[i]!))!
+    const made = (change && of(changed[i]!)!.parts?.length ? of(changed[i]!) : of(named[i]!))!
     if (!made.parts?.length) {
       const [why] = made.faults
       tell(
@@ -69,7 +79,8 @@ export async function withShapes(
       )
       return []
     }
-    const { name, parts } = made
+    const { name } = made
+    const parts = lettered(made.parts, one.name, change)
     const text = JSON.stringify(parts)
     let piece = known.get(text)
     if (piece === undefined) {
@@ -79,7 +90,8 @@ export async function withShapes(
       pieces[piece] = { ...(name !== undefined && { name }), parts: structuredClone(parts) }
     }
     const [wide, deep] = partsSize(parts)
-    const height = mm(site.height(at))
+    const [west, south, east, north] = footOf(parts)
+    const height = mm(site.height(onPlan({ at, rotation }, [(west + east) / 2, (south + north) / 2])))
     const light = lightOf(parts)
     return [
       {
@@ -98,21 +110,27 @@ export async function withShapes(
   return { pieces, things, of }
 }
 
-/** What a look says about a piece counts more than what the place would like. */
-function asProp({ id, from, options = {}, seed, name }: Wanted, values: Readonly<Record<string, unknown>>): NamedProp {
-  const own = Object.entries(options).filter(([key]) => !Object.hasOwn(values, key))
-  const written: Changes = name === undefined ? {} : { 'name 1': { text: name }, 'name 1 behind': { text: name } }
-  return { id, from, seed, options: Object.fromEntries(own), ...(name !== undefined && { changes: written }) }
-}
+const asProp = ({ id, from, seed }: Wanted): NamedProp => ({ id, from, seed, options: {} })
 
 const withChange = (prop: NamedProp, { from, options, seed, changes }: PlotChange): NamedProp => ({
   ...prop,
-  // Another file has options of its own.
-  ...(from !== undefined && { from, options: {} }),
-  ...(options && { options: { ...(from === undefined && prop.options), ...options } }),
+  ...(from !== undefined && { from }),
+  ...(options && { options }),
   ...(seed !== undefined && { seed }),
-  ...(changes && { changes: { ...prop.changes, ...changes } }),
+  ...(changes && { changes }),
 })
+
+/** With the name on the boards of a signpost, also of another file that has such, unless somebody wrote there. */
+const lettered = (parts: Part[], name: string | undefined, { changes = {} }: PlotChange = {}): Part[] =>
+  name === undefined
+    ? parts
+    : parts.map((part) => {
+        const own = changes[part.name ?? '']
+        const isFree = typeof own !== 'object' || own === null || !('text' in own)
+        return isFree && part.text !== undefined && /^name 1( behind)?$/.test(part.name ?? '')
+          ? { ...part, text: name }
+          : part
+      })
 
 /** The middle of what shines in it. */
 function lightOf(parts: readonly Part[]): [number, number, number] | undefined {

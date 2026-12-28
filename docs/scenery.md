@@ -124,6 +124,7 @@ outside: { square: well, stalls: 3, lamps: false, avenue: palm, gardens: wall }
   with `none` stays free, without a path and a garden.
 - **The things are pieces**, the [standard ones](props.md#standard-pieces) `fountain`, `well`, `bench`, `stall`, `streetlamp` and `signpost`. So they hear the
   look, and one of its own takes the place of any of them: `look: { kinds: { streetlamp: toadstool.prop.ts } }`.
+  A signpost gets the name of its way on the parts `name 1` and `name 1 behind`, where they have a `text`.
 - **As data** they are `grown.outside`: `things` with their `id`, `at`, `rotation`, `half`, `height` and which of the `pieces` they are; `gardens` by the ids of their plots with
   `path`, `border`, `gate` and `bed`; `fields`. A place kept from an earlier release has no `outside`, and is built without.
 - **Lamps give no light.** Each has the point where it would be, as `light: [east, north, up]`: a host puts a light there in the evening, best only at the few

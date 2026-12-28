@@ -130,15 +130,19 @@ export function* signposts(site: Site): Generator<Wanted> {
     ] as const) {
       const spot = beside(way, metres, side, way.wide / 2 + 0.7)
       if (!spot || !site.isFree(spot.at, 0.25)) continue
+      const long = longFor(way.name)
+      // Its post stands there, and the arm goes out along the way.
+      const at = point(spot.ahead, (long - 0.16) / 2, spot.at)
+      if (!site.isFree(at, 0.1)) continue
       site.take(spot.at, 0.5)
       yield {
         id: signpost(way),
         from: 'signpost',
-        at: spot.at,
+        at,
         rotation: cm((spot.ahead + 360) % 360),
         seed: way.id,
         name: way.name,
-        options: { long: longFor(way.name) },
+        options: { long },
       }
       break
     }

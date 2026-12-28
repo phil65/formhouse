@@ -65,6 +65,9 @@ export async function withOutside(
   const isThere = ({ id = '' }: { id?: string }) => changes[id] !== 'none'
   const { of, ...made } = await withShapes(wanted.filter(isThere), scenery, site, work)
   const outside: Outside = { ...made, gardens, fields: fields.filter(isThere) }
+  for (const { id } of fields)
+    if (changes[id!] !== undefined && isThere({ id }))
+      work.found.push({ message: `changes "${id}": a field can only be none`, item: changes, key: id })
   idle(
     scenery,
     layout,

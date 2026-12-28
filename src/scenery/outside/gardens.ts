@@ -157,11 +157,15 @@ function borderOf(
       (path !== undefined && nearestOn(path.line, p).far < gap)
     )
   }
-  const lines = [sides, along].flatMap((line) => open(line, isShut))
+  const ahead = open(along, isShut)
+  const lines = [...open(sides, isShut), ...ahead]
   if (!lines.length) return {}
+  const gateway = gateAt === undefined ? undefined : toPlan([gateAt, front])
+  // It hangs between two pieces of the border, not by itself.
+  const isHeld = gateway && ahead.some((line) => nearestOn(line, gateway).far < gap + 0.4)
   const gate =
-    hasFront && !isDrive && gateAt !== undefined
-      ? { at: toPlan([gateAt, front]).map(mm) as P2, rotation: plot.rotation, half: [cm(path!.wide / 2), 0.04] as P2 }
+    hasFront && !isDrive && isHeld
+      ? { at: gateway.map(mm) as P2, rotation: plot.rotation, half: [cm(path!.wide / 2), 0.04] as P2 }
       : undefined
   return { border: { kind, ...(color && { color }), lines }, ...(gate && { gate }), corners }
 }
@@ -174,7 +178,8 @@ function bedOf(around: Around, site: Site, seed: string): Field | undefined {
   const { ground, walls, toPlan, isBlocked, isYard, plot } = around
   const deep = Math.min(4.2, ground[3] - walls[3] - 2.4)
   if (deep < 2 || chance(seed, 'bed') > 0.65) return undefined
-  const wide = within([3, 5.2], seed, 'bed', 'wide')
+  const wide = Math.min(within([3, 5.2], seed, 'bed', 'wide'), mm(ground[2] - ground[0] - 2.2))
+  if (wide < 2) return undefined
   const sides = chance(seed, 'bed', 'side') < 0.5 ? [-1, 1] : [1, -1]
   for (const side of sides) {
     const x = side < 0 ? ground[0] + 1.1 + wide / 2 : ground[2] - 1.1 - wide / 2

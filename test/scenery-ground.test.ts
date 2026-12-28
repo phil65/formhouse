@@ -37,9 +37,10 @@ const place = (kind: GroundKind) => places.get(kind)!
 
 describe('the kind of ground', () => {
   test('moves no house, no way and no hill, and has trees of its own', () => {
-    const { trees, ground, ...rest } = place('meadow')
+    // What is around the houses is another matter: test/scenery-outside.test.ts.
+    const { trees, ground, outside: _, ...rest } = place('meadow')
     for (const kind of GROUND_KINDS) {
-      const { trees: own, ground: under, ...others } = place(kind)
+      const { trees: own, ground: under, outside: __, ...others } = place(kind)
       expect(others).toEqual(rest)
       expect(under).toEqual({ ...ground, kind })
       if (kind !== 'meadow') expect(own).not.toEqual(trees)
@@ -53,9 +54,11 @@ describe('the kind of ground', () => {
 
   test('is a meadow without a word, as it always was; the file says how many trees', async () => {
     expect(await grow(file())).toEqual(place('meadow'))
-    expect(place('meadow').trees).toHaveLength(60)
-    expect((await grow(file({ kind: 'desert' }, { trees: 40 }))).trees).toHaveLength(40)
-    expect((await grow(file({ kind: 'desert' }, { trees: 0 }))).trees).toEqual([])
+    const bare = (ground: object, trees?: number) =>
+      grow(file(ground, { outside: 'none', ...(trees !== undefined && { trees }) }))
+    expect((await bare({})).trees).toHaveLength(60)
+    expect((await bare({ kind: 'desert' }, 40)).trees).toHaveLength(40)
+    expect((await bare({ kind: 'desert' }, 0)).trees).toEqual([])
   })
 
   test('is proposed by the style, over that is the look, then an option, and the file decides', async () => {

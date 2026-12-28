@@ -2,10 +2,12 @@ import { describe, expect, test } from 'bun:test'
 import * as THREE from 'three'
 import { buildScenery, MaterialLibrary } from '../src/build/index.js'
 import type { P2 } from '../src/index.js'
-import { corners, farFrom, meet } from '../src/scenery/box.js'
+import { corners, farFrom, meet, onPlan } from '../src/scenery/box.js'
 import { nearestOn } from '../src/scenery/ground.js'
+import { footOf } from '../src/scenery/outside/foot.js'
 import {
   checkScenery,
+  checkStyledHouse,
   describeScenery,
   freezeScenery,
   GROUND_KINDS,
@@ -84,7 +86,14 @@ describe('what stands around the houses', () => {
 
   test('stands in no way, in no house and not in each other', () => {
     for (const { grown } of full) {
-      const { things, gardens, fields } = grown.outside!
+      const { things, gardens, fields, pieces } = grown.outside!
+      // A signpost stands at one end of itself.
+      for (const { piece, at, rotation } of things) {
+        const [west, south, east, north] = footOf(pieces[piece]!.parts)
+        const foot = onPlan({ at, rotation }, [(west + east) / 2, (south + north) / 2])
+        if (east - west < 0.4) expect(offWays(grown, foot)).toBeGreaterThan(0.2)
+        for (const house of grown.houses) expect(farFrom(house, foot)).toBeGreaterThan(0.3)
+      }
       const avenue = grown.trees.filter(({ way }) => way).map(({ at }) => ({ at, rotation: 0, half: [0.2, 0.2] as P2 }))
       const all = [...things, ...avenue]
       for (const [i, thing] of all.entries()) {
@@ -96,7 +105,12 @@ describe('what stands around the houses', () => {
             expect(meet(thing, other)).toBe(false)
         }
       }
-      for (const { id, border, path } of gardens) {
+      for (const { id, border, path, gate, bed } of gardens) {
+        // A gate is held by its border, and a bed lies inside it.
+        if (gate) expect(Math.min(...border!.lines.map((line) => nearestOn(line, gate.at).far))).toBeLessThan(1.2)
+        if (bed)
+          for (const line of border?.lines ?? [])
+            for (const p of pointsOn(line)) expect(farFrom(bed, p)).toBeGreaterThan(0.2)
         const own = grown.houses.find((house) => house.id === id)!
         for (const p of (border?.lines ?? []).flatMap(pointsOn)) {
           expect(offWays(grown, p)).toBeGreaterThan(0.35)
@@ -116,7 +130,10 @@ describe('what stands around the houses', () => {
         for (const p of corners(field)) expect(offWays(grown, p)).toBeGreaterThan(2)
         expect(grown.plots.some((plot) => meet(plot, field))).toBe(false)
         expect(fields.slice(i + 1).some((other) => meet(other, field))).toBe(false)
-        for (const tree of grown.trees) expect(farFrom(field, tree.at)).toBeGreaterThan(0.9)
+        for (const tree of grown.trees) {
+          expect(farFrom(field, tree.at)).toBeGreaterThan(0.9)
+          for (const hedge of field.hedges ?? []) expect(nearestOn(hedge, tree.at).far).toBeGreaterThan(0.55)
+        }
       }
     }
   })
@@ -215,6 +232,32 @@ describe('changes by hand', () => {
     expect(pieceOf('square-lamp-1').parts.find(({ name }) => name === 'roof')!.surface).not.toBe('#00ff00')
     expect(outside.fields.map(({ id }) => id)).not.toContain('field-1')
     expect(outside.gardens.find(({ id }) => id === 'mill-lane-l1')!.border!.kind).toBe('wall')
+  })
+
+  test('may have a look or another piece, which hears nothing meant for the one before', async () => {
+    const read = (name: string) => (name === 'empty.prop.ts' ? 'export default () => ({ parts: [] })' : null)
+    const { outside, said } = await growth(
+      village({
+        outside: { square: 'fountain', stalls: 2 },
+        changes: {
+          'stall-1': { look: { values: { accent: '#ff0000' } } },
+          'mill-lane-signpost': { from: 'well' },
+          'church-way-signpost': { changes: { 'name 1': { text: 'Church' } } },
+          fountain: { from: 'empty.prop.ts' },
+          'field-1': { seed: 2 },
+        },
+      }),
+      read,
+    )
+    const pieceOf = (id: string) => outside.pieces[outside.things.find((thing) => thing.id === id)!.piece]!
+    expect(JSON.stringify(pieceOf('stall-1'))).toContain('#ff0000')
+    expect(JSON.stringify(pieceOf('stall-2'))).not.toContain('#ff0000')
+    expect(pieceOf('mill-lane-signpost').name).toBe('Well')
+    expect(pieceOf('church-way-signpost').parts.flatMap(({ text }) => text ?? [])).toEqual(['Church', 'Church Way'])
+    expect(pieceOf('fountain').name).toBe('Fountain')
+    expect(said).toHaveLength(2)
+    expect(said).toContain('changes "field-1": a field can only be none')
+    expect(said.find((one) => one.startsWith('changes "fountain": '))).toBeDefined()
   })
 
   test('that do nothing or can not be done are told, and the thing is as it was', async () => {
@@ -326,4 +369,10 @@ describe('is drawn', () => {
     const { outside: _, ...old } = full[0]!.grown
     expect(meshes(old).meshes.length).toBeGreaterThan(5)
   })
+})
+
+test('a house by itself has no garden to choose', () => {
+  expect(checkStyledHouse({ from: 'timber', garden: 'wall' }).map(({ message }) => message)).toEqual([
+    expect.stringContaining('no field is called "garden"') as string,
+  ])
 })
