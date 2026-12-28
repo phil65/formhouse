@@ -116,11 +116,11 @@ const EXAMPLE_PARTS: Part[] = [
   { shape: 'box', size: [0.08, 0.1, 0.2], at: [0.07, 0.05, 0.81], round: 0.025, surface: '#2b2a2c' },
   { shape: 'box', size: [0.34, 0.08, 0.08], at: [-0.06, 0.05, 0.97], round: 0.03, surface: '#2b2a2c' },
   { shape: 'cylinder', size: [0.13, 0.13, 0.03], at: [0.11, 0.05, 0.965], rotate: [0, 90, 0], surface: BRASS },
-  { shape: 'cylinder', size: [0.022, 0.022, 0.18], at: [-0.2, 0.05, 0.8], surface: BRASS },
-  { shape: 'cylinder', size: [0.035, 0.035, 0.05], at: [-0.12, 0.05, 1.05], surface: '#c8475a' },
   { shape: 'cushion', size: [0.1, 0.1, 0.06], at: [0.32, -0.1, 0.76], surface: '#c8475a' },
-  { shape: 'box', size: [0.24, 0.32, 0.006], at: [-0.3, -0.08, 0.76], rotate: [0, 0, 8], surface: '#dfe8dc' },
 ]
+
+/** As a program writes it: keys without quotes. */
+const literal = (value: unknown) => JSON.stringify(value).replace(/"(\w+)":/g, '$1:')
 
 /** Of a piece in a file of its own. */
 export const PROPS =
@@ -128,7 +128,7 @@ export const PROPS =
 
 /** How things are made of parts, with one that is worth copying. */
 export const pieceGuide = (examples: Examples, room: string): string => `${PARTS_GUIDE}
-add("custom", {name: "${examples.sewingTable}", room: "${room}", against: "south", parts: ${JSON.stringify(EXAMPLE_PARTS)}})`
+add("custom", {name: "${examples.sewingTable}", room: "${room}", against: "south", parts: ${literal(EXAMPLE_PARTS)}})`
 
 export const floorPlanGuide = ({
   livingRoom,
@@ -144,5 +144,5 @@ edit([
   {op: "add", to: "roof", item: {type: "skylight", position: [2.5, 1]}}, // position = [x, y]
   {op: "add", to: "ground", item: {type: "windingstairs", position: [4, 2.7], rotation: 0}},
 ])
-Stairs open the floor above them by themselves: build them once, on the floor where they begin. Four types: straight, around a corner, winding (half a turn, tight) and spiral; size is the box they need, its height the way from floor to floor.
+Stairs open the floor above them by themselves: build them once, on the floor where they begin. Their size is the box they need, its height the way from floor to floor.
 4. Look from "above" at each floor and from outside, compare with the plan room by room, correct. Then furnish what the plan shows.`

@@ -106,7 +106,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
     accent: '#ff9a3c',
     about: 'with a fire; accent = fire',
   },
-  tiledstove: { size: [0.9, 0.8, 1.9], stands: 'wall', surface: '#4d7a5b', about: 'old tiled stove' },
+  tiledstove: { size: [0.9, 0.8, 1.9], stands: 'wall', surface: '#4d7a5b' },
   stairs: {
     size: [0.95, 3.2, 2.85],
     stands: 'wall',
@@ -202,7 +202,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
     outdoor: true,
     surface: '#17181b',
     accent: '#b9bdc1',
-    about: 'double-cab pickup van with an open steel bed, tailgate down; accent = stripe along the side',
+    about: 'double cab, open bed; accent = stripe along the side',
   },
   bicycle: { size: [0.5, 1.75, 1.05], stands: 'free', outdoor: true, surface: '#2f6f8f' },
   mailbox: { size: [0.35, 0.25, 1.2], stands: 'free', outdoor: true, surface: '#d8b13a' },

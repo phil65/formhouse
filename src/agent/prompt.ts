@@ -4,7 +4,7 @@ import type { House } from '../house/schema.js'
 import { ENGLISH_EXAMPLES, type Examples } from './examples.js'
 import { catalogText, floorPlanGuide, listed, pieceGuide, PLACING, PROPS, surfaceGuide } from './guides.js'
 import { PARTS_GUIDE } from './parts.js'
-import { describeHouse } from './text.js'
+import { planText } from './text.js'
 
 export interface PromptOptions {
   /** Material name -> what it looks like. */
@@ -107,7 +107,7 @@ ${surfaceGuide(materials)}
 A pattern of your own, when no material is it (a 70s wallpaper, tiles laid diagonally, a rug with an ornament, a sign): pattern(name, {svg, size: [width, height], roughness}) in a program, then the name is a surface. The SVG is one tile with a viewBox, repeated every \`size\` metres; only shapes, gradients and text, nothing from outside. pattern(name) gives its SVG back to change it, pattern(name, null) takes it away.${files ? ` A file as a picture: pattern(name, {image: "../brand/logo.svg", size: [1.2, 0.4]}), its name as it would be written in the house file; SVG, JPEG, PNG, WebP. What is wrong with it comes back.` : ''}${patterns ? ` The person's own patterns (${patterns}) are listed by house.text("furniture"): pattern(id, {own: true}) brings one in and gives its name here.` : ''}
 ${documents ? plans(examples) : ''}
 # The plan now
-${describeHouse(house)}`
+${planText(house)}`
 }
 
 /** What the agent in the workshop is told: it only builds one piece. */

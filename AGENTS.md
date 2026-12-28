@@ -69,7 +69,8 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
   thing and the field, `checkHouse` makes a path of it.
 - A scenery gives the same place in Node, Bun and every browser: no `Math.random`, no `Math.hypot` or `**` with fractions, and what comes from
   sines, tangents and the like is rounded before anything is decided by it (`dice.ts`). It may change from release to release.
-- The prompts have a limit: Codex cuts longer ones (`test/tools.test.ts`).
+- The prompts have a limit: Codex cuts longer ones (`test/tools.test.ts`). Ideas for later, also for a shorter prompt:
+  `docs/ideas.md`.
 - Relative imports in `src` end in `.js`, for Node.
 - Comments are plain sentences and only where they say something the code doesn't. Short modules, small functions.
 - The code in the README runs in the tests (`js` blocks) or is type-checked (`ts`).

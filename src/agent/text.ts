@@ -185,24 +185,27 @@ function flatText(house: House, { storey, storeys }: Building): string {
 export const houseLine = (house: House) =>
   `"${house.name}", ${house.building ? flatText(house, house.building) : 'a house of its own, not a flat'}`
 
+/** The whole plan without its first line, which names the house and says how to read the numbers. */
+export function planText(house: House): string {
+  const photos = Object.keys(house.materials).filter((name) => !isPattern(house.materials[name]!.image))
+  const patterns = Object.keys(house.materials).filter((name) => isPattern(house.materials[name]!.image))
+  return [
+    ...(house.building
+      ? [`It is ${flatText(house, house.building)}. The rest of the building is drawn by itself.`]
+      : []),
+    ...(photos.length ? [`Photo materials: ${photos.join(', ')}`] : []),
+    ...(patterns.length ? [`Your patterns: ${patterns.join(', ')}`] : []),
+    ...house.floors.flatMap((floor) => floorLines(house, floor)),
+    'Roofs:',
+    ...house.roofs.flatMap(roofLines),
+    ...outsideLines(house),
+  ].join('\n')
+}
+
 /** The plan as compact text: everything, or one part (a floor, a room, "outside", any id). */
 export function describeHouse(house: House, part?: string): string {
-  if (!part || part === 'house') {
-    const photos = Object.keys(house.materials).filter((name) => !isPattern(house.materials[name]!.image))
-    const patterns = Object.keys(house.materials).filter((name) => isPattern(house.materials[name]!.image))
-    return [
-      `${house.name}. Metres; x = east, y = north; object sizes are width x depth x height.`,
-      ...(house.building
-        ? [`It is ${flatText(house, house.building)}. The rest of the building is drawn by itself.`]
-        : []),
-      ...(photos.length ? [`Photo materials: ${photos.join(', ')}`] : []),
-      ...(patterns.length ? [`Your patterns: ${patterns.join(', ')}`] : []),
-      ...house.floors.flatMap((floor) => floorLines(house, floor)),
-      'Roofs:',
-      ...house.roofs.flatMap(roofLines),
-      ...outsideLines(house),
-    ].join('\n')
-  }
+  if (!part || part === 'house')
+    return `${house.name}. Metres; x = east, y = north; object sizes are width x depth x height.\n${planText(house)}`
   if (part === 'outside' || part === 'scene' || part === 'garden') return outsideLines(house).join('\n')
   const found = find(house, part)
   if (!found) throw new Error(`${unknownId(house, part)} Or use "outside".`)
