@@ -5,6 +5,11 @@ All notable changes to **formhouse** are documented in this file.
 ## [Unreleased]
 
 - `coast` calls all its houses "Coast House", without the id of the plot: `describeScenery` counts them in one entry, as for the other styles.
+- **The leaf of a door is an object of its own**: `leafOf(structure, id)` in `formhouse/three` gives it with the angle at which it is wide open.
+  It stands at its hinge, so `object.rotation.y = open * share` opens it, `0` is shut. For doors with a hinge, a glass door with one pane
+  among them. The picture is as before, but the group of such a door now has a group in it (`userData.leaf`) beside its meshes.
+- Doors in films turn on that hinge without steps, and are not built again for each of them.
+
 - **A library without reflections of its own**: `new MaterialLibrary(house, files, { reflections: false })` leaves out the sky and the room that
   glass, metal and gloss mirror, for a scene with its own `environment`.
 

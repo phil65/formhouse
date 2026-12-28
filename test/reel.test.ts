@@ -221,6 +221,33 @@ test('what fades is see-through only while it fades, and there are always as man
   expect(at(0)).toEqual(start)
 })
 
+test('a door swings on its hinge, without a step and without being built again', () => {
+  const { reel, drawn, look } = stage()
+  const before = look()
+  const film = reel([[{ focus: 'house', from: 'south' }, { seconds: 4 }]], {
+    things: [{ what: 'living-door', keys: [{ open: 0 }, { open: 1, seconds: 4 }] }],
+  })
+  const at = (time: number) => {
+    film.draw(time, FRAME)
+    const door: THREE.Object3D[] = []
+    drawn.at(-1)!.traverseVisible((node) => {
+      if (node.userData.leaf) door.push(node)
+    })
+    const shapes = new Set<THREE.BufferGeometry>()
+    for (const one of door) one.traverse((node) => node instanceof THREE.Mesh && shapes.add(node.geometry))
+    return { turns: door.map(({ rotation }) => rotation.y), shapes }
+  }
+  const [start, soon, late] = [at(1.9), at(1.92), at(3.9)]
+  const moved = (a: number[], b: number[]) => a.flatMap((turn, i) => (turn === b[i] ? [] : [Math.abs(turn - b[i]!)]))
+  // Only this one door.
+  expect(moved(start.turns, soon.turns)).toHaveLength(1)
+  expect(moved(start.turns, soon.turns)[0]).toBeLessThan(0.05)
+  expect(moved(start.turns, late.turns)[0]).toBeGreaterThan(0.4)
+  expect(late.shapes).toEqual(start.shapes)
+  expect(look()).toBe(before)
+  film.dispose()
+}, 30_000)
+
 test('a chair called like the building goes without it', () => {
   const left = (id: string) => {
     const flat = blankFlat('Flat', 2, { floor: 'Flat', room: 'Room', stairwell: 'Stairs', balcony: 'Balcony' })

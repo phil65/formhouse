@@ -1,5 +1,6 @@
 /** Copies of what stands in the house, and how they fade without touching the surfaces they share with it. */
 import * as THREE from 'three'
+import { leafIn } from '../build/openings.js'
 import { share } from '../build/shared.js'
 
 /** Fainter than this is nothing. */
@@ -57,6 +58,7 @@ export function twin(node: THREE.Object3D, surface: (material: THREE.Material) =
   copy.quaternion.copy(node.quaternion)
   copy.scale.copy(node.scale)
   copy.visible = true
+  if (node.userData.leaf) copy.userData.leaf = node.userData.leaf
   // What has a name of its own is a thing by itself: the chimney on the roof.
   for (const child of node.children) if (child.userData.id === undefined) copy.add(twin(child, surface))
   return copy
@@ -73,16 +75,18 @@ export function alike(a: THREE.Object3D, b: THREE.Object3D | undefined): boolean
   return a.children.every((child, i) => alike(child, b.children[i]))
 }
 
-/** One way a thing can look: a lamp that is on, a door that stands half open, a hedge in winter. */
+/** One way a thing can look: a lamp that is on, a garage door that is up, a hedge in winter. */
 export class Look {
   readonly lights: { light: THREE.PointLight; strength: number }[] = []
   #meshes: { mesh: THREE.Mesh; solid: THREE.Material; casts: boolean; faint?: THREE.Material; shape?: THREE.Mesh }[] =
     []
+  #leaf: ReturnType<typeof leafIn>
   #shadows = [false, true].map(() => new THREE.MeshDepthMaterial({ alphaHash: true }))
   /** How much of it is there; its lamps shine by it. */
   share = 1
 
   constructor(readonly root: THREE.Object3D) {
+    this.#leaf = leafIn(root)
     root.traverse((node) => {
       if (isMesh(node)) this.#meshes.push({ mesh: node, solid: node.material, casts: node.castShadow })
       else if (node instanceof THREE.PointLight) {
@@ -90,6 +94,11 @@ export class Look {
         node.visible = false
       }
     })
+  }
+
+  /** Turns the leaf of a door so far, from 0 to 1. */
+  open(share: number): void {
+    if (this.#leaf) this.#leaf.object.rotation.y = this.#leaf.open * share
   }
 
   show(opacity: number): void {

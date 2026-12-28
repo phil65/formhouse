@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import example from './house.json'
 import { joinRoofs } from '../src/build/context'
 import { MaterialLibrary } from '../src/build/materials'
+import { leafOf } from '../src/build/openings'
 import { buildSeeThrough, buildStructure } from '../src/build/structure'
 import type { Materials } from '../src/build/types'
 import { shared } from '../src/build/shared'
@@ -376,6 +377,99 @@ describe('openings', () => {
       .flatMap((t) => t.corners.map((c) => c.x))
     expect(xs.some((x) => x > 1.4 && x < 2.6)).toBe(false)
     expect(Math.max(...xs)).toBeLessThan(3.1)
+  })
+})
+
+describe('the leaf of a door', () => {
+  const door = (more: Partial<Opening>, wallOf = 0, turned = false) =>
+    outside(
+      box((h) => {
+        const { walls } = h.floors[0]!
+        const one = opening('door', 3, { type: 'door', width: 1, height: 2.1, sill: 0, ...more })
+        // An inner wall across the room; `turned`: it runs the other way.
+        if (wallOf === 1) {
+          const ends: [P2, P2] = turned
+            ? [
+                [4, 6],
+                [4, 0],
+              ]
+            : [
+                [4, 0],
+                [4, 6],
+              ]
+          walls.push(wall('mid', ...ends, [one], { exterior: false, thickness: 0.12 }))
+          return
+        }
+        if (turned) [walls[0]!.from, walls[0]!.to] = [walls[0]!.to, walls[0]!.from]
+        walls[0]!.openings = [one]
+      }),
+    )
+  const spots = (root: THREE.Object3D) => {
+    root.updateMatrixWorld(true)
+    return triangles(root)
+      .flatMap(({ material, corners }) =>
+        corners.map(
+          (c) => `${material} ${[c.x, c.y, c.z].map((n) => (Math.round(n * 1e3) / 1e3 + 0).toFixed(3)).join()}`,
+        ),
+      )
+      .toSorted()
+  }
+
+  for (const [what, more, wallOf] of [
+    ['front door', {}, 0],
+    ['hinged on the right', { hinge: 'right' }, 0],
+    ['glass door', { type: 'glassdoor', panes: 1 }, 0],
+    ['between rooms', {}, 1],
+    ['between rooms, hinged on the right', { hinge: 'right' }, 1],
+  ] as [string, Partial<Opening>, number][])
+    for (const turned of [false, true])
+      test(`turns about its hinge, as the house has it when it is open: ${what}${turned ? ', other way' : ''}`, () => {
+        const built = door({ ...more, open: false }, wallOf, turned)
+        const { object, open } = leafOf(built, 'door')!
+        expect(object.rotation.y).toBeCloseTo(0)
+        const shut = new THREE.Box3().setFromObject(object).getSize(new THREE.Vector3())
+        // It fills the frame, thin as it is, and its hinge is at one end of it.
+        const [wide, thick] = wallOf ? [shut.z, shut.x] : [shut.x, shut.z]
+        expect(wide).toBeGreaterThan(0.85)
+        expect(thick).toBeLessThan(0.25)
+        const local = new THREE.Box3().setFromObject(object).translate(object.position.clone().negate())
+        const [low, high] = wallOf ? [local.min.z, local.max.z] : [local.min.x, local.max.x]
+        expect(Math.min(-low, high)).toBeLessThan(0.02)
+
+        object.rotation.y = open
+        expect(spots(built)).toEqual(spots(door({ ...more, open: true }, wallOf, turned)))
+        expect(Math.abs(open)).toBeGreaterThan(1.3)
+        expect(Math.abs(open)).toBeLessThan(Math.PI / 2)
+        // The front door goes into the house: north, on the plan.
+        if (!wallOf) expect(new THREE.Box3().setFromObject(object).min.z).toBeLessThan(-0.8)
+        // Whoever clicks it means the door.
+        expect(object.userData.id).toBeUndefined()
+        expect(object.parent!.userData).toEqual({ id: 'door', kind: 'opening' })
+      })
+
+  test('is hinged on the side the house says, seen from outside', () => {
+    for (const turned of [false, true]) {
+      const x = (hinge?: 'left' | 'right') =>
+        leafOf(door({ ...(hinge && { hinge }) }, 0, turned), 'door')!.object.position.x
+      const middle = 3 + (turned ? 2 : 0)
+      expect([x('left') < middle, x('right') > middle, x() < middle]).toEqual([true, true, true])
+    }
+  })
+
+  test('stands as far open as the house has it, ajar between rooms', () => {
+    const share = (more: Partial<Opening>, wallOf: number) => {
+      const { object, open } = leafOf(door(more, wallOf), 'door')!
+      return object.rotation.y / open
+    }
+    expect([share({}, 0), share({ open: true }, 0), share({ open: false }, 1)]).toEqual([0, 1, 0])
+    expect(share({}, 1)).toBeGreaterThan(0.2)
+    expect(share({}, 1)).toBeLessThan(0.9)
+  })
+
+  test('is only where something turns', () => {
+    for (const more of [{ type: 'window' }, { type: 'passage' }, { type: 'garage' }, { type: 'glassdoor', panes: 2 }])
+      expect(leafOf(door(more as Partial<Opening>), 'door')).toBeUndefined()
+    expect(leafOf(door({}), 's')).toBeUndefined()
   })
 })
 
@@ -802,7 +896,12 @@ describe('storeys half in the ground', () => {
 
   test('a terrace higher than their ceiling has no sides in them, only above', () => {
     const made = souterrain()
-    const outline: P2[] = [[2, -3], [6, -3], [6, 3], [2, 3]] // prettier-ignore
+    const outline: P2[] = [
+      [2, -3],
+      [6, -3],
+      [6, 3],
+      [2, 3],
+    ]
     made.scene.zones = [{ id: 'terrace', name: 'Terrace', outline, surface: 'gravel', elevation: 0.85 }]
     const corners = triangles(part(outside(made), 'terrace')).map((t) => t.corners)
     const inside = corners.filter((c) => c.every((p) => p.y > -0.1))

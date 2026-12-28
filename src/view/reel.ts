@@ -6,7 +6,7 @@
 import * as THREE from 'three'
 import type { MaterialLibrary } from '../build/materials.js'
 import { buildObject } from '../build/objects.js'
-import { usuallyOpen } from '../build/openings.js'
+import { leafIn, usuallyOpen } from '../build/openings.js'
 import { buildOne, buildStructure } from '../build/structure.js'
 import { finishPainting } from '../build/textures.js'
 import { buildingTop } from '../house/building.js'
@@ -38,8 +38,8 @@ export interface Frame {
   covered: number
 }
 
-/** Steps in which a door swings: each is built once. */
-const SWING = 24
+/** Steps in which a glass door slides: each is built once. */
+const SLIDE = 24
 /** Shadows that only get fainter or wander with the sun are drawn anew so often, in seconds. */
 const SHADOWS = 1 / 15
 /** A narrow picture shows as much from left to right as one of this shape. */
@@ -61,7 +61,8 @@ interface Piece {
   object?: HouseObject
   /** The door outside it hangs on. */
   door?: Piece | undefined
-  opening?: { item: Opening; wall: Wall }
+  /** `turns`: it has a leaf, and looks the same however far that is open. */
+  opening?: { item: Opening; wall: Wall; turns: boolean }
   /** What an object reads from the scene. */
   saw: Partial<Scene>
   build(look: Appearance): THREE.Object3D | undefined
@@ -189,14 +190,15 @@ export class Reel {
       .filter((one) => one !== null)
     for (const [id, node] of this.#structure(scene.season)) {
       const found = find(house, id)
-      const opening = found?.kind === 'opening' ? { item: found.item, wall: found.wall } : undefined
+      const opening =
+        found?.kind === 'opening' ? { item: found.item, wall: found.wall, turns: Boolean(leafIn(node)) } : undefined
       this.#add({
         id,
         floor: floors.get(id),
         saw: seasons.some((one) => !alike(node, this.#structure(one).get(id))) ? { season: scene.season } : {},
         ...(opening && { opening }),
         build: ({ season, open }) => {
-          if (!opening || open === usuallyOpen(opening.wall, opening.item))
+          if (!opening || opening.turns || open === usuallyOpen(opening.wall, opening.item))
             return this.#structure(season).get(id) ?? node
           const own = buildOne(withDoor(house, id, open, season), id, lender.materials)
           if (own) this.#built.push(own)
@@ -438,10 +440,10 @@ export class Reel {
       const usual = usuallyOpen(opening.wall, opening.item)
       const now = between(piece.id, 'open', time)
       const wide = now ? clamp(mix(now.a ?? usual, now.b ?? usual, now.k)) : usual
-      // The garage door is up or down; the others swing.
+      // The garage door is up or down; the others turn or slide.
       if (opening.item.type === 'garage') open = both({ a: 0, b: 1, k: wide }, 0)
-      else if (now && wide !== usual) open = [Math.round(wide * SWING) / SWING, Math.round(wide * SWING) / SWING]
-      else open = [usual, usual]
+      else if (opening.turns || !now || wide === usual) open = [wide, wide]
+      else open = [Math.round(wide * SLIDE) / SLIDE, Math.round(wide * SLIDE) / SLIDE]
     }
     const one = (i: 0 | 1): Appearance => ({
       season: season[i]!,
@@ -512,7 +514,7 @@ export class Reel {
   }
 
   #look(piece: Piece, appearance: Appearance): Look {
-    const key = JSON.stringify(appearance)
+    const key = JSON.stringify(piece.opening?.turns ? { ...appearance, open: null } : appearance)
     let look = piece.looks.get(key)
     if (!look) {
       look = new Look(piece.build(appearance) ?? new THREE.Group())
@@ -520,6 +522,7 @@ export class Reel {
       piece.looks.set(key, look)
       piece.outer.add(look.root)
     }
+    look.open(appearance.open)
     return look
   }
 

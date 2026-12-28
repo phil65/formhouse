@@ -609,6 +609,36 @@ A renderer of your own, also without a page, takes the parts from `formhouse/thr
 `buildObject` with `placeObject(house, object, group)` for where it stands, and for the camera
 `poseOf(house, resolve(house, target), aspect, (id) => boundsOf(scene, id))`.
 
+### On a stage of your own
+
+With its own camera, light and figures, a stage takes the house and what the house knows about places:
+
+```ts
+import { Scene } from 'three'
+import { standFor } from 'formhouse'
+import { exampleHouse } from 'formhouse/example'
+import { buildStructure, leafOf, MaterialLibrary, roomBox } from 'formhouse/three'
+
+const house = exampleHouse()
+// Glass and metal mirror `scene.environment`, not a sky that comes along.
+const materials = new MaterialLibrary(house, undefined, { reflections: false })
+const structure = buildStructure(house, 'outside', materials)
+const scene = new Scene().add(structure)
+
+// A door's leaf stands at its hinge: 0 is shut, `open` how far it turns when it is wide open.
+const door = leafOf(structure, 'front-door')
+const openDoor = (share: number) => door && (door.object.rotation.y = door.open * share)
+openDoor(0.5)
+
+// Before the door, in front of a thing or in the middle of a room: a point of the plan, the floor and its height there.
+const guest = standFor(house, 'front-door', 1.2)
+if (guest) console.log(guest.position, guest.height, guest.facing)
+console.log(roomBox(house, 'room'), scene.children.length)
+```
+
+`leafOf` finds hinged doors, a glass door with one pane among them; those that slide and garage doors are built as the house has them.
+`frontOf(rotation)` and `middleIn(outline)` are what `standFor` goes by. `formhouse/package.json` can be imported for its version.
+
 ## Other languages
 
 Everything speaks English unless it is handed other texts: `names(house, GERMAN)`, `planSheet(house, floor, title, GERMAN)`,
