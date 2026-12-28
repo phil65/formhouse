@@ -85,5 +85,25 @@ shots, animals and formfolk's characters) keeps its own camera when houses and s
   it does for a film file.
 - **The way drawn**: `CameraPath` takes a rehearsal too; the same opening, samples and remarks.
 
-Not before a stage shows a house or a scenery: until then nobody uses it. The price is two languages for cameras, the
-film's keys here and the stage's shots there; two hosts with two aims can carry that.
+The price is two languages for cameras, the film's keys here and the stage's shots there; two hosts with two aims can
+carry that.
+
+**A stage shows a single house since 2026-12-28** (contexter, with `formhouse/three` in its page: the host fills the
+house, plain data crosses into the page, the page builds). So the check for a camera's way has a user now. What that
+first host missed here, each small:
+
+- **A door that opens at a second**: its leaf is built into the opening. A stage needs it as an object of its own that
+  turns about its hinge.
+- **`roomBox`, `frontOf` and `middleIn` are not exported**: the host worked out by itself where somebody stands in
+  front of a piece.
+- **`buildStructure` brings reflections of its own** (`envMap` on its materials); a host with its own light takes them
+  off afterwards. An option to leave them out would do.
+- **No `./package.json` export**: a host that keeps what it built by this library's version reads the file by its path.
+
+And for a scenery on a stage, which is next there:
+
+- **`buildScenery` merges all houses by material** (19 meshes for 40 houses): right for a place that only stands, but
+  no roof can lift and no door can open. Open: building chosen houses unmerged.
+- **A place that stays the same over releases**: `freezeScenery` writes whole houses into the scenery, some 15,000
+  characters each, more than a host lets a file that is read while one types have. Open: the grown place as a file of
+  its own that is not grown again.
