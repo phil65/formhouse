@@ -13,41 +13,51 @@ export interface Generator {
   lineOf(name: string, field?: string): number | undefined
   /**
    * What its function gives back for an input: plain data in, plain data out. `roll` is a number from 0 to 1 for a name;
-   * `settings`, if there are any, are the third thing the function gets.
+   * `settings`, if there are any, are the third thing the function gets. `help` is called for the `helpers` of the file.
    */
   make(
     input: unknown,
     roll: (name: string) => number,
-    options?: RunOptions & { settings?: Readonly<Record<string, unknown>> },
+    options?: RunOptions & { settings?: Readonly<Record<string, unknown>>; help?: Help },
   ): Promise<unknown>
 }
+
+/**
+ * What a helper gives the file for a name and fields: `part("seat", { … })`. What it throws with `fail` has the line of
+ * that call, and `line` is for what only shows later.
+ */
+export type Help = (helper: string, name: unknown, fields: unknown, line: number | undefined) => unknown
+
+/** Why a file can't be used that has no function to call. */
+export const NO_FUNCTION = 'there is no "export default function": that is what is called'
 
 const CLOCK = 'there is no clock here: the same input always gives the same'
 
 /** In the place of what gives something else each time, or is there in some engines only; also for import and require. */
-export const REFUSED = Object.fromEntries(
-  Object.entries({
-    Date: CLOCK,
-    crypto: CLOCK,
-    Buffer: 'there is no Buffer here',
-    require: 'nothing can be loaded here: all it needs is in this file',
-  }).map(([name, why]) => [
-    name,
-    Host.fn(() => {
-      throw fail(why)
-    }),
-  ]),
-)
+const REFUSED = {
+  Date: CLOCK,
+  crypto: CLOCK,
+  Buffer: 'there is no Buffer here',
+  require: 'nothing can be loaded here: all it needs is in this file',
+}
+const refusing = (names: Readonly<Record<string, string>>) =>
+  Object.fromEntries(
+    Object.entries(names).map(([name, why]) => [
+      name,
+      Host.fn(() => {
+        throw fail(why)
+      }),
+    ]),
+  )
 
 const oneLine = (code: string) => code.replace(/\n\s*/g, ' ')
 
 /**
- * Put before code that must give the same each time, with `REFUSED` among its globals; `chance` says what to take instead
- * of `Math.random`. `Math.sin` and its like differ between engines in the last digits: they are cut off. Texts are compared
- * letter by letter, whatever language the host speaks.
+ * Put before all, so that it gives the same each time, with `REFUSED` among its globals. `Math.sin` and its like differ
+ * between engines in the last digits: they are cut off. Texts are compared letter by letter, whatever language the host
+ * speaks.
  */
-export const steady = (chance: string): string =>
-  oneLine(`const __refuse = (what) => function () { throw new Error(what) };
+const STEADY = oneLine(`const __refuse = (what) => function () { throw new Error(what) };
   const __clock = "${CLOCK}";
   class Date { constructor() { throw new Error(__clock) } static now() { throw new Error(__clock) } }
   (() => {
@@ -57,7 +67,7 @@ export const steady = (chance: string): string =>
       const own = Math[name];
       Math[name] = (...given) => cut(own(...given));
     }
-    Math.random = __refuse("Math.random is another number each time: ${chance}");
+    Math.random = __refuse("Math.random is another number each time: take dice.between(name, from, to)");
     String.prototype.localeCompare = function (other) {
       const [a, b] = [String(this), String(other)];
       return a < b ? -1 : a > b ? 1 : 0;
@@ -72,7 +82,13 @@ const DICE = oneLine(`const __dice = {
     pick: (name, list) => list[Math.floor(__roll(name) * list.length)],
     chance: (name, share) => __roll(name) < share,
   };`)
-const BEFORE = `${steady('take dice.between(name, from, to)')} ${DICE}`
+const BEFORE = `${STEADY} ${DICE}`
+
+/** Each notes where it was called: an error has its line by itself, but what is told later doesn't. */
+const helping = (names: readonly string[]) =>
+  names
+    .map((name) => ` const ${name} = (...given) => __help("${name}", given[0], given[1], new Error("").stack);`)
+    .join('')
 
 /** Letters of a text; the largest style anybody has written had 80,000. */
 const LONGEST = 150_000
@@ -137,35 +153,50 @@ function offsetOf(text: string, { line, column }: { line: number; column: number
 
 /**
  * Reads such a file; throws a `CodeError` when that can't be done. `timeout` and `most` are for one call, and the same
- * time again is there for reading it, which nothing can stop in between.
+ * time again is there for reading it, which nothing can stop in between. `helpers`: functions that are there in the file,
+ * by their names; `make` gets what they do. `refuse`: names that mean something elsewhere, and why not here.
  */
-export function generatorOf(source: string, options: { timeout: number; most: number }): Generator {
+export function generatorOf(
+  source: string,
+  {
+    helpers = [],
+    refuse = {},
+    ...options
+  }: { timeout: number; most: number; helpers?: readonly string[]; refuse?: Readonly<Record<string, string>> },
+): Generator {
   if (source.length > LONGEST) throw new CodeError(`it is longer than ${LONGEST / 1000},000 letters`, undefined, 'read')
   const { text, constants, main } = withoutExports(source, options.timeout)
   const after = `if (__asked !== null) { const __all = { ${constants.join(', ')} }; return Object.fromEntries(__asked.map((name) => [name, __all[name]])) } if (typeof ${main} !== 'function') throw new Error('what "export default" stands before is no function'); return ${main}(__input, __dice, __settings)`
-  const code = codeOf(text, { ...options, foreign: true, typescript: true, before: BEFORE, after })
-  if (!main) throw new CodeError('there is no "export default function": that is what is called', undefined, 'read')
+  const code = codeOf(text, { ...options, foreign: true, typescript: true, before: BEFORE + helping(helpers), after })
+  if (!main) throw new CodeError(NO_FUNCTION, undefined, 'read')
   const tooMuch = (what: string) => new CodeError(`${what} more than ${options.most / 1000} kB`, undefined, 'run')
+  const refused = refusing({ ...REFUSED, ...refuse })
   const none = Host.fn(() => 0)
+  const early = Host.fn(([helper]) => {
+    throw fail(`${String(helper)}() is called outside of "export default function": only what that gives back counts`)
+  })
   return {
     constants: async (names, more) => {
       // The file runs also when it has none of them: it may fail before anything is asked.
       const known = names.filter((name) => constants.includes(name))
       const { value, cut } = await code(
-        { ...REFUSED, __asked: known, __input: null, __settings: undefined, __roll: none },
+        { ...refused, __asked: known, __input: null, __settings: undefined, __roll: none, __help: early },
         more,
       )
       if (cut) throw tooMuch(`${known.join(' and ')} is`)
       return value as Record<string, unknown>
     },
     lineOf: (name, field) => lineOf(text, name, field),
-    make: async (input, roll, { settings, ...more } = {}) => {
+    make: async (input, roll, { settings, help, ...more } = {}) => {
       const rolls = Host.fn(([name]) => {
         if (typeof name === 'string' || typeof name === 'number') return roll(String(name))
         throw fail('the first thing dice take is a name of its own for each decision: dice.between("width", 6, 9)')
       })
+      const helped = Host.fn(([helper, name, fields, stack]) =>
+        help?.(String(helper), name, fields, code.lineIn(String(stack))),
+      )
       const { value, cut } = await code(
-        { ...REFUSED, __asked: null, __input: input, __settings: settings, __roll: rolls },
+        { ...refused, __asked: null, __input: input, __settings: settings, __roll: rolls, __help: helped },
         more,
       )
       if (cut) throw tooMuch('it gives back')

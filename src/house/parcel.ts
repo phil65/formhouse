@@ -107,7 +107,9 @@ export function withoutUnused(house: House, gone: (name: string) => boolean = ()
     return value
   })
   // A piece's program may show another one when its sliders are moved.
-  const programs = house.objects.flatMap(({ recipe }) => recipe?.steps ?? [])
+  const programs = house.objects.flatMap(({ recipe }) =>
+    recipe ? [...recipe.steps, ...Object.values(recipe.file?.files ?? {})] : [],
+  )
   const unused = photos.filter((name) => !used.has(name) && !programs.some((code) => code.includes(name)) && gone(name))
   if (!unused.length) return house
   // In the old order: two houses are the same when their texts are.

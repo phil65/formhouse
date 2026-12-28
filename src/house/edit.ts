@@ -111,7 +111,19 @@ const TYPE_WORDS = [
   'solar',
 ]
 /** What makes the looks of a thing, besides its type. */
-const LOOKS = ['size', 'surface', 'accent', 'lift', 'parts', 'recipe', 'from', 'values', 'turn', 'power'] as const
+const LOOKS = [
+  'size',
+  'surface',
+  'accent',
+  'lift',
+  'parts',
+  'recipe',
+  'from',
+  'options',
+  'seed',
+  'turn',
+  'power',
+] as const
 const ROOF_ITEM_SIZES: Record<RoofItem['type'], P2> = { chimney: [0.6, 0.6], skylight: [0.8, 1.2], solar: [3, 1.8] }
 
 const isBag = (v: unknown): v is Bag => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -947,19 +959,20 @@ function settle(house: House, object: HouseObject, fields: Bag, place: Place | u
   }
 }
 
+const OF_FILE = ['options', 'seed'] as const
 /** The looks of a piece come from its programs, from its parts alone or from a file: what is new takes the place of the rest. */
 function keepOneSource(object: HouseObject, before: Partial<HouseObject>, fields: Bag) {
   if (isGiven(fields.from)) {
     if (!isGiven(fields.parts)) delete object.parts
     if (!isGiven(fields.recipe)) delete object.recipe
-    // Another file has other controls.
-    if (fields.from !== before.from && !isGiven(fields.values)) delete object.values
+    // Another file has other options.
+    if (fields.from !== before.from) for (const key of OF_FILE) if (!isGiven(fields[key])) delete object[key]
     return
   }
   // Other parts than its programs make: they would undo that.
   if (fields.parts !== undefined && fields.recipe === undefined) delete object.recipe
   if (isGiven(fields.parts)) delete object.from
-  if (object.from === undefined && !isGiven(fields.values)) delete object.values
+  if (object.from === undefined) for (const key of OF_FILE) if (!isGiven(fields[key])) delete object[key]
 }
 const isGiven = (value: unknown) => value !== undefined && value !== null
 
@@ -1042,8 +1055,7 @@ function checkEffectiveFields(kind: Kind, id: string, fields: Bag, type: string 
     ((fields.surface !== undefined && fields.surface !== null) ||
       (fields.accent !== undefined && fields.accent !== null))
   ) {
-    if (isGiven(from))
-      throw new OpError(`${id}: its colors are in the file ${brief(from)}: set those of its controls in values`)
+    if (isGiven(from)) throw new OpError(`${id}: its colors are in the file ${brief(from)}: set those of its options`)
     throw new OpError(
       `${id}: the color of a designed ("custom") piece is in its parts; change the surface of its parts instead`,
     )

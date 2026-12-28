@@ -4,45 +4,81 @@ A **prop** is one thing that is used in many places: an armchair, a street lamp,
 Naming props in houses is built; sceneries, films and finished models are not, see [Later](#later).
 
 A house can hold a piece in two ways, side by side: **inline**, with its `parts` and the `recipe` they came from, or **named**, with
-`from` and `values`. `Furniture` still keeps a person's own pieces and gives a house copies.
+`from`, `options` and `seed`. `Furniture` still keeps a person's own pieces and gives a house copies. How this fits together with styles
+and sceneries, and what comes next: [programs](programs.md).
 
 ## The file
 
-`armchair.prop.ts` is one program of the workshop, with the same functions. There is no second language to learn, and a recipe with
-one step is already such a file.
+`armchair.prop.ts` says what can be set and gives back parts. Three longer ones are in [test/pieces](../test/pieces).
 
 ```ts
-const wide = param('width', 0.8, { min: 0.6, max: 1.4 })
-const fabric = param('fabric', '#7a8f6a')
-piece({ name: 'Armchair' })
-part('seat', { shape: 'cushion', size: [wide, 0.7, 0.2], at: [0, 0, 0.25], surface: `fabric:${fabric}` })
-part('leg', { shape: 'cylinder', size: [0.05, 0.05, 0.25], at: [wide / 2 - 0.08, 0.27, 0], mirror: 'xy', surface: 'wood' })
+import type { Dice, OptionsOf, Where } from 'formhouse/piece'
+
+export const options = {
+  width: { type: 'number', minimum: 0.6, maximum: 1.4, multipleOf: 0.05, default: 0.8, description: 'With its arms' },
+  fabric: { type: 'string', format: 'color', default: '#7a8f6a' },
+  pillow: { type: 'boolean', default: true },
+} as const
+
+export default function armchair(where: Where, dice: Dice, set: OptionsOf<typeof options>) {
+  const legs = [-1, 1].map((side) =>
+    part(`leg ${side}`, { shape: 'box', size: [0.05, 0.6, 0.25], at: [side * (set.width / 2 - 0.08), 0, 0], surface: 'wood' }),
+  )
+  const seat = part('seat', { shape: 'cushion', size: [set.width, 0.7, 0.2], at: [0, 0, 0.25], surface: `fabric:${set.fabric}` })
+  const pillow =
+    set.pillow &&
+    part('pillow', { shape: 'cushion', size: [0.4, 0.4, 0.1], at: [0, 0, 0.45], rotate: dice.between('pillow', -12, 12), surface: '#d9a441' })
+  return { name: 'Armchair', parts: [legs, seat, pillow] }
+}
 ```
 
-- It gives parts and controls, and always the same ones for the same values. No chance, no time, no other files; TypeScript is fine.
-- `mine()`, `setParam()`, `look()` and `show()` make no sense in it, and are refused with a word on what to do instead.
-- `piece({ name, lift })` says what it is called and how high it hangs where the house says nothing else.
-- A value for a name that no `param` in the file has is an error, also when the name is there as something else. One whose `param` is only
-  not reached with these values (the color of a cushion that is off) may stay.
-- It is checked like a piece in the workshop: a wrong part is an error with its line, and `designProblems` says what floats or has a size
-  nothing has.
-- One run may take 3 s and make 2,000 parts.
+- **`options`** are the same as those of a [style](scenery.md): numbers and whole numbers with both ends, texts with an `enum`, colors, switches,
+  12 at most. `propOptions(text)` reads them as one JSON Schema without making the piece. The function gets all of them.
+- **`part(name, { … })`** makes a shape and checks it at once, so a mistake has its line. Each name is there once. It gives the part back, and
+  only what the function gives back counts: `{ name?, lift?, parts }`. Lists in lists are fine, `false` and `undefined` are left out. What was
+  made but not given back is a warning with its line.
+- **`dice`** is chance by name: `between`, `whole`, `pick`, `chance`. The same name and seed always give the same number, so one more decision
+  changes none of the others: name them after what they are for.
+- **`where.high`** is how high the room is, 2.5 where nobody knows. A piece hears nothing else: where it stands depends on how large it is.
+- `lift` is how high it hangs where the house says nothing else.
+- The same options, seed and height always give the same piece, in every engine: no clock, no other chance, no files. `param()`, `piece()`, `mine()`
+  and the other functions of the workshop are refused with a word on what to write instead.
+- One run may take 3 s, and a piece has 2,000 parts at most, with what is on it.
+- `import type … from 'formhouse/piece'` also tells an editor what `part` and `put` are.
+
+### Things on a piece
+
+`put(id, { from, options, seed, at, turn })` puts a piece from another file on this one: cups on a table, a lamp on a shelf. `at` is the middle of its lower
+face in the frame of this piece, `turn` degrees around the vertical axis; how high it would hang by itself doesn't matter. Give back what `put` returns,
+among the parts.
+
+```ts
+put('cup', { from: 'cup.prop.ts', options: { glaze: '#7f8c77' }, at: [0.2, -0.1, 0.45], turn: 30 })
+```
+
+Its parts become parts of the piece, called `cup.handle`, so checks, plans, pictures and edits see one piece. `from` is the name the house would have for
+the file. At most 100 things, no more than 3 on each other, none on itself. One that fails is left out, and that is an error with the line
+of the `put`; the rest is there.
 
 ## In a house
 
 ```json
-{ "id": "chair-1", "type": "custom", "from": "armchair.prop.ts", "values": { "width": 0.9 }, "floor": "ground", "position": [2, 3], "rotation": 90 }
+{ "id": "chair-1", "type": "custom", "from": "armchair.prop.ts", "options": { "width": 0.9 }, "seed": 2, "floor": "ground", "position": [2, 3], "rotation": 90 }
 ```
 
-`from` is instead of `parts` and `recipe`; both together are an error. `values` are those that differ from the file's own.
+`from` is instead of `parts` and `recipe`; both together are an error. `options` are those that differ from the file's own; one the file doesn't have or
+take is an error at that option. **`seed`** is a whole number or a text. **Without one it is the `id`**: two sofas of one file differ, and each stays as
+it is when the house is loaded again. With the same seed they are alike.
 
 **formhouse reads no files.** The host resolves the names, as with pictures:
 
 1. `filesOf(house)` says which files a house names; those of props have the kind `prop`.
 2. The host reads them (`readFiles`). What a name is relative to, and who may read what, is up to the host.
-3. `fillProps(house, files)` runs each program once for each set of values and gives `{ house, problems, of }`: the house with all parts
-   in it, what is wrong, and what each prop is. With `before`, what came out the last time, only what is new runs. All together may take 15 s
-   (`timeout`), and `signal` stops them.
+3. `fillProps(house, files)` runs each file once for the same options (and seed, if it has dice) and gives `{ house, problems, of, puts }`: the
+   house with all parts in it, what is wrong, what each prop is, and the files that props put on themselves. With `before`, what came out the last time,
+   only what is new runs. All together may take 15 s (`timeout`), and `signal` stops them.
+4. Nobody knows what a piece puts on itself before it runs. Hand in `read`, a function from a name to what is in the file, and it is called for
+   those. A host that can't (its files go to another process) reads the names in `puts` and fills the house again.
 
 Plans, views and films get the filled house and need to know nothing about props: size, room around it, what stands on it, light
 and power work as for every custom piece.
@@ -56,10 +92,11 @@ it was written, and `of` beside it:
   runs props the ops name for the first time; one that is broken is refused there.
 
 A prop that is missing or stops is an error at the object that names it, with the line in the prop's file:
-`object "chair-1": the file "armchair.prop.ts", line 3, stopped: ...`. In the picture a plain box of 0.5 m stands there, as for a house
+`object "chair-1": the file "armchair.prop.ts", line 3, stopped: ...`. Warnings are for who writes the file (`checkProp`), not for the house. In the picture a plain box of 0.5 m stands there, as for a house
 nobody has filled: the rest still shows.
 
-For an editor of such files there is `checkProp(text, { values })`: parts, size, controls, and errors and warnings with their lines.
+For an editor of such files there is `checkProp(text, { options, seed, high, files, read })`: parts, size, `controls`, and errors and warnings with their lines.
+`controls` are the options with their values of now, as the sliders of the workshop are.
 
 ## Named or copied
 
@@ -71,16 +108,20 @@ For an editor of such files there is `checkProp(text, { values })`: parts, size,
 
 - Hosts with files should name, hosts that keep everything in a house should go on copying.
 - `embedProps(house, files)` makes a copy of each, or of some (`ids`): for a file that goes to somebody else, or for changing one piece by
-  hand. The copies keep their sliders. `packHouse` refuses a house that still names props.
-- `propText(object)` goes the other way round: the steps of a piece as one program, when it has no `base` and takes nothing from other
-  pieces. `setParam`, `look` and `show` do nothing in that file. It runs the text and compares, or says why the piece can't be a file.
+  hand. `packHouse` refuses a house that still names props.
+- **A copy keeps its sliders.** Its `recipe` has the text of the file as its first step, `controls`, `values`, and in `recipe.file` the seed, the height of the
+  room and the files of what it puts on itself. Whoever moves sliders with `adjusted` needs to know nothing about it, and in the workshop one can go on
+  building on it.
+- `propText(object)` goes the other way round. A copy gives back its text, `options`, `seed` and `files`. Of a piece from the workshop the sliders become
+  `options`, and its programs run in the file with small functions in the place of those they had. It runs the text and compares. Where that can't be done
+  (`mine()`, `box()`, or programs that make something else by now), the file has the parts as they are, and `fixed` says why.
 - A thing that is only in one house stays there. No house has to be cut into files.
 
 ## Limits
 
 - Materials of a house can be named in a prop, but then it only looks right in houses that have them.
-- A prop has one surface per part and no slots to paint: its colors change by its `values`.
-- There are no types for `param`, `part` and the others for an editor yet.
+- A prop has one surface per part and no slots to paint: its colors change by its `options`.
+- What stands on a piece can't be changed in the house by itself, only by the options of the piece.
 
 ## Later
 
@@ -95,5 +136,5 @@ Nothing of this is built.
 
 Open:
 
-- **Props in props**: a set table with six chairs. Useful, but needs a limit for the depth and a check for circles.
+- **Groups**: a table with six chairs around it, placed as one but still six chairs to move. That is a room, not a piece.
 - **A house as a prop**, for a doll's house or a village of houses made by hand. The latter is `keep` in [sceneries](scenery.md#later).

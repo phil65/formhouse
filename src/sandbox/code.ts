@@ -52,7 +52,11 @@ export interface RunOptions {
   signal?: Signal
 }
 /** Code that was read once: each run begins anew and knows nothing of the others. */
-export type Code = (globals: Runtime.Globals, options?: RunOptions) => Promise<Run>
+export interface Code {
+  (globals: Runtime.Globals, options?: RunOptions): Promise<Run>
+  /** Which line of it an `Error().stack` of the run comes from: the innermost that isn't in what runs before it. */
+  lineIn(stack: string): number | undefined
+}
 
 /** Not `randomUUID`: a page that comes neither by https nor from localhost hasn't got that. */
 const randomName = () =>
@@ -86,29 +90,6 @@ const read = (source: string) => {
 
 /** The names a text takes from elsewhere; none when it can't be read. */
 export const globalsOf = (source: string): readonly string[] => read(source)?.globals ?? []
-
-/** The texts that calls of this function begin with, also those that no run gets to: `param('width', …)`. */
-export function firstTexts(source: string, name: string): string[] {
-  const texts: string[] = []
-  const open: unknown[] = [read(source)?.ast]
-  while (open.length) {
-    const node = open.pop()
-    if (typeof node !== 'object' || node === null) continue
-    const {
-      type,
-      callee,
-      arguments: given,
-    } = node as Partial<{
-      type: string
-      callee: { name?: string }
-      arguments: { value?: unknown }[]
-    }>
-    const first = type === 'CallExpression' && callee?.name === name && given?.[0]?.value
-    if (typeof first === 'string') texts.push(first)
-    open.push(...Object.values(node))
-  }
-  return texts
-}
 
 interface Node {
   type: string
@@ -170,7 +151,7 @@ export function codeOf(source: string, options: CodeOptions): Code {
     const name = /'(\w+)' has already/.exec(whole.error.message)?.[1] ?? 'RegExp'
     throw new CodeError(`${name} is there already: take another name.`, line, 'run')
   }
-  return async (globals, options = {}) => {
+  const code = async (globals: Runtime.Globals, options: RunOptions = {}): Promise<Run> => {
     const { timeout: milliseconds, signal } = options
     const run = runtime(globals, milliseconds)
     const result = await run.execute(whole.value, {
@@ -185,19 +166,33 @@ export function codeOf(source: string, options: CodeOptions): Code {
     }
     throw errorOf(result.error, around, result.error.kind === 'TimeoutExceeded' ? 'endless' : 'run', logs)
   }
+  return Object.assign(code, { lineIn: (stack: string) => lineIn(stack, around) })
+}
+
+interface Around {
+  /** Letters that stand before the code, on its first line. */
+  before: number
+  /** Its own lines. */
+  lines: number
+}
+
+/** The first line of a stack that is one of the code itself. */
+function lineIn(stack: string, { before, lines }: Around, otherwise?: number): number | undefined {
+  const own = [...stack.matchAll(/\n\s+at .*<program>:(\d+):(\d+)\)?$/gm)].find(
+    ([, line, column]) => Number(line) > 1 || Number(column) > before,
+  )
+  const line = Number(own?.[1] ?? otherwise)
+  return line <= lines ? line : undefined
 }
 
 /** With the line in the code itself, not in what stands before or after it. */
 function errorOf(
   { message, location }: { message: string; location?: { line: number; column: number } | undefined },
-  { before, lines }: { before: number; lines: number },
+  around: Around,
   kind: CodeError['kind'],
   logs?: string[],
 ): CodeError {
-  const own = [...message.matchAll(/\n\s+at .*<program>:(\d+):(\d+)\)?$/gm)].find(
-    ([, line, column]) => Number(line) > 1 || Number(column) > before,
-  )
-  const line = Number(own?.[1] ?? location?.line)
+  const line = lineIn(message, around, location?.line)
   const text = message.replace(/\n\s+at .*$/gm, '').replace(/^Error: /, '')
-  return new CodeError(text, line <= lines ? line : undefined, kind, logs, kind === 'read' ? location : undefined)
+  return new CodeError(text, line, kind, logs, kind === 'read' ? location : undefined)
 }

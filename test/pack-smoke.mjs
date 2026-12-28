@@ -35,7 +35,13 @@ try {
   run('bun', 'add', `./${filename}`)
   const entries = Object.keys(exports).map((entry) => entry.replace('.', name))
   const draws = (entry) => /\/(three|view)$/.test(entry)
-  const load = (some) => some.map((entry) => `assert.ok(Object.keys(await import('${entry}')).length, '${entry}')`)
+  // That one has only types.
+  const load = (some) =>
+    some.map((entry) =>
+      entry.endsWith('/piece')
+        ? `await import('${entry}')`
+        : `assert.ok(Object.keys(await import('${entry}')).length, '${entry}')`,
+    )
   const check = async (file, lines) => {
     await writeFile(join(folder, file), `import assert from 'node:assert/strict'\n${lines.join('\n')}\n`)
     run('node', file)

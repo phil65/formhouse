@@ -140,17 +140,30 @@ const recipe = test(
     v.steps.every((step) => typeof step === 'string') &&
     Array.isArray(v.controls) &&
     v.controls.every((control) => isRecord(control) && typeof control.name === 'string') &&
-    isRecord(v.values)
+    isRecord(v.values) &&
+    !file(v.file)
       ? isTooDeep(v)
         ? `at most ${DEEPEST_VALUE} lists in each other`
         : undefined
       : 'the programs of a designed piece',
 )
-const SETTINGS = ['number', 'string', 'boolean']
-const values = test({ type: 'object', additionalProperties: { anyOf: SETTINGS.map((one) => ({ type: one })) } }, (v) =>
-  isRecord(v) && Object.values(v).every((one) => SETTINGS.includes(typeof one))
+const seed = either(integer(0, Number.MAX_SAFE_INTEGER), text, 'a whole number from 0, or a text')
+const file = test({}, (v) =>
+  v === undefined ||
+  (isRecord(v) &&
+    !seed(v.seed) &&
+    typeof v.high === 'number' &&
+    (v.files === undefined || (isRecord(v.files) && Object.values(v.files).every((one) => typeof one === 'string'))))
     ? undefined
-    : 'numbers, texts, true or false by the names of controls, such as {"width": 0.9}',
+    : 'wrong',
+)
+const SETTINGS = ['number', 'string', 'boolean']
+const options = test(
+  { type: 'object', additionalProperties: { anyOf: SETTINGS.map((one) => ({ type: one })) } },
+  (v) =>
+    isRecord(v) && Object.values(v).every((one) => SETTINGS.includes(typeof one))
+      ? undefined
+      : 'numbers, texts, true or false by the names of its options, such as {"width": 0.9}',
 )
 /** Of a small object that has no shape of its own: all its fields, and which of them it needs. */
 const small = (fields: Record<string, Test>, required: string[], what: string): Test =>
@@ -297,7 +310,8 @@ export const SHAPES = {
     parts: optional(many('part')),
     recipe: optional(recipe),
     from: optional(text),
-    values: optional(values),
+    options: optional(options),
+    seed: optional(seed),
   },
   line: {
     id,

@@ -26,7 +26,7 @@ import { validateObject } from './validate.js'
 /** A piece of furniture without a place: everything that makes its looks. */
 export type Piece = Pick<
   HouseObject,
-  'type' | 'name' | 'size' | 'surface' | 'accent' | 'parts' | 'recipe' | 'from' | 'values' | 'lift' | 'turn'
+  'type' | 'name' | 'size' | 'surface' | 'accent' | 'parts' | 'recipe' | 'from' | 'options' | 'seed' | 'lift' | 'turn'
 > & {
   /** The drawn patterns and the photos it uses, which belong to a house: so they go along with it. */
   patterns?: Record<string, PhotoMaterial>
@@ -46,7 +46,8 @@ const LOOKS = [
   'parts',
   'recipe',
   'from',
-  'values',
+  'options',
+  'seed',
   'lift',
   'turn',
   'power',

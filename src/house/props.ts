@@ -5,28 +5,34 @@
 import type { Fault, Problem } from './problem.js'
 import type { Control, House, HouseObject, Part } from './schema.js'
 
-/** What is wrong with a prop, said behind the name of its file: "stopped: there is no part …". */
+/** What is wrong with a prop, said behind the name of its file: "stopped: part "leg", shape …". */
 export interface PropFault {
+  /** `warning`: the piece is as it should be, but its file has something in it that does nothing. */
+  severity: 'error' | 'warning'
   message: string
   /** In its file. */
   line?: number
-  /** The one of the house's `values` it is about. */
-  value?: string
+  /** The one of the house's `options` it is about. */
+  option?: string
 }
 
-/** What a prop is with some values. Without parts it has `faults`. */
+/** What a prop is with some options. Without parts it has errors. */
 export interface Prop {
   parts?: Part[]
-  /** What can be set, with the values of now. */
+  /** What can be set, with the values of now: from the options of its file. */
   controls: Control[]
   name?: string
   /** Its lower edge above the floor, where the house says nothing else. */
   lift?: number
+  /** The files of what it puts on itself, and of what those do; also those that nobody has read. */
+  puts?: string[]
   faults: PropFault[]
 }
 
-/** Finds what a thing of a house is, by its `from` and `values`; undefined when that is not known (yet). */
-export type FindProp = (object: Pick<HouseObject, 'from' | 'values'>) => Prop | undefined
+/** What decides how a prop is made: its seed, or else its id, and how high the room is on its floor. */
+export type NamedProp = Pick<HouseObject, 'from' | 'options' | 'seed' | 'floor'> & { id?: string }
+/** Finds what a thing of a house is; undefined when that is not known (yet). */
+export type FindProp = (object: NamedProp) => Prop | undefined
 
 declare const FILLED: unique symbol
 /**
@@ -45,6 +51,8 @@ export interface Props {
   /** Errors at the things whose prop has one; the rest of the house can be shown. */
   problems: Problem[]
   of: FindProp
+  /** The files that its props put on themselves (`puts` of each), which `filesOf` can't know. */
+  puts: string[]
 }
 
 /** The lists of parts that came out of files. A copy of one is none: in a file that was saved they would be found. */
@@ -65,16 +73,18 @@ export function filled(house: WrittenHouse, of: FindProp): FilledHouse {
   return (same ? house : { ...house, objects }) as House as FilledHouse
 }
 
-/** What is wrong with the props of a house, at the things that name them. */
+/** The errors in the props of a house, at the things that name them. What is only a warning is for who writes the file. */
 export const propFaults = (house: House, of: FindProp): Fault[] =>
   house.objects.flatMap((object) => {
-    const { id, from, values } = object
+    const { id, from, options } = object
     const faults = from === undefined ? [] : (of(object)?.faults ?? [])
-    return faults.map(({ message, line, value }) => ({
+    return errorsIn(faults).map(({ message, line, option }) => ({
       message: `object "${id}": the file "${from}"${line === undefined ? '' : `, line ${line},`} ${message}`,
-      ...(value === undefined ? { item: object, key: 'from' } : { item: values, key: value }),
+      ...(option === undefined ? { item: object, key: 'from' } : { item: options, key: option }),
     }))
   })
+
+export const errorsIn = (faults: PropFault[]): PropFault[] => faults.filter(({ severity }) => severity === 'error')
 
 export const namesProps = ({ objects }: House): boolean => objects.some(({ from }) => from !== undefined)
 

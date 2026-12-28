@@ -194,8 +194,8 @@ assert.deepEqual(fileProblems(house, files), ['material "plan": the file "plans/
 
 ### Pieces in files of their own
 
-A piece made of parts can be a file, too: a small program in JavaScript or TypeScript with the functions of the workshop,
-that many houses name in `from`, each with `values` of its own. `fillProps` runs it in a sandbox and gives the house with its parts.
+A piece made of parts can be a file, too: a small program in JavaScript or TypeScript with options and a
+function that gives back its parts. Many houses can name it in `from`, each with `options` of its own. `fillProps` runs it in a sandbox and gives the house with its parts.
 That one is for drawing, measuring and reading. The house you change, check and save keeps the names: handing the filled one to
 `applyOps`, a store or `packHouse` is a type error, and `checkHouse` takes the written one with `props`.
 
@@ -206,32 +206,36 @@ import { exampleHouse } from 'formhouse/example'
 
 const disk = {
   'stool.prop.ts': `
-const width: number = param('width', 0.4, { min: 0.3, max: 0.6 })
-piece({ name: 'Stool' })
-part('top', { shape: 'cylinder', size: [width, width, 0.04], at: [0, 0, 0.41], surface: 'wood' })
-part('leg', { shape: 'cylinder', size: [0.04, 0.04, 0.41], at: [0.1, 0.1, 0], mirror: 'xy', surface: 'wood' })`,
+import type { Dice, OptionsOf, Where } from 'formhouse/piece'
+export const options = { width: { type: 'number', minimum: 0.3, maximum: 0.6, default: 0.4 } } as const
+export default function stool(where: Where, dice: Dice, { width }: OptionsOf<typeof options>) {
+  const top = part('top', { shape: 'cylinder', size: [width, width, 0.04], at: [0, 0, 0.41], surface: 'wood' })
+  const leg = { shape: 'cylinder', size: [0.04, 0.04, 0.41], mirror: 'xy', surface: 'wood' } as const
+  return { name: 'Stool', parts: [top, part('leg', { ...leg, at: [0.1, 0.1, 0], rotate: dice.between('leg', 0, 90) })] }
+}`,
 }
 const read = (name) => disk[name]
 
 // `applyOps` for a house with props: it places them as large as they are.
-const stool = { id: 'stool', type: 'custom', from: 'stool.prop.ts', values: { width: 0.5 }, place: { next_to: 'table' } }
+const stool = { id: 'stool', type: 'custom', from: 'stool.prop.ts', options: { width: 0.5 }, place: { next_to: 'table' } }
 const { house } = await editWithProps(exampleHouse(), [{ op: 'add', to: 'objects', item: stool }], read)
 assert.equal(house.objects.at(-1).parts, undefined)
 
 const files = await readFiles(house, read)
-const { house: full, problems, of } = await fillProps(house, files)
+const { house: full, problems, of } = await fillProps(house, files, { read })
 assert.deepEqual(problems, [])
 assert.deepEqual(objectSize(full.objects.at(-1)), [0.5, 0.5, 0.45])
 // One that is missing or broken is an error at the thing that names it, and a plain box in the picture.
 assert.deepEqual(checkHouse(house, { files, props: of }), [])
 
 // Copies instead of names, for a house that goes to somebody else.
-const { house: whole } = await embedProps(house, files)
+const { house: whole } = await embedProps(house, files, { read })
 assert.equal(whole.objects.at(-1).recipe.values.width, 0.5)
 ```
 
-`checkProp(text)` runs one file by itself, for whoever edits it: its size, its sliders, and what is wrong at which line. `propText`
-makes such a file from a piece that is in a house. More in [docs/props.md](docs/props.md).
+Two stools of one file differ where `dice` decide something, each by its id or its `seed`. A piece can also `put` small things from
+other files on itself: that is what `read` is for here. `checkProp(text)` runs one file by itself, for whoever edits it: its size, its
+sliders, and what is wrong at which line. `propText` makes such a file from a piece that is in a house. More in [docs/props.md](docs/props.md).
 
 ### Files on a page
 
@@ -253,7 +257,7 @@ let before: Props | undefined
 const files = async (house: House) => {
   const found = await readFiles(house, read)
   // Only the props that are new are run.
-  const filled = await fillProps(house, found, { before })
+  const filled = await fillProps(house, found, { before, read })
   // Somebody has changed the house since.
   if (house !== store.house) return found
   before = filled

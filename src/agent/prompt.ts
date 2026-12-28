@@ -101,7 +101,7 @@ ${catalogText()}
 
 # Anything else: design it, type "custom" with parts
 ${pieceGuide(examples, firstRoom)}
-You get it back alone, from the front and from behind: correct proportions and gaps with set and the whole new \`parts\`.${furniture ? ` Then offer to keep it in ${furniture}: save_furniture, once they say yes.` : ''}${workshop ? ` To work on one piece for longer they have the ${workshop}, with a helper of its own. What is kept there can be added to any house, with its id as \`type\`.` : ''} A piece for the wall (a cuckoo clock): \`against\` and \`lift\`.${props ? `\n${PROPS} \`prop("armchair.prop.ts")\` in a program, or the id of one that is there, gives its controls and size: look there first.` : ''}
+You get it back alone, from the front and from behind: correct proportions and gaps with set and the whole new \`parts\`.${furniture ? ` Then offer to keep it in ${furniture}: save_furniture, once they say yes.` : ''}${workshop ? ` To work on one piece for longer they have the ${workshop}, with a helper of its own. What is kept there can be added to any house, with its id as \`type\`.` : ''} A piece for the wall (a cuckoo clock): \`against\` and \`lift\`.${props ? `\n${PROPS} \`prop("armchair.prop.ts")\` in a program, or the id of one that is there, gives its options (controls) and size: look there first.` : ''}
 
 # Surfaces
 ${surfaceGuide(materials)}

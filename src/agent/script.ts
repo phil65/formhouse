@@ -45,9 +45,8 @@ import type { HouseStore } from '../house/store.js'
 import { underlaySize } from '../house/underlay.js'
 import { MOST_WARNINGS, type Warning, WARNING_KINDS, warningLines } from '../house/problem.js'
 import { fileProblems } from '../house/files.js'
-import { filled, type FindProp, namesProps, type WrittenHouse } from '../house/props.js'
-import { propRunner, refuseBroken } from '../props/edit.js'
-import type { Named } from '../props/fill.js'
+import { filled, type FindProp, namesProps, type NamedProp, type WrittenHouse } from '../house/props.js'
+import { asking, propRunner, refuseBroken } from '../props/edit.js'
 import { bringOwn, isFileName, isPattern, ownOf, patternImage, svgOf } from '../house/pattern.js'
 import { surfaceFaults, validateHouse } from '../house/validate.js'
 import { type Bag, type Content, fail, ideasIn, imageOf, isBag, LABEL, NEXT, runProgram, type Tool } from './program.js'
@@ -389,15 +388,14 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
       }
       const before: WrittenHouse = store.house
       /** Things that name a prop nobody has run yet. */
-      const unknown: Named[] = []
-      const props: FindProp | undefined =
-        options.props && ((one) => ran?.(one) ?? (unknown.push({ from: one.from, values: one.values }), undefined))
+      const unknown: NamedProp[] = []
+      const props: FindProp | undefined = options.props && ((object) => asking(ran, unknown)(object))
       const runNamed = options.props && propRunner(before, options.props)
       // A file may be another one by now.
       const old = ran
       ran = runNamed && namesProps(before) ? await runNamed([], old) : undefined
       /** The house with what is in its props, to look at. `written` is the one that is changed. */
-      const whole = (house: WrittenHouse): House => (ran ? filled(house, ran) : house)
+      const whole = (house: WrittenHouse): House => (props && namesProps(house) ? filled(house, props) : house)
       const start = whole(before)
       let draft = start
       let written = before
@@ -431,7 +429,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
       }
       const apply = (ops: unknown) => {
         const result = applyOps(written, ops, (type) => furniture?.find(type), { fromFloor: true, props })
-        if (ran) refuseBroken(written, result, ran)
+        if (props) refuseBroken(written, result, props)
         return result
       }
       const edit = (ops: unknown): string[] =>
@@ -601,11 +599,14 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           prop: Host.fn(([ref]) =>
             guard(() => {
               const there = find(draft, String(ref))
-              const { from, values } = there ? (there.item as Partial<HouseObject>) : { from: String(ref) }
+              const { from, ...how }: NamedProp = there ? (there.item as HouseObject) : { from: String(ref) }
               if (from === undefined || (there && there.kind !== 'object'))
                 throw new Error(`"${String(ref)}" is in the house, but not from a file: house.get(id) has what it is`)
-              const found = props({ from, values })
-              if (!found?.parts) throw new Error(`the file "${from}" ${found?.faults[0]?.message ?? 'was never read'}`)
+              const found = props({ from, ...how })
+              if (!found?.parts)
+                throw new Error(
+                  `the file "${from}" ${found?.faults.find(({ severity }) => severity === 'error')?.message ?? 'was never read'}`,
+                )
               const { parts, controls, name, lift } = found
               const settable = controls.map(({ initial: _, whole: __, step: ___, ...control }) => control)
               return { name, size: partsSize(parts).map(round), lift, controls: settable }
@@ -830,13 +831,13 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           } catch (error) {
             if (!unknown.length) throw error
           }
-          ran = await runNamed!(unknown.splice(0), ran ?? old)
+          ran = await runNamed!(unknown.splice(0), ran ?? old, written.floors)
           change(before)
           for (const list of [changed, patterned, hints]) list.clear()
           for (const list of [pictures, tries, films]) list.length = 0
           shown = undefined
         }
-        throw new Error('Nothing was changed: the program names other props, or other values, each time it runs.')
+        throw new Error('Nothing was changed: the program names other props, or other options, each time it runs.')
       })()
       if (!active()) throw new Error('Nothing was done: the person has opened another house. Stop here.')
       if (store.house !== before)

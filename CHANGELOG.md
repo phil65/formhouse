@@ -17,6 +17,19 @@ All notable changes to **formhouse** are documented in this file.
   `move()` and `underlay()` return theirs as before.
 - `skills()` gives these guides as data, in the form of Agent Skills (`name`, `description`, `body`), for hosts that hand
   them to their agent.
+- **Pieces in files have a new form** (`docs/props.md`): `export const options` as in styles, and
+  `export default function (where, dice, set)` that gives back `{ name?, lift?, parts }`. `part()` checks a shape at once, and what is
+  made but not given back is a warning with its line. `dice` makes two chairs of one file differ a little. The files of before, with
+  `param()`, no longer run: the error says what to write. Recipes with steps in a house and the workshop go on as they were.
+- **In a house `values` beside `from` is called `options`**, and `seed` is new: a number or a text; without one it is the id.
+- **`put()`**: small things on a piece from other files, up to three on each other. `fillProps` and `checkProp` take `read` for those files,
+  and `puts` names them.
+- `propOptions(text)` reads the options of a piece as a JSON Schema without making it. `checkProp` takes `options`, `seed` and `high`.
+- `formhouse/piece` has the types for such a file, and tells an editor what `part` and `put` are.
+- A copy of such a piece keeps its text, options and seed (`recipe.file`), so its sliders go on working. `propText` gives back
+  `{ text, options, seed, files }`; a piece whose programs can't be a file becomes one with its parts as they are, and `fixed` says why.
+- In what `fillProps` and `checkProp` find, `value` is now `option`, and every fault has a `severity`.
+- A wrong option of a scenery is told as `the style "coast" takes … for shutters, got …`.
 
 ## [0.10.0] - 2026-12-28
 

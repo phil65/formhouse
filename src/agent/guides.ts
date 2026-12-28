@@ -232,7 +232,7 @@ const literal = (value: unknown) => JSON.stringify(value).replace(/"(\w+)":/g, '
 
 /** Of a piece in a file of its own. */
 export const PROPS =
-  'A piece from a file of its own: add("custom", {from: "armchair.prop.ts", values: {width: 0.9}, room: "living"}), its name as it would be written in the house file. `values` are those of its controls that differ from the file, set as a whole. It has no `parts` and no `surface` here: its looks change by `values`.'
+  'A piece from a file of its own: add("custom", {from: "armchair.prop.ts", options: {width: 0.9}, room: "living"}), its name as it would be written in the house file. `options`: those that differ from the file, set as a whole; its looks change by them, it has no `parts` and no `surface` here. Two of one file may differ in small things: with the same `seed` (2) they are alike.'
 
 /** How things are made of parts, with one that is worth copying. */
 export const pieceGuide = (examples: Examples, room: string): string => `${PARTS_GUIDE}

@@ -1,82 +1,216 @@
 /** The way back: a piece that is in a house, as the text of a file. */
-import type { HouseObject, Part } from '../house/schema.js'
+import type { Control, HouseObject, Part, Recipe } from '../house/schema.js'
 import { named } from '../house/workshop.js'
-import { runProps } from './fill.js'
+import { isMultiple, MOST_OPTIONS, type OptionValues } from '../sandbox/options.js'
+import { heightsOf, runProps } from './fill.js'
 
 export type PropText =
-  /** `values`: how it is set in the house, where that differs from the file's own. */
-  { text: string; values: NonNullable<HouseObject['values']>; problem?: never } | { problem: string; text?: never }
-
-/** What only the workshop has: when a piece is built again they do nothing there, either. */
-const WORKSHOP = ['setParam', 'look', 'show']
+  | {
+      text: string
+      /** How it is set in the house, where that differs from the file's own. */
+      options: OptionValues
+      /** Of a copy of a file: with it the piece is the same again. */
+      seed?: number | string
+      /** Of a copy, too: the files it puts on itself, by the names it has for them. */
+      files?: Record<string, string>
+      /** Why the file has only the parts as they are now, and no options. Not there when the piece had none either. */
+      fixed?: string
+      problem?: never
+    }
+  | { problem: string; text?: never }
 
 /**
- * The file of a piece, with its sliders when it has programs; `{ op: 'set', id, item: { from, values } }` then names it in
- * the house. `problem`: why it can't be one.
+ * The file of a piece, with options for its sliders when it has programs; `{ op: 'set', id, item: { from, options, seed } }`
+ * then names it in the house. `problem`: why it can't be one.
  */
 export async function propText(object: Pick<HouseObject, 'type' | 'name' | 'parts' | 'recipe'>): Promise<PropText> {
   const { type, name, parts, recipe } = object
   if (type !== 'custom' || !parts?.length) return { problem: 'only a piece made of parts can be a file' }
-  if (recipe?.base?.length) return { problem: 'its programs only change a piece that was there before them' }
-  const text = recipe ? await programsOf(recipe.steps) : partCalls(name, parts)
-  const run = async (values: HouseObject['values']) => {
-    const thing = { from: 'prop', values }
-    return (await runProps([thing], { prop: text }))(thing)!
+  let fixed: string | undefined
+  if (recipe?.steps.length) {
+    const made = await fromRecipe(recipe)
+    if (typeof made === 'string') fixed = made
+    else {
+      const wrong = await differs(made, parts, recipe)
+      if (!wrong) return made
+      fixed = wrong
+    }
   }
-  // As in the workshop: what doesn't fit any more counts as what fits best, and what is gone not at all.
-  const set = await run(recipe?.values)
-  const { controls } = await run({})
-  const values = Object.fromEntries(
-    set.controls
-      .filter(({ name, value }) => {
-        const own = controls.find((one) => one.name === name)
-        return Object.hasOwn(recipe?.values ?? {}, name) && own?.value !== value
-      })
-      .map(({ name, value }) => [name, value]),
-  )
-  const made = await run(values)
-  if (!made.parts) return { problem: `as a file it ${made.faults[0]!.message}` }
-  if (!isSame(made.parts, named(parts))) return { problem: 'its programs make something else than its parts by now' }
-  return { text, values }
+  const text = asTheyAre(name, parts)
+  const wrong = await differs({ text, options: {} }, parts)
+  return wrong ? { problem: wrong } : { text, options: {}, ...(fixed !== undefined && { fixed }) }
 }
 
+/** Whether the file makes something else than these parts. */
+async function differs(made: PropText, parts: Part[], recipe?: Recipe): Promise<string | undefined> {
+  const { text = '', options, seed, files } = made as Exclude<PropText, { problem: string }>
+  const thing = { from: '', options, seed }
+  const heights = recipe?.file ? () => recipe.file!.high : heightsOf([])
+  const prop = (await runProps([thing], { ...files, '': text }, { heights }))(thing)!
+  const wrong = prop.faults.find(({ severity }) => severity === 'error')
+  if (wrong) return `as a file it ${wrong.message}`
+  return isSame(prop.parts!, named(parts)) ? undefined : 'its programs make something else than its parts by now'
+}
+
+/** With what the file has instead of the functions of the workshop; or why that can't be. */
+async function fromRecipe(recipe: Recipe): Promise<Exclude<PropText, { problem: string }> | string> {
+  const { steps, values, file } = recipe
+  // What doesn't fit any more counts as what fits best, and what is gone not at all.
+  const { rebuild } = await import('../agent/carpentry.js')
+  const now = (await rebuild(recipe, undefined)).draft.controls
+  const first = (await rebuild({ ...recipe, values: {} }, undefined)).draft.controls
+  const own = (control: Control) => first.find(({ name }) => name === control.name)?.value ?? control.value
+  const set = now.filter((control) => Object.hasOwn(values, control.name) && control.value !== own(control))
+  if (file) {
+    if (steps.length > 1) return 'it was changed since it was copied from its file'
+    const { seed, files } = file
+    const options = Object.fromEntries(set.map(({ name, value }) => [name, value]))
+    return { text: steps[0]!, options, seed, ...(files && { files }) }
+  }
+  const { globalsOf } = await import('../sandbox/code.js')
+  const used = steps.map(globalsOf)
+  const missing = ONLY_THERE.find((name) => used.flat().includes(name))
+  if (missing) return `its programs use ${missing}(), which only the workshop has`
+  const all = [...now, ...first.filter(({ name }) => !now.some((one) => one.name === name))].slice(0, MOST_OPTIONS)
+  const names = optionNames(all.map(({ name }) => name))
+  return {
+    text: fileOf(
+      recipe,
+      all.map((control) => ({ name: names.get(control.name)!, control, own: own(control) })),
+      names,
+      used,
+    ),
+    options: Object.fromEntries(set.flatMap(({ name, value }) => (names.has(name) ? [[names.get(name)!, value]] : []))),
+  }
+}
+
+const ONLY_THERE = ['mine', 'box']
+/** The others, as they are in a file. `made` has the parts by their names. */
+const WORDS: Record<string, string> = {
+  param: 'param: (name: string, value: any) => set[names[name.trim()] ?? name.trim()] ?? value,',
+  part: `part: (name: string, fields: any) => {
+      const all = Object.entries({ ...made.get(name), ...fields }).filter(([, value]) => value !== null && value !== undefined)
+      made.set(name, Object.fromEntries(all))
+      return name
+    },`,
+  parts: 'parts: () => [...made].map(([name, fields]) => ({ ...fields, name })),',
+  piece: 'piece: (fields: any) => void Object.assign(about, fields, fields.lift === null && { lift: undefined }),',
+  clear: 'clear: () => made.clear(),',
+  remove: 'remove: (names: any) => pick(names).forEach((name) => made.delete(name)),',
+  move: `move: (names: any, by: number[]) => {
+      for (const name of pick(names)) {
+        const { at = [0, 0, 0], ...fields } = made.get(name)
+        made.set(name, { ...fields, at: at.map((n: number, i: number) => n + by[i]!) })
+      }
+    },`,
+  problems: 'problems: () => [],',
+  setParam: 'setParam: () => undefined,',
+  look: 'look: () => undefined,',
+  show: 'show: () => undefined,',
+}
+const PICK = `  const pick = (names: any): string[] =>
+    [names].flat().flatMap((one) => {
+      const text = String(one?.name ?? one)
+      return [...made.keys()].filter((name) => (text.endsWith('*') ? name.startsWith(text.slice(0, -1)) : name === text))
+    })
+`
 const TYPES = /^[ \t]*import\s+(?:type\s|\{\s*type\s)[^'";]*(['"])[^'"\n]*\1[ \t]*;?[ \t]*\n?/gm
 
 /**
- * One program after the other, each with names of its own. Nothing is cut out of them: what only the workshop does is a
- * function that does nothing, so that they mean the same with every value.
+ * One program after the other, each with names of its own. Nothing is changed in them: they get functions that do in the
+ * file what those of the workshop do there.
  */
-async function programsOf(steps: string[]): Promise<string> {
-  const { globalsOf } = await import('../sandbox/code.js')
-  const own = steps.map((step) => step.trim()).filter(Boolean)
-  const used = new Set(own.flatMap(globalsOf))
-  const idle = WORKSHOP.filter((name) => used.has(name)).map(
-    (name) => `const ${name} = (..._: unknown[]) => undefined\n`,
-  )
-  const before = idle.length ? `// Only the workshop does something here.\n${idle.join('')}\n` : ''
-  if (own.length < 2) return `${before}${own[0] ?? ''}\n`
+function fileOf(
+  { base, steps }: Recipe,
+  all: { name: string; control: Control; own: Control['value'] }[],
+  names: Map<string, string>,
+  used: (readonly string[])[],
+): string {
   // In a function there can be no import.
-  const types = new Set(own.flatMap((step) => step.match(TYPES) ?? []).map((line) => `${line.trim()}\n`))
-  const programs = own
-    .map((step) => step.replace(TYPES, ''))
-    .map((step) => (/\bawait\b/.test(step) ? `await (async () => {\n${step}\n})()\n` : `;(() => {\n${step}\n})()\n`))
-  return [...types, ...(types.size ? ['\n'] : []), before, programs.join('\n')].join('')
-}
-
-function partCalls(name: string | undefined, parts: Part[]): string {
-  const calls = named(parts).map(({ name, ...fields }) => {
-    const written = Object.entries(fields).map(([key, value]) => `${key}: ${JSON.stringify(value)}`)
-    return `part(${JSON.stringify(name)}, { ${written.join(', ')} })`
+  const types = new Set(steps.flatMap((step) => step.match(TYPES) ?? []).map((line) => `${line.trim()}\n`))
+  const words = Object.keys(WORDS).filter((name) => used.flat().includes(name))
+  const renamed = [...names].filter(([name, option]) => name !== option)
+  const programs = steps.map((step, i) => {
+    const text = step.replace(TYPES, '').trim()
+    const own = words.filter((name) => used[i]!.includes(name)).join(', ')
+    return /\bawait\b/.test(text)
+      ? `  await (async ({ ${own} }) => {\n${text}\n  })(workshop)\n`
+      : `  ;(({ ${own} }) => {\n${text}\n  })(workshop)\n`
   })
-  return `${[...(name ? [`piece({ name: ${JSON.stringify(name)} })`] : []), ...calls].join('\n')}\n`
+  const before = named(base ?? []).map(({ name, ...fields }) => `[${JSON.stringify(name)}, ${literal(fields)}]`)
+  const isLater = programs.some((text) => text.startsWith('  await'))
+  return [
+    ...types,
+    all.length ? `export const options = {\n` : '',
+    ...all.map((one) => `  ${one.name}: ${literal(optionOf(one))},\n`),
+    all.length ? `} as const\n\n` : '',
+    `export default ${isLater ? 'async ' : ''}function (_where: unknown, _dice: unknown, set: Record<string, any>) {\n`,
+    `  const about: { name?: string; lift?: number } = {}\n`,
+    `  const made = new Map<string, any>(${before.length ? `[\n    ${before.join(',\n    ')},\n  ]` : ''})\n`,
+    words.includes('param') ? `  const names: Record<string, string> = ${literal(Object.fromEntries(renamed))}\n` : '',
+    words.some((name) => name === 'remove' || name === 'move') ? PICK : '',
+    `  // What the programs below had in the workshop.\n`,
+    `  const workshop = {\n${words.map((name) => `    ${WORDS[name]}\n`).join('')}  }\n`,
+    ...programs,
+    `  return { ...about, parts: [...made].map(([name, fields]) => part(name, fields)) }\n}\n`,
+  ].join('')
 }
 
-/** Up to a thousandth of a millimetre: in a file sines are cut off after some digits. */
+function optionOf({ name, control, own }: { name: string; control: Control; own: Control['value'] }) {
+  const { kind, min = 0, max = 1, step, whole, options = [] } = control
+  const title = control.name === name ? {} : { title: control.name }
+  if (kind === 'switch') return { type: 'boolean', default: own, ...title }
+  if (kind === 'color') return { type: 'string', format: 'color', default: own, ...title }
+  if (kind === 'choice') return { type: 'string', enum: [...new Set(options)], default: own, ...title }
+  const even =
+    step !== undefined && [min, max, own as number, control.value as number].every((n) => isMultiple(n, step))
+  return {
+    type: whole ? 'integer' : 'number',
+    minimum: min,
+    maximum: max,
+    ...(even && { multipleOf: step }),
+    default: own,
+    ...title,
+  }
+}
+
+/** "cushion color" is `cushionColor`: a name one can write behind `set.`. */
+function optionNames(names: string[]): Map<string, string> {
+  const out = new Map<string, string>()
+  for (const name of names) {
+    const [first = '', ...rest] = name
+      .normalize('NFD')
+      .split(/[^a-z\d]+/i)
+      .filter(Boolean)
+    const word = [first, ...rest.map((one) => one[0]!.toUpperCase() + one.slice(1))].join('').slice(0, 36)
+    const own = /^[a-z]\w*$/i.test(name) && name.length <= 40 ? name : /^[a-z]/i.test(word) ? word : `option${word}`
+    let free = own
+    for (let i = 2; [...out.values()].includes(free); i++) free = `${own}${i}`
+    out.set(name, free)
+  }
+  return out
+}
+
+/** As one writes it: names without quotes. */
+const literal = (fields: object) => {
+  const written = Object.entries(fields).map(
+    ([key, value]) => `${/^[a-z_]\w*$/i.test(key) ? key : JSON.stringify(key)}: ${JSON.stringify(value)}`,
+  )
+  return written.length ? `{ ${written.join(', ')} }` : '{}'
+}
+
+function asTheyAre(name: string | undefined, parts: Part[]): string {
+  const calls = named(parts).map(({ name, ...fields }) => `      part(${JSON.stringify(name)}, ${literal(fields)}),\n`)
+  const own = name ? `    name: ${JSON.stringify(name)},\n` : ''
+  return `export default function () {\n  return {\n${own}    parts: [\n${calls.join('')}    ],\n  }\n}\n`
+}
+
+/** To a tenth of a millimetre: so exact a file is. */
 function isSame(a: Part[], b: Part[]): boolean {
   const plain = (parts: Part[]) =>
     JSON.stringify(
       parts.map((part) => Object.entries(part).sort(([x], [y]) => (x < y ? -1 : 1))),
-      (_, value: unknown) => (typeof value === 'number' ? Math.round(value * 1e6) / 1e6 + 0 : value),
+      (_, value: unknown) => (typeof value === 'number' ? Math.round(value * 1e4) / 1e4 + 0 : value),
     )
   return plain(a) === plain(b)
 }

@@ -7,7 +7,9 @@ import type { Furniture } from '../house/furniture.js'
 import { readObject } from '../house/keep.js'
 import type { Control, HouseObject, Part, Recipe } from '../house/schema.js'
 import { validateObject } from '../house/validate.js'
+import { errorsIn } from '../house/props.js'
 import { bench, designProblems, forBench, named, PIECE } from '../house/workshop.js'
+import { runProps } from '../props/fill.js'
 import { type Bag, fail, isBag, ProgramError, runProgram, TIMEOUT } from './program.js'
 
 export type Angle = 'angle' | 'front' | 'back' | 'left' | 'right' | 'above'
@@ -351,7 +353,7 @@ const ALL = 2 * TIMEOUT
  * `endless`: it took too long, and those after it didn't run any more. `until`: when it has to be done.
  */
 export async function rebuild(
-  recipe: Pick<Recipe, 'base' | 'steps' | 'values'>,
+  recipe: Pick<Recipe, 'base' | 'steps' | 'values' | 'file'>,
   furniture: Own,
   until = Date.now() + ALL,
 ) {
@@ -360,6 +362,10 @@ export async function rebuild(
   for (const [i, code] of recipe.steps.entries()) {
     const timeout = until - Date.now()
     if (timeout <= 0) return { draft, stopped: [...stopped, i], endless: true }
+    if (!i && recipe.file) {
+      if (!(await runFile(draft, code, recipe.file, timeout))) stopped.push(i)
+      continue
+    }
     try {
       await runStep(draft, code, furniture, { again: true, timeout })
     } catch (error) {
@@ -368,6 +374,26 @@ export async function rebuild(
     }
   }
   return { draft, stopped, endless: false }
+}
+
+/** The first step of a copied piece is the text of its file. A value that its options don't take (any more) is left out. */
+async function runFile(
+  draft: Draft,
+  text: string,
+  { seed, high, files }: NonNullable<Recipe['file']>,
+  timeout: number,
+): Promise<boolean> {
+  const run = async (options: Recipe['values']) => {
+    const piece = { from: '', options, seed }
+    return (await runProps([piece], { ...files, '': text }, { timeout, heights: () => high }))(piece)!
+  }
+  let prop = await run(draft.values)
+  const wrong = new Set(prop.faults.map(({ option }) => option))
+  if (Object.keys(draft.values).some((name) => wrong.has(name)))
+    prop = await run(Object.fromEntries(Object.entries(draft.values).filter(([name]) => !wrong.has(name))))
+  const { parts = [], controls, name, lift, faults } = prop
+  Object.assign(draft, { parts: named(parts), controls, ...(name && { name }), ...(lift !== undefined && { lift }) })
+  return !errorsIn(faults).length
 }
 
 /** A size that was set for these parts, for others. */

@@ -171,9 +171,19 @@ export {
 export { type Fit, fitUnderlay, underlaySize } from './house/underlay.js'
 
 // Pieces in files of their own
-export type { FilledHouse, FindProp, Prop, PropFault, Props, WrittenHouse } from './house/props.js'
-export { checkProp, embedProps, fillProps, type PropCheck, type PropsOptions } from './props/fill.js'
-export { editWithProps, type PropEditOptions, type ReadProp } from './props/edit.js'
+export type { FilledHouse, FindProp, NamedProp, Prop, PropFault, Props, WrittenHouse } from './house/props.js'
+export {
+  checkProp,
+  embedProps,
+  fillProps,
+  type PropCheck,
+  type PropCheckOptions,
+  propOptions,
+  type PropsOptions,
+  type ReadProp,
+} from './props/fill.js'
+export { editWithProps, type PropEditOptions } from './props/edit.js'
+export type { Option, Options, OptionsOf, OptionsSchema, OptionValues } from './sandbox/options.js'
 export { type PropText, propText } from './props/text.js'
 
 // Pieces of one's own, as parts

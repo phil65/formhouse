@@ -3,11 +3,13 @@
  * host. What runs them is only loaded when there is one to run.
  */
 import { partsSize } from '../house/catalog.js'
-import { type Files, textIn } from '../house/files.js'
+import { type FileContent, type Files, textIn } from '../house/files.js'
 import { problemsIn } from '../house/problem.js'
 import {
+  errorsIn,
   filled,
   type FindProp,
+  type NamedProp,
   type Prop,
   propFaults,
   type PropFault,
@@ -15,76 +17,225 @@ import {
   refuseFilled,
   type WrittenHouse,
 } from '../house/props.js'
-import type { HouseObject, P3 } from '../house/schema.js'
-import { designProblems } from '../house/workshop.js'
+import type { Floor, HouseObject, P3, Part } from '../house/schema.js'
+import { designProblems, named } from '../house/workshop.js'
 import type { Signal } from '../sandbox/code.js'
+import { chance } from '../sandbox/dice.js'
+import { optionFaults, type OptionsSchema, schemaOf, valuesOf } from '../sandbox/options.js'
+import { onto } from './onto.js'
 import type { PropProgram } from './program.js'
 
 /** Milliseconds for all props of a house, however many there are; one run may take 3000. */
 export const ALL = 15_000
+/** More than any piece of furniture has, with all that is on it. */
+const MOST_PARTS = 2000
+/** Things on a piece, and on those. */
+const MOST_PUTS = 100
+/** A tray on a table, a cup on the tray, a spoon on the cup. */
+const DEEPEST = 3
+/** Metres, where nobody knows the floor. */
+const USUAL_HIGH = 2.5
+
+/** Reads the file of a prop by the name the house has for it. */
+export type ReadProp = (name: string) => FileContent | Promise<FileContent>
 
 export interface PropsOptions {
   /** Milliseconds for all of them; default 15000. Those there is no time for have an error that says so. */
   timeout?: number
   /** An `AbortSignal`: rejects when it says so. */
   signal?: Signal
-  /** What came out the last time: only files and values that are new are run. */
+  /** What came out the last time: only files, options and seeds that are new are run. */
   before?: Pick<Props, 'of'>
+  /**
+   * Reads the files that props put on themselves: nobody knows them before a run. Without it `puts` says which ones there
+   * are; those that are not in `files` are an error until they are.
+   */
+  read?: ReadProp
 }
 
-export type Named = Pick<HouseObject, 'from' | 'values'>
+/** How high the room on such a floor is. */
+export type Heights = (floor: string | undefined) => number
+export const heightsOf =
+  (floors: readonly Floor[] | undefined): Heights =>
+  (floor) =>
+    floors?.find(({ id }) => id === floor)?.height ?? USUAL_HIGH
 
-/** The same for the same file and values, in whatever order they are. */
-const keyOf = ({ from, values }: Named) =>
-  JSON.stringify([from, Object.entries(values ?? {}).sort(([a], [b]) => (a < b ? -1 : 1))])
-
-/** What came out, by `keyOf`, with the text it came out of. */
-type Made = Map<string, { text: string | undefined; prop: Prop }>
+interface Asked {
+  from: string
+  options: NonNullable<HouseObject['options']>
+  seed: number | string
+  high: number
+}
+interface Entry {
+  prop: Prop
+  /** Of the files it came out of, by their names. */
+  texts: Map<string, string | undefined>
+  /** Things on it, and on those. */
+  count: number
+  /** Another seed gives another piece. */
+  rolled?: true
+  /** There was no time for all of it: the next time there may be. */
+  late?: true
+  /** It is so only on what it stands on: nothing may stand on itself. */
+  only?: true
+}
+type Made = Map<string, Entry>
 const known = new WeakMap<FindProp, Made>()
 
-/** Runs what these things name, each pair of a file and values once. */
-export async function runProps(things: Named[], files: Files, options: PropsOptions = {}): Promise<FindProp> {
-  const { timeout = ALL, signal, before } = options
+/** The same for the same file and options, in whatever order those are. */
+const keyOf = ({ from, options, high }: Asked) =>
+  JSON.stringify([from, high, Object.entries(options).sort(([a], [b]) => (a < b ? -1 : 1))])
+/** Those without dice are the same with every seed. */
+const findIn = (made: Made | undefined, asked: Asked) =>
+  made?.get(keyOf(asked)) ?? made?.get(`${keyOf(asked)} ${asked.seed}`)
+const keep = (made: Made, asked: Asked, entry: Entry) =>
+  void made.set(entry.rolled ? `${keyOf(asked)} ${asked.seed}` : keyOf(asked), entry)
+
+const failed = (message: string, more: Omit<PropFault, 'severity' | 'message'> = {}): PropFault => ({
+  severity: 'error',
+  message,
+  ...more,
+})
+const behind = (file: string, { line, message }: PropFault) =>
+  `the file "${file}"${line === undefined ? '' : `, line ${line},`} ${message}`
+
+/** Runs what these things name, each file once for the same options, and for each seed when it has dice. */
+export async function runProps(
+  things: readonly NamedProp[],
+  files: Files,
+  { timeout = ALL, signal, before, read, heights = heightsOf([]) }: PropsOptions & { heights?: Heights } = {},
+): Promise<FindProp> {
   const end = performance.now() + timeout
   const old = before && known.get(before.of)
   const made: Made = new Map()
-  const programs = new Map<string, PropProgram | PropFault>()
-  for (const thing of things) {
-    const key = keyOf(thing)
-    if (thing.from === undefined || made.has(key)) continue
-    const { text, problem } = textIn(files, thing.from)
-    const same = old?.get(key)
-    if (same && text !== undefined && same.text === text) made.set(key, same)
-    else if (text === undefined) made.set(key, { text, prop: { controls: [], faults: [{ message: problem }] } })
-    else made.set(key, await run(text, thing.values))
+  const programs = new Map<string, PropProgram | PropFault[]>()
+  const texts = new Map<string, ReturnType<typeof textIn>>()
+  const asked = ({ from = '', options, seed, id = '', floor }: NamedProp): Asked => {
+    return { from, options: options ?? {}, seed: seed ?? id, high: heights(floor) }
   }
 
-  async function run(text: string, values: Named['values']) {
+  async function textOf(name: string) {
+    let text = texts.get(name)
+    if (!text) {
+      const own = Object.hasOwn(files, name) || !read ? files : { [name]: await contentOf(read, name) }
+      texts.set(name, (text = textIn(own, name)))
+    }
+    return text
+  }
+  async function isSame({ texts, late }: Entry) {
+    if (late) return false
+    for (const [name, text] of texts) if ((await textOf(name)).text !== text) return false
+    return true
+  }
+  async function make(one: Asked, below: readonly string[] = []): Promise<Entry> {
+    const before = findIn(made, one) ?? findIn(old, one)
+    const entry = before && (await isSame(before)) ? before : await run(one, below)
+    if (!entry.only || !below.length) keep(made, one, entry)
+    return entry
+  }
+
+  async function run({ from, options, seed, high }: Asked, below: readonly string[]): Promise<Entry> {
     signal?.throwIfAborted()
-    const { NoTime, ONE, programOf } = await import('./program.js')
-    const late = `had no time left: all props of a house may take ${(options.timeout ?? ALL) / 1000} s`
-    // Nobody keeps this: the next time there may be enough.
-    const without = { text: undefined, prop: { controls: [], faults: [{ message: late }] } }
-    const program = programs.get(text) ?? (performance.now() < end ? programOf(text) : undefined)
-    if (!program) return without
-    programs.set(text, program)
-    if (typeof program !== 'function') return { text, prop: { controls: [], faults: [program] } }
-    const left = Math.min(ONE, end - performance.now())
-    if (left <= 0) return without
+    const { controlsOf, NoTime, ONE, programOf } = await import('./program.js')
+    const { text, problem } = await textOf(from)
+    const entry = (prop: Partial<Prop>, more: Partial<Entry> = {}): Entry => ({
+      prop: { controls: [], faults: [], ...prop },
+      texts: new Map([[from, text]]),
+      count: 0,
+      ...more,
+    })
+    if (text === undefined) return entry({ faults: [failed(problem)] })
+    const limits = () => {
+      const left = Math.min(ONE, end - performance.now())
+      if (left <= 0) throw new NoTime()
+      return { timeout: left, signal }
+    }
+    let rolled = false
     try {
-      const prop = await program(values ?? {}, { timeout: left, signal })
-      // With other values it would take as long.
-      if (prop.endless) programs.set(text, prop.faults[0]!)
-      return { text, prop }
+      const program = programs.get(text) ?? (await programOf(text, limits()))
+      programs.set(text, program)
+      if (Array.isArray(program)) return entry({ faults: program })
+      const wrong = optionFaults(program.options, options)
+      const fine = Object.fromEntries(
+        Object.entries(options).filter(([name]) => !wrong.some(({ key }) => key === name)),
+      )
+      const controls = controlsOf(program.options, fine)
+      if (wrong.length)
+        return entry({ controls, faults: wrong.map(({ key, message }) => failed(message, { option: key })) })
+      const roll = (name: string) => ((rolled = true), chance(seed, name))
+      const { endless, puts, ...own } = await program.run({ high }, roll, valuesOf(program.options, fine), limits())
+      if (endless) programs.set(text, own.faults)
+      const whole = entry({ ...own, controls }, rolled ? { rolled } : {})
+      if (own.faults.some(({ severity }) => severity === 'error')) delete whole.prop.parts
+      else await fit(whole, puts, seed, [...below, from], high)
+      return whole
     } catch (error) {
-      if (error instanceof NoTime) return without
-      throw error
+      if (!(error instanceof NoTime)) throw error
+      return entry(
+        { faults: [failed(`had no time left: all props of a house may take ${timeout / 1000} s`)] },
+        { late: true },
+      )
     }
   }
 
-  const of: FindProp = (object) => made.get(keyOf(object))?.prop
+  /** Puts the other pieces on it. One that fails is left out, and that is told; the rest is there. */
+  async function fit(
+    entry: Entry,
+    puts: Awaited<ReturnType<PropProgram['run']>>['puts'],
+    seed: Asked['seed'],
+    chain: string[],
+    high: number,
+  ) {
+    const { prop, texts } = entry
+    const names = new Set<string>()
+    for (const { id, from, line, at, turn, options = {}, seed: own = `${seed}/${id}` } of puts) {
+      const say = (message: string) => prop.faults.push(failed(`put "${id}": ${message}`, { line }))
+      names.add(from)
+      if (chain.includes(from) || chain.length > DEEPEST) {
+        entry.only = true
+        say(
+          chain.includes(from)
+            ? `the file "${from}" would stand on itself`
+            : `at most ${DEEPEST} pieces can stand on each other`,
+        )
+        continue
+      }
+      const child = await make({ from, options, seed: own, high }, chain)
+      entry.count += 1 + child.count
+      if (child.late) entry.late = true
+      if (child.only) entry.only = true
+      if (child.rolled) entry.rolled = true
+      for (const [name, text] of child.texts) texts.set(name, text)
+      for (const name of child.prop.puts ?? []) names.add(name)
+      for (const fault of errorsIn(child.prop.faults)) say(behind(from, fault))
+      if (entry.count > MOST_PUTS) {
+        say(`at most ${MOST_PUTS} things can stand on a piece, with those on them`)
+        break
+      }
+      ;(prop.parts as Part[]).push(...onto(child.prop.parts ?? [], { id, at, turn }))
+    }
+    if (names.size) {
+      prop.puts = [...names]
+      prop.parts = named(prop.parts!)
+    }
+    const count = prop.parts!.length
+    if (count > MOST_PARTS) prop.faults.push(failed(`makes ${count} parts, at most ${MOST_PARTS}`))
+    // All that was to be on it failed, and there was nothing else.
+    if (!count || count > MOST_PARTS) delete prop.parts
+  }
+
+  for (const thing of things) if (thing.from !== undefined) await make(asked(thing))
+  const of: FindProp = (object) => (object.from === undefined ? undefined : findIn(made, asked(object))?.prop)
   known.set(of, made)
   return of
+}
+
+async function contentOf(read: ReadProp, name: string): Promise<FileContent> {
+  try {
+    return await read(name)
+  } catch (error) {
+    return error instanceof Error ? error : new Error(String(error))
+  }
 }
 
 /**
@@ -94,64 +245,101 @@ export async function runProps(things: Named[], files: Files, options: PropsOpti
  */
 export async function fillProps(house: WrittenHouse, files: Files, options?: PropsOptions): Promise<Props> {
   refuseFilled(house)
-  const of = await runProps(house.objects, files, options)
-  return { house: filled(house, of), problems: problemsIn(house, propFaults(house, of), 'error'), of }
+  const of = await runProps(house.objects, files, { ...options, heights: heightsOf(house.floors) })
+  return {
+    house: filled(house, of),
+    problems: problemsIn(house, propFaults(house, of), 'error'),
+    of,
+    puts: [...new Set(house.objects.flatMap((object) => of(object)?.puts ?? []))],
+  }
 }
 
 /**
  * The house with copies of its props instead of their names: for a file that goes to somebody else, or to change one of
- * them by hand (`ids`). They keep their sliders. What `problems` is about still names its file.
+ * them by hand (`ids`). They keep their sliders and their seed. What `problems` is about still names its file.
  */
 export async function embedProps(
   house: WrittenHouse,
   files: Files,
-  { ids, ...options }: PropsOptions & { ids?: string[] } = {},
+  { ids, read, ...options }: PropsOptions & { ids?: string[] } = {},
 ): Promise<{ house: WrittenHouse; problems: Props['problems'] }> {
   refuseFilled(house)
   const meant = house.objects.filter(({ id, from }) => from !== undefined && (!ids || ids.includes(id)))
   if (!meant.length) return { house, problems: [] }
-  const of = await runProps(meant, files, options)
+  const heights = heightsOf(house.floors)
+  // What they put on themselves goes along.
+  const all: Record<string, FileContent> = { ...files }
+  const more = read && (async (name: string) => (all[name] = await contentOf(read, name)))
+  const of = await runProps(meant, files, { ...options, ...(more && { read: more }), heights })
+  const faults = propFaults(house, (object) => (meant.includes(object as HouseObject) ? of(object) : undefined))
+  const wrong = new Set(faults.map(({ item }) => item))
   const objects = house.objects.map((object) => {
-    const { from, values = {}, ...own } = object
-    const prop = meant.includes(object) ? of(object) : undefined
+    const { from, options: values = {}, seed = object.id, ...own } = object
+    const prop = meant.includes(object) && !wrong.has(object) ? of(object) : undefined
     if (!prop?.parts) return object
-    const { parts, controls, name, lift } = prop
-    const { text } = textIn(files, from!)
+    const { parts, controls, name, lift, puts } = prop
     return {
       ...own,
       ...(own.name === undefined && name !== undefined && { name }),
       ...(own.lift === undefined && lift !== undefined && { lift }),
       parts: structuredClone(parts),
-      recipe: { steps: [text!], controls: structuredClone(controls), values: { ...values } },
+      recipe: {
+        steps: [textIn(all, from!).text!],
+        controls: structuredClone(controls),
+        values: { ...values },
+        file: {
+          seed,
+          high: heights(own.floor),
+          ...(puts && { files: Object.fromEntries(puts.map((file) => [file, textIn(all, file).text!])) }),
+        },
+      },
     }
   })
-  const faults = propFaults(house, (object) => (meant.includes(object as HouseObject) ? of(object) : undefined))
   return { house: { ...house, objects }, problems: problemsIn(house, faults, 'error') }
+}
+
+/** What a file of a piece can be set to, as one JSON Schema, without making the piece; or why it can't be used. */
+export async function propOptions(
+  text: string,
+  { timeout = ALL, signal }: Pick<PropsOptions, 'timeout' | 'signal'> = {},
+): Promise<{ schema?: OptionsSchema; problems: PropFault[] }> {
+  const { ONE, programOf } = await import('./program.js')
+  const program = await programOf(text, { timeout: Math.min(ONE, timeout), signal })
+  return Array.isArray(program) ? { problems: program } : { schema: schemaOf(program.options), problems: [] }
 }
 
 export interface PropCheck extends Omit<Prop, 'faults'> {
   /** Width, depth, height in metres. */
   size?: P3
-  /** Errors: it makes no piece. Warnings: it does, but that looks wrong. */
-  problems: (PropFault & { severity: 'error' | 'warning' })[]
+  /** Errors: without `parts` it makes no piece, with them something on it is missing. Warnings: something looks wrong. */
+  problems: PropFault[]
+}
+export interface PropCheckOptions extends Omit<PropsOptions, 'before'>, Pick<HouseObject, 'options' | 'seed'> {
+  /** How high the room is; default 2.5. */
+  high?: number
+  /** Those that it puts on itself, as far as they are read; `read` gets the others. */
+  files?: Files
 }
 
-/** A prop by itself, for an editor of its file; `values`: what the person has set there. */
+/** A prop by itself, for an editor of its file; `options` and `seed`: what the person tries there. */
 export async function checkProp(
   text: string,
-  { values, ...options }: Omit<PropsOptions, 'before'> & Pick<HouseObject, 'values'> = {},
+  { options, seed, high = USUAL_HIGH, files, ...work }: PropCheckOptions = {},
 ): Promise<PropCheck> {
-  const thing = { from: 'prop', values }
-  const { faults, ...prop } = (await runProps([thing], { prop: text }, options))(thing)!
+  // No file has this name.
+  const thing = { from: '', options, seed }
+  const { faults, ...prop } = (await runProps([thing], { ...files, '': text }, { ...work, heights: () => high }))(
+    thing,
+  )!
   const { parts, lift } = prop
   return {
     ...prop,
     ...(parts && { size: partsSize(parts) }),
     problems: [
-      ...faults.map((fault) => ({ ...fault, severity: 'error' as const })),
-      ...(parts ? designProblems(parts, lift !== undefined) : []).map((message) => ({
+      ...faults,
+      ...(parts ? designProblems(parts, lift !== undefined) : []).map((message): PropFault => ({
+        severity: 'warning',
         message,
-        severity: 'warning' as const,
       })),
     ],
   }

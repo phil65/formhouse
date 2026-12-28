@@ -44,7 +44,13 @@ const NEEDED: Record<Part['shape'], (keyof Part)[]> = {
 }
 
 /** What people write for our field names. */
-const ALIASES: Record<string, string> = { color: 'surface', colour: 'surface', material: 'surface', label: 'name' }
+const ALIASES: Record<string, string> = {
+  color: 'surface',
+  colour: 'surface',
+  material: 'surface',
+  label: 'name',
+  values: 'options',
+}
 
 /** Problems of a house file, for a person or a model to fix; empty = valid. At most a dozen. */
 export function validateHouse(value: unknown): string[] {
@@ -270,7 +276,10 @@ function checkRelations(house: House, say: Say) {
       if (object.type !== 'custom') say(where, 'from is only for type "custom"', object, 'from')
       else if (own)
         say(where, `has from and ${own}: a piece is either in a file or in the house; leave one out`, object, own)
-    } else if (object.values) say(where, 'values are for a piece from a file: name it in from', object, 'values')
+    } else {
+      const lost = (['options', 'seed'] as const).find((key) => object[key] !== undefined)
+      if (lost) say(where, `${lost} is for a piece from a file: name it in from`, object, lost)
+    }
     for (const [i, part] of (object.parts ?? []).entries()) {
       const at = `${where}, part ${part.name ? `"${part.name}"` : i + 1}`
       for (const field of NEEDED[part.shape]) {

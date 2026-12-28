@@ -92,6 +92,7 @@ export function designTool(store: HouseStore, view: BenchView, options: DesignOp
       const step = withTaken(stopped ? untilStopped(program) : program, taken)
       const made: Recipe = {
         ...(recipe.base && !draft.cleared && { base: recipe.base }),
+        ...(recipe.file && !draft.cleared && { file: recipe.file }),
         steps: changed ? [...(draft.cleared ? [] : recipe.steps), step] : recipe.steps,
         controls: draft.controls,
         values: draft.values,
