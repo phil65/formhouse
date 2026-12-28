@@ -14,6 +14,8 @@ export interface PropFault {
   line?: number
   /** The one of the house's `options` it is about. */
   option?: string
+  /** It was stopped because it took too long. */
+  endless?: true
 }
 
 /** What a prop is with some options. Without parts it has errors. */
@@ -113,6 +115,13 @@ export class Guests {
     const brought = object.lift === undefined ? lift : undefined
     if (brought !== undefined) object.lift = brought
     this.#put.set(object, { parts, lift: brought })
+  }
+
+  /** Whether it is another piece on the floor it came to: it may be as high as the room. */
+  isOther(object: HouseObject): boolean {
+    const put = this.#put.get(object)
+    if (typeof object.from !== 'string' || object.recipe || (object.parts && !put)) return false
+    return this.of?.(object)?.parts !== put?.parts
   }
 
   /** Its height is that of what it was put on or above: it stays, also when it is what the prop has by itself. */

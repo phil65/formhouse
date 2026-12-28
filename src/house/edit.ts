@@ -397,11 +397,7 @@ function set(house: House, op: CleanOp, repositioned: Set<string>, guests: Guest
     }
   }
   if (kind === 'object') keepOneSource(found.item, before as Partial<HouseObject>, fields)
-  if (kind === 'object') guests.enter(found.item)
-  if (kind === 'object') {
-    settle(house, found.item, fields, place, op.height)
-    guests.placed(found.item, place)
-  }
+  if (kind === 'object') stand(house, found.item, fields, place, op.height, guests)
   if (kind === 'object' && (fields.size === null || fields.type !== undefined)) fitStairs(house, found.item)
   const followed = end && kind === 'object' && before.floor === target.floor ? followLines(house, found.item, end) : []
   if ((kind === 'room' || kind === 'zone') && fields.outline) counterClockwise(found.item)
@@ -468,9 +464,7 @@ function add(house: House, op: CleanOp, guests: Guests): Done {
     }
     // What a prop brings along was not asked for.
     const asked = { ...fields }
-    guests.enter(object)
-    settle(house, object, asked, place, op.height)
-    guests.placed(object, place)
+    stand(house, object, asked, place, op.height, guests)
     fitStairs(house, object)
   }
   list.push(fields)
@@ -957,6 +951,25 @@ function settle(house: House, object: HouseObject, fields: Bag, place: Place | u
   if (Array.isArray(object.position) && object.position.every((v) => typeof v === 'number')) {
     object.position = object.position.map((v) => Math.round(v * 100) / 100 + 0) as P2
   }
+}
+
+/** Places it as large as it is there: on which floor that is, is only known once it has a place. */
+function stand(
+  house: House,
+  object: HouseObject,
+  fields: Bag,
+  place: Place | undefined,
+  height: number | undefined,
+  guests: Guests,
+) {
+  guests.enter(object)
+  settle(house, object, fields, place, height)
+  if (guests.isOther(object)) {
+    guests.leave(object)
+    guests.enter(object)
+    settle(house, object, fields, place, height)
+  }
+  guests.placed(object, place)
 }
 
 const OF_FILE = ['options', 'seed'] as const

@@ -18,6 +18,7 @@ import {
   type WrittenHouse,
 } from '../house/props.js'
 import type { Floor, HouseObject, P3, Part } from '../house/schema.js'
+import { validateObject } from '../house/validate.js'
 import { designProblems, named } from '../house/workshop.js'
 import type { Signal } from '../sandbox/code.js'
 import { chance } from '../sandbox/dice.js'
@@ -68,10 +69,12 @@ interface Asked {
 }
 interface Entry {
   prop: Prop
-  /** Of the files it came out of, by their names. */
-  texts: Map<string, string | undefined>
+  /** Of the files it came out of, by their names; or why there is none. */
+  texts: Map<string, string>
   /** Things on it, and on those. */
   count: number
+  /** How many stand on each other on it. */
+  deep: number
   /** Another seed gives another piece. */
   rolled?: true
   /** There was no time for all of it: the next time there may be. */
@@ -91,11 +94,14 @@ const findIn = (made: Made | undefined, asked: Asked) =>
 const keep = (made: Made, asked: Asked, entry: Entry) =>
   void made.set(entry.rolled ? `${keyOf(asked)} ${asked.seed}` : keyOf(asked), entry)
 
+const contentIn = ({ text, problem }: ReturnType<typeof textIn>) => text ?? problem
 const failed = (message: string, more: Omit<PropFault, 'severity' | 'message'> = {}): PropFault => ({
   severity: 'error',
   message,
   ...more,
 })
+const noTime = (timeout: number) =>
+  failed(`had no time left: all props of a house may take ${timeout / 1000} s`, { endless: true })
 const behind = (file: string, { line, message }: PropFault) =>
   `the file "${file}"${line === undefined ? '' : `, line ${line},`} ${message}`
 
@@ -124,12 +130,15 @@ export async function runProps(
   }
   async function isSame({ texts, late }: Entry) {
     if (late) return false
-    for (const [name, text] of texts) if ((await textOf(name)).text !== text) return false
+    for (const [name, text] of texts) if (contentIn(await textOf(name)) !== text) return false
     return true
   }
+  /** Where it stands on others, less may be on it than where it stands by itself. */
+  const fits = ({ only, deep, texts }: Entry, below: readonly string[]) =>
+    !below.length || (!only && below.length + deep <= DEEPEST && !below.some((name) => texts.has(name)))
   async function make(one: Asked, below: readonly string[] = []): Promise<Entry> {
     const before = findIn(made, one) ?? findIn(old, one)
-    const entry = before && (await isSame(before)) ? before : await run(one, below)
+    const entry = before && fits(before, below) && (await isSame(before)) ? before : await run(one, below)
     if (!entry.only || !below.length) keep(made, one, entry)
     return entry
   }
@@ -137,11 +146,13 @@ export async function runProps(
   async function run({ from, options, seed, high }: Asked, below: readonly string[]): Promise<Entry> {
     signal?.throwIfAborted()
     const { controlsOf, NoTime, ONE, programOf } = await import('./program.js')
-    const { text, problem } = await textOf(from)
+    const read = await textOf(from)
+    const { text, problem } = read
     const entry = (prop: Partial<Prop>, more: Partial<Entry> = {}): Entry => ({
       prop: { controls: [], faults: [], ...prop },
-      texts: new Map([[from, text]]),
+      texts: new Map([[from, contentIn(read)]]),
       count: 0,
+      deep: 0,
       ...more,
     })
     if (text === undefined) return entry({ faults: [failed(problem)] })
@@ -163,18 +174,16 @@ export async function runProps(
       if (wrong.length)
         return entry({ controls, faults: wrong.map(({ key, message }) => failed(message, { option: key })) })
       const roll = (name: string) => ((rolled = true), chance(seed, name))
-      const { endless, puts, ...own } = await program.run({ high }, roll, valuesOf(program.options, fine), limits())
-      if (endless) programs.set(text, own.faults)
+      const { puts, ...own } = await program.run({ high }, roll, valuesOf(program.options, fine), limits())
+      // With other options it would take as long.
+      if (own.faults.some(({ endless }) => endless)) programs.set(text, own.faults)
       const whole = entry({ ...own, controls }, rolled ? { rolled } : {})
       if (own.faults.some(({ severity }) => severity === 'error')) delete whole.prop.parts
       else await fit(whole, puts, seed, [...below, from], high)
       return whole
     } catch (error) {
       if (!(error instanceof NoTime)) throw error
-      return entry(
-        { faults: [failed(`had no time left: all props of a house may take ${timeout / 1000} s`)] },
-        { late: true },
-      )
+      return entry({ faults: [noTime(timeout)] }, { late: true })
     }
   }
 
@@ -189,7 +198,8 @@ export async function runProps(
     const { prop, texts } = entry
     const names = new Set<string>()
     for (const { id, from, line, at, turn, options = {}, seed: own = `${seed}/${id}` } of puts) {
-      const say = (message: string) => prop.faults.push(failed(`put "${id}": ${message}`, { line }))
+      const say = (message: string, { endless }: Partial<PropFault> = {}) =>
+        prop.faults.push(failed(`put "${id}": ${message}`, { line, ...(endless && { endless }) }))
       names.add(from)
       if (chain.includes(from) || chain.length > DEEPEST) {
         entry.only = true
@@ -202,12 +212,13 @@ export async function runProps(
       }
       const child = await make({ from, options, seed: own, high }, chain)
       entry.count += 1 + child.count
+      entry.deep = Math.max(entry.deep, 1 + child.deep)
       if (child.late) entry.late = true
       if (child.only) entry.only = true
       if (child.rolled) entry.rolled = true
       for (const [name, text] of child.texts) texts.set(name, text)
       for (const name of child.prop.puts ?? []) names.add(name)
-      for (const fault of errorsIn(child.prop.faults)) say(behind(from, fault))
+      for (const fault of errorsIn(child.prop.faults)) say(behind(from, fault), fault)
       if (entry.count > MOST_PUTS) {
         say(`at most ${MOST_PUTS} things can stand on a piece, with those on them`)
         break
@@ -219,9 +230,13 @@ export async function runProps(
       prop.parts = named(prop.parts!)
     }
     const count = prop.parts!.length
+    // Moved and turned, a part may be where none can be.
+    const [wrong] = names.size && count ? validateObject({ type: 'custom', parts: prop.parts }) : []
     if (count > MOST_PARTS) prop.faults.push(failed(`makes ${count} parts, at most ${MOST_PARTS}`))
+    else if (wrong)
+      prop.faults.push(failed(`is no piece with all that is on it: ${wrong.replace(/^object "piece", /, '')}`))
     // All that was to be on it failed, and there was nothing else.
-    if (!count || count > MOST_PARTS) delete prop.parts
+    if (!count || count > MOST_PARTS || wrong) delete prop.parts
   }
 
   for (const thing of things) if (thing.from !== undefined) await make(asked(thing))
@@ -303,8 +318,11 @@ export async function propOptions(
   text: string,
   { timeout = ALL, signal }: Pick<PropsOptions, 'timeout' | 'signal'> = {},
 ): Promise<{ schema?: OptionsSchema; problems: PropFault[] }> {
-  const { ONE, programOf } = await import('./program.js')
-  const program = await programOf(text, { timeout: Math.min(ONE, timeout), signal })
+  const { NoTime, ONE, programOf } = await import('./program.js')
+  const program = await programOf(text, { timeout: Math.min(ONE, timeout), signal }).catch((error: unknown) => {
+    if (error instanceof NoTime) return [noTime(timeout)]
+    throw error
+  })
   return Array.isArray(program) ? { problems: program } : { schema: schemaOf(program.options), problems: [] }
 }
 

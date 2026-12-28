@@ -53,8 +53,6 @@ export type Placed = Required<Pick<Put, 'id' | 'from' | 'at' | 'turn'>> &
 export interface Made extends Pick<Prop, 'name' | 'lift' | 'faults'> {
   parts: Part[]
   puts: Placed[]
-  /** With other options it would take as long. */
-  endless?: true
 }
 
 /** It got less than a run may take, and wasn't done by then. */
@@ -92,7 +90,7 @@ function faultOf(problem: unknown, { signal, timeout = ONE }: RunOptions): PropF
   if (!(problem instanceof CodeError)) throw problem
   const { kind, line, message } = problem
   if (kind === 'endless' && timeout < ONE) throw new NoTime()
-  if (kind === 'endless') return error(`comes to no end: a run may take ${ONE / 1000} s`)
+  if (kind === 'endless') return { ...error(`comes to no end: a run may take ${ONE / 1000} s`), endless: true }
   if (message === NO_FUNCTION) return error(`can't run: ${NO_PIECE}`)
   // The first line says it; the others show the code around it.
   return error(`${kind === 'read' ? "can't run" : 'stopped'}: ${message.split('\n')[0]}`, line)
@@ -122,8 +120,7 @@ async function runOnce(
   try {
     value = await generator.make(where, roll, { settings: set, help, ...limits })
   } catch (problem) {
-    const fault = faultOf(problem, limits)
-    return { ...broken(fault), ...(problem instanceof CodeError && problem.kind === 'endless' && { endless: true }) }
+    return broken(faultOf(problem, limits))
   }
   return sorted(rounded(value), made)
 }

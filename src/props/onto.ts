@@ -8,14 +8,15 @@ export function onto(parts: Part[], { id, at, turn }: { id: string; at: P3; turn
   const angle = (turn * Math.PI) / 180
   const [cos, sin] = [Math.cos(angle), Math.sin(angle)]
   return parts.flatMap((part, i) => {
-    const { mirror = '', ...own } = part
+    const { mirror = '', ...piece } = part
     const name = `${id}.${part.name ?? i + 1}`
     return [1, ...(mirror.includes('x') ? [-1] : [])].flatMap((mx) =>
       [1, ...(mirror.includes('y') ? [-1] : [])].map((my): Part => {
-        const one = mirrored(own, mx, my)
+        const { rotate: own, ...one } = mirrored(piece, mx, my)
         const [x, y, z] = one.at ?? [0, 0, 0]
-        const [rx, ry, rz] = turnsOf(one)
-        const way = rz + turn
+        const [rx, ry, rz] = turnsOf(own)
+        // More than a full turn is none: several on each other would come to more than a part may have.
+        const way = round((rz + turn) % 360)
         const rotate: Part['rotate'] = rx || ry ? [rx, ry, way] : way
         return {
           ...one,
@@ -28,14 +29,14 @@ export function onto(parts: Part[], { id, at, turn }: { id: string; at: P3; turn
   })
 }
 
-const turnsOf = ({ rotate = 0 }: Part): P3 => (typeof rotate === 'number' ? [0, 0, rotate] : rotate)
+const turnsOf = (rotate: Part['rotate'] = 0): P3 => (typeof rotate === 'number' ? [0, 0, rotate] : rotate)
 
 /** What a mirrored copy is as a part of its own, as `buildObject` draws it. */
 function mirrored(part: Part, mx: number, my: number): Part {
   if (mx > 0 && my > 0) return part
   const { path, outline, holes, sections, flat } = part
   const [x, y, z] = part.at ?? [0, 0, 0]
-  const [rx, ry, rz] = turnsOf(part)
+  const [rx, ry, rz] = turnsOf(part.rotate)
   // An outline that stands is as thick to the front as to the back.
   const corners = (list: P2[]) => list.map(([a, b]): P2 => [a * mx, flat ? b * my : b])
   return {

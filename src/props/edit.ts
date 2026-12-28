@@ -58,7 +58,7 @@ export async function editWithProps(
     try {
       const result = applyOps(house, ops, findPiece, { fromFloor, props })
       // A floor these ops add, or make higher: a piece may be as high as the room.
-      const same = JSON.stringify(highest(result.house.floors)) === JSON.stringify(highest(floors))
+      const same = isAsHigh(result.house.floors, floors)
       if (same) refuseBroken(house, result, props)
       if (same && !unknown.length) return { ...result, of }
       floors = result.house.floors
@@ -70,7 +70,8 @@ export async function editWithProps(
   }
 }
 
-const highest = (floors: readonly Floor[]) => floors.map(({ id, height }) => [id, height])
+const heights = (floors: readonly Floor[]) => JSON.stringify(floors.map(({ id, height }) => [id, height]))
+export const isAsHigh = (a: readonly Floor[], b: readonly Floor[]): boolean => heights(a) === heights(b)
 
 /** What is known, and a note of what isn't. */
 export const asking =

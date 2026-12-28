@@ -188,6 +188,18 @@ describe('filled in', () => {
     expect(objectSize(next.house.objects[1]!)[2]).toBe(0.7)
   })
 
+  test('why a file can not be read is told anew each time', async () => {
+    const said = async (files: Files, before?: Awaited<ReturnType<typeof fillProps>>) => {
+      const filled = await fillProps(furnished(chair()), files, { before })
+      return [filled, filled.problems[0]!.message] as const
+    }
+    const [first, busy] = await said({ 'chair.prop.ts': new Error('disk busy') })
+    expect([busy, (await said({}, first))[1]]).toEqual([
+      expect.stringContaining("can't be read: disk busy"),
+      expect.stringContaining('is missing'),
+    ])
+  })
+
   test('bytes are a text, too', async () => {
     const files = { 'chair.prop.ts': new TextEncoder().encode(`\uFEFF${CHAIR}`) }
     expect(await errorsOf(chair(), files)).toEqual([])
@@ -222,6 +234,33 @@ describe('filled in', () => {
     const { house: full } = await fillProps(house, { shelf })
     expect(full.objects.map((one) => objectSize(one)[2])).toEqual([3, 2.4])
     expect((await checkProp(shelf, { high: 2.2 })).size![2]).toBe(2.1)
+  })
+})
+
+describe('as high as the room', () => {
+  const SHELF = piece(`part('a', { shape: 'box', size: [1, 1, where.high - 0.1], surface: 'wood' })`)
+  const read = () => SHELF
+  const high = (height: number, ...objects: Given[]) => {
+    const house = furnished(...objects)
+    house.floors[0]!.height = height
+    return house
+  }
+
+  test('one that gets its floor by its place is as high as that one, and so is what stands on it', async () => {
+    const ops = [
+      { op: 'add', to: 'objects', item: { id: 'shelf', type: 'custom', from: 'shelf', place: { room: 'room' } } },
+      { op: 'add', to: 'objects', item: { id: 'candles', type: 'candles', place: { on: 'shelf' } } },
+    ]
+    const { house } = await editWithProps(high(3.1), ops, read)
+    expect(house.objects.find(({ id }) => id === 'candles')!.lift).toBe(3)
+  })
+
+  test('a program that makes the floor higher reads how high it is then', async () => {
+    const store = new HouseStore({ original: high(3.1, { id: 'shelf', from: 'shelf' }) })
+    const floor = store.house.floors[0]!.id
+    const run = createTools(store, undefined, { props: read }).find(({ name }) => name === 'run')!
+    const code = `set('${floor}', { height: 4 })\nreturn house.get('shelf').size`
+    expect(JSON.stringify(await run.handler({ label: 'higher', code }))).toContain('3.9')
   })
 })
 
@@ -477,6 +516,13 @@ describe('time', () => {
     expect(late.problems[1]!.message).toContain('had no time left: all props of a house may take 0.2 s')
     const next = await fillProps(furnished(chair()), files, { before: late })
     expect(next.problems).toEqual([])
+  })
+
+  test('its options, or its sliders in a copy: that is told, too', async () => {
+    const before = `while (true) {}\n${piece(BOX)}`
+    expect((await propOptions(before, { timeout: 200 })).problems).toMatchObject([{ severity: 'error', endless: true }])
+    const recipe = { steps: [before], controls: [], values: {}, file: { seed: 1, high: 2.5 } }
+    expect(await rebuild(recipe, undefined, Date.now() + 200)).toMatchObject({ stopped: [0], endless: true })
   })
 
   test('a caller can stop it', async () => {
@@ -916,6 +962,16 @@ export default (where, dice, { high }) => ({ parts: [
     const both = await fillProps(furnished({ id: 'a', from: 'a' }, { id: 'd', from: 'd' }), deep)
     expect(both.house.objects.map((one) => one.parts!.length)).toEqual([4, 2])
 
+    // Nor does it matter what was made before it, in this house or the last time.
+    const after = await fillProps(furnished({ id: 'd', from: 'd' }, { id: 'a', from: 'a' }), deep)
+    expect(after.house.objects.map((one) => one.parts!.length)).toEqual([2, 4])
+    const later = await fillProps(furnished({ id: 'a', from: 'a' }), deep, { before: after })
+    expect(later.problems[0]!.message).toBe(after.problems[0]!.message)
+    const ring = { a: on('b'), b: on('c'), c: on('a') }
+    const two = await fillProps(furnished({ id: 'b', from: 'b' }, { id: 'a', from: 'a' }), ring)
+    expect(two.house.objects.map((one) => one.parts!.length)).toEqual([3, 3])
+    expect(two.problems[1]!.message).toContain('the file "a" would stand on itself')
+
     const many = (count: number, from: string) =>
       `export default () => ({ parts: Array.from({ length: ${count} }, (_, i) => put('p' + i, { from: '${from}' })) })`
     const files = { few: many(20, 'one'), all: many(20, 'few'), one: piece(BOX) }
@@ -945,6 +1001,25 @@ export default (where, dice, { high }) => ({ parts: [
     expect(of(house.objects[0]!)!.parts).toHaveLength(5)
     const broken = editWithProps(furnished(), [add], (name) => (only as Files)[name])
     expect(await broken.catch(String)).toContain('put "cup-1": the file "cup.prop.ts" is missing')
+  })
+
+  test('are turned as a whole: back to straight, and round and round', () => {
+    const turned = (rotate: Part['rotate'], turn: number, more: Partial<Part> = {}) =>
+      onto([{ shape: 'box', size: [1, 1, 1], rotate, ...more }], { id: 'x', at: [0, 0, 0], turn }).map(
+        (part) => part.rotate ?? 0,
+      )
+    expect(turned(90, -90)).toEqual([0])
+    expect(turned(30, 30, { mirror: 'x' })).toEqual([60, 0])
+    expect(turned(3500, 200)).toEqual([100])
+    expect(turned([10, 0, 0], 4000)).toEqual([[10, 0, 40]])
+  })
+
+  test('are nowhere where no part can be', async () => {
+    const far = (from: string) =>
+      `export default () => ({ parts: [${BOX}, put('x', { from: '${from}', at: [40, 0, 0] })] })`
+    const { parts, problems } = await checkProp(far('b'), { files: { b: far('c'), c: piece(BOX) } })
+    expect(parts).toBeUndefined()
+    expect(problems[0]!.message).toContain('is no piece with all that is on it: part "x.x.')
   })
 
   test('a mirrored part is a part for each side, and fills the same', () => {
