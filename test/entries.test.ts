@@ -18,13 +18,15 @@ function loadedBy(file: string, seen = new Set<string>()): Set<string> {
   }
   return seen
 }
-const sourceOf = (entry: keyof typeof pkg.exports) =>
-  resolve(root, pkg.exports[entry].import.replace('./dist/', 'src/').replace(/\.js$/, '.ts'))
-const foreign = (entry: keyof typeof pkg.exports) => [...loadedBy(sourceOf(entry))].filter((path) => !existsSync(path))
+// The package itself is there for its version.
+const { './package.json': own, ...code } = pkg.exports
+type Entry = keyof typeof code
+const sourceOf = (entry: Entry) => resolve(root, code[entry].import.replace('./dist/', 'src/').replace(/\.js$/, '.ts'))
+const foreign = (entry: Entry) => [...loadedBy(sourceOf(entry))].filter((path) => !existsSync(path))
 
 test('every entry has its source', () => {
-  for (const entry of Object.keys(pkg.exports) as (keyof typeof pkg.exports)[])
-    expect(existsSync(sourceOf(entry)), entry).toBe(true)
+  for (const entry of Object.keys(code) as Entry[]) expect(existsSync(sourceOf(entry)), entry).toBe(true)
+  expect(own).toBe('./package.json')
 })
 
 // A server, a worker or a command line loads these.

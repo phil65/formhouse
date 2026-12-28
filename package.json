@@ -54,7 +54,8 @@
     "./de": {
       "types": "./dist/de.d.ts",
       "import": "./dist/de.js"
-    }
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",

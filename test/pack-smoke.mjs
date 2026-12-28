@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { examples } from './examples.mjs'
 
 const root = resolve(fileURLToPath(import.meta.url), '../..')
-const { name, exports, peerDependencies, devDependencies } = JSON.parse(
+const { name, version, exports, peerDependencies, devDependencies } = JSON.parse(
   await readFile(join(root, 'package.json'), 'utf8'),
 )
 const folder = await mkdtemp(join(tmpdir(), 'formhouse-pack-'))
@@ -33,7 +33,10 @@ try {
 
   // First without three.js: what needs none of it must load.
   run('bun', 'add', `./${filename}`)
-  const entries = Object.keys(exports).map((entry) => entry.replace('.', name))
+  const own = `${name}/package.json`
+  const entries = Object.keys(exports)
+    .map((entry) => entry.replace('.', name))
+    .filter((entry) => entry !== own)
   const draws = (entry) => /\/(three|view)$/.test(entry)
   // Those have only types.
   const load = (some) =>
@@ -49,6 +52,11 @@ try {
   }
   const plain = entries.filter((entry) => !draws(entry))
   await check('plain.js', load(plain))
+  // For a host that keeps what it has built by this version.
+  await check('version.js', [
+    `import pkg from '${own}' with { type: 'json' }`,
+    `assert.equal(pkg.version, '${version}')`,
+  ])
   // Its types need neither a page nor three.js; psychoscript's own know the fetch of a page or of Node.
   const types = (file, lib) => {
     const options = `--noEmit --strict --target es2023 --module esnext --moduleResolution bundler --lib ${lib}`

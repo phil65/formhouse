@@ -1,6 +1,7 @@
 import { buildingRect } from './building.js'
 import { CATALOG, objectSize } from './catalog.js'
 import { isStairs, upStairs } from './stairs.js'
+import { find } from './find.js'
 import { footprint, frontOf, openingRooms } from './place.js'
 import {
   area,
@@ -8,6 +9,7 @@ import {
   groundsOf,
   floorElevation,
   innerPoint,
+  middleIn,
   pointInPolygon,
   roomAt,
   streetFloor,
@@ -15,7 +17,7 @@ import {
   wallLength,
   wallPoint,
 } from './plan.js'
-import type { Floor, House, HouseObject, P2, Rect, Room } from './schema.js'
+import type { Floor, House, HouseObject, Opening, P2, Rect, Room, Wall } from './schema.js'
 
 /** Where someone stands who walks through the house. */
 export interface Walker {
@@ -353,4 +355,53 @@ export function inFrontOf(house: House, object: HouseObject): Walker | undefined
     }
   }
   return standNear(house, object.floor, object.position)
+}
+
+/** Usually somebody stands so far from what they stand at. */
+const BEFORE = 0.8
+
+/**
+ * Where somebody stands for what has this id, for a figure on a stage: at a door outside of it (between two rooms on the
+ * right of its wall), at a thing in front of it, in a room or on a path in its middle. `before`: metres from the face of the
+ * door's wall, or from the front of the thing; 0 is in the doorway or in the middle of the thing (on a chair), below 0 behind
+ * it, inside the house. The spot is exact, whatever else stands there; `standNear` finds a free one. Undefined for all other
+ * kinds, and where there is nothing to stand on: outside a door upstairs.
+ */
+export function standFor(house: House, id: string, before = BEFORE): (Walker & { facing: P2 }) | undefined {
+  const found = find(house, id, 'object', 'opening', 'room', 'zone')
+  if (!found) return undefined
+  if (found.kind === 'room' || found.kind === 'zone') {
+    const position = middleIn(found.item.outline)
+    const floor = found.kind === 'room' ? found.floor.id : undefined
+    return { ...spotOn(house, floor, position), facing: across(bounds(found.item.outline), position) }
+  }
+  const { middle, out, half } = found.kind === 'object' ? beforeThing(found.item) : beforeDoor(found)
+  const by = (metres: number): P2 => [middle[0] + out[0] * metres, middle[1] + out[1] * metres]
+  const position = by(before + Math.sign(before) * half)
+  // Who sits on it, stands in the doorway or behind it looks out.
+  const facing = by(before > 0 ? 0 : before + 1)
+  if (found.kind === 'object') return { ...spotOn(house, found.item.floor, position), facing }
+  const { floor } = found
+  if (before <= 0 || roomAt(floor, position)) return { ...spotOn(house, floor.id, position), facing }
+  return floor === streetFloor(house) ? { ...spotOn(house, undefined, position), facing } : undefined
+}
+
+function spotOn(house: House, floor: string | undefined, position: P2): Walker {
+  if (floor !== undefined) return { position, floor, height: floorElevation(house, floor) }
+  const zone = house.scene.zones.findLast((one) => pointInPolygon(position, one.outline))
+  return { position, floor, height: zone?.elevation ?? 0 }
+}
+
+const beforeThing = (thing: HouseObject) => ({
+  middle: thing.position,
+  out: frontOf(thing.rotation),
+  half: objectSize(thing)[1] / 2,
+})
+
+/** A terrace or a balcony is outside. */
+function beforeDoor({ floor, wall, item }: { floor: Floor; wall: Wall; item: Opening }) {
+  const [left, right] = openingRooms(floor, wall, item).map((room) => room && !room.open)
+  const side = right && !left ? 1 : -1
+  const [dx, dy] = wallDirection(wall)
+  return { middle: wallPoint(wall, item.at), out: [-dy * side, dx * side] as P2, half: wall.thickness / 2 }
 }

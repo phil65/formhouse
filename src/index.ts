@@ -68,6 +68,7 @@ export {
   groundsOf,
   groundFloor,
   houseBounds,
+  middleIn,
   openingPoint,
   pointInPolygon,
   roomAt,
@@ -80,6 +81,7 @@ export {
 export { buildingRect, buildingTop, isUpstairs } from './house/building.js'
 export {
   footprint,
+  frontOf,
   middleOf,
   type Place,
   type Placeable,
@@ -111,7 +113,7 @@ export {
   wayUp,
 } from './house/stairs.js'
 export { roofHeight } from './house/roof.js'
-export { dropAt, inFrontOf, standIn, standNear, startAt, step, type Walker } from './house/walk.js'
+export { dropAt, inFrontOf, standFor, standIn, standNear, startAt, step, type Walker } from './house/walk.js'
 export { onOpenDoor, switched, switchOps } from './house/switch.js'
 export { sunAt, timeOf } from './house/sun.js'
 export { describeMark, describePatternMark, describePieceMark, type MarkedSpot, type PieceSpot } from './house/mark.js'

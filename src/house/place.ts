@@ -132,7 +132,7 @@ const dot = (a: P2, b: P2) => a[0] * b[0] + a[1] * b[1]
 const standing = (type: string) => CATALOG[type]?.stands ?? 'free'
 const label = (o: { id: string; name?: string }) => (o.name ? `${o.name} (${o.id})` : o.id)
 
-/** The direction an object's front looks to. */
+/** The direction the front of something looks to that is turned by so many degrees: at 0 to the south. One metre long. */
 export function frontOf(rotation: number): P2 {
   const r = (rotation * Math.PI) / 180
   return [Math.sin(r), -Math.cos(r)]

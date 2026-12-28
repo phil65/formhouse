@@ -13,7 +13,7 @@ test('the examples in the README run', async () => {
   try {
     for (const [i, code] of found.entries()) {
       const local = code.replace(/'formhouse(\/\w+)?'/g, (_, path = '') => {
-        const entry = pkg.exports[`.${path}` as keyof typeof pkg.exports]
+        const entry = pkg.exports[`.${path}` as Exclude<keyof typeof pkg.exports, './package.json'>]
         return `'${resolve(import.meta.dir, '..', entry.import.replace('./dist/', 'src/').replace(/\.js$/, '.ts'))}'`
       })
       const file = resolve(folder, `example-${i}.ts`)

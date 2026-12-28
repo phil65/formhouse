@@ -20,7 +20,10 @@ export function placeObject(house: House, object: HouseObject, group: THREE.Obje
   group.rotation.set(0, THREE.MathUtils.degToRad(object.rotation), 0)
 }
 
-/** The part of the house a room is, up to its ceiling: from outside one sees nothing of the room itself. */
+/**
+ * The room with this id from its floor up to its ceiling, whether anything of it is built or not (`boundsOf` finds what is
+ * visible: from outside nothing of a room); null: there is no such room.
+ */
 export function roomBox(house: House, id: string): THREE.Box3 | null {
   const floor = house.floors.find((f) => f.rooms.some((room) => room.id === id))
   if (!floor) return null

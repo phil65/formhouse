@@ -1,9 +1,9 @@
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import example from './house.json'
 import type { House, P2 } from '../src/house/schema'
 import { footprint } from '../src/house/place'
 import { bounds, pointInPolygon } from '../src/house/plan'
-import { dropAt, inFrontOf, standNear, startAt, step, type Walker } from '../src/house/walk'
+import { dropAt, inFrontOf, standFor, standNear, startAt, step, type Walker } from '../src/house/walk'
 
 const house = example as unknown as House
 const go = (from: Walker, to: P2) => step(house, from, [to[0] - from.position[0], to[1] - from.position[1]])
@@ -101,4 +101,58 @@ test('the figure is set down in the room, beside the wardrobe and in the garden'
   expect(close.facing[1]).toBeLessThan(0.2)
   // Nor far away from the garden.
   expect(dropAt(house, undefined, [500, 500])).toBeUndefined()
+})
+
+describe('where somebody stands for', () => {
+  const near = (id: string, before?: number, of = house) => {
+    const spot = standFor(of, id, before)
+    return spot && { ...spot, position: spot.position.map((n) => Math.round(n * 1000) / 1000) }
+  }
+  const door = { id: 'front-door', type: 'door' as const, at: 6, width: 1, height: 2.1, sill: 0 }
+
+  test('a door: outside of it, in it, and behind it', () => {
+    // Its wall is 0.3 m thick.
+    expect(near('front-door')).toMatchObject({ position: [6, -0.95], floor: undefined, facing: [6, 0] })
+    expect(near('front-door', 0)).toMatchObject({ position: [6, 0], floor: 'ground', height: 0.15, facing: [6, -1] })
+    expect(near('front-door', -1)).toMatchObject({ position: [6, 1.15], floor: 'ground', facing: [6, 0] })
+    // Whichever way its wall runs.
+    const turned = structuredClone(house)
+    const wall = turned.floors[0]!.walls.find(({ id }) => id === 'g-south')!
+    const long = Math.hypot(wall.to[0] - wall.from[0], wall.to[1] - wall.from[1])
+    ;[wall.from, wall.to] = [wall.to, wall.from]
+    for (const one of wall.openings) one.at = long - one.at
+    expect(near('front-door', undefined, turned)).toEqual(near('front-door'))
+  })
+
+  test('a door between two rooms: in one of them; a door upstairs that leads nowhere: nobody', () => {
+    const spot = near('living-door')!
+    expect(spot.floor).toBe('ground')
+    const high = structuredClone(house)
+    high.floors[1]!.walls.find(({ exterior }) => exterior)!.openings = [{ ...door, id: 'high', at: 2 }]
+    expect(near('high', undefined, high)).toBeUndefined()
+    expect(near('high', -1, high)?.floor).toBe('upper')
+  })
+
+  test('a thing: before its front, or on it', () => {
+    const chair = {
+      id: 'seat',
+      type: 'chair',
+      floor: 'upper',
+      position: [3, 3] as P2,
+      rotation: 90,
+      size: [0.5, 0.6, 0.9],
+    }
+    const one = { ...house, objects: [chair] } as House
+    // At 0 its front looks south, at 90 east.
+    expect(near('seat', 0.5, one)).toMatchObject({ position: [3.8, 3], floor: 'upper', facing: [3, 3] })
+    expect(near('seat', 0, one)).toMatchObject({ position: [3, 3], facing: [4, 3] })
+    expect(near('seat', 0, one)!.height).toBeCloseTo(standNear(house, 'upper', [3, 3])!.height)
+  })
+
+  test('a room and a path: in the middle, at the height of the ground there', () => {
+    expect(near('study')).toMatchObject({ position: [8.5, 6.25], floor: 'ground', height: 0.15 })
+    const terrace = house.scene.zones.find(({ elevation }) => elevation)!
+    expect(near(terrace.id)).toMatchObject({ floor: undefined, height: terrace.elevation! })
+    expect([near('g-south'), near('roof'), near('nothing')]).toEqual([undefined, undefined, undefined])
+  })
 })
