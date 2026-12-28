@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-28
+
 - **A style can be a program**: `export default function house(plot, dice)` in TypeScript or JavaScript makes one `House` for each plot
   of a setting. It runs in a sandbox, hears what lies on each side of its plot and how the hill goes on there, and says how large its
   plots are. A house that fails, has errors, holds too much or is larger than its plot becomes a plain one; `styleLines` says why, with the line.
