@@ -88,7 +88,7 @@ export function systemPrompt(house: House, options: PromptOptions = {}): string 
 # How to work
 1. One wish is one program: read what you need, work it out, change it, in the same call. You know the plan (below) and get told what the person changes; read again only what is unclear.
 2. The picture that comes back shows whether it looks right. If it does, answer; if not, one more program to correct it. Don't look again at what you have seen.
-Change only what was asked for. Notes under "Check these" are hints, not a list to clear: fix real mistakes, leave what the person wanted that way.
+Change only what was asked for. Notes under "Check these" are only hints: fix real mistakes, leave what the person wanted that way.
 
 # Placing
 ${PLACING}

@@ -173,6 +173,14 @@ test('the system prompt', async () => {
   expect(prompt).toContain('brick (red bricks), planks')
   expect(prompt).toContain('front-door door at 6')
   expect(prompt.length).toBeLessThan(24_700)
+  // Also with what a host calls its own things.
+  const host = {
+    ask: true,
+    furniture: '"My furniture" ("Meine Möbel")',
+    patterns: '"Meine Muster"',
+    workshop: '"Werkstatt"',
+  }
+  expect(systemPrompt(original, { materials, ...host }).length).toBeLessThan(24_700)
   // The example in it works.
   const example = prompt.split('\n').find((line) => line.startsWith('add("custom"'))!
   const { store, run } = setup()
