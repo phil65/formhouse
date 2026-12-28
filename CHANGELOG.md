@@ -4,6 +4,14 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- Plants in a garden may grow into each other: no more warnings about the bushes of a hedge, a bush in a flowerbed or at the
+  foot of a tree. Two of a kind in the very same spot still are one.
+- Stairs in two flights: one that begins on a landing (`lift`) is as high as what is left, and one that ends on a landing is
+  right when the next begins there. Before, each was told to be as high as the storey.
+- In the opening the stairs go up through, the ceiling is that of the room above, or the roof: a lamp that hangs down
+  through it or a tall plant in it no longer reaches "above the ceiling".
+- The agent is told that warnings are no list to clear.
+
 ## [0.6.0] - 2026-12-28
 
 - **A piece can be in a file of its own**: `{ type: "custom", from: "armchair.prop.ts", values: { width: 0.9 } }` names a small program

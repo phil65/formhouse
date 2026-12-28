@@ -1134,11 +1134,24 @@ function clip(polygon: P2[], inside: (p: P2) => number): P2[] {
   })
 }
 
-/** Pairs that belong into each other: chairs under tables, presents under the tree, a cat on the sofa. */
+/** What grows into its like in a garden, and around the trees there. */
+const GROWING = ['bush', 'hedge', 'flowerbed']
+const TREES = ['tree', 'conifer']
+/** Nearer than this, two of a kind are one that was added twice. */
+const SAME_SPOT = 0.1
+
+/**
+ * Pairs that belong into each other: chairs under tables, presents under the tree, a cat on the sofa, the bushes of a
+ * hedge, a bush in a bed or at the foot of a tree.
+ */
 function belongTogether(a: HouseObject, b: HouseObject): boolean {
   const pair = (x: string[], y: string[]) =>
     (x.includes(a.type) && y.includes(b.type)) || (y.includes(a.type) && x.includes(b.type))
   if (pair(['presents', 'cat', 'dog'], ['christmastree']) || pair(['parasol'], TABLES)) return true
+  if (pair(GROWING, [...GROWING, ...TREES])) {
+    const apart = Math.hypot(a.position[0] - b.position[0], a.position[1] - b.position[1])
+    return a.type !== b.type || apart >= SAME_SPOT
+  }
   if (pair(['chair'], TABLES)) {
     const [chair, table] = a.type === 'chair' ? [a, b] : [b, a]
     return !pointInPolygon(chair.position, footprint(table))
@@ -1425,17 +1438,41 @@ function problemsOf(house: House, object: HouseObject, exact: Exact = () => unde
   // Under the ceiling or the roof; stairs go through on purpose, but should match the distance to the next floor.
   if (floor && isStairs(object.type)) {
     const rise = stairsRise(house, floor.id)
-    if (rise !== undefined && Math.abs(height - rise) > 0.05) {
+    // A flight from a landing ends where its lift and its height add up to; one up to a landing, where the next begins.
+    const goesOn = house.objects.some(
+      (other) =>
+        other !== object &&
+        other.floor === object.floor &&
+        isStairs(other.type) &&
+        Math.abs(liftOf(other) - high) <= 0.05,
+    )
+    if (rise !== undefined && Math.abs(high - rise) > 0.05 && !goesOn) {
       const above = house.floors[house.floors.indexOf(floor) + 1]!
+      const is = `${Math.abs(low) > 0.05 ? `begins ${round(low)} m up and ` : ''}is ${round(height)} m high`
       say(
         'stairs',
         'stairs-height',
-        `${name} is ${round(height)} m high, but "${above.id}" is ${rise} m above "${floor.id}": adjust its height`,
+        `${name} ${is}, but "${above.id}" is ${rise} m above "${floor.id}": adjust its height`,
       )
     }
   }
   if (floor && !isStairs(object.type)) {
     const elevation = floorElevation(house, floor.id)
+    const above = house.floors[house.floors.indexOf(floor) + 1]
+    const holes = above ? stairOpenings(house, house.floors.indexOf(floor) + 1) : []
+    /**
+     * In the opening the stairs go up through, the ceiling is that of the room above, where there is one, and the roof
+     * is over both.
+     */
+    const through = (outline: P2[]) =>
+      above && holes.some((hole) => outline.every((p) => pointInPolygon(p, hole)))
+        ? {
+            ceiling: outline.some((p) => hasFloorAbove(house, floor.id, p))
+              ? floorElevation(house, above.id) - elevation + above.height
+              : Infinity,
+            slope: Math.min(...outline.map((p) => (roofAt(house, ...p) ?? Infinity) - elevation)),
+          }
+        : undefined
     /** What is free over a point. Where no room is closed, a roof lower than the floor is under the thing, not over it. */
     const slopeAt = (p: P2) => {
       const slope = hasFloorAbove(house, floor.id, p) ? Infinity : (roofAt(house, ...p) ?? Infinity) - elevation
@@ -1445,15 +1482,16 @@ function problemsOf(house: House, object: HouseObject, exact: Exact = () => unde
     const covered = !room?.open || shape.some((p) => hasFloorAbove(house, floor.id, p))
     const ceiling = covered ? floor.height : Infinity
     const tight = ({ outline, high: reaches }: Column) => {
-      const slope = Math.min(...outline.map(slopeAt))
-      return { slope, reaches, free: Math.min(ceiling, slope) }
+      const open = through(outline)
+      const [top, slope] = open ? [open.ceiling, open.slope] : [ceiling, Math.min(...outline.map(slopeAt))]
+      return { slope, reaches, top, free: Math.min(top, slope) }
     }
     let worst = tight(column(shape, low, high))
     if (worst.reaches > worst.free + 0.02 && parts) {
       worst = parts.map(tight).reduce((a, b) => (b.reaches - b.free > a.reaches - a.free ? b : a))
     }
     if (worst.reaches > worst.free + 0.02) {
-      const why = worst.slope < ceiling ? 'the roof slope leaves only' : 'the ceiling is at'
+      const why = worst.slope < worst.top ? 'the roof slope leaves only' : 'the ceiling is at'
       const reaches = `${name} reaches ${round(worst.reaches)} m, but ${why} ${round(worst.free)} m there`
       say('height', 'height', `${reaches}: move it or make it lower`)
     }

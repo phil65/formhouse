@@ -324,6 +324,47 @@ test('a pair is told once, with names', () => {
   expect(texts[0]).toContain("Grandma's armchair (armchair)")
 })
 
+test('plants grow into each other, and only two of a kind in one spot are a slip', () => {
+  const beside = (type: string): House => ({
+    ...empty,
+    objects: [{ id: 'old', type, position: [4, -5], rotation: 0 } as HouseObject],
+  })
+  // A hedge of bushes, a bush in a bed, one at the foot of a tree.
+  expect(warn({ type: 'bush', position: [4.6, -5] }, beside('bush'))).toEqual([])
+  expect(warn({ type: 'bush', position: [4.3, -5] }, beside('flowerbed'))).toEqual([])
+  expect(warn({ type: 'bush', position: [4.4, -5] }, beside('tree'))).toEqual([])
+  expect(warn({ type: 'hedge', position: [4.5, -5] }, beside('conifer'))).toEqual([])
+  // Added twice.
+  expect(warn({ type: 'bush', position: [4.02, -5] }, beside('bush')).join()).toContain('overlaps old')
+  // Two trunks, and what doesn't grow.
+  expect(warn({ type: 'tree', position: [4.3, -5] }, beside('conifer')).join()).toContain('overlaps old')
+  expect(warn({ type: 'bench', position: [4.3, -5] }, beside('bush')).join()).toContain('overlaps old')
+})
+
+test('a flight from a landing is as high as what is left, and one up to a landing ends where the next begins', () => {
+  const flight = (more: Partial<HouseObject>, h = empty) =>
+    warn({ type: 'stairs', floor: 'ground', position: [5.55, 5.9], ...more }, h).join()
+  expect(flight({})).not.toContain('adjust its height')
+  expect(flight({ lift: 0.9, size: [0.95, 2, 1.95] })).not.toContain('adjust its height')
+  expect(flight({ lift: 0.9, size: [0.95, 2, 2.85] })).toContain(
+    'begins 0.9 m up and is 2.85 m high, but "upper" is 2.85 m above "ground": adjust its height',
+  )
+  expect(flight({ size: [0.95, 1.2, 0.9] })).toContain('is 0.9 m high, but "upper" is 2.85 m above "ground"')
+  const next = { id: 'next', type: 'stairs', floor: 'ground', position: [5.55, 6.5], rotation: 0, lift: 0.9 }
+  const landing = { ...empty, objects: [{ ...next, size: [0.95, 2, 1.95] } as HouseObject] }
+  expect(flight({ size: [0.95, 1.2, 0.9] }, landing)).not.toContain('adjust its height')
+})
+
+test('in the opening the stairs go up through, the ceiling is that of the storey above', () => {
+  const tall = (height: number, position: P2) =>
+    warn({ type: 'shelf', floor: 'ground', position, size: [0.5, 0.3, height] }, house).join()
+  expect(tall(3.5, [5.55, 5.5])).not.toContain('ceiling')
+  expect(tall(3.5, [5.55, 5.5])).not.toContain('roof slope')
+  // Beside it, and through the next ceiling too.
+  expect(tall(3.5, [3, 5.5])).toContain('the ceiling is at 2.6 m')
+  expect(tall(5.6, [5.55, 5.5])).toMatch(/the ceiling is at 5\.35 m|the roof slope leaves only/)
+})
+
 test('rotations', () => {
   expect([-90, 360, 720.04, 45].map(normalRotation)).toEqual([270, 0, 0, 45])
 })
