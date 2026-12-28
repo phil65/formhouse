@@ -82,6 +82,13 @@ test('a program builds a piece out of named parts', async () => {
   )
 })
 
+test('what is wrong with a program that has types is told, not its first type', async () => {
+  const typed = `const wide: number = 1\npart('a', { shape: 'box', size: [wide, 1, 1], surface: 'wood' })\n`
+  const { run } = setup()
+  expect(await run(`${typed}const a = = 1`).catch(String)).toContain('(line 3)')
+  expect(await run(`${typed};/^(a+)+$/.test('a')`).catch(String)).toContain('could take too long')
+})
+
 test('what goes wrong names the line and the part, and nothing is changed', async () => {
   const { store, run } = setup()
   await run(STOOL)

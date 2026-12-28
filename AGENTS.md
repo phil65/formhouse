@@ -54,7 +54,7 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
 - The library reads no files. `filesOf` says what a house names, the host hands in what is in it, and that stays beside
   the house (`MaterialLibrary.setFiles`), never in it. A new use of files gets a `FileKind` and an entry in `filesOf` and
   `fileProblems`.
-- A house with the parts of its props in it (`FilledHouse`) is to look at. What changes, keeps or writes a house takes a
+- A house with the parts of its props in it (`FilledHouse`) is to look at. What changes, keeps, writes or checks a house takes a
   `WrittenHouse` and calls `refuseFilled`.
 - psychoscript is the only runtime dependency, three.js a peer. No `==` pins.
 - English first: names, messages, comments, defaults. Texts for people go through `Words` (`words.ts`), examples in

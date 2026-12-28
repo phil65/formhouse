@@ -209,6 +209,16 @@ describe('checked, drawn and read like any piece', () => {
     expect(shapeOf(seat!).length).toBe(2)
   })
 
+  test('checked as it was written: one that is filled in has other paths than its file', async () => {
+    const { house: full, of } = await fillProps(furnished(chair(), chair({ id: 'b', position: [1, 1] })), FILES)
+    const says = 'the one that was written'
+    expect(() => checkHouse(full)).toThrow(says)
+    expect(() => checkHouse(full, { props: of })).toThrow(says)
+    // What is no house at all is told as ever.
+    for (const none of [null, 5, {}, { objects: 5 }, { objects: [null] }])
+      expect(checkHouse(none)[0]!.severity).toBe('error')
+  })
+
   test('a small thing is put on a table from a file, at its height', async () => {
     const small: HouseObject = { id: 'vase', type: 'candles', size: [0.2, 0.2, 0.2], position: [3, 1], rotation: 0 }
     const full = (await fillProps(house, FILES)).house
@@ -265,8 +275,21 @@ describe('what is wrong with one', () => {
     expect(await values({ width: 'wide' })).toEqual(says(' has no "wide" for "width": it goes from 0.6 to 1.4'))
     expect(await values({ cushion: 1 })).toEqual(says(' has no 1 for "cushion": it is true or false'))
     expect(await values({ fabric: 'red' })).toEqual(says(' has no "red" for "fabric": a color is "#rrggbb"'))
+    // Words of the program that are no param of it.
+    for (const name of ['widt', 'size', 'color', 'seat', 'piece', ''])
+      expect((await values({ [name]: 1 }))[0], name).toContain(`has no param "${name}"`)
     // The color of a cushion that is taken away for now.
     expect(await values({ cushion: false, 'cushion color': '#112233' })).toEqual([])
+  })
+
+  test('values that are none are told by the check, whoever comes first', async () => {
+    const house = furnished(chair({ values: null as never }))
+    expect((await fillProps(house, FILES)).problems).toEqual([])
+    expect((await checkProp(CHAIR, { values: null as never })).problems).toEqual([])
+    const ops = [{ op: 'set', id: 'chair', item: { position: [1, 1] } }]
+    const { of } = await fillProps(furnished(chair()), FILES)
+    expect(() => applyOps(house, ops, undefined, { props: of })).toThrow('values')
+    expect(await editWithProps(house, ops, (name) => FILES[name]).catch(String)).toContain('values')
   })
 
   test('a wrong value is an error at that value', async () => {
@@ -333,7 +356,7 @@ describe('what is filled in never gets into a file', () => {
     const written = furnished(chair())
     const { house: full } = await fillProps(written, FILES)
     const store = new HouseStore({ original: written })
-    const says = 'change and keep the one that was written'
+    const says = 'the one that was written'
     // @ts-expect-error a filled house
     expect(() => applyOps(full, [{ op: 'remove', id: 'chair' }])).toThrow(says)
     // @ts-expect-error a filled house
@@ -344,6 +367,8 @@ describe('what is filled in never gets into a file', () => {
     expect(() => packHouse({ name: 'x', house: full, original: written })).toThrow(says)
     // @ts-expect-error a filled house
     expect(await fillProps(full, FILES).catch(String)).toContain(says)
+    // @ts-expect-error a filled house
+    expect(() => new HouseStore({ original: full })).toThrow(says)
     expect(store.house).toBe(written)
   })
 
@@ -399,6 +424,23 @@ describe('changing a house with props', () => {
     expect(of(lamp!)?.lift).toBe(1.6)
     expect(read.toSorted()).toEqual(['chair.prop.ts', 'lamp.prop.ts'])
     expect(validateHouse(after)).toEqual([])
+  })
+
+  test('one that hangs by itself stands on what it is put on, and stays there when its file changes', async () => {
+    const files = { ...FILES, 'low.prop.ts': LAMP.replace('1.6', '0.6') }
+    const house = furnished({ id: 'table', from: 'table.prop.ts', position: [3, 1] })
+    const read = (name: string) => (files as Files)[name]
+    const item = (from: string) => ({ id: 'lamp', type: 'custom', from, place: { on: 'table' } })
+    for (const from of ['lamp.prop.ts', 'low.prop.ts']) {
+      const { house: added } = await editWithProps(house, [{ op: 'add', to: 'objects', item: item(from) }], read)
+      expect(added.objects[1]!.lift, from).toBe(0.6)
+      const hung = furnished({ id: 'table', from: 'table.prop.ts', position: [3, 1] }, { id: 'lamp', from })
+      const put = [{ op: 'set', id: 'lamp', item: { place: { on: 'table' } } }]
+      expect((await editWithProps(hung, put, read)).house.objects[1]!.lift, from).toBe(0.6)
+      // Elsewhere in the room it hangs as high as its file says, and that is not written.
+      const moved = [{ op: 'set', id: 'lamp', item: { place: { room: 'room', against: 'west' } } }]
+      expect((await editWithProps(hung, moved, read)).house.objects[1]).not.toHaveProperty('lift')
+    }
   })
 
   test('naming one that is broken is refused; one that is broken already is in nobody’s way', async () => {
@@ -503,11 +545,37 @@ describe('named and copied', () => {
     const inline = { type: 'custom', parts: draft.parts, recipe: { steps, values, controls: draft.controls } }
     const { text, values: kept } = (await propText(inline)) as { text: string; values: HouseObject['values'] }
     expect(kept).toEqual({ width: 0.8 })
-    expect(text).not.toContain('setParam')
     const files = { 'stool.prop.ts': text }
     const { house, problems } = await fillProps(furnished({ id: 'a', from: 'stool.prop.ts', values: kept }), files)
     expect(problems).toEqual([])
     expect(house.objects[0]!.parts).toEqual(draft.parts)
+  })
+
+  test('what only the workshop does is nothing in a file, wherever it stands', async () => {
+    const box = (name: string, wide: string) =>
+      `part('${name}', { shape: 'box', size: [${wide}, 1, 1], surface: 'wood' })`
+    const steps = [
+      `import type { Surface } from 'formhouse'\nconst wide = param('wide', true)\nif (wide)\n  setParam('high', 1)\n${box('a', '1')}\n;\nif (!wide)\n  look()\nelse\n  ${box('b', '1')}`,
+      `import type { Surface } from 'formhouse'\nconst w: number = param('w', 1, { min: 0.5, max: 2 })\nconst show = (name: string) => ${box('c', 'w')}\nshow('c')\nconst seen = look()`,
+    ]
+    for (const some of [steps, steps.slice(0, 1), steps.slice(1)]) {
+      const pieceOf = async (values: Record<string, boolean | number>) => {
+        const { draft, stopped } = await rebuild({ steps: some, values }, undefined)
+        expect(stopped).toEqual([])
+        return draft
+      }
+      const { parts, controls } = await pieceOf({})
+      const made = await propText({ type: 'custom', parts, recipe: { steps: some, values: {}, controls } })
+      expect(made.problem).toBeUndefined()
+      // Also with values it was never tried with.
+      for (const values of [{}, { wide: false }, { w: 2 }]) {
+        const known = Object.fromEntries(
+          Object.entries(values).filter(([name]) => controls.some((one) => one.name === name)),
+        )
+        const check = await checkProp(made.text!, { values: known })
+        expect(check.parts).toEqual((await pieceOf(known)).parts)
+      }
+    }
   })
 
   test('parts alone are a file without sliders', async () => {
@@ -603,6 +671,14 @@ describe('the tools of an agent', () => {
     // In JavaScript of its own a program may roll dice, but then it never ends.
     const rolls = `add('custom', {from: 'a.prop.ts', values: {a: Math.random()}, room: 'room'})`
     expect(await run(rolls).catch(String)).toContain('each time it runs')
+  })
+
+  test('one that is in the house and is no prop is no name of a file', async () => {
+    const { reads, run } = setup(furnished({ id: 'sofa', type: 'sofa' }))
+    for (const id of ['sofa', 'room']) {
+      expect(await run(`return prop('${id}')`).catch(String)).toContain(`"${id}" is in the house, but not from a file`)
+    }
+    expect(reads).toEqual([])
   })
 
   test('a file that has changed is read again', async () => {

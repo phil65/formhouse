@@ -22,6 +22,8 @@ part('leg', { shape: 'cylinder', size: [0.05, 0.05, 0.25], at: [wide / 2 - 0.08,
 - It gives parts and controls, and always the same ones for the same values. No chance, no time, no other files; TypeScript is fine.
 - `mine()`, `setParam()`, `look()` and `show()` make no sense in it, and are refused with a word on what to do instead.
 - `piece({ name, lift })` says what it is called and how high it hangs where the house says nothing else.
+- A value for a name that no `param` in the file has is an error, also when the name is there as something else. One whose `param` is only
+  not reached with these values (the color of a cushion that is off) may stay.
 - It is checked like a piece in the workshop: a wrong part is an error with its line, and `designProblems` says what floats or has a size
   nothing has.
 - One run may take 3 s and make 2,000 parts.
@@ -46,7 +48,7 @@ Plans, views and films get the filled house and need to know nothing about props
 and power work as for every custom piece.
 
 **What is filled in never gets into the file.** The filled house is a `FilledHouse`: `applyOps`, `HouseStore` and `packHouse` take none, by
-type and when they run. Whoever writes one by hand gets a file with `from` and `parts`, which is an error. So two functions take the house as
+type and when they run, and `checkHouse` refuses it, too. Whoever writes one by hand gets a file with `from` and `parts`, which is an error. So two functions take the house as
 it was written, and `of` beside it:
 
 - `checkHouse(house, { files, props: of })` checks it with all parts, and its paths are those in the file.
@@ -71,7 +73,7 @@ For an editor of such files there is `checkProp(text, { values })`: parts, size,
 - `embedProps(house, files)` makes a copy of each, or of some (`ids`): for a file that goes to somebody else, or for changing one piece by
   hand. The copies keep their sliders. `packHouse` refuses a house that still names props.
 - `propText(object)` goes the other way round: the steps of a piece as one program, when it has no `base` and takes nothing from other
-  pieces. It runs the text once and compares, or says why the piece can't be a file.
+  pieces. `setParam`, `look` and `show` do nothing in that file. It runs the text and compares, or says why the piece can't be a file.
 - A thing that is only in one house stays there. No house has to be cut into files.
 
 ## Limits

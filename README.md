@@ -193,8 +193,8 @@ assert.deepEqual(fileProblems(house, files), ['material "plan": the file "plans/
 
 A piece made of parts can be a file, too: a small program in JavaScript or TypeScript with the functions of the workshop,
 that many houses name in `from`, each with `values` of its own. `fillProps` runs it in a sandbox and gives the house with its parts.
-That one is for checking, drawing and reading; the house you change and save keeps the names, and handing the filled one to `applyOps`,
-a store or `packHouse` is a type error.
+That one is for drawing, measuring and reading. The house you change, check and save keeps the names: handing the filled one to
+`applyOps`, a store or `packHouse` is a type error, and `checkHouse` takes the written one with `props`.
 
 ```js
 import assert from 'node:assert/strict'
