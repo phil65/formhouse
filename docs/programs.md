@@ -45,7 +45,7 @@ A **look** is plain data that every level hears, written in place or as the name
 - **A list means one of these**, rolled once per house: all its things have the same one. In a scenery it goes by the seed and the plot. A
   house by itself has no seed, so there a list always gives the same one.
 - **`kinds`**: which file stands for a kind of thing, a `from` without an ending (`"from": "armchair"`). Without one it is what the host
-  has under that very name, else the thing is missing, with the line to write. Options the named file doesn't have fall away.
+  has under that very name, else the [standard piece](props.md#standard-pieces); of a kind that has none the thing is missing, with the line to write. Options the named file doesn't have fall away.
 - `look` may stand in a scenery, on a plot (in `changes`), at a house, a room and a thing. An inner one is laid over the outer one, name by name.
   The one of a room only counts for the pieces in it, as long as no program makes rooms.
 - **Who wins**, weakest first: the default in the file, the look from the outside in, what the file above asks for (`options`), what
@@ -53,7 +53,8 @@ A **look** is plain data that every level hears, written in place or as the name
   needs `options: { walls: … }` there.
 - What is wrong in a look is left out and the rest counts: a warning with the line in its file. Written in place it is an
   error at that field.
-- Names to agree on: `fabric` (seats), `soft` (curtains, rugs), `cloth`, `wood`, `metal`, `accent`, `era`, `walls`, `roof`. Styles and pieces
+- Names to agree on: `fabric` (seats), `soft` (curtains, rugs), `cloth`, `wood`, `metal`, `accent`, `era`, as in the
+  [standard pieces](props.md#one-file-or-two), and `walls`, `roof`. Styles and pieces
   only follow a look in what they have an option for.
 
 ## Changes by hand
@@ -88,7 +89,7 @@ Built from it, everything is exactly the same as before. What is frozen no longe
 
 1. New words of `Place`: a list of places in order, `opposite`, `around`, `beneath`, a group placed as one.
 2. `*.room.ts`: placing, ways to walk, and what was left out for want of room. It goes around what is in the room already.
-3. Some 15 standard pieces, and rooms to sleep, cook and eat in.
+3. Rooms to sleep, cook and eat in, from the [standard pieces](props.md#standard-pieces), and more of these: for a kitchen, a bath, a garden.
 4. `scale` beside a scenery, a house or a piece: made and checked at normal size, scaled as a whole at the end.
 5. Helpers for styles: `wall(id, …)`, `opening(id, …)`, `object(id, …)`.
 6. The workshop edits such a file instead of adding steps, if a comparison shows that pieces get as good that way.

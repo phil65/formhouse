@@ -26,7 +26,8 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
   (`files.ts`), plans to draw over (`underlay.ts`), a house in one file (`parcel.ts`), the plan as SVG.
 - `src/props/`: pieces in files of their own. `program.ts` runs one (the only file here that loads the sandbox), `fill.ts` all of a
   house with what stands on them (`onto.ts`), `edit.ts` changes a house that has some, `text.ts` makes a file from a piece. The types
-  for such a file are the entry `src/piece.ts`; `test/pieces/` has three. What needs no program is in
+  for such a file are the entry `src/piece.ts`. The pieces that come along are in `pieces/` at the top; `src/pieces/` is written from
+  them by `bun scripts/pieces.ts`, and `standard.ts` lists them. `examples/gnome/` is a look with pieces of its own. What needs no program is in
   `src/house/props.ts`: the type of a filled house, and what keeps its parts out of the saved one. Looks are in `src/house/look.ts`, changes
   by hand to what a program has made in `src/house/changes.ts`, for pieces and sceneries alike. The design: `docs/props.md`; what
   all files that make something have in common: `docs/programs.md`.

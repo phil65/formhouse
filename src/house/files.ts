@@ -6,6 +6,7 @@ import { entries } from './find.js'
 import { isKind, isPoint, lookIn, looksOf, overlaid, readLook, withKind } from './look.js'
 import { isAddress, LARGEST_SVG_FILE, patternImage } from './pattern.js'
 import type { Fault } from './problem.js'
+import { isStandard } from '../pieces/index.js'
 import { pointInPolygon } from './plan.js'
 import type { House, HouseObject, Room } from './schema.js'
 import { SURFACE_FIELDS } from './surface.js'
@@ -121,7 +122,8 @@ export function fileFaults(house: House, files: Files): Fault[] {
   const others = filesOf(house).flatMap(({ name, kind, uses }) => {
     if (kind === 'look') return []
     const { problem } = kind === 'prop' ? textIn(files, name) : pictureIn(files, name)
-    if (!problem) return []
+    // Without a file of the host it is the piece that comes along.
+    if (!problem || (kind === 'prop' && isStandard(name))) return []
     return uses.map(({ where, path: [, at, key] }) => ({
       message: `${where}: the file "${name}" ${kind === 'prop' ? withKind(name, problem) : problem}`,
       item: kind === 'prop' ? house.objects[Number(at)] : house.materials[at!],

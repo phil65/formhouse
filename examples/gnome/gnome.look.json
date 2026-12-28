@@ -1,0 +1,21 @@
+{
+  "values": {
+    "era": "rustic",
+    "wood": "#8a5f38",
+    "fabric": "#5f7f4a",
+    "soft": "#e8d9a8",
+    "accent": "#c9402f",
+    "cover": "patchwork",
+    "back": "panel",
+    "pot": "wood",
+    "stuff": "wood"
+  },
+  "kinds": {
+    "armchair": "toadstool.prop.ts",
+    "chair": "logstool.prop.ts",
+    "coffeetable": "stump.prop.ts",
+    "table": "logtable.prop.ts",
+    "bed": "leafbed.prop.ts",
+    "floorlamp": "bellflower.prop.ts"
+  }
+}

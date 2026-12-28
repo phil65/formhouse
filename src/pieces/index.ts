@@ -1,0 +1,85 @@
+/** Written by `bun scripts/pieces.ts` from pieces/. */
+import type { Options } from '../sandbox/options.js'
+
+interface Standard {
+  about: string
+  load: () => Promise<{ default: string; options: Options }>
+}
+
+/** The pieces that come along, by their kinds. Their texts are only loaded when somebody wants them. */
+export const STANDARD: Record<string, Standard> = {
+  armchair: {
+    about: 'A light armchair: cushions in an open wooden frame',
+    load: () => import('./armchair.js'),
+  },
+  bed: {
+    about: 'A bed with its head at the back, for one or two',
+    load: () => import('./bed.js'),
+  },
+  bench: {
+    about: 'A bench of boards, for a garden or a hall',
+    load: () => import('./bench.js'),
+  },
+  books: {
+    about: 'A few books on each other, to lie on something',
+    load: () => import('./books.js'),
+  },
+  chair: {
+    about: 'A chair for a table or a desk',
+    load: () => import('./chair.js'),
+  },
+  coffeetable: {
+    about: 'A low table before a sofa, or a small high one beside a seat',
+    load: () => import('./coffeetable.js'),
+  },
+  desk: {
+    about: 'A desk to sit at from the front, with a chest of drawers under one end',
+    load: () => import('./desk.js'),
+  },
+  dresser: {
+    about: 'A chest of drawers',
+    load: () => import('./dresser.js'),
+  },
+  floorlamp: {
+    about: 'A floor lamp with a shade of cloth',
+    load: () => import('./floorlamp.js'),
+  },
+  nightstand: {
+    about: 'A small chest beside a bed: drawers above, open below',
+    load: () => import('./nightstand.js'),
+  },
+  plant: {
+    about: 'A plant with large leaves in a pot: each seed grows in its own way',
+    load: () => import('./plant.js'),
+  },
+  rug: {
+    about: 'A rug',
+    load: () => import('./rug.js'),
+  },
+  shelf: {
+    about: 'A bookshelf, filled by chance: each seed has other books in it',
+    load: () => import('./shelf.js'),
+  },
+  sofa: {
+    about: 'A sofa with loose cushions; how many seats it has follows from its width',
+    load: () => import('./sofa.js'),
+  },
+  table: {
+    about: 'A table to eat at, for two to ten',
+    load: () => import('./table.js'),
+  },
+  tablelamp: {
+    about: 'A small lamp for a table or a chest',
+    load: () => import('./tablelamp.js'),
+  },
+  vase: {
+    about: 'A small vase, to stand on something',
+    load: () => import('./vase.js'),
+  },
+  wardrobe: {
+    about: 'A wardrobe with doors; how many follows from its width',
+    load: () => import('./wardrobe.js'),
+  },
+}
+
+export const isStandard = (kind: string): boolean => Object.hasOwn(STANDARD, kind)

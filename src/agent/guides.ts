@@ -1,4 +1,5 @@
 /** What an agent needs to know to change a house, text by text: for the prompts here, and for hosts with tools of their own. */
+import { STANDARD_PIECES } from '../props/standard.js'
 import { CATALOG, type CatalogEntry } from '../house/catalog.js'
 import { FORMAT } from '../house/format.js'
 import type { Part } from '../house/schema.js'
@@ -232,7 +233,8 @@ const literal = (value: unknown) => JSON.stringify(value).replace(/"(\w+)":/g, '
 
 /** Of a piece in a file of its own. */
 export const PROPS =
-  'A piece from a file of its own: add("custom", {from: "armchair.prop.ts", options: {width: 0.9}, room: "living"}), its name as it would be written in the house file. `options`: those that differ from the file, set as a whole; its looks change by them, it has no `parts` and no `surface` here. Two of one file may differ in small things: with the same `seed` (2) they are alike.'
+  'A piece from a file of its own: add("custom", {from: "armchair.prop.ts", options: {width: 0.9}, room: "living"}), its name as it would be written in the house file. `options`: those that differ from the file, set as a whole; its looks change by them, it has no `parts` and no `surface` here. Two of one file may differ in small things: with the same `seed` (2) they are alike. Without an ending `from` is a kind, for which a file is there or the `look` has one: ' +
+  `${Object.keys(STANDARD_PIECES).join(', ')}.`
 
 /** How things are made of parts, with one that is worth copying. */
 export const pieceGuide = (examples: Examples, room: string): string => `${PARTS_GUIDE}

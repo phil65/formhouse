@@ -2,6 +2,7 @@
  * Looks: a few names for colors and more that every program hears, whatever level it is on, and which file stands for a
  * kind of thing. And what may be written as a look, or as changes by hand.
  */
+import { STANDARD } from '../pieces/index.js'
 import { chance } from '../sandbox/dice.js'
 import { closest } from './find.js'
 import { roomAt } from './plan.js'
@@ -142,7 +143,7 @@ export function looksOf(
 /** Why a kind has no file; of any other file, what is wrong with it. */
 export const withKind = (name: string, problem: string): string =>
   isKind(name) && problem === 'is missing'
-    ? `is missing: no look says which file stands for this kind, as in "kinds": {"${name}": "my-${name}.prop.ts"}, and there are no standard pieces yet`
+    ? `is missing: no look says which file stands for this kind, as in "kinds": {"${name}": "my-${name}.prop.ts"}, and none of this name comes along: there are ${Object.keys(STANDARD).join(', ')}`
     : problem
 
 /** A look as a field of something. */

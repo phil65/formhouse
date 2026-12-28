@@ -4,6 +4,13 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- **18 standard pieces come along**, from sofa and bed to desk, lamp and plant: `from: 'sofa'` needs no file any more. A look's `kinds` or a file of
+  the host under that name takes the place of one. Their options share names and defaults (`wood`, `fabric`, `soft`, `accent`, `metal`, `era`), so a
+  room fits together and follows a look. `STANDARD_PIECES`, `standardPieces()` and `standardPiece(name)` list them with their options and texts, to
+  copy one as a start; a text is only loaded when a house names the piece.
+- `examples/gnome` is a look with six pieces of its own: it turns any house that only names kinds into one for gnomes.
+- `docs/props.md` says when something is an option and when a file of its own.
+
 ## [0.12.0] - 2026-12-28
 
 - **Looks**: a scenery, a plot, a house, a room and a thing can have a `look`, or name a JSON file with one: `values` such as

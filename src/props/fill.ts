@@ -37,6 +37,7 @@ import type { Signal } from '../sandbox/code.js'
 import { chance } from '../sandbox/dice.js'
 import { optionFaults, type OptionsSchema, schemaOf, taken, valuesOf } from '../sandbox/options.js'
 import { onto } from './onto.js'
+import { standardPiece } from './standard.js'
 import type { Placed, PropProgram } from './program.js'
 
 /** Milliseconds for all props of a house, however many there are; one run may take 3000. */
@@ -140,11 +141,14 @@ const behind = (file: string, { line, message }: PropFault) =>
 /** With what somebody has changed about it, and as it was before that. */
 type ChangedPut = Placed & { by?: Change; was?: Placed }
 export type Text = ReturnType<typeof textIn>
-/** What is in the files, each read once. */
+/** What is in the files, each read once. A kind the host has no file for is the standard piece. */
 export function reader(files: Files, read: ReadProp | undefined): (name: string) => Promise<Text> {
   const texts = new Map<string, Promise<Text>>()
-  const readOne = async (name: string) =>
-    textIn(Object.hasOwn(files, name) || !read ? files : { [name]: await contentOf(read, name) }, name)
+  const readOne = async (name: string): Promise<Text> => {
+    const found = textIn(Object.hasOwn(files, name) || !read ? files : { [name]: await contentOf(read, name) }, name)
+    const standard = found.text === undefined && (await standardPiece(name))
+    return standard ? { text: standard.text } : found
+  }
   return (name) => {
     const text = texts.get(name) ?? readOne(name)
     texts.set(name, text)
@@ -438,10 +442,11 @@ export async function freezeHouse(
   refuseFilled(house)
   const meant = house.objects.filter(({ id, from }) => from !== undefined && (!ids || ids.includes(id)))
   const around = aroundIn(house)
-  // What they put on themselves goes along.
-  const all: Record<string, FileContent> = { ...files }
-  const more = read && (async (name: string) => (all[name] = await contentOf(read, name)))
-  const of = await runProps(meant, files, { ...options, ...(more && { read: more }), around })
+  const textOf = reader(files, read)
+  const of = await runProps(meant, files, { ...options, around, textOf })
+  const texts = new Map<string, string>()
+  for (const object of meant)
+    for (const name of [object.from!, ...(of(object)?.puts ?? [])]) texts.set(name, (await textOf(name)).text ?? '')
   const objects = house.objects.map((object) => {
     const { from, options: values = {}, seed = object.id, look: _, changes, ...own } = object
     const prop = meant.includes(object) ? of(object) : undefined
@@ -456,13 +461,14 @@ export async function freezeHouse(
       ...(own.lift === undefined && lift !== undefined && { lift }),
       parts: structuredClone(parts),
       recipe: {
-        steps: [textIn(all, file).text!],
+        steps: [texts.get(file)!],
         controls: structuredClone(controls),
         values: Object.fromEntries(known),
         file: {
           seed,
           high: around(object).high,
-          ...(others?.length && { files: Object.fromEntries(others.map((one) => [one, textIn(all, one).text ?? ''])) }),
+          // What it puts on itself goes along.
+          ...(others?.length && { files: Object.fromEntries(others.map((one) => [one, texts.get(one)!])) }),
           ...(look && { look: structuredClone(look) }),
           ...(changes && { changes: structuredClone(changes) }),
         },

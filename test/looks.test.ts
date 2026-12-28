@@ -117,9 +117,11 @@ describe('a look', () => {
   })
 
   test('without one a kind is a file of the host, or it is told what to write', async () => {
-    const { said, parts } = await fill(furnished(undefined, { id: 'a', from: 'sofa' }, { id: 'b', from: 'cushion' }))
+    const { said, parts } = await fill(furnished(undefined, { id: 'a', from: 'throne' }, { id: 'b', from: 'cushion' }))
     expect(said).toEqual([
-      'object "a": the file "sofa" is missing: no look says which file stands for this kind, as in "kinds": {"sofa": "my-sofa.prop.ts"}, and there are no standard pieces yet',
+      expect.stringContaining(
+        'object "a": the file "throne" is missing: no look says which file stands for this kind, as in "kinds": {"throne": "my-throne.prop.ts"}, and none of this name comes along: there are armchair, bed, ',
+      ),
     ])
     expect(parts[1]!.pad).toBeDefined()
   })

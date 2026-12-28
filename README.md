@@ -237,6 +237,28 @@ Two stools of one file differ where `dice` decide something, each by its id or i
 other files on itself: that is what `read` is for here. `checkProp(text)` runs one file by itself, for whoever edits it: its size, its
 sliders, and what is wrong at which line. `propText` makes such a file from a piece that is in a house. More in [docs/props.md](docs/props.md).
 
+**Eighteen pieces come along** and need no file: sofa, armchair, tables, chair, bench, bed, wardrobe, shelf, desk, lamps and more. A `look` gives all
+of them their colors, or says which files stand for them. [examples/gnome](examples/gnome) has a toadstool for an armchair.
+
+```js
+import assert from 'node:assert/strict'
+import { fillProps, standardPiece } from 'formhouse'
+import { exampleHouse } from 'formhouse/example'
+
+const house = exampleHouse()
+const floor = house.floors[0].id
+house.objects = [{ id: 'my-chair', type: 'custom', from: 'chair', options: { back: 'rails' }, floor, position: [2, 2], rotation: 0 }]
+house.look = { values: { wood: '#5b3f2a', fabric: '#b3261e' } }
+const { house: full, problems } = await fillProps(house, {})
+assert.deepEqual(problems, [])
+assert.equal(full.objects[0].name, 'Chair')
+
+// Its options, and its text to copy and change.
+const { options, text } = await standardPiece('chair')
+assert.deepEqual(options.properties.back.enum, ['slats', 'rails', 'panel'])
+assert.match(text, /export default function chair/)
+```
+
 ### Files on a page
 
 ```ts

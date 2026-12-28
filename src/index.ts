@@ -183,6 +183,7 @@ export {
   type ReadProp,
 } from './props/fill.js'
 export { editWithProps, type PropEditOptions } from './props/edit.js'
+export { STANDARD_PIECES, type StandardPiece, standardPiece, standardPieces } from './props/standard.js'
 export type { Option, Options, OptionsOf, OptionsSchema, OptionValues } from './sandbox/options.js'
 export { type PropText, propText } from './props/text.js'
 

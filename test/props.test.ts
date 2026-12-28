@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { readdirSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { adjusted, rebuild } from '../src/agent/carpentry'
 import { designTool } from '../src/agent/design'
 import { describeHouse } from '../src/agent/text'
@@ -26,7 +26,6 @@ import {
   HouseStore,
   objectSize,
   onTop,
-  type Option,
   packHouse,
   type Part,
   partBoxes,
@@ -1047,31 +1046,6 @@ export default (where, dice, { high }) => ({ parts: [
   })
 })
 
-describe('the examples', () => {
-  const folder = `${import.meta.dir}/pieces`
-  const text = (name: string) => readFileSync(`${folder}/${name}`, 'utf8')
-  const ends = (option: Option): (string | number | boolean)[] => {
-    if (option.type === 'boolean') return [true, false]
-    if (option.type !== 'string') return [option.minimum, option.maximum]
-    return 'enum' in option ? [...option.enum] : ['#112233']
-  }
-
-  test.each(readdirSync(folder))(
-    '%s is without a fault at all ends of its options',
-    async (name) => {
-      const { schema, problems } = await propOptions(text(name))
-      expect(problems).toEqual([])
-      const options = Object.entries(schema!.properties)
-      for (let seed = 0; seed < Math.max(...options.map(([, option]) => ends(option).length)); seed++) {
-        const set = Object.fromEntries(options.map(([key, one]) => [key, ends(one)[seed % ends(one).length]!]))
-        const { parts, problems } = await checkProp(text(name), { options: set, seed, read: text })
-        expect({ set, problems, made: parts!.length > 0 }).toEqual({ set, problems: [], made: true })
-      }
-    },
-    60_000,
-  )
-})
-
 test('the file in docs/props.md is one', async () => {
   const [, text = ''] = /```ts\n(.*?)^```/ms.exec(readFileSync(`${import.meta.dir}/../docs/props.md`, 'utf8'))!
   expect(await checkProp(text)).toMatchObject({ name: 'Armchair', problems: [], controls: { length: 3 } })
@@ -1199,7 +1173,7 @@ describe('the tools of an agent', () => {
     expect(guides().parts).not.toContain('.prop.ts')
     const [without, more] = [systemPrompt(house), systemPrompt(house, { props: true })]
     expect(more).toContain('prop("armchair.prop.ts")')
-    expect(more.length - without.length).toBeLessThan(550)
+    expect(more.length - without.length).toBeLessThan(750)
     expect(guides({ props: true }).parts).toContain('from: "armchair.prop.ts"')
   })
 })

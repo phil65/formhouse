@@ -4,7 +4,7 @@ import { generatorOf } from '../src/sandbox/generator'
 const HEAD = '/** Written by `bun scripts/styles.ts` from styles/. */\n'
 
 /** Data as the formatter leaves it. */
-function written(value: unknown, indent: string): string {
+export function written(value: unknown, indent: string): string {
   if (typeof value === 'string' && /[\\\n]/.test(value))
     throw new Error(`no backslash or new line in what a style exports: ${JSON.stringify(value)}`)
   if (typeof value === 'string') return value.includes("'") ? JSON.stringify(value) : `'${value}'`
@@ -16,6 +16,10 @@ function written(value: unknown, indent: string): string {
   return `{\n${fields.join('')}${indent}}`
 }
 
+/** A text as a module one can load. */
+export const asModule = (text: string): string =>
+  `const text: string = ${'`'}${text.replace(/[\\`$]/g, '\\$&')}${'`'}\n\nexport default text\n`
+
 /** What must be in `src/scenery/styles/`; `bun scripts/styles.ts` writes it. */
 export async function styleFiles(folder: string): Promise<Record<string, string>> {
   const files: Record<string, string> = {}
@@ -23,8 +27,7 @@ export async function styleFiles(folder: string): Promise<Record<string, string>
   for (const file of readdirSync(folder).sort()) {
     const name = file.replace(/\.style\.ts$/, '')
     const text = readFileSync(`${folder}/${file}`, 'utf8')
-    files[`${name}.ts`] =
-      `${HEAD}const text: string = ${'`'}${text.replace(/[\\`$]/g, '\\$&')}${'`'}\n\nexport default text\n`
+    files[`${name}.ts`] = `${HEAD}${asModule(text)}`
     const generator = generatorOf(text, { timeout: 5000, most: 10_000 })
     const { room, options = {} } = await generator.constants(['room', 'options'])
     const { wide, deep } = room as { wide: number[]; deep: number }

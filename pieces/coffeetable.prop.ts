@@ -1,0 +1,52 @@
+import type { Dice, OptionsOf, PartFields, Where } from 'formhouse/piece'
+
+// A low table before a sofa, or a small high one beside a seat
+
+export const options = {
+  shape: { type: 'string', enum: ['oblong', 'round'], default: 'oblong' },
+  width: { type: 'number', minimum: 0.4, maximum: 1.4, multipleOf: 0.05, default: 1.1 },
+  height: { type: 'number', minimum: 0.3, maximum: 0.65, multipleOf: 0.01, default: 0.4 },
+  era: { type: 'string', enum: ['modern', 'classic', 'rustic'], default: 'modern', description: 'Slim, turned or square legs' },
+  wood: { type: 'string', format: 'color', default: '#b38a5e' },
+  top: { type: 'string', enum: ['wood', 'marble', 'glass'], default: 'wood' },
+  laid: { type: 'boolean', default: true, description: 'Books and a vase on it' },
+} as const
+
+const LEGS: Record<string, PartFields> = {
+  modern: { shape: 'cylinder', size: [0.024, 0.024, 1], top: 1.6 },
+  classic: {
+    shape: 'turned', size: [0.055, 0.055, 1], profile: [[0.45, 0], [0.8, 0.12], [0.45, 0.25], [0.9, 0.62], [0.5, 0.7], [1, 0.78], [1, 1]],
+  },
+  rustic: { shape: 'box', size: [0.07, 0.07, 1], round: 0.008 },
+}
+
+export default function coffeetable(_: Where, dice: Dice, set: OptionsOf<typeof options>) {
+  const { width, height, era } = set
+  const isRound = set.shape === 'round'
+  const depth = isRound ? width : Math.min(0.62, width * 0.56)
+  const wood = `wood:${set.wood}`
+  const top = set.top === 'wood' ? wood : set.top
+  const thick = era === 'rustic' ? 0.045 : 0.025
+  const under = height - thick
+  const leg = LEGS[era]!
+  const [x, y] = isRound ? [width * 0.27, width * 0.27] : [width / 2 - 0.06, depth / 2 - 0.06]
+  const isLarge = width >= 0.7
+  return {
+    name: 'Coffee table',
+    parts: [
+      part('leg', { ...leg, size: [leg.size![0], leg.size![1], under], at: [x, y, 0], mirror: 'xy', surface: wood }),
+      isRound
+        ? part('top', { shape: 'cylinder', size: [width, width, thick], at: [0, 0, under], surface: top })
+        : part('top', { shape: 'box', size: [width, depth, thick], at: [0, 0, under], round: 0.01, surface: top }),
+      !isRound &&
+        part('rim', { shape: 'box', size: [2 * x, 2 * y, 0.05], at: [0, 0, under - 0.05], surface: wood }),
+      isRound && part('rim', { shape: 'cylinder', size: [width * 0.8, width * 0.8, 0.03], at: [0, 0, under - 0.03], surface: wood }),
+      set.laid && isLarge &&
+        put('books', { from: 'books', at: [-width * 0.22, depth * 0.06, height], turn: dice.between('books', -25, 25) }),
+      set.laid &&
+        put('vase', {
+          from: 'vase', options: { height: 0.18 }, at: [isLarge ? width * 0.2 : 0, dice.between('vase', -0.05, 0.05), height],
+        }),
+    ],
+  }
+}

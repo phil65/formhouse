@@ -9,7 +9,7 @@ and sceneries, and what comes next: [programs](programs.md).
 
 ## The file
 
-`armchair.prop.ts` says what can be set and gives back parts. Three longer ones are in [test/pieces](../test/pieces).
+`armchair.prop.ts` says what can be set and gives back parts. Longer ones are the [standard pieces](#standard-pieces) in [pieces/](../pieces).
 
 ```ts
 import type { Dice, OptionsOf, Where } from 'formhouse/piece'
@@ -72,8 +72,8 @@ of the `put`; the rest is there.
 take is an error at that option. **`seed`** is a whole number or a text. **Without one it is the `id`**: two sofas of one file differ, and each stays as
 it is when the house is loaded again. With the same seed they are alike.
 
-`from` may also be a **kind** without an ending, such as `"armchair"`: the look says which file that is. No pieces come along yet, so without a
-look the host has to have a file of that very name.
+`from` may also be a **kind** without an ending, such as `"armchair"`: the look says which file that is, or the host has a file of that very
+name. Else it is the [standard piece](#standard-pieces).
 
 ### Changes by hand
 
@@ -136,6 +136,59 @@ For an editor of such files there is `checkProp(text, { options, seed, high, loo
   `options`, and its programs run in the file with small functions in the place of those they had. It runs the text and compares. Where that can't be done
   (`mine()`, `box()`, or programs that make something else by now), the file has the parts as they are, and `fixed` says why.
 - A thing that is only in one house stays there. No house has to be cut into files.
+
+## Standard pieces
+
+These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": "sofa", … }`.
+
+| `from` | | Options |
+| --- | --- | --- |
+| `armchair` | A light armchair: cushions in an open wooden frame | `width`, `height`, `wood`, `fabric`, `cloth`, `pillow`, `accent` |
+| `bed` | A bed with its head at the back, for one or two | `width`, `head`, `era`, `wood`, `soft`, `cover`, `throw`, `accent` |
+| `bench` | A bench of boards, for a garden or a hall | `width`, `back`, `boards`, `frame`, `wood`, `metal`, `pads`, `soft` |
+| `books` | A few books on each other, to lie on something | `count`, `accent` |
+| `chair` | A chair for a table or a desk | `width`, `height`, `era`, `back`, `wood`, `pad`, `fabric`, `cloth` |
+| `coffeetable` | A low table before a sofa, or a small high one beside a seat | `shape`, `width`, `height`, `era`, `wood`, `top`, `laid` |
+| `desk` | A desk to sit at from the front, with a chest of drawers under one end | `width`, `depth`, `drawers`, `era`, `wood`, `metal`, `laid` |
+| `dresser` | A chest of drawers | `width`, `height`, `rows`, `columns`, `era`, `handles`, `wood`, `metal` |
+| `floorlamp` | A floor lamp with a shade of cloth | `height`, `shade`, `foot`, `wood`, `metal`, `soft` |
+| `nightstand` | A small chest beside a bed: drawers above, open below | `width`, `height`, `drawers`, `era`, `wood`, `metal`, `book` |
+| `plant` | A plant with large leaves in a pot: each seed grows in its own way | `height`, `leaves`, `broad`, `green`, `pot`, `accent` |
+| `rug` | A rug | `shape`, `width`, `depth`, `pattern`, `fringe`, `soft`, `accent` |
+| `shelf` | A bookshelf, filled by chance: each seed has other books in it | `width`, `height`, `boards`, `back`, `full`, `wood`, `accent` |
+| `sofa` | A sofa with loose cushions; how many seats it has follows from its width | `width`, `arms`, `era`, `wood`, `fabric`, `cloth`, `pillows`, `accent` |
+| `table` | A table to eat at, for two to ten | `shape`, `width`, `depth`, `era`, `wood`, `top`, `runner`, `soft` |
+| `tablelamp` | A small lamp for a table or a chest | `height`, `base`, `stuff`, `accent`, `wood`, `metal`, `soft` |
+| `vase` | A small vase, to stand on something | `height`, `twigs`, `accent` |
+| `wardrobe` | A wardrobe with doors; how many follows from its width | `width`, `height`, `era`, `drawers`, `mirror`, `wood`, `metal` |
+
+- **Another file takes the place of one**: one the look names in `kinds`, or one the host has under that very name. The host is asked for it
+  (`filesOf`, `read`) and gives `null` when it has none; an error counts as none, too.
+- `STANDARD_PIECES` has the names with their line, `standardPieces()` all of them with their options (a JSON Schema) and their text, `standardPiece('sofa')`
+  one. **To make one's own, copy the text** into `my-sofa.prop.ts` and change it.
+- A text is only loaded when a house names the piece. A later release may draw one differently; `freezeHouse` keeps it as it is.
+- [examples/gnome](../examples/gnome) is a look with six pieces of its own, a toadstool for an armchair and a leaf for a blanket. It furnishes any
+  house that only names kinds.
+
+### One file or two
+
+**One file is one way of building, not one style.** An option is for what stays the same piece: its size, colors and materials, and details such as the
+form of its legs, round edges, handles, a pillow, how many drawers or seats. As soon as a value would swap most of the parts, it is a file of its own: a
+wing chair, a stool from a log and a toadstool are no values of an armchair. `era` may be an option where it only changes details.
+
+**A look joins both**: its `values` set the options, its `kinds` say which file a thing is.
+
+So a file stays small: 3 to 8 options and some 40 to 90 lines, which somebody can read, copy and change. Options with these names mean the same in all
+of them and have the same defaults, so that a room fits together without a look:
+
+| Option | What it is | Without it |
+| --- | --- | --- |
+| `wood` | the color of all wood | `#b38a5e` |
+| `fabric`, `cloth` | the color of what one sits on; what it is: `fabric`, `velvet`, `leather`, `checked`, `stripes` | `#6f8a80`, `fabric` |
+| `soft` | the color of rugs, blankets and lampshades | `#e6dac4` |
+| `accent` | one strong color: pillows, vases, a few books | `#cf8a3c` |
+| `metal` | the color of handles, rods and frames | `#3b3d40` |
+| `era` | the form of legs and edges: `modern`, `classic`, `rustic` | `modern` |
 
 ## Limits
 

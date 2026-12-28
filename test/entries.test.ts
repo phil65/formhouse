@@ -44,6 +44,11 @@ describe('without three.js and without what builds and shows a house', () => {
   }
 })
 
+test('the texts of the pieces that come along are only loaded when a house names one', () => {
+  const files = [...loadedBy(sourceOf('.'))].map((path) => relative(root, path))
+  expect(files.filter((path) => path.startsWith('src/pieces/'))).toEqual(['src/pieces/index.ts'])
+})
+
 test('what builds a house needs no page to load: only three.js', () => {
   expect(foreign('./three').filter((path) => !/^three(\/|$)/.test(path))).toEqual([])
   expect([...loadedBy(sourceOf('./three'))].filter((path) => path.includes('/src/view/'))).toEqual([])
