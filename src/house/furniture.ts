@@ -26,7 +26,7 @@ import { validateObject } from './validate.js'
 /** A piece of furniture without a place: everything that makes its looks. */
 export type Piece = Pick<
   HouseObject,
-  'type' | 'name' | 'size' | 'surface' | 'accent' | 'parts' | 'recipe' | 'lift' | 'turn'
+  'type' | 'name' | 'size' | 'surface' | 'accent' | 'parts' | 'recipe' | 'from' | 'values' | 'lift' | 'turn'
 > & {
   /** The drawn patterns and the photos it uses, which belong to a house: so they go along with it. */
   patterns?: Record<string, PhotoMaterial>
@@ -38,13 +38,26 @@ export interface Template extends Piece {
   name: string
 }
 
-const LOOKS = ['type', 'size', 'surface', 'accent', 'parts', 'recipe', 'lift', 'turn', 'power'] as const
+const LOOKS = [
+  'type',
+  'size',
+  'surface',
+  'accent',
+  'parts',
+  'recipe',
+  'from',
+  'values',
+  'lift',
+  'turn',
+  'power',
+] as const
 
-/** The looks of an object, without where it stands. */
+/** The looks of an object, without where it stands. A prop goes on naming its file; `embedProps` makes a copy of it. */
 export function pieceOf(object: HouseObject, house?: House): Piece {
   const piece = structuredClone(
     Object.fromEntries(LOOKS.flatMap((key) => (object[key] === undefined ? [] : [[key, object[key]]]))),
   ) as unknown as Piece
+  if (piece.from !== undefined) delete piece.parts
   // The height of the table it stands on doesn't belong to it.
   if (house && restsOn(house, object)) delete piece.lift
   const patterns = house && picturesOf(house, object)

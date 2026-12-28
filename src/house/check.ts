@@ -4,6 +4,7 @@ import { entries } from './find.js'
 import { disguisedIn } from './pattern.js'
 import { placementFaults } from './place.js'
 import { type Fault, type Problem, problemsIn, unshared } from './problem.js'
+import { filled, type FindProp, propFaults } from './props.js'
 import type { House } from './schema.js'
 import { hoursOf, timeOf } from './sun.js'
 import { MATERIAL_NAMES } from './surface.js'
@@ -14,33 +15,57 @@ export interface CheckOptions {
   materials?: Iterable<string>
   /** What is in the files the house names (`readFiles`); without it they are not looked at. */
   files?: Files
+  /** What its props are (`of` of `fillProps`): it is checked with their parts, and their errors are told, too. */
+  props?: FindProp
   /** Also whether things stand well, block doors or are in each other: what takes longest. Default true. */
   placement?: boolean
 }
 
 /**
- * What is wrong with a house and where: its errors, or the warnings of one without any. The texts are those of
+ * What is wrong with a house and where: its errors, or the warnings of one without any. With `props` an error can also be
+ * that of a prop, before the warnings: then the house can be shown, with a box in its place. The texts are those of
  * `validateHouse`, `placementWarnings`, `surfaceWarnings` and `fileProblems`, and one about pieces out of shape.
  */
 export function checkHouse(
   given: unknown,
-  { materials = Object.keys(MATERIAL_NAMES), files, placement = true }: CheckOptions = {},
+  { materials = Object.keys(MATERIAL_NAMES), files, props, placement = true }: CheckOptions = {},
 ): Problem[] {
   const value = unshared(given)
   const errors = houseFaults(value)
   if (errors.length) return problemsIn(value, errors, 'error')
   const house = value as House
+  const full = props ? filled(house, props) : house
   const ids = entries(house).map(({ id }) => id)
   const warnings = [
-    ...(placement ? placementFaults(house, ids) : []),
-    ...surfaceFaults(house, materials),
+    ...(placement ? placementFaults(full, ids) : []),
+    ...surfaceFaults(full, materials),
     ...lightFaults(house),
     ...patternFaults(house),
     ...recipeFaults(house),
-    ...sizeFaults(house),
+    ...sizeFaults(full),
     ...(files ? fileFaults(house, files) : []),
   ]
-  return problemsIn(house, warnings, 'warning')
+  if (!props) return problemsIn(house, warnings, 'warning')
+  const broken = propFaults(house, props)
+  // One that is missing is told as an error already.
+  const others = warnings.filter(({ item, key }) => !broken.some((one) => one.item === item && one.key === key))
+  return [...problemsIn(house, broken, 'error'), ...problemsIn(house, others.map(asWritten(house, full)), 'warning')]
+}
+
+/** What is about a part of a prop is at the name of its file: the part is nowhere in the house. */
+function asWritten(house: House, full: House): (fault: Fault) => Fault {
+  const written = new Map<unknown, unknown>(full.objects.map((object, i) => [object, house.objects[i]]))
+  const parts = new Map<unknown, unknown>(
+    full.objects.flatMap((object, i) =>
+      object.from === undefined || !object.parts ? [] : [[object.id, house.objects[i]] as const],
+    ),
+  )
+  return (fault) => {
+    const item = written.get(fault.item)
+    if (item) return { ...fault, item }
+    const object = fault.id !== undefined && fault.kind === 'material' ? parts.get(fault.id) : undefined
+    return object ? { ...fault, item: object, key: 'from' } : fault
+  }
 }
 
 /** `time` follows from `sun`: by hand one can write an evening at an hour when it is still day. */

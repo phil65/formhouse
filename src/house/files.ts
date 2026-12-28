@@ -8,11 +8,11 @@ import type { Fault } from './problem.js'
 import type { House } from './schema.js'
 import { SURFACE_FIELDS } from './surface.js'
 
-/** What a file is used as. So far only pictures; a shape or a part of a machine would be others. */
-export type FileKind = 'picture'
+/** What a file is used as: a picture on a surface, or the program of a piece (`from`), which `fillProps` runs. */
+export type FileKind = 'picture' | 'prop'
 
 export interface FileUse {
-  /** As in the findings: `material "logo"`. */
+  /** As in the findings: `material "logo"`, `object "chair-1"`. */
   where: string
   /** The way to the name in the house. */
   path: string[]
@@ -28,8 +28,8 @@ export interface NamedFile {
 }
 
 /**
- * What is in a file: the text of an SVG, the bytes of a picture, or a data URL. An error says why it can't be read; what
- * is left out is missing.
+ * What is in a file: the text of an SVG or of a program, the bytes of a picture, or a data URL. An error says why it can't
+ * be read; what is left out is missing.
  */
 export type FileContent = string | Uint8Array | Error | null | undefined
 /** By the names in the house. A file that has changed is another value. */
@@ -41,13 +41,20 @@ export const LARGEST_PHOTO = 20_000_000
 /** The files a house names, each once. */
 export function filesOf(house: House): NamedFile[] {
   const files = new Map<string, NamedFile>()
+  const note = (name: string, kind: FileKind, use: FileUse) => {
+    const file = files.get(`${kind} ${name}`) ?? { name, kind, uses: [] }
+    file.uses.push(use)
+    files.set(`${kind} ${name}`, file)
+  }
   const shown = usersOf(house)
   for (const [material, { image }] of Object.entries(house.materials)) {
     if (isAddress(image)) continue
-    const file = files.get(image) ?? { name: image, kind: 'picture', uses: [] }
     const path = ['materials', material, 'image']
-    file.uses.push({ where: `material "${material}"`, path, ids: shown.get(material) ?? [] })
-    files.set(image, file)
+    note(image, 'picture', { where: `material "${material}"`, path, ids: shown.get(material) ?? [] })
+  }
+  for (const [i, { id, from }] of house.objects.entries()) {
+    if (from === undefined) continue
+    note(from, 'prop', { where: `object "${id}"`, path: ['objects', String(i), 'from'], ids: [id] })
   }
   return [...files.values()]
 }
@@ -72,16 +79,39 @@ export const fileProblems = (house: House, files: Files): string[] =>
   fileFaults(house, files).map(({ message }) => message)
 
 export function fileFaults(house: House, files: Files): Fault[] {
-  return filesOf(house).flatMap(({ name, uses }) => {
-    const { problem } = pictureIn(files, name)
+  return filesOf(house).flatMap(({ name, kind, uses }) => {
+    const { problem } = kind === 'prop' ? textIn(files, name) : pictureIn(files, name)
     if (!problem) return []
-    return uses.map(({ where, path }) => ({
+    return uses.map(({ where, path: [, at, key] }) => ({
       message: `${where}: the file "${name}" ${problem}`,
-      item: house.materials[path[1]!],
-      key: 'image',
+      item: kind === 'prop' ? house.objects[Number(at)] : house.materials[at!],
+      key: key!,
       kind: 'file' as const,
     }))
   })
+}
+
+/** What is in a file, whatever that is, or why there is nothing. */
+function contentOf(files: Files, name: string): { content: string | Uint8Array } | { problem: string } {
+  const content = Object.hasOwn(files, name) ? files[name] : undefined
+  if (content === undefined || content === null) return { problem: 'is missing' }
+  return content instanceof Error ? { problem: `can't be read: ${content.message}` } : { content }
+}
+
+/** Letters of a program, as many as a style may have. */
+export const LONGEST_PROGRAM = 150_000
+
+/** The text of a program, or what is wrong with the file. */
+export function textIn(
+  files: Files,
+  name: string,
+): { text: string; problem?: never } | { problem: string; text?: never } {
+  const found = contentOf(files, name)
+  if ('problem' in found) return found
+  const { content } = found
+  if (content.length > LONGEST_PROGRAM) return { problem: `is longer than ${LONGEST_PROGRAM / 1000},000 letters` }
+  const text = typeof content === 'string' ? content : new TextDecoder().decode(content)
+  return { text: text.replace(/^\uFEFF/, '') }
 }
 
 /** The picture in a file as a data URL, or what is wrong with it. */
@@ -89,9 +119,9 @@ export function pictureIn(
   files: Files,
   name: string,
 ): { image: string; problem?: never } | { problem: string; image?: never } {
-  const content = Object.hasOwn(files, name) ? files[name] : undefined
-  if (content === undefined || content === null) return { problem: 'is missing' }
-  if (content instanceof Error) return { problem: `can't be read: ${content.message}` }
+  const found = contentOf(files, name)
+  if ('problem' in found) return found
+  const { content } = found
   if (typeof content !== 'string') return fromBytes(content)
   return /^\s*data:/i.test(content) ? fromUrl(content.trim()) : fromSvg(content)
 }

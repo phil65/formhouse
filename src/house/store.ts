@@ -1,12 +1,13 @@
-import { type EditResult, EditError, type FindPiece, applyOps } from './edit.js'
+import { type EditOptions, type EditResult, EditError, type FindPiece, applyOps } from './edit.js'
 import type { Keep } from './keep.js'
 import { inOrder } from './plan.js'
+import { refuseFilled, type WrittenHouse } from './props.js'
 import type { House } from './schema.js'
 import { validateHouse } from './validate.js'
 
 export interface StoreOptions {
   /** The house as it really is; `restore()` comes back to it. */
-  original: House
+  original: WrittenHouse
   /** Where the changed house is kept, usually `localStorage`. */
   storage?: Pick<Keep, 'getItem' | 'setItem' | 'removeItem'>
   key?: string
@@ -115,9 +116,9 @@ export class HouseStore {
   }
 
   /** Applies ops as one undo step; throws `EditError` and changes nothing when one is wrong. */
-  edit(ops: unknown, label?: string, findPiece?: FindPiece, merge?: string): EditResult {
+  edit(ops: unknown, label?: string, findPiece?: FindPiece, merge?: string, options?: EditOptions): EditResult {
     this.refresh()
-    const applied = applyOps(this.#house, ops, findPiece)
+    const applied = applyOps(this.#house, ops, findPiece, options)
     const result = this.#photos ? { ...applied, house: this.filled(applied.house) } : applied
     if (!same(result.house, this.#house)) this.#step(result.house, label ?? result.summary.join('; '), { merge })
     return result
@@ -129,7 +130,7 @@ export class HouseStore {
   }
 
   /** Shows a house that `applyOps` made from the current one, as one undo step (`merge`: with the last one of it). */
-  commit(house: House, label: string, merge?: string): void {
+  commit(house: WrittenHouse, label: string, merge?: string): void {
     const next = this.filled(house)
     if (!same(next, this.#house)) this.#step(next, label, { merge })
   }
@@ -138,7 +139,7 @@ export class HouseStore {
    * Back to an earlier house to begin again from there. It is one step with the next change: undoing that leads
    * to what was there before, not to the state in between.
    */
-  retry(from: House, label: string): void {
+  retry(from: WrittenHouse, label: string): void {
     if (same(from, this.#house)) return
     this.#step(from, label)
     this.#past.at(-1)!.open = true
@@ -193,9 +194,10 @@ export class HouseStore {
   }
 
   /** Shows another house (an opened file); can be undone. Throws `EditError` when it isn't valid. */
-  replace(house: House, label = 'opened a house'): void {
+  replace(house: WrittenHouse, label = 'opened a house'): void {
     const problems = validateHouse(house)
     if (problems.length) throw new EditError(problems)
+    refuseFilled(house)
     this.#step(structuredClone(inOrder(house)), label)
   }
 
@@ -261,6 +263,7 @@ export class HouseStore {
   }
 
   #step(house: House, label: string, { merge, restore }: Pick<Step, 'merge' | 'restore'> = {}) {
+    refuseFilled(house)
     this.refresh()
     const last = this.#past.at(-1)
     if (last?.open) Object.assign(last, { label, merge, open: false }, restore && { restore })

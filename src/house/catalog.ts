@@ -270,8 +270,11 @@ export const CATALOG: Record<string, CatalogEntry> = {
  */
 const sizes = new WeakMap<Part[], [number, number, number]>()
 
+/** Of a prop whose program hasn't run, or gave nothing: a box each way. */
+const UNKNOWN: [number, number, number] = [0.5, 0.5, 0.5]
+
 /** Width, depth, height of an object, with the catalog's default. */
-export function objectSize(object: Pick<HouseObject, 'type' | 'size' | 'parts'>): [number, number, number] {
+export function objectSize(object: Pick<HouseObject, 'type' | 'size' | 'parts' | 'from'>): [number, number, number] {
   if (object.size) return object.size
   if (object.type === 'custom' && object.parts?.length) {
     const known = sizes.get(object.parts)
@@ -280,6 +283,7 @@ export function objectSize(object: Pick<HouseObject, 'type' | 'size' | 'parts'>)
     sizes.set(object.parts, size)
     return size
   }
+  if (object.from !== undefined) return UNKNOWN
   return CATALOG[object.type]?.size ?? [1, 1, 1]
 }
 
@@ -302,7 +306,7 @@ export function restHeight(type: string, height: number): number {
 }
 
 /** Height above the floor where things placed `on` this object rest. */
-export function topOf(object: Pick<HouseObject, 'type' | 'size' | 'parts' | 'lift'>): number {
+export function topOf(object: Pick<HouseObject, 'type' | 'size' | 'parts' | 'from' | 'lift'>): number {
   return (object.lift ?? CATALOG[object.type]?.lift ?? 0) + restHeight(object.type, objectSize(object)[2])
 }
 
@@ -316,7 +320,7 @@ export function sinkOf([w, d]: readonly number[]): { at: number; width: number; 
  * kitchen beside the sink and before the wall cupboards, on others in the middle.
  */
 export function restSpot(
-  on: Pick<HouseObject, 'type' | 'size' | 'parts'>,
+  on: Pick<HouseObject, 'type' | 'size' | 'parts' | 'from'>,
   [w, d]: readonly number[],
 ): [number, number] {
   if (on.type !== 'kitchen') return [0, 0]

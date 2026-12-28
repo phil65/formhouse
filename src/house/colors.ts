@@ -145,6 +145,8 @@ export function slotsOf(house: House, id: string): Slot[] {
 }
 
 function objectSlots(house: House, object: HouseObject): Slot[] {
+  // Its colors are among the controls of its file.
+  if (object.from !== undefined) return []
   if (object.parts?.length) return partSlots(object)
   const entry = CATALOG[object.type]
   const slots: Slot[] = []

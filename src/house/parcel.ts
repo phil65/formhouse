@@ -1,6 +1,7 @@
 /** A house as one file (`.haus`), to send it or to keep it: a text with everything in it that it needs. */
 import { readObject } from './keep.js'
 import { isPattern, patternProblem } from './pattern.js'
+import { namesProps, refuseFilled, type WrittenHouse } from './props.js'
 import type { House } from './schema.js'
 import { validateHouse } from './validate.js'
 
@@ -14,9 +15,9 @@ const PICTURE = /^data:image\/(jpeg|png|webp|gif|avif);base64,[a-z0-9+/=]+$/i
 
 export interface Parcel {
   name: string
-  house: House
+  house: WrittenHouse
   /** The real house it is compared with and goes back to. */
-  original: House
+  original: WrittenHouse
   /** A small picture for a list of houses. */
   picture?: string
 }
@@ -37,8 +38,16 @@ export class ParcelError extends Error {
   }
 }
 
-/** The text of a file. The pictures of the house have to be data: `withPictures` makes them so. */
+/**
+ * The text of a file. The pictures of the house have to be data: `withPictures` makes them so. And its props have to be in
+ * it (`embedProps`): it throws when it names one.
+ */
 export function packHouse({ name, picture, ...both }: Parcel): string {
+  for (const one of [both.house, both.original]) {
+    refuseFilled(one)
+    const prop = one.objects.find(({ from }) => from !== undefined)
+    if (prop) throw new Error(`object "${prop.id}" names the file "${prop.from}": embedProps puts it into the house`)
+  }
   // What was tried and taken down again is nobody else's business.
   const [house, original] = [withoutUnused(both.house), withoutUnused(both.original)]
   const same = JSON.stringify(house) === JSON.stringify(original)
@@ -57,6 +66,7 @@ export function unpackHouse(text: string): Parcel {
     for (const { image } of Object.values((value as House).materials)) {
       if (!fits(image)) throw new ParcelError('broken', 'a picture is not in the file')
     }
+    if (namesProps(value as House)) throw new ParcelError('broken', 'a prop is not in the file')
     return value as House
   }) as [House, House]
   const name = typeof file.name === 'string' ? file.name.trim().slice(0, 60) : ''
@@ -86,6 +96,8 @@ export async function withPictures(
 
 /** The house without the photos that nothing in it shows, or only without those that `gone` takes as well. */
 export function withoutUnused(house: House, gone: (name: string) => boolean = () => true): House {
+  // What a prop shows is only in its file.
+  if (namesProps(house)) return house
   const { materials, ...rest } = house
   const photos = Object.keys(materials).filter((name) => !isPattern(materials[name]!.image))
   if (!photos.length) return house

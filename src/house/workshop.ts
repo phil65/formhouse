@@ -32,7 +32,11 @@ export const onBench = (house: House): HouseObject | undefined => house.objects.
 
 /** Something the workshop can change: designed pieces as they are, others as one finished part to build on. */
 export function forBench(piece: Piece, label = piece.type): Piece {
-  if (piece.type === 'custom') return { ...piece, parts: named(piece.parts ?? []) }
+  if (piece.type === 'custom') {
+    // What is changed here is a copy: its file stays as it is.
+    const { from: _, values: __, ...own } = piece
+    return { ...own, parts: named(piece.parts ?? []) }
+  }
   const { type, name, size, surface, accent, patterns } = piece
   const { stands, lift: usual } = CATALOG[type] ?? {}
   // As one of its own it has no usual height on the wall any more. Of a lamp it counts from the ceiling: that stays there.
@@ -56,7 +60,15 @@ export function forBench(piece: Piece, label = piece.type): Piece {
 
 /** What a thing in the house becomes with the looks of a piece: it stays as high as it is, unless the piece says how high. */
 export function rebuilt(house: House, object: HouseObject, piece: Piece): Partial<HouseObject> {
-  const looks = { size: null, surface: null, accent: null, parts: null, recipe: null } as unknown as Piece
+  const looks = {
+    size: null,
+    surface: null,
+    accent: null,
+    parts: null,
+    recipe: null,
+    from: null,
+    values: null,
+  } as unknown as Piece
   const floor = CATALOG[object.type]?.stands === 'ceiling' && house.floors.find((f) => f.id === object.floor)
   const usual = CATALOG[piece.type]?.stands === 'ceiling'
   // Its top stays at the ceiling.

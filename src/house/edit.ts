@@ -38,6 +38,7 @@ import {
   type Zone,
 } from './schema.js'
 import { timeOf } from './sun.js'
+import { filled, type FindProp, Guests, refuseFilled, type WrittenHouse } from './props.js'
 import { fitUnderlay, readFit } from './underlay.js'
 import { openingsOverlap, validateHouse } from './validate.js'
 import { lowerRoofs, shiftRoofsForFloor } from './roof.js'
@@ -109,6 +110,8 @@ const TYPE_WORDS = [
   'skylight',
   'solar',
 ]
+/** What makes the looks of a thing, besides its type. */
+const LOOKS = ['size', 'surface', 'accent', 'lift', 'parts', 'recipe', 'from', 'values', 'turn', 'power'] as const
 const ROOF_ITEM_SIZES: Record<RoofItem['type'], P2> = { chimney: [0.6, 0.6], skylight: [0.8, 1.2], solar: [3, 1.8] }
 
 const isBag = (v: unknown): v is Bag => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -119,19 +122,28 @@ export type FindPiece = (type: string) => Partial<HouseObject> | undefined
 export interface EditOptions {
   /** The `lift` in the ops is the lower edge above the floor for what hangs from the ceiling, too: so the agent has it. */
   fromFloor?: boolean
+  /**
+   * What the props of the house are (`of` of `fillProps`): so things stand on them and beside them as large as they are.
+   * The ones that ops name for the first time are known to nobody yet: `editWithProps` runs those.
+   */
+  props?: FindProp
 }
 
 /** Applies all ops to a copy of the house, or none: throws `EditError` with everything that is wrong. */
 export function applyOps(
-  house: House,
+  house: WrittenHouse,
   ops: unknown,
   findPiece?: FindPiece,
-  { fromFloor = false }: EditOptions = {},
+  { fromFloor = false, props }: EditOptions = {},
 ): EditResult {
+  refuseFilled(house)
   // The pictures in it are large and never changed in place: all steps to undo share them.
   const { materials, ...rest } = house
   // In the same order as before: two houses are the same when their texts are.
   const draft: House = { ...house, ...structuredClone(rest), materials: { ...materials } }
+  // While it is changed the parts of its props are in it.
+  const guests = new Guests(props)
+  for (const object of draft.objects) guests.enter(object)
   const changed: string[] = []
   const summary: string[] = []
   const problems: string[] = []
@@ -147,7 +159,12 @@ export function applyOps(
       const op = withPatterns(draft, withPiece(draft, given, findPiece))
       // What a kept piece brings along counts from the ceiling already.
       if (fromFloor && typeof given.item.lift === 'number') op.height = given.item.lift
-      const done = op.op === 'set' ? set(draft, op, repositioned) : op.op === 'add' ? add(draft, op) : remove(draft, op)
+      const done =
+        op.op === 'set'
+          ? set(draft, op, repositioned, guests)
+          : op.op === 'add'
+            ? add(draft, op, guests)
+            : remove(draft, op)
       changed.push(...done.ids)
       summary.push(done.text)
       const roof = op.item.eaves !== undefined && draft.roofs.find((one) => one.id === done.ids[0])
@@ -167,14 +184,16 @@ export function applyOps(
   problems.push(...validateHouse(draft))
   if (problems.length) throw new EditError(problems)
 
-  carryResting(house, draft, repositioned, changed)
+  const was = props ? filled(house, props) : house
+  carryResting(was, draft, repositioned, changed)
   const ids = [...new Set(changed)]
   // Stairs are open to the floor above.
   const stairs = [house, draft].some((one) => one.objects.some((o) => isStairs(o.type) && ids.includes(o.id)))
   const wrong = [
-    ...asWarnings(structural || stairs ? faultsAfter(house, draft, ids) : placementFaults(draft, ids)),
+    ...asWarnings(structural || stairs ? faultsAfter(was, draft, ids) : placementFaults(draft, ids)),
     ...stairsToNowhere(house, draft).map((message): Warning => ({ kind: 'stairs', message })),
   ]
+  for (const object of draft.objects) guests.leave(object)
   return { house: draft, changed: ids, summary, warnings: wrong.map(({ message }) => message), wrong }
 }
 
@@ -260,10 +279,7 @@ function withPiece(house: House, op: CleanOp, findPiece: FindPiece | undefined):
   const { id: _, ...looks } = piece as Bag
   // What the op asks for itself, not what the piece has.
   checkEffectiveFields('object', type, op.item, piece.type)
-  const blank =
-    op.op === 'set'
-      ? { size: null, surface: null, accent: null, lift: null, parts: null, recipe: null, turn: null, power: null }
-      : {}
+  const blank = op.op === 'set' ? Object.fromEntries(LOOKS.map((key) => [key, null])) : {}
   return { ...op, item: { ...blank, ...structuredClone(looks), ...op.item, type: looks.type } }
 }
 
@@ -317,7 +333,7 @@ interface Done {
   kind: Kind
 }
 
-function set(house: House, op: CleanOp, repositioned: Set<string>): Done {
+function set(house: House, op: CleanOp, repositioned: Set<string>, guests: Guests): Done {
   const found = find(house, op.id)
   if (!found) throw new OpError(unknownId(house, op.id))
   const { kind, id } = found
@@ -346,10 +362,11 @@ function set(house: House, op: CleanOp, repositioned: Set<string>): Done {
   if (kind === 'line') lay(house, fields, found.item.floor)
   if (kind === 'underlay') fit(fields)
   const wired = kind === 'circuit' ? wireUp(house, fields, id) : []
-  const before = { ...target }
   const end = kind === 'object' && house.lines ? anchorOf(house, found.item) : undefined
+  if (kind === 'object') guests.leave(found.item)
+  const before = { ...target }
 
-  checkEffectiveFields(kind, id, fields, (fields.type ?? target.type) as string | undefined)
+  checkEffectiveFields(kind, id, fields, (fields.type ?? target.type) as string | undefined, target.from)
   const rises = kind === 'floor' && (fields.height !== undefined || fields.elevation !== undefined)
   const oldElevs = rises ? floorElevations(house) : undefined
   const oldFloors = kind === 'floor' && house.lines && house.floors.map((f) => ({ ...f }))
@@ -367,8 +384,8 @@ function set(house: House, op: CleanOp, repositioned: Set<string>): Done {
       target.pitch = 40
     }
   }
-  // Other parts than its programs make: they would undo that.
-  if (kind === 'object' && fields.parts !== undefined && fields.recipe === undefined) delete found.item.recipe
+  if (kind === 'object') keepOneSource(found.item, before as Partial<HouseObject>, fields)
+  if (kind === 'object') guests.enter(found.item)
   if (kind === 'object') settle(house, found.item, fields, place, op.height)
   if (kind === 'object' && (fields.size === null || fields.type !== undefined)) fitStairs(house, found.item)
   const followed = end && kind === 'object' && before.floor === target.floor ? followLines(house, found.item, end) : []
@@ -401,10 +418,12 @@ function set(house: House, op: CleanOp, repositioned: Set<string>): Done {
   if (oldFloors && target.height && floorElevations(house).every(Number.isFinite))
     followed.push(...followFloors({ ...house, floors: oldFloors }, house))
 
+  if (kind === 'object') guests.leave(found.item)
   const keys = new Set([...Object.keys(before), ...Object.keys(target)])
   const lines = [...keys]
     .filter((key) => JSON.stringify(before[key]) !== JSON.stringify(target[key]))
     .map((key) => fieldChange(key, before[key], target[key]))
+  if (kind === 'object') guests.enter(found.item)
   if (wired.length) lines.push(`outlets ${wired.join(', ')}`)
   return {
     ids: [id, ...followed, ...wired],
@@ -413,7 +432,7 @@ function set(house: House, op: CleanOp, repositioned: Set<string>): Done {
   }
 }
 
-function add(house: House, op: CleanOp): Done {
+function add(house: House, op: CleanOp, guests: Guests): Done {
   const { list, kind, fields, place, parent } = target(house, op)
   const taken = new Set(entries(house).map((e) => e.id))
   if (fields.id === undefined) {
@@ -425,13 +444,14 @@ function add(house: House, op: CleanOp): Done {
   }
   for (const key of Object.keys(fields)) if (fields[key] === null) delete fields[key]
   complete(house, kind, fields, parent)
-  checkEffectiveFields(kind, String(fields.id), fields, fields.type as string | undefined)
+  checkEffectiveFields(kind, String(fields.id), fields, fields.type as string | undefined, fields.from)
   const wired = kind === 'circuit' ? wireUp(house, fields, String(fields.id)) : []
   if (kind === 'object') {
     const object = fields as unknown as HouseObject
     if (!place && object.position === undefined) {
       throw new OpError(`${object.id}: say where with \`place\`, such as {"room": "living", "against": "north"}`)
     }
+    guests.enter(object)
     settle(house, object, fields, place, op.height)
     fitStairs(house, object)
   }
@@ -921,11 +941,26 @@ function settle(house: House, object: HouseObject, fields: Bag, place: Place | u
   }
 }
 
+/** The looks of a piece come from its programs, from its parts alone or from a file: what is new takes the place of the rest. */
+function keepOneSource(object: HouseObject, before: Partial<HouseObject>, fields: Bag) {
+  if (isGiven(fields.from)) {
+    if (!isGiven(fields.parts)) delete object.parts
+    if (!isGiven(fields.recipe)) delete object.recipe
+    // Another file has other controls.
+    if (fields.from !== before.from && !isGiven(fields.values)) delete object.values
+    return
+  }
+  // Other parts than its programs make: they would undo that.
+  if (fields.parts !== undefined && fields.recipe === undefined) delete object.recipe
+  if (isGiven(fields.parts)) delete object.from
+  if (object.from === undefined && !isGiven(fields.values)) delete object.values
+}
+const isGiven = (value: unknown) => value !== undefined && value !== null
+
 /** A new type brings its own size and colors; the old ones would look odd on it. */
 function resetForType(found: Found, fields: Bag) {
   if (found.kind === 'object') {
-    for (const key of ['size', 'lift', 'surface', 'accent', 'parts', 'recipe', 'turn', 'power'] as const)
-      delete found.item[key]
+    for (const key of LOOKS) delete found.item[key]
     if (isOutlet(String(fields.type))) delete found.item.outlet
     if (fields.type === 'fusebox') delete found.item.circuit
   }
@@ -982,7 +1017,7 @@ function counterClockwise(item: { outline: P2[] }) {
 }
 
 /** Refuses fields that have no effect on the target's type, telling what to do instead. */
-function checkEffectiveFields(kind: Kind, id: string, fields: Bag, type: string | undefined): void {
+function checkEffectiveFields(kind: Kind, id: string, fields: Bag, type: string | undefined, from?: unknown): void {
   if (kind === 'roof') {
     if (fields.ridge !== undefined && fields.ridge !== null && type !== 'gable') {
       throw new OpError(
@@ -1001,6 +1036,8 @@ function checkEffectiveFields(kind: Kind, id: string, fields: Bag, type: string 
     ((fields.surface !== undefined && fields.surface !== null) ||
       (fields.accent !== undefined && fields.accent !== null))
   ) {
+    if (isGiven(from))
+      throw new OpError(`${id}: its colors are in the file ${brief(from)}: set those of its controls in values`)
     throw new OpError(
       `${id}: the color of a designed ("custom") piece is in its parts; change the surface of its parts instead`,
     )

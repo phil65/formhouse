@@ -8,6 +8,7 @@ import { area, wallLength } from './plan.js'
 import type { Fault } from './problem.js'
 import { isOutlet, isPlug } from './lines.js'
 import type { House, HouseObject, Opening, P2, Part } from './schema.js'
+import { isPutIn } from './props.js'
 import { isRecord, type Shape, SHAPES, type ShapeName, surface } from './shapes.js'
 
 const MAX_MESSAGES = 12
@@ -255,7 +256,14 @@ function checkRelations(house: House, say: Say) {
       const hint = near.length ? `did you mean ${near.map((t) => `"${t}"`).join(', ')}?` : 'use "custom" with parts'
       say(where, `there is no type "${object.type}"; ${hint}`, object, 'type')
     }
-    if (object.type === 'custom' && !object.parts?.length) say(where, 'type "custom" needs parts', object, 'parts')
+    if (object.type === 'custom' && object.from === undefined && !object.parts?.length)
+      say(where, 'type "custom" needs parts, or the name of a file in from', object, 'parts')
+    if (object.from !== undefined) {
+      const own = object.recipe ? 'recipe' : object.parts && !isPutIn(object.parts) ? 'parts' : undefined
+      if (object.type !== 'custom') say(where, 'from is only for type "custom"', object, 'from')
+      else if (own)
+        say(where, `has from and ${own}: a piece is either in a file or in the house; leave one out`, object, own)
+    } else if (object.values) say(where, 'values are for a piece from a file: name it in from', object, 'values')
     for (const [i, part] of (object.parts ?? []).entries()) {
       const at = `${where}, part ${part.name ? `"${part.name}"` : i + 1}`
       for (const field of NEEDED[part.shape]) {
