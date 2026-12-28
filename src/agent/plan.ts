@@ -1,5 +1,6 @@
 /** The house in the prompt: what one needs at first sight. `text.ts` has all of it, thing by thing. */
 import { CATALOG, objectSize } from '../house/catalog.js'
+import { slug } from '../house/edit.js'
 import { roomAt } from '../house/plan.js'
 import type { Floor, House, HouseObject, Line, Opening, Wall } from '../house/schema.js'
 import {
@@ -24,18 +25,29 @@ import {
   zoneLine,
 } from './text.js'
 
+/** Up to so many characters a plan says of every thing where it is; in a longer one things are ids by their type. */
+const ROOMY = 12_000
+/** Over this what is outside and the cables are mostly counted, too. */
+const FAR_OVER = 25_000
+/** How a plan tells the things: each with its place, only their ids, or outside only some of the ids. */
+type Level = 'places' | 'ids' | 'counts'
+
 /** From so many of one type in one place on they share a line, … */
 const FEW = 3
 /** … and with more than these the line only says how many there are and where. */
 const MANY = 10
 /** Ids with numbers in a row count as one: of more than these the rest is only counted. */
 const MOST_IDS = 8
+const FEWER_IDS = 3
 /** A zone with more corners is told by its extent. */
 const MOST_CORNERS = 8
 const USUAL_THICKNESS = { outer: 0.3, inner: 0.12 }
 
 const HOW_TO_READ =
   'In short: a thing without a size has the usual one of its type, a wall without a thickness is 0.3 m (outer) or 0.12 m (inner). house.text(id) of a thing, a room or a floor has the rest: sizes, panes, shutters, colors of doors, cables. Where a line only counts things, house.objects has each of them.'
+
+const HOW_TO_READ_IDS =
+  'A large house, in short: things are only ids by type, room by room, with the name in quotes where the id does not say it. For where they are you need no call of its own: look in the program that makes the change. house.get(id) has x, y, faces, size, room; house.objects.filter((o) => o.room === roomId) all of a room with that, (o) => !o.floor what is outside; house.text(roomId) or house.text("outside") the same as text, to return. A wall without a thickness is 0.3 m (outer) or 0.12 m (inner); house.text(id) of a wall, a door or a window has its size, panes, shutters, color.'
 
 /** In the order of the first of each. */
 function grouped<T>(list: T[], key: (one: T) => string): [string, T[]][] {
@@ -71,7 +83,7 @@ function objectLine(house: House, o: HouseObject): string {
 }
 
 /** "bush, bush-2 to bush-46": ids with numbers in a row as one. */
-export function idsText(ids: string[]): string {
+export function idsText(ids: string[], most = MOST_IDS): string {
   const runs: { first: string; last: string; stem: string; next: number; count: number }[] = []
   for (const id of ids) {
     const [, stem = id, digits] = /^(.*-)([1-9]\d*)$/.exec(id) ?? []
@@ -80,8 +92,8 @@ export function idsText(ids: string[]): string {
       Object.assign(run, { last: id, next: run.next + 1, count: run.count + 1 })
     } else runs.push({ first: id, last: id, stem, next: Number(digits ?? Number.NaN) + 1, count: 1 })
   }
-  const told = runs.slice(0, MOST_IDS)
-  const more = runs.slice(MOST_IDS).reduce((sum, { count }) => sum + count, 0)
+  const told = runs.slice(0, most)
+  const more = runs.slice(most).reduce((sum, { count }) => sum + count, 0)
   const texts = told.map(({ first, last }) => (first === last ? first : `${first} to ${last}`))
   return `${texts.join(', ')}${more ? ` and ${more} more` : ''}`
 }
@@ -106,6 +118,35 @@ function groupLine(house: House, list: HouseObject[]): string {
       .join(' ')
   return `${head}: ${list.map(one).join(', ')}`
 }
+
+/** Whether one can tell the name from the id: "bird-house" is the "Bird house", "bird-house-2" another one. */
+const saysName = ({ id, name }: HouseObject) => !name || id.replace(/-\d+$/, '') === slug(name) || id === slug(name)
+
+/** What is in one place in a large house: "sofa; chair: chair-1 to chair-4, grandmas "The old one"". */
+function idsLine(objects: HouseObject[]): string {
+  const types = grouped(objects, (o) => o.type).map(([type, list]) => {
+    const [plain, special] = [true, false].map((is) => list.filter((o) => (saysName(o) && !o.note) === is))
+    const ids = [
+      ...(plain!.length
+        ? [
+            idsText(
+              plain!.map(({ id }) => id),
+              Number.POSITIVE_INFINITY,
+            ),
+          ]
+        : []),
+      ...special!.map((o) => `${saysName(o) ? o.id : quoted(o)}${o.note ? ' (has a note)' : ''}`),
+    ].join(', ')
+    return ids === type ? type : `${type}: ${ids}`
+  })
+  return types.join('; ')
+}
+
+/** Of what is outside only how many there are of each type, and some ids. */
+const countLines = (objects: HouseObject[]) =>
+  grouped(objects, (o) => o.type).map(
+    ([type, list]) => `${list.length} x ${type}: ${idsText(list.map(({ id }) => id))}`,
+  )
 
 /** One line for each thing, or for all of a type that have no name, no note and no parts of their own. */
 function objectLines(house: House, objects: HouseObject[]): string[] {
@@ -137,14 +178,33 @@ function usualSurface(walls: Wall[]): string | undefined {
   return most?.[0] || undefined
 }
 
-function cableLines(cables: Line[]): string[] {
+function cableLines(cables: Line[], level: Level): string[] {
   if (!cables.length) return []
   const types = grouped(cables, (line) => line.type)
-  const list = types.map(([type, lines]) => `${lines.length} x ${type} ${idsText(lines.map(({ id }) => id))}`)
+  const list = types.map(
+    ([type, lines]) =>
+      `${lines.length} x ${type} ${idsText(
+        lines.map(({ id }) => id),
+        level === 'counts' ? FEWER_IDS : MOST_IDS,
+      )}`,
+  )
   return [`Cables and pipes (their ways: house.text(id) or house.lines): ${list.join('; ')}`]
 }
 
-function floorLines(house: House, floor: Floor): string[] {
+/** The things of a room, or of what is outside every room. */
+function inside(house: House, objects: HouseObject[], level: Level): string[] {
+  if (level === 'places') return objectLines(house, objects).map((line) => `  - ${line}`)
+  return objects.length ? [`  ${idsLine(objects)}`] : []
+}
+
+function outside(house: House, level: Level): string[] {
+  const objects = house.objects.filter((o) => !o.floor)
+  if (level === 'places') return ['Outside:', ...objectLines(house, objects).map((line) => `- ${line}`)]
+  if (level === 'ids') return ['Outside:', idsLine(objects)]
+  return ['Outside (all of it: house.text("outside")):', ...countLines(objects).map((line) => `- ${line}`)]
+}
+
+function floorLines(house: House, floor: Floor, level: Level): string[] {
   const usual = usualSurface(floor.walls)
   const lost = house.objects.filter((o) => o.floor === floor.id && !roomAt(floor, o.position))
   return [
@@ -152,29 +212,39 @@ function floorLines(house: House, floor: Floor): string[] {
     'Rooms and what is in them:',
     ...floor.rooms.flatMap((room) => [
       `- ${roomLine(house, floor, room)}`,
-      ...objectLines(house, objectsIn(house, floor, room)).map((line) => `  - ${line}`),
+      ...inside(house, objectsIn(house, floor, room), level),
     ]),
-    ...(lost.length ? ['Outside every room:', ...objectLines(house, lost).map((line) => `  - ${line}`)] : []),
+    ...(lost.length ? ['Outside every room:', ...inside(house, lost, level)] : []),
     `Walls and their openings (at = metres from the wall's first point)${usual ? `, the outer ones ${usual} unless it says otherwise` : ''}:`,
     ...floor.walls.flatMap((wall) => wallLines(floor, wall, usual)),
-    ...cableLines((house.lines ?? []).filter((line) => line.floor === floor.id)),
+    ...cableLines(
+      (house.lines ?? []).filter((line) => line.floor === floor.id),
+      level,
+    ),
     ...underlayLines(house, floor.id),
   ]
 }
 
-/** The plan as the prompt has it, with a first line that says how to read it and where the rest is. */
-export function planText(house: House): string {
-  const outside = house.objects.filter((o) => !o.floor)
-  return [
-    HOW_TO_READ,
+const planAt = (house: House, level: Level): string =>
+  [
+    level === 'places' ? HOW_TO_READ : HOW_TO_READ_IDS,
     ...aboutLines(house),
-    ...house.floors.flatMap((floor) => floorLines(house, floor)),
+    ...house.floors.flatMap((floor) => floorLines(house, floor, level)),
     'Roofs:',
     ...house.roofs.flatMap(roofLines),
     sceneLine(house),
     ...house.scene.zones.map((zone) => `- ${zoneLine(zone, MOST_CORNERS)}`),
     ...underlayLines(house),
-    'Outside:',
-    ...objectLines(house, outside).map((line) => `- ${line}`),
+    ...outside(house, level),
   ].join('\n')
+
+/**
+ * The plan as the prompt has it, with a first line that says how to read it and where the rest is. A small house has
+ * every thing with its place, so that most wishes need no look into it; a large one says less, thing by thing.
+ */
+export function planText(house: House): string {
+  const places = planAt(house, 'places')
+  if (places.length <= ROOMY) return places
+  const ids = planAt(house, 'ids')
+  return ids.length <= FAR_OVER ? ids : planAt(house, 'counts')
 }

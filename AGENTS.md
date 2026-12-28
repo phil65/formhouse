@@ -27,7 +27,8 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
 - `src/props/`: pieces in files of their own. `program.ts` runs one (the only file here that loads the sandbox), `fill.ts` all of a
   house, `edit.ts` changes a house that has some, `text.ts` makes a file from a piece. What needs no program is in
   `src/house/props.ts`: the type of a filled house, and what keeps its parts out of the saved one. The design: `docs/props.md`.
-- `src/agent/`: `prompt.ts` and `tools.ts` for the house, `plan.ts` the house in short for the prompt (`text.ts`: all of it),
+- `src/agent/`: `prompt.ts` and `tools.ts` for the house, `plan.ts` the house in short for the prompt, a large one shorter still
+  (`text.ts`: all of it),
   `guides.ts` the texts that hosts take by themselves and the guides that are read on demand,
   `design.ts` and `drawing.ts` for one piece or one pattern; `script.ts` is the `run` tool, `program.ts` runs what it is given,
   `moves.ts` and `films.ts` what `move()` and `film()` read.

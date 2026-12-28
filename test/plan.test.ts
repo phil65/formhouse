@@ -1,9 +1,12 @@
 import { expect, test } from 'bun:test'
 import { idsText, planText } from '../src/agent/plan'
 import { describeHouse } from '../src/agent/text'
+import { createTools } from '../src/agent/tools'
 import { CATALOG } from '../src/house/catalog'
 import { applyOps } from '../src/house/edit'
 import { entries } from '../src/house/find'
+import { HouseStore } from '../src/house/store'
+import { validateHouse } from '../src/house/validate'
 import type { HouseObject } from '../src/house/schema'
 import { testHouse } from './house'
 
@@ -79,4 +82,101 @@ test('cables are counted, a zone with many corners says how many', () => {
   pond.scene.zones.push({ id: 'pond', name: 'Pond', outline, surface: 'water' })
   expect(lineOf(planText(pond), 'zone pond')).toContain('outline of 20 points (house.text("pond") has them)')
   expect(describeHouse(pond, 'pond')).toContain('outline (-3, -5) ')
+})
+
+/** Large, and everything in it has a name: pieces of one's own, things of the catalog, cables. */
+function largeHouse(times = 1) {
+  const large = structuredClone(house)
+  const places = [undefined, undefined, ...large.floors.flatMap(({ id, rooms }) => rooms.map((room) => ({ id, room })))]
+  const kinds = ['chair', 'plant', 'dresser', 'floorlamp', 'picture', 'shelf']
+  const words = ['Old', 'Blue', 'Carved', 'Small', 'Painted', 'Round', 'Tall']
+  const things = ['cuckoo clock', 'milk churn', 'spinning wheel', 'coat rack', 'toy train', 'bread bin', 'stool']
+  const pieces = 300 * times
+  for (let i = 0; i < pieces + 150; i++) {
+    const place = places[i % places.length]
+    const [x0, y0] = place ? place.room.outline[0]! : [-7, -9]
+    const own = i < pieces
+    const name = `${words[i % 7]} ${own ? things[Math.floor(i / 7) % 7] : kinds[i % 6]} ${i}`
+    large.objects.push({
+      // Every tenth goes by an id that doesn't say its name.
+      id: i % 10 ? name.toLowerCase().replaceAll(' ', '-') : `piece-of-${i}`,
+      name,
+      type: own ? 'custom' : kinds[i % 6]!,
+      position: [x0 + 0.5 + (i % 5) / 3, y0 + 0.5 + (i % 7) / 3],
+      rotation: (i % 4) * 90,
+      ...(place && { floor: place.id }),
+      ...(own && { parts: [{ shape: 'box', size: [0.3, 0.2, 0.4], at: [0, 0, 0], surface: 'wood' }] }),
+    })
+  }
+  large.lines = Array.from({ length: 90 }, (_, i) => ({
+    id: `cable-to-${words[i % 7]!.toLowerCase()}-${i}`,
+    name: `Cable to ${words[i % 7]} ${i}`,
+    type: (['power', 'cold', 'network'] as const)[i % 3]!,
+    state: 'guessed' as const,
+    floor: large.floors[i % 2]!.id,
+    path: [
+      [1, 0, 0.3],
+      [1, 0, 2.3],
+      [4, 0, 2.3],
+    ],
+  }))
+  return large
+}
+
+test('a large house tells its things as ids by type, room by room', () => {
+  const large = largeHouse()
+  expect(validateHouse(large)).toEqual([])
+  const plan = planText(large)
+  expect(plan.length).toBeLessThan(20_000)
+  expect(plan).toStartWith('A large house, in short: ')
+  // Every id is there, as itself or between two others.
+  const kitchen = plan.split('\n').findIndex((line) => line.startsWith('- kitchen '))
+  const inKitchen = plan.split('\n')[kitchen + 1]!
+  expect(inKitchen).toContain('; fridge; roundtable: kitchen-table; chair: kitchen-chair-1 to kitchen-chair-2')
+  for (const { id } of large.objects.filter((o) => o.type === 'custom')) expect(plan).toContain(id)
+  // The name where the id doesn't say it, never the place.
+  expect(plan).toMatch(/piece-of-10 "Small milk churn 10"/)
+  expect(plan).not.toContain('"Blue cuckoo clock 1"')
+  expect(plan).not.toContain('sofa (4.44')
+  // Rooms, walls and openings are as in a small one.
+  for (const start of ['living', 'g-south', 'kitchen-window', 'front-door', 'roof main-roof', 'zone terrace'])
+    expect(lineOf(plan, start)).toBe(lineOf(planText(house), start))
+  const noted = largeHouse()
+  noted.objects.find((o) => o.id === 'sofa')!.note = 'from Rome'
+  expect(planText(noted)).toContain('sofa (has a note)')
+})
+
+test('what the plan of a large house says about looking things up is so', async () => {
+  const large = largeHouse()
+  const [tool] = createTools(new HouseStore({ original: large }))
+  const run = async (code: string) =>
+    ((await tool!.handler({ label: 'x', code })) as { text: string }[]).map(({ text }) => text).join('\n')
+  const [first] = planText(large).split('\n')
+  const [, inRoom, out] = /house\.objects\.filter\((.*?roomId)\).*?, (\(o\) => !o\.floor) /.exec(first!)!
+  expect(
+    JSON.parse(await run('const {x, y, faces, size, room} = house.get("sofa"); return {x, y, faces, size, room}')),
+  ).toEqual({ x: 4.44, y: 3.9, faces: 'west', size: [2.1, 0.95, 0.85], room: 'living' })
+  expect(
+    await run(`const roomId = "living"
+      const list = house.objects.filter(${inRoom})
+      return list.length === house.get(roomId).objects.length && list.every((o) => o.x !== undefined)`),
+  ).toBe('true')
+  expect(await run(`return house.objects.filter(${out}).some((o) => o.id === "snowman")`)).toBe('true')
+  expect(await run('return house.text("living")')).toContain('sofa (4.44, 3.9) faces west')
+  expect(await run('return house.text("outside")')).toContain('snowman (3, -5)')
+  expect(await run('return house.text("kitchen-window")')).toContain('panes 2, shutters #4f7a5a')
+})
+
+test('one that is still far too long counts what is outside', () => {
+  const huge = largeHouse(3)
+  const plan = planText(huge)
+  expect(plan).toContain('Outside (all of it: house.text("outside")):')
+  expect(plan).toMatch(/^- \d+ x custom: .* and \d+ more$/m)
+  expect(plan).toContain('(their ways: house.text(id) or house.lines)')
+  // What is in the rooms still has every id.
+  for (const { id } of huge.objects.filter((o) => o.floor && o.type === 'custom')) expect(plan).toContain(id)
+})
+
+test('the plan of a small house has everything at its place', () => {
+  expect(planText(house)).toMatchSnapshot()
 })

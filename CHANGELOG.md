@@ -8,6 +8,9 @@ All notable changes to **formhouse** are documented in this file.
   more of a type in one room or outside share a line, more than ten are only counted, with their ids and where they
   are. Doors and windows say where they are, and cables are counted. The plan says how to get the rest: `house.text(id)`,
   which has everything as before (`describeHouse`, too).
+- **The plan of a large house says less of each thing**: over 12,000 characters the things are ids by type, room by room,
+  with their name where the id doesn't say it, and the first line says how a program finds where they are. Over 25,000
+  what is outside and the cables are mostly counted. Rooms, walls, doors and windows stay as they are, and so do smaller houses.
 - **Guides on demand**: cables and pipes, drawing patterns, rebuilding from a floor plan, pictures to draw over, carrying
   things and films have a line each in the prompt, with the call for a simple wish where there is one. The agent reads
   the rest with `guide(name)` in a program; `guide()` lists them, and some errors name the guide with the rules. `film()`,

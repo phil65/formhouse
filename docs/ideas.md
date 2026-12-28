@@ -46,6 +46,11 @@ with the call for the simple case where there is one. `skills()` gives the guide
 | whole prompt, example house | 26,649 | 22,399 |
 | the plan, example house | 8,808 | 7,139 |
 | the plan, with 300 more things in the garden | 23,678 | 7,365 |
+| the plan, with 450 more things that all have a name, and 90 cables | 57,091 | 16,942 |
+
+A plan of up to 12,000 characters has every thing with its place. A longer one has the things as ids by type in each room,
+and over 25,000 characters what is outside and the cables are mostly counted: a wish then takes a look into the house in
+the same program, no call of its own.
 
 Open:
 

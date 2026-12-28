@@ -1,0 +1,122 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`the plan of a small house has everything at its place 1`] = `
+"In short: a thing without a size has the usual one of its type, a wall without a thickness is 0.3 m (outer) or 0.12 m (inner). house.text(id) of a thing, a room or a floor has the rest: sizes, panes, shutters, colors of doors, cables. Where a line only counts things, house.objects has each of them.
+Floor ground "Ground floor": walls 2.6 m high, floor 0.15 m above the ground
+Rooms and what is in them:
+- living "Living room": x 0..5, y 0..8, 36.88 m2, floor parquet, walls #f0e6d6
+  - sofa (4.44, 3.9) faces west
+  - rug (2.9, 3.9) faces east
+  - coffee-table coffeetable (3.2, 3.9) faces east
+  - armchair "Grandma's armchair" (2.2, 2.4) faces north-east
+  - fireplace (0.42, 5.75) faces east
+  - christmas-tree christmastree (0.95, 0.95) faces south
+  - presents (1.9, 0.75) faces south
+  - dining-table table (3.9, 6.6) faces south
+  - 4 x chair: chair-1 (3.5, 5.95) faces north, chair-2 (4.3, 5.95) faces north, chair-3 (3.5, 7.25) faces south, chair-4 (4.3, 7.25) faces south
+  - dining-lamp pendant (3.9, 6.6), lift 1.9
+  - living-lamp floorlamp (4.6, 2.65) faces south
+  - living-picture picture (4.91, 3.9) faces west, 1.1x0.04x0.75
+  - cat (2.55, 3.3) faces north-east
+- hall "Hall": x 5..7, y 0..8, 14.48 m2, floor tiles:#cfc4b2, walls #f5f1e8
+  - stairs (5.55, 5.9) faces south
+  - hall-dresser dresser (6.7, 3.4) faces west, 1.1x0.4x0.85
+  - hall-mirror mirror (6.91, 3.4) faces west
+- kitchen "Kitchen": x 7..10, y 0..4.5, 11.97 m2, floor tiles:#d8d2c4, walls #e3ead9
+  - kitchen-counter kitchen (8.12, 4.12) faces south, 2.1x0.62x2.1
+  - fridge (9.5, 4.1) faces south
+  - kitchen-table roundtable (8.7, 1.4) faces south
+  - kitchen-chair-1 chair (8, 1.4) faces east
+  - kitchen-chair-2 chair (9.4, 1.4) faces west
+- study "Study": x 7..10, y 4.5..8, 9.18 m2, floor parquet, walls #dbe4ea
+  - desk (8.5, 7.48) faces south
+  - desk-chair chair (8.5, 6.8) faces north
+  - bookshelf shelf (9.67, 5.6) faces west
+- garage "Garage": x 10..13.5, y 1..7, 18.24 m2, floor concrete, walls #e4e2dc
+  - car (11.8, 3.9) faces south
+Walls and their openings (at = metres from the wall's first point), the outer ones plaster:#f3e6c8 unless it says otherwise:
+- g-south: outer south wall, (0, 0) to (10, 0)
+  - living-window-south window at 2.5 (x 1.6..3.4), sill 0.85, joins living and outside
+  - front-door door at 6 (x 5.48..6.53), joins hall and outside
+  - kitchen-window window at 8.5 (x 7.9..9.1), sill 1, joins kitchen and outside
+- g-east: outer east wall, (10, 0) to (10, 8)
+  - garage-side-door door at 2.9 (y 2.45..3.35), joins kitchen and garage
+- g-north: outer north wall, (10, 8) to (0, 8)
+  - study-window window at 1.5 (x 7.9..9.1), sill 0.9, joins study and outside
+  - terrace-door glassdoor at 7.5 (x 1.3..3.7), joins living and outside
+- g-west: outer west wall, (0, 8) to (0, 0)
+  - living-window-west window at 4 (y 3.3..4.7), sill 0.85, joins living and outside
+- g-hall-west: inner wall, (5, 0) to (5, 8)
+  - living-door door at 2 (y 1.55..2.45), joins living and hall
+- g-hall-east: inner wall, (7, 0) to (7, 8)
+  - kitchen-door door at 1.6 (y 1.15..2.05), joins hall and kitchen
+  - study-door door at 6.4 (y 5.95..6.85), joins hall and study
+- g-kitchen-study: inner wall, (7, 4.5) to (10, 4.5)
+- garage-south: outer south wall, (10, 1) to (13.5, 1), plaster:#e9dcc0
+  - garage-door garage at 1.8 (x 10.55..13.05), joins garage and outside
+- garage-east: outer east wall, (13.5, 1) to (13.5, 7), plaster:#e9dcc0
+  - garage-window window at 3 (y 3.55..4.45), sill 1.5, joins garage and outside
+- garage-north: outer north wall, (13.5, 7) to (10, 7), plaster:#e9dcc0
+Floor upper "Upstairs": walls 2.5 m high, floor 3 m above the ground
+Rooms and what is in them:
+- bedroom "Bedroom": x 0..5, y 0..4, 18.15 m2, floor planks, walls #e6dfe6
+  - double-bed bed (2.4, 2.85) faces south, 1.8x2.1x0.95
+  - wardrobe (4.62, 1.55) faces west, 1.5x0.55x1.9
+- child "Children's room": x 0..5, y 4..8, 18.15 m2, floor planks, walls #f3dfa8
+  - child-bed bed (0.75, 5.15) faces south, 1x2x0.8, accent #c8553d
+  - child-shelf shelf (2.6, 4.24) faces north, 1x0.32x1.6
+  - child-rug rug (2.9, 6) faces south, 1.8x1.3x0.02, surface #5a8fa8
+- landing "Landing": x 5..7, y 0..8, 11.44 m2 without the opening of the stairs from below (3.04 m2), floor planks, walls #f5f1e8
+- bath "Bathroom": x 7..10, y 0..4, 10.57 m2, floor tiles:#b9cdd0, walls tiles:#e8f0f0
+  - bathtub (8.2, 0.57) faces north
+  - basin (7.33, 1.6) faces east
+  - toilet (9.5, 3.58) faces south
+- craft "Craft room": x 7..10, y 4..8, 10.57 m2, floor planks, walls #dfe8d8
+  - sewing-desk desk (8.5, 4.43) faces north
+  - craft-chair chair (8.5, 5.05) faces south
+Walls and their openings (at = metres from the wall's first point), the outer ones plaster:#f3e6c8 unless it says otherwise:
+- u-south: outer south wall, (0, 0) to (10, 0)
+- u-east: outer east wall, (10, 0) to (10, 8)
+  - bath-window window at 2.6 (y 2.15..3.05), sill 0.9, joins bath and outside
+  - craft-window window at 5.4 (y 4.85..5.95), sill 0.9, joins craft and outside
+- u-north: outer north wall, (10, 8) to (0, 8)
+- u-west: outer west wall, (0, 8) to (0, 0)
+  - child-window window at 2.4 (y 5..6.2), sill 0.8, joins child and outside
+  - bedroom-window window at 5.6 (y 1.8..3), sill 0.8, joins bedroom and outside
+- u-hall-west: inner wall, (5, 0) to (5, 8)
+  - bedroom-door door at 3 (y 2.55..3.45), joins bedroom and landing
+  - child-door door at 5 (y 4.55..5.45), joins child and landing
+- u-hall-east: inner wall, (7, 0) to (7, 8)
+  - bath-door door at 3 (y 2.55..3.45), joins landing and bath
+  - craft-door door at 5 (y 4.55..5.45), joins landing and craft
+- u-bed-child: inner wall, (0, 4) to (5, 4)
+- u-bath-craft: inner wall, (7, 4) to (10, 4)
+Roofs:
+- roof main-roof: gable, x -0.15..10.15, y -0.15..8.15, eaves 4.4, pitch 42, overhang 0.5, rooftiles:#9c4a35, ridge x, lights #ffd08a
+  - chimney chimney (3.2, 4.9) 0.6x0.6, surface brick
+  - bedroom-skylight skylight (2.5, 1.7) 0.9x1.2
+  - solar solar (7.6, 1.9) 3.2x1.8
+  - landing-skylight skylight (6, 6.3) 0.8x1.1
+- roof garage-roof: flat, x 10.15..13.65, y 0.85..7.15, eaves 2.75, pitch 0, overhang 0.1, gravel
+Scene: day, winter, no snowfall, ground grass, plot x -8..20, y -10..18
+- zone path "Garden path": x 5.4..6.6, y -10..-0.15, paving
+- zone driveway "Driveway": x 10.3..13.6, y -10..0.85, gravel
+- zone terrace "Terrace": x -0.15..5.2, y 8.15..11.6, planks, 0.12 m above the ground
+Outside:
+- pickup (11.95, -3.6) faces north
+- apple-tree tree (-4.5, 4)
+- spruce conifer (16.8, 13), 3x3x7.5
+- spruce-2 conifer (-5.5, 14)
+- 3 x bush: bush-1 (1, -1.2), bush-2 (3.8, -1.1), bush-3 (8.4, -1.2)
+- 4 x fence, each faces south: fence-1 (-5.8, -9.6), fence-2 (-1.8, -9.6), fence-3 (2.8, -9.6) 5.2x0.08x1, fence-4 (8.35, -9.6) 3.4x0.08x1
+- garden-gate gate (6, -9.6) faces south
+- hedge-1 hedge (-7.5, 2) faces east, 20x0.7x1.5
+- garden-table gardentable (2.5, 9.9) faces south
+- snowman (3, -5)
+- bird-house birdhouse (-2, 10)
+- lamp-post streetlamp (7.1, -6)
+- mail-box mailbox (7.1, -9.2) faces south
+- wreath (6, -0.24) faces south, lift 1.55
+- shed gardenshed (13, 15) faces south
+- sled (5, -1.5) faces south-east"
+`;
