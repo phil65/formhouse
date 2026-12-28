@@ -10,6 +10,14 @@ All notable changes to **formhouse** are documented in this file.
   copy one as a start; a text is only loaded when a house names the piece.
 - `examples/gnome` is a look with six pieces of its own: it turns any house that only names kinds into one for gnomes.
 - `docs/props.md` says when something is an option and when a file of its own.
+- **A look colors the villages of all four styles**: `walls`, `roof`, `wood` and `accent` may be any color in `fachwerk`, `timber`,
+  `coast` and `harbour`, on plaster, bricks, tiles and wood with their grain. The words of before go on working, and without a
+  look every village is as it was. New options for it: `roof` and `accent` in `fachwerk`, `timber` and `harbour`, `wood` in `timber`
+  and `coast`, `tiles` in `coast`.
+- **An option can take one of some texts or a color**: `anyOf: [{ enum: ['mixed', 'white'] }, { format: 'color' }]`. Hosts that make
+  controls from the schema have to know this form: `walls`, `beams` and `shutters` have it now.
+- **An option can hear another name of a look**: `look: 'wood'` beside `beams`. Its own name is the stronger one.
+- `lookOptions(schema, look)` says what a look sets in a style, for controls to show where the scenery says nothing.
 
 ## [0.12.0] - 2026-12-28
 

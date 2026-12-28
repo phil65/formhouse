@@ -35,7 +35,7 @@ import { validateObject } from '../house/validate.js'
 import { designProblems, named } from '../house/workshop.js'
 import type { Signal } from '../sandbox/code.js'
 import { chance } from '../sandbox/dice.js'
-import { optionFaults, type OptionsSchema, schemaOf, taken, valuesOf } from '../sandbox/options.js'
+import { heard, optionFaults, type OptionsSchema, schemaOf, taken, valuesOf } from '../sandbox/options.js'
 import { onto } from './onto.js'
 import { standardPiece } from './standard.js'
 import type { Placed, PropProgram } from './program.js'
@@ -263,7 +263,7 @@ export async function runProps(
       if (Array.isArray(program)) return entry({ faults: program })
       const wrong = optionFaults(program.options, options)
       const fine = {
-        ...taken(program.options, look.values),
+        ...heard(program.options, look.values),
         ...taken(program.options, wishes),
         ...taken(program.options, options),
       }

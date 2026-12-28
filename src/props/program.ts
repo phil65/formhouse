@@ -5,7 +5,7 @@ import type { Control, HouseObject, P3, Part } from '../house/schema.js'
 import { validateObject } from '../house/validate.js'
 import { CodeError, fail, type RunOptions } from '../sandbox/code.js'
 import { type Generator, generatorOf, type Help, NO_FUNCTION } from '../sandbox/generator.js'
-import { type Option, type Options, optionsIn, type OptionValues, valuesOf } from '../sandbox/options.js'
+import { type Option, type Options, optionsIn, type OptionValues, textsOf, valuesOf } from '../sandbox/options.js'
 import { got } from '../sandbox/words.js'
 
 /** Milliseconds for one run. */
@@ -214,16 +214,23 @@ export function controlsOf(options: Options, set: OptionValues): Control[] {
   const all = valuesOf(options, set)
   return Object.entries(options).map(([name, option]) => ({
     name,
-    ...kindOf(option),
+    ...kindOf(option, all[name]!),
     value: all[name]!,
     initial: option.default,
   }))
 }
 
-function kindOf(option: Option): Pick<Control, 'kind' | 'min' | 'max' | 'step' | 'whole' | 'options'> {
+function kindOf(
+  option: Option,
+  value: number | string | boolean,
+): Pick<Control, 'kind' | 'min' | 'max' | 'step' | 'whole' | 'options'> {
   if (option.type === 'boolean') return { kind: 'switch' }
-  if (option.type === 'string')
-    return 'enum' in option ? { kind: 'choice', options: [...option.enum] } : { kind: 'color' }
+  if (option.type === 'string') {
+    const texts = textsOf(option)
+    if (!texts.length) return { kind: 'color' }
+    // Where a color will do as well, one that is set is one more to choose.
+    return { kind: 'choice', options: [...new Set([...texts, String(value)])] }
+  }
   const { minimum: min, maximum: max, type } = option
   const whole = type === 'integer'
   const step = option.multipleOf ?? (whole ? 1 : max - min > 0.3 ? 0.01 : 0.005)

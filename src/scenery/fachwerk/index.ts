@@ -4,7 +4,7 @@ import { chance, cm, pick } from '../dice.js'
 import type { OptionValues } from '../../sandbox/options.js'
 import type { StylePlot, Style } from '../style.js'
 import { frameOf } from './frame.js'
-import { COLORS, colorsFor, DOOR, GATE, type Options, OPTIONS, WINDOW } from './look.js'
+import { colorsFor, DOOR, GATE, type Options, OPTIONS, WINDOW } from './look.js'
 import { type Bay, type Face, type Material, type Plan, planOf, THICK } from './plan.js'
 
 interface Colors {
@@ -12,7 +12,9 @@ interface Colors {
   roof: string
   beam: string
   shutter: string
+  boards: string
 }
+const wooden = (color: string) => (color.startsWith('#') ? `wood:${color}` : color)
 
 function openingOf(face: Face, { at, fill }: Bay, j: number, colors: Colors): Opening[] {
   const id = `${face.id}-${j + 1}`
@@ -25,15 +27,15 @@ function openingOf(face: Face, { at, fill }: Bay, j: number, colors: Colors): Op
   }
   if (fill === 'door')
     return [
-      { id: 'front-door', type: 'door', at, width: DOOR.wide, height: DOOR.high, sill: 0, surface: `wood:${shutter}` },
+      { id: 'front-door', type: 'door', at, width: DOOR.wide, height: DOOR.high, sill: 0, surface: wooden(shutter) },
     ]
   if (fill === 'gate')
-    return [{ id: 'gate', type: 'garage', at, width: GATE.wide, height: GATE.high, sill: 0, surface: `wood:${beam}` }]
+    return [{ id: 'gate', type: 'garage', at, width: GATE.wide, height: GATE.high, sill: 0, surface: wooden(beam) }]
   return []
 }
 
 function wallOf(face: Face, colors: Colors): Wall {
-  const surface: Record<Material, string> = { plaster: colors.wall, stone: 'stone', boards: COLORS.boards }
+  const surface: Record<Material, string> = { plaster: colors.wall, stone: 'stone', boards: colors.boards }
   return {
     id: face.id,
     from: face.from,
@@ -76,7 +78,8 @@ function house(plot: StylePlot, seed: string, set: OptionValues): House {
   const { wide, deep } = plan
   const palette = colorsFor(options)
   const color = (what: 'wall' | 'roof' | 'beam' | 'shutter') => pick(palette[what], seed, what)
-  const colors = { wall: color('wall'), roof: color('roof'), beam: color('beam'), shutter: color('shutter') }
+  const { boards } = palette
+  const colors = { wall: color('wall'), roof: color('roof'), beam: color('beam'), shutter: color('shutter'), boards }
   const outline: P2[] = [
     [0, 0],
     [wide, 0],

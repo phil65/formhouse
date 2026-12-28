@@ -21,7 +21,7 @@ options: { walls: white, pitch: 56 }
 ground: { size: 340, hills: 4 }
 village: { houses: 40, ways: [Mill Lane, Church Way] }
 trees: 120
-look: { values: { beams: black } }
+look: { values: { wood: '#7a2f24', roof: ['#2f6f8f', '#b8432f'] } }
 changes:
   mill-lane-l3: { seed: 2 } # another house here, please
   square-2: none
@@ -216,9 +216,11 @@ says what to write instead:
 | --- | --- | --- |
 | `number`, `integer` | `minimum` and `maximum` | `multipleOf`: both ends are multiples too, so it is the step of a slider |
 | `string` | `enum`, 2 to 24 texts, or `format: 'color'` for `#rrggbb` | |
+| `string` | one of some texts or a color: `anyOf: [{ enum: ['mixed', 'white'] }, { format: 'color' }]`, in this order | |
 | `boolean` | | |
 
-Each has a `default`, and may have a `title` and a `description` of up to 200 letters. There are 12 at most, with names like `floors` or
+Each has a `default`, and may have a `title` and a `description` of up to 200 letters. `look: 'wood'` is the name in a
+[look](programs.md#looks) that it takes, where its own is another. There are 12 at most, with names like `floors` or
 `roofColor`. Anything else is an error of the style, with its line. `room` is the same whatever is set, so the plots stay where they
 are.
 
@@ -237,17 +239,25 @@ const { schema, problems } = await styleOptions('coast') // or the text of a sty
 // { type: 'object', properties: { walls: { type: 'string', enum: […], default: 'mixed', … }, … }, additionalProperties: false }
 ```
 
-That grows nothing. For a name that comes along it is there at once; a text is read, which takes a moment for a long one: keep the
+`lookOptions(schema, look)` gives what a look sets there, `{ beams: '#7a2f24', walls: ['#f2c230', '#3fa7c4'] }`: what a control shows
+where the scenery says nothing, instead of the default. A list is rolled for each house. `look` is one, or the text of its file.
+
+`styleOptions` grows nothing. For a name that comes along it is there at once; a text is read, which takes a moment for a long one: keep the
 result as long as the text is the same.
 
 The styles that come along:
 
 | Style | Options |
 | --- | --- |
-| `fachwerk` | `storeys`, `pitch` of the roofs, `walls`, `beams` |
-| `timber` | `storeys`, `pitch`, `walls`, `framing`: plain or rich |
-| `coast` | `walls`, `roofs`: tiled or flat, `shutters`, `pergolas` |
-| `harbour` | `storeys`, `gables`, `walls`, `frames`: the color of the windows |
+| `fachwerk` | `storeys`, `pitch` of the roofs, `walls`, `beams`, `roof`, `accent`: shutters and doors |
+| `timber` | `storeys`, `pitch`, `walls`, `framing`: plain or rich, `wood`, `roof`, `accent` |
+| `coast` | `walls`, `roofs`: tiled or flat, `shutters`, `pergolas`, `tiles`: the color of the roofs, `wood` of pergolas, tables and chairs |
+| `harbour` | `storeys`, `gables`, `walls`, `frames`: the color of the windows, `roof`, `accent` |
+
+**All four take the same four names of a look**, as a color or, where they have them, words: `walls`, `roof`, `wood` and `accent`. For `wood`
+that is `beams` in `fachwerk` and `frames` in `harbour`; in `coast` `accent` is `shutters` and `roof` is `tiles`. So one look makes
+any of them bright, and the houses keep their shapes. A color is on the material that is there: plaster, bricks,
+tiles, the grain of wood. Walls of stone and boards aren't `walls`: stone stays, boards are `wood`.
 
 `mixed` is what a style does by itself. **An option for a new thing keeps the old houses**: a die thrown before is thrown under the same name,
 and the default takes the old way.

@@ -7,7 +7,7 @@ import type { House, Look, P2 } from '../house/schema.js'
 import { isRecord } from '../house/shapes.js'
 import { Kept } from '../kept.js'
 import { reader, type ReadProp, type Text } from '../props/fill.js'
-import { type OptionsSchema, type OptionValues, schemaOf, taken, valuesOf } from '../sandbox/options.js'
+import { heard, type OptionsSchema, type OptionValues, schemaOf, taken, valuesOf } from '../sandbox/options.js'
 import { got } from '../sandbox/words.js'
 import { type Steps, Turns } from '../steps.js'
 import { farFrom, onPlan } from './box.js'
@@ -101,6 +101,13 @@ export async function styleOptions(
     throw error
   }
 }
+
+/**
+ * What a look sets in a style, by its options as `styleOptions` gives them: what a control shows where the scenery itself
+ * says nothing. A list is rolled for each house, so all of it that fits is there. `look` is one, or the text of its file.
+ */
+export const lookOptions = ({ properties }: OptionsSchema, look: Look | string): NonNullable<Look['values']> =>
+  heard(properties, (typeof look === 'string' ? lookIn(look).look : look).values ?? {})
 
 /** The house of a style in the middle of the walls it has, with its front where the plot begins. */
 function atFront(plot: Plot, house: House): GrownHouse {
@@ -270,7 +277,7 @@ async function tasksOf(
     const looks = change ? [...outer, ...(await lookOf(change, change, `changes "${id}": `))] : outer
     const { options } = maker
     const set = valuesOf(options, {
-      ...taken(options, rolled(overlaid(looks), seed).values),
+      ...heard(options, rolled(overlaid(looks), seed).values),
       // Those of the scenery are for its own style.
       ...(maker === main && scenery.options),
       ...taken(options, change?.options ?? {}),

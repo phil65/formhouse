@@ -4,6 +4,7 @@ import {
   applyOps,
   bench,
   type Changes,
+  type Control,
   checkHouse,
   checkProp,
   editWithProps,
@@ -23,7 +24,16 @@ import {
   validateHouse,
 } from '../src/index'
 import { runProps } from '../src/props/fill'
-import { checkScenery, freezeScenery, type GrowOptions, growScenery, type Scenery } from '../src/scenery/index'
+import {
+  checkScenery,
+  freezeScenery,
+  type GrowOptions,
+  growScenery,
+  lookOptions,
+  type Scenery,
+  STYLES as SHIPPED,
+  styleOptions,
+} from '../src/scenery/index'
 
 const CHAIR = `export const options = {
   wood: { type: 'string', format: 'color', default: '#111111' },
@@ -77,6 +87,26 @@ describe('a look', () => {
     expect([seat!.surface, back!.surface, pad!.surface]).toEqual([BROWN, 'wood', RED])
     // 7 m is no width it takes.
     expect(seat!.size![0]).toBe(0.6)
+  })
+
+  test('reaches an option of another name that says so, and one that takes texts and colors', async () => {
+    const text = `export const options = {
+  legs: { type: 'string', anyOf: [{ enum: ['dark', 'pale'] }, { format: 'color' }], default: 'dark', look: 'wood' },
+}
+export default (where, dice, { legs }) => ({ parts: [part('leg', { shape: 'box', size: [0.1, 0.1, 0.4], surface: { dark: '#222222', pale: '#dddddd' }[legs] ?? 'wood:' + legs })] })`
+    const legOf = async (look?: Look, options?: HouseObject['options']) => {
+      const { parts, controls, problems } = await checkProp(text, {
+        ...(look && { look }),
+        ...(options && { options }),
+      })
+      expect(problems).toEqual([])
+      const [{ kind, options: choices, value, initial }] = controls as [Control]
+      expect([kind, initial]).toEqual(['choice', 'dark'])
+      return [parts![0]!.surface, value, choices]
+    }
+    expect(await legOf()).toEqual(['#222222', 'dark', ['dark', 'pale']])
+    expect(await legOf({ values: { wood: BROWN } })).toEqual([`wood:${BROWN}`, BROWN, ['dark', 'pale', BROWN]])
+    expect(await legOf({ values: { wood: BROWN } }, { legs: 'pale' })).toEqual(['#dddddd', 'pale', ['dark', 'pale']])
   })
 
   test('is laid over by one further in, name by name; what is asked for wins', async () => {
@@ -386,6 +416,53 @@ export default (plot, dice, set) => {
     // The one that is built in hears it, too.
     const dark = await grow({ look: { values: { beams: 'black', roofs: 'tiled' } } })
     expect(dark.grown).toEqual((await grow({ options: { beams: 'black' } })).grown)
+  })
+
+  test.each([...SHIPPED])(
+    '%s takes the common names, as colors of its materials, and changes nothing else',
+    async (style) => {
+      const values = { walls: '#e8b830', roof: '#2f6f8f', wood: '#b3261e', accent: '#1f8a5f' }
+      const at = { style, seed: 7, village: { houses: 14, ways: ['A'] }, ground: { size: 200 } }
+      const [plain, bright] = [await grow(at), await grow({ ...at, look: { values } })]
+      expect(bright.said).toEqual([])
+      const text = JSON.stringify(bright.grown)
+      const materials = { walls: 'plaster', roof: 'rooftiles', wood: 'wood', accent: 'wood' }
+      for (const [name, material] of Object.entries(materials))
+        // The window frames of `harbour` are painted in plain colors.
+        expect(text).toMatch(new RegExp(`"(${material}:|)${values[name as keyof typeof values]}"`))
+      const shapes = (one: string) => one.replace(/(?:\w+:)?#[0-9a-f]{6}|rooftiles(?=")/g, '')
+      const bodies = ({ grown }: typeof plain) =>
+        grown.houses.map(({ at: place, walls, house: { floors, roofs } }) =>
+          shapes(JSON.stringify([place, walls, floors, roofs])),
+        )
+      expect(bodies(bright)).toEqual(bodies(plain))
+      // No plaster is left as it was.
+      const outside = bright.grown.houses.flatMap(({ house }) =>
+        house.floors.flatMap((floor) => floor.walls.map(({ surface }) => surface)),
+      )
+      const first = outside.filter((surface) => surface?.startsWith('plaster') || surface?.startsWith('brick'))
+      expect(first.filter((surface) => surface?.endsWith(values.walls)).length).toBeGreaterThan(first.length / 2)
+      // Words go on working, one a house with a list.
+      const list = await grow({ ...at, look: { values: { walls: ['#112233', '#445566'] } } })
+      expect(['#112233', '#445566'].map((color) => JSON.stringify(list.grown).includes(color))).toEqual([true, true])
+      const { schema } = await styleOptions(style)
+      const heard = lookOptions(schema!, { values: { ...values, walls: ['#112233', 'yellow', 'no such word', 3] } })
+      expect(Object.values(heard).flat().sort()).toEqual(['#112233', '#1f8a5f', '#2f6f8f', '#b3261e', 'yellow'])
+    },
+  )
+
+  test("a look's names reach the options that take them, and their own names are stronger", async () => {
+    const { schema } = await styleOptions('fachwerk')
+    const of = (values: Look['values']) => lookOptions(schema!, { values })
+    expect(of({ wood: '#123456', cloth: '#111111' })).toEqual({ beams: '#123456' })
+    expect(of({ wood: '#123456', beams: 'black' })).toEqual({ beams: 'black' })
+    // One that doesn't fit doesn't count.
+    expect(of({ wood: '#123456', beams: 'pink', walls: ['pink'] })).toEqual({ beams: '#123456' })
+    expect(lookOptions(schema!, '{"values": {"roof": "#345678", "wood": ["#111111", "#222222"]}}')).toEqual({
+      beams: ['#111111', '#222222'],
+      roof: '#345678',
+    })
+    expect(lookOptions(schema!, 'no look')).toEqual({})
   })
 
   test('the pieces in its houses are made, in its look; without their files they are left out', async () => {

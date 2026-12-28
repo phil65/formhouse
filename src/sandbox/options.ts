@@ -10,6 +10,8 @@ interface About {
   title?: string
   /** One line for whoever sets it. */
   description?: string
+  /** The name in a look that it also takes, where its own is another: `'wood'` for `legs`. */
+  look?: string
 }
 /** One thing that can be set, as a small part of JSON Schema. It always has a default. */
 export type Option = About &
@@ -25,11 +27,14 @@ export type Option = About &
     | { type: 'string'; enum: readonly string[]; default: string }
     /** `#rrggbb` */
     | { type: 'string'; format: 'color'; default: string }
+    /** One of these texts, or any `#rrggbb`. */
+    | { type: 'string'; anyOf: readonly [{ enum: readonly string[] }, { format: 'color' }]; default: string }
     | { type: 'boolean'; default: boolean }
   )
 /** What a program has to set, by name. */
 export type Options = Readonly<Record<string, Option>>
-export type OptionValues = Record<string, number | string | boolean>
+type Setting = number | string | boolean
+export type OptionValues = Record<string, Setting>
 
 /** What the third argument of a program is, with its options written `as const`: `OptionsOf<typeof options>`. */
 export type OptionsOf<Own extends Options> = {
@@ -38,7 +43,9 @@ export type OptionsOf<Own extends Options> = {
     : Own[Name] extends { type: 'string' }
       ? Own[Name] extends { enum: readonly (infer Value)[] }
         ? Value
-        : string
+        : Own[Name] extends { anyOf: readonly [{ enum: readonly (infer Value)[] }, unknown] }
+          ? Value | `#${string}`
+          : string
       : number
 }
 
@@ -61,11 +68,12 @@ const MOST_CHOICES = 24
 const LONGEST = { name: 40, choice: 60, about: 200 }
 
 const LIKE = "{ type: 'integer', minimum: 1, maximum: 4, default: 2 }"
-const ABOUT = ['type', 'default', 'title', 'description']
+const LIKE_EITHER = "anyOf: [{ enum: ['mixed', 'white'] }, { format: 'color' }]"
+const ABOUT = ['type', 'default', 'title', 'description', 'look']
 const FIELDS: Record<string, string[]> = {
   number: ['minimum', 'maximum', 'multipleOf'],
   integer: ['minimum', 'maximum', 'multipleOf'],
-  string: ['enum', 'format'],
+  string: ['enum', 'format', 'anyOf'],
   boolean: [],
 }
 /** What others call these fields. */
@@ -78,6 +86,7 @@ const MEANT: Record<string, string> = {
   values: 'enum',
   choices: 'enum',
   options: 'enum',
+  oneOf: 'anyOf',
   label: 'title',
   name: 'title',
 }
@@ -89,13 +98,21 @@ export const isMultiple = (n: number, of: number) => {
 }
 const isColor = (v: unknown) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)
 
+/** The texts one can choose from, also where a color will do as well. */
+export const textsOf = (option: Option & { type: 'string' }): readonly string[] =>
+  'enum' in option ? option.enum : 'anyOf' in option ? option.anyOf[0].enum : []
+
 /** What a value of an option must be. */
 function mustOf(option: Option): Test {
   if (option.type === 'boolean') return boolean
   if (option.type === 'string') {
-    if ('format' in option) return test({}, (v) => (isColor(v) ? undefined : 'a color as #rrggbb, like #c8a27a'))
+    const texts = textsOf(option)
+    const color = !('enum' in option)
+    const must = joined([...texts.map((one) => JSON.stringify(one)), ...(color ? ['a color as #rrggbb'] : [])])
     return test({}, (v) =>
-      option.enum.includes(v as string) ? undefined : joined(option.enum.map((one) => JSON.stringify(one))),
+      texts.includes(v as string) || (color && isColor(v))
+        ? undefined
+        : `${must}${texts.length ? '' : ', like #c8a27a'}`,
     )
   }
   const { minimum, maximum, multipleOf } = option
@@ -119,19 +136,39 @@ function wrongNumbers({ type, minimum, maximum, multipleOf }: Record<string, unk
     : `minimum and maximum must be multiples of ${multipleOf} too, for every value is one`
 }
 
-function wrongTexts({ enum: choices, format }: Record<string, unknown>): string | undefined {
+function wrongTexts({ enum: choices, format, anyOf }: Record<string, unknown>): string | undefined {
+  if (anyOf !== undefined) {
+    const [first, second, ...more] = Array.isArray(anyOf) ? (anyOf as unknown[]) : []
+    const only = (value: unknown, key: string) => isRecord(value) && Object.keys(value).join() === key
+    if (choices !== undefined || format !== undefined || more.length || !only(first, 'enum') || !only(second, 'format'))
+      return `for texts and colors it needs ${LIKE_EITHER}, in this order and with no enum or format beside it`
+    return (
+      wrongChoices((first as Record<string, unknown>).enum, 1) ??
+      wrongFormat((second as Record<string, unknown>).format)
+    )
+  }
   if ((choices === undefined) === (format === undefined))
-    return "needs either an enum, the texts one can choose from, or format: 'color'"
-  if (format !== undefined) return format === 'color' ? undefined : `format can only be 'color', got ${got(format)}`
+    return `needs either an enum, the texts one can choose from, or format: 'color', or for both ${LIKE_EITHER}`
+  return format === undefined ? wrongChoices(choices, 2) : wrongFormat(format)
+}
+
+const wrongFormat = (format: unknown) =>
+  format === 'color' ? undefined : `format can only be 'color', got ${got(format)}`
+
+function wrongChoices(choices: unknown, least: number): string | undefined {
   const isText = (v: unknown) => typeof v === 'string' && v.trim() && v.length <= LONGEST.choice
   const fine =
     Array.isArray(choices) &&
-    choices.length >= 2 &&
+    choices.length >= least &&
     choices.length <= MOST_CHOICES &&
     choices.every(isText) &&
     new Set(choices).size === choices.length
-  return fine ? undefined : `enum must be 2 to ${MOST_CHOICES} different texts of up to ${LONGEST.choice} letters`
+  return fine
+    ? undefined
+    : `enum must be ${least} to ${MOST_CHOICES} different texts of up to ${LONGEST.choice} letters`
 }
+
+const isName = (name: unknown) => typeof name === 'string' && /^[a-z]\w*$/i.test(name) && name.length <= LONGEST.name
 
 /** The first thing that is wrong with an option as it is declared. */
 function wrongOption(option: unknown): string | undefined {
@@ -150,6 +187,9 @@ function wrongOption(option: unknown): string | undefined {
   if (wrong) return wrong
   const must = mustOf(option as unknown as Option)(option.default)
   if (must) return `default must be ${must}, got ${got(option.default)}: it is what counts where nobody says anything`
+  const { look } = option
+  if (look !== undefined && !isName(look))
+    return `look must be a name in the values of a look, such as wood, got ${got(look)}`
   const about = ['title', 'description'].find((name) => {
     const text = option[name]
     return text !== undefined && (typeof text !== 'string' || !text.trim() || text.length > LONGEST.about)
@@ -168,8 +208,7 @@ export function optionsIn(value: unknown): { options: Options; wrong: { message:
   if (names.length > MOST_OPTIONS)
     return none(`options has ${names.length}, but at most ${MOST_OPTIONS} are of use: keep those that change most`)
   const wrong = names.flatMap((name) => {
-    const isName = /^[a-z]\w*$/i.test(name) && name.length <= LONGEST.name
-    const message = isName
+    const message = isName(name)
       ? wrongOption(value[name])
       : `an option's name must be a word like floors or roofColor, of up to ${LONGEST.name} letters`
     return message ? [{ message: `option ${got(name)}: ${message}`, name }] : []
@@ -199,6 +238,26 @@ export function optionFaults(options: Options, set: object): { key: string; mess
 /** Of values that weren't meant for this program alone, those it has an option for that takes them. */
 export const taken = (options: Options, values: OptionValues): OptionValues =>
   Object.fromEntries(Object.entries(values).filter(([key, value]) => !optionFaults(options, { [key]: value }).length))
+
+/**
+ * What the values of a look are for a program, by its options: under an option's own name, or the one it takes from a look.
+ * Of a list what fits, for nobody has rolled it yet.
+ */
+export function heard<Value extends Setting | Setting[]>(options: Options, values: Readonly<Record<string, Value>>) {
+  const found: Record<string, Value> = {}
+  for (const [name, option] of Object.entries(options)) {
+    const must = mustOf(option)
+    for (const key of [name, option.look]) {
+      if (key === undefined || !Object.hasOwn(values, key)) continue
+      const value = values[key]!
+      const fine = Array.isArray(value) ? value.filter((one) => !must(one)) : must(value) ? [] : [value]
+      if (!fine.length) continue
+      found[name] = (Array.isArray(value) && fine.length > 1 ? fine : fine[0]) as Value
+      break
+    }
+  }
+  return found
+}
 
 /** Every option of a program, as it is set or else its default. */
 export const valuesOf = (options: Options, set: OptionValues = {}): OptionValues =>

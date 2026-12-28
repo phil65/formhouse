@@ -159,8 +159,8 @@ describe('what a scenery sets', () => {
     expect(said({ ...PLACE, options: many })).toEqual(['options can set 12 at most, no style has more; got 13'])
     // What is left from another style.
     expect(said({ ...PLACE, style: 'coast', options: { pitch: 50, walls: 'white', shutters: 'pink' } })).toEqual([
-      'options: the style "coast" has no option "pitch": leave it out. It has walls, roofs, shutters, pergolas',
-      'options: the style "coast" takes "mixed", "blue", "green" or "brown" for shutters, got "pink"; without it, it is "mixed"',
+      'options: the style "coast" has no option "pitch": leave it out. It has walls, roofs, shutters, pergolas, tiles, wood',
+      'options: the style "coast" takes "mixed", "blue", "green", "brown" or a color as #rrggbb for shutters, got "pink"; without it, it is "mixed"',
     ])
   })
 })
@@ -232,6 +232,21 @@ describe('the options of a style', () => {
     ["{ type: 'string', enum: ['a', 'a'], default: 'a' }", 'enum must be 2 to 24 different texts'],
     ["{ type: 'string', format: 'date', default: 'a' }", `format can only be 'color', got "date"`],
     ["{ type: 'string', format: 'color', default: '#abc' }", 'default must be a color as #rrggbb'],
+    ["{ type: 'string', enum: ['a'], default: 'a' }", 'enum must be 2 to 24 different texts'],
+    [
+      "{ type: 'string', enum: ['a', 'b'], format: 'color', default: 'a' }",
+      'needs either an enum, the texts one can choose from',
+    ],
+    [
+      "{ type: 'string', anyOf: [{ format: 'color' }, { enum: ['a'] }], default: 'a' }",
+      'for texts and colors it needs',
+    ],
+    ["{ type: 'string', anyOf: [{ enum: [] }, { format: 'color' }], default: 'a' }", 'enum must be 1 to 24'],
+    [
+      "{ type: 'string', anyOf: [{ enum: ['a'] }, { format: 'color' }], default: 'b' }",
+      'default must be "a" or a color as #rrggbb, got "b"',
+    ],
+    ["{ type: 'boolean', default: true, look: 'dark wood' }", 'look must be a name in the values of a look'],
     ["{ type: 'boolean', default: 1 }", 'default must be true or false, got 1'],
     ["{ type: 'boolean', default: true, title: 3 }", 'title must be a text'],
   ])('%s is wrong, with its line', async (option, message) => {
@@ -346,7 +361,8 @@ describe('the common fields as a schema', () => {
 const endsOf = (option: StyleOption): (string | number | boolean)[] => {
   if (option.type === 'boolean') return [true, false]
   if (option.type !== 'string') return [option.minimum, option.maximum]
-  return 'enum' in option ? [...option.enum] : ['#000000', '#ffffff']
+  if ('enum' in option) return [...option.enum]
+  return [...('anyOf' in option ? option.anyOf[0].enum : []), '#000000', '#ffffff']
 }
 
 test.each([...STYLES])(

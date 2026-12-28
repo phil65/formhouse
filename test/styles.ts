@@ -8,7 +8,10 @@ export function written(value: unknown, indent: string): string {
   if (typeof value === 'string' && /[\\\n]/.test(value))
     throw new Error(`no backslash or new line in what a style exports: ${JSON.stringify(value)}`)
   if (typeof value === 'string') return value.includes("'") ? JSON.stringify(value) : `'${value}'`
-  if (Array.isArray(value)) return `[${value.map((one) => written(one, indent)).join(', ')}]`
+  if (Array.isArray(value)) {
+    if (value.every((one) => typeof one !== 'object')) return `[${value.map((one) => written(one, indent)).join(', ')}]`
+    return `[\n${value.map((one) => `${indent}  ${written(one, `${indent}  `)},\n`).join('')}${indent}]`
+  }
   if (typeof value === 'number' || typeof value === 'boolean') return String(value)
   if (typeof value !== 'object' || value === null) throw new Error(`can't be written: ${value}`)
   if (!Object.keys(value).length) return '{}'

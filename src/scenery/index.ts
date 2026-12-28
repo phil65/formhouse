@@ -9,6 +9,7 @@ export {
   type Growth,
   growScenery,
   houseOf,
+  lookOptions,
   plotAt,
   SceneryMemory,
   styleOptions,

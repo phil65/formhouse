@@ -15,7 +15,14 @@ export const SHIPPED: Record<string, Shipped> = {
     options: {
       walls: {
         type: 'string',
-        enum: ['mixed', 'white', 'yellow', 'colorful'],
+        anyOf: [
+          {
+            enum: ['mixed', 'white', 'yellow', 'colorful'],
+          },
+          {
+            format: 'color',
+          },
+        ],
         default: 'mixed',
         description: 'The color of the plaster',
       },
@@ -27,14 +34,49 @@ export const SHIPPED: Record<string, Shipped> = {
       },
       shutters: {
         type: 'string',
-        enum: ['mixed', 'blue', 'green', 'brown'],
+        anyOf: [
+          {
+            enum: ['mixed', 'blue', 'green', 'brown'],
+          },
+          {
+            format: 'color',
+          },
+        ],
         default: 'mixed',
-        description: 'The color of the shutters and most doors',
+        look: 'accent',
+        description: 'The color of the shutters and most doors; one of your own is on awnings and parasols, too',
       },
       pergolas: {
         type: 'boolean',
         default: true,
         description: 'Wooden frames with flowers on the terraces and over the doors',
+      },
+      tiles: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        look: 'roof',
+        description: 'The color of the tiles on the roofs that have some',
+      },
+      wood: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'The wood of pergolas, tables and chairs',
       },
     },
     text: () => import('./coast.js'),
@@ -56,15 +98,49 @@ export const SHIPPED: Record<string, Shipped> = {
       },
       walls: {
         type: 'string',
-        enum: ['mixed', 'red', 'yellow', 'painted'],
+        anyOf: [
+          {
+            enum: ['mixed', 'red', 'yellow', 'painted'],
+          },
+          {
+            format: 'color',
+          },
+        ],
         default: 'mixed',
-        description: 'The colors of the bricks, or fronts painted over them',
+        description: 'The colors of the bricks, or fronts painted over them; a color of your own is on both',
       },
       frames: {
         type: 'string',
         format: 'color',
         default: '#f2efe6',
+        look: 'wood',
         description: 'The paint of the window frames',
+      },
+      roof: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'The tiles on the roofs',
+      },
+      accent: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'Shutters, doors and awnings',
       },
     },
     text: () => import('./harbour.js'),
@@ -87,7 +163,14 @@ export const SHIPPED: Record<string, Shipped> = {
       },
       walls: {
         type: 'string',
-        enum: ['mixed', 'white', 'yellow', 'colorful'],
+        anyOf: [
+          {
+            enum: ['mixed', 'white', 'yellow', 'colorful'],
+          },
+          {
+            format: 'color',
+          },
+        ],
         default: 'mixed',
         description: 'The plaster between the beams',
       },
@@ -96,6 +179,45 @@ export const SHIPPED: Record<string, Shipped> = {
         enum: ['plain', 'mixed', 'rich'],
         default: 'mixed',
         description: 'Only posts and rails, or crossed beams all over, also on the ground floor',
+      },
+      wood: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'All wood: the frames, boards in the gables, benches, fences',
+      },
+      roof: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'The tiles on the roofs',
+      },
+      accent: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'Shutters and doors',
       },
     },
     text: () => import('./timber.js'),
