@@ -299,7 +299,7 @@ a house.
 **A place is the same with and without them**, to the last bit. `buildScenery` goes the same way, only with nothing kept.
 
 Growing and building work in steps of some milliseconds, with a break after 8 ms in which the page can draw and hear its user. An
-`AbortSignal` stops them there, and they reject. `build` also paints the textures, step by step: nobody has to call
+`AbortSignal` stops them there, and they reject. With nothing kept, the breaks cost up to a tenth of the time. `build` also paints the textures, step by step: nobody has to call
 `finishPainting()`. A place it gives back is complete and belongs to the host, who then takes the one before away and disposes of it.
 What stays in one piece: reading a new text of a style (0.1 s), one run of it for one house (10 to 20 ms), and three.js bringing the
 new place to the graphics card with the first picture.
