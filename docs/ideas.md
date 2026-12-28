@@ -62,3 +62,28 @@ Open:
 - **Measuring.** A lookup costs one more tool call, and a helper that doesn't look a thing up guesses. A fixed set of
   wishes, run before and after, would show both.
 - Where Codex really cuts a prompt has not been measured; if it cuts at the end, the plan is what goes, the garden first.
+
+## A film that is not the house's: what a stage needs from here (2026-12-28)
+
+`film()` is the film *of a house*: its targets are the house's ids, its checks are walls, ceilings and roofs, its things
+are furniture, and doors open for its camera. It stays that (housewizard keeps such films with the house, contexter has
+them as `.film.yaml`). It is not the place for people: figures come from formfolk, which is a sibling and knows nothing
+of houses, and they need what this film has not, targets that move, a time that follows what somebody does, a timeline
+of their own.
+
+A host with a stage of its own (contexter's 3D stage in an animation: three.js code an agent writes, with its own
+shots, animals and formfolk's characters) keeps its own camera when houses and sceneries come onto that stage (owner,
+2026-12-28). From here it takes the world and what the world knows, not the film:
+
+- **The world**: a house or a scenery as a three.js group, as a view builds it.
+- **Where things are, by name**: the point and the box of a door, a room or a piece (`extentOf`), the height of the
+  ground, where one sits and how high, the ways through a house or a place. A camera needs them to look at something,
+  a figure to walk and to sit.
+- **The check for any camera's way**: today `checkFilm` takes what `rehearse(house, film)` made of a `Film`. Open: a
+  form that takes a way as samples (a time, where the eye is, where it looks), so that "through a wall", "through the
+  roof", "too fast" and "a jerk" can be told of a camera that code moves. The host tells its agent after a write, as
+  it does for a film file.
+- **The way drawn**: `CameraPath` takes a rehearsal too; the same opening, samples and remarks.
+
+Not before a stage shows a house or a scenery: until then nobody uses it. The price is two languages for cameras, the
+film's keys here and the stage's shots there; two hosts with two aims can carry that.
