@@ -35,8 +35,8 @@ export interface PropsOptions {
 export type Named = Pick<HouseObject, 'from' | 'values'>
 
 /** The same for the same file and values, in whatever order they are. */
-const keyOf = ({ from, values = {} }: Named) =>
-  JSON.stringify([from, Object.entries(values).sort(([a], [b]) => (a < b ? -1 : 1))])
+const keyOf = ({ from, values }: Named) =>
+  JSON.stringify([from, Object.entries(values ?? {}).sort(([a], [b]) => (a < b ? -1 : 1))])
 
 /** What came out, by `keyOf`, with the text it came out of. */
 type Made = Map<string, { text: string | undefined; prop: Prop }>
@@ -72,7 +72,7 @@ export async function runProps(things: Named[], files: Files, options: PropsOpti
     const left = Math.min(ONE, end - performance.now())
     if (left <= 0) return without
     try {
-      const prop = await program(values, { timeout: left, signal })
+      const prop = await program(values ?? {}, { timeout: left, signal })
       // With other values it would take as long.
       if (prop.endless) programs.set(text, prop.faults[0]!)
       return { text, prop }
@@ -89,7 +89,8 @@ export async function runProps(things: Named[], files: Files, options: PropsOpti
 
 /**
  * Runs the programs of the props a house names, with what the host has read (`readFiles`), and gives the house with their
- * parts in it: to check it, to draw it, to read it. The house stays as it is, and that one is changed and kept.
+ * parts in it: to draw it, to measure it, to read it. The house stays as it is, and that one is changed, kept and checked
+ * (`checkHouse` with `props: of`).
  */
 export async function fillProps(house: WrittenHouse, files: Files, options?: PropsOptions): Promise<Props> {
   refuseFilled(house)

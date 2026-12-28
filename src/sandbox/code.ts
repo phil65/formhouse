@@ -79,32 +79,35 @@ export function reader(typescript: boolean): (source: string) => CodeError | und
   }
 }
 
-/**
- * The text without the statements that only call one of these functions, each line where it was. What can't be read stays
- * as it is.
- */
-export function withoutCalls(source: string, names: string[]): string {
-  const read = deep(() => Runtime.make({}).compile(source))
-  if (!read.ok) return source
-  let text = source
-  const open: unknown[] = [read.value.ast]
+const read = (source: string) => {
+  const found = deep(() => Runtime.make({ typescript: true }).compile(source))
+  return found.ok ? found.value : undefined
+}
+
+/** The names a text takes from elsewhere; none when it can't be read. */
+export const globalsOf = (source: string): readonly string[] => read(source)?.globals ?? []
+
+/** The texts that calls of this function begin with, also those that no run gets to: `param('width', …)`. */
+export function firstTexts(source: string, name: string): string[] {
+  const texts: string[] = []
+  const open: unknown[] = [read(source)?.ast]
   while (open.length) {
     const node = open.pop()
     if (typeof node !== 'object' || node === null) continue
-    const { type, start, end, expression } = node as Partial<{
+    const {
+      type,
+      callee,
+      arguments: given,
+    } = node as Partial<{
       type: string
-      start: number
-      end: number
-      expression: { type?: string; callee?: { name?: string } }
+      callee: { name?: string }
+      arguments: { value?: unknown }[]
     }>
-    const callee = type === 'ExpressionStatement' && expression?.type === 'CallExpression' && expression.callee?.name
-    if (callee && names.includes(callee)) {
-      // Something else may need a statement there: "if (wide) setParam(…)".
-      const blank = `;${text.slice(start! + 1, end).replace(/[^\n]/g, ' ')}`
-      text = text.slice(0, start) + blank + text.slice(end)
-    } else open.push(...Object.values(node))
+    const first = type === 'CallExpression' && callee?.name === name && given?.[0]?.value
+    if (typeof first === 'string') texts.push(first)
+    open.push(...Object.values(node))
   }
-  return text === source ? source : text.replace(/^[ \t]*;[ \t]*$/gm, '').replace(/[ \t]+$/gm, '')
+  return texts
 }
 
 const NO_REGEXP = 'there is no RegExp here: write the expression between slashes'

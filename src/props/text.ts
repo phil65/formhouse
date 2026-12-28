@@ -7,7 +7,7 @@ export type PropText =
   /** `values`: how it is set in the house, where that differs from the file's own. */
   { text: string; values: NonNullable<HouseObject['values']>; problem?: never } | { problem: string; text?: never }
 
-/** What only the workshop has: when a piece is built again they do nothing. */
+/** What only the workshop has: when a piece is built again they do nothing there, either. */
 const WORKSHOP = ['setParam', 'look', 'show']
 
 /**
@@ -40,14 +40,27 @@ export async function propText(object: Pick<HouseObject, 'type' | 'name' | 'part
   return { text, values }
 }
 
-/** One program after the other, each with names of its own. */
+const TYPES = /^[ \t]*import\s+(?:type\s|\{\s*type\s)[^'";]*(['"])[^'"\n]*\1[ \t]*;?[ \t]*\n?/gm
+
+/**
+ * One program after the other, each with names of its own. Nothing is cut out of them: what only the workshop does is a
+ * function that does nothing, so that they mean the same with every value.
+ */
 async function programsOf(steps: string[]): Promise<string> {
-  const { withoutCalls } = await import('../sandbox/code.js')
-  const own = steps.map((step) => withoutCalls(step, WORKSHOP).trim()).filter(Boolean)
-  if (own.length < 2) return `${own[0] ?? ''}\n`
-  return own
+  const { globalsOf } = await import('../sandbox/code.js')
+  const own = steps.map((step) => step.trim()).filter(Boolean)
+  const used = new Set(own.flatMap(globalsOf))
+  const idle = WORKSHOP.filter((name) => used.has(name)).map(
+    (name) => `const ${name} = (..._: unknown[]) => undefined\n`,
+  )
+  const before = idle.length ? `// Only the workshop does something here.\n${idle.join('')}\n` : ''
+  if (own.length < 2) return `${before}${own[0] ?? ''}\n`
+  // In a function there can be no import.
+  const types = new Set(own.flatMap((step) => step.match(TYPES) ?? []).map((line) => `${line.trim()}\n`))
+  const programs = own
+    .map((step) => step.replace(TYPES, ''))
     .map((step) => (/\bawait\b/.test(step) ? `await (async () => {\n${step}\n})()\n` : `;(() => {\n${step}\n})()\n`))
-    .join('\n')
+  return [...types, ...(types.size ? ['\n'] : []), before, programs.join('\n')].join('')
 }
 
 function partCalls(name: string | undefined, parts: Part[]): string {

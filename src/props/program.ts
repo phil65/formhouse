@@ -4,7 +4,7 @@ import { newDraft, rangeOf, settled, toolsFor } from '../agent/carpentry.js'
 import { closest } from '../house/find.js'
 import type { Prop, PropFault } from '../house/props.js'
 import type { Control, HouseObject } from '../house/schema.js'
-import { type Code, CodeError, codeOf, fail, type RunOptions } from '../sandbox/code.js'
+import { type Code, CodeError, codeOf, fail, firstTexts, type RunOptions } from '../sandbox/code.js'
 import { REFUSED, steady } from '../sandbox/generator.js'
 
 /** Milliseconds for one run. */
@@ -34,7 +34,10 @@ const ELSEWHERE = Object.fromEntries(
 export class NoTime extends Error {}
 
 /** A program that was read once, for as many values as there are. */
-export type PropProgram = (values: HouseObject['values'], options?: RunOptions) => Promise<Prop & { endless?: boolean }>
+export type PropProgram = (
+  values: NonNullable<HouseObject['values']>,
+  options?: RunOptions,
+) => Promise<Prop & { endless?: boolean }>
 
 /** Reads it; what is wrong with that is the fault of every run. A run rejects when it is aborted, or with `NoTime`. */
 export function programOf(text: string): PropProgram | PropFault {
@@ -44,7 +47,7 @@ export function programOf(text: string): PropProgram | PropFault {
   } catch (error) {
     return faultOf(error)
   }
-  return async (values = {}, options = {}) => {
+  return async (values, options = {}) => {
     const draft = newDraft({ values })
     try {
       await code({ ...toolsFor(draft, '', undefined, { again: true }), ...REFUSED, ...ELSEWHERE }, options)
@@ -91,7 +94,7 @@ function wrongValue(text: string, controls: Control[], name: string, value: unkn
     return [{ message: `has no ${JSON.stringify(value)} for "${name}": ${range}`, value: name }]
   }
   // One that is only there while another one is on (the color of a cushion) may keep its value.
-  if (text.includes(name)) return []
+  if (firstTexts(text, 'param').some((one) => one.trim() === name)) return []
   const names = controls.map((one) => one.name)
   const [near] = closest(name, names, 1)
   const hint = near ? `did you mean "${near}"?` : names.length ? `there is ${names.join(', ')}` : 'it has none at all'
