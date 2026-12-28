@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-28
+
 - The package no longer puts `<link rel="modulepreload">` for its own chunks into the page (since 0.5.0, from Bun's code
   splitting): in an app that bundles formhouse they pointed to files that aren't there, and a bundle for Node had the folder
   it was built in written into it.
