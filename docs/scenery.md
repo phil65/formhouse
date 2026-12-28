@@ -331,7 +331,8 @@ what the next version needs again:
   prototype, is there in the next run. A house that took more than its 3 s isn't kept. `fachwerk` needs a millisecond for a house
   and is always made anew.
 - **`SceneryBuilder`** in the place of `buildScenery`: the shapes of each house in its own coordinates, by its data. Where it stands
-  isn't part of that, so a house that is only moved is there already. The ground stays as well while the hills, ways and plots do.
+  isn't part of that, so a house that is only moved is there already. One that is built `apart` is kept in that form, and every place
+  gets a copy: what a host does to its doors and roofs is gone with the next version. The ground stays as well while the hills, ways and plots do.
 
 Both hold what the latest place has and what the last different one had, so that going back costs nothing; what a stopped build had
 made is there for the next one. The rest goes. The builder has at most 256 MB (`most`), and `held` says how many bytes it has: 24

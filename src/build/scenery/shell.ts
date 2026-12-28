@@ -11,13 +11,14 @@ import { SLAB } from '../../house/schema.js'
 import { splitSurface } from '../../house/surface.js'
 import { atOnce, type Steps } from '../../steps.js'
 import { TRIM } from '../context.js'
-import { add, box, Builder, clipAll, type Frame, type Half, place, plate, rect, type V3 } from '../geometry.js'
+import { add, addAll, box, Builder, clipAll, type Frame, type Half, place, plate, rect, type V3 } from '../geometry.js'
 import { surfaceColor } from '../materials.js'
 import { buildObject } from '../objects.js'
 import { shutterRoom } from '../openings.js'
 import { placeObject } from '../placing.js'
 import { structureSteps } from '../structure.js'
 import type { Materials } from '../types.js'
+import { BURIED, PLINTH_DEPTH } from '../walls.js'
 
 const PANE = 'lacquer:#3f5059'
 const EAVES = '#6d5341'
@@ -231,12 +232,61 @@ export function* shellSteps(house: House, lib: Materials): Steps<THREE.Group> {
     walls(b, house, house.roofs[0]!, lib)
     covering(b, house.roofs[0]!, lib)
   } else {
-    const whole = yield* structureSteps(house, 'outside', lib)
-    // The lawn: the place has its own ground.
-    for (const child of [...whole.children]) if (child.userData.id !== 'ground') group.add(child)
+    addAll(group, yield* withoutLawn(house, lib))
   }
   const meshes = b.meshes()
   if (meshes.length) group.add(...meshes)
+  return group
+}
+
+/** The structure of a house; the place has its own ground. */
+function* withoutLawn(house: House, lib: Materials): Steps<THREE.Object3D[]> {
+  const { children } = yield* structureSteps(house, 'outside', lib)
+  return children.filter(({ userData: { id, kind } }) => !(kind === 'ground' && id === 'ground'))
+}
+
+/** What is under the walls and the steps of a house that is a shell elsewhere: beside a level plot the ground falls away. */
+function footing(b: Builder, house: House, lib: Materials): void {
+  const [floor] = house.floors
+  const stone = lib.get('stone')
+  for (const wall of floor!.walls) {
+    if (!wall.exterior) continue
+    const { frame } = faceOf(wall, floor!)
+    const over = wall.thickness / 2 + PLINTH_DEPTH
+    const outline = rect(-over, BASE, wallLength(wall) + over, BURIED)
+    b.face(
+      outline.map((p) => place(frame, ...p, PLINTH_DEPTH)),
+      outline,
+      stone,
+      frame.c,
+    )
+    for (const { type, at, width } of wall.openings)
+      if (type === 'door' || type === 'glassdoor')
+        plate(b, frame, rect(at - width / 2 - 0.14, BASE, at + width / 2 + 0.14, -0.05), 0, 0.42, stone)
+  }
+}
+
+/**
+ * The house in its own coordinates as one that stands alone, with its rooms and all things: each has its id. Its lamps glow
+ * without shining on anything, as those of all other houses.
+ */
+export function* wholeSteps(house: House, lib: Materials): Steps<THREE.Group> {
+  const group = new THREE.Group()
+  addAll(group, yield* withoutLawn(house, lib))
+  if (isPlain(house)) {
+    const b = new Builder()
+    footing(b, house, lib)
+    addAll(group, b.meshes())
+  }
+  for (const object of house.objects) {
+    const built = buildObject(object, lib, house.scene)
+    placeObject(house, object, built)
+    const lights: THREE.Object3D[] = []
+    built.traverse((node) => node instanceof THREE.Light && lights.push(node))
+    for (const light of lights) light.removeFromParent()
+    group.add(built)
+    yield
+  }
   return group
 }
 

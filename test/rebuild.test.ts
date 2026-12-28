@@ -36,22 +36,27 @@ const grow = async (scenery: Scenery, options: GrowOptions = {}, text = style())
   return grown
 }
 const lib = new MaterialLibrary()
-const meshes = ({ group }: BuiltScenery) => group.children as THREE.Mesh[]
+const meshes = ({ group }: BuiltScenery) => {
+  const found: THREE.Mesh[] = []
+  group.traverse((node) => node instanceof THREE.Mesh && found.push(node))
+  return found
+}
 
 /** All that is drawn, down to the last bit. */
-const drawn = (built: BuiltScenery) =>
-  meshes(built).map((mesh) => {
-    mesh.updateMatrix()
+const drawn = (built: BuiltScenery) => {
+  built.group.updateMatrixWorld(true)
+  return meshes(built).map((mesh) => {
     const copies = mesh instanceof THREE.InstancedMesh ? [mesh.instanceMatrix, mesh.instanceColor] : []
     const lists = [...Object.values(mesh.geometry.attributes), mesh.geometry.index, ...copies]
     return {
       surface: (mesh.material as THREE.Material).name,
       shadow: [mesh.castShadow, mesh.receiveShadow],
-      at: mesh.matrix.elements,
+      at: mesh.matrixWorld.elements,
       sphere: { ...mesh.geometry.boundingSphere },
       lists: lists.map((list) => list && Bun.hash(new Uint8Array(new Float32Array(list.array).buffer)).toString()),
     }
   })
+}
 
 describe('the next version of a place', () => {
   for (const name of ['box', 'fachwerk']) {
@@ -102,6 +107,30 @@ describe('the next version of a place', () => {
       expect([memory.count.made, builder.count.made]).toEqual([made, made])
     }
   }, 60_000)
+})
+
+describe('houses built apart', () => {
+  test('are kept, too, and no place shares them with another one', async () => {
+    const builder = new SceneryBuilder(lib)
+    const grown = await grow(PLACE)
+    const [a, b] = grown.houses.map(({ id }) => id) as [string, string]
+    const first = await builder.build(grown, { apart: [a] })
+    expect(drawn(first)).toEqual(drawn(buildScenery(grown, lib, { apart: [a] })))
+    expect(builder.count).toEqual({ made: 8, kept: 0 })
+    // Whoever has it takes the roof off and turns a wall.
+    const taken = first.apart.get(a)!
+    for (const part of taken.children) part.position.y += 5
+    const next = await builder.build(grown, { apart: [a, b] })
+    expect(builder.count).toEqual({ made: 9, kept: 7 })
+    expect(drawn(next)).toEqual(drawn(buildScenery(grown, lib, { apart: [a, b] })))
+    const own = new Set(meshes(next).map(({ geometry }) => geometry))
+    expect(meshes(first).filter(({ geometry }) => own.has(geometry))).toEqual([])
+    first.dispose()
+    // Merged again, as if nothing had been.
+    expect(drawn(await builder.build(grown))).toEqual(drawn(buildScenery(grown, lib)))
+    expect(builder.count.made).toBe(10)
+    expect(builder.held).toBeGreaterThan(0)
+  }, 30_000)
 })
 
 describe('growing with a memory', () => {

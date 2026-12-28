@@ -15,5 +15,5 @@ export {
   surfaceColor,
 } from './materials.js'
 export { finishPainting } from './textures.js'
-export { buildScenery, type BuiltScenery, SceneryBuilder } from './scenery/index.js'
+export { buildScenery, type BuiltScenery, SceneryBuilder, type SceneryBuildOptions } from './scenery/index.js'
 export type { Materials } from './types.js'

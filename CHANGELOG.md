@@ -10,12 +10,16 @@ All notable changes to **formhouse** are documented in this file.
   among them. The picture is as before, but the group of such a door now has a group in it (`userData.leaf`) beside its meshes.
 - Doors in films turn on that hinge without steps, and are not built again for each of them.
 
+- **Houses of a scenery can be built apart**: `buildScenery(grown, materials, { apart: ['square-1'] })`, also for `SceneryBuilder.build`, builds
+  the houses on these plots like single ones, with their rooms and with ids on all parts, and gives them in `apart`. The rest is merged as before.
+
 - **A library without reflections of its own**: `new MaterialLibrary(house, files, { reflections: false })` leaves out the sky and the room that
   glass, metal and gloss mirror, for a scene with its own `environment`.
 
 - `standFor(house, id, before)` says where somebody stands at a door, in front of a thing, in a room or on a path: the point, the floor, the
   height and what they look at. `frontOf` and `middleIn` are exported, too, and `roomBox` from `formhouse/three`.
 - `formhouse/package.json` can be imported.
+- A house of a scenery that isn't built as a plain shell keeps a room or a wall called `ground`.
 
 ## [0.14.0] - 2026-12-28
 

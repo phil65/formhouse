@@ -510,6 +510,10 @@ const scene = new Scene().add(group, new DirectionalLight(), new HemisphereLight
 console.log(scene.children.length, plotAt(village, [20, -8])?.id, dispose)
 ```
 
+Houses to be opened, taken apart or walked into are named: `buildScenery(village, materials, { apart: ['square-1'] })` builds that
+one like a single house, with its rooms, and `apart.get('square-1')` in the result is its group, with every part under its id. All
+others stay merged. `SceneryBuilder.build` takes the same option.
+
 An editor builds the place again after each change. A `SceneryBuilder` and a `SceneryMemory` keep the houses that stay the same, and
 work in short steps, so the page doesn't stand still:
 

@@ -34,9 +34,9 @@ import {
 import { frameDepth, SASH } from './openings.js'
 
 /** How far the base of the house stands out. */
-const PLINTH_DEPTH = 0.02
+export const PLINTH_DEPTH = 0.02
 /** Walls and base go a little into the ground. */
-const BURIED = -0.1
+export const BURIED = -0.1
 
 /** Where the two faces of a wall begin and end, as distances along its centre line. */
 interface Joint {

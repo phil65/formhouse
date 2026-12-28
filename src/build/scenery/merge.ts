@@ -43,13 +43,23 @@ const pointsFor = (count: number, colored: boolean): Points => ({
   ...(colored && { color: new Float32Array(count * 3).fill(1) }),
 })
 
+/** All meshes in a group. */
+export function meshesIn(group: THREE.Object3D): THREE.Mesh[] {
+  const meshes: THREE.Mesh[] = []
+  group.traverse((node) => node instanceof THREE.Mesh && meshes.push(node))
+  return meshes
+}
+
 /** Bytes of its lists. */
-export function bytesOf({ pieces, copies }: Thing): number {
+export function bytesOf(one: Thing | THREE.Group): number {
+  const [pieces, meshes] = one instanceof THREE.Group ? [[], meshesIn(one)] : [one.pieces, one.copies]
   const lists = [
     ...pieces.flatMap((piece) => SIZES.map(([name]) => piece[name])),
-    ...copies.flatMap(({ geometry, instanceMatrix, instanceColor }) =>
-      [...Object.values(geometry.attributes), geometry.index, instanceMatrix, instanceColor].map((one) => one?.array),
-    ),
+    ...meshes.flatMap((mesh) => {
+      const { attributes, index } = mesh.geometry
+      const copies = mesh instanceof THREE.InstancedMesh ? [mesh.instanceMatrix, mesh.instanceColor] : []
+      return [...Object.values(attributes), index, ...copies].map((list) => list?.array)
+    }),
   ]
   return lists.reduce((sum, list) => sum + (list?.byteLength ?? 0), 0)
 }

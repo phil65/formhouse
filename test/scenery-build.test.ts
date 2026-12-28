@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import * as THREE from 'three'
-import { buildScenery, MaterialLibrary } from '../src/build/index.js'
+import { buildScenery, leafOf, MaterialLibrary } from '../src/build/index.js'
 import { exampleHouse } from '../src/example.js'
 import { buildShell } from '../src/build/scenery/shell.js'
 import type { House, HouseObject } from '../src/index.js'
@@ -199,4 +199,70 @@ test('nothing a house has outside is left out', () => {
   const terrace = { id: 'terrace', name: 'Terrace', outline, surface: 'marble' }
   expect(names({ ...plain, scene: { ...plain.scene, zones: [terrace] } })).toContain('marble')
   expect(names({ ...plain, roofs: [{ ...roof!, type: 'flat', surface: 'copper' }] })).toContain('copper')
+})
+
+/** What a ray from a side of the place meets first, all along a house. */
+const seen = (group: THREE.Object3D, { at, height }: Grown['houses'][number]) => {
+  group.updateMatrixWorld(true)
+  const found: number[] = []
+  for (let i = -3; i <= 3; i += 0.75)
+    for (const up of [1.5, 4, 6.5]) {
+      const from = new THREE.Vector3(at[0] + i, height + up, -at[1] + 30)
+      const [hit] = new THREE.Raycaster(from, new THREE.Vector3(0, 0, -1)).intersectObject(group)
+      found.push(hit?.distance ?? Infinity)
+    }
+  return found
+}
+
+for (const style of ['fachwerk', 'coast']) {
+  test(`a house that is built apart stands where it was, and can be opened: ${style}`, async () => {
+    const place = await grow({ seed: 3, style, ground: { size: 160, hills: 3 }, village: { houses: 6 }, trees: 0 })
+    const one = place.houses[2]!
+    const merged = buildScenery({ ...place, houses: [one] }, lib)
+    const { group, apart, dispose } = buildScenery({ ...place, houses: [one] }, lib, { apart: [one.id, 'nowhere'] })
+    expect([merged.apart.size, ...apart.keys()]).toEqual([0, one.id])
+    const house = apart.get(one.id)!
+    expect(house.parent).toBe(group)
+
+    // As high, as wide, and its walls and roof where they were.
+    expect(under(group, one.at).name).toBe(under(merged.group, one.at).name)
+    expect(Math.abs(under(group, one.at).z - under(merged.group, one.at).z)).toBeLessThan(0.15)
+    const [before, now] = [seen(merged.group, one), seen(group, one)]
+    // Beside its gable there is nothing, with and without.
+    expect(now.map(Number.isFinite)).toEqual(before.map(Number.isFinite))
+    const off = now
+      .flatMap((far, i) => (Number.isFinite(far) ? [Math.abs(far - before[i]!)] : []))
+      .sort((a, b) => a - b)
+    expect(off.length).toBeGreaterThan(12)
+    // Panes lie deeper in a real wall.
+    expect(off[Math.floor(off.length / 2)]!).toBeLessThan(0.05)
+    expect(off.at(-1)!).toBeLessThan(0.6)
+
+    // Everything has its id, and the lawn of the house isn't there.
+    const ids = new Set<string>()
+    house.traverse(({ userData }) => userData.id && ids.add(userData.id as string))
+    const { floors, roofs, objects } = one.house
+    const parts = [...floors.flatMap(({ walls }) => walls.flatMap((wall) => [wall, ...wall.openings])), ...roofs]
+    for (const { id } of [...parts, ...objects]) expect([...ids]).toContain(id)
+    expect(house.children.filter(({ userData }) => userData.kind === 'ground')).toEqual([])
+    expect(house.getObjectsByProperty('isLight', true)).toEqual([])
+
+    const door = floors[0]!.walls.flatMap(({ openings }) => openings).find(({ type }) => type === 'door')!
+    expect(leafOf(house, door.id)!.object.rotation.y).toBe(0)
+
+    let gone = 0
+    const all = meshes(group)
+    for (const { geometry } of all) geometry.addEventListener('dispose', () => gone++)
+    // Also what the host has taken out by then.
+    house.children.find(({ userData }) => userData.id === roofs[0]!.id)!.removeFromParent()
+    dispose()
+    expect(gone).toBe(all.length)
+  })
+}
+
+test('a house apart reaches down to where the ground falls away', () => {
+  const one = grown.houses[0]!
+  const { apart } = buildScenery({ ...grown, houses: [one], trees: [] }, lib, { apart: [one.id] })
+  const box = new THREE.Box3().setFromObject(apart.get(one.id)!)
+  expect(box.min.y - one.height).toBeCloseTo(-0.7)
 })
