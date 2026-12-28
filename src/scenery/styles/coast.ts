@@ -1243,7 +1243,7 @@ export default function house(plot: StylePlot, dice: Dice, set: OptionsOf<typeof
 
   return {
     version: 1,
-    name: \`Coast House \${plot.id}\`,
+    name: 'Coast House',
     scene: {
       time: 'day',
       season: 'summer',

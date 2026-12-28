@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- `coast` calls all its houses "Coast House", without the id of the plot: `describeScenery` counts them in one entry, as for the other styles.
+
 ## [0.14.0] - 2026-12-28
 
 - **Rooms furnish themselves**: `from: 'living'` on a room is enough. Its things fit its doors, windows and size, go around what stands there already, and
