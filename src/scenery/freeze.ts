@@ -20,18 +20,20 @@ export function freezeScenery(scenery: Scenery, grown: Grown, ids?: readonly str
   const made = kept.map(({ id, house, inPlot }) => {
     const change = scenery.changes?.[id]
     const changes = typeof change === 'object' ? (change.changes ?? {}) : {}
+    const wishes = typeof change === 'object' ? change.wishes : undefined
     const all = Object.entries(changes)
     // Those for an inside that isn't there yet stay, too.
     const known = new Set(entries(house).map((one) => one.id))
     const isOpen = hasInside(house) && !house.floors.some(({ rooms }) => rooms.some(isFurnished))
     const others = isOpen ? [] : all.filter(([one]) => !known.has(one))
-    const whole = others.length ? atOnce(withInside(house, seedAt(grown.seed, id, undefined))) : house
+    const whole = others.length ? atOnce(withInside(house, seedAt(grown.seed, id, undefined), wishes)) : house
     const later = others.filter(([one]) => isWithin(whole, one, changes))
     return [
       id,
       {
         house: structuredClone(house),
         ...(inPlot && { inPlot }),
+        ...(wishes && !hasInside(house) && { wishes }),
         ...(later.length && { changes: Object.fromEntries(later) }),
       },
     ] as const

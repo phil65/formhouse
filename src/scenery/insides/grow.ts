@@ -12,11 +12,12 @@ import type { Signal } from '../../sandbox/code.js'
 import { Turns } from '../../steps.js'
 import { withParts } from '../finish.js'
 import type { Growth } from '../grow.js'
-import { looksAt, seedAt } from '../household.js'
+import { inChanges, looksAt, seedAt } from '../household.js'
 import { Reasons } from '../reasons.js'
 import type { Grown, GrownHouse, PlotChange, Scenery } from '../schema.js'
 import { forOthers, idsIn, isWithin, within } from './changes.js'
-import { withInside } from './index.js'
+import { hasInside, withInside } from './index.js'
+import { unmet } from './wishes.js'
 
 export interface InsideOptions {
   /** The plots; default all, which takes a while. One without a house is passed over. */
@@ -31,7 +32,7 @@ export interface InsideOptions {
 
 /**
  * The same place with whole houses on some plots: `growScenery` gives what one sees from outside, this adds rooms, stairs,
- * inner doors and furniture in the look of the scenery, with the changes that are for them (`living.sofa`). Outside each stays
+ * inner doors and furniture in the look of the scenery, with the wishes and the changes that are for them (`living.sofa`). Outside each stays
  * as it is. `buildScenery` with `apart` draws them, `freezeScenery` keeps them.
  */
 export async function growInsides(
@@ -53,15 +54,18 @@ export async function growInsides(
     const change = scenery.changes?.[one.id] as PlotChange | undefined
     const looks = change ? [...place, ...(await looksAt(change, textOf))] : place
     const seed = seedAt(grown.seed, one.id, change)
-    const house = await turns.run(withInside(one.house, seed))
-    const all = { id: one.id, seed, looks, changes: change?.changes ?? {}, found, reasons }
+    const { wishes = {}, changes = {} } = change ?? {}
+    const house = await turns.run(withInside(one.house, seed, wishes))
+    for (const { key, message } of unmet(house, wishes, hasInside(one.house)))
+      found.push({ message: `changes "${one.id}", wishes: ${message}`, item: wishes, key })
+    const all = { id: one.id, seed, looks, changes, found, reasons }
     houses.push({ ...one, house: await furnished(house, one.house, all, { textOf, timeout, signal }) })
     await turns.next()
   }
   return { grown: { ...grown, houses }, problems: problemsIn(scenery, found, 'warning'), style: reasons.list() }
 }
 
-interface Household {
+export interface Household {
   id: string
   seed: string
   looks: Look[]
@@ -71,14 +75,14 @@ interface Household {
 }
 
 /** `outer`: as it was without its inside, where some of the changes are in it already. */
-async function furnished(
+export async function furnished(
   given: House,
   outer: House,
   { id: plot, seed, looks, changes, found, reasons }: Household,
   { textOf, ...options }: { textOf: (name: string) => Promise<Text>; timeout?: number; signal?: Signal },
 ): Promise<House> {
   const say = (id: string, message: string) =>
-    void found.push({ message: `changes "${plot}", ${message}`, item: changes, key: id })
+    void found.push({ message: inChanges(plot, message), item: changes, key: id })
   const { own, inRooms } = within(given, outer, changes)
   const isBroken = (house: House) =>
     checkHouse(house, { placement: false }).find(({ severity }) => severity === 'error')?.message

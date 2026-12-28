@@ -29,7 +29,7 @@ import { SHIPPED } from './styles/index.js'
 import { treesOf } from './trees.js'
 
 /** Milliseconds for all houses of a place, with their pieces. */
-const ALL = 15_000
+export const ALL = 15_000
 
 /**
  * What `growScenery` needs again for the next version of a place: the style as it was read, and the houses it made. The
@@ -157,14 +157,31 @@ function* grownFrom(scenery: Scenery, layout: Layout, land: Land, houses: GrownH
 }
 
 /** A style by its name in the scenery; without a program it is the one that is built in. */
-interface Maker extends Terms {
+export interface Maker extends Terms {
   style: string
   program?: Program
 }
 
+/** The one with this name, or nothing. `own`: its text, where somebody has that already. */
+export async function makerFrom(
+  style: string,
+  own: string | undefined,
+  options: GrowOptions,
+  round: ReturnType<SceneryMemory['round']>,
+): Promise<Maker | undefined> {
+  if (style === 'fachwerk') return { style, ...FACHWERK }
+  const text = own ?? (await styleText(style)) ?? (await options.styleOf?.(style))
+  if (text === undefined) return undefined
+  // Only who has such a style loads the sandbox.
+  const { Program } = await import('./program.js')
+  let program = round.get(text)
+  if (!program) round.set(text, (program = await Program.read(text, options)))
+  return { style, room: program.room, options: program.options, ground: program.ground, program }
+}
+
 /** One plot, with all that decides about its house. */
 type Unchanged = Omit<Standing, 'made' | 'changes'>
-interface Task extends Omit<Unchanged, 'house'> {
+export interface Task extends Omit<Unchanged, 'house'> {
   maker: Maker
   set: OptionValues
 }
@@ -185,17 +202,10 @@ export async function growScenery(given: unknown, options: GrowOptions = {}): Pr
   const since = performance.now()
   let grown: Grown | undefined
 
-  async function makerOf(style: string): Promise<Maker | undefined> {
-    if (style === 'fachwerk') return { style, ...FACHWERK }
-    const text =
-      style === name && own !== undefined ? own : ((await styleText(style)) ?? (await options.styleOf?.(style)))
-    if (text === undefined) return undefined
-    // Only who has such a style loads the sandbox.
-    const { Program } = await import('./program.js')
-    let program = round.get(text)
-    if (!program) round.set(text, (program = await Program.read(text, options)))
+  const makerOf = async (style: string) => {
+    const maker = await makerFrom(style, style === name ? own : undefined, options, round)
     await turns.next()
-    return { style, room: program.room, options: program.options, ground: program.ground, program }
+    return maker
   }
 
   try {
@@ -291,7 +301,7 @@ async function tasksOf(
 }
 
 /** The house of each, style by style. */
-async function madeBy(tasks: Task[], work: Parameters<Program['houses']>[1]): Promise<Unchanged[]> {
+export async function madeBy(tasks: Task[], work: Parameters<Program['houses']>[1]): Promise<Unchanged[]> {
   const made = new Map<Task, Unchanged>()
   const programs = new Map<Program, Task[]>()
   for (const task of tasks) {

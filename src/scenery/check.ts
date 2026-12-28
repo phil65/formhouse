@@ -17,6 +17,7 @@ import {
   type Shape,
   STYLES,
   VILLAGE,
+  WISHES,
 } from './fields.js'
 import { wallless } from './fit.js'
 import { type Layout, layoutOf } from './layout.js'
@@ -46,7 +47,7 @@ const RENAMED: Record<string, string> = {
 
 type Fields = Record<string, unknown>
 
-function fieldFaults(where: string, item: Fields, { fields, needed }: Shape): Fault[] {
+export function fieldFaults(where: string, item: Fields, { fields, needed }: Shape): Fault[] {
   const own = where ? `${where}: ` : ''
   const unknown = Object.keys(item).flatMap((key): Fault[] => {
     if (Object.hasOwn(fields, key)) return []
@@ -96,8 +97,9 @@ function changeFaults(changes: Fields, item: Fields): Fault[] {
     const fault = (what: string, of: unknown = changes, key = id) => [{ message: `${where}: ${what}`, item: of, key }]
     if (!isRecord(change)) return fault(`must be none, or what is different such as { seed: 2 }, got ${got(change)}`)
     const wrong = fieldFaults(where, change, CHANGE)
-    const { house, inPlot, options } = change
+    const { house, inPlot, options, wishes } = change
     if (isRecord(options)) wrong.push(...settingFaults(options, change, `${where}, `))
+    if (isRecord(wishes)) wrong.push(...fieldFaults(`${where}, wishes`, wishes, WISHES))
     if (wrong.length) return wrong
     if (!house) return inPlot ? fault('inPlot is for a finished house: leave it out', change, 'inPlot') : []
     const other = OF_STYLE.find((key) => change[key] !== undefined)
@@ -110,7 +112,7 @@ function changeFaults(changes: Fields, item: Fields): Fault[] {
 }
 
 /** Of `options`, what can be said without knowing those of the style. */
-function settingFaults(options: Fields, item: Fields, where = ''): Fault[] {
+export function settingFaults(options: Fields, item: Fields, where = ''): Fault[] {
   const set = Object.entries(options).filter(([, value]) => value !== undefined)
   if (set.length > MOST_OPTIONS) {
     const message = `${where}options can set ${MOST_OPTIONS} at most, no style has more; got ${set.length}`
@@ -123,7 +125,7 @@ function settingFaults(options: Fields, item: Fields, where = ''): Fault[] {
   })
 }
 
-const styleIn = (names: readonly string[]): Test =>
+export const styleIn = (names: readonly string[]): Test =>
   test({}, (v) => (names.includes(v as string) ? undefined : joined(names.map((name) => `"${name}"`))))
 
 /** Everything that can be said without knowing the style. */

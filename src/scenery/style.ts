@@ -32,6 +32,10 @@ export interface StyleRoom {
   deep: number
 }
 
+/** Metres a plot can have at all. */
+export const WIDE = [6, 24] as const
+export const DEEP = [6, 30] as const
+
 export interface Room extends StyleRoom {
   /** How far a front may be from the edge of the way. */
   setback: readonly [number, number]

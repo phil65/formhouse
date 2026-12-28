@@ -12,7 +12,7 @@ import { misfit } from './fit.js'
 import { type GroundKind, proposalFault } from './kinds.js'
 import { plainHouse } from './plain.js'
 import { Reasons, StyleError, type StyleProblem } from './reasons.js'
-import { ROOM, type Room, type StylePlot } from './style.js'
+import { DEEP, ROOM, type Room, type StylePlot, WIDE } from './style.js'
 
 /** Milliseconds for all houses of a place, and for one of them. */
 const ALL = 15_000
@@ -21,10 +21,6 @@ const ONE = 3000
 const LARGEST = 300_000
 /** Of what is wrong with one house, so much is told. */
 const TOLD = 3
-
-/** Metres. */
-const WIDE = [6, 24] as const
-const DEEP = [6, 30] as const
 
 export interface Work {
   /** Milliseconds for the whole; default 15000. */
