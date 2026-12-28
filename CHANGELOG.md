@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-28
+
 - **A piece can be in a file of its own**: `{ type: "custom", from: "armchair.prop.ts", values: { width: 0.9 } }` names a small program
   with the functions of the workshop, in JavaScript or TypeScript. `fillProps(house, files)` runs each once for each set of values and gives
   the house with their parts in it, for plans, views and films; `checkHouse(house, { props: of })` checks it. What is missing or broken is an error at the thing that names
