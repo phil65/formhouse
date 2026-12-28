@@ -4,7 +4,7 @@ import { entries } from './find.js'
 import { disguisedIn } from './pattern.js'
 import { placementFaults } from './place.js'
 import { type Fault, type Problem, problemsIn, unshared } from './problem.js'
-import { filled, type FindProp, propFaults } from './props.js'
+import { filled, type FindProp, propFaults, refuseFilled } from './props.js'
 import type { House } from './schema.js'
 import { hoursOf, timeOf } from './sun.js'
 import { MATERIAL_NAMES } from './surface.js'
@@ -23,13 +23,15 @@ export interface CheckOptions {
 
 /**
  * What is wrong with a house and where: its errors, or the warnings of one without any. With `props` an error can also be
- * that of a prop, before the warnings: then the house can be shown, with a box in its place. The texts are those of
+ * that of a prop, before the warnings: then the house can be shown, with a box in its place. It is the house as it was
+ * written: one that is filled in is refused. The texts are those of
  * `validateHouse`, `placementWarnings`, `surfaceWarnings` and `fileProblems`, and one about pieces out of shape.
  */
 export function checkHouse(
   given: unknown,
   { materials = Object.keys(MATERIAL_NAMES), files, props, placement = true }: CheckOptions = {},
 ): Problem[] {
+  refuseFilled(given)
   const value = unshared(given)
   const errors = houseFaults(value)
   if (errors.length) return problemsIn(value, errors, 'error')

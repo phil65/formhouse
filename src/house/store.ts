@@ -253,6 +253,7 @@ export class HouseStore {
   }
 
   #setOriginal(original: House) {
+    refuseFilled(original)
     this.#given = original
     this.original = inOrder(original)
   }

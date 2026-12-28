@@ -30,8 +30,8 @@ export type FindProp = (object: Pick<HouseObject, 'from' | 'values'>) => Prop | 
 
 declare const FILLED: unique symbol
 /**
- * A house with the parts of its props in it: to check it, to draw it, to read it. It is no file: what changes or keeps a
- * house takes the one that was written, and refuses this one.
+ * A house with the parts of its props in it: to draw it, to measure it, to read it. It is no file: what changes, keeps or
+ * checks one takes the house that was written, and refuses this one.
  */
 export interface FilledHouse extends House {
   readonly [FILLED]: true
@@ -49,7 +49,7 @@ export interface Props {
 
 /** The lists of parts that came out of files. A copy of one is none: in a file that was saved they would be found. */
 const putIn = new WeakSet<Part[]>()
-export const isPutIn = (parts: Part[]): boolean => putIn.has(parts)
+export const isPutIn = (parts: Part[] | undefined): boolean => parts !== undefined && putIn.has(parts)
 
 /** The same house with the parts of its props, as far as they are known. */
 export function filled(house: WrittenHouse, of: FindProp): FilledHouse {
@@ -78,10 +78,13 @@ export const propFaults = (house: House, of: FindProp): Fault[] =>
 
 export const namesProps = ({ objects }: House): boolean => objects.some(({ from }) => from !== undefined)
 
-/** For whoever has no types: what is filled in must not get into a file. */
-export function refuseFilled({ objects }: House): void {
-  if (objects.some(({ from, parts }) => from !== undefined && parts && isPutIn(parts)))
-    throw new TypeError('This house has the parts of its props filled in: change and keep the one that was written')
+/** For whoever has no types: what is filled in must not get into a file. What is no house is somebody else's matter. */
+export function refuseFilled(house: unknown): void {
+  const { objects } = (house ?? {}) as Partial<House>
+  if (Array.isArray(objects) && objects.some((object) => object?.from !== undefined && isPutIn(object.parts)))
+    throw new TypeError(
+      'This house has the parts of its props filled in: change, keep and check the one that was written (to check it with them: checkHouse(house, { props: of }))',
+    )
 }
 
 /** Puts props into a house while it is changed, thing by thing, and takes them out again. */
@@ -91,9 +94,8 @@ export class Guests {
   constructor(private readonly of: FindProp | undefined) {}
 
   enter(object: HouseObject): void {
-    const { from, values = {} } = object
     // Nothing is checked yet while a house is changed.
-    if (typeof from !== 'string' || typeof values !== 'object' || object.parts || object.recipe) return
+    if (typeof object.from !== 'string' || object.parts || object.recipe) return
     const { parts, lift } = this.of?.(object) ?? {}
     if (!parts) return
     putIn.add(parts)
@@ -101,6 +103,12 @@ export class Guests {
     const brought = object.lift === undefined ? lift : undefined
     if (brought !== undefined) object.lift = brought
     this.#put.set(object, { parts, lift: brought })
+  }
+
+  /** Its height is that of what it was put on or above: it stays, also when it is what the prop has by itself. */
+  placed(object: HouseObject, place: { on?: unknown; above?: unknown } | undefined): void {
+    const put = this.#put.get(object)
+    if (put && (place?.on !== undefined || place?.above !== undefined)) put.lift = undefined
   }
 
   /** What was changed meanwhile stays. */

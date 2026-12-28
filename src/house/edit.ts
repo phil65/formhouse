@@ -386,7 +386,10 @@ function set(house: House, op: CleanOp, repositioned: Set<string>, guests: Guest
   }
   if (kind === 'object') keepOneSource(found.item, before as Partial<HouseObject>, fields)
   if (kind === 'object') guests.enter(found.item)
-  if (kind === 'object') settle(house, found.item, fields, place, op.height)
+  if (kind === 'object') {
+    settle(house, found.item, fields, place, op.height)
+    guests.placed(found.item, place)
+  }
   if (kind === 'object' && (fields.size === null || fields.type !== undefined)) fitStairs(house, found.item)
   const followed = end && kind === 'object' && before.floor === target.floor ? followLines(house, found.item, end) : []
   if ((kind === 'room' || kind === 'zone') && fields.outline) counterClockwise(found.item)
@@ -451,8 +454,11 @@ function add(house: House, op: CleanOp, guests: Guests): Done {
     if (!place && object.position === undefined) {
       throw new OpError(`${object.id}: say where with \`place\`, such as {"room": "living", "against": "north"}`)
     }
+    // What a prop brings along was not asked for.
+    const asked = { ...fields }
     guests.enter(object)
-    settle(house, object, fields, place, op.height)
+    settle(house, object, asked, place, op.height)
+    guests.placed(object, place)
     fitStairs(house, object)
   }
   list.push(fields)
