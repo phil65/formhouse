@@ -10,9 +10,10 @@ import type { House, HouseObject, Opening, P2, Part, Rect, Roof, Wall } from '..
 import { SLAB } from '../../house/schema.js'
 import { splitSurface } from '../../house/surface.js'
 import { TRIM } from '../context.js'
-import { add, box, Builder, type Frame, place, plate, rect, type V3 } from '../geometry.js'
+import { add, box, Builder, clipAll, type Frame, type Half, place, plate, rect, type V3 } from '../geometry.js'
 import { surfaceColor } from '../materials.js'
 import { buildObject } from '../objects.js'
+import { shutterRoom } from '../openings.js'
 import { placeObject } from '../placing.js'
 import { buildStructure } from '../structure.js'
 import type { Materials } from '../types.js'
@@ -27,10 +28,11 @@ const outlineOf = (walls: Wall[]): Rect =>
   bounds(walls.filter((wall) => wall.exterior).flatMap(({ from, to }) => [from, to]))
 const alike = (a: Rect, b: Rect, by: number) => a.every((n, i) => Math.abs(n - b[i]!) <= by)
 
-/** One block under one roof, in the library's own surfaces. */
-function isPlain({ floors, roofs, building, materials }: House): boolean {
+/** One block under one roof, in the library's own surfaces, with nothing a shell doesn't have. */
+function isPlain({ floors, roofs, building, materials, scene }: House): boolean {
   const [ground] = floors
-  if (!ground || roofs.length !== 1 || building || Object.keys(materials).length) return false
+  if (!ground || roofs.length !== 1 || building || Object.keys(materials).length || scene.zones.length) return false
+  if (roofs[0]!.lights || roofs[0]!.items.some(({ type }) => type !== 'chimney')) return false
   if (floors.some((floor) => floor.elevation !== undefined || !floor.walls.some((wall) => wall.exterior))) return false
   const around = outlineOf(ground.walls)
   return alike(roofs[0]!.rect, around, 0.6) && floors.every((floor) => alike(outlineOf(floor.walls), around, 0.05))
@@ -45,24 +47,12 @@ function faceOf(wall: Wall, floor: House['floors'][number]): { frame: Frame; at:
   return { frame: { origin: [...at(0), 0], a: [dx, dy, 0], b: [0, 0, 1], c: [-dy * side, dx * side, 0] }, at }
 }
 
-/** The upper edge of a wall under the roof, from its beginning to its end: straight pieces, bent where slopes meet. */
-function upperEdge(roof: Roof, at: (along: number) => P2, from: number, to: number, most: number): P2[] {
-  // Each slope as a line over the wall.
-  const lines = roofPlanes(roof).map((plane) => {
-    const start = planeHeight(plane, ...at(from))
-    return { start, rise: (planeHeight(plane, ...at(to)) - start) / (to - from) }
-  })
-  lines.push({ start: most, rise: 0 })
-  const bends = lines.flatMap((one, i) =>
-    lines.slice(i + 1).map((other) => from + (other.start - one.start) / (one.rise - other.rise)),
-  )
-  return [from, ...bends.filter((u) => u > from + 0.01 && u < to - 0.01).sort((a, b) => a - b), to].map((u) => [
-    u,
-    Math.min(most, roofHeight(roof, ...at(u))),
-  ])
-}
-
-function opening(b: Builder, frame: Frame, floor: number, item: Opening, lib: Materials): void {
+function opening(
+  b: Builder,
+  { wall, frame, floor, roofAt }: { wall: Wall; frame: Frame; floor: number; roofAt: (along: number) => number },
+  item: Opening,
+  lib: Materials,
+): void {
   const [x0, x1] = [item.at - item.width / 2, item.at + item.width / 2]
   const [z0, z1] = [floor + item.sill, floor + item.sill + item.height]
   const trim = lib.get(TRIM)
@@ -71,7 +61,8 @@ function opening(b: Builder, frame: Frame, floor: number, item: Opening, lib: Ma
     plate(b, frame, rect(x0 - 0.08, z0, x1 + 0.08, z1 + 0.08), 0, 0.03, trim)
     if (item.type === 'door') {
       plate(b, frame, rect(x0, z0, x1, z1), 0.03, 0.05, leaf)
-      plate(b, frame, rect(x0 - 0.2, BASE, x1 + 0.2, floor - 0.01), 0, 0.5, lib.get('stone'))
+      // A step, where one comes in from the ground.
+      if (floor < 1) plate(b, frame, rect(x0 - 0.2, BASE, x1 + 0.2, floor - 0.01), 0, 0.5, lib.get('stone'))
       return
     }
     // Two wings.
@@ -97,13 +88,10 @@ function opening(b: Builder, frame: Frame, floor: number, item: Opening, lib: Ma
       frame.c,
     )
   }
-  if (!item.shutters) return
-  const half = item.width / 2
-  for (const [p, q] of [
-    [x0 - 0.02 - half, x0 - 0.02],
-    [x1 + 0.02, x1 + 0.02 + half],
-  ] as const)
-    plate(b, frame, rect(p, z0 - 0.02, q, z1 + 0.02), 0.01, 0.075, lib.get(item.shutters))
+  const room = item.shutters && shutterRoom(wall, item, [x0, z0, x1, z1], roofAt)
+  if (!room) return
+  for (const x of [x0 - 0.03 - room.width, x1 + 0.03])
+    plate(b, frame, rect(x, z0 + 0.02, x + room.width, room.high - 0.01), 0.01, 0.05, lib.get(item.shutters!))
 }
 
 function walls(b: Builder, house: House, roof: Roof, lib: Materials): void {
@@ -121,16 +109,22 @@ function walls(b: Builder, house: House, roof: Roof, lib: Materials): void {
       const { frame, at } = faceOf(wall, floor)
       const [from, to] = [-wall.thickness / 2, wallLength(wall) + wall.thickness / 2]
       const low = i ? level : BASE
-      const edge = upperEdge(roof, at, from, to, Math.min(ceiling, 1e3))
-      if (Math.max(...edge.map(([, z]) => z)) < low + 0.05) continue
-      const outline: P2[] = [[from, low], [to, low], ...edge.toReversed()]
+      // What of it is under every slope. Beside a low roof that may be only its middle.
+      const under = roofPlanes(roof).map(
+        (plane): Half =>
+          ([u, z]) =>
+            planeHeight(plane, ...at(u)) - z,
+      )
+      const outline = clipAll(rect(from, low, to, Math.min(ceiling, 1e3)), under)
+      if (Math.max(-Infinity, ...outline.map(([, z]) => z)) < low + 0.05) continue
       b.face(
         outline.map((p) => place(frame, ...p, 0)),
         outline,
         lib.get(wall.surface ?? 'plaster'),
         frame.c,
       )
-      for (const item of wall.openings) opening(b, frame, level, item, lib)
+      const site = { wall, frame, floor: level, roofAt: (along: number) => roofHeight(roof, ...at(along)) }
+      for (const item of wall.openings) opening(b, site, item, lib)
     }
   }
 }
@@ -148,7 +142,7 @@ function covering(b: Builder, roof: Roof, lib: Materials): void {
     const [ux, uy] = steep ? [plane.gx / steep, plane.gy / steep] : [0, 1]
     const long = Math.hypot(1, steep)
     const uvs = outline.map(([x, y]): P2 => [x * uy - y * ux, (x * ux + y * uy) * long])
-    b.face(outline.map(over), uvs, lib.get(type === 'flat' ? 'concrete' : surface), [0, 0, 1])
+    b.face(outline.map(over), uvs, lib.get(surface), [0, 0, 1])
     b.face(outline.map(under), outline, wood, [0, 0, -1])
     for (const [i, p] of outline.entries()) {
       const q = outline[(i + 1) % outline.length]!

@@ -14,7 +14,9 @@ import { corners, farFrom, meet } from '../src/setting/box.js'
 import { chance } from '../src/setting/dice.js'
 import { FACHWERK } from '../src/setting/fachwerk/index.js'
 import { nearestOn } from '../src/setting/ground.js'
+import { layoutOf } from '../src/setting/layout.js'
 import { grow, type Rule, type Thing } from '../src/setting/rules.js'
+import type { Box } from '../src/setting/schema.js'
 
 const VILLAGE: Setting = {
   seed: 7,
@@ -148,6 +150,18 @@ describe('no house is in the way', () => {
     }
   })
 
+  test('and at the square no two roofs touch', () => {
+    // Their overhang is 0.45 m. Of these seeds 16 once had two in each other.
+    const wider = ({ at, rotation, half }: Box): Box => ({ at, rotation, half: [half[0] + 0.45, half[1] + 0.45] })
+    for (let seed = 0; seed < 40; seed++) {
+      const { plots } = layoutOf({ ...small({ seed }), village: { houses: 0, ways: ['A'] } })
+      const square = plots.filter(({ way }) => !way)
+      for (const [i, a] of square.entries())
+        for (const b of square.slice(i + 1))
+          expect([seed, a.id, b.id, meet(wider(a), wider(b))]).toEqual([seed, a.id, b.id, false])
+    }
+  })
+
   test('and trees stand beside all of it', () => {
     for (const { at, kind } of village.trees) {
       if (kind === 'linden') continue
@@ -250,6 +264,39 @@ describe('what is wrong', () => {
     )
   })
 
+  test('what no file can hold', () => {
+    const needsNames =
+      'village: ways must be a list of 1 to 5 names with up to 60 letters, like [Mill Lane, Church Way], got [null,null]'
+    expect(messages({ style: 'fachwerk', village: { houses: 0, ways: Array(2) } })).toEqual([needsNames])
+    const round: Record<string, unknown> = { village: { houses: 5n } }
+    round.style = round
+    expect(messages(round)).toEqual([
+      'style must be "fachwerk", the only style there is so far, got something no file can hold',
+      'village: houses must be a whole number from 0 to 100, got something no file can hold',
+    ])
+  })
+
+  test('more wishes than there can be plots', () => {
+    const plots = Object.fromEntries(Array.from({ length: 3800 }, (_, i) => [`p${i}`, 'empty']))
+    const [error, ...more] = checkSetting({ ...VILLAGE, plots })
+    expect(more).toEqual([])
+    expect(error!).toEqual({
+      message: 'plots can say something about 200 plots at most, no place has more; got 3800',
+      severity: 'error',
+      path: ['plots'],
+      field: 'plots',
+    })
+  })
+
+  test('and only the first wrong ids are compared with all there are, which takes a while', () => {
+    const plots = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`mulgasse-l${i}`, 'empty']))
+    const all = messages({ ...VILLAGE, plots })
+    expect(all).toHaveLength(30)
+    expect(all.filter((message) => message.includes('; there is muehlgasse-'))).toHaveLength(10)
+    const long = { style: 'fachwerk', village: { houses: 1, ways: ['x'.repeat(61)] } }
+    expect(messages(long)[0]).toContain('names with up to 60 letters')
+  })
+
   test('more houses than there is room for', () => {
     const crowded = { ...small(), village: { houses: 90 } }
     const [error] = checkSetting(crowded)
@@ -271,6 +318,12 @@ test('a description names ways and plots in a few lines', () => {
   const next = /One more house would stand on (.+)\./.exec(text)![1]
   const more = growSetting({ ...VILLAGE, village: { ...VILLAGE.village, houses: 41 } })
   expect(more.houses.at(-1)!.id).toBe(next!)
+  // One that is to stay empty doesn't get it.
+  const plots = { [next!]: 'empty' } as const
+  const other = growSetting({ ...VILLAGE, plots })
+  const [, after] = /One more house would stand on (.+)\./.exec(describeSetting(other))!
+  const grownOn = growSetting({ ...VILLAGE, plots, village: { ...VILLAGE.village, houses: 41 } })
+  expect(grownOn.houses.at(-1)!.id).toBe(after!)
   expect(describeSetting(growSetting(small({ village: { houses: 0 }, trees: 0 })))).toContain('no houses')
 })
 

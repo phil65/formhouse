@@ -1,5 +1,5 @@
 /** From the file to the place, as plain data. */
-import { bounds, wallPoint } from '../house/plan.js'
+import { bounds } from '../house/plan.js'
 import type { House, P2, Rect } from '../house/schema.js'
 import { farFrom, onPlan } from './box.js'
 import { read } from './check.js'
@@ -14,9 +14,14 @@ import { treesOf } from './trees.js'
 /** The rectangle around the outer walls of a house. */
 export function wallsOf({ floors }: House): Rect {
   const outer = floors.flatMap(({ walls }) => walls.filter((wall) => wall.exterior))
-  const faces = outer.flatMap((wall): P2[] => {
-    const [t, l] = [wall.thickness / 2, reach(wall.to[0] - wall.from[0], wall.to[1] - wall.from[1])]
-    return [-t, l + t].flatMap((at) => [wallPoint(wall, at, t), wallPoint(wall, at, -t)])
+  const faces = outer.flatMap(({ from, to, thickness }): P2[] => {
+    const long = reach(to[0] - from[0], to[1] - from[1]) || 1
+    // Half as thick, along the wall and across it.
+    const [x, y] = [to[0] - from[0], to[1] - from[1]].map((n) => (n / long) * (thickness / 2)) as P2
+    return [-1, 1].flatMap((side): P2[] => [
+      [from[0] - x - y * side, from[1] - y + x * side],
+      [to[0] + x - y * side, to[1] + y + x * side],
+    ])
   })
   return bounds(faces).map(mm) as Rect
 }
@@ -36,7 +41,7 @@ function houseOn(plot: Plot, layout: Layout, wish: { seed: number } | undefined)
 export function growSetting(given: Setting): Grown {
   const { problems, setting, layout } = read(given)
   if (!setting || !layout) throw new Error(problems.map(({ message }) => message).join('\n'))
-  const { seed, size, hills, square, ways, plots, used } = layout
+  const { seed, size, hills, square, ways, plots, used, next } = layout
   const wishes = setting.plots ?? {}
   const houses = used.map((plot) => houseOn(plot, layout, wishes[plot.id] as { seed: number } | undefined))
   return {
@@ -46,6 +51,7 @@ export function growSetting(given: Setting): Grown {
     square,
     ways,
     plots,
+    ...(next && { next: next.id }),
     houses,
     trees: treesOf(seed, size, setting.trees ?? USUAL.trees, ways, plots, used),
   }

@@ -27,15 +27,13 @@ function sidesOf(way: string, plots: Plot[]): string {
 }
 
 /** Ways, houses and free plots with their ids. */
-export function describeSetting({ seed, style, ground, ways, plots, houses, trees }: Grown): string {
+export function describeSetting({ seed, style, ground, ways, plots, next, houses, trees }: Grown): string {
   const high = Math.max(...ground.heights)
   const used = plots.filter(({ id }) => houses.some((house) => house.id === id))
   const free = plots.filter((plot) => !used.includes(plot))
   const names = houses.map(({ house }) => house.name)
   const kinds = [...new Set(names)].map((name) => ({ name, count: names.filter((one) => one === name).length }))
   const special = houses.filter(({ house }) => kinds.some(({ name, count }) => name === house.name && count === 1))
-  // Skipped ones lie before the last house: they are empty on purpose.
-  const next = plots.slice(plots.findIndex(({ id }) => id === houses.at(-1)?.id) + 1)[0]?.id
   const atSquare = (list: Plot[]) =>
     ranges(
       list.filter(({ way }) => !way),

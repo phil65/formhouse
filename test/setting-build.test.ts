@@ -2,7 +2,8 @@ import { expect, test } from 'bun:test'
 import * as THREE from 'three'
 import { buildSetting, MaterialLibrary } from '../src/build/index.js'
 import { exampleHouse } from '../src/example.js'
-import type { House } from '../src/index.js'
+import { buildShell } from '../src/build/setting/shell.js'
+import type { House, HouseObject } from '../src/index.js'
 import { growSetting, heightAt, type Grown } from '../src/setting/index.js'
 
 const lib = new MaterialLibrary()
@@ -79,4 +80,120 @@ test('any house is drawn, not only what the style makes', () => {
   const { z } = under(group, grown.houses[0]!.at)
   expect(z).toBeGreaterThan(2)
   expect(meshes(group).filter(({ material }) => (material as THREE.Material).name === 'grass')).toHaveLength(1)
+})
+
+/** Its triangles as [x, y, z] of the house (z up), with the name of their material. */
+const triangles = (group: THREE.Object3D) =>
+  meshes(group).flatMap(({ geometry, material }) => {
+    const { position, normal } = geometry.attributes
+    const at = (from: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, k: number) =>
+      new THREE.Vector3().fromBufferAttribute(from, geometry.index ? geometry.index.getX(k) : k)
+    return Array.from({ length: (geometry.index ?? position!).count / 3 }, (_, i) => {
+      const [a, b, c] = [0, 1, 2].map((k) => at(position!, i * 3 + k)) as [THREE.Vector3, THREE.Vector3, THREE.Vector3]
+      const across = b.clone().sub(a).cross(c.clone().sub(a))
+      return {
+        name: (material as THREE.Material).name,
+        points: [a, b, c].map(({ x, y, z }): [number, number, number] => [x, -z, y]),
+        out: across.dot(at(normal!, i * 3)),
+      }
+    })
+  })
+
+test('a wall ends at a roof that begins below its floor, and never crosses itself', () => {
+  const house = structuredClone(grown.houses[0]!.house)
+  const [roof] = house.roofs
+  // On the centre lines of the walls: at their outer face the slope is below the floor of the attic.
+  roof!.rect = [roof!.rect[0] + 0.15, roof!.rect[1] + 0.15, roof!.rect[2] - 0.15, roof!.rect[3] - 0.15]
+  for (const eaves of [roof!.eaves, roof!.eaves - 1]) {
+    roof!.eaves = eaves
+    const walls = triangles(buildShell({ ...house, objects: [] }, lib)).filter(({ name }) => /plaster|stone/.test(name))
+    expect(walls.length).toBeGreaterThan(8)
+    expect(walls.filter(({ out }) => out <= 0)).toEqual([])
+  }
+})
+
+test('no shutter stands out of a roof', () => {
+  let shutters = 0
+  const places = [1, 2, 3].map((seed) =>
+    growSetting({ seed, style: 'fachwerk', ground: { size: 160 }, village: { houses: 12 }, trees: 0 }),
+  )
+  for (const { house } of places.flatMap(({ houses }) => houses)) {
+    const colors = new Set(
+      house.floors.flatMap(({ walls }) => walls.flatMap((wall) => wall.openings)).map((o) => o.shutters),
+    )
+    const [{ rect, eaves, pitch, ridge }] = house.roofs as [House['roofs'][number]]
+    const steep = Math.tan((pitch * Math.PI) / 180)
+    for (const { name, points } of triangles(buildShell({ ...house, objects: [] }, lib))) {
+      if (!colors.has(name)) continue
+      shutters++
+      for (const [x, y, z] of points) {
+        const aside = ridge === 'y' ? Math.min(x - rect[0], rect[2] - x) : Math.min(y - rect[1], rect[3] - y)
+        // In front of the eaves a wall is under the overhang.
+        expect(z).toBeLessThan(eaves + Math.max(0, aside) * steep)
+      }
+    }
+  }
+  expect(shutters).toBeGreaterThan(500)
+})
+
+test('a door upstairs has no step down to the ground', () => {
+  const house = structuredClone(grown.houses.find(({ house: { floors } }) => floors.length === 3)!.house)
+  const stones = () =>
+    triangles(buildShell({ ...house, objects: [] }, lib)).filter(
+      ({ name, points }) => name === 'stone' && points.every(([, y]) => y < -0.16),
+    ).length
+  const before = stones()
+  house.floors[1]!.walls[0]!.openings = [{ id: 'up', type: 'door', at: 2, width: 1, height: 2, sill: 0 }]
+  expect(stones()).toBe(before)
+})
+
+test('bulbs and baubles outside keep their colors', () => {
+  const [{ house, walls, at, height, rotation }] = grown.houses as [Grown['houses'][number]]
+  const tree: HouseObject = { id: 'tree', type: 'christmastree', position: [-2, -2], rotation: 0, on: true }
+  const own = meshes(buildShell({ ...house, objects: [tree] }, lib)).filter((one) => one instanceof THREE.InstancedMesh)
+  const { group, dispose } = buildSetting(having({ ...house, objects: [tree] }, walls), lib)
+  const copies = meshes(group).filter((one) => one instanceof THREE.InstancedMesh)
+  expect(copies.length).toBe(own.length)
+  expect(copies.length).toBeGreaterThan(1)
+  for (const [i, one] of copies.entries())
+    expect([...one.instanceColor!.array]).toEqual([...own[i]!.instanceColor!.array])
+  // Where the tree is: turned with its house.
+  const middle = new THREE.Vector3(-2 - (walls[0] + walls[2]) / 2, 0, 2 + (walls[1] + walls[3]) / 2)
+    .applyAxisAngle(new THREE.Vector3(0, 1, 0), (rotation * Math.PI) / 180)
+    .add(new THREE.Vector3(at[0], height, -at[1]))
+  group.updateMatrixWorld(true)
+  for (const one of copies) {
+    const { x, z } = new THREE.Box3().setFromObject(one).getCenter(new THREE.Vector3())
+    expect(Math.hypot(x - middle.x, z - middle.z)).toBeLessThan(0.3)
+  }
+  let gone = 0
+  for (const one of copies) one.addEventListener('dispose', () => gone++)
+  dispose()
+  expect(gone).toBe(copies.length)
+})
+
+test('nothing a house has outside is left out', () => {
+  const plain: House = { ...grown.houses[0]!.house, objects: [] }
+  const [roof] = plain.roofs
+  const names = (house: House) =>
+    new Set(meshes(buildShell(house, lib)).map(({ material }) => (material as THREE.Material).name))
+  const [x, y] = [(roof!.rect[0] + roof!.rect[2]) / 2 - 2, (roof!.rect[1] + roof!.rect[3]) / 2 - 2]
+  const on = (item: 'solar' | 'skylight') =>
+    names({
+      ...plain,
+      roofs: [{ ...roof!, items: [{ id: 'it', type: item, position: [x, y], size: [1, 1], surface: '#123456' }] }],
+    })
+  expect(on('solar')).toContain('#123456')
+  expect(on('skylight')).toContain('#123456')
+  const lit = names({ ...plain, roofs: [{ ...roof!, lights: '#ff0000' }] })
+  expect([...lit].some((name) => name.startsWith('@glow'))).toBe(true)
+  const outline: [number, number][] = [
+    [-3, -3],
+    [0, -3],
+    [0, -1],
+    [-3, -1],
+  ]
+  const terrace = { id: 'terrace', name: 'Terrace', outline, surface: 'marble' }
+  expect(names({ ...plain, scene: { ...plain.scene, zones: [terrace] } })).toContain('marble')
+  expect(names({ ...plain, roofs: [{ ...roof!, type: 'flat', surface: 'copper' }] })).toContain('copper')
 })

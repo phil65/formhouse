@@ -32,9 +32,9 @@ plots:
 | `style` | `fachwerk` | needed |
 | `ground.size`, `.hills` | metres a side, 100 to 400; how far the highest point is above the square, 0 to 30 | 340, 0 |
 | `village.houses` | how many, 0 to 100 | needed |
-| `village.ways` | the names of 1 to 5 ways; ids come from them: `Mühlgasse` is `muehlgasse` | three: `way-1` … |
+| `village.ways` | the names of 1 to 5 ways, up to 60 letters each; ids come from them: `Mühlgasse` is `muehlgasse` | three: `way-1` … |
 | `trees` | how many, 0 to 400 | 60 |
-| `plots` | by id: `{ seed }` for another house, or `empty`: then one more comes at the end | none |
+| `plots` | by id: `{ seed }` for another house, or `empty`: then one more comes at the end; 200 at most, no place has more plots | none |
 
 Two ways with the same id, or one with the id `square`, are an error.
 
@@ -50,7 +50,7 @@ out differently, and no old layout code is kept. Who needs a place to stay keeps
    about the plot, and a seed.
 4. Trees where nothing else is: an old one on the square, some behind the houses, the others in small woods.
 
-`growSetting` gives all of that as plain data (`Grown`: `ground`, `square`, `ways`, `plots`, `houses`, `trees`), `buildSetting`
+`growSetting` gives all of that as plain data (`Grown`: `ground`, `square`, `ways`, `plots`, the `next` one to get a house, `houses`, `trees`), `buildSetting`
 makes three.js objects of it.
 
 - **A house stays in coordinates of its own.** Roofs are rectangles along the axes, so no house can be turned in its
@@ -119,8 +119,9 @@ A warning, since another seed moves plots: `plots "church-way-r15": no house get
 
 - **Shells**: outer faces only, windows laid onto the wall, dark panes. They take every house of one block under one roof of any
   type; timber made of plain boxes becomes beams, other things outside are built as in a house. A house of another shape (wings,
-  several roofs, a flat in a building) is built whole, without its lawn. What a house brings as `materials` (photos, patterns)
-  isn't shown yet: a library has the pictures of one house.
+  several roofs, a flat in a building), or one with skylights, solar panels, lights along its roof, terraces or paths (`zones`), is
+  built whole, without its lawn; zones lie as high as its plot, also where the hill goes on beside it. What a house brings as
+  `materials` (photos, patterns) isn't shown yet: a library has the pictures of one house.
 - **One mesh a surface** as it is written (`plaster:#efe2bf`), and one with vertex colors for everything plain.
 - **Light, sky, haze, time and season are the host's.** Shells know only a day in summer.
 - The ground goes on for 280 m beyond the edge of the place, for the haze to end it.
@@ -132,7 +133,7 @@ A warning, since another seed moves plots: `plots "church-way-r15": no house get
 | | |
 | --- | --- |
 | Growing; textures; building | 0.3 to 0.4 s; 0.6 to 0.8 s once; 0.7 to 0.9 s |
-| Triangles, without the pass for shadows | 222,000: ground 66,000, houses 108,000, trees 38,000, ways 10,000 |
+| Triangles, without the pass for shadows | 214,000: ground 66,000, houses 100,000, trees 38,000, ways 10,000 |
 | Draw calls with shadows | 32 |
 | A picture on the chip (Radeon 780M, 1920 x 1080): first, then | 0.6 to 0.7 s, 15 to 20 ms |
 | A picture on SwiftShader, 960 x 540: first, then | 4.5 s, 0.7 s |

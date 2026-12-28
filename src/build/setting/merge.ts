@@ -16,6 +16,8 @@ interface Bucket {
 export class Merger {
   #buckets = new Map<string, Bucket>()
   #lib: Materials
+  /** Copies with a color each (bulbs, baubles), whose material can't have it in its points: they stay as they are. */
+  #copies: THREE.InstancedMesh[] = []
 
   constructor(lib: Materials) {
     this.#lib = lib
@@ -26,12 +28,13 @@ export class Merger {
     group.updateMatrixWorld(true)
     group.traverse((node) => {
       if (!(node instanceof THREE.Mesh) || Array.isArray(node.material)) return
-      if (!(node instanceof THREE.InstancedMesh)) return this.#take(node, node.matrixWorld)
-      for (let i = 0; i < node.count; i++) {
-        const own = new THREE.Matrix4()
-        node.getMatrixAt(i, own)
+      if (node instanceof THREE.InstancedMesh && node.instanceColor) return void this.#copies.push(node)
+      const own = new THREE.Matrix4()
+      for (let i = 0; i < (node instanceof THREE.InstancedMesh ? node.count : 1); i++) {
+        if (node instanceof THREE.InstancedMesh) node.getMatrixAt(i, own)
         this.#take(node, own.premultiply(node.matrixWorld))
       }
+      node.geometry.dispose()
     })
   }
 
@@ -59,11 +62,11 @@ export class Merger {
       else if (material.vertexColors)
         bucket.color.push(...(color ? [color.getX(k), color.getY(k), color.getZ(k)] : [1, 1, 1]))
     }
-    mesh.geometry.dispose()
   }
 
   meshes(): THREE.Mesh[] {
-    return [...this.#buckets.values()].map(({ material, casts, position, normal, uv, color }) => {
+    for (const copies of this.#copies) copies.matrixWorld.decompose(copies.position, copies.quaternion, copies.scale)
+    const merged = [...this.#buckets.values()].map(({ material, casts, position, normal, uv, color }) => {
       const geometry = new THREE.BufferGeometry()
       geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
       geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3))
@@ -74,5 +77,6 @@ export class Merger {
       mesh.receiveShadow = !material.transparent
       return mesh
     })
+    return [...merged, ...this.#copies]
   }
 }

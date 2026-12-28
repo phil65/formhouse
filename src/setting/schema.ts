@@ -91,6 +91,8 @@ export interface Grown {
   ways: Way[]
   /** All there are, from the square outwards. */
   plots: Plot[]
+  /** The plot that gets the next house: the first one after the last house that isn't to stay empty. */
+  next?: string
   houses: GrownHouse[]
   trees: Tree[]
 }

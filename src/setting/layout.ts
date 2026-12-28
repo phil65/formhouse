@@ -20,6 +20,8 @@ export interface Layout {
   plots: Plot[]
   /** Those with a house. */
   used: Plot[]
+  /** The one that gets the next house. */
+  next: Plot | undefined
 }
 
 /** Of a setting whose fields are all right. */
@@ -35,6 +37,7 @@ export function layoutOf({
   const hills = hillsOf(seed, size, high)
   const ways = waysOf(seed, size, village.ways ?? USUAL.ways)
   const plots = plotsOf(seed, size, ways, hills, style)
-  const used = plots.filter(({ id }) => wishes[id] !== 'empty').slice(0, village.houses)
-  return { seed, size, style, hills, square: paving(seed), ways, plots, used }
+  const open = plots.filter(({ id }) => wishes[id] !== 'empty')
+  const [used, next] = [open.slice(0, village.houses), open[village.houses]]
+  return { seed, size, style, hills, square: paving(seed), ways, plots, used, next }
 }

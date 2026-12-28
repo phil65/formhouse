@@ -29,13 +29,14 @@ export function buildSetting(grown: Grown, lib: Materials): { group: THREE.Group
   for (const linden of buildLindens(grown, lib)) merger.add(linden)
   const group = new THREE.Group()
   group.name = 'setting'
-  const trees = buildTrees(grown, lib)
-  group.add(...buildLand(grown, lib), ...merger.meshes(), ...trees)
+  group.add(...buildLand(grown, lib), ...merger.meshes(), ...buildTrees(grown, lib))
   return {
     group,
     dispose: () => {
-      for (const tree of trees) tree.dispose()
-      group.traverse((node) => node instanceof THREE.Mesh && node.geometry.dispose())
+      group.traverse((node) => {
+        if (node instanceof THREE.Mesh) node.geometry.dispose()
+        if (node instanceof THREE.InstancedMesh) node.dispose()
+      })
     },
   }
 }

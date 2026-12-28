@@ -33,7 +33,8 @@ function plotFrom(front: P2, into: number, [wide, deep]: P2): Pick<Plot, 'at' | 
 function aroundSquare(seed: number, { room }: Style): Found[] {
   return Array.from({ length: PLACES }, (_, i) => {
     const id = `square-${i}`
-    const into = firstPlace(seed) + i * (360 / PLACES) + 4 * (chance(seed, id, 'turn') - 0.5)
+    // None is turned: neighbours that lean towards each other would have no room for their roofs.
+    const into = firstPlace(seed) + i * (360 / PLACES)
     const [c, s] = towards(into)
     const r = SQUARE + within([0.4, 2], seed, id, 'setback')
     return { id, far: i / PLACES, height: 0, ...plotFrom([c * r, s * r], into, [AT_SQUARE, room.deep]) }
@@ -50,7 +51,7 @@ function besideWay(seed: number, way: Way, style: Style, fits: (plot: Plot, befo
       const breadth = within(wide, seed, name, found.length, 'wide')
       const [a, b] = [along(way.line, metres), along(way.line, metres + breadth)]
       if (!a || !b) return found
-      const into = (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI + side * 90
+      const into = cm((Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI) + side * 90
       const [c, s] = towards(into)
       const off = way.wide / 2 + within(setback, seed, name, found.length, 'setback')
       const middle: P2 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]

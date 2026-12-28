@@ -1,7 +1,7 @@
 /** What sits in the walls: windows, doors, the garage door; and their sills, shutters and steps. */
 import type * as THREE from 'three'
 import { area, bounds, roomAt, wallDirection, wallLength, wallPoint } from '../house/plan.js'
-import type { Opening, P2, Wall } from '../house/schema.js'
+import type { Opening, P2, Rect, Wall } from '../house/schema.js'
 import type { FloorContext } from './context.js'
 import { outerSide, PROBE, roomBeside, standsOnGround, topHeight, TRIM, wallTop } from './context.js'
 import type { Frame, V3 } from './geometry.js'
@@ -154,10 +154,16 @@ function pane2d(b: Builder, frame: Frame, outline: P2[], c: number, glass: THREE
   )
 }
 
-/** Open shutters on both sides of the window, as wide as there is room for. */
-function shutters({ b, context, wall, opening, outline, frame }: Site, surface: string): void {
-  const paint = context.lib.get(surface)
-  const [a0, low, a1, upper] = bounds(outline)
+/**
+ * How wide the open shutters on both sides of a window are, and how high they go: as far as there is room beside it and
+ * under the roof. Nothing where that is too little.
+ */
+export function shutterRoom(
+  wall: Wall,
+  opening: Opening,
+  [a0, low, a1, upper]: Rect,
+  roofAt: (along: number) => number,
+): { width: number; high: number } | undefined {
   const wanted = Math.min(Math.max(opening.width / 2, 0.3), 0.75)
   const others = wall.openings.filter((o) => o !== opening)
   const space = (o: Opening) => (o.type === 'window' && o.shutters ? 2 : 1)
@@ -170,12 +176,20 @@ function shutters({ b, context, wall, opening, outline, frame }: Site, surface: 
     ...others.filter((o) => o.at > opening.at).map((o) => (o.at - o.width / 2 - a1) / space(o) - 0.03),
   )
   const width = Math.min(wanted, freeLeft - 0.03, freeRight - 0.03)
-  if (width < 0.2) return
+  if (width < 0.2) return undefined
   // Under a slope they are a little lower than the window, or there is no room for them.
-  const whole = { ...context, cut: Infinity }
-  const roofAt = (x: number) => topHeight(wallTop(whole, wall, x), wallPoint(wall, x))
   const high = Math.min(upper, roofAt(a0 - 0.03 - width) - 0.04, roofAt(a1 + 0.03 + width) - 0.04)
-  if (high - low < 0.75 * (upper - low)) return
+  return high - low < 0.75 * (upper - low) ? undefined : { width, high }
+}
+
+function shutters({ b, context, wall, opening, outline, frame }: Site, surface: string): void {
+  const paint = context.lib.get(surface)
+  const window = bounds(outline)
+  const [a0, low, a1] = window
+  const whole = { ...context, cut: Infinity }
+  const room = shutterRoom(wall, opening, window, (x) => topHeight(wallTop(whole, wall, x), wallPoint(wall, x)))
+  if (!room) return
+  const { width, high } = room
   for (const x0 of [a0 - 0.03 - width, a1 + 0.03]) {
     const shape = rect(x0, low + 0.02, x0 + width, high - 0.01)
     const field = inset(shape, 0.055)

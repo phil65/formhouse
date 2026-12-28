@@ -11,6 +11,12 @@ const SIZE = [100, 400] as const
 const HILLS = [0, 30] as const
 const MOST_HOUSES = 100
 const MOST_TREES = 400
+/** No place has as many plots. */
+const MOST_WISHES = 200
+/** Letters in the name of a way. */
+const LONGEST_NAME = 60
+/** So many wrong ids are told which ones are like them: comparing takes a while. */
+const COMPARED = 10
 
 type Fields = Record<string, unknown>
 /** Says what a value must be, or nothing when it is fine. */
@@ -36,9 +42,10 @@ const names: Must = (v) =>
   Array.isArray(v) &&
   v.length >= 1 &&
   v.length <= MOST_WAYS &&
-  v.every((name) => typeof name === 'string' && name.trim())
+  // Also what a gap in the list is.
+  Array.from(v).every((name) => typeof name === 'string' && name.trim() && name.length <= LONGEST_NAME)
     ? undefined
-    : `a list of 1 to ${MOST_WAYS} names, like [Mill Lane, Church Way]`
+    : `a list of 1 to ${MOST_WAYS} names with up to ${LONGEST_NAME} letters, like [Mill Lane, Church Way]`
 
 const TOP: Record<string, Must> = {
   version,
@@ -60,8 +67,15 @@ const LATER: Record<string, string> = {
   time: 'a place always has its summer day so far; time and season are up to who shows it',
 }
 
-const got = (value: unknown) =>
-  value === undefined ? 'nothing' : (JSON.stringify(value) ?? String(value)).slice(0, 60)
+function got(value: unknown): string {
+  if (value === undefined) return 'nothing'
+  try {
+    return (JSON.stringify(value) ?? String(value)).slice(0, 60)
+  } catch {
+    // It contains itself, or a number JSON doesn't have.
+    return 'something no file can hold'
+  }
+}
 
 function fieldFaults(where: string, item: Fields, fields: Record<string, Must>, needed: string[]): Fault[] {
   const own = where ? `${where}: ` : ''
@@ -96,13 +110,19 @@ function wayFaults(ways: string[]): Fault[] {
   })
 }
 
-const plotFaults = (plots: Fields): Fault[] =>
-  Object.entries(plots).flatMap(([id, wish]): Fault[] => {
+function plotFaults(plots: Fields, item: Fields): Fault[] {
+  const wishes = Object.entries(plots)
+  if (wishes.length > MOST_WISHES) {
+    const message = `plots can say something about ${MOST_WISHES} plots at most, no place has more; got ${wishes.length}`
+    return [{ message, item, key: 'plots' }]
+  }
+  return wishes.flatMap(([id, wish]): Fault[] => {
     if (wish === 'empty') return []
     const fault = (what: string) => [{ message: `plots "${id}": ${what}`, item: plots, key: id }]
     if (!isRecord(wish)) return fault(`must be empty, or { seed: 2 } for another house there, got ${got(wish)}`)
     return fieldFaults(`plots "${id}"`, wish, { seed }, ['seed'])
   })
+}
 
 /** Everything that can be said without growing anything. */
 function shapeFaults(value: unknown): Fault[] {
@@ -115,7 +135,7 @@ function shapeFaults(value: unknown): Fault[] {
     ...(isRecord(village) && village.ways !== undefined && !names(village.ways)
       ? wayFaults(village.ways as string[])
       : []),
-    ...(isRecord(plots) ? plotFaults(plots) : []),
+    ...(isRecord(plots) ? plotFaults(plots, value) : []),
   ]
 }
 
@@ -139,14 +159,12 @@ function roomFaults(setting: Setting, { used, size, ways }: Layout): Fault[] {
 
 /** Wishes for plots without a house: another seed may have moved them, so they are no errors. */
 function wishFaults({ plots: wishes = {}, village }: Setting, { plots, used }: Layout): Fault[] {
+  const ids = plots.map((plot) => plot.id)
+  let compared = 0
   return Object.keys(wishes).flatMap((id): Fault[] => {
     const fault = (message: string) => [{ message: `plots "${id}": ${message}`, item: wishes, key: id }]
-    if (!plots.some((plot) => plot.id === id)) {
-      const like = closest(
-        id,
-        plots.map((plot) => plot.id),
-        3,
-      )
+    if (!ids.includes(id)) {
+      const like = id.length <= 2 * LONGEST_NAME && compared++ < COMPARED ? closest(id, ids, 3) : []
       return fault(`there is no such plot in this place${like.length ? `; there is ${joined(like)}` : ''}`)
     }
     if (wishes[id] === 'empty' || used.some((plot) => plot.id === id)) return []
