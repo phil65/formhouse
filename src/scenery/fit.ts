@@ -58,8 +58,16 @@ const MOST = 1500
 
 const mirrors = { x: 2, y: 2, xy: 4 }
 
+/** A furnished house of the largest ones has a quarter of it. */
+const MOST_INSIDE = 24_000
+
 /** More than can be drawn for each of a hundred houses; nothing when it is all right. */
-function tooFull({ floors, roofs, objects, scene }: House): string | undefined {
+const tooFull = (house: House): string | undefined =>
+  fuller({ ...house, objects: house.objects.filter(({ floor }) => floor === undefined) }, MOST) ??
+  // What is within is only drawn in a house one goes into.
+  fuller(house, MOST_INSIDE)
+
+function fuller({ floors, roofs, objects, scene }: House, most: number): string | undefined {
   const parts = objects.flatMap(({ parts }) => parts ?? [])
   const pieces =
     objects.filter(({ type }) => type !== 'custom').length +
@@ -68,8 +76,8 @@ function tooFull({ floors, roofs, objects, scene }: House): string | undefined {
   const rest = [...floors.flatMap(({ walls, rooms }) => [...walls, ...rooms, ...walls.flatMap((w) => w.openings)])]
   const all =
     pieces * PIECE + plain + rest.length + roofs.flatMap(({ items }) => [0, ...items]).length + scene.zones.length
-  if (all <= MOST) return undefined
-  return `it holds too much: ${all} walls, openings, parts and so on, at most ${MOST}; a whole piece like a tree counts as ${PIECE}`
+  if (all <= most) return undefined
+  return `it holds too much: ${all} walls, openings, parts and so on, at most ${most}; a whole piece like a tree counts as ${PIECE}`
 }
 
 /** The walls say where a house is. */

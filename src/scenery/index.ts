@@ -3,6 +3,7 @@ export { checkScenery } from './check.js'
 export { describeScenery } from './describe.js'
 export { SCENERY_SCHEMA, STYLES } from './fields.js'
 export { freezeScenery } from './freeze.js'
+export { growInsides, type InsideOptions } from './insides/grow.js'
 export { heightAt } from './ground.js'
 export { GROUND_KINDS, type GroundKind, groundSurfaces } from './kinds.js'
 export {

@@ -6,9 +6,11 @@ import { entries } from '../house/find.js'
 import { type LookField, lookIn, looksOf } from '../house/look.js'
 import type { Fault } from '../house/problem.js'
 import { type FindProp, type NamedProp, propFaults } from '../house/props.js'
-import { isFurnished } from '../house/rooms.js'
 import type { Changes, House, HouseObject } from '../house/schema.js'
+import type { Turns } from '../steps.js'
 import { type Around, aroundIn, type PropsOptions, runProps, type Text } from '../props/fill.js'
+import { forOthers, isWithin } from './insides/changes.js'
+import { withInside } from './insides/index.js'
 import { misfit, wallless } from './fit.js'
 import { plainHouse } from './plain.js'
 import type { Reasons } from './reasons.js'
@@ -40,7 +42,12 @@ const wrongWith = ({ facts, inPlot }: Pick<Standing, 'facts' | 'inPlot'>, house:
 /** The house with what somebody has changed about it; what can't be done or does nothing is told. */
 export async function withChanges(
   one: Omit<Standing, 'made' | 'changes'>,
-  { found, reasons, textOf }: { found: Fault[]; reasons: Reasons; textOf: (name: string) => Promise<Text> },
+  {
+    found,
+    reasons,
+    textOf,
+    turns,
+  }: { found: Fault[]; reasons: Reasons; textOf: (name: string) => Promise<Text>; turns: Turns },
 ): Promise<Standing> {
   const { change = {}, plot } = one
   const { name, changes = {} } = change
@@ -70,7 +77,16 @@ export async function withChanges(
     item.look = await read(below)
     laid[id] = { ...own, look: await read(above) }
   }
-  const { house, faults } = changedHouse(written, laid, (next) => wrongWith(one, next))
+  const start = forOthers(written, laid)
+  const isWrong = (next: House) => wrongWith(one, next)
+  // Those for the inside wait until somebody goes in; without any nobody has to know what is there.
+  const others = ids.filter((id) => !items.has(id))
+  if (others.length) {
+    const known = Object.fromEntries(Object.entries(laid).filter(([id]) => items.has(id)))
+    const whole = await turns.run(withInside(changedHouse(start, known, isWrong).house, one.seed))
+    for (const id of others) if (isWithin(whole, id, changes)) delete laid[id]
+  }
+  const { house, faults } = changedHouse(start, laid, isWrong)
   for (const { change: path, message } of faults) say(path, message)
   return { ...one, house, made, changes }
 }
@@ -103,9 +119,7 @@ export async function withPieces(
 ): Promise<{ all: Standing[]; of?: FindProp }> {
   const since = performance.now()
   const around = new Map<NamedProp, Around>()
-  for (const { house, looks, seed, plot } of all) {
-    for (const { id } of house.floors.flatMap(({ rooms }) => rooms).filter(isFurnished))
-      reasons.add(plot.id, 'warning', `room "${id}" stays empty: files of rooms are for a house by itself`)
+  for (const { house, looks, seed } of all) {
     const inHouse = aroundIn(house)
     for (const object of house.objects)
       if (object.from !== undefined)
@@ -170,8 +184,8 @@ export async function withPieces(
   return { all: next, of }
 }
 
-/** Nothing when it couldn't be made. */
-function withParts(object: HouseObject, of: FindProp): HouseObject[] {
+/** Without the name of its file, as plain data; nothing when it couldn't be made. */
+export function withParts(object: HouseObject, of: FindProp): HouseObject[] {
   const { from: _, options: __, seed: ___, look: ____, changes: _____, ...own } = object
   const { parts, name, lift } = of(object)!
   if (!parts) return []

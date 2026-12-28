@@ -1596,6 +1596,8 @@ function problemsOf(house: House, object: HouseObject, exact: Exact = () => unde
   const bottom = floor || !level ? 0 : floorElevation(house, level.id) - terrace
   if (level) {
     for (const wall of level.walls) {
+      // What stands outside is in one within only by way of the outer ones.
+      if (!floor && !wall.exterior) continue
       let depth = penetration(shape, wallFootprint(wall))
       if (depth > 0 && parts) depth = depthInWall(parts, wall, bottom)
       if (depth > (stands === 'hung' ? 0.015 : 0.03)) {

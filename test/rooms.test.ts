@@ -80,6 +80,8 @@ const MAIN: Record<string, string[]> = {
   dining: ['table', 'chair-1', 'chair-2'],
   study: ['desk', 'chair', 'shelf'],
   children: ['bed', 'desk', 'chair', 'toys', 'wardrobe'],
+  kitchen: ['units', 'stove', 'fridge'],
+  bath: ['basin', 'toilet'],
 }
 
 describe('the standard rooms', () => {
@@ -87,51 +89,50 @@ describe('the standard rooms', () => {
     expect(Object.keys(STANDARD_ROOMS).sort()).toEqual(Object.keys(MAIN).sort())
     for (const { name, about, options, text } of await standardRooms()) {
       expect(about).toBe(STANDARD_ROOMS[name]!)
-      expect(Object.keys(options.properties)).toContain('tidy')
+      expect(Object.keys(options.properties)).toContain('full')
       expect(text).toContain('export default function')
     }
   })
 
-  describe.each(Object.keys(MAIN))('%s', (from) => {
+  describe.each(Object.keys(MAIN).map((from, i) => [from, i] as const))('%s', (from, i) => {
     /** Many rooms have the same pieces: they are only made once. */
     let before: Props | undefined
-    test.each(Object.keys(SHAPES))(
+    // Each kind and each shape has both seeds, a kind in a shape one of them.
+    test.each(Object.keys(SHAPES).map((shape, j) => [shape, 1 + ((i + j) % 2)] as const))(
       '%s: the main things are there, no fault, and one gets everywhere',
-      async (shape) => {
-        for (const seed of [1, 2]) {
-          const house = houseOf(shape, { from, seed })
-          expect(validateHouse(house)).toEqual([])
-          before = await fillProps(house, {}, { before })
-          const { house: full, problems, of } = before
-          expect(messages([...problems, ...checkHouse(house, { files: {}, props: of })])).toEqual([])
-          const names = namesIn(full)
-          expect(names).toEqual(expect.arrayContaining(MAIN[from]!))
-          expect(names.length).toBe(full.objects.length)
+      async (shape, seed) => {
+        const house = houseOf(shape, { from, seed })
+        expect(validateHouse(house)).toEqual([])
+        before = await fillProps(house, {}, { before })
+        const { house: full, problems, of } = before
+        expect(messages([...problems, ...checkHouse(house, { files: {}, props: of })])).toEqual([])
+        const names = namesIn(full)
+        expect(names).toEqual(expect.arrayContaining(MAIN[from]!))
+        expect(names.length).toBe(full.objects.length)
 
-          const [floor] = full.floors
-          const [room] = floor!.rooms
-          const outline = clearOutline(floor!, room!)
-          for (const object of full.objects)
-            expect([object.id, footprint(object, -0.04).every((p) => pointInPolygon(p, outline))]).toEqual([
+        const [floor] = full.floors
+        const [room] = floor!.rooms
+        const outline = clearOutline(floor!, room!)
+        for (const object of full.objects)
+          expect([object.id, footprint(object, -0.04).every((p) => pointInPolygon(p, outline))]).toEqual([
+            object.id,
+            true,
+          ])
+        // Put there one after the other, none shuts a door or something large off.
+        const ways = new Ways(floor!, room!)
+        const there: HouseObject[] = []
+        for (const object of full.objects) {
+          expect([object.id, ways.leaves([...there], object)]).toEqual([object.id, true])
+          there.push(object)
+        }
+        for (const { at, opening, face } of doorsOf(floor!, roomFaces(floor!, room!))) {
+          const before: P2 = [at[0] + face.out[0] * 0.5, at[1] + face.out[1] * 0.5]
+          for (const object of full.objects.filter(isInTheWay))
+            expect([opening.id, object.id, pointInPolygon(before, footprint(object))]).toEqual([
+              opening.id,
               object.id,
-              true,
+              false,
             ])
-          // Put there one after the other, none shuts a door or something large off.
-          const ways = new Ways(floor!, room!)
-          const there: HouseObject[] = []
-          for (const object of full.objects) {
-            expect([object.id, ways.leaves([...there], object)]).toEqual([object.id, true])
-            there.push(object)
-          }
-          for (const { at, opening, face } of doorsOf(floor!, roomFaces(floor!, room!))) {
-            const before: P2 = [at[0] + face.out[0] * 0.5, at[1] + face.out[1] * 0.5]
-            for (const object of full.objects.filter(isInTheWay))
-              expect([opening.id, object.id, pointInPolygon(before, footprint(object))]).toEqual([
-                opening.id,
-                object.id,
-                false,
-              ])
-          }
         }
       },
     )

@@ -1,5 +1,4 @@
 /** From the file to the place, as plain data. */
-import { wrongInLook } from '../house/files.js'
 import { lookIn, overlaid, rolled } from '../house/look.js'
 import { type Fault, type Problem, problemsIn, unshared } from '../house/problem.js'
 import type { FindProp } from '../house/props.js'
@@ -18,6 +17,7 @@ import { STYLES } from './fields.js'
 import { type Standing, withChanges, withPieces } from './finish.js'
 import { wallsOf } from './fit.js'
 import { levelled } from './ground.js'
+import { looksAt, seedAt } from './household.js'
 import { groundFrom } from './kinds.js'
 import type { Layout } from './layout.js'
 import { factsOf } from './plots.js'
@@ -209,7 +209,7 @@ export async function growScenery(given: unknown, options: GrowOptions = {}): Pr
     const work = { ...options, since, turns, count: memory.count, reasons }
     let all: Standing[] = []
     for (const one of await madeBy(tasks, work)) {
-      all.push(await withChanges(one, { found, reasons, textOf }))
+      all.push(await withChanges(one, { found, reasons, textOf, turns }))
       await turns.next()
     }
     const left = Math.max(0, since + (options.timeout ?? ALL) - performance.now())
@@ -264,22 +264,12 @@ async function tasksOf(
     makers.set(style, maker)
     return maker
   }
-  /** As far as it is right. */
-  async function lookOf({ look }: Pick<Scenery, 'look'>, item: object, where: string): Promise<Look[]> {
-    if (look === undefined) return []
-    if (typeof look !== 'string') return [look]
-    const file = await textOf(look)
-    for (const message of wrongInLook(look, file))
-      found.push({ message: `${where}look: ${message}`, item, key: 'look' })
-    return file.text === undefined ? [] : [lookIn(file.text).look]
-  }
-
-  const outer = await lookOf(scenery, scenery, '')
+  const outer = await looksAt(scenery, textOf, '', found)
   const tasks: Task[] = []
   for (const plot of layout.used) {
     const { id } = plot
     const change = scenery.changes?.[id] as PlotChange | undefined
-    const seed = `${change?.seed === undefined ? layout.seed : `own ${change.seed}`}|${id}`
+    const seed = seedAt(layout.seed, id, change)
     let maker = main
     if (change?.from !== undefined) {
       const wanted = await other(change.from)
@@ -287,7 +277,7 @@ async function tasksOf(
       else maker = wanted
     }
     if (change) found.push(...settingsOf(id, change, maker.style, maker.options))
-    const looks = change ? [...outer, ...(await lookOf(change, change, `changes "${id}": `))] : outer
+    const looks = change ? [...outer, ...(await looksAt(change, textOf, `changes "${id}": `, found))] : outer
     const { options } = maker
     const set = valuesOf(options, {
       ...heard(options, rolled(overlaid(looks), seed).values),

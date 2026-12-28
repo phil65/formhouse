@@ -1,0 +1,154 @@
+/** Doors between the rooms, so that one gets into each of them from where one comes into the storey. */
+import { stairsGround } from '../../house/stairs.js'
+import { roofAt } from '../../house/roof.js'
+import { floorElevation, pointInPolygon, wallJunctions, wallLength, wallPoint } from '../../house/plan.js'
+import { Ways } from '../../house/ways.js'
+import type { Floor, House, HouseObject, Opening, P2, Room, Wall } from '../../house/schema.js'
+import { cm } from '../dice.js'
+import { DOORWAY } from './layout.js'
+import type { Inner, Names } from './rooms.js'
+
+const WIDE = 0.86
+const HIGH = 2.05
+const STEP = 0.05
+/** Metres before a door where one has to stand. */
+const BEFORE = [0.15, 0.45, 0.75]
+
+/** How high a door is on this storey. */
+const doorIn = (floor: Floor) => Math.min(HIGH, cm(floor.height - 0.15))
+
+/** Part of a wall with the same room on each side, where a door can be. */
+interface Run {
+  wall: Wall
+  /** To the left of the wall and to the right of it. */
+  rooms: [Room, Room]
+  from: number
+  to: number
+}
+
+/** From the floor to the roof, as far as that comes down into a storey. */
+export function heightIn(house: House, floor: Floor): (p: P2) => number {
+  const level = floorElevation(house, floor.id)
+  return ([x, y]) => (roofAt(house, x, y) ?? Infinity) - level
+}
+
+function runsOf(floor: Floor, taken: P2[][], high: (p: P2) => number): Run[] {
+  const { walls, rooms } = floor
+  const roomOf = (p: P2) => rooms.find(({ outline, open }) => !open && pointInPolygon(p, outline))
+  return walls.flatMap((wall) => {
+    if (wall.exterior || wall.openings.length) return []
+    const runs: Run[] = []
+    let last: Run | undefined
+    const met = wallJunctions(floor, wall)
+    for (let at = STEP / 2; at < wallLength(wall); at += STEP) {
+      const isShut =
+        high(wallPoint(wall, at)) < doorIn(floor) + 0.1 ||
+        met.some(({ from, to }) => at > from && at < to) ||
+        BEFORE.some((off) =>
+          [off, -off].some((by) => taken.some((outline) => pointInPolygon(wallPoint(wall, at, by), outline))),
+        )
+      const [left, right] = [0.2, -0.2].map((off) => roomOf(wallPoint(wall, at, off)))
+      if (isShut || !left || !right || left === right) {
+        last = undefined
+        continue
+      }
+      if (last?.rooms[0] !== left || last.rooms[1] !== right) {
+        last = { wall, rooms: [left, right], from: at - STEP / 2, to: at }
+        runs.push(last)
+      }
+      last.to = at + STEP / 2
+    }
+    return runs.filter(({ from, to }) => to - from >= DOORWAY)
+  })
+}
+
+/** Where a door may be, the best place first: near one end, so that the rest of the wall stays free. */
+function placesIn({ from, to, wall }: Run, room: Room): number[] {
+  const [start, end] = [from, to].map((at) => wallPoint(wall, at))
+  /** How far it is to the nearest corner of the room behind it. */
+  const off = ([x, y]: P2) => Math.min(...room.outline.map((p) => Math.abs(p[0] - x) + Math.abs(p[1] - y)))
+  const half = DOORWAY / 2 + 0.06
+  if (to - from < 2 * half) return [cm((from + to) / 2)]
+  const ends = [from + half, to - half]
+  if (off(start!) > off(end!) + 0.02) ends.reverse()
+  const between = []
+  for (let at = from + half + 0.4; at < to - half; at += 0.4) between.push(at)
+  return [...ends, ...between].map(cm)
+}
+
+/** Which rooms of a storey one goes through first: a hall, then the large ones. */
+const RANK = ['hall', 'landing', 'living', 'kitchen', 'dining', 'study']
+const rankOf = ({ id }: Room) => {
+  const at = RANK.indexOf(id.replace(/-\d+$/, ''))
+  return at < 0 ? RANK.length : at
+}
+
+/** Puts a door there; not where nobody gets to it past the stairs. */
+function putIn(
+  { run, next }: { run: Run; next: Room },
+  { floor, stairs, names }: { floor: Floor; stairs: readonly HouseObject[]; names: Names },
+): boolean {
+  const { openings } = run.wall
+  for (const at of placesIn(run, next)) {
+    const isEarly = at - run.from < run.to - at
+    const door: Opening = {
+      id: `${next.id}-door`,
+      type: 'door',
+      at,
+      width: WIDE,
+      height: doorIn(floor),
+      sill: 0,
+      // It opens against the nearer corner.
+      hinge: isEarly ? 'right' : 'left',
+    }
+    openings.push(door)
+    const isFine = run.rooms.every((room) => {
+      const there = stairs.filter(({ position }) => pointInPolygon(position, room.outline))
+      return !there.length || there.every((one) => new Ways(floor, room).leaves([], one))
+    })
+    if (!isFine) {
+      openings.pop()
+      continue
+    }
+    door.id = names.take(door.id)
+    // The next door in this part would stand in it.
+    if (isEarly) run.from = at + DOORWAY / 2
+    else run.to = at - DOORWAY / 2
+    return true
+  }
+  return false
+}
+
+/** Puts them in; `inner`: the rooms one can get to by the stairs or a door from outside. */
+export function connect(house: House, inner: readonly Inner[], names: Names): void {
+  for (const floor of new Set(inner.map((one) => one.floor))) {
+    const mine = inner.filter((one) => one.floor === floor)
+    const first = mine.find(({ isFirst }) => isFirst) ?? mine[0]!
+    const below = house.floors[house.floors.indexOf(floor) - 1]?.id
+    const stairs = house.objects.filter(
+      ({ type, floor: on }) => type === 'windingstairs' && (on === floor.id || on === below),
+    )
+    const runs = runsOf(floor, stairs.flatMap(stairsGround), heightIn(house, floor))
+    const reached = [first.room]
+    const left = new Set(mine.map(({ room }) => room))
+    left.delete(first.room)
+    while (left.size) {
+      const ways = runs.flatMap((run) => {
+        const [a, b] = run.rooms
+        if (reached.includes(a) && left.has(b)) return [{ run, near: a, next: b }]
+        return reached.includes(b) && left.has(a) ? [{ run, near: b, next: a }] : []
+      })
+      const sorted = ways.toSorted(
+        (a, b) =>
+          rankOf(a.near) - rankOf(b.near) ||
+          rankOf(a.next) - rankOf(b.next) ||
+          b.run.to - b.run.from - (a.run.to - a.run.from),
+      )
+      const way = sorted.find((one) => putIn(one, { floor, stairs, names }))
+      if (!way) break
+      const { next } = way
+      left.delete(next)
+      reached.push(next)
+    }
+  }
+}

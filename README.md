@@ -263,7 +263,7 @@ assert.match(text, /export default function chair/)
 ### Rooms that furnish themselves
 
 `from: 'living'` on a room is enough: sofa, table, lamps and more are placed to fit its doors, windows and size, around what stands there already, and
-one still gets from door to door. Another `seed` gives another arrangement. `bedroom`, `dining`, `study` and `children` come along, too.
+one still gets from door to door. Another `seed` gives another arrangement. `bedroom`, `dining`, `study`, `children`, `kitchen` and `bath` come along, too.
 
 ```js
 import assert from 'node:assert/strict'
@@ -514,6 +514,18 @@ console.log(scene.children.length, plotAt(village, [20, -8])?.id, dispose)
 Houses to be opened, taken apart or walked into are named: `buildScenery(village, materials, { apart: ['square-1'] })` builds that
 one like a single house, with its rooms, and `apart.get('square-1')` in the result is its group, with every part under its id. All
 others stay merged. `SceneryBuilder.build` takes the same option.
+
+A house of a village is empty until somebody goes in. `growInsides` gives it rooms, stairs, inner doors and furniture in the look of the place; outside it stays the same:
+
+```js
+import assert from 'node:assert/strict'
+import { growInsides, growScenery, houseOf } from 'formhouse/scenery'
+
+const scenery = { style: 'fachwerk', village: { houses: 3 } }
+const { grown: village } = await growScenery(scenery)
+const { grown: open } = await growInsides(scenery, village, { ids: ['square-1'] })
+assert.ok(houseOf(open, 'square-1').objects.some(({ id }) => id === 'living.sofa'))
+```
 
 An editor builds the place again after each change. A `SceneryBuilder` and a `SceneryMemory` keep the houses that stay the same, and
 work in short steps, so the page doesn't stand still:

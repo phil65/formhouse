@@ -115,16 +115,18 @@ All of this works for whoever furnishes by hand as well, in `place` of an op:
 | `dining` | A table with chairs around it, and a dresser | `seats`, `shape`, `corner`, `full`, `tidy`, `colors`, `paint` |
 | `study` | A desk with light from a window, shelves, and a chair to read in | `desks`, `middle`, `full`, `tidy`, `colors`, `paint` |
 | `children` | Beds along the walls, a low shelf for toys, a desk, and a rug to play on | `children`, `desk`, `full`, `tidy`, `colors`, `paint` |
+| `kitchen` | Units with a sink, a stove and a fridge along a wall, and a table where there is room for one | `seats`, `fronts`, `full`, `tidy`, `colors`, `wood`, `paint` |
+| `bath` | A tub or a shower, a basin with a mirror, a toilet, and a washing machine where there is room for it | `wash`, `washer`, `full`, `colors`, `wood`, `paint` |
 
-- In all of them `full` is how much else there is, `tidy` how straight it stands, `colors` one of `any`, `earth`, `sea`, `berry`, `forest`, `plain`, and `paint` the color of the
+- `full` is how much else there is, `tidy` how straight it stands (not in a bath), `colors` one of `any`, `earth`, `sea`, `berry`, `forest`, `plain`, and `paint` the color of the
   walls (`none`: as they are).
 - They only name [standard pieces](props.md#standard-pieces) as kinds. So a look furnishes them in its own way: with [examples/gnome](../examples/gnome) each becomes one
-  for gnomes.
+  for gnomes. The kitchen units, the stove, the fridge and all with water are from the catalog: of a look they only take the `wood`.
 - `STANDARD_ROOMS`, `standardRooms()` and `standardRoom('living')` list them as the pieces are, with options and text. To make one's own, copy the text from [rooms/](../rooms).
 
 ## Limits
 
-- There is no kitchen and no bath: there are no pieces for them. Nor are there pictures, curtains or lamps at the ceiling.
-- **Not in a scenery yet**: a style can't furnish the rooms of its houses. A room there that names a file stays empty, with a warning.
+- There are no pictures, curtains or lamps at the ceiling, and no room for a hall.
+- In a scenery rooms are only furnished in the houses one goes into: [`growInsides`](scenery.md#inside-the-houses).
 - A room with slanting walls is furnished along those that aren't.
 - Rooms don't know of each other: each rolls its own colors, unless the house has a look.

@@ -4,6 +4,15 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- **Houses of a scenery have an inside**: `growInsides(scenery, grown, { ids: ['square-3'], read })` in `formhouse/scenery` gives the same place with inner walls,
+  doors, stairs and furnished rooms in the houses on these plots, for all styles, in the look of the scenery. Build them with `apart`. Outside nothing
+  moves, and growing a village does no more than before. See [docs/scenery.md](docs/scenery.md#inside-the-houses).
+- `changes` of a plot reach what is inside: `living.sofa`, `kitchen-door`, `stairs`. `freezeScenery` keeps the insides of the houses that have one.
+- **Two more rooms that furnish themselves**: `kitchen` and `bath`.
+- What stands inside a house no longer counts for how much a house of a scenery may hold.
+- A room in a style that names what furnishes it is no warning any more: it is furnished once somebody goes in.
+- Something outside, such as a dormer built as a piece, is no longer said to be in an inner wall.
+
 ## [0.17.0] - 2026-12-28
 
 - **The check for any camera's way**: `checkWay(house, samples, { doors, away })` tells of a camera that somebody else moves what `checkFilm` tells of a

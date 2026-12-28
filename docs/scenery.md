@@ -110,7 +110,7 @@ changes:
 | `from` | another style for this house. The plot stays as large as the scenery's own style wants it, so its house has to fit there |
 | `look` | laid over that of the scenery |
 | `name` | what the house is called |
-| `changes` | by the id of something in the house: `none`, or its fields that are different, `null` for one that goes. For a piece from a file they are as [in a house](props.md#changes-by-hand) |
+| `changes` | by the id of something in the house, also [inside](#inside-the-houses): `none`, or its fields that are different, `null` for one that goes. For a piece from a file they are as [in a house](props.md#changes-by-hand) |
 | `house` | a `House` that stands there as it is, made by hand or frozen, with its front in the south where the plot begins |
 
 No other house and no plot changes with that. A change that can't be done is a warning in `problems`, and the house is there without it: a
@@ -119,7 +119,44 @@ piece that can't be made that way or has no room on the plot.
 
 **`freezeScenery(scenery, grown, ids?)`** puts the houses that have grown into `changes`, all or some. The same place grows from it, whatever becomes of the
 style; ways, hills and trees still follow from the file. (`inPlot` says there that a house lies in its plot by its own coordinates.) Such a file is
-large: some 15 kB a house with `fachwerk`, more with others. A plain house that stands in for a broken one isn't frozen.
+large: some 15 kB a house with `fachwerk`, more with others, and up to 320 kB with [its inside](#inside-the-houses). A plain house that stands in for a broken one isn't frozen.
+
+## Inside the houses
+
+What grows are houses as one sees them from the street: a hall on each storey, no stairs. **`growInsides` gives whole houses to go into**, for the
+plots one names. Nothing in the file asks for it.
+
+```ts
+const { grown } = await growScenery(scenery, { read })
+const { grown: open, problems, style } = await growInsides(scenery, grown, { ids: ['square-3'], read })
+buildScenery(open, materials, { apart: ['square-3'] })
+```
+
+It is the same place, with inner walls, doors, stairs and furniture in these houses, as plain data; `ids` left out means all of them. It takes 1 to 4 s
+for a house of three storeys (with other work on the machine) and adds 60 to 320 kB to its data, so it is for the houses a camera or a person goes to.
+
+- **Outside it is the same house**: outer walls, windows, doors, roofs, garden and place stay as they are.
+- **One way for all styles** (`src/scenery/insides`). The stairs go up in one place through all storeys. Around them is a hall, and around that are the
+  rooms, each with a door; no wall ends at a window, no stairs stand before a door. Every room is reached from the front door. Under a low roof the attic is reached and stays one empty room.
+- **What a room is for** comes from its size and its storey: `living`, `kitchen`, `dining`, `bedroom`, `children`, `guestroom`, `study`, `sitting`, `bath`,
+  and `hall`, `landing`, `storeroom`, which stay empty. A second one is `bedroom-2`. [Standard rooms](rooms.md#standard-rooms) furnish them, or those a look names in `kinds`.
+- **The look** is that of the scenery and of the plot, as for the outside: with `look: gnome.look.json` there are toadstools to sit on.
+- **The dice** are those of the plot: the same file gives the same household, another `seed` another one.
+- **Changes** go where all others are, `living.sofa` for a thing in a room, `kitchen-door`, `stairs` or `living` for the rest:
+
+  ```yaml
+  changes:
+    square-3: { changes: { living.sofa: { options: { width: 2.4 } }, kitchen.plant: none, study: { from: bedroom, name: Guests } } }
+  ```
+
+  Ids stay as long as the house and the seed do. `growScenery` tells what is nowhere in the house; what is wrong with a thing in a room only `growInsides` can say,
+  with the id of the plot as all others. Other options for a room may furnish it anew.
+- **`freezeScenery` with this `grown`** keeps the insides, and `growInsides` leaves such a house alone. A house frozen without one gets it from the seed and the look of the scenery.
+- **A style that has an inside of its own keeps it**: a house with stairs, inner doors or things on its floors is not divided, nor one with a room
+  that says what furnishes it (`from: 'living'`). Those rooms are furnished.
+
+What it can't do: a tower or a dormer above the last storey as large as the house gets no stairs and stays empty; a wing behind a wall is one room. Rooms with slanting walls aren't
+divided. Stairs may cover part of a window where there is no better place. A small house may have no bath. Halls have no furniture yet.
 
 ## A style as a program
 
@@ -183,7 +220,7 @@ grown house has their parts in it. One that can't be made is left out, with the 
 **It runs as foreign code**: in a sandbox without network, files, clock or `Math.random`, with nothing but the plot, the dice and the options, and
 each plot anew. It has 15 s for a whole place (`timeout`), 3 s for one house and 300 kB for its data; its text is at most 150,000
 letters with 20 exports. A house holds up to 1500 walls, openings and parts, where a whole piece of the catalog (a tree, a bench)
-counts as 30. Some 250 openings and parts are fine; more get slow to draw.
+counts as 30; what stands inside, on a `floor`, isn't in that. Some 250 openings and parts are fine; more get slow to draw.
 
 The same place comes from it in every engine: the last digits of `Math.sin`, `Math.pow` and the like, in which engines differ, are cut
 off, and `localeCompare` goes by letters alone. Only `**` with a broken exponent is as the engine has it: write `Math.pow`. `import` is

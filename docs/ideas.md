@@ -101,6 +101,16 @@ And for a scenery on a stage, which is next there:
   characters each, more than a host lets a file that is read while one types have. Open: the grown place as a file of
   its own that is not grown again.
 
+## More for the insides of a scenery (2026-12-28)
+
+`growInsides` divides and furnishes a house ([scenery.md](scenery.md#inside-the-houses)). What comes after that:
+
+- **A hall with something in it**: a room `hall` with coats, a bench and a mirror; shelves for the storeroom, chests for the attic.
+- **Kitchen and bath as pieces**: units, a stove, a tub that a look can replace, as it does all other furniture. Today a gnome has a fridge.
+- **What the style knows of its rooms**: floors and walls by the kind of room; a hint such as `inside: { stairs: 'back' }` where the common way isn't good enough.
+- **Towers and wings**: spiral stairs up a tower, a wing divided as well.
+- **Fewer things for a camera that only looks in at the door**: the rooms behind it, not the whole house.
+
 ## More for the ground of a scenery (2026-12-28)
 
 `ground.kind` sets surfaces, ways and trees ([scenery.md](scenery.md#the-ground)). What comes after that, roughly in this order:

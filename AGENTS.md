@@ -50,7 +50,8 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
   and one function from a plot and a seed to a `House`: nothing else knows about `fachwerk/`, whose rules `rules.ts` runs. A style
   that is a program goes through `program.ts`, which is only loaded then; `fit.ts` says whether a house fits its plot. Those that
   come along are in `styles/` at the top; `src/scenery/styles/` is written from them by `bun scripts/styles.ts`.
-  Chance and sizes come from `dice.ts`. `src/build/scenery/` draws the result. The design: `docs/scenery.md`.
+  Chance and sizes come from `dice.ts`. `insides/` makes a house one can go into, only for those somebody asks for: `layout.ts` finds the
+  stairs and the walls, `rooms.ts` says what each room is for, `doors.ts` leads into all of them, `grow.ts` furnishes them. `src/build/scenery/` draws the result. The design: `docs/scenery.md`.
 - `src/steps.ts` is long work in short steps, at once or with breaks for the page and a signal that stops it; `src/kept.ts` what
   was made for one version of a place and serves the next. Both are for growing and building a scenery again after a change.
 - `src/view/`: `stage.ts` has the scene and takes pictures, `cameras.ts` the ways of looking (its walk: `walk.ts`, the way
