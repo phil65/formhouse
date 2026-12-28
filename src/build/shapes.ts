@@ -9,8 +9,24 @@ import { softBox } from './objects/kit.js'
 /** Plan axes x, y, z are three's x, -z, y. */
 const toThree = ([x, y, z]: number[]) => new THREE.Vector3(x, z, -y!)
 
+/** The last ones made: the panes, posts and pots of a house are mostly the same few. */
+const made = new Map<string, THREE.BufferGeometry>()
+const MOST_MADE = 200
+
 /** One part, not yet moved or turned. Lettering and catalog pieces are no geometry; see objects.ts. */
 export function partGeometry(part: Part): THREE.BufferGeometry {
+  const { shape, round = 0, top, profile } = part
+  if (shape === 'tube' || shape === 'outline' || shape === 'body') return newGeometry(part)
+  const key = JSON.stringify([shape, partSize(part), round, top, profile])
+  let known = made.get(key)
+  if (!known) {
+    if (made.size === MOST_MADE) made.delete(made.keys().next().value!)
+    made.set(key, (known = newGeometry(part)))
+  }
+  return new THREE.BufferGeometry().copy(known)
+}
+
+function newGeometry(part: Part): THREE.BufferGeometry {
   const { shape: kind, round = 0, top, profile } = part
   const [w, d, h] = partSize(part)
   const [x, y, z] = [w, h, d]

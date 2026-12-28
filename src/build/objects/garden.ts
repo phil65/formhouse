@@ -5,6 +5,15 @@ import { blend, type Builder, type Kit, leaf, shade, shine, SNOW, spread, type V
 
 const WHITE = new THREE.Color(SNOW)
 
+// Used again for every leaf: a village has a hundred thousand.
+const [ALONG, FACE, ACROSS, CORNER, OFF] = Array.from({ length: 5 }, () => new THREE.Vector3()) as [
+  THREE.Vector3,
+  THREE.Vector3,
+  THREE.Vector3,
+  THREE.Vector3,
+  THREE.Vector3,
+]
+
 /** Collects thousands of small colored triangles into one geometry. */
 class Foliage {
   #position: number[] = []
@@ -19,15 +28,17 @@ class Foliage {
 
   /** A diamond-shaped leaf at `p`; `n` lights it like the bush it belongs to. */
   leaf(k: Kit, p: THREE.Vector3, n: THREE.Vector3, size: number, color: THREE.Color): void {
-    const along = new THREE.Vector3(k.random(-1, 1), k.random(-1, 1), k.random(-1, 1)).cross(n).normalize()
-    const face = n.clone().addScaledVector(along, k.random(-0.7, 0.7)).normalize()
-    const across = face.clone().cross(along).normalize()
+    const along = ALONG.set(k.random(-1, 1), k.random(-1, 1), k.random(-1, 1)).cross(n).normalize()
+    const face = FACE.copy(n).addScaledVector(along, k.random(-0.7, 0.7)).normalize()
+    const across = ACROSS.copy(face).cross(along).normalize()
     const [l, w] = [size * 0.5, size * 0.33]
-    const a = p.clone().addScaledVector(along, l)
-    const b = p.clone().addScaledVector(across, w)
-    const c = p.clone().addScaledVector(along, -l)
-    const d = p.clone().addScaledVector(across, -w)
-    for (const corner of [a, b, c, a, c, d]) this.point(corner, n, color)
+    // Around it, as two triangles.
+    this.point(CORNER.copy(p).addScaledVector(along, l), n, color)
+    this.point(CORNER.copy(p).addScaledVector(across, w), n, color)
+    this.point(CORNER.copy(p).addScaledVector(along, -l), n, color)
+    this.point(CORNER.copy(p).addScaledVector(along, l), n, color)
+    this.point(CORNER.copy(p).addScaledVector(along, -l), n, color)
+    this.point(CORNER.copy(p).addScaledVector(across, -w), n, color)
   }
 
   geometry(): THREE.BufferGeometry {
@@ -82,7 +93,7 @@ function leaves(
       p.copy(way).multiply(blob.radius).multiplyScalar(k.random(0.86, 0.97)).add(blob.centre)
       // Not inside another ball.
       const hidden = blobs.some(
-        (other) => other !== blob && p.clone().sub(other.centre).divide(other.radius).lengthSq() < 0.74,
+        (other) => other !== blob && OFF.copy(p).sub(other.centre).divide(other.radius).lengthSq() < 0.74,
       )
       if (hidden) continue
       n.copy(p).sub(middle).normalize().multiplyScalar(0.8).add(way).normalize()

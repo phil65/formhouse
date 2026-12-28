@@ -142,24 +142,50 @@ export class Builder {
 
   /** A flat convex polygon, visible from the side `toward` points to. */
   face(points: V3[], uvs: P2[], material: THREE.Material, toward: V3): void {
-    let normal: V3 = [0, 0, 0]
-    for (let i = 1; i < points.length - 1; i++) {
-      normal = add(normal, cross(minus(points[i]!, points[0]!), minus(points[i + 1]!, points[0]!)))
+    // Written out, without a list for each step: a village has a hundred thousand of them.
+    const first = points[0]!
+    const count = points.length - 2
+    let nx = 0
+    let ny = 0
+    let nz = 0
+    const large: boolean[] = []
+    for (let i = 1; i <= count; i++) {
+      const p = points[i]!
+      const q = points[i + 1]!
+      const ax = p[0] - first[0]
+      const ay = p[1] - first[1]
+      const az = p[2] - first[2]
+      const bx = q[0] - first[0]
+      const by = q[1] - first[1]
+      const bz = q[2] - first[2]
+      const x = ay * bz - az * by
+      const y = az * bx - ax * bz
+      const z = ax * by - ay * bx
+      large.push(Math.sqrt(x * x + y * y + z * z) >= 1e-7)
+      nx += x
+      ny += y
+      nz += z
     }
-    if (Math.hypot(...normal) < 1e-7) return
-    const flip = dot(normal, toward) < 0
-    normal = unit(normal)
-    if (flip) normal = [-normal[0], -normal[1], -normal[2]]
+    const length = Math.sqrt(nx * nx + ny * ny + nz * nz)
+    if (length < 1e-7) return
+    const flip = nx * toward[0] + ny * toward[1] + nz * toward[2] < 0
+    const by = flip ? -length : length
     let bucket = this.buckets.get(material)
     if (!bucket) this.buckets.set(material, (bucket = { position: [], normal: [], uv: [] }))
-    for (let i = 1; i < points.length - 1; i++) {
-      const size = cross(minus(points[i]!, points[0]!), minus(points[i + 1]!, points[0]!))
-      if (Math.hypot(...size) < 1e-7) continue
-      for (const k of flip ? [0, i + 1, i] : [0, i, i + 1]) {
-        bucket.position.push(...toThree(points[k]!))
-        bucket.normal.push(...toThree(normal))
-        bucket.uv.push(...uvs[k]!)
-      }
+    const { position, normal, uv } = bucket
+    const corner = (n: number) => {
+      const p = points[n]!
+      const t = uvs[n]!
+      // Plan coordinates to three's, as `toThree` does.
+      position.push(p[0], p[2], -p[1])
+      normal.push(nx / by, nz / by, -ny / by)
+      uv.push(t[0], t[1])
+    }
+    for (let i = 1; i <= count; i++) {
+      if (!large[i - 1]) continue
+      corner(0)
+      corner(flip ? i + 1 : i)
+      corner(flip ? i : i + 1)
     }
   }
 
