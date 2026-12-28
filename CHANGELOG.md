@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-28
+
 - The helper's prompt is about 500 characters shorter (600 with `documents`), with the same content: the example piece in
   it is written as a program writes it (keys without quotes) and has 10 parts instead of 13, the plan no longer begins with
   the house's name and the units, which stand further up, and two notes of the catalog are shorter. `describeHouse` and
