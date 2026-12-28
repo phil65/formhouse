@@ -39,16 +39,16 @@ import type {
 const COMPASS = ['south', 'south-east', 'east', 'north-east', 'north', 'north-west', 'west', 'south-west']
 
 export const n = (value: number) => String(Math.round(value * 100) / 100 + 0)
-const at = ([x, y]: P2) => `(${n(x)}, ${n(y)})`
+export const at = ([x, y]: P2) => `(${n(x)}, ${n(y)})`
 export const facing = (rotation: number) => COMPASS[Math.round((((rotation % 360) + 360) % 360) / 45) % 8]!
-const extent = ([w, s, e, north]: Rect) => `x ${n(w)}..${n(e)}, y ${n(s)}..${n(north)}`
-const quoted = (item: { id: string; name?: string }) => (item.name ? `${item.id} "${item.name}"` : item.id)
+export const extent = ([w, s, e, north]: Rect) => `x ${n(w)}..${n(e)}, y ${n(s)}..${n(north)}`
+export const quoted = (item: { id: string; name?: string }) => (item.name ? `${item.id} "${item.name}"` : item.id)
 /** A note as one line, and not more of it than says what it is about: the whole one has the thing itself. */
-const noted = ({ note }: { note?: string }) => {
+export const noted = ({ note }: { note?: string }) => {
   const line = note?.replace(/\s+/g, ' ')
   return line ? `, note ${JSON.stringify(line.length > 120 ? `${line.slice(0, 117)}...` : line)}` : ''
 }
-const fields = (item: object, ...names: string[]) =>
+export const fields = (item: object, ...names: string[]) =>
   names.flatMap((name) => {
     const value = (item as Record<string, unknown>)[name]
     return value === undefined ? [] : [`${name} ${typeof value === 'number' ? n(value) : String(value)}`]
@@ -60,36 +60,48 @@ const fields = (item: object, ...names: string[]) =>
 export const asTold = (house: House, o: HouseObject): HouseObject =>
   CATALOG[o.type]?.stands === 'ceiling' ? { ...o, lift: lowerEdge(house, o) } : o
 
+/** Trees and lamps have no front. */
+export function hasFront(o: HouseObject): boolean {
+  const entry = CATALOG[o.type]
+  const [width, depth] = objectSize(o)
+  return entry?.stands !== 'ceiling' && !(entry?.outdoor && width === depth)
+}
+
 function objectLine(house: House, object: HouseObject): string {
   const o = asTold(house, object)
   const type = o.type === o.id ? '' : ` ${o.type}`
   const extra = fields(o, 'from', 'lift', 'surface', 'accent', 'power', 'outlet', 'circuit')
-  const size = objectSize(o)
-  const entry = CATALOG[o.type]
-  // Trees and lamps have no front.
-  const round = entry?.stands === 'ceiling' || (entry?.outdoor && size[0] === size[1])
-  return `${quoted(o)}${type} ${at(o.position)}${round ? '' : ` faces ${facing(o.rotation)}`}, ${size.map(n).join('x')}${extra.length ? `, ${extra.join(', ')}` : ''}${noted(o)}`
+  return `${quoted(o)}${type} ${at(o.position)}${hasFront(o) ? ` faces ${facing(o.rotation)}` : ''}, ${objectSize(o).map(n).join('x')}${extra.length ? `, ${extra.join(', ')}` : ''}${noted(o)}`
 }
 
-function openingLine(floor: Floor, wall: Wall, o: Opening): string {
-  const [left, right] = openingRooms(floor, wall, o).map((room) => room?.id ?? 'outside')
+/** Where an opening ends along x or y, and what is on its two sides. */
+export function openingSpot(floor: Floor, wall: Wall, o: Opening): { range: string; sides: string[] } {
   const ends = [wallPoint(wall, o.at - o.width / 2), wallPoint(wall, o.at + o.width / 2)]
   const axis = Math.abs(wallDirection(wall)[0]) > 0.5 ? 0 : 1
   const range = ends.map((p) => p[axis]).sort((a, b) => a - b)
-  const extra = fields(o, 'surface', 'hinge', 'panes', 'shutters')
-  return `${o.id} ${o.type} at ${n(o.at)} (${'xy'[axis]} ${range.map(n).join('..')}), ${n(o.width)}x${n(o.height)}, sill ${n(o.sill)}, joins ${left} and ${right}${extra.length ? `, ${extra.join(', ')}` : ''}`
+  return {
+    range: `${'xy'[axis]} ${range.map(n).join('..')}`,
+    sides: openingRooms(floor, wall, o).map((room) => room?.id ?? 'outside'),
+  }
 }
 
-/** Which side of the house an outer wall is on; how an inner one runs. */
+function openingLine(floor: Floor, wall: Wall, o: Opening): string {
+  const { range, sides } = openingSpot(floor, wall, o)
+  const extra = fields(o, 'surface', 'hinge', 'panes', 'shutters')
+  return `${o.id} ${o.type} at ${n(o.at)} (${range}), ${n(o.width)}x${n(o.height)}, sill ${n(o.sill)}, joins ${sides.join(' and ')}${extra.length ? `, ${extra.join(', ')}` : ''}`
+}
+
+/** Which side of the house an outer wall is on. */
+export function wallKind(floor: Floor, wall: Wall): string {
+  if (!wall.exterior) return 'inner wall'
+  const [dx, dy] = wallDirection(wall)
+  const left = outerSide(floor, wall)
+  return `outer ${sideOf([-dy * left, dx * left])} wall`
+}
+
 export function wallLine(floor: Floor, wall: Wall): string {
   const length = wallLength(wall)
-  let kind = `inner wall running ${sideOf(wallDirection(wall))}`
-  if (wall.exterior) {
-    const [dx, dy] = wallDirection(wall)
-    const left = outerSide(floor, wall)
-    const out: P2 = [-dy * left, dx * left]
-    kind = `outer ${sideOf(out)} wall running ${sideOf([dx, dy])}`
-  }
+  const kind = `${wallKind(floor, wall)} running ${sideOf(wallDirection(wall))}`
   const surface = wall.surface ? `, ${wall.surface}` : ''
   return `${wall.id}: ${kind}, ${at(wall.from)} to ${at(wall.to)}, ${n(length)} m, ${n(wall.thickness)} thick${surface}`
 }
@@ -98,17 +110,21 @@ function wallLines(floor: Floor, wall: Wall): string[] {
   return [`- ${wallLine(floor, wall)}`, ...wall.openings.map((o) => `  - ${openingLine(floor, wall, o)}`)]
 }
 
-function objectsIn(house: House, floor: Floor, room: Room): HouseObject[] {
+export function objectsIn(house: House, floor: Floor, room: Room): HouseObject[] {
   return house.objects.filter((o) => o.floor === floor.id && pointInPolygon(o.position, room.outline))
 }
 
-function roomLines(house: House, floor: Floor, room: Room): string[] {
+export function roomLine(house: House, floor: Floor, room: Room): string {
   const box = bounds(room.outline)
   const hole = openingArea(house, floor, room)
   const without = hole > 0.005 ? ` without the opening of the stairs from below (${n(hole)} m2)` : ''
   const shape = isBox(room.outline) ? '' : `, outline ${room.outline.map(at).join(' ')}`
+  return `${quoted(room)}: ${extent(box)}${shape}, ${n(roomArea(house, floor, room))} m2${without}, floor ${room.floor}, walls ${room.walls}${room.open ? ', open: a balcony' : ''}${noted(room)}`
+}
+
+function roomLines(house: House, floor: Floor, room: Room): string[] {
   return [
-    `- ${quoted(room)}: ${extent(box)}${shape}, ${n(roomArea(house, floor, room))} m2${without}, floor ${room.floor}, walls ${room.walls}${room.open ? ', open: a balcony' : ''}${noted(room)}`,
+    `- ${roomLine(house, floor, room)}`,
     ...objectsIn(house, floor, room).map((o) => `  - ${objectLine(house, o)}`),
   ]
 }
@@ -117,7 +133,7 @@ const cableLine = (line: Line) =>
   `${quoted(line)} ${line.type}, ${line.state}, ${n(lineLength(line.path))} m: ${line.path.map((p) => `(${p.map(n).join(', ')})`).join(' ')}${noted(line)}`
 
 /** The plans to draw over, on a floor or on the plot. */
-function underlayLines(house: House, floor?: string): string[] {
+export function underlayLines(house: House, floor?: string): string[] {
   return (house.underlays ?? [])
     .filter((one) => one.floor === floor)
     .map((one) => {
@@ -147,11 +163,13 @@ function floorLines(house: House, floor: Floor): string[] {
   ]
 }
 
+export const sceneLine = ({ scene }: House) =>
+  `Scene: ${scene.time}, ${scene.season}, ${scene.snowfall ? 'snow is falling' : 'no snowfall'}, ground ${scene.ground}, plot ${extent(scene.plot)}`
+
 function outsideLines(house: House): string[] {
-  const { scene } = house
   return [
-    `Scene: ${scene.time}, ${scene.season}, ${scene.snowfall ? 'snow is falling' : 'no snowfall'}, ground ${scene.ground}, plot ${extent(scene.plot)}`,
-    ...scene.zones.map((z) => `- ${zoneLine(z)}`),
+    sceneLine(house),
+    ...house.scene.zones.map((z) => `- ${zoneLine(z)}`),
     ...underlayLines(house),
     'Outside:',
     ...house.objects.filter((o) => !o.floor).map((o) => `- ${objectLine(house, o)}`),
@@ -164,13 +182,18 @@ export const roofLine = (roof: Roof) =>
 const roofItemLine = (i: RoofItem) =>
   [`${i.id} ${i.type} ${at(i.position)} ${i.size.map(n).join('x')}`, ...fields(i, 'surface')].join(', ')
 
-const roofLines = (roof: Roof): string[] => [
+export const roofLines = (roof: Roof): string[] => [
   `- roof ${roofLine(roof)}`,
   ...roof.items.map((item) => `  - ${roofItemLine(item)}`),
 ]
 
-function zoneLine(z: Zone): string {
-  const shape = isBox(z.outline) ? '' : `, outline ${z.outline.map(at).join(' ')}`
+/** With more than `most` corners it only says how many there are. */
+export function zoneLine(z: Zone, most = Number.POSITIVE_INFINITY): string {
+  const corners =
+    z.outline.length > most
+      ? `of ${z.outline.length} points (house.text("${z.id}") has them)`
+      : z.outline.map(at).join(' ')
+  const shape = isBox(z.outline) ? '' : `, outline ${corners}`
   const high = z.elevation === undefined ? '' : `, ${n(z.elevation)} m above the ground`
   return `zone ${quoted(z)}: ${extent(bounds(z.outline))}${shape}, ${z.surface}${high}${noted(z)}`
 }
@@ -185,8 +208,8 @@ function flatText(house: House, { storey, storeys }: Building): string {
 export const houseLine = (house: House) =>
   `"${house.name}", ${house.building ? flatText(house, house.building) : 'a house of its own, not a flat'}`
 
-/** The whole plan without its first line, which names the house and says how to read the numbers. */
-export function planText(house: House): string {
+/** What is said of a house before its floors: a flat, its materials and films. */
+export function aboutLines(house: House): string[] {
   const photos = Object.keys(house.materials).filter((name) => !isPattern(house.materials[name]!.image))
   const patterns = Object.keys(house.materials).filter((name) => isPattern(house.materials[name]!.image))
   return [
@@ -198,6 +221,13 @@ export function planText(house: House): string {
     ...(house.films?.length
       ? [`Films kept with the house (film(id) plays one): ${house.films.map((film) => quoted(film)).join(', ')}`]
       : []),
+  ]
+}
+
+/** The whole plan without its first line, which names the house and says how to read the numbers. */
+function wholeText(house: House): string {
+  return [
+    ...aboutLines(house),
     ...house.floors.flatMap((floor) => floorLines(house, floor)),
     'Roofs:',
     ...house.roofs.flatMap(roofLines),
@@ -208,7 +238,7 @@ export function planText(house: House): string {
 /** The plan as compact text: everything, or one part (a floor, a room, "outside", any id). */
 export function describeHouse(house: House, part?: string): string {
   if (!part || part === 'house')
-    return `${house.name}. Metres; x = east, y = north; object sizes are width x depth x height.\n${planText(house)}`
+    return `${house.name}. Metres; x = east, y = north; object sizes are width x depth x height.\n${wholeText(house)}`
   if (part === 'outside' || part === 'scene' || part === 'garden') return outsideLines(house).join('\n')
   const found = find(house, part)
   if (!found) throw new Error(`${unknownId(house, part)} Or use "outside".`)

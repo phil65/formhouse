@@ -4,6 +4,11 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- **The plan in the prompt is shorter**: things say their size only where it is not the usual one of their type, three or
+  more of a type in one room or outside share a line, more than ten are only counted, with their ids and where they
+  are. Doors and windows say where they are, and cables are counted. The plan says how to get the rest: `house.text(id)`,
+  which has everything as before (`describeHouse`, too).
+
 ## [0.10.0] - 2026-12-28
 
 - **Films are kept with the house**: `house.films` holds them as they were written for `film()`, with an id and a

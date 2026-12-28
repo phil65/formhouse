@@ -4,7 +4,7 @@ import type { House } from '../house/schema.js'
 import { ENGLISH_EXAMPLES, type Examples } from './examples.js'
 import { catalogText, floorPlanGuide, listed, pieceGuide, PLACING, PROPS, surfaceGuide } from './guides.js'
 import { PARTS_GUIDE } from './parts.js'
-import { planText } from './text.js'
+import { planText } from './plan.js'
 
 export interface PromptOptions {
   /** Material name -> what it looks like. */
