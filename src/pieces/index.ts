@@ -44,6 +44,10 @@ export const STANDARD: Record<string, Standard> = {
     about: 'A floor lamp with a shade of cloth',
     load: () => import('./floorlamp.js'),
   },
+  fountain: {
+    about: 'A fountain for a square: a round basin with a column, from whose bowl the water falls',
+    load: () => import('./fountain.js'),
+  },
   nightstand: {
     about: 'A small chest beside a bed: drawers above, open below',
     load: () => import('./nightstand.js'),
@@ -60,9 +64,21 @@ export const STANDARD: Record<string, Standard> = {
     about: 'A bookshelf, filled by chance: each seed has other books in it',
     load: () => import('./shelf.js'),
   },
+  signpost: {
+    about: 'A signpost with a name on its arms, which point to the right; `changes` write another one: name 1',
+    load: () => import('./signpost.js'),
+  },
   sofa: {
     about: 'A sofa with loose cushions; how many seats it has follows from its width',
     load: () => import('./sofa.js'),
+  },
+  stall: {
+    about: 'A market stall under a striped awning; one buys from its front',
+    load: () => import('./stall.js'),
+  },
+  streetlamp: {
+    about: 'A street lamp: a lantern on a post, or hanging from an arm to the front',
+    load: () => import('./streetlamp.js'),
   },
   table: {
     about: 'A table to eat at, for two to ten',
@@ -79,6 +95,10 @@ export const STANDARD: Record<string, Standard> = {
   wardrobe: {
     about: 'A wardrobe with doors; how many follows from its width',
     load: () => import('./wardrobe.js'),
+  },
+  well: {
+    about: 'A well: a ring of stones, with a bucket on a winch under a small roof',
+    load: () => import('./well.js'),
   },
 }
 
