@@ -28,6 +28,7 @@ It needs Node 24 or newer: the programs of an agent don't run in an older one.
 | `formhouse/agent` | tools, prompts and guides for an agent | nothing |
 | `formhouse/three` | a house as three.js objects | `three` |
 | `formhouse/view` | a house on a page, and pictures of it | `three`, a browser |
+| `formhouse/setting` | a village from a small file | nothing |
 | `formhouse/example` | a small house to begin with | nothing |
 | `formhouse/de` | the texts in German | nothing |
 
@@ -276,6 +277,53 @@ assert.match(filmGuide(), /^film\(shots/)
 ```
 
 `HouseView` shows it in the place of the house, on a stage of its own; `view.sheet(film)` gives its keys as numbered stills.
+
+## A whole village
+
+A **setting** is a village of half-timbered houses, grown from a few lines: a seed, how many houses, the names of the ways.
+The same file always gives the same place; one more house, or another seed for one plot, leaves all others where they are.
+Every grown house is a `House` like any other.
+
+```js
+import assert from 'node:assert/strict'
+import { checkSetting, describeSetting, growSetting, houseOf } from 'formhouse/setting'
+
+const setting = {
+  seed: 7, // another one is another place
+  style: 'fachwerk', // the only one so far
+  ground: { size: 340, hills: 4 }, // metres a side, and how far the highest point is above the square
+  village: { houses: 40, ways: ['Mill Lane', 'Church Way'] },
+  trees: 120,
+  plots: { 'mill-lane-l3': { seed: 2 }, 'square-2': 'empty' }, // another house here, none there
+}
+assert.deepEqual(checkSetting(setting), [])
+const village = growSetting(setting)
+assert.equal(village.houses.length, 40)
+assert.equal(houseOf(village, 'square-1').name, 'Inn')
+// Ways, plots and what is free, for an agent.
+assert.match(describeSetting(village), /Mill Lane \(mill-lane\) leads/)
+
+const [problem] = checkSetting({ style: 'fachwerk', village: { houses: 200 } })
+assert.equal(problem.message, 'village: houses must be a whole number from 0 to 100, got 200')
+```
+
+`buildSetting` draws it from outside, in some 20 meshes. Light and sky are yours.
+
+```ts
+import { DirectionalLight, HemisphereLight, Scene } from 'three'
+import { growSetting, plotAt } from 'formhouse/setting'
+import { buildSetting, MaterialLibrary } from 'formhouse/three'
+
+const village = growSetting({ style: 'fachwerk', village: { houses: 12 } })
+const materials = new MaterialLibrary() // stays when the next place is built
+const { group, dispose } = buildSetting(village, materials)
+const scene = new Scene().add(group, new DirectionalLight(), new HemisphereLight())
+// What was clicked: x is east, y is north, so the plan's y is three's -z.
+console.log(scene.children.length, plotAt(village, [20, -8])?.id, dispose)
+```
+
+It is a trial: a later release may lay out the same file differently. [docs/settings.md](docs/settings.md) has the format and what may
+come.
 
 ## On a page
 

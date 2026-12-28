@@ -61,7 +61,7 @@ try {
   // The types, with the examples for a page (psychoscript's own need more than es2023).
   const readme = await readFile(join(root, 'README.md'), 'utf8')
   const pages = [...readme.matchAll(/^```ts\n(.*?)^```$/gms)].map(([, page]) => page)
-  assert.equal(pages.length, 3)
+  assert.equal(pages.length, 4)
   for (const [i, page] of pages.entries()) {
     await writeFile(join(folder, `page-${i}.ts`), page)
     tsc(`page-${i}.ts`, 'esnext,dom,dom.iterable')

@@ -4,6 +4,10 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- A village from a small file: `formhouse/setting` grows a square, ways, hills, trees and up to 100 half-timbered houses from a
+  seed and a few numbers (`checkSetting`, `growSetting`, `houseOf`, `plotAt`, `heightAt`, `describeSetting`), and `buildSetting`
+  in `formhouse/three` draws it from outside in some 20 meshes. A trial: the same file may look different in a later release.
+
 ## [0.3.2] - 2026-12-28
 
 - A piece made of parts is in the way only where one of its parts is: no more warnings about an arc lamp over a table, curtains

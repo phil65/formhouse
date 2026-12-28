@@ -35,6 +35,10 @@
       "types": "./dist/view/index.d.ts",
       "import": "./dist/view/index.js"
     },
+    "./setting": {
+      "types": "./dist/setting/index.d.ts",
+      "import": "./dist/setting/index.js"
+    },
     "./example": {
       "types": "./dist/example.d.ts",
       "import": "./dist/example.js"

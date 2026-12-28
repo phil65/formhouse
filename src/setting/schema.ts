@@ -1,0 +1,99 @@
+/**
+ * A setting: a whole village from a small file, and what grows from it. Plain data, no three.js types. Metres and
+ * degrees as in a house: x = east, y = north; a paved square lies around [0, 0], the ways lead out from it.
+ */
+import type { House, P2, Rect } from '../house/schema.js'
+
+/** What somebody writes. Everything else follows from it, always the same way within one release. */
+export interface Setting {
+  /** A trial: another release may lay out the same file differently. */
+  version?: 0
+  /** A whole number; another one is another place. Default 1. */
+  seed?: number
+  style: 'fachwerk'
+  ground?: {
+    /** Metres a side; default 340. */
+    size?: number
+    /** How far the highest point is above the square, in metres; default 0. */
+    hills?: number
+  }
+  village: {
+    /** How many. */
+    houses: number
+    /** Their names, 1 to 5; default three without a name of their own. */
+    ways?: string[]
+  }
+  /** How many; default 60. */
+  trees?: number
+  /** By the id of a plot: another house there, or none. */
+  plots?: Record<string, { seed: number } | 'empty'>
+}
+
+/** A rectangle that stands anywhere on the plan: its middle, its half width and depth. At rotation 0 its front is in the south. */
+export interface Box {
+  at: P2
+  /** Degrees counter-clockwise. */
+  rotation: number
+  half: P2
+}
+
+/** The room for one house, level, also when none stands there. */
+export interface Plot extends Box {
+  /** `square-3`, or the way, its side seen from the square and a number: `mill-lane-l3`. */
+  id: string
+  /** Of the way it is at; none at the square. */
+  way?: string
+  /** How high the ground is there. */
+  height: number
+}
+
+export interface GrownHouse extends Box {
+  /** That of its plot. */
+  id: string
+  height: number
+  /** In coordinates of its own, its front in the south; `at` is the middle of the rectangle around its outer walls. */
+  house: House
+  /** That rectangle, in the house's own coordinates. */
+  walls: Rect
+}
+
+export interface Way {
+  id: string
+  name: string
+  /** From the square outwards. */
+  line: P2[]
+  wide: number
+}
+
+/** Heights on a square grid, row by row from the south-west: (count + 1)² of them. */
+export interface Ground {
+  size: number
+  /** Cells a side. */
+  count: number
+  heights: number[]
+}
+
+export interface Tree {
+  at: P2
+  /** The linden is the old one on the square. */
+  kind: 'linden' | 'round' | 'fir'
+  /** 1 is some 6 m high. */
+  size: number
+  rotation: number
+}
+
+export interface Grown {
+  seed: number
+  style: string
+  ground: Ground
+  /** Its paving. */
+  square: P2[]
+  ways: Way[]
+  /** All there are, from the square outwards. */
+  plots: Plot[]
+  houses: GrownHouse[]
+  trees: Tree[]
+}
+
+/** What applies where the file says nothing. */
+export const USUAL = { seed: 1, size: 340, hills: 0, ways: ['Way 1', 'Way 2', 'Way 3'], trees: 60 }
