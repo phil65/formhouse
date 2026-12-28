@@ -9,8 +9,10 @@ import type { Site } from './site.js'
 
 const MOST = 7
 const TRIES = 90
-/** From a field to a way, to a plot and to another field. */
-const OFF = { way: 2.5, plot: 2.5, field: 3 }
+/** From a field to its hedges. */
+const HEDGE = 1.1
+/** From a field to a way, to a plot and to another field: hedges have room there, and before them the trees along a way. */
+const OFF = { way: 3.4, plot: 2.5, field: 3 }
 /** How much higher one corner may be than another. */
 const STEEPEST = 5
 /** Trees that may go for a field. */
@@ -62,7 +64,7 @@ export function* fieldsOf(site: Site): Steps<Field[]> {
           k,
         ),
       )
-    const [w, d] = [half[0] + 1.1, half[1] + 1.1]
+    const [w, d] = [half[0] + HEDGE, half[1] + HEDGE]
     const edges: P2[][] = [[[-w, d], [w, d]], [[-w, -d], [-w, d]], [[w, -d], [w, d]]] // prettier-ignore
     const hedges = edges
       .filter((_, k) => dice(`hedge ${k}`) < 0.6)

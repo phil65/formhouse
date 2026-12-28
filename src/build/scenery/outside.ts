@@ -7,6 +7,7 @@ import { corners, onPlan } from '../../scenery/box.js'
 import { chance } from '../../scenery/dice.js'
 import { heightAt } from '../../scenery/ground.js'
 import { groundSurfaces } from '../../scenery/kinds.js'
+import { footOf } from '../../scenery/outside/foot.js'
 import type { Box, Field, Garden, Grown } from '../../scenery/schema.js'
 import type { Steps } from '../../steps.js'
 import { Builder, clipAll, edges, type V3 } from '../geometry.js'
@@ -322,8 +323,11 @@ function garden(site: Site, { path, border, gate: own, bed }: Garden): void {
 /** Stones on which lamps and posts beside a way stand: the ground is a little lower there. */
 function footings(site: Site): void {
   const { grown, high } = site
-  for (const { at, half, height, rotation } of grown.outside!.things) {
-    const small = Math.min(...half) + 0.05
+  const { pieces, things } = grown.outside!
+  for (const { at: middle, piece, height, rotation } of things) {
+    const [west, south, east, north] = footOf((Object.hasOwn(pieces, piece) && pieces[piece]?.parts) || [])
+    const small = Math.max(east - west, north - south) / 2 + 0.05
+    const at = onPlan({ at: middle, rotation }, [(west + east) / 2, (south + north) / 2])
     // What stands on the paving needs none.
     if (small > 0.4 || height - high(at) > 0.05) continue
     const turn = (rotation * Math.PI) / 180

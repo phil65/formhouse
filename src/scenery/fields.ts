@@ -174,7 +174,7 @@ export const PLOT: Shape = {
   },
   needed: [],
 }
-const { house: _, inPlot: __, ...IN_BOTH } = CHANGE.fields
+const { house: _, inPlot: __, garden: ___, ...IN_BOTH } = CHANGE.fields
 /** A house that names a style. */
 export const HOUSE: Shape = {
   fields: {
