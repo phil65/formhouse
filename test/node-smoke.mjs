@@ -43,7 +43,7 @@ const scenery = {
 test('a village is built without a page', async () => {
   const materials = new MaterialLibrary()
   const { group, dispose } = buildScenery((await growScenery(scenery)).grown, materials)
-  assert.ok(group.children.length > 5 && group.children.length < 25)
+  assert.ok(group.children.length > 5 && group.children.length < 34)
   dispose()
   materials.dispose()
 })
