@@ -79,6 +79,7 @@ export function fileFaults(house: House, files: Files): Fault[] {
       message: `${where}: the file "${name}" ${problem}`,
       item: house.materials[path[1]!],
       key: 'image',
+      kind: 'file' as const,
     }))
   })
 }

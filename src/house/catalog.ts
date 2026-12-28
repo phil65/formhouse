@@ -348,11 +348,8 @@ export interface Box {
 
 /** What a part fills, one box for every mirrored copy. */
 export function partBoxes(part: Part): Box[] {
-  const { at = [0, 0, 0], mirror = '' } = part
-  const points = cornersOf(part).map((p) => {
-    const [x, y, z] = tilted(p, part.rotate)
-    return [x + at[0], y + at[1], z + at[2]] as P3
-  })
+  const { mirror = '' } = part
+  const points = cornersOf(part).map((p) => turnedPart(part, p))
   return [1, ...(mirror.includes('x') ? [-1] : [])].flatMap((mx) =>
     [1, ...(mirror.includes('y') ? [-1] : [])].map((my) => {
       const box: Box = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] }
@@ -415,6 +412,12 @@ function cornersOf(part: Part): P3[] {
       return [...around([0, 0, 0], w / 2, d / 2, 0), ...around([0, 0, h], (w / 2) * by, (d / 2) * by, 0)]
     }
   }
+}
+
+/** Where a point of a part is in the piece, once the part is turned and in its place. */
+export function turnedPart({ at = [0, 0, 0], rotate }: Part, point: P3): P3 {
+  const [x, y, z] = tilted(point, rotate)
+  return [x + at[0], y + at[1], z + at[2]]
 }
 
 /** Turned around x, then y, then z. */

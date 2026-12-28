@@ -23,10 +23,11 @@ import {
   groundsOf,
   streetFloor,
 } from './plan.js'
-import type { Fault } from './problem.js'
+import { type Column, columnsOf } from './filled.js'
+import type { Fault, Warning, WarningKind } from './problem.js'
 import { roofAt, roofItemOverhang } from './roof.js'
 import { isStairs, mix, stairsGround, stairsRise, wayUp } from './stairs.js'
-import type { Floor, House, HouseObject, Opening, P2, Room, Side, Wall } from './schema.js'
+import type { Floor, House, HouseObject, Opening, P2, Rect, Room, Side, Wall } from './schema.js'
 
 /** Where something should stand, in words instead of coordinates. */
 export interface Place {
@@ -856,6 +857,7 @@ export function onFootprint(point: P2, object: HouseObject, margin = 0.02): bool
 type FoundOf<K extends Kind> = Extract<Found, { kind: K }>
 
 interface Problem {
+  kind: WarningKind
   text: string
   /** The same for both sides of a pair, so it is told once. */
   key: string
@@ -914,14 +916,22 @@ export const placementWarnings = (house: House, ids: Iterable<string>): string[]
  * After a change to the things with these ids: what looks wrong about them, and what does since then about others. A new
  * wall cuts through a window nobody touched, a lower roof through a door; what was wrong before is not told again.
  */
-export function warningsAfter(before: House, after: House, ids: string[]): string[] {
+export function faultsAfter(before: House, after: House, ids: string[]): Fault[] {
   const all = (house: House) => entries(house).map(({ id }) => id)
-  const own = placementWarnings(after, ids)
+  const own = placementFaults(after, ids)
+  const told = new Set(own.map(({ message }) => message))
   // The changed ones first here, too: of two in each other's way it is the same line then.
-  const others = placementWarnings(after, [...ids, ...all(after)]).filter((text) => !own.includes(text))
+  const others = placementFaults(after, [...ids, ...all(after)]).filter(({ message }) => !told.has(message))
   const old = others.length ? placementWarnings(before, all(before)) : []
-  return [...own, ...others.filter((text) => !old.some((one) => sameWarning(one, text)))]
+  return [...own, ...others.filter(({ message }) => !old.some((one) => sameWarning(one, message)))]
 }
+
+/** Faults for somebody who doesn't ask where they are in the file. */
+export const asWarnings = (faults: Fault[], kind: WarningKind = 'piece'): Warning[] =>
+  faults.map((fault) => {
+    const { id = (fault.item as { id?: unknown }).id } = fault
+    return { kind: fault.kind ?? kind, message: fault.message, ...(typeof id === 'string' && { id }) }
+  })
 
 /** A house that is raised rounds its heights another way: a centimetre is nothing new. */
 function sameWarning(a: string, b: string): boolean {
@@ -935,22 +945,23 @@ export function placementFaults(house: House, ids: Iterable<string>): Fault[] {
   const told = new Map<string, Fault>()
   const known = new Map(entries(house).map((found) => [found.id, found]))
   const look = (id: string) => known.get(id) ?? find(house, id, 'opening', 'roofItem', 'floor')
+  const exact = exactly()
   for (const id of new Set(ids)) {
     const found = look(id)
     const opening = found?.kind === 'opening' ? found : undefined
     for (const [i, message] of (opening ? openingProblems(opening) : []).entries()) {
-      told.set(`${id} opening ${i}`, { message, item: opening!.item })
+      told.set(`${id} opening ${i}`, { message, item: opening!.item, kind: 'opening' })
     }
     const object = house.objects.find((o) => o.id === id)
-    for (const problem of object ? problemsOf(house, object) : []) {
-      if (!told.has(problem.key)) told.set(problem.key, { message: problem.text, item: object })
+    for (const problem of object ? problemsOf(house, object, exact) : []) {
+      if (!told.has(problem.key)) told.set(problem.key, { message: problem.text, item: object, kind: problem.kind })
     }
   }
   for (const id of new Set(ids)) {
     const found = look(id)
     if (found?.kind !== 'opening' && found?.kind !== 'roofItem' && found?.kind !== 'floor') continue
     for (const [key, message] of structureWarnings(house, found)) {
-      if (!told.has(key)) told.set(key, { message, item: found.item })
+      if (!told.has(key)) told.set(key, { message, item: found.item, kind: found.kind === 'floor' ? 'height' : 'roof' })
     }
   }
   return [...told.values()]
@@ -1096,6 +1107,23 @@ function inFront(polygon: P2[], wall: Wall, left: 1 | -1, reach: number): [numbe
   return [Math.min(...ts), Math.max(...ts)]
 }
 
+/** The part of a convex polygon in a wall or before it, on both sides, as a range along the wall. */
+function around(polygon: P2[], wall: Wall, reach: number): [number, number] | undefined {
+  const [dx, dy] = wallDirection(wall)
+  const far = wall.thickness / 2 + reach
+  const points = polygon.map(([x, y]): P2 => {
+    const p: P2 = [x - wall.from[0], y - wall.from[1]]
+    return [dot(p, [dx, dy]), dot(p, [-dy, dx])]
+  })
+  const kept = clip(
+    clip(points, (p) => far + p[1]),
+    (p) => far - p[1],
+  )
+  if (!kept.length) return undefined
+  const ts = kept.map((p) => p[0])
+  return [Math.min(...ts), Math.max(...ts)]
+}
+
 function clip(polygon: P2[], inside: (p: P2) => number): P2[] {
   return polygon.flatMap((a, i) => {
     const b = polygon[(i + 1) % polygon.length]!
@@ -1119,7 +1147,115 @@ function belongTogether(a: HouseObject, b: HouseObject): boolean {
   return standing(upper.type) !== 'hung' && liftOf(upper) > 0.2 && pointInPolygon(upper.position, footprint(lower))
 }
 
-function problemsOf(house: House, object: HouseObject): Problem[] {
+/** What things fill, by their parts, each worked out once. Undefined: only the size is known. */
+type Exact = (object: HouseObject) => Column[] | undefined
+
+function exactly(): Exact {
+  const known = new Map<HouseObject, Column[] | undefined>()
+  return (object) => {
+    if (!known.has(object)) {
+      const base = liftOf(object)
+      const columns = columnsOf(object)?.map((one) => ({ ...one, low: one.low + base, high: one.high + base }))
+      known.set(object, columns)
+    }
+    return known.get(object)
+  }
+}
+
+const whole = (object: HouseObject, low = liftOf(object)): Column[] => [
+  { outline: footprint(object), low, high: low + objectSize(object)[2] },
+]
+
+/** Whether anything of one is in something of the other, deeper than `more` on the plan. */
+function inEachOther(one: Column[], other: Column[], more: number): boolean {
+  const [a, b] = [boxAround(one), boxAround(other)]
+  const near = (box: Rect) => (column: Column) => meet(boxAround([column]), box)
+  const rest = other.filter(near(a))
+  return one
+    .filter(near(b))
+    .some((x) =>
+      rest.some(
+        (y) => Math.min(x.high, y.high) - Math.max(x.low, y.low) >= 0.03 && penetration(x.outline, y.outline) > more,
+      ),
+    )
+}
+
+const meet = (a: Rect, b: Rect) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]
+
+function boxAround(columns: Column[]): Rect {
+  const box: Rect = [Infinity, Infinity, -Infinity, -Infinity]
+  for (const { outline } of columns) {
+    for (const [x, y] of outline) {
+      box[0] = Math.min(box[0], x)
+      box[1] = Math.min(box[1], y)
+      box[2] = Math.max(box[2], x)
+      box[3] = Math.max(box[3], y)
+    }
+  }
+  return box
+}
+
+/** How deep columns are in a wall. What is in one of its openings, such as a curtain in the reveal, is not in it. */
+function depthInWall(columns: Column[], wall: Wall, bottom: number): number {
+  const shape = wallFootprint(wall)
+  const box = boxAround([{ outline: shape, low: 0, high: 0 }])
+  const [dx, dy] = wallDirection(wall)
+  return Math.max(
+    0,
+    ...columns.map(({ outline, low, high }) => {
+      if (!meet(boxAround([{ outline, low, high }]), box)) return 0
+      const along = outline.map(([x, y]) => dot([x - wall.from[0], y - wall.from[1]], [dx, dy]))
+      const open = wall.openings.some(({ at, width, sill, height }) => {
+        const [from, to] = [at - width / 2 - 0.03, at + width / 2 + 0.03]
+        const [foot, top] = [bottom + sill - 0.03, bottom + sill + height + 0.03]
+        return Math.min(...along) >= from && Math.max(...along) <= to && low >= foot && high <= top
+      })
+      return open ? 0 : penetration(outline, shape)
+    }),
+  )
+}
+
+/** What a piece made of parts leaves free of a window or a door it stands in front of. */
+function leftFree(columns: Column[], wall: Wall, opening: Opening, reach: number, bottom: number) {
+  const [from, to] = [opening.at - opening.width / 2, opening.at + opening.width / 2]
+  const [sill, top] = [bottom + opening.sill, bottom + opening.sill + opening.height]
+  const inTheWay = columns.flatMap(({ outline, low, high }) => {
+    const range = low < top && high > sill ? around(outline, wall, reach) : undefined
+    return range && range[1] > from && range[0] < to ? [{ range, low, high }] : []
+  })
+  const CELLS = 12
+  const cell = (i: number, a: number, b: number) => a + ((i + 0.5) / CELLS) * (b - a)
+  let hidden = 0
+  for (let i = 0; i < CELLS; i++) {
+    const t = cell(i, from, to)
+    const there = inTheWay.filter(({ range }) => range[0] <= t && t <= range[1])
+    for (let k = 0; k < CELLS; k++) {
+      const z = cell(k, sill, top)
+      if (there.some(({ low, high }) => low <= z && z <= high)) hidden++
+    }
+  }
+  // One steps over a sill, and walks under a canopy.
+  const standing = inTheWay.filter(({ low, high }) => low <= bottom + 1.9 && high > sill + 0.12)
+  let [free, at] = [0, from]
+  for (const { range } of standing.sort((a, b) => a.range[0] - b.range[0])) {
+    free = Math.max(free, range[0] - at)
+    at = Math.max(at, range[1])
+  }
+  return { hidden: hidden / CELLS ** 2, free: Math.max(free, to - at) }
+}
+
+/** An outlet in the ceiling and the lamp that hangs at it. */
+const lampAtOutlet = (a: HouseObject, b: HouseObject): boolean => {
+  const [outlet, lamp] = a.type === 'lampoutlet' ? [a, b] : [b, a]
+  if (outlet.type !== 'lampoutlet' || lamp.type === 'lampoutlet') return false
+  return standing(lamp.type) === 'ceiling' || liftOf(lamp) > 1
+}
+
+/**
+ * `exact`: a piece made of parts is only in the way where one of its parts is. Without it by its size, as when a free spot
+ * is looked for: nobody wants the new chair under the arc lamp.
+ */
+function problemsOf(house: House, object: HouseObject, exact: Exact = () => undefined): Problem[] {
   const out: Problem[] = []
   const name = label(object)
   const entry = CATALOG[object.type]
@@ -1130,33 +1266,44 @@ function problemsOf(house: House, object: HouseObject): Problem[] {
   const shape = footprint(object)
   const floor = house.floors.find((f) => f.id === object.floor)
   const level = floor ?? groundFloor(house)
-  const say = (key: string, text: string, mild = false) => out.push({ key: `${object.id} ${key}`, text, mild })
+  const parts = exact(object)
+  const say = (kind: WarningKind, key: string, text: string, mild = false) =>
+    out.push({ kind, key: `${object.id} ${key}`, text, mild })
 
   // Where it stands.
   const room = floor ? roomAt(floor, object.position) : roomOver(house, object.position)
   if (floor && !room) {
-    say('room', `${name} is outside every room of "${floor.id}": give it a place with \`room\``)
+    say('room', 'room', `${name} is outside every room of "${floor.id}": give it a place with \`room\``)
   }
   if (!floor && room) {
-    say('room', `${name} counts as outside but stands in ${label(room)}: use a place with \`room\`, or \`outside\``)
+    say(
+      'room',
+      'room',
+      `${name} counts as outside but stands in ${label(room)}: use a place with \`room\`, or \`outside\``,
+    )
   }
   if (!floor && !entry?.outdoor && !ANYWHERE.includes(object.type)) {
-    say('indoor', `${name} is indoor furniture standing outside: use a place with \`room\` if that isn't meant`, true)
+    say(
+      'room',
+      'indoor',
+      `${name} is indoor furniture standing outside: use a place with \`room\` if that isn't meant`,
+      true,
+    )
   }
   if (!floor && !room && !inPlot(house, object.position)) {
-    say('plot', `${name} stands beyond the garden's edge (plot ${groundsOf(house).join(', ')})`, true)
+    say('room', 'plot', `${name} stands beyond the garden's edge (plot ${groundsOf(house).join(', ')})`, true)
   }
   if (stands === 'ceiling') {
     for (const other of house.objects) {
       if (other.id === object.id || other.floor !== object.floor || standing(other.type) !== 'ceiling') continue
-      if (penetration(shape, footprint(other)) <= 0.05) continue
+      if (penetration(shape, footprint(other)) <= 0.05 || lampAtOutlet(object, other)) continue
       const key = [object.id, other.id].sort().join(' ')
-      out.push({ key, text: `${name} hangs in the same spot as ${label(other)}: move one of them` })
+      out.push({ kind: 'overlap', key, text: `${name} hangs in the same spot as ${label(other)}: move one of them` })
     }
     if (!floor) return out
     const edge = lowerEdge(house, object)
     if (edge < -0.02) {
-      say('floor', `${name} hangs down through the floor, to ${edge} m: hang it higher`)
+      say('hang', 'floor', `${name} hangs down through the floor, to ${edge} m: hang it higher`)
       return out
     }
     for (const other of house.objects) {
@@ -1164,26 +1311,30 @@ function problemsOf(house: House, object: HouseObject): Problem[] {
       const top = liftOf(other) + objectSize(other)[2]
       if (top < edge + 0.03 || liftOf(other) > edge + height - 0.03) continue
       if (CATALOG[other.type]?.flat || penetration(shape, footprint(other)) <= 0.05) continue
+      if (lampAtOutlet(object, other)) continue
+      const theirs = exact(other)
+      if (theirs && !inEachOther(whole(object, edge), theirs, 0.05)) continue
       const key = [object.id, other.id].sort().join(' ')
       const into = `${name} hangs down to ${edge} m, into ${label(other)}, which is ${round(top)} m high`
-      out.push({ key, text: `${into}: hang it higher or move it` })
+      out.push({ kind: 'hang', key, text: `${into}: hang it higher or move it` })
     }
     return out
   }
 
   if (level) {
     for (const wall of level.walls) {
-      const depth = penetration(shape, wallFootprint(wall))
+      let depth = penetration(shape, wallFootprint(wall))
+      if (depth > 0 && parts) depth = depthInWall(parts, wall, floor ? 0 : floorElevation(house, level.id))
       if (depth > (stands === 'hung' ? 0.015 : 0.03)) {
         const move = `move it ${round(depth + WALL_GAP)} m or use place.against`
-        say('wall', `${name} is partly inside the wall ${wall.id}: ${move}`)
+        say('wall', 'wall', `${name} is partly inside the wall ${wall.id}: ${move}`)
         break
       }
     }
   }
   if (stands === 'hung' && level) {
     const near = level.walls.some((wall) => penetration(footprint(object, 0.12), wallFootprint(wall)) > 0)
-    if (!near) say('air', `${name} hangs in the air, away from any wall: use place.against`)
+    if (!near) say('hang', 'air', `${name} hangs in the air, away from any wall: use place.against`)
   }
 
   if (floor && !flat && stands !== 'hung') {
@@ -1193,9 +1344,13 @@ function problemsOf(house: House, object: HouseObject): Problem[] {
     const foot = far &&
       first && [...[0.2, 0.4, 0.6, 0.8].map((k) => mix(first, far, k)).filter((p) => !pointInPolygon(p, shape)), far]
     const hole = stairOpenings(house, house.floors.indexOf(floor)).find((one) =>
-      foot ? foot.some((p) => pointInPolygon(p, one)) : penetration(shape, one) > 0.05,
+      foot
+        ? foot.some((p) => pointInPolygon(p, one))
+        : penetration(shape, one) > 0.05 &&
+          // What hangs there or goes up beside it is in nobody's way.
+          (!parts || parts.some(({ outline, low: foot }) => foot < 0.3 && penetration(outline, one) > 0.05)),
     )
-    if (hole) say('stairs', `${name} stands over the opening the stairs come up through: move it off there`)
+    if (hole) say('stairs', 'stairs', `${name} stands over the opening the stairs come up through: move it off there`)
   }
 
   // Other things in the same spot.
@@ -1210,8 +1365,10 @@ function problemsOf(house: House, object: HouseObject): Problem[] {
     if (gap > reach + radius(otherShape, other.position)) continue
     const hung = stands === 'hung' || standing(other.type) === 'hung'
     if (penetration(shape, otherShape) <= (hung ? 0.015 : 0.05) || belongTogether(object, other)) continue
+    const theirs = exact(other)
+    if ((parts || theirs) && !inEachOther(parts ?? whole(object), theirs ?? whole(other), hung ? 0.015 : 0.05)) continue
     const key = [object.id, other.id].sort().join(' ')
-    out.push({ key, text: `${name} overlaps ${label(other)}: move one of them` })
+    out.push({ kind: 'overlap', key, text: `${name} overlaps ${label(other)}: move one of them` })
   }
 
   // Doors and windows.
@@ -1223,29 +1380,39 @@ function problemsOf(house: House, object: HouseObject): Problem[] {
       // Nothing that stands in the garden is in the way of a door upstairs.
       if (!floor && stands !== 'hung' && !streetFloor(house)) continue
       const [from, to] = [opening.at - opening.width / 2, opening.at + opening.width / 2]
-      const range = ([1, -1] as const).flatMap((left) => {
+      const reach = isWindow ? 0.45 : 0.55
+      const sides = ([1, -1] as const).flatMap((left) => {
         // Only the side of the wall the object is on.
         const [dx, dy] = wallDirection(wall)
         const side = dot([object.position[0] - wall.from[0], object.position[1] - wall.from[1]], [-dy, dx])
-        return side * left > 0 ? (inFront(shape, wall, left, isWindow ? 0.45 : 0.55) ?? []) : []
+        return side * left > 0 ? (inFront(shape, wall, left, reach) ?? []) : []
       })
+      // A piece may also be in the opening itself.
+      const range = parts ? (around(shape, wall, reach) ?? []) : sides
       if (!range.length || range[0]! >= to || range[1]! <= from) continue
       const covered = Math.min(to, range[1]!) - Math.max(from, range[0]!)
       const [sill, top] = [bottom + opening.sill, bottom + opening.sill + opening.height]
       const what = `${opening.type === 'glassdoor' ? 'glass door' : opening.type} ${opening.id}`
       if (stands === 'hung') {
         if (ON_OPENINGS.includes(object.type) || low >= top || high <= sill || covered < 0.05) continue
-        say(opening.id, `${name} hangs over the ${what}: move it along the wall`)
+        say(isWindow ? 'window' : 'door', opening.id, `${name} hangs over the ${what}: move it along the wall`)
       } else if (isWindow) {
         if (WINDOW_FRIENDS.includes(object.type) || low >= top || high <= sill + 0.1) continue
         if (covered / opening.width < 0.3) continue
-        say(opening.id, `note: ${name} (${round(high)} m high) covers part of the ${what} (sill ${sill} m)`, true)
+        if (parts && leftFree(parts, wall, opening, reach, bottom).hidden < 0.3) continue
+        say(
+          'window',
+          opening.id,
+          `note: ${name} (${round(high)} m high) covers part of the ${what} (sill ${sill} m)`,
+          true,
+        )
       } else {
         if (low > 1.9 || ['cat', 'dog'].includes(object.type)) continue
         if (opening.type === 'garage' && ['car', 'pickup'].includes(object.type)) continue
         const free = Math.max(range[0]! - from, to - range[1]!, 0)
-        if (free >= Math.min(0.7, opening.width * 0.75)) continue
-        say(opening.id, `${name} blocks the ${what}: move it away from there`)
+        const needed = Math.min(0.7, opening.width * 0.75)
+        if (free >= needed || (parts && leftFree(parts, wall, opening, reach, bottom).free >= needed)) continue
+        say('door', opening.id, `${name} blocks the ${what}: move it away from there`)
       }
     }
   }
@@ -1256,6 +1423,7 @@ function problemsOf(house: House, object: HouseObject): Problem[] {
     if (rise !== undefined && Math.abs(height - rise) > 0.05) {
       const above = house.floors[house.floors.indexOf(floor) + 1]!
       say(
+        'stairs',
         'stairs-height',
         `${name} is ${round(height)} m high, but "${above.id}" is ${rise} m above "${floor.id}": adjust its height`,
       )
@@ -1263,18 +1431,26 @@ function problemsOf(house: House, object: HouseObject): Problem[] {
   }
   if (floor && !isStairs(object.type)) {
     const elevation = floorElevation(house, floor.id)
-    const slope = Math.min(
-      ...shape.map((p) =>
-        hasFloorAbove(house, floor.id, p) ? Infinity : (roofAt(house, ...p) ?? Infinity) - elevation,
-      ),
-    )
+    /** What is free over a point; a roof that is lower than the floor is under the thing: it stands on a terrace. */
+    const slopeAt = (p: P2) => {
+      const slope = hasFloorAbove(house, floor.id, p) ? Infinity : (roofAt(house, ...p) ?? Infinity) - elevation
+      return slope < -0.1 ? Infinity : slope
+    }
     // Over a roof terrace is the sky, unless a storey goes over it.
     const covered = !room?.open || shape.some((p) => hasFloorAbove(house, floor.id, p))
     const ceiling = covered ? floor.height : Infinity
-    const free = Math.min(ceiling, slope)
-    if (high > free + 0.02) {
-      const why = slope < ceiling ? 'the roof slope leaves only' : 'the ceiling is at'
-      say('height', `${name} reaches ${round(high)} m, but ${why} ${round(free)} m there: move it or make it lower`)
+    const tight = ({ outline, high: reaches }: Column) => {
+      const slope = Math.min(...outline.map(slopeAt))
+      return { slope, reaches, free: Math.min(ceiling, slope) }
+    }
+    let worst = tight({ outline: shape, low, high })
+    if (worst.reaches > worst.free + 0.02 && parts) {
+      worst = parts.map(tight).reduce((a, b) => (b.reaches - b.free > a.reaches - a.free ? b : a))
+    }
+    if (worst.reaches > worst.free + 0.02) {
+      const why = worst.slope < ceiling ? 'the roof slope leaves only' : 'the ceiling is at'
+      const reaches = `${name} reaches ${round(worst.reaches)} m, but ${why} ${round(worst.free)} m there`
+      say('height', 'height', `${reaches}: move it or make it lower`)
     }
   }
   return out

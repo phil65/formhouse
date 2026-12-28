@@ -344,7 +344,13 @@ export function recipeFaults(house: House): Fault[] {
   for (const { id, recipe } of house.objects) {
     if (!recipe) continue
     const say = (message: string, item: unknown, key: string) =>
-      out.push({ message: `${id}: the recipe is damaged, its settings may do nothing: ${message}`, item, key })
+      out.push({
+        message: `${id}: the recipe is damaged, its settings may do nothing: ${message}`,
+        item,
+        key,
+        kind: 'piece',
+        id,
+      })
     const base: unknown = recipe.base ?? []
     const [wrong] = Array.isArray(base) && !base.length ? [] : validateObject({ type: 'custom', parts: base })
     if (wrong) say(`base must be the parts it began with; ${wrong}`, recipe, 'base')
@@ -386,10 +392,10 @@ export function surfaceFaults(house: House, known: Iterable<string>, ids?: Itera
   const names = new Set([...known, ...Object.keys(house.materials), 'multi'])
   const only = ids && new Set(ids)
   const out = new Map<string, Fault>()
-  const say = (message: string, item: unknown, key: string) => {
-    if (!out.has(message)) out.set(message, { message, item, key })
-  }
   const check = (id: string, item: object, key: string) => {
+    const say = (message: string) => {
+      if (!out.has(message)) out.set(message, { message, item, key, kind: 'material', id })
+    }
     const value = (item as Record<string, unknown>)[key]
     if (typeof value !== 'string' || !value) return
 
@@ -398,19 +404,19 @@ export function surfaceFaults(house: House, known: Iterable<string>, ids?: Itera
     const isColor = CSS_COLORS.has(name.toLowerCase())
     if (isColor && tint && !names.has(name)) {
       const instead = tint.startsWith('#') || cssColor(tint) ? `write "${tint}"` : 'write one color, such as "#rrggbb"'
-      say(`${id}: "${name}" is a color, and only materials take another one behind ":"; ${instead}`, item, key)
+      say(`${id}: "${name}" is a color, and only materials take another one behind ":"; ${instead}`)
       return
     }
     const written = name.includes('(') ? value : tint
     if (written?.includes('(') && !cssColor(written))
-      say(`${id}: "${written}" is no color that can be drawn; write it as "#rrggbb"`, item, key)
+      say(`${id}: "${written}" is no color that can be drawn; write it as "#rrggbb"`)
     if (name.includes('(')) return
     if (!isColor && !names.has(name)) {
       const near = closest(name, [...names, ...CSS_COLORS])
       const hint = near.length ? near.join(', ') : [...names].join(', ')
-      say(`${id}: there is no material or color "${name}"; try ${hint}`, item, key)
+      say(`${id}: there is no material or color "${name}"; try ${hint}`)
     } else if (tint && !tint.startsWith('#') && !tint.includes('(') && !CSS_COLORS.has(tint.toLowerCase())) {
-      say(`${id}: "${tint}" is not a color`, item, key)
+      say(`${id}: "${tint}" is not a color`)
     }
   }
   for (const { kind, id, item } of entries(house)) {

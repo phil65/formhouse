@@ -74,6 +74,8 @@ house.objects[0].surface = 'velvett'
 const [warning] = checkHouse(house)
 assert.equal(warning.severity, 'warning')
 assert.deepEqual(warning.path, ['objects', 0, 'surface'])
+// What it is about, to show only some: `WARNING_KINDS`. `warningLines` sums up a long list for an agent.
+assert.equal(warning.kind, 'material')
 
 delete house.floors[0].walls[0].thickness
 const [error] = checkHouse(house)

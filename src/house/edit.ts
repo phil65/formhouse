@@ -1,3 +1,4 @@
+import type { Warning } from './problem.js'
 import { CATALOG } from './catalog.js'
 import { bringPatterns } from './pattern.js'
 import { type Found, type Kind, closest, entries, find, unknownId } from './find.js'
@@ -10,11 +11,12 @@ import {
   liftOf,
   normalRotation,
   onFootprint,
-  placementWarnings,
+  placementFaults,
   resolvePlace,
   restOn,
   restsOn,
-  warningsAfter,
+  asWarnings,
+  faultsAfter,
 } from './place.js'
 import { area, dedupeOutline, groundFloor, inOrder, wallJunctions, wallLength, floorElevation } from './plan.js'
 import { anchorOf, followFloors, followLines, isOutlet, isPlug, lineLength, routeStops } from './lines.js'
@@ -58,6 +60,8 @@ export interface EditResult {
   summary: string[]
   /** Things that are allowed but look wrong. */
   warnings: string[]
+  /** The same as data: what each is about, for `warningLines`. */
+  wrong: Warning[]
 }
 
 /** Nothing was changed; `problems` says why. */
@@ -167,8 +171,11 @@ export function applyOps(
   const ids = [...new Set(changed)]
   // Stairs are open to the floor above.
   const stairs = [house, draft].some((one) => one.objects.some((o) => isStairs(o.type) && ids.includes(o.id)))
-  const wrong = structural || stairs ? warningsAfter(house, draft, ids) : placementWarnings(draft, ids)
-  return { house: draft, changed: ids, summary, warnings: [...wrong, ...stairsToNowhere(house, draft)] }
+  const wrong = [
+    ...asWarnings(structural || stairs ? faultsAfter(house, draft, ids) : placementFaults(draft, ids)),
+    ...stairsToNowhere(house, draft).map((message): Warning => ({ kind: 'stairs', message })),
+  ]
+  return { house: draft, changed: ids, summary, warnings: wrong.map(({ message }) => message), wrong }
 }
 
 class OpError extends Error {}

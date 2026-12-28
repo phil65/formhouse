@@ -727,7 +727,13 @@ test('more warnings than fit are counted, and problems() has all of them', async
   const { text } = await run(`${row}\nreturn problems()`)
   const all = JSON.parse(text.split('\n').at(-1)!) as string[]
   expect(all.length).toBeGreaterThan(9)
-  expect(text).toContain(`\n- ${all[7]}\n- ... and ${all.length - 8} more: return problems() lists them\n`)
+  expect(text).toContain(
+    `Check these, ${all.length} in all:\n- overlap (${all.length}): c0, c1, c2, c3, c4; the first: ${all[0]}\nreturn problems({kind: "overlap"}) lists those of one kind, problems() all\n`,
+  )
+  expect(JSON.parse((await run('return problems({kind: "overlap"})')).text)).toEqual(all)
+  expect((await run('return problems({kind: "door"})')).text).toBe('[]')
+  expect(JSON.parse((await run('return problems({id: "c5", kind: "overlap"})')).text).length).toBeLessThan(all.length)
+  await expect(run('return problems({kind: "doors"})')).rejects.toThrow('kind must be one of door, stairs, wall')
   // As it says: in the next program, until something else is changed.
   expect(JSON.parse((await run('return problems()')).text)).toEqual(all)
   expect((await run('remove(["c1", "c2", "c3", "c4", "c5"])')).text).not.toContain('Check these')

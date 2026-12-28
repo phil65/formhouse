@@ -1,10 +1,42 @@
 /** What is wrong with a house as data, for a host that shows it where it is in the file. */
 
+/**
+ * What a warning is about, what matters most first. `door`, `window`: something is in front of one; `overlap`: two things
+ * in the same spot; `height`: into the ceiling or the roof; `hang`: in the air, or down into something; `room`: in no room,
+ * or not where such things are; `opening`: a window or door itself; `window` is mostly a remark, so it comes last.
+ */
+export const WARNING_KINDS = [
+  'door',
+  'stairs',
+  'wall',
+  'overlap',
+  'opening',
+  'roof',
+  'height',
+  'hang',
+  'room',
+  'file',
+  'material',
+  'piece',
+  'light',
+  'window',
+] as const
+export type WarningKind = (typeof WARNING_KINDS)[number]
+
+export interface Warning {
+  kind: WarningKind
+  message: string
+  /** The thing it is about. */
+  id?: string
+}
+
 export interface Problem {
   /** For a person or a model, with the thing it is about: `wall "south": thickness must be …`. */
   message: string
   /** An error: no house until it is fixed. A warning: it is shown, but looks wrong. */
   severity: 'error' | 'warning'
+  /** What a warning is about; an error has none. */
+  kind?: WarningKind
   /** The thing it is about; a shape of a piece has that of the piece, and the house itself has none. */
   id?: string
   /** The way to it in the JSON, `['floors', 0, 'walls', 2, 'from']`: always to something that is there. */
@@ -19,6 +51,10 @@ export interface Fault {
   item: unknown
   /** The field of `item`, or the place in it. */
   key?: string | number
+  /** Warnings have one. */
+  kind?: WarningKind
+  /** The thing it is about, where `item` is only a part of it. */
+  id?: string
 }
 
 /** Nothing in a house is as deep as this. */
@@ -32,12 +68,13 @@ interface Place {
 export function problemsIn(house: unknown, faults: Fault[], severity: Problem['severity']): Problem[] {
   if (!faults.length) return []
   const places = placesIn(house)
-  return faults.map(({ message, item, key }) => {
+  return faults.map(({ message, item, key, kind }) => {
     const { path, id } = places.get(item) ?? { path: [] }
     const there = key !== undefined && Object.hasOwn(item as object, key)
     return {
       message,
       severity,
+      ...(kind && { kind }),
       ...(id !== undefined && { id }),
       path: there ? [...path, key] : path,
       ...(typeof key === 'string' && { field: key }),
@@ -68,4 +105,26 @@ function placesIn(house: unknown): Map<unknown, Place> {
   }
   walk(house, [])
   return places
+}
+
+/** All of them in lines up to this many. */
+export const MOST_WARNINGS = 8
+/** Of each kind so many things by their id. */
+const NAMED = 5
+
+/**
+ * Warnings as lines for an agent. Many of them mostly have few causes, and the first of a long list say nothing of the
+ * rest: then it is one line for each kind, with how many, about what, and one of them in full.
+ */
+export function warningLines(warnings: Warning[], most = MOST_WARNINGS): string[] {
+  if (warnings.length <= most) return warnings.map(({ message }) => message)
+  return WARNING_KINDS.flatMap((kind) => {
+    const some = warnings.filter((one) => one.kind === kind)
+    if (!some.length) return []
+    const first = some[0]!
+    if (some.length === 1) return [`${kind} (1): ${first.message}`]
+    const ids = [...new Set(some.flatMap(({ id }) => id ?? []))]
+    const named = ids.slice(0, NAMED).join(', ') + (ids.length > NAMED ? ', …' : '')
+    return [`${kind} (${some.length})${named && `: ${named}`}; the first: ${first.message}`]
+  })
 }

@@ -7,9 +7,11 @@ import {
   lowerEdge,
   openingRooms,
   outerSide,
+  placementFaults,
   placementWarnings,
   roomArea,
-  warningsAfter,
+  asWarnings,
+  faultsAfter,
 } from '../house/place.js'
 import {
   bounds,
@@ -41,9 +43,10 @@ import { roofItemBounds } from '../house/roof.js'
 import { stairsToNowhere } from '../house/stairs.js'
 import type { HouseStore } from '../house/store.js'
 import { underlaySize } from '../house/underlay.js'
+import { MOST_WARNINGS, type Warning, WARNING_KINDS, warningLines } from '../house/problem.js'
 import { fileProblems } from '../house/files.js'
 import { bringOwn, isFileName, isPattern, ownOf, patternImage, svgOf } from '../house/pattern.js'
-import { surfaceWarnings, validateHouse } from '../house/validate.js'
+import { surfaceFaults, validateHouse } from '../house/validate.js'
 import { type Bag, type Content, fail, ideasIn, imageOf, isBag, LABEL, NEXT, runProgram, type Tool } from './program.js'
 import {
   asTold,
@@ -468,16 +471,21 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
       const surfaces = (ids: string[], before: House) => {
         if (!known) return []
         const now = store.filled(draft)
-        const own = surfaceWarnings(now, known, ids)
+        const own = surfaceFaults(now, known, ids)
         if (before.materials === draft.materials) return own
         // A pattern that is gone was perhaps on things nobody touched. What follows "try" is another list then.
         const wrong = (text: string) => text.split('; try ')[0]
-        const old = new Set(surfaceWarnings(before, known).map(wrong))
-        return [...own, ...surfaceWarnings(now, known).filter((text) => !old.has(wrong(text)))]
+        const old = new Set(surfaceFaults(before, known).map(({ message }) => wrong(message)))
+        return [...own, ...surfaceFaults(now, known).filter(({ message }) => !old.has(wrong(message)))]
       }
-      const warnings = (ids: string[], before = start) => [
-        ...new Set([...warningsAfter(before, draft, ids), ...stairsToNowhere(before, draft), ...surfaces(ids, before)]),
-      ]
+      const warnings = (ids: string[], before = start): Warning[] => {
+        const all = [
+          ...asWarnings(faultsAfter(before, draft, ids)),
+          ...stairsToNowhere(before, draft).map((message): Warning => ({ kind: 'stairs', message })),
+          ...asWarnings(surfaces(ids, before)),
+        ]
+        return [...new Map(all.map((one) => [one.message, one])).values()]
+      }
       const asOp = (type: unknown, fields: unknown, to: unknown) => {
         const item: Bag = { ...(isBag(fields) ? fields : {}) }
         if (!['wall', 'room', 'zone', 'floor', 'circuit', 'underlay'].includes(String(type))) item.type = type
@@ -665,13 +673,19 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
             return wrong
           }),
         ),
-        problems: Host.fn(([id]) => {
-          if (id !== undefined) return placementWarnings(draft, idsOf(id))
+        problems: Host.fn(([what]) => {
+          const { id, kind } = isBag(what) ? what : { id: what, kind: undefined }
+          if (kind !== undefined && !WARNING_KINDS.some((one) => one === kind)) {
+            throw fail(`problems: kind must be one of ${WARNING_KINDS.join(', ')}, not ${JSON.stringify(kind)}`)
+          }
+          const texts = (all: Warning[]) =>
+            all.filter((one) => kind === undefined || one.kind === kind).map(({ message }) => message)
+          if (id !== undefined) return texts(asWarnings(placementFaults(draft, idsOf(id))))
           // Nothing is changed yet: it is about the last change, of which the agent may have heard only a part. Not when
           // the house is another one since then, by the person's hand or by "undo".
-          if (draft !== before || last?.after !== before) return warnings([...changed])
+          if (draft !== before || last?.after !== before) return texts(warnings([...changed]))
           const ids = last.ids.filter((one) => find(draft, one))
-          return warnings(ids, last.before)
+          return texts(warnings(ids, last.before))
         }),
         look: Host.fn(([value]) => {
           if (pictures.length >= MAX_PICTURES) throw fail(`at most ${MAX_PICTURES} pictures in one program`)
@@ -708,11 +722,18 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         lines.push(summary.length ? 'Done.' : 'Everything is as it was.', ...shorten(summary))
         if (options.files) {
           const found = await troubleOf(options.files, draft)
-          problems.unshift(...found.filter((text) => names.some((name) => text.startsWith(`material "${name}":`))))
+          const about = found.filter((text) => names.some((name) => text.startsWith(`material "${name}":`)))
+          problems.unshift(...about.map((message): Warning => ({ kind: 'file', message })))
           if (!active()) return [{ type: 'text', text: lines.join('\n') }]
         }
-        if (problems.length) lines.push('Check these:', ...problems.slice(0, 8).map((w) => `- ${w}`))
-        if (problems.length > 8) lines.push(`- ... and ${problems.length - 8} more: return problems() lists them`)
+        const many = problems.length > MOST_WARNINGS
+        if (problems.length)
+          lines.push(
+            many ? `Check these, ${problems.length} in all:` : 'Check these:',
+            ...warningLines(problems).map((w) => `- ${w}`),
+          )
+        if (many)
+          lines.push(`return problems({kind: "${kindOfMost(problems)}"}) lists those of one kind, problems() all`)
         // The last correction is mostly something small; they want to see the whole.
         if (current !== wish()) [touched, current] = [new Set(), wish()]
         for (const id of ids) touched.add(id)
@@ -825,6 +846,10 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
 }
 
 /** What is wrong with the files of a house that was changed already: whatever happens here is no reason to do it again. */
+/** The first kind there are several of: an example that says something. */
+const kindOfMost = (warnings: Warning[]) =>
+  WARNING_KINDS.find((kind) => warnings.filter((one) => one.kind === kind).length > 1) ?? warnings[0]!.kind
+
 async function troubleOf(files: NonNullable<ToolOptions['files']>, house: House): Promise<string[]> {
   try {
     return fileProblems(house, await files(house))

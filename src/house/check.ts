@@ -51,6 +51,7 @@ function lightFaults({ scene }: House): Fault[] {
       message: `scene: time is "${time}", but at ${hour} o'clock in month ${month} it is ${timeOf(sun)}, and in a film it looks so: write ${instead}, time "${timeOf(sun)}", or leave sun out`,
       item: scene,
       key: 'sun',
+      kind: 'light',
     },
   ]
 }
@@ -60,5 +61,12 @@ const patternFaults = ({ materials }: House): Fault[] =>
   Object.entries(materials).flatMap(([name, item]) => {
     const problem = disguisedIn(item.image)
     if (!problem) return []
-    return [{ message: `material "${name}": ${problem}; it still shows, but draw it without that`, item, key: 'image' }]
+    return [
+      {
+        message: `material "${name}": ${problem}; it still shows, but draw it without that`,
+        item,
+        key: 'image',
+        kind: 'material',
+      },
+    ]
   })

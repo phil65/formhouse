@@ -4,6 +4,15 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- A piece made of parts is in the way only where one of its parts is: no more warnings about an arc lamp over a table, curtains
+  that frame their window, lights along a facade or a canopy over the door. Nor about the lamp at its outlet, what stands under
+  stairs, and what stands on a terrace over a flat roof. Three large houses have 202 warnings instead of 818. A free spot is still
+  looked for by the whole size of things.
+- More than 8 warnings are told to the agent by their kind, what matters most first: how many, about what, and one in full. Before
+  it got the first 8 and the number of the rest. `problems({kind: "door"})` lists those of one kind.
+- `checkHouse` says the `kind` of each warning, `applyOps` has them as data in `wrong`, and `warningLines` makes the lines for an
+  agent. `WARNING_KINDS` are the kinds in their order.
+
 ## [0.3.1] - 2026-12-27
 
 - After an edit of walls, floors, roofs or stairs the warnings also name the windows, doors, skylights and furniture nobody

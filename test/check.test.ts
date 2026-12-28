@@ -112,6 +112,7 @@ test('warnings: the thing that stands wrong, the surface there is not, the file 
   expect(after(logo, { files: {} }).at(-1)).toEqual({
     message: 'material "logo": the file "brand/logo.svg" is missing',
     severity: 'warning',
+    kind: 'file',
     path: ['materials', 'logo', 'image'],
     field: 'image',
   })
