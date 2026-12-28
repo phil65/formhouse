@@ -641,6 +641,35 @@ if (guest) console.log(guest.position, guest.height, guest.facing)
 console.log(roomBox(house, 'room'), scene.children.length)
 ```
 
+The camera is the stage's, too, but formhouse knows what stands in its way. `checkWay` takes where it was at which second, and
+what was open or away meanwhile: plain data, so a page can send it to where the agent is told.
+
+```js
+import assert from 'node:assert/strict'
+import { checkWay } from 'formhouse'
+import { remarkText } from 'formhouse/agent'
+import { exampleHouse } from 'formhouse/example'
+
+const house = exampleHouse()
+// From the garden into the room in six seconds, looking north: `at` is [east, north, height above the ground].
+const samples = Array.from({ length: 121 }, (_, i) => ({ time: i / 20, at: [2, -4 + i / 20, 1.6], yaw: 0, pitch: 0 }))
+const [found] = checkWay(house, samples)
+assert.deepEqual([found.kind, found.id], ['door', 'front-door'])
+assert.match(remarkText(house, found, []), /goes through the door front-door, which is shut then/)
+
+// It opens before the camera gets there; a roof that was lifted off would be in `away: [{ id: 'roof', from: 1, until: 4 }]`.
+const doors = [
+  { id: 'front-door', time: 1, open: 0 },
+  { id: 'front-door', time: 2.5, open: 1 },
+]
+assert.deepEqual(checkWay(house, samples, { doors }), [])
+```
+
+A sample every 0.05 seconds is best, and more than 0.1 makes jerks of what is none. `cut: true` on a sample says that a new shot
+begins with it. Of a camera in three.js, with the house where it was built, `at` is `[x, -z, y]` of its position, and with
+`d = camera.getWorldDirection(new Vector3())` its `yaw` is `Math.atan2(d.x, -d.z)` and its `pitch` `Math.atan2(d.y, Math.hypot(d.x, d.z))`.
+The remarks are those of `checkFilm` that need no film, and `door`: a door less than a quarter open.
+
 `leafOf` finds hinged doors, a glass door with one pane among them; those that slide and garage doors are built as the house has them.
 `frontOf(rotation)` and `middleIn(outline)` are what `standFor` goes by. `formhouse/package.json` can be imported for its version.
 

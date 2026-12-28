@@ -288,3 +288,4 @@ export {
 // Films of the house
 export { CURVES, type Film, fits, keyTimes, type Rehearsal, rehearse } from './house/film.js'
 export { checkFilm, inTheWay, type Remark } from './house/film-check.js'
+export { type CameraSample, checkWay, type Meanwhile } from './house/way-check.js'

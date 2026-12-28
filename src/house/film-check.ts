@@ -1,6 +1,20 @@
-/** What is wrong with a film: where the camera goes through walls, is too fast, or doesn't see what it should show. */
+/**
+ * What is wrong with a film: where the camera goes through walls, is too fast, or doesn't see what it should show. What
+ * needs only the camera's way is found by `followCamera`, for the way of any other camera too (`way-check.ts`).
+ */
 import { CATALOG, objectSize } from './catalog.js'
-import { type Aim, clamp, doorBehind, type Extent, extentOf, type Eye, minus, type Rehearsal, SCENE } from './film.js'
+import {
+  type Aim,
+  clamp,
+  doorBehind,
+  type Extent,
+  extentOf,
+  type Eye,
+  minus,
+  type Rehearsal,
+  roomAround,
+  SCENE,
+} from './film.js'
 import { find } from './find.js'
 import { type Block, blocks, placed, restingPose, shapeOf } from './motion.js'
 import { stairOpenings } from './place.js'
@@ -14,6 +28,7 @@ export interface Remark {
   kind:
     | 'wall'
     | 'window'
+    | 'door'
     | 'ceiling'
     | 'roof'
     | 'ground'
@@ -28,10 +43,10 @@ export interface Remark {
   /** Seconds of the film. */
   from: number
   to: number
-  /** What is gone through, hides something or is hidden; for changes nobody sees, and for a sun
+  /** What is gone through (door: one that is shut then), hides something or is hidden; for changes nobody sees, and for a sun
    * that never gets to the time of the house (light), the number of the entry. */
   id: string
-  /** fast: metres, turn: degrees per second; light: the month. */
+  /** fast: metres, turn: degrees per second; door: how far it is open, from 0 to 1; light: the month. */
   amount: number
   /** What would be calm there. */
   calm: number
@@ -43,7 +58,7 @@ export interface Remark {
 /** What is paler than this is no longer in the way. */
 export const FAINT = 0.35
 
-const IN_THE_WAY: Remark['kind'][] = ['wall', 'window', 'ceiling', 'roof', 'ground', 'thing', 'hidden']
+const IN_THE_WAY: Remark['kind'][] = ['wall', 'window', 'door', 'ceiling', 'roof', 'ground', 'thing', 'hidden']
 
 /** Whether a remark is about something in the way, not about taste: the camera goes through it, or it hides what is shown. */
 export const inTheWay = ({ kind }: Pick<Remark, 'kind'>): boolean => IN_THE_WAY.includes(kind)
@@ -55,6 +70,8 @@ const PACE_PER_METRE = 0.8
 const ACROSS = 1.6
 /** Between two looks at the film. */
 const TICK = 0.05
+/** A door that is less open than this is shut: the ones between rooms, which stand ajar, let a camera through. */
+const SHUT = 0.25
 /** Nearer than this one sees into a wall. */
 const NEAR = 0.1
 /** Hidden for less than this nobody minds. */
@@ -65,19 +82,33 @@ const ASPECT = 16 / 9
 const dot = (a: P3, b: P3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 const between = (a: P3, b: P3, k: number): P3 => [0, 1, 2].map((i) => a[i]! + (b[i]! - a[i]!) * k) as P3
 
-/** What can be in the way of a camera or a look, at any second. */
-function solids(rehearsal: Rehearsal) {
-  const { house } = rehearsal
-  const elevations = house.floors.map((floor) => floorElevation(house, floor.id))
+/** What is out of the way, and how far doors are open, at any second: as a film has it, or a host with a stage of its own. */
+export interface Moments {
   /** Faded out, away from its place, or shrunk. */
-  const gone = (id: string, time: number) => {
-    if (!rehearsal.changing.has(id)) return false
-    return (
-      rehearsal.number(id, 'opacity', time, 1) < FAINT ||
-      rehearsal.number(id, 'scale', time, 1) < 0.5 ||
-      Math.hypot(...rehearsal.shifted(id, time)) > 0.3
-    )
-  }
+  gone(id: string, time: number): boolean
+  /** On a way of its own, not where the house has it. */
+  carried(id: string, time: number): boolean
+  /** Whether this door moves at some time: what hangs on it goes with it. */
+  opens(door: string): boolean
+  /** From 0 to 1; undefined: nobody has to be told when it is shut. */
+  open(wall: Wall, opening: Opening, time: number): number | undefined
+}
+
+/** In a film doors open for the camera, unless its author wants them shut. */
+const inFilm = ({ changing, number, shifted, onWay }: Rehearsal): Moments => ({
+  gone: (id, time) =>
+    changing.has(id) &&
+    (number(id, 'opacity', time, 1) < FAINT ||
+      number(id, 'scale', time, 1) < 0.5 ||
+      Math.hypot(...shifted(id, time)) > 0.3),
+  carried: (id, time) => onWay(id, time) !== undefined,
+  opens: (door) => Boolean(changing.get(door)?.has('open')),
+  open: () => undefined,
+})
+
+/** What can be in the way of a camera or a look, at any second. */
+function solids(house: House, { gone, carried, opens }: Moments) {
+  const elevations = house.floors.map((floor) => floorElevation(house, floor.id))
   const over = ([x, y]: P2) =>
     house.roofs.filter((roof) => {
       const [w, s, e, n] = roofFootprint(roof)
@@ -171,7 +202,7 @@ function solids(rehearsal: Rehearsal) {
     const [size, entry] = [objectSize(object), CATALOG[object.type]]
     if (entry?.flat || isStairs(object.type) || Math.min(...size) < 0.04) return []
     const door = doorBehind(house, object)
-    if (door && (rehearsal.changing.get(door)?.has('open') || find(house, door, 'opening')?.item.open)) return []
+    if (door && (opens(door) || find(house, door, 'opening')?.item.open)) return []
     const pose = restingPose(house, object)
     const held = placed(size, pose)
     // One flies through no crown, though one could carry a sofa beneath it.
@@ -198,12 +229,12 @@ function solids(rehearsal: Rehearsal) {
       if (!near && !big) return false
       const k = length ? clamp(dot(minus(middle, a), way) / length ** 2) : 0
       if (Math.hypot(...minus(between(a, b, k), middle)) > radius + near) return false
-      if (except(id) || gone(id, time) || rehearsal.onWay(id, time)) return false
+      if (except(id) || gone(id, time) || carried(id, time)) return false
       // A pole hides nothing.
       return parts.some((part) => (near || part.half.filter((h) => h < 0.08).length < 2) && crosses(part, a, b, near))
     })?.id
   }
-  return { wallsHit, slabHit, roofHit, thingHit, gone }
+  return { wallsHit, slabHit, roofHit, thingHit }
 }
 
 /** A bent tube piece by piece: the box around all of it is mostly air. */
@@ -229,7 +260,7 @@ function crosses({ middle, axes, half }: Block, a: P3, b: P3, near: number): boo
 
 /** The doors the camera goes through, and when. */
 export function doorsOnTheWay(rehearsal: Rehearsal): { id: string; time: number }[] {
-  const { wallsHit } = solids(rehearsal)
+  const { wallsHit } = solids(rehearsal.house, inFilm(rehearsal))
   const found: { id: string; time: number }[] = []
   for (const [index, shot] of rehearsal.shots.entries()) {
     let last = rehearsal.eyeAt(index, shot.from).at
@@ -254,23 +285,92 @@ export function inPicture({ at, yaw, pitch, fov }: Eye, point: P3): P2 | undefin
   return [dot(way, [cy, -sy, 0]) / (tall * ASPECT), dot(way, [-sy * sp, -cy * sp, cp]) / tall]
 }
 
+/** Where a camera is and where it looks, as `Eye` has it. */
+export type View = Omit<Eye, 'roll'>
+
 const apart = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)))
-const turned = (a: Eye, b: Eye) =>
+const turned = (a: View, b: View) =>
   (Math.hypot(apart(a.yaw, b.yaw) * Math.cos((a.pitch + b.pitch) / 2), a.pitch - b.pitch) * 180) / Math.PI
 
-export function checkFilm(rehearsal: Rehearsal): Remark[] {
-  const { house, shots } = rehearsal
-  const { wallsHit, slabHit, roofHit, thingHit, gone } = solids(rehearsal)
+/** Into how many steps of the same length a shot is cut for a look at it. */
+export const ticksIn = (seconds: number): number => Math.max(1, Math.round(seconds / TICK))
+
+/** Goes along with a camera, shot by shot, and collects in `found` what it goes through and where it is too fast or jerks. */
+export function followCamera(house: House, moments: Moments) {
+  const solid = solids(house, moments)
+  const { wallsHit, slabHit, roofHit, thingHit } = solid
   const [w, s, e, n] = houseBounds(house)
   const deepest = Math.min(0, ...house.floors.map((floor) => floorElevation(house, floor.id)))
+  const top = extentOf(house, 'house')?.size[2] ?? 0
   const found: Remark[] = []
   /** The same thing a moment later is the same remark. */
   const tell = (one: Omit<Remark, 'from' | 'to'>, time: number, pause = 0.4) => {
     const old = found.findLast((f) => f.kind === one.kind && f.shot === one.shot && f.id === one.id)
     if (!old || time - old.to > pause) return void found.push({ ...one, from: time, to: time })
     old.to = time
-    if (one.amount > old.amount) Object.assign(old, one)
+    // The worst of it: the highest speed, the door while it is least open.
+    if (one.kind === 'door' ? one.amount < old.amount : one.amount > old.amount) Object.assign(old, one)
   }
+
+  /** `eyes`: `ticksIn(seconds)` steps from the beginning of the shot to its end, both with a look of their own. */
+  function follow(index: number, from: number, seconds: number, eyes: View[]): void {
+    const count = eyes.length - 1
+    const tick = seconds / count
+    for (const [i, eye] of eyes.entries()) {
+      const time = from + i * tick
+      const last = eyes[i - 1] ?? eye
+      const remark = { shot: index, amount: 0, calm: 0, at: eye.at }
+      for (const { wall, opening } of wallsHit(last.at, eye.at, time, NEAR)) {
+        if (!opening) tell({ ...remark, kind: 'wall', id: wall.id }, time)
+        else if (opening.type === 'passage' || moments.gone(opening.id, time)) continue
+        else if (!DOORS.includes(opening.type)) tell({ ...remark, kind: 'window', id: opening.id }, time)
+        else {
+          const open = moments.open(wall, opening, time)
+          if (open !== undefined && open < SHUT) tell({ ...remark, kind: 'door', id: opening.id, amount: open }, time)
+        }
+      }
+      const room = slabHit(last.at, eye.at, time)
+      if (room) tell({ ...remark, kind: 'ceiling', id: room }, time)
+      const roof = i ? roofHit(last.at, eye.at, time) : undefined
+      if (roof) tell({ ...remark, kind: 'roof', id: roof.id }, time)
+      if (eye.at[2] < 0.1 && (eye.at[2] < deepest || !roomAround(house, eye.at)))
+        tell({ ...remark, kind: 'ground', id: '' }, time)
+      const thing = thingHit(last.at, eye.at, time, 0.06)
+      if (thing) tell({ ...remark, kind: 'thing', id: thing }, time)
+
+      // Over a few pictures, so that no rounding counts.
+      const [before, after] = [eyes[Math.max(0, i - 2)]!, eyes[Math.min(count, i + 2)]!]
+      const span = tick * (Math.min(count, i + 2) - Math.max(0, i - 2))
+      const away = Math.hypot(
+        Math.max(w - eye.at[0], 0, eye.at[0] - e),
+        Math.max(s - eye.at[1], 0, eye.at[1] - n),
+        Math.max(0, eye.at[2] - top),
+      )
+      const pace = roomAround(house, eye.at) ? PACE : PACE_BESIDE + PACE_PER_METRE * away
+      const speed = Math.hypot(...minus(after.at, before.at)) / span
+      if (speed > pace * 1.08) tell({ ...remark, kind: 'fast', id: '', amount: speed, calm: pace }, time, 1)
+      const wide = (Math.atan(Math.tan((eye.fov * Math.PI) / 360) * ASPECT) * 360) / Math.PI
+      const turning = turned(before, after) / span
+      if (turning > (wide / ACROSS) * 1.08)
+        tell({ ...remark, kind: 'turn', id: '', amount: turning, calm: wide / ACROSS }, time, 1)
+      // A stop, a start or a corner from one picture to the next.
+      if (i >= 2 && i <= count - 2) {
+        const [a, b] = [minus(eye.at, before.at), minus(after.at, eye.at)]
+        const jump = Math.hypot(...minus(b, a)) / (2 * tick)
+        const twist = Math.abs(turned(eye, after) - turned(before, eye)) / (2 * tick)
+        if (jump > Math.max(0.7, pace * 0.3)) tell({ ...remark, kind: 'jerk', id: '', amount: jump, calm: 0 }, time)
+        else if (twist > wide / ACROSS / 2) tell({ ...remark, kind: 'jerk', id: 'turn', amount: twist, calm: 0 }, time)
+      }
+    }
+  }
+  return { ...solid, found, tell, follow }
+}
+
+export function checkFilm(rehearsal: Rehearsal): Remark[] {
+  const { house, shots } = rehearsal
+  const moments = inFilm(rehearsal)
+  const { gone } = moments
+  const { wallsHit, slabHit, roofHit, thingHit, found, tell, follow } = followCamera(house, moments)
   const extents = new Map<string, Extent | undefined>()
   const extent = (id: string) => {
     if (!extents.has(id)) extents.set(id, extentOf(house, id))
@@ -331,53 +431,11 @@ export function checkFilm(rehearsal: Rehearsal): Remark[] {
   }
 
   for (const [index, shot] of shots.entries()) {
-    const count = Math.max(1, Math.round(shot.seconds / TICK))
+    const count = ticksIn(shot.seconds)
     const eyes = Array.from({ length: count + 1 }, (_, i) =>
       rehearsal.eyeAt(index, shot.from + (i / count) * shot.seconds),
     )
-    const tick = shot.seconds / count
-    for (const [i, eye] of eyes.entries()) {
-      const time = shot.from + i * tick
-      const last = eyes[i - 1] ?? eye
-      const remark = { shot: index, amount: 0, calm: 0, at: eye.at }
-      for (const { wall, opening } of wallsHit(last.at, eye.at, time, NEAR)) {
-        if (!opening) tell({ ...remark, kind: 'wall', id: wall.id }, time)
-        else if (!DOORS.includes(opening.type) && !gone(opening.id, time))
-          tell({ ...remark, kind: 'window', id: opening.id }, time)
-      }
-      const room = slabHit(last.at, eye.at, time)
-      if (room) tell({ ...remark, kind: 'ceiling', id: room }, time)
-      const roof = i ? roofHit(last.at, eye.at, time) : undefined
-      if (roof) tell({ ...remark, kind: 'roof', id: roof.id }, time)
-      if (eye.at[2] < 0.1 && (eye.at[2] < deepest || !rehearsal.roomAround(eye.at)))
-        tell({ ...remark, kind: 'ground', id: '' }, time)
-      const thing = thingHit(last.at, eye.at, time, 0.06)
-      if (thing) tell({ ...remark, kind: 'thing', id: thing }, time)
-
-      // Over a few pictures, so that no rounding counts.
-      const [before, after] = [eyes[Math.max(0, i - 2)]!, eyes[Math.min(count, i + 2)]!]
-      const span = tick * (Math.min(count, i + 2) - Math.max(0, i - 2))
-      const away = Math.hypot(
-        Math.max(w - eye.at[0], 0, eye.at[0] - e),
-        Math.max(s - eye.at[1], 0, eye.at[1] - n),
-        Math.max(0, eye.at[2] - (extent('house')?.size[2] ?? 0)),
-      )
-      const pace = rehearsal.roomAround(eye.at) ? PACE : PACE_BESIDE + PACE_PER_METRE * away
-      const speed = Math.hypot(...minus(after.at, before.at)) / span
-      if (speed > pace * 1.08) tell({ ...remark, kind: 'fast', id: '', amount: speed, calm: pace }, time, 1)
-      const wide = (Math.atan(Math.tan((eye.fov * Math.PI) / 360) * ASPECT) * 360) / Math.PI
-      const turning = turned(before, after) / span
-      if (turning > (wide / ACROSS) * 1.08)
-        tell({ ...remark, kind: 'turn', id: '', amount: turning, calm: wide / ACROSS }, time, 1)
-      // A stop, a start or a corner from one picture to the next.
-      if (i >= 2 && i <= count - 2) {
-        const [a, b] = [minus(eye.at, before.at), minus(after.at, eye.at)]
-        const jump = Math.hypot(...minus(b, a)) / (2 * tick)
-        const twist = Math.abs(turned(eye, after) - turned(before, eye)) / (2 * tick)
-        if (jump > Math.max(0.7, pace * 0.3)) tell({ ...remark, kind: 'jerk', id: '', amount: jump, calm: 0 }, time)
-        else if (twist > wide / ACROSS / 2) tell({ ...remark, kind: 'jerk', id: 'turn', amount: twist, calm: 0 }, time)
-      }
-    }
+    follow(index, shot.from, shot.seconds, eyes)
 
     // What the camera looks at.
     for (let time = shot.from; time <= shot.until; time += 0.2) {
@@ -411,7 +469,7 @@ export function checkFilm(rehearsal: Rehearsal): Remark[] {
           const spot = inPicture(eye, rehearsal.whereIs(id, at))
           known.seen ||= Boolean(spot && Math.max(...spot.map(Math.abs)) < 1.05 && !hiddenBy(eye.at, id, at))
           // A lamp is seen by its light, too.
-          const [here, there] = [eye.at, rehearsal.whereIs(id, at)].map(rehearsal.roomAround)
+          const [here, there] = [eye.at, rehearsal.whereIs(id, at)].map((point) => roomAround(house, point))
           known.seen ||= 'on' in step.values && here !== undefined && String(here.light) === String(there?.light)
         }
         time += step.seconds

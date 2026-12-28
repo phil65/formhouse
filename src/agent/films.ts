@@ -916,6 +916,8 @@ export function remarkText(house: House, remark: Remark, things: unknown[]): str
     }
     case 'window':
       return `${where}: goes through the closed window ${id}; fade it out before, or go through a door`
+    case 'door':
+      return `${where}: goes through the door ${id}, which is ${amount < 0.01 ? 'shut' : `only ${Math.round(amount * 100)} % open`} then; open it before the camera gets there`
     case 'ceiling':
       return `${where}: goes through the floor or ceiling of ${name}; take the stairs, cut, or fade it out before`
     case 'roof':

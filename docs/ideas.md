@@ -79,17 +79,16 @@ shots, animals and formfolk's characters) keeps its own camera when houses and s
 - **Where things are, by name**: the point and the box of a door, a room or a piece (`extentOf`), the height of the
   ground, where one sits and how high, the ways through a house or a place. A camera needs them to look at something,
   a figure to walk and to sit.
-- **The check for any camera's way**: today `checkFilm` takes what `rehearse(house, film)` made of a `Film`. Open: a
-  form that takes a way as samples (a time, where the eye is, where it looks), so that "through a wall", "through the
-  roof", "too fast" and "a jerk" can be told of a camera that code moves. The host tells its agent after a write, as
-  it does for a film file.
-- **The way drawn**: `CameraPath` takes a rehearsal too; the same opening, samples and remarks.
+- **The check for any camera's way**: `checkWay` takes a way as samples (a time, where the eye is, where it looks), with
+  what is open or away meanwhile, and tells what `checkFilm` tells of a film's way, and shut doors. The host tells its
+  agent after a write, as it does for a film file.
+- **The way drawn**: `CameraPath` takes a rehearsal only. Open: the same opening, samples and remarks.
 
 The price is two languages for cameras, the film's keys here and the stage's shots there; two hosts with two aims can
 carry that.
 
 **A stage shows a single house since 2026-12-28** (contexter, with `formhouse/three` in its page: the host fills the
-house, plain data crosses into the page, the page builds). So the check for a camera's way has a user now. What that
+house, plain data crosses into the page, the page builds). So the check for a camera's way has a user. What that
 first host missed is there since (`leafOf`, `standFor`, a library without reflections, houses of a scenery built
 `apart`: see the README). Still open:
 

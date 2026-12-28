@@ -219,6 +219,19 @@ export function extentOf(house: House, id: string): Extent | undefined {
   }
 }
 
+/** The room around a point: its floor, and its middle a little below the ceiling. */
+export function roomAround(house: House, [x, y, z]: P3): { floor: string; light: P3 } | undefined {
+  for (const floor of house.floors) {
+    const low = floorElevation(house, floor.id)
+    if (z < low - 0.05 || z > low + floor.height) continue
+    const room = roomAt(floor, [x, y])
+    if (!room || room.open) continue
+    const [w, s, e, n] = bounds(room.outline)
+    return { floor: floor.id, light: [(w + e) / 2, (s + n) / 2, low + floor.height - 0.8] }
+  }
+  return undefined
+}
+
 // ---------------------------------------------------------------- the camera's way
 
 interface Leg {
@@ -594,24 +607,12 @@ export function rehearse(house: House, film: Film) {
     }
   }
 
-  /** The room around a point: its floor, and its middle a little below the ceiling. */
-  function roomAround([x, y, z]: P3): { floor: string; light: P3 } | undefined {
-    for (const floor of house.floors) {
-      const low = floorElevation(house, floor.id)
-      if (z < low - 0.05 || z > low + floor.height) continue
-      const room = roomAt(floor, [x, y])
-      if (!room || room.open) continue
-      const [w, s, e, n] = bounds(room.outline)
-      return { floor: floor.id, light: [(w + e) / 2, (s + n) / 2, low + floor.height - 0.8] }
-    }
-    return undefined
-  }
   /** How much the camera is indoors around a second (0 to 1), on which floors, and where the light of the room is. */
   function indoorsAt(index: number, time: number): { inside: number; light: P3; floors: Map<string, number> } {
     const floors = new Map<string, number>()
     let [inside, light]: [number, P3] = [0, [0, 0, 0]]
     for (let i = -4; i <= 4; i++) {
-      const room = roomAround(eyeAt(index, time + (i / 4) * INDOORS).at)
+      const room = roomAround(house, eyeAt(index, time + (i / 4) * INDOORS).at)
       if (!room) continue
       inside += 1 / 9
       light = add(light, room.light)
@@ -661,7 +662,7 @@ export function rehearse(house: House, film: Film) {
     eyeAt,
     viewAt,
     indoorsAt,
-    roomAround,
+    roomAround: (point: P3) => roomAround(house, point),
     wordsAt,
     /** The sun, when it moves in this film. */
     sunAt: (time: number) =>

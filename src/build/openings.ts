@@ -2,6 +2,7 @@
 import * as THREE from 'three'
 import { area, bounds, roomAt, wallDirection, wallLength, wallPoint } from '../house/plan.js'
 import type { Opening, P2, Rect, Wall } from '../house/schema.js'
+import { INNER_TURN, usuallyOpen } from '../house/switch.js'
 import type { FloorContext } from './context.js'
 import { outerSide, PROBE, roomBeside, standsOnGround, topHeight, TRIM, wallTop } from './context.js'
 import type { Frame, V3 } from './geometry.js'
@@ -144,7 +145,7 @@ function hang(site: Site, at: V3, open: number, share: number): { b: Builder; fr
 
 /** The same for one that opens inwards, off the wall's outer face. `atStart`: its hinge is at its end nearer to the wall's start. */
 const hangInwards = (site: Site, at: V3, atStart: boolean, open: number) =>
-  hang(site, at, site.outer * (atStart ? -1 : 1) * open, wide(site.opening))
+  hang(site, at, site.outer * (atStart ? -1 : 1) * open, usuallyOpen(site.wall, site.opening))
 
 /** An inset that leaves the lower edge where it is (doors have no frame at the floor). */
 const doorInset = (outline: P2[], by: number) =>
@@ -177,7 +178,10 @@ function glazing(site: Site): void {
       door && panes === 1
         ? hangInwards(site, [rightwards === 1 ? x0 : x1, low, -back], rightwards === 1, 1.4)
         : door && opening.open && last
-          ? { ...site, frame: { ...frame, origin: place(frame, -pane * wide(opening), 0, -(back - front) - 0.02) } }
+          ? {
+              ...site,
+              frame: { ...frame, origin: place(frame, -pane * usuallyOpen(wall, opening), 0, -(back - front) - 0.02) },
+            }
           : site
     ring(b, sashFrame, sash, view, -front, -back + 0.012, paint)
     pane2d(b, sashFrame, view, -(front + back) / 2, b.noShadow(glass))
@@ -433,7 +437,7 @@ function innerDoor(site: Site): void {
   const swing = into * outer
   const along = hingeAtStart ? 1 : -1
   // It lies flush with the side of the wall it opens to.
-  const { b } = hang(site, [pivot, z0, swing === 1 ? 0 : -t], into * along * OPEN, usuallyOpen(wall, opening))
+  const { b } = hang(site, [pivot, z0, swing === 1 ? 0 : -t], into * along * INNER_TURN, usuallyOpen(wall, opening))
   // From the hinge: a leads to the handle, c to where it opens.
   const leaf: Frame = {
     ...frame,
@@ -461,21 +465,6 @@ function innerDoor(site: Site): void {
   }
   handle(b, leaf, width - 0.06, z0 + 1.03, 0, 1, -1, metal)
   handle(b, leaf, width - 0.06, z0 + 1.03, -0.04, -1, -1, metal)
-}
-
-/** An inner door that is wide open, in radians. */
-const OPEN = 1.5
-/** How far something is open, from 0 to 1: while a film opens it, also a part of it. */
-const wide = ({ open }: Opening): number => Number(open ?? 0)
-/** How far a door stands open in the house, from 0 to 1. */
-export const usuallyOpen = (wall: Wall, opening: Opening): number =>
-  opening.open === undefined && opening.type === 'door' && !wall.exterior ? ajar(opening.id) / OPEN : wide(opening)
-
-/** How far a door stands open (radians): always the same for the same door. */
-function ajar(id: string): number {
-  let hash = 7
-  for (const c of id) hash = (hash * 31 + c.codePointAt(0)!) % 997
-  return ((25 + (hash % 40)) * Math.PI) / 180
 }
 
 function doorCount({ floor }: FloorContext, roomId: string): number {

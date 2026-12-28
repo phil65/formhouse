@@ -4,6 +4,12 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- **The check for any camera's way**: `checkWay(house, samples, { doors, away })` tells of a camera that somebody else moves what `checkFilm` tells of a
+  film's: through a wall, a window, a ceiling, a roof, the ground or a thing, too fast, turning too quickly, a jerk. It takes the seconds, places and looks
+  of the camera, how far doors are open and what is lifted off or hidden, all as plain data. See "On a stage of your own" in the README.
+- **New kind of `Remark`: `door`**, the camera goes through a door that is shut, or less than a quarter open; it is one of those `inTheWay` says yes to.
+  Only `checkWay` tells it: in a film doors open for the camera.
+
 ## [0.16.0] - 2026-12-28
 
 - **Kinds of ground for a scenery**: `ground: { kind: beach }`, or `heath`, `desert`, `snow`, and `meadow` as before. A kind sets the ground

@@ -22,7 +22,7 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
 - `src/house/`: the format (`schema.ts`; `format.ts` is its text, written by `bun scripts/format.ts`), the fields and
   what may be in them (`shapes.ts`, also for `json-schema.ts`), its checks (`validate.ts`, all of them as data:
   `check.ts`), edits (`edit.ts`, `store.ts`), where things stand (`place.ts`, `snap.ts`), stairs, roofs, cables
-  (`lines.ts`), circuits (`power.ts`), ways (`motion.ts`), films (`film.ts`, `film-check.ts`), files a house names
+  (`lines.ts`), circuits (`power.ts`), ways (`motion.ts`), films (`film.ts`, `film-check.ts`; `way-check.ts` for cameras of others), files a house names
   (`files.ts`), plans to draw over (`underlay.ts`), a house in one file (`parcel.ts`), the plan as SVG.
 - `src/props/`: pieces in files of their own. `program.ts` runs one (the only file here that loads the sandbox), `fill.ts` all of a
   house with what stands on them (`onto.ts`), `edit.ts` changes a house that has some, `text.ts` makes a file from a piece. The types

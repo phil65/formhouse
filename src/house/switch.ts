@@ -2,7 +2,7 @@
 import type { Op } from './edit.js'
 import { find } from './find.js'
 import { wallPoint } from './plan.js'
-import type { House, HouseObject, Opening, P2 } from './schema.js'
+import type { House, HouseObject, Opening, P2, Wall } from './schema.js'
 
 /** Burn or shine by day too. */
 const ALWAYS = new Set(['fireplace', 'tiledstove', 'candles', 'christmastree', 'wreath', 'reindeer'])
@@ -27,6 +27,20 @@ export function switched(house: House, id: string): { kind: 'lamp' | 'door'; on:
   }
   return undefined
 }
+
+/** How far an inner door turns when it is wide open, in radians. */
+export const INNER_TURN = 1.5
+
+/** How far a door stands ajar (radians): always the same for the same door. */
+function ajar(id: string): number {
+  let hash = 7
+  for (const c of id) hash = (hash * 31 + c.codePointAt(0)!) % 997
+  return ((25 + (hash % 40)) * Math.PI) / 180
+}
+
+/** How far a door stands open in the house, from 0 to 1: those between rooms are ajar where it doesn't say. */
+export const usuallyOpen = (wall: Wall, { id, type, open }: Opening): number =>
+  open === undefined && type === 'door' && !wall.exterior ? ajar(id) / INNER_TURN : Number(open ?? false)
 
 /** Whether a point outside is in front of a door that stands open. */
 export function onOpenDoor(house: House, [x, y]: P2): boolean {
