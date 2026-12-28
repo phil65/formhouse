@@ -25,19 +25,22 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
   (`lines.ts`), circuits (`power.ts`), ways (`motion.ts`), films (`film.ts`, `film-check.ts`), files a house names
   (`files.ts`), plans to draw over (`underlay.ts`), a house in one file (`parcel.ts`), the plan as SVG.
 - `src/props/`: pieces in files of their own. `program.ts` runs one (the only file here that loads the sandbox), `fill.ts` all of a
-  house, `edit.ts` changes a house that has some, `text.ts` makes a file from a piece. What needs no program is in
-  `src/house/props.ts`: the type of a filled house, and what keeps its parts out of the saved one. The design: `docs/props.md`.
+  house with what stands on them (`onto.ts`), `edit.ts` changes a house that has some, `text.ts` makes a file from a piece. The types
+  for such a file are the entry `src/piece.ts`; `test/pieces/` has three. What needs no program is in
+  `src/house/props.ts`: the type of a filled house, and what keeps its parts out of the saved one. The design: `docs/props.md`; what
+  all files that make something have in common: `docs/programs.md`.
 - `src/agent/`: `prompt.ts` and `tools.ts` for the house, `plan.ts` the house in short for the prompt, a large one shorter still
   (`text.ts`: all of it),
   `guides.ts` the texts that hosts take by themselves and the guides that are read on demand,
   `design.ts` and `drawing.ts` for one piece or one pattern; `script.ts` is the `run` tool, `program.ts` runs what it is given,
   `moves.ts` and `films.ts` what `move()` and `film()` read.
 - `src/sandbox/`: code of somebody else. `code.ts` runs it in psychoscript, with its errors at the line of the text and no slow
-  regular expression (`regexes.ts`); `generator.ts` runs a file that makes data from an input and dice. Nothing here is about houses.
+  regular expression (`regexes.ts`); `generator.ts` runs a file that makes data from an input, dice and options, with helpers that
+  check what they are given; `options.ts` is what such a file may let one set, for styles and pieces alike. Nothing here is about houses.
 - `src/build/`: three.js objects, where they stand (`placing.ts`) and from where a camera sees them (`poses.ts`),
   `objects/` one file per group of furniture; `textures.ts` computes all surfaces.
 - `src/scenery/`: a village from a small file. `fields.ts` is the table of its fields, for the checks and the schema, `check.ts` says
-  what is wrong with one, `options.ts` what a style lets one set, `layout.ts` puts ways (`ways.ts`), plots
+  what is wrong with one, `layout.ts` puts ways (`ways.ts`), plots
   (`plots.ts`) and hills (`ground.ts`) together, `grow.ts` makes the place. A style (`style.ts`) is how much room its houses need
   and one function from a plot and a seed to a `House`: nothing else knows about `fachwerk/`, whose rules `rules.ts` runs. A style
   that is a program goes through `program.ts`, which is only loaded then; `fit.ts` says whether a house fits its plot. Those that
