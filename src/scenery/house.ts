@@ -1,0 +1,231 @@
+/** One house from a few lines that name a style: `{ from: 'timber', seed: 7 }`. The same as on a plot of a village, by itself. */
+import { closest } from '../house/find.js'
+import { overlaid, rolled } from '../house/look.js'
+import { type Fault, type Problem, problemsIn, unshared } from '../house/problem.js'
+import type { House, Rect } from '../house/schema.js'
+import { isRecord, SHAPES } from '../house/shapes.js'
+import { mixed } from '../house/validate.js'
+import { reader, type Text } from '../props/fill.js'
+import { heard, optionFaults, type Options, valuesOf } from '../sandbox/options.js'
+import { Turns } from '../steps.js'
+import { fieldFaults, settingFaults, styleIn, termsOf } from './check.js'
+import { HOUSE, PLOT, STYLES, WISHES } from './fields.js'
+import { cm } from './dice.js'
+import { type Standing, withChanges, withPieces } from './finish.js'
+import { ALL, type GrowOptions, madeBy, makerFrom, SceneryMemory, type Task } from './grow.js'
+import { ALONE, looksAt, seedAt } from './household.js'
+import { furnished } from './insides/grow.js'
+import { hasInside, withInside } from './insides/index.js'
+import { unmet } from './insides/wishes.js'
+import { Reasons, StyleError, type StyleProblem } from './reasons.js'
+import { type Plot, type StyledHouse, USUAL } from './schema.js'
+import type { StylePlot, StyleRoom } from './style.js'
+
+export interface HouseGrowth {
+  /** Always the same from the same lines and the same style: plain data, as if somebody had written it. Not there when the lines or the style have errors. */
+  house?: House
+  /**
+   * Everything that is wrong, with its place in the lines: what the style and its programs did is at `from`. With a house
+   * these are remarks, such as a wish it has no place for; an error beside one says why it is a plain house.
+   */
+  problems: Problem[]
+  /** It stands in for one of the style that can't be shown. */
+  plain?: true
+}
+
+/** Whether a house file names a style instead of having floors and walls, right or wrong. */
+export const isStyledHouse = (value: unknown): value is StyledHouse =>
+  isRecord(value) && value.from !== undefined && value.floors === undefined
+
+/** Everything that can be said without knowing the style. */
+function shapeFaults(value: unknown, styles: readonly string[]): Fault[] {
+  if (!isRecord(value))
+    return [{ message: 'a house from a style has fields: from, seed, options, and more', item: value }]
+  const both = Object.keys(SHAPES.house).find((key) => value[key] !== undefined && !Object.hasOwn(HOUSE.fields, key))
+  if (both) return [{ message: mixed(both), item: value, key: both }]
+  const { options, plot, wishes, from } = value
+  const must = styleIn(styles)
+  const [like] = typeof from === 'string' ? closest(from, [...styles], 1) : []
+  const faults = fieldFaults('', value, {
+    ...HOUSE,
+    fields: { ...HOUSE.fields, from: { ...HOUSE.fields.from!, must } },
+  })
+  return [
+    ...faults.map((one) =>
+      one.key === 'from' && like ? { ...one, message: `${one.message}; did you mean "${like}"?` } : one,
+    ),
+    ...(isRecord(options) ? settingFaults(options, value) : []),
+    ...(isRecord(plot) ? fieldFaults('plot', plot, PLOT) : []),
+    ...(isRecord(wishes) ? fieldFaults('wishes', wishes, WISHES) : []),
+  ]
+}
+
+const settingsFaults = ({ from, options: set = {} }: StyledHouse, options: Options): Fault[] =>
+  optionFaults(options, set).map(({ key, message }) => ({
+    message: `options: the style "${from}" ${message}`,
+    item: set,
+    key,
+  }))
+
+const idleFaults = (file: StyledHouse): Fault[] =>
+  file.inside === false && file.wishes
+    ? [
+        {
+          message: 'wishes are for the rooms inside, and inside is false: leave out one of them',
+          item: file,
+          key: 'wishes',
+        },
+      ]
+    : []
+
+/**
+ * What is wrong with a house that names a style: its errors, or the warnings of one without any, as `checkScenery` has them.
+ * `styles`: the names of those the host has besides ours, whose options only `growHouse` hears of.
+ */
+export function checkStyledHouse(given: unknown, { styles = [] }: { styles?: readonly string[] } = {}): Problem[] {
+  const value = unshared(given)
+  const faults = shapeFaults(value, [...STYLES, ...styles])
+  if (faults.length) return problemsIn(value, faults, 'error')
+  const file = value as StyledHouse
+  const terms = termsOf(file.from)
+  const wrong = terms ? settingsFaults(file, terms.options) : []
+  return wrong.length ? problemsIn(file, wrong, 'error') : problemsIn(file, idleFaults(file), 'warning')
+}
+
+/** What a house hears that stands by itself: a street before it, and nothing else near. */
+function factsOf({ plot = {} }: StyledHouse, room: StyleRoom): StylePlot {
+  const { wide = room.wide[1], deep = room.deep } = plot
+  return {
+    id: ALONE,
+    at: 'way',
+    number: 1,
+    wide,
+    deep,
+    edges: { front: 'street', right: 'open', back: 'open', left: 'open' },
+    free: { left: 20, right: 20, back: 20 },
+    slope: { front: 0, right: 0, back: 0, left: 0 },
+  }
+}
+
+/** What is wrong with a style or with what it made, at the name of it. */
+function styleFaults(file: StyledHouse, problems: readonly StyleProblem[], why: string) {
+  const at = (line: number | undefined) => `the style "${file.from}"${line === undefined ? '' : `, line ${line}`}`
+  return problems.map(({ severity, message, line }) => ({
+    severity,
+    fault: {
+      message:
+        severity === 'error'
+          ? `${at(line)}${why}: ${message}`
+          : `${line === undefined ? '' : `${at(line)}: `}${message}`,
+      item: file,
+      key: 'from',
+    } satisfies Fault,
+  }))
+}
+
+/**
+ * A whole house from the few lines that name a style, with rooms, stairs, doors and furniture unless `inside` is false.
+ * `styleOf` gives the text of a style file, `read` that of looks, pieces and rooms, as for `growScenery`. What comes of it is a
+ * house like any other: written in the place of the lines it stays as it is. It rejects only when `signal` stops it or `styleOf` fails.
+ */
+export async function growHouse(given: unknown, options: GrowOptions = {}): Promise<HouseGrowth> {
+  const value = unshared(given)
+  const name = isRecord(value) && typeof value.from === 'string' ? value.from : ''
+  const isOurs = STYLES.includes(name)
+  const isMixed = !isStyledHouse(value)
+  const own = name && !isOurs && !isMixed ? await options.styleOf?.(name) : undefined
+  const wrong = shapeFaults(value, own === undefined ? STYLES : [...STYLES, name])
+  if (wrong.length) return { problems: problemsIn(value, wrong, 'error') }
+  const file = value as StyledHouse
+  const { memory = new SceneryMemory(), signal, timeout = ALL } = options
+  const round = memory.round()
+  let isDone = false
+  try {
+    const since = performance.now()
+    const turns = new Turns(signal)
+    const maker = (await makerFrom(name, own, options, round))!
+    const unfit = settingsFaults(file, maker.options)
+    if (unfit.length) return { problems: problemsIn(file, unfit, 'error') }
+
+    const found: Fault[] = idleFaults(file)
+    const reasons = new Reasons()
+    const textOf = reader({}, options.read)
+    const looks = await looksAt(file, textOf, '', found)
+    const seed = seedAt(file.seed ?? USUAL.seed, ALONE, undefined)
+    const set = valuesOf(maker.options, {
+      ...heard(maker.options, rolled(overlaid(looks), seed).values),
+      ...file.options,
+    })
+    const facts = factsOf(file, maker.room)
+    const plot: Plot = { id: ALONE, at: [0, 0], rotation: 0, half: [facts.wide / 2, facts.deep / 2], height: 0 }
+    // On a plot of a village these lines would be a change to it.
+    const task: Task = { plot, facts, seed, change: file, looks, maker, set }
+    const [made] = await madeBy([task], { ...options, since, turns, count: memory.count, reasons })
+    const changed = await withChanges(named(made!), { found, reasons, textOf, turns })
+    const pieces = await withPieces([changed], found, reasons, {
+      timeout: Math.max(0, since + timeout - performance.now()),
+      signal,
+      ...(memory.pieces && { before: { of: memory.pieces } }),
+      textOf,
+    })
+    const outer = onPlot(pieces.all[0]!)
+    const house =
+      file.inside === false ? outer.house : await inside(outer, file, { found, reasons, textOf, turns, options })
+    memory.pieces = pieces.of
+    isDone = true
+    const { wide, deep } = maker.room
+    const usual = file.plot ? ` (its plots are ${wide[0]} to ${wide[1]} m wide and ${deep} m deep)` : ''
+    const said = styleFaults(file, reasons.list(), ` has no house here, a plain one stands in for it${usual}`)
+    const of = (kind: Problem['severity']) => said.flatMap(({ severity, fault }) => (severity === kind ? [fault] : []))
+    return {
+      house,
+      problems: [
+        ...problemsIn(file, of('error'), 'error'),
+        ...problemsIn(file, [...found, ...of('warning')], 'warning'),
+      ],
+      ...(outer.plain && { plain: true }),
+    }
+  } catch (error) {
+    if (!(error instanceof StyleError)) throw error
+    const said = styleFaults(file, error.problems, " can't be used")
+    return { problems: problemsIn(file, said.map(({ fault }) => fault), 'error') } // prettier-ignore
+  } finally {
+    if (isDone) round.done()
+    else round.stop()
+  }
+}
+
+/** A house that lies nowhere on its plot gets all of it as its garden, most of that at the back. */
+function onPlot<T extends Standing>(one: T): T {
+  if (one.inPlot) return one
+  const { scene } = one.house
+  const { wide, deep } = one.facts
+  const [w, s, e, n] = scene.plot
+  const from = (w + e - wide) / 2
+  const plot = [Math.min(w, from), s, Math.max(e, from + wide), Math.max(n, s + deep)].map(cm) as Rect
+  return { ...one, house: { ...one.house, scene: { ...scene, plot } } }
+}
+
+/** Many styles call a house by its plot, which says nothing here. */
+function named<T extends { house: House }>(one: T): T {
+  const { name } = one.house
+  return name.endsWith(` ${ALONE}`) ? { ...one, house: { ...one.house, name: name.slice(0, -ALONE.length - 1) } } : one
+}
+
+async function inside(
+  { house: outer, seed, looks }: Standing,
+  { wishes = {}, changes = {} }: StyledHouse,
+  {
+    found,
+    reasons,
+    textOf,
+    turns,
+    options: { timeout, signal },
+  }: { found: Fault[]; reasons: Reasons; textOf: (name: string) => Promise<Text>; turns: Turns; options: GrowOptions },
+): Promise<House> {
+  const whole = await turns.run(withInside(outer, seed, wishes))
+  for (const { key, message } of unmet(whole, wishes, hasInside(outer), 'a larger plot, '))
+    found.push({ message: `wishes: ${message}`, item: wishes, key })
+  const household = { id: ALONE, seed, looks: looks.filter((one) => typeof one !== 'string'), changes, found, reasons }
+  return furnished(whole, outer, household, { textOf, timeout, signal })
+}
