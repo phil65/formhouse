@@ -88,7 +88,7 @@ export default function wardrobe(_: Where, _dice: Dice, set: OptionsOf<typeof op
           part(\`panel \${i + 1}.\${j + 1}\`, {
             shape: 'box', size: [wide - 0.13, 0.018, high * (j ? 0.39 : 0.44)], at: [x, front - 0.022, from + share * high], round: 0.008, surface: wood,
           })),
-      era === 'rustic' &&
+      era === 'rustic' && i !== mirrored &&
         [0.1, 0.84].map((share, j) =>
           part(\`batten \${i + 1}.\${j + 1}\`, {
             shape: 'box', size: [wide - 0.04, 0.016, 0.07], at: [x, front - 0.022, from + share * high], round: 0.004, surface: wood,

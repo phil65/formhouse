@@ -123,7 +123,7 @@ export function fileFaults(house: House, files: Files): Fault[] {
     if (kind === 'look') return []
     const { problem } = kind === 'prop' ? textIn(files, name) : pictureIn(files, name)
     // Without a file of the host it is the piece that comes along.
-    if (!problem || (kind === 'prop' && isStandard(name))) return []
+    if (!problem || (kind === 'prop' && isStandard(name) && isNone(problem))) return []
     return uses.map(({ where, path: [, at, key] }) => ({
       message: `${where}: the file "${name}" ${kind === 'prop' ? withKind(name, problem) : problem}`,
       item: kind === 'prop' ? house.objects[Number(at)] : house.materials[at!],
@@ -154,11 +154,16 @@ export function wrongInLook(name: string, { text, problem }: ReturnType<typeof t
   )
 }
 
+/** Whether there is no file at all, or none that can be had, rather than one that is wrong. */
+export const isNone = (problem: string): boolean => problem === MISSING || problem.startsWith(UNREADABLE)
+const MISSING = 'is missing'
+const UNREADABLE = "can't be read: "
+
 /** What is in a file, whatever that is, or why there is nothing. */
 function contentOf(files: Files, name: string): { content: string | Uint8Array } | { problem: string } {
   const content = Object.hasOwn(files, name) ? files[name] : undefined
-  if (content === undefined || content === null) return { problem: 'is missing' }
-  return content instanceof Error ? { problem: `can't be read: ${content.message}` } : { content }
+  if (content === undefined || content === null) return { problem: MISSING }
+  return content instanceof Error ? { problem: `${UNREADABLE}${content.message}` } : { content }
 }
 
 /** Letters of a program, as many as a style may have. */

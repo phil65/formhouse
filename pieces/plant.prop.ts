@@ -16,20 +16,22 @@ export default function plant(_: Where, dice: Dice, set: OptionsOf<typeof option
   const wide = 0.16 + height * 0.16
   const high = 0.1 + height * 0.17
   const top = high * 0.86
-  const long = 0.1 + height * 0.26
+  const long = 0.06 + height * 0.3
+  // No stem goes through the pot.
+  const rim = high + 0.01
   const leaf = (i: number) => {
     const degrees = (i * 137.5 + dice.between(`turn ${i}`, -12, 12)) % 360
     const turn = (degrees * Math.PI) / 180
     // The first ones hang out low, the last ones stand up in the middle.
     const up = (i + 0.5) / leaves
-    const z = top + (height - top - long * 0.8) * (0.25 + 0.75 * up + dice.between(`up ${i}`, -0.06, 0.06))
+    const z = rim + (height - rim - long * 0.8) * (0.25 + 0.75 * up + dice.between(`up ${i}`, -0.06, 0.06))
     const out = wide * (0.8 - up * 0.65) + height * 0.04
     const [c, s] = [Math.cos(turn), Math.sin(turn)]
     const size = long * dice.between(`size ${i}`, 0.8, 1.1)
     const tilt = 58 - up * 44 + dice.between(`tilt ${i}`, -8, 8)
     return [
       part(`stem ${i + 1}`, {
-        shape: 'tube', path: [[c * wide * 0.1, s * wide * 0.1, top - 0.02], [c * out * 0.4, s * out * 0.4, top + (z - top) * 0.6], [c * out, s * out, z]],
+        shape: 'tube', path: [[c * wide * 0.1, s * wide * 0.1, top - 0.02], [c * out * 0.4, s * out * 0.4, Math.max(rim, top + (z - top) * 0.6)], [c * out, s * out, z]],
         thick: 0.005 + height * 0.006, top: 0.6, surface: green,
       }),
       part(`leaf ${i + 1}`, {

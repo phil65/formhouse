@@ -74,7 +74,7 @@ const LEGS: Record<string, PartFields> = {
     shape: 'turned', size: [0.09, 0.09, HIGH - 0.03],
     profile: [[0.4, 0], [0.7, 0.06], [0.45, 0.14], [0.85, 0.45], [0.9, 0.6], [0.5, 0.72], [0.8, 0.77], [1, 0.8], [1, 1]],
   },
-  rustic: { shape: 'box', size: [0.09, 0.09, HIGH - 0.03], round: 0.01 },
+  rustic: { shape: 'box', size: [0.09, 0.09, HIGH - 0.05], round: 0.01 },
 }
 
 export default function table(_: Where, _dice: Dice, set: OptionsOf<typeof options>) {
@@ -99,7 +99,7 @@ export default function table(_: Where, _dice: Dice, set: OptionsOf<typeof optio
             shape: 'box', size: [width, depth, thick], at: [0, 0, HIGH - thick], round: era === 'classic' ? 0.014 : 0.006, surface: top,
           }),
       set.runner &&
-        part('runner', { shape: 'box', size: [width * (isRound ? 0.9 : 0.86), 0.32, 0.004], at: [0, 0, HIGH], surface: \`fabric:\${set.soft}\` }),
+        part('runner', { shape: 'box', size: [isRound ? Math.sqrt(width ** 2 - 0.32 ** 2) - 0.04 : width * 0.86, 0.32, 0.004], at: [0, 0, HIGH], surface: \`fabric:\${set.soft}\` }),
     ],
   }
 }

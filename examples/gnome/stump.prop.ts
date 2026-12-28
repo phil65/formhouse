@@ -26,8 +26,8 @@ export default function stump(_: Where, dice: Dice, { width, height, laid }: Opt
       layer('bark', 1, 0, height - 0.02, 'bark'),
       layer('top', 0.93, height - 0.022, 0.022, 'wood:#d3ad78'),
       [0.72, 0.46, 0.2].map((share, i) => [
-        layer(`ring ${i + 1}`, share, height - 0.001, 0.002, 'wood:#a97c4a'),
-        layer(`inside ${i + 1}`, share - 0.03, height - 0.001, 0.003, 'wood:#d3ad78'),
+        layer(`ring ${i + 1}`, share, height - 0.001, 0.002 + i * 0.002, 'wood:#a97c4a'),
+        layer(`inside ${i + 1}`, share - 0.03, height - 0.001, 0.003 + i * 0.002, 'wood:#d3ad78'),
       ]),
       [20, 95, 160, 235, 310].map((degrees, i) => {
         const turn = ((degrees + dice.between(`root ${i}`, -15, 15)) * Math.PI) / 180
@@ -35,7 +35,7 @@ export default function stump(_: Where, dice: Dice, { width, height, laid }: Opt
         const thick = 0.075 * (0.5 + wide / 2)
         return part(`root ${i + 1}`, { shape: 'tube', path: [at(0.38, height * 0.45), at(0.5, 0.1), at(0.6, thick / 2)], thick, surface: 'bark' })
       }),
-      laid && put('vase', { from: 'vase', options: { height: 0.14, twigs: 5 }, at: [-wide * 0.15, wide * 0.1, height + 0.002] }),
+      laid && put('vase', { from: 'vase', options: { height: 0.14, twigs: 5 }, at: [-wide * 0.15, wide * 0.1, height + 0.004] }),
     ],
   }
 }

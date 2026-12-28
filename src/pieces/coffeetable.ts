@@ -75,7 +75,7 @@ export default function coffeetable(_: Where, dice: Dice, set: OptionsOf<typeof 
   const thick = era === 'rustic' ? 0.045 : 0.025
   const under = height - thick
   const leg = LEGS[era]!
-  const [x, y] = isRound ? [width * 0.27, width * 0.27] : [width / 2 - 0.06, depth / 2 - 0.06]
+  const [x, y] = isRound ? [width * 0.25, width * 0.25] : [width / 2 - 0.06, depth / 2 - 0.06]
   const isLarge = width >= 0.7
   return {
     name: 'Coffee table',
@@ -88,7 +88,7 @@ export default function coffeetable(_: Where, dice: Dice, set: OptionsOf<typeof 
         part('rim', { shape: 'box', size: [2 * x, 2 * y, 0.05], at: [0, 0, under - 0.05], surface: wood }),
       isRound && part('rim', { shape: 'cylinder', size: [width * 0.8, width * 0.8, 0.03], at: [0, 0, under - 0.03], surface: wood }),
       set.laid && isLarge &&
-        put('books', { from: 'books', at: [-width * 0.22, depth * 0.06, height], turn: dice.between('books', -25, 25) }),
+        put('books', { from: 'books', at: [-width * 0.2, depth * 0.06, height], turn: dice.between('books', -25, 25) }),
       set.laid &&
         put('vase', {
           from: 'vase', options: { height: 0.18 }, at: [isLarge ? width * 0.2 : 0, dice.between('vase', -0.05, 0.05), height],

@@ -13,6 +13,7 @@ import {
   type Option,
   type OptionValues,
   type P2,
+  propOptions,
   readFiles,
   STANDARD_PIECES,
   standardPiece,
@@ -103,6 +104,17 @@ describe('the standard pieces', () => {
     // What stands on one is a kind, too.
     expect(await parts('desk', { books: own })).toContain('books.mine')
     expect(await parts('desk', { books: new Error('no such file') })).toContain('books.cover 1')
+
+    // One of the host that is wrong is told, and one of a look is no piece.
+    const said = async (house: House, files: Files) => {
+      const { problems, of } = await fillProps(house, files)
+      const checked = checkHouse(house, { files, props: of })
+      return [problems, checked].map((all) => all[0]?.message)
+    }
+    const long = 'object "my-chair": the file "chair" is longer than 150,000 letters'
+    expect(await said(furnished(undefined, ['chair']), { chair: ' '.repeat(160_000) })).toEqual([long, long])
+    const missing = 'house: the file "chair" is missing'
+    expect(await said(furnished('chair', ['chair']), {})).toEqual([missing, missing])
   })
 
   test('frozen they are the same, with all that is on them', async () => {
@@ -112,6 +124,11 @@ describe('the standard pieces', () => {
     expect(problems).toEqual([])
     expect(whole.objects.map(({ parts }) => parts)).toEqual(full.objects.map(({ parts }) => parts))
     expect(Object.keys(whole.objects[0]!.recipe!.file!.files!)).toEqual(['books'])
+    // Nobody asks for one that another file stands for.
+    const asked: string[] = []
+    const read = (name: string) => (asked.push(name), name === 'own.prop.ts' ? 'export default 3' : null)
+    await freezeHouse(furnished({ kinds: { chair: 'own.prop.ts' } }, ['chair']), {}, { read })
+    expect(asked).toEqual(['own.prop.ts'])
   })
 })
 
@@ -128,7 +145,13 @@ test('a look with pieces of its own furnishes a house that only names kinds', as
   // The others are the standard ones in its colors.
   expect(JSON.stringify(full.objects.find(({ id }) => id === 'my-sofa')!.parts)).toContain('fabric:#5f7f4a')
   for (const name of own) {
-    const { problems: wrong } = await checkProp(read(name)!, { seed: 3 })
-    expect([name, wrong]).toEqual([name, []])
+    const options = (await propOptions(read(name)!)).schema!.properties
+    const large = Object.fromEntries(
+      Object.entries(options).flatMap(([key, one]) => ('maximum' in one ? [[key, one.maximum]] : [])),
+    )
+    for (let seed = 0; seed < 12; seed++) {
+      const { problems: wrong } = await checkProp(read(name)!, { seed, options: seed % 2 ? {} : large })
+      expect([name, seed, wrong]).toEqual([name, seed, []])
+    }
   }
 })

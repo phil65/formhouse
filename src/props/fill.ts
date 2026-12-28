@@ -4,7 +4,7 @@
  */
 import { partsSize } from '../house/catalog.js'
 import { changed, changedParts, gone } from '../house/changes.js'
-import { type FileContent, type Files, filesOf, lookFaults, textIn, wrongInLook } from '../house/files.js'
+import { type FileContent, type Files, filesOf, isNone, lookFaults, textIn, wrongInLook } from '../house/files.js'
 import {
   changesFault,
   type LookField,
@@ -141,20 +141,25 @@ const behind = (file: string, { line, message }: PropFault) =>
 /** With what somebody has changed about it, and as it was before that. */
 type ChangedPut = Placed & { by?: Change; was?: Placed }
 export type Text = ReturnType<typeof textIn>
-/** What is in the files, each read once. A kind the host has no file for is the standard piece. */
+/** What is in the files, each read once. */
 export function reader(files: Files, read: ReadProp | undefined): (name: string) => Promise<Text> {
   const texts = new Map<string, Promise<Text>>()
-  const readOne = async (name: string): Promise<Text> => {
-    const found = textIn(Object.hasOwn(files, name) || !read ? files : { [name]: await contentOf(read, name) }, name)
-    const standard = found.text === undefined && (await standardPiece(name))
-    return standard ? { text: standard.text } : found
-  }
+  const readOne = async (name: string) =>
+    textIn(Object.hasOwn(files, name) || !read ? files : { [name]: await contentOf(read, name) }, name)
   return (name) => {
     const text = texts.get(name) ?? readOne(name)
     texts.set(name, text)
     return text
   }
 }
+/** The program of a piece: a kind the host has no file for is the one that comes along. */
+const programIn =
+  (textOf: ReturnType<typeof reader>) =>
+  async (name: string): Promise<Text> => {
+    const found = await textOf(name)
+    const standard = found.problem !== undefined && isNone(found.problem) && (await standardPiece(name))
+    return standard ? { text: standard.text } : found
+  }
 
 /** Runs what these things name, each file once for the same options, and for each seed when it has dice. */
 export async function runProps(
@@ -171,6 +176,7 @@ export async function runProps(
 ): Promise<FindProp> {
   const end = performance.now() + timeout
   const old = before && known.get(before.of)
+  const programText = programIn(textOf)
   const made: Made = new Map()
   const programs = new Map<string, PropProgram | PropFault[]>()
   const asked = (thing: NamedProp): Asked => {
@@ -205,7 +211,9 @@ export async function runProps(
   const fileOf = (from: string, { kinds }: Rolled) => (Object.hasOwn(kinds, from) ? kinds[from]! : from)
   async function isSame({ texts, late }: Entry) {
     if (late) return false
-    for (const [name, text] of texts) if (contentIn(await textOf(name)) !== text) return false
+    // By name alone nobody knows whether it was one of a look.
+    for (const [name, text] of texts)
+      if (contentIn(await textOf(name)) !== text && contentIn(await programText(name)) !== text) return false
     return true
   }
   /** Where it stands on others, less may be on it than where it stands by itself. */
@@ -226,7 +234,7 @@ export async function runProps(
     const from = fileOf(one.from, look)
     // What was asked of a kind may be more than this file has.
     const [options, wishes] = from === one.from ? [one.options, one.wishes] : [{}, { ...one.wishes, ...one.options }]
-    const read = await textOf(from)
+    const read = await programText(from)
     const { text, problem } = read
     const hasLook = [look.values, look.kinds].some((some) => Object.keys(some).length)
     const entry = (prop: Partial<Prop>, more: Partial<Entry> = {}): Entry => ({
@@ -445,8 +453,10 @@ export async function freezeHouse(
   const textOf = reader(files, read)
   const of = await runProps(meant, files, { ...options, around, textOf })
   const texts = new Map<string, string>()
+  const programText = programIn(textOf)
   for (const object of meant)
-    for (const name of [object.from!, ...(of(object)?.puts ?? [])]) texts.set(name, (await textOf(name)).text ?? '')
+    for (const name of [of(object)?.file ?? object.from!, ...(of(object)?.puts ?? [])])
+      texts.set(name, (await programText(name)).text ?? '')
   const objects = house.objects.map((object) => {
     const { from, options: values = {}, seed = object.id, look: _, changes, ...own } = object
     const prop = meant.includes(object) ? of(object) : undefined

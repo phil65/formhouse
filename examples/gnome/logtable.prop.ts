@@ -29,9 +29,9 @@ export default function logtable(_: Where, dice: Dice, { width, depth }: Options
         [-1, 1].map((b) => {
           const id = `leg ${a < 0 ? 'left' : 'right'} ${b < 0 ? 'front' : 'back'}`
           const [x, y] = [a * (width / 2 - 0.22), b * (depth / 2 - 0.2)]
-          const bend = dice.between(id, -0.05, 0.05)
+          const bend = dice.between(id, -0.03, 0.03)
           return [
-            part(id, { shape: 'tube', path: [[x + a * 0.08, y + b * 0.06, 0.012], [x + bend, y - bend, 0.36], [x, y, HIGH - 0.05]], thick: 0.075, surface: 'bark' }),
+            part(id, { shape: 'tube', path: [[x + a * 0.08, y + b * 0.05, 0.015], [x + bend, y - bend, 0.36], [x, y, HIGH - 0.05]], thick: 0.075, surface: 'bark' }),
             part(`${id} twig`, {
               shape: 'tube', path: [[x + bend, y - bend, 0.4], [x - a * 0.08, y - b * 0.03, 0.55], [x - a * 0.18, y - b * 0.05, HIGH - 0.06]], thick: 0.035,
               surface: 'bark',
