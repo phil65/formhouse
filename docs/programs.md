@@ -17,7 +17,7 @@ export default function armchair(where: Where, dice: Dice, set: OptionsOf<typeof
 | --- | --- | --- | --- | --- |
 | Piece | `*.prop.ts` | how high the room is | parts, small things on it | **built**, [props](props.md) |
 | Room | `*.room.ts` | walls with their free stretch, doors, windows, what is there | things with a `place`, colors | **built**, [rooms](rooms.md) |
-| House | `*.style.ts` | the plot: size, slope, neighbours' sides | a `House` | **built**, [sceneries](scenery.md); rooms by name planned |
+| House | `*.style.ts` | the plot: size, slope, neighbours' sides | a `House` | **built**, [by itself](house.md) and in [sceneries](scenery.md) |
 | Scenery | a data file | nothing | plots that name a style | **built** |
 
 ## Rules
@@ -70,7 +70,7 @@ changes:
 ```
 
 - An id, and `none` or what is different: `seed`, `options`, `from`, `look`, a plain field, and `changes` for what is in it. `null` takes a field away.
-- `changes` may stand in a [scenery](scenery.md#changes-by-hand), by plots, and at a thing with `from` in a [house](props.md#changes-by-hand), by
+- `changes` may stand in a [scenery](scenery.md#changes-by-hand), by plots, in a [house from a style](house.md#changes-and-freezing), by its things, and at a thing with `from` in a [house](props.md#changes-by-hand), by
   parts, and at a [room](rooms.md#changing-something-by-hand) with `from`, by its things. Inside
   of these it goes on: the things of the house, their parts, the parts of what stands on them, six deep at most.
 - Everything is made as if there were no changes, and they are laid over it: without the chair nothing else moves. A change whose thing is gone
@@ -85,14 +85,14 @@ A seed is no promise over releases. For a finished film, or for a file that goes
 
 - `freezeHouse(house, files, { ids })`: pieces, all or some, become parts with a `recipe` that keeps their sliders. Of a room the things are written down first;
   `settleRooms(house, files)` does only that.
+- `growHouse(file)` gives the frozen house right away: written in the place of [the lines that name a style](house.md), it stays.
 - `freezeScenery(scenery, grown, ids)`: houses, all or some, stand in `changes` of their plots as they are.
 
 Built from it, everything is exactly the same as before. What is frozen no longer follows a look, a seed or its file.
 
 ## After that
 
-1. Rooms furnished in the houses of a style, with inner walls and stairs, and a camera going in.
-2. Pieces for a kitchen, a bath and a garden, and rooms from them; pictures, curtains, lamps at the ceiling.
-3. `scale` beside a scenery, a house or a piece: made and checked at normal size, scaled as a whole at the end.
-4. Helpers for styles: `wall(id, …)`, `opening(id, …)`, `object(id, …)`.
-5. The workshop edits such a file instead of adding steps, if a comparison shows that pieces get as good that way.
+1. Pieces for a kitchen, a bath and a garden, and rooms from them; pictures, curtains, lamps at the ceiling.
+2. `scale` beside a scenery, a house or a piece: made and checked at normal size, scaled as a whole at the end.
+3. Helpers for styles: `wall(id, …)`, `opening(id, …)`, `object(id, …)`.
+4. The workshop edits such a file instead of adding steps, if a comparison shows that pieces get as good that way.
