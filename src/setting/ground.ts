@@ -2,12 +2,12 @@
 import type { P2 } from '../house/schema.js'
 import { farFrom } from './box.js'
 import { bumps, mm, reach, smooth } from './dice.js'
-import type { Ground, Plot, Way } from './schema.js'
+import type { Layout } from './layout.js'
+import type { Ground } from './schema.js'
+import type { Square } from './square.js'
 
-/** Of the square's middle: as far as this the ground is level, and from there on it may rise. */
-export const SQUARE = 18
-/** Hills are as high as they get from here on. */
-const FULL = 85
+/** So many metres from where they begin hills are as high as they get. */
+const FULL = 67
 /** Points on a way are so far apart. */
 export const STEP = 4
 /** Metres a cell, about. */
@@ -18,14 +18,14 @@ const RUNOUT = 3.5
 
 export type Heights = (p: P2) => number
 
-/** The hills before anything is levelled: the highest point is `hills` above the square. */
-export function hillsOf(seed: number, size: number, hills: number): Heights {
+/** The hills before anything is levelled, from `level` metres on: the highest point is `hills` above the square. */
+export function hillsOf(seed: number, size: number, hills: number, { level }: Square): Heights {
   if (!hills) return () => 0
   const large = bumps(85, seed, 'hills')
   const small = bumps(37, seed, 'knolls')
   const shape = ([x, y]: P2) => {
     const r = reach(x, y)
-    const rise = smooth((r - SQUARE - 4) / (FULL - SQUARE))
+    const rise = smooth((r - level) / FULL)
     return rise * (0.55 * large(x, y) + 0.25 * small(x, y) + 0.2 * smooth(r / 160))
   }
   let top = 0
@@ -57,7 +57,7 @@ export function nearestOn(line: readonly P2[], [x, y]: P2): { far: number; at: P
 }
 
 /** The ground as it is in the end. Every plot is level, used or not, so that it never changes with the houses. */
-export function levelled(size: number, hills: Heights, ways: readonly Way[], plots: readonly Plot[]): Ground {
+export function levelled({ size, hills, square: { radius }, ways, plots }: Layout): Ground {
   const { count } = gridOf(size)
   const points = Array.from({ length: (count + 1) ** 2 }, (_, i) => pointOf(size, count, i))
   const levels = points.map(() => ({ sum: 0, total: 0, most: 0 }))
@@ -82,7 +82,7 @@ export function levelled(size: number, hills: Heights, ways: readonly Way[], plo
     at.total += weight
     at.most = Math.max(at.most, share)
   }
-  for (const i of around([0, 0], SQUARE + APRON + RUNOUT)) level(i, reach(...points[i]!) - SQUARE - APRON, 0)
+  for (const i of around([0, 0], radius + APRON + RUNOUT)) level(i, reach(...points[i]!) - radius - APRON, 0)
   for (const { line, wide } of ways) {
     const beside = wide / 2 + APRON / 2
     const near = new Set(line.flatMap((p) => around(p, beside + RUNOUT + STEP)))

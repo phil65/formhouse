@@ -2,7 +2,7 @@
 
 A **setting** is a village grown from some 5 to 15 lines, as a backdrop for pictures and films. Its 40 houses as data are 610 kB
 of JSON; the file names a style and a seed, says how many, and gets a place and the names of what is there. **A first version is
-built** (`src/setting`, `src/build/setting`): one style, a square, ways, hills, houses, trees. It is a trial. What is not built is
+built** (`src/setting`, `src/build/setting`): styles, a square, ways, hills, houses, trees. It is a trial. What is not built is
 under [Later](#later).
 
 The idea of an ordered list of rewrite rules is from [MarkovJunior](https://github.com/mxgmn/MarkovJunior). This is no
@@ -29,7 +29,7 @@ plots:
 | --- | --- | --- |
 | `version` | 0: a trial | 0 |
 | `seed` | a whole number; another one is another place | 1 |
-| `style` | `fachwerk` | needed |
+| `style` | `fachwerk`, one that comes along, or a program the host knows by this name: [below](#a-style-as-a-program) | needed |
 | `ground.size`, `.hills` | metres a side, 100 to 400; how far the highest point is above the square, 0 to 30 | 340, 0 |
 | `village.houses` | how many, 0 to 100 | needed |
 | `village.ways` | the names of 1 to 5 ways, up to 60 letters each; ids come from them: `Mühlgasse` is `muehlgasse` | three: `way-1` … |
@@ -50,7 +50,7 @@ out differently, and no old layout code is kept. Who needs a place to stay keeps
    about the plot, and a seed.
 4. Trees where nothing else is: an old one on the square, some behind the houses, the others in small woods.
 
-`growSetting` gives all of that as plain data (`Grown`: `ground`, `square`, `ways`, `plots`, the `next` one to get a house, `houses`, `trees`), `buildSetting`
+`growSetting` gives all of that as plain data (`grown`: `ground`, `square`, `ways`, `plots`, the `next` one to get a house, `houses`, `trees`), `buildSetting`
 makes three.js objects of it.
 
 - **A house stays in coordinates of its own.** Roofs are rectangles along the axes, so no house can be turned in its
@@ -59,16 +59,87 @@ makes three.js objects of it.
   is more than 1.5 m off the hill there is no plot: steep hills have room for fewer houses. Used or not, all plots are level, so
   the ground doesn't change with the houses.
 
-## A style
+## A style as a program
 
-What the layout and the picture know of a style is `src/setting/style.ts`: how much room its houses need, and one function
+The place stays a file; what its houses look like may be a program. `style` is then the name by which the host finds its text:
 
-```ts
-house(plot: PlotFacts, seed: string): House
+```yaml
+style: coast.style.ts
 ```
 
-with the plot's id, whether it is at the square or a way, its number, the room there is, and how far the next plot is on each side.
-No house knows another one, so none changes another. `buildSetting` knows no style either: it draws the `House`.
+```ts
+import type { House } from 'formhouse'
+import type { Dice, StylePlot } from 'formhouse/setting'
+
+export const room = { wide: [11, 16], deep: 18 }
+
+export default function house(plot: StylePlot, dice: Dice): House {
+  // one house for this plot
+}
+```
+
+It is called once for each plot that gets a house. Types may be in it, they are only left out.
+
+**`room`** says how large the plots are, in metres: `wide` from 6 to 24, `deep` from 6 to 30. Without it they are as above. Around the
+square each is as wide as the narrowest, or 10.6 m if the range has that in it, and the square is as large as ten of them need.
+Beside a way there is a gap of 1.8 m at least between two plots, and a front is 0.6 to 2.4 m from the edge of the way.
+
+**`plot`** is all a house hears. It never knows another house, so none changes another.
+
+| Field | |
+| --- | --- |
+| `id`, `at`, `number` | `mill-lane-l3`, `way`, 3; `square-1`, `square`, 1 |
+| `wide`, `deep` | the room there is |
+| `edges` | what lies `front`, `right`, `back` and `left`, seen from the street: `street`, `square`, `neighbour` (the next plot is less than 8 m away) or `open` |
+| `free` | metres to the next plot `left`, `right` and `back`, up to 20 |
+| `slope` | how much higher the hill is than the plot, 5 m beyond each side; less than 0 where it falls away. The plot is level |
+
+**A house lies in its plot**: x runs from 0 to `plot.wide`, y from 0 at the front to `plot.deep`. Front yards and set-back wings are
+up to the program. Walls, roofs with their overhang, zones and objects have to be inside; half a metre more is let through.
+
+**`dice`** has no stream of random numbers: every number belongs to a name. The same name on the same plot is always the same, so a
+new decision changes none of the others, and each needs a name of its own (`window-0-3`, not `window` in a loop).
+
+```ts
+dice.between('depth', 7, 11)
+dice.whole('storeys', 2, 4) // both included
+dice.pick('plaster', ['#f6f2ea', '#ebd0a2'])
+dice.chance('balcony', 0.3)
+```
+
+A `seed` in `plots` throws them all again for that plot.
+
+**It runs as foreign code**: in a sandbox without network, files, clock or `Math.random`, with nothing but the plot and the dice, and
+each plot anew. It has 15 s for a whole place (`timeout`), 3 s for one house and 300 kB for its data. Some 250 openings and parts a
+house are fine; more get slow to draw.
+
+**What is wrong with a house** makes it a plain one, and the place is there all the same: the program throws or doesn't end, the house
+has errors (`checkHouse`), or it is larger than its plot. The same reason on many plots is told once:
+
+```
+mill-lane-l3, church-way-r1, square-4 and 9 more got a plain house: line 41: TypeError: Cannot read properties of undefined (reading 'at').
+square-7 got a plain house: roof "wing" with its overhang reaches 0.9 m beyond the left of its plot: x is from 0 to plot.wide, …
+```
+
+What is wrong in a finished house has no line: nobody can say where in the program it comes from. How things stand in a house (a bush
+before the door) isn't looked at, for that takes longer than all the rest. A program that can't be read, throws before any house is
+made or takes too long is an error of the whole place.
+
+```ts
+const { grown, problems, style } = await growSetting(setting, { styleOf: (name) => textOf(name) })
+```
+
+`grown` is the place, `problems` is about the setting as from `checkSetting`, `style` about the program, for `styleLines` to put into
+words. `checkSetting(setting, { styles: ['coast.style.ts'] })` takes these names for known; how many houses there is room for only
+`growSetting` can say, for it depends on `room`.
+
+**Some come along as such a text**: `STYLES` has all names, `await styleText('coast')` the text of one, to show, copy and change.
+They are in `styles/`; `bun scripts/styles.ts` makes modules of them, which are only loaded when somebody asks for one.
+
+The part that isn't about houses is in `src/sandbox/`: `generatorOf(text, limits)` runs any file with `export default function
+(input, dice)` and constants beside it.
+
+## The style that is built in
 
 **`fachwerk`** has four bodies: a house with its gable to the street, a broad one with its eaves to the street, a barn, and one inn
 at the square. A body is walls in **bays**, some 1.5 m wide, each of which holds one thing. An ordered list of rules
@@ -138,12 +209,16 @@ A warning, since another seed moves plots: `plots "church-way-r15": no house get
 | A picture on the chip (Radeon 780M, 1920 x 1080): first, then | 0.6 to 0.7 s, 15 to 20 ms |
 | A picture on SwiftShader, 960 x 540: first, then | 4.5 s, 0.7 s |
 
+**A style with many parts costs more**: its houses mostly have wings, roofs and zones a shell can't show, so they are built whole. 40
+of them are 0.5 to 1.7 million triangles, and building them takes up to 6 times as long as with `fachwerk`. The program itself is the
+smaller part of the time.
+
 ## Later
 
 - **Houses made by hand** (`keep`): in a plot or at a point, with their front to the way.
 - **A river** with banks and one bridge.
 - **For films**: growing house by house, a place by its name for a camera, a way from one to another, lit panes, snow.
-- **Other styles**, from a host: as data in the vocabulary above, or as something else that makes a `House` of a plot.
+- **Programs for more than one house**: a castle, a quay, or how a place is laid out.
 - **A promise over years**, with a `version` that also stands for the layout. Not needed for now.
 - A street without a square, words for places (`beside: bridge`), surfaces that never repeat.
 

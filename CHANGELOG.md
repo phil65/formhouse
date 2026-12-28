@@ -4,6 +4,15 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- **A style can be a program**: `export default function house(plot, dice)` in TypeScript or JavaScript makes one `House` for each plot
+  of a setting. It runs in a sandbox, hears what lies on each side of its plot and how the hill goes on there, and says how large its
+  plots are. A house that fails, has errors or is larger than its plot becomes a plain one; `styleLines` says why, with the line.
+- `growSetting` is async now and gives `{ grown, problems, style }`; errors of a setting are in `problems` and no longer thrown.
+  `styleOf` finds the text of a style. `checkSetting` takes the names of styles the host has.
+- `STYLES` and `styleText`: styles that come along as a text, to read, copy and change.
+- `checkHouse` warns about a piece whose `size` presses its parts out of shape, and leaves out where things stand with
+  `placement: false`.
+- `buildSetting` takes about half as long for places with many parts, with the same picture.
 - The package is built by Bun (`bun build --dts`): one file per entry in `dist/` plus shared chunks, types per source file as
   before. Import only what `exports` names; the single files under `dist/house/` and the like are gone.
 

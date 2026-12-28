@@ -10,7 +10,8 @@ export interface Setting {
   version?: 0
   /** A whole number; another one is another place. Default 1. */
   seed?: number
-  style: 'fachwerk'
+  /** One of `STYLES`, or what the host knows a style file by. */
+  style: string
   ground?: {
     /** Metres a side; default 340. */
     size?: number
@@ -55,6 +56,8 @@ export interface GrownHouse extends Box {
   house: House
   /** That rectangle, in the house's own coordinates. */
   walls: Rect
+  /** It stands in for one of the style that can't be shown. */
+  plain?: true
 }
 
 export interface Way {

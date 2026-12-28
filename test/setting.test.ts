@@ -8,6 +8,7 @@ import {
   heightAt,
   houseOf,
   plotAt,
+  STYLES,
   type Setting,
 } from '../src/setting/index.js'
 import { corners, farFrom, meet } from '../src/setting/box.js'
@@ -15,7 +16,7 @@ import { chance } from '../src/setting/dice.js'
 import { FACHWERK } from '../src/setting/fachwerk/index.js'
 import { nearestOn } from '../src/setting/ground.js'
 import { layoutOf } from '../src/setting/layout.js'
-import { grow, type Rule, type Thing } from '../src/setting/rules.js'
+import { grow as growRules, type Rule, type Thing } from '../src/setting/rules.js'
 import type { Box } from '../src/setting/schema.js'
 
 const VILLAGE: Setting = {
@@ -25,7 +26,14 @@ const VILLAGE: Setting = {
   village: { houses: 40, ways: ['Mühlgasse', 'Kirchweg'] },
   trees: 120,
 }
-const village = growSetting(VILLAGE)
+/** What grows from a setting that is all right. */
+const grow = async (setting: Setting): Promise<Grown> => {
+  const { grown, problems, style } = await growSetting(setting)
+  if (!grown) throw new Error(problems.map(({ message }) => message).join('\n'))
+  expect(style).toEqual([])
+  return grown
+}
+const village = await grow(VILLAGE)
 const small = (more: Partial<Setting> = {}): Setting => ({
   style: 'fachwerk',
   ground: { size: 160 },
@@ -33,16 +41,17 @@ const small = (more: Partial<Setting> = {}): Setting => ({
   trees: 20,
   ...more,
 })
+const WHICH = `style must be ${STYLES.map((name) => `"${name}"`).join(' or ')}`
 const messages = (value: unknown) => checkSetting(value).map(({ message }) => message)
 const places = ({ houses }: Grown) => new Map(houses.map((house) => [house.id, JSON.stringify(house)]))
 
 describe('the same file', () => {
-  test('is the same place', () => {
-    expect(growSetting(structuredClone(VILLAGE))).toEqual(village)
+  test('is the same place', async () => {
+    expect(await grow(structuredClone(VILLAGE))).toEqual(village)
   })
 
-  test('with one more house has the others where they were, and the same ground', () => {
-    const more = growSetting({ ...VILLAGE, village: { ...VILLAGE.village, houses: 41 } })
+  test('with one more house has the others where they were, and the same ground', async () => {
+    const more = await grow({ ...VILLAGE, village: { ...VILLAGE.village, houses: 41 } })
     expect(more.houses.slice(0, 40)).toEqual(village.houses)
     expect(more.houses).toHaveLength(41)
     expect(more.ground).toEqual(village.ground)
@@ -53,24 +62,24 @@ describe('the same file', () => {
     expect(stayed.length).toBeGreaterThan(110)
   })
 
-  test('with another seed for one plot has another house there, and nothing else is new', () => {
-    const other = growSetting({ ...VILLAGE, plots: { 'muehlgasse-l3': { seed: 2 } } })
+  test('with another seed for one plot has another house there, and nothing else is new', async () => {
+    const other = await grow({ ...VILLAGE, plots: { 'muehlgasse-l3': { seed: 2 } } })
     const before = places(village)
     const changed = [...places(other)].filter(([id, text]) => before.get(id) !== text).map(([id]) => id)
     expect(changed).toEqual(['muehlgasse-l3'])
     expect({ ...other, houses: [] }).toEqual({ ...village, houses: [] })
   })
 
-  test('with an empty plot has one more house at the end', () => {
-    const other = growSetting({ ...VILLAGE, plots: { 'square-2': 'empty' } })
+  test('with an empty plot has one more house at the end', async () => {
+    const other = await grow({ ...VILLAGE, plots: { 'square-2': 'empty' } })
     const ids = other.houses.map(({ id }) => id)
     expect(ids).toHaveLength(40)
     expect(ids).toEqual([...village.houses.map(({ id }) => id).filter((id) => id !== 'square-2'), ids.at(-1)!])
   })
 
-  test('with one more way keeps every plot the new one is not on', () => {
+  test('with one more way keeps every plot the new one is not on', async () => {
     const ways = ['Mühlgasse', 'Kirchweg', 'Lange Gasse']
-    const other = growSetting({ ...VILLAGE, village: { houses: 40, ways } })
+    const other = await grow({ ...VILLAGE, village: { houses: 40, ways } })
     expect(other.ways.slice(0, 2)).toEqual(village.ways)
     const old = new Map(village.plots.map((plot) => [plot.id, plot]))
     const kept = other.plots.filter(({ id }) => old.has(id))
@@ -79,20 +88,25 @@ describe('the same file', () => {
   })
 })
 
-test('another seed is another place', () => {
-  const other = growSetting({ ...VILLAGE, seed: 8 })
+test('another seed is another place', async () => {
+  const other = await grow({ ...VILLAGE, seed: 8 })
   expect(other.ways[0]!.line).not.toEqual(village.ways[0]!.line)
   expect(other.houses[3]!.house).not.toEqual(village.houses[3]!.house)
 })
 
 describe('a house', () => {
   // All of a village, and single ones with other room around them.
+  const level = { front: 0, right: 0, back: 0, left: 0 }
+  const edges = { front: 'street', right: 'open', back: 'open', left: 'open' } as const
   const room = (i: number): P2 => [8.5 + 4.2 * chance('test', i), 12.8]
   test.each([0, 1, 2, 3])('has nothing wrong with it, whatever its seed (%d)', (part) => {
     for (let i = part * 10; i < part * 10 + 10; i++) {
       const free = { left: 20 * chance('left', i), right: 3, back: 20 }
       const at = i % 5 ? 'way' : 'square'
-      const house = FACHWERK.house({ id: `x-${i}`, at, number: 1 + (i % 7), room: room(i), free }, `seed ${i}`)
+      const house = FACHWERK.house(
+        { id: `x-${i}`, at, number: 1 + (i % 7), wide: room(i)[0], deep: room(i)[1], edges, slope: level, free },
+        `seed ${i}`,
+      )
       expect({ i, problems: checkHouse(house) }).toEqual({ i, problems: [] })
     }
   })
@@ -123,13 +137,13 @@ describe('a house', () => {
 })
 
 describe('no house is in the way', () => {
-  test.each([1, 2, 3, 4, 5, 6])('of another one or of a way (seed %d)', (seed) => {
+  test.each([1, 2, 3, 4, 5, 6])('of another one or of a way (seed %d)', async (seed) => {
     const ways = ['A', 'B', 'C', 'D', 'E'].slice(0, 1 + (seed % 5))
     const {
       plots,
       ways: lines,
       houses,
-    } = growSetting({ ...small({ seed }), ground: { hills: seed }, village: { houses: 20, ways } })
+    } = await grow({ ...small({ seed }), ground: { hills: seed }, village: { houses: 20, ways } })
     for (const [i, a] of plots.entries()) {
       for (const b of plots.slice(i + 1)) expect([a.id, b.id, meet(a, b)]).toEqual([a.id, b.id, false])
       for (const { id, line, wide } of lines) {
@@ -154,7 +168,7 @@ describe('no house is in the way', () => {
     // Their overhang is 0.45 m. Of these seeds 16 once had two in each other.
     const wider = ({ at, rotation, half }: Box): Box => ({ at, rotation, half: [half[0] + 0.45, half[1] + 0.45] })
     for (let seed = 0; seed < 40; seed++) {
-      const { plots } = layoutOf({ ...small({ seed }), village: { houses: 0, ways: ['A'] } })
+      const { plots } = layoutOf({ ...small({ seed }), village: { houses: 0, ways: ['A'] } }, FACHWERK.room)
       const square = plots.filter(({ way }) => !way)
       for (const [i, a] of square.entries())
         for (const b of square.slice(i + 1))
@@ -173,8 +187,8 @@ describe('no house is in the way', () => {
 })
 
 describe('the ground', () => {
-  test('is level under every plot and the square, and as high as it is said to be', () => {
-    const steep = growSetting({ ...VILLAGE, ground: { hills: 14 }, village: { ...VILLAGE.village, houses: 20 } })
+  test('is level under every plot and the square, and as high as it is said to be', async () => {
+    const steep = await grow({ ...VILLAGE, ground: { hills: 14 }, village: { ...VILLAGE.village, houses: 20 } })
     const off = (place: Grown) =>
       Math.max(...place.plots.flatMap((plot) => corners(plot).map((p) => Math.abs(heightAt(place, p) - plot.height))))
     expect(off(village)).toBeLessThan(0.3)
@@ -185,8 +199,8 @@ describe('the ground', () => {
     expect(Math.max(...steep.ground.heights)).toBeCloseTo(14, 0)
   })
 
-  test('is flat without hills', () => {
-    expect(new Set(growSetting(small()).ground.heights)).toEqual(new Set([0]))
+  test('is flat without hills', async () => {
+    expect(new Set((await grow(small())).ground.heights)).toEqual(new Set([0]))
   })
 })
 
@@ -207,14 +221,11 @@ describe('what is wrong', () => {
     expect(messages({ style: 'bricks', seed: 1.5, village: { houses: '40' }, trees: 900, version: 1 })).toEqual([
       'version must be 0, or leave it out: settings are still a trial, got 1',
       'seed must be a whole number like 7; another one is another place, got 1.5',
-      'style must be "fachwerk", the only style there is so far, got "bricks"',
+      WHICH + ', got "bricks"',
       'trees must be a whole number from 0 to 400, got 900',
       'village: houses must be a whole number from 0 to 100, got "40"',
     ])
-    expect(messages({})).toEqual([
-      'style must be "fachwerk", the only style there is so far, got nothing',
-      'village must be fields of its own, got nothing',
-    ])
+    expect(messages({})).toEqual([WHICH + ', got nothing', 'village must be fields of its own, got nothing'])
     expect(messages(small({ ground: { hills: 50, size: 20 } }))).toEqual([
       'ground: size must be a number from 100 to 400 (metres a side), got 20',
       'ground: hills must be a number from 0 to 30 (metres), got 50',
@@ -229,7 +240,7 @@ describe('what is wrong', () => {
     ])
   })
 
-  test('ways need ids of their own', () => {
+  test('ways need ids of their own', async () => {
     const ways = (...names: string[]) => messages(small({ village: { houses: 5, ways: names } }))
     expect(ways('Mühlgasse', 'Muehlgasse')).toEqual([
       'village: the ways "Mühlgasse" and "Muehlgasse" get the same id "muehlgasse": give one of them another name',
@@ -239,7 +250,7 @@ describe('what is wrong', () => {
     ])
     expect(ways('…')).toEqual(['village: the way "…" gets no id: give it a name with letters'])
     expect(
-      growSetting(small({ village: { houses: 0, ways: ['Große Straße', 'Øvre vei'] } })).ways.map(({ id }) => id),
+      (await grow(small({ village: { houses: 0, ways: ['Große Straße', 'Øvre vei'] } }))).ways.map(({ id }) => id),
     ).toEqual(['grosse-strasse', 'oevre-vei'])
     const [first] = checkSetting(small({ village: { houses: 5, ways: ['A', 'a'] } }))
     expect(first!.path).toEqual(['village', 'ways', 1])
@@ -271,7 +282,7 @@ describe('what is wrong', () => {
     const round: Record<string, unknown> = { village: { houses: 5n } }
     round.style = round
     expect(messages(round)).toEqual([
-      'style must be "fachwerk", the only style there is so far, got something no file can hold',
+      WHICH + ', got something no file can hold',
       'village: houses must be a whole number from 0 to 100, got something no file can hold',
     ])
   })
@@ -297,7 +308,7 @@ describe('what is wrong', () => {
     expect(messages(long)[0]).toContain('names with up to 60 letters')
   })
 
-  test('more houses than there is room for', () => {
+  test('more houses than there is room for', async () => {
     const crowded = { ...small(), village: { houses: 90 } }
     const [error] = checkSetting(crowded)
     expect(error!.severity).toBe('error')
@@ -305,26 +316,26 @@ describe('what is wrong', () => {
     expect(error!.message).toMatch(
       /^village: houses is 90, but 3 ways have room for \d+: fewer houses, another way or a larger ground.size than 160$/,
     )
-    expect(() => growSetting(crowded)).toThrow('have room for')
+    expect(await growSetting(crowded)).toEqual({ problems: [error!], style: [] })
   })
 })
 
-test('a description names ways and plots in a few lines', () => {
+test('a description names ways and plots in a few lines', async () => {
   const text = describeSetting(village)
   expect(text.split('\n').length).toBeLessThan(26)
   expect(text).toContain('Mühlgasse (muehlgasse) leads ')
   expect(text).toContain('muehlgasse-l1 to muehlgasse-l')
   expect(text).toContain('The only inn is square-1 at [')
   const next = /One more house would stand on (.+)\./.exec(text)![1]
-  const more = growSetting({ ...VILLAGE, village: { ...VILLAGE.village, houses: 41 } })
+  const more = await grow({ ...VILLAGE, village: { ...VILLAGE.village, houses: 41 } })
   expect(more.houses.at(-1)!.id).toBe(next!)
   // One that is to stay empty doesn't get it.
   const plots = { [next!]: 'empty' } as const
-  const other = growSetting({ ...VILLAGE, plots })
+  const other = await grow({ ...VILLAGE, plots })
   const [, after] = /One more house would stand on (.+)\./.exec(describeSetting(other))!
-  const grownOn = growSetting({ ...VILLAGE, plots, village: { ...VILLAGE.village, houses: 41 } })
+  const grownOn = await grow({ ...VILLAGE, plots, village: { ...VILLAGE.village, houses: 41 } })
   expect(grownOn.houses.at(-1)!.id).toBe(after!)
-  expect(describeSetting(growSetting(small({ village: { houses: 0 }, trees: 0 })))).toContain('no houses')
+  expect(describeSetting(await grow(small({ village: { houses: 0 }, trees: 0 })))).toContain('no houses')
 })
 
 describe('the rule core', () => {
@@ -353,7 +364,7 @@ describe('the rule core', () => {
       { id: 'light', find: 'bay', do: { set: { lit: true } } },
       { id: 'rest', find: 'bay', do: { put: 'window' } },
     ]
-    grow(rules, things, 'x')
+    growRules(rules, things, 'x')
     expect(things.map(({ has }) => has)).toEqual(['door', 'window', 'window'])
     expect(log).toHaveLength(6)
     expect(log.indexOf('a {"put":"door"}')).toBe(log.indexOf('a {"set":{"lit":true}}') + 1)
@@ -362,7 +373,7 @@ describe('the rule core', () => {
   test('one more rule elsewhere changes nothing for the others', () => {
     const run = (rules: Rule[]) => {
       const things = Array.from({ length: 30 }, (_, i) => bay(`b${i}`, { odd: i % 2 === 1 }))
-      grow(rules, things, 'seed')
+      growRules(rules, things, 'seed')
       return things.map(({ has }) => has)
     }
     const windows: Rule = { id: 'windows', find: 'bay', where: { odd: true }, chance: 0.5, do: { put: 'window' } }

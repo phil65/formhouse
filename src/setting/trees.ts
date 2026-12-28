@@ -2,8 +2,9 @@
 import type { P2 } from '../house/schema.js'
 import { farFrom, onPlan } from './box.js'
 import { bumps, chance, cm, mm, pick, reach, within } from './dice.js'
-import { nearestOn, SQUARE } from './ground.js'
-import type { Box, Tree, Way } from './schema.js'
+import { nearestOn } from './ground.js'
+import type { Layout } from './layout.js'
+import type { Tree } from './schema.js'
 
 /** From the middle of a tree to a plot with a house, at least; of a large one more. */
 const CLEAR = 2.4
@@ -12,16 +13,9 @@ const TRIES = 60
 
 /**
  * Spot after spot is tried, always the same ones: where a new house takes a tree away, the others stay and one more
- * comes at the end. `taken` are the plots with a house. There may be fewer than asked for where there is no room.
+ * comes at the end. There may be fewer than asked for where there is no room.
  */
-export function treesOf(
-  seed: number,
-  size: number,
-  count: number,
-  ways: readonly Way[],
-  plots: readonly Box[],
-  taken: readonly Box[],
-): Tree[] {
+export function treesOf({ seed, size, square: { radius }, ways, plots, used }: Layout, count: number): Tree[] {
   const trees: Tree[] = []
   if (!count) return trees
   trees.push({ at: [2.5, 1.5], kind: 'linden', size: 1.2, rotation: cm(360 * chance(seed, 'linden')) })
@@ -42,8 +36,8 @@ export function treesOf(
     const far = reach(...at)
     if (!garden && thick(...at) < 0.7 && chance(seed, 'tree', i, 'here') > 0.02) continue
     const large = within([0.7, 1.35], seed, 'tree', i, 'size')
-    if (far < SQUARE + 4 || ways.some(({ line, wide }) => nearestOn(line, at).far < wide / 2 + 2.2)) continue
-    if (taken.some((plot) => farFrom(plot, at) < CLEAR * large)) continue
+    if (far < radius + 4 || ways.some(({ line, wide }) => nearestOn(line, at).far < wide / 2 + 2.2)) continue
+    if (used.some((plot) => farFrom(plot, at) < CLEAR * large)) continue
     if (trees.some((tree) => reach(tree.at[0] - at[0], tree.at[1] - at[1]) < 2.6 * (tree.size + large))) continue
     const kind = !garden && far > 60 && firs(...at) > 0.55 ? 'fir' : 'round'
     trees.push({ at, kind, size: large, rotation: cm(360 * chance(seed, 'tree', i, 'turn')) })

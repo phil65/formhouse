@@ -6,12 +6,13 @@ import pkg from '../package.json'
 const root = resolve(import.meta.dir, '..')
 const transpiler = new Bun.Transpiler({ loader: 'ts' })
 
-/** What a module loads at run time, and all that it loads (types are left out). */
+/** What a module loads at once, and all that it loads: neither types nor what it only loads when it needs it. */
 function loadedBy(file: string, seen = new Set<string>()): Set<string> {
   if (seen.has(file)) return seen
   seen.add(file)
   if (file.endsWith('.json')) return seen
-  for (const { path } of transpiler.scanImports(readFileSync(file, 'utf8'))) {
+  for (const { path, kind } of transpiler.scanImports(readFileSync(file, 'utf8'))) {
+    if (kind === 'dynamic-import') continue
     if (path.startsWith('.')) loadedBy(resolve(file, '..', path.replace(/\.js$/, '.ts')), seen)
     else seen.add(path)
   }

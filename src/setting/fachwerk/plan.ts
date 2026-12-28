@@ -3,7 +3,7 @@ import type { P2 } from '../../house/schema.js'
 import { PLINTH, SLAB } from '../../house/schema.js'
 import { chance, cm, within } from '../dice.js'
 import { type Facts, grow, type Thing } from '../rules.js'
-import type { PlotFacts } from '../style.js'
+import type { StylePlot } from '../style.js'
 import { DOOR, GATE, type Mass, type MassName, MASSES, RULES, WINDOW } from './look.js'
 
 /** Of the outer walls. */
@@ -74,8 +74,9 @@ const thing = (id: string, kind: string, facts: Facts, of?: Thing, slot?: Slot):
   apply: (deed) => ('put' in deed ? slot?.put(deed.put) : Object.assign(facts, deed.set)),
 })
 
-export function planOf(plot: PlotFacts, seed: string): Plan {
-  const { at, number, room } = plot
+export function planOf(plot: StylePlot, seed: string): Plan {
+  const { at, number } = plot
+  const room: P2 = [plot.wide, plot.deep]
   const chosen = { mass: 'house' as MassName, at, number, room: room[0] }
   grow(RULES, [thing('plot', 'plot', chosen)], seed)
   const mass: Mass = MASSES[chosen.mass]

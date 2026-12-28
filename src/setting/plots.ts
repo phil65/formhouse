@@ -2,10 +2,12 @@
 import type { P2 } from '../house/schema.js'
 import { aheadOf, corners, meet, onPlan } from './box.js'
 import { chance, cm, mm, reach, towards, within } from './dice.js'
-import { type Heights, nearestOn, SQUARE } from './ground.js'
+import { type Heights, nearestOn } from './ground.js'
+import type { Layout } from './layout.js'
 import type { Plot, Way } from './schema.js'
-import type { PlotFacts, Style } from './style.js'
-import { along, firstPlace, PLACES, TAKEN } from './ways.js'
+import { firstPlace, PLACES, type Square, TAKEN } from './square.js'
+import type { Edge, Room, StylePlot } from './style.js'
+import { along } from './ways.js'
 
 /** Between two houses, at least. */
 const GAP = 1.8
@@ -13,8 +15,10 @@ const GAP = 1.8
 const DEEPEST = 1.5
 /** The houses beside the ways begin behind those at the square. */
 const FIRST = 17
-/** A place at the square is so wide, between its neighbours. */
-const AT_SQUARE = 10.6
+/** What is nearer than this lies beside a plot; further on it is open. */
+const BESIDE = 8
+/** So far beyond a plot its ground has run out into the hill. */
+const BEYOND = 5
 
 /** How far a plot counts as from the square: in this order they get their houses. */
 type Found = Plot & { far: number }
@@ -30,19 +34,19 @@ function plotFrom(front: P2, into: number, [wide, deep]: P2): Pick<Plot, 'at' | 
 }
 
 /** All ten around the square, also where a way leaves it. */
-function aroundSquare(seed: number, { room }: Style): Found[] {
+function aroundSquare(seed: number, { radius, wide }: Square, { deep }: Room): Found[] {
   return Array.from({ length: PLACES }, (_, i) => {
     const id = `square-${i}`
     // None is turned: neighbours that lean towards each other would have no room for their roofs.
     const into = firstPlace(seed) + i * (360 / PLACES)
     const [c, s] = towards(into)
-    const r = SQUARE + within([0.4, 2], seed, id, 'setback')
-    return { id, far: i / PLACES, height: 0, ...plotFrom([c * r, s * r], into, [AT_SQUARE, room.deep]) }
+    const r = radius + within([0.4, 2], seed, id, 'setback')
+    return { id, far: i / PLACES, height: 0, ...plotFrom([c * r, s * r], into, [wide, deep]) }
   })
 }
 
-function besideWay(seed: number, way: Way, style: Style, fits: (plot: Plot, before?: Plot) => boolean, hills: Heights) {
-  const { deep, wide, setback } = style.room
+function besideWay(seed: number, way: Way, room: Room, fits: (plot: Plot, before?: Plot) => boolean, hills: Heights) {
+  const { deep, wide, setback } = room
   return [1, -1].flatMap((side) => {
     const found: Found[] = []
     const name = `${way.id}-${side > 0 ? 'l' : 'r'}`
@@ -70,8 +74,15 @@ function besideWay(seed: number, way: Way, style: Style, fits: (plot: Plot, befo
  * All plots, in the order in which they get their houses. What a way has beside it depends on this way and the hills;
  * only then those go that are on another way or on a plot of a way before it. So one more way moves no plot.
  */
-export function plotsOf(seed: number, size: number, ways: readonly Way[], hills: Heights, style: Style): Plot[] {
-  const square = aroundSquare(seed, style)
+export function plotsOf({
+  seed,
+  size,
+  room,
+  square: around,
+  ways,
+  hills,
+}: Omit<Layout, 'plots' | 'used' | 'next' | 'paving'>): Plot[] {
+  const square = aroundSquare(seed, around, room)
   const taken = TAKEN.slice(0, ways.length)
   const clear = (plot: Plot, way: Way) => {
     const { at, half, rotation } = plot
@@ -92,7 +103,7 @@ export function plotsOf(seed: number, size: number, ways: readonly Way[], hills:
       clear(plot, way) &&
       !(before && meet(plot, before, GAP)) &&
       !square.some((other) => meet(plot, other, GAP))
-    const beside = besideWay(seed, way, style, fits, hills)
+    const beside = besideWay(seed, way, room, fits, hills)
     all.push(
       ...beside.filter(
         (plot) =>
@@ -106,7 +117,7 @@ export function plotsOf(seed: number, size: number, ways: readonly Way[], hills:
 }
 
 /** What a house may know of the plot it stands on. */
-export function factsOf(plot: Plot, plots: readonly Plot[]): PlotFacts {
+export function factsOf(plot: Plot, { plots, ways, hills }: Layout): StylePlot {
   const [w, d] = plot.half
   // Anything further away than this says nothing.
   const near = plots.filter((other) => other !== plot && reach(other.at[0] - plot.at[0], other.at[1] - plot.at[1]) < 45)
@@ -116,30 +127,40 @@ export function factsOf(plot: Plot, plots: readonly Plot[]): PlotFacts {
     const seen = spots.flatMap((spot) => near.flatMap((other) => aheadOf(other, onPlan(plot, spot), step) ?? []))
     return cm(Math.min(20, ...seen))
   }
-  const side = (x: number): P2[] => [-0.9, 0, 0.9].map((y) => [x, y * d])
+  const thirds = [-0.9, 0, 0.9]
+  const sides = {
+    left: thirds.map((y): P2 => [-w, y * d]),
+    right: thirds.map((y): P2 => [w, y * d]),
+    back: thirds.map((x): P2 => [x * w, d]),
+  }
+  const room = { left: free(sides.left, [-1, 0]), right: free(sides.right, [1, 0]), back: free(sides.back, [0, 1]) }
+  // Beside its own way it has its front; another one makes it a house at the corner.
+  const others = ways.filter(({ id }) => id !== plot.way)
+  const edge = (side: keyof typeof sides): Edge => {
+    if (room[side] < BESIDE) return 'neighbour'
+    const spots = sides[side].map((spot) => onPlan(plot, spot))
+    const near = others.some(({ line, wide }) => spots.some((p) => nearestOn(line, p).far < BESIDE + wide / 2))
+    return near ? 'street' : 'open'
+  }
+  const slope = (spot: P2) => cm(hills(onPlan(plot, spot)) - plot.height)
   return {
     id: plot.id,
     at: plot.way ? 'way' : 'square',
     number: Number(/\d+$/.exec(plot.id)![0]),
-    room: [w * 2, d * 2],
-    free: {
-      left: free(side(-w), [-1, 0]),
-      right: free(side(w), [1, 0]),
-      back: free(
-        [-0.9, 0, 0.9].map((x) => [x * w, d]),
-        [0, 1],
-      ),
+    wide: w * 2,
+    deep: d * 2,
+    edges: {
+      front: plot.way ? 'street' : 'square',
+      right: edge('right'),
+      back: edge('back'),
+      left: edge('left'),
+    },
+    free: room,
+    slope: {
+      front: slope([0, -d - BEYOND]),
+      right: slope([w + BEYOND, 0]),
+      back: slope([0, d + BEYOND]),
+      left: slope([-w - BEYOND, 0]),
     },
   }
 }
-
-/** The paving reaches to the fronts around the square. */
-export const paving = (seed: number): P2[] =>
-  Array.from({ length: PLACES }, (_, i) => {
-    const [c, s] = towards(firstPlace(seed) + i * (360 / PLACES))
-    const [r, half] = [SQUARE + 0.5, AT_SQUARE / 2]
-    return [
-      [mm(c * r + s * half), mm(s * r - c * half)],
-      [mm(c * r - s * half), mm(s * r + c * half)],
-    ] as P2[]
-  }).flat()

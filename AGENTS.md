@@ -25,13 +25,17 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
   (`lines.ts`), circuits (`power.ts`), ways (`motion.ts`), films (`film.ts`, `film-check.ts`), files a house names
   (`files.ts`), plans to draw over (`underlay.ts`), a house in one file (`parcel.ts`), the plan as SVG.
 - `src/agent/`: `prompt.ts` and `tools.ts` for the house, `guides.ts` the texts that hosts take by themselves,
-  `design.ts` and `drawing.ts` for one piece or one pattern; `script.ts` is the `run` tool, `program.ts` the sandbox,
+  `design.ts` and `drawing.ts` for one piece or one pattern; `script.ts` is the `run` tool, `program.ts` runs what it is given,
   `moves.ts` and `films.ts` what `move()` and `film()` read.
+- `src/sandbox/`: code of somebody else. `code.ts` runs it in psychoscript, with its errors at the line of the text and no slow
+  regular expression (`regexes.ts`); `generator.ts` runs a file that makes data from an input and dice. Nothing here is about houses.
 - `src/build/`: three.js objects, where they stand (`placing.ts`) and from where a camera sees them (`poses.ts`),
   `objects/` one file per group of furniture; `textures.ts` computes all surfaces.
 - `src/setting/`: a village from a small file. `check.ts` says what is wrong with one, `layout.ts` puts ways (`ways.ts`), plots
   (`plots.ts`) and hills (`ground.ts`) together, `grow.ts` makes the place. A style (`style.ts`) is how much room its houses need
-  and one function from a plot and a seed to a `House`: nothing else knows about `fachwerk/`, whose rules `rules.ts` runs.
+  and one function from a plot and a seed to a `House`: nothing else knows about `fachwerk/`, whose rules `rules.ts` runs. A style
+  that is a program goes through `program.ts`, which is only loaded then; `fit.ts` says whether a house fits its plot. Those that
+  come along are in `styles/` at the top; `src/setting/styles/` is written from them by `bun scripts/styles.ts`.
   Chance and sizes come from `dice.ts`. `src/build/setting/` draws the result. The design: `docs/settings.md`.
 - `src/view/`: `stage.ts` has the scene and takes pictures, `cameras.ts` the ways of looking (its walk: `walk.ts`, the way
   down into it: `descent.ts`), `house-view.ts` is the slim viewer on both. Other viewers build on the same two: buttons, texts
@@ -40,7 +44,7 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
 
 ## Rules
 
-- `src/house`, `src/setting` and `src/agent` never import three.js, `src/build` or `src/view`, and touch no page
+- `src/house`, `src/setting`, `src/sandbox` and `src/agent` never import three.js, `src/build` or `src/view`, and touch no page
   (`test/entries.test.ts`): servers and workers load them. `src/build` touches a page only where there is one.
 - **The house format stays compatible.** Every house that was ever valid must still open: new fields are optional, and an
   old one gets a new meaning only together with a migration and a test.

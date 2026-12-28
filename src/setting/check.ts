@@ -2,8 +2,11 @@
 import { closest } from '../house/find.js'
 import { type Fault, type Problem, problemsIn, unshared } from '../house/problem.js'
 import { isRecord } from '../house/shapes.js'
-import { type Layout, layoutOf, STYLES } from './layout.js'
+import { FACHWERK } from './fachwerk/index.js'
+import { type Layout, layoutOf } from './layout.js'
 import { type Setting, USUAL } from './schema.js'
+import { ROOM, type Room } from './style.js'
+import { SHIPPED } from './styles/index.js'
 import { MOST_WAYS, wayId } from './ways.js'
 
 /** Metres a side, and other limits. */
@@ -35,8 +38,15 @@ const whole =
 const seed: Must = (v) =>
   Number.isSafeInteger(v) && (v as number) >= 0 ? undefined : 'a whole number like 7; another one is another place'
 const record: Must = (v) => (isRecord(v) ? undefined : 'fields of its own')
-const style: Must = (v) =>
-  typeof v === 'string' && Object.hasOwn(STYLES, v) ? undefined : `"fachwerk", the only style there is so far`
+const joined = (parts: readonly string[]) =>
+  parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} or ${parts.at(-1)}`
+
+/** Styles that are always there. */
+export const STYLES: readonly string[] = ['fachwerk', ...Object.keys(SHIPPED)]
+const styleIn =
+  (names: readonly string[]): Must =>
+  (v) =>
+    names.includes(v as string) ? undefined : joined(names.map((name) => `"${name}"`))
 const version: Must = (v) => (v === 0 ? undefined : '0, or leave it out: settings are still a trial')
 const names: Must = (v) =>
   Array.isArray(v) &&
@@ -47,15 +57,15 @@ const names: Must = (v) =>
     ? undefined
     : `a list of 1 to ${MOST_WAYS} names with up to ${LONGEST_NAME} letters, like [Mill Lane, Church Way]`
 
-const TOP: Record<string, Must> = {
+const top = (styles: readonly string[]): Record<string, Must> => ({
   version,
   seed,
-  style,
+  style: styleIn(styles),
   ground: record,
   village: record,
   trees: whole(0, MOST_TREES),
   plots: record,
-}
+})
 const GROUND: Record<string, Must> = { size: number(SIZE, 'metres a side'), hills: number(HILLS, 'metres') }
 const VILLAGE: Record<string, Must> = { houses: whole(0, MOST_HOUSES), ways: names }
 /** What the format is meant to have one day: who has read of it hears that it isn't a typing error. */
@@ -125,11 +135,11 @@ function plotFaults(plots: Fields, item: Fields): Fault[] {
 }
 
 /** Everything that can be said without growing anything. */
-function shapeFaults(value: unknown): Fault[] {
+function shapeFaults(value: unknown, styles: readonly string[]): Fault[] {
   if (!isRecord(value)) return [{ message: 'a setting has fields: style, village, and more', item: value }]
   const { ground, village, plots } = value
   return [
-    ...fieldFaults('', value, TOP, ['style', 'village']),
+    ...fieldFaults('', value, top(styles), ['style', 'village']),
     ...(isRecord(ground) ? fieldFaults('ground', ground, GROUND, []) : []),
     ...(isRecord(village) ? fieldFaults('village', village, VILLAGE, ['houses']) : []),
     ...(isRecord(village) && village.ways !== undefined && !names(village.ways)
@@ -138,9 +148,6 @@ function shapeFaults(value: unknown): Fault[] {
     ...(isRecord(plots) ? plotFaults(plots, value) : []),
   ]
 }
-
-const joined = (parts: string[]) =>
-  parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} or ${parts.at(-1)}`
 
 /** More houses than there is room for. */
 function roomFaults(setting: Setting, { used, size, ways }: Layout): Fault[] {
@@ -172,20 +179,37 @@ function wishFaults({ plots: wishes = {}, village }: Setting, { plots, used }: L
   })
 }
 
-/** A setting that can grow with where its houses are, or what is wrong with it. */
-export function read(given: unknown): { problems: Problem[]; setting?: Setting; layout?: Layout } {
+/** Of a style that is always there. */
+const roomOf = (style: string): Room | undefined =>
+  style === 'fachwerk'
+    ? FACHWERK.room
+    : Object.hasOwn(SHIPPED, style)
+      ? { ...ROOM, ...SHIPPED[style]!.room }
+      : undefined
+
+/** A copy of a setting whose fields are all right, or what is wrong with them. */
+export function shapeOf(given: unknown, styles: readonly string[]): { problems: Problem[]; setting?: Setting } {
   const value = unshared(given)
-  const shape = shapeFaults(value)
-  if (shape.length) return { problems: problemsIn(value, shape, 'error') }
-  const setting = value as Setting
-  const layout = layoutOf(setting)
-  const room = roomFaults(setting, layout)
-  if (room.length) return { problems: problemsIn(value, room, 'error') }
-  return { problems: problemsIn(value, wishFaults(setting, layout), 'warning'), setting, layout }
+  const faults = shapeFaults(value, styles)
+  return faults.length ? { problems: problemsIn(value, faults, 'error') } : { problems: [], setting: value as Setting }
+}
+
+/** Where its houses are, when they need so much room, or why they have none. */
+export function placeOf(setting: Setting, room: Room): { problems: Problem[]; layout?: Layout } {
+  const layout = layoutOf(setting, room)
+  const faults = roomFaults(setting, layout)
+  if (faults.length) return { problems: problemsIn(setting, faults, 'error') }
+  return { problems: problemsIn(setting, wishFaults(setting, layout), 'warning'), layout }
 }
 
 /**
  * What is wrong with a setting: its errors, or the warnings of one without any. `path` leads to the place in the file as
- * with `checkHouse`.
+ * with `checkHouse`. `styles` are the names of those the host has besides ours: how much room their houses need, only
+ * `growSetting` hears from them, so it may still say that there isn't enough.
  */
-export const checkSetting = (value: unknown): Problem[] => read(value).problems
+export function checkSetting(value: unknown, { styles = [] }: { styles?: readonly string[] } = {}): Problem[] {
+  const { problems, setting } = shapeOf(value, [...STYLES, ...styles])
+  if (!setting) return problems
+  const room = roomOf(setting.style)
+  return room ? placeOf(setting, room).problems : []
+}

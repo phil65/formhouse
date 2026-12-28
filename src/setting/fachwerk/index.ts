@@ -1,7 +1,7 @@
 /** The style `fachwerk`: a village of half-timbered houses. */
 import type { House, Opening, P2, Wall } from '../../house/schema.js'
 import { chance, cm, pick } from '../dice.js'
-import type { PlotFacts, Style } from '../style.js'
+import type { StylePlot, Style } from '../style.js'
 import { frameOf } from './frame.js'
 import { COLORS, DOOR, GATE, WINDOW } from './look.js'
 import { type Bay, type Face, type Material, type Plan, planOf, THICK } from './plan.js'
@@ -69,7 +69,7 @@ function roofOf(
   }
 }
 
-function house(plot: PlotFacts, seed: string): House {
+function house(plot: StylePlot, seed: string): House {
   const plan = planOf(plot, seed)
   const { wide, deep } = plan
   const color = (what: 'wall' | 'roof' | 'beam' | 'shutter') => pick(COLORS[what], seed, what)

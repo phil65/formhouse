@@ -1,0 +1,258 @@
+import { describe, expect, test } from 'bun:test'
+import { readdirSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { checkHouse } from '../src/index.js'
+import {
+  type GrowOptions,
+  checkSetting,
+  describeSetting,
+  growSetting,
+  type Setting,
+  styleLines,
+  STYLES,
+  styleText,
+} from '../src/setting/index.js'
+import { plainHouse } from '../src/setting/plain.js'
+import { styleFiles } from './styles'
+
+const PLACE: Setting = {
+  seed: 5,
+  style: 'box',
+  ground: { size: 200, hills: 9 },
+  village: { houses: 14, ways: ['Mill Lane', 'Church Way'] },
+  trees: 10,
+}
+/** A box with one room, `say` of it told to have something else. */
+const style = (change = '', before = ''): string => `${before}
+export default function house(plot, dice) {
+  const [w, s, e, n] = [1, 1, plot.wide - 1, 1 + dice.between('deep', 6, 9)]
+  const outline = [[w, s], [e, s], [e, n], [w, n]]
+  const house = {
+    version: 1,
+    name: 'Box',
+    scene: { time: 'day', season: 'summer', snowfall: false, ground: 'grass', plot: [0, 0, plot.wide, plot.deep], zones: [] },
+    materials: {},
+    floors: [{
+      id: 'ground', name: 'Ground', height: 3,
+      walls: outline.map((from, i) => ({ id: 'wall-' + i, from, to: outline[(i + 1) % 4], thickness: 0.3, exterior: true, openings: [] })),
+      rooms: [{ id: 'room', name: 'Room', outline, floor: 'planks', walls: '#ffffff' }],
+    }],
+    roofs: [{ id: 'roof', type: 'gable', rect: [w, s, e, n], eaves: 3, pitch: dice.whole('pitch', 30, 45), ridge: 'x', overhang: 0.4, surface: 'rooftiles', items: [] }],
+    objects: [],
+  }
+  ${change}
+  return house
+}`
+const grow = (text: string, more: Partial<Setting> = {}, options: GrowOptions = {}) =>
+  growSetting({ ...PLACE, ...more }, { styleOf: () => text, ...options })
+
+describe('a style as a program', () => {
+  test('makes a house for each plot, always the same', async () => {
+    const { grown, problems, style: wrong } = await grow(style())
+    expect({ problems, wrong }).toEqual({ problems: [], wrong: [] })
+    expect(grown!.style).toBe('box')
+    expect(grown!.houses).toHaveLength(14)
+    expect((await grow(style())).grown).toEqual(grown)
+    // It stands where the program has put it: a metre behind the front of its plot.
+    for (const { id, at, half, rotation, walls } of grown!.houses) {
+      const plot = grown!.plots.find((one) => one.id === id)!
+      const turn = ((rotation + 90) * Math.PI) / 180
+      const deeper = (at[0] - plot.at[0]) * Math.cos(turn) + (at[1] - plot.at[1]) * Math.sin(turn)
+      expect(deeper).toBeCloseTo((walls[1] + walls[3]) / 2 - plot.half[1], 2)
+      expect(walls[1]).toBeCloseTo(0.85, 3)
+      expect(half[0]).toBeLessThan(plot.half[0])
+    }
+  })
+
+  test('hears about its plot', async () => {
+    const { grown } = await grow(style('house.name = JSON.stringify(plot)'))
+    const plots = grown!.houses.map(({ house }) => JSON.parse(house.name))
+    expect(Object.keys(plots[0])).toEqual(['id', 'at', 'number', 'wide', 'deep', 'edges', 'free', 'slope'])
+    expect(new Set(plots.map(({ edges }) => edges.front))).toEqual(new Set(['square', 'street']))
+    const sides = plots.flatMap(({ edges }) => [edges.left, edges.right, edges.back])
+    expect(new Set(sides)).toEqual(new Set(['neighbour', 'open', 'street']))
+    for (const { free, edges, wide, deep } of plots) {
+      expect(edges.left === 'neighbour').toBe(free.left < 8)
+      expect([wide >= 11, wide <= 16, deep]).toEqual([true, true, 18])
+    }
+    const slopes = plots.flatMap(({ slope }) => Object.values(slope) as number[])
+    expect(Math.max(...slopes)).toBeGreaterThan(0.3)
+    expect(Math.min(...slopes)).toBeLessThan(-0.3)
+  })
+
+  test('says how large its plots are, also at the square', async () => {
+    const { grown } = await grow(style('', 'export const room = { wide: [13, 14], deep: 22 }\n'))
+    for (const { half, way } of grown!.plots) {
+      expect(half[1]).toBe(11)
+      expect(half[0] * 2).toBeGreaterThanOrEqual(13)
+      if (!way) expect(half[0]).toBe(6.5)
+    }
+    expect(describeSetting(grown!)).toContain('Square, 44 m across')
+    const wrong = await grow(style('', 'export const room = { wide: [3, 40], deep: 18 }\n'))
+    expect(wrong.grown).toBeUndefined()
+    expect(styleLines(wrong.style)).toEqual([
+      "The style can't be used: room must be like { wide: [11, 16], deep: 18 }: wide from 6 to 24 m, deep from 6 to 30 m",
+    ])
+  })
+
+  test('keeps everything else when it takes one decision more', async () => {
+    const before = await grow(style())
+    const after = await grow(style("if (dice.chance('red', 0.5)) house.roofs[0].surface = 'rooftiles:#a04030'"))
+    const shape = ({ grown }: typeof before) =>
+      grown!.houses.map(({ house: { roofs, floors } }) => ({ floors, roof: { ...roofs[0], surface: '' } }))
+    expect(shape(after)).toEqual(shape(before))
+    expect(new Set(after.grown!.houses.map(({ house }) => house.roofs[0]!.surface)).size).toBe(2)
+  })
+
+  test('has another house where a plot has a seed of its own', async () => {
+    const [before, after] = [await grow(style()), await grow(style(), { plots: { 'mill-lane-l1': { seed: 2 } } })]
+    const changed = after.grown!.houses.filter(({ id, house }) => {
+      const old = before.grown!.houses.find((one) => one.id === id)!
+      return JSON.stringify(old.house) !== JSON.stringify(house)
+    })
+    expect(changed.map(({ id }) => id)).toEqual(['mill-lane-l1'])
+  })
+})
+
+describe('a house that can not be shown', () => {
+  const plain = ({ grown }: Awaited<ReturnType<typeof grow>>) =>
+    grown!.houses.filter((house) => house.plain).map(({ id }) => id)
+
+  test('is a plain one when the program fails there, with the line', async () => {
+    const found = await grow(style("if (plot.id === 'square-1') {\n    house.none.there = 1\n  }"))
+    expect(plain(found)).toEqual(['square-1'])
+    expect(found.style).toEqual([
+      { severity: 'error', message: expect.stringContaining('undefined'), line: 19, plots: ['square-1'] },
+    ])
+    expect(styleLines(found.style)[0]).toStartWith('square-1 got a plain house: line 19: ')
+    expect(describeSetting(found.grown!)).toContain('A plain house stands on square-1: the style has none for it.')
+    // The others are what they were.
+    const all = await grow(style())
+    expect(found.grown!.houses.filter((house) => !house.plain)).toEqual(
+      all.grown!.houses.filter(({ id }) => id !== 'square-1'),
+    )
+  })
+
+  test('is a plain one when it has errors, and the same error in many is told once', async () => {
+    const found = await grow(style("if (plot.at === 'way') house.floors[0].walls[1].thickness = -plot.number"))
+    expect(found.style).toEqual([
+      { severity: 'error', message: expect.stringContaining('wall "wall-1": thickness'), plots: plain(found) },
+    ])
+    expect(found.style[0]!.plots.length).toBeGreaterThan(4)
+    expect(styleLines(found.style)[0]).toMatch(
+      /^[\w-]+, [\w-]+, [\w-]+ and \d+ more got a plain house: floor "ground", wall "wall-1"/,
+    )
+  })
+
+  test('is a plain one when it is larger than its plot, roof and all', async () => {
+    const roof = await grow(style("if (plot.id === 'square-2') house.roofs[0].overhang = 2"))
+    expect(plain(roof)).toEqual(['square-2'])
+    expect(roof.style[0]!.message).toBe(
+      'roof "roof" with its overhang reaches 1 m beyond the left of its plot: x is from 0 to plot.wide, y from 0 at the front to plot.deep',
+    )
+    const crane = `house.objects.push({ id: 'crane', type: 'custom', position: [plot.wide / 2, 1], rotation: 0,
+      parts: [{ shape: 'box', size: [0.2, 9, 0.2], at: [0, 4.5, 4], surface: 'wood' }] })`
+    // Its beam goes to the back, where there is room; turned round it is over the street.
+    expect((await grow(style(crane))).style).toEqual([])
+    const [over] = (await grow(style(crane.replace('rotation: 0', 'rotation: 180')))).style
+    expect(over!.message).toStartWith('object "crane" reaches 8 m beyond the front of its plot')
+  })
+
+  test('is a plain one when it is no data, or far too much of it', async () => {
+    const none = await grow(`export default (plot) => plot.id === 'square-1' ? undefined : { me: () => 1 }`)
+    expect(plain(none)).toHaveLength(14)
+    const much = await grow(style("if (plot.id === 'square-1') house.name = 'x'.repeat(400000)"))
+    expect(styleLines(much.style)).toEqual(['square-1 got a plain house: it gives back more than 300 kB'])
+  })
+
+  test('is a plain one that has nothing wrong with it, on every plot', () => {
+    const edges = { front: 'street', right: 'open', back: 'open', left: 'open' } as const
+    const free = { left: 9, right: 9, back: 9 }
+    const slope = { front: 0, right: 0, back: 0, left: 0 }
+    for (const [wide, deep] of [
+      [6, 6],
+      [11, 18],
+      [24, 30],
+    ] as const) {
+      const house = plainHouse({ id: 'a-l1', at: 'way', number: 1, wide, deep, edges, free, slope })
+      expect(checkHouse(house)).toEqual([])
+    }
+  })
+})
+
+describe('a style that can not run', () => {
+  const said = async (text: string, options?: GrowOptions) => {
+    const { grown, style: wrong } = await grow(text, {}, options)
+    expect(grown).toBeUndefined()
+    return styleLines(wrong)[0]!
+  }
+
+  test('says why, with the line', async () => {
+    expect(await said('export default (plot) => {\n  retrun plot\n}')).toStartWith(
+      "The style can't be used: line 2: SyntaxError",
+    )
+    expect(await said('const a = 1\nnone.there = 5\nexport default () => a')).toStartWith(
+      "The style can't be used: line 2: ",
+    )
+    expect(await said('function house() {}')).toContain('no "export default function"')
+    expect(await said('while (true) {}\nexport default () => 1', { timeout: 100 })).toContain('it comes to no end')
+  }, 20_000)
+
+  test('takes no longer than it may', async () => {
+    const start = performance.now()
+    const text = await said(style('while (true) {}'), { timeout: 300 })
+    expect(text).toContain('the style takes too long')
+    expect(performance.now() - start).toBeLessThan(10_000)
+    const stop = new AbortController()
+    const long = grow(style('while (true) {}'), {}, { signal: stop.signal })
+    setTimeout(() => stop.abort(), 50)
+    await expect(long).rejects.toThrow()
+  }, 20_000)
+})
+
+test('the name of a style is that of one that is there', async () => {
+  const [problem] = checkSetting({ ...PLACE, style: 'coast.style.ts' })
+  expect(problem!.message).toStartWith('style must be "fachwerk"')
+  expect(problem!.path).toEqual(['style'])
+  expect(checkSetting({ ...PLACE, style: 'coast.style.ts' }, { styles: ['coast.style.ts'] })).toEqual([])
+  const { grown, problems } = await growSetting({ ...PLACE, style: 'none' }, { styleOf: () => undefined })
+  expect([grown, problems.map(({ path }) => path)]).toEqual([undefined, [['style']]])
+  // How many houses there is room for is only known with the style.
+  const many = await grow(style(), { village: { houses: 90 } })
+  expect(many.problems[0]!.message).toContain('have room for')
+})
+
+describe('the styles that come along', () => {
+  const root = resolve(import.meta.dir, '..')
+
+  test('are what is in styles/ (bun scripts/styles.ts)', async () => {
+    const files = await styleFiles(`${root}/styles`)
+    const found = readdirSync(`${root}/src/setting/styles`).sort()
+    expect(found).toEqual(Object.keys(files).sort())
+    for (const [file, text] of Object.entries(files))
+      expect(readFileSync(`${root}/src/setting/styles/${file}`, 'utf8')).toBe(text)
+    for (const name of STYLES.slice(1))
+      expect(await styleText(name)).toBe(readFileSync(`${root}/styles/${name}.style.ts`, 'utf8'))
+    expect(await styleText('fachwerk')).toBeUndefined()
+    expect(await styleText('toString')).toBeUndefined()
+  })
+
+  test.each(STYLES.slice(1))(
+    '%s has a house for every plot',
+    async (name) => {
+      const setting = { ...PLACE, style: name, village: { houses: 24, ways: ['Mill Lane', 'Church Way'] } }
+      setting.ground = { size: 300, hills: 9 }
+      expect(checkSetting(setting)).toEqual([])
+      const { grown, problems, style: wrong } = await growSetting(setting, { timeout: 60_000 })
+      expect({ problems, wrong, houses: grown!.houses.length }).toEqual({ problems: [], wrong: [], houses: 24 })
+      expect(describeSetting(grown!).split('\n').length).toBeLessThan(26)
+      // A copy is a style like any other.
+      const copy = await growSetting(
+        { ...setting, style: 'mine' },
+        { styleOf: async () => styleText(name), timeout: 60_000 },
+      )
+      expect(copy.grown!.houses).toEqual(grown!.houses)
+    },
+    60_000,
+  )
+})

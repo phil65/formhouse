@@ -7,7 +7,7 @@ import { MaterialLibrary, buildObject, buildSetting, buildStructure } from '../d
 import { createTools, systemPrompt } from '../dist/agent/index.js'
 import { exampleHouse } from '../dist/example.js'
 import { GERMAN } from '../dist/de.js'
-import { growSetting } from '../dist/setting/index.js'
+import { growSetting, STYLES } from '../dist/setting/index.js'
 import { HouseStore, names, planSheet, validateHouse } from '../dist/index.js'
 
 test('a house is checked, drawn and named', () => {
@@ -40,21 +40,25 @@ const setting = {
   village: { houses: 40, ways: ['Mill Lane', 'Church Way', 'Long Street'] },
 }
 
-test('a village is built without a page', () => {
+test('a village is built without a page', async () => {
   const materials = new MaterialLibrary()
-  const { group, dispose } = buildSetting(growSetting(setting), materials)
+  const { group, dispose } = buildSetting((await growSetting(setting)).grown, materials)
   assert.ok(group.children.length > 5 && group.children.length < 25)
   dispose()
   materials.dispose()
 })
 
-test('the same file is the same place in Node and in Bun, whose sines differ', () => {
-  const entry = new URL('../dist/setting/index.js', import.meta.url).href
-  const code = `import { growSetting } from '${entry}'
+// One that is built in, and all that are programs. A slow machine has more time for these.
+for (const style of STYLES)
+  test(`the same file is the same place in Node and in Bun, whose sines differ: ${style}`, async () => {
+    const entry = new URL('../dist/setting/index.js', import.meta.url).href
+    const given = JSON.stringify({ ...setting, style })
+    const code = `import { growSetting } from '${entry}'
     import { createHash } from 'node:crypto'
-    console.log(createHash('sha256').update(JSON.stringify(growSetting(${JSON.stringify(setting)}))).digest('hex'))`
-  const here = createHash('sha256')
-    .update(JSON.stringify(growSetting(setting)))
-    .digest('hex')
-  assert.equal(execFileSync('bun', ['-e', code], { encoding: 'utf8' }).trim(), here)
-})
+    const { grown } = await growSetting(${given}, { timeout: 60000 })
+    console.log(createHash('sha256').update(JSON.stringify(grown)).digest('hex'))`
+    const { grown } = await growSetting(JSON.parse(given), { timeout: 60000 })
+    assert.equal(grown.houses.length, 40)
+    const here = createHash('sha256').update(JSON.stringify(grown)).digest('hex')
+    assert.equal(execFileSync('bun', ['-e', code], { encoding: 'utf8' }).trim(), here)
+  })

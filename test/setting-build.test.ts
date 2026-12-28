@@ -4,10 +4,11 @@ import { buildSetting, MaterialLibrary } from '../src/build/index.js'
 import { exampleHouse } from '../src/example.js'
 import { buildShell } from '../src/build/setting/shell.js'
 import type { House, HouseObject } from '../src/index.js'
-import { growSetting, heightAt, type Grown } from '../src/setting/index.js'
+import { growSetting, heightAt, type Grown, type Setting } from '../src/setting/index.js'
 
 const lib = new MaterialLibrary()
-const grown = growSetting({
+const grow = async (setting: Setting) => (await growSetting(setting)).grown!
+const grown = await grow({
   seed: 3,
   style: 'fachwerk',
   ground: { size: 160, hills: 3 },
@@ -112,10 +113,12 @@ test('a wall ends at a roof that begins below its floor, and never crosses itsel
   }
 })
 
-test('no shutter stands out of a roof', () => {
+test('no shutter stands out of a roof', async () => {
   let shutters = 0
-  const places = [1, 2, 3].map((seed) =>
-    growSetting({ seed, style: 'fachwerk', ground: { size: 160 }, village: { houses: 12 }, trees: 0 }),
+  const places = await Promise.all(
+    [1, 2, 3].map((seed) =>
+      grow({ seed, style: 'fachwerk', ground: { size: 160 }, village: { houses: 12 }, trees: 0 }),
+    ),
   )
   for (const { house } of places.flatMap(({ houses }) => houses)) {
     const colors = new Set(
