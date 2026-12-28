@@ -1,5 +1,6 @@
 /** The hills, and how the ground is levelled for the square, the ways and every plot. */
 import type { P2 } from '../house/schema.js'
+import type { Steps } from '../steps.js'
 import { farFrom } from './box.js'
 import { bumps, mm, reach, smooth } from './dice.js'
 import type { Layout } from './layout.js'
@@ -57,7 +58,7 @@ export function nearestOn(line: readonly P2[], [x, y]: P2): { far: number; at: P
 }
 
 /** The ground as it is in the end. Every plot is level, used or not, so that it never changes with the houses. */
-export function levelled({ size, hills, square: { radius }, ways, plots }: Layout): Ground {
+export function* levelled({ size, hills, square: { radius }, ways, plots }: Layout): Steps<Ground> {
   const { count } = gridOf(size)
   const points = Array.from({ length: (count + 1) ** 2 }, (_, i) => pointOf(size, count, i))
   const levels = points.map(() => ({ sum: 0, total: 0, most: 0 }))
@@ -90,14 +91,19 @@ export function levelled({ size, hills, square: { radius }, ways, plots }: Layou
       const { far, at } = nearestOn(line, points[i]!)
       if (far < beside + RUNOUT) level(i, far - beside, hills(at))
     }
+    yield
   }
-  for (const plot of plots)
+  for (const plot of plots) {
     for (const i of around(plot.at, reach(...plot.half) + APRON + RUNOUT))
       level(i, farFrom(plot, points[i]!) - APRON, plot.height)
-  const heights = levels.map(({ sum, total, most }, i) => {
+    yield
+  }
+  const heights: number[] = []
+  for (const [i, { sum, total, most }] of levels.entries()) {
     const natural = hills(points[i]!)
-    return mm(total ? natural * (1 - most) + (sum / total) * most : natural)
-  })
+    heights.push(mm(total ? natural * (1 - most) + (sum / total) * most : natural))
+    if (i % 1000 === 0) yield
+  }
   return { size, count, heights }
 }
 

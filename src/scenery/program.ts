@@ -2,8 +2,10 @@
 import { checkHouse } from '../house/check.js'
 import { isRecord } from '../house/shapes.js'
 import type { House } from '../house/schema.js'
+import { Kept } from '../kept.js'
 import { CodeError, type Signal } from '../sandbox/code.js'
 import { type Generator, generatorOf } from '../sandbox/generator.js'
+import type { Turns } from '../steps.js'
 import { chance } from './dice.js'
 import { misfit } from './fit.js'
 import { plainHouse } from './plain.js'
@@ -34,6 +36,22 @@ export interface Made {
   house: House
   /** In the place of one that can't be shown. */
   plain?: true
+}
+
+/** How many houses were made, and how many were there already. */
+export interface Count {
+  made: number
+  kept: number
+}
+
+type Said = [severity: StyleProblem['severity'], message: string, line?: number]
+/** What came of the program for one plot. */
+interface Answer {
+  /** As JSON, so that nobody who gets the house changes it; nothing when it can't be shown. */
+  house?: string
+  said: Said[]
+  /** The time was over: another try may go better. */
+  late?: true
 }
 
 const whole = (message: string, line?: number): StyleProblem => ({
@@ -79,25 +97,25 @@ class Reasons {
 }
 
 /** As in a file, and to a tenth of a millimetre: that is the same in every engine. */
-const plainData = (value: unknown): unknown =>
-  JSON.parse(JSON.stringify(value, (_, v) => (typeof v === 'number' ? Math.round(v * 1e4) / 1e4 + 0 : v)) ?? 'null')
+const plainText = (value: unknown): string =>
+  JSON.stringify(value, (_, v) => (typeof v === 'number' ? Math.round(v * 1e4) / 1e4 + 0 : v)) ?? 'null'
 
-/** A style that can be read, with how large its plots are and what can be set. */
+/**
+ * A style that can be read, with how large its plots are and what can be set. Each house comes from a run of its own that knows
+ * nothing of the others, so one that was made before is as good as a new one.
+ */
 export class Program {
+  readonly #answers = new Kept<Answer>()
+
   private constructor(
     private readonly generator: Generator,
-    private readonly work: Work,
     readonly room: Room,
     readonly options: StyleOptions,
-    /** When all has to be done, by `performance.now()`. */
-    private readonly end: number,
   ) {}
 
   /** Throws a `StyleError` when it can't run. */
   static async read(text: string, work: Work = {}): Promise<Program> {
-    const all = work.timeout ?? ALL
-    const end = performance.now() + all
-    const timeout = Math.min(ONE, all)
+    const timeout = Math.min(ONE, work.timeout ?? ALL)
     try {
       const generator = generatorOf(text, { timeout, most: LARGEST })
       work.signal?.throwIfAborted()
@@ -107,7 +125,7 @@ export class Program {
       const { options, wrong } = optionsIn(found.options)
       if (wrong.length)
         throw new StyleError(wrong.map(({ message, name }) => whole(message, generator.lineOf('options', name))))
-      return new Program(generator, work, room, options, end)
+      return new Program(generator, room, options)
     } catch (error) {
       work.signal?.throwIfAborted()
       if (!(error instanceof CodeError)) throw error
@@ -116,56 +134,73 @@ export class Program {
     }
   }
 
-  /** One house for each plot, with all options `set`, whatever the style does. Throws a `StyleError` when it takes too long. */
+  /**
+   * One house for each plot, with all options `set`, whatever the style does. Throws a `StyleError` when it takes too long:
+   * the time began with `since`.
+   */
   async houses(
     plots: readonly { facts: StylePlot; seed: string }[],
     set: OptionValues,
+    { timeout = ALL, signal, since, turns, count }: Work & { since: number; turns: Turns; count: Count },
   ): Promise<{ made: Made[]; problems: StyleProblem[] }> {
     const reasons = new Reasons()
     const made: Made[] = []
-    for (const { facts, seed } of plots) {
-      const left = this.end - performance.now()
-      const house = left > 0 && (await this.house(facts, seed, set, Math.min(ONE, left), reasons))
-      if (house === false) {
-        const seconds = (this.work.timeout ?? ALL) / 1000
-        const slow = `the style takes too long: after ${seconds} s only ${made.length} of ${plots.length} houses were there`
-        throw new StyleError([whole(slow), ...reasons.list()])
+    const round = this.#answers.round()
+    try {
+      for (const { facts, seed } of plots) {
+        const key = JSON.stringify([facts, seed, set])
+        let answer = round.get(key)
+        if (answer) count.kept++
+        else {
+          const left = since + timeout - performance.now()
+          answer = left > 0 ? await this.#answer(facts, seed, set, { timeout: Math.min(ONE, left), signal }) : undefined
+          if (!answer) {
+            const slow = `the style takes too long: after ${timeout / 1000} s only ${made.length} of ${plots.length} houses were there`
+            throw new StyleError([whole(slow), ...reasons.list()])
+          }
+          count.made++
+          if (!answer.late) round.set(key, answer)
+        }
+        for (const [severity, message, line] of answer.said) reasons.add(facts.id, severity, message, line)
+        made.push(answer.house ? { house: JSON.parse(answer.house) } : { house: plainHouse(facts), plain: true })
+        await turns.next()
       }
-      made.push(house ? { house } : { house: plainHouse(facts), plain: true })
+    } catch (error) {
+      round.stop()
+      throw error
     }
+    round.done()
     return { made, problems: reasons.list() }
   }
 
-  /** Nothing when it can't be shown, `false` when there was no time left for it. */
-  private async house(
+  /** Nothing when there was no time left for it. */
+  async #answer(
     plot: StylePlot,
     seed: string,
     set: OptionValues,
-    timeout: number,
-    reasons: Reasons,
-  ): Promise<House | false | undefined> {
-    const { signal } = this.work
-    let house: House
+    { timeout, signal }: { timeout: number; signal: Signal | undefined },
+  ): Promise<Answer | undefined> {
+    const error = (message: string, line?: number): Answer => ({ said: [['error', message, line]] })
+    let text: string
     try {
       // A style without options has only two arguments.
       const settings = Object.keys(this.options).length ? set : undefined
       const limits = { timeout, signal, ...(settings && { settings }) }
-      house = plainData(await this.generator.make(plot, (name) => chance(seed, name), limits)) as House
-    } catch (error) {
+      text = plainText(await this.generator.make(plot, (name) => chance(seed, name), limits))
+    } catch (wrong) {
       signal?.throwIfAborted()
-      if (error instanceof CodeError) {
-        if (error.kind === 'endless' && timeout < ONE) return false
-        const endless = `one house takes more than ${ONE / 1000} s: a loop without an end, or far too much in it`
-        reasons.add(plot.id, 'error', error.kind === 'endless' ? endless : said(error), error.line)
-      } else reasons.add(plot.id, 'error', 'what it gives back is no house: a house is plain data')
-      return undefined
+      if (!(wrong instanceof CodeError)) return error('what it gives back is no house: a house is plain data')
+      if (wrong.kind !== 'endless') return error(said(wrong), wrong.line)
+      if (timeout < ONE) return undefined
+      const endless = `one house takes more than ${ONE / 1000} s: a loop without an end, or far too much in it`
+      return { ...error(endless, wrong.line), late: true }
     }
+    const house = JSON.parse(text) as House
     // Nobody walks through it: how its things stand doesn't matter.
     const problems = checkHouse(house, { placement: false })
-    for (const { severity, message } of problems.slice(0, TOLD)) reasons.add(plot.id, severity, message)
-    if (problems.some(({ severity }) => severity === 'error')) return undefined
+    const told = problems.slice(0, TOLD).map(({ severity, message }): Said => [severity, message])
+    if (problems.some(({ severity }) => severity === 'error')) return { said: told }
     const why = misfit(house, plot)
-    if (why) reasons.add(plot.id, 'error', why)
-    return why ? undefined : house
+    return why ? { said: [...told, ['error', why]] } : { house: text, said: told }
   }
 }
