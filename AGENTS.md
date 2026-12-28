@@ -34,12 +34,12 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
   regular expression (`regexes.ts`); `generator.ts` runs a file that makes data from an input and dice. Nothing here is about houses.
 - `src/build/`: three.js objects, where they stand (`placing.ts`) and from where a camera sees them (`poses.ts`),
   `objects/` one file per group of furniture; `textures.ts` computes all surfaces.
-- `src/setting/`: a village from a small file. `check.ts` says what is wrong with one, `layout.ts` puts ways (`ways.ts`), plots
+- `src/scenery/`: a village from a small file. `check.ts` says what is wrong with one, `layout.ts` puts ways (`ways.ts`), plots
   (`plots.ts`) and hills (`ground.ts`) together, `grow.ts` makes the place. A style (`style.ts`) is how much room its houses need
   and one function from a plot and a seed to a `House`: nothing else knows about `fachwerk/`, whose rules `rules.ts` runs. A style
   that is a program goes through `program.ts`, which is only loaded then; `fit.ts` says whether a house fits its plot. Those that
-  come along are in `styles/` at the top; `src/setting/styles/` is written from them by `bun scripts/styles.ts`.
-  Chance and sizes come from `dice.ts`. `src/build/setting/` draws the result. The design: `docs/settings.md`.
+  come along are in `styles/` at the top; `src/scenery/styles/` is written from them by `bun scripts/styles.ts`.
+  Chance and sizes come from `dice.ts`. `src/build/scenery/` draws the result. The design: `docs/scenery.md`.
 - `src/view/`: `stage.ts` has the scene and takes pictures, `cameras.ts` the ways of looking (its walk: `walk.ts`, the way
   down into it: `descent.ts`), `house-view.ts` is the slim viewer on both. Other viewers build on the same two: buttons, texts
   and whatever edits a house stay there. `projector.ts` shows films in the place of a stage, `reel*.ts` draw them.
@@ -47,7 +47,7 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
 
 ## Rules
 
-- `src/house`, `src/setting`, `src/sandbox` and `src/agent` never import three.js, `src/build` or `src/view`, and touch no page
+- `src/house`, `src/scenery`, `src/sandbox` and `src/agent` never import three.js, `src/build` or `src/view`, and touch no page
   (`test/entries.test.ts`): servers and workers load them. `src/build` touches a page only where there is one.
 - **The house format stays compatible.** Every house that was ever valid must still open: new fields are optional, and an
   old one gets a new meaning only together with a migration and a test.
@@ -67,7 +67,7 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
   card builds programs halfway. `Stage.onDiscard` says when the copies have to go.
 - Errors and warnings are read by agents: say what is wrong and what to write instead. They are `Fault`s: also hand in the
   thing and the field, `checkHouse` makes a path of it.
-- A setting gives the same place in Node, Bun and every browser: no `Math.random`, no `Math.hypot` or `**` with fractions, and what comes from
+- A scenery gives the same place in Node, Bun and every browser: no `Math.random`, no `Math.hypot` or `**` with fractions, and what comes from
   sines, tangents and the like is rounded before anything is decided by it (`dice.ts`). It may change from release to release.
 - The prompts have a limit: Codex cuts longer ones (`test/tools.test.ts`).
 - Relative imports in `src` end in `.js`, for Node.

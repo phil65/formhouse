@@ -1,6 +1,6 @@
 /** Written by `bun scripts/styles.ts` from styles/. */
 const text: string = `import type { House } from 'formhouse'
-import type { Dice, StylePlot } from 'formhouse/setting'
+import type { Dice, StylePlot } from 'formhouse/scenery'
 
 // Timber-framed village, central Europe.
 // Two or three storeys of dark oak framing over pale infill, jettied upper floors,

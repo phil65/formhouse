@@ -32,7 +32,7 @@ describe('without three.js and without what builds and shows a house', () => {
   for (const [entry, needs] of [
     ['.', []],
     ['./agent', ['psychoscript']],
-    ['./setting', []],
+    ['./scenery', []],
     ['./example', []],
     ['./de', []],
   ] as const) {

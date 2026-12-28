@@ -1,8 +1,8 @@
 /** What the houses stand on: the ground with its hills, the paved square and the ways. */
 import * as THREE from 'three'
 import type { P2 } from '../../house/schema.js'
-import { heightAt, nearestOn } from '../../setting/ground.js'
-import type { Grown, Way } from '../../setting/schema.js'
+import { heightAt, nearestOn } from '../../scenery/ground.js'
+import type { Grown, Way } from '../../scenery/schema.js'
 import type { Materials } from '../types.js'
 
 /** The ground goes on as at its edge, in larger and larger cells: nobody sees where the place ends. */

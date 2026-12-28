@@ -1,6 +1,6 @@
 /** Written by `bun scripts/styles.ts` from styles/. */
 const text: string = `import type { House } from 'formhouse'
-import type { Dice, StylePlot } from 'formhouse/setting'
+import type { Dice, StylePlot } from 'formhouse/scenery'
 
 // Warehouses and merchants' houses at a northern harbour.
 // Tall, narrow brick fronts with stepped, bell, neck, spout or plain gables, sandstone bands,

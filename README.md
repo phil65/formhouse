@@ -28,7 +28,7 @@ It needs Node 24 or newer: the programs of an agent don't run in an older one.
 | `formhouse/agent` | tools, prompts and guides for an agent | nothing |
 | `formhouse/three` | a house as three.js objects | `three` |
 | `formhouse/view` | a house on a page, and pictures of it | `three`, a browser |
-| `formhouse/setting` | a village from a small file | nothing |
+| `formhouse/scenery` | a village from a small file | nothing |
 | `formhouse/example` | a small house to begin with | nothing |
 | `formhouse/de` | the texts in German | nothing |
 
@@ -327,15 +327,15 @@ assert.match(filmGuide(), /^film\(shots/)
 
 ## A whole village
 
-A **setting** is a village grown from a few lines: a style, a seed, how many houses, the names of the ways.
+A **scenery** is a village grown from a few lines: a style, a seed, how many houses, the names of the ways.
 The same file always gives the same place; one more house, or another seed for one plot, leaves all others where they are.
 Every grown house is a `House` like any other.
 
 ```js
 import assert from 'node:assert/strict'
-import { checkSetting, describeSetting, growSetting, houseOf } from 'formhouse/setting'
+import { checkScenery, describeScenery, growScenery, houseOf } from 'formhouse/scenery'
 
-const setting = {
+const scenery = {
   seed: 7, // another one is another place
   style: 'fachwerk', // or 'timber', 'coast', 'harbour' (`STYLES`), or one of your own
   ground: { size: 340, hills: 4 }, // metres a side, and how far the highest point is above the square
@@ -343,14 +343,14 @@ const setting = {
   trees: 120,
   plots: { 'mill-lane-l3': { seed: 2 }, 'square-2': 'empty' }, // another house here, none there
 }
-assert.deepEqual(checkSetting(setting), [])
-const { grown: village } = await growSetting(setting)
+assert.deepEqual(checkScenery(scenery), [])
+const { grown: village } = await growScenery(scenery)
 assert.equal(village.houses.length, 40)
 assert.equal(houseOf(village, 'square-1').name, 'Inn')
 // Ways, plots and what is free, for an agent.
-assert.match(describeSetting(village), /Mill Lane \(mill-lane\) leads/)
+assert.match(describeScenery(village), /Mill Lane \(mill-lane\) leads/)
 
-const [problem] = checkSetting({ style: 'fachwerk', village: { houses: 200 } })
+const [problem] = checkScenery({ style: 'fachwerk', village: { houses: 200 } })
 assert.equal(problem.message, 'village: houses must be a whole number from 0 to 100, got 200')
 ```
 
@@ -360,10 +360,10 @@ and you hear why.
 
 ```js
 import assert from 'node:assert/strict'
-import { growSetting, styleLines } from 'formhouse/setting'
+import { growScenery, styleLines } from 'formhouse/scenery'
 
 const cabins = `
-import type { Dice, StylePlot } from 'formhouse/setting'
+import type { Dice, StylePlot } from 'formhouse/scenery'
 
 export const room = { wide: [8, 11], deep: 12 } // metres: how large plots are
 
@@ -384,30 +384,30 @@ export default function cabin(plot: StylePlot, dice: Dice) {
       overhang: plot.id === 'way-1-l1' ? 3 : 0.5, surface: 'planks:#5b4a3c', items: [] }],
   }
 }`
-const setting = { style: 'cabins.style.ts', village: { houses: 12 } }
-const { grown, problems, style } = await growSetting(setting, { styleOf: (name) => (name === 'cabins.style.ts' ? cabins : undefined) })
+const scenery = { style: 'cabins.style.ts', village: { houses: 12 } }
+const { grown, problems, style } = await growScenery(scenery, { styleOf: (name) => (name === 'cabins.style.ts' ? cabins : undefined) })
 assert.equal(grown.houses.length, 12)
 assert.deepEqual(problems, [])
 assert.match(styleLines(style)[0], /^way-1-l1 got a plain house: roof "roof" with its overhang reaches 2 m beyond/)
 ```
 
-`buildSetting` draws it from outside, in some 20 meshes. Light and sky are yours.
+`buildScenery` draws it from outside, in some 20 meshes. Light and sky are yours.
 
 ```ts
 import { DirectionalLight, HemisphereLight, Scene } from 'three'
-import { growSetting, plotAt } from 'formhouse/setting'
-import { buildSetting, MaterialLibrary } from 'formhouse/three'
+import { growScenery, plotAt } from 'formhouse/scenery'
+import { buildScenery, MaterialLibrary } from 'formhouse/three'
 
-const { grown: village } = await growSetting({ style: 'fachwerk', village: { houses: 12 } })
+const { grown: village } = await growScenery({ style: 'fachwerk', village: { houses: 12 } })
 if (!village) throw new Error('see problems')
 const materials = new MaterialLibrary() // stays when the next place is built
-const { group, dispose } = buildSetting(village, materials)
+const { group, dispose } = buildScenery(village, materials)
 const scene = new Scene().add(group, new DirectionalLight(), new HemisphereLight())
 // What was clicked: x is east, y is north, so the plan's y is three's -z.
 console.log(scene.children.length, plotAt(village, [20, -8])?.id, dispose)
 ```
 
-It is a trial: a later release may lay out the same file differently. [docs/settings.md](docs/settings.md) has the format and what may
+It is a trial: a later release may lay out the same file differently. [docs/scenery.md](docs/scenery.md) has the format and what may
 come.
 
 ## On a page

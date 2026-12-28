@@ -1,13 +1,13 @@
 import { expect, test } from 'bun:test'
 import * as THREE from 'three'
-import { buildSetting, MaterialLibrary } from '../src/build/index.js'
+import { buildScenery, MaterialLibrary } from '../src/build/index.js'
 import { exampleHouse } from '../src/example.js'
-import { buildShell } from '../src/build/setting/shell.js'
+import { buildShell } from '../src/build/scenery/shell.js'
 import type { House, HouseObject } from '../src/index.js'
-import { growSetting, heightAt, type Grown, type Setting } from '../src/setting/index.js'
+import { growScenery, heightAt, type Grown, type Scenery } from '../src/scenery/index.js'
 
 const lib = new MaterialLibrary()
-const grow = async (setting: Setting) => (await growSetting(setting)).grown!
+const grow = async (scenery: Scenery) => (await growScenery(scenery)).grown!
 const grown = await grow({
   seed: 3,
   style: 'fachwerk',
@@ -35,7 +35,7 @@ const having = (house: House, walls: Grown['houses'][number]['walls']): Grown =>
 }
 
 test('a place is a few meshes, with every house where it stands', () => {
-  const { group, dispose } = buildSetting(grown, lib)
+  const { group, dispose } = buildScenery(grown, lib)
   expect(meshes(group).length).toBeLessThan(22)
   for (const { at, height, house } of grown.houses) {
     const [roof] = house.roofs
@@ -53,7 +53,7 @@ test('a place is a few meshes, with every house where it stands', () => {
 })
 
 test('ways lie on the ground, all along and also where it rises', () => {
-  const { group } = buildSetting({ ...grown, houses: [], trees: [] }, lib)
+  const { group } = buildScenery({ ...grown, houses: [], trees: [] }, lib)
   for (const { line } of grown.ways) {
     // From the square on.
     for (const at of line.slice(4, -1)) {
@@ -70,14 +70,14 @@ test('any house is drawn, not only what the style makes', () => {
   const [{ house, walls }] = grown.houses as [Grown['houses'][number]]
   for (const type of ['hip', 'shed', 'flat'] as const) {
     const other: House = { ...house, objects: [], roofs: [{ ...house.roofs[0]!, type, pitch: 20 }] }
-    const { group } = buildSetting(having(other, walls), lib)
+    const { group } = buildScenery(having(other, walls), lib)
     const { z, name } = under(group, grown.houses[0]!.at)
     expect(z).toBeGreaterThan(grown.houses[0]!.height + house.roofs[0]!.eaves)
     if (type !== 'flat') expect(name).toBe(house.roofs[0]!.surface)
   }
   // One with rooms beside each other, a terrace and a garden is built as it is, only its lawn is left out.
   const own = exampleHouse()
-  const { group } = buildSetting(having(own, [0, 0, 6, 5]), lib)
+  const { group } = buildScenery(having(own, [0, 0, 6, 5]), lib)
   const { z } = under(group, grown.houses[0]!.at)
   expect(z).toBeGreaterThan(2)
   expect(meshes(group).filter(({ material }) => (material as THREE.Material).name === 'grass')).toHaveLength(1)
@@ -154,7 +154,7 @@ test('bulbs and baubles outside keep their colors', () => {
   const [{ house, walls, at, height, rotation }] = grown.houses as [Grown['houses'][number]]
   const tree: HouseObject = { id: 'tree', type: 'christmastree', position: [-2, -2], rotation: 0, on: true }
   const own = meshes(buildShell({ ...house, objects: [tree] }, lib)).filter((one) => one instanceof THREE.InstancedMesh)
-  const { group, dispose } = buildSetting(having({ ...house, objects: [tree] }, walls), lib)
+  const { group, dispose } = buildScenery(having({ ...house, objects: [tree] }, walls), lib)
   const copies = meshes(group).filter((one) => one instanceof THREE.InstancedMesh)
   expect(copies.length).toBe(own.length)
   expect(copies.length).toBeGreaterThan(1)

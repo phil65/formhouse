@@ -1,10 +1,10 @@
-/** What is wrong with a setting, with the field and what to write instead. */
+/** What is wrong with a scenery, with the field and what to write instead. */
 import { closest } from '../house/find.js'
 import { type Fault, type Problem, problemsIn, unshared } from '../house/problem.js'
 import { isRecord } from '../house/shapes.js'
 import { FACHWERK } from './fachwerk/index.js'
 import { type Layout, layoutOf } from './layout.js'
-import { type Setting, USUAL } from './schema.js'
+import { type Scenery, USUAL } from './schema.js'
 import { ROOM, type Room } from './style.js'
 import { SHIPPED } from './styles/index.js'
 import { MOST_WAYS, wayId } from './ways.js'
@@ -47,7 +47,7 @@ const styleIn =
   (names: readonly string[]): Must =>
   (v) =>
     names.includes(v as string) ? undefined : joined(names.map((name) => `"${name}"`))
-const version: Must = (v) => (v === 0 ? undefined : '0, or leave it out: settings are still a trial')
+const version: Must = (v) => (v === 0 ? undefined : '0, or leave it out: sceneries are still a trial')
 const names: Must = (v) =>
   Array.isArray(v) &&
   v.length >= 1 &&
@@ -136,7 +136,7 @@ function plotFaults(plots: Fields, item: Fields): Fault[] {
 
 /** Everything that can be said without growing anything. */
 function shapeFaults(value: unknown, styles: readonly string[]): Fault[] {
-  if (!isRecord(value)) return [{ message: 'a setting has fields: style, village, and more', item: value }]
+  if (!isRecord(value)) return [{ message: 'a scenery has fields: style, village, and more', item: value }]
   const { ground, village, plots } = value
   return [
     ...fieldFaults('', value, top(styles), ['style', 'village']),
@@ -150,22 +150,22 @@ function shapeFaults(value: unknown, styles: readonly string[]): Fault[] {
 }
 
 /** More houses than there is room for. */
-function roomFaults(setting: Setting, { used, size, ways }: Layout): Fault[] {
-  const { village, ground } = setting
+function roomFaults(scenery: Scenery, { used, size, ways }: Layout): Fault[] {
+  const { village, ground } = scenery
   if (used.length >= village.houses) return []
   const instead = joined([
     'fewer houses',
     ...(ways.length < MOST_WAYS ? ['another way'] : []),
     ...(size < SIZE[1] ? [`a larger ground.size than ${size}`] : []),
     ...((ground?.hills ?? USUAL.hills) > 4 ? ['lower ground.hills'] : []),
-    ...(Object.values(setting.plots ?? {}).includes('empty') ? ['fewer empty plots'] : []),
+    ...(Object.values(scenery.plots ?? {}).includes('empty') ? ['fewer empty plots'] : []),
   ])
   const only = `${ways.length === 1 ? 'one way has' : `${ways.length} ways have`} room for ${used.length}`
   return [{ message: `village: houses is ${village.houses}, but ${only}: ${instead}`, item: village, key: 'houses' }]
 }
 
 /** Wishes for plots without a house: another seed may have moved them, so they are no errors. */
-function wishFaults({ plots: wishes = {}, village }: Setting, { plots, used }: Layout): Fault[] {
+function wishFaults({ plots: wishes = {}, village }: Scenery, { plots, used }: Layout): Fault[] {
   const ids = plots.map((plot) => plot.id)
   let compared = 0
   return Object.keys(wishes).flatMap((id): Fault[] => {
@@ -187,29 +187,29 @@ const roomOf = (style: string): Room | undefined =>
       ? { ...ROOM, ...SHIPPED[style]!.room }
       : undefined
 
-/** A copy of a setting whose fields are all right, or what is wrong with them. */
-export function shapeOf(given: unknown, styles: readonly string[]): { problems: Problem[]; setting?: Setting } {
+/** A copy of a scenery whose fields are all right, or what is wrong with them. */
+export function shapeOf(given: unknown, styles: readonly string[]): { problems: Problem[]; scenery?: Scenery } {
   const value = unshared(given)
   const faults = shapeFaults(value, styles)
-  return faults.length ? { problems: problemsIn(value, faults, 'error') } : { problems: [], setting: value as Setting }
+  return faults.length ? { problems: problemsIn(value, faults, 'error') } : { problems: [], scenery: value as Scenery }
 }
 
 /** Where its houses are, when they need so much room, or why they have none. */
-export function placeOf(setting: Setting, room: Room): { problems: Problem[]; layout?: Layout } {
-  const layout = layoutOf(setting, room)
-  const faults = roomFaults(setting, layout)
-  if (faults.length) return { problems: problemsIn(setting, faults, 'error') }
-  return { problems: problemsIn(setting, wishFaults(setting, layout), 'warning'), layout }
+export function placeOf(scenery: Scenery, room: Room): { problems: Problem[]; layout?: Layout } {
+  const layout = layoutOf(scenery, room)
+  const faults = roomFaults(scenery, layout)
+  if (faults.length) return { problems: problemsIn(scenery, faults, 'error') }
+  return { problems: problemsIn(scenery, wishFaults(scenery, layout), 'warning'), layout }
 }
 
 /**
- * What is wrong with a setting: its errors, or the warnings of one without any. `path` leads to the place in the file as
+ * What is wrong with a scenery: its errors, or the warnings of one without any. `path` leads to the place in the file as
  * with `checkHouse`. `styles` are the names of those the host has besides ours: how much room their houses need, only
- * `growSetting` hears from them, so it may still say that there isn't enough.
+ * `growScenery` hears from them, so it may still say that there isn't enough.
  */
-export function checkSetting(value: unknown, { styles = [] }: { styles?: readonly string[] } = {}): Problem[] {
-  const { problems, setting } = shapeOf(value, [...STYLES, ...styles])
-  if (!setting) return problems
-  const room = roomOf(setting.style)
-  return room ? placeOf(setting, room).problems : []
+export function checkScenery(value: unknown, { styles = [] }: { styles?: readonly string[] } = {}): Problem[] {
+  const { problems, scenery } = shapeOf(value, [...STYLES, ...styles])
+  if (!scenery) return problems
+  const room = roomOf(scenery.style)
+  return room ? placeOf(scenery, room).problems : []
 }

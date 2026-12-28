@@ -1,6 +1,6 @@
-/** A grown setting as three.js objects. */
+/** A grown scenery as three.js objects. */
 import * as THREE from 'three'
-import type { Grown, GrownHouse } from '../../setting/schema.js'
+import type { Grown, GrownHouse } from '../../scenery/schema.js'
 import type { Materials } from '../types.js'
 import { buildLand } from './land.js'
 import { Merger } from './merge.js'
@@ -23,12 +23,12 @@ function onPlot({ house, walls, at, rotation, height }: GrownHouse, lib: Materia
  * the host's, and so are the materials: they stay when the next place is built. In a page `finishPainting()` before the
  * first picture has all textures done at once.
  */
-export function buildSetting(grown: Grown, lib: Materials): { group: THREE.Group; dispose: () => void } {
+export function buildScenery(grown: Grown, lib: Materials): { group: THREE.Group; dispose: () => void } {
   const merger = new Merger(lib)
   for (const house of grown.houses) merger.add(onPlot(house, lib))
   for (const linden of buildLindens(grown, lib)) merger.add(linden)
   const group = new THREE.Group()
-  group.name = 'setting'
+  group.name = 'scenery'
   group.add(...buildLand(grown, lib), ...merger.meshes(), ...buildTrees(grown, lib))
   return {
     group,

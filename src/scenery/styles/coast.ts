@@ -1,6 +1,6 @@
 /** Written by `bun scripts/styles.ts` from styles/. */
 const text: string = `import type { House } from 'formhouse'
-import type { Dice, StylePlot } from 'formhouse/setting'
+import type { Dice, StylePlot } from 'formhouse/scenery'
 
 // Mediterranean hillside village style
 // Stepped 1-to-2.5 storey clustered volumes, visible outside-rendered terrace pergolas/parasols/pots/tables,

@@ -4,18 +4,18 @@ import { resolve } from 'node:path'
 import { checkHouse } from '../src/index.js'
 import {
   type GrowOptions,
-  checkSetting,
-  describeSetting,
-  growSetting,
-  type Setting,
+  checkScenery,
+  describeScenery,
+  growScenery,
+  type Scenery,
   styleLines,
   STYLES,
   styleText,
-} from '../src/setting/index.js'
-import { plainHouse } from '../src/setting/plain.js'
+} from '../src/scenery/index.js'
+import { plainHouse } from '../src/scenery/plain.js'
 import { styleFiles } from './styles'
 
-const PLACE: Setting = {
+const PLACE: Scenery = {
   seed: 5,
   style: 'box',
   ground: { size: 200, hills: 9 },
@@ -43,8 +43,8 @@ export default function house(plot, dice) {
   ${change}
   return house
 }`
-const grow = (text: string, more: Partial<Setting> = {}, options: GrowOptions = {}) =>
-  growSetting({ ...PLACE, ...more }, { styleOf: () => text, ...options })
+const grow = (text: string, more: Partial<Scenery> = {}, options: GrowOptions = {}) =>
+  growScenery({ ...PLACE, ...more }, { styleOf: () => text, ...options })
 
 describe('a style as a program', () => {
   test('makes a house for each plot, always the same', async () => {
@@ -81,7 +81,7 @@ describe('a style as a program', () => {
   })
 
   test('has a street only on the side where one is, and hears of far plots when they are large', async () => {
-    const seen = async (room: string, more: Partial<Setting>) => {
+    const seen = async (room: string, more: Partial<Scenery>) => {
       const ways = ['A', 'B', 'C', 'D', 'E']
       const text = style('house.name = JSON.stringify(plot)', `export const room = ${room}\n`)
       const small = text.replace("dice.between('deep', 6, 9)", '4')
@@ -105,7 +105,7 @@ describe('a style as a program', () => {
       expect(half[0] * 2).toBeGreaterThanOrEqual(13)
       if (!way) expect(half[0]).toBe(6.5)
     }
-    expect(describeSetting(grown!)).toContain('Square, 44 m across')
+    expect(describeScenery(grown!)).toContain('Square, 44 m across')
     const wrong = await grow(style('', 'export const room = { wide: [3, 40], deep: 18 }\n'))
     expect(wrong.grown).toBeUndefined()
     expect(styleLines(wrong.style)).toEqual([
@@ -143,7 +143,7 @@ describe('a house that can not be shown', () => {
       { severity: 'error', message: expect.stringContaining('undefined'), line: 19, plots: ['square-1'] },
     ])
     expect(styleLines(found.style)[0]).toStartWith('square-1 got a plain house: line 19: ')
-    expect(describeSetting(found.grown!)).toContain('A plain house stands on square-1: the style has none for it.')
+    expect(describeScenery(found.grown!)).toContain('A plain house stands on square-1: the style has none for it.')
     // The others are what they were.
     const all = await grow(style())
     expect(found.grown!.houses.filter((house) => !house.plain)).toEqual(
@@ -272,11 +272,11 @@ describe('a style that can not run', () => {
 })
 
 test('the name of a style is that of one that is there', async () => {
-  const [problem] = checkSetting({ ...PLACE, style: 'coast.style.ts' })
+  const [problem] = checkScenery({ ...PLACE, style: 'coast.style.ts' })
   expect(problem!.message).toStartWith('style must be "fachwerk"')
   expect(problem!.path).toEqual(['style'])
-  expect(checkSetting({ ...PLACE, style: 'coast.style.ts' }, { styles: ['coast.style.ts'] })).toEqual([])
-  const { grown, problems } = await growSetting({ ...PLACE, style: 'none' }, { styleOf: () => undefined })
+  expect(checkScenery({ ...PLACE, style: 'coast.style.ts' }, { styles: ['coast.style.ts'] })).toEqual([])
+  const { grown, problems } = await growScenery({ ...PLACE, style: 'none' }, { styleOf: () => undefined })
   expect([grown, problems.map(({ path }) => path)]).toEqual([undefined, [['style']]])
   // How many houses there is room for is only known with the style.
   const many = await grow(style(), { village: { houses: 90 } })
@@ -288,10 +288,10 @@ describe('the styles that come along', () => {
 
   test('are what is in styles/ (bun scripts/styles.ts)', async () => {
     const files = await styleFiles(`${root}/styles`)
-    const found = readdirSync(`${root}/src/setting/styles`).sort()
+    const found = readdirSync(`${root}/src/scenery/styles`).sort()
     expect(found).toEqual(Object.keys(files).sort())
     for (const [file, text] of Object.entries(files))
-      expect(readFileSync(`${root}/src/setting/styles/${file}`, 'utf8')).toBe(text)
+      expect(readFileSync(`${root}/src/scenery/styles/${file}`, 'utf8')).toBe(text)
     for (const name of STYLES.slice(1))
       expect(await styleText(name)).toBe(readFileSync(`${root}/styles/${name}.style.ts`, 'utf8'))
     expect(await styleText('fachwerk')).toBeUndefined()
@@ -301,15 +301,15 @@ describe('the styles that come along', () => {
   test.each(STYLES.slice(1))(
     '%s has a house for every plot',
     async (name) => {
-      const setting = { ...PLACE, style: name, village: { houses: 24, ways: ['Mill Lane', 'Church Way'] } }
-      setting.ground = { size: 300, hills: 9 }
-      expect(checkSetting(setting)).toEqual([])
-      const { grown, problems, style: wrong } = await growSetting(setting, { timeout: 60_000 })
+      const scenery = { ...PLACE, style: name, village: { houses: 24, ways: ['Mill Lane', 'Church Way'] } }
+      scenery.ground = { size: 300, hills: 9 }
+      expect(checkScenery(scenery)).toEqual([])
+      const { grown, problems, style: wrong } = await growScenery(scenery, { timeout: 60_000 })
       expect({ problems, wrong, houses: grown!.houses.length }).toEqual({ problems: [], wrong: [], houses: 24 })
-      expect(describeSetting(grown!).split('\n').length).toBeLessThan(26)
+      expect(describeScenery(grown!).split('\n').length).toBeLessThan(26)
       // A copy is a style like any other.
-      const copy = await growSetting(
-        { ...setting, style: 'mine' },
+      const copy = await growScenery(
+        { ...scenery, style: 'mine' },
         { styleOf: async () => styleText(name), timeout: 60_000 },
       )
       expect(copy.grown!.houses).toEqual(grown!.houses)

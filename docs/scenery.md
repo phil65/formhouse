@@ -1,8 +1,8 @@
-# Settings: a whole place from a small file
+# Sceneries: a whole place from a small file
 
-A **setting** is a village grown from some 5 to 15 lines, as a backdrop for pictures and films. Its 40 houses as data are 610 kB
+A **scenery** is a village grown from some 5 to 15 lines, as a backdrop for pictures and films. Its 40 houses as data are 610 kB
 of JSON; the file names a style and a seed, says how many, and gets a place and the names of what is there. **A first version is
-built** (`src/setting`, `src/build/setting`): styles, a square, ways, hills, houses, trees. It is a trial. What is not built is
+built** (`src/scenery`, `src/build/scenery`): styles, a square, ways, hills, houses, trees. It is a trial. What is not built is
 under [Later](#later).
 
 The idea of an ordered list of rewrite rules is from [MarkovJunior](https://github.com/mxgmn/MarkovJunior). This is no
@@ -50,7 +50,7 @@ out differently, and no old layout code is kept. Who needs a place to stay keeps
    about the plot, and a seed.
 4. Trees where nothing else is: an old one on the square, some behind the houses, the others in small woods.
 
-`growSetting` gives all of that as plain data (`grown`: `ground`, `square`, `ways`, `plots`, the `next` one to get a house, `houses`, `trees`), `buildSetting`
+`growScenery` gives all of that as plain data (`grown`: `ground`, `square`, `ways`, `plots`, the `next` one to get a house, `houses`, `trees`), `buildScenery`
 makes three.js objects of it.
 
 - **A house stays in coordinates of its own.** Roofs are rectangles along the axes, so no house can be turned in its
@@ -69,7 +69,7 @@ style: coast.style.ts
 
 ```ts
 import type { House } from 'formhouse'
-import type { Dice, StylePlot } from 'formhouse/setting'
+import type { Dice, StylePlot } from 'formhouse/scenery'
 
 export const room = { wide: [11, 16], deep: 18 }
 
@@ -132,12 +132,12 @@ before the door) isn't looked at, for that takes longer than all the rest. A pro
 made or takes too long is an error of the whole place.
 
 ```ts
-const { grown, problems, style } = await growSetting(setting, { styleOf: (name) => textOf(name) })
+const { grown, problems, style } = await growScenery(scenery, { styleOf: (name) => textOf(name) })
 ```
 
-`grown` is the place, `problems` is about the setting as from `checkSetting`, `style` about the program, for `styleLines` to put into
-words. `checkSetting(setting, { styles: ['coast.style.ts'] })` takes these names for known; how many houses there is room for only
-`growSetting` can say, for it depends on `room`.
+`grown` is the place, `problems` is about the scenery as from `checkScenery`, `style` about the program, for `styleLines` to put into
+words. `checkScenery(scenery, { styles: ['coast.style.ts'] })` takes these names for known; how many houses there is room for only
+`growScenery` can say, for it depends on `room`.
 
 **Three come along as such a text**, as examples to use, read and change: `timber` (half-timbered houses with jettied floors), `coast`
 (plastered houses in steps, with terraces) and `harbour` (tall brick fronts with gables and hoists). `STYLES` has all names, `await styleText('coast')` the text of one, to show, copy and change.
@@ -174,7 +174,7 @@ Of 4,000 houses `checkHouse` had nothing against any.
 
 ## Seeds and what stays
 
-The dice of a house are the hash of the setting's seed and its plot's id, or of its own `seed` in `plots`. Ids say where
+The dice of a house are the hash of the scenery's seed and its plot's id, or of its own `seed` in `plots`. Ids say where
 a plot is: the way, the side seen from the square, the number (`mill-lane-l3`), and `square-1` onwards.
 
 - **More houses**: `houses: 41` is the 40 before and one more, at the end of the order, which runs from the square outwards. A
@@ -186,7 +186,7 @@ a plot is: the way, the side seen from the square, the number (`mill-lane-l3`), 
 
 ## Checks
 
-`checkSetting` finds everything at once, as `Problem`s with their path, like `checkHouse`. Errors say what to write instead:
+`checkScenery` finds everything at once, as `Problem`s with their path, like `checkHouse`. Errors say what to write instead:
 
 - `village: houses is 90, but 3 ways have room for 62: fewer houses, another way or a larger ground.size than 340`
 - `"keep" is not there yet: houses made by hand can't be put into a place yet. Leave it out`

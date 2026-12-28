@@ -25,7 +25,7 @@ const DEEP = [6, 30] as const
 export interface Work {
   /** Milliseconds for the whole; default 15000. */
   timeout?: number
-  /** An `AbortSignal`: `growSetting` rejects when it says so. */
+  /** An `AbortSignal`: `growScenery` rejects when it says so. */
   signal?: Signal
 }
 

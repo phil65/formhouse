@@ -1,39 +1,39 @@
 import { describe, expect, test } from 'bun:test'
 import { checkHouse, type House, type P2 } from '../src/index.js'
 import {
-  checkSetting,
-  describeSetting,
-  growSetting,
+  checkScenery,
+  describeScenery,
+  growScenery,
   type Grown,
   heightAt,
   houseOf,
   plotAt,
-  type Setting,
-} from '../src/setting/index.js'
-import { corners, farFrom, meet } from '../src/setting/box.js'
-import { chance } from '../src/setting/dice.js'
-import { FACHWERK } from '../src/setting/fachwerk/index.js'
-import { nearestOn } from '../src/setting/ground.js'
-import { layoutOf } from '../src/setting/layout.js'
-import { grow as growRules, type Rule, type Thing } from '../src/setting/rules.js'
-import type { Box } from '../src/setting/schema.js'
+  type Scenery,
+} from '../src/scenery/index.js'
+import { corners, farFrom, meet } from '../src/scenery/box.js'
+import { chance } from '../src/scenery/dice.js'
+import { FACHWERK } from '../src/scenery/fachwerk/index.js'
+import { nearestOn } from '../src/scenery/ground.js'
+import { layoutOf } from '../src/scenery/layout.js'
+import { grow as growRules, type Rule, type Thing } from '../src/scenery/rules.js'
+import type { Box } from '../src/scenery/schema.js'
 
-const VILLAGE: Setting = {
+const VILLAGE: Scenery = {
   seed: 7,
   style: 'fachwerk',
   ground: { hills: 4 },
   village: { houses: 40, ways: ['Mühlgasse', 'Kirchweg'] },
   trees: 120,
 }
-/** What grows from a setting that is all right. */
-const grow = async (setting: Setting): Promise<Grown> => {
-  const { grown, problems, style } = await growSetting(setting)
+/** What grows from a scenery that is all right. */
+const grow = async (scenery: Scenery): Promise<Grown> => {
+  const { grown, problems, style } = await growScenery(scenery)
   if (!grown) throw new Error(problems.map(({ message }) => message).join('\n'))
   expect(style).toEqual([])
   return grown
 }
 const village = await grow(VILLAGE)
-const small = (more: Partial<Setting> = {}): Setting => ({
+const small = (more: Partial<Scenery> = {}): Scenery => ({
   style: 'fachwerk',
   ground: { size: 160 },
   village: { houses: 12 },
@@ -41,7 +41,7 @@ const small = (more: Partial<Setting> = {}): Setting => ({
   ...more,
 })
 const WHICH = 'style must be "fachwerk", "coast", "harbour" or "timber"'
-const messages = (value: unknown) => checkSetting(value).map(({ message }) => message)
+const messages = (value: unknown) => checkScenery(value).map(({ message }) => message)
 const places = ({ houses }: Grown) => new Map(houses.map((house) => [house.id, JSON.stringify(house)]))
 
 describe('the same file', () => {
@@ -216,9 +216,9 @@ describe('what is wrong', () => {
   })
 
   test('says the field and what to write', () => {
-    expect(messages('village')).toEqual(['a setting has fields: style, village, and more'])
+    expect(messages('village')).toEqual(['a scenery has fields: style, village, and more'])
     expect(messages({ style: 'bricks', seed: 1.5, village: { houses: '40' }, trees: 900, version: 1 })).toEqual([
-      'version must be 0, or leave it out: settings are still a trial, got 1',
+      'version must be 0, or leave it out: sceneries are still a trial, got 1',
       'seed must be a whole number like 7; another one is another place, got 1.5',
       WHICH + ', got "bricks"',
       'trees must be a whole number from 0 to 400, got 900',
@@ -251,12 +251,12 @@ describe('what is wrong', () => {
     expect(
       (await grow(small({ village: { houses: 0, ways: ['Große Straße', 'Øvre vei'] } }))).ways.map(({ id }) => id),
     ).toEqual(['grosse-strasse', 'oevre-vei'])
-    const [first] = checkSetting(small({ village: { houses: 5, ways: ['A', 'a'] } }))
+    const [first] = checkScenery(small({ village: { houses: 5, ways: ['A', 'a'] } }))
     expect(first!.path).toEqual(['village', 'ways', 1])
   })
 
   test('plots get a seed or stay empty; one that is not there is a warning', () => {
-    const plots = (value: unknown) => checkSetting({ ...VILLAGE, plots: value })
+    const plots = (value: unknown) => checkScenery({ ...VILLAGE, plots: value })
     expect(plots({ 'square-1': null })[0]!.message).toBe(
       'plots "square-1": must be empty, or { seed: 2 } for another house there, got null',
     )
@@ -288,7 +288,7 @@ describe('what is wrong', () => {
 
   test('more wishes than there can be plots', () => {
     const plots = Object.fromEntries(Array.from({ length: 3800 }, (_, i) => [`p${i}`, 'empty']))
-    const [error, ...more] = checkSetting({ ...VILLAGE, plots })
+    const [error, ...more] = checkScenery({ ...VILLAGE, plots })
     expect(more).toEqual([])
     expect(error!).toEqual({
       message: 'plots can say something about 200 plots at most, no place has more; got 3800',
@@ -309,18 +309,18 @@ describe('what is wrong', () => {
 
   test('more houses than there is room for', async () => {
     const crowded = { ...small(), village: { houses: 90 } }
-    const [error] = checkSetting(crowded)
+    const [error] = checkScenery(crowded)
     expect(error!.severity).toBe('error')
     expect(error!.path).toEqual(['village', 'houses'])
     expect(error!.message).toMatch(
       /^village: houses is 90, but 3 ways have room for \d+: fewer houses, another way or a larger ground.size than 160$/,
     )
-    expect(await growSetting(crowded)).toEqual({ problems: [error!], style: [] })
+    expect(await growScenery(crowded)).toEqual({ problems: [error!], style: [] })
   })
 })
 
 test('a description names ways and plots in a few lines', async () => {
-  const text = describeSetting(village)
+  const text = describeScenery(village)
   expect(text.split('\n').length).toBeLessThan(26)
   expect(text).toContain('Mühlgasse (muehlgasse) leads ')
   expect(text).toContain('muehlgasse-l1 to muehlgasse-l')
@@ -331,10 +331,10 @@ test('a description names ways and plots in a few lines', async () => {
   // One that is to stay empty doesn't get it.
   const plots = { [next!]: 'empty' } as const
   const other = await grow({ ...VILLAGE, plots })
-  const [, after] = /One more house would stand on (.+)\./.exec(describeSetting(other))!
+  const [, after] = /One more house would stand on (.+)\./.exec(describeScenery(other))!
   const grownOn = await grow({ ...VILLAGE, plots, village: { ...VILLAGE.village, houses: 41 } })
   expect(grownOn.houses.at(-1)!.id).toBe(after!)
-  expect(describeSetting(await grow(small({ village: { houses: 0 }, trees: 0 })))).toContain('no houses')
+  expect(describeScenery(await grow(small({ village: { houses: 0 }, trees: 0 })))).toContain('no houses')
 })
 
 describe('the rule core', () => {

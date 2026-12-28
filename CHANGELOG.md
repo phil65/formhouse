@@ -4,6 +4,11 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- **A setting is called a scenery now**, everywhere, and the old names are gone: the entry is `formhouse/scenery`, the
+  functions are `checkScenery`, `growScenery`, `describeScenery` and `buildScenery`, the type is `Scenery`, messages speak
+  of "a scenery", and the design is in `docs/scenery.md`. A style that is a program takes its types from
+  `formhouse/scenery`. The file itself has the same fields as before.
+
 ## [0.6.3] - 2026-12-28
 
 - The package no longer puts `<link rel="modulepreload">` for its own chunks into the page (since 0.5.0, from Bun's code

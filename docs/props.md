@@ -1,7 +1,7 @@
 # Props: furniture and other things in files of their own
 
 A **prop** is one thing that is used in many places: an armchair, a street lamp, a fountain. It is a small file, and houses name it.
-Naming props in houses is built; settings, films and finished models are not, see [Later](#later).
+Naming props in houses is built; sceneries, films and finished models are not, see [Later](#later).
 
 A house can hold a piece in two ways, side by side: **inline**, with its `parts` and the `recipe` they came from, or **named**, with
 `from` and `values`. `Furniture` still keeps a person's own pieces and gives a house copies.
@@ -87,7 +87,7 @@ For an editor of such files there is `checkProp(text, { values })`: parts, size,
 Nothing of this is built.
 
 1. **In a film**: a function that gives the three.js object of a prop by itself, without a house around it.
-2. **In a setting**: `things: [{ from: fountain.prop.ts, at: square }]`. Many of one kind, like lamps along a way, are one shape drawn many
+2. **In a scenery**: `things: [{ from: fountain.prop.ts, at: square }]`. Many of one kind, like lamps along a way, are one shape drawn many
    times. What a place is called there is open.
 3. **Models from elsewhere**: a `.glb` or a CAD part is a finished shape, with no parts, no sliders, no colors to change. It needs its size in
    metres, which way its front is, and a box to check against. That is a kind of thing of its own (`type: "model"`) with a builder the host
@@ -96,4 +96,4 @@ Nothing of this is built.
 Open:
 
 - **Props in props**: a set table with six chairs. Useful, but needs a limit for the depth and a check for circles.
-- **A house as a prop**, for a doll's house or a village of houses made by hand. The latter is `keep` in [settings](settings.md#later).
+- **A house as a prop**, for a doll's house or a village of houses made by hand. The latter is `keep` in [sceneries](scenery.md#later).

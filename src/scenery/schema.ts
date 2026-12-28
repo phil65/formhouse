@@ -1,11 +1,11 @@
 /**
- * A setting: a whole village from a small file, and what grows from it. Plain data, no three.js types. Metres and
+ * A scenery: a whole village from a small file, and what grows from it. Plain data, no three.js types. Metres and
  * degrees as in a house: x = east, y = north; a paved square lies around [0, 0], the ways lead out from it.
  */
 import type { House, P2, Rect } from '../house/schema.js'
 
 /** What somebody writes. Everything else follows from it, always the same way within one release. */
-export interface Setting {
+export interface Scenery {
   /** A trial: another release may lay out the same file differently. */
   version?: 0
   /** A whole number; another one is another place. Default 1. */

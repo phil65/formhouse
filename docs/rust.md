@@ -29,4 +29,4 @@ the browser as WebAssembly. The 3D build stays in TypeScript.
 
 - The format has been quiet for some weeks, and houses are wanted from Python regularly.
 - Checks are still too slow after a cleanup in TypeScript.
-- A [trial village](settings.md) is too heavy, and measurements point to our own computing rather than to drawing.
+- A [trial village](scenery.md) is too heavy, and measurements point to our own computing rather than to drawing.

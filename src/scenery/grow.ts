@@ -13,20 +13,20 @@ import type { Layout } from './layout.js'
 import { factsOf } from './plots.js'
 import type { Made, Work } from './program.js'
 import { StyleError, type StyleProblem } from './reasons.js'
-import type { Grown, GrownHouse, Plot, Setting } from './schema.js'
+import type { Grown, GrownHouse, Plot, Scenery } from './schema.js'
 import { USUAL } from './schema.js'
 import { SHIPPED } from './styles/index.js'
 import { treesOf } from './trees.js'
 
 export interface GrowOptions extends Work {
-  /** The text of a style that isn't one of `STYLES`, by its name in the setting; nothing when there is none. */
+  /** The text of a style that isn't one of `STYLES`, by its name in the scenery; nothing when there is none. */
   styleOf?: (name: string) => string | undefined | Promise<string | undefined>
 }
 
 export interface Growth {
-  /** Always the same from the same setting and the same style. Not there when one of them has errors. */
+  /** Always the same from the same scenery and the same style. Not there when one of them has errors. */
   grown?: Grown
-  /** What is wrong with the setting, as from `checkSetting`. */
+  /** What is wrong with the scenery, as from `checkScenery`. */
   problems: Problem[]
   /** What is wrong with the style, or with houses it made: those got a plain one. `styleLines` says it in words. */
   style: StyleProblem[]
@@ -54,50 +54,50 @@ function inPlot(plot: Plot, { house, plain }: Made): GrownHouse {
   return { id, at, rotation, half: own, height, house, walls, ...(plain && { plain }) }
 }
 
-function grownFrom(setting: Setting, layout: Layout, houses: GrownHouse[]): Grown {
+function grownFrom(scenery: Scenery, layout: Layout, houses: GrownHouse[]): Grown {
   const { seed, paving, ways, plots, next } = layout
   return {
     seed,
-    style: setting.style,
+    style: scenery.style,
     ground: levelled(layout),
     square: paving,
     ways,
     plots,
     ...(next && { next: next.id }),
     houses,
-    trees: treesOf(layout, setting.trees ?? USUAL.trees),
+    trees: treesOf(layout, scenery.trees ?? USUAL.trees),
   }
 }
 
-/** What grows from a setting. It rejects only when `signal` stops it or `styleOf` fails. */
-export async function growSetting(given: unknown, options: GrowOptions = {}): Promise<Growth> {
+/** What grows from a scenery. It rejects only when `signal` stops it or `styleOf` fails. */
+export async function growScenery(given: unknown, options: GrowOptions = {}): Promise<Growth> {
   const value = unshared(given)
   const name = isRecord(value) && typeof value.style === 'string' ? value.style : ''
   const own = name && !STYLES.includes(name) ? await options.styleOf?.(name) : undefined
-  const { problems, setting } = shapeOf(value, own === undefined ? STYLES : [...STYLES, name])
-  if (!setting) return { problems, style: [] }
+  const { problems, scenery } = shapeOf(value, own === undefined ? STYLES : [...STYLES, name])
+  if (!scenery) return { problems, style: [] }
   const text = own ?? (await styleText(name))
   const plotsIn = (layout: Layout) =>
     layout.used.map((plot) => {
-      const wish = setting.plots?.[plot.id] as { seed: number } | undefined
+      const wish = scenery.plots?.[plot.id] as { seed: number } | undefined
       return { plot, facts: factsOf(plot, layout), seed: `${wish ? `own ${wish.seed}` : layout.seed}|${plot.id}` }
     })
   if (text === undefined) {
-    const { layout, ...rest } = placeOf(setting, FACHWERK.room)
+    const { layout, ...rest } = placeOf(scenery, FACHWERK.room)
     if (!layout) return { ...rest, style: [] }
     const houses = plotsIn(layout).map(({ plot, facts, seed }) => atFront(plot, FACHWERK.house(facts, seed)))
-    return { grown: grownFrom(setting, layout, houses), ...rest, style: [] }
+    return { grown: grownFrom(scenery, layout, houses), ...rest, style: [] }
   }
   try {
     // Only who has such a style loads the sandbox.
     const { Program } = await import('./program.js')
     const program = await Program.read(text, options)
-    const { layout, ...rest } = placeOf(setting, program.room)
+    const { layout, ...rest } = placeOf(scenery, program.room)
     if (!layout) return { ...rest, style: [] }
     const plots = plotsIn(layout)
     const { made, problems: style } = await program.houses(plots)
     const houses = plots.map(({ plot }, i) => inPlot(plot, made[i]!))
-    return { grown: grownFrom(setting, layout, houses), ...rest, style }
+    return { grown: grownFrom(scenery, layout, houses), ...rest, style }
   } catch (error) {
     if (error instanceof StyleError) return { problems, style: error.problems }
     throw error

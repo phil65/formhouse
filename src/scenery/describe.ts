@@ -36,7 +36,7 @@ function sidesOf(way: string, plots: Plot[]): string {
 }
 
 /** Ways, houses and free plots with their ids. */
-export function describeSetting({ seed, style, ground, square, ways, plots, next, houses, trees }: Grown): string {
+export function describeScenery({ seed, style, ground, square, ways, plots, next, houses, trees }: Grown): string {
   const high = Math.max(...ground.heights)
   const used = plots.filter(({ id }) => houses.some((house) => house.id === id))
   const free = plots.filter((plot) => !used.includes(plot))

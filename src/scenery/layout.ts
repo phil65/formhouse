@@ -2,7 +2,7 @@
 import type { P2 } from '../house/schema.js'
 import { type Heights, hillsOf } from './ground.js'
 import { plotsOf } from './plots.js'
-import { type Plot, type Setting, USUAL, type Way } from './schema.js'
+import { type Plot, type Scenery, USUAL, type Way } from './schema.js'
 import { paving, type Square, squareFor } from './square.js'
 import type { Room } from './style.js'
 import { waysOf } from './ways.js'
@@ -23,8 +23,8 @@ export interface Layout {
   next: Plot | undefined
 }
 
-/** Of a setting whose fields are all right, for houses that need so much room. */
-export function layoutOf({ seed = USUAL.seed, ground = {}, village, plots: wishes = {} }: Setting, room: Room): Layout {
+/** Of a scenery whose fields are all right, for houses that need so much room. */
+export function layoutOf({ seed = USUAL.seed, ground = {}, village, plots: wishes = {} }: Scenery, room: Room): Layout {
   const { size = USUAL.size, hills: high = USUAL.hills } = ground
   const square = squareFor(room)
   const hills = hillsOf(seed, size, high, square)

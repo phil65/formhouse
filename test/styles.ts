@@ -3,7 +3,7 @@ import { generatorOf } from '../src/sandbox/generator'
 
 const HEAD = '/** Written by `bun scripts/styles.ts` from styles/. */\n'
 
-/** What must be in `src/setting/styles/`; `bun scripts/styles.ts` writes it. */
+/** What must be in `src/scenery/styles/`; `bun scripts/styles.ts` writes it. */
 export async function styleFiles(folder: string): Promise<Record<string, string>> {
   const files: Record<string, string> = {}
   const rows: string[] = []
