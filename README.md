@@ -148,6 +148,9 @@ Without a view, as here, the agent goes by the numbers. With one it also gets pi
 A host with tools of its own takes the texts by themselves: `guides({ materials: MATERIAL_NAMES })` has the `format`, the
 `edits` that `applyOps` takes, `placing`, the `catalog` of things, `parts`, `surfaces` and how to rebuild a `floorPlan`.
 
+What only some wishes need is not in the prompt: it names the guides, and the agent reads one with `guide(name)` in a program.
+`skills()` has them as data, each with the `name`, `description` and `body` of an [Agent Skill](https://agentskills.io).
+
 ## Files beside the house
 
 A picture on a wall, a sign, a rug: `materials` has it as a data URL, or by the name of a file. The library reads no files.

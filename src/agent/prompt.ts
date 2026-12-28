@@ -2,7 +2,7 @@
 import { isFileName, isPattern } from '../house/pattern.js'
 import type { House } from '../house/schema.js'
 import { ENGLISH_EXAMPLES, type Examples } from './examples.js'
-import { catalogText, floorPlanGuide, listed, pieceGuide, PLACING, PROPS, surfaceGuide } from './guides.js'
+import { catalogText, guideLines, listed, pieceGuide, PLACING, PROPS, surfaceGuide, TILE } from './guides.js'
 import { PARTS_GUIDE } from './parts.js'
 import { planText } from './plan.js'
 
@@ -39,8 +39,7 @@ Changing:
 - note (objects, rooms, zones, lines): to remember about it ("${examples.remember}"); add to it.
 - Doors and windows: add("window", {at, width, height, sill, panes, shutters}, wallId), at = metres from the wall's first point; also door (hinge), glassdoor, passage, garage; open: true or false for doors. Rooms: walls, floor, name. Scene: set("scene", {time: day|evening|night, sun: {month: 1-12, hour: 0-24} (where it really stands then), season: summer|autumn|winter, snowfall, ground}).
 - Building: add("wall", {from, to, thickness, exterior}, floorId), add("room", {name, outline, floor, walls}, floorId), add("zone", {name, outline, surface}), add("gable" or hip, shed, flat, {rect: [west, south, east, north], eaves, pitch, overhang, lights}), add("chimney" or skylight, solar, {at}, roofId). A storey: add("floor", {name, height}) on top, a cellar with elevation: -2.3. A balcony or roof terrace: add("room", {…, open: true}, floorId), the wall to it stays an outer one with a glassdoor. A flat instead of a house: set("house", {building: {storey (0 = ground floor), storeys, rect: outer faces of the whole building}}), no roofs unless it is right under the roof; its front door is in an inner wall to a stairwell room. edit([{op: "set"|"add"|"remove", id, to, item}]) does several at once when the steps between are not valid.
-- Cables and pipes in the walls: add("power" or network, cold, warm, waste, heating, {stops: ["fusebox", "socket-2", [x, y, height above the floor]], state, name}); the way through them is laid by itself, in the usual zones, around doors, from room to room through the ceiling (over: "floor" for the floor). A cable ends at objects (socket, lightswitch, lampoutlet, fusebox, a lamp): add these first; moved, their cables follow. state: "planned" (still to be laid), "measured" (the person gave the measures) or else "guessed". Lines have path, length, floor. Say that an electrician has to lay a plan, and that before drilling only a cable detector is sure. Never say a wall is free of cables.
-- Fuses, watts: return power(); later power(id) of a circuit or room. Does it fit through a door: return move(). A film, camera moves: return film(). A plan or aerial picture to draw over: return underlay().
+- Fuses, watts: return power(); later power(id) of a circuit or room.
 Pictures and the person's view:
 - After changes of place you get a picture and the person sees it, by itself. For something else: look(id or {focus, from: "north"|"east"|"south"|"west"|"above", view: floorId or "outside"}); look({eyes: "sofa", focus: "fireplace"}) as if one sat there; look({focus: id, alone: true}) one piece, front and back. look({view: floorId, lines: true}) with the cables and pipes. show(…) takes the same for the person, also mode: "free", "dollhouse" (at a slant into the rooms), "plan" (floor plan with names and sizes) or "walk" (at eye level through the house), when they ask for that.
 - Pictures come with the answer, not inside the program.
@@ -53,11 +52,13 @@ const desk = house.get("desk")
 set("rug", {at: [desk.x, desk.south - 1], size: [desk.size[0] + 0.6, 1.4, 0.02]})
 `
 
-const plans = (examples: Examples) => `
-# Papers and floor plans
-\`documents\` has the person's papers (floor plan, photos, notes): look there when they mention a plan or how the house really is, before you ask. What is to be remembered and not about one thing, keep with \`write_note\`.
-Rebuilding from a floor plan:
-${floorPlanGuide(examples)}
+const GUIDES = `# Guides
+For more than a line shows, read its guide first: return guide("lines") in a program.
+`
+
+const PAPERS = `
+# Papers
+\`documents\` has the person's papers (floor plan, photos, notes): look there when they mention a plan or how the house really is, before you ask. Look at a paper whole, then enlarge with \`area\` what is too small to read. What is to be remembered and not about one thing, keep with \`write_note\`.
 `
 
 /** What the agent is told once, at the start of a chat. */
@@ -104,8 +105,10 @@ You get it back alone, from the front and from behind: correct proportions and g
 
 # Surfaces
 ${surfaceGuide(materials)}
-A pattern of your own, when no material is it (a 70s wallpaper, tiles laid diagonally, a rug with an ornament, a sign): pattern(name, {svg, size: [width, height], roughness}) in a program, then the name is a surface. The SVG is one tile with a viewBox, repeated every \`size\` metres; only shapes, gradients and text, nothing from outside. pattern(name) gives its SVG back to change it, pattern(name, null) takes it away.${files ? ` A file as a picture: pattern(name, {image: "../brand/logo.svg", size: [1.2, 0.4]}), its name as it would be written in the house file; SVG, JPEG, PNG, WebP. What is wrong with it comes back.` : ''}${patterns ? ` The person's own patterns (${patterns}) are listed by house.text("furniture"): pattern(id, {own: true}) brings one in and gives its name here.` : ''}
-${documents ? plans(examples) : ''}
+When no material is it, draw a pattern (below).${files ? ` A file as a picture: pattern(name, {image: "../brand/logo.svg", size: [1.2, 0.4]}), its name as it would be written in the house file; SVG, JPEG, PNG, WebP. What is wrong with it comes back.` : ''}${patterns ? ` The person's own patterns (${patterns}) are listed by house.text("furniture"): pattern(id, {own: true}) brings one in and gives its name here.` : ''}
+
+${GUIDES}${guideLines(examples)}
+${documents ? PAPERS : ''}
 # The plan now
 ${planText(house)}`
 }
@@ -175,12 +178,12 @@ export function patternPrompt(name: string, { ask, examples = ENGLISH_EXAMPLES }
 
 # The \`draw\` tool
 draw({svg, size: [width, height], name, roughness}): the whole SVG of ONE tile, every time; it repeats in both directions.
-- \`size\`: how large one tile is in reality, in metres. Wallpaper 0.4 to 0.6, tiles 0.1 to 0.3 (one tile or a few), fabric 0.1 to 0.3, a rug or a picture its whole size (then it shows once).
-- One <svg> with a viewBox ("0 0 100 100"), plain shapes: rect, circle, ellipse, path, polygon, line, text; gradients if they help. Nothing from outside, no <style>, no classes, no scripts.
+- \`size\`: ${TILE.size}
+- ${TILE.svg}
 - Every color as fill or stroke on a group with a name in the person's language: <g data-name="${examples.blossoms}" fill="#d9773a">…</g>. One color, one group: the person changes a color by its name.
-- Seamless: what crosses an edge is drawn again on the opposite edge, shifted by the width or height of the viewBox. Look at the picture you get back for seams.
-- Calm and fine rather than loud: real wallpapers and fabrics have soft colors and small details. Text only when they ask for it (a sign, a picture with words).
+- ${TILE.seams}
+- ${TILE.calm}
 - \`name\`: what it is called, with the first drawing (${examples.patterns.map((one) => `"${one}"`).join(', ')}).
-- \`roughness\`: 1 matt (paper, fabric, wood), 0.3 glazed tiles, 0.1 shiny.
+- \`roughness\`: ${TILE.roughness}
 Changing it: draw again with the whole new SVG; keep what they didn't ask to change.`
 }

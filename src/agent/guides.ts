@@ -3,9 +3,12 @@ import { CATALOG, type CatalogEntry } from '../house/catalog.js'
 import { FORMAT } from '../house/format.js'
 import type { Part } from '../house/schema.js'
 import { ENGLISH_EXAMPLES, type Examples } from './examples.js'
+import { filmGuide } from './films.js'
+import { movesGuide } from './moves.js'
 import { PARTS_GUIDE } from './parts.js'
 import type { PromptOptions } from './prompt.js'
 import { n } from './text.js'
+import { UNDERLAY_GUIDE } from './underlays.js'
 
 /** Texts without headings, in Markdown. All but `format` and `edits` write changes as the programs of `run` do. */
 export interface Guides {
@@ -37,6 +40,111 @@ export const guides = ({
   surfaces: surfaceGuide(listed(materials)),
   floorPlan: floorPlanGuide(examples),
 })
+
+// ---------------------------------------------------------------- guides that are read when a wish needs them
+
+/** One such guide, as an Agent Skill has it (https://agentskills.io): a host can write it as `<name>/SKILL.md`. */
+export interface Skill {
+  /** Lowercase with hyphens; `guide(name)` in a program returns the text. */
+  name: string
+  /** What it is for and when to read it. */
+  description: string
+  /** The text, in Markdown, without a heading. */
+  body: string
+}
+
+/** `simple`: what the prompt says beside the description, enough for the simplest wish of the kind. */
+type Topic = Skill & { simple?: string }
+
+const topics = (examples: Examples): Topic[] => [
+  {
+    name: 'lines',
+    description: 'For cables and pipes in the walls: other kinds, corners, through a floor, measured ones, drilling.',
+    simple:
+      'A cable to a socket that is there: add("power", {stops: ["fusebox", "socket-2"], state: "planned"}), its way is laid by itself; say that an electrician has to lay it. Never say a wall is free of cables.',
+    body: LINES,
+  },
+  {
+    name: 'patterns',
+    description:
+      'For a wallpaper, tiles, a fabric or a sign that you draw as SVG: motifs without seams, sizes, changing one.',
+    simple:
+      'Stripes: pattern("stripes", {svg: one tile with a viewBox, size: [width, height] in metres}), then "stripes" is a surface.',
+    body: PATTERNS,
+  },
+  {
+    name: 'floor-plan',
+    description: 'For rebuilding the house from a floor plan, step by step. Always read it before you do.',
+    body: floorPlanGuide(examples),
+  },
+  {
+    name: 'underlay',
+    description: 'For laying a plan or an aerial picture to scale under a floor or the plot, to draw over.',
+    body: UNDERLAY_GUIDE,
+  },
+  {
+    name: 'moves',
+    description: 'For whether a thing fits through a door or up the stairs: carrying it there with move().',
+    body: movesGuide(examples),
+  },
+  {
+    name: 'films',
+    description: 'For a film of the house, a tour, camera moves: film().',
+    body: filmGuide(examples),
+  },
+]
+
+/** The guides that are not in the prompt, as data. In programs of `run` `guide(name)` returns them. */
+export const skills = ({ examples = ENGLISH_EXAMPLES }: Pick<PromptOptions, 'examples'> = {}): Skill[] =>
+  topics(examples).map(({ name, description, body }) => ({ name, description, body }))
+
+/** What `guide(name)` returns; without a name what there is. */
+export function guideText(name: unknown, examples?: Examples): string {
+  const all = skills({ examples })
+  if (name === undefined || name === null) return all.map((one) => `- ${one.name}: ${one.description}`).join('\n')
+  const found = all.find((one) => one.name === name)
+  if (!found) throw new Error(`There is no guide "${String(name)}"; there are ${all.map((one) => one.name).join(', ')}`)
+  return found.body
+}
+
+/** The guides as the prompt names them, a line each. */
+export const guideLines = (examples: Examples): string =>
+  topics(examples)
+    .map(({ name, description, simple }) => `- ${name}: ${description}${simple ? ` ${simple}` : ''}`)
+    .join('\n')
+
+const LINES = `add("power" or network, cold, warm, waste, heating, {stops: ["fusebox", "socket-2", [x, y, height above the floor]], state, name}) in a program:
+- stops: at least two, ids of things or points in metres. The way through them is laid by itself, in the usual zones, around doors, from room to room through the ceiling (over: "floor" for the floor).
+- A cable ends at objects (socket, lightswitch, lampoutlet, fusebox, a lamp): add these first; moved, their cables follow.
+- state: "planned" (still to be laid), "measured" (the person gave the measures) or else "guessed".
+- Lines have path (corners as [x, y, height above the floor]), length, floor: house.lines, house.text(id). look({view: floorId, lines: true}) shows them in the walls.
+- Say that an electrician has to lay a plan, and that before drilling only a cable detector is sure. Never say a wall is free of cables.
+- Which fuse and what hangs on it: return power().
+Example:
+const box = house.objects.find((o) => o.type === "fusebox")?.id ?? add("fusebox", {room: "hall", against: "north"})
+const socket = add("socket", {room: "living", against: "north"})
+add("power", {stops: [box, socket], state: "planned"})`
+
+/** How a tile is drawn, here and at the pattern bench. */
+export const TILE = {
+  size: 'how large one tile is in reality, in metres. Wallpaper 0.4 to 0.6, tiles 0.1 to 0.3 (one tile or a few), fabric 0.1 to 0.3, a rug or a picture its whole size (then it shows once).',
+  svg: 'One <svg> with a viewBox ("0 0 100 100"), plain shapes: rect, circle, ellipse, path, polygon, line, text; gradients if they help. Nothing from outside, no <style>, no classes, no scripts.',
+  seams:
+    'Seamless: what crosses an edge is drawn again on the opposite edge, shifted by the width or height of the viewBox. Look at the picture you get back for seams.',
+  calm: 'Calm and fine rather than loud: real wallpapers and fabrics have soft colors and small details. Text only when they ask for it (a sign, a picture with words).',
+  roughness: '1 matt (paper, fabric, wood), 0.3 glazed tiles, 0.1 shiny.',
+}
+
+const PATTERNS = `pattern(name, {svg, size: [width, height], roughness}) in a program: the SVG is ONE tile, it repeats in both directions. Then the name (letters, digits and "-") is a surface like any other.
+- size: ${TILE.size}
+- ${TILE.svg}
+- ${TILE.seams}
+- ${TILE.calm}
+- roughness: ${TILE.roughness}
+- pattern(name) gives its SVG back: change it and give the whole new one under the same name. pattern(name, null) takes it away.
+Example:
+pattern("dotted-paper", {svg: '<svg viewBox="0 0 100 100"><rect width="100" height="100" fill="#efe6d2"/><g fill="#b98a6a"><circle cx="50" cy="50" r="6"/><circle cx="0" cy="0" r="6"/><circle cx="100" cy="0" r="6"/><circle cx="0" cy="100" r="6"/><circle cx="100" cy="100" r="6"/></g></svg>', size: [0.2, 0.2], roughness: 1})
+set("study", {walls: "dotted-paper"})`
 
 const EDITS = `A list of changes, done together: all of them, or none when one is wrong.
 - {"op": "set", "id": "front-door", "item": {"surface": "#2f6b45"}}: only the fields that change; null takes an optional one away. The id "house" has \`name\` and \`building\`, "scene" the light, the season and the ground.
@@ -132,7 +240,7 @@ add("custom", {name: "${examples.sewingTable}", room: "${room}", against: "south
 
 export const floorPlanGuide = ({
   livingRoom,
-}: Examples): string => `1. Read it whole, then enlarge with \`area\` until every measurement and label is read. Get the scale from a written measurement; up is north unless an arrow says otherwise. What can't be read, estimate from the scale and say so at the end.
+}: Examples): string => `1. Read it whole, then enlarge it (\`documents\` does with \`area\`) until every measurement and label is read. Get the scale from a written measurement; up is north unless an arrow says otherwise. What can't be read, estimate from the scale and say so at the end.
 2. Work it out before you edit: x and y in metres from the south-west corner. Walls are centre lines; walls that meet share the exact point, an inner wall ends on the centre line it runs into. Outer walls about 0.3 thick, inner 0.12. Measures on a plan run along the outer faces (the size of the whole house) or between the inner faces (a room's clear width, its area); centre lines lie half a wall thickness further in or out: 13.80 m outside with 0.30 walls is 13.50 between their centre lines, a room 4.79 m wide inside between walls of 0.30 and 0.12 is 4.79 + 0.15 + 0.06 = 5.00. Every room's \`outline\` runs along the centre lines, counter-clockwise, with no gaps between rooms. Doors 0.9 x 2.05, windows about 1.2 x 1.3 at sill 0.9 unless the plan says more.
 3. One program (with \`edit\` for the whole list): remove the old walls, rooms and what doesn't fit any more, add walls and rooms to the floor, openings to the walls' ids, another floor to "floors", and set each roof's \`rect\` to the outer faces and \`eaves\` to the top of the walls. A wall and a room say their \`kind\`, everything else its \`type\`:
 edit([

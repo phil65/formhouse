@@ -172,7 +172,7 @@ test('the system prompt', async () => {
   for (const type of Object.keys(CATALOG)) expect(prompt).toContain(type)
   expect(prompt).toContain('brick (red bricks), planks')
   expect(prompt).toContain('front-door door at 6')
-  expect(prompt.length).toBeLessThan(23_400)
+  expect(prompt.length).toBeLessThan(22_000)
   // Also with what a host calls its own things.
   const host = {
     ask: true,
@@ -180,7 +180,8 @@ test('the system prompt', async () => {
     patterns: '"Meine Muster"',
     workshop: '"Werkstatt"',
   }
-  expect(systemPrompt(original, { materials, ...host }).length).toBeLessThan(23_400)
+  expect(systemPrompt(original, { materials, ...host }).length).toBeLessThan(22_500)
+  expect(systemPrompt(original, { materials, ...host, documents: true }).length).toBeLessThan(22_800)
   // The example in it works.
   const example = prompt.split('\n').find((line) => line.startsWith('add("custom"'))!
   const { store, run } = setup()

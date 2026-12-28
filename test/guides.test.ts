@@ -1,9 +1,14 @@
 import { expect, test } from 'bun:test'
-import { guides } from '../src/agent/guides'
+import { filmGuide } from '../src/agent/films'
+import { guides, skills } from '../src/agent/guides'
+import { movesGuide } from '../src/agent/moves'
 import { systemPrompt } from '../src/agent/prompt'
+import { createTools } from '../src/agent/tools'
+import { UNDERLAY_GUIDE } from '../src/agent/underlays'
 import { GERMAN_EXAMPLES } from '../src/de'
 import { CATALOG } from '../src/house/catalog'
 import { applyOps } from '../src/house/edit'
+import { HouseStore } from '../src/house/store'
 import { testHouse } from './house'
 
 const house = testHouse('en')
@@ -12,12 +17,15 @@ test('the texts by themselves are those of the prompt', () => {
   const materials = { brick: 'red bricks', wood: '' }
   for (const examples of [undefined, GERMAN_EXAMPLES]) {
     const prompt = systemPrompt(house, { materials, documents: true, examples })
-    const { format, edits, ...shared } = guides({ materials, examples })
+    const { format, edits, floorPlan, ...shared } = guides({ materials, examples })
     for (const text of Object.values(shared)) expect(prompt).toContain(text)
     expect(prompt).not.toContain(edits)
+    // Read when a wish needs it
+    expect(prompt).not.toContain(floorPlan)
+    expect(skills({ examples }).find(({ name }) => name === 'floor-plan')!.body).toBe(floorPlan)
     expect(format).toContain('export interface House {')
     // Headings are the host's
-    for (const text of [edits, ...Object.values(shared)]) expect(text).not.toMatch(/^#+ |undefined/m)
+    for (const text of [edits, floorPlan, ...Object.values(shared)]) expect(text).not.toMatch(/^#+ |undefined/m)
   }
   expect(guides({ materials }).surfaces).toContain('Materials: brick (red bricks), wood')
   for (const type of Object.keys(CATALOG)) if (type !== 'custom') expect(guides().catalog).toContain(`${type} `)
@@ -55,4 +63,65 @@ test('a new sofa goes into the room, in both ways the guide shows', () => {
     const { house: next } = applyOps(house, [{ op: 'add', to: 'objects', item: { type: 'sofa', ...place } }])
     expect(next.objects.at(-1), text).toMatchObject({ type: 'sofa', floor: 'ground' })
   }
+})
+
+/** The `run` tool on a fresh house: the text of its answer. */
+function program() {
+  const store = new HouseStore({ original: house })
+  const [tool] = createTools(store, undefined, { examples: GERMAN_EXAMPLES })
+  const run = async (code: string) =>
+    ((await tool!.handler({ label: 'x', code })) as { text?: string }[]).map(({ text }) => text).join('\n')
+  return { store, run }
+}
+
+test('guides on demand: named in the prompt, read in a program, and data for a host', async () => {
+  const { run } = program()
+  const prompt = systemPrompt(house, { examples: GERMAN_EXAMPLES })
+  const list = skills({ examples: GERMAN_EXAMPLES })
+  expect(list.map(({ name }) => name)).toEqual(['lines', 'patterns', 'floor-plan', 'underlay', 'moves', 'films'])
+  const all = await run('return guide()')
+  for (const { name, description, body } of list) {
+    expect(name).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/)
+    expect(description.length).toBeLessThan(1024)
+    expect(body).not.toMatch(/^#+ |undefined/m)
+    // One line each, once
+    expect(prompt.split(`- ${name}: ${description}`)).toHaveLength(2)
+    expect(prompt).not.toContain(body)
+    expect(all).toContain(`- ${name}: ${description}`)
+    expect(await run(`return guide("${name}")`)).toBe(body)
+  }
+  expect(await run('return guide("films") === film() && guide("moves") === move()')).toBe('true')
+  expect(
+    skills()
+      .slice(-3)
+      .map(({ body }) => body),
+  ).toEqual([UNDERLAY_GUIDE, movesGuide(), filmGuide()])
+  await expect(run('guide("cables")')).rejects.toThrow('There is no guide "cables"; there are lines, patterns, ')
+})
+
+test('what the guides and their lines in the prompt show works', async () => {
+  for (const name of ['lines', 'patterns']) {
+    const { store, run } = program()
+    const example = skills()
+      .find((one) => one.name === name)!
+      .body.split('Example:\n')[1]!
+    expect(await run(example)).toStartWith('Done.')
+    if (name === 'lines') expect(store.house.lines).toMatchObject([{ type: 'power', state: 'planned' }])
+    else expect(store.house.materials).toHaveProperty('dotted-paper')
+  }
+  const { store, run } = program()
+  const [cable] = /add\("power".*?\}\)/.exec(systemPrompt(house))!
+  await run(`add("fusebox", {id: "fusebox", room: "hall", against: "north"})
+    add("socket", {id: "socket-2", room: "living", against: "north"})
+    ${cable}`)
+  expect(store.house.lines).toHaveLength(1)
+})
+
+test('a refusal says which guide has the rules', async () => {
+  const { run } = program()
+  await expect(run('add("power", {stops: ["nothing"]})')).rejects.toThrow('guide("lines") has the rules')
+  await expect(run('add("underlay", {surface: "nothing", points: [[1, 1]]})')).rejects.toThrow(
+    'guide("underlay") has the rules',
+  )
+  await expect(run('pattern("dots", {})')).rejects.toThrow('guide("patterns") has the rules')
 })

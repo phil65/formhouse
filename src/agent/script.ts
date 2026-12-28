@@ -65,6 +65,7 @@ import {
 } from './text.js'
 import { filmGuide, filmReport, type FilmTry, readFilm, remarkText, tryFilm } from './films.js'
 import { dropFilm, findKept, keepFilm, newlyInTheWay, tryKept, writtenOf } from './kept.js'
+import { guideText } from './guides.js'
 import { UNDERLAY_GUIDE } from './underlays.js'
 import { movesGuide, report, type Try, tryOut, withTrack } from './moves.js'
 import type { ToolOptions, ViewControl, ViewTarget } from './tools.js'
@@ -588,7 +589,13 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         }),
         add: Host.fn(([type, fields, to]) => {
           if (typeof type !== 'string') throw fail('add(type, fields, to): the type is missing')
-          return edit([asOp(type, fields, to)])[0]
+          try {
+            return edit([asOp(type, fields, to)])[0]
+          } catch (error) {
+            const topic = type === 'underlay' ? type : (LINE_TYPES as readonly string[]).includes(type) && 'lines'
+            if (!topic || !(error instanceof Error)) throw error
+            throw fail(`${error.message}; guide("${topic}") has the rules`)
+          }
         }),
         ...(props && {
           prop: Host.fn(([ref]) =>
@@ -630,6 +637,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
             return report(draft, tried, tried.motion.tracks.length - 1)
           }),
         ),
+        guide: Host.fn(([name]) => guard(() => guideText(name, examples))),
         film: Host.fn(([shots, options]) =>
           guard(() => {
             if (shots === undefined) return filmGuide(examples)
@@ -738,7 +746,9 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
                 throw new Error(`image must be the name of a file, not an address: ${file.slice(0, 60)}`)
               }
               if (file === undefined && typeof svg !== 'string') {
-                throw new Error('pattern(name, {svg, size: [width, height] in metres, roughness}): the svg is missing')
+                throw new Error(
+                  'pattern(name, {svg, size: [width, height] in metres, roughness}): the svg is missing; guide("patterns") has the rules',
+                )
               }
               const material: PhotoMaterial = { image: file ?? patternImage(svg as string), size: size as P2 }
               if (typeof roughness === 'number') material.roughness = roughness

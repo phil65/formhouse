@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import example from './house.json'
-import { systemPrompt } from '../src/agent/prompt'
+import { guides } from '../src/agent/guides'
 import { blankHouse } from '../src/house/blank'
 import { EditError, applyOps, slug } from '../src/house/edit'
 import { testHouse } from './house'
@@ -270,8 +270,8 @@ test('an opening never becomes a window by mistake', () => {
   expect(doubts({ width: 0.9, height: 1.2, sill: 0.9 })).toHaveLength(0)
 })
 
-test('the example of the manual works', () => {
-  const [, code] = /edit\(\[\n([\s\S]*?)\n\]\)/.exec(systemPrompt(testHouse('de'), { documents: true }))!
+test('the example of the guide to floor plans works', () => {
+  const [, code] = /edit\(\[\n([\s\S]*?)\n\]\)/.exec(guides().floorPlan)!
   const empty = blankHouse('Test', { floor: 'EG', room: 'Zimmer' })
   const ground = empty.floors[0]!
   const house = { ...empty, roofs: [], objects: [], floors: [{ ...ground, id: 'ground', walls: [], rooms: [] }] }

@@ -35,41 +35,25 @@ silence a real mistake), and whether a host shows them to the person.
 
 ## The helper's guides on demand, as skills (2026-12-28)
 
-The prompt of a helper is long, and most of it is not needed for most wishes. Measured with what a host calls its own
-things and with papers (`documents: true`), 0.7.0:
+Built: the prompt has the plan of the house in short (`src/agent/plan.ts`), and what only rare wishes need is a guide that
+the helper reads with `guide(name)` in a program (`topics` in `src/agent/guides.ts`). The usual wish still needs no
+lookup: the prompt keeps placing, the building, the catalog and the design of pieces in full, and of each guide one line,
+with the call for the simple case where there is one. `skills()` gives the guides as data in the form of
+[Agent Skills](https://agentskills.io).
 
-| | example house | a large house, 165 things |
+| characters, with papers (`documents: true`) | before | now |
 | --- | --- | --- |
-| whole prompt | 27,451 | 39,389 |
-| the plan of the house | 8,893 | 20,877 |
-| `run` | 4,661 | |
-| designing a piece (`custom`) | 4,325 | |
-| the catalog | 2,817 | |
-| papers and floor plans | 2,770 | |
+| whole prompt, example house | 26,649 | 22,399 |
+| the plan, example house | 8,808 | 7,139 |
+| the plan, with 300 more things in the garden | 23,678 | 7,365 |
 
-The test (`test/tools.test.ts`) only measures the example house without `documents`. Where Codex really cuts has not been
-measured; if it cuts at the end, the plan is what goes, the garden first.
+Open:
 
-Two steps, the first without any new idea:
-
-1. **A shorter plan**: sizes only where they differ from the catalog, things of one type in one line (46 bushes), the
-   garden and the other floors as a summary. `house.text(id)` already gives the rest.
-2. **Guides on demand**, in the form of [Agent Skills](https://agentskills.io): the standard as it is, so that nothing has
-   to change when agents take skills from a host, and rather that than a help tool per topic. A skill is a name, a
-   description of when to use it, and a `SKILL.md`. The prompt lists names and descriptions; the text is read when a wish
-   needs it.
-   - Candidates: rebuilding from a floor plan (about 2,300 characters), cables and pipes (900), building storeys, flats
-     and balconies (1,000), films. Not the design of pieces: it is needed often, and a helper that has to fetch it first
-     builds three boxes.
-   - Here: `guides()` gets a sibling that gives the skills as data (`name`, `description`, the text of the `SKILL.md`),
-     and `systemPrompt` takes an option that leaves their text out.
-   - The way to the agent is the host's. ACP v2 has no way to hand an agent skills: an agent lists its own, and a client
-     can only name one of those. Two ways there are today:
-     - An agent with tools of its own (Claude Code, Codex, Gemini) finds skill folders in the folder it works in. The
-       host writes them there and the prompt needs no list. It works only where the host leaves the agent its own tools,
-       at least the ones that read.
-     - A helper without a harness (a model behind an API) gets the list in the prompt and reads the text through a tool
-       the host has anyway, one that lists and reads by name (papers, a shell).
-
-What it costs: one more tool call for a wish that needs a guide, and a helper that doesn't fetch it guesses. A fixed set of
-wishes, run with and without, would show both.
+- **Skill folders, written by hosts.** The way to the agent is the host's. ACP v2 has no way to hand an agent skills: an
+  agent lists its own, and a client can only name one of those. An agent with tools of its own (Claude Code, Codex,
+  Gemini) finds skill folders in the folder it works in: a host could write `<name>/SKILL.md` there from `skills()`. That
+  works only where the agent keeps its own tools, at least the ones that read. `systemPrompt` would then need an option
+  that leaves the lines out. Until then `guide(name)` works for every agent alike.
+- **Measuring.** A lookup costs one more tool call, and a helper that doesn't look a thing up guesses. A fixed set of
+  wishes, run before and after, would show both.
+- Where Codex really cuts a prompt has not been measured; if it cuts at the end, the plan is what goes, the garden first.

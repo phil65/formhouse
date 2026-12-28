@@ -27,7 +27,8 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
 - `src/props/`: pieces in files of their own. `program.ts` runs one (the only file here that loads the sandbox), `fill.ts` all of a
   house, `edit.ts` changes a house that has some, `text.ts` makes a file from a piece. What needs no program is in
   `src/house/props.ts`: the type of a filled house, and what keeps its parts out of the saved one. The design: `docs/props.md`.
-- `src/agent/`: `prompt.ts` and `tools.ts` for the house, `guides.ts` the texts that hosts take by themselves,
+- `src/agent/`: `prompt.ts` and `tools.ts` for the house, `plan.ts` the house in short for the prompt (`text.ts`: all of it),
+  `guides.ts` the texts that hosts take by themselves and the guides that are read on demand,
   `design.ts` and `drawing.ts` for one piece or one pattern; `script.ts` is the `run` tool, `program.ts` runs what it is given,
   `moves.ts` and `films.ts` what `move()` and `film()` read.
 - `src/sandbox/`: code of somebody else. `code.ts` runs it in psychoscript, with its errors at the line of the text and no slow
@@ -74,8 +75,8 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
   kept has everything it was made from, and only who called for it holds it: no cache of a module.
 - A scenery gives the same place in Node, Bun and every browser: no `Math.random`, no `Math.hypot` or `**` with fractions, and what comes from
   sines, tangents and the like is rounded before anything is decided by it (`dice.ts`). It may change from release to release.
-- The prompts have a limit: Codex cuts longer ones (`test/tools.test.ts`). Ideas for later, also for a shorter prompt:
-  `docs/ideas.md`.
+- The prompts have a limit: Codex cuts longer ones (`test/tools.test.ts`). What a simple wish needs is in it; long texts for
+  rare wishes are a guide (`topics` in `guides.ts`) with one line there. Ideas for later: `docs/ideas.md`.
 - Relative imports in `src` end in `.js`, for Node.
 - Comments are plain sentences and only where they say something the code doesn't. Short modules, small functions.
 - The code in the README runs in the tests (`js` blocks) or is type-checked (`ts`).
