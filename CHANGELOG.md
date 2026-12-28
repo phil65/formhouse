@@ -4,6 +4,11 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-28
+
+- The prompt says in fewer words that warnings are only hints: with a host's own names in it, the sentence of 0.6.1 took it
+  past the length Codex cuts at.
+
 ## [0.6.1] - 2026-12-28
 
 - Plants in a garden may grow into each other: no more warnings about the bushes of a hedge, a bush in a flowerbed or at the
