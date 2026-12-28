@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-28
+
 - **Rooms furnish themselves**: `from: 'living'` on a room is enough. Its things fit its doors, windows and size, go around what stands there already, and
   leave the ways between doors and furniture free. `living`, `bedroom`, `dining`, `study` and `children` come along (`STANDARD_ROOMS`, `standardRooms()`,
   `standardRoom(name)`); `*.room.ts` is a file of one's own, with types in `formhouse/room`. `options`, `seed`, `look` and `changes` work as for a piece. `fillProps`,
