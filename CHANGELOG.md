@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-28
+
 - A village from a small file: `formhouse/setting` grows a square, ways, hills, trees and up to 100 half-timbered houses from a
   seed and a few numbers (`checkSetting`, `growSetting`, `houseOf`, `plotAt`, `heightAt`, `describeSetting`), and `buildSetting`
   in `formhouse/three` draws it from outside in some 20 meshes. A trial: the same file may look different in a later release.
