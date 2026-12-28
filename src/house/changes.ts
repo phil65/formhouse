@@ -38,6 +38,29 @@ export function changed<T extends object>(item: T, fields: Change): T {
   return next as T
 }
 
+/** Changes over changes: of the same thing field by field, and of one with another file only the new ones. */
+function laidOver(own: Changes, over: Changes): Changes {
+  const next = { ...own }
+  for (const [id, change] of Object.entries(over)) {
+    const was = Object.hasOwn(own, id) ? own[id]! : 'none'
+    if (was === 'none' || change === 'none') {
+      next[id] = change
+      continue
+    }
+    const { options: _, changes: __, ...rest } = was
+    const isOther = change.from !== undefined && change.from !== was.from
+    const kept: Change = isOther ? rest : was
+    next[id] = {
+      ...kept,
+      ...change,
+      ...(kept.options && change.options && { options: { ...kept.options, ...change.options } }),
+      ...(kept.changes && change.changes && { changes: laidOver(kept.changes, change.changes) }),
+      ...(inline(was.look) && inline(change.look) && { look: overlaid([was.look, change.look]) }),
+    }
+  }
+  return next
+}
+
 /** The parts with one of them changed; `undefined`: there is no such part. */
 export function changedParts(
   parts: readonly Part[],
@@ -53,6 +76,11 @@ export function changedParts(
   if (wrong) return { wrong: wrong.replace(/^object "piece", part [^:]*: /, '') }
   return parts.map((one) => (one === part ? next : one))
 }
+
+/** What stays of a thing when another file makes it. */
+const WHATEVER_IT_IS = ['id', 'name', 'note', 'floor', 'position', 'rotation', 'outlet', 'circuit', 'look'] as const
+const pick = <T extends object>(item: T, keys: readonly (keyof T)[]): Partial<T> =>
+  Object.fromEntries(keys.flatMap((key) => (item[key] === undefined ? [] : [[key, item[key]]]))) as Partial<T>
 
 const listOf = (house: House, found: Found): { id: string }[] | undefined => {
   switch (found.kind) {
@@ -111,19 +139,21 @@ export function changedHouse(
       continue
     } else {
       const { changes: within, ...fields } = change
-      const isPiece = found.kind === 'object' && (found.item.parts || (fields.from ?? found.item.from) !== undefined)
-      if (within && !isPiece) {
+      const own = found.item as HouseObject
+      const isOther = found.kind === 'object' && fields.from && fields.from !== own.from
+      // What it looked like was that of another piece.
+      const kept = isOther ? (pick(own, WHATEVER_IT_IS) as HouseObject) : own
+      const item = changed(kept, { ...(isOther && { type: 'custom' }), ...fields })
+      if (within && !(found.kind === 'object' && (item.parts || item.from !== undefined))) {
         say('has nothing in it that could have changes of its own: name that here by its id')
         continue
       }
-      const item = changed(found.item as HouseObject, fields)
-      if (fields.from && found.kind === 'object') {
-        // What it looked like was that of another piece.
-        item.type = 'custom'
-        for (const key of ['parts', 'recipe', 'size', 'surface', 'accent'] as const)
-          if (fields[key] === undefined) delete item[key]
+      const [broken] = within && item.parts ? validateObject({ type: item.type, parts: item.parts }) : []
+      if (broken) {
+        say(broken.replace(/^object "piece"[,:] /, ''))
+        continue
       }
-      if (within && item.from !== undefined) item.changes = { ...item.changes, ...within }
+      if (within && item.from !== undefined) item.changes = laidOver(item.changes ?? {}, within)
       else if (within) {
         // Its programs would undo that.
         delete item.recipe

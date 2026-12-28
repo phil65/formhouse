@@ -86,7 +86,8 @@ look the host has to have a file of that very name.
 
 `none` leaves a part out, `null` takes a field away, all other fields take the place of the part's own. What the piece `put` on itself goes by the id
 there (`cup`): `none`, `options`, `seed`, `from`, `look`, `at`, `turn`, and `changes` for its own parts. A change for which there is no part does nothing,
-which is a warning of `fillProps`; one that breaks the part is an error at that change, and the part is as it was made.
+which is a warning of `fillProps`; one that breaks the part is an error at that change, and the part, or what stands there, is as it was made. Another `from`
+begins with the options of that file.
 
 **formhouse reads no files.** The host resolves the names, as with pictures:
 

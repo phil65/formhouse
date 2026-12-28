@@ -143,7 +143,8 @@ interface Maker extends Terms {
 }
 
 /** One plot, with all that decides about its house. */
-interface Task extends Omit<Standing, 'house'> {
+type Unchanged = Omit<Standing, 'made' | 'changes'>
+interface Task extends Omit<Unchanged, 'house'> {
   maker: Maker
   set: OptionValues
 }
@@ -188,7 +189,7 @@ export async function growScenery(given: unknown, options: GrowOptions = {}): Pr
     const work = { ...options, since, turns, count: memory.count, reasons }
     let all: Standing[] = []
     for (const one of await madeBy(tasks, work)) {
-      all.push({ ...one, house: withChanges(one, found) })
+      all.push(await withChanges(one, { found, reasons, textOf }))
       await turns.next()
     }
     const left = Math.max(0, since + (options.timeout ?? ALL) - performance.now())
@@ -280,8 +281,8 @@ async function tasksOf(
 }
 
 /** The house of each, style by style. */
-async function madeBy(tasks: Task[], work: Parameters<Program['houses']>[1]): Promise<Standing[]> {
-  const made = new Map<Task, Standing>()
+async function madeBy(tasks: Task[], work: Parameters<Program['houses']>[1]): Promise<Unchanged[]> {
+  const made = new Map<Task, Unchanged>()
   const programs = new Map<Program, Task[]>()
   for (const task of tasks) {
     const { change, maker, facts, seed, set } = task

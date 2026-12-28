@@ -3,7 +3,7 @@
  * told which ones there are, reads them as it sees fit and hands in what is in them; the house keeps the name.
  */
 import { entries } from './find.js'
-import { isKind, lookIn, looksOf, overlaid, readLook, withKind } from './look.js'
+import { isKind, isPoint, lookIn, looksOf, overlaid, readLook, withKind } from './look.js'
 import { isAddress, LARGEST_SVG_FILE, patternImage } from './pattern.js'
 import type { Fault } from './problem.js'
 import { pointInPolygon } from './plan.js'
@@ -74,13 +74,20 @@ function lookUses(house: House): (FileUse & { name: string; item: House | Room |
     ...house.floors.flatMap(({ id, rooms }, i) =>
       rooms.flatMap((room, j) =>
         use(room, `room "${room.id}"`, ['floors', String(i), 'rooms', String(j)], () =>
-          pieces(house.objects.filter((o) => o.floor === id && pointInPolygon(o.position, room.outline))),
+          pieces(
+            house.objects.filter(
+              (o) => o.floor === id && isPoint(o.position) && pointInPolygon(o.position, room.outline),
+            ),
+          ),
         ),
       ),
     ),
     ...house.objects.flatMap((one, i) => use(one, `object "${one.id}"`, ['objects', String(i)], () => [one.id])),
   ]
 }
+
+/** The files of the looks in a house. */
+export const looksNamed = (house: House): string[] => [...new Set(lookUses(house).map(({ name }) => name))]
 
 /** The file that stands for a kind; nothing while that is in the file of a look, which nobody has read. */
 function fileFor(house: House, object: HouseObject, from: string): string | undefined {

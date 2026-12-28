@@ -117,7 +117,7 @@ const known = new WeakMap<FindProp, Made>()
 /** The same for the same file and options, in whatever order those are. */
 const keyOf = ({ from, options, wishes, high, looks, roll, changes }: Asked) => {
   const sorted = (values: Values) => Object.entries(values).sort(([a], [b]) => (a < b ? -1 : 1))
-  const more = looks.length || Object.keys(changes).length ? [looks, looks.length ? roll : '', changes] : []
+  const more = looks.length || Object.keys(changes).length ? [looks, roll, changes] : []
   return JSON.stringify([from, high, sorted(options), sorted(wishes), ...more])
 }
 /** Those without dice are the same with every seed. */
@@ -137,8 +137,8 @@ const noTime = (timeout: number) =>
 const behind = (file: string, { line, message }: PropFault) =>
   `the file "${file}"${line === undefined ? '' : `, line ${line},`} ${message}`
 
-/** With what somebody has changed about it. */
-type ChangedPut = Placed & { by?: Change }
+/** With what somebody has changed about it, and as it was before that. */
+type ChangedPut = Placed & { by?: Change; was?: Placed }
 export type Text = ReturnType<typeof textIn>
 /** What is in the files, each read once. */
 export function reader(files: Files, read: ReadProp | undefined): (name: string) => Promise<Text> {
@@ -295,7 +295,10 @@ export async function runProps(
         const next = changed(own, fields)
         const wrong = next.id === id ? wrongPut({ ...next }) : 'its id stays: changes find it by that'
         if (wrong) say(wrong.replace(`put "${id}": `, ''))
-        else all = all.map((one) => (one === put ? { ...next, line, by: { ...change, look, changes: within } } : one))
+        else
+          all = all.map((one) =>
+            one === put ? { ...next, line, by: { ...change, look, changes: within }, was: put } : one,
+          )
       }
     }
     return all
@@ -305,7 +308,11 @@ export async function runProps(
   async function fit(entry: Entry, puts: ChangedPut[], one: Asked, chain: string[]) {
     const { prop, texts } = entry
     const names = new Set<string>(prop.puts)
-    for (const { id, from: kind, line, at, turn, options = {}, seed = `${one.seed}/${id}`, by } of puts) {
+    const left = [...puts]
+    for (let put = left.shift(); put; put = left.shift()) {
+      const { id, from: kind, line, options = {}, seed = `${one.seed}/${id}`, by, was } = put
+      // Somebody may have taken them away by hand.
+      const { at = [0, 0, 0], turn = 0 } = put as Partial<Placed>
       const say = (message: string, { endless, option }: Partial<PropFault> = {}) => {
         // What somebody has changed isn't the fault of the file.
         const isMine =
@@ -340,6 +347,7 @@ export async function runProps(
             ? `the file "${from}" would stand on itself`
             : `at most ${DEEPEST} pieces can stand on each other`,
         )
+        if (was) left.unshift(was)
         continue
       }
       const made = await make(child, chain)
@@ -358,7 +366,9 @@ export async function runProps(
         say(`at most ${MOST_PUTS} things can stand on a piece, with those on them`)
         break
       }
-      prop.parts = [...prop.parts!, ...onto(made.prop.parts ?? [], { id, at, turn })]
+      // A change with which it can't be made leaves it as it was.
+      if (!made.prop.parts && was) left.unshift(was)
+      else prop.parts = [...prop.parts!, ...onto(made.prop.parts ?? [], { id, at, turn })]
     }
     if (names.size) {
       prop.puts = [...names]

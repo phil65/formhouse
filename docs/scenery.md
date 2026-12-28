@@ -87,7 +87,8 @@ changes:
 | `house` | a `House` that stands there as it is, made by hand or frozen, with its front in the south where the plot begins |
 
 No other house and no plot changes with that. A change that can't be done is a warning in `problems`, and the house is there without it: a
-wrong option, a style that doesn't exist, a thing that is gone, a wall after which the house would be broken.
+wrong option, a style that doesn't exist, a thing that is gone, a wall after which the house would be broken, a
+piece that can't be made that way or has no room on the plot.
 
 **`freezeScenery(scenery, grown, ids?)`** puts the houses that have grown into `changes`, all or some. The same place grows from it, whatever becomes of the
 style; ways, hills and trees still follow from the file. (`inPlot` says there that a house lies in its plot by its own coordinates.) Such a file is

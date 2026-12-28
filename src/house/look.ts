@@ -22,6 +22,8 @@ export const isKind = (name: string): boolean => !/[./\\]/.test(name)
 const LIKE = '{"values": {"wood": "#8a5f38"}, "kinds": {"armchair": "toadstool.prop.ts"}}'
 /** Names in `values` and `kinds`, choices in a list, and letters of a text. */
 const MOST = 60
+/** In a copy the looks of the house, the room and the thing are one. */
+export const MOST_LAID = 3 * MOST
 const MOST_CHOICES = 24
 const LONGEST = 200
 
@@ -59,7 +61,7 @@ function wrongIn(group: 'values' | 'kinds', name: string, value: unknown): strin
 }
 
 /** What is right of a look, and what isn't. */
-export function readLook(value: unknown): { look: Look; wrong: Wrong[] } {
+export function readLook(value: unknown, most = MOST): { look: Look; wrong: Wrong[] } {
   if (!isBag(value)) return { look: {}, wrong: [{ message: `a look is like ${LIKE}, got ${shown(value)}` }] }
   const look: Look = {}
   const wrong: Wrong[] = []
@@ -73,8 +75,8 @@ export function readLook(value: unknown): { look: Look; wrong: Wrong[] } {
       continue
     }
     if (all === undefined) continue
-    if (!isBag(all) || Object.keys(all).length > MOST) {
-      wrong.push({ message: `${key} must be up to ${MOST} fields as in ${LIKE}, got ${shown(all)}`, key })
+    if (!isBag(all) || Object.keys(all).length > most) {
+      wrong.push({ message: `${key} must be up to ${most} fields as in ${LIKE}, got ${shown(all)}`, key })
       continue
     }
     const fine = Object.entries(all).filter(([name, one]) => {
@@ -122,14 +124,18 @@ export const rolled = ({ values = {}, kinds = {} }: Look, seed: string): Rolled 
   kinds: { ...kinds },
 })
 
+/** What is just being put into a house may have no place yet. */
+export const isPoint = (position: unknown): position is P2 =>
+  Array.isArray(position) && position.length === 2 && position.every(Number.isFinite)
+
 /** The looks a thing of a house stands in, from the outside in, with its own. */
 export function looksOf(
   { look, floors }: Pick<House, 'look' | 'floors'>,
   { floor, position, look: own }: Pick<HouseObject, 'floor' | 'look'> & { position?: P2 },
 ): LookField[] {
   const on = floors.find(({ id }) => id === floor)
-  const isPoint = Array.isArray(position) && position.length === 2 && position.every(Number.isFinite)
-  const room = on && isPoint && on.rooms.some((one) => one.look !== undefined) ? roomAt(on, position) : undefined
+  const room =
+    on && isPoint(position) && on.rooms.some((one) => one.look !== undefined) ? roomAt(on, position) : undefined
   return [look, room?.look, own].filter((one) => one !== undefined)
 }
 
@@ -140,9 +146,9 @@ export const withKind = (name: string, problem: string): string =>
     : problem
 
 /** A look as a field of something. */
-export const lookFault = (value: unknown): string | undefined => {
+export const lookFault = (value: unknown, most?: number): string | undefined => {
   if (isText(value)) return undefined
-  const [first] = readLook(value).wrong
+  const [first] = readLook(value, most).wrong
   return first && `the name of a file, or a look like ${LIKE} (${first.message})`
 }
 

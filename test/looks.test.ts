@@ -22,6 +22,7 @@ import {
   propText,
   validateHouse,
 } from '../src/index'
+import { runProps } from '../src/props/fill'
 import { checkScenery, freezeScenery, type GrowOptions, growScenery, type Scenery } from '../src/scenery/index'
 
 const CHAIR = `export const options = {
@@ -220,6 +221,41 @@ describe('changes by hand to a piece', () => {
     expect((await changedBy({ seat: 'none', back: 'none', cushion: 'none' })).said[0]).toContain('has nothing left')
   })
 
+  test('one that can not be done leaves what stands on it as it was; null is what it is without', async () => {
+    const [{ 'cushion.pad': before }] = (await fill(furnished(undefined, chair()))).parts as [Record<string, Part>]
+    const wrong = async (cushion: Changes[string]) => {
+      const { parts, said } = await fill(furnished(undefined, chair({ changes: { cushion } })))
+      return { pad: parts[0]!['cushion.pad'], said }
+    }
+    for (const change of [{ options: { wide: 9 } }, { from: 'gone' }, { from: 'chair.prop.ts' }]) {
+      const { pad, said } = await wrong(change)
+      expect(pad).toEqual(before!)
+      expect(said).toEqual([expect.stringContaining('object "chair": changes "cushion": ')])
+    }
+    const { pad, said } = await wrong({ at: null, turn: null })
+    expect(said).toEqual([])
+    expect(pad!.at![2]).toBe(0)
+  })
+
+  test('a list in one is rolled for each house', async () => {
+    const soft = ['#100000', '#200000', '#300000', '#400000', '#500000', '#600000']
+    const make = (roll: string) => {
+      const thing = {
+        ...furnished(undefined, chair({ seed: 1, changes: { cushion: { look: { values: { soft } } } } })).objects[0]!,
+      }
+      return { thing, roll }
+    }
+    const all = ['a', 'b', 'c', 'd', 'e', 'f'].map(make)
+    const around = (thing: object) => ({ high: 2.5, looks: [], ...all.find((one) => one.thing === thing)!, seed: 1 })
+    const of = await runProps(
+      all.map(({ thing }) => thing),
+      DISK,
+      { around: around as never },
+    )
+    const found = all.map(({ thing }) => of(thing)!.parts!.find(({ name }) => name === 'cushion.pad')!.surface)
+    expect(new Set(found).size).toBeGreaterThan(1)
+  })
+
   test('are checked as they are written, however deep', () => {
     const wrong = (changes: unknown) => validateHouse(furnished(undefined, chair({ changes: changes as Changes })))[0]
     expect(wrong({ seat: 3 })).toContain('"seat" is "none", or the fields that are different, got 3')
@@ -227,6 +263,15 @@ describe('changes by hand to a piece', () => {
     let deep: Changes = { a: 'none' }
     for (let i = 0; i < 9; i++) deep = { a: { changes: deep } }
     expect(wrong(deep)).toContain('at most 6 changes in each other')
+  })
+
+  test('a piece without a place yet comes into a room with a look from a file', async () => {
+    const house = furnished(undefined)
+    house.floors[0]!.rooms[0]!.look = 'rustic.look.json'
+    const files: Files = { ...DISK, 'rustic.look.json': JSON.stringify({ values: { wood: BROWN } }) }
+    const item = { ...chair(), type: 'custom', place: { center: true } }
+    const { house: next } = await editWithProps(house, [{ op: 'add', to: 'room', item }], (name) => files[name])
+    expect((await fill(next, files)).parts[0]!.seat!.surface).toBe(BROWN)
   })
 
   test('go when another file is named, and the look stays', () => {
@@ -268,6 +313,15 @@ describe('frozen', () => {
     const plain = (parts: HouseObject['parts']) => parts!.map(({ name, size, shape }) => [name, size, shape])
     expect(plain(wider!.parts)).toEqual(plain(asked.full.objects[0]!.parts))
     expect(wider!.parts[0]!.surface).toBe(full.objects[0]!.parts![0]!.surface!)
+  })
+
+  test('the looks of a house, a room and a thing together may have more names than one', async () => {
+    const names = (letter: string) => ({
+      values: Object.fromEntries(Array.from({ length: 50 }, (_, i) => [letter + i, i])),
+    })
+    const house = furnished(names('a'), chair({ look: names('b') }))
+    const { house: whole } = await freezeHouse(house, DISK)
+    expect(validateHouse(whole)).toEqual([])
   })
 
   test('a piece gives back its file with its look and changes', async () => {
@@ -409,6 +463,82 @@ export default (plot, dice, set) => {
       changes: { [first]: { from: 'tower' }, [third]: { options: { gold: true } } },
     })
     expect(known.map(({ message }) => message)).toEqual([problems[1]!.message, problems[3]!.message])
+  })
+
+  test('a changed piece that can not be made or has no room is as the style made it', async () => {
+    const big = CUSHION.replace('size: [set.wide, 0.4, 0.1]', 'size: [30, 0.4, 0.1]')
+    const files: Files = { ...DISK, 'big.prop.ts': big }
+    const with_ = { ...options, read: (name: string) => files[name] }
+    const before = await grow({ style: 'box' }, with_)
+    const ids = before.grown.houses.map(({ id }) => id)
+    const seat = [{ options: { wide: 99 } }, { from: 'gone.prop.ts' }, { from: 'big.prop.ts' }]
+    const changes = Object.fromEntries(
+      seat.map((one, i) => [ids[i]!, { changes: { seat: one, room: { name: 'Hall' } } }]),
+    )
+    const { grown, problems, style } = await grow({ style: 'box', changes }, with_)
+    expect(style).toEqual([])
+    expect(problems.map(({ path, message }) => [path, message])).toEqual([
+      [
+        ['changes', ids[0]!, 'changes', 'seat'],
+        expect.stringContaining('takes a number from 0.1 to 0.5 for wide, got 99'),
+      ],
+      [['changes', ids[1]!, 'changes', 'seat'], expect.stringContaining('the file "gone.prop.ts" is missing')],
+      [['changes', ids[2]!, 'changes', 'seat'], expect.stringContaining('object "seat" reaches')],
+    ])
+    expect(grown.houses.map(({ house }) => house.objects)).toEqual(
+      before.grown.houses.map(({ house }) => house.objects),
+    )
+    expect(grown.houses.map(({ house }) => house.floors[0]!.rooms[0]!.name).slice(0, 4)).toEqual([
+      'Hall',
+      'Hall',
+      'Hall',
+      'Room',
+    ])
+  })
+
+  test('another file has other options, looks from files count, and parts that are none are told', async () => {
+    const style = BOX.replace(
+      "from: 'cushion',",
+      "from: 'pouf', look: 'pouf.look.json', options: { wide: 0.4 }, changes: { pad: { at: [0, 0, 1] } },",
+    )
+    const pouf = JSON.stringify({ kinds: { pouf: 'pad.prop.ts' }, values: { soft: '#0000aa', wide: 7 } })
+    const with_ = {
+      styleOf: () => style,
+      read: (name: string) => ({ ...DISK, 'pouf.look.json': pouf, 'pad.prop.ts': CUSHION })[name],
+    }
+    const { grown: before } = await grow({ style: 'own' }, with_)
+    const [a, b, c, d] = before.houses.map(({ id }) => id) as [string, string, string, string]
+    const {
+      grown,
+      problems,
+      style: wrong,
+    } = await grow(
+      {
+        style: 'own',
+        changes: {
+          [a]: { changes: { seat: { look: { values: { soft: RED } }, changes: { pad: { rotate: 0 } } } } },
+          [b]: { changes: { seat: { from: 'round.prop.ts' } } },
+          [c]: { changes: { seat: { look: 'gone.look.json' }, room: { look: 'gone.look.json' } } },
+          [d]: { changes: { seat: { parts: 42, changes: { pad: 'none' } } } },
+        },
+      },
+      with_,
+    )
+    expect(wrong).toEqual([])
+    const pads = grown.houses.map(({ house }) => house.objects[0]!.parts![0]!)
+    expect(pads[0]).toMatchObject({ surface: RED, at: [0, 0, 1], rotate: 0 })
+    expect(pads[1]).toMatchObject({ shape: 'cylinder', surface: '#0000aa' })
+    expect(pads.slice(2)).toEqual(before.houses.slice(2).map(({ house }) => house.objects[0]!.parts![0]!))
+    expect(problems.map(({ path }) => path)).toEqual([
+      ['changes', c, 'changes', 'seat'],
+      ['changes', c, 'changes', 'room'],
+      ['changes', d, 'changes', 'seat'],
+    ])
+    const { style: told } = await grow({ style: 'own' }, { ...with_, read: (name) => DISK[name] })
+    expect(told[0]).toMatchObject({
+      severity: 'warning',
+      message: 'object "seat": the file "pouf.look.json" is missing',
+    })
   })
 
   test('frozen it grows as it was, whatever made it', async () => {

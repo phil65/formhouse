@@ -49,7 +49,8 @@ A **look** is plain data that every level hears, written in place or as the name
 - `look` may stand in a scenery, on a plot (in `changes`), at a house, a room and a thing. An inner one is laid over the outer one, name by name.
   The one of a room only counts for the pieces in it, as long as no program makes rooms.
 - **Who wins**, weakest first: the default in the file, the look from the outside in, what the file above asks for (`options`), what
-  somebody changed by hand.
+  somebody changed by hand (`options` in `changes`). A look is always the weaker one, also on one plot: where the scenery sets `walls`, its house
+  needs `options: { walls: … }` there.
 - What is wrong in a look is left out and the rest counts: a warning with the line in its file. Written in place it is an
   error at that field.
 - Names to agree on: `fabric` (seats), `soft` (curtains, rugs), `cloth`, `wood`, `metal`, `accent`, `era`, `walls`, `roof`. Styles and pieces
@@ -69,7 +70,8 @@ changes:
 - `changes` may stand in a [scenery](scenery.md#changes-by-hand), by plots, and at a thing with `from` in a [house](props.md#changes-by-hand), by parts. Inside
   of these it goes on: the things of the house, their parts, the parts of what stands on them, six deep at most.
 - Everything is made as if there were no changes, and they are laid over it: without the chair nothing else moves. A change whose thing is gone
-  stays, does nothing, and says so. One that would leave something broken is left out, with the reason.
+  stays, does nothing, and says so. One that would leave something broken is left out, with the reason, and the thing is as it
+  was made.
 - A name or an id can't be changed, for the change is found by it.
 - So a program names things by what they are for (`chair-left`, not `thing-7`), names its dice after them, and makes last what is only there sometimes.
 

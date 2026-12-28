@@ -1,10 +1,12 @@
 /** What comes over the houses of a place once they are made: changes by hand, and the pieces they name. */
 import { changedHouse } from '../house/changes.js'
 import { checkHouse } from '../house/check.js'
-import { type LookField, looksOf } from '../house/look.js'
+import { lookFaults, looksNamed, wrongInLook } from '../house/files.js'
+import { entries } from '../house/find.js'
+import { type LookField, lookIn, looksOf } from '../house/look.js'
 import type { Fault } from '../house/problem.js'
 import { type FindProp, type NamedProp, propFaults } from '../house/props.js'
-import type { House, HouseObject } from '../house/schema.js'
+import type { Changes, House, HouseObject } from '../house/schema.js'
 import { type Around, aroundIn, type PropsOptions, runProps, type Text } from '../props/fill.js'
 import { misfit, wallless } from './fit.js'
 import { plainHouse } from './plain.js'
@@ -20,38 +22,85 @@ export interface Standing {
   /** Of the place and the plot. */
   looks: LookField[]
   house: House
+  /** As it was before somebody changed what is in it. */
+  made: House
+  /** Those that count, by the ids of things in it. */
+  changes: Changes
   plain?: true
   /** The house's own coordinates are those of the plot. */
   inPlot?: true
 }
 
 /** Why the house can't stand there. */
-const wrongWith = ({ facts, inPlot }: Standing, house: House): string | undefined =>
+const wrongWith = ({ facts, inPlot }: Pick<Standing, 'facts' | 'inPlot'>, house: House): string | undefined =>
   checkHouse(house, { placement: false }).find(({ severity }) => severity === 'error')?.message ??
   (inPlot ? misfit(house, facts) : wallless(house))
 
-/** The house with what somebody has changed about it; `found` gets what can't be done or does nothing. */
-export function withChanges(one: Standing, found: Fault[]): House {
+/** The house with what somebody has changed about it; what can't be done or does nothing is told. */
+export async function withChanges(
+  one: Omit<Standing, 'made' | 'changes'>,
+  { found, reasons, textOf }: { found: Fault[]; reasons: Reasons; textOf: (name: string) => Promise<Text> },
+): Promise<Standing> {
   const { change = {}, plot } = one
-  const { name, changes } = change
-  const named = name === undefined ? one.house : { ...one.house, name }
-  if (!changes) return named
-  const { house, faults } = changedHouse(named, changes, (next) => wrongWith(one, next))
-  for (const { change: path, message } of faults)
-    found.push({ message: `changes "${plot.id}", "${path.join('.')}": ${message}`, item: changes, key: path[0]! })
-  return house
+  const { name, changes = {} } = change
+  const made = name === undefined ? one.house : { ...one.house, name }
+  const texts = new Map<string, Text>()
+  for (const file of looksNamed(made)) texts.set(file, await textOf(file))
+  for (const { message } of lookFaults(made, (file) => texts.get(file)!))
+    if (change.house) found.push({ message: `changes "${plot.id}": its house: ${message}`, item: change, key: 'house' })
+    else reasons.add(plot.id, 'warning', message)
+  const ids = Object.keys(changes)
+  if (!ids.length) return { ...one, house: made, made, changes }
+
+  const say = (path: string[], message: string) =>
+    void found.push({ message: `changes "${plot.id}", "${path.join('.')}": ${message}`, item: changes, key: path[0]! })
+  const written = structuredClone(made)
+  const items = new Map(entries(written).map(({ id, item }) => [id, item as { look?: LookField }]))
+  const laid: Changes = { ...changes }
+  for (const [id, own] of Object.entries(changes)) {
+    const item = items.get(id)
+    if (!item || own === 'none' || !own.look) continue
+    const [below, above] = [item.look, own.look]
+    if (typeof above === 'string') for (const message of wrongInLook(above, await textOf(above))) say([id], message)
+    // Laid over each other they have to be read.
+    if (below === undefined || (typeof below === 'object' && typeof above === 'object')) continue
+    const read = async (look: LookField) =>
+      typeof look === 'string' ? lookIn((await textOf(look)).text ?? '{}').look : look
+    item.look = await read(below)
+    laid[id] = { ...own, look: await read(above) }
+  }
+  const { house, faults } = changedHouse(written, laid, (next) => wrongWith(one, next))
+  for (const { change: path, message } of faults) say(path, message)
+  return { ...one, house, made, changes }
+}
+
+/** The piece as it was made in the place of one that can't be, once it is changed. */
+function putBack(one: Standing, ids: string[], found: Fault[]): Standing {
+  const { made, changes, plot, change } = one
+  const own = new Map(made.objects.map((object) => [object.id, object]))
+  const objects = one.house.objects.map((object) => (ids.includes(object.id) ? own.get(object.id)! : object))
+  const house = { ...one.house, objects }
+  // What else has changed may leave no place for it.
+  const why = wrongWith(one, house)
+  if (why) {
+    const message = `changes "${plot.id}": the house is as it was made, without any of them: ${why}`
+    found.push({ message, item: change!, key: 'changes' })
+    return { ...one, house: made, changes: {} }
+  }
+  return { ...one, house, changes: Object.fromEntries(Object.entries(changes).filter(([id]) => !ids.includes(id))) }
 }
 
 /**
  * Puts the parts of the pieces the houses name in the place of the names: what has grown is plain data. One that can't be
- * made is left out.
+ * made is left out; when that is so because somebody has changed it, it is there as it was.
  */
 export async function withPieces(
   all: readonly Standing[],
   found: Fault[],
   reasons: Reasons,
-  options: PropsOptions & { textOf: (name: string) => Promise<Text> },
+  options: PropsOptions & { textOf: (name: string) => Promise<Text>; timeout: number },
 ): Promise<{ all: Standing[]; of?: FindProp }> {
+  const since = performance.now()
   const around = new Map<NamedProp, Around>()
   for (const { house, looks, seed } of all) {
     const inHouse = aroundIn(house)
@@ -61,37 +110,68 @@ export async function withPieces(
   }
   if (!around.size) return { all: [...all] }
   const of = await runProps([...around.keys()], {}, { ...options, around: (thing) => around.get(thing)! })
-  const next = all.map((one): Standing => {
-    const { house, plot, change, facts, inPlot } = one
-    if (!house.objects.some((object) => around.has(object))) return one
-    const objects = house.objects.flatMap((object): HouseObject[] => {
-      if (!around.has(object)) return [object]
-      const faults = (['error', 'warning'] as const).flatMap((kind) =>
-        propFaults({ ...house, objects: [object] }, of, kind),
+  const back: number[] = []
+  const next = all.map((one, i): Standing => {
+    const { house, plot, facts, inPlot, changes } = one
+    const named = house.objects.filter((object) => around.has(object))
+    if (!named.length) return one
+    const isChanged = ({ id }: HouseObject) => Object.hasOwn(changes, id)
+    const tell = (objects: HouseObject[]) => {
+      for (const object of objects)
+        for (const kind of ['error', 'warning'] as const)
+          for (const { message } of propFaults({ ...house, objects: [object] }, of, kind))
+            // Whoever has changed it hears of it at the change.
+            if (isChanged(object))
+              found.push({ message: `changes "${plot.id}": ${message}`, item: one.change!.changes, key: object.id })
+            else reasons.add(plot.id, 'warning', message)
+    }
+    const failed = named.filter((object) => isChanged(object) && !of(object)!.parts)
+    if (failed.length) {
+      tell(failed)
+      back.push(i)
+      return putBack(
+        one,
+        failed.map(({ id }) => id),
+        found,
       )
-      const changes = change?.changes
-      for (const { message } of faults)
-        // Whoever has changed it hears of it at the change.
-        if (changes && Object.hasOwn(changes, object.id))
-          found.push({ message: `changes "${plot.id}": ${message}`, item: changes, key: object.id })
-        else reasons.add(plot.id, 'warning', message)
-      const { from: _, options: __, seed: ___, look: ____, changes: _____, ...own } = object
-      const { parts, name, lift } = of(object)!
-      if (!parts) return []
-      return [
-        {
-          ...(name !== undefined && { name }),
-          ...(lift !== undefined && { lift }),
-          ...own,
-          parts: structuredClone(parts),
-        },
-      ]
-    })
-    const whole = { ...house, objects }
+    }
+    const whole = {
+      ...house,
+      objects: house.objects.flatMap((object) => (around.has(object) ? withParts(object, of) : [object])),
+    }
     const why = inPlot ? misfit(whole, facts) : undefined
+    const mine = !why ? [] : named.filter(isChanged).map(({ id }) => id)
+    if (mine.length) {
+      const without = (id: string) => ({ ...whole, objects: whole.objects.filter((object) => object.id !== id) })
+      const [odd] = mine.filter((id) => !misfit(without(id), facts))
+      for (const id of odd === undefined ? mine : [odd])
+        found.push({ message: `changes "${plot.id}", "${id}": ${why}`, item: one.change!.changes, key: id })
+      back.push(i)
+      return putBack(one, odd === undefined ? mine : [odd], found)
+    }
+    tell(named)
     if (!why) return { ...one, house: whole }
     reasons.add(plot.id, 'error', why)
     return { ...one, house: plainHouse(facts), plain: true }
   })
+  if (back.length) {
+    const timeout = Math.max(0, options.timeout - (performance.now() - since))
+    const again = await withPieces(
+      back.map((i) => next[i]!),
+      found,
+      reasons,
+      { ...options, timeout, before: { of } },
+    )
+    for (const [j, i] of back.entries()) next[i] = again.all[j]!
+  }
   return { all: next, of }
+}
+
+/** Nothing when it couldn't be made. */
+function withParts(object: HouseObject, of: FindProp): HouseObject[] {
+  const { from: _, options: __, seed: ___, look: ____, changes: _____, ...own } = object
+  const { parts, name, lift } = of(object)!
+  if (!parts) return []
+  const said = { ...(name !== undefined && { name }), ...(lift !== undefined && { lift }) }
+  return [{ ...said, ...own, parts: structuredClone(parts) }]
 }
