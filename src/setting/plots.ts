@@ -17,6 +17,8 @@ const DEEPEST = 1.5
 const FIRST = 17
 /** What is nearer than this lies beside a plot; further on it is open. */
 const BESIDE = 8
+/** What is further away isn't told: as far as a house is concerned there is nothing. */
+const OPEN = 20
 /** So far beyond a plot its ground has run out into the hill. */
 const BEYOND = 5
 
@@ -119,13 +121,17 @@ export function plotsOf({
 /** What a house may know of the plot it stands on. */
 export function factsOf(plot: Plot, { plots, ways, hills }: Layout): StylePlot {
   const [w, d] = plot.half
-  // Anything further away than this says nothing.
-  const near = plots.filter((other) => other !== plot && reach(other.at[0] - plot.at[0], other.at[1] - plot.at[1]) < 45)
+  // Plots further away than this can't be within the range of `free`.
+  const near = plots.filter(
+    (other) =>
+      other !== plot &&
+      reach(other.at[0] - plot.at[0], other.at[1] - plot.at[1]) < OPEN + reach(w, d) + reach(...other.half),
+  )
   const free = (spots: P2[], [dx, dy]: P2) => {
     const [middle, ahead] = [onPlan(plot, [0, 0]), onPlan(plot, [dx, dy])]
     const step: P2 = [ahead[0] - middle[0], ahead[1] - middle[1]]
     const seen = spots.flatMap((spot) => near.flatMap((other) => aheadOf(other, onPlan(plot, spot), step) ?? []))
-    return cm(Math.min(20, ...seen))
+    return cm(Math.min(OPEN, ...seen))
   }
   const thirds = [-0.9, 0, 0.9]
   const sides = {
@@ -136,10 +142,19 @@ export function factsOf(plot: Plot, { plots, ways, hills }: Layout): StylePlot {
   const room = { left: free(sides.left, [-1, 0]), right: free(sides.right, [1, 0]), back: free(sides.back, [0, 1]) }
   // Beside its own way it has its front; another one makes it a house at the corner.
   const others = ways.filter(({ id }) => id !== plot.way)
-  const edge = (side: keyof typeof sides): Edge => {
+  const middle = onPlan(plot, [0, 0])
+  const edge = (side: keyof typeof sides, [dx, dy]: P2): Edge => {
     if (room[side] < BESIDE) return 'neighbour'
+    const ahead = onPlan(plot, [dx, dy])
     const spots = sides[side].map((spot) => onPlan(plot, spot))
-    const near = others.some(({ line, wide }) => spots.some((p) => nearestOn(line, p).far < BESIDE + wide / 2))
+    const near = others.some(({ line, wide }) =>
+      spots.some(([x, y]) => {
+        const { far, at } = nearestOn(line, [x, y])
+        // Out of this side, not round the corner on the next one.
+        const out = (at[0] - x) * (ahead[0] - middle[0]) + (at[1] - y) * (ahead[1] - middle[1])
+        return far < BESIDE + wide / 2 && out > far * 0.7
+      }),
+    )
     return near ? 'street' : 'open'
   }
   const slope = (spot: P2) => cm(hills(onPlan(plot, spot)) - plot.height)
@@ -151,9 +166,9 @@ export function factsOf(plot: Plot, { plots, ways, hills }: Layout): StylePlot {
     deep: d * 2,
     edges: {
       front: plot.way ? 'street' : 'square',
-      right: edge('right'),
-      back: edge('back'),
-      left: edge('left'),
+      right: edge('right', [1, 0]),
+      back: edge('back', [0, 1]),
+      left: edge('left', [-1, 0]),
     },
     free: room,
     slope: {

@@ -39,6 +39,7 @@ export const other = 'after'`
   test.each([
     'export default (n) => n + 1',
     'export default async (n) => n + 1',
+    'export const größe = 1\nexport default function häuser(n) { return n + größe }',
     'export default function (n) { return n + 1 }',
     'function more(n) { return n + 1 }\nexport default more',
     '// export default nothing\nconst text = `\nexport default 5`\nexport default async function more(n) { return n + 1 }',
@@ -69,6 +70,20 @@ export const other = 'after'`
     expect(await at2('Math.random()')).toEqual([expect.stringContaining('take dice.between'), 2, 'run'])
     for (const code of ['Date.now()', 'new Date()', 'crypto.randomUUID()'])
       expect(await at2(code)).toEqual([expect.stringContaining('there is no clock here'), 2, 'run'])
+    // Not by the back door either, and nothing that is there in some engines only.
+    for (const code of [`require('crypto').randomUUID()`, `require('buffer')`, `Buffer.from('a')`])
+      expect((await wrong(`export default () => ${code}`)).kind).toBe('run')
+    for (const code of [
+      `import D from 'Date'\nexport default () => D.now()`,
+      `import { randomUUID } from 'crypto'\nexport default () => randomUUID()`,
+    ])
+      expect((await wrong(code)).kind).toBe('run')
+    expect(await make(`export default () => ['ä', 'z', 'a', 'B'].sort((a, b) => a.localeCompare(b))`)).toEqual([
+      'B',
+      'a',
+      'z',
+      'ä',
+    ])
     // The last digits, in which engines differ, are cut off.
     expect(await make('export default () => Math.sin(1)')).toBe(0.841470984808)
   })
@@ -102,7 +117,27 @@ export const other = 'after'`
 
   test('makes no more than it may', async () => {
     await expect(make('export default () => "x".repeat(20000)')).rejects.toThrow('it gives back more than 10 kB')
+    // What it logs doesn't count.
+    expect(await make('export default () => {\n  console.log("x".repeat(20000))\n  return 5\n}')).toBe(5)
+    const text = 'export const small = 1\nexport const big = "x".repeat(20000)\nexport default () => 1'
+    const generator = generatorOf(text, LIMITS)
+    expect(await generator.constant('small')).toBe(1)
+    await expect(generator.constant('big')).rejects.toThrow('big is more than 10 kB')
+    expect(await generator.constant('toString')).toBeUndefined()
   })
+
+  test('is no longer than it may be', async () => {
+    expect(await says(`export default () => 1 //${' '.repeat(150_000)}`)).toEqual([
+      'it is longer than 150,000 letters',
+      undefined,
+      'read',
+    ])
+    const exports = Array.from({ length: 30 }, (_, i) => `export const a${i} = 0`).join('\n')
+    expect((await wrong(`${exports}\nexport default () => 1`)).message).toBe('it exports more than 20 things')
+    expect((await wrong(`export default () => ${'['.repeat(60_000)}${']'.repeat(60_000)}`)).message).toBe(
+      'it is nested too deeply',
+    )
+  }, 20_000)
 
   test('has its mistakes told with the line in the file', async () => {
     expect(await says('export const a = 1\nexport default (n) => {\n  return n.x.y\n}')).toEqual([
@@ -115,6 +150,9 @@ export const other = 'after'`
       3,
       'read',
     ])
+    // Every line keeps its number, however the export is written.
+    for (const text of ['export\ndefault (n) => {\n  return n.x.y\n}', 'export default\n(n) => {\n  return n.x.y\n}'])
+      expect(await says(text)).toEqual([expect.stringContaining('undefined'), 3, 'run'])
     expect(await says('function box() {}')).toEqual([
       expect.stringContaining('no "export default function"'),
       undefined,

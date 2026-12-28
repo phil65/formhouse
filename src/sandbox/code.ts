@@ -37,7 +37,7 @@ export interface CodeOptions {
 
 export interface Run {
   value: unknown
-  /** `value` is only the first part of its JSON. */
+  /** `value` is only the first part of its JSON. What is cut from the logs says so itself. */
   cut?: true
   logs: string[]
 }
@@ -57,6 +57,27 @@ export type Code = (globals: Runtime.Globals, options?: RunOptions) => Promise<R
 /** Not `randomUUID`: a page that comes neither by https nor from localhost hasn't got that. */
 const randomName = () =>
   [...crypto.getRandomValues(new Uint8Array(16))].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+
+const bytesOf = (value: unknown) => new TextEncoder().encode(JSON.stringify(value) ?? '').length
+
+/** What goes through a whole text: so deep in each other nothing is that somebody has written. */
+function deep<T>(work: () => T): T {
+  try {
+    return work()
+  } catch (error) {
+    if (error instanceof RangeError) throw new CodeError('it is nested too deeply', undefined, 'read')
+    throw error
+  }
+}
+
+/** Finds what of a text can't be read, first of all; nothing when all of it can. */
+export function reader(typescript: boolean): (source: string) => CodeError | undefined {
+  const { compile } = Runtime.make({ typescript })
+  return (source) => {
+    const read = deep(() => compile(source))
+    return read.ok ? undefined : errorOf(read.error, { before: 0, lines: Infinity }, 'read')
+  }
+}
 
 const NO_REGEXP = 'there is no RegExp here: write the expression between slashes'
 
@@ -85,16 +106,16 @@ export function codeOf(source: string, options: CodeOptions): Code {
   const { compile } = runtime({})
   const lines = source.split('\n').length
   // What can't be read is told without what stands before it.
-  const read = compile(source)
+  const read = deep(() => compile(source))
   if (!read.ok) throw errorOf(read.error, { before: 0, lines }, 'read')
   if (foreign) {
-    const slow = slowLiteral(read.value.ast)
+    const slow = deep(() => slowLiteral(read.value.ast))
     if (slow) throw new CodeError(slow.problem, slow.line, 'read')
     if (read.value.globals.includes('RegExp')) throw new CodeError(NO_REGEXP, undefined, 'read')
   }
   const before = (foreign ? guard(check) : '') + (options.before ?? '')
   const around = { before: before.length, lines }
-  const whole = compile(`${before}${source}${after && `\n;${after}`}`)
+  const whole = deep(() => compile(`${before}${source}${after && `\n;${after}`}`))
   if (!whole.ok) {
     // Alone it could be read, so it has a name that is there already.
     const { line } = errorOf(whole.error, around, 'run')
@@ -102,14 +123,18 @@ export function codeOf(source: string, options: CodeOptions): Code {
     throw new CodeError(`${name} is there already: take another name.`, line, 'run')
   }
   return async (globals, options = {}) => {
-    const { timeout: most, signal } = options
-    const run = runtime(globals, most)
+    const { timeout: milliseconds, signal } = options
+    const run = runtime(globals, milliseconds)
     const result = await run.execute(whole.value, {
       runId: randomName(),
       ...(signal && { signal: signal as AbortSignal }),
     })
     const logs = [...(result.logs ?? [])]
-    if (result.ok) return { value: result.value, logs, ...(result.truncated && { cut: true }) }
+    if (result.ok) {
+      // It says so too when only logs were cut; what is left of a value is longer than allowed by the note at its end.
+      const cut = result.truncated && bytesOf(result.value) > most
+      return { value: result.value, logs, ...(cut && { cut }) }
+    }
     throw errorOf(result.error, around, result.error.kind === 'TimeoutExceeded' ? 'endless' : 'run', logs)
   }
 }

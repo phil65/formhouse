@@ -290,7 +290,7 @@ import { checkSetting, describeSetting, growSetting, houseOf } from 'formhouse/s
 
 const setting = {
   seed: 7, // another one is another place
-  style: 'fachwerk', // half-timbered; or one of `STYLES`, or one of your own
+  style: 'fachwerk', // or 'timber', 'coast', 'harbour' (`STYLES`), or one of your own
   ground: { size: 340, hills: 4 }, // metres a side, and how far the highest point is above the square
   village: { houses: 40, ways: ['Mill Lane', 'Church Way'] },
   trees: 120,

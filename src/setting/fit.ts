@@ -1,5 +1,6 @@
 /** What of a house lies where on the plan: its walls, and all that is seen of it from outside. */
-import { partBoxes, partsSize } from '../house/catalog.js'
+import { buildingRect } from '../house/building.js'
+import { objectSize, partBoxes, partsSize } from '../house/catalog.js'
 import { footprint } from '../house/place.js'
 import { bounds } from '../house/plan.js'
 import { roofFootprint } from '../house/roof.js'
@@ -18,10 +19,18 @@ const facesOf = (walls: readonly Wall[]): P2[] =>
     ])
   })
 
+const cornersIn = ([w, s, e, n]: Rect): P2[] => [
+  [w, s],
+  [e, n],
+]
+
 const outerOf = ({ floors }: House) => floors.flatMap(({ walls }) => walls.filter((wall) => wall.exterior))
 
-/** The rectangle around the outer walls of a house. */
+/** The rectangle around the outer walls of a house, which has some. */
 export const wallsOf = (house: House): Rect => bounds(facesOf(outerOf(house))).map(mm) as Rect
+
+/** What a house may stick out of its plot: a step, a gutter, a bay on the street. */
+const SLACK = 0.5
 
 /** The corners of the parts of a piece, which may reach less far than the rectangle around its middle. */
 function cornersOf({ parts = [], size, position, rotation }: HouseObject): P2[] {
@@ -34,11 +43,41 @@ function cornersOf({ parts = [], size, position, rotation }: HouseObject): P2[] 
     .map(([x, y]) => [position[0] + x * c - y * s, position[1] + x * s + y * c])
 }
 
-/** What a house may stick out of its plot: a step, a gutter, a bay on the street. */
-const SLACK = 0.5
+/** The corners of what it covers, seen from above; the crown of a tree may hang over the edge as far again as the rest. */
+function aroundOf(object: HouseObject): P2[] {
+  if (object.type !== 'tree' && object.type !== 'parasol') return footprint(object)
+  const [w, d, h] = objectSize(object)
+  const size = [w - 2 * SLACK, d - 2 * SLACK, h].map((n) => Math.max(0.1, n)) as [number, number, number]
+  return footprint({ ...object, type: 'custom', size, rotation: 0 })
+}
+
+/** Whole pieces of the catalog have some 2000 triangles, a part or a window 50 to 200. */
+const PIECE = 30
+/** The fullest house of the styles that come along has less than two thirds of it. */
+const MOST = 1500
+
+const mirrors = { x: 2, y: 2, xy: 4 }
+
+/** More than can be drawn for each of a hundred houses; nothing when it is all right. */
+function tooFull({ floors, roofs, objects, scene }: House): string | undefined {
+  const parts = objects.flatMap(({ parts }) => parts ?? [])
+  const pieces =
+    objects.filter(({ type }) => type !== 'custom').length +
+    parts.reduce((n, { piece, mirror }) => n + (piece ? (mirror ? mirrors[mirror] : 1) : 0), 0)
+  const plain = parts.reduce((n, { piece, mirror }) => n + (piece ? 0 : mirror ? mirrors[mirror] : 1), 0)
+  const rest = [...floors.flatMap(({ walls, rooms }) => [...walls, ...rooms, ...walls.flatMap((w) => w.openings)])]
+  const all =
+    pieces * PIECE + plain + rest.length + roofs.flatMap(({ items }) => [0, ...items]).length + scene.zones.length
+  if (all <= MOST) return undefined
+  return `it holds too much: ${all} walls, openings, parts and so on, at most ${MOST}; a whole piece like a tree counts as ${PIECE}`
+}
+
+/** Why a house without errors can't stand on a plot. */
+export const misfit = (house: House, plot: StylePlot): string | undefined =>
+  outerOf(house).length ? (tooFull(house) ?? tooLarge(house, plot)) : 'it has no outer walls: walls with exterior: true'
 
 /** What reaches beyond the plot, the part that does so most; nothing when the house has room there. */
-export function tooLarge(house: House, { wide, deep }: StylePlot): string | undefined {
+function tooLarge(house: House, { wide, deep }: StylePlot): string | undefined {
   let most = SLACK
   let said: string | undefined
   const over = (points: P2[]) => {
@@ -54,16 +93,15 @@ export function tooLarge(house: House, { wide, deep }: StylePlot): string | unde
   }
   for (const wall of house.floors.flatMap(({ walls }) => walls)) note(`wall "${wall.id}"`, facesOf([wall]))
   for (const roof of house.roofs) {
-    const [w, s, e, n] = roofFootprint(roof)
-    note(`roof "${roof.id}" with its overhang`, [
-      [w, s],
-      [e, n],
-    ])
+    note(`roof "${roof.id}" with its overhang`, cornersIn(roofFootprint(roof)))
   }
   for (const { id, outline } of house.scene.zones) note(`zone "${id}"`, outline)
+  for (const { id, outline } of house.floors.flatMap(({ rooms }) => rooms)) note(`room "${id}"`, outline)
+  const building = buildingRect(house)
+  if (building) note('its building', cornersIn(building))
   for (const object of house.objects) {
     // Going through all parts takes a while, and few pieces are at the edge.
-    const around = footprint(object)
+    const around = aroundOf(object)
     if (over(around)[1] > most) note(`object "${object.id}"`, object.parts?.length ? cornersOf(object) : around)
   }
   return said

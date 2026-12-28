@@ -5,7 +5,7 @@ import type { House } from '../house/schema.js'
 import { CodeError, type Signal } from '../sandbox/code.js'
 import { type Generator, generatorOf } from '../sandbox/generator.js'
 import { chance } from './dice.js'
-import { tooLarge } from './fit.js'
+import { misfit } from './fit.js'
 import { plainHouse } from './plain.js'
 import { StyleError, type StyleProblem } from './reasons.js'
 import { ROOM, type Room, type StylePlot } from './style.js'
@@ -83,21 +83,24 @@ const plainData = (value: unknown): unknown =>
 
 /** A style that can be read, with how large its plots are. */
 export class Program {
-  private readonly end: number
   private constructor(
     private readonly generator: Generator,
     private readonly work: Work,
     readonly room: Room,
-  ) {
-    this.end = performance.now() + (work.timeout ?? ALL)
-  }
+    /** When all has to be done, by `performance.now()`. */
+    private readonly end: number,
+  ) {}
 
   /** Throws a `StyleError` when it can't run. */
   static async read(text: string, work: Work = {}): Promise<Program> {
+    const all = work.timeout ?? ALL
+    const end = performance.now() + all
+    const timeout = Math.min(ONE, all)
     try {
-      const generator = generatorOf(text, { timeout: ONE, most: LARGEST })
-      const timeout = Math.min(ONE, work.timeout ?? ALL)
-      return new Program(generator, work, roomIn(await generator.constant('room', { timeout, signal: work.signal })))
+      const generator = generatorOf(text, { timeout, most: LARGEST })
+      work.signal?.throwIfAborted()
+      const room = roomIn(await generator.constant('room', { timeout, signal: work.signal }))
+      return new Program(generator, work, room, end)
     } catch (error) {
       work.signal?.throwIfAborted()
       if (!(error instanceof CodeError)) throw error
@@ -149,8 +152,8 @@ export class Program {
     const problems = checkHouse(house, { placement: false })
     for (const { severity, message } of problems.slice(0, TOLD)) reasons.add(plot.id, severity, message)
     if (problems.some(({ severity }) => severity === 'error')) return undefined
-    const large = tooLarge(house, plot)
-    if (large) reasons.add(plot.id, 'error', large)
-    return large ? undefined : house
+    const why = misfit(house, plot)
+    if (why) reasons.add(plot.id, 'error', why)
+    return why ? undefined : house
   }
 }

@@ -8,7 +8,6 @@ import {
   heightAt,
   houseOf,
   plotAt,
-  STYLES,
   type Setting,
 } from '../src/setting/index.js'
 import { corners, farFrom, meet } from '../src/setting/box.js'
@@ -41,7 +40,7 @@ const small = (more: Partial<Setting> = {}): Setting => ({
   trees: 20,
   ...more,
 })
-const WHICH = `style must be ${STYLES.map((name) => `"${name}"`).join(' or ')}`
+const WHICH = 'style must be "fachwerk", "coast", "harbour" or "timber"'
 const messages = (value: unknown) => checkSetting(value).map(({ message }) => message)
 const places = ({ houses }: Grown) => new Map(houses.map((house) => [house.id, JSON.stringify(house)]))
 

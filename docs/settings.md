@@ -95,7 +95,8 @@ Beside a way there is a gap of 1.8 m at least between two plots, and a front is 
 | `slope` | how much higher the hill is than the plot, 5 m beyond each side; less than 0 where it falls away. The plot is level |
 
 **A house lies in its plot**: x runs from 0 to `plot.wide`, y from 0 at the front to `plot.deep`. Front yards and set-back wings are
-up to the program. Walls, roofs with their overhang, zones and objects have to be inside; half a metre more is let through.
+up to the program. Walls, rooms, roofs with their overhang, zones and objects have to be inside; half a metre more is let through, and
+the crown of a tree may hang over the edge for a metre.
 
 **`dice`** has no stream of random numbers: every number belongs to a name. The same name on the same plot is always the same, so a
 new decision changes none of the others, and each needs a name of its own (`window-0-3`, not `window` in a loop).
@@ -110,11 +111,16 @@ dice.chance('balcony', 0.3)
 A `seed` in `plots` throws them all again for that plot.
 
 **It runs as foreign code**: in a sandbox without network, files, clock or `Math.random`, with nothing but the plot and the dice, and
-each plot anew. It has 15 s for a whole place (`timeout`), 3 s for one house and 300 kB for its data. Some 250 openings and parts a
-house are fine; more get slow to draw.
+each plot anew. It has 15 s for a whole place (`timeout`), 3 s for one house and 300 kB for its data; its text is at most 150,000
+letters with 20 exports. A house holds up to 1500 walls, openings and parts, where a whole piece of the catalog (a tree, a bench)
+counts as 30. Some 250 openings and parts are fine; more get slow to draw.
+
+The same place comes from it in every engine: the last digits of `Math.sin`, `Math.pow` and the like, in which engines differ, are cut
+off, and `localeCompare` goes by letters alone. Only `**` with a broken exponent is as the engine has it: write `Math.pow`. `import` is
+for types.
 
 **What is wrong with a house** makes it a plain one, and the place is there all the same: the program throws or doesn't end, the house
-has errors (`checkHouse`), or it is larger than its plot. The same reason on many plots is told once:
+has errors (`checkHouse`) or no outer walls, holds too much, or is larger than its plot. The same reason on many plots is told once:
 
 ```
 mill-lane-l3, church-way-r1, square-4 and 9 more got a plain house: line 41: TypeError: Cannot read properties of undefined (reading 'at').
@@ -133,7 +139,8 @@ const { grown, problems, style } = await growSetting(setting, { styleOf: (name) 
 words. `checkSetting(setting, { styles: ['coast.style.ts'] })` takes these names for known; how many houses there is room for only
 `growSetting` can say, for it depends on `room`.
 
-**Some come along as such a text**: `STYLES` has all names, `await styleText('coast')` the text of one, to show, copy and change.
+**Three come along as such a text**, as examples to use, read and change: `timber` (half-timbered houses with jettied floors), `coast`
+(plastered houses in steps, with terraces) and `harbour` (tall brick fronts with gables and hoists). `STYLES` has all names, `await styleText('coast')` the text of one, to show, copy and change.
 They are in `styles/`; `bun scripts/styles.ts` makes modules of them, which are only loaded when somebody asks for one.
 
 The part that isn't about houses is in `src/sandbox/`: `generatorOf(text, limits)` runs any file with `export default function

@@ -10,7 +10,8 @@ export async function styleFiles(folder: string): Promise<Record<string, string>
   for (const file of readdirSync(folder).sort()) {
     const name = file.replace(/\.style\.ts$/, '')
     const text = readFileSync(`${folder}/${file}`, 'utf8')
-    files[`${name}.ts`] = `${HEAD}export default ${'`'}${text.replace(/[\\`$]/g, '\\$&')}${'`'}\n`
+    files[`${name}.ts`] =
+      `${HEAD}const text: string = ${'`'}${text.replace(/[\\`$]/g, '\\$&')}${'`'}\n\nexport default text\n`
     const room = await generatorOf(text, { timeout: 5000, most: 10_000 }).constant('room')
     const { wide, deep } = room as { wide: number[]; deep: number }
     rows.push(

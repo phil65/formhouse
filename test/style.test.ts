@@ -80,6 +80,24 @@ describe('a style as a program', () => {
     expect(Math.min(...slopes)).toBeLessThan(-0.3)
   })
 
+  test('has a street only on the side where one is, and hears of far plots when they are large', async () => {
+    const seen = async (room: string, more: Partial<Setting>) => {
+      const ways = ['A', 'B', 'C', 'D', 'E']
+      const text = style('house.name = JSON.stringify(plot)', `export const room = ${room}\n`)
+      const small = text.replace("dice.between('deep', 6, 9)", '4')
+      const { grown } = await grow(small, { village: { houses: 60, ways }, ...more })
+      return new Map(grown!.houses.map(({ id, house }) => [id, JSON.parse(house.name)]))
+    }
+    const small = await seen('{ wide: [6, 6], deep: 6 }', { seed: 5 })
+    expect(small.get('square-9').edges).toMatchObject({ right: 'street', back: 'open' })
+    const large = await seen('{ wide: [24, 24], deep: 30 }', {
+      seed: 1,
+      ground: { size: 340 },
+      village: { houses: 14, ways: ['A', 'B', 'C', 'D', 'E'] },
+    })
+    expect(large.get('d-r1').free.right).toBeLessThan(18)
+  })
+
   test('says how large its plots are, also at the square', async () => {
     const { grown } = await grow(style('', 'export const room = { wide: [13, 14], deep: 22 }\n'))
     for (const { half, way } of grown!.plots) {
@@ -156,6 +174,49 @@ describe('a house that can not be shown', () => {
     expect((await grow(style(crane))).style).toEqual([])
     const [over] = (await grow(style(crane.replace('rotation: 0', 'rotation: 180')))).style
     expect(over!.message).toStartWith('object "crane" reaches 8 m beyond the front of its plot')
+  })
+
+  test('is a plain one also when only its rooms, its building or its trees are larger', async () => {
+    const wide = '[[-90, -90], [90, -90], [90, 90], [-90, 90]]'
+    const tree = (size: number) =>
+      `house.objects.push({ id: 'tree', type: 'tree', position: [3, 14], rotation: 0, size: [${size}, ${size}, 6] })`
+    expect((await grow(style(tree(4)))).style).toEqual([])
+    for (const [change, says] of [
+      [`house.floors[0].rooms[0].outline = ${wide}`, 'room "room" reaches 9'],
+      [
+        "house.building = { storey: 0, storeys: 3, rect: [-90, -90, 90, 90], surface: 'plaster' }",
+        'its building reaches',
+      ],
+      [tree(40), 'object "tree" reaches 16.5 m beyond the left'],
+    ] as const) {
+      const found = await grow(style(change))
+      expect(plain(found)).toHaveLength(14)
+      expect(found.style[0]!.message).toStartWith(says)
+    }
+  })
+
+  test('is a plain one when it holds too much', async () => {
+    const trees = (many: number) =>
+      `for (let i = 0; i < ${many}; i++) house.objects.push({ id: 'tree-' + i, type: 'tree', position: [4, 4], rotation: 0, size: [3, 3, 5] })`
+    expect((await grow(style(trees(40)))).style).toEqual([])
+    const [found] = (await grow(style(trees(60)))).style
+    expect(found!.message).toStartWith('it holds too much: 18')
+    const mirrored = `house.objects.push({ id: 'wood', type: 'custom', position: [4, 4], rotation: 0,
+      parts: Array.from({ length: 15 }, () => ({ shape: 'piece', piece: 'tree', mirror: 'xy' })) })`
+    expect((await grow(style(mirrored))).style[0]!.message).toStartWith('it holds too much: 18')
+  })
+
+  test('is a plain one without outer walls', async () => {
+    for (const change of [
+      'house.floors[0].walls = []',
+      'for (const wall of house.floors[0].walls) wall.exterior = false',
+    ]) {
+      const found = await grow(style(change))
+      expect(plain(found)).toHaveLength(14)
+      expect(found.style[0]!.message).toBe('it has no outer walls: walls with exterior: true')
+      for (const { at, half, walls } of found.grown!.houses)
+        expect([...at, ...half, ...walls].every(Number.isFinite)).toBe(true)
+    }
   })
 
   test('is a plain one when it is no data, or far too much of it', async () => {
