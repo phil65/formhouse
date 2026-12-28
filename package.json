@@ -55,7 +55,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "rm -rf dist && bun build src/index.ts src/agent/index.ts src/build/index.ts src/view/index.ts src/setting/index.ts src/example.ts src/de.ts --outdir dist --root src --target browser --format esm --splitting --packages external --dts",
+    "build": "rm -rf dist && bun build src/index.ts src/agent/index.ts src/build/index.ts src/view/index.ts src/setting/index.ts src/example.ts src/de.ts --outdir dist --root src --target browser --format esm --splitting --no-module-preload --packages external --dts",
     "typecheck": "bun check --no-script",
     "lint": "bun lint --no-script --max-warnings=0 src test scripts",
     "fmt": "bun fmt --no-script src test scripts",

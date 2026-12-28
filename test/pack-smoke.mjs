@@ -23,6 +23,12 @@ try {
       .filter((path) => !/^(dist\/|README\.md$|CHANGELOG\.md$|LICENSE$|package\.json$)/.test(path)),
     [],
   )
+  // A library puts nothing into the page of its host, and nothing in it needs to know where it lies: a host that
+  // bundles it would get links to nowhere, and the folder it was built in in its own files.
+  for (const { path } of files.filter((file) => file.path.endsWith('.js'))) {
+    const text = await readFile(join(root, path), 'utf8')
+    assert.ok(!/modulepreload|import\.meta\.url/.test(text), `${path} preloads its chunks or asks where it is`)
+  }
   await writeFile(join(folder, 'package.json'), JSON.stringify({ name: 'guest', private: true, type: 'module' }))
 
   // First without three.js: what needs none of it must load.

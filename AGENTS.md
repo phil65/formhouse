@@ -57,6 +57,8 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
 - A house with the parts of its props in it (`FilledHouse`) is to look at. What changes, keeps, writes or checks a house takes a
   `WrittenHouse` and calls `refuseFilled`.
 - psychoscript is the only runtime dependency, three.js a peer. No `==` pins.
+- The package is bundled again by its hosts: it puts nothing into their page and never asks where it lies (no
+  `modulepreload`, no `import.meta.url`; built with `--no-module-preload`, `test/pack-smoke.mjs` looks).
 - English first: names, messages, comments, defaults. Texts for people go through `Words` (`words.ts`), examples in
   prompts through `Examples` (`examples.ts`), both with a German version in `de.ts`. The words by which things are
   recognised (rooms, devices) may be in any language.
