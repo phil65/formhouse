@@ -26,13 +26,14 @@ export interface Guides {
 
 export const guides = ({
   materials,
+  props,
   examples = ENGLISH_EXAMPLES,
-}: Pick<PromptOptions, 'materials' | 'examples'> = {}): Guides => ({
+}: Pick<PromptOptions, 'materials' | 'props' | 'examples'> = {}): Guides => ({
   format: FORMAT,
   edits: EDITS,
   placing: PLACING,
   catalog: catalogText(),
-  parts: pieceGuide(examples, 'living'),
+  parts: `${pieceGuide(examples, 'living')}${props ? `\n${PROPS}` : ''}`,
   surfaces: surfaceGuide(listed(materials)),
   floorPlan: floorPlanGuide(examples),
 })
@@ -120,6 +121,10 @@ const EXAMPLE_PARTS: Part[] = [
   { shape: 'cushion', size: [0.1, 0.1, 0.06], at: [0.32, -0.1, 0.76], surface: '#c8475a' },
   { shape: 'box', size: [0.24, 0.32, 0.006], at: [-0.3, -0.08, 0.76], rotate: [0, 0, 8], surface: '#dfe8dc' },
 ]
+
+/** Of a piece in a file of its own. */
+export const PROPS =
+  'A piece from a file of its own: add("custom", {from: "armchair.prop.ts", values: {width: 0.9}, room: "living"}), its name as it would be written in the house file. `values` are those of its controls that differ from the file, set as a whole. It has no `parts` and no `surface` here: its looks change by `values`.'
 
 /** How things are made of parts, with one that is worth copying. */
 export const pieceGuide = (examples: Examples, room: string): string => `${PARTS_GUIDE}

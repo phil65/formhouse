@@ -1,11 +1,13 @@
 import type { MyPatterns } from '../house/patterns.js'
 import { find, unknownId } from '../house/find.js'
 import type { Film } from '../house/film.js'
-import type { Files } from '../house/files.js'
+import { type Files, readFiles } from '../house/files.js'
 import { type Furniture, pieceOf } from '../house/furniture.js'
 import type { Corner } from '../house/plan.js'
 import type { House, Side, View } from '../house/schema.js'
 import type { HouseStore } from '../house/store.js'
+import type { ReadProp } from '../props/edit.js'
+import { embedProps } from '../props/fill.js'
 import type { Examples } from './examples.js'
 import type { FilmTry } from './films.js'
 import type { Try } from './moves.js'
@@ -64,9 +66,12 @@ export interface ToolOptions {
   patterns?: Pick<MyPatterns, 'list' | 'find'>
   /**
    * There are files a house can name, as for the prompt. Called after every change: reads those of the house, hands them
-   * to the view, too, and resolves to them, so that the pictures have them and the agent hears what is missing.
+   * to the view, too, and resolves to them, so that the pictures have them and the agent hears what is missing. With
+   * props the view needs the house with their parts by then, too (`fillProps`).
    */
   files?: (house: House) => Files | Promise<Files>
+  /** There are pieces in files of their own, as for the prompt: reads one by the name a house has for it. */
+  props?: ReadProp
   /** In another language, as for the prompt. */
   examples?: Examples
   /** False when the person has opened another house: this chat belongs to the old one. */
@@ -97,7 +102,7 @@ const object = (properties: Record<string, unknown>, description?: string, requi
 })
 /** The agent's tools. Failed calls throw, which the chat reports to the agent as an error. */
 export function createTools(store: HouseStore, view: ViewControl = NO_VIEW, options: ToolOptions = {}): Tool[] {
-  const { furniture, active = () => true } = options
+  const { furniture, props, active = () => true } = options
   const tools: Tool[] = [
     runTool(store, view, options),
     {
@@ -129,16 +134,19 @@ export function createTools(store: HouseStore, view: ViewControl = NO_VIEW, opti
         undefined,
         ['id', 'name'],
       ),
-      handler({ id, name }) {
-        const found = find(store.house, String(id), 'object')
-        if (!found) throw new Error(unknownId(store.house, id, 'object'))
-        const kept = furniture.add(
-          pieceOf(found.item, store.house),
-          String(name || found.item.name || found.item.type),
-          {
-            replace: true,
-          },
-        )
+      async handler({ id, name }) {
+        let { house } = store
+        const named = find(house, String(id), 'object')
+        if (!named) throw new Error(unknownId(house, id, 'object'))
+        if (props && named.item.from !== undefined) {
+          // In another house the name of its file may mean nothing.
+          const files = await readFiles({ ...house, materials: {}, objects: [named.item] }, props)
+          const whole = await embedProps(house, files, { ids: [named.item.id] })
+          if (whole.problems.length) throw new Error(whole.problems[0]!.message)
+          house = whole.house
+        }
+        const { item } = find(house, String(id), 'object')!
+        const kept = furniture.add(pieceOf(item, house), String(name || item.name || item.type), { replace: true })
         return `Kept in the person's furniture as "${kept.name}" (${kept.id}).`
       },
     })

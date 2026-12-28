@@ -2,7 +2,7 @@
 import { isFileName, isPattern } from '../house/pattern.js'
 import type { House } from '../house/schema.js'
 import { ENGLISH_EXAMPLES, type Examples } from './examples.js'
-import { catalogText, floorPlanGuide, listed, pieceGuide, PLACING, surfaceGuide } from './guides.js'
+import { catalogText, floorPlanGuide, listed, pieceGuide, PLACING, PROPS, surfaceGuide } from './guides.js'
 import { PARTS_GUIDE } from './parts.js'
 import { describeHouse } from './text.js'
 
@@ -21,6 +21,8 @@ export interface PromptOptions {
   workshop?: string
   /** Materials can name files, which the host reads; as in the options of the tools. */
   files?: boolean
+  /** Pieces can be in files of their own, which the host reads (`props` of the tools) and fills in for the view. */
+  props?: boolean
   examples?: Examples
 }
 
@@ -68,7 +70,7 @@ export function systemPrompt(house: House, options: PromptOptions = {}): string 
     ),
   ]
   const firstRoom = house.floors[0]?.rooms[0]?.id ?? 'living'
-  const { documents, ask, furniture, patterns, workshop, files, examples = ENGLISH_EXAMPLES } = options
+  const { documents, ask, furniture, patterns, workshop, files, props, examples = ENGLISH_EXAMPLES } = options
   const [heard, meant] = examples.misheard
   return `You help someone play with a 3D model of a house they know and love: "${house.name}". They see it next to this chat, click on things and tell you what to change. They are not technical.
 
@@ -98,7 +100,7 @@ ${catalogText()}
 
 # Anything else: design it, type "custom" with parts
 ${pieceGuide(examples, firstRoom)}
-You get it back alone, from the front and from behind: correct proportions and gaps with set and the whole new \`parts\`.${furniture ? ` Then offer to keep it in ${furniture}: save_furniture, once they say yes.` : ''}${workshop ? ` To work on one piece for longer they have the ${workshop}, with a helper of its own. What is kept there can be added to any house, with its id as \`type\`.` : ''} A piece for the wall (a cuckoo clock): \`against\` and \`lift\`.
+You get it back alone, from the front and from behind: correct proportions and gaps with set and the whole new \`parts\`.${furniture ? ` Then offer to keep it in ${furniture}: save_furniture, once they say yes.` : ''}${workshop ? ` To work on one piece for longer they have the ${workshop}, with a helper of its own. What is kept there can be added to any house, with its id as \`type\`.` : ''} A piece for the wall (a cuckoo clock): \`against\` and \`lift\`.${props ? `\n${PROPS} \`prop("armchair.prop.ts")\` in a program, or the id of one that is there, gives its controls and size: look there first.` : ''}
 
 # Surfaces
 ${surfaceGuide(materials)}

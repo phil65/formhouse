@@ -1,5 +1,5 @@
 import { Host } from 'psychoscript'
-import { objectSize } from '../house/catalog.js'
+import { objectSize, partsSize } from '../house/catalog.js'
 import { applyOps, brief, fieldChange } from '../house/edit.js'
 import { entries, type Found, find, unknownId } from '../house/find.js'
 import {
@@ -45,6 +45,9 @@ import type { HouseStore } from '../house/store.js'
 import { underlaySize } from '../house/underlay.js'
 import { MOST_WARNINGS, type Warning, WARNING_KINDS, warningLines } from '../house/problem.js'
 import { fileProblems } from '../house/files.js'
+import { filled, type FindProp, namesProps, type WrittenHouse } from '../house/props.js'
+import { propRunner, refuseBroken } from '../props/edit.js'
+import type { Named } from '../props/fill.js'
 import { bringOwn, isFileName, isPattern, ownOf, patternImage, svgOf } from '../house/pattern.js'
 import { surfaceFaults, validateHouse } from '../house/validate.js'
 import { type Bag, type Content, fail, ideasIn, imageOf, isBag, LABEL, NEXT, runProgram, type Tool } from './program.js'
@@ -66,6 +69,8 @@ import { movesGuide, report, type Try, tryOut, withTrack } from './moves.js'
 import type { ToolOptions, ViewControl, ViewTarget } from './tools.js'
 
 const MAX_PICTURES = 4
+/** So often a program runs again because it names a prop nobody has run yet; mostly it names all of them the first time. */
+const MAX_ROUNDS = 12
 /** Of the ways and films that were tried in one program the person sees this many. */
 const MAX_TRIES = 4
 
@@ -99,9 +104,11 @@ export function thing(house: House, found: Found): Bag {
       const floor = house.floors.find((f) => f.id === item.floor)
       const size = objectSize(item)
       const lift = lowerEdge(house, item)
-      const { recipe: _, ...plain } = item
+      const { recipe: _, parts, ...plain } = item
       return {
         ...plain,
+        // Those of a prop are in its file.
+        ...(parts && item.from === undefined && { parts }),
         kind,
         floor: item.floor ?? null,
         room: (floor && roomAt(floor, item.position)?.id) ?? null,
@@ -350,6 +357,8 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
   /** The last change: of which house, to which one, and which things. */
   /** `files`: what was wrong with those the change names. */
   let last: { before: House; after: House; ids: string[]; files: Warning[] } | undefined
+  /** What the props of the house and those it was asked about were the last time. */
+  let ran: FindProp | undefined
   const known = options.materials && Object.keys(options.materials)
 
   return {
@@ -372,10 +381,25 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           'Nothing was done: the person has opened another house, and this chat belongs to the one before. Stop here.',
         )
       }
-      const before = store.house
-      const start = before
-      let draft = before
-      /** The house the store has after this program: the old one when all is as it was, or `draft` with its photos. */
+      const before: WrittenHouse = store.house
+      /** Things that name a prop nobody has run yet. */
+      const unknown: Named[] = []
+      const props: FindProp | undefined =
+        options.props && ((one) => ran?.(one) ?? (unknown.push({ from: one.from, values: one.values }), undefined))
+      const runNamed = options.props && propRunner(before, options.props)
+      // A file may be another one by now.
+      const old = ran
+      ran = runNamed && namesProps(before) ? await runNamed([], old) : undefined
+      /** The house with what is in its props, to look at. `written` is the one that is changed. */
+      const whole = (house: WrittenHouse): House => (ran ? filled(house, ran) : house)
+      const start = whole(before)
+      let draft = start
+      let written = before
+      const change = (next: WrittenHouse) => {
+        written = next
+        draft = whole(next)
+      }
+      /** The house the store has after this program: the old one when all is as it was, or `written` with its photos. */
       let kept = before
       const changed = new Set<string>()
       /** Patterns drawn or changed: materials, which have no ids of their own. */
@@ -395,10 +419,15 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           throw error instanceof Error ? fail(error.message) : error
         }
       }
+      const apply = (ops: unknown) => {
+        const result = applyOps(written, ops, (type) => furniture?.find(type), { fromFloor: true, props })
+        if (ran) refuseBroken(written, result, ran)
+        return result
+      }
       const edit = (ops: unknown): string[] =>
         guard(() => {
-          const result = applyOps(draft, ops, (type) => furniture?.find(type), { fromFloor: true })
-          draft = result.house
+          const result = apply(ops)
+          change(result.house)
           for (const id of result.changed) changed.add(id)
           return result.changed
         })
@@ -516,7 +545,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           Host.getter(() => entries(draft).flatMap((e) => (e.kind === kind ? [thing(draft, e)] : []))),
         ]),
       )
-      const { value, logs } = await runProgram(String(code ?? ''), () => ({
+      const globals = () => ({
         house: {
           ...lists,
           get: Host.fn(([id]) => thing(draft, must(id))),
@@ -551,6 +580,18 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           if (typeof type !== 'string') throw fail('add(type, fields, to): the type is missing')
           return edit([asOp(type, fields, to)])[0]
         }),
+        ...(props && {
+          prop: Host.fn(([ref]) =>
+            guard(() => {
+              const { from = String(ref), values } = find(draft, String(ref), 'object')?.item ?? {}
+              const found = props({ from, values })
+              if (!found?.parts) throw new Error(`the file "${from}" ${found?.faults[0]?.message ?? 'was never read'}`)
+              const { parts, controls, name, lift } = found
+              const settable = controls.map(({ initial: _, whole: __, step: ___, ...control }) => control)
+              return { name, size: partsSize(parts).map(round), lift, controls: settable }
+            }),
+          ),
+        }),
         power: Host.fn(([part]) =>
           guard(() => {
             if (part === undefined || part === null) return powerText(draft)
@@ -579,7 +620,10 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         film: Host.fn(([shots, options]) =>
           guard(() => {
             if (shots === undefined) return filmGuide(examples)
-            const tried = tryFilm(draft, readFilm(draft, shots, options, { motion: tries.at(-1)?.motion, before }))
+            const tried = tryFilm(
+              draft,
+              readFilm(draft, shots, options, { motion: tries.at(-1)?.motion, before: start }),
+            )
             const things = isBag(options) ? options.things : isBag(shots) ? shots.things : undefined
             const told = filmReport(draft, tried, things === undefined ? [] : [things].flat())
             films.push({ ...tried, text: told.text })
@@ -601,13 +645,13 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
             const own = options.patterns?.find(name)
             if (isBag(fields) && fields.own === true) {
               if (!own) throw new Error(`They have no pattern "${name}"; house.text("furniture") lists them`)
-              const brought = bringOwn(draft, own)
-              draft = brought.house
+              const brought = bringOwn(written, own)
+              change(brought.house)
               patterned.add(brought.name)
               return brought.name
             }
             if (own && !old && fields === undefined) {
-              draft = bringOwn(draft, own).house
+              change(bringOwn(written, own).house)
               patterned.add(own.id)
               return svgOf(own.material.image)
             }
@@ -639,18 +683,17 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
               if (typeof roughness === 'number') material.roughness = roughness
               materials[name] = material
             }
-            const next = { ...draft, materials }
+            const next = { ...written, materials }
             const problem = validateHouse(next).find((text) => text.startsWith(`material "${name}"`))
             if (problem) throw new Error(problem)
-            draft = next
+            change(next)
             patterned.add(name)
           }),
         ),
         edit: Host.fn(([ops]) => edit(ops)),
         check: Host.fn(([what, fields]) =>
           guard(() => {
-            const tried = (op: Bag) =>
-              applyOps(draft, [op], (type) => furniture?.find(type), { fromFloor: true }).warnings
+            const tried = (op: Bag) => apply([op]).warnings
             const asNew = () => tried(asOp(what, fields, undefined))
             const own = isBag(what) || find(draft, String(what), 'object')
             if (!own) return asNew()
@@ -690,7 +733,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           }
           // Nothing is changed yet: it is about the last change, of which the agent may have heard only a part. Not when
           // the house is another one since then, by the person's hand or by "undo".
-          if (draft !== before || last?.after !== before) return texts(warnings([...changed]))
+          if (written !== before || last?.after !== before) return texts(warnings([...changed]))
           const ids = last.ids.filter((one) => find(draft, one))
           return texts([...last.files, ...warnings(ids, last.before)])
         }),
@@ -705,7 +748,25 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           const side = given.mode && from === 'above' ? undefined : from
           shown = given.view || given.eyes ? given : { ...now, ...(side && { from: side }), ...given }
         }),
-      }))
+      })
+      const run = () => runProgram(String(code ?? ''), globals)
+      /** How large a prop is, is only known once it has run: then the program begins anew. */
+      const { value, logs } = await (async () => {
+        for (let round = 0; round < MAX_ROUNDS; round++) {
+          try {
+            const result = await run()
+            if (!unknown.length) return result
+          } catch (error) {
+            if (!unknown.length) throw error
+          }
+          ran = await runNamed!(unknown.splice(0), ran ?? old)
+          change(before)
+          for (const list of [changed, patterned, hints]) list.clear()
+          for (const list of [pictures, tries, films]) list.length = 0
+          shown = undefined
+        }
+        throw new Error('Nothing was changed: the program names other props, or other values, each time it runs.')
+      })()
       if (!active()) throw new Error('Nothing was done: the person has opened another house. Stop here.')
       if (store.house !== before)
         throw new Error('Nothing was changed: the person changed the house just now. Run it again.')
@@ -715,7 +776,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
       const ids = [...changed].filter((id) => find(draft, id))
       if (changed.size || patterned.size) {
         const summary = [
-          ...summarize(before, draft, [...changed]),
+          ...summarize(before, written, [...changed]),
           ...[...patterned].map(
             (name) =>
               `pattern "${name}" ${draft.materials[name] ? (isPattern(draft.materials[name].image) ? 'drawn' : 'set') : 'gone'}`,
@@ -723,12 +784,12 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         ]
         const problems = warnings(ids)
         const names = Object.keys(draft.materials).filter((name) => draft.materials[name] !== before.materials[name])
-        store.commit(draft, typeof label === 'string' && label ? label : summary.join('; '))
+        store.commit(written, typeof label === 'string' && label ? label : summary.join('; '))
         kept = store.house
-        last = { before, after: kept, ids, files: [] }
+        last = { before: start, after: kept, ids, files: [] }
         lines.push(summary.length ? 'Done.' : 'Everything is as it was.', ...shorten(summary))
         if (options.files) {
-          const found = await troubleOf(options.files, draft)
+          const found = await troubleOf(options.files, written)
           const about = found.filter((text) => names.some((name) => text.startsWith(`material "${name}":`)))
           last.files = about.map((message): Warning => ({ kind: 'file', message }))
           problems.unshift(...last.files)
@@ -757,12 +818,12 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
             [...touched].filter((id) => find(draft, id)),
           ) ?? viewOfChanges(draft, ids)
         // Other places than before are worth a look; a new color isn't.
-        const old = new Map(before.objects.map((o) => [o.id, o]))
+        const old = new Map(start.objects.map((o) => [o.id, o]))
         const moved = ids.filter((id) => {
           const object = draft.objects.find((o) => o.id === id)
           return object
             ? whereabouts(object) !== whereabouts(old.get(id))
-            : find(draft, id)!.kind !== 'scene' && !colorOnly(before, draft, id)
+            : find(draft, id)!.kind !== 'scene' && !colorOnly(start, draft, id)
         })
         if (!pictures.length && moved.length) {
           pictures.push(viewOfChanges(draft, moved) ?? { view: 'outside' })

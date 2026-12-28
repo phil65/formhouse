@@ -63,7 +63,7 @@ export const asTold = (house: House, o: HouseObject): HouseObject =>
 function objectLine(house: House, object: HouseObject): string {
   const o = asTold(house, object)
   const type = o.type === o.id ? '' : ` ${o.type}`
-  const extra = fields(o, 'lift', 'surface', 'accent', 'power', 'outlet', 'circuit')
+  const extra = fields(o, 'from', 'lift', 'surface', 'accent', 'power', 'outlet', 'circuit')
   const size = objectSize(o)
   const entry = CATALOG[o.type]
   // Trees and lamps have no front.
@@ -328,8 +328,12 @@ function describe(house: House, found: Found): string[] {
       const room = floor && roomAt(floor, found.item.position)
       return [
         `${objectLine(house, found.item)}; ${floor ? `in ${room?.id ?? 'no room'} on floor ${floor.id}` : 'outside'}`,
-        // Its programs are for the workshop.
-        JSON.stringify({ ...asTold(house, found.item), recipe: undefined }),
+        // Its programs are for the workshop, and what is in a file isn't changed here.
+        JSON.stringify({
+          ...asTold(house, found.item),
+          recipe: undefined,
+          ...(found.item.from && { parts: undefined }),
+        }),
         ...placementWarnings(house, [found.id]).map((w) => `Note: ${w}`),
       ]
     }
