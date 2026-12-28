@@ -482,10 +482,18 @@ describe('the leaf of a door', () => {
     one.updateWorldMatrix(true, true)
     return new THREE.Box3().setFromObject(one)
   }
+  /** As a host has it that puts every part around a middle of its own: all in it moved, and the part back. */
+  const recentred = (built: THREE.Object3D) => {
+    const part = built.getObjectByProperty('name', 'door')!
+    const by = new THREE.Vector3(1.5, -0.7, 2)
+    for (const child of part.children) child.position.sub(by)
+    part.position.add(by)
+    return built
+  }
   // The south wall is 0.3 m thick, its outer face at z = 0.15 and its inner one at -0.15.
   for (const turned of [false, true])
     test(`slides behind the pane beside it${turned ? ', other way' : ''}`, () => {
-      const built = door({ type: 'glassdoor', panes: 3, width: 2.4, open: false }, 0, turned)
+      const built = recentred(door({ type: 'glassdoor', panes: 3, width: 2.4, open: false }, 0, turned))
       const { object, kind, open } = leafOf(built, 'door')!
       expect(kind).toBe('slides')
       const closed = spots(built)
@@ -516,7 +524,7 @@ describe('the leaf of a door', () => {
   for (const turned of [false, true])
     test(`goes up under the ceiling and never sticks out, for a garage${turned ? ', other way' : ''}`, () => {
       const more = { type: 'garage', width: 2.5, height: 2.1 } as const
-      const built = door({ ...more, open: false }, 0, turned)
+      const built = recentred(door({ ...more, open: false }, 0, turned))
       const { object, kind, open } = leafOf(built, 'door')!
       expect(kind).toBe('lifts')
       const closed = spots(built)
