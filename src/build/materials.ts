@@ -140,6 +140,14 @@ interface Photo {
   before?: THREE.Texture[]
 }
 
+export interface MaterialOptions {
+  /**
+   * Glass, metal and gloss mirror a sky and a room that come with the library, by the time of day of the house. False: they
+   * mirror what the scene has around it (`scene.environment`), for a host with a light of its own.
+   */
+  reflections?: boolean
+}
+
 export class MaterialLibrary implements Materials {
   /** Called when a picture has finished loading: time to draw again. */
   onLoad: () => void = () => {}
@@ -153,6 +161,7 @@ export class MaterialLibrary implements Materials {
   #read = new Map<string, { content: FileContent; image: string | undefined }>()
   #photos = new Map<string, Photo>()
   #unknown = new Set<string>()
+  #reflections: boolean
   #sky: THREE.Texture | undefined
   #room: THREE.Texture | undefined
   #time: House['scene']['time'] = 'day'
@@ -165,7 +174,8 @@ export class MaterialLibrary implements Materials {
   /** Changes whenever surfaces got other materials: what was built with them must be built again. */
   revision = 0
 
-  constructor(house?: House, files?: Files) {
+  constructor(house?: House, files?: Files, { reflections = true }: MaterialOptions = {}) {
+    this.#reflections = reflections
     this.#files = files
     onPainted.add(this.#painted)
     if (house) this.setHouse(house)
@@ -463,6 +473,7 @@ export class MaterialLibrary implements Materials {
   }
 
   #mirrorSky<T extends THREE.MeshStandardMaterial>(material: T): T {
+    if (!this.#reflections) return material
     this.#sky ??= skyTexture()
     material.envMap = this.#sky
     this.#reflect(material)
@@ -470,6 +481,7 @@ export class MaterialLibrary implements Materials {
   }
 
   #mirrorRoom<T extends THREE.MeshStandardMaterial>(material: T): T {
+    if (!this.#reflections) return material
     this.#room ??= roomTexture()
     material.envMap = this.#room
     this.#reflect(material)

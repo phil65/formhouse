@@ -5,6 +5,9 @@ All notable changes to **formhouse** are documented in this file.
 ## [Unreleased]
 
 - `coast` calls all its houses "Coast House", without the id of the plot: `describeScenery` counts them in one entry, as for the other styles.
+- **A library without reflections of its own**: `new MaterialLibrary(house, files, { reflections: false })` leaves out the sky and the room that
+  glass, metal and gloss mirror, for a scene with its own `environment`.
+
 - `standFor(house, id, before)` says where somebody stands at a door, in front of a thing, in a room or on a path: the point, the floor, the
   height and what they look at. `frontOf` and `middleIn` are exported, too, and `roomBox` from `formhouse/three`.
 - `formhouse/package.json` can be imported.

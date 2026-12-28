@@ -4,7 +4,15 @@ export { buildObject } from './objects.js'
 export { boundsOf, placeObject, roomBox } from './placing.js'
 export { type CameraPose, fitting, FOV, hasUnderlays, poseOf, resolve } from './poses.js'
 export { buildUnderlays, showUnderlays } from './underlays.js'
-export { GLOSS, MaterialLibrary, PAINT, parseColor, plainColor, surfaceColor } from './materials.js'
+export {
+  GLOSS,
+  MaterialLibrary,
+  type MaterialOptions,
+  PAINT,
+  parseColor,
+  plainColor,
+  surfaceColor,
+} from './materials.js'
 export { finishPainting } from './textures.js'
 export { buildScenery, type BuiltScenery, SceneryBuilder } from './scenery/index.js'
 export type { Materials } from './types.js'

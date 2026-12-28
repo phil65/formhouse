@@ -14,6 +14,21 @@ const withPhotos = (materials: Record<string, PhotoMaterial>, time: House['scene
   return { ...house, materials, scene: { ...house.scene, time } }
 }
 
+test('without reflections of its own everything mirrors the scene', () => {
+  const [usual, bare] = [new MaterialLibrary(), new MaterialLibrary(undefined, undefined, { reflections: false })]
+  const mirrors = (lib: MaterialLibrary) =>
+    [lib.get('gold'), lib.get('glass'), lib.get(GLOSS), lib.glass(false), lib.glass(true)].map(
+      (material) => standard(material).envMap !== null,
+    )
+  expect(mirrors(usual)).toEqual([true, true, true, true, true])
+  expect(mirrors(bare)).toEqual([false, false, false, false, false])
+  // Another time of day brings none back.
+  bare.setHouse(withPhotos({}, 'night'))
+  expect(mirrors(bare)).not.toContain(true)
+  expect(standard(bare.get('gold')).envMapIntensity).toBe(1)
+  expect(standard(bare.get('gold')).color).toEqual(standard(usual.get('gold')).color)
+})
+
 describe('surfaces', () => {
   test('a color is a plain material, made once', () => {
     const lib = new MaterialLibrary()
