@@ -1,6 +1,6 @@
 /** Plans and aerial pictures to draw over: flat, to scale, a hair above the floor or the plot. */
 import * as THREE from 'three'
-import { floorElevation } from '../house/plan.js'
+import { buried, floorElevation } from '../house/plan.js'
 import type { House, Underlay, View } from '../house/schema.js'
 import { UNDERLAY_OPACITY, underlaySize } from '../house/underlay.js'
 import type { MaterialLibrary } from './materials.js'
@@ -16,10 +16,10 @@ export function buildUnderlays(house: House, lib: MaterialLibrary): THREE.Group 
 
 /** Those of a floor, with what lies on the plot around it; a cellar is looked at without the garden. */
 export function showUnderlays(group: THREE.Group, house: House, view: View): void {
-  const buried = view !== 'outside' && floorElevation(house, view) < 0
+  const below = buried(house, view)
   for (const one of group.children) {
     const { floor } = one.userData as { floor?: string }
-    one.visible = floor === undefined ? !buried : floor === view
+    one.visible = floor === undefined ? !below : floor === view
   }
 }
 

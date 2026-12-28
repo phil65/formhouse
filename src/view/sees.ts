@@ -1,7 +1,7 @@
 /** From where a person looks and what is in the middle of their picture, in words for the agent. */
 import * as THREE from 'three'
 import { CATALOG, objectSize } from '../house/catalog.js'
-import { roomAt } from '../house/plan.js'
+import { buried, roomAt } from '../house/plan.js'
 import type { P2, View } from '../house/schema.js'
 import type { Stage } from './stage.js'
 
@@ -41,8 +41,9 @@ function whereabouts({ house }: Stage, { camera, target, view, close, standing }
 
 /** Ids of things, from left to right, but not what stands behind the house. */
 function inTheMiddle(stage: Stage, { camera, view, standing }: Eyes): string[] {
+  const garden = !standing && !buried(stage.house, view)
   const things = stage.house.objects.flatMap((object) => {
-    const shown = view === 'outside' ? !object.floor : object.floor === view || (!object.floor && !standing)
+    const shown = view === 'outside' ? !object.floor : object.floor === view || (!object.floor && garden)
     if (!shown) return []
     const height = objectSize(object)[2] / 2
     const spot = stage

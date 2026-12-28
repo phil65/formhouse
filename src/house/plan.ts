@@ -1,6 +1,11 @@
 import type { Floor, House, Opening, P2, Rect, Room, Side, View, Wall } from './schema.js'
 import { PLINTH, SLAB } from './schema.js'
 
+/** A cellar is looked at without the garden on top of it: no ground, no zones and nothing that stands outside. */
+export function buried(house: House, view: View): boolean {
+  return house.floors.some((floor) => floor.id === view) && floorElevation(house, view) < 0
+}
+
 /** Height of a floor's surface above the ground. */
 export function floorElevation(house: House, floorId: string): number {
   let z = PLINTH + (house.building ? house.building.storey * ((house.floors[0]?.height ?? 0) + SLAB) : 0)

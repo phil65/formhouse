@@ -5,7 +5,7 @@ import { blankHouse } from '../src/house/blank'
 import { EditError, applyOps, slug } from '../src/house/edit'
 import { testHouse } from './house'
 import { find } from '../src/house/find'
-import { roomAt } from '../src/house/plan'
+import { buried, roomAt } from '../src/house/plan'
 import type { House, HouseObject } from '../src/house/schema'
 import { validateHouse } from '../src/house/validate'
 
@@ -244,6 +244,8 @@ test('with a cellar, things outside go to the ground floor', () => {
   deep.floors[1]!.elevation = 0.15
   const item = { id: 'new', type: 'wreath', place: { outside: 'south' } }
   expect(object(applyOps(deep, [{ op: 'add', to: 'objects', item }]).house, 'new').lift).toBeGreaterThan(1)
+  // Looking at the cellar one sees nothing of the garden: it would hang in the air over it.
+  expect(['cellar', deep.floors[1]!.id, 'outside'].map((view) => buried(deep, view))).toEqual([true, false, false])
 })
 
 test('an opening never becomes a window by mistake', () => {

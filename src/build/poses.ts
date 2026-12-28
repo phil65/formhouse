@@ -95,7 +95,9 @@ export function poseOf(house: House, target: ViewTarget, aspect: number, boxOf: 
 
 /** The house, or one floor of it, without the garden. */
 function wholeOf(house: House, view: View): THREE.Box3 {
-  const [w, s, e, n] = houseBounds(house)
+  // The storeys above the one looked at are not there: a small cellar under a large house fills the picture.
+  const shown = house.floors.findIndex((floor) => floor.id === view) + 1
+  const [w, s, e, n] = houseBounds(shown ? { ...house, floors: house.floors.slice(0, shown) } : house)
   const whole = new THREE.Box3(new THREE.Vector3(w, 0, -n), new THREE.Vector3(e, 0.1, -s))
   if (view !== 'outside') {
     whole.min.y = floorElevation(house, view)

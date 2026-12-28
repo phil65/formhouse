@@ -1,6 +1,6 @@
 /** The house itself: ground, walls, openings, floors and roofs of one view. */
 import * as THREE from 'three'
-import { floorElevation } from '../house/plan.js'
+import { buried } from '../house/plan.js'
 import type { House, View } from '../house/schema.js'
 import type { Context, FloorContext } from './context.js'
 import { floorContext, joinRoofs, roofVisible, seeThrough } from './context.js'
@@ -32,9 +32,7 @@ export function buildStructure(house: House, view: View, lib: Materials): THREE.
     lit: house.scene.time !== 'day',
   }
 
-  // A cellar is looked at without the garden on top of it.
-  const buried = shown >= 0 && floorElevation(house, view) < 0
-  if (!buried) group.add(buildGround(context), ...buildZones(context))
+  if (!buried(house, view)) group.add(buildGround(context), ...buildZones(context))
 
   if (house.building) group.add(buildBlock(context))
 

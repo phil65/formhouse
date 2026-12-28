@@ -1,7 +1,7 @@
 /** What all builders of one view share, and the questions they ask about heights and rooms. */
 import type * as THREE from 'three'
 import { isUpstairs } from '../house/building.js'
-import { floorElevation, roomAt, wallDirection, wallLength, wallPoint } from '../house/plan.js'
+import { buried, floorElevation, roomAt, wallDirection, wallLength, wallPoint } from '../house/plan.js'
 import { planeHeight, ROOF_THICKNESS, roofHeight, roofPlanes, roofRidge } from '../house/roof.js'
 import type { Floor, House, P2, Rect, Roof, Room, View, Wall } from '../house/schema.js'
 import { CUT_HEIGHT, SLAB } from '../house/schema.js'
@@ -95,6 +95,8 @@ export function roofRaise(roof: Roof): number {
 export function roofVisible(house: House, roof: Roof, view: View): boolean {
   const index = house.floors.findIndex((f) => f.id === view)
   if (index < 0) return true
+  // Over a cellar that is looked at there is nothing: a porch roof would hang in the air.
+  if (buried(house, view)) return false
   const [w, s, e, n] = roof.rect
   for (const floor of house.floors.slice(index)) {
     const elevation = floorElevation(house, floor.id)
