@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-28
+
 - **Kinds of ground for a scenery**: `ground: { kind: beach }`, or `heath`, `desert`, `snow`, and `meadow` as before. A kind sets the ground
   with a second surface in patches, what ways and square are made of, and what grows there: pines, palms, bare trees, firs with snow, shrubs. In
   `snow` the roofs have it, too. `ground.color` is a color of one's own. No house and no way moves with it. See [docs/scenery.md](docs/scenery.md#the-ground).
