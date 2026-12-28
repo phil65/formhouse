@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-28
+
 - **Looks**: a scenery, a plot, a house, a room and a thing can have a `look`, or name a JSON file with one: `values` such as
   `wood` or `accent`, which every style and piece takes when it has an option of that name, and `kinds`, which file stands for a kind
   of thing (`from: 'armchair'`). An inner one is laid over the outer one, name by name; a list is rolled once per house. `readFiles`
