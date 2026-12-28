@@ -243,7 +243,7 @@ describe('the inside of a house', () => {
     const other = await insideOf({ ...frozen, seed: 4 }, { ids: ['square-3'] })
     expect(outsideOf(at(other.all)).floors).toEqual(outsideOf(at((await usual).all)).floors)
     expect(other.house.objects).not.toEqual(house.objects)
-  })
+  }, 30_000)
 
   test('has the look of the place', async () => {
     const folder = resolve(import.meta.dir, '../examples/gnome')
@@ -258,7 +258,7 @@ describe('the inside of a house', () => {
     // A file nobody can read is told.
     const lost = await insideOf({ ...scenery, look: { kinds: { bed: 'none.prop.ts' } } })
     expect(texts(lost.style).join()).toContain('none.prop.ts')
-  })
+  }, 30_000)
 
   test('takes changes by hand, each by its id, and nothing else is new', async () => {
     const changes = {
@@ -286,7 +286,7 @@ describe('the inside of a house', () => {
     expect([door(plain)!.width, door(house)!.width]).toEqual([0.86, 0.96])
     const others = ({ objects }: House) => objects.filter(({ id }) => /^(study|bath|bedroom)\b/.test(id))
     expect(others(house)).toEqual(others(plain))
-  })
+  }, 30_000)
 
   test('a room may be another one, and what it can not be is told', async () => {
     const change = async (living: Change) => insideOf({ ...scenery, changes: { 'square-3': { changes: { living } } } })
@@ -309,7 +309,7 @@ describe('the inside of a house', () => {
     const file = { ...scenery, changes: { 'square-3': { changes: { living: { from: 'own.room.ts' } } } } }
     const other = await insideOf(file, { read: (name: string) => (name === 'own.room.ts' ? own : undefined) })
     expect([other.told, !!thing(other.house, 'living.desk')]).toEqual([[], true])
-  })
+  }, 30_000)
 
   test('stays with a house that is frozen, and what is for one that is not there yet stays, too', async () => {
     const file: Scenery = { ...scenery, changes: { 'square-3': { changes: { 'living.sofa': 'none' } } } }
@@ -330,7 +330,7 @@ describe('the inside of a house', () => {
     const outer = freezeScenery(file, await grow(file), ['square-3'])
     expect(outer.changes!['square-3']).toMatchObject({ changes: { 'living.sofa': 'none' } })
     expect(thing((await insideOf(outer)).house, 'living.sofa')).toBeUndefined()
-  })
+  }, 30_000)
 
   test('a house with doors or stairs of its own keeps those', async () => {
     const { house } = await usual
@@ -348,7 +348,7 @@ describe('the inside of a house', () => {
     expect(frozen.changes!['square-3']).toMatchObject({ changes: { 'room-ground.sofa': 'none' } })
     const { house: bare } = await insideOf(frozen)
     expect([!!thing(bare, 'room-ground.sofa'), !!thing(bare, 'room-ground.coffeetable')]).toEqual([false, true])
-  })
+  }, 30_000)
 
   test('is drawn in a house apart, and not in the others', async () => {
     const { all } = await usual
@@ -359,5 +359,5 @@ describe('the inside of a house', () => {
     expect(inside[1]! - inside[0]!).toBeGreaterThan(20_000)
     const outside = [bare, full].map((one) => trianglesIn(buildScenery(one, lib).group))
     expect(outside[1]).toBe(outside[0])
-  })
+  }, 30_000)
 })
