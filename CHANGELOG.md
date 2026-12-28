@@ -4,14 +4,18 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-28
+
 - **The check for any camera's way**: `checkWay(house, samples, { doors, away })` tells of a camera that somebody else moves what `checkFilm` tells of a
   film's: through a wall, a window, a ceiling, a roof, the ground or a thing, too fast, turning too quickly, a jerk. It takes the seconds, places and looks
   of the camera, how far doors are open and what is lifted off or hidden, all as plain data. See "On a stage of your own" in the README.
 - **New kind of `Remark`: `door`**, the camera goes through a door that is shut or less than a quarter open, or a garage door that
   hangs lower than the camera; it is one of those `inTheWay` says yes to.
   Only `checkWay` tells it: in a film doors open for the camera.
+  What hangs on a door, a wreath, is in the way on one nobody moves, and told with the door when that is shut.
 - **One way to open any door**: `leafOf(structure, id)?.open(share)`, from 0 (shut) to 1. Glass doors that slide and garage doors have a leaf of their own
   now, too, and `kind` says how it moves: `turns`, `slides` or `lifts`. **Changed**: `open` was the angle of a hinged door, to be set by the host.
+  A pane and a garage door move from where they hang, so the door's group may be put elsewhere by a host.
 - In films a glass door slides without steps and a garage door goes up, instead of fading from shut to open; no door is built again for it.
 - **Changed**: a garage door that is open is the door itself, with its panels, up under the ceiling; it was a plain board, a little shorter.
 
