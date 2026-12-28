@@ -2,7 +2,7 @@
 
 A **scenery** is a village grown from some 5 to 15 lines, as a backdrop for pictures and films. Its 40 houses as data are 610 kB
 of JSON; the file names a style and a seed, says how many, and gets a place and the names of what is there. **A first version is
-built** (`src/scenery`, `src/build/scenery`): styles, a square, ways, hills, kinds of ground, houses, trees. It is a trial. What is not built is
+built** (`src/scenery`, `src/build/scenery`): styles, a square, ways, hills, kinds of ground, houses, trees, and what is around them. It is a trial. What is not built is
 under [Later](#later).
 
 The idea of an ordered list of rewrite rules is from [MarkovJunior](https://github.com/mxgmn/MarkovJunior). This is no
@@ -21,6 +21,7 @@ options: { walls: white, pitch: 56 }
 ground: { kind: heath, size: 340, hills: 4 }
 village: { houses: 40, ways: [Mill Lane, Church Way] }
 trees: 120
+outside: { square: well, lamps: false }
 look: { values: { wood: '#7a2f24', roof: ['#2f6f8f', '#b8432f'] } }
 changes:
   mill-lane-l3: { seed: 2 } # another house here, please
@@ -38,8 +39,9 @@ changes:
 | `village.houses` | how many, 0 to 100 | needed |
 | `village.ways` | the names of 1 to 5 ways, up to 60 letters each; ids come from them: `Mühlgasse` is `muehlgasse` | three: `way-1` … |
 | `trees` | how many trees and shrubs, 0 to 400 | what suits the ground: 60 on a meadow |
+| `outside` | what is around the houses: a fountain, stalls, lamps, signposts, an avenue, gardens, fields; or `none`: [below](#around-the-houses) | what suits the ground |
 | `look` | what the style and all pieces in the houses hear, or the name of a JSON file with that: [looks](programs.md#looks) | none |
-| `changes` | by the id of a plot what is different there, or `none`: then one more house comes at the end; 200 at most, no place has more plots: [below](#changes-by-hand) | none |
+| `changes` | by the id of a plot what is different there, or `none`: then one more house comes at the end; or by the id of a thing outside; 200 at most: [below](#changes-by-hand) | none |
 
 Two ways with the same id, or one with the id `square`, are an error.
 
@@ -57,8 +59,9 @@ out differently, and no old layout code is kept. Who needs a place to stay keeps
 3. The first `houses` of them that aren't `none` get a house, all by themselves: the style makes a `House` of what it hears
    about the plot, and a seed.
 4. Trees where nothing else is, by the kind of ground: an old one on the square, some behind the houses, the others in small woods.
+5. What is [around the houses](#around-the-houses), last of all, so that nothing before it depends on it.
 
-`growScenery` gives all of that as plain data (`grown`: `ground`, `square`, `ways`, `plots`, the `next` one to get a house, `houses`, `trees`), `buildScenery`
+`growScenery` gives all of that as plain data (`grown`: `ground`, `square`, `ways`, `plots`, the `next` one to get a house, `houses`, `trees`, `outside`), `buildScenery`
 makes three.js objects of it.
 
 - **A house stays in coordinates of its own.** Roofs are rectangles along the axes, so no house can be turned in its
@@ -87,11 +90,44 @@ One word makes a beach or a winter of a place: `ground: { kind: beach }`.
 - In `snow` the houses are drawn as in winter, with snow on their roofs, except on those steeper than 58 degrees. In the data they stay in summer, so a
   frozen house has no winter in it.
 - Beyond the edge all but the meadow have low hills, with gaps for the ways: the horizon is no ruler. `heightAt` knows them.
-- **For hosts that draw by themselves**: `groundSurfaces(grown.ground)` has the four surfaces. Each mesh has the name of its surface as
+- **For hosts that draw by themselves**: `groundSurfaces(grown.ground)` has the four surfaces, and as `path` the one of the paths to the doors, which is that of the ways or of the square. Each mesh has the name of its surface as
   that of its material, and each surface has a color without its texture (`surfaceColor`). Patches are a mesh of their own, 2 cm above the
   ground, cut out along their edges and around terraces. `Materials` may have `fading(surface)`, as `MaterialLibrary` does: then they begin softly.
 - **For somebody who walks there**: `standAt(grown, [east, north])` is how high one stands at a point of the plan, on the square, on a way or
   on the ground, for every kind of ground and beyond its edge. Houses, their steps and their terraces are not in it. `heightAt` is the bare ground.
+
+## Around the houses
+
+A village has a fountain or a well with benches, stalls, lamps, signposts, trees along a way, gardens with a path to the door, and fields,
+without a word about it. `outside` says it otherwise, one by one, or `outside: none` for none of it:
+
+```yaml
+outside: { square: well, stalls: 3, lamps: false, avenue: palm, gardens: wall }
+```
+
+| Field | What it says | Without it |
+| --- | --- | --- |
+| `square` | `fountain` or `well`, with benches around it; `none` for neither | on a meadow and a beach one of them, else a well |
+| `stalls` | market stalls on the square, 0 to 5 | by the seed: up to 2, in a desert 2 or 3 |
+| `lamps` | street lamps around the square and along the ways, as far as there are houses | `true` |
+| `signposts` | one with its name where each way leaves the square | `true` |
+| `avenue` | trees on both sides of the ways: `round`, `fir`, `pine`, `palm`, `bare`, `snowfir`, `none` | along one way, by the seed: palms on a beach and in a desert, bare trees in snow, else round ones |
+| `gardens` | what is around the houses: `hedge`, `fence`, `wall`, `mixed` for some of each, `open` for only a path to the door, `none` | `mixed` on a meadow, a wall of dry stone on a heath, a fence on a beach and in snow, `open` in a desert |
+| `fields` | strips in a few colors with hedges between them, beyond the houses | on a meadow |
+
+- **Who says it**, the strongest first: the file; the `values` of the scenery's look under the same names; the ground, with the seed. A value of
+  a look that doesn't fit counts as none.
+- **Nothing else moves with it**: ways, plots and houses are what they are without it. Only a tree that would stand in a path, a
+  garden's border, a field or a thing is gone. Trees of an avenue come on top of `trees`, and have the id of their `way`.
+- **What has no room isn't there**: nothing stands in a way, a house, a door or another thing. So there may be fewer stalls than asked for, a gap in
+  a row of lamps, or no border at a house with a fence of its own. A garden ends at the border of its neighbour. A plot
+  with `none` stays free, without a path and a garden.
+- **The things are pieces**, the [standard ones](props.md#standard-pieces) `fountain`, `well`, `bench`, `stall`, `streetlamp` and `signpost`. So they hear the
+  look, and one of its own takes the place of any of them: `look: { kinds: { streetlamp: toadstool.prop.ts } }`.
+- **As data** they are `grown.outside`: `things` with their `id`, `at`, `rotation`, `half`, `height` and which of the `pieces` they are; `gardens` by the ids of their plots with
+  `path`, `border`, `gate` and `bed`; `fields`. A place kept from an earlier release has no `outside`, and is built without.
+- **Lamps give no light.** Each has the point where it would be, as `light: [east, north, up]`: a host puts a light there in the evening, best only at the few
+  that are nearest, or a halo, which costs nothing.
 
 ## Changes by hand
 
@@ -100,7 +136,10 @@ changes:
   square-2: none
   mill-lane-l3: { seed: 2, options: { walls: yellow }, name: Bakery }
   mill-lane-l4: { from: timber, look: rustic.look.json }
-  mill-lane-r1: { changes: { front-door: { surface: '#b3261e' }, ground-back-3: none } }
+  mill-lane-r1: { garden: wall, changes: { front-door: { surface: '#b3261e' }, ground-back-3: none } }
+  bench-2: none
+  fountain: { options: { bowls: 2 } }
+  mill-lane-lamp-1: { from: toadstool.prop.ts }
 ```
 
 | Field | |
@@ -111,12 +150,17 @@ changes:
 | `look` | laid over that of the scenery |
 | `name` | what the house is called |
 | `wishes` | how many bedrooms and baths, where the kitchen lies: [for the inside](house.md#wishes-for-the-rooms) |
+| `garden` | what is around this house, a word of [`gardens`](#around-the-houses) |
 | `changes` | by the id of something in the house, also [inside](#inside-the-houses): `none`, or its fields that are different, `null` for one that goes. For a piece from a file they are as [in a house](props.md#changes-by-hand) |
 | `house` | a `House` that stands there as it is, made by hand or frozen, with its front in the south where the plot begins |
 
 No other house and no plot changes with that. A change that can't be done is a warning in `problems`, and the house is there without it: a
 wrong option, a style that doesn't exist, a thing that is gone, a wall after which the house would be broken, a
 piece that can't be made that way or has no room on the plot.
+
+**A thing outside** has an id as well: `fountain`, `well`, `bench-1`, `stall-1`, `square-lamp-1`, `mill-lane-lamp-1`, `mill-lane-signpost`, `field-1`. It
+takes `none`, or `from` (another piece), `options`, `seed`, `look` and `changes` by the names of its parts; a field takes only `none`. The others keep their
+ids and places. `describeScenery` has the ids there are, and one that is nowhere is a warning.
 
 **`freezeScenery(scenery, grown, ids?)`** puts the houses that have grown into `changes`, all or some. The same place grows from it, whatever becomes of the
 style; ways, hills and trees still follow from the file. (`inPlot` says there that a house lies in its plot by its own coordinates.) Such a file is
@@ -432,9 +476,15 @@ new place to the graphics card with the first picture.
 of them are 0.5 to 1.7 million triangles, and building them takes up to 6 times as long as with `fachwerk`. The program itself is the
 smaller part of the time.
 
+What is around the houses adds 81,000 triangles and 14 draw calls to that, without the pass for shadows: gardens 37,000, fields 17,000, the
+square 15,000, trees of the avenue and lamps 6,000 each; two stalls would be 5,000 more. All of it is merged by surfaces, and most has plain colors,
+which are one mesh. As data it is 25 kB. `outside: none` costs nothing.
+
 ## Later
 
+- **Things outside put elsewhere by hand**, and one more of them: `changes` can only take one away or make it another.
 - **A house at any point**, not only on a plot, and one from a file of its own: [a house by itself](house.md) can't be named here yet.
+- **More around the houses**: [ideas](ideas.md#more-for-the-ground-of-a-scenery-2026-12-28).
 - **Water and more for the ground**: [ideas](ideas.md#more-for-the-ground-of-a-scenery-2026-12-28).
 - **For films**: growing house by house, a place by its name for a camera, a way from one to another, lit panes, falling snow.
 - **Options that change the plots**: `room` that depends on them; options in groups, or only with others.

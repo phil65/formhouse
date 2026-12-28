@@ -52,7 +52,8 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
   come along are in `styles/` at the top; `src/scenery/styles/` is written from them by `bun scripts/styles.ts`.
   Chance and sizes come from `dice.ts`. `house.ts` makes one house by itself with all of that, from the few lines that name a style (`docs/house.md`). `insides/` makes a house one can go into, only for those somebody asks for: `layout.ts` finds the
   stairs and the walls, `rooms.ts` says what each room is for, `settle.ts`
-  bends that to what somebody wishes (`wishes.ts`), `doors.ts` leads into all of them, `grow.ts` furnishes them. `src/build/scenery/` draws the result. The design: `docs/scenery.md`.
+  bends that to what somebody wishes (`wishes.ts`), `doors.ts` leads into all of them, `grow.ts` furnishes them. `outside/` puts things around the houses
+  once they stand: `words.ts` says what a file may say and what suits a ground, `site.ts` what is free, then `gardens.ts`, `things.ts`, `land.ts`; it moves nothing that was there. `src/build/scenery/` draws the result. The design: `docs/scenery.md`.
 - `src/steps.ts` is long work in short steps, at once or with breaks for the page and a signal that stops it; `src/kept.ts` what
   was made for one version of a place and serves the next. Both are for growing and building a scenery again after a change.
 - `src/view/`: `stage.ts` has the scene and takes pictures, `cameras.ts` the ways of looking (its walk: `walk.ts`, the way
