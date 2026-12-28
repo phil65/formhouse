@@ -10,4 +10,5 @@ export { type CameraPose, type Flight, fitting, fly, FOV, hasUnderlays, resolve 
 export { type Eyes, sees } from './sees.js'
 export { LINE_COLORS, type Paint } from './lines.js'
 export { stateAt, TRAIL } from './trail.js'
+export { CameraPath, wayAt } from './camera-path.js'
 export { type Mood, mood, skyTexture } from './sky.js'

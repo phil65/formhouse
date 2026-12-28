@@ -6,7 +6,19 @@ export { patternPrompt, type PromptOptions, systemPrompt, workshopPrompt } from 
 export { type Guides, guides } from './guides.js'
 export { ENGLISH_EXAMPLES, type Examples } from './examples.js'
 export { describeHouse, powerText } from './text.js'
-export { filmGuide, filmReport, type FilmTry, readFilm, tryFilm } from './films.js'
+export { filmGuide, filmReport, type FilmTry, readFilm, remarkText, tryFilm } from './films.js'
+export {
+  dropFilm,
+  findKept,
+  keepFilm,
+  type KeptTry,
+  MOST_KEPT,
+  newlyInTheWay,
+  renameFilm,
+  tryKept,
+  type Written,
+  writtenOf,
+} from './kept.js'
 export { movesGuide, readStations, report, type Try, tryOut, withTrack } from './moves.js'
 
 // The workshop: one piece or one pattern

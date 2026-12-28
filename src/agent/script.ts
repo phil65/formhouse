@@ -63,7 +63,8 @@ import {
   roofLine,
   wallLine,
 } from './text.js'
-import { filmGuide, filmReport, type FilmTry, readFilm, tryFilm } from './films.js'
+import { filmGuide, filmReport, type FilmTry, readFilm, remarkText, tryFilm } from './films.js'
+import { dropFilm, findKept, keepFilm, newlyInTheWay, tryKept, writtenOf } from './kept.js'
 import { UNDERLAY_GUIDE } from './underlays.js'
 import { movesGuide, report, type Try, tryOut, withTrack } from './moves.js'
 import type { ToolOptions, ViewControl, ViewTarget } from './tools.js'
@@ -71,6 +72,10 @@ import type { ToolOptions, ViewControl, ViewTarget } from './tools.js'
 const MAX_PICTURES = 4
 /** So often a program runs again because it names a prop nobody has run yet; mostly it names all of them the first time. */
 const MAX_ROUNDS = 12
+/** With more things than these the house's films are not looked at again after every change. */
+const LARGE_HOUSE = 150
+/** Milliseconds after which no further film is looked at again. */
+const FILM_CHECKS = 500
 /** Of the ways and films that were tried in one program the person sees this many. */
 const MAX_TRIES = 4
 
@@ -410,6 +415,8 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
       /** The ways things were carried in this program, the one that is being put together last. */
       const tries: Try[] = []
       const films: (FilmTry & { text: string })[] = []
+      /** The house's own films that this program kept or forgot, with what to say of each. */
+      const filmed = new Map<string, string>()
 
       /** Refusals reach the program as errors it can catch, with the line they came from. */
       const guard = <T>(work: () => T): T => {
@@ -548,6 +555,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
       const globals = () => ({
         house: {
           ...lists,
+          films: Host.getter(() => structuredClone(written.films ?? [])),
           get: Host.fn(([id]) => thing(draft, must(id))),
           text: Host.fn(([part]) =>
             guard(() =>
@@ -623,14 +631,54 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         film: Host.fn(([shots, options]) =>
           guard(() => {
             if (shots === undefined) return filmGuide(examples)
-            const tried = tryFilm(
-              draft,
-              readFilm(draft, shots, options, { motion: tries.at(-1)?.motion, before: start }),
-            )
+            const show = (tried: FilmTry, text: string) => {
+              films.push({ ...tried, text })
+              if (films.length > MAX_TRIES) films.shift()
+            }
+            // One of the house's own: played as the house is now, or forgotten.
+            if (typeof shots === 'string') {
+              const one = findKept(written, shots)
+              if (!one) {
+                const names = (written.films ?? []).map(({ id }) => id).join(', ')
+                throw new Error(`The house keeps no film "${shots}"${names ? `; it has ${names}` : ''}`)
+              }
+              const own = { shots: one.shots, things: one.things ?? [], in: one.in ?? 0, out: one.out ?? 0 }
+              if (options === null) {
+                change(dropFilm(written, one.id))
+                filmed.set(one.id, `film "${one.id}" forgotten`)
+                return `Forgot the film ${one.id}.`
+              }
+              const { film, remarks, error } = tryKept(draft, one)
+              if (!film) {
+                const text = `The film ${one.id} ("${one.name}") can't be read against the house as it is now: ${error}. Change its shots and keep it again under the same name, or film("${one.id}", null).`
+                return { good: false, text, id: one.id, name: one.name, ...own }
+              }
+              const told = filmReport(draft, { film, remarks }, own.things)
+              show({ film, remarks, written: structuredClone(own), kept: { id: one.id, name: one.name } }, told.text)
+              return { ...told, id: one.id, name: one.name, ...own }
+            }
+            const film = readFilm(draft, shots, options, { motion: tries.at(-1)?.motion, before: start })
+            const tried: FilmTry = tryFilm(draft, film)
             const things = isBag(options) ? options.things : isBag(shots) ? shots.things : undefined
             const told = filmReport(draft, tried, things === undefined ? [] : [things].flat())
-            films.push({ ...tried, text: told.text })
-            if (films.length > MAX_TRIES) films.shift()
+            const own = writtenOf(draft, shots, options, film)
+            if (own) tried.written = own
+            const keep = isBag(options) ? options.keep : isBag(shots) ? shots.keep : undefined
+            if (keep !== undefined && keep !== false) {
+              if (typeof keep !== 'string' || !keep.trim())
+                throw new Error('keep: the name the film is kept under, such as "Tour of the garden"')
+              if (!own)
+                throw new Error(
+                  'This film lives from its program (follow, way: true or from: "before") and can\'t be kept with the house',
+                )
+              const { house: next, id } = keepFilm(written, own, keep)
+              change(next)
+              filmed.set(id, `film "${id}" kept`)
+              tried.kept = { id, name: keep.trim() }
+              show(tried, told.text)
+              return { ...told, kept: id }
+            }
+            show(tried, told.text)
             return told
           }),
         ),
@@ -777,9 +825,10 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
       options.onIdeas?.(ideasIn(next))
       const lines: string[] = []
       const ids = [...changed].filter((id) => find(draft, id))
-      if (changed.size || patterned.size) {
+      if (changed.size || patterned.size || filmed.size) {
         const summary = [
           ...summarize(before, written, [...changed]),
+          ...filmed.values(),
           ...[...patterned].map(
             (name) =>
               `pattern "${name}" ${draft.materials[name] ? (isPattern(draft.materials[name].image) ? 'drawn' : 'set') : 'gone'}`,
@@ -815,6 +864,21 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           hints.add(
             `No cable goes to ${bare.slice(0, 12).join(', ')}${bare.length > 12 ? ` and ${bare.length - 12} more` : ''}. If the person wants power laid, add("power", {stops}) from the fusebox to each; else leave it.`,
           )
+        // What the change did to the films that are kept with the house. In a large house looking a film over
+        // takes seconds: there the app does it when the film is played again.
+        const worth = changed.size > 0 && draft.objects.length <= LARGE_HOUSE
+        const until = performance.now() + FILM_CHECKS
+        for (const one of worth ? (written.films ?? []) : []) {
+          if (performance.now() > until) break
+          if (filmed.has(one.id)) continue
+          const { film, remarks, error } = newlyInTheWay(start, draft, one)
+          const again = `return film("${one.id}") shows it with its shots`
+          if (!film && error) hints.add(`The kept film ${one.id} can't be read any more: ${error}. ${again}.`)
+          else if (remarks.length)
+            hints.add(
+              `The kept film ${one.id} ("${one.name}") has something in its way now: ${remarkText(draft, remarks[0]!, one.things ?? [])}${remarks.length > 1 ? `, and ${remarks.length - 1} more` : ''}. ${again}.`,
+            )
+        }
         const own =
           viewOfChanges(
             draft,

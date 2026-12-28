@@ -4,6 +4,18 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- **Films are kept with the house**: `house.films` holds them as they were written for `film()`, with an id and a
+  name, so each is read anew against the house as it is. `keepFilm`, `dropFilm`, `renameFilm`, `findKept` change the
+  list; `tryKept` reads and checks one, `newlyInTheWay` says what a change of the house put in its way; `inTheWay`
+  tells remarks about walls and things from those about pace. A `FilmTry` comes with `written` when it can be kept
+  (not one that follows a thing on its way or shows things as they were before its program).
+- The agent keeps a film with `film(shots, {keep: "name"})`, plays one again with `film(id)` (which returns its shots
+  to change) and forgets it with `film(id, null)`; `house.films` and the house's text list them. After a change it is
+  told when a kept film has something in its way, in houses of up to 150 things: looking a film over takes seconds in a
+  large one.
+- `stage.path`, a `CameraPath`: the way of a film's camera drawn into the house, green, amber where it is fast or
+  turns quickly, red where something is in the way, with a dot at every key and the camera where it is at a second.
+
 ## [0.9.1] - 2026-12-28
 
 (0.9.0 never got to npm.)

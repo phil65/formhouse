@@ -3,7 +3,7 @@ import { FORMAT } from './format.js'
 import { type JsonSchema, type Shape, SHAPES } from './shapes.js'
 
 /** The kinds whose types have another name in the format. */
-const NAMES: Record<string, string> = { material: 'PhotoMaterial', object: 'HouseObject' }
+const NAMES: Record<string, string> = { material: 'PhotoMaterial', object: 'HouseObject', film: 'KeptFilm' }
 const nameOf = (kind: string) => NAMES[kind] ?? kind[0]!.toUpperCase() + kind.slice(1)
 
 /** A schema (draft 2020-12) with every field, what may be in it and what it means. */

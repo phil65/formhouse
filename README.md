@@ -325,6 +325,35 @@ assert.match(filmGuide(), /^film\(shots/)
 
 `HouseView` shows it in the place of the house, on a stage of its own; `view.sheet(film)` gives its keys as numbered stills.
 
+A film can be **kept with the house** (`house.films`), as it was written and not as it was worked out. So it is read
+anew against the house as it is: the camera goes along with a thing that has moved, and what stands in its way by then
+is told.
+
+```js
+import assert from 'node:assert/strict'
+import { inTheWay } from 'formhouse'
+import { keepFilm, newlyInTheWay, tryKept } from 'formhouse/agent'
+import { exampleHouse } from 'formhouse/example'
+
+const house = exampleHouse()
+const shots = [[{ at: [1, 1, 1.6], look: 'north' }, { at: [3, 2, 1.6], seconds: 4 }]]
+const { house: kept, id } = keepFilm(house, { shots }, 'Through the room')
+assert.equal(id, 'through-the-room')
+const [film] = kept.films
+const { error, remarks } = tryKept(kept, film)
+assert.deepEqual([error, remarks.filter(inTheWay)], [undefined, []])
+
+// Somebody puts a wardrobe where the camera goes.
+const wardrobe = { id: 'new', type: 'wardrobe', floor: 'ground', position: [2, 1.5], rotation: 0 }
+const changed = { ...kept, objects: [...kept.objects, wardrobe] }
+const [found] = newlyInTheWay(kept, changed, film).remarks
+assert.deepEqual([found.kind, found.id], ['thing', 'new'])
+```
+
+An agent keeps one with `film(shots, { keep: 'Through the room' })`, plays it with `film('through-the-room')` and is
+told when a change put something in its way. `stage.path` (a `CameraPath`) draws the way of a film's camera into the
+house, coloured by what was found on it.
+
 ## A whole village
 
 A **scenery** is a village grown from a few lines: a style, a seed, how many houses, the names of the ways.

@@ -42,6 +42,11 @@ export interface Remark {
 
 /** What is paler than this is no longer in the way. */
 export const FAINT = 0.35
+
+const IN_THE_WAY: Remark['kind'][] = ['wall', 'window', 'ceiling', 'roof', 'ground', 'thing', 'hidden']
+
+/** Whether a remark is about something in the way, not about taste: the camera goes through it, or it hides what is shown. */
+export const inTheWay = ({ kind }: Pick<Remark, 'kind'>): boolean => IN_THE_WAY.includes(kind)
 /** Metres per second that are still calm indoors; outdoors more, with every metre from the house. */
 const PACE = 2
 const PACE_BESIDE = 3.5

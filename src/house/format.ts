@@ -50,6 +50,28 @@ export interface House {
   circuits?: Circuit[]
   /** Pictures to draw over: plans, aerial pictures. */
   underlays?: Underlay[]
+  /** Films of the house that are kept with it: camera moves, and what changes meanwhile. */
+  films?: KeptFilm[]
+}
+
+/**
+ * A film as it was written for \`film()\`, in its words (\`filmGuide\` has them). It is read anew against the house as
+ * it is: a thing that has moved takes the camera along, and what is in its way by then is told. The house itself is
+ * never changed by a film.
+ */
+export interface KeptFilm {
+  /** Unique among the films. */
+  id: string
+  /** What people call it. */
+  name: string
+  /** The shots of the camera, each a list of keys or {keys, …}. */
+  shots: unknown[]
+  /** What changes meanwhile, only in the film. */
+  things?: unknown[]
+  /** Seconds out of black at the beginning. */
+  in?: number
+  /** Seconds into black at the end. */
+  out?: number
 }
 
 /**

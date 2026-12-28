@@ -53,6 +53,8 @@ const listOf = (item: Test, min: number, max: number, what: string): Test =>
     Array.isArray(v) && v.length >= min && v.length <= max && v.every((one) => !item(one)) ? undefined : what,
   )
 
+/** Checked by who reads it. */
+const anything = test({}, () => undefined)
 export const boolean = test({ type: 'boolean' }, (v) => (typeof v === 'boolean' ? undefined : 'true or false'))
 const text = test({ type: 'string', pattern: '\\S' }, (v) => (typeof v === 'string' && v.trim() ? undefined : 'a text'))
 const remark = {
@@ -189,6 +191,15 @@ export const SHAPES = {
     lines: optional(many('line')),
     circuits: optional(many('circuit')),
     underlays: optional(many('underlay')),
+    films: optional(many('film')),
+  },
+  film: {
+    id,
+    name: text,
+    shots: listOf(anything, 1, 40, 'a list of shots as film() takes them, at least one'),
+    things: optional(listOf(anything, 0, 80, 'a list of what changes, as film() takes it')),
+    in: optional(number(0, 10, ' (seconds)')),
+    out: optional(number(0, 10, ' (seconds)')),
   },
   underlay: {
     id,

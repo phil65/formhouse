@@ -141,6 +141,7 @@ export function fieldFaults(value: unknown): Fault[] {
   each(value.lines, '', 'line')
   each(value.circuits, '', 'circuit')
   each(value.underlays, '', 'underlay')
+  each(value.films, '', 'film')
   return problems
 }
 
@@ -179,6 +180,12 @@ function checkRelations(house: House, say: Say) {
     if (other)
       say(`${kind} "${id}"`, `the id is already in use (${other}); ids are unique in the whole house`, item, 'id')
     seen.set(id, kind)
+  }
+
+  const films = new Set<string>()
+  for (const film of house.films ?? []) {
+    if (films.has(film.id)) say(`film "${film.id}"`, 'the id is already in use by another film', film, 'id')
+    films.add(film.id)
   }
 
   const ccw = (where: string, item: { outline: P2[] }) => {

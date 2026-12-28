@@ -26,6 +26,7 @@ import { Moves } from './moves.js'
 import { FOV, type CameraPose, hasUnderlays, poseOf, portraitPose, resolve } from '../build/poses.js'
 import { type Mood, mood, skyTexture, Snowfall, STUDIO } from './sky.js'
 import { Trail } from './trail.js'
+import { CameraPath } from './camera-path.js'
 
 export const MAX_LIGHTS = 6
 /** Before the view's name, for the house one sees through. */
@@ -74,6 +75,8 @@ export class Stage {
   readonly scene = new THREE.Scene()
   /** What lies over the house (a selection, a ruler): not in pictures, and nothing one can hit. */
   readonly marks = new THREE.Group()
+  /** The way of a film's camera, for whoever wants to see it in the house: `path.show(rehearse(house, film), remarks)`. */
+  readonly path = new CameraPath()
   /** The cables and pipes. */
   readonly layer = new LineLayer()
   /** Who walks around has light in the room: the sky's comes through the ceiling and makes no shade. */
@@ -142,6 +145,7 @@ export class Stage {
       this.#trail,
       ...this.#spares,
     )
+    this.marks.add(this.path)
     this.materials.onLoad = () => this.onChange()
     this.materials.onSwap = () => this.onDiscard()
     this.renderer.domElement.addEventListener('webglcontextrestored', this.#restored)
@@ -707,6 +711,7 @@ export class Stage {
     this.renderer.domElement.removeEventListener('webglcontextrestored', this.#restored)
     this.#dropMoves()
     this.#trail.dispose()
+    this.path.dispose()
     this.layer.dispose()
     this.#sun.dispose()
     for (const { group } of this.#objects.values()) discard(group)

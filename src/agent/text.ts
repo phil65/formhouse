@@ -195,6 +195,9 @@ export function planText(house: House): string {
       : []),
     ...(photos.length ? [`Photo materials: ${photos.join(', ')}`] : []),
     ...(patterns.length ? [`Your patterns: ${patterns.join(', ')}`] : []),
+    ...(house.films?.length
+      ? [`Films kept with the house (film(id) plays one): ${house.films.map((film) => quoted(film)).join(', ')}`]
+      : []),
     ...house.floors.flatMap((floor) => floorLines(house, floor)),
     'Roofs:',
     ...house.roofs.flatMap(roofLines),

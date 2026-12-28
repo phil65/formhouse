@@ -26,6 +26,7 @@ import type { Floor, House, P2, P3, Scene, Wall } from '../house/schema.js'
 import { hoursOf } from '../house/sun.js'
 import { switched } from '../house/switch.js'
 import { ENGLISH_EXAMPLES, type Examples } from './examples.js'
+import type { Written } from './kept.js'
 import { type Bag, isBag } from './program.js'
 
 const EYES = 1.6
@@ -67,6 +68,7 @@ There are no presets: turn the words of the person (calm, elegant, a drone, over
 - Through doors, openings and stairs the camera is free: a key in front of and one behind each door, in line with it, at 1.4 to 1.7 above the floor. Doors open by themselves when it comes, and shut behind it. Through a wall, roof or ceiling only while that is faded out: fade it out before, and in again behind the camera.
 - Seen from above a floor needs what is over it gone: {what: ["main-roof"], to: {opacity: 0, up: 2}} (and the upper floor by its id).
 - For the whole film: in: 1, out: 1.5 = seconds out of black at the beginning, into black at the end.
+- keep: "Tour of the garden" keeps it with the house under that name (the same name again replaces it); the person can keep a film themselves, too. Kept films are in house.films with their shots as written. film("tour-of-the-garden") plays one as the house is now and returns its shots and things to change; film(id, null) forgets it. After a change you are told when a kept film has something in its way (not in a very large house: play it again there). Not kept: follow, way: true and from: "before", which live from this program.
 Told are: walls and things it goes through, over 2 m/s indoors, turning faster than a picture's width in 1.6 s, jerks, what it looks at but is hidden, changes nobody sees. Fast on purpose is fine; walls are not.
 Example: return film([
   {keys: [{focus: "house", from: "south-west", height: 7}, {at: [6, -6, 2], look: "front-door", seconds: 6, say: "${comeIn}"}, {at: [6, -1.2, 1.7], look: "ahead", seconds: 3}, {at: [6, 1.5, 1.7], look: "ahead"}]},
@@ -769,6 +771,10 @@ function backThen(before: House, house: House, id: string): Values | undefined {
 export interface FilmTry {
   film: Film
   remarks: Remark[]
+  /** As it was written, when it can be kept with the house (`keepFilm`): not one that lives from its program. */
+  written?: Written
+  /** It is one of the house's films. */
+  kept?: { id: string; name: string }
 }
 
 /** A film as the helper wrote it. `motion`: what `move()` sent on its way in this program; `before`: the house before it. */
@@ -784,7 +790,7 @@ export function readFilm(
   const more = isBag(options) ? options : {}
   known(
     Object.fromEntries(Object.entries(more).filter(([, value]) => value !== undefined)),
-    ['things', 'in', 'out', 'id', 'name'],
+    ['things', 'in', 'out', 'id', 'name', 'keep'],
     (text) => new Error(`film(shots, options): ${text}`),
   )
   const given = shotsIn(raw)
@@ -896,7 +902,8 @@ export function filmReport(house: House, { film, remarks }: FilmTry, things: unk
   }
 }
 
-function remarkText(house: House, remark: Remark, things: unknown[]): string {
+/** A remark in words, for the helper. `things`: the film's entries as they were written. */
+export function remarkText(house: House, remark: Remark, things: unknown[]): string {
   const { kind, shot, from, to, id, amount, calm: pace, at, by } = remark
   const when = to - from < 0.15 ? `at ${s(from)} s` : `${s(from)} to ${s(to)} s`
   const where = `Shot ${shot + 1}, ${when}, camera at [${at.map(n).join(', ')}]`
