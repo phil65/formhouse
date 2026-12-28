@@ -6,7 +6,7 @@ export interface Round<T> {
   set(key: string, one: T): void
   /** The place is complete. */
   done(): void
-  /** It never will be. What was made for it is there for the next one. */
+  /** It never will be. What was made for it serves the next one. */
   stop(): void
 }
 
@@ -17,8 +17,13 @@ export interface Round<T> {
 export class Kept<T> {
   #latest = new Map<string, T>()
   #before = new Map<string, T>()
-  /** Of a round that was stopped. */
+  /**
+   * Of the last round that made something and isn't done, also while it is still at it: who was stopped notices that only at
+   * the next break, when another one may have begun.
+   */
   #begun = new Map<string, T>()
+  /** What began before everything was forgotten leaves nothing here. */
+  #age = 0
 
   constructor(
     private readonly weigh: (one: T) => number = () => 0,
@@ -27,24 +32,28 @@ export class Kept<T> {
 
   round(): Round<T> {
     const own = new Map<string, T>()
+    const age = this.#age
+    let made = false
     return {
       get: (key) => {
         const one = [own, this.#latest, this.#begun, this.#before].find((map) => map.has(key))?.get(key)
         if (one !== undefined) own.set(key, one)
         return one
       },
-      set: (key, one) => void own.set(key, one),
+      set: (key, one) => {
+        own.set(key, one)
+        if (!made && age === this.#age) this.#begun = own
+        made = true
+      },
       done: () => {
+        if (age !== this.#age) return
         const same = own.size === this.#latest.size && [...own.keys()].every((key) => this.#latest.has(key))
         if (!same) this.#before = this.#latest
         this.#latest = own
         this.#begun = new Map()
         this.#lighten()
       },
-      stop: () => {
-        this.#begun = own
-        this.#lighten()
-      },
+      stop: () => this.#lighten(),
     }
   }
 
@@ -55,7 +64,10 @@ export class Kept<T> {
   }
 
   clear(): void {
-    for (const map of [this.#latest, this.#begun, this.#before]) map.clear()
+    this.#age++
+    this.#latest = new Map()
+    this.#begun = new Map()
+    this.#before = new Map()
   }
 
   #lighten(): void {

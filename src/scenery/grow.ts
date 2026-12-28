@@ -156,8 +156,8 @@ export async function growScenery(given: unknown, options: GrowOptions = {}): Pr
     // Only who has such a style loads the sandbox.
     const { Program } = await import('./program.js')
     const since = performance.now()
-    const program = round.get(text) ?? (await Program.read(text, options))
-    round.set(text, program)
+    let program = round.get(text)
+    if (!program) round.set(text, (program = await Program.read(text, options)))
     await turns.next()
     const { layout, ...rest } = placeOf(scenery, program)
     if (!layout) return { ...rest, style: [] }

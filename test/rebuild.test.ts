@@ -1,8 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 import * as THREE from 'three'
 import { buildScenery, type BuiltScenery, MaterialLibrary, SceneryBuilder } from '../src/build/index.js'
+import { thingOf } from '../src/build/scenery/merge.js'
+import { shellSteps } from '../src/build/scenery/shell.js'
 import { Kept } from '../src/kept.js'
+import { atOnce } from '../src/steps.js'
 import { type GrowOptions, growScenery, type Scenery, SceneryMemory } from '../src/scenery/index.js'
+import type { House } from '../src/index.js'
 
 /** Two bodies, so that it is built whole, and a tree with baubles, which stay copies. Its text is `before` and this. */
 const style = (before = '', change = '') => `${before}
@@ -249,14 +253,64 @@ describe('what is kept', () => {
     expect(builder.count.kept).toBeGreaterThan(0)
   }, 30_000)
 
-  test('is of the latest place, the last different one, and one that was stopped', () => {
+  test('is nothing of what a house was built from', async () => {
+    const tree = "house.objects = [{ id: 'tree', type: 'christmastree', position: [2, 10], rotation: 0, on: true }]"
+    const [{ house }] = (await grow(PLACE, {}, style('', tree))).houses as unknown as [{ house: House }]
+    const { copies } = atOnce(thingOf(atOnce(shellSteps(house, lib)), lib))
+    expect(copies.length).toBeGreaterThan(0)
+    expect(copies.map(({ parent }) => parent)).toEqual(copies.map(() => null))
+  })
+
+  /** Takes or makes what a place of these names needs; says what was there. */
+  const need = (kept: Kept<string>, names: string) => {
+    const round = kept.round()
+    const there = [...names].filter((name) => round.get(name) ?? (round.set(name, name), false))
+    return { round, there: there.join('') }
+  }
+  const letters = () => {
     const kept = new Kept<string>((one) => one.length)
     const place = (names: string, end: 'done' | 'stop' = 'done') => {
-      const round = kept.round()
-      const there = [...names].filter((name) => round.get(name) ?? (round.set(name, name), false))
+      const { round, there } = need(kept, names)
       round[end]()
-      return there.join('')
+      return there
     }
+    return { kept, place }
+  }
+
+  test('is there for a round that begins before the one before it has noticed its end', () => {
+    const { kept, place } = letters()
+    place('ab')
+    const first = need(kept, 'xyz')
+    expect(place('xy')).toBe('xy')
+    // Too late: nobody needs that any more.
+    first.round.stop()
+    expect(kept.weight).toBe(4)
+    expect(place('ab')).toBe('ab')
+  })
+
+  test('is not lost when the next one is stopped at once, too', () => {
+    const { place } = letters()
+    place('uvwxyz', 'stop')
+    expect(place('', 'stop')).toBe('')
+    expect(place('uv', 'stop')).toBe('uv')
+    expect(place('uvwxyz')).toBe('uvwxyz')
+  })
+
+  test('is gone when it was cleared, also what is still being made', () => {
+    const { kept, place } = letters()
+    place('ab')
+    const { round } = need(kept, 'cd')
+    const other = need(kept, 'e')
+    kept.clear()
+    round.stop()
+    other.round.set('f', 'f')
+    other.round.done()
+    expect(kept.weight).toBe(0)
+    expect(place('abcdef')).toBe('')
+  })
+
+  test('is of the latest place, the last different one, and one that was stopped', () => {
+    const { kept, place } = letters()
     expect(place('abc')).toBe('')
     expect(place('abd')).toBe('ab')
     // The same once more: going back is still possible.

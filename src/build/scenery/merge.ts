@@ -70,6 +70,8 @@ export function* thingOf(group: THREE.Object3D, lib: Materials): Steps<Thing> {
     bucket.meshes.push(node)
     bucket.count += (node.geometry.index ?? node.geometry.attributes.position!).count * timesOf(node)
   })
+  // Else they would hold on to all the rest of it.
+  for (const one of copies) one.removeFromParent()
   const pieces: Piece[] = []
   for (const [key, { material, casts, meshes, count }] of wanted) {
     const points = pointsFor(count, material.vertexColors)

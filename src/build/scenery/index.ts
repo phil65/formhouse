@@ -40,10 +40,10 @@ function copyOf(mesh: THREE.Mesh): THREE.Mesh {
 
 function* scenerySteps(grown: Grown, lib: Materials, { things, land, count }: Stock): Steps<BuiltScenery> {
   // Surfaces that got other materials since are other surfaces.
-  const now = lib.revision ?? 0
+  const named = (key: string) => `${lib.revision ?? 0} ${key}`
   const all: { thing: Thing; at: THREE.Matrix4 }[] = []
   for (const one of grown.houses) {
-    const key = `${now} ${JSON.stringify(one.house)}`
+    const key = named(JSON.stringify(one.house))
     let thing = things.get(key)
     if (thing) count.kept++
     else {
@@ -55,13 +55,13 @@ function* scenerySteps(grown: Grown, lib: Materials, { things, land, count }: St
     yield
   }
   for (const { key: tree, build, at } of lindensOf(grown, lib)) {
-    const key = `${now} ${tree}`
+    const key = named(tree)
     let thing = things.get(key)
     if (!thing) things.set(key, (thing = yield* thingOf(build(), lib)))
     all.push({ thing, at })
     yield
   }
-  const place = `${now} ${JSON.stringify([grown.ground, grown.square, grown.ways])}`
+  const place = named(JSON.stringify([grown.ground, grown.square, grown.ways]))
   let ground = land.get(place)
   if (!ground) land.set(place, (ground = yield* landSteps(grown, lib)))
   const group = new THREE.Group()
