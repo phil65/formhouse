@@ -39,6 +39,17 @@ test('a film is kept as it was written, under an id from its name', () => {
   expect(dropFilm(two.house, id).films).toHaveLength(1)
   expect('films' in dropFilm(first, id)).toBe(false)
   expect(() => keepFilm(house, written, ' ')).toThrow('needs a name')
+  // A renamed film keeps its id: its old name is free for another one, and does not replace it.
+  const renamed = renameFilm(first, id, 'Garden')
+  const other = keepFilm(renamed, written, 'uber-den-garten')
+  expect(other.house.films!.map((one) => `${one.id} ${one.name}`)).toEqual([
+    'uber-den-garten Garden',
+    'uber-den-garten-2 uber-den-garten',
+  ])
+  // Ids the house accepts, whatever the name.
+  const odd = ['House', '!!', `${'a'.repeat(39)} b`].reduce((to, name) => keepFilm(to, written, name).house, house)
+  expect(odd.films!.map((one) => one.id)).toEqual(['film-house', 'film', 'a'.repeat(39)])
+  expect(validateHouse(odd)).toEqual([])
 })
 
 test('what a house file says about its films is checked, and the schema knows them', () => {
@@ -125,11 +136,23 @@ test('the helper keeps a film, plays it again, hears what a change did to it, an
   // Told once: the next change that leaves it as it is says nothing.
   expect(await run('set("armchair", {rotation: 45})')).not.toContain('kept film')
 
+  // What a program gets is a copy.
+  await run('film("fireplace").shots[0][0].at = [0, 0, 9]')
+  expect(store.house.films![0]!.shots).toEqual(SHOTS)
+  // Kept and blocked in one program: told as well.
+  await run('remove("in-the-way")')
+  const both = await run(
+    `film(${shots}, {keep: 'Second'}); add("wardrobe", {id: "in-the-way", at: [4, 4.6], floor: "ground"})`,
+  )
+  expect(both).toContain('The kept film second ("Second") has something in its way now')
+  // Everything in one object, options beside it or not.
+  expect(await run(`return film({shots: ${shots}, keep: 'Third'}, {}).kept`)).toContain('film "third" kept')
+
   expect(await run('return film("fireplace", null)')).toContain('Forgot the film fireplace')
-  expect(store.house.films).toBeUndefined()
+  expect(store.house.films!.map((one) => one.id)).toEqual(['second', 'third'])
   expect(await run('try { film("fireplace") } catch (error) { return error.message }')).toContain('keeps no film')
   store.undo()
-  expect(store.house.films).toHaveLength(1)
+  expect(store.house.films).toHaveLength(3)
 })
 
 test('the way of the camera is drawn in the colors of what was found on it', () => {

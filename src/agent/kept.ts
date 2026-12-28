@@ -6,6 +6,7 @@
 import { checkFilm, inTheWay, type Remark } from '../house/film-check.js'
 import { type Film, rehearse } from '../house/film.js'
 import type { House, KeptFilm } from '../house/schema.js'
+import { RESERVED } from '../house/shapes.js'
 import { readFilm } from './films.js'
 import { isBag } from './program.js'
 
@@ -40,14 +41,17 @@ export function writtenOf(house: House, raw: unknown, options: unknown, film: Fi
   return structuredClone(written)
 }
 
-const idOf = (name: string): string =>
-  name
+function idOf(name: string): string {
+  const id = name
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
+    .slice(0, 40)
     .replace(/^-+|-+$/g, '')
-    .slice(0, 40) || 'film'
+  // Some words can't be ids.
+  return !id || RESERVED.includes(id) ? `film${id && '-'}${id}` : id
+}
 
 /** One of the house's films, by its id or by what people call it. */
 export function findKept(house: Pick<House, 'films'>, what: string): KeptFilm | undefined {
@@ -69,7 +73,11 @@ export function keepFilm<H extends Pick<House, 'films'>>(
   const films = house.films ?? []
   const called = name.trim().slice(0, 80)
   if (!called) throw new Error('A film that is kept needs a name')
-  const old = (id === undefined ? undefined : films.find((one) => one.id === id)) ?? findKept(house, called)
+  // By its name, not by an id that reads like it: a film that was renamed keeps its id.
+  const said = called.toLowerCase()
+  const old =
+    (id === undefined ? undefined : films.find((one) => one.id === id)) ??
+    films.find((one) => one.name.trim().toLowerCase() === said)
   if (!old && films.length >= MOST_KEPT) throw new Error(`A house keeps at most ${MOST_KEPT} films: forget one first`)
   let fresh = idOf(called)
   for (let n = 2; films.some((one) => one.id === fresh); n++) fresh = `${idOf(called)}-${n}`

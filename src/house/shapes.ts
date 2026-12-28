@@ -11,7 +11,7 @@ export interface Test {
 export type Shape = Record<string, Test | { optional: Test }>
 
 /** Words the tools use as addresses, so nothing in the house may have them as id. */
-const RESERVED = ['house', 'scene', 'outside', 'objects', 'roofs', 'zones', 'floors', 'lines', 'circuits']
+export const RESERVED = ['house', 'scene', 'outside', 'objects', 'roofs', 'zones', 'floors', 'lines', 'circuits']
 /** Watts of one thing: more than any house gets. */
 export const MAX_POWER = 100_000
 

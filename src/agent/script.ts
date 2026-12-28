@@ -417,6 +417,8 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
       const films: (FilmTry & { text: string })[] = []
       /** The house's own films that this program kept or forgot, with what to say of each. */
       const filmed = new Map<string, string>()
+      /** The house as it was when this program kept a film: what it changed after that is looked at. */
+      const keptAt = new Map<string, typeof start>()
 
       /** Refusals reach the program as errors it can catch, with the line they came from. */
       const guard = <T>(work: () => T): T => {
@@ -642,7 +644,13 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
                 const names = (written.films ?? []).map(({ id }) => id).join(', ')
                 throw new Error(`The house keeps no film "${shots}"${names ? `; it has ${names}` : ''}`)
               }
-              const own = { shots: one.shots, things: one.things ?? [], in: one.in ?? 0, out: one.out ?? 0 }
+              // A copy: the program changes what it gets.
+              const own = structuredClone({
+                shots: one.shots,
+                things: one.things ?? [],
+                in: one.in ?? 0,
+                out: one.out ?? 0,
+              })
               if (options === null) {
                 change(dropFilm(written, one.id))
                 filmed.set(one.id, `film "${one.id}" forgotten`)
@@ -659,11 +667,12 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
             }
             const film = readFilm(draft, shots, options, { motion: tries.at(-1)?.motion, before: start })
             const tried: FilmTry = tryFilm(draft, film)
-            const things = isBag(options) ? options.things : isBag(shots) ? shots.things : undefined
+            // As readFilm takes them: everything in one object, or the options beside the shots.
+            const said = isBag(shots) && shots.shots !== undefined ? shots : isBag(options) ? options : {}
+            const { things, keep } = said
             const told = filmReport(draft, tried, things === undefined ? [] : [things].flat())
             const own = writtenOf(draft, shots, options, film)
             if (own) tried.written = own
-            const keep = isBag(options) ? options.keep : isBag(shots) ? shots.keep : undefined
             if (keep !== undefined && keep !== false) {
               if (typeof keep !== 'string' || !keep.trim())
                 throw new Error('keep: the name the film is kept under, such as "Tour of the garden"')
@@ -674,6 +683,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
               const { house: next, id } = keepFilm(written, own, keep)
               change(next)
               filmed.set(id, `film "${id}" kept`)
+              keptAt.set(id, draft)
               tried.kept = { id, name: keep.trim() }
               show(tried, told.text)
               return { ...told, kept: id }
@@ -870,8 +880,9 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         const until = performance.now() + FILM_CHECKS
         for (const one of worth ? (written.films ?? []) : []) {
           if (performance.now() > until) break
-          if (filmed.has(one.id)) continue
-          const { film, remarks, error } = newlyInTheWay(start, draft, one)
+          const since = keptAt.get(one.id) ?? start
+          if (since === draft) continue
+          const { film, remarks, error } = newlyInTheWay(since, draft, one)
           const again = `return film("${one.id}") shows it with its shots`
           if (!film && error) hints.add(`The kept film ${one.id} can't be read any more: ${error}. ${again}.`)
           else if (remarks.length)
