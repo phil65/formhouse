@@ -1,4 +1,4 @@
-import { CATALOG, objectSize, restSpot, topOf } from './catalog.js'
+import { CATALOG, objectSize, partBoxes, restSpot, topOf } from './catalog.js'
 import { closest, find, type Found, type Kind, unknownId, entries } from './find.js'
 import {
   SIDE_VECTOR,
@@ -27,7 +27,7 @@ import { column, type Column, columnsOf } from './filled.js'
 import type { Fault, Warning, WarningKind } from './problem.js'
 import { roofAt, roofItemOverhang } from './roof.js'
 import { isStairs, mix, stairsGround, stairsRise, wayUp } from './stairs.js'
-import type { Floor, House, HouseObject, Opening, P2, P3, Rect, Room, Side, Wall } from './schema.js'
+import type { Floor, House, HouseObject, Opening, P2, P3, Rect, Room, Side, View, Wall } from './schema.js'
 
 /** Where something should stand, in words instead of coordinates. */
 export interface Place {
@@ -1274,6 +1274,14 @@ function structureWarnings(house: House, found: FoundOf<'opening' | 'roofItem' |
 const penalty = (house: House, object: HouseObject, exact?: Exact) =>
   problemsOf(house, object, exact).reduce((sum, problem) => sum + (problem.mild ? 100 : 1000), 0)
 
+/** Something outside that begins above a storey, a dormer or the beams of the one over it: there nobody sees it who looks into this one. */
+export function isOverhead(house: House, object: HouseObject, view: View): boolean {
+  const floor = object.floor === undefined && house.floors.find(({ id }) => id === view)
+  if (!floor) return false
+  const boxes = object.parts?.flatMap(partBoxes) ?? []
+  const low = liftOf(object) + (boxes.length ? Math.min(...boxes.map(({ min }) => min[2])) : 0)
+  return low > floorElevation(house, view) + floor.height - 0.35
+}
 export const liftOf = (object: HouseObject) => object.lift ?? CATALOG[object.type]?.lift ?? 0
 
 /** The floor under something that hangs from its ceiling. */

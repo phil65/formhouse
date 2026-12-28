@@ -16,7 +16,7 @@ import { CATALOG } from '../house/catalog.js'
 import type { Files } from '../house/files.js'
 import { isOutlet, onFloor, spotOn } from '../house/lines.js'
 import { awayIn, type Finding, type Motion } from '../house/motion.js'
-import { stairOpenings } from '../house/place.js'
+import { isOverhead, stairOpenings } from '../house/place.js'
 import { buried, floorElevation } from '../house/plan.js'
 import type { House, HouseObject, LineType, P3, Scene, View } from '../house/schema.js'
 import { isStairs } from '../house/stairs.js'
@@ -378,7 +378,8 @@ export class Stage {
       const leads = from !== false && from >= 0 && this.#house.floors[from + 1]?.id === view
       // What hangs on a door swings away with it.
       const away = !object.floor && CATALOG[object.type]?.stands === 'hung' && onOpenDoor(this.#house, object.position)
-      group.visible = !away && (view === 'outside' || object.floor === view || (!object.floor && garden) || leads)
+      const beside = !object.floor && garden && !isOverhead(this.#house, object, view)
+      group.visible = !away && (view === 'outside' || object.floor === view || beside || leads)
       if (through && !object.floor && !paint?.garden.has(object.id)) group.visible = false
       if (gone?.has(object.id)) group.visible = false
       fade(group, through && !isOutlet(object.type))
