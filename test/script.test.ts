@@ -733,6 +733,8 @@ test('more warnings than fit are counted, and problems() has all of them', async
   expect(JSON.parse((await run('return problems({kind: "overlap"})')).text)).toEqual(all)
   expect((await run('return problems({kind: "door"})')).text).toBe('[]')
   expect(JSON.parse((await run('return problems({id: "c5", kind: "overlap"})')).text).length).toBeLessThan(all.length)
+  // A thing itself is no question for a kind, although it has one.
+  expect((await run('return problems(house.get("c5"))')).text).toBe((await run('return problems("c5")')).text)
   await expect(run('return problems({kind: "doors"})')).rejects.toThrow('kind must be one of door, stairs, wall')
   // As it says: in the next program, until something else is changed.
   expect(JSON.parse((await run('return problems()')).text)).toEqual(all)

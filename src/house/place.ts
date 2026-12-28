@@ -23,7 +23,7 @@ import {
   groundsOf,
   streetFloor,
 } from './plan.js'
-import { type Column, columnsOf } from './filled.js'
+import { column, type Column, columnsOf } from './filled.js'
 import type { Fault, Warning, WarningKind } from './problem.js'
 import { roofAt, roofItemOverhang } from './roof.js'
 import { isStairs, mix, stairsGround, stairsRise, wayUp } from './stairs.js'
@@ -1163,34 +1163,34 @@ function exactly(): Exact {
 }
 
 const whole = (object: HouseObject, low = liftOf(object)): Column[] => [
-  { outline: footprint(object), low, high: low + objectSize(object)[2] },
+  column(footprint(object), low, low + objectSize(object)[2]),
 ]
 
 /** Whether anything of one is in something of the other, deeper than `more` on the plan. */
 function inEachOther(one: Column[], other: Column[], more: number): boolean {
   const [a, b] = [boxAround(one), boxAround(other)]
-  const near = (box: Rect) => (column: Column) => meet(boxAround([column]), box)
-  const rest = other.filter(near(a))
-  return one
-    .filter(near(b))
-    .some((x) =>
+  const rest = other.filter(({ box }) => meet(box, a))
+  return one.some(
+    (x) =>
+      meet(x.box, b) &&
       rest.some(
-        (y) => Math.min(x.high, y.high) - Math.max(x.low, y.low) >= 0.03 && penetration(x.outline, y.outline) > more,
+        (y) =>
+          meet(x.box, y.box) &&
+          Math.min(x.high, y.high) - Math.max(x.low, y.low) >= 0.03 &&
+          penetration(x.outline, y.outline) > more,
       ),
-    )
+  )
 }
 
 const meet = (a: Rect, b: Rect) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]
 
 function boxAround(columns: Column[]): Rect {
   const box: Rect = [Infinity, Infinity, -Infinity, -Infinity]
-  for (const { outline } of columns) {
-    for (const [x, y] of outline) {
-      box[0] = Math.min(box[0], x)
-      box[1] = Math.min(box[1], y)
-      box[2] = Math.max(box[2], x)
-      box[3] = Math.max(box[3], y)
-    }
+  for (const { box: one } of columns) {
+    box[0] = Math.min(box[0], one[0])
+    box[1] = Math.min(box[1], one[1])
+    box[2] = Math.max(box[2], one[2])
+    box[3] = Math.max(box[3], one[3])
   }
   return box
 }
@@ -1198,12 +1198,12 @@ function boxAround(columns: Column[]): Rect {
 /** How deep columns are in a wall. What is in one of its openings, such as a curtain in the reveal, is not in it. */
 function depthInWall(columns: Column[], wall: Wall, bottom: number): number {
   const shape = wallFootprint(wall)
-  const box = boxAround([{ outline: shape, low: 0, high: 0 }])
+  const { box } = column(shape, 0, 0)
   const [dx, dy] = wallDirection(wall)
   return Math.max(
     0,
-    ...columns.map(({ outline, low, high }) => {
-      if (!meet(boxAround([{ outline, low, high }]), box)) return 0
+    ...columns.map(({ outline, low, high, box: own }) => {
+      if (!meet(own, box)) return 0
       const along = outline.map(([x, y]) => dot([x - wall.from[0], y - wall.from[1]], [dx, dy]))
       const open = wall.openings.some(({ at, width, sill, height }) => {
         const [from, to] = [at - width / 2 - 0.03, at + width / 2 + 0.03]
@@ -1266,7 +1266,9 @@ function problemsOf(house: House, object: HouseObject, exact: Exact = () => unde
   const shape = footprint(object)
   const floor = house.floors.find((f) => f.id === object.floor)
   const level = floor ?? groundFloor(house)
-  const parts = exact(object)
+  // Of stairs only for what is under and over them: they stand before a window as a whole.
+  const filled = exact(object)
+  const parts = isStairs(object.type) ? undefined : filled
   const say = (kind: WarningKind, key: string, text: string, mild = false) =>
     out.push({ kind, key: `${object.id} ${key}`, text, mild })
 
@@ -1321,10 +1323,13 @@ function problemsOf(house: House, object: HouseObject, exact: Exact = () => unde
     return out
   }
 
+  /** Of the floor its walls stand on, as seen from what the thing stands on: outside that may be a terrace. */
+  const terrace = house.scene.zones.findLast((zone) => pointInPolygon(object.position, zone.outline))?.elevation ?? 0
+  const bottom = floor || !level ? 0 : floorElevation(house, level.id) - terrace
   if (level) {
     for (const wall of level.walls) {
       let depth = penetration(shape, wallFootprint(wall))
-      if (depth > 0 && parts) depth = depthInWall(parts, wall, floor ? 0 : floorElevation(house, level.id))
+      if (depth > 0 && parts) depth = depthInWall(parts, wall, bottom)
       if (depth > (stands === 'hung' ? 0.015 : 0.03)) {
         const move = `move it ${round(depth + WALL_GAP)} m or use place.against`
         say('wall', 'wall', `${name} is partly inside the wall ${wall.id}: ${move}`)
@@ -1366,13 +1371,13 @@ function problemsOf(house: House, object: HouseObject, exact: Exact = () => unde
     const hung = stands === 'hung' || standing(other.type) === 'hung'
     if (penetration(shape, otherShape) <= (hung ? 0.015 : 0.05) || belongTogether(object, other)) continue
     const theirs = exact(other)
-    if ((parts || theirs) && !inEachOther(parts ?? whole(object), theirs ?? whole(other), hung ? 0.015 : 0.05)) continue
+    if ((filled || theirs) && !inEachOther(filled ?? whole(object), theirs ?? whole(other), hung ? 0.015 : 0.05))
+      continue
     const key = [object.id, other.id].sort().join(' ')
     out.push({ kind: 'overlap', key, text: `${name} overlaps ${label(other)}: move one of them` })
   }
 
   // Doors and windows.
-  const bottom = floor || !level ? 0 : floorElevation(house, level.id)
   for (const wall of level?.walls ?? []) {
     for (const opening of wall.openings) {
       const isWindow = opening.type === 'window'
@@ -1407,11 +1412,11 @@ function problemsOf(house: House, object: HouseObject, exact: Exact = () => unde
           true,
         )
       } else {
-        if (low > 1.9 || ['cat', 'dog'].includes(object.type)) continue
+        if (low > bottom + 1.9 || ['cat', 'dog'].includes(object.type)) continue
         if (opening.type === 'garage' && ['car', 'pickup'].includes(object.type)) continue
         const free = Math.max(range[0]! - from, to - range[1]!, 0)
         const needed = Math.min(0.7, opening.width * 0.75)
-        if (free >= needed || (parts && leftFree(parts, wall, opening, reach, bottom).free >= needed)) continue
+        if (free >= needed || (filled && leftFree(filled, wall, opening, reach, bottom).free >= needed)) continue
         say('door', opening.id, `${name} blocks the ${what}: move it away from there`)
       }
     }
@@ -1431,10 +1436,10 @@ function problemsOf(house: House, object: HouseObject, exact: Exact = () => unde
   }
   if (floor && !isStairs(object.type)) {
     const elevation = floorElevation(house, floor.id)
-    /** What is free over a point; a roof that is lower than the floor is under the thing: it stands on a terrace. */
+    /** What is free over a point. Where no room is closed, a roof lower than the floor is under the thing, not over it. */
     const slopeAt = (p: P2) => {
       const slope = hasFloorAbove(house, floor.id, p) ? Infinity : (roofAt(house, ...p) ?? Infinity) - elevation
-      return slope < -0.1 ? Infinity : slope
+      return slope < -0.1 && (!room || room.open) ? Infinity : slope
     }
     // Over a roof terrace is the sky, unless a storey goes over it.
     const covered = !room?.open || shape.some((p) => hasFloorAbove(house, floor.id, p))
@@ -1443,7 +1448,7 @@ function problemsOf(house: House, object: HouseObject, exact: Exact = () => unde
       const slope = Math.min(...outline.map(slopeAt))
       return { slope, reaches, free: Math.min(ceiling, slope) }
     }
-    let worst = tight({ outline: shape, low, high })
+    let worst = tight(column(shape, low, high))
     if (worst.reaches > worst.free + 0.02 && parts) {
       worst = parts.map(tight).reduce((a, b) => (b.reaches - b.free > a.reaches - a.free ? b : a))
     }

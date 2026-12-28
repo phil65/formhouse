@@ -6,7 +6,7 @@ All notable changes to **formhouse** are documented in this file.
 
 - A piece made of parts is in the way only where one of its parts is: no more warnings about an arc lamp over a table, curtains
   that frame their window, lights along a facade or a canopy over the door. Nor about the lamp at its outlet, what stands under
-  stairs, and what stands on a terrace over a flat roof. Three large houses have 202 warnings instead of 818. A free spot is still
+  stairs, and what stands on a terrace over a flat roof. Three large houses have 211 warnings instead of 818. A free spot is still
   looked for by the whole size of things.
 - More than 8 warnings are told to the agent by their kind, what matters most first: how many, about what, and one in full. Before
   it got the first 8 and the number of the rest. `problems({kind: "door"})` lists those of one kind.

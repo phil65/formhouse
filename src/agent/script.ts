@@ -348,7 +348,8 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
   let touched = new Set<string>()
   let current = wish()
   /** The last change: of which house, to which one, and which things. */
-  let last: { before: House; after: House; ids: string[] } | undefined
+  /** `files`: what was wrong with those the change names. */
+  let last: { before: House; after: House; ids: string[]; files: Warning[] } | undefined
   const known = options.materials && Object.keys(options.materials)
 
   return {
@@ -674,18 +675,24 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           }),
         ),
         problems: Host.fn(([what]) => {
-          const { id, kind } = isBag(what) ? what : { id: what, kind: undefined }
+          // A thing from `house` has a kind, too: that of the thing.
+          const asked = isBag(what) && Object.keys(what).every((key) => key === 'id' || key === 'kind')
+          const { id, kind } = asked ? what : { id: what, kind: undefined }
           if (kind !== undefined && !WARNING_KINDS.some((one) => one === kind)) {
             throw fail(`problems: kind must be one of ${WARNING_KINDS.join(', ')}, not ${JSON.stringify(kind)}`)
           }
           const texts = (all: Warning[]) =>
             all.filter((one) => kind === undefined || one.kind === kind).map(({ message }) => message)
-          if (id !== undefined) return texts(asWarnings(placementFaults(draft, idsOf(id))))
+          if (id !== undefined) {
+            const ids = idsOf(id)
+            const looks = known ? surfaceFaults(store.filled(draft), known, ids) : []
+            return texts(asWarnings([...placementFaults(draft, ids), ...looks]))
+          }
           // Nothing is changed yet: it is about the last change, of which the agent may have heard only a part. Not when
           // the house is another one since then, by the person's hand or by "undo".
           if (draft !== before || last?.after !== before) return texts(warnings([...changed]))
           const ids = last.ids.filter((one) => find(draft, one))
-          return texts(warnings(ids, last.before))
+          return texts([...last.files, ...warnings(ids, last.before)])
         }),
         look: Host.fn(([value]) => {
           if (pictures.length >= MAX_PICTURES) throw fail(`at most ${MAX_PICTURES} pictures in one program`)
@@ -718,12 +725,13 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         const names = Object.keys(draft.materials).filter((name) => draft.materials[name] !== before.materials[name])
         store.commit(draft, typeof label === 'string' && label ? label : summary.join('; '))
         kept = store.house
-        last = { before, after: kept, ids }
+        last = { before, after: kept, ids, files: [] }
         lines.push(summary.length ? 'Done.' : 'Everything is as it was.', ...shorten(summary))
         if (options.files) {
           const found = await troubleOf(options.files, draft)
           const about = found.filter((text) => names.some((name) => text.startsWith(`material "${name}":`)))
-          problems.unshift(...about.map((message): Warning => ({ kind: 'file', message })))
+          last.files = about.map((message): Warning => ({ kind: 'file', message }))
+          problems.unshift(...last.files)
           if (!active()) return [{ type: 'text', text: lines.join('\n') }]
         }
         const many = problems.length > MOST_WARNINGS

@@ -105,6 +105,76 @@ describe('a piece made of parts is in the way only where a part of it is', () =>
   })
 })
 
+describe('what a review found', () => {
+  const ring: Part = {
+    shape: 'tube',
+    path: [[0.1, 0, 0], [0, 0.1, 0], [-0.1, 0, 0], [0, -0.1, 0]], // prettier-ignore
+    thick: 0.02,
+    closed: true,
+    surface: 'brass',
+  }
+
+  test('a small ring fills something, and what fills nothing goes by its size', () => {
+    expect(told(empty, piece('ring', [ring], { lift: floor.height + 0.1 })).join()).toContain('the ceiling is at')
+    expect(told(empty, piece('ring', [ring], { position: [x0 - 1.5, y0], lift: 1 })).join()).toContain(
+      'inside the wall',
+    )
+    const flat: Part = { shape: 'outline', outline: [[0, 0], [1, 0], [2, 0]], thick: 0.02, flat: true, surface: 'oak' } // prettier-ignore
+    expect(columnsOf(piece('line', [flat]))).toBeUndefined()
+  })
+
+  test('stairs before a window cover it, and nothing hangs into the way up', () => {
+    const { width, sill } = { width: 1.2, sill: 0.9 }
+    const stairs = thing('stairs', 'stairs', [x0, y0 + 0.65], { rotation: 90 })
+    expect(told(withOpening({ type: 'window', width, height: 1.3, sill }), stairs).join()).toContain(
+      'covers part of the',
+    )
+    const [, , , ...more] = columnsOf(stairs)!
+    const step = more[0]!
+    const over: [number, number] = [(step.box[0] + step.box[2]) / 2, (step.box[1] + step.box[3]) / 2]
+    const top = step.high - 1.9
+    const shelf = thing('shelf', 'wallshelf', over, { size: [0.15, 0.3, 0.4], lift: top + 1 })
+    expect(told(empty, stairs, shelf).join()).toContain('stairs overlaps shelf')
+    const chest = thing('chest', 'cabinet', over, { size: [0.15, 0.3, top - 0.3] })
+    expect(told(empty, stairs, chest).join()).not.toContain('overlaps')
+  })
+
+  test('before a door over a terrace, heights count from the terrace', () => {
+    const house = withOpening({ type: 'door', width: 1, height: 2.1, sill: 0 })
+    house.floors[0]!.elevation = 0.8
+    const [w, e] = [x0 - 3, x0 + 3]
+    const outline: [number, number][] = [[w, y0 - 4], [e, y0 - 4], [e, y0], [w, y0]] // prettier-ignore
+    house.scene = {
+      ...house.scene,
+      zones: [{ id: 'terrace', name: 'Terrace', outline, surface: 'stone', elevation: 0.8 }],
+    }
+    const out = (id: string, parts: Part[]) => {
+      const { floor: _, ...one } = piece(id, parts, { position: [x0, y0 - south.thickness / 2 - 0.4] })
+      return told(house, one as HouseObject).join()
+    }
+    expect(out('bench', [box([1.8, 0.6, 0.85], [0, 0, 0])])).toContain('bench blocks the door')
+    expect(out('canopy', [box([1.8, 0.6, 0.1], [0, 0, 2.15])])).not.toContain('blocks')
+  })
+
+  test('a board that slopes across its shorter side is low only at one end', () => {
+    const awning = piece('awning', [box([3, 2, 0.05], [0, 0, 2.2], { rotate: [30, 0, 0] })])
+    const columns = columnsOf(awning)!
+    const north = columns.filter(({ box: [, s] }) => s > y0 + 2.5 + 0.5)
+    expect(Math.min(...north.map(({ low }) => low))).toBeGreaterThan(2.4)
+    expect(Math.min(...columns.map(({ low }) => low))).toBeLessThan(1.8)
+  })
+
+  test('long and leaning parts have a limit, and two such pieces are compared at once', () => {
+    const path = Array.from({ length: 200 }, (_, i): [number, number, number] => [i % 2 ? 40 : -40, i / 10, 1])
+    expect(columnsOf(piece('zigzag', [{ shape: 'tube', path, sharp: true, thick: 0.02, surface: 'oak' }]))!.length).toBeLessThan(450) // prettier-ignore
+    const panel = [box([4, 0.05, 4], [0.5, 0, 0], { rotate: [0, 45, 0], mirror: 'x' })]
+    const [a, b] = [piece('a', panel), piece('b', panel, { position: [x0, y0 + 2.8] })]
+    const began = performance.now()
+    told(empty, a, b)
+    expect(performance.now() - began).toBeLessThan(500)
+  })
+})
+
 test('a lamp hangs at its outlet, and two lamps in one spot are still two', () => {
   const at: [number, number] = [x0, y0 + 2.5]
   expect(told(empty, thing('outlet', 'lampoutlet', at), thing('lamp', 'pendant', at))).toEqual([])

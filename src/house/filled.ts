@@ -4,7 +4,7 @@
  */
 import { objectSize, partSize, partsSize, turnedPart } from './catalog.js'
 import { curved, distinct } from './curve.js'
-import type { HouseObject, P2, P3, Part } from './schema.js'
+import type { HouseObject, P2, P3, Part, Rect } from './schema.js'
 import { isStairs, stepsOf } from './stairs.js'
 
 /** Upright, with a convex outline on the plan; the heights count from the base of the thing. */
@@ -12,30 +12,43 @@ export interface Column {
   outline: P2[]
   low: number
   high: number
+  /** West, south, east, north of the outline. */
+  box: Rect
 }
 
 /** Long or bent parts are looked at in pieces of about this length: one box around an arc has everything under it in it. */
 const PIECE = 0.25
-/** Of what carries a step, below its top. Under it there may be a cupboard. */
+/** At most so many pieces of a part, however long it is. */
+const MOST = 200
+/** Of what carries a step, below its top: under it there may be a cupboard. Above it somebody walks. */
 const STEP = 0.25
+const HEAD = 1.9
 /** Corners of a round part. */
 const ROUND = 8
 
-/** Undefined: nobody knows more than its size. */
+/** Undefined: nobody knows more than its size. Of stairs it is the steps, with the room to walk on them. */
 export function columnsOf(object: HouseObject): Column[] | undefined {
   if (isStairs(object.type)) {
-    return stepsOf(object).map(({ outline, top }) => ({ outline, low: Math.max(0, top - STEP), high: top }))
+    return stepsOf(object).map(({ outline, top }) => column(outline, Math.max(0, top - STEP), top + HEAD))
   }
   if (object.type !== 'custom' || !object.parts?.length) return undefined
   const { size, columns } = ownColumns(object.parts)
+  if (!columns.length) return undefined
   const [w, d, h] = objectSize(object).map((side, i) => side / size[i]!) as P3
   const [cos, sin] = [Math.cos((object.rotation * Math.PI) / 180), Math.sin((object.rotation * Math.PI) / 180)]
   const [x, y] = object.position
-  return columns.map(({ outline, low, high }) => ({
-    outline: outline.map(([a, b]): P2 => [x + a * w * cos - b * d * sin, y + a * w * sin + b * d * cos]),
-    low: low * h,
-    high: high * h,
-  }))
+  return columns.map(({ outline, low, high }) =>
+    column(
+      outline.map(([a, b]): P2 => [x + a * w * cos - b * d * sin, y + a * w * sin + b * d * cos]),
+      low * h,
+      high * h,
+    ),
+  )
+}
+
+export function column(outline: P2[], low: number, high: number): Column {
+  const [xs, ys] = [outline.map(([x]) => x), outline.map(([, y]) => y)]
+  return { outline, low, high, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] }
 }
 
 /** By the list of parts, as their size: a house has hundreds of pieces, and each is asked for with every other one. */
@@ -58,11 +71,13 @@ function columnsOfPart(part: Part): Column[] {
     // As thin as a line: nothing gets into it.
     if (outline.length < 3) return []
     return [1, ...(mirror.includes('x') ? [-1] : [])].flatMap((mx) =>
-      [1, ...(mirror.includes('y') ? [-1] : [])].map((my) => ({
-        outline: outline.map(([x, y]): P2 => [x * mx, y * my]),
-        low: Math.min(...heights),
-        high: Math.max(...heights),
-      })),
+      [1, ...(mirror.includes('y') ? [-1] : [])].map((my) =>
+        column(
+          outline.map(([x, y]): P2 => [x * mx, y * my]),
+          Math.min(...heights),
+          Math.max(...heights),
+        ),
+      ),
     )
   })
 }
@@ -75,8 +90,9 @@ function piecesOf(part: Part): P3[][] {
       const half = (Array.isArray(thick) ? Math.max(...thick) : thick) / 2
       const given = distinct(part.path ?? [])
       const line = (given.length < 3 || part.sharp ? given : curved(given, part.closed ?? false, 160)) as P3[]
-      const points = divided(part.closed && line.length > 2 ? [...line, line[0]!] : line)
-      return points.slice(1).map((point, i) => [...cube(points[i]!, half), ...cube(point, half)])
+      return stretches(part.closed && line.length > 2 ? [...line, line[0]!] : line).map((points) =>
+        points.flatMap((point) => cube(point, half)),
+      )
     }
     case 'outline': {
       const deep = Array.isArray(thick) ? thick[0] : thick
@@ -104,41 +120,36 @@ function piecesOf(part: Part): P3[][] {
   }
 }
 
-/** A part with a size, cut across its height: where it is round upwards, or leans, each slice fills something else. */
+/** A part with a size, cut where it is round upwards or leans: there each piece fills something else. */
 function slices(part: Part): P3[][] {
   const [w, d, h] = partSize(part)
   const round = ['cylinder', 'sphere', 'cone', 'turned'].includes(part.shape)
-  const { rotate = 0, top = 1 } = part
-  const leans = typeof rotate !== 'number' && (rotate[0] !== 0 || rotate[1] !== 0)
-  const count = Math.max(
-    leans ? Math.min(40, Math.ceil(h / PIECE)) : 1,
-    ['sphere', 'cone'].includes(part.shape) ? 4 : 1,
-  )
+  const { top = 1 } = part
+  /** Into how many, along one of its sides: what lies flat or stands upright stays whole. */
+  const cuts = (way: P3, length: number) => {
+    const up = Math.abs(turnedPart({ ...part, at: [0, 0, 0] }, way)[2])
+    return up < 0.02 || up > 0.999 ? 1 : Math.min(14, Math.ceil(length / PIECE))
+  }
+  const layers = Math.max(cuts([0, 0, 1], h), ['sphere', 'cone'].includes(part.shape) ? 4 : 1)
   /** How wide it is at this share of its height. */
   const wide = (k: number) => {
     if (part.shape === 'sphere') return Math.sqrt(Math.max(0, 1 - (2 * k - 1) ** 2))
     if (part.shape === 'cone') return 1 - k
     return part.shape === 'box' || part.shape === 'cylinder' ? 1 + (top - 1) * k : 1
   }
-  const at = (k: number, by: number) => (round ? ring(w * by, d * by, h * k) : square(w * by, d * by, h * k))
-  return Array.from({ length: count }, (_, i) => {
-    const [low, high] = [i / count, (i + 1) / count]
-    // The widest of a ball is in the middle, where two slices meet.
-    return [...at(low, wide(low)), ...at(high, wide(high))]
-  }).flatMap((slice) => (leans && !round && Math.max(w, d) > 4 * PIECE ? across(slice, w, d) : [slice]))
-}
-
-/** A slice of a long part that leans, cut along its longer side. */
-function across(slice: P3[], w: number, d: number): P3[][] {
-  const side = w >= d ? 0 : 1
-  const count = Math.min(40, Math.ceil(Math.max(w, d) / PIECE))
-  return Array.from({ length: count }, (_, i) =>
-    slice.map((point) => {
-      const moved: P3 = [...point]
-      const length = 2 * Math.abs(point[side])
-      moved[side] = length * ((i + (point[side] > 0 ? 1 : 0)) / count - 0.5)
-      return moved
-    }),
+  const between = (count: number) => Array.from({ length: count }, (_, i) => [i / count, (i + 1) / count] as const)
+  if (round) {
+    return between(layers).map((ends) => ends.flatMap((k) => ring(w * wide(k), d * wide(k), h * k)))
+  }
+  const [columns, rows] = [cuts([1, 0, 0], w), cuts([0, 1, 0], d)]
+  return between(layers).flatMap((ks) =>
+    between(columns).flatMap((us) =>
+      between(rows).map((vs) =>
+        ks.flatMap((k) =>
+          us.flatMap((u) => vs.map((v): P3 => [(u - 0.5) * w * wide(k), (v - 0.5) * d * wide(k), h * k])),
+        ),
+      ),
+    ),
   )
 }
 
@@ -158,19 +169,27 @@ const ring = (w: number, d: number, z: number, [x, y]: P2 = [0, 0]): P3[] =>
 const cube = ([x, y, z]: P3, half: number): P3[] =>
   [-half, half].flatMap((c) => square(2 * half, 2 * half, z + c).map(([a, b, up]): P3 => [x + a, y + b, up]))
 
-/** The points of a line about a piece apart: fewer where they are dense, more where they are far from each other. */
-function divided(line: P3[]): P3[] {
-  const out = line.slice(0, 1)
-  for (const [i, point] of line.entries()) {
-    const last = out.at(-1)!
-    const way = Math.hypot(...point.map((v, k) => v - last[k]!))
-    if (!way || (way < PIECE && i < line.length - 1)) continue
-    const steps = Math.min(200, Math.ceil(way / PIECE - 0.5) || 1)
-    for (let step = 1; step <= steps; step++)
-      out.push(point.map((v, k) => last[k]! + ((v - last[k]!) * step) / steps) as P3)
+/** A line in stretches about a piece long, each with all of its points: short ones go together, long ones are cut. */
+function stretches(line: P3[]): P3[][] {
+  const long = line.slice(1).reduce((sum, p, i) => sum + apart(line[i]!, p), 0)
+  const piece = Math.max(PIECE, long / MOST)
+  const out: P3[][] = []
+  let open = line.slice(0, 1)
+  for (const point of line.slice(1)) {
+    const last = open.at(-1)!
+    const steps = Math.max(1, Math.round(apart(last, point) / piece))
+    for (let step = 1; step <= steps; step++) {
+      const next = point.map((v, k) => last[k]! + ((v - last[k]!) * step) / steps) as P3
+      open.push(next)
+      if (apart(open[0]!, next) < piece * 0.9) continue
+      out.push(open)
+      open = [next]
+    }
   }
-  return out
+  return open.length > 1 || !out.length ? [...out, open] : out
 }
+
+const apart = (a: P3, b: P3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
 
 /** The convex outline around points, counter-clockwise; fewer than three corners when they are in one line. */
 function hull(points: P2[]): P2[] {
