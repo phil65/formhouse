@@ -16,7 +16,7 @@ export interface Generator {
 const CLOCK = 'there is no clock here: the same input always gives the same'
 
 /** In the place of what gives something else each time, or is there in some engines only; also for import and require. */
-const REFUSED = Object.fromEntries(
+export const REFUSED = Object.fromEntries(
   Object.entries({
     Date: CLOCK,
     crypto: CLOCK,
@@ -30,19 +30,17 @@ const REFUSED = Object.fromEntries(
   ]),
 )
 
+const oneLine = (code: string) => code.replace(/\n\s*/g, ' ')
+
 /**
- * Every number has a name, so one more decision changes none of the others. `Math.sin` and its like differ between
- * engines in the last digits: they are cut off. Texts are compared letter by letter, whatever language the host speaks.
+ * Put before code that must give the same each time, with `REFUSED` among its globals; `chance` says what to take instead
+ * of `Math.random`. `Math.sin` and its like differ between engines in the last digits: they are cut off. Texts are compared
+ * letter by letter, whatever language the host speaks.
  */
-const BEFORE = `const __refuse = (what) => function () { throw new Error(what) };
+export const steady = (chance: string): string =>
+  oneLine(`const __refuse = (what) => function () { throw new Error(what) };
   const __clock = "${CLOCK}";
   class Date { constructor() { throw new Error(__clock) } static now() { throw new Error(__clock) } }
-  const __dice = {
-    between: (name, from, to) => from + (to - from) * __roll(name),
-    whole: (name, from, to) => from + Math.floor(__roll(name) * (to - from + 1)),
-    pick: (name, list) => list[Math.floor(__roll(name) * list.length)],
-    chance: (name, share) => __roll(name) < share,
-  };
   (() => {
     const { round, abs } = Math;
     const cut = (n) => (abs(n) < 1000 ? round(n * 1e12) / 1e12 : Number(n.toPrecision(14)));
@@ -50,13 +48,22 @@ const BEFORE = `const __refuse = (what) => function () { throw new Error(what) }
       const own = Math[name];
       Math[name] = (...given) => cut(own(...given));
     }
-    Math.random = __refuse("Math.random is another number each time: take dice.between(name, from, to)");
+    Math.random = __refuse("Math.random is another number each time: ${chance}");
     String.prototype.localeCompare = function (other) {
       const [a, b] = [String(this), String(other)];
       return a < b ? -1 : a > b ? 1 : 0;
     };
   })();
-  const crypto = { randomUUID: __refuse(__clock), getRandomValues: __refuse(__clock) };`.replace(/\n\s*/g, ' ')
+  const crypto = { randomUUID: __refuse(__clock), getRandomValues: __refuse(__clock) };`)
+
+/** Every number has a name, so one more decision changes none of the others. */
+const DICE = oneLine(`const __dice = {
+    between: (name, from, to) => from + (to - from) * __roll(name),
+    whole: (name, from, to) => from + Math.floor(__roll(name) * (to - from + 1)),
+    pick: (name, list) => list[Math.floor(__roll(name) * list.length)],
+    chance: (name, share) => __roll(name) < share,
+  };`)
+const BEFORE = `${steady('take dice.between(name, from, to)')} ${DICE}`
 
 /** Letters of a text; the largest style anybody has written had 80,000. */
 const LONGEST = 150_000

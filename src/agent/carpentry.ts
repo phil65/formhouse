@@ -145,7 +145,7 @@ function declared(name: string, value: unknown, options: Bag, first: Control['in
 }
 
 /** What a control is worth with what was set; a value from an older version of it may not fit any more. */
-function settled(control: Control, set: unknown): Control['value'] {
+export function settled(control: Control, set: unknown): Control['value'] {
   if (set === undefined || typeof set !== typeof control.value || Number.isNaN(set)) return control.value
   if (control.kind === 'number') return Math.min(control.max!, Math.max(control.min!, set as number))
   if (control.kind === 'choice') return control.options!.includes(set as string) ? (set as string) : control.value
@@ -154,15 +154,15 @@ function settled(control: Control, set: unknown): Control['value'] {
 }
 
 /** What a control can be, in words. */
-const rangeOf = ({ kind, min, max, options }: Control) =>
+export const rangeOf = ({ kind, min, max, options }: Control) =>
   kind === 'number'
     ? `it goes from ${min} to ${max}`
     : kind === 'choice'
       ? `its options are ${options!.join(', ')}`
       : 'a color is "#rrggbb"'
 
-/** Runs one program on the draft, which it changes; throws where the program stops. */
-export function runStep(draft: Draft, code: string, furniture: Own, hooks: Hooks = {}) {
+/** The functions a program has, working on the draft. */
+export function toolsFor(draft: Draft, code: string, furniture: Own, hooks: Hooks = {}) {
   /** Names, also with a star at the end: "slat*". */
   const pick = (wanted: unknown): string[] => {
     const list = (Array.isArray(wanted) ? wanted : [wanted]).flatMap((one) => {
@@ -198,7 +198,7 @@ export function runStep(draft: Draft, code: string, furniture: Own, hooks: Hooks
   }
 
   const kept = hooks.again ? takenBy(code) : {}
-  const globals = () => ({
+  return {
     param: Host.fn(([given, value, options]) => {
       if (typeof given !== 'string' || !given.trim()) throw fail('param(name, value, options): the name is missing')
       const name = given.trim()
@@ -315,9 +315,18 @@ export function runStep(draft: Draft, code: string, furniture: Own, hooks: Hooks
       hooks.look?.(angles.slice(0, 4), of === undefined ? undefined : pick(of))
     }),
     show: Host.fn(([wanted, of]) => hooks.show?.(angleOf(wanted), of === undefined ? undefined : pick(of))),
-  })
+  }
+}
+
+/** Runs one program on the draft, which it changes; throws where the program stops. */
+export function runStep(draft: Draft, code: string, furniture: Own, hooks: Hooks = {}) {
+  const globals = () => toolsFor(draft, code, furniture, hooks)
   // Its piece goes along in a file to other people, who run it again with every slider they move.
-  return runProgram(code, globals, { foreign: true, ...(hooks.timeout !== undefined && { timeout: hooks.timeout }) })
+  return runProgram(code, globals, {
+    foreign: true,
+    typescript: true,
+    ...(hooks.timeout !== undefined && { timeout: hooks.timeout }),
+  })
 }
 
 /** The parts a piece began with, without what is none in a damaged file. */

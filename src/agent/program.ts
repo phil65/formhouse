@@ -1,6 +1,6 @@
 /** Runs what an agent writes: JavaScript that reaches nothing but the functions it is given. */
 import type { Runtime } from 'psychoscript'
-import { CodeError, codeOf, type Run } from '../sandbox/code.js'
+import { type Code, CodeError, codeOf, type CodeOptions, type Run } from '../sandbox/code.js'
 
 export { fail } from '../sandbox/code.js'
 
@@ -54,17 +54,20 @@ export interface ProgramOptions {
   timeout?: number
   /** It may come from anywhere: no regular expression that could take forever. */
   foreign?: boolean
+  /** Types may be in it, as in a piece that was in a file of its own. */
+  typescript?: boolean
 }
 
 /** Throws, with the line, when the program fails: whoever calls has changed nothing yet. */
 export async function runProgram(
   code: string,
   globals: () => Runtime.Globals,
-  { timeout = TIMEOUT, foreign = false }: ProgramOptions = {},
+  { timeout = TIMEOUT, foreign = false, typescript = false }: ProgramOptions = {},
 ): Promise<Run> {
   const logged = (logs: string[]) => (logs.length ? ['Log:', ...logs] : [])
   try {
-    const run = codeOf(code, { timeout: Math.min(timeout, TIMEOUT), most: MAX_RESULT, foreign })
+    const options = { timeout: Math.min(timeout, TIMEOUT), most: MAX_RESULT, foreign }
+    const run = typescript ? withTypes(code, options) : codeOf(code, options)
     const { value, logs } = await run(globals())
     return { value, logs: logged(logs) }
   } catch (error) {
@@ -72,6 +75,19 @@ export async function runProgram(
     const { message, line, kind, logs } = error
     const what = `The program ${kind === 'read' ? "can't run" : 'stopped'}${line ? ` (line ${line})` : ''}: ${message}`
     throw new ProgramError([`Nothing was changed. ${what}`, ...logged(logs)].join('\n'), kind === 'endless')
+  }
+}
+
+/** As JavaScript when it is that: it goes on meaning what it always did. */
+function withTypes(code: string, options: CodeOptions): Code {
+  try {
+    return codeOf(code, options)
+  } catch (error) {
+    try {
+      return codeOf(code, { ...options, typescript: true })
+    } catch {
+      throw error
+    }
   }
 }
 

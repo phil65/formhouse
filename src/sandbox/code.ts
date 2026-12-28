@@ -79,6 +79,34 @@ export function reader(typescript: boolean): (source: string) => CodeError | und
   }
 }
 
+/**
+ * The text without the statements that only call one of these functions, each line where it was. What can't be read stays
+ * as it is.
+ */
+export function withoutCalls(source: string, names: string[]): string {
+  const read = deep(() => Runtime.make({}).compile(source))
+  if (!read.ok) return source
+  let text = source
+  const open: unknown[] = [read.value.ast]
+  while (open.length) {
+    const node = open.pop()
+    if (typeof node !== 'object' || node === null) continue
+    const { type, start, end, expression } = node as Partial<{
+      type: string
+      start: number
+      end: number
+      expression: { type?: string; callee?: { name?: string } }
+    }>
+    const callee = type === 'ExpressionStatement' && expression?.type === 'CallExpression' && expression.callee?.name
+    if (callee && names.includes(callee)) {
+      // Something else may need a statement there: "if (wide) setParam(…)".
+      const blank = `;${text.slice(start! + 1, end).replace(/[^\n]/g, ' ')}`
+      text = text.slice(0, start) + blank + text.slice(end)
+    } else open.push(...Object.values(node))
+  }
+  return text === source ? source : text.replace(/^[ \t]*;[ \t]*$/gm, '').replace(/[ \t]+$/gm, '')
+}
+
 const NO_REGEXP = 'there is no RegExp here: write the expression between slashes'
 
 /** Reads it; throws a `CodeError` when that can't be done. */
