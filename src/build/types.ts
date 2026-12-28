@@ -7,6 +7,8 @@ export interface Materials {
   get(surface: Surface): THREE.Material
   /** Whether the house has a photo or a pattern of this name: then "lavender" is no color. Missing: it has none. */
   isPhoto?(surface: Surface): boolean
+  /** Another number once surfaces have got other materials: what was built with the old ones is out of date. */
+  readonly revision?: number
   /** Window glass; `lit` = warm light behind it (evening, night). */
   glass(lit: boolean): THREE.Material
   /** A shining material (bulbs, candles). */

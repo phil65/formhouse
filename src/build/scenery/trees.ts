@@ -44,8 +44,11 @@ const trunk = (high: number): Piece => [
   BARK,
 ]
 
-/** Those people stand under are the catalog's, with leaves. */
-export function buildLindens(grown: Grown, lib: Materials): THREE.Group[] {
+/** Those people stand under are the catalog's, with leaves: what makes one, and where it stands. Two with the same key are alike. */
+export function lindensOf(
+  grown: Grown,
+  lib: Materials,
+): { key: string; build: () => THREE.Group; at: THREE.Matrix4 }[] {
   return grown.trees
     .filter(({ kind }) => kind === 'linden')
     .map(({ at, size, rotation }) => {
@@ -56,11 +59,13 @@ export function buildLindens(grown: Grown, lib: Materials): THREE.Group[] {
         rotation,
         size: [4.6 * size, 4.6 * size, 6 * size],
       }
-      const { scene } = blankHouse('Square', { floor: 'Ground floor', room: 'Room' })
-      const group = buildObject(tree, lib, scene)
-      group.position.set(at[0], heightAt(grown, at), -at[1])
-      group.rotation.y = THREE.MathUtils.degToRad(rotation)
-      return group
+      return {
+        key: JSON.stringify(tree),
+        build: () => buildObject(tree, lib, blankHouse('Square', { floor: 'Ground floor', room: 'Room' }).scene),
+        at: new THREE.Matrix4()
+          .makeRotationY(THREE.MathUtils.degToRad(rotation))
+          .setPosition(at[0], heightAt(grown, at), -at[1]),
+      }
     })
 }
 

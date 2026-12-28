@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import type { P2 } from '../../house/schema.js'
 import { heightAt, nearestOn } from '../../scenery/ground.js'
 import type { Grown, Way } from '../../scenery/schema.js'
+import type { Steps } from '../../steps.js'
 import type { Materials } from '../types.js'
 
 /** The ground goes on as at its edge, in larger and larger cells: nobody sees where the place ends. */
@@ -48,6 +49,7 @@ function skin(
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs.flat(), 2))
   geometry.setIndex(index)
   geometry.computeVertexNormals()
+  geometry.computeBoundingSphere()
   const mesh = new THREE.Mesh(geometry, material)
   mesh.receiveShadow = true
   return mesh
@@ -67,18 +69,20 @@ function underWay({ line, wide }: Way, grid: number[]): number[] {
   })
 }
 
-function groundOf(grown: Grown, lib: Materials): THREE.Mesh {
+function* groundOf(grown: Grown, lib: Materials): Steps<THREE.Mesh> {
   const { size, count } = grown.ground
   const inner = Array.from({ length: count + 1 }, (_, i) => (i / count - 0.5) * size)
   const line = [...BEYOND.toReversed().map((far) => -size / 2 - far), ...inner, ...BEYOND.map((far) => size / 2 + far)]
-  const under = new Set(grown.ways.flatMap((way) => underWay(way, line)))
-  const points = line.flatMap((y, j) =>
-    line.map((x, i): [number, number, number] => [
-      x,
-      y,
-      heightAt(grown, [x, y]) - (under.has(j * line.length + i) ? SUNK : 0),
-    ]),
-  )
+  const under = new Set<number>()
+  for (const way of grown.ways) {
+    for (const i of underWay(way, line)) under.add(i)
+    yield
+  }
+  const points: [number, number, number][] = []
+  for (const y of line) {
+    for (const x of line) points.push([x, y, heightAt(grown, [x, y]) - (under.has(points.length) ? SUNK : 0)])
+    yield
+  }
   const uvs = points.map(([x, y]): P2 => [x, y])
   return skin(points, line.length, uvs, lib.get('grass'))
 }
@@ -140,6 +144,11 @@ function squareOf({ square }: Grown, lib: Materials): THREE.Mesh {
   return mesh
 }
 
-export function buildLand(grown: Grown, lib: Materials): THREE.Mesh[] {
-  return [groundOf(grown, lib), ...grown.ways.map((way) => wayOf(grown, way, lib)), squareOf(grown, lib)]
+export function* landSteps(grown: Grown, lib: Materials): Steps<THREE.Mesh[]> {
+  const meshes = [yield* groundOf(grown, lib)]
+  for (const way of grown.ways) {
+    meshes.push(wayOf(grown, way, lib))
+    yield
+  }
+  return [...meshes, squareOf(grown, lib)]
 }

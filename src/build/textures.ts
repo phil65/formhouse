@@ -4,6 +4,7 @@
  * (mortar and joints keep their own color).
  */
 import * as THREE from 'three'
+import { atOnce, type Steps } from '../steps.js'
 import { share } from './shared.js'
 
 /** Texels per side. */
@@ -947,8 +948,14 @@ export function paintTextures(recipe: Recipe): Textures {
 }
 
 /** Paints what is still waiting, now: for pictures that must not show half a house. */
-export function finishPainting(): void {
-  while (waiting.length) paintStep()
+export const finishPainting = (): void => atOnce(paintSteps())
+
+/** The same, step by step. */
+export function* paintSteps(): Steps {
+  while (waiting.length) {
+    paintStep()
+    yield
+  }
 }
 
 function paintOn(): void {

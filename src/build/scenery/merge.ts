@@ -1,78 +1,115 @@
 /** Many small meshes as one for each material: a village in a few draw calls. */
 import * as THREE from 'three'
+import type { Steps } from '../../steps.js'
 import { PAINT } from '../materials.js'
 import type { Materials } from '../types.js'
 import { isPaint } from './shell.js'
 
 /** Lists of numbers for the graphics card, of one mesh. */
-interface Piece {
+interface Points {
   position: Float32Array
   normal: Float32Array
   uv: Float32Array
   color?: Float32Array
 }
 
-interface Bucket {
+/** Those meshes of a thing that become one mesh, in the thing's own coordinates. */
+interface Piece extends Points {
+  key: string
   material: THREE.Material
   casts: boolean
-  pieces: Piece[]
+  /** Around all of its points. */
+  box: THREE.Box3
 }
 
-export class Merger {
-  #buckets = new Map<string, Bucket>()
-  #lib: Materials
+/** A house or a tree, ready to be put into a place, or into several one after the other. */
+export interface Thing {
+  pieces: Piece[]
   /** Copies with a color each (bulbs, baubles), whose material can't have it in its points: they stay as they are. */
-  #copies: THREE.InstancedMesh[] = []
+  copies: THREE.InstancedMesh[]
+}
 
-  constructor(lib: Materials) {
-    this.#lib = lib
-  }
+const SIZES = [
+  ['position', 3],
+  ['normal', 3],
+  ['uv', 2],
+  ['color', 3],
+] as const
 
-  /** Takes all shapes in a group as they stand; the group itself is not needed after that. */
-  add(group: THREE.Object3D): void {
-    group.updateMatrixWorld(true)
-    group.traverse((node) => {
-      if (!(node instanceof THREE.Mesh) || Array.isArray(node.material)) return
-      if (node instanceof THREE.InstancedMesh && node.instanceColor) return void this.#copies.push(node)
-      const own = new THREE.Matrix4()
-      for (let i = 0; i < (node instanceof THREE.InstancedMesh ? node.count : 1); i++) {
-        if (node instanceof THREE.InstancedMesh) node.getMatrixAt(i, own)
-        this.#take(node, own.premultiply(node.matrixWorld))
-      }
-      node.geometry.dispose()
-    })
-  }
+const pointsFor = (count: number, colored: boolean): Points => ({
+  position: new Float32Array(count * 3),
+  normal: new Float32Array(count * 3),
+  uv: new Float32Array(count * 2),
+  ...(colored && { color: new Float32Array(count * 3).fill(1) }),
+})
 
-  #take(mesh: THREE.Mesh, matrix: THREE.Matrix4): void {
-    const own = mesh.material as THREE.MeshStandardMaterial
-    const painted = isPaint(own)
+/** Bytes of its lists. */
+export function bytesOf({ pieces, copies }: Thing): number {
+  const lists = [
+    ...pieces.flatMap((piece) => SIZES.map(([name]) => piece[name])),
+    ...copies.flatMap(({ geometry, instanceMatrix, instanceColor }) =>
+      [...Object.values(geometry.attributes), geometry.index, instanceMatrix, instanceColor].map((one) => one?.array),
+    ),
+  ]
+  return lists.reduce((sum, list) => sum + (list?.byteLength ?? 0), 0)
+}
+
+/** Takes all shapes in a group as they stand; the group itself is not needed after that. */
+export function* thingOf(group: THREE.Object3D, lib: Materials): Steps<Thing> {
+  group.updateMatrixWorld(true)
+  const copies: THREE.InstancedMesh[] = []
+  const wanted = new Map<string, { material: THREE.Material; casts: boolean; meshes: THREE.Mesh[]; count: number }>()
+  group.traverse((node) => {
+    if (!(node instanceof THREE.Mesh) || Array.isArray(node.material)) return
+    if (node instanceof THREE.InstancedMesh && node.instanceColor) return void copies.push(node)
     // Plain colors go into the points of one mesh.
-    const material = painted ? this.#lib.get(PAINT) : own
-    const key = `${material.uuid} ${mesh.castShadow}`
-    let bucket = this.#buckets.get(key)
-    if (!bucket) {
-      bucket = { material, casts: mesh.castShadow, pieces: [] }
-      this.#buckets.set(key, bucket)
+    const material: THREE.Material = isPaint(node.material) ? lib.get(PAINT) : node.material
+    const key = `${material.uuid} ${node.castShadow}`
+    let bucket = wanted.get(key)
+    if (!bucket) wanted.set(key, (bucket = { material, casts: node.castShadow, meshes: [], count: 0 }))
+    bucket.meshes.push(node)
+    bucket.count += (node.geometry.index ?? node.geometry.attributes.position!).count * timesOf(node)
+  })
+  const pieces: Piece[] = []
+  for (const [key, { material, casts, meshes, count }] of wanted) {
+    const points = pointsFor(count, material.vertexColors)
+    let at = 0
+    for (const mesh of meshes) {
+      at = write(mesh, points, at)
+      mesh.geometry.dispose()
+      yield
     }
-    const { position, normal, uv, color } = mesh.geometry.attributes
-    const index = mesh.geometry.index
-    const { count } = index ?? position!
-    const to = new Float32Array(count * 3)
-    const turned = new Float32Array(count * 3)
-    const at = new Float32Array(count * 2)
-    const colors = painted || material.vertexColors ? new Float32Array(count * 3).fill(1) : undefined
-    // Written out, without a list or an object for each point: a village has millions of them.
-    const [from, facing, places] = [position!.array, normal!.array, uv?.array]
+    pieces.push({ key, material, casts, box: new THREE.Box3().setFromArray(points.position), ...points })
+  }
+  return { pieces, copies }
+}
+
+const timesOf = (mesh: THREE.Mesh) => (mesh instanceof THREE.InstancedMesh ? mesh.count : 1)
+
+/** Writes a mesh into the lists, from point number `at` on; gives back where it ends. */
+function write(mesh: THREE.Mesh, to: Points, at: number): number {
+  const own = mesh.material as THREE.MeshStandardMaterial
+  const painted = isPaint(own)
+  const { position, normal, uv, color } = mesh.geometry.attributes
+  const index = mesh.geometry.index
+  const { count } = index ?? position!
+  // Written out, without a list or an object for each point: a village has millions of them.
+  const [from, facing, places] = [position!.array, normal!.array, uv?.array]
+  const matrix = new THREE.Matrix4()
+  for (let one = 0; one < timesOf(mesh); one++) {
+    if (mesh instanceof THREE.InstancedMesh) mesh.getMatrixAt(one, matrix)
+    else matrix.identity()
+    matrix.premultiply(mesh.matrixWorld)
     const [a, b, c, , d, e, f, , g, h, i, , x0, y0, z0] = matrix.elements
     const [n0, n1, n2, n3, n4, n5, n6, n7, n8] = new THREE.Matrix3().getNormalMatrix(matrix).elements
-    for (let j = 0; j < count; j++) {
+    for (let j = 0; j < count; j++, at++) {
       const k = index ? index.getX(j) : j
       const x = from[k * 3]!
       const y = from[k * 3 + 1]!
       const z = from[k * 3 + 2]!
-      to[j * 3] = a * x + d * y + g * z + x0
-      to[j * 3 + 1] = b * x + e * y + h * z + y0
-      to[j * 3 + 2] = c * x + f * y + i * z + z0
+      to.position[at * 3] = a * x + d * y + g * z + x0
+      to.position[at * 3 + 1] = b * x + e * y + h * z + y0
+      to.position[at * 3 + 2] = c * x + f * y + i * z + z0
       const u = facing[k * 3]!
       const v = facing[k * 3 + 1]!
       const w = facing[k * 3 + 2]!
@@ -80,51 +117,83 @@ export class Merger {
       const ny = n1 * u + n4 * v + n7 * w
       const nz = n2 * u + n5 * v + n8 * w
       const long = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1
-      turned[j * 3] = nx / long
-      turned[j * 3 + 1] = ny / long
-      turned[j * 3 + 2] = nz / long
+      to.normal[at * 3] = nx / long
+      to.normal[at * 3 + 1] = ny / long
+      to.normal[at * 3 + 2] = nz / long
       if (places) {
-        at[j * 2] = places[k * 2]!
-        at[j * 2 + 1] = places[k * 2 + 1]!
+        to.uv[at * 2] = places[k * 2]!
+        to.uv[at * 2 + 1] = places[k * 2 + 1]!
       }
-      if (!colors) continue
+      if (!to.color) continue
       if (painted) {
-        colors[j * 3] = own.color.r
-        colors[j * 3 + 1] = own.color.g
-        colors[j * 3 + 2] = own.color.b
+        to.color[at * 3] = own.color.r
+        to.color[at * 3 + 1] = own.color.g
+        to.color[at * 3 + 2] = own.color.b
       } else if (color) {
-        colors[j * 3] = color.getX(k)
-        colors[j * 3 + 1] = color.getY(k)
-        colors[j * 3 + 2] = color.getZ(k)
+        to.color[at * 3] = color.getX(k)
+        to.color[at * 3 + 1] = color.getY(k)
+        to.color[at * 3 + 2] = color.getZ(k)
       }
     }
-    bucket.pieces.push({ position: to, normal: turned, uv: at, ...(colors && { color: colors }) })
   }
+  return at
+}
 
-  meshes(): THREE.Mesh[] {
-    for (const copies of this.#copies) copies.matrixWorld.decompose(copies.position, copies.quaternion, copies.scale)
-    const merged = [...this.#buckets.values()].map(({ material, casts, pieces }) => {
-      const geometry = new THREE.BufferGeometry()
-      const join = (name: keyof Piece, size: number) => {
-        const lists = pieces.flatMap((piece) => piece[name] ?? [])
-        if (!lists.length) return
-        const all = new Float32Array(lists.reduce((sum, { length }) => sum + length, 0))
-        let at = 0
-        for (const list of lists) {
-          all.set(list, at)
-          at += list.length
-        }
-        geometry.setAttribute(name, new THREE.BufferAttribute(all, size))
-      }
-      join('position', 3)
-      join('normal', 3)
-      join('uv', 2)
-      join('color', 3)
-      const mesh = new THREE.Mesh(geometry, material)
-      mesh.castShadow = casts
-      mesh.receiveShadow = !material.transparent
-      return mesh
-    })
-    return [...merged, ...this.#copies]
+/** Writes a list of points or directions as they stand in the place: turned and, points, moved. */
+function put(from: Float32Array, to: Float32Array, at: number, { elements }: THREE.Matrix4, moved: 0 | 1): void {
+  const [a, b, c, , d, e, f, , g, h, i, , x0, y0, z0] = elements
+  for (let k = 0; k < from.length; k += 3) {
+    const x = from[k]!
+    const y = from[k + 1]!
+    const z = from[k + 2]!
+    to[at + k] = a * x + d * y + g * z + x0 * moved
+    to[at + k + 1] = b * x + e * y + h * z + y0 * moved
+    to[at + k + 2] = c * x + f * y + i * z + z0 * moved
   }
+}
+
+/** All things where they stand (`at` turns and moves, no more), as one mesh for each material. The things stay as they are. */
+export function* joined(things: readonly { thing: Thing; at: THREE.Matrix4 }[]): Steps<THREE.Mesh[]> {
+  const buckets = new Map<string, { piece: Piece; at: THREE.Matrix4 }[]>()
+  for (const { thing, at } of things)
+    for (const piece of thing.pieces) {
+      const bucket = buckets.get(piece.key)
+      if (bucket) bucket.push({ piece, at })
+      else buckets.set(piece.key, [{ piece, at }])
+    }
+  const meshes: THREE.Mesh[] = []
+  for (const bucket of buckets.values()) {
+    const [{ piece: first }] = bucket as [(typeof bucket)[0]]
+    const geometry = new THREE.BufferGeometry()
+    for (const [name, size] of SIZES) {
+      if (!first[name]) continue
+      const all = new Float32Array(bucket.reduce((sum, { piece }) => sum + piece[name]!.length, 0))
+      let done = 0
+      for (const { piece, at } of bucket) {
+        const list = piece[name]!
+        if (name === 'position' || name === 'normal') put(list, all, done, at, name === 'position' ? 1 : 0)
+        else all.set(list, done)
+        done += list.length
+        yield
+      }
+      geometry.setAttribute(name, new THREE.BufferAttribute(all, size))
+    }
+    // From the boxes of the pieces: else the first picture looks at every single point for it.
+    const box = new THREE.Box3()
+    for (const { piece, at } of bucket) box.union(piece.box.clone().applyMatrix4(at))
+    geometry.boundingSphere = box.getBoundingSphere(new THREE.Sphere())
+    const mesh = new THREE.Mesh(geometry, first.material)
+    mesh.castShadow = first.casts
+    mesh.receiveShadow = !first.material.transparent
+    meshes.push(mesh)
+  }
+  for (const { thing, at } of things)
+    for (const copies of thing.copies) {
+      const own = copies.clone()
+      own.geometry = copies.geometry.clone()
+      own.matrixWorld.multiplyMatrices(at, copies.matrixWorld).decompose(own.position, own.quaternion, own.scale)
+      meshes.push(own)
+      yield
+    }
+  return meshes
 }

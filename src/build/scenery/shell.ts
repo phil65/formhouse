@@ -9,13 +9,14 @@ import { planeHeight, ROOF_THICKNESS, roofHeight, roofPlanes, roofPolygons } fro
 import type { House, HouseObject, Opening, P2, Part, Rect, Roof, Wall } from '../../house/schema.js'
 import { SLAB } from '../../house/schema.js'
 import { splitSurface } from '../../house/surface.js'
+import { atOnce, type Steps } from '../../steps.js'
 import { TRIM } from '../context.js'
 import { add, box, Builder, clipAll, type Frame, type Half, place, plate, rect, type V3 } from '../geometry.js'
 import { surfaceColor } from '../materials.js'
 import { buildObject } from '../objects.js'
 import { shutterRoom } from '../openings.js'
 import { placeObject } from '../placing.js'
-import { buildStructure } from '../structure.js'
+import { structureSteps } from '../structure.js'
 import type { Materials } from '../types.js'
 
 const PANE = 'lacquer:#3f5059'
@@ -209,7 +210,9 @@ function beams(b: Builder, { position, rotation, lift = 0, parts = [] }: HouseOb
 }
 
 /** The house in its own coordinates. */
-export function buildShell(house: House, lib: Materials): THREE.Group {
+export const buildShell = (house: House, lib: Materials): THREE.Group => atOnce(shellSteps(house, lib))
+
+export function* shellSteps(house: House, lib: Materials): Steps<THREE.Group> {
   const group = new THREE.Group()
   const b = new Builder()
   const plain = isPlain(house)
@@ -222,12 +225,13 @@ export function buildShell(house: House, lib: Materials): THREE.Group {
     const built = buildObject(object, lib, house.scene)
     placeObject(house, object, built)
     group.add(built)
+    yield
   }
   if (plain) {
     walls(b, house, house.roofs[0]!, lib)
     covering(b, house.roofs[0]!, lib)
   } else {
-    const whole = buildStructure(house, 'outside', lib)
+    const whole = yield* structureSteps(house, 'outside', lib)
     // The lawn: the place has its own ground.
     for (const child of [...whole.children]) if (child.userData.id !== 'ground') group.add(child)
   }

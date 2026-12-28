@@ -2,6 +2,7 @@
 import * as THREE from 'three'
 import { buried } from '../house/plan.js'
 import type { House, View } from '../house/schema.js'
+import { atOnce, type Steps } from '../steps.js'
 import type { Context, FloorContext } from './context.js'
 import { floorContext, joinRoofs, roofVisible, seeThrough } from './context.js'
 import { buildBlock } from './block.js'
@@ -18,7 +19,11 @@ import { buildWall, wallHoles } from './walls.js'
  * Everything but the objects, in world coordinates. View "outside" is the whole house; a floor's id
  * shows that floor cut open, with the floors below as its base and nothing above it.
  */
-export function buildStructure(house: House, view: View, lib: Materials): THREE.Group {
+export const buildStructure = (house: House, view: View, lib: Materials): THREE.Group =>
+  atOnce(structureSteps(house, view, lib))
+
+/** The same, wall by wall. */
+export function* structureSteps(house: House, view: View, lib: Materials): Steps<THREE.Group> {
   const group = new THREE.Group()
   group.name = 'structure'
   const shown = house.floors.findIndex((floor) => floor.id === view)
@@ -35,11 +40,13 @@ export function buildStructure(house: House, view: View, lib: Materials): THREE.
   if (!buried(house, view)) group.add(buildGround(context), ...buildZones(context))
 
   if (house.building) group.add(buildBlock(context))
+  yield
 
-  house.floors.forEach((floor, index) => {
-    if (shown >= 0 && index > shown) return
+  for (const [index, floor] of house.floors.entries()) {
+    if (shown >= 0 && index > shown) break
     const own = floorContext(context, index)
     addAll(group, buildRooms(own))
+    yield
     for (const wall of floor.walls) {
       // From above only the shell of the lower floors is visible.
       if (index < shown && !wall.exterior) continue
@@ -49,9 +56,13 @@ export function buildStructure(house: House, view: View, lib: Materials): THREE.
         if (own.cut !== undefined && Math.min(...hole.outline.map((p) => p[1])) > own.cut - 0.01) continue
         group.add(buildOpening(own, wall, hole))
       }
+      yield
     }
-  })
-  for (const roof of context.roofs) group.add(buildRoof(context, roof))
+  }
+  for (const roof of context.roofs) {
+    group.add(buildRoof(context, roof))
+    yield
+  }
   return group
 }
 
