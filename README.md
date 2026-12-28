@@ -103,6 +103,7 @@ const original = exampleHouse()
 const house = { ...original, materials: { photo: { image: 'photos/wall.jpg', size: [2, 1] } } }
 house.objects = house.objects.map((one, i) => (i ? one : { ...one, surface: 'photo' }))
 
+// What it names has to be in it: pieces come in by `embedProps`, pictures like this.
 // The second function converts pictures of a kind that no file takes, on a page with a canvas.
 const load = async (name) => 'data:image/jpeg;base64,/9j/4AAQ'
 const whole = await withPictures(house, load, async () => Promise.reject(new Error('no canvas')))
@@ -188,10 +189,51 @@ const files = await readFiles(house, async (name) => disk[name])
 assert.deepEqual(fileProblems(house, files), ['material "plan": the file "plans/ground.png" is missing'])
 ```
 
-On a page:
+### Pieces in files of their own
+
+A piece made of parts can be a file, too: a small program in JavaScript or TypeScript with the functions of the workshop,
+that many houses name in `from`, each with `values` of its own. `fillProps` runs it in a sandbox and gives the house with its parts.
+That one is for checking, drawing and reading; the house you change and save keeps the names, and handing the filled one to `applyOps`,
+a store or `packHouse` is a type error.
+
+```js
+import assert from 'node:assert/strict'
+import { checkHouse, editWithProps, embedProps, fillProps, objectSize, readFiles } from 'formhouse'
+import { exampleHouse } from 'formhouse/example'
+
+const disk = {
+  'stool.prop.ts': `
+const width: number = param('width', 0.4, { min: 0.3, max: 0.6 })
+piece({ name: 'Stool' })
+part('top', { shape: 'cylinder', size: [width, width, 0.04], at: [0, 0, 0.41], surface: 'wood' })
+part('leg', { shape: 'cylinder', size: [0.04, 0.04, 0.41], at: [0.1, 0.1, 0], mirror: 'xy', surface: 'wood' })`,
+}
+const read = (name) => disk[name]
+
+// `applyOps` for a house with props: it places them as large as they are.
+const stool = { id: 'stool', type: 'custom', from: 'stool.prop.ts', values: { width: 0.5 }, place: { next_to: 'table' } }
+const { house } = await editWithProps(exampleHouse(), [{ op: 'add', to: 'objects', item: stool }], read)
+assert.equal(house.objects.at(-1).parts, undefined)
+
+const files = await readFiles(house, read)
+const { house: full, problems, of } = await fillProps(house, files)
+assert.deepEqual(problems, [])
+assert.deepEqual(objectSize(full.objects.at(-1)), [0.5, 0.5, 0.45])
+// One that is missing or broken is an error at the thing that names it, and a plain box in the picture.
+assert.deepEqual(checkHouse(house, { files, props: of }), [])
+
+// Copies instead of names, for a house that goes to somebody else.
+const { house: whole } = await embedProps(house, files)
+assert.equal(whole.objects.at(-1).recipe.values.width, 0.5)
+```
+
+`checkProp(text)` runs one file by itself, for whoever edits it: its size, its sliders, and what is wrong at which line. `propText`
+makes such a file from a piece that is in a house. More in [docs/props.md](docs/props.md).
+
+### Files on a page
 
 ```ts
-import { type House, HouseStore, readFiles } from 'formhouse'
+import { fillProps, type House, HouseStore, type Props, readFiles } from 'formhouse'
 import { createTools } from 'formhouse/agent'
 import { exampleHouse } from 'formhouse/example'
 import { HouseView } from 'formhouse/view'
@@ -203,20 +245,25 @@ const read = async (name: string) => {
   const answer = await fetch(`/files?name=${encodeURIComponent(name)}`)
   return answer.ok ? new Uint8Array(await answer.arrayBuffer()) : null
 }
-// When one of them has changed, `setFiles` with that one is enough: its picture is new, nothing is built again.
+// When a picture has changed, `setFiles` with that one is enough: it is new, nothing is built again.
+let before: Props | undefined
 const files = async (house: House) => {
   const found = await readFiles(house, read)
+  // Only the props that are new are run.
+  const filled = await fillProps(house, found, { before })
+  // Somebody has changed the house since.
+  if (house !== store.house) return found
+  before = filled
+  view.setHouse(filled.house)
   view.setFiles(found)
   return found
 }
-store.subscribe(async (house) => {
-  view.setHouse(house)
-  await files(house)
-})
+store.subscribe(files)
 await files(store.house)
 
-// The agent may name files, too, and hears what is wrong with them; its prompt has the same option: `files: true`.
-const tools = createTools(store, view, { files })
+// The agent may name files, too, and hears what is wrong with them; its prompt has the same options: `files: true` for
+// pictures, `props: true` for pieces.
+const tools = createTools(store, view, { files, props: read })
 ```
 
 A view that is handed no `files` takes a name as an address the browser loads.

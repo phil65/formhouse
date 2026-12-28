@@ -4,6 +4,18 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- **A piece can be in a file of its own**: `{ type: "custom", from: "armchair.prop.ts", values: { width: 0.9 } }` names a small program
+  with the functions of the workshop, in JavaScript or TypeScript. `fillProps(house, files)` runs each once for each set of values and gives
+  the house with their parts in it, for checks, plans, views and films. What is missing or broken is an error at the thing that names
+  it, with the line in its file, and a box of 0.5 m in the picture. Pieces that are in the house stay as they are.
+- `filesOf` lists those files with the kind `prop`: **a host that reads only pictures has to look at `kind`**.
+- `checkProp` runs one such file for an editor, `embedProps` puts copies into a house, `propText` makes a file from a piece in a house.
+  `editWithProps` is `applyOps` for houses with props; `checkHouse` and `applyOps` have an option `props`. The type `FilledHouse` can't be
+  changed, kept or packed.
+- Agents place such pieces, change their values and read their controls (`prop("armchair.prop.ts")` in `run`), when the host has
+  the option `props` in `createTools` and `systemPrompt`.
+- A program of the workshop may be TypeScript.
+
 ## [0.5.0] - 2026-12-28
 
 - **A style can be a program**: `export default function house(plot, dice)` in TypeScript or JavaScript makes one `House` for each plot

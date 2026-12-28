@@ -24,6 +24,9 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
   `check.ts`), edits (`edit.ts`, `store.ts`), where things stand (`place.ts`, `snap.ts`), stairs, roofs, cables
   (`lines.ts`), circuits (`power.ts`), ways (`motion.ts`), films (`film.ts`, `film-check.ts`), files a house names
   (`files.ts`), plans to draw over (`underlay.ts`), a house in one file (`parcel.ts`), the plan as SVG.
+- `src/props/`: pieces in files of their own. `program.ts` runs one (the only file here that loads the sandbox), `fill.ts` all of a
+  house, `edit.ts` changes a house that has some, `text.ts` makes a file from a piece. What needs no program is in
+  `src/house/props.ts`: the type of a filled house, and what keeps its parts out of the saved one. The design: `docs/props.md`.
 - `src/agent/`: `prompt.ts` and `tools.ts` for the house, `guides.ts` the texts that hosts take by themselves,
   `design.ts` and `drawing.ts` for one piece or one pattern; `script.ts` is the `run` tool, `program.ts` runs what it is given,
   `moves.ts` and `films.ts` what `move()` and `film()` read.
@@ -51,6 +54,8 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
 - The library reads no files. `filesOf` says what a house names, the host hands in what is in it, and that stays beside
   the house (`MaterialLibrary.setFiles`), never in it. A new use of files gets a `FileKind` and an entry in `filesOf` and
   `fileProblems`.
+- A house with the parts of its props in it (`FilledHouse`) is to look at. What changes, keeps or writes a house takes a
+  `WrittenHouse` and calls `refuseFilled`.
 - psychoscript is the only runtime dependency, three.js a peer. No `==` pins.
 - English first: names, messages, comments, defaults. Texts for people go through `Words` (`words.ts`), examples in
   prompts through `Examples` (`examples.ts`), both with a German version in `de.ts`. The words by which things are
