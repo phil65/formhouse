@@ -8,6 +8,7 @@ import { paintSteps } from '../textures.js'
 import type { Materials } from '../types.js'
 import { landSteps, pavedIn } from './land.js'
 import { bytesOf, joined, meshesIn, type Thing, thingOf } from './merge.js'
+import { gardensAndFields, thingsOf } from './outside.js'
 import { shellSteps, wholeSteps } from './shell.js'
 import { buildTrees, lindensOf } from './trees.js'
 import { inSeason } from './winter.js'
@@ -33,7 +34,7 @@ export interface BuiltScenery {
 
 /** What is made for a place, or was there already. */
 interface Stock {
-  /** Houses and trees; a group is a house that is built apart. */
+  /** Houses, trees and what stands outside; a group is a house that is built apart. */
   things: Round<Thing | THREE.Group>
   land: Round<THREE.Mesh[]>
   count: { made: number; kept: number }
@@ -91,13 +92,15 @@ function* scenerySteps(
     else all.push({ thing, at: onPlot(one) })
     yield
   }
-  for (const { key: tree, build, at } of lindensOf(grown, lib)) {
+  for (const { key: tree, build, at } of [...lindensOf(grown, lib), ...thingsOf(grown, lib)]) {
     const key = named(tree)
     let thing = things.get(key) as Thing | undefined
     if (!thing) things.set(key, (thing = yield* thingOf(build(), lib)))
     all.push({ thing, at })
     yield
   }
+  // Their shapes follow the ground: they are made anew, which takes a moment.
+  all.push({ thing: yield* thingOf(yield* gardensAndFields(grown, lib), lib), at: new THREE.Matrix4() })
   const place = named(JSON.stringify([grown.seed, grown.ground, grown.square, grown.ways, pavedIn(grown)]))
   let ground = land.get(place)
   if (!ground) land.set(place, (ground = yield* landSteps(grown, lib)))

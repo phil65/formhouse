@@ -108,7 +108,9 @@ describe('the kind of ground', () => {
 describe('is drawn', () => {
   test('in surfaces that have a color of their own, also without their texture', () => {
     for (const kind of GROUND_KINDS) {
-      const surfaces = Object.values(groundSurfaces({ kind }))
+      const { path, ...others } = groundSurfaces({ kind })
+      const surfaces = Object.values(others)
+      expect([others.way, others.square]).toContain(path)
       for (const surface of surfaces) expect(Object.keys(TEXTURES)).toContain(splitSurface(surface).name)
       expect(new Set(surfaces.map((surface) => surfaceColor(surface).getHexString())).size).toBe(surfaces.length)
       const names = meshes(place(kind)).map(nameOf)
@@ -123,6 +125,7 @@ describe('is drawn', () => {
       patches: 'sand:#a05028',
       way: 'sand:#ae572c',
       square: 'paving:#d3b48c',
+      path: 'sand:#ae572c',
     })
     expect(groundSurfaces({}).ground).toBe('grass')
   })

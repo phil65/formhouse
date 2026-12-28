@@ -5,6 +5,7 @@ import { MOST_OPTIONS } from '../sandbox/options.js'
 import { joined } from '../sandbox/words.js'
 import { USUAL, type Wishes } from './schema.js'
 import { GROUND_KINDS, isTint, kindFault } from './kinds.js'
+import { GARDEN, outsideFault, WORDS } from './outside/words.js'
 import { SHIPPED } from './styles/index.js'
 import { DEEP, WIDE } from './style.js'
 import { MOST_WAYS } from './ways.js'
@@ -137,7 +138,8 @@ export const WISHES: Shape = {
   },
   needed: [],
 }
-/** What `changes` says about a plot that is to have a house. */
+export const OUTSIDE: Shape = { fields: WORDS, needed: [] }
+/** What `changes` says about a plot that is to have a house, or about a thing outside. */
 export const CHANGE: Shape = {
   fields: {
     seed: { must: seed, text: 'Another one is another house.' },
@@ -153,6 +155,7 @@ export const CHANGE: Shape = {
       ),
       text: 'By the id of something in the house: none, or the fields that are different.',
     },
+    garden: { must: GARDEN.must, text: 'What is around the garden of this house.' },
     house: { must: record({ type: 'object' }), text: 'A finished house, in the place of one of the style.' },
     inPlot: { must: boolean, text: 'Its own coordinates are those of the plot.' },
   },
@@ -226,6 +229,11 @@ export const SCENERY: Shape = {
       must: integer(0, 400),
       text: 'How many trees and shrubs, where nothing else is; left out, as many as suit the ground: 60 on a meadow.',
     },
+    outside: {
+      // Its fields stand at the top, for controls; the pattern is for a text alone.
+      must: test({ ...schemaOf(OUTSIDE), type: ['object', 'string'], pattern: '^none$' }, outsideFault),
+      text: 'What stands around the houses, only what is to differ: left out, what suits the ground; none: nothing at all.',
+    },
     look: {
       must: look,
       text: 'Colors and more by names that the style and all pieces in the houses hear, and which file stands for a kind of piece; or the name of a file with that.',
@@ -236,7 +244,7 @@ export const SCENERY: Shape = {
         additionalProperties: { anyOf: [{ const: 'none' }, schemaOf(CHANGE)] },
         maxProperties: MOST_CHANGES,
       }),
-      text: 'By the id of a plot, such as mill-lane-l3: what is different about the house there, or none.',
+      text: 'By the id of a plot, such as mill-lane-l3: what is different about the house there, or none. Or by that of a thing outside, such as fountain or mill-lane-lamp-2: none, or its from, options, seed, look, changes.',
     },
   },
   needed: ['style', 'village'],

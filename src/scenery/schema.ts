@@ -2,8 +2,9 @@
  * A scenery: a whole village from a small file, and what grows from it. Plain data, no three.js types. Metres and
  * degrees as in a house: x = east, y = north; a paved square lies around [0, 0], the ways lead out from it.
  */
-import type { Changes, House, Look, P2, Rect } from '../house/schema.js'
+import type { Changes, House, Look, P2, Part, Rect, Surface } from '../house/schema.js'
 import type { GroundKind } from './kinds.js'
+import type { OutsideWords } from './outside/words.js'
 
 /** What somebody writes. Everything else follows from it, always the same way within one release. */
 export interface Scenery {
@@ -33,9 +34,14 @@ export interface Scenery {
   }
   /** How many; default 60, on another ground than a meadow what suits it. */
   trees?: number
+  /** What stands around the houses: on the square, along the ways, in gardens and fields. What is left out suits the ground; `none`: nothing. */
+  outside?: Partial<OutsideWords> | 'none'
   /** What the style and all pieces in the houses hear, or the name of a file with that. */
   look?: string | Look
-  /** Changes by hand, by the id of a plot: what is different there, or no house at all. */
+  /**
+   * Changes by hand, by the id of a plot: what is different there, or no house at all. Or by that of a thing outside, such
+   * as `fountain` or `mill-lane-lamp-2`: `none`, or its `from`, `options`, `seed`, `look` and `changes`.
+   */
   changes?: Record<string, PlotChange | 'none'>
 }
 
@@ -66,6 +72,8 @@ export interface PlotChange {
   wishes?: Wishes
   /** By the id of something in the house. */
   changes?: Changes
+  /** What is around its garden, or `open` or `none`. */
+  garden?: OutsideWords['gardens']
   /** This house in the place of one of the style, as it is: `freezeScenery` writes that. Its front is in the south. */
   house?: House
   /** It lies in the plot as its own coordinates say: x from 0 to the plot's width, y from 0 at the front. Without it, its front is where the plot begins. */
@@ -146,6 +154,51 @@ export interface Tree {
   /** 1 is some 6 m high, of a shrub 1 m. */
   size: number
   rotation: number
+  /** The way it stands along, with others of its kind. */
+  way?: string
+}
+
+/** Something that stands outside by itself: a fountain, a lamp, a bench. Its box is the room it takes, its front in the south at rotation 0. */
+export interface OutsideThing extends Box {
+  /** `fountain`, `bench-2`, `square-lamp-1`, or with the way it is at: `mill-lane-lamp-3`. */
+  id: string
+  /** What it looks like: one of `pieces`. */
+  piece: string
+  /** How high it stands. */
+  height: number
+  /** Of what has one: where its light is, [east, north, up] in the place. Nothing shines by itself: that is for a host at night. */
+  light?: [number, number, number]
+}
+
+/** A piece of land in strips, side by side from its left to its right. */
+export interface Field extends Box {
+  /** `field-1`; a bed in a garden has none. */
+  id?: string
+  /** What is on them, and how high that is. */
+  strips: { surface: Surface; high: number }[]
+  /** Lines of hedges at its edges. */
+  hedges?: P2[][]
+}
+
+/** What is around a house. */
+export interface Garden {
+  /** That of its plot. */
+  id: string
+  /** From the front door to the way or the square, or to a yard of the house itself. */
+  path?: { line: P2[]; wide: number }
+  border?: { kind: 'hedge' | 'fence' | 'wall'; color?: string; lines: P2[][] }
+  /** Where the path goes through the border. */
+  gate?: Box
+  bed?: Field
+}
+
+/** All that stands and grows around the houses, but for the trees. */
+export interface Outside {
+  /** The shapes of the things, each once. */
+  pieces: Record<string, { name?: string; parts: Part[] }>
+  things: OutsideThing[]
+  gardens: Garden[]
+  fields: Field[]
 }
 
 export interface Grown {
@@ -161,6 +214,8 @@ export interface Grown {
   next?: string
   houses: GrownHouse[]
   trees: Tree[]
+  /** Not there in a place that was grown before there was such a thing. */
+  outside?: Outside
 }
 
 /** What applies where the file says nothing. */
