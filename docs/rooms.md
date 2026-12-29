@@ -128,5 +128,5 @@ All of this works for whoever furnishes by hand as well, in `place` of an op:
 
 - There are no pictures, curtains or lamps at the ceiling, and no room for a hall.
 - In a scenery rooms are only furnished in the houses one goes into: [`growInsides`](scenery.md#inside-the-houses).
-- A room with slanting walls is furnished along those that aren't.
+- A room with slanting walls is furnished along those that aren't: a round one needs a straight side of 3 m or so for a double bed.
 - Rooms don't know of each other: each rolls its own colors, unless the house has a look.

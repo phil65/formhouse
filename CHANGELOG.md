@@ -18,6 +18,7 @@ All notable changes to **formhouse** are documented in this file.
   room no longer gets the warning that it stands in there.
 - A style may say what is around its houses: `export const outside = { gardens: 'open', lamps: false }`.
 - **Three more standard pieces**: `bridge`, `jetty`, `rowboat`; and a surface `water`.
+- A room with slanting walls is furnished at its longer straight walls, no longer in its middle where nothing has a wall behind it: a round room gets its bed and its sofa.
 
 ## [0.20.0] - 2026-12-29
 
