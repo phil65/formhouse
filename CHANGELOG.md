@@ -4,6 +4,10 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- **`formhouse/program`** for a host with kinds of programs of its own (options and one function that gives plain data): `generatorOf` runs such a
+  file as pieces, rooms and styles are run, `optionsIn`, `optionFaults`, `valuesOf` and `schemaOf` are for its options, `chance` for its dice,
+  `CodeError` has the line of what failed. See [docs/programs.md](docs/programs.md#kinds-of-your-own).
+
 ## [0.19.0] - 2026-12-29
 
 - **A house from a few lines**: `growHouse({ from: 'timber', seed: 7 }, { styleOf, read })` in `formhouse/scenery` gives a whole `House` with rooms, stairs, doors and

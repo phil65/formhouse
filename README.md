@@ -30,6 +30,7 @@ It needs Node 24 or newer: the programs of an agent don't run in an older one.
 | `formhouse/view` | a house on a page, and pictures of it | `three`, a browser |
 | `formhouse/scenery` | a village from a small file, a house from a few lines | nothing |
 | `formhouse/piece`, `formhouse/room` | types for files of your own: a piece, a room | nothing |
+| `formhouse/program` | what runs such files, for a host with [kinds of programs of its own](docs/programs.md#kinds-of-your-own) | nothing |
 | `formhouse/example` | a small house to begin with | nothing |
 | `formhouse/de` | the texts in German | nothing |
 

@@ -41,6 +41,7 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
 - `src/sandbox/`: code of somebody else. `code.ts` runs it in psychoscript, with its errors at the line of the text and no slow
   regular expression (`regexes.ts`); `generator.ts` runs a file that makes data from an input, dice and options, with helpers that
   check what they are given; `options.ts` is what such a file may let one set, for styles and pieces alike. Nothing here is about houses.
+  The entry `src/program.ts` hands it to hosts with kinds of programs of their own.
 - `src/build/`: three.js objects, where they stand (`placing.ts`) and from where a camera sees them (`poses.ts`),
   `objects/` one file per group of furniture; `textures.ts` computes all surfaces.
 - `src/scenery/`: a village from a small file. `fields.ts` is the table of its fields, for the checks and the schema, `check.ts` says

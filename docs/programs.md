@@ -90,6 +90,30 @@ A seed is no promise over releases. For a finished film, or for a file that goes
 
 Built from it, everything is exactly the same as before. What is frozen no longer follows a look, a seed or its file.
 
+## Kinds of your own
+
+A host that has another kind of thing made by such files (a figure, a tune, a pattern) runs them with what runs pieces, rooms and
+styles here. The entry `formhouse/program` knows nothing of houses:
+
+```ts
+import { chance, CodeError, generatorOf, optionFaults, optionsIn, valuesOf } from 'formhouse/program'
+
+const program = generatorOf(text, { timeout: 2000, most: 400_000 }) // milliseconds a call, bytes of what it gives back
+const { options, wrong } = optionsIn((await program.constants(['options'])).options)
+const faults = optionFaults(options, set) // what somebody set that the file has no option for, or that doesn't fit
+const data = await program.make(input, (name) => chance(seed, name), { settings: valuesOf(options, set) })
+```
+
+- The file is TypeScript or JavaScript in one text: `export const options` (if it has any) and `export default function (input, dice, set)`.
+  Types and `import type` lines are left out; nothing is loaded.
+- **The same input, settings and rolls give the same data** in every engine: no clock, no `Math.random`, and each call begins anew.
+  `dice.between(name, from, to)`, `whole`, `pick` and `chance` ask the host's `roll` for a number from 0 to 1 by name.
+- What fails throws a `CodeError` with the `line` of the text as it was written, and `kind`: `read` (it never ran), `run`, or `endless`
+  (it didn't stop in its time).
+- `schemaOf(options)` is a JSON Schema for a page with sliders. `helpers: ['part']` puts functions of the host into the file, and
+  `make` gets `help(helper, name, fields, line)` for each call; `fail(message)` in it is an error at that line.
+- **What the data are is the host's business**: check them as anything from outside, the file may give back whatever it likes.
+
 ## After that
 
 1. Pieces for a kitchen, a bath and a garden, and rooms from them; pictures, curtains, lamps at the ceiling.
