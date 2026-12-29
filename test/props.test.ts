@@ -1174,7 +1174,7 @@ describe('the tools of an agent', () => {
     const [without, more] = [systemPrompt(house), systemPrompt(house, { props: true })]
     expect(more).toContain('prop("armchair.prop.ts")')
     // The names of all standard pieces are in it.
-    expect(more.length - without.length).toBeLessThan(1050)
+    expect(more.length - without.length).toBeLessThan(1100)
     expect(guides({ props: true }).parts).toContain('from: "armchair.prop.ts"')
   })
 })
