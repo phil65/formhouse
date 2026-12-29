@@ -4,6 +4,9 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- **Cuts in parts**: `cut` on a box takes shapes out of it: `cut: [{ shape: 'box', size: [0.5, 0.4, 0.1], at: [0, 0, 0.83] }]` is the hole for a sink in a worktop. `box`, `cylinder` and `outline`, in the frame of the piece, several in one
+  part, also over each other and over the edge. A cut that takes nothing or everything away, or that can't be made exactly, is an error that says what to write instead. Files of pieces, the workshop, `mirror` and `size` know it. For what
+  is in the way the part is still a whole box. Agents have a guide `cuts`, with a panelled door and an open cupboard; `CUTS_GUIDE` is the same for hosts.
 - **Leafy trees and autumn**: `trees: { count: 60, kind: leafy, season: autumn }` in the place of a number. `leafy` gives round trees, the old linden and firs crowns of leaves that one can look at from close by; `autumn` colors them, simple
   ones too. No tree moves with it, and without a word all trees are what they were. `Materials` may have `leaves()` for them, as `MaterialLibrary` does: a host without it draws simple trees. See
   [docs/scenery.md](docs/scenery.md#trees).

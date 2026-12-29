@@ -100,6 +100,16 @@ export const surface = test({ type: 'string', description: `A${SURFACE.slice(1)}
   if (name.startsWith('#')) return tint === undefined && HEX.test(name) ? undefined : SURFACE
   return /^[\p{L}\d][\p{L}\d _.-]*$/u.test(name) && (tint === undefined || color(tint)) ? undefined : SURFACE
 })
+/** More are hardly one part any more. */
+const MOST_CUTS = 24
+const cuts = test({ ...many('cut').schema, maxItems: MOST_CUTS }, (v) =>
+  Array.isArray(v) && v.length <= MOST_CUTS ? undefined : `a list of at most ${MOST_CUTS} shapes to take out of it`,
+)
+const CUT_SHAPES = oneOf('box', 'cylinder', 'outline')
+const cutShape = test(CUT_SHAPES.schema, (v) => {
+  const wrong = CUT_SHAPES(v)
+  return wrong && `${wrong} (for a bowl take a cylinder out and set a hollow "body" into it)`
+})
 const rotate = either(number(-3600, 3600), numbers('x, y, z', -3600, 3600), 'degrees around z, or [x, y, z] degrees')
 const profile = listOf(
   numbers('width, height', 0, 1),
@@ -387,6 +397,20 @@ export const SHAPES = {
     mirror: optional(oneOf('x', 'y', 'xy')),
     surface: optional(surface),
     glow: optional(boolean),
+    cut: optional(cuts),
+  },
+  cut: {
+    shape: cutShape,
+    size: optional(numbers('x, y, z', 0.001, 50)),
+    at: optional(numbers('x, y, z', -50, 50)),
+    rotate: optional(rotate),
+    outline: optional(listOf(flatPoint, 3, 200, '3 to 200 corners [x, z] seen from the front')),
+    holes: optional(
+      listOf(listOf(flatPoint, 3, 200, 'corners'), 1, 60, 'a list of holes, each at least 3 corners [x, z]'),
+    ),
+    thick: optional(number(0.001, 50)),
+    smooth: optional(boolean),
+    flat: optional(boolean),
   },
 } satisfies Record<string, Shape>
 

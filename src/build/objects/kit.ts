@@ -395,16 +395,24 @@ function metreUvs(geometry: THREE.BufferGeometry, surface: Surface, part: number
   const shift = wood ? part * 0.377 : 0
   const position = geometry.getAttribute('position')
   const uv = new Float32Array(position.count * 2)
+  // A side made of many triangles, some thin as a hair: its texture goes by the side, and one at 45 degrees by one rule.
+  const sides = geometry.userData.manyFaces ? geometry.getAttribute('normal') : undefined
+  const even = sides ? 1.0001 : 1
   for (let i = 0; i < position.count; i += 3) {
     A.fromBufferAttribute(position, i)
     B.fromBufferAttribute(position, i + 1).sub(A)
     C.fromBufferAttribute(position, i + 2).sub(A)
     B.cross(C)
+    if (sides) for (let k = i; k < i + 3; k++) B[k === i ? 'copy' : 'add'](C.fromBufferAttribute(sides, k))
     const nx = Math.abs(B.x)
     const ny = Math.abs(B.y)
     const nz = Math.abs(B.z)
     const [across, up] =
-      ny >= nx && ny >= nz ? (['x', 'z'] as const) : nx > nz ? (['z', 'y'] as const) : (['x', 'y'] as const)
+      ny * even >= nx && ny * even >= nz
+        ? (['x', 'z'] as const)
+        : nx > nz * even
+          ? (['z', 'y'] as const)
+          : (['x', 'y'] as const)
     const upright = wood && size[up] > size[across]
     for (let k = i; k < i + 3; k++) {
       A.fromBufferAttribute(position, k)

@@ -3,7 +3,7 @@ import { isFileName, isPattern } from '../house/pattern.js'
 import type { House } from '../house/schema.js'
 import { ENGLISH_EXAMPLES, type Examples } from './examples.js'
 import { catalogText, guideLines, listed, pieceGuide, PLACING, PROPS, surfaceGuide, TILE } from './guides.js'
-import { PARTS_GUIDE } from './parts.js'
+import { CUTS_GUIDE, PARTS_GUIDE } from './parts.js'
 import { planText } from './plan.js'
 
 export interface PromptOptions {
@@ -155,6 +155,9 @@ piece({name: "${stool.name}"})
 
 # Parts
 ${PARTS_GUIDE}
+
+# Cut out, set back, open
+${CUTS_GUIDE}
 
 # Finished things to use as a \`piece\`, width x depth x height
 ${catalogText()}

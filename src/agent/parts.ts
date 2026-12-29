@@ -12,3 +12,23 @@ How a piece gets charming instead of three boxes:
 - Think of the real thing first: its true size, what it is made of, the two or three details people know it by (Grandma's sewing table: turned legs, a drawer with a brass knob, the machine, a pincushion). A person sits on 0.45, works at 0.75; boards are 0.02 to 0.04 thick, legs 0.04 to 0.07, slats 0.015 to 0.025.
 - Legs or feet, frame, body, edges, then handles and what lies on it: 8 to 40 parts. Parts touch or sink into each other, nothing floats; what sits on a face sticks out by at least 0.003.
 - Two or three colors that go together, real materials, one lively accent.`
+
+/** Joinery: what is open, set back or cut out. In the workshop's prompt, else read when a wish needs it. */
+export const CUTS_GUIDE = `\`cut\` of a box: a list of shapes that are taken out of it, for a sink, a niche, a slot. {shape: "box", size: [1.2, 0.6, 0.04], at: [0, 0, 0.86], surface: "marble", cut: [{shape: "box", size: [0.5, 0.4, 0.1], at: [0, 0, 0.83]}]} has a hole through a worktop.
+- Shapes: box, cylinder, outline (its \`thick\` is how deep), with \`size\`, \`at\`, \`rotate\` as parts have them, without a surface: inside it looks as the part does. They may overlap and reach over the edge.
+- Their place is in the frame of the piece, not of the part: write another \`at\` for both. Let a cut stand out of the face it opens, by 0.01 or more; the rest is the thickness that stays.
+- The box has no \`round\` and no \`top\`: put an edge or a frame around it as parts of their own. Cylinders and outlines go along one of its axes, in one part all along the same; box cuts go with any. A turned box: the same \`rotate\` in each cut.
+- A sink is a part of its own: hang it into the hole. Rounded corners: an outline with \`flat\` and \`smooth\`. A bowl: take a cylinder out and set a body with \`hollow\` into it.
+- For other things the part is still a whole box: they go onto it, not into a niche. What stands in a niche is best a part of the same piece.
+- Only a box has \`cut\`; an outline has \`holes\`.
+Without cuts, a panelled door: a frame with holes and one thin board behind them:
+[{shape: "outline", thick: 0.04, outline: [[-0.4, 0], [0.4, 0], [0.4, 2], [-0.4, 2]], holes: [[[-0.29, 0.2], [0.29, 0.2], [0.29, 0.85], [-0.29, 0.85]], [[-0.29, 0.97], [0.29, 0.97], [0.29, 1.88], [-0.29, 1.88]]], surface: "wood:#a9794f"},
+{shape: "box", size: [0.7, 0.016, 1.9], at: [0, 0, 0.05], surface: "wood:#b98a5e"},
+{shape: "sphere", size: [0.05, 0.05, 0.05], at: [0.345, -0.045, 0.98], surface: "#c9a35a"}]
+An open cupboard: five boards, and shelves between them:
+[{shape: "box", size: [0.02, 0.36, 1.6], at: [0.44, 0, 0], mirror: "x", surface: "wood:#a9794f"},
+{shape: "box", size: [0.86, 0.36, 0.02], at: [0, 0, 0.06], surface: "wood:#a9794f"},
+{shape: "box", size: [0.86, 0.36, 0.02], at: [0, 0, 1.58], surface: "wood:#a9794f"},
+{shape: "box", size: [0.86, 0.01, 1.5], at: [0, 0.17, 0.08], surface: "wood:#b98a5e"},
+{shape: "box", size: [0.86, 0.33, 0.02], at: [0, 0, 0.56], surface: "wood:#a9794f"},
+{shape: "box", size: [0.86, 0.33, 0.02], at: [0, 0, 1.07], surface: "wood:#a9794f"}]`

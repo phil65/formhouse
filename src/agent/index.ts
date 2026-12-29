@@ -25,5 +25,5 @@ export { movesGuide, readStations, report, type Try, tryOut, withTrack } from '.
 export { type BenchView, type DesignOptions, designTool } from './design.js'
 export { colorLines, type DrawingOptions, drawTool, type SwatchView } from './drawing.js'
 export { adjusted, type Angle, ANGLES, rebuild } from './carpentry.js'
-export { PARTS_GUIDE } from './parts.js'
+export { CUTS_GUIDE, PARTS_GUIDE } from './parts.js'
 export { UNDERLAY_GUIDE } from './underlays.js'

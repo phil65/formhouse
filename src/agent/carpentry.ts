@@ -2,10 +2,11 @@
 import { Host } from 'psychoscript'
 import { type Box, partBoxes, partsSize } from '../house/catalog.js'
 import { applyOps } from '../house/edit.js'
+import { movedTo } from '../house/cuts.js'
 import { closest } from '../house/find.js'
 import type { Furniture } from '../house/furniture.js'
 import { readObject } from '../house/keep.js'
-import type { Control, HouseObject, Part, Recipe } from '../house/schema.js'
+import type { Control, HouseObject, P3, Part, Recipe } from '../house/schema.js'
 import { validateObject } from '../house/validate.js'
 import { errorsIn, type PropFault } from '../house/props.js'
 import { bench, designProblems, forBench, named, PIECE } from '../house/workshop.js'
@@ -291,8 +292,8 @@ export function toolsFor(draft: Draft, code: string, furniture: Own, hooks: Hook
       }
       const moved = new Set(pick(names))
       draft.parts = draft.parts.map((p) =>
-        moved.has(p.name!) ? { ...p, at: (p.at ?? [0, 0, 0]).map((v, i) => round(v + by[i])) as Part['at'] } : p,
-      ) as Part[]
+        moved.has(p.name!) ? movedTo(p, (p.at ?? [0, 0, 0]).map((v, i) => round(v + by[i])) as P3) : p,
+      )
     }),
     box: Host.fn(([names]) => {
       const wanted = names === undefined ? null : new Set(pick(names))

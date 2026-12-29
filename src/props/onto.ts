@@ -1,5 +1,6 @@
 /** Puts the parts of one piece onto another: they become parts of that one. */
-import type { P2, P3, Part } from '../house/schema.js'
+import { exact } from '../house/cuts.js'
+import type { Cut, P2, P3, Part } from '../house/schema.js'
 
 const round = (n: number) => Math.round(n * 1e4) / 1e4 + 0
 
@@ -7,22 +8,32 @@ const round = (n: number) => Math.round(n * 1e4) / 1e4 + 0
 export function onto(parts: Part[], { id, at, turn }: { id: string; at: P3; turn: number }): Part[] {
   const angle = (turn * Math.PI) / 180
   const [cos, sin] = [Math.cos(angle), Math.sin(angle)]
+  const turned = (own: Part['rotate']): Pick<Part, 'rotate'> => {
+    const [rx, ry, rz] = turnsOf(own)
+    // More than a full turn is none: several on each other would come to more than a part may have.
+    const way = round((rz + turn) % 360)
+    return rx || ry ? { rotate: [rx, ry, way] } : way ? { rotate: way } : {}
+  }
   return parts.flatMap((part, i) => {
     const { mirror = '', ...piece } = part
     const name = `${id}.${part.name ?? i + 1}`
     return [1, ...(mirror.includes('x') ? [-1] : [])].flatMap((mx) =>
       [1, ...(mirror.includes('y') ? [-1] : [])].map((my): Part => {
-        const { rotate: own, ...one } = mirrored(piece, mx, my)
+        const { rotate: own, cut, ...one } = mirrored(piece, mx, my)
         const [x, y, z] = one.at ?? [0, 0, 0]
-        const [rx, ry, rz] = turnsOf(own)
-        // More than a full turn is none: several on each other would come to more than a part may have.
-        const way = round((rz + turn) % 360)
-        const rotate: Part['rotate'] = rx || ry ? [rx, ry, way] : way
+        const there: P3 = [round(x * cos - y * sin + at[0]), round(x * sin + y * cos + at[1]), round(z + at[2])]
         return {
           ...one,
           name,
-          at: [round(x * cos - y * sin + at[0]), round(x * sin + y * cos + at[1]), round(z + at[2])],
-          ...(rotate === 0 ? {} : { rotate }),
+          at: there,
+          ...turned(own),
+          ...(cut && {
+            cut: cut.map(({ rotate, ...hole }): Cut => {
+              const [a, b, c] = (hole.at ?? [0, 0, 0]).map((v, k) => v - [x, y, z][k]!) as P3
+              const place: P3 = [a * cos - b * sin, a * sin + b * cos, c]
+              return { ...hole, at: place.map((v, k) => exact(v + there[k]!)) as P3, ...turned(rotate) }
+            }),
+          }),
         }
       }),
     )
@@ -34,7 +45,7 @@ const turnsOf = (rotate: Part['rotate'] = 0): P3 => (typeof rotate === 'number' 
 /** What a mirrored copy is as a part of its own, as `buildObject` draws it. */
 function mirrored(part: Part, mx: number, my: number): Part {
   if (mx > 0 && my > 0) return part
-  const { path, outline, holes, sections, flat } = part
+  const { path, outline, holes, sections, flat, cut } = part
   const [x, y, z] = part.at ?? [0, 0, 0]
   const [rx, ry, rz] = turnsOf(part.rotate)
   // An outline that stands is as thick to the front as to the back.
@@ -47,5 +58,6 @@ function mirrored(part: Part, mx: number, my: number): Part {
     ...(outline && { outline: corners(outline) }),
     ...(holes && { holes: holes.map(corners) }),
     ...(sections && { sections: sections.map(([up = 0, w = 0, d = 0, a = 0, b = 0]) => [up, w, d, a * mx, b * my]) }),
+    ...(cut && { cut: cut.map((one) => mirrored(one, mx, my) as Cut) }),
   }
 }
