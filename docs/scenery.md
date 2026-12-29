@@ -361,8 +361,18 @@ const { grown, problems, style } = await growScenery(scenery, { styleOf: (name) 
 words. `checkScenery(scenery, { styles: ['coast.style.ts'] })` takes these names for known; how many houses there is room for only
 `growScenery` can say, for it depends on `room`.
 
-**Three come along as such a text**, as examples to use, read and change: `timber` (half-timbered houses with jettied floors), `coast`
-(plastered houses in steps, with terraces) and `harbour` (tall brick fronts with gables and hoists). `STYLES` has all names, `await styleText('coast')` the text of one, to show, copy and change.
+**Eight come along as such a text**, as examples to use, read and change:
+
+- `timber`: half-timbered houses with jettied floors;
+- `coast`: plastered houses in steps, with terraces;
+- `harbour`: tall brick fronts with gables and hoists;
+- `adobe`: a town of clay in the desert, with flat roofs one lives on, stairs outside, domes, sails for shade and wind towers;
+- `log`: a village of the north, of round logs under turf, boards or shingles, with porches, galleries and storehouses on posts;
+- `crooked`: a town out of a fairy tale, where tall houses lean under bent roofs, with turrets and round windows;
+- `toadstool`: a village of gnomes, who live in toadstools, pumpkins, tree stumps and acorns;
+- `tents`: a camp of pavilions, yurts and tipis.
+
+`adobe` proposes the ground `desert` with a lake and `log` `snow`; both also stand on another `kind`. `STYLES` has all names, `await styleText('coast')` the text of one, to show, copy and change.
 They are in `styles/`; `bun scripts/styles.ts` makes modules of them, which are only loaded when somebody asks for one.
 
 The part that isn't about houses is in `src/sandbox/`: `generatorOf(text, limits)` runs any file with `export default function
@@ -436,11 +446,15 @@ The styles that come along:
 | `coast` | `walls`, `roofs`: tiled or flat, `shutters`, `pergolas`, `tiles`: the color of the roofs, `wood` of pergolas, tables and chairs |
 | `tents` | `houses`: pavilions, yurts, marquees, ridges or tipis, `walls` and `roof`: the cloth, `wood`, `accent`, `flags`, `camp`: fires, crates and small tents |
 | `harbour` | `storeys`, `gables`, `walls`, `frames`: the color of the windows, `roof`, `accent` |
+| `adobe` | `houses`: steps, courts, domes or towers, `domes`, `sails`, `walls`, `roof`: domes and tops of towers, `wood`: beam ends, ladders and poles, `accent`: doors and sails |
+| `log` | `houses`: cabins, longhouses or lofts, `stores`: on posts in the yard, `carving`, `walls`: the logs, `roof`: turf, boards, shingles or a color, `wood`: what is carved, `accent`: doors and frames |
+| `crooked` | `houses`: gables, hats or turrets, `storeys`, `bend`: how crooked, 0 to 10, `walls`, `roof`, `wood`, `accent`: doors and shutters |
+| `toadstool` | `houses`: toadstools, pumpkins, stumps or acorns, `storeys`, `dots`, `walls`: the stems, `roof`: the caps, `wood`, `accent`: doors and flowers |
 
 **All of them take the same four names of a look**, as a color or, where they have them, words: `walls`, `roof`, `wood` and `accent`. For `wood`
 that is `beams` in `fachwerk` and `frames` in `harbour`; in `coast` `accent` is `shutters` and `roof` is `tiles`. So one look makes
 any of them bright, and the houses keep their shapes. A color is on the material that is there: plaster, bricks,
-tiles, the grain of wood. Walls of stone and boards aren't `walls`: stone stays, boards are `wood`.
+tiles, the grain of wood. Walls of stone and boards aren't `walls`: stone stays, boards are `wood`; only in `log` the logs are `walls`.
 
 `mixed` is what a style does by itself. **An option for a new thing keeps the old houses**: a die thrown before is thrown under the same name,
 and the default takes the old way.

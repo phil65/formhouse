@@ -18,6 +18,9 @@ All notable changes to **formhouse** are documented in this file.
   room no longer gets the warning that it stands in there.
 - A style may say what is around its houses: `export const outside = { gardens: 'open', lamps: false }`.
 - **Three more standard pieces**: `bridge`, `jetty`, `rowboat`; and a surface `water`.
+- **Four more styles for a scenery or a house from a few lines**: `toadstool` (gnomes in toadstools, pumpkins, tree stumps and acorns), `crooked` (a fairy-tale town that
+  leans, with bent roofs and turrets), `adobe` (clay in the desert: flat roofs to live on, domes, sails, wind towers) and `log` (the north: round logs, turf roofs,
+  galleries, storehouses on posts, a tall hall). All take `walls`, `roof`, `wood` and `accent` of a look. See [docs/scenery.md](docs/scenery.md#options-of-a-style).
 - A room with slanting walls is furnished at its longer straight walls, no longer in its middle where nothing has a wall behind it: a round room gets its bed and its sofa.
 
 ## [0.20.0] - 2026-12-29

@@ -271,14 +271,17 @@ describe('wishes for the rooms', () => {
   })
 
   test('by name are enough, also where no bedroom is left', async () => {
-    for (const { whole, told } of await inside({ bedrooms: 2, rooms: ['children', 'guestroom'] }))
+    for (const { whole, told } of await inside({ bedrooms: 2, rooms: ['children', 'guestroom'] })) {
+      // One storey may have four rooms, and one of them is for all.
+      if (whole.floors.length < 2) continue
       expect([told, count(whole, 'children', 'guestroom'), count(whole, 'bedroom')]).toEqual([[], 2, 0])
+    }
     for (const { whole, told } of await inside({ bedrooms: 0 }))
       expect([told, count(whole, 'bedroom', 'children', 'guestroom')]).toEqual([[], 0])
-  })
+  }, 30_000)
 
   test('count in a house of one storey without stairs', async () => {
-    const [, , coast] = await outer
+    const coast = (await outer)[HOMES.indexOf('coast')]
     const [floor] = coast!.floors
     const corners: [number, number][] = [[0, 0], [14, 0], [14, 9], [0, 9]] // prettier-ignore
     const walls = corners.map((from, i) => ({

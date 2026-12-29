@@ -426,10 +426,10 @@ export default (plot, dice, set) => {
       const [plain, bright] = [await grow(at), await grow({ ...at, look: { values } })]
       expect(bright.said).toEqual([])
       const text = JSON.stringify(bright.grown)
-      // Tents are of cloth.
-      const cloth = { walls: 'fabric', roof: 'fabric', wood: 'wood', accent: 'fabric' }
-      const materials =
-        style === 'tents' ? cloth : { walls: 'plaster', roof: 'rooftiles', wood: 'wood', accent: 'wood' }
+      // Tents are of cloth, and the walls of `log` are wood.
+      const usual = { walls: 'plaster', roof: 'rooftiles', wood: 'wood', accent: 'wood' }
+      const own = { tents: { walls: 'fabric', roof: 'fabric', accent: 'fabric' }, log: { walls: 'wood' } }
+      const materials = { ...usual, ...own[style as keyof typeof own] }
       for (const [name, material] of Object.entries(materials))
         // The window frames of `harbour` are painted in plain colors.
         expect(text).toMatch(new RegExp(`"(${material}:|)${values[name as keyof typeof values]}"`))
@@ -443,7 +443,8 @@ export default (plot, dice, set) => {
       const outside = bright.grown.houses.flatMap(({ house }) =>
         house.floors.flatMap((floor) => floor.walls.map(({ surface }) => surface)),
       )
-      const first = outside.filter((surface) => surface?.startsWith('plaster') || surface?.startsWith('brick'))
+      const made = style === 'log' ? ['wood'] : ['plaster', 'brick']
+      const first = outside.filter((surface) => made.some((one) => surface?.startsWith(one)))
       if (style !== 'tents')
         expect(first.filter((surface) => surface?.endsWith(values.walls)).length).toBeGreaterThan(first.length / 2)
       // Words go on working, one a house with a list.
