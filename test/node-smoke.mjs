@@ -48,17 +48,20 @@ test('a village is built without a page', async () => {
   materials.dispose()
 })
 
-// One that is built in, and all that are programs. A slow machine has more time for these.
-for (const style of STYLES)
-  test(`the same file is the same place in Node and in Bun, whose sines differ: ${style}`, async () => {
+// One that is built in, and all that are programs. A slow machine has more time for these. The last has all water there is.
+const dry = STYLES.map((style) => ({ ...scenery, style, water: 'none' }))
+const wet = { ...scenery, village: { houses: 20 }, water: { sea: true, river: true, lake: true } }
+for (const place of [...dry, wet])
+  test(`the same file is the same place in Node and in Bun, whose sines differ: ${place === wet ? 'with water' : place.style}`, async () => {
     const entry = new URL('../dist/scenery/index.js', import.meta.url).href
-    const given = JSON.stringify({ ...scenery, style })
+    const given = JSON.stringify(place)
     const code = `import { growScenery } from '${entry}'
     import { createHash } from 'node:crypto'
     const { grown } = await growScenery(${given}, { timeout: 60000 })
     console.log(createHash('sha256').update(JSON.stringify(grown)).digest('hex'))`
     const { grown } = await growScenery(JSON.parse(given), { timeout: 60000 })
-    assert.equal(grown.houses.length, 40)
+    assert.equal(grown.houses.length, place.village.houses)
+    assert.equal(grown.water?.waters.length, place === wet ? 3 : undefined)
     const here = createHash('sha256').update(JSON.stringify(grown)).digest('hex')
     assert.equal(execFileSync('bun', ['-e', code], { encoding: 'utf8' }).trim(), here)
   })
