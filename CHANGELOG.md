@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-29
+
 What agents made of parts by hand up to now, as one part each. All are in `Part` of the house file, with their fields in the types.
 
 - **Copies**: `repeat` on any part, in a row (`{count: 8, step: [0.1, 0, 0]}`, or `to`: the place of the last one), around an axis (`{count: 12, around: "y", center: [0, 0, 0.4]}`, with `step` a winding stair, with `upright` the gondolas of a Ferris wheel) or
