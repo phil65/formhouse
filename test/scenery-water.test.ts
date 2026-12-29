@@ -102,8 +102,12 @@ describe('who says which water there is', () => {
       /^water: there is no room for a river .*: a larger ground.size than 110, .*leave river out$/,
     )
     expect((await grow({ ground: { ...small, kind: 'beach' }, village: { houses: 3 } })).water).toBeUndefined()
-    const { problems: full } = await growth(file({ ground: { size: 160 }, water: 'sea', village: { houses: 60 } }))
+    const crowded = file({ ground: { size: 160 }, water: 'sea', village: { houses: 60 } })
+    const { problems: full } = await growth(crowded)
     expect(full[0]!.message).toMatch(/have room for \d+: .*water: none/)
+    // A look that can't be read could have said that there is none.
+    const { problems: both } = await growth({ ...crowded, look: 'dry.look.json' })
+    expect(both.some(({ message }) => message.includes('dry.look.json'))).toBe(true)
   })
 })
 
@@ -220,6 +224,34 @@ describe('the water of a place', () => {
     }
     for (const { id, at, rotation } of [...bridges, ...jetties])
       expect(wet.outside!.things.find((thing) => thing.id === id)).toMatchObject({ at, rotation })
+  })
+
+  test('has bridges only on level ground, also beside a beach, and no jetty in the mouth of a river', async () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const grown = await grow({
+        seed,
+        ground: { size: 220 },
+        water: { sea: 'south', river: true },
+        outside: { boats: false },
+      })
+      const { bridges, jetties, waters } = grown.water!
+      for (const bridge of bridges)
+        for (const end of [-1, 1]) {
+          const before = standAt(grown, onPlan(bridge, [end * (bridge.half[0] + 0.1), 0]))
+          expect(Math.abs(before - bridge.height)).toBeLessThan(0.05)
+        }
+      for (const { at, half } of jetties) {
+        const river = waters.find(({ kind }) => kind === 'river')!
+        const near = river.line!.map(([x, y], i) => Math.hypot(x - at[0], y - at[1]) - river.wide![i]! / 2)
+        expect(Math.min(...near)).toBeGreaterThan(1)
+        expect(2 * half[0]).toBeLessThan(34)
+      }
+    }
+  })
+
+  test('goes on to the horizon on all sides of the sea, also where other ground has hills', async () => {
+    const beach = await grow({ ground: { kind: 'beach', size: 200 }, water: { sea: 'south' } })
+    for (const x of [-900, -500, 0, 500, 900]) expect(depthAt(beach, [x, -700])).toBeGreaterThan(1)
   })
 
   test('is known to the houses beside it', async () => {

@@ -100,7 +100,7 @@ export function basinOf(wished: Wished, land: Land): { basin?: Basin; missing: W
     )
     const all = courses.flatMap((course) => {
       const body = riverAt(course, name, place, sea)
-      const over = body && overIt(ways, body)
+      const over = body && overIt(ways, body, sea, jetties)
       return over ? [{ body: body!, over, roll: dice('course', ...course.to, course.hand, course.n) }] : []
     })
     brook = least(all, ({ body, over, roll }) => lost(body) + (over.bridges.length ? 0 : BRIDGE) + roll)

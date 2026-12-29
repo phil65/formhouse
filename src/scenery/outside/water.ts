@@ -80,7 +80,8 @@ export function* boats(site: Site, jetties: readonly Deck[]): Generator<Wanted> 
     for (let i = 0; i < count; i++) {
       const along = (i - (count - 1) / 2) * 4.6 + within([-0.6, 0.6], seed, 'boat', i, 'along')
       const at = point(to + 180, within([4.4, 6.2], seed, 'boat', i, 'up'), point(to + 90, along, shore))
-      if (!site.isInside(at, 3)) continue
+      // A river may flow into the sea there.
+      if (!site.isInside(at, 3) || [0, 90, 180, 270].some((side) => basin.isWet(point(side, BOAT, at)))) continue
       yield boat(at, facing(to + within([-14, 14], seed, 'boat', i, 'turn')), site.height(at) - SUNK)
     }
   }

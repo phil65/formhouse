@@ -118,7 +118,7 @@ water: { sea: south, river: Mill Brook, lake: true } # all there is, each at mos
   ground: a `beach` has a sea. The first of them says all of it: with `water: river` a beach has no sea. A look may have a color under that name
   instead: then the water that is there is tinted.
 - **Without water a place is what it was**, to the last bit. With it there are other plots, so houses and ways may be elsewhere, and there is room for fewer. Too many houses are
-  an error that says so. A river or a lake the file asks for and that has no room is an error, too: a lake needs some 160 to 200 m, a river 140. What only a ground, a
+  an error that says so. A river or a lake the file asks for and that has no room is an error, too: a lake needs a place of some 160 to 200 m, a river one of 140, with many ways or a sea sometimes more. What only a ground, a
   style or a look proposes is left out there.
 - **One level for all of it**, 1.1 m below the square. The hills give way to it: a river never climbs. No plot, tree, garden, field or lamp is in it or on its bank.
 - **Bridges** are as wide as the way and a little arched, and the way goes on at both ends without a step. All of a place are of wood, or all of stone, by the seed; on a beach of wood.
