@@ -23,7 +23,7 @@ import { type GroundKind, ICE, waterSurfaces } from './kinds.js'
 import type { Layout } from './layout.js'
 import { withOutside } from './outside/index.js'
 import { factsOf } from './plots.js'
-import type { Count, Made, Program, Work } from './program.js'
+import { ALL, type Count, type Made, type Program, type Work } from './program.js'
 import { Reasons, StyleError, type StyleProblem } from './reasons.js'
 import { refusalsIn } from './refusal.js'
 import { type Land, landOf } from './said.js'
@@ -31,11 +31,6 @@ import type { Grown, GrownHouse, Plot, Scenery, Water, Waters } from './schema.j
 import { SHIPPED } from './styles/index.js'
 import type { Room } from './style.js'
 import { treesOf } from './trees.js'
-
-/** Milliseconds for all houses of a place, with their pieces. */
-export const ALL = 15_000
-/** And for what stands around them. */
-const THINGS = 5_000
 
 /**
  * What `growScenery` needs again for the next version of a place: the style as it was read, and the houses it made. The
@@ -225,6 +220,7 @@ export async function growScenery(given: unknown, options: GrowOptions = {}): Pr
   const { memory = new SceneryMemory() } = options
   const turns = new Turns(options.signal)
   const round = memory.round()
+  const { timeout = ALL } = options
   const since = performance.now()
   let grown: Grown | undefined
 
@@ -260,7 +256,7 @@ export async function growScenery(given: unknown, options: GrowOptions = {}): Pr
       all.push(await withChanges(one, { found, reasons, textOf, turns }))
       await turns.next()
     }
-    const left = Math.max(0, since + (options.timeout ?? ALL) - performance.now())
+    const left = Math.max(0, since + timeout - performance.now())
     const pieces = await withPieces(all, found, reasons, {
       timeout: left,
       signal: options.signal,
@@ -277,7 +273,7 @@ export async function growScenery(given: unknown, options: GrowOptions = {}): Pr
       turns,
       proposed: main.outside,
       // It has some time of its own: slow houses leave no village without lamps.
-      timeout: THINGS,
+      timeout: timeout / 3,
       signal: options.signal,
       ...(memory.things && { before: { of: memory.things } }),
     })

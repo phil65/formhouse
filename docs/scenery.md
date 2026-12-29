@@ -413,7 +413,7 @@ A `seed` in `changes` throws them all again for that plot.
 grown house has their parts in it. One that can't be made is left out, with the reason in `style`.
 
 **It runs as foreign code**: in a sandbox without network, files, clock or `Math.random`, with nothing but the plot, the dice and the options, and
-each plot anew. It has 15 s for a whole place (`timeout`), 3 s for one house and 300 kB for its data; its text is at most 150,000
+each plot anew. It has 60 s for all houses of a place (`timeout`; what stands around them has a third of that on top), 10 s for one house and 300 kB for its data; its text is at most 150,000
 letters with 20 exports. A house holds up to 1500 walls, openings and parts, where a whole piece of the catalog (a tree, a bench)
 counts as 30; what stands inside, on a `floor`, isn't in that. Some 250 openings and parts are fine; more get slow to draw.
 
@@ -612,7 +612,7 @@ what the next version needs again:
 - **`SceneryMemory`** for `growScenery(scenery, { memory })`: the style as it was read, and its houses, as text. A house is made again
   only when the text of the style, what is set (options, looks), what the plot hears or its seed is new. What was wrong with a kept house is said
   again. This is sound because each house has a run of its own: nothing a program leaves behind, in a variable of the file or in a
-  prototype, is there in the next run. A house that took more than its 3 s isn't kept. `fachwerk` needs a millisecond for a house
+  prototype, is there in the next run. A house that took more than its 10 s isn't kept. `fachwerk` needs a millisecond for a house
   and is always made anew.
 - **`SceneryBuilder`** in the place of `buildScenery`: the shapes of each house in its own coordinates, by its data. Where it stands
   isn't part of that, so a house that is only moved is there already. One that is built `apart` is kept in that form, and every place

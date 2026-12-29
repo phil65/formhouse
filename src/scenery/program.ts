@@ -19,16 +19,16 @@ import { type WaterSaid, waterProposalFault } from './water/words.js'
 import type { Wishes } from './schema.js'
 import { DEEP, HEARD, type Heard, ROOM, type Room, type StylePlot, WIDE } from './style.js'
 
-/** Milliseconds for all houses of a place, and for one of them. */
-const ALL = 15_000
-const ONE = 3000
+/** Milliseconds for all houses of a place with their pieces, and for one of them. */
+export const ALL = 60_000
+const ONE = 10_000
 /** Bytes of one house as JSON; one with some 250 things has 20,000 to 30,000. */
 const LARGEST = 300_000
 /** Of what is wrong with one house, so much is told. */
 const TOLD = 3
 
 export interface Work {
-  /** Milliseconds for the whole; default 15000. */
+  /** Milliseconds for all houses; default 60000. What stands around them has a third of it, on top. */
   timeout?: number
   /** An `AbortSignal`: `growScenery` rejects when it says so. */
   signal?: Signal

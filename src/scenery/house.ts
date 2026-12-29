@@ -12,11 +12,12 @@ import { fieldFaults, settingFaults, styleIn, termsOf } from './check.js'
 import { HOUSE, PLOT, STYLES, WISHES } from './fields.js'
 import { cm } from './dice.js'
 import { type Standing, withChanges, withPieces } from './finish.js'
-import { ALL, type GrowOptions, madeBy, makerFrom, SceneryMemory, type Task } from './grow.js'
+import { type GrowOptions, madeBy, makerFrom, SceneryMemory, type Task } from './grow.js'
 import { ALONE, looksAt, seedAt } from './household.js'
 import { furnished } from './insides/grow.js'
 import { hasInside, withInside } from './insides/index.js'
 import { unmet } from './insides/wishes.js'
+import { ALL } from './program.js'
 import { refusalFault } from './refusal.js'
 import { Reasons, StyleError, type StyleProblem } from './reasons.js'
 import { type Plot, type StyledHouse, USUAL } from './schema.js'
@@ -242,7 +243,7 @@ async function inside(
     reasons,
     textOf,
     turns,
-    options: { timeout, signal },
+    options: { timeout = ALL, signal },
   }: { found: Fault[]; reasons: Reasons; textOf: (name: string) => Promise<Text>; turns: Turns; options: GrowOptions },
 ): Promise<House> {
   const whole = await turns.run(withInside(outer, seed, wishes))
