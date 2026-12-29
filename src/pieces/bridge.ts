@@ -12,7 +12,7 @@ export const options: Options = {
   wide: {
     type: 'number',
     minimum: 1.5,
-    maximum: 8,
+    maximum: 14,
     multipleOf: 0.1,
     default: 5,
   },
@@ -60,7 +60,7 @@ const text: string = `import type { Dice, OptionsOf, Where } from 'formhouse/pie
 
 export const options = {
   long: { type: 'number', minimum: 6, maximum: 34, multipleOf: 0.01, default: 16 },
-  wide: { type: 'number', minimum: 1.5, maximum: 8, multipleOf: 0.1, default: 5 },
+  wide: { type: 'number', minimum: 1.5, maximum: 14, multipleOf: 0.1, default: 5 },
   high: { type: 'number', minimum: 1.2, maximum: 5, multipleOf: 0.01, default: 2.5, description: 'Its ends above the foot of its posts' },
   rise: { type: 'number', minimum: 0, maximum: 2.5, multipleOf: 0.01, default: 0.7, description: 'How much higher its middle is: an arch' },
   stuff: { type: 'string', enum: ['wood', 'stone'], default: 'wood' },
