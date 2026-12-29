@@ -15,7 +15,7 @@ import type { Materials } from '../types.js'
 
 type Shape = 'round' | 'sharp' | 'flat'
 interface Range {
-  /** Metres from the edge of the place to its crest, and from there to its foot. */
+  /** Metres from the edge of the place to its crest, and from there to its foot: that lies behind the crest of the one before. */
   out: number
   deep: number
   /** Metres: its lowest and its highest crest. */
@@ -36,8 +36,8 @@ const RANGES: Record<Horizon, readonly Range[]> = {
   ],
   mountains: [
     { ...FRONT, high: [5, 22], shape: 'round' },
-    { ...MIDDLE, deep: 84, high: [12, 62], shape: 'sharp', clear: 0.8 },
-    { ...BACK, deep: 130, high: [38, 132], shape: 'sharp', clear: 0.66 },
+    { ...MIDDLE, deep: 80, high: [12, 62], shape: 'sharp', clear: 0.8 },
+    { ...BACK, out: 325, deep: 118, high: [38, 132], shape: 'sharp', clear: 0.66 },
   ],
   mesas: [
     { ...FRONT, high: [2, 10], shape: 'round' },
@@ -57,6 +57,8 @@ const CUTS: Record<Shape, readonly (readonly [at: number, high: number])[]> = {
 }
 /** Its foot lies so far below the ground, and all of it where nothing is to be seen. */
 const SUNK = 3
+/** Metres: so far a range swings to and fro, all three together. */
+const SWING = 15
 /** How much of the height is left where a way of a village goes on through. */
 const PASS = 0.3
 
@@ -93,10 +95,12 @@ interface Skin {
 
 function rangeOf(grown: Grown, range: Range, number: number, isWooded: boolean): Skin {
   const { out, deep, high, shape, clear } = range
-  const far = grown.ground.size / 2 + out
+  // The ranges lie on circles, the ground is a square: its corners stay before them, too.
+  const half = grown.ground.size / 2
+  const far = Math.max(half, half * Math.SQRT2 - (FRONT.out - FRONT.deep - SWING)) + out
   const who = [grown.seed, 'horizon', number]
   const crest = crestOf(shape, far, who)
-  const [spur, bend, patch] = [bumps(far * 0.1, ...who, 'spur'), bumps(far * 0.5, ...who, 'bend'), bumps(21, ...who, 'patch')] // prettier-ignore
+  const [spur, bend, patch] = [bumps(far * 0.1, ...who, 'spur'), bumps(half, grown.seed, 'horizon', 'bend'), bumps(21, ...who, 'patch')] // prettier-ignore
   const cuts = CUTS[shape]
   const skin: Skin = { points: [], colors: [], index: [] }
   for (let i = 0; i < AROUND; i++) {
@@ -109,7 +113,8 @@ function rangeOf(grown: Grown, range: Range, number: number, isWooded: boolean):
     for (const [k, [at, share]] of cuts.entries()) {
       // Spurs and gullies run down from the crest.
       const down = Math.max(0, -at) * (1 + at) * 4
-      const r = far + (bend(...top) - 0.5) * 30 + at * deep * (1 + (spur(...on(far + at * 40)) - 0.5) * 0.9 * down)
+      const r =
+        far + (bend(...on(half)) - 0.5) * 2 * SWING + at * deep * (1 + (spur(...on(far + at * 40)) - 0.5) * 0.7 * down)
       const p = on(r)
       const up = tall * share - SUNK * (1 - share)
       skin.points.push(p[0], heightAt(grown, p) + (open.water ? up : -SUNK), -p[1])

@@ -320,6 +320,14 @@ describe('the horizon', () => {
     expect(triangles).toBeLessThan(10_000)
   })
 
+  test('stays out of the corners of the largest place', async () => {
+    for (const horizon of HORIZONS) {
+      const grown = await grow(file({ horizon, size: 400 }))
+      for (const mesh of ranges(grown))
+        expect(highest(mesh, (x, y) => Math.max(Math.abs(x), Math.abs(y)) < 200)).toBe(-Infinity)
+    }
+  })
+
   test('leaves the sea open', async () => {
     const grown = await grow({ ...file({ horizon: 'hills', size: 200 }), water: { sea: 'north' } })
     const { level } = grown.water!.waters[0]!

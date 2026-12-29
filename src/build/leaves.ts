@@ -97,7 +97,7 @@ const turn = (vertex: string) =>
       own = instanceMatrix;
     #endif
     vec4 mvPosition = modelViewMatrix * own * vec4(position, 1.0);
-    mvPosition.xy += corner * length(own[0].xyz);
+    mvPosition.xy += corner * length((modelViewMatrix * own)[0].xyz);
     gl_Position = projectionMatrix * mvPosition;`,
   )
 
