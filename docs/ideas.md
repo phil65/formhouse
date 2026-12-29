@@ -4,6 +4,8 @@ Not decided and not promised. An idea that gets built moves to the README or to 
 
 Designs after a look at another engine (things that open, ambient occlusion, cuts, trees and more): [forgeax.md](forgeax.md).
 
+Other ways to generate places, rooms and trees (simulated settlers, rewrite rules, optimization): [generators.md](generators.md).
+
 ## Things that are meant to be that way (2026-12-28)
 
 A house that someone built with care still has warnings, and they are about things that are meant to be that way. Since
