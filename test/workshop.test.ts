@@ -164,6 +164,19 @@ test('a program builds a piece out of named parts', async () => {
   )
 })
 
+test('the color of a light may be written as its glow', async () => {
+  const { run, parts } = setup()
+  const lamp = 'shape: "sphere", size: [0.1, 0.1, 0.1]'
+  await run(
+    `part("on", {${lamp}, surface: "#eee", glow: "#ff7ad9"}); part("off", {${lamp}, surface: "#eee", glow: false})`,
+  )
+  expect(parts().map(({ surface, glow }) => [surface, glow])).toEqual([
+    ['#ff7ad9', true],
+    ['#eee', false],
+  ])
+  await expect(run(`part("odd", {${lamp}, glow: "very much: so: bright"})`)).rejects.toThrow('surface must be')
+})
+
 test('what is wrong with a program that has types is told, not its first type', async () => {
   const typed = `const wide: number = 1\npart('a', { shape: 'box', size: [wide, 1, 1], surface: 'wood' })\n`
   const { run } = setup()

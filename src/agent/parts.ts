@@ -7,7 +7,7 @@ export const PARTS_GUIDE = `Parts are in the piece's own frame, in metres: x rig
 - body: a smooth skin over \`sections\` [[z, width, depth], ...] or [z, width, depth, x, y], from the bottom up; \`square\` 0 round to 1 boxy, \`hollow\` = thickness of the wall when open at the top. For jugs, tubs, lampshades, animals; lying: \`rotate\`: [90, 0, 0].
 - text: \`text\`, \`font\` "plain"|"serif"|"hand", \`size\` [width, 0.01, height], \`at\`; reads from the front.
 - piece: a finished thing from the catalog: \`piece\`: "plant", \`size\`, \`at\`, \`surface\`, \`accent\`.
-- All: \`surface\` (needed), \`mirror\` "x", "y" or "xy" makes the other side or all four, \`glow\` for light.
+- All: \`surface\` (needed), \`mirror\` "x", "y" or "xy" makes the other side or all four, \`glow\`: true for light in the color of its \`surface\`.
 - Sizes and places: up to 400 m. Hundreds of \`piece\` or round parts are slow to draw: rows of seats are a pattern on a box.
 What makes a piece charming:
 - Think of the real thing first: its true size, what it is made of, the two or three details people know it by (a sewing table: turned legs, a brass knob, the machine). A person sits on 0.45, works at 0.75; boards are 0.02 to 0.04 thick, legs 0.04 to 0.07, slats 0.015 to 0.025.

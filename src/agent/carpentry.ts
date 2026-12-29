@@ -267,6 +267,8 @@ export function toolsFor(draft: Draft, code: string, furniture: Own, hooks: Hook
       const copied = copyOf(fields)
       if (widths.has(copied)) clean.top = widths.get(copied)
       for (const key of [...EDGES, 'name']) delete clean[key]
+      // The color of a light is that of its surface; agents write it here.
+      if (typeof clean.glow === 'string') Object.assign(clean, { surface: clean.glow, glow: true })
       const index = draft.parts.findIndex((p) => p.name === given)
       const next: Bag = { ...(index < 0 ? {} : draft.parts[index]), ...clean, name: given }
       for (const [key, v] of Object.entries(next)) if (v === null || v === undefined) delete next[key]

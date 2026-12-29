@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- **`part()` of an agent takes a color as `glow`**: `glow: "#ff7ad9"` is `surface: "#ff7ad9", glow: true`. It was refused, and agents write it often. The file knows only `true`, as before.
+
 ## [0.25.2] - 2026-12-29
 
 - **Fixed**: a round drive of many pieces looked like stairs, and foundations showed above the lawn (since 0.25.0). Its pieces were taken for lying on each other because their boxes overlap, and

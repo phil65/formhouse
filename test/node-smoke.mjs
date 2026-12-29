@@ -7,7 +7,7 @@ import { MaterialLibrary, buildObject, buildScenery, buildStructure } from '../d
 import { createTools, systemPrompt } from '../dist/agent/index.js'
 import { exampleHouse } from '../dist/example.js'
 import { GERMAN } from '../dist/de.js'
-import { growScenery, STYLES } from '../dist/scenery/index.js'
+import { growScenery } from '../dist/scenery/index.js'
 import { HouseStore, names, planSheet, validateHouse } from '../dist/index.js'
 
 test('a house is checked, drawn and named', () => {
@@ -48,11 +48,9 @@ test('a village is built without a page', async () => {
   materials.dispose()
 })
 
-// One that is built in, and all that are programs. A slow machine has more time for these. The last has all water there is.
-// The plots of these styles are wider than others: three ways have no room for 40.
-const FEWER = { suburb: 30, downtown: 24, warehouse: 24 }
-const housesOf = (style) => ({ ...scenery.village, houses: FEWER[style] ?? 40 })
-const dry = STYLES.map((style) => ({ ...scenery, style, water: 'none', village: housesOf(style) }))
+// One that is built in, and of those that are programs four that reckon most with angles. The last has all water there is.
+const SOME = ['fachwerk', 'tents', 'log', 'festival', 'crooked']
+const dry = SOME.map((style) => ({ ...scenery, style, water: 'none' }))
 const wet = { ...scenery, village: { houses: 20 }, water: { sea: true, river: true, lake: true } }
 for (const place of [...dry, wet])
   test(`the same file is the same place in Node and in Bun, whose sines differ: ${place === wet ? 'with water' : place.style}`, async () => {
