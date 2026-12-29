@@ -302,7 +302,7 @@ describe('the styles that come along', () => {
     '%s has a house for every plot',
     async (name) => {
       const scenery = { ...PLACE, style: name, village: { houses: 24, ways: ['Mill Lane', 'Church Way'] } }
-      scenery.ground = { size: 300, hills: 9 }
+      scenery.ground = { size: 340, hills: 9 }
       expect(checkScenery(scenery)).toEqual([])
       const { grown, problems, style: wrong } = await growScenery(scenery, { timeout: 60_000 })
       expect({ problems, wrong, houses: grown!.houses.length }).toEqual({ problems: [], wrong: [], houses: 24 })

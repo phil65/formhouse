@@ -16,11 +16,13 @@ import {
   standAt,
 } from '../src/scenery/index.js'
 
+/** Dry: a beach would have a sea, which is another matter: test/scenery-water.test.ts. */
 const file = (ground: object = {}, more: object = {}): Scenery => ({
   seed: 3,
   style: 'fachwerk',
   ground: { size: 140, hills: 3, ...ground },
   village: { houses: 8, ways: ['Mill Lane', 'Church Way'] },
+  water: 'none',
   ...more,
 })
 const grow = async (scenery: Scenery, text?: string): Promise<Grown> => {
