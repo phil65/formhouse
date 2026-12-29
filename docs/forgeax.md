@@ -1,6 +1,6 @@
 # What to take from ForgeAX
 
-Designs, not decided and not built (2026-12-29), but for [cuts in parts](#3-cuts-in-parts), which are. [ForgeAX Engine](https://github.com/ForgeAX/forgeax-engine) is a TypeScript engine for games
+Designs, not decided and not built (2026-12-29), but for [things that open](#1-things-that-open) and [cuts in parts](#3-cuts-in-parts), which are. [ForgeAX Engine](https://github.com/ForgeAX/forgeax-engine) is a TypeScript engine for games
 that agents build: WebGPU, a core of its own in Rust, entities with components. This file says what is worth taking for houses and how it would
 go in here, so that nobody has to clone it again (some 390 MB with history of one commit).
 
@@ -9,7 +9,7 @@ measured. Its licence is Apache-2.0, ours MIT: ideas and formulas are free, **co
 
 | | Idea | Gain | Effort | Format changes |
 | --- | --- | --- | --- | --- |
-| 1 | [Things that open](#1-things-that-open) and what is in their way | large | large, in five steps | yes, optional fields |
+| 1 | [Things that open](#1-things-that-open) and what is in their way: built | large | large, in five steps | yes, optional fields |
 | 2 | [Ambient occlusion](#2-ambient-occlusion) | large, on every picture | medium | no |
 | 3 | [Cuts in parts](#3-cuts-in-parts): built | medium | small, then medium | yes, one optional field |
 | 4 | [Numbers with a picture](#4-numbers-with-a-picture) | medium | small | no |
@@ -17,7 +17,7 @@ measured. Its licence is Apache-2.0, ours MIT: ideas and formulas are free, **co
 | 6 | [A piece next to its photo](#6-a-piece-next-to-its-photo) | uncertain | medium | no |
 | 7 | [Blind comparisons](#7-blind-comparisons) | tells whether the rest helps | small, each run costs tokens | no |
 
-Order: 1a (doors of rooms, no change of the format), 2, the rest of 1, then 4.
+Order of what is left: 2, then 4.
 
 ## 1. Things that open
 
@@ -37,68 +37,49 @@ parent, a rest position and `limits`. Faces are bound to a joint. A path of pose
    such as a hinge, are declared. `suggestedMove` is the shortest shift that was tried and clears it.
 5. `stopReport` looks at both ends: does it land on its stop, run into it, or meet it halfway?
 
-**Here.** Doors of rooms move (`leafOf` and `moveLeaf` in `src/build/openings.ts`, `usuallyOpen` in `src/house/switch.ts`), but nothing checks what stands
-in their way: open in [ideas.md](ideas.md). Furniture is rigid. `checkMotion` in `src/house/motion.ts` has nearly all that a check needs: `shapeOf`, `blocks`,
-`depth` (two turned boxes), `hitsAt`, steps of 3 cm.
+**Here, before.** Doors of rooms moved, but nothing checked what stands in their way. Furniture was rigid.
 
-### The format
+**Built** (1a to 1e). How to write it is in [props.md](props.md#doors-drawers-lids) and in the guide `joints` (`src/agent/joints.ts`).
 
-Joints are a table at the object, for a door is several parts (leaf, planks, knob):
+- **Format:** the joint stands at the part, and all parts of one door say the same one:
 
-```json
-{ "type": "custom",
-  "joints": [
-    { "name": "left door", "kind": "hinge", "at": [-0.73, -0.29, 0], "turn": -100 },
-    { "name": "drawer", "kind": "slide", "by": [0, -0.4, 0] }
-  ],
-  "parts": [{ "name": "leaf 1", "joint": "left door", "shape": "box" }],
-  "open": ["drawer"] }
-```
+  ```json
+  { "type": "custom",
+    "parts": [
+      { "name": "body", "shape": "box", "size": [1, 0.5, 2] },
+      { "name": "leaf", "shape": "box", "size": [0.5, 0.02, 1.8], "at": [-0.25, -0.26, 0.1],
+        "joint": { "name": "left door", "at": [-0.5, -0.27, 0], "turn": -100 } },
+      { "name": "front", "shape": "box", "size": [0.4, 0.02, 0.3], "at": [0.25, -0.26, 0.1],
+        "joint": { "name": "drawer", "by": [0, -0.35, 0] } }
+    ],
+    "open": ["left door"] }
+  ```
 
-- In the piece's own frame: x right, y back, z up, the front towards −y. `at` is a point on the hinge line, `axis` is `z` when not said (`x` for an oven or a lid).
-- `turn` in degrees, against the clock seen from above: a door with its hinge on the left opens to the front with −100, on the right with +100.
-- `by` is the way in metres. Everything in between is the share 0 to 1, as `DoorLeaf.open(share)`.
-- `open`: `true` for all, or names. Without it all is shut. Objects have `on` for lamps, so not that word.
-- Errors: a joint nobody hangs on, a part with an unknown joint, two joints of one name. A part with `mirror` on a joint is one too: its copies would
-  all turn around one hinge. Say "write both doors".
-- All fields optional, so every old house stays valid.
-- Left out on purpose: chains of joints, closed loops, gears, weights and motors. A drawer behind a door is two joints side by side.
+  In the piece's own frame. `at` is a point on the hinge line, `axis` is `z` when not said, `turn` in degrees, `by` in metres. `open` is `true` or a list of names.
+- **Building:** `Kit.hang` (`src/build/objects/kit.ts`) puts what follows into a group with `userData.joint`. A `size` stretches the shapes and the joint first (`stretchedJoint`) and the group is
+  turned after that, so nothing shears. What is cut into a part goes into the same group. Sceneries build everything shut and in one piece.
+- **`src/house/joints.ts`** knows the joints of a thing, **`src/house/fronts.ts`** those of the catalog's wardrobe, dresser, stove and fridge. Their builders (`src/build/objects/cupboards.ts`)
+  read the same table, a test compares the picture with the check. All four have an inside, as have the standard pieces `wardrobe` and `dresser`.
+- **The check** is `src/house/swing.ts`, its leaves come from `src/house/leaf.ts`: steps of 3 cm at the outermost corner, against what is near. Contact that is there when shut doesn't count.
+  `opensTo` and `HouseLeaf.reach` give how far something opens. A leaf that turns into its own piece is told with the `turn` to write.
+- **Furnishing** (`furnish.ts`) leaves the swing of doors free, those of rooms and those of furniture.
+- **Films** open `wardrobe` or `wardrobe/left door`.
 
-Programs get `joint(name, { … })` beside `part()`, in the workshop and in `*.prop.ts`. An agent gets signs wrong, so check it: if the leaf is deeper in the piece's other
-parts halfway than shut, say "opens into the piece: turn it the other way".
+**Other than designed:**
 
-### Building it
+- No table `joints` with names in the parts. Parts go alone in many places (moved, copied, put on another piece, matched by name), and a table would have to follow each time. So there is no joint without
+  a part, no part with an unknown joint and no `joint()` beside `part()`; two parts that disagree about one door are an error instead.
+- No `kind`: `by` makes a slide, `at` and `turn` a hinge.
+- `open` with an unknown name is a warning, not an error: a thing whose size or recipe changes may have fewer doors.
+- Doors of rooms are told below 50° and not below 70°: at 70° one in eleven doors of the sceneries was told, most of which one gets through well. Furniture as designed: 70°, or 60 % of a drawer.
+- One warning for each thing in the way with all the doors it stops, not one per door. Chairs, animals and flat things don't count: one moves the chair.
 
-- `custom()` in `src/build/objects.ts` puts all parts into one mesh per surface. Parts on a joint need a collection of their own and become a group with
-  `userData.joint`. Costs one draw call per surface and joint; sceneries build everything shut and merged.
-- **The trap:** a `size` stretches the whole piece unevenly. Turning inside a stretched group shears it. So stretch shapes, `at` and `by` first, turn after.
-- `leafIn` becomes "what moves in here" for both, doors and furniture.
-- What opens needs an inside. The catalog's wardrobe is a solid block with doors on it (`src/build/objects/living.ts`): it needs sides, back, a shelf and a rail.
-- Catalog types take their joints from one function in `src/house/joints.ts`, which their builders read too (the wardrobe has `max(1, round(width / 0.5))` doors). `src/house` must
-  not import `src/build`, and the check must not drift from the picture.
+**Left:**
 
-### The check
-
-`checkSwing` in `src/house/swing.ts`, for joints and for doors of rooms:
-
-1. The moving boxes at share s: `partBoxes`, turned about the hinge as `Block`s. A room's door is one block, as wide as its opening and 4 cm thick, turned up to `INNER_TURN`.
-2. Steps so that the corner farthest from the hinge moves 3 cm at most: for one hinge the way is exactly angle × distance, no bound needed.
-3. `hitsAt` against everything else. For that `surroundings(house, motion, index)` has to take what is away instead of a motion. The piece itself is left out, and so is what stands on it.
-4. Bisect the first contact six times; that gives how far it opens.
-5. Warn below 70° of a door or 60 % of a drawer, as a kind of its own (`opens`): `wardrobe: its left door opens 40° only, then meets bed. 0.35 m more between them would do.` The distance is tried
-   before it is said. Nothing if `door` already warns about the same two.
-
-Only for what has joints, and only against what is near: `checkHouse` is slow enough in large houses ([rust.md](rust.md)).
-
-### Steps
-
-- **1a** The check for doors of rooms; `leafOf` can say how far one opens. No new field.
-- **1b** Joints of custom pieces: format, building, tap to open (`switched`), the texts for the agent.
-- **1c** The check for them.
-- **1d** Wardrobe, dresser, fridge and oven of the catalog and of `pieces/`, with an inside.
-- **1e** Films: `open` for `wardrobe/left door`, as for doors.
-
-Tests: a wardrobe 40 cm from a bed warns and one at 1 m does not; a stretched piece keeps right angles while open; an old house is built as before.
+- Two leaves against each other, both moving: a room's door against the door of a wardrobe.
+- Nightstand, desk, kitchen units and washer of the catalog are still shut for good.
+- Chains, closed loops and gears: left out on purpose.
+- More than 24 doors or drawers in one thing of the catalog are drawn and don't open.
 
 ## 2. Ambient occlusion
 

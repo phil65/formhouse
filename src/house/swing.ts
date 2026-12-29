@@ -24,8 +24,8 @@ export interface Reach {
 /** Animals get out of the way. */
 const MOVING = new Set(['cat', 'dog'])
 
-/** How far it opens until it is in something it isn't in when it is shut. */
-export function reachOf(house: House, leaf: Leaf): Reach {
+/** What a leaf is in when it is open so far, and isn't when it is shut. */
+function sweep(house: House, leaf: Leaf): (share: number) => Hit | undefined {
   const near = ballAround(leaf)
   const away = new Set([...leaf.away, ...house.objects.flatMap(({ id, type }) => (MOVING.has(type) ? id : []))])
   const around = surroundings(house, { away, near })
@@ -46,8 +46,12 @@ export function reachOf(house: House, leaf: Leaf): Reach {
   const key = ({ kind, id }: Hit) => `${kind} ${id}`
   // What it is deep in when it is shut is around it, such as a roof over a porch: another warning, or none.
   const shut = new Map(inTheWay(0).map((hit) => [key(hit), hit.amount > DEEP ? Infinity : hit.amount]))
-  const first = (share: number) =>
-    inTheWay(share).find((hit) => hit.amount > (shut.get(key(hit)) ?? -Infinity) + TOUCH.wall)
+  return (share) => inTheWay(share).find((hit) => hit.amount > (shut.get(key(hit)) ?? -Infinity) + TOUCH.wall)
+}
+
+/** How far it opens until it meets something. */
+export function reachOf(house: House, leaf: Leaf): Reach {
+  const first = sweep(house, leaf)
   const steps = Math.max(1, Math.ceil(wayOf(leaf) / STEP))
   for (let i = 1; i <= steps; i++) {
     let hit = first(i / steps)
@@ -62,6 +66,18 @@ export function reachOf(house: House, leaf: Leaf): Reach {
     return { share: free, meets: { kind: hit.kind, id: hit.id } }
   }
   return { share: 1 }
+}
+
+/** Between two looks at a leaf where many places are tried for something: only what is thinner may slip through. */
+const COARSE = 0.15
+
+/** Whether it opens so far: `reachOf` looks closer, and takes longer. */
+function opensBy(house: House, leaf: Leaf, enough: number): boolean {
+  const first = sweep(house, leaf)
+  // Mostly it is the end where something is in the way.
+  const steps = Math.max(1, Math.ceil((wayOf(leaf) * enough) / COARSE))
+  for (let i = steps; i > 0; i--) if (first((enough * i) / steps)) return false
+  return true
 }
 
 /**
@@ -213,7 +229,7 @@ export function leavesDoors(house: House, floor: Floor, only?: readonly Opening[
     return all.every(
       ({ leaf, ball, enough }) =>
         Math.hypot(ball.middle[0] - x, ball.middle[1] - y) > ball.radius + reach ||
-        reachOf({ ...empty, objects: [object] }, leaf).share >= enough,
+        opensBy({ ...empty, objects: [object] }, leaf, enough),
     )
   }
 }
@@ -287,10 +303,10 @@ export function leavesFurniture(house: House, others: readonly HouseObject[]): (
       all.every(
         ({ leaf, ball, enough }) =>
           Math.hypot(ball.middle[0] - x, ball.middle[1] - y) > ball.radius + reach ||
-          reachOf({ ...empty, objects: [object] }, leaf).share >= enough ||
+          opensBy({ ...empty, objects: [object] }, leaf, enough) ||
           isOn(object, leaf.id),
       )
-    return leavesAll && leavesOfThing(around, object).every((leaf) => reachOf(around, leaf).share >= usefulOf(leaf))
+    return leavesAll && leavesOfThing(around, object).every((leaf) => opensBy(around, leaf, usefulOf(leaf)))
   }
 }
 
