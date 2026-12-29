@@ -189,6 +189,7 @@ draw({svg, size: [width, height], name, roughness}): the whole SVG of ONE tile, 
 - ${TILE.svg}
 - Every color as fill or stroke on a group with a name in the person's language: <g data-name="${examples.blossoms}" fill="#d9773a">…</g>. One color, one group: the person changes a color by its name.
 - ${TILE.seams}
+- ${TILE.holes}
 - ${TILE.calm}
 - \`name\`: what it is called, with the first drawing (${examples.patterns.map((one) => `"${one}"`).join(', ')}).
 - \`roughness\`: ${TILE.roughness}

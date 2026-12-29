@@ -1,6 +1,7 @@
 import { describe, expect, spyOn, test } from 'bun:test'
 import * as THREE from 'three'
 import example from './house.json'
+import { hasHoles, PictureMaterial } from '../src/build/holes'
 import { GLOSS, MaterialLibrary, PAINT, parseColor, surfaceColor } from '../src/build/materials'
 import { buildObject } from '../src/build/objects'
 import { Kit } from '../src/build/objects/kit'
@@ -277,5 +278,64 @@ describe('photo materials', () => {
     const day = glass.envMapIntensity
     lib.setHouse(withPhotos({}, 'night'))
     expect(glass.envMapIntensity).toBeLessThan(day)
+  })
+})
+
+describe('pictures with holes', () => {
+  /** A page whose canvas finds this much of a picture. */
+  const page = (alpha: (i: number) => number) => ({
+    createElement: () => ({
+      getContext: () => ({
+        drawImage: () => {},
+        getImageData: (_x: number, _y: number, w: number, h: number) => ({
+          data: Uint8ClampedArray.from({ length: w * h * 4 }, (_, i) => (i % 4 === 3 ? alpha((i - 3) / 4) : 0)),
+        }),
+      }),
+    }),
+  })
+  const seen = (alpha: (i: number) => number) => {
+    Object.assign(globalThis, { document: page(alpha) })
+    try {
+      const texture = new THREE.Texture({ width: 8, height: 8 } as HTMLImageElement)
+      return { cut: hasHoles(texture), texture }
+    } finally {
+      Reflect.deleteProperty(globalThis, 'document')
+    }
+  }
+  test('are found by what is left empty, not by an edge that is a little soft', () => {
+    expect(seen(() => 255).cut).toBe(false)
+    expect(seen((i) => (i % 128 === 127 ? 200 : 255)).cut).toBe(false)
+    const net = seen((i) => (i % 8 ? 0 : 255))
+    expect(net.cut).toBe(true)
+    expect(net.texture.premultiplyAlpha).toBe(true)
+  })
+  test('are cut out from both sides; without holes nothing is different', () => {
+    const material = new PictureMaterial()
+    const plain = new THREE.MeshStandardMaterial()
+    const shaderOf = (one: PictureMaterial) => {
+      const shader = { ...THREE.ShaderLib.standard } as unknown as THREE.WebGLProgramParametersWithUniforms
+      one.onBeforeCompile(shader)
+      return shader.fragmentShader
+    }
+    expect(material.customProgramCacheKey()).toBe(plain.customProgramCacheKey())
+    expect(shaderOf(material)).toBe(THREE.ShaderLib.standard.fragmentShader)
+    expect([material.side, material.alphaTest, material.blending]).toEqual([
+      plain.side,
+      plain.alphaTest,
+      plain.blending,
+    ])
+    material.cut = true
+    const copy = material.clone()
+    for (const one of [material, copy]) {
+      expect([one.cut, one.side, one.alphaTest, one.transparent]).toEqual([true, THREE.DoubleSide, 0.5, false])
+      expect(shaderOf(one)).not.toContain('#include <alphatest_fragment>')
+      expect(shaderOf(one)).not.toContain('#include <map_fragment>')
+    }
+    material.cut = false
+    expect([material.side, material.alphaTest, material.blending]).toEqual([
+      plain.side,
+      plain.alphaTest,
+      plain.blending,
+    ])
   })
 })

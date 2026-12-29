@@ -7,6 +7,7 @@ import { type FileContent, type Files, pictureIn } from '../house/files.js'
 import { isAddress } from '../house/pattern.js'
 import type { House, PhotoMaterial, Surface } from '../house/schema.js'
 import { cssColor, FINISHES, isPlainColor, splitSurface, TEXTURES } from '../house/surface.js'
+import { hasHoles, PictureMaterial } from './holes.js'
 import { leafDepthMaterial, leafMaterial } from './leaves.js'
 import { missingPicture, onPainted, paintTextures, RECIPES, roomTexture, setUpTexture, skyTexture } from './textures.js'
 import type { Materials } from './types.js'
@@ -304,6 +305,7 @@ export class MaterialLibrary implements Materials {
     for (const [surface, material] of this.#showing(name)) {
       material.map = texture ?? null
       material.color.copy(photoColor(surface.replace(/:@.*$/, ''), texture))
+      if (material instanceof PictureMaterial) material.cut = hasHoles(texture)
       material.needsUpdate = true
     }
     delete photo.before
@@ -515,11 +517,13 @@ export class MaterialLibrary implements Materials {
     const { name, tint } = splitSurface(surface)
     const photo = this.#photos.get(name)
     if (photo) {
-      return new THREE.MeshStandardMaterial({
+      const material = new PictureMaterial({
         color: photoColor(surface, photo.texture),
         map: photo.texture ?? null,
         roughness: photo.source.roughness ?? 0.9,
       })
+      material.cut = hasHoles(photo.texture)
+      return material
     }
     const recipe = Object.hasOwn(RECIPES, name) ? RECIPES[name] : undefined
     const finish = Object.hasOwn(FINISHES, name) ? FINISHES[name] : undefined
