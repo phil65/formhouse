@@ -185,3 +185,16 @@ their own and are not meant here. The name is `blocks`, and all textures are dra
   piece, pixels instead of plain colors. Whether its figures can have textures has not been looked at.
 
 Order: a flat village first, with the style, the surfaces and the trees. Ground in steps only if that looks good.
+
+## Helpers that several programs share (2026-12-29)
+
+An agent that builds something large writes functions (`stand(length, rows)`, `goal(at)`) and has to send them again with every program, and the whole
+program once more when one line of it failed. The idea: helpers that stay for a conversation, defined once and called by its later programs. To be decided:
+how they are shown to the agent again, what a program in the history means whose helpers have changed since, and that they never get into the house file.
+
+## Things that are one building (2026-12-29)
+
+The stands, the roof and the pylons of a stadium are things of their own that touch and stand in each other: 53 warnings at once, all of them meant to be.
+The idea: things say that they belong together (a common `group`, or a thing they are part of). Their parts may touch each other without a warning, against everything
+else they are checked as before, and they can be moved, hidden and counted as one. It goes further than "behaves like" [above](#things-that-are-meant-to-be-that-way-2026-12-28),
+which is about one thing at a time.
