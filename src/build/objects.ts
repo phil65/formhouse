@@ -4,6 +4,7 @@ import { CATALOG, partSize, partsSize } from '../house/catalog.js'
 import { stretchedJoint } from '../house/joints.js'
 import type { HouseObject, Part, Scene } from '../house/schema.js'
 import { CHRISTMAS } from './objects/christmas.js'
+import { CUPBOARDS } from './objects/cupboards.js'
 import { GARDEN } from './objects/garden.js'
 import { HOME } from './objects/home.js'
 import { KITCHEN } from './objects/kitchen.js'
@@ -20,6 +21,7 @@ const BUILDERS: Record<string, Builder> = {
   ...LIVING,
   ...HOME,
   ...KITCHEN,
+  ...CUPBOARDS,
   ...GARDEN,
   ...OUTDOOR,
   ...CHRISTMAS,

@@ -1,6 +1,7 @@
 /** What opens on a thing: its doors, drawers and lids, each with a name, on a hinge or a slide. */
 import { extentOfParts, objectSize } from './catalog.js'
-import type { HouseObject, Joint, P3, Part } from './schema.js'
+import { frontsOf } from './fronts.js'
+import type { House, HouseObject, Joint, P3, Part } from './schema.js'
 
 /** What is wrong with a joint by itself. */
 export function jointFault({ name, at, axis, turn, by }: Joint): string | undefined {
@@ -57,6 +58,10 @@ type Thing = Pick<HouseObject, 'type' | 'size' | 'parts' | 'from'>
 
 /** Everything that opens on a thing, in its own frame as large as it is. Of a piece from a file its parts have to be there. */
 export function jointsOf(object: Thing): Joint[] {
+  if (object.type !== 'custom') {
+    const { fronts, open } = frontsOf(object)
+    return open ? fronts.map(({ joint }) => joint) : []
+  }
   const own = new Map((object.parts ?? []).flatMap(({ joint }) => (joint ? [[joint.name, joint] as const] : [])))
   if (!own.size) return []
   const by = stretchOf(object)
@@ -77,4 +82,14 @@ export function openFault(object: HouseObject): string | undefined {
   const odd = Array.isArray(open) ? open.filter((name) => !names.includes(name)) : []
   const list = (some: string[]) => some.map((name) => JSON.stringify(name)).join(', ')
   return odd.length ? `${id}: open names ${list(odd)}, but what opens on it is ${list(names)}` : undefined
+}
+
+/** What "wardrobe/left door" means: the thing with that id and what opens on it by that name, where the house has both. */
+export function jointAt(house: House, ref: string): { object: HouseObject; name: string } | undefined {
+  // No id has a slash, but a name may.
+  const cut = ref.indexOf('/')
+  if (cut < 0) return undefined
+  const [id, name] = [ref.slice(0, cut), ref.slice(cut + 1)]
+  const object = house.objects.find((one) => one.id === id)
+  return object && jointsOf(object).some((one) => one.name === name) ? { object, name } : undefined
 }

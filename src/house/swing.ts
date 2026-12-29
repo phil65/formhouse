@@ -5,6 +5,7 @@ import { find } from './find.js'
 import { jointsOf } from './joints.js'
 import { ballAround, type Leaf, leafOfDoor, leavesOfThing, openAt, wayOf } from './leaf.js'
 import { type Block, depthInColumns, type Hit, hitsAt, restingPose, STEP, surroundings, TOUCH } from './motion.js'
+import { restsOn } from './place.js'
 import { SIDE_VECTOR, wallPoint } from './plan.js'
 import type { Floor, House, HouseObject, Opening, P2, Side } from './schema.js'
 
@@ -221,8 +222,8 @@ export function leavesDoors(house: House, floor: Floor, only?: readonly Opening[
 
 /** One gets at what is inside from here on: of a hinge in degrees, or as a share of what it turns; of a slide as a share. */
 const USEFUL = { turn: 70, share: 0.75, slide: 0.6 }
-/** Pulled away before one opens something. */
-const LIGHT = new Set(['chair'])
+/** Chairs are pulled away before one opens something, those from a file, too. */
+const isLight = ({ type, from = '' }: HouseObject) => type === 'chair' || /(^|\/)chair(\.prop\.ts)?$/.test(from)
 
 function usefulOf({ hinge }: Leaf): number {
   if (!hinge) return USEFUL.slide
@@ -231,7 +232,7 @@ function usefulOf({ hinge }: Leaf): number {
 
 /** Of a thing, for each other one that is in the way of its doors one sentence. */
 function thingFaults(house: House, ids: ReadonlySet<string>, asked: Asked, object: HouseObject): SwingFault[] {
-  const around = { ...house, objects: house.objects.filter(({ type }) => !LIGHT.has(type)) }
+  const around = { ...house, objects: house.objects.filter((one) => !isLight(one)) }
   const stuckIn = (all: House, one: HouseObject) =>
     leavesOfThing(all, one).flatMap((leaf) => {
       const enough = usefulOf(leaf)
@@ -264,6 +265,33 @@ function thingFaults(house: House, ids: ReadonlySet<string>, asked: Asked, objec
       },
     ]
   })
+}
+
+/**
+ * Whether the furniture of a room still opens far enough when a thing is put there, and the thing itself among the
+ * others: for whoever looks for a place.
+ */
+export function leavesFurniture(house: House, others: readonly HouseObject[]): (object: HouseObject) => boolean {
+  const heavy = others.filter((one) => !isLight(one))
+  const around = { ...house, objects: heavy }
+  const all = heavy
+    .flatMap((one) => leavesOfThing(around, one))
+    .map((leaf) => ({ leaf, ball: ballAround(leaf), enough: usefulOf(leaf) }))
+  const empty = { ...house, floors: house.floors.map((one) => ({ ...one, walls: [] })) }
+  const isOn = (object: HouseObject, id: string) =>
+    restsOn({ ...house, objects: [...heavy, object] }, object)?.id === id
+  return (object) => {
+    const [reach, [x, y]] = [Math.hypot(...objectSize(object)) / 2, object.position]
+    const leavesAll =
+      isLight(object) ||
+      all.every(
+        ({ leaf, ball, enough }) =>
+          Math.hypot(ball.middle[0] - x, ball.middle[1] - y) > ball.radius + reach ||
+          reachOf({ ...empty, objects: [object] }, leaf).share >= enough ||
+          isOn(object, leaf.id),
+      )
+    return leavesAll && leavesOfThing(around, object).every((leaf) => reachOf(around, leaf).share >= usefulOf(leaf))
+  }
 }
 
 /** Of many as many as one reads. */

@@ -177,61 +177,6 @@ export const KITCHEN: Record<string, Builder> = {
     })
   },
 
-  stove(k) {
-    const { w, d, h, surface, accent } = k
-    const body = gloss(surface)
-    k.box(DARK, [w - 0.03, 0.08, d - 0.08], [0, 0, -0.02])
-    k.box(body, [w - 0.004, h - 0.1, d - 0.04], [0, 0.08, -0.02], { r: 0.008 })
-    k.box(gloss(accent), [w, 0.022, d], [0, h - 0.022, 0], { r: 0.008 })
-    for (const [x, z, r] of [
-      [-0.24, 0.2, 0.17],
-      [0.24, 0.2, 0.13],
-      [-0.24, -0.22, 0.13],
-      [0.24, -0.22, 0.17],
-    ] as const) {
-      const radius = r * w
-      for (const [size, color] of [
-        [1, '#9c9a96'],
-        [0.92, accent],
-        [0.62, '#8f4438'],
-        [0.55, accent],
-      ] as const) {
-        k.rod(color, radius * size, radius * size, 0.002 + (1 - size) * 0.004, [x * w, h, z * d], { sides: 26 })
-      }
-    }
-    const z = d / 2 - 0.04
-    k.box(gloss(shade(surface, 0.92)), [w - 0.01, 0.12, 0.03], [0, h - 0.15, z + 0.012], { r: 0.008 })
-    for (const x of spread(5, -w * 0.36, w * 0.36)) {
-      k.rod(gloss(accent), 0.02, 0.017, 0.022, [x, h - 0.09, z + 0.024], { rot: [Math.PI / 2, 0, 0], sides: 12 })
-    }
-    k.box(body, [w - 0.01, h * 0.52, 0.026], [0, 0.2, z + 0.01], { r: 0.01 })
-    k.box(gloss('#23211f'), [w * 0.72, h * 0.32, 0.006], [0, 0.26, z + 0.023], { r: 0.002 })
-    k.bar(STEEL, [-w * 0.38, 0.2 + h * 0.47, z + 0.036], [w * 0.38, 0.2 + h * 0.47, z + 0.036], 0.009)
-    k.box(body, [w - 0.01, 0.1, 0.024], [0, 0.09, z + 0.01], { r: 0.008 })
-  },
-
-  fridge(k) {
-    const { w, d, h, surface } = k
-    const body = gloss(surface)
-    const split = h > 1.2 ? h * 0.36 : 0.03
-    k.box(DARK, [w - 0.06, 0.05, d - 0.08], [0, 0, -0.02])
-    k.box(gloss(shade(surface, 0.9)), [w - 0.006, h - 0.04, d - 0.07], [0, 0.04, -0.035], { r: 0.015 })
-    const z = d / 2 - 0.03
-    if (h > 1.2) k.box(body, [w, split - 0.055, 0.055], [0, 0.05, z], { r: 0.022 })
-    k.box(body, [w, h - split - 0.008, 0.055], [0, split + 0.004, z], { r: 0.022 })
-    const x = -w / 2 + 0.06
-    k.bar(STEEL, [x, split + 0.12, z + 0.045], [x, split + 0.5, z + 0.045], 0.01)
-    if (h > 1.2) k.bar(STEEL, [x, split - 0.38, z + 0.045], [x, split - 0.08, z + 0.045], 0.01)
-    // Notes and magnets.
-    const face = z + 0.0285
-    k.box('#fff6c9', [0.1, 0.1, 0.002], [w * 0.14, h * 0.7, face], { rot: [0, 0, 0.06] })
-    k.box('#cfe3ea', [0.12, 0.15, 0.002], [-w * 0.1, h * 0.65, face], { rot: [0, 0, -0.05] })
-    k.box('#f2b9a6', [0.08, 0.08, 0.002], [w * 0.22, h * 0.61, face], { rot: [0, 0, -0.12] })
-    k.ball('#b3322f', 0.012, [w * 0.14, h * 0.7 + 0.09, face], { fine: 6 })
-    k.ball('#3e6b4a', 0.012, [-w * 0.1, h * 0.65 + 0.14, face], { fine: 6 })
-    k.ball('#d9a441', 0.012, [w * 0.22, h * 0.61 + 0.07, face], { fine: 6 })
-  },
-
   basin(k) {
     const { w, d, h, surface, accent } = k
     const rim = h - 0.05

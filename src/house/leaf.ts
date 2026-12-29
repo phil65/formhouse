@@ -1,5 +1,6 @@
 /** What opens and how it moves: the leaves of the doors of rooms, and the doors, drawers and lids of furniture. */
 import { objectSize, partBoxes } from './catalog.js'
+import { frontsOf } from './fronts.js'
 import { frameDepth, hingesOf } from './doors.js'
 import { jointsOf, stretchOf } from './joints.js'
 import { type Ball, type Block, blocks, corners, loadOf, type Placed, placed, restingPose } from './motion.js'
@@ -131,12 +132,16 @@ function leavesOfParts(piece: HouseObject & { parts: Part[] }, where: Placed): O
 
 /** Everything on a thing that opens, where it stands. */
 export function leavesOfThing(house: House, object: HouseObject): Leaf[] {
-  const { parts } = object
-  if (!parts?.some(({ joint }) => joint)) return []
+  if (!jointsOf(object).length) return []
   const where = placed(objectSize(object), restingPose(house, object))
   // What stands on it is on a lid, and is taken off before.
   const away = new Set([object.id, ...loadOf(house, object.id)])
-  return leavesOfParts({ ...object, parts }, where).map((leaf) => ({ ...leaf, id: object.id, away }))
+  const { type, parts } = object
+  const leaves =
+    type === 'custom'
+      ? leavesOfParts({ ...object, parts: parts! }, where)
+      : frontsOf(object).fronts.map(({ joint, box }) => ({ ...hung(joint, where), blocks: blocks([box], where) }))
+  return leaves.map((leaf) => ({ ...leaf, id: object.id, away }))
 }
 
 /** More than a hinge that lies a little behind the front. */

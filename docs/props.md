@@ -53,10 +53,12 @@ An option called `wood`, `fabric` or `accent` also follows the [look](programs.m
 A part with a `joint` opens, and all parts of one door have the same one, by the same name:
 
 ```ts
-const left = { name: 'left door', at: [-0.5, -0.3, 0], turn: -100 } as const
+import type { Joint } from 'formhouse/piece'
+
+const left: Joint = { name: 'left door', at: [-0.5, -0.3, 0], turn: -100 }
 part('left panel', { shape: 'box', size: [0.5, 0.02, 1.8], at: [-0.25, -0.29, 0.1], surface: 'wood', joint: left })
 part('left knob', { shape: 'sphere', size: [0.03, 0.03, 0.03], at: [-0.04, -0.31, 1], surface: '#c9a35a', joint: left })
-const drawer = { name: 'drawer', by: [0, -0.35, 0] } as const
+const drawer: Joint = { name: 'drawer', by: [0, -0.35, 0] }
 ```
 
 - A **hinge** has `at`, a point of its line in the frame of the piece, and `turn`, the degrees when it is wide open. Its line is upright;

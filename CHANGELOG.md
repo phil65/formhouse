@@ -7,6 +7,9 @@ All notable changes to **formhouse** are documented in this file.
 - **Furniture that opens**: a part may have a `joint`, a hinge `{ "name": "left door", "at": [-0.5, -0.3, 0], "turn": -100 }` or a slide `{ "name": "drawer", "by": [0, -0.35, 0] }`, and `open: true` or `open: ["left door"]` at the
   thing says what stands open in the house. `switched` and `switchOps` open and shut it with a tap, `leafOf(built, id, name)` and `leavesIn(object)` move it in a scene. In a scenery everything stays shut and in one piece. See
   [docs/props.md](docs/props.md#doors-drawers-lids).
+- **Wardrobe, dresser, stove and fridge open**, those of the catalog and the standard pieces `wardrobe` and `dresser`: `door 1` from the left, `drawer 1.2` (first row, second column), `door` and `freezer`. They have an inside: clothes on a rail,
+  shelves, drawers, an oven with a rack. Shut they look as before, but each door is a mesh or two of its own.
+- **They open in films**: `{what: "wardrobe", to: {open: 1}}`, or one door with `{what: "wardrobe/door 1", to: {open: 1}}`.
 - **What stands in the way of a door**: a new kind of warning, `opens`: "door bedroom-door opens 28° only, then meets Wardrobe (wardrobe): move that 0.35 m to the west, or set its hinge to "left"". A door of a room is told below 50°, where one
   doesn't get past it any more. Rooms with `from` leave the doors room. Doors, drawers and lids of furniture are told below 70° or 60 % of their way, for each thing in
   their way once: "Wardrobe (wardrobe) doesn't open far enough: left door 53°, right door 53° only, then Bed (bed) is in the way: move that 0.1 m to the south". `opensTo(house, id, name)` says how far a door opens and what it meets, `leafOf(built, id).reach(house)` the same as a share for `open`.

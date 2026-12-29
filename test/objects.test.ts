@@ -2,15 +2,19 @@ import { describe, expect, test } from 'bun:test'
 import * as THREE from 'three'
 import example from './house.json'
 import { MaterialLibrary } from '../src/build/materials'
+import { leafOf, leavesIn } from '../src/build/moving'
 import { buildObject } from '../src/build/objects'
 import { partGeometry } from '../src/build/shapes'
 import { blankHouse } from '../src/house/blank'
 import { CATALOG, objectSize, partsSize } from '../src/house/catalog'
 import { applyOps } from '../src/house/edit'
+import { jointsOf } from '../src/house/joints'
+import { leavesOfThing, openAt } from '../src/house/leaf'
+import { corners } from '../src/house/motion'
 import { placementWarnings } from '../src/house/place'
 import { canMirror } from '../src/house/stairs'
 import { validateHouse } from '../src/house/validate'
-import type { House, HouseObject, Part, Scene } from '../src/house/schema'
+import type { House, HouseObject, P3, Part, Scene } from '../src/house/schema'
 
 const lib = new MaterialLibrary()
 const base = (example as unknown as House).scene
@@ -51,7 +55,14 @@ function check(item: HouseObject, at: Scene): void {
   const [w, d, h] = objectSize(item)
   const hangs = CATALOG[item.type]?.stands === 'ceiling'
   const where = `${item.type} ${at.season} ${at.time} ${w}x${d}x${h}`
-  expect({ where, finite, meshes: meshes >= 1 && meshes <= 5 }).toEqual({ where, finite: true, meshes: true })
+  // Few for what stands still and few for each door; in a scenery, where nothing opens, few altogether.
+  const leaves = leavesIn(group).map((leaf) => measure(leaf.object as THREE.Group).meshes)
+  const still = meshes - leaves.reduce((sum, one) => sum + one, 0)
+  const shut = measure(buildObject(item, lib, at, { shut: true }))
+  const few = [still, shut.meshes].every((one) => one >= 1 && one <= 5) && leaves.every((one) => one >= 1 && one <= 3)
+  expect({ where, finite, few }).toEqual({ where, finite: true, few: true })
+  expect(leaves.length).toBe(jointsOf(item).length)
+  expect(shut.triangles).toBeLessThanOrEqual(triangles)
   const limit = /tree|conifer/.test(item.type) ? 16_000 : 9_500
   expect({ where, triangles: triangles <= limit ? 'ok' : triangles }).toEqual({ where, triangles: 'ok' })
   // The banister of stairs reaches above the floor they lead to.
@@ -85,6 +96,35 @@ describe('every type of the catalog', () => {
     check(object(type, { size: [w * 1.6, d * 1.15, h * 1.1], surface: 'brick:#998877' }), scene('evening', 'winter'))
     check(object(type, { size: [w * 0.8, d * 0.9, h * 0.85], accent: 'planks' }), scene('day', 'summer'))
   })
+})
+
+test('doors and drawers of the catalog open in front of it, and are where the check has them', () => {
+  const house = blankHouse('Cabin', { floor: 'Ground', room: 'Room' })
+  for (const type of ['wardrobe', 'dresser', 'stove', 'fridge']) {
+    for (const by of [1, 0.6, 1.7]) {
+      const item = object(type, { size: CATALOG[type]!.size.map((side) => side * by) as P3, rotation: 0 })
+      item.position = [0, 0]
+      const front = objectSize(item)[1] / 2
+      const root = buildObject(item, lib, base)
+      const leaves = leavesOfThing(house, item)
+      expect(leaves.length).toBeGreaterThan(0)
+      for (const leaf of leaves) {
+        const shown = leafOf(root, item.id, leaf.name)!
+        const where = `${type} x ${by} ${leaf.name}`
+        for (const share of [0, 1]) {
+          shown.open(share)
+          root.updateMatrixWorld(true)
+          const got = new THREE.Box3().setFromObject(shown.object, true)
+          const wanted = new THREE.Box3().setFromPoints(
+            openAt(leaf, share).flatMap(corners).map(([x, y, z]) => new THREE.Vector3(x, z, -y)), // prettier-ignore
+          )
+          // Handles stick out a little, and the floor of a drawer lies behind its front.
+          expect([where, share, got.max.distanceTo(wanted.max) < 0.08]).toEqual([where, share, true])
+          if (share) expect([where, got.max.z > front + 0.1]).toEqual([where, true])
+        }
+      }
+    }
+  }
 })
 
 test('hung things touch the wall behind them', () => {
