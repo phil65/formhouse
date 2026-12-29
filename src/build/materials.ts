@@ -341,7 +341,7 @@ export class MaterialLibrary implements Materials {
     const material = this.#cached(`${surface}:@fading`, () => {
       const copy = this.get(surface).clone()
       Object.assign(copy, { vertexColors: true, transparent: true, depthWrite: false })
-      if (copy instanceof TintedMaterial) copy.fades = true
+      if (copy instanceof TintedMaterial) copy.fades = !RECIPES[splitSurface(surface).name]?.even
       return copy
     })
     material.name = surface

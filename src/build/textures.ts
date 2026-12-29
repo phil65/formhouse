@@ -34,6 +34,8 @@ export interface Recipe {
   sheen?: number
   /** The alpha channel cuts holes; the tint counts everywhere. */
   holes?: boolean
+  /** Where it runs out it does so evenly, and not between blades and grains: water. */
+  even?: boolean
   /** Returns the painter; u, v in 0..1 across the texture, v up. */
   painter: () => (u: number, v: number, out: Texel) => void
 }
@@ -589,6 +591,21 @@ export const RECIPES: Record<string, Recipe> = {
       const sparkle = crystals > 0.94 ? 0.04 : 0
       const light = clamp(0.93 + (drift - 0.5) * 0.1 + sparkle)
       put(out, light * 0.985, light * 0.995, clamp(light * 1.02), 1, drift * 0.07 + crystals * 0.0016)
+    },
+  },
+  water: {
+    size: [9, 9],
+    roughness: 0.4,
+    relief: 0.55,
+    patches: 0.1,
+    even: true,
+    painter: () => (u, v, out) => {
+      // Waves from two sides, the small ones only here and there.
+      const wide = fbm(u, v, 7, 4, 3, 311)
+      const small = fbm(u + wide * 0.05, v, 34, 20, 2, 313)
+      const wind = smooth(0.35, 0.7, noise(u, v, 3, 3, 317))
+      const light = clamp(0.95 + (wide - 0.5) * 0.07 + (small - 0.5) * 0.05 * wind)
+      put(out, light, light, light, 1, wide * 0.12 + small * 0.03 * (0.3 + wind))
     },
   },
   metal: {
