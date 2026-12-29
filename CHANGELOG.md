@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- **Fixed**: the ball and spike of a bent hat in the style `crooked` stand on its tip, also where it bends back or forward.
+
 ## [0.21.0] - 2026-12-29
 
 - **Water in a scenery**: `water: sea`, `river` or `lake`, or `water: { sea: south, river: Mill Brook, lake: true }`. A sea lies on one side and goes on to the horizon, a river winds past the
