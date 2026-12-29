@@ -30,6 +30,7 @@ import { footprint, roomFaces } from '../src/house/place'
 import { createTools } from '../src/agent/tools'
 import { clearOutline, pointInPolygon } from '../src/house/plan'
 import { doorsOf, isInTheWay, Ways } from '../src/house/ways'
+import { whereOf } from '../src/props/furnish'
 
 type Hole = [wall: number, type: 'door' | 'window', at: number, width: number]
 const box = (w: number, d: number): P2[] => [[0, 0], [w, 0], [w, d], [0, d]] // prettier-ignore
@@ -331,6 +332,38 @@ describe('the file of a room', () => {
         const { problems } = await fillProps(house, {})
         expect(problems.filter(({ severity }) => severity === 'error')).toEqual([])
       }
+  })
+
+  describe('of a round room', () => {
+    // 3 m of it are straight in the east.
+    const [first, ...others] = [-30, 30, 55, 80, 105, 130, 155, 180, 205, 230, 255, 280, 305].map((angle): P2 => {
+      return [3 + Math.cos((angle * Math.PI) / 180) * 3, 3 + Math.sin((angle * Math.PI) / 180) * 3]
+    })
+    const round = (...between: P2[]): House => {
+      const outline = [first!, ...between, ...others]
+      const house = houseOf('small', { from: 'bedroom', outline })
+      house.floors[0]!.walls = outline.map((from, i) => ({
+        ...{ ...house.floors[0]!.walls[0]!, id: `w${i}`, from, to: outline[(i + 1) % outline.length]! },
+        openings: [],
+      }))
+      return house
+    }
+
+    test('has the bed at the straight side', async () => {
+      const { house, problems } = await fillProps(round(), {})
+      expect(problems.filter(({ severity }) => severity === 'error')).toEqual([])
+      const bed = (house as House).objects.find(({ id }) => id.endsWith('.bed'))!
+      // With its head in the east.
+      expect([bed.rotation, bed.position[0] > 4]).toEqual([270, true])
+    })
+
+    test('knows a straight side also where two walls make it', () => {
+      const zonesOf = (house: House) =>
+        whereOf(house, house.floors[0]!, house.floors[0]!.rooms[0]!).zones.map(({ rect }) => rect)
+      const [whole, split] = [zonesOf(round()), zonesOf(round([first![0], 3]))]
+      expect(split).toEqual(whole)
+      expect(whole[0]![2]).toBeCloseTo(first![0] - 0.05, 1)
+    })
   })
 
   test('is made anew when the file of a piece in it is another one', async () => {

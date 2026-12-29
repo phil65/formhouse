@@ -40,6 +40,9 @@ const SHARE = 0.57
 const SHORT = 1.7
 /** Along each side of a room with slanting walls. */
 const STEPS = 20
+/** There a part that has a straight wall this long counts for more than one in the middle of the room: things stand against walls. */
+const WALL = 1.8
+const WALL_COUNTS = 1.35
 
 /** The largest rectangles in an outline, one after the other. */
 function rectsIn(outline: P2[]): Rect[] {
@@ -53,8 +56,37 @@ function rectsIn(outline: P2[]): Rect[] {
     Array.from({ length: STEPS + 1 }, (_, i) => from + ((to - from) * i) / STEPS)
   const sort = (all: number[]) =>
     [...all].sort((a, b) => a - b).filter((one, i, list) => !i || one - list[i - 1]! > 0.05)
-  const xs = isStraight ? sort(outline.map((p) => p[0])) : steps(w, e)
-  const ys = isStraight ? sort(outline.map((p) => p[1])) : steps(s, n)
+  // The long sides that are straight in a room where not all are, whole ones: a wall may have points on its way.
+  const isOn = (axis: 0 | 1, ...points: P2[]) => points.every((p) => Math.abs(p[axis] - points[0]![axis]) < 1e-3)
+  const corners = outline.filter((p, i) => {
+    const [before, after] = [outline.at(i - 1)!, outline[(i + 1) % outline.length]!]
+    return !isOn(0, before, p, after) && !isOn(1, before, p, after)
+  })
+  const sides = isStraight
+    ? []
+    : corners
+        .map((p, i): [P2, P2] => [p, corners[(i + 1) % corners.length]!])
+        .filter(([p, q]) => {
+          const [dx, dy] = [Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1])]
+          return Math.min(dx, dy) < 0.02 && Math.max(dx, dy) > WALL
+        })
+  const linesOf = (axis: 0 | 1, from: number, to: number) => {
+    if (isStraight) return sort(outline.map((p) => p[axis]))
+    // The lines of the walls stay as they are, and a step close to one of them gives way.
+    const own = sort(sides.flat().map((p) => p[axis]))
+    const free = steps(from, to).filter((one) => own.every((line) => Math.abs(line - one) > 0.05))
+    return [...own, ...free].sort((a, b) => a - b)
+  }
+  const xs = linesOf(0, w, e)
+  const ys = linesOf(1, s, n)
+  const isAtWall = (rect: Rect) =>
+    sides.some(([p, q]) => {
+      const axis = Math.abs(p[0] - q[0]) < 0.02 ? 1 : 0
+      const off = p[1 - axis]!
+      const shared =
+        Math.min(rect[axis + 2]!, Math.max(p[axis], q[axis])) - Math.max(rect[axis]!, Math.min(p[axis], q[axis]))
+      return shared > WALL && Math.min(Math.abs(rect[1 - axis]! - off), Math.abs(rect[3 - axis]! - off)) < 0.06
+    })
   const inside = xs.slice(1).map((x, i) =>
     ys.slice(1).map((y, j) => {
       const [x0, y0] = [xs[i]!, ys[j]!]
@@ -73,7 +105,10 @@ function rectsIn(outline: P2[]): Rect[] {
           let l = j
           while (l < top && inside[k]![l]) l++
           top = l
-          const size = (xs[k + 1]! - xs[i]!) * (ys[top]! - ys[j]!)
+          const size =
+            (xs[k + 1]! - xs[i]!) *
+            (ys[top]! - ys[j]!) *
+            (top > j && isAtWall([xs[i]!, ys[j]!, xs[k + 1]!, ys[top]!]) ? WALL_COUNTS : 1)
           if (top > j && size > (best?.size ?? 0)) best = { size, at: [i, j, k, top] }
         }
       }
