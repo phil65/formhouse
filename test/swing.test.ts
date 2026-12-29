@@ -263,6 +263,11 @@ describe('doors of furniture', () => {
 
   test('chairs are pulled away, and what stands on a chest is taken off', () => {
     expect(opens(at(room, wardrobe(), { type: 'chair', position: [2, 2.6] }))).toEqual([])
+    // One from a file whose parts are filled in already.
+    const block: Part = { shape: 'box', size: [0.5, 0.5, 0.9] }
+    const filled = { type: 'custom', position: [2, 2.6] as P2, parts: [block] }
+    expect(opens(at(room, wardrobe(), { ...filled, name: 'Chair' }))).toEqual([])
+    expect(opens(at(room, wardrobe(), { ...filled, name: 'Chest' }))).toHaveLength(1)
     const parts: Part[] = [
       { shape: 'box', size: [1, 0.5, 0.45], surface: 'wood' },
       {

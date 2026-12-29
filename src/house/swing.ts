@@ -3,8 +3,18 @@ import { objectSize } from './catalog.js'
 import { columnsOf } from './filled.js'
 import { find } from './find.js'
 import { jointsOf } from './joints.js'
-import { ballAround, type Leaf, leafOfDoor, leavesOfThing, openAt, wayOf } from './leaf.js'
-import { type Block, depthInColumns, type Hit, hitsAt, restingPose, STEP, surroundings, TOUCH } from './motion.js'
+import { ballAround, boxAround, type Leaf, leafOfDoor, leavesOfThing, openAt, wayOf } from './leaf.js'
+import {
+  type Block,
+  depthInColumns,
+  type Hit,
+  hitsAt,
+  restingPose,
+  STEP,
+  type Surroundings,
+  surroundings,
+  TOUCH,
+} from './motion.js'
 import { restsOn } from './place.js'
 import { SIDE_VECTOR, wallPoint } from './plan.js'
 import type { Floor, House, HouseObject, Opening, P2, Side } from './schema.js'
@@ -24,18 +34,27 @@ export interface Reach {
 /** Animals get out of the way. */
 const MOVING = new Set(['cat', 'dog'])
 
-/** What a leaf is in when it is open so far, and isn't when it is shut. */
-function sweep(house: House, leaf: Leaf): (share: number) => Hit | undefined {
-  const near = ballAround(leaf)
-  const away = new Set([...leaf.away, ...house.objects.flatMap(({ id, type }) => (MOVING.has(type) ? id : []))])
-  const around = surroundings(house, { away, near })
-  const inTheWay = (share: number) => {
-    const moved = openAt(leaf, share)
-    return hitsAt(moved, around).filter(
+/** All that can be in the way of these leaves, of one door or one thing. */
+function aroundThem(house: House, leaves: Leaf[]): Surroundings {
+  const animals = house.objects.flatMap(({ id, type }) => (MOVING.has(type) ? id : []))
+  return surroundings(house, { away: new Set([...leaves[0]!.away, ...animals]), near: ballAround(...leaves) })
+}
+
+/** What a leaf meets that it isn't in when it is shut. */
+interface Sweep {
+  /** At this share of its way. */
+  at(share: number): Hit | undefined
+  /** False if it may meet something on its way up to there: that takes a closer look. Mostly nothing is near. */
+  isFree(until: number): boolean
+}
+
+function sweepOf(leaf: Leaf, around: Surroundings): Sweep {
+  const { house } = around
+  const inTheWay = (moved: Block[]) =>
+    hitsAt(moved, around).filter(
       ({ kind, id, tight }) =>
         !tight && kind !== 'opening' && !(kind === 'wall' && id === leaf.wall) && (kind !== 'thing' || isIn(moved, id)),
     )
-  }
   /** Of a piece the boxes around its parts were asked for only: a leaning one leaves most of it free. */
   const isIn = (moved: Block[], id: string) => {
     const object = house.objects.find((one) => one.id === id)!
@@ -44,22 +63,32 @@ function sweep(house: House, leaf: Leaf): (share: number) => Hit | undefined {
     return !columns || moved.some((block) => depthInColumns(block, columns, z) > TOUCH.thing)
   }
   const key = ({ kind, id }: Hit) => `${kind} ${id}`
+  let shut: Map<string, number> | undefined
   // What it is deep in when it is shut is around it, such as a roof over a porch: another warning, or none.
-  const shut = new Map(inTheWay(0).map((hit) => [key(hit), hit.amount > DEEP ? Infinity : hit.amount]))
-  return (share) => inTheWay(share).find((hit) => hit.amount > (shut.get(key(hit)) ?? -Infinity) + TOUCH.wall)
+  const whenShut = () =>
+    (shut ??= new Map(
+      inTheWay(openAt(leaf, 0)).map((hit) => [key(hit), hit.amount > DEEP ? Infinity : hit.amount] as const),
+    ))
+  const first = (moved: Block[]) =>
+    inTheWay(moved).find((hit) => hit.amount > (whenShut().get(key(hit)) ?? -Infinity) + TOUCH.wall)
+  return {
+    at: (share) => first(openAt(leaf, share)),
+    isFree: (until) => !first([boxAround(leaf, until)]),
+  }
 }
 
 /** How far it opens until it meets something. */
-export function reachOf(house: House, leaf: Leaf): Reach {
-  const first = sweep(house, leaf)
+export function reachOf(house: House, leaf: Leaf, around = aroundThem(house, [leaf])): Reach {
+  const sweep = sweepOf(leaf, around)
+  if (sweep.isFree(1)) return { share: 1 }
   const steps = Math.max(1, Math.ceil(wayOf(leaf) / STEP))
   for (let i = 1; i <= steps; i++) {
-    let hit = first(i / steps)
+    let hit = sweep.at(i / steps)
     if (!hit) continue
     let [free, stuck] = [(i - 1) / steps, i / steps]
     for (let half = 0; half < 6; half++) {
       const share = (free + stuck) / 2
-      const at = first(share)
+      const at = sweep.at(share)
       if (at) [stuck, hit] = [share, at]
       else free = share
     }
@@ -68,15 +97,24 @@ export function reachOf(house: House, leaf: Leaf): Reach {
   return { share: 1 }
 }
 
+/** The same for all that opens on a thing: they have the same around them. */
+function reachesOf(house: House, object: HouseObject): (Reach & { leaf: Leaf })[] {
+  const leaves = leavesOfThing(house, object)
+  if (!leaves.length) return []
+  const around = aroundThem(house, leaves)
+  return leaves.map((leaf) => ({ leaf, ...reachOf(house, leaf, around) }))
+}
+
 /** Between two looks at a leaf where many places are tried for something: only what is thinner may slip through. */
 const COARSE = 0.15
 
 /** Whether it opens so far: `reachOf` looks closer, and takes longer. */
-function opensBy(house: House, leaf: Leaf, enough: number): boolean {
-  const first = sweep(house, leaf)
+function opensBy(leaf: Leaf, enough: number, around: Surroundings): boolean {
+  const sweep = sweepOf(leaf, around)
+  if (sweep.isFree(enough)) return true
   // Mostly it is the end where something is in the way.
   const steps = Math.max(1, Math.ceil((wayOf(leaf) * enough) / COARSE))
-  for (let i = steps; i > 0; i--) if (first((enough * i) / steps)) return false
+  for (let i = steps; i > 0; i--) if (sweep.at((enough * i) / steps)) return false
   return true
 }
 
@@ -229,7 +267,7 @@ export function leavesDoors(house: House, floor: Floor, only?: readonly Opening[
     return all.every(
       ({ leaf, ball, enough }) =>
         Math.hypot(ball.middle[0] - x, ball.middle[1] - y) > ball.radius + reach ||
-        opensBy({ ...empty, objects: [object] }, leaf, enough),
+        opensBy(leaf, enough, aroundThem({ ...empty, objects: [object] }, [leaf])),
     )
   }
 }
@@ -238,8 +276,9 @@ export function leavesDoors(house: House, floor: Floor, only?: readonly Opening[
 
 /** One gets at what is inside from here on: of a hinge in degrees, or as a share of what it turns; of a slide as a share. */
 const USEFUL = { turn: 70, share: 0.75, slide: 0.6 }
-/** Chairs are pulled away before one opens something, those from a file, too. */
-const isLight = ({ type, from = '' }: HouseObject) => type === 'chair' || /(^|\/)chair(\.prop\.ts)?$/.test(from)
+/** Chairs are pulled away before one opens something. One from a file is known by its name once its parts are filled in. */
+const isLight = ({ type, from = '', name = '' }: HouseObject) =>
+  type === 'chair' || /(^|\/)chair(\.prop\.ts)?$/.test(from) || /^chair\b/i.test(name)
 
 function usefulOf({ hinge }: Leaf): number {
   if (!hinge) return USEFUL.slide
@@ -250,9 +289,8 @@ function usefulOf({ hinge }: Leaf): number {
 function thingFaults(house: House, ids: ReadonlySet<string>, asked: Asked, object: HouseObject): SwingFault[] {
   const around = { ...house, objects: house.objects.filter((one) => !isLight(one)) }
   const stuckIn = (all: House, one: HouseObject) =>
-    leavesOfThing(all, one).flatMap((leaf) => {
+    reachesOf(all, one).flatMap(({ leaf, share, meets }) => {
       const enough = usefulOf(leaf)
-      const { share, meets } = reachOf(all, leaf)
       return meets && share < enough ? [{ leaf, enough, share, meets }] : []
     })
   const groups = new Map<string, ReturnType<typeof stuckIn>>()
@@ -303,10 +341,13 @@ export function leavesFurniture(house: House, others: readonly HouseObject[]): (
       all.every(
         ({ leaf, ball, enough }) =>
           Math.hypot(ball.middle[0] - x, ball.middle[1] - y) > ball.radius + reach ||
-          opensBy({ ...empty, objects: [object] }, leaf, enough) ||
+          opensBy(leaf, enough, aroundThem({ ...empty, objects: [object] }, [leaf])) ||
           isOn(object, leaf.id),
       )
-    return leavesAll && leavesOfThing(around, object).every((leaf) => opensBy(around, leaf, usefulOf(leaf)))
+    if (!leavesAll) return false
+    const leaves = leavesOfThing(around, object)
+    const there = leaves.length ? aroundThem(around, leaves) : undefined
+    return leaves.every((leaf) => opensBy(leaf, usefulOf(leaf), there!))
   }
 }
 

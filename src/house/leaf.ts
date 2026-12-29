@@ -100,13 +100,37 @@ export function wayOf({ blocks, hinge, by = [0, 0, 0] }: Leaf): number {
   return Math.abs(turn) * Math.max(...arms)
 }
 
-/** Around everything it gets to on its way. */
-export function ballAround(leaf: Leaf): Ball {
-  const points = [0, 0.5, 1].flatMap((share) => openAt(leaf, share).flatMap(corners))
+/** Around everything they get to on their way. */
+export function ballAround(...leaves: Leaf[]): Ball {
+  const points = leaves.flatMap((leaf) => [0, 0.5, 1].flatMap((share) => openAt(leaf, share).flatMap(corners)))
   const [low, high] = [Math.min, Math.max].map((most) => [0, 1, 2].map((i) => most(...points.map((p) => p[i]!))))
   const middle = low!.map((v, i) => (v + high![i]!) / 2) as P3
   // Between the three it may be a little further out.
   return { middle, radius: Math.max(...points.map((p) => Math.hypot(...p.map((v, i) => v - middle[i]!)))) * 1.1 }
+}
+
+/** Between two looks at a corner that turns, in radians: what it is further out between them is less than `BULGE` of its arm. */
+const [PART, BULGE] = [0.25, 0.01]
+
+/** One box around everything it gets to until it is open so far, along the edges it has when it is shut. */
+export function boxAround(leaf: Leaf, until: number): Block {
+  const { axes } = leaf.blocks[0]!
+  const looks = leaf.hinge ? Math.max(1, Math.ceil(Math.abs(leaf.hinge.turn * until) / PART)) : 1
+  const points = Array.from({ length: looks + 1 }, (_, i) => openAt(leaf, (until * i) / looks))
+    .flat()
+    .flatMap(corners)
+  const more = leaf.hinge ? (wayOf(leaf) / Math.abs(leaf.hinge.turn)) * BULGE : 0
+  const [middle, half] = [
+    [0, 0, 0],
+    [0, 0, 0],
+  ] as [P3, P3]
+  for (const [k, axis] of axes.entries()) {
+    const along = points.map((p) => p[0] * axis[0] + p[1] * axis[1] + p[2] * axis[2])
+    const [low, high] = [Math.min(...along), Math.max(...along)]
+    half[k] = (high - low) / 2 + more
+    for (const i of [0, 1, 2]) middle[i]! += (axis[i]! * (low + high)) / 2
+  }
+  return { middle, axes, half, radius: Math.hypot(...half) }
 }
 
 /** Where a joint is with the thing it is a part of. */
@@ -135,7 +159,10 @@ export function leavesOfThing(house: House, object: HouseObject): Leaf[] {
   if (!jointsOf(object).length) return []
   const where = placed(objectSize(object), restingPose(house, object))
   // What stands on it is on a lid, and is taken off before.
-  const away = new Set([object.id, ...loadOf(house, object.id)])
+  const reach = 2 * Math.hypot(...objectSize(object)) + 1
+  const [x, y] = object.position
+  const near = house.objects.filter((one) => Math.hypot(one.position[0] - x, one.position[1] - y) < reach)
+  const away = new Set([object.id, ...loadOf({ ...house, objects: near }, object.id)])
   const { type, parts } = object
   const leaves =
     type === 'custom'
