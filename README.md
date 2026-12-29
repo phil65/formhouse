@@ -423,7 +423,7 @@ import { checkScenery, describeScenery, growScenery, houseOf } from 'formhouse/s
 
 const scenery = {
   seed: 7, // another one is another place
-  style: 'fachwerk', // or 'timber', 'coast', 'harbour', 'tents', 'festival', 'log' … (`STYLES`), or one of your own
+  style: 'fachwerk', // or 'suburb', 'timber', 'coast', 'harbour', 'tents', 'festival', 'log' … (`STYLES`), or one of your own
   options: { walls: 'white', pitch: 56 }, // what this style has to set; the rest is as usual
   // Or 'beach', 'heath', 'desert', 'snow'; metres a side, and how far the highest point is above the square
   ground: { kind: 'meadow', size: 340, hills: 4 },
@@ -561,7 +561,8 @@ assert.ok(made.objects.some(({ id }) => id === 'kitchen.stove'))
 assert.ok(checkHouse(made).every(({ severity }) => severity === 'warning'))
 ```
 
-`made` is a `House` as any other: written in the place of the lines it is frozen. A wish the house has no place for is told in `problems`. More in [docs/house.md](docs/house.md).
+`made` is a `House` as any other: written in the place of the lines it is frozen. A wish the house has no place for is told in `problems`.
+**An ordinary home** is planned from the wishes: `{ from: 'suburb', options: { kind: 'semi', area: 130 }, wishes: { bedrooms: 3 } }`, detached, semi-detached, terraced or a bungalow; what can't go together is an error at its field. More in [docs/house.md](docs/house.md).
 
 An editor builds the place again after each change. A `SceneryBuilder` and a `SceneryMemory` keep the houses that stay the same, and
 work in short steps, so the page doesn't stand still:
@@ -725,7 +726,7 @@ hangs lower than the camera.
 ## Other languages
 
 Everything speaks English unless it is handed other texts: `names(house, GERMAN)`, `planSheet(house, floor, title, GERMAN)`,
-`systemPrompt(house, { examples: GERMAN_EXAMPLES })` with `formhouse/de`. The agent answers in the language it is spoken to.
+`systemPrompt(house, { examples: GERMAN_EXAMPLES })` with `formhouse/de`. `inGerman(house)` names the rooms and things of a house from a style. The agent answers in the language it is spoken to.
 A house may have names in any language; the guesses about devices and rooms know English and German ones.
 
 ## License

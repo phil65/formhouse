@@ -121,6 +121,9 @@ function sideBySide(names, from, to, deepOf) {
 function storeyOf({ w, f, b }, [c0, c1], { back, left = [], right = [] }) {
   if (left.length ? c0 < 1 : c0 > 0.01) return undefined
   if (right.length ? w - c1 < 1 : w - c1 > 0.01) return undefined
+  const mid = sideBySide(back, 0, w, () => b)
+  if (!mid) return undefined
+  const { least } = mid
   for (const [longLeft, longRight] of [[false, false], [false, true], [true, false], [true, true]]) {
     if ((longLeft && !left.length) || (longRight && !right.length)) continue
     const last = right.length - 1
@@ -132,9 +135,7 @@ function storeyOf({ w, f, b }, [c0, c1], { back, left = [], right = [] }) {
     if (!a || !z) continue
     const h0 = !left.length ? c0 : longLeft ? 0 : a.starts[1]
     const h1 = !right.length ? c1 : longRight ? w : z.starts[last]
-    const mid = sideBySide(back, 0, w, () => b)
-    if (!mid) return undefined
-    const { starts, least } = mid
+    const starts = [...mid.starts]
     const needs = (i) => back[i] !== 'kitchen' && back[i] !== 'dining'
     // Each has to reach the hall with a door.
     for (let i = back.length - 1; i > 0; i--) {
@@ -253,37 +254,44 @@ function cooksAt({ rooms }, { w, f }, where) {
 function bestOf(ways, plan, core, state, cook) {
   let best
   for (const way of ways) {
-    state.tries++
+    // Full storeys take longer.
+    state.tries += (way.back.length + way.left.length + way.right.length) / 5
     const made = storeyOf(plan, core, way)
     if (made && (!best || made.cost < best.cost) && cooksAt(made, plan, cook)) best = made
   }
   return best
 }
 
+/** What a plan may cost that is taken without looking further. */
+const GOOD = 1.1
 /** How deep the two bands may be. */
 const DEPTHS = [[4.3, 4.6], [4.6, 5.2], [4, 4.2], [4.9, 5.8], [5.2, 6.2], [3.9, 5.2]]
 
 /** A home with these rooms, some \`net\` square metres on each storey. */
-function homeOf(storeys, net, { least, most, deep, tries, cook }) {
-  const state = { tries: 0 }
+function homeOf(storeys, net, { least, most, deep, tries, cook, state, tastes }) {
+  const end = state.tries + tries
+  // What is tried on every plan, without a room to the left of the hall and with one.
+  const [below, ...above] = storeys.map((list, i) => [false, true].map((hasLeft) => (i ? waysAbove(list, hasLeft) : waysAtGround(list, hasLeft, storeys.length === 1))))
   let best
   const one = storeys.length === 1
-  for (const [f, b] of DEPTHS) {
+  for (const [f, b] of tastes.depths) {
+    // One that is good enough is taken, so what is tried first is what makes one house another than the next.
+    if (best && best.cost < GOOD) break
     const d = f + b
-    if (d + 0.4 > deep || (best && state.tries > tries)) continue
+    if (d + 0.4 > deep || state.tries > (best ? end : Math.min(MOST_TRIES, end + tries))) continue
     const w = R((net + 0.62 * d - 0.13) / (d - 0.48))
     if (w < least || w > most) continue
     const plan = { w, f, b, d }
     // Slim houses look as good as wide ones, up to a point.
     const shape = 0.5 * Math.max(0, d / w - 1.65, w / d - 1.9)
-    for (const c of one ? [3.1, 3.7, 4.4] : [0, 2.75, 3.3, 4.1]) {
+    for (const c of one ? [3.1, 3.7, 4.4] : tastes.lefts) {
       if (c > w * 0.52) continue
       const wide = one ? 1.75 : STAIRS + clamp(w * 0.19, 1.5, 1.9)
-      const lower = bestOf(waysAtGround(storeys[0], c > 0, one), plan, [c, c + wide], state, cook)
+      const lower = bestOf(below[Number(c > 0)], plan, [c, c + wide], state, cook)
       if (!lower || (best && lower.cost + shape >= best.cost)) continue
       const made = [lower]
-      for (const list of storeys.slice(1)) {
-        const upper = bestOf(waysAbove(list, c > 0), plan, [c, c + STAIRS - (c ? 0.1 : 0)], state)
+      for (const ways of above) {
+        const upper = bestOf(ways[Number(c > 0)], plan, [c, c + STAIRS - (c ? 0.1 : 0)], state)
         if (!upper) break
         made.push(upper)
       }
@@ -292,7 +300,7 @@ function homeOf(storeys, net, { least, most, deep, tries, cook }) {
       if (!best || cost < best.cost) best = { ...plan, storeys: made, cost }
     }
   }
-  return best && { ...best, tries: state.tries }
+  return best
 }
 
 // ---------- what somebody wants ----------
@@ -316,11 +324,12 @@ function programmeOf(kind, set, wishes, dice, area, count) {
   const bySize = area ? [62, 88, 128, 170, 215, 260].filter((size) => area >= size).length + 1 : 0
   const usualBeds = Math.max(own.length, bySize || dice.pick('bedrooms', kind === 'bungalow' ? [2, 2, 3] : kind === 'detached' ? [3, 3, 4] : [2, 3, 3]))
   if (wishes.bedrooms !== undefined && own.length > wishes.bedrooms)
-    return refusal('wishes.bedrooms', \`\${joined(own)} make \${some(own.length, 'bedroom')}, and bedrooms is \${wishes.bedrooms}: say \${own.length} or more, or leave it out\`)
+    return refusal('wishes.bedrooms', \`\${joined(own)} \${own.length === 1 ? 'makes' : 'make'} \${some(own.length, 'bedroom')}, and bedrooms is \${wishes.bedrooms}: say \${own.length} or more, or leave it out\`)
   // Fewer where the size is given and nobody has said how many.
   const fewest = wishes.bedrooms ?? Math.max(own.length, 1)
   let first
-  for (let beds = wishes.bedrooms ?? usualBeds; beds >= fewest; beds--) {
+  // A storey more is there for somebody.
+  for (let beds = wishes.bedrooms ?? (area ? usualBeds : Math.max(usualBeds, count > 2 ? 4 : 1)); beds >= fewest; beds--) {
     const made = roomsFor(kind, wishes, own, area, count, beds)
     if (!made.refuse) return made
     first ??= made
@@ -369,7 +378,7 @@ function roomsFor(kind, wishes, own, area, count, beds) {
   const hall = count > 1 ? HALL : HALL_ONE
   const need = (of) => Math.max(...lists.map(of)) + hall
   const least = Math.ceil((need((list) => sum(list.map((name) => ROOMS[name].least)) * 1.06) * count) / 5) * 5
-  if (area && area < least) return refusal('options.area', tooSmall({ beds, baths, count }, least, area))
+  if (area && area < least) return refusal('options.area', tooSmall({ beds, baths, count, wished }, least, area))
   const net = area ? area / count : need(usualOf)
   // What is left over is for more rooms, not only for larger ones.
   const spare = (i) => net - hall - usualOf(lists[i])
@@ -382,10 +391,13 @@ function roomsFor(kind, wishes, own, area, count, beds) {
   return { lists, net, beds, baths, count }
 }
 
-function tooSmall({ beds, baths, count }, least, area) {
-  const what = [some(beds, 'bedroom'), ...(baths > 1 ? [some(baths, 'bath')] : [])]
-  return \`\${joined(what)} on \${some(count, 'storey')} \${beds === 1 && baths < 2 ? 'needs' : 'need'} some \${least} m2, area is \${area}: leave out area, or wish for fewer rooms\`
+function tooSmall({ beds, baths, count, wished }, least, area) {
+  const what = [some(beds, 'bedroom'), ...(baths > 1 ? [some(baths, 'bath')] : []), ...wished.filter((name) => name !== 'living' && name !== 'kitchen' && !SLEEP.includes(name)).map((name) => ({ dining: 'a dining room', sitting: 'a sitting room', study: 'a study', storeroom: 'a storeroom' })[name])]
+  return \`\${joined(what)} on \${some(count, 'storey')} \${what.length === 1 && beds === 1 ? 'needs' : 'need'} some \${least} m2, area is \${area}: leave out area, or wish for fewer rooms\`
 }
+
+/** So many ways to spread rooms are looked at for one house, whatever comes of it. */
+const MOST_TRIES = 500
 
 /** A home of this kind within these limits, and else what is in the way. */
 function planned(kind, set, wishes, dice, limits) {
@@ -403,7 +415,7 @@ function planned(kind, set, wishes, dice, limits) {
     const extra = count === counts[0] ? 0 : 1
     if (best && best.cost < extra + 1.5) continue
     // A house is as large as its rooms need, give or take a little, unless somebody has said.
-    for (const ease of area ? [1, 1.05, 0.95, 1.1] : limits.alone ? [1, 1.08, 0.92, 1.16] : [dice.between('ease', 0.94, 1.08), 0.9]) {
+    for (const ease of area ? [1, 1.05, 0.95, 1.1] : limits.alone ? [1, 1.08, 0.92, 1.16, 1.32] : [dice.between('ease', 0.94, 1.08), 0.9, 1.16, 1.32]) {
       const home = homeOf(made.lists, made.net * ease, limits)
       if (!home) continue
       const cost = home.cost + extra + (ease === 1 ? 0 : 0.3)
@@ -460,14 +472,17 @@ export default function house(plot: StylePlot, dice: Dice, set: OptionsOf<typeof
 
   // ---------- a plan that fits ----------
   /** How many homes of it stand here, and how much room each of them has. */
-  const roomFor = (kind, garage) => {
+  const state = { tries: 0 }
+  // Of plans that are about as good one house has this one, the next that one.
+  const first = dice.whole('depth', 0, 3)
+  const tastes = { depths: [...DEPTHS.slice(first), ...DEPTHS.slice(0, first)], lefts: dice.pick('left', [[0, 2.75, 3.3, 4.1], [3.3, 0, 4.1, 2.75], [2.75, 4.1, 0, 3.3]]) }
+  const roomFor = (kind, garage, units) => {
     const isRow = kind === 'terraced'
-    const units = alone || !(isRow || kind === 'semi') ? 1 : isRow && W > 18.9 ? 3 : 2
     // Walls that are shared may lie at the edge of the plot of one that stands by itself.
     const edge = kind === 'detached' || kind === 'bungalow' ? 1.4 : alone ? (isRow ? 0 : 0.7) : 1.4
     const cars = garage ? GARAGE * (units > 1 ? 2 : 1) : 0
     const { wide: [least, most] } = HOUSES[kind]
-    return { units, edge, cars, limits: { least, most: Math.min(most, (W - edge - cars - T) / units), deep: Math.min(13, P - 2.8), tries: alone ? 600 : 260, alone, cook: isSide ? 'side' : cook } }
+    return { units, edge, cars, limits: { least, most: Math.min(most, (W - edge - cars - T) / units), deep: Math.min(13, P - 2.8), tries: alone ? 400 : 160, state, tastes, alone, cook: isSide ? 'side' : cook } }
   }
   let home
   let given
@@ -475,15 +490,15 @@ export default function house(plot: StylePlot, dice: Dice, set: OptionsOf<typeof
   let isCovered = false
   for (const [i, kind] of kinds.entries()) {
     const spread = kind === 'terraced' ? 'none' : set.garage === 'mixed' ? dice.pick('garage', ['garage', 'carport', 'none']) : set.garage
-    for (const garage of spread === 'none' ? [''] : [spread, '']) {
-      given = roomFor(kind, garage)
+    // As many of them as there is room for; one who wants a garage has to hear that it doesn't go there.
+    const most = alone || kind === 'detached' || kind === 'bungalow' ? 1 : kind === 'terraced' && W > 18.9 ? 3 : 2
+    const tries = (spread === 'none' ? [''] : alone && isDriven ? [spread] : [spread, '']).flatMap((garage) => Array.from({ length: most }, (_, k) => [garage, most - k]))
+    for (const [garage, units] of tries) {
+      given = roomFor(kind, garage, units)
       const made = planned(kind, set, wishes, dice, given.limits)
       if (!i && made.refuse) why = made
-      if (!made.storeys) {
-        // One who asks for a garage has to hear that it doesn't go there.
-        if (alone && garage && garage === set.garage) break
-        continue
-      }
+      if (made.refuse) break
+      if (!made.storeys) continue
       home = made
       isCovered = garage
       break
@@ -496,8 +511,10 @@ export default function house(plot: StylePlot, dice: Dice, set: OptionsOf<typeof
     const kind = set.kind === 'mixed' ? 'detached' : set.kind
     const { a, wide } = HOUSES[kind]
     const garage = isDriven && set.garage
-    const { limits, edge, cars } = roomFor(kind, garage)
-    const free = { ...limits, most: wide[1], deep: 13, tries: 300 }
+    const { limits, edge, cars } = roomFor(kind, garage, 1)
+    // Each of these questions gets a little of the time.
+    const ask = (set, more = {}) => planned(kind, set, wishes, dice, { ...limits, most: wide[1], deep: 13, tries: 80, state: { tries: MOST_TRIES - 220 }, ...more }).storeys
+    const free = { ...limits, most: wide[1], deep: 13, tries: 80, state: { tries: MOST_TRIES - 220 } }
     const larger = planned(kind, set, wishes, dice, free)
     if (larger.storeys) {
       const [needW, needP] = [larger.w + T + edge + cars, larger.d + 2.8].map((n) => Math.ceil(n * 2) / 2)
@@ -505,13 +522,14 @@ export default function house(plot: StylePlot, dice: Dice, set: OptionsOf<typeof
       if (needW > W) return refusal('plot.wide', \`\${what} needs a plot some \${needW} m wide, this one has \${W}\${garage ? ': a wider one, or garage: none' : larger.count < 3 && kind !== 'bungalow' ? ': a wider one, or more storeys' : ''}\`)
       return refusal('plot.deep', \`\${what} needs a plot some \${needP} m deep, this one has \${P}\`)
     }
-    if (cook && planned(kind, set, wishes, dice, { ...free, cook: '' }).storeys) return refusal('wishes.kitchen', \`with these rooms the kitchen of \${a} has no place \${isSide ? \`on the \${cook}\` : \`at the \${cook}\`}: leave out kitchen, or wish for another side\`)
+    if (cook && ask(set, { cook: '' })) return refusal('wishes.kitchen', \`with these rooms the kitchen of \${a} has no place \${isSide ? \`on the \${cook}\` : \`at the \${cook}\`}: leave out kitchen, or wish for another side\`)
     if (set.area)
-      for (let more = 1.1; more < 1.7; more += 0.12) {
+      for (const more of [1.12, 1.25, 1.45, 1.7]) {
         const area = Math.ceil((set.area * more) / 5) * 5
-        if (planned(kind, { ...set, area }, wishes, dice, free).storeys) return refusal('options.area', \`\${a} with these rooms needs some \${area} m2, area is \${set.area}: leave out area, or wish for fewer rooms\`)
+        if (ask({ ...set, area })) return refusal('options.area', \`\${a} with these rooms needs some \${area} m2, area is \${set.area}: leave out area, or wish for fewer rooms\`)
       }
-    if (set.area && planned(kind, { ...set, area: 0 }, wishes, dice, free).storeys) return refusal('options.area', \`\${set.area} m2 are too many for \${a} with these rooms: leave out area, wish for more rooms, or set another kind\`)
+    if (set.area && ask({ ...set, area: 0 })) return refusal('options.area', \`\${set.area} m2 are too many for \${a} with these rooms: leave out area, wish for more rooms, or set another kind\`)
+    if (kind !== 'bungalow' && set.storeys && set.storeys < 3 && ask({ ...set, storeys: set.storeys + 1 })) return refusal('options.storeys', \`\${a} has no room for all that is wished on \${some(set.storeys, 'storey')}: set storeys: \${set.storeys + 1}, or wish for fewer rooms\`)
     return refusal(wishes.rooms ? 'wishes.rooms' : wishes.bedrooms !== undefined ? 'wishes.bedrooms' : 'options.kind', \`\${a} has no room for all that is wished: fewer rooms, or another kind\`)
   }
 
@@ -636,8 +654,9 @@ export default function house(plot: StylePlot, dice: Dice, set: OptionsOf<typeof
           if (small) hole(\`\${id}-window\`, mid, 0.6, 1.35)
           else if (name === 'bath') hole(\`\${id}-window\`, mid, Math.min(net, 0.95), 1.15)
           else if (isBack && i === 0 && (name === 'living' || name === 'dining')) {
-            const wide = clamp(net - 0.3, 1.5, name === 'living' ? 2.7 : 1.9)
-            if (net > wide + 2.2) {
+            const isTwo = net > (name === 'living' ? 4.6 : 4.1)
+            const wide = clamp(isTwo ? net / 2 - 0.2 : net - 0.3, 1.5, name === 'living' ? 2.7 : 1.9)
+            if (isTwo) {
               hole(\`\${id}-garden-door\`, mid - net / 4, wide, 0, 'glassdoor', { panes: Math.round(wide / 0.9) })
               hole(\`\${id}-window\`, mid + net / 4 + 0.1, 1.5, 0.85, 'window', { panes: 2, ...(shutters && { shutters }) })
             } else hole(\`\${id}-garden-door\`, mid, wide, 0, 'glassdoor', { panes: Math.round(wide / 0.9) })
@@ -688,7 +707,7 @@ export default function house(plot: StylePlot, dice: Dice, set: OptionsOf<typeof
         south.openings.push({ id: \`\${side}front-door\`, type: 'door', at: R(X(at) - X0), width: 1, height: 2.15, sill: 0, surface: accent, hinge: isFlipped ? 'left' : 'right' })
         const depth = 1.1
         const canopy = mode === 'modern' ? '#5a5f63' : \`planks:\${wood}\`
-        add(\`\${side}canopy\`, 'canopy', [box(0, 0, 2.62, 1.9, depth, 0.1, canopy), ...(mode === 'modern' ? [] : [-0.8, 0.8].map((x) => box(x, depth / 2 - 0.05, 2.1, 0.07, 0.07, 0.72, \`wood:\${wood}\`, { rotate: [-42, 0, 0] })))], [X(at), y0 - T / 2 - depth / 2])
+        add(\`\${side}canopy\`, 'canopy', [box(0, 0, 2.62, 1.9, depth, 0.1, canopy), ...(mode === 'modern' ? [] : [-0.8, 0.8].map((x) => box(x, depth / 2 - 0.05, 2.1, 0.07, 0.07, 0.72, \`wood:\${wood}\`, { rotate: [42, 0, 0] })))], [X(at), y0 - T / 2 - depth / 2 - 0.02])
         const width = 1.3
         zones.push({ id: \`\${side}path\`, name: 'Path', outline: rect(X(at) - width / 2, 0, X(at) + width / 2, y0 - T / 2), surface: 'paving:#bdb6aa' })
         const [low, high] = [eats && eats.y0 >= f ? Math.min(eats.x0, lives.x0) : lives.x0, eats && eats.y0 >= f ? Math.max(eats.x1, lives.x1) : lives.x1]
@@ -730,18 +749,18 @@ export default function house(plot: StylePlot, dice: Dice, set: OptionsOf<typeof
   const peak = half * Math.tan((roof.pitch * Math.PI) / 180)
   if (shape === 'gable' && peak > 2.4)
     for (const k of [0, 1]) {
-      const isTaken = along === 'x' && isShared && alone && (kind === 'terraced' || (k === 0) !== isWest)
+      const isTaken = along === 'x' && ((isShared && alone && (kind === 'terraced' || (k === 0) !== isWest)) || (isCovered === 'garage' && (units > 1 || (k === 0) === isWest)))
       const [x, y] = along === 'x' ? [k ? body[2] : body[0], cy] : [cx, k ? body[3] : body[1]]
       const at = top + 0.45
       const pane = peak > 3 ? 1.1 : 0.8
-      const parts = [box(0, 0, at, pane + 0.14, 0.06, 1.14, frame), box(0, -0.02, at + 0.07, pane, 0.06, 1, '#5f7078'), box(0, -0.03, at + 0.07, 0.06, 0.07, 1, frame), box(0, -0.07, at - 0.05, pane + 0.3, 0.16, 0.05, '#d9d4c8')]
-      if (!isTaken) add(\`gable-window-\${k + 1}\`, 'window in the gable', parts, [x, y], { rotation: along === 'x' ? (k ? 90 : 270) : k ? 180 : 0 })
+      const parts = [box(0, -0.05, 0.05, pane + 0.14, 0.06, 1.14, frame), box(0, -0.07, 0.12, pane, 0.06, 1, '#5f7078'), box(0, -0.08, 0.12, 0.06, 0.07, 1, frame), box(0, -0.1, 0, pane + 0.3, 0.16, 0.05, '#d9d4c8')]
+      if (!isTaken) add(\`gable-window-\${k + 1}\`, 'window in the gable', parts, [x, y], { lift: R(at - 0.05), rotation: along === 'x' ? (k ? 90 : 270) : k ? 180 : 0 })
     }
   if (set.solar && shape !== 'flat' && dice.chance('solar', 0.45)) {
     const slope = shape === 'shed' ? deep / 2 : half
     const span = along === 'x' || shape !== 'gable' ? wide : deep
-    const size = [Math.min(shape === 'hip' ? span * 0.35 : span * 0.62, 7.5), Math.min(slope * 0.6, 3.6)]
-    const position = shape === 'shed' ? [cx, cy] : along === 'x' || shape === 'hip' ? [cx, body[1] + slope * 0.48] : [body[0] + slope * 0.48, cy]
+    const size = [Math.min(shape === 'hip' ? span * 0.35 : span * 0.62, 7.5), Math.min(slope * (shape === 'hip' ? 0.36 : 0.6), 3.6)]
+    const position = shape === 'shed' ? [cx, cy] : along === 'x' || shape === 'hip' ? [cx, body[1] + slope * (shape === 'hip' ? 0.38 : 0.48)] : [body[0] + slope * 0.48, cy]
     if (size[0] > 1.6) items.push({ id: 'solar', type: 'solar', position: position.map(R), size: size.map(R) })
   }
   const roofs = [roof]
@@ -766,7 +785,7 @@ export default function house(plot: StylePlot, dice: Dice, set: OptionsOf<typeof
         const posts = [-1, 1].flatMap((x) => [-1, 1].map((y) => box(x * (wide / 2 - 0.12), y * (long / 2 - 0.3), 0, 0.12, 0.12, 2.3, \`wood:\${wood}\`)))
         add(\`\${name}carport\`, 'carport', [...posts, box(0, 0, 2.3, wide, long, 0.2, \`planks:\${wood}\`), box(0, 0, 2.5, wide - 0.1, long - 0.1, 0.05, '#6f7272')], [mid, s + long / 2])
       }
-      if (dice.chance(\`\${name}car\`, alone ? 0.6 : 0.2)) objects.push({ id: \`\${name}car\`, type: 'car', position: [R(mid), R(isCovered === 'garage' ? Math.max(2.2, s - 2.7) : s + long / 2)], rotation: 0, surface: dice.pick(\`\${name}car-color\`, ['#a03a35', '#38556b', '#d8d8d4', '#4a4d50', '#6d7f5e']) })
+      if ((isCovered !== 'garage' || s > 4.8) && dice.chance(\`\${name}car\`, alone ? 0.6 : 0.2)) objects.push({ id: \`\${name}car\`, type: 'car', position: [R(mid), R(isCovered === 'garage' ? s - 2.5 : s + long / 2)], rotation: 0, surface: dice.pick(\`\${name}car-color\`, ['#a03a35', '#38556b', '#d8d8d4', '#4a4d50', '#6d7f5e']) })
     }
 
   return {

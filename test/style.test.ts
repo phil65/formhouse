@@ -355,7 +355,9 @@ describe('the styles that come along', () => {
   test.each(STYLES.slice(1))(
     '%s has a house for every plot',
     async (name) => {
-      const scenery = { ...PLACE, style: name, village: { houses: 24, ways: ['Mill Lane', 'Church Way'] } }
+      // The plots of a suburb are wide: a garage, or two homes side by side.
+      const ways = ['Mill Lane', 'Church Way', ...(name === 'suburb' ? ['Hill Way'] : [])]
+      const scenery = { ...PLACE, style: name, village: { houses: 24, ways } }
       scenery.ground = { size: 340, hills: 9 }
       expect(checkScenery(scenery)).toEqual([])
       const { grown, problems, style: wrong } = await growScenery(scenery, { timeout: 60_000 })

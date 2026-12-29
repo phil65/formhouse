@@ -5,8 +5,7 @@ import { got } from '../sandbox/words.js'
 import { type Told, toldOf } from './districts.js'
 import type { Plot, Scenery, StyledHouse } from './schema.js'
 
-const GROUPS = ['options', 'wishes', 'plot'] as const
-type Group = (typeof GROUPS)[number]
+type Group = 'options' | 'wishes' | 'plot'
 
 export interface Refused {
   message: string

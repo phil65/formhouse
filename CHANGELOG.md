@@ -14,6 +14,12 @@ All notable changes to **formhouse** are documented in this file.
 - **Changed for hosts in TypeScript**: `village` of a `Scenery` is optional now, for there may be `city` instead.
 - **The agent can select things for the person**: `select(ids)` in a `run` program, once the program went through. For that a view has the new optional
   `select(ids)` of `ViewControl`; without it the function says that there is nothing to select in. `selected()` stays the id of one thing: null when there are several.
+- **A home to begin with: the style `suburb`**, for a house by itself and for a scenery: detached, semi-detached, terraced or a bungalow (`kind`), with `area`, `storeys`, `roofs`, `garage`, `solar`
+  and the four names of a look. It plans the floors from the `wishes`: hall, stairs, living room to the garden, bedrooms and baths as many as wished. See [docs/house.md](docs/house.md#a-home-to-begin-with).
+- **A style may hear the wishes**: `export const hears = ['wishes']`, and it gets them as the fourth argument. `plot.alone` says that somebody wants this one house and no village.
+- **A style may refuse what can't be**: `return { refuse: 'a bungalow has one storey: leave out storeys', at: 'options.storeys' }`. That is an error at the field, not at the style; in a scenery a warning, and a plain house stands there.
+- **`inGerman(house)`** in `formhouse/de`: German names for a house from a style, down to the furniture.
+- Houses of a scenery that bring their inside are drawn without their inner walls as long as nobody goes in: about half the triangles.
 
 ## [0.21.0] - 2026-12-29
 
