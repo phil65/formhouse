@@ -27,6 +27,7 @@ import { column, type Column, columnsOf } from './filled.js'
 import type { Fault, Warning, WarningKind } from './problem.js'
 import { roofAt, roofItemOverhang } from './roof.js'
 import { isStairs, mix, stairsGround, stairsRise, wayUp } from './stairs.js'
+import { type Asked, leavesDoors, swingFaults } from './swing.js'
 import type { Floor, House, HouseObject, Opening, P2, P3, Rect, Room, Side, View, Wall } from './schema.js'
 
 /** Where something should stand, in words instead of coordinates. */
@@ -126,6 +127,9 @@ const ON_OPENINGS = ['wreath']
 const ANYWHERE = ['custom', 'christmastree', 'presents', 'wreath', 'candles', 'cat', 'dog', 'plant', 'chair']
 /** Fine in front of a window although they are tall. */
 const WINDOW_FRIENDS = ['christmastree', 'plant', 'floorlamp', 'candles', 'cat', 'dog']
+
+/** A spot where a door meets it counts for less than a mistake, and for more than one before a window. */
+const BEHIND_DOOR = 200
 
 const round = (n: number) => Math.round(n * 100) / 100 + 0
 const dot = (a: P2, b: P2) => a[0] * b[0] + a[1] * b[1]
@@ -429,6 +433,16 @@ function placeAt(
   const outdoor = CATALOG[object.type]?.outdoor === true
   const { along, distance = 1.5 } = place
 
+  /** Whether the doors of its floor still open with it there. */
+  const doors = new Map<string, (object: HouseObject) => boolean>()
+  const opens = (there: HouseObject): boolean => {
+    const floor = house.floors.find(({ id }) => id === there.floor)
+    if (!floor) return true
+    let own = doors.get(floor.id)
+    if (!own) doors.set(floor.id, (own = leavesDoors(house, floor)))
+    return own(there)
+  }
+
   /** The candidate with the fewest problems, then the first or cheapest one. */
   function best(candidates: Iterable<Placement & { cost?: number }>): Placement {
     let winner: Placement | undefined
@@ -440,6 +454,7 @@ function placeAt(
       const there = { ...object, ...candidate } as HouseObject
       let total = cost + penalty(others, roomy(there, place), exact)
       if (total < lowest) total += judged(judge, there)
+      if (total < lowest && !opens(there)) total += BEHIND_DOOR
       if (total < lowest) [winner, lowest] = [candidate, total]
     }
     return winner!
@@ -1218,6 +1233,18 @@ export function placementFaults(house: House, ids: Iterable<string>): Fault[] {
     for (const [key, message] of structureWarnings(house, found)) {
       if (!told.has(key)) told.set(key, { message, item: found.item, kind: found.kind === 'floor' ? 'height' : 'roof' })
     }
+  }
+  const asked: Asked = {
+    label,
+    isBefore: (object, opening) =>
+      problemsOf(house, object, exact).some(({ key }) => key === `${object.id} ${opening}`),
+    fits: (object) => {
+      const now = house.objects.find(({ id }) => id === object.id)!
+      return problemsOf(house, object, exact).length <= problemsOf(house, now, exact).length
+    },
+  }
+  for (const { key, message, item } of swingFaults(house, new Set(ids), asked)) {
+    told.set(key, { message, item, kind: 'opens' })
   }
   return [...told.values()]
 }

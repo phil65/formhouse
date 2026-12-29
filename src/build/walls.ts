@@ -1,5 +1,6 @@
 /** Walls: a grid of quads around the openings, on both sides, closed at the top and at free ends. */
 import type * as THREE from 'three'
+import { frameDepth, outerSide, PROBE, roomBeside } from '../house/doors.js'
 import { bounds, roomAt, wallDirection, wallLength, wallPoint } from '../house/plan.js'
 import { planeHeight, roofPlanes } from '../house/roof.js'
 import type { Opening, P2, Wall } from '../house/schema.js'
@@ -10,10 +11,7 @@ import {
   facade,
   floorContext,
   inRect,
-  outerSide,
   planesAt,
-  PROBE,
-  roomBeside,
   sideMaterial,
   standsOnGround,
   topHeight,
@@ -31,7 +29,7 @@ import {
   subtract,
   subtractEach,
 } from './geometry.js'
-import { frameDepth, SASH } from './openings.js'
+import { SASH } from './openings.js'
 
 /** How far the base of the house stands out. */
 export const PLINTH_DEPTH = 0.02

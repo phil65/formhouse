@@ -693,6 +693,8 @@ console.log(roomBox(house, 'room'), scene.children.length)
 
 `leafOf` finds the part of a door that moves: call it once and keep it, `open` is for every picture. Its `kind` is `turns`, `slides` or
 `lifts`, its `object` what is moved; windows and passages have none. A door that nobody opens stands as the house has it.
+A wardrobe may stand behind it: `door.open(door.reach(house))` opens it only as far as it goes, and `opensTo(house, 'front-door')` says without
+a picture how far that is and what it meets there.
 `frontOf(rotation)` and `middleIn(outline)` are what `standFor` goes by. `formhouse/package.json` can be imported for its version.
 
 The camera is the stage's, too, but formhouse knows what stands in its way. `checkWay` takes where it was at which second, and

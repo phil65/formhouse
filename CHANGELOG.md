@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- **What stands in the way of a door**: a new kind of warning, `opens`: "door bedroom-door opens 28° only, then meets Wardrobe (wardrobe): move that 0.35 m to the west, or set its hinge to "left"". A door of a room is told below 50°, where one
+  doesn't get past it any more. Rooms with `from` leave the doors room. `opensTo(house, id)` says how far a door opens and what it meets, `leafOf(built, id).reach(house)` the same as a share for `open`.
 - **Cuts in parts**: `cut` on a box takes shapes out of it: `cut: [{ shape: 'box', size: [0.5, 0.4, 0.1], at: [0, 0, 0.83] }]` is the hole for a sink in a worktop. `box`, `cylinder` and `outline`, in the frame of the piece, several in one
   part, also over each other and over the edge. A cut that takes nothing or everything away, or that can't be made exactly, is an error that says what to write instead. Files of pieces, the workshop, `mirror` and `size` know it. For what
   is in the way the part is still a whole box. Agents have a guide `cuts`, with a panelled door and an open cupboard; `CUTS_GUIDE` is the same for hosts.

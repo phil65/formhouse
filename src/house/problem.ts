@@ -1,15 +1,17 @@
 /** What is wrong with a house as data, for a host that shows it where it is in the file. */
 
 /**
- * What a warning is about, what matters most first. `door`, `window`: something is in front of one; `overlap`: two things
- * in the same spot; `height`: into the ceiling or the roof; `hang`: in the air, or down into something; `room`: in no room,
- * or not where such things are; `opening`: a window or door itself; `window` is mostly a remark, so it comes last.
+ * What a warning is about, what matters most first. `door`, `window`: something is in front of one; `opens`: a door that
+ * meets something before it is far open; `overlap`: two things in the same spot; `height`: into the ceiling or the roof;
+ * `hang`: in the air, or down into something; `room`: in no room, or not where such things are; `opening`: a window or
+ * door itself; `window` is mostly a remark, so it comes last.
  */
 export const WARNING_KINDS = [
   'door',
   'stairs',
   'wall',
   'overlap',
+  'opens',
   'opening',
   'roof',
   'height',

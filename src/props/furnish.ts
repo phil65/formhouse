@@ -19,8 +19,9 @@ import {
 import { bounds, clearArea, clearOutline, innerPoint, pointInPolygon, wallPoint } from '../house/plan.js'
 import { errorsIn, type FindProp, type NamedProp, type PropFault } from '../house/props.js'
 import { type Furnished, idIn } from '../house/rooms.js'
-import type { Floor, House, HouseObject, Look, P2, Rect, Room, Side } from '../house/schema.js'
+import type { Floor, House, HouseObject, Look, Opening, P2, Rect, Room, Side } from '../house/schema.js'
 import { isStairs } from '../house/stairs.js'
+import { leavesDoors } from '../house/swing.js'
 import { doorsOf, isInTheWay, Ways } from '../house/ways.js'
 import { chance } from '../sandbox/dice.js'
 import { heard, optionFaults, taken, valuesOf } from '../sandbox/options.js'
@@ -277,6 +278,7 @@ export async function arrange(
     near,
     near.floors.find(({ id }) => id === floor.id)!,
     room,
+    (openings) => leavesDoors(house, floor, openings),
   )
   let best: (Arranged & { cost: number }) | undefined
   for (const things of arrangements) {
@@ -308,7 +310,12 @@ function nearby(house: House, floor: Floor, room: Room): House {
 type RoomJudge = (others: readonly HouseObject[]) => Judge
 
 /** What nobody would do who furnishes a room, though the house may have it so. */
-function judgeOf(house: House, floor: Floor, room: Room): RoomJudge {
+function judgeOf(
+  house: House,
+  floor: Floor,
+  room: Room,
+  leaves: (openings: Opening[]) => (object: HouseObject) => boolean,
+): RoomJudge {
   const ways = new Ways(floor, room)
   const faces = roomFaces(floor, room)
   const doors = doorsOf(floor, faces)
@@ -318,6 +325,7 @@ function judgeOf(house: House, floor: Floor, room: Room): RoomJudge {
       .map(([from, to, sill, top]) => ({ face, from, to, sill, top })),
   )
   const outline = clearOutline(floor, room)
+  const opens = leaves(doors.map(({ opening }) => opening))
   /** From where to where a shape is before a wall; nothing when it is further away from it. */
   const before = (shape: P2[], face: Face, reach: number): P2 | undefined => {
     const ts = shape.map((p) => faceT(face, p))
@@ -334,6 +342,7 @@ function judgeOf(house: House, floor: Floor, room: Room): RoomJudge {
         const range = before(shape, face, BEFORE_DOOR)
         if (range && range[0] < t + opening.width / 2 && range[1] > t - opening.width / 2) return false
       }
+    if (isInTheWay(object) && !opens(object)) return false
     for (const { face, from, to, sill, top } of windows) {
       if (low >= top || high <= sill + 0.05) continue
       const range = before(shape, face, BEFORE_WINDOW)

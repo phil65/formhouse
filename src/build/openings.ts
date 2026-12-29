@@ -1,24 +1,15 @@
 /** What sits in the walls: windows, doors, the garage door; and their sills, shutters and steps. */
 import * as THREE from 'three'
+import { frameDepth, type Hinges, hingesOf, outerSide, panesOf, PROBE, roomBeside } from '../house/doors.js'
 import { area, bounds, roomAt, wallDirection, wallLength, wallPoint } from '../house/plan.js'
-import type { Opening, P2, Rect, Wall } from '../house/schema.js'
-import { INNER_TURN, usuallyOpen } from '../house/switch.js'
+import type { House, Opening, P2, Rect, Wall } from '../house/schema.js'
+import { opensTo } from '../house/swing.js'
+import { usuallyOpen } from '../house/switch.js'
 import type { FloorContext } from './context.js'
-import { outerSide, PROBE, roomBeside, standsOnGround, topHeight, TRIM, wallTop } from './context.js'
+import { standsOnGround, topHeight, TRIM, wallTop } from './context.js'
 import type { Frame, V3 } from './geometry.js'
 import { Builder, clipAll, edges, inset, minus, place, plate, rect, ring, rod, toThree } from './geometry.js'
 import type { Hole } from './walls.js'
-
-/** Depth of the frame in the wall, from the outer face: [front, back]. */
-export function frameDepth(wall: Wall, opening: Opening): P2 {
-  const t = wall.thickness
-  if (opening.type === 'passage') return [t / 2, t / 2]
-  // The lining of an inner door covers the whole thickness.
-  if (opening.type === 'door' && !wall.exterior) return [0, t]
-  const depth = Math.min(0.08, t * 0.6)
-  const front = wall.exterior ? Math.min(0.1, (t - depth) / 2) : (t - depth) / 2
-  return [front, front + depth]
-}
 
 /** So far the sashes of a window or glass door stand out of the frame around them. */
 export const SASH = 0.012
@@ -132,16 +123,23 @@ export function leafIn(root: THREE.Object3D): DoorLeaf | undefined {
   return found
 }
 
+/** The leaf of a door of a house. */
+export interface HouseLeaf extends DoorLeaf {
+  /** How far it opens in this house before it meets something, from 0 to 1: a wardrobe may stand behind it. */
+  reach(house: House): number
+}
+
 /**
- * The leaf of the door with this id in what `buildStructure` has built, to open it: `leafOf(structure, id)?.open(0.8)`.
- * Undefined for what has none: windows and passages.
+ * The leaf of the door with this id in what `buildStructure` has built, to open it: `leafOf(structure, id)?.open(0.8)`,
+ * or as far as it goes: `leaf.open(leaf.reach(house))`. Undefined for what has none: windows and passages.
  */
-export function leafOf(built: THREE.Object3D, id: string): DoorLeaf | undefined {
+export function leafOf(built: THREE.Object3D, id: string): HouseLeaf | undefined {
   let door: THREE.Object3D | undefined
   built.traverse((node) => {
     if (node.userData.id === id && node.userData.kind === 'opening') door ??= node
   })
-  return door && leafIn(door)
+  const leaf = door && leafIn(door)
+  return leaf && { ...leaf, reach: (house) => opensTo(house, id)?.share ?? 1 }
 }
 
 const UP = new THREE.Vector3(0, 1, 0)
@@ -177,9 +175,7 @@ function hang(site: Site, at: V3, moves: Moves): { b: Builder; frame: Frame } {
   return { b, frame: { ...frame, origin: minus(frame.origin, point) } }
 }
 
-/** On a hinge that opens inwards, off the wall's outer face. `atStart`: it is at the end nearer to the wall's start. */
-const hangInwards = (site: Site, at: V3, atStart: boolean, open: number) =>
-  hang(site, at, { kind: 'turns', by: site.outer * (atStart ? -1 : 1) * open })
+const turning = ({ into, atStart, turn }: Hinges): Moves => ({ kind: 'turns', by: into * (atStart ? 1 : -1) * turn })
 
 const times = ([x, y, z]: V3, by: number): V3 => [x * by, y * by, z * by]
 
@@ -194,13 +190,14 @@ function glazing(site: Site): void {
   const paint = lib.get(opening.surface ?? TRIM)
   const glass = lib.glass(lit)
   const door = opening.type === 'glassdoor'
+  const hinges = hingesOf(context.floor, wall, opening)
 
   const width = door ? 0.05 : Math.min(0.055, opening.width / 8)
   const inner = inset(outline, width)
   if (inner.length === 0) return
   ring(b, frame, outline, inner, -front - SASH, -back, paint)
   const [left, low, right] = bounds(inner)
-  const panes = Math.max(1, Math.round(opening.panes ?? (opening.width > 1.1 ? 2 : 1)))
+  const panes = panesOf(opening)
   const pane = (right - left) / panes
   for (let i = 0; i < panes; i++) {
     const [x0, x1] = [left + pane * i + 0.004, left + pane * (i + 1) - 0.004]
@@ -211,8 +208,8 @@ function glazing(site: Site): void {
     const last = i === panes - 1
     // The last pane slides behind the one beside it; a single one swings.
     const { b, frame: sashFrame } =
-      door && panes === 1
-        ? hangInwards(site, [rightwards === 1 ? x0 : x1, low, -back], rightwards === 1, 1.4)
+      door && hinges
+        ? hang(site, [hinges.atStart ? x0 : x1, low, -back], turning(hinges))
         : door && last
           ? hang(site, [x0, low, -back], {
               kind: 'slides',
@@ -388,7 +385,7 @@ function steps({ b, context, wall, opening, outline, outer, frame }: Site): void
 }
 
 function outerDoor(site: Site): void {
-  const { context, wall, opening, outline, frame, outdoors, metal, rightwards } = site
+  const { context, wall, opening, outline, frame, outdoors, metal } = site
   const { lib, lit } = context
   const [front, back] = frameDepth(wall, opening)
   const leaf = lib.get(opening.surface ?? 'wood')
@@ -400,11 +397,11 @@ function outerDoor(site: Site): void {
   const width = a1 - a0
   const field = (x0: number, z0: number, x1: number, z1: number) => clipAll(rect(x0, z0, x1, z1), edges(inner))
 
-  const hingeRight = opening.hinge === 'right'
-  const at = (hingeRight ? -1 : 1) * rightwards === 1 ? a1 - 0.065 : a0 + 0.065
-  const turn = at > (a0 + a1) / 2 ? -1 : 1
+  const hinges = hingesOf(context.floor, wall, opening)!
   // The hinges are opposite the handle.
-  const { b, frame: swing } = hangInwards(site, [turn === -1 ? a0 : a1, low, c1], turn === -1, 1.45)
+  const at = hinges.atStart ? a1 - 0.065 : a0 + 0.065
+  const turn = hinges.atStart ? -1 : 1
+  const { b, frame: swing } = hang(site, [hinges.atStart ? a0 : a1, low, c1], turning(hinges))
 
   // The front door has a light at eye level; the others are plain.
   const light = outdoors && high - low > 1.9 ? rect(a0 + width * 0.24, low + 1.38, a1 - width * 0.24, high - 0.22) : []
@@ -459,22 +456,14 @@ function innerDoor(site: Site): void {
     ring(site.b, frame, above, doorInset(outline, 0.012), c0, c1, trim)
   }
 
-  // It opens into the room with fewer doors: out of the hall, into the living room.
-  const doors = (side: number) => {
-    const room = roomBeside(floor, wall, opening.at, side)
-    return room ? doorCount(context, room.id) : 0
-  }
-  const left = doors(1) !== 0 && doors(1) < doors(-1)
   const [a0, z0, a1, z1] = bounds(inner)
-  // The hinge side is given as seen from the wall's left.
-  const hingeAtStart = opening.hinge === 'right'
-  const pivot = hingeAtStart ? a0 : a1
-  const into = left ? 1 : -1
+  const hinges = hingesOf(floor, wall, opening)!
+  const pivot = hinges.atStart ? a0 : a1
   // The frame's c axis points out of the wall's `outer` side.
-  const swing = into * outer
-  const along = hingeAtStart ? 1 : -1
+  const swing = hinges.into * outer
+  const along = hinges.atStart ? 1 : -1
   // It lies flush with the side of the wall it opens to.
-  const { b } = hang(site, [pivot, z0, swing === 1 ? 0 : -t], { kind: 'turns', by: into * along * INNER_TURN })
+  const { b } = hang(site, [pivot, z0, swing === 1 ? 0 : -t], turning(hinges))
   // From the hinge: a leads to the handle, c to where it opens.
   const leaf: Frame = {
     ...frame,
@@ -502,18 +491,6 @@ function innerDoor(site: Site): void {
   }
   handle(b, leaf, width - 0.06, z0 + 1.03, 0, 1, -1, metal)
   handle(b, leaf, width - 0.06, z0 + 1.03, -0.04, -1, -1, metal)
-}
-
-function doorCount({ floor }: FloorContext, roomId: string): number {
-  let count = 0
-  for (const wall of floor.walls) {
-    for (const opening of wall.openings) {
-      if (opening.type !== 'door' && opening.type !== 'passage') continue
-      const d = wall.thickness / 2 + PROBE
-      if ([d, -d].some((t) => roomAt(floor, wallPoint(wall, opening.at, t))?.id === roomId)) count++
-    }
-  }
-  return count
 }
 
 function garageDoor(site: Site): void {
