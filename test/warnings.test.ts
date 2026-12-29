@@ -3,9 +3,11 @@ import { blankHouse } from '../src/house/blank'
 import { checkHouse } from '../src/house/check'
 import { applyOps } from '../src/house/edit'
 import { columnsOf } from '../src/house/filled'
+import { entries } from '../src/house/find'
 import { placementWarnings, resolvePlace } from '../src/house/place'
 import { MOST_WARNINGS, type Warning, WARNING_KINDS, warningLines } from '../src/house/problem'
-import type { House, HouseObject, Part } from '../src/house/schema'
+import type { House, HouseObject, Part, Zone } from '../src/house/schema'
+import { testHouse } from './house'
 
 const base = blankHouse('Test', { floor: 'Ground floor', room: 'Room' })
 const [floor] = base.floors as [House['floors'][number]]
@@ -209,4 +211,93 @@ describe('many warnings', () => {
     expect(wrong.map(({ message }) => message)).toEqual(warnings)
     expect(new Set(wrong.map(({ id }) => id))).toEqual(new Set(['sofa']))
   })
+})
+
+describe('after a change of a large house only what may be new is looked at', () => {
+  /** The long way: the whole house before and after it, each warning held against all others. */
+  const slowly = (before: House, after: House, ids: string[]): string[] => {
+    const all = (house: House) => entries(house).map(({ id }) => id)
+    const own = placementWarnings(after, ids)
+    const old = placementWarnings(before, all(before))
+    const read = (text: string) => text.split(/(\d+(?:\.\d+)?)/)
+    const isSame = (a: string, b: string) => {
+      const [x, y] = [read(a), read(b)]
+      return (
+        x.length === y.length && x.every((part, i) => part === y[i] || (i % 2 > 0 && Math.abs(+part - +y[i]!) < 0.011))
+      )
+    }
+    const others = placementWarnings(after, [...ids, ...all(after)])
+    return [...own, ...others.filter((text) => !own.includes(text) && !old.some((one) => isSame(one, text)))]
+  }
+  const rect = (w: number, s: number, e: number, n: number) => [[w, s], [e, s], [e, n], [w, n]] // prettier-ignore
+  const zone = (outline: number[][], more: object = {}) => ({
+    op: 'add',
+    to: 'zones',
+    item: { name: 'Area', surface: 'grass', outline, ...more },
+  })
+  const lid: Part[] = [
+    { ...box([0.8, 0.6, 0.5], [0, 0, 0]), name: 'chest' },
+    { ...box([0.8, 0.05, 0.5], [0, -0.33, 0]), joint: { name: 'door', at: [-0.4, -0.33, 0], turn: -100 } },
+  ]
+  /** The garden full of things, some of them beyond it, some in the way of doors and of each other. */
+  const garden = (house: House): House => {
+    const [w, s, e, n] = house.scene.plot
+    for (let i = 0; i < 60; i++) {
+      const at: [number, number] = [
+        w - 3 + (i % 10) * ((e - w + 6) / 9),
+        s - 3 + Math.floor(i / 10) * ((n - s + 6) / 5),
+      ]
+      const type = ['tree', 'bench', 'custom', 'car'][i % 4]!
+      house.objects.push({
+        id: `out-${i}`,
+        type,
+        position: at,
+        rotation: (i % 3) * 90,
+        ...(type === 'custom' && { parts: lid }),
+      })
+    }
+    return house
+  }
+  const raised = (house: House): House => {
+    const [w, s, e] = house.scene.plot
+    house.scene.zones.push({ id: 'high', name: 'High', surface: 'grass', outline: rect(w, s, e, s + 4), elevation: 0.6 } as Zone) // prettier-ignore
+    return house
+  }
+  const houses: Record<string, House> = {
+    'a furnished house': garden(testHouse('en')),
+    'one with a raised terrace': raised(garden(testHouse('en'))),
+    'a room in the garden': garden(structuredClone(base)),
+  }
+  for (const [name, house] of Object.entries(houses)) {
+    const [w, s, e, n] = house.scene.plot
+    const [wall] = house.floors[0]!.walls
+    const opening = house.floors[0]!.walls.flatMap(({ openings }) => openings)[0]
+    const changes: Record<string, object[]> = {
+      'an area in the garden': [zone(rect(w, s, e, s + 2))],
+      'one beyond it': [zone(rect(w - 30, s - 30, e + 30, n + 30))],
+      'one a little beyond it': [zone(rect(w - 1, s, e, n))],
+      'a raised one': [zone(rect(w, s, e, n), { elevation: 0.9 })],
+      'a flat one on a raised one': [zone(rect(w + 1, s + 1, e, s + 3))],
+      'two and a tree': [
+        zone(rect(w, s, e, 0)),
+        zone(rect(w, s, 0, n), { elevation: 0.2 }),
+        { op: 'add', to: 'objects', item: { type: 'tree', position: [w + 1, s + 1] } },
+      ],
+      'an area gone': house.scene.zones.map(({ id }) => ({ op: 'remove', id })),
+      'a thicker wall': [{ op: 'set', id: wall!.id, item: { thickness: 0.6 } }],
+      'a wider opening': opening ? [{ op: 'set', id: opening.id, item: { width: opening.width + 0.4 } }] : [],
+      'a roof': [{ op: 'add', to: 'roofs', item: { type: 'flat', rect: [0, 0, 5, 5], eaves: 1.5 } }],
+    }
+    test(`${name}: the same warnings as when all of it is`, () => {
+      let some = 0
+      for (const [what, ops] of Object.entries(changes)) {
+        if (!ops.length) continue
+        const { house: after, changed, warnings } = applyOps(house, ops)
+        const long = slowly(house, after, changed)
+        expect([what, ...warnings]).toEqual([what, ...long])
+        some += long.length
+      }
+      expect(some).toBeGreaterThan(0)
+    })
+  }
 })

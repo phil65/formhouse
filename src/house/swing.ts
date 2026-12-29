@@ -163,7 +163,7 @@ export interface SwingFault {
 
 /** Between two places that are tried for what is in the way, and how far off the last one is; of what has the door itself. */
 const TRIED = 0.05
-const FARTHEST = 1.5
+export const FARTHEST = 1.5
 const FARTHEST_ITSELF = 0.6
 
 /** What opens too little to be of use, of the things with these ids and of what these are in the way of. */
