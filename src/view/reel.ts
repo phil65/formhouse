@@ -450,12 +450,10 @@ export class Reel {
     if (!object || !joints?.length) return {}
     const { between } = this.rehearsal
     const all = between(id, 'open', time)
+    const at = (now: typeof all, usual: number) => (now ? clamp(mix(now.a ?? usual, now.b ?? usual, now.k)) : usual)
     return Object.fromEntries(
-      joints.map((name) => {
-        const usual = Number(isOpen(object, name))
-        const now = between(`${id}/${name}`, 'open', time) ?? all
-        return [name, now ? clamp(mix(now.a ?? usual, now.b ?? usual, now.k)) : usual]
-      }),
+      // One that begins to move does so from where all of it is.
+      joints.map((name) => [name, at(between(`${id}/${name}`, 'open', time), at(all, Number(isOpen(object, name))))]),
     )
   }
 

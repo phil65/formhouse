@@ -294,7 +294,8 @@ function thingFaults(house: House, ids: ReadonlySet<string>, asked: Asked, objec
       return meets && share < enough ? [{ leaf, enough, share, meets }] : []
     })
   const groups = new Map<string, ReturnType<typeof stuckIn>>()
-  for (const one of stuckIn(around, object)) {
+  const all = stuckIn(around, object)
+  for (const one of all) {
     const by = `${one.meets.kind} ${one.meets.id}`
     groups.set(by, [...(groups.get(by) ?? []), one])
   }
@@ -303,7 +304,11 @@ function thingFaults(house: House, ids: ReadonlySet<string>, asked: Asked, objec
     if (!ids.has(object.id) && !ids.has(meets.id)) return []
     const other = thingIn(house, meets)
     if (other && asked.isSaid(object, other.id)) return []
-    const off = other && movedOff(other, FARTHEST, asked, (there) => isFree(house, there, stuck))
+    // Those that open now have to do so afterwards, too.
+    const leaves = leavesOfThing(around, object)
+      .filter(({ name }) => !all.some(({ leaf }) => leaf.name === name))
+      .map((leaf) => ({ leaf, enough: usefulOf(leaf) }))
+    const off = other && movedOff(other, FARTHEST, asked, (there) => isFree(house, there, [...stuck, ...leaves]))
     const itself = () =>
       movedOff(object, FARTHEST_ITSELF, asked, (there) => {
         const objects = around.objects.map((one) => (one.id === there.id ? there : one))

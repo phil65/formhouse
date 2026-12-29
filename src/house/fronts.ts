@@ -61,11 +61,13 @@ export const DRESSER_LEG = 0.12
 function dresser([w, d, h]: P3): Front[] {
   const [columns, rows] = grid([w, h - DRESSER_LEG], [0.65, 0.24], 320)
   const [wide, high] = [(w - 0.06) / columns, (h - DRESSER_LEG - 0.05) / rows]
+  // Out to the front, however shallow it is.
+  const out = Math.max(0.02, (d - 0.1) * 0.75)
   return Array.from({ length: rows }, (_, row) =>
     middles(columns, w, wide).map((x, column): Front => {
       const low = DRESSER_LEG + 0.016 + (rows - 1 - row) * high
       const box = across(x, wide - 0.014, [-d / 2 - 0.012, 0.034 - d / 2], [low, low + high - 0.014])
-      return { joint: { name: `drawer ${row + 1}.${column + 1}`, by: [0, -(d - 0.1) * 0.75, 0] }, box }
+      return { joint: { name: `drawer ${row + 1}.${column + 1}`, by: [0, -out, 0] }, box }
     }),
   ).flat()
 }
