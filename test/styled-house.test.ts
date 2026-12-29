@@ -153,13 +153,15 @@ export default function hut(plot, dice, set) {
   }, 30_000)
 
   test('that fails gives a plain house and its line, at its name', async () => {
-    const { house, plain, problems } = await growHouse(file, from(style('plot.none.at')))
+    const { house, plain, problems, style: told } = await growHouse(file, from(style('plot.none.at')))
+    expect(told).toMatchObject([{ severity: 'error', line: 3 }])
     expect([plain, problems[0]!.severity, problems[0]!.path]).toEqual([true, 'error', ['from']])
     expect(problems[0]!.message).toMatch(/^the style "hut\.style\.ts", line 3 has no house here, a plain one stands in/)
     expect(errorsOf(house!)).toEqual([])
     const broken = await growHouse(file, from('export default 7 +'))
     expect([broken.house, broken.problems[0]!.path]).toEqual([undefined, ['from']])
     expect(broken.problems[0]!.message).toStartWith(`the style "hut.style.ts"`)
+    expect(broken.style).toMatchObject([{ severity: 'error', line: 1, plots: [] }])
   }, 30_000)
 
   test('is told apart from one nobody has, and its options are checked', async () => {

@@ -29,6 +29,8 @@ export interface HouseGrowth {
    * these are remarks, such as a wish it has no place for; an error beside one says why it is a plain house.
    */
   problems: Problem[]
+  /** What of it the style or its program did, as `growScenery` tells it: with its line in the style's own text. */
+  style: StyleProblem[]
   /** It stands in for one of the style that can't be shown. */
   plain?: true
 }
@@ -135,7 +137,7 @@ export async function growHouse(given: unknown, options: GrowOptions = {}): Prom
   const isMixed = !isStyledHouse(value)
   const own = name && !isOurs && !isMixed ? await options.styleOf?.(name) : undefined
   const wrong = shapeFaults(value, own === undefined ? STYLES : [...STYLES, name])
-  if (wrong.length) return { problems: problemsIn(value, wrong, 'error') }
+  if (wrong.length) return { problems: problemsIn(value, wrong, 'error'), style: [] }
   const file = value as StyledHouse
   const { memory = new SceneryMemory(), signal, timeout = ALL } = options
   const round = memory.round()
@@ -145,7 +147,7 @@ export async function growHouse(given: unknown, options: GrowOptions = {}): Prom
     const turns = new Turns(signal)
     const maker = (await makerFrom(name, own, options, round))!
     const unfit = settingsFaults(file, maker.options)
-    if (unfit.length) return { problems: problemsIn(file, unfit, 'error') }
+    if (unfit.length) return { problems: problemsIn(file, unfit, 'error'), style: [] }
 
     const found: Fault[] = idleFaults(file)
     const reasons = new Reasons()
@@ -175,7 +177,8 @@ export async function growHouse(given: unknown, options: GrowOptions = {}): Prom
     isDone = true
     const { wide, deep } = maker.room
     const usual = file.plot ? ` (its plots are ${wide[0]} to ${wide[1]} m wide and ${deep} m deep)` : ''
-    const said = styleFaults(file, reasons.list(), ` has no house here, a plain one stands in for it${usual}`)
+    const style = reasons.list()
+    const said = styleFaults(file, style, ` has no house here, a plain one stands in for it${usual}`)
     const of = (kind: Problem['severity']) => said.flatMap(({ severity, fault }) => (severity === kind ? [fault] : []))
     return {
       house,
@@ -183,12 +186,13 @@ export async function growHouse(given: unknown, options: GrowOptions = {}): Prom
         ...problemsIn(file, of('error'), 'error'),
         ...problemsIn(file, [...found, ...of('warning')], 'warning'),
       ],
+      style,
       ...(outer.plain && { plain: true }),
     }
   } catch (error) {
     if (!(error instanceof StyleError)) throw error
     const said = styleFaults(file, error.problems, " can't be used")
-    return { problems: problemsIn(file, said.map(({ fault }) => fault), 'error') } // prettier-ignore
+    return { problems: problemsIn(file, said.map(({ fault }) => fault), 'error'), style: error.problems } // prettier-ignore
   } finally {
     if (isDone) round.done()
     else round.stop()

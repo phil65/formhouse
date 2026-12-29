@@ -34,6 +34,7 @@ same lines give the same house, within one release. So one looks at a few seeds,
 - **`problems`** has everything with its place in these lines, as `checkHouse` has it. `checkStyledHouse(file, { styles })` says at once what can be said without growing
   anything. What is wrong with a field or an option is an error, and there is no house. A change that can't be done, a file that is missing and a wish without a place are
   warnings: the house is there without them. When a style fails, a plain house stands in for its own (`plain`), with an error at `from` that has the line.
+  `style` has the same as `growScenery` tells it, for whoever works on the style.
 - `STYLED_HOUSE_SCHEMA` is the JSON Schema, `styleOptions` has that of the options.
 - For an editor: `growHouse` takes a `memory` and a `signal` as `growScenery` does.
 
