@@ -17,3 +17,4 @@ export {
 export { finishPainting } from './textures.js'
 export { buildScenery, type BuiltScenery, SceneryBuilder, type SceneryBuildOptions } from './scenery/index.js'
 export type { Materials } from './types.js'
+export { weightOf } from './weight.js'

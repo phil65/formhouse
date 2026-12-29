@@ -3,13 +3,14 @@
  * person: where the camera is, what is selected or dragged is the matter of the viewer on top.
  */
 import * as THREE from 'three'
-import type { ViewTarget } from '../agent/tools.js'
+import type { ViewTarget, Weight, Weights } from '../agent/tools.js'
 import { MaterialLibrary } from '../build/materials.js'
 import { buildObject } from '../build/objects.js'
 import { boundsOf, placeObject, roomBox } from '../build/placing.js'
 import { share, shared } from '../build/shared.js'
 import { buildSeeThrough, buildStructure } from '../build/structure.js'
 import { buildUnderlays, showUnderlays } from '../build/underlays.js'
+import { weightOf } from '../build/weight.js'
 import { finishPainting } from '../build/textures.js'
 import { CATALOG } from '../house/catalog.js'
 import { type Expanse, expanseOf, radiusOf, sightOf } from '../house/expanse.js'
@@ -271,6 +272,16 @@ export class Stage {
   /** The same, with what it read from the scene when it was built. */
   object(id: string): { group: THREE.Group; saw: Partial<Scene> } | undefined {
     return this.#objects.get(id)
+  }
+
+  /** How much there is to draw of each thing and of all of it: counted in what is built, whether one sees it now or not. */
+  get weights(): Weights {
+    const things = new Map([...this.#objects].map(([id, { group }]) => [id, weightOf(group)] as const))
+    // One of the views is shown at a time; that from outside has all walls.
+    const structure = this.#structures.get('outside') ?? this.#structures.values().next().value
+    const all = [...things.values(), ...(structure ? [weightOf(structure)] : [])]
+    const sum = (key: keyof Weight) => all.reduce((total, one) => total + one[key], 0)
+    return { house: { meshes: sum('meshes'), triangles: sum('triangles') }, things }
   }
 
   /** The whole house without its objects, also while another view is shown. */

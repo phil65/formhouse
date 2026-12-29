@@ -42,6 +42,18 @@ export interface ViewTarget {
   alone?: boolean
 }
 
+/** What the card has to draw of something: the calls it takes, and how many triangles they are together. */
+export interface Weight {
+  meshes: number
+  triangles: number
+}
+
+/** Of a house, as it is built: all of it, and each thing by its id. */
+export interface Weights {
+  house: Weight
+  things: ReadonlyMap<string, Weight>
+}
+
 /** What the tools need from the 3D view. */
 export interface ViewControl {
   current(): ViewTarget
@@ -55,6 +67,8 @@ export interface ViewControl {
   capture(target: ViewTarget): Promise<string>
   /** Stills of a film on one picture; `dark`: the numbers of those that are nearly black. */
   sheet?(film: Film): Promise<{ picture: string; dark: string[] }>
+  /** What there is to draw, as it is built by now: with it the agent hears when a thing or the house gets too heavy. */
+  weights?(): Weights | undefined
 }
 
 /** Without a picture, on a server: the agent goes by the numbers. */

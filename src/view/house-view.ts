@@ -4,7 +4,7 @@
  */
 import type * as THREE from 'three'
 import type { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import type { ViewControl, ViewTarget } from '../agent/tools.js'
+import type { ViewControl, ViewTarget, Weights } from '../agent/tools.js'
 import type { Film } from '../house/film.js'
 import type { Files } from '../house/files.js'
 import { type Finding, lengthOf, type Motion } from '../house/motion.js'
@@ -220,6 +220,11 @@ export class HouseView implements ViewControl {
     const picture = this.stage.capture(target, this.#cameras.eyes)
     this.#render()
     return picture
+  }
+
+  /** How much there is to draw, of the house and of each thing in it. */
+  weights(): Weights | undefined {
+    return this.#gone ? undefined : this.stage.weights
   }
 
   /** What the person sees, in words for the agent; empty when the view is gone. */
