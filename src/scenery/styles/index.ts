@@ -496,8 +496,7 @@ export const SHIPPED: Record<string, Shipped> = {
         type: 'string',
         enum: ['mixed', 'detached', 'semi', 'terraced', 'bungalow'],
         default: 'mixed',
-        description:
-          'On its own, one half of two, one in a row, or all on one storey; in a village a plot has both halves or the row',
+        description: 'By itself, half of two, in a row, or on one storey; a plot of a village has both halves',
       },
       area: {
         type: 'integer',
