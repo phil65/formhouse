@@ -187,9 +187,24 @@ test('mistakes say what to write instead', () => {
   expect(thing({ to: { opacity: 0 } })).toThrow('things 1: what')
   expect(thing({ what: 'sofa' })).toThrow('from: {…}')
   expect(thing({ what: 'sofa', to: { open: 1 } })).toThrow('no door')
+  expect(thing({ what: 'wardrobe/lid', to: { open: 1 } })).toThrow('what opens on it is "wardrobe/door 1", ')
+  expect(thing({ what: 'wardrobe/door 1', to: { opacity: 0 } })).toThrow('opacity belongs to {what: "wardrobe"}')
+  expect(thing({ what: 'sofa/lid', to: { open: 1 } })).toThrow('sofa/lid')
   expect(thing({ what: 'sofa', to: { snowfall: 1 } })).toThrow('belongs to {what: "scene"}')
   expect(thing({ what: 'sofa', way: true })).toThrow('move(')
   expect(thing({ what: 'sofa', shot: 3, to: { opacity: 0 } })).toThrow('shot')
+})
+
+test('one door of a wardrobe opens, and is seen where the wardrobe is', () => {
+  const shots = [[{ focus: 'wardrobe', from: 'south' }, { seconds: 3 }]]
+  const film = read(shots, { things: [{ what: 'wardrobe/door 1', to: { open: 1 } }] })
+  expect(film.changes).toMatchObject([
+    { id: 'wardrobe/door 1', steps: [{ values: { open: null } }, { values: { open: 1 } }] },
+  ])
+  expect(kinds(tryFilm(house, film).remarks)).not.toContain('unseen')
+  expect(fits(house, film)).toBe(true)
+  const low = { ...house, objects: house.objects.map((o) => (o.id === 'wardrobe' ? { ...o, type: 'bed' } : o)) }
+  expect(fits(low, film)).toBe(false)
 })
 
 test('walls, windows, ceilings and the roof are in the way, doors and what is faded are not', () => {

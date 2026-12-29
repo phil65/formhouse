@@ -226,6 +226,7 @@ for (const [what, id] of [
   ['swings on its hinge', 'living-door'],
   ['slides behind its other pane', 'living-window-south'],
   ['goes up under the ceiling', 'garage-door'],
+  ['of a wardrobe opens by its name', 'wardrobe/door 1'],
 ] as const)
   test(`a door ${what}, without a step and without being built again`, () => {
     const of = testHouse('en')
@@ -258,6 +259,36 @@ for (const [what, id] of [
     expect(look()).toBe(before)
     film.dispose()
   }, 30_000)
+
+test('a wardrobe opens as a whole, but for the door that is told something else', () => {
+  const of = testHouse('en')
+  find(of, 'wardrobe', 'object')!.item.open = ['door 2']
+  const { reel, drawn } = stage(of)
+  const film = reel([[{ focus: 'wardrobe' }, { seconds: 4 }]], {
+    things: [
+      { what: 'wardrobe', keys: [{ open: 0 }, { open: 1, seconds: 2 }] },
+      { what: 'wardrobe/door 1', start: 0, keys: [{ open: 0.5 }] },
+    ],
+  })
+  const turns = (time: number, of = film) => {
+    of.draw(time, FRAME)
+    const found: [string, number][] = []
+    drawn.at(-1)!.traverseVisible(({ userData, rotation }) => {
+      if (/^door \d/.test(String(userData.joint))) found.push([userData.joint as string, Math.abs(rotation.y)])
+    })
+    return Object.fromEntries(found) as Record<string, number>
+  }
+  const wide = turns(3.9)
+  expect(wide['door 1']).toBeCloseTo((50 * Math.PI) / 180, 3)
+  expect(wide['door 2']).toBeGreaterThan(1.5)
+  expect(turns(0)['door 2']).toBe(0)
+  film.dispose()
+  // What no film says stands as in the house.
+  const still = reel([[{ focus: 'wardrobe' }, { seconds: 1 }]])
+  const usual = turns(0.5, still)
+  expect([usual['door 1'], usual['door 2']! > 1.5]).toEqual([0, true])
+  still.dispose()
+}, 30_000)
 
 test('a chair called like the building goes without it', () => {
   const left = (id: string) => {

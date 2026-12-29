@@ -4,6 +4,7 @@
  */
 import { CATALOG, objectSize } from './catalog.js'
 import { find } from './find.js'
+import { jointAt } from './joints.js'
 import { heldSize, type Motion, poseAt, restingPose } from './motion.js'
 import { frontOf } from './place.js'
 import { bounds, floorElevation, houseBounds, roomAt, wallPoint } from './plan.js'
@@ -82,7 +83,7 @@ export interface Step {
 
 /** One thing, with what goes along with it: the windows of a wall, the lamp on a table. */
 export interface Change {
-  /** "scene" for the sun, the snow and the season. */
+  /** "scene" for the sun, the snow and the season; "wardrobe/left door" for one door of a thing, which only opens. */
   id: string
   with: string[]
   from: number
@@ -162,7 +163,8 @@ const extent = ([w, s, e, n]: Rect, low: number, high: number): Extent => ({
 
 /** The room around anything with an id, as it is in the house. */
 export function extentOf(house: House, id: string): Extent | undefined {
-  const found = find(house, id)
+  // A door of a wardrobe is where that is.
+  const found = find(house, jointAt(house, id)?.object.id ?? id)
   if (!found) return undefined
   switch (found.kind) {
     case 'object': {

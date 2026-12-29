@@ -20,11 +20,12 @@ import {
 } from '../house/film.js'
 import { checkFilm, doorNear, doorsOnTheWay, type Remark } from '../house/film-check.js'
 import { entries, type Found, find, unknownId } from '../house/find.js'
+import { jointAt, jointsOf } from '../house/joints.js'
 import { awayIn, lengthOf, loadOf, type Motion, restingPose, turnBetween } from '../house/motion.js'
 import { bounds, clearOutline, floorElevation, houseBounds, pointInPolygon, roomAt, wallPoint } from '../house/plan.js'
 import type { Floor, House, P2, P3, Scene, Wall } from '../house/schema.js'
 import { hoursOf } from '../house/sun.js'
-import { switched } from '../house/switch.js'
+import { canBeOpen, switched } from '../house/switch.js'
 import { ENGLISH_EXAMPLES, type Examples } from './examples.js'
 import type { Written } from './kept.js'
 import { type Bag, isBag } from './program.js'
@@ -63,7 +64,7 @@ There are no presets: turn the words of the person (calm, elegant, a drone, over
   - what: an id or list of ids, or {room, floor, type, kind: "object" | "wall" | "opening" | "room" | "roof" | "lamp"} (together = and): {room: "living"} = its furniture, "ground" = that whole floor, "main-roof". A wall takes its windows and pictures along, a table what stands on it.
   - when: shot: 2, after: 1.5 = seconds after that shot begins; or start: seconds of the film.
   - from: {…} = comes from this to how it is in the house; to: {…} = goes from how it is to this; or keys: [{…}, {…, seconds, hold, ease}, …] as many as you like, the first = how it begins. seconds: how long it takes (1), ease as above ([0.3, 1.5, 0.6, 1] goes a little too far and back: popping up). stagger: 0.1 = each begins so much after the one before, in the order of your list (sort it in the program).
-  - what can change: opacity 0 to 1 (walls, roofs, floors too), up: metres (or by: [x, y, z]), at: [x, y] and rotation (another place), turn: degrees, scale, color, on (lamps), open: 0 to 1 (doors). from: "before" = from where it was before the changes of this program: a rearrangement as a move.
+  - what can change: opacity 0 to 1 (walls, roofs, floors too), up: metres (or by: [x, y, z]), at: [x, y] and rotation (another place), turn: degrees, scale, color, on (lamps), open: 0 to 1 (doors; what: "wardrobe" opens all of it, "wardrobe/left door" one door or drawer). from: "before" = from where it was before the changes of this program: a rearrangement as a move.
   - {what: "sofa", way: true, shot: 1} = it goes the way move() found for it in this program (follow does that by itself).
   - what: "scene" with sun: {month, hour}, snowfall: 0 to 1, season: {what: "scene", keys: [{sun: {month: 6, hour: 15}}, {sun: {month: 6, hour: 22}, seconds: 10}]}. When it gets dark the lamps and windows light up by themselves. Without sun the film has the light of the house; with it only month and hour count, from the first second on, not the time of the house (evening is 18.3 to 19.2 in October, 21.3 to 22.5 in June).
 - Through doors, openings and stairs the camera is free: a key in front of and one behind each door, in line with it, at 1.4 to 1.7 above the floor. Doors open by themselves when it comes, and shut behind it. Through a wall, roof or ceiling only while that is faded out: fade it out before, and in again behind the camera.
@@ -560,10 +561,17 @@ export function pick(house: House, what: unknown, wrong: Wrong): string[][] {
       continue
     }
     const ref = String(idOf(given))
+    if (jointAt(house, ref)) {
+      take(ref)
+      continue
+    }
     const found = find(house, ref) ?? (ref === 'outside' ? undefined : fail())
     if (found) one(found)
     else for (const object of house.objects) if (!object.floor) take(object.id)
     function fail(): never {
+      const thing = house.objects.find((o) => o.id === ref.split('/', 1)[0])
+      const names = ref.includes('/') && thing ? jointsOf(thing).map(({ name }) => `"${thing.id}/${name}"`) : []
+      if (names.length) throw wrong(`"${ref}" is not there; what opens on it is ${names.join(', ')}`)
       throw wrong(unknownId(house, ref))
     }
   }
@@ -619,6 +627,9 @@ function readState(house: House, given: Bag, id: string, wrong: Wrong): Values {
   }
   const only = ['sun', 'snowfall', 'season'].find((key) => given[key] !== undefined)
   if (only) throw wrong(`${only} belongs to {what: "scene"}`)
+  const joint = jointAt(house, id)
+  const odd = joint && STATE_FIELDS.find((key) => key !== 'open' && given[key] !== undefined)
+  if (odd) throw wrong(`"${id}" can only open: ${odd} belongs to {what: "${joint.object.id}"}`)
   const opacity =
     number(given, 'opacity', 0, 1, wrong) ?? (typeof given.visible === 'boolean' ? Number(given.visible) : undefined)
   if (opacity !== undefined) out.opacity = opacity
@@ -652,7 +663,8 @@ function readState(house: House, given: Bag, id: string, wrong: Wrong): Values {
     out.on = given.on === true || given.on === 1
   }
   if (given.open !== undefined) {
-    if (switched(house, id)?.kind !== 'door') throw wrong(`"${id}" is no door that opens`)
+    const opens = joint || (object ? canBeOpen(object) : switched(house, id)?.kind === 'door')
+    if (!opens) throw wrong(`"${id}" is no door that opens, and has none`)
     out.open = typeof given.open === 'boolean' ? Number(given.open) : number(given, 'open', 0, 1, wrong)!
   }
   if (given.color !== undefined) {
