@@ -2,7 +2,8 @@
 import { pointInPolygon } from '../house/plan.js'
 import type { P2 } from '../house/schema.js'
 import { heightAt, nearestOn } from './ground.js'
-import type { Grown, Way } from './schema.js'
+import { seenFrom } from './box.js'
+import type { Deck, Grown, Way } from './schema.js'
 
 /** Metres above the ground: a way, and the square over the ways that begin in it. */
 export const WAY = 0.06
@@ -11,18 +12,40 @@ export const SQUARE = 0.1
 export const LEVEL = 0.48
 export const EDGE = { share: 0.57, up: -0.35 }
 
-/** The line of a way as it is drawn: beyond the edge of the ground it goes straight on, as far as the haze. */
-export function drawnLine({ line }: Way): P2[] {
+/** The line of a way as it is drawn: beyond the edge of the ground it goes straight on, as far as the haze, if it goes there. */
+export function drawnLine({ line, until }: Way): P2[] {
+  if (until) return line
   const [before, last] = [line.at(-2)!, line.at(-1)!]
   const on = 40
   return [...line, [last[0] + (last[0] - before[0]) * on, last[1] + (last[1] - before[1]) * on]]
 }
 
+/** How high a bridge or a jetty is at a point of the plan, or nothing beside it. */
+export function deckAt(deck: Deck, p: P2): number | undefined {
+  const { half, height, rise } = deck
+  const [along, aside] = seenFrom(deck, p)
+  if (Math.abs(along) > half[0] || Math.abs(aside) > half[1]) return undefined
+  const share = along / half[0]
+  return height + rise * (1 - share * share)
+}
+
+/** How deep the water is at a point of the plan: 0 on land. Under a bridge there is water as well. */
+export function depthAt(grown: Pick<Grown, 'ground' | 'seed' | 'ways' | 'water'>, p: P2): number {
+  // All of it is as high, and nothing else of the ground lies as low.
+  const [first] = grown.water?.waters ?? []
+  return first ? Math.max(0, first.level - heightAt(grown, p)) : 0
+}
+
 /**
- * How high one stands at a point of the plan: on the square, on a way, or else on the ground. Houses, their steps and terraces
- * and all that stands around are not in it.
+ * How high one stands at a point of the plan: on the square, on a bridge or a jetty, on ice, on a way, or else on the ground,
+ * which in water is its bed. Houses, their steps and terraces and all that stands around are not in it.
  */
-export function standAt(grown: Pick<Grown, 'ground' | 'seed' | 'square' | 'ways'>, p: P2): number {
+export function standAt(grown: Pick<Grown, 'ground' | 'seed' | 'square' | 'ways' | 'water'>, p: P2): number {
+  const { waters = [], bridges = [], jetties = [] } = grown.water ?? {}
+  for (const deck of [...bridges, ...jetties]) {
+    const height = deckAt(deck, p)
+    if (height !== undefined) return height
+  }
   const ground = heightAt(grown, p)
   // The square is level, and so is the ground below it.
   if (pointInPolygon(p, grown.square)) return Math.max(ground, SQUARE)
@@ -30,5 +53,6 @@ export function standAt(grown: Pick<Grown, 'ground' | 'seed' | 'square' | 'ways'
     const share = nearestOn(drawnLine(way), p).far / way.wide
     return share <= LEVEL ? WAY : WAY + ((EDGE.up - WAY) * (share - LEVEL)) / (EDGE.share - LEVEL)
   })
-  return ground + Math.max(0, ...over)
+  const ice = waters.find(({ frozen, level, outline }) => frozen && ground < level && pointInPolygon(p, outline))
+  return ice ? ice.level : ground + Math.max(0, ...over)
 }

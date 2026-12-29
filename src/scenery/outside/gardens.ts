@@ -151,6 +151,7 @@ function borderOf(
       isBlocked(own, 0.1) ||
       isYard(own) ||
       !site.isInside(p, 1) ||
+      !site.isDry(p) ||
       site.offWays(p) < 0.5 ||
       site.isPaved(p) ||
       site.isAtHouse(p, 0.1, around) ||

@@ -1,4 +1,5 @@
 /** The hills, and how the ground is levelled for the square, the ways and every plot. */
+import { pointInPolygon } from '../house/plan.js'
 import type { P2 } from '../house/schema.js'
 import type { Steps } from '../steps.js'
 import { farFrom } from './box.js'
@@ -59,7 +60,7 @@ export function nearestOn(line: readonly P2[], [x, y]: P2): { far: number; at: P
 }
 
 /** The ground as it is in the end. Every plot is level, used or not, so that it never changes with the houses. */
-export function* levelled({ size, hills, square: { radius }, ways, plots }: Layout): Steps<Ground> {
+export function* levelled({ size, hills, square: { radius }, ways, plots, water }: Layout): Steps<Ground> {
   const { count } = gridOf(size)
   const points = Array.from({ length: (count + 1) ** 2 }, (_, i) => pointOf(size, count, i))
   const levels = points.map(() => ({ sum: 0, total: 0, most: 0 }))
@@ -90,7 +91,7 @@ export function* levelled({ size, hills, square: { radius }, ways, plots }: Layo
     const near = new Set(line.flatMap((p) => around(p, beside + RUNOUT + STEP)))
     for (const i of near) {
       const { far, at } = nearestOn(line, points[i]!)
-      if (far < beside + RUNOUT) level(i, far - beside, hills(at))
+      if (far < beside + RUNOUT && !water?.isBank(points[i]!)) level(i, far - beside, hills(at))
     }
     yield
   }
@@ -113,11 +114,20 @@ const RIM = 110
 const GAP = [12, 60] as const
 /** The ground goes on as at its edge, in larger and larger cells: nobody sees where the place ends. Metres beyond the edge. */
 const BEYOND = [6, 16, 34, 70, 140, 280]
+/** A sea goes on for longer: nobody sees where it ends. */
+export const HORIZON = 900
 
 /** Where the ground is cut from west to east, and from south to north, as it is drawn. */
 export function cutsOf({ size, count }: Ground): number[] {
   const inner = Array.from({ length: count + 1 }, (_, i) => (i / count - 0.5) * size)
   return [...BEYOND.toReversed().map((far) => -size / 2 - far), ...inner, ...BEYOND.map((far) => size / 2 + far)]
+}
+
+/** The same for water, which goes on further. */
+export const waterCutsOf = (ground: Ground): number[] => {
+  const cuts = cutsOf(ground)
+  const far = ground.size / 2 + HORIZON
+  return [-far, ...cuts, far]
 }
 
 /** Between which of these cuts a number is, and how far from the first to the second. */
@@ -147,18 +157,28 @@ function rimAt(place: Place, [x, y]: P2): number {
   return at([east, north]) * (s + t - 1) + third * (1 - s) + second * (1 - t)
 }
 
+/** How far it is to water; there it is 0. */
+const offWater = (water: Grown['water'], p: P2): number =>
+  Math.min(
+    Infinity,
+    ...(water?.waters ?? []).map(({ outline }) =>
+      pointInPolygon(p, outline) ? 0 : nearestOn([...outline, outline[0]!], p).far,
+    ),
+  )
+
 /** Low hills beyond the edge, where the ground has some. The ways go on through gaps. */
-function hillBeyond({ ground: { size, kind = 'meadow' }, seed, ways }: Place, p: P2): number {
+function hillBeyond({ ground: { size, kind = 'meadow' }, seed, ways, water }: Place, p: P2): number {
   const out = Math.max(Math.abs(p[0]), Math.abs(p[1])) - size / 2
   const { rim } = KINDS[kind]
   if (!rim || out <= 0 || seed === undefined || !ways) return 0
-  const gap = ways.reduce((least, { line }) => {
+  const gap = ways.reduce((least, { line, until }) => {
+    if (until) return least
     const [before, last] = [line.at(-2)!, line.at(-1)!]
     const [dx, dy] = [last[0] - before[0], last[1] - before[1]]
     const on: P2 = [last[0] + dx * 200, last[1] + dy * 200]
     return Math.min(least, nearestOn([last, on], p).far)
   }, Infinity)
-  const open = smooth((gap - GAP[0]) / (GAP[1] - GAP[0]))
+  const open = smooth((Math.min(gap, offWater(water, p)) - GAP[0]) / (GAP[1] - GAP[0]))
   return mm(rim * smooth(out / RIM) * open * (0.35 + 0.65 * bumps(70, seed, 'rim')(...p)))
 }
 

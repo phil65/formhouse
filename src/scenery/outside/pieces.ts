@@ -29,7 +29,7 @@ export async function withShapes(
   { looks, found, ...work }: PieceWork,
 ): Promise<Pick<Outside, 'pieces' | 'things'> & { of?: FindProp }> {
   if (!wanted.length) return { pieces: {}, things: [] }
-  const changeOf = ({ id }: Wanted) => all[id] as PlotChange | undefined
+  const changeOf = ({ id }: Wanted) => (all[id] === 'none' ? undefined : (all[id] as PlotChange | undefined))
   const named = wanted.map(asProp)
   const changed = wanted.map((one, i) => {
     const change = changeOf(one)
@@ -43,7 +43,7 @@ export async function withShapes(
     const change = changeOf(one)
     if (change)
       looksOf.set(changed[i], [
-        ...(change.from === undefined ? usual : []),
+        ...(change.from === undefined || one.isFitted ? usual : []),
         ...looks,
         ...(change.look === undefined ? [] : [change.look as Look]),
       ])
@@ -91,7 +91,7 @@ export async function withShapes(
     }
     const [wide, deep] = partsSize(parts)
     const [west, south, east, north] = footOf(parts)
-    const height = mm(site.height(onPlan({ at, rotation }, [(west + east) / 2, (south + north) / 2])))
+    const height = one.height ?? mm(site.height(onPlan({ at, rotation }, [(west + east) / 2, (south + north) / 2])))
     const light = lightOf(parts)
     return [
       {

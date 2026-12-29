@@ -12,6 +12,7 @@ import { misfit } from './fit.js'
 import { type GroundKind, proposalFault } from './kinds.js'
 import { plainHouse } from './plain.js'
 import { Reasons, StyleError, type StyleProblem } from './reasons.js'
+import { type WaterSaid, waterProposalFault } from './water/words.js'
 import { DEEP, ROOM, type Room, type StylePlot, WIDE } from './style.js'
 
 /** Milliseconds for all houses of a place, and for one of them. */
@@ -90,6 +91,7 @@ export class Program {
     readonly room: Room,
     readonly options: Options,
     readonly ground: GroundKind | undefined,
+    readonly water: WaterSaid | undefined,
   ) {}
 
   /** Throws a `StyleError` when it can't run. */
@@ -99,14 +101,18 @@ export class Program {
       const generator = generatorOf(text, { timeout, most: LARGEST })
       work.signal?.throwIfAborted()
       const limits = { timeout, signal: work.signal }
-      const found = await generator.constants(['room', 'options', 'ground'], limits)
+      const found = await generator.constants(['room', 'options', 'ground', 'water'], limits)
       const room = roomIn(found.room)
       const { options, wrong } = optionsIn(found.options)
       if (wrong.length)
         throw new StyleError(wrong.map(({ message, name }) => whole(message, generator.lineOf('options', name))))
-      const fault = proposalFault(found.ground)
-      if (fault) throw new StyleError([whole(fault, generator.lineOf('ground'))])
-      return new Program(generator, room, options, found.ground as GroundKind | undefined)
+      for (const [name, fault] of [
+        ['ground', proposalFault(found.ground)],
+        ['water', waterProposalFault(found.water)],
+      ] as const)
+        if (fault) throw new StyleError([whole(fault, generator.lineOf(name))])
+      const { ground, water } = found as { ground?: GroundKind; water?: WaterSaid }
+      return new Program(generator, room, options, ground, water)
     } catch (error) {
       work.signal?.throwIfAborted()
       if (!(error instanceof CodeError)) throw error

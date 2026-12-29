@@ -11,8 +11,8 @@ const MOST = 7
 const TRIES = 90
 /** From a field to its hedges. */
 const HEDGE = 1.1
-/** From a field to a way, to a plot and to another field: hedges have room there, and before them the trees along a way. */
-const OFF = { way: 3.4, plot: 2.5, field: 3 }
+/** From a field to a way, to a plot, to another field and to the bank of water: hedges have room there, and before them the trees along a way. */
+const OFF = { way: 3.4, plot: 2.5, field: 3, water: 2 }
 /** How much higher one corner may be than another. */
 const STEEPEST = 5
 /** Trees that may go for a field. */
@@ -29,7 +29,7 @@ const CROPS: Field['strips'] = [
 ]
 
 export function* fieldsOf(site: Site): Steps<Field[]> {
-  const { seed, size, ways, plots, square } = site.layout
+  const { seed, size, ways, plots, square, water } = site.layout
   const found: (Field & { id: string })[] = []
   for (let i = 0; i < TRIES && found.length < MOST; i++) {
     yield
@@ -47,6 +47,7 @@ export function* fieldsOf(site: Site): Steps<Field[]> {
     const around = corners(box)
     if (!around.every((p) => site.isInside(p, 3))) continue
     if (edgeOf(box).some((p) => site.offWays(p) < OFF.way)) continue
+    if (water?.isNear(box, OFF.water)) continue
     if (plots.some((plot) => meet(plot, box, OFF.plot)) || found.some((other) => meet(other, box, OFF.field))) continue
     const heights = [at, ...around].map((p) => site.height(p))
     if (Math.max(...heights) - Math.min(...heights) > STEEPEST) continue

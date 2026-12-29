@@ -24,6 +24,8 @@ export interface OutsideWords {
   gardens: (typeof GARDENS)[number]
   /** In strips, beyond the houses. */
   fields: boolean
+  /** Rowing boats, where there is water. */
+  boats: boolean
 }
 type Word = keyof OutsideWords
 
@@ -47,6 +49,7 @@ export const WORDS: Record<Word, { must: Test; text: string }> = {
     text: 'What is around the houses; mixed: some of each, open: only a path to the door, none: not even that.',
   },
   fields: { must: boolean, text: 'Fields in strips beyond the houses.' },
+  boats: { must: boolean, text: 'Rowing boats at a jetty, on the beach of a sea and at a lake, where there is one.' },
 }
 
 /** What a garden of one house may be. */
@@ -62,6 +65,7 @@ const USUAL: Record<GroundKind, { [W in Word]: readonly OutsideWords[W][] }> = {
     avenue: ['round'],
     gardens: ['mixed'],
     fields: [true],
+    boats: [true],
   },
   beach: {
     square: ['fountain', 'well'],
@@ -71,6 +75,7 @@ const USUAL: Record<GroundKind, { [W in Word]: readonly OutsideWords[W][] }> = {
     avenue: ['palm'],
     gardens: ['fence'],
     fields: [false],
+    boats: [true],
   },
   heath: {
     square: ['well'],
@@ -80,6 +85,7 @@ const USUAL: Record<GroundKind, { [W in Word]: readonly OutsideWords[W][] }> = {
     avenue: ['round'],
     gardens: ['wall'],
     fields: [false],
+    boats: [true],
   },
   desert: {
     square: ['well'],
@@ -89,6 +95,7 @@ const USUAL: Record<GroundKind, { [W in Word]: readonly OutsideWords[W][] }> = {
     avenue: ['palm'],
     gardens: ['open'],
     fields: [false],
+    boats: [true],
   },
   snow: {
     square: ['well'],
@@ -98,6 +105,7 @@ const USUAL: Record<GroundKind, { [W in Word]: readonly OutsideWords[W][] }> = {
     avenue: ['bare'],
     gardens: ['fence'],
     fields: [false],
+    boats: [true],
   },
 }
 const NONE: OutsideWords = {
@@ -108,6 +116,7 @@ const NONE: OutsideWords = {
   avenue: 'none',
   gardens: 'none',
   fields: false,
+  boats: false,
 }
 
 /** As written: fields of its own, or none. */

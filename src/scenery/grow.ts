@@ -18,14 +18,14 @@ import { type Standing, withChanges, withPieces } from './finish.js'
 import { wallsOf } from './fit.js'
 import { levelled } from './ground.js'
 import { looksAt, seedAt } from './household.js'
-import { groundFrom } from './kinds.js'
+import { type GroundKind, ICE, waterSurfaces } from './kinds.js'
 import type { Layout } from './layout.js'
 import { withOutside } from './outside/index.js'
 import { factsOf } from './plots.js'
 import type { Count, Made, Program, Work } from './program.js'
 import { Reasons, StyleError, type StyleProblem } from './reasons.js'
-import type { Grown, GrownHouse, Plot, PlotChange, Scenery } from './schema.js'
-import { USUAL } from './schema.js'
+import { type Land, landOf } from './said.js'
+import type { Grown, GrownHouse, Plot, PlotChange, Scenery, Water, Waters } from './schema.js'
 import { SHIPPED } from './styles/index.js'
 import { treesOf } from './trees.js'
 
@@ -134,25 +134,31 @@ function asItLies(plot: Plot, { house, plain }: Made): GrownHouse {
   return { id, at, rotation, half: own, height, house, walls, ...(plain && { plain }), inPlot: true }
 }
 
-type Land = ReturnType<typeof groundFrom>
-/** The ground of a place: what the file says, else an option of the style with this name, else what a look says, else what the style proposes. */
-function landOf(
-  { seed = USUAL.seed, ground = {}, options: set }: Scenery,
-  { options, ground: own }: Terms,
-  looks: Look[],
-): Land {
-  const { values } = rolled(overlaid(looks), String(seed))
-  const chosen = Object.hasOwn(options, 'ground') && valuesOf(options, { ...heard(options, values), ...set }).ground
-  return groundFrom([ground.kind, ground.color, chosen, values.ground, own])
+/** The water of a layout as it is told: with what it is made of. */
+function waterOf({ water }: Layout, kind: GroundKind, color: string | undefined): Waters | undefined {
+  if (!water) return undefined
+  const { water: surface, bed } = waterSurfaces(kind, color)
+  const waters = water.waters.map((one): Water => {
+    const isFrozen = kind === 'snow' && one.kind === 'lake'
+    return { ...one, surface: isFrozen ? ICE : surface, ...(isFrozen && { frozen: true }) }
+  })
+  return { waters, bed, bridges: water.bridges, jetties: water.jetties }
 }
 
-function* grownFrom(scenery: Scenery, layout: Layout, land: Land, houses: GrownHouse[]): Steps<Grown> {
+function* grownFrom(
+  scenery: Scenery,
+  layout: Layout,
+  { land, tint }: { land: Land; tint: string | undefined },
+  houses: GrownHouse[],
+): Steps<Grown> {
   const { seed, paving, ways, plots, next } = layout
+  const water = waterOf(layout, land.kind, tint)
   const ground = yield* levelled(layout)
   return {
     seed,
     style: scenery.style,
     ground: { ...land, ...ground },
+    ...(water && { water }),
     square: paving,
     ways,
     plots,
@@ -182,7 +188,7 @@ export async function makerFrom(
   const { Program } = await import('./program.js')
   let program = round.get(text)
   if (!program) round.set(text, (program = await Program.read(text, options)))
-  return { style, room: program.room, options: program.options, ground: program.ground, program }
+  return { style, room: program.room, options: program.options, ground: program.ground, water: program.water, program }
 }
 
 /** One plot, with all that decides about its house. */
@@ -216,12 +222,15 @@ export async function growScenery(given: unknown, options: GrowOptions = {}): Pr
 
   try {
     const main = (await makerOf(name))!
-    const { layout, ...rest } = placeOf(scenery, main)
-    if (!layout) return { ...rest, style: [] }
     const found: Fault[] = []
-    const reasons = new Reasons()
     const textOf = reader({}, options.read)
-    const { looks, tasks } = await tasksOf(scenery, layout, { main, makerOf, textOf, found })
+    // The look may say what the place lies on, and which water it has.
+    const looks = await looksAt(scenery, textOf, '', found)
+    const { land, water, tint } = landOf(scenery, main, looks)
+    const { layout, ...rest } = placeOf(scenery, main, water)
+    if (!layout) return { ...rest, style: [] }
+    const reasons = new Reasons()
+    const tasks = await tasksOf(scenery, layout, { main, makerOf, textOf, looks, found })
     const work = { ...options, since, turns, count: memory.count, reasons }
     let all: Standing[] = []
     for (const one of await madeBy(tasks, work)) {
@@ -237,7 +246,7 @@ export async function growScenery(given: unknown, options: GrowOptions = {}): Pr
     })
     all = pieces.all
     const houses = all.map((one) => (one.inPlot ? asItLies(one.plot, one) : atFront(one.plot, one.house)))
-    const bare = await turns.run(grownFrom(scenery, layout, landOf(scenery, main, looks), houses))
+    const bare = await turns.run(grownFrom(scenery, layout, { land, tint }, houses))
     const outside = await withOutside(bare, layout, scenery, {
       textOf,
       looks,
@@ -261,7 +270,7 @@ export async function growScenery(given: unknown, options: GrowOptions = {}): Pr
   }
 }
 
-/** Which style makes the house on each plot, with which seed and options; and the looks of the whole place. What is wrong with a change is left out. */
+/** Which style makes the house on each plot, with which seed and options. What is wrong with a change is left out. */
 async function tasksOf(
   scenery: Scenery,
   layout: Layout,
@@ -269,14 +278,17 @@ async function tasksOf(
     main,
     makerOf,
     textOf,
+    looks: outer,
     found,
   }: {
     main: Maker
     makerOf: (style: string) => Promise<Maker | undefined>
     textOf: (name: string) => Promise<Text>
+    /** Of the whole place. */
+    looks: Look[]
     found: Fault[]
   },
-): Promise<{ looks: Look[]; tasks: Task[] }> {
+): Promise<Task[]> {
   const makers = new Map<string, Maker | string>([[main.style, main]])
   async function other(style: string): Promise<Maker | string> {
     const known = makers.get(style)
@@ -292,7 +304,6 @@ async function tasksOf(
     makers.set(style, maker)
     return maker
   }
-  const outer = await looksAt(scenery, textOf, '', found)
   const tasks: Task[] = []
   for (const plot of layout.used) {
     const { id } = plot
@@ -315,7 +326,7 @@ async function tasksOf(
     })
     tasks.push({ plot, facts: factsOf(plot, layout), seed, change, looks, maker, set })
   }
-  return { looks: outer, tasks }
+  return tasks
 }
 
 /** The house of each, style by style. */
