@@ -52,6 +52,13 @@ const boxOf = (object: THREE.Object3D) => {
   return new THREE.Box3().setFromObject(object, true)
 }
 const sizeOf = (object: THREE.Object3D) => boxOf(object).getSize(new THREE.Vector3()).toArray()
+/** Nothing in it is stretched or askew. */
+const isSquare = (object: THREE.Object3D) =>
+  object.traverse((node) => {
+    const columns = [0, 1, 2].map((i) => new THREE.Vector3().setFromMatrixColumn(node.matrixWorld, i))
+    expect(columns.map((one) => one.length()).every((n) => Math.abs(n - 1) < 1e-6)).toBe(true)
+    expect(Math.abs(columns[0]!.dot(columns[1]!)) + Math.abs(columns[0]!.dot(columns[2]!))).toBeLessThan(1e-6)
+  })
 const near = (got: number[], wanted: number[]) => {
   for (const [i, value] of wanted.entries()) expect(got[i]).toBeCloseTo(value, 2)
 }
@@ -149,11 +156,39 @@ describe('built', () => {
     near(sizeOf(object).slice(0, 2), [0.06, 0.8])
     near([boxOf(object).max.z], [1 + (0.3 * 0.6) / 0.65])
     group.updateWorldMatrix(true, true)
-    object.traverse((node) => {
-      const columns = [0, 1, 2].map((i) => new THREE.Vector3().setFromMatrixColumn(node.matrixWorld, i))
-      expect(columns.map((one) => one.length()).every((n) => Math.abs(n - 1) < 1e-6)).toBe(true)
-      expect(Math.abs(columns[0]!.dot(columns[1]!)) + Math.abs(columns[0]!.dot(columns[2]!))).toBeLessThan(1e-6)
-    })
+    isSquare(object)
+  })
+
+  test('a window cut into a door opens with it, stretched or not', () => {
+    const cut: Part['cut'] = [{ shape: 'box', size: [0.2, 1, 0.5], at: [-0.25, -0.28, 1] }]
+    const parts = PARTS.map((part) => (part.name === 'left panel' ? { ...part, cut } : part))
+    const without = parts.filter(({ name }) => name !== 'left panel')
+    for (const [wide, deep, high] of [
+      [1, 1, 1],
+      [2, 0.6 / 0.65, 0.5],
+    ] as const) {
+      // prettier-ignore
+      const size: P3 = [wide, 0.65 * deep, 2 * high]
+      const group = built(wardrobe({ parts, size }))
+      const { object, open } = leafOf(group, 'wardrobe', 'left door')!
+      // Nothing of it stays behind on the body.
+      const still = (root: THREE.Object3D) => {
+        const names = new Set(leavesIn(root).map((leaf) => leaf.object))
+        const boxes = root.children.filter((child) => !names.has(child)).map(boxOf)
+        return boxes.reduce((all, one) => all.union(one), new THREE.Box3())
+      }
+      expect(still(group)).toEqual(still(built(wardrobe({ parts: [...without, PARTS[1]!], size }))))
+      open(1)
+      // It stands out to the front now, and is looked through from the side: so far from its hinge, so high.
+      const isHit = (far: number, up: number) => {
+        const from = new THREE.Vector3(-4, up * high, 0.3 * deep + far * wide)
+        return new THREE.Raycaster(from, new THREE.Vector3(1, 0, 0)).intersectObject(object, true).length > 0
+      }
+      object.updateWorldMatrix(true, true)
+      expect([isHit(0.25, 1.2), isHit(0.17, 1.05), isHit(0.33, 1.45)]).toEqual([false, false, false])
+      expect([isHit(0.12, 1.2), isHit(0.38, 1.2), isHit(0.25, 0.9), isHit(0.25, 1.6)]).toEqual([true, true, true, true])
+      isSquare(object)
+    }
   })
 
   test('shut on request it is in one piece', () => {

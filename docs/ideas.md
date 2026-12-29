@@ -91,10 +91,8 @@ carry that.
 
 **A stage shows a single house since 2026-12-28** (a host with `formhouse/three` in its page: the host fills the house, plain data crosses into the page, the page builds). So the check for a camera's way has a user. What that
 first host missed is there since (`leafOf`, `standFor`, a library without reflections, houses of a scenery built
-`apart`: see the README). Still open:
+`apart`, how far a door turns before it meets something: see the README). Still open:
 
-- **How far a door can turn before it meets something**: `leafOf` opens it wide, whatever kind of door it is, also where a
-  wardrobe stands behind it.
 - **A way for somebody from one place to another**: a figure on a stage walks straight through walls. Most of what it takes
   is here: `step` (`src/house/walk.ts`) takes one step with walls, doors and the height on stairs, as the view's walk does, and
   `Ways` (`src/house/ways.ts`) knows what is free in a room around its furniture. Missing is the way itself: the rooms joined by
