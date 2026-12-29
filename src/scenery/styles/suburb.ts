@@ -127,6 +127,8 @@ function storeyOf({ w, f, b }, [c0, c1], { back, left = [], right = [] }) {
   for (const [longLeft, longRight] of [[false, false], [false, true], [true, false], [true, true]]) {
     if ((longLeft && !left.length) || (longRight && !right.length)) continue
     const last = right.length - 1
+    // The toilet behind a room takes 1.5 m of it, and the room has to stay one.
+    if (longRight && right[last].endsWith('+toilet') && f - STRIP < 3.7) continue
     // Only the outermost one goes up to the band at the back, beside the end of the strip.
     const deepLeft = (i) => (i === 0 && !longLeft ? f : f - STRIP)
     const deepRight = (i) => (i === last && !longRight ? f : f - STRIP)
@@ -191,16 +193,21 @@ function waysAtGround(list, hasLeft, one) {
   const entry = list.includes('toilet') ? ['toilet+storeroom'] : list.includes('storeroom') ? ['storeroom'] : []
   if (one) {
     // The day on one side, the night on the other.
-    for (const cook of [true, false])
-      for (let n = Math.min(4, beds.length); n >= 0; n--)
-        for (const more of cook ? [[]] : others.length ? [others.slice(0, 1)] : [beds.slice(-1)]) {
-          const rest = beds.slice(n).filter((name, i, all) => cook || others.length || i < all.length - 1)
-          const spare = cook || !others.length ? others : others.slice(1)
-          if (!cook && !more.length) continue
-          const table = day.includes('dining') ? ['dining', 'living'] : ['living']
-          ways.push({ back: [...(cook ? [] : ['kitchen']), ...table, ...beds.slice(0, n)], left: cook ? ['kitchen'] : more, right: [...entry, ...baths, ...spare, ...rest] })
-          if (baths.length > 1 || (n && rest.length)) ways.push({ back: [...(cook ? [] : ['kitchen']), ...table, ...baths.slice(1), ...beds.slice(0, n)], left: cook ? ['kitchen'] : more, right: [...entry, ...baths.slice(0, 1), ...spare, ...rest] })
-        }
+    const table = day.toReversed()
+    for (const cook of [true, false]) {
+      // With the kitchen at the back another room lies to the left of the front door.
+      const isOther = !cook && others.length > 0
+      const left = cook ? ['kitchen'] : isOther ? others.slice(0, 1) : beds.slice(-1)
+      if (!left.length) continue
+      const spare = isOther ? others.slice(1) : others
+      const sleep = cook || isOther ? beds : beds.slice(0, -1)
+      for (let n = Math.min(4, sleep.length); n >= 0; n--) {
+        const [night, rest] = [sleep.slice(0, n), sleep.slice(n)]
+        const first = [...(cook ? [] : ['kitchen']), ...table]
+        ways.push({ back: [...first, ...night], left, right: [...entry, ...baths, ...spare, ...rest] })
+        if (baths.length > 1 || (n && rest.length)) ways.push({ back: [...first, ...baths.slice(1), ...night], left, right: [...entry, ...baths.slice(0, 1), ...spare, ...rest] })
+      }
+    }
     return ways
   }
   const rest = [...baths, ...others, ...beds]
@@ -278,7 +285,7 @@ function homeOf(storeys, net, { least, most, deep, tries, cook, state, tastes })
     // One that is good enough is taken, so what is tried first is what makes one house another than the next.
     if (best && best.cost < GOOD) break
     const d = f + b
-    if (d + 0.4 > deep || state.tries > (best ? end : Math.min(MOST_TRIES, end + tries))) continue
+    if (d > deep || state.tries > (best ? end : Math.min(MOST_TRIES, end + tries))) continue
     const w = R((net + 0.62 * d - 0.13) / (d - 0.48))
     if (w < least || w > most) continue
     const plan = { w, f, b, d }
@@ -314,6 +321,8 @@ const HOUSES = {
 const HALL = 11
 const HALL_ONE = 13
 const GARAGE = 3.5
+/** What a plot is deeper than its house at least. */
+const AROUND = 3.2
 const some = (n, one) => \`\${n} \${one}\${n === 1 ? '' : 's'}\`
 const refusal = (at, refuse) => ({ refuse, at })
 
@@ -401,7 +410,9 @@ const MOST_TRIES = 500
 
 /** A home of this kind within these limits, and else what is in the way. */
 function planned(kind, set, wishes, dice, limits) {
-  const area = set.area && set.area * (limits.alone ? 1 : dice.between('size', 0.94, 1.06))
+  const { area } = set
+  // In a village not all are of the same size.
+  const size = area && !limits.alone ? dice.between('size', 0.94, 1.06) : 1
   const counts = set.storeys ? [set.storeys] : kind === 'bungalow' ? [1] : kind !== 'detached' ? [2, 3] : wishes.bedrooms < 2 || (area && area < 80) ? [1, 2] : [2, 3]
   let best
   const why = []
@@ -416,7 +427,7 @@ function planned(kind, set, wishes, dice, limits) {
     if (best && best.cost < extra + 1.5) continue
     // A house is as large as its rooms need, give or take a little, unless somebody has said.
     for (const ease of area ? [1, 1.05, 0.95, 1.1] : limits.alone ? [1, 1.08, 0.92, 1.16, 1.32] : [dice.between('ease', 0.94, 1.08), 0.9, 1.16, 1.32]) {
-      const home = homeOf(made.lists, made.net * ease, limits)
+      const home = homeOf(made.lists, made.net * size * ease, limits)
       if (!home) continue
       const cost = home.cost + extra + (ease === 1 ? 0 : 0.3)
       if (!best || cost < best.cost) best = { ...home, ...made, kind, cost }
@@ -482,7 +493,7 @@ export default function house(plot: StylePlot, dice: Dice, set: OptionsOf<typeof
     const edge = kind === 'detached' || kind === 'bungalow' ? 1.4 : alone ? (isRow ? 0 : 0.7) : 1.4
     const cars = garage ? GARAGE * (units > 1 ? 2 : 1) : 0
     const { wide: [least, most] } = HOUSES[kind]
-    return { units, edge, cars, limits: { least, most: Math.min(most, (W - edge - cars - T) / units), deep: Math.min(13, P - 2.8), tries: alone ? 400 : 160, state, tastes, alone, cook: isSide ? 'side' : cook } }
+    return { units, edge, cars, limits: { least, most: Math.min(most, (W - edge - cars - T) / units), deep: Math.min(13, P - AROUND), tries: alone ? 400 : 160, state, tastes, alone, cook: isSide ? 'side' : cook } }
   }
   let home
   let given
@@ -505,22 +516,30 @@ export default function house(plot: StylePlot, dice: Dice, set: OptionsOf<typeof
     }
     if (home) break
   }
+  if (!home && why) return why
+  // Each of these questions gets a little of the time.
+  const few = () => ({ tries: 80, state: { tries: MOST_TRIES - 220 } })
+  const usual = set.kind === 'mixed' ? (set.storeys === 1 ? 'bungalow' : 'detached') : set.kind
+  if (!home && state.tries > MOST_TRIES) {
+    // The time was up before the simplest was tried: one of them, with nothing beside it that nobody asked for.
+    const garage = alone && isDriven ? set.garage : ''
+    const simple = roomFor(usual, garage, 1)
+    const made = planned(usual, set, wishes, dice, { ...simple.limits, ...few() })
+    if (made.storeys) [home, given, isCovered] = [made, simple, garage]
+  }
   if (!home) {
-    if (why) return why
     // What would do: a larger plot, a larger house, or a kitchen elsewhere.
-    const kind = set.kind === 'mixed' ? 'detached' : set.kind
+    const kind = usual
     const { a, wide } = HOUSES[kind]
     const garage = isDriven && set.garage
     const { limits, edge, cars } = roomFor(kind, garage, 1)
-    // Each of these questions gets a little of the time.
-    const ask = (set, more = {}) => planned(kind, set, wishes, dice, { ...limits, most: wide[1], deep: 13, tries: 80, state: { tries: MOST_TRIES - 220 }, ...more }).storeys
-    const free = { ...limits, most: wide[1], deep: 13, tries: 80, state: { tries: MOST_TRIES - 220 } }
-    const larger = planned(kind, set, wishes, dice, free)
+    const ask = (set, more = {}) => planned(kind, set, wishes, dice, { ...limits, most: wide[1], deep: 13, ...few(), ...more }).storeys
+    const larger = planned(kind, set, wishes, dice, { ...limits, most: wide[1], deep: 13, ...few() })
     if (larger.storeys) {
-      const [needW, needP] = [larger.w + T + edge + cars, larger.d + 2.8].map((n) => Math.ceil(n * 2) / 2)
+      const [needW, needP] = [larger.w + T + edge + cars, larger.d + AROUND].map((n) => Math.ceil(n * 2) / 2)
       const what = \`\${a}\${set.area ? \` of \${set.area} m2\` : ' with these rooms'}\${garage ? \` and a \${garage}\` : ''}\`
       if (needW > W) return refusal('plot.wide', \`\${what} needs a plot some \${needW} m wide, this one has \${W}\${garage ? ': a wider one, or garage: none' : larger.count < 3 && kind !== 'bungalow' ? ': a wider one, or more storeys' : ''}\`)
-      return refusal('plot.deep', \`\${what} needs a plot some \${needP} m deep, this one has \${P}\`)
+      if (needP > P) return refusal('plot.deep', \`\${what} needs a plot some \${needP} m deep, this one has \${P}\`)
     }
     if (cook && ask(set, { cook: '' })) return refusal('wishes.kitchen', \`with these rooms the kitchen of \${a} has no place \${isSide ? \`on the \${cook}\` : \`at the \${cook}\`}: leave out kitchen, or wish for another side\`)
     if (set.area)
@@ -623,7 +642,7 @@ export default function house(plot: StylePlot, dice: Dice, set: OptionsOf<typeof
         const number = seen[name] > 1 ? \`-\${seen[name]}\` : ''
         const id = \`\${name}\${number}\`
         const size = netOf(b - a, n - s)
-        const options = name === 'living' ? (eats ? {} : { corner: 'dining' }) : name === 'kitchen' ? { seats: eats ? 0 : 4 } : OPTIONS[name]
+        const options = name === 'living' ? { corner: eats ? 'reading' : 'dining' } : name === 'kitchen' ? { seats: eats ? 0 : 4 } : OPTIONS[name]
         floor.rooms.push({
           id: \`\${side}\${id}\`, name: \`\${ROOMS[name].name}\${number.replace('-', ' ')}\`, outline: outlineOf([[a, s], [b, s], [b, n], [a, n]]),
           floor: FLOORS[name] ?? 'parquet:#bd9468', walls: '#f3efe6', ...(FROM[name] && { from: FROM[name], ...(options && Object.keys(options).length && { options }) }),
@@ -669,7 +688,7 @@ export default function house(plot: StylePlot, dice: Dice, set: OptionsOf<typeof
           }
           // Those at a corner get some from the side as well.
           for (const [at, face, isFree, there] of [[isFlipped ? b : a, west, free[0], 'left'], [isFlipped ? a : b, east, free[1], 'right']]) {
-            if (!isFree || small || (at > 0.01 && at < w - 0.01) || (cars && i === 0 && !isBack && (units > 1 || (face === west) === isWest))) continue
+            if (!isFree || small || (at > 0.01 && at < w - 0.01) || (cars && i === 0 && (s + n) / 2 < 7.6 && (units > 1 || (face === west) === isWest))) continue
             if (name === 'bath' || dice.chance(\`side-\${side}\${i}-\${id}\`, 0.6)) face.openings.push({ id: \`\${side}\${id}-\${there}-window\`, type: 'window', at: R((s + n) / 2 + (isBack ? 0.3 : 0)), width: name === 'bath' ? 0.7 : 1, height: 1.3, sill: 0.95, surface: frame, panes: 1 })
           }
         }
