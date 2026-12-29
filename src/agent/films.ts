@@ -18,6 +18,7 @@ import {
   type Step,
   type Values,
 } from '../house/film.js'
+import { EYES, eyesAt, footingAt } from '../house/eyes.js'
 import { checkFilm, doorNear, doorsOnTheWay, type Remark } from '../house/film-check.js'
 import { entries, type Found, find, unknownId } from '../house/find.js'
 import { jointAt, jointsOf } from '../house/joints.js'
@@ -30,7 +31,6 @@ import { ENGLISH_EXAMPLES, type Examples } from './examples.js'
 import type { Written } from './kept.js'
 import { type Bag, isBag } from './program.js'
 
-const EYES = 1.6
 /** Lens in millimetres, as photographers say it: 35 is what one sees of a house, 20 gets a room into the picture. */
 const LENS = { outside: 35, inside: 20 }
 const MOST = { shots: 24, keys: 40, changes: 80, seconds: 300, pieces: 1500 }
@@ -131,7 +131,7 @@ const THING_FIELDS = [
 
 type Wrong = (text: string) => Error
 const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
-const isPoint = (value: unknown): value is P2 | P3 =>
+export const isPoint = (value: unknown): value is P2 | P3 =>
   Array.isArray(value) && (value.length === 2 || value.length === 3) && value.every(isNumber)
 const n = (value: number) => String(Math.round(value * 100) / 100 + 0)
 const s = (value: number) => String(Math.round(value * 10) / 10 + 0)
@@ -230,6 +230,11 @@ function readKeys(house: House, raw: unknown[], defaults: Bag, name: string): Ke
   return keys
 }
 
+/** Where a still picture is taken from and what it looks at, in the words of a key. */
+export function readStill(house: House, given: Bag, wrong: Wrong): Pick<Key, 'at' | 'aim'> {
+  return readKey(house, given, undefined, {}, true, wrong).key
+}
+
 function readKey(
   house: House,
   given: Bag,
@@ -300,8 +305,10 @@ function readKey(
     if (!spot)
       throw wrong(`"${found.id}" (${found.kind}) is no place for a camera; give a room, a door, a thing or [x, y, z]`)
     floor = spot.floor
-    const usual = given.eyes !== undefined && found.kind === 'object' ? seatOf(found.item.type) : EYES
-    at = [...spot.at, ground(floor) + (height ?? usual)]
+    const thing = found.kind === 'object' ? found.item : undefined
+    const foot = found.kind === 'zone' ? (found.item.elevation ?? 0) : ground(floor)
+    const standing = (thing ? footingAt(house, thing) : foot) + (height ?? EYES)
+    at = [...spot.at, thing && given.eyes !== undefined && height === undefined ? eyesAt(house, thing) : standing]
     if (given.eyes !== undefined && looked === undefined && found.kind === 'object') {
       const angle = (found.item.rotation * Math.PI) / 180
       direction = [Math.sin(angle), -Math.cos(angle)]
@@ -363,9 +370,6 @@ function readKey(
   if (before) key.seconds = Math.max(0.1, seconds ?? calm(house, before.key, key))
   return { key, floor, lens: asked }
 }
-
-const seatOf = (type: string) =>
-  ['sofa', 'armchair', 'chair', 'bench', 'bed', 'toilet', 'bathtub'].includes(type) ? 1.15 : EYES
 
 /** As far away as the thing fits into the picture; in a room not behind its walls. */
 function seenFrom(

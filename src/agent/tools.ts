@@ -4,7 +4,7 @@ import type { Film } from '../house/film.js'
 import { type Files, readFiles } from '../house/files.js'
 import { type Furniture, pieceOf } from '../house/furniture.js'
 import type { Corner } from '../house/plan.js'
-import type { House, Side, View } from '../house/schema.js'
+import type { House, P3, Side, View } from '../house/schema.js'
 import type { HouseStore } from '../house/store.js'
 import { freezeHouse, type ReadProp } from '../props/fill.js'
 import type { Examples } from './examples.js'
@@ -22,6 +22,13 @@ export interface ViewTarget {
   around?: string[]
   /** Id of what the eyes are at: seen as if one sat or stood there. */
   eyes?: string
+  /**
+   * Of a picture: where the camera is instead, metres east, north and above the ground, as in a film. Without a `view` it
+   * sees the whole house, as somebody there would.
+   */
+  at?: P3
+  /** With `at`: the point it looks at, when that isn't the thing in `focus`. */
+  look?: P3
   /**
    * For the person: another way of looking. free: turn around the house. dollhouse: at a slant, in quarter turns. plan:
    * from above. walk: inside or in the garden, at eye level.

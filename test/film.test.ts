@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { filmGuide, filmReport, readFilm, tryFilm } from '../src/agent/films'
+import { filmGuide, filmReport, readFilm, readStill, tryFilm } from '../src/agent/films'
 import { createTools } from '../src/agent/tools'
 import { CURVES, eased, type Film, fits, rehearse } from '../src/house/film'
 import { checkFilm, type Remark } from '../src/house/film-check'
@@ -457,4 +457,18 @@ test('a thing that goes its way is reported as that, not as nothing', async () =
         {things: [{what: 'armchair', way: true}, {what: 'sofa', to: {opacity: 0}}]}).text`,
   })) as { text: string }[]
   expect(text!.text).toContain('things: 1 = its way, 2 = 1 piece.')
+})
+
+test('a camera at something that stands high up is up there, too', () => {
+  const chair = house.objects.find(({ type }) => type === 'chair')!
+  const { floor: _, ...seat } = { ...chair, id: 'seat', lift: 8.5, position: [30, 4] as [number, number] }
+  const outline = [[20, 0], [24, 0], [24, 4], [20, 4]] as [number, number][] // prettier-ignore
+  const terrace = { id: 'high', name: 'High', surface: 'planks', outline, elevation: 0.6 }
+  const of: House = { ...house, objects: [seat], scene: { ...house.scene, zones: [terrace] } }
+  const heightOf = (key: object) => readFilm(of, [[{ look: 'house', ...key }]]).shots[0]!.keys[0]!.at[2]
+  expect(heightOf({ eyes: 'seat' })).toBeCloseTo(8.5 + 1.15)
+  expect(heightOf({ at: 'seat' })).toBeCloseTo(8.5 + 1.6)
+  expect(heightOf({ at: 'seat', height: 3 })).toBeCloseTo(8.5 + 3)
+  expect(heightOf({ at: 'high' })).toBeCloseTo(0.6 + 1.6)
+  expect(readStill(house, { at: [0, 0, 0], look: [0, 0, 0] }, Error).at).toEqual([0, 0, 0])
 })

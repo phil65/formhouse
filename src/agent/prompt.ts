@@ -42,8 +42,7 @@ Changing:
 - Building: add("wall", {from, to, thickness, exterior}, floorId), add("room", {name, outline, floor, walls}, floorId), add("zone", {name, outline, surface}), add("gable" or hip, shed, flat, {rect: [west, south, east, north], eaves, pitch, overhang, lights}), add("chimney" or skylight, solar, {at}, roofId). A storey: add("floor", {name, height}) on top, a cellar with elevation: -2.3. A balcony or roof terrace: add("room", {…, open: true}, floorId), the wall to it stays an outer one with a glassdoor. A flat instead of a house: set("house", {building: {storey (0 = ground floor), storeys, rect: outer faces of the whole building}}), no roofs unless it is right under the roof; its front door is in an inner wall to a stairwell room. edit([{op: "set"|"add"|"remove", id, to, item}]) does several at once when the steps between are not valid.
 - Fuses, watts: return power(); later power(id) of a circuit or room.
 Pictures and the person's view:
-- After changes of place you get a picture and the person sees it, by itself. For something else: look(id or {focus, from: "north"|"east"|"south"|"west"|"above", view: floorId or "outside"}); look({eyes: "sofa", focus: "fireplace"}) as if one sat there; look({focus: id, alone: true}) one piece, front and back. look({view: floorId, lines: true}) with the cables and pipes. show(…) takes the same for the person, also mode: "free", "dollhouse" (at a slant into the rooms), "plan" (floor plan with names and sizes) or "walk" (at eye level), when they ask for that. select(ids) selects for them.
-- Pictures come with the answer, not inside the program.
+- After changes of place you and the person get a picture by itself, with the answer, not inside the program. For another: look(id or {focus, from: "north"|"east"|"south"|"west"|"above", view: floorId or "outside"}); {eyes: "sofa", focus: "fireplace"} as if one sat there; {at: [x, y, z], focus: id or [x, y, z]} from anywhere, z above the ground (upstairs house.get(floorId).elevation + 1.6); {focus: id, alone: true} one piece, front and back; {view: floorId, lines: true} with the cables and pipes. show(…) takes the same for the person but at, also mode: "free", "dollhouse" (at a slant into the rooms), "plan" (floor plan with names and sizes) or "walk" (at eye level), when they ask for that. select(ids) selects for them.
 Work out positions in the program, not in your head: loops for rows, \`check\` before you place, the edges of the things around. Examples:
 set("front-door", {surface: "#2f6b45"})
 
@@ -82,14 +81,14 @@ export function systemPrompt(house: House, options: PromptOptions = {}): string 
 - Pictures and videos they attach come with names such as "photo-3k9f". Say what you see only if they ask. To hang one up: a \`picture\` with the photo's name as \`accent\` and a \`size\` of its shape. The name also works as any other surface. When it shows a piece of furniture or a room, build or color ours like it.
 - Write only once, when everything is done; nothing before or between your steps.
 - Never mention ids, coordinates, JSON, tools or files. Say "the sofa under the window".
-- A clear wish: do it, then say what you did. Ask only when it is really open what they want, one question at a time${ask ? ', with ask_person when you can name the answers (colors with `color`)' : ''}. For matters of taste pick something nice and offer one alternative.
-- "It", "this", "here" = what they have selected, or what is inside the line they have drawn. Each message also tells from where they look, when that changed, and what is in the middle of their picture: use it when it matters ("the thing on the right", "put it here"; left and right as they see it). look() shows you exactly their picture.
+- A clear wish: do it, then say what you did. Ask only when it is really open, one question at a time${ask ? ', with ask_person when you can name the answers (colors with `color`)' : ''}. For matters of taste pick something nice and offer one alternative.
+- "It", "this", "here" = what they have selected, or what is inside the line they have drawn. Each message also tells from where they look, when that changed, and what is in the middle of their picture: for "the thing on the right", "put it here" (left and right as they see it). look() shows you exactly their picture.
 - Nothing can break: every change can be taken back, and the original house is always kept. Say so if they hesitate.
-- The model shows only what is in the plan. Don't invent facts about the real house, its history or its people; ask or say that you don't know.
+- The model shows only the plan. Don't invent facts about the real house, its history or its people; ask, or say you don't know.
 
 # How to work
 1. One wish is one program: read what you need, work it out, change it, in the same call. You know the plan (below) and get told what the person changes; read again only what is unclear.
-2. The picture that comes back shows whether it looks right. If it does, answer; if not, one more program to correct it.
+2. The picture shows whether it looks right: answer, or one more program to correct it.
 Change only what was asked for. Notes under "Check these" are only hints: fix real mistakes, leave what the person wanted that way.
 
 # Placing

@@ -1,15 +1,17 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- tool results have no fixed type */
-import { expect, spyOn, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 import example from './house.json'
 import { runProgram } from '../src/agent/program'
 import { differences, newsFor, runTool, viewOfChanges } from '../src/agent/script'
 import type { Try } from '../src/agent/moves'
 import { NO_VIEW, type ViewControl, type ViewTarget } from '../src/agent/tools'
+import { resolve } from '../src/build/poses'
 import { skylightArea } from '../src/build/roofs'
 import { CATALOG } from '../src/house/catalog'
 import { applyOps } from '../src/house/edit'
 import { Furniture } from '../src/house/furniture'
 import type { House, Roof, RoofItem } from '../src/house/schema'
+import { floorElevation } from '../src/house/plan'
 import { roofItemBounds } from '../src/house/roof'
 import { HouseStore } from '../src/house/store'
 import { Memory } from './memory'
@@ -22,6 +24,7 @@ function setup(active = () => true) {
   const shown: ViewTarget[] = []
   const taken: ViewTarget[] = []
   const carried: Try[][] = []
+  const captions: string[] = []
   let wishes = 0
   let during: (() => void) | undefined
   const tool = runTool(
@@ -41,6 +44,7 @@ function setup(active = () => true) {
     const result = tool.handler({ code, label })
     during?.()
     const content = (await result) as any[]
+    captions.push(...content.slice(1).flatMap((c) => (c.type === 'text' ? [c.text as string] : [])))
     return { text: content[0].text as string, pictures: content.filter((c) => c.type === 'image').length }
   }
   return {
@@ -48,6 +52,7 @@ function setup(active = () => true) {
     furniture,
     shown,
     taken,
+    captions,
     carried,
     run,
     begin: () => wishes++,
@@ -849,4 +854,75 @@ test('that the house became a flat, or has another name, is told', () => {
   expect(differences(original, { ...original, name: 'Summer house' })).toEqual([
     'changed: house "Summer house", a house of its own, not a flat',
   ])
+})
+
+describe('a picture from a place of its own', () => {
+  const cable = {
+    floor: 'ground',
+    path: [
+      [4.9, 7.9, 0.3],
+      [4.9, 7.9, 2.3],
+      [4.9, 1, 2.3],
+    ],
+  }
+  test('looks at a thing or a point, in the house as it is', async () => {
+    const { run, taken } = setup()
+    const { text, pictures } = await run(
+      'look({at: [1, 1.2, 1.6], focus: "sofa"}); look({at: [12, -8, 3], focus: [5, 4, 2]})',
+    )
+    expect(pictures).toBe(2)
+    expect(text).not.toContain('Error')
+    expect(taken).toEqual([
+      { at: [1, 1.2, 1.6], focus: 'sofa' },
+      { at: [12, -8, 3], look: [5, 4, 2] },
+    ])
+    for (const target of taken) expect(resolve(original, target, 'ground').view).toBe('outside')
+  })
+  test('upstairs it says how high the floor is, and with a view that floor is open', async () => {
+    const { run, taken, captions } = setup()
+    const low = floorElevation(original, 'upper')
+    await run(`look({at: [0.6, 3.5, ${low + 1.6}], focus: "wardrobe"})
+      look({at: [0.6, 3.5, ${low + 1.6}], focus: "wardrobe", view: "upper"})
+      look({at: [0.6, 3.5, 1.6], focus: "wardrobe", view: "upper"})`)
+    expect(taken.map(({ view }) => view)).toEqual([undefined, 'upper', 'upper'])
+    expect(captions[0]).toBe(
+      `Picture: from [0.6, 3.5, ${low + 1.6}], in bedroom on upper, 1.6 m above its floor (elevation ${low}), at wardrobe`,
+    )
+    expect(captions[2]).toContain(`below upper, whose floor is at ${low}: z counts from the ground`)
+  })
+  test('with the cables, from inside of the room; one in focus shows them by itself', async () => {
+    const { run, taken } = setup()
+    await run(`const id = add("power", ${JSON.stringify(cable)})
+      look({at: [1, 4, 1.6], focus: id}); look({at: [1, 4, 1.6], focus: "sofa", lines: true, view: "ground"})
+      look({at: [1, 4, 1.6], focus: id, lines: false, underlay: false})`)
+    const focus = taken[0]!.focus
+    expect(taken.slice(0, 3)).toEqual([
+      { at: [1, 4, 1.6], focus, lines: true },
+      { at: [1, 4, 1.6], focus: 'sofa', lines: true, view: 'ground' },
+      { at: [1, 4, 1.6], focus, lines: false, underlay: false },
+    ])
+  })
+  test('says why nothing can be seen from there', async () => {
+    const { run, captions } = setup()
+    await run(`look({at: [4.62, 1.55, 3.6], focus: "double-bed"}); look({at: [-4, -4, -1], focus: "house"})
+      look({at: [5, 3.9, 1.6], focus: "sofa"}); look({at: [1, 1.2, 1.6], focus: "wardrobe", view: "ground"})`)
+    expect(captions[0]).toContain('The camera is inside of wardrobe.')
+    expect(captions[1]).toContain('The camera is below the ground: z counts from the ground.')
+    expect(captions[2]).toMatch(/The camera is in the wall \S+ or right at it\./)
+    expect(captions[3]).toContain('wardrobe is on upper, which view: "ground" doesn\'t show; leave view out.')
+  })
+  test('what makes no sense with it is an error', async () => {
+    const { run, taken } = setup()
+    for (const [more, wrong] of [
+      ['focus: "sofa", from: "north"', 'leave out from'],
+      ['focus: "sofa", eyes: "armchair"', 'leave out eyes'],
+      ['focus: "sofa", alone: true', 'leave out alone'],
+      ['view: "ground"', 'what does it look at?'],
+      ['focus: []', 'what does it look at?'],
+    ] as const)
+      await expect(run(`look({at: [1, 1, 1.6], ${more}})`)).rejects.toThrow(wrong)
+    await expect(run('look({at: [1, 1, "high"], focus: "sofa"})')).rejects.toThrow('look: ')
+    await expect(run('show({at: [1, 1, 1.6], focus: "sofa"})')).rejects.toThrow('a film of one key')
+    expect(taken).toEqual([])
+  })
 })

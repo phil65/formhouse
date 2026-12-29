@@ -64,8 +64,9 @@ import {
   roofLine,
   wallLine,
 } from './text.js'
-import { filmGuide, filmReport, type FilmTry, readFilm, remarkText, tryFilm } from './films.js'
+import { filmGuide, filmReport, type FilmTry, isPoint, readFilm, readStill, remarkText, tryFilm } from './films.js'
 import { dropFilm, findKept, keepFilm, newlyInTheWay, tryKept, writtenOf } from './kept.js'
+import { placeText, troubleAt } from './camera.js'
 import { guideText } from './guides.js'
 import { UNDERLAY_GUIDE } from './underlays.js'
 import { movesGuide, report, type Try, tryOut, withTrack } from './moves.js'
@@ -462,10 +463,16 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         const wanted = isBag(value) ? value : { focus: value }
         const result: ViewTarget = {}
         for (const key of Object.keys(wanted)) {
-          if (!['focus', 'from', 'view', 'eyes', 'alone', 'mode', 'lines', 'underlay'].includes(key)) {
-            throw fail(`look and show take focus, from, view, eyes, alone, lines and underlay, not "${key}"`)
+          if (!['focus', 'at', 'from', 'view', 'eyes', 'alone', 'mode', 'lines', 'underlay'].includes(key)) {
+            throw fail(`look and show take focus, at, from, view, eyes, alone, lines and underlay, not "${key}"`)
           }
         }
+        const free = wanted.at !== undefined
+        for (const key of ['from', 'eyes', 'alone', 'mode'])
+          if (free && wanted[key] !== undefined && wanted[key] !== false)
+            throw fail(`at says where the camera is: leave out ${key}, or at`)
+        if (free && !(Array.isArray(wanted.focus) ? wanted.focus.length : wanted.focus))
+          throw fail('look({at: [x, y, z], focus}): what does it look at? focus: an id, "house" or [x, y, z]')
         if (wanted.from !== undefined) {
           if (wanted.from !== 'above' && !Object.hasOwn(DIRECTION_VECTOR, String(wanted.from))) {
             throw fail(
@@ -485,6 +492,15 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         if (wanted.view !== undefined)
           result.view = wanted.view === 'outside' ? 'outside' : must(wanted.view, 'floor').id
         if (wanted.eyes !== undefined) result.eyes = must(wanted.eyes, 'object', 'opening', 'room', 'zone').id
+        if (free) {
+          const { focus } = wanted
+          const floor = result.view === 'outside' ? undefined : result.view
+          // What it looks at may be a cable or a circuit, which no film can: those are found below.
+          const given = { at: wanted.at, floor, look: isPoint(focus) ? focus : [0, 0, 0] }
+          const { at, aim } = readStill(draft, given, (text) => fail(`look: ${text}`))
+          result.at = at
+          if (isPoint(focus) && typeof aim === 'object' && 'at' in aim) return { ...result, look: aim.at }
+        }
         const list = (wanted.focus === undefined ? [] : [wanted.focus].flat()).flatMap((id) => {
           const found = must(id)
           if (found.kind !== 'circuit') return [found]
@@ -495,6 +511,11 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           return outlets.map((one) => must(one))
         })
         const [first, ...rest] = list
+        // Its focus never takes the camera to another floor, nor the roof away.
+        if (free) {
+          if (first?.kind === 'line') result.lines ??= true
+          return { ...result, focus: first!.id, ...(rest.length && { around: rest.map((f) => f.id) }) }
+        }
         if (first?.kind === 'floor') result.view ??= first.id
         else if (first && first.kind !== 'house' && first.kind !== 'scene') {
           result.focus = first.id
@@ -830,6 +851,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         }),
         show: Host.fn(([value]) => {
           const given = target(value)
+          if (given.at) throw fail('show: at is for look; a film of one key takes the person to such a place')
           const { from, ...now } = attempt(() => view.current()) ?? {}
           // A plan is seen from above: another way of looking leads out of that.
           const side = given.mode && from === 'above' ? undefined : from
@@ -1017,7 +1039,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         }
         content.push({
           type: 'text',
-          text: `Picture: ${picture.alone ? `${picture.focus} alone, front and back` : picture.eyes ? `from ${picture.eyes}${picture.focus ? ` to ${picture.focus}` : ''}` : picture.view ? describeTarget(picture) : 'what the person sees'}`,
+          text: [`Picture: ${captionOf(draft, picture)}`, ...troubleAt(draft, picture)].join('\n'),
         })
         content.push(image)
       }
@@ -1122,6 +1144,18 @@ function failure(work: () => void): string | undefined {
 }
 
 // ---------------------------------------------------------------- where to look
+
+function captionOf(house: House, picture: ViewTarget): string {
+  const { alone, focus, eyes, at, look, view, ...rest } = picture
+  if (alone) return `${focus} alone, front and back`
+  if (eyes) return `from ${eyes}${focus ? ` to ${focus}` : ''}`
+  if (!at) return view ? describeTarget(picture) : 'what the person sees'
+  const toward = look && `to [${look.join(', ')}]`
+  const shown = describeTarget({ ...rest, ...(focus && { focus }), view: view ?? 'outside' })
+  return [placeText(house, at), toward, view || !shown.startsWith('outside') ? shown : shown.slice(9)]
+    .filter(Boolean)
+    .join(', ')
+}
 
 function describeTarget({ view, from, focus, around, lines, underlay }: ViewTarget): string {
   return [

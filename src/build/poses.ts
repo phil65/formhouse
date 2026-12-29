@@ -3,15 +3,16 @@ import * as THREE from 'three'
 import type { ViewTarget } from '../agent/tools.js'
 import { buildingRect, buildingTop } from '../house/building.js'
 import { largeThings } from '../house/expanse.js'
+import { EYES, eyesAt } from '../house/eyes.js'
+import { extentOf } from '../house/film.js'
 import { middleOf } from '../house/place.js'
 import { floorElevation, houseBounds, isCorner, DIRECTION_VECTOR, wallView } from '../house/plan.js'
-import type { House, Side, View } from '../house/schema.js'
+import type { House, P3, Side, View } from '../house/schema.js'
 
 /** The usual lens, from top to bottom, in degrees. */
 export const FOV = 38
 /** Nearer than this a thing fills the picture and nobody sees where it is. */
 const CLOSEST = 5.5
-const SEATS = ['sofa', 'armchair', 'chair', 'bench', 'bed', 'toilet', 'bathtub']
 
 export interface CameraPose {
   position: THREE.Vector3
@@ -29,6 +30,8 @@ export function fitting(aspect: number, fov = FOV): number {
 
 /** Fills in the view: the one that shows `focus`, else the current one. */
 export function resolve(house: House, target: ViewTarget, current: View = 'outside'): ViewTarget & { view: View } {
+  // A camera at a place of its own is somewhere in the house as it is, with ceilings and all that is above them.
+  if (target.at) return { ...target, view: target.view ?? 'outside' }
   // Seen from where the eyes are: a sofa's floor, not the garden the window belongs to.
   if (!target.view && target.eyes) return { ...target, view: resolve(house, { focus: target.eyes }, current).view }
   if (target.view || !target.focus) return { ...target, view: target.view ?? current }
@@ -59,8 +62,8 @@ export const hasUnderlays = (house: House, { underlay, view = 'outside', from, f
 export function poseOf(house: House, target: ViewTarget, aspect: number, boxOf: BoxOf): CameraPose {
   const view = target.view ?? 'outside'
   const inside = view !== 'outside'
-  const eyes = fromEyes(house, target, boxOf)
-  if (eyes) return eyes
+  const own = fromPoint(house, target, boxOf) ?? fromEyes(house, target, boxOf)
+  if (own) return own
   const focus = target.focus ? boxOf(target.focus) : null
   for (const id of focus ? (target.around ?? []) : []) focus!.union(boxOf(id) ?? focus!)
   const whole = wholeOf(house, view)
@@ -130,15 +133,29 @@ function facing(center: THREE.Vector3, house: THREE.Box3, outside: boolean): Sid
   return y > 0 ? 'north' : 'south'
 }
 
+const pointAt = ([x, y, z]: P3) => new THREE.Vector3(x, z, -y)
+
+/** From a place in the air to a point or to the middle of what is in focus, also where that isn't shown. */
+function fromPoint(house: House, { at, look, focus, around = [] }: ViewTarget, boxOf: BoxOf): CameraPose | null {
+  if (!at) return null
+  const position = pointAt(at)
+  if (look) return { position, target: pointAt(look) }
+  const box = new THREE.Box3()
+  for (const id of focus ? [focus, ...around] : []) box.union(boxOf(id) ?? new THREE.Box3())
+  if (!box.isEmpty()) return { position, target: box.getCenter(new THREE.Vector3()) }
+  const middle = extentOf(house, focus ?? 'house')?.middle
+  return { position, target: middle ? pointAt(middle) : wholeOf(house, 'outside').getCenter(new THREE.Vector3()) }
+}
+
 /** As if one sat or stood at a thing (a sofa, a door, a room) and looked at another. */
 function fromEyes(house: House, target: ViewTarget, boxOf: BoxOf): CameraPose | null {
   const at = target.eyes && middleOf(house, target.eyes)
   if (!at) return null
   const object = house.objects.find((o) => o.id === target.eyes)
   const floor = house.floors.find((f) => f.id === target.view)
-  const ground = floor ? floorElevation(house, floor.id) : 0
-  const seat = object && SEATS.includes(object.type)
-  const position = new THREE.Vector3(at[0], ground + (seat ? 1.15 : 1.6), -at[1])
+  const zone = house.scene.zones.find((one) => one.id === target.eyes)
+  const ground = floor ? floorElevation(house, floor.id) : (zone?.elevation ?? 0)
+  const position = new THREE.Vector3(at[0], object ? eyesAt(house, object) : ground + EYES, -at[1])
   const goal = target.focus && boxOf(target.focus)?.getCenter(new THREE.Vector3())
   if (goal) return { position, target: goal }
   const angle = THREE.MathUtils.degToRad(object?.rotation ?? 0)

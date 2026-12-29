@@ -14,6 +14,7 @@ import { finishPainting } from '../build/textures.js'
 import { CATALOG } from '../house/catalog.js'
 import { type Expanse, expanseOf, radiusOf, sightOf } from '../house/expanse.js'
 import type { Files } from '../house/files.js'
+import { roomAround } from '../house/film.js'
 import { isOutlet, onFloor, spotOn } from '../house/lines.js'
 import { awayIn, type Finding, type Motion } from '../house/motion.js'
 import { isOverhead, stairOpenings } from '../house/place.js'
@@ -59,6 +60,11 @@ export interface Look {
 
 /** Where a camera begins to see that is so far away from what it looks at: the farther, the finer it tells apart what is there. */
 export const nearFor = (far: number): number => THREE.MathUtils.clamp(far / 300, 0.1, 5)
+
+/** From where somebody is in a room, from top to bottom, in degrees. */
+const WIDE = 65
+/** A window, a railing or the back of a seat is as near before such a camera, whatever it looks at. */
+const CLOSE = 0.15
 
 export interface Shot {
   width: number
@@ -347,9 +353,22 @@ export class Stage {
     this.#apply(this.seeThrough && room !== undefined ? room : view, room, without, paint)
     this.#underlays.visible = underlays
     this.lamp.visible = lit
-    const inside = room !== undefined
+    this.#dim(room !== undefined)
+  }
+
+  /** The sky's light comes through every ceiling: in a room there is less of it. */
+  #dim(inside: boolean): void {
     this.scene.environmentIntensity = this.#daylight * (inside ? 0.55 : 1)
     this.#fill.intensity = this.#skylight * (inside ? 0.45 : 1)
+  }
+
+  /** For a picture from inside of a whole house: the light a person who walks there has. */
+  #enter({ floor, light: [x, y, z] }: { floor: string; light: P3 }): void {
+    this.#apply('outside', floor)
+    this.#dim(true)
+    this.lamp.position.set(x, z, -y)
+    this.lamp.intensity = 4
+    this.lamp.visible = true
   }
 
   /** The id that is selected, for the cables and pipes: one of them shines itself. */
@@ -541,7 +560,7 @@ export class Stage {
    */
   async capture(target: ViewTarget, seen: { camera: THREE.PerspectiveCamera; view: View }): Promise<string> {
     if (target.alone && target.focus) return this.#portrait(target.focus)
-    const elsewhere = Boolean(target.view || target.focus || target.from || target.eyes)
+    const elsewhere = Boolean(target.view || target.focus || target.from || target.eyes || target.at)
     return this.shoot({
       width: 1024,
       height: 768,
@@ -571,7 +590,10 @@ export class Stage {
 
   shoot({ width, height, target, camera: seen, portrait, quality = 0.85 }: Shot): string {
     const { renderer, scene } = this
-    const camera = seen?.clone() ?? new THREE.PerspectiveCamera(target.eyes ? 65 : FOV, width / height, 0.1, this.sight)
+    const room = target.at && roomAround(this.#house, target.at)
+    const lens = target.eyes || room ? WIDE : FOV
+    const camera = seen?.clone() ?? new THREE.PerspectiveCamera(lens, width / height, 0.1, this.sight)
+    const lamp = { at: this.lamp.position.clone(), intensity: this.lamp.intensity }
     const { background } = scene
     const through = this.seeThrough
     const ratio = renderer.getPixelRatio()
@@ -598,7 +620,8 @@ export class Stage {
             : this.#alone(target.focus!, portrait, camera.aspect)
         camera.position.copy(pose.position)
         camera.lookAt(pose.target)
-        scene.fog = this.#clear(camera, pose, portrait !== undefined)
+        scene.fog = this.#clear(camera, pose, portrait !== undefined, Boolean(target.eyes || target.at))
+        if (room && !this.seeThrough && this.#shown === 'outside') this.#enter(room)
         if (portrait !== undefined) scene.background = PAPER
       }
       const seat = target.eyes && this.#objects.get(target.eyes)?.group
@@ -614,6 +637,8 @@ export class Stage {
     } finally {
       if (portrait !== undefined) this.#light(mood(this.#house.scene), this.#environment!)
       this.seeThrough = through
+      this.lamp.position.copy(lamp.at)
+      this.lamp.intensity = lamp.intensity
       this.#moves = moves
       scene.background = background
       this.marks.visible = visible
@@ -626,10 +651,15 @@ export class Stage {
     }
   }
 
-  /** What a picture is of is never lost in the haze, however far away the camera has to be for all of it; `alone`: there is none. */
-  #clear(camera: THREE.PerspectiveCamera, { position, target }: CameraPose, alone: boolean): THREE.Fog {
+  /** What a picture is of is never lost in the haze, however far away the camera has to be for all of it; `alone`: there is none. `within`: something may be right before it. */
+  #clear(
+    camera: THREE.PerspectiveCamera,
+    { position, target }: CameraPose,
+    alone: boolean,
+    within: boolean,
+  ): THREE.Fog {
     const [haze, far] = [this.#haze!, position.distanceTo(target)]
-    camera.near = nearFor(far)
+    camera.near = Math.min(nearFor(far), within ? CLOSE : Infinity)
     camera.far = Math.max(camera.far, 2 * far)
     camera.updateProjectionMatrix()
     if (alone) return new THREE.Fog(haze.color, 10 * far, 20 * far)
