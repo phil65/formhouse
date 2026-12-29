@@ -38,8 +38,10 @@ export interface ViewTarget {
 /** What the tools need from the 3D view. */
 export interface ViewControl {
   current(): ViewTarget
-  /** Id of what the person clicked. */
+  /** Id of what the person clicked; null when it is nothing, or more than one thing. */
   selected(): string | null
+  /** Selects these things for the person instead of what they had; [] for nothing. Without it nothing can be selected. */
+  select?(ids: string[]): void
   /** Moves the person's camera. */
   show(target: ViewTarget): void
   /** A PNG or JPEG data URL; doesn't move the person's camera. An empty target: what they see now. */

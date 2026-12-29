@@ -374,6 +374,46 @@ test('another way of looking leads out of the plan', async () => {
   expect(await after('show({mode: "plan"})')).toMatchObject({ view: 'ground', from: 'above' })
 })
 
+test('selecting for the person, once the program went through', async () => {
+  const store = new HouseStore({ original })
+  const seen: { ids: string[]; steps: number }[] = []
+  const view: ViewControl = {
+    ...NO_VIEW,
+    select: (ids) => void seen.push({ ids, steps: store.history.length }),
+  }
+  const tool = runTool(store, view)
+  const run = async (code: string) => ((await tool.handler({ code })) as any[])[0].text as string
+  const chairs = store.house.objects.filter((o) => o.type === 'chair').map((o) => o.id)
+  expect(chairs.length).toBeGreaterThan(1)
+  expect(await run('select(house.objects.filter((o) => o.type === "chair"))')).toBe(
+    `The person now has selected: ${chairs.join(', ')}`,
+  )
+  // The last one counts, each thing once; what the program made is there, what it removed is not.
+  await run(
+    'select("sofa"); const id = add("plant", {id: "fern", room: "living"}); select([id, "front-door", id, "cat"]); remove("cat")',
+  )
+  expect(await run('select([])')).toBe('The person now has selected: nothing')
+  expect(seen).toEqual([
+    { ids: chairs, steps: 0 },
+    { ids: ['fern', 'front-door'], steps: 1 },
+    { ids: [], steps: 1 },
+  ])
+  await expect(run('select("sofa"); throw new Error("no")')).rejects.toThrow('no')
+  await expect(run('select(["sofa", "sofaa"])')).rejects.toThrow('sofaa')
+  await expect(run('select("ground")')).rejects.toThrow('ground')
+  expect(seen).toHaveLength(3)
+  await expect(runTool(store, NO_VIEW).handler({ code: 'select("sofa")' })).rejects.toThrow('nothing to select in')
+  // One that is gone is not the other one with its name.
+  await run(
+    'for (let i = 0; i < 2; i++) add("plant", {name: "Ivy", room: "living"}); select(["ivy", "ivy-2"]); remove("ivy")',
+  )
+  expect(seen.at(-1)!.ids).toEqual(['ivy-2'])
+  // The person takes it back while the files of the house are read.
+  const files = () => Promise.resolve(void store.undo()).then(() => ({}))
+  await runTool(store, view, { files }).handler({ code: 'select(["sofa", add("plant", {id: "oak", room: "living"})])' })
+  expect(seen.at(-1)!.ids).toEqual(['sofa'])
+})
+
 test('a view that fails does not make a change look undone', async () => {
   const reported = spyOn(globalThis, 'reportError').mockImplementation(() => {})
   try {

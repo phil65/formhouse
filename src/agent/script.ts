@@ -80,6 +80,9 @@ const FILM_CHECKS = 500
 /** Of the ways and films that were tried in one program the person sees this many. */
 const MAX_TRIES = 4
 
+/** What a person can click in a view. */
+const SELECTABLE = ['object', 'opening', 'room', 'wall', 'zone', 'roof', 'roofItem', 'line'] as const
+
 const round = (value: number) => Math.round(value * 100) / 100 + 0
 
 // ---------------------------------------------------------------- things as a program sees them
@@ -416,6 +419,8 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
       const hints = new Set<string>()
       const pictures: ViewTarget[] = []
       let shown: ViewTarget | undefined
+      /** What the person has selected after this program; undefined: what they had. */
+      let selected: string[] | undefined
       /** The ways things were carried in this program, the one that is being put together last. */
       const tries: Try[] = []
       const films: (FilmTry & { text: string })[] = []
@@ -449,7 +454,8 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         if (!found) throw fail(unknownId(draft, isBag(id) ? id.id : id, ...kinds))
         return found
       }
-      const idsOf = (ids: unknown) => (Array.isArray(ids) ? ids : [ids]).map((id) => must(id).id)
+      const idsOf = (ids: unknown, ...kinds: Found['kind'][]) =>
+        (Array.isArray(ids) ? ids : [ids]).map((id) => must(id, ...kinds).id)
       const target = (value: unknown): ViewTarget => {
         if (value === undefined || value === null) return {}
         const wanted = isBag(value) ? value : { focus: value }
@@ -825,6 +831,10 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           const side = given.mode && from === 'above' ? undefined : from
           shown = given.view || given.eyes ? given : { ...now, ...(side && { from: side }), ...given }
         }),
+        select: Host.fn(([ids]) => {
+          if (!view.select) throw fail('select: there is nothing to select in here; leave it out')
+          selected = [...new Set(idsOf(ids, ...SELECTABLE))]
+        }),
       })
       const run = () => runProgram(String(code ?? ''), globals)
       let heard = before
@@ -844,7 +854,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           change(before)
           for (const list of [changed, patterned, hints]) list.clear()
           for (const list of [pictures, tries, films]) list.length = 0
-          shown = undefined
+          shown = selected = undefined
         }
         throw new Error(
           'Nothing was changed: the program names other props, other options, looks or heights of floors each time it runs.',
@@ -948,6 +958,19 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           trouble === undefined
             ? `The person now sees: ${describeTarget(target)}`
             : `Their view could not be moved (${trouble}); what was changed stays changed.`,
+        )
+      }
+      if (selected) {
+        // Some of it may be gone: removed later in the program, or by the person meanwhile. By its id only, not its name.
+        const now = store.house === kept ? draft : whole(store.house)
+        const kinds: readonly string[] = SELECTABLE
+        const ids = new Set(entries(now).flatMap(({ kind, id }) => (kinds.includes(kind) ? [id] : [])))
+        const there = selected.filter((id) => ids.has(id))
+        const trouble = failure(() => view.select?.(there))
+        lines.push(
+          trouble === undefined
+            ? `The person now has selected: ${there.length > 12 ? `${there.length} things` : there.join(', ') || 'nothing'}`
+            : `Nothing could be selected for them (${trouble}); what was changed stays changed.`,
         )
       }
       if (tries.length) {

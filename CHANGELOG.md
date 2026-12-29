@@ -12,6 +12,8 @@ All notable changes to **formhouse** are documented in this file.
 - **A style hears `plot.central`**: 1 in the middle of the place, 0 at its edge, in villages as well.
 - `grown.city` has blocks, crossings and bounds as plain data; `groundSurfaces(ground, city)` has the surfaces of its ways and pavements. The piece `bridge` may be up to 14 m wide.
 - **Changed for hosts in TypeScript**: `village` of a `Scenery` is optional now, for there may be `city` instead.
+- **The agent can select things for the person**: `select(ids)` in a `run` program, once the program went through. For that a view has the new optional
+  `select(ids)` of `ViewControl`; without it the function says that there is nothing to select in. `selected()` stays the id of one thing: null when there are several.
 
 ## [0.21.0] - 2026-12-29
 
