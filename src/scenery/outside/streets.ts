@@ -176,10 +176,11 @@ export function* cars(site: Site, { cars: count }: Decided): Generator<Wanted> {
   }
   const numbers = new Map<string, number>()
   for (const place of places) {
-    if (!taken.has(place)) continue
     const { way, at, rotation, key } = place
+    // The number of its place, also when others are empty: `changes` mean the same car with more or fewer of them.
     const n = (numbers.get(way.id) ?? 0) + 1
     numbers.set(way.id, n)
+    if (!taken.has(place)) continue
     const own = [seed, 'streets', 'car', way.id, key] as const
     const isTaxi = isUpright(way) && chance(...own, 'taxi') < TAXIS
     yield {
