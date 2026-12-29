@@ -25,6 +25,7 @@ import {
 } from './plan.js'
 import { column, type Column, columnsOf } from './filled.js'
 import { openFault } from './joints.js'
+import { inwardProblems } from './leaf.js'
 import type { Fault, Warning, WarningKind } from './problem.js'
 import { roofAt, roofItemOverhang } from './roof.js'
 import { isStairs, mix, stairsGround, stairsRise, wayUp } from './stairs.js'
@@ -1229,6 +1230,9 @@ export function placementFaults(house: House, ids: Iterable<string>): Fault[] {
     }
     const nothing = object && openFault(object)
     if (nothing) told.set(`${id} open`, { message: nothing, item: object, kind: 'piece' })
+    for (const text of inwardProblems(object?.parts ?? [])) {
+      told.set(`${id} ${text}`, { message: `${label(object!)}: ${text}`, item: object!, kind: 'piece' })
+    }
   }
   for (const id of new Set(ids)) {
     const found = look(id)
@@ -1239,8 +1243,10 @@ export function placementFaults(house: House, ids: Iterable<string>): Fault[] {
   }
   const asked: Asked = {
     label,
-    isBefore: (object, opening) =>
-      problemsOf(house, object, exact).some(({ key }) => key === `${object.id} ${opening}`),
+    isSaid: (object, other) => {
+      const keys = [`${object.id} ${other}`, [object.id, other].sort().join(' ')]
+      return problemsOf(house, object, exact).some(({ key }) => keys.includes(key))
+    },
     fits: (object) => {
       const now = house.objects.find(({ id }) => id === object.id)!
       return problemsOf(house, object, exact).length <= problemsOf(house, now, exact).length

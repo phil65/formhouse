@@ -67,6 +67,8 @@ const drawer = { name: 'drawer', by: [0, -0.35, 0] } as const
 - A part with `mirror` has no joint: the other door is a part of its own, with another name.
 - In the house `open` of the thing says what stands open: `true`, or the names, `["left door"]`. A `size` that stretches the piece moves the
   hinges with it, and what is open stays at right angles.
+- `checkHouse` and the warnings after an edit say when a door opens less than 70° or a drawer comes out less than 60 % because of what stands
+  before it, and when one opens into its own piece.
 - On another piece (`put`) the names begin with the thing's own, `cup.lid`. A hinge that lies only goes along when it still lies along x or y
   there.
 

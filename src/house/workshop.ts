@@ -1,5 +1,6 @@
 import { type Box, CATALOG, objectSize, partBoxes, partsSize } from './catalog.js'
 import { isOutdoor, type Piece, thingOf } from './furniture.js'
+import { inwardProblems } from './leaf.js'
 import { liftOf } from './place.js'
 import { isStairs } from './stairs.js'
 import type { House, HouseObject, Part } from './schema.js'
@@ -158,6 +159,7 @@ export function designProblems(parts: Part[], hangs = false): string[] {
       )
     }
   }
+  out.push(...inwardProblems(parts))
   return out
 }
 
