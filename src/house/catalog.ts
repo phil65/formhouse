@@ -1,4 +1,5 @@
-import { curved, distinct } from './curve.js'
+import { curved } from './curve.js'
+import { expanded, sheetOf, stripOf, tubeOf } from './expand.js'
 import type { HouseObject, P2, Part, Surface } from './schema.js'
 
 /** What an object type is, without its looks (those are in `src/build/objects.ts`). */
@@ -360,8 +361,13 @@ export interface Box {
   max: P3
 }
 
-/** What a part fills, one box for every mirrored copy. */
+/** What a part fills, one box for every copy; a wheel has one for each of its spokes. */
 export function partBoxes(part: Part): Box[] {
+  const all = expanded(part)
+  return all.length === 1 ? boxesOf(all[0]!) : all.flatMap(boxesOf)
+}
+
+function boxesOf(part: Part): Box[] {
   const { mirror = '' } = part
   const points = cornersOf(part).map((p) => turnedPart(part, p))
   return [1, ...(mirror.includes('x') ? [-1] : [])].flatMap((mx) =>
@@ -390,13 +396,15 @@ function cornersOf(part: Part): P3[] {
   const { thick = 0.02 } = part
   switch (part.shape) {
     case 'tube': {
-      const half = (Array.isArray(thick) ? Math.max(...thick) : thick) / 2
+      const strip = stripOf(part)
+      if (strip) return strip.flat()
       const { closed = false } = part
-      const given = distinct(part.path ?? [])
-      const path = (given.length < 3 || part.sharp ? given : curved(given, closed, 160)) as P3[]
+      const { line: path, size, shares } = tubeOf(part)
+      const widest = part.widths ? shares : undefined
       return path.flatMap((p, i) => {
         // Round across the direction it goes in, so an upright leg ends where its path does.
         const [a, b] = [path[i - 1] ?? (closed ? path.at(-1)! : p), path[i + 1] ?? (closed ? path[0]! : p)]
+        const half = (Math.max(...size) / 2) * (widest?.[i] ?? 1)
         const way = p.map((_, k) => b[k]! - a[k]!)
         const length = Math.hypot(...way) || 1
         const [x, y, z] = way.map((v) => half * Math.sqrt(Math.max(0, 1 - (v / length) ** 2))) as P3
@@ -417,6 +425,10 @@ function cornersOf(part: Part): P3[] {
               [a, deep / 2, b],
             ],
       )
+    }
+    case 'sheet': {
+      const { rows, thick: cloth } = sheetOf(part)
+      return rows.flat().flatMap((p) => around(p, cloth / 2, cloth / 2, cloth / 2))
     }
     case 'body':
       return (part.sections ?? []).flatMap(([z = 0, w = 0, d = 0, x = 0, y = 0]) => around([x, y, z], w / 2, d / 2, 0))

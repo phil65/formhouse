@@ -44,8 +44,8 @@ const isIn = ([w, s, e, n]: Rect, [x, y]: P2): boolean => x > w && x < e && y > 
 
 /** The same as `partBoxes`, at once for a plain upright box: a timbered house has hundreds. */
 function boxesOf(part: Part): Box[] {
-  const { shape, size, at = [0, 0, 0], rotate = 0, mirror } = part
-  if (shape !== 'box' || !size || rotate !== 0 || mirror) return partBoxes(part)
+  const { shape, size, at = [0, 0, 0], rotate = 0, mirror, repeat } = part
+  if (shape !== 'box' || !size || rotate !== 0 || mirror || repeat) return partBoxes(part)
   const [x, y, z] = at
   const [w, d, h] = size
   return [{ min: [x - w / 2, y - d / 2, z], max: [x + w / 2, y + d / 2, z + h] }]

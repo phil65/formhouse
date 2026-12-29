@@ -118,12 +118,12 @@ const quoted = (words: string[]) => words.map((word) => `"${word}"`).join(', ')
 // What programs that build a piece can do, on the bench and without one.
 const PART_FUNCTIONS = `- part(name, fields): makes a part, or changes only these fields of the one with this name; null takes a field away. remove(names), clear(). Names also as a list or with a star: "slat*".
 - parts(): the list, every part with its fields and where it ends (left, right, front, back, bottom, top: here its upper edge, not the width there; a copy such as part("b", {...a, at}) keeps its shape). box(names?): the same for some or all together, and size.
-- move(names, [right, back, up]).`
+- move(names, [right, back, up]). turn(names, {about: [x, y, z], toward: [x, y, z]}): what is built upright over \`about\` leans so that its top points there (the head of a lamp); or {about, rotate: [x, y, z]}.`
 const PARAM_KINDS =
   'A number with {min, max, step} is a slider (metres, or a whole number for a count), a "#rrggbb" color a color field, true or false a switch, {options: ["floral", "checked:#7a8f6a", "velvet:#5d6f4f"]} a list, 12 at most.'
 const stoolProgram = ({
   stool,
-}: Examples) => `Use the language: constants for the measures, loops for slats and spokes, functions for what repeats. A stool:
+}: Examples) => `Use the language: constants for the measures, \`repeat\` for slats and spokes, functions for what comes twice. A stool:
 const W = "wood:#8a5a3c", h = param("${stool.height}", 0.45, {min: 0.3, max: 0.75}), b = param("${stool.width}", 0.38, {min: 0.3, max: 0.6}) / 2
 part("${stool.seat}", {shape: "outline", flat: true, smooth: true, outline: [[-b, -0.15], [b, -0.15], [b, 0.15], [-b, 0.15]], thick: 0.035, round: 0.01, at: [0, 0, h - 0.035], surface: W})
 part("${stool.leg}", {shape: "tube", path: [[b - 0.07, -0.1, h - 0.03], [b - 0.02, -0.14, 0]], thick: 0.035, top: 0.75, mirror: "xy", surface: W})

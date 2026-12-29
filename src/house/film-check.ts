@@ -3,6 +3,7 @@
  * needs only the camera's way is found by `followCamera`, for the way of any other camera too (`way-check.ts`).
  */
 import { CATALOG, objectSize } from './catalog.js'
+import { expanded } from './expand.js'
 import {
   type Aim,
   clamp,
@@ -218,7 +219,7 @@ function solids(house: House, { gone, carried, opens }: Moments) {
     const crown = object.type === 'tree'
     const shape: ReturnType<typeof shapeOf> = crown
       ? [{ min: [-size[0] * 0.4, -size[1] * 0.4, size[2] * 0.35], max: [size[0] * 0.4, size[1] * 0.4, size[2] * 0.95] }]
-      : shapeOf({ ...object, ...(object.parts && { parts: object.parts.flatMap(inPieces) }) })
+      : shapeOf({ ...object, ...(object.parts && { parts: object.parts.flatMap(expanded).flatMap(inPieces) }) })
     const middle: P3 = [pose.at[0], pose.at[1], pose.z + size[2] / 2]
     return [
       {

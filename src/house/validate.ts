@@ -2,6 +2,7 @@ import { storeyAbove } from './building.js'
 import { CATALOG, objectSize } from './catalog.js'
 import { isPattern, patternProblem } from './pattern.js'
 import { cutFaults } from './cuts.js'
+import { copiesOf, MOST_COPIES } from './expand.js'
 import { closest, entries } from './find.js'
 import { canMirror } from './stairs.js'
 import { CSS_COLORS, cssColor, FINISHES, SURFACE_FIELDS, TEXTURES } from './surface.js'
@@ -41,8 +42,41 @@ const NEEDED: Record<Part['shape'], (keyof Part)[]> = {
   tube: ['path', 'thick', 'surface'],
   outline: ['outline', 'thick', 'surface'],
   body: ['sections', 'surface'],
+  sheet: ['lines', 'surface'],
+  ring: ['size', 'surface'],
+  wheel: ['size', 'surface'],
+  roof: ['size', 'surface'],
   text: ['size', 'surface', 'text'],
   piece: ['piece'],
+}
+
+/** What doesn't go together in a part whose fields are fine. */
+function shapeFaults({ shape, path, widths, profile, repeat, half, hollow }: Part): [string, keyof Part][] {
+  const out: [string, keyof Part][] = []
+  if (widths && path && widths.length !== path.length)
+    out.push([`widths has ${widths.length} numbers for ${path.length} points of path: one for each`, 'widths'])
+  if (shape === 'tube' && profile && (profile.length < 3 || Math.abs(area(profile)) < 1e-6))
+    out.push(['profile of a tube is a cross-section: at least 3 corners [across, up] around something', 'profile'])
+  if (shape === 'sphere' && hollow !== undefined && !half)
+    out.push(['only half a sphere is hollow: add half: true', 'hollow'])
+  for (const one of repeat ? [repeat].flat() : []) {
+    const { count, step, to, around, center, angle, upright, path: line, every } = one
+    if (count === undefined && !(line && every !== undefined))
+      out.push([line ? 'repeat along a path needs count or every' : 'repeat needs count', 'repeat'])
+    if (!step && !to && !around && !line)
+      out.push([
+        'repeat needs step (from one to the next), to (the last one), around (an axis) or path (a line)',
+        'repeat',
+      ])
+    if (line && (step || to || around)) out.push(['repeat goes along a path or in a row or around, not both', 'repeat'])
+    if (step && to) out.push(['repeat has step or to, not both', 'repeat'])
+    if (!around && (center || upright || angle !== undefined))
+      out.push(['repeat: center, angle and upright are for around', 'repeat'])
+    if (Array.isArray(around) && !around.some(Boolean)) out.push(['repeat: around [0, 0, 0] points nowhere', 'repeat'])
+  }
+  if (!out.length && copiesOf(repeat) > MOST_COPIES)
+    out.push([`repeat makes ${copiesOf(repeat)} copies, at most ${MOST_COPIES}: for more take a pattern`, 'repeat'])
+  return out
 }
 
 /** What people write for our field names. */
@@ -302,7 +336,8 @@ function checkRelations(house: House, say: Say) {
     for (const [i, part] of (object.parts ?? []).entries()) {
       const at = `${where}, part ${part.name ? `"${part.name}"` : i + 1}`
       for (const field of NEEDED[part.shape]) {
-        if (part[field] === undefined) say(at, `shape "${part.shape}" needs ${field}`, part, field)
+        if (part[field] === undefined && !(field === 'thick' && part.widths))
+          say(at, `shape "${part.shape}" needs ${field}`, part, field)
       }
       if (part.piece !== undefined && (part.piece === 'custom' || !Object.hasOwn(CATALOG, part.piece))) {
         const near = closest(part.piece, Object.keys(CATALOG))
@@ -321,6 +356,7 @@ function checkRelations(house: House, say: Say) {
           'sections',
         )
       }
+      for (const [message, key] of shapeFaults(part)) say(at, message, part, key)
       for (const { message, cut, key } of cutFaults(part))
         if (cut === undefined) say(at, message, part, key)
         else say(`${at}, cut ${cut + 1}`, message, part.cut![cut], key)

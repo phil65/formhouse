@@ -3,6 +3,7 @@ import { Host } from 'psychoscript'
 import { type Box, partBoxes, partsSize } from '../house/catalog.js'
 import { applyOps } from '../house/edit.js'
 import { movedTo } from '../house/cuts.js'
+import { turnedAbout } from '../house/expand.js'
 import { closest } from '../house/find.js'
 import type { Furniture } from '../house/furniture.js'
 import { goAlong } from '../house/joints.js'
@@ -12,6 +13,7 @@ import { validateObject } from '../house/validate.js'
 import { errorsIn, type PropFault } from '../house/props.js'
 import { bench, designProblems, forBench, named, PIECE } from '../house/workshop.js'
 import { runProps } from '../props/fill.js'
+import { chance } from '../sandbox/dice.js'
 import { type Bag, fail, isBag, ProgramError, runProgram, TIMEOUT } from './program.js'
 
 export type Angle = 'angle' | 'front' | 'back' | 'left' | 'right' | 'above'
@@ -310,6 +312,22 @@ export function toolsFor(draft: Draft, code: string, furniture: Own, hooks: Hook
         }
       })
     }),
+    turn: Host.fn(([names, given]) => {
+      const { about, rotate, toward } = (isBag(given) ? given : {}) as { about?: P3; rotate?: P3; toward?: P3 }
+      const spot = (at: unknown): at is P3 => Array.isArray(at) && at.length === 3 && at.every(Number.isFinite)
+      if (!spot(about) || spot(rotate) === spot(toward) || (toward && about.every((v, i) => v === toward[i]))) {
+        throw fail('turn(names, {about: [x, y, z], toward: [x, y, z]}) or {about, rotate: [x, y, z] degrees}')
+      }
+      const wanted = new Set(pick(names))
+      const by = toward ? { about, toward } : { about, rotate: rotate! }
+      draft.parts = draft.parts.map((p) => {
+        if (!wanted.has(p.name!)) return p
+        if (p.joint) throw fail(`turn: "${p.name}" has a joint, which stays where it is; give it one after turning`)
+        const turned = turnedAbout(p, by)
+        if (!turned) throw fail(`turn: "${p.name}" repeats along a path; turn that instead`)
+        return turned
+      })
+    }),
     box: Host.fn(([names]) => {
       const wanted = names === undefined ? null : new Set(pick(names))
       const boxes = draft.parts.filter((p) => !wanted || wanted.has(p.name!)).flatMap(partBoxes)
@@ -355,9 +373,22 @@ export function toolsFor(draft: Draft, code: string, furniture: Own, hooks: Hook
   }
 }
 
+/** Its dice fall the same every time the same program runs: a piece is built again with every slider that is moved. */
+function steadyMath(code: string) {
+  let thrown = 0
+  const own = Object.getOwnPropertyNames(Math).map((key): [string, unknown] => {
+    const value = Math[key as keyof typeof Math] as unknown
+    return [
+      key,
+      typeof value === 'function' ? Host.fn((args) => (value as (...n: unknown[]) => unknown)(...args)) : value,
+    ]
+  })
+  return { ...Object.fromEntries(own), random: Host.fn(() => chance(code, thrown++)) }
+}
+
 /** Runs one program on the draft, which it changes; throws where the program stops. */
 export function runStep(draft: Draft, code: string, furniture: Own, hooks: Hooks = {}) {
-  const globals = () => toolsFor(draft, code, furniture, hooks)
+  const globals = () => ({ ...toolsFor(draft, code, furniture, hooks), Math: steadyMath(code) })
   // Its piece goes along in a file to other people, who run it again with every slider they move.
   return runProgram(code, globals, {
     foreign: true,

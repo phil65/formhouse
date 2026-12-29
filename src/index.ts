@@ -19,6 +19,7 @@ export {
   partsSize,
   topOf,
 } from './house/catalog.js'
+export { expanded } from './house/expand.js'
 export {
   CSS_COLORS,
   cssColor,

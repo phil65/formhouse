@@ -3,7 +3,8 @@
  * parts is mostly air: curtains around a window, an arc lamp over a table, the railing of a terrace.
  */
 import { extentOfParts, objectSize, partSize, turnedPart } from './catalog.js'
-import { curved, distinct } from './curve.js'
+import { curved } from './curve.js'
+import { expanded, sheetOf, slopesOf, stripOf, tubeOf } from './expand.js'
 import type { HouseObject, P2, P3, Part, Rect } from './schema.js'
 import { isStairs, stepsOf } from './stairs.js'
 
@@ -64,6 +65,8 @@ function ownColumns(parts: Part[]) {
 
 function columnsOfPart(part: Part): Column[] {
   const { mirror = '' } = part
+  const all = expanded(part)
+  if (all.length > 1 || all[0] !== part) return all.flatMap(columnsOfPart)
   return piecesOf(part).flatMap((points) => {
     const there = points.map((point) => turnedPart(part, point))
     const heights = there.map(([, , z]) => z)
@@ -87,9 +90,10 @@ function piecesOf(part: Part): P3[][] {
   const { thick = 0.02 } = part
   switch (part.shape) {
     case 'tube': {
-      const half = (Array.isArray(thick) ? Math.max(...thick) : thick) / 2
-      const given = distinct(part.path ?? [])
-      const line = (given.length < 3 || part.sharp ? given : curved(given, part.closed ?? false, 160)) as P3[]
+      const strip = stripOf(part)
+      if (strip) return (part.closed ? [...strip, strip[0]!] : strip).slice(1).map((row, i) => [...strip[i]!, ...row])
+      const { line, size, shares } = tubeOf(part)
+      const half = (Math.max(...size) / 2) * (part.widths ? Math.max(...shares) : 1)
       return stretches(part.closed && line.length > 2 ? [...line, line[0]!] : line).map((points) =>
         points.flatMap((point) => cube(point, half)),
       )
@@ -101,6 +105,33 @@ function piecesOf(part: Part): P3[][] {
       // Upright it may be an arch or a gable: under it there is room.
       return strips(outline).map((strip) => strip.flatMap(([a, b]): P3[] => [[a, -deep / 2, b], [a, deep / 2, b]])) // prettier-ignore
     }
+    case 'sheet': {
+      const { rows, thick: cloth } = sheetOf(part)
+      const step = Math.max(1, Math.floor((rows[0]!.length - 1) / 8))
+      return rows.slice(1).flatMap((row, n) =>
+        Array.from({ length: Math.ceil((row.length - 1) / step) }, (_, i) => {
+          const ends = [i * step, Math.min(row.length, (i + 1) * step + 1)] as const
+          return [...rows[n]!.slice(...ends), ...row.slice(...ends)].flatMap((point) => cube(point, cloth / 2))
+        }),
+      )
+    }
+    case 'roof': {
+      const [, , high] = partSize(part)
+      const deep = part.thick === undefined ? undefined : Math.min(high, Array.isArray(thick) ? thick[0] : thick)
+      return slopesOf(part).slopes.flatMap((slope) =>
+        [0, 0.25, 0.5, 0.75].flatMap((from): P3[][] => {
+          const band = between(slope, from, from + 0.25)
+          if (band.length < 3) return []
+          const rise = high - (deep ?? 0)
+          return [
+            band.flatMap(([x, y, h]): P3[] => [
+              [x, y, deep === undefined ? 0 : h * rise],
+              [x, y, h * rise + (deep ?? 0)],
+            ]),
+          ]
+        }),
+      )
+    }
     case 'body': {
       const rings = (part.sections ?? []).map(([z = 0, w = 0, d = 0, x = 0, y = 0]) => ring(w, d, z, [x, y]))
       return rings.slice(1).map((one, i) => [...rings[i]!, ...one])
@@ -108,6 +139,18 @@ function piecesOf(part: Part): P3[][] {
     default:
       return slices(part)
   }
+}
+
+/** What of a slope lies between these two shares of its height. */
+function between(slope: P3[], low: number, high: number): P3[] {
+  const cut = (points: P3[], at: number, side: 1 | -1): P3[] =>
+    points.flatMap((p, i) => {
+      const q = points[(i + 1) % points.length]!
+      const [from, to] = [(p[2] - at) * side, (q[2] - at) * side]
+      const own = from >= 0 ? [p] : []
+      return from * to >= 0 ? own : [...own, p.map((v, k) => v + ((q[k]! - v) * from) / (from - to)) as P3]
+    })
+  return cut(cut(slope, low, 1), high, -1)
 }
 
 /** An outline cut from left to right into pieces of about the same width. */
@@ -144,6 +187,7 @@ function slices(part: Part): P3[][] {
   const layers = Math.max(cuts([0, 0, 1], h), ['sphere', 'cone'].includes(part.shape) ? 4 : 1)
   /** How wide it is at this share of its height. */
   const wide = (k: number) => {
+    if (part.shape === 'sphere' && part.half) return Math.sqrt(Math.max(0, 1 - k ** 2))
     if (part.shape === 'sphere') return Math.sqrt(Math.max(0, 1 - (2 * k - 1) ** 2))
     if (part.shape === 'cone') return 1 - k
     return part.shape === 'box' || part.shape === 'cylinder' ? 1 + (top - 1) * k : 1

@@ -1,5 +1,6 @@
 /** The fields of everything in a house file and what may be in them, as a check with words and as a JSON Schema. */
 import { CATALOG } from './catalog.js'
+import { MOST_COPIES } from './expand.js'
 import { changesFault, lookFault, MOST_LAID } from './look.js'
 import { FUSES, LINE_STATES, LINE_TYPES, LONGEST_REMARK, type Rect, WIRES } from './schema.js'
 
@@ -186,12 +187,10 @@ const file = test({}, (v) =>
     : 'wrong',
 )
 const SETTINGS = ['number', 'string', 'boolean']
-const options = test(
-  { type: 'object', additionalProperties: { anyOf: SETTINGS.map((one) => ({ type: one })) } },
-  (v) =>
-    isRecord(v) && Object.values(v).every((one) => SETTINGS.includes(typeof one))
-      ? undefined
-      : 'numbers, texts, true or false by the names of its options, such as {"width": 0.9}',
+const options = test({ type: 'object', additionalProperties: { anyOf: SETTINGS.map((one) => ({ type: one })) } }, (v) =>
+  isRecord(v) && Object.values(v).every((one) => SETTINGS.includes(typeof one))
+    ? undefined
+    : 'numbers, texts, true or false by the names of its options, such as {"width": 0.9}',
 )
 /** Of a small object that has no shape of its own: all its fields, and which of them it needs. */
 const small = (fields: Record<string, Test>, required: string[], what: string): Test =>
@@ -215,6 +214,8 @@ const optional = (one: Test) => ({ optional: one })
 
 const JOINT =
   '{name: "left door", at: [x, y, z] on the hinge, axis: "x"|"y"|"z" (default z), turn: degrees up to 180} or {name, by: [x, y, z] in metres}'
+const REPEAT =
+  '{count, step: [x, y, z]}, {count, to: [x, y, z]}, {count, around: "x"|"y"|"z", center: [x, y, z], angle} or {count or every, path: [[x, y, z], ...], closed, bend}, or a list of up to 4 of them'
 const spot = numbers('x, y, z', -LONGEST_PART, LONGEST_PART)
 /** That a hinge has `at` and `turn`, and a slide only `by`, is told by `validate.ts`. */
 const joint = small(
@@ -222,6 +223,46 @@ const joint = small(
   ['name'],
   JOINT,
 )
+
+const line = listOf(spot, 2, 400, '2 to 400 points [x, y, z]')
+/** What goes together is told by `validate.ts`. */
+const repeats = small(
+  {
+    count: integer(1, MOST_COPIES),
+    step: spot,
+    to: spot,
+    around: either(oneOf('x', 'y', 'z'), numbers('x, y, z', -1000, 1000), '"x", "y", "z" or a way [x, y, z]'),
+    center: spot,
+    angle: number(-36_000, 36_000, ' (degrees)'),
+    upright: spot,
+    path: line,
+    every: number(0.001, LONGEST_PART),
+    closed: boolean,
+    sharp: boolean,
+    bend: number(0, LONGEST_PART),
+  },
+  [],
+  REPEAT,
+)
+const repeat = either(repeats, listOf(repeats, 1, 4, REPEAT), REPEAT)
+
+const PART_SHAPES = [
+  'box',
+  'cylinder',
+  'sphere',
+  'cone',
+  'cushion',
+  'turned',
+  'tube',
+  'outline',
+  'body',
+  'sheet',
+  'ring',
+  'wheel',
+  'roof',
+  'text',
+  'piece',
+] as const
 
 export const SHAPES = {
   house: {
@@ -384,7 +425,7 @@ export const SHAPES = {
   },
   part: {
     name: optional(text),
-    shape: oneOf('box', 'cylinder', 'sphere', 'cone', 'cushion', 'turned', 'tube', 'outline', 'body', 'text', 'piece'),
+    shape: oneOf(...PART_SHAPES),
     size: optional(numbers('x, y, z', 0.001, LONGEST_PART)),
     at: optional(numbers('x, y, z', -LONGEST_PART, LONGEST_PART)),
     rotate: optional(rotate),
@@ -393,6 +434,10 @@ export const SHAPES = {
     profile: optional(profile),
     path: optional(listOf(numbers('x, y, z', -LONGEST_PART, LONGEST_PART), 2, 400, '2 to 400 points [x, y, z]')),
     thick: optional(thick),
+    widths: optional(
+      listOf(number(0.001, LONGEST_PART), 2, 400, 'a list of widths in metres, one for every point of path'),
+    ),
+    bend: optional(number(0, LONGEST_PART)),
     closed: optional(boolean),
     sharp: optional(boolean),
     outline: optional(listOf(flatPoint, 3, 200, '3 to 200 corners [x, z] seen from the front')),
@@ -411,11 +456,23 @@ export const SHAPES = {
     ),
     square: optional(number(0, 1, '')),
     hollow: optional(number(0.001, 1)),
+    half: optional(boolean),
+    lines: optional(
+      listOf(listOf(spot, 2, 100, 'points'), 2, 40, 'at least 2 lines, each of at least 2 points [x, y, z]'),
+    ),
+    sag: optional(number(-LONGEST_PART, LONGEST_PART)),
+    folds: optional(number(0, 60, '')),
+    from: optional(number(-3600, 3600, ' (degrees)')),
+    to: optional(number(-3600, 3600, ' (degrees)')),
+    spokes: optional(integer(0, 60)),
+    form: optional(oneOf('gable', 'hip', 'tent', 'shed')),
+    ridge: optional(oneOf('x', 'y')),
     text: optional(text),
     font: optional(oneOf('plain', 'serif', 'hand')),
     piece: optional(type(Object.keys(CATALOG).filter((one) => one !== 'custom'))),
     accent: optional(surface),
     mirror: optional(oneOf('x', 'y', 'xy')),
+    repeat: optional(repeat),
     surface: optional(surface),
     glow: optional(boolean),
     joint: optional(joint),

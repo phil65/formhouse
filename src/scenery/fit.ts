@@ -1,6 +1,7 @@
 /** What of a house lies where on the plan: its walls, and all that is seen of it from outside. */
 import { buildingRect } from '../house/building.js'
 import { objectSize, partBoxes, partsSize } from '../house/catalog.js'
+import { expanded } from '../house/expand.js'
 import { footprint } from '../house/place.js'
 import { bounds } from '../house/plan.js'
 import { roofFootprint } from '../house/roof.js'
@@ -75,7 +76,7 @@ const tooFull = (house: House): string | undefined =>
   fuller(house, MOST_INSIDE)
 
 function fuller({ floors, roofs, objects, scene }: House, most: number): string | undefined {
-  const parts = objects.flatMap(({ parts }) => parts ?? [])
+  const parts = objects.flatMap(({ parts }) => parts ?? []).flatMap(expanded)
   const pieces =
     objects.filter(({ type }) => type !== 'custom').length +
     parts.reduce((n, { piece, mirror }) => n + (piece ? (mirror ? mirrors[mirror] : 1) : 0), 0)

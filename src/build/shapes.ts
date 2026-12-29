@@ -2,8 +2,10 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { partSize } from '../house/catalog.js'
-import { curved, distinct } from '../house/curve.js'
-import type { P2, Part } from '../house/schema.js'
+import { curved } from '../house/curve.js'
+import { normalAt, sheetOf, slopesOf, tubeOf } from '../house/expand.js'
+import { area } from '../house/plan.js'
+import type { P2, P3, Part } from '../house/schema.js'
 import { softBox } from './objects/kit.js'
 
 /** Plan axes x, y, z are three's x, -z, y. */
@@ -16,8 +18,8 @@ const MOST_MADE = 200
 /** One part, not yet moved or turned. Lettering and catalog pieces are no geometry; see objects.ts. */
 export function partGeometry(part: Part): THREE.BufferGeometry {
   const { shape, round = 0, top, profile } = part
-  if (shape === 'tube' || shape === 'outline' || shape === 'body') return newGeometry(part)
-  const key = JSON.stringify([shape, partSize(part), round, top, profile])
+  if (['tube', 'outline', 'body', 'sheet', 'roof'].includes(shape)) return newGeometry(part)
+  const key = JSON.stringify([shape, partSize(part), round, top, profile, part.half, part.hollow])
   let known = made.get(key)
   if (!known) {
     if (made.size === MOST_MADE) made.delete(made.keys().next().value!)
@@ -38,6 +40,10 @@ function newGeometry(part: Part): THREE.BufferGeometry {
       return board(part)
     case 'body':
       return body(part)
+    case 'sheet':
+      return sheet(part)
+    case 'roof':
+      return roof(part)
     case 'cylinder':
       geometry = new THREE.CylinderGeometry(0.5 * (top ?? 1), 0.5, 1, 28).translate(0, 0.5, 0)
       break
@@ -45,6 +51,7 @@ function newGeometry(part: Part): THREE.BufferGeometry {
       geometry = new THREE.ConeGeometry(0.5, 1, 28).translate(0, 0.5, 0)
       break
     case 'sphere':
+      if (part.half) return dome([w, d, h], part.hollow)
       geometry = new THREE.SphereGeometry(0.5, 24, 16).translate(0, 0.5, 0)
       break
     case 'cushion':
@@ -76,8 +83,14 @@ function newGeometry(part: Part): THREE.BufferGeometry {
   return geometry.scale(x, y, z)
 }
 
-/** Joins rings of points to a skin; `closed`: the last one to the first. */
-function skin(rings: THREE.Vector3[][], closed: boolean, caps: boolean, inwards = false): THREE.BufferGeometry {
+/** Joins rings of points to a skin; `closed`: the last one to the first; `section`: their shape, if it has niches. */
+function skin(
+  rings: THREE.Vector3[][],
+  closed: boolean,
+  caps: boolean,
+  inwards = false,
+  section?: P2[],
+): THREE.BufferGeometry {
   const around = rings[0]!.length
   const positions = rings.flatMap((ring) => ring.flatMap((p) => [p.x, p.y, p.z]))
   const index: number[] = []
@@ -96,6 +109,15 @@ function skin(rings: THREE.Vector3[][], closed: boolean, caps: boolean, inwards 
       [rings.at(-1)!, inwards ? 1 : 0],
     ] as const) {
       const first = positions.length / 3
+      if (section) {
+        for (const p of ring) positions.push(p.x, p.y, p.z)
+        const faces = THREE.ShapeUtils.triangulateShape(
+          section.map(([a, b]) => new THREE.Vector2(a, b)),
+          [],
+        )
+        for (const [a, b, c] of faces) index.push(first + a!, first + (turn ? c! : b!), first + (turn ? b! : c!))
+        continue
+      }
       const middle = ring.reduce((sum, p) => sum.add(p), new THREE.Vector3()).divideScalar(around)
       for (const p of [...ring, middle]) positions.push(p.x, p.y, p.z)
       for (let i = 0; i < around; i++) {
@@ -123,20 +145,41 @@ function bent(points: THREE.Vector3[], reach: number): THREE.Vector3[] {
   })
 }
 
-function tube({ path = [], thick = 0.02, closed = false, sharp = false, top = 1 }: Part): THREE.BufferGeometry {
-  const flat = Array.isArray(thick)
-  const [wide, high] = flat ? thick : [thick, thick]
-  const single = distinct(path)
-  const given = single.map(toThree)
+/** The cross-section of a strip, against the clock as the way comes towards one. */
+function sectionOf(profile: P2[] | undefined): P2[] {
+  if (!profile) return [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]] // prettier-ignore
+  const corners = profile.map(([a, b]): P2 => [a - 0.5, b - 0.5])
+  return area(corners) < 0 ? corners.toReversed() : corners
+}
+
+function tube(part: Part): THREE.BufferGeometry {
+  const { closed = false, sharp = false, top = 1, bend, widths, profile } = part
+  const flat = Array.isArray(part.thick) || profile !== undefined
+  const { line, size, shares } = tubeOf(part)
+  const [wide, high] = size
+  const given = line.map(toThree)
   if (given.length < 2) given.push(given[0]!.clone().add(new THREE.Vector3(0, 0.001, 0)))
   const straight = given.length === 2 || sharp
-  const points = straight ? bent(given, 1.5 * Math.max(wide, high)) : curved(single, closed, 160).map(toThree)
+  const points = straight && bend === undefined && !widths ? bent(given, 1.5 * Math.max(wide, high)) : given
   const count = points.length
   const tangents = points.map((_, i) => {
     const before = points[i - 1] ?? (closed ? points.at(-1)! : points[i]!)
     const after = points[i + 1] ?? (closed ? points[0]! : points[i]!)
     return after.clone().sub(before).normalize()
   })
+  /** Around a corner it is as wide as before and after: on the slant that is more. */
+  const cornerAt = (i: number) => {
+    const p = points[i]!
+    const before = points[i - 1] ?? (closed ? points.at(-1)! : undefined)
+    const after = points[i + 1] ?? (closed ? points[0]! : undefined)
+    if (!before || !after) return undefined
+    const [on, off] = [p.clone().sub(before).normalize(), after.clone().sub(p).normalize()]
+    const way = off.clone().sub(on)
+    const half = way.length() / 2
+    if (half < 1e-3) return undefined
+    return { way: way.normalize(), more: Math.min(2, 1 / Math.sqrt(Math.max(1e-6, 1 - half * half)) - 1) }
+  }
+  const section = sectionOf(profile)
   // Carried along the path, so that the skin doesn't twist; a strip stands upright as far as it can.
   const up = new THREE.Vector3(0, 1, 0)
   let side = Math.abs(tangents[0]!.y) > 0.95 ? new THREE.Vector3(1, 0, 0) : up.clone()
@@ -146,24 +189,22 @@ function tube({ path = [], thick = 0.02, closed = false, sharp = false, top = 1 
     const normal = side.clone().addScaledVector(t, -side.dot(t)).normalize()
     side = normal
     const across = normal.clone().cross(t)
-    const by = 1 + (top - 1) * (i / Math.max(1, count - 1))
+    const by = widths ? (shares[i] ?? 1) : 1 + (top - 1) * (i / Math.max(1, count - 1))
     const ring = flat
-      ? [
-          [-1, -1],
-          [1, -1],
-          [1, 1],
-          [-1, 1],
-        ].map(([a, b]) => [(a! * wide) / 2, (b! * high) / 2] as const)
+      ? section.map(([a, b]) => [a * wide, b * high] as const)
       : Array.from({ length: 12 }, (_, k) => {
           const angle = (k / 12) * Math.PI * 2
           return [(Math.cos(angle) * wide) / 2, (Math.sin(angle) * high) / 2] as const
         })
-    return ring.map(([a, b]) =>
-      p
+    const corner = straight || bend !== undefined ? cornerAt(i) : undefined
+    return ring.map(([a, b]) => {
+      const off = across
         .clone()
-        .addScaledVector(across, a * by)
-        .addScaledVector(normal, b * by),
-    )
+        .multiplyScalar(a * by)
+        .addScaledVector(normal, b * by)
+      if (corner) off.addScaledVector(corner.way, off.dot(corner.way) * corner.more)
+      return off.add(p)
+    })
   })
   if (!flat && !closed) {
     // Rounded ends, that don't reach further than the path.
@@ -177,13 +218,138 @@ function tube({ path = [], thick = 0.02, closed = false, sharp = false, top = 1 
       else rings.unshift(small)
     }
   }
-  const geometry = skin(rings, closed, true)
+  const geometry = skin(rings, closed, true, false, profile && section)
   if (!flat) return geometry
   // A strip has edges.
   const sharpened = geometry.toNonIndexed()
   geometry.dispose()
   sharpened.computeVertexNormals()
   return sharpened
+}
+
+/** Cloth: a front, a back and the edge between them. */
+function sheet(part: Part): THREE.BufferGeometry {
+  const { rows, thick } = sheetOf(part)
+  const [lines, across] = [rows.length, rows[0]!.length]
+  const sides = [0.5, -0.5].map((side) =>
+    rows.map((row, n) =>
+      row.map((p, i) => {
+        const out = normalAt(rows, n, i)
+        return toThree(p.map((v, k) => v + out[k]! * side * thick))
+      }),
+    ),
+  )
+  const corners: THREE.Vector3[] = []
+  const face = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3) =>
+    corners.push(a, b, c, a, c, d)
+  const smooth: THREE.BufferGeometry[] = sides.map((grid, back) => {
+    const index: number[] = []
+    for (let n = 0; n < lines - 1; n++)
+      for (let i = 0; i < across - 1; i++) {
+        const [a, b, c, d] = [n * across + i, (n + 1) * across + i, (n + 1) * across + i + 1, n * across + i + 1]
+        index.push(...(back ? [a, b, c, a, c, d] : [a, c, b, a, d, c]))
+      }
+    const geometry = new THREE.BufferGeometry().setFromPoints(grid.flat())
+    geometry.setIndex(index)
+    geometry.computeVertexNormals()
+    const loose = geometry.toNonIndexed()
+    geometry.dispose()
+    return loose
+  })
+  const [front, back] = sides as [THREE.Vector3[][], THREE.Vector3[][]]
+  const [last, end] = [lines - 1, across - 1]
+  for (let i = 0; i < end; i++) {
+    face(front[0]![i]!, back[0]![i]!, back[0]![i + 1]!, front[0]![i + 1]!)
+    face(front[last]![i + 1]!, back[last]![i + 1]!, back[last]![i]!, front[last]![i]!)
+  }
+  for (let n = 0; n < last; n++) {
+    face(front[n + 1]![0]!, back[n + 1]![0]!, back[n]![0]!, front[n]![0]!)
+    face(front[n]![end]!, back[n]![end]!, back[n + 1]![end]!, front[n + 1]![end]!)
+  }
+  return joined([...smooth, facets(corners)])
+}
+
+/** Triangles with an edge between all of them. */
+function facets(corners: THREE.Vector3[]): THREE.BufferGeometry {
+  const geometry = new THREE.BufferGeometry().setFromPoints(corners)
+  geometry.computeVertexNormals()
+  return geometry
+}
+/** As one, with nothing but places and directions. */
+function joined(all: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const geometry = new THREE.BufferGeometry()
+  for (const name of ['position', 'normal']) {
+    const values = all.flatMap((one) => [...one.getAttribute(name).array])
+    geometry.setAttribute(name, new THREE.Float32BufferAttribute(values, 3))
+  }
+  for (const one of all) one.dispose()
+  return geometry
+}
+
+function roof(part: Part): THREE.BufferGeometry {
+  const [, , high] = partSize(part)
+  const { thick } = part
+  const { slopes, edge } = slopesOf(part)
+  const deep = thick === undefined ? undefined : Math.min(high * 0.9, Array.isArray(thick) ? thick[0] : thick)
+  const rise = high - (deep ?? 0)
+  const top = ([x, y, h]: P3) => toThree([x, y, h * rise + (deep ?? 0)])
+  const under = ([x, y, h]: P3) => toThree([x, y, deep === undefined ? 0 : h * rise])
+  const corners: THREE.Vector3[] = []
+  const face = (points: THREE.Vector3[]) => {
+    for (let i = 2; i < points.length; i++) corners.push(points[0]!, points[i - 1]!, points[i]!)
+  }
+  for (const slope of slopes) face(slope.map(top))
+  if (deep === undefined) face(edge.map(under).toReversed())
+  else for (const slope of slopes) face(slope.map(under).toReversed())
+  for (const [i, from] of edge.entries()) {
+    const to = edge[(i + 1) % edge.length]!
+    // At the eaves a solid one has no height.
+    if (deep === undefined && !from[2] && !to[2]) continue
+    face([under(from), under(to), top(to), top(from)])
+  }
+  return facets(corners)
+}
+
+/** The upper half of a ball; `hollow`: only a shell, open below. */
+function dome([w, d, h]: P3, hollow = 0): THREE.BufferGeometry {
+  const half = (wide: number, deep: number, up: number) =>
+    new THREE.SphereGeometry(1, 28, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(wide / 2, up, deep / 2)
+  const flat = (geometry: THREE.BufferGeometry) => {
+    const loose = geometry.toNonIndexed()
+    geometry.dispose()
+    return loose
+  }
+  const thick = Math.min(hollow, w * 0.45, d * 0.45, h * 0.9)
+  const inner = thick ? ([w - 2 * thick, d - 2 * thick, h - thick] as const) : undefined
+  const ring = (share: number, wide: number, deep: number) =>
+    new THREE.Vector3((Math.cos(share) * wide) / 2, 0, (Math.sin(share) * deep) / 2)
+  const corners: THREE.Vector3[] = []
+  for (let i = 0; i < 28; i++) {
+    const [a, b] = [i, i + 1].map((n) => (n / 28) * Math.PI * 2) as P2
+    const [p, q] = [ring(a, w, d), ring(b, w, d)]
+    if (inner) {
+      const [r, s] = [ring(a, inner[0], inner[1]), ring(b, inner[0], inner[1])]
+      corners.push(p, q, s, p, s, r)
+    } else corners.push(p, q, new THREE.Vector3())
+  }
+  const shells = [flat(half(w, d, h))]
+  if (inner) {
+    // Seen from inside: the other way round.
+    const back = flat(half(...inner))
+    const normal = back.getAttribute('normal')
+    for (let i = 0; i < normal.count; i++) normal.setXYZ(i, -normal.getX(i), -normal.getY(i), -normal.getZ(i))
+    const place = back.getAttribute('position')
+    for (let i = 0; i < place.count; i += 3) {
+      const [x, y, z] = [place.getX(i), place.getY(i), place.getZ(i)]
+      place.setXYZ(i, place.getX(i + 1), place.getY(i + 1), place.getZ(i + 1))
+      place.setXYZ(i + 1, x, y, z)
+      const [nx, ny, nz] = [normal.getX(i), normal.getY(i), normal.getZ(i)]
+      normal.setXYZ(i, normal.getX(i + 1), normal.getY(i + 1), normal.getZ(i + 1))
+      normal.setXYZ(i + 1, nx, ny, nz)
+    }
+    shells.push(back)
+  }
+  return joined([...shells, facets(corners)])
 }
 
 function board({ outline = [], holes = [], thick = 0.02, round, smooth = false, flat = false }: Part) {

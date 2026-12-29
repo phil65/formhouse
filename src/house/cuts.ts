@@ -3,6 +3,7 @@ import { type Box, partBoxes, partSize, turnedPart } from './catalog.js'
 import { type Block, carve, type Faces, facesOf, type Prism, type Ring, SKIN, volumeOf } from './carve.js'
 import { curved } from './curve.js'
 import { area } from './plan.js'
+import { shifted } from './expand.js'
 import type { Cut, P2, P3, Part } from './schema.js'
 
 export interface CutFault {
@@ -98,13 +99,9 @@ export function cutFaces(part: Part, mx = 1, my = 1): Faces | undefined {
   return out
 }
 
-/** The part somewhere else, with its cuts. */
-export function movedTo(part: Part, at: P3): Part {
-  if (!part.cut) return { ...part, at }
-  const by = at.map((v, i) => v - (part.at?.[i] ?? 0))
-  const cut = part.cut.map((one) => ({ ...one, at: (one.at ?? [0, 0, 0]).map((v, i) => exact(v + by[i]!)) as P3 }))
-  return { ...part, at, cut }
-}
+/** The part somewhere else, with its cuts and its copies. */
+export const movedTo = (part: Part, at: P3): Part =>
+  part.cut || part.repeat ? shifted(part, at.map((v, i) => v - (part.at?.[i] ?? 0)) as P3) : { ...part, at }
 
 /** Finer than the numbers of a file: a cut that is flush with its part has to stay so. */
 export const exact = (n: number): number => Math.round(n * 1e7) / 1e7 + 0

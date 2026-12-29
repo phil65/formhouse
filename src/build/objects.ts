@@ -1,6 +1,7 @@
 /** Every type of the catalog as a 3D object, built from its size and surfaces. */
 import * as THREE from 'three'
 import { CATALOG, partSize, partsSize } from '../house/catalog.js'
+import { expanded } from '../house/expand.js'
 import { stretchedJoint } from '../house/joints.js'
 import type { HouseObject, Part, Scene } from '../house/schema.js'
 import { CHRISTMAS } from './objects/christmas.js'
@@ -50,6 +51,9 @@ function unknown(k: Kit): void {
   k.box(k.surface, [k.w, k.h, k.d], [0, 0, 0], { r: 0.02 })
 }
 
+/** The same from left and right, front and back: a mirrored one is only turned. */
+const TURNABLE = new Set<Part['shape']>(['box', 'cylinder', 'sphere', 'cone', 'cushion', 'turned', 'text', 'piece'])
+
 /** The shapes of `parts`; plan axes x, y, z are three's x, -z, y. A `size` stretches the whole. */
 function custom(k: Kit): void {
   const { parts, size } = k.object
@@ -57,11 +61,11 @@ function custom(k: Kit): void {
   const natural = partsSize(parts)
   const [sx, sy, sz] = (size ?? natural).map((n, i) => n / natural[i]!) as [number, number, number]
   const stretch = new THREE.Matrix4().makeScale(sx, sz, sy)
-  for (const part of parts) {
+  for (const part of parts.flatMap(expanded)) {
     k.hang(part.joint && stretchedJoint(part.joint, [sx, sy, sz]))
     const { shape, at = [0, 0, 0], rotate = 0, mirror = '', surface = '#cccccc', glow } = part
     const [rx, ry, rz] = (typeof rotate === 'number' ? [0, 0, rotate] : rotate).map(THREE.MathUtils.degToRad) as V3
-    const uneven = shape === 'tube' || shape === 'outline' || shape === 'body'
+    const uneven = !TURNABLE.has(shape)
     for (const mx of mirror.includes('x') ? [1, -1] : [1]) {
       for (const my of mirror.includes('y') ? [1, -1] : [1]) {
         const cut = part.cut?.length ? cutGeometry(part, mx, my) : undefined
@@ -79,7 +83,6 @@ function custom(k: Kit): void {
           k.add(glow ? shine(surface, k.power) : surface, geometry.applyMatrix4(stretch))
           continue
         }
-        // The others are the same from left and right, front and back: a mirrored one is only turned.
         const matrix = turn(mx, my).premultiply(stretch)
         if (shape === 'piece') k.extra(finished(part, k), matrix)
         else if (shape === 'text') write(k, part, matrix)

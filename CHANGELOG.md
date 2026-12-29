@@ -4,6 +4,17 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+What agents made of parts by hand up to now, as one part each. All are in `Part` of the house file, with their fields in the types.
+
+- **Copies**: `repeat` on any part, in a row (`{count: 8, step: [0.1, 0, 0]}`, or `to`: the place of the last one), around an axis (`{count: 12, around: "y", center: [0, 0, 0.4]}`, with `step` a winding stair, with `upright` the gondolas of a Ferris wheel) or
+  along a line (`{every: 1.5, path, closed, bend}`). A list makes rows of rows.
+- **`wheel`** with tyre, rim, hub and `spokes`, **`ring`** (a rod or a band, `from` and `to` for an arch), **`roof`** (gable, hip, tent, shed; `thick`: open below), a **half `sphere`**, also `hollow` (domes, hoods, bowls), and **`sheet`**: cloth over two or more
+  `lines`, with `sag` and `folds` (awnings, curtains, hammocks). Wheels and rings turn around the shortest side of their size, so none needs `rotate`.
+- **`tube`**: `bend` rounds its corners by a radius, `profile` gives it any cross-section (cornices, frames, the whole stand of a stadium with its steps), `widths` one width for every point (necks, legs of animals).
+- **`turn(names, {about, toward})`** in programs of the workshop and of `write_furniture`: what is built upright leans as a whole, so that its top points somewhere; or by degrees, with `rotate`.
+- **Dice that fall the same**: `Math.random()` in such a program gives the same numbers every time it runs. A piece with something random in it changed with every slider that was moved.
+- `expanded(part)` gives the plain parts a part stands for. The system prompt is 1600 characters longer.
+
 ## [0.26.0] - 2026-12-29
 
 - **Grass has blades**: who stands or walks in a garden, and the camera of a film, sees blades around them, in the color and light of the lawn below. They stand where the surface is `grass`, not on ways, not in the house, not in winter.
