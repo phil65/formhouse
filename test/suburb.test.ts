@@ -7,6 +7,7 @@ import {
   growHouse,
   growInsides,
   growScenery,
+  type PlotChange,
   type Scenery,
   type StyledHouse,
 } from '../src/scenery/index'
@@ -222,6 +223,30 @@ describe('what can not be', () => {
       const small = await growScenery({ ...place, options: { kind: 'detached', storeys: 3, area: 70 } })
       expect(small.problems).toHaveLength(1)
       expect(small.problems[0]!.message).toContain('area is 70:')
+    },
+    SLOW,
+  )
+
+  test(
+    'is told once for a whole way, whose wishes all of its homes hear',
+    async () => {
+      const place = { seed: 2, style: 'timber', village: { houses: 14, ways: ['Mill Lane'] }, trees: 0 }
+      const lane = async (change: PlotChange) => {
+        const { grown, problems, style } = await growScenery({ ...place, changes: { 'mill-lane': change } })
+        expect(style).toEqual([])
+        const houses = grown!.houses.filter(({ id }) => id.startsWith('mill-lane'))
+        expect(houses.length).toBeGreaterThan(1)
+        return { houses, problems }
+      }
+      const good = await lane({ from: 'suburb', options: { kind: 'detached' }, wishes: { bedrooms: 4, baths: 2 } })
+      expect(good.problems).toEqual([])
+      for (const { house } of good.houses) expect(unmet(house, { bedrooms: 4, baths: 2 }, true)).toEqual([])
+      const bad = await lane({ from: 'suburb', options: { kind: 'bungalow', area: 90 }, wishes: { bedrooms: 5 } })
+      expect(bad.problems.map(({ path, severity }) => [path, severity])).toEqual([
+        [['changes', 'mill-lane', 'options', 'area'], 'warning'],
+      ])
+      expect(bad.problems[0]!.message).toStartWith('changes "mill-lane", options: a bungalow with these rooms needs')
+      expect(bad.houses.every(({ plain }) => plain)).toBe(true)
     },
     SLOW,
   )
