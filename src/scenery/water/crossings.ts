@@ -3,7 +3,7 @@ import type { P2 } from '../../house/schema.js'
 import { cm, mm, reach, towards } from '../dice.js'
 import type { Deck, Way } from '../schema.js'
 import { WAY } from '../stand.js'
-import { along } from '../ways.js'
+import { along, lengthOf } from '../ways.js'
 import { bridge, jetty } from '../outside/ids.js'
 import { type Body, BEYOND } from './body.js'
 
@@ -29,8 +29,6 @@ const JETTY = 2.2
 const AHEAD = 0.82
 
 const angleOf = ([x, y]: P2) => cm(((Math.atan2(y, x) * 180) / Math.PI + 360) % 360)
-const lengthOf = (line: readonly P2[]) =>
-  line.slice(1).reduce((sum, [x, y], i) => sum + reach(x - line[i]![0], y - line[i]![1]), 0)
 
 /** The part of a line from one point on it to another, given as metres from its beginning. */
 function pieceOf(line: readonly P2[], from: number, to: number): P2[] {
@@ -53,7 +51,10 @@ function deckFrom(id: string, a: P2, b: P2, wide: number): Omit<Deck, 'way' | 'w
 }
 
 /** A way that leads into the sea ends before it, and a jetty goes on. */
-export function toShore(way: Way, sea: Body, to: P2): { way: Way; jetty?: Deck } {
+export function toShore(given: Way, sea: Body, to: P2): { way: Way; jetty?: Deck } {
+  // One that goes through the whole place goes to the sea, not out of it.
+  const isFromIt = given.through && sea.into(given.line[0]!) > -END
+  const way = isFromIt ? { ...given, line: given.line.toReversed() } : given
   const { line } = way
   const all = lengthOf(line)
   for (let metres = 0; metres < all; metres += LOOK) {

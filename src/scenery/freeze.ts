@@ -2,6 +2,7 @@
 import { entries } from '../house/find.js'
 import { isFurnished } from '../house/rooms.js'
 import { atOnce } from '../steps.js'
+import { lastOf, toldOf } from './districts.js'
 import { seedAt } from './household.js'
 import { isWithin } from './insides/changes.js'
 import { hasInside, withInside } from './insides/index.js'
@@ -19,7 +20,11 @@ export function freezeScenery(scenery: Scenery, grown: Grown, ids?: readonly str
   if (!kept.length) return scenery
   const made = kept.map(({ id, house, inPlot }) => {
     const change = scenery.changes?.[id]
-    const { changes = {}, garden, wishes } = typeof change === 'object' ? change : {}
+    const { changes = {} } = typeof change === 'object' ? change : {}
+    // A frozen house stands by itself: nothing of its way and its block counts for it any more.
+    const plot = grown.plots.find((one) => one.id === id)
+    const told = plot ? toldOf(scenery, plot) : []
+    const [wishes, garden] = [lastOf(told, 'wishes'), lastOf(told, 'garden')]
     const all = Object.entries(changes)
     // Those for an inside that isn't there yet stay, too.
     const known = new Set(entries(house).map((one) => one.id))

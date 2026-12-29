@@ -3,9 +3,9 @@ import type { P2 } from '../house/schema.js'
 import { aheadOf, corners, meet, onPlan } from './box.js'
 import { chance, cm, mm, reach, towards, within } from './dice.js'
 import { type Heights, nearestOn } from './ground.js'
-import type { Layout } from './layout.js'
+import type { Layout, Lie } from './layout.js'
 import type { Plot, Way } from './schema.js'
-import { firstPlace, PLACES, type Square, TAKEN } from './square.js'
+import { firstPlace, PLACES, type Round, TAKEN } from './square.js'
 import type { Edge, Room, StylePlot } from './style.js'
 import { along } from './ways.js'
 
@@ -27,7 +27,16 @@ const SEEN = 40
 const BEYOND = 5
 
 /** How far a plot counts as from the square: in this order they get their houses. */
-type Found = Plot & { far: number }
+export type Found = Plot & { far: number }
+
+/** In the order in which they get their houses. */
+export const inOrder = (all: Found[]): Plot[] => all.sort((a, b) => a.far - b.far).map(({ far: _, ...plot }) => plot)
+
+/** Whether the land lets a house stand there: neither the edge, nor a slope, nor water is in the way. */
+export const isOnLand = (plot: Plot, size: number, { hills, water }: Lie, deepest = DEEPEST): boolean =>
+  corners(plot).every(
+    ([x, y]) => Math.max(Math.abs(x), Math.abs(y)) < size / 2 - 3 && Math.abs(hills([x, y]) - plot.height) <= deepest,
+  ) && !water?.isNear(plot, BANK)
 
 const turned = (degrees: number) => cm(((degrees % 360) + 360) % 360)
 
@@ -40,7 +49,7 @@ function plotFrom(front: P2, into: number, [wide, deep]: P2): Pick<Plot, 'at' | 
 }
 
 /** All ten around the square, also where a way leaves it. */
-function aroundSquare(seed: number, { radius, wide }: Square, { deep }: Room): Found[] {
+function aroundSquare(seed: number, { radius, wide }: Round, { deep }: Room): Found[] {
   return Array.from({ length: PLACES }, (_, i) => {
     const id = `square-${i}`
     // None is turned: neighbours that lean towards each other would have no room for their roofs.
@@ -84,11 +93,11 @@ export function plotsOf({
   seed,
   size,
   room,
+  roomAt,
   square: around,
-  ways,
-  hills,
-  water,
-}: Omit<Layout, 'plots' | 'used' | 'next' | 'paving' | 'missing'>): Plot[] {
+  ...lie
+}: Lie & { seed: number; size: number; room: Room; roomAt: (way: string) => Room; square: Round }): Plot[] {
+  const { ways, hills } = lie
   const square = aroundSquare(seed, around, room)
   const taken = TAKEN.slice(0, ways.length)
   const clear = (plot: Plot, way: Way) => {
@@ -103,15 +112,11 @@ export function plotsOf({
   const all: Found[] = square.filter((_, i) => !taken.includes(i))
   for (const way of ways) {
     const fits = (plot: Plot, before?: Plot) =>
-      corners(plot).every(
-        ([x, y]) =>
-          Math.max(Math.abs(x), Math.abs(y)) < size / 2 - 3 && Math.abs(hills([x, y]) - plot.height) <= DEEPEST,
-      ) &&
+      isOnLand(plot, size, lie) &&
       clear(plot, way) &&
-      !water?.isNear(plot, BANK) &&
       !(before && meet(plot, before, GAP)) &&
       !square.some((other) => meet(plot, other, GAP))
-    const beside = besideWay(seed, way, room, fits, hills)
+    const beside = besideWay(seed, way, roomAt(way.id), fits, hills)
     all.push(
       ...beside.filter(
         (plot) =>
@@ -121,11 +126,11 @@ export function plotsOf({
       // One across the way in a narrow bend can't meet it: the way is between them.
     )
   }
-  return all.sort((a, b) => a.far - b.far).map(({ far: _, ...plot }) => plot)
+  return inOrder(all)
 }
 
 /** What a house may know of the plot it stands on. */
-export function factsOf(plot: Plot, { plots, ways, hills, water }: Layout): StylePlot {
+export function factsOf(plot: Plot, { plots, ways, hills, water, central }: Layout): StylePlot {
   const [w, d] = plot.half
   // Plots further away than this can't be within the range of `free`.
   const near = plots.filter(
@@ -189,5 +194,6 @@ export function factsOf(plot: Plot, { plots, ways, hills, water }: Layout): Styl
       back: slope([0, d + BEYOND]),
       left: slope([-w - BEYOND, 0]),
     },
+    central: central(plot.at),
   }
 }

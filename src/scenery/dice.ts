@@ -2,6 +2,7 @@
  * The dice of a place, and sizes that are the same in every engine: `Math.sin` and its like differ in the last digits, so
  * what comes from them is rounded before anything is decided by it.
  */
+import type { P2 } from '../house/schema.js'
 import { chance } from '../sandbox/dice.js'
 
 export { chance }
@@ -24,6 +25,15 @@ export const towards = (degrees: number): [number, number] => {
   const angle = (degrees * Math.PI) / 180
   return [Math.round(Math.cos(angle) * 1e6) / 1e6 + 0, Math.round(Math.sin(angle) * 1e6) / 1e6 + 0]
 }
+
+/** So far from a point in a direction. */
+export const point = (degrees: number, far: number, from: P2 = [0, 0]): P2 => {
+  const [c, s] = towards(degrees)
+  return [mm(from[0] + c * far), mm(from[1] + s * far)]
+}
+export const angleOf = ([x, y]: P2): number => cm((Math.atan2(y, x) * 180) / Math.PI)
+/** Turned so that its front looks this way, in degrees, east at 0. */
+export const facing = (degrees: number): number => cm((((degrees + 90) % 360) + 360) % 360)
 
 /** From 0 to 1, soft at both ends. */
 export const smooth = (t: number): number => {

@@ -29,7 +29,7 @@ const CROPS: Field['strips'] = [
 ]
 
 export function* fieldsOf(site: Site): Steps<Field[]> {
-  const { seed, size, ways, plots, square, water } = site.layout
+  const { seed, size, ways, plots, square, water, city } = site.layout
   const found: (Field & { id: string })[] = []
   for (let i = 0; i < TRIES && found.length < MOST; i++) {
     yield
@@ -47,7 +47,7 @@ export function* fieldsOf(site: Site): Steps<Field[]> {
     const around = corners(box)
     if (!around.every((p) => site.isInside(p, 3))) continue
     if (edgeOf(box).some((p) => site.offWays(p) < OFF.way)) continue
-    if (water?.isNear(box, OFF.water)) continue
+    if (water?.isNear(box, OFF.water) || city?.blocks.some((block) => meet(block, box, OFF.plot))) continue
     if (plots.some((plot) => meet(plot, box, OFF.plot)) || found.some((other) => meet(other, box, OFF.field))) continue
     const heights = [at, ...around].map((p) => site.height(p))
     if (Math.max(...heights) - Math.min(...heights) > STEEPEST) continue

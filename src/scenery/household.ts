@@ -6,7 +6,7 @@ import type { Look } from '../house/schema.js'
 import type { Text } from '../props/fill.js'
 import type { PlotChange, Scenery } from './schema.js'
 
-export const seedAt = (seed: number, id: string, change: PlotChange | undefined): string =>
+export const seedAt = (seed: number, id: string, change: Pick<PlotChange, 'seed'> | undefined): string =>
   `${change?.seed === undefined ? seed : `own ${change.seed}`}|${id}`
 
 /** The plot of a house by itself, which is told about without one. No way and no square has a plot of this name. */

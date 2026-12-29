@@ -7,6 +7,7 @@ import { nearestOn } from '../ground.js'
 import type { GroundKind } from '../kinds.js'
 import type { Field, Garden } from '../schema.js'
 import { LEVEL } from '../stand.js'
+import { lengthOf } from '../ways.js'
 import type { Around } from './around.js'
 import type { Site } from './site.js'
 import type { OutsideWords } from './words.js'
@@ -104,8 +105,6 @@ function open(line: P2[], isShut: (p: P2) => boolean): P2[][] {
     )
     .filter((points) => lengthOf(points) >= SHORTEST)
 }
-const lengthOf = (line: readonly P2[]) =>
-  line.slice(1).reduce((sum, [x, y], i) => sum + reach(x - line[i]![0], y - line[i]![1]), 0)
 
 function borderOf(
   around: Around,

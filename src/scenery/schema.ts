@@ -32,11 +32,21 @@ export interface Scenery {
    * Brook }`. Default what the look says, else the style; else a beach has a sea, and other grounds nothing.
    */
   water?: WaterSaid
-  village: {
+  /** Houses around a square and along winding ways. This or `city`. */
+  village?: {
     /** How many. */
     houses: number
     /** Their names, 1 to 5; default three without a name of their own. */
     ways?: string[]
+  }
+  /** Blocks between straight ways that cross. This or `village`. */
+  city?: {
+    /** From north to south, told from the west: their names, or how many, 2 to 6; default 4. */
+    avenues?: string[] | number
+    /** From west to east, told from the south: their names, or how many, 2 to 8; default 4. */
+    streets?: string[] | number
+    /** How many; default one on each plot, up to 100. */
+    houses?: number
   }
   /** How many; default 60, on another ground than a meadow what suits it. */
   trees?: number
@@ -45,8 +55,9 @@ export interface Scenery {
   /** What the style and all pieces in the houses hear, or the name of a file with that. */
   look?: string | Look
   /**
-   * Changes by hand, by the id of a plot: what is different there, or no house at all. Or by that of a thing outside, such
-   * as `fountain` or `mill-lane-lamp-2`: `none`, or its `from`, `options`, `seed`, `look` and `changes`.
+   * Changes by hand, by the id of a plot: what is different there, or no house at all. By that of a way or a block, such as
+   * `mill-lane` or `block-1-2`: `from`, `options`, `look`, `seed`, `garden` and `wishes` of all its houses, or `none`. Or by that of a
+   * thing outside, such as `fountain` or `mill-lane-lamp-2`: `none`, or its `from`, `options`, `seed`, `look` and `changes`.
    */
   changes?: Record<string, PlotChange | 'none'>
 }
@@ -111,10 +122,12 @@ export interface Box {
 
 /** The room for one house, level, also when none stands there. */
 export interface Plot extends Box {
-  /** `square-3`, or the way, its side seen from the square and a number: `mill-lane-l3`. */
+  /** `square-3`, or the way, its side seen from the square and a number: `mill-lane-l3`. In a city its block, the side and a number: `block-2-1-s3`. */
   id: string
   /** Of the way it is at; none at the square. */
   way?: string
+  /** Of the block it is in, in a city. */
+  block?: string
   /** How high the ground is there. */
   height: number
 }
@@ -136,11 +149,32 @@ export interface GrownHouse extends Box {
 export interface Way {
   id: string
   name: string
-  /** From the square outwards. */
+  /** From the square outwards, or in a city from edge to edge. */
   line: P2[]
   wide: number
+  /** It comes from beyond the edge, too. */
+  through?: true
   /** The id of the water at whose shore it ends. Without it, it goes on beyond the edge. */
   until?: string
+}
+
+/** What lies between the ways of a city, from kerb to kerb: always at rotation 0. Around its edge one walks. */
+export interface Block extends Box {
+  /** `block-2-1`: its column from the west and its row from the south. The strips beyond the last ways have none. */
+  id?: string
+  /** So far from its edge it is paved, higher than the ways: a strip may be all paved. */
+  walk: number
+  /** The square, or a park: a block with `none`. Else there are houses. */
+  is?: 'square' | 'park'
+}
+
+export interface City {
+  /** Their column from the west, their row from the south: `block-1-1` is the one in the south-west. */
+  blocks: Block[]
+  /** West, south, east and north: as far as people walk beside the ways. */
+  bounds: Rect
+  /** Where one walks across a way, from west to east at rotation 0. */
+  crossings: Box[]
 }
 
 /** A sea, a river or a lake. Its surface is level, and lies over the ground wherever that is lower. */
@@ -231,7 +265,7 @@ export interface Field extends Box {
 
 /** What is around a house. */
 export interface Garden {
-  /** That of its plot. */
+  /** That of its plot, or of a block that is a park. */
   id: string
   /** From the front door to the way or the square, or to a yard of the house itself. */
   path?: { line: P2[]; wide: number }
@@ -259,6 +293,8 @@ export interface Grown {
   /** Its paving. */
   square: P2[]
   ways: Way[]
+  /** Only there in a city. */
+  city?: City
   /** All there are, from the square outwards. */
   plots: Plot[]
   /** The plot that gets the next house: the first one after the last house that isn't to stay empty. */
@@ -269,5 +305,7 @@ export interface Grown {
   outside?: Outside
 }
 
+/** No place has more. */
+export const MOST_HOUSES = 100
 /** What applies where the file says nothing. */
 export const USUAL = { seed: 1, size: 340, hills: 0, ways: ['Way 1', 'Way 2', 'Way 3'] }

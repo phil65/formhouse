@@ -1,5 +1,5 @@
 /** Rectangles that stand at any angle on the plan. */
-import type { P2 } from '../house/schema.js'
+import type { P2, Rect } from '../house/schema.js'
 import { reach, towards } from './dice.js'
 import type { Box } from './schema.js'
 
@@ -66,3 +66,25 @@ export function aheadOf(box: Box, from: P2, [dx, dy]: P2): number | undefined {
   }
   return near <= far ? near : undefined
 }
+
+/** The middle of a place, where its houses are. */
+export interface Core {
+  /** How far a point is outside of it. */
+  off(p: P2): number
+  /** How far it goes in one of the four directions. */
+  out(to: P2): number
+  /** What comes past it may bend around it. */
+  isRound: boolean
+}
+
+export const roundCore = (radius: number): Core => ({
+  off: (p) => reach(...p) - radius,
+  out: () => radius,
+  isRound: true,
+})
+
+export const rectCore = ([west, south, east, north]: Rect): Core => ({
+  off: ([x, y]) => reach(Math.max(0, west - x, x - east), Math.max(0, south - y, y - north)),
+  out: ([x, y]) => (x ? (x > 0 ? east : -west) : y > 0 ? north : -south),
+  isRound: false,
+})

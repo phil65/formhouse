@@ -20,7 +20,12 @@ export const wayId = (name: string): string =>
       .replace(/[äöüæøå]/g, (letter) => UMLAUTS[letter]!),
   )
 
-export function waysOf(seed: number, size: number, names: readonly string[], { radius }: Square): Way[] {
+export function waysOf(
+  seed: number,
+  size: number,
+  names: readonly string[],
+  { radius }: Pick<Square, 'radius'>,
+): Way[] {
   return names.map((name, i) => {
     const turn = 10 * (chance(seed, 'way', i) - 0.5)
     const [c, s] = towards(firstPlace(seed) + TAKEN[i]! * (360 / PLACES) + turn)
@@ -35,6 +40,9 @@ export function waysOf(seed: number, size: number, names: readonly string[], { r
     }
   })
 }
+
+export const lengthOf = (line: readonly P2[]): number =>
+  line.slice(1).reduce((sum, [x, y], i) => sum + reach(x - line[i]![0], y - line[i]![1]), 0)
 
 /** So many metres along a line. */
 export function along(line: readonly P2[], metres: number): P2 | undefined {

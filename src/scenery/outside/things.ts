@@ -1,11 +1,10 @@
 /** What stands by itself: on the square, and along the ways as far as there are houses. */
 import type { P2 } from '../../house/schema.js'
 import { farFrom } from '../box.js'
-import { chance, cm, mm, pick, reach, towards, within } from '../dice.js'
+import { angleOf, chance, cm, facing, mm, pick, point, reach, within } from '../dice.js'
 import type { GroundKind } from '../kinds.js'
-import { firstPlace, PLACES, TAKEN } from '../square.js'
 import type { Tree, Way } from '../schema.js'
-import { along } from '../ways.js'
+import { along, lengthOf } from '../ways.js'
 import { signpost, squareLamp, wayLamp } from './ids.js'
 import type { Site } from './site.js'
 import type { Decided } from './words.js'
@@ -28,17 +27,7 @@ export interface Wanted {
   isFitted?: true
 }
 
-export const point = (degrees: number, far: number, from: P2 = [0, 0]): P2 => {
-  const [c, s] = towards(degrees)
-  return [mm(from[0] + c * far), mm(from[1] + s * far)]
-}
-export const angleOf = ([x, y]: P2) => cm((Math.atan2(y, x) * 180) / Math.PI)
-/** Turned so that its front looks this way, in degrees, east at 0. */
-export const facing = (degrees: number) => cm((((degrees + 90) % 360) + 360) % 360)
-
 const BENCHES = 3
-/** From the middle of the square to its stalls, beside each other in a ring. */
-const RING = 11.5
 /** Between two lamps along a way, and how far they may be from their place to find room. */
 const LAMPS = 24
 const NEARBY = [0, 1.5, -1.5, 3, -3, 4.5, -4.5, 6, -6]
@@ -51,7 +40,7 @@ const GOODS = ['fruit', 'bread', 'pots', 'flowers']
 
 /** What stands in the middle, benches at it and under the old tree, and stalls where no way comes in. */
 export function* onSquare(site: Site, words: Decided, ground: GroundKind): Generator<Wanted> {
-  const { seed, ways, square } = site.layout
+  const { seed, square } = site.layout
   const old = site.trees.find(({ at }) => reach(...at) < 6)
   // Beside the old tree, on the other side of the middle.
   const middle: P2 = old ? point(angleOf(old.at) + 180, 5.2) : [0, 0]
@@ -88,14 +77,12 @@ export function* onSquare(site: Site, words: Decided, ground: GroundKind): Gener
       }
     }
   }
-  const taken = TAKEN.slice(0, ways.length)
-  const free = Array.from({ length: PLACES }, (_, i) => i).filter((i) => !taken.includes(i))
-  const first = Math.floor(chance(seed, 'outside', 'stalls') * free.length)
+  const { stalls } = square
+  const first = Math.floor(chance(seed, 'outside', 'stalls') * stalls.length)
   let n = 0
-  for (let i = 0; i < free.length && n < words.stalls; i++) {
+  for (let i = 0; i < stalls.length && n < words.stalls; i++) {
     // Neighbours stand side by side.
-    const angle = firstPlace(seed) + free[(first + i) % free.length]! * (360 / PLACES)
-    const at = point(angle, Math.min(RING, square.radius - 5))
+    const { at, rotation } = stalls[(first + i) % stalls.length]!
     if (!site.isFree(at, 1.5)) continue
     site.take(at, 1.6)
     n++
@@ -106,7 +93,7 @@ export function* onSquare(site: Site, words: Decided, ground: GroundKind): Gener
       id,
       from: 'stall',
       at,
-      rotation: facing(angle + 180),
+      rotation,
       seed: `${seed} ${id}`,
       options: { accent, goods, ...(ground === 'snow' && { snow: true }) },
     }
@@ -126,13 +113,8 @@ const longFor = (name: string) => Math.min(1.8, Math.max(0.9, Math.round(4 + nam
 
 export function* signposts(site: Site): Generator<Wanted> {
   for (const way of site.layout.ways)
-    for (const [metres, side] of [
-      [2.5, 1],
-      [2.5, -1],
-      [4.5, 1],
-      [4.5, -1],
-    ] as const) {
-      const spot = beside(way, metres, side, way.wide / 2 + 0.7)
+    for (const [metres, side, off] of site.layout.signs(way)) {
+      const spot = beside(way, metres, side, off)
       if (!spot || !site.isFree(spot.at, 0.25)) continue
       const long = longFor(way.name)
       // Its post stands there, and the arm goes out along the way.
@@ -171,6 +153,13 @@ function lastHouse(site: Site, way: Way): number {
   }
 }
 
+/** Where the houses along a way begin: at the square, or where it comes in from the edge. */
+function firstHouse(site: Site, way: Way): number {
+  if (!way.through) return 0
+  const all = lengthOf(way.line)
+  return Math.max(0, all - lastHouse(site, { ...way, line: way.line.toReversed() }) - TREES)
+}
+
 /** Every place for a lamp has its number, also where there is no room for one. */
 export function* lamps(site: Site): Generator<Wanted> {
   const { seed, ways, square } = site.layout
@@ -178,16 +167,13 @@ export function* lamps(site: Site): Generator<Wanted> {
     site.take(at, 0.2)
     return { id, from: 'streetlamp', at, rotation, seed: `${seed}` }
   }
-  for (let i = 0; i < PLACES / 2; i++) {
-    const angle = firstPlace(seed) + (2 * i + 0.5) * (360 / PLACES)
-    const at = point(angle, square.radius - 0.9)
-    if (site.isFree(at, 0.2)) yield lamp(squareLamp(i + 1), at, facing(angle + 180))
-  }
+  for (const [i, { at, rotation }] of square.lamps.entries())
+    if (site.isFree(at, 0.2)) yield lamp(squareLamp(i + 1), at, rotation)
   for (const way of ways) {
-    const end = lastHouse(site, way)
+    const [begin, end] = [firstHouse(site, way), lastHouse(site, way)]
     const first = chance(seed, 'outside', 'lamps', way.id) < 0.5 ? 1 : -1
     for (let n = 1; ; n++) {
-      const metres = 12 + (n - 1) * LAMPS
+      const metres = begin + 12 + (n - 1) * LAMPS
       if (metres > end) break
       const side = n % 2 ? first : -first
       const spots = [side, -side].flatMap((one) => NEARBY.map((by) => [one, metres + by] as const))
@@ -203,14 +189,15 @@ export function* lamps(site: Site): Generator<Wanted> {
 
 /** Trees of one kind on both sides of some ways, in pairs, where neither houses nor other trees are near. */
 export function avenueOf(site: Site, { avenue, isAsked }: Decided): Tree[] {
-  const { seed, ways, plots } = site.layout
+  const { seed, ways, plots, lined } = site.layout
   if (avenue === 'none') return []
-  const chosen = isAsked ? ways : [pick(ways, seed, 'outside', 'avenue', 'way')]
+  const chosen = isAsked ? ways : ways.filter(({ id }) => lined.includes(id))
   const found: Tree[] = []
-  for (const way of chosen)
+  for (const way of chosen) {
+    const [begin, end] = [firstHouse(site, way), way.through ? lastHouse(site, way) : Infinity]
     for (let i = 0; ; i++) {
-      const metres = 10 + i * TREES
-      if (!along(way.line, metres)) break
+      const metres = begin + 10 + i * TREES
+      if (metres > end || !along(way.line, metres)) break
       for (const side of [1, -1]) {
         const spot = beside(way, metres, side, way.wide / 2 + 0.55)
         if (!spot) continue
@@ -230,6 +217,7 @@ export function avenueOf(site: Site, { avenue, isAsked }: Decided): Tree[] {
           })
       }
     }
+  }
   for (const { at, size } of found) site.take(at, 0.45 * size)
   return found
 }

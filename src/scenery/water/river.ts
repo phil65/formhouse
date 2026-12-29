@@ -1,5 +1,6 @@
 /** A river: from one edge of the place to the other, past the square, or into the sea. */
 import type { P2 } from '../../house/schema.js'
+import type { Core } from '../box.js'
 import { bumps, mm, reach, smooth, within } from '../dice.js'
 import { nearestOn, STEP } from '../ground.js'
 import { BEYOND, type Body, fromTowards, LEVEL, seenTowards } from './body.js'
@@ -30,22 +31,24 @@ export interface Course {
   n: number
 }
 
-/** Nothing where it would come too near to the houses around the square, which `ring` goes around. */
+/** Nothing where it would come too near to `core`: the houses around the square, or all of a city. */
 export function riverAt(
   { to, hand, n }: Course,
   name: string | undefined,
-  { seed, size, ring }: { seed: number; size: number; ring: number },
+  { seed, size, core }: { seed: number; size: number; core: Core },
   sea?: Body,
 ): Body | undefined {
   const half = size / 2
-  const near = ring + OFF
+  const near = core.out(fromTowards([0, hand], to)) + OFF
   const room = half - EDGE - near
   if (room < 1) return undefined
   const who = [seed, 'river', to[0], to[1], hand, n]
   const bends = Math.min(9, room / 2)
   const [bend, breadth] = [bumps(52, ...who, 'bend'), bumps(40, ...who, 'wide')]
   // Beside the square it is as near as it may be, and at the edge somewhere else.
-  const ends = [-1, 1].map((end) => within([Math.max(0, near - 45), near + room], ...who, 'end', end)) as P2
+  const ends = [-1, 1].map((end) =>
+    within([core.isRound ? Math.max(0, near - 45) : near, near + room], ...who, 'end', end),
+  ) as P2
   const usual = within([6, 9], seed, 'river', 'wide')
   /** Its middle, so many metres ahead of the square. At the edge it goes straight on, as the ground does beyond it. */
   const aside = (ahead: number) => {
@@ -66,7 +69,7 @@ export function riverAt(
     const more = mouth === undefined ? 0 : WIDER * smooth((ahead - mouth + MOUTH) / MOUTH)
     return mm(usual * (0.85 + 0.3 * breadth(Math.max(-half, Math.min(half, ahead)), 0)) * (1 + more))
   }
-  if (middle.some((p) => reach(...p) < near)) return undefined
+  if (middle.some((p) => core.off(fromTowards(p, to)) < OFF)) return undefined
   const first = middle[1]![0]
   const step = size / count
   const into = (p: P2): number => {

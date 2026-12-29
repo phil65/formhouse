@@ -1,5 +1,6 @@
 /** A sea on one side: a wavy shore, before it a beach that goes down gently. */
 import type { P2 } from '../../house/schema.js'
+import type { Core } from '../box.js'
 import { bumps, mm } from '../dice.js'
 import { HORIZON, STEP } from '../ground.js'
 import { type Body, fromTowards, LEVEL, seenTowards, TOWARDS } from './body.js'
@@ -19,12 +20,11 @@ const cut = (into: number): number => {
   return into <= 0 ? LEVEL * share * share : LEVEL - Math.min(DEEPEST, 0.085 * into + 0.0012 * into * into)
 }
 
-/** Nothing where the place is too small. `ring`: from the middle of the square around all houses there. */
-export function seaAt(
-  side: Side,
-  { seed, size, ring }: { seed: number; size: number; ring: number },
-): Body | undefined {
+/** Nothing where the place is too small. `core`: what it leaves alone. */
+export function seaAt(side: Side, { seed, size, core }: { seed: number; size: number; core: Core }): Body | undefined {
   const half = size / 2
+  const to = TOWARDS[side]
+  const ring = core.out(to)
   const room = half - OPEN - ring - BEACH
   if (room < 2) return undefined
   const wavy = Math.min(10, room / 2)
@@ -35,7 +35,6 @@ export function seaAt(
     const at = Math.min(half, Math.max(-half, left))
     return mm(middle + wavy * (1.5 * (large(at, 0) - 0.5) + 0.5 * (small(at, 0) - 0.5)))
   }
-  const to = TOWARDS[side]
   const count = Math.round(size / STEP)
   const along = Array.from({ length: count + 1 }, (_, i) => mm(half - (i / count) * size))
   // To the horizon on all sides: beside the place it goes on along the edge of the land.

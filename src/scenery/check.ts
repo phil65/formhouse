@@ -9,6 +9,8 @@ import { got, joined } from '../sandbox/words.js'
 import { FACHWERK } from './fachwerk/index.js'
 import {
   CHANGE,
+  CITY,
+  DISTRICT,
   GROUND,
   LARGEST_SIZE,
   LONGEST_NAME,
@@ -22,14 +24,16 @@ import {
   WISHES,
 } from './fields.js'
 import { wallless } from './fit.js'
-import { type Layout, layoutOf } from './layout.js'
+import { namesOf } from './city/names.js'
+import { isBlockId, OF_MANY, toldOf } from './districts.js'
+import { type Layout, layoutOf, type RoomOf } from './layout.js'
 import { type PlotChange, type Scenery, USUAL } from './schema.js'
 import { ROOM, type Room } from './style.js'
 import { SHIPPED } from './styles/index.js'
 import type { GroundKind } from './kinds.js'
 import { landOf } from './said.js'
 import { WATERS, type WaterSaid, type Wished } from './water/words.js'
-import { isThingId } from './outside/ids.js'
+import { isThingId, isWayChange } from './outside/ids.js'
 import type { OutsideSaid } from './outside/words.js'
 import { MOST_WAYS, wayId } from './ways.js'
 
@@ -80,27 +84,72 @@ export function fieldFaults(where: string, item: Fields, { fields, needed }: Sha
   return [...unknown, ...wrong]
 }
 
-function wayFaults(ways: string[]): Fault[] {
-  const ids = ways.map(wayId)
-  return ways.flatMap((name, i): Fault[] => {
+/** `lists`: those in the file, one or two, by the field they are in. */
+function wayFaults(where: string, ...lists: string[][]): Fault[] {
+  const all = lists.flatMap((ways) => ways.map((name, key) => ({ name, key, item: ways })))
+  const ids = all.map(({ name }) => wayId(name))
+  return all.flatMap(({ name, key, item }, i): Fault[] => {
     const id = ids[i]!
-    const fault = (message: string) => [{ message: `village: ${message}`, item: ways, key: i }]
+    const fault = (message: string) => [{ message: `${where}: ${message}`, item, key }]
     if (!id) return fault(`the way "${name}" gets no id: give it a name with letters`)
     if (/^square(-\d+)?$/.test(id))
       return fault(`the way "${name}" gets the id "${id}", which is the square's: another name`)
+    if (where === 'city' && /^block-\d+-\d+/.test(id))
+      return fault(`the way "${name}" gets the id "${id}", which is that of a block: another name`)
     const first = ids.indexOf(id)
     if (first === i) return []
-    return fault(`the ways "${ways[first]}" and "${name}" get the same id "${id}": give one of them another name`)
+    return fault(`the ways "${all[first]!.name}" and "${name}" get the same id "${id}": give one of them another name`)
   })
+}
+
+/** The names of all ways, as far as the file is right. */
+function waysIn({ village, city }: Fields): string[] {
+  if (isRecord(village)) return VILLAGE.fields.ways!.must(village.ways) ? USUAL.ways : (village.ways as string[])
+  if (
+    !isRecord(city) ||
+    Object.entries(CITY.fields).some(([key, { must }]) => city[key] !== undefined && must(city[key]))
+  )
+    return []
+  const { avenues, streets } = namesOf(city)
+  return [...avenues, ...streets]
+}
+
+/** One of them there has to be. */
+function kindFaults(value: Fields): Fault[] {
+  const { village, city } = value
+  if (village === undefined && city === undefined) {
+    const message =
+      'village or city is needed, one of them: village: { houses: 40 }, or city: { avenues: 4, streets: 4 }'
+    return [{ message, item: value, key: 'village' }]
+  }
+  if (village === undefined || city === undefined) return []
+  const message = 'a place is a village or a city, and this has both: leave one of them out'
+  return [{ message, item: value, key: 'city' }]
+}
+
+/** What is wrong with the ways of a city that are each right by themselves. */
+function cityFaults(city: Fields): Fault[] {
+  if (Object.entries(CITY.fields).some(([key, { must }]) => city[key] !== undefined && must(city[key]))) return []
+  const { avenues, streets } = namesOf(city)
+  if (avenues.length === 2 && streets.length === 2) {
+    const message = 'city: between 2 avenues and 2 streets there is only the square: one more of them'
+    return [{ message, item: city, key: 'avenues' }]
+  }
+  // Those that only have a number are called by it.
+  const own = (key: 'avenues' | 'streets', names: string[]) =>
+    Array.isArray(city[key]) ? (city[key] as string[]) : names
+  return wayFaults('city', own('avenues', avenues), own('streets', streets))
 }
 
 /** What a finished house makes itself. */
 const OF_STYLE = ['seed', 'options', 'from', 'look'] as const
 
 function changeFaults(changes: Fields, item: Fields): Fault[] {
+  const ways = waysIn(item).map(wayId)
+  const isMany = (id: string) => (item.city !== undefined && isBlockId(id)) || isWayChange(id, ways)
   const all = Object.entries(changes)
   if (all.length > MOST_CHANGES) {
-    const message = `changes can say something about ${MOST_CHANGES} plots at most, no place has more; got ${all.length}`
+    const message = `changes can say something about ${MOST_CHANGES} plots at most; got ${all.length}`
     return [{ message, item, key: 'changes' }]
   }
   return all.flatMap(([id, change]): Fault[] => {
@@ -108,7 +157,18 @@ function changeFaults(changes: Fields, item: Fields): Fault[] {
     const where = `changes "${id}"`
     const fault = (what: string, of: unknown = changes, key = id) => [{ message: `${where}: ${what}`, item: of, key }]
     if (!isRecord(change)) return fault(`must be none, or what is different such as { seed: 2 }, got ${got(change)}`)
-    const wrong = fieldFaults(where, change, CHANGE)
+    const alone = isMany(id)
+      ? Object.keys(change).filter((key) => Object.hasOwn(CHANGE.fields, key) && !Object.hasOwn(DISTRICT.fields, key))
+      : []
+    if (alone.length)
+      return alone.flatMap((key) =>
+        fault(
+          `${key} is for one house: write it at a plot; for all of them there are ${OF_MANY.join(', ')}`,
+          change,
+          key,
+        ),
+      )
+    const wrong = fieldFaults(where, change, isMany(id) ? DISTRICT : CHANGE)
     const { house, inPlot, options, wishes } = change
     if (isRecord(options)) wrong.push(...settingFaults(options, change, `${where}, `))
     if (isRecord(wishes)) wrong.push(...fieldFaults(`${where}, wishes`, wishes, WISHES))
@@ -142,30 +202,34 @@ export const styleIn = (names: readonly string[]): Test =>
 
 /** Everything that can be said without knowing the style. */
 function shapeFaults(value: unknown, styles: readonly string[]): Fault[] {
-  if (!isRecord(value)) return [{ message: 'a scenery has fields: style, village, and more', item: value }]
-  const { ground, village, changes, options, outside, water } = value
+  if (!isRecord(value)) return [{ message: 'a scenery has fields: style, village or city, and more', item: value }]
+  const { ground, village, city, changes, options, outside, water } = value
   const style = { ...SCENERY.fields.style!, must: styleIn(styles) }
   return [
     ...fieldFaults('', value, { ...SCENERY, fields: { ...SCENERY.fields, style } }),
+    ...kindFaults(value),
     ...(isRecord(options) ? settingFaults(options, value) : []),
     ...(isRecord(ground) ? fieldFaults('ground', ground, GROUND) : []),
     ...(isRecord(water) ? fieldFaults('water', water, WATER) : []),
     ...(isRecord(outside) ? fieldFaults('outside', outside, OUTSIDE) : []),
     ...(isRecord(village) ? fieldFaults('village', village, VILLAGE) : []),
     ...(isRecord(village) && village.ways !== undefined && !VILLAGE.fields.ways!.must(village.ways)
-      ? wayFaults(village.ways as string[])
+      ? wayFaults('village', village.ways as string[])
       : []),
+    ...(isRecord(city) ? [...fieldFaults('city', city, CITY), ...cityFaults(city)] : []),
     ...(isRecord(changes) ? changeFaults(changes, value) : []),
   ]
 }
 
 /** More houses than there is room for. */
-function roomFaults(scenery: Scenery, { used, size, ways, water }: Layout): Fault[] {
-  const { village, ground } = scenery
-  if (used.length >= village.houses) return []
+function roomFaults(scenery: Scenery, { used, wanted, size, ways, water, short }: Layout): Fault[] {
+  const { village, city, ground } = scenery
+  if (city && short) return cityRoomFaults(scenery, short, size)
+  if (used.length >= wanted) return []
   const instead = joined([
     'fewer houses',
-    ...(ways.length < MOST_WAYS ? ['another way'] : []),
+    ...(village && ways.length < MOST_WAYS ? ['another way'] : []),
+    ...(city ? ['another avenue or street'] : []),
     ...(size < LARGEST_SIZE ? [`a larger ground.size than ${size}`] : []),
     // A beach has a sea without a word about it.
     ...(water ? ['water: none'] : []),
@@ -173,20 +237,48 @@ function roomFaults(scenery: Scenery, { used, size, ways, water }: Layout): Faul
     ...(Object.values(scenery.changes ?? {}).includes('none') ? ['fewer plots with none'] : []),
   ])
   const only = `${ways.length === 1 ? 'one way has' : `${ways.length} ways have`} room for ${used.length}`
-  return [{ message: `village: houses is ${village.houses}, but ${only}: ${instead}`, item: village, key: 'houses' }]
+  const message = `${city ? 'city' : 'village'}: houses is ${wanted}, but ${only}: ${instead}`
+  return [{ message, item: city ?? village!, key: 'houses' }]
+}
+
+/** More plots than a place can have houses, without a word about how many there are to be: some blocks stay empty. */
+function emptyFaults({ city }: Scenery, { plots, used, next }: Layout): Fault[] {
+  if (!city || city.houses !== undefined || !next) return []
+  const message = `city: it has ${plots.length} plots, and a place ${used.length} houses at most: those furthest out stay empty; fewer avenues or streets, or houses: ${used.length} if that is right`
+  return [{ message, item: city, key: 'houses' }]
+}
+
+/** More blocks than the ground has room for. */
+function cityRoomFaults({ city = {}, style, ...scenery }: Scenery, short: number, size: number): Fault[] {
+  const { avenues, streets } = namesOf(city)
+  const what = `${avenues.length} avenues and ${streets.length} streets with houses of "${style}" between them need a ground.size of ${short}`
+  const instead =
+    short <= LARGEST_SIZE
+      ? `a larger one than ${size}, or fewer of them`
+      : `fewer of them, for it can be ${LARGEST_SIZE} at most`
+  const { ground } = scenery
+  return [
+    {
+      message: `city: ${what}: ${instead}`,
+      item: city,
+      key: ground && avenues.length < streets.length ? 'streets' : 'avenues',
+    },
+  ]
 }
 
 /** What the file wants to have, and there is no place for. */
-function waterFaults(scenery: Scenery, { missing = [], size, ways }: Layout): Fault[] {
+function waterFaults(scenery: Scenery, { missing = [], size, ways, short }: Layout): Fault[] {
+  if (short) return []
   return missing.map((kind) => {
     const instead = joined([
       ...(size < LARGEST_SIZE ? [`a larger ground.size than ${size}`] : []),
-      ...(ways.length > 1 && kind !== 'sea' ? ['fewer ways'] : []),
+      ...(scenery.city ? ['fewer avenues or streets'] : ways.length > 1 && kind !== 'sea' ? ['fewer ways'] : []),
       ...(kind === 'sea' ? [] : ['another seed']),
       `leave ${kind} out`,
     ])
     const where = { sea: 'beyond the houses around the square', river: 'between the houses, the ways and the edge' }
-    const message = `water: there is no room for a ${kind} ${kind === 'lake' ? 'between the ways' : where[kind]}: ${instead}`
+    const place = scenery.city ? 'beside the city' : kind === 'lake' ? 'between the ways' : where[kind]
+    const message = `water: there is no room for a ${kind} ${place}: ${instead}`
     return typeof scenery.water === 'object'
       ? { message, item: scenery.water, key: kind }
       : { message, item: scenery, key: 'water' }
@@ -194,11 +286,23 @@ function waterFaults(scenery: Scenery, { missing = [], size, ways }: Layout): Fa
 }
 
 /** Changes to plots without a house: another seed may have moved them, so they are no errors. */
-function idleFaults({ changes = {}, village }: Scenery, { plots, used, ways }: Layout): Fault[] {
+function idleFaults({ changes = {} }: Scenery, { plots, used, ways, wanted, city }: Layout): Fault[] {
   const ids = plots.map((plot) => plot.id)
+  const wayIds = ways.map(({ id }) => id)
+  const blocks = (city?.blocks ?? []).flatMap(({ id }) => id ?? [])
   let compared = 0
   return Object.keys(changes).flatMap((id): Fault[] => {
     const fault = (message: string) => [{ message: `changes "${id}": ${message}`, item: changes, key: id }]
+    const isBlock = blocks.includes(id)
+    if (isBlock || (!ids.includes(id) && isWayChange(id, wayIds))) {
+      if (city?.blocks.some((one) => one.id === id && one.is === 'square'))
+        return fault('this block is the square, where no houses are: it stays as it is')
+      const isThere = used.some(({ way, block }) => way === id || block === id)
+      return isThere || changes[id] === 'none'
+        ? []
+        : fault(`no house stands ${isBlock ? 'in this block' : 'at this way'}`)
+    }
+    if (city && isBlockId(id)) return fault(`there is no such block; there are ${blocks[0]} to ${blocks.at(-1)}`)
     if (!ids.includes(id)) {
       // Which of these there are is only known once the houses stand.
       if (isThingId(id, ways)) return []
@@ -206,33 +310,43 @@ function idleFaults({ changes = {}, village }: Scenery, { plots, used, ways }: L
       return fault(`there is no such plot in this place${like.length ? `; there is ${joined(like)}` : ''}`)
     }
     if (changes[id] === 'none' || used.some((plot) => plot.id === id)) return []
-    return fault(`no house gets there, the ${village.houses} houses end before it`)
+    return fault(`no house gets there, the ${wanted} houses end before it`)
   })
 }
 
 /** What a change sets that its style doesn't take: the rest of it counts. */
-export function settingsOf(id: string, change: PlotChange, style: string, options: Options): Fault[] {
+export function settingsOf(id: string, change: PlotChange, style: string, options: Options | undefined): Fault[] {
+  if (!options) return []
   const { options: set = {} } = change
   return optionFaults(options, set).map(({ key, message }) => {
     return { message: `changes "${id}": options: the style "${style}" ${message}`, item: set, key }
   })
 }
 
-export const noStyle = (id: string, change: PlotChange, why: string, main: string): Fault => ({
-  message: `changes "${id}": ${why}; it stays a house of "${main}"`,
+export const noStyle = (id: string, change: PlotChange, why: string, main: string, isMany = false): Fault => ({
+  message: `changes "${id}": ${why}; ${isMany ? 'its houses stay of' : 'it stays a house of'} "${main}"`,
   item: change,
   key: 'from',
 })
 
 /** The same as far as it can be said without reading a style. */
-function plotFaults({ style, changes = {} }: Scenery, { used }: Layout, styles: readonly string[]): Fault[] {
-  return used.flatMap(({ id }) => {
-    const change = changes[id]
-    if (!change || change === 'none') return []
-    const { from = style } = change
-    if (!styles.includes(from)) return [noStyle(id, change, `there is no style "${from}"`, style)]
-    const terms = termsOf(from)
-    return terms ? settingsOf(id, change, from, terms.options) : []
+function plotFaults(scenery: Scenery, { used }: Layout, styles: readonly string[]): Fault[] {
+  // What is wrong with a way or a block is told once.
+  const known = new Set<string>()
+  return used.flatMap((plot) => {
+    let from = scenery.style
+    return toldOf(scenery, plot).flatMap(({ id, change }) => {
+      const wanted = change.from ?? from
+      const isKnown = styles.includes(wanted)
+      const faults = !isKnown
+        ? [noStyle(id, change, `there is no style "${wanted}"`, from, id !== plot.id)]
+        : settingsOf(id, change, wanted, termsOf(wanted)?.options)
+      if (isKnown) from = wanted
+      const key = `${id} ${from}`
+      if (known.has(key)) return []
+      known.add(key)
+      return faults
+    })
   })
 }
 
@@ -254,6 +368,16 @@ export const termsOf = (style: string): Terms | undefined =>
       ? { ...SHIPPED[style]!, room: { ...ROOM, ...SHIPPED[style]!.room } }
       : undefined
 
+/** The styles that ways and blocks name: the plots there are as large as these want them. */
+export const manyFrom = ({ changes = {}, village, city }: Scenery): string[] => {
+  const ways = waysIn({ village, city }).map(wayId)
+  return Object.entries(changes).flatMap(([id, change]) =>
+    typeof change === 'object' && change.from !== undefined && (isBlockId(id) || isWayChange(id, ways))
+      ? [change.from]
+      : [],
+  )
+}
+
 /** A copy of a scenery whose fields are all right, or what is wrong with them. */
 export function shapeOf(given: unknown, styles: readonly string[]): { problems: Problem[]; scenery?: Scenery } {
   const value = unshared(given)
@@ -266,16 +390,20 @@ export function placeOf(
   scenery: Scenery,
   { room, options }: Terms,
   water: Wished | undefined,
-  styles?: readonly string[],
+  { styles, roomOf = (style) => termsOf(style)?.room }: { styles?: readonly string[]; roomOf?: RoomOf } = {},
 ): { problems: Problem[]; layout?: Layout } {
-  const layout = layoutOf(scenery, room, water)
+  const layout = layoutOf(scenery, room, water, roomOf)
   const { style, options: set = {} } = scenery
   const wrong = optionFaults(options, set).map(({ key, message }): Fault => {
     return { message: `options: the style "${style}" ${message}`, item: set, key }
   })
   const faults = [...wrong, ...(water?.isAsked ? waterFaults(scenery, layout) : []), ...roomFaults(scenery, layout)]
   if (faults.length) return { problems: problemsIn(scenery, faults, 'error') }
-  const idle = [...idleFaults(scenery, layout), ...(styles ? plotFaults(scenery, layout, styles) : [])]
+  const idle = [
+    ...emptyFaults(scenery, layout),
+    ...idleFaults(scenery, layout),
+    ...(styles ? plotFaults(scenery, layout, styles) : []),
+  ]
   return { problems: problemsIn(scenery, idle, 'warning'), layout }
 }
 
@@ -289,10 +417,11 @@ export function checkScenery(value: unknown, { styles = [] }: { styles?: readonl
   const { problems, scenery } = shapeOf(value, known)
   if (!scenery) return problems
   const terms = termsOf(scenery.style)
-  if (!terms) return []
+  // How much room the houses of a style of the host need, only it knows.
+  if (!terms || manyFrom(scenery).some((style) => known.includes(style) && !termsOf(style))) return []
   const { look, water } = scenery
   // What a look in a file says about water nobody knows here: without any, nothing is called wrong that may be right.
   const isKnown = typeof look !== 'string' || water !== undefined
   const looks = typeof look === 'object' ? [look] : []
-  return placeOf(scenery, terms, isKnown ? landOf(scenery, terms, looks).water : undefined, known).problems
+  return placeOf(scenery, terms, isKnown ? landOf(scenery, terms, looks).water : undefined, { styles: known }).problems
 }

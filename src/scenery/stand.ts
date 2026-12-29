@@ -3,7 +3,8 @@ import { pointInPolygon } from '../house/plan.js'
 import type { P2 } from '../house/schema.js'
 import { heightAt, nearestOn } from './ground.js'
 import { seenFrom } from './box.js'
-import type { Deck, Grown, Way } from './schema.js'
+import { smooth } from './dice.js'
+import type { City, Deck, Grown, Way } from './schema.js'
 
 /** Metres above the ground: a way, and the square over the ways that begin in it. */
 export const WAY = 0.06
@@ -12,13 +13,38 @@ export const SQUARE = 0.1
 export const LEVEL = 0.48
 export const EDGE = { share: 0.57, up: -0.35 }
 
+/** In a city the ways lie so much lower: people walk beside them as high as their front doors, with a kerb before them. */
+const KERB = 0.14
+/** Beyond the last houses a way comes up over so many metres. */
+export const RAMP = 9
+
 /** The line of a way as it is drawn: beyond the edge of the ground it goes straight on, as far as the haze, if it goes there. */
-export function drawnLine({ line, until }: Way): P2[] {
-  if (until) return line
-  const [before, last] = [line.at(-2)!, line.at(-1)!]
-  const on = 40
-  return [...line, [last[0] + (last[0] - before[0]) * on, last[1] + (last[1] - before[1]) * on]]
+export function drawnLine({ line, until, through }: Way): P2[] {
+  const beyond = (before: P2, last: P2): P2 => {
+    const on = 40
+    return [last[0] + (last[0] - before[0]) * on, last[1] + (last[1] - before[1]) * on]
+  }
+  return [
+    ...(through ? [beyond(line[1]!, line[0]!)] : []),
+    ...line,
+    ...(until ? [] : [beyond(line.at(-2)!, line.at(-1)!)]),
+  ]
 }
+
+/** How far a point is beyond the pavements of a city; less than 0 within. */
+export const outOf = ({ bounds: [west, south, east, north] }: City, [x, y]: P2): number =>
+  Math.max(west - x, x - east, south - y, y - north)
+
+/** How much higher than the ground a way is there. */
+export const wayUp = ({ city }: Pick<Grown, 'city'>, p: P2): number =>
+  city ? WAY - KERB * (1 - smooth((outOf(city, p) + RAMP) / RAMP)) : WAY
+
+/** Whether a point is on the pavement beside the ways of a city. */
+export const isWalk = ({ blocks }: City, [x, y]: P2): boolean =>
+  blocks.some(({ at, half, walk }) => {
+    const least = Math.min(half[0] - Math.abs(x - at[0]), half[1] - Math.abs(y - at[1]))
+    return least >= 0 && least <= walk
+  })
 
 /** How high a bridge or a jetty is at a point of the plan, or nothing beside it. */
 export function deckAt(deck: Deck, p: P2): number | undefined {
@@ -37,10 +63,10 @@ export function depthAt(grown: Pick<Grown, 'ground' | 'seed' | 'ways' | 'water'>
 }
 
 /**
- * How high one stands at a point of the plan: on the square, on a bridge or a jetty, on ice, on a way, or else on the ground,
+ * How high one stands at a point of the plan: on the square, on a bridge or a jetty, on ice, on a way or beside it, or else on the ground,
  * which in water is its bed. Houses, their steps and terraces and all that stands around are not in it.
  */
-export function standAt(grown: Pick<Grown, 'ground' | 'seed' | 'square' | 'ways' | 'water'>, p: P2): number {
+export function standAt(grown: Pick<Grown, 'ground' | 'seed' | 'square' | 'ways' | 'water' | 'city'>, p: P2): number {
   const { waters = [], bridges = [], jetties = [] } = grown.water ?? {}
   for (const deck of [...bridges, ...jetties]) {
     const height = deckAt(deck, p)
@@ -49,10 +75,10 @@ export function standAt(grown: Pick<Grown, 'ground' | 'seed' | 'square' | 'ways'
   const ground = heightAt(grown, p)
   // The square is level, and so is the ground below it.
   if (pointInPolygon(p, grown.square)) return Math.max(ground, SQUARE)
-  const over = grown.ways.map((way) => {
-    const share = nearestOn(drawnLine(way), p).far / way.wide
-    return share <= LEVEL ? WAY : WAY + ((EDGE.up - WAY) * (share - LEVEL)) / (EDGE.share - LEVEL)
-  })
+  if (grown.city && isWalk(grown.city, p)) return ground + WAY
+  const share = Math.min(...grown.ways.map((way) => nearestOn(drawnLine(way), p).far / way.wide))
+  const up = wayUp(grown, p)
+  const over = share <= LEVEL ? up : Math.max(0, up + ((EDGE.up - up) * (share - LEVEL)) / (EDGE.share - LEVEL))
   const ice = waters.find(({ frozen, level, outline }) => frozen && ground < level && pointInPolygon(p, outline))
-  return ice ? ice.level : ground + Math.max(0, ...over)
+  return ice ? ice.level : ground + over
 }

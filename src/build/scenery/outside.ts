@@ -44,7 +44,7 @@ export function thingsOf(
 }
 
 /** What follows the ground, with what it needs to know of it. */
-interface Site {
+export interface Site {
   b: Builder
   lib: Materials
   grown: Grown
@@ -53,7 +53,7 @@ interface Site {
 }
 
 /** The triangles of the ground under a convex outline, so far above it: nothing of the ground comes through. */
-function drape({ b, grown, high }: Site, outline: P2[], up: number, material: THREE.Material): void {
+export function drape({ b, grown, high }: Site, outline: P2[], up: number, material: THREE.Material): void {
   const { size, count } = grown.ground
   const cell = size / count
   const [west, south, east, north] = bounds(outline).map((n) => (n + size / 2) / cell) as [
@@ -85,7 +85,7 @@ function drape({ b, grown, high }: Site, outline: P2[], up: number, material: TH
 }
 
 /** From one point to the next in pieces no longer than `most`, with the length up to there. */
-function* stretches(line: readonly P2[], most: number): Generator<{ a: P2; b: P2; run: number }> {
+export function* stretches(line: readonly P2[], most: number): Generator<{ a: P2; b: P2; run: number }> {
   let run = 0
   for (const [i, end] of line.entries()) {
     const start = line[i - 1]
@@ -110,7 +110,7 @@ function ahead(a: P2, b: P2): { to: P2; left: P2; angle: number } {
 const off = ([x, y]: P2, [dx, dy]: P2, by: number): P2 => [x + dx * by, y + dy * by]
 
 /** A slab on the ground: its top, and its edges down into the ground. */
-function slab(site: Site, outline: P2[], up: number, surface: Surface): void {
+export function slab(site: Site, outline: P2[], up: number, surface: Surface): void {
   const { b, lib, high } = site
   const material = lib.get(surface)
   drape(site, outline, up, material)
@@ -299,21 +299,36 @@ function land(site: Site, field: Field): void {
   }
 }
 
+/** A path in a soft bend, through a park. */
+function winding(site: Site, line: P2[], wide: number): void {
+  const edge = line.map((p, i): [P2, P2] => {
+    const { left } = ahead(line[Math.max(0, i - 1)]!, line[Math.min(line.length - 1, i + 1)]!)
+    return [off(p, left, wide / 2), off(p, left, -wide / 2)]
+  })
+  const { path } = groundSurfaces(site.grown.ground)
+  for (const [i, [left, right]] of edge.entries()) {
+    const last = edge[i - 1]
+    if (last) slab(site, [last[1], right, left, last[0]], 0.05, path)
+  }
+}
+
 /** Wood of a gate where the border itself has none. */
 const GATE = '#efe9dc'
 function garden(site: Site, { path, border, gate: own, bed }: Garden): void {
   if (path) {
     const { line, wide } = path
-    for (const [i, b] of line.entries()) {
-      const a = line[i - 1]
-      if (!a) continue
-      const { to, left } = ahead(a, b)
-      // At a corner the second piece begins where the first one is as wide.
-      const start = i > 1 ? off(a, to, -wide / 2) : a
-      const end = i < line.length - 1 ? off(b, to, -wide / 2) : b
-      if (Math.hypot(end[0] - start[0], end[1] - start[1]) < 0.05) continue
-      slab(site, [off(start, left, -wide / 2), off(end, left, -wide / 2), off(end, left, wide / 2), off(start, left, wide / 2)], 0.05, groundSurfaces(site.grown.ground).path) // prettier-ignore
-    }
+    if (line.length > 3) winding(site, line, wide)
+    else
+      for (const [i, b] of line.entries()) {
+        const a = line[i - 1]
+        if (!a) continue
+        const { to, left } = ahead(a, b)
+        // At a corner the second piece begins where the first one is as wide.
+        const start = i > 1 ? off(a, to, -wide / 2) : a
+        const end = i < line.length - 1 ? off(b, to, -wide / 2) : b
+        if (Math.hypot(end[0] - start[0], end[1] - start[1]) < 0.05) continue
+        slab(site, [off(start, left, -wide / 2), off(end, left, -wide / 2), off(end, left, wide / 2), off(start, left, wide / 2)], 0.05, groundSurfaces(site.grown.ground).path) // prettier-ignore
+      }
   }
   for (const line of border?.lines ?? []) {
     if (border!.kind === 'hedge') hedge(site, line, border!.color)

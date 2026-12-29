@@ -3,7 +3,9 @@ import { changesFault, lookFault } from '../house/look.js'
 import { integer, isRecord, type JsonSchema, number, test, type Test } from '../house/shapes.js'
 import { MOST_OPTIONS } from '../sandbox/options.js'
 import { joined } from '../sandbox/words.js'
-import { USUAL, type Wishes } from './schema.js'
+import { AVENUES, STREETS } from './city/names.js'
+import { OF_MANY } from './districts.js'
+import { MOST_HOUSES, USUAL, type Wishes } from './schema.js'
 import { GROUND_KINDS, isTint, kindFault } from './kinds.js'
 import { GARDEN, outsideFault, WORDS } from './outside/words.js'
 import { SHIPPED } from './styles/index.js'
@@ -39,6 +41,8 @@ function named(v: unknown): string | undefined {
 const seed = test({ type: 'integer', minimum: 0 }, (v) =>
   Number.isSafeInteger(v) && (v as number) >= 0 ? undefined : 'a whole number like 7; another one is another place',
 )
+const isName = (name: unknown): name is string =>
+  typeof name === 'string' && name.trim() !== '' && name.length <= LONGEST_NAME
 const names = test(
   {
     type: 'array',
@@ -51,10 +55,33 @@ const names = test(
     v.length >= 1 &&
     v.length <= MOST_WAYS &&
     // Also what a gap in the list is.
-    Array.from(v).every((name) => typeof name === 'string' && name.trim() && name.length <= LONGEST_NAME)
+    Array.from(v).every(isName)
       ? undefined
       : `a list of 1 to ${MOST_WAYS} names with up to ${LONGEST_NAME} letters, like [Mill Lane, Church Way]`,
 )
+/** The ways of a city: their names, or how many. */
+const lined = ({ least, most }: { least: number; most: number }, like: string) =>
+  test(
+    {
+      anyOf: [
+        { type: 'integer', minimum: least, maximum: most },
+        {
+          type: 'array',
+          items: { type: 'string', pattern: '\\S', maxLength: LONGEST_NAME },
+          minItems: least,
+          maxItems: most,
+        },
+      ],
+    },
+    (v) => {
+      const isRight = Array.isArray(v)
+        ? v.length >= least && v.length <= most && Array.from(v).every(isName)
+        : Number.isInteger(v) && (v as number) >= least && (v as number) <= most
+      return isRight
+        ? undefined
+        : `how many, ${least} to ${most}, or a list of as many names with up to ${LONGEST_NAME} letters, like [${like}]`
+    },
+  )
 const boolean = test({ const: true }, (v) => (v === true ? undefined : 'true, or left out'))
 const look = test({ anyOf: [{ type: 'string' }, { type: 'object' }] }, lookFault)
 const settings = {
@@ -101,10 +128,30 @@ export const GROUND: Shape = {
 export const WATER: Shape = { fields: WATER_WORDS, needed: [] }
 export const VILLAGE: Shape = {
   fields: {
-    houses: { must: integer(0, 100), text: 'How many houses; the size and the ways say how many there is room for.' },
+    houses: {
+      must: integer(0, MOST_HOUSES),
+      text: 'How many houses; the size and the ways say how many there is room for.',
+    },
     ways: { must: names, text: `The names of the ways that lead out from the square; left out: ${USUAL.ways.length}.` },
   },
   needed: ['houses'],
+}
+export const CITY: Shape = {
+  fields: {
+    avenues: {
+      must: lined(AVENUES, 'Park Avenue, 5th Avenue'),
+      text: `The wider ways from south to north, told from the west: how many, or their names; left out: ${AVENUES.usual}.`,
+    },
+    streets: {
+      must: lined(STREETS, 'Pearl Street, 2nd Street'),
+      text: `The ways from west to east, told from the south: how many, or their names; left out: ${STREETS.usual}.`,
+    },
+    houses: {
+      must: integer(0, MOST_HOUSES),
+      text: `How many houses; left out, one on each plot, up to ${MOST_HOUSES}.`,
+    },
+  },
+  needed: [],
 }
 const amount = (most: number) => integer(0, most)
 /** What a wish can name besides `bedrooms` and `baths`, which are counted. */
@@ -161,6 +208,11 @@ export const CHANGE: Shape = {
     house: { must: record({ type: 'object' }), text: 'A finished house, in the place of one of the style.' },
     inPlot: { must: boolean, text: 'Its own coordinates are those of the plot.' },
   },
+  needed: [],
+}
+/** What it says about all houses along a way or in a block. */
+export const DISTRICT: Shape = {
+  fields: Object.fromEntries(OF_MANY.map((key) => [key, CHANGE.fields[key]!])),
   needed: [],
 }
 export const PLOT: Shape = {
@@ -238,7 +290,11 @@ export const SCENERY: Shape = {
       ),
       text: 'All the water there is, one by its name or some with a side or a name; left out, a beach has a sea and other grounds nothing.',
     },
-    village: { must: record(schemaOf(VILLAGE)), text: 'The houses and the ways between them.' },
+    village: { must: record(schemaOf(VILLAGE)), text: 'The houses and the winding ways between them; this or city.' },
+    city: {
+      must: record(schemaOf(CITY)),
+      text: 'Blocks of houses between straight ways that cross, in the place of a village; the block in the middle is the square.',
+    },
     trees: {
       must: integer(0, 400),
       text: 'How many trees and shrubs, where nothing else is; left out, as many as suit the ground: 60 on a meadow.',
@@ -258,10 +314,10 @@ export const SCENERY: Shape = {
         additionalProperties: { anyOf: [{ const: 'none' }, schemaOf(CHANGE)] },
         maxProperties: MOST_CHANGES,
       }),
-      text: 'By the id of a plot, such as mill-lane-l3: what is different about the house there, or none. Or by that of a thing outside, such as fountain or mill-lane-lamp-2: none, or its from, options, seed, look, changes.',
+      text: 'By the id of a plot, such as mill-lane-l3: what is different about the house there, or none. Or by that of a thing outside, such as fountain or mill-lane-lamp-2: none, or its from, options, seed, look, changes. Or by that of a way or a block, such as mill-lane or block-1-2: from, options, look, seed, garden and wishes of all its houses, or none.',
     },
   },
-  needed: ['style', 'village'],
+  needed: ['style'],
 }
 
 const frozen = <T>(value: T): T => {
@@ -273,8 +329,9 @@ const frozen = <T>(value: T): T => {
 export const SCENERY_SCHEMA: Readonly<JsonSchema> = frozen({
   $schema: 'https://json-schema.org/draft/2020-12/schema',
   title: 'Scenery',
-  description: 'A whole village from a small file.',
+  description: 'A whole village or city from a small file.',
   ...schemaOf(SCENERY),
+  oneOf: [{ required: ['village'] }, { required: ['city'] }],
 })
 
 /** A house that names a style (`StyledHouse`) as a JSON Schema, in the same way. `houseSchema` has that of one written out. */

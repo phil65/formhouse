@@ -106,6 +106,7 @@ function factsOf({ plot = {} }: StyledHouse, room: StyleRoom): StylePlot {
     edges: { front: 'street', right: 'open', back: 'open', left: 'open' },
     free: { left: 20, right: 20, back: 20 },
     slope: { front: 0, right: 0, back: 0, left: 0 },
+    central: 1,
   }
 }
 

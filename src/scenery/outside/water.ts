@@ -1,11 +1,11 @@
 /** What there is at the water: bridges and jetties, which the layout has already, and boats. */
 import type { P2 } from '../../house/schema.js'
 import { onPlan } from '../box.js'
-import { chance, cm, mm, pick, reach, within } from '../dice.js'
+import { angleOf, chance, cm, facing, mm, pick, point, reach, within } from '../dice.js'
 import { nearestOn } from '../ground.js'
 import type { Deck, Grown, Water } from '../schema.js'
 import type { Site } from './site.js'
-import { angleOf, facing, point, type Wanted } from './things.js'
+import type { Wanted } from './things.js'
 
 /** From where one walks on a bridge or a jetty to the foot of its posts: they stand in the bed below. */
 const POSTS = { bridge: 2.7, jetty: 2.6 }
@@ -18,11 +18,11 @@ const EDGES = ['#4f6f7c', '#b8443a', '#3f7a6b', '#d19a35']
 const BOAT = 2.2
 
 /** The pieces that stand for them, as long and as wide as they are. */
-export const overWater = ({ seed, ground }: Grown, decks: readonly Deck[], from: 'bridge' | 'jetty'): Wanted[] =>
+export const overWater = ({ seed, ground, city }: Grown, decks: readonly Deck[], from: 'bridge' | 'jetty'): Wanted[] =>
   decks.map(({ id, at, rotation, half, height, rise }) => {
     const high = POSTS[from]
     // Sand has no stones for one.
-    const stuffs = ground.kind === 'beach' ? ['wood'] : ['wood', 'stone', 'stone']
+    const stuffs = city ? ['stone'] : ground.kind === 'beach' ? ['wood'] : ['wood', 'stone', 'stone']
     const size = { long: cm(2 * half[0]), wide: cm(2 * half[1]), high }
     // All bridges of a place are alike.
     const stuff = pick(stuffs, seed, 'outside', 'bridge')

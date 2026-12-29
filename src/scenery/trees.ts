@@ -20,14 +20,25 @@ const TRIES = 60
  * comes at the end. There may be fewer than asked for where there is no room. The ground says what they are.
  */
 export function treesOf(
-  { seed, size, square: { radius }, ways, plots, used, water }: Layout,
+  { seed, size, square, ways, plots, used, water, groves, isPaved }: Layout,
   ground: GroundKind,
-  count = KINDS[ground].trees.count,
+  said?: number,
 ): Tree[] {
+  // Parks have trees of their own on top of what suits the ground.
+  const count = said ?? KINDS[ground].trees.count + groves.length
   const kinds = KINDS[ground].trees
   const trees: Tree[] = []
   if (!count) return trees
   trees.push({ at: [2.5, 1.5], kind: kinds.old, size: 1.2, rotation: cm(360 * chance(seed, 'linden')) })
+  const isFree = (at: P2, room: number) =>
+    !(water && water.off(at) < 0) &&
+    !used.some((plot) => farFrom(plot, at) < CLEAR * room) &&
+    !trees.some((tree) => reach(tree.at[0] - at[0], tree.at[1] - at[1]) < 2.6 * (roomOf(tree) + room))
+  for (const [i, at] of groves.entries()) {
+    const large = within([0.8, 1.2], seed, 'grove', i, 'size')
+    if (trees.length < count && isFree(at, large))
+      trees.push({ at, kind: kinds.garden, size: large, rotation: cm(360 * chance(seed, 'grove', i, 'turn')) })
+  }
   const thick = bumps(34, seed, 'woods')
   const firs = bumps(60, seed, 'firs')
   for (let i = 0; trees.length < count && i < count * TRIES; i++) {
@@ -47,10 +58,9 @@ export function treesOf(
     const large = within([0.7, 1.35], seed, 'tree', i, 'size')
     const isShrub = kinds.shrubs > 0 && chance(seed, 'tree', i, 'shrub') < kinds.shrubs
     const room = isShrub ? large * LOW : large
-    if (far < radius + 4 || ways.some(({ line, wide }) => nearestOn(line, at).far < wide / 2 + 2.2)) continue
-    if (water && water.off(at) < 0) continue
-    if (used.some((plot) => farFrom(plot, at) < CLEAR * room)) continue
-    if (trees.some((tree) => reach(tree.at[0] - at[0], tree.at[1] - at[1]) < 2.6 * (roomOf(tree) + room))) continue
+    if (square.off(at) < 4 || isPaved(at) || ways.some(({ line, wide }) => nearestOn(line, at).far < wide / 2 + 2.2))
+      continue
+    if (!isFree(at, room)) continue
     const tall = garden ? kinds.garden : far > 60 && firs(...at) > 0.55 ? kinds.far : kinds.wood
     const kind = isShrub ? 'shrub' : tall
     trees.push({ at, kind, size: large, rotation: cm(360 * chance(seed, 'tree', i, 'turn')) })

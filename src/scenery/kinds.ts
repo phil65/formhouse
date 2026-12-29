@@ -42,10 +42,14 @@ interface Kind {
   /** Of a sea, a river or a lake, and what lies under it and at its edge. */
   water: Surface
   bed: Surface
+  /** In a city: its ways, the pavements beside them, and the lines on the ways, the one in the middle and all others. */
+  city: { way: Surface; walk: Surface; middle: Surface; lines: Surface }
   /** It has a sea without a word about it. */
   sea?: true
   trees: Woods
 }
+
+const ASPHALT: Kind['city'] = { way: 'concrete:#63676b', walk: 'concrete:#c2beb5', middle: '#d8ab3c', lines: '#e8e6de' }
 
 export const KINDS: Record<GroundKind, Kind> = {
   meadow: {
@@ -57,6 +61,7 @@ export const KINDS: Record<GroundKind, Kind> = {
     rim: 0,
     water: 'water:#4b7f8c',
     bed: 'sand:#a8946f',
+    city: ASPHALT,
     trees: { count: 60, old: 'linden', wood: 'round', far: 'fir', garden: 'round', shrubs: 0, single: 0.02 },
   },
   beach: {
@@ -69,6 +74,7 @@ export const KINDS: Record<GroundKind, Kind> = {
     rim: 9,
     water: 'water:#3a93a6',
     bed: 'sand:#cdb387',
+    city: { ...ASPHALT, way: 'concrete:#77756f', walk: 'concrete:#d3c9b4' },
     sea: true,
     trees: { count: 90, old: 'pine', wood: 'pine', far: 'pine', garden: 'palm', shrubs: 0.5, single: 0.12 },
   },
@@ -82,6 +88,7 @@ export const KINDS: Record<GroundKind, Kind> = {
     rim: 11,
     water: 'water:#466c78',
     bed: 'sand:#8f7a5c',
+    city: ASPHALT,
     trees: { count: 260, old: 'linden', wood: 'pine', far: 'fir', garden: 'round', shrubs: 0.88, single: 0.5 },
   },
   desert: {
@@ -94,6 +101,7 @@ export const KINDS: Record<GroundKind, Kind> = {
     rim: 20,
     water: 'water:#4a9893',
     bed: 'sand:#b48b5e',
+    city: { way: 'concrete:#8b7c6a', walk: 'concrete:#d2b793', middle: '#cf9f3f', lines: '#dccdb2' },
     trees: { count: 24, old: 'palm', wood: 'palm', far: 'shrub', garden: 'palm', shrubs: 0.6, single: 0.1 },
   },
   snow: {
@@ -106,6 +114,8 @@ export const KINDS: Record<GroundKind, Kind> = {
     rim: 16,
     water: 'water:#55798c',
     bed: 'snow:#a9b7c0',
+    // What is cleared; the lines are only seen here and there.
+    city: { way: 'concrete:#8d9499', walk: 'snow:#dfe3e6', middle: '#b3ab93', lines: '#aeb5b9' },
     trees: { count: 60, old: 'linden', wood: 'bare', far: 'snowfir', garden: 'bare', shrubs: 0, single: 0.03 },
   },
 }
@@ -135,14 +145,24 @@ const darker = (color: string, by: number) =>
     )
     .join('')}`
 
-/** What the ground, the patches on it, the ways, the square and the paths are made of. A color of one's own is on all that is of the same material. */
-export function groundSurfaces({ kind = 'meadow', color }: Pick<Ground, 'kind' | 'color'>): {
+/**
+ * What the ground, the patches on it, the ways, the square and the paths are made of. A color of one's own is on all that is of the same material.
+ * `city`: that of the place, if it has one: then the ways are of asphalt, with pavements and lines.
+ */
+export function groundSurfaces(
+  { kind = 'meadow', color }: Pick<Ground, 'kind' | 'color'>,
+  city?: Grown['city'],
+): {
   ground: Surface
   patches?: Surface
   way: Surface
   square: Surface
   /** Of the paths to the doors. */
   path: Surface
+  /** Of the pavements beside the ways of a city, of the line in the middle of a way, and of all others on it. */
+  walk?: Surface
+  middle?: Surface
+  lines?: Surface
 } {
   const { surface, patches, path, ...paved } = KINDS[kind]
   const own = nameOf(surface)
@@ -154,6 +174,7 @@ export function groundSurfaces({ kind = 'meadow', color }: Pick<Ground, 'kind' |
     way,
     square,
     path: path === 'way' ? way : square,
+    ...(city && KINDS[kind].city),
   }
 }
 

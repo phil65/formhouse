@@ -10,11 +10,12 @@ import type { Changes, House, Look, Room } from '../../house/schema.js'
 import { reader, type ReadProp, runHouse, type Text } from '../../props/fill.js'
 import type { Signal } from '../../sandbox/code.js'
 import { Turns } from '../../steps.js'
+import { lastOf, toldOf } from '../districts.js'
 import { withParts } from '../finish.js'
 import type { Growth } from '../grow.js'
 import { inChanges, looksAt, seedAt } from '../household.js'
 import { Reasons } from '../reasons.js'
-import type { Grown, GrownHouse, PlotChange, Scenery } from '../schema.js'
+import type { Grown, GrownHouse, Scenery } from '../schema.js'
 import { forOthers, idsIn, isWithin, within } from './changes.js'
 import { hasInside, withInside } from './index.js'
 import { unmet } from './wishes.js'
@@ -51,10 +52,13 @@ export async function growInsides(
       houses.push(one)
       continue
     }
-    const change = scenery.changes?.[one.id] as PlotChange | undefined
-    const looks = change ? [...place, ...(await looksAt(change, textOf))] : place
-    const seed = seedAt(grown.seed, one.id, change)
-    const { wishes = {}, changes = {} } = change ?? {}
+    const plot = grown.plots.find(({ id }) => id === one.id)
+    const told = toldOf(scenery, plot ?? { ...one })
+    const looks = [...place]
+    for (const { change } of told) looks.push(...(await looksAt(change, textOf)))
+    const seed = seedAt(grown.seed, one.id, { seed: lastOf(told, 'seed') })
+    const wishes = lastOf(told, 'wishes') ?? {}
+    const { changes = {} } = told.find(({ id }) => id === one.id)?.change ?? {}
     const house = await turns.run(withInside(one.house, seed, wishes))
     for (const { key, message } of unmet(house, wishes, hasInside(one.house)))
       found.push({ message: `changes "${one.id}", wishes: ${message}`, item: wishes, key })
