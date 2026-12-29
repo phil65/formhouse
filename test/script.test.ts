@@ -881,7 +881,7 @@ describe('a picture from a place of its own', () => {
   test('upstairs it says how high the floor is, and with a view that floor is open', async () => {
     const { run, taken, captions } = setup()
     const low = floorElevation(original, 'upper')
-    await run(`look({at: [0.6, 3.5, ${low + 1.6}], focus: "wardrobe"})
+    await run(`look({at: [0.6, 3.5, house.get("upper").elevation + 1.6], focus: "wardrobe"})
       look({at: [0.6, 3.5, ${low + 1.6}], focus: "wardrobe", view: "upper"})
       look({at: [0.6, 3.5, 1.6], focus: "wardrobe", view: "upper"})`)
     expect(taken.map(({ view }) => view)).toEqual([undefined, 'upper', 'upper'])
