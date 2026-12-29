@@ -2,6 +2,8 @@
 
 Not decided and not promised. An idea that gets built moves to the README or to a design of its own in this folder.
 
+Designs after a look at another engine (things that open, ambient occlusion, cuts, trees and more): [forgeax.md](forgeax.md).
+
 ## Things that are meant to be that way (2026-12-28)
 
 A house that someone built with care still has warnings, and they are about things that are meant to be that way. Since
