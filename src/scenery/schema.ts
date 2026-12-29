@@ -3,6 +3,7 @@
  * degrees as in a house: x = east, y = north; a paved square lies around [0, 0], the ways lead out from it.
  */
 import type { Changes, House, Look, P2, Part, Rect, Surface } from '../house/schema.js'
+import type { Foliage, TreesSaid } from './foliage.js'
 import type { Horizon } from './horizon.js'
 import type { GroundKind } from './kinds.js'
 import type { OutsideWords } from './outside/words.js'
@@ -51,8 +52,8 @@ export interface Scenery {
     /** How many; default one on each plot, up to 100. */
     houses?: number
   }
-  /** How many; default 60, on another ground than a meadow what suits it. */
-  trees?: number
+  /** How many; default 60, on another ground than a meadow what suits it. Or how many and how they look: `{ count: 60, kind: 'leafy', season: 'autumn' }`. */
+  trees?: number | TreesSaid
   /** What stands around the houses: on the square, along the ways, in gardens and fields. What is left out suits the ground; `none`: nothing. */
   outside?: Partial<OutsideWords> | 'none'
   /** What the style and all pieces in the houses hear, or the name of a file with that. */
@@ -308,6 +309,8 @@ export interface Grown {
   next?: string
   houses: GrownHouse[]
   trees: Tree[]
+  /** How they look, where that isn't simple and in summer. */
+  foliage?: Foliage
   /** Not there in a place that was grown before there was such a thing. */
   outside?: Outside
 }

@@ -4,6 +4,9 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- **Leafy trees and autumn**: `trees: { count: 60, kind: leafy, season: autumn }` in the place of a number. `leafy` gives round trees, the old linden and firs crowns of leaves that one can look at from close by; `autumn` colors them, simple
+  ones too. No tree moves with it, and without a word all trees are what they were. `Materials` may have `leaves()` for them, as `MaterialLibrary` does: a host without it draws simple trees. See
+  [docs/scenery.md](docs/scenery.md#trees).
 - **Hills, mountains or mesas on the horizon of a place**: `ground: { horizon: mountains }`. Three ranges far beyond the edge, with gaps for ways, rivers and the sea. Their haze is the sky that shines through, so they suit every light. Left
   out, a place is what it was. A host's camera should see some 700 m far. See [docs/scenery.md](docs/scenery.md#the-ground). `Materials` may have `far(surface)` for them, as `MaterialLibrary` does.
 

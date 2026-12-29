@@ -6,6 +6,7 @@ import { joined } from '../sandbox/words.js'
 import { AVENUES, STREETS } from './city/names.js'
 import { OF_MANY } from './districts.js'
 import { MOST_HOUSES, USUAL, type Wishes } from './schema.js'
+import { MOST_TREES, TREE_KINDS, TREE_SEASONS, treeKindFault, treesFault, treeSeasonFault } from './foliage.js'
 import { HORIZONS, horizonFault } from './horizon.js'
 import { GROUND_KINDS, isTint, kindFault } from './kinds.js'
 import { GARDEN, outsideFault, WORDS } from './outside/words.js'
@@ -126,6 +127,20 @@ export const GROUND: Shape = {
     horizon: {
       must: test({ type: 'string', enum: [...HORIZONS] }, horizonFault),
       text: 'What is far beyond the edge, only to look at; left out: nothing.',
+    },
+  },
+  needed: [],
+}
+export const TREES: Shape = {
+  fields: {
+    count: { must: integer(0, MOST_TREES), text: 'How many trees and shrubs; left out, as many as suit the ground.' },
+    kind: {
+      must: test({ type: 'string', enum: [...TREE_KINDS] }, treeKindFault),
+      text: 'simple: balls and cones, also when it is left out; leafy: crowns of leaves for round trees, the old linden and firs.',
+    },
+    season: {
+      must: test({ type: 'string', enum: [...TREE_SEASONS] }, treeSeasonFault),
+      text: 'Left out: summer. On snow it is winter anyway.',
     },
   },
   needed: [],
@@ -301,8 +316,9 @@ export const SCENERY: Shape = {
       text: 'Blocks of houses between straight ways that cross, in the place of a village; the block in the middle is the square.',
     },
     trees: {
-      must: integer(0, 400),
-      text: 'How many trees and shrubs, where nothing else is; left out, as many as suit the ground: 60 on a meadow.',
+      // Its limits stand at the top, for controls: they are for a number alone.
+      must: test({ ...schemaOf(TREES), type: ['integer', 'object'], minimum: 0, maximum: MOST_TREES }, treesFault),
+      text: 'How many trees and shrubs, where nothing else is, or fields that also say how they look; left out, as many as suit the ground: 60 on a meadow.',
     },
     outside: {
       // Its fields stand at the top, for controls; the pattern is for a text alone.

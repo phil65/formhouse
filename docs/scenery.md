@@ -42,7 +42,7 @@ changes:
 | `village.houses` | how many, 0 to 100 | needed |
 | `village.ways` | the names of 1 to 5 ways, up to 60 letters each; ids come from them: `Mühlgasse` is `muehlgasse` | three: `way-1` … |
 | `city` | blocks of houses between straight avenues and streets: [below](#a-city) | |
-| `trees` | how many trees and shrubs, 0 to 400 | what suits the ground: 60 on a meadow |
+| `trees` | how many trees and shrubs, 0 to 400, or [how they look](#trees) as well | what suits the ground: 60 on a meadow |
 | `outside` | what is around the houses: a fountain, stalls, lamps, signposts, an avenue, gardens, fields, boats, and in a city traffic lights, cars and things on the pavements; or `none`: [below](#around-the-houses) | what suits the ground |
 | `look` | what the style and all pieces in the houses hear, or the name of a JSON file with that: [looks](programs.md#looks) | none |
 | `changes` | by the id of a plot what is different there, or `none`: then one more house comes at the end; by that of a way or a block for [all of its houses](#districts); or by the id of a thing outside; 200 at most: [below](#changes-by-hand) | none |
@@ -166,6 +166,22 @@ One word makes a beach or a winter of a place: `ground: { kind: beach }`.
   ground, cut out along their edges and around terraces. `Materials` may have `fading(surface)`, as `MaterialLibrary` does: then they begin softly.
 - **For somebody who walks there**: `standAt(grown, [east, north])` is how high one stands at a point of the plan, on the square, on a way or
   on the ground, for every kind of ground and beyond its edge. Houses, their steps and their terraces are not in it. `heightAt` is the bare ground.
+
+## Trees
+
+```yaml
+trees: 60 # or with more to say:
+```
+
+```yaml
+trees: { count: 60, kind: leafy, season: autumn }
+```
+
+- **`kind`**: `simple` ones are balls and cones, as without the word. `leafy` ones have crowns of leaves: the round trees, the old linden and the firs, along the ways as well. Pines, palms and shrubs stay as they are.
+- **`season`**: `autumn` makes round trees and the linden yellow, red and brown, whatever their kind; firs stay green. In `snow` it is winter: all trees are the bare and white ones of that ground.
+- No tree moves with either, and each keeps its shape and its color when there are more of them.
+- **In three.js** a crown is some 300 cards that turn to the camera, set up once for all trees of a shape: 6 shapes at most, two draw calls each, some 700 triangles a tree more than a simple one. The leaves and what throws their shadows
+  come from `Materials.leaves()`. Their geometry is of use only with these: who draws by themselves leaves the method out, and gets simple trees. A host that swaps materials has to leave them alone.
 
 ## Water
 

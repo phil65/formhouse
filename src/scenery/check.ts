@@ -12,6 +12,7 @@ import {
   CITY,
   DISTRICT,
   GROUND,
+  TREES,
   LARGEST_SIZE,
   LONGEST_NAME,
   MOST_CHANGES,
@@ -204,7 +205,7 @@ export const styleIn = (names: readonly string[]): Test =>
 /** Everything that can be said without knowing the style. */
 function shapeFaults(value: unknown, styles: readonly string[]): Fault[] {
   if (!isRecord(value)) return [{ message: 'a scenery has fields: style, village or city, and more', item: value }]
-  const { ground, village, city, changes, options, outside, water } = value
+  const { ground, village, city, changes, options, outside, water, trees } = value
   const style = { ...SCENERY.fields.style!, must: styleIn(styles) }
   return [
     ...fieldFaults('', value, { ...SCENERY, fields: { ...SCENERY.fields, style } }),
@@ -212,6 +213,7 @@ function shapeFaults(value: unknown, styles: readonly string[]): Fault[] {
     ...(isRecord(options) ? settingFaults(options, value) : []),
     ...(isRecord(ground) ? fieldFaults('ground', ground, GROUND) : []),
     ...(isRecord(water) ? fieldFaults('water', water, WATER) : []),
+    ...(isRecord(trees) ? fieldFaults('trees', trees, TREES) : []),
     ...(isRecord(outside) ? fieldFaults('outside', outside, OUTSIDE) : []),
     ...(isRecord(village) ? fieldFaults('village', village, VILLAGE) : []),
     ...(isRecord(village) && village.ways !== undefined && !VILLAGE.fields.ways!.must(village.ways)

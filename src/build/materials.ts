@@ -7,6 +7,7 @@ import { type FileContent, type Files, pictureIn } from '../house/files.js'
 import { isAddress } from '../house/pattern.js'
 import type { House, PhotoMaterial, Surface } from '../house/schema.js'
 import { cssColor, FINISHES, isPlainColor, splitSurface, TEXTURES } from '../house/surface.js'
+import { leafDepthMaterial, leafMaterial } from './leaves.js'
 import { missingPicture, onPainted, paintTextures, RECIPES, roomTexture, setUpTexture, skyTexture } from './textures.js'
 import type { Materials } from './types.js'
 
@@ -361,6 +362,10 @@ export class MaterialLibrary implements Materials {
     )
     material.name = surface
     return material
+  }
+
+  leaves(): { material: THREE.Material; depth: THREE.Material } {
+    return { material: this.#cached('@leaves', leafMaterial), depth: this.#cached('@leaves-depth', leafDepthMaterial) }
   }
 
   /** Whether a surface is a photo or a pattern of the house, which may be called like a color. */

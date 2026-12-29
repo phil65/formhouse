@@ -31,6 +31,7 @@ import { type Land, landOf } from './said.js'
 import type { Grown, GrownHouse, Plot, Scenery, Water, Waters } from './schema.js'
 import { SHIPPED } from './styles/index.js'
 import type { Room } from './style.js'
+import { foliageOf, treesOfFile } from './foliage.js'
 import { treesOf } from './trees.js'
 
 /**
@@ -154,6 +155,8 @@ function* grownFrom(
   const { seed, paving, ways, plots, next, city } = layout
   const water = waterOf(layout, land.kind, tint)
   const ground = yield* levelled(layout)
+  const trees = treesOfFile(scenery.trees)
+  const foliage = foliageOf(trees)
   return {
     seed,
     style: scenery.style,
@@ -165,7 +168,8 @@ function* grownFrom(
     plots,
     ...(next && { next: next.id }),
     houses,
-    trees: treesOf(layout, land.kind, scenery.trees),
+    trees: treesOf(layout, land.kind, trees.count),
+    ...(foliage && { foliage }),
   }
 }
 

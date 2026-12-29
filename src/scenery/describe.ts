@@ -201,6 +201,7 @@ export function describeScenery({
   next,
   houses,
   trees,
+  foliage,
   outside,
 }: Grown): string {
   const high = Math.max(...ground.heights)
@@ -223,7 +224,7 @@ export function describeScenery({
   const freeIds = city ? blocksOf(city, free) : [atSquare(free), ...ways.map(({ id }) => sidesOf(id, free))]
   return [
     `Style ${style}, seed ${seed}: ${some(houses.length, 'house')}, ${some(ways.length, 'way')} and ${grows} on ${ground.size} x ${ground.size} m; the highest point is ${high.toFixed(1)} m above the square.`,
-    `The ground is ${GROUNDS[ground.kind ?? 'meadow'].about}${ground.color ? `, in ${ground.color}` : ''}.${ground.horizon ? ` There are ${ground.horizon} on the horizon.` : ''}`,
+    `The ground is ${GROUNDS[ground.kind ?? 'meadow'].about}${ground.color ? `, in ${ground.color}` : ''}.${ground.horizon ? ` There are ${ground.horizon} on the horizon.` : ''}${foliage?.season && ground.kind !== 'snow' ? ' It is autumn: the trees with leaves are yellow, red and brown.' : ''}`,
     `Points are [east, north] in metres, [0, 0] is the middle of the square. ${laid.sides}`,
     ...(water ? waterIn(water) : []),
     ...laid.lines,

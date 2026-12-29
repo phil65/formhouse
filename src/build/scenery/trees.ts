@@ -7,6 +7,7 @@ import type { Grown, Tree } from '../../scenery/schema.js'
 import { PAINT } from '../materials.js'
 import { buildObject } from '../objects.js'
 import type { Materials } from '../types.js'
+import { isLeafy, leafyShapes } from './leafy.js'
 import { isWinter } from './winter.js'
 
 type Piece = [geometry: THREE.BufferGeometry, color: string]
@@ -15,7 +16,7 @@ const PINE_BARK = '#8a6248'
 const SNOW = '#f7fafd'
 
 /** Balls of leaves with a rough skin. */
-function crown(): Piece[] {
+function crown([dark, light]: readonly [string, string] = ['#5c8642', '#668f48']): Piece[] {
   const balls = [
     [0, 4.1, 0, 1.75],
     [1, 3.5, 0.5, 1.25],
@@ -30,7 +31,7 @@ function crown(): Piece[] {
       const by = 1 + 0.1 * Math.sin(p.getX(k) * 9 + p.getY(k) * 7 + p.getZ(k) * 8)
       p.setXYZ(k, p.getX(k) * by, p.getY(k) * by, p.getZ(k) * by)
     }
-    return [ball.translate(x, y, z), i % 2 ? '#668f48' : '#5c8642']
+    return [ball.translate(x, y, z), i % 2 ? light : dark]
   })
 }
 
@@ -183,7 +184,9 @@ export function lindensOf(
   lib: Materials,
 ): { key: string; build: () => THREE.Group; at: THREE.Matrix4 }[] {
   const { scene } = blankHouse('Square', { floor: 'Ground floor', room: 'Room' })
-  const season = isWinter(grown) ? 'winter' : 'summer'
+  const season = isWinter(grown) ? 'winter' : (grown.foliage?.season ?? 'summer')
+  // Leafy trees are all made in one way.
+  if (isLeafyPlace(grown, lib)) return []
   return grown.trees
     .filter(({ kind }) => kind === 'linden')
     .map(({ at, size, rotation }) => {
@@ -231,16 +234,48 @@ function whole(pieces: Piece[]): THREE.BufferGeometry {
 }
 
 const HEATHER = [1.35, 0.85, 1.75]
+const RUSSET = ['#a9651f', '#bd8a2a'] as const
+
+/** In snow all trees are bare, or firs with snow. */
+const isLeafyPlace = (grown: Grown, lib: Materials): boolean =>
+  grown.foliage?.kind === 'leafy' && lib.leaves !== undefined && !isWinter(grown)
+
+/** Where a tree stands, how it is turned and how large it is. */
+function standing(grown: Grown, { at, size, rotation }: Tree): THREE.Matrix4 {
+  const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (rotation * Math.PI) / 180)
+  const foot = new THREE.Vector3(at[0], heightAt(grown, at), -at[1])
+  return new THREE.Matrix4().compose(foot, turn, new THREE.Vector3(size, size, size))
+}
+
+/** Crowns that are made of leaves, and their wood. */
+function leafyTrees(grown: Grown, lib: Materials): THREE.InstancedMesh[] {
+  const { material, depth } = lib.leaves!()
+  return leafyShapes(grown.trees.filter(isLeafy), grown.foliage!).flatMap(({ leaves, wood, trees, colors }) => {
+    const pieces = wood.map(([from, to, thick, thin]) => limb(from.toArray(), to.toArray(), thick, thin))
+    const crowns = new THREE.InstancedMesh(leaves, material, trees.length)
+    const trunks = new THREE.InstancedMesh(whole(pieces), lib.get(PAINT), trees.length)
+    crowns.customDepthMaterial = depth
+    for (const [i, tree] of trees.entries()) {
+      const matrix = standing(grown, tree)
+      crowns.setMatrixAt(i, matrix)
+      trunks.setMatrixAt(i, matrix)
+      crowns.setColorAt(i, colors[i]!)
+    }
+    for (const mesh of [crowns, trunks]) mesh.castShadow = mesh.receiveShadow = true
+    return [crowns, trunks]
+  })
+}
 
 export function buildTrees(grown: Grown, lib: Materials): THREE.InstancedMesh[] {
-  return (Object.keys(SHAPES) as (keyof typeof SHAPES)[]).flatMap((kind) => {
-    const trees = grown.trees.filter((tree) => tree.kind === kind)
+  const isLeafed = isLeafyPlace(grown, lib)
+  const simple = (Object.keys(SHAPES) as (keyof typeof SHAPES)[]).flatMap((kind) => {
+    const trees = grown.trees.filter((tree) => tree.kind === kind && !(isLeafed && isLeafy(tree)))
     if (!trees.length) return []
-    const mesh = new THREE.InstancedMesh(whole(SHAPES[kind]()), lib.get(PAINT), trees.length)
-    for (const [i, { at, size, rotation }] of trees.entries()) {
-      const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (rotation * Math.PI) / 180)
-      const foot = new THREE.Vector3(at[0], heightAt(grown, at), -at[1])
-      mesh.setMatrixAt(i, new THREE.Matrix4().compose(foot, turn, new THREE.Vector3(size, size, size)))
+    const pieces = kind === 'round' && grown.foliage?.season ? [trunk(2.9), ...crown(RUSSET)] : SHAPES[kind]()
+    const mesh = new THREE.InstancedMesh(whole(pieces), lib.get(PAINT), trees.length)
+    for (const [i, tree] of trees.entries()) {
+      const { rotation } = tree
+      mesh.setMatrixAt(i, standing(grown, tree))
       // No two quite alike in color.
       const shade = 0.88 + 0.24 * ((rotation * 7.3) % 1)
       // On a heath two shrubs of three are heather.
@@ -250,4 +285,5 @@ export function buildTrees(grown: Grown, lib: Materials): THREE.InstancedMesh[] 
     mesh.castShadow = mesh.receiveShadow = true
     return [mesh]
   })
+  return isLeafed ? [...simple, ...leafyTrees(grown, lib)] : simple
 }

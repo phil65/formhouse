@@ -1,0 +1,128 @@
+import { describe, expect, test } from 'bun:test'
+import * as THREE from 'three'
+import { buildScenery, MaterialLibrary } from '../src/build/index.js'
+import { paintLeaves } from '../src/build/leaves.js'
+import type { Materials } from '../src/build/types.js'
+import {
+  checkScenery,
+  describeScenery,
+  growScenery,
+  type Grown,
+  type Scenery,
+  type TreesSaid,
+} from '../src/scenery/index.js'
+
+const file = (trees: number | TreesSaid, more: Partial<Scenery> = {}): Scenery => ({
+  seed: 3,
+  style: 'fachwerk',
+  ground: { size: 160 },
+  village: { houses: 3 },
+  outside: 'none',
+  trees,
+  ...more,
+})
+const grow = async (scenery: Scenery): Promise<Grown> => {
+  const { grown, problems } = await growScenery(scenery)
+  if (!grown) throw new Error(problems.map(({ message }) => message).join('\n'))
+  return grown
+}
+const lib = new MaterialLibrary()
+const instanced = (grown: Grown, materials: Materials = lib) =>
+  buildScenery(grown, materials).group.children.filter((one) => one instanceof THREE.InstancedMesh)
+const crownsOf = (grown: Grown) => instanced(grown).filter(({ material }) => material === lib.leaves().material)
+const messages = (trees: unknown) => checkScenery(file(trees as number)).map(({ message }) => message)
+const simple = await grow(file(30))
+const leafy = await grow(file({ count: 30, kind: 'leafy' }))
+
+describe('the trees of a place', () => {
+  test('may be a number or fields, and what is usual says nothing', async () => {
+    expect(simple.foliage).toBeUndefined()
+    expect(await grow(file({ count: 30, kind: 'simple', season: 'summer' }))).toEqual(simple)
+    expect(await grow(file({}))).toEqual(await grow({ ...file(0), trees: undefined }))
+  })
+
+  test('stand where they stood, however they look', () => {
+    expect(leafy).toEqual({ ...simple, foliage: { kind: 'leafy' } })
+  })
+
+  test('are refused with the right words', () => {
+    expect(messages({ count: 900, kind: 'oak', season: 'fall' })).toEqual([
+      'trees: count must be a whole number from 0 to 400, got 900',
+      'trees: kind must be "simple" or "leafy", got "oak"',
+      'trees: season must be "summer" or "autumn", got "fall"',
+    ])
+    expect(messages(900)).toEqual(['trees must be a whole number from 0 to 400, got 900'])
+    expect(messages('many')[0]).toContain('{ count: 60, kind: leafy }')
+  })
+})
+
+describe('leafy trees', () => {
+  test('are each drawn once, with a crown and wood', () => {
+    const crowns = crownsOf(leafy)
+    expect(crowns.reduce((sum, { count }) => sum + count, 0)).toBe(leafy.trees.length)
+    for (const crown of crowns) {
+      expect(crown.customDepthMaterial).toBe(lib.leaves().depth)
+      const cards = crown.geometry.index!.count / 6
+      expect(cards).toBeGreaterThan(150)
+      expect(cards).toBeLessThan(600)
+      // All corners of a card are at its middle, and the sphere around the crown has room for them.
+      const { position, corner } = crown.geometry.attributes
+      expect(corner!.count).toBe(position!.count)
+      expect(crown.geometry.boundingSphere!.radius).toBeGreaterThan(2)
+    }
+    expect(crownsOf(simple)).toHaveLength(0)
+  })
+
+  test('keep their shapes and colors when there are more of them', async () => {
+    const looks = (grown: Grown) => {
+      const matrix = new THREE.Matrix4()
+      const color = new THREE.Color()
+      return crownsOf(grown).flatMap((crown) =>
+        Array.from({ length: crown.count }, (_, i) => {
+          crown.getMatrixAt(i, matrix)
+          crown.getColorAt(i, color)
+          return `${matrix.elements.map((n) => n.toFixed(3))} ${color.getHexString()} ${crown.geometry.index!.count}`
+        }),
+      )
+    }
+    const more = new Set(looks(await grow(file({ count: 45, kind: 'leafy' }))))
+    for (const look of looks(leafy)) expect(more.has(look)).toBe(true)
+  })
+
+  test('are simple ones for a host that has no leaves, and bare in snow', async () => {
+    const plain: Materials = { get: (s) => lib.get(s), glass: (lit) => lib.glass(lit), glow: (c, i) => lib.glow(c, i) }
+    const trianglesOf = (grown: Grown) => instanced(grown, plain).map(({ geometry }) => geometry.attributes.position!.count) // prettier-ignore
+    expect(trianglesOf(leafy)).toEqual(trianglesOf(simple))
+    const snowy = file({ count: 30, kind: 'leafy', season: 'autumn' }, { ground: { size: 160, kind: 'snow' } })
+    const winter = await grow(snowy)
+    expect(crownsOf(winter)).toHaveLength(0)
+    expect(describeScenery(winter)).not.toContain('autumn')
+  })
+
+  test('autumn colors those with leaves, not the firs, and is told', async () => {
+    const reds = (grown: Grown) =>
+      crownsOf(grown).map((crown) => {
+        const color = new THREE.Color()
+        crown.getColorAt(0, color)
+        return color.r
+      })
+    const autumn = await grow(file({ count: 30, kind: 'leafy', season: 'autumn' }))
+    expect(Math.max(...reds(autumn))).toBeGreaterThan(2 * Math.max(...reds(leafy)))
+    expect(describeScenery(autumn)).toContain('It is autumn')
+    expect(describeScenery(leafy)).not.toContain('autumn')
+  })
+
+  test('their picture has leaves in all four sprays, and nothing at its rim', () => {
+    const { data, side } = paintLeaves()
+    const filled = [0, 0, 0, 0]
+    let rim = 0
+    for (let y = 0; y < side; y++)
+      for (let x = 0; x < side; x++) {
+        const alpha = data[(y * side + x) * 4 + 3]!
+        if (alpha > 128) filled[Math.floor((2 * y) / side) * 2 + Math.floor((2 * x) / side)]!++
+        if (x % (side / 2) === 0 || y % (side / 2) === 0) rim = Math.max(rim, alpha)
+      }
+    for (const count of filled) expect(count / (side / 2) ** 2).toBeGreaterThan(0.3)
+    expect(rim).toBe(0)
+  })
+})
