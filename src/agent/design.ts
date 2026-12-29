@@ -7,6 +7,7 @@ import { surfaceWarnings } from '../house/validate.js'
 import { designProblems, onBench, PIECE } from '../house/workshop.js'
 import {
   type Angle,
+  answerOf,
   type Draft,
   newDraft,
   rebuild,
@@ -185,7 +186,8 @@ export function designTool(store: HouseStore, view: BenchView, options: DesignOp
       if (Object.keys(rest).length) lines.push(`Kept with it: ${JSON.stringify(rest)}.`)
       // While the controls were tried or a picture was taken, the person may have put something else on the bench.
       if (shown && active()) view.show(shown.angle, shown.parts)
-      if (value !== undefined && value !== null) lines.push(typeof value === 'string' ? value : JSON.stringify(value))
+      // Asked for a name it is one.
+      lines.push(...answerOf(value, changed ? draft : { parts: [] }))
       lines.push(...logs)
       const content: Content[] = [{ type: 'text', text: lines.join('\n') || 'Done; nothing was changed or returned.' }]
       for (const { angles, parts: of } of parts.length ? pictures : []) {

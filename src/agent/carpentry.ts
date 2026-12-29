@@ -535,3 +535,9 @@ export async function tryControls(recipe: Recipe, hangs: boolean, furniture: Own
   }
   return out
 }
+
+/** What a program that made parts returns. Its last line is mostly a `part()`, and the name that gives is no answer. */
+export const answerOf = (value: unknown, { parts }: Pick<Draft, 'parts'>): string[] =>
+  value === undefined || value === null || parts.some(({ name }) => name === value)
+    ? []
+    : [typeof value === 'string' ? value : JSON.stringify(value)]

@@ -327,13 +327,13 @@ With `furniture` (the person's own pieces) agents write pieces with options and 
 the same time, each its own. `pictures` lets them look at what they made:
 
 ```ts
-import { Furniture, HouseStore, MyPatterns } from 'formhouse'
+import { Furniture, HouseStore, type Keep, MyPatterns } from 'formhouse'
 import { createTools } from 'formhouse/agent'
 import { exampleHouse } from 'formhouse/example'
 import { PiecePictures } from 'formhouse/view'
 
 const store = new HouseStore({ original: exampleHouse() })
-const storage = {
+const storage: Keep = {
   getItem: (key) => localStorage.getItem(key),
   setItem: (key, value) => localStorage.setItem(key, value),
   removeItem: (key) => localStorage.removeItem(key),

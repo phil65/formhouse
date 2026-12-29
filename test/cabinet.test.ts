@@ -53,6 +53,10 @@ describe('own furniture as programs', () => {
       'Options: "Width": 1 (0.5 to 2), "Boards": 3 (2 to 6), "Wood": "wood" (wood, white), "Back": false.',
     )
     expect(said).not.toContain('Check these')
+    // Its last line gives the name of a part, which says nothing.
+    expect(said).toEndWith('"Back": false.')
+    expect(await call('write_furniture', { name: 'Shelf', code: `${SHELF}; return 'done'` })).toEndWith('done')
+    await call('write_furniture', { name: 'Shelf', code: SHELF })
     expect(store.house).toBe(before)
     expect(store.canUndo).toBe(false)
     expect(furniture.find('Shelf')!.recipe!.steps).toEqual([SHELF])

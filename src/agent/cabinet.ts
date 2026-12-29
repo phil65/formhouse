@@ -10,6 +10,7 @@ import { bench, designProblems, PIECE } from '../house/workshop.js'
 import {
   type Angle,
   ANGLES,
+  answerOf,
   newDraft,
   rebuild,
   runStep,
@@ -195,7 +196,7 @@ export function cabinetTools(options: CabinetOptions): Tool[] {
         lines.push('Check these:', ...[...wrong].slice(0, MAX_WRONG).map((what) => `- ${what}`))
         if (more > 0) lines.push(`- ... and ${more} more`)
       }
-      if (value !== undefined && value !== null) lines.push(typeof value === 'string' ? value : JSON.stringify(value))
+      lines.push(...answerOf(value, draft))
       return [...lines, ...logs].join('\n')
     },
   }

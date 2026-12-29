@@ -81,6 +81,7 @@ test('guides on demand: named in the prompt, read in a program, and data for a h
   expect(list.map(({ name }) => name)).toEqual([
     'lines',
     'patterns',
+    'shapes',
     'cuts',
     'floor-plan',
     'joints',
