@@ -59,7 +59,7 @@ export function leafOf(built: THREE.Object3D, id: string, name?: string): HouseL
     if (node.userData.id === id && ['opening', 'object'].includes(node.userData.kind as string)) thing ??= node
   })
   const leaf = thing && leavesIn(thing).find((one) => name === undefined || one.name === name)
-  return leaf && { ...leaf, reach: (house) => opensTo(house, id)?.share ?? 1 }
+  return leaf && { ...leaf, reach: (house) => opensTo(house, id, leaf.name)?.share ?? 1 }
 }
 
 const UP = new THREE.Vector3(0, 1, 0)

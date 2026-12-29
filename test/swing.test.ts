@@ -1,14 +1,18 @@
 import { describe, expect, test } from 'bun:test'
 import * as THREE from 'three'
 import { leafOf } from '../src/build/moving'
+import { buildObject } from '../src/build/objects'
+import { placeObject } from '../src/build/placing'
 import { buildStructure } from '../src/build/structure'
 import { MaterialLibrary } from '../src/build/materials'
 import { blankHouse } from '../src/house/blank'
 import { applyOps } from '../src/house/edit'
 import { corners } from '../src/house/motion'
 import { placementFaults, placementWarnings } from '../src/house/place'
-import type { House, HouseObject, Opening, Wall } from '../src/house/schema'
-import { leafOfDoor, openAt, opensTo } from '../src/house/swing'
+import type { House, HouseObject, Joint, Opening, P2, P3, Part, Wall } from '../src/house/schema'
+import { leafOfDoor, leavesOfThing, openAt } from '../src/house/leaf'
+import { opensTo } from '../src/house/swing'
+import { designProblems } from '../src/house/workshop'
 
 /** Two rooms side by side, 4 m wide each, with a door in the wall between them that opens to the east. */
 function twoRooms(more: Partial<Opening> = {}, wallOf: 'mid' | 'south' = 'mid'): House {
@@ -164,4 +168,126 @@ describe('the door of a room', () => {
         }
         expect(leaf.reach(house)).toBe(1)
       })
+})
+
+/** One metre wide, 0.6 deep and 2 high, with a body, two doors of 0.5 m and a drawer. */
+const WARDROBE: Part[] = [
+  { shape: 'box', size: [1, 0.56, 1.98], at: [0, 0.02, 0], surface: 'wood' },
+  ...(['left', 'right'] as const).map((name, i): Part => {
+    const side = i ? 1 : -1
+    const joint = { name: `${name} door`, at: [side * 0.5, -0.3, 0] as P3, turn: side * 100 }
+    return { shape: 'box', size: [0.5, 0.04, 1.6], at: [side * 0.25, -0.28, 0.38], surface: 'wood', joint }
+  }),
+  {
+    shape: 'box',
+    size: [0.9, 0.04, 0.3],
+    at: [0, -0.28, 0.05],
+    surface: 'wood',
+    joint: { name: 'drawer', by: [0, -0.4, 0] },
+  },
+]
+
+describe('doors of furniture', () => {
+  const wardrobe = (more: Partial<HouseObject> = {}): Partial<HouseObject> => ({
+    id: 'wardrobe',
+    type: 'custom',
+    parts: WARDROBE,
+    // Its back to the north wall, its front at y 3.
+    position: [2, 3.3],
+    ...more,
+  })
+  /** Lies along x, its near side so far before the wardrobe. */
+  const bed = (gap: number): Partial<HouseObject> => ({
+    id: 'bed',
+    type: 'bed',
+    size: [1.8, 2.1, 0.9],
+    position: [2, 3 - gap - 0.9],
+    rotation: 90,
+  })
+  const room = twoRooms()
+
+  test('a bed 40 cm before a wardrobe is in the way, one at a metre is not', () => {
+    const near = at(room, wardrobe(), bed(0.4))
+    const [text, ...more] = opens(near)
+    expect(more).toEqual([])
+    expect(text).toMatch(/wardrobe.*doesn't open far enough: left door \d\d°, right door \d\d° only, then .*bed/)
+    expect(opens(at(room, wardrobe(), bed(1)))).toEqual([])
+    // Whichever of the two was moved, and nothing about others.
+    expect([opens(near, ['wardrobe']), opens(near, ['bed']), opens(near, ['door'])]).toEqual([[text!], [text!], []])
+  })
+
+  test('what is said to help does', () => {
+    const near = at(room, wardrobe(), bed(0.4))
+    const [, by, side] = /move that ([\d.]+) m to the (\w+)/.exec(opens(near)[0]!)!
+    const [dx, dy] = { north: [0, 1], south: [0, -1], west: [-1, 0], east: [1, 0] }[side!]!
+    const [x, y] = near.objects[1]!.position
+    const there: Partial<HouseObject> = { ...near.objects[1], position: [x + dx! * Number(by), y + dy! * Number(by)] }
+    expect(opens(at(room, wardrobe(), there))).toEqual([])
+  })
+
+  test('how far one opens, by its name', () => {
+    const near = at(room, wardrobe(), bed(0.2))
+    expect(opensTo(near, 'wardrobe', 'drawer')).toMatchObject({ meets: { kind: 'thing', id: 'bed' } })
+    expect(opensTo(near, 'wardrobe', 'drawer')!.share * 0.4).toBeCloseTo(0.2, 1)
+    expect(opensTo(near, 'wardrobe')).toEqual(opensTo(near, 'wardrobe', 'left door'))
+    expect(opensTo(near, 'wardrobe', 'attic')).toBeUndefined()
+    expect(opensTo(near, 'bed')).toBeUndefined()
+    expect(opensTo(at(room, wardrobe()), 'wardrobe', 'left door')).toEqual({ share: 1 })
+  })
+
+  test('is asked for where the picture has it, also stretched and turned', () => {
+    const items = [
+      wardrobe(),
+      wardrobe({ size: [1.4, 0.4, 1.2], rotation: 30, position: [1.5, 2] }),
+      wardrobe({ rotation: 270, position: [0.6, 2], lift: 0.3 }),
+    ]
+    for (const item of items) {
+      const house = at(room, item)
+      const object = house.objects[0]!
+      const root = buildObject(object, new MaterialLibrary(house), house.scene)
+      placeObject(house, object, root)
+      for (const leaf of leavesOfThing(house, object)) {
+        const shown = leafOf(root, 'wardrobe', leaf.name)!
+        for (const share of [0, 0.5, 1]) {
+          shown.open(share)
+          root.updateWorldMatrix(true, true)
+          const got = new THREE.Box3().setFromObject(shown.object, true)
+          const wanted = new THREE.Box3().setFromPoints(
+            openAt(leaf, share).flatMap(corners).map(([x, y, z]) => new THREE.Vector3(x, z, -y)), // prettier-ignore
+          )
+          expect(got.min.distanceTo(wanted.min) + got.max.distanceTo(wanted.max)).toBeLessThan(0.001)
+        }
+      }
+    }
+  })
+
+  test('chairs are pulled away, and what stands on a chest is taken off', () => {
+    expect(opens(at(room, wardrobe(), { type: 'chair', position: [2, 2.6] }))).toEqual([])
+    const parts: Part[] = [
+      { shape: 'box', size: [1, 0.5, 0.45], surface: 'wood' },
+      {
+        shape: 'box',
+        size: [1, 0.5, 0.05],
+        at: [0, 0, 0.45],
+        surface: 'wood',
+        joint: { name: 'lid', at: [0, 0.25, 0.5], axis: 'x', turn: -80 },
+      },
+    ]
+    const chest = { id: 'chest', type: 'custom', parts, position: [2, 3] as P2 }
+    expect(opens(at(room, chest, { type: 'plant', size: [0.2, 0.2, 0.3], position: [2, 3], lift: 0.5 }))).toEqual([])
+    const [text] = opens(at(room, chest, { type: 'wallshelf', position: [2, 3.1], lift: 0.6 }))
+    expect(text).toContain('lid')
+  })
+
+  test('one that opens into its own piece is told the other way', () => {
+    const wrong = (joint: Joint) => WARDROBE.map((part, i) => (i === 1 ? { ...part, joint } : part))
+    const said = (parts: Part[]) => designProblems(parts).filter((text) => text.includes('opens into'))
+    expect(said(WARDROBE)).toEqual([])
+    expect(said(wrong({ name: 'left door', at: [-0.5, -0.3, 0], turn: 100 }))).toEqual([
+      '"left door" opens into the piece itself: the other way is turn: -100',
+    ])
+    expect(said(wrong({ name: 'left door', by: [0, 0.4, 0] }))[0]).toContain('by: [0, -0.4, 0]')
+    const house = at(room, wardrobe({ parts: wrong({ name: 'left door', at: [-0.5, -0.3, 0], turn: 100 }) }))
+    expect(placementWarnings(house, ['wardrobe']).join()).toContain('the other way is turn: -100')
+  })
 })

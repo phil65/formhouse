@@ -1,37 +1,12 @@
 /** How far something opens before it meets something, and what is said when that isn't far. */
 import { objectSize } from './catalog.js'
-import { frameDepth, hingesOf } from './doors.js'
 import { columnsOf } from './filled.js'
 import { find } from './find.js'
-import {
-  type Ball,
-  type Block,
-  corners,
-  depthInColumns,
-  type Hit,
-  hitsAt,
-  restingPose,
-  STEP,
-  surroundings,
-  TOUCH,
-} from './motion.js'
-import { floorElevation, SIDE_VECTOR, wallDirection, wallPoint } from './plan.js'
-import type { Floor, House, HouseObject, Opening, P2, P3, Side, Wall } from './schema.js'
-
-/** Something that opens, where it is in the plan: its boxes when it is shut, and how they move. */
-export interface Leaf {
-  /** Of the door, or of the thing it is a part of. */
-  id: string
-  blocks: Block[]
-  /** On a hinge: about an axis (one metre long) through a point, by so many radians when it is wide open. */
-  hinge?: { at: P3; axis: P3; turn: number }
-  /** Else it slides so far. */
-  by?: P3
-  /** What is never in its way: what it is a part of, and what lies on that. */
-  away: Set<string>
-  /** The wall it hangs in. */
-  wall?: string
-}
+import { jointsOf } from './joints.js'
+import { ballAround, type Leaf, leafOfDoor, leavesOfThing, openAt, wayOf } from './leaf.js'
+import { type Block, depthInColumns, type Hit, hitsAt, restingPose, STEP, surroundings, TOUCH } from './motion.js'
+import { SIDE_VECTOR, wallPoint } from './plan.js'
+import type { Floor, House, HouseObject, Opening, P2, Side } from './schema.js'
 
 /** As much as two things may be in each other without a word. */
 const DEEP = 0.05
@@ -47,87 +22,6 @@ export interface Reach {
 
 /** Animals get out of the way. */
 const MOVING = new Set(['cat', 'dog'])
-/** Of the leaf of a room's door, in metres, and how much narrower it is than its opening. */
-const THICK = 0.04
-const LINING = { inner: 0.03, outer: 0.055 }
-/** Off the floor: it goes over a rug. */
-const OVER = 0.012
-
-/** The leaf of a room's door that turns; what slides or lifts stays out of everybody's way. */
-export function leafOfDoor(house: House, floor: Floor, wall: Wall, opening: Opening): Leaf | undefined {
-  const hinges = hingesOf(floor, wall, opening)
-  if (!hinges) return undefined
-  const { into, atStart, turn } = hinges
-  const [dx, dy] = wallDirection(wall)
-  const along = atStart ? 1 : -1
-  const lining = wall.exterior || opening.type === 'glassdoor' ? LINING.outer : LINING.inner
-  const width = opening.width - 2 * lining
-  // It lies flush with the side of its frame it opens to.
-  const off = into * (frameDepth(wall, opening)[1] - wall.thickness / 2)
-  const hinge = wallPoint(wall, opening.at - (along * width) / 2, off)
-  const middle = wallPoint(wall, opening.at, off - (into * THICK) / 2)
-  const [low, high] = [opening.sill + OVER, opening.sill + opening.height - lining]
-  if (width <= 0 || high <= low) return undefined
-  const foot = floorElevation(house, floor.id)
-  const half: P3 = [width / 2, THICK / 2, (high - low) / 2]
-  const axes: Block['axes'] = [[dx, dy, 0], [-dy, dx, 0], [0, 0, 1]] // prettier-ignore
-  return {
-    id: opening.id,
-    blocks: [{ middle: [...middle, foot + (low + high) / 2], axes, half, radius: Math.hypot(...half) }],
-    hinge: { at: [...hinge, foot], axis: [0, 0, 1], turn: into * along * turn },
-    away: new Set(),
-    wall: wall.id,
-  }
-}
-
-/** Turned about an axis (one metre long) through 0, against the clock when one looks against it. */
-function turned([x, y, z]: P3, [a, b, c]: P3, angle: number): P3 {
-  const [cos, sin] = [Math.cos(angle), Math.sin(angle)]
-  const along = (a * x + b * y + c * z) * (1 - cos)
-  return [
-    x * cos + (b * z - c * y) * sin + a * along,
-    y * cos + (c * x - a * z) * sin + b * along,
-    z * cos + (a * y - b * x) * sin + c * along,
-  ]
-}
-
-/** Its boxes when it is open so far. */
-export function openAt({ blocks, hinge, by = [0, 0, 0] }: Leaf, share: number): Block[] {
-  if (!hinge) {
-    return blocks.map((block) => ({ ...block, middle: block.middle.map((v, i) => v + by[i]! * share) as P3 }))
-  }
-  const { at, axis, turn } = hinge
-  const angle = turn * share
-  return blocks.map((block) => {
-    const arm = turned(block.middle.map((v, i) => v - at[i]!) as P3, axis, angle)
-    return {
-      ...block,
-      middle: arm.map((v, i) => v + at[i]!) as P3,
-      axes: block.axes.map((one) => turned(one, axis, angle)) as Block['axes'],
-    }
-  })
-}
-
-/** How far its corner moves that moves most. */
-function wayOf({ blocks, hinge, by = [0, 0, 0] }: Leaf): number {
-  if (!hinge) return Math.hypot(...by)
-  const { at, axis, turn } = hinge
-  const arms = blocks.flatMap(corners).map((corner) => {
-    const [x, y, z] = corner.map((v, i) => v - at[i]!) as P3
-    const along = x * axis[0] + y * axis[1] + z * axis[2]
-    return Math.sqrt(Math.max(0, x * x + y * y + z * z - along * along))
-  })
-  return Math.abs(turn) * Math.max(...arms)
-}
-
-/** Around everything it gets to on its way. */
-export function ballAround(leaf: Leaf): Ball {
-  const points = [0, 0.5, 1].flatMap((share) => openAt(leaf, share).flatMap(corners))
-  const [low, high] = [Math.min, Math.max].map((most) => [0, 1, 2].map((i) => most(...points.map((p) => p[i]!))))
-  const middle = low!.map((v, i) => (v + high![i]!) / 2) as P3
-  // Between the three it may be a little further out.
-  return { middle, radius: Math.max(...points.map((p) => Math.hypot(...p.map((v, i) => v - middle[i]!)))) * 1.1 }
-}
 
 /** How far it opens until it is in something it isn't in when it is shut. */
 export function reachOf(house: House, leaf: Leaf): Reach {
@@ -170,12 +64,16 @@ export function reachOf(house: House, leaf: Leaf): Reach {
 }
 
 /**
- * How far the door of a room with this id opens as the house stands, from 0 to 1, and what it meets then. Undefined for
- * what has no hinges: a door that slides, a garage door, a window.
+ * How far the door of a room with this id opens as the house stands, from 0 to 1, and what it meets then; of a piece of
+ * furniture the door, drawer or lid with this name, or the first one. Undefined for what has none, and for doors of rooms
+ * without hinges: one that slides, a garage door, a window.
  */
-export function opensTo(house: House, id: string): Reach | undefined {
-  const found = find(house, id, 'opening')
-  const leaf = found && leafOfDoor(house, found.floor, found.wall, found.item)
+export function opensTo(house: House, id: string, name?: string): Reach | undefined {
+  const found = find(house, id, 'opening', 'object')
+  const leaf =
+    found?.kind === 'object'
+      ? leavesOfThing(house, found.item).find((one) => name === undefined || one.name === name)
+      : found && leafOfDoor(house, found.floor, found.wall, found.item)
   return leaf && reachOf(house, leaf)
 }
 
@@ -196,8 +94,8 @@ interface Told {
 /** What only the check of places knows. */
 export interface Asked {
   label(object: HouseObject): string
-  /** Whether it has been said already that this thing stands before that door. */
-  isBefore(object: HouseObject, opening: string): boolean
+  /** Whether it has been said already that this thing stands before that door, or in that other thing. */
+  isSaid(object: HouseObject, other: string): boolean
   /** Whether a thing would stand there as well as it does now. */
   fits(object: HouseObject): boolean
 }
@@ -208,25 +106,39 @@ export interface SwingFault {
   item: object
 }
 
-/** Between two places that are tried for what is in the way, and how far off the last one is. */
+/** Between two places that are tried for what is in the way, and how far off the last one is; of what has the door itself. */
 const TRIED = 0.05
 const FARTHEST = 1.5
+const FARTHEST_ITSELF = 0.6
 
 /** What opens too little to be of use, of the things with these ids and of what these are in the way of. */
 export function swingFaults(house: House, ids: ReadonlySet<string>, asked: Asked): SwingFault[] {
   const moved = house.objects.filter(({ id }) => ids.has(id))
   const isNear = (at: P2, reach: number) =>
     moved.some((o) => Math.hypot(o.position[0] - at[0], o.position[1] - at[1]) < reach + Math.hypot(...objectSize(o)))
-  return doorsIn(house, (opening, at) => ids.has(opening.id) || isNear(at, opening.width)).flatMap((told) => {
-    const { leaf, name, item } = told
-    const { share, meets } = reachOf(house, leaf)
-    if (!meets || share >= told.enough || !(ids.has(leaf.id) || ids.has(meets.id))) return []
-    const object = meets.kind === 'thing' ? house.objects.find(({ id }) => id === meets.id) : undefined
-    if (object && asked.isBefore(object, leaf.id)) return []
-    const helps = [object && movedOff(house, told, object, asked), told.or?.(meets)].filter(Boolean).join(', or ')
-    const so = `${name} opens ${far(leaf, share)} only, then meets ${object ? asked.label(object) : inWords(meets)}`
-    return [{ key: `${leaf.id} opens ${meets.id}`, message: `${so}: ${helps || 'more room is needed there'}`, item }]
-  })
+  const doors = doorsIn(house, (opening, at) => ids.has(opening.id) || isNear(at, opening.width))
+  const furniture = house.objects.filter(
+    (one) => jointsOf(one).length > 0 && (ids.has(one.id) || isNear(one.position, 2 * Math.hypot(...objectSize(one)))),
+  )
+  return [
+    ...doors.flatMap((told) => doorFault(house, ids, asked, told)),
+    ...furniture.flatMap((object) => thingFaults(house, ids, asked, object)),
+  ]
+}
+
+const thingIn = (house: House, { kind, id }: Stop) =>
+  kind === 'thing' ? house.objects.find((one) => one.id === id) : undefined
+
+function doorFault(house: House, ids: ReadonlySet<string>, asked: Asked, told: Told): SwingFault[] {
+  const { leaf, name, item, enough } = told
+  const { share, meets } = reachOf(house, leaf)
+  if (!meets || share >= enough || !(ids.has(leaf.id) || ids.has(meets.id))) return []
+  const object = thingIn(house, meets)
+  if (object && asked.isSaid(object, leaf.id)) return []
+  const off = object && movedOff(object, FARTHEST, asked, (there) => isFree(house, there, [{ leaf, enough }]))
+  const helps = [off && `move that ${off}`, told.or?.(meets)].filter(Boolean).join(', or ')
+  const so = `${name} opens ${far(leaf, share)} only, then meets ${object ? asked.label(object) : inWords(meets)}`
+  return [{ key: `${leaf.id} opens ${meets.id}`, message: `${so}: ${helps || 'more room is needed there'}`, item }]
 }
 
 const far = ({ hinge, by }: Leaf, share: number): string =>
@@ -237,15 +149,22 @@ const far = ({ hinge, by }: Leaf, share: number): string =>
 const inWords = ({ kind, id }: Stop): string =>
   kind === 'wall' ? `the wall ${id}` : kind === 'ceiling' ? `the ceiling or roof of ${id}` : id
 
-/** How far and where to something has to go for this leaf to open far enough: the shortest way that was tried. */
-function movedOff(house: House, { leaf, enough }: Told, object: HouseObject, { fits }: Asked): string | undefined {
-  for (let i = 1; i * TRIED <= FARTHEST; i++) {
+/** Whether these open far enough when only this thing stands there. */
+const isFree = (house: House, there: HouseObject, leaves: { leaf: Leaf; enough: number }[]): boolean =>
+  leaves.every(({ leaf, enough }) => reachOf({ ...house, objects: [there] }, leaf).share >= enough)
+
+/** How far and where to something has to go for that: the shortest way that was tried. */
+function movedOff(
+  object: HouseObject,
+  farthest: number,
+  { fits }: Asked,
+  helps: (there: HouseObject) => boolean,
+): string | undefined {
+  for (let i = 1; i * TRIED <= farthest; i++) {
     for (const [side, [dx, dy]] of Object.entries(SIDE_VECTOR) as [Side, P2][]) {
       const off = i * TRIED
-      const position: P2 = [object.position[0] + dx * off, object.position[1] + dy * off]
-      const there = { ...object, position }
-      if (reachOf({ ...house, objects: [there] }, leaf).share < enough || !fits(there)) continue
-      return `move that ${Math.round(off * 100) / 100} m to the ${side}`
+      const there = { ...object, position: [object.position[0] + dx * off, object.position[1] + dy * off] as P2 }
+      if (helps(there) && fits(there)) return `${Math.round(off * 100) / 100} m to the ${side}`
     }
   }
   return undefined
@@ -296,4 +215,63 @@ export function leavesDoors(house: House, floor: Floor, only?: readonly Opening[
         reachOf({ ...empty, objects: [object] }, leaf).share >= enough,
     )
   }
+}
+
+// ---------------------------------------------------------------- doors, drawers and lids of furniture
+
+/** One gets at what is inside from here on: of a hinge in degrees, or as a share of what it turns; of a slide as a share. */
+const USEFUL = { turn: 70, share: 0.75, slide: 0.6 }
+/** Pulled away before one opens something. */
+const LIGHT = new Set(['chair'])
+
+function usefulOf({ hinge }: Leaf): number {
+  if (!hinge) return USEFUL.slide
+  return Math.min(USEFUL.share, (USEFUL.turn * Math.PI) / 180 / Math.abs(hinge.turn))
+}
+
+/** Of a thing, for each other one that is in the way of its doors one sentence. */
+function thingFaults(house: House, ids: ReadonlySet<string>, asked: Asked, object: HouseObject): SwingFault[] {
+  const around = { ...house, objects: house.objects.filter(({ type }) => !LIGHT.has(type)) }
+  const stuckIn = (all: House, one: HouseObject) =>
+    leavesOfThing(all, one).flatMap((leaf) => {
+      const enough = usefulOf(leaf)
+      const { share, meets } = reachOf(all, leaf)
+      return meets && share < enough ? [{ leaf, enough, share, meets }] : []
+    })
+  const groups = new Map<string, ReturnType<typeof stuckIn>>()
+  for (const one of stuckIn(around, object)) {
+    const by = `${one.meets.kind} ${one.meets.id}`
+    groups.set(by, [...(groups.get(by) ?? []), one])
+  }
+  return [...groups.values()].flatMap((stuck): SwingFault[] => {
+    const { meets } = stuck[0]!
+    if (!ids.has(object.id) && !ids.has(meets.id)) return []
+    const other = thingIn(house, meets)
+    if (other && asked.isSaid(object, other.id)) return []
+    const off = other && movedOff(other, FARTHEST, asked, (there) => isFree(house, there, stuck))
+    const itself = () =>
+      movedOff(object, FARTHEST_ITSELF, asked, (there) => {
+        const objects = around.objects.map((one) => (one.id === there.id ? there : one))
+        return !stuckIn({ ...around, objects }, there).length
+      })
+    const how = off ? `move that ${off}` : `move ${object.id} ${itself() ?? 'to where there is more room before it'}`
+    const what = `${listed(stuck)}, then ${other ? asked.label(other) : inWords(meets)} is in the way`
+    return [
+      {
+        key: `${object.id} opens ${meets.id}`,
+        message: `${asked.label(object)} doesn't open far enough: ${what}: ${how}`,
+        item: object,
+      },
+    ]
+  })
+}
+
+/** Of many as many as one reads. */
+const MOST_NAMES = 4
+
+/** "left door 20° only, drawer 0.1 m". */
+function listed(stuck: { leaf: Leaf; share: number }[]): string {
+  const names = stuck.slice(0, MOST_NAMES).map(({ leaf, share }) => `${leaf.name} ${far(leaf, share)}`)
+  const more = stuck.length - names.length
+  return `${names.join(', ')}${more ? ` and ${more} more` : ''} only`
 }
