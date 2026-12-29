@@ -16,7 +16,8 @@ import { inSeason } from './winter.js'
 export interface SceneryBuildOptions {
   /**
    * Plots whose houses are built as a single house is, inside and out, and not merged with the others: so a roof can lift, a
-   * door can open (`leafOf`) and a camera can go in. Each costs as many draw calls as a house of its own.
+   * door can open (`leafOf`) and a camera can go in. Each costs as many draw calls as a house of its own. Also ids of things
+   * outside such as `rowboat-1`: so a boat can ride the waves.
    */
   apart?: readonly string[]
 }
@@ -24,7 +25,8 @@ export interface SceneryBuildOptions {
 export interface BuiltScenery {
   group: THREE.Group
   /**
-   * The houses that were built apart, by plot; a plot without a house isn't in it. They are in `group`, too, where they stand.
+   * The houses that were built apart, by plot, and the things by id; what isn't there isn't in it. They are in `group`, too,
+   * where they stand.
    * In each are the walls, doors, roofs and things with their ids, as `buildStructure` and `buildObject` make them.
    */
   apart: ReadonlyMap<string, THREE.Group>
@@ -92,7 +94,17 @@ function* scenerySteps(
     else all.push({ thing, at: onPlot(one) })
     yield
   }
-  for (const { key: tree, build, at } of [...lindensOf(grown, lib), ...thingsOf(grown, lib)]) {
+  const outside = thingsOf(grown, lib)
+  for (const { id, build, at } of outside.filter((one) => chosen.has(one.id))) {
+    const alone = build()
+    alone.name = id
+    alone.userData = { id, kind: 'thing' }
+    at.decompose(alone.position, alone.quaternion, alone.scale)
+    apart.set(id, alone)
+    yield
+  }
+  const merged = outside.filter(({ id }) => !chosen.has(id))
+  for (const { key: tree, build, at } of [...lindensOf(grown, lib), ...merged]) {
     const key = named(tree)
     let thing = things.get(key) as Thing | undefined
     if (!thing) things.set(key, (thing = yield* thingOf(build(), lib)))
@@ -101,7 +113,7 @@ function* scenerySteps(
   }
   // Their shapes follow the ground: they are made anew, which takes a moment.
   all.push({ thing: yield* thingOf(yield* gardensAndFields(grown, lib), lib), at: new THREE.Matrix4() })
-  const place = named(JSON.stringify([grown.seed, grown.ground, grown.square, grown.ways, pavedIn(grown)]))
+  const place = named(JSON.stringify([grown.seed, grown.ground, grown.water, grown.square, grown.ways, pavedIn(grown)]))
   let ground = land.get(place)
   if (!ground) land.set(place, (ground = yield* landSteps(grown, lib)))
   const group = new THREE.Group()

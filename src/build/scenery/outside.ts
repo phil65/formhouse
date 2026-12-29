@@ -20,17 +20,21 @@ const SNOW = '#f7fafd'
 const DEEP = 0.4
 
 /** All things, with what makes one and where it stands: those with the same key are alike. */
-export function thingsOf(grown: Grown, lib: Materials): { key: string; build: () => THREE.Group; at: THREE.Matrix4 }[] {
+export function thingsOf(
+  grown: Grown,
+  lib: Materials,
+): { id: string; key: string; build: () => THREE.Group; at: THREE.Matrix4 }[] {
   const { pieces = {}, things = [] } = grown.outside ?? {}
   const { scene } = blankHouse('Place', { floor: 'Ground floor', room: 'Room' })
   const season = isWinter(grown) ? 'winter' : 'summer'
-  return things.flatMap(({ piece, at, rotation, height }) => {
+  return things.flatMap(({ id, piece, at, rotation, height }) => {
     const own = Object.hasOwn(pieces, piece) ? pieces[piece] : undefined
     if (!own) return []
     const object: HouseObject = { id: piece, type: 'custom', position: [0, 0], rotation: 0, parts: own.parts }
     const turn = new THREE.Matrix4().makeRotationY(THREE.MathUtils.degToRad(rotation))
     return [
       {
+        id,
         key: JSON.stringify([own.parts, season]),
         build: () => buildObject(object, lib, { ...scene, season }),
         at: turn.setPosition(at[0], height, -at[1]),
