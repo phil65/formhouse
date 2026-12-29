@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-29
+
 - **Water in a scenery**: `water: sea`, `river` or `lake`, or `water: { sea: south, river: Mill Brook, lake: true }`. A sea lies on one side and goes on to the horizon, a river winds past the
   square with a bridge for each way that crosses it, a lake lies between two ways and is frozen on snow. Ways that lead to the sea end in a jetty; there are rowing boats
   (`outside: { boats: false }` for none). A look can say it in its `values`, a style with `export const water = 'sea'`. See [docs/scenery.md](docs/scenery.md#water).
