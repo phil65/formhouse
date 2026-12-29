@@ -20,6 +20,7 @@ All notable changes to **formhouse** are documented in this file.
   [docs/scenery.md](docs/scenery.md#trees).
 - **Hills, mountains or mesas on the horizon of a place**: `ground: { horizon: mountains }`. Three ranges far beyond the edge, with gaps for ways, rivers and the sea. Their haze is the sky that shines through, so they suit every light. Left
   out, a place is what it was. A host's camera should see some 700 m far. See [docs/scenery.md](docs/scenery.md#the-ground). `Materials` may have `far(surface)` for them, as `MaterialLibrary` does.
+- **Fixed**: some cities by the sea could not be grown (`undefined is not an object`), for the length of one of their ways.
 
 ## [0.24.0] - 2026-12-29
 

@@ -58,8 +58,9 @@ export function toShore(given: Way, sea: Body, to: P2): { way: Way; jetty?: Deck
   const { line } = way
   const all = lengthOf(line)
   for (let metres = 0; metres < all; metres += LOOK) {
-    const p = along(line, metres)!
-    if (sea.into(p) < -END) continue
+    // Rounding may leave nothing right at its end.
+    const p = along(line, metres)
+    if (!p || sea.into(p) < -END) continue
     const own = pieceOf(line, 0, metres)
     const [before, end] = [own.at(-2)!, own.at(-1)!]
     const long = reach(end[0] - before[0], end[1] - before[1])

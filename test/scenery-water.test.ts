@@ -226,6 +226,12 @@ describe('the water of a place', () => {
       expect(wet.outside!.things.find((thing) => thing.id === id)).toMatchObject({ at, rotation })
   })
 
+  test('leaves alone a way that never gets to the sea, whatever its length is', async () => {
+    const city = { avenues: 3, streets: 3, houses: 0 }
+    const { grown } = await growth({ seed: 1, style: 'own.style.ts', city, water: 'sea', ground: { size: 400 }, trees: 0, outside: 'none' }) // prettier-ignore
+    expect(kindsIn(grown!)).toEqual(['sea'])
+  })
+
   test('has bridges only on level ground, also beside a beach, and no jetty in the mouth of a river', async () => {
     for (let seed = 1; seed <= 12; seed++) {
       const grown = await grow({
