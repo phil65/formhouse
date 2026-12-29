@@ -11,8 +11,8 @@ import { share, shared } from '../build/shared.js'
 import { buildSeeThrough, buildStructure } from '../build/structure.js'
 import { buildUnderlays, showUnderlays } from '../build/underlays.js'
 import { finishPainting } from '../build/textures.js'
-import { buildingTop } from '../house/building.js'
 import { CATALOG } from '../house/catalog.js'
+import { type Expanse, expanseOf, radiusOf, sightOf } from '../house/expanse.js'
 import type { Files } from '../house/files.js'
 import { isOutlet, onFloor, spotOn } from '../house/lines.js'
 import { awayIn, type Finding, type Motion } from '../house/motion.js'
@@ -98,6 +98,8 @@ export class Stage {
   /** `saw`: what the object read from the scene when it was built. */
   #objects = new Map<string, { key: string; saw: Partial<Scene>; group: THREE.Group }>()
   #snow: Snowfall | null = null
+  /** What light, haze and ground go by: the plot, and what is large around it. */
+  #expanse: Expanse
   #skyKey = ''
   #sky: THREE.Texture | null = null
   #environment: THREE.WebGLRenderTarget | null = null
@@ -121,6 +123,7 @@ export class Stage {
   /** `files`: what is in those the house names (`readFiles`), or {} until they are read; without, names are addresses. */
   constructor(house: House, { files }: { files?: Files } = {}) {
     this.#house = house
+    this.#expanse = expanseOf(house)
     this.materials = new MaterialLibrary(undefined, files)
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
@@ -188,6 +191,7 @@ export class Stage {
   build(house: House): void {
     this.onDiscard()
     this.#house = house
+    this.#expanse = expanseOf(house)
     // What was carried, or the floor it was carried on, is gone (undone).
     if (this.#moves?.follow(house) === false) this.#dropMoves()
     this.materials.setHouse(house)
@@ -202,6 +206,7 @@ export class Stage {
       { ...scene, snowfall: null, sun: null },
       revision,
       wells,
+      this.#expanse,
     ])
     if (structureKey !== this.#structureKey) {
       for (const group of this.#structures.values()) discard(group)
@@ -406,8 +411,7 @@ export class Stage {
 
   /** Color, strength and direction of the light; the sky's own comes with `environment`. */
   #light(m: Mood, environment: THREE.WebGLRenderTarget): void {
-    const { plot } = this.#house.scene
-    const [w, s, e, n] = plot
+    const [w, s, e, n] = this.#expanse.rect
     const center = new THREE.Vector3((w + e) / 2, 0, -(s + n) / 2)
     this.scene.environment = environment.texture
     this.#daylight = m.environment
@@ -422,15 +426,13 @@ export class Stage {
     this.#sun.position
       .set(...m.sun.from)
       .normalize()
-      .multiplyScalar(this.#radius() * 2)
+      .multiplyScalar(radiusOf(this.#expanse) * 2)
       .add(center)
   }
 
-  /** Half of what has to lie in the light. */
-  #radius(): number {
-    const [w, s, e, n] = this.#house.scene.plot
-    const tall = this.#house.building ? buildingTop(this.#house) : 0
-    return Math.hypot(e - w, n - s, tall) / 2 + 1 + tall / 2
+  /** How far a camera in this house has to see. */
+  get sight(): number {
+    return Math.max(400, sightOf(radiusOf(this.#expanse)))
   }
 
   #skyLight(sky: THREE.Texture): THREE.WebGLRenderTarget {
@@ -453,11 +455,11 @@ export class Stage {
   #setMood(): void {
     const { scene } = this.#house
     const [w, s, e, n] = scene.plot
-    const key = JSON.stringify([scene.time, scene.sun, scene.season, scene.snowfall, scene.plot, this.#house.building])
+    const key = JSON.stringify([scene.time, scene.sun, scene.season, scene.snowfall, scene.plot, this.#expanse])
     if (key === this.#skyKey) return
     this.#skyKey = key
     const m = mood(scene)
-    const radius = this.#radius()
+    const radius = radiusOf(this.#expanse)
 
     this.#sky?.dispose()
     this.#environment?.dispose()
@@ -465,7 +467,7 @@ export class Stage {
     this.#environment = this.#skyLight(this.#sky)
     this.scene.background = this.#sky
     this.#light(m, this.#environment)
-    this.#haze = new THREE.Fog(m.sky[2], radius * 2.5, radius * 9)
+    this.#haze = new THREE.Fog(m.sky[2], radius * 2.5, sightOf(radius))
     this.hazy = this.#hazy
     const shadow = this.#sun.shadow.camera
     shadow.left = shadow.bottom = -radius
@@ -566,7 +568,7 @@ export class Stage {
 
   shoot({ width, height, target, camera: seen, portrait, quality = 0.85 }: Shot): string {
     const { renderer, scene } = this
-    const camera = seen?.clone() ?? new THREE.PerspectiveCamera(target.eyes ? 65 : FOV, width / height, 0.1, 400)
+    const camera = seen?.clone() ?? new THREE.PerspectiveCamera(target.eyes ? 65 : FOV, width / height, 0.1, this.sight)
     const { background } = scene
     const through = this.seeThrough
     const ratio = renderer.getPixelRatio()
@@ -593,7 +595,7 @@ export class Stage {
             : this.#alone(target.focus!, portrait, camera.aspect)
         camera.position.copy(pose.position)
         camera.lookAt(pose.target)
-        scene.fog = this.#haze
+        scene.fog = this.#clear(camera, pose, portrait !== undefined)
         if (portrait !== undefined) scene.background = PAPER
       }
       const seat = target.eyes && this.#objects.get(target.eyes)?.group
@@ -619,6 +621,17 @@ export class Stage {
       this.#trail.visible = true
       this.#back()
     }
+  }
+
+  /** What a picture is of is never lost in the haze, however far away the camera has to be for all of it; `alone`: there is none. */
+  #clear(camera: THREE.PerspectiveCamera, { position, target }: CameraPose, alone: boolean): THREE.Fog {
+    const [haze, far] = [this.#haze!, position.distanceTo(target)]
+    camera.near = Math.max(camera.near, far / 1000)
+    camera.far = Math.max(camera.far, 2 * far)
+    camera.updateProjectionMatrix()
+    if (alone) return new THREE.Fog(haze.color, 10 * far, 20 * far)
+    if (far < haze.near) return haze
+    return new THREE.Fog(haze.color, Math.max(haze.near, far / 2), Math.max(haze.far, 2 * far))
   }
 
   /** Until the next `#back` everything is where the house has it. */

@@ -20,6 +20,7 @@ import {
   faultsAfter,
 } from './place.js'
 import { area, dedupeOutline, groundFloor, inOrder, wallJunctions, wallLength, floorElevation } from './plan.js'
+import { longFaults } from './expanse.js'
 import { anchorOf, followFloors, followLines, isOutlet, isPlug, lineLength, routeStops } from './lines.js'
 import { wireFor } from './power.js'
 import {
@@ -209,6 +210,7 @@ export function applyOps(
   const wrong = [
     ...asWarnings(structural || stairs ? faultsAfter(was, draft, ids) : placementFaults(draft, ids)),
     ...stairsToNowhere(house, draft).map((message): Warning => ({ kind: 'stairs', message })),
+    ...asWarnings(longFaults(was, draft, ids)),
   ]
   for (const object of draft.objects) guests.leave(object)
   // What was changed about a thing of a room is a change of that.

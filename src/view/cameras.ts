@@ -67,6 +67,8 @@ export class Cameras {
   #walk: Walk | null = null
   #placing = false
   #figure = new Figure()
+  /** How far it sees now: a house may become a stadium. */
+  #sight = 0
   #held = false
   #keys = new Set<string>()
   /** The picture in pixels; `covered`: so many at the left lie under something. */
@@ -225,8 +227,7 @@ export class Cameras {
     const mode = this.#mode
     camera.fov = LENS[mode]
     camera.near = this.#far ? 5 : mode === 'walk' ? 0.05 : 0.1
-    camera.far = this.#far ? 1500 : 400
-    camera.updateProjectionMatrix()
+    this.#reach()
     const free = mode === 'free'
     controls.enableRotate = free
     controls.screenSpacePanning = mode !== 'dollhouse'
@@ -236,7 +237,18 @@ export class Cameras {
     controls.touches.TWO = THREE.TOUCH.DOLLY_PAN
     const scale = fitting(1, LENS[mode]) / fitting(1)
     controls.minDistance = free ? 1.2 : 4 * scale
-    controls.maxDistance = 90 * (free ? 1 : Math.min(scale, 1200 / 90))
+  }
+
+  /** How far it sees, and how far away one gets: from everywhere all of what is large is seen. */
+  #reach(): void {
+    const { camera, controls, stage } = this
+    const { sight } = stage
+    this.#sight = sight
+    const by = sight / 400
+    const scale = fitting(1, LENS[this.#mode]) / fitting(1)
+    camera.far = (this.#far ? 1500 : 400) * by
+    controls.maxDistance = 90 * by * (this.#mode === 'free' ? 1 : Math.min(scale, 1200 / 90))
+    camera.updateProjectionMatrix()
   }
 
   /** The dollhouse by a quarter: 1 to the left, -1 to the right. */
@@ -308,6 +320,7 @@ export class Cameras {
   }
 
   #moveTo(to: CameraPose, now = false): void {
+    if (this.#sight !== this.stage.sight) this.#reach()
     if (now || calm()) {
       this.stop()
       this.camera.position.copy(to.position)
@@ -677,6 +690,7 @@ export class Cameras {
 
   /** Moves the camera by one frame, before the picture is drawn; true while it goes on moving. */
   tick(now: number, seconds: number): boolean {
+    if (this.#sight !== this.stage.sight && !this.#descent) this.#reach()
     if (this.#descent) {
       if (!this.#descent.move(this.camera, now)) this.#land()
     } else if (this.#flight && !fly(this.#flight, now, this.camera, this.controls.target)) this.stop()

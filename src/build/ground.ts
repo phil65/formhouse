@@ -1,6 +1,7 @@
 /** The garden: ground, paths and terraces. */
 import type * as THREE from 'three'
 import { buildingRect, isUpstairs } from '../house/building.js'
+import { expanseOf, radiusOf, sightOf } from '../house/expanse.js'
 import { stairOpenings } from '../house/place.js'
 import { bounds, floorElevation } from '../house/plan.js'
 import type { P2 } from '../house/schema.js'
@@ -19,7 +20,7 @@ import {
 } from './geometry.js'
 import { footprintOf } from './walls.js'
 
-/** How far the ground reaches beyond the plot. */
+/** How far the ground reaches beyond the plot at least. */
 const SURROUNDINGS = 90
 
 /**
@@ -49,8 +50,10 @@ function sunken(context: Context, z: number): P2[][] {
 export function buildGround(context: Context): THREE.Group {
   const { house, lib, winter } = context
   const b = new Builder()
-  const [w, s, e, n] = house.scene.plot
-  const r = SURROUNDINGS
+  const expanse = expanseOf(house)
+  const [w, s, e, n] = expanse.rect
+  // Of a large place one doesn't see the end of the ground: there is haze over it.
+  const r = Math.max(SURROUNDINGS, sightOf(radiusOf(expanse)) - 2 * SURROUNDINGS)
   // Down the stairs one looks into the cellar, not onto grass.
   const first = house.floors.findIndex((floor) => floorElevation(house, floor.id) >= 0)
   let parts = [rect(w - r, s - r, e + r, n + r)]

@@ -15,6 +15,8 @@ export type Shape = Record<string, Test | { optional: Test }>
 export const RESERVED = ['house', 'scene', 'outside', 'objects', 'roofs', 'zones', 'floors', 'lines', 'circuits']
 /** Watts of one thing: more than any house gets. */
 export const MAX_POWER = 100_000
+/** Metres of a part, and from the middle of its thing: a roof over a stadium. As far as a camera sees at least. */
+export const LONGEST_PART = 400
 
 export const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -117,9 +119,17 @@ const profile = listOf(
   400,
   '[[width, height], ...] from the bottom up, both as a share from 0 to 1 of the size',
 )
-const flatPoint = numbers('x, z', -50, 50)
-const thick = either(number(0.001, 5), numbers('width, height', 0.001, 5), 'metres, or [width, height] of a flat strip')
-const section = either(numbers('z, width, depth', -50, 50), numbers('z, width, depth, x, y', -50, 50), 'wrong')
+const flatPoint = numbers('x, z', -LONGEST_PART, LONGEST_PART)
+const thick = either(
+  number(0.001, LONGEST_PART),
+  numbers('width, height', 0.001, LONGEST_PART),
+  'metres, or [width, height] of a flat strip',
+)
+const section = either(
+  numbers('z, width, depth', -LONGEST_PART, LONGEST_PART),
+  numbers('z, width, depth, x, y', -LONGEST_PART, LONGEST_PART),
+  'wrong',
+)
 const settings = (fields: JsonSchema): JsonSchema => ({
   type: 'object',
   properties: fields,
@@ -205,7 +215,7 @@ const optional = (one: Test) => ({ optional: one })
 
 const JOINT =
   '{name: "left door", at: [x, y, z] on the hinge, axis: "x"|"y"|"z" (default z), turn: degrees up to 180} or {name, by: [x, y, z] in metres}'
-const spot = numbers('x, y, z', -50, 50)
+const spot = numbers('x, y, z', -LONGEST_PART, LONGEST_PART)
 /** That a hinge has `at` and `turn`, and a slide only `by`, is told by `validate.ts`. */
 const joint = small(
   { name: text, at: spot, axis: oneOf('x', 'y', 'z'), turn: number(-180, 180, ' (degrees)'), by: spot },
@@ -340,7 +350,7 @@ export const SHAPES = {
     floor: optional(text),
     position: point,
     rotation: number(-3600, 3600, ' (degrees)'),
-    size: optional(numbers('width, depth, height', 0.005, 100)),
+    size: optional(numbers('width, depth, height', 0.005, LONGEST_PART)),
     lift: optional(number(-3, 60)),
     surface: optional(surface),
     accent: optional(surface),
@@ -375,13 +385,13 @@ export const SHAPES = {
   part: {
     name: optional(text),
     shape: oneOf('box', 'cylinder', 'sphere', 'cone', 'cushion', 'turned', 'tube', 'outline', 'body', 'text', 'piece'),
-    size: optional(numbers('x, y, z', 0.001, 50)),
-    at: optional(numbers('x, y, z', -50, 50)),
+    size: optional(numbers('x, y, z', 0.001, LONGEST_PART)),
+    at: optional(numbers('x, y, z', -LONGEST_PART, LONGEST_PART)),
     rotate: optional(rotate),
     round: optional(number(0, 5)),
     top: optional(number(0, 10, ' (1 = as wide as below)')),
     profile: optional(profile),
-    path: optional(listOf(numbers('x, y, z', -50, 50), 2, 400, '2 to 400 points [x, y, z]')),
+    path: optional(listOf(numbers('x, y, z', -LONGEST_PART, LONGEST_PART), 2, 400, '2 to 400 points [x, y, z]')),
     thick: optional(thick),
     closed: optional(boolean),
     sharp: optional(boolean),
@@ -413,14 +423,14 @@ export const SHAPES = {
   },
   cut: {
     shape: cutShape,
-    size: optional(numbers('x, y, z', 0.001, 50)),
-    at: optional(numbers('x, y, z', -50, 50)),
+    size: optional(numbers('x, y, z', 0.001, LONGEST_PART)),
+    at: optional(numbers('x, y, z', -LONGEST_PART, LONGEST_PART)),
     rotate: optional(rotate),
     outline: optional(listOf(flatPoint, 3, 200, '3 to 200 corners [x, z] seen from the front')),
     holes: optional(
       listOf(listOf(flatPoint, 3, 200, 'corners'), 1, 60, 'a list of holes, each at least 3 corners [x, z]'),
     ),
-    thick: optional(number(0.001, 50)),
+    thick: optional(number(0.001, LONGEST_PART)),
     smooth: optional(boolean),
     flat: optional(boolean),
   },
