@@ -4,6 +4,17 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- **Water in a scenery**: `water: sea`, `river` or `lake`, or `water: { sea: south, river: Mill Brook, lake: true }`. A sea lies on one side and goes on to the horizon, a river winds past the
+  square with a bridge for each way that crosses it, a lake lies between two ways and is frozen on snow. Ways that lead to the sea end in a jetty; there are rowing boats
+  (`outside: { boats: false }` for none). A look can say it in its `values`, a style with `export const water = 'sea'`. See [docs/scenery.md](docs/scenery.md#water).
+- **Changed: a `beach` has a sea, and so have the styles `coast` and `harbour`**, also in an existing file. Its side has no plots, so houses may stand elsewhere, and there is
+  room for fewer. `water: none` gives the place back as it was. Places on other ground stay what they were.
+- `grown.water` has it as plain data: level, outline, the line of a river with its widths, bridges and jetties. **`depthAt(grown, [x, y])`** is how deep it is; `standAt` stands on
+  bridges, jetties and ice, and `heightAt` is the bed. Each water is a mesh of its own named by its id, which a host may replace with waves.
+- `apart` of `buildScenery` also takes things outside, such as `rowboat-1`: a group that a host can move.
+- A style hears `water` as a side in `plot.edges`.
+- **Three more standard pieces**: `bridge`, `jetty`, `rowboat`; and a surface `water`.
+
 ## [0.20.0] - 2026-12-29
 
 - **`formhouse/program`** for a host with kinds of programs of its own (options and one function that gives plain data): `generatorOf` runs such a

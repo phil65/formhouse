@@ -2,7 +2,7 @@
 
 A **scenery** is a village grown from some 5 to 15 lines, as a backdrop for pictures and films. Its 40 houses as data are 610 kB
 of JSON; the file names a style and a seed, says how many, and gets a place and the names of what is there. **A first version is
-built** (`src/scenery`, `src/build/scenery`): styles, a square, ways, hills, kinds of ground, houses, trees, and what is around them. It is a trial. What is not built is
+built** (`src/scenery`, `src/build/scenery`): styles, a square, ways, hills, kinds of ground, water, houses, trees, and what is around them. It is a trial. What is not built is
 under [Later](#later).
 
 The idea of an ordered list of rewrite rules is from [MarkovJunior](https://github.com/mxgmn/MarkovJunior). This is no
@@ -36,10 +36,11 @@ changes:
 | `options` | what the style has to set, by name: [below](#options-of-a-style) | its defaults |
 | `ground.kind`, `.color` | what the place lies on, `beach` or `snow` for instance; its color as `#rrggbb` in the place of the kind's own: [below](#the-ground) | what the style proposes, else `meadow` |
 | `ground.size`, `.hills` | metres a side, 100 to 400; how far the highest point is above the square, 0 to 30 | 340, 0 |
+| `water` | `sea`, `river` or `lake`, or several with a side or a name, `{ sea: south, river: Mill Brook }`; or `none`: [below](#water) | what the look or the style proposes, else a sea on a `beach` and nothing elsewhere |
 | `village.houses` | how many, 0 to 100 | needed |
 | `village.ways` | the names of 1 to 5 ways, up to 60 letters each; ids come from them: `Mühlgasse` is `muehlgasse` | three: `way-1` … |
 | `trees` | how many trees and shrubs, 0 to 400 | what suits the ground: 60 on a meadow |
-| `outside` | what is around the houses: a fountain, stalls, lamps, signposts, an avenue, gardens, fields; or `none`: [below](#around-the-houses) | what suits the ground |
+| `outside` | what is around the houses: a fountain, stalls, lamps, signposts, an avenue, gardens, fields, boats; or `none`: [below](#around-the-houses) | what suits the ground |
 | `look` | what the style and all pieces in the houses hear, or the name of a JSON file with that: [looks](programs.md#looks) | none |
 | `changes` | by the id of a plot what is different there, or `none`: then one more house comes at the end; or by the id of a thing outside; 200 at most: [below](#changes-by-hand) | none |
 
@@ -55,13 +56,14 @@ out differently, and no old layout code is kept. Who needs a place to stay keeps
 
 1. Hills on a grid, flat at the square. Around the square are ten places, 36 degrees apart; the ways take the 1st, 5th, 9th, 3rd
    and 7th of them, in the order of the file, and wind out to the edge. So one more way takes one place and moves no other way.
+   [Water](#water) comes next, where it takes the fewest plots; hills and ways make room for it.
 2. **Plots**: the other places around the square, and both sides of the ways. Each has an id and an order.
 3. The first `houses` of them that aren't `none` get a house, all by themselves: the style makes a `House` of what it hears
    about the plot, and a seed.
 4. Trees where nothing else is, by the kind of ground: an old one on the square, some behind the houses, the others in small woods.
 5. What is [around the houses](#around-the-houses), last of all, so that nothing before it depends on it.
 
-`growScenery` gives all of that as plain data (`grown`: `ground`, `square`, `ways`, `plots`, the `next` one to get a house, `houses`, `trees`, `outside`), `buildScenery`
+`growScenery` gives all of that as plain data (`grown`: `ground`, `water` if there is any, `square`, `ways`, `plots`, the `next` one to get a house, `houses`, `trees`, `outside`), `buildScenery`
 makes three.js objects of it.
 
 - **A house stays in coordinates of its own.** Roofs are rectangles along the axes, so no house can be turned in its
@@ -96,6 +98,59 @@ One word makes a beach or a winter of a place: `ground: { kind: beach }`.
 - **For somebody who walks there**: `standAt(grown, [east, north])` is how high one stands at a point of the plan, on the square, on a way or
   on the ground, for every kind of ground and beyond its edge. Houses, their steps and their terraces are not in it. `heightAt` is the bare ground.
 
+## Water
+
+```yaml
+water: river # or sea, lake, none
+```
+
+```yaml
+water: { sea: south, river: Mill Brook, lake: true } # all there is, each at most once
+```
+
+| Field | What it says | What comes of it |
+| --- | --- | --- |
+| `sea` | `true`, or `north`, `east`, `south`, `west` | A sea on this side, on to the horizon; with `true` on the side where it takes the fewest plots. A way that leads there ends at the shore in a jetty |
+| `river` | `true` or its name | A river that winds past the houses at the square from one edge to another, or into the sea, some 7 to 13 m wide. Each way that crosses it has a bridge |
+| `lake` | `true` or its name | A lake between two ways, some 25 to 45 m across; frozen on `snow`: one can stand on it |
+
+- **Who says it**, the strongest first: the file; the name `water` in the `values` of the scenery's look; [the style](#a-style-as-a-program) (`harbour` a sea); the
+  ground: a `beach` has a sea. The first of them says all of it: with `water: river` a beach has no sea. A look may have a color under that name
+  instead: then the water that is there is tinted.
+- **Without water a place is what it was**, to the last bit. With it there are other plots, so houses and ways may be elsewhere, and there is room for fewer. Too many houses are
+  an error that says so. A river or a lake the file asks for and that has no room is an error, too: a lake needs some 160 to 200 m, a river 140. What only a ground, a
+  style or a look proposes is left out there.
+- **One level for all of it**, 1.1 m below the square. The hills give way to it: a river never climbs. No plot, tree, garden, field or lamp is in it or on its bank.
+- **Bridges** are as wide as the way and a little arched, and the way goes on at both ends without a step. All of a place are of wood, or all of stone, by the seed; on a beach of wood.
+- **Boats** lie at a jetty, at a lake and on the beach: `outside: { boats: false }` for none. Jetties and boats go with `outside: none`, bridges stay.
+- **Things like any other**: `mill-lane-bridge`, `mill-lane-jetty` and `rowboat-1` take [changes](#changes-by-hand), and are the [standard pieces](props.md#standard-pieces) `bridge`, `jetty` and
+  `rowboat`, for which a look can name others in `kinds`. Only a bridge can't be taken away: a way needs it.
+
+**As data** it is `grown.water`, which isn't there in a dry place:
+
+```ts
+{
+  bed: 'sand:#cdb387', // what lies under it and at its edge
+  waters: [
+    { id: 'sea', kind: 'sea', side: 'south', level: -1.1, surface: 'water:#3a93a6', outline: [[east, north], …] },
+    { id: 'river', kind: 'river', name: 'Mill Brook', level: -1.1, surface: '…', outline: […], line: […], wide: [8.4, …] },
+    { id: 'lake', kind: 'lake', level: -1.1, surface: '…', outline: […] }, // on snow with `frozen: true`
+  ],
+  bridges: [{ id: 'mill-lane-bridge', way: 'mill-lane', water: 'river', at, rotation, half, height, rise }],
+  jetties: [{ id: 'church-way-jetty', way: 'church-way', water: 'sea', at, rotation, half, height, rise: 0 }],
+}
+```
+
+- `outline` goes around the surface counter-clockwise, with what lies beyond the edge. `line` is the middle of a river the way it flows, `wide` its width at each of these points.
+- A bridge or a jetty is a box, `half` as long and as wide as it is, that goes from west to east at rotation 0. One walks on it at `height`, in the middle of an arch `rise` higher.
+- **`depthAt(grown, [east, north])`** is how deep the water is there, 0 on land. `heightAt` is the bed. `standAt` stands on bridges, jetties and ice, else on the bed.
+- `outline` is the shore on the plan, to some 10 cm; exactly where the water ends is where `depthAt` is 0.
+
+**Waves of one's own.** What is built has one mesh for each water, still and level, with the name of its id and `userData: { id, kind: 'water' }`. It is a little clear at its edge
+(the points have a color with an alpha; `fading(surface)` makes the material), and the bed below it is part of the ground. A host with waves hides that mesh
+(`group.getObjectByName('sea')`) and lays its own surface there, by the `outline` at `level`; small waves need no hole in the ground, for the bed falls away from the shore. A
+boat that rides them is built by itself: `buildScenery(grown, materials, { apart: ['rowboat-1'] }).apart.get('rowboat-1')` is a group with its place and its turn, whose origin is 16 cm below the water.
+
 ## Around the houses
 
 A village has a fountain or a well with benches, stalls, lamps, signposts, trees along a way, gardens with a path to the door, and fields,
@@ -114,6 +169,7 @@ outside: { square: well, stalls: 3, lamps: false, avenue: palm, gardens: wall }
 | `avenue` | trees on both sides of the ways: `round`, `fir`, `pine`, `palm`, `bare`, `snowfir`, `none` | along one way, by the seed: palms on a beach and in a desert, bare trees in snow, else round ones |
 | `gardens` | what is around the houses: `hedge`, `fence`, `wall`, `mixed` for some of each, `open` for only a path to the door, `none` | `mixed` on a meadow, a wall of dry stone on a heath, a fence on a beach and in snow, `open` in a desert |
 | `fields` | strips in a few colors with hedges between them, beyond the houses | on a meadow |
+| `boats` | rowing boats at jetties, on the beach and at a lake, where there is [water](#water) | `true` |
 
 - **Who says it**, the strongest first: the file; the `values` of the scenery's look under the same names; the ground, with the seed. A value of
   a look that doesn't fit counts as none.
@@ -122,7 +178,7 @@ outside: { square: well, stalls: 3, lamps: false, avenue: palm, gardens: wall }
 - **What has no room isn't there**: nothing stands in a way, a house, a door or another thing. So there may be fewer stalls than asked for, a gap in
   a row of lamps, or no border at a house with a fence of its own. A garden ends at the border of its neighbour. A plot
   with `none` stays free, without a path and a garden.
-- **The things are pieces**, the [standard ones](props.md#standard-pieces) `fountain`, `well`, `bench`, `stall`, `streetlamp` and `signpost`. So they hear the
+- **The things are pieces**, the [standard ones](props.md#standard-pieces) `fountain`, `well`, `bench`, `stall`, `streetlamp`, `signpost`, and at the water `bridge`, `jetty` and `rowboat`. So they hear the
   look, and one of its own takes the place of any of them: `look: { kinds: { streetlamp: toadstool.prop.ts } }`.
   A signpost gets the name of its way on the parts `name 1` and `name 1 behind`, where they have a `text`.
 - **As data** they are `grown.outside`: `things` with their `id`, `at`, `rotation`, `half`, `height` and which of the `pieces` they are; `gardens` by the ids of their plots with
@@ -159,7 +215,7 @@ No other house and no plot changes with that. A change that can't be done is a w
 wrong option, a style that doesn't exist, a thing that is gone, a wall after which the house would be broken, a
 piece that can't be made that way or has no room on the plot.
 
-**A thing outside** has an id as well: `fountain`, `well`, `bench-1`, `stall-1`, `square-lamp-1`, `mill-lane-lamp-1`, `mill-lane-signpost`, `field-1`. It
+**A thing outside** has an id as well: `fountain`, `well`, `bench-1`, `stall-1`, `square-lamp-1`, `mill-lane-lamp-1`, `mill-lane-signpost`, `mill-lane-bridge`, `rowboat-1`, `field-1`. It
 takes `none`, or `from` (another piece), `options`, `seed`, `look` and `changes` by the names of its parts; a field takes only `none`. The others keep their
 ids and places. `describeScenery` has the ids there are, and one that is nowhere is a warning.
 
@@ -233,13 +289,15 @@ Beside a way there is a gap of 1.8 m at least between two plots, and a front is 
 **`ground`**, if the style exports it, is the kind of ground it goes with: `export const ground = 'beach'`. The scenery and its look [may say
 another one](#the-ground). A house doesn't hear which it is.
 
+**`water`** is the same for [water](#water), as in a file: `export const water = 'sea'`, or `{ river: true }`.
+
 **`plot`** is all a house hears. It never knows another house, so none changes another.
 
 | Field | |
 | --- | --- |
 | `id`, `at`, `number` | `mill-lane-l3`, `way`, 3; `square-1`, `square`, 1 |
 | `wide`, `deep` | the room there is |
-| `edges` | what lies `front`, `right`, `back` and `left`, seen from the street: `street`, `square`, `neighbour` (the next plot is less than 8 m away) or `open` |
+| `edges` | what lies `front`, `right`, `back` and `left`, seen from the street: `street`, `square`, `neighbour` (the next plot is less than 8 m away), `water` (within 40 m, and no plot before it; never in front) or `open` |
 | `free` | metres to the next plot `left`, `right` and `back`, up to 20 |
 | `slope` | how much higher the hill is than the plot, 5 m beyond each side; less than 0 where it falls away. The plot is level |
 
@@ -432,7 +490,8 @@ A warning, since another seed moves plots: `changes "church-way-r15": no house g
   `materials` (photos, patterns) isn't shown yet: a library has the pictures of one house.
 - **One mesh a surface** as it is written (`plaster:#efe2bf`), and one with vertex colors for everything plain.
 - **Light, sky, haze and time are the host's.** Shells know only the day, in summer or, on `snow`, in winter.
-- The ground goes on for 280 m beyond the edge of the place, for the haze to end it.
+- The ground goes on for 280 m beyond the edge of the place, for the haze to end it; a sea three times as far.
+- **Water**: one mesh each, and one for the bed.
 
 ## Building it again
 
@@ -481,12 +540,15 @@ What is around the houses adds 81,000 triangles and 14 draw calls to that, witho
 square 15,000, trees of the avenue and lamps 6,000 each; two stalls would be 5,000 more. All of it is merged by surfaces, and most has plain colors,
 which are one mesh. As data it is 25 kB. `outside: none` costs nothing.
 
+Water in a place of 340 m: a sea 6,100 to 7,000 triangles, a river 1,400 to 2,100, a lake 350 to 580, each one draw call, and one more for the bed. As data a river is 5 kB, the others 1 kB,
+each with the pieces for its bridge, its jetty and its boats.
+
 ## Later
 
 - **Things outside put elsewhere by hand**, and one more of them: `changes` can only take one away or make it another.
 - **A house at any point**, not only on a plot, and one from a file of its own: [a house by itself](house.md) can't be named here yet.
 - **More around the houses**: [ideas](ideas.md#more-for-the-ground-of-a-scenery-2026-12-28).
-- **Water and more for the ground**: [ideas](ideas.md#more-for-the-ground-of-a-scenery-2026-12-28).
+- **More for the ground and the water**: [ideas](ideas.md#more-for-the-ground-of-a-scenery-2026-12-28).
 - **For films**: growing house by house, a place by its name for a camera, a way from one to another, lit panes, falling snow.
 - **Options that change the plots**: `room` that depends on them; options in groups, or only with others.
 - **Programs for more than one house**: a castle, a quay, or how a place is laid out.
