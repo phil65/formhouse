@@ -26,6 +26,12 @@ export interface OutsideWords {
   fields: boolean
   /** Rowing boats, where there is water. */
   boats: boolean
+  /** Traffic lights where the ways of a city cross. */
+  signals: boolean
+  /** At the kerbs of a city and on its ways. */
+  cars: number
+  /** What stands along the pavements of a city: hydrants, mailboxes, bus stops, newsstands. */
+  pavements: boolean
 }
 type Word = keyof OutsideWords
 
@@ -34,6 +40,7 @@ const oneOf = (names: readonly string[]): Test =>
     names.includes(v as string) ? undefined : joined(names.map((name) => `"${name}"`)),
   )
 export const MOST_STALLS = 5
+export const MOST_CARS = 200
 
 export const WORDS: Record<Word, { must: Test; text: string }> = {
   square: { must: oneOf(MIDDLES), text: 'What stands on the square, with some benches; none: neither.' },
@@ -50,13 +57,25 @@ export const WORDS: Record<Word, { must: Test; text: string }> = {
   },
   fields: { must: boolean, text: 'Fields in strips beyond the houses.' },
   boats: { must: boolean, text: 'Rowing boats at a jetty, on the beach of a sea and at a lake, where there is one.' },
+  signals: { must: boolean, text: 'In a city: traffic lights where its ways cross.' },
+  cars: {
+    must: integer(0, MOST_CARS),
+    text: 'In a city: about how many cars there are, most of them parked at the kerbs, the others on their way.',
+  },
+  pavements: {
+    must: boolean,
+    text: 'In a city: hydrants, mailboxes, bus stops and newsstands along the pavements.',
+  },
 }
 
 /** What a garden of one house may be. */
 export const GARDEN = WORDS.gardens
 
+/** Those that are only for the streets of a city: it says itself what is usual there. */
+type StreetWord = 'signals' | 'cars' | 'pavements'
+
 /** One of each list, by the seed. */
-const USUAL: Record<GroundKind, { [W in Word]: readonly OutsideWords[W][] }> = {
+const USUAL: Record<GroundKind, { [W in Exclude<Word, StreetWord>]: readonly OutsideWords[W][] }> = {
   meadow: {
     square: ['fountain', 'fountain', 'well'],
     stalls: [0, 1, 2, 2],
@@ -117,6 +136,9 @@ const NONE: OutsideWords = {
   gardens: 'none',
   fields: false,
   boats: false,
+  signals: false,
+  cars: 0,
+  pavements: false,
 }
 
 /** As written: fields of its own, or none. */
@@ -156,9 +178,10 @@ export function wordsOf(
     return Object.hasOwn(values, word) && !WORDS[word].must(values[word]) ? values[word] : undefined
   }
   const own = proposed === 'none' ? NONE : proposed
+  const byGround: { [W in Word]?: readonly unknown[] } = USUAL[kind]
   const all = (Object.keys(WORDS) as Word[]).map((word) => [
     word,
-    heard(word) ?? own[word] ?? usual[word] ?? pick(USUAL[kind][word] as readonly unknown[], seed, 'outside', word),
+    heard(word) ?? own[word] ?? usual[word] ?? pick(byGround[word] ?? [NONE[word]], seed, 'outside', word),
   ])
   return { ...(Object.fromEntries(all) as OutsideWords), isAsked: heard('avenue') !== undefined }
 }

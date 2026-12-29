@@ -13,11 +13,17 @@ export const isWayChange = (id: string, ways: readonly string[]): boolean => way
 /** The benches of a park. */
 export const parkBench = (block: string, n: number): string => `${block}-bench-${n}`
 
+/** What only stands along the ways of a city. */
+export const STREET_KINDS = ['trafficlight', 'car', 'hydrant', 'mailbox', 'busstop', 'newsstand'] as const
+export type StreetKind = (typeof STREET_KINDS)[number]
+export const streetThing = ({ id }: Pick<Way, 'id'>, kind: StreetKind, n: number): string => `${id}-${kind}-${n}`
+const ALONG = new RegExp(`^-(lamp|${STREET_KINDS.join('|')})-\\d+$`)
+
 /** Whether something outside may have this id, whatever is there. */
 export const isThingId = (id: string, ways: readonly Pick<Way, 'id'>[]): boolean =>
   /^(fountain|well|(bench|stall|field|square-lamp|rowboat|block-\d+-\d+-bench)-\d+)$/.test(id) ||
   ways.some(
     (way) =>
       [signpost, bridge, jetty].some((idOf) => id === idOf(way)) ||
-      (id.startsWith(`${way.id}-lamp-`) && /-lamp-\d+$/.test(id)),
+      (id.startsWith(way.id) && ALONG.test(id.slice(way.id.length))),
   )

@@ -357,11 +357,13 @@ describe('the styles that come along', () => {
     async (name) => {
       // The plots of a suburb are wide: a garage, or two homes side by side.
       const ways = ['Mill Lane', 'Church Way', ...(name === 'suburb' ? ['Hill Way'] : [])]
-      const scenery = { ...PLACE, style: name, village: { houses: 24, ways } }
+      // Those of a big city are, too.
+      const houses = name === 'downtown' || name === 'warehouse' ? 18 : 24
+      const scenery = { ...PLACE, style: name, village: { houses, ways } }
       scenery.ground = { size: 340, hills: 9 }
       expect(checkScenery(scenery)).toEqual([])
       const { grown, problems, style: wrong } = await growScenery(scenery, { timeout: 60_000 })
-      expect({ problems, wrong, houses: grown!.houses.length }).toEqual({ problems: [], wrong: [], houses: 24 })
+      expect({ problems, wrong, houses: grown!.houses.length }).toEqual({ problems: [], wrong: [], houses })
       expect(describeScenery(grown!).split('\n').length).toBeLessThan(26)
       // A copy is a style like any other.
       const copy = await growScenery(

@@ -100,6 +100,88 @@ export const SHIPPED: Record<string, Shipped> = {
     },
     text: () => import('./adobe.js'),
   },
+  brownstone: {
+    room: { wide: [12, 21], deep: 18 },
+    options: {
+      houses: {
+        type: 'string',
+        enum: ['mixed', 'flat', 'bays', 'tenements'],
+        default: 'mixed',
+        description: 'Flat fronts, such with bay windows, or tenements with shops and fire escapes',
+      },
+      storeys: {
+        type: 'string',
+        enum: ['mixed', 'three', 'four', 'five'],
+        default: 'mixed',
+        description: 'Mixed: three or four, and more in the middle of the place and in tenements',
+      },
+      walls: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed', 'brown', 'brick', 'painted'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'Brown stone, bricks, or fronts in many colors; a color of your own is on what is there',
+      },
+      wood: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'The cornices and the frames of doors and bay windows',
+      },
+      roof: {
+        type: 'string',
+        format: 'color',
+        default: '#8b8780',
+        description: 'Tar and gravel on the roofs',
+      },
+      accent: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'Doors, awnings and shop signs',
+      },
+      stoops: {
+        type: 'boolean',
+        default: true,
+        description: 'Steps up to the doors; without them the houses begin at the pavement',
+      },
+      escapes: {
+        type: 'boolean',
+        default: true,
+        description: 'Fire escapes of iron on the tenements',
+      },
+      signs: {
+        type: 'boolean',
+        default: true,
+        description: 'Words over the shops',
+      },
+    },
+    outside: {
+      gardens: 'none',
+      signposts: false,
+    },
+    text: () => import('./brownstone.js'),
+  },
   coast: {
     room: { wide: [11, 14.5], deep: 17 },
     options: {
@@ -252,6 +334,97 @@ export const SHIPPED: Record<string, Shipped> = {
       avenue: 'none',
     },
     text: () => import('./crooked.js'),
+  },
+  downtown: {
+    room: { wide: [14, 22], deep: 18 },
+    options: {
+      houses: {
+        type: 'string',
+        enum: ['mixed', 'glass', 'deco', 'office', 'flats', 'cornice'],
+        default: 'mixed',
+        description: 'Glass towers, stepped ones with a crown, offices, flats, or old ones with a cornice',
+      },
+      storeys: {
+        type: 'integer',
+        minimum: 4,
+        maximum: 16,
+        default: 15,
+        description: 'Storeys in the middle of the place, some more or less; at its edge there are 4 to 6',
+      },
+      walls: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed', 'stone', 'brick'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'Piers and walls; a color of your own is on the stone and the bricks that are there',
+      },
+      glass: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'The tint of the glass towers',
+      },
+      roof: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'Tar and gravel on the roofs, and the metal of the crowns',
+      },
+      wood: {
+        type: 'string',
+        format: 'color',
+        default: '#8a6a4c',
+        description: 'The water tanks on the roofs',
+      },
+      accent: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'Awnings, shop signs and doors',
+      },
+      signs: {
+        type: 'boolean',
+        default: true,
+        description: 'Words over the shops',
+      },
+      tanks: {
+        type: 'boolean',
+        default: true,
+        description: 'Water tanks on the older roofs',
+      },
+    },
+    outside: {
+      gardens: 'none',
+      signposts: false,
+    },
+    text: () => import('./downtown.js'),
   },
   festival: {
     room: { wide: [14, 16], deep: 15 },
@@ -837,5 +1010,81 @@ export const SHIPPED: Record<string, Shipped> = {
       fields: false,
     },
     text: () => import('./toadstool.js'),
+  },
+  warehouse: {
+    room: { wide: [16, 24], deep: 18 },
+    options: {
+      houses: {
+        type: 'string',
+        enum: ['mixed', 'lofts', 'depots', 'factories'],
+        default: 'mixed',
+        description: 'Lofts with shops, depots with loading docks, or low factories with a chimney',
+      },
+      storeys: {
+        type: 'integer',
+        minimum: 2,
+        maximum: 7,
+        default: 5,
+        description: 'About how many; factories have two or three at most',
+      },
+      walls: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed', 'red', 'yellow', 'painted'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'The bricks, or paint over them; a color of your own is on both',
+      },
+      roof: {
+        type: 'string',
+        format: 'color',
+        default: '#7f7a72',
+        description: 'Tar and gravel on the roofs, and sheet metal over the docks',
+      },
+      wood: {
+        type: 'string',
+        format: 'color',
+        default: '#8a6a4c',
+        description: 'Water tanks and crates',
+      },
+      accent: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'Roller doors, window bars and shop fronts',
+      },
+      signs: {
+        type: 'boolean',
+        default: true,
+        description: 'Old words painted on the bricks',
+      },
+      tanks: {
+        type: 'boolean',
+        default: true,
+        description: 'Water tanks on the roofs',
+      },
+      escapes: {
+        type: 'boolean',
+        default: true,
+        description: 'Fire escapes of iron on the lofts',
+      },
+    },
+    outside: {
+      gardens: 'none',
+      signposts: false,
+    },
+    text: () => import('./warehouse.js'),
   },
 }

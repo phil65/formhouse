@@ -28,6 +28,10 @@ export const STANDARD: Record<string, Standard> = {
     about: 'A bridge for a way, from left to right: of boards on posts, or of stone with an arch below',
     load: () => import('./bridge.js'),
   },
+  busstop: {
+    about: 'A bus stop: a shelter of glass that is open to the front, with a bench in it and a sign',
+    load: () => import('./busstop.js'),
+  },
   campchair: {
     about: 'A folding chair for a camp: cloth between crossed rods',
     load: () => import('./campchair.js'),
@@ -35,6 +39,10 @@ export const STANDARD: Record<string, Standard> = {
   campervan: {
     about: 'An old camper van in two colors, with its nose at the front',
     load: () => import('./campervan.js'),
+  },
+  car: {
+    about: 'A car with its nose at the front: a sedan, a taxi, a family car, a van, a pickup or a truck',
+    load: () => import('./car.js'),
   },
   chair: {
     about: 'A chair for a table or a desk',
@@ -64,9 +72,21 @@ export const STANDARD: Record<string, Standard> = {
     about: 'A folding gazebo: a pointed roof of cloth on four thin legs',
     load: () => import('./gazebo.js'),
   },
+  hydrant: {
+    about: 'A fire hydrant, as it stands at the kerb of a city',
+    load: () => import('./hydrant.js'),
+  },
   jetty: {
     about: 'A jetty of boards on posts, from the shore on the left out into the water on the right',
     load: () => import('./jetty.js'),
+  },
+  mailbox: {
+    about: 'A mailbox for a pavement: a box with a round top on four short legs, one posts at its front',
+    load: () => import('./mailbox.js'),
+  },
+  newsstand: {
+    about: 'A newsstand: a kiosk with papers and magazines, one buys from its front under an awning',
+    load: () => import('./newsstand.js'),
   },
   nightstand: {
     about: 'A small chest beside a bed: drawers above, open below',
@@ -115,6 +135,10 @@ export const STANDARD: Record<string, Standard> = {
   tent: {
     about: 'A dome tent for a garden or a camp: two poles cross over it, one goes in from its front',
     load: () => import('./tent.js'),
+  },
+  trafficlight: {
+    about: 'A traffic light at a corner, with an arm over the road to the left; its lamps look to the front',
+    load: () => import('./trafficlight.js'),
   },
   vase: {
     about: 'A small vase, to stand on something',

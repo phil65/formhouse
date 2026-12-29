@@ -368,7 +368,8 @@ test('who looks into a storey sees nothing that hangs above it outside', async (
 }, 30_000)
 
 test('a house with enough rooms has a bath without anybody saying so', async () => {
-  for (const style of HOMES) {
+  // A storey of a tower or a loft has few rooms, all too large for a bath.
+  for (const style of HOMES.filter((one) => one !== 'downtown' && one !== 'warehouse')) {
     const { grown } = await growScenery({ style, village: { houses: 6 }, trees: 0, ground: { size: 160 } })
     for (const { id, house } of grown!.houses) {
       const whole = atOnce(withInside(house, id))

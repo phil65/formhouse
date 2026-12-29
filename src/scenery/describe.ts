@@ -3,6 +3,7 @@ import { bounds, sideOf } from '../house/plan.js'
 import type { P2 } from '../house/schema.js'
 import { reach } from './dice.js'
 import { KINDS as GROUNDS } from './kinds.js'
+import { STREET_KINDS } from './outside/ids.js'
 import type { Block, City, Grown, Outside, Plot, Tree, Water, Waters, Way } from './schema.js'
 
 const metres = ([x, y]: P2) => `[${Math.round(x)}, ${Math.round(y)}]`
@@ -45,7 +46,10 @@ function idsOf(ids: string[]): string {
 /** What is around the houses: things by their kinds, with ids one can change. */
 function aroundThem({ things, gardens, fields }: Outside, trees: Tree[], ways: Grown['ways']): string[] {
   const alike = new Map<string, string[]>()
-  for (const { id } of things) {
+  const isOf = (kind: string, way: string, id: string) =>
+    id.startsWith(`${way}-${kind}-`) && /^\d+$/.test(id.slice(way.length + kind.length + 2))
+  const isAlong = ({ id }: { id: string }) => STREET_KINDS.some((kind) => ways.some((way) => isOf(kind, way.id, id)))
+  for (const { id } of things.filter((thing) => !isAlong(thing))) {
     const kind = id.replace(/-\d+$/, '')
     alike.set(kind, [...(alike.get(kind) ?? []), id])
   }
@@ -65,7 +69,22 @@ function aroundThem({ things, gardens, fields }: Outside, trees: Tree[], ways: G
     ...(fields.length ? [`fields ${idsOf(fields.map(({ id }) => id!))}`] : []),
   ]
   const all = [...named, ...lined, ...land]
-  return all.length ? [`Outside: ${all.join('; ')}.`] : []
+  // There are too many of these to tell their ids for each way.
+  const streets = STREET_KINDS.flatMap((kind) => {
+    const counts = ways.flatMap(({ id }) => {
+      const count = things.filter((thing) => isOf(kind, id, thing.id)).length
+      return count ? [{ id, count }] : []
+    })
+    const isEven = counts.length === ways.length && counts.every(({ count }) => count === counts[0]!.count)
+    const told = isEven ? `${counts[0]!.count} each` : counts.map(({ id, count }) => `${id} ${count}`).join(', ')
+    return counts.length ? [`${kind}: ${told}`] : []
+  })
+  return [
+    ...(all.length ? [`Outside: ${all.join('; ')}.`] : []),
+    ...(streets.length
+      ? [`Along the ways, each with a number from 1 such as ${things.find(isAlong)!.id}: ${streets.join('; ')}.`]
+      : []),
+  ]
 }
 
 /** Where the water is, what it is called and what leads over it. */

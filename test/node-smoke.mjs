@@ -49,8 +49,9 @@ test('a village is built without a page', async () => {
 })
 
 // One that is built in, and all that are programs. A slow machine has more time for these. The last has all water there is.
-// The homes of a suburb have wider plots than others: three ways have no room for 40.
-const housesOf = (style) => ({ ...scenery.village, ...(style === 'suburb' && { houses: 30 }) })
+// The plots of these styles are wider than others: three ways have no room for 40.
+const FEWER = { suburb: 30, downtown: 24, warehouse: 24 }
+const housesOf = (style) => ({ ...scenery.village, houses: FEWER[style] ?? 40 })
 const dry = STYLES.map((style) => ({ ...scenery, style, water: 'none', village: housesOf(style) }))
 const wet = { ...scenery, village: { houses: 20 }, water: { sea: true, river: true, lake: true } }
 for (const place of [...dry, wet])

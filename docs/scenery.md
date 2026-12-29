@@ -42,7 +42,7 @@ changes:
 | `village.ways` | the names of 1 to 5 ways, up to 60 letters each; ids come from them: `Mühlgasse` is `muehlgasse` | three: `way-1` … |
 | `city` | blocks of houses between straight avenues and streets: [below](#a-city) | |
 | `trees` | how many trees and shrubs, 0 to 400 | what suits the ground: 60 on a meadow |
-| `outside` | what is around the houses: a fountain, stalls, lamps, signposts, an avenue, gardens, fields, boats; or `none`: [below](#around-the-houses) | what suits the ground |
+| `outside` | what is around the houses: a fountain, stalls, lamps, signposts, an avenue, gardens, fields, boats, and in a city traffic lights, cars and things on the pavements; or `none`: [below](#around-the-houses) | what suits the ground |
 | `look` | what the style and all pieces in the houses hear, or the name of a JSON file with that: [looks](programs.md#looks) | none |
 | `changes` | by the id of a plot what is different there, or `none`: then one more house comes at the end; by that of a way or a block for [all of its houses](#districts); or by the id of a thing outside; 200 at most: [below](#changes-by-hand) | none |
 
@@ -78,17 +78,20 @@ makes three.js objects of it.
 
 ```yaml
 seed: 7
-style: harbour
+style: downtown
 city: { avenues: [Park Avenue, 5th Avenue, Lexington Avenue, 3rd Avenue], streets: 4 }
 water: { river: Hudson }
 changes:
-  3rd-avenue: { from: timber, look: { values: { walls: '#d9b48a' } } } # a whole way
-  block-1-2: { from: fachwerk } # a block
+  3rd-avenue: { from: brownstone, look: { values: { walls: '#d9b48a' } } } # a whole way
+  block-1-2: { from: warehouse } # a block
   block-3-3: none # a park
   block-2-1-s3: { seed: 4 } # one plot
 ```
 
 `city` in the place of `village` is a grid: straight ways that cross at right angles and go on from edge to edge, with asphalt, lanes, pavements and crossings. `city: {}` is one.
+
+Every style can be one. Three are made for it, and go together as districts: `downtown` has the towers, high in the middle and with 4 to 6 storeys at the edge, `brownstone` rows of town houses to live in, `warehouse` lofts and
+depots of bricks.
 
 | Field | What it says | Without it |
 | --- | --- | --- |
@@ -108,6 +111,8 @@ changes:
 - **The ground** gives its tint to asphalt and pavements: `groundSurfaces(grown.ground, grown.city)` has them, with `walk` for the pavements and `middle` and `lines` for what is painted on the ways. In snow they are half covered.
 - **Hills** are a third as high between the houses as around them, so that the rows stay whole; from some 15 m on a few plots are too steep.
 - **Water** lies beside a city, never in it: the grid gets a little smaller for it. Every way over a river has a bridge of stone as wide as it is; the ways that lead to a sea end at its shore.
+- **In its streets** there are traffic lights where ways cross, green along the avenues, parked cars and some on their way, hydrants, mailboxes, bus stops and newsstands. `signals`, `cars` and `pavements` of
+  [`outside`](#around-the-houses) say it otherwise. Cars drive on the right and stand on no crossing, before no front door and not where a way is steep.
 - **Around the houses** there are lamps and trees on the pavements, none at a crossing, no fields, and no hedges: `gardens` is `open`. The file may say otherwise. Without a word about `trees`, parks and the square have some of their own on top.
 
 **As data** it is `grown.city`, which a village doesn't have: `bounds`, as far as there are pavements; `crossings`, each a box from kerb to kerb; and `blocks` from kerb to kerb, with `walk`, how wide their pavement is, and
@@ -230,6 +235,9 @@ outside: { square: well, stalls: 3, lamps: false, avenue: palm, gardens: wall }
 | `gardens` | what is around the houses: `hedge`, `fence`, `wall`, `mixed` for some of each, `open` for only a path to the door, `none` | `mixed` on a meadow, a wall of dry stone on a heath, a fence on a beach and in snow, `open` in a desert |
 | `fields` | strips in a few colors with hedges between them, beyond the houses | on a meadow |
 | `boats` | rowing boats at jetties, on the beach and at a lake, where there is [water](#water) | `true` |
+| `signals` | in a city: traffic lights where its ways cross, one for each direction | `true` in a city |
+| `cars` | in a city: how many, 0 to 200, as far as there is room; most are parked, the others on their way | 90 in a city |
+| `pavements` | in a city: hydrants, mailboxes, bus stops and newsstands along the ways | `true` in a city |
 
 - **Who says it**, the strongest first: the file; the `values` of the scenery's look under the same names; the ground, with the seed. A value of
   a look that doesn't fit counts as none.
@@ -238,11 +246,13 @@ outside: { square: well, stalls: 3, lamps: false, avenue: palm, gardens: wall }
 - **What has no room isn't there**: nothing stands in a way, a house, a door or another thing. So there may be fewer stalls than asked for, a gap in
   a row of lamps, or no border at a house with a fence of its own. A garden ends at the border of its neighbour. A plot
   with `none` stays free, without a path and a garden.
-- **The things are pieces**, the [standard ones](props.md#standard-pieces) `fountain`, `well`, `bench`, `stall`, `streetlamp`, `signpost`, and at the water `bridge`, `jetty` and `rowboat`. So they hear the
+- **The things are pieces**, the [standard ones](props.md#standard-pieces) `fountain`, `well`, `bench`, `stall`, `streetlamp`, `signpost`, at the water `bridge`, `jetty` and `rowboat`, and in a city `trafficlight`, `car`, `hydrant`, `mailbox`, `busstop` and `newsstand`. So they hear the
   look, and one of its own takes the place of any of them: `look: { kinds: { streetlamp: toadstool.prop.ts } }`.
   A signpost gets the name of its way on the parts `name 1` and `name 1 behind`, where they have a `text`.
 - **As data** they are `grown.outside`: `things` with their `id`, `at`, `rotation`, `half`, `height` and which of the `pieces` they are; `gardens` by the ids of their plots with
   `path`, `border`, `gate` and `bed`; `fields`. A place kept from an earlier release has no `outside`, and is built without.
+- **Those along a way of a city** are called by it and a number: `5th-avenue-trafficlight-1`, `5th-avenue-car-3`, `5th-avenue-busstop-1`. `describeScenery` says how many of each there are along each way. With more or fewer `cars` the ones that stay
+  are where they were, but the numbers may be others.
 - **Lamps give no light.** Each has the point where it would be, as `light: [east, north, up]`: a host puts a light there in the evening, best only at the few
   that are nearest, or a halo, which costs nothing.
 
@@ -255,6 +265,7 @@ changes:
   mill-lane-l4: { from: timber, look: rustic.look.json }
   mill-lane-r1: { garden: wall, changes: { front-door: { surface: '#b3261e' }, ground-back-3: none } }
   bench-2: none
+  5th-avenue-car-3: { options: { kind: truck, paint: '#7d2a2a' } }
   fountain: { options: { bowls: 2 } }
   mill-lane-lamp-1: { from: toadstool.prop.ts }
 ```
@@ -441,7 +452,7 @@ const { grown, problems, style } = await growScenery(scenery, { styleOf: (name) 
 words. `checkScenery(scenery, { styles: ['coast.style.ts'] })` takes these names for known; how many houses there is room for only
 `growScenery` can say, for it depends on `room`.
 
-**Ten come along as such a text**, as examples to use, read and change:
+**Thirteen come along as such a text**, as examples to use, read and change:
 
 - `suburb`: homes as most people have them, detached, in pairs, in rows or as bungalows, [planned from the wishes](house.md#a-home-to-begin-with);
 - `timber`: half-timbered houses with jettied floors;
@@ -451,6 +462,9 @@ words. `checkScenery(scenery, { styles: ['coast.style.ts'] })` takes these names
 - `log`: a village of the north, of round logs under turf, boards or shingles, with porches, galleries and storehouses on posts;
 - `crooked`: a town out of a fairy tale, where tall houses lean under bent roofs, with turrets and round windows;
 - `toadstool`: a village of gnomes, who live in toadstools, pumpkins, tree stumps and acorns;
+- `downtown`: the middle of a big city, with towers of glass, stepped ones of stone under a crown, plain blocks of offices and flats, and older houses with a cornice, all over shops and lobbies;
+- `brownstone`: rows of town houses with steps up to their doors, bay windows and heavy cornices, and tenements with fire escapes over shops;
+- `warehouse`: brick lofts with large windows of many panes, depots with loading docks, low factories with saw-tooth roofs, and water tanks on top;
 - `tents`: a camp of pavilions, yurts and tipis;
 - `festival`: a stage, a big top, food trucks and a wheel around the square, camps with small tents and vans along the ways.
 
@@ -530,6 +544,9 @@ The styles that come along:
 | `tents` | `houses`: pavilions, yurts, marquees, ridges or tipis, `walls` and `roof`: the cloth, `wood`, `accent`, `flags`, `camp`: fires, crates and small tents |
 | `festival` | `houses`: camps, or one thing such as `stage`, `bigtop` or `bar`, `colors`: sunset, candy, forest or neon, `walls`: the cloth of the tents, `roof`: gazebos, awnings, stage, `wood`, `accent`, `strings`: flags and lights, `lively` |
 | `harbour` | `storeys`, `gables`, `walls`, `frames`: the color of the windows, `roof`, `accent` |
+| `downtown` | `houses`: glass, deco, office, flats or cornice, `storeys`: in the middle of the place, 4 to 16, `walls`: stone, brick or a color, `glass`: its tint, `roof`: also the crowns, `wood`: water tanks, `accent`: awnings, shop signs and doors, `signs`, `tanks` |
+| `brownstone` | `houses`: flat fronts, bays or tenements, `storeys`: three to five, `walls`: brown, brick, painted or a color, `wood`: cornices and frames, `roof`, `accent`: doors, awnings and shop signs, `stoops`, `escapes`, `signs` |
+| `warehouse` | `houses`: lofts, depots or factories, `storeys`: 2 to 7, `walls`: red, yellow, painted or a color, `roof`: also the sheet metal over the docks, `wood`: water tanks and crates, `accent`: roller doors, window bars and shop fronts, `signs`, `tanks`, `escapes` |
 | `adobe` | `houses`: steps, courts, domes or towers, `domes`, `sails`, `walls`, `roof`: domes and tops of towers, `wood`: beam ends, ladders and poles, `accent`: doors and sails |
 | `log` | `houses`: cabins, longhouses or lofts, `stores`: on posts in the yard, `carving`, `walls`: the logs, `roof`: turf, boards, shingles or a color, `wood`: what is carved, `accent`: doors and frames |
 | `crooked` | `houses`: gables, hats or turrets, `storeys`, `bend`: how crooked, 0 to 10, `walls`, `roof`, `wood`, `accent`: doors and shutters |
@@ -595,7 +612,7 @@ A warning, since another seed moves plots: `changes "church-way-r15": no house g
 ## What is drawn
 
 - **Shells**: outer faces only, windows laid onto the wall, dark panes. They take every house of one block under one roof of any
-  type; timber made of plain boxes becomes beams, other things outside are built as in a house. A house of another shape (wings,
+  type, also when they stand on a plinth (`elevation` of the first of several storeys); timber made of plain boxes becomes beams, other things outside are built as in a house. A house of another shape (wings,
   several roofs, a flat in a building), or one with skylights, solar panels, lights along its roof, terraces or paths (`zones`), is
   built whole, without its lawn and its inner walls; zones lie as high as its plot, also where the hill goes on beside it. What a house brings as
   `materials` (photos, patterns) isn't shown yet: a library has the pictures of one house.
@@ -651,6 +668,9 @@ What is around the houses adds 81,000 triangles and 14 draw calls to that, witho
 square 15,000, trees of the avenue and lamps 6,000 each; two stalls would be 5,000 more. All of it is merged by surfaces, and most has plain colors,
 which are one mesh. As data it is 25 kB. `outside: none` costs nothing.
 
+**A city** of 64 to 80 houses, with all in its streets, grows in 2 to 3 s and is built in 1 to 2.5 s: `downtown` 810,000 triangles, `brownstone` 890,000, `warehouse` 770,000, in some 90 draw calls without the pass for shadows. Of these
+90 cars are 80,000, the traffic lights 40,000, what stands on the pavements 47,000.
+
 Water in a place of 340 m: a sea 6,100 to 7,000 triangles, a river 1,400 to 2,100, a lake 350 to 580, each one draw call, and one more for the bed. As data a river is 5 kB, the others 1 kB,
 each with the pieces for its bridge, its jetty and its boats.
 
@@ -664,7 +684,7 @@ each with the pieces for its bridge, its jetty and its boats.
 - **Options that change the plots**: `room` that depends on them; options in groups, or only with others.
 - **Programs for more than one house**: a castle, a quay, or how a place is laid out.
 - **A promise over years**, with a `version` that also stands for the layout. Not needed for now.
-- **More for a city**: houses beyond its last ways, streets that end or bend, a river through it, cars and traffic lights.
+- **More for a city**: houses beyond its last ways, streets that end or bend, a river through it, people on the pavements.
 - A street without a square, words for places (`beside: bridge`), surfaces that never repeat.
 
 ## Open question

@@ -27,6 +27,8 @@ const SIGN = 0.45
 const SLOPES = { share: 0.35, out: 30 }
 /** The middle is at most so much longer one way than the other, as a share. */
 const ROUND = 0.6
+/** As many as there are without a word about it. */
+const CARS = 90
 /** Between two trees in a park and on the square, and from there to its edge. */
 const TREES = { park: 8, square: 9, edge: 2.4 }
 
@@ -208,7 +210,7 @@ export function cityOf(ask: Ask): Plan {
     lined: (lined.length ? lined : ways.slice(0, 1)).map(({ id }) => id),
     groves: grovesOf(ask, blocks, rect),
     slopes: (p) => SLOPES.share + (1 - SLOPES.share) * smooth(off(p) / SLOPES.out),
-    usual: { fields: false, gardens: 'open' },
+    usual: { fields: false, gardens: 'open', signals: true, cars: CARS, pavements: true },
     ...(needs > size && { short: Math.ceil(needs / 10) * 10 }),
   }
 }

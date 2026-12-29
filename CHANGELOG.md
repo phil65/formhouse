@@ -5,6 +5,13 @@ All notable changes to **formhouse** are documented in this file.
 ## [Unreleased]
 
 - **More time for a place on a busy computer**: `timeout` of `growScenery` and `growHouse` is 60 s by default instead of 15 s, and what stands around the houses has a third of it, no longer always 5 s. One house may take 10 s instead of 3 s.
+- **Three styles for a big city**: `downtown` (towers of glass, stepped ones with a crown, blocks of offices and flats, over shops and lobbies), `brownstone` (rows of town houses with steps, bay windows and
+  cornices, tenements with fire escapes) and `warehouse` (brick lofts, depots with loading docks, factories). They go together as districts. See [docs/scenery.md](docs/scenery.md#options-of-a-style).
+- **Streets of a city** have traffic lights, cars, hydrants, mailboxes, bus stops and newsstands: `outside: { signals: false, cars: 20, pavements: false }` says it otherwise, `changes` by their ids such as
+  `5th-avenue-car-3`. A city in an existing file
+  gets them, too; in a village nothing changes.
+- **Six standard pieces for a street**: `car` (six kinds), `trafficlight`, `hydrant`, `mailbox`, `busstop`, `newsstand`.
+- A house whose first storey is raised (`elevation`) is drawn as cheaply as others in a scenery. Window panes lie a little further before their frames there, so they don't flicker from far away.
 
 ## [0.22.0] - 2026-12-29
 
