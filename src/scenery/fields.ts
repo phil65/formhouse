@@ -6,6 +6,7 @@ import { joined } from '../sandbox/words.js'
 import { AVENUES, STREETS } from './city/names.js'
 import { OF_MANY } from './districts.js'
 import { MOST_HOUSES, USUAL, type Wishes } from './schema.js'
+import { HORIZONS, horizonFault } from './horizon.js'
 import { GROUND_KINDS, isTint, kindFault } from './kinds.js'
 import { GARDEN, outsideFault, WORDS } from './outside/words.js'
 import { SHIPPED } from './styles/index.js'
@@ -121,6 +122,10 @@ export const GROUND: Shape = {
       must: number(0, 30, ' (metres)'),
       text: 'How far the highest point is above the square, in metres.',
       usual: USUAL.hills,
+    },
+    horizon: {
+      must: test({ type: 'string', enum: [...HORIZONS] }, horizonFault),
+      text: 'What is far beyond the edge, only to look at; left out: nothing.',
     },
   },
   needed: [],

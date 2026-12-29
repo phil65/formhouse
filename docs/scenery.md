@@ -35,6 +35,7 @@ changes:
 | `style` | `fachwerk`, one that comes along, or a program the host knows by this name: [below](#a-style-as-a-program) | needed |
 | `options` | what the style has to set, by name: [below](#options-of-a-style) | its defaults |
 | `ground.kind`, `.color` | what the place lies on, `beach` or `snow` for instance; its color as `#rrggbb` in the place of the kind's own: [below](#the-ground) | what the style proposes, else `meadow` |
+| `ground.horizon` | `hills`, `mountains` or `mesas` far beyond the edge | nothing |
 | `ground.size`, `.hills` | metres a side, 100 to 400; how far the highest point is above the square, 0 to 30 | 340, 0 |
 | `water` | `sea`, `river` or `lake`, or several with a side or a name, `{ sea: south, river: Mill Brook }`; or `none`: [below](#water) | what the look or the style proposes, else a sea on a `beach` and nothing elsewhere |
 | `village` | houses around a square and along winding ways | this or `city` is needed, and never both |
@@ -157,6 +158,9 @@ One word makes a beach or a winter of a place: `ground: { kind: beach }`.
 - In `snow` the houses are drawn as in winter, with snow on their roofs, except on those steeper than 58 degrees. In the data they stay in summer, so a
   frozen house has no winter in it.
 - Beyond the edge all but the meadow have low hills, with gaps for the ways: the horizon is no ruler. `heightAt` knows them.
+- **`horizon`** is what one sees far away: `hills` in the color of the ground, `mountains` with snow, or `mesas`. Nothing without the word. They stand 125 to 300 m beyond the edge, only to look at: `heightAt` doesn't
+  know them. A way of a village goes on through a pass, and there are none where a river or the sea is. In three.js they are meshes named `horizon-1` to `horizon-3`, the nearest first, some 6,000 triangles; the scene's fog leaves them alone, for they are
+  hazy by themselves (`Materials.far`). The camera has to see far enough: half of `ground.size` and 300 m beyond its own distance to the square.
 - **For hosts that draw by themselves**: `groundSurfaces(grown.ground, grown.city)` has the four surfaces, and those of a [city](#a-city), and as `path` the one of the paths to the doors, which is that of the ways or of the square. Each mesh has the name of its surface as
   that of its material, and each surface has a color without its texture (`surfaceColor`). Patches are a mesh of their own, 2 cm above the
   ground, cut out along their edges and around terraces. `Materials` may have `fading(surface)`, as `MaterialLibrary` does: then they begin softly.

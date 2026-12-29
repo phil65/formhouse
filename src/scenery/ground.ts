@@ -6,7 +6,7 @@ import { farFrom } from './box.js'
 import { bumps, mm, reach, smooth } from './dice.js'
 import type { Layout } from './layout.js'
 import { KINDS } from './kinds.js'
-import type { Ground, Grown } from './schema.js'
+import type { Ground, Grown, Way } from './schema.js'
 import type { Square } from './square.js'
 
 /** So many metres from where they begin hills are as high as they get. */
@@ -175,21 +175,33 @@ const offWater = (water: Grown['water'], p: P2): number =>
     ),
   )
 
+/** How far it is to where a way would go on beyond its end. */
+function offWays(ways: readonly Way[], p: P2): number {
+  const beyond = ([ax, ay]: P2, last: P2) => {
+    const on: P2 = [last[0] + (last[0] - ax) * 200, last[1] + (last[1] - ay) * 200]
+    return nearestOn([last, on], p).far
+  }
+  return Math.min(
+    ...ways.map(({ line, until, through }) =>
+      Math.min(until ? Infinity : beyond(line.at(-2)!, line.at(-1)!), through ? beyond(line[1]!, line[0]!) : Infinity),
+    ),
+  )
+}
+
+const openFrom = (far: number) => smooth((far - GAP[0]) / (GAP[1] - GAP[0]))
+
+/** From 0, in a gap for a way or for water, to 1: how high something beyond the edge may be. */
+export const openAt = ({ ways, water }: Pick<Grown, 'ways' | 'water'>, p: P2): { ways: number; water: number } => ({
+  ways: openFrom(offWays(ways, p)),
+  water: openFrom(offWater(water, p)),
+})
+
 /** Low hills beyond the edge, where the ground has some. The ways go on through gaps. */
 function hillBeyond({ ground: { size, kind = 'meadow' }, seed, ways, water }: Place, p: P2): number {
   const out = Math.max(Math.abs(p[0]), Math.abs(p[1])) - size / 2
   const { rim } = KINDS[kind]
   if (!rim || out <= 0 || seed === undefined || !ways) return 0
-  const beyond = ([ax, ay]: P2, last: P2) => {
-    const on: P2 = [last[0] + (last[0] - ax) * 200, last[1] + (last[1] - ay) * 200]
-    return nearestOn([last, on], p).far
-  }
-  const gap = Math.min(
-    ...ways.map(({ line, until, through }) =>
-      Math.min(until ? Infinity : beyond(line.at(-2)!, line.at(-1)!), through ? beyond(line[1]!, line[0]!) : Infinity),
-    ),
-  )
-  const open = smooth((Math.min(gap, offWater(water, p)) - GAP[0]) / (GAP[1] - GAP[0]))
+  const open = openFrom(Math.min(offWays(ways, p), offWater(water, p)))
   return mm(rim * smooth(out / RIM) * open * (0.35 + 0.65 * bumps(70, seed, 'rim')(...p)))
 }
 

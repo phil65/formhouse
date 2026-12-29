@@ -348,6 +348,21 @@ export class MaterialLibrary implements Materials {
     return material
   }
 
+  far(surface: Surface): THREE.Material {
+    const material = this.#cached(
+      `${surface}:@far`,
+      () =>
+        new THREE.MeshLambertMaterial({
+          color: surfaceColor(surface),
+          vertexColors: true,
+          transparent: true,
+          fog: false,
+        }),
+    )
+    material.name = surface
+    return material
+  }
+
   /** Whether a surface is a photo or a pattern of the house, which may be called like a color. */
   isPhoto(surface: Surface): boolean {
     return this.#photos.has(splitSurface(surface).name)

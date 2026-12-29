@@ -12,6 +12,7 @@ import {
   growScenery,
   type Grown,
   heightAt,
+  HORIZONS,
   type Scenery,
   standAt,
 } from '../src/scenery/index.js'
@@ -280,5 +281,56 @@ describe('is drawn', () => {
       }
       for (const at of [-170, -90, -50, 50, 90, 170]) on([at, at / 3])
     }
+  })
+})
+
+describe('the horizon', () => {
+  const ranges = (grown: Grown) => meshes(grown).filter(({ name }) => name.startsWith('horizon-'))
+  /** The highest point of a mesh within some metres of a line that goes north from the middle. */
+  const highest = ({ geometry }: THREE.Mesh, isNear: (east: number, north: number) => boolean) => {
+    const at = geometry.attributes.position!
+    let top = -Infinity
+    for (let i = 0; i < at.count; i++) if (isNear(at.getX(i), -at.getZ(i))) top = Math.max(top, at.getY(i))
+    return top
+  }
+
+  test('is nothing without a word, and changes nothing else of the place', async () => {
+    expect(ranges(place('meadow'))).toHaveLength(0)
+    for (const horizon of HORIZONS) {
+      const grown = await grow(file({ horizon }))
+      const { ground, ...others } = grown
+      const { ground: under, ...rest } = place('meadow')
+      expect(others).toEqual(rest)
+      expect(ground).toEqual({ ...under, horizon })
+      expect(describeScenery(grown)).toContain(`There are ${horizon} on the horizon.`)
+      expect(ranges(grown)).toHaveLength(3)
+    }
+  })
+
+  test('stands beyond the edge, the same each time, and in few triangles', async () => {
+    const grown = await grow(file({ horizon: 'mountains' }))
+    const [first, again] = [ranges(grown), ranges(grown)]
+    let triangles = 0
+    for (const [i, mesh] of first.entries()) {
+      const position = mesh.geometry.attributes.position!
+      expect(again[i]!.geometry.attributes.position!.array).toEqual(position.array)
+      expect(highest(mesh, (x, y) => Math.max(Math.abs(x), Math.abs(y)) < grown.ground.size / 2)).toBe(-Infinity)
+      triangles += (mesh.geometry.index?.count ?? position.count) / 3
+    }
+    expect(triangles).toBeLessThan(10_000)
+  })
+
+  test('leaves the sea open', async () => {
+    const grown = await grow({ ...file({ horizon: 'hills', size: 200 }), water: { sea: 'north' } })
+    const { level } = grown.water!.waters[0]!
+    for (const mesh of ranges(grown)) {
+      expect(highest(mesh, (x, y) => Math.abs(x) < 40 && y > 0)).toBeLessThan(level)
+      expect(highest(mesh, (_, y) => y < -100)).toBeGreaterThan(8)
+    }
+  })
+
+  test('a wrong word is told with the right ones', () => {
+    const [problem] = checkScenery(file({ horizon: 'alps' }) as Scenery)
+    expect(problem?.message).toMatch(/horizon.*"hills".*"mountains".*"mesas"/)
   })
 })

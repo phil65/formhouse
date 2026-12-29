@@ -9,6 +9,7 @@ import { drawnLine, EDGE, LEVEL, outOf, SQUARE, wayUp } from '../../scenery/stan
 import type { Steps } from '../../steps.js'
 import type { Materials } from '../types.js'
 import { pavementsOf } from './city.js'
+import { horizonOf } from './horizon.js'
 import { waterOf } from './water.js'
 
 /** Metres between the cuts of a way, and the cuts across it as shares of its width; its edges go into the ground. */
@@ -277,5 +278,6 @@ export function* landSteps(grown: Grown, lib: Materials): Steps<THREE.Mesh[]> {
     meshes.push(wayOf(grown, way, lib))
     yield
   }
-  return [...meshes, squareOf(grown, lib), ...(yield* pavementsOf(grown, lib)), ...(yield* waterOf(grown, lib))]
+  const flat = [squareOf(grown, lib), ...(yield* pavementsOf(grown, lib)), ...(yield* waterOf(grown, lib))]
+  return [...meshes, ...flat, ...(yield* horizonOf(grown, lib))]
 }

@@ -10,6 +10,11 @@ export interface Materials {
    * does, and it ends where the mesh ends.
    */
   fading?(surface: Surface): THREE.Material
+  /**
+   * The same surface for what is on the horizon: plain, times the color of its points, whose alpha lets the sky through as haze. It hides what
+   * is behind it, and the scene's fog leaves it alone. Missing: `get` does.
+   */
+  far?(surface: Surface): THREE.Material
   /** Whether the house has a photo or a pattern of this name: then "lavender" is no color. Missing: it has none. */
   isPhoto?(surface: Surface): boolean
   /** Another number once surfaces have got other materials: what was built with the old ones is out of date. */

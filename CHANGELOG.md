@@ -4,6 +4,9 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- **Hills, mountains or mesas on the horizon of a place**: `ground: { horizon: mountains }`. Three ranges far beyond the edge, with gaps for ways, rivers and the sea. Their haze is the sky that shines through, so they suit every light. Left
+  out, a place is what it was. A host's camera should see some 700 m far. See [docs/scenery.md](docs/scenery.md#the-ground). `Materials` may have `far(surface)` for them, as `MaterialLibrary` does.
+
 ## [0.24.0] - 2026-12-29
 
 - **Films have names**: `film(shots, {name: "Tour of the garden"})`. `onFilms` gets it as `FilmTry.name`: the same name again is another try of that film, another name another film.

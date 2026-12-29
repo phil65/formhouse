@@ -3,6 +3,7 @@
  * degrees as in a house: x = east, y = north; a paved square lies around [0, 0], the ways lead out from it.
  */
 import type { Changes, House, Look, P2, Part, Rect, Surface } from '../house/schema.js'
+import type { Horizon } from './horizon.js'
 import type { GroundKind } from './kinds.js'
 import type { OutsideWords } from './outside/words.js'
 import type { Side, WaterKind, WaterSaid } from './water/words.js'
@@ -26,6 +27,8 @@ export interface Scenery {
     size?: number
     /** How far the highest point is above the square, in metres; default 0. */
     hills?: number
+    /** What is far beyond the edge, only to look at; default nothing. */
+    horizon?: Horizon
   }
   /**
    * All the water there is: `sea`, `river`, `lake`, or some of them with a side or a name, such as `{ sea: south, river: Mill
@@ -226,6 +229,8 @@ export interface Ground {
   kind?: GroundKind
   /** In the place of the kind's own. `groundSurfaces` has all surfaces. */
   color?: string
+  /** What is far beyond its edge. It is only drawn: `heightAt` doesn't know it. */
+  horizon?: Horizon
   size: number
   /** Cells a side. */
   count: number
