@@ -8,6 +8,8 @@ All notable changes to **formhouse** are documented in this file.
 - **Large buildings**: a part, its place, the points of a `path` or an `outline`, a `thick` and the `size` of a thing may be up to 400 m, not 50 (a `thick` 5, a `size` 100). So a size in centimetres is no error any more: a thing that gets longer than
   50 m is told once, "stand is 80 m long: sizes are in metres". Light, haze and the end of the ground go by the plot and by what is longer than 30 m around it, the camera sees and gets as far as that needs, and the picture of a house has large things
   beside it in it. Pictures of a stadium beside a small plot were nothing but sky. `Stage.sight` says how far a camera has to see.
+- **Areas on the ground that lie on each other don't flicker from far away**: the later one of the list is on top at any distance, also with an `elevation` of its own that differs by less than 2 cm. Each used to lie 4 mm higher than the one before
+  it, wherever that was; now only where they overlap. `Materials` may have `under()` for it, as `MaterialLibrary` does: a host without it sees what it saw.
 - **Furniture that opens**: a part may have a `joint`, a hinge `{ "name": "left door", "at": [-0.5, -0.3, 0], "turn": -100 }` or a slide `{ "name": "drawer", "by": [0, -0.35, 0] }`, and `open: true` or `open: ["left door"]` at the
   thing says what stands open in the house. `switched` and `switchOps` open and shut it with a tap, `leafOf(built, id, name)` and `leavesIn(object)` move it in a scene. In a scenery everything stays shut and in one piece. See
   [docs/props.md](docs/props.md#doors-drawers-lids).

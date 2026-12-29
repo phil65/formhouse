@@ -4,7 +4,7 @@ import { buildingRect, isUpstairs } from '../house/building.js'
 import { expanseOf, radiusOf, sightOf } from '../house/expanse.js'
 import { stairOpenings } from '../house/place.js'
 import { bounds, floorElevation } from '../house/plan.js'
-import type { P2 } from '../house/schema.js'
+import type { P2, Zone } from '../house/schema.js'
 import type { Context } from './context.js'
 import { floorContext } from './context.js'
 import {
@@ -18,6 +18,7 @@ import {
   rectOutline,
   subtractEach,
 } from './geometry.js'
+import type { Materials } from './types.js'
 import { footprintOf } from './walls.js'
 
 /** How far the ground reaches beyond the plot at least. */
@@ -47,6 +48,53 @@ function sunken(context: Context, z: number): P2[][] {
   })
 }
 
+/** An area lies so high above the ground, and the next one on it so much higher. */
+const [HAIR, STEP] = [0.012, 0.004]
+/** Of areas that are meant to be as high as each other the later one is on top. */
+const LEVEL = 0.02
+/** Farther apart than this the card can tell them apart in every picture. */
+const APART = 0.3
+
+interface Layers {
+  /** The height of each area. */
+  heights: number[]
+  /** So many layers lie on each of them. */
+  over: number[]
+  /** And on the ground itself. */
+  ground: number
+}
+
+/**
+ * How the areas lie on each other. Only what may overlap counts: so they stay flat, however many there are, and none is
+ * put farther behind than it has to be.
+ */
+export function layersOf(zones: readonly Zone[]): Layers {
+  const boxes = zones.map(({ outline }) => bounds(outline))
+  const overlap = (i: number, j: number) => {
+    const [a, b] = [boxes[i]!, boxes[j]!]
+    return a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]
+  }
+  const own = zones.map(({ elevation }) => elevation ?? HAIR)
+  const heights: number[] = []
+  for (const [i, z] of own.entries()) {
+    // Also what is meant to be lower: many of those on each other may have got higher than this one.
+    const below = heights.filter((_, j) => own[j]! - z < LEVEL && overlap(i, j))
+    heights.push(Math.max(z, ...below.map((low) => low + STEP)))
+  }
+  const over = zones.map(() => 0)
+  const beneath = (z: number, top: number) => over[top]! + (heights[top]! - z < APART ? 1 : 0)
+  // From the top down.
+  for (const i of [...zones.keys()].sort((a, b) => heights[b]! - heights[a]! || b - a)) {
+    const z = heights[i]!
+    const isOver = (j: number) => heights[j]! > z || (heights[j] === z && j > i)
+    const above = [...zones.keys()].filter((j) => isOver(j) && overlap(i, j))
+    over[i] = Math.max(0, ...above.map((j) => beneath(z, j)))
+  }
+  return { heights, over, ground: Math.max(0, ...zones.map((_, j) => beneath(0, j))) }
+}
+
+const under = (lib: Materials, surface: string, layers: number) => lib.under?.(surface, layers) ?? lib.get(surface)
+
 export function buildGround(context: Context): THREE.Group {
   const { house, lib, winter } = context
   const b = new Builder()
@@ -64,7 +112,8 @@ export function buildGround(context: Context): THREE.Group {
     parts = [...subtractEach(parts, edges(near)), near]
   }
   for (const hole of [...rooms, ...stairOpenings(house, first)]) parts = subtractEach(parts, edges(hole))
-  for (const part of parts) b.level(part, 0, lib.get(winter ? 'snow' : house.scene.ground))
+  const material = under(lib, winter ? 'snow' : house.scene.ground, layersOf(house.scene.zones).ground)
+  for (const part of parts) b.level(part, 0, material)
   const group = b.group('ground', 'ground')
   for (const child of group.children) child.castShadow = false
   return group
@@ -74,11 +123,11 @@ export function buildZones(context: Context): THREE.Group[] {
   const { house, lib, winter } = context
   const first = house.floors.find((floor) => floorElevation(house, floor.id) > 0)
   const surface = first ? floorElevation(house, first.id) : Infinity
+  const { heights, over } = layersOf(house.scene.zones)
   return house.scene.zones.map((zone, i) => {
     const b = new Builder()
-    const material = lib.get(zone.surface)
-    // A step apart each, so that overlapping ones never flicker.
-    const z = (zone.elevation ?? 0.012) + i * 0.004
+    const material = under(lib, zone.surface, over[i]!)
+    const z = heights[i]!
     const outline = counterClockwise(zone.outline)
     let parts = convexParts(outline)
     if (first && z > surface - 0.03) {

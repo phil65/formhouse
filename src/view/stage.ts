@@ -57,6 +57,9 @@ export interface Look {
   underlays?: boolean
 }
 
+/** Where a camera begins to see that is so far away from what it looks at: the farther, the finer it tells apart what is there. */
+export const nearFor = (far: number): number => THREE.MathUtils.clamp(far / 300, 0.1, 5)
+
 export interface Shot {
   width: number
   height: number
@@ -626,7 +629,7 @@ export class Stage {
   /** What a picture is of is never lost in the haze, however far away the camera has to be for all of it; `alone`: there is none. */
   #clear(camera: THREE.PerspectiveCamera, { position, target }: CameraPose, alone: boolean): THREE.Fog {
     const [haze, far] = [this.#haze!, position.distanceTo(target)]
-    camera.near = Math.max(camera.near, far / 1000)
+    camera.near = nearFor(far)
     camera.far = Math.max(camera.far, 2 * far)
     camera.updateProjectionMatrix()
     if (alone) return new THREE.Fog(haze.color, 10 * far, 20 * far)
