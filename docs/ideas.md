@@ -200,3 +200,36 @@ The stands, the roof and the pylons of a stadium are things of their own that to
 The idea: things say that they belong together (a common `group`, or a thing they are part of). Their parts may touch each other without a warning, against everything
 else they are checked as before, and they can be moved, hidden and counted as one. It goes further than "behaves like" [above](#things-that-are-meant-to-be-that-way-2026-12-28),
 which is about one thing at a time.
+
+## One tool for the library, as programs (2026-12-29)
+
+Own furniture and patterns have five tools: `read_furniture`, `write_furniture`, `render_furniture`, `read_pattern`, `write_pattern`. They follow the same rules (the same name
+replaces, what somebody else wrote or changed only with `replace: true`) and differ in what they carry: a program, or an SVG with a size. The idea: one tool
+`library({ label, code })` in their place, a program as `run` takes it. `save_furniture` stays, it works on the house.
+
+```js
+for (const [name, color] of [["Red", "#a33"], ["Blue", "#357"]])
+  pattern(`Stripes ${name}`, {svg: tile(color), size: [0.2]})
+
+furniture("Chair", () => {
+  const h = param("Height", 0.45)
+  part("Seat", {shape: "box", size: [0.4, 0.4, 0.03], at: [0, 0, h], surface: "my-stripes-red"})
+})
+look(["Chair", "Stripes Red"])
+```
+
+What it is good for: sets and variants (one drawing in five colors, chairs that share their measures), and a pattern together with the piece that wears it. `pattern()` would be
+the same as in `run`, and there is less to describe. Several things in one call are no great gain by themselves: agents make several calls at once already.
+One tool with a `kind` field and all fields of both is no way: half of them never apply, and some providers take no `oneOf`.
+
+What to mind:
+
+- **A piece stands alone.** It is kept as its source and runs again with every slider, so its function can't use variables from outside. The sandbox gives the source of
+  a function (`String(fn)`, tried with psychoscript 0.22). Each piece runs by itself at once, so that a missing variable is an error there and then. What several share is handed over:
+  `furniture(name, fn, { seat: 0.45 })`, and kept with the source.
+- **Each thing counts by itself**: four chairs are kept and the fifth is reported. A mistake in the syntax still stops all of them.
+- **Time**: 4 s for the program, and 4 s for each piece after it, with its options tried at both ends.
+- **Large pieces one per call**: Opus wrote 6,000 to 8,000 characters for one, and nothing is seen before the call ends. The guide has to say so.
+- The line of a host that says what is being made goes by the tool's `name` now (housewizard); here it would be the `label`.
+
+Not decided: whether it is worth it, and whether the workshop's `build` should take the same `furniture()`.
