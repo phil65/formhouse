@@ -1,5 +1,5 @@
 import { type Box, CATALOG, objectSize, partBoxes, partsSize } from './catalog.js'
-import type { Piece } from './furniture.js'
+import { isOutdoor, type Piece, thingOf } from './furniture.js'
 import { liftOf } from './place.js'
 import { isStairs } from './stairs.js'
 import type { House, HouseObject, Part } from './schema.js'
@@ -22,11 +22,9 @@ export function bench(piece?: Piece): House {
     // Every house has a floor; this one has no rooms.
     floors: [{ id: 'bench', name: 'bench', height: 4, walls: [], rooms: [] }],
     roofs: [],
-    objects: piece ? [{ ...structuredClone(withoutPatterns(piece)), id: PIECE, position: [0, 0], rotation: 0 }] : [],
+    objects: piece ? [{ ...structuredClone(thingOf(piece)), id: PIECE, position: [0, 0], rotation: 0 }] : [],
   }
 }
-
-const withoutPatterns = ({ patterns: _, ...piece }: Piece): Piece => piece
 
 export const onBench = (house: House): HouseObject | undefined => house.objects.find((o) => o.id === PIECE)
 
@@ -37,10 +35,12 @@ export function forBench(piece: Piece, label = piece.type): Piece {
     const { from: _, options: __, seed: ___, look: ____, changes: _____, ...own } = piece
     return { ...own, parts: named(piece.parts ?? []) }
   }
-  const { type, name, size, surface, accent, patterns } = piece
+  const { type, name, size, surface, accent, patterns, note } = piece
   const { stands, lift: usual } = CATALOG[type] ?? {}
   // As one of its own it has no usual height on the wall any more. Of a lamp it counts from the ceiling: that stays there.
   const lift = stands === 'ceiling' ? undefined : (piece.lift ?? (stands === 'hung' ? usual : undefined))
+  // What its type said of it: as one of its own it has to say so itself.
+  const power = piece.power ?? CATALOG[type]?.power
   const part: Part = {
     name: label,
     shape: 'piece',
@@ -53,6 +53,9 @@ export function forBench(piece: Piece, label = piece.type): Piece {
     type: 'custom',
     ...(name && { name }),
     ...(lift !== undefined && { lift }),
+    ...(power !== undefined && { power }),
+    ...(isOutdoor(piece) && { outdoor: true }),
+    ...(note !== undefined && { note }),
     parts: [part],
     ...(patterns && { patterns }),
   }
@@ -71,6 +74,7 @@ export function rebuilt(house: House, object: HouseObject, piece: Piece): Partia
     seed: null,
     look: null,
     changes: null,
+    power: null,
   } as unknown as Piece
   const floor = CATALOG[object.type]?.stands === 'ceiling' && house.floors.find((f) => f.id === object.floor)
   const usual = CATALOG[piece.type]?.stands === 'ceiling'

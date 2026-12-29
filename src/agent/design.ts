@@ -5,7 +5,17 @@ import type { Recipe } from '../house/schema.js'
 import type { HouseStore } from '../house/store.js'
 import { surfaceWarnings } from '../house/validate.js'
 import { designProblems, onBench, PIECE } from '../house/workshop.js'
-import { type Angle, type Draft, newDraft, rebuild, runStep, type Taken, tryControls, withTaken } from './carpentry.js'
+import {
+  type Angle,
+  type Draft,
+  newDraft,
+  rebuild,
+  runStep,
+  saidOf,
+  type Taken,
+  tryControls,
+  withTaken,
+} from './carpentry.js'
 import { type Content, ideasIn, imageOf, LABEL, NEXT, ProgramError, type Tool } from './program.js'
 
 /** What the tool needs from the view of the bench. */
@@ -23,6 +33,8 @@ export interface DesignOptions {
   onIdeas?: (ideas: string[]) => void
   /** The person's name for the piece, when the agent gives it one. */
   onName?: (name: string) => void
+  /** Whether the piece belongs outside, when the agent says so; null: it doesn't say any more. */
+  onOutdoor?: (outdoor: boolean | null) => void
 }
 
 /** A program that stopped at a mistake, as one that ends there: it runs again whenever a control is moved. */
@@ -35,7 +47,7 @@ const MAX_WRONG = 10
 
 /** The workshop's tool: a program that builds one piece out of named parts. */
 export function designTool(store: HouseStore, view: BenchView, options: DesignOptions = {}): Tool {
-  const { furniture, active = () => true, onName } = options
+  const { furniture, active = () => true, onName, onOutdoor } = options
   const known = options.materials && Object.keys(options.materials)
   return {
     name: 'build',
@@ -84,16 +96,19 @@ export function designTool(store: HouseStore, view: BenchView, options: DesignOp
         stopped = error.message.replace('Nothing was changed. ', '')
         return { value: undefined, logs: [] as string[] }
       })
+      // Another shape, or where it hangs: that is worth pictures, and trying its controls.
+      const looksNew =
+        JSON.stringify([draft.parts, draft.values]) !== start ||
+        JSON.stringify(draft.controls) !== JSON.stringify(recipe.controls) ||
+        draft.lift !== undefined
       const changed =
         (old !== undefined || draft.parts.length > 0) &&
-        (JSON.stringify([draft.parts, draft.values]) !== start ||
-          JSON.stringify(draft.controls) !== JSON.stringify(recipe.controls) ||
-          draft.lift !== undefined)
+        (looksNew || draft.power !== undefined || draft.note !== undefined)
       const step = withTaken(stopped ? untilStopped(program) : program, taken)
       const made: Recipe = {
         ...(recipe.base && !draft.cleared && { base: recipe.base }),
         ...(recipe.file && !draft.cleared && { file: recipe.file }),
-        steps: changed ? [...(draft.cleared ? [] : recipe.steps), step] : recipe.steps,
+        steps: changed && looksNew ? [...(draft.cleared ? [] : recipe.steps), step] : recipe.steps,
         controls: draft.controls,
         values: draft.values,
       }
@@ -104,11 +119,7 @@ export function designTool(store: HouseStore, view: BenchView, options: DesignOp
         if (draft.parts.length && !again.draft.parts.length) {
           throw new Error('Nothing was changed: with these values the program stops before it has built anything.')
         }
-        draft = {
-          ...again.draft,
-          ...(draft.name && { name: draft.name }),
-          ...(draft.lift !== undefined && { lift: draft.lift }),
-        }
+        draft = { ...again.draft, ...saidOf(draft) }
         made.controls = draft.controls
       }
 
@@ -136,6 +147,8 @@ export function designTool(store: HouseStore, view: BenchView, options: DesignOp
           recipe: made,
           size,
           ...(draft.lift !== undefined && { lift: draft.lift }),
+          ...(draft.power !== undefined && { power: draft.power }),
+          ...(draft.note !== undefined && { note: draft.note }),
         }
         const op = old
           ? { op: 'set', id: PIECE, item: looks }
@@ -145,14 +158,14 @@ export function designTool(store: HouseStore, view: BenchView, options: DesignOp
         const hangs = onBench(store.house)!.lift !== undefined
         for (const text of designProblems(parts, hangs)) wrong.add(text)
         if (known) for (const text of surfaceWarnings(store.house, known, [PIECE])) wrong.add(text)
-        if (!stopped) for (const text of await tryControls(made, hangs, furniture)) wrong.add(text)
+        if (!stopped && looksNew) for (const text of await tryControls(made, hangs, furniture)) wrong.add(text)
         const [w, d, h] = natural.map(round)
         lines.push(`Done: ${parts.length} parts, ${w} wide, ${d} deep, ${h} high.`)
         if (size) lines.push(`The person has stretched the whole to ${size.join(' x ')}.`)
         if (made.controls.length) {
           lines.push(`Controls: ${made.controls.map((c) => `${c.name} = ${String(c.value)}`).join(', ')}.`)
         }
-        if (!pictures.length && !stopped) pictures.push({ angles: ['angle', 'front', 'left', 'back'] })
+        if (!pictures.length && !stopped && looksNew) pictures.push({ angles: ['angle', 'front', 'left', 'back'] })
       }
       if (wrong.size) {
         const [first, more] = [[...wrong].slice(0, MAX_WRONG), wrong.size - MAX_WRONG]
@@ -163,6 +176,11 @@ export function designTool(store: HouseStore, view: BenchView, options: DesignOp
         if (!changed || !parts.length) onName?.(draft.name)
         lines.push(`It is called "${draft.name}" now.`)
       }
+      const { name: _, lift: __, ...rest } = saidOf(draft)
+      if (rest.outdoor !== undefined) onOutdoor?.(rest.outdoor)
+      // Those belong to the thing on the bench.
+      if (!parts.length) for (const key of ['power', 'note'] as const) delete rest[key]
+      if (Object.keys(rest).length) lines.push(`Kept with it: ${JSON.stringify(rest)}.`)
       // While the controls were tried or a picture was taken, the person may have put something else on the bench.
       if (shown && active()) view.show(shown.angle, shown.parts)
       if (value !== undefined && value !== null) lines.push(typeof value === 'string' ? value : JSON.stringify(value))

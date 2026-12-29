@@ -409,6 +409,8 @@ export function furnitureLines(list: Template[]): string[] {
   if (!list.length) return ["My furniture (the person's own pieces): nothing yet"]
   return [
     "My furniture (the person's own pieces; add one with its id as `type`):",
-    ...list.map((t) => `- ${quoted(t)}: ${t.type}, ${objectSize(t).map(n).join('x')}`),
+    ...list.map(
+      (t) => `- ${quoted(t)}: ${t.type}, ${objectSize(t).map(n).join('x')}${t.outdoor ? ', belongs outside' : ''}`,
+    ),
   ]
 }

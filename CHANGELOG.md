@@ -12,6 +12,10 @@ All notable changes to **formhouse** are documented in this file.
   gets them, too; in a village nothing changes.
 - **Six standard pieces for a street**: `car` (six kinds), `trafficlight`, `hydrant`, `mailbox`, `busstop`, `newsstand`.
 - A house whose first storey is raised (`elevation`) is drawn as cheaply as others in a scenery. Window panes lie a little further before their frames there, so they don't flicker from far away.
+- **The workshop's agent says more of a piece than its name**: `piece({ name, lift, power, outdoor, note })` in a `build` program. Watts and note stand in the thing on the bench, whether it belongs outside comes to
+  `onOutdoor` of `designTool`. A program that says only this makes no pictures. `Piece` has `power`, `note` and `outdoor`; `placeInSight` puts one with `outdoor: true` outside, and `isOutdoor(piece)` and `thingOf(piece)`
+  (its fields without `patterns` and `outdoor`) are for hosts. `pieceOf` leaves the note out, for it is about that one thing.
+- **A thing of the catalog keeps its watts in the workshop**: they were guessed from its name there.
 
 ## [0.22.0] - 2026-12-29
 

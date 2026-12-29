@@ -205,7 +205,17 @@ export type { Option, Options, OptionsOf, OptionsSchema, OptionValues } from './
 export { type PropText, propText } from './props/text.js'
 
 // Pieces of one's own, as parts
-export { Furniture, type Piece, pieceOf, placeInSight, type Sight, spotAt, type Template } from './house/furniture.js'
+export {
+  Furniture,
+  isOutdoor,
+  type Piece,
+  pieceOf,
+  placeInSight,
+  type Sight,
+  spotAt,
+  type Template,
+  thingOf,
+} from './house/furniture.js'
 export {
   bench,
   designProblems,

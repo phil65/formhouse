@@ -104,7 +104,9 @@ const WORDS: Record<string, string> = {
       return name
     },`,
   parts: 'parts: () => [...made].map(([name, fields]) => ({ ...fields, name })),',
-  piece: 'piece: (fields: any) => void Object.assign(about, fields, fields.lift === null && { lift: undefined }),',
+  // The rest is said by the thing itself, not by its file.
+  piece:
+    'piece: ({ name, lift }: any) => void Object.assign(about, name && { name }, lift !== undefined && { lift: lift ?? undefined }),',
   clear: 'clear: () => made.clear(),',
   remove: 'remove: (names: any) => pick(names).forEach((name) => made.delete(name)),',
   move: `move: (names: any, by: number[]) => {

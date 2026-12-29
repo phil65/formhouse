@@ -304,7 +304,13 @@ function withPiece(house: House, op: CleanOp, findPiece: FindPiece | undefined):
 
 /** A piece brings the patterns it is drawn with into the house (they are materials, not fields of the thing). */
 function withPatterns(house: House, op: CleanOp): CleanOp {
-  if (op.op === 'remove' || !('patterns' in op.item)) return op
+  if (op.op === 'remove') return op
+  // Only a piece has it: here its place says that.
+  if (typeof op.item.outdoor === 'boolean') {
+    const { outdoor: _, ...item } = op.item
+    return withPatterns(house, { ...op, item })
+  }
+  if (!('patterns' in op.item)) return op
   const { patterns, ...item } = op.item
   const brought = bringPatterns(house, patterns, item as Bag & { parts?: [] })
   house.materials = brought.house.materials

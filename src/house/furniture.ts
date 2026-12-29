@@ -40,16 +40,27 @@ export type Piece = Pick<
   | 'changes'
   | 'lift'
   | 'turn'
+  | 'power'
+  | 'note'
 > & {
   /** The drawn patterns and the photos it uses, which belong to a house: so they go along with it. */
   patterns?: Record<string, PhotoMaterial>
+  /** It belongs outside, as `outdoor` of the catalog says it of its types. For where it is put first: a thing in a house has no such field. */
+  outdoor?: boolean
 }
+
+/** The fields of a thing in a house: without what only a piece has. */
+export const thingOf = ({ patterns: _, outdoor: __, ...looks }: Piece) => looks
 
 /** One of the person's own pieces, usable in every house. */
 export interface Template extends Piece {
   id: string
   name: string
 }
+
+/** Whether it belongs outside: as it says itself, else as its type does. */
+export const isOutdoor = ({ type, outdoor }: Pick<Piece, 'type' | 'outdoor'>): boolean =>
+  outdoor ?? CATALOG[type]?.outdoor === true
 
 const LOOKS = [
   'type',
@@ -68,7 +79,7 @@ const LOOKS = [
   'power',
 ] as const
 
-/** The looks of an object, without where it stands. A prop goes on naming its file; `freezeHouse` makes a copy of it. */
+/** The looks of an object, without where it stands and without its note, which is about that one. A prop goes on naming its file; `freezeHouse` makes a copy of it. */
 export function pieceOf(object: HouseObject, house?: House): Piece {
   const piece = structuredClone(
     Object.fromEntries(LOOKS.flatMap((key) => (object[key] === undefined ? [] : [[key, object[key]]]))),
@@ -102,8 +113,7 @@ export class Furniture {
         const { version: _, ...template } = readObject(this.#storage.getItem(key)) ?? {}
         if (template.id !== key.slice(this.#prefix.length) || typeof template.name !== 'string') return []
         const { id, ...piece } = template
-        const { patterns: _patterns, ...looks } = piece
-        return validateObject(looks).length ? [] : [{ ...piece, id } as Template]
+        return validateObject(thingOf(piece as Piece)).length ? [] : [{ ...piece, id } as Template]
       })
       .sort((a, b) => a.name.localeCompare(b.name))
   }
@@ -181,8 +191,8 @@ export interface Sight {
  * else in one where such things belong. From outside: in the garden, on their side of the house.
  */
 export function placeInSight(house: House, piece: Piece, sight: Sight): Placement {
-  const object: Placeable = { ...piece, id: 'new' }
-  const outdoor = CATALOG[piece.type]?.outdoor === true
+  const object: Placeable = { ...thingOf(piece), id: 'new' }
+  const outdoor = isOutdoor(piece)
   const chosen = house.objects.find((o) => o.id === sight.selected)
   const selected = chosen && sight.fresh && !fitsBeside(house, chosen, piece) ? undefined : chosen
   const inView = house.floors.find((f) => f.id === sight.view)
@@ -222,8 +232,7 @@ export function spotAt(house: House, piece: Piece, floorId: string | undefined, 
   const floor = house.floors.find((f) => f.id === floorId)
   const room = floor && roomAt(floor, point)
   if (floorId !== undefined && !room) return undefined
-  const { patterns: _, ...looks } = piece
-  const object: HouseObject = { ...looks, id: 'new', floor: floorId, position: point, rotation: 0 }
+  const object: HouseObject = { ...thingOf(piece), id: 'new', floor: floorId, position: point, rotation: 0 }
   const placed = (spot: ReturnType<typeof slide>) => spot && { floor: floorId, ...spot, lift: piece.lift }
   const stands = CATALOG[piece.type]?.stands
   if (stands === 'ceiling' && !room) return undefined

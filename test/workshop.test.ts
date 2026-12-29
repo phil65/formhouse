@@ -9,7 +9,7 @@ import { MaterialLibrary } from '../src/build/materials'
 import { buildObject } from '../src/build/objects'
 import { objectSize, partBoxes, partsSize, topOf } from '../src/house/catalog'
 import { applyOps } from '../src/house/edit'
-import { Furniture, type Piece, pieceOf } from '../src/house/furniture'
+import { Furniture, type Piece, pieceOf, placeInSight } from '../src/house/furniture'
 import { patternImage } from '../src/house/pattern'
 import type { House, HouseObject, Part } from '../src/house/schema'
 import { HouseStore } from '../src/house/store'
@@ -24,6 +24,7 @@ function setup(active = () => true) {
   const taken: [Angle[], string[] | undefined][] = []
   const shown: unknown[] = []
   const names: string[] = []
+  const outdoor: (boolean | null)[] = []
   const ideas: string[][] = []
   const tool = designTool(
     store,
@@ -34,14 +35,21 @@ function setup(active = () => true) {
       },
       show: (...args) => void shown.push(args),
     },
-    { furniture, active, materials: { wood: '' }, onName: (n) => names.push(n), onIdeas: (list) => ideas.push(list) },
+    {
+      furniture,
+      active,
+      materials: { wood: '' },
+      onName: (n) => names.push(n),
+      onOutdoor: (is) => outdoor.push(is),
+      onIdeas: (list) => ideas.push(list),
+    },
   )
   const run = async (code: string, more = {}) => {
     const content = (await tool.handler({ code, ...more })) as any[]
     return { text: content[0].text as string, pictures: content.filter((c) => c.type === 'image').length }
   }
   const parts = () => onBench(store.house)?.parts ?? []
-  return { store, furniture, taken, shown, names, ideas, run, parts }
+  return { store, furniture, taken, shown, names, outdoor, ideas, run, parts }
 }
 
 const STOOL = `
@@ -49,6 +57,72 @@ const STOOL = `
   part("seat", {shape: "box", size: [0.4, 0.3, 0.035], at: [0, 0, h - 0.035], round: 0.01, surface: W})
   part("leg", {shape: "tube", path: [[0.12, -0.1, h - 0.03], [0.17, -0.14, 0]], thick: 0.035, top: 0.75, mirror: "xy", surface: W})
   piece({name: "Hocker"})`
+
+test('a program says what the piece takes, where it belongs and what to remember, without another picture', async () => {
+  const { store, taken, outdoor, run } = setup()
+  const { text } = await run(`${STOOL}; piece({power: 60, outdoor: true, note: "Aus dem Baumarkt"})`)
+  expect(text).toContain('Kept with it: {"power":60,"outdoor":true,"note":"Aus dem Baumarkt"}.')
+  expect(outdoor).toEqual([true])
+  const first = onBench(store.house)!
+  expect([first.power, first.note, first.name]).toEqual([60, 'Aus dem Baumarkt', undefined])
+  expect(first).not.toHaveProperty('outdoor')
+  expect(validateHouse(store.house)).toEqual([])
+  expect(taken).toHaveLength(1)
+
+  // Alone it is no step to run again, and nothing new to look at. Null takes it away.
+  expect((await run('piece({power: 2000, note: null})')).pictures).toBe(0)
+  const { power, note, recipe } = onBench(store.house)!
+  expect([power, note, recipe!.steps.length]).toEqual([2000, undefined, 1])
+  store.undo()
+  expect(onBench(store.house)!.note).toBe('Aus dem Baumarkt')
+
+  await expect(run('piece({power: "viel"})')).rejects.toThrow('piece: power must be')
+  await expect(run('piece({outdoor: "yes"})')).rejects.toThrow('outdoor must be true or false')
+  await expect(run('piece({price: 9})')).rejects.toThrow('piece takes name, lift, power, outdoor, note, not "price"')
+  // On an empty bench there is nothing it could be kept with.
+  expect((await setup().run('piece({power: 5})')).text).not.toContain('Kept')
+})
+
+test('what belongs outside is put there, and no house hears of the word', () => {
+  const grill: Piece = {
+    type: 'custom',
+    name: 'Grill',
+    outdoor: true,
+    power: 2000,
+    parts: [{ shape: 'box', size: [1, 1, 1], surface: 'red' }],
+  }
+  const furniture = new Furniture(new Memory())
+  const kept = furniture.add(grill, 'Grill')
+  expect(furniture.list()).toEqual([{ ...grill, id: kept.id, name: 'Grill' }])
+  const house = example as unknown as House
+  const floor = house.floors[0]!
+  const sight = {
+    view: floor.id,
+    point: [0, 0] as [number, number],
+    close: false,
+    side: 'south' as const,
+    selected: null,
+  }
+  expect(placeInSight(house, grill, sight).floor).toBeUndefined()
+  expect(placeInSight(house, { ...grill, outdoor: false }, sight).floor).toBe(floor.id)
+  for (const item of [
+    { ...grill, position: [-6, -6] },
+    { type: kept.id, position: [-6, -6] },
+  ]) {
+    const next = applyOps(house, [{ op: 'add', to: 'objects', item }], (type) => furniture.find(type)).house
+    expect(next.objects.at(-1)).toMatchObject({ power: 2000 })
+    expect(next.objects.at(-1)).not.toHaveProperty('outdoor')
+    expect(validateHouse(next)).toEqual([])
+  }
+})
+
+test('a thing of the catalog keeps its watts and its place in the workshop', () => {
+  expect(forBench({ type: 'fridge' }).power).toBe(120)
+  expect(forBench({ type: 'fridge', power: 90 }).power).toBe(90)
+  expect(forBench({ type: 'sofa' })).not.toHaveProperty('power')
+  expect(forBench({ type: 'swing' }).outdoor).toBe(true)
+  expect(validateHouse(bench(forBench({ type: 'swing' })))).toEqual([])
+})
 
 test('a bench is a house like others, only empty', () => {
   expect(validateHouse(bench())).toEqual([])

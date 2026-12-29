@@ -15,15 +15,28 @@ import { type Bag, fail, isBag, ProgramError, runProgram, TIMEOUT } from './prog
 export type Angle = 'angle' | 'front' | 'back' | 'left' | 'right' | 'above'
 export const ANGLES: Angle[] = ['angle', 'front', 'back', 'left', 'right', 'above']
 
+/** What a program says of the piece besides its parts. Undefined: nobody has said; null: it has none any more. */
+export interface Said {
+  name?: string
+  lift?: number | null
+  /** Watts; negative: it feeds in. */
+  power?: number | null
+  /** It belongs outside. */
+  outdoor?: boolean | null
+  note?: string | null
+}
+const SAID = ['name', 'lift', 'power', 'outdoor', 'note'] as const
+
+/** Only that. */
+export const saidOf = (draft: Said): Said =>
+  Object.fromEntries(SAID.flatMap((key) => (draft[key] === undefined ? [] : [[key, draft[key]]])))
+
 /** A piece while programs work on it. */
-export interface Draft {
+export interface Draft extends Said {
   parts: Part[]
   controls: Control[]
   /** What the person (or the agent) has set, by the name of the control. */
   values: Recipe['values']
-  /** Undefined: nobody has said. */
-  lift?: number | null
-  name?: string
   /** It was cleared: what came before doesn't count any more. */
   cleared: boolean
 }
@@ -289,12 +302,18 @@ export function toolsFor(draft: Draft, code: string, furniture: Own, hooks: Hook
       return { ...edges(boxes), size: max.map((v, i) => round(v - min[i]!)) }
     }),
     piece: Host.fn(([fields]) => {
-      if (!isBag(fields)) throw fail('piece({name, lift}): the fields are missing')
-      const { name, lift, ...rest } = fields
+      if (!isBag(fields)) throw fail(`piece({${SAID.join(', ')}}): the fields are missing`)
+      const { name, lift, power, outdoor, note, ...rest } = fields
       const [odd] = Object.keys(rest)
-      if (odd) throw fail(`piece takes name and lift, not "${odd}"`)
+      if (odd) throw fail(`piece takes ${SAID.join(', ')}, not "${odd}"`)
+      if (![undefined, null, true, false].includes(outdoor as null)) throw fail('piece: outdoor must be true or false')
+      const more = Object.entries({ power, note }).filter(([, value]) => value !== undefined)
+      const given = Object.fromEntries(more.filter(([, value]) => value !== null))
+      const [wrong] = validateObject({ type: 'chair', ...given })
+      if (wrong) throw fail(wrong.replace(/^object "piece"[,:]? /, 'piece: '))
       if (typeof name === 'string' && name.trim()) draft.name = name.trim()
       if (lift === null || typeof lift === 'number') draft.lift = lift
+      Object.assign(draft, Object.fromEntries(more), outdoor !== undefined && { outdoor })
     }),
     mine: Host.fn(([ref]) => {
       if (ref === undefined) {
