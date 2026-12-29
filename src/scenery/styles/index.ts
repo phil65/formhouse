@@ -88,6 +88,87 @@ export const SHIPPED: Record<string, Shipped> = {
     ground: 'beach',
     text: () => import('./coast.js'),
   },
+  crooked: {
+    room: { wide: [9.4, 12], deep: 15.5 },
+    options: {
+      houses: {
+        type: 'string',
+        enum: ['mixed', 'gables', 'hats', 'turrets'],
+        default: 'mixed',
+        description: 'A bent gable to the street, a roof like a hat, or one of the two with a turret at the corner',
+      },
+      storeys: {
+        type: 'string',
+        enum: ['mixed', 'two', 'three'],
+        default: 'mixed',
+        description: 'Storeys below the roof',
+      },
+      bend: {
+        type: 'integer',
+        minimum: 0,
+        maximum: 10,
+        default: 6,
+        description: 'How crooked everything is; 0: upright',
+      },
+      walls: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed', 'white', 'yellow', 'colorful'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'The plaster between the beams',
+      },
+      roof: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed', 'dark', 'bright'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'The shingles of roofs and turrets',
+      },
+      wood: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'All wood: beams, frames, brackets',
+      },
+      accent: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'Doors and shutters',
+      },
+    },
+    outside: {
+      square: 'fountain',
+      avenue: 'none',
+    },
+    text: () => import('./crooked.js'),
+  },
   harbour: {
     room: { wide: [11, 14.5], deep: 17 },
     options: {
