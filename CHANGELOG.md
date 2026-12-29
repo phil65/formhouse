@@ -4,6 +4,7 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- **Large houses are edited quicker**: with 800 things of their own a new area on the ground took a second and takes 0.02 to 0.17, a wall, a door or a roof 0.9 and takes 0.16. The warnings are the same.
 - **Furniture that opens**: a part may have a `joint`, a hinge `{ "name": "left door", "at": [-0.5, -0.3, 0], "turn": -100 }` or a slide `{ "name": "drawer", "by": [0, -0.35, 0] }`, and `open: true` or `open: ["left door"]` at the
   thing says what stands open in the house. `switched` and `switchOps` open and shut it with a tap, `leafOf(built, id, name)` and `leavesIn(object)` move it in a scene. In a scenery everything stays shut and in one piece. See
   [docs/props.md](docs/props.md#doors-drawers-lids).

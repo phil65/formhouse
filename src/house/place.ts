@@ -29,7 +29,7 @@ import { inwardProblems } from './leaf.js'
 import type { Fault, Warning, WarningKind } from './problem.js'
 import { roofAt, roofItemOverhang } from './roof.js'
 import { isStairs, mix, stairsGround, stairsRise, wayUp } from './stairs.js'
-import { type Asked, leavesDoors, swingFaults } from './swing.js'
+import { type Asked, FARTHEST, leavesDoors, swingFaults } from './swing.js'
 import type { Floor, House, HouseObject, Opening, P2, P3, Rect, Room, Side, View, Wall } from './schema.js'
 
 /** Where something should stand, in words instead of coordinates. */
@@ -1191,11 +1191,33 @@ export const placementWarnings = (house: House, ids: Iterable<string>): string[]
 export function faultsAfter(before: House, after: House, ids: string[]): Fault[] {
   const all = (house: House) => entries(house).map(({ id }) => id)
   const own = placementFaults(after, ids)
+  if (onlyLook(before, after, ids)) return own
   const told = new Set(own.map(({ message }) => message))
   // The changed ones first here, too: of two in each other's way it is the same line then.
   const others = placementFaults(after, [...ids, ...all(after)]).filter(({ message }) => !told.has(message))
-  const old = others.length ? placementWarnings(before, all(before)) : []
-  return [...own, ...others.filter(({ message }) => !old.some((one) => sameWarning(one, message)))]
+  const isOld = others.length ? among(placementWarnings(before, all(before))) : () => false
+  return [...own, ...others.filter(({ message }) => !isOld(message))]
+}
+
+/**
+ * Whether these are areas on the ground that change nothing for the things: one that is no higher than the ground and lies
+ * on none that is, and leaves things as far within the grounds as they were.
+ */
+function onlyLook(before: House, after: House, ids: string[]): boolean {
+  const zones = [before, after].flatMap(({ scene }) => scene.zones)
+  const changed = zones.filter(({ id }) => ids.includes(id)).map(({ outline }) => bounds(outline))
+  const high = zones.flatMap(({ elevation, outline }) => (elevation ? [bounds(outline)] : []))
+  if (!ids.every((id) => zones.some((zone) => zone.id === id)) || high.some((a) => changed.some((b) => meet(a, b))))
+    return false
+  const [was, is] = [groundsOf(before), groundsOf(after)]
+  if (String(was) === String(is)) return true
+  // It is also looked at where a thing in the way of a door could go instead.
+  const isWellIn = (object: HouseObject, [w, s, e, n]: Rect) => {
+    const [x, y] = object.position
+    const [width, depth] = objectSize(object)
+    return Math.min(x - w, e - x, y - s, n - y) > Math.hypot(width, depth) / 2 + FARTHEST + 0.1
+  }
+  return after.objects.every((object) => object.floor !== undefined || (isWellIn(object, was) && isWellIn(object, is)))
 }
 
 /** Faults for somebody who doesn't ask where they are in the file. */
@@ -1205,17 +1227,35 @@ export const asWarnings = (faults: Fault[], kind: WarningKind = 'piece'): Warnin
     return { kind: fault.kind ?? kind, message: fault.message, ...(typeof id === 'string' && { id }) }
   })
 
-/** A house that is raised rounds its heights another way: a centimetre is nothing new. */
-function sameWarning(a: string, b: string): boolean {
-  const [old, now] = [a, b].map((text) => text.split(/(\d+(?:\.\d+)?)/)) as [string[], string[]]
-  const same = (part: string, i: number) => part === now[i] || (i % 2 > 0 && Math.abs(+part - +now[i]!) < 0.011)
-  return old.length === now.length && old.every(same)
+/**
+ * Whether a warning is among these. A house that is raised rounds its heights another way: a centimetre is nothing new.
+ * Of a large house there are hundreds of them: only those with the same words are looked at number by number.
+ */
+function among(warnings: string[]): (message: string) => boolean {
+  const read = (text: string) => {
+    const parts = text.split(/(\d+(?:\.\d+)?)/)
+    return { words: parts.filter((_, i) => i % 2 === 0).join('\0'), numbers: parts.filter((_, i) => i % 2).map(Number) }
+  }
+  const exactly = new Set(warnings)
+  const byWords = new Map<string, number[][]>()
+  for (const text of exactly) {
+    const { words, numbers } = read(text)
+    const alike = byWords.get(words)
+    if (alike) alike.push(numbers)
+    else byWords.set(words, [numbers])
+  }
+  return (message) => {
+    if (exactly.has(message)) return true
+    const { words, numbers } = read(message)
+    return (byWords.get(words) ?? []).some((old) => old.every((n, i) => Math.abs(n - numbers[i]!) < 0.011))
+  }
 }
 
 /** The same with the things: of two that are in each other's way, the one that comes first in `ids`. */
 export function placementFaults(house: House, ids: Iterable<string>): Fault[] {
   const told = new Map<string, Fault>()
   const known = new Map(entries(house).map((found) => [found.id, found]))
+  const objects = new Map(house.objects.toReversed().map((object) => [object.id, object]))
   const look = (id: string) => known.get(id) ?? find(house, id, 'opening', 'roofItem', 'floor')
   const exact = exactly()
   for (const id of new Set(ids)) {
@@ -1224,7 +1264,7 @@ export function placementFaults(house: House, ids: Iterable<string>): Fault[] {
     for (const [i, message] of (opening ? openingProblems(opening) : []).entries()) {
       told.set(`${id} opening ${i}`, { message, item: opening!.item, kind: 'opening' })
     }
-    const object = house.objects.find((o) => o.id === id)
+    const object = objects.get(id)
     for (const problem of object ? problemsOf(house, object, exact) : []) {
       if (!told.has(problem.key)) told.set(problem.key, { message: problem.text, item: object, kind: problem.kind })
     }
@@ -1248,7 +1288,7 @@ export function placementFaults(house: House, ids: Iterable<string>): Fault[] {
       return problemsOf(house, object, exact).some(({ key }) => keys.includes(key))
     },
     fits: (object) => {
-      const now = house.objects.find(({ id }) => id === object.id)!
+      const now = objects.get(object.id)!
       return problemsOf(house, object, exact).length <= problemsOf(house, now, exact).length
     },
   }
@@ -1459,20 +1499,49 @@ function belongTogether(a: HouseObject, b: HouseObject): boolean {
   return standing(upper.type) !== 'hung' && liftOf(upper) > 0.2 && pointInPolygon(upper.position, footprint(lower))
 }
 
-/** What things fill, by their parts, each worked out once. Undefined: only the size is known. */
-type Exact = (object: HouseObject) => Column[] | undefined
+/** The room a thing takes by its size. */
+interface Spot {
+  low: number
+  high: number
+  shape: P2[]
+  /** How far its corners are from its middle. */
+  reach: number
+}
 
-function exactly(): Exact {
-  const known = new Map<HouseObject, Column[] | undefined>()
+function spotOf(object: HouseObject): Spot {
+  const [low, shape] = [liftOf(object), footprint(object)]
+  return { low, high: low + objectSize(object)[2], shape, reach: radius(shape, object.position) }
+}
+
+/** What things fill, each worked out once: every one is held against all others. */
+interface Exact {
+  /** By their parts. Undefined: only the size is known. */
+  columns(object: HouseObject): Column[] | undefined
+  spot(object: HouseObject): Spot
+}
+
+/** For one look at things: by the size only, nothing is kept. */
+const BY_SIZE: Exact = { columns: () => undefined, spot: spotOf }
+
+function once<T>(work: (object: HouseObject) => T): (object: HouseObject) => T {
+  const known = new Map<HouseObject, T>()
   return (object) => {
-    if (!known.has(object)) {
-      const base = liftOf(object)
-      const columns = columnsOf(object)?.map((one) => ({ ...one, low: one.low + base, high: one.high + base }))
-      known.set(object, columns)
-    }
-    return known.get(object)
+    const before = known.get(object)
+    if (before !== undefined || known.has(object)) return before!
+    const now = work(object)
+    known.set(object, now)
+    return now
   }
 }
+
+/** As long as nobody changes the things. */
+const exactly = (): Exact => ({
+  columns: once((object) => {
+    const base = liftOf(object)
+    return columnsOf(object)?.map((one) => ({ ...one, low: one.low + base, high: one.high + base }))
+  }),
+  spot: once(spotOf),
+})
 
 const whole = (object: HouseObject, low = liftOf(object)): Column[] => [
   column(footprint(object), low, low + objectSize(object)[2]),
@@ -1567,19 +1636,18 @@ const lampAtOutlet = (a: HouseObject, b: HouseObject): boolean => {
  * `exact`: a piece made of parts is only in the way where one of its parts is. Without it by its size, as when a free spot
  * is looked for: nobody wants the new chair under the arc lamp.
  */
-function problemsOf(house: House, object: HouseObject, exact: Exact = () => undefined): Problem[] {
+function problemsOf(house: House, object: HouseObject, exact: Exact = BY_SIZE): Problem[] {
   const out: Problem[] = []
   const name = label(object)
   const entry = CATALOG[object.type]
   const stands = standing(object.type)
   const flat = entry?.flat === true
   const height = objectSize(object)[2]
-  const [low, high] = [liftOf(object), liftOf(object) + height]
-  const shape = footprint(object)
+  const { low, high, shape, reach } = exact.spot(object)
   const floor = house.floors.find((f) => f.id === object.floor)
   const level = floor ?? groundFloor(house)
   // Of stairs only for what is under and over them: they stand before a window as a whole.
-  const filled = exact(object)
+  const filled = exact.columns(object)
   const parts = isStairs(object.type) ? undefined : filled
   const say = (kind: WarningKind, key: string, text: string, mild = false) =>
     out.push({ kind, key: `${object.id} ${key}`, text, mild })
@@ -1629,7 +1697,7 @@ function problemsOf(house: House, object: HouseObject, exact: Exact = () => unde
       if (top < edge + 0.03 || liftOf(other) > edge + height - 0.03) continue
       if (CATALOG[other.type]?.flat || penetration(shape, footprint(other)) <= 0.05) continue
       if (lampAtOutlet(object, other)) continue
-      const theirs = exact(other)
+      const theirs = exact.columns(other)
       if (theirs && !inEachOther(whole(object, edge), theirs, 0.05)) continue
       const key = [object.id, other.id].sort().join(' ')
       const into = `${name} hangs down to ${edge} m, into ${label(other)}, which is ${round(top)} m high`
@@ -1676,18 +1744,17 @@ function problemsOf(house: House, object: HouseObject, exact: Exact = () => unde
   }
 
   // Other things in the same spot.
-  const reach = radius(shape, object.position)
-  for (const other of house.objects) {
-    if (other.id === object.id || other.floor !== object.floor || flat) continue
+  for (const other of flat ? [] : house.objects) {
+    if (other.floor !== object.floor || other.id === object.id) continue
+    // First what is quick: hardly any is near.
+    const { low: otherLow, high: otherHigh, shape: otherShape, reach: far } = exact.spot(other)
+    const [dx, dy] = [object.position[0] - other.position[0], object.position[1] - other.position[1]]
+    if (dx * dx + dy * dy > (reach + far) ** 2) continue
+    if (Math.min(high, otherHigh) - Math.max(low, otherLow) < 0.03) continue
     if (CATALOG[other.type]?.flat || standing(other.type) === 'ceiling') continue
-    const otherLow = liftOf(other)
-    if (Math.min(high, otherLow + objectSize(other)[2]) - Math.max(low, otherLow) < 0.03) continue
-    const otherShape = footprint(other)
-    const gap = Math.hypot(object.position[0] - other.position[0], object.position[1] - other.position[1])
-    if (gap > reach + radius(otherShape, other.position)) continue
     const hung = stands === 'hung' || standing(other.type) === 'hung'
     if (penetration(shape, otherShape) <= (hung ? 0.015 : 0.05) || belongTogether(object, other)) continue
-    const theirs = exact(other)
+    const theirs = exact.columns(other)
     if ((filled || theirs) && !inEachOther(filled ?? whole(object), theirs ?? whole(other), hung ? 0.015 : 0.05))
       continue
     const key = [object.id, other.id].sort().join(' ')
