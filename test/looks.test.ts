@@ -453,7 +453,7 @@ export default (plot, dice, set) => {
       const list = await grow({ ...at, look: { values: { walls: ['#112233', '#445566'] } } })
       expect(['#112233', '#445566'].map((color) => JSON.stringify(list.grown).includes(color))).toEqual([true, true])
       const { schema } = await styleOptions(style)
-      const word = { tents: 'striped', festival: 'white' }[style] ?? 'yellow'
+      const word = { tents: 'striped', festival: 'white', suburb: 'warm' }[style] ?? 'yellow'
       const heard = lookOptions(schema!, { values: { ...values, walls: ['#112233', word, 'no such word', 3] } })
       expect(Object.values(heard).flat().sort()).toEqual([
         '#112233',

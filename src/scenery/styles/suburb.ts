@@ -742,7 +742,7 @@ export default function house(plot: StylePlot, dice: Dice, set: OptionsOf<typeof
   if (shape === 'gable' || shape === 'hip') {
     for (const [k, side] of sides.entries()) {
       const x = units > 1 ? X0 + (k + 0.5) * w : cx + (along === 'x' ? wide * dice.pick('chimney', [-0.2, 0.2]) : 0.9)
-      items.push({ id: \`\${side}chimney\`, type: 'chimney', position: [R(x), R(along === 'x' ? cy + 0.9 : cy + deep * 0.15)], size: [0.6, 0.6], surface: wallKind === 'brick' ? 'brick' : '#a9a49a' })
+      items.push({ id: \`\${side}chimney\`, type: 'chimney', position: [R(x), R(along === 'x' ? cy + 0.9 : cy + deep * 0.15)], size: [0.6, 0.6], surface: wallKind === 'brick' ? 'brick:#a5604c' : '#a9a49a' })
     }
   }
   // Somebody lives under the roof, or at least it has some light.
