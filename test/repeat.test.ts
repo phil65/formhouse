@@ -5,7 +5,7 @@ import { MaterialLibrary } from '../src/build/materials'
 import { buildObject } from '../src/build/objects'
 import { partGeometry } from '../src/build/shapes'
 import { partBoxes, partsSize } from '../src/house/catalog'
-import { copiesOf, expanded, lineOf, shifted, turnedAbout } from '../src/house/expand'
+import { copiesOf, expanded, lineOf, sheetOf, shifted, singles, tubeOf, turnedAbout } from '../src/house/expand'
 import { columnsOf } from '../src/house/filled'
 import type { House, HouseObject, P3, Part } from '../src/house/schema'
 import { validateObject } from '../src/house/validate'
@@ -211,7 +211,10 @@ describe('programs', () => {
   test('that are turned stay what they were', () => {
     const part = box({ at: [1, 0, 0], repeat: [{ count: 3, step: [0, 0, 0.5] }, { count: 5, around: 'z' }] }) // prettier-ignore
     const by = { about: [0.3, 1, 0] as P3, rotate: [40, 50, 60] as P3 }
-    const [whole, single] = [expanded(turnedAbout(part, by)!), expanded(part).map((one) => turnedAbout(one, by)!)]
+    const [whole, single] = [
+      turnedAbout(part, by)!.flatMap(expanded),
+      expanded(part).flatMap((one) => turnedAbout(one, by)!),
+    ]
     near(whole.map(({ at }) => at!), single.map(({ at }) => at!)) // prettier-ignore
   })
   test('throw the same dice every time, and the rest of Math is there', async () => {
@@ -220,5 +223,74 @@ describe('programs', () => {
     expect(a.value).toEqual(b.value)
     const [x, y, most, pi] = a.value as number[]
     expect([x === y, most, pi]).toEqual([false, 5, 314])
+  })
+})
+
+describe('odd ones', () => {
+  test('repeats of repeats never make more than a part may have', () => {
+    const many = { count: 2000, step: [1, 0, 0] as P3 }
+    expect(expanded(box({ repeat: [many, many, many] }))).toHaveLength(2000)
+  })
+  test('a mirrored part that is turned keeps its other side', () => {
+    const pair = box({ at: [1, 0, 0], mirror: 'x' })
+    const about: P3 = [0, 0, 0]
+    expect(turnedAbout(pair, { about, rotate: 90 })!.map(({ at }) => at)).toEqual([[0, 1, 0], [0, -1, 0]]) // prettier-ignore
+    // Tipped over the line between them it still is one part.
+    expect(turnedAbout(pair, { about, rotate: [30, 0, 0] })).toMatchObject([{ mirror: 'x', at: [1, 0, 0] }])
+    const by = { about: [0.2, 0.7, 0] as P3, rotate: [20, 30, 40] as P3 }
+    const rows = box({ at: [1, 0.5, 0], mirror: 'xy', repeat: { count: 3, step: [0.2, 0, 0.3] } })
+    const [whole, each] = [turnedAbout(rows, by)!, singles(rows).flatMap((one) => turnedAbout(one, by)!)]
+    expect(whole).toEqual(each)
+    expect(whole).toHaveLength(12)
+  })
+  test('a strip is as wide around its corners as it is drawn', () => {
+    const path: P3[] = [[-1, -1, 0.5], [1, -1, 0.5], [1, 1, 0.5], [-1, 1, 0.5]] // prettier-ignore
+    const frame: Part = { shape: 'tube', path, closed: true, bend: 0, thick: [0.4, 0.1], surface: 'red' }
+    near(filled([frame]), [[-1.2, 1.2], [-1.2, 1.2], [0.45, 0.55]]) // prettier-ignore
+    near(filled([frame]), drawn([frame]))
+    // Closed, and its first point again: the same.
+    for (const bend of [0, 0.3])
+      expect(lineOf({ path: [...path, path[0]!], closed: true, bend })).toEqual(lineOf({ path, closed: true, bend }))
+  })
+  test('widths are those of the points they are given for', () => {
+    const path: P3[] = [[0, 0, 0], [1, 0, 0], [2, 0, 0]] // prettier-ignore
+    const { size, shares } = tubeOf({ shape: 'tube', path, sharp: true, widths: [0.1, 1.1, 1.1], surface: 'red' })
+    near([shares.map((share) => share * size[0])], [[0.1, 1.1, 1.1]])
+  })
+  test('rows of what goes along a path move once', () => {
+    const line: P3[] = [[0, 0, 0], [1, 0, 0]] // prettier-ignore
+    const rows = box({
+      repeat: [
+        { count: 2, path: line },
+        { count: 2, to: [0, 2, 0] },
+      ],
+    })
+    expect(places(shifted(rows, [1, 0, 0]))).toEqual(places(rows).map(([x, y, z]) => [x! + 1, y!, z!]))
+  })
+  test('a thin wheel is no thicker than it says', () => {
+    for (const spokes of [3, 5, 9, 30])
+      near(filled([{ shape: 'wheel', size: [1, 1, 0.01], spokes, surface: 'red' }]), [[-0.5, 0.5], [-0.5, 0.5], [0, 0.01]], 5e-4) // prettier-ignore
+  })
+  test('the folds of a mirrored cloth are mirrored', () => {
+    const lines: P3[][] = [[[0, 0.1, 2], [2, 0.1, 2]], [[0, 0.1, 0], [2, 0.1, 0]]] // prettier-ignore
+    const cloth: Part = { shape: 'sheet', lines, folds: 3, sag: 0.1, surface: 'red', mirror: 'xy' }
+    const [own, ...others] = singles(cloth)
+    const [rows, signs] = [sheetOf(own!).rows, [[1, -1], [-1, 1], [-1, -1]]] // prettier-ignore
+    others.forEach((other, i) => {
+      const [mx, my] = signs[i]!
+      const there = sheetOf(other).rows
+      near((mx! * my! < 0 ? there.toReversed() : there).flat(), rows.flat().map(([x, y, z]) => [x * mx!, y * my!, z]), 1e-6) // prettier-ignore
+    })
+  })
+  test('up a spiral to where the last one is', () => {
+    const at: P3 = [1, 0, 0]
+    const half = box({ at, repeat: { count: 5, around: 'z', angle: 180, to: [-1, 0, 2] } })
+    expect(places(half).at(-1)).toEqual([-1, 0, 2])
+    expect(places(half)[2]).toEqual([0, 1, 1])
+    const off = box({ at, repeat: { count: 2, around: 'z', angle: 180, to: [1, 0, 1] } })
+    expect(places(off)).toEqual([[1, 0, 0], [1, 0, 1]]) // prettier-ignore
+    // All the pieces of a wheel go along with it.
+    const wheel: Part = { ...off, shape: 'wheel', size: [0.4, 0.1, 0.4] }
+    near(filled([wheel]), [[0.8, 1.2], [-0.05, 0.05], [0, 1.4]]) // prettier-ignore
   })
 })

@@ -320,8 +320,8 @@ export function toolsFor(draft: Draft, code: string, furniture: Own, hooks: Hook
       }
       const wanted = new Set(pick(names))
       const by = toward ? { about, toward } : { about, rotate: rotate! }
-      draft.parts = draft.parts.map((p) => {
-        if (!wanted.has(p.name!)) return p
+      draft.parts = draft.parts.flatMap((p) => {
+        if (!wanted.has(p.name!)) return [p]
         if (p.joint) throw fail(`turn: "${p.name}" has a joint, which stays where it is; give it one after turning`)
         const turned = turnedAbout(p, by)
         if (!turned) throw fail(`turn: "${p.name}" repeats along a path; turn that instead`)

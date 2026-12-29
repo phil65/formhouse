@@ -187,10 +187,12 @@ const file = test({}, (v) =>
     : 'wrong',
 )
 const SETTINGS = ['number', 'string', 'boolean']
-const options = test({ type: 'object', additionalProperties: { anyOf: SETTINGS.map((one) => ({ type: one })) } }, (v) =>
-  isRecord(v) && Object.values(v).every((one) => SETTINGS.includes(typeof one))
-    ? undefined
-    : 'numbers, texts, true or false by the names of its options, such as {"width": 0.9}',
+const options = test(
+  { type: 'object', additionalProperties: { anyOf: SETTINGS.map((one) => ({ type: one })) } },
+  (v) =>
+    isRecord(v) && Object.values(v).every((one) => SETTINGS.includes(typeof one))
+      ? undefined
+      : 'numbers, texts, true or false by the names of its options, such as {"width": 0.9}',
 )
 /** Of a small object that has no shape of its own: all its fields, and which of them it needs. */
 const small = (fields: Record<string, Test>, required: string[], what: string): Test =>

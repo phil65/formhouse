@@ -155,7 +155,7 @@ export function designProblems(parts: Part[], hangs = false): string[] {
             ['left', 'right'],
             ['front', 'back'],
           ][i]![off > 0 ? 1 : 0]
-        }`,
+        }, so its ${cm(wide)} count as ${cm(size[i]!)}: put ${'xy'[i]} = 0 in the middle of the parts`,
       )
     }
   }

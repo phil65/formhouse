@@ -223,7 +223,7 @@ test('notes what no cabinet maker would leave', () => {
   expect(designProblems([seat, leg, back])[0]).toBe('in the air, touching nothing that stands: back')
   expect(designProblems([{ ...leg, at: [0.15, 0.15, -0.1] }])[0]).toBe('below the floor by 10 cm: leg')
   expect(designProblems([{ ...seat, at: [0.5, 0, 0] }])).toEqual([
-    'not centred: its middle is 50 cm too far to the right',
+    'not centred: its middle is 50 cm too far to the right, so its 40 cm count as 140 cm: put x = 0 in the middle of the parts',
   ])
 })
 

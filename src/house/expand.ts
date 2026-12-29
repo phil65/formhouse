@@ -89,17 +89,28 @@ const axisOf = (around: 'x' | 'y' | 'z' | P3): P3 => {
 /** How to turn things about a point: by these degrees, or so that what is up points to another one. */
 export type Turn = { about: P3 } & ({ rotate: number | P3 } | { toward: P3 })
 
-/** A part turned as a whole, with its cuts and copies; undefined for copies along a line, which always stand upright. */
-export function turnedAbout(part: Part, by: Turn): Part | undefined {
+/**
+ * A part turned as a whole, with its cuts and copies; undefined for copies along a line, which always stand upright. It
+ * becomes several where `mirror` can't say any more where the other ones are.
+ */
+export function turnedAbout(part: Part, by: Turn): Part[] | undefined {
   const { about } = by
   const { turn } = 'rotate' in by ? poseOf({ rotate: by.rotate }) : { turn: upTo(minus(by.toward, about)) }
   const off = placed({ turn, at: [0, 0, 0] }, about)
   const pose: Pose = { turn, at: minus(about, off) }
-  const { repeat, ...one } = part
-  const there = put(one as Part, pose)
-  if (!repeat) return there
-  const steps = listOf(repeat)
+  const { repeat, mirror = '', ...one } = part
+  const steps = repeat ? listOf(repeat) : []
   if (steps.some(({ path }) => path)) return undefined
+  const across = [mirror.includes('x') ? [0] : [], mirror.includes('y') ? [1] : []].flat()
+  // Turned within the plane of a mirror, both sides still are what they were.
+  const kept = across.every(
+    (i) =>
+      Math.abs(pose.at[i]!) < 1e-9 &&
+      [0, 1, 2].every((k) => k === i || Math.abs(turn[i]![k]!) + Math.abs(turn[k]![i]!) < 1e-9),
+  )
+  if (!kept) return singles(part).flatMap((single) => turnedAbout(single, by)!)
+  const there: Part = { ...put(one as Part, pose), ...(mirror && { mirror: part.mirror }) }
+  if (!repeat) return [there]
   const way = (v: P3) => placed({ turn, at: [0, 0, 0] }, v).map(exact) as P3
   const spot = (v: P3) => placed(pose, v).map(exact) as P3
   const again = steps.map(({ step, to, around, center = [0, 0, 0], upright, ...rest }): Repeat => ({
@@ -109,7 +120,7 @@ export function turnedAbout(part: Part, by: Turn): Part | undefined {
     ...(around && { around: way(axisOf(around)), center: spot(center) }),
     ...(upright && { upright: spot(upright) }),
   }))
-  return { ...there, repeat: Array.isArray(repeat) ? again : again[0]! }
+  return [{ ...there, repeat: Array.isArray(repeat) ? again : again[0]! }]
 }
 const minus = (a: P3, b: P3): P3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 /** The shortest way to turn so that up points there. */
@@ -145,24 +156,31 @@ function countOf({ count, every, ...repeat }: Repeat): number {
 }
 
 function posesOf(repeat: Repeat, part: Part): Pose[] {
-  const { step, to, around, center = [0, 0, 0], angle = 360, upright } = repeat
   const count = Math.min(MOST_COPIES, countOf(repeat))
   if (repeat.path) return along(pathOf(repeat), count, repeat.closed ?? false)
-  const gaps = Math.max(1, count - 1)
-  const by = step ?? to?.map((v, i) => (v - (part.at?.[i] ?? 0)) / gaps) ?? [0, 0, 0]
-  // All the way round, the last one is not on the first.
-  const turn = angle / (Math.abs(angle) >= 360 ? count : gaps)
-  const axis = around && axisOf(around)
+  const by = stepOf(repeat, part)
   return Array.from({ length: count }, (_, i): Pose => {
-    const off = by.map((v) => v * i) as P3
-    if (!axis) return { ...STILL, at: off }
-    const turned: Pose = { turn: aroundAxis(axis, turn * i), at: [0, 0, 0] }
-    // What stays upright only goes where the point goes that it hangs from.
-    const from = upright ? minus(upright, center) : (center.map((v) => -v) as P3)
-    const there = placed(turned, from)
-    const at = off.map((v, k) => v + there[k]! + (upright ? -from[k]! : center[k]!)) as P3
-    return { turn: upright ? STILL.turn : turned.turn, at }
+    const { turn, at } = roundTo(repeat, count, i)
+    return { turn, at: at.map((v, k) => v + by[k]! * i) as P3 }
   })
+}
+/** Where this copy is turned to, before it goes any step. */
+function roundTo({ around, center = [0, 0, 0], angle = 360, upright }: Repeat, count: number, i: number): Pose {
+  if (!around) return STILL
+  // All the way round, the last one is not on the first.
+  const each = angle / (Math.abs(angle) >= 360 ? count : Math.max(1, count - 1))
+  const turned: Pose = { turn: aroundAxis(axisOf(around), each * i), at: [0, 0, 0] }
+  // What stays upright only goes where the point goes that it hangs from.
+  const from = upright ? minus(upright, center) : (center.map((v) => -v) as P3)
+  const there = placed(turned, from)
+  const at = there.map((v, k) => v + (upright ? -from[k]! : center[k]!)) as P3
+  return { turn: upright ? STILL.turn : turned.turn, at }
+}
+/** From one copy to the next: what is given, or what brings the last one to its place. */
+function stepOf(repeat: Repeat, { at = [0, 0, 0] }: Part): P3 {
+  if (!repeat.to) return repeat.step ?? [0, 0, 0]
+  const last = Math.max(1, countOf(repeat) - 1)
+  return minus(repeat.to, placed(roundTo(repeat, last + 1, last), at)).map((v) => v / last) as P3
 }
 
 /** Evenly along a line: x goes along with it, y to its left, and all stand upright. */
@@ -187,13 +205,53 @@ export function repeated(part: Part): Part[] {
   if (!repeat) return [part]
   let all: Part[] = [one]
   for (const step of listOf(repeat)) {
-    const poses = posesOf(step, one)
+    // Whoever didn't check a file before gets no more either.
+    const poses = posesOf(step, one).slice(0, Math.ceil(MOST_COPIES / all.length))
     all = poses.flatMap((pose) =>
       pose.turn === STILL.turn && !pose.at.some(Boolean) ? all : all.map((p) => put(p, pose)),
     )
-    if (all.length > MOST_COPIES) return all.slice(0, MOST_COPIES)
   }
-  return all
+  return all.slice(0, MOST_COPIES)
+}
+
+/** Its copies, and the mirrored ones too, as parts of their own. */
+export function singles(part: Part): Part[] {
+  // Of an open ring only the line that it is can be mirrored.
+  const all = part.mirror && part.shape === 'ring' ? expanded(part) : repeated(part)
+  return all.flatMap(({ mirror = '', ...one }) =>
+    [1, ...(mirror.includes('x') ? [-1] : [])].flatMap((mx) =>
+      [1, ...(mirror.includes('y') ? [-1] : [])].map((my) => mirrored(one, mx, my)),
+    ),
+  )
+}
+export const turnsOf = (rotate: Part['rotate'] = 0): P3 => (typeof rotate === 'number' ? [0, 0, rotate] : rotate)
+
+/** What a mirrored copy is as a part of its own, as `buildObject` draws it. */
+function mirrored(part: Part, mx: number, my: number): Part {
+  if (mx > 0 && my > 0) return part
+  const { path, outline, holes, sections, flat, cut, profile, lines } = part
+  const [x, y, z] = part.at ?? [0, 0, 0]
+  const [rx, ry, rz] = turnsOf(part.rotate)
+  // An outline that stands is as thick to the front as to the back.
+  const [other, slopes] = [mx * my < 0, part.shape === 'roof' && part.form === 'shed']
+  const back =
+    slopes && (part.ridge === 'y' || (!part.ridge && (part.size?.[1] ?? 0) > (part.size?.[0] ?? 0)) ? mx : my) < 0
+  const corners = (list: P2[]) => list.map(([a, b]): P2 => [a * mx, flat ? b * my : b])
+  return {
+    ...part,
+    at: [x * mx, y * my, z],
+    rotate: [rx * my, ry * mx, rz * mx * my + (back ? 180 : 0)],
+    ...(path && { path: path.map(([a, b, c]): P3 => [a * mx, b * my, c]) }),
+    ...(part.shape === 'tube' && profile && other && { profile: profile.map(([a, b]): P2 => [1 - a, b]) }),
+    ...(lines && {
+      // Mirrored, what was its front is its back: the last line first, so that its folds go the other way too.
+      lines: (other ? lines.toReversed() : lines).map((one) => one.map(([a, b, c]): P3 => [a * mx, b * my, c])),
+    }),
+    ...(outline && { outline: corners(outline) }),
+    ...(holes && { holes: holes.map(corners) }),
+    ...(sections && { sections: sections.map(([up = 0, w = 0, d = 0, a = 0, b = 0]) => [up, w, d, a * mx, b * my]) }),
+    ...(cut && { cut: cut.map((one) => mirrored(one, mx, my) as Cut) }),
+  }
 }
 
 /** The place of a part and of its copies, moved by this. */
@@ -206,14 +264,15 @@ export function shifted(part: Part, by: P3): Part {
   })
   if (!part.repeat) return here(part)
   const steps = listOf(part.repeat)
-  // The outermost comes last. Copies along a line go where it goes: what is inside of that stays as it is.
+  // The outermost comes last. Copies along a line go where it goes: what is inside of that stays as it is, and so does
+  // the way from the part to where the last one of them goes.
   const line = steps.findLastIndex(({ path }) => path)
   const repeat = steps.map((step, i): Repeat => {
     if (i < line) return step
     if (step.path) return { ...step, path: step.path.map((p) => add(p)) }
     return {
       ...step,
-      ...(step.to && { to: add(step.to) }),
+      ...(step.to && line < 0 && { to: add(step.to) }),
       ...(step.around && { center: add(step.center) }),
       ...(step.upright && { upright: add(step.upright) }),
     }
@@ -231,6 +290,8 @@ export function lineOf({
   bend,
 }: Pick<Part, 'path' | 'closed' | 'sharp' | 'bend'>): P3[] {
   const given = distinct(path) as P3[]
+  // It closes by itself: its first point once more at the end would be a corner that goes nowhere.
+  if (closed && bend !== undefined && given.length > 1 && !Math.hypot(...minus(given[0]!, given.at(-1)!))) given.pop()
   if (bend !== undefined) return bentLine(given, closed, bend) as P3[]
   return given.length < 3 || sharp ? given : (curved(given, closed, 160) as P3[])
 }
@@ -253,7 +314,7 @@ export function tubeOf(part: Part): { line: P3[]; size: P2; shares: number[] } {
   else {
     // Along straight pieces it changes evenly.
     const line = lineOf(part)
-    const [ends, lengths] = [lengthsOf(given as unknown as P3[]), lengthsOf(line)]
+    const [ends, lengths] = [lengthsOf(given.map(([x, y, z]): P3 => [x!, y!, z!])), lengthsOf(line)]
     const [all, drawn] = [ends.at(-1) || 1, lengths.at(-1) || 1]
     points = line.map((p, i) => {
       const way = (lengths[i]! / drawn) * all
@@ -274,7 +335,7 @@ export function tubeOf(part: Part): { line: P3[]; size: P2; shares: number[] } {
 
 /** The corners of a strip at every point of its line, as it is drawn: a band is thinner than it is high. */
 export function stripOf(part: Part): P3[][] | undefined {
-  const { closed, bend, profile, thick } = part
+  const { closed, sharp, bend, profile, thick } = part
   if (!Array.isArray(thick) || (bend === undefined && !profile)) return undefined
   const { line, size, shares } = tubeOf(part)
   const rows = line.map((p, i) => {
@@ -285,7 +346,18 @@ export function stripOf(part: Part): P3[][] | undefined {
     if (flat < 0.45) return undefined
     const [side, up]: [P3, P3] = [[-y / flat, x / flat, 0], [(-z * x) / flat, (-z * y) / flat, flat]] // prettier-ignore
     const [a, b] = size.map((v) => (v * shares[i]!) / 2) as P2
-    return [-1, 1].flatMap((s) => [-1, 1].map((t) => p.map((v, k) => v + side[k]! * a * s + up[k]! * b * t) as P3))
+    // As wide around a corner as before and after it: on the slant that is more.
+    const turns = (sharp || bend !== undefined) && before !== p && after !== p
+    const way = turns ? minus(axisOf(minus(after, p)), axisOf(minus(p, before))) : ([0, 0, 0] as P3)
+    const half = Math.hypot(...way) / 2
+    const more = half < 1e-3 ? 0 : Math.min(2, 1 / Math.sqrt(Math.max(1e-6, 1 - half * half)) - 1)
+    return [-1, 1].flatMap((s) =>
+      [-1, 1].map((t) => {
+        const off = side.map((v, k) => v * a * s + up[k]! * b * t) as P3
+        const slant = more ? (times(off, way) / (2 * half) ** 2) * more : 0
+        return p.map((v, k) => v + off[k]! + way[k]! * slant) as P3
+      }),
+    )
   })
   return rows.every((row) => row) ? (rows as P3[][]) : undefined
 }
@@ -464,7 +536,7 @@ function wheelParts({ size = [1, 1, 0.1], thick, spokes = 8, surface, accent = s
     const [reach, start] = [(rimWide - rim) / 2, across * 0.05]
     const spoke: Part = {
       shape: 'box',
-      size: [reach - start, width, Math.max(width * 0.6, deep * 0.35)],
+      size: [reach - start, width, Math.min(rimDeep, Math.max(width * 0.6, deep * 0.35))],
       surface: accent,
     }
     for (let i = 0; i < spokes; i++) {
@@ -487,7 +559,10 @@ function wheelParts({ size = [1, 1, 0.1], thick, spokes = 8, surface, accent = s
 
 const known = new WeakMap<Part, Part[]>()
 
-/** A part as the plain shapes it is made of, each with the `mirror` and the joint of the whole. */
+/**
+ * A part as the plain shapes it is made of, each with the `mirror` and the joint of the whole. They are kept with it, as
+ * the sizes of parts are: what changes becomes another object.
+ */
 export function expanded(part: Part): Part[] {
   const { shape } = part
   const makes = shape === 'ring' ? ringParts : shape === 'wheel' ? wheelParts : undefined
@@ -504,15 +579,15 @@ function made(part: Part, shapes: Part[]): Part[] {
   const { name, surface, glow, mirror, joint, repeat } = part
   const pose = poseOf(part)
   const whole = { ...(glow && { glow }), ...(mirror && { mirror }), ...(joint && { joint }), ...(name && { name }) }
-  // `to` counts from the place of the whole.
   return shapes.map((one) => {
     const there = put(one, pose)
-    const steps = repeat && listOf(repeat).map((step) => stepFrom(step, part, there))
+    const steps = repeat && listOf(repeat).map((step) => stepFrom(step, part))
     return { surface, ...there, ...whole, ...(steps && { repeat: steps }) }
   })
 }
-function stepFrom(step: Repeat, part: Part, one: Part): Repeat {
-  if (!step.to || step.path) return step
-  const [from, own] = [part.at ?? [0, 0, 0], one.at ?? [0, 0, 0]]
-  return { ...step, to: step.to.map((v, i) => v - from[i]! + own[i]!) as P3 }
+/** `to` is the place of the whole, not of each piece of it. */
+function stepFrom(repeat: Repeat, whole: Part): Repeat {
+  if (!repeat.to) return repeat
+  const { to: _, ...rest } = repeat
+  return { ...rest, step: stepOf(repeat, whole) }
 }

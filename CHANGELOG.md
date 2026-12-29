@@ -13,7 +13,8 @@ What agents made of parts by hand up to now, as one part each. All are in `Part`
 - **`tube`**: `bend` rounds its corners by a radius, `profile` gives it any cross-section (cornices, frames, the whole stand of a stadium with its steps), `widths` one width for every point (necks, legs of animals).
 - **`turn(names, {about, toward})`** in programs of the workshop and of `write_furniture`: what is built upright leans as a whole, so that its top points somewhere; or by degrees, with `rotate`.
 - **Dice that fall the same**: `Math.random()` in such a program gives the same numbers every time it runs. A piece with something random in it changed with every slider that was moved.
-- `expanded(part)` gives the plain parts a part stands for. The system prompt is 1600 characters longer.
+- `expanded(part)` gives the plain parts a part stands for. The system prompt is about 1800 characters longer.
+- The note "not centred" of a piece says why its size is larger than what one sees: it counts from the middle on both sides.
 
 ## [0.26.0] - 2026-12-29
 
