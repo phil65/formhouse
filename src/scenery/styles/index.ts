@@ -16,6 +16,89 @@ interface Shipped {
 
 /** Styles that come along: how large their plots are, what can be set, which ground, water and things around the houses they propose, and their text, which is only loaded when somebody wants it. */
 export const SHIPPED: Record<string, Shipped> = {
+  adobe: {
+    room: { wide: [11, 14.5], deep: 17 },
+    options: {
+      houses: {
+        type: 'string',
+        enum: ['mixed', 'steps', 'courts', 'domes', 'towers'],
+        default: 'mixed',
+        description: 'Cubes that go up in steps, a house behind a yard, one under domes, or one with a tall tower',
+      },
+      domes: {
+        type: 'string',
+        enum: ['none', 'mixed', 'many'],
+        default: 'mixed',
+        description: 'Domes on the roofs',
+      },
+      sails: {
+        type: 'boolean',
+        default: true,
+        description: 'Cloth for shade over yards and roofs, in the color of the doors',
+      },
+      walls: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed', 'white', 'yellow', 'red'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'The clay of the walls; mixed: every house a little different',
+      },
+      roof: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed', 'clay', 'blue'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'The domes and the tops of the towers; mixed: white, clay or blue',
+      },
+      wood: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'Beam ends, ladders and poles',
+      },
+      accent: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'Doors and sails',
+      },
+    },
+    ground: 'desert',
+    water: 'lake',
+    outside: {
+      square: 'well',
+      gardens: 'open',
+      avenue: 'palm',
+      fields: false,
+    },
+    text: () => import('./adobe.js'),
+  },
   coast: {
     room: { wide: [11, 14.5], deep: 17 },
     options: {
