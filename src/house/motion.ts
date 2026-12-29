@@ -288,7 +288,7 @@ function depth(a: Block, b: Block): number {
 }
 
 /** A step: what it covers on the plan, and from which height to which. */
-interface Slab {
+export interface Slab {
   points: P3[]
   /** Along its sides. */
   lines: P3[]
@@ -478,7 +478,7 @@ interface Hole {
   high: number
 }
 
-interface Barrier {
+export interface Barrier {
   wall: Wall
   along: P2
   length: number
@@ -488,7 +488,7 @@ interface Barrier {
   holes: Hole[]
 }
 
-interface Obstacle {
+export interface Obstacle {
   id: string
   parts: Block[]
   middle: P3
@@ -496,7 +496,7 @@ interface Obstacle {
 }
 
 /** The ceiling between two floors, with the openings of the stairs in it. */
-interface Between {
+export interface Between {
   under: string
   low: number
   high: number
