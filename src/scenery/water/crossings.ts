@@ -1,6 +1,6 @@
 /** Where a way comes to water: a bridge over a river, a jetty at the end of one that leads into the sea. */
 import type { P2 } from '../../house/schema.js'
-import { cm, mm, reach } from '../dice.js'
+import { cm, mm, reach, towards } from '../dice.js'
 import type { Deck, Way } from '../schema.js'
 import { WAY } from '../stand.js'
 import { along } from '../ways.js'
@@ -22,6 +22,8 @@ const ARCH = 0.045
 /** Metres from the shore a way ends, still on dry sand; the jetty goes on until it is so far in the water. */
 const END = 8.6
 const OUT = 13
+/** Along a shore that draws back it would go on and on. */
+const LONGEST_JETTY = 33
 const JETTY = 2.2
 /** A jetty goes on as its way does, when that leads to the sea at least as much as this (a cosine). */
 const AHEAD = 0.82
@@ -63,7 +65,7 @@ export function toShore(way: Way, sea: Body, to: P2): { way: Way; jetty?: Deck }
     const ahead: P2 = [(end[0] - before[0]) / long, (end[1] - before[1]) / long]
     const [dx, dy] = ahead[0] * to[0] + ahead[1] * to[1] > AHEAD ? ahead : to
     let out = 0
-    while (sea.into([end[0] + dx * out, end[1] + dy * out]) < OUT) out += LOOK
+    while (out < LONGEST_JETTY && sea.into([end[0] + dx * out, end[1] + dy * out]) < OUT) out += LOOK
     const tip: P2 = [mm(end[0] + dx * out), mm(end[1] + dy * out)]
     const from: P2 = [mm(end[0] - dx * LAP), mm(end[1] - dy * LAP)]
     return {
@@ -86,8 +88,23 @@ export interface Brook {
   bridges: Deck[]
 }
 
-/** Nothing when one of them can't get over it, for it would go along in it or meet it again and again. */
-export function overIt(ways: readonly Way[], river: Body): Brook | undefined {
+/** Whether a jetty would stand in it, or beside it as near as a boat is wide. */
+const isAt = (river: Body, { at: [x, y], half, rotation }: Deck) => {
+  const [c, s] = towards(rotation)
+  return [-1, -0.5, 0, 0.5, 1].some((t) => river.into([x + c * half[0] * t, y + s * half[0] * t]) > -6)
+}
+
+/**
+ * Nothing when one of them can't get over it, for it would go along in it or meet it again and again. Nor when a bridge would
+ * begin on the beach, where the ground goes down already, or when a jetty is in its mouth.
+ */
+export function overIt(
+  ways: readonly Way[],
+  river: Body,
+  sea?: Body,
+  jetties: readonly Deck[] = [],
+): Brook | undefined {
+  if (jetties.some((one) => isAt(river, one))) return undefined
   const found: Brook = { ways: [], bridges: [] }
   for (const way of ways) {
     const { line, wide } = way
@@ -117,6 +134,7 @@ export function overIt(ways: readonly Way[], river: Body): Brook | undefined {
     const middle: P2 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
     // One that only comes near has no use for a bridge.
     if (river.into(middle) < 0) return undefined
+    if (sea && [a, b].some((p) => sea.into(p) > -sea.bank)) return undefined
     const [dx, dy] = [b[0] - a[0], b[1] - a[1]].map((n) => n / reach(b[0] - a[0], b[1] - a[1])) as P2
     const ends = [
       [a, -LAP],

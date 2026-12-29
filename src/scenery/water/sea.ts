@@ -2,7 +2,7 @@
 import type { P2 } from '../../house/schema.js'
 import { bumps, mm } from '../dice.js'
 import { HORIZON, STEP } from '../ground.js'
-import { BEYOND, type Body, fromTowards, LEVEL, seenTowards, TOWARDS } from './body.js'
+import { type Body, fromTowards, LEVEL, seenTowards, TOWARDS } from './body.js'
 import type { Side } from './words.js'
 
 /** From the houses around the square to the water, and from there to the edge of the place, at least. */
@@ -38,9 +38,10 @@ export function seaAt(
   const to = TOWARDS[side]
   const count = Math.round(size / STEP)
   const along = Array.from({ length: count + 1 }, (_, i) => mm(half - (i / count) * size))
-  const outer = half + BEYOND
+  // To the horizon on all sides: beside the place it goes on along the edge of the land.
+  const outer = half + HORIZON
   const line = [outer, ...along, -outer].map((left): P2 => [shore(left), left])
-  const all: P2[] = [...line, [half + HORIZON, -outer], [half + HORIZON, outer]]
+  const all: P2[] = [...line, [outer, -outer], [outer, outer]]
   return {
     water: { id: 'sea', kind: 'sea', outline: all.map((p) => fromTowards(p, to)), side },
     into: (p) => {

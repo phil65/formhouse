@@ -228,7 +228,8 @@ export async function growScenery(given: unknown, options: GrowOptions = {}): Pr
     const looks = await looksAt(scenery, textOf, '', found)
     const { land, water, tint } = landOf(scenery, main, looks)
     const { layout, ...rest } = placeOf(scenery, main, water)
-    if (!layout) return { ...rest, style: [] }
+    // A look that can't be read may be the reason: it could have said that there is no water.
+    if (!layout) return { problems: [...rest.problems, ...problemsIn(scenery, found, 'warning')], style: [] }
     const reasons = new Reasons()
     const tasks = await tasksOf(scenery, layout, { main, makerOf, textOf, looks, found })
     const work = { ...options, since, turns, count: memory.count, reasons }
