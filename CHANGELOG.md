@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-29
+
 - **Grass has blades**: who stands or walks in a garden, and the camera of a film, sees blades around them, in the color and light of the lawn below. They stand where the surface is `grass`, not on ways, not in the house, not in winter.
   From afar there is nothing to draw. Ways and areas in the lawn have an edge that grass grows over, instead of a line. Both come with `buildStructure`; the grounds of sceneries stay as they were.
 - `Materials` has two more methods that may be missing, `blades` and `creeping`: without them grass is as flat as before.
