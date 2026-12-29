@@ -1,6 +1,7 @@
 /** What people do to a house without changing it: lamps and fires on and off, doors open and shut. */
 import type { Op } from './edit.js'
 import { find } from './find.js'
+import { jointsOf } from './joints.js'
 import { wallPoint } from './plan.js'
 import type { House, HouseObject, Opening, P2, Wall } from './schema.js'
 
@@ -14,11 +15,18 @@ const canShine = (o: HouseObject) => typesIn(o).some((type) => LAMPS.has(type)) 
 const burns = (o: HouseObject) => typesIn(o).some((type) => ALWAYS.has(type))
 const canOpen = (o: Opening) => ['door', 'glassdoor', 'garage'].includes(o.type)
 
-/** Whether a thing is on, or open; undefined when it can't be either. */
+/** Whether a thing has doors, drawers or lids that open; of one from a file only a filled house knows. */
+export const canBeOpen = (object: HouseObject): boolean => jointsOf(object).length > 0
+
+/** Whether a thing is on, or open: any of its doors. A lamp with doors is a lamp; undefined when it can't be either. */
 export function switched(house: House, id: string): { kind: 'lamp' | 'door'; on: boolean } | undefined {
   const found = find(house, id)
   if (found?.kind === 'object' && canShine(found.item)) {
     return { kind: 'lamp', on: found.item.on ?? (burns(found.item) || house.scene.time !== 'day') }
+  }
+  if (found?.kind === 'object' && canBeOpen(found.item)) {
+    const { open = false } = found.item
+    return { kind: 'door', on: Array.isArray(open) ? open.length > 0 : open }
   }
   if (found?.kind === 'opening' && canOpen(found.item)) {
     const { open } = found.item

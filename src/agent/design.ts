@@ -103,7 +103,7 @@ export function designTool(store: HouseStore, view: BenchView, options: DesignOp
         draft.lift !== undefined
       const changed =
         (old !== undefined || draft.parts.length > 0) &&
-        (looksNew || draft.power !== undefined || draft.note !== undefined)
+        (looksNew || draft.power !== undefined || draft.note !== undefined || draft.open !== undefined)
       const step = withTaken(stopped ? untilStopped(program) : program, taken)
       const made: Recipe = {
         ...(recipe.base && !draft.cleared && { base: recipe.base }),
@@ -149,6 +149,7 @@ export function designTool(store: HouseStore, view: BenchView, options: DesignOp
           ...(draft.lift !== undefined && { lift: draft.lift }),
           ...(draft.power !== undefined && { power: draft.power }),
           ...(draft.note !== undefined && { note: draft.note }),
+          ...(draft.open !== undefined && { open: draft.open }),
         }
         const op = old
           ? { op: 'set', id: PIECE, item: looks }
@@ -165,7 +166,8 @@ export function designTool(store: HouseStore, view: BenchView, options: DesignOp
         if (made.controls.length) {
           lines.push(`Controls: ${made.controls.map((c) => `${c.name} = ${String(c.value)}`).join(', ')}.`)
         }
-        if (!pictures.length && !stopped && looksNew) pictures.push({ angles: ['angle', 'front', 'left', 'back'] })
+        const isNew = looksNew || draft.open !== undefined
+        if (!pictures.length && !stopped && isNew) pictures.push({ angles: ['angle', 'front', 'left', 'back'] })
       }
       if (wrong.size) {
         const [first, more] = [[...wrong].slice(0, MAX_WRONG), wrong.size - MAX_WRONG]
@@ -176,7 +178,7 @@ export function designTool(store: HouseStore, view: BenchView, options: DesignOp
         if (!changed || !parts.length) onName?.(draft.name)
         lines.push(`It is called "${draft.name}" now.`)
       }
-      const { name: _, lift: __, ...rest } = saidOf(draft)
+      const { name: _, lift: __, open: ___, ...rest } = saidOf(draft)
       if (rest.outdoor !== undefined) onOutdoor?.(rest.outdoor)
       // Those belong to the thing on the bench.
       if (!parts.length) for (const key of ['power', 'note'] as const) delete rest[key]

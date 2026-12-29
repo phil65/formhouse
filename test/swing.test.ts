@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import * as THREE from 'three'
-import { leafOf } from '../src/build/openings'
+import { leafOf } from '../src/build/moving'
 import { buildStructure } from '../src/build/structure'
 import { MaterialLibrary } from '../src/build/materials'
 import { blankHouse } from '../src/house/blank'

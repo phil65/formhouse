@@ -110,10 +110,13 @@ const WORDS: Record<string, string> = {
   clear: 'clear: () => made.clear(),',
   remove: 'remove: (names: any) => pick(names).forEach((name) => made.delete(name)),',
   move: `move: (names: any, by: number[]) => {
-      for (const name of pick(names)) {
-        const { cut, ...fields } = made.get(name)
-        const to = (one: any) => ({ ...one, at: (one.at ?? [0, 0, 0]).map((n: number, i: number) => n + by[i]!) })
-        made.set(name, { ...to(fields), ...(cut && { cut: cut.map(to) }) })
+      const moved = pick(names)
+      const stay = new Set([...made].filter(([name]) => !moved.includes(name)).map(([, { joint }]) => joint?.name))
+      const to = (one: any) => ({ ...one, at: (one.at ?? [0, 0, 0]).map((n: number, i: number) => n + by[i]!) })
+      for (const name of moved) {
+        const { cut, joint, ...fields } = made.get(name)
+        const hinge = joint?.at && !stay.has(joint.name) ? to(joint) : joint
+        made.set(name, { ...to(fields), ...(cut && { cut: cut.map(to) }), ...(joint && { joint: hinge }) })
       }
     },`,
   problems: 'problems: () => [],',

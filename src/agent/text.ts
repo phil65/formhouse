@@ -4,6 +4,7 @@ import { buildingRect } from '../house/building.js'
 import { CATALOG, objectSize } from '../house/catalog.js'
 import { type Found, find, unknownId } from '../house/find.js'
 import type { Template } from '../house/furniture.js'
+import { jointsOf } from '../house/joints.js'
 import { lowerEdge, openingArea, openingRooms, outerSide, placementWarnings, roomArea } from '../house/place.js'
 import {
   bounds,
@@ -370,6 +371,7 @@ function describe(house: House, found: Found): string[] {
           recipe: undefined,
           ...(found.item.from && { parts: undefined }),
         }),
+        ...opensLine(found.item),
         ...placementWarnings(house, [found.id]).map((w) => `Note: ${w}`),
       ]
     }
@@ -386,6 +388,12 @@ function describe(house: House, found: Found): string[] {
     default:
       return [`${found.kind} ${JSON.stringify(found.item)}`]
   }
+}
+
+/** What `open` of a thing can name. */
+function opensLine(object: HouseObject): string[] {
+  const names = jointsOf(object).map(({ name }) => JSON.stringify(name))
+  return names.length ? [`Opens: ${names.join(', ')} (open: true, or a list of these names)`] : []
 }
 
 function touches(wall: Wall, room: Room): boolean {

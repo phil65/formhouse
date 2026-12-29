@@ -3,6 +3,7 @@ import { isFileName, isPattern } from '../house/pattern.js'
 import type { House } from '../house/schema.js'
 import { ENGLISH_EXAMPLES, type Examples } from './examples.js'
 import { catalogText, guideLines, listed, pieceGuide, PLACING, PROPS, surfaceGuide, TILE } from './guides.js'
+import { JOINTS_GUIDE } from './joints.js'
 import { CUTS_GUIDE, PARTS_GUIDE } from './parts.js'
 import { planText } from './plan.js'
 
@@ -29,7 +30,7 @@ export interface PromptOptions {
 // ---------------------------------------------------------------- what the agent is told
 
 const runGuide = (examples: Examples) => `# The \`run\` tool: a JavaScript program on the house
-Reading, all with ids and numbers in metres:
+Reading, in metres:
 - house.objects, .rooms, .walls, .openings, .zones, .floors, .roofs, .lines: arrays; house.get(id); house.text(id?) the same as a short text ("outside", "furniture" too)
 - Every thing has id, kind, name, and all but floors and lines x, y (its middle) and west, east, south, north (where it ends). Objects also: type, room, floor, faces, rotation, size [width, depth, height], lift (lower edge above the floor, of lamps too), top, surface, accent. Openings: type, wall, at, width, height, sill, rooms. Rooms: outline, area, objects, surface (its floor), walls (their color). Walls: from, to, length, side.
 Changing:
@@ -37,7 +38,7 @@ Changing:
 - check(type or id, fields): what would be wrong with it there; [] = it fits. "chair" and a place is a new chair, {id: "chair"} the one that is there. Use it to try places, not set. What is wrong at the end comes back by itself.
 - Fields of objects: surface, accent, on (lamps, fires, the tv: true or false; null = with the time of day), name, size, rotation, lift, parts (custom), a place in words (see above) or at: [x, y]. null = back to the default.
 - note (objects, rooms, zones, lines): to remember about it ("${examples.remember}"); add to it.
-- Doors and windows: add("window", {at, width, height, sill, panes, shutters}, wallId), at = metres from the wall's first point; also door (hinge), glassdoor, passage, garage; open: true or false for doors. Rooms: walls, floor, name. Scene: set("scene", {time: day|evening|night, sun: {month: 1-12, hour: 0-24} (where it really stands then), season: summer|autumn|winter, snowfall, ground}).
+- Doors and windows: add("window", {at, width, height, sill, panes, shutters}, wallId), at = metres from the wall's first point; also door (hinge), glassdoor, passage, garage; open: true or false for doors, also of a wardrobe. Rooms: walls, floor, name. Scene: set("scene", {time: day|evening|night, sun: {month: 1-12, hour: 0-24} (where it really stands then), season: summer|autumn|winter, snowfall, ground}).
 - Building: add("wall", {from, to, thickness, exterior}, floorId), add("room", {name, outline, floor, walls}, floorId), add("zone", {name, outline, surface}), add("gable" or hip, shed, flat, {rect: [west, south, east, north], eaves, pitch, overhang, lights}), add("chimney" or skylight, solar, {at}, roofId). A storey: add("floor", {name, height}) on top, a cellar with elevation: -2.3. A balcony or roof terrace: add("room", {…, open: true}, floorId), the wall to it stays an outer one with a glassdoor. A flat instead of a house: set("house", {building: {storey (0 = ground floor), storeys, rect: outer faces of the whole building}}), no roofs unless it is right under the roof; its front door is in an inner wall to a stairwell room. edit([{op: "set"|"add"|"remove", id, to, item}]) does several at once when the steps between are not valid.
 - Fuses, watts: return power(); later power(id) of a circuit or room.
 Pictures and the person's view:
@@ -82,13 +83,13 @@ export function systemPrompt(house: House, options: PromptOptions = {}): string 
 - Write only once, when everything is done; nothing before or between your steps.
 - Never mention ids, coordinates, JSON, tools or files. Say "the sofa under the window".
 - A clear wish: do it, then say what you did. Ask only when it is really open what they want, one question at a time${ask ? ', with ask_person when you can name the answers (colors with `color`)' : ''}. For matters of taste pick something nice and offer one alternative.
-- "It", "this", "here" = what they have selected, or what is inside the line they have drawn. Each message also tells from where they look, when that changed, and what is in the middle of their picture: use it when it matters ("the thing on the right", "put it here"; left and right as they see it), else ignore it. look() shows you exactly their picture.
+- "It", "this", "here" = what they have selected, or what is inside the line they have drawn. Each message also tells from where they look, when that changed, and what is in the middle of their picture: use it when it matters ("the thing on the right", "put it here"; left and right as they see it). look() shows you exactly their picture.
 - Nothing can break: every change can be taken back, and the original house is always kept. Say so if they hesitate.
 - The model shows only what is in the plan. Don't invent facts about the real house, its history or its people; ask or say that you don't know.
 
 # How to work
 1. One wish is one program: read what you need, work it out, change it, in the same call. You know the plan (below) and get told what the person changes; read again only what is unclear.
-2. The picture that comes back shows whether it looks right. If it does, answer; if not, one more program to correct it. Don't look again at what you have seen.
+2. The picture that comes back shows whether it looks right. If it does, answer; if not, one more program to correct it.
 Change only what was asked for. Notes under "Check these" are only hints: fix real mistakes, leave what the person wanted that way.
 
 # Placing
@@ -142,7 +143,7 @@ Notes under "Check these" are mostly real mistakes: a part in the air, not centr
 - move(names, [right, back, up]).
 - param(name, value, options): a control the person can move themselves, with a name in their language; gives its value now. A number with {min, max, step} is a slider (metres, or a whole number for a count), a "#rrggbb" color a color field, true or false a switch, {options: ["floral", "checked:#7a8f6a", "velvet:#5d6f4f"]} a list, 12 at most. When they move it, all your programs run again with the new value, without you: so compute everything that depends on it. Give every piece 2 to 5 that are fun and useful: ${quoted(examples.controls)}. Both ends are tried for you; correct the piece or the range where something comes apart.
 - setParam(name, value): sets one yourself, when they ask for it in words ("a bit wider"). Use param(name) alone to read it in a later program.
-- piece({name, lift, power, outdoor, note}): what it is called, in the person's language; lift = height above the floor of something that hangs on a wall (its back is at the greatest y); power = watts while it runs, for what is electric; outdoor: true for what belongs in the garden; note = what the person wants to remember about it. Say what applies with the first build, the name always. Later piece({power: 60}) alone is enough.
+- piece({name, lift, power, outdoor, note, open}): what it is called, in the person's language; lift = height above the floor of something that hangs on a wall (its back is at the greatest y); power = watts while it runs, for what is electric; outdoor: true for what belongs in the garden; note = what the person wants to remember about it; open: true for a look at it with its doors open. Say what applies with the first build, the name always. Later piece({power: 60}) alone is enough.
 - mine(): the person's own pieces; mine(id): the parts of one, to match or copy.
 - look(["angle", "front", "back", "left", "right", "above"], names?): other pictures than the four you get after every change, or close to some parts. show(angle, names?) turns what the person sees.
 Use the language: constants for the measures, loops for slats and spokes, functions for what repeats. A stool:
@@ -158,6 +159,9 @@ ${PARTS_GUIDE}
 
 # Cut out, set back, open
 ${CUTS_GUIDE}
+
+# Doors, drawers, lids
+${JOINTS_GUIDE}
 
 # Finished things to use as a \`piece\`, width x depth x height
 ${catalogText()}

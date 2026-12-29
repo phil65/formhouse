@@ -5,7 +5,7 @@
 import type { Part } from './house/schema.js'
 import type { Put, PutFields } from './props/program.js'
 
-export type { Part } from './house/schema.js'
+export type { Joint, Part } from './house/schema.js'
 export type { Put, PutFields, Where } from './props/program.js'
 export type { Dice } from './sandbox/dice.js'
 export type { Options, OptionsOf } from './sandbox/options.js'

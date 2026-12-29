@@ -5,6 +5,7 @@ import { FORMAT } from '../house/format.js'
 import type { Part } from '../house/schema.js'
 import { ENGLISH_EXAMPLES, type Examples } from './examples.js'
 import { filmGuide } from './films.js'
+import { JOINTS_GUIDE } from './joints.js'
 import { movesGuide } from './moves.js'
 import { CUTS_GUIDE, PARTS_GUIDE } from './parts.js'
 import type { PromptOptions } from './prompt.js'
@@ -81,6 +82,11 @@ const topics = (examples: Examples): Topic[] => [
     name: 'floor-plan',
     description: 'For rebuilding the house from a floor plan. Always read it before.',
     body: floorPlanGuide(examples),
+  },
+  {
+    name: 'joints',
+    description: 'For custom parts that open: doors, drawers, lids.',
+    body: JOINTS_GUIDE,
   },
   {
     name: 'underlay',

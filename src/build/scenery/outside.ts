@@ -36,7 +36,7 @@ export function thingsOf(
       {
         id,
         key: JSON.stringify([own.parts, season]),
-        build: () => buildObject(object, lib, { ...scene, season }),
+        build: () => buildObject(object, lib, { ...scene, season }, { shut: true }),
         at: turn.setPosition(at[0], height, -at[1]),
       },
     ]

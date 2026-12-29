@@ -300,7 +300,7 @@ export function* shellSteps(house: House, lib: Materials): Steps<THREE.Group> {
   yield* beams(work, outside.filter(isMadeOfBeams), plain ? bodyOf(house) : [])
   for (const object of outside) {
     if (isMadeOfBeams(object)) continue
-    const built = buildObject(object, lib, house.scene)
+    const built = buildObject(object, lib, house.scene, { shut: true })
     placeObject(house, object, built)
     group.add(built)
     yield
@@ -364,7 +364,7 @@ export function* wholeSteps(house: House, lib: Materials): Steps<THREE.Group> {
     addAll(group, b.meshes())
   }
   for (const object of house.objects) {
-    const built = buildObject(object, lib, house.scene)
+    const built = buildObject(object, lib, house.scene, { shut: true })
     placeObject(house, object, built)
     const lights: THREE.Object3D[] = []
     built.traverse((node) => node instanceof THREE.Light && lights.push(node))

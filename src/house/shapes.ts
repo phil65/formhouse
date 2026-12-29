@@ -203,6 +203,16 @@ const small = (fields: Record<string, Test>, required: string[], what: string): 
   )
 const optional = (one: Test) => ({ optional: one })
 
+const JOINT =
+  '{name: "left door", at: [x, y, z] on the hinge, axis: "x"|"y"|"z" (default z), turn: degrees up to 180} or {name, by: [x, y, z] in metres}'
+const spot = numbers('x, y, z', -50, 50)
+/** That a hinge has `at` and `turn`, and a slide only `by`, is told by `validate.ts`. */
+const joint = small(
+  { name: text, at: spot, axis: oneOf('x', 'y', 'z'), turn: number(-180, 180, ' (degrees)'), by: spot },
+  ['name'],
+  JOINT,
+)
+
 export const SHAPES = {
   house: {
     version: oneOf(1),
@@ -335,6 +345,7 @@ export const SHAPES = {
     surface: optional(surface),
     accent: optional(surface),
     on: optional(boolean),
+    open: optional(either(boolean, listOf(text, 0, 100, 'names'), 'true, false or names such as ["left door"]')),
     power: optional(number(-MAX_POWER, MAX_POWER, ' (watts, negative = it feeds in)')),
     outlet: optional(text),
     circuit: optional(text),
@@ -397,6 +408,7 @@ export const SHAPES = {
     mirror: optional(oneOf('x', 'y', 'xy')),
     surface: optional(surface),
     glow: optional(boolean),
+    joint: optional(joint),
     cut: optional(cuts),
   },
   cut: {

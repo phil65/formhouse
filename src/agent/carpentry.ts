@@ -5,6 +5,7 @@ import { applyOps } from '../house/edit.js'
 import { movedTo } from '../house/cuts.js'
 import { closest } from '../house/find.js'
 import type { Furniture } from '../house/furniture.js'
+import { goAlong } from '../house/joints.js'
 import { readObject } from '../house/keep.js'
 import type { Control, HouseObject, P3, Part, Recipe } from '../house/schema.js'
 import { validateObject } from '../house/validate.js'
@@ -25,8 +26,10 @@ export interface Said {
   /** It belongs outside. */
   outdoor?: boolean | null
   note?: string | null
+  /** Which of its doors stand open on the bench. */
+  open?: HouseObject['open'] | null
 }
-const SAID = ['name', 'lift', 'power', 'outdoor', 'note'] as const
+const SAID = ['name', 'lift', 'power', 'outdoor', 'note', 'open'] as const
 
 /** Only that. */
 export const saidOf = (draft: Said): Said =>
@@ -291,9 +294,16 @@ export function toolsFor(draft: Draft, code: string, furniture: Own, hooks: Hook
         throw fail('move(names, [right, back, up]) in metres')
       }
       const moved = new Set(pick(names))
-      draft.parts = draft.parts.map((p) =>
-        moved.has(p.name!) ? movedTo(p, (p.at ?? [0, 0, 0]).map((v, i) => round(v + by[i])) as P3) : p,
-      )
+      const hinges = goAlong(draft.parts, (p) => moved.has(p.name!))
+      const off = (at: Part['at'] = [0, 0, 0]) => at.map((v, i) => round(v + by[i])) as P3
+      draft.parts = draft.parts.map((p) => {
+        if (!moved.has(p.name!)) return p
+        const { joint } = p
+        return {
+          ...movedTo(p, off(p.at)),
+          ...(joint && hinges.has(joint.name) && { joint: { ...joint, at: off(joint.at) } }),
+        }
+      })
     }),
     box: Host.fn(([names]) => {
       const wanted = names === undefined ? null : new Set(pick(names))
@@ -304,11 +314,11 @@ export function toolsFor(draft: Draft, code: string, furniture: Own, hooks: Hook
     }),
     piece: Host.fn(([fields]) => {
       if (!isBag(fields)) throw fail(`piece({${SAID.join(', ')}}): the fields are missing`)
-      const { name, lift, power, outdoor, note, ...rest } = fields
+      const { name, lift, power, outdoor, note, open, ...rest } = fields
       const [odd] = Object.keys(rest)
       if (odd) throw fail(`piece takes ${SAID.join(', ')}, not "${odd}"`)
       if (![undefined, null, true, false].includes(outdoor as null)) throw fail('piece: outdoor must be true or false')
-      const more = Object.entries({ power, note }).filter(([, value]) => value !== undefined)
+      const more = Object.entries({ power, note, open }).filter(([, value]) => value !== undefined)
       const given = Object.fromEntries(more.filter(([, value]) => value !== null))
       const [wrong] = validateObject({ type: 'chair', ...given })
       if (wrong) throw fail(wrong.replace(/^object "piece"[,:]? /, 'piece: '))
