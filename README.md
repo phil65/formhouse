@@ -614,6 +614,8 @@ store.subscribe(() => view.setHouse(store.house))
 view.show({ view: 'ground' })
 view.show({ focus: 'table' })
 const picture = await view.capture({ view: 'outside', from: 'south' })
+// From a place of its own: metres east, north and above the ground.
+const inside = await view.capture({ at: [1, 1, 1.6], focus: 'table' })
 // Off unless it is set: what was clicked or tapped, and the floor it is on; null for the ground and the sky.
 view.onPick = (id, floor) => console.log(id, floor)
 

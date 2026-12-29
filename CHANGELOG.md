@@ -12,6 +12,10 @@ All notable changes to **formhouse** are documented in this file.
   it, wherever that was; now only where they overlap. `Materials` may have `under()` for it, as `MaterialLibrary` does: a host without it sees what it saw.
 - **Patterns one sees through**: what the SVG of a pattern leaves empty is a hole, where it used to be black: nets, fences, grids. It is cut out, from both sides and in its shadow, and from far away a net gets fainter instead of vanishing. Photos
   with transparency, too. A pattern that covers its tile looks as before.
+- **Pictures from any place**: `look({ at: [x, y, z], focus: "sofa" })` in a program, or `focus: [x, y, z]`, with `at` as in a film: metres above the ground, or a room or a thing for eye level there. It sees the house as it is, with ceilings and light
+  as for somebody who walks there; with `view: "upper"` that floor open, with `lines: true` the cables in the walls. Beside the picture stands how high the floor is there, and why nothing is to be seen (in a wall, inside of a thing, below the
+  ground). `ViewTarget` has `at` and `look` for it: whoever takes pictures with `Stage` has it, a view of one's own has to know them.
+- **Fixed**: `eyes` of a chair that stands high on something were on the ground beneath it, in pictures and in films. On a terrace, too.
 - **Furniture that opens**: a part may have a `joint`, a hinge `{ "name": "left door", "at": [-0.5, -0.3, 0], "turn": -100 }` or a slide `{ "name": "drawer", "by": [0, -0.35, 0] }`, and `open: true` or `open: ["left door"]` at the
   thing says what stands open in the house. `switched` and `switchOps` open and shut it with a tap, `leafOf(built, id, name)` and `leavesIn(object)` move it in a scene. In a scenery everything stays shut and in one piece. See
   [docs/props.md](docs/props.md#doors-drawers-lids).

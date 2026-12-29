@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test'
 import * as THREE from 'three'
 import { withTrack } from '../src/agent/moves'
-import type { P3 } from '../src/house/schema'
+import type { ViewTarget } from '../src/agent/tools'
+import type { HouseObject, P2, P3 } from '../src/house/schema'
 import { boundsOf, placeObject, roomBox } from '../src/build/placing'
 import { fitting, fly, poseOf, resolve } from '../src/build/poses'
 import { blankFlat } from '../src/house/blank'
@@ -55,6 +56,32 @@ test('the camera stands where one asks for it, and far enough away', () => {
   const seated = poseOf(house, { view: 'ground', eyes: 'sofa', focus: 'cat' }, 1, () => boxAt([4, 4, 0.5]))
   expect(seated.position.y).toBeCloseTo(0.15 + 1.15)
   expect(seated.target.toArray()).toEqual([4, 0.5, -4])
+})
+
+test('who sits high up on a stand has the eyes there', () => {
+  const chair = { ...house.objects.find(({ id }) => id === 'chair-1')!, id: 'seat', lift: 8.5, position: [60, 9] as P2 }
+  const { floor: _, ...outside } = chair
+  const eyes = (object: HouseObject) =>
+    poseOf({ ...house, objects: [object] }, { view: 'outside', eyes: object.id }, 1, () => null).position.toArray()
+  expect(eyes(outside)).toEqual([60, 8.5 + 1.15, -9])
+  // Beside it one stands up there, too; before a shelf or under a lamp on the floor.
+  expect(eyes({ ...outside, type: 'plant' })[1]).toBeCloseTo(8.5 + 1.6)
+  expect(eyes({ ...outside, type: 'plant', lift: 1.2 })[1]).toBeCloseTo(1.6)
+  expect(eyes({ ...house.objects.find(({ type }) => type === 'pendant')! })[1]).toBeCloseTo(0.15 + 1.6)
+})
+
+test("from a place of its own the camera looks at a thing, also at one that isn't shown", () => {
+  const at: P3 = [1, 2, 3]
+  const pose = (target: ViewTarget, boxOf = () => null as THREE.Box3 | null) => {
+    const { position, target: goal } = poseOf(house, target, 1, boxOf)
+    expect(position.toArray()).toEqual([1, 3, -2])
+    return goal.toArray().map((value) => Math.round(value * 100) / 100)
+  }
+  expect(pose({ at, look: [4, 5, 6] })).toEqual([4, 6, -5])
+  expect(pose({ at, focus: 'sofa' }, () => boxAt([4, 4, 0.5]))).toEqual([4, 0.5, -4])
+  const [x, , y] = pose({ at, view: 'upper', focus: 'sofa' })
+  expect([x, -y!]).toEqual(house.objects.find(({ id }) => id === 'sofa')!.position)
+  expect(pose({ at, focus: 'house' })[1]).toBeGreaterThan(2)
 })
 
 test('a flight goes around the house and arrives', () => {
