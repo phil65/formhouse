@@ -1,5 +1,15 @@
 import type * as THREE from 'three'
-import type { Surface } from '../house/schema.js'
+import type { Rect, Surface } from '../house/schema.js'
+
+/** For each point of a rectangle of the plan how far it is into the grass, in metres: rows from the south, each from the west. */
+export interface Field {
+  rect: Rect
+  columns: number
+  rows: number
+  values: Float32Array
+  /** How high it lies there. */
+  heights: Float32Array
+}
 
 /** What the builders need from the material library; `MaterialLibrary` implements it. */
 export interface Materials {
@@ -25,6 +35,13 @@ export interface Materials {
    * over it hide it. Missing: `get` does, and they flicker there.
    */
   under?(surface: Surface, layers: number): THREE.Material
+  /** The same surface as `fading` has it, for edges that grow over what lies beside them. Missing: edges are where the plan has them. */
+  creeping?(surface: Surface): THREE.Material
+  /**
+   * For the blades of grass around the camera (`bladeGeometry`), which stand where `field` says. It is for this house alone: who made it
+   * calls `dispose`. Missing: grass is flat.
+   */
+  blades?(surface: Surface, field: Field): { material: THREE.Material; dispose: () => void }
   /** Whether the house has a photo or a pattern of this name: then "lavender" is no color. Missing: it has none. */
   isPhoto?(surface: Surface): boolean
   /** Another number once surfaces have got other materials: what was built with the old ones is out of date. */

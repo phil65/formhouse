@@ -28,7 +28,7 @@ const SURROUNDINGS = 90
  * What of the rooms and outer walls of storeys half in the ground is at this height: nothing of the garden goes
  * through there. Where no storey and no roof is over a room, the ground stays on it like a lid.
  */
-function sunken(context: Context, z: number): P2[][] {
+export function sunken(context: Context, z: number): P2[][] {
   const { house } = context
   // Other people's storeys are over the cellar of a flat upstairs.
   const block = isUpstairs(house) ? buildingRect(house) : undefined

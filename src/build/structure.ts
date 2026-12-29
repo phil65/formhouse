@@ -8,6 +8,7 @@ import { floorContext, joinRoofs, roofVisible, seeThrough } from './context.js'
 import { buildBlock } from './block.js'
 import { addAll } from './geometry.js'
 import { buildGround, buildZones } from './ground.js'
+import { buildLawn } from './lawn.js'
 import { buildOpening } from './openings.js'
 import { buildRoof } from './roofs.js'
 import { share } from './shared.js'
@@ -20,7 +21,15 @@ import { buildWall, wallHoles } from './walls.js'
  * shows that floor cut open, with the floors below as its base and nothing above it.
  */
 export const buildStructure = (house: House, view: View, lib: Materials): THREE.Group =>
-  atOnce(structureSteps(house, view, lib))
+  withLawn(atOnce(structureSteps(house, view, lib)), house, view, lib)
+
+/** Grass belongs to the ground: a place of many houses has one of its own. */
+function withLawn(structure: THREE.Group, house: House, view: View, lib: Materials): THREE.Group {
+  const ground = structure.children.find(({ userData: { id, kind } }) => id === 'ground' && kind === 'ground')
+  const lawn = ground ? buildLawn({ house, view, lib, winter: house.scene.season === 'winter' }) : []
+  if (lawn.length) ground!.add(...lawn)
+  return structure
+}
 
 /** The same, wall by wall. */
 export function* structureSteps(house: House, view: View, lib: Materials): Steps<THREE.Group> {

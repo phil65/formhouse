@@ -1,5 +1,6 @@
 /** Copies of what stands in the house, and how they fade without touching the surfaces they share with it. */
 import * as THREE from 'three'
+import { BladeMaterial } from '../build/blades.js'
 import { type DoorLeaf, leavesIn } from '../build/moving.js'
 import { share } from '../build/shared.js'
 
@@ -65,11 +66,14 @@ export function twin(node: THREE.Object3D, surface: (material: THREE.Material) =
   return copy
 }
 
+const sameBlades = (a: THREE.Material, b: THREE.Material) =>
+  a instanceof BladeMaterial && b instanceof BladeMaterial && a.like(b)
+
 /** Whether two seasons make no difference to a part of the house: most walls inside. */
 export function alike(a: THREE.Object3D, b: THREE.Object3D | undefined): boolean {
   if (!b || a.children.length !== b.children.length) return false
   if (isMesh(a) && isMesh(b)) {
-    if (a.material !== b.material) return false
+    if (a.material !== b.material && !sameBlades(a.material, b.material)) return false
     const [p, q] = [a, b].map((one) => one.geometry.getAttribute('position').array)
     if (p!.length !== q!.length || p!.some((value, i) => value !== q![i])) return false
   }
@@ -127,7 +131,7 @@ export class Look {
       // What is there more comes first: the rest is laid over it. Glass and snow come after all of them.
       const order = -4 - 2 * Math.round(100 * opacity)
       mesh.renderOrder = one.solid.transparent ? 0 : order + 1
-      if (one.solid.transparent || one.solid.alphaTest) continue
+      if (one.solid.transparent || one.solid.alphaTest || one.solid instanceof BladeMaterial) continue
       one.shape ??= sameShape(mesh, shape(one.solid.side, mesh instanceof THREE.InstancedMesh))
       one.shape.renderOrder = order
       if (!one.shape.parent) mesh.add(one.shape)

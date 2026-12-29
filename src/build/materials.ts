@@ -8,9 +8,10 @@ import { isAddress } from '../house/pattern.js'
 import type { House, PhotoMaterial, Surface } from '../house/schema.js'
 import { cssColor, FINISHES, isPlainColor, splitSurface, TEXTURES } from '../house/surface.js'
 import { hasHoles, PictureMaterial } from './holes.js'
+import { BladeMaterial, fieldTexture } from './blades.js'
 import { leafDepthMaterial, leafMaterial } from './leaves.js'
 import { missingPicture, onPainted, paintTextures, RECIPES, roomTexture, setUpTexture, skyTexture } from './textures.js'
-import type { Materials } from './types.js'
+import type { Field, Materials } from './types.js'
 import { WindowMaterial } from './windows.js'
 
 /** Reserved surfaces: white, colored per vertex. Many colors in one mesh, matt or glossy. */
@@ -84,7 +85,7 @@ class TintedMaterial extends THREE.MeshStandardMaterial {
         '#include <color_fragment>',
         `#if defined(USE_MAP) && defined(USE_COLOR_ALPHA)
           float lift = texel.g - textureLod(map, vMapUv, 9.0).g;
-          diffuseColor.a = smoothstep(0.3, 0.7, vColor.a + 0.55 * lift);
+          diffuseColor.a *= smoothstep(0.3, 0.7, vColor.a + 0.55 * lift);
         #endif`,
       )
     if (!this.sheen) return
@@ -391,6 +392,37 @@ export class MaterialLibrary implements Materials {
     )
     material.name = surface
     return material
+  }
+
+  creeping(surface: Surface): THREE.Material {
+    const material = this.#cached(`${surface}:@creeping`, () =>
+      Object.assign(this.fading(surface).clone(), {
+        polygonOffset: true,
+        polygonOffsetFactor: -UNDER.slope,
+        polygonOffsetUnits: -UNDER.steps,
+      }),
+    )
+    material.name = surface
+    return material
+  }
+
+  blades(surface: Surface, one: Field) {
+    const ground = this.get(surface) as TintedMaterial
+    const [w, s, e, n] = one.rect
+    const field = fieldTexture(one)
+    const material = new BladeMaterial({
+      map: ground.map,
+      color: ground.color,
+      roughness: 1,
+      side: THREE.DoubleSide,
+    })
+    Object.assign(material, { name: surface, field, patches: ground.patches })
+    material.place.set(w, -s, e - w, n - s)
+    const dispose = () => {
+      material.dispose()
+      field.dispose()
+    }
+    return { material, dispose }
   }
 
   far(surface: Surface): THREE.Material {
