@@ -387,7 +387,7 @@ return { refuse: 'a bungalow has one storey: leave out storeys', at: 'options.st
 ```
 
 That is no fault of the style, so `style` stays empty. `growHouse` gives no house and one error at that field of the file, `options: a bungalow has one storey: leave out storeys`; when the file says nothing
-there, at `options`, `wishes` or `plot`, or at the file. In a scenery a plain house stands there, with a warning at the field in the `changes` of its plot, or in the scenery's own `options`,
+there, at `options`, `wishes` or `plot`, or at the file. In a scenery a plain house stands there, with a warning at the field that says it: in the `changes` of its plot, its block or its way, or in the scenery's own `options`,
 once with all plots it is about. Any style may do this, for its options as well. Say what would do, with numbers: a person reads it, or an agent that writes the file again.
 
 #### Houses without walls

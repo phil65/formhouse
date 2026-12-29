@@ -53,7 +53,8 @@ export function refusalsIn(scenery: Scenery, houses: readonly { plot: Plot; refu
     const told = toldOf(scenery, plot)
     const teller =
       told.findLast(({ change }) => saysIt(change, refused)) ?? (saysIt(scenery, refused) ? undefined : told.at(-1))
-    const text = JSON.stringify([teller?.id, refused])
+    // The numbers in it may differ from plot to plot.
+    const text = JSON.stringify([teller?.id, refused.group, refused.key])
     const same = all.get(text)
     if (same) same.ids.push(plot.id)
     else all.set(text, { refused, teller, ids: [plot.id] })
