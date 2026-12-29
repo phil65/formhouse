@@ -245,7 +245,13 @@ describe('what is wrong with the lines', () => {
 })
 
 describe('wishes for the rooms', () => {
-  const outer = Promise.all([1, 2].flatMap((seed) => HOMES.map((from) => grow({ from, seed, inside: false }))))
+  // One after the other: at once each would wait for the rest, on its own time.
+  const grownOuter = async () => {
+    const all: House[] = []
+    for (const seed of [1, 2]) for (const from of HOMES) all.push(await grow({ from, seed, inside: false }))
+    return all
+  }
+  const outer = grownOuter()
   const inside = async (wishes: Wishes) =>
     (await outer).map((house) => {
       const whole = atOnce(withInside(house, '2', wishes))

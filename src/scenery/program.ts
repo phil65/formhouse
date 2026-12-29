@@ -12,6 +12,7 @@ import type { Turns } from '../steps.js'
 import { misfit } from './fit.js'
 import { type Refused, refusedIn } from './refusal.js'
 import { type GroundKind, proposalFault } from './kinds.js'
+import { ALL } from './limits.js'
 import { type OutsideSaid, outsideProposalFault } from './outside/words.js'
 import { plainHouse } from './plain.js'
 import { Reasons, StyleError, type StyleProblem } from './reasons.js'
@@ -19,8 +20,7 @@ import { type WaterSaid, waterProposalFault } from './water/words.js'
 import type { Wishes } from './schema.js'
 import { DEEP, HEARD, type Heard, ROOM, type Room, type StylePlot, WIDE } from './style.js'
 
-/** Milliseconds for all houses of a place with their pieces, and for one of them. */
-export const ALL = 60_000
+/** Milliseconds for one house of a place. */
 const ONE = 10_000
 /** Bytes of one house as JSON; one with some 250 things has 20,000 to 30,000. */
 const LARGEST = 300_000
