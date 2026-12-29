@@ -44,9 +44,9 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
   The entry `src/program.ts` hands it to hosts with kinds of programs of their own.
 - `src/build/`: three.js objects, where they stand (`placing.ts`) and from where a camera sees them (`poses.ts`),
   `objects/` one file per group of furniture; `textures.ts` computes all surfaces.
-- `src/scenery/`: a village from a small file. `fields.ts` is the table of its fields, for the checks and the schema, `check.ts` says
+- `src/scenery/`: a village or a city from a small file. `fields.ts` is the table of its fields, for the checks and the schema, `check.ts` says
   what is wrong with one, `layout.ts` puts ways (`ways.ts`), plots
-  (`plots.ts`) and hills (`ground.ts`) together, `kinds.ts` has the kinds of ground with their surfaces and trees, `water/` where a sea, a river and a lake go and how ways get over them (`said.ts`: who says which water there is), `grow.ts` makes the place, `finish.ts` puts changes by hand and pieces into its houses,
+  (`plots.ts`) and hills (`ground.ts`) together. Where they go is a `Plan`, made by `village.ts` or by `city/`: what is different between the two is a field of it. `districts.ts` lays what `changes` says about a way and a block under what it says about a plot, `kinds.ts` has the kinds of ground with their surfaces and trees, `water/` where a sea, a river and a lake go and how ways get over them (`said.ts`: who says which water there is), `grow.ts` makes the place, `finish.ts` puts changes by hand and pieces into its houses,
   `freeze.ts` keeps them as they are. A style (`style.ts`) is how much room its houses need
   and one function from a plot and a seed to a `House`: nothing else knows about `fachwerk/`, whose rules `rules.ts` runs. A style
   that is a program goes through `program.ts`, which is only loaded then; `fit.ts` says whether a house fits its plot. Those that
