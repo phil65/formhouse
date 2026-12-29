@@ -135,3 +135,30 @@ And for a scenery on a stage, which is next there:
   parasols; today only what the catalog knows of winter changes.
 - **A meadow with patches and hills at its horizon** like the others have: it was left as it is so that existing places look the same.
 - **Falling snow**, tracks, icicles; a sky that goes with the kind is the host's.
+
+## A place grown on several cores (2026-12-29)
+
+The houses of a place are made one after the other (`madeBy` in `src/scenery/grow.ts`), but none knows of another: each
+comes from its plot, a seed of that plot's own (`seedAt`), and its options. So they could be made in any order, in
+workers, and the place would stay the same.
+
+Processor time, one run on a laptop busy with other work, so only rough:
+
+| 60 houses | `fachwerk`, built in | `timber`, a program |
+| --- | --- | --- |
+| Make the houses | 0.7 s | 5.3 s |
+| Build the meshes, `buildScenery` | 3.0 s | 21.0 s |
+| of these, what there is without any house | 1.3 s | 1.3 s |
+| Everything else: style, layout, ground, things outside | 1.3 s | 2.1 s |
+
+- **Making the houses in workers alone is not worth it**: for `timber` at most 1.2 times as fast.
+- **With their meshes it is**: 88 % of the time for `timber` belongs to single houses, about 4 times as fast with 8
+  workers at best; for `fachwerk` 47 %, less than twice as fast.
+- **No single slow place**: in the profile the most any one function takes itself is 4 %.
+
+What it takes: a pool of workers, each with the sandbox and the style read once (0.6 to 1 s of processor time, so nothing
+for a small village); a house's mesh as plain arrays by the name of its material, handed over without a copy. Materials,
+their painted textures and the merge into a few meshes (`joined`) stay where they are.
+
+Before that, for a city: build only the houses one sees and the others when one comes near. It rests on the same fact,
+and needs no workers.
