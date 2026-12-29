@@ -313,7 +313,7 @@ the crown of a tree may hang over the edge for a metre.
 #### Houses without walls
 
 A tent is a house of one storey with one room: `floors` has no `walls` at all, `rooms` has the room with the outline of the cloth, which may
-be round, and `objects` the tent, made of `parts`. The rooms then say where the house is, for the trees, gardens and lamps around it; ropes, flags
+be round, and `objects` the tent, made of `parts`. Several tents on one plot are one storey with several rooms. The rooms then say where the house is, for the trees, gardens and lamps around it; ropes, flags
 and what else stands on the plot don't count. With no roof there is no ceiling either. Cloth that hangs straight down may as well be walls: thin ones
 with `surface: 'fabric:…'` and a `passage`. A path from the way to the door needs a door in an outer wall.
 
@@ -361,7 +361,7 @@ const { grown, problems, style } = await growScenery(scenery, { styleOf: (name) 
 words. `checkScenery(scenery, { styles: ['coast.style.ts'] })` takes these names for known; how many houses there is room for only
 `growScenery` can say, for it depends on `room`.
 
-**Eight come along as such a text**, as examples to use, read and change:
+**Nine come along as such a text**, as examples to use, read and change:
 
 - `timber`: half-timbered houses with jettied floors;
 - `coast`: plastered houses in steps, with terraces;
@@ -370,7 +370,8 @@ words. `checkScenery(scenery, { styles: ['coast.style.ts'] })` takes these names
 - `log`: a village of the north, of round logs under turf, boards or shingles, with porches, galleries and storehouses on posts;
 - `crooked`: a town out of a fairy tale, where tall houses lean under bent roofs, with turrets and round windows;
 - `toadstool`: a village of gnomes, who live in toadstools, pumpkins, tree stumps and acorns;
-- `tents`: a camp of pavilions, yurts and tipis.
+- `tents`: a camp of pavilions, yurts and tipis;
+- `festival`: a stage, a big top, food trucks and a wheel around the square, camps with small tents and vans along the ways.
 
 `adobe` proposes the ground `desert` with a lake and `log` `snow`; both also stand on another `kind`. `STYLES` has all names, `await styleText('coast')` the text of one, to show, copy and change.
 They are in `styles/`; `bun scripts/styles.ts` makes modules of them, which are only loaded when somebody asks for one.
@@ -445,6 +446,7 @@ The styles that come along:
 | `timber` | `storeys`, `pitch`, `walls`, `framing`: plain or rich, `wood`, `roof`, `accent` |
 | `coast` | `walls`, `roofs`: tiled or flat, `shutters`, `pergolas`, `tiles`: the color of the roofs, `wood` of pergolas, tables and chairs |
 | `tents` | `houses`: pavilions, yurts, marquees, ridges or tipis, `walls` and `roof`: the cloth, `wood`, `accent`, `flags`, `camp`: fires, crates and small tents |
+| `festival` | `houses`: camps, or one thing such as `stage`, `bigtop` or `bar`, `colors`: sunset, candy, forest or neon, `walls`: the cloth of the tents, `roof`: gazebos, awnings, stage, `wood`, `accent`, `strings`: flags and lights, `lively` |
 | `harbour` | `storeys`, `gables`, `walls`, `frames`: the color of the windows, `roof`, `accent` |
 | `adobe` | `houses`: steps, courts, domes or towers, `domes`, `sails`, `walls`, `roof`: domes and tops of towers, `wood`: beam ends, ladders and poles, `accent`: doors and sails |
 | `log` | `houses`: cabins, longhouses or lofts, `stores`: on posts in the yard, `carving`, `walls`: the logs, `roof`: turf, boards, shingles or a color, `wood`: what is carved, `accent`: doors and frames |

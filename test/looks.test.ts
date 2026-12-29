@@ -34,6 +34,7 @@ import {
   STYLES as SHIPPED,
   styleOptions,
 } from '../src/scenery/index'
+import { CAMPS } from './homes'
 
 const CHAIR = `export const options = {
   wood: { type: 'string', format: 'color', default: '#111111' },
@@ -428,7 +429,8 @@ export default (plot, dice, set) => {
       const text = JSON.stringify(bright.grown)
       // Tents are of cloth, and the walls of `log` are wood.
       const usual = { walls: 'plaster', roof: 'rooftiles', wood: 'wood', accent: 'wood' }
-      const own = { tents: { walls: 'fabric', roof: 'fabric', accent: 'fabric' }, log: { walls: 'wood' } }
+      const cloth = { walls: 'fabric', roof: 'fabric', accent: 'fabric' }
+      const own = { tents: cloth, festival: cloth, log: { walls: 'wood' } }
       const materials = { ...usual, ...own[style as keyof typeof own] }
       for (const [name, material] of Object.entries(materials))
         // The window frames of `harbour` are painted in plain colors.
@@ -445,13 +447,13 @@ export default (plot, dice, set) => {
       )
       const made = style === 'log' ? ['wood'] : ['plaster', 'brick']
       const first = outside.filter((surface) => made.some((one) => surface?.startsWith(one)))
-      if (style !== 'tents')
+      if (!CAMPS.includes(style))
         expect(first.filter((surface) => surface?.endsWith(values.walls)).length).toBeGreaterThan(first.length / 2)
       // Words go on working, one a house with a list.
       const list = await grow({ ...at, look: { values: { walls: ['#112233', '#445566'] } } })
       expect(['#112233', '#445566'].map((color) => JSON.stringify(list.grown).includes(color))).toEqual([true, true])
       const { schema } = await styleOptions(style)
-      const word = style === 'tents' ? 'striped' : 'yellow'
+      const word = { tents: 'striped', festival: 'white' }[style] ?? 'yellow'
       const heard = lookOptions(schema!, { values: { ...values, walls: ['#112233', word, 'no such word', 3] } })
       expect(Object.values(heard).flat().sort()).toEqual([
         '#112233',

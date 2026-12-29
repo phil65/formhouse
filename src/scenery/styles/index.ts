@@ -252,6 +252,96 @@ export const SHIPPED: Record<string, Shipped> = {
     },
     text: () => import('./crooked.js'),
   },
+  festival: {
+    room: { wide: [14, 16], deep: 15 },
+    options: {
+      houses: {
+        type: 'string',
+        enum: ['mixed', 'tents', 'vans', 'stage', 'bigtop', 'trucks', 'market', 'bar', 'wheel', 'toilets', 'gate'],
+        default: 'mixed',
+        description: 'Mixed: camps along the ways, and one of the others on each plot at the square',
+      },
+      colors: {
+        type: 'string',
+        enum: ['sunset', 'candy', 'forest', 'neon'],
+        default: 'sunset',
+        description: 'What all colors are taken from that nothing else sets',
+      },
+      walls: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed', 'white'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'The cloth of the tents',
+      },
+      roof: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed', 'white'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'Gazebos, awnings, the stripes of the big top, the shell of the stage',
+      },
+      wood: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'Crates, tables, counters, floors',
+      },
+      accent: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'The fronts of the tents, borders and flags',
+      },
+      strings: {
+        type: 'string',
+        enum: ['both', 'flags', 'lights', 'none'],
+        default: 'both',
+        description: 'What hangs between the poles; without flags there are none on them either',
+      },
+      lively: {
+        type: 'string',
+        enum: ['calm', 'busy', 'packed'],
+        default: 'busy',
+        description: 'How many tents a camp has, and how much stands around in it',
+      },
+    },
+    ground: 'meadow',
+    outside: {
+      square: 'none',
+      stalls: 5,
+      lamps: false,
+      avenue: 'none',
+      gardens: 'none',
+    },
+    text: () => import('./festival.js'),
+  },
   harbour: {
     room: { wide: [11, 14.5], deep: 17 },
     options: {

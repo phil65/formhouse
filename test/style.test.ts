@@ -328,6 +328,30 @@ describe('the styles that come along', () => {
     expect(await styleText('toString')).toBeUndefined()
   })
 
+  test('a festival has one stage and a room for each tent, all of them on their plots', async () => {
+    const grow = async (more: Partial<Scenery>) => {
+      const { grown, problems, style } = await growScenery({ ...PLACE, style: 'festival', ...more })
+      expect([...problems, ...style]).toEqual([])
+      return grown!.houses
+    }
+    const all = await grow({
+      village: { houses: 24, ways: ['Mill Lane', 'Church Way', 'Hill Way'] },
+      ground: { size: 300 },
+    })
+    const square = all.filter(({ id }) => id.startsWith('square')).map(({ house }) => house.name)
+    expect(square.filter((name) => name === 'Main stage')).toHaveLength(1)
+    expect(new Set(square).size).toBeGreaterThan(5)
+    for (const { house } of all.filter(({ house }) => house.name.startsWith('Camp'))) {
+      const { walls, rooms } = house.floors[0]!
+      expect([house.floors.length, walls.length, rooms.length > 3]).toEqual([1, 0, true])
+      // Each tent is a thing of its own, with the room in it.
+      for (const { id } of rooms) expect(house.objects.map((one) => `${one.id}-inside`)).toContain(id)
+    }
+    // Any of them where somebody wants it.
+    const [bar] = await grow({ village: { houses: 1 }, options: { houses: 'bar' } })
+    expect([bar!.house.name, bar!.house.floors[0]!.walls.length, bar!.house.roofs.length]).toEqual(['Bar', 4, 1])
+  })
+
   test.each(STYLES.slice(1))(
     '%s has a house for every plot',
     async (name) => {

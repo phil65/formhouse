@@ -18,6 +18,8 @@ All notable changes to **formhouse** are documented in this file.
 - **Houses without walls** in a style, such as tents: a storey with a room is enough, and its outline is where the house is. The piece around such a
   room no longer gets the warning that it stands in there.
 - A style may say what is around its houses: `export const outside = { gardens: 'open', lamps: false }`.
+- **A style `festival`**: a stage, a big top, food trucks, a bar, a wheel, toilets and a gate around the square, along the ways camps with small tents, gazebos and vans. `houses`, `colors`, `walls`, `roof`, `wood`, `accent`, `strings`, `lively`.
+- **Four standard pieces for a camp**: `tent`, `campchair`, `gazebo`, `campervan`.
 - **Three more standard pieces**: `bridge`, `jetty`, `rowboat`; and a surface `water`.
 - **Four more styles for a scenery or a house from a few lines**: `toadstool` (gnomes in toadstools, pumpkins, tree stumps and acorns), `crooked` (a fairy-tale town that
   leans, with bent roofs and turrets), `adobe` (clay in the desert: flat roofs to live on, domes, sails, wind towers) and `log` (the north: round logs, turf roofs,
