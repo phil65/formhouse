@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-29
+
 - **Fixed**: the ball and spike of a bent hat in the style `crooked` stand on its tip, also where it bends back or forward.
 - **A city**: `city: { avenues: [Park Avenue, 5th Avenue, 3rd Avenue], streets: 4 }` in the place of `village` is a grid of straight ways with asphalt, lanes, pavements and crossings, and blocks of
   houses that stand wall to wall. The block in the middle is the square. It goes with every ground, hills, water and all that is around the houses. See [docs/scenery.md](docs/scenery.md#a-city).
