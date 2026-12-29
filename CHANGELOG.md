@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-29
+
 - **Films have names**: `film(shots, {name: "Tour of the garden"})`. `onFilms` gets it as `FilmTry.name`: the same name again is another try of that film, another name another film.
 
 ## [0.23.0] - 2026-12-29
