@@ -3,8 +3,8 @@ import { bounds, sideOf } from '../house/plan.js'
 import type { P2 } from '../house/schema.js'
 import { reach } from './dice.js'
 import { KINDS as GROUNDS } from './kinds.js'
-import { STREET_KINDS } from './outside/ids.js'
-import type { Block, City, Grown, Outside, Plot, Tree, Water, Waters, Way } from './schema.js'
+import { isParked, STREET_KINDS } from './outside/ids.js'
+import type { Block, City, Grown, Lot, Outside, Plot, Tree, Water, Waters, Way } from './schema.js'
 
 const metres = ([x, y]: P2) => `[${Math.round(x)}, ${Math.round(y)}]`
 const some = (count: number, one: string, many = `${one}s`) => `${count || 'no'} ${count === 1 ? one : many}`
@@ -49,7 +49,7 @@ function aroundThem({ things, gardens, fields }: Outside, trees: Tree[], ways: G
   const isOf = (kind: string, way: string, id: string) =>
     id.startsWith(`${way}-${kind}-`) && /^\d+$/.test(id.slice(way.length + kind.length + 2))
   const isAlong = ({ id }: { id: string }) => STREET_KINDS.some((kind) => ways.some((way) => isOf(kind, way.id, id)))
-  for (const { id } of things.filter((thing) => !isAlong(thing))) {
+  for (const { id } of things.filter((thing) => !isAlong(thing) && !isParked(thing.id))) {
     const kind = id.replace(/-\d+$/, '')
     alike.set(kind, [...(alike.get(kind) ?? []), id])
   }
@@ -154,6 +154,17 @@ const blocksOf = ({ blocks }: City, plots: Plot[]): string[] =>
     return there.length ? [`${id}-${sides.filter(Boolean).join(', ')}`] : []
   })
 
+/** The belt beyond the last ways: all of it comes by itself, so only what may be changed has ids. */
+function outskirtsIn({ outskirts }: City, things: Outside['things']): string[] {
+  if (!outskirts) return []
+  const count = (kind: Lot['kind']) => outskirts.lots.filter((lot) => lot.kind === kind).length
+  const parked = things.filter(({ id }) => isParked(id)).map(({ id }) => id)
+  const all = [some(count('house'), 'low house'), some(count('shed'), 'shed'), some(count('parking'), 'car park'), some(count('field'), 'field')] // prettier-ignore
+  return [
+    `Outskirts, ${outskirts.wide} m beyond the last ways: ${all.join(', ')}${parked.length ? `; ${some(parked.length, 'car')}, such as ${parked[0]}` : ''}. They come by themselves; city.outskirts says how wide they are, 0 for none.`,
+  ]
+}
+
 function cityIn(city: City, ways: Way[], used: Plot[]): Laid {
   const blocks = city.blocks.filter(({ id }) => id !== undefined)
   const middle = blocks.find(({ is }) => is === 'square')!
@@ -228,6 +239,7 @@ export function describeScenery({
     `Points are [east, north] in metres, [0, 0] is the middle of the square. ${laid.sides}`,
     ...(water ? waterIn(water) : []),
     ...laid.lines,
+    ...(city ? outskirtsIn(city, things) : []),
     `Kinds: ${
       kinds
         .slice(0, KINDS)

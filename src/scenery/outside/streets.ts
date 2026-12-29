@@ -6,7 +6,7 @@ import { corners, onPlan } from '../box.js'
 import { LEVEL, outOf } from '../stand.js'
 import type { Way } from '../schema.js'
 import { lengthOf } from '../ways.js'
-import { type StreetKind, streetThing } from './ids.js'
+import { parkedCar, type StreetKind, streetThing } from './ids.js'
 import type { Site } from './site.js'
 import { beside, type Wanted } from './things.js'
 import type { Decided } from './words.js'
@@ -196,6 +196,31 @@ export function* cars(site: Site, { cars: count }: Decided): Generator<Wanted> {
   }
 }
 
+/** So much of all cars is beyond the last ways, and they are of these kinds. */
+const OUTSIDE = { share: 0.22, kinds: KINDS.filter((kind) => kind !== 'taxi' && kind !== 'truck') }
+
+/** In the car parks and yards at the edge of the city: each bay has its own chance and its own number. */
+export function* parkedCars(site: Site, { cars: count }: Decided): Generator<Wanted> {
+  const { seed } = site.layout
+  const bays = (site.land.city?.outskirts?.lots ?? []).flatMap(({ bays: own = [] }) => own)
+  const all = bays
+    .map((bay, i) => ({ ...bay, n: i + 1, rank: chance(seed, 'outskirts', 'car', i + 1) }))
+    .filter(({ at, rotation }) => isLevel(site, at, rotation))
+  const taken = all.toSorted((a, b) => a.rank - b.rank).slice(0, Math.round(count * OUTSIDE.share))
+  for (const { at, rotation, n } of taken.sort((a, b) => a.n - b.n)) {
+    const own = [seed, 'outskirts', 'car', n] as const
+    yield {
+      id: parkedCar(n),
+      from: 'car',
+      at,
+      rotation,
+      seed: `${Math.floor(12 * chance(...own, 'color'))}`,
+      options: { kind: pick(OUTSIDE.kinds, ...own, 'kind') },
+      isDim: true,
+    }
+  }
+}
+
 /** Whether somebody who comes out of a door would go straight into it: `across` the way there is only the pavement between them. */
 function isBefore(door: P2, kerb: P2, at: P2, isAvenue: boolean): boolean {
   const [along, across] = isAvenue ? [1, 0] : [0, 1]
@@ -207,6 +232,9 @@ function stands(site: Site, at: P2, rotation: number): boolean {
   if (outOf(site.layout.city!, at) > 0 || !site.isDry(at, PLACES.half)) return false
   const isOnBridge = (site.land.water?.bridges ?? []).some((deck) => nearestOn(endsOf(deck), at).far < PLACES.half + 6)
   if (isOnBridge) return false
+  return isLevel(site, at, rotation)
+}
+function isLevel(site: Site, at: P2, rotation: number): boolean {
   const heights = [-1, 1].map((end) => site.height(onPlan({ at, rotation }, [0, end * PLACES.half])))
   return Math.abs(heights[0]! - heights[1]!) < STEEP
 }

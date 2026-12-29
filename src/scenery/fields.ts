@@ -31,6 +31,8 @@ export interface Shape {
 export const LARGEST_SIZE = 400
 /** No place has as many plots. */
 export const MOST_CHANGES = 200
+/** Metres the edge of a city may take: further out the ground is only drawn roughly. */
+export const WIDEST_OUTSKIRTS = 160
 /** Letters in the name of a way. */
 export const LONGEST_NAME = 60
 
@@ -169,6 +171,11 @@ export const CITY: Shape = {
     houses: {
       must: integer(0, MOST_HOUSES),
       text: `How many houses; left out, one on each plot, up to ${MOST_HOUSES}.`,
+    },
+    outskirts: {
+      must: number(0, WIDEST_OUTSKIRTS, ' (metres; 0 for open land right behind the last ways)'),
+      text: 'Metres beyond the last ways in which the city thins out: low houses, sheds, car parks, green.',
+      usual: USUAL.outskirts,
     },
   },
   needed: [],

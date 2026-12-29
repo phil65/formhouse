@@ -526,6 +526,8 @@ const scene = new Scene().add(group, new DirectionalLight(), new HemisphereLight
 console.log(scene.children.length, plotAt(village, [20, -8])?.id, dispose)
 ```
 
+In the evening its windows light up, one after the other: `materials.darkness = darkness({ month: 6, hour: 21.5 })`, a number from 0 to 1 that may change with every picture (`darkness` is in `formhouse`).
+
 Houses to be opened, taken apart or walked into are named: `buildScenery(village, materials, { apart: ['square-1'] })` builds that
 one like a single house, with its rooms, and `apart.get('square-1')` in the result is its group, with every part under its id. All
 others stay merged. `SceneryBuilder.build` takes the same option.

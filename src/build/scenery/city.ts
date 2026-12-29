@@ -2,15 +2,13 @@
 import type * as THREE from 'three'
 import type { P2, Surface } from '../../house/schema.js'
 import { farFrom, onPlan } from '../../scenery/box.js'
-import { heightAt } from '../../scenery/ground.js'
 import { groundSurfaces } from '../../scenery/kinds.js'
 import type { Block, Box, Grown, Way } from '../../scenery/schema.js'
 import { WAY, wayUp } from '../../scenery/stand.js'
 import type { Steps } from '../../steps.js'
 import { Builder, rect, type V3 } from '../geometry.js'
 import type { Materials } from '../types.js'
-import { type Site, slab, stretches } from './outside.js'
-import { isWinter } from './winter.js'
+import { type Site, siteOf, slab, stretches } from './outside.js'
 
 /** Lines lie so far over the asphalt: from some way off they would flicker else. */
 const OVER = 0.025
@@ -27,7 +25,10 @@ const BROAD = 10
 function stripe(site: Site, from: P2, to: P2, wide: number, surface: Surface): void {
   const { b, lib, grown, high } = site
   const material = lib.get(surface)
-  for (const { a, b: c } of stretches([from, to], 2)) {
+  const on = (p: P2) => high(p) + wayUp(grown, p) + OVER
+  const pieces = [...stretches([from, to], 2)]
+  const isLevel = pieces.every(({ a }) => Math.abs(on(a) - on(to)) < 1e-6)
+  for (const { a, b: c } of isLevel ? stretches([from, to], Infinity) : pieces) {
     const long = Math.hypot(c[0] - a[0], c[1] - a[1])
     const [nx, ny] = [((a[1] - c[1]) / long) * (wide / 2), ((c[0] - a[0]) / long) * (wide / 2)]
     const flat: P2[] = [
@@ -36,7 +37,7 @@ function stripe(site: Site, from: P2, to: P2, wide: number, surface: Surface): v
       [c[0] + nx, c[1] + ny],
       [a[0] + nx, a[1] + ny],
     ]
-    b.face(flat.map((p): V3 => [p[0], p[1], high(p) + wayUp(grown, p) + OVER]), flat, material, [0, 0, 1]) // prettier-ignore
+    b.face(flat.map((p): V3 => [p[0], p[1], on(p)]), flat, material, [0, 0, 1]) // prettier-ignore
   }
 }
 
@@ -61,13 +62,23 @@ function crossing(site: Site, box: Box, surface: Surface): void {
 }
 
 /** The lines of a way from one crossing to the next, and out to the edge: in the middle, and between two lanes. */
-function lines(site: Site, { id, line, wide }: Way, [middle, others]: readonly [Surface, Surface]): void {
+function lines(
+  site: Site,
+  { id, line, wide, through, until }: Way,
+  [middle, others]: readonly [Surface, Surface],
+): void {
   const { grown } = site
   const [first, last] = [line[0]!, line.at(-1)!]
   const isAvenue = Math.abs(last[0] - first[0]) < Math.abs(last[1] - first[1])
   const k = isAvenue ? 1 : 0
   const at = (ahead: number, aside: number): P2 => (isAvenue ? [first[0] + aside, ahead] : [ahead, first[1] + aside])
-  const [low, high] = [Math.min(first[k], last[k]), Math.max(first[k], last[k])]
+  const { bounds, outskirts } = grown.city!
+  /** Where the way goes on beyond the edge of the ground, at least to where the last houses are. */
+  const endAt = (p: P2, goesOn: boolean) => {
+    if (!goesOn || !outskirts) return p[k]
+    return p[k] < 0 ? Math.min(p[k], bounds[k] - outskirts.wide) : Math.max(p[k], bounds[k + 2]! + outskirts.wide)
+  }
+  const [low, high] = [endAt(first, through === true), endAt(last, !until)].sort((a, b) => a - b) as P2
   // Where one crosses this way, seen along it.
   const zebras = grown.city!.crossings.filter(({ at: p, rotation }) => Math.abs(p[1 - k]! - first[1 - k]!) < 0.1 && (rotation === 0) === isAvenue) // prettier-ignore
   const own = zebras
@@ -110,7 +121,7 @@ export function* pavementsOf(grown: Grown, lib: Materials): Steps<THREE.Mesh[]> 
   const { city, ground, ways } = grown
   if (!city) return []
   const { walk, middle, lines: white } = groundSurfaces(ground, city)
-  const site: Site = { b: new Builder(), lib, grown, winter: isWinter(grown), high: (p) => heightAt(grown, p) }
+  const site = siteOf(new Builder(), grown, lib)
   for (const block of city.blocks) {
     pavement(site, block, walk!)
     yield

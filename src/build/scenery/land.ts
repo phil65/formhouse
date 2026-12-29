@@ -10,6 +10,7 @@ import type { Steps } from '../../steps.js'
 import type { Materials } from '../types.js'
 import { pavementsOf } from './city.js'
 import { horizonOf } from './horizon.js'
+import { outskirtsMeshes } from './outskirts.js'
 import { waterOf } from './water.js'
 
 /** Metres between the cuts of a way, and the cuts across it as shares of its width; its edges go into the ground. */
@@ -204,6 +205,27 @@ function patchesOn(ground: THREE.Mesh, cover: number[], material: THREE.Material
   return mesh
 }
 
+/** Without the rows that lie on the straight line between those before and after them: on level ground a way needs only a few. */
+function thinned(points: [number, number, number][], row: number, uvs: P2[], gaps: number[]) {
+  const all = points.map((p, i): number[] => [...p, ...uvs[i]!])
+  const isOnLine = (first: number, middle: number, last: number) => {
+    const [a, b, c] = [first, middle, last].map((at) => all.slice(at, at + row)) as [number[][], number[][], number[][]]
+    const t = (b[0]!.at(-1)! - a[0]!.at(-1)!) / (c[0]!.at(-1)! - a[0]!.at(-1)!)
+    return b.every((p, i) => p.every((n, k) => Math.abs(a[i]![k]! + (c[i]![k]! - a[i]![k]!) * t - n) < 1e-4))
+  }
+  const kept: number[] = []
+  for (let at = 0; at < points.length; at += row) {
+    const isEnd = at === 0 || at + row >= points.length || gaps.includes(at) || gaps.includes(at + row)
+    if (isEnd || !isOnLine(kept.at(-1)!, at, at + row)) kept.push(at)
+  }
+  const rows = kept.flatMap((at) => Array.from({ length: row }, (_, i) => at + i))
+  return {
+    points: rows.map((i) => points[i]!),
+    uvs: rows.map((i) => uvs[i]!),
+    gaps: gaps.map((gap) => kept.filter((at) => at < gap).length * row),
+  }
+}
+
 function wayOf(grown: Grown, way: Way, lib: Materials): THREE.Mesh {
   const { wide } = way
   const points: [number, number, number][] = []
@@ -241,7 +263,8 @@ function wayOf(grown: Grown, way: Way, lib: Materials): THREE.Mesh {
     run += long
   }
   // Row by row to the right-hand side of the one before: seen from above.
-  return skin(points, ACROSS.length, uvs, lib.get(groundSurfaces(grown.ground, grown.city).way), gaps)
+  const few = thinned(points, ACROSS.length, uvs, gaps)
+  return skin(few.points, ACROSS.length, few.uvs, lib.get(groundSurfaces(grown.ground, grown.city).way), few.gaps)
 }
 
 /** The direction to the right of a line at one of its points. */
@@ -278,6 +301,11 @@ export function* landSteps(grown: Grown, lib: Materials): Steps<THREE.Mesh[]> {
     meshes.push(wayOf(grown, way, lib))
     yield
   }
-  const flat = [squareOf(grown, lib), ...(yield* pavementsOf(grown, lib)), ...(yield* waterOf(grown, lib))]
+  const flat = [
+    squareOf(grown, lib),
+    ...(yield* pavementsOf(grown, lib)),
+    ...(yield* outskirtsMeshes(grown, lib)),
+    ...(yield* waterOf(grown, lib)),
+  ]
   return [...meshes, ...flat, ...(yield* horizonOf(grown, lib))]
 }

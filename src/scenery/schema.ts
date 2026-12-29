@@ -51,6 +51,8 @@ export interface Scenery {
     streets?: string[] | number
     /** How many; default one on each plot, up to 100. */
     houses?: number
+    /** Metres beyond the last ways in which the city thins out; default 110, and 0 for open land right there. */
+    outskirts?: number
   }
   /** How many; default 60, on another ground than a meadow what suits it. Or how many and how they look: `{ count: 60, kind: 'leafy', season: 'autumn' }`. */
   trees?: number | TreesSaid
@@ -181,6 +183,36 @@ export interface City {
   bounds: Rect
   /** Where one walks across a way, from west to east at rotation 0. */
   crossings: Box[]
+  /** Not there where the city ends at its last ways. */
+  outskirts?: Outskirts
+}
+
+/** Where a car can stand: its middle, and its front in the south at rotation 0. */
+export type Bay = Pick<Box, 'at' | 'rotation'>
+
+/** A piece of land beyond the last ways of a city, its front at a way or a lane. It lies on the ground as that is. */
+export interface Lot extends Box {
+  kind: 'house' | 'shed' | 'parking' | 'green' | 'field'
+  /** Those of a field. */
+  strips?: Field['strips']
+  /** What of it is paved. */
+  paved?: (Box & { surface: Surface })[]
+  bays?: Bay[]
+  /** Hedges, fences or walls in one piece. */
+  border?: { surface: Surface; wide: number; high: number; lines: P2[][] }
+}
+
+/** The belt in which a city ends little by little: its ways go on through it. */
+export interface Outskirts {
+  /** Metres from the last pavements to where it ends. */
+  wide: number
+  /** Narrow ways between those that lead out, piece by piece. */
+  lanes: { line: P2[]; wide: number }[]
+  /** Pavements that go on beside the ways up to the lanes. */
+  walks: Box[]
+  lots: Lot[]
+  /** Low ones that are made for it, `outskirts-1` and so on. No plot has these ids. */
+  houses: GrownHouse[]
 }
 
 /** A sea, a river or a lake. Its surface is level, and lies over the ground wherever that is lower. */
@@ -318,4 +350,4 @@ export interface Grown {
 /** No place has more. */
 export const MOST_HOUSES = 100
 /** What applies where the file says nothing. */
-export const USUAL = { seed: 1, size: 340, hills: 0, ways: ['Way 1', 'Way 2', 'Way 3'] }
+export const USUAL = { seed: 1, size: 340, hills: 0, ways: ['Way 1', 'Way 2', 'Way 3'], outskirts: 110 }

@@ -2,16 +2,17 @@
 import * as THREE from 'three'
 import { Kept, type Round } from '../../kept.js'
 import type { Signal } from '../../sandbox/code.js'
+import { chance } from '../../scenery/dice.js'
 import type { Grown, GrownHouse } from '../../scenery/schema.js'
 import { atOnce, type Steps, Turns } from '../../steps.js'
 import { paintSteps } from '../textures.js'
 import type { Materials } from '../types.js'
 import { landSteps, pavedIn } from './land.js'
-import { bytesOf, joined, meshesIn, type Thing, thingOf } from './merge.js'
+import { bytesOf, joined, meshesIn, type Placed, type Thing, thingOf } from './merge.js'
 import { gardensAndFields, thingsOf } from './outside.js'
 import { shellSteps, wholeSteps } from './shell.js'
 import { buildTrees, lindensOf } from './trees.js'
-import { inSeason } from './winter.js'
+import { housesOf } from './winter.js'
 
 export interface SceneryBuildOptions {
   /**
@@ -79,8 +80,8 @@ function* scenerySteps(
   const apart = new Map<string, THREE.Group>()
   // Surfaces that got other materials since are other surfaces.
   const named = (key: string) => `${lib.revision ?? 0} ${key}`
-  const all: { thing: Thing; at: THREE.Matrix4 }[] = []
-  for (const one of inSeason(grown).houses) {
+  const all: Placed[] = []
+  for (const one of housesOf(grown)) {
     const whole = chosen.has(one.id)
     const key = named(`${whole ? 'apart ' : ''}${JSON.stringify(one.house)}`)
     let thing = things.get(key)
@@ -91,7 +92,7 @@ function* scenerySteps(
       count.made++
     }
     if (thing instanceof THREE.Group) apart.set(one.id, yield* standing(thing, one))
-    else all.push({ thing, at: onPlot(one) })
+    else all.push({ thing, at: onPlot(one), roll: chance(grown.seed, one.id, 'light') })
     yield
   }
   const outside = thingsOf(grown, lib)

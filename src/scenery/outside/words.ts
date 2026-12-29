@@ -60,7 +60,7 @@ export const WORDS: Record<Word, { must: Test; text: string }> = {
   signals: { must: boolean, text: 'In a city: traffic lights where its ways cross.' },
   cars: {
     must: integer(0, MOST_CARS),
-    text: 'In a city: about how many cars there are, most of them parked at the kerbs, the others on their way.',
+    text: 'In a city: about how many cars there are, most of them parked at the kerbs, others on their way or beyond the last ways.',
   },
   pavements: {
     must: boolean,

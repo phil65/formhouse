@@ -5,7 +5,7 @@ import { corners, farFrom, onPlan } from '../box.js'
 import { reach } from '../dice.js'
 import { nearestOn } from '../ground.js'
 import type { Layout } from '../layout.js'
-import type { Grown, Tree } from '../schema.js'
+import type { Box, Grown, Tree } from '../schema.js'
 import { standAt } from '../stand.js'
 import type { Around } from './around.js'
 
@@ -82,6 +82,14 @@ export class Site {
   /** The same for a path, a fence or a hedge. */
   takeLine(line: readonly P2[], wide: number): void {
     if (line.length > 1) this.#lines.push({ line, wide })
+  }
+
+  /** The same for a rectangle. */
+  takeBox(box: Box): void {
+    const [w, d] = box.half
+    const [half, x, y] = w < d ? [w, 0, d - w] : [d, w - d, 0]
+    const line = [onPlan(box, [-x, -y]), onPlan(box, [x + 0.01, y])]
+    this.takeLine(line, 2 * half)
   }
 
   /** How far it is to the edge of the nearest way, less than 0 on it; never more than some metres, for further away it doesn't matter. */
