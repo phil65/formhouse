@@ -68,6 +68,7 @@ import { filmGuide, filmReport, type FilmTry, isPoint, readFilm, readStill, rema
 import { dropFilm, findKept, keepFilm, newlyInTheWay, tryKept, writtenOf } from './kept.js'
 import { placeText, troubleAt } from './camera.js'
 import { guideText } from './guides.js'
+import { Refit, settable } from './refit.js'
 import { weigher } from './weight.js'
 import { UNDERLAY_GUIDE } from './underlays.js'
 import { movesGuide, report, type Try, tryOut, withTrack } from './moves.js'
@@ -116,11 +117,12 @@ export function thing(house: House, found: Found): Bag {
       const floor = house.floors.find((f) => f.id === item.floor)
       const size = objectSize(item)
       const lift = lowerEdge(house, item)
-      const { recipe: _, parts, ...plain } = item
+      const { recipe, parts, ...plain } = item
       return {
         ...plain,
         // Those of a prop are in its file.
         ...(parts && item.from === undefined && { parts }),
+        ...(recipe?.controls.length && { controls: settable(recipe.controls) }),
         kind,
         floor: item.floor ?? null,
         room: (floor && roomAt(floor, item.position)?.id) ?? null,
@@ -397,6 +399,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
       const before: WrittenHouse = store.house
       /** Things that name a prop nobody has run yet. */
       const unknown: NamedProp[] = []
+      const refit = new Refit(furniture)
       const props: FindProp | undefined =
         options.props &&
         Object.assign((object: NamedProp) => asking(ran, unknown)(object), {
@@ -442,7 +445,8 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         }
       }
       const apply = (ops: unknown) => {
-        const result = applyOps(written, ops, (type) => furniture?.find(type), { fromFloor: true, props })
+        const own = (type: string) => furniture?.find(type)
+        const result = applyOps(written, refit.ops(written, ops, own), own, { fromFloor: true, props })
         if (props) refuseBroken(written, result, props)
         return result
       }
@@ -644,8 +648,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
                   `the file "${from}" ${found?.faults.find(({ severity }) => severity === 'error')?.message ?? 'was never read'}`,
                 )
               const { parts, controls, name, lift } = found
-              const settable = controls.map(({ initial: _, whole: __, step: ___, ...control }) => control)
-              return { name, size: partsSize(parts).map(round), lift, controls: settable }
+              return { name, size: partsSize(parts).map(round), lift, controls: settable(controls) }
             }),
           ),
         }),
@@ -867,7 +870,8 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
       const run = () => runProgram(String(code ?? ''), globals)
       let heard = before
       /** Everything it asked for has run, for rooms as high as they are now and in their looks. */
-      const isKnown = () => !unknown.length && (!namesProps(written) || !ran || isAlike(written, heard))
+      const isKnown = () =>
+        !refit.isOpen && !unknown.length && (!namesProps(written) || !ran || isAlike(written, heard))
       /** How large a prop is, is only known once it has run: then the program begins anew. */
       const { value, logs } = await (async () => {
         for (let round = 0; round < MAX_ROUNDS; round++) {
@@ -878,7 +882,9 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
             if (isKnown()) throw error
           }
           heard = written
-          ran = await runNamed!(unknown.splice(0), ran ?? old, heard)
+          await refit.make()
+          if (runNamed && (unknown.length || namesProps(heard)))
+            ran = await runNamed(unknown.splice(0), ran ?? old, heard)
           change(before)
           for (const list of [changed, patterned, hints]) list.clear()
           for (const list of [pictures, tries, films]) list.length = 0

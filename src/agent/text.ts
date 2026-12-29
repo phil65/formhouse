@@ -21,6 +21,7 @@ import { lineLength } from '../house/lines.js'
 import { underlaySize } from '../house/underlay.js'
 import { capacity, FEEDS_ALONE, type CircuitGroup, largestFuse, powerOf, type Trouble } from '../house/power.js'
 import type {
+  Control,
   Building,
   Circuit,
   Floor,
@@ -371,6 +372,7 @@ function describe(house: House, found: Found): string[] {
           recipe: undefined,
           ...(found.item.from && { parts: undefined }),
         }),
+        ...(found.item.recipe?.controls.length ? [optionsText(found.item.recipe.controls)] : []),
         ...opensLine(found.item),
         ...placementWarnings(house, [found.id]).map((w) => `Note: ${w}`),
       ]
@@ -413,12 +415,24 @@ export function patternLines(list: { id: string; name: string }[]): string[] {
   ]
 }
 
+/** What can be set on a piece, each with what it is now. */
+export function optionsText(controls: Control[] = []): string {
+  if (!controls.length) return ''
+  const one = ({ name, kind, value, min, max, options }: Control) => {
+    const range =
+      kind === 'number' ? ` (${n(min!)} to ${n(max!)})` : kind === 'choice' ? ` (${options!.join(', ')})` : ''
+    return `${JSON.stringify(name)}: ${JSON.stringify(value)}${range}`
+  }
+  return `options: ${controls.map(one).join(', ')}`
+}
+
 export function furnitureLines(list: Template[]): string[] {
   if (!list.length) return ["My furniture (the person's own pieces): nothing yet"]
   return [
     "My furniture (the person's own pieces; add one with its id as `type`):",
     ...list.map(
-      (t) => `- ${quoted(t)}: ${t.type}, ${objectSize(t).map(n).join('x')}${t.outdoor ? ', belongs outside' : ''}`,
+      (t) =>
+        `- ${quoted(t)}: ${t.type}, ${objectSize(t).map(n).join('x')}${t.outdoor ? ', belongs outside' : ''}${t.recipe?.controls.length ? `; ${optionsText(t.recipe.controls)}` : ''}`,
     ),
   ]
 }

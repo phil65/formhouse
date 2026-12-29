@@ -2,6 +2,7 @@
 export { HouseView } from './house-view.js'
 export { Cameras, type Mode, type Point, taps } from './cameras.js'
 export type { Standing } from './walk.js'
+export { PiecePictures, sheetOf } from './piece-pictures.js'
 export { Pace } from './pace.js'
 export { RoomNames } from './room-names.js'
 export { type Look, MAX_LIGHTS, type Shot, Stage } from './stage.js'

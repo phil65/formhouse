@@ -101,7 +101,7 @@ ${catalogText()}
 
 # Anything else: design it, type "custom" with parts
 ${pieceGuide(examples, firstRoom)}
-You get it back alone, from the front and from behind: correct proportions and gaps with set and the whole new \`parts\`.${furniture ? ` Then offer to keep it in ${furniture}: save_furniture, once they say yes.` : ''}${workshop ? ` To work on one piece for longer they have the ${workshop}, with a helper of its own. What is kept there can be added to any house, with its id as \`type\`.` : ''} A piece for the wall (a cuckoo clock): \`against\` and \`lift\`.${props ? `\n${PROPS} \`prop("armchair.prop.ts")\` in a program, or the id of one that is there, gives its options (controls) and size: look there first.` : ''}
+You get it back alone, from the front and from behind: correct proportions and gaps with set and the whole new \`parts\`.${furniture ? ` Then offer to keep it in ${furniture}: save_furniture, once they say yes. One with options, or several for later: write_furniture, which leaves the house alone (helpers you start can write one each). Set options with add(id, {options: {"${examples.stool.width}": 0.5}}).` : ''}${workshop ? ` To work on one piece for longer they have the ${workshop}, with a helper of its own. What is kept there can be added to any house, with its id as \`type\`.` : ''} A piece for the wall (a cuckoo clock): \`against\` and \`lift\`.${props ? `\n${PROPS} \`prop("armchair.prop.ts")\` in a program, or the id of one that is there, gives its options (controls) and size: look there first.` : ''}
 
 # Surfaces
 ${surfaceGuide(materials)}
@@ -113,11 +113,57 @@ ${documents ? PAPERS : ''}
 ${planText(house)}`
 }
 
+const quoted = (words: string[]) => words.map((word) => `"${word}"`).join(', ')
+
+// What programs that build a piece can do, on the bench and without one.
+const PART_FUNCTIONS = `- part(name, fields): makes a part, or changes only these fields of the one with this name; null takes a field away. remove(names), clear(). Names also as a list or with a star: "slat*".
+- parts(): the list, every part with its fields and where it ends (left, right, front, back, bottom, top: here its upper edge, not the width there; a copy such as part("b", {...a, at}) keeps its shape). box(names?): the same for some or all together, and size.
+- move(names, [right, back, up]).`
+const PARAM_KINDS =
+  'A number with {min, max, step} is a slider (metres, or a whole number for a count), a "#rrggbb" color a color field, true or false a switch, {options: ["floral", "checked:#7a8f6a", "velvet:#5d6f4f"]} a list, 12 at most.'
+const stoolProgram = ({
+  stool,
+}: Examples) => `Use the language: constants for the measures, loops for slats and spokes, functions for what repeats. A stool:
+const W = "wood:#8a5a3c", h = param("${stool.height}", 0.45, {min: 0.3, max: 0.75}), b = param("${stool.width}", 0.38, {min: 0.3, max: 0.6}) / 2
+part("${stool.seat}", {shape: "outline", flat: true, smooth: true, outline: [[-b, -0.15], [b, -0.15], [b, 0.15], [-b, 0.15]], thick: 0.035, round: 0.01, at: [0, 0, h - 0.035], surface: W})
+part("${stool.leg}", {shape: "tube", path: [[b - 0.07, -0.1, h - 0.03], [b - 0.02, -0.14, 0]], thick: 0.035, top: 0.75, mirror: "xy", surface: W})
+part("${stool.rung}", {shape: "tube", path: [[b - 0.045, -0.12, h * 0.45], [b - 0.045, 0.12, h * 0.45]], thick: 0.02, mirror: "x", surface: W})
+if (param("${stool.cushion}", true)) part("${stool.cushion}", {shape: "cushion", size: [2 * b - 0.04, 0.27, 0.05], at: [0, 0, h - 0.005], surface: param("${stool.fabric}", "checked", {options: ["checked", "floral", "velvet"]})})`
+const partRules = (materials: string[]) => `# Parts
+${PARTS_GUIDE}
+
+# Cut out, set back, open
+${CUTS_GUIDE}
+
+# Doors, drawers, lids
+${JOINTS_GUIDE}
+
+# Finished things to use as a \`piece\`, width x depth x height
+${catalogText()}
+
+# Surfaces
+${surfaceGuide(materials, 'wood:#8a5a3c')}`
+
+/** The rules for `write_furniture`, for whoever has not been told anything else: the helper of a helper. */
+export function cabinetGuide({
+  materials,
+  examples = ENGLISH_EXAMPLES,
+}: Pick<PromptOptions, 'materials' | 'examples'>) {
+  return `# write_furniture: a JavaScript program that builds one piece, 4 s at most
+${PART_FUNCTIONS}
+- param(name, value, options): an option of the piece, with a name in the person's language; gives its value. ${PARAM_KINDS} Whoever puts the piece into a house can set it, and the person can move it: then the program runs again, so compute everything that depends on it. Give every piece 2 to 5 that are useful: ${quoted(examples.controls)}. Both ends are tried for you; correct the piece or the range where something comes apart.
+- piece({lift, power, outdoor, note}): lift = height above the floor of something that hangs on a wall (its back is at the greatest y); power = watts while it runs; outdoor: true for what belongs in the garden.
+- mine(): the person's own pieces; mine(id): the parts of one, to match or copy.
+The whole piece at once, with its details. Name every part for what it is, in the person's language (${quoted(examples.parts)}). Then look at it with render_furniture, if you have that, also with the ends of its options: are the proportions right, does everything join, would one recognise it from across the room? Write the whole program again with what is off, once or twice. What is under "Check these" are mostly real mistakes.
+${stoolProgram(examples)}
+
+${partRules(listed(materials))}`
+}
+
 /** What the agent in the workshop is told: it only builds one piece. */
 export function workshopPrompt(name: string, options: PromptOptions = {}): string {
   const { ask, examples = ENGLISH_EXAMPLES } = options
   const { stool } = examples
-  const quoted = (words: string[]) => words.map((word) => `"${word}"`).join(', ')
   const materials = listed(options.materials)
   return `You are the cabinet maker in someone's workshop. Together you design one piece of furniture or one object${name ? `, "${name}"` : ''}, for the 3D model of their house. They see it on the bench next to this chat, turn it and tap its parts. They are not technical.
 
@@ -137,36 +183,16 @@ export function workshopPrompt(name: string, options: PromptOptions = {}): strin
 Notes under "Check these" are mostly real mistakes: a part in the air, not centred, below the floor.
 
 # The \`build\` tool: a JavaScript program on the bench
-- part(name, fields): makes a part, or changes only these fields of the one with this name; null takes a field away. remove(names), clear(). Names also as a list or with a star: "slat*".
-- parts(): the list, every part with its fields and where it ends (left, right, front, back, bottom, top: here its upper edge, not the width there; a copy such as part("b", {...a, at}) keeps its shape). box(names?): the same for some or all together, and size.
-- move(names, [right, back, up]).
-- param(name, value, options): a control the person can move themselves, with a name in their language; gives its value now. A number with {min, max, step} is a slider (metres, or a whole number for a count), a "#rrggbb" color a color field, true or false a switch, {options: ["floral", "checked:#7a8f6a", "velvet:#5d6f4f"]} a list, 12 at most. When they move it, all your programs run again with the new value, without you: so compute everything that depends on it. Give every piece 2 to 5 that are fun and useful: ${quoted(examples.controls)}. Both ends are tried for you; correct the piece or the range where something comes apart.
+${PART_FUNCTIONS}
+- param(name, value, options): a control the person can move themselves, with a name in their language; gives its value now. ${PARAM_KINDS} When they move it, all your programs run again with the new value, without you: so compute everything that depends on it. Give every piece 2 to 5 that are fun and useful: ${quoted(examples.controls)}. Both ends are tried for you; correct the piece or the range where something comes apart.
 - setParam(name, value): sets one yourself, when they ask for it in words ("a bit wider"). Use param(name) alone to read it in a later program.
 - piece({name, lift, power, outdoor, note, open}): what it is called, in the person's language; lift = height above the floor of something that hangs on a wall (its back is at the greatest y); power = watts while it runs, for what is electric; outdoor: true for what belongs in the garden; note = what the person wants to remember about it; open: true for a look at it with its doors open. Say what applies with the first build, the name always. Later piece({power: 60}) alone is enough.
 - mine(): the person's own pieces; mine(id): the parts of one, to match or copy.
 - look(["angle", "front", "back", "left", "right", "above"], names?): other pictures than the four you get after every change, or close to some parts. show(angle, names?) turns what the person sees.
-Use the language: constants for the measures, loops for slats and spokes, functions for what repeats. A stool:
-const W = "wood:#8a5a3c", h = param("${stool.height}", 0.45, {min: 0.3, max: 0.75}), b = param("${stool.width}", 0.38, {min: 0.3, max: 0.6}) / 2
-part("${stool.seat}", {shape: "outline", flat: true, smooth: true, outline: [[-b, -0.15], [b, -0.15], [b, 0.15], [-b, 0.15]], thick: 0.035, round: 0.01, at: [0, 0, h - 0.035], surface: W})
-part("${stool.leg}", {shape: "tube", path: [[b - 0.07, -0.1, h - 0.03], [b - 0.02, -0.14, 0]], thick: 0.035, top: 0.75, mirror: "xy", surface: W})
-part("${stool.rung}", {shape: "tube", path: [[b - 0.045, -0.12, h * 0.45], [b - 0.045, 0.12, h * 0.45]], thick: 0.02, mirror: "x", surface: W})
-if (param("${stool.cushion}", true)) part("${stool.cushion}", {shape: "cushion", size: [2 * b - 0.04, 0.27, 0.05], at: [0, 0, h - 0.005], surface: param("${stool.fabric}", "checked", {options: ["checked", "floral", "velvet"]})})
+${stoolProgram(examples)}
 piece({name: "${stool.name}"})
 
-# Parts
-${PARTS_GUIDE}
-
-# Cut out, set back, open
-${CUTS_GUIDE}
-
-# Doors, drawers, lids
-${JOINTS_GUIDE}
-
-# Finished things to use as a \`piece\`, width x depth x height
-${catalogText()}
-
-# Surfaces
-${surfaceGuide(materials, 'wood:#8a5a3c')}
+${partRules(materials)}
 ${options.patterns ? `A drawn pattern (a fabric, a picture in a frame, a tiled top) is drawn at the pattern bench of the workshop (${options.patterns}): the person can switch there, or ask for it. ` : ''}The patterns this piece has are said with each message; their names work as surfaces.`
 }
 

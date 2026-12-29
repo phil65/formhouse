@@ -77,6 +77,9 @@ export function withTaken(code: string, taken: Taken): string {
   return Object.keys(taken).length ? `${TAKEN}${text}\n${code}` : code
 }
 
+/** The program as it was written. */
+export const withoutTaken = (code: string) => (code.startsWith(TAKEN) ? code.slice(code.indexOf('\n') + 1) : code)
+
 const takenBy = (code: string): Taken =>
   (code.startsWith(TAKEN) && (readObject(code.slice(TAKEN.length).split('\n', 1)[0]!) as Taken | undefined)) || {}
 
@@ -376,7 +379,7 @@ export const newDraft = (recipe: Pick<Recipe, 'base' | 'values'>): Draft => ({
 })
 
 /** All programs of a piece together; one of them has `TIMEOUT`. */
-const ALL = 2 * TIMEOUT
+export const ALL = 2 * TIMEOUT
 
 /**
  * Builds a piece again from its programs, with these settings. `stopped`: programs that didn't get to their end;

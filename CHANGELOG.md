@@ -4,6 +4,14 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.25.1] - 2026-12-29
+
+- **Agents write own furniture as programs**: with `furniture`, `createTools` has two more tools. `write_furniture({ name, code })` builds a piece with options (`param`) and keeps it, without the house and without a bench, so several agents can each write
+  their own while another one furnishes. The same name replaces it; a piece the agent has not written only with `replace: true`. `read_furniture` gives the rules, or the program of a piece. Both are in `cabinetTools`, too, for an agent without a house.
+- **`render_furniture`**: pictures of own pieces on one sheet, from several sides, side by side or with other options. The host gives `pictures` for it: `const sheets = new PiecePictures()` of `formhouse/view`, `pictures: (shots) => sheets.sheet(shots)`.
+- **Options of own pieces in a program**: `add("my-shelf", { options: { Width: 1.2 } })` and `set(id, { options: { Boards: 5 } })`, for pieces that programs made. `null` is as it was made, what is not named stays. `house.get(id).controls` and
+  `house.text("furniture")` say which there are and what they can be.
+
 ## [0.25.0] - 2026-12-29
 
 - **Large houses are edited quicker**: with 800 things of their own a new area on the ground took a second and takes 0.02 to 0.17, a wall, a door or a roof 0.9 and takes 0.16. The warnings are the same.

@@ -323,6 +323,18 @@ await files(store.house)
 const tools = createTools(store, view, { files, props: read })
 ```
 
+With `furniture` (the person's own pieces) agents write pieces with options and keep them, without the house: several at
+the same time, each its own. `pictures` lets them look at what they made:
+
+```ts
+import { createTools } from 'formhouse/agent'
+import { PiecePictures } from 'formhouse/view'
+
+const sheets = new PiecePictures()
+const tools = createTools(store, view, { furniture, pictures: (shots) => sheets.sheet(shots) })
+// write_furniture, read_furniture, render_furniture; in a program: add('my-shelf', { options: { Width: 1.2 } })
+```
+
 A view that is handed no `files` takes a name as an address the browser loads.
 
 An underlay shows on its floor (or on the plot, without `floor`) and from above, not from outside or in films, and no check,

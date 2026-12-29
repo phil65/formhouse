@@ -10,7 +10,7 @@ export {
 } from './tools.js'
 export { type Content, runProgram, type Tool } from './program.js'
 export { differences, newsFor, runTool, viewOfChanges } from './script.js'
-export { patternPrompt, type PromptOptions, systemPrompt, workshopPrompt } from './prompt.js'
+export { cabinetGuide, patternPrompt, type PromptOptions, systemPrompt, workshopPrompt } from './prompt.js'
 export { type Guides, guides, type Skill, skills } from './guides.js'
 export { ENGLISH_EXAMPLES, type Examples } from './examples.js'
 export { describeHouse, powerText } from './text.js'
@@ -28,6 +28,8 @@ export {
   writtenOf,
 } from './kept.js'
 export { movesGuide, readStations, report, type Try, tryOut, withTrack } from './moves.js'
+
+export { type CabinetOptions, cabinetTools, type PieceShot } from './cabinet.js'
 
 // The workshop: one piece or one pattern
 export { type BenchView, type DesignOptions, designTool } from './design.js'

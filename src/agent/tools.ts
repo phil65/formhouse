@@ -7,6 +7,7 @@ import type { Corner } from '../house/plan.js'
 import type { House, P3, Side, View } from '../house/schema.js'
 import type { HouseStore } from '../house/store.js'
 import { freezeHouse, type ReadProp } from '../props/fill.js'
+import { cabinetTools, type PieceShot } from './cabinet.js'
 import type { Examples } from './examples.js'
 import type { FilmTry } from './films.js'
 import type { Try } from './moves.js'
@@ -84,6 +85,8 @@ export interface ToolOptions {
   materials?: Record<string, string>
   /** The person's own furniture. */
   furniture?: Pick<Furniture, 'list' | 'find' | 'add'>
+  /** Draws own pieces by themselves on one sheet (`PiecePictures` of `formhouse/view`): a data URL. */
+  pictures?: (shots: PieceShot[]) => Promise<string>
   /** The person's own patterns. */
   patterns?: Pick<MyPatterns, 'list' | 'find'>
   /**
@@ -173,6 +176,7 @@ export function createTools(store: HouseStore, view: ViewControl = NO_VIEW, opti
       },
     })
   }
+  if (furniture) tools.push(...cabinetTools({ ...options, furniture }))
   // The person may open another house while the agent is at work: its next step must not land there.
   return tools.map((tool) => ({
     ...tool,

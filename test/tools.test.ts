@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- tool results and schemas have no fixed type */
 import { expect, test } from 'bun:test'
 import example from './house.json'
+import { cabinetTools } from '../src/agent/cabinet'
 import { systemPrompt } from '../src/agent/prompt'
 import { describeHouse } from '../src/agent/text'
 import { type ViewTarget, createTools } from '../src/agent/tools'
@@ -39,7 +40,14 @@ function setup(active = () => true) {
 
 test('the schemas stay in what every provider accepts', () => {
   const { tools } = setup()
-  expect(tools.map((t) => t.name)).toEqual(['run', 'undo', 'restore_original', 'save_furniture'])
+  expect(tools.map((t) => t.name)).toEqual([
+    'run',
+    'undo',
+    'restore_original',
+    'save_furniture',
+    'read_furniture',
+    'write_furniture',
+  ])
   const walk = (schema: any, path: string) => {
     expect(typeof schema.type, path).toBe('string')
     for (const key of ['$ref', 'oneOf', 'anyOf', 'allOf', 'additionalProperties'])
@@ -54,7 +62,10 @@ test('the schemas stay in what every provider accepts', () => {
     }
   }
   for (const tool of tools) walk(tool.inputSchema, tool.name)
-  expect(JSON.stringify(tools.map((t) => t.inputSchema)).length).toBeLessThan(1000)
+  const pictures = () => Promise.resolve('')
+  for (const tool of cabinetTools({ furniture: new Furniture(new Memory()), pictures }))
+    walk(tool.inputSchema, tool.name)
+  expect(JSON.stringify(tools.map((t) => t.inputSchema)).length).toBeLessThan(1500)
 })
 
 test('the plan as text: everything, and parts', () => {
@@ -180,8 +191,8 @@ test('the system prompt', async () => {
     patterns: '"Meine Muster"',
     workshop: '"Werkstatt"',
   }
-  expect(systemPrompt(original, { materials, ...host }).length).toBeLessThan(22_500)
-  expect(systemPrompt(original, { materials, ...host, documents: true }).length).toBeLessThan(22_800)
+  expect(systemPrompt(original, { materials, ...host }).length).toBeLessThan(22_700)
+  expect(systemPrompt(original, { materials, ...host, documents: true }).length).toBeLessThan(23_000)
   // The example in it works.
   const example = prompt.split('\n').find((line) => line.startsWith('add("custom"'))!
   const { store, run } = setup()
