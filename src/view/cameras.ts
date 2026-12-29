@@ -16,7 +16,7 @@ import { dropAt, inFrontOf, standIn, standNear, startAt, type Walker } from '../
 import { Descent, EYE_FOV, gaze } from './descent.js'
 import { Figure } from './figure.js'
 import type { Eyes } from './sees.js'
-import { type Look, MAX_LIGHTS, type Stage } from './stage.js'
+import { type Look, MAX_LIGHTS, nearFor, type Stage } from './stage.js'
 import { type Standing, Walk } from './walk.js'
 
 /** free: turn around the house. dollhouse: at a slant in quarter turns. plan: from above. walk: inside, at eye level. */
@@ -237,6 +237,16 @@ export class Cameras {
     controls.touches.TWO = THREE.TOUCH.DOLLY_PAN
     const scale = fitting(1, LENS[mode]) / fitting(1)
     controls.minDistance = free ? 1.2 : 4 * scale
+  }
+
+  /** From far away it tells apart what lies on each other. */
+  #sharpen(): void {
+    if (this.#mode !== 'free') return
+    const { camera, controls } = this
+    const near = nearFor(camera.position.distanceTo(controls.target))
+    if (Math.abs(near - camera.near) < 0.1 * camera.near) return
+    camera.near = near
+    camera.updateProjectionMatrix()
   }
 
   /** How far it sees, and how far away one gets: from everywhere all of what is large is seen. */
@@ -699,6 +709,7 @@ export class Cameras {
     else if (!this.#descent) {
       moves = this.#glide(seconds)
       this.controls.update()
+      this.#sharpen()
     }
     this.#figure.face(this.camera, this.#size.height)
     return moves || this.#flight !== null || this.#descent !== null

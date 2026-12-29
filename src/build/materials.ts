@@ -21,6 +21,9 @@ export const PANE = 'lacquer:#3f5059'
 /** How dark it is at each time of day. */
 const DARK = { day: 0, evening: 0.6, night: 1 }
 
+/** How far each layer of ground is put behind the next, in what the card can tell apart, and by how much more at a slant. */
+const UNDER = { slope: 0.5, steps: 4 }
+
 /** How strong the sky shows in glass, metal and gloss. */
 const REFLECTION = { day: 1, evening: 0.4, night: 0.14 }
 
@@ -281,7 +284,9 @@ export class MaterialLibrary implements Materials {
   /** The surfaces with a photo of the house. */
   *#showing(name: string): Generator<[string, THREE.MeshStandardMaterial | THREE.MeshBasicMaterial]> {
     for (const [surface, material] of this.#materials) {
-      if (splitSurface(surface).name === name) yield [surface, material as THREE.MeshStandardMaterial]
+      // Without what a copy of it is for.
+      const plain = surface.replace(/:@.*$/, '')
+      if (splitSurface(plain).name === name) yield [surface, material as THREE.MeshStandardMaterial]
     }
   }
 
@@ -298,7 +303,7 @@ export class MaterialLibrary implements Materials {
     const { texture, before } = photo
     for (const [surface, material] of this.#showing(name)) {
       material.map = texture ?? null
-      material.color.copy(photoColor(surface, texture))
+      material.color.copy(photoColor(surface.replace(/:@.*$/, ''), texture))
       material.needsUpdate = true
     }
     delete photo.before
@@ -366,6 +371,19 @@ export class MaterialLibrary implements Materials {
       if (copy instanceof TintedMaterial) copy.fades = !RECIPES[splitSurface(surface).name]?.even
       return copy
     })
+    material.name = surface
+    return material
+  }
+
+  under(surface: Surface, layers: number): THREE.Material {
+    if (layers <= 0) return this.get(surface)
+    const material = this.#cached(`${surface}:@under ${layers}`, () =>
+      Object.assign(this.get(surface).clone(), {
+        polygonOffset: true,
+        polygonOffsetFactor: layers * UNDER.slope,
+        polygonOffsetUnits: layers * UNDER.steps,
+      }),
+    )
     material.name = surface
     return material
   }

@@ -1,6 +1,7 @@
 /** Buildings as large as a stadium: what a part may be, what is said about it, and what one sees of it. */
 import { describe, expect, test } from 'bun:test'
 import * as THREE from 'three'
+import { layersOf } from '../src/build/ground'
 import { MaterialLibrary } from '../src/build/materials'
 import { poseOf } from '../src/build/poses'
 import { buildStructure } from '../src/build/structure'
@@ -9,7 +10,7 @@ import { checkHouse } from '../src/house/check'
 import { applyOps } from '../src/house/edit'
 import { expanseOf, largeThings, radiusOf } from '../src/house/expanse'
 import { LONGEST_PART } from '../src/house/shapes'
-import type { House, HouseObject, Part } from '../src/house/schema'
+import type { House, HouseObject, Part, Zone } from '../src/house/schema'
 import { validateHouse } from '../src/house/validate'
 import { testHouse } from './house'
 
@@ -111,5 +112,69 @@ describe('what one sees', () => {
     expect(wide(base)).toBe(plot[2] - plot[0] + 180)
     const house = withThings(...stands)
     expect(wide(house)).toBeGreaterThan(9 * radiusOf(expanseOf(house)))
+  })
+})
+
+describe('areas on the ground that lie on each other', () => {
+  const area = (id: string, [w, s, e, n]: [number, number, number, number], elevation?: number): Zone => ({
+    id,
+    name: id,
+    surface: '#808080',
+    outline: [[w, s], [e, s], [e, n], [w, n]], // prettier-ignore
+    ...(elevation !== undefined && { elevation }),
+  })
+  test('the later one is on top, also with a height of its own, and all stay flat', () => {
+    const zones = [area('track', [0, 0, 100, 60]), area('pitch', [10, 10, 90, 50], 0), area('line', [49, 10, 51, 50])]
+    const { heights, over, ground } = layersOf(zones)
+    expect(heights.map((z) => Math.round(z * 1000))).toEqual([12, 16, 20])
+    expect(over).toEqual([2, 1, 0])
+    expect(ground).toBe(3)
+  })
+  test('none is as high as another one on it, however many there are', () => {
+    const whole = [0, 0, 10, 10] as [number, number, number, number]
+    const pile = (...own: (number | undefined)[]) => layersOf(own.map((z, i) => area(`a${i}`, whole, z)))
+    for (const { heights, over } of [
+      pile(0.019, 0, 0.023),
+      pile(...Array.from({ length: 7 }, () => undefined), 0.032),
+      pile(...Array.from({ length: 7 }, () => undefined), 0.033),
+    ]) {
+      expect(heights).toEqual(heights.toSorted((a, b) => a - b))
+      expect(new Set(heights.map((z) => z.toFixed(4))).size).toBe(heights.length)
+      expect(over).toEqual(over.map((_, i) => over.length - 1 - i))
+    }
+    // One that was meant to be higher, and is reached: they have different places in depth all the same.
+    const { over } = pile(0.032, undefined, undefined, undefined, undefined, undefined, undefined)
+    expect(new Set(over).size).toBe(over.length)
+  })
+  test('those beside each other are as high as one', () => {
+    const { heights, ground } = layersOf(
+      Array.from({ length: 30 }, (_, i) => area(`bed-${i}`, [i * 2, 0, i * 2 + 1, 1])),
+    )
+    expect(new Set(heights)).toEqual(new Set([0.012]))
+    expect(ground).toBe(1)
+  })
+  test('a terrace stays above a path that comes later', () => {
+    const zones = [area('terrace', [0, 0, 10, 10], 0.6), area('path', [5, 5, 20, 6]), area('step', [0, 0, 2, 2], 0.3)]
+    const { heights, over } = layersOf(zones)
+    expect(heights).toEqual([0.6, 0.012, 0.3])
+    // Far enough apart to need nothing.
+    expect(over[0]).toBe(0)
+    expect(over[1]).toBeGreaterThanOrEqual(over[0]!)
+    // One storey of areas on a raised one doesn't bring what is below it to the front.
+    const pile = [area('ground', [0, 0, 10, 10]), area('deck', [0, 0, 10, 10], 1), area('rug', [1, 1, 5, 5], 1)]
+    const piled = layersOf(pile)
+    expect(piled.over).toEqual([1, 1, 0])
+    expect(piled.ground).toBe(2)
+  })
+  test('they are put behind each other in depth, and share everything else', () => {
+    const lib = new MaterialLibrary(testHouse('en'))
+    const [plain, once, twice] = [0, 1, 2].map((layers) => lib.under('brick:#aa5533', layers))
+    expect(plain).toBe(lib.get('brick:#aa5533'))
+    expect(plain!.polygonOffset).toBe(false)
+    expect(once!.polygonOffset && twice!.polygonOffset).toBe(true)
+    expect(twice!.polygonOffsetUnits).toBeGreaterThan(once!.polygonOffsetUnits)
+    expect((once as THREE.MeshStandardMaterial).map).toBe((plain as THREE.MeshStandardMaterial).map)
+    expect(once!.name).toBe('brick:#aa5533')
+    expect(lib.under('brick:#aa5533', 1)).toBe(once!)
   })
 })

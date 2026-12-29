@@ -20,6 +20,11 @@ export interface Materials {
    * trees are simple ones.
    */
   leaves?(): { material: THREE.Material; depth: THREE.Material }
+  /**
+   * The same surface for level ground so many layers below others: from far away, where the card can't tell millimetres apart any more, those
+   * over it hide it. Missing: `get` does, and they flicker there.
+   */
+  under?(surface: Surface, layers: number): THREE.Material
   /** Whether the house has a photo or a pattern of this name: then "lavender" is no color. Missing: it has none. */
   isPhoto?(surface: Surface): boolean
   /** Another number once surfaces have got other materials: what was built with the old ones is out of date. */
