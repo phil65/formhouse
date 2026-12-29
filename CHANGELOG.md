@@ -13,7 +13,9 @@ What agents made of parts by hand up to now, as one part each. All are in `Part`
 - **`tube`**: `bend` rounds its corners by a radius, `profile` gives it any cross-section (cornices, frames, the whole stand of a stadium with its steps), `widths` one width for every point (necks, legs of animals).
 - **`turn(names, {about, toward})`** in programs of the workshop and of `write_furniture`: what is built upright leans as a whole, so that its top points somewhere; or by degrees, with `rotate`.
 - **Dice that fall the same**: `Math.random()` in such a program gives the same numbers every time it runs. A piece with something random in it changed with every slider that was moved.
-- `expanded(part)` gives the plain parts a part stands for. The system prompt is about 1800 characters longer.
+- `expanded(part)` gives the plain parts a part stands for. What the unusual ones can do has a guide of its own, with examples: `guide("shapes")` in programs, `SHAPES_GUIDE`. The system prompt is about 1600 characters longer.
+- **Agents draw patterns for the library**: with `patterns` that can `add` (`MyPatterns`), `createTools` has two more tools. `write_pattern({ name, svg, size, roughness })` keeps a wallpaper, tiles or a fabric in the person's own patterns, without the house and without a
+  bench, and answers with a picture of three times three tiles when the host gives `pictures`. The same name replaces it; one the agent has not drawn only with `replace: true`. `read_pattern` gives the rules, or the SVG of one. Both are in `patternTools`, too.
 - The note "not centred" of a piece says why its size is larger than what one sees: it counts from the middle on both sides.
 
 ## [0.26.0] - 2026-12-29

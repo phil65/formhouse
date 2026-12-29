@@ -27,6 +27,32 @@ export function colorLines(svg: string): string {
     : 'none'
 }
 
+/** What is still missing in it, so that the person can change its colors. */
+export const unnamed = (svg: string): string[] =>
+  svgColors(svg).some((g) => !g.names.length)
+    ? ['Give every color a name with data-name on its group, so the person can change it themselves.']
+    : []
+
+/** The pattern an agent describes; what it leaves out stays as it was. Throws when something is wrong with it. */
+export function drawn({ svg, size, roughness }: Record<string, unknown>, old?: PhotoMaterial): PhotoMaterial {
+  const kept = old && isPattern(old.image) ? old.image : undefined
+  const image = typeof svg === 'string' && svg.trim() ? patternImage(svg) : kept
+  if (!image) throw new Error('there is nothing yet: give the whole svg of one tile')
+  const [width, height] = tileOf(svgOf(image))
+  const ratio = height / width
+  let tile: P2 = old?.size ?? [0.5, 0.5 * ratio]
+  if (Array.isArray(size) && typeof size[0] === 'number' && size[0] > 0) {
+    tile = [size[0], typeof size[1] === 'number' && size[1] > 0 ? size[1] : size[0] * ratio]
+  }
+  if (!(tile[0] >= 0.01 && tile[0] <= 100 && tile[1] >= 0.01 && tile[1] <= 100)) {
+    throw new Error('size: one tile is 0.01 to 100 metres wide and high')
+  }
+  const material: PhotoMaterial = { image, size: tile }
+  const shine = typeof roughness === 'number' ? roughness : old?.roughness
+  if (typeof shine === 'number') material.roughness = Math.min(1, Math.max(0, shine))
+  return material
+}
+
 /** The pattern bench's tool: the whole SVG of the tile, with its size. */
 export function drawTool(store: HouseStore, view: SwatchView, options: DrawingOptions = {}): Tool {
   const { active = () => true, onName } = options
@@ -53,31 +79,16 @@ export function drawTool(store: HouseStore, view: SwatchView, options: DrawingOp
     },
     async handler({ svg, size, name, roughness, label, next }) {
       if (!active()) throw new Error('Nothing was done: the person has another pattern on the bench now. Stop here.')
-      const old = onPatternBench(store.house)
-      const text = typeof svg === 'string' && svg.trim() ? svg : old && isPattern(old.image) ? svgOf(old.image) : ''
-      if (!text) throw new Error('The bench is empty: give the whole svg of one tile.')
-      const image = patternImage(text)
-      const [width, height] = tileOf(text)
-      const ratio = height / width
-      let tile: P2 = old?.size ?? [0.5, 0.5 * ratio]
-      if (Array.isArray(size) && typeof size[0] === 'number' && size[0] > 0) {
-        tile = [size[0], typeof size[1] === 'number' && size[1] > 0 ? size[1] : size[0] * ratio]
-      }
-      if (!(tile[0] >= 0.01 && tile[0] <= 100 && tile[1] >= 0.01 && tile[1] <= 100)) {
-        throw new Error('size: one tile is 0.01 to 100 metres wide and high')
-      }
-      const material: PhotoMaterial = { image, size: tile }
-      const shine = typeof roughness === 'number' ? roughness : old?.roughness
-      if (typeof shine === 'number') material.roughness = Math.min(1, Math.max(0, shine))
+      const material = drawn({ svg, size, roughness }, onPatternBench(store.house))
+      const { image, size: tile } = material
+      const text = svgOf(image)
       store.commit(withPattern(store.house, material), typeof label === 'string' && label ? label : 'draw')
       if (typeof name === 'string' && name.trim()) onName?.(name.trim())
       options.onIdeas?.(ideasIn(next))
 
       const lines = [
         `Done. One tile is ${cm(tile[0])} × ${cm(tile[1])} cm. Colors: ${colorLines(text)}.`,
-        ...(svgColors(text).some((g) => !g.names.length)
-          ? ['Give every color a name with data-name on its group, so the person can change it themselves.']
-          : []),
+        ...unnamed(text),
       ]
       // It is drawn already: a picture that fails is no reason to do it again.
       const picture = await (async () => view.capture())().catch(() => undefined)

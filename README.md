@@ -327,21 +327,22 @@ With `furniture` (the person's own pieces) agents write pieces with options and 
 the same time, each its own. `pictures` lets them look at what they made:
 
 ```ts
-import { Furniture, HouseStore } from 'formhouse'
+import { Furniture, HouseStore, MyPatterns } from 'formhouse'
 import { createTools } from 'formhouse/agent'
 import { exampleHouse } from 'formhouse/example'
 import { PiecePictures } from 'formhouse/view'
 
 const store = new HouseStore({ original: exampleHouse() })
-const furniture = new Furniture({
+const storage = {
   getItem: (key) => localStorage.getItem(key),
   setItem: (key, value) => localStorage.setItem(key, value),
   removeItem: (key) => localStorage.removeItem(key),
   keys: () => Object.keys(localStorage),
-})
+}
+const [furniture, patterns] = [new Furniture(storage), new MyPatterns(storage)]
 const sheets = new PiecePictures()
-const tools = createTools(store, undefined, { furniture, pictures: (shots) => sheets.sheet(shots) })
-// write_furniture, read_furniture, render_furniture; in a program: add('my-shelf', { options: { Width: 1.2 } })
+const tools = createTools(store, undefined, { furniture, patterns, pictures: (shots) => sheets.sheet(shots) })
+// write_pattern, read_pattern; write_furniture, read_furniture, render_furniture; in a program: add('my-shelf', { options: { Width: 1.2 } })
 ```
 
 A view that is handed no `files` takes a name as an address the browser loads.

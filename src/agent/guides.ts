@@ -7,7 +7,7 @@ import { ENGLISH_EXAMPLES, type Examples } from './examples.js'
 import { filmGuide } from './films.js'
 import { JOINTS_GUIDE } from './joints.js'
 import { movesGuide } from './moves.js'
-import { CUTS_GUIDE, PARTS_GUIDE } from './parts.js'
+import { CUTS_GUIDE, PARTS_GUIDE, SHAPES_GUIDE } from './parts.js'
 import type { PromptOptions } from './prompt.js'
 import { n } from './text.js'
 import { UNDERLAY_GUIDE } from './underlays.js'
@@ -72,6 +72,11 @@ const topics = (examples: Examples): Topic[] => [
     simple:
       'Stripes: pattern("stripes", {svg: one tile with a viewBox, size: [width, height] in metres}), then "stripes" is a surface.',
     body: PATTERNS,
+  },
+  {
+    name: 'shapes',
+    description: 'For custom parts that are not plain: mouldings, animals, cloth, shells, spirals, big wheels, gears.',
+    body: SHAPES_GUIDE,
   },
   {
     name: 'cuts',

@@ -4,7 +4,7 @@ import type { House } from '../house/schema.js'
 import { ENGLISH_EXAMPLES, type Examples } from './examples.js'
 import { catalogText, guideLines, listed, pieceGuide, PLACING, PROPS, surfaceGuide, TILE } from './guides.js'
 import { JOINTS_GUIDE } from './joints.js'
-import { CUTS_GUIDE, PARTS_GUIDE } from './parts.js'
+import { CUTS_GUIDE, PARTS_GUIDE, SHAPES_GUIDE } from './parts.js'
 import { planText } from './plan.js'
 
 export interface PromptOptions {
@@ -105,7 +105,7 @@ You get it back alone, from the front and from behind: correct proportions and g
 
 # Surfaces
 ${surfaceGuide(materials)}
-When no material is it, draw a pattern (below).${files ? ` A file as a picture: pattern(name, {image: "../brand/logo.svg", size: [1.2, 0.4]}), its name as it would be written in the house file; SVG, JPEG, PNG, WebP. What is wrong with it comes back.` : ''}${patterns ? ` The person's own patterns (${patterns}) are listed by house.text("furniture"): pattern(id, {own: true}) brings one in and gives its name here.` : ''}
+When no material is it, draw a pattern (below).${files ? ` A file as a picture: pattern(name, {image: "../brand/logo.svg", size: [1.2, 0.4]}), its name as it would be written in the house file; SVG, JPEG, PNG, WebP. What is wrong with it comes back.` : ''}${patterns ? ` The person's own patterns (${patterns}) are listed by house.text("furniture"): pattern(id, {own: true}) brings one in and gives its name here. One to keep for later: write_pattern.` : ''}
 
 ${GUIDES}${guideLines(examples)}
 ${documents ? PAPERS : ''}
@@ -131,6 +131,9 @@ part("${stool.rung}", {shape: "tube", path: [[b - 0.045, -0.12, h * 0.45], [b - 
 if (param("${stool.cushion}", true)) part("${stool.cushion}", {shape: "cushion", size: [2 * b - 0.04, 0.27, 0.05], at: [0, 0, h - 0.005], surface: param("${stool.fabric}", "checked", {options: ["checked", "floral", "velvet"]})})`
 const partRules = (materials: string[]) => `# Parts
 ${PARTS_GUIDE}
+
+# Unusual shapes
+${SHAPES_GUIDE}
 
 # Cut out, set back, open
 ${CUTS_GUIDE}
@@ -196,6 +199,21 @@ ${partRules(materials)}
 ${options.patterns ? `A drawn pattern (a fabric, a picture in a frame, a tiled top) is drawn at the pattern bench of the workshop (${options.patterns}): the person can switch there, or ask for it. ` : ''}The patterns this piece has are said with each message; their names work as surfaces.`
 }
 
+const tileRules = ({ blossoms }: Examples) => `- \`size\`: ${TILE.size}
+- ${TILE.svg}
+- Every color as fill or stroke on a group with a name in the person's language: <g data-name="${blossoms}" fill="#d9773a">…</g>. One color, one group: the person changes a color by its name.
+- ${TILE.seams}
+- ${TILE.holes}
+- ${TILE.calm}`
+
+/** The rules for `write_pattern`, for whoever has not been told anything else. */
+export const patternGuide = (examples = ENGLISH_EXAMPLES): string => `# write_pattern: one pattern as an SVG tile
+The SVG is ONE tile, it repeats in both directions.
+${tileRules(examples)}
+- \`name\`: ${examples.patterns.map((one) => `"${one}"`).join(', ')}.
+- \`roughness\`: ${TILE.roughness}
+Look at the picture you get back and draw again with the whole new SVG when something is off, once or twice. For only another size or roughness leave the svg out.`
+
 /** What the agent at the pattern bench is told: it draws one pattern as an SVG tile. */
 export function patternPrompt(name: string, { ask, examples = ENGLISH_EXAMPLES }: PromptOptions = {}): string {
   return `You draw patterns in someone's workshop: one pattern${name ? `, "${name}"` : ''}, for the 3D model of their house. A wallpaper, tiles, a fabric for curtains or cushions, a rug, a picture for a frame, a sign. They see it next to this chat, repeated three times three, and change its colors themselves. They are not technical.
@@ -210,12 +228,7 @@ export function patternPrompt(name: string, { ask, examples = ENGLISH_EXAMPLES }
 
 # The \`draw\` tool
 draw({svg, size: [width, height], name, roughness}): the whole SVG of ONE tile, every time; it repeats in both directions.
-- \`size\`: ${TILE.size}
-- ${TILE.svg}
-- Every color as fill or stroke on a group with a name in the person's language: <g data-name="${examples.blossoms}" fill="#d9773a">…</g>. One color, one group: the person changes a color by its name.
-- ${TILE.seams}
-- ${TILE.holes}
-- ${TILE.calm}
+${tileRules(examples)}
 - \`name\`: what it is called, with the first drawing (${examples.patterns.map((one) => `"${one}"`).join(', ')}).
 - \`roughness\`: ${TILE.roughness}
 Changing it: draw again with the whole new SVG; keep what they didn't ask to change.`

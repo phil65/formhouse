@@ -8,6 +8,7 @@ import type { House, P3, Side, View } from '../house/schema.js'
 import type { HouseStore } from '../house/store.js'
 import { freezeHouse, type ReadProp } from '../props/fill.js'
 import { cabinetTools, type PieceShot } from './cabinet.js'
+import { patternTools } from './pattern-book.js'
 import type { Examples } from './examples.js'
 import type { FilmTry } from './films.js'
 import type { Try } from './moves.js'
@@ -87,8 +88,8 @@ export interface ToolOptions {
   furniture?: Pick<Furniture, 'list' | 'find' | 'add'>
   /** Draws own pieces by themselves on one sheet (`PiecePictures` of `formhouse/view`): a data URL. */
   pictures?: (shots: PieceShot[]) => Promise<string>
-  /** The person's own patterns. */
-  patterns?: Pick<MyPatterns, 'list' | 'find'>
+  /** The person's own patterns; with `add` the agent can draw some and keep them there. */
+  patterns?: Pick<MyPatterns, 'list' | 'find'> & Partial<Pick<MyPatterns, 'add'>>
   /**
    * There are files a house can name, as for the prompt. Called after every change: reads those of the house, hands them
    * to the view, too, and resolves to them, so that the pictures have them and the agent hears what is missing. With
@@ -125,9 +126,12 @@ const object = (properties: Record<string, unknown>, description?: string, requi
   properties,
   ...(required && { required }),
 })
+const canKeep = (patterns: ToolOptions['patterns']): patterns is Pick<MyPatterns, 'list' | 'find' | 'add'> =>
+  patterns?.add !== undefined
+
 /** The agent's tools. Failed calls throw, which the chat reports to the agent as an error. */
 export function createTools(store: HouseStore, view: ViewControl = NO_VIEW, options: ToolOptions = {}): Tool[] {
-  const { furniture, props, active = () => true } = options
+  const { furniture, patterns, props, active = () => true } = options
   const tools: Tool[] = [
     runTool(store, view, options),
     {
@@ -177,6 +181,7 @@ export function createTools(store: HouseStore, view: ViewControl = NO_VIEW, opti
     })
   }
   if (furniture) tools.push(...cabinetTools({ ...options, furniture }))
+  if (canKeep(patterns)) tools.push(...patternTools({ ...options, patterns }))
   // The person may open another house while the agent is at work: its next step must not land there.
   return tools.map((tool) => ({
     ...tool,
