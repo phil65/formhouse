@@ -25,6 +25,7 @@ import { withOutside } from './outside/index.js'
 import { factsOf } from './plots.js'
 import type { Count, Made, Program, Work } from './program.js'
 import { Reasons, StyleError, type StyleProblem } from './reasons.js'
+import { refusalsIn } from './refusal.js'
 import { type Land, landOf } from './said.js'
 import type { Grown, GrownHouse, Plot, Scenery, Water, Waters } from './schema.js'
 import { SHIPPED } from './styles/index.js'
@@ -128,12 +129,13 @@ function atFront(plot: Plot, house: House): GrownHouse {
 }
 
 /** One that lies in its plot as the program has put it there. */
-function asItLies(plot: Plot, { house, plain }: Made): GrownHouse {
+function asItLies(plot: Plot, { house, plain, heard }: Made & Pick<Standing, 'heard'>): GrownHouse {
   const { id, rotation, height, half } = plot
   const walls = wallsOf(house)
   const own: P2 = [mm((walls[2] - walls[0]) / 2), mm((walls[3] - walls[1]) / 2)]
   const at = onPlan(plot, [walls[0] + own[0] - half[0], walls[1] + own[1] - half[1]]).map(mm) as P2
-  return { id, at, rotation, half: own, height, house, walls, ...(plain && { plain }), inPlot: true }
+  const marks = { ...(plain && { plain }), inPlot: true as const, ...(heard && { heard }) }
+  return { id, at, rotation, half: own, height, house, walls, ...marks }
 }
 
 /** The water of a layout as it is told: with what it is made of. */
@@ -198,6 +200,7 @@ export async function makerFrom(
     ground: program.ground,
     water: program.water,
     outside: program.outside,
+    hears: program.hears,
     program,
   }
 }
@@ -251,7 +254,9 @@ export async function growScenery(given: unknown, options: GrowOptions = {}): Pr
     const tasks = await tasksOf(scenery, layout, { main, other, textOf, looks, found })
     const work = { ...options, since, turns, count: memory.count, reasons }
     let all: Standing[] = []
-    for (const one of await madeBy(tasks, work)) {
+    const made = await madeBy(tasks, work)
+    found.push(...refusalsIn(scenery, made))
+    for (const one of made) {
       all.push(await withChanges(one, { found, reasons, textOf, turns }))
       await turns.next()
     }
@@ -389,8 +394,10 @@ export async function madeBy(tasks: Task[], work: Parameters<Program['houses']>[
     }
   }
   for (const [program, own] of programs) {
-    const houses = await program.houses(own, work)
-    for (const [i, task] of own.entries()) made.set(task, { ...task, ...houses[i]!, inPlot: true })
+    const asked = own.map(({ facts, seed, set, wishes }) => ({ facts, seed, set, wishes }))
+    const houses = await program.houses(asked, work)
+    const heard = program.hears.includes('wishes') && { heard: true as const }
+    for (const [i, task] of own.entries()) made.set(task, { ...task, ...houses[i]!, inPlot: true, ...heard })
   }
   return tasks.map((task) => made.get(task)!)
 }

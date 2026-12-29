@@ -17,6 +17,7 @@ import { ALONE, looksAt, seedAt } from './household.js'
 import { furnished } from './insides/grow.js'
 import { hasInside, withInside } from './insides/index.js'
 import { unmet } from './insides/wishes.js'
+import { refusalFault } from './refusal.js'
 import { Reasons, StyleError, type StyleProblem } from './reasons.js'
 import { type Plot, type StyledHouse, USUAL } from './schema.js'
 import type { StylePlot, StyleRoom } from './style.js'
@@ -91,7 +92,8 @@ export function checkStyledHouse(given: unknown, { styles = [] }: { styles?: rea
   const file = value as StyledHouse
   const terms = termsOf(file.from)
   const wrong = terms ? settingsFaults(file, terms.options) : []
-  return wrong.length ? problemsIn(file, wrong, 'error') : problemsIn(file, idleFaults(file), 'warning')
+  const isIdle = !terms?.hears?.includes('wishes')
+  return wrong.length ? problemsIn(file, wrong, 'error') : problemsIn(file, isIdle ? idleFaults(file) : [], 'warning')
 }
 
 /** What a house hears that stands by itself: a street before it, and nothing else near. */
@@ -107,6 +109,7 @@ function factsOf({ plot = {} }: StyledHouse, room: StyleRoom): StylePlot {
     free: { left: 20, right: 20, back: 20 },
     slope: { front: 0, right: 0, back: 0, left: 0 },
     central: 1,
+    alone: true,
   }
 }
 
@@ -150,7 +153,8 @@ export async function growHouse(given: unknown, options: GrowOptions = {}): Prom
     const unfit = settingsFaults(file, maker.options)
     if (unfit.length) return { problems: problemsIn(file, unfit, 'error'), style: [] }
 
-    const found: Fault[] = idleFaults(file)
+    const hears = maker.hears?.includes('wishes') ?? false
+    const found: Fault[] = hears ? [] : idleFaults(file)
     const reasons = new Reasons()
     const textOf = reader({}, options.read)
     const looks = await looksAt(file, textOf, '', found)
@@ -162,8 +166,21 @@ export async function growHouse(given: unknown, options: GrowOptions = {}): Prom
     const facts = factsOf(file, maker.room)
     const plot: Plot = { id: ALONE, at: [0, 0], rotation: 0, half: [facts.wide / 2, facts.deep / 2], height: 0 }
     // On a plot of a village these lines would be a change to it.
-    const task: Task = { plot, facts, seed, change: file, looks, maker, set }
+    const task: Task = {
+      plot,
+      facts,
+      seed,
+      change: file,
+      looks,
+      maker,
+      set,
+      ...(file.wishes && { wishes: file.wishes }),
+    }
     const [made] = await madeBy([task], { ...options, since, turns, count: memory.count, reasons })
+    if (made!.refused) {
+      isDone = true
+      return { problems: problemsIn(file, [refusalFault(file, made!.refused)], 'error'), style: [] }
+    }
     const changed = await withChanges(named(made!), { found, reasons, textOf, turns })
     const pieces = await withPieces([changed], found, reasons, {
       timeout: Math.max(0, since + timeout - performance.now()),
@@ -218,7 +235,7 @@ function named<T extends { house: House }>(one: T): T {
 }
 
 async function inside(
-  { house: outer, seed, looks }: Standing,
+  { house: outer, seed, looks, heard: isHeard }: Standing,
   { wishes = {}, changes = {} }: StyledHouse,
   {
     found,
@@ -229,8 +246,8 @@ async function inside(
   }: { found: Fault[]; reasons: Reasons; textOf: (name: string) => Promise<Text>; turns: Turns; options: GrowOptions },
 ): Promise<House> {
   const whole = await turns.run(withInside(outer, seed, wishes))
-  for (const { key, message } of unmet(whole, wishes, hasInside(outer), 'a larger plot, '))
-    found.push({ message: `wishes: ${message}`, item: wishes, key })
+  const left = isHeard ? [] : unmet(whole, wishes, hasInside(outer), 'a larger plot, ')
+  for (const { key, message } of left) found.push({ message: `wishes: ${message}`, item: wishes, key })
   const household = { id: ALONE, seed, looks: looks.filter((one) => typeof one !== 'string'), changes, found, reasons }
   return furnished(whole, outer, household, { textOf, timeout, signal })
 }

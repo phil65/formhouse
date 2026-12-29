@@ -45,4 +45,4 @@ export type {
   Way,
   Wishes,
 } from './schema.js'
-export type { Edge, StylePlot, StyleRoom } from './style.js'
+export type { Edge, Heard, Refusal, StylePlot, StyleRoom } from './style.js'

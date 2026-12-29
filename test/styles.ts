@@ -36,7 +36,7 @@ export async function styleFiles(folder: string): Promise<Record<string, string>
       room,
       options = {},
       ...proposed
-    } = await generator.constants(['room', 'options', 'ground', 'water', 'outside'])
+    } = await generator.constants(['room', 'options', 'ground', 'water', 'outside', 'hears'])
     const own = Object.entries(proposed).filter(([, value]) => value !== undefined)
     const { wide, deep } = room as { wide: number[]; deep: number }
     rows.push(`  ${name}: {
@@ -47,7 +47,7 @@ export async function styleFiles(folder: string): Promise<Record<string, string>
   }
   files['index.ts'] = `${HEAD}import type { Options } from '../../sandbox/options.js'
 import type { GroundKind } from '../kinds.js'
-import type { StyleRoom } from '../style.js'
+import type { Heard, StyleRoom } from '../style.js'
 import type { OutsideSaid } from '../outside/words.js'
 import type { WaterSaid } from '../water/words.js'
 
@@ -57,6 +57,7 @@ interface Shipped {
   ground?: GroundKind
   water?: WaterSaid
   outside?: OutsideSaid
+  hears?: readonly Heard[]
   text: () => Promise<{ default: string }>
 }
 

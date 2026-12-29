@@ -60,7 +60,7 @@ export async function growInsides(
     const wishes = lastOf(told, 'wishes') ?? {}
     const { changes = {} } = told.find(({ id }) => id === one.id)?.change ?? {}
     const house = await turns.run(withInside(one.house, seed, wishes))
-    for (const { key, message } of unmet(house, wishes, hasInside(one.house)))
+    for (const { key, message } of one.heard ? [] : unmet(house, wishes, hasInside(one.house)))
       found.push({ message: `changes "${one.id}", wishes: ${message}`, item: wishes, key })
     const all = { id: one.id, seed, looks, changes, found, reasons }
     houses.push({ ...one, house: await furnished(house, one.house, all, { textOf, timeout, signal }) })

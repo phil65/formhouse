@@ -28,7 +28,7 @@ import { namesOf } from './city/names.js'
 import { isBlockId, OF_MANY, toldOf } from './districts.js'
 import { type Layout, layoutOf, type RoomOf } from './layout.js'
 import { type PlotChange, type Scenery, USUAL } from './schema.js'
-import { ROOM, type Room } from './style.js'
+import { type Heard, ROOM, type Room } from './style.js'
 import { SHIPPED } from './styles/index.js'
 import type { GroundKind } from './kinds.js'
 import { landOf } from './said.js'
@@ -359,6 +359,8 @@ export type Terms = {
   ground?: GroundKind
   water?: WaterSaid
   outside?: OutsideSaid
+  /** What it hears besides its plot, the dice and its options. */
+  hears?: readonly Heard[]
 }
 
 /** Of a style that is always there. */

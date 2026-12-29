@@ -26,6 +26,20 @@ export interface StylePlot {
   slope: { front: number; right: number; back: number; left: number }
   /** How near it is to the middle of the place: 1 at the square, 0 at the edge. */
   central: number
+  /** It is no place in a village: somebody wants this one home by itself. */
+  alone?: true
+}
+
+/** What a style may hear besides what every one does, with `export const hears = ['wishes']`. */
+export const HEARD = ['wishes'] as const
+export type Heard = (typeof HEARD)[number]
+
+/** In the place of a house: what somebody wants can't be, and that is no fault of the style. */
+export interface Refusal {
+  /** What doesn't fit, and what would: `a bungalow has one storey: leave out storeys`. */
+  refuse: string
+  /** The field it is about, `options.storeys`, `wishes.bedrooms` or `plot.wide`. */
+  at: string
 }
 
 /** How large the plots of a style are, in metres. Around the square all are as wide as the narrowest, or some 10.6. */

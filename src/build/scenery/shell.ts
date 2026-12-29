@@ -241,12 +241,18 @@ export function* shellSteps(house: House, lib: Materials): Steps<THREE.Group> {
     walls(b, house, house.roofs[0]!, lib)
     for (const snow of covering(b, house.roofs[0]!, lib, house.scene.season === 'winter')) group.add(snow)
   } else {
-    addAll(group, yield* withoutLawn(house, lib))
+    addAll(group, yield* withoutLawn(unpartitioned(house), lib))
   }
   const meshes = b.meshes()
   if (meshes.length) group.add(...meshes)
   return group
 }
+
+/** Nobody sees from the street how a house is divided. */
+const unpartitioned = (house: House): House => ({
+  ...house,
+  floors: house.floors.map((floor) => ({ ...floor, walls: floor.walls.filter(({ exterior }) => exterior) })),
+})
 
 /** The structure of a house; the place has its own ground. */
 function* withoutLawn(house: House, lib: Materials): Steps<THREE.Object3D[]> {
