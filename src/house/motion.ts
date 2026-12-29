@@ -2,7 +2,8 @@
  * Things on their way through the house: stations with how something is held there, the poses between them and what
  * is in the way. The house itself isn't changed by it. Every thing has a track on one time axis.
  */
-import { type Box, CATALOG, objectSize, partBoxes, partsSize, restHeight } from './catalog.js'
+import { type Box, CATALOG, extentOfParts, objectSize, restHeight } from './catalog.js'
+import type { Column } from './filled.js'
 import { restsOn } from './place.js'
 import {
   floorElevation,
@@ -16,7 +17,7 @@ import {
 } from './plan.js'
 import { roofAt } from './roof.js'
 import { isStairs, stairsGround, stepsOf } from './stairs.js'
-import type { House, HouseObject, P2, P3, Part, Side, Wall } from './schema.js'
+import type { House, HouseObject, P2, P3, Side, Wall } from './schema.js'
 
 /** How something is held: the middle of what it covers on the floor, and how it is turned. */
 export interface Pose {
@@ -89,9 +90,9 @@ const PACE = 0.8
 const TURNING = 70
 const RAISING = 45
 /** Between two looks at it, in metres. */
-const STEP = 0.03
+export const STEP = 0.03
 /** Less than that is give, or a mistake of the measuring tape. */
-const TOUCH = { wall: 0.01, thing: 0.02 }
+export const TOUCH = { wall: 0.01, thing: 0.02 }
 /** Between two level cuts through a ceiling. */
 const SLICE = 0.04
 /** Less room than this is worth a mention. */
@@ -108,24 +109,16 @@ const cross = (a: P3, b: P3): P3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[
 
 const box = (x: P2, y: P2, z: P2): Box => ({ min: [x[0], y[0], z[0]], max: [x[1], y[1], z[1]] })
 
-interface PartShape {
-  natural: P3
-  boxes: Box[]
-  /** Without those that lie in another one: nothing gets deeper into them. */
-  outer: Box[]
-}
-/** By the list of parts, as in `objectSize`: working it out takes longest in a house full of own pieces. */
-const partShapes = new WeakMap<Part[], PartShape>()
-function partShape(parts: Part[]): PartShape {
-  const known = partShapes.get(parts)
+/** Without those that lie in another one: nothing gets deeper into them. By the list of boxes, for it takes long. */
+const outers = new WeakMap<Box[], Box[]>()
+function outerOf(boxes: Box[]): Box[] {
+  const known = outers.get(boxes)
   if (known) return known
-  const boxes = parts.flatMap(partBoxes)
   const inside = (a: Box, b: Box) => a.min.every((v, i) => v >= b.min[i]!) && a.max.every((v, i) => v <= b.max[i]!)
   // Of two that are the same the first one stays.
   const outer = boxes.filter((a, i) => !boxes.some((b, k) => k !== i && inside(a, b) && (k < i || !inside(b, a))))
-  const shape = { natural: partsSize(parts), boxes, outer }
-  partShapes.set(parts, shape)
-  return shape
+  outers.set(boxes, outer)
+  return outer
 }
 
 /** What a thing fills, in its own frame (x to the right, y to the back, z up; the middle of its base is 0). */
@@ -136,10 +129,10 @@ export function shapeOf(object: HouseObject, only?: 'outer'): Box[] {
   switch (object.type) {
     case 'custom': {
       if (!object.parts?.length) break
-      const { natural, boxes, outer } = partShape(object.parts)
+      const { size: natural, boxes } = extentOfParts(object.parts)
       const by = [w / natural[0], d / natural[1], h / natural[2]] as const
       const stretch = (p: P3): P3 => [p[0] * by[0], p[1] * by[1], p[2] * by[2]]
-      return (only ? outer : boxes).map(({ min, max }) => ({ min: stretch(min), max: stretch(max) }))
+      return (only ? outerOf(boxes) : boxes).map(({ min, max }) => ({ min: stretch(min), max: stretch(max) }))
     }
     // Upright they are an L, which gets around a door frame where a box would not.
     case 'sofa':
@@ -252,7 +245,19 @@ export function blocks(shape: Box[], { axes, origin }: Placed): Block[] {
   })
 }
 
-type Ball = Pick<Block, 'middle' | 'radius'>
+export type Ball = Pick<Block, 'middle' | 'radius'>
+/** Those of the boxes of a thing that come near to a ball. */
+function within(shape: Box[], { axes, origin }: Placed, { middle, radius }: Ball): Box[] {
+  const off: P3 = [middle[0] - origin[0], middle[1] - origin[1], middle[2] - origin[2]]
+  const at = [dot(axes[0], off), dot(axes[1], off), dot(axes[2], off)]
+  const reach = radius + TIGHT
+  return shape.filter(({ min, max }) => {
+    let far = 0
+    for (let i = 0; i < 3; i++) far += Math.max(0, min[i]! - at[i]!, at[i]! - max[i]!) ** 2
+    return far < reach * reach
+  })
+}
+
 /** Whether two things are too far apart to matter, by the balls around them. */
 function distant(a: Ball, b: Ball): boolean {
   const [x, y, z] = [b.middle[0] - a.middle[0], b.middle[1] - a.middle[1], b.middle[2] - a.middle[2]]
@@ -320,6 +325,24 @@ function depthInStep(a: Block, points: P3[], step: Slab): number {
   for (const one of a.axes)
     for (const other of [...step.lines, [0, 0, 1] as P3]) if (parted(cross(one, other))) return 0
   return least
+}
+
+/** How deep a box is in what a piece really fills, where boxes around its parts have air in them. `foot`: where it stands. */
+export function depthInColumns(block: Block, columns: Column[], foot: number): number {
+  const { middle, radius } = block
+  const points = corners(block)
+  let deep = 0
+  for (const {
+    outline,
+    low,
+    high,
+    box: [w, s, e, n],
+  } of columns) {
+    if (foot + low > middle[2] + radius || foot + high < middle[2] - radius) continue
+    if (w > middle[0] + radius || e < middle[0] - radius || s > middle[1] + radius || n < middle[1] - radius) continue
+    deep = Math.max(deep, depthInStep(block, points, slab(outline, foot + low, foot + high)))
+  }
+  return deep
 }
 
 function reachOf(points: P3[], axis: P3): P2 {
@@ -482,7 +505,7 @@ interface Between {
   edges: P2[]
 }
 
-type Hit = Pick<Finding, 'kind' | 'id' | 'amount' | 'tight' | 'fit'>
+export type Hit = Pick<Finding, 'kind' | 'id' | 'amount' | 'tight' | 'fit'>
 
 /** Things on the one that is moved: they are taken off first. */
 export const loadOf = (house: House, id: string): string[] =>
@@ -685,20 +708,51 @@ function betweenHit(house: House, lists: P3[][], { under, low, high, wells, edge
   return { kind: 'ceiling', id: roomAt(level, at)?.id ?? under, amount, tight: false }
 }
 
-/** Everything that can be in the way of the things of a motion, as it is while one of them moves. */
-function surroundings(house: House, motion: Motion, index: number) {
+/** What is around something that moves, where that isn't simply the house as it is. */
+export interface Around {
+  /** Windows that stand open; doors always do. */
+  open?: string[]
+  /** What isn't there. */
+  away?: ReadonlySet<string>
+  /** Where things are that don't stand where the house has them. */
+  elsewhere?: ReadonlyMap<string, Pose>
+  /** Only what comes near to this ball. */
+  near?: Ball
+}
+
+/** The same while one of the things of a motion moves: before its own track each is at its first station, after it at the last. */
+function whileMoving(house: House, motion: Motion, index: number): Around {
+  const elsewhere = new Map<string, Pose>()
+  for (const [i, { id, stations }] of motion.tracks.entries()) {
+    if (i < index) elsewhere.set(id, stations.at(-1)!)
+    else if (i > index && !elsewhere.has(id)) elsewhere.set(id, stations[0]!)
+  }
+  const { id, open } = motion.tracks[index]!
+  return { open, elsewhere, away: awayIn(house, motion).add(id) }
+}
+
+export type Surroundings = ReturnType<typeof surroundings>
+
+/** Everything that can be in the way of something that moves through the house. */
+export function surroundings(house: House, { open, away, elsewhere, near }: Around) {
   const { floors } = house
   const elevations = floors.map((floor) => floorElevation(house, floor.id))
-  const open = motion.tracks[index]!.open
+  /** By heights, and by a distance on the plan. */
+  const isNear = (low: number, high: number) =>
+    !near || (near.middle[2] - near.radius < high && near.middle[2] + near.radius > low)
+  const beside = ([x, y]: P2, reach: number) =>
+    !near || Math.hypot(x - near.middle[0], y - near.middle[1]) < near.radius + reach
   const barriers = floors.flatMap((level, i) => {
     const [low, high] = [elevations[i]!, elevations[i + 1] ?? elevations[i]! + level.height]
-    return level.walls.map((wall): Barrier => ({
-      wall,
-      along: wallDirection(wall),
-      length: wallLength(wall),
-      low,
-      high,
-      holes: wall.openings
+    if (!isNear(low, high)) return []
+    return level.walls.flatMap((wall): Barrier[] => {
+      const [along, length] = [wallDirection(wall), wallLength(wall)]
+      if (near) {
+        const [x, y] = [near.middle[0] - wall.from[0], near.middle[1] - wall.from[1]]
+        const s = Math.min(length, Math.max(0, x * along[0] + y * along[1]))
+        if (!beside([wall.from[0] + along[0] * s, wall.from[1] + along[1] * s], wall.thickness)) return []
+      }
+      const holes = wall.openings
         .filter((o) => (DOORS.includes(o.type) && o.sill < 0.3) || open?.includes(o.id))
         .map((o) => ({
           id: o.id,
@@ -707,20 +761,16 @@ function surroundings(house: House, motion: Motion, index: number) {
           // A sill one steps over.
           low: o.sill < 0.05 ? -Infinity : low + o.sill,
           high: low + o.sill + o.height,
-        })),
-    }))
+        }))
+      return [{ wall, along, length, low, high, holes }]
+    })
   })
-  // Where a thing is while this track runs: before its own track at its first station, after it at the last.
-  const elsewhere = new Map<string, Pose>()
-  for (const [i, { id, stations }] of motion.tracks.entries()) {
-    if (i < index) elsewhere.set(id, stations.at(-1)!)
-    else if (i > index && !elsewhere.has(id)) elsewhere.set(id, stations[0]!)
-  }
-  const away = awayIn(house, motion).add(motion.tracks[index]!.id)
   const steps: { id: string; middle: P2; radius: number; step: Slab }[] = []
   const obstacles = house.objects.flatMap((object): Obstacle[] => {
-    if (away.has(object.id) || CATALOG[object.type]?.flat) return []
+    if (away?.has(object.id) || CATALOG[object.type]?.flat) return []
     const size = objectSize(object)
+    const { at } = elsewhere?.get(object.id) ?? { at: object.position }
+    if (!beside(at, Math.hypot(...size))) return []
     if (isStairs(object.type)) {
       const foot = restingPose(house, object).z
       for (const { outline, top } of stepsOf(object)) {
@@ -738,19 +788,24 @@ function surroundings(house: House, motion: Motion, index: number) {
     }
     // Sockets and pictures: nobody carries a sofa so near to the wall that they matter.
     if (size[1] < 0.06 && CATALOG[object.type]?.stands === 'hung') return []
-    const pose = elsewhere.get(object.id) ?? restingPose(house, object)
-    const held = placed(size, pose)
+    const pose = elsewhere?.get(object.id) ?? restingPose(house, object)
     const radius = Math.hypot(...size) / 2
+    if (!isNear(pose.z, pose.z + 2 * radius)) return []
+    const held = placed(size, pose)
+    const shape = near ? within(shapeOf(object), held, near) : shapeOf(object, 'outer')
+    if (!shape.length) return []
     return [
       {
         id: object.id,
-        parts: blocks(shapeOf(object, 'outer'), held),
+        parts: blocks(shape, held),
         middle: add(held.origin, scaled(held.axes[2], size[2] / 2)),
         radius,
       },
     ]
   })
-  const layers = floors.slice(0, -1).map((level, i): Between => {
+  const layers = floors.slice(0, -1).flatMap((level, i): Between[] => {
+    const [low, high] = [elevations[i]! + level.height, elevations[i + 1]!]
+    if (!isNear(low, high)) return []
     const wells = house.objects
       .filter((o) => isStairs(o.type) && o.floor === level.id)
       .map((o) => ({ stairs: o.id, parts: stairsGround(o) }))
@@ -764,7 +819,7 @@ function surroundings(house: House, motion: Motion, index: number) {
           solid([x + Math.cos(angle) * 0.02, y + Math.sin(angle) * 0.02]),
         ),
       )
-    return { under: level.id, low: elevations[i]! + level.height, high: elevations[i + 1]!, wells, edges }
+    return [{ under: level.id, low, high, wells, edges }]
   })
   /** How high it is at a point where no other floor is above, for something between two heights. */
   const ceilings = ([x, y]: P2, bottom: number, top: number) =>
@@ -790,7 +845,8 @@ function surroundings(house: House, motion: Motion, index: number) {
 /** How thick a step is with what carries it. */
 const THICK = 0.22
 
-function hitsAt(parts: Block[], around: ReturnType<typeof surroundings>): Hit[] {
+/** What some boxes are in, or very near to. */
+export function hitsAt(parts: Block[], around: Surroundings): Hit[] {
   const { house, barriers, obstacles, steps, layers, ceilings, lowest } = around
   const out: Hit[] = []
   const lists = parts.map(corners)
@@ -859,7 +915,7 @@ export function checkMotion(house: House, motion: Motion): Finding[] {
   return motion.tracks.flatMap((track, index) => {
     const object = house.objects.find((o) => o.id === track.id)
     if (!object) return []
-    const around = surroundings(house, motion, index)
+    const around = surroundings(house, whileMoving(house, motion, index))
     const shape = shapeOf(object)
     const size = objectSize(object)
     const reach = Math.hypot(...size) / 2

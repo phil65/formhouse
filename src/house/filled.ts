@@ -2,7 +2,7 @@
  * What a thing really fills where it stands, for the question whether two of them are in each other's way. A piece made of
  * parts is mostly air: curtains around a window, an arc lamp over a table, the railing of a terrace.
  */
-import { objectSize, partSize, partsSize, turnedPart } from './catalog.js'
+import { extentOfParts, objectSize, partSize, turnedPart } from './catalog.js'
 import { curved, distinct } from './curve.js'
 import type { HouseObject, P2, P3, Part, Rect } from './schema.js'
 import { isStairs, stepsOf } from './stairs.js'
@@ -57,7 +57,7 @@ const known = new WeakMap<Part[], { size: P3; columns: Column[] }>()
 function ownColumns(parts: Part[]) {
   const before = known.get(parts)
   if (before) return before
-  const own = { size: partsSize(parts), columns: parts.flatMap(columnsOfPart) }
+  const own = { size: extentOfParts(parts).size, columns: parts.flatMap(columnsOfPart) }
   known.set(parts, own)
   return own
 }
@@ -97,19 +97,9 @@ function piecesOf(part: Part): P3[][] {
     case 'outline': {
       const deep = Array.isArray(thick) ? thick[0] : thick
       const outline = (part.smooth ? curved(part.outline ?? [], true, 240) : (part.outline ?? [])) as P2[]
-      return [
-        outline.flatMap(([a, b]): P3[] =>
-          part.flat
-            ? [
-                [a, b, 0],
-                [a, b, deep],
-              ]
-            : [
-                [a, -deep / 2, b],
-                [a, deep / 2, b],
-              ],
-        ),
-      ]
+      if (part.flat) return [outline.flatMap(([a, b]): P3[] => [[a, b, 0], [a, b, deep]])] // prettier-ignore
+      // Upright it may be an arch or a gable: under it there is room.
+      return strips(outline).map((strip) => strip.flatMap(([a, b]): P3[] => [[a, -deep / 2, b], [a, deep / 2, b]])) // prettier-ignore
     }
     case 'body': {
       const rings = (part.sections ?? []).map(([z = 0, w = 0, d = 0, x = 0, y = 0]) => ring(w, d, z, [x, y]))
@@ -118,6 +108,27 @@ function piecesOf(part: Part): P3[][] {
     default:
       return slices(part)
   }
+}
+
+/** An outline cut from left to right into pieces of about the same width. */
+function strips(outline: P2[]): P2[][] {
+  const along = outline.map(([a]) => a)
+  const [left, right] = [Math.min(...along), Math.max(...along)]
+  const count = Math.min(14, Math.ceil((right - left) / PIECE))
+  // Four corners and less have no room under them.
+  if (outline.length < 5 || count < 2) return [outline]
+  const cut = (points: P2[], at: number, side: 1 | -1): P2[] =>
+    points.flatMap((p, i) => {
+      const q = points[(i + 1) % points.length]!
+      const [from, to] = [(p[0] - at) * side, (q[0] - at) * side]
+      const own: P2[] = from >= 0 ? [p] : []
+      if (from * to >= 0) return own
+      return [...own, [at, p[1] + ((q[1] - p[1]) * from) / (from - to)]]
+    })
+  const width = (right - left) / count
+  return Array.from({ length: count }, (_, i) =>
+    cut(cut(outline, left + i * width, 1), left + (i + 1) * width, -1),
+  ).filter((strip) => strip.length > 2)
 }
 
 /** A part with a size, cut where it is round upwards or leans: there each piece fills something else. */

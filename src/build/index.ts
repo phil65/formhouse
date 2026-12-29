@@ -1,7 +1,7 @@
 /** Houses as three.js objects. Works without a page: textures are computed; only lettering needs a canvas. */
 export { buildSeeThrough, buildStructure } from './structure.js'
 export { buildObject } from './objects.js'
-export { type DoorLeaf, leafOf } from './openings.js'
+export { type DoorLeaf, type HouseLeaf, leafOf } from './openings.js'
 export { boundsOf, placeObject, roomBox } from './placing.js'
 export { type CameraPose, fitting, FOV, hasUnderlays, poseOf, resolve } from './poses.js'
 export { buildUnderlays, showUnderlays } from './underlays.js'

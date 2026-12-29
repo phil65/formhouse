@@ -264,11 +264,25 @@ export const CATALOG: Record<string, CatalogEntry> = {
   custom: { size: [1, 1, 1], stands: 'free', surface: '#cccccc', about: 'built from `parts`' },
 }
 
+interface Extent {
+  size: [number, number, number]
+  boxes: Box[]
+}
+const extents = new WeakMap<Part[], Extent>()
+
 /**
- * What `partsSize` found, by the list of parts: a house never changes one in place, it gets another list. While
- * something is dragged, the sizes of everything in the house are asked for at every move.
+ * The size of the parts of a house and the boxes they fill, remembered by the list of parts: a house never changes one in
+ * place, it gets another list. While something is dragged, everything in the house is asked for at every move.
  */
-const sizes = new WeakMap<Part[], [number, number, number]>()
+export function extentOfParts(parts: Part[]): Extent {
+  let extent = extents.get(parts)
+  if (!extent) {
+    const boxes = parts.flatMap(partBoxes)
+    extent = { size: sizeOfBoxes(boxes), boxes }
+    extents.set(parts, extent)
+  }
+  return extent
+}
 
 /** Of a prop whose program hasn't run, or gave nothing: a box each way. */
 const UNKNOWN: [number, number, number] = [0.5, 0.5, 0.5]
@@ -276,13 +290,7 @@ const UNKNOWN: [number, number, number] = [0.5, 0.5, 0.5]
 /** Width, depth, height of an object, with the catalog's default. */
 export function objectSize(object: Pick<HouseObject, 'type' | 'size' | 'parts' | 'from'>): [number, number, number] {
   if (object.size) return object.size
-  if (object.type === 'custom' && object.parts?.length) {
-    const known = sizes.get(object.parts)
-    if (known) return known
-    const size = partsSize(object.parts)
-    sizes.set(object.parts, size)
-    return size
-  }
+  if (object.type === 'custom' && object.parts?.length) return extentOfParts(object.parts).size
   if (object.from !== undefined) return UNKNOWN
   return CATALOG[object.type]?.size ?? [1, 1, 1]
 }
@@ -334,9 +342,11 @@ export function restSpot(
 }
 
 /** What the parts of a custom object fill, with its origin in the middle. */
-export function partsSize(parts: Part[]): [number, number, number] {
+export const partsSize = (parts: Part[]): [number, number, number] => sizeOfBoxes(parts.flatMap(partBoxes))
+
+function sizeOfBoxes(boxes: Box[]): [number, number, number] {
   const size: [number, number, number] = [0.01, 0.01, 0.01]
-  for (const { min, max } of parts.flatMap(partBoxes)) {
+  for (const { min, max } of boxes) {
     size[0] = Math.max(size[0], -2 * min[0], 2 * max[0])
     size[1] = Math.max(size[1], -2 * min[1], 2 * max[1])
     size[2] = Math.max(size[2], max[2])

@@ -1,14 +1,13 @@
 /** What all builders of one view share, and the questions they ask about heights and rooms. */
 import type * as THREE from 'three'
 import { isUpstairs } from '../house/building.js'
+import { PROBE, roomBeside } from '../house/doors.js'
 import { buried, floorElevation, roomAt, wallDirection, wallLength, wallPoint } from '../house/plan.js'
 import { planeHeight, ROOF_THICKNESS, roofHeight, roofPlanes, roofRidge } from '../house/roof.js'
-import type { Floor, House, P2, Rect, Roof, Room, View, Wall } from '../house/schema.js'
+import type { Floor, House, P2, Rect, Roof, View, Wall } from '../house/schema.js'
 import { CUT_HEIGHT, SLAB } from '../house/schema.js'
 import type { Materials } from './types.js'
 
-/** How far off a wall's face the room in front of it is looked up. */
-export const PROBE = 0.02
 export const CAP = '#3c3a3d'
 export const CEILING = '#f7f4ec'
 export const TRIM = '#f5f2ea'
@@ -167,8 +166,8 @@ export interface Top {
 export function wallTop(context: FloorContext, wall: Wall, distance: number): Top {
   const { house, elevation, ceiling, next, cut = Infinity, above } = context
   const h = wall.thickness / 2
-  const [left, right] = [h + PROBE, -h - PROBE].map(
-    (t) => above !== undefined && indoors(above, wallPoint(wall, distance, t)) !== undefined,
+  const [left, right] = [1, -1].map(
+    (side) => above !== undefined && roomBeside(above, wall, distance, side) !== undefined,
   )
   if (left && right) return { limit: Math.min(ceiling, cut), roofs: [], covered: true }
   const covered = Boolean(left || right)
@@ -205,24 +204,6 @@ export function planesAt(top: Top, p: P2): ((q: P2) => number)[] {
   if (!first) return []
   const best = others.reduce((a, b) => (roofHeight(b, ...p) > roofHeight(a, ...p) ? b : a), first)
   return roofPlanes(best).map((plane) => (q: P2) => planeHeight(plane, ...q))
-}
-
-/** The room with walls at a point; a balcony is outdoors. */
-const indoors = (floor: Floor, p: P2): Room | undefined => {
-  const room = roomAt(floor, p)
-  return room?.open ? undefined : room
-}
-
-/** The room a wall's side faces; side 1 = left of its direction, -1 = right. */
-export function roomBeside(floor: Floor, wall: Wall, distance: number, side: number): Room | undefined {
-  return indoors(floor, wallPoint(wall, distance, side * (wall.thickness / 2 + PROBE)))
-}
-
-/** The side of the wall that is outdoors (or, between two rooms, the wall's right side). */
-export function outerSide(floor: Floor, wall: Wall, distance: number): 1 | -1 {
-  const left = roomBeside(floor, wall, distance, 1)
-  const right = roomBeside(floor, wall, distance, -1)
-  return right && !left ? 1 : -1
 }
 
 /** What the wall's side is covered with at this place. */

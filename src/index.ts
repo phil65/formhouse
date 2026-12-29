@@ -115,6 +115,7 @@ export {
 export { roofHeight } from './house/roof.js'
 export { dropAt, inFrontOf, standFor, standIn, standNear, startAt, step, type Walker } from './house/walk.js'
 export { onOpenDoor, switched, switchOps } from './house/switch.js'
+export { opensTo, type Reach } from './house/swing.js'
 export { darkness, sunAt, timeOf } from './house/sun.js'
 export { describeMark, describePatternMark, describePieceMark, type MarkedSpot, type PieceSpot } from './house/mark.js'
 
