@@ -1,6 +1,6 @@
 /** What the houses stand on: the ground with its hills, the paved square and the ways. */
 import * as THREE from 'three'
-import type { P2 } from '../../house/schema.js'
+import type { P2, Surface } from '../../house/schema.js'
 import { farFrom, onPlan } from '../../scenery/box.js'
 import { cutsOf, heightAt, nearestOn } from '../../scenery/ground.js'
 import { groundSurfaces, patchesOf } from '../../scenery/kinds.js'
@@ -8,6 +8,7 @@ import type { Box, Grown, Way } from '../../scenery/schema.js'
 import { drawnLine, EDGE, LEVEL, SQUARE, WAY } from '../../scenery/stand.js'
 import type { Steps } from '../../steps.js'
 import type { Materials } from '../types.js'
+import { waterOf } from './water.js'
 
 /** Metres between the cuts of a way, and the cuts across it as shares of its width; its edges go into the ground. */
 const PIECE = 1
@@ -29,10 +30,12 @@ function skin(
   row: number,
   uvs: P2[],
   material: THREE.Material,
+  /** Points at which a new one begins. */
+  gaps: readonly number[] = [],
 ): THREE.Mesh {
   const index: number[] = []
   for (let i = 0; i + row < points.length; i++) {
-    if (i % row === row - 1) continue
+    if (i % row === row - 1 || gaps.some((gap) => i < gap && i + row >= gap)) continue
     // Cut from the north-west to the south-east, as `heightAt` has it.
     index.push(i, i + 1, i + row, i + 1, i + row + 1, i + row)
   }
@@ -53,13 +56,20 @@ function skin(
   return mesh
 }
 
+/** Whether a piece of a way is on one of its bridges. */
+function overBridge({ water }: Grown, way: Way): (a: P2, b: P2) => boolean {
+  const decks = (water?.bridges ?? []).filter((deck) => deck.way === way.id)
+  return (a, b) => decks.some((deck) => farFrom(deck, a) + farFrom(deck, b) === 0)
+}
+
 /** The points of a grid that are under a way, by their number. Looks only at those around each piece of it. */
-function underWay({ line, wide }: Way, grid: number[]): number[] {
+function underWay({ line, wide }: Way, grid: number[], isOver: (a: P2, b: P2) => boolean): number[] {
   const most = wide / 2 - 0.25
   const near = (a: number, b: number) =>
     grid.flatMap((n, i) => (n > Math.min(a, b) - most && n < Math.max(a, b) + most ? [i] : []))
   return line.slice(1).flatMap((b, k) => {
     const a = line[k]!
+    if (isOver(a, b)) return []
     const across = near(a[0], b[0])
     return near(a[1], b[1]).flatMap((j) =>
       across.filter((i) => nearestOn([a, b], [grid[i]!, grid[j]!]).far < most).map((i) => j * grid.length + i),
@@ -71,7 +81,7 @@ function* groundOf(grown: Grown, lib: Materials): Steps<THREE.Mesh[]> {
   const line = cutsOf(grown.ground)
   const under = new Set<number>()
   for (const way of grown.ways) {
-    for (const i of underWay(way, line)) under.add(i)
+    for (const i of underWay(way, line, overBridge(grown, way))) under.add(i)
     yield
   }
   const points: [number, number, number][] = []
@@ -82,23 +92,41 @@ function* groundOf(grown: Grown, lib: Materials): Steps<THREE.Mesh[]> {
   const uvs = points.map(([x, y]): P2 => [x, y])
   const made = groundSurfaces(grown.ground)
   const ground = skin(points, line.length, uvs, lib.get(made.ground))
+  const fading = (surface: Surface) => lib.fading?.(surface) ?? lib.get(surface)
   const cover = patchesOf(grown)
-  if (!cover || !made.patches) return [ground]
-  yield
-  const paved = pavedIn(grown)
-  const patches = patchesOn(
-    ground,
-    points.map(([x, y]) =>
-      paved.reduce((most, box) => Math.min(most, (farFrom(box, [x, y]) - CLEAR) / 2), cover([x, y])),
-    ),
-    lib.fading?.(made.patches) ?? lib.get(made.patches),
-  )
+  const [water] = grown.water?.waters ?? []
+  const all = [ground]
+  if (cover && made.patches) {
+    yield
+    const paved = pavedIn(grown)
+    all.push(
+      patchesOn(
+        ground,
+        points.map(([x, y, z]) =>
+          paved.reduce(
+            (most, box) => Math.min(most, (farFrom(box, [x, y]) - CLEAR) / 2),
+            // Nothing grows where the ground goes down to water.
+            water ? Math.min(cover([x, y]), (z - water.level - DRY) / 0.3) : cover([x, y]),
+          ),
+        ),
+        fading(made.patches),
+      ),
+    )
+  }
+  if (water) {
+    yield
+    const wet = points.map(([, , z], i) => (water.level + WET - z - (under.has(i) ? SUNK : 0)) / 0.3)
+    all.push(patchesOn(ground, wet, fading(grown.water!.bed)))
+  }
+  if (all.length < 2) return all
   // Before all else that one can see through, such as panes.
-  ground.renderOrder = -2
-  patches.renderOrder = -1
-  return [ground, patches]
+  for (const [i, mesh] of all.entries()) mesh.renderOrder = i ? -1 : -2
+  return all
 }
 
+/** Metres above the water from which on there are patches, and up to which its bed goes. */
+const DRY = 0.5
+const WET = 0.2
 /** Metres around paving without patches: more than a cell of the ground from corner to corner. */
 const CLEAR = 3.2
 /** The terraces and yards of the houses that lie on the ground: patches would cover them. Nothing where there are no patches. */
@@ -170,14 +198,23 @@ function wayOf(grown: Grown, way: Way, lib: Materials): THREE.Mesh {
   const { wide } = way
   const points: [number, number, number][] = []
   const uvs: P2[] = []
+  /** Where it goes on after a bridge. */
+  const gaps: number[] = []
   let run = 0
   const ends = drawnLine(way)
+  const isOver = overBridge(grown, way)
   for (let i = 1; i < ends.length; i++) {
     const [a, b] = [ends[i - 1]!, ends[i]!]
     const long = Math.hypot(b[0] - a[0], b[1] - a[1])
+    // Over water there is only the bridge, which goes from one point of it to the next.
+    if (isOver(a, b)) {
+      gaps.push(points.length)
+      run += long
+      continue
+    }
     // Across in the direction between that of this piece and that of the one before: no gaps in bends.
     const pieces = Math.ceil(long / PIECE)
-    for (let k = i === 1 ? 0 : 1; k <= pieces; k++) {
+    for (let k = i === 1 || gaps.at(-1) === points.length ? 0 : 1; k <= pieces; k++) {
       const t = k / pieces
       const [p, q] = [across(ends, i - 1), across(ends, i)]
       const [nx, ny] = [p[0] * (1 - t) + q[0] * t, p[1] * (1 - t) + q[1] * t]
@@ -190,7 +227,7 @@ function wayOf(grown: Grown, way: Way, lib: Materials): THREE.Mesh {
     run += long
   }
   // Row by row to the right-hand side of the one before: seen from above.
-  return skin(points, ACROSS.length, uvs, lib.get(groundSurfaces(grown.ground).way))
+  return skin(points, ACROSS.length, uvs, lib.get(groundSurfaces(grown.ground).way), gaps)
 }
 
 /** The direction to the right of a line at one of its points. */
@@ -227,5 +264,5 @@ export function* landSteps(grown: Grown, lib: Materials): Steps<THREE.Mesh[]> {
     meshes.push(wayOf(grown, way, lib))
     yield
   }
-  return [...meshes, squareOf(grown, lib)]
+  return [...meshes, squareOf(grown, lib), ...(yield* waterOf(grown, lib))]
 }
