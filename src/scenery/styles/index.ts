@@ -317,6 +317,87 @@ export const SHIPPED: Record<string, Shipped> = {
     water: 'sea',
     text: () => import('./harbour.js'),
   },
+  log: {
+    room: { wide: [10.5, 14], deep: 18.5 },
+    options: {
+      houses: {
+        type: 'string',
+        enum: ['mixed', 'cabins', 'longhouses', 'lofts'],
+        default: 'mixed',
+        description: 'Cabins with the gable over a porch, long ones along the street, or two storeys with a gallery',
+      },
+      stores: {
+        type: 'boolean',
+        default: true,
+        description: 'Small storehouses on posts behind some of the houses',
+      },
+      carving: {
+        type: 'string',
+        enum: ['plain', 'mixed', 'rich'],
+        default: 'mixed',
+        description: 'How much is carved: the boards of the gables, frames, railings',
+      },
+      walls: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed', 'dark', 'yellow', 'red'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'The logs; yellow: fresh ones, red: painted',
+      },
+      roof: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed', 'turf', 'boards', 'shingles'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'What is on the roofs; of a color: shingles',
+      },
+      wood: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'What is carved or stands before the walls: gable boards, posts, railings',
+      },
+      accent: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'Doors and the frames of the windows',
+      },
+    },
+    ground: 'snow',
+    outside: {
+      square: 'well',
+      gardens: 'fence',
+      fields: false,
+    },
+    text: () => import('./log.js'),
+  },
   tents: {
     room: { wide: [9.5, 13], deep: 14.5 },
     options: {
