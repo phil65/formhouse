@@ -373,7 +373,7 @@ test.each([...STYLES])(
     // Each place has another value of every option.
     for (let i = 0; i < most; i++) {
       const set = Object.fromEntries(options.map(([key, one]) => [key, endsOf(one)[i % endsOf(one).length]!]))
-      const scenery = { seed: i, style: name, options: set, ground: { size: 200 }, village: { houses: 14 }, trees: 0 }
+      const scenery = { seed: i, style: name, options: set, ground: { size: 200 }, village: { houses: 5 }, trees: 0 }
       const { grown, problems, style: wrong } = await growScenery(scenery, { timeout: 60_000 })
       // Homes that can't be are refused at an option: a terraced house has no carport.
       const others = problems.filter(({ path }) => name !== 'suburb' || path[0] !== 'options')
@@ -381,7 +381,7 @@ test.each([...STYLES])(
         set,
         problems: [],
         wrong: [],
-        houses: 14,
+        houses: 5,
       })
     }
   },

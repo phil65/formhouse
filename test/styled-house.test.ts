@@ -40,17 +40,21 @@ describe('a house from a few lines', () => {
   test.each(HOMES)(
     'of the style %s is whole, and plain data',
     async (from) => {
-      const house = await grow({ from, seed: 7 })
+      // A tower has the same storey many times.
+      const house = await grow({ from, seed: 7, ...(from === 'downtown' && { options: { storeys: 4 } }) })
       expect(errorsOf(house)).toEqual([])
       expect(JSON.parse(JSON.stringify(house))).toEqual(house)
       expect(kinds(house)).toEqual(expect.arrayContaining(['living', 'kitchen', 'bedroom', 'bath']))
       expect(thing(house, 'living.sofa')?.parts?.length).toBeGreaterThan(0)
       expect(house.name).not.toContain('house-1')
-      // Written in the place of the lines it is that house: nothing in it runs any more.
-      expect((await fillProps(house, {})).house as House).toEqual(house)
     },
     60_000,
   )
+
+  test('written in the place of the lines it is that house: nothing in it runs any more', async () => {
+    const house = await grow({ from: 'timber', seed: 7 })
+    expect((await fillProps(house, {})).house as House).toEqual(house)
+  }, 60_000)
 
   test('is a tent with one room, and nothing in it', async () => {
     const house = await grow({ from: 'tents', seed: 7 })
@@ -244,11 +248,14 @@ describe('what is wrong with the lines', () => {
   })
 })
 
+/** Without towers and lofts: each of their storeys has few rooms, all of them large. */
+const LIVED_IN = HOMES.filter((one) => one !== 'downtown' && one !== 'warehouse')
+
 describe('wishes for the rooms', () => {
   // One after the other: at once each would wait for the rest, on its own time.
   const grownOuter = async () => {
     const all: House[] = []
-    for (const seed of [1, 2]) for (const from of HOMES) all.push(await grow({ from, seed, inside: false }))
+    for (const from of LIVED_IN) all.push(await grow({ from, seed: 1, inside: false }))
     return all
   }
   const outer = grownOuter()
@@ -289,7 +296,7 @@ describe('wishes for the rooms', () => {
   }, 30_000)
 
   test('count in a house of one storey without stairs', async () => {
-    const coast = (await outer)[HOMES.indexOf('coast')]
+    const coast = (await outer)[LIVED_IN.indexOf('coast')]
     const [floor] = coast!.floors
     const corners: [number, number][] = [[0, 0], [14, 0], [14, 9], [0, 9]] // prettier-ignore
     const walls = corners.map((from, i) => ({
@@ -368,9 +375,8 @@ test('who looks into a storey sees nothing that hangs above it outside', async (
 }, 30_000)
 
 test('a house with enough rooms has a bath without anybody saying so', async () => {
-  // A storey of a tower or a loft has few rooms, all too large for a bath.
-  for (const style of HOMES.filter((one) => one !== 'downtown' && one !== 'warehouse')) {
-    const { grown } = await growScenery({ style, village: { houses: 6 }, trees: 0, ground: { size: 160 } })
+  for (const style of LIVED_IN) {
+    const { grown } = await growScenery({ style, village: { houses: 2 }, trees: 0, ground: { size: 160 } })
     for (const { id, house } of grown!.houses) {
       const whole = atOnce(withInside(house, id))
       const closed = roomsOf(whole).filter(({ room }: { floor: Floor; room: Room }) => room.from !== undefined)

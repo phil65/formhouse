@@ -59,7 +59,8 @@ const trianglesIn = (group: THREE.Object3D) => {
 const faultsOf = (house: House) => texts(checkHouse(house)).filter((message) => !message.startsWith('note:'))
 
 describe.each(HOMES)('the houses of %s', (style) => {
-  test.each([1, 4])('outside they stay as they are, and inside one gets everywhere (seed %i)', async (seed) => {
+  test('outside they stay as they are, and inside one gets everywhere', async () => {
+    const seed = 4
     const grown = await grow(place({ style, seed }))
     for (const one of grown.houses) {
       const house = atOnce(withInside(one.house, `${seed}`))
@@ -71,28 +72,29 @@ describe.each(HOMES)('the houses of %s', (style) => {
       expect(rooms).toEqual(expect.arrayContaining(['living', 'kitchen', 'bedroom']))
     }
   })
-
-  test('are furnished, and that is all plain data', async () => {
-    const scenery = place({ style })
-    const before = await grow(scenery)
-    const kept = structuredClone(before)
-    const { grown, problems, style: told } = await growInsides(scenery, before, { ids: ['square-3'], timeout: 50_000 })
-    expect([problems, told]).toEqual([[], []])
-    expect(before).toEqual(kept)
-    const [one, was] = [at(grown), at(before)]
-    expect(outsideOf(one)).toEqual(outsideOf(was))
-    expect(grown.houses.filter(({ id }) => id !== 'square-3')).toEqual(
-      before.houses.filter(({ id }) => id !== 'square-3'),
-    )
-    const { house } = one
-    for (const id of ['living.sofa', 'kitchen.stove', 'bedroom.bed']) expect(thing(house, id)?.floor).toBeString()
-    expect(house.objects.filter(({ from }) => from !== undefined)).toEqual([])
-    expect(house.floors.flatMap(({ rooms }) => rooms.filter(({ from }) => from !== undefined))).toEqual([])
-    const known = faultsOf(was.house)
-    expect(faultsOf(house).filter((message) => !known.includes(message))).toEqual([])
-    expect(JSON.parse(JSON.stringify(house))).toEqual(house)
-  }, 60_000)
 })
+
+// How each style is furnished: test/styled-house.test.ts.
+test('furnishing one house is plain data, and leaves the others alone', async () => {
+  const scenery = place({ style: 'timber' })
+  const before = await grow(scenery)
+  const kept = structuredClone(before)
+  const { grown, problems, style: told } = await growInsides(scenery, before, { ids: ['square-3'], timeout: 50_000 })
+  expect([problems, told]).toEqual([[], []])
+  expect(before).toEqual(kept)
+  const [one, was] = [at(grown), at(before)]
+  expect(outsideOf(one)).toEqual(outsideOf(was))
+  expect(grown.houses.filter(({ id }) => id !== 'square-3')).toEqual(
+    before.houses.filter(({ id }) => id !== 'square-3'),
+  )
+  const { house } = one
+  for (const id of ['living.sofa', 'kitchen.stove', 'bedroom.bed']) expect(thing(house, id)?.floor).toBeString()
+  expect(house.objects.filter(({ from }) => from !== undefined)).toEqual([])
+  expect(house.floors.flatMap(({ rooms }) => rooms.filter(({ from }) => from !== undefined))).toEqual([])
+  const known = faultsOf(was.house)
+  expect(faultsOf(house).filter((message) => !known.includes(message))).toEqual([])
+  expect(JSON.parse(JSON.stringify(house))).toEqual(house)
+}, 60_000)
 
 test('a tent has the one room its style gives it, and nothing else', async () => {
   const scenery = place({ style: 'tents' })

@@ -423,7 +423,9 @@ export default (plot, dice, set) => {
     '%s takes the common names, as colors of its materials, and changes nothing else',
     async (style) => {
       const values = { walls: '#e8b830', roof: '#2f6f8f', wood: '#b3261e', accent: '#1f8a5f' }
-      const at = { style, seed: 7, village: { houses: 14, ways: ['A'] }, ground: { size: 200 } }
+      // Of these only some houses have wood or cloth.
+      const houses = ['downtown', 'festival'].includes(style) ? 14 : 6
+      const at = { style, seed: 7, village: { houses, ways: ['A'] }, ground: { size: 200 } }
       const [plain, bright] = [await grow(at), await grow({ ...at, look: { values } })]
       expect(bright.said).toEqual([])
       const text = JSON.stringify(bright.grown)

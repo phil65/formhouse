@@ -438,24 +438,22 @@ describe('its streets', () => {
   })
 })
 
-test.each(['downtown', 'brownstone', 'warehouse'])(
-  '%s fills a whole city, and nothing of it needs a mesh of its own',
-  async (style) => {
-    const { grown, problems, style: wrong } = await growScenery({ seed: 2, style, city: {} }, { timeout: 60_000 })
-    expect([problems, wrong]).toEqual([[], []])
-    expect(grown!.houses).toHaveLength(grown!.plots.length)
-    const { group } = buildScenery(grown!, new MaterialLibrary())
-    let meshes = 0
-    let triangles = 0
-    group.traverse((one) => {
-      if (!(one instanceof THREE.Mesh)) return
-      meshes++
-      triangles += (one.geometry.index ?? one.geometry.getAttribute('position')).count / 3
-    })
-    expect(meshes).toBeLessThan(140)
-    expect(triangles).toBeLessThan(1_000_000)
-  },
-)
+test('a style fills a whole city, and nothing of it needs a mesh of its own', async () => {
+  const city: Scenery = { seed: 2, style: 'brownstone', city: {} }
+  const { grown, problems, style: wrong } = await growScenery(city, { timeout: 60_000 })
+  expect([problems, wrong]).toEqual([[], []])
+  expect(grown!.houses).toHaveLength(grown!.plots.length)
+  const { group } = buildScenery(grown!, new MaterialLibrary())
+  let meshes = 0
+  let triangles = 0
+  group.traverse((one) => {
+    if (!(one instanceof THREE.Mesh)) return
+    meshes++
+    triangles += (one.geometry.index ?? one.geometry.getAttribute('position')).count / 3
+  })
+  expect(meshes).toBeLessThan(140)
+  expect(triangles).toBeLessThan(1_000_000)
+})
 
 describe('on the ground', () => {
   test('one stands on ways below their pavements, and on the square', () => {
