@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-29
+
 - **Large houses are edited quicker**: with 800 things of their own a new area on the ground took a second and takes 0.02 to 0.17, a wall, a door or a roof 0.9 and takes 0.16. The warnings are the same.
 - **Large buildings**: a part, its place, the points of a `path` or an `outline`, a `thick` and the `size` of a thing may be up to 400 m, not 50 (a `thick` 5, a `size` 100). So a size in centimetres is no error any more: a thing that gets longer than
   50 m is told once, "stand is 80 m long: sizes are in metres". Light, haze and the end of the ground go by the plot and by what is longer than 30 m around it, the camera sees and gets as far as that needs, and the picture of a house has large things
