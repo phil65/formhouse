@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-29
+
 - **Grass has blades in villages and cities, too**: around who walks through a place, on its hills, on a heath and in the grass between the dunes of a beach. They leave out ways, the square, pavements, houses, terraces, beds, fields and
   the water, and there are none in winter or in a desert. In a village grass grows over the edges of ways and of the square; a city has kerbs. It comes with `buildScenery` and `SceneryBuilder`, nothing in a file says it.
   Around 1 ms a picture (1920 x 1080, a laptop's own graphics) for a camera near the ground, nothing from above.

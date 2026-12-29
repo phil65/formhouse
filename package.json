@@ -1,6 +1,6 @@
 {
   "name": "formhouse",
-  "version": "0.27.0",
+  "version": "0.28.0",
   "description": "Houses as data: rooms, roofs, stairs, furniture and cables, checked, built in three.js and changed by agents",
   "license": "MIT",
   "repository": {
