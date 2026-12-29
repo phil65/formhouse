@@ -106,6 +106,8 @@ export function named(parts: Part[]): Part[] {
 
 const touch = (a: Box, b: Box, slack: number) =>
   [0, 1, 2].every((i) => a.min[i]! <= b.max[i]! + slack && b.min[i]! <= a.max[i]! + slack)
+/** Metres: a bridge is that long, and centimetres taken for metres mostly give more. */
+const LARGEST = 36
 const cm = (metres: number) => `${Math.round(metres * 1000) / 10} cm`
 
 /** What is likely wrong with a piece: parts in the air, below the floor, a size nothing has. */
@@ -130,7 +132,7 @@ export function designProblems(parts: Part[], hangs = false): string[] {
   if (loose.length) out.push(`in the air, touching nothing that stands: ${unique(loose.map(({ name }) => name))}`)
 
   const size = partsSize(parts)
-  if (Math.max(...size) > 6)
+  if (Math.max(...size) > LARGEST)
     out.push(`${cm(Math.max(...size))} is very large for a piece of furniture: are these metres?`)
   if (Math.max(...size) < 0.04) out.push(`only ${cm(Math.max(...size))} large: are these metres?`)
   const middle = [0, 1].map((i) => {

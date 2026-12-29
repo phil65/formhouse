@@ -147,14 +147,17 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 | `bed` | A bed with its head at the back, for one or two | `width`, `head`, `era`, `wood`, `soft`, `cover`, `throw`, `accent` |
 | `bench` | A bench of boards, for a garden or a hall | `width`, `back`, `boards`, `frame`, `wood`, `metal`, `pads`, `soft` |
 | `books` | A few books on each other, to lie on something | `count`, `accent` |
+| `bridge` | A bridge over a brook or a river, of wood or stone, with a gentle arch | `long`, `wide`, `high`, `rise`, `stuff`, `railing`, `wood`, `stone` |
 | `chair` | A chair for a table or a desk | `width`, `height`, `era`, `back`, `wood`, `pad`, `fabric`, `cloth` |
 | `coffeetable` | A low table before a sofa, or a small high one beside a seat | `shape`, `width`, `height`, `era`, `wood`, `top`, `laid` |
 | `desk` | A desk to sit at from the front, with a chest of drawers under one end | `width`, `depth`, `drawers`, `era`, `wood`, `metal`, `laid` |
 | `dresser` | A chest of drawers | `width`, `height`, `rows`, `columns`, `era`, `handles`, `wood`, `metal` |
 | `floorlamp` | A floor lamp with a shade of cloth | `height`, `shade`, `foot`, `wood`, `metal`, `soft` |
 | `fountain` | A fountain of stone: a round basin with one or two bowls in it, and water | `width`, `height`, `bowls`, `jets`, `stone`, `water` |
+| `jetty` | A jetty of boards on posts, from the shore out into the water | `long`, `wide`, `high`, `posts`, `ladder`, `wood` |
 | `nightstand` | A small chest beside a bed: drawers above, open below | `width`, `height`, `drawers`, `era`, `wood`, `metal`, `book` |
 | `plant` | A plant with large leaves in a pot: each seed grows in its own way | `height`, `leaves`, `broad`, `green`, `pot`, `accent` |
+| `rowboat` | A rowing boat with its oars in it | `long`, `hull`, `accent`, `wood`, `oars` |
 | `rug` | A rug | `shape`, `width`, `depth`, `pattern`, `fringe`, `soft`, `accent` |
 | `shelf` | A bookshelf, filled by chance: each seed has other books in it | `width`, `height`, `boards`, `back`, `full`, `wood`, `accent` |
 | `signpost` | A signpost at a way, with the names on its boards | `height`, `arms`, `long`, `wood`, `board`, `letters` |

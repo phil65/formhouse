@@ -24,6 +24,10 @@ export const STANDARD: Record<string, Standard> = {
     about: 'A few books on each other, to lie on something',
     load: () => import('./books.js'),
   },
+  bridge: {
+    about: 'A bridge for a way, from left to right: of boards on posts, or of stone with an arch below',
+    load: () => import('./bridge.js'),
+  },
   chair: {
     about: 'A chair for a table or a desk',
     load: () => import('./chair.js'),
@@ -48,6 +52,10 @@ export const STANDARD: Record<string, Standard> = {
     about: 'A fountain for a square: a round basin with a column, from whose bowl the water falls',
     load: () => import('./fountain.js'),
   },
+  jetty: {
+    about: 'A jetty of boards on posts, from the shore on the left out into the water on the right',
+    load: () => import('./jetty.js'),
+  },
   nightstand: {
     about: 'A small chest beside a bed: drawers above, open below',
     load: () => import('./nightstand.js'),
@@ -55,6 +63,10 @@ export const STANDARD: Record<string, Standard> = {
   plant: {
     about: 'A plant with large leaves in a pot: each seed grows in its own way',
     load: () => import('./plant.js'),
+  },
+  rowboat: {
+    about: 'A rowing boat with its bow at the front, empty but for the oars',
+    load: () => import('./rowboat.js'),
   },
   rug: {
     about: 'A rug',
