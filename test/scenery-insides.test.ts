@@ -169,6 +169,19 @@ test('round houses have a room for each storey, and one can live in it', async (
   }
 }, 30_000)
 
+test('a festival stays what it is inside, also its bar', async () => {
+  const scenery = place({
+    style: 'festival',
+    options: { houses: 'bar' },
+    changes: { 'square-1': { options: { houses: 'tents' } } },
+  })
+  const before = await grow(scenery)
+  const { grown, problems, style: told } = await growInsides(scenery, before)
+  expect([problems, told]).toEqual([[], []])
+  const rooms = ({ houses }: Grown) => houses.map(({ house }) => house.floors.map((floor) => floor.rooms.length))
+  expect(rooms(grown)).toEqual(rooms(before))
+})
+
 /** A storey with walls around these rooms, inside where two of them meet. */
 function storey(id: string, elevation: number, rooms: Record<string, P2[]>, ...doors: P2[]): Floor {
   const walls = new Map<string, Floor['walls'][number]>()
