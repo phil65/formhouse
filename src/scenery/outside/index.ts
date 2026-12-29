@@ -6,14 +6,16 @@ import type { FindProp } from '../../house/props.js'
 import { joined } from '../../sandbox/words.js'
 import type { Turns } from '../../steps.js'
 import { farFrom } from '../box.js'
+import { lastOf, toldOf } from '../districts.js'
 import { nearestOn } from '../ground.js'
 import { isTint } from '../kinds.js'
 import type { Layout } from '../layout.js'
-import type { Grown, Outside, PlotChange, Scenery, Tree } from '../schema.js'
+import type { Grown, Outside, Scenery, Tree } from '../schema.js'
 import { aroundOf } from './around.js'
 import { gardensOf } from './gardens.js'
 import { isThingId } from './ids.js'
 import { fieldsOf } from './land.js'
+import { parksOf } from './parks.js'
 import { type PieceWork, withShapes } from './pieces.js'
 import { Site } from './site.js'
 import { avenueOf, lamps, onSquare, signposts, type Wanted } from './things.js'
@@ -31,15 +33,11 @@ export async function withOutside(
   { turns, proposed, ...work }: PieceWork & { turns: Turns; proposed?: OutsideSaid },
 ): Promise<{ grown: Grown; of?: FindProp }> {
   const { changes = {} } = scenery
+  const plots = new Map(layout.plots.map((plot) => [plot.id, plot]))
   const kind = grown.ground.kind ?? 'meadow'
   const { values } = rolled(overlaid(work.looks), String(layout.seed))
-  const words = wordsOf(layout.seed, kind, scenery.outside, values, proposed)
-  const arounds = grown.houses.map((house) =>
-    aroundOf(
-      house,
-      layout.plots.find(({ id }) => id === house.id)!,
-    ),
-  )
+  const words = wordsOf(layout.seed, kind, scenery.outside, values, proposed, layout.usual)
+  const arounds = grown.houses.map((house) => aroundOf(house, plots.get(house.id)!))
   await turns.next()
   const site = new Site(layout, grown, arounds, grown.trees)
   const gardens = await turns.run(
@@ -47,19 +45,26 @@ export async function withOutside(
       gardens: words.gardens,
       ground: kind,
       wood: isTint(values.wood) ? values.wood : undefined,
-      kindAt: (id) => (changes[id] as PlotChange | undefined)?.garden,
+      kindAt: (id) => lastOf(toldOf(scenery, plots.get(id)!), 'garden'),
     }),
   )
   for (const { path, border } of gardens) {
     if (path) site.takeLine(path.line, path.wide)
     for (const line of border?.lines ?? []) site.takeLine(line, 0.3)
   }
+  const parks = scenery.outside === 'none' ? [] : [...parksOf(site)]
+  gardens.push(...parks.map(({ garden }) => garden))
   const { bridges = [], jetties = [] } = grown.water ?? {}
   const needed = overWater(grown, bridges, 'bridge')
   // Without anything outside a way just ends at the shore.
   const led = scenery.outside === 'none' ? [] : overWater(grown, jetties, 'jetty')
   for (const { at } of led) site.take(at, 1)
-  const wanted: Wanted[] = [...needed, ...led, ...onSquare(site, words, kind)]
+  const wanted: Wanted[] = [
+    ...needed,
+    ...led,
+    ...onSquare(site, words, kind),
+    ...parks.flatMap(({ benches }) => benches),
+  ]
   await turns.next()
   if (words.signposts) wanted.push(...signposts(site))
   if (words.lamps) wanted.push(...lamps(site))

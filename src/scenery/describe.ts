@@ -3,7 +3,7 @@ import { bounds, sideOf } from '../house/plan.js'
 import type { P2 } from '../house/schema.js'
 import { reach } from './dice.js'
 import { KINDS as GROUNDS } from './kinds.js'
-import type { Grown, Outside, Plot, Tree, Water, Waters } from './schema.js'
+import type { Block, City, Grown, Outside, Plot, Tree, Water, Waters, Way } from './schema.js'
 
 const metres = ([x, y]: P2) => `[${Math.round(x)}, ${Math.round(y)}]`
 const some = (count: number, one: string, many = `${one}s`) => `${count || 'no'} ${count === 1 ? one : many}`
@@ -92,6 +92,81 @@ function waterIn({ waters, bridges, jetties }: Waters): string[] {
   ]
 }
 
+const atSquare = (list: Plot[]) =>
+  ranges(
+    list.filter(({ way }) => !way),
+    'square-',
+  )
+
+/** What is where in a place of this kind, and what the sides in its ids mean. */
+interface Laid {
+  sides: string
+  lines: string[]
+}
+
+function villageIn(square: P2[], ways: Way[], used: Plot[]): Laid {
+  // The first two points are the front of one place, beside each other.
+  const across = 2 * reach((square[0]![0] + square[1]![0]) / 2, (square[0]![1] + square[1]![1]) / 2)
+  return {
+    sides: 'l and r are the sides of a way seen from the square.',
+    lines: [
+      `Square, ${Math.round(across)} m across: ${atSquare(used) || 'no houses'}.`,
+      ...ways.map(({ id, name, line, until }) => {
+        const end = line.at(-1)!
+        const count = used.filter(({ way }) => way === id).length
+        return `${name} (${id}) leads ${sideOf(end)} to ${until ? 'the shore at ' : ''}${metres(end)}: ${some(count, 'house')}${count ? `, ${sidesOf(id, used)}` : ''}.`
+      }),
+    ],
+  }
+}
+
+/** `block-1-2-s1 to s4, e1`: what of these is in each block. */
+const blocksOf = ({ blocks }: City, plots: Plot[]): string[] =>
+  blocks.flatMap(({ id }) => {
+    const there = plots.filter(({ block }) => block === id)
+    const sides = ['s', 'e', 'n', 'w'].map((side) =>
+      ranges(
+        there.filter((plot) => plot.id.startsWith(`${id}-${side}`)),
+        side,
+      ),
+    )
+    return there.length ? [`${id}-${sides.filter(Boolean).join(', ')}`] : []
+  })
+
+function cityIn(city: City, ways: Way[], used: Plot[]): Laid {
+  const blocks = city.blocks.filter(({ id }) => id !== undefined)
+  const middle = blocks.find(({ is }) => is === 'square')!
+  const parks = blocks.filter(({ is }) => is === 'park')
+  const row = (isAvenue: boolean) =>
+    ways
+      .filter(({ line: [a, b] }) => (a![0] === b![0]) === isAvenue)
+      .map(({ id, name, line, until }) => {
+        const at = Math.round(line[0]![isAvenue ? 0 : 1])
+        const count = used.filter(({ way }) => way === id).length
+        return `${name} (${id}) at ${at}, ${some(count, 'house')}${until ? `, to the shore at ${metres(line.at(-1)!)}` : ''}`
+      })
+      .join('; ')
+  const size = ({ half: [w, d], walk }: Block) => `${Math.round(2 * (w - walk))} x ${Math.round(2 * (d - walk))} m`
+  const built = blocks.filter(({ id }) => used.some(({ block }) => block === id))
+  return {
+    sides:
+      'In block-2-1-s3 are its column from the west, its row from the south, its side (s, e, n, w) and a number, from the left as seen from the way.',
+    lines: [
+      `Square, ${middle.id}, ${size(middle)}: no houses in it.`,
+      `Avenues from south to north, from the west: ${row(true)}.`,
+      `Streets from west to east, from the south: ${row(false)}.`,
+      ...(built.length
+        ? [
+            `Houses in blocks: ${built.map(({ id, at }) => `${blocksOf(city, used).find((one) => one.startsWith(`${id}-`))} around ${metres(at)}`).join('; ')}.`,
+          ]
+        : []),
+      ...(parks.length
+        ? [`Parks: ${parks.map((park) => `${park.id}, ${size(park)} around ${metres(park.at)}`).join('; ')}.`]
+        : []),
+    ],
+  }
+}
+
 /** Ways, houses and free plots with their ids. */
 export function describeScenery({
   seed,
@@ -100,6 +175,7 @@ export function describeScenery({
   water,
   square,
   ways,
+  city,
   plots,
   next,
   houses,
@@ -122,25 +198,14 @@ export function describeScenery({
   // Told with the water.
   const decks = [...(water?.bridges ?? []), ...(water?.jetties ?? [])].map(({ id }) => id)
   const things = outside?.things.filter(({ id }) => !decks.includes(id)) ?? []
-  // The first two points are the front of one place, beside each other.
-  const across = 2 * reach((square[0]![0] + square[1]![0]) / 2, (square[0]![1] + square[1]![1]) / 2)
-  const atSquare = (list: Plot[]) =>
-    ranges(
-      list.filter(({ way }) => !way),
-      'square-',
-    )
-  const freeIds = [atSquare(free), ...ways.map(({ id }) => sidesOf(id, free))].filter(Boolean).join('; ')
+  const laid = city ? cityIn(city, ways, used) : villageIn(square, ways, used)
+  const freeIds = city ? blocksOf(city, free) : [atSquare(free), ...ways.map(({ id }) => sidesOf(id, free))]
   return [
     `Style ${style}, seed ${seed}: ${some(houses.length, 'house')}, ${some(ways.length, 'way')} and ${grows} on ${ground.size} x ${ground.size} m; the highest point is ${high.toFixed(1)} m above the square.`,
     `The ground is ${GROUNDS[ground.kind ?? 'meadow'].about}${ground.color ? `, in ${ground.color}` : ''}.`,
-    'Points are [east, north] in metres, [0, 0] is the middle of the square. l and r are the sides of a way seen from the square.',
+    `Points are [east, north] in metres, [0, 0] is the middle of the square. ${laid.sides}`,
     ...(water ? waterIn(water) : []),
-    `Square, ${Math.round(across)} m across: ${atSquare(used) || 'no houses'}.`,
-    ...ways.map(({ id, name, line, until }) => {
-      const end = line.at(-1)!
-      const count = used.filter(({ way }) => way === id).length
-      return `${name} (${id}) leads ${sideOf(end)} to ${until ? 'the shore at ' : ''}${metres(end)}: ${some(count, 'house')}${count ? `, ${sidesOf(id, used)}` : ''}.`
-    }),
+    ...laid.lines,
     `Kinds: ${
       kinds
         .slice(0, KINDS)
@@ -155,6 +220,6 @@ export function describeScenery({
         ]
       : []),
     ...(outside ? aroundThem({ ...outside, things }, trees, ways) : []),
-    `Free plots: ${freeIds || 'none'}.${next ? ` One more house would stand on ${next}.` : ''}`,
+    `Free plots: ${freeIds.filter(Boolean).join('; ') || 'none'}.${next ? ` One more house would stand on ${next}.` : ''}`,
   ].join('\n')
 }

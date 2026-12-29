@@ -10,8 +10,9 @@ import { heard, mayHear, type OptionsSchema, type OptionValues, schemaOf, taken,
 import { got } from '../sandbox/words.js'
 import { type Steps, Turns } from '../steps.js'
 import { farFrom, onPlan } from './box.js'
-import { noStyle, placeOf, settingsOf, shapeOf, type Terms, termsOf } from './check.js'
+import { manyFrom, noStyle, placeOf, settingsOf, shapeOf, type Terms, termsOf } from './check.js'
 import { mm } from './dice.js'
+import { lastOf, toldOf } from './districts.js'
 import { FACHWERK } from './fachwerk/index.js'
 import { STYLES } from './fields.js'
 import { type Standing, withChanges, withPieces } from './finish.js'
@@ -25,8 +26,9 @@ import { factsOf } from './plots.js'
 import type { Count, Made, Program, Work } from './program.js'
 import { Reasons, StyleError, type StyleProblem } from './reasons.js'
 import { type Land, landOf } from './said.js'
-import type { Grown, GrownHouse, Plot, PlotChange, Scenery, Water, Waters } from './schema.js'
+import type { Grown, GrownHouse, Plot, Scenery, Water, Waters } from './schema.js'
 import { SHIPPED } from './styles/index.js'
+import type { Room } from './style.js'
 import { treesOf } from './trees.js'
 
 /** Milliseconds for all houses of a place, with their pieces. */
@@ -151,7 +153,7 @@ function* grownFrom(
   { land, tint }: { land: Land; tint: string | undefined },
   houses: GrownHouse[],
 ): Steps<Grown> {
-  const { seed, paving, ways, plots, next } = layout
+  const { seed, paving, ways, plots, next, city } = layout
   const water = waterOf(layout, land.kind, tint)
   const ground = yield* levelled(layout)
   return {
@@ -161,6 +163,7 @@ function* grownFrom(
     ...(water && { water }),
     square: paving,
     ways,
+    ...(city && { city }),
     plots,
     ...(next && { next: next.id }),
     houses,
@@ -235,11 +238,17 @@ export async function growScenery(given: unknown, options: GrowOptions = {}): Pr
     // The look may say what the place lies on, and which water it has.
     const looks = await looksAt(scenery, textOf, '', found)
     const { land, water, tint } = landOf(scenery, main, looks)
-    const { layout, ...rest } = placeOf(scenery, main, water)
+    const other = othersOf(main, makerOf)
+    const rooms = new Map<string, Room>()
+    for (const style of new Set(manyFrom(scenery))) {
+      const maker = await other(style)
+      if (typeof maker === 'object') rooms.set(style, maker.room)
+    }
+    const { layout, ...rest } = placeOf(scenery, main, water, { roomOf: (style) => rooms.get(style) })
     // A look that can't be read may be the reason: it could have said that there is no water.
     if (!layout) return { problems: [...rest.problems, ...problemsIn(scenery, found, 'warning')], style: [] }
     const reasons = new Reasons()
-    const tasks = await tasksOf(scenery, layout, { main, makerOf, textOf, looks, found })
+    const tasks = await tasksOf(scenery, layout, { main, other, textOf, looks, found })
     const work = { ...options, since, turns, count: memory.count, reasons }
     let all: Standing[] = []
     for (const one of await madeBy(tasks, work)) {
@@ -280,27 +289,12 @@ export async function growScenery(given: unknown, options: GrowOptions = {}): Pr
   }
 }
 
-/** Which style makes the house on each plot, with which seed and options. What is wrong with a change is left out. */
-async function tasksOf(
-  scenery: Scenery,
-  layout: Layout,
-  {
-    main,
-    makerOf,
-    textOf,
-    looks: outer,
-    found,
-  }: {
-    main: Maker
-    makerOf: (style: string) => Promise<Maker | undefined>
-    textOf: (name: string) => Promise<Text>
-    /** Of the whole place. */
-    looks: Look[]
-    found: Fault[]
-  },
-): Promise<Task[]> {
+/** A style by its name, or why there is none: each is read once. */
+type Other = (style: string) => Promise<Maker | string>
+
+function othersOf(main: Maker, makerOf: (style: string) => Promise<Maker | undefined>): Other {
   const makers = new Map<string, Maker | string>([[main.style, main]])
-  async function other(style: string): Promise<Maker | string> {
+  return async (style) => {
     const known = makers.get(style)
     if (known) return known
     let maker: Maker | string
@@ -314,27 +308,66 @@ async function tasksOf(
     makers.set(style, maker)
     return maker
   }
+}
+
+/** Which style makes the house on each plot, with which seed and options. What is wrong with a change is left out. */
+async function tasksOf(
+  scenery: Scenery,
+  layout: Layout,
+  {
+    main,
+    other,
+    textOf,
+    looks: outer,
+    found,
+  }: {
+    main: Maker
+    other: Other
+    textOf: (name: string) => Promise<Text>
+    /** Of the whole place. */
+    looks: Look[]
+    found: Fault[]
+  },
+): Promise<Task[]> {
   const tasks: Task[] = []
+  // What is wrong with a way or a block is told once, and not for each house there.
+  const known = new Set<string>()
+  const tell = (key: string, faults: Fault[]) => {
+    if (!known.has(key)) found.push(...faults)
+    known.add(key)
+  }
   for (const plot of layout.used) {
     const { id } = plot
-    const change = scenery.changes?.[id] as PlotChange | undefined
-    const seed = seedAt(layout.seed, id, change)
+    const told = toldOf(scenery, plot)
+    const seed = seedAt(layout.seed, id, { seed: lastOf(told, 'seed') })
     let maker = main
-    if (change?.from !== undefined) {
-      const wanted = await other(change.from)
-      if (typeof wanted === 'string') found.push(noStyle(id, change, wanted, main.style))
-      else maker = wanted
+    // Those of the scenery are for its own style, and those of a way for the one it has there.
+    let set: Scenery['options'] = scenery.options
+    const looks = [...outer]
+    for (const { id: from, change } of told) {
+      const wanted = change.from === undefined ? maker : await other(change.from)
+      if (typeof wanted === 'string') tell(`${from} from`, [noStyle(from, change, wanted, maker.style, from !== id)])
+      else if (wanted !== maker) [maker, set] = [wanted, wanted === main ? scenery.options : {}]
+      tell(`${from} options ${maker.style}`, settingsOf(from, change, maker.style, maker.options))
+      const wrong: Fault[] = []
+      looks.push(...(await looksAt(change, textOf, `changes "${from}": `, wrong)))
+      tell(`${from} look`, wrong)
+      set = { ...set, ...taken(maker.options, change.options ?? {}) }
     }
-    if (change) found.push(...settingsOf(id, change, maker.style, maker.options))
-    const looks = change ? [...outer, ...(await looksAt(change, textOf, `changes "${id}": `, found))] : outer
     const { options } = maker
-    const set = valuesOf(options, {
-      ...heard(options, rolled(overlaid(looks), seed).values),
-      // Those of the scenery are for its own style.
-      ...(maker === main && scenery.options),
-      ...taken(options, change?.options ?? {}),
+    const values = valuesOf(options, { ...heard(options, rolled(overlaid(looks), seed).values), ...set })
+    const change = told.find((one) => one.id === id)?.change
+    const wishes = lastOf(told, 'wishes')
+    tasks.push({
+      plot,
+      facts: factsOf(plot, layout),
+      seed,
+      change,
+      looks,
+      maker,
+      set: values,
+      ...(wishes && { wishes }),
     })
-    tasks.push({ plot, facts: factsOf(plot, layout), seed, change, looks, maker, set })
   }
   return tasks
 }

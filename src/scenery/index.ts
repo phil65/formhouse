@@ -25,6 +25,8 @@ export { depthAt, standAt } from './stand.js'
 export type { WaterKind, WaterSaid, WaterWords } from './water/words.js'
 export type { OutsideWords } from './outside/words.js'
 export type {
+  Block,
+  City,
   Deck,
   Field,
   Garden,

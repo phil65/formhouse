@@ -1,7 +1,7 @@
 /** The water of a place: where it goes, how the ground makes room for it, and how the ways get over it. */
 import { pointInPolygon } from '../../house/plan.js'
 import type { P2 } from '../../house/schema.js'
-import { corners } from '../box.js'
+import type { Core } from '../box.js'
 import { chance, mm, reach, smooth, towards, within } from '../dice.js'
 import { type Heights, nearestOn } from '../ground.js'
 import type { Box, Deck, Plot, Water, Way } from '../schema.js'
@@ -39,14 +39,16 @@ export interface Land {
   ways: Way[]
   /** Those there are without any water. */
   plots: Plot[]
+  /** What it goes around. */
+  core: Core
 }
 
 /** So far beside its bank the land is level: ways come onto a bridge there. */
 const FLAT = 3
 /** Metres over which hills begin beside water: higher ones further away. */
 const slopeOf = (high: number) => Math.min(50, 8 + 2.5 * high)
-/** Lakes are tried in so many spots. */
-const SPOTS = 48
+/** Lakes are tried in so many spots; beside a place with corners fewer of them are any good. */
+const SPOTS = { round: 48, square: 300 }
 /** A river without a bridge is worth less than one that takes so many plots more. */
 const BRIDGE = 6
 
@@ -59,14 +61,12 @@ const least = <T>(all: readonly T[], cost: (one: T) => number): T | undefined =>
   return best
 }
 
-/** Around all houses at the square. */
-const ringOf = (plots: readonly Plot[]) =>
-  Math.max(...plots.filter(({ way }) => !way).flatMap((plot) => corners(plot).map((p) => reach(...p))))
-
 /** All water that is wished for, and what there is no room for. */
 export function basinOf(wished: Wished, land: Land): { basin?: Basin; missing: WaterKind[] } {
-  const { seed, size, plots } = land
-  const place = { seed, size, ring: ringOf(plots) }
+  const { seed, size, plots, core } = land
+  const place = { seed, size, core }
+  /** The least it goes out: nearer there is no room for anything. */
+  const ring = Math.min(...Object.values(TOWARDS).map((to) => core.out(to)))
   let { ways } = land
   const lost = (body: Body) => plots.filter((plot) => isTooNear(body, plot, 4)).length
   const dice = (...who: (string | number)[]) => chance(seed, 'water', ...who)
@@ -113,16 +113,16 @@ export function basinOf(wished: Wished, land: Land): { basin?: Basin; missing: W
 
   if (wished.lake) {
     const name = wished.lake === true ? undefined : wished.lake.trim()
-    const spots = Array.from({ length: SPOTS }, (_, i) => {
+    const spots = Array.from({ length: core.isRound ? SPOTS.round : SPOTS.square }, (_, i) => {
       const [c, s] = towards(360 * dice('lake', i, 'angle'))
       const wide = within([12.5, 20], seed, 'lake', i, 'wide')
-      const far = within([place.ring + wide * WIDEST + 6, Math.max(place.ring + 30, size / 2)], seed, 'lake', i, 'far')
+      const far = within([ring + wide * WIDEST + 6, Math.max(ring + 30, size / 2)], seed, 'lake', i, 'far')
       return { at: [mm(c * far), mm(s * far)] as P2, wide }
     })
     const free = spots.filter(({ at, wide }) => {
       const own = wide * WIDEST
       return (
-        reach(...at) > place.ring + own + 5 &&
+        core.off(at) > own + 5 &&
         Math.max(...at.map(Math.abs)) + own + 8 < size / 2 &&
         ways.every(({ line }) => nearestOn(line, at).far > own + 9) &&
         bodies.every((body) => body.into(at) < -own - (body === sea ? 18 : 12))

@@ -112,7 +112,17 @@ describe('a house', () => {
       const free = { left: 20 * chance('left', i), right: 3, back: 20 }
       const at = i % 5 ? 'way' : 'square'
       const house = FACHWERK.house(
-        { id: `x-${i}`, at, number: 1 + (i % 7), wide: room(i)[0], deep: room(i)[1], edges, slope: level, free },
+        {
+          id: `x-${i}`,
+          at,
+          number: 1 + (i % 7),
+          wide: room(i)[0],
+          deep: room(i)[1],
+          edges,
+          slope: level,
+          free,
+          central: 1,
+        },
         `seed ${i}`,
         valuesOf(FACHWERK.options),
       )
@@ -230,7 +240,7 @@ describe('what is wrong', () => {
   })
 
   test('says the field and what to write', () => {
-    expect(messages('village')).toEqual(['a scenery has fields: style, village, and more'])
+    expect(messages('village')).toEqual(['a scenery has fields: style, village or city, and more'])
     expect(messages({ style: 'bricks', seed: 1.5, village: { houses: '40' }, trees: 900, version: 1 })).toEqual([
       'version must be 0, or leave it out: sceneries are still a trial, got 1',
       'seed must be a whole number like 7; another one is another place, got 1.5',
@@ -238,7 +248,10 @@ describe('what is wrong', () => {
       'trees must be a whole number from 0 to 400, got 900',
       'village: houses must be a whole number from 0 to 100, got "40"',
     ])
-    expect(messages({})).toEqual([WHICH + ', got nothing', 'village must be fields of its own, got nothing'])
+    expect(messages({})).toEqual([
+      WHICH + ', got nothing',
+      'village or city is needed, one of them: village: { houses: 40 }, or city: { avenues: 4, streets: 4 }',
+    ])
     expect(messages(small({ ground: { hills: 50, size: 20 } }))).toEqual([
       'ground: size must be a number from 100 to 400 (metres a side), got 20',
       'ground: hills must be a number from 0 to 30 (metres), got 50',
@@ -312,7 +325,7 @@ describe('what is wrong', () => {
     const [error, ...more] = checkScenery({ ...VILLAGE, changes })
     expect(more).toEqual([])
     expect(error!).toEqual({
-      message: 'changes can say something about 200 plots at most, no place has more; got 3800',
+      message: 'changes can say something about 200 plots at most; got 3800',
       severity: 'error',
       path: ['changes'],
       field: 'changes',

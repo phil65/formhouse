@@ -21,15 +21,24 @@ const RUNOUT = 3.5
 
 export type Heights = (p: P2) => number
 
-/** The hills before anything is levelled, from `level` metres on: the highest point is `hills` above the square. */
-export function hillsOf(seed: number, size: number, hills: number, { level }: Square): Heights {
+/**
+ * The hills before anything is levelled, from `level` metres on: the highest point is `hills` above the square. With
+ * `share` they are lower in some spots, there from 0 to 1.
+ */
+export function hillsOf(
+  seed: number,
+  size: number,
+  hills: number,
+  { level }: Pick<Square, 'level'>,
+  share: Heights = () => 1,
+): Heights {
   if (!hills) return () => 0
   const large = bumps(85, seed, 'hills')
   const small = bumps(37, seed, 'knolls')
   const shape = ([x, y]: P2) => {
     const r = reach(x, y)
     const rise = smooth((r - level) / FULL)
-    return rise * (0.55 * large(x, y) + 0.25 * small(x, y) + 0.2 * smooth(r / 160))
+    return share([x, y]) * rise * (0.55 * large(x, y) + 0.25 * small(x, y) + 0.2 * smooth(r / 160))
   }
   let top = 0
   const { count } = gridOf(size)
@@ -60,7 +69,7 @@ export function nearestOn(line: readonly P2[], [x, y]: P2): { far: number; at: P
 }
 
 /** The ground as it is in the end. Every plot is level, used or not, so that it never changes with the houses. */
-export function* levelled({ size, hills, square: { radius }, ways, plots, water }: Layout): Steps<Ground> {
+export function* levelled({ size, hills, square, ways, plots, water }: Layout): Steps<Ground> {
   const { count } = gridOf(size)
   const points = Array.from({ length: (count + 1) ** 2 }, (_, i) => pointOf(size, count, i))
   const levels = points.map(() => ({ sum: 0, total: 0, most: 0 }))
@@ -85,7 +94,7 @@ export function* levelled({ size, hills, square: { radius }, ways, plots, water 
     at.total += weight
     at.most = Math.max(at.most, share)
   }
-  for (const i of around([0, 0], radius + APRON + RUNOUT)) level(i, reach(...points[i]!) - radius - APRON, 0)
+  for (const i of around([0, 0], square.radius + APRON + RUNOUT)) level(i, square.off(points[i]!) - APRON, 0)
   for (const { line, wide } of ways) {
     const beside = wide / 2 + APRON / 2
     const near = new Set(line.flatMap((p) => around(p, beside + RUNOUT + STEP)))
@@ -171,13 +180,15 @@ function hillBeyond({ ground: { size, kind = 'meadow' }, seed, ways, water }: Pl
   const out = Math.max(Math.abs(p[0]), Math.abs(p[1])) - size / 2
   const { rim } = KINDS[kind]
   if (!rim || out <= 0 || seed === undefined || !ways) return 0
-  const gap = ways.reduce((least, { line, until }) => {
-    if (until) return least
-    const [before, last] = [line.at(-2)!, line.at(-1)!]
-    const [dx, dy] = [last[0] - before[0], last[1] - before[1]]
-    const on: P2 = [last[0] + dx * 200, last[1] + dy * 200]
-    return Math.min(least, nearestOn([last, on], p).far)
-  }, Infinity)
+  const beyond = ([ax, ay]: P2, last: P2) => {
+    const on: P2 = [last[0] + (last[0] - ax) * 200, last[1] + (last[1] - ay) * 200]
+    return nearestOn([last, on], p).far
+  }
+  const gap = Math.min(
+    ...ways.map(({ line, until, through }) =>
+      Math.min(until ? Infinity : beyond(line.at(-2)!, line.at(-1)!), through ? beyond(line[1]!, line[0]!) : Infinity),
+    ),
+  )
   const open = smooth((Math.min(gap, offWater(water, p)) - GAP[0]) / (GAP[1] - GAP[0]))
   return mm(rim * smooth(out / RIM) * open * (0.35 + 0.65 * bumps(70, seed, 'rim')(...p)))
 }

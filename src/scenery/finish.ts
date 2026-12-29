@@ -15,7 +15,7 @@ import { withInside } from './insides/index.js'
 import { misfit, wallless } from './fit.js'
 import { plainHouse } from './plain.js'
 import type { Reasons } from './reasons.js'
-import type { Plot, PlotChange } from './schema.js'
+import type { Plot, PlotChange, Wishes } from './schema.js'
 import type { StylePlot } from './style.js'
 
 export interface Standing {
@@ -26,6 +26,8 @@ export interface Standing {
   /** Of the place and the plot. */
   looks: LookField[]
   house: House
+  /** Of its way or its block, where it has none of its own. */
+  wishes?: Wishes
   /** As it was before somebody changed what is in it. */
   made: House
   /** Those that count, by the ids of things in it. */
@@ -84,7 +86,9 @@ export async function withChanges(
   const others = ids.filter((id) => !items.has(id))
   if (others.length) {
     const known = Object.fromEntries(Object.entries(laid).filter(([id]) => items.has(id)))
-    const whole = await turns.run(withInside(changedHouse(start, known, isWrong).house, one.seed, change.wishes))
+    const whole = await turns.run(
+      withInside(changedHouse(start, known, isWrong).house, one.seed, one.wishes ?? change.wishes),
+    )
     for (const id of others) if (isWithin(whole, id, changes)) delete laid[id]
   }
   const { house, faults } = changedHouse(start, laid, isWrong)

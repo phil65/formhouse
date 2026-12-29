@@ -1,6 +1,6 @@
 /** The square: as large as the ten places around it need, each wide enough for a house. */
 import type { P2 } from '../house/schema.js'
-import { chance, cm, mm, towards } from './dice.js'
+import { chance, cm, facing, mm, point, reach, towards } from './dice.js'
 import type { Room } from './style.js'
 
 /**
@@ -16,27 +16,56 @@ const RADIUS = 18
 /** Houses no deeper than this stand on level ground before the hills begin. */
 const DEEP = 12.8
 
-export interface Square {
-  /** From its middle to the fronts, and so far the ground is level. */
-  radius: number
-  /** Between its neighbours each place has so much room. */
-  wide: number
-  /** From here on the ground may rise. */
-  level: number
+/** Where something may stand, and how it is turned. */
+export interface Spot {
+  at: P2
+  rotation: number
 }
 
+export interface Square {
+  /** From its middle to where it ends at the furthest. */
+  radius: number
+  /** How far a point is outside of it. So far the ground is level. */
+  off(p: P2): number
+  /** From here on the ground may rise. */
+  level: number
+  /** For market stalls, side by side, and for lamps: each has its number. */
+  stalls: readonly Spot[]
+  lamps: readonly Spot[]
+}
+export interface Round extends Square {
+  /** Between its neighbours each place has so much room. */
+  wide: number
+}
+/** From the middle of the square to its stalls, beside each other in a ring. */
+const RING = 11.5
+
 /** Fronts so wide, 36 degrees apart, have room for their roofs between them. */
-export function squareFor({ wide: [narrow, broad], deep }: Room): Square {
+export function squareFor(seed: number, { wide: [narrow, broad], deep }: Room, ways: number): Round {
   const wide = Math.min(broad, Math.max(narrow, WIDE))
   const radius = Math.max(RADIUS, cm((wide / 2 + 0.678) / Math.tan(Math.PI / PLACES) - 0.4))
-  return { radius, wide, level: radius + 4 + Math.max(0, deep - DEEP) }
+  const spot = (i: number, far: number): Spot => {
+    const angle = firstPlace(seed) + i * (360 / PLACES)
+    return { at: point(angle, far), rotation: facing(angle + 180) }
+  }
+  const taken = TAKEN.slice(0, ways)
+  const places = Array.from({ length: PLACES }, (_, i) => i)
+  return {
+    radius,
+    wide,
+    level: radius + 4 + Math.max(0, deep - DEEP),
+    off: (p) => reach(...p) - radius,
+    // No way comes in there.
+    stalls: places.filter((i) => !taken.includes(i)).map((i) => spot(i, Math.min(RING, radius - 5))),
+    lamps: places.filter((i) => i % 2 === 0).map((i) => spot(i + 0.5, radius - 0.9)),
+  }
 }
 
 /** Where the first of the ten places is, in degrees. */
 export const firstPlace = (seed: number): number => mm(360 * chance(seed, 'places'))
 
 /** The paving reaches to the fronts around the square. */
-export const paving = (seed: number, { radius, wide }: Square): P2[] =>
+export const paving = (seed: number, { radius, wide }: Round): P2[] =>
   Array.from({ length: PLACES }, (_, i) => {
     const [c, s] = towards(firstPlace(seed) + i * (360 / PLACES))
     const [r, half] = [radius + 0.5, wide / 2]

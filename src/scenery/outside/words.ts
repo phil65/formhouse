@@ -141,13 +141,14 @@ export interface Decided extends OutsideWords {
   isAsked: boolean
 }
 
-/** What is there: what the file says, else what a look says under the same names, else what the style proposes, else what suits the ground. */
+/** What is there: what the file says, else what a look says under the same names, else what the style proposes, else what suits the kind of place (`usual`), else the ground. */
 export function wordsOf(
   seed: number,
   kind: GroundKind,
   said: OutsideSaid = {},
   values: Readonly<Record<string, unknown>> = {},
   proposed: OutsideSaid = {},
+  usual: Partial<OutsideWords> = {},
 ): Decided {
   if (said === 'none') return { ...NONE, isAsked: false }
   const heard = (word: Word): unknown => {
@@ -157,7 +158,7 @@ export function wordsOf(
   const own = proposed === 'none' ? NONE : proposed
   const all = (Object.keys(WORDS) as Word[]).map((word) => [
     word,
-    heard(word) ?? own[word] ?? pick(USUAL[kind][word] as readonly unknown[], seed, 'outside', word),
+    heard(word) ?? own[word] ?? usual[word] ?? pick(USUAL[kind][word] as readonly unknown[], seed, 'outside', word),
   ])
   return { ...(Object.fromEntries(all) as OutsideWords), isAsked: heard('avenue') !== undefined }
 }

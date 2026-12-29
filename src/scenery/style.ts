@@ -10,10 +10,10 @@ export type Edge = 'street' | 'square' | 'neighbour' | 'open' | 'water'
 
 /** What a house may know of the plot it stands on: never another house. */
 export interface StylePlot {
-  /** `square-3` or `mill-lane-l3`. */
+  /** `square-3`, `mill-lane-l3` or `block-2-1-s3`. */
   id: string
   at: 'square' | 'way'
-  /** On its side of the way or around the square, from 1. */
+  /** On its side of the way or of the block, or around the square, from 1. */
   number: number
   /** The room there is, in metres: x from 0 to `wide`, y from 0, where the front is, to `deep`. */
   wide: number
@@ -24,6 +24,8 @@ export interface StylePlot {
   free: { left: number; right: number; back: number }
   /** How much higher the hill is 5 m beyond each side than the plot, which is level; lower is less than 0. */
   slope: { front: number; right: number; back: number; left: number }
+  /** How near it is to the middle of the place: 1 at the square, 0 at the edge. */
+  central: number
 }
 
 /** How large the plots of a style are, in metres. Around the square all are as wide as the narrowest, or some 10.6. */

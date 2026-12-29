@@ -1,7 +1,7 @@
 /** Where there is still room outside: nothing new stands in a way, before a door, in a house or in another thing. */
-import { bounds, pointInPolygon } from '../../house/plan.js'
+import { bounds } from '../../house/plan.js'
 import type { P2, Rect } from '../../house/schema.js'
-import { corners, farFrom } from '../box.js'
+import { corners, farFrom, onPlan } from '../box.js'
 import { reach } from '../dice.js'
 import { nearestOn } from '../ground.js'
 import type { Layout } from '../layout.js'
@@ -17,13 +17,15 @@ const NEAR = 3
 const CELL = 16
 /** A door needs so much room before it. */
 const BEFORE = 2
+/** And so much one who is about to cross a way. */
+const WAIT = 1.5
 
 interface Line {
   line: readonly P2[]
   wide: number
 }
 
-export type Land = Pick<Grown, 'ground' | 'seed' | 'square' | 'ways' | 'water'>
+export type Land = Pick<Grown, 'ground' | 'seed' | 'square' | 'ways' | 'water' | 'city'>
 
 const cellOf = ([x, y]: P2) => `${Math.floor(x / CELL)} ${Math.floor(y / CELL)}`
 /** In all cells within so many metres of the rectangle around these points. */
@@ -59,6 +61,11 @@ export class Site {
         if (a) note(this.#ways, [a, b], CELL, { a, b, wide })
       }
     for (const around of arounds) note(this.#houses, corners(around.plot), 2 * NEAR, around)
+    // Nothing stands where one comes to a crossing.
+    for (const box of layout.city?.crossings ?? []) {
+      const ends = [-1, 1].map((side) => onPlan(box, [side * (box.half[0] + WAIT), 0]))
+      this.#lines.push({ line: ends, wide: 2 * box.half[1] })
+    }
     this.#spots = trees.map(({ at, size }) => ({ at, far: TRUNK * size }))
     for (const { door, toPlan } of arounds) {
       if (!door) continue
@@ -92,7 +99,7 @@ export class Site {
   }
 
   isPaved(p: P2): boolean {
-    return pointInPolygon(p, this.layout.paving)
+    return this.layout.isPaved(p)
   }
 
   isInside([x, y]: P2, margin: number): boolean {

@@ -235,7 +235,7 @@ describe('a house that can not be shown', () => {
       [11, 18],
       [24, 30],
     ] as const) {
-      const house = plainHouse({ id: 'a-l1', at: 'way', number: 1, wide, deep, edges, free, slope })
+      const house = plainHouse({ id: 'a-l1', at: 'way', number: 1, wide, deep, edges, free, slope, central: 1 })
       expect(checkHouse(house)).toEqual([])
     }
   })
