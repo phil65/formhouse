@@ -166,3 +166,24 @@ their painted textures and the merge into a few meshes (`joined`) stay where the
 
 Before that, for a city: build only the houses one sees and the others when one comes near. It rests on the same fact,
 and needs no workers.
+
+## A look of blocks (2026-12-29)
+
+A village as in Minecraft: houses, trees and people of cubes with large pixels on them. Waits; nothing of it is built or tried.
+
+It stays a look: a house is still walls, doors and roofs as data. Blocks somebody takes away one by one would be a format of
+their own and are not meant here. The name is `blocks`, and all textures are drawn by ourselves: none from the game.
+
+- **Houses**: a style as a program, `styles/blocks.style.ts`, with everything on a grid of 1 m; windows and doors fill whole blocks. The roof goes up in
+  steps, which `roofs` can't do: boxes of a `custom` piece instead. To find out: whether the house still counts as covered then (rain, attic, warnings).
+- **Surfaces**: patterns as SVG, 16 by 16 squares for each metre (planks, stone, bricks, grass, leaves). They are drawn with 1024 pixels and smoothed from
+  close by, which should still look sharp; else such a pattern needs `NearestFilter`.
+- **Trees**: a trunk and a crown of cubes, as one more way trees may look ([scenery.md](scenery.md#trees)).
+- **Ground**: hills in steps of 1 m instead of smooth ones, with ways, plots and water that go along with them. The largest part, and work on `ground.ts`
+  and what builds from it, not a program beside it.
+- **Pieces**: a look with bed, table, chest and lamp of blocks, as `examples/gnome/` is one.
+- **People** come from [formfolk](https://github.com/phil65/formfolk), which has people of blocks already (`examples/figures/blocks.figure.ts`,
+  [picture](https://github.com/phil65/formfolk/blob/main/docs/pictures/figures-blocks.png)). To get closer: the same proportions for all, a cube as head, arms and legs of one
+  piece, pixels instead of plain colors. Whether its figures can have textures has not been looked at.
+
+Order: a flat village first, with the style, the surfaces and the trees. Ground in steps only if that looks good.
