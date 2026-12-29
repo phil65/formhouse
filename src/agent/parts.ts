@@ -8,8 +8,9 @@ export const PARTS_GUIDE = `Parts are in the piece's own frame, in metres: x rig
 - text: \`text\`, \`font\` "plain"|"serif"|"hand", \`size\` [width, 0.01, height], \`at\`; reads from the front.
 - piece: a finished thing from the catalog: \`piece\`: "plant", \`size\`, \`at\`, \`surface\`, \`accent\`.
 - All: \`surface\` (needed), \`mirror\` "x", "y" or "xy" makes the other side or all four, \`glow\` for light.
-How a piece gets charming instead of three boxes:
-- Think of the real thing first: its true size, what it is made of, the two or three details people know it by (Grandma's sewing table: turned legs, a drawer with a brass knob, the machine, a pincushion). A person sits on 0.45, works at 0.75; boards are 0.02 to 0.04 thick, legs 0.04 to 0.07, slats 0.015 to 0.025.
+- Sizes and places: up to 400 m. Hundreds of \`piece\` or round parts are slow to draw: rows of seats are a pattern on a box.
+What makes a piece charming:
+- Think of the real thing first: its true size, what it is made of, the two or three details people know it by (a sewing table: turned legs, a brass knob, the machine). A person sits on 0.45, works at 0.75; boards are 0.02 to 0.04 thick, legs 0.04 to 0.07, slats 0.015 to 0.025.
 - Legs or feet, frame, body, edges, then handles and what lies on it: 8 to 40 parts. Parts touch or sink into each other, nothing floats; what sits on a face sticks out by at least 0.003.
 - Two or three colors that go together, real materials, one lively accent.`
 

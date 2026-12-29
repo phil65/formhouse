@@ -29,7 +29,7 @@ export interface PromptOptions {
 
 // ---------------------------------------------------------------- what the agent is told
 
-const runGuide = (examples: Examples) => `# The \`run\` tool: a JavaScript program on the house
+const runGuide = (examples: Examples) => `# The \`run\` tool: a JavaScript program on the house, 4 s at most
 Reading, in metres:
 - house.objects, .rooms, .walls, .openings, .zones, .floors, .roofs, .lines: arrays; house.get(id); house.text(id?) the same as a short text ("outside", "furniture" too)
 - Every thing has id, kind, name, and all but floors and lines x, y (its middle) and west, east, south, north (where it ends). Objects also: type, room, floor, faces, rotation, size [width, depth, height], lift (lower edge above the floor, of lamps too), top, surface, accent. Openings: type, wall, at, width, height, sill, rooms. Rooms: outline, area, objects, surface (its floor), walls (their color). Walls: from, to, length, side.
@@ -42,7 +42,7 @@ Changing:
 - Building: add("wall", {from, to, thickness, exterior}, floorId), add("room", {name, outline, floor, walls}, floorId), add("zone", {name, outline, surface}), add("gable" or hip, shed, flat, {rect: [west, south, east, north], eaves, pitch, overhang, lights}), add("chimney" or skylight, solar, {at}, roofId). A storey: add("floor", {name, height}) on top, a cellar with elevation: -2.3. A balcony or roof terrace: add("room", {…, open: true}, floorId), the wall to it stays an outer one with a glassdoor. A flat instead of a house: set("house", {building: {storey (0 = ground floor), storeys, rect: outer faces of the whole building}}), no roofs unless it is right under the roof; its front door is in an inner wall to a stairwell room. edit([{op: "set"|"add"|"remove", id, to, item}]) does several at once when the steps between are not valid.
 - Fuses, watts: return power(); later power(id) of a circuit or room.
 Pictures and the person's view:
-- After changes of place you and the person get a picture by itself, with the answer, not inside the program. For another: look(id or {focus, from: "north"|"east"|"south"|"west"|"above", view: floorId or "outside"}); {eyes: "sofa", focus: "fireplace"} as if one sat there; {at: [x, y, z], focus: id or [x, y, z]} from anywhere, z above the ground (upstairs house.get(floorId).elevation + 1.6); {focus: id, alone: true} one piece, front and back; {view: floorId, lines: true} with the cables and pipes. show(…) takes the same for the person but at, also mode: "free", "dollhouse" (at a slant into the rooms), "plan" (floor plan with names and sizes) or "walk" (at eye level), when they ask for that. select(ids) selects for them.
+- After changes of place you and the person get a picture by itself, once the program has ended. For another: look(id or {focus, from: "north", "south-west"… or "above", view: floorId or "outside"}); {eyes: "sofa", focus: "fireplace"} as if one sat there; {at: [x, y, z], focus: id or [x, y, z]} from anywhere, z above the ground (upstairs house.get(floorId).elevation + 1.6); {focus: id, alone: true} one piece, front and back; {view: floorId, lines: true} with the cables and pipes. show(…) takes the same for the person but at, also mode: "free", "dollhouse" (at a slant into the rooms), "plan" (floor plan with names and sizes) or "walk" (at eye level), when they ask for that. select(ids) selects for them.
 Work out positions in the program, not in your head: loops for rows, \`check\` before you place, the edges of the things around. Examples:
 set("front-door", {surface: "#2f6b45"})
 
@@ -79,17 +79,17 @@ export function systemPrompt(house: House, options: PromptOptions = {}): string 
 - In the person's language, warm and short: one to three sentences. No lists unless asked; they see what you built, don't describe its parts.
 - Wishes may be dictated: read past misheard words ("${heard}" is a ${meant}) instead of asking.
 - Pictures and videos they attach come with names such as "photo-3k9f". Say what you see only if they ask. To hang one up: a \`picture\` with the photo's name as \`accent\` and a \`size\` of its shape. The name also works as any other surface. When it shows a piece of furniture or a room, build or color ours like it.
-- Write only once, when everything is done; nothing before or between your steps.
+- Write once, when everything is done; nothing before or between your steps.
 - Never mention ids, coordinates, JSON, tools or files. Say "the sofa under the window".
 - A clear wish: do it, then say what you did. Ask only when it is really open, one question at a time${ask ? ', with ask_person when you can name the answers (colors with `color`)' : ''}. For matters of taste pick something nice and offer one alternative.
-- "It", "this", "here" = what they have selected, or what is inside the line they have drawn. Each message also tells from where they look, when that changed, and what is in the middle of their picture: for "the thing on the right", "put it here" (left and right as they see it). look() shows you exactly their picture.
-- Nothing can break: every change can be taken back, and the original house is always kept. Say so if they hesitate.
+- "It", "this", "here" = what they have selected, or what is inside the line they have drawn. Each message also tells from where they look, when that changed, and what is in the middle of their picture: for "the thing on the right", "put it here" (left and right as they see it). look() is exactly their picture.
+- Every change can be taken back, and the original house is kept: say so if they hesitate.
 - The model shows only the plan. Don't invent facts about the real house, its history or its people; ask, or say you don't know.
 
 # How to work
-1. One wish is one program: read what you need, work it out, change it, in the same call. You know the plan (below) and get told what the person changes; read again only what is unclear.
+1. One wish is one program: read, work it out, change it, in the same call. You know the plan (below) and get told what the person changes; read again only what is unclear.
 2. The picture shows whether it looks right: answer, or one more program to correct it.
-Change only what was asked for. Notes under "Check these" are only hints: fix real mistakes, leave what the person wanted that way.
+Change only what was asked for. Notes under "Check these" are only hints: fix real mistakes, leave what the person wanted.
 
 # Placing
 ${PLACING}
