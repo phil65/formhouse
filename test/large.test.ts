@@ -153,6 +153,22 @@ describe('areas on the ground that lie on each other', () => {
     expect(new Set(heights)).toEqual(new Set([0.012]))
     expect(ground).toBe(1)
   })
+  test('the pieces of a round way lie beside each other, though their boxes overlap', () => {
+    const at = (r: number, i: number): [number, number] => {
+      const turn = (i / 36) * 2 * Math.PI
+      return [r * Math.cos(turn), r * Math.sin(turn)].map((n) => Math.round(n * 100) / 100) as [number, number]
+    }
+    const ring = Array.from({ length: 36 }, (_, i) => ({
+      ...area(`drive-${i}`, [0, 0, 1, 1]),
+      outline: [at(7, i), at(12, i), at(12, i + 1), at(7, i + 1)],
+    }))
+    const { heights, over, ground } = layersOf(ring)
+    expect([new Set(heights), new Set(over), ground]).toEqual([new Set([0.012]), new Set([0]), 1])
+    // One across it lies on it.
+    const crossed = layersOf([...ring, area('walk', [-1, -20, 1, 0])])
+    expect(crossed.over.filter(Boolean).length).toBeGreaterThan(0)
+    expect(crossed.over.at(-1)).toBe(0)
+  })
   test('a terrace stays above a path that comes later', () => {
     const zones = [area('terrace', [0, 0, 10, 10], 0.6), area('path', [5, 5, 20, 6]), area('step', [0, 0, 2, 2], 0.3)]
     const { heights, over } = layersOf(zones)
@@ -176,5 +192,7 @@ describe('areas on the ground that lie on each other', () => {
     expect((once as THREE.MeshStandardMaterial).map).toBe((plain as THREE.MeshStandardMaterial).map)
     expect(once!.name).toBe('brick:#aa5533')
     expect(lib.under('brick:#aa5533', 1)).toBe(once!)
+    // Not so far that a foundation shows through the lawn.
+    expect(lib.under('brick:#aa5533', 40)).toBe(lib.under('brick:#aa5533', 6))
   })
 })

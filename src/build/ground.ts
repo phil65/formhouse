@@ -64,15 +64,31 @@ interface Layers {
   ground: number
 }
 
+/** Areas that share no more than such a strip lie beside each other: the pieces of a way, as they are rounded. */
+const SEAM = 0.01
+
+/** Whether a line along an edge of `a` has all of `b` beyond it, but for a seam. */
+const apart = (a: P2[], b: P2[]) => edges(a).some((inside) => b.every((point) => inside(point) <= SEAM))
+
 /**
- * How the areas lie on each other. Only what may overlap counts: so they stay flat, however many there are, and none is
- * put farther behind than it has to be.
+ * How the areas lie on each other. Only what overlaps counts, not what has a common corner of its box, as the pieces
+ * of a round way do: so they stay flat, however many there are, and none is put farther behind than it has to be.
  */
 export function layersOf(zones: readonly Zone[]): Layers {
   const boxes = zones.map(({ outline }) => bounds(outline))
+  const parts: P2[][][] = []
+  const partsOf = (i: number) => (parts[i] ??= convexParts(zones[i]!.outline))
+  const known = new Map<number, boolean>()
   const overlap = (i: number, j: number) => {
     const [a, b] = [boxes[i]!, boxes[j]!]
-    return a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]
+    if (a[0] >= b[2] || b[0] >= a[2] || a[1] >= b[3] || b[1] >= a[3]) return false
+    const pair = Math.min(i, j) * zones.length + Math.max(i, j)
+    let found = known.get(pair)
+    if (found === undefined) {
+      found = partsOf(i).some((one) => partsOf(j).some((other) => !apart(one, other) && !apart(other, one)))
+      known.set(pair, found)
+    }
+    return found
   }
   const own = zones.map(({ elevation }) => elevation ?? HAIR)
   const heights: number[] = []

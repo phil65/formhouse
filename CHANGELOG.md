@@ -4,6 +4,12 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.25.2] - 2026-12-29
+
+- **Fixed**: a round drive of many pieces looked like stairs, and foundations showed above the lawn (since 0.25.0). Its pieces were taken for lying on each other because their boxes overlap, and
+  each was put farther behind than the next. What counts is now the outline, and nothing is put farther behind than six layers.
+- psychoscript 0.22.
+
 ## [0.25.1] - 2026-12-29
 
 - **Agents write own furniture as programs**: with `furniture`, `createTools` has two more tools. `write_furniture({ name, code })` builds a piece with options (`param`) and keeps it, without the house and without a bench, so several agents can each write

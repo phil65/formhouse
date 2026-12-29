@@ -24,6 +24,8 @@ const DARK = { day: 0, evening: 0.6, night: 1 }
 
 /** How far each layer of ground is put behind the next, in what the card can tell apart, and by how much more at a slant. */
 const UNDER = { slope: 0.5, steps: 4 }
+/** No farther behind than so many layers: else what is in the ground shows through it, such as a foundation. */
+const DEEPEST = 6
 
 /** How strong the sky shows in glass, metal and gloss. */
 const REFLECTION = { day: 1, evening: 0.4, night: 0.14 }
@@ -379,6 +381,7 @@ export class MaterialLibrary implements Materials {
 
   under(surface: Surface, layers: number): THREE.Material {
     if (layers <= 0) return this.get(surface)
+    layers = Math.min(layers, DEEPEST)
     const material = this.#cached(`${surface}:@under ${layers}`, () =>
       Object.assign(this.get(surface).clone(), {
         polygonOffset: true,
