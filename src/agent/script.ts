@@ -2,6 +2,7 @@ import { Host } from 'psychoscript'
 import { objectSize, partsSize } from '../house/catalog.js'
 import { applyOps, brief, fieldChange } from '../house/edit.js'
 import { entries, type Found, find, unknownId } from '../house/find.js'
+import { longFaults } from '../house/expanse.js'
 import {
   frontOf,
   lowerEdge,
@@ -531,6 +532,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         const all = [
           ...asWarnings(faultsAfter(before, draft, ids)),
           ...stairsToNowhere(before, draft).map((message): Warning => ({ kind: 'stairs', message })),
+          ...asWarnings(longFaults(before, draft, ids)),
           ...asWarnings(surfaces(ids, before)),
         ]
         return [...new Map(all.map((one) => [one.message, one])).values()]

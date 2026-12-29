@@ -1,6 +1,6 @@
 /** Runs the file of a prop: options, and a function that gives back parts and what stands on them. */
 import type { Prop, PropFault } from '../house/props.js'
-import { isRecord } from '../house/shapes.js'
+import { isRecord, LONGEST_PART } from '../house/shapes.js'
 import type { Control, HouseObject, P3, Part } from '../house/schema.js'
 import { validateObject } from '../house/validate.js'
 import { CodeError, fail, type RunOptions } from '../sandbox/code.js'
@@ -196,7 +196,11 @@ export function wrongPut({ id, ...fields }: Record<string, unknown>): string | u
   const own = `put "${String(id)}"`
   const odd = Object.keys(fields).find((key) => !PUT.includes(key))
   if (odd) return `${own} has no field "${odd}": there are ${PUT.join(', ')}`
-  if (!Array.isArray(at) || at.length !== 3 || !at.every((n) => Number.isFinite(n) && Math.abs(n as number) <= 50))
+  if (
+    !Array.isArray(at) ||
+    at.length !== 3 ||
+    !at.every((n) => Number.isFinite(n) && Math.abs(n as number) <= LONGEST_PART)
+  )
     return `${own}: at must be [x, y, z] in metres, got ${got(at)}`
   if (!Number.isFinite(turn)) return `${own}: turn must be a number of degrees, got ${got(turn)}`
   const [first] = validateObject({

@@ -2,6 +2,7 @@
 import * as THREE from 'three'
 import type { ViewTarget } from '../agent/tools.js'
 import { buildingRect, buildingTop } from '../house/building.js'
+import { largeThings } from '../house/expanse.js'
 import { middleOf } from '../house/place.js'
 import { floorElevation, houseBounds, isCorner, DIRECTION_VECTOR, wallView } from '../house/plan.js'
 import type { House, Side, View } from '../house/schema.js'
@@ -93,7 +94,7 @@ export function poseOf(house: House, target: ViewTarget, aspect: number, boxOf: 
   return { position, target: center }
 }
 
-/** The house, or one floor of it, without the garden. */
+/** The house, or one floor of it, without the garden; from outside with what is as large as a house. */
 function wholeOf(house: House, view: View): THREE.Box3 {
   // The storeys above the one looked at are not there: a small cellar under a large house fills the picture.
   const shown = house.floors.findIndex((floor) => floor.id === view) + 1
@@ -109,6 +110,11 @@ function wholeOf(house: House, view: View): THREE.Box3 {
   if (block) {
     const [w, s, e, n] = block
     whole.union(new THREE.Box3(new THREE.Vector3(w, 0, -n), new THREE.Vector3(e, buildingTop(house), -s)))
+  }
+  const things = largeThings(house)
+  if (things) {
+    const [w, s, e, n] = things.rect
+    whole.union(new THREE.Box3(new THREE.Vector3(w, 0, -n), new THREE.Vector3(e, things.top, -s)))
   }
   return whole
 }

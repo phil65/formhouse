@@ -8,7 +8,7 @@ import type { MaterialLibrary } from '../build/materials.js'
 import { buildObject } from '../build/objects.js'
 import { buildStructure } from '../build/structure.js'
 import { finishPainting } from '../build/textures.js'
-import { buildingTop } from '../house/building.js'
+import { expanseOf, radiusOf, sightOf } from '../house/expanse.js'
 import { CATALOG, objectSize } from '../house/catalog.js'
 import { clamp, doorBehind, extentOf, hangs, type Rehearsal, SCENE } from '../house/film.js'
 import { entries, find } from '../house/find.js'
@@ -285,9 +285,9 @@ export class Reel {
 
   #frameSun(): void {
     const { house } = this.rehearsal
-    const [w, s, e, n] = house.scene.plot
-    const tall = house.building ? buildingTop(house) : 0
-    const radius = Math.hypot(e - w, n - s, tall) / 2 + 1 + tall / 2
+    const expanse = expanseOf(house)
+    const [w, s, e, n] = expanse.rect
+    const radius = radiusOf(expanse)
     this.#sun.target.position.set((w + e) / 2, 0, -(s + n) / 2)
     const { camera } = this.#sun.shadow
     camera.left = camera.bottom = -radius
@@ -295,7 +295,8 @@ export class Reel {
     camera.near = 0.5
     camera.far = radius * 4
     camera.updateProjectionMatrix()
-    this.#scene.fog = new THREE.Fog('#ffffff', radius * 2.5, radius * 9)
+    this.#scene.fog = new THREE.Fog('#ffffff', radius * 2.5, sightOf(radius))
+    this.#camera.far = Math.max(420, sightOf(radius))
   }
 
   /** Has the card learn what this film needs, so that it doesn't stop for it halfway. */

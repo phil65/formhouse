@@ -26,6 +26,7 @@ class Canvas extends EventTarget {
 /** A stage without a graphics card: nothing is built, a ray meets nothing. */
 const stageOf = (house: House) => ({
   house,
+  sight: 400,
   renderer: { domElement: new Canvas() },
   marks: new THREE.Group(),
   lamp: new THREE.PointLight(),

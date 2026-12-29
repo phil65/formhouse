@@ -1015,7 +1015,7 @@ export default (where, dice, { high }) => ({ parts: [
 
   test('are nowhere where no part can be', async () => {
     const far = (from: string) =>
-      `export default () => ({ parts: [${BOX}, put('x', { from: '${from}', at: [40, 0, 0] })] })`
+      `export default () => ({ parts: [${BOX}, put('x', { from: '${from}', at: [300, 0, 0] })] })`
     const { parts, problems } = await checkProp(far('b'), { files: { b: far('c'), c: piece(BOX) } })
     expect(parts).toBeUndefined()
     expect(problems[0]!.message).toContain('is no piece with all that is on it: part "x.x.')
