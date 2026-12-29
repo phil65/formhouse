@@ -591,7 +591,8 @@ function vanlife(site: Site): void {
   const { wide, deep } = site.plot
   const at: P2 = [3, 6.4]
   const paint = dice.pick('paint', site.paint)
-  if (dice.chance('car', 0.3)) roofcar(site, 'car', at, 0, paint)
+  const car = dice.chance('car', 0.3)
+  if (car) roofcar(site, 'car', at, 0, paint)
   else {
     site.piece('van', 'campervan', at, 0, { roof: dice.pick('van roof', ['raised', 'raised', 'loaded']), paint, accent: site.roof(1) })
     awning(site, 'awning', [at[0] + 1.95, at[1] + 0.25], site.roof(1))
@@ -600,7 +601,8 @@ function vanlife(site: Site): void {
   const sit: P2 = [7.2, 4.6]
   site.taken.push([3, 5, 1.6], [3, 8, 1.6], [5.1, 6.7, 0.9], [...sit, 1.8])
   site.worn([6.8, 5.4], [5.6, 7], WORN)
-  camptable(site, 'table', [5, 6.6], 90 + dice.between('table turn', -6, 6))
+  // Under the awning, or before the ladder of the car.
+  camptable(site, 'table', car ? [4.9, 4.9] : [5, 6.6], 90 + dice.between('table turn', -6, 6))
   firebowl(site, 'fire', sit)
   chairs(site, sit, 1.5, howMany(site, [40, 130], [15, 70, 125, 180], [15, 70, 125, 180]))
   tents(site, sit, howMany(site, 1, 4, 4), [
@@ -1135,7 +1137,7 @@ function bar(site: Site, walls: Walls, roofs: House['roofs']): void {
 
 function wheel(site: Site): void {
   const { wide } = site.plot
-  const [r, z, gap, count] = [5, 6.6, 0.8, 10]
+  const [r, z, gap, count] = [5, 6.85, 0.8, 10]
   const at = (a: number, far: number, y: number): P3 => [cos(a) * far, y, z + sin(a) * far]
   const [cream, first, second, third] = [CREAM, site.accent(0), site.accent(1), site.accent(2)].map((color) => `lacquer:${color}`) as [string, string, string, string]
   const sides = both((side) => {
