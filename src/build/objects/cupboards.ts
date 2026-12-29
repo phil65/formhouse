@@ -13,10 +13,14 @@ const placeOf = ({ box: { min, max } }: Front) => ({
   tall: max[2] - min[2],
 })
 
-/** Draws each door or drawer so that it moves, then goes on with what stands still. */
-function onEach(k: Kit, fronts: Front[], draw: (front: Front, i: number) => void): void {
+/** Draws each door or drawer, so that it moves where the thing opens, then goes on with what stands still. */
+function onEach(
+  k: Kit,
+  { fronts, isOpen }: { fronts: Front[]; isOpen: boolean },
+  draw: (front: Front, i: number) => void,
+): void {
   for (const [i, front] of fronts.entries()) {
-    k.hang(front.joint)
+    k.hang(isOpen ? front.joint : undefined)
     draw(front, i)
   }
   k.hang()
@@ -86,7 +90,7 @@ export const CUPBOARDS: Record<string, Builder> = {
     k.box(accent, [w, 0.05, d], [0, h - 0.05, 0], { r: 0.012 })
     k.box(accent, [w, 0.03, d - 0.01], [0, 0.06, -0.005], { r: 0.01 })
     const z = d / 2 - 0.03
-    onEach(k, fronts, (front, i) => {
+    onEach(k, { fronts, isOpen }, (front, i) => {
       const { x, y, wide, tall } = placeOf(front)
       k.box(surface, [wide, tall, 0.022], [x, y, z + 0.011], { r: 0.006 })
       // Raised panels.
@@ -115,7 +119,7 @@ export const CUPBOARDS: Record<string, Builder> = {
       for (const z of [-1, 1]) k.rod(surface, 0.014, 0.024, leg, [x * (w / 2 - 0.07), 0, z * (d / 2 - 0.07)])
     }
     const z = d / 2 - 0.024
-    onEach(k, fronts, (front) => {
+    onEach(k, { fronts, isOpen }, (front) => {
       const { x, y, wide, tall } = placeOf(front)
       k.box(surface, [wide, tall, 0.02], [x, y, z], { r: 0.006 })
       for (const at of wide > 0.386 ? [-0.24, 0.24] : [0]) {
@@ -140,7 +144,7 @@ export const CUPBOARDS: Record<string, Builder> = {
       k.rod(gloss(accent), 0.02, 0.017, 0.022, [x, h - 0.09, z + 0.024], { rot: [Math.PI / 2, 0, 0], sides: 12 })
     }
     k.box(body, [w - 0.01, 0.1, 0.024], [0, 0.09, z + 0.01], { r: 0.008 })
-    onEach(k, fronts, (front) => {
+    onEach(k, { fronts, isOpen }, (front) => {
       const { y, wide, tall } = placeOf(front)
       k.box(body, [wide, tall, 0.026], [0, y, z + 0.01], { r: 0.01 })
       k.box(gloss('#23211f'), [w * 0.72, h * 0.32, 0.006], [0, y + 0.06, z + 0.023], { r: 0.002 })
@@ -158,7 +162,7 @@ export const CUPBOARDS: Record<string, Builder> = {
     if (isOpen) cold(k, inner, split)
     else k.box(inner, [w - 0.006, h - 0.04, d - 0.07], [0, 0.04, -0.035], { r: 0.015 })
     const z = d / 2 - 0.03
-    onEach(k, fronts, (front, i) => {
+    onEach(k, { fronts, isOpen }, (front, i) => {
       const { y, wide, tall } = placeOf(front)
       k.box(body, [wide, tall, 0.055], [0, y, z], { r: 0.022 })
       const x = -w / 2 + 0.06

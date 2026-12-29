@@ -125,6 +125,11 @@ describe('the door of a room', () => {
     })
     expect(opensTo(house, 'door')?.meets).toEqual({ kind: 'wall', id: 'short' })
     expect(opens(house, ['door'])[0]).toContain('then meets the wall short')
+    // Also when it is the wall that is new.
+    const { id, from, to, thickness } = house.floors[0]!.walls.pop()!
+    const wall = { id, from, to, thickness, exterior: false }
+    const { warnings } = applyOps(house, [{ op: 'add', to: house.floors[0]!.id, item: wall }])
+    expect(warnings.join()).toContain('then meets the wall short')
   })
 
   test('what slides, lifts or has no leaf is not asked for', () => {
@@ -223,6 +228,17 @@ describe('doors of furniture', () => {
     const [x, y] = near.objects[1]!.position
     const there: Partial<HouseObject> = { ...near.objects[1], position: [x + dx! * Number(by), y + dy! * Number(by)] }
     expect(opens(at(room, wardrobe(), there))).toEqual([])
+  })
+
+  test('nor does it put the thing before another door', () => {
+    for (const x of [1.5, 1.6, 1.7, 1.8, 1.9, 2.1, 2.3]) {
+      const stand: Partial<HouseObject> = { id: 'stand', type: 'box', size: [0.3, 0.3, 0.5], position: [x, 2.75] }
+      const [text = ''] = opens(at(room, wardrobe(), stand))
+      const [, by, side] = /move that ([\d.]+) m to the (\w+)/.exec(text)!
+      const [dx, dy] = { north: [0, 1], south: [0, -1], west: [-1, 0], east: [1, 0] }[side!]!
+      const there = [x + dx! * Number(by), 2.75 + dy! * Number(by)] as P2
+      expect(opens(at(room, wardrobe(), { ...stand, position: there }))).toEqual([])
+    }
   })
 
   test('how far one opens, by its name', () => {

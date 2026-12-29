@@ -283,6 +283,16 @@ test('a wardrobe opens as a whole, but for the door that is told something else'
   expect(wide['door 2']).toBeGreaterThan(1.5)
   expect(turns(0)['door 2']).toBe(0)
   film.dispose()
+  // One door shuts again from where the whole wardrobe has put it.
+  const after = reel([[{ focus: 'wardrobe' }, { seconds: 6 }]], {
+    things: [
+      { what: 'wardrobe', start: 0, seconds: 2, to: { open: 1 } },
+      { what: 'wardrobe/door 1', start: 3, seconds: 2, to: { open: 0 } },
+    ],
+  })
+  expect(turns(3.05, after)['door 1']).toBeGreaterThan(1.5)
+  expect(turns(5.5, after)['door 1']).toBeCloseTo(0, 3)
+  after.dispose()
   // What no film says stands as in the house.
   const still = reel([[{ focus: 'wardrobe' }, { seconds: 1 }]])
   const usual = turns(0.5, still)

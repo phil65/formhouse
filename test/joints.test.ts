@@ -191,6 +191,16 @@ describe('built', () => {
     }
   })
 
+  test('a dresser with too many drawers is in one piece, and those of a shallow one come to the front', () => {
+    const dresser = (size: P3) =>
+      ({ id: 'dresser', type: 'dresser', floor: '', position: [0, 0], rotation: 0, size, open: true }) as HouseObject
+    expect(jointsOf(dresser([5, 0.5, 2]))).toEqual([])
+    expect(leavesIn(buildObject(dresser([5, 0.5, 2]), lib, house.scene))).toEqual([])
+    for (const deep of [0.08, 0.1, 0.5]) {
+      for (const { by } of jointsOf(dresser([0.8, deep, 0.8]))) expect(by![1]).toBeLessThan(-0.01)
+    }
+  })
+
   test('shut on request it is in one piece', () => {
     const [all, shut] = [built(wardrobe({ open: true })), built(wardrobe({ open: true }), true)]
     const meshes = (root: THREE.Object3D) => {
@@ -213,6 +223,8 @@ describe('in the house', () => {
     expect(switchOps(open, 'wardrobe')).toEqual([{ op: 'set', id: 'wardrobe', item: { open: false } }])
     expect(switchOps(withThing(wardrobe({ open: ['drawer'] })), 'wardrobe')).toMatchObject([{ item: { open: false } }])
     expect(switched(withThing(wardrobe({ parts: [PARTS[0]!] })), 'wardrobe')).toBeUndefined()
+    // A name from before it was made anew: nothing stands open.
+    expect(switchOps(withThing(wardrobe({ open: ['attic'] })), 'wardrobe')).toMatchObject([{ item: { open: true } }])
   })
 
   test('a lamp with a door is a lamp', () => {

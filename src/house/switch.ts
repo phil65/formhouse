@@ -1,7 +1,7 @@
 /** What people do to a house without changing it: lamps and fires on and off, doors open and shut. */
 import type { Op } from './edit.js'
 import { find } from './find.js'
-import { jointsOf } from './joints.js'
+import { isOpen, jointsOf } from './joints.js'
 import { wallPoint } from './plan.js'
 import type { House, HouseObject, Opening, P2, Wall } from './schema.js'
 
@@ -25,8 +25,9 @@ export function switched(house: House, id: string): { kind: 'lamp' | 'door'; on:
     return { kind: 'lamp', on: found.item.on ?? (burns(found.item) || house.scene.time !== 'day') }
   }
   if (found?.kind === 'object' && canBeOpen(found.item)) {
-    const { open = false } = found.item
-    return { kind: 'door', on: Array.isArray(open) ? open.length > 0 : open }
+    const { item } = found
+    // A name that nothing on it has opens nothing.
+    return { kind: 'door', on: jointsOf(item).some(({ name }) => isOpen(item, name)) }
   }
   if (found?.kind === 'opening' && canOpen(found.item)) {
     const { open } = found.item
