@@ -12,6 +12,7 @@ import { buildingTop } from '../house/building.js'
 import { CATALOG, objectSize } from '../house/catalog.js'
 import { clamp, doorBehind, extentOf, hangs, type Rehearsal, SCENE } from '../house/film.js'
 import { entries, find } from '../house/find.js'
+import { isOpen, jointsOf } from '../house/joints.js'
 import { placed, restingPose } from '../house/motion.js'
 import { floorElevation } from '../house/plan.js'
 import type { HouseObject, Opening, P3, Scene, Wall } from '../house/schema.js'
@@ -61,6 +62,8 @@ interface Piece {
   /** The door outside it hangs on. */
   door?: Piece | undefined
   opening?: { item: Opening; wall: Wall }
+  /** What opens on an object, by name. */
+  joints?: string[]
   /** What an object reads from the scene. */
   saw: Partial<Scene>
   build(look: Appearance): THREE.Object3D | undefined
@@ -202,6 +205,7 @@ export class Reel {
         id: object.id,
         floor: object.floor,
         object,
+        joints: jointsOf(object).map(({ name }) => name),
         door: this.#pieces.find((one) => one.id === doorBehind(house, object)),
         saw: lent.saw,
         build: ({ time, season, on, color }) => {
@@ -441,6 +445,20 @@ export class Reel {
     return now ? clamp(mix(now.a ?? usual, now.b ?? usual, now.k)) : usual
   }
 
+  /** The same for each of what opens on a thing: what is said of one counts more than what is said of all. */
+  #joints({ id, object, joints }: Piece, time: number): Record<string, number> {
+    if (!object || !joints?.length) return {}
+    const { between } = this.rehearsal
+    const all = between(id, 'open', time)
+    return Object.fromEntries(
+      joints.map((name) => {
+        const usual = Number(isOpen(object, name))
+        const now = between(`${id}/${name}`, 'open', time) ?? all
+        return [name, now ? clamp(mix(now.a ?? usual, now.b ?? usual, now.k)) : usual]
+      }),
+    )
+  }
+
   #setPiece(piece: Piece, time: number): void {
     const { id, object, outer } = piece
     const { house, film, number, onWay, shifted, pivotOf } = this.rehearsal
@@ -448,10 +466,22 @@ export class Reel {
     const { door } = piece
     const opacity = clamp(number(id, 'opacity', time, 1)) * (door ? clamp(1 - this.#open(door, time) * 6) : 1)
     const { a, b, k } = this.#appearance(piece, time)
-    const open = this.#open(piece, time)
+    const [open, joints] = [this.#open(piece, time), this.#joints(piece, time)]
     const [by, turn, scale] = [shifted(id, time), number(id, 'turn', time, 0), number(id, 'scale', time, 1)]
     const way = film.ways.length ? onWay(id, time) : undefined
-    const state = JSON.stringify([opacity, a, b, k, open, by, turn, scale, way, k || opacity < 1 ? this.#dark : 0])
+    const state = JSON.stringify([
+      opacity,
+      a,
+      b,
+      k,
+      open,
+      joints,
+      by,
+      turn,
+      scale,
+      way,
+      k || opacity < 1 ? this.#dark : 0,
+    ])
     if (state === piece.state) return
     piece.state = state
     this.#shadowsDue ||= 'soon'
@@ -466,7 +496,7 @@ export class Reel {
     ]
     for (const old of piece.shown) if (!looks.some(({ look }) => look === old)) old.show(0)
     for (const { look, share } of looks) {
-      look.open(open)
+      look.open((name) => (name === undefined ? open : (joints[name] ?? 0)))
       look.show(share)
     }
     // A lamp that goes on gets brighter while the dark one is still there beneath it.

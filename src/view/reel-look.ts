@@ -97,9 +97,9 @@ export class Look {
     })
   }
 
-  /** Opens a door so far, from 0 to 1. */
-  open(share: number): void {
-    this.#leaves[0]?.open(share)
+  /** Opens each of its doors so far, from 0 to 1, by its name; that of a room has none. */
+  open(share: (name?: string) => number): void {
+    for (const leaf of this.#leaves) leaf.open(share(leaf.name))
   }
 
   show(opacity: number): void {
