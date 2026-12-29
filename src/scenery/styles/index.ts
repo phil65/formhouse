@@ -2,6 +2,7 @@
 import type { Options } from '../../sandbox/options.js'
 import type { GroundKind } from '../kinds.js'
 import type { StyleRoom } from '../style.js'
+import type { OutsideSaid } from '../outside/words.js'
 import type { WaterSaid } from '../water/words.js'
 
 interface Shipped {
@@ -9,10 +10,11 @@ interface Shipped {
   options: Options
   ground?: GroundKind
   water?: WaterSaid
+  outside?: OutsideSaid
   text: () => Promise<{ default: string }>
 }
 
-/** Styles that come along: how large their plots are, what can be set, which ground and water they propose, and their text, which is only loaded when somebody wants it. */
+/** Styles that come along: how large their plots are, what can be set, which ground, water and things around the houses they propose, and their text, which is only loaded when somebody wants it. */
 export const SHIPPED: Record<string, Shipped> = {
   coast: {
     room: { wide: [11, 14.5], deep: 17 },
@@ -150,6 +152,88 @@ export const SHIPPED: Record<string, Shipped> = {
     },
     water: 'sea',
     text: () => import('./harbour.js'),
+  },
+  tents: {
+    room: { wide: [9.5, 13], deep: 14.5 },
+    options: {
+      houses: {
+        type: 'string',
+        enum: ['mixed', 'pavilions', 'yurts', 'marquees', 'ridges', 'tipis'],
+        default: 'mixed',
+        description: 'Round ones with a mast or of felt, large ones with two masts, ones with a ridge, tall cones',
+      },
+      walls: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed', 'canvas', 'earth', 'colorful', 'striped'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'The cloth of the sides, and all of a tipi',
+      },
+      roof: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed', 'canvas', 'earth', 'colorful', 'striped'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'The cloth above; mixed: often striped',
+      },
+      wood: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'Masts, poles, floors, crates',
+      },
+      accent: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'Borders, bands, curtains, doors and flags',
+      },
+      flags: {
+        type: 'boolean',
+        default: true,
+        description: 'Flags on the masts',
+      },
+      camp: {
+        type: 'boolean',
+        default: true,
+        description: 'Campfires, crates, lanterns and small tents beside the large ones',
+      },
+    },
+    ground: 'meadow',
+    outside: {
+      square: 'well',
+      lamps: false,
+      avenue: 'none',
+      gardens: 'open',
+      fields: false,
+    },
+    text: () => import('./tents.js'),
   },
   timber: {
     room: { wide: [11, 14.5], deep: 17 },

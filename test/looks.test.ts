@@ -426,7 +426,10 @@ export default (plot, dice, set) => {
       const [plain, bright] = [await grow(at), await grow({ ...at, look: { values } })]
       expect(bright.said).toEqual([])
       const text = JSON.stringify(bright.grown)
-      const materials = { walls: 'plaster', roof: 'rooftiles', wood: 'wood', accent: 'wood' }
+      // Tents are of cloth.
+      const cloth = { walls: 'fabric', roof: 'fabric', wood: 'wood', accent: 'fabric' }
+      const materials =
+        style === 'tents' ? cloth : { walls: 'plaster', roof: 'rooftiles', wood: 'wood', accent: 'wood' }
       for (const [name, material] of Object.entries(materials))
         // The window frames of `harbour` are painted in plain colors.
         expect(text).toMatch(new RegExp(`"(${material}:|)${values[name as keyof typeof values]}"`))
@@ -441,19 +444,20 @@ export default (plot, dice, set) => {
         house.floors.flatMap((floor) => floor.walls.map(({ surface }) => surface)),
       )
       const first = outside.filter((surface) => surface?.startsWith('plaster') || surface?.startsWith('brick'))
-      expect(first.filter((surface) => surface?.endsWith(values.walls)).length).toBeGreaterThan(first.length / 2)
+      if (style !== 'tents')
+        expect(first.filter((surface) => surface?.endsWith(values.walls)).length).toBeGreaterThan(first.length / 2)
       // Words go on working, one a house with a list.
       const list = await grow({ ...at, look: { values: { walls: ['#112233', '#445566'] } } })
       expect(['#112233', '#445566'].map((color) => JSON.stringify(list.grown).includes(color))).toEqual([true, true])
       const { schema } = await styleOptions(style)
-      const heard = lookOptions(schema!, { values: { ...values, walls: ['#112233', 'yellow', 'no such word', 3] } })
+      const word = style === 'tents' ? 'striped' : 'yellow'
+      const heard = lookOptions(schema!, { values: { ...values, walls: ['#112233', word, 'no such word', 3] } })
       expect(Object.values(heard).flat().sort()).toEqual([
         '#112233',
         '#1f8a5f',
         '#2f6f8f',
         '#b3261e',
-        'mixed',
-        'yellow',
+        ...['mixed', word].sort(),
       ])
     },
   )

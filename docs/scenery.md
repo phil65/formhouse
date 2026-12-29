@@ -256,7 +256,7 @@ for a house of three storeys (with other work on the machine) and adds 60 to 320
   with the id of the plot as all others. Other options for a room may furnish it anew.
 - **`freezeScenery` with this `grown`** keeps the insides, and `growInsides` leaves such a house alone. A house frozen without one gets it from the seed and the look of the scenery.
 - **A style that has an inside of its own keeps it**: a house with stairs, inner doors or things on its floors is not divided, nor one with a room
-  that says what furnishes it (`from: 'living'`). Those rooms are furnished.
+  that says what furnishes it (`from: 'living'`). Those rooms are furnished. So does one [without walls](#houses-without-walls), such as a tent.
 
 What it can't do: a tower or a dormer above the last storey as large as the house gets no stairs and stays empty; a wing behind a wall is one room. Rooms with slanting walls aren't
 divided. Stairs may cover part of a window where there is no better place. A house of three rooms or fewer may have no bath. Halls have no furniture yet.
@@ -291,6 +291,9 @@ another one](#the-ground). A house doesn't hear which it is.
 
 **`water`** is the same for [water](#water), as in a file: `export const water = 'sea'`, or `{ river: true }`.
 
+**`outside`** says [what is around the houses](#around-the-houses), in the same words: `export const outside = { gardens: 'open', lamps: false }`, or `'none'`. What it
+leaves out suits the ground; the scenery and its look may say something else for each of them.
+
 **`plot`** is all a house hears. It never knows another house, so none changes another.
 
 | Field | |
@@ -306,6 +309,13 @@ up to the program. Walls, rooms, roofs with their overhang, zones and objects ha
 the crown of a tree may hang over the edge for a metre.
 
 **The third argument** is what is set: [the options](#options-of-a-style), if the style has any.
+
+#### Houses without walls
+
+A tent is a house of one storey with one room: `floors` has no `walls` at all, `rooms` has the room with the outline of the cloth, which may
+be round, and `objects` the tent, made of `parts`. The rooms then say where the house is, for the trees, gardens and lamps around it; ropes, flags
+and what else stands on the plot don't count. With no roof there is no ceiling either. Cloth that hangs straight down may as well be walls: thin ones
+with `surface: 'fabric:…'` and a `passage`. A path from the way to the door needs a door in an outer wall.
 
 **`dice`** has no stream of random numbers: every number belongs to a name. The same name on the same plot is always the same, so a
 new decision changes none of the others, and each needs a name of its own (`window-0-3`, not `window` in a loop).
@@ -332,7 +342,7 @@ off, and `localeCompare` goes by letters alone. Only `**` with a broken exponent
 for types.
 
 **What is wrong with a house** makes it a plain one, and the place is there all the same: the program throws or doesn't end, the house
-has errors (`checkHouse`) or no outer walls, holds too much, or is larger than its plot. The same reason on many plots is told once:
+has errors (`checkHouse`) or neither outer walls nor [a room without any](#houses-without-walls), holds too much, or is larger than its plot. The same reason on many plots is told once:
 
 ```
 mill-lane-l3, church-way-r1, square-4 and 9 more got a plain house: line 41: TypeError: Cannot read properties of undefined (reading 'at').
@@ -424,9 +434,10 @@ The styles that come along:
 | `fachwerk` | `storeys`, `pitch` of the roofs, `walls`, `beams`, `roof`, `accent`: shutters and doors |
 | `timber` | `storeys`, `pitch`, `walls`, `framing`: plain or rich, `wood`, `roof`, `accent` |
 | `coast` | `walls`, `roofs`: tiled or flat, `shutters`, `pergolas`, `tiles`: the color of the roofs, `wood` of pergolas, tables and chairs |
+| `tents` | `houses`: pavilions, yurts, marquees, ridges or tipis, `walls` and `roof`: the cloth, `wood`, `accent`, `flags`, `camp`: fires, crates and small tents |
 | `harbour` | `storeys`, `gables`, `walls`, `frames`: the color of the windows, `roof`, `accent` |
 
-**All four take the same four names of a look**, as a color or, where they have them, words: `walls`, `roof`, `wood` and `accent`. For `wood`
+**All of them take the same four names of a look**, as a color or, where they have them, words: `walls`, `roof`, `wood` and `accent`. For `wood`
 that is `beams` in `fachwerk` and `frames` in `harbour`; in `coast` `accent` is `shutters` and `roof` is `tiles`. So one look makes
 any of them bright, and the houses keep their shapes. A color is on the material that is there: plaster, bricks,
 tiles, the grain of wood. Walls of stone and boards aren't `walls`: stone stays, boards are `wood`.

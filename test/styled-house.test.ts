@@ -15,12 +15,12 @@ import {
   type Scenery,
   STYLED_HOUSE_SCHEMA,
   type StyledHouse,
-  STYLES,
   type Wishes,
 } from '../src/scenery/index'
 import { withInside } from '../src/scenery/insides/index'
 import { liesAt, SIDES, unmet } from '../src/scenery/insides/wishes'
 import { atOnce } from '../src/steps'
+import { HOMES } from './homes'
 
 const texts = (all: { message: string }[]) => all.map(({ message }) => message)
 const thing = (house: House, id: string) => house.objects.find((one) => one.id === id)
@@ -37,7 +37,7 @@ async function grow(file: StyledHouse, options?: Parameters<typeof growHouse>[1]
 }
 
 describe('a house from a few lines', () => {
-  test.each(STYLES)(
+  test.each(HOMES)(
     'of the style %s is whole, and plain data',
     async (from) => {
       const house = await grow({ from, seed: 7 })
@@ -51,6 +51,13 @@ describe('a house from a few lines', () => {
     },
     60_000,
   )
+
+  test('is a tent with one room, and nothing in it', async () => {
+    const house = await grow({ from: 'tents', seed: 7 })
+    expect(errorsOf(house)).toEqual([])
+    expect(house.floors.map(({ walls, rooms }) => [walls.length, rooms.length])).toEqual([[0, 1]])
+    expect(house.objects.filter(({ floor }) => floor !== undefined)).toEqual([])
+  })
 
   test('is another one with another seed, plot or option, and without its inside the same outside', async () => {
     const file: StyledHouse = { from: 'coast', seed: 2, inside: false }
@@ -236,7 +243,7 @@ describe('what is wrong with the lines', () => {
 })
 
 describe('wishes for the rooms', () => {
-  const outer = Promise.all([1, 2].flatMap((seed) => STYLES.map((from) => grow({ from, seed, inside: false }))))
+  const outer = Promise.all([1, 2].flatMap((seed) => HOMES.map((from) => grow({ from, seed, inside: false }))))
   const inside = async (wishes: Wishes) =>
     (await outer).map((house) => {
       const whole = atOnce(withInside(house, '2', wishes))
@@ -350,7 +357,7 @@ test('who looks into a storey sees nothing that hangs above it outside', async (
 }, 30_000)
 
 test('a house with enough rooms has a bath without anybody saying so', async () => {
-  for (const style of STYLES) {
+  for (const style of HOMES) {
     const { grown } = await growScenery({ style, village: { houses: 6 }, trees: 0, ground: { size: 160 } })
     for (const { id, house } of grown!.houses) {
       const whole = atOnce(withInside(house, id))

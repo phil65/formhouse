@@ -32,17 +32,23 @@ export async function styleFiles(folder: string): Promise<Record<string, string>
     const text = readFileSync(`${folder}/${file}`, 'utf8')
     files[`${name}.ts`] = `${HEAD}${asModule(text)}`
     const generator = generatorOf(text, { timeout: 5000, most: 10_000 })
-    const { room, options = {}, ground, water } = await generator.constants(['room', 'options', 'ground', 'water'])
+    const {
+      room,
+      options = {},
+      ...proposed
+    } = await generator.constants(['room', 'options', 'ground', 'water', 'outside'])
+    const own = Object.entries(proposed).filter(([, value]) => value !== undefined)
     const { wide, deep } = room as { wide: number[]; deep: number }
     rows.push(`  ${name}: {
     room: { wide: [${wide.join(', ')}], deep: ${deep} },
-    options: ${written(options, '    ')},${ground === undefined ? '' : `\n    ground: ${written(ground, '')},`}${water === undefined ? '' : `\n    water: ${written(water, '    ')},`}
+    options: ${written(options, '    ')},${own.map(([name, value]) => `\n    ${name}: ${written(value, '    ')},`).join('')}
     text: () => import('./${name}.js'),
   },\n`)
   }
   files['index.ts'] = `${HEAD}import type { Options } from '../../sandbox/options.js'
 import type { GroundKind } from '../kinds.js'
 import type { StyleRoom } from '../style.js'
+import type { OutsideSaid } from '../outside/words.js'
 import type { WaterSaid } from '../water/words.js'
 
 interface Shipped {
@@ -50,10 +56,11 @@ interface Shipped {
   options: Options
   ground?: GroundKind
   water?: WaterSaid
+  outside?: OutsideSaid
   text: () => Promise<{ default: string }>
 }
 
-/** Styles that come along: how large their plots are, what can be set, which ground and water they propose, and their text, which is only loaded when somebody wants it. */
+/** Styles that come along: how large their plots are, what can be set, which ground, water and things around the houses they propose, and their text, which is only loaded when somebody wants it. */
 export const SHIPPED: Record<string, Shipped> = {
 ${rows.join('')}}
 `

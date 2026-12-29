@@ -1,6 +1,6 @@
 /** What a scenery says about all that stands around its houses, and what suits each ground where it says nothing. */
 import { boolean, integer, isRecord, test, type Test } from '../../house/shapes.js'
-import { joined } from '../../sandbox/words.js'
+import { got, joined } from '../../sandbox/words.js'
 import { pick } from '../dice.js'
 import type { GroundKind } from '../kinds.js'
 
@@ -123,26 +123,41 @@ const NONE: OutsideWords = {
 export const outsideFault = (v: unknown): string | undefined =>
   v === 'none' || isRecord(v) ? undefined : 'none, or what is there such as { square: well, lamps: false }'
 
+export type OutsideSaid = Partial<OutsideWords> | 'none'
+
+/** Of what a style proposes, with its fields. */
+export function outsideProposalFault(v: unknown): string | undefined {
+  if (v === undefined || v === 'none') return undefined
+  if (!isRecord(v)) return `outside must be ${outsideFault(v)}, got ${got(v)}`
+  const words = Object.keys(WORDS) as Word[]
+  const other = Object.keys(v).find((key) => !words.includes(key as Word))
+  if (other !== undefined) return `outside: no field is called "${other}"; there are ${words.join(', ')}`
+  const wrong = words.find((word) => v[word] !== undefined && WORDS[word].must(v[word]))
+  return wrong && `outside: ${wrong} must be ${WORDS[wrong].must(v[wrong])}, got ${got(v[wrong])}`
+}
+
 export interface Decided extends OutsideWords {
   /** The avenue is along all ways, since somebody asked for it. */
   isAsked: boolean
 }
 
-/** What is there: what the file says, else what a look says under the same names, else what suits the ground. */
+/** What is there: what the file says, else what a look says under the same names, else what the style proposes, else what suits the ground. */
 export function wordsOf(
   seed: number,
   kind: GroundKind,
-  said: Partial<OutsideWords> | 'none' = {},
+  said: OutsideSaid = {},
   values: Readonly<Record<string, unknown>> = {},
+  proposed: OutsideSaid = {},
 ): Decided {
   if (said === 'none') return { ...NONE, isAsked: false }
   const heard = (word: Word): unknown => {
     if (said[word] !== undefined) return said[word]
     return Object.hasOwn(values, word) && !WORDS[word].must(values[word]) ? values[word] : undefined
   }
+  const own = proposed === 'none' ? NONE : proposed
   const all = (Object.keys(WORDS) as Word[]).map((word) => [
     word,
-    heard(word) ?? pick(USUAL[kind][word] as readonly unknown[], seed, 'outside', word),
+    heard(word) ?? own[word] ?? pick(USUAL[kind][word] as readonly unknown[], seed, 'outside', word),
   ])
   return { ...(Object.fromEntries(all) as OutsideWords), isAsked: heard('avenue') !== undefined }
 }

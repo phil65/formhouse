@@ -17,10 +17,10 @@ import {
   type Grown,
   type GrownHouse,
   type Scenery,
-  STYLES,
 } from '../src/scenery/index'
 import { withInside } from '../src/scenery/insides/index'
 import { atOnce } from '../src/steps'
+import { HOMES } from './homes'
 
 const place = (more: Partial<Scenery> = {}): Scenery => ({
   seed: 3,
@@ -109,7 +109,7 @@ const trianglesIn = (group: THREE.Object3D) => {
 }
 const faultsOf = (house: House) => texts(checkHouse(house)).filter((message) => !message.startsWith('note:'))
 
-describe.each(STYLES)('the houses of %s', (style) => {
+describe.each(HOMES)('the houses of %s', (style) => {
   test.each([1, 4])('outside they stay as they are, and inside one gets everywhere (seed %i)', async (seed) => {
     const grown = await grow(place({ style, seed }))
     for (const one of grown.houses) {
@@ -143,6 +143,15 @@ describe.each(STYLES)('the houses of %s', (style) => {
     expect(faultsOf(house).filter((message) => !known.includes(message))).toEqual([])
     expect(JSON.parse(JSON.stringify(house))).toEqual(house)
   }, 30_000)
+})
+
+test('a tent has the one room its style gives it, and nothing else', async () => {
+  const scenery = place({ style: 'tents' })
+  const before = await grow(scenery)
+  const { grown, problems, style: told } = await growInsides(scenery, before)
+  expect([problems, told]).toEqual([[], []])
+  expect(grown.houses.map(({ house }) => house.floors)).toEqual(before.houses.map(({ house }) => house.floors))
+  expect(grown.houses.flatMap(({ house }) => house.floors.flatMap(({ rooms }) => rooms))).toHaveLength(3)
 })
 
 /** A storey with walls around these rooms, inside where two of them meet. */

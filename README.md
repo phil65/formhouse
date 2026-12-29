@@ -423,7 +423,7 @@ import { checkScenery, describeScenery, growScenery, houseOf } from 'formhouse/s
 
 const scenery = {
   seed: 7, // another one is another place
-  style: 'fachwerk', // or 'timber', 'coast', 'harbour' (`STYLES`), or one of your own
+  style: 'fachwerk', // or 'timber', 'coast', 'harbour', 'tents' (`STYLES`), or one of your own
   options: { walls: 'white', pitch: 56 }, // what this style has to set; the rest is as usual
   // Or 'beach', 'heath', 'desert', 'snow'; metres a side, and how far the highest point is above the square
   ground: { kind: 'meadow', size: 340, hills: 4 },

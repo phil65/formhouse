@@ -16,8 +16,12 @@ import { Names, purposes } from './rooms.js'
 import { outlineOf, type Shell, shellOf } from './shell.js'
 import { needsOf } from './wishes.js'
 
-/** Whether somebody has thought of the inside already: stairs, doors between rooms, things in them, or files that furnish them. */
+/**
+ * Whether somebody has thought of the inside already: stairs, doors between rooms, things in them, or files that furnish them.
+ * What is in a tent, which has no walls, only its style knows.
+ */
 export const hasInside = ({ floors, objects }: House): boolean =>
+  floors.every(({ walls }) => !walls.length) ||
   objects.some(({ floor }) => floor !== undefined) ||
   floors.some(
     ({ walls, rooms }) =>
