@@ -154,6 +154,21 @@ test('a tent has the one room its style gives it, and nothing else', async () =>
   expect(grown.houses.flatMap(({ house }) => house.floors.flatMap(({ rooms }) => rooms))).toHaveLength(3)
 })
 
+test('round houses have a room for each storey, and one can live in it', async () => {
+  const scenery = place({ style: 'toadstool', options: { storeys: 'two', houses: 'toadstools' } })
+  const before = await grow(scenery)
+  const { grown, problems, style: told } = await growInsides(scenery, before)
+  expect([problems, told]).toEqual([[], []])
+  for (const [i, one] of grown.houses.entries()) {
+    const { house } = one
+    expect(outsideOf(one)).toEqual(outsideOf(before.houses[i]!))
+    expect([one.id, wrongInside(house)]).toEqual([one.id, []])
+    expect(house.floors.map(({ rooms }) => rooms.map(({ id }) => id))).toEqual([['living'], ['bedroom']])
+    for (const id of ['living.sofa', 'bedroom.bed'])
+      expect([one.id, thing(house, id)?.floor]).toEqual([one.id, expect.any(String)])
+  }
+}, 30_000)
+
 /** A storey with walls around these rooms, inside where two of them meet. */
 function storey(id: string, elevation: number, rooms: Record<string, P2[]>, ...doors: P2[]): Floor {
   const walls = new Map<string, Floor['walls'][number]>()

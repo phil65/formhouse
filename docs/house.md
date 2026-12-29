@@ -59,7 +59,7 @@ They are for [the step that makes the insides](scenery.md#inside-the-houses), so
 - **The outside follows no wish.** The style has made the house before anybody asks for rooms, so a cottage has no five bedrooms. What has no place is told and
   is no error: `wishes: 4 bedrooms wished, but the house has 2: it has room for 5 rooms on 1 storey: …`. More storeys (an option of most
   styles), a larger plot or another seed help.
-- A house with an inside of its own keeps that, whatever is wished.
+- A house with an inside of its own keeps that, whatever is wished: those of `toadstool` have one round room a storey, a living room and a bedroom.
 
 ## Changes and freezing
 
