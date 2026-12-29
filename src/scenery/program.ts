@@ -170,7 +170,7 @@ export class Program {
     try {
       for (const { wishes, ...one } of plots) {
         const asked = this.hears.includes('wishes') ? { ...one, wishes: wishes ?? {} } : one
-        const { facts, seed, set } = asked
+        const { facts } = asked
         const key = JSON.stringify(asked)
         let answer = round.get(key)
         if (answer) count.kept++

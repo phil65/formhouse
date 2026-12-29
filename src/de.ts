@@ -1,6 +1,7 @@
 /** The library's texts in German: `names(house, GERMAN)`, `planSheet(house, floor, title, GERMAN)`. */
 import type { Examples } from './agent/examples.js'
-import type { Side } from './house/schema.js'
+import { renamed } from './house/renamed.js'
+import type { House, Side } from './house/schema.js'
 import type { Words } from './house/words.js'
 
 const SIDES: Record<Side, string> = { north: 'Nord', east: 'Ost', south: 'Süd', west: 'West' }
@@ -136,6 +137,91 @@ export const EXAMPLE_NAMES: Record<string, string> = {
   'Garden path': 'Gartenweg',
   'Ground floor': 'Erdgeschoss',
 }
+
+/** What styles and room files call things, in small letters. */
+const HOUSE_NAMES: Record<string, string> = {
+  // Houses
+  house: 'Haus',
+  'plain house': 'Einfaches Haus',
+  'detached house': 'Einfamilienhaus',
+  'semi-detached house': 'Doppelhaushälfte',
+  'semi-detached houses': 'Doppelhaus',
+  'terraced house': 'Reihenhaus',
+  'terraced houses': 'Reihenhäuser',
+  bungalow: 'Bungalow',
+  'timber house': 'Fachwerkhaus',
+  'harbour house': 'Haus am Hafen',
+  'coast house': 'Haus an der Küste',
+  // Storeys
+  floor: 'Geschoss',
+  ground: 'Erdgeschoss',
+  'ground floor': 'Erdgeschoss',
+  'upper floor': 'Obergeschoss',
+  'first floor': '1. Obergeschoss',
+  'second floor': '2. Obergeschoss',
+  attic: 'Dachgeschoss',
+  // Rooms
+  hall: 'Diele',
+  landing: 'Flur',
+  'living room': 'Wohnzimmer',
+  'sitting room': 'Kleines Wohnzimmer',
+  'dining room': 'Esszimmer',
+  kitchen: 'Küche',
+  bedroom: 'Schlafzimmer',
+  "children's room": 'Kinderzimmer',
+  'guest room': 'Gästezimmer',
+  study: 'Arbeitszimmer',
+  bathroom: 'Bad',
+  'guest toilet': 'Gäste-WC',
+  storeroom: 'Abstellraum',
+  garage: 'Garage',
+  'roof terrace': 'Dachterrasse',
+  // Around the house
+  path: 'Weg',
+  drive: 'Einfahrt',
+  terrace: 'Terrasse',
+  yard: 'Hof',
+  canopy: 'Vordach',
+  carport: 'Carport',
+  'window in the gable': 'Giebelfenster',
+  porch: 'Vorbau',
+  step: 'Stufe',
+  lantern: 'Laterne',
+  woodpile: 'Holzstapel',
+  'pile of wood': 'Holzstapel',
+  'timber frame': 'Fachwerk',
+  // Furniture
+  stairs: 'Treppe',
+  armchair: 'Sessel',
+  bed: 'Bett',
+  'bedside table': 'Nachttisch',
+  bench: 'Bank',
+  bookshelf: 'Bücherregal',
+  chair: 'Stuhl',
+  'chest of drawers': 'Kommode',
+  'coffee table': 'Couchtisch',
+  desk: 'Schreibtisch',
+  'floor lamp': 'Stehlampe',
+  plant: 'Pflanze',
+  rug: 'Teppich',
+  sofa: 'Sofa',
+  table: 'Tisch',
+  'table lamp': 'Tischlampe',
+  vase: 'Vase',
+  wardrobe: 'Kleiderschrank',
+}
+
+/**
+ * A copy of a house that came from a style, with German names: `inGerman(house)`. Its storeys, rooms, terraces, furniture and
+ * all parts of the style `suburb` have one; what has none here, such as the parts of other styles, keeps its name. Doors and
+ * windows have no names of their own: `names(house, GERMAN)` calls them by their rooms.
+ */
+export const inGerman = (house: House): House =>
+  renamed(house, (name) => {
+    const [, word, number = ''] = /^(.*?)( \d+)?$/s.exec(name)!
+    const own = word!.toLowerCase()
+    return Object.hasOwn(HOUSE_NAMES, own) ? `${HOUSE_NAMES[own]}${number}` : name
+  })
 
 /** For the options of the prompts and tools: the agent sees how things are called in German. */
 export const GERMAN_EXAMPLES: Examples = {

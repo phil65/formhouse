@@ -372,6 +372,24 @@ the crown of a tree may hang over the edge for a metre.
 
 **The third argument** is what is set: [the options](#options-of-a-style), if the style has any.
 
+`alone: true` is there only when [somebody wants this house by itself](house.md), not on a plot of a village. `suburb` gives one half of two there, and both halves on a plot.
+
+#### Styles that hear the wishes
+
+`export const hears = ['wishes']`, and the fourth argument is [what somebody wishes for the rooms](house.md#wishes-for-the-rooms): always an object, `{}` without wishes. Such a style can plan the house
+from them, and **it is responsible for them**: it brings [an inside of its own](#inside-the-houses), nobody counts the rooms again, and `inside: false` keeps them. A style
+without that line gets nothing new, and its wishes are for the step that makes the insides.
+
+**What can't be is refused**, not swapped for something else without a word. In the place of a house the program returns a sentence and the field it is about:
+
+```ts
+return { refuse: 'a bungalow has one storey: leave out storeys', at: 'options.storeys' } // or 'wishes.bedrooms', 'plot.wide'
+```
+
+That is no fault of the style, so `style` stays empty. `growHouse` gives no house and one error at that field of the file, `options: a bungalow has one storey: leave out storeys`; when the file says nothing
+there, at `options`, `wishes` or `plot`, or at the file. In a scenery a plain house stands there, with a warning at the field in the `changes` of its plot, or in the scenery's own `options`,
+once with all plots it is about. Any style may do this, for its options as well. Say what would do, with numbers: a person reads it, or an agent that writes the file again.
+
 #### Houses without walls
 
 A tent is a house of one storey with one room: `floors` has no `walls` at all, `rooms` has the room with the outline of the cloth, which may
@@ -423,8 +441,9 @@ const { grown, problems, style } = await growScenery(scenery, { styleOf: (name) 
 words. `checkScenery(scenery, { styles: ['coast.style.ts'] })` takes these names for known; how many houses there is room for only
 `growScenery` can say, for it depends on `room`.
 
-**Nine come along as such a text**, as examples to use, read and change:
+**Ten come along as such a text**, as examples to use, read and change:
 
+- `suburb`: homes as most people have them, detached, in pairs, in rows or as bungalows, [planned from the wishes](house.md#a-home-to-begin-with);
 - `timber`: half-timbered houses with jettied floors;
 - `coast`: plastered houses in steps, with terraces;
 - `harbour`: tall brick fronts with gables and hoists;
@@ -505,6 +524,7 @@ The styles that come along:
 | Style | Options |
 | --- | --- |
 | `fachwerk` | `storeys`, `pitch` of the roofs, `walls`, `beams`, `roof`, `accent`: shutters and doors |
+| `suburb` | `kind`: detached, semi, terraced or bungalow, `area` in square metres and `storeys`, 0 for what suits, `roofs`, `garage`: garage, carport or none, `solar`, `walls`, `roof`, `wood`: carports, canopies, terraces, `accent`: doors |
 | `timber` | `storeys`, `pitch`, `walls`, `framing`: plain or rich, `wood`, `roof`, `accent` |
 | `coast` | `walls`, `roofs`: tiled or flat, `shutters`, `pergolas`, `tiles`: the color of the roofs, `wood` of pergolas, tables and chairs |
 | `tents` | `houses`: pavilions, yurts, marquees, ridges or tipis, `walls` and `roof`: the cloth, `wood`, `accent`, `flags`, `camp`: fires, crates and small tents |
@@ -577,7 +597,7 @@ A warning, since another seed moves plots: `changes "church-way-r15": no house g
 - **Shells**: outer faces only, windows laid onto the wall, dark panes. They take every house of one block under one roof of any
   type; timber made of plain boxes becomes beams, other things outside are built as in a house. A house of another shape (wings,
   several roofs, a flat in a building), or one with skylights, solar panels, lights along its roof, terraces or paths (`zones`), is
-  built whole, without its lawn; zones lie as high as its plot, also where the hill goes on beside it. What a house brings as
+  built whole, without its lawn and its inner walls; zones lie as high as its plot, also where the hill goes on beside it. What a house brings as
   `materials` (photos, patterns) isn't shown yet: a library has the pictures of one house.
 - **One mesh a surface** as it is written (`plaster:#efe2bf`), and one with vertex colors for everything plain.
 - **Light, sky, haze and time are the host's.** Shells know only the day, in summer or, on `snow`, in winter.
