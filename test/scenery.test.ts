@@ -248,7 +248,7 @@ describe('what is wrong', () => {
     expect(messages({ ...small(), tree: 4 })).toEqual(['no field is called "tree"; did you mean "trees"?'])
     expect(messages({ ...small(), ground: { river: { wide: 7 } }, keep: [] })).toEqual([
       'no field is called "keep": a house made by hand is in changes, by the id of its plot: changes: { square-1: { house: … } }',
-      'ground: "river" is not there yet: there are no rivers and bridges yet. Leave it out',
+      'ground: no field is called "river": beside style and village write water: { river: true }',
     ])
   })
 
