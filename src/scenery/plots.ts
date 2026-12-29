@@ -19,6 +19,10 @@ const FIRST = 17
 const BESIDE = 8
 /** What is further away isn't told: as far as a house is concerned there is nothing. */
 const OPEN = 20
+/** From where nothing stands any more at some water to a plot: its ground runs out before the bank begins. */
+const BANK = 4
+/** Water that is nearer than this on a side of a plot lies beside it. */
+const SEEN = 40
 /** So far beyond a plot its ground has run out into the hill. */
 const BEYOND = 5
 
@@ -83,7 +87,8 @@ export function plotsOf({
   square: around,
   ways,
   hills,
-}: Omit<Layout, 'plots' | 'used' | 'next' | 'paving'>): Plot[] {
+  water,
+}: Omit<Layout, 'plots' | 'used' | 'next' | 'paving' | 'missing'>): Plot[] {
   const square = aroundSquare(seed, around, room)
   const taken = TAKEN.slice(0, ways.length)
   const clear = (plot: Plot, way: Way) => {
@@ -103,6 +108,7 @@ export function plotsOf({
           Math.max(Math.abs(x), Math.abs(y)) < size / 2 - 3 && Math.abs(hills([x, y]) - plot.height) <= DEEPEST,
       ) &&
       clear(plot, way) &&
+      !water?.isNear(plot, BANK) &&
       !(before && meet(plot, before, GAP)) &&
       !square.some((other) => meet(plot, other, GAP))
     const beside = besideWay(seed, way, room, fits, hills)
@@ -119,7 +125,7 @@ export function plotsOf({
 }
 
 /** What a house may know of the plot it stands on. */
-export function factsOf(plot: Plot, { plots, ways, hills }: Layout): StylePlot {
+export function factsOf(plot: Plot, { plots, ways, hills, water }: Layout): StylePlot {
   const [w, d] = plot.half
   // Plots further away than this can't be within the range of `free`.
   const near = plots.filter(
@@ -155,7 +161,13 @@ export function factsOf(plot: Plot, { plots, ways, hills }: Layout): StylePlot {
         return far < BESIDE + wide / 2 && out > far * 0.7
       }),
     )
-    return near ? 'street' : 'open'
+    if (near) return 'street'
+    // Before it is no other house on this side.
+    const step: P2 = [ahead[0] - middle[0], ahead[1] - middle[1]]
+    const most = room[side] < OPEN ? room[side] : SEEN
+    for (let far = 2; water && far < most; far += 2)
+      if (spots.some(([x, y]) => water.isWet([x + step[0] * far, y + step[1] * far]))) return 'water'
+    return 'open'
   }
   const slope = (spot: P2) => cm(hills(onPlan(plot, spot)) - plot.height)
   return {

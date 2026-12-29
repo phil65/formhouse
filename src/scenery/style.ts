@@ -5,8 +5,8 @@
 import type { House } from '../house/schema.js'
 import type { Options, OptionValues } from '../sandbox/options.js'
 
-/** What lies beside a plot. */
-export type Edge = 'street' | 'square' | 'neighbour' | 'open'
+/** What lies beside a plot; `water` in sight, with no house between. Of a front it is always the street or the square. */
+export type Edge = 'street' | 'square' | 'neighbour' | 'open' | 'water'
 
 /** What a house may know of the plot it stands on: never another house. */
 export interface StylePlot {
@@ -20,7 +20,7 @@ export interface StylePlot {
   deep: number
   /** As one sees them from the street: `front` is where one comes from. `neighbour`: the next plot is less than 8 m away. */
   edges: { front: Edge; right: Edge; back: Edge; left: Edge }
-  /** Metres to the next plot, up to 20. */
+  /** Metres to the next plot, up to 20; water doesn't count. */
   free: { left: number; right: number; back: number }
   /** How much higher the hill is 5 m beyond each side than the plot, which is level; lower is less than 0. */
   slope: { front: number; right: number; back: number; left: number }

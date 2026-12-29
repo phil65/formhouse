@@ -22,15 +22,19 @@ export interface Wanted {
   seed: string
   /** What is written on it. */
   name?: string
+  /** How high its foot is, where that isn't the ground. */
+  height?: number
+  /** Another file hears its options as well: it has to be as large as that. */
+  isFitted?: true
 }
 
-const point = (degrees: number, far: number, from: P2 = [0, 0]): P2 => {
+export const point = (degrees: number, far: number, from: P2 = [0, 0]): P2 => {
   const [c, s] = towards(degrees)
   return [mm(from[0] + c * far), mm(from[1] + s * far)]
 }
-const angleOf = ([x, y]: P2) => cm((Math.atan2(y, x) * 180) / Math.PI)
+export const angleOf = ([x, y]: P2) => cm((Math.atan2(y, x) * 180) / Math.PI)
 /** Turned so that its front looks this way, in degrees, east at 0. */
-const facing = (degrees: number) => cm((((degrees + 90) % 360) + 360) % 360)
+export const facing = (degrees: number) => cm((((degrees + 90) % 360) + 360) % 360)
 
 const BENCHES = 3
 /** From the middle of the square to its stalls, beside each other in a ring. */

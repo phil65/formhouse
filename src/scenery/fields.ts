@@ -8,6 +8,7 @@ import { GROUND_KINDS, isTint, kindFault } from './kinds.js'
 import { GARDEN, outsideFault, WORDS } from './outside/words.js'
 import { SHIPPED } from './styles/index.js'
 import { DEEP, WIDE } from './style.js'
+import { WATER_WORDS, waterFault, WATERS } from './water/words.js'
 import { MOST_WAYS } from './ways.js'
 
 export interface Field {
@@ -97,6 +98,7 @@ export const GROUND: Shape = {
   },
   needed: [],
 }
+export const WATER: Shape = { fields: WATER_WORDS, needed: [] }
 export const VILLAGE: Shape = {
   fields: {
     houses: { must: integer(0, 100), text: 'How many houses; the size and the ways say how many there is room for.' },
@@ -224,6 +226,18 @@ export const SCENERY: Shape = {
       text: 'What the style has to set, by name; only what is to differ from its defaults.',
     },
     ground: { must: record(schemaOf(GROUND)), text: 'The land the place lies on.' },
+    water: {
+      must: test(
+        {
+          ...schemaOf(WATER),
+          type: ['object', 'string'],
+          pattern: `^(${[...WATERS, 'none'].join('|')})$`,
+          minProperties: 1,
+        },
+        waterFault,
+      ),
+      text: 'All the water there is, one by its name or some with a side or a name; left out, a beach has a sea and other grounds nothing.',
+    },
     village: { must: record(schemaOf(VILLAGE)), text: 'The houses and the ways between them.' },
     trees: {
       must: integer(0, 400),

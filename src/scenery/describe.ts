@@ -1,9 +1,9 @@
 /** What a place has, in words for an agent that cannot see it: at most some 25 lines. */
-import { sideOf } from '../house/plan.js'
+import { bounds, sideOf } from '../house/plan.js'
 import type { P2 } from '../house/schema.js'
 import { reach } from './dice.js'
 import { KINDS as GROUNDS } from './kinds.js'
-import type { Grown, Outside, Plot, Tree } from './schema.js'
+import type { Grown, Outside, Plot, Tree, Water, Waters } from './schema.js'
 
 const metres = ([x, y]: P2) => `[${Math.round(x)}, ${Math.round(y)}]`
 const some = (count: number, one: string, many = `${one}s`) => `${count || 'no'} ${count === 1 ? one : many}`
@@ -68,11 +68,36 @@ function aroundThem({ things, gardens, fields }: Outside, trees: Tree[], ways: G
   return all.length ? [`Outside: ${all.join('; ')}.`] : []
 }
 
+/** Where the water is, what it is called and what leads over it. */
+function waterIn({ waters, bridges, jetties }: Waters): string[] {
+  const place = ({ id, side, line, wide, outline }: Water) => {
+    if (side) return `in the ${side}`
+    if (line) {
+      const over = bridges.filter(({ water }) => water === id)
+      const mouth = waters.some(({ kind }) => kind === 'sea') ? 'the sea' : sideOf(line.at(-1)!)
+      const wides = wide!.map(Math.round)
+      const [least, most] = [Math.min(...wides), Math.max(...wides)]
+      return `from ${sideOf(line[0]!)} to ${mouth}, ${least === most ? most : `${least} to ${most}`} m wide, ${over.length ? `with ${over.map((one) => `${one.id} at ${metres(one.at)}`).join(', ')}` : 'without a bridge'}`
+    }
+    const [west, south, east, north] = bounds(outline)
+    return `around ${metres([(west + east) / 2, (south + north) / 2])}, ${Math.round(east - west)} x ${Math.round(north - south)} m`
+  }
+  const each = waters.map((one) => {
+    const called = one.name ? `${one.name}, a ${one.kind} (${one.id})` : `a ${one.kind} (${one.id})`
+    return `${called} ${place(one)}${one.frozen ? ', frozen' : ''}`
+  })
+  const out = jetties.map(({ id, at }) => `${id} at ${metres(at)}`)
+  return [
+    `Water, ${-waters[0]!.level} m below the square: ${each.join('; ')}.${out.length ? ` Out into it: ${out.join(', ')}.` : ''}`,
+  ]
+}
+
 /** Ways, houses and free plots with their ids. */
 export function describeScenery({
   seed,
   style,
   ground,
+  water,
   square,
   ways,
   plots,
@@ -94,6 +119,9 @@ export function describeScenery({
   const single = houses.filter((_, i) => kinds.some(({ name, count }) => name === names[i] && count === 1))
   const special = single.length > SPECIAL ? [] : single
   const plain = plots.filter(({ id }) => houses.some((house) => house.id === id && house.plain))
+  // Told with the water.
+  const decks = [...(water?.bridges ?? []), ...(water?.jetties ?? [])].map(({ id }) => id)
+  const things = outside?.things.filter(({ id }) => !decks.includes(id)) ?? []
   // The first two points are the front of one place, beside each other.
   const across = 2 * reach((square[0]![0] + square[1]![0]) / 2, (square[0]![1] + square[1]![1]) / 2)
   const atSquare = (list: Plot[]) =>
@@ -106,11 +134,12 @@ export function describeScenery({
     `Style ${style}, seed ${seed}: ${some(houses.length, 'house')}, ${some(ways.length, 'way')} and ${grows} on ${ground.size} x ${ground.size} m; the highest point is ${high.toFixed(1)} m above the square.`,
     `The ground is ${GROUNDS[ground.kind ?? 'meadow'].about}${ground.color ? `, in ${ground.color}` : ''}.`,
     'Points are [east, north] in metres, [0, 0] is the middle of the square. l and r are the sides of a way seen from the square.',
+    ...(water ? waterIn(water) : []),
     `Square, ${Math.round(across)} m across: ${atSquare(used) || 'no houses'}.`,
-    ...ways.map(({ id, name, line }) => {
+    ...ways.map(({ id, name, line, until }) => {
       const end = line.at(-1)!
       const count = used.filter(({ way }) => way === id).length
-      return `${name} (${id}) leads ${sideOf(end)} to ${metres(end)}: ${some(count, 'house')}${count ? `, ${sidesOf(id, used)}` : ''}.`
+      return `${name} (${id}) leads ${sideOf(end)} to ${until ? 'the shore at ' : ''}${metres(end)}: ${some(count, 'house')}${count ? `, ${sidesOf(id, used)}` : ''}.`
     }),
     `Kinds: ${
       kinds
@@ -125,7 +154,7 @@ export function describeScenery({
           `${plain.length === 1 ? 'A plain house stands' : 'Plain houses stand'} on ${plain.map(({ id }) => id).join(', ')}: the style has none for ${plain.length === 1 ? 'it' : 'them'}.`,
         ]
       : []),
-    ...(outside ? aroundThem(outside, trees, ways) : []),
+    ...(outside ? aroundThem({ ...outside, things }, trees, ways) : []),
     `Free plots: ${freeIds || 'none'}.${next ? ` One more house would stand on ${next}.` : ''}`,
   ].join('\n')
 }

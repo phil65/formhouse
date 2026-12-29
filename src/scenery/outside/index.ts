@@ -17,6 +17,7 @@ import { fieldsOf } from './land.js'
 import { type PieceWork, withShapes } from './pieces.js'
 import { Site } from './site.js'
 import { avenueOf, lamps, onSquare, signposts, type Wanted } from './things.js'
+import { boats, overWater } from './water.js'
 import { wordsOf } from './words.js'
 
 /** From the trunk of a tree to a path, a border and a hedge, and to a field. */
@@ -53,16 +54,28 @@ export async function withOutside(
     if (path) site.takeLine(path.line, path.wide)
     for (const line of border?.lines ?? []) site.takeLine(line, 0.3)
   }
-  const wanted: Wanted[] = [...onSquare(site, words, kind)]
+  const { bridges = [], jetties = [] } = grown.water ?? {}
+  const needed = overWater(grown, bridges, 'bridge')
+  // Without anything outside a way just ends at the shore.
+  const led = scenery.outside === 'none' ? [] : overWater(grown, jetties, 'jetty')
+  for (const { at } of led) site.take(at, 1)
+  const wanted: Wanted[] = [...needed, ...led, ...onSquare(site, words, kind)]
   await turns.next()
   if (words.signposts) wanted.push(...signposts(site))
   if (words.lamps) wanted.push(...lamps(site))
   await turns.next()
   const avenue = avenueOf(site, words)
   await turns.next()
+  if (words.boats) wanted.push(...boats(site, led.length ? jetties : []))
   const fields = words.fields ? await turns.run(fieldsOf(site)) : []
   // All is as it would be without changes, and they come over it.
-  const isThere = ({ id = '' }: { id?: string }) => changes[id] !== 'none'
+  const isNeeded = (id: string) => needed.some((one) => one.id === id)
+  const isThere = ({ id = '' }: { id?: string }) => changes[id] !== 'none' || isNeeded(id)
+  for (const { id } of needed)
+    if (changes[id] === 'none') {
+      const message = `changes "${id}": a way needs it, so it can't be none: give it other options, a look or another piece with from`
+      work.found.push({ message, item: changes, key: id })
+    }
   const { of, ...made } = await withShapes(wanted.filter(isThere), scenery, site, work)
   const outside: Outside = { ...made, gardens, fields: fields.filter(isThere) }
   for (const { id } of fields)
@@ -75,7 +88,12 @@ export async function withOutside(
     work,
   )
   const trees = [...grown.trees.filter((tree) => !isInWay(tree, outside)), ...avenue]
-  return { grown: { ...grown, trees, outside }, ...(of && { of }) }
+  // Nobody walks on a jetty that isn't there.
+  const water = grown.water && {
+    ...grown.water,
+    jetties: jetties.filter((one) => led.some(({ id }) => id === one.id) && isThere(one)),
+  }
+  return { grown: { ...grown, ...(water && { water }), trees, outside }, ...(of && { of }) }
 }
 
 const isNear = (lines: readonly P2[][], tree: Tree, far: number) =>

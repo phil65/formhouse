@@ -2,15 +2,17 @@
 import type { Options } from '../../sandbox/options.js'
 import type { GroundKind } from '../kinds.js'
 import type { StyleRoom } from '../style.js'
+import type { WaterSaid } from '../water/words.js'
 
 interface Shipped {
   room: StyleRoom
   options: Options
   ground?: GroundKind
+  water?: WaterSaid
   text: () => Promise<{ default: string }>
 }
 
-/** Styles that come along: how large their plots are, what can be set, which ground they propose, and their text, which is only loaded when somebody wants it. */
+/** Styles that come along: how large their plots are, what can be set, which ground and water they propose, and their text, which is only loaded when somebody wants it. */
 export const SHIPPED: Record<string, Shipped> = {
   coast: {
     room: { wide: [11, 14.5], deep: 17 },
@@ -146,6 +148,7 @@ export const SHIPPED: Record<string, Shipped> = {
         description: 'Shutters, doors and awnings',
       },
     },
+    water: 'sea',
     text: () => import('./harbour.js'),
   },
   timber: {

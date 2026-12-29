@@ -20,7 +20,7 @@ const TRIES = 60
  * comes at the end. There may be fewer than asked for where there is no room. The ground says what they are.
  */
 export function treesOf(
-  { seed, size, square: { radius }, ways, plots, used }: Layout,
+  { seed, size, square: { radius }, ways, plots, used, water }: Layout,
   ground: GroundKind,
   count = KINDS[ground].trees.count,
 ): Tree[] {
@@ -48,6 +48,7 @@ export function treesOf(
     const isShrub = kinds.shrubs > 0 && chance(seed, 'tree', i, 'shrub') < kinds.shrubs
     const room = isShrub ? large * LOW : large
     if (far < radius + 4 || ways.some(({ line, wide }) => nearestOn(line, at).far < wide / 2 + 2.2)) continue
+    if (water && water.off(at) < 0) continue
     if (used.some((plot) => farFrom(plot, at) < CLEAR * room)) continue
     if (trees.some((tree) => reach(tree.at[0] - at[0], tree.at[1] - at[1]) < 2.6 * (roomOf(tree) + room))) continue
     const tall = garden ? kinds.garden : far > 60 && firs(...at) > 0.55 ? kinds.far : kinds.wood

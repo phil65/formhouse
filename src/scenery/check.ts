@@ -18,6 +18,7 @@ import {
   type Shape,
   STYLES,
   VILLAGE,
+  WATER,
   WISHES,
 } from './fields.js'
 import { wallless } from './fit.js'
@@ -26,6 +27,8 @@ import { type PlotChange, type Scenery, USUAL } from './schema.js'
 import { ROOM, type Room } from './style.js'
 import { SHIPPED } from './styles/index.js'
 import type { GroundKind } from './kinds.js'
+import { landOf } from './said.js'
+import { WATERS, type WaterSaid, type Wished } from './water/words.js'
 import { isThingId } from './outside/ids.js'
 import { MOST_WAYS, wayId } from './ways.js'
 
@@ -34,8 +37,6 @@ const COMPARED = 10
 
 /** What the format is meant to have one day: who has read of it hears that it isn't a typing error. */
 const LATER: Record<string, string> = {
-  river: 'there are no rivers and bridges yet',
-  bridge: 'there are no rivers and bridges yet',
   season: 'winter is ground: { kind: snow }, and else a place has its summer day',
   time: 'a place always has its summer day so far; time and season are up to who shows it',
 }
@@ -47,6 +48,12 @@ const RENAMED: Record<string, string> = {
     '"plots" is called "changes" now, and "empty" is "none": changes: { square-2: none, mill-lane-l3: { seed: 2 } }',
 }
 
+/** Water is a field beside the ground, wherever somebody looks for it. */
+const WET: Record<string, string> = {
+  ...Object.fromEntries(WATERS.map((kind) => [kind, `water: { ${kind}: true }`])),
+  bridge: 'water: river, and each way that crosses it has a bridge',
+}
+
 type Fields = Record<string, unknown>
 
 export function fieldFaults(where: string, item: Fields, { fields, needed }: Shape): Fault[] {
@@ -55,6 +62,8 @@ export function fieldFaults(where: string, item: Fields, { fields, needed }: Sha
     if (Object.hasOwn(fields, key)) return []
     const later = Object.hasOwn(LATER, key) ? LATER[key] : undefined
     if (later) return [{ message: `${own}"${key}" is not there yet: ${later}. Leave it out`, item, key }]
+    const wet = Object.hasOwn(WET, key) ? WET[key] : undefined
+    if (wet) return [{ message: `${own}no field is called "${key}": beside style and village write ${wet}`, item, key }]
     const renamed = !where && Object.hasOwn(RENAMED, key) ? RENAMED[key] : undefined
     if (renamed) return [{ message: renamed, item, key }]
     const [like] = closest(key, Object.keys(fields), 1)
@@ -133,12 +142,13 @@ export const styleIn = (names: readonly string[]): Test =>
 /** Everything that can be said without knowing the style. */
 function shapeFaults(value: unknown, styles: readonly string[]): Fault[] {
   if (!isRecord(value)) return [{ message: 'a scenery has fields: style, village, and more', item: value }]
-  const { ground, village, changes, options, outside } = value
+  const { ground, village, changes, options, outside, water } = value
   const style = { ...SCENERY.fields.style!, must: styleIn(styles) }
   return [
     ...fieldFaults('', value, { ...SCENERY, fields: { ...SCENERY.fields, style } }),
     ...(isRecord(options) ? settingFaults(options, value) : []),
     ...(isRecord(ground) ? fieldFaults('ground', ground, GROUND) : []),
+    ...(isRecord(water) ? fieldFaults('water', water, WATER) : []),
     ...(isRecord(outside) ? fieldFaults('outside', outside, OUTSIDE) : []),
     ...(isRecord(village) ? fieldFaults('village', village, VILLAGE) : []),
     ...(isRecord(village) && village.ways !== undefined && !VILLAGE.fields.ways!.must(village.ways)
@@ -149,18 +159,37 @@ function shapeFaults(value: unknown, styles: readonly string[]): Fault[] {
 }
 
 /** More houses than there is room for. */
-function roomFaults(scenery: Scenery, { used, size, ways }: Layout): Fault[] {
+function roomFaults(scenery: Scenery, { used, size, ways, water }: Layout): Fault[] {
   const { village, ground } = scenery
   if (used.length >= village.houses) return []
   const instead = joined([
     'fewer houses',
     ...(ways.length < MOST_WAYS ? ['another way'] : []),
     ...(size < LARGEST_SIZE ? [`a larger ground.size than ${size}`] : []),
+    // A beach has a sea without a word about it.
+    ...(water ? ['water: none'] : []),
     ...((ground?.hills ?? USUAL.hills) > 4 ? ['lower ground.hills'] : []),
     ...(Object.values(scenery.changes ?? {}).includes('none') ? ['fewer plots with none'] : []),
   ])
   const only = `${ways.length === 1 ? 'one way has' : `${ways.length} ways have`} room for ${used.length}`
   return [{ message: `village: houses is ${village.houses}, but ${only}: ${instead}`, item: village, key: 'houses' }]
+}
+
+/** What the file wants to have, and there is no place for. */
+function waterFaults(scenery: Scenery, { missing = [], size, ways }: Layout): Fault[] {
+  return missing.map((kind) => {
+    const instead = joined([
+      ...(size < LARGEST_SIZE ? [`a larger ground.size than ${size}`] : []),
+      ...(ways.length > 1 && kind !== 'sea' ? ['fewer ways'] : []),
+      ...(kind === 'sea' ? [] : ['another seed']),
+      `leave ${kind} out`,
+    ])
+    const where = { sea: 'beyond the houses around the square', river: 'between the houses, the ways and the edge' }
+    const message = `water: there is no room for a ${kind} ${kind === 'lake' ? 'between the ways' : where[kind]}: ${instead}`
+    return typeof scenery.water === 'object'
+      ? { message, item: scenery.water, key: kind }
+      : { message, item: scenery, key: 'water' }
+  })
 }
 
 /** Changes to plots without a house: another seed may have moved them, so they are no errors. */
@@ -210,8 +239,9 @@ function plotFaults({ style, changes = {} }: Scenery, { used }: Layout, styles: 
 export type Terms = {
   room: Room
   options: Options
-  /** The ground it proposes. */
+  /** The ground and the water it proposes. */
   ground?: GroundKind
+  water?: WaterSaid
 }
 
 /** Of a style that is always there. */
@@ -229,18 +259,19 @@ export function shapeOf(given: unknown, styles: readonly string[]): { problems: 
   return faults.length ? { problems: problemsIn(value, faults, 'error') } : { problems: [], scenery: value as Scenery }
 }
 
-/** Where the houses of such a style are, or why there are none. */
+/** Where the houses of such a style are, or why there are none. `water`: what there is to be of it. */
 export function placeOf(
   scenery: Scenery,
   { room, options }: Terms,
+  water: Wished | undefined,
   styles?: readonly string[],
 ): { problems: Problem[]; layout?: Layout } {
-  const layout = layoutOf(scenery, room)
+  const layout = layoutOf(scenery, room, water)
   const { style, options: set = {} } = scenery
   const wrong = optionFaults(options, set).map(({ key, message }): Fault => {
     return { message: `options: the style "${style}" ${message}`, item: set, key }
   })
-  const faults = [...wrong, ...roomFaults(scenery, layout)]
+  const faults = [...wrong, ...(water?.isAsked ? waterFaults(scenery, layout) : []), ...roomFaults(scenery, layout)]
   if (faults.length) return { problems: problemsIn(scenery, faults, 'error') }
   const idle = [...idleFaults(scenery, layout), ...(styles ? plotFaults(scenery, layout, styles) : [])]
   return { problems: problemsIn(scenery, idle, 'warning'), layout }
@@ -256,5 +287,10 @@ export function checkScenery(value: unknown, { styles = [] }: { styles?: readonl
   const { problems, scenery } = shapeOf(value, known)
   if (!scenery) return problems
   const terms = termsOf(scenery.style)
-  return terms ? placeOf(scenery, terms, known).problems : []
+  if (!terms) return []
+  const { look, water } = scenery
+  // What a look in a file says about water nobody knows here: without any, nothing is called wrong that may be right.
+  const isKnown = typeof look !== 'string' || water !== undefined
+  const looks = typeof look === 'object' ? [look] : []
+  return placeOf(scenery, terms, isKnown ? landOf(scenery, terms, looks).water : undefined, known).problems
 }

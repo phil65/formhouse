@@ -23,7 +23,7 @@ interface Line {
   wide: number
 }
 
-export type Land = Pick<Grown, 'ground' | 'seed' | 'square' | 'ways'>
+export type Land = Pick<Grown, 'ground' | 'seed' | 'square' | 'ways' | 'water'>
 
 const cellOf = ([x, y]: P2) => `${Math.floor(x / CELL)} ${Math.floor(y / CELL)}`
 /** In all cells within so many metres of the rectangle around these points. */
@@ -85,6 +85,12 @@ export class Site {
     return least
   }
 
+  /** Whether neither water nor its bank is there, up to so far to each side. */
+  isDry(p: P2, far = 0): boolean {
+    const { water } = this.layout
+    return !water || water.off(p) > far
+  }
+
   isPaved(p: P2): boolean {
     return pointInPolygon(p, this.layout.paving)
   }
@@ -97,6 +103,7 @@ export class Site {
   isFree(p: P2, far: number, walls = 0.3): boolean {
     return (
       this.isInside(p, far + 1) &&
+      this.isDry(p, far) &&
       this.offWays(p) > far + 0.2 &&
       !this.#spots.some(({ at, far: other }) => reach(at[0] - p[0], at[1] - p[1]) < far + other + 0.15) &&
       !this.#lines.some(({ line, wide }) => nearestOn(line, p).far < far + wide / 2 + 0.05) &&

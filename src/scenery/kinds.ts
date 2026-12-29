@@ -39,6 +39,11 @@ interface Kind {
   path: 'way' | 'square'
   /** Metres: low hills beyond the edge of the place, so that the horizon is no ruler. */
   rim: number
+  /** Of a sea, a river or a lake, and what lies under it and at its edge. */
+  water: Surface
+  bed: Surface
+  /** It has a sea without a word about it. */
+  sea?: true
   trees: Woods
 }
 
@@ -50,6 +55,8 @@ export const KINDS: Record<GroundKind, Kind> = {
     square: 'paving',
     path: 'square',
     rim: 0,
+    water: 'water:#4b7f8c',
+    bed: 'sand:#a8946f',
     trees: { count: 60, old: 'linden', wood: 'round', far: 'fir', garden: 'round', shrubs: 0, single: 0.02 },
   },
   beach: {
@@ -60,6 +67,9 @@ export const KINDS: Record<GroundKind, Kind> = {
     square: 'paving:#dccdb0',
     path: 'square',
     rim: 9,
+    water: 'water:#3a93a6',
+    bed: 'sand:#cdb387',
+    sea: true,
     trees: { count: 90, old: 'pine', wood: 'pine', far: 'pine', garden: 'palm', shrubs: 0.5, single: 0.12 },
   },
   heath: {
@@ -70,6 +80,8 @@ export const KINDS: Record<GroundKind, Kind> = {
     square: 'paving',
     path: 'way',
     rim: 11,
+    water: 'water:#466c78',
+    bed: 'sand:#8f7a5c',
     trees: { count: 260, old: 'linden', wood: 'pine', far: 'fir', garden: 'round', shrubs: 0.88, single: 0.5 },
   },
   desert: {
@@ -80,6 +92,8 @@ export const KINDS: Record<GroundKind, Kind> = {
     square: 'paving:#d3b48c',
     path: 'way',
     rim: 20,
+    water: 'water:#4a9893',
+    bed: 'sand:#b48b5e',
     trees: { count: 24, old: 'palm', wood: 'palm', far: 'shrub', garden: 'palm', shrubs: 0.6, single: 0.1 },
   },
   snow: {
@@ -90,6 +104,8 @@ export const KINDS: Record<GroundKind, Kind> = {
     square: 'snow:#d9dcdf',
     path: 'way',
     rim: 16,
+    water: 'water:#55798c',
+    bed: 'snow:#a9b7c0',
     trees: { count: 60, old: 'linden', wood: 'bare', far: 'snowfir', garden: 'bare', shrubs: 0, single: 0.03 },
   },
 }
@@ -139,6 +155,14 @@ export function groundSurfaces({ kind = 'meadow', color }: Pick<Ground, 'kind' |
     square,
     path: path === 'way' ? way : square,
   }
+}
+
+/** Of water that has frozen. */
+export const ICE: Surface = 'lacquer:#cfdee6'
+/** What the water of a place is made of, and its bed; `color` in the place of the kind's own. */
+export const waterSurfaces = (kind: GroundKind, color?: string): { water: Surface; bed: Surface } => {
+  const { water, bed } = KINDS[kind]
+  return { water: color ? `water:${color}` : water, bed }
 }
 
 /** Where the second surface is: over 0 there is some, from 1 on nothing else. Nothing for a ground of one surface. */

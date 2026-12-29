@@ -21,9 +21,11 @@ export {
 export type { Dice } from '../sandbox/dice.js'
 export type { Option as StyleOption, Options as StyleOptions, OptionsOf, OptionsSchema } from '../sandbox/options.js'
 export { type StyleProblem, styleLines } from './reasons.js'
-export { standAt } from './stand.js'
+export { depthAt, standAt } from './stand.js'
+export type { WaterKind, WaterSaid, WaterWords } from './water/words.js'
 export type { OutsideWords } from './outside/words.js'
 export type {
+  Deck,
   Field,
   Garden,
   Ground,
@@ -36,6 +38,8 @@ export type {
   Scenery,
   StyledHouse,
   Tree,
+  Water,
+  Waters,
   Way,
   Wishes,
 } from './schema.js'

@@ -5,6 +5,7 @@
 import type { Changes, House, Look, P2, Part, Rect, Surface } from '../house/schema.js'
 import type { GroundKind } from './kinds.js'
 import type { OutsideWords } from './outside/words.js'
+import type { Side, WaterKind, WaterSaid } from './water/words.js'
 
 /** What somebody writes. Everything else follows from it, always the same way within one release. */
 export interface Scenery {
@@ -26,6 +27,11 @@ export interface Scenery {
     /** How far the highest point is above the square, in metres; default 0. */
     hills?: number
   }
+  /**
+   * All the water there is: `sea`, `river`, `lake`, or some of them with a side or a name, such as `{ sea: south, river: Mill
+   * Brook }`. Default what the look says, else the style; else a beach has a sea, and other grounds nothing.
+   */
+  water?: WaterSaid
   village: {
     /** How many. */
     houses: number
@@ -133,6 +139,49 @@ export interface Way {
   /** From the square outwards. */
   line: P2[]
   wide: number
+  /** The id of the water at whose shore it ends. Without it, it goes on beyond the edge. */
+  until?: string
+}
+
+/** A sea, a river or a lake. Its surface is level, and lies over the ground wherever that is lower. */
+export interface Water {
+  /** `sea`, `river`, `lake`: its mesh has this name. */
+  id: string
+  kind: WaterKind
+  name?: string
+  surface: Surface
+  /** How high its surface is; that of all water in a place is the same. */
+  level: number
+  /** Around its surface, counter-clockwise: also what of it lies beyond the edge of the place. A river that flows into the sea ends there. */
+  outline: P2[]
+  /** Of a sea: where it is. */
+  side?: Side
+  /** Of a river: its middle, the way it flows, and how wide it is at each of these points. */
+  line?: P2[]
+  wide?: number[]
+  /** One can walk on it. */
+  frozen?: true
+}
+
+/** Boards or stones over water. Its box is `half` as long and as wide as it is; at rotation 0 it goes from west to east. */
+export interface Deck extends Box {
+  /** `mill-lane-bridge`, `mill-lane-jetty`: the thing outside with this id is what it looks like. */
+  id: string
+  /** The way that leads there, and the water below. */
+  way: string
+  water: string
+  /** Where one walks at its ends, and how much higher that is in the middle: an arch, `rise * (1 - t * t)` with t from -1 to 1. */
+  height: number
+  rise: number
+}
+
+export interface Waters {
+  waters: Water[]
+  /** What lies under it and at its edge. */
+  bed: Surface
+  bridges: Deck[]
+  /** Each from the end of a way out into the water. */
+  jetties: Deck[]
 }
 
 /** Heights on a square grid, row by row from the south-west: (count + 1)² of them. */
@@ -205,6 +254,8 @@ export interface Grown {
   seed: number
   style: string
   ground: Ground
+  /** Not there in a place without water. */
+  water?: Waters
   /** Its paving. */
   square: P2[]
   ways: Way[]
