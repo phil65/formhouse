@@ -41,8 +41,11 @@ export function drawn({ svg, size, roughness }: Record<string, unknown>, old?: P
   const [width, height] = tileOf(svgOf(image))
   const ratio = height / width
   let tile: P2 = old?.size ?? [0.5, 0.5 * ratio]
-  if (Array.isArray(size) && typeof size[0] === 'number' && size[0] > 0) {
-    tile = [size[0], typeof size[1] === 'number' && size[1] > 0 ? size[1] : size[0] * ratio]
+  if (size !== undefined && size !== null) {
+    const [wide, high] = Array.isArray(size) ? size : [size]
+    if (![wide, high ?? 1].every((side) => typeof side === 'number' && side > 0))
+      throw new Error('size: [width, height] of one tile in metres; height follows the drawing when it is left out')
+    tile = [wide, high ?? wide * ratio]
   }
   if (!(tile[0] >= 0.01 && tile[0] <= 100 && tile[1] >= 0.01 && tile[1] <= 100)) {
     throw new Error('size: one tile is 0.01 to 100 metres wide and high')

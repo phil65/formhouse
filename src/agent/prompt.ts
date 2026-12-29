@@ -105,7 +105,7 @@ You get it back alone, from the front and from behind: correct proportions and g
 
 # Surfaces
 ${surfaceGuide(materials)}
-When no material is it, draw a pattern (below).${files ? ` A file as a picture: pattern(name, {image: "../brand/logo.svg", size: [1.2, 0.4]}), its name as it would be written in the house file; SVG, JPEG, PNG, WebP. What is wrong with it comes back.` : ''}${patterns ? ` The person's own patterns (${patterns}) are listed by house.text("furniture"): pattern(id, {own: true}) brings one in and gives its name here. One to keep for later: write_pattern.` : ''}
+When no material is it, draw a pattern (below).${files ? ` A file as a picture: pattern(name, {image: "../brand/logo.svg", size: [1.2, 0.4]}), its name as it would be written in the house file; SVG, JPEG, PNG, WebP. What is wrong with it comes back.` : ''}${patterns ? ` The person's own patterns (${patterns}) are listed by house.text("furniture"): pattern(id, {own: true}) brings one in and gives its name here. One to keep for later: write_pattern, if you have it.` : ''}
 
 ${GUIDES}${guideLines(examples)}
 ${documents ? PAPERS : ''}

@@ -92,8 +92,8 @@ function codeOf({ id, recipe }: Template): string {
 export function cabinetTools(options: CabinetOptions): Tool[] {
   const { furniture, patterns, pictures, examples } = options
   const known = options.materials && Object.keys(options.materials)
-  /** What was written here: only that is replaced without a word. */
-  const written = new Set<string>()
+  /** What was written here, as it was then: only that is replaced without a word. */
+  const written = new Map<string, string>()
   const must = (name: unknown): Template => {
     const found = furniture.find(String(name))
     if (found) return found
@@ -133,9 +133,9 @@ export function cabinetTools(options: CabinetOptions): Tool[] {
       const refuseOther = () => {
         // By its name only, as `add` does: an id may be the name of another one.
         const old = furniture.list().find((one) => one.name.toLowerCase() === name.toLowerCase())
-        if (old && !written.has(old.id) && replace !== true)
+        if (old && written.get(old.id) !== JSON.stringify(old) && replace !== true)
           throw new Error(
-            `Nothing was kept: they have a "${old.name}" (${old.id}) that you did not write. Take another name, or replace: true if they want that one changed.`,
+            `Nothing was kept: they have a "${old.name}" (${old.id}) that you did not write, or that was changed since. Take another name, or replace: true if they want that one changed.`,
           )
       }
       refuseOther()
@@ -182,7 +182,7 @@ export function cabinetTools(options: CabinetOptions): Tool[] {
       // Meanwhile another agent may have kept one of this name.
       refuseOther()
       const kept = furniture.add(piece, name, { replace: true })
-      written.add(kept.id)
+      written.set(kept.id, JSON.stringify(furniture.find(kept.id)))
       const lines = [
         `Kept as "${kept.name}", type ${JSON.stringify(kept.id)}: ${parts.length} parts, ${objectSize(kept).map(round).join(' x ')} (width, depth, height).`,
       ]

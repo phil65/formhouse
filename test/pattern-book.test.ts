@@ -2,6 +2,7 @@
 import { expect, test } from 'bun:test'
 import example from './house.json'
 import type { PieceShot } from '../src/agent/cabinet'
+import { patternTools } from '../src/agent/pattern-book'
 import { createTools } from '../src/agent/tools'
 import { objectSize } from '../src/house/catalog'
 import { Furniture, thingOf } from '../src/house/furniture'
@@ -78,6 +79,8 @@ test('a mistake keeps nothing, and that of somebody else is replaced only on wis
   await expect(write({ name: 'Dots' })).rejects.toThrow('Nothing was kept: there is nothing yet')
   await expect(write({ name: 'Dots', svg: '<svg viewBox="0 0 1 1"><script/></svg>' })).rejects.toThrow('no <script>')
   await expect(write({ name: 'Dots', svg: DOTS, size: [500] })).rejects.toThrow('0.01 to 100 metres')
+  for (const size of [[0.4, -1], [-1], ['x'], []])
+    await expect(write({ name: 'Dots', svg: DOTS, size })).rejects.toThrow('size: [width, height]')
   // With its size in pixels it would be longer than what can be read again.
   const long = DOTS.replace('</svg>', `<!--${'x'.repeat(100_000 - DOTS.length - 7)}--></svg>`)
   await expect(write({ name: 'Dots', svg: long })).rejects.toThrow('at most 100 KB')
@@ -90,6 +93,10 @@ test('a mistake keeps nothing, and that of somebody else is replaced only on wis
   await other.write({ name: 'dots', svg: RED, replace: true })
   expect(svgOf(patterns.find('Dots')!.material.image)).toContain('#aa2222')
   expect(patterns.list()).toHaveLength(1)
+  // Its own as well, once another one has changed it.
+  await expect(write({ name: 'Dots', svg: DOTS })).rejects.toThrow('changed since')
+  await write({ name: 'Dots', svg: DOTS, replace: true })
+  await write({ name: 'Dots', svg: RED })
 })
 
 test('several draw at the same time, and one without a picture is kept as well', async () => {
@@ -101,6 +108,16 @@ test('several draw at the same time, and one without a picture is kept as well',
     expect(result[0].text).toEndWith('There is no picture; it is kept all the same.')
   }
   expect(patterns.list().map(({ name }) => name)).toEqual(names)
+})
+
+test('a picture that breaks off at once is no reason to say that nothing was kept', async () => {
+  const patterns = new MyPatterns(new Memory())
+  const pictures = () => {
+    throw new Error('no graphics card')
+  }
+  const [, write] = patternTools({ patterns, pictures })
+  expect(((await write!.handler({ name: 'Dots', svg: DOTS })) as any)[0].text).toContain('it is kept all the same')
+  expect(patterns.list()).toHaveLength(1)
 })
 
 test('a host whose patterns can only be read has no tool for new ones', () => {

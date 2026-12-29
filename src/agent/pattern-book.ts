@@ -36,8 +36,8 @@ function board({ id, material }: MyPattern): Piece {
  * patterns of its own, while another one changes the house.
  */
 export function patternTools({ patterns, examples, pictures }: PatternBookOptions): Tool[] {
-  /** What was written here: only that is replaced without a word. */
-  const written = new Set<string>()
+  /** What was written here, as it was then: only that is replaced without a word. */
+  const written = new Map<string, string>()
 
   const read: Tool = {
     name: 'read_pattern',
@@ -81,9 +81,9 @@ export function patternTools({ patterns, examples, pictures }: PatternBookOption
       if (!name) throw new Error('Nothing was kept: name is missing')
       // By its name only, as `add` does: an id may be the name of another one.
       const old = patterns.list().find((one) => one.name.toLowerCase() === name.toLowerCase())
-      if (old && !written.has(old.id) && replace !== true)
+      if (old && written.get(old.id) !== JSON.stringify(old) && replace !== true)
         throw new Error(
-          `Nothing was kept: they have a "${old.name}" (${old.id}) that you did not write. Take another name, or replace: true if they want that one changed.`,
+          `Nothing was kept: they have a "${old.name}" (${old.id}) that you did not write, or that was changed since. Take another name, or replace: true if they want that one changed.`,
         )
       let material: PhotoMaterial
       try {
@@ -94,7 +94,7 @@ export function patternTools({ patterns, examples, pictures }: PatternBookOption
         throw new Error(`Nothing was kept: ${(error as Error).message}`, { cause: error })
       }
       const kept = patterns.add(material, name, { replace: true })
-      written.add(kept.id)
+      written.set(kept.id, JSON.stringify(patterns.find(kept.id)))
 
       const code = svgOf(material.image)
       const lines = [
@@ -104,7 +104,8 @@ export function patternTools({ patterns, examples, pictures }: PatternBookOption
       ]
       const label = `${kept.name}, 3 x 3 tiles`
       // It is kept already: a picture that fails is no reason to do it again.
-      const picture = pictures && (await pictures([{ piece: board(kept), from: 'front', label }]).catch(() => ''))
+      const shot = async () => pictures?.([{ piece: board(kept), from: 'front', label }])
+      const picture = await shot().catch(() => undefined)
       const image = picture ? imageOf(picture) : undefined
       lines.push(
         image

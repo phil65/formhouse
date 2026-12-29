@@ -16,6 +16,8 @@ What agents made of parts by hand up to now, as one part each. All are in `Part`
 - `expanded(part)` gives the plain parts a part stands for. What the unusual ones can do has a guide of its own, with examples: `guide("shapes")` in programs, `SHAPES_GUIDE`. The system prompt is about 1600 characters longer.
 - **Agents draw patterns for the library**: with `patterns` that can `add` (`MyPatterns`), `createTools` has two more tools. `write_pattern({ name, svg, size, roughness })` keeps a wallpaper, tiles or a fabric in the person's own patterns, without the house and without a
   bench, and answers with a picture of three times three tiles when the host gives `pictures`. The same name replaces it; one the agent has not drawn only with `replace: true`. `read_pattern` gives the rules, or the SVG of one. Both are in `patternTools`, too.
+- **Fixed**: `write_furniture` replaced a piece it had written before also when somebody had changed it meanwhile. Now that takes `replace: true`, too.
+- The size of a pattern that makes no sense (`[0.4, -1]`) is an error; it was left out without a word.
 - The note "not centred" of a piece says why its size is larger than what one sees: it counts from the middle on both sides.
 
 ## [0.26.0] - 2026-12-29

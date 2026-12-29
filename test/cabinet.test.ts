@@ -103,6 +103,8 @@ describe('own furniture as programs', () => {
     expect(furniture.find('Shelf')!.parts).toHaveLength(5)
     await other.call('write_furniture', { name: 'Shelf', code: SHELF, replace: true })
     expect(furniture.find('Shelf')!.parts).toHaveLength(4)
+    // Its own as well, once another one has changed it.
+    await expect(call('write_furniture', { name: 'Shelf', code: SHELF })).rejects.toThrow('changed since')
   })
 
   test('several write at the same time while the house is changed', async () => {
