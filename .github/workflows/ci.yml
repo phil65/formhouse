@@ -32,11 +32,6 @@ jobs:
           bun run lint
           bun run typecheck
 
-      # A tag is set on a commit of main that is green already.
-      - name: Tests
-        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
-        run: bun test --parallel=4 --timeout=30000
-
       - name: Build
         run: bun run build
 
@@ -48,6 +43,21 @@ jobs:
           name: dist
           path: dist/
           retention-days: 1
+
+  # On machines of their own: beside each other on one they only wait for its cores.
+  test:
+    # A tag is set on a commit of main that is green already.
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: oven-sh/setup-bun@v2.2.0
+      - run: bun install --frozen-lockfile
+      - run: bun test --shard=${{ matrix.part }}/5 --timeout=30000
 
   test-node:
     needs: build-and-test
