@@ -70,7 +70,7 @@ changes:
 ```
 
 - An id, and `none` or what is different: `seed`, `options`, `from`, `look`, a plain field, and `changes` for what is in it. `null` takes a field away.
-- `changes` may stand in a [scenery](scenery.md#changes-by-hand), by plots, in a [house from a style](house.md#changes-and-freezing), by its things, and at a thing with `from` in a [house](props.md#changes-by-hand), by
+- `changes` may stand in a [scenery](scenery.md#changes-by-hand), by plots, ways and blocks, in a [house from a style](house.md#changes-and-freezing), by its things, and at a thing with `from` in a [house](props.md#changes-by-hand), by
   parts, and at a [room](rooms.md#changing-something-by-hand) with `from`, by its things. Inside
   of these it goes on: the things of the house, their parts, the parts of what stands on them, six deep at most.
 - Everything is made as if there were no changes, and they are laid over it: without the chair nothing else moves. A change whose thing is gone

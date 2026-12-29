@@ -1,6 +1,6 @@
 # Sceneries: a whole place from a small file
 
-A **scenery** is a village grown from some 5 to 15 lines, as a backdrop for pictures and films. Its 40 houses as data are 610 kB
+A **scenery** is a village or a [city](#a-city) grown from some 5 to 15 lines, as a backdrop for pictures and films. Its 40 houses as data are 610 kB
 of JSON; the file names a style and a seed, says how many, and gets a place and the names of what is there. **A first version is
 built** (`src/scenery`, `src/build/scenery`): styles, a square, ways, hills, kinds of ground, water, houses, trees, and what is around them. It is a trial. What is not built is
 under [Later](#later).
@@ -37,12 +37,14 @@ changes:
 | `ground.kind`, `.color` | what the place lies on, `beach` or `snow` for instance; its color as `#rrggbb` in the place of the kind's own: [below](#the-ground) | what the style proposes, else `meadow` |
 | `ground.size`, `.hills` | metres a side, 100 to 400; how far the highest point is above the square, 0 to 30 | 340, 0 |
 | `water` | `sea`, `river` or `lake`, or several with a side or a name, `{ sea: south, river: Mill Brook }`; or `none`: [below](#water) | what the look or the style proposes, else a sea on a `beach` and nothing elsewhere |
+| `village` | houses around a square and along winding ways | this or `city` is needed, and never both |
 | `village.houses` | how many, 0 to 100 | needed |
 | `village.ways` | the names of 1 to 5 ways, up to 60 letters each; ids come from them: `Mühlgasse` is `muehlgasse` | three: `way-1` … |
+| `city` | blocks of houses between straight avenues and streets: [below](#a-city) | |
 | `trees` | how many trees and shrubs, 0 to 400 | what suits the ground: 60 on a meadow |
 | `outside` | what is around the houses: a fountain, stalls, lamps, signposts, an avenue, gardens, fields, boats; or `none`: [below](#around-the-houses) | what suits the ground |
 | `look` | what the style and all pieces in the houses hear, or the name of a JSON file with that: [looks](programs.md#looks) | none |
-| `changes` | by the id of a plot what is different there, or `none`: then one more house comes at the end; or by the id of a thing outside; 200 at most: [below](#changes-by-hand) | none |
+| `changes` | by the id of a plot what is different there, or `none`: then one more house comes at the end; by that of a way or a block for [all of its houses](#districts); or by the id of a thing outside; 200 at most: [below](#changes-by-hand) | none |
 
 Two ways with the same id, or one with the id `square`, are an error.
 
@@ -72,6 +74,64 @@ makes three.js objects of it.
   is more than 1.5 m off the hill there is no plot: steep hills have room for fewer houses. Used or not, all plots are level, so
   the ground doesn't change with the houses.
 
+## A city
+
+```yaml
+seed: 7
+style: harbour
+city: { avenues: [Park Avenue, 5th Avenue, Lexington Avenue, 3rd Avenue], streets: 4 }
+water: { river: Hudson }
+changes:
+  3rd-avenue: { from: timber, look: { values: { walls: '#d9b48a' } } } # a whole way
+  block-1-2: { from: fachwerk } # a block
+  block-3-3: none # a park
+  block-2-1-s3: { seed: 4 } # one plot
+```
+
+`city` in the place of `village` is a grid: straight ways that cross at right angles and go on from edge to edge, with asphalt, lanes, pavements and crossings. `city: {}` is one.
+
+| Field | What it says | Without it |
+| --- | --- | --- |
+| `city.avenues` | they run from south to north, told from the west: 2 to 6 names, or only how many | 4: `1st Avenue`, `2nd Avenue` … |
+| `city.streets` | they run from west to east, told from the south: 2 to 8 names, or only how many | 4: `1st Street` … |
+| `city.houses` | how many, 0 to 100, from the middle outwards | one on every plot, up to 100 |
+
+- **Blocks are what lies between the ways**: 4 avenues and 4 streets are 3 x 3 of them, `block-1-1` in the south-west, `block-3-1` in the south-east. Beyond the last ways there is open land.
+  2 avenues and 2 streets would be the square alone, which is an error.
+- **The one in the middle is the square**, paved, around `[0, 0]`, with what [`outside.square`](#around-the-houses) says. With an even number of blocks it is the one before the middle.
+- **Plots** stand wall to wall around their block, two rows back to back. Those at its east and west end look at the avenues and have the corners. `block-2-1-s3` is the 3rd
+  one on the side `s` (`s`, `e`, `n`, `w`) of the block in column 2 and row 1, from the left as one sees it from the way.
+- **How large a block is** comes from the [`room`](#a-style-as-a-program) of the style: twice as deep as a house, or a little more until houses fill its ends, and up to 110 m long. It gets shorter
+  until the grid fits on the ground and there is a house for each plot, so more avenues are shorter blocks. The shortest one has houses at both ends and one between them. Where that doesn't fit either, the
+  error says how large `ground.size` has to be. With more than 100 plots the last ones stay empty, and a warning says so unless `city.houses` does.
+- **Measures**: an avenue is 11.5 m from kerb to kerb, a street 7.7 m, a pavement 3.5 m. Houses begin where the pavement ends. The ways lie 14 cm below it, and come up beyond the last blocks.
+- **The ground** gives its tint to asphalt and pavements: `groundSurfaces(grown.ground, grown.city)` has them, with `walk` for the pavements and `middle` and `lines` for what is painted on the ways. In snow they are half covered.
+- **Hills** are a third as high between the houses as around them, so that the rows stay whole; from some 15 m on a few plots are too steep.
+- **Water** lies beside a city, never in it: the grid gets a little smaller for it. Every way over a river has a bridge of stone as wide as it is; the ways that lead to a sea end at its shore.
+- **Around the houses** there are lamps and trees on the pavements, none at a crossing, no fields, and no hedges: `gardens` is `open`. The file may say otherwise. Without a word about `trees`, parks and the square have some of their own on top.
+
+**As data** it is `grown.city`, which a village doesn't have: `bounds`, as far as there are pavements; `crossings`, each a box from kerb to kerb; and `blocks` from kerb to kerb, with `walk`, how wide their pavement is, and
+`is: 'square'` or `'park'`. A plot has its `block` as well as its `way`. Ways have `through: true`, for they come from beyond the edge. All else is as in a village: `standAt` stands on the pavements and on the asphalt below them.
+
+## Districts
+
+`changes` may name a whole way, or in a city a block. What it says goes for all houses there:
+
+```yaml
+changes:
+  mill-lane: { from: harbour, look: { values: { walls: '#8a4b3a' } } }
+  church-way: none
+```
+
+- **It takes** `from`, `options`, `look`, `seed`, `garden` and `wishes`, or `none`. `name`, `house` and `changes` are for one house. What is wrong is told once, not for each house.
+- **The inner one is laid over the outer one**: the scenery, the way, the block, the plot. Options and looks are laid over each other one by one, of the others the innermost counts. With another `from`
+  the options begin anew: those of one style say nothing to another. A finished `house` on a plot takes nothing from its way and its block.
+- **The plots are as large as the style of the district wants them**, along the way and in the block; the others of a village stay where they are, as far as they don't meet these. In a city the
+  whole row of blocks gets as deep as the deepest of them. (`from` at a single plot leaves it as large as it is.)
+- **`none` on a way** leaves its plots empty. **On a block** it is a park: grass, trees, a path and benches (`block-3-3-bench-1`). A plot in it that says something, `block-3-3-s2: { seed: 2 }`, gets its house
+  all the same; then the block is no park.
+- `growScenery` tells what is wrong with a district of a style that only the host knows; `checkScenery` can't, for it needs its `room`.
+
 ## The ground
 
 One word makes a beach or a winter of a place: `ground: { kind: beach }`.
@@ -92,7 +152,7 @@ One word makes a beach or a winter of a place: `ground: { kind: beach }`.
 - In `snow` the houses are drawn as in winter, with snow on their roofs, except on those steeper than 58 degrees. In the data they stay in summer, so a
   frozen house has no winter in it.
 - Beyond the edge all but the meadow have low hills, with gaps for the ways: the horizon is no ruler. `heightAt` knows them.
-- **For hosts that draw by themselves**: `groundSurfaces(grown.ground)` has the four surfaces, and as `path` the one of the paths to the doors, which is that of the ways or of the square. Each mesh has the name of its surface as
+- **For hosts that draw by themselves**: `groundSurfaces(grown.ground, grown.city)` has the four surfaces, and those of a [city](#a-city), and as `path` the one of the paths to the doors, which is that of the ways or of the square. Each mesh has the name of its surface as
   that of its material, and each surface has a color without its texture (`surfaceColor`). Patches are a mesh of their own, 2 cm above the
   ground, cut out along their edges and around terraces. `Materials` may have `fading(surface)`, as `MaterialLibrary` does: then they begin softly.
 - **For somebody who walks there**: `standAt(grown, [east, north])` is how high one stands at a point of the plan, on the square, on a way or
@@ -285,6 +345,7 @@ It is called once for each plot that gets a house. Types may be in it, they are 
 **`room`** says how large the plots are, in metres: `wide` from 6 to 24, `deep` from 6 to 30. Without it they are as above. Around the
 square each is as wide as the narrowest, or 10.6 m if the range has that in it, and the square is as large as ten of them need.
 Beside a way there is a gap of 1.8 m at least between two plots, and a front is 0.6 to 2.4 m from the edge of the way.
+In a [city](#a-city) there is none: houses that are to touch have to be as wide as their plot, and `free` is 0 on that side. A house at a corner has `street` on one side as well as in front.
 
 **`ground`**, if the style exports it, is the kind of ground it goes with: `export const ground = 'beach'`. The scenery and its look [may say
 another one](#the-ground). A house doesn't hear which it is.
@@ -298,11 +359,12 @@ leaves out suits the ground; the scenery and its look may say something else for
 
 | Field | |
 | --- | --- |
-| `id`, `at`, `number` | `mill-lane-l3`, `way`, 3; `square-1`, `square`, 1 |
+| `id`, `at`, `number` | `mill-lane-l3`, `way`, 3; `square-1`, `square`, 1; in a city `block-2-1-s3`, `way`, 3 |
 | `wide`, `deep` | the room there is |
 | `edges` | what lies `front`, `right`, `back` and `left`, seen from the street: `street`, `square`, `neighbour` (the next plot is less than 8 m away), `water` (within 40 m, and no plot before it; never in front) or `open` |
 | `free` | metres to the next plot `left`, `right` and `back`, up to 20 |
 | `slope` | how much higher the hill is than the plot, 5 m beyond each side; less than 0 where it falls away. The plot is level |
+| `central` | how near it is to the middle of the place: 1 at the square, 0 at the edge, two decimals. So a style can have towers in the middle and low houses outside |
 
 **A house lies in its plot**: x runs from 0 to `plot.wide`, y from 0 at the front to `plot.deep`. Front yards and set-back wings are
 up to the program. Walls, rooms, roofs with their overhang, zones and objects have to be inside; half a metre more is let through, and
@@ -503,6 +565,8 @@ a plot is: the way, the side seen from the square, the number (`mill-lane-l3`), 
 
 `checkScenery` finds everything at once, as `Problem`s with their path, like `checkHouse`. Errors say what to write instead:
 
+- `village or city is needed, one of them: village: { houses: 40 }, or city: { avenues: 4, streets: 4 }`
+- `city: 6 avenues and 4 streets with houses of "timber" between them need a ground.size of 360: a larger one than 200, or fewer of them`
 - `village: houses is 90, but 3 ways have room for 62: fewer houses, another way or a larger ground.size than 340`
 - [what is wrong with `options`](#options-of-a-style)
 
@@ -580,6 +644,7 @@ each with the pieces for its bridge, its jetty and its boats.
 - **Options that change the plots**: `room` that depends on them; options in groups, or only with others.
 - **Programs for more than one house**: a castle, a quay, or how a place is laid out.
 - **A promise over years**, with a `version` that also stands for the layout. Not needed for now.
+- **More for a city**: houses beyond its last ways, streets that end or bend, a river through it, cars and traffic lights.
 - A street without a square, words for places (`beside: bridge`), surfaces that never repeat.
 
 ## Open question

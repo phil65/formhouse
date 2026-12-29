@@ -5,6 +5,13 @@ All notable changes to **formhouse** are documented in this file.
 ## [Unreleased]
 
 - **Fixed**: the ball and spike of a bent hat in the style `crooked` stand on its tip, also where it bends back or forward.
+- **A city**: `city: { avenues: [Park Avenue, 5th Avenue, 3rd Avenue], streets: 4 }` in the place of `village` is a grid of straight ways with asphalt, lanes, pavements and crossings, and blocks of
+  houses that stand wall to wall. The block in the middle is the square. It goes with every ground, hills, water and all that is around the houses. See [docs/scenery.md](docs/scenery.md#a-city).
+- **Districts**: `changes` may name a whole way or a block, `mill-lane: { from: harbour }`, with `from`, `options`, `look`, `seed`, `garden`, `wishes`, or `none`. Its plots are as large as its style wants them. A
+  block with `none` is a park. See [docs/scenery.md](docs/scenery.md#districts).
+- **A style hears `plot.central`**: 1 in the middle of the place, 0 at its edge, in villages as well.
+- `grown.city` has blocks, crossings and bounds as plain data; `groundSurfaces(ground, city)` has the surfaces of its ways and pavements. The piece `bridge` may be up to 14 m wide.
+- **Changed for hosts in TypeScript**: `village` of a `Scenery` is optional now, for there may be `city` instead.
 
 ## [0.21.0] - 2026-12-29
 

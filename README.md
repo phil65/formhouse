@@ -28,7 +28,7 @@ It needs Node 24 or newer: the programs of an agent don't run in an older one.
 | `formhouse/agent` | tools, prompts and guides for an agent | nothing |
 | `formhouse/three` | a house as three.js objects | `three` |
 | `formhouse/view` | a house on a page, and pictures of it | `three`, a browser |
-| `formhouse/scenery` | a village from a small file, a house from a few lines | nothing |
+| `formhouse/scenery` | a village or a city from a small file, a house from a few lines | nothing |
 | `formhouse/piece`, `formhouse/room` | types for files of your own: a piece, a room | nothing |
 | `formhouse/program` | what runs such files, for a host with [kinds of programs of its own](docs/programs.md#kinds-of-your-own) | nothing |
 | `formhouse/example` | a small house to begin with | nothing |
@@ -494,6 +494,20 @@ assert.equal(SCENERY_SCHEMA.properties.ground.properties.size.default, 340)
 
 const [problem] = checkScenery({ style: 'fachwerk', options: { pitch: 80 }, village: { houses: 12 } })
 assert.deepEqual(problem.path, ['options', 'pitch'])
+```
+
+With `city` in the place of `village` it is a city: blocks of houses between straight avenues and streets. A whole way or a block may have another style, or be a park:
+
+```js
+import assert from 'node:assert/strict'
+import { growScenery } from 'formhouse/scenery'
+
+const { grown: city } = await growScenery({
+  style: 'fachwerk',
+  city: { avenues: ['Park Avenue', '5th Avenue', 'Madison Avenue'], streets: 4 },
+  changes: { 'madison-avenue': { options: { walls: 'white' } }, 'block-1-1': 'none' },
+})
+assert.equal(city.city.blocks.find(({ id }) => id === 'block-1-1').is, 'park')
 ```
 
 `buildScenery` draws it from outside, in some 30 meshes. Light and sky are yours.
