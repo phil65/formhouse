@@ -251,8 +251,8 @@ outside: { square: well, stalls: 3, lamps: false, avenue: palm, gardens: wall }
   A signpost gets the name of its way on the parts `name 1` and `name 1 behind`, where they have a `text`.
 - **As data** they are `grown.outside`: `things` with their `id`, `at`, `rotation`, `half`, `height` and which of the `pieces` they are; `gardens` by the ids of their plots with
   `path`, `border`, `gate` and `bed`; `fields`. A place kept from an earlier release has no `outside`, and is built without.
-- **Those along a way of a city** are called by it and a number: `5th-avenue-trafficlight-1`, `5th-avenue-car-3`, `5th-avenue-busstop-1`. `describeScenery` says how many of each there are along each way. With more or fewer `cars` the ones that stay
-  are where they were, but the numbers may be others.
+- **Those along a way of a city** are called by it and a number: `5th-avenue-trafficlight-1`, `5th-avenue-car-3`, `5th-avenue-busstop-1`. `describeScenery` says how many of each there are along each way. A car has the number of its place, so some
+  are left out, and with more or fewer `cars` the ones that stay are the same.
 - **Lamps give no light.** Each has the point where it would be, as `light: [east, north, up]`: a host puts a light there in the evening, best only at the few
   that are nearest, or a halo, which costs nothing.
 

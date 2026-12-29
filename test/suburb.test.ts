@@ -169,7 +169,7 @@ describe('what can not be', () => {
       ['options', 'area'],
       'm2, area is 90: leave out area',
     ],
-    [{ options: { area: 400 }, wishes: { bedrooms: 1 } }, ['options', 'area'], '400 m2 are too many'],
+    [{ options: { area: 400 }, wishes: { bedrooms: 1 } }, ['options', 'area'], '400 m2 do not go with these rooms'],
     [
       { options: { kind: 'terraced' }, wishes: { kitchen: 'left' } },
       ['wishes', 'kitchen'],

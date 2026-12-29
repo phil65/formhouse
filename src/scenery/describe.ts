@@ -82,7 +82,9 @@ function aroundThem({ things, gardens, fields }: Outside, trees: Tree[], ways: G
   return [
     ...(all.length ? [`Outside: ${all.join('; ')}.`] : []),
     ...(streets.length
-      ? [`Along the ways, each with a number from 1 such as ${things.find(isAlong)!.id}: ${streets.join('; ')}.`]
+      ? [
+          `Along the ways, each with a number such as ${things.find(isAlong)!.id}, a car with that of its place, so some are left out: ${streets.join('; ')}.`,
+        ]
       : []),
   ]
 }

@@ -408,8 +408,9 @@ describe('its streets', () => {
   test('have as many of them as somebody wants', async () => {
     const few = await grow({ outside: { cars: 20 } })
     expect(thingsOf(few, 'car')).toHaveLength(20)
-    const places = new Set(cars.map(({ at }) => String(at)))
-    expect(thingsOf(few, 'car').every(({ at }) => places.has(String(at)))).toBe(true)
+    // The same ones with the same ids, for `changes` to go on.
+    const known = new Map(cars.map(({ id, at, rotation }) => [id, { at, rotation }]))
+    for (const { id, at, rotation } of thingsOf(few, 'car')) expect({ at, rotation }).toEqual(known.get(id)!)
     const none = await grow({ outside: { cars: 0, signals: false, pavements: false } })
     expect(
       none.outside!.things.some(({ id }) => /-(car|trafficlight|hydrant|mailbox|busstop|newsstand)-/.test(id)),
