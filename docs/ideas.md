@@ -126,9 +126,8 @@ And for a scenery on a stage, which is next there:
 
 `ground.kind` sets surfaces, ways and trees ([scenery.md](scenery.md#the-ground)). What comes after that, roughly in this order:
 
-- **Water**: a sea on one side (`ground: { sea: south }`), a lake, a river with a bridge. The sea does most for a beach: today it is sand
-  without a shore. It needs a side of the place where no way leads and no plot is, a shore that runs out below the surface, and a
-  surface of its own that also a host with plain colors can show. A river has to cross ways, which needs the bridge.
+- **More at the water** than [there is](scenery.md#water): quay walls with moored boats, canals in a town, a second river, stepping stones, a ford, a mill at the river, reeds and
+  water lilies, houses on stilts, falls where a river comes down a hill. All water of a place is on one level today, so nothing falls.
 - **More around the houses** than [there is](scenery.md#around-the-houses): things put elsewhere by hand, or one more of them; what
   stands in a garden (a shed, beehives, washing on a line, a stack of wood); a cart or a trough on the square; another avenue for each way.
 - **Ways that suit the place**: planks over sand, ruts in a heath, tracks in snow.
