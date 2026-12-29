@@ -208,12 +208,12 @@ describe('a house that can not be shown', () => {
 
   test('is a plain one without outer walls', async () => {
     for (const change of [
-      'house.floors[0].walls = []',
+      'house.floors[0].walls = []; house.floors[0].rooms = []',
       'for (const wall of house.floors[0].walls) wall.exterior = false',
     ]) {
       const found = await grow(style(change))
       expect(plain(found)).toHaveLength(14)
-      expect(found.style[0]!.message).toBe('it has no outer walls: walls with exterior: true')
+      expect(found.style[0]!.message).toStartWith('it has no outer walls: walls with exterior: true, or for a tent')
       for (const { at, half, walls } of found.grown!.houses)
         expect([...at, ...half, ...walls].every(Number.isFinite)).toBe(true)
     }
@@ -238,6 +238,36 @@ describe('a house that can not be shown', () => {
       const house = plainHouse({ id: 'a-l1', at: 'way', number: 1, wide, deep, edges, free, slope })
       expect(checkHouse(house)).toEqual([])
     }
+  })
+})
+
+describe('a house without walls', () => {
+  const TENT = `house.floors[0].walls = []
+    house.roofs = []
+    const round = Array.from({ length: 12 }, (_, i) => [5 + 2 * Math.cos(i * Math.PI / 6), 4 + 1.5 * Math.sin(i * Math.PI / 6)])
+    house.floors[0].rooms[0].outline = round.map((p) => p.map((n) => Math.round(n * 1000) / 1000))
+    house.objects = [{ id: 'cloth', type: 'custom', position: [5, 4], rotation: 0, parts: [
+      { shape: 'box', size: [4, 3, 2], surface: 'fabric:#d8c8a0' },
+      { shape: 'box', size: [0.05, 7, 0.05], at: [0, 0, 1], surface: 'fabric:#d8c8a0' },
+    ] }]`
+
+  test('is where its room is, without the ropes', async () => {
+    const { grown, style: said } = await grow(style(TENT))
+    expect(said).toEqual([])
+    expect(grown!.houses).toHaveLength(14)
+    for (const { half, house, plain } of grown!.houses) {
+      expect(plain).toBeUndefined()
+      expect(half).toEqual([2, 1.5])
+      expect(checkHouse(house)).toEqual([])
+    }
+  })
+
+  test('has other things in the room told as before', async () => {
+    const { grown } = await grow(style(TENT))
+    const { house } = grown!.houses[0]!
+    const bush = { id: 'bush', type: 'bush', position: [5, 4] as [number, number], rotation: 0 }
+    const said = checkHouse({ ...house, objects: [bush] }).map(({ message }) => message)
+    expect(said.join()).toContain('counts as outside')
   })
 })
 

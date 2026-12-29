@@ -188,7 +188,15 @@ export async function makerFrom(
   const { Program } = await import('./program.js')
   let program = round.get(text)
   if (!program) round.set(text, (program = await Program.read(text, options)))
-  return { style, room: program.room, options: program.options, ground: program.ground, water: program.water, program }
+  return {
+    style,
+    room: program.room,
+    options: program.options,
+    ground: program.ground,
+    water: program.water,
+    outside: program.outside,
+    program,
+  }
 }
 
 /** One plot, with all that decides about its house. */
@@ -253,6 +261,7 @@ export async function growScenery(given: unknown, options: GrowOptions = {}): Pr
       looks,
       found,
       turns,
+      proposed: main.outside,
       // It has some time of its own: slow houses leave no village without lamps.
       timeout: THINGS,
       signal: options.signal,

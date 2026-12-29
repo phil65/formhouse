@@ -18,22 +18,22 @@ import { type PieceWork, withShapes } from './pieces.js'
 import { Site } from './site.js'
 import { avenueOf, lamps, onSquare, signposts, type Wanted } from './things.js'
 import { boats, overWater } from './water.js'
-import { wordsOf } from './words.js'
+import { type OutsideSaid, wordsOf } from './words.js'
 
 /** From the trunk of a tree to a path, a border and a hedge, and to a field. */
 const CLEAR = { path: 0.5, border: 0.6, field: 1 }
 
-/** The place with all of that, and with its trees: those in the way of a path, a border or a field are gone. */
+/** The place with all of that (`proposed` by its style), and with its trees: those in the way of a path, a border or a field are gone. */
 export async function withOutside(
   grown: Grown,
   layout: Layout,
   scenery: Scenery,
-  { turns, ...work }: PieceWork & { turns: Turns },
+  { turns, proposed, ...work }: PieceWork & { turns: Turns; proposed?: OutsideSaid },
 ): Promise<{ grown: Grown; of?: FindProp }> {
   const { changes = {} } = scenery
   const kind = grown.ground.kind ?? 'meadow'
   const { values } = rolled(overlaid(work.looks), String(layout.seed))
-  const words = wordsOf(layout.seed, kind, scenery.outside, values)
+  const words = wordsOf(layout.seed, kind, scenery.outside, values, proposed)
   const arounds = grown.houses.map((house) =>
     aroundOf(
       house,

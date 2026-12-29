@@ -30,6 +30,7 @@ import type { GroundKind } from './kinds.js'
 import { landOf } from './said.js'
 import { WATERS, type WaterSaid, type Wished } from './water/words.js'
 import { isThingId } from './outside/ids.js'
+import type { OutsideSaid } from './outside/words.js'
 import { MOST_WAYS, wayId } from './ways.js'
 
 /** So many wrong ids are told which ones are like them: comparing takes a while. */
@@ -239,9 +240,10 @@ function plotFaults({ style, changes = {} }: Scenery, { used }: Layout, styles: 
 export type Terms = {
   room: Room
   options: Options
-  /** The ground and the water it proposes. */
+  /** The ground, the water and what is around the houses, as it proposes them. */
   ground?: GroundKind
   water?: WaterSaid
+  outside?: OutsideSaid
 }
 
 /** Of a style that is always there. */

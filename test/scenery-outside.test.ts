@@ -16,6 +16,7 @@ import {
   type Scenery,
   SCENERY_SCHEMA,
   SceneryMemory,
+  styleText,
 } from '../src/scenery/index.js'
 
 const lib = new MaterialLibrary()
@@ -186,6 +187,30 @@ describe('the file', () => {
     expect(outside!.things.some(({ id }) => id === 'fountain' || id === 'well')).toBe(true)
     const fences = await grow({ look, outside: { gardens: 'fence' } })
     expect(new Set(fences.outside!.gardens.flatMap(({ border }) => border?.color ?? []))).toEqual(new Set(['#336699']))
+  })
+
+  test('is stronger than what a style proposes, and that is stronger than the ground', async () => {
+    const own = async (proposed: string, more: Partial<Scenery> = {}) => {
+      const text = `export const outside = ${proposed}\n${await styleText('coast')}`
+      const { grown, style } = await growScenery(village({ style: 'mine', ...more }), { styleOf: () => text })
+      return { outside: grown?.outside, said: style.map(({ message }) => message) }
+    }
+    const lamps = (found: Awaited<ReturnType<typeof own>>) =>
+      found.outside!.things.filter(({ id }) => /-lamp-/.test(id)).length
+    const kinds = ({ outside }: Awaited<ReturnType<typeof own>>) =>
+      new Set(outside!.gardens.flatMap(({ border }) => border?.kind ?? []))
+    const proposed = await own(`{ lamps: false, gardens: 'hedge', square: 'well' }`)
+    expect(proposed.said).toEqual([])
+    expect([lamps(proposed), [...kinds(proposed)]]).toEqual([0, ['hedge']])
+    expect(proposed.outside!.things.some(({ id }) => id === 'well')).toBe(true)
+    const asked = await own(`{ lamps: false, gardens: 'hedge' }`, {
+      look: { values: { gardens: 'fence' } },
+      outside: { lamps: true },
+    })
+    expect(lamps(asked)).toBeGreaterThan(0)
+    expect([...kinds(asked)]).toEqual(['fence'])
+    expect((await own(`{ lamp: false }`)).said[0]).toContain('no field is called "lamp"')
+    expect((await own(`{ lamps: 'no' }`)).said[0]).toContain('lamps must be true or false')
   })
 
   test('says what is wrong with it', () => {

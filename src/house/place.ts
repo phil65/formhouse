@@ -1553,7 +1553,10 @@ function problemsOf(house: House, object: HouseObject, exact: Exact = () => unde
   if (floor && !room) {
     say('room', 'room', `${name} is outside every room of "${floor.id}": give it a place with \`room\``)
   }
-  if (!floor && room) {
+  // The cloth of a tent is around its room, which has no walls.
+  const isAround = (outline: P2[]) =>
+    !level?.walls.length && outline.every((p) => pointInPolygon(p, footprint(object, 0.1)))
+  if (!floor && room && !(object.parts && isAround(room.outline))) {
     say(
       'room',
       'room',

@@ -13,6 +13,10 @@ All notable changes to **formhouse** are documented in this file.
   bridges, jetties and ice, and `heightAt` is the bed. Each water is a mesh of its own named by its id, which a host may replace with waves.
 - `apart` of `buildScenery` also takes things outside, such as `rowboat-1`: a group that a host can move.
 - A style hears `water` as a side in `plot.edges`.
+- **A style `tents`**: round pavilions, yurts, marquees, ridge tents and tipis, with fires, crates and lanterns between them. `houses`, `walls`, `roof`, `wood`, `accent`, `flags`, `camp`.
+- **Houses without walls** in a style, such as tents: a storey with a room is enough, and its outline is where the house is. The piece around such a
+  room no longer gets the warning that it stands in there.
+- A style may say what is around its houses: `export const outside = { gardens: 'open', lamps: false }`.
 - **Three more standard pieces**: `bridge`, `jetty`, `rowboat`; and a surface `water`.
 
 ## [0.20.0] - 2026-12-29

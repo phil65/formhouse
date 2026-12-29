@@ -10,6 +10,7 @@ import { type Options, optionsIn, type OptionValues } from '../sandbox/options.j
 import type { Turns } from '../steps.js'
 import { misfit } from './fit.js'
 import { type GroundKind, proposalFault } from './kinds.js'
+import { type OutsideSaid, outsideProposalFault } from './outside/words.js'
 import { plainHouse } from './plain.js'
 import { Reasons, StyleError, type StyleProblem } from './reasons.js'
 import { type WaterSaid, waterProposalFault } from './water/words.js'
@@ -92,6 +93,7 @@ export class Program {
     readonly options: Options,
     readonly ground: GroundKind | undefined,
     readonly water: WaterSaid | undefined,
+    readonly outside: OutsideSaid | undefined,
   ) {}
 
   /** Throws a `StyleError` when it can't run. */
@@ -101,7 +103,7 @@ export class Program {
       const generator = generatorOf(text, { timeout, most: LARGEST })
       work.signal?.throwIfAborted()
       const limits = { timeout, signal: work.signal }
-      const found = await generator.constants(['room', 'options', 'ground', 'water'], limits)
+      const found = await generator.constants(['room', 'options', 'ground', 'water', 'outside'], limits)
       const room = roomIn(found.room)
       const { options, wrong } = optionsIn(found.options)
       if (wrong.length)
@@ -109,10 +111,11 @@ export class Program {
       for (const [name, fault] of [
         ['ground', proposalFault(found.ground)],
         ['water', waterProposalFault(found.water)],
+        ['outside', outsideProposalFault(found.outside)],
       ] as const)
         if (fault) throw new StyleError([whole(fault, generator.lineOf(name))])
-      const { ground, water } = found as { ground?: GroundKind; water?: WaterSaid }
-      return new Program(generator, room, options, ground, water)
+      const { ground, water, outside } = found as { ground?: GroundKind; water?: WaterSaid; outside?: OutsideSaid }
+      return new Program(generator, room, options, ground, water, outside)
     } catch (error) {
       work.signal?.throwIfAborted()
       if (!(error instanceof CodeError)) throw error

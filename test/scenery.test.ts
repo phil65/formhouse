@@ -41,7 +41,7 @@ const small = (more: Partial<Scenery> = {}): Scenery => ({
   trees: 20,
   ...more,
 })
-const WHICH = 'style must be "fachwerk", "coast", "harbour" or "timber"'
+const WHICH = 'style must be "fachwerk", "coast", "harbour", "tents" or "timber"'
 const messages = (value: unknown) => checkScenery(value).map(({ message }) => message)
 const places = ({ houses }: Grown) => new Map(houses.map((house) => [house.id, JSON.stringify(house)]))
 

@@ -26,8 +26,15 @@ const cornersIn = ([w, s, e, n]: Rect): P2[] => [
 
 const outerOf = ({ floors }: House) => floors.flatMap(({ walls }) => walls.filter((wall) => wall.exterior))
 
-/** The rectangle around the outer walls of a house, which has some. */
-export const wallsOf = (house: House): Rect => bounds(facesOf(outerOf(house))).map(mm) as Rect
+/** Of a house without any walls, such as a tent: the outlines of its rooms, storey by storey. */
+const roomsOf = ({ floors }: House): P2[] =>
+  floors.some(({ walls }) => walls.length) ? [] : floors.flatMap(({ rooms }) => rooms.flatMap(({ outline }) => outline))
+
+/** The rectangle around the outer walls of a house, or without any around its rooms. */
+export function wallsOf(house: House): Rect {
+  const outer = outerOf(house)
+  return bounds(outer.length ? facesOf(outer) : roomsOf(house)).map(mm) as Rect
+}
 
 /** What a house may stick out of its plot: a step, a gutter, a bay on the street. */
 const SLACK = 0.5
@@ -80,9 +87,11 @@ function fuller({ floors, roofs, objects, scene }: House, most: number): string 
   return `it holds too much: ${all} walls, openings, parts and so on, at most ${most}; a whole piece like a tree counts as ${PIECE}`
 }
 
-/** The walls say where a house is. */
+/** The walls say where a house is, or its rooms when it has none. */
 export const wallless = (house: House): string | undefined =>
-  outerOf(house).length ? undefined : 'it has no outer walls: walls with exterior: true'
+  outerOf(house).length || roomsOf(house).length
+    ? undefined
+    : 'it has no outer walls: walls with exterior: true, or for a tent and the like none at all and a room'
 
 /** Why a house without errors can't stand on a plot. */
 export const misfit = (house: House, plot: StylePlot): string | undefined =>
