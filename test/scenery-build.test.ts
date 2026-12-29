@@ -80,7 +80,8 @@ test('any house is drawn, not only what the style makes', () => {
   const { group } = buildScenery(having(own, [0, 0, 6, 5]), lib)
   const { z } = under(group, grown.houses[0]!.at)
   expect(z).toBeGreaterThan(2)
-  expect(meshes(group).filter(({ material }) => (material as THREE.Material).name === 'grass')).toHaveLength(1)
+  // Its own lawn is left out: one of the place, its edges and its blades.
+  expect(meshes(group).filter(({ material }) => material === lib.get('grass'))).toHaveLength(1)
 })
 
 /** Its triangles as [x, y, z] of the house (z up), with the name of their material. */

@@ -4,6 +4,13 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- **Grass has blades in villages and cities, too**: around who walks through a place, on its hills, on a heath and in the grass between the dunes of a beach. They leave out ways, the square, pavements, houses, terraces, beds, fields and
+  the water, and there are none in winter or in a desert. In a village grass grows over the edges of ways and of the square; a city has kerbs. It comes with `buildScenery` and `SceneryBuilder`, nothing in a file says it.
+  Around 1 ms a picture (1920 x 1080, a laptop's own graphics) for a camera near the ground, nothing from above.
+- `SceneryBuilder.build` also rejects when `signal` stops it in its very last step.
+- **Fixed**: blades stood in the joint between two paved areas that touch, and close to walls they came through.
+- `Materials.blades` gets a third argument for places, `land`: how high the ground is. `Field.heights` may be missing.
+
 ## [0.27.0] - 2026-12-29
 
 What agents made of parts by hand up to now, as one part each. All are in `Part` of the house file, with their fields in the types.

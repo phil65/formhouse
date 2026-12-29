@@ -103,7 +103,11 @@ test('a host whose materials know no such windows gets them built, and dark', ()
   }
   const { group } = buildScenery(grown, plain)
   expect(meshesIn(group).some(({ geometry }) => geometry.hasAttribute(WINDOW))).toBe(false)
-  expect(trianglesIn(group)).toBeGreaterThan(trianglesIn(buildScenery(grown, lib).group))
+  // The same without the grass, which only the library has.
+  const bare: Materials = new MaterialLibrary()
+  bare.blades = undefined
+  bare.creeping = undefined
+  expect(trianglesIn(group)).toBeGreaterThan(trianglesIn(buildScenery(grown, bare).group))
 })
 
 test('a material of a host gets what the points say, of whatever class it is', () => {

@@ -132,8 +132,6 @@ And for a scenery on a stage, which is next there:
   water lilies, houses on stilts, falls where a river comes down a hill. All water of a place is on one level today, so nothing falls.
 - **More around the houses** than [there is](scenery.md#around-the-houses): things put elsewhere by hand, or one more of them; what
   stands in a garden (a shed, beehives, washing on a line, a stack of wood); a cart or a trough on the square; another avenue for each way.
-- **Blades of grass in a place**: a single house has them (`src/build/blades.ts`). A scenery needs the height of its hills beside the field of where grass is,
-  and one field for its hundreds of metres is too coarse for the edge of a way.
 - **Ways that suit the place**: planks over sand, ruts in a heath, tracks in snow.
 - **What houses hear**: a style can't know that it stands in snow or sand. As a field of `plot` it could leave out flowers or shut its
   parasols; today only what the catalog knows of winter changes.

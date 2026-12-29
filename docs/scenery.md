@@ -656,6 +656,8 @@ A warning, since another seed moves plots: `changes "church-way-r15": no house g
 - **Light, sky, haze and time are the host's.** Shells know only the day, in summer or, on `snow`, in winter.
 - The ground goes on for 280 m beyond the edge of the place, for the haze to end it; a sea three times as far.
 - **Water**: one mesh each, and one for the bed.
+- **Grass** is a picture on the ground, and around a camera close to it there are blades: one mesh that the graphics card puts there and that a ray doesn't hit. It costs around 1 ms a picture, and nothing from above.
+  None grow on ways, the square, pavements, beds and fields, in houses, in the water or in winter. In a village grass also grows over the edges of ways. Without `Materials.blades` and `creeping` the ground is flat, as it was before 0.28.
 
 ### Windows in the evening
 

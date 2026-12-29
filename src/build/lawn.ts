@@ -20,6 +20,8 @@ const MOST = 768
 const RAISED = 0.05
 /** A floor so high above the ground has grass under it only where nobody looks. */
 const COVERING = 0.4
+/** Areas without grass are so much wider for it: else some would grow where two of them meet. A wall keeps more of it away. */
+export const [JOINT, WALL] = [0.03, 0.05]
 /** Edges with a point every so many metres, at most so many of them. */
 const STITCH = 0.12
 const STITCHES = 6000
@@ -33,23 +35,25 @@ export class GrassField implements Field {
   readonly columns: number
   readonly rows: number
   readonly values: Float32Array
-  /** How high the grass lies there. */
-  readonly heights: Float32Array
+  /** How high the grass lies there; nothing where that isn't told here. */
+  readonly heights: Float32Array | undefined
+  texels?: Uint8Array
 
   constructor(
     readonly rect: Rect,
     grass: boolean,
     cell = CELL,
+    high = true,
   ) {
     const [w, s, e, n] = rect
     this.columns = Math.max(2, Math.ceil((e - w) / cell))
     this.rows = Math.max(2, Math.ceil((n - s) / cell))
     this.values = new Float32Array(this.columns * this.rows).fill(grass ? FAR_FROM_EDGE : -FAR_FROM_EDGE)
-    this.heights = new Float32Array(this.values.length)
+    this.heights = high ? new Float32Array(this.values.length) : undefined
   }
 
-  /** Lays an area over what is there: with grass at this height, or without. */
-  lay(outline: P2[], height?: number): void {
+  /** Lays an area over what is there: with grass at this height, or without, then so much wider. */
+  lay(outline: P2[], height?: number, wider = 0): void {
     const { columns, rows, values, heights } = this
     const [w, s, e, n] = this.rect
     const [dx, dy] = [(e - w) / columns, (n - s) / rows]
@@ -95,10 +99,37 @@ export class GrassField implements Field {
         const distance = Math.sqrt(near[(j - j0) * wide + i - i0]!)
         const inside = passed % 2 ? distance : -distance
         const k = j * columns + i
-        if (height === undefined) values[k] = Math.min(values[k]!, -inside)
+        if (height === undefined) values[k] = Math.min(values[k]!, Math.max(-reach, -inside - wider))
         else if (inside > values[k]! || inside > 0) {
           values[k] = Math.max(values[k]!, inside)
-          heights[k] = height
+          if (heights) heights[k] = height
+        }
+      }
+    }
+  }
+
+  /** Takes the grass from a line and what is this near to it. */
+  layLine(line: readonly P2[], half: number): void {
+    const { columns, rows, values } = this
+    const [w, s, e, n] = this.rect
+    const [dx, dy] = [(e - w) / columns, (n - s) / rows]
+    const reach = half + FAR_FROM_EDGE
+    for (let k = 1; k < line.length; k++) {
+      const [[px, py], [qx, qy]] = [line[k - 1]!, line[k]!]
+      const [ex, ey] = [qx - px, qy - py]
+      const long = ex * ex + ey * ey || 1
+      const [low, high] = [Math.min(py, qy) - reach, Math.max(py, qy) + reach]
+      const [left, right] = [Math.min(px, qx) - reach, Math.max(px, qx) + reach]
+      const i1 = Math.min(columns, Math.ceil((right - w) / dx))
+      for (let j = Math.max(0, Math.floor((low - s) / dy)); j < Math.min(rows, (high - s) / dy); j++) {
+        const y = s + (j + 0.5) * dy
+        for (let i = Math.max(0, Math.floor((left - w) / dx)); i < i1; i++) {
+          const x = w + (i + 0.5) * dx
+          const along = Math.min(1, Math.max(0, ((x - px) * ex + (y - py) * ey) / long))
+          const [ox, oy] = [px + along * ex - x, py + along * ey - y]
+          const far = Math.sqrt(ox * ox + oy * oy) - half
+          const at = j * columns + i
+          if (far < values[at]!) values[at] = Math.max(-FAR_FROM_EDGE, far)
         }
       }
     }
@@ -116,7 +147,7 @@ export class GrassField implements Field {
   }
 
   heightAt(point: P2): number {
-    return this.heights[this.#cell(point)]!
+    return this.heights?.[this.#cell(point)] ?? 0
   }
 }
 
@@ -136,12 +167,13 @@ function depthIn(outline: P2[], x: number, y: number): number {
   return inside ? Math.sqrt(nearest) : -Math.sqrt(nearest)
 }
 
-const isGrass = (lib: Materials, surface: Surface) => splitSurface(surface).name === 'grass' && !lib.isPhoto?.(surface)
+export const isGrass = (lib: Materials, surface: Surface) =>
+  splitSurface(surface).name === 'grass' && !lib.isPhoto?.(surface)
 
 type Around = Pick<Context, 'house' | 'view' | 'lib' | 'winter'>
 
 /** What of the house stands on the ground or goes into it. */
-function standing(around: Around): P2[][] {
+export function standing(around: Around): P2[][] {
   const { house } = around
   const first = house.floors.findIndex((floor) => floorElevation(house, floor.id) >= 0)
   // The lowest storey goes down to the ground, however high its floor is.
@@ -183,23 +215,75 @@ export function fieldOf(around: Around, surface: Surface): GrassField {
   const margin = FAR_FROM_EDGE + 2 * cell
   const rect: Rect = [w - margin, s - margin, e + margin, n + margin]
   const field = new GrassField(rect, house.scene.ground === surface, cell)
-  for (const { outline, surface: own, z } of areas) field.lay(outline, own === surface && z < RAISED ? z : undefined)
-  for (const outline of stands) field.lay(outline)
+  for (const { outline, surface: own, z } of areas)
+    field.lay(outline, own === surface && z < RAISED ? z : undefined, JOINT)
+  for (const outline of stands) field.lay(outline, undefined, WALL)
   return field
 }
 
-/** Grass over the edges of all that lies in it, thinner from there on: triangles whose points say how much of it is there. */
-function fringe(house: House, field: GrassField, surface: Surface, material: THREE.Material): THREE.Mesh | undefined {
-  const [position, normal, uv, color] = [[], [], [], []] as [number[], number[], number[], number[]]
+/** A point at an edge, from the grass inwards: each with its height and how much grass is there. None: it doesn't grow here. */
+export type Stitch = [at: P2, z: number, share: number][] | undefined
+
+/** How far grass grows over an edge at a point of the plan: wide waves, and a tuft here and there. By the place, so that edges meet at their corners. */
+export function deepAt([x, y]: P2): number {
+  const wave = 0.5 + 0.5 * Math.sin(x * 2.3 + 1.7 * Math.sin(y * 1.9)) * Math.sin(y * 2.7 + 1.3 * Math.sin(x * 1.3))
+  const tuft = hash(Math.round(x * 50), Math.round(y * 50), 771)
+  return LEAST + (FARTHEST - LEAST) * (0.45 * wave + 0.55 * tuft * tuft)
+}
+
+/** Grass over edges: triangles whose points say how much of it is there. */
+export class Hem {
+  #position: number[] = []
+  #uv: number[] = []
+  #color: number[] = []
+
+  /** From one point of an edge to the next. */
+  sew(stitches: Stitch[]): void {
+    for (const [n, b] of stitches.entries()) {
+      const a = stitches[n - 1]
+      if (!a || !b) continue
+      for (let k = 1; k < a.length; k++) {
+        const quad = [a[k - 1]!, b[k - 1]!, b[k]!, a[k]!]
+        const [[[ax, ay]], [[bx, by]], [[cx, cy]], [[dx, dy]]] = quad as [Corner, Corner, Corner, Corner]
+        // Seen from above, whichever way the edge goes.
+        const turn = (cx - ax) * (dy - by) - (cy - ay) * (dx - bx)
+        for (const i of turn > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) {
+          const [[x, y], z, share] = quad[i]!
+          this.#position.push(x, z, -y)
+          this.#uv.push(x, y)
+          this.#color.push(1, 1, 1, share)
+        }
+      }
+    }
+  }
+
+  geometry(): THREE.BufferGeometry | undefined {
+    if (!this.#position.length) return undefined
+    const geometry = new THREE.BufferGeometry()
+    const normal = Float32Array.from({ length: this.#position.length }, (_, i) => (i % 3 === 1 ? 1 : 0))
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(this.#position, 3))
+    geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 3))
+    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(this.#uv, 2))
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(this.#color, 4))
+    return geometry
+  }
+}
+type Corner = NonNullable<Stitch>[number]
+
+export function hemOf(geometry: THREE.BufferGeometry, material: THREE.Material): THREE.Mesh {
+  const mesh = new THREE.Mesh(geometry, material)
+  mesh.receiveShadow = true
+  // Who points at the edge of a way means the way.
+  mesh.raycast = () => {}
+  return mesh
+}
+
+/** Over the edges of all that lies in the grass around a house. */
+function fringe(house: House, field: GrassField, surface: Surface): THREE.BufferGeometry | undefined {
+  const hem = new Hem()
   const areas = areasOf(house).filter(({ z }) => z < RAISED)
   const length = areas.reduce((sum, { outline }) => sum + lengthOf(outline), 0)
   const stitch = Math.max(STITCH, length / STITCHES)
-  const corner = ([x, y]: P2, z: number, share: number) => {
-    position.push(x, z, -y)
-    normal.push(0, 1, 0)
-    uv.push(x, y)
-    color.push(1, 1, 1, share)
-  }
   for (const [k, { outline, surface: own, z }] of areas.entries()) {
     if (own === surface) continue
     // Only what is near can lie on it.
@@ -221,49 +305,21 @@ function fringe(house: House, field: GrassField, surface: Surface, material: THR
         p[1] + along[1] * t + into[1] * deep,
       ]
       const steps = Math.max(1, Math.ceil(l / stitch))
-      const points = Array.from({ length: steps + 1 }, (_, n) => {
+      const stitches = Array.from({ length: steps + 1 }, (_, n): Stitch => {
         const t = (l * n) / steps
-        const [x, y] = at(t, 0)
-        // Wide waves, and a tuft here and there. By the place, so that two edges meet at their corner.
-        const wave =
-          0.5 + 0.5 * Math.sin(x * 2.3 + 1.7 * Math.sin(y * 1.9)) * Math.sin(y * 2.7 + 1.3 * Math.sin(x * 1.3))
-        const tuft = hash(Math.round(x * 50), Math.round(y * 50), 771)
-        const deep = LEAST + (FARTHEST - LEAST) * (0.45 * wave + 0.55 * tuft * tuft)
-        const over = above.some((one) => depthIn(one.outline, ...at(t, 0.04)) > 0)
-        return {
-          foot: at(t, -SLOPE),
-          ground: field.heightAt(at(t, -0.16)) + LIFT,
-          edge: at(t, 0),
-          end: at(t, deep),
-          grows: !over && field.at(at(t, -0.16)) > 0,
-        }
-      })
-      for (let n = 0; n < steps; n++) {
-        const [a, b] = [points[n]!, points[n + 1]!]
-        if (!a.grows || !b.grows) continue
-        const top = z + LIFT
-        // Seen from above, whichever way the outline goes.
-        const turn = along[0] * into[1] - along[1] * into[0] > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]
-        const quad = (...corners: [P2, number, number][]) => turn.forEach((m) => corner(...corners[m]!))
+        const [beside, edge] = [at(t, -0.16), at(t, 0)]
+        if (field.at(beside) <= 0 || above.some((one) => depthIn(one.outline, ...at(t, 0.04)) > 0)) return undefined
         // Up its side, which would be a line around it, and in over it.
-        quad([a.foot, a.ground, 1], [b.foot, b.ground, 1], [b.edge, top, 1], [a.edge, top, 1])
-        quad([a.edge, top, 1], [b.edge, top, 1], [b.end, top, 0], [a.end, top, 0])
-      }
+        return [
+          [at(t, -SLOPE), field.heightAt(beside) + LIFT, 1],
+          [edge, z + LIFT, 1],
+          [at(t, deepAt(edge)), z + LIFT, 0],
+        ]
+      })
+      hem.sew(stitches)
     })
   }
-  if (!position.length) return undefined
-  const geometry = new THREE.BufferGeometry()
-  const set = (name: string, values: number[], size: number) =>
-    geometry.setAttribute(name, new THREE.Float32BufferAttribute(values, size))
-  set('position', position, 3)
-  set('normal', normal, 3)
-  set('uv', uv, 2)
-  set('color', color, 4)
-  const mesh = new THREE.Mesh(geometry, material)
-  mesh.receiveShadow = true
-  // Who points at the edge of a way means the way.
-  mesh.raycast = () => {}
-  return mesh
+  return hem.geometry()
 }
 
 const lengthOf = (outline: P2[]) =>
@@ -271,6 +327,16 @@ const lengthOf = (outline: P2[]) =>
     const q = outline[(i + 1) % outline.length]!
     return sum + Math.sqrt((q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2)
   }, 0)
+
+/** The patch of blades for a field; its surface goes with its shape. */
+export function bladesOf({ material, dispose }: ReturnType<NonNullable<Materials['blades']>>, rect: Rect): THREE.Mesh {
+  const geometry = bladeGeometry(rect)
+  // Who takes a house down disposes of its shapes only: surfaces belong to the library, but this one is for this house.
+  geometry.addEventListener('dispose', dispose)
+  const blades = new THREE.Mesh(geometry, material)
+  blades.receiveShadow = true
+  return blades
+}
 
 /** The blades and the edges of all grass around a house. Nothing in winter, when there is snow on it. */
 export function buildLawn(around: Around): THREE.Mesh[] {
@@ -282,13 +348,8 @@ export function buildLawn(around: Around): THREE.Mesh[] {
     .flatMap((surface) => {
       const field = fieldOf(around, surface)
       if (!field.values.some((value) => value > 0)) return []
-      const { material, dispose } = lib.blades!(surface, field)
-      const geometry = bladeGeometry(field.rect)
-      // Who takes the house down disposes of its shapes only: surfaces belong to the library, but this one is for this house.
-      geometry.addEventListener('dispose', dispose)
-      const blades = new THREE.Mesh(geometry, material)
-      blades.receiveShadow = true
-      const edge = lib.creeping && fringe(house, field, surface, lib.creeping(surface))
-      return edge ? [edge, blades] : [blades]
+      const blades = bladesOf(lib.blades!(surface, field), field.rect)
+      const edge = lib.creeping && fringe(house, field, surface)
+      return edge ? [hemOf(edge, lib.creeping!(surface)), blades] : [blades]
     })
 }

@@ -8,6 +8,7 @@ import { atOnce, type Steps, Turns } from '../../steps.js'
 import { paintSteps } from '../textures.js'
 import type { Materials } from '../types.js'
 import { landSteps, pavedIn } from './land.js'
+import { type Meadow, meadowSteps } from './meadow.js'
 import { bytesOf, joined, meshesIn, type Placed, type Thing, thingOf } from './merge.js'
 import { gardensAndFields, thingsOf } from './outside.js'
 import { shellSteps, wholeSteps } from './shell.js'
@@ -40,6 +41,7 @@ interface Stock {
   /** Houses, trees and what stands outside; a group is a house that is built apart. */
   things: Round<Thing | THREE.Group>
   land: Round<THREE.Mesh[]>
+  meadow: Round<Meadow>
   count: { made: number; kept: number }
 }
 
@@ -73,7 +75,7 @@ function* standing(whole: THREE.Group, one: GrownHouse): Steps<THREE.Group> {
 function* scenerySteps(
   grown: Grown,
   lib: Materials,
-  { things, land, count }: Stock,
+  { things, land, meadow, count }: Stock,
   options: SceneryBuildOptions,
 ): Steps<BuiltScenery> {
   const chosen = new Set(options.apart)
@@ -119,9 +121,12 @@ function* scenerySteps(
   )
   let ground = land.get(place)
   if (!ground) land.set(place, (ground = yield* landSteps(grown, lib)))
+  const houses = yield* joined(all)
+  // Last: it has a surface of its own, which only goes with the whole place.
+  const lawn = yield* meadowSteps(grown, lib, ground[0]!, meadow)
   const group = new THREE.Group()
   group.name = 'scenery'
-  group.add(...ground.map(copyOf), ...(yield* joined(all)), ...buildTrees(grown, lib), ...apart.values())
+  group.add(...ground.map(copyOf), ...lawn, ...houses, ...buildTrees(grown, lib), ...apart.values())
   const meshes = meshesIn(group)
   return {
     group,
@@ -143,7 +148,11 @@ function* scenerySteps(
  * each change takes a `SceneryBuilder`.
  */
 export function buildScenery(grown: Grown, lib: Materials, options: SceneryBuildOptions = {}): BuiltScenery {
-  const stock = { things: new Kept<Thing | THREE.Group>().round(), land: new Kept<THREE.Mesh[]>().round() }
+  const stock = {
+    things: new Kept<Thing | THREE.Group>().round(),
+    land: new Kept<THREE.Mesh[]>().round(),
+    meadow: new Kept<Meadow>().round(),
+  }
   return atOnce(scenerySteps(grown, lib, { ...stock, count: { made: 0, kept: 0 } }, options))
 }
 
@@ -160,6 +169,7 @@ export class SceneryBuilder {
   readonly count = { made: 0, kept: 0 }
   readonly #things: Kept<Thing | THREE.Group>
   readonly #land = new Kept<THREE.Mesh[]>()
+  readonly #meadow = new Kept<Meadow>()
 
   /** The materials are the host's. `most`: bytes of the shapes it may keep, 256 million unless told otherwise. */
   constructor(
@@ -177,18 +187,29 @@ export class SceneryBuilder {
     grown: Grown,
     { signal, ...options }: SceneryBuildOptions & { signal?: Signal } = {},
   ): Promise<BuiltScenery> {
-    const stock = { things: this.#things.round(), land: this.#land.round(), count: this.count }
+    const stock = {
+      things: this.#things.round(),
+      land: this.#land.round(),
+      meadow: this.#meadow.round(),
+      count: this.count,
+    }
     const turns = new Turns(signal)
+    let built: BuiltScenery | undefined
     try {
       await turns.next()
-      const built = await turns.run(scenerySteps(grown, this.lib, stock, options))
+      built = await turns.run(scenerySteps(grown, this.lib, stock, options))
       await turns.run(paintSteps())
+      // Also when it was stopped in the last step: nobody waits for this place any more.
+      signal?.throwIfAborted()
       stock.things.done()
       stock.land.done()
+      stock.meadow.done()
       return built
     } catch (error) {
+      built?.dispose()
       stock.things.stop()
       stock.land.stop()
+      stock.meadow.stop()
       throw error
     }
   }
@@ -202,5 +223,6 @@ export class SceneryBuilder {
   dispose(): void {
     this.#things.clear()
     this.#land.clear()
+    this.#meadow.clear()
   }
 }

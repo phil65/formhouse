@@ -8,10 +8,10 @@ import { isAddress } from '../house/pattern.js'
 import type { House, PhotoMaterial, Surface } from '../house/schema.js'
 import { cssColor, FINISHES, isPlainColor, splitSurface, TEXTURES } from '../house/surface.js'
 import { hasHoles, PictureMaterial } from './holes.js'
-import { BladeMaterial, fieldTexture } from './blades.js'
+import { BladeMaterial, fieldTexture, landTexture } from './blades.js'
 import { leafDepthMaterial, leafMaterial } from './leaves.js'
 import { missingPicture, onPainted, paintTextures, RECIPES, roomTexture, setUpTexture, skyTexture } from './textures.js'
-import type { Field, Materials } from './types.js'
+import type { Field, Land, Materials } from './types.js'
 import { WindowMaterial } from './windows.js'
 
 /** Reserved surfaces: white, colored per vertex. Many colors in one mesh, matt or glossy. */
@@ -406,7 +406,7 @@ export class MaterialLibrary implements Materials {
     return material
   }
 
-  blades(surface: Surface, one: Field) {
+  blades(surface: Surface, one: Field, land?: Land) {
     const ground = this.get(surface) as TintedMaterial
     const [w, s, e, n] = one.rect
     const field = fieldTexture(one)
@@ -418,9 +418,11 @@ export class MaterialLibrary implements Materials {
     })
     Object.assign(material, { name: surface, field, patches: ground.patches })
     material.place.set(w, -s, e - w, n - s)
+    if (land) material.lieOn(land, landTexture(land))
     const dispose = () => {
       material.dispose()
       field.dispose()
+      material.land?.dispose()
     }
     return { material, dispose }
   }

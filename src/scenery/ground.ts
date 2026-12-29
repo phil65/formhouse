@@ -123,7 +123,7 @@ export function* levelled({ size, hills, square, ways, plots, water }: Levelled)
 const RIM = 110
 const GAP = [12, 60] as const
 /** The ground goes on as at its edge, in larger and larger cells: nobody sees where the place ends. Metres beyond the edge. */
-const BEYOND = [6, 16, 34, 70, 140, 280]
+export const BEYOND = [6, 16, 34, 70, 140, 280]
 /** A sea goes on for longer: nobody sees where it ends. */
 export const HORIZON = 900
 

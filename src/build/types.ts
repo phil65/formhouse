@@ -7,8 +7,21 @@ export interface Field {
   columns: number
   rows: number
   values: Float32Array
-  /** How high it lies there. */
-  heights: Float32Array
+  /** How high it lies there, a few centimetres at most. Missing: as high as the ground. */
+  heights?: Float32Array | undefined
+  /** The same as the card gets it, where that is there already (`texelSteps`). */
+  texels?: Uint8Array
+}
+
+/** The ground below a field where that isn't level: a square grid around the middle of the plan, row by row from the south-west. */
+export interface Land {
+  size: number
+  /** Cells a side in the place. Beyond its edge there are more of them (`cutsOf`). */
+  count: number
+  /** For each point, from the south-west to the east and row by row to the north, how high it is, and whether grass covers it: from 0 on a little, from 1 on all. */
+  points: Float32Array
+  /** Grass begins so high above 0: there is water below. */
+  shore: number
 }
 
 /** What the builders need from the material library; `MaterialLibrary` implements it. */
@@ -41,7 +54,7 @@ export interface Materials {
    * For the blades of grass around the camera (`bladeGeometry`), which stand where `field` says. It is for this house alone: who made it
    * calls `dispose`. Missing: grass is flat.
    */
-  blades?(surface: Surface, field: Field): { material: THREE.Material; dispose: () => void }
+  blades?(surface: Surface, field: Field, land?: Land): { material: THREE.Material; dispose: () => void }
   /** Whether the house has a photo or a pattern of this name: then "lavender" is no color. Missing: it has none. */
   isPhoto?(surface: Surface): boolean
   /** Another number once surfaces have got other materials: what was built with the old ones is out of date. */
