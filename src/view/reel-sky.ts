@@ -11,9 +11,6 @@ const between = THREE.MathUtils.lerp
 const STEP = 0.12
 const degrees = (sun: Sun) => THREE.MathUtils.radToDeg(Math.asin(sunAt(sun)[2]))
 
-/** How dark it is, from 0 to 1: with it the lamps go on. */
-export const darkness = (sun: Sun): number => clamp((4 - degrees(sun)) / 6)
-
 const blended = (a: string, b: string, k: number) => `#${new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString()}`
 
 function mixed(a: Mood, b: Mood, k: number): Mood {

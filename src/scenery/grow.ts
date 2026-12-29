@@ -11,6 +11,7 @@ import { got } from '../sandbox/words.js'
 import { type Steps, Turns } from '../steps.js'
 import { farFrom, onPlan } from './box.js'
 import { manyFrom, noStyle, placeOf, settingsOf, shapeOf, type Terms, termsOf } from './check.js'
+import { outskirtsOf } from './city/outskirts.js'
 import { mm } from './dice.js'
 import { lastOf, toldOf } from './districts.js'
 import { FACHWERK } from './fachwerk/index.js'
@@ -155,9 +156,9 @@ function* grownFrom(
   const { seed, paving, ways, plots, next, city } = layout
   const water = waterOf(layout, land.kind, tint)
   const ground = yield* levelled(layout)
-  const trees = treesOfFile(scenery.trees)
-  const foliage = foliageOf(trees)
-  return {
+  const said = treesOfFile(scenery.trees)
+  const foliage = foliageOf(said)
+  const bare: Grown = {
     seed,
     style: scenery.style,
     ground: { ...land, ...ground },
@@ -168,8 +169,21 @@ function* grownFrom(
     plots,
     ...(next && { next: next.id }),
     houses,
-    trees: treesOf(layout, land.kind, trees.count),
+    trees: [],
     ...(foliage && { foliage }),
+  }
+  yield
+  const edge = outskirtsOf(layout, bare, scenery.city?.outskirts)
+  if (!edge) return { ...bare, trees: treesOf(layout, land.kind, said.count) }
+  const { outskirts, raised, groves, isTaken } = edge
+  const isPaved = (p: P2) => layout.isPaved(p) || isTaken(p)
+  // Once more on hills: also for the houses beyond the last ways.
+  const raise = raised.length ? yield* levelled({ ...layout, plots: [...plots, ...raised] }) : ground
+  return {
+    ...bare,
+    ground: { ...land, ...raise },
+    city: { ...city!, outskirts },
+    trees: treesOf({ ...layout, isPaved, groves: [...layout.groves, ...groves] }, land.kind, said.count),
   }
 }
 

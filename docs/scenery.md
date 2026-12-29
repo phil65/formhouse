@@ -99,8 +99,9 @@ depots of bricks.
 | `city.avenues` | they run from south to north, told from the west: 2 to 6 names, or only how many | 4: `1st Avenue`, `2nd Avenue` … |
 | `city.streets` | they run from west to east, told from the south: 2 to 8 names, or only how many | 4: `1st Street` … |
 | `city.houses` | how many, 0 to 100, from the middle outwards | one on every plot, up to 100 |
+| `city.outskirts` | metres beyond the last ways in which it [thins out](#the-edge-of-a-city), 0 to 160 | 110 |
 
-- **Blocks are what lies between the ways**: 4 avenues and 4 streets are 3 x 3 of them, `block-1-1` in the south-west, `block-3-1` in the south-east. Beyond the last ways there is open land.
+- **Blocks are what lies between the ways**: 4 avenues and 4 streets are 3 x 3 of them, `block-1-1` in the south-west, `block-3-1` in the south-east.
   2 avenues and 2 streets would be the square alone, which is an error.
 - **The one in the middle is the square**, paved, around `[0, 0]`, with what [`outside.square`](#around-the-houses) says. With an even number of blocks it is the one before the middle.
 - **Plots** stand wall to wall around their block, two rows back to back. Those at its east and west end look at the avenues and have the corners. `block-2-1-s3` is the 3rd
@@ -118,6 +119,21 @@ depots of bricks.
 
 **As data** it is `grown.city`, which a village doesn't have: `bounds`, as far as there are pavements; `crossings`, each a box from kerb to kerb; and `blocks` from kerb to kerb, with `walk`, how wide their pavement is, and
 `is: 'square'` or `'park'`. A plot has its `block` as well as its `way`. Ways have `through: true`, for they come from beyond the edge. All else is as in a village: `standAt` stands on the pavements and on the asphalt below them.
+
+### The edge of a city
+
+Beyond the last ways a city goes on for `city.outskirts` metres, lower and looser: houses of one to four storeys with a drive and a garden, sheds with a yard, car parks, further out ever fewer of them between trees and, on a meadow, fields. Those of `outside: { fields: true }` lie further out still, if there is room for them.
+A narrow lane leads around it from way to way, and the ways go on through all of it into the country.
+
+- **What stands there comes by itself**, at no cost for growing: no style is asked. Its walls and roofs are those of the houses in the nearest block, so each [district](#districts) has an edge of its own; under flat roofs a shed is of metal, else a
+  barn of planks. Beside tents there are only car parks.
+- **It leaves out** water and its banks, slopes that are too steep, and what would stand in the hills of a `horizon`. Beside a park it is green. Where more than half of the plots of a block are empty the city ends there, without a belt.
+- **It moves nothing**: plots, houses and ways are the same with every `outskirts`. It also lies beyond the edge of the ground, so `ground.size` needn't be larger for it.
+- **`0`** is open land right behind the last pavement. Below some 70 there is only the row of houses at the last way, without the lane.
+- **`changes`** can name the cars there, `outskirts-car-12`, as those in the streets: they are a fifth of all `cars`. Nothing else has an id for that; no host finds these houses in `houses` or `plots`.
+
+**As data** it is `grown.city.outskirts`, only there where there is some: `lots`, each a box with its front in the south at rotation 0, a `kind` (`house`, `shed`, `parking`, `green`, `field`) and what is `paved`; `lanes`, `walks` beside the ways, and
+`houses`, which are like those of plots. `standAt` stands on all that is paved.
 
 ## Districts
 
@@ -256,7 +272,7 @@ outside: { square: well, stalls: 3, lamps: false, avenue: palm, gardens: wall }
 | `fields` | strips in a few colors with hedges between them, beyond the houses | on a meadow |
 | `boats` | rowing boats at jetties, on the beach and at a lake, where there is [water](#water) | `true` |
 | `signals` | in a city: traffic lights where its ways cross, one for each direction | `true` in a city |
-| `cars` | in a city: how many, 0 to 200, as far as there is room; most are parked, the others on their way | 90 in a city |
+| `cars` | in a city: how many, 0 to 200, as far as there is room; most are parked, the others on their way, and a fifth of them [beyond the last ways](#the-edge-of-a-city) | 115 in a city, 90 without outskirts |
 | `pavements` | in a city: hydrants, mailboxes, bus stops and newsstands along the ways | `true` in a city |
 
 - **Who says it**, the strongest first: the file; the `values` of the scenery's look under the same names; the ground, with the seed. A value of
@@ -631,7 +647,7 @@ A warning, since another seed moves plots: `changes "church-way-r15": no house g
 
 ## What is drawn
 
-- **Shells**: outer faces only, windows laid onto the wall, dark panes. They take every house of one block under one roof of any
+- **Shells**: outer faces only, windows laid onto the wall, each one face with frame and panes [drawn on it](#windows-in-the-evening). They take every house of one block under one roof of any
   type, also when they stand on a plinth (`elevation` of the first of several storeys); timber made of plain boxes becomes beams, other things outside are built as in a house. A house of another shape (wings,
   several roofs, a flat in a building), or one with skylights, solar panels, lights along its roof, terraces or paths (`zones`), is
   built whole, without its lawn and its inner walls; zones lie as high as its plot, also where the hill goes on beside it. What a house brings as
@@ -640,6 +656,23 @@ A warning, since another seed moves plots: `changes "church-way-r15": no house g
 - **Light, sky, haze and time are the host's.** Shells know only the day, in summer or, on `snow`, in winter.
 - The ground goes on for 280 m beyond the edge of the place, for the haze to end it; a sea three times as far.
 - **Water**: one mesh each, and one for the bed.
+
+### Windows in the evening
+
+```ts
+import { darkness } from 'formhouse'
+import { MaterialLibrary } from 'formhouse/three'
+
+const materials = new MaterialLibrary()
+// With each picture, as the sun goes: 0 by day, 1 at night.
+materials.darkness = darkness({ month: 6, hour: 21.5 })
+```
+
+- **One number for all windows** of all places built with these materials: it changes a value on the graphics card. Nothing is built again, no material changes and no shader is new, so it may go with every picture of a film.
+- **Which windows have light** comes from the seed of the place, the plot and the house: the same file has the same ones. Of 100 windows of a storey 12 to 68 have some, in houses of up to four storeys 30 to 75, and 90 of those of shops. They light up one after the other, in slightly different tones, a few of them cold.
+- **At 0** all is as if there were none. Until a host sets `darkness`, it goes with the `scene.time` of the house that the library has: 0 by day, 0.6 in the evening, 1 at night; a library without a house has day.
+- **They shine by themselves only**: no light falls from them onto the street.
+- A house that is built `apart` has the glass of a single house: `glass(true)` in its place lights that.
 
 ## Building it again
 
@@ -688,8 +721,8 @@ What is around the houses adds 81,000 triangles and 14 draw calls to that, witho
 square 15,000, trees of the avenue and lamps 6,000 each; two stalls would be 5,000 more. All of it is merged by surfaces, and most has plain colors,
 which are one mesh. As data it is 25 kB. `outside: none` costs nothing.
 
-**A city** of 64 to 80 houses, with all in its streets, grows in 2 to 3 s and is built in 1 to 2.5 s: `downtown` 810,000 triangles, `brownstone` 890,000, `warehouse` 770,000, in some 90 draw calls without the pass for shadows. Of these
-90 cars are 80,000, the traffic lights 40,000, what stands on the pavements 47,000.
+**A city** of 64 to 80 houses, with all in its streets, grows in 2 to 3 s and is built in 1 to 2.5 s: `downtown` 630,000 triangles, `brownstone` 760,000, `warehouse` 650,000, in some 100 draw calls without the pass for shadows. Of these
+115 cars are 105,000, the traffic lights 41,000, what stands on the pavements 52,000. All beyond the last ways, with its trees and cars, is 70,000 of them and 12 draw calls.
 
 Water in a place of 340 m: a sea 6,100 to 7,000 triangles, a river 1,400 to 2,100, a lake 350 to 580, each one draw call, and one more for the bed. As data a river is 5 kB, the others 1 kB,
 each with the pieces for its bridge, its jetty and its boats.
@@ -700,11 +733,11 @@ each with the pieces for its bridge, its jetty and its boats.
 - **A house at any point**, not only on a plot, and one from a file of its own: [a house by itself](house.md) can't be named here yet.
 - **More around the houses**: [ideas](ideas.md#more-for-the-ground-of-a-scenery-2026-12-28).
 - **More for the ground and the water**: [ideas](ideas.md#more-for-the-ground-of-a-scenery-2026-12-28).
-- **For films**: growing house by house, a place by its name for a camera, a way from one to another, lit panes, falling snow.
+- **For films**: growing house by house, a place by its name for a camera, a way from one to another, falling snow.
 - **Options that change the plots**: `room` that depends on them; options in groups, or only with others.
 - **Programs for more than one house**: a castle, a quay, or how a place is laid out.
 - **A promise over years**, with a `version` that also stands for the layout. Not needed for now.
-- **More for a city**: houses beyond its last ways, streets that end or bend, a river through it, people on the pavements.
+- **More for a city**: streets that end or bend, a river through it, people on the pavements.
 - A street without a square, words for places (`beside: bridge`), surfaces that never repeat.
 
 ## Open question

@@ -2,9 +2,9 @@
 import { pointInPolygon } from '../house/plan.js'
 import type { P2 } from '../house/schema.js'
 import { heightAt, nearestOn } from './ground.js'
-import { seenFrom } from './box.js'
+import { farFrom, seenFrom } from './box.js'
 import { smooth } from './dice.js'
-import type { City, Deck, Grown, Way } from './schema.js'
+import type { Box, City, Deck, Grown, Outskirts, Way } from './schema.js'
 
 /** Metres above the ground: a way, and the square over the ways that begin in it. */
 export const WAY = 0.06
@@ -29,6 +29,28 @@ export function drawnLine({ line, until, through }: Way): P2[] {
     ...line,
     ...(until ? [] : [beyond(line.at(-2)!, line.at(-1)!)]),
   ]
+}
+
+/** So far over the ground are a lane and what is paved beyond the last ways of a city. A lane ends below the edge of a way. */
+export const LANE = 0.045
+export const PAVED = 0.07
+
+/** The pieces of a lane, which runs from south to north or from west to east: at a corner the first one goes on to the outer edge, and the second one begins there. */
+export const laneBoxes = ({ line, wide }: Outskirts['lanes'][number]): Box[] =>
+  line.slice(1).map((b, i): Box => {
+    const a = line[i]!
+    const to = [Math.sign(b[0] - a[0]), Math.sign(b[1] - a[1])] as P2
+    const [skip, more] = [i ? wide / 2 : 0, i < line.length - 2 ? wide / 2 : 0]
+    const [from, end] = [a.map((n, k) => n + to[k]! * skip), b.map((n, k) => n + to[k]! * more)] as [P2, P2]
+    const half = (k: 0 | 1) => (to[k] ? Math.abs(end[k] - from[k]) / 2 : wide / 2)
+    return { at: [(from[0] + end[0]) / 2, (from[1] + end[1]) / 2], rotation: 0, half: [half(0), half(1)] }
+  })
+
+/** The same at a point of the plan, or nothing where neither of them is. */
+function pavedAt({ outskirts }: City, p: P2): number | undefined {
+  if (outskirts?.lots.some(({ paved = [] }) => paved.some((box) => farFrom(box, p) === 0))) return PAVED
+  if (outskirts?.walks.some((box) => farFrom(box, p) === 0)) return WAY
+  return outskirts?.lanes.some((lane) => laneBoxes(lane).some((box) => farFrom(box, p) === 0)) ? LANE : undefined
 }
 
 /** How far a point is beyond the pavements of a city; less than 0 within. */
@@ -76,6 +98,8 @@ export function standAt(grown: Pick<Grown, 'ground' | 'seed' | 'square' | 'ways'
   // The square is level, and so is the ground below it.
   if (pointInPolygon(p, grown.square)) return Math.max(ground, SQUARE)
   if (grown.city && isWalk(grown.city, p)) return ground + WAY
+  const paved = grown.city && outOf(grown.city, p) > -RAMP ? pavedAt(grown.city, p) : undefined
+  if (paved !== undefined) return ground + paved
   const share = Math.min(...grown.ways.map((way) => nearestOn(drawnLine(way), p).far / way.wide))
   const up = wayUp(grown, p)
   const over = share <= LEVEL ? up : Math.max(0, up + ((EDGE.up - up) * (share - LEVEL)) / (EDGE.share - LEVEL))

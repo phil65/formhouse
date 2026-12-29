@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import type { Steps } from '../../steps.js'
 import { PAINT } from '../materials.js'
 import type { Materials } from '../types.js'
+import { shifted, WINDOW } from '../windows.js'
 import { isPaint } from './shell.js'
 
 /** Lists of numbers for the graphics card, of one mesh. */
@@ -11,6 +12,8 @@ interface Points {
   normal: Float32Array
   uv: Float32Array
   color?: Float32Array
+  /** What is in a window, with its light. */
+  pane?: Float32Array
 }
 
 /** Those meshes of a thing that become one mesh, in the thing's own coordinates. */
@@ -34,13 +37,15 @@ const SIZES = [
   ['normal', 3],
   ['uv', 2],
   ['color', 3],
+  [WINDOW, 4],
 ] as const
 
-const pointsFor = (count: number, colored: boolean): Points => ({
+const pointsFor = (count: number, colored: boolean, isWindow: boolean): Points => ({
   position: new Float32Array(count * 3),
   normal: new Float32Array(count * 3),
   uv: new Float32Array(count * 2),
   ...(colored && { color: new Float32Array(count * 3).fill(1) }),
+  ...(isWindow && { [WINDOW]: new Float32Array(count * 4) }),
 })
 
 /** All meshes in a group. */
@@ -68,23 +73,25 @@ export function bytesOf(one: Thing | THREE.Group): number {
 export function* thingOf(group: THREE.Object3D, lib: Materials): Steps<Thing> {
   group.updateMatrixWorld(true)
   const copies: THREE.InstancedMesh[] = []
-  const wanted = new Map<string, { material: THREE.Material; casts: boolean; meshes: THREE.Mesh[]; count: number }>()
+  const wanted = new Map<string, { material: THREE.Material; casts: boolean; isWindow: boolean; meshes: THREE.Mesh[]; count: number }>() // prettier-ignore
   group.traverse((node) => {
     if (!(node instanceof THREE.Mesh) || Array.isArray(node.material)) return
     if (node instanceof THREE.InstancedMesh && node.instanceColor) return void copies.push(node)
     // Plain colors go into the points of one mesh.
     const material: THREE.Material = isPaint(node.material) ? lib.get(PAINT) : node.material
-    const key = `${material.uuid} ${node.castShadow}`
+    // By what the points say: a host's material for windows may be of any class.
+    const isWindow = node.geometry.hasAttribute(WINDOW)
+    const key = `${material.uuid} ${node.castShadow} ${isWindow}`
     let bucket = wanted.get(key)
-    if (!bucket) wanted.set(key, (bucket = { material, casts: node.castShadow, meshes: [], count: 0 }))
+    if (!bucket) wanted.set(key, (bucket = { material, casts: node.castShadow, isWindow, meshes: [], count: 0 }))
     bucket.meshes.push(node)
     bucket.count += (node.geometry.index ?? node.geometry.attributes.position!).count * timesOf(node)
   })
   // Else they would hold on to all the rest of it.
   for (const one of copies) one.removeFromParent()
   const pieces: Piece[] = []
-  for (const [key, { material, casts, meshes, count }] of wanted) {
-    const points = pointsFor(count, material.vertexColors)
+  for (const [key, { material, casts, isWindow, meshes, count }] of wanted) {
+    const points = pointsFor(count, material.vertexColors, isWindow)
     let at = 0
     for (const mesh of meshes) {
       at = write(mesh, points, at)
@@ -102,7 +109,7 @@ const timesOf = (mesh: THREE.Mesh) => (mesh instanceof THREE.InstancedMesh ? mes
 function write(mesh: THREE.Mesh, to: Points, at: number): number {
   const own = mesh.material as THREE.MeshStandardMaterial
   const painted = isPaint(own)
-  const { position, normal, uv, color } = mesh.geometry.attributes
+  const { position, normal, uv, color, pane } = mesh.geometry.attributes
   const index = mesh.geometry.index
   const { count } = index ?? position!
   // Written out, without a list or an object for each point: a village has millions of them.
@@ -136,6 +143,7 @@ function write(mesh: THREE.Mesh, to: Points, at: number): number {
         to.uv[at * 2] = places[k * 2]!
         to.uv[at * 2 + 1] = places[k * 2 + 1]!
       }
+      if (to.pane && pane) for (let n = 0; n < 4; n++) to.pane[at * 4 + n] = pane.array[k * 4 + n]!
       if (!to.color) continue
       if (painted) {
         to.color[at * 3] = own.color.r
@@ -164,14 +172,21 @@ function put(from: Float32Array, to: Float32Array, at: number, { elements }: THR
   }
 }
 
-/** All things where they stand (`at` turns and moves, no more), as one mesh for each material. The things stay as they are. */
-export function* joined(things: readonly { thing: Thing; at: THREE.Matrix4 }[]): Steps<THREE.Mesh[]> {
-  const buckets = new Map<string, { piece: Piece; at: THREE.Matrix4 }[]>()
-  for (const { thing, at } of things)
+/** A thing in a place: `at` turns and moves it, no more. `roll`: from 0 to 1, so that two alike don't have light in the same windows. */
+export interface Placed {
+  thing: Thing
+  at: THREE.Matrix4
+  roll?: number
+}
+
+/** All things where they stand, as one mesh for each material. The things stay as they are. */
+export function* joined(things: readonly Placed[]): Steps<THREE.Mesh[]> {
+  const buckets = new Map<string, { piece: Piece; at: THREE.Matrix4; roll: number }[]>()
+  for (const { thing, at, roll = 0 } of things)
     for (const piece of thing.pieces) {
       const bucket = buckets.get(piece.key)
-      if (bucket) bucket.push({ piece, at })
-      else buckets.set(piece.key, [{ piece, at }])
+      if (bucket) bucket.push({ piece, at, roll })
+      else buckets.set(piece.key, [{ piece, at, roll }])
     }
   const meshes: THREE.Mesh[] = []
   for (const bucket of buckets.values()) {
@@ -181,10 +196,10 @@ export function* joined(things: readonly { thing: Thing; at: THREE.Matrix4 }[]):
       if (!first[name]) continue
       const all = new Float32Array(bucket.reduce((sum, { piece }) => sum + piece[name]!.length, 0))
       let done = 0
-      for (const { piece, at } of bucket) {
+      for (const { piece, at, roll } of bucket) {
         const list = piece[name]!
         if (name === 'position' || name === 'normal') put(list, all, done, at, name === 'position' ? 1 : 0)
-        else all.set(list, done)
+        else all.set(name === WINDOW ? shifted(list, roll) : list, done)
         done += list.length
         yield
       }

@@ -5,7 +5,7 @@ import { bounds } from '../../house/plan.js'
 import type { HouseObject, P2, Surface } from '../../house/schema.js'
 import { corners, onPlan } from '../../scenery/box.js'
 import { chance } from '../../scenery/dice.js'
-import { heightAt } from '../../scenery/ground.js'
+import { cutsOf, heightAt } from '../../scenery/ground.js'
 import { groundSurfaces } from '../../scenery/kinds.js'
 import { footOf } from '../../scenery/outside/foot.js'
 import type { Box, Field, Garden, Grown } from '../../scenery/schema.js'
@@ -49,28 +49,55 @@ export interface Site {
   lib: Materials
   grown: Grown
   winter: boolean
+  /** Where the ground is cut, both ways. */
+  cuts: readonly number[]
   high: (p: P2) => number
 }
 
-/** The triangles of the ground under a convex outline, so far above it: nothing of the ground comes through. */
-export function drape({ b, grown, high }: Site, outline: P2[], up: number, material: THREE.Material): void {
-  const { size, count } = grown.ground
-  const cell = size / count
-  const [west, south, east, north] = bounds(outline).map((n) => (n + size / 2) / cell) as [
-    number,
-    number,
-    number,
-    number,
-  ]
+export const siteOf = (b: Builder, grown: Grown, lib: Materials): Site => ({
+  b,
+  lib,
+  grown,
+  winter: isWinter(grown),
+  cuts: cutsOf(grown.ground),
+  high: (p) => heightAt(grown, p),
+})
+
+/** Where the ground is cut between two numbers, with both cells these are in. */
+const cutsIn = (cuts: readonly number[], from: number, to: number): number[] =>
+  cuts.filter((cut, i) => (cuts[i + 1] ?? Infinity) > from && (cuts[i - 1] ?? -Infinity) < to)
+
+/** How high the ground is under all of an outline, or nothing where that isn't the same everywhere. */
+function levelOf(
+  { high }: Site,
+  xs: readonly number[],
+  ys: readonly number[],
+  outline: readonly P2[],
+): number | undefined {
+  const level = high(outline[0]!)
+  const isSame = (p: P2) => Math.abs(high(p) - level) < 1e-6
+  return outline.every(isSame) && xs.every((x) => ys.every((y) => isSame([x, y]))) ? level : undefined
+}
+
+/** The triangles of the ground under a convex outline, so far above it: nothing of the ground comes through. Gives back whether it is level. */
+export function drape(site: Site, outline: P2[], up: number, material: THREE.Material): boolean {
+  const { b, cuts, high } = site
+  const [west, south, east, north] = bounds(outline)
+  const [xs, ys] = [cutsIn(cuts, west, east), cutsIn(cuts, south, north)]
+  const level = levelOf(site, xs, ys, outline)
+  if (level !== undefined) {
+    b.level(outline, level + up, material)
+    return true
+  }
   const inside = edges(outline)
-  const at = (i: number, j: number): P2 => [i * cell - size / 2, j * cell - size / 2]
-  for (let i = Math.floor(west); i < east; i++)
-    for (let j = Math.floor(south); j < north; j++) {
-      const [sw, se, ne, nw] = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]
+  for (const [i, x] of xs.slice(0, -1).entries())
+    for (const [j, y] of ys.slice(0, -1).entries()) {
+      const [right, back] = [xs[i + 1]!, ys[j + 1]!]
+      const [sw, se, ne, nw]: P2[] = [[x, y], [right, y], [right, back], [x, back]] // prettier-ignore
       // Cut from the north-west to the south-east, as the ground is.
       for (const three of [
-        [sw, se, nw],
-        [se, ne, nw],
+        [sw!, se!, nw!],
+        [se!, ne!, nw!],
       ]) {
         const own = clipAll(three, inside)
         if (own.length > 2)
@@ -82,6 +109,7 @@ export function drape({ b, grown, high }: Site, outline: P2[], up: number, mater
           )
       }
     }
+  return false
 }
 
 /** From one point to the next in pieces no longer than `most`, with the length up to there. */
@@ -113,8 +141,8 @@ const off = ([x, y]: P2, [dx, dy]: P2, by: number): P2 => [x + dx * by, y + dy *
 export function slab(site: Site, outline: P2[], up: number, surface: Surface): void {
   const { b, lib, high } = site
   const material = lib.get(surface)
-  drape(site, outline, up, material)
-  for (const { a, b: c } of stretches([...outline, outline[0]!], 2)) {
+  const isLevel = drape(site, outline, up, material)
+  for (const { a, b: c } of stretches([...outline, outline[0]!], isLevel ? Infinity : 2)) {
     const { left } = ahead(a, c)
     b.strip(a, c, (p) => high(p) - DEEP, (p) => high(p) + up, material, [-left[0], -left[1]]) // prettier-ignore
   }
@@ -192,6 +220,27 @@ function fence(site: Site, line: P2[], color: string): void {
     last = { at: b, to }
   }
   if (last) stand(last.at, last.to)
+}
+
+/** A hedge, a fence or a wall as a plain bar: for many of them that are seen from some way off. */
+export function solid(
+  site: Site,
+  line: P2[],
+  { surface, wide, high: up }: { surface: Surface; wide: number; high: number },
+): void {
+  const { b, lib, high, winter } = site
+  const material = lib.get(surface)
+  const isLevel = [...stretches(line, 2)].every(({ b: p }) => Math.abs(high(p) - high(line[0]!)) < 1e-6)
+  for (const { a, b: c } of stretches(line, isLevel ? Infinity : 2)) {
+    const { to, left } = ahead(a, c)
+    const [from, end] = [off(a, to, -wide / 2), off(c, to, wide / 2)]
+    const foot = [off(from, left, -wide / 2), off(end, left, -wide / 2), off(end, left, wide / 2), off(from, left, wide / 2)] // prettier-ignore
+    for (const [i, p] of foot.entries()) {
+      const q = foot[(i + 1) % 4]!
+      b.strip(p, q, (one) => high(one) - DEEP, (one) => high(one) + up, material, [q[1] - p[1], p[0] - q[0]]) // prettier-ignore
+    }
+    b.level(foot, (one) => high(one) + up, winter ? lib.get(SNOW) : material)
+  }
 }
 
 const HEDGE = { high: 1.15, wide: 0.62, piece: 0.5 }
@@ -289,7 +338,7 @@ function gate(site: Site, { at, rotation, half }: Box, color: string): void {
 }
 
 /** Strips side by side, each as high as what grows on it. */
-function land(site: Site, field: Field): void {
+export function land(site: Site, field: Pick<Field, 'strips' | keyof Box>): void {
   const [w, d] = field.half
   const wide = (2 * w) / field.strips.length
   for (const [i, { surface, high }] of field.strips.entries()) {
@@ -358,7 +407,7 @@ function footings(site: Site): void {
 export function* gardensAndFields(grown: Grown, lib: Materials): Steps<THREE.Group> {
   const { outside } = grown
   const b = new Builder()
-  const site: Site = { b, lib, grown, winter: isWinter(grown), high: (p) => heightAt(grown, p) }
+  const site = siteOf(b, grown, lib)
   if (outside) footings(site)
   for (const one of outside?.gardens ?? []) {
     garden(site, one)

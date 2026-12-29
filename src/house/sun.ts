@@ -25,9 +25,15 @@ export function sunAt({ month, hour }: { month: number; hour: number }): [number
   ]
 }
 
+/** How high it stands, in degrees. */
+const heightOf = (sun: NonNullable<Scene['sun']>) => Math.asin(sunAt(sun)[2]) / rad
+
+/** How dark it is, from 0 to 1: with it lamps go on. */
+export const darkness = (sun: NonNullable<Scene['sun']>): number => Math.min(1, Math.max(0, (4 - heightOf(sun)) / 6))
+
 /** Day while the sun is well up, evening around its rise and setting. */
 export function timeOf(sun: NonNullable<Scene['sun']>): Scene['time'] {
-  const height = Math.asin(sunAt(sun)[2]) / rad
+  const height = heightOf(sun)
   return height > 2 ? 'day' : height > -7 ? 'evening' : 'night'
 }
 

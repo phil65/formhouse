@@ -271,17 +271,28 @@ export function place(frame: Frame, a: number, b: number, c: number): V3 {
   return add(add(add(frame.origin, frame.a, a), frame.b, b), frame.c, c)
 }
 
-/** A convex polygon in the frame's a/b plane, solid from c0 to c1. */
-export function plate(b: Builder, frame: Frame, outline: P2[], c0: number, c1: number, material: THREE.Material): void {
+/** A convex polygon in the frame's a/b plane, solid from c0 to c1. `seen`: which faces there are: 0 at c1, 1 at c0, then one for each edge. */
+export function plate(
+  b: Builder,
+  frame: Frame,
+  outline: P2[],
+  c0: number,
+  c1: number,
+  material: THREE.Material,
+  seen: (face: number) => boolean = () => true,
+): void {
   const { top } = frame
   const cut = counterClockwise(top === undefined ? outline : clip(outline, (p) => top - p[1]))
   if (cut.length < 3) return
   const [low, high] = [Math.min(c0, c1), Math.max(c0, c1)]
   const mirror = Math.sign(dot(cross(frame.b, frame.c), frame.a)) || 1
-  for (const [c, sign] of [
-    [high, 1],
-    [low, -1],
-  ] as const) {
+  for (const [i, [c, sign]] of (
+    [
+      [high, 1],
+      [low, -1],
+    ] as const
+  ).entries()) {
+    if (!seen(i)) continue
     b.face(
       cut.map((p) => place(frame, p[0], p[1], c)),
       cut.map((p) => [p[0] * mirror * sign, p[1]]),
@@ -290,6 +301,7 @@ export function plate(b: Builder, frame: Frame, outline: P2[], c0: number, c1: n
     )
   }
   cut.forEach((p, i) => {
+    if (!seen(i + 2)) return
     const q = cut[(i + 1) % cut.length]!
     const l = Math.hypot(q[0] - p[0], q[1] - p[1])
     const out = add(add([0, 0, 0], frame.a, q[1] - p[1]), frame.b, p[0] - q[0])

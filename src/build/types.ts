@@ -26,6 +26,11 @@ export interface Materials {
   readonly revision?: number
   /** Window glass; `lit` = warm light behind it (evening, night). */
   glass(lit: boolean): THREE.Material
+  /**
+   * Windows of houses one sees from outside only, for faces that say in their points what is in them (`WINDOW` in `windows.ts`): frame and
+   * panes, with a light behind some of them when it is dark. `clear`: panes in frames of their own. Missing: windows are built, and stay dark.
+   */
+  windows?(clear?: boolean): THREE.Material
   /** A shining material (bulbs, candles). */
   glow(color: string, intensity?: number): THREE.Material
 }

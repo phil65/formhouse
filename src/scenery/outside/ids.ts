@@ -12,6 +12,9 @@ export const jetty = ({ id }: Pick<Way, 'id'>): string => `${id}-jetty`
 export const isWayChange = (id: string, ways: readonly string[]): boolean => ways.includes(id) && !isThingId(id, [])
 /** The benches of a park. */
 export const parkBench = (block: string, n: number): string => `${block}-bench-${n}`
+/** A car beyond the last ways of a city. */
+export const parkedCar = (n: number): string => `outskirts-car-${n}`
+export const isParked = (id: string): boolean => /^outskirts-car-\d+$/.test(id)
 
 /** What only stands along the ways of a city. */
 export const STREET_KINDS = ['trafficlight', 'car', 'hydrant', 'mailbox', 'busstop', 'newsstand'] as const
@@ -21,7 +24,7 @@ const ALONG = new RegExp(`^-(lamp|${STREET_KINDS.join('|')})-\\d+$`)
 
 /** Whether something outside may have this id, whatever is there. */
 export const isThingId = (id: string, ways: readonly Pick<Way, 'id'>[]): boolean =>
-  /^(fountain|well|(bench|stall|field|square-lamp|rowboat|block-\d+-\d+-bench)-\d+)$/.test(id) ||
+  /^(fountain|well|(bench|stall|field|square-lamp|rowboat|outskirts-car|block-\d+-\d+-bench)-\d+)$/.test(id) ||
   ways.some(
     (way) =>
       [signpost, bridge, jetty].some((idOf) => id === idOf(way)) ||

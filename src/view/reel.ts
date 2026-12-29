@@ -15,10 +15,11 @@ import { entries, find } from '../house/find.js'
 import { placed, restingPose } from '../house/motion.js'
 import { floorElevation } from '../house/plan.js'
 import type { HouseObject, Opening, P3, Scene, Wall } from '../house/schema.js'
+import { darkness } from '../house/sun.js'
 import { usuallyOpen } from '../house/switch.js'
 import { MAX_LIGHTS } from './stage.js'
 import { alike, Look, NOTHING, twin } from './reel-look.js'
-import { darkness, moodAt, moodBetween, ReelSky } from './reel-sky.js'
+import { moodAt, moodBetween, ReelSky } from './reel-sky.js'
 import { Snowfall } from './sky.js'
 
 /** What the house on view lends for the copies. */

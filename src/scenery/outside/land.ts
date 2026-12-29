@@ -5,6 +5,7 @@ import { corners, farFrom, meet, onPlan } from '../box.js'
 import { chance, cm, mm, pick, towards, within } from '../dice.js'
 import { nearestOn } from '../ground.js'
 import type { Box, Field } from '../schema.js'
+import { laneBoxes } from '../stand.js'
 import type { Site } from './site.js'
 
 const MOST = 7
@@ -19,7 +20,7 @@ const STEEPEST = 5
 const FELLED = 2
 
 /** Ripe corn, young corn, bare earth, meadow, rape, cabbages. */
-const CROPS: Field['strips'] = [
+export const CROPS: Field['strips'] = [
   { surface: 'grass:#d8bc72', high: 0.5 },
   { surface: 'grass:#a3b56a', high: 0.22 },
   { surface: 'sand:#8f7a5c', high: 0.07 },
@@ -31,6 +32,8 @@ const CROPS: Field['strips'] = [
 export function* fieldsOf(site: Site): Steps<Field[]> {
   const { seed, size, ways, plots, square, water, city } = site.layout
   const found: (Field & { id: string })[] = []
+  const { lots = [], walks = [], lanes = [] } = site.land.city?.outskirts ?? {}
+  const belt: Box[] = [...lots, ...walks, ...lanes.flatMap(laneBoxes)]
   for (let i = 0; i < TRIES && found.length < MOST; i++) {
     yield
     const dice = (name: string) => chance(seed, 'field', i, name)
@@ -49,6 +52,7 @@ export function* fieldsOf(site: Site): Steps<Field[]> {
     if (edgeOf(box).some((p) => site.offWays(p) < OFF.way)) continue
     if (water?.isNear(box, OFF.water) || city?.blocks.some((block) => meet(block, box, OFF.plot))) continue
     if (plots.some((plot) => meet(plot, box, OFF.plot)) || found.some((other) => meet(other, box, OFF.field))) continue
+    if (belt.some((one) => meet(one, box, OFF.plot))) continue
     const heights = [at, ...around].map((p) => site.height(p))
     if (Math.max(...heights) - Math.min(...heights) > STEEPEST) continue
     if (site.trees.filter((tree) => farFrom(box, tree.at) < 1).length > FELLED) continue

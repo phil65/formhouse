@@ -18,7 +18,7 @@ import { fieldsOf } from './land.js'
 import { parksOf } from './parks.js'
 import { type PieceWork, withShapes } from './pieces.js'
 import { Site } from './site.js'
-import { cars, onPavements, trafficLights } from './streets.js'
+import { cars, onPavements, parkedCars, trafficLights } from './streets.js'
 import { avenueOf, lamps, onSquare, signposts, type Wanted } from './things.js'
 import { boats, overWater } from './water.js'
 import { type OutsideSaid, wordsOf } from './words.js'
@@ -41,6 +41,7 @@ export async function withOutside(
   const arounds = grown.houses.map((house) => aroundOf(house, plots.get(house.id)!))
   await turns.next()
   const site = new Site(layout, grown, arounds, grown.trees)
+  for (const lot of grown.city?.outskirts?.lots ?? []) site.takeBox(lot)
   const gardens = await turns.run(
     gardensOf(site, {
       gardens: words.gardens,
@@ -73,7 +74,8 @@ export async function withOutside(
   wanted.push(...trafficLights(site, words), ...onPavements(site, words))
   const avenue = avenueOf(site, words)
   await turns.next()
-  wanted.push(...cars(site, words))
+  const parked = [...parkedCars(site, words)]
+  wanted.push(...cars(site, { ...words, cars: words.cars - parked.length }), ...parked)
   if (words.boats) wanted.push(...boats(site, led.length ? jetties : []))
   const fields = words.fields ? await turns.run(fieldsOf(site)) : []
   // All is as it would be without changes, and they come over it.

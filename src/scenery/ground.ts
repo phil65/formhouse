@@ -6,7 +6,7 @@ import { farFrom } from './box.js'
 import { bumps, mm, reach, smooth } from './dice.js'
 import type { Layout } from './layout.js'
 import { KINDS } from './kinds.js'
-import type { Ground, Grown, Way } from './schema.js'
+import type { Box, Ground, Grown, Way } from './schema.js'
 import type { Square } from './square.js'
 
 /** So many metres from where they begin hills are as high as they get. */
@@ -68,8 +68,9 @@ export function nearestOn(line: readonly P2[], [x, y]: P2): { far: number; at: P
   return { far: Math.sqrt(best), at: [bestX, bestY] }
 }
 
+type Levelled = Omit<Layout, 'plots'> & { plots: readonly (Box & { height: number })[] }
 /** The ground as it is in the end. Every plot is level, used or not, so that it never changes with the houses. */
-export function* levelled({ size, hills, square, ways, plots, water }: Layout): Steps<Ground> {
+export function* levelled({ size, hills, square, ways, plots, water }: Levelled): Steps<Ground> {
   const { count } = gridOf(size)
   const points = Array.from({ length: (count + 1) ** 2 }, (_, i) => pointOf(size, count, i))
   const levels = points.map(() => ({ sum: 0, total: 0, most: 0 }))

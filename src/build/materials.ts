@@ -10,10 +10,16 @@ import { cssColor, FINISHES, isPlainColor, splitSurface, TEXTURES } from '../hou
 import { leafDepthMaterial, leafMaterial } from './leaves.js'
 import { missingPicture, onPainted, paintTextures, RECIPES, roomTexture, setUpTexture, skyTexture } from './textures.js'
 import type { Materials } from './types.js'
+import { WindowMaterial } from './windows.js'
 
 /** Reserved surfaces: white, colored per vertex. Many colors in one mesh, matt or glossy. */
 export const PAINT = '@paint'
 export const GLOSS = '@gloss'
+
+/** Panes one doesn't look through. */
+export const PANE = 'lacquer:#3f5059'
+/** How dark it is at each time of day. */
+const DARK = { day: 0, evening: 0.6, night: 1 }
 
 /** How strong the sky shows in glass, metal and gloss. */
 const REFLECTION = { day: 1, evening: 0.4, night: 0.14 }
@@ -178,6 +184,9 @@ export class MaterialLibrary implements Materials {
   #room: THREE.Texture | undefined
   #time: House['scene']['time'] = 'day'
   #painted = () => this.onLoad()
+  /** Shared by all windows of a scenery. */
+  #dark = { value: 0 }
+  #said: number | undefined
   /** Pictures on their way, and who waits for them. */
   #pending = 0
   #waiting: (() => void)[] = []
@@ -217,7 +226,19 @@ export class MaterialLibrary implements Materials {
       this.#forget(name)
     }
     this.#time = house.scene.time
+    this.#dark.value = this.#said ?? DARK[this.#time] ?? 0
     for (const material of this.#materials.values()) this.#reflect(material)
+  }
+
+  /**
+   * How dark it is, from 0 to 1, as `darkness` tells it for a sun: with it the windows of a scenery light up, one after the
+   * other. It may change with every picture, for nothing is built again. As long as nobody sets it, it follows the time of day of the house.
+   */
+  get darkness(): number {
+    return this.#dark.value
+  }
+  set darkness(dark: number) {
+    this.#said = this.#dark.value = Math.min(1, Math.max(0, dark))
   }
 
   /**
@@ -391,6 +412,15 @@ export class MaterialLibrary implements Materials {
         material.emissiveIntensity = 0.32
       }
       return this.#mirrorSky(material)
+    })
+  }
+
+  windows(clear = false): THREE.Material {
+    return this.#cached(clear ? '@windows-clear' : '@windows', () => {
+      const like = (clear ? this.glass(false) : this.get(PANE)) as THREE.MeshStandardMaterial
+      const { color, roughness, metalness, transparent, opacity, depthWrite, side, envMap, envMapIntensity } = like
+      const material = new WindowMaterial({ color, roughness, metalness, transparent, opacity, depthWrite, side, envMap, envMapIntensity, vertexColors: !clear }) // prettier-ignore
+      return Object.assign(material, { clear, dark: this.#dark })
     })
   }
 

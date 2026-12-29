@@ -1,6 +1,6 @@
 /**
  * A house as one sees it from a distance: its outer faces, with doors and windows laid onto the walls and dark panes, a
- * roof in flat slopes, and what stands outside. Some 1,300 triangles instead of 9,000. A house whose shape this is too
+ * roof in flat slopes, and what stands outside. Some 600 triangles instead of 9,000. A house whose shape this is too
  * simple for is built like any other, only without the ground around it.
  */
 import * as THREE from 'three'
@@ -9,10 +9,11 @@ import { planeHeight, ROOF_THICKNESS, roofHeight, roofPlanes, roofPolygons } fro
 import type { House, HouseObject, Opening, P2, Part, Rect, Roof, Wall } from '../../house/schema.js'
 import { SLAB } from '../../house/schema.js'
 import { splitSurface } from '../../house/surface.js'
+import { chance } from '../../scenery/dice.js'
 import { atOnce, type Steps } from '../../steps.js'
 import { TRIM } from '../context.js'
 import { add, addAll, box, Builder, clipAll, type Frame, type Half, place, plate, rect, type V3 } from '../geometry.js'
-import { surfaceColor } from '../materials.js'
+import { PANE, surfaceColor } from '../materials.js'
 import { buildObject } from '../objects.js'
 import { shutterRoom } from '../openings.js'
 import { snowOn, STEEPEST_SNOW } from '../roofs.js'
@@ -20,14 +21,25 @@ import { placeObject } from '../placing.js'
 import { structureSteps } from '../structure.js'
 import type { Materials } from '../types.js'
 import { BURIED, PLINTH_DEPTH } from '../walls.js'
+import { type Beam, beamsOf, seenOf, type Solid, solidOf } from './boxes.js'
+import { isPane, Lights, lightUp, Panes, rowsOf, SMALL } from './panes.js'
 
-const PANE = 'lacquer:#3f5059'
 const EAVES = '#6d5341'
 /** How far a frame and the glass in it lie before the wall: any closer to each other they flicker from afar. */
 const FRAME = 0.03
 const GLASS = 0.055
 /** So far a wall reaches into the ground, which may fall away beside it. */
 const BASE = -0.7
+/** Of what lies on a wall: all but its back. */
+const onWall = (face: number) => face !== 1
+
+/** What a house is put together in. */
+interface Work {
+  b: Builder
+  lib: Materials
+  panes: Panes
+  lights: Lights
+}
 
 /** The rectangle around the outer walls' centre lines. */
 const outlineOf = (walls: Wall[]): Rect =>
@@ -60,21 +72,20 @@ function faceOf(wall: Wall, floor: House['floors'][number]): { frame: Frame; at:
 }
 
 function opening(
-  b: Builder,
-  { wall, frame, floor, roofAt }: { wall: Wall; frame: Frame; floor: number; roofAt: (along: number) => number },
+  { b, lib, panes, lights }: Work,
+  { wall, frame, storey, floor, roofAt }: { wall: Wall; frame: Frame; storey: number; floor: number; roofAt: (along: number) => number }, // prettier-ignore
   item: Opening,
-  lib: Materials,
 ): void {
   const [x0, x1] = [item.at - item.width / 2, item.at + item.width / 2]
   const [z0, z1] = [floor + item.sill, floor + item.sill + item.height]
   const trim = lib.get(TRIM)
   if (item.type === 'door' || item.type === 'garage') {
     const leaf = lib.get(`#${surfaceColor(item.surface ?? 'wood').getHexString()}`)
-    plate(b, frame, rect(x0 - 0.08, z0, x1 + 0.08, z1 + 0.08), 0, 0.03, trim)
+    plate(b, frame, rect(x0 - 0.08, z0, x1 + 0.08, z1 + 0.08), 0, 0.03, trim, onWall)
     if (item.type === 'door') {
-      plate(b, frame, rect(x0, z0, x1, z1), 0.03, 0.05, leaf)
+      plate(b, frame, rect(x0, z0, x1, z1), 0.03, 0.05, leaf, onWall)
       // A step, where one comes in from the ground.
-      if (floor < 1) plate(b, frame, rect(x0 - 0.2, BASE, x1 + 0.2, floor - 0.01), 0, 0.5, lib.get('stone'))
+      if (floor < 1) plate(b, frame, rect(x0 - 0.2, BASE, x1 + 0.2, floor - 0.01), 0, 0.5, lib.get('stone'), onWall)
       return
     }
     // Two wings.
@@ -83,30 +94,46 @@ function opening(
       [x0, middle - 0.015],
       [middle + 0.015, x1],
     ] as const)
-      plate(b, frame, rect(p, z0, q, z1), 0.03, 0.06, leaf)
+      plate(b, frame, rect(p, z0, q, z1), 0.03, 0.06, leaf, onWall)
     return
   }
   if (item.type === 'passage') return plate(b, frame, rect(x0, z0, x1, z1), 0, 0.01, lib.get(PANE))
-  plate(b, frame, rect(x0, z0, x1, z1), 0, FRAME, lib.get(item.surface ?? TRIM))
-  const panes = Math.min(6, item.panes ?? 1)
-  const wide = (x1 - x0 - 0.08) / panes
-  for (let i = 0; i < panes; i++) {
+  const count = Math.min(6, item.panes ?? 1)
+  if (lib.windows)
+    panes.add(frame, [x0, z0, x1, z1], GLASS, { panes: count, lamp: lights.ofOpening(storey, item), surface: item.surface ?? TRIM }) // prettier-ignore
+  else builtWindow(b, frame, [x0, z0, x1, z1], count, lib.get(item.surface ?? TRIM), lib.get(PANE))
+  const room = item.shutters && shutterRoom(wall, item, [x0, z0, x1, z1], roofAt)
+  if (!room) return
+  for (const x of [x0 - 0.03 - room.width, x1 + 0.03])
+    plate(b, frame, rect(x, z0 + 0.02, x + room.width, room.high - 0.01), 0.01, 0.05, lib.get(item.shutters!), onWall)
+}
+
+/** One for materials that can't draw what is in it. */
+function builtWindow(
+  b: Builder,
+  frame: Frame,
+  [x0, z0, x1, z1]: Rect,
+  count: number,
+  wood: THREE.Material,
+  pane: THREE.Material,
+): void {
+  // prettier-ignore
+  plate(b, frame, rect(x0, z0, x1, z1), 0, FRAME, wood, onWall)
+  const wide = (x1 - x0 - 0.08) / count
+  for (let i = 0; i < count; i++) {
     const left = x0 + 0.04 + i * wide
     const corners = rect(left + 0.03, z0 + 0.07, left + wide - 0.03, z1 - 0.07)
     b.face(
       corners.map((p) => place(frame, ...p, GLASS)),
       corners,
-      lib.get(PANE),
+      pane,
       frame.c,
     )
   }
-  const room = item.shutters && shutterRoom(wall, item, [x0, z0, x1, z1], roofAt)
-  if (!room) return
-  for (const x of [x0 - 0.03 - room.width, x1 + 0.03])
-    plate(b, frame, rect(x, z0 + 0.02, x + room.width, room.high - 0.01), 0.01, 0.05, lib.get(item.shutters!))
 }
 
-function walls(b: Builder, house: House, roof: Roof, lib: Materials): void {
+function walls(work: Work, house: House, roof: Roof): void {
+  const { b, lib } = work
   for (const [i, floor] of house.floors.entries()) {
     const level = floorElevation(house, floor.id)
     const next = house.floors[i + 1]
@@ -135,8 +162,8 @@ function walls(b: Builder, house: House, roof: Roof, lib: Materials): void {
         lib.get(wall.surface ?? 'plaster'),
         frame.c,
       )
-      const site = { wall, frame, floor: level, roofAt: (along: number) => roofHeight(roof, ...at(along)) }
-      for (const item of wall.openings) opening(b, site, item, lib)
+      const site = { wall, frame, storey: i, floor: level, roofAt: (along: number) => roofHeight(roof, ...at(along)) }
+      for (const item of wall.openings) opening(work, site, item)
     }
   }
 }
@@ -201,30 +228,57 @@ const isIn = (outline: P2[], [x, y]: P2) =>
   })
 
 /** A box that at most leans to one side: of these the timber in front of a wall is made. */
-const isBeam = ({ shape, round, top, mirror, glow, rotate = 0, size }: Part) =>
+const isBeam = ({ shape, round, top, mirror, glow, cut, rotate = 0, size }: Part) =>
   shape === 'box' &&
   !round &&
   top === undefined &&
   !mirror &&
   !glow &&
+  !cut?.length &&
   size !== undefined &&
   (typeof rotate === 'number' ? rotate === 0 : rotate[0] === 0 && rotate[2] === 0)
 
-function beams(b: Builder, { position, rotation, lift = 0, parts = [] }: HouseObject, lib: Materials): void {
-  const turn = (rotation * Math.PI) / 180
-  const side: V3 = [Math.cos(turn), Math.sin(turn), 0]
-  const back: V3 = [-side[1], side[0], 0]
-  for (const { size, at: [x, y, z] = [0, 0, 0], rotate, surface = '#cccccc' } of parts) {
-    const [w, d, h] = size!
-    const lean = ((Array.isArray(rotate) ? rotate[1] : 0) * -Math.PI) / 180
-    const [c, s] = [Math.cos(lean), Math.sin(lean)]
-    const frame: Frame = {
-      origin: add(add([...position, lift + z], side, x), back, y),
-      a: [side[0] * c, side[1] * c, s],
-      b: [-side[0] * s, -side[1] * s, c],
-      c: [-back[0], -back[1], 0],
+/** Inside of its outer walls, where they stand around all of it: nobody sees what lies against them. */
+function bodyOf({ floors, roofs }: House): Solid[] {
+  const all = floors.map(({ walls: own }) => {
+    const outer = own.filter(({ exterior }) => exterior)
+    const [west, south, east, north] = outlineOf(own)
+    const thick = Math.min(...outer.map(({ thickness }) => thickness)) / 2
+    const isEdge = ({ from, to }: Wall) =>
+      ([0, 1] as const).some((k) => Math.abs(from[k] - to[k]) < 0.01 && [west, south, east, north].some((edge, i) => i % 2 === k && Math.abs(edge - from[k]) < 0.01)) // prettier-ignore
+    const long = outer.reduce((sum, wall) => sum + wallLength(wall), 0)
+    const isClosed = outer.every(isEdge) && Math.abs(long - 2 * (east - west + north - south)) < 0.05
+    return isClosed ? ([west - thick, south - thick, east + thick, north + thick] as const) : undefined
+  })
+  if (all.includes(undefined)) return []
+  const rects = all as unknown as Rect[]
+  const [west, south] = [0, 1].map((k) => Math.max(...rects.map((one) => one[k]!)))
+  const [east, north] = [2, 3].map((k) => Math.min(...rects.map((one) => one[k]!)))
+  return [solidOf([west!, south!, east!, north!], BASE, roofs[0]!.eaves)]
+}
+
+/** Things made of nothing but boxes, without the faces that nobody sees. */
+function* beams({ b, lib, panes, lights }: Work, things: readonly HouseObject[], body: readonly Solid[]): Steps<void> {
+  const all = things.map((thing) => ({ thing, beams: beamsOf(thing) }))
+  const surfaceOf = ({ part: { surface = '#cccccc' } }: Beam) => lib.get(surface)
+  const solids = [...body, ...all.flatMap((one) => one.beams.flatMap((beam) => (beam.solid && !surfaceOf(beam).transparent ? [beam.solid] : [])))] // prettier-ignore
+  for (const { thing, beams: own } of all) {
+    for (const [i, beam] of own.entries()) {
+      const { part, frame, size } = beam
+      const [w, d, h] = size
+      const seen = seenOf(beam, solids)
+      // Where nothing of it is left between piers and bands it stays a pane.
+      const rows = lib.windows !== undefined && isPane(part) && seen(0) ? rowsOf(part, thing.parts!) : []
+      plate(b, frame, rect(-w / 2, 0, w / 2, h), -d / 2, d / 2, surfaceOf(beam), rows.length ? (face) => face > 0 && seen(face) : seen) // prettier-ignore
+      const [x = 0, , z = 0] = part.at ?? []
+      for (const [k, row] of rows.entries()) {
+        const at: Rect = [row.x[0] - x, row.z[0] - z, row.x[1] - x, row.z[1] - z]
+        const isWindow = Math.min(at[2] - at[0], at[3] - at[1]) > SMALL
+        const lamp = isWindow ? lights.lamp(`${thing.id} ${k}`, `${thing.id} ${i} ${k}`) : 0
+        panes.add(frame, at, d / 2, { panes: -row.count, lamp })
+      }
     }
-    plate(b, frame, rect(-w / 2, 0, w / 2, h), -d / 2, d / 2, lib.get(surface))
+    yield
   }
 }
 
@@ -235,24 +289,31 @@ export function* shellSteps(house: House, lib: Materials): Steps<THREE.Group> {
   const group = new THREE.Group()
   const b = new Builder()
   const plain = isPlain(house)
-  for (const object of house.objects) {
-    if (object.floor) continue
-    if (object.type === 'custom' && !object.size && object.parts?.every(isBeam)) {
-      beams(b, object, lib)
-      continue
-    }
+  const work: Work = {
+    b,
+    lib,
+    panes: new Panes(),
+    lights: new Lights(`${chance(JSON.stringify(house))}`, house.floors.length),
+  }
+  const isMadeOfBeams = ({ type, size, parts }: HouseObject) => type === 'custom' && !size && parts?.every(isBeam)
+  const outside = house.objects.filter(({ floor }) => !floor)
+  yield* beams(work, outside.filter(isMadeOfBeams), plain ? bodyOf(house) : [])
+  for (const object of outside) {
+    if (isMadeOfBeams(object)) continue
     const built = buildObject(object, lib, house.scene)
     placeObject(house, object, built)
     group.add(built)
     yield
   }
   if (plain) {
-    walls(b, house, house.roofs[0]!, lib)
+    walls(work, house, house.roofs[0]!)
     for (const snow of covering(b, house.roofs[0]!, lib, house.scene.season === 'winter')) group.add(snow)
   } else {
-    addAll(group, yield* withoutLawn(unpartitioned(house), lib))
+    const structure = yield* withoutLawn(unpartitioned(house), lib)
+    for (const part of structure) lightUp(part, lib, work.lights)
+    addAll(group, structure)
   }
-  const meshes = b.meshes()
+  const meshes = [...b.meshes(), ...work.panes.meshes(lib)]
   if (meshes.length) group.add(...meshes)
   return group
 }

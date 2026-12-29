@@ -7,6 +7,14 @@ All notable changes to **formhouse** are documented in this file.
 - **Cuts in parts**: `cut` on a box takes shapes out of it: `cut: [{ shape: 'box', size: [0.5, 0.4, 0.1], at: [0, 0, 0.83] }]` is the hole for a sink in a worktop. `box`, `cylinder` and `outline`, in the frame of the piece, several in one
   part, also over each other and over the edge. A cut that takes nothing or everything away, or that can't be made exactly, is an error that says what to write instead. Files of pieces, the workshop, `mirror` and `size` know it. For what
   is in the way the part is still a whole box. Agents have a guide `cuts`, with a panelled door and an open cupboard; `CUTS_GUIDE` is the same for hosts.
+- **A city ends little by little**: beyond its last ways stand low houses, sheds with yards and car parks, further out ever fewer of them between gardens and fields; the ways go on through it. `city: { outskirts: 60 }` says how many metres
+  wide that is, 110 without a word, and `0` is open land as before. A city in an existing file gets it, too; its plots and houses stay where they are, those at its edge are lower. They are data in `grown.city.outskirts`. See
+  [docs/scenery.md](docs/scenery.md#the-edge-of-a-city).
+- **Lit windows in the evening**, in villages and cities: `materials.darkness = darkness(sun)`, a number from 0 to 1 that may change with every picture, for nothing is built again. The same place has light in the same windows. A host that
+  does nothing sees what it saw, unless it gives its `MaterialLibrary` a house in the evening. `darkness` is new in `formhouse`. See [docs/scenery.md](docs/scenery.md#windows-in-the-evening). `Materials` may have `windows()` for them, as `MaterialLibrary`
+  does: with others windows are built as before, and stay dark.
+- **Cheaper facades**: a window of a house in a scenery is one face with its frame and panes drawn on it, what lies wholly against a wall is left out, and level ground needs few triangles for ways and pavements. A full `downtown` was 810,000
+  triangles and is 630,000, all beyond its last ways included.
 - **Leafy trees and autumn**: `trees: { count: 60, kind: leafy, season: autumn }` in the place of a number. `leafy` gives round trees, the old linden and firs crowns of leaves that one can look at from close by; `autumn` colors them, simple
   ones too. No tree moves with it, and without a word all trees are what they were. `Materials` may have `leaves()` for them, as `MaterialLibrary` does: a host without it draws simple trees. See
   [docs/scenery.md](docs/scenery.md#trees).
