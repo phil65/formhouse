@@ -327,11 +327,20 @@ With `furniture` (the person's own pieces) agents write pieces with options and 
 the same time, each its own. `pictures` lets them look at what they made:
 
 ```ts
+import { Furniture, HouseStore } from 'formhouse'
 import { createTools } from 'formhouse/agent'
+import { exampleHouse } from 'formhouse/example'
 import { PiecePictures } from 'formhouse/view'
 
+const store = new HouseStore({ original: exampleHouse() })
+const furniture = new Furniture({
+  getItem: (key) => localStorage.getItem(key),
+  setItem: (key, value) => localStorage.setItem(key, value),
+  removeItem: (key) => localStorage.removeItem(key),
+  keys: () => Object.keys(localStorage),
+})
 const sheets = new PiecePictures()
-const tools = createTools(store, view, { furniture, pictures: (shots) => sheets.sheet(shots) })
+const tools = createTools(store, undefined, { furniture, pictures: (shots) => sheets.sheet(shots) })
 // write_furniture, read_furniture, render_furniture; in a program: add('my-shelf', { options: { Width: 1.2 } })
 ```
 
