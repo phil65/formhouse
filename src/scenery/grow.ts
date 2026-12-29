@@ -348,11 +348,14 @@ async function tasksOf(
       const wanted = change.from === undefined ? maker : await other(change.from)
       if (typeof wanted === 'string') tell(`${from} from`, [noStyle(from, change, wanted, maker.style, from !== id)])
       else if (wanted !== maker) [maker, set] = [wanted, wanted === main ? scenery.options : {}]
-      tell(`${from} options ${maker.style}`, settingsOf(from, change, maker.style, maker.options))
+      // Those of a district are for its own style: without that they say nothing.
+      const { options: own = {} } = typeof wanted === 'string' && from !== id ? {} : change
+      if (Object.keys(own).length)
+        tell(`${from} options ${maker.style}`, settingsOf(from, change, maker.style, maker.options))
       const wrong: Fault[] = []
       looks.push(...(await looksAt(change, textOf, `changes "${from}": `, wrong)))
       tell(`${from} look`, wrong)
-      set = { ...set, ...taken(maker.options, change.options ?? {}) }
+      set = { ...set, ...taken(maker.options, own) }
     }
     const { options } = maker
     const values = valuesOf(options, { ...heard(options, rolled(overlaid(looks), seed).values), ...set })

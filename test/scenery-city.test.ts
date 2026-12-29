@@ -19,6 +19,8 @@ import {
   type StylePlot,
 } from '../src/scenery/index.js'
 import { nearestOn } from '../src/scenery/ground.js'
+import { layoutOf } from '../src/scenery/layout.js'
+import type { Room } from '../src/scenery/style.js'
 
 /** Plain boxes as large as their plots, higher in the middle; each has the facts it was told as its name. */
 const box = (room: string, more = '') => `
@@ -124,6 +126,9 @@ describe('the grid', () => {
     expect(own({ streets: ['Block 1 2', 'Canal Street', 'Wall Street'] })).toEqual([
       'city: the way "Block 1 2" gets the id "block-1-2", which is that of a block: another name',
     ])
+    // One that nobody has named is told at the one somebody has.
+    const [twice] = checkScenery({ style: 'fachwerk', city: { avenues: ['1st Street', 'Broadway'], streets: 4 } })
+    expect(twice!.path).toEqual(['city', 'avenues'])
     expect(own({}, { ground: { size: 120 } })).toEqual([
       expect.stringMatching(/^city: 4 avenues and 4 streets .* need a ground.size of \d+: a larger one than 120/),
     ])
@@ -134,6 +139,27 @@ describe('the grid', () => {
     const kinds = (SCENERY_SCHEMA as { oneOf?: { required: string[] }[] }).oneOf
     expect(kinds?.map(({ required }) => required)).toEqual([['village'], ['city']])
   })
+})
+
+test('houses of one width, and such as are wider than others are deep, have their plots', async () => {
+  const roomy = (wide: [number, number], deep: number) => ({ wide, deep, setback: [0, 0] as const })
+  const plotsWith = (room: Room, more: Partial<Scenery> = {}, other?: Room) =>
+    layoutOf(file(more), room, undefined, () => other)
+  for (const [wide, deep] of [
+    [8, 12.3],
+    [8.33, 12],
+    [24, 30],
+    [6, 6],
+  ] as const) {
+    const { plots, short, city: made } = plotsWith(roomy([wide, wide], deep), { ground: { size: 400 }, city: {} })
+    expect(short).toBeUndefined()
+    expect(new Set(plots.map(({ half }) => half[0])).size).toBe(1)
+    // Two rows, and what is left over at the ends of a block is less than a house.
+    const { half, walk } = made!.blocks[0]!
+    expect(half[1] - walk).toBeLessThan(deep + wide)
+  }
+  const { plots } = plotsWith(roomy([8, 12], 8), { changes: { 'park-avenue': { from: 'timber' } } }, roomy([18, 24], 8))
+  expect(plots.filter(({ way }) => way === 'park-avenue')).toHaveLength(3)
 })
 
 describe('its plots', () => {
@@ -231,6 +257,11 @@ describe('districts', () => {
     expect(trees.filter((tree) => farFrom(park, tree.at) === 0).length).toBeGreaterThan(20)
     expect(outside!.gardens.find(({ id }) => id === 'block-3-3')?.path?.line.length).toBeGreaterThan(4)
     expect(outside!.things.filter(({ id }) => id.startsWith('block-3-3-bench-')).length).toBeGreaterThan(1)
+    // Nobody planted one on the path, and a bench of another kind is still one in a park.
+    const { path } = outside!.gardens.find(({ id }) => id === 'block-3-3')!
+    expect(trees.every((tree) => nearestOn(path!.line, tree.at).far > path!.wide / 2)).toBe(true)
+    const seat = await grow({ changes: { 'block-3-3': 'none', 'block-3-3-bench-1': { options: { width: 2 } } } })
+    expect(blockIn(seat, 'block-3-3').is).toBe('park')
     // One plot in it that says something has a house again.
     const some = await grow({ changes: { 'block-3-3': 'none', 'block-3-3-s2': { seed: 2 } } })
     expect(some.houses.filter(({ id }) => id.startsWith('block-3-3')).map(({ id }) => id)).toEqual(['block-3-3-s2'])

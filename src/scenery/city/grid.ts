@@ -44,12 +44,10 @@ export function countIn(long: number, [least, most]: Room['wide']): number {
 /** Whether they fill all of it. */
 const isFull = (long: number, wide: Room['wide']) => countIn(long, wide) * wide[1] >= long - 1e-6
 
-/** The first length from this one on that houses fill. */
-function filled(long: number, wide: Room['wide']): number {
-  let own = long
-  while (!isFull(own, wide)) own += 0.5
-  return own
-}
+/** The first length from this one on that houses fill, and the last one up to it: some styles have only one width. */
+const filled = (long: number, wide: Room['wide']): number =>
+  isFull(long, wide) ? long : (countIn(long, wide) + 1) * wide[0]
+const fitted = (long: number, wide: Room['wide']): number => (isFull(long, wide) ? long : countIn(long, wide) * wide[1])
 
 /** Side by side, with ways between them, so that the middle of one of them is at 0. */
 function placed(sizes: readonly number[], middle: number, wide: number): Pick<Grid, 'avenues' | 'columns'> {
@@ -81,7 +79,12 @@ export function gridOf(
     isSquare(column, row) ? room : roomIn(column, row, side)
   /** Two rows of houses back to back; the ones at both ends look at the avenues, and fill the block from street to street. */
   const depths = rows.map((row) => {
-    const least = columns.map((column) => wideOf(column, row, 's').deep + wideOf(column, row, 'n').deep)
+    const least = columns.flatMap((column) => [
+      wideOf(column, row, 's').deep + wideOf(column, row, 'n').deep,
+      // One at least at each end.
+      wideOf(column, row, 'w').wide[0],
+      wideOf(column, row, 'e').wide[0],
+    ])
     return filled(Math.max(2 * room.deep, ...least), room.wide)
   })
   /** What the houses at both ends take of a block, and one more between them. */
@@ -128,8 +131,7 @@ export function gridOf(
   // Blocks get shorter until there is a house for every plot.
   const least = Math.min(...shortest)
   for (let long = LONGEST; long > least; long -= 0.5) {
-    if (!isFull(long - 2 * room.deep, room.wide)) continue
-    const one = laid(long)
+    const one = laid(2 * room.deep + fitted(long - 2 * room.deep, room.wide))
     if (one.needs <= size && houses(one.grid) <= MOST_HOUSES) return one
   }
   return laid(least)

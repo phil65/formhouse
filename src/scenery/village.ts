@@ -35,7 +35,7 @@ export function villageOf({ scenery, seed, size, room, roomOf }: Ask): Plan {
     ways,
     plotsOn: (lie) => plotsOf({ seed, size, room, roomAt, square, ...lie }),
     core: (plots) => roundCore(ringOf(plots)),
-    central: (p) => cm(Math.min(1, Math.max(0, (size / 2 - reach(...p)) / (size / 2 - middle)))),
+    central: (p) => cm(1 - Math.min(1, Math.max(0, reach(...p) - middle) / Math.max(1, size / 2 - middle))),
     isPaved: (p) => pointInPolygon(p, around),
     signs: ({ wide }) =>
       [2.5, 4.5].flatMap((metres) => ([1, -1] as const).map((side): Beside => [metres, side, wide / 2 + SIGN])),

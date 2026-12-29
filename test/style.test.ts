@@ -67,7 +67,7 @@ describe('a style as a program', () => {
   test('hears about its plot', async () => {
     const { grown } = await grow(style('house.name = JSON.stringify(plot)'))
     const plots = grown!.houses.map(({ house }) => JSON.parse(house.name))
-    expect(Object.keys(plots[0])).toEqual(['id', 'at', 'number', 'wide', 'deep', 'edges', 'free', 'slope'])
+    expect(Object.keys(plots[0])).toEqual(['id', 'at', 'number', 'wide', 'deep', 'edges', 'free', 'slope', 'central'])
     expect(new Set(plots.map(({ edges }) => edges.front))).toEqual(new Set(['square', 'street']))
     const sides = plots.flatMap(({ edges }) => [edges.left, edges.right, edges.back])
     expect(new Set(sides)).toEqual(new Set(['neighbour', 'open', 'street']))
