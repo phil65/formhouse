@@ -1,7 +1,8 @@
 /** Seats, tables, beds and cupboards. */
 import { restHeight } from '../../house/catalog.js'
+import { grid } from '../../house/fronts.js'
 import type { Surface } from '../../house/schema.js'
-import { blend, BRASS, type Builder, DARK, grid, type Kit, shade, type Skin, spread, type V3 } from './kit.js'
+import { blend, BRASS, type Builder, DARK, type Kit, shade, type Skin, spread, type V3 } from './kit.js'
 
 const LINEN = '#f6f2ea'
 
@@ -212,54 +213,6 @@ export const LIVING: Record<string, Builder> = {
     for (const x of spread(pillows, (-(pillows - 1) * mw) / 4, ((pillows - 1) * mw) / 4)) {
       const y = Math.min(top - 0.06, h - 0.3)
       k.soft(LINEN, [each - 0.03, 0.17, 0.42], [x, y, -d / 2 + 0.31], { n: 3.4, fine: 5, rot: [0.22, 0, 0] })
-    }
-  },
-
-  wardrobe(k) {
-    const { w, d, h, surface, accent } = k
-    k.box(shade(surface, 0.7), [w - 0.06, 0.07, d - 0.06], [0, 0, -0.01])
-    k.box(surface, [w - 0.02, h - 0.12, d - 0.03], [0, 0.07, -0.015], { r: 0.008 })
-    k.box(accent, [w, 0.05, d], [0, h - 0.05, 0], { r: 0.012 })
-    k.box(accent, [w, 0.03, d - 0.01], [0, 0.06, -0.005], { r: 0.01 })
-    const doors = Math.max(1, Math.round(w / 0.5))
-    const each = (w - 0.03) / doors
-    const z = d / 2 - 0.03
-    const tall = h - 0.15
-    spread(doors, -w / 2 + 0.015 + each / 2, w / 2 - 0.015 - each / 2).forEach((x, i) => {
-      k.box(surface, [each - 0.01, tall, 0.022], [x, 0.095, z + 0.011], { r: 0.006 })
-      // Raised panels.
-      for (const [y, part] of [
-        [0.06, 0.52],
-        [0.64, 0.3],
-      ] as const) {
-        k.box(shade(surface, 1.03), [each - 0.13, tall * part, 0.012], [x, 0.095 + tall * y, z + 0.024], { r: 0.006 })
-      }
-      const side = doors === 1 ? 1 : i % 2 === 0 ? 1 : -1
-      k.box(accent, [0.014, 0.14, 0.016], [x + side * (each / 2 - 0.032), h * 0.46, z + 0.034], { r: 0.006 })
-    })
-  },
-
-  dresser(k) {
-    const { w, d, h, surface } = k
-    const leg = 0.12
-    k.box(surface, [w, 0.03, d], [0, h - 0.03, 0], { r: 0.012 })
-    k.box(surface, [w - 0.04, h - leg - 0.03, d - 0.04], [0, leg, -0.01], { r: 0.008 })
-    for (const x of [-1, 1]) {
-      for (const z of [-1, 1]) k.rod(surface, 0.014, 0.024, leg, [x * (w / 2 - 0.07), 0, z * (d / 2 - 0.07)])
-    }
-    const [columns, rows] = grid([w, h - leg], [0.65, 0.24], 320)
-    const [cw, ch] = [(w - 0.06) / columns, (h - leg - 0.05) / rows]
-    for (const x of spread(columns, -w / 2 + 0.03 + cw / 2, w / 2 - 0.03 - cw / 2)) {
-      for (let row = 0; row < rows; row++) {
-        const knobs = cw > 0.4 ? [-cw * 0.24, cw * 0.24] : [0]
-        front(
-          k,
-          surface,
-          [cw - 0.006, ch - 0.006],
-          [x, leg + 0.012 + row * ch, d / 2 - 0.024],
-          [...knobs.map((at) => ({ skin: BRASS, at: [at, ch / 2] as [number, number] }))],
-        )
-      }
     }
   },
 

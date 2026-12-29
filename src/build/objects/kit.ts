@@ -115,13 +115,14 @@ export class Kit {
   readonly #hung = new Map<string, { joint: Joint; heap: Heap }>()
   /** Where the next shape goes. */
   #heap = this.#still
-  readonly #isShut: boolean
+  /** Nothing opens on it: nobody sees what would be behind a door. */
+  readonly isShut: boolean
   #seed: number
   #count = 0
 
   /** `shut`: all in one, with nothing that opens. */
   constructor(object: HouseObject, lib: Materials, scene: Scene, { shut = false }: { shut?: boolean } = {}) {
-    this.#isShut = shut
+    this.isShut = shut
     const entry = CATALOG[object.type]
     ;[this.w, this.d, this.h] = objectSize(object)
     this.object = object
@@ -161,7 +162,7 @@ export class Kit {
    */
   hang(joint?: Joint): void {
     this.#heap = this.#still
-    if (!joint || this.#isShut) return
+    if (!joint || this.isShut) return
     let hung = this.#hung.get(joint.name)
     if (!hung) this.#hung.set(joint.name, (hung = { joint, heap: new Heap() }))
     this.#heap = hung.heap
@@ -517,17 +518,4 @@ export function leaf(length: number, width: number, bend = 0, fold = 0.15): THRE
 export function spread(count: number, from: number, to: number): number[] {
   if (count === 1) return [(from + to) / 2]
   return Array.from({ length: count }, (_, i) => from + ((to - from) * i) / (count - 1))
-}
-
-/**
- * Columns and rows of pieces about as large as `piece` that fill an area: at most about `most`, and larger ones in an
- * area that would take more. So a size in centimetres is only odd to look at.
- */
-export function grid([w, h]: [number, number], piece: [number, number], most: number): [number, number] {
-  const count = (by: number): [number, number] => [
-    Math.max(1, Math.round(w / (piece[0] * by))),
-    Math.max(1, Math.round(h / (piece[1] * by))),
-  ]
-  const [columns, rows] = count(1)
-  return count(Math.max(1, Math.sqrt((columns * rows) / most)))
 }

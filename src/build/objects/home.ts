@@ -1,8 +1,9 @@
 /** Lamps, pictures, fireplaces and everything else that makes a room a home; and the pets. */
+import { grid } from '../../house/fronts.js'
 import * as THREE from 'three'
 import { flightOf } from '../../house/stairs.js'
 import type { P2 } from '../../house/schema.js'
-import { blend, BRASS, type Builder, DARK, gloss, grid, type Kit, leaf, shade, shine, spread, type V3 } from './kit.js'
+import { blend, BRASS, type Builder, DARK, gloss, type Kit, leaf, shade, shine, spread, type V3 } from './kit.js'
 
 /** A flame standing on `at`: a bright drop in a warmer one. */
 export function flame(k: Kit, color: string, at: V3, height: number, power = k.power): void {

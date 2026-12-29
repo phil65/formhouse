@@ -21,7 +21,7 @@ import { errorsIn, type FindProp, type NamedProp, type PropFault } from '../hous
 import { type Furnished, idIn } from '../house/rooms.js'
 import type { Floor, House, HouseObject, Look, Opening, P2, Rect, Room, Side } from '../house/schema.js'
 import { isStairs } from '../house/stairs.js'
-import { leavesDoors } from '../house/swing.js'
+import { leavesDoors, leavesFurniture } from '../house/swing.js'
 import { doorsOf, isInTheWay, Ways } from '../house/ways.js'
 import { chance } from '../sandbox/dice.js'
 import { heard, optionFaults, taken, valuesOf } from '../sandbox/options.js'
@@ -333,7 +333,11 @@ function judgeOf(
     const middle = (Math.min(...ts) + Math.max(...ts)) / 2
     return off < depthAt(face, middle) + reach && off > 0 ? [Math.min(...ts), Math.max(...ts)] : undefined
   }
-  return (others) => (object) => {
+  return (others) => {
+    const furniture = leavesFurniture(house, others)
+    return (object) => isFine(others, object) && furniture(object)
+  }
+  function isFine(others: readonly HouseObject[], object: HouseObject): boolean {
     const shape = footprint(object, -0.03)
     if (!shape.every((p) => pointInPolygon(p, outline))) return false
     const [low, high] = [liftOf(object), liftOf(object) + objectSize(object)[2]]
