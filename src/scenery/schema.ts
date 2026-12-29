@@ -144,6 +144,8 @@ export interface GrownHouse extends Box {
   plain?: true
   /** The house's own coordinates are those of the plot. */
   inPlot?: true
+  /** The style has heard what is wished for its rooms: the inside it brought is made for that. */
+  heard?: true
 }
 
 export interface Way {

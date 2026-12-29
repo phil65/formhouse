@@ -7,14 +7,17 @@ import { CodeError, type Signal } from '../sandbox/code.js'
 import { chance } from '../sandbox/dice.js'
 import { type Generator, generatorOf } from '../sandbox/generator.js'
 import { type Options, optionsIn, type OptionValues } from '../sandbox/options.js'
+import { got, joined } from '../sandbox/words.js'
 import type { Turns } from '../steps.js'
 import { misfit } from './fit.js'
+import { type Refused, refusedIn } from './refusal.js'
 import { type GroundKind, proposalFault } from './kinds.js'
 import { type OutsideSaid, outsideProposalFault } from './outside/words.js'
 import { plainHouse } from './plain.js'
 import { Reasons, StyleError, type StyleProblem } from './reasons.js'
 import { type WaterSaid, waterProposalFault } from './water/words.js'
-import { DEEP, ROOM, type Room, type StylePlot, WIDE } from './style.js'
+import type { Wishes } from './schema.js'
+import { DEEP, HEARD, type Heard, ROOM, type Room, type StylePlot, WIDE } from './style.js'
 
 /** Milliseconds for all houses of a place, and for one of them. */
 const ALL = 15_000
@@ -35,6 +38,16 @@ export interface Made {
   house: House
   /** In the place of one that can't be shown. */
   plain?: true
+  /** The style has none for what somebody wants there. */
+  refused?: Refused
+}
+
+/** One plot, and what the program hears of it; wishes only when it says that it hears them. */
+export interface Asked {
+  facts: StylePlot
+  seed: string
+  set: OptionValues
+  wishes?: Wishes
 }
 
 /** How many houses were made, and how many were there already. */
@@ -48,6 +61,7 @@ type Said = [severity: StyleProblem['severity'], message: string, line?: number]
 interface Answer {
   /** As JSON, so that nobody who gets the house changes it; nothing when it can't be shown. */
   house?: string
+  refused?: Refused
   said: Said[]
   /** The time was over: another try may go better. */
   late?: true
@@ -76,6 +90,11 @@ function roomIn(value: unknown): Room {
   return { ...ROOM, wide: [from, to], deep: deep as number }
 }
 
+const heardFault = (value: unknown): string | undefined =>
+  value === undefined || (Array.isArray(value) && value.every((one) => HEARD.includes(one)))
+    ? undefined
+    : `hears must be a list of ${joined(HEARD.map((one) => `"${one}"`))}, got ${got(value)}`
+
 /** As in a file, and to a tenth of a millimetre: that is the same in every engine. */
 const plainText = (value: unknown): string =>
   JSON.stringify(value, (_, v) => (typeof v === 'number' ? Math.round(v * 1e4) / 1e4 + 0 : v)) ?? 'null'
@@ -94,6 +113,7 @@ export class Program {
     readonly ground: GroundKind | undefined,
     readonly water: WaterSaid | undefined,
     readonly outside: OutsideSaid | undefined,
+    readonly hears: readonly Heard[],
   ) {}
 
   /** Throws a `StyleError` when it can't run. */
@@ -103,7 +123,7 @@ export class Program {
       const generator = generatorOf(text, { timeout, most: LARGEST })
       work.signal?.throwIfAborted()
       const limits = { timeout, signal: work.signal }
-      const found = await generator.constants(['room', 'options', 'ground', 'water', 'outside'], limits)
+      const found = await generator.constants(['room', 'options', 'ground', 'water', 'outside', 'hears'], limits)
       const room = roomIn(found.room)
       const { options, wrong } = optionsIn(found.options)
       if (wrong.length)
@@ -112,10 +132,16 @@ export class Program {
         ['ground', proposalFault(found.ground)],
         ['water', waterProposalFault(found.water)],
         ['outside', outsideProposalFault(found.outside)],
+        ['hears', heardFault(found.hears)],
       ] as const)
         if (fault) throw new StyleError([whole(fault, generator.lineOf(name))])
-      const { ground, water, outside } = found as { ground?: GroundKind; water?: WaterSaid; outside?: OutsideSaid }
-      return new Program(generator, room, options, ground, water, outside)
+      const { ground, water, outside, hears } = found as {
+        ground?: GroundKind
+        water?: WaterSaid
+        outside?: OutsideSaid
+        hears?: Heard[]
+      }
+      return new Program(generator, room, options, ground, water, outside, hears ?? [])
     } catch (error) {
       work.signal?.throwIfAborted()
       if (!(error instanceof CodeError)) throw error
@@ -129,7 +155,7 @@ export class Program {
    * Throws a `StyleError` when it takes too long: the time began with `since`.
    */
   async houses(
-    plots: readonly { facts: StylePlot; seed: string; set: OptionValues }[],
+    plots: readonly Asked[],
     {
       timeout = ALL,
       signal,
@@ -142,13 +168,15 @@ export class Program {
     const made: Made[] = []
     const round = this.#answers.round()
     try {
-      for (const { facts, seed, set } of plots) {
-        const key = JSON.stringify([facts, seed, set])
+      for (const { wishes, ...one } of plots) {
+        const asked = this.hears.includes('wishes') ? { ...one, wishes: wishes ?? {} } : one
+        const { facts, seed, set } = asked
+        const key = JSON.stringify(asked)
         let answer = round.get(key)
         if (answer) count.kept++
         else {
           const left = since + timeout - performance.now()
-          answer = left > 0 ? await this.#answer(facts, seed, set, { timeout: Math.min(ONE, left), signal }) : undefined
+          answer = left > 0 ? await this.#answer(asked, { timeout: Math.min(ONE, left), signal }) : undefined
           if (!answer) {
             const slow = `the style takes too long: after ${timeout / 1000} s only ${made.length} of ${plots.length} houses were there`
             throw new StyleError([whole(slow), ...reasons.list()])
@@ -157,7 +185,10 @@ export class Program {
           if (!answer.late) round.set(key, answer)
         }
         for (const [severity, message, line] of answer.said) reasons.add(facts.id, severity, message, line)
-        made.push(answer.house ? { house: JSON.parse(answer.house) } : { house: plainHouse(facts), plain: true })
+        const { house, refused } = answer
+        made.push(
+          house ? { house: JSON.parse(house) } : { house: plainHouse(facts), plain: true, ...(refused && { refused }) },
+        )
         await turns.next()
       }
     } catch (error) {
@@ -170,9 +201,7 @@ export class Program {
 
   /** Nothing when there was no time left for it. */
   async #answer(
-    plot: StylePlot,
-    seed: string,
-    set: OptionValues,
+    { facts: plot, seed, set, wishes }: Asked,
     { timeout, signal }: { timeout: number; signal: Signal | undefined },
   ): Promise<Answer | undefined> {
     const error = (message: string, line?: number): Answer => ({ said: [['error', message, line]] })
@@ -180,7 +209,7 @@ export class Program {
     try {
       // A style without options has only two arguments.
       const settings = Object.keys(this.options).length ? set : undefined
-      const limits = { timeout, signal, ...(settings && { settings }) }
+      const limits = { timeout, signal, ...(settings && { settings }), ...(wishes && { more: wishes }) }
       text = plainText(await this.generator.make(plot, (name) => chance(seed, name), limits))
     } catch (wrong) {
       signal?.throwIfAborted()
@@ -190,7 +219,11 @@ export class Program {
       const endless = `one house takes more than ${ONE / 1000} s: a loop without an end, or far too much in it`
       return { ...error(endless, wrong.line), late: true }
     }
-    const house = JSON.parse(text) as House
+    const value: unknown = JSON.parse(text)
+    const refused = refusedIn(value)
+    if (typeof refused === 'string') return error(refused)
+    if (refused) return { refused, said: [] }
+    const house = value as House
     // Nobody walks through it: how its things stand doesn't matter.
     const problems = checkHouse(house, { placement: false })
     const told = problems.slice(0, TOLD).map(({ severity, message }): Said => [severity, message])

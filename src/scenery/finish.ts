@@ -15,6 +15,7 @@ import { withInside } from './insides/index.js'
 import { misfit, wallless } from './fit.js'
 import { plainHouse } from './plain.js'
 import type { Reasons } from './reasons.js'
+import type { Refused } from './refusal.js'
 import type { Plot, PlotChange, Wishes } from './schema.js'
 import type { StylePlot } from './style.js'
 
@@ -33,6 +34,10 @@ export interface Standing {
   /** Those that count, by the ids of things in it. */
   changes: Changes
   plain?: true
+  /** The style has none for what somebody wants there. */
+  refused?: Refused
+  /** The style has heard what is wished for its rooms. */
+  heard?: true
   /** The house's own coordinates are those of the plot. */
   inPlot?: true
 }

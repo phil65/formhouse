@@ -1,7 +1,7 @@
 /** Written by `bun scripts/styles.ts` from styles/. */
 import type { Options } from '../../sandbox/options.js'
 import type { GroundKind } from '../kinds.js'
-import type { StyleRoom } from '../style.js'
+import type { Heard, StyleRoom } from '../style.js'
 import type { OutsideSaid } from '../outside/words.js'
 import type { WaterSaid } from '../water/words.js'
 
@@ -11,6 +11,7 @@ interface Shipped {
   ground?: GroundKind
   water?: WaterSaid
   outside?: OutsideSaid
+  hears?: readonly Heard[]
   text: () => Promise<{ default: string }>
 }
 
@@ -487,6 +488,112 @@ export const SHIPPED: Record<string, Shipped> = {
       fields: false,
     },
     text: () => import('./log.js'),
+  },
+  suburb: {
+    room: { wide: [16, 20], deep: 24 },
+    options: {
+      kind: {
+        type: 'string',
+        enum: ['mixed', 'detached', 'semi', 'terraced', 'bungalow'],
+        default: 'mixed',
+        description:
+          'On its own, one half of two, one in a row, or all on one storey; in a village a plot has both halves or the row',
+      },
+      area: {
+        type: 'integer',
+        minimum: 0,
+        maximum: 400,
+        multipleOf: 5,
+        default: 0,
+        description: 'Square metres to live on, of all storeys of one home; 0: as much as its rooms need',
+      },
+      storeys: {
+        type: 'integer',
+        minimum: 0,
+        maximum: 3,
+        default: 0,
+        description: 'How many there are to live on; 0: what suits its kind and size',
+      },
+      roofs: {
+        type: 'string',
+        enum: ['mixed', 'gable', 'hip', 'flat', 'shed'],
+        default: 'mixed',
+        description: 'Mixed: most of them gables',
+      },
+      garage: {
+        type: 'string',
+        enum: ['mixed', 'none', 'garage', 'carport'],
+        default: 'mixed',
+        description: 'Beside the house, with a drive',
+      },
+      solar: {
+        type: 'boolean',
+        default: true,
+        description: 'Solar panels on some of the roofs',
+      },
+      walls: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed', 'white', 'warm', 'brick'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'White, warm or cool render, or brick',
+      },
+      roof: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed', 'red', 'dark'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'Of the tiles',
+      },
+      wood: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'Carports, canopies and boards between windows',
+      },
+      accent: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'Front doors and garage doors',
+      },
+    },
+    ground: 'meadow',
+    outside: {
+      square: 'none',
+      stalls: 0,
+      gardens: 'mixed',
+      signposts: false,
+      fields: false,
+    },
+    hears: ['wishes'],
+    text: () => import('./suburb.js'),
   },
   tents: {
     room: { wide: [9.5, 13], deep: 14.5 },

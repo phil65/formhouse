@@ -13,12 +13,12 @@ export interface Generator {
   lineOf(name: string, field?: string): number | undefined
   /**
    * What its function gives back for an input: plain data in, plain data out. `roll` is a number from 0 to 1 for a name;
-   * `settings`, if there are any, are the third thing the function gets. `help` is called for the `helpers` of the file.
+   * `settings`, if there are any, are the third thing the function gets, `more` the fourth. `help` is called for the `helpers` of the file.
    */
   make(
     input: unknown,
     roll: (name: string) => number,
-    options?: RunOptions & { settings?: Readonly<Record<string, unknown>>; help?: Help },
+    options?: RunOptions & { settings?: Readonly<Record<string, unknown>>; more?: unknown; help?: Help },
   ): Promise<unknown>
 }
 
@@ -166,7 +166,7 @@ export function generatorOf(
 ): Generator {
   if (source.length > LONGEST) throw new CodeError(`it is longer than ${LONGEST / 1000},000 letters`, undefined, 'read')
   const { text, constants, main } = withoutExports(source, options.timeout)
-  const after = `if (__asked !== null) { const __all = { ${constants.join(', ')} }; return Object.fromEntries(__asked.map((name) => [name, __all[name]])) } if (typeof ${main} !== 'function') throw new Error('what "export default" stands before is no function'); return ${main}(__input, __dice, __settings)`
+  const after = `if (__asked !== null) { const __all = { ${constants.join(', ')} }; return Object.fromEntries(__asked.map((name) => [name, __all[name]])) } if (typeof ${main} !== 'function') throw new Error('what "export default" stands before is no function'); return ${main}(__input, __dice, __settings, __more)`
   const code = codeOf(text, { ...options, foreign: true, typescript: true, before: BEFORE + helping(helpers), after })
   if (!main) throw new CodeError(NO_FUNCTION, undefined, 'read')
   const tooMuch = (what: string) => new CodeError(`${what} more than ${options.most / 1000} kB`, undefined, 'run')
@@ -180,14 +180,22 @@ export function generatorOf(
       // The file runs also when it has none of them: it may fail before anything is asked.
       const known = names.filter((name) => constants.includes(name))
       const { value, cut } = await code(
-        { ...refused, __asked: known, __input: null, __settings: undefined, __roll: none, __help: early },
+        {
+          ...refused,
+          __asked: known,
+          __input: null,
+          __settings: undefined,
+          __more: undefined,
+          __roll: none,
+          __help: early,
+        },
         more,
       )
       if (cut) throw tooMuch(`${known.join(' and ')} is`)
       return value as Record<string, unknown>
     },
     lineOf: (name, field) => lineOf(text, name, field),
-    make: async (input, roll, { settings, help, ...more } = {}) => {
+    make: async (input, roll, { settings, more, help, ...limits } = {}) => {
       const rolls = Host.fn(([name]) => {
         if (typeof name === 'string' || typeof name === 'number') return roll(String(name))
         throw fail('the first thing dice take is a name of its own for each decision: dice.between("width", 6, 9)')
@@ -196,8 +204,16 @@ export function generatorOf(
         help?.(String(helper), name, fields, code.lineIn(String(stack))),
       )
       const { value, cut } = await code(
-        { ...refused, __asked: null, __input: input, __settings: settings, __roll: rolls, __help: helped },
-        more,
+        {
+          ...refused,
+          __asked: null,
+          __input: input,
+          __settings: settings,
+          __more: more,
+          __roll: rolls,
+          __help: helped,
+        },
+        limits,
       )
       if (cut) throw tooMuch('it gives back')
       return value
