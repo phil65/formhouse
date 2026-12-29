@@ -1,6 +1,6 @@
 /** Puts the parts of one piece onto another: they become parts of that one. */
 import { exact } from '../house/cuts.js'
-import type { Cut, P2, P3, Part } from '../house/schema.js'
+import type { Cut, Joint, P2, P3, Part } from '../house/schema.js'
 
 const round = (n: number) => Math.round(n * 1e4) / 1e4 + 0
 
@@ -19,7 +19,8 @@ export function onto(parts: Part[], { id, at, turn }: { id: string; at: P3; turn
     const name = `${id}.${part.name ?? i + 1}`
     return [1, ...(mirror.includes('x') ? [-1] : [])].flatMap((mx) =>
       [1, ...(mirror.includes('y') ? [-1] : [])].map((my): Part => {
-        const { rotate: own, cut, ...one } = mirrored(piece, mx, my)
+        const { rotate: own, cut, joint, ...one } = mirrored(piece, mx, my)
+        const moved = joint && jointOnto(joint, { id, at, turn })
         const [x, y, z] = one.at ?? [0, 0, 0]
         const there: P3 = [round(x * cos - y * sin + at[0]), round(x * sin + y * cos + at[1]), round(z + at[2])]
         return {
@@ -34,10 +35,29 @@ export function onto(parts: Part[], { id, at, turn }: { id: string; at: P3; turn
               return { ...hole, at: place.map((v, k) => exact(v + there[k]!)) as P3, ...turned(rotate) }
             }),
           }),
+          ...(moved && { joint: moved }),
         }
       }),
     )
   })
+}
+
+/** Its joint there. One that lies can't point anywhere but along an axis: what stands askew keeps its lid shut. */
+function jointOnto(joint: Joint, { id, at: [x, y, z], turn }: { id: string; at: P3; turn: number }): Joint | undefined {
+  const angle = (turn * Math.PI) / 180
+  const [cos, sin] = [Math.cos(angle), Math.sin(angle)]
+  const turned = ([a, b, c]: P3): P3 => [round(a * cos - b * sin), round(a * sin + b * cos), c]
+  const { at, axis = 'z', by } = joint
+  const name = `${id}.${joint.name}`
+  if (by) return { ...joint, name, by: turned(by) }
+  if (!at) return undefined
+  const [a, b, c] = turned(at)
+  const there: Joint = { ...joint, name, at: [round(a + x), round(b + y), round(c + z)] }
+  if (axis === 'z') return there
+  // Where its line points to now: along x or y, one way or the other.
+  const [dx, dy] = turned(axis === 'x' ? [1, 0, 0] : [0, 1, 0])
+  if (Math.min(Math.abs(dx), Math.abs(dy)) > 1e-3) return undefined
+  return { ...there, axis: Math.abs(dx) > 0.5 ? 'x' : 'y', turn: joint.turn! * Math.sign(dx + dy) }
 }
 
 const turnsOf = (rotate: Part['rotate'] = 0): P3 => (typeof rotate === 'number' ? [0, 0, rotate] : rotate)

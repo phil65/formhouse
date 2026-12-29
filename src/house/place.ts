@@ -24,6 +24,7 @@ import {
   streetFloor,
 } from './plan.js'
 import { column, type Column, columnsOf } from './filled.js'
+import { openFault } from './joints.js'
 import type { Fault, Warning, WarningKind } from './problem.js'
 import { roofAt, roofItemOverhang } from './roof.js'
 import { isStairs, mix, stairsGround, stairsRise, wayUp } from './stairs.js'
@@ -1226,6 +1227,8 @@ export function placementFaults(house: House, ids: Iterable<string>): Fault[] {
     for (const problem of object ? problemsOf(house, object, exact) : []) {
       if (!told.has(problem.key)) told.set(problem.key, { message: problem.text, item: object, kind: problem.kind })
     }
+    const nothing = object && openFault(object)
+    if (nothing) told.set(`${id} open`, { message: nothing, item: object, kind: 'piece' })
   }
   for (const id of new Set(ids)) {
     const found = look(id)

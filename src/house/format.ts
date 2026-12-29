@@ -353,6 +353,8 @@ export interface HouseObject {
   turn?: number
   /** Lamps, fires: switched on or off; without it they go with the time of day. */
   on?: boolean
+  /** Doors, drawers and lids of it that stand open: \`true\` for all, or the names of their joints. Without it all are shut. */
+  open?: boolean | string[]
   /** Only for type "custom": simple shapes in the object's own frame. */
   parts?: Part[]
   /** How the parts came about, so that they can be made again with other settings. */
@@ -412,6 +414,26 @@ export interface Recipe {
  * One shape of a custom object, in the object's own frame (rotation 0: x east, y north, z up). Which fields count
  * depends on the shape; validate.ts says what is missing.
  */
+/**
+ * What a door, a drawer or a lid moves on, in the frame of its piece. With \`turn\` a hinge, with \`by\` a slide; \`open\` of the
+ * object says which stand open.
+ */
+export interface Joint {
+  /** "left door": every part with a joint of that name moves with it, and has the same joint. */
+  name: string
+  /** Hinge: a point it turns about. */
+  at?: [number, number, number]
+  /** Hinge: the direction of its line; without it z, upright. x: a lid, or the door of an oven. */
+  axis?: 'x' | 'y' | 'z'
+  /**
+   * Hinge: degrees when it is wide open, against the clock as seen from above. A door in front with its hinge on the left
+   * opens with -100, on the right with 100. About x: 90 tips the top to the front, -80 lifts a lid with its hinge at the back.
+   */
+  turn?: number
+  /** Slide: how far it moves when it is open, [x, y, z] in metres: a drawer [0, -0.4, 0]. */
+  by?: [number, number, number]
+}
+
 export interface Part {
   /** To speak of it ("seat", "leg-1"); different for every part. */
   name?: string
@@ -466,6 +488,8 @@ export interface Part {
   surface?: Surface
   /** Shines (lamps, candles). */
   glow?: boolean
+  /** It is part of a door, a drawer or a lid. Not with \`mirror\`: write both doors. */
+  joint?: Joint
   /** Box without \`round\` and \`top\`: what is taken out of it (a sink, a niche). What is in its way is still the whole box. */
   cut?: Cut[]
 }

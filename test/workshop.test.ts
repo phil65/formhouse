@@ -76,9 +76,17 @@ test('a program says what the piece takes, where it belongs and what to remember
   store.undo()
   expect(onBench(store.house)!.note).toBe('Aus dem Baumarkt')
 
+  // Its doors are open for a look: that is worth pictures.
+  expect(await run('piece({open: true})')).toMatchObject({ pictures: 1 })
+  expect(onBench(store.house)!.open).toBe(true)
+  await run('piece({open: null})')
+  expect(onBench(store.house)!.open).toBeUndefined()
+
   await expect(run('piece({power: "viel"})')).rejects.toThrow('piece: power must be')
   await expect(run('piece({outdoor: "yes"})')).rejects.toThrow('outdoor must be true or false')
-  await expect(run('piece({price: 9})')).rejects.toThrow('piece takes name, lift, power, outdoor, note, not "price"')
+  await expect(run('piece({price: 9})')).rejects.toThrow(
+    'piece takes name, lift, power, outdoor, note, open, not "price"',
+  )
   // On an empty bench there is nothing it could be kept with.
   expect((await setup().run('piece({power: 5})')).text).not.toContain('Kept')
 })

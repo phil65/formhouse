@@ -9,8 +9,10 @@ import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { CATALOG, objectSize } from '../../house/catalog.js'
-import type { HouseObject, Scene, Surface } from '../../house/schema.js'
+import { isOpen } from '../../house/joints.js'
+import type { HouseObject, Joint, Scene, Surface } from '../../house/schema.js'
 import { deepen, GLOSS, PAINT, parseColor, plainColor, surfaceColor } from '../materials.js'
+import { hungOn, moveLeaf } from '../moving.js'
 import type { Materials } from '../types.js'
 
 export type V3 = [number, number, number]
@@ -54,6 +56,29 @@ export function blend(from: Surface, to: Surface, amount: number): string {
   return `#${surfaceColor(from).lerp(surfaceColor(to), amount).getHexString()}`
 }
 
+/** Shapes that stay together: one mesh for each material. */
+class Heap {
+  readonly #groups = new Map<THREE.Material, { kind: Kind; parts: THREE.BufferGeometry[] }>()
+  readonly extras: THREE.Object3D[] = []
+
+  add(material: THREE.Material, kind: Kind, part: THREE.BufferGeometry): void {
+    const group = this.#groups.get(material) ?? { kind, parts: [] }
+    group.parts.push(part)
+    this.#groups.set(material, group)
+  }
+
+  finish(): THREE.Object3D[] {
+    const meshes = [...this.#groups].map(([material, { kind, parts }]) => {
+      const geometry = parts.length === 1 ? parts[0]! : mergeGeometries(parts)
+      if (parts.length > 1) for (const part of parts) part.dispose()
+      const mesh = new THREE.Mesh(geometry, material)
+      mesh.castShadow = mesh.receiveShadow = kind !== 'shine' && kind !== 'glass'
+      return mesh
+    })
+    return [...meshes, ...this.extras]
+  }
+}
+
 export class Kit {
   readonly w: number
   readonly d: number
@@ -85,12 +110,18 @@ export class Kit {
 
   #lib: Materials
   #matrix = new THREE.Matrix4()
-  #groups = new Map<THREE.Material, { kind: Kind; parts: THREE.BufferGeometry[] }>()
-  #extras: THREE.Object3D[] = []
+  /** What stands still, and what each joint moves. */
+  readonly #still = new Heap()
+  readonly #hung = new Map<string, { joint: Joint; heap: Heap }>()
+  /** Where the next shape goes. */
+  #heap = this.#still
+  readonly #isShut: boolean
   #seed: number
   #count = 0
 
-  constructor(object: HouseObject, lib: Materials, scene: Scene) {
+  /** `shut`: all in one, with nothing that opens. */
+  constructor(object: HouseObject, lib: Materials, scene: Scene, { shut = false }: { shut?: boolean } = {}) {
+    this.#isShut = shut
     const entry = CATALOG[object.type]
     ;[this.w, this.d, this.h] = objectSize(object)
     this.object = object
@@ -122,6 +153,18 @@ export class Kit {
     this.#matrix.multiply(transform(at, typeof turn === 'number' ? [0, turn, 0] : turn))
     build()
     this.#matrix.copy(before)
+  }
+
+  /**
+   * What is built from here on hangs on this joint, which is given as large as the thing is; without one it stands still.
+   * It is built as it is when it is shut.
+   */
+  hang(joint?: Joint): void {
+    this.#heap = this.#still
+    if (!joint || this.#isShut) return
+    let hung = this.#hung.get(joint.name)
+    if (!hung) this.#hung.set(joint.name, (hung = { joint, heap: new Heap() }))
+    this.#heap = hung.heap
   }
 
   // Shapes: `at` is the middle of the lower face, except for balls and tubes ------------------------
@@ -247,9 +290,7 @@ export class Kit {
         (name === 'uv' && kind === 'textured')
       if (!wanted) part.deleteAttribute(name)
     }
-    const group = this.#groups.get(material) ?? { kind, parts: [] }
-    group.parts.push(part)
-    this.#groups.set(material, group)
+    this.#heap.add(material, kind, part)
   }
 
   /** A flat geometry (UVs 0..1) that shows the whole picture of a photo material once. */
@@ -260,10 +301,7 @@ export class Kit {
     const uv = part.getAttribute('uv')
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / map.repeat.x, uv.getY(i) / map.repeat.y)
     part.applyMatrix4(this.#matrix)
-    const material = this.#lib.get(surface)
-    const group = this.#groups.get(material) ?? { kind: 'textured' as const, parts: [] }
-    group.parts.push(part)
-    this.#groups.set(material, group)
+    this.#heap.add(this.#lib.get(surface), 'textured', part)
   }
 
   /** Many copies of one small shape, each with its own place, size and color (bulbs, baubles). */
@@ -287,22 +325,23 @@ export class Kit {
     mesh.computeBoundingBox()
     mesh.castShadow = false
     mesh.receiveShadow = false
-    this.#extras.push(mesh)
+    this.#heap.extras.push(mesh)
   }
 
   /** One weak light, only in the dark. */
   light(color: Surface, at: V3, strength = 1, reach = 5): void {
-    if (!this.dark || this.#extras.some((extra) => extra instanceof THREE.PointLight)) return
+    const all = [this.#still, ...[...this.#hung.values()].map(({ heap }) => heap)].flatMap(({ extras }) => extras)
+    if (!this.dark || all.some((extra) => extra instanceof THREE.PointLight)) return
     const light = new THREE.PointLight(surfaceColor(color), strength * 3, reach, 2)
     light.position.set(...at).applyMatrix4(this.#matrix)
     light.userData.light = true
-    this.#extras.push(light)
+    this.#heap.extras.push(light)
   }
 
   /** A finished node with materials of its own. */
   extra(node: THREE.Object3D, matrix: THREE.Matrix4): void {
     node.applyMatrix4(matrix.clone().premultiply(this.#matrix))
-    this.#extras.push(node)
+    this.#heap.extras.push(node)
   }
 
   get library(): Materials {
@@ -313,14 +352,17 @@ export class Kit {
     const group = new THREE.Group()
     group.name = this.object.id
     group.userData = { id: this.object.id, kind: 'object' }
-    for (const [material, { kind, parts }] of this.#groups) {
-      const geometry = parts.length === 1 ? parts[0]! : mergeGeometries(parts)
-      if (parts.length > 1) for (const part of parts) part.dispose()
-      const mesh = new THREE.Mesh(geometry, material)
-      mesh.castShadow = mesh.receiveShadow = kind !== 'shine' && kind !== 'glass'
-      group.add(mesh)
+    for (const node of this.#still.finish()) group.add(node)
+    for (const { joint, heap } of this.#hung.values()) {
+      const { group: leaf, moves } = hungOn(joint)
+      // Its shapes stay where they are, though it has its origin at the hinge.
+      for (const node of heap.finish()) {
+        node.position.sub(leaf.position)
+        leaf.add(node)
+      }
+      moveLeaf(leaf, moves, Number(isOpen(this.object, joint.name)))
+      group.add(leaf)
     }
-    if (this.#extras.length) group.add(...this.#extras)
     return group
   }
 

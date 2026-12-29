@@ -48,6 +48,28 @@ export default function armchair(where: Where, dice: Dice, set: OptionsOf<typeof
 
 An option called `wood`, `fabric` or `accent` also follows the [look](programs.md#looks) of the house, where nobody has set it.
 
+### Doors, drawers, lids
+
+A part with a `joint` opens, and all parts of one door have the same one, by the same name:
+
+```ts
+const left = { name: 'left door', at: [-0.5, -0.3, 0], turn: -100 } as const
+part('left panel', { shape: 'box', size: [0.5, 0.02, 1.8], at: [-0.25, -0.29, 0.1], surface: 'wood', joint: left })
+part('left knob', { shape: 'sphere', size: [0.03, 0.03, 0.03], at: [-0.04, -0.31, 1], surface: '#c9a35a', joint: left })
+const drawer = { name: 'drawer', by: [0, -0.35, 0] } as const
+```
+
+- A **hinge** has `at`, a point of its line in the frame of the piece, and `turn`, the degrees when it is wide open. Its line is upright;
+  `axis: 'x'` or `'y'` lays it down for lids, flaps and oven doors. A door hinged on the left opens to the front with -100, one on the
+  right with 100, a lid hinged at the back with `axis: 'x'` and -80, an oven's door hinged at the bottom with `axis: 'x'` and 90.
+- A **slide** has `by`, how far it comes out.
+- Everything is drawn shut, and something should be behind it: an inside of sides and shelves instead of a solid box.
+- A part with `mirror` has no joint: the other door is a part of its own, with another name.
+- In the house `open` of the thing says what stands open: `true`, or the names, `["left door"]`. A `size` that stretches the piece moves the
+  hinges with it, and what is open stays at right angles.
+- On another piece (`put`) the names begin with the thing's own, `cup.lid`. A hinge that lies only goes along when it still lies along x or y
+  there.
+
 ### Things on a piece
 
 `put(id, { from, options, seed, at, turn })` puts a piece from another file on this one: cups on a table, a lamp on a shelf. `at` is the middle of its lower

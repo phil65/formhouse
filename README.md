@@ -695,6 +695,8 @@ console.log(roomBox(house, 'room'), scene.children.length)
 `lifts`, its `object` what is moved; windows and passages have none. A door that nobody opens stands as the house has it.
 A wardrobe may stand behind it: `door.open(door.reach(house))` opens it only as far as it goes, and `opensTo(house, 'front-door')` says without
 a picture how far that is and what it meets there.
+Doors, drawers and lids of furniture are leaves, too: `leafOf(scene, 'wardrobe', 'left door')`, and `leavesIn(object)` are all of
+one thing, each with its `name`. In a file they are parts with a [`joint`](docs/props.md#doors-drawers-lids).
 `frontOf(rotation)` and `middleIn(outline)` are what `standFor` goes by. `formhouse/package.json` can be imported for its version.
 
 The camera is the stage's, too, but formhouse knows what stands in its way. `checkWay` takes where it was at which second, and

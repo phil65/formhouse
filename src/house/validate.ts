@@ -7,6 +7,7 @@ import { canMirror } from './stairs.js'
 import { CSS_COLORS, cssColor, FINISHES, SURFACE_FIELDS, TEXTURES } from './surface.js'
 import { area, wallLength } from './plan.js'
 import type { Fault } from './problem.js'
+import { jointFault, oddJoint } from './joints.js'
 import { isOutlet, isPlug } from './lines.js'
 import type { House, HouseObject, Opening, P2, Part } from './schema.js'
 import { isPutIn } from './props.js'
@@ -323,7 +324,21 @@ function checkRelations(house: House, say: Say) {
       for (const { message, cut, key } of cutFaults(part))
         if (cut === undefined) say(at, message, part, key)
         else say(`${at}, cut ${cut + 1}`, message, part.cut![cut], key)
+      if (part.joint) {
+        const wrong = jointFault(part.joint)
+        if (wrong) say(at, wrong, part, 'joint')
+        if (part.mirror)
+          say(at, 'mirror and joint: its copies would all turn about one hinge; write both doors', part, 'mirror')
+      }
     }
+    const odd = oddJoint(object.parts ?? [])
+    if (odd)
+      say(
+        `${where}, part "${odd.name ?? odd.shape}"`,
+        `joint "${odd.joint!.name}" is not the same as in the parts before it: all parts of a door have one joint; another door needs another name`,
+        odd,
+        'joint',
+      )
     if (object.turn !== undefined && !canMirror(object.type))
       say(where, 'only stairs that wind have a turn', object, 'turn')
     if (object.type !== 'custom' && (object.parts || object.recipe))

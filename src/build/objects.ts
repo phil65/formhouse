@@ -1,6 +1,7 @@
 /** Every type of the catalog as a 3D object, built from its size and surfaces. */
 import * as THREE from 'three'
 import { CATALOG, partSize, partsSize } from '../house/catalog.js'
+import { stretchedJoint } from '../house/joints.js'
 import type { HouseObject, Part, Scene } from '../house/schema.js'
 import { CHRISTMAS } from './objects/christmas.js'
 import { GARDEN } from './objects/garden.js'
@@ -28,10 +29,16 @@ const BUILDERS: Record<string, Builder> = {
 /**
  * An object in its own frame: origin at the centre of its base, front towards +z, not moved or
  * turned. "ceiling" types hang down from y = 0, "hung" types have their back at z = -depth / 2.
- * Lights in it have `userData.light`. A type nobody knows becomes a plain box.
+ * Lights in it have `userData.light`. A type nobody knows becomes a plain box. Its doors, drawers and lids are groups of
+ * their own (`leavesIn`), as far open as the object says; `shut` builds it in one piece, with nothing that opens.
  */
-export function buildObject(object: HouseObject, lib: Materials, scene: Scene): THREE.Group {
-  const kit = new Kit(object, lib, scene)
+export function buildObject(
+  object: HouseObject,
+  lib: Materials,
+  scene: Scene,
+  { shut = false }: { shut?: boolean } = {},
+): THREE.Group {
+  const kit = new Kit(object, lib, scene, { shut })
   const build = Object.hasOwn(BUILDERS, object.type) ? BUILDERS[object.type]! : unknown
   build(kit)
   return kit.finish()
@@ -49,6 +56,7 @@ function custom(k: Kit): void {
   const [sx, sy, sz] = (size ?? natural).map((n, i) => n / natural[i]!) as [number, number, number]
   const stretch = new THREE.Matrix4().makeScale(sx, sz, sy)
   for (const part of parts) {
+    k.hang(part.joint && stretchedJoint(part.joint, [sx, sy, sz]))
     const { shape, at = [0, 0, 0], rotate = 0, mirror = '', surface = '#cccccc', glow } = part
     const [rx, ry, rz] = (typeof rotate === 'number' ? [0, 0, rotate] : rotate).map(THREE.MathUtils.degToRad) as V3
     const uneven = shape === 'tube' || shape === 'outline' || shape === 'body'
@@ -84,7 +92,7 @@ function finished(part: Part, k: Kit): THREE.Group {
   const { piece = '', size, surface, accent, name = piece } = part
   const { floor, on } = k.object
   const object = { id: name, type: piece, size, surface, accent, floor, on, position: [0, 0], rotation: 0 }
-  const group = buildObject(object as HouseObject, k.library, k.scene)
+  const group = buildObject(object as HouseObject, k.library, k.scene, { shut: true })
   // A lamp is built from the ceiling down, a part from its lower face up.
   if (CATALOG[piece]?.stands === 'ceiling') for (const child of group.children) child.position.y += partSize(part)[2]
   // Taps are meant for the whole piece.

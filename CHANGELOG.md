@@ -4,6 +4,9 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- **Furniture that opens**: a part may have a `joint`, a hinge `{ "name": "left door", "at": [-0.5, -0.3, 0], "turn": -100 }` or a slide `{ "name": "drawer", "by": [0, -0.35, 0] }`, and `open: true` or `open: ["left door"]` at the
+  thing says what stands open in the house. `switched` and `switchOps` open and shut it with a tap, `leafOf(built, id, name)` and `leavesIn(object)` move it in a scene. In a scenery everything stays shut and in one piece. See
+  [docs/props.md](docs/props.md#doors-drawers-lids).
 - **What stands in the way of a door**: a new kind of warning, `opens`: "door bedroom-door opens 28° only, then meets Wardrobe (wardrobe): move that 0.35 m to the west, or set its hinge to "left"". A door of a room is told below 50°, where one
   doesn't get past it any more. Rooms with `from` leave the doors room. `opensTo(house, id)` says how far a door opens and what it meets, `leafOf(built, id).reach(house)` the same as a share for `open`.
 - **Cuts in parts**: `cut` on a box takes shapes out of it: `cut: [{ shape: 'box', size: [0.5, 0.4, 0.1], at: [0, 0, 0.83] }]` is the hole for a sink in a worktop. `box`, `cylinder` and `outline`, in the frame of the piece, several in one

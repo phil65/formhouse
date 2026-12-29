@@ -296,7 +296,7 @@ function mostOften<T>(values: T[]): T {
 }
 
 const whereabouts = (o: HouseObject | undefined) =>
-  o && JSON.stringify([o.floor, o.position, o.rotation, o.size, o.lift, o.type, o.parts])
+  o && JSON.stringify([o.floor, o.position, o.rotation, o.size, o.lift, o.type, o.parts, o.open])
 
 /** A thing without what has an entry of its own. */
 function withoutParts({ kind, item }: Found): object {
