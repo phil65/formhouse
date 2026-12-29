@@ -312,4 +312,89 @@ export const SHIPPED: Record<string, Shipped> = {
     },
     text: () => import('./timber.js'),
   },
+  toadstool: {
+    room: { wide: [10, 13], deep: 14.5 },
+    options: {
+      houses: {
+        type: 'string',
+        enum: ['mixed', 'toadstools', 'pumpkins', 'stumps', 'acorns'],
+        default: 'mixed',
+        description: 'What the gnomes live in; mixed: mostly toadstools, some of the others',
+      },
+      storeys: {
+        type: 'string',
+        enum: ['mixed', 'one', 'two'],
+        default: 'mixed',
+        description: 'Storeys of the toadstools; the others have one',
+      },
+      dots: {
+        type: 'string',
+        enum: ['mixed', 'many', 'none'],
+        default: 'mixed',
+        description: 'White dots on the caps; mixed: on the bright ones',
+      },
+      walls: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed', 'white', 'yellow'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'The stems of the toadstools',
+      },
+      roof: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed', 'red', 'autumn', 'colorful'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'The caps; mixed: every second one red',
+      },
+      wood: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'All wood: frames, balconies, posts, the cups of the acorns',
+      },
+      accent: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'Doors and the flowers in the boxes',
+      },
+    },
+    ground: 'meadow',
+    outside: {
+      square: 'well',
+      stalls: 0,
+      lamps: false,
+      avenue: 'none',
+      gardens: 'fence',
+      fields: false,
+    },
+    text: () => import('./toadstool.js'),
+  },
 }
