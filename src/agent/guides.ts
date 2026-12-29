@@ -142,6 +142,8 @@ export const TILE = {
   svg: 'One <svg> with a viewBox ("0 0 100 100"), plain shapes: rect, circle, ellipse, path, polygon, line, text; gradients if they help. Nothing from outside, no <style>, no classes, no scripts.',
   seams:
     'Seamless: what crosses an edge is drawn again on the opposite edge, shifted by the width or height of the viewBox. Look at the picture you get back for seams.',
+  holes:
+    'What is left empty is a hole one sees through, from both sides and in its shadow: a net, a fence, a grid is its threads without a <rect> behind them, on a thin box or an outline. Everything else needs a <rect> over all of the tile first.',
   calm: 'Calm and fine rather than loud: real wallpapers and fabrics have soft colors and small details. Text only when they ask for it (a sign, a picture with words).',
   roughness: '1 matt (paper, fabric, wood), 0.3 glazed tiles, 0.1 shiny.',
 }
@@ -150,12 +152,14 @@ const PATTERNS = `pattern(name, {svg, size: [width, height], roughness}) in a pr
 - size: ${TILE.size}
 - ${TILE.svg}
 - ${TILE.seams}
+- ${TILE.holes}
 - ${TILE.calm}
 - roughness: ${TILE.roughness}
 - pattern(name) gives its SVG back: change it and give the whole new one under the same name. pattern(name, null) takes it away.
 Example:
 pattern("dotted-paper", {svg: '<svg viewBox="0 0 100 100"><rect width="100" height="100" fill="#efe6d2"/><g fill="#b98a6a"><circle cx="50" cy="50" r="6"/><circle cx="0" cy="0" r="6"/><circle cx="100" cy="0" r="6"/><circle cx="0" cy="100" r="6"/><circle cx="100" cy="100" r="6"/></g></svg>', size: [0.2, 0.2], roughness: 1})
-set("study", {walls: "dotted-paper"})`
+set("study", {walls: "dotted-paper"})
+pattern("net", {svg: '<svg viewBox="0 0 100 100"><path d="M0 0H100V100H0Z" fill="none" stroke="#f4f4f0" stroke-width="12"/></svg>', size: [0.12, 0.12]})`
 
 const EDITS = `A list of changes, done together: all of them, or none when one is wrong.
 - {"op": "set", "id": "front-door", "item": {"surface": "#2f6b45"}}: only the fields that change; null takes an optional one away. The id "house" has \`name\` and \`building\`, "scene" the light, the season and the ground.

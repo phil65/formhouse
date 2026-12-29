@@ -10,6 +10,8 @@ All notable changes to **formhouse** are documented in this file.
   beside it in it. Pictures of a stadium beside a small plot were nothing but sky. `Stage.sight` says how far a camera has to see.
 - **Areas on the ground that lie on each other don't flicker from far away**: the later one of the list is on top at any distance, also with an `elevation` of its own that differs by less than 2 cm. Each used to lie 4 mm higher than the one before
   it, wherever that was; now only where they overlap. `Materials` may have `under()` for it, as `MaterialLibrary` does: a host without it sees what it saw.
+- **Patterns one sees through**: what the SVG of a pattern leaves empty is a hole, where it used to be black: nets, fences, grids. It is cut out, from both sides and in its shadow, and from far away a net gets fainter instead of vanishing. Photos
+  with transparency, too. A pattern that covers its tile looks as before.
 - **Furniture that opens**: a part may have a `joint`, a hinge `{ "name": "left door", "at": [-0.5, -0.3, 0], "turn": -100 }` or a slide `{ "name": "drawer", "by": [0, -0.35, 0] }`, and `open: true` or `open: ["left door"]` at the
   thing says what stands open in the house. `switched` and `switchOps` open and shut it with a tap, `leafOf(built, id, name)` and `leavesIn(object)` move it in a scene. In a scenery everything stays shut and in one piece. See
   [docs/props.md](docs/props.md#doors-drawers-lids).
