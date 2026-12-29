@@ -16,6 +16,8 @@ All notable changes to **formhouse** are documented in this file.
   as for somebody who walks there; with `view: "upper"` that floor open, with `lines: true` the cables in the walls. Beside the picture stands how high the floor is there, and why nothing is to be seen (in a wall, inside of a thing, below the
   ground). `ViewTarget` has `at` and `look` for it: whoever takes pictures with `Stage` has it, a view of one's own has to know them.
 - **Fixed**: `eyes` of a chair that stands high on something were on the ground beneath it, in pictures and in films. On a terrace, too.
+- **How heavy a house is to draw**: `Stage.weights` and `HouseView.weights()` give the meshes and triangles of the house and of each thing, counted in what is built already; `weightOf(group)` in `formhouse/build` counts anything. With a view
+  that has `weights()` the agent hears it once when a thing is as heavy as a whole furnished house, or a house heavier than a city, with what weighs most and what to write instead.
 - **Furniture that opens**: a part may have a `joint`, a hinge `{ "name": "left door", "at": [-0.5, -0.3, 0], "turn": -100 }` or a slide `{ "name": "drawer", "by": [0, -0.35, 0] }`, and `open: true` or `open: ["left door"]` at the
   thing says what stands open in the house. `switched` and `switchOps` open and shut it with a tap, `leafOf(built, id, name)` and `leavesIn(object)` move it in a scene. In a scenery everything stays shut and in one piece. See
   [docs/props.md](docs/props.md#doors-drawers-lids).

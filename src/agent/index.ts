@@ -1,5 +1,13 @@
 /** What an agent needs to work on a house: its tools, the programs that run in them, and the prompts that explain both. */
-export { createTools, NO_VIEW, type ToolOptions, type ViewControl, type ViewTarget } from './tools.js'
+export {
+  createTools,
+  NO_VIEW,
+  type ToolOptions,
+  type ViewControl,
+  type ViewTarget,
+  type Weight,
+  type Weights,
+} from './tools.js'
 export { type Content, runProgram, type Tool } from './program.js'
 export { differences, newsFor, runTool, viewOfChanges } from './script.js'
 export { patternPrompt, type PromptOptions, systemPrompt, workshopPrompt } from './prompt.js'

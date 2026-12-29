@@ -68,6 +68,7 @@ import { filmGuide, filmReport, type FilmTry, isPoint, readFilm, readStill, rema
 import { dropFilm, findKept, keepFilm, newlyInTheWay, tryKept, writtenOf } from './kept.js'
 import { placeText, troubleAt } from './camera.js'
 import { guideText } from './guides.js'
+import { weigher } from './weight.js'
 import { UNDERLAY_GUIDE } from './underlays.js'
 import { movesGuide, report, type Try, tryOut, withTrack } from './moves.js'
 import type { ToolOptions, ViewControl, ViewTarget } from './tools.js'
@@ -365,6 +366,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
   /** What was changed for the wish the agent is at, in one or more programs. */
   let touched = new Set<string>()
   let current = wish()
+  const weigh = weigher()
   /** The last change: of which house, to which one, and which things. */
   /** `files`: what was wrong with those the change names. */
   let last: { before: House; after: House; ids: string[]; files: Warning[] } | undefined
@@ -1043,6 +1045,11 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         })
         content.push(image)
       }
+      // The view has built the house by now, for the pictures; without one nobody waits for it.
+      const drawn = changed.size && pictures.length && store.house === kept
+      const weights = drawn ? attempt(() => view.weights?.()) : undefined
+      const heavy = weights && weigh(draft, weights, [...changed])
+      if (heavy) content.push({ type: 'text', text: heavy })
       if (films.length) {
         // The stills first: taking them while it runs would make it stop.
         const sheet = await asked(() => view.sheet?.(films.at(-1)!.film))
