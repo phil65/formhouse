@@ -25,6 +25,8 @@ export interface Wanted {
   height?: number
   /** Another file hears its options as well: it has to be as large as that. */
   isFitted?: true
+  /** What glows in it is only to be seen, and lights nothing around it. */
+  isDim?: true
 }
 
 const BENCHES = 3
@@ -101,7 +103,7 @@ export function* onSquare(site: Site, words: Decided, ground: GroundKind): Gener
 }
 
 /** A point beside a way, with the direction the way goes there. */
-function beside(way: Way, metres: number, side: number, off: number): { at: P2; ahead: number } | undefined {
+export function beside(way: Way, metres: number, side: number, off: number): { at: P2; ahead: number } | undefined {
   const [a, b] = [along(way.line, metres - 0.5), along(way.line, metres + 0.5)]
   if (!a || !b) return undefined
   const ahead = angleOf([mm(b[0] - a[0]), mm(b[1] - a[1])])

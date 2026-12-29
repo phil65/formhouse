@@ -148,8 +148,10 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 | `bench` | A bench of boards, for a garden or a hall | `width`, `back`, `boards`, `frame`, `wood`, `metal`, `pads`, `soft` |
 | `books` | A few books on each other, to lie on something | `count`, `accent` |
 | `bridge` | A bridge over a brook or a river, of wood or stone, with a gentle arch | `long`, `wide`, `high`, `rise`, `stuff`, `railing`, `wood`, `stone` |
+| `busstop` | A bus stop: a shelter of glass that is open to the front, with a bench in it and a sign | `width`, `depth`, `poster`, `seat`, `wood`, `metal`, `accent` |
 | `campchair` | A folding chair for a camp: cloth between crossed rods | `width`, `height`, `cup`, `fabric`, `accent`, `metal` |
 | `campervan` | An old camper van in two colors, with its nose at the front | `roof`, `paint`, `top`, `accent` |
+| `car` | A car with its nose at the front | `kind`: sedan, taxi, family, van, pickup or truck, `paint`, `trim`, `lit` |
 | `chair` | A chair for a table or a desk | `width`, `height`, `era`, `back`, `wood`, `pad`, `fabric`, `cloth` |
 | `coffeetable` | A low table before a sofa, or a small high one beside a seat | `shape`, `width`, `height`, `era`, `wood`, `top`, `laid` |
 | `desk` | A desk to sit at from the front, with a chest of drawers under one end | `width`, `depth`, `drawers`, `era`, `wood`, `metal`, `laid` |
@@ -157,7 +159,10 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 | `floorlamp` | A floor lamp with a shade of cloth | `height`, `shade`, `foot`, `wood`, `metal`, `soft` |
 | `fountain` | A fountain of stone: a round basin with one or two bowls in it, and water | `width`, `height`, `bowls`, `jets`, `stone`, `water` |
 | `gazebo` | A folding gazebo: a pointed roof of cloth on four thin legs | `width`, `depth`, `height`, `walls`, `lights`, `fabric`, `accent`, `metal` |
+| `hydrant` | A fire hydrant, as it stands at the kerb of a city | `height`, `paint`, `caps` |
 | `jetty` | A jetty of boards on posts, from the shore out into the water | `long`, `wide`, `high`, `posts`, `ladder`, `wood` |
+| `mailbox` | A mailbox for a pavement: a box with a round top on four short legs | `height`, `width`, `paint`, `metal`, `word` |
+| `newsstand` | A newsstand for a pavement: a small kiosk with papers and magazines under a striped awning | `width`, `depth`, `open`, `paint`, `accent`, `metal` |
 | `nightstand` | A small chest beside a bed: drawers above, open below | `width`, `height`, `drawers`, `era`, `wood`, `metal`, `book` |
 | `plant` | A plant with large leaves in a pot: each seed grows in its own way | `height`, `leaves`, `broad`, `green`, `pot`, `accent` |
 | `rowboat` | A rowing boat with its oars in it | `long`, `hull`, `accent`, `wood`, `oars` |
@@ -170,6 +175,7 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 | `table` | A table to eat at, for two to ten | `shape`, `width`, `depth`, `era`, `wood`, `top`, `runner`, `soft` |
 | `tablelamp` | A small lamp for a table or a chest | `height`, `base`, `stuff`, `accent`, `wood`, `metal`, `soft` |
 | `tent` | A dome tent for a garden or a camp: two poles cross over it, one goes in from its front | `width`, `height`, `open`, `porch`, `ropes`, `fabric`, `accent`, `metal` |
+| `trafficlight` | A traffic light: a pole at a corner, with an arm out over the road | `height`, `arm`, `lit`: red, yellow, green or none, `case`, `metal` |
 | `vase` | A small vase, to stand on something | `height`, `twigs`, `accent` |
 | `wardrobe` | A wardrobe with doors; how many follows from its width | `width`, `height`, `era`, `drawers`, `mirror`, `wood`, `metal` |
 | `well` | A well | `width`, `covered`, `stone`, `wood`, `roof`, `snow` |

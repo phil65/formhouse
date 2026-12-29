@@ -430,11 +430,15 @@ export default (plot, dice, set) => {
       // Tents are of cloth, and the walls of `log` are wood.
       const usual = { walls: 'plaster', roof: 'rooftiles', wood: 'wood', accent: 'wood' }
       const cloth = { walls: 'fabric', roof: 'fabric', accent: 'fabric' }
-      const own = { tents: cloth, festival: cloth, log: { walls: 'wood' } }
+      const town = { walls: 'brick|concrete', roof: 'gravel', wood: 'planks', accent: 'lacquer' }
+      const own = {
+        ...{ tents: cloth, festival: cloth, log: { walls: 'wood' } },
+        ...{ downtown: town, brownstone: { ...town, wood: 'wood' }, warehouse: town },
+      }
       const materials = { ...usual, ...own[style as keyof typeof own] }
       for (const [name, material] of Object.entries(materials))
         // The window frames of `harbour` are painted in plain colors.
-        expect(text).toMatch(new RegExp(`"(${material}:|)${values[name as keyof typeof values]}"`))
+        expect(text).toMatch(new RegExp(`"((${material}):|)${values[name as keyof typeof values]}"`))
       const shapes = (one: string) => one.replace(/(?:\w+:)?#[0-9a-f]{6}|rooftiles(?=")/g, '')
       const bodies = ({ grown }: typeof plain) =>
         grown.houses.map(({ at: place, walls, house: { floors, roofs } }) =>
@@ -442,10 +446,12 @@ export default (plot, dice, set) => {
         )
       expect(bodies(bright)).toEqual(bodies(plain))
       // No plaster is left as it was.
+      const isTown = ['downtown', 'brownstone', 'warehouse'].includes(style)
       const outside = bright.grown.houses.flatMap(({ house }) =>
-        house.floors.flatMap((floor) => floor.walls.map(({ surface }) => surface)),
+        // The sides of a row, where neighbours stand, are of cheap bricks.
+        house.floors.flatMap(({ walls }) => (isTown ? walls.slice(0, 1) : walls).map(({ surface }) => surface)),
       )
-      const made = style === 'log' ? ['wood'] : ['plaster', 'brick']
+      const made = style === 'log' ? ['wood'] : ['plaster', 'brick', ...(isTown ? ['concrete'] : [])]
       const first = outside.filter((surface) => made.some((one) => surface?.startsWith(one)))
       if (!CAMPS.includes(style))
         expect(first.filter((surface) => surface?.endsWith(values.walls)).length).toBeGreaterThan(first.length / 2)
@@ -453,7 +459,8 @@ export default (plot, dice, set) => {
       const list = await grow({ ...at, look: { values: { walls: ['#112233', '#445566'] } } })
       expect(['#112233', '#445566'].map((color) => JSON.stringify(list.grown).includes(color))).toEqual([true, true])
       const { schema } = await styleOptions(style)
-      const word = { tents: 'striped', festival: 'white', suburb: 'warm' }[style] ?? 'yellow'
+      const words = { tents: 'striped', festival: 'white', suburb: 'warm', downtown: 'brick', brownstone: 'painted' }
+      const word = words[style as keyof typeof words] ?? 'yellow'
       const heard = lookOptions(schema!, { values: { ...values, walls: ['#112233', word, 'no such word', 3] } })
       expect(Object.values(heard).flat().sort()).toEqual([
         '#112233',

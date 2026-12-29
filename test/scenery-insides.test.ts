@@ -76,7 +76,7 @@ describe.each(HOMES)('the houses of %s', (style) => {
     const scenery = place({ style })
     const before = await grow(scenery)
     const kept = structuredClone(before)
-    const { grown, problems, style: told } = await growInsides(scenery, before, { ids: ['square-3'] })
+    const { grown, problems, style: told } = await growInsides(scenery, before, { ids: ['square-3'], timeout: 50_000 })
     expect([problems, told]).toEqual([[], []])
     expect(before).toEqual(kept)
     const [one, was] = [at(grown), at(before)]
@@ -91,7 +91,7 @@ describe.each(HOMES)('the houses of %s', (style) => {
     const known = faultsOf(was.house)
     expect(faultsOf(house).filter((message) => !known.includes(message))).toEqual([])
     expect(JSON.parse(JSON.stringify(house))).toEqual(house)
-  }, 30_000)
+  }, 60_000)
 })
 
 test('a tent has the one room its style gives it, and nothing else', async () => {

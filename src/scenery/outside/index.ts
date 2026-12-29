@@ -18,6 +18,7 @@ import { fieldsOf } from './land.js'
 import { parksOf } from './parks.js'
 import { type PieceWork, withShapes } from './pieces.js'
 import { Site } from './site.js'
+import { cars, onPavements, trafficLights } from './streets.js'
 import { avenueOf, lamps, onSquare, signposts, type Wanted } from './things.js'
 import { boats, overWater } from './water.js'
 import { type OutsideSaid, wordsOf } from './words.js'
@@ -69,8 +70,10 @@ export async function withOutside(
   if (words.signposts) wanted.push(...signposts(site))
   if (words.lamps) wanted.push(...lamps(site))
   await turns.next()
+  wanted.push(...trafficLights(site, words), ...onPavements(site, words))
   const avenue = avenueOf(site, words)
   await turns.next()
+  wanted.push(...cars(site, words))
   if (words.boats) wanted.push(...boats(site, led.length ? jetties : []))
   const fields = words.fields ? await turns.run(fieldsOf(site)) : []
   // All is as it would be without changes, and they come over it.

@@ -23,6 +23,9 @@ import { BURIED, PLINTH_DEPTH } from '../walls.js'
 
 const PANE = 'lacquer:#3f5059'
 const EAVES = '#6d5341'
+/** How far a frame and the glass in it lie before the wall: any closer to each other they flicker from afar. */
+const FRAME = 0.03
+const GLASS = 0.055
 /** So far a wall reaches into the ground, which may fall away beside it. */
 const BASE = -0.7
 
@@ -31,12 +34,18 @@ const outlineOf = (walls: Wall[]): Rect =>
   bounds(walls.filter((wall) => wall.exterior).flatMap(({ from, to }) => [from, to]))
 const alike = (a: Rect, b: Rect, by: number) => a.every((n, i) => Math.abs(n - b[i]!) <= by)
 
-/** One block under one roof, in the library's own surfaces, with nothing a shell doesn't have. */
+/** One block under one roof, in the library's own surfaces, with nothing a shell doesn't have. The first of several storeys may lie over some steps. */
 function isPlain({ floors, roofs, building, materials, scene }: House): boolean {
   const [ground] = floors
   if (!ground || roofs.length !== 1 || building || Object.keys(materials).length || scene.zones.length) return false
   if (roofs[0]!.lights || roofs[0]!.items.some(({ type }) => type !== 'chimney')) return false
-  if (floors.some((floor) => floor.elevation !== undefined || !floor.walls.some((wall) => wall.exterior))) return false
+  if (
+    floors.some(
+      (floor, i) =>
+        (floor.elevation !== undefined && (i > 0 || floors.length === 1)) || !floor.walls.some((wall) => wall.exterior),
+    )
+  )
+    return false
   const around = outlineOf(ground.walls)
   return alike(roofs[0]!.rect, around, 0.6) && floors.every((floor) => alike(outlineOf(floor.walls), around, 0.05))
 }
@@ -78,14 +87,14 @@ function opening(
     return
   }
   if (item.type === 'passage') return plate(b, frame, rect(x0, z0, x1, z1), 0, 0.01, lib.get(PANE))
-  plate(b, frame, rect(x0, z0, x1, z1), 0, 0.035, lib.get(item.surface ?? TRIM))
+  plate(b, frame, rect(x0, z0, x1, z1), 0, FRAME, lib.get(item.surface ?? TRIM))
   const panes = Math.min(6, item.panes ?? 1)
   const wide = (x1 - x0 - 0.08) / panes
   for (let i = 0; i < panes; i++) {
     const left = x0 + 0.04 + i * wide
     const corners = rect(left + 0.03, z0 + 0.07, left + wide - 0.03, z1 - 0.07)
     b.face(
-      corners.map((p) => place(frame, ...p, 0.04)),
+      corners.map((p) => place(frame, ...p, GLASS)),
       corners,
       lib.get(PANE),
       frame.c,

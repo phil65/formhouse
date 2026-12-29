@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import * as THREE from 'three'
 import { buildScenery, MaterialLibrary } from '../src/build/index.js'
 import type { P2 } from '../src/index.js'
-import { corners, farFrom, meet, seenFrom } from '../src/scenery/box.js'
+import { corners, farFrom, meet, onPlan, seenFrom } from '../src/scenery/box.js'
 import {
   checkScenery,
   depthAt,
@@ -360,6 +360,100 @@ describe('what is around it', () => {
     for (const { line } of ended) expect(line.at(-1)![0]).toBeGreaterThan(grown.city!.bounds[2])
   })
 })
+
+describe('its streets', () => {
+  const thingsOf = (grown: Grown, kind: string) =>
+    grown.outside!.things.filter(({ id }) => new RegExp(`-${kind}-\\d+$`).test(id))
+  const cars = thingsOf(city, 'car')
+
+  test('have traffic lights at the corners, where nobody walks', () => {
+    const lights = thingsOf(city, 'trafficlight')
+    expect(lights).toHaveLength(4 * 4 * 4)
+    const pole = ({ at, rotation, half }: (typeof lights)[number]) => onPlan({ at, rotation }, [half[0] - 0.2, 0])
+    for (const light of lights) {
+      expect(crossings.every((box) => farFrom(box, pole(light)) > 0.1)).toBe(true)
+      expect(blocks.some(({ at, half }) => farFrom({ at, half, rotation: 0 }, pole(light)) === 0)).toBe(true)
+      // It is seen by those who come, and is no lamp.
+      expect(light.light).toBeUndefined()
+    }
+  })
+
+  test('have small things on the pavements, clear of each other and of the houses', () => {
+    for (const kind of ['hydrant', 'mailbox', 'busstop', 'newsstand']) {
+      const all = thingsOf(city, kind)
+      expect([kind, all.length > 0]).toEqual([kind, true])
+      for (const thing of all) {
+        for (const p of corners(thing))
+          expect([thing.id, blocks.some(({ at, half }) => farFrom({ at, half, rotation: 0 }, p) === 0)]).toEqual([
+            thing.id,
+            true,
+          ])
+        expect(city.plots.every((plot) => !meet(plot, thing))).toBe(true)
+        expect(crossings.every((box) => !meet(box, thing))).toBe(true)
+      }
+    }
+  })
+
+  test('have cars on the ways, not on a crossing or before a door', () => {
+    expect(cars.length).toBeGreaterThan(50)
+    for (const car of cars) {
+      expect(crossings.every((box) => !meet(box, car))).toBe(true)
+      expect(cars.every((other) => other === car || !meet(other, car))).toBe(true)
+      const way = city.ways.find(({ id }) => car.id.startsWith(`${id}-car-`))!
+      expect(corners(car).every((p) => nearestOn(way.line, p).far <= way.wide / 2)).toBe(true)
+      expect(car.height).toBeCloseTo(standAt(city, car.at), 3)
+    }
+  })
+
+  test('have as many of them as somebody wants', async () => {
+    const few = await grow({ outside: { cars: 20 } })
+    expect(thingsOf(few, 'car')).toHaveLength(20)
+    const places = new Set(cars.map(({ at }) => String(at)))
+    expect(thingsOf(few, 'car').every(({ at }) => places.has(String(at)))).toBe(true)
+    const none = await grow({ outside: { cars: 0, signals: false, pavements: false } })
+    expect(
+      none.outside!.things.some(({ id }) => /-(car|trafficlight|hydrant|mailbox|busstop|newsstand)-/.test(id)),
+    ).toBe(false)
+    expect(thingsOf(none, 'lamp')).toEqual(thingsOf(city, 'lamp'))
+    const { id } = cars[3]!
+    const changed = await grow({ changes: { [id]: 'none', [cars[4]!.id]: { options: { kind: 'van' } } } })
+    expect(thingsOf(changed, 'car').map((car) => car.id)).toEqual(cars.map((car) => car.id).filter((one) => one !== id))
+    expect(messages({ style: 'fachwerk', city: {}, outside: { cars: 999 } })[0]).toContain(
+      'cars must be a whole number',
+    )
+  })
+
+  test('are only those of a city', async () => {
+    const { grown } = await growth({
+      ...file(),
+      city: undefined,
+      village: { houses: 6 },
+      outside: { cars: 20, signals: true, pavements: true },
+    })
+    expect(
+      grown!.outside!.things.some(({ id }) => /-(car|trafficlight|hydrant|mailbox|busstop|newsstand)-/.test(id)),
+    ).toBe(false)
+  })
+})
+
+test.each(['downtown', 'brownstone', 'warehouse'])(
+  '%s fills a whole city, and nothing of it needs a mesh of its own',
+  async (style) => {
+    const { grown, problems, style: wrong } = await growScenery({ seed: 2, style, city: {} }, { timeout: 60_000 })
+    expect([problems, wrong]).toEqual([[], []])
+    expect(grown!.houses).toHaveLength(grown!.plots.length)
+    const { group } = buildScenery(grown!, new MaterialLibrary())
+    let meshes = 0
+    let triangles = 0
+    group.traverse((one) => {
+      if (!(one instanceof THREE.Mesh)) return
+      meshes++
+      triangles += (one.geometry.index ?? one.geometry.getAttribute('position')).count / 3
+    })
+    expect(meshes).toBeLessThan(140)
+    expect(triangles).toBeLessThan(1_000_000)
+  },
+)
 
 describe('on the ground', () => {
   test('one stands on ways below their pavements, and on the square', () => {

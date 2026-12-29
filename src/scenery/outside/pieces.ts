@@ -92,7 +92,7 @@ export async function withShapes(
     const [wide, deep] = partsSize(parts)
     const [west, south, east, north] = footOf(parts)
     const height = one.height ?? mm(site.height(onPlan({ at, rotation }, [(west + east) / 2, (south + north) / 2])))
-    const light = lightOf(parts)
+    const light = one.isDim ? undefined : lightOf(parts)
     return [
       {
         id,
