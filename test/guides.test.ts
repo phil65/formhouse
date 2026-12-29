@@ -78,7 +78,15 @@ test('guides on demand: named in the prompt, read in a program, and data for a h
   const { run } = program()
   const prompt = systemPrompt(house, { examples: GERMAN_EXAMPLES })
   const list = skills({ examples: GERMAN_EXAMPLES })
-  expect(list.map(({ name }) => name)).toEqual(['lines', 'patterns', 'floor-plan', 'underlay', 'moves', 'films'])
+  expect(list.map(({ name }) => name)).toEqual([
+    'lines',
+    'patterns',
+    'cuts',
+    'floor-plan',
+    'underlay',
+    'moves',
+    'films',
+  ])
   const all = await run('return guide()')
   for (const { name, description, body } of list) {
     expect(name).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/)

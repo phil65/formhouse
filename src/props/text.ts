@@ -111,8 +111,9 @@ const WORDS: Record<string, string> = {
   remove: 'remove: (names: any) => pick(names).forEach((name) => made.delete(name)),',
   move: `move: (names: any, by: number[]) => {
       for (const name of pick(names)) {
-        const { at = [0, 0, 0], ...fields } = made.get(name)
-        made.set(name, { ...fields, at: at.map((n: number, i: number) => n + by[i]!) })
+        const { cut, ...fields } = made.get(name)
+        const to = (one: any) => ({ ...one, at: (one.at ?? [0, 0, 0]).map((n: number, i: number) => n + by[i]!) })
+        made.set(name, { ...to(fields), ...(cut && { cut: cut.map(to) }) })
       }
     },`,
   problems: 'problems: () => [],',

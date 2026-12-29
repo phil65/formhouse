@@ -466,4 +466,30 @@ export interface Part {
   surface?: Surface
   /** Shines (lamps, candles). */
   glow?: boolean
+  /** Box without \`round\` and \`top\`: what is taken out of it (a sink, a niche). What is in its way is still the whole box. */
+  cut?: Cut[]
+}
+
+/**
+ * A shape taken out of a part. It is in the object's frame as the part is, not in that of the part, and goes along one of
+ * the part's own axes: a round or slanted hole through a turned box is turned with it.
+ */
+export interface Cut {
+  shape: 'box' | 'cylinder' | 'outline'
+  /** Box, cylinder: full extent in x, y, z before rotation. */
+  size?: [number, number, number]
+  /** As of a part: the centre of its lower face; outline: moves it. */
+  at?: [number, number, number]
+  /** Degrees around its own z axis, or tilt [x, y, z]. */
+  rotate?: number | [number, number, number]
+  /** Outline: corners [x, z] seen from the front, or [x, y] from above when \`flat\`. */
+  outline?: P2[]
+  /** Outline: what stays within it. */
+  holes?: P2[][]
+  /** Outline: how deep it goes, to the front and the back of \`at\`, or upwards from it when \`flat\`. */
+  thick?: number
+  /** Outline: a smooth curve through the corners. */
+  smooth?: boolean
+  /** Outline: seen from above. */
+  flat?: boolean
 }`

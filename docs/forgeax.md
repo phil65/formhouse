@@ -1,6 +1,6 @@
 # What to take from ForgeAX
 
-Designs, not decided and not built (2026-12-29). [ForgeAX Engine](https://github.com/ForgeAX/forgeax-engine) is a TypeScript engine for games
+Designs, not decided and not built (2026-12-29), but for [cuts in parts](#3-cuts-in-parts), which are. [ForgeAX Engine](https://github.com/ForgeAX/forgeax-engine) is a TypeScript engine for games
 that agents build: WebGPU, a core of its own in Rust, entities with components. This file says what is worth taking for houses and how it would
 go in here, so that nobody has to clone it again (some 390 MB with history of one commit).
 
@@ -11,13 +11,13 @@ measured. Its licence is Apache-2.0, ours MIT: ideas and formulas are free, **co
 | --- | --- | --- | --- | --- |
 | 1 | [Things that open](#1-things-that-open) and what is in their way | large | large, in five steps | yes, optional fields |
 | 2 | [Ambient occlusion](#2-ambient-occlusion) | large, on every picture | medium | no |
-| 3 | [Cuts in parts](#3-cuts-in-parts) | medium | small, then medium | yes, one optional field |
+| 3 | [Cuts in parts](#3-cuts-in-parts): built | medium | small, then medium | yes, one optional field |
 | 4 | [Numbers with a picture](#4-numbers-with-a-picture) | medium | small | no |
 | 5 | [Trees](#5-trees) | medium, for sceneries | medium | no |
 | 6 | [A piece next to its photo](#6-a-piece-next-to-its-photo) | uncertain | medium | no |
 | 7 | [Blind comparisons](#7-blind-comparisons) | tells whether the rest helps | small, each run costs tokens | no |
 
-Order: 1a (doors of rooms, no change of the format), 2, the rest of 1, then 3 and 4.
+Order: 1a (doors of rooms, no change of the format), 2, the rest of 1, then 4.
 
 ## 1. Things that open
 
@@ -142,17 +142,28 @@ with `cut`, `inset` (a face set back within a frame), `shell` and `bevel`, in Ru
 - Slivers narrower than 1/1000 of the diagonal are collapsed. No point of the result lies outside of the target's box.
 - A test without pictures: `V(A − B) = V(A) − V(A ∩ B)`.
 
-**Here.** Holes only in boards (`outline` with `holes`). No sink in a worktop that isn't flat, no niche in a block.
+**Here, before.** Holes only in boards (`outline` with `holes`). No sink in a worktop that isn't flat, no niche in a block.
 
-**Design.**
+**Built** (3a and 3b), without a library and without a new dependency:
 
-- **3a, no code:** a panelled door is an `outline` with a hole and a thin box behind it. Put that and an open cupboard (five boards) as examples into `src/agent/parts.ts`; see how far it goes.
-- **3b:** `cut` on a part, a list of shapes as parts have them, without `surface` and `cut`, in the frame of the piece:
-  `{ shape: 'box', size: [1, 0.6, 0.9], cut: [{ shape: 'box', size: [0.5, 0.4, 0.2], at: [0, 0, 0.75] }] }`.
-  Boxes out of an unturned, unrounded box can be done by hand: split it into at most six boxes per cut. For all else a library,
-  [three-bvh-csg](https://github.com/gkjohnson/three-bvh-csg) or [Manifold](https://github.com/elalish/manifold) (not tried here). It must not become a dependency
-  of the package for everybody: the host hands it in.
-- `partBoxes` stays the whole box: right for what is in the way, wrong for what is put into the niche. Say so in the text for the agent.
+- **3a:** a panelled door (an `outline` with holes, a thin box behind it) and an open cupboard of boards are in the guide `cuts` (`CUTS_GUIDE` in `src/agent/parts.ts`). Both need no `cut`.
+- **3b:** `cut` on a part, a list of shapes in the frame of the piece:
+  `{ shape: 'box', size: [1, 0.6, 0.9], cut: [{ shape: 'box', size: [0.5, 0.4, 0.2], at: [0, 0, 0.75] }] }`. They have fields of their own (`Cut` in `schema.ts`): no `surface`, `cut`, `mirror`, `round` or `top`.
+- What is cut is a box without `round` and `top`; it may be turned. What cuts is a box, a `cylinder` or an `outline`, straight along an axis of that box. A box may be turned around one of them. Several in one part, also over each
+  other and over the edge; the round and slanted ones among them all go the same way, boxes go with any.
+- **Not split into boxes** (`src/house/carve.ts`): seen along the common axis the box is cut into strips from corner to corner, and by height into layers. Each cell is full or empty, and faces are only where full meets empty. So
+  there are none inside, and all share their corners: the mesh is closed, and no light gets through between two faces. It is one geometry, so the texture runs on.
+- `src/house/cuts.ts` makes such prisms of the shapes and says what is wrong: a cut that takes nothing away (with the gap), all of it gone, askew, two ways in one part, more than 600 corners. The check and the picture use the same.
+- A skin thinner than 0.2 mm is not left standing: files are rounded to 0.1 mm, and a flush cut in a piece that is turned on another has to stay flush.
+- `partBoxes` and what is in the way (`filled.ts`) stay the whole box: a thing that is put on it stands on top, also over the hole. The guide says so.
+
+**Left:**
+
+- Things that stand in a niche by themselves: `{ on: id }` would have to know its floor. For now they are parts of the same piece.
+- Cuts in other shapes: a cylinder upright could be cut in the same way (its outline in the place of the box's). Rounded edges, balls and cones need real booleans.
+- `cut` with `round`: agents round nearly every box, and here they can't.
+- A smooth outline of 240 corners makes some thousand triangles, for each strip goes through the whole box.
+- `inset`, `shell` and `bevel`.
 
 ## 4. Numbers with a picture
 

@@ -1,6 +1,7 @@
 import { storeyAbove } from './building.js'
 import { CATALOG, objectSize } from './catalog.js'
 import { isPattern, patternProblem } from './pattern.js'
+import { cutFaults } from './cuts.js'
 import { closest, entries } from './find.js'
 import { canMirror } from './stairs.js'
 import { CSS_COLORS, cssColor, FINISHES, SURFACE_FIELDS, TEXTURES } from './surface.js'
@@ -153,7 +154,9 @@ export function fieldFaults(value: unknown): Fault[] {
     each(floor.rooms, `${where}, `, 'room')
   })
   each(value.roofs, '', 'roof', (roof, where) => each(roof.items, `${where}, `, 'roofItem'))
-  each(value.objects, '', 'object', (object, where) => each(object.parts, `${where}, `, 'part'))
+  each(value.objects, '', 'object', (object, where) =>
+    each(object.parts, `${where}, `, 'part', (part, at) => each(part.cut, `${at}, `, 'cut')),
+  )
   each(value.lines, '', 'line')
   each(value.circuits, '', 'circuit')
   each(value.underlays, '', 'underlay')
@@ -317,6 +320,9 @@ function checkRelations(house: House, say: Say) {
           'sections',
         )
       }
+      for (const { message, cut, key } of cutFaults(part))
+        if (cut === undefined) say(at, message, part, key)
+        else say(`${at}, cut ${cut + 1}`, message, part.cut![cut], key)
     }
     if (object.turn !== undefined && !canMirror(object.type))
       say(where, 'only stairs that wind have a turn', object, 'turn')

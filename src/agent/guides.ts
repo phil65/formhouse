@@ -6,7 +6,7 @@ import type { Part } from '../house/schema.js'
 import { ENGLISH_EXAMPLES, type Examples } from './examples.js'
 import { filmGuide } from './films.js'
 import { movesGuide } from './moves.js'
-import { PARTS_GUIDE } from './parts.js'
+import { CUTS_GUIDE, PARTS_GUIDE } from './parts.js'
 import type { PromptOptions } from './prompt.js'
 import { n } from './text.js'
 import { UNDERLAY_GUIDE } from './underlays.js'
@@ -67,25 +67,29 @@ const topics = (examples: Examples): Topic[] => [
   },
   {
     name: 'patterns',
-    description:
-      'For a wallpaper, tiles, a fabric or a sign that you draw as SVG: motifs without seams, sizes, changing one.',
+    description: 'For a wallpaper, tiles, a fabric or a sign that you draw as SVG: seams, sizes.',
     simple:
       'Stripes: pattern("stripes", {svg: one tile with a viewBox, size: [width, height] in metres}), then "stripes" is a surface.',
     body: PATTERNS,
   },
   {
+    name: 'cuts',
+    description: 'For custom parts: a sink or a niche cut out, panelled doors, open cupboards.',
+    body: CUTS_GUIDE,
+  },
+  {
     name: 'floor-plan',
-    description: 'For rebuilding the house from a floor plan, step by step. Always read it before you do.',
+    description: 'For rebuilding the house from a floor plan. Always read it before.',
     body: floorPlanGuide(examples),
   },
   {
     name: 'underlay',
-    description: 'For laying a plan or an aerial picture to scale under a floor or the plot, to draw over.',
+    description: 'For a plan or an aerial picture to scale under a floor or the plot, to draw over.',
     body: UNDERLAY_GUIDE,
   },
   {
     name: 'moves',
-    description: 'For whether a thing fits through a door or up the stairs: carrying it there with move().',
+    description: 'For whether a thing fits through a door or up the stairs: move().',
     body: movesGuide(examples),
   },
   {

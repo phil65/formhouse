@@ -117,6 +117,26 @@ test('a wrong value is wrong for both, and what the schema refuses the check doe
       ],
       surface: 'wood',
     },
+    {
+      shape: 'box',
+      size: [1, 1, 1],
+      surface: 'wood',
+      cut: [
+        { shape: 'box', size: [0.5, 0.5, 0.5], at: [0, 0, 0.7] },
+        {
+          shape: 'outline',
+          flat: true,
+          smooth: false,
+          thick: 0.2,
+          rotate: 3,
+          outline: [
+            [0, 0],
+            [0.2, 0],
+            [0, 0.2],
+          ],
+        },
+      ],
+    },
   ]
   house.objects.push({ id: 'made', type: 'custom', floor: 'ground', position: [2, 2], rotation: 0, parts })
   expect(validateHouse(house)).toEqual([])
