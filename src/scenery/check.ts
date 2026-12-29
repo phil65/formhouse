@@ -135,10 +135,11 @@ function cityFaults(city: Fields): Fault[] {
     const message = 'city: between 2 avenues and 2 streets there is only the square: one more of them'
     return [{ message, item: city, key: 'avenues' }]
   }
-  // Those that only have a number are called by it.
-  const own = (key: 'avenues' | 'streets', names: string[]) =>
-    Array.isArray(city[key]) ? (city[key] as string[]) : names
-  return wayFaults('city', own('avenues', avenues), own('streets', streets))
+  // One of those that only have a number is nowhere in the file.
+  const isTold = ({ item }: Fault) => item === city.avenues || item === city.streets
+  return wayFaults('city', avenues, streets).map((fault) =>
+    isTold(fault) ? fault : { message: fault.message, item: city, key: 'avenues' },
+  )
 }
 
 /** What a finished house makes itself. */
@@ -372,7 +373,9 @@ export const termsOf = (style: string): Terms | undefined =>
 export const manyFrom = ({ changes = {}, village, city }: Scenery): string[] => {
   const ways = waysIn({ village, city }).map(wayId)
   return Object.entries(changes).flatMap(([id, change]) =>
-    typeof change === 'object' && change.from !== undefined && (isBlockId(id) || isWayChange(id, ways))
+    typeof change === 'object' &&
+    change.from !== undefined &&
+    ((city !== undefined && isBlockId(id)) || isWayChange(id, ways))
       ? [change.from]
       : [],
   )

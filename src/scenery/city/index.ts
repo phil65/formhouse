@@ -6,6 +6,7 @@ import { chance, cm, mm, reach, smooth } from '../dice.js'
 import { blockId, saidOf } from '../districts.js'
 import { STEP } from '../ground.js'
 import type { Ask, Beside, Plan } from '../layout.js'
+import { isThingId } from '../outside/ids.js'
 import type { Block, Box, City, Way } from '../schema.js'
 import type { Spot, Square } from '../square.js'
 import { isWalk, RAMP } from '../stand.js'
@@ -152,7 +153,10 @@ function shoresOf(wished: Wished | undefined): { x: boolean; y: boolean }[] {
   const { sea, river } = wished ?? {}
   if (!sea && !river) return []
   if (sea && river)
-    return [{ x: true, y: true }, ...(sea === true ? [] : [{ x: true, y: sea === 'north' || sea === 'south' }])]
+    return [
+      { x: true, y: true },
+      ...(sea === true ? [] : [{ x: sea === 'east' || sea === 'west', y: sea === 'north' || sea === 'south' }]),
+    ]
   if (typeof sea === 'string') return [sea === 'east' || sea === 'west' ? { x: true, y: false } : { x: false, y: true }]
   return [
     { x: false, y: true },
@@ -165,21 +169,21 @@ export function cityOf(ask: Ask): Plan {
   const { city, changes = {} } = scenery
   const names = namesOf(city!)
   const ids = { avenues: names.avenues.map(wayId), streets: names.streets.map(wayId) }
-  const styleIn = (id: string) => {
+  /** Nothing for a style that isn't there: its houses are then of the one around it. */
+  const roomOfAll = (id: string) => {
     const said = saidOf(scenery, id)
-    return typeof said === 'object' ? said.from : undefined
+    return typeof said === 'object' && said.from !== undefined ? roomOf(said.from) : undefined
   }
   const roomIn: RoomIn = (column, row, side) => {
     const way = side === 's' || side === 'n' ? ids.streets[row - (side === 's' ? 1 : 0)]! : ids.avenues[column - (side === 'w' ? 1 : 0)]! // prettier-ignore
-    const from = styleIn(blockId(column, row)) ?? styleIn(way)
-    return (from !== undefined && roomOf(from)) || room
+    return roomOfAll(blockId(column, row)) ?? roomOfAll(way) ?? room
   }
   const counts = { avenues: names.avenues.length, streets: names.streets.length, size, room }
   const tried = [...shoresOf(wished), { x: false, y: false }].map((isWet) => gridOf(counts, roomIn, isWet))
   const { grid, needs } = tried.find((one) => one.needs <= size) ?? tried.at(-1)!
   const isPark = (id: string) =>
     changes[id] === 'none' &&
-    !Object.entries(changes).some(([one, said]) => one.startsWith(`${id}-`) && said !== 'none')
+    !Object.entries(changes).some(([one, said]) => one.startsWith(`${id}-`) && !isThingId(one, []) && said !== 'none')
   const blocks = blocksOf(grid, isPark)
   const told: City = { blocks, bounds: grid.bounds.map(mm) as Rect, crossings: crossingsOf(grid) }
   const { rect, ...square } = squareOf(grid)
