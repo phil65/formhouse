@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- **Films have names**: `film(shots, {name: "Tour of the garden"})`. `onFilms` gets it as `FilmTry.name`: the same name again is another try of that film, another name another film.
+
 ## [0.23.0] - 2026-12-29
 
 - **More time for a place on a busy computer**: `timeout` of `growScenery` and `growHouse` is 60 s by default instead of 15 s, and what stands around the houses has a third of it, no longer always 5 s. One house may take 10 s instead of 3 s.

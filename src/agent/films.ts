@@ -47,7 +47,8 @@ const DIRECTIONS: Record<string, P2> = {
 /** What `film()` returns: how to use it. */
 export const filmGuide = ({
   comeIn,
-}: Examples = ENGLISH_EXAMPLES) => `film(shots, {things, in, out}) is a film of the house you design yourself: camera moves, and things that change meanwhile. The person sees it at once, with a slider; you get a sheet of numbered stills and what is wrong. The house stays as it is: nothing of it has to be put back. Call it again = another try.
+}: Examples = ENGLISH_EXAMPLES) => `film(shots, {name, things, in, out}) is a film of the house you design yourself: camera moves, and things that change meanwhile. The person gets it with a slider; you get a sheet of numbered stills and what is wrong. The house stays as it is: nothing of it has to be put back. Call it again = another try.
+name: "Tour of the garden" = what the film is called, in the language of the person; always give one. The same name again is the next try of that film and takes its place, another name is another film: they want two = two names.
 There are no presets: turn the words of the person (calm, elegant, a drone, over the top) into keys, seconds and easing. First think of what each shot shows and how it goes on; a room, a view, a thing deserves 3 to 6 s. One long flowing shot or a few with a cut are both better than many short ones. Then look at the stills like a cameraman (what fills the picture, is it a wall, is it tilted for a reason) and mend it with one or two more tries.
 - shots: a list of shots, each a list of keys or {keys, …}. The camera flows through all keys of a shot without stopping; it starts and stops softly.
 - A key = where the camera is + what it looks at + what is different then:
@@ -773,6 +774,8 @@ export interface FilmTry {
   remarks: Remark[]
   /** As it was written, when it can be kept with the house (`keepFilm`): not one that lives from its program. */
   written?: Written
+  /** What it is called. The same name again is another try of it, another one another film. */
+  name?: string
   /** It is one of the house's films. */
   kept?: { id: string; name: string }
 }

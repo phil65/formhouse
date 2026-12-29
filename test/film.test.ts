@@ -371,6 +371,18 @@ test('film() in a program: a guide, what is wrong, stills, and the house stays a
   expect(shown.at(-1)![1]).toBe(7)
   await expect(run(`film([{at: 'attic'}])`)).rejects.toThrow('attic')
 
+  const names: (string | undefined)[] = []
+  const [named] = createTools(
+    store,
+    { current: () => ({}), selected: () => null, show: () => {}, capture: () => Promise.resolve('') },
+    {
+      onFilms: (tries) => names.push(...tries.map(({ name }) => name)),
+    },
+  )
+  const code = `film(['hall'], {name: ' In '}); film({shots: ['hall'], name: 'Out'}); film(['hall'])`
+  await named!.handler({ label: 'x', code })
+  expect(names).toEqual(['In', 'Out', undefined])
+
   // With a thing on its way: one picture of it, not two.
   steps.length = 0
   const [way] = await run(`

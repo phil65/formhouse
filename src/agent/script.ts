@@ -682,14 +682,16 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
                 return { good: false, text, id: one.id, name: one.name, ...own }
               }
               const told = filmReport(draft, { film, remarks }, own.things)
-              show({ film, remarks, written: structuredClone(own), kept: { id: one.id, name: one.name } }, told.text)
+              const { id, name } = one
+              show({ film, remarks, written: structuredClone(own), name, kept: { id, name } }, told.text)
               return { ...told, id: one.id, name: one.name, ...own }
             }
             const film = readFilm(draft, shots, options, { motion: tries.at(-1)?.motion, before: start })
             const tried: FilmTry = tryFilm(draft, film)
             // As readFilm takes them: everything in one object, or the options beside the shots.
             const said = isBag(shots) && shots.shots !== undefined ? shots : isBag(options) ? options : {}
-            const { things, keep } = said
+            const { things, keep, name = keep } = said
+            if (typeof name === 'string' && name.trim()) tried.name = name.trim()
             const told = filmReport(draft, tried, things === undefined ? [] : [things].flat())
             const own = writtenOf(draft, shots, options, film)
             if (own) tried.written = own
