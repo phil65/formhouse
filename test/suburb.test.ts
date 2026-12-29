@@ -76,6 +76,44 @@ describe('a home of the style suburb', () => {
   )
 
   test(
+    'has no bedroom more than that, wherever the kitchen is',
+    async () => {
+      for (const kind of ['bungalow', 'detached'])
+        for (const bedrooms of [1, 2, 4]) {
+          const house = await home({ options: { kind }, wishes: { bedrooms, kitchen: 'back' } })
+          const beds = house.floors
+            .flatMap(({ rooms }) => rooms)
+            .filter(({ id }) => /^(bedroom|children|guestroom)/.test(id))
+          expect([kind, bedrooms, beds.length]).toEqual([kind, bedrooms, bedrooms])
+        }
+    },
+    SLOW,
+  )
+
+  test(
+    'has no window that looks into its garage',
+    async () => {
+      for (const seed of [1, 2, 3, 4]) {
+        const { floors } = await home({
+          seed,
+          options: { kind: 'detached', garage: 'garage' },
+          wishes: { bedrooms: 3 },
+        })
+        const [{ walls }] = floors as [House['floors'][number]]
+        const garage = walls.filter(({ id }) => id.startsWith('garage-')).flatMap(({ from, to }) => [from, to])
+        const [end, x] = [Math.max(...garage.map((p) => p[1])), garage[0]![0]]
+        const beside = walls
+          .filter(({ id }) => id.endsWith('-left') || id.endsWith('-right'))
+          .filter(({ id }) => !id.startsWith('garage-'))
+          .toSorted((a, b) => Math.abs(a.from[0] - x) - Math.abs(b.from[0] - x))[0]!
+        const low = beside.openings.map(({ at, width }) => beside.from[1] + at - width / 2)
+        expect([seed, low.filter((y) => y < end)]).toEqual([seed, []])
+      }
+    },
+    SLOW,
+  )
+
+  test(
     'is about as large as it is to be',
     async () => {
       for (const [kind, area] of [
@@ -142,6 +180,12 @@ describe('what can not be', () => {
       'make 2 bedrooms, and bedrooms is 1',
     ],
     [{ options: { kind: 'bungalow' }, plot: { wide: 10 } }, ['plot', 'wide'], 'm wide, this one has 10'],
+    [
+      { options: { storeys: 1, garage: 'none' }, wishes: { bedrooms: 1 }, plot: { wide: 10.5 } },
+      ['plot', 'wide'],
+      'a bungalow with these rooms needs a plot',
+    ],
+    [{ options: { kind: 'detached' }, plot: { deep: 11.2 } }, ['plot', 'deep'], 'some 11.5 m deep, this one has 11.2'],
   ])(
     'is told at its field: %j',
     async (lines, path, text) => {
@@ -175,6 +219,9 @@ describe('what can not be', () => {
       expect(all.problems).toHaveLength(1)
       expect(all.problems[0]!.path).toEqual(['options', 'garage'])
       expect(all.problems[0]!.message).toContain('and 2 more')
+      const small = await growScenery({ ...place, options: { kind: 'detached', storeys: 3, area: 70 } })
+      expect(small.problems).toHaveLength(1)
+      expect(small.problems[0]!.message).toContain('area is 70:')
     },
     SLOW,
   )
