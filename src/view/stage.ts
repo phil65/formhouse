@@ -380,7 +380,7 @@ export class Stage {
   #back(): void {
     const { view, room, lit = false, without, paint, underlays = view !== 'outside' } = this.#look
     // Through the ceiling one would see the floors above, too.
-    this.#apply(this.seeThrough && room !== undefined ? room : view, room, without, paint)
+    this.#apply(this.seeThrough && room !== undefined ? room : view, room, without, paint, this.#look.lamps, lit)
     this.#underlays.visible = underlays
     this.lamp.visible = lit
     this.#dim(room !== undefined)
@@ -394,7 +394,7 @@ export class Stage {
 
   /** For a picture from inside of a whole house: the light a person who walks there has. */
   #enter({ floor, light: [x, y, z] }: { floor: string; light: P3 }): void {
-    this.#apply('outside', floor)
+    this.#apply('outside', floor, ALL_LINES, null, MAX_LIGHTS - 1, true)
     this.#dim(true)
     this.lamp.position.set(x, z, -y)
     this.lamp.intensity = 4
@@ -409,7 +409,14 @@ export class Stage {
   }
 
   /** Puts the structure for a view into the scene and hides what it doesn't show. `room`: the floor one is inside. */
-  #apply(view: View, room?: string, without = ALL_LINES, paint: Paint | null = null): void {
+  #apply(
+    view: View,
+    room?: string,
+    without = ALL_LINES,
+    paint: Paint | null = null,
+    most = this.#look.lamps ?? MAX_LIGHTS,
+    lit = this.#look.lit ?? false,
+  ): void {
     const through = this.seeThrough
     const key = through ? `${THROUGH}${view}` : view
     let structure = this.#structures.get(key)
@@ -424,7 +431,6 @@ export class Stage {
     this.layer.visible = through
     this.scene.background = through ? SHEET : this.#sky
     if (through) this.layer.show(this.#house, view, this.#picked, without, paint)
-    const most = this.#look.lamps ?? MAX_LIGHTS
     let lights = 0
     const gone = this.#moves && awayIn(this.#house, this.#moves.motion)
     const garden = !buried(this.#house, view)
@@ -454,7 +460,7 @@ export class Stage {
     this.#carry()
     this.#trail.on(room ?? view)
     // The card has to learn every other number of lights anew, which takes seconds on a slow one.
-    for (const [i, spare] of this.#spares.entries()) spare.visible = lights > 0 && i < most - lights
+    for (const [i, spare] of this.#spares.entries()) spare.visible = (lights > 0 || lit) && i < most - lights
     this.#shadowsDue = true
   }
 
@@ -677,7 +683,10 @@ export class Stage {
       this.#moves = moves
       scene.background = background
       this.marks.visible = visible
-      renderer.setPixelRatio(ratio)
+      if (renderer.getPixelRatio() !== ratio) {
+        renderer.setSize(1, 1, false)
+        renderer.setPixelRatio(ratio)
+      }
       renderer.setSize(size.x, size.y, false)
       this.hazy = this.#hazy
       this.layer.size = signs

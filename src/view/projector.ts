@@ -165,7 +165,10 @@ export class Projector {
         label(context, `${name}  ${time.toFixed(1)} s`, x, y)
       }
     } finally {
-      renderer.setPixelRatio(ratio)
+      if (renderer.getPixelRatio() !== ratio) {
+        renderer.setSize(1, 1, false)
+        renderer.setPixelRatio(ratio)
+      }
       this.host.restore()
     }
     return { picture: sheet.toDataURL('image/jpeg', 0.85), dark }
