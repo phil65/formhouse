@@ -19,6 +19,7 @@ for (const [kind, id] of [
   ['hill-town', 'hilltop'],
   ['canals', 'quay'],
   ['garden-suburb', 'green'],
+  ['medina', 'court'],
 ] as const)
   test(`${kind}: a landmark stands on its site and moves nothing`, async () => {
     const file: Scenery = { ...place, landmark: 'lighthouse', layout: { kind, houses: 8 } }

@@ -4,6 +4,7 @@ export const meta = {
   about: 'A hydraulic chair with a headrest, padded arms and a ribbed footplate',
   roles: ['chair'],
   tags: ['midcentury', 'metal'],
+  mass: 60,
 } as const
 
 export const options = {

@@ -41,6 +41,7 @@ export const meta = {
   about: 'A traffic light at a corner, with an arm over the road to the left; its lamps look to the front',
   roles: ['trafficlight'],
   tags: ['city', 'contemporary', 'metal'],
+  mass: 400,
 } as const
 
 export const options = {

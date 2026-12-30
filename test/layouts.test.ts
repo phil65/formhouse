@@ -219,7 +219,9 @@ for (const kind of Object.keys(LAYOUTS))
         const { plots, ways, layout } = grown!
         const measures = measureLayout(grown!)
         expect(measures.apart).toBe(0)
-        expect(measures.loops).toBeGreaterThan(4)
+        // On one bank of a river a medina is small, and it has blind alleys where the others go around.
+        if (kind === 'medina') expect(measures.deadEnds).toBeGreaterThan(4)
+        else expect(measures.loops).toBeGreaterThan(4)
         expect(blocksIn(ways).length).toBe(measures.loops)
         if (kind === 'old-town') expect(layout!.sites!.some((site) => site.is === 'church')).toBe(true)
         if (kind === 'garden-suburb') {
@@ -294,6 +296,29 @@ for (const kind of Object.keys(LAYOUTS))
     const kept = freezeLayout(first.grown!)
     expect(await growScenery({ ...given, layout: kept }, only)).toEqual(first)
   })
+
+for (const [what, given] of [
+  ['large houses', { style: 'castle', seed: 1, water: 'none', ground: { size: 200 } }],
+  [
+    'a river, a sea and steep hills',
+    { style: 'island', seed: 3, water: { river: true, sea: true }, ground: { hills: 20 } },
+  ],
+] as const)
+  test('a medina with ' + what + ' can be kept', async () => {
+    const first = await growScenery({ ...given, layout: { kind: 'medina', houses: 200 } }, only)
+    expect(first.grown!.plots.length).toBeGreaterThan(20)
+    expect(await growScenery({ ...given, layout: freezeLayout(first.grown!) }, only)).toEqual(first)
+  })
+
+test('some lanes of a medina go through to another one', async () => {
+  let loops = 0
+  for (const seed of [1, 2, 3, 4]) {
+    const { grown } = await growScenery({ style: 'island', seed, water: 'none', layout: 'medina' }, only)
+    loops += measureLayout(grown!).loops
+  }
+  // Without links it is a tree.
+  expect(loops).toBeGreaterThan(4)
+})
 
 test('church, market and lighting survive keeping a whole town', async () => {
   const given = { style, layout: { kind: 'old-town', houses: 30 }, seed: 2 }

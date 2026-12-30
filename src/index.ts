@@ -129,6 +129,8 @@ export {
   quantities,
   type RoomQuantities,
 } from './house/quantities.js'
+export { type Mass, massOf } from './house/mass.js'
+export { DENSITY } from './house/material.js'
 export { dropAt, inFrontOf, standFor, standIn, standNear, startAt, step, type Walker } from './house/walk.js'
 export { findWay, type NoWay, type Way, type WayEnd } from './house/route.js'
 export { jointsOf } from './house/joints.js'

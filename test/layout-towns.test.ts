@@ -13,6 +13,7 @@ for (const [kind, is] of [
   ['hill-town', 'hilltop'],
   ['canals', 'quay'],
   ['garden-suburb', 'green'],
+  ['medina', 'court'],
 ] as const)
   test(
     kind + ' keeps a planted site facing a way, even with a way of the same name',

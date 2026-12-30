@@ -47,6 +47,7 @@ export const meta = {
   about: 'A folding chair for a camp: cloth between crossed rods',
   roles: ['chair'],
   tags: ['camp', 'garden', 'cloth'],
+  mass: 3.5,
 } as const
 
 export const options = {

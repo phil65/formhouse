@@ -38,6 +38,15 @@ export function changed<T extends object>(item: T, fields: Change): T {
   return next as T
 }
 
+/** Another file makes it, or it is of another type. */
+const isOther = ({ from, type }: Change, was: Change): boolean =>
+  from !== undefined ? from !== was.from : type !== undefined && type !== was.type
+/** What of a change still counts below another one: options, product and mass were those of what it was. */
+export function keptBelow(was: Change, over: Change): Change {
+  const { options: _, changes: __, product: ___, mass: ____, ...rest } = was
+  return isOther(over, was) ? rest : was
+}
+
 /** Changes over changes: of the same thing field by field, and of one with another file only the new ones. */
 function laidOver(own: Changes, over: Changes): Changes {
   const next = { ...own }
@@ -47,9 +56,7 @@ function laidOver(own: Changes, over: Changes): Changes {
       next[id] = change
       continue
     }
-    const { options: _, changes: __, ...rest } = was
-    const isOther = change.from !== undefined && change.from !== was.from
-    const kept: Change = isOther ? rest : was
+    const kept = keptBelow(was, change)
     next[id] = {
       ...kept,
       ...change,
@@ -81,11 +88,16 @@ export function changedParts(
 const WHATEVER_IT_IS = ['id', 'name', 'note', 'floor', 'position', 'rotation', 'outlet', 'circuit', 'look'] as const
 const pick = <T extends object>(item: T, keys: readonly (keyof T)[]): Partial<T> =>
   Object.fromEntries(keys.flatMap((key) => (item[key] === undefined ? [] : [[key, item[key]]]))) as Partial<T>
-/** What it looked like was that of another piece. */
-export const asOther = (item: HouseObject): HouseObject => ({
-  ...(pick(item, WHATEVER_IT_IS) as HouseObject),
-  type: 'custom',
-})
+/**
+ * What stays of a thing under a change that makes something else of it: its looks, size, product and mass were those of another
+ * piece, or of another type, as `applyOps` has it.
+ */
+export function basisOf(item: HouseObject, { from, type }: { from?: unknown; type?: unknown }): HouseObject {
+  if (from && from !== item.from) return { ...(pick(item, WHATEVER_IT_IS) as HouseObject), type: 'custom' }
+  if (!type || type === item.type) return item
+  const { look: _, ...own } = pick(item, [...WHATEVER_IT_IS, 'stands', 'on']) as HouseObject
+  return { ...own, type: item.type }
+}
 
 const listOf = (house: House, found: Found): { id: string }[] | undefined => {
   switch (found.kind) {
@@ -145,8 +157,7 @@ export function changedHouse(
     } else {
       const { changes: within, ...fields } = change
       const own = found.item as HouseObject
-      const isOther = found.kind === 'object' && fields.from && fields.from !== own.from
-      const item = changed(isOther ? asOther(own) : own, fields)
+      const item = changed(found.kind === 'object' ? basisOf(own, fields) : own, fields)
       if (within && !(found.kind === 'object' && (item.parts || item.from !== undefined))) {
         say('has nothing in it that could have changes of its own: name that here by its id')
         continue

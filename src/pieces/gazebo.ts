@@ -59,6 +59,7 @@ export const meta = {
   about: 'A folding gazebo: a pointed roof of cloth on four thin legs',
   roles: ['gazebo'],
   tags: ['camp', 'garden', 'cloth', 'festive'],
+  mass: 25,
 } as const
 
 export const options = {

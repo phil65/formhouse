@@ -47,7 +47,7 @@ export default function dressform(_: Where, _dice: Dice, set: OptionsOf<typeof o
       disc('socket',0.115,0.16,0,0,0.056,wood),
       disc('stem',0.042,0.6,0,0,0.216,'metal:#ab864d'),
       part('form', {
-        shape: 'body', surface: 'fabric:' + set.fabric,
+        shape: 'body', surface: 'fabric:' + set.fabric, material: 'foam',
         sections: [[0.81,0.36,0.25],[0.98,0.4,0.29],[1.14,0.265,0.2],[1.33,0.365,0.29],
           [1.435,0.415,0.2],[1.49,0.36,0.173],[1.54,0.135,0.135],[1.61,0.125,0.125]],
       }),

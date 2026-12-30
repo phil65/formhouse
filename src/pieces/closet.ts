@@ -104,7 +104,7 @@ export default function closet(_: Where, _dice: Dice, set: OptionsOf<typeof opti
       return [
         part(name, {
           shape: 'box', size: [slide ? 0.806 : 0.397, 0.018, 2.177 - low],
-          at: [x + s * (slide ? -0.006 : 0.2), track, low + 0.0015], surface: soft, bevel: 0.002, joint,
+          at: [x + s * (slide ? -0.006 : 0.2), track, low + 0.0015], surface: soft, material: 'wood', bevel: 0.002, joint,
         }),
         part('grip ' + name, {
           shape: 'box', size: [0.018, 0.021, 0.36], at: [x + s * (slide ? 0.34 : -0.045), track - 0.019, 0.94], surface: metal, joint,

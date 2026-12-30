@@ -107,6 +107,7 @@ const ALIASES: Record<string, string> = {
   colour: 'surface',
   material: 'surface',
   label: 'name',
+  weight: 'mass',
   values: 'options',
 }
 

@@ -70,6 +70,8 @@ All but `piece` need a `surface`, too. The fields in the last column are only fo
 - **`mirror`**: `'x' | 'y' | 'xy'`. Makes copies on the other side: left/right (x), front/back (y), or all four corners.
 - **`repeat`**: `Repeat | Repeat[]`. Makes copies in a row, around an axis or along a line; of a list each repeats all the ones before it.
 - **`surface`**: `Surface`. Everything but a piece needs one.
+- **`material`**: `Material`. What it is made of below its surface, for its mass: a word such as "oak", "steel" or "foam". Only where the surface doesn't say it: "wood", "glass" and "stone" do, a color, "plaster" and cloth over something don't.
+- **`mass`**: `number`. What it weighs with all its copies, in kilograms, where volume and material can't tell: a motor, a solid weight. A piece that was put on another one by its file has its stated mass in its parts.
 - **`glow`**: `boolean`. Shines (lamps, candles).
 - **`rest`**: `boolean`. Things can stand on it, or somebody can sit there: a board, a seat, a table top.
 - **`joint`**: `Joint`. It is part of a door, a drawer or a lid. Not with `mirror`: write both doors.
@@ -178,6 +180,7 @@ One part with the right shape is better than twenty with worked out places. All 
 - Half a sphere, `hollow`: a dome over `at`. A shell one sits in (a beach chair, an egg chair) is open to the front: rotate [-90, 0, 0] turns the opening straight to the front, its middle at the height of `at`; [-60, 0, 0] leaves a roof over the head.
 - `repeat` around an axis with `step`: a winding stair, {count: 14, around: "z", angle: 300, step: [0, 0, 0.19]}. With `upright`, the point each hangs from: the gondolas of a Ferris wheel don't turn over. A list goes from the inside out: [{count: 4, step: [0.3, 0, 0]}, {count: 6, around: "z"}] is six groups of four. `every` along a path sets lamps, posts, balusters as far apart as you say; they turn with the way.
 - ring with `from` and `to`: arches, handles, a crescent; with `thick` = a band.
+- `material`: what a part is of below a color, paint or cloth, "oak", "steel", "foam". Nobody sees it: only for what the piece weighs. `mass`: kilograms of a part with its copies, where that can't tell (a motor).
 - In a program, what has a formula: a star or a gear is an `outline` with points on two radii, a spring a tube along a helix, a wave an outline of a sine. Then `turn(names, {about, toward})` leans a whole group, built upright, with everything on it: a telescope, a crane's arm, an open umbrella.
 
 ### Cut out, set back, open

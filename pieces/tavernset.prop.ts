@@ -29,7 +29,7 @@ export default function tavernset(_: Where, dice: Dice, set: OptionsOf<typeof op
       part('front post', { shape: 'box', at: [chair - 0.183, 0.188, 0], size: [0.039, 0.039, 0.415], ...four }),
       part('rungs', { shape: 'box', at: [back, 0, 0.57], size: [0.023, 0.36, 0.065], ...both, repeat: { count: 3, step: [0, 0, 0.113] } }),
       part('stretcher', { shape: 'box', at: [chair, 0.188, 0.17], size: [0.37, 0.024, 0.027], ...four }),
-      part('seat', { shape: 'box', at: [chair, 0, 0.406], size: [0.413, 0.41, 0.041], surface: set.rush, mirror: 'x', rest: true }),
+      part('seat', { shape: 'box', at: [chair, 0, 0.406], size: [0.413, 0.41, 0.041], surface: set.rush, material: 'wicker', mirror: 'x', rest: true }),
       // Each turn leaves a ridge on the four diagonals.
       [-1, 1].map(side => part('braid ' + side, { shape: 'box', at: [chair, 0, 0.446], size: [0.52, 0.014, 0.005],
         rotate: side * 45, mirror: 'x', surface: 'wood:' + set.wood })),

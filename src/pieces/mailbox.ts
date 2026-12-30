@@ -39,6 +39,7 @@ export const meta = {
   about: 'A mailbox for a pavement: a box with a round top on four short legs, one posts at its front',
   roles: ['mailbox'],
   tags: ['city', 'american', 'metal'],
+  mass: 45,
 } as const
 
 export const options = {

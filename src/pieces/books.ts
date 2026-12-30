@@ -41,9 +41,9 @@ export default function books(_: Where, dice: Dice, { count, accent }: OptionsOf
       const cover = i === count - 1 ? accent : dice.pick(\`cover \${i}\`, COVERS)
       z += high
       return [
-        part(\`pages \${i + 1}\`, { shape: 'box', size: [wide - 0.01, 0.235, high - 0.002], at: [0, 0, z - high + 0.001], rotate: turn, surface: '#efe8d6' }),
-        part(\`below \${i + 1}\`, { shape: 'box', size: [wide, 0.245, 0.003], at: [0, 0, z - high], rotate: turn, surface: cover }),
-        part(\`cover \${i + 1}\`, { shape: 'box', size: [wide, 0.245, 0.003], at: [0, 0, z - 0.003], rotate: turn, surface: cover }),
+        part(\`pages \${i + 1}\`, { shape: 'box', size: [wide - 0.01, 0.235, high - 0.002], at: [0, 0, z - high + 0.001], rotate: turn, surface: '#efe8d6', material: 'paper' }),
+        part(\`below \${i + 1}\`, { shape: 'box', size: [wide, 0.245, 0.003], at: [0, 0, z - high], rotate: turn, surface: cover, material: 'paper' }),
+        part(\`cover \${i + 1}\`, { shape: 'box', size: [wide, 0.245, 0.003], at: [0, 0, z - 0.003], rotate: turn, surface: cover, material: 'paper' }),
       ]
     }),
   }

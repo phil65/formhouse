@@ -20,6 +20,7 @@ import {
 } from './place.js'
 import { bounds, floorElevation, groundFloor, pointInPolygon, roomAt } from './plan.js'
 import { picturesOf } from './pattern.js'
+import { saidByFile } from './props.js'
 import type { Floor, House, HouseObject, P2, PhotoMaterial, Room, Side, View } from './schema.js'
 import { validateObject } from './validate.js'
 
@@ -43,6 +44,7 @@ export type Piece = Pick<
   | 'turn'
   | 'power'
   | 'product'
+  | 'mass'
   | 'note'
 > & {
   /** The drawn patterns and the photos it uses, which belong to a house: so they go along with it. */
@@ -81,6 +83,7 @@ const LOOKS = [
   'turn',
   'power',
   'product',
+  'mass',
 ] as const
 
 /** The looks of an object, without where it stands and without its note, which is about that one. A prop goes on naming its file; `freezeHouse` makes a copy of it. */
@@ -89,6 +92,8 @@ export function pieceOf(object: HouseObject, house?: House): Piece {
     Object.fromEntries(LOOKS.flatMap((key) => (object[key] === undefined ? [] : [[key, object[key]]]))),
   ) as unknown as Piece
   if (piece.from !== undefined) delete piece.parts
+  // What its file says it says again, wherever the copy goes.
+  for (const key of saidByFile(object)) delete piece[key as keyof Piece]
   // The height of the table it stands on doesn't belong to it.
   if (house && restsOn(house, object)) delete piece.lift
   const patterns = house && picturesOf(house, object)

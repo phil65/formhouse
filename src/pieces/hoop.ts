@@ -48,7 +48,7 @@ export default function hoop(_: Where, _dice: Dice, { metal, accent, height: h }
         [0, -0.18, h + 0.14]], thick: 0.14, bend: 0.16, surface: steel }),
       part('bracket', { shape: 'tube', path: [[0, 0.62, h - 0.31], [0.46, -0.17, h + 0.32]],
         thick: [0.062, 0.062], mirror: 'x', surface: steel }),
-      part('board', { shape: 'box', size: [1.8, 0.07, 1.05], at: [0, -0.2, h - 0.15], surface: '#eeeade' }),
+      part('board', { shape: 'box', size: [1.8, 0.07, 1.05], at: [0, -0.2, h - 0.15], surface: '#eeeade', material: 'plywood' }),
       part('border', { shape: 'outline', thick: 0.009, at: [0, -0.237, h], surface: steel,
         outline: [[-0.88, -0.13], [0.88, -0.13], [0.88, 0.88], [-0.88, 0.88]],
         holes: [[[-0.84, -0.09], [0.84, -0.09], [0.84, 0.84], [-0.84, 0.84]]] }),

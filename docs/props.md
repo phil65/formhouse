@@ -178,7 +178,7 @@ For an editor of such files there is `checkProp(text, { options, seed, high, loo
 - **A copy keeps its sliders.** Its `recipe` has the text of the file as its first step, `controls`, `values`, and in `recipe.file` the seed, the height of the
   room, its look, its changes and the files of what it puts on itself. Whoever moves sliders with `adjusted` needs to know nothing about it, and in the workshop one can go on
   building on it.
-- `propText(object)` goes the other way round. A copy gives back its text, `options`, `seed`, `look`, `changes` and `files`. Of a piece from the workshop the sliders become
+- `propText(object)` goes the other way round. A copy gives back its text, `options`, `seed`, `look`, `changes` and `files`, and its `product` and `mass` where they are not those of the file; else both are in the `meta` of the text. Of a piece from the workshop the sliders become
   `options`, and its programs run in the file with small functions in the place of those they had. It runs the text and compares. Where that can't be done
   (`mine()`, `box()`, or programs that make something else by now), the file has the parts as they are, and `fixed` says why.
 - A thing that is only in one house stays there. No house has to be cut into files.

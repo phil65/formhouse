@@ -28,6 +28,7 @@ export const meta = {
   about: 'A travelling case with two straps on a folding luggage rack',
   roles: ['luggage'],
   tags: ['wood', 'elegant'],
+  mass: 15,
 } as const
 
 export const options = {

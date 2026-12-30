@@ -30,10 +30,10 @@ export default function schooldesk(_: Where, dice: Dice, set: OptionsOf<typeof o
       part('feet', { shape: 'box', size: [0.028, 0.36, 0.025], at: [0.16, -0.25, 0], mirror: 'x', surface }),
       part('legs', { shape: 'box', size: [0.028, 0.028, seat - 0.04], at: [0.16, -0.14, 0.02], mirror: 'x', surface }),
       part('uprights', { shape: 'box', size: [0.028, 0.028, seat + 0.3], at: [0.16, -0.416, 0.02], mirror: 'x', surface }),
-      part('seat', { shape: 'box', size: [0.4, 0.36, 0.03], at: [0, -0.23, seat - 0.03], surface: set.accent, rest: true }),
-      part('back', { shape: 'box', size: [0.4, 0.025, 0.17], at: [0, -0.4, seat + 0.18], surface: set.accent }),
+      part('seat', { shape: 'box', size: [0.4, 0.36, 0.03], at: [0, -0.23, seat - 0.03], surface: set.accent, material: 'plywood', rest: true }),
+      part('back', { shape: 'box', size: [0.4, 0.025, 0.17], at: [0, -0.4, seat + 0.18], surface: set.accent, material: 'plywood' }),
       set.book && [
-        part('paper', { shape: 'box', size: [0.3, 0.2, 0.012], at: [x, 0.11, top], surface: '#fffbed' }),
+        part('paper', { shape: 'box', size: [0.3, 0.2, 0.012], at: [x, 0.11, top], surface: '#fffbed', material: 'paper' }),
         part('crease', { shape: 'box', size: [0.006, 0.2, 0.002], at: [x, 0.11, top + 0.012], surface: '#c4bca7' }),
         part('pencil', { shape: 'box', size: [0.012, 0.16, 0.01], at: [0.24, 0.13, top], rotate: -13, surface: '#ce6225' }),
       ],

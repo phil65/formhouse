@@ -67,11 +67,11 @@ export default function rowboat(_: Where, dice: Dice, set: OptionsOf<typeof opti
   const rows = [[0.36, 0.23], [0.7, 0.34], [0.89, 0.52], [0.97, 0.72], [1, 0.92]] as const
   const plank = (k: number) =>
     part(\`plank \${k + 1}\`, {
-      shape: 'tube', path: along().map((t) => at(t, rows[k]![0], rows[k]![1])), thick: [0.055, 0.21], surface: k === 3 ? set.accent : set.hull, mirror: 'x',
+      shape: 'tube', path: along().map((t) => at(t, rows[k]![0], rows[k]![1])), thick: [0.055, 0.21], surface: k === 3 ? set.accent : set.hull, material: 'pine', mirror: 'x',
     })
   const bottom = (name: string, share: number, z: number, surface: string) => {
     const right = along(0.03).map((t) => at(t, share, 0).slice(0, 2) as [number, number])
-    return part(name, { shape: 'outline', flat: true, thick: 0.05, at: [0, 0, z], outline: [...right, ...right.toReversed().map(([x, y]) => [-x, y] as [number, number])], surface })
+    return part(name, { shape: 'outline', flat: true, thick: 0.05, at: [0, 0, z], outline: [...right, ...right.toReversed().map(([x, y]) => [-x, y] as [number, number])], surface, material: 'pine' })
   }
   const seat = (name: string, t: number, deep: number) =>
     part(name, { shape: 'box', size: [2 * beam * wideAt(t) - 0.06, deep, 0.035], at: [0, -half + long * t, 0.33], surface: wood, rest: true })
@@ -90,8 +90,8 @@ export default function rowboat(_: Where, dice: Dice, set: OptionsOf<typeof opti
       bottom('lower bottom', 0.36, 0.02, set.hull),
       part('keel', { shape: 'tube', path: [[0, half - 0.05, 0.065], [0, -half * 0.6, 0.065], [0, -half * 0.9, 0.16], [0, -half - 0.01, high + 0.23]], thick: [0.06, 0.07], surface: wood }),
       rows.map((_, k) => plank(k)),
-      part('rim', { shape: 'tube', path: along().map((t) => at(t, 1.02, 1.03)), thick: [0.09, 0.05], surface: set.accent, mirror: 'x' }),
-      part('stern', { shape: 'outline', thick: 0.05, at: [0, half - 0.03, 0], surface: set.hull,
+      part('rim', { shape: 'tube', path: along().map((t) => at(t, 1.02, 1.03)), thick: [0.09, 0.05], surface: set.accent, material: 'pine', mirror: 'x' }),
+      part('stern', { shape: 'outline', thick: 0.05, at: [0, half - 0.03, 0], surface: set.hull, material: 'pine',
         outline: [[-beam * wideAt(1) * 0.34, 0.06], [beam * wideAt(1) * 0.34, 0.06], [beam * wideAt(1), high * 0.55], [beam * wideAt(1), high + 0.02], [-beam * wideAt(1), high + 0.02], [-beam * wideAt(1), high * 0.55]] }),
       seat('seat 1', 0.3, 0.24),
       seat('seat 2', 0.58, 0.26),

@@ -2,6 +2,7 @@
 import { CATALOG } from './catalog.js'
 import { MOST_COPIES } from './expand.js'
 import { changesFault, lookFault, MOST_LAID } from './look.js'
+import { HEAVIEST, MASS_SCHEMA, massFault, MATERIAL_SCHEMA, materialFault } from './material.js'
 import { PRODUCT_SCHEMA, productFault } from './product.js'
 import { SOLID } from './solids.js'
 import { FUSES, LINE_STATES, LINE_TYPES, LONGEST_REMARK, type Rect, WIRES } from './schema.js'
@@ -315,6 +316,8 @@ const PART = {
   mirror: optional(oneOf('x', 'y', 'xy')),
   repeat: optional(repeat),
   surface: optional(surface),
+  material: optional(test(MATERIAL_SCHEMA, materialFault)),
+  mass: optional(number(0, HEAVIEST, ' (kilograms)')),
   glow: optional(boolean),
   rest: optional(boolean),
   joint: optional(joint),
@@ -452,6 +455,7 @@ export const SHAPES = {
     name: optional(text),
     note: remark,
     product: optional(product),
+    mass: optional(test(MASS_SCHEMA, massFault)),
     floor: optional(text),
     position: point,
     rotation: number(-3600, 3600, ' (degrees)'),

@@ -4,6 +4,7 @@ export const meta = {
   about: 'A small lamp for a table or a chest',
   roles: ['tablelamp'],
   tags: [],
+  mass: 2,
 } as const
 
 export const options = {

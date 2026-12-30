@@ -102,13 +102,7 @@ function newGeometry(part: Part, rough: number): THREE.BufferGeometry {
 }
 
 /** Joins rings of points to a skin; `closed`: the last one to the first; `section`: their shape, if it has niches. */
-function skin(
-  rings: THREE.Vector3[][],
-  closed: boolean,
-  caps: boolean,
-  inwards = false,
-  section?: P2[],
-): THREE.BufferGeometry {
+function skin(rings: THREE.Vector3[][], closed: boolean, caps: boolean, section?: P2[]): THREE.BufferGeometry {
   const around = rings[0]!.length
   const positions = rings.flatMap((ring) => ring.flatMap((p) => [p.x, p.y, p.z]))
   const index: number[] = []
@@ -121,10 +115,10 @@ function skin(
     }
   }
   if (caps && !closed) {
-    // Points of their own, so that the edge stays an edge.
+    // Points of their own, so that the edge stays an edge. The last one looks up, also as the floor inside a hollow body.
     for (const [ring, turn] of [
       [rings[0]!, 1],
-      [rings.at(-1)!, inwards ? 1 : 0],
+      [rings.at(-1)!, 0],
     ] as const) {
       const first = positions.length / 3
       if (section) {
@@ -248,7 +242,7 @@ function tube(part: Part, rough: number): THREE.BufferGeometry {
       else rings.unshift(small)
     }
   }
-  const geometry = skin(thinned(rings, rough, { isRound: !flat, closed }), closed, true, false, profile && section)
+  const geometry = skin(thinned(rings, rough, { isRound: !flat, closed }), closed, true, profile && section)
   if (!flat) return geometry
   // A strip has edges.
   const sharpened = geometry.toNonIndexed()
@@ -412,7 +406,7 @@ function body(part: Part, rough: number): THREE.BufferGeometry {
   const rim = hollow ? rings.findLastIndex(([p]) => p!.y > high - 1e-9) : rings.length
   // Walls thinner than that would go through each other.
   const few = hollow && hollow < rough ? rings : thinned(rings, rough, { isRound: true, rim })
-  return skin(few, false, true, Boolean(hollow))
+  return skin(few, false, true)
 }
 
 /** The other way round: what was in front of the mirror is behind it. */

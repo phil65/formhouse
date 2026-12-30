@@ -47,10 +47,10 @@ export default function goal(_: Where, _dice: Dice, { width, metal, accent }: Op
   return {
     name: 'Goal',
     parts: [
-      part('post', { shape: 'box', at: [x, -0.5, 0], size: [0.08, 0.08, h], mirror: 'x', surface: '#ffffff' }),
+      part('post', { shape: 'box', at: [x, -0.5, 0], size: [0.08, 0.08, h], mirror: 'x', surface: '#ffffff', material: 'steel' }),
       part('band', { shape: 'box', at: [x, -0.5, h * 0.125], size: [0.084, 0.084, h * 0.125],
-        repeat: { count: 4, step: [0, 0, h * 0.25] }, mirror: 'x', surface: accent }),
-      part('bar', { shape: 'box', at: [0, -0.5, h], size: [width + 0.16, 0.08, 0.08], surface: '#ffffff', rest: true }),
+        repeat: { count: 4, step: [0, 0, h * 0.25] }, mirror: 'x', surface: accent, material: 'steel' }),
+      part('bar', { shape: 'box', at: [0, -0.5, h], size: [width + 0.16, 0.08, 0.08], surface: '#ffffff', material: 'steel', rest: true }),
       part('base', { shape: 'tube', path: [[-x, -0.5, 0.026], [-x, 0.5, 0.026], [x, 0.5, 0.026],
         [x, -0.5, 0.026]], thick: [0.052, 0.052], bend: 0.04, surface: steel }),
       part('stay', { shape: 'tube', path: [[x, -0.5, h], [x, -0.12, h], [x, 0.5, 0.026]],

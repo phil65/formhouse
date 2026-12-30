@@ -27,7 +27,7 @@ export default function cot(_: Where, _dice: Dice, set: OptionsOf<typeof options
       part('post', { shape: 'box', size: [0.044, 0.044, 0.92], at: [w / 2 + 0.022, d / 2 + 0.012, 0], mirror: 'xy', bevel: 0.004, surface: wood }),
       part('end', {
         shape: 'outline', thick: 0.022, at: [w / 2 + 0.014, 0, 0.13], rotate: 90, mirror: 'x',
-        outline: [[-d / 2, 0], [d / 2, 0], [d / 2, 0.76], [d * 0.32, 0.8], [-d * 0.32, 0.8], [-d / 2, 0.76]], surface: set.accent,
+        outline: [[-d / 2, 0], [d / 2, 0], [d / 2, 0.76], [d * 0.32, 0.8], [-d * 0.32, 0.8], [-d / 2, 0.76]], surface: set.accent, material: 'wood',
       }),
       [0.13, 0.86].map((level, i) => part('rail ' + i, {
         shape: 'box', size: [w, 0.034, 0.06], at: [0, d / 2 + 0.017, level], mirror: 'y', round: 0.006, surface: wood,
@@ -37,7 +37,7 @@ export default function cot(_: Where, _dice: Dice, set: OptionsOf<typeof options
         repeat: { count, step: [w / (count + 1), 0, 0] }, mirror: 'y', surface: wood,
       }),
       part('base', { shape: 'box', size: [w + 0.008, d, 0.025], at: [0, 0, z - 0.025], surface: wood }),
-      part('mattress', { shape: 'box', size: [w, d, 0.09], at: [0, 0, z], round: 0.023, surface: `fabric:${set.soft}`, rest: true }),
+      part('mattress', { shape: 'box', size: [w, d, 0.09], at: [0, 0, z], round: 0.023, surface: `fabric:${set.soft}`, material: 'foam', rest: true }),
     ],
   }
 }

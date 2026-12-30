@@ -10,7 +10,7 @@ import { along, lengthOf, wayId } from '../ways.js'
 import { banksOf } from '../water/canals.js'
 import { joinedWays } from './network.js'
 import { LAYOUTS } from './fields.js'
-import { inWalkingOrder, plotsBeside } from './plots.js'
+import { inWalkingOrder, plotsBeside, settled } from './plots.js'
 import type { Drawn, LayoutSaid, Streets } from './types.js'
 
 export { LAYOUTS }
@@ -110,9 +110,9 @@ export function networkOf(ask: Ask): Plan {
       ),
     plotsOn: ({ ways, ...lie }) => {
       const here = { ...streets, ways: ways as Streets['ways'] }
-      return streets.plots
-        ? inWalkingOrder(here, streets.plots)
-        : plotsBeside(here, room, { ...lie, seed, size, roomAt })
+      if (!streets.plots) return plotsBeside(here, room, { ...lie, seed, size, roomAt })
+      const isLaidOut = typeof scenery.layout === 'string' || 'kind' in scenery.layout!
+      return inWalkingOrder(here, isLaidOut ? settled(here, streets.plots, size, { ...lie, ways }) : streets.plots)
     },
     central: (p) => cm(1 - smooth(off(p) / (size * 0.45))),
     isPaved: (p) => open.some(({ is, outline }) => is !== 'green' && pointInPolygon(p, outline)),

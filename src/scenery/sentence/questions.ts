@@ -72,6 +72,7 @@ export const LAID = {
   'old-town': ['a dense old town that has grown over centuries around a market', { layout: 'old-town' }],
   canals: ['a town of canals with quays and bridges', { layout: 'canals' }],
   'hill-town': ['a town on a steep hill, with a winding road and stairs', { layout: 'hill-town' }],
+  medina: ['a dense maze of narrow lanes and blind alleys between houses', { layout: 'medina' }],
   'garden-suburb': ['a suburb of curved streets with gardens', { layout: 'garden-suburb' }],
 } satisfies Record<string, [string, Laid]>
 const HORIZONS = { mountains: 'mountains', none: 'open land or the sea' }

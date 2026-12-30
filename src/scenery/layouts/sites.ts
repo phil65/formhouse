@@ -13,7 +13,7 @@ import { along, lengthOf } from '../ways.js'
 import { clearOf } from './plots.js'
 import type { Streets } from './types.js'
 
-const GREENS = ['axis', 'hilltop', 'quay', 'green'] as const
+const GREENS = ['axis', 'hilltop', 'quay', 'green', 'court'] as const
 type Spot = (typeof GREENS)[number]
 export const isGreen = (is: string) => GREENS.some((kind) => kind === is)
 

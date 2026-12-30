@@ -70,9 +70,9 @@ export default function daybed(_: Where, dice: Dice, set: OptionsOf<typeof optio
         shape: 'box', size: [0.027, 0.02, 0.41], at: [-0.92, 0.43, 0.33], repeat: { count: 17, step: [0.115, 0, 0] }, surface: wood,
       }),
       part('crest', { shape: 'box', size: [2.1, 0.05, 0.057], at: [0, 0.43, 0.73], round: 0.009, surface: wood }),
-      part('seat', { shape: 'box', size: [2, 0.84, 0.17], at: [0, 0, 0.29], round: 0.047, surface: \`fabric:\${set.fabric}\`, rest: true }),
+      part('seat', { shape: 'box', size: [2, 0.84, 0.17], at: [0, 0, 0.29], round: 0.047, surface: \`fabric:\${set.fabric}\`, material: 'foam', rest: true }),
       set.bolsters && [
-        part('bolster', { shape: 'cylinder', size: [0.235, 0.235, 0.78], at: [0.875, 0.39, 0.576], rotate: [90, 0, 0], mirror: 'x', surface: \`fabric:\${set.soft}\` }),
+        part('bolster', { shape: 'cylinder', size: [0.235, 0.235, 0.78], at: [0.875, 0.39, 0.576], rotate: [90, 0, 0], mirror: 'x', surface: \`fabric:\${set.soft}\`, material: 'foam' }),
         part('button', { shape: 'sphere', size: [0.047, 0.025, 0.047], at: [0.875, -0.39, 0.553], mirror: 'x', surface: set.accent }),
       ],
       Array.from({ length: set.pillows }, (_, i) => part('pillow ' + (i + 1), {

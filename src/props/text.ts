@@ -1,6 +1,7 @@
 /** The way back: a piece that is in a house, as the text of a file. */
 import { BY_ITSELF } from '../house/look.js'
-import type { Changes, Control, HouseObject, Look, Part, Recipe } from '../house/schema.js'
+import type { Prop } from '../house/props.js'
+import type { Changes, Control, HouseObject, Look, Part, Product, Recipe } from '../house/schema.js'
 import { named } from '../house/workshop.js'
 import { isMultiple, MOST_OPTIONS, type OptionValues } from '../sandbox/options.js'
 import { runProps, USUAL_HIGH } from './fill.js'
@@ -17,6 +18,9 @@ export type PropText =
       /** The look it stood in, and the changes by hand to it. */
       look?: Look
       changes?: Changes
+      /** What the thing says of itself and its file doesn't, or says otherwise: it belongs beside `from`. */
+      product?: Product
+      mass?: number
       /** Why the file has only the parts as they are now, and no options. Not there when the piece had none either. */
       fixed?: string
       problem?: never
@@ -24,42 +28,54 @@ export type PropText =
   | { problem: string; text?: never }
 
 /**
- * The file of a piece, with options for its sliders when it has programs; `{ op: 'set', id, item: { from, options, seed } }`
+ * The file of a piece, with options for its sliders when it has programs; `{ op: 'set', id, item: { from, options, seed, product, mass } }`
  * then names it in the house. `problem`: why it can't be one.
  */
 export async function propText(
-  object: Pick<HouseObject, 'type' | 'name' | 'as' | 'parts' | 'recipe'>,
+  object: Pick<HouseObject, 'type' | 'name' | 'as' | 'parts' | 'recipe' | 'product' | 'mass'>,
 ): Promise<PropText> {
-  const { type, name, parts, recipe } = object
+  const { type, name, parts, recipe, product, mass } = object
   if (type !== 'custom' || !parts?.length) return { problem: 'only a piece made of parts can be a file' }
   let fixed: string | undefined
   if (recipe?.steps.length) {
-    const made = await fromRecipe(recipe)
+    const made = await fromRecipe(recipe, metaOf(object))
     if (typeof made === 'string') fixed = made
     else {
-      const wrong = await differs(made, parts, recipe)
-      if (!wrong) return made
+      const { wrong, prop } = await differs(made, parts, recipe)
+      if (!wrong) {
+        // A copy of a file: that says what it did.
+        const isNew = (key: 'product' | 'mass') =>
+          object[key] !== undefined && JSON.stringify(object[key]) !== JSON.stringify(prop[key])
+        return { ...made, ...(isNew('product') && { product }), ...(isNew('mass') && { mass }) }
+      }
       fixed = wrong
     }
   }
-  const text = asTheyAre(name, parts, object.as)
-  const wrong = await differs({ text, options: {} }, parts)
+  const text = metaOf(object) + asTheyAre(name, parts, object.as)
+  const { wrong } = await differs({ text, options: {} }, parts)
   return wrong ? { problem: wrong } : { text, options: {}, ...(fixed !== undefined && { fixed }) }
 }
 
 /** Whether the file makes something else than these parts. */
-async function differs(made: PropText, parts: Part[], recipe?: Recipe): Promise<string | undefined> {
+async function differs(made: PropText, parts: Part[], recipe?: Recipe): Promise<{ wrong?: string; prop: Prop }> {
   const { text = '', options, seed, files, look, changes } = made as Exclude<PropText, { problem: string }>
   const thing = { from: '', options, seed, changes }
   const around = () => ({ high: recipe?.file?.high ?? USUAL_HIGH, looks: look ? [look] : [], roll: BY_ITSELF })
   const prop = (await runProps([thing], { ...files, '': text }, { around }))(thing)!
   const wrong = prop.faults.find(({ severity }) => severity === 'error')
-  if (wrong) return `as a file it ${wrong.message}`
-  return isSame(prop.parts!, named(parts)) ? undefined : 'its programs make something else than its parts by now'
+  if (wrong) return { wrong: `as a file it ${wrong.message}`, prop }
+  if (isSame(prop.parts!, named(parts))) return { prop }
+  return { wrong: 'its programs make something else than its parts by now', prop }
+}
+
+/** What the thing says of itself, for every one from the file. */
+function metaOf({ product, mass }: Pick<HouseObject, 'product' | 'mass'>): string {
+  if (product === undefined && mass === undefined) return ''
+  return `export const meta = ${literal({ ...(product && { product }), ...(mass !== undefined && { mass }) })} as const\n\n`
 }
 
 /** With what the file has instead of the functions of the workshop; or why that can't be. */
-async function fromRecipe(recipe: Recipe): Promise<Exclude<PropText, { problem: string }> | string> {
+async function fromRecipe(recipe: Recipe, meta: string): Promise<Exclude<PropText, { problem: string }> | string> {
   const { steps, values, file } = recipe
   // What doesn't fit any more counts as what fits best, and what is gone not at all.
   const { rebuild } = await import('../agent/carpentry.js')
@@ -92,6 +108,7 @@ async function fromRecipe(recipe: Recipe): Promise<Exclude<PropText, { problem: 
       all.map((control) => ({ name: names.get(control.name)!, control, own: own(control) })),
       names,
       used,
+      meta,
     ),
     options: Object.fromEntries(set.flatMap(({ name, value }) => (names.has(name) ? [[names.get(name)!, value]] : []))),
   }
@@ -144,6 +161,7 @@ function fileOf(
   all: { name: string; control: Control; own: Control['value'] }[],
   names: Map<string, string>,
   used: (readonly string[])[],
+  meta: string,
 ): string {
   // In a function there can be no import.
   const types = new Set(steps.flatMap((step) => step.match(TYPES) ?? []).map((line) => `${line.trim()}\n`))
@@ -160,6 +178,7 @@ function fileOf(
   const isLater = programs.some((text) => text.startsWith('  await'))
   return [
     ...types,
+    meta,
     all.length ? `export const options = {\n` : '',
     ...all.map((one) => `  ${one.name}: ${literal(optionOf(one))},\n`),
     all.length ? `} as const\n\n` : '',

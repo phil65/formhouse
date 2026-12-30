@@ -102,6 +102,7 @@ export default function shelf(_: Where, dice: Dice, set: OptionsOf<typeof option
         part(name, {
           shape: 'box', size: [thick, dice.between(\`\${name} deep\`, 0.16, 0.21), tall], at: [at + thick / 2, -0.01, z],
           surface: dice.chance(\`\${own} accent\`, 0.12) ? accent : dice.pick(\`\${own} color\`, SPINES),
+          material: 'paper',
         }))
       at += thick + 0.001
     }

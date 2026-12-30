@@ -4,6 +4,7 @@
  * more in the stock changes no house that is there.
  */
 import { closest } from './house/find.js'
+import { massFault } from './house/material.js'
 import { productFault } from './house/product.js'
 import type { Product } from './house/schema.js'
 import { got, joined } from './sandbox/words.js'
@@ -17,6 +18,8 @@ export interface Meta {
   tags: readonly string[]
   /** Of a piece: what it is in a shop. It counts for every thing from this file that says none itself (`quantities`). */
   product?: Product
+  /** Of a piece: what it weighs in kilograms, with any options, where its parts can't tell (`massOf`): a machine, a car. */
+  mass?: number
 }
 /** What such a file is. */
 export type Level = 'piece' | 'room' | 'look' | 'style' | 'layout'
@@ -141,7 +144,7 @@ export function metaIn(value: unknown, level: Level): { meta?: Meta; wrong: Wron
   if (!isRecord(value)) return { wrong: [{ message: `meta must be like ${LIKE}, got ${got(value)}` }] }
   const wrong: Wrong[] = []
   const tell = (field: string, message: string) => wrong.push({ message: `meta: ${message}`, field })
-  const fields = level === 'piece' ? [...FIELDS, 'product'] : FIELDS
+  const fields = level === 'piece' ? [...FIELDS, 'product', 'mass'] : FIELDS
   for (const key of Object.keys(value).filter((name) => !fields.includes(name))) {
     const [like] = closest(key.slice(0, LONGEST.word), fields, 1)
     tell(key, `no field is called ${got(key)}; ${like ? `did you mean "${like}"?` : `there are ${fields.join(', ')}`}`)
@@ -172,7 +175,11 @@ export function metaIn(value: unknown, level: Level): { meta?: Meta; wrong: Wron
   const product = level === 'piece' ? (value.product as Product | undefined) : undefined
   const lost = product === undefined ? undefined : productFault(product)
   if (lost) tell('product', `product must be ${lost}`)
-  return { meta: { about: isLine ? about : '', roles, tags, ...(product && !lost && { product }) }, wrong }
+  const mass = level === 'piece' ? (value.mass as number | undefined) : undefined
+  const odd = mass === undefined ? undefined : massFault(mass)
+  if (odd) tell('mass', `mass must be ${odd}`)
+  const things = { ...(product && !lost && { product }), ...(mass !== undefined && !odd && { mass }) }
+  return { meta: { about: isLine ? about : '', roles, tags, ...things }, wrong }
 }
 
 /** What there is to choose from. */

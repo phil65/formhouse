@@ -58,9 +58,9 @@ export default function taskchair(_: Where, _dice: Dice, set: OptionsOf<typeof o
       }),
       part('gas lift', { shape: 'cylinder', size: [0.064,0.064,0.33], at: [0,0,0.08], surface }),
       part('shell', { shape: 'box', size: [0.43,0.44,0.04], at: [0,0,0.39], surface }),
-      part('seat', { shape: 'box', size: [0.47,0.46,0.085], at: [0,0,0.42], round: 0.035, surface: fabric, rest: true }),
+      part('seat', { shape: 'box', size: [0.47,0.46,0.085], at: [0,0,0.42], round: 0.035, surface: fabric, material: 'foam', rest: true }),
       part('spine', { shape: 'tube', path: [[0,0,0.4],[0,0.27,0.4],[0,0.29,0.76]], bend: 0.04, thick: [0.09,0.035], surface }),
-      part('back', { shape: 'box', size: [0.44,0.09,height], at: [0,0.21,0.54], rotate: [-9,0,0], round: 0.04, surface: fabric }),
+      part('back', { shape: 'box', size: [0.44,0.09,height], at: [0,0.21,0.54], rotate: [-9,0,0], round: 0.04, surface: fabric, material: 'foam' }),
       set.arms && [
         part('brackets', { shape: 'tube', path: [[0.17,0,0.41],[0.263,0,0.41],[0.263,0,0.66]], bend: 0.03, thick: 0.03, mirror: 'x', surface }),
         part('rests', { shape: 'box', size: [0.06,0.25,0.035], at: [0.263,0,0.65], mirror: 'x', round: 0.012, surface }),

@@ -48,7 +48,7 @@ export default function trough(_: Where, dice: Dice, set: OptionsOf<typeof optio
         part('band ' + s, { shape: 'tube', thick: [0.054, 0.015], sharp: true, surface: 'metal:' + set.metal,
           path: [[s * 0.85, -0.29, 0.68], [s * 0.85, -0.29, 0.15], [s * 0.85, 0.29, 0.15], [s * 0.85, 0.29, 0.68]] }),
       ]),
-      set.full ? [part('water', { shape: 'box', size: [1.82, 0.44, 0.36], at: [0, 0, 0.21], surface: 'lacquer:#637e78' })] : [],
+      set.full ? [part('water', { shape: 'box', size: [1.82, 0.44, 0.36], at: [0, 0, 0.21], surface: 'lacquer:#637e78', material: 'water' })] : [],
     ],
   }
 }

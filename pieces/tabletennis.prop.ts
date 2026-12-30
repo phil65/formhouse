@@ -22,7 +22,7 @@ export default function tabletennis(_: Where, _dice: Dice, { metal, paint, bats 
         outline: [[-0.56, 0], [0.56, 0], [0.56, 0.09], [0.31, 0.24], [0.6, 0.63],
           [0.6, 0.67], [-0.6, 0.67], [-0.6, 0.63], [-0.31, 0.24], [-0.56, 0.09]] }),
       part('stretcher', { shape: 'box', size: [1.62, 0.22, 0.2], at: [0, 0, 0.35], surface: 'concrete', rest: true }),
-      part('top', { shape: 'box', size: [2.74, 1.525, 0.09], at: [0, 0, 0.67], surface: paint, rest: true }),
+      part('top', { shape: 'box', size: [2.74, 1.525, 0.09], at: [0, 0, 0.67], surface: paint, material: 'concrete', rest: true }),
       part('line', { shape: 'box', size: [2.74, 0.02, 0.003], at: [0, 0.7525, 0.76], mirror: 'y', surface: white }),
       part('end', { shape: 'box', size: [0.02, 1.485, 0.003], at: [1.36, 0, 0.76], mirror: 'x', surface: white }),
       part('centre', { shape: 'box', size: [2.7, 0.009, 0.003], at: [0, 0, 0.76], surface: white }),

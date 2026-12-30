@@ -4,6 +4,7 @@ export const meta = {
   about: 'A framed print in a deep paper mount, from a portrait to a city skyline',
   roles: ['picture'],
   tags: ['paper', 'midcentury'],
+  mass: 5,
 } as const
 
 export const options = {
