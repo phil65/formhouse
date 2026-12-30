@@ -156,3 +156,37 @@ test('the program of a house tries plans with mark and back, too', async () => {
   expect(house!.floors[0]!.rooms.length).toBeGreaterThan(3)
   expect(JSON.stringify((await grow('furnish()')).problems)).toContain('furnish')
 })
+
+test('growPlan inside mark/back does not inherit furniture from the previous house, and plan problems stay in the next call', async () => {
+  const { run } = setup({}, 'living')
+  await run('set("living", {from: "living", seed: 1})')
+  const wishes = { people: 2, area: 80, rooms: ['study' as const], sizes: { living: 40, study: 20 }, seed: 1 }
+  const direct = growPlan(wishes)
+  expect(direct.house).toBeDefined()
+  expect(direct.problems.length).toBeGreaterThan(0)
+  const inside = JSON.parse(
+    await run(`
+      const m = mark()
+      growPlan(${JSON.stringify(wishes)})
+      const out = {objects: house.objects.length, problems: problems()}
+      back(m)
+      return out
+    `),
+  )
+  // Old living room furniture did not leak into the tried plan.
+  expect(inside.objects).toBe(0)
+  expect(inside.problems).toEqual(direct.problems.map(({ message }) => message))
+
+  // Plan warnings remain visible when the next program asks for problems() without making edits.
+  await run(`growPlan(${JSON.stringify(wishes)})`)
+  const nextProblems = JSON.parse(await run('return problems({kind: "plan"})'))
+  expect(nextProblems).toEqual(direct.problems.map(({ message }) => message))
+})
+
+test('house.text("garden") describes the outside when only a zone is called garden', async () => {
+  const { run } = setup()
+  await run('add("zone", {id: "garden", outline: [[0, -4], [4, -4], [4, -1], [0, -1]], surface: "grass"})')
+  const text = await run('return house.text("garden")')
+  expect(text).toContain('Scene:')
+  expect(text).toContain('Outside:')
+})

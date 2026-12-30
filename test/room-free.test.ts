@@ -318,3 +318,88 @@ test('roomThrough follows open borders, distinguishes unreachable rooms, and roo
   expect(roomWindows(house, 'living')).toEqual(['south'])
   expect(roomWindows(house, 'balcony')).toEqual([])
 })
+
+test('upstairs balcony door does not override stairs as the floor entry', () => {
+  const house = shellHouse('Two', { size: [10, 6], height: 2.5, roof: { type: 'flat', overhang: 0 } })
+  const [ground] = house.floors
+  const upperWalls = ground!.walls.map((w) => ({ ...w, id: `u-${w.id}`, openings: [] as typeof w.openings }))
+  // Put an exterior balcony door (type: 'door') on the bedroom upstairs.
+  upperWalls.find((w) => w.id === 'u-g-south')!.openings = [
+    { id: 'balcony-door', type: 'door', at: 7.5, width: 0.9, height: 2.1, sill: 0 },
+  ]
+  upperWalls.push(
+    {
+      id: 'u-w1',
+      from: [5, 0],
+      to: [5, 6],
+      thickness: 0.12,
+      exterior: false,
+      openings: [{ id: 'u-d1', type: 'door', at: 1.5, width: 0.9, height: 2.1, sill: 0 }],
+    },
+    {
+      id: 'u-w2',
+      from: [5, 3],
+      to: [10, 3],
+      thickness: 0.12,
+      exterior: false,
+      openings: [{ id: 'u-d2', type: 'door', at: 2.5, width: 0.9, height: 2.1, sill: 0 }],
+    },
+  )
+  house.floors.push({
+    id: 'upper',
+    name: 'Upper',
+    height: 2.5,
+    walls: upperWalls,
+    rooms: [
+      {
+        id: 'landing',
+        name: 'Landing',
+        outline: [
+          [0, 0],
+          [5, 0],
+          [5, 6],
+          [0, 6],
+        ],
+        floor: 'parquet',
+        walls: '#fff',
+      },
+      {
+        id: 'bed',
+        name: 'Bed',
+        outline: [
+          [5, 0],
+          [10, 0],
+          [10, 3],
+          [5, 3],
+        ],
+        floor: 'parquet',
+        walls: '#fff',
+      },
+      {
+        id: 'ensuite',
+        name: 'Ensuite',
+        outline: [
+          [5, 3],
+          [10, 3],
+          [10, 6],
+          [5, 6],
+        ],
+        floor: 'tiles',
+        walls: '#fff',
+      },
+    ],
+  })
+  // Stairs lead from ground floor up into landing (x = 2.5).
+  house.objects.push({
+    id: 'stairs',
+    type: 'stairs',
+    floor: ground!.id,
+    position: [2.5, 3],
+    rotation: 0,
+    size: [1, 3, 2.75],
+  })
+  // Landing is the entry (from stairs), NOT bed (which has the balcony door).
+  expect(roomThrough(house, 'landing')).toEqual([])
+  expect(roomThrough(house, 'bed')).toEqual([])
+  expect(roomThrough(house, 'ensuite')).toEqual(['bed'])
+})

@@ -565,7 +565,16 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
   const weigh = weigher()
   /** The last change: of which house, to which one, and which things. */
   /** `files`: what was wrong with those the change names. */
-  let last: { before: House; after: House; ids: string[]; files: Warning[]; oldRoomWarnings: Set<string> } | undefined
+  let last:
+    | {
+        before: House
+        after: House
+        ids: string[]
+        files: Warning[]
+        oldRoomWarnings: Set<string>
+        planProblems: Warning[]
+      }
+    | undefined
   /** What the props of the house and those it was asked about were the last time. */
   let ran: FindProp | undefined
   const known = options.materials && Object.keys(options.materials)
@@ -609,8 +618,10 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
       let heardRoomKeys = new Map<string, string>()
       /** Latest `FindProp` from `furnish()`, passed into replays so `runHouse` reuses cached rooms. */
       let furnishOf: FindProp | undefined
+      /** Initial rooms of `before`, preserved across replays even when >24 rooms are tried via `furnish()`. */
+      const initialFurnished = furnishedFrom(before, ran)
       /** Rooms furnished in the current branch (`mark`/`back` snapshot this). */
-      let furnished = furnishedFrom(before, ran)
+      let furnished = new Map(initialFurnished)
       /** Latest piece provider and the house surroundings (`propEnv`) it was computed for. */
       let pieceProps: { env: string; of: FindProp } | undefined = ran ? { env: heardEnv, of: ran } : undefined
       /** Pieces matching the current surroundings first, then room providers, then baseline `ran`. */
@@ -664,8 +675,12 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
             others: othersFor(entry.of),
           }
         }
-        const fromRan = ran?.room?.(house, item)
-        return fromRan && { ...fromRan, others: roomOf }
+        // Only pull from `ran` on an exact `heard` roomKey match so another plan's furniture never leaks into a `growPlan` try.
+        if (key && heardRoomKeys.get(item.id) === key && ran?.room) {
+          const fromRan = ran.room(house, item)
+          if (fromRan) return { ...fromRan, others: roomOf }
+        }
+        return undefined
       }
       const props: FindProp | undefined =
         options.props &&
@@ -877,9 +892,10 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         ids: string[],
         before = start,
         oldWarnings: ReadonlySet<string> = startRoomWarnings,
+        extraPlan: readonly Warning[] = planProblems,
       ): Warning[] => {
         const all = [
-          ...planProblems,
+          ...extraPlan,
           ...asWarnings(roomWarnings(ids, oldWarnings)),
           ...asWarnings(faultsAfter(before, draft, ids)),
           ...asWarnings(blockedWays(before, draft, ids)),
@@ -1337,6 +1353,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
               for (const { id, kind } of [...entries(written), ...entries(next)])
                 if (kind !== 'house' && kind !== 'scene') changed.add(id)
               planProblems = problems.map(({ message }): Warning => ({ kind: 'plan', message }))
+              furnished.clear()
               change(next)
               return next.floors.flatMap((floor) => floor.rooms.map((room) => room.id))
             }),
@@ -1359,6 +1376,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
             for (const { id, kind } of [...entries(written), ...entries(house)])
               if (kind !== 'house' && kind !== 'scene') changed.add(id)
             planProblems = []
+            furnished.clear()
             change(house)
             return house.floors[0]!.rooms[0]!.id
           }),
@@ -1434,7 +1452,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           // Nothing is changed yet: it is about the last change, of which the agent may have heard only a part. Not when
           // the house is another one since then, by the person's hand or by "undo".
           if (written !== before || last?.after !== before) return texts(warnings([...changed]))
-          return texts([...last.files, ...warnings(last.ids, last.before, last.oldRoomWarnings)])
+          return texts([...last.files, ...warnings(last.ids, last.before, last.oldRoomWarnings, last.planProblems)])
         }),
         look: Host.fn(([value]) => {
           if (pictures.length >= MAX_PICTURES) throw fail(`at most ${MAX_PICTURES} pictures in one program`)
@@ -1495,7 +1513,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
             // Always run through `runNamed` (seeded with `furnishOf` so `runHouse` reuses cached rooms without dropping `prop()`s).
             ran = await runNamed(unknown.splice(0), furnishOf ?? ran ?? old, running ? unfurnished(heard) : heard)
           }
-          furnished = furnishedFrom(before, ran)
+          furnished = new Map(initialFurnished)
           pieceProps = ran ? { env: heardEnv, of: ran } : undefined
           change(before)
           for (const list of [changed, patterned, hints, seeded, filmed, keptAt]) list.clear()
@@ -1528,7 +1546,14 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         const names = Object.keys(draft.materials).filter((name) => draft.materials[name] !== before.materials[name])
         store.commit(written, typeof label === 'string' && label ? label : summary.join('; '), undefined, before)
         kept = store.house
-        last = { before: start, after: kept, ids: [...changed], files: [], oldRoomWarnings: startRoomWarnings }
+        last = {
+          before: start,
+          after: kept,
+          ids: [...changed],
+          files: [],
+          oldRoomWarnings: startRoomWarnings,
+          planProblems: [...planProblems],
+        }
         lines.push(summary.length ? 'Done.' : 'Everything is as it was.', ...shorten(summary))
         if (options.files) {
           const found = await troubleOf(options.files, written)

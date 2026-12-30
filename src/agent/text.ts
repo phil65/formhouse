@@ -258,9 +258,12 @@ export function describeHouse(house: House, part?: string): string {
   if (!part || part === 'house')
     return `${house.name}. Metres; x = east, y = north; object sizes are width x depth x height.\n${wholeText(house)}`
   if (part === 'outside' || part === 'scene') return outsideLines(house).join('\n')
+  if (part === 'garden') {
+    const room = find(house, part, 'room')
+    return room ? describe(house, room).join('\n') : outsideLines(house).join('\n')
+  }
   const found = find(house, part)
   if (found) return describe(house, found).join('\n')
-  if (part === 'garden') return outsideLines(house).join('\n')
   throw new Error(`${unknownId(house, part)} Or use "outside".`)
 }
 

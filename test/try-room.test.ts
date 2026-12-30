@@ -444,3 +444,50 @@ test('house.get(room).size is accurate for L-shaped rooms', async () => {
   // 6 x 6 m outer walls (0.2 m thick) -> clear span is 5.8 x 5.8 m (not 5.7 x 5.7).
   expect(size).toEqual([5.8, 5.8])
 })
+
+test('trying more than 24 seeds does not overwrite before room furniture on replay', async () => {
+  // Each seed names its sofa after its first roll so before (seed 1) is distinguishable from winner (seed 26).
+  const bySeed = `export default ({ zones }, dice) => ({
+    things: [thing('s' + dice.whole('id', 0, 100000), { from: 'sofa', place: zones[0].walls.map(({ place }) => ({ ...place, along: 0.5, clear: 0.4 })) })],
+  })`
+  const { store, run } = setup({ 'by-seed.room.ts': bySeed })
+  await run('set("big", {from: "by-seed.room.ts", seed: 1})')
+  const firstId = JSON.parse(await run('return house.objects.map((o) => o.id)'))[0] as string
+  const seen = JSON.parse(
+    await run(`
+      const initialIds = house.objects.map((o) => o.id)
+      const m = mark()
+      for (let seed = 2; seed <= 27; seed++) {
+        set("big", {from: "by-seed.room.ts", seed})
+        furnish("big")
+        back(m)
+      }
+      if (initialIds.includes(${JSON.stringify(firstId)})) set("big", {from: "by-seed.room.ts", seed: 26})
+      return initialIds
+    `).then((t) => t.split('\n').find((line) => line.startsWith('['))!),
+  )
+  // On replay, initialIds still sees before's seed-1 object (not evicted & replaced by seed 26's object).
+  expect(seen).toEqual([firstId])
+  expect(store.house.floors[0]!.rooms[0]).toMatchObject({ from: 'by-seed.room.ts', seed: 26 })
+})
+
+test('furnish() refreshes room-height pieces inside mark/back after a floor height edit', async () => {
+  const tall = `export default ({ high }) => ({
+    parts: [part('body', { shape: 'box', size: [1, 0.5, Math.max(0.5, high - 0.1)], at: [0, 0, 0], surface: 'wood' })],
+  })`
+  const { run } = setup({ 'tall.prop.ts': tall })
+  await run('add("custom", {id: "bookcase", from: "tall.prop.ts", at: [2, 2], floor: "floor-0"})')
+  const heights = JSON.parse(
+    await run(`
+      const beforeH = house.get("bookcase").size[2]
+      const m = mark()
+      set("floor-0", {height: 3.5})
+      furnish()
+      const tallerH = house.get("bookcase").size[2]
+      back(m)
+      return {beforeH, tallerH, restoredH: house.get("bookcase").size[2]}
+    `),
+  )
+  expect(heights.tallerH).toBeCloseTo(3.4, 2)
+  expect(heights.restoredH).toBe(heights.beforeH)
+})

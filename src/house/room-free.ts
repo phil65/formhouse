@@ -7,7 +7,7 @@ import { sidesIn } from './building-check.js'
 import { outerSide, roomBeside } from './doors.js'
 import { STEP } from './grid.js'
 import { footprint, stairOpenings, wallFootprint } from './place.js'
-import { bounds, clearOutline, pointInPolygon, roomAt, sideOf, wallDirection, wallPoint } from './plan.js'
+import { bounds, clearOutline, groundFloor, pointInPolygon, roomAt, sideOf, wallDirection, wallPoint } from './plan.js'
 import type { FilledHouse } from './props.js'
 import { failureOf, idIn, isFilledRoom, isFurnished } from './rooms.js'
 import type { Floor, House, HouseObject, P2, Rect, Room, Side, Wall } from './schema.js'
@@ -193,26 +193,51 @@ function roomsAcross(floor: Floor, wall: Wall, at: number, width: number): [Room
   ])
 }
 
-/** Where one enters a floor: front door, stairs from below, flat front door, or stairs on the floor; else its first room. */
+/** Where one enters a floor: front door, ground-floor exterior door, stairs from below, or stairs on the floor; else its first room. */
 function entryRoom(house: House, floor: Floor): Room | undefined {
   if (!floor.rooms.length) return undefined
-  let anyExt: Room | undefined
-  for (const wall of floor.walls) {
-    if (!wall.exterior) continue
+  // 1. Explicit front-door (exterior on ground floor, or interior from a flat's stairwell).
+  for (const wall of floor.walls)
     for (const opening of wall.openings) {
-      if (opening.type !== 'door') continue
-      const left = outerSide(floor, wall, opening.at)
-      const indoor = roomBeside(floor, wall, opening.at, -left, 0.15)
-      if (!indoor) continue
-      if (opening.id === 'front-door') return indoor
-      anyExt ??= indoor
+      if (opening.type === 'window' || opening.id !== 'front-door') continue
+      if (wall.exterior) {
+        const left = outerSide(floor, wall, opening.at)
+        const indoor = roomBeside(floor, wall, opening.at, -left, 0.15)
+        if (indoor) return indoor
+      }
+      const rooms = roomsAcross(floor, wall, opening.at, opening.width)
+        .flat()
+        .filter((one): one is Room => one !== undefined)
+      const target = rooms.find(({ id, open }) => id !== 'stairwell' && !open) ?? rooms[0]
+      if (target) return target
     }
+  const exteriorDoor = (): Room | undefined => {
+    let anyExt: Room | undefined
+    for (const wall of floor.walls) {
+      if (!wall.exterior) continue
+      for (const opening of wall.openings) {
+        if (opening.type !== 'door') continue
+        const left = outerSide(floor, wall, opening.at)
+        const indoor = roomBeside(floor, wall, opening.at, -left, 0.15)
+        if (!indoor) continue
+        // Prefer an entry door to the outside over a door leading onto an open balcony.
+        const outside = roomAt(floor, wallPoint(wall, opening.at, left * (wall.thickness / 2 + 0.15)))
+        if (!outside?.open) return indoor
+        anyExt ??= indoor
+      }
+    }
+    return anyExt
   }
-  if (anyExt) return anyExt
+  // 2. Ground floor (not an upstairs flat): any exterior door.
+  const isStreetLevel = !house.building?.storey && floor === groundFloor(house)
+  if (isStreetLevel) {
+    const ext = exteriorDoor()
+    if (ext) return ext
+  }
+  // 3. Stairs coming up from the floor below: land at the top of the flight rather than the middle of a stair void.
   const level = house.floors.indexOf(floor)
   const below = house.floors[level - 1]
   if (below) {
-    // Land at the top of the flight rather than the middle of a stair void.
     for (const one of house.objects) {
       if (one.floor !== below.id || !isStairs(one.type) || one.solid === false) continue
       for (const point of wayUp(one).toReversed()) {
@@ -226,21 +251,18 @@ function entryRoom(house: House, floor: Floor): Room | undefined {
       if (landed && !landed.open) return landed
     }
   }
-  for (const wall of floor.walls)
-    for (const opening of wall.openings) {
-      if (opening.type === 'window' || opening.id !== 'front-door') continue
-      const rooms = roomsAcross(floor, wall, opening.at, opening.width)
-        .flat()
-        .filter((one): one is Room => one !== undefined)
-      const target = rooms.find(({ id, open }) => id !== 'stairwell' && !open) ?? rooms[0]
-      if (target) return target
-    }
+  // 4. Stairs starting on this floor (e.g. a cellar).
   for (const one of house.objects) {
     if (one.floor !== floor.id || !isStairs(one.type) || one.solid === false) continue
     for (const point of wayUp(one)) {
       const room = roomAt(floor, point)
       if (room && !room.open) return room
     }
+  }
+  // 5. Fallback for non-ground floors entered directly from outside (e.g. hillside entry without indoor stairs).
+  if (!isStreetLevel) {
+    const ext = exteriorDoor()
+    if (ext) return ext
   }
   return floor.rooms.find((r) => !r.open) ?? floor.rooms[0]
 }
