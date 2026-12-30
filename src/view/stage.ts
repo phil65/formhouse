@@ -90,7 +90,7 @@ export class Stage {
   /** The way of a film's camera, for whoever wants to see it in the house: `path.show(rehearse(house, film), remarks)`. */
   readonly path = new CameraPath()
   /** The cables and pipes. */
-  readonly layer = new LineLayer()
+  readonly layer = new LineLayer(() => this.renderer.getSize(new THREE.Vector2()))
   /** Who walks around has light in the room: the sky's comes through the ceiling and makes no shade. */
   readonly lamp = new THREE.PointLight('#ffe2b8', 0, 14, 1.1)
   /** The walls are seen through, and what is in them shows; counts from the next `show`. */
@@ -725,7 +725,8 @@ export class Stage {
     this.#apply(resolve(this.#house, { focus: id }).view)
     for (const group of this.#structures.values()) group.visible = false
     for (const [other, { group }] of this.#objects) group.visible = other === id
-    cutOpen(this.group(id))
+    const own = this.#objects.get(id)?.group
+    if (own) cutOpen(own)
     if (this.#snow) this.#snow.points.visible = false
     this.#underlays.visible = false
     const box = this.box(id)
