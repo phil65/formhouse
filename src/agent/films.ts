@@ -129,7 +129,11 @@ const THING_FIELDS = [
   'stagger',
 ]
 
+/** A mistake in what was written for a film, as opposed to an unexpected error from our own code. */
+class FilmMistake extends Error {}
+
 type Wrong = (text: string) => Error
+const mistake: Wrong = (text) => new FilmMistake(text)
 const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
 export const isPoint = (value: unknown): value is P2 | P3 =>
   Array.isArray(value) && (value.length === 2 || value.length === 3) && value.every(isNumber)
@@ -214,12 +218,12 @@ function inside(floor: Floor, id: string): P2 {
 
 /** Reads the keys of one shot. */
 function readKeys(house: House, raw: unknown[], defaults: Bag, name: string): Key[] {
-  if (!raw.length) throw new Error(`${name}: it needs at least one key`)
-  if (raw.length > MOST.keys) throw new Error(`${name}: at most ${MOST.keys} keys`)
+  if (!raw.length) throw mistake(`${name}: it needs at least one key`)
+  if (raw.length > MOST.keys) throw mistake(`${name}: at most ${MOST.keys} keys`)
   const keys: Key[] = []
   let before: Before | undefined
   for (const [i, one] of raw.entries()) {
-    const wrong: Wrong = (text) => new Error(`${name}, key ${i + 1}: ${text}`)
+    const wrong: Wrong = (text) => mistake(`${name}, key ${i + 1}: ${text}`)
     const given: unknown = typeof one === 'string' || isPoint(one) ? { at: one } : one
     if (!isBag(given)) throw wrong('give an object such as {at: [x, y, z], look: "sofa", seconds: 3}')
     known(given, KEY_FIELDS, wrong)
@@ -452,7 +456,7 @@ function shotsIn(raw: unknown): Bag[] {
   const isKeys = (one: unknown) => Array.isArray(one) && !isPoint(one)
   const isShot = (one: unknown) => isKeys(one) || (isBag(one) && one.keys !== undefined)
   if (isBag(raw)) return [raw.keys === undefined ? { keys: [raw] } : raw]
-  if (!Array.isArray(raw) || !raw.length) throw new Error('film(shots): give a list of shots, each a list of keys')
+  if (!Array.isArray(raw) || !raw.length) throw mistake('film(shots): give a list of shots, each a list of keys')
   if (!raw.some(isShot)) return [{ keys: raw }]
   return raw.map((one): Bag => {
     if (isKeys(one)) return { keys: one }
@@ -468,7 +472,7 @@ function shotsIn(raw: unknown): Bag[] {
 
 function readShot(house: House, given: Bag, index: number, motion: Motion | undefined): Shot {
   const name = `shot ${index + 1}`
-  const wrong: Wrong = (text) => new Error(`${name}: ${text}`)
+  const wrong: Wrong = (text) => mistake(`${name}: ${text}`)
   known(given, SHOT_FIELDS, wrong)
   const raw = Array.isArray(given.keys) && !isPoint(given.keys) ? given.keys : [given.keys]
   const follow = given.follow === undefined ? undefined : String(idOf(given.follow))
@@ -699,6 +703,9 @@ function usual(house: House, id: string, values: Values): Values {
   return Object.fromEntries(Object.keys(values).map((key) => [key, rest[key as keyof Values]]))
 }
 
+/** `way: false` says nothing, like any field that is left out. */
+const goesItsWay = ({ way }: Bag): boolean => way !== undefined && way !== null && way !== false
+
 function readChange(
   house: House,
   given: unknown,
@@ -707,7 +714,7 @@ function readChange(
   before: House,
   ways: { motion: Motion | undefined; found: Film['ways'] },
 ): Change[] {
-  const wrong: Wrong = (text) => new Error(`things ${index + 1}: ${text}`)
+  const wrong: Wrong = (text) => mistake(`things ${index + 1}: ${text}`)
   if (!isBag(given)) throw wrong('give an object such as {what: "main-roof", shot: 2, to: {opacity: 0}}')
   known(given, [...THING_FIELDS, ...STATE_FIELDS], wrong)
   if (given.what === undefined) throw wrong('what: an id, a list of ids or {room, floor, type, kind} is missing')
@@ -715,10 +722,11 @@ function readChange(
   // Said without `to`, it is where it goes.
   const to = given.to ?? (Object.keys(loose).length ? loose : undefined)
   const shot = number(given, 'shot', 1, shots.length, wrong)
+  if (shot !== undefined && !Number.isInteger(shot)) throw wrong(`shot is a whole number from 1 to ${shots.length}`)
   if (shot !== undefined && given.start !== undefined) throw wrong('either shot (with after) or start')
   const from = (shots[(shot ?? 1) - 1]?.from ?? 0) + (number(given, 'after', -60, MOST.seconds, wrong) ?? 0)
   const start = number(given, 'start', 0, MOST.seconds, wrong) ?? Math.max(0, from)
-  if (given.way !== undefined) {
+  if (goesItsWay(given)) {
     // It goes its way as move() had it: that is no change of its own.
     if (!ways.motion?.tracks.some((track) => track.id === idOf(given.what)))
       throw wrong(`"${String(idOf(given.what))}" has no way: send it on one with move(…) before, in the same program`)
@@ -752,7 +760,7 @@ function readChange(
     if (given.keys !== undefined) {
       if (!Array.isArray(given.keys) || !given.keys.length) throw wrong('keys: a list, the first = how it begins')
       steps = given.keys.map((raw, k) => {
-        const where: Wrong = (text) => new Error(`things ${index + 1}, key ${k + 1}: ${text}`)
+        const where: Wrong = (text) => mistake(`things ${index + 1}, key ${k + 1}: ${text}`)
         return step(state(raw, where) ?? {}, isBag(raw) ? raw : {}, k === 0)
       })
       // What only a later key mentions begins as it is in the house.
@@ -806,18 +814,50 @@ export function readFilm(
   // Everything in one object is as good.
   if (isBag(raw) && raw.shots !== undefined)
     return readFilm(house, raw.shots, { ...raw, shots: undefined }, { motion, before })
+  const mistakes: string[] = []
+  const tryOne = <T>(work: () => T): T | undefined => {
+    try {
+      return work()
+    } catch (error) {
+      if (error instanceof FilmMistake) {
+        mistakes.push(error.message)
+        return undefined
+      }
+      throw error
+    }
+  }
   const more = isBag(options) ? options : {}
-  known(
-    Object.fromEntries(Object.entries(more).filter(([, value]) => value !== undefined)),
-    ['things', 'in', 'out', 'id', 'name', 'keep'],
-    (text) => new Error(`film(shots, options): ${text}`),
+  tryOne(() =>
+    known(
+      Object.fromEntries(Object.entries(more).filter(([, value]) => value !== undefined)),
+      ['things', 'in', 'out', 'id', 'name', 'keep'],
+      (text) => mistake(`film(shots, options): ${text}`),
+    ),
   )
-  const given = shotsIn(raw)
-  if (given.length > MOST.shots) throw new Error(`film: at most ${MOST.shots} shots`)
-  const shots = given.map((one, i) => readShot(house, one, i, motion))
+  const given = tryOne(() => shotsIn(raw))
+  if (!given) throw new Error(mistakes.join('\n'))
+  if (given.length > MOST.shots) {
+    mistakes.push(`film: at most ${MOST.shots} shots`)
+    throw new Error(mistakes.join('\n'))
+  }
+  const built = given.map((one, i) => tryOne(() => readShot(house, one, i, motion)))
+  const shots = built.every((one): one is Shot => one !== undefined) ? built : undefined
   const black = (key: 'in' | 'out') =>
-    more[key] === true ? 1 : (number(more, key, 0, 10, (text) => new Error(`film: ${text}`)) ?? 0)
-  if (black('in')) shots[0]!.enter = { how: 'fade', seconds: black('in') }
+    more[key] === true ? 1 : (number(more, key, 0, 10, (text) => mistake(`film: ${text}`)) ?? 0)
+  const [fadeIn, fadeOut] = [tryOne(() => black('in')) ?? 0, tryOne(() => black('out')) ?? 0]
+  const things = more.things === undefined ? [] : [more.things].flat()
+  if (!shots) {
+    // Even if a shot failed, check `things` against the real shot count.
+    if (things.length > MOST.changes)
+      mistakes.push(`film: at most ${MOST.changes} entries in things; one can be for many`)
+    else {
+      const timings = given.map(() => ({ from: 0, until: 1 }))
+      for (const [i, one] of things.entries())
+        tryOne(() => readChange(house, one, i, timings, before, { motion, found: [] }))
+    }
+    throw new Error(mistakes.join('\n'))
+  }
+  if (fadeIn) shots[0]!.enter = { how: 'fade', seconds: fadeIn }
   for (const [i, { enter }] of shots.entries()) {
     // Two shots can't melt longer than the shorter of them lasts.
     const least = Math.min(secondsOf(shots[i]!), i ? secondsOf(shots[i - 1]!) : Infinity)
@@ -831,16 +871,18 @@ export function readFilm(
     const share = secondsOf(shot) / blends.reduce((sum, enter) => sum + enter.seconds, 0)
     if (share < 1) for (const enter of blends) enter.seconds *= share
   }
-  const film: Film = { shots, changes: [], ways: [], out: black('out') }
+  const film: Film = { shots, changes: [], ways: [], out: fadeOut }
   let rehearsal = rehearse(house, film)
-  if (rehearsal.seconds > MOST.seconds) throw new Error(`film: ${s(rehearsal.seconds)} s; at most ${MOST.seconds}`)
-  const things = more.things === undefined ? [] : [more.things].flat()
+  if (rehearsal.seconds > MOST.seconds) mistakes.push(`film: ${s(rehearsal.seconds)} s; at most ${MOST.seconds}`)
   if (things.length > MOST.changes)
-    throw new Error(`film: at most ${MOST.changes} entries in things; one can be for many`)
-  film.changes = things.flatMap((one, i) =>
-    readChange(house, one, i, [...rehearsal.shots], before, { motion, found: film.ways }),
-  )
-  if (film.changes.length > MOST.pieces) throw new Error(`film: ${film.changes.length} things that change are too many`)
+    mistakes.push(`film: at most ${MOST.changes} entries in things; one can be for many`)
+  else
+    film.changes = things.flatMap(
+      (one, i) =>
+        tryOne(() => readChange(house, one, i, [...rehearsal.shots], before, { motion, found: film.ways })) ?? [],
+    )
+  if (film.changes.length > MOST.pieces) mistakes.push(`film: ${film.changes.length} things that change are too many`)
+  if (mistakes.length) throw new Error(mistakes.join('\n'))
   const first = rehearsal.shots.find((shot) => shot.follow)
   if (motion && first && !film.ways.length) film.ways.push({ motion, from: first.from })
   // What move() put aside is out of the way before.
@@ -892,7 +934,7 @@ export function filmReport(house: House, { film, remarks }: FilmTry, things: unk
   const doors = film.changes.filter(({ entry, steps }) => entry < 0 && 'open' in steps[0]!.values).map(({ id }) => id)
   const counts = things.map((thing, i) => {
     // That is no change of its own.
-    if (isBag(thing) && thing.way !== undefined) return 'its way'
+    if (isBag(thing) && goesItsWay(thing)) return 'its way'
     const count = film.changes.filter((change) => change.entry === i).length
     return count === 1 ? '1 piece' : `${count} pieces`
   })

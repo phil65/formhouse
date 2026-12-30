@@ -1,9 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 import * as THREE from 'three'
 import { buildScenery, MaterialLibrary, SceneryBuilder, surfaceColor } from '../src/build/index.js'
+import { coverOf, pavedIn } from '../src/build/scenery/land.js'
 import { buildShell } from '../src/build/scenery/shell.js'
 import { CSS_COLORS, splitSurface, TEXTURES } from '../src/house/surface.js'
-import { nearestOn } from '../src/scenery/ground.js'
+import { farFrom } from '../src/scenery/box.js'
+import { cutsOf, landAt, nearestOn } from '../src/scenery/ground.js'
+import { patchesOf } from '../src/scenery/kinds.js'
 import {
   checkScenery,
   describeScenery,
@@ -257,6 +260,24 @@ describe('is drawn', () => {
       house.scene.zones = [{ id: 'terrace', name: 'Terrace', outline, surface: 'tiles' }]
     }
     expect(above(grown).some(Boolean)).toBe(false)
+    // Pruned coverOf matches checking every paved box directly at every grid point.
+    const cover = patchesOf(grown)!
+    const fast = coverOf(grown, cover)
+    const boxes = pavedIn(grown)
+    expect(boxes.length).toBeGreaterThan(0)
+    const [water] = grown.water?.waters ?? []
+    const cuts = cutsOf(grown.ground)
+    for (let j = 0; j < cuts.length; j += 4) {
+      for (let i = 0; i < cuts.length; i += 4) {
+        const [x, y] = [cuts[i]!, cuts[j]!]
+        const z = landAt(grown, [x, y])
+        const brute = boxes.reduce(
+          (most, box) => Math.min(most, (farFrom(box, [x, y]) - 3.2) / 2),
+          water ? Math.min(cover([x, y]), (z - water.level - 0.5) / 0.3) : cover([x, y]),
+        )
+        expect(fast([x, y, z])).toBe(brute)
+      }
+    }
   })
 
   test('has the height one stands at, as it is drawn: on the ground, the ways and the square, also beyond the edge', () => {
