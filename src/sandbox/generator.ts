@@ -3,7 +3,7 @@
  * it makes is only up to the input, the settings and the seed, in every engine: no clock, no chance but the dice, and each call begins
  * anew. It knows nothing of what the data are.
  */
-import { Host } from 'psychoscript'
+import { Host, type Runtime } from 'psychoscript'
 import { CodeError, codeOf, fail, lineOf, reader, type RunOptions } from './code.js'
 
 export interface Generator {
@@ -13,12 +13,18 @@ export interface Generator {
   lineOf(name: string, field?: string): number | undefined
   /**
    * What its function gives back for an input: plain data in, plain data out. `roll` is a number from 0 to 1 for a name;
-   * `settings`, if there are any, are the third thing the function gets, `more` the fourth. `help` is called for the `helpers` of the file.
+   * `settings`, if there are any, are the third thing the function gets, `more` the fourth. `help` is called for the `helpers` of the file,
+   * `globals` are what the names mean that it was read with.
    */
   make(
     input: unknown,
     roll: (name: string) => number,
-    options?: RunOptions & { settings?: Readonly<Record<string, unknown>>; more?: unknown; help?: Help },
+    options?: RunOptions & {
+      settings?: Readonly<Record<string, unknown>>
+      more?: unknown
+      help?: Help
+      globals?: Runtime.Globals
+    },
   ): Promise<unknown>
 }
 
@@ -154,15 +160,23 @@ function offsetOf(text: string, { line, column }: { line: number; column: number
 /**
  * Reads such a file; throws a `CodeError` when that can't be done. `timeout` and `most` are for one call, and the same
  * time again is there for reading it, which nothing can stop in between. `helpers`: functions that are there in the file,
- * by their names; `make` gets what they do. `refuse`: names that mean something elsewhere, and why not here.
+ * by their names; `make` gets what they do. `globals`: names that mean what `make` is given for them, only while that runs.
+ * `refuse`: names that mean something elsewhere, and why not here.
  */
 export function generatorOf(
   source: string,
   {
     helpers = [],
+    globals: given = [],
     refuse = {},
     ...options
-  }: { timeout: number; most: number; helpers?: readonly string[]; refuse?: Readonly<Record<string, string>> },
+  }: {
+    timeout: number
+    most: number
+    helpers?: readonly string[]
+    globals?: readonly string[]
+    refuse?: Readonly<Record<string, string>>
+  },
 ): Generator {
   if (source.length > LONGEST) throw new CodeError(`it is longer than ${LONGEST / 1000},000 letters`, undefined, 'read')
   const { text, constants, main } = withoutExports(source, options.timeout)
@@ -172,9 +186,19 @@ export function generatorOf(
   const tooMuch = (what: string) => new CodeError(`${what} more than ${options.most / 1000} kB`, undefined, 'run')
   const refused = refusing({ ...REFUSED, ...refuse })
   const none = Host.fn(() => 0)
+  const tooEarly = (name: string) =>
+    fail(`${name}() is called outside of "export default function": only what that gives back counts`)
   const early = Host.fn(([helper]) => {
-    throw fail(`${String(helper)}() is called outside of "export default function": only what that gives back counts`)
+    throw tooEarly(String(helper))
   })
+  const notYet = Object.fromEntries(
+    given.map((name) => [
+      name,
+      Host.fn(() => {
+        throw fail(`${name} is there only while "export default function" runs`)
+      }),
+    ]),
+  )
   return {
     constants: async (names, more) => {
       // The file runs also when it has none of them: it may fail before anything is asked.
@@ -182,6 +206,7 @@ export function generatorOf(
       const { value, cut } = await code(
         {
           ...refused,
+          ...notYet,
           __asked: known,
           __input: null,
           __settings: undefined,
@@ -195,7 +220,7 @@ export function generatorOf(
       return value as Record<string, unknown>
     },
     lineOf: (name, field) => lineOf(text, name, field),
-    make: async (input, roll, { settings, more, help, ...limits } = {}) => {
+    make: async (input, roll, { settings, more, help, globals = {}, ...limits } = {}) => {
       const rolls = Host.fn(([name]) => {
         if (typeof name === 'string' || typeof name === 'number') return roll(String(name))
         throw fail('the first thing dice take is a name of its own for each decision: dice.between("width", 6, 9)')
@@ -206,6 +231,7 @@ export function generatorOf(
       const { value, cut } = await code(
         {
           ...refused,
+          ...globals,
           __asked: null,
           __input: input,
           __settings: settings,

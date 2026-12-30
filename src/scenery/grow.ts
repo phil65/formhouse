@@ -223,6 +223,10 @@ export interface Maker extends Terms {
   program?: Program
 }
 
+/** The name of a file that makes one house with the functions of an agent, not one for each plot. */
+export const isHouseProgram = (name: string): boolean => name.endsWith('.house.ts')
+const ONE_HOUSE = 'it is the program of one house: a place takes styles, and that house by `house` in its changes'
+
 /** The one with this name, or nothing. `own`: its text, where somebody has that already. */
 export async function makerFrom(
   style: string,
@@ -231,6 +235,7 @@ export async function makerFrom(
   round: ReturnType<SceneryMemory['round']>,
 ): Promise<Maker | undefined> {
   if (style === 'fachwerk') return { style, ...FACHWERK }
+  if (isHouseProgram(style)) throw new StyleError([{ severity: 'error', message: ONE_HOUSE, plots: [] }])
   const text = own ?? (await styleText(style)) ?? (await options.styleOf?.(style))
   if (text === undefined) return undefined
   // Only who has such a style loads the sandbox.

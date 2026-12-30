@@ -1,4 +1,4 @@
-import { Host } from 'psychoscript'
+import { Host, type Runtime } from 'psychoscript'
 import { objectSize, partsSize } from '../house/catalog.js'
 import { blockedWays } from '../house/blocked.js'
 import { applyOps, brief, fieldChange } from '../house/edit.js'
@@ -35,6 +35,7 @@ import { isOutlet, lineLength, withoutCable } from '../house/lines.js'
 import { NO_VIEW } from './no-view.js'
 import { moveWall } from '../house/move-wall.js'
 import { addRoom, type Division, joinRooms, type NewRoom, type RoomChange, splitRoom } from '../house/room-ops.js'
+import { shellHouse } from '../house/shell.js'
 import { addStorey, type NewStorey } from '../house/storey.js'
 import { growPlan, type PlanWishes } from '../scenery/plans/index.js'
 import { lengthOf } from '../house/motion.js'
@@ -60,6 +61,7 @@ import { filled, type FindProp, namesProps, type NamedProp, type WrittenHouse } 
 import { asking, isAlike, propRunner, refuseBroken } from '../props/edit.js'
 import { bringOwn, isFileName, isPattern, ownOf, patternImage, svgOf } from '../house/pattern.js'
 import { surfaceFaults, validateHouse } from '../house/validate.js'
+import type { Run } from '../sandbox/code.js'
 import {
   type Bag,
   type Content,
@@ -432,8 +434,20 @@ function describeThing(house: House, entry: Found): string {
 
 // ---------------------------------------------------------------- the tool
 
+const unfurnished = (house: WrittenHouse): WrittenHouse => ({
+  ...house,
+  floors: house.floors.map((floor) => ({ ...floor, rooms: floor.rooms.map(({ from: _, ...room }) => room) })),
+})
+
+/**
+ * Runs a program that isn't a text of the agent's, such as that of a file, with the functions of the tool. The rooms are empty
+ * to it: what furnishes them comes after the program and goes around what is there. An agent works in a house as it is; a program
+ * makes it from nothing each time, and a door that goes around a cupboard that goes around a door comes to no end.
+ */
+export type Running = (globals: Runtime.Globals) => Promise<Run>
+
 /** One tool instead of many: a program reads, changes and looks at the house in a single call. */
-export function runTool(store: HouseStore, view: ViewControl, options: ToolOptions = {}): Tool {
+export function runTool(store: HouseStore, view: ViewControl, options: ToolOptions = {}, running?: Running): Tool {
   const { furniture, active = () => true, wish = () => 0, examples, timeout = HOUSE_TIMEOUT } = options
   /** What was changed for the wish the agent is at, in one or more programs. */
   let touched = new Set<string>()
@@ -475,14 +489,16 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
       const props: FindProp | undefined =
         options.props &&
         Object.assign((object: NamedProp) => asking(ran, unknown)(object), {
-          room: (...[house, room]: Parameters<FindRoom>) => ran?.room?.(house, room),
+          room: (...[house, room]: Parameters<FindRoom>) => (running ? undefined : ran?.room?.(house, room)),
         })
       const runNamed = options.props && propRunner(before, options.props)
+      const hasNamed = (house: WrittenHouse) =>
+        running ? house.objects.some(({ from }) => from !== undefined) : namesProps(house)
       // A file may be another one by now.
       const old = ran
-      ran = runNamed && namesProps(before) ? await runNamed([], old) : undefined
+      ran = runNamed && hasNamed(before) ? await runNamed([], old) : undefined
       /** The house with what is in its props, to look at. `written` is the one that is changed. */
-      const whole = (house: WrittenHouse): House => (props && namesProps(house) ? filled(house, props) : house)
+      const whole = (house: WrittenHouse): House => (props && hasNamed(house) ? filled(house, props) : house)
       const start = whole(before)
       let draft = start
       let written = before
@@ -911,6 +927,17 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
             return house.floors.flatMap((floor) => floor.rooms.map((room) => room.id))
           }),
         ),
+        shell: Host.fn(([fields]) =>
+          guard(() => {
+            const house = shellHouse(written.name, fields)
+            const [wrong] = validateHouse(house)
+            if (wrong) throw new Error(`shell: ${wrong}`)
+            for (const { id, kind } of [...entries(written), ...entries(house)])
+              if (kind !== 'house' && kind !== 'scene') changed.add(id)
+            change(house)
+            return house.floors[0]!.rooms[0]!.id
+          }),
+        ),
         addStorey: Host.fn(([fields]) =>
           inSteps('addStorey', () => {
             // What a room furnishes itself with goes around the stairs by itself.
@@ -991,11 +1018,12 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           selected = [...new Set(idsOf(ids, ...SELECTABLE))]
         }),
       })
-      const run = () => runProgram(String(code ?? ''), globals, { foreign: options.foreign, timeout })
+      const run = () =>
+        running ? running(globals()) : runProgram(String(code ?? ''), globals, { foreign: options.foreign, timeout })
       let heard = before
       /** Everything it asked for has run, for rooms as high as they are now and in their looks. */
       const isKnown = () =>
-        !refit.isOpen && !unknown.length && (!namesProps(written) || (ran ? isAlike(written, heard) : !runNamed))
+        !refit.isOpen && !unknown.length && (!hasNamed(written) || (ran ? isAlike(written, heard) : !runNamed))
       /** How large a prop is, is only known once it has run: then the program begins anew. */
       const { value, logs } = await (async () => {
         for (let round = 0; round < MAX_ROUNDS; round++) {
@@ -1007,8 +1035,8 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           }
           heard = written
           await refit.make()
-          if (runNamed && (unknown.length || namesProps(heard)))
-            ran = await runNamed(unknown.splice(0), ran ?? old, heard)
+          if (runNamed && (unknown.length || hasNamed(heard)))
+            ran = await runNamed(unknown.splice(0), ran ?? old, running ? unfurnished(heard) : heard)
           change(before)
           for (const list of [changed, patterned, hints]) list.clear()
           for (const list of [pictures, tries, films]) list.length = 0

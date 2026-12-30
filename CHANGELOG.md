@@ -4,9 +4,16 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-30
+
+<<<<<<< HEAD
 - [Alpine villages](docs/scenery.md#alpine-villages) in flower and snow, with chalet homes, farmhouses, shops, a chapel with an onion dome and three new pieces for the village.
 - [Cycladic villages](examples/island.scenery.yaml) and [fishing harbours](examples/island-harbour.scenery.yaml) with the `island` style, `domechurch` landmark, island windmill, café table, oil jar and drying nets. A layout’s own church, gate or tower can be left out with `none`.
 - [Playgrounds, courts and a carousel](docs/scenery.md#landmarks) with ten new pieces, from a duck on a spring to a ring of galloping horses. A city park can take a landmark on its green.
+=======
+- **[The program of a house](docs/house.md#a-program)**: `tiny-home.house.ts` builds one house with the functions an agent has (`growPlan`, `addRoom`, `split`, `add`, `set` …) and `export const options`, from which a host makes sliders. `growHouse` takes its name in `from`, with `options`, `seed`, `look` and `changes` as for a style. `houseProgramOptions` reads what it has to set, `formhouse/home` has its types. [Two examples](examples/programs).
+- `shell({ size: [6, 4], roof: "shed" })` in programs: an empty house of a size with a door and a roof, for huts and garages.
+>>>>>>> b20f799 (The program of a house: *.house.ts builds one with the functions of an agent, and has options for sliders)
 
 ## [0.31.0] - 2026-12-30
 

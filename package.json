@@ -1,6 +1,6 @@
 {
   "name": "formhouse",
-  "version": "0.31.0",
+  "version": "0.32.0",
   "description": "Houses as data: rooms, roofs, stairs, furniture and cables, checked, built in three.js and changed by agents",
   "license": "MIT",
   "repository": {
@@ -47,6 +47,10 @@
       "types": "./dist/room.d.ts",
       "import": "./dist/room.js"
     },
+    "./home": {
+      "types": "./dist/home.d.ts",
+      "import": "./dist/home.js"
+    },
     "./program": {
       "types": "./dist/program.d.ts",
       "import": "./dist/program.js"
@@ -68,7 +72,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "rm -rf dist && bun build src/index.ts src/agent/index.ts src/build/index.ts src/view/index.ts src/scenery/index.ts src/piece.ts src/room.ts src/program.ts src/example.ts src/de.ts --outdir dist --root src --target browser --format esm --splitting --no-module-preload --packages external --dts",
+    "build": "rm -rf dist && bun build src/index.ts src/agent/index.ts src/build/index.ts src/view/index.ts src/scenery/index.ts src/piece.ts src/room.ts src/home.ts src/program.ts src/example.ts src/de.ts --outdir dist --root src --target browser --format esm --splitting --no-module-preload --packages external --dts",
     "typecheck": "bun check --no-script",
     "lint": "bun lint --no-script --max-warnings=0 src test scripts",
     "fmt": "bun fmt --no-script src test scripts",

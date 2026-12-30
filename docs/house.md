@@ -143,6 +143,43 @@ neighbours, walls over walls and wet rooms over wet rooms all count. The search 
 It draws the best candidates in order and keeps the first that passes `checkHouse`, has windows for the occupied rooms
 and lets one reach every room from the front door.
 
+## A program
+
+One particular house whose sizes one can set, such as a shed of any width or a home with one to four bedrooms, is a program:
+`tiny-home.house.ts`. A style makes many houses, one for each plot of a place; this makes one, with the functions an agent has.
+
+```ts
+import type { Dice, OptionsOf } from 'formhouse/home'
+
+export const options = {
+  width: { type: 'number', minimum: 2, maximum: 8, multipleOf: 0.25, default: 4 },
+  windows: { type: 'integer', minimum: 0, maximum: 3, default: 1 },
+} as const
+
+export default function shed({ width, windows }: OptionsOf<typeof options>, dice: Dice) {
+  const room = shell({ size: [width, 3], roof: 'shed' })
+  for (let i = 0; i < windows; i++) add('window', { at: ((i + 1) * width) / (windows + 1), width: 0.8, height: 0.8 }, 'g-north')
+  add('custom', { from: 'workbench', place: { room, against: 'north' } })
+}
+```
+
+```json
+{ "from": "shed.house.ts", "seed": 2, "options": { "width": 5.5 }, "changes": { "window-1": "none" } }
+```
+
+- **What is there**: `house` to read, `shell`, `growPlan`, `addRoom`, `split`, `join`, `addStorey`, `moveWall`, `add`, `set`, `remove`, `edit`,
+  `check`, `problems`, `pattern`, `prop`, `power`, as in the [guide for programs](../src/agent/run-guide.ts). It begins with a small empty house:
+  `shell` or `growPlan` put another in its place. What `import type` brings also tells an editor what these are.
+- **`options`** are those of a [piece](props.md): numbers with a range, words to choose from, colors, switches. The function gets them first,
+  `dice` second: the same options and seed are the same house, so there is no `Math.random`.
+- **What can't be done throws**, and the message says what would go. Several places are tried with `try`, or with `check` before it.
+- **Rooms are empty while it runs.** `from: 'bedroom'` furnishes them afterwards, around what the program has put there; `set(room, { changes: … })`
+  says what is to differ. So it takes tenths of a second, the furniture one to three.
+- **From outside** it is like a style: `growHouse(lines, { styleOf })` gets its text by the name in `from`, which ends in `.house.ts`. `seed`, `options`,
+  `look` and `changes` are heard; `wishes`, `plot` and `use` are not, that is what options are for. `inside: false` leaves the rooms
+  empty, for a control that is being moved. `houseProgramOptions(text)` gives what it has to set. An error has the line of the program, and there is no house then.
+- [examples/programs](../examples/programs) has a shed and a home.
+
 ## Changes and freezing
 
 `changes` reach everything in the house by its id, outside and inside, with the rules of [all changes](programs.md#changes-by-hand): `living.sofa`,
