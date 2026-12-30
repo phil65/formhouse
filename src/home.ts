@@ -4,7 +4,7 @@
  */
 import type { Quantities } from './house/quantities.js'
 import type { Division, NewRoom } from './house/room-ops.js'
-import type { P2, Side } from './house/schema.js'
+import type { Cut, P2, Part, Side } from './house/schema.js'
 import type { NewShell } from './house/shell.js'
 import type { NewStorey } from './house/storey.js'
 import type { RoomWishes } from './scenery/insides/grow-rooms.js'
@@ -129,6 +129,8 @@ declare global {
   }): P2[]
   /** Shifts every edge of a 2D outline outwards (`by > 0`) or inwards (`by < 0`) with sharp corners. */
   function offset(points: P2[], by: number): P2[]
+  /** Takes the same shapes out of several parts, which it gives back: each gets what goes through it, the others stay as they are. */
+  function cutAll(parts: readonly Part[], cuts: readonly Cut[]): Part[]
   /** How much there is of everything so far: the rooms are still empty, so its pieces are those the program has put there. */
   function quantities(): Quantities
   function pattern(name: string, fields?: { svg: string; size: P2; roughness?: number } | null): unknown
