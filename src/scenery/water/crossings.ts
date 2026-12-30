@@ -78,7 +78,8 @@ export function toShore(given: Way, sea: Body, to: P2): { way: Way; jetty?: Deck
         ...deckFrom(jetty(way), from, tip, JETTY),
         way: way.id,
         water: sea.water.id,
-        height: mm(sea.cut(sea.into(end)) + WAY + OVER),
+        // A way with heights of its own doesn't go down with the beach.
+        height: mm((way.levels ? 0 : sea.cut(sea.into(end))) + WAY + OVER),
         rise: 0,
       },
     }

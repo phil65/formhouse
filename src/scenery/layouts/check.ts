@@ -2,8 +2,8 @@ import { area, pointInPolygon } from '../../house/plan.js'
 import type { Fault } from '../../house/problem.js'
 import type { P2 } from '../../house/schema.js'
 import { corners, meet, onPlan } from '../box.js'
-import { mm } from '../dice.js'
-import { flight } from '../grades.js'
+import { cm, mm } from '../dice.js'
+import { flight, gradeOf } from '../grades.js'
 import { nearestOn } from '../ground.js'
 import type { Layout } from '../layout.js'
 import { isThingId } from '../outside/ids.js'
@@ -12,6 +12,9 @@ import { banksOf } from '../water/canals.js'
 import { keyOf, walksFrom } from './network.js'
 import { clearOf } from './plots.js'
 import type { Drawn, Streets } from './types.js'
+
+/** Metres a way may be above the plain where a bridge begins. */
+const STEP = 0.1
 
 function simple(outline: P2[]) {
   const edges = outline.map((p, i) => [p, outline[(i + 1) % outline.length]!] as const)
@@ -122,6 +125,20 @@ export function placedFaults(
       'line',
       'cross the canal in a straight line under 95 m long, with room to land on both banks clear of other bridges',
     )
+  }
+  // Water lies below the plain, and so do the posts of what goes over it.
+  for (const deck of [...(water?.bridges ?? []), ...(water?.jetties ?? [])]) {
+    const i = ways.findIndex((way) => way.id === deck.way)
+    const way = ways[i]!
+    if (!way.levels) continue
+    const height = gradeOf(way)
+    const [from, to] = [-1, 1].map((side) => onPlan(deck, [side * deck.half[0], 0]).map(cm) as P2) as [P2, P2]
+    if (Math.max(height(from), height(to)) > STEP)
+      fault(
+        drawing.ways[i],
+        'levels',
+        `water lies below the plain: bring "${way.name}" down to 0 where it goes over "${deck.water}", from [${from}] to [${to}]`,
+      )
   }
   const channels = water?.waters.filter((w) => w.kind === 'canal') ?? []
   for (const [i, canal] of (drawing.canals ?? []).entries()) {

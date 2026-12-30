@@ -584,6 +584,32 @@ test('nothing stands in the corners of a reserved site', async () => {
   expect(near.map(({ id }) => id)).toEqual([])
 })
 
+test('a way with heights comes down to the water, or the check says where', async () => {
+  const canals = [{ id: 'silk', wide: 8, line: [[60, -50], [60, 50]] }] // prettier-ignore
+  const over = (levels: number[]) => {
+    const line = [[-172, 0], [30, 0], [50, 0], [70, 0], [172, 0]] // prettier-ignore
+    return { square, ways: [{ name: 'Broad', line, levels }], houses: 0 }
+  }
+  for (const [water, more, name] of [
+    ['river', {}, 'river'],
+    ['none', { canals }, 'silk'],
+    [{ sea: 'east' }, {}, 'sea'],
+  ] as const) {
+    const [high] = checkScenery({ style, seed: 1, water, layout: { ...over([6, 6, 6, 6, 6]), ...more } })
+    expect(high).toMatchObject({ severity: 'error', path: ['layout', 'ways', 0, 'levels'] })
+    expect(high!.message).toContain(`where it goes over "${name}"`)
+    const given = { style, seed: 1, water, layout: { ...over([2, 2, 0, 0, 0]), ...more } }
+    const { grown, problems } = await growScenery(given, only)
+    expect(problems).toEqual([])
+    const [deck] = [...grown!.water!.bridges, ...grown!.water!.jetties]
+    // One walks on without a step at each end that is on land.
+    for (const side of name === 'sea' ? [-1] : [-1, 1]) {
+      const [out, on] = [0.1, -0.1].map((by) => standAt(grown!, onPlan(deck!, [side * (deck!.half[0] + by), 0])))
+      expect(Math.abs(out! - on!)).toBeLessThan(0.15)
+    }
+  }
+})
+
 test('plots of a drawing have any names, also with borders around them', async () => {
   const plots = ['villa', 'corner-house', 'mill-2'].map((id, i) => ({
     ...{ id, way: 'broad', at: [30 + i * 14, 12.5], rotation: 0, half: [5, 7], height: 0 },
