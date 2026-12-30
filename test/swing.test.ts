@@ -115,6 +115,17 @@ describe('the door of a room', () => {
     expect(placementFaults(house, ['door', 'wardrobe']).map(({ kind }) => kind)).toEqual(['door'])
   })
 
+  test('of glass swings on the plan, too, unless its panes slide', () => {
+    const leaves = (panes: number) => {
+      const house = twoRooms({ type: 'glassdoor', panes }, 'south')
+      house.floors[0]!.walls[3]!.openings = []
+      const [, , from, to] = planSheet(house, house.floors[0]!, 'x')!.svg.match(/M([\d.]+) ([\d.]+)L[\d.]+ ([\d.]+)" [^>]*width="0.5"/) ?? [] // prettier-ignore
+      // Into the house, which is further up on the sheet.
+      return from === undefined ? 'none' : Number(to) < Number(from) ? 'in' : 'out'
+    }
+    expect([leaves(1), leaves(2)]).toEqual(['in', 'none'])
+  })
+
   test('meets a wall that runs into its room', () => {
     const house = twoRooms({ width: 1.2 })
     house.floors[0]!.walls.push({

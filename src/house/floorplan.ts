@@ -159,7 +159,7 @@ function drawOpening(floor: Floor, wall: Wall, opening: Opening, d: Path, k: num
   if (opening.type === 'passage') return gap + jambs
   if (opening.type === 'garage')
     return `${gap}${jambs}<path d="${d([p(a0, 0), p(a1, 0)], false)}" ${line} stroke-dasharray="1.2 0.8"/>`
-  const hinges = opening.type === 'door' && hingesOf(floor, wall, opening)
+  const hinges = hingesOf(floor, wall, opening)
   if (!hinges) {
     const panes = [h, h * 0.2, -h * 0.2, -h].map((t) => d([p(a0, t), p(a1, t)], false)).join('')
     return `${gap}${jambs}<path d="${panes}" ${line}/>`
