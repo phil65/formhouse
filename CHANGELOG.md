@@ -5,6 +5,7 @@ All notable changes to **formhouse** are documented in this file.
 ## [Unreleased]
 
 - `findWay`, `shutRooms`, and room walkability checks (`Ways`) are quicker; the ways found are the same, point for point.
+- Faster floor-plan checks (`growPlan`) and outside placement (`Site`, gardens and river crossing checks). Signposts in a place now share the place seed instead of rolling one per street, so their arm lean matches across streets of the same place.
 - Films prepare the sky's light once instead of at every step and skip unchanged pieces and non-lamp pieces each frame; interior `shoot({ at })` keeps the fixed light count of `Stage`, high-DPI `shoot` and `sheet` no longer allocate an oversized buffer on restore, and `RoomNames` and `HouseView` reuse cached room anchors and container size instead of recomputing them each frame.
 - For hosts that draw a film themselves (`formhouse/view`): `stillsOf(rehearsal)`, `DARK` and `isDark(pixels)` are exported, and `Sheet.dark` now holds `Still` objects (`name`, `shot`, `time`) instead of a list of names.
 - `readFilm` reports every broken shot and `things` entry at once, one line each by its real number, instead of stopping at the first one.

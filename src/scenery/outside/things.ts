@@ -132,7 +132,7 @@ export function* signposts(site: Site): Generator<Wanted> {
         from: 'signpost',
         at,
         rotation: cm((spot.ahead + 360) % 360),
-        seed: way.id,
+        seed: `${site.layout.seed}`,
         name: way.name,
         options: { long },
       }
