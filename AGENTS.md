@@ -42,7 +42,7 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
   (`text.ts`: all of it),
   `guides.ts` the texts that hosts take by themselves and the guides that are read on demand,
   `design.ts` and `drawing.ts` for one piece or one pattern; `script.ts` is the `run` tool, `program.ts` runs what it is given,
-  `moves.ts` and `films.ts` what `move()` and `film()` read.
+  `moves.ts` and `films.ts` what `move()` and `film()` read, `try-room.ts` and `judge.ts` are `tryRoom()` and `judge()`; `tryPlan()` is in `src/scenery/plans/try.ts`.
 - `src/sandbox/`: code of somebody else. `code.ts` runs it in psychoscript, with its errors at the line of the text and no slow
   regular expression (`regexes.ts`); `generator.ts` runs a file that makes data from an input, dice and options, with helpers that
   check what they are given; `ours.ts` knows the files that come along by their exact text: those need no guard and start faster; `options.ts` is what such a file may let one set, for styles and pieces alike. Nothing here is about houses.

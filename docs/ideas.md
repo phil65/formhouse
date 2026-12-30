@@ -371,7 +371,7 @@ pick the same. If neither does, there is no score to build on. Done, see below: 
 - Look first whether the rooms differ at all. In a room with windows on three sides the sofa has one place, whatever the seed; in usual ones it has three or four. In a dining room the table stands in one place in each of the six rooms tried, with all of 16 seeds.
 
 **So there is no tool that makes many and chooses.** One was built as a trial ([pull request 94](https://github.com/phil65/formhouse/pull/94), closed). What is left of the table above, make, drop, measure, sort, is ten lines in a program of an agent, and there the rule can be the one the wish asks for. What the program needs is in formhouse:
-`tryRoom` for a room ([how free a room is](quantities.md#how-free-a-room-is)). The same for a house or a place, only when somebody misses it.
+`tryRoom` for a room ([how free a room is](quantities.md#how-free-a-room-is)). `tryPlan` for a [floor plan](house.md#a-floor-plan-from-wishes), and `judge` to [ask a decision model](weights.md#asked-by-a-program) that the host hands in. The same for a place, only when somebody misses it.
 
 ## Rooms from questions (2026-12-30)
 

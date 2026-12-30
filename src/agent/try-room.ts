@@ -9,6 +9,7 @@ import type { House, Room } from '../house/schema.js'
 import { propRunner } from '../props/edit.js'
 import type { ReadProp } from '../props/fill.js'
 import { isBag } from './program.js'
+import { describeRoom } from './text.js'
 
 /** What a program hears of a room it tried. */
 export interface TriedRoom {
@@ -19,6 +20,8 @@ export interface TriedRoom {
   emptySpot: number
   /** What there was no place for, and what stands badly. */
   problems: string[]
+  /** The room as `house.text(id)` would tell it, with where its things stand: something to judge it by. */
+  text: string
 }
 
 const roomIn = (house: House, id: string) => find(house, id, 'room')!.item as Room
@@ -47,5 +50,6 @@ export async function tryRoom(
     problems: [...roomFaults(next, room, props, 'warning'), ...placementFaults(full, things)].map(
       ({ message }) => message,
     ),
+    text: describeRoom(full, id),
   }
 }

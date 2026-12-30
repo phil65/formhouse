@@ -130,6 +130,10 @@ Read `problems` even with a house. Warnings name missed wishes, an area off by m
 The same call in an agent program **replaces the whole house and plot**, keeps the name and returns the room ids.
 The `rooms` guide shows how to edit it afterwards.
 
+**To choose by a rule of one's own**, a program takes `tryPlan(wishes)`: the same plan, only to look at. It returns `{rooms, problems}`, and each room has `id`, `floor`, `area`, `size`,
+`windows` (the sides it has some to) and `through`, the rooms one has to walk through to get there from the hall. So a loop over seeds keeps the plan it wants, and `growPlan` makes it with that seed.
+What a number doesn't say, a program can [ask a decision model](weights.md#asked-by-a-program).
+
 [`homeFrom`](weights.md#a-home-and-a-room) makes these wishes and a look from a sentence, with a decision model.
 
 ### How the plan is chosen
@@ -219,7 +223,7 @@ export default function shed({ width, windows }: OptionsOf<typeof options>, dice
 { "from": "shed.house.ts", "seed": 2, "options": { "width": 5.5 }, "changes": { "window": "none" } }
 ```
 
-- **What is there**: `house` to read, `shell`, `growPlan`, `addRoom`, `split`, `join`, `addStorey`, `moveWall`, `add`, `set`, `remove`, `edit`,
+- **What is there**: `house` to read, `shell`, `growPlan`, `tryPlan`, `addRoom`, `split`, `join`, `addStorey`, `moveWall`, `add`, `set`, `remove`, `edit`,
   `check`, `problems`, `pattern`, `prop`, `power`, `quantities`, as in the [guide for programs](../src/agent/run-guide.ts). It begins with a small empty house:
   `shell` or `growPlan` put another in its place. What `import type` brings also tells an editor what these are.
 - **`options`** are those of a [piece](props.md): numbers with a range, words to choose from, colors, switches. The function gets them first,

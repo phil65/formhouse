@@ -252,6 +252,13 @@ function wholeText(house: House): string {
   ].join('\n')
 }
 
+/** A room by its id, whatever that is: `garden` may be one, too. */
+export function describeRoom(house: House, id: string): string {
+  const found = find(house, id, 'room')
+  if (!found) throw new Error(unknownId(house, id, 'room'))
+  return describe(house, found).join('\n')
+}
+
 /** The plan as compact text: everything, or one part (a floor, a room, "outside", any id). */
 export function describeHouse(house: House, part?: string): string {
   if (!part || part === 'house')

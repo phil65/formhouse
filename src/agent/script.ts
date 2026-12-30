@@ -38,6 +38,7 @@ import { addRoom, type Division, joinRooms, type NewRoom, type RoomChange, split
 import { shellHouse } from '../house/shell.js'
 import { addStorey, type NewStorey } from '../house/storey.js'
 import { growPlan, type PlanWishes } from '../scenery/plans/index.js'
+import { type TriedPlan, tryPlan } from '../scenery/plans/try.js'
 import { lengthOf } from '../house/motion.js'
 import { powerOf } from '../house/power.js'
 import { quantities } from '../house/quantities.js'
@@ -94,6 +95,7 @@ import { filmGuide, filmReport, type FilmTry, isPoint, readFilm, readStill, rema
 import { dropFilm, findKept, keepFilm, newlyInTheWay, tryKept, writtenOf } from './kept.js'
 import { placeText, troubleAt } from './camera.js'
 import { guideText, MEANT_HINT } from './guides.js'
+import { judged, judgmentOf, MOST_QUESTIONS } from './judge.js'
 import { type TriedRoom, tryRoom } from './try-room.js'
 import { Refit, settable } from './refit.js'
 import { weigher } from './weight.js'
@@ -560,10 +562,14 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
       /** What `tryRoom` saw, by the house it was in: the program may run again, and each room takes a while. */
       const tried = new Map<string, TriedRoom>()
       // JSON has no NaN: it would be the key of null, which is allowed.
-      const keyOfTry = (id: unknown, fields: unknown) =>
-        JSON.stringify([written, isBag(id) ? id.id : id, fields], (_, value: unknown) =>
+      const keyOf = (...all: unknown[]) =>
+        JSON.stringify(all, (_, value: unknown) =>
           typeof value === 'number' && !Number.isFinite(value) ? String(value) : value,
         )
+      const keyOfTry = (id: unknown, fields: unknown) => keyOf(written, isBag(id) ? id.id : id, fields)
+      /** The same for plans, by their wishes, and for what a model was asked. */
+      const planned = new Map<string, TriedPlan>()
+      const judgments = new Map<string, { value: number | string } | { why: string }>()
       /** The rooms this program gave a seed. */
       const seeded = new Set<string>()
       /** A room is furnished once the program has run: what it reads between two seeds is not of the first one. */
@@ -803,6 +809,40 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
               },
             ),
           }),
+        // A program that makes a house from a file is the same each time: it asks nobody.
+        ...(!running && {
+          judge: Host.observe(
+            Host.fn((args) => {
+              const said = judgments.get(JSON.stringify(judgmentOf(args)))!
+              if ('why' in said) throw fail(said.why)
+              return said.value
+            }),
+            {
+              async before({ args, signal }) {
+                if (!options.decide)
+                  throw fail(
+                    'judge: this app has no decision model. Choose by numbers and problems, or look() yourself',
+                  )
+                try {
+                  const asked = judgmentOf(args)
+                  const key = JSON.stringify(asked)
+                  if (judgments.has(key)) return
+                  if (!active()) throw new Error('the person has opened another house. Stop here')
+                  if (judgments.size >= MOST_QUESTIONS)
+                    throw new Error(`${MOST_QUESTIONS} questions in one program are the most. Give the loop an end`)
+                  // Also what went wrong is kept: the program may run again, and would pay for it twice.
+                  const said = await judged(options.decide, asked, signal).then(
+                    (value) => ({ value }),
+                    (error: unknown) => ({ why: `judge: ${error instanceof Error ? error.message : String(error)}` }),
+                  )
+                  judgments.set(key, said)
+                } catch (error) {
+                  throw error instanceof Error ? fail(`judge: ${error.message}`) : error
+                }
+              },
+            },
+          ),
+        }),
         power: Host.fn(([part]) =>
           guard(() => {
             if (part === undefined || part === null) return powerText(draft)
@@ -967,6 +1007,18 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           for (const text of notes) hints.add(`moveWall: ${text}.`)
           return done
         }),
+        tryPlan: Host.observe(
+          Host.fn(([fields = {}]) => structuredClone(planned.get(keyOf(fields))!)),
+          {
+            async before({ args: [fields = {}] }) {
+              const key = keyOf(fields)
+              if (planned.has(key)) return
+              // A break before each: without one a loop of these goes on past the time limit, and the page stands still.
+              await new Promise<void>((go) => setTimeout(go, 0))
+              guard(() => planned.set(key, tryPlan(fields as PlanWishes)))
+            },
+          },
+        ),
         growPlan: Host.fn(([fields]) =>
           guard(() => {
             const { house, problems } = growPlan(fields as PlanWishes)
