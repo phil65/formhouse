@@ -263,7 +263,7 @@ function* leaning(shape: Shape): Generator<Part> {
     }
     const [right, , up] = order as [THREE.Vector3, THREE.Vector3, THREE.Vector3]
     const back = up.clone().cross(right)
-    if (Math.min(right.x, back.y, up.z) > 0.9999) continue
+    if (Math.min(right.x, back.y, up.z) > 0.9985) continue
     if (bases.some(([r, b, u]) => Math.min(r.dot(right), b.dot(back), u.dot(up)) > 0.998)) continue
     bases.push([right, back, up])
   }
@@ -541,7 +541,7 @@ function spanAt(points: readonly P2[], axis: 0 | 1, u: number): [number, number]
 /** Doubly-curved or tapered shells (chair backs, sofa backs, curved arms): horizontal midlines stacked upwards. */
 function* sheets(shape: Shape, size: V3): Generator<Part> {
   if (Math.max(...size) < 0.12 || size[2] < 0.08 || Math.min(...size) < 0.004) return
-  const heights = [0.02, 0.16, 0.38, 0.62, 0.84, 0.95, 0.99]
+  const heights = [0.03, 0.22, 0.41, 0.6, 0.79, 0.97]
   const across = [0.05, 0.27, 0.5, 0.73, 0.95]
   const slices = heights.map((share) => {
     const z = shape.low[2] + share * size[2]

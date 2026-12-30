@@ -33,7 +33,7 @@ export function programOf(names: Names, shapes: readonly Shape[], options: Write
   return program.written()
 }
 
-const TABLES = ['table', 'desk', 'coffeetable', 'sidetable', 'console']
+const TABLES = ['table', 'desk', 'coffeetable', 'sidetable', 'console', 'floorlamp', 'tablelamp']
 
 /** Its lines, as they come: options at the top, what is reckoned once, and the parts. */
 class Program {

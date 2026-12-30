@@ -53,7 +53,11 @@ export function stretchOf(things: readonly Thing[], whole: Room, grows: Furnitur
   const feet = things
     .filter(({ what, high }) => ['leg', 'plinth'].includes(what) && high[2] < 0.35 * tall)
     .reduce((most, { high }) => Math.max(most, high[2]), 0.04 * tall)
-  const head = tall * (isTable ? 0.65 : 0.95)
+  // Lamp heads (shade, bulb, rim) and table tops with aprons move rigidly together at the top.
+  const shadeLow = things
+    .filter(({ what }) => ['shade', 'bulb'].includes(what))
+    .reduce((least, { low }) => Math.min(least, low[2]), tall)
+  const head = isTable ? Math.max(feet + 0.1 * tall, Math.min(tall * 0.65, shadeLow - 0.02)) : tall * 0.95
   /** How much of what is added to the size a place moves along. */
   const share = (k: Axis, at: number): number => {
     if (k === 2) return Math.min(1, Math.max(0, (at - feet) / (head - feet)))

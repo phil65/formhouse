@@ -137,10 +137,17 @@ export function takenApart(shapes: readonly Shape[]): Found {
   const seen = large.filter((shape) => shape.high[2] > 0.002 && placesOn([shape], 60).some((at) => surface.isSeen(at)))
   // Without its stem a knob would hang in the air.
   const alone = seen.filter((one) => !large.some((other) => other !== one && isTouching(one, other)))
-  // And a piece without the caps below its legs above the floor.
+  // And a piece without the caps below its legs above the floor, or finials/caps sticking out the very top.
   const isHigh = !seen.some(({ low }) => low[2] < 0.004)
+  const topHigh = seen.reduce((most, { high }) => Math.max(most, high[2]), 0)
+  const isTopCap = (shape: Shape) =>
+    Math.max(...sizeOf(shape)) >= 0.015 &&
+    shape.high[2] > topHigh + 0.004 &&
+    placesOn([shape], 24).some((at) => surface.isSeen(at))
   const stems = shapes.filter(
-    (shape) => isSmall(shape) && ((isHigh && shape.low[2] < 0.004) || alone.some((one) => isTouching(one, shape))),
+    (shape) =>
+      isSmall(shape) &&
+      ((isHigh && shape.low[2] < 0.004) || isTopCap(shape) || alone.some((one) => isTouching(one, shape))),
   )
   const known: { shape: Shape; bits: Bit[] }[] = []
   const bits = [...seen, ...stems].flatMap((shape) => {
