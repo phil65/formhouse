@@ -7,7 +7,7 @@ import { find } from './find.js'
 import { isNearer, REACH, STEP } from './grid.js'
 import { footprint, roomFaces } from './place.js'
 import { bounds, floorElevation, middleIn, pointInPolygon, roomAt, wallPoint } from './plan.js'
-import type { Floor, House, HouseObject, P2 } from './schema.js'
+import type { Floor, House, HouseObject, P2, Room } from './schema.js'
 import { isStairs, upStairs, wayUp } from './stairs.js'
 import { type Climb, crossings, isWalkedThrough, isWalledOff, type Layer, type Terrain, terrainOf } from './terrain.js'
 import { spotOn, type Walker } from './walk.js'
@@ -79,6 +79,28 @@ export function findWay(house: House, from: WayEnd, to: WayEnd): Way | NoWay {
     if (wide) return { why: reason(house, terrain, terrainOf(house, { ...look, wide, empty: true }), start, end) }
   }
   throw new Error('unreachable')
+}
+
+/**
+ * The rooms nobody gets into who comes from here, on storeys to which stairs lead: one search for all of them. None when one
+ * can't stand at the start.
+ */
+export function shutRooms(house: House, from: WayEnd): Room[] {
+  const start = placeOf(house, from)
+  if ('why' in start) return []
+  const terrain = terrainOf(house, { spots: start.groups.flat().map(({ point }) => point) })
+  const { cost } = spread(terrain, start)
+  if (!cost.includes(0)) return []
+  return terrain.layers.flatMap(({ floor, isStreet, grid, first }) => {
+    const isLed = (square: number) => square >= first && square < first + grid.count
+    if (!floor || !(isStreet || terrain.climbs.some(({ low, high }) => isLed(low) || isLed(high)))) return []
+    return floor.rooms.filter(({ outline, open }) => {
+      if (open) return false
+      for (const i of grid.within(bounds(outline)))
+        if (cost[first + i]! < Infinity && pointInPolygon(grid.at(i), outline)) return false
+      return true
+    })
+  })
 }
 
 // ---------------------------------------------------------------- from where, to where
@@ -184,8 +206,8 @@ function squaresAt(terrain: Terrain, place: Place, may: (square: number) => bool
 
 // ---------------------------------------------------------------- the search
 
-/** The squares from one to the other; nothing if there is no way. Where `filled` has a thing it goes only if it must. */
-function search(terrain: Terrain, start: Place, end: Place, filled?: Terrain): number[] | undefined {
+/** What it costs to get to each square, and from which one. Where `filled` has a thing one goes only if one must. */
+function spread(terrain: Terrain, start: Place, filled?: Terrain): { cost: Float64Array; before: Int32Array } {
   const { layers, climbs } = terrain
   const last = layers.at(-1)!
   const count = last.first + last.grid.count
@@ -231,6 +253,12 @@ function search(terrain: Terrain, start: Place, end: Place, filled?: Terrain): n
     }
     for (const { to, cost: by } of stairs.get(square) ?? []) reach(square, to, by)
   }
+  return { cost, before }
+}
+
+/** The squares from one to the other; nothing if there is no way. */
+function search(terrain: Terrain, start: Place, end: Place, filled?: Terrain): number[] | undefined {
+  const { cost, before } = spread(terrain, start, filled)
   const ends = squaresAt(terrain, end, (square) => cost[square]! < Infinity)
   if (!ends.length) return undefined
   const squares = [ends.reduce((a, b) => (cost[b]! < cost[a]! ? b : a))]

@@ -1,4 +1,5 @@
 /** Doors between the rooms, so that one gets into each of them from where one comes into the storey. */
+import { stepOffs } from '../../house/blocked.js'
 import { stairsGround } from '../../house/stairs.js'
 import { roofAt } from '../../house/roof.js'
 import { floorElevation, pointInPolygon, wallJunctions, wallLength, wallPoint } from '../../house/plan.js'
@@ -12,6 +13,8 @@ import type { Names } from './rooms.js'
 const WIDE = 0.86
 const HIGH = 2.05
 const STEP = 0.05
+/** So little of a wall will do for a door where there is no more. */
+const TIGHT = 0.95
 /** Metres before a door where one has to stand. */
 const BEFORE = [0.15, 0.45, 0.75]
 
@@ -59,7 +62,7 @@ function runsOf(floor: Floor, taken: P2[][], high: (p: P2) => number): Run[] {
       }
       last.to = at + STEP / 2
     }
-    return runs.filter(({ from, to }) => to - from >= DOORWAY)
+    return runs.filter(({ from, to }) => to - from >= TIGHT)
   })
 }
 
@@ -77,11 +80,29 @@ function placesIn({ from, to, wall }: Run, room: Room): number[] {
   return [...ends, ...between].map(cm)
 }
 
+const isTight = ({ from, to }: Run) => to - from < DOORWAY
+
 /** Which rooms of a storey one goes through first: a hall, then the large ones. */
 const RANK = ['hall', 'landing', 'living', 'kitchen', 'dining', 'study']
 const rankOf = ({ id }: Room) => {
   const at = RANK.indexOf(id.replace(/-\d+$/, ''))
   return at < 0 ? RANK.length : at
+}
+
+/** Whether one gets to this door from where one steps on or off the stairs in a room. */
+function isLedTo(door: Opening, floor: Floor, room: Room, stairs: readonly HouseObject[]): boolean {
+  const ends = new Map(
+    stairs.map((one) => {
+      const [foot, head] = stepOffs(one)
+      return [one.id, (one.floor === floor.id ? foot : head).filter((end) => pointInPolygon(end, room.outline))]
+    }),
+  )
+  const { doors } = new Ways(floor, room).reach(stairs, [], ends)
+  const parts = doors.get(door.id)
+  return stairs.every(({ id }) => {
+    const there = doors.get(id)!
+    return !there.size || [...there].some((part) => parts?.has(part))
+  })
 }
 
 /** Puts a door there; not where nobody gets to it past the stairs. */
@@ -105,7 +126,8 @@ function putIn(
     openings.push(door)
     const isFine = run.rooms.every((room) => {
       const there = stairs.filter(({ position }) => pointInPolygon(position, room.outline))
-      return !there.length || there.every((one) => new Ways(floor, room).leaves([], one))
+      if (!there.length) return true
+      return there.every((one) => new Ways(floor, room).leaves([], one)) && isLedTo(door, floor, room, there)
     })
     if (!isFine) {
       openings.pop()
@@ -141,6 +163,7 @@ export function connect(house: House, inner: readonly Inner[], names: Names): vo
       })
       const sorted = ways.toSorted(
         (a, b) =>
+          Number(isTight(a.run)) - Number(isTight(b.run)) ||
           rankOf(a.near) - rankOf(b.near) ||
           rankOf(a.next) - rankOf(b.next) ||
           b.run.to - b.run.from - (a.run.to - a.run.from),

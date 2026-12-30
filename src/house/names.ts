@@ -196,7 +196,7 @@ function openingName(house: House, found: Extract<Found, { kind: 'opening' }>, w
 }
 
 /** The outer door with a telling id, else the first one that doesn't lead into a garage or cellar. */
-function frontDoor(house: House): string | undefined {
+export function frontDoor(house: House): string | undefined {
   const floor = groundFloor(house)
   const doors = (floor?.walls ?? []).flatMap((wall) =>
     wall.openings.flatMap((item) => {

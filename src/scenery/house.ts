@@ -1,6 +1,8 @@
 /** One house from a few lines that name a style: `{ from: 'timber', seed: 7 }`. The same as on a plot of a village, by itself. */
 import { closest } from '../house/find.js'
 import { overlaid, rolled } from '../house/look.js'
+import { frontDoor } from '../house/names.js'
+import { findWay, shutRooms } from '../house/route.js'
 import { type Fault, type Problem, problemsIn, unshared } from '../house/problem.js'
 import type { House, Rect } from '../house/schema.js'
 import { isRecord, SHAPES } from '../house/shapes.js'
@@ -193,6 +195,7 @@ export async function growHouse(given: unknown, options: GrowOptions = {}): Prom
     const house =
       file.inside === false ? outer.house : await inside(outer, file, { found, reasons, textOf, turns, options })
     memory.pieces = pieces.of
+    if (file.inside !== false) found.push(...shutFaults(house, file))
     isDone = true
     const { wide, deep } = maker.room
     const usual = file.plot ? ` (its plots are ${wide[0]} to ${wide[1]} m wide and ${deep} m deep)` : ''
@@ -216,6 +219,16 @@ export async function growHouse(given: unknown, options: GrowOptions = {}): Prom
     if (isDone) round.done()
     else round.stop()
   }
+}
+
+/** A room nobody gets into from the front door: something stands before its own, or there is none. What is outside is the style's. */
+function shutFaults(house: House, file: StyledHouse): Fault[] {
+  const start = frontDoor(house)
+  if (!start) return []
+  return shutRooms(house, start).map(({ id }) => {
+    const way = findWay(house, start, id)
+    return { message: `nobody gets into "${id}"${'why' in way ? `: ${way.why}` : ''}`, item: file, key: 'from' }
+  })
 }
 
 /** A house that lies nowhere on its plot gets all of it as its garden, most of that at the back. */

@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test'
 import { blankFlat } from '../src/house/blank'
 import { bounds, pointInPolygon } from '../src/house/plan'
+import { frontDoor } from '../src/house/names'
+import { shutRooms } from '../src/house/route'
 import { isStairs } from '../src/house/stairs'
 import { startAt } from '../src/house/walk'
 import { isGoal, obstaclesOf, Ways } from '../src/house/ways'
@@ -120,7 +122,7 @@ const twoRooms = (open: Opening[], objects: HouseObject[] = [], zones: House['sc
     exterior: id !== 'w',
     openings,
   })
-  const room = (id: string, x: number) => ({ id, name: id, outline: [[x, 0], [x + 4, 0], [x + 4, 4], [x, 4]] as P2[] }) // prettier-ignore
+  const room = (id: string, x: number) => ({ id, name: id, floor: 'wood', walls: '#eeeeee', outline: [[x, 0], [x + 4, 0], [x + 4, 4], [x, 4]] as P2[] }) // prettier-ignore
   const door = { ...house.floors[0]!.walls[0]!.openings.find(({ id }) => id === 'front-door')!, id: 'in', at: 2 }
   const walls = [
     wall('s', [0, 0], [8, 0], [door]),
@@ -239,3 +241,25 @@ test('a way leads where the check of a room says one gets', async () => {
   // The squares of the two lie differently, so a gap of just the width of a person may be one for one only.
   expect(differs).toBeLessThanOrEqual(2)
 }, 60_000)
+
+test('one gets into every room of a home from a style', async () => {
+  // In these the doors were behind the stairs, or a wall was too short for one.
+  const homes = [['crooked', 5], ['fachwerk', 14], ['coast', 2], ['coast', 5], ['adobe', 8]] as const // prettier-ignore
+  for (const [from, seed] of homes) {
+    const { house: home, problems } = await growHouse({ from, seed })
+    expect([from, seed, shutRooms(home!, frontDoor(home!)!).map(({ id }) => id)]).toEqual([from, seed, []])
+    expect(problems.filter(({ message }) => message.startsWith('nobody'))).toEqual([])
+  }
+  // The door to this one opens onto the stairwell.
+  expect(shutRooms(house, 'front-door').map(({ id }) => id)).toEqual(['child'])
+}, 60_000)
+
+test('a style of one’s own hears of a room nobody gets into', async () => {
+  const text = `export const room = { wide: [10, 10], deep: 12 }
+export default () => (${JSON.stringify({ ...twoRooms([]), roofs: [], objects: [{ id: 'bed', type: 'bed', floor: 'one', position: [6, 2], rotation: 0 }], scene: { ...house.scene, plot: [-1, -2, 9, 8], zones: [] } })})`
+  const { house: home, problems } = await growHouse({ from: 'own.style.ts' }, { styleOf: () => text })
+  expect(home).toBeDefined()
+  expect(problems.map(({ message }) => message)).toContainEqual(
+    expect.stringMatching(/nobody gets into "right": no door/),
+  )
+})

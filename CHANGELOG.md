@@ -7,6 +7,8 @@ All notable changes to **formhouse** are documented in this file.
 - `growScenery(…, { only: 'layout' })` gives ways, plots, water and ground without a house, and `used`, the plots that would get one; `measureLayout`
   says what a street plan is like: crossings, loops, dead ends, how crooked, how much of it is lined with houses, how far one walks. `bun
   scripts/layouts.ts` prints that for many seeds and compares it with an earlier run.
+- **Fixed**: in about one of twenty homes grown from a style nobody got into some rooms upstairs: their doors were behind the stairs, or missing where a wall was short. Doors are where one gets to from the last step now. `growHouse` checks it, for
+  styles of your own, too, and tells `nobody gets into "bedroom"` with the reason. All other homes have the same rooms and doors as before.
 - **`findWay(house, from, to)`**: the way somebody walks from one place to another, from the garden to a bed upstairs: around the furniture, through doors, over stairs. As plain data, points with storey and height, and which door comes after how many metres. If there is none it says why: `rack is in the way from Hall (hall) to Study (study): leave 60 cm to walk`.
 - **Doors that cross**: `checkProp`, and the answer to an agent that builds a piece, tell when two doors or drawers of a piece go through each other when both are open, and with which `turn` they don't. The standard wardrobe did it itself when it was 1.8 m or wider: its inner doors turn 85 degrees now.
 - **Fixed**: an outline with a `round` wider than half of its narrowest place turned inside out there; its edge goes in to the middle at most now.
