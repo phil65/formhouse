@@ -4,11 +4,12 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-30
+
 - **`near` has a say in which storey a room comes to**: `near: [['bedroom', 'bath-2']]` brings both to one storey where there is space, before only a study, a sitting room or a store did that. A pair that stays on two storeys says so, and no longer to try another seed. Without `near` the plans are the same.
 - [`quantities(house)`](docs/quantities.md): what a house needs, worked out when asked. Square metres of floors, walls, ceilings and roofs by surface, metres of skirting board, openings by size and pieces by kind with how many, for the house and for each room. In programs of an agent `quantities()`.
 - [`product`](docs/quantities.md#products) says which product of a shop a thing is, at the thing or in the `meta` of a `*.prop.ts`: `brand`, `name`, `mpn`, `gtin` (its check digit has to be right) and `url`. `quantities` counts by it.
 - `roomArea` takes the floor off once where the openings of two stairs lie over each other.
-- **Furnishing takes less work**, most in large buildings (a 16-storey tower about a quarter less): rooms of one kind read their program once, and finding a place looks only at the floor around each thing. Checks, meshes of timber houses and flat ground are quicker, too. What comes out is the same.
 - **The programs of pieces, rooms and styles that come along start in a fifth of the time**, some 5 to 10% of a furnished house. Files of a host's own, and changed copies of ours, run as guarded as before.
 - **Places are drawn with fewer triangles**: round things in them, from a flower to a barrel, have only as many corners as one can see from four metres away. A festival has 0.7 million triangles instead of 1.8, a village with a stand of flowers 332,000 instead of 434,000. A house by itself, and what is built `apart`, stays exact.
 - **Places take a quarter less memory** for the same triangles: directions of their points are kept in whole numbers, and plain colors without the place in a texture.
