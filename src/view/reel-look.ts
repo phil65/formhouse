@@ -61,8 +61,9 @@ export function twin(node: THREE.Object3D, surface: (material: THREE.Material) =
   copy.visible = true
   const { leaf, joint } = node.userData
   if (leaf) copy.userData = { leaf, joint }
-  // What has a name of its own is a thing by itself: the chimney on the roof.
-  for (const child of node.children) if (child.userData.id === undefined) copy.add(twin(child, surface))
+  // What has a name of its own is a thing by itself: the chimney on the roof. So is the flat ceiling under it.
+  for (const child of node.children)
+    if (child.userData.id === undefined && !child.userData.lid) copy.add(twin(child, surface))
   return copy
 }
 

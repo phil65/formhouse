@@ -6,6 +6,7 @@
 import * as THREE from 'three'
 import type { MaterialLibrary } from '../build/materials.js'
 import { buildObject } from '../build/objects.js'
+import type { Lid } from '../build/slabs.js'
 import { buildStructure } from '../build/structure.js'
 import { finishPainting } from '../build/textures.js'
 import { expanseOf, radiusOf, sightOf } from '../house/expanse.js'
@@ -61,6 +62,8 @@ interface Piece {
   object?: HouseObject
   /** The door outside it hangs on. */
   door?: Piece | undefined
+  /** The room whose ceiling it is: a flat one goes with the roof over it, but not without its room. */
+  ceilingOf?: string | undefined
   opening?: { item: Opening; wall: Wall }
   /** What opens on an object, by name. */
   joints?: string[]
@@ -188,14 +191,17 @@ export class Reel {
     const seasons = (changing.get(SCENE)?.get('season') ?? [])
       .flatMap(({ steps }) => steps.map(({ value }) => value as Scene['season'] | null))
       .filter((one) => one !== null)
-    for (const [id, node] of this.#structure(scene.season)) {
+    for (const [key, node] of this.#structure(scene.season)) {
+      const { lid } = node.userData as { lid?: Lid }
+      const id = lid?.roof ?? key
       const found = find(house, id)
       this.#add({
         id,
+        ceilingOf: lid?.room,
         floor: floors.get(id),
-        saw: seasons.some((one) => !alike(node, this.#structure(one).get(id))) ? { season: scene.season } : {},
+        saw: seasons.some((one) => !alike(node, this.#structure(one).get(key))) ? { season: scene.season } : {},
         ...(found?.kind === 'opening' && { opening: { item: found.item, wall: found.wall } }),
-        build: ({ season }) => this.#structure(season).get(id) ?? node,
+        build: ({ season }) => this.#structure(season).get(key) ?? node,
       })
     }
     for (const object of house.objects) {
@@ -274,9 +280,13 @@ export class Reel {
     for (const [i, child] of whole.children.entries()) {
       if (child.userData.id === undefined) add(`~${i}`, child)
       child.traverse((node) => {
-        const { id, kind } = node.userData as { id?: string; kind?: string }
+        const { id, kind, lid } = node.userData as { id?: string; kind?: string; lid?: Lid }
         // No id begins like that: a thing may be called like the terrain or the block around a flat.
         if (id !== undefined) add(kind === 'ground' ? `~${id}` : id, node)
+        if (!lid) return
+        const key = `~${lid.roof}/${lid.room}`
+        add(key, node)
+        nodes!.get(key)!.userData = { lid }
       })
     }
     this.#structures.set(season, nodes)
@@ -309,8 +319,9 @@ export class Reel {
     for (let time = 0; time <= seconds; time += 0.25) this.#set(time)
     // Surfaces nobody has seen yet would be painted bit by bit.
     finishPainting()
-    const changing = this.#pieces.flatMap(({ id, looks }) =>
-      looks.size > 1 || this.rehearsal.changing.get(id)?.has('opacity') ? [...looks.values()] : [],
+    const fades = (id?: string) => id !== undefined && this.rehearsal.changing.get(id)?.has('opacity')
+    const changing = this.#pieces.flatMap(({ id, ceilingOf, looks }) =>
+      looks.size > 1 || fades(id) || fades(ceilingOf) ? [...looks.values()] : [],
     )
     // Only a picture has the card really get everything ready; of that a dot is enough.
     const { renderer } = this.lender
@@ -462,8 +473,10 @@ export class Reel {
     const { id, object, outer } = piece
     const { house, film, number, onWay, shifted, pivotOf } = this.rehearsal
     // What hangs on a door outside goes away with it when it opens.
-    const { door } = piece
-    const opacity = clamp(number(id, 'opacity', time, 1)) * (door ? clamp(1 - this.#open(door, time) * 6) : 1)
+    const { door, ceilingOf } = piece
+    const left = (one: string) => clamp(number(one, 'opacity', time, 1))
+    const opacity =
+      left(id) * (ceilingOf === undefined ? 1 : left(ceilingOf)) * (door ? clamp(1 - this.#open(door, time) * 6) : 1)
     const { a, b, k } = this.#appearance(piece, time)
     const [open, joints] = [this.#open(piece, time), this.#joints(piece, time)]
     const [by, turn, scale] = [shifted(id, time), number(id, 'turn', time, 0), number(id, 'scale', time, 1)]

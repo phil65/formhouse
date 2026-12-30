@@ -1,5 +1,5 @@
 /** Floors and ceilings of the rooms. */
-import type * as THREE from 'three'
+import * as THREE from 'three'
 import { buildingRect } from '../house/building.js'
 import { stairOpenings } from '../house/place.js'
 import { planeHeight, roofPlanes } from '../house/roof.js'
@@ -10,6 +10,12 @@ import { CEILING, floorContext } from './context.js'
 import type { Half } from './geometry.js'
 import { Builder, clipAll, convexParts, edges, rectOutline, subtractEach } from './geometry.js'
 import { skylightArea } from './roofs.js'
+
+/** What is flat under a roof goes away with it, and with its room. */
+export interface Lid {
+  roof: string
+  room: string
+}
 
 export function buildRooms(context: FloorContext): THREE.Group[] {
   const { house, floor, index, elevation, ceiling, above, below, cut, lib, roofs } = context
@@ -52,13 +58,15 @@ export function buildRooms(context: FloorContext): THREE.Group[] {
     if (cut === undefined && house.building && !above && !house.roofs.length)
       b.level(room.outline, ceiling, plain, false)
 
-    // Under a roof: a flat ceiling where the slope is higher than the room.
+    const group = b.group(room.id, 'room')
+    // Under a roof: a flat ceiling where the slope is higher than the room. It is by itself, for films: they take a roof off.
     if (cut === undefined) {
       let open = convexParts(room.outline)
       for (const other of above?.rooms ?? []) {
         for (const part of convexParts(other.outline)) open = subtractEach(open, edges(part))
       }
       for (const roof of house.roofs) {
+        const under = new Builder()
         const planes = roofPlanes(roof)
         const region: Half[] = [
           ...edges(rectOutline(roof.rect)),
@@ -82,16 +90,21 @@ export function buildRooms(context: FloorContext): THREE.Group[] {
           hole.forEach((p, i) => {
             const q = hole[(i + 1) % 4]!
             const top = (r: P2) => Math.min(...planes.map((plane) => planeHeight(plane, ...r)))
-            b.strip(p, q, ceiling, top, plain, [p[1] - q[1], q[0] - p[0]])
+            under.strip(p, q, ceiling, top, plain, [p[1] - q[1], q[0] - p[0]])
           })
         }
         const shown = roofs.some((r) => r.id === roof.id)
         for (const part of flat) {
-          b.level(part, ceiling, plain, false)
-          if (!shown) b.level(part, ceiling + 0.02, plain)
+          under.level(part, ceiling, plain, false)
+          if (!shown) under.level(part, ceiling + 0.02, plain)
         }
+        const meshes = under.meshes()
+        if (!meshes.length) continue
+        const lid = new THREE.Group()
+        lid.userData = { lid: { roof: roof.id, room: room.id } satisfies Lid }
+        group.add(lid.add(...meshes))
       }
     }
-    return b.group(room.id, 'room')
+    return group
   })
 }

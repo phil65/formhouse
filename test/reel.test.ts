@@ -317,3 +317,50 @@ test('a chair called like the building goes without it', () => {
   expect(left('building')).toBe(other)
   expect(left('ground')).toBe(other)
 }, 30_000)
+
+/** What is over a point of the plan at a second, from the bottom up: whose shadow would fall there, and how dense it is. */
+function shadeOver({ drawn }: ReturnType<typeof stage>, film: Reel, time: number, [x, y, z]: [number, number, number]) {
+  film.draw(time, FRAME)
+  const casting: THREE.Object3D[] = []
+  drawn.at(-1)!.traverseVisible((node) => {
+    if ((node as THREE.Mesh).isMesh && node.castShadow) casting.push(node)
+  })
+  const up = new THREE.Raycaster(new THREE.Vector3(x, z, -y), new THREE.Vector3(0, 1, 0))
+  return up.intersectObjects(casting, false).map(({ object, point }) => ({
+    z: Math.round(point.y * 100) / 100,
+    density: (object.customDepthMaterial as THREE.Material | undefined)?.opacity ?? 1,
+  }))
+}
+
+test('the flat ceiling under a roof goes with it: the room beneath is lit once the roof is gone', () => {
+  const on = stage()
+  const film = on.reel([[{ focus: 'house', from: 'south' }, { seconds: 6 }]], {
+    things: [{ what: 'main-roof', start: 0, seconds: 4, to: { opacity: 0 } }],
+  })
+  const over = (time: number) => shadeOver(on, film, time, [3, 3.2, 4])
+  const [ceiling, ...roof] = over(0)
+  expect(ceiling!.z).toBeLessThan(5.6)
+  expect(roof.length).toBeGreaterThan(0)
+  const half = over(2)
+  expect(half.map(({ z }) => z)).toEqual([ceiling!, ...roof].map(({ z }) => z))
+  for (const { density } of half) expect(density).toBeCloseTo(0.5)
+  expect(over(5)).toEqual([])
+  expect(over(0)).toEqual([ceiling!, ...roof])
+  film.dispose()
+}, 30_000)
+
+test('the flat ceiling is lifted off with the roof, and is gone with its room', () => {
+  const on = stage()
+  const film = on.reel([[{ focus: 'house', from: 'south' }, { seconds: 9 }]], {
+    things: [
+      { what: 'main-roof', start: 1, seconds: 1, to: { up: 3 } },
+      { what: 'bedroom', start: 4, seconds: 1, to: { opacity: 0 } },
+    ],
+  })
+  const over = (time: number) => shadeOver(on, film, time, [3, 3.2, 4]).map(({ z }) => z)
+  const before = over(0)
+  const lifted = before.map((z) => Math.round((z + 3) * 100) / 100)
+  expect(over(3)).toEqual(lifted)
+  expect(over(6)).toEqual(lifted.slice(1))
+  film.dispose()
+}, 30_000)
