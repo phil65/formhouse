@@ -233,19 +233,20 @@ gaps between them. See [the example](../examples/medina.scenery.yaml). The idea 
 2. Each step tries 18 spots: one at a street, the others beside a house that stands, behind it, across the lane, at its end
    or round the corner. A spot counts if the house has room and one can walk from its doorstep, 2.3 m wide, to a street, to
    the square or to another doorstep. Shared walls and a short way from the middle count for it, and so does leading a lane
-   round a corner. The best gets the house, until there are 200.
+   round a corner. The best gets the house, until there are 200 or nothing has fitted for 60 steps.
 3. `gaps.ts` looks for the shortest way from each door to the streets, the longest first. The others join it where they
    meet it. Up to nine links go through where two lanes come close and the way round is over 60 m. The rest stay blind.
 4. A lane is as wide as its narrowest spot, 1.6 to 3.6 m, mostly around 2 m. A house that a lane can't get past is
    taken away again. Each plot belongs to the way before its front.
 
-Names go to the streets from the gates first. All 200 plots are there however many houses a place asks for, so one more moves
+Names go to the streets from the gates first. It has all its plots however many houses a place asks for, so one more moves
 nothing. The land behind the rows is not all filled: over ten seeds there are 28 to 36 houses per hectare, a little less than in an old town,
 in dense clumps with gaps between them. Styles that fill their plot (`island`) look closer than those that don't (`adobe`).
 
-With a river the place stays on one bank and the first street crosses it. A sea gets a side without a gate. Both leave less room:
-beside a river there were plots for 76 to 174 houses, with a sea as well for 55 to 114. On hills a plot on too steep a spot is left out. The plots have the width and depth of the style of the
-place, also where `changes` gives a lane another one. It takes longer than the others, several times as long as an old town.
+With a river the place stays on one bank and the first street crosses it. A sea gets a side without a gate. Both leave less
+room: beside a river there were plots for 68 to 180 houses, with a sea as well for 54 to 114, and for fewer where a style has large
+plots (`suburb`). On hills a plot on too steep a spot is left out. The plots have the width and depth of the style of the place, also
+where `changes` gives a lane another one. It takes longer than the others, about a quarter of a second.
 
 ## What an algorithm keeps to
 

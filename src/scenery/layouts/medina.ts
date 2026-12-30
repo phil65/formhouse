@@ -27,6 +27,12 @@ const STEP = 1.5
 
 /** Beside a house where so many didn't fit there is no room. */
 const TRIES = 20
+/** After so many steps without a house there is no more room. */
+const IDLE = 60
+/** From door to door, at most. */
+const LONGEST = 32
+/** The houses are looked up by squares of this size. */
+const PATCH = 16
 
 interface House extends Box {
   /** Where its front is, and which way one looks from there into it. */
@@ -42,6 +48,8 @@ interface House extends Box {
   opens?: boolean
   /** How often nothing would go beside it. */
   tries: number
+  /** From the middle of the place. */
+  far: number
 }
 
 type Line = readonly [P2, P2]
@@ -132,33 +140,47 @@ export function medina({ seed, size, wished, room }: Ask, names: string[]): Stre
     // A neighbour that is turned a little may take a corner of it.
     const deep = lane / 2 - 0.3
     const step = { at: point(into, -deep, front), rotation: box.rotation, half: [0.4 * open, deep] as P2 }
-    return { ...box, front, into, lane, row: 1, tries: 0, step }
+    return { ...box, front, into, lane, row: 1, tries: 0, far: reach(...box.at), step }
   }
 
-  const isNear = (a: P2, b: P2) => Math.abs(a[0] - b[0]) < 36 && Math.abs(a[1] - b[1]) < 36
-  const around = (p: P2) => houses.filter(({ at }) => isNear(at, p))
   const corner = size / 2 - 5
   const radius = reach(high / 2, room.deep / 2)
-  function fits(one: House, nearby: House[]) {
+  const isNear = (a: P2, b: P2, r: number) => Math.abs(a[0] - b[0]) < r && Math.abs(a[1] - b[1]) < r
+  const patches = new Map<number, House[]>()
+  /** All houses with their middle in this square, and some more. */
+  function around([x, y]: P2, r: number) {
+    const found: House[] = []
+    for (let i = Math.floor((x - r) / PATCH); i <= Math.floor((x + r) / PATCH); i++)
+      for (let j = Math.floor((y - r) / PATCH); j <= Math.floor((y + r) / PATCH); j++)
+        for (const one of patches.get(1000 * i + j) ?? []) found.push(one)
+    return found
+  }
+  /** The houses around it, if there is room for it. */
+  function fits(one: House): House[] | undefined {
     const [x, y] = onPlan(one, [0, one.half[1]])
-    if (Math.max(Math.abs(x), Math.abs(y), ...one.at.map(Math.abs)) > corner - one.half[0] || !isDry([x, y]))
-      return false
+    if (Math.max(Math.abs(x), Math.abs(y), ...one.at.map(Math.abs)) > corner - one.half[0] || !isDry([x, y])) return
+    if (sites.some((site) => meet(one.step, site)) || !clear(one)) return
+    const nearby = around(one.at, radius + 1.5 * room.deep)
     const off = ({ at }: Box) => reach(at[0] - one.at[0], at[1] - one.at[1])
     const least = Math.min(low, room.deep) / 2
-    if (nearby.some((other) => off(other) < 2 * least)) return false
+    if (nearby.some((other) => off(other) < 2 * least)) return
     const houses = nearby.filter((other) => off(other) < 2 * radius + 4)
-    if (houses.some((other) => meet(one, other, 0.01) || meet(one, other.step) || meet(one.step, other))) return false
-    if (paths.some((line) => isNear(line[0], one.at) && hits(one, line, PASS))) return false
-    return !sites.some((site) => meet(one.step, site)) && clear(one)
+    if (houses.some((other) => meet(one, other, 0.01) || meet(one, other.step) || meet(one.step, other))) return
+    const beside = LONGEST / 2 + radius + 2
+    if (paths.some((line) => line.some((p) => isNear(p, one.at, beside)) && hits(one, line, PASS))) return
+    return nearby
   }
 
   const door = ({ front, into }: House) => point(into, -STEP, front)
   /** Its doorstep has to join the open ground: that of a street, of the square, or before another door. */
-  function join(one: House, houses: House[]): Line[] | undefined {
+  function join(one: House): Line[] | undefined {
     const own = door(one)
-    const walls = [one, ...houses, ...sites]
-    const isFree = (path: Line[]) => !path.some((line) => walls.some((box) => hits(box, line, PASS)))
     if (pointInPolygon(own, square)) return [[own, own]]
+    const houses = around(own, LONGEST + radius + 2)
+    const walls = [one, ...houses, ...sites]
+    const isFree = (path: Line[]) =>
+      path.reduce((sum, line) => sum + lengthOf(line), 0) < LONGEST &&
+      !path.some((line) => walls.some((box) => hits(box, line, PASS)))
     const street = edges.map(({ line }) => nearestOn(line, own)).reduce((p, q) => (q.far < p.far ? q : p))
     const doors = houses
       .map((other) => ({ other, far: reach(door(other)[0] - own[0], door(other)[1] - own[1]) }))
@@ -250,32 +272,34 @@ export function medina({ seed, size, wished, room }: Ask, names: string[]): Stre
     return (
       9 * walls.reduce<number>((p, q) => p + q, 0) +
       4 * Math.min(2, shared) -
-      2.5 * reach(...one.at) +
+      2.5 * one.far +
       (one.opens ? 14 : 0) +
       8 * chance(seed, key, 'worth')
     )
   }
   // Where nothing fits any more it goes on further out.
   let idle = 0
-  for (let n = 0; n < 440 && houses.length < HOUSES; n++) {
+  for (let n = 0; n < 440 && idle < IDLE && houses.length < HOUSES; n++) {
     let best: { one: House; path: Line[]; worth: number } | undefined
     // Where it closes itself in, all of them are asked again.
     if (houses.filter((one) => one.tries < TRIES).length < 6) for (const one of houses) one.tries = 0
     const near = houses
       .filter((one) => one.tries < TRIES)
-      .sort((a, b) => reach(...a.at) - reach(...b.at))
+      .sort((a, b) => a.far - b.far)
       .slice(0, 40)
     for (let k = 0; k < 18; k++) {
       const key = `house ${n} ${k}`
       const host = n < 8 || k < 1 ? undefined : near[Math.floor(chance(seed, key, 'host') ** 2 * near.length)]
       const one = host ? next(host, key) : first(key, n < 5, idle)
       if (!one || one.row > 4) continue
-      const nearby = around(one.at)
-      const isFit = fits(one, nearby)
-      if (host && !isFit) host.tries++
-      const own = isFit ? worth(one, nearby, key) : -Infinity
-      if (!isFit || (best && own < best.worth)) continue
-      const path = join(one, nearby)
+      const nearby = fits(one)
+      if (!nearby) {
+        if (host) host.tries++
+        continue
+      }
+      const own = worth(one, nearby, key)
+      if (best && own < best.worth) continue
+      const path = join(one)
       if (path) best = { one, path, worth: own }
     }
     if (!best) {
@@ -284,6 +308,8 @@ export function medina({ seed, size, wished, room }: Ask, names: string[]): Stre
     }
     idle = 0
     houses.push(best.one)
+    const [i, j] = best.one.at.map((v) => Math.floor(v / PATCH)) as [number, number]
+    patches.set(1000 * i + j, [...(patches.get(1000 * i + j) ?? []), best.one])
     paths.push(...best.path)
   }
 
