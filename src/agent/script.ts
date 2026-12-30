@@ -1302,7 +1302,9 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         const sheet = await asked(() => view.sheet?.(films.at(-1)!.film))
         const image = sheet && imageOf(sheet.picture)
         if (image) {
-          const dark = sheet.dark.length ? ` Nearly black: ${sheet.dark.join(', ')}.` : ''
+          const dark = sheet.dark.length
+            ? ` Nearly black: ${sheet.dark.map((one) => (typeof one === 'string' ? one : `${one.name} (${one.time.toFixed(1)} s)`)).join(', ')}.`
+            : ''
           content.push({
             type: 'text',
             text: `The film in stills, numbered shot.key with the second ("+": halfway to the next key, or the end of its hold).${dark}`,

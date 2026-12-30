@@ -2,12 +2,14 @@
 import * as THREE from 'three'
 import type { P2, Surface } from '../../house/schema.js'
 import { farFrom, onPlan } from '../../scenery/box.js'
+import { reach, towards } from '../../scenery/dice.js'
 import { canalMeshes, cutGround } from './canals.js'
 import { cutsOf, heightAt, landAt, nearestOn } from '../../scenery/ground.js'
 import { groundSurfaces, KINDS, patchesOf } from '../../scenery/kinds.js'
 import type { Box, Grown, Way } from '../../scenery/schema.js'
 import { drawnLine, drawnWidth, EDGE, LEVEL, outOf, SQUARE, wayUp } from '../../scenery/stand.js'
 import type { Steps } from '../../steps.js'
+import { Builder } from '../geometry.js'
 import type { Land, Materials } from '../types.js'
 import { pavementsOf } from './city.js'
 import { horizonOf } from './horizon.js'
@@ -34,8 +36,9 @@ function skin(
   cuts?: Grown,
 ): THREE.Mesh {
   const index: number[] = []
+  const stops = gaps.length ? new Set(gaps) : undefined
   for (let i = 0; i + row < points.length; i++) {
-    if (i % row === row - 1 || gaps.some((gap) => i < gap && i + row >= gap)) continue
+    if (i % row === row - 1 || stops?.has(i - (i % row) + row)) continue
     // Cut from the north-west to the south-east, as `heightAt` has it.
     index.push(i, i + 1, i + row, i + 1, i + row + 1, i + row)
   }
@@ -128,16 +131,58 @@ function* groundOf(grown: Grown, lib: Materials): Steps<THREE.Mesh[]> {
   return all
 }
 
+interface Paved {
+  x: number
+  y: number
+  c: number
+  s: number
+  hw: number
+  hd: number
+  /** Half-extents of the box's axis-aligned envelope, adjusted for the rounding of `towards`. */
+  rx: number
+  ry: number
+  scale: number
+}
+
 /** How much of the patches there is at a point of the ground: none from 0 down. */
 export function coverOf(grown: Grown, cover: (p: P2) => number): (point: [number, number, number]) => number {
   const [water] = grown.water?.waters ?? []
-  const paved = pavedIn(grown)
-  return ([x, y, z]) =>
-    paved.reduce(
-      (most, box) => Math.min(most, (farFrom(box, [x, y]) - CLEAR) / 2),
-      // Nothing grows where the ground goes down to water.
-      water ? Math.min(cover([x, y]), (z - water.level - DRY) / 0.3) : cover([x, y]),
-    )
+  const paved: Paved[] = pavedIn(grown).map(({ at: [x, y], rotation, half: [hw, hd] }) => {
+    const [c, s] = towards(rotation)
+    const det = c * c + s * s
+    return {
+      x,
+      y,
+      c,
+      s,
+      hw,
+      hd,
+      rx: (Math.abs(c) * hw + Math.abs(s) * hd) / det,
+      ry: (Math.abs(s) * hw + Math.abs(c) * hd) / det,
+      scale: 1 / Math.sqrt(det),
+    }
+  })
+  return ([x, y, z]) => {
+    // Nothing grows where the ground goes down to water.
+    let most = water ? Math.min(cover([x, y]), (z - water.level - DRY) / 0.3) : cover([x, y])
+    let limit = most * 2 + CLEAR
+    if (limit <= 0) return most
+    for (const box of paved) {
+      const dx = x - box.x
+      const dy = y - box.y
+      const reachLimit = limit * box.scale + 1e-9
+      if (Math.abs(dx) >= box.rx + reachLimit || Math.abs(dy) >= box.ry + reachLimit) continue
+      const ox = Math.max(0, Math.abs(dx * box.c + dy * box.s) - box.hw)
+      const oy = Math.max(0, Math.abs(dy * box.c - dx * box.s) - box.hd)
+      const next = (reach(ox, oy) - CLEAR) / 2
+      if (next < most) {
+        most = next
+        limit = most * 2 + CLEAR
+        if (limit <= 0) break
+      }
+    }
+    return most
+  }
 }
 
 /** The ground as `mesh` has it, the first of `landSteps`, for the blades of grass on it, also beyond the edge. `patches`: they are of grass, else what is between them. */
@@ -297,20 +342,11 @@ export function rowsOf(grown: Grown, way: Way): Rows {
   return { points, uvs, gaps }
 }
 
-function wayOf(grown: Grown, way: Way, lib: Materials): THREE.Mesh {
-  const { points, uvs, gaps } = rowsOf(grown, way)
-  // Row by row to the right-hand side of the one before: seen from above.
-  const few = thinned(points, ACROSS.length, uvs, gaps)
+function waySurface(grown: Grown, way: Way, lib: Materials): THREE.Material {
   const surfaces = groundSurfaces(grown.ground, grown.city)
   const isAsphalt = grown.layout?.frontage === 'garden' && !grown.ground.unpaved
   const road = isAsphalt ? KINDS[grown.ground.kind ?? 'meadow'].city.way : surfaces.square
-  return skin(
-    few.points,
-    ACROSS.length,
-    few.uvs,
-    lib.get(!way.is || way.is === 'footpath' || grown.paths?.includes(way.id) ? surfaces.way : road),
-    few.gaps,
-  )
+  return lib.get(!way.is || way.is === 'footpath' || grown.paths?.includes(way.id) ? surfaces.way : road)
 }
 
 /** The direction to the right of a line at one of its points. */
@@ -343,11 +379,29 @@ function squareOf({ square, ground }: Grown, lib: Materials): THREE.Mesh {
 
 export function* landSteps(grown: Grown, lib: Materials): Steps<THREE.Mesh[]> {
   const meshes = yield* groundOf(grown, lib)
+  const raised = new Builder()
+  const ways = new Map<THREE.Material, Rows>()
   for (const way of grown.ways) {
-    if (way.levels) meshes.push(...raisedWay(way, grown, lib, overBridge(grown, way)))
-    else meshes.push(wayOf(grown, way, lib))
+    if (way.levels) raisedWay(raised, way, grown, lib, overBridge(grown, way))
+    else {
+      const { points, uvs, gaps } = rowsOf(grown, way)
+      // Row by row to the right-hand side of the one before: seen from above.
+      const few = thinned(points, ACROSS.length, uvs, gaps)
+      if (few.points.length) {
+        const material = waySurface(grown, way, lib)
+        let all = ways.get(material)
+        if (!all) ways.set(material, (all = { points: [], uvs: [], gaps: [] }))
+        const base = all.points.length
+        if (base) all.gaps.push(base)
+        for (const p of few.points) all.points.push(p)
+        for (const uv of few.uvs) all.uvs.push(uv)
+        for (const gap of few.gaps) all.gaps.push(gap + base)
+      }
+    }
     yield
   }
+  meshes.push(...raised.meshes())
+  for (const [material, { points, uvs, gaps }] of ways) meshes.push(skin(points, ACROSS.length, uvs, material, gaps))
   const flat = [
     ...(grown.layout ? [] : [squareOf(grown, lib)]),
     ...(yield* pavementsOf(grown, lib)),

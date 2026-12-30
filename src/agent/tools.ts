@@ -70,8 +70,8 @@ export interface ViewControl {
   reveal?(id: string, top: number): void
   /** A PNG or JPEG data URL; doesn't move the person's camera. An empty target: what they see now. */
   capture(target: ViewTarget): Promise<string>
-  /** Stills of a film on one picture; `dark`: the numbers of those that are nearly black. */
-  sheet?(film: Film): Promise<{ picture: string; dark: string[] }>
+  /** Stills of a film on one picture; `dark`: the stills that are nearly black. */
+  sheet?(film: Film): Promise<{ picture: string; dark: readonly (string | { name: string; time: number })[] }>
   /** What there is to draw, as it is built by now: with it the agent hears when a thing or the house gets too heavy. */
   weights?(): Weights | undefined
 }

@@ -7,9 +7,11 @@ import { Walk } from '../demo/walk'
 import { lettering } from '../src/build/lettering'
 import { readFilm } from '../src/agent/films'
 import { growScenery } from '../src/scenery/index'
+import { HouseView } from '../src/view/house-view'
 import { PiecePictures } from '../src/view/piece-pictures'
-import { Projector } from '../src/view/projector'
-import { Stage } from '../src/view/stage'
+import { rehearse } from '../src/house/film'
+import { DARK, isDark, Projector, stillsOf } from '../src/view/index'
+import { MAX_LIGHTS, Stage } from '../src/view/stage'
 import { testHouse } from './house'
 import { Element, onScreen } from './screen'
 
@@ -186,4 +188,259 @@ test('who walks through the town of the demo turns the head with one finger or t
     send('pointerup', {})
     expect(counts()).toEqual([0, 0])
     for (const one of [turned, gone]) one.mockRestore()
+  }))
+
+test('interior shots stay at MAX_LIGHTS visible point lights with or without room lamps', () =>
+  onScreen(() => {
+    for (const time of ['day', 'evening'] as const) {
+      const base = testHouse('en')
+      const extra = Array.from({ length: 8 }, (_, i) => ({
+        id: `lamp-${i}`,
+        type: 'floorlamp' as const,
+        floor: base.floors[0]!.id,
+        position: [2 + i * 0.3, 2] as [number, number],
+        rotation: 0,
+        on: time === 'evening',
+      }))
+      const stage = new Stage({ ...base, scene: { ...base.scene, time }, objects: [...base.objects, ...extra] })
+      const seen: number[] = []
+      const render = stage.renderer.render.bind(stage.renderer)
+      stage.renderer.render = (scene, camera) => {
+        if (scene === stage.scene) {
+          let lights = 0
+          scene.traverseVisible((node) => {
+            if (node instanceof THREE.PointLight) lights++
+          })
+          seen.push(lights)
+        }
+        return render(scene, camera)
+      }
+      // Ground floor (many lamps in evening) and upstairs (no lamps by day)
+      stage.shoot({ width: 128, height: 96, target: { at: [3, 2, 1.5] } })
+      stage.shoot({ width: 128, height: 96, target: { at: [3, 3, 4.2] } })
+      expect(seen).toEqual([MAX_LIGHTS, MAX_LIGHTS])
+      stage.dispose()
+    }
+  }))
+
+test('interior shots keep the nearest lamps, respect lamps limit, and lit looks never exceed MAX_LIGHTS', () =>
+  onScreen(() => {
+    const base = testHouse('en')
+    const floor = base.floors[0]!.id
+    // Five far lamps first in object order, then a sixth lamp right next to the camera at [3, 2].
+    const lamps = [
+      ...Array.from({ length: 5 }, (_, i) => ({
+        id: `far-${i}`,
+        type: 'floorlamp' as const,
+        floor,
+        position: [6.5, 0.5 + i * 0.4] as [number, number],
+        rotation: 0,
+        on: true,
+      })),
+      {
+        id: 'near-lamp',
+        type: 'floorlamp' as const,
+        floor,
+        position: [3.2, 2.1] as [number, number],
+        rotation: 0,
+        on: true,
+      },
+    ]
+    const stage = new Stage({
+      ...base,
+      scene: { ...base.scene, time: 'evening' },
+      objects: [...base.objects.filter((o) => o.type !== 'floorlamp' && o.type !== 'fireplace'), ...lamps],
+    })
+    const countLights = () => {
+      let total = 0
+      let house = 0
+      const on: string[] = []
+      stage.scene.traverseVisible((node) => {
+        if (node instanceof THREE.PointLight) total++
+        if (node.userData.light) {
+          house++
+          let cur: THREE.Object3D | null = node
+          while (cur && !cur.userData.id) cur = cur.parent
+          if (cur?.userData.id) on.push(cur.userData.id as string)
+        }
+      })
+      return { total, house, on }
+    }
+    let shotState = { total: 0, house: 0, on: [] as string[] }
+    const render = stage.renderer.render.bind(stage.renderer)
+    stage.renderer.render = (scene, camera) => {
+      if (scene === stage.scene) shotState = countLights()
+      return render(scene, camera)
+    }
+
+    // Finding 1a: nearest lamp stays on, furthest drops off, total stays MAX_LIGHTS.
+    stage.shoot({ width: 128, height: 96, target: { at: [3, 2, 1.5] } })
+    expect(shotState.total).toBe(MAX_LIGHTS)
+    expect(shotState.house).toBe(MAX_LIGHTS - 1)
+    expect(shotState.on).toContain('near-lamp')
+
+    // Finding 1b: lamps: 0 keeps house lamps off during interior shoot, while total stays MAX_LIGHTS.
+    stage.show({ view: 'outside', lamps: 0 })
+    stage.shoot({ width: 128, height: 96, target: { at: [3, 2, 1.5] } })
+    expect(shotState.total).toBe(MAX_LIGHTS)
+    expect(shotState.house).toBe(0)
+
+    // Finding 4: lit: true without lamps, with explicit lamps = MAX_LIGHTS, and with lamps = 0.
+    stage.show({ view: 'outside', room: floor, lit: true })
+    expect(countLights()).toMatchObject({ total: MAX_LIGHTS, house: MAX_LIGHTS - 1 })
+    stage.show({ view: 'outside', room: floor, lit: true, lamps: MAX_LIGHTS })
+    expect(countLights()).toMatchObject({ total: MAX_LIGHTS, house: MAX_LIGHTS - 1 })
+    stage.show({ view: 'outside', room: floor, lit: true, lamps: 0 })
+    expect(countLights()).toMatchObject({ total: MAX_LIGHTS, house: 0 })
+    stage.dispose()
+  }))
+
+test('Projector.sheet restores renderer size even when container is hidden', () =>
+  onScreen(async () => {
+    Object.defineProperty(globalThis, 'devicePixelRatio', { value: 2, configurable: true, writable: true })
+    const house = testHouse('en')
+    const stage = new Stage(house)
+    const canvas = stage.renderer.domElement as unknown as Element
+    stage.renderer.setSize(400, 300)
+    const container = new Element()
+    Object.assign(container, { clientWidth: 0, clientHeight: 0 })
+    const projector = new Projector(stage, {
+      container: container as unknown as HTMLElement,
+      draw: () => {},
+      // As HouseView.#resize does: skips resizing when the container is hidden.
+      restore: () => {
+        if (!container.clientWidth || !container.clientHeight) return
+        stage.renderer.setSize(container.clientWidth, container.clientHeight)
+      },
+    })
+    const film = readFilm(
+      house,
+      [
+        [
+          { focus: 'house', from: 'south' },
+          { orbit: 40, seconds: 3 },
+        ],
+      ],
+      {},
+    )
+    await projector.sheet(film)
+    const size = stage.renderer.getSize(new THREE.Vector2())
+    expect([size.x, size.y, canvas.width, canvas.height, stage.renderer.getPixelRatio()]).toEqual([
+      400, 300, 800, 600, 2,
+    ])
+    projector.dispose()
+    stage.dispose()
+  }))
+
+test('Stage.shoot and Projector.sheet never allocate an oversized high-DPI framebuffer', () =>
+  onScreen(async () => {
+    Object.defineProperty(globalThis, 'devicePixelRatio', { value: 2, configurable: true, writable: true })
+    const house = testHouse('en')
+    const stage = new Stage(house)
+    const canvas = stage.renderer.domElement as unknown as Element
+    const buffers: [number, number][] = []
+    const setSize = stage.renderer.setSize.bind(stage.renderer)
+    stage.renderer.setSize = (w, h, updateStyle) => {
+      setSize(w, h, updateStyle)
+      buffers.push([canvas.width, canvas.height])
+    }
+    stage.renderer.setSize(400, 300)
+    buffers.length = 0
+
+    stage.shoot({ width: 1024, height: 768, target: { view: 'outside' } })
+    expect(Math.max(...buffers.map(([w, h]) => w * h))).toBe(1024 * 768)
+    expect([canvas.width, canvas.height, stage.renderer.getPixelRatio()]).toEqual([800, 600, 2])
+
+    buffers.length = 0
+    const container = new Element()
+    const projector = new Projector(stage, {
+      container: container as unknown as HTMLElement,
+      draw: () => {},
+      restore: () => stage.renderer.setSize(400, 300),
+    })
+    const film = readFilm(
+      house,
+      [
+        [
+          { focus: 'house', from: 'south' },
+          { orbit: 40, seconds: 3 },
+        ],
+      ],
+      {},
+    )
+    await projector.sheet(film)
+    expect(Math.max(...buffers.map(([w, h]) => w * h))).toBeLessThanOrEqual(1280 * 720)
+    expect([canvas.width, canvas.height, stage.renderer.getPixelRatio()]).toEqual([800, 600, 2])
+
+    projector.dispose()
+    stage.dispose()
+  }))
+
+test('HouseView ticks without reading container layout size each frame', () =>
+  onScreen(({ tick }) => {
+    const create = document.createElement.bind(document)
+    const patch = (el: Element) => {
+      ;(el as unknown as { replaceChildren: (...a: unknown[]) => void }).replaceChildren = (...all) => {
+        el.children = all
+      }
+      return el
+    }
+    const prevCreate = document.createElement
+    const prevMatch = Object.getOwnPropertyDescriptor(globalThis, 'matchMedia')
+    document.createElement = ((tag: string) =>
+      patch(create(tag) as unknown as Element)) as typeof document.createElement
+    Object.defineProperty(globalThis, 'matchMedia', { value: () => ({ matches: false }), configurable: true })
+    try {
+      let [widthReads, heightReads] = [0, 0]
+      const container = patch(new Element())
+      Object.defineProperty(container, 'clientWidth', { get: () => (widthReads++, 800) })
+      Object.defineProperty(container, 'clientHeight', { get: () => (heightReads++, 600) })
+      const view = new HouseView(container as unknown as HTMLElement, testHouse('en'))
+      widthReads = heightReads = 0
+      for (let i = 0; i < 10; i++) {
+        view.draw()
+        tick()
+      }
+      expect([widthReads, heightReads]).toEqual([0, 0])
+      view.dispose()
+    } finally {
+      document.createElement = prevCreate
+      if (prevMatch) Object.defineProperty(globalThis, 'matchMedia', prevMatch)
+      else Reflect.deleteProperty(globalThis, 'matchMedia')
+    }
+  }))
+test('stillsOf, DARK, isDark and sheet() report dark stills with their shot and time', () =>
+  onScreen(async () => {
+    const house = testHouse('en')
+    const film = readFilm(house, [
+      [
+        { focus: 'house', from: 'south' },
+        { orbit: 60, seconds: 6 },
+      ],
+      [{ at: 'hall', seconds: 2 }],
+    ])
+    const rehearsal = rehearse(house, film)
+    const stills = stillsOf(rehearsal)
+    // Shot 1 has a long way (> 4.5 s) so it includes its midpoint; shot 2 holds long enough for its end.
+    expect(stills).toEqual([
+      { name: '1.1', shot: 0, time: 0 },
+      { name: '1.1+', shot: 0, time: 3 },
+      { name: '1.2', shot: 0, time: 6 },
+      { name: '2.1', shot: 1, time: 6 },
+      { name: '2.1+', shot: 1, time: 7.95 },
+    ])
+    expect(DARK).toBe(0.07)
+    const fill = (v: number) => Uint8Array.from({ length: 4 * 37 }, (_, i) => (i % 4 === 3 ? 255 : v))
+    expect(isDark(fill(0))).toBe(true)
+    expect(isDark(fill(17))).toBe(true)
+    expect(isDark(new Uint8ClampedArray(fill(18)))).toBe(false)
+
+    const stage = new Stage(house)
+    const container = new Element() as unknown as HTMLElement
+    const projector = new Projector(stage, { container, draw: () => {}, restore: () => {} })
+    const sheet = await projector.sheet(film)
+    // The mock canvas returns black pixels, so every still is dark and carries its name, shot and time.
+    expect(sheet.dark).toEqual(stills)
+    projector.dispose()
+    stage.dispose()
   }))
