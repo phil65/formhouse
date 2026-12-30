@@ -414,10 +414,10 @@ export function stripOf(part: Part): P3[][] | undefined {
   const { closed, sharp, bend, profile, thick } = part
   if (!Array.isArray(thick) || (bend === undefined && !profile)) return undefined
   const { line, size, shares } = tubeOf(part)
-  const ends = endWays(part, line)
+  const ends = closed || line.length < 2 ? undefined : endWays(part, line)
   const rows = line.map((p, i) => {
     const [before, after] = [line[i - 1] ?? (closed ? line.at(-1)! : p), line[i + 1] ?? (closed ? line[0]! : p)]
-    const end = closed ? undefined : i === 0 ? ends[0] : i === line.length - 1 ? ends[1] : undefined
+    const end = i === 0 ? ends?.[0] : i === line.length - 1 ? ends?.[1] : undefined
     const [x, y, z] = end ?? axisOf(minus(after, before))
     const flat = Math.hypot(x, y)
     // What goes steeply up is turned as it was before that.

@@ -60,6 +60,13 @@ test('the ends of any bent tube are square to its first and last piece', () => {
   expect(Math.max(...all.map(([, y]) => y))).toBeCloseTo(4, 6)
 })
 
+test('a bent strip whose points all lie on each other is drawn and measured', () => {
+  const path: P3[] = [[1, 0, 0], [1, 0, 0], [1, 0, 0]] // prettier-ignore
+  const strip: Part = { shape: 'tube', path, bend: 0.1, thick: [0.1, 0.02], ...SURFACE }
+  expect(drawn(strip).flat().every(Number.isFinite)).toBe(true)
+  expect(partBoxes(strip).flatMap(({ min, max }) => [...min, ...max]).every(Number.isFinite)).toBe(true) // prettier-ignore
+})
+
 test('a full circle is closed, and copies go along an arc', () => {
   const ring = arc({ radius: 2 })
   expect(ring).toMatchObject({ closed: true, bend: 2 })
