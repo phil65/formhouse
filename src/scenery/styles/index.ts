@@ -105,6 +105,7 @@ export const SHIPPED: Record<string, Shipped> = {
       avenue: 'palm',
       fields: false,
     },
+    hears: ['use'],
     text: () => import('./adobe.js'),
   },
   brownstone: {
@@ -334,6 +335,7 @@ export const SHIPPED: Record<string, Shipped> = {
       },
     },
     ground: 'beach',
+    hears: ['use'],
     text: () => import('./coast.js'),
   },
   crooked: {
@@ -420,6 +422,7 @@ export const SHIPPED: Record<string, Shipped> = {
       square: 'fountain',
       avenue: 'none',
     },
+    hears: ['use'],
     text: () => import('./crooked.js'),
   },
   downtown: {
@@ -516,6 +519,7 @@ export const SHIPPED: Record<string, Shipped> = {
       gardens: 'none',
       signposts: false,
     },
+    hears: ['use'],
     text: () => import('./downtown.js'),
   },
   festival: {
@@ -738,6 +742,7 @@ export const SHIPPED: Record<string, Shipped> = {
       },
     },
     water: 'sea',
+    hears: ['use'],
     text: () => import('./harbour.js'),
   },
   lighthouse: {
@@ -894,6 +899,7 @@ export const SHIPPED: Record<string, Shipped> = {
       gardens: 'fence',
       fields: false,
     },
+    hears: ['use'],
     text: () => import('./log.js'),
   },
   machiya: {
@@ -986,6 +992,7 @@ export const SHIPPED: Record<string, Shipped> = {
       avenue: 'none',
       stalls: 0,
     },
+    hears: ['use'],
     text: () => import('./machiya.js'),
   },
   pagoda: {
@@ -1391,6 +1398,7 @@ export const SHIPPED: Record<string, Shipped> = {
         description: 'Shutters and doors',
       },
     },
+    hears: ['use'],
     text: () => import('./timber.js'),
   },
   toadstool: {
@@ -1562,6 +1570,7 @@ export const SHIPPED: Record<string, Shipped> = {
       gardens: 'none',
       signposts: false,
     },
+    hears: ['use'],
     text: () => import('./warehouse.js'),
   },
   windmill: {

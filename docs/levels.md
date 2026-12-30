@@ -16,7 +16,7 @@ The look, the seeds and `changes` by id go through all of them: `square-3: { cha
 
 ## What a building is for
 
-Built 2026-12-30 for `brownstone`, in cities and villages ([scenery.md](scenery.md#shops-and-cafes)); the other styles still put words over doors that nobody else hears of.
+Built first for `brownstone` and now for [shops and cafés in ten styles](scenery.md#shops-and-cafes), in cities and villages.
 
 **`use`: one word, decided once, by the place.**
 

@@ -386,9 +386,22 @@ changes: { block-1-3-s1: { use: [bakery, bookshop, cafe] } }
 There are `cafe`, `tavern`, `bakery`, `grocery`, `bookshop`, `florist`, `records`, `hardware`, `lamps`, `barber`, `laundry`, `pharmacy`, `tailor`, `gallery` and `workshop`. They are at the square, at corners and on the ways near the middle; further out are homes. Each goes by
 its plot alone, so one that is changed leaves the others as they are, and none is on a plot that is too small for it.
 
-- **The style makes the front**, if it [hears the use](#styles-that-hear-the-use); so far that is `brownstone`. Of another one all houses are homes, and a `use` in `changes` is told as a warning.
+- **The style makes the front**, if it [hears the use](#styles-that-hear-the-use). A `use` in `changes` for another style gives a warning.
 - **`growInsides` makes the rooms**: the café at the street, its kitchen behind it, and where all houses of a row are shops, a door beside them that leads up to the flats. `cafe.counter` is a thing in it, to change like any other.
 - **Without `uses` nobody says anything**: the houses are what they were, some with a word over the door and a home behind it.
+
+| Style | At the street |
+| --- | --- |
+| `timber`, `crooked` | A shutter folds down as a counter. The sign hangs from an iron arm and a barrel stands at the tavern. |
+| `machiya` | Lattice, split curtain and a sign under a paper lantern. The use takes precedence over `houses`, including `home`. |
+| `harbour` | A merchant's house with a striped shade and a stoop to the flats. Two can stand side by side where both fit. |
+| `coast` | A striped awning below the balconies, with a table outside a café or tavern. |
+| `adobe`, `log` | One storey for the trade, behind three arches in clay or a boardwalk with a painted false front. |
+| `downtown`, `warehouse` | Up to three trades behind plate glass or steel bars. The first `home` is the lobby, otherwise it stands at the right. |
+| `brownstone` | Up to three houses in a row, with the stairs beside the shops. |
+
+A single front takes the first word. A narrow `machiya` or `harbour` shop stays one storey high if the stairs would take space the trade needs.
+The city styles honour `signs: false`.
 
 [examples/shops](../examples/shops.scenery.yaml) is a square with shops around it. How it goes from the place down to the rooms: [levels.md](levels.md).
 
