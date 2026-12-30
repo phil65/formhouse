@@ -3,7 +3,7 @@ import type { ModelFacts } from '../house/model.js'
 import type { Prop, PropFault } from '../house/props.js'
 import type { HouseObject, P3 } from '../house/schema.js'
 import { type Options, optionFaults, taken, valuesOf } from '../sandbox/options.js'
-import { controlsOf } from './program.js'
+import { controlsOf } from './controls.js'
 
 /** What can be set of every model, as the options of a program are. */
 export const MODEL_OPTIONS = {
@@ -24,49 +24,54 @@ export const MODEL_OPTIONS = {
   },
 } as const satisfies Options
 
-const UNITS = { centimetres: 0.01, millimetres: 0.001, inches: 0.0254 }
+/** Usual ones first. */
+const UNITS = { centimetres: 0.01, inches: 0.0254, millimetres: 0.001 }
 /** Metres along the longest side: smaller or larger than that is no furniture. */
 const [LEAST, MOST] = [0.02, 8]
 const meters = (n: number) => `${Number(n.toPrecision(3))} m`
 
 /** Nothing is changed by guessing: whoever put it there hears which factors would make a piece of furniture of it. */
-function unitFault(longest: number): PropFault | undefined {
+function unitFault(longest: number, scale: number): PropFault | undefined {
   if (longest >= LEAST && longest <= MOST) return undefined
-  const fitting = Object.entries(UNITS).flatMap(([unit, factor]) => {
+  const all = Object.entries(UNITS).map(([unit, factor]) => {
     // One that is too small went through such a factor once too often.
-    const scale = Number((longest > MOST ? factor : 1 / factor).toPrecision(3))
-    const after = longest * scale
-    return after >= 0.3 && after <= 3 ? [`${scale} (${unit}) makes it ${meters(after)}`] : []
+    const by = longest > MOST ? factor : 1 / factor
+    return { unit, scale: Number((scale * by).toPrecision(3)), longest: longest * by }
   })
-  const how = fitting.length ? `: ${fitting.join(', ')}` : ''
+  const within = (least: number, most: number) => all.filter((one) => one.longest >= least && one.longest <= most)
+  const usual = within(0.3, 4)
+  const fits = usual.length ? usual : within(LEAST, MOST).slice(0, 1)
+  const how = fits.map((one) => `${one.scale}${scale === 1 ? ` (${one.unit})` : ''} makes it ${meters(one.longest)}`)
   return {
     severity: 'warning',
-    message: `is ${meters(longest)} long, so it is hardly in metres; set options.scale${how}`,
+    message: `is ${meters(longest)} long, so it is hardly in metres; set options.scale${how.length ? `: ${how.join(', ')}` : ''}`,
     option: 'scale',
+    model: { kind: 'size', longest, fits: fits.map(({ unit: _, ...one }) => one) },
   }
 }
 
-/** `file`: its name, and `from` what the house says instead. `isOn`: it is to stand on a piece, whose file puts it there. */
-export function modelProp(
-  facts: string,
-  file: string,
-  { from, options, changes }: Required<Pick<HouseObject, 'from' | 'options' | 'changes'>>,
-  isOn: boolean,
-): Partial<Prop> {
-  const fault = (message: string, option?: string): PropFault => ({
-    severity: 'error',
-    message,
-    ...(option && { option }),
-  })
-  if (isOn || from !== file)
-    return { faults: [fault('is a model: only a thing of the house can name one in from, neither a look nor put()')] }
+type Settings = Required<Pick<HouseObject, 'options' | 'changes'>>
+/** One list of parts for each way a file is taken: whoever measures a house remembers sizes by it. */
+const made = new WeakMap<ModelFacts, Map<string, Prop>>()
+
+/** What a model is for all checks. */
+export function modelProp(facts: ModelFacts, { options, changes }: Settings): Prop {
+  const props = made.get(facts) ?? new Map<string, Prop>()
+  made.set(facts, props)
+  const key = JSON.stringify([options, changes])
+  const prop = props.get(key) ?? propOf(facts, { options, changes })
+  props.set(key, prop)
+  return prop
+}
+
+function propOf({ size, color }: ModelFacts, { options, changes }: Settings): Prop {
   const wrong = optionFaults(MODEL_OPTIONS, options)
-  if (wrong.length) return { faults: wrong.map(({ key, message }) => fault(message, key)) }
+  if (wrong.length)
+    return { controls: [], faults: wrong.map(({ key, message }) => ({ severity: 'error', message, option: key })) }
   const set = taken(MODEL_OPTIONS, options)
   const { turn, scale } = valuesOf(MODEL_OPTIONS, set) as { turn: number; scale: number }
-  const { size, color } = JSON.parse(facts) as ModelFacts
   const [w, d, h] = size.map((n) => Math.max(0.001, n * scale)) as P3
-  const unit = unitFault(Math.max(w, d, h))
+  const unit = unitFault(Math.max(w, d, h), scale)
   const lost = Object.keys(changes).map((id): PropFault => ({
     severity: 'warning',
     message: 'a model has no parts one could change',
