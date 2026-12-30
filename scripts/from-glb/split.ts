@@ -1,7 +1,7 @@
 /** Takes a shape apart that nothing simple fits, though it is one skin: a frame, an open box, a tray on legs. */
 import type { Part } from '../../src/house/schema'
 import { cutAt, type Line, simpler } from './cut'
-import { fitsOf } from './fit'
+import { fitsOf, quickFitOf } from './fit'
 import { apart, partShapes, type Shape, shapeOf, type V3 } from './mesh'
 import { type Apart, offVisible, placesOn, Surface } from './near'
 
@@ -23,25 +23,49 @@ export function split(shape: Shape, most: Apart, canSlice = true, perPart = 0.00
   const allPoints = placesOn([shape], 300)
   const visible = allPoints.filter((at) => surface.isSeen(at))
   const given = { surface, points: visible.length ? visible : allPoints }
-  const ways = [boxesIn(shape), ...AXES.map((axis) => slabsIn(shape, axis))]
-    .map((parts) => parts.filter(({ size, thick }) => Math.min(...(size ?? [thick as number])) > THIN))
-    .filter((parts) => parts.length > 1 && parts.length <= MOST)
-    .map((parts) => {
+  const ways = [
+    ...(flatShare(shape) >= 0.2 ? [{ parts: boxesIn(shape), each: Math.min(perPart, 0.0002) }] : []),
+    ...AXES.map((axis) => ({ parts: slabsIn(shape, axis), each: perPart })),
+  ]
+    .map(({ parts, each }) => ({
+      parts: parts.filter(({ size, thick }) => Math.min(...(size ?? [thick as number])) > THIN),
+      each,
+    }))
+    .filter(({ parts }) => parts.length > 1 && parts.length <= MOST)
+    .map(({ parts, each }) => {
       const shapes = partShapes(parts)
       // Each extra part has to save real error.
       const { mean, worst } = offVisible(shape, shapes, 300, given)
-      return { shapes, mean, worst, cost: mean + 0.03 * worst + perPart * (parts.length - 1) }
+      return { shapes, mean, worst, cost: mean + 0.03 * worst + each * (parts.length - 1) }
     })
+    .filter(({ mean }) => mean <= Math.min(most.mean, 0.0025))
     .toSorted((a, b) => a.cost - b.cost)
   let best = ways[0]
   // Where flat boxes and straight slabs still miss slanted or crossing parts, slice the triangles themselves.
   if (canSlice && (!best || best.mean > 0.0012 || best.worst > 0.006)) {
+    const candidates: { pieces: Shape[]; preCost: number }[] = []
     for (const axis of [2, 0, 1] as const) {
       for (const pieces of slicedIn(shape, axis)) {
-        const built = partShapes(pieces.map((one) => fitsOf(one)[0]!.part))
-        const { mean, worst } = offVisible(shape, built, 300, given)
-        const cost = mean + 0.03 * worst + perPart * (pieces.length - 1)
-        if (!best || cost < best.cost) best = { shapes: pieces, mean, worst, cost }
+        const quickBuilt = partShapes(pieces.map((one) => quickFitOf(one).part))
+        const { mean, worst } = offVisible(shape, quickBuilt, 150, given)
+        candidates.push({ pieces, preCost: mean + 0.03 * worst + perPart * (pieces.length - 1) })
+      }
+    }
+    candidates.sort((a, b) => a.preCost - b.preCost)
+    const preLimit = 1.5 * (most.mean + 0.03 * most.worst)
+    for (const { pieces, preCost } of candidates.slice(0, 2)) {
+      if (preCost > preLimit) break
+      const pieceFits = pieces.map((one) => fitsOf(one)[0]!)
+      // Never accept a slice that shreds a mesh into poorly fitting scraps (opens gaps in hollow shells).
+      if (pieceFits.some((fit) => fit.mean > Math.max(most.mean, 0.005))) continue
+      const built = partShapes(pieceFits.map((fit) => fit.part))
+      // A single connected mesh must stay connected after refitting (no floating detached feet).
+      if (!areConnected(built)) continue
+      const { mean, worst } = offVisible(shape, built, 300, given)
+      const cost = mean + 0.03 * worst + perPart * (pieces.length - 1)
+      if (!best || cost < best.cost) {
+        best = { shapes: pieces, mean, worst, cost }
+        break
       }
     }
   }
@@ -53,8 +77,24 @@ export function split(shape: Shape, most: Apart, canSlice = true, perPart = 0.00
 
 // ── Along the axes: boards and bars ─────────────────────────────────────────
 
+/** Share of triangle surface area lying on axis-aligned planes (low on soft pillows and cushions). */
+function flatShare({ corners }: Shape): number {
+  let [flat, total] = [0, 0]
+  for (let t = 0; t < corners.length; t += 9) {
+    const [ax, ay, az] = [corners[t]!, corners[t + 1]!, corners[t + 2]!]
+    const [ux, uy, uz] = [corners[t + 3]! - ax, corners[t + 4]! - ay, corners[t + 5]! - az]
+    const [vx, vy, vz] = [corners[t + 6]! - ax, corners[t + 7]! - ay, corners[t + 8]! - az]
+    const [nx, ny, nz] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]
+    const area = Math.sqrt(nx * nx + ny * ny + nz * nz)
+    if (area < 1e-12) continue
+    total += area
+    if (Math.max(Math.abs(nx), Math.abs(ny), Math.abs(nz)) > 0.995 * area) flat += area
+  }
+  return total > 0 ? flat / total : 0
+}
+
 /** Where its faces across an axis lie, the largest ones if there are many. */
-function levelsOf({ corners, low, high }: Shape, axis: 0 | 1 | 2, most: number): number[] {
+function levelsOf({ corners, low, high }: Shape, axis: 0 | 1 | 2, most: number, minArea = 2e-5): number[] {
   const [a, b] = AXES.filter((k) => k !== axis) as [0 | 1 | 2, 0 | 1 | 2]
   const found: { at: number; area: number }[] = []
   for (let t = 0; t < corners.length; t += 9) {
@@ -70,7 +110,7 @@ function levelsOf({ corners, low, high }: Shape, axis: 0 | 1 | 2, most: number):
     }
   }
   const inner = found.filter(({ at }) => at > low[axis] + NEAR && at < high[axis] - NEAR)
-  const large = inner.toSorted((one, other) => other.area - one.area).filter(({ area }) => area > 2e-5)
+  const large = inner.toSorted((one, other) => other.area - one.area).filter(({ area }) => area > minArea)
   return [low[axis], ...large.slice(0, most).map(({ at }) => at).toSorted((one, other) => one - other), high[axis]] // prettier-ignore
 }
 
@@ -391,18 +431,64 @@ export function clipTriangles(corners: ArrayLike<number>, axis: 0 | 1 | 2, at: n
   return [below, above]
 }
 
+/** True when every shape touches the rest within 5 mm (a single connected mesh didn't break apart). */
+function areConnected(shapes: readonly Shape[]): boolean {
+  if (shapes.length <= 1) return true
+  const surfaces = shapes.map((one) => new Surface([one]))
+  const near = (a: number, b: number) => {
+    const [sa, sb] = [shapes[a]!, shapes[b]!]
+    if (AXES.some((k) => sa.low[k] > sb.high[k] + 0.006 || sb.low[k] > sa.high[k] + 0.006)) return false
+    const { corners } = sa
+    const step = Math.max(3, Math.floor(corners.length / 600) * 3)
+    for (let i = 0; i < corners.length; i += step) {
+      const [x, y, z] = [corners[i]!, corners[i + 1]!, corners[i + 2]!]
+      if (
+        x < sb.low[0] - 0.006 ||
+        x > sb.high[0] + 0.006 ||
+        y < sb.low[1] - 0.006 ||
+        y > sb.high[1] + 0.006 ||
+        z < sb.low[2] - 0.006 ||
+        z > sb.high[2] + 0.006
+      )
+        continue
+      if (surfaces[b]!.nearest([x, y, z]).far < 0.005) return true
+    }
+    return false
+  }
+  const seen = new Set<number>([0])
+  const queue = [0]
+  while (queue.length) {
+    const i = queue.pop()!
+    for (let j = 0; j < shapes.length; j++) {
+      if (!seen.has(j) && (near(i, j) || near(j, i))) {
+        seen.add(j)
+        queue.push(j)
+      }
+    }
+  }
+  return seen.size === shapes.length
+}
+
 /** Cuts the mesh at jump planes or flat faces along `axis` and separates disconnected pieces in each slice. */
 function slicedIn(shape: Shape, axis: 0 | 1 | 2): Shape[][] {
-  const flat = levelsOf(shape, axis, 2).slice(1, -1)
-  const sets: number[][] = []
-  for (const planes of [...jumpPlaneSets(shape, axis), flat]) {
-    if (!planes.length || planes.length > 4) continue
-    if (sets.some((one) => one.length === planes.length && one.every((v, i) => Math.abs(v - planes[i]!) < 0.006)))
-      continue
-    sets.push(planes)
+  const [a, b] = AXES.filter((k) => k !== axis) as [0 | 1 | 2, 0 | 1 | 2]
+  const cross = (shape.high[a] - shape.low[a]) * (shape.high[b] - shape.low[b])
+  const flat = levelsOf(shape, axis, 2, Math.max(2e-5, 0.04 * cross)).slice(1, -1)
+  const sets: { planes: number[]; isFlat: boolean }[] = []
+  const add = (planes: number[], isFlat: boolean) => {
+    if (!planes.length || planes.length > 4) return
+    if (
+      sets.some(
+        (one) => one.planes.length === planes.length && one.planes.every((v, i) => Math.abs(v - planes[i]!) < 0.006),
+      )
+    )
+      return
+    sets.push({ planes, isFlat })
   }
+  for (const planes of jumpPlaneSets(shape, axis)) add(planes, false)
+  add(flat, true)
   const results: Shape[][] = []
-  for (const planes of sets) {
+  for (const { planes, isFlat } of sets) {
     let rest: number[] | Float64Array = shape.corners
     const slices: number[][] = []
     for (const at of planes) {
@@ -412,16 +498,23 @@ function slicedIn(shape: Shape, axis: 0 | 1 | 2): Shape[][] {
     }
     if (rest.length) slices.push(Array.from(rest))
     const pieces: Shape[] = []
+    let forked = false
     for (const slice of slices) {
+      let real = 0
       for (const tris of apart(slice)) {
         const own = tris.flatMap((t) => slice.slice(t * 9, t * 9 + 9))
         const part = shapeOf(shape.name, shape.color, shape.material, own, shape.metal)
         const extent = Math.max(...AXES.map((k) => part.high[k] - part.low[k]))
         // Drop tiny slivers and coplanar faces grazed by the cut plane.
-        if (extent >= SLIVER && part.high[axis] - part.low[axis] >= 0.003) pieces.push(part)
+        if (extent >= SLIVER && part.high[axis] - part.low[axis] >= 0.003) {
+          pieces.push(part)
+          if (extent >= 0.08) real++
+        }
       }
+      if (real >= 2) forked = true
     }
-    if (pieces.length >= 2 && pieces.length <= 10) results.push(pieces)
+    // Only keep non-flat jump cuts that genuinely fork into separate limbs (don't halve smooth pillows).
+    if ((forked || isFlat) && pieces.length >= 2 && pieces.length <= 10) results.push(pieces)
   }
   return results
 }

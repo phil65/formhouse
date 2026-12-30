@@ -68,12 +68,17 @@ export function stretchOf(things: readonly Thing[], whole: Room, grows: Furnitur
   }
   const place = (k: Axis, at: number, much: number): Sum =>
     names[k] && Math.abs(much) > 0.001 ? sum(at - much * across(whole, k), { [names[k]]: much }) : sum(at)
+  const isRoundPart = ({ part }: Thing) =>
+    ROUND.has(part.shape) ||
+    (part.shape === 'body' &&
+      (part.sections?.length ?? 0) > 0 &&
+      part.sections!.every(([, w, d]) => Math.abs(w! - d!) < 0.03 * Math.max(w!, d!, 0.001)))
   const isRigid = (one: Thing, k: Axis) => {
     const long = across(one, k)
     const size = across(whole, k)
     if (long < Math.max(0.05, 0.06 * size)) return true
     if (one.what === 'handle') return long < 0.25 * size
-    if (k < 2 && ROUND.has(one.part.shape)) return long < 0.5 * size
+    if (k < 2 && isRoundPart(one)) return long < 0.5 * size
     if (one.part.shape === 'body' || one.part.rotate) return long < 0.35 * size
     return k < 2 && one.what === 'leg' && long < 0.35 * size
   }
@@ -233,7 +238,7 @@ function placedBy(thing: Thing, ends: Ends, keepsCorners = true): Record<string,
       ),
     }
   if (part.shape === 'body') return bodied(part, own, spot, fixed, shifted)
-  if (part.shape === 'outline') return outlined(part, own, spot, fixed, shifted, ends)
+  if (part.shape === 'outline') return outlined(part, own, low, high, spot, fixed, shifted, ends)
   return undefined
 }
 
@@ -272,19 +277,31 @@ function bodied(
 function outlined(
   part: Part,
   own: V3,
+  low: V3,
+  high: V3,
   spot: (k: Axis, at: number) => Sum,
   fixed: readonly Axis[],
   shifted: () => Code,
   ends: Ends,
 ): Record<string, Code> | undefined {
-  if (part.rotate && part.rotate !== 90) return undefined
+  const tilt = Array.isArray(part.rotate) ? part.rotate : [0, 0, part.rotate ?? 0]
+  // A flat outline leaning purely back still stretches in width; a nearly-upright flat outline stretches in height.
+  const leanAcross = part.flat && !tilt[1] && !tilt[2] && fixed.every((k) => k === 0)
+  const smallTiltUp = part.flat && fixed.every((k) => k === 2) && Math.abs(tilt[0]!) <= 10 && Math.abs(tilt[1]!) <= 10
+  if (part.rotate && part.rotate !== 90 && !leanAcross && !smallTiltUp) return undefined
   // Which axes its two numbers go along, and which it is thick along.
-  const [a, b, c]: [Axis, Axis, Axis] = part.flat ? [0, 1, 2] : part.rotate ? [1, 2, 0] : [0, 2, 1]
+  const [a, b, c]: [Axis, Axis, Axis] = part.flat ? [0, 1, 2] : part.rotate === 90 ? [1, 2, 0] : [0, 2, 1]
   const at = shifted() as Sum[]
   const next: Record<string, Code> = { ...sameOf(part), at }
   if (fixed.includes(c)) {
-    next.thick = minus(ends[c][1], ends[c][0])
-    at[c] = part.flat ? ends[c][0] : times(plus(...ends[c]), 0.5)
+    if (smallTiltUp && (tilt[0] || tilt[1])) {
+      const scale = 1 / (Math.cos((tilt[0]! * Math.PI) / 180) * Math.cos((tilt[1]! * Math.PI) / 180))
+      const grow = minus(minus(ends[c][1], ends[c][0]), sum(high[c] - low[c]))
+      next.thick = plus(sum(part.thick as number), times(grow, scale))
+    } else {
+      next.thick = minus(ends[c][1], ends[c][0])
+      at[c] = part.flat ? ends[c][0] : times(plus(...ends[c]), 0.5)
+    }
   }
   if (!fixed.includes(a) && !fixed.includes(b)) return next
   for (const k of [a, b]) if (fixed.includes(k)) at[k] = sum(0)

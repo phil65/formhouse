@@ -33,11 +33,12 @@ const isOff = ({ part, mean, worst }: Fit, shape: Shape) => {
   return mean > 0.0012 || worst > Math.max(0.01, 0.02 * Math.max(...sizeOf(shape)))
 }
 
-/** A frame of straight bars, seen from its side: bars say more, and get longer with the piece. */
-const isFrame = ({ part: { shape, outline = [], holes = [], round, rotate } }: Fit) =>
+/** A frame of straight bars, seen from its side (or lying with a hole): flat notched boards stay one board. */
+const isFrame = ({ part: { shape, outline = [], holes = [], round, rotate, flat } }: Fit) =>
   shape === 'outline' &&
   !round &&
   !Array.isArray(rotate) &&
+  (!flat || holes.length > 0) &&
   holes.length <= 1 &&
   (outline.length > 4 || holes.length > 0) &&
   [outline, ...holes].every((line) =>
@@ -78,6 +79,8 @@ const NEAR = 0.0025
 /** What of a shape none of its parts comes near to, where something simple fits it. */
 function leftOver(shape: Shape, bits: readonly Bit[]): Bit[] {
   if (Math.max(...bits.map(({ fits }) => fits[0]!.mean)) > 0.0012) return []
+  // Only peel protruding fittings (handles, ledges) off flat-faced boards, never wrinkles off curved/soft shapes.
+  if (bits.some(({ fits }) => !['box', 'outline'].includes(fits[0]!.part.shape))) return []
   const built = partShapes(bits.map(({ fits }) => fits[0]!.part))
   const surface = new Surface(built)
   const { corners, name, color, material, metal } = shape
@@ -92,7 +95,7 @@ function leftOver(shape: Shape, bits: readonly Bit[]): Bit[] {
     const skin = shapeOf(name, color, material, triangles.flatMap((t) => lost.slice(t * 9, t * 9 + 9)), metal) // prettier-ignore
     const own = shapeOf(name, color, material, filledUp(skin, surface).corners, metal)
     if (Math.max(...sizeOf(own)) < 2 * SMALL) return []
-    const fits = fitsOf(own).filter(({ mean }) => mean < NEAR)
+    const fits = fitsOf(own).filter(({ mean, worst }) => mean < NEAR && worst < 0.015)
     return fits.length ? [{ shape: own, from: shape, fits }] : []
   })
 }

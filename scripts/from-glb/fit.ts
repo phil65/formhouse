@@ -38,9 +38,9 @@ export function shiftPart(part: Part, by: V3): Part {
 }
 
 const known = new Map<string, Fit[]>()
+const quickKnown = new Map<string, Fit>()
 
-/** The best shapes for it, one of each kind, the best first. In the frame of the shape: its middle on the floor, moved by `at`. */
-export function fitsOf(shape: Shape): Fit[] {
+function centeredKey(shape: Shape): { by: V3; own: Shape; key: string } {
   const [x, y] = middleOf(shape)
   const by = all([x, y, shape.low[2]])
   const corners = shape.corners.map((v, i) => v - by[i % 3]!)
@@ -60,20 +60,40 @@ export function fitsOf(shape: Shape): Fit[] {
     corners.length,
     ...[...own.low, ...own.high, ...middle, ...leans].map((v) => Math.round(v * 2000)),
   ].join()
+  return { by, own, key }
+}
+
+/** The best shapes for it, one of each kind, the best first. In the frame of the shape: its middle on the floor, moved by `at`. */
+export function fitsOf(shape: Shape): Fit[] {
+  const { by, own, key } = centeredKey(shape)
   let fits = known.get(key)
   if (!fits) known.set(key, (fits = bestOf(own)))
   return fits.map((fit) => ({ ...fit, part: shiftPart(fit.part, by) }))
 }
 
-function bestOf(shape: Shape): Fit[] {
+/** Fast axis-aligned pre-fit for ranking split planes before running full `fitsOf`. */
+export function quickFitOf(shape: Shape): Fit {
+  const { by, own, key } = centeredKey(shape)
+  const full = known.get(key)?.[0]
+  if (full) return { ...full, part: shiftPart(full.part, by) }
+  let fit = quickKnown.get(key)
+  if (!fit) {
+    fit = bestOf(own, true)[0]!
+    quickKnown.set(key, fit)
+  }
+  return { ...fit, part: shiftPart(fit.part, by) }
+}
+
+function bestOf(shape: Shape, quick = false): Fit[] {
   const best = new Map<string, Fit>()
-  const given = { surface: new Surface([shape]), points: placesOn([shape], 300) }
+  const samples = quick ? 140 : 300
+  const given = { surface: new Surface([shape]), points: placesOn([shape], samples) }
   const tryPart = (part: Part) => {
     const [built] = partShapes([part])
     if (!built!.corners.length) return undefined
     // Neither into the floor nor above it.
     const sinks = Math.abs(built!.low[2] - shape.low[2])
-    const { mean, worst } = offBetween(shape, built!, 300, given)
+    const { mean, worst } = offBetween(shape, built!, samples, given)
     const fit = { part, mean, worst: Math.max(worst, 4 * sinks) }
     const other = best.get(part.shape)
     if (!other || costOf(fit) < costOf(other)) best.set(part.shape, fit)
@@ -85,6 +105,7 @@ function bestOf(shape: Shape): Fit[] {
     if (fit && part.shape === 'box' && !part.rotate && fit.mean < 0.0006 && fit.worst < 0.003) return [fit]
   }
   if (
+    !quick &&
     ![...best.values()].some(
       ({ part, mean, worst }) =>
         ['box', 'cylinder', 'sphere', 'turned'].includes(part.shape) && mean < 0.0008 && worst < 0.004,
@@ -245,7 +266,10 @@ function rotateFor(right: THREE.Vector3, back: THREE.Vector3, up: THREE.Vector3)
     new THREE.Matrix4().makeBasis(three(right), three(up), three(back).negate()),
     'YZX',
   )
-  const degrees = [euler.x, -euler.z, euler.y].map((n) => Math.round(THREE.MathUtils.radToDeg(n) * 10) / 10 + 0) as V3
+  const degrees = [euler.x, -euler.z, euler.y].map((n) => {
+    const deg = Math.round(THREE.MathUtils.radToDeg(n) * 10) / 10 + 0
+    return Math.abs(deg) < 1 ? 0 : deg
+  }) as V3
   return degrees[0] || degrees[1] ? degrees : degrees[2]
 }
 
