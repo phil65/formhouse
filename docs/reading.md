@@ -81,6 +81,9 @@ examples and the conclusions were read.
 - **Open**: stairs and a second storey, for which the dark rooms where corridors meet are the place (now storerooms); an H and a ring around a court; a hotel and an office as tables, of which the hotel needs a bath behind each room; room programs for toilets and for a sports hall, which
   are empty rooms now; a style that puts such a building on a plot of a place; the functions of an agent. Until a second storey and a second kind of building have shown what the wishes must say, it is a trial
   in `formhouse/scenery` and its tables are not exported.
+- **After a second review**: the roof of a wing reaches a metre over the roof of the bar and is cut at its edge, so no strip of roof lies and counts twice. Where the smallest building doesn't fit the room there is, one with more bays is tried,
+  whose wings are longer and whose bar is shorter. A refusal only names a shape that is built for the same wishes, and no wishes make it throw. A storeroom somebody asks for no longer takes the library's place beside the toilets of a bar.
+  The warning about storerooms counts those in the dark rows too, beyond the one on each side of a wing that is usual.
 - **Toilets at every wing**: at first a `U` and a `comb` had toilets where the first wing leaves and four storerooms at each of the others. Now two are usual at every such place, one on each side of the wing, and who counts
   them gets them in turns around the wings.
 

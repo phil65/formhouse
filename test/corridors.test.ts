@@ -1,9 +1,10 @@
 import { expect, test } from 'bun:test'
 import { openingRooms } from '../src/house/place'
 import { inGerman } from '../src/de'
+import { roofFootprint } from '../src/house/roof'
 import { shutRooms } from '../src/house/route'
 import * as root from '../src'
-import { bounds, checkHouse, fillProps, findWay, type House, type Opening, type Room } from '../src'
+import { bounds, checkHouse, fillProps, findWay, type House, type Opening, quantities, type Room } from '../src'
 import { type CorridorWishes, growCorridors } from '../src/scenery'
 import { behindNoDoor } from '../src/scenery/corridors/doors'
 import { BUILDINGS } from '../src/scenery/corridors/kinds'
@@ -13,6 +14,24 @@ const school: CorridorWishes = { kind: 'school', rooms: { classroom: 12, gym: 1 
 const kindOf = ({ id }: Room) => id.replace(/-\d+$/, '')
 const corridors = (house: House) => house.floors[0]!.rooms.filter((room) => kindOf(room) === 'corridor')
 const messages = (wishes: CorridorWishes) => growCorridors(wishes).problems.map(({ message }) => message)
+/** Metres along the street and back from it, without the walls around. */
+const sizeOf = (house: House) => {
+  const [w, s, e, n] = bounds(house.floors[0]!.rooms.flatMap((room) => room.outline))
+  return [Math.round((e - w) * 100) / 100, Math.round((n - s) * 100) / 100]
+}
+const count = (house: House, kind: string) => house.floors[0]!.rooms.filter((room) => kindOf(room) === kind).length
+
+/** The area that rectangles cover together: what lies under two of them counts once. */
+function covered(rects: number[][]): number {
+  const cuts = (i: number) => [...new Set(rects.flatMap((rect) => [rect[i]!, rect[i + 2]!]))].sort((a, b) => a - b)
+  const [xs, ys] = [cuts(0), cuts(1)]
+  let area = 0
+  for (const [i, x] of xs.slice(1).entries())
+    for (const [j, y] of ys.slice(1).entries())
+      if (rects.some(([a, b, c, d]) => a! <= xs[i]! && c! >= x && b! <= ys[j]! && d! >= y))
+        area += (x - xs[i]!) * (y - ys[j]!)
+  return area
+}
 
 /** Each opening with the rooms on its two sides. */
 function openings(house: House): { opening: Opening; rooms: (Room | undefined)[]; outer: boolean }[] {
@@ -71,11 +90,14 @@ for (const seed of seeds)
     expect([e - w, n - s].map((side) => Math.round(side * 10) / 10).sort()).toEqual([13, 19])
     const way = findWay(house, 'front-door', 'gym')
     expect('why' in way ? way.why : way.doors.at(-1)?.id).toBe('gym-door')
-    // No gaps and nothing ragged: the rooms cover exactly what the roofs cover.
-    const area = (list: number[][]) => list.reduce((sum, [a, b, c, d]) => sum + (c! - a!) * (d! - b!), 0)
-    const covered = area(rooms.map((room) => bounds(room.outline)))
-    const roofed = area(house.roofs.map(({ rect: [a, b, c, d] }) => [a + 0.18, b + 0.18, c - 0.18, d - 0.18]))
-    expect(Math.abs(covered - roofed)).toBeLessThan(0.5)
+    // No gaps, nothing ragged and no roof twice where a wing leaves: the roofs are as large as what the rooms cover, with
+    // the outer walls and the overhang around them.
+    const roofed = Object.values(quantities(house).outside.roofs).reduce((sum, area) => sum + area, 0)
+    const around = rooms
+      .map(({ outline }) => bounds(outline))
+      .map(([a, b, c, d]) => [a - 0.28, b - 0.28, c + 0.28, d + 0.28])
+    expect(Math.abs(roofed - covered(around))).toBeLessThan(0.05)
+    expect(Math.abs(roofed - covered(house.roofs.map(roofFootprint)))).toBeLessThan(0.05)
   })
 
 test('ten seeds are not one school ten times', () => {
@@ -263,6 +285,116 @@ test('the room that is free fits, and a small school is one bar', () => {
     ],
   ])
 })
+
+test('a storeroom beside the toilets where a wing leaves is usual, more of them get a warning', () => {
+  const said = (wishes: CorridorWishes) => {
+    const { house, problems } = growCorridors(wishes)
+    return [count(house!, 'store'), ...problems.map(({ message }) => message.split(' fill')[0])]
+  }
+  // Eight classrooms fill the rows of a T: the two storerooms lie in the dark, one on each side of the wing.
+  expect(said({ shape: 'T', rooms: { classroom: 8, library: 0 } })).toEqual([2])
+  expect(said({ shape: 'T', rooms: { classroom: 8, library: 0, toilets: 0 } })).toEqual([
+    4,
+    '2 storerooms nobody asked for',
+  ])
+  expect(said({ shape: 'T', rooms: { classroom: 7, library: 0, toilets: 1 } })).toEqual([
+    5,
+    '3 storerooms nobody asked for',
+  ])
+  // Who asks for them is not told about them.
+  expect(said({ shape: 'T', rooms: { classroom: 8, library: 0, toilets: 0, store: 4 } })).toEqual([4])
+})
+
+test('more bays than the rooms need where fewer do not fit: longer wings and a shorter bar', () => {
+  // Seven bays a side take fifteen classrooms as a U, with three of them between the wings: 60.8 m. Eight fit, with two.
+  const u = quiet({ shape: 'U', rooms: { classroom: 15, gym: 0 }, size: [54, 42] })
+  expect(sizeOf(u)).toEqual([53.2, 41.8])
+  expect(count(u, 'classroom')).toBe(15)
+  expect(messages({ shape: 'U', rooms: { classroom: 15, gym: 0 }, size: [54, 40] })).toEqual([
+    'size: these rooms need 60.8 by 34.2 m as a U, and size is 54 by 40: give more room, or ask for fewer rooms',
+  ])
+  // Where the smallest fit, they are built: nothing grows because it may.
+  expect(sizeOf(quiet({ shape: 'U', rooms: { classroom: 15, gym: 0 }, size: [80, 42] }))).toEqual([60.8, 34.2])
+})
+
+test('a storeroom somebody asks for takes no place from a larger room', () => {
+  // Beside the toilets it would leave the library no row, and the school would be a bay longer.
+  const bar = quiet({ shape: 'bar', rooms: { classroom: 1, store: 1, gym: 0 }, size: [27, 20] })
+  expect(sizeOf(bar)).toEqual([26.6, 19])
+  expect([count(bar, 'library'), count(bar, 'classroom')]).toEqual([1, 1])
+  expect(sizeOf(quiet({ shape: 'bar', rooms: { classroom: 1, gym: 0 }, size: [27, 20] }))).toEqual([26.6, 19])
+})
+
+test('a shape is only advised when it is built', () => {
+  // An L would fit the room there is and be half storerooms.
+  expect(messages({ shape: 'bar', rooms: { classroom: 5, library: 0 }, size: [35, 48] })).toEqual([
+    'size: these rooms need 47.2 by 19 m as a bar, and size is 35 by 48: give more room, or ask for fewer rooms',
+  ])
+  expect(messages({ shape: 'L', rooms: { classroom: 5, library: 0 }, size: [35, 48] })).toEqual([
+    'shape: too few rooms for an L, most of its rows would be storerooms: ask for more rooms',
+  ])
+  // A bar of sixty classrooms is too long, an L is not.
+  expect(messages({ shape: 'bar', rooms: { classroom: 60 } })).toEqual([
+    'rooms: too many rooms for a bar, it would be 260 m long and no side may be longer than 200 m: choose shape: "L", or ask for fewer',
+  ])
+  expect(sizeOf(growCorridors({ shape: 'L', rooms: { classroom: 60 } }).house!)).toEqual([193.8, 92.8])
+  expect(messages({ rooms: { classroom: 60, library: 60, staff: 60 } })).toEqual([
+    'rooms: too many rooms for one storey, no side may be longer than 200 m: ask for fewer',
+  ])
+  // Three halls need a T or a comb, and nothing else is there to fill one.
+  expect(messages({ rooms: { classroom: 0, gym: 3 } })).toEqual([
+    'rooms: 3 halls need a T or a comb, and there are too few rooms for one, most of its rows would be storerooms: ask for more rooms, or for fewer halls',
+  ])
+  expect(messages({ rooms: { classroom: 0, gym: 3 }, shape: 'L' })).toEqual([
+    'rooms: 3 halls each need the end of a corridor, and an L has 2: ask for 2 at most',
+  ])
+})
+
+test('odd wishes get a house or an error, and what an error advises is built', () => {
+  const lists: Record<string, number>[] = [
+    { classroom: 0 },
+    { classroom: 0, gym: 3 },
+    { classroom: 0, library: 0, gym: 2, office: 0, staff: 0, toilets: 0 },
+    { classroom: 0, library: 0, gym: 0, office: 0, staff: 0, toilets: 0, store: 9 },
+    { classroom: 1, library: 0, gym: 0, office: 0, staff: 0, toilets: 0 },
+    { classroom: 1, store: 1, gym: 0 },
+    { classroom: 5, library: 0 },
+    { classroom: 3, library: 4, gym: 4 },
+    { classroom: 8, library: 0, toilets: 9, office: 5 },
+    { classroom: 15, gym: 0 },
+    { classroom: 28, gym: 3, staff: 3 },
+  ]
+  const sizes: (CorridorWishes['size'] | undefined)[] = [undefined, [10, 10], [35, 48], [54, 42], [120, 30], [500, 500]]
+  const shapes = [undefined, ...Object.keys(SHAPES)] as CorridorWishes['shape'][]
+  const streets = ['south', 'east', 'north', 'west'] as const
+  const all: CorridorWishes[] = [{ rooms: { classroom: 60, toilets: 60 } }, { rooms: { classroom: 60 }, shape: 'bar' }]
+  for (const [i, rooms] of lists.entries())
+    for (const [j, shape] of shapes.entries())
+      for (const [k, size] of sizes.entries())
+        all.push({
+          rooms,
+          seed: i + j + k,
+          street: streets[(i + j + k) % 4]!,
+          ...(shape && { shape }),
+          ...(size && { size }),
+        })
+  expect(all.length).toBeGreaterThan(300)
+  let [houses, advised] = [0, 0]
+  for (const wishes of all) {
+    const { house, problems } = growCorridors(wishes)
+    const errors = problems.filter(({ severity }) => severity === 'error')
+    expect(house ? errors.length : 1, JSON.stringify(wishes)).toBe(house ? 0 : errors.length)
+    if (house) houses++
+    const [, shape] = /choose shape: "(\w+)"/.exec(errors[0]?.message ?? '') ?? []
+    const { shape: _, ...free } = wishes
+    const other = shape ? { ...wishes, shape } : errors[0]?.message.includes('leave out shape') ? free : undefined
+    if (!other) continue
+    advised++
+    expect(growCorridors(other as CorridorWishes).house, JSON.stringify(wishes)).toBeDefined()
+  }
+  expect(houses).toBeGreaterThan(60)
+  expect(advised).toBeGreaterThan(20)
+}, 60_000)
 
 test('its rooms have German names, too', () => {
   const german = inGerman(growCorridors({ rooms: { classroom: 2, library: 0, gym: 1 } }).house!)

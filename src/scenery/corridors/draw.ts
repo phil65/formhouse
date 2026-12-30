@@ -14,13 +14,15 @@ import {
 } from '../../house/schema.js'
 import { cm } from '../dice.js'
 import { type Border, bordersOf, length, outside, point, which } from '../plans/borders.js'
-import type { Plan } from './search.js'
+import type { Plan } from './offers.js'
 import type { Brief } from './wishes.js'
 
 const EXTERIOR = 0.36
 const THIN = 0.2
 /** Around the building, to the edge of its plot. */
 const AROUND = 8
+/** So far the roof of a wing lies over the roof of the bar: far enough to end at its edge, overhang and all. */
+const LAP = 1
 const DOOR = { type: 'door', height: 2.1, sill: 0 } as const
 const rectangle = ([x, y, u, v]: Rect): P2[] => [
   [x, y],
@@ -105,11 +107,11 @@ export function draw(brief: Brief, plan: Plan): House {
   }
   const taken = new Ids(house)
   const name = (base: string) => taken.take(base)
-  for (const part of parts)
+  for (const [i, [w, s, e, n]] of parts.entries())
     house.roofs.push({
       id: name('roof'),
       type: 'flat',
-      rect: box(part, EXTERIOR / 2),
+      rect: box([w, i ? cm(s - LAP) : s, e, n], EXTERIOR / 2),
       eaves: cm(PLINTH + building.height + SLAB - 0.12),
       pitch: 0,
       overhang: 0.1,

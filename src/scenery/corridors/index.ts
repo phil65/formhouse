@@ -9,7 +9,8 @@ import type { House } from '../../house/schema.js'
 import { CannotPlan } from '../plans/wishes.js'
 import { behindNoDoor } from './doors.js'
 import { draw } from './draw.js'
-import { type Plan, search } from './search.js'
+import type { Plan } from './offers.js'
+import { search } from './search.js'
 import { briefOf, type Brief, type CorridorWishes } from './wishes.js'
 
 export type { CorridorWishes }
@@ -41,10 +42,11 @@ function trouble(house: House, { building }: Brief, { rooms }: Plan): string | u
   if (dark) return dark.id + ' has no window'
 }
 
-function remarks({ wishes, building }: Brief, { spare }: Plan): Problem[] {
-  if (spare < 2) return []
+/** Storerooms beside the toilets where a wing leaves are usual: only those beyond them are said. */
+function remarks({ wishes, building }: Brief, { unasked }: Plan): Problem[] {
+  if (unasked < 2) return []
   const { name } = building.rooms[building.spare]!
-  const message = `${spare} ${name.toLowerCase()}s nobody asked for fill what the rows had left: ask for more rooms, or choose another shape`
+  const message = `${unasked} ${name.toLowerCase()}s nobody asked for fill what the rows had left: ask for more rooms, or choose another shape`
   return problemsIn(wishes, [{ item: wishes, key: 'rooms', message, kind: 'plan' }], 'warning')
 }
 
