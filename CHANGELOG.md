@@ -4,6 +4,10 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- A landmark in a village and the plots of a drawn layout may have any id: one without a number at its end broke the whole place as soon as there was a border around its garden.
+- Signposts, lamps and trees keep off all of a site that is kept free, also off its corners.
+- Upstairs over a shop with a small porch, the doors lead from the landing again, not from the room that lies over the front door. A larger room before the stairs is a hall: nobody got through it.
+- A drawn way with `levels` that is above the plain where it comes to water is refused, with the stretch that has to be at 0: its bridge or jetty lay metres below it. At a beach a jetty begins as high as such a way. One that turned back right at the shore broke the ground.
 - **Fixed**: a broken or harmful `.glb` is refused before it is read: one of 1 kB could ask for any amount of memory, and one in a larger buffer was read beyond its end.
 - **Fixed**: a thing with an `outlet`, or with a `circuit` that a later op adds, gets the `place` an edit asks for. It was left at `[0, 0]`, or where it was. One on a floor that only a later op adds is refused, with the reason.
 - **Fixed**: the `id` of a `Problem` is that of its thing, also when an option or a value of it is called `id`; that around a flat is `building`.

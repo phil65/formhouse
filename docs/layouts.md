@@ -86,7 +86,8 @@ interface Streets {
 - **Heights** usually come from the hills. For a town that sets its own heights, give `levels` on every way, one
   number per point in `line`, in metres above the plain (0 to 60). Ways must agree at junctions. Allow at most
   12% rise on a road and 65% between landings on `is: stairs`. Stairs need levels. Each segment has a landing
-  at each end (20% of its length, up to 2.8 m) and steps of at most 17 cm. This gives one surface to walk on at a point. Bridges still have their own decks.
+  at each end (20% of its length, up to 2.8 m) and steps of at most 17 cm. This gives one surface to walk on at a point. Bridges and jetties lie at the height
+  of the plain: a way that comes to water has to be down at 0 on both banks, and the check says from where to where.
 
 ## From streets to plots
 

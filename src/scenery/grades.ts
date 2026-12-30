@@ -42,14 +42,14 @@ function project({ x, y, dx, dy, length, start, rise, stairs }: Segment, p: P2, 
   return { far, height: start + rise * (stepped && stairs ? stairs.step(t * length) : t) }
 }
 
-/** The height at the nearest point of a graded way, before the steps are cut. */
-export function gradeOf(way: Way): Heights {
+/** The height at the nearest point of a graded way, before the steps are cut or with them. */
+export function gradeOf(way: Way, stepped = false): Heights {
   const pieces = way.line.slice(1).map((_, i) => segment(way, i + 1))
   return (p) => {
     let best = Infinity,
       height = 0
     for (const piece of pieces) {
-      const on = project(piece, p)
+      const on = project(piece, p, stepped)
       if (on.far < best) {
         best = on.far
         height = on.height

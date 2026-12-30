@@ -521,7 +521,7 @@ export function placeOf(
   }
   const faults = [
     ...wrong,
-    ...(drawing ? placedFaults(drawing, layout) : []),
+    ...(drawing ? placedFaults(drawing, layout, scenery) : []),
     ...(water?.isAsked ? waterFaults(scenery, layout) : []),
     ...(scenery.layout ? [] : roomFaults(scenery, layout)),
   ]

@@ -187,6 +187,13 @@ test('in a village it can be changed, kept and walked into, and is told', async 
   expect([...inside.problems, ...inside.style]).toEqual([])
 }, 30_000)
 
+test('it may have a garden, though its plot has no number', async () => {
+  const file = { style: 'fachwerk', seed: 1, village: { houses: 5 }, landmark: 'fachwerk' } as const
+  const { grown, problems } = await growScenery({ ...file, changes: { green: { garden: 'hedge' } } })
+  expect(problems).toEqual([])
+  expect(grown!.outside!.gardens.find(({ id }) => id === 'green')!.border!.kind).toBe('hedge')
+})
+
 test('a village that is full has no room for one', () => {
   const file = { style: 'chalet', seed: 1, water: 'river', village: { houses: 45 } } as const
   expect(checkScenery(file)).toEqual([])
