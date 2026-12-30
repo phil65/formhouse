@@ -38,6 +38,7 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
   by hand to what a program has made in `src/house/changes.ts`, for pieces and sceneries alike. The design: `docs/props.md`, `docs/rooms.md`; what
   all files that make something have in common: `docs/programs.md`. What one level tells the next, from a street down
   to a chair, and where that is going: `docs/levels.md`; what is usual in a place, as weights: `docs/weights.md`.
+- Several things that one program makes, kept in the house with it (`builds`): `src/house/builds.ts` finds what was changed by hand and lays it over, `src/props/build.ts` runs the program (`docs/builds.md`).
 - `src/agent/`: `prompt.ts` and `tools.ts` for the house, `plan.ts` the house in short for the prompt, a large one shorter still
   (`text.ts`: all of it),
   `guides.ts` the texts that hosts take by themselves and the guides that are read on demand,

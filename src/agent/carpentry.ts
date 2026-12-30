@@ -14,7 +14,7 @@ import { errorsIn, type PropFault } from '../house/props.js'
 import { designProblems, forBench, named, PIECE } from '../house/workshop.js'
 import { runProps } from '../props/fill.js'
 import { chance } from '../sandbox/dice.js'
-import { arc } from './arc.js'
+import { arc } from '../props/arc.js'
 import { type Bag, fail, isBag, ProgramError, runProgram, TIMEOUT } from './program.js'
 
 export type Angle = 'angle' | 'front' | 'back' | 'left' | 'right' | 'above'

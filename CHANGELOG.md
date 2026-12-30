@@ -4,6 +4,7 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- **[Builds](docs/builds.md)**: several things that one program makes, such as a stadium or a market, keep the program and its options in the house (`builds`, `sources`). `rebuild(house, id, { options })` makes them again with something else set, and what was changed by hand stays. In the programs of an agent: `build(id, { code, at, options })`, `set(id, { options })`, `build(id)` to read the program, and the guide `builds`. Nothing runs when a house is opened: its things are ordinary things.
 - [`growRooms({ seed: 2, bedrooms: 3 })`](docs/house.md#rooms-in-a-house-that-is-there) in programs divides the empty house at hand into rooms, with doors and stairs, by its size, its windows and its front door. Everything that is there stays (room programs may still supply their own floor and wall surfaces when furnished). `growPlan` draws a new house instead.
 
 - **Breaking:** `mark()` and `back(m)` in a program replace `tryRoom` and `tryPlan` (`tryRoom` and `tryPlan` are removed): they save and restore the house and all program state (changes, hints, patterns, films, views), so a program can try any edits (`growPlan`, `split`, `add`, `set` …) and keep nothing when it goes back; works in `*.house.ts`, too. Where rooms come from files, `furnish(ids?)` furnishes the named rooms (or all of them) mid-program so `house.objects`, `house.text(id)`, `problems(id)`, `freeFloor(id)` and `emptySpot(id)` read the furnished result.

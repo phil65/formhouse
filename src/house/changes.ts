@@ -48,7 +48,7 @@ export function keptBelow(was: Change, over: Change): Change {
 }
 
 /** Changes over changes: of the same thing field by field, and of one with another file only the new ones. */
-function laidOver(own: Changes, over: Changes): Changes {
+export function laidOver(own: Changes, over: Changes): Changes {
   const next = { ...own }
   for (const [id, change] of Object.entries(over)) {
     const was = Object.hasOwn(own, id) ? own[id]! : 'none'

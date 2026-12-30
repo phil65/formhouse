@@ -126,6 +126,21 @@ function isTooDeep(value: unknown): boolean {
   }
   return false
 }
+const isControls = (v: unknown) =>
+  Array.isArray(v) &&
+  v.length <= 100 &&
+  v.every((one) => {
+    if (!isRecord(one) || typeof one.name !== 'string' || !isSetting(one.value)) return false
+    if (one.kind === 'number') return Number.isFinite(one.min) && Number.isFinite(one.max)
+    if (one.kind === 'choice')
+      return Array.isArray(one.options) && one.options.every((text) => typeof text === 'string')
+    return one.kind === 'color' || one.kind === 'switch'
+  })
+const sources = test({ type: 'object', additionalProperties: { type: 'string' } }, (v) =>
+  isRecord(v) && Object.values(v).every((one) => typeof one === 'string')
+    ? undefined
+    : 'programs by their names, such as {"stadium.build.ts": "export default function …"}',
+)
 /** What else is wrong in it is a warning of `recipeFaults`: files have always opened with it. */
 const recipe = test(
   settings({
@@ -325,7 +340,23 @@ export const SHAPES = {
     circuits: optional(many('circuit')),
     underlays: optional(many('underlay')),
     films: optional(many('film')),
+    builds: optional(many('build')),
+    sources: optional(sources),
     look: optional(look),
+  },
+  build: {
+    id,
+    from: text,
+    position: optional(point),
+    rotation: optional(number(-3600, 3600, ' (degrees)')),
+    floor: optional(text),
+    seed: optional(seed),
+    options: optional(options),
+    controls: test({ type: 'array', items: settings({ name: { type: 'string' } }) }, (v) =>
+      isControls(v) ? undefined : 'a list of what can be set, as rebuild() writes it',
+    ),
+    things: listOf(text, 0, 1000, 'the names of what the program made'),
+    changes: optional(changes),
   },
   film: {
     id,

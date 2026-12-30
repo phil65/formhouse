@@ -49,6 +49,10 @@ export interface House {
   underlays?: Underlay[]
   /** Films of the house that are kept with it: camera moves, and what changes meanwhile. */
   films?: KeptFilm[]
+  /** What one program makes together, several things or a single one: they are among the `objects`, as "stadium.north". */
+  builds?: Build[]
+  /** The programs of the `builds`, by their names, such as "stadium.build.ts". They go along with the house. */
+  sources?: Record<string, string>
   /** What all pieces from files (`from`) in it hear, or the name of a file with that, such as "rustic.look.json". */
   look?: string | Look
 }
@@ -103,6 +107,37 @@ export interface KeptFilm {
   in?: number
   /** Seconds into black at the end. */
   out?: number
+}
+
+/**
+ * A stadium, a market, a row of beach huts: things that a program made and makes again when something is set (`rebuild`).
+ * The things are in `objects` with ids that begin with that of the build, and are moved, painted and taken away like
+ * others. When the program runs again, what was changed by hand stays.
+ */
+export interface Build {
+  /** Unique among the builds, and no thing of the house has it. */
+  id: string
+  /** Its program in `sources`. */
+  from: string
+  /** Where the middle of its own frame is, in metres; without it that of the house. */
+  position?: P2
+  /** Degrees, counter-clockwise. */
+  rotation?: number
+  /** The floor its things stand on; without one the ground outside. */
+  floor?: string
+  /** Its dice fall by this, without it by the id. */
+  seed?: number | string
+  /** What was set, by the name of the option. */
+  options?: Record<string, number | string | boolean>
+  /** What can be set, with the values of now. */
+  controls: Control[]
+  /** What the program made last, by its names: "north" is "stadium.north" in the house, unless somebody has taken it away. */
+  things: string[]
+  /**
+   * Changes by hand that have nothing to hold on to at the moment, by its names: they count again when they have. How far
+   * a thing was moved is `move`, how far it was turned is `rotate`.
+   */
+  changes?: Changes
 }
 
 /**
