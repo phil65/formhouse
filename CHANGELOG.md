@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- **Programs without a screen**: `createTools(store)` on a server says what a program changed and returned, and no longer that a person sees it now, or that no picture could be taken.
+- `new HouseStore(house)` in the place of `new HouseStore({ original: house })` is told so instead of a raw `TypeError`.
 - [`roomAreas`](docs/rooms.md#areas-of-a-hall) gives cafés and taverns separate places for service, small tables and shared meals. Galleries mix six print subjects and four sculpture forms.
 - Two thin pieces in the same spot on a wall, such as two prints, count as overlapping, so a room no longer hangs one inside the other.
 - [Fitted furniture](docs/props.md#fitted-furniture) adds cube shelves, storage walls, wardrobes, kitchen runs and twelve pieces for the home. Try `fitted` in kitchens and `bunk` in children’s rooms. [Two examples](examples/fitted) share one look.

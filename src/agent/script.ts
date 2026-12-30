@@ -32,6 +32,7 @@ import {
 } from '../house/plan.js'
 import { restsOf } from '../house/rests.js'
 import { isOutlet, lineLength, withoutCable } from '../house/lines.js'
+import { NO_VIEW } from './no-view.js'
 import { moveWall } from '../house/move-wall.js'
 import { addRoom, type Division, joinRooms, type NewRoom, type RoomChange, splitRoom } from '../house/room-ops.js'
 import { addStorey, type NewStorey } from '../house/storey.js'
@@ -454,6 +455,8 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         )
       }
       const before: WrittenHouse = store.house
+      /** Whether there is a person who sees the house, and are pictures of it. */
+      const isSeen = view !== NO_VIEW
       /** Things that name a prop nobody has run yet. */
       const unknown: NamedProp[] = []
       const refit = new Refit(furniture)
@@ -1083,7 +1086,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           const object = draft.objects.find((o) => o.id === id)
           return object ? whereabouts(object) !== whereabouts(old.get(id)) : !colorOnly(start, draft, id)
         })
-        if (!pictures.length && moved.length) {
+        if (isSeen && !pictures.length && moved.length) {
           pictures.push(viewOfChanges(draft, moved) ?? own ?? { view: 'outside' })
           const looks = (o: HouseObject | undefined) => o && JSON.stringify([o.type, o.size, o.parts])
           const designed = moved.filter((id) => {
@@ -1095,7 +1098,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           const rest = designed.slice(most)
           if (rest.length) hints.add(`Not shown alone: ${rest.join(', ')}; look({focus: id, alone: true}) does it.`)
         }
-        if (!shown && own) {
+        if (isSeen && !shown && own) {
           if (moved.length || own.view !== inView) shown = own
           // They are looking there already: for a color, or for what is gone, only if they don't see the place.
           else if (own.focus) attempt(() => view.reveal?.(own.focus!, 0))
@@ -1108,7 +1111,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
             )
         }
       }
-      if (shown) {
+      if (shown && isSeen) {
         const target = shown
         const trouble = failure(() => view.show(target))
         lines.push(
@@ -1152,7 +1155,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         }
       }
       if (films.length) {
-        lines.push('The person now sees the film.')
+        if (isSeen) lines.push('The person now sees the film.')
         if (value === undefined || value === null) lines.push(films.at(-1)!.text)
       }
       if (value !== undefined && value !== null) {

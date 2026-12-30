@@ -1064,6 +1064,23 @@ test('rooms in one step: added, divided and joined, with what one may not expect
   await expect(run('join("living", "sofa")')).rejects.toThrow('sofa')
 })
 
+test('without a screen it tells what was changed, and nothing of who sees it', async () => {
+  const content = (await runTool(new HouseStore({ original }), NO_VIEW).handler({
+    code: 'addStorey({name: "Attic"}); set("sofa", {surface: "red"}); return house.floors.length',
+  })) as { type: string; text?: string }[]
+  const text = content.map((one) => one.text).join('\n')
+  expect(content).toHaveLength(1)
+  expect(text).toContain('added "attic"')
+  expect(text).toMatch(/^3$/m)
+  expect(text).not.toMatch(/person|picture|look now/)
+  // Asked for a picture, it says that there is none.
+  const asked = (await runTool(new HouseStore({ original }), NO_VIEW).handler({ code: 'look("sofa")' })) as {
+    text?: string
+  }[]
+  expect(asked.at(-1)!.text).toContain('go by the numbers')
+  expect(() => new HouseStore(original as never)).toThrow('new HouseStore({ original: house })')
+})
+
 test('a storey in one step, then divided', async () => {
   const { run } = setup()
   const { text } = await run(

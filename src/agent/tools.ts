@@ -14,6 +14,7 @@ import type { FilmTry } from './films.js'
 import type { Try } from './moves.js'
 import type { Tool } from './program.js'
 import { runTool } from './script.js'
+import { NO_VIEW } from './no-view.js'
 
 export interface ViewTarget {
   view?: View
@@ -75,13 +76,7 @@ export interface ViewControl {
   weights?(): Weights | undefined
 }
 
-/** Without a picture, on a server: the agent goes by the numbers. */
-export const NO_VIEW: ViewControl = {
-  current: () => ({ view: 'outside' }),
-  selected: () => null,
-  show: () => {},
-  capture: () => Promise.reject(new Error('there is no picture here')),
-}
+export { NO_VIEW }
 
 export interface ToolOptions {
   /** Names of the materials there are; others get a hint. */

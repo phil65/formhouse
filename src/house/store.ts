@@ -83,6 +83,8 @@ export class HouseStore {
   #locked = false
 
   constructor({ original, storage, key = 'formhouse:house', photos, lasting = false, real }: StoreOptions) {
+    // Whoever has no types gives the house itself.
+    if (!original) throw new TypeError('new HouseStore({ original: house }): there is no `original`')
     this.#lasting = lasting
     this.#real = real
     this.#photos = photos
