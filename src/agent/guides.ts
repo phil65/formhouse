@@ -83,8 +83,7 @@ const topics = (examples: Examples): Topic[] => [
   },
   {
     name: 'shapes',
-    description:
-      'For custom parts that are not plain: mouldings, crystals, animals, cloth, shells, spirals, big wheels, gears.',
+    description: 'For unusual custom parts: arcs, mouldings, crystals, animals, cloth, shells, spirals, wheels, gears.',
     body: SHAPES_GUIDE,
   },
   {

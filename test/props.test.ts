@@ -817,6 +817,19 @@ describe('named and copied', () => {
     expect((await propOptions(made.text)).schema!.properties.howHigh).toMatchObject({ title: 'how high' })
   })
 
+  test('an arc of the workshop is the same in a file', async () => {
+    const steps = [
+      `const r = param('radius', 1, { min: 0.5, max: 3 })
+part('rail', { shape: 'tube', ...arc({ radius: r, from: 0, to: 200, z: 0.5 }), thick: 0.04, surface: 'wood' })
+part('hoop', { shape: 'tube', ...arc({ center: [0.1, 0], radius: r / 3 }), thick: 0.04, surface: 'wood' })`,
+    ]
+    const { draft } = await rebuild({ steps, values: {} }, undefined)
+    const made = await fileOf({ type: 'custom', parts: draft.parts, recipe: { steps, values: {}, controls: [] } })
+    expect(made.fixed).toBeUndefined()
+    const wide = await rebuild({ steps, values: { radius: 2 } }, undefined)
+    expect((await checkProp(made.text, { options: { radius: 2 } })).parts).toEqual(wide.draft.parts)
+  })
+
   test('what no file can do is one with the parts as they are, and it says why', async () => {
     const parts: HouseObject['parts'] = [{ name: 'a', shape: 'box', size: [1, 1, 1], surface: 'wood' }]
     const made = async (steps: string[]) => {

@@ -46,39 +46,46 @@ const dot = (a: number[], b: number[]) => a.reduce((sum, v, k) => sum + v * b[k]
 /** Degrees of a bend that one straight piece takes; of a wide one, as around a pitch, it would be seen. */
 const FACET = 12
 const FACET_WIDE = 6
+/** Metres: files have their numbers to a tenth of a millimetre, so where one bend goes on from another is no closer. */
+const NEAR = 2e-4
 
 /** Straight between the points, with every corner rounded by this radius, or by less where there is no room for it. */
 export function bentLine(points: number[][], closed: boolean, radius: number): number[][] {
   const { length } = points
   if (length < 3 || radius <= 0) return points
-  return points
-    .flatMap((p, i) => {
-      const [before, after] = closed ? [points.at(i - 1)!, points[(i + 1) % length]!] : [points[i - 1], points[i + 1]]
-      if (!before || !after) return [p]
-      const [a, b] = [minus(before, p), minus(after, p)]
-      const [la, lb] = [Math.hypot(...a), Math.hypot(...b)]
-      const between = Math.acos(Math.max(-1, Math.min(1, dot(a, b) / (la * lb))))
-      const turn = Math.PI - between
-      // Straight on, or back the same way: there is no corner to round.
-      if (turn < 0.01 || between < 0.01) return [p]
-      const half = Math.tan(between / 2)
-      const share = (i_: number) => (!closed && (i_ === 0 || i_ === length - 1) ? 1 : 0.5)
-      const [from, to] = [(i - 1 + length) % length, (i + 1) % length]
-      const far = Math.min(radius / half, la * share(from), lb * share(to))
-      const own = far * half
-      const [ua, ub] = [a.map((v) => v / la), b.map((v) => v / lb)]
-      const inward = ua.map((v, k) => v + ub[k]!)
-      const size = Math.hypot(...inward)
-      const middle = p.map((v, k) => v + (inward[k]! / size) * Math.hypot(far, own))
-      const start = p.map((v, k) => v + ua[k]! * far)
-      const out = minus(start, middle).map((v) => v / own)
-      // Across it, the way the line comes in.
-      const on = ua.map((v) => -v)
-      const count = Math.max(2, Math.ceil((turn * 180) / Math.PI / (own > 2 ? FACET_WIDE : FACET)))
-      return Array.from({ length: count + 1 }, (_, n) => {
-        const angle = (turn * n) / count
-        return middle.map((v, k) => v + own * (Math.cos(angle) * out[k]! + Math.sin(angle) * on[k]!))
-      })
+  const corners = points.map((p, i) => {
+    const [before, after] = closed ? [points.at(i - 1)!, points[(i + 1) % length]!] : [points[i - 1], points[i + 1]]
+    if (!before || !after) return [p]
+    const [a, b] = [minus(before, p), minus(after, p)]
+    const [la, lb] = [Math.hypot(...a), Math.hypot(...b)]
+    const between = Math.acos(Math.max(-1, Math.min(1, dot(a, b) / (la * lb))))
+    const turn = Math.PI - between
+    // Straight on, or back the same way: there is no corner to round.
+    if (turn < 0.01 || between < 0.01) return [p]
+    const half = Math.tan(between / 2)
+    const share = (i_: number) => (!closed && (i_ === 0 || i_ === length - 1) ? 1 : 0.5)
+    const [from, to] = [(i - 1 + length) % length, (i + 1) % length]
+    const far = Math.min(radius / half, la * share(from), lb * share(to))
+    const own = far * half
+    const [ua, ub] = [a.map((v) => v / la), b.map((v) => v / lb)]
+    const inward = ua.map((v, k) => v + ub[k]!)
+    const size = Math.hypot(...inward)
+    const middle = p.map((v, k) => v + (inward[k]! / size) * Math.hypot(far, own))
+    const start = p.map((v, k) => v + ua[k]! * far)
+    const out = minus(start, middle).map((v) => v / own)
+    // Across it, the way the line comes in.
+    const on = ua.map((v) => -v)
+    const count = Math.max(2, Math.ceil((turn * 180) / Math.PI / (own > 2 ? FACET_WIDE : FACET)))
+    return Array.from({ length: count + 1 }, (_, n) => {
+      const angle = (turn * n) / count
+      return middle.map((v, k) => v + own * (Math.cos(angle) * out[k]! + Math.sin(angle) * on[k]!))
     })
-    .filter((p, i, all) => i === 0 || distance(p, all[i - 1]!) > 1e-6)
+  })
+  // What is left between two bends, or before the first, would be a stretch too short to have a direction.
+  const line: number[][] = []
+  for (const corner of corners)
+    for (const [i, p] of corner.entries())
+      if (!line.length || distance(p, line.at(-1)!) > (i ? 1e-6 : NEAR)) line.push(p)
+  if (closed && line.length > 3 && distance(line[0]!, line.at(-1)!) <= NEAR) line.pop()
+  return line.length > 1 ? line : points
 }

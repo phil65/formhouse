@@ -347,6 +347,12 @@ export function tubeOf(part: Part): { line: P3[]; size: P2; shares: number[] } {
   }
 }
 
+/** Which way a tube goes where it begins and where it ends: a bend is drawn in short straight pieces, its ends are cut as the bend itself goes. */
+export function endWays({ path = [], bend }: Part, line: P3[]): [P3, P3] {
+  const given = bend === undefined ? line : (distinct(path) as P3[])
+  return [axisOf(minus(given[1]!, given[0]!)), axisOf(minus(given.at(-1)!, given.at(-2)!))]
+}
+
 /** Flatter than this (30 degrees) nothing stands on its end: the cut would be more than twice as long as the tube is thick. */
 const STEEP = 0.5
 /** An end of a tube that is cut level: the last point of its line, or the first, and the way it comes down there. */
@@ -359,14 +365,12 @@ export interface Foot {
 /** Where a tube stands on the floor, or on whatever is there. */
 export function feetOf(part: Part, line = lineOf(part)): Foot[] {
   if (part.shape !== 'tube' || !part.foot || part.closed || line.length < 2) return []
+  const [first, last] = endWays(part, line)
   const ends = [
-    { isFirst: true, at: line[0]!, before: line[1]! },
-    { isFirst: false, at: line.at(-1)!, before: line.at(-2)! },
+    { isFirst: true, at: line[0]!, way: minus([0, 0, 0], first) },
+    { isFirst: false, at: line.at(-1)!, way: last },
   ]
-  return ends.flatMap(({ isFirst, at, before }) => {
-    const way = axisOf(minus(at, before))
-    return way[2] <= -STEEP ? [{ isFirst, at, way }] : []
-  })
+  return ends.filter(({ way }) => way[2] <= -STEEP)
 }
 
 /** The rings of a skin, one for each point of its line: at a foot the last one goes on down to its level, none is below. */
@@ -410,9 +414,11 @@ export function stripOf(part: Part): P3[][] | undefined {
   const { closed, sharp, bend, profile, thick } = part
   if (!Array.isArray(thick) || (bend === undefined && !profile)) return undefined
   const { line, size, shares } = tubeOf(part)
+  const ends = endWays(part, line)
   const rows = line.map((p, i) => {
     const [before, after] = [line[i - 1] ?? (closed ? line.at(-1)! : p), line[i + 1] ?? (closed ? line[0]! : p)]
-    const [x, y, z] = axisOf(minus(after, before))
+    const end = closed ? undefined : i === 0 ? ends[0] : i === line.length - 1 ? ends[1] : undefined
+    const [x, y, z] = end ?? axisOf(minus(after, before))
     const flat = Math.hypot(x, y)
     // What goes steeply up is turned as it was before that.
     if (flat < 0.45) return undefined

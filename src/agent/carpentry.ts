@@ -14,6 +14,7 @@ import { errorsIn, type PropFault } from '../house/props.js'
 import { designProblems, forBench, named, PIECE } from '../house/workshop.js'
 import { runProps } from '../props/fill.js'
 import { chance } from '../sandbox/dice.js'
+import { arc } from './arc.js'
 import { type Bag, fail, isBag, ProgramError, runProgram, TIMEOUT } from './program.js'
 
 export type Angle = 'angle' | 'front' | 'back' | 'left' | 'right' | 'above'
@@ -362,6 +363,7 @@ export function toolsFor(draft: Draft, code: string, furniture: Own, hooks: Hook
       if (hooks.taken) hooks.taken[wanted] = { id, name, type, parts }
       return parts.map(shown)
     }),
+    arc: Host.fn(([fields]) => arc(fields)),
     problems: Host.fn(() => designProblems(draft.parts, typeof draft.lift === 'number')),
     look: Host.fn(([wanted, of]) => {
       const angles = (wanted === undefined ? ['angle', 'front', 'left', 'back'] : [wanted].flat()).map(angleOf)
