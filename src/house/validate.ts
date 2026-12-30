@@ -4,7 +4,7 @@ import { isPattern, patternProblem } from './pattern.js'
 import { cutFaults } from './cuts.js'
 import { curveFault, isCurved, outlineOf } from './doors.js'
 import { hullOf } from './hull.js'
-import { copiesOf, feetOf, MOST_COPIES } from './expand.js'
+import { copiesOf, cutCopiesOf, feetOf, MOST_COPIES } from './expand.js'
 import { closest, entries } from './find.js'
 import { roofFault } from './roof.js'
 import { canMirror } from './stairs.js'
@@ -13,9 +13,9 @@ import { area, wallLength } from './plan.js'
 import type { Fault } from './problem.js'
 import { jointFault, oddJoint } from './joints.js'
 import { isOutlet, isPlug } from './lines.js'
-import type { House, HouseObject, Opening, P2, Part } from './schema.js'
+import type { House, HouseObject, Opening, P2, Part, Repeat } from './schema.js'
 import { isPutIn } from './put-in.js'
-import { isRecord, isSetting, type Shape, SHAPES, type ShapeName, surface } from './shapes.js'
+import { isRecord, isSetting, MOST_CUTS, type Shape, SHAPES, type ShapeName, surface } from './shapes.js'
 
 const MAX_MESSAGES = 12
 
@@ -74,23 +74,28 @@ function shapeFaults(part: Part): [string, keyof Part][] {
       'points',
     ])
   if (part.foot && (shape !== 'tube' || (path && !feetOf(part).length))) out.push([footFault(part), 'foot'])
+  for (const message of repeatFaults(repeat, MOST_COPIES)) out.push([message, 'repeat'])
+  return out
+}
+
+function repeatFaults(repeat: Repeat | Repeat[] | undefined, most: number): string[] {
+  const out: string[] = []
   for (const one of repeat ? [repeat].flat() : []) {
     const { count, step, to, around, center, angle, upright, path: line, every } = one
     if (count === undefined && !(line && every !== undefined))
-      out.push([line ? 'repeat along a path needs count or every' : 'repeat needs count', 'repeat'])
+      out.push(line ? 'repeat along a path needs count or every' : 'repeat needs count')
     if (!step && !to && !around && !line)
-      out.push([
-        'repeat needs step (from one to the next), to (the last one), around (an axis) or path (a line)',
-        'repeat',
-      ])
-    if (line && (step || to || around)) out.push(['repeat goes along a path or in a row or around, not both', 'repeat'])
-    if (step && to) out.push(['repeat has step or to, not both', 'repeat'])
+      out.push('repeat needs step (from one to the next), to (the last one), around (an axis) or path (a line)')
+    if (line && (step || to || around)) out.push('repeat goes along a path or in a row or around, not both')
+    if (step && to) out.push('repeat has step or to, not both')
     if (!around && (center || upright || angle !== undefined))
-      out.push(['repeat: center, angle and upright are for around', 'repeat'])
-    if (Array.isArray(around) && !around.some(Boolean)) out.push(['repeat: around [0, 0, 0] points nowhere', 'repeat'])
+      out.push('repeat: center, angle and upright are for around')
+    if (Array.isArray(around) && !around.some(Boolean)) out.push('repeat: around [0, 0, 0] points nowhere')
   }
-  if (!out.length && copiesOf(repeat) > MOST_COPIES)
-    out.push([`repeat makes ${copiesOf(repeat)} copies, at most ${MOST_COPIES}: for more take a pattern`, 'repeat'])
+  if (!out.length && copiesOf(repeat) > most)
+    out.push(
+      `repeat makes ${copiesOf(repeat)} copies, at most ${most}${most === MOST_COPIES ? ': for more take a pattern' : ''}`,
+    )
   return out
 }
 
@@ -417,9 +422,41 @@ function checkRelations(house: House, say: Say) {
         )
       }
       for (const [message, key] of shapeFaults(part)) say(at, message, part, key)
-      for (const { message, cut, key } of cutFaults(part))
-        if (cut === undefined) say(at, message, part, key)
-        else say(`${at}, cut ${cut + 1}`, message, part.cut![cut], key)
+      let badCut = false
+      if (part.cut?.length) {
+        let totalCuts = 0
+        for (const [c, cut] of part.cut.entries()) {
+          if (cut.keep && (cut.repeat || cut.mirror)) {
+            say(
+              `${at}, cut ${c + 1}`,
+              'keep: true cannot be combined with repeat or mirror: only what lies in every copy would stay',
+              cut,
+              cut.repeat ? 'repeat' : 'mirror',
+            )
+            badCut = true
+          }
+          const wrongRepeat = repeatFaults(cut.repeat, MOST_CUTS)
+          for (const message of wrongRepeat) {
+            say(`${at}, cut ${c + 1}`, message, cut, 'repeat')
+            badCut = true
+          }
+          if (!wrongRepeat.length) totalCuts += cutCopiesOf(cut)
+        }
+        if (!badCut && totalCuts > MOST_CUTS) {
+          say(
+            at,
+            `the cuts and their copies make ${totalCuts} cuts together, at most ${MOST_CUTS}: take fewer copies or make two parts of it`,
+            part,
+            'cut',
+          )
+          badCut = true
+        }
+      }
+      if (!badCut) {
+        for (const { message, cut, key } of cutFaults(part))
+          if (cut === undefined) say(at, message, part, key)
+          else say(`${at}, cut ${cut + 1}`, message, part.cut![cut], key)
+      }
       if (part.joint) {
         const wrong = jointFault(part.joint)
         if (wrong) say(at, wrong, part, 'joint')

@@ -732,4 +732,8 @@ export interface Cut {
   half?: boolean
   hollow?: number
   points?: [number, number, number][]
+  /** Makes copies of this cut on the other side: left/right (x), front/back (y), or all four corners. Not with `keep`. */
+  mirror?: 'x' | 'y' | 'xy'
+  /** Makes copies of this cut in a row, around an axis or along a line; counts towards the 60 cuts of a part. Not with `keep`. */
+  repeat?: Repeat | Repeat[]
 }

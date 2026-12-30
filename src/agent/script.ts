@@ -113,7 +113,7 @@ import {
   roofLine,
   wallLine,
 } from './text.js'
-import { arc } from './arc.js'
+import { arc, arcPoints, offset } from './arc.js'
 import { filmGuide, filmReport, type FilmTry, isPoint, readFilm, readStill, remarkText, tryFilm } from './films.js'
 import { dropFilm, findKept, keepFilm, newlyInTheWay, tryKept, writtenOf } from './kept.js'
 import { placeText, troubleAt } from './camera.js'
@@ -1197,6 +1197,8 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           }),
         ),
         arc: Host.fn(([fields]) => arc(fields)),
+        arcPoints: Host.fn(([fields]) => arcPoints(fields)),
+        offset: Host.fn(([points, by]) => offset(points, by)),
         quantities: Host.fn(() => guard(() => quantities(draft))),
         underlay: Host.fn(() => UNDERLAY_GUIDE),
         move: Host.fn(([id, stations, options]) =>

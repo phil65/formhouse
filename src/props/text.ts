@@ -114,7 +114,7 @@ async function fromRecipe(recipe: Recipe, meta: string): Promise<Exclude<PropTex
   }
 }
 
-const ONLY_THERE = ['mine', 'box']
+const ONLY_THERE = ['mine']
 /** The others, as they are in a file. `made` has the parts by their names. */
 const WORDS: Record<string, string> = {
   param: 'param: (name: string, value: any) => set[names[name.trim()] ?? name.trim()] ?? value,',
@@ -139,19 +139,18 @@ const WORDS: Record<string, string> = {
         made.set(name, { ...to(fields), ...(cut && { cut: cut.map(to) }), ...(joint && { joint: hinge }) })
       }
     },`,
-  arc: `arc: ({ center = [0, 0], radius, from = 0, to = 360, z = 0 }: any) => {
-      const exact = (value: number) => Math.round(value * 1e6) / 1e6 + 0
-      const count = Math.ceil(Math.abs(to - from) / 90)
-      const each = (to - from) / count
-      const at = (degrees: number, far: number) => {
-        const angle = (degrees * Math.PI) / 180
-        return [exact(center[0] + far * Math.cos(angle)), exact(center[1] + far * Math.sin(angle)), z]
+  box: `box: (names?: any) => {
+      const list = names === undefined ? [...made.entries()] : pick(names).map((n) => [n, made.get(n)])
+      const raw = box(list.map(([name, fields]: any) => ({ ...fields, name })))
+      const r = (v: number) => Math.round(v * 1000) / 1000 + 0
+      return {
+        left: r(raw.left), right: r(raw.right), front: r(raw.front), back: r(raw.back),
+        bottom: r(raw.bottom), top: r(raw.top), size: raw.size.map(r),
       }
-      const outside = radius / Math.cos((each * Math.PI) / 360)
-      const path = Array.from({ length: count }, (_, i) => at(from + each * (i + 0.5), outside))
-      if (Math.abs(to - from) === 360) return { path, bend: exact(radius), closed: true }
-      return { path: [at(from, radius), ...path, at(to, radius)], bend: exact(radius) }
     },`,
+  arc: 'arc,',
+  arcPoints: 'arcPoints,',
+  offset: 'offset,',
   problems: 'problems: () => [],',
   setParam: 'setParam: () => undefined,',
   look: 'look: () => undefined,',
@@ -199,7 +198,7 @@ function fileOf(
     `  const about: { name?: string; lift?: number } = {}\n`,
     `  const made = new Map<string, any>(${before.length ? `[\n    ${before.join(',\n    ')},\n  ]` : ''})\n`,
     words.includes('param') ? `  const names: Record<string, string> = ${literal(Object.fromEntries(renamed))}\n` : '',
-    words.some((name) => name === 'remove' || name === 'move') ? PICK : '',
+    words.some((name) => name === 'remove' || name === 'move' || name === 'box') ? PICK : '',
     `  // What the programs below had in the workshop.\n`,
     `  const workshop = {\n${words.map((name) => `    ${WORDS[name]}\n`).join('')}  }\n`,
     ...programs,

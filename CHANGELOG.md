@@ -4,6 +4,10 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- Files of pieces (`*.prop.ts`) gain `group(name, { parts, mirror, about, rotate, toward, at })` to move, turn or mirror sub-assemblies (including nested groups, right-angle joints and upright `put`s), and `box(parts)` to measure a part's real edges and size (also letting workshop recipes that use `box()` convert to parametric `.prop.ts` files).
+- All programs (`*.prop.ts`, workshop, `run`, `*.house.ts`) gain `arcPoints({ center, radius, from, to, steps })` for 2D circular/elliptical outline corners and `offset(points, by)` for sharp-cornered outward/inward outline offsets; `arc()` is now available in `*.prop.ts` files as well.
+- A `cut` on a part can now use `repeat` and `mirror` just like a `Part` (except with `keep: true`); expanded copies count towards the 60-cut and 6,000-face limits of the part.
+
 - [`growRooms({ seed: 2, bedrooms: 3 })`](docs/house.md#rooms-in-a-house-that-is-there) in programs divides the empty house at hand into rooms, with doors and stairs, by its size, its windows and its front door. Everything that is there stays (room programs may still supply their own floor and wall surfaces when furnished). `growPlan` draws a new house instead.
 
 - **Breaking:** `mark()` and `back(m)` in a program replace `tryRoom` and `tryPlan` (`tryRoom` and `tryPlan` are removed): they save and restore the house and all program state (changes, hints, patterns, films, views), so a program can try any edits (`growPlan`, `split`, `add`, `set` …) and keep nothing when it goes back; works in `*.house.ts`, too. Where rooms come from files, `furnish(ids?)` furnishes the named rooms (or all of them) mid-program so `house.objects`, `house.text(id)`, `problems(id)`, `freeFloor(id)` and `emptySpot(id)` read the furnished result.

@@ -1,4 +1,7 @@
 /** Runs the file of a prop: options, and a function that gives back parts and what stands on them. */
+import { type Box, partBoxes } from '../house/catalog.js'
+import { placed, transformPart, turnPose } from '../house/expand.js'
+import { arcOf, arcPointsOf, offsetOutline } from '../house/outline.js'
 import type { Prop, PropFault } from '../house/props.js'
 import { isRecord, LONGEST_PART } from '../house/shapes.js'
 import type { HouseObject, P3, Part } from '../house/schema.js'
@@ -10,7 +13,7 @@ import { type Options, optionsIn, type OptionValues } from '../sandbox/options.j
 import { got } from '../sandbox/words.js'
 
 /** The functions there are in the file of a piece. */
-export const HELPERS = ['part', 'put'] as const
+export const HELPERS = ['part', 'put', 'group', 'box', 'arc', 'arcPoints', 'offset'] as const
 
 /** Milliseconds for one run. */
 export const ONE = 3000
@@ -53,6 +56,17 @@ export type Put = PutFields & { id: string }
 export type Placed = Required<Pick<Put, 'id' | 'from' | 'at' | 'turn'>> &
   Pick<Put, 'options' | 'seed'> & { line: number | undefined }
 
+/** Edges and size of one or more parts, rounded to a tenth of a millimetre. */
+export interface BoxBounds {
+  left: number
+  right: number
+  front: number
+  back: number
+  bottom: number
+  top: number
+  size: P3
+}
+
 /** What came of a run; with an error there are no parts. */
 export interface Made extends Pick<Prop, 'name' | 'as' | 'lift' | 'faults'> {
   parts: Part[]
@@ -89,6 +103,7 @@ const error = (message: string, line?: number): PropFault => ({
   ...(line !== undefined && { line }),
 })
 const broken = (...faults: PropFault[]): Made => ({ parts: [], puts: [], faults })
+const round = (n: number) => Math.round(n * 1e4) / 1e4 + 0
 
 /** Reads it, which runs what stands outside of its function: once for as many options and seeds as there are. */
 export async function programOf(text: string, limits: RunOptions = {}): Promise<PropProgram | PropFault[]> {
@@ -115,6 +130,34 @@ function faultOf(problem: unknown, { signal, timeout = ONE }: RunOptions): PropF
   return error(`${kind === 'read' ? "can't run" : 'stopped'}: ${message.split('\n')[0]}`, line)
 }
 
+interface MadeEntry {
+  helper: 'part' | 'put'
+  line: number | undefined
+  /** Consumed by `group(…)`: its name may be used again, and `lost()` won't warn on it. */
+  grouped?: boolean
+}
+
+function pure<T>(work: () => T): T {
+  try {
+    return work()
+  } catch (problem) {
+    if (problem instanceof Error) throw fail(problem.message)
+    throw problem
+  }
+}
+
+const isSpot = (v: unknown): v is P3 =>
+  Array.isArray(v) &&
+  v.length === 3 &&
+  v.every((n) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) <= LONGEST_PART)
+const isRotate = (v: unknown): v is number | P3 =>
+  (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 3600) ||
+  (Array.isArray(v) &&
+    v.length === 3 &&
+    v.every((n) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) <= 3600))
+
+const GROUP_FIELDS = ['parts', 'at', 'about', 'rotate', 'toward', 'mirror']
+
 async function runOnce(
   generator: Generator,
   where: Where,
@@ -123,16 +166,142 @@ async function runOnce(
   limits: RunOptions,
 ): Promise<Made> {
   /** What the helpers made, by name, with the line of the call. */
-  const made = new Map<string, { helper: string; line: number | undefined }>()
+  const made = new Map<string, MadeEntry>()
+  const reserve = (name: string, helper: 'part' | 'put', line: number | undefined) => {
+    const existing = made.get(name)
+    if (existing && !existing.grouped) throw fail(`there is a "${name}" already: each has a name of its own`)
+    made.set(name, { helper, line })
+  }
+  const measure = (given: unknown): BoxBounds => {
+    const list = (Array.isArray(given) ? given.flat(Infinity) : [given]).filter(Boolean)
+    if (!list.length) throw fail('box(parts): give at least one part')
+    const parts: Part[] = []
+    for (const one of list) {
+      if (!isRecord(one)) throw fail(`box(parts): expected a part from part(…) or group(…), got ${got(one)}`)
+      const id = typeof one.id === 'string' ? one.id : undefined
+      const call = id !== undefined ? made.get(id) : typeof one.name === 'string' ? made.get(one.name) : undefined
+      if (call?.helper === 'put' || ('from' in one && !('shape' in one)))
+        throw fail(
+          `box() can't measure put "${String(one.id ?? '')}": another file only runs after this one has finished`,
+        )
+      if (call?.helper === 'part') {
+        parts.push(one as unknown as Part)
+        continue
+      }
+      if (typeof one.shape === 'string') {
+        const wrong = wrongPiece({ parts: [one as unknown as Part] })
+        if (wrong) throw fail(`box(): ${wrong}`)
+        parts.push(one as unknown as Part)
+        continue
+      }
+      throw fail(`box(parts): expected a part from part(…) or group(…), got ${got(one)}`)
+    }
+    const boxes: Box[] = parts.flatMap(partBoxes)
+    const min = [0, 1, 2].map((i) => Math.min(...boxes.map((b) => b.min[i]!))) as P3
+    const max = [0, 1, 2].map((i) => Math.max(...boxes.map((b) => b.max[i]!))) as P3
+    const [left, front, bottom] = min.map(round) as P3
+    const [right, back, top] = max.map(round) as P3
+    const size = max.map((v, i) => round(v - min[i]!)) as P3
+    return { left, right, front, back, bottom, top, size }
+  }
+  const groupOf = (name: unknown, fields: unknown, line: number | undefined): (Part | Put)[] => {
+    if (typeof name !== 'string' || !name.trim()) throw fail('group(name, { parts, … }): the name is missing')
+    if (!isRecord(fields)) throw fail(`group("${name}", { parts, … }): the fields are missing`)
+    const own = `group("${name}")`
+    const odd = Object.keys(fields).find((key) => !GROUP_FIELDS.includes(key))
+    if (odd) throw fail(`${own} has no field "${odd}": there are ${GROUP_FIELDS.join(', ')}`)
+    const { parts: given, at, about, rotate, toward, mirror } = fields
+    if (!Array.isArray(given)) throw fail(`${own}: parts must be a list of part(…), put(…) or group(…)`)
+    if (at !== undefined && !isSpot(at)) throw fail(`${own}: at must be [x, y, z] in metres, got ${got(at)}`)
+    if (about !== undefined && !isSpot(about))
+      throw fail(`${own}: about must be [x, y, z] in metres, got ${got(about)}`)
+    if (rotate !== undefined && !isRotate(rotate))
+      throw fail(`${own}: rotate must be degrees around z or [x, y, z] degrees, got ${got(rotate)}`)
+    if (toward !== undefined && !isSpot(toward))
+      throw fail(`${own}: toward must be [x, y, z] in metres, got ${got(toward)}`)
+    if (rotate !== undefined && toward !== undefined) throw fail(`${own}: use rotate or toward, not both`)
+    const pivot = about ?? ([0, 0, 0] as P3)
+    if (toward && pivot.every((v, i) => v === toward[i])) throw fail(`${own}: toward must differ from about`)
+    if (mirror !== undefined && mirror !== 'x' && mirror !== 'y' && mirror !== 'xy')
+      throw fail(`${own}: mirror must be "x", "y" or "xy", got ${got(mirror)}`)
+
+    const items = given.flat(Infinity).filter(Boolean)
+    const op = {
+      ...(mirror && { mirror: mirror as 'x' | 'y' | 'xy' }),
+      ...(about && { about }),
+      ...(rotate !== undefined && { rotate }),
+      ...(toward && { toward }),
+      ...(at && { at }),
+    }
+    const out: (Part | Put)[] = []
+    for (const one of items) {
+      const { name: partName, id } = isRecord(one) ? one : {}
+      const key = String(id ?? partName)
+      const call = made.get(key)
+      if (!call || (call.helper === 'put') !== (id !== undefined))
+        throw fail(`${own}: parts must come from part(…), put(…) or group(…), got ${got(one)}`)
+      call.grouped = true
+      if (call.helper === 'part') {
+        const result = transformPart(one as unknown as Part, op)
+        if (typeof result === 'string') throw fail(`${own}: ${result}`)
+        for (let i = 0; i < result.length; i++) {
+          const item = result[i]!
+          const suffix = result.length > 1 ? ` ${i + 1}` : ''
+          const full = `${name} ${item.name ?? ''}${suffix}`.trim()
+          const next: Part = {
+            ...item,
+            name: full,
+            ...(item.joint && { joint: { ...item.joint, name: `${name} ${item.joint.name}` } }),
+          }
+          const wrong = wrongPiece({ parts: [next] })
+          if (wrong) throw fail(`${own}: ${wrong}`)
+          reserve(full, 'part', line)
+          out.push(next)
+        }
+      } else {
+        const put = one as unknown as Put
+        if (mirror) throw fail(`${own}: can't mirror put "${put.id}"`)
+        let pos: P3 = put.at ?? [0, 0, 0]
+        let turn = put.turn ?? 0
+        if (rotate !== undefined || toward !== undefined) {
+          const pose = turnPose(toward ? { about: pivot, toward } : { about: pivot, rotate: rotate! })
+          if (Math.abs(pose.turn[2][2] - 1) > 1e-6)
+            throw fail(`${own}: put "${put.id}" can only turn around the vertical axis`)
+          const dz = (Math.atan2(pose.turn[1][0], pose.turn[0][0]) * 180) / Math.PI
+          pos = placed(pose, pos)
+          turn += dz
+        }
+        if (at) pos = [pos[0] + at[0], pos[1] + at[1], pos[2] + at[2]]
+        const full = `${name} ${put.id}`
+        const next: Put = {
+          ...put,
+          id: full,
+          at: pos.map(round) as P3,
+          turn: round(turn % 360),
+        }
+        const wrong = wrongPut(next as unknown as Record<string, unknown>)
+        if (wrong) throw fail(`${own}: ${wrong}`)
+        reserve(full, 'put', line)
+        out.push(next)
+      }
+    }
+    return out
+  }
   const help: Help = (helper, name, fields, line) => {
+    if (helper === 'box') return measure(name)
+    if (helper === 'arc') return pure(() => arcOf(name))
+    if (helper === 'arcPoints') return pure(() => arcPointsOf(name))
+    if (helper === 'offset') return pure(() => offsetOutline(name, fields))
+    if (helper === 'group') return groupOf(name, fields, line)
     if (typeof name !== 'string' || !name.trim()) throw fail(`${helper}(name, { … }): the name is missing`)
     if (!isRecord(fields)) throw fail(`${helper}("${name}", { … }): the fields are missing`)
-    if (made.has(name)) throw fail(`there is a "${name}" already: each has a name of its own`)
+    const existing = made.get(name)
+    if (existing && !existing.grouped) throw fail(`there is a "${name}" already: each has a name of its own`)
     const plain = Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined))
     const own = helper === 'part' ? { ...plain, name } : { ...plain, id: name }
     const wrong = helper === 'part' ? wrongPiece({ parts: [own as unknown as Part] }) : wrongPut(own)
     if (wrong) throw fail(wrong)
-    made.set(name, { helper, line })
+    made.set(name, { helper: helper as 'part' | 'put', line })
     return own
   }
   let value: unknown
@@ -151,7 +320,7 @@ export const rounded = (value: unknown): unknown =>
   )
 
 /** Lists in lists are fine, and `false` for what is only there sometimes: a file can say `set.pillow && part(…)`. */
-function sorted(value: unknown, made: Map<string, { helper: string; line: number | undefined }>): Made {
+function sorted(value: unknown, made: Map<string, MadeEntry>): Made {
   const like = 'give back { name, parts: [part(…), …] }'
   if (!isRecord(value) || !Array.isArray(value.parts)) return broken(error(`gives back ${got(value)}: ${like}`))
   const { parts: given, name, as, lift, ...more } = value
@@ -191,12 +360,12 @@ function sorted(value: unknown, made: Map<string, { helper: string; line: number
     ...(typeof name === 'string' && { name }),
     ...(typeof as === 'string' && { as }),
     ...(typeof lift === 'number' && { lift }),
-    faults: lost([...made].filter(([name]) => !back.has(name))),
+    faults: lost([...made].filter(([name, entry]) => !entry.grouped && !back.has(name))),
   }
 }
 
 /** Mostly somebody forgot to give it back. It costs nothing but time, so it is only a warning. */
-function lost(names: [string, { helper: string; line: number | undefined }][]): PropFault[] {
+function lost(names: [string, MadeEntry][]): PropFault[] {
   const [first] = names
   if (!first) return []
   const [name, { helper, line }] = first
