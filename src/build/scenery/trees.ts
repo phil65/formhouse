@@ -195,8 +195,8 @@ export function lindensOf(
       const tree: HouseObject = {
         id: 'linden',
         type: 'tree',
-        position: at,
-        rotation,
+        position: [0, 0],
+        rotation: 0,
         size: [4.6 * size, 4.6 * size, 6 * size],
       }
       return {

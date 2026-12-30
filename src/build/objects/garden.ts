@@ -68,9 +68,9 @@ function directions(count: number, low = -1): THREE.Vector3[] {
 function leaves(
   k: Kit,
   blobs: Blob[],
-  options: { count: number; size: number; colors: string[]; core: string; snow: number },
+  options: { count: number; size: number; colors: string[]; core: string; snow: number; keep?: boolean },
 ): { at: THREE.Vector3; way: THREE.Vector3 }[] {
-  const { count, size, colors, core, snow } = options
+  const { count, size, colors, core, snow, keep = false } = options
   const low = Math.min(...blobs.map((b) => b.centre.y - b.radius.y))
   const high = Math.max(...blobs.map((b) => b.centre.y + b.radius.y))
   const middle = blobs.reduce((sum, b) => sum.add(b.centre), new THREE.Vector3()).divideScalar(blobs.length)
@@ -104,7 +104,7 @@ function leaves(
         .multiplyScalar((0.62 + 0.45 * up) * k.random(0.82, 1.16))
       if (snow && way.y > 0.25 && k.random() < snow * (0.35 + way.y)) color.copy(WHITE)
       foliage.leaf(k, p, n, size * k.random(0.75, 1.2), color)
-      outside.push({ at: p.clone(), way: way.clone() })
+      if (keep) outside.push({ at: p.clone(), way: way.clone() })
     }
   })
   k.add('#ffffff', foliage.geometry())
@@ -356,14 +356,16 @@ export const GARDEN: Record<string, Builder> = {
     const colors = fall
       ? autumn(surface)
       : [surface, shade(surface, 1.14), shade(surface, 0.86), blend(surface, '#b9c65a', 0.25)]
+    const fruit = /apple|apfel|cherry|kirsch/i.test(`${k.object.id} ${k.object.name ?? ''}`)
     const outside = leaves(k, blobs, {
       count: 11500,
       size: Math.min(0.27, 0.052 * Math.cbrt(w * d * h)),
       colors,
       core: shade(fall ? colors[3]! : surface, 0.55),
       snow: 0,
+      keep: fruit,
     })
-    if (/apple|apfel|cherry|kirsch/i.test(`${k.object.id} ${k.object.name ?? ''}`)) {
+    if (fruit) {
       const cherry = /cherry|kirsch/i.test(`${k.object.id} ${k.object.name ?? ''}`)
       for (let i = 0; i < 40; i++) {
         const { at } = k.pick(outside)
@@ -423,6 +425,7 @@ export const GARDEN: Record<string, Builder> = {
         : [surface, shade(surface, 1.16), shade(surface, 0.84)],
       core: shade(surface, 0.5),
       snow: k.snowy ? 0.85 : 0,
+      keep: true,
     })
     const winter = k.scene.season === 'winter'
     for (let i = 0; i < 34; i++) {
@@ -582,7 +585,7 @@ export function bulbs(k: Kit, color: string, places: V3[], radius: number): void
   const party = ['#ff4a3a', '#ffc53d', '#4fcf62', '#4aa4ff', '#ff70c4']
   k.copies(
     shine('#ffffff', k.dark ? 1.1 : 0.9),
-    new THREE.IcosahedronGeometry(radius, places.length > 60 ? 0 : 1),
-    places.map((at, i) => ({ at, color: color === 'multi' ? party[i % party.length]! : color })),
+    new THREE.IcosahedronGeometry(1, places.length > 60 ? 0 : 1),
+    places.map((at, i) => ({ at, size: radius, color: color === 'multi' ? party[i % party.length]! : color })),
   )
 }
