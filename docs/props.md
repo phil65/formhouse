@@ -99,7 +99,7 @@ take is an error at that option. **`seed`** is a whole number or a text. **Witho
 it is when the house is loaded again. With the same seed they are alike.
 
 `from` may also be a **kind** without an ending, such as `"armchair"`: the look says which file that is, or the host has a file of that very
-name. Else it is the [standard piece](#standard-pieces).
+name. Else it is the [standard piece](#standard-pieces). The look may also name another standard piece, or [several to choose from](programs.md#looks).
 
 ### Changes by hand
 
@@ -117,8 +117,8 @@ begins with the options of that file.
 
 **formhouse reads no files.** The host resolves the names, as with pictures:
 
-1. `filesOf(house)` says which files a house names; those of props have the kind `prop`, those of looks `look`. As long as a look is only a name, nobody knows
-   which files its `kinds` name: they come through `read`, too.
+1. `filesOf(house)` says which files a house names; those of props have the kind `prop`, those of looks `look`. Of a list in `kinds` it names the one this house has, no
+   other is asked for. As long as a look is only a name, nobody knows which files its `kinds` name: they come through `read`, too.
 2. The host reads them (`readFiles`). What a name is relative to, and who may read what, is up to the host.
 3. `fillProps(house, files)` runs each file once for the same options (and seed, if it has dice) and gives `{ house, problems, of, puts }`: the
    house with all parts in it, what is wrong, what each prop is, and the files that props put on themselves. With `before`, what came out the last time,
@@ -207,7 +207,8 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 | `well` | A well | `width`, `covered`, `stone`, `wood`, `roof`, `snow` |
 
 - **Another file takes the place of one**: one the look names in `kinds`, or one the host has under that very name. The host is asked for it
-  (`filesOf`, `read`) and gives `null` when it has none; an error counts as none, too.
+  (`filesOf`, `read`, `puts`) and gives `null` when it has none; an error counts as none, too. With `"kinds": { "armchair": "sofa" }` it is asked for `sofa`, and its file
+  of that name is then the armchair as well.
 - `STANDARD_PIECES` has the names with their line, `standardPieces()` all of them with their options (a JSON Schema) and their text, `standardPiece('sofa')`
   one. **To make one's own, copy the text** into `my-sofa.prop.ts` and change it.
 - A text is only loaded when a house names the piece. A later release may draw one differently; `freezeHouse` keeps it as it is.

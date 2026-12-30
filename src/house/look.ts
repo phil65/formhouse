@@ -2,8 +2,8 @@
  * Looks: a few names for colors and more that every program hears, whatever level it is on, and which file stands for a
  * kind of thing. And what may be written as a look, or as changes by hand.
  */
-import { STANDARD } from '../pieces/index.js'
-import { STANDARD_ROOM } from '../rooms/index.js'
+import { isStandard, STANDARD } from '../pieces/index.js'
+import { isStandardRoom, STANDARD_ROOM } from '../rooms/index.js'
 import { chance } from '../sandbox/dice.js'
 import { closest } from './find.js'
 import { roomAt } from './plan.js'
@@ -20,6 +20,9 @@ export type LookField = string | Look
 
 /** `armchair`: any file may stand for it. `armchair.prop.ts` is that file. */
 export const isKind = (name: string): boolean => !/[./\\]/.test(name)
+
+/** What one of a list is taken by in a house by itself, which has no seed. */
+export const BY_ITSELF = 'house'
 
 const LIKE = '{"values": {"wood": "#8a5f38"}, "kinds": {"armchair": "toadstool.prop.ts"}}'
 /** Names in `values` and `kinds`, choices in a list, and letters of a text. */
@@ -43,6 +46,9 @@ const shown = (value: unknown) => {
   }
 }
 
+const PIECES = Object.keys(STANDARD)
+const ROOMS = Object.keys(STANDARD_ROOM)
+
 interface Wrong {
   message: string
   /** The name it is about, for whoever looks for its line. */
@@ -57,9 +63,17 @@ function wrongIn(group: 'values' | 'kinds', name: string, value: unknown): strin
       : `must be a number, a text, true or false, or a list of up to ${MOST_CHOICES} of these, got ${shown(value)}`
   }
   if (!isKind(name)) return 'must be a word such as armchair: what has an ending is a file already'
-  return isText(value) && !isKind(value)
-    ? undefined
-    : `must be the name of a file such as "toadstool.prop.ts", got ${shown(value)}`
+  const list = Array.isArray(value) ? value : [value]
+  const isRoom = isStandardRoom(name)
+  const must = `must be the name of a file such as "${isRoom ? 'cosy.room.ts' : 'toadstool.prop.ts'}" or of a ${isRoom ? 'room' : 'piece'} that comes along`
+  if (!list.length || list.length > MOST_CHOICES || !list.every(isText))
+    return `${must}, or a list of up to ${MOST_CHOICES} of these, got ${shown(value)}`
+  // Whether a kind of somebody's own is a piece or a room nobody knows here.
+  const along = isRoom ? ROOMS : isStandard(name) ? PIECES : [...PIECES, ...ROOMS]
+  const lost = list.find((one) => isKind(one) && !along.includes(one))
+  if (lost === undefined) return undefined
+  const like = closest(lost, along).map((one) => `"${one}"`)
+  return `${must}, and ${shown(lost)} is neither; ${like.length ? `did you mean ${like.join(' or ')}?` : `there are ${along.join(', ')}`}`
 }
 
 /** What is right of a look, and what isn't. */
@@ -112,19 +126,24 @@ export function lookIn(text: string): { look: Look; wrong: { message: string; li
 /** One look laid over the other, name by name; the last one is the innermost. */
 export const overlaid = (looks: readonly Look[]): Look => ({
   values: Object.assign({}, ...looks.map(({ values }) => values)) as NonNullable<Look['values']>,
-  kinds: Object.assign({}, ...looks.map(({ kinds }) => kinds)) as Record<string, string>,
+  kinds: Object.assign({}, ...looks.map(({ kinds }) => kinds)) as NonNullable<Look['kinds']>,
 })
 
 /** A list means one of these: always the same for the same `seed`, which a whole house has in common. */
 export const rolled = ({ values = {}, kinds = {} }: Look, seed: string): Rolled => ({
-  values: Object.fromEntries(
-    Object.entries(values).map(([name, one]) => [
-      name,
-      Array.isArray(one) ? one[Math.floor(chance(seed, 'look', name) * one.length)]! : one,
-    ]),
-  ),
-  kinds: { ...kinds },
+  values: oneOfEach(values, (name) => chance(seed, 'look', name)),
+  kinds: oneOfEach(kinds, (name) => chance(seed, 'kind', name)),
 })
+const oneOfEach = <T>(all: Record<string, T | T[]>, roll: (name: string) => number): Record<string, T> =>
+  Object.fromEntries(
+    Object.entries(all).map(([name, one]) => [
+      name,
+      Array.isArray(one) ? (one as T[])[Math.floor(roll(name) * one.length)]! : (one as T),
+    ]),
+  )
+
+/** What stands for a kind. It is taken as it is: what the look has for that name again doesn't count, so there are no circles. */
+export const fileOf = (from: string, { kinds }: Rolled): string => (Object.hasOwn(kinds, from) ? kinds[from]! : from)
 
 /** What is just being put into a house may have no place yet. */
 export const isPoint = (position: unknown): position is P2 =>
@@ -141,11 +160,14 @@ export function looksOf(
   return [look, room?.look, own].filter((one) => one !== undefined)
 }
 
-/** Why a kind has no file; of any other file, what is wrong with it. */
-export const withKind = (name: string, problem: string, what: 'prop' | 'room' = 'prop'): string =>
-  isKind(name) && problem === 'is missing'
-    ? `is missing: no look says which file stands for this kind, as in "kinds": {"${name}": "my-${name}.${what}.ts"}, and none of this name comes along: there are ${Object.keys(what === 'prop' ? STANDARD : STANDARD_ROOM).join(', ')}`
-    : problem
+/** Why a kind has no file; of any other file, what is wrong with it. `asked`: the kind it stands for. */
+export function withKind(name: string, problem: string, what: 'prop' | 'room', asked: string): string {
+  if (!isKind(name) || problem !== 'is missing') return problem
+  const there = `there are ${(what === 'prop' ? PIECES : ROOMS).join(', ')}`
+  return asked === name
+    ? `is missing: no look says which file stands for this kind, as in "kinds": {"${name}": "my-${name}.${what}.ts"}, and none of this name comes along: ${there}`
+    : `is missing: a look names it for "${asked}", and no ${what === 'prop' ? 'piece' : 'room'} of this name comes along: ${there}`
+}
 
 /** A look as a field of something. */
 export const lookFault = (value: unknown, most?: number): string | undefined => {

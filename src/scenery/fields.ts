@@ -275,7 +275,7 @@ export const HOUSE: Shape = {
     },
     look: {
       must: look,
-      text: 'Colors and more by names that the style and all things in the house hear, and which file stands for a kind of piece; or the name of a file with that.',
+      text: 'Colors and more by names that the style and all things in the house hear, and what stands for a kind of piece: a file, another piece, or a list to choose from; or the name of a file with that.',
     },
     plot: { must: record(schemaOf(PLOT)), text: 'The room there is for the house and its garden.' },
     inside: {
@@ -334,7 +334,7 @@ export const SCENERY: Shape = {
     },
     look: {
       must: look,
-      text: 'Colors and more by names that the style and all pieces in the houses hear, and which file stands for a kind of piece; or the name of a file with that.',
+      text: 'Colors and more by names that the style and all pieces in the houses hear, and what stands for a kind of piece: a file, another piece, or a list to choose from; or the name of a file with that.',
     },
     changes: {
       must: record({

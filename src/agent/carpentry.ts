@@ -8,6 +8,7 @@ import { closest } from '../house/find.js'
 import type { Furniture } from '../house/furniture.js'
 import { goAlong } from '../house/joints.js'
 import { readObject } from '../house/keep.js'
+import { BY_ITSELF } from '../house/look.js'
 import type { Control, HouseObject, P3, Part, Recipe } from '../house/schema.js'
 import { validateObject } from '../house/validate.js'
 import { errorsIn, type PropFault } from '../house/props.js'
@@ -453,7 +454,7 @@ async function runFile(
 ): Promise<PropFault[]> {
   const run = async (options: Recipe['values']) => {
     const piece = { from: '', options, seed, changes }
-    const around = () => ({ high, looks: look ? [look] : [], roll: 'house' })
+    const around = () => ({ high, looks: look ? [look] : [], roll: BY_ITSELF })
     return (await runProps([piece], { ...files, '': text }, { timeout, around }))(piece)!
   }
   let prop = await run(draft.values)

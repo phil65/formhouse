@@ -7,7 +7,7 @@
   "from": "living", "seed": 3, "options": { "seats": 5, "corner": "reading" } }
 ```
 
-- **`from`** is a file, `"cosy.room.ts"`, or a kind that comes along, see [below](#standard-rooms). A look may name another file for a kind (`kinds`).
+- **`from`** is a file, `"cosy.room.ts"`, or a kind that comes along, see [below](#standard-rooms). A look may name another file or another kind for it (`kinds`).
 - **`seed`** gives another arrangement, other colors, other things. Without one it is the id of the room.
 - **`options`** are those of the file, `look` colors what is in it, `changes` is what somebody has changed by hand.
 - It goes around what stands there already: what a person puts into the room is in `objects`, and stays where it is.

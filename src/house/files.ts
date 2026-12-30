@@ -3,7 +3,19 @@
  * told which ones there are, reads them as it sees fit and hands in what is in them; the house keeps the name.
  */
 import { entries } from './find.js'
-import { isKind, isPoint, type LookField, lookIn, looksOf, overlaid, readLook, withKind } from './look.js'
+import {
+  BY_ITSELF,
+  fileOf,
+  isKind,
+  isPoint,
+  type LookField,
+  lookIn,
+  looksOf,
+  overlaid,
+  readLook,
+  rolled,
+  withKind,
+} from './look.js'
 import { isAddress, LARGEST_SVG_FILE, patternImage } from './pattern.js'
 import type { Fault } from './problem.js'
 import { isStandard } from '../pieces/index.js'
@@ -45,7 +57,7 @@ export type Files = Readonly<Record<string, FileContent>>
 /** Of a photo, in bytes. */
 export const LARGEST_PHOTO = 20_000_000
 
-/** The files a house names, each once. */
+/** The files a house names, each once. Of a list in a look it is the one this house has. */
 export function filesOf(house: House): NamedFile[] {
   const files = new Map<string, NamedFile>()
   const note = (name: string, kind: FileKind, use: FileUse) => {
@@ -105,8 +117,7 @@ function fileFor(all: (LookField | undefined)[], from: string): string | undefin
   if (!isKind(from)) return from
   const looks = all.filter((look) => look !== undefined)
   if (looks.some((look) => typeof look === 'string')) return undefined
-  const { kinds = {} } = overlaid(looks.map((look) => readLook(look).look))
-  return Object.hasOwn(kinds, from) ? kinds[from] : from
+  return fileOf(from, rolled(overlaid(looks.map((look) => readLook(look).look)), BY_ITSELF))
 }
 
 /** Reads the files a house names, side by side. What `read` throws is kept as the reason why there is nothing. */
@@ -135,12 +146,15 @@ export function fileFaults(house: House, files: Files): Fault[] {
     // Without a file of the host it is the one that comes along.
     const comesAlong = kind === 'prop' ? isStandard(name) : kind === 'room' && isStandardRoom(name)
     if (!problem || (comesAlong && isNone(problem))) return []
-    return uses.map(({ where, path }) => ({
-      message: `${where}: the file "${name}" ${kind === 'picture' ? problem : withKind(name, problem, kind)}`,
-      item: itemAt(house, path.slice(0, -1)),
-      key: path.at(-1)!,
-      kind: 'file' as const,
-    }))
+    return uses.map(({ where, path }) => {
+      const why = kind === 'picture' ? problem : withKind(name, problem, kind, itemAt(house, path) as string)
+      return {
+        message: `${where}: the file "${name}" ${why}`,
+        item: itemAt(house, path.slice(0, -1)),
+        key: path.at(-1)!,
+        kind: 'file' as const,
+      }
+    })
   })
   return [...others, ...lookFaults(house, (name) => textIn(files, name))]
 }

@@ -6,6 +6,7 @@ import {
   checkHouse,
   checkProp,
   type Files,
+  filesOf,
   fillProps,
   freezeHouse,
   type House,
@@ -118,6 +119,33 @@ describe('the standard pieces', () => {
     expect(await said(furnished(undefined, ['chair']), { chair: ' '.repeat(160_000) })).toEqual([long, long])
     const missing = 'house: the file "chair" is missing'
     expect(await said(furnished('chair', ['chair']), {})).toEqual([missing, missing])
+  })
+
+  test('stand for each other where a look says so, in one step', async () => {
+    const own = "export default () => ({ parts: [part('mine', { shape: 'box', size: [1, 1, 1], surface: 'wood' })] })"
+    const kinds = { armchair: 'sofa', sofa: 'bench', bench: 'own.prop.ts', chair: 'chair' }
+    const house = furnished({ kinds }, ['armchair', 'sofa', 'bench', 'chair'])
+    expect(validateHouse(house)).toEqual([])
+    expect(filesOf(house).map(({ name }) => name)).toEqual(['sofa', 'bench', 'own.prop.ts', 'chair'])
+    const names = async (house: House, files: Files) => {
+      const { house: full, problems, of } = await fillProps(house, files)
+      const checked = checkHouse(house, { files, props: of }).filter(({ severity }) => severity === 'error')
+      expect([problems, checked]).toEqual([[], []])
+      return full.objects.map(({ parts, name }) => name ?? parts![0]!.name)
+    }
+    expect(await names(house, { 'own.prop.ts': own })).toEqual(['Sofa', 'Bench', 'mine', 'Chair'])
+    // The file of the host under a name is the piece of that name, whoever points there.
+    expect(await names(house, { 'own.prop.ts': own, sofa: own })).toEqual(['mine', 'Bench', 'mine', 'Chair'])
+    // An inner look gives back the piece that comes along.
+    const [first] = house.objects
+    const back = { ...house, objects: [{ ...first!, look: { kinds: { armchair: 'armchair' } } }] }
+    expect(await names(back, {})).toEqual(['Armchair'])
+    // Only for a kind of somebody's own nobody knows whether it is a room.
+    const { problems, of } = await fillProps(furnished({ kinds: { throne: 'living' } }, ['throne']), {})
+    const message = 'the file "living" is missing: a look names it for "throne", and no piece of this name comes along'
+    expect(problems[0]!.message).toContain(message)
+    const checked = checkHouse(furnished({ kinds: { throne: 'living' } }, ['throne']), { files: {}, props: of })
+    expect(checked[0]!.message).toBe(problems[0]!.message)
   })
 
   test('frozen they are the same, with all that is on them', async () => {

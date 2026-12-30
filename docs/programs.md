@@ -38,15 +38,21 @@ Built, for pieces and rooms, and as far as they apply for styles:
 A **look** is plain data that every level hears, written in place or as the name of a JSON file (`"look": "rustic.look.json"`):
 
 ```json
-{ "values": { "era": "rustic", "wood": "#8a5f38", "accent": ["#c9402f", "#e0a030"] }, "kinds": { "armchair": "toadstool.prop.ts" } }
+{ "values": { "era": "rustic", "wood": "#8a5f38", "accent": ["#c9402f", "#e0a030"] },
+  "kinds": { "armchair": "toadstool.prop.ts", "chair": ["spindle.prop.ts", "chair"], "bench": "sofa" } }
 ```
 
 - **`values`**: each program takes those it has an option for, if the value fits; the others are not for it, and nobody hears of them.
   An option of another name says which one it takes: `beams: { …, look: 'wood' }`. A value for `beams` itself is stronger.
-- **A list means one of these**, rolled once per house: all its things have the same one. In a scenery it goes by the seed and the plot. A
-  house by itself has no seed, so there a list always gives the same one.
-- **`kinds`**: which file stands for a kind of thing, a `from` without an ending (`"from": "armchair"`). Without one it is what the host
+- **A list means one of these**, in `values` and in `kinds`, up to 24, rolled once per house: all its things have the same one. In a scenery it goes
+  by the seed and the plot, for what is outside by the seed. A house by itself has no seed, so there a list always gives the same one.
+- **`kinds`**: what stands for a kind of thing, a `from` without an ending (`"from": "armchair"`). Without one it is what the host
   has under that very name, else the [standard piece](props.md#standard-pieces); of a kind that has none the thing is missing, with the line to write. Options the named file doesn't have fall away.
+  - It is a **file**, whose name has an ending, or **another piece that comes along**, by its name: `"bench": "sofa"`. For a room it is another room.
+    A name that is none of these is wrong in the look, with the closest ones.
+  - A name there is what it is without any look: the file the host has under it, else the piece that comes along. What `kinds` says about that name isn't
+    looked up again, so there are no chains and no circles: `{ "sofa": "bench", "bench": "sofa" }` swaps the two. And `"chair": "chair"` is the usual chair again, as one of a
+    list or against an outer look.
 - `look` may stand in a scenery, on a plot (in `changes`), at a house, a room and a thing. An inner one is laid over the outer one, name by name.
   A [room](rooms.md) that furnishes itself rolls colors of its own: they are weaker than any look, the default of the file aside.
 - **Who wins**, weakest first: the default in the file, the look from the outside in, what the file above asks for (`options`), what

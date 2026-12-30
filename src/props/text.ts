@@ -1,4 +1,5 @@
 /** The way back: a piece that is in a house, as the text of a file. */
+import { BY_ITSELF } from '../house/look.js'
 import type { Changes, Control, HouseObject, Look, Part, Recipe } from '../house/schema.js'
 import { named } from '../house/workshop.js'
 import { isMultiple, MOST_OPTIONS, type OptionValues } from '../sandbox/options.js'
@@ -48,7 +49,7 @@ export async function propText(object: Pick<HouseObject, 'type' | 'name' | 'part
 async function differs(made: PropText, parts: Part[], recipe?: Recipe): Promise<string | undefined> {
   const { text = '', options, seed, files, look, changes } = made as Exclude<PropText, { problem: string }>
   const thing = { from: '', options, seed, changes }
-  const around = () => ({ high: recipe?.file?.high ?? USUAL_HIGH, looks: look ? [look] : [], roll: 'house' })
+  const around = () => ({ high: recipe?.file?.high ?? USUAL_HIGH, looks: look ? [look] : [], roll: BY_ITSELF })
   const prop = (await runProps([thing], { ...files, '': text }, { around }))(thing)!
   const wrong = prop.faults.find(({ severity }) => severity === 'error')
   if (wrong) return `as a file it ${wrong.message}`

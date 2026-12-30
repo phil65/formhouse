@@ -449,7 +449,7 @@ export async function furnish(
     message,
     ...more,
   })
-  if (text === undefined) return none([failed(withKind(from, problem, 'room'))])
+  if (text === undefined) return none([failed(withKind(from, problem, 'room', room.from))])
   const time = () => {
     const { timeout, signal } = limits()
     signal?.throwIfAborted()

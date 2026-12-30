@@ -56,6 +56,10 @@ export default (where, dice, set) => ({ parts: [
 ] })`
 const ROUND = `export const options = { soft: { type: 'string', format: 'color', default: '#333333' } }
 export default (where, dice, set) => ({ parts: [part('pad', { shape: 'cylinder', size: [0.3, 0.3, 0.1], surface: set.soft })] })`
+const DESK = `export default () => ({ parts: [
+  part('top', { shape: 'box', size: [1, 0.6, 0.05], at: [0, 0, 0.7], surface: 'wood' }),
+  put('books', { from: 'books', at: [0, 0, 0.75] }),
+] })`
 const DISK: Files = { 'chair.prop.ts': CHAIR, cushion: CUSHION, 'round.prop.ts': ROUND }
 
 type Made = Exclude<PropText, { problem: string }>
@@ -157,6 +161,47 @@ export default (where, dice, { legs }) => ({ parts: [part('leg', { shape: 'box',
     expect(parts[1]!.pad).toBeDefined()
   })
 
+  test('has one of several files for a kind, the same for the whole house', async () => {
+    const seats = ['one', 'two', 'three', 'four', 'five'].map((name) => `${name}.prop.ts`)
+    const files = { ...DISK, ...Object.fromEntries(seats.map((name) => [name, ROUND])) }
+    const stools = ['a', 'b', 'c'].map((id) => ({ id, from: 'stool' }))
+    const house = furnished({ kinds: { stool: seats, cushion: ['round.prop.ts'] } }, chair(), ...stools)
+    // Another list in one of them is for that one alone.
+    house.objects.push({ ...house.objects[1]!, id: 'd', look: { kinds: { stool: ['chair.prop.ts'] } } })
+    const { of, said, parts } = await fill(house, files)
+    expect(said).toEqual([])
+    expect(parts[0]!['cushion.pad']!.shape).toBe('cylinder')
+    const [, a, b, c, d] = house.objects.map((object) => of(object)!.file)
+    expect(seats).toContain(a!)
+    expect([b, c, d]).toEqual([a, a, 'chair.prop.ts'])
+    // The host is asked for the one it is, not for the others.
+    const props = filesOf(house).flatMap(({ name, kind }) => (kind === 'prop' ? [name] : []))
+    expect(props).toEqual(['chair.prop.ts', a!])
+    expect((await fill(house, { ...DISK, [a!]: ROUND })).said).toEqual([])
+    // The kinds don't all take the one at the same place of their lists.
+    const kinds = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`k${i}`, seats]))
+    const many = furnished({ kinds }, ...Object.keys(kinds).map((from) => ({ id: from, from })))
+    expect(filesOf(many).length).toBeGreaterThan(1)
+  })
+
+  test('in a file may have a list, too: what it is comes through `read`, or is in `puts`', async () => {
+    const look = JSON.stringify({ kinds: { stool: ['one.prop.ts', 'two.prop.ts'], armchair: 'sofa' } })
+    const files: Files = { 'seats.look.json': look }
+    const disk: Files = { 'one.prop.ts': ROUND, 'two.prop.ts': CUSHION }
+    const house = furnished('seats.look.json', { id: 'a', from: 'stool' }, { id: 'b', from: 'armchair' })
+    expect(filesOf(house).map(({ name }) => name)).toEqual(['seats.look.json'])
+    const first = await fillProps(house, files)
+    expect(first.puts).toHaveLength(2)
+    expect(first.puts[1]).toBe('sofa')
+    const next = await fillProps(house, { ...files, ...Object.fromEntries(first.puts.map((name) => [name, disk[name]])) }) // prettier-ignore
+    expect(next.problems).toEqual([])
+    const asked: string[] = []
+    const read = (name: string) => (asked.push(name), disk[name])
+    const { house: full } = await fillProps(house, files, { read })
+    expect(asked).toEqual(first.puts)
+    expect(full).toEqual(next.house)
+  })
+
   test('may be a file; what is wrong in it is told with its line, and the rest counts', async () => {
     const text = `{
   "values": { "wood": "${BROWN}", "era": { "a": 1 } },
@@ -196,6 +241,17 @@ export default (where, dice, { legs }) => ({ parts: [part('leg', { shape: 'box',
     expect(wrong({ values: { wood: [] } })).toContain('values: wood must be a number, a text, true or false, or a list')
     expect(wrong({ colors: {} })).toContain('no field is called "colors"')
     expect(wrong({ kinds: { 'a.prop.ts': 'b.prop.ts' } })).toContain('must be a word such as armchair')
+    const kind = (armchair: unknown) => wrong({ kinds: { armchair } })
+    expect(['sofa', 'armchair', 'a.prop.ts', ['a.prop.ts', 'sofa']].map(kind)).toEqual(Array(4).fill(undefined))
+    for (const value of [[], [3], [['sofa']], Array(25).fill('sofa'), 3, ''])
+      expect(kind(value)).toContain('kinds: armchair must be the name of a file such as "toadstool.prop.ts"')
+    expect(kind([])).toContain('or a list of up to 24 of these, got []')
+    expect(kind(['a.prop.ts', 'sofaa'])).toContain('and "sofaa" is neither; did you mean "sofa"?')
+    expect(kind('qqqqqq')).toContain('and "qqqqqq" is neither; there are armchair, bed, ')
+    // A room is no piece. What a kind of somebody's own is for nobody knows here.
+    expect(kind('living')).toContain('"living" is neither')
+    expect(wrong({ kinds: { living: 'sofa' } })).toContain('"cosy.room.ts" or of a room that comes along')
+    expect(wrong({ kinds: { lounge: 'living', throne: 'armchair', study: 'living' } })).toBeUndefined()
     const own = furnished(undefined, { id: 'a', from: undefined, look: {}, parts: [] })
     expect(validateHouse(own).join()).toContain('look is for a piece from a file')
   })
@@ -346,6 +402,33 @@ describe('frozen', () => {
     const plain = (parts: HouseObject['parts']) => parts!.map(({ name, size, shape }) => [name, size, shape])
     expect(plain(wider!.parts)).toEqual(plain(asked.full.objects[0]!.parts))
     expect(wider!.parts[0]!.surface).toBe(full.objects[0]!.parts![0]!.surface!)
+  })
+
+  test('one of a list and a piece of another name stay what they are', async () => {
+    const list = ['round.prop.ts', 'chair.prop.ts', 'other.prop.ts']
+    const all: Files = { ...DISK, 'other.prop.ts': ROUND, 'desk.prop.ts': DESK }
+    const own = { kinds: { stool: list, armchair: 'sofa', books: 'vase' } }
+    const things = [{ from: 'stool' }, { from: 'armchair' }, { from: 'desk.prop.ts' }]
+    const house = furnished(own, ...things.map((one, i) => ({ id: `t${i}`, ...one })))
+    const { full, of } = await fill(house, all)
+    const { house: frozen, problems } = await freezeHouse(house, all)
+    expect(problems).toEqual([])
+    expect(validateHouse(frozen)).toEqual([])
+    expect(frozen.objects.map(({ parts }) => parts!)).toEqual(full.objects.map(({ parts }) => parts!))
+    const file = of(house.objects[0]!)!.file!
+    expect(list).toContain(file)
+    const look = { values: {}, kinds: { ...own.kinds, stool: file } }
+    expect(frozen.objects.map(({ recipe }) => recipe!.file!.look)).toEqual([look, look, look])
+    expect(Object.keys(frozen.objects[2]!.recipe!.file!.files!)).toEqual(['vase'])
+    for (const object of frozen.objects) {
+      const { text, fixed, ...given } = (await propText(object)) as Made
+      expect(fixed).toBeUndefined()
+      expect((await checkProp(text, given)).parts).toEqual(object.parts!)
+    }
+    // And with its sliders.
+    const wider = await adjusted(frozen.objects[1]!, { width: 2.2 }, undefined)
+    const asked = await fill(furnished(own, { id: 't1', from: 'armchair', options: { width: 2.2 } }))
+    expect(wider!.parts).toEqual(asked.full.objects[0]!.parts!)
   })
 
   test('the looks of a house, a room and a thing together may have more names than one', async () => {
@@ -508,6 +591,31 @@ export default (plot, dice, set) => {
     ])
     expect(without.style[0]!.plots).toHaveLength(6)
     expect(without.grown.houses[0]!.house.objects).toEqual([])
+  })
+
+  test('one of several files for a kind goes by the house, and a plot may say another', async () => {
+    const kinds = { cushion: ['round.prop.ts', 'books'] }
+    const styleOf = () => BOX.replace(
+      "position: [3, 3], rotation: 0 }",
+      "position: [3, 3], rotation: 0 }, { id: 'other', type: 'custom', from: 'cushion', floor: 'ground', position: [5, 5], rotation: 0 }",
+    ) // prettier-ignore
+    const place = { style: 'own', village: { houses: 14 }, ground: { size: 200 }, look: { kinds } }
+    const with_ = { ...options, styleOf }
+    const { grown, said } = await grow(place, with_)
+    expect(said).toEqual([])
+    const names = ({ house }: { house: House }) => house.objects.map(({ parts }) => parts!.map(({ name }) => name))
+    const all = grown.houses.map(names)
+    for (const [seat, other] of all) expect(seat).toEqual(other!)
+    expect(new Set(all.map((one) => JSON.stringify(one))).size).toBe(2)
+    const { id } = grown.houses[0]!
+    const scenery = { ...place, changes: { [id]: { look: { kinds: { cushion: 'vase' } } } } }
+    const { grown: next, said: wrong } = await grow(scenery, with_)
+    expect(wrong).toEqual([])
+    expect(next.houses.slice(1)).toEqual(grown.houses.slice(1))
+    expect(names(next.houses[0]!)[0]).toEqual(['vase'])
+    const frozen = freezeScenery({ ...PLACE, ...scenery }, next)
+    expect(checkScenery(frozen, { styles: ['own'] })).toEqual([])
+    expect((await grow(frozen, { styleOf })).grown).toEqual(next)
   })
 
   test('changes to one house leave all others as they were', async () => {

@@ -278,6 +278,24 @@ describe('the file of a room', () => {
     expect(await color(plain({ look: look('#00aa00') }, { look: look('#aa0000') }))).toBe('#00aa00')
   })
 
+  test('a look has one of several for its kind, or another that comes along; of its own things, too', async () => {
+    const names = async (kinds: Look['kinds'], files = FILES) => {
+      const house = houseOf('usual', { from: 'lounge' }, { look: { kinds: { lounge: 'living', ...kinds } } })
+      expect(validateHouse(house)).toEqual([])
+      const { house: full, problems } = await fillProps(house, files)
+      expect(problems.filter(({ severity }) => severity === 'error')).toEqual([])
+      expect((await settleRooms(house, files)).house.objects.length).toBe(full.objects.length)
+      return [filesOf(house)[0]!.name, ...full.objects.map(({ from, name }) => `${from} ${name}`)]
+    }
+    expect((await names({}))[0]).toBe('living')
+    const kinds = { lounge: ['plain.room.ts'], sofa: ['bench', 'bench'], coffeetable: 'desk' }
+    const own = ['plain.room.ts', 'sofa Bench', 'coffeetable Desk', 'floorlamp Floor lamp']
+    expect(await names(kinds)).toEqual(own)
+    // What the room itself says is weaker.
+    const text = PLAIN.replace('look: {', "look: { kinds: { sofa: 'armchair', floorlamp: ['vase'] },")
+    expect(await names(kinds, { 'plain.room.ts': text })).toEqual([...own.slice(0, 3), 'floorlamp Vase'])
+  })
+
   test.each([
     ["thing('a', { from: 'sofa' })", 'line 1, stopped: thing "a" needs a place'],
     ["thing('a b', { from: 'sofa', place: {} })", 'its name must be letters'],

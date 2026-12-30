@@ -248,6 +248,20 @@ describe('the inside of a house', () => {
     expect(texts(lost.style).join()).toContain('none.prop.ts')
   }, 30_000)
 
+  test('has one of several pieces for a kind in all its rooms, another house another', async () => {
+    const some = place({ village: { houses: 6 }, look: { kinds: { nightstand: ['stool.prop.ts', 'vase'] } } })
+    const outer = (await growScenery(some)).grown!
+    const text =
+      "export default () => ({ parts: [part('mine', { shape: 'box', size: [0.4, 0.4, 0.4], surface: 'wood' })] })"
+    const read = (name: string) => (name === 'stool.prop.ts' ? text : null)
+    const { grown } = await growInsides(some, outer, { read, ids: outer.houses.map(({ id }) => id) })
+    const all = grown.houses.map(({ house }) =>
+      house.objects.flatMap(({ id, parts }) => (id.includes('nightstand') ? [parts![0]!.name === 'mine'] : [])),
+    )
+    for (const one of all) expect(new Set(one).size).toBeLessThan(2)
+    expect(new Set(all.flat()).size).toBe(2)
+  }, 30_000)
+
   test('takes changes by hand, each by its id, and nothing else is new', async () => {
     const changes = {
       'living.sofa': { options: { fabric: '#112233' } },

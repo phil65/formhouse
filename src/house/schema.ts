@@ -57,8 +57,11 @@ export interface House {
 export interface Look {
   /** Each piece takes those it has an option for, when the value fits. A list: one of these, the same in the whole house. */
   values?: Record<string, number | string | boolean | (number | string | boolean)[]>
-  /** Which file stands for a kind of thing, a `from` without an ending: { "armchair": "toadstool.prop.ts" }. */
-  kinds?: Record<string, string>
+  /**
+   * What stands for a kind of thing, a `from` without an ending: a file, or another one that comes along, by its name:
+   * { "armchair": "toadstool.prop.ts", "bench": "sofa" }. A list: one of these, the same in the whole house.
+   */
+  kinds?: Record<string, string | string[]>
 }
 
 /**

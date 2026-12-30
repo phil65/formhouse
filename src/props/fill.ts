@@ -6,13 +6,14 @@ import { partsSize } from '../house/catalog.js'
 import { changed, changedParts, gone } from '../house/changes.js'
 import { type FileContent, type Files, filesOf, isNone, lookFaults, textIn, wrongInLook } from '../house/files.js'
 import {
+  BY_ITSELF,
   changesFault,
+  fileOf,
   type LookField,
   lookIn,
   looksOf,
   overlaid,
   readLook,
-  type Rolled,
   rolled,
   withKind,
 } from '../house/look.js'
@@ -88,7 +89,7 @@ export const aroundIn =
   (thing) => ({
     high: house.floors.find(({ id }) => id === thing.floor)?.height ?? USUAL_HIGH,
     looks: looksOf(house, thing),
-    roll: 'house',
+    roll: BY_ITSELF,
   })
 
 type Values = NonNullable<HouseObject['options']>
@@ -188,7 +189,6 @@ async function lookFrom({ looks, roll }: Pick<Asked, 'looks' | 'roll'>, textOf: 
   }
   return { look: rolled(overlaid(all), roll), read }
 }
-const fileOf = (from: string, { kinds }: Rolled) => (Object.hasOwn(kinds, from) ? kinds[from]! : from)
 
 /** Runs what these things name, each file once for the same options, and for each seed when it has dice. */
 export async function runProps(
@@ -272,7 +272,7 @@ export async function runProps(
       deep: 0,
       ...more,
     })
-    if (text === undefined) return entry({ faults: [failed(withKind(from, problem))] })
+    if (text === undefined) return entry({ faults: [failed(withKind(from, problem, 'prop', one.from))] })
     const limits = () => {
       const left = Math.min(ONE, end - performance.now())
       if (left <= 0) throw new NoTime()
@@ -481,7 +481,7 @@ export async function runHouse(
         return text
       }
       const looks = [house.look, room.look].filter((look) => look !== undefined)
-      const { look } = await lookFrom({ looks, roll: 'house' }, heardText)
+      const { look } = await lookFrom({ looks, roll: BY_ITSELF }, heardText)
       const from = fileOf(room.from, look)
       const text = await programIn(heardText, standardRoom)(from)
       const made = await furnish(full, floor, room, {
@@ -697,7 +697,7 @@ export async function checkProp(
   const thing = { from: '', options, seed, look, changes }
   const all = { ...files, '': text }
   const textOf = reader(all, work.read)
-  const around: Surroundings = () => ({ high, looks: look === undefined ? [] : [look], roll: 'house' })
+  const around: Surroundings = () => ({ high, looks: look === undefined ? [] : [look], roll: BY_ITSELF })
   const { faults, ...prop } = (await runProps([thing], all, { ...work, around, textOf }))(thing)!
   const wrongLook =
     look === undefined
