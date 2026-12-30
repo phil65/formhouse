@@ -23,6 +23,8 @@ export interface Parcel {
   picture?: string
 }
 
+const isVersion = (value: unknown): value is number => Number.isInteger(value) && (value as number) > 0
+
 /** Whether a file takes it. */
 const fits = (image: string) => (isPattern(image) ? !patternProblem(image) : PICTURE.test(image))
 
@@ -54,6 +56,12 @@ export function packHouse({ name, picture, ...both }: Parcel): string {
   }
   // What was tried and taken down again is nobody else's business.
   const [house, original] = [withoutUnused(both.house), withoutUnused(both.original)]
+  for (const { materials } of [house, original])
+    for (const [name, { image }] of Object.entries(materials))
+      if (!fits(image))
+        throw new Error(
+          `material "${name}": ${isPattern(image) ? patternProblem(image) : 'its picture is not in the house, or of a kind that no file takes: withPictures puts it there'}`,
+        )
   const same = JSON.stringify(house) === JSON.stringify(original)
   return JSON.stringify({ [MARK]: VERSION, name, house, ...(!same && { original }), ...(picture && { picture }) })
 }
@@ -62,7 +70,7 @@ export function packHouse({ name, picture, ...both }: Parcel): string {
 export function unpackHouse(text: string): Parcel {
   const file = readObject(text)
   const version = file?.[MARK]
-  if (!file || typeof version !== 'number') throw new ParcelError('broken', 'no house file')
+  if (!file || !isVersion(version)) throw new ParcelError('broken', 'no house file')
   if (version > VERSION) throw new ParcelError('newer', `version ${version}`)
   const [house, original] = [file.house, file.original ?? file.house].map((value) => {
     const problems = validateHouse(value)
