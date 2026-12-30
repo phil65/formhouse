@@ -1,0 +1,52 @@
+# From a street down to a chair
+
+Decided 2026-12-30, after Codex and Gemini had each looked at the code by themselves and come to the same: a place, its houses, their rooms and the furniture are
+made by different algorithms, and that stays. What they have in common is **what one level tells the next**.
+
+## What there is
+
+| Level | Made by | Tells the next |
+| --- | --- | --- |
+| Place: ways, water, plots | `src/scenery/layouts`, `village.ts`, `city/`; all end in a `Plan` | the plot: size, edges, slope, how central (`StylePlot`) |
+| House | a style, `styles/*.style.ts` | its shell: storeys, windows, doors |
+| Rooms | `src/scenery/insides`, or the style itself (`suburb`) | walls, doors, windows, what a room is for |
+| Furniture | `rooms/*.room.ts`, then `pieces/*.prop.ts` | |
+
+The look, the seeds and `changes` by id go through all of them: `square-3: { changes: { living.sofa: … } }`. Insides grow only where somebody goes in (`growInsides`).
+
+## What is missing: what a building is for
+
+It is decided in several places that don't know of each other. `city/lots.ts` rolls `isShop`, `brownstone` rolls the word over the door (`CAFE`, `BOOKS`), `machiya` has an
+option for it, and `insides` hears of none of that and makes a home. The rooms `cafe`, `shop` and `tavern` are there, and nothing asks for them.
+
+**`use`: one word, decided once, by the place.**
+
+1. **The place gives it to a plot.** Shops and taverns around the square, at corners and on the ways that many take, homes in the lanes, a landmark where a layout keeps a spot. A file can
+   say it for a plot, a way or a block in `changes`, as it does with `look` and `wishes`.
+2. **The style hears it**, as it hears wishes today (`hears`), and makes the front, the entrance and the sign for it. A style that doesn't hear it gets homes only.
+3. **The insides hear it**: the room program of that name on the ground floor, what belongs behind it, homes above with a way up of their own.
+4. **Climate goes the same way** once places have one: how steep the roofs are, how large the windows, shutters.
+
+What it takes, field names included, is settled when it is built.
+
+## Rules
+
+- **Downwards only.** A room never makes its house larger, and a house never moves a plot: ids would change, and one change would no longer leave the rest alone. Instead each use says how much room
+  it needs at least, and the place gives it only to plots that have that. What doesn't fit is told.
+- **No algorithm for all levels**, no solver from the city to the chair.
+- **Chosen when it is written, not when it is drawn.** Nothing looks into the stock while something is made ([programs.md](programs.md)).
+- **No place is furnished as a whole.** A house takes seconds, and one sees few from inside.
+- Without `use` every file makes what it makes today.
+
+## The first goal
+
+One street that is right all the way through: a café, a bakery, a bookshop and a tavern, each with its front, its sign and its rooms, and homes above. One walks along it, goes into the café
+and sits down. When twelve seeds of that hold, the other styles follow.
+
+Then: a bath of pieces that a look can replace (the types `bathtub`, `shower`, `fridge` and `stove` can't be, so a gnome has a fridge), and one library of floor plans for
+`insides`, for styles that plan by themselves and for a house from wishes.
+
+## Not known yet
+
+- How much the inside has to say about the shell where a house has two entrances, one for the shop and one for the homes. The street will tell.
+- Whether making several rooms and keeping the best is better than one good one. That needs a score ([ideas.md](ideas.md)).
