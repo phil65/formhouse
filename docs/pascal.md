@@ -106,6 +106,8 @@ follow from the walls over shared points, would rule out gaps but be a new forma
   for the walls and once for the rooms. Where the walls don't close, it is refused and says where the gap is. Open rooms without a wall between them still take an `outline`.
 - **Small gaps close themselves:** a new wall that ends just short of another one (up to 25 cm, as in the check of the building) is drawn to its centre line, and the answer says so for
   each wall. There: 30 cm, `packages/core/src/agent-operations/author-scene.ts`. Walls that are there already are only warned about.
+- **Floors that end at a wall's face:** a room outlined along the faces of its walls has no floor in its doorways, and one sees the ground there. To be drawn to the
+  centre lines too, or at least warned about.
 
 **The price.** A file can still contradict itself, when somebody sets the numbers of a wall directly. The [check of the building](#1-check-the-building) says
 so; it can't be ruled out. "This room stays 4 m wide" can't be said in either way, and is not planned.
@@ -200,6 +202,7 @@ Both are done.
 - A photo beside the picture of the same place, to compare: `view_scene` there returns both. Part of [what an agent gets to see](ideas.md#what-an-agent-gets-to-see-2026-12-30).
 - Walls and rooms rebuilt from a plan that remember which measures were guessed.
 - One saved house per release that added fields, and a test that opens them all.
+- Inside, a thin bright line shows in some corners of two outer walls: probably the sun through the joint, not looked into yet.
 
 ## Not to take
 
