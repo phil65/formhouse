@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- A landmark in a village and the plots of a drawn layout may have any id: one without a number at its end broke the whole place as soon as there was a border around its garden.
+
 ## [0.36.0] - 2026-12-30
 
 - **New style `boathouse`**: a [fishing village](examples/boathouse.scenery.yaml) as in Norway, of red boards with white trim: cabins on decks, boat houses with a gate and a boat on skids, stores with a hoist, and racks with fish that dries. "A fishing village in snow with red boat houses" gets it from `placeFrom`.

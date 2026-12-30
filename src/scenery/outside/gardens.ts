@@ -73,8 +73,9 @@ function pathOf({ door, isBlocked, isYard, toPlan }: Around, site: Site): Garden
 
 /** Between which of its neighbours on the same side of the way, or around the square, there is one border for two. */
 const isBeside = (a: Around, b: Around): boolean => {
-  const [one, other] = [a.plot, b.plot].map(({ id }) => /^(.*?)(\d+)$/.exec(id)!)
-  return one![1] === other![1] && Math.abs(Number(one![2]) - Number(other![2])) === 1
+  // A site and a plot of a drawing may have a name without a number.
+  const [one, other] = [a.plot, b.plot].map(({ id }) => /^(.*?)(\d+)$/.exec(id))
+  return !!one && !!other && one[1] === other[1] && Math.abs(Number(one[2]) - Number(other[2])) === 1
 }
 
 /** The parts of a line where a border can stand. */

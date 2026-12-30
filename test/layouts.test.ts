@@ -577,6 +577,16 @@ test('the hill, its gate and its stairs survive naming, adding houses and keepin
   expect(describeScenery(town.grown!)).toContain('stairs')
 })
 
+test('plots of a drawing have any names, also with borders around them', async () => {
+  const plots = ['villa', 'corner-house', 'mill-2'].map((id, i) => ({
+    ...{ id, way: 'broad', at: [30 + i * 14, 12.5], rotation: 0, half: [5, 7], height: 0 },
+  }))
+  const layout = { square, ways: [drawing.ways[0]], plots }
+  const { grown, problems } = await growScenery({ style, layout, outside: { gardens: 'hedge' } })
+  expect(problems).toEqual([])
+  expect(grown!.outside!.gardens.filter(({ border }) => border).map(({ id }) => id)).toEqual(plots.map(({ id }) => id))
+})
+
 test('there are level treads, a step at a time, between landings', async () => {
   const { grown } = await growScenery({ style, layout: 'hill-town' }, only)
   const { line, levels } = grown!.ways.find((w) => w.is === 'stairs')!
