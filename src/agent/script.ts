@@ -126,7 +126,7 @@ import { UNDERLAY_GUIDE } from './underlays.js'
 import { movesGuide, report, type Try, tryOut, withTrack } from './moves.js'
 import type { ToolOptions, ViewControl, ViewTarget } from './tools.js'
 
-const BUILD_FIELDS = ['options', 'code', 'at', 'position', 'rotation', 'seed', 'floor']
+const BUILD_FIELDS = ['options', 'code', 'at', 'position', 'rotation', 'seed', 'floor', 'fresh']
 const MAX_PICTURES = 4
 /** So often a program runs again because it names a prop nobody has run yet; mostly it names all of them the first time. */
 const MAX_ROUNDS = 12
@@ -790,11 +790,14 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         })
       const idsOf = (ids: unknown, ...kinds: Found['kind'][]) => withThings(ids).map((id) => must(id, ...kinds).id)
       /** What came of a build, by the house it was in: its program runs before the call, for the program waits for it. */
-      const built = new Map<string, BuildResult>()
+      const built = new WeakMap<WrittenHouse, Map<string, BuildResult>>()
       /** The same for what was changed by hand, for whoever reads one. */
-      const hands = new Map<string, Changes>()
-      const keyOfBuild = (id: unknown, fields: unknown) =>
-        keyOf(written.builds, written.sources, written.objects, Object.keys(written.materials), id, fields)
+      const hands = new WeakMap<WrittenHouse, Map<string, Changes>>()
+      const inThis = <T>(all: WeakMap<WrittenHouse, Map<string, T>>) => {
+        const known = all.get(written) ?? new Map<string, T>()
+        all.set(written, known)
+        return known
+      }
       /** For a function that may make a build: `asked` says which one, and with what. */
       const building = (
         asked: (args: readonly unknown[]) => [string, BuildFields | undefined] | undefined,
@@ -805,11 +808,14 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           async before({ args, signal }) {
             const [id, fields] = asked(args) ?? []
             if (id === undefined) return
-            const key = keyOfBuild(id, fields)
-            if (built.has(key) || hands.has(key)) return
+            // A break before each: without one a loop of what is known goes on past the time limit.
+            await new Promise<void>((go) => setTimeout(go, 0))
+            const key = keyOf(id, fields)
+            const [made, read] = [inThis(built), inThis(hands)]
+            if (fields ? made.has(key) : read.has(key)) return
             try {
-              if (fields) built.set(key, await rebuild(written, id, fields, { signal }))
-              else hands.set(key, await changesByHand(written, id, { signal }))
+              if (fields) made.set(key, await rebuild(written, id, fields, { signal }))
+              else read.set(key, await changesByHand(written, id, { signal }))
             } catch (error) {
               throw error instanceof BuildError ? fail(error.message) : error
             }
@@ -825,7 +831,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           changed: others,
           along,
           problems,
-        } = built.get(keyOfBuild(id, fields))!
+        } = inThis(built).get(keyOf(id, fields))!
         change(house)
         for (const one of [...things, ...gone, ...others]) changed.add(one)
         for (const text of problems) hints.add(`Build "${id}": ${text}.`)
@@ -838,22 +844,25 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         }
         if (waiting.length)
           hints.add(
-            `Changed by hand in "${id}", but not there now: ${few(waiting).join(', ')}. The changes wait until the program makes it again.`,
+            `Changed by hand in "${id}", but not there now: ${few(waiting).join(', ')}. The changes wait until they fit again.`,
           )
         return aboutBuild(house, build)
       }
-      const aboutBuild = (house: WrittenHouse, { id, controls, position, rotation }: Build) => ({
-        id,
-        options: settable(controls),
-        ...(position && { at: position }),
-        ...(rotation && { rotation }),
-        things: thingsOfBuild(house, { id }).map((one) => one.id),
-      })
+      const aboutBuild = (house: WrittenHouse, build: Build) => {
+        const { id, controls, position, rotation } = build
+        return {
+          id,
+          options: settable(controls),
+          ...(position && { at: position }),
+          ...(rotation && { rotation }),
+          things: thingsOfBuild(house, build).map((one) => one.id),
+        }
+      }
       /** With its program, which whoever has just written it knows. */
       const readBuild = (id: unknown) => {
         const build = buildOf(id)
         if (!build) throw fail(noBuild(written, id))
-        const byHand = hands.get(keyOfBuild(build.id, undefined))!
+        const byHand = inThis(hands).get(keyOf(build.id, undefined))!
         return {
           ...aboutBuild(written, build),
           ...(Object.keys(byHand).length && { byHand }),

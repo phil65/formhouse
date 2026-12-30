@@ -229,8 +229,9 @@ export const houseLine = (house: House) =>
   `"${house.name}", ${house.building ? flatText(house, house.building) : 'a house of its own, not a flat'}`
 
 /** A build in one line: what can be set, and how to get at its program. */
-function buildLine(house: House, { id, controls }: Build): string {
-  const { length } = thingsOfBuild(house, { id })
+function buildLine(house: House, build: Build): string {
+  const { id, controls } = build
+  const { length } = thingsOfBuild(house, build)
   const set = optionsText(controls)
   return `Build "${id}": ${length} thing${length === 1 ? '' : 's'} ("${id}.…") made by one program${set ? `; ${set}` : ''}. set("${id}", {options: {…}}) makes it again, build("${id}") has its program.`
 }

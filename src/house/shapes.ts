@@ -355,6 +355,7 @@ export const SHAPES = {
     controls: test({ type: 'array', items: settings({ name: { type: 'string' } }) }, (v) =>
       isControls(v) ? undefined : 'a list of what can be set, as rebuild() writes it',
     ),
+    things: listOf(text, 0, 1000, 'the names of what the program made'),
     changes: optional(changes),
   },
   film: {

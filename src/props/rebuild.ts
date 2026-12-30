@@ -18,7 +18,7 @@ export const rebuild = async (
 
 /**
  * What somebody has changed by hand about the things of a build, by their names: how far something was moved is `move`, how far it was
- * turned `turn`, "none" was taken away.
+ * turned `rotate`, "none" was taken away.
  */
 export const changesByHand = async (house: WrittenHouse, id: string, work?: BuildWork): Promise<Changes> =>
   (await import('./build.js')).changesByHand(house, id, work)

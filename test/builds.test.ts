@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { applyOps, BuildError, type House, type HouseObject, rebuild, validateHouse } from '../src/index'
+import { applyOps, BuildError, type House, type HouseObject, rebuild, thingsOfBuild, validateHouse } from '../src/index'
 import { blankHouse } from '../src/house/blank'
 import { HouseStore } from '../src/house/store'
 
@@ -247,5 +247,118 @@ describe('what is wrong is said, and nothing has changed', () => {
     const code = program('thing("y", { type: "chair" })\nreturn { things: [thing("x", { type: "chair" })] }')
     const { problems } = await rebuild(blank(), 'a', { code })
     expect(problems).toEqual([expect.stringMatching(/"y" \(line 2\) is made but not given back/)])
+  })
+})
+
+describe('what a review found', () => {
+  const program = (options: string, body: string) =>
+    `export const options = ${options} as const\nexport default function (set, dice) {\n${body}\n}`
+  const SWITCH = "{ on: { type: 'boolean', default: true } }"
+  const box = (more = '') => `[{ name: 'body', shape: 'box', size: [1, 1, 1], surface: 'wood'${more} }]`
+  const make = async (code: string, house = blank()) => (await rebuild(house, 'a', { code })).house
+  const one = (house: House, id: string) => house.objects.find((thing) => thing.id === id)!
+
+  test('a thing of others is theirs, whatever it is called', async () => {
+    const house = edit(await built(), { op: 'add', to: 'objects', item: { type: 'tree', id: 'stadium.oak', position: [60, 60] } }) // prettier-ignore
+    expect(thingsOfBuild(house, house.builds![0]!).map(({ id }) => id)).not.toContain('stadium.oak')
+    const rest = edit(house, ...thingsOfBuild(house, house.builds![0]!).map(({ id }) => ({ op: 'remove', id })))
+    expect(rest.builds).toBeUndefined()
+    expect(one(rest, 'stadium.oak')).toBeDefined()
+    expect(one((await rebuild(house, 'stadium', { options: { rows: 4 } })).house, 'stadium.oak').position).toEqual([60, 60]) // prettier-ignore
+  })
+
+  test('a program that does not run any more takes no change by hand away, unless one says so', async () => {
+    const hand = edit(await built(), { op: 'set', id: 'stadium.mast', item: { name: 'Mine' } })
+    const broken = { ...hand, sources: { 'stadium.build.ts': 'export default () => { throw new Error("gone") }' } }
+    const work = rebuild(broken, 'stadium', { code: STADIUM })
+    await expect(work).rejects.toThrow(/nobody can tell what was changed by hand.*gone.*fresh: true/)
+    const { house } = await rebuild(broken, 'stadium', { code: STADIUM, fresh: true })
+    expect(at(house, 'mast').name).toBeUndefined()
+    expect(at((await rebuild(hand, 'stadium', { fresh: true })).house, 'mast').name).toBeUndefined()
+  })
+
+  test('one on another of the same program moves once', async () => {
+    const code = (x: number) => program('{}', `return { things: [thing('table', { type: 'table', at: [${x}, 0] }), thing('cup', { at: [${x}, 3], parts: ${box()} })] }`) // prettier-ignore
+    const two = (await rebuild(await make(code(0)), 'b', { like: 'a', position: [20, 0] })).house
+    const hand = edit(two, { op: 'set', id: 'b.cup', item: { position: [0, 0], stands: 'a.table' } })
+    const { house } = await rebuild(hand, 'a', { code: code(2) })
+    expect(one(house, 'a.table').position).toEqual([2, 0])
+    expect(one(house, 'b.cup')).toMatchObject({ position: [2, 0], stands: 'a.table' })
+  })
+
+  test('thousands of parts without names are named at once', async () => {
+    const code = program('{}', "return { things: [0, 1, 2, 3].map((n) => thing('t' + n, { parts: Array.from({ length: 4900 }, () => ({ shape: 'box', size: [1, 1, 1], surface: 'red' })) })) }") // prettier-ignore
+    const { build } = await rebuild(blank(), 'a', { code })
+    expect(build.things).toHaveLength(4)
+  })
+
+  test('nothing is left: that is said', async () => {
+    const code = program(
+      SWITCH,
+      `return { things: [thing('x', { type: 'chair' }), set.on && thing('y', { type: 'chair' })] }`,
+    )
+    const hand = edit(await make(code), { op: 'remove', id: 'a.x' })
+    await expect(rebuild(hand, 'a', { options: { on: false } })).rejects.toThrow('nothing of "a" would be left')
+    const { house } = await rebuild(hand, 'a', { options: { on: false }, fresh: true })
+    expect(house.objects.map(({ id }) => id)).toEqual(['a.x'])
+  })
+
+  test('a thing that is of another type for a while keeps its changes', async () => {
+    const code = program(
+      SWITCH,
+      `return { things: [thing('stall', set.on ? { parts: ${box()} } : { type: 'bench' })] }`,
+    )
+    const start = await make(code)
+    const parts = one(start, 'a.stall').parts!.map((part) => ({ ...part, surface: 'red' }))
+    const hand = edit(start, { op: 'set', id: 'a.stall', item: { parts, position: [3, 0] } })
+    const bench = await rebuild(hand, 'a', { options: { on: false } })
+    expect(one(bench.house, 'a.stall')).toMatchObject({ type: 'bench', position: [3, 0] })
+    expect(bench.waiting).toEqual(['stall.body'])
+    const back = await rebuild(bench.house, 'a', { options: { on: true } })
+    expect(one(back.house, 'a.stall')).toEqual(one(hand, 'a.stall'))
+  })
+
+  test('a change that can not be done now waits', async () => {
+    const code = program(
+      SWITCH,
+      `return { things: [thing('x', set.on ? { parts: ${box()} } : { type: 'chair', lift: 1 })] }`,
+    )
+    const hand = edit(await make(code), { op: 'add', to: 'objects', item: { type: 'table', id: 'desk', position: [0, 0] } }, { op: 'set', id: 'a.x', item: { stands: 'desk' } }) // prettier-ignore
+    const off = await rebuild(hand, 'a', { options: { on: false } })
+    expect(off.problems).toEqual([expect.stringMatching(/a\.x can't be done now and waits: .*lift or stands/)])
+    expect(one((await rebuild(off.house, 'a', { options: { on: true } })).house, 'a.x').stands).toBe('desk')
+  })
+
+  test('what is plugged in in a room that furnishes itself stays so', async () => {
+    const start = blank()
+    start.floors[0]!.rooms[0] = { ...start.floors[0]!.rooms[0]!, from: 'living' }
+    const code = program('{}', "return { things: [thing('lamp', { type: 'floorlamp' })] }")
+    const made = await make(code, start)
+    const hand = { ...made, objects: made.objects.map((thing) => ({ ...thing, name: 'Lamp', outlet: `${start.floors[0]!.rooms[0]!.id}.socket` })) } // prettier-ignore
+    expect(validateHouse(hand)).toEqual([])
+    const { house, problems } = await rebuild(hand, 'a', { seed: 2 })
+    expect([house.objects, problems]).toEqual([hand.objects, []])
+  })
+
+  test('stairs that turn the other way are not turned', async () => {
+    const made = await make(program('{}', "return { things: [thing('way', { type: 'cornerstairs' })] }"))
+    const hand = edit(made, { op: 'set', id: 'a.way', item: { turn: -90 } })
+    expect(one((await rebuild(hand, 'a', { seed: 2 })).house, 'a.way')).toEqual(one(hand, 'a.way'))
+  })
+
+  test('what somebody has put on another floor keeps its build when the first floor goes', async () => {
+    const start = edit(blank(), { op: 'add', to: 'floors', item: { id: 'attic', name: 'Attic', height: 2.4 } })
+    const code = program('{}', "return { things: [thing('x', { type: 'chair' }), thing('y', { type: 'chair', at: [1, 0] })] }") // prettier-ignore
+    const { house } = await rebuild(start, 'a', { code, floor: 'attic' })
+    const ground = start.floors[0]!.id
+    const left = edit(house, { op: 'set', id: 'a.x', item: { floor: ground } }, { op: 'remove', id: 'attic' })
+    expect(left.builds).toMatchObject([{ id: 'a', floor: ground }])
+    expect((await rebuild(left, 'a', { seed: 2 })).house.objects.map(({ id }) => id)).toEqual(['a.x'])
+  })
+
+  test('a new thing is not called like a build', async () => {
+    const { house } = await rebuild(blank(), 'bench', { code: STADIUM })
+    const next = edit(house, { op: 'add', to: 'objects', item: { type: 'bench', position: [70, 0] } })
+    expect(next.objects.at(-1)!.id).toBe('bench-2')
   })
 })

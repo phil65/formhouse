@@ -18,9 +18,11 @@ export const buildIn = (house: Pick<House, 'builds'>, id: unknown): Build | unde
 const idOf = (build: Pick<Build, 'id'>, name: string) => `${build.id}.${name}`
 const nameOf = (build: Pick<Build, 'id'>, id: string) => id.slice(build.id.length + 1)
 
-/** The things of the house that came out of it and are still there. Only an id says so: a copy of one has its own. */
-export const thingsOfBuild = (house: Pick<House, 'objects'>, build: Pick<Build, 'id'>): HouseObject[] =>
-  house.objects.filter(({ id }) => id.startsWith(idOf(build, '')))
+/** The things of the house that came out of it and are still there. A copy of one is a thing of its own, whatever it is called. */
+export function thingsOfBuild(house: Pick<House, 'objects'>, build: Pick<Build, 'id' | 'things'>): HouseObject[] {
+  const ids = new Set(build.things.map((name) => idOf(build, name)))
+  return house.objects.filter(({ id }) => ids.has(id))
+}
 
 /** To a tenth of a millimetre, as all that comes out of a program. */
 const exact = (value: number) => Math.round(value * 1e4) / 1e4 + 0
@@ -32,7 +34,7 @@ function turned([x, y]: P2, by: number): P2 {
 }
 
 /** What the program made, in its own frame and by its own names, as things of the house. */
-export function placedBuild(build: Build, things: readonly HouseObject[]): HouseObject[] {
+export function placedBuild(build: Omit<Build, 'things'>, things: readonly HouseObject[]): HouseObject[] {
   const { position: [x, y] = [0, 0], rotation = 0, floor } = build
   const names = new Set(things.map(({ id }) => id))
   return things.map(({ stands, ...thing }) => {
@@ -70,7 +72,7 @@ function partChanges(was: readonly Part[], now: readonly Part[]): Changes | unde
 }
 
 /**
- * What the house has other than the program made it. How far something was moved and turned counts from where it was made (`move`, `turn`), so
+ * What the house has other than the program made it. How far something was moved and turned counts from where it was made (`move`, `rotate`), so
  * it goes along with a stand that gets deeper.
  */
 export function byHand(house: Pick<House, 'objects'>, build: Build, made: readonly HouseObject[]): Changes {
@@ -84,12 +86,12 @@ export function byHand(house: Pick<House, 'objects'>, build: Build, made: readon
       const { position: _, rotation: __, parts, ...fields } = change
       const [dx, dy] = turned([now!.position[0] - was.position[0], now!.position[1] - was.position[1]], -(build.rotation ?? 0)) // prettier-ignore
       const move: P2 = [exact(dx), exact(dy)]
-      const turn = degrees(now!.rotation - was.rotation)
+      const rotate = degrees(now!.rotation - was.rotation)
       const within = Array.isArray(parts) && was.parts ? partChanges(was.parts, now!.parts!) : undefined
       const all: Change = {
         ...fields,
         ...(move.some(Boolean) && { move }),
-        ...(turn && { turn }),
+        ...(rotate && { rotate }),
         ...(within ? Object.keys(within).length && { changes: within } : parts !== undefined && { parts }),
       }
       return Object.keys(all).length ? [[nameOf(build, was.id), all]] : []
@@ -98,16 +100,21 @@ export function byHand(house: Pick<House, 'objects'>, build: Build, made: readon
 }
 
 /** Those that have something to hold on to, and the others: they wait until it is there again. */
-function split(made: readonly HouseObject[], build: Build, changes: Changes): { now: Changes; later: Changes } {
+function split(
+  made: readonly HouseObject[],
+  build: Pick<Build, 'id'>,
+  changes: Changes,
+): { now: Changes; later: Changes } {
   const [now, later]: [Changes, Changes] = [{}, {}]
   const there = new Map(made.map((one) => [nameOf(build, one.id), one]))
   for (const [name, change] of Object.entries(changes)) {
     const thing = there.get(name)
     if (!thing) later[name] = change
-    else if (change === 'none' || !change.changes || !thing.parts) now[name] = change
+    // Of a piece from a file the changes within are a field of its own.
+    else if (change === 'none' || !change.changes || thing.from !== undefined) now[name] = change
     else {
       const { changes: within, ...fields } = change
-      const parts = new Set(thing.parts.map((part) => part.name))
+      const parts = new Set(thing.parts?.map((part) => part.name))
       const [here, gone] = [true, false].map((is) =>
         Object.fromEntries(Object.entries(within).filter(([part]) => parts.has(part) === is)),
       ) as [Changes, Changes]
@@ -125,43 +132,36 @@ export interface Rebuilt {
   things: string[]
   /** What was there before and isn't any more. */
   gone: string[]
-  /** Changes by hand whose thing or part isn't there now: "kiosk", "north.row-40". */
+  /** Changes by hand whose thing or part isn't there now, or that can't be done now: "kiosk", "north.row-40". */
   waiting: string[]
-  /** Changes by hand that can't be done any more, with the reason. */
+  /** Why some of them can't be done. */
   faults: ChangeFault[]
 }
 
 /**
- * The house with what the program makes now in the place of what it made before. `before`: that as it came out then, to know
- * what was changed by hand since; without it nothing was. Throws nothing: `validateHouse` says what is wrong with it.
+ * The house with what the program makes now in the place of `before`, the ids of what it made before. `changes`: all that somebody has
+ * changed about it by hand (`byHand`), and what waited. Throws nothing: `validateHouse` says what is wrong with it.
  */
 export function withBuild(
   house: House,
-  build: Build,
+  build: Omit<Build, 'things' | 'changes'>,
   made: readonly HouseObject[],
-  before?: readonly HouseObject[],
+  changes: Changes = {},
+  before: readonly string[] = [],
 ): Rebuilt {
   const old = buildIn(house, build.id)
-  const hand = old && before ? byHand(house, old, before) : {}
-  const { now, later } = split(made, build, laidOver(old?.changes ?? {}, hand))
-  const ours = new Set([...(before ?? []), ...made].map(({ id }) => id))
+  const { now, later } = split(made, build, changes)
+  const ours = new Set([...before, ...made.map(({ id }) => id)])
+  // With all there is: one of them may stand on a thing of the house, or be plugged in in one of its rooms.
   const alone: House = {
     ...house,
-    scene: { ...house.scene, zones: [] },
-    floors: house.floors.map((floor) => ({ ...floor, walls: [], rooms: [] })),
-    roofs: [],
-    lines: [],
-    underlays: [],
-    films: [],
-    builds: [],
-    // What it stands on or is plugged into may be no thing of the build.
     objects: [...house.objects.filter((one) => !ours.has(one.id)), ...made.map((one) => ({ ...one }))],
   }
   const inHouse = Object.fromEntries(
     Object.entries(now).map(([name, change]): [string, 'none' | Change] => {
       const id = idOf(build, name)
       if (change === 'none') return [id, change]
-      const { move, turn, ...fields } = change as Change & { move?: P2; turn?: number }
+      const { move, rotate, ...fields } = change as Change & { move?: P2; rotate?: number }
       const thing = made.find((one) => one.id === id)!
       const [dx, dy] = turned(move ?? [0, 0], build.rotation ?? 0)
       const [x, y] = thing.position
@@ -170,7 +170,7 @@ export function withBuild(
         {
           ...fields,
           ...(move && { position: [exact(x + dx), exact(y + dy)] }),
-          ...(turn !== undefined && { rotation: degrees(thing.rotation + turn) }),
+          ...(rotate !== undefined && { rotation: degrees(thing.rotation + rotate) }),
         },
       ]
     }),
@@ -179,9 +179,18 @@ export function withBuild(
   const { house: changed, faults } = changedHouse(alone, inHouse, (one) =>
     validateHouse(one).find((message) => !known.has(message)),
   )
+  // What can't be done now may be possible with the next thing that is set.
+  for (const {
+    change: [id, part],
+  } of faults) {
+    const name = nameOf(build, id!)
+    const change = now[name]!
+    const own = change === 'none' || part === undefined ? change : { changes: { [part]: change.changes![part]! } }
+    Object.assign(later, laidOver(later, { [name]: own }))
+  }
   const things = changed.objects.filter(({ id }) => ours.has(id))
   const next = new Map(things.map((one) => [one.id, one]))
-  const was = new Set((before ?? []).map(({ id }) => id))
+  const was = new Set(before)
   // In the place of what they were: a house reads the same from top to bottom.
   const objects = house.objects.flatMap((one) => {
     if (!was.has(one.id)) return [one]
@@ -189,8 +198,11 @@ export function withBuild(
     next.delete(one.id)
     return now ? [now] : []
   })
-  const { changes: _, ...rest } = build
-  const kept: Build = { ...rest, ...(Object.keys(later).length && { changes: later }) }
+  const kept: Build = {
+    ...build,
+    things: made.map(({ id }) => nameOf(build, id)),
+    ...(Object.keys(later).length && { changes: later }),
+  }
   const builds = house.builds ?? []
   const all = [...objects, ...next.values()]
   const there = new Set(all.map(({ id }) => id))

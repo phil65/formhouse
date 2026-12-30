@@ -134,9 +134,11 @@ export interface Build {
   options?: Record<string, number | string | boolean>
   /** What can be set, with the values of now. */
   controls: Control[]
+  /** What the program made last, by its names: "north" is "stadium.north" in the house, unless somebody has taken it away. */
+  things: string[]
   /**
-   * Changes by hand to what the program doesn't make at the moment, by its names: they count again when it does. How far
-   * a thing was moved is \`move\`, how far it was turned is \`turn\`.
+   * Changes by hand that have nothing to hold on to at the moment, by its names: they count again when they have. How far
+   * a thing was moved is \`move\`, how far it was turned is \`rotate\`.
    */
   changes?: Changes
 }

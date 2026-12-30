@@ -197,6 +197,7 @@ export default function market({ stalls, awning }, dice) {
 - In the house its things are "market.stall-1" and so on, with the group "market": they may touch. Everything works on them as on others, and what you or the person change there stays when the program runs again. A thing that was moved keeps its distance from where the program puts it, so it goes along when that moves: you are told from where to where.
 - set("market", {options: {stalls: 8}}) or {at}, {rotation}: makes it again. remove, look and select take "market" for all of it.
 - build("market") reads it: code, options with their ranges, things, byHand = what was changed since the program made it. Change the program by its text: build("market", {code: build("market").code.replace("APART = 3.2", "APART = 4")}). For more than a few lines give the whole text anew; options go into the same call. build() lists the ids.
+- fresh: true beside the other fields makes it without what was changed by hand.
 - A second one of the same program: build("market-2", {like: "market", at: [40, 0], options: {stalls: 3}}). A change of the program goes for both.
 - A change of something the program makes belongs into the program; set() on one of its things is for the exception.`
 

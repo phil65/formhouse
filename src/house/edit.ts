@@ -40,7 +40,7 @@ import {
 import { timeOf } from './sun.js'
 import { filled, type FindProp, Guests, refuseFilled, type WrittenHouse } from './props.js'
 import { isOver, isUnder, liftOf, readStands, restNamed, restsOf, restsOn, standsOn, topOf } from './rests.js'
-import { withoutEmptyBuilds } from './builds.js'
+import { thingsOfBuild, withoutEmptyBuilds } from './builds.js'
 import { RoomGuests } from './rooms.js'
 import { RESERVED } from './shapes.js'
 import { fitUnderlay, readFit } from './underlay.js'
@@ -542,7 +542,7 @@ function set(house: House, op: CleanOp, repositioned: Set<string>, guests: Guest
 
 function add(house: House, op: CleanOp, guests: Guests): Done {
   const { list, kind, fields, place, parent } = target(house, op)
-  const taken = new Set(entries(house).map((e) => e.id))
+  const taken = new Set([...entries(house), ...(house.builds ?? [])].map((e) => e.id))
   if (fields.id === undefined) {
     fields.id = freeId(slug(String(fields.name ?? '')) || slug(String(fields.type ?? '')) || kind, taken)
   } else if (taken.has(String(fields.id))) {
@@ -607,7 +607,14 @@ function remove(house: House, op: CleanOp): Done {
     extra = ` with ${count - house.objects.length} objects on it`
     if (house.lines) house.lines = house.lines.filter((line) => line.floor !== id)
     if (house.underlays) house.underlays = house.underlays.filter((one) => one.floor !== id)
-    if (house.builds) house.builds = house.builds.filter((one) => one.floor !== id)
+    // What somebody had put on another floor is all there is of a build: that is where it is now.
+    if (house.builds)
+      house.builds = house.builds.flatMap((one) => {
+        if (one.floor !== id) return [one]
+        const { floor: _, ...rest } = one
+        const [left] = thingsOfBuild(house, one)
+        return left ? [{ ...rest, ...(left.floor !== undefined && { floor: left.floor }) }] : []
+      })
   }
   if (!house.lines?.length) delete house.lines
   if (kind === 'circuit') for (const o of house.objects) if (o.circuit === id) delete o.circuit

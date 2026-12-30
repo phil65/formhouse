@@ -5,8 +5,8 @@ import {
   byHand,
   placedBuild,
   type Rebuilt,
+  thingsOfBuild,
   withBuild,
-  withoutEmptyBuilds,
   wrongName,
 } from '../house/builds.js'
 import { settled } from '../house/edit.js'
@@ -54,6 +54,8 @@ export interface BuildFields {
   rotation?: number
   floor?: string | null
   seed?: number | string | null
+  /** Without what was changed by hand: as the program makes it. */
+  fresh?: boolean
 }
 export interface BuildWork {
   signal?: Signal
@@ -70,7 +72,7 @@ export interface BuildResult extends Omit<Rebuilt, 'house' | 'faults'> {
   problems: string[]
 }
 
-const FIELDS = ['code', 'like', 'options', 'position', 'rotation', 'floor', 'seed']
+const FIELDS = ['code', 'like', 'options', 'position', 'rotation', 'floor', 'seed', 'fresh']
 
 /** What a run makes, in the frame of the build. */
 interface Run {
@@ -197,7 +199,7 @@ export async function rebuild(
   refuseFilled(house)
   const odd = Object.keys(fields).find((key) => !FIELDS.includes(key))
   if (odd) throw new BuildError(`a build has no "${odd}": there are ${FIELDS.join(', ')}`)
-  const { code, like, options = {}, ...place } = fields
+  const { code, like, options = {}, fresh = false, ...place } = fields
   if (code !== undefined && (typeof code !== 'string' || !code.trim()))
     throw new BuildError('code: the text of the program')
   if (!isRecord(options)) throw new BuildError('options: values by their names, such as {rows: 40}')
@@ -215,25 +217,41 @@ export async function rebuild(
   const text = code ?? house.sources![from]!
   const meant = Object.fromEntries(Object.entries(options).filter(([, value]) => value !== null)) as OptionValues
   const set = Object.fromEntries(Object.entries({ ...(old ?? model)?.options, ...options }).filter(([, value]) => value !== null)) as OptionValues // prettier-ignore
-  const next: Build = without({ ...(old ?? { id, from, controls: [] }), ...place, options: set }) as Build
-  const sources = { ...house.sources, [from]: text }
-  const first = await make({ ...house, sources }, next, meant, old && house.sources![from]!, work)
+  const next = without({ ...(old ?? { id, from, controls: [] }), ...place, options: set }) as Omit<Build, 'things'>
   // Others of the same program are as it is now, too.
-  let all = first
-  if (code !== undefined)
-    for (const other of house.builds ?? [])
-      if (other.from === from && other.id !== id) {
-        const more = await make(all.house, other, {}, house.sources![from]!, work)
-        const [things, gone, waiting, changed] = (['things', 'gone', 'waiting', 'changed'] as const).map((key) => [
-          ...all[key],
-          ...more[key],
-        ])
-        all = { ...first, house: more.house, things: things!, gone: gone!, waiting: waiting!, changed: changed!, along: [...all.along, ...more.along], problems: [...all.problems, ...more.problems] } // prettier-ignore
-      }
-  const done = withoutEmptyBuilds(all.house)
-  const [wrong] = validateHouse(done)
+  const others = code === undefined ? [] : (house.builds ?? []).filter((one) => one.from === from && one.id !== id)
+  const all: Remade[] = []
+  for (const one of [next, ...others])
+    all.push(await remake(house, one, text, one === next ? meant : {}, { ...work, fresh, isAsked: one === next }))
+
+  let done: WrittenHouse = { ...house, sources: { ...house.sources, [from]: text } }
+  const lists = { things: [] as string[], gone: [] as string[], waiting: [] as string[] }
+  const problems = all.flatMap((one) => one.problems)
+  for (const { build, made, changes, before } of all) {
+    const { house: after, faults, ...more } = withBuild(done, build, made, changes, before)
+    done = after
+    for (const key of ['things', 'gone', 'waiting'] as const) lists[key].push(...more[key])
+    if (!more.things.length)
+      throw new BuildError(
+        `nothing of "${build.id}" would be left: all that it makes now was taken away by hand. fresh: true brings it back`,
+      )
+    for (const { change, message } of faults)
+      problems.push(`the change by hand of ${change.join('.')} can't be done now and waits: ${message}`)
+  }
+  // Only now: what stands on one of them may be of another.
+  const { house: after, changed, dropped } = settled(house, done, new Set(lists.things))
+  for (const one of dropped)
+    problems.push(`${one} stood on something that is not there any more: it stands on the floor now`)
+  const [wrong] = validateHouse(after)
   if (wrong) throw new BuildError(wrong)
-  return { ...all, house: done, build: buildIn(done, id)! }
+  return {
+    ...lists,
+    house: after,
+    build: buildIn(after, id)!,
+    changed,
+    along: all.flatMap((one) => along(house, after, one)),
+    problems,
+  }
 }
 
 export const noBuild = (house: WrittenHouse, id: unknown): string => {
@@ -246,52 +264,51 @@ function freeName({ sources = {} }: WrittenHouse, id: string): string {
   return name
 }
 
-/** One build with the program that `house` has for it by now; `before`: the text that made what is there. */
-async function make(
-  house: WrittenHouse,
-  next: Build,
-  meant: OptionValues,
-  before: string | undefined,
-  work: BuildWork,
-): Promise<BuildResult> {
-  const old = buildIn(house, next.id)
-  const now = await run(house.sources![next.from]!, next, meant, work)
-  const problems = [...now.problems]
-  let was: HouseObject[] | undefined
-  if (old && before !== undefined)
-    try {
-      was = placedBuild(old, (await run(before, old, {}, work)).things)
-    } catch (error) {
-      if (!(error instanceof BuildError)) throw error
-      // It did run once: another release refuses something in it.
-      was = undefined
-      problems.push(
-        `the program that was there does not run any more, so what was changed by hand is lost: ${error.message}`,
-      )
-    }
-  const { options: _, ...rest } = next
-  const build: Build = {
-    ...rest,
-    ...(Object.keys(now.options).length && { options: now.options }),
-    controls: now.controls,
-  }
-  // Without its first program nobody knows what it made: all that has its name goes.
-  const gone = old && !was ? house.objects.filter(({ id }) => id.startsWith(`${old.id}.`)) : was
-  const { faults, ...made } = withBuild(house, build, placedBuild(build, now.things), gone)
-  for (const { change, message } of faults)
-    problems.push(`the change by hand of ${change.join('.')} is left out: ${message}`)
-  const { house: after, changed, dropped } = settled(house, made.house, new Set(made.things))
-  for (const id of dropped)
-    problems.push(`${id} stood on something that is not there any more: it stands on the floor now`)
-  return { ...made, house: after, build, problems, changed, along: along(house, after, old, build, was) }
+interface Remade {
+  build: Omit<Build, 'things' | 'changes'>
+  /** What it makes now, in the house. */
+  made: HouseObject[]
+  /** By hand since it was made, and what waited. */
+  changes: Changes
+  /** The ids of what it made before. */
+  before: string[]
+  problems: string[]
+  old?: Build
 }
 
-/** Whoever has moved the whole build knows that they go along. */
-function along(before: House, after: House, old: Build | undefined, build: Build, made?: readonly HouseObject[]) {
-  const isMoved = JSON.stringify([old?.position, old?.rotation]) !== JSON.stringify([build.position, build.rotation])
-  if (!old || !made || isMoved) return []
+/** What a build is with this text and these settings, and what somebody has changed about what it was. */
+async function remake(
+  house: WrittenHouse,
+  next: Omit<Build, 'things'>,
+  text: string,
+  meant: OptionValues,
+  { fresh, isAsked, ...work }: BuildWork & { fresh: boolean; isAsked: boolean },
+): Promise<Remade> {
+  const now = await run(text, next, meant, work)
+  const { options: _, changes: __, ...rest } = next
+  const { things: ___, ...own } = rest as Omit<Build, 'options' | 'changes'>
+  const build = { ...own, ...(Object.keys(now.options).length && { options: now.options }), controls: now.controls }
+  const old = buildIn(house, next.id)
+  const made = { build, made: placedBuild(build, now.things), problems: now.problems, ...(old && { old }) }
+  if (!old) return { ...made, changes: {}, before: [] }
+  const before = thingsOfBuild(house, old).map(({ id }) => id)
+  if (fresh && isAsked) return { ...made, changes: {}, before }
+  try {
+    return { ...made, changes: await changesByHand(house, old.id, work), before }
+  } catch (error) {
+    if (!(error instanceof BuildError)) throw error
+    if (fresh) return { ...made, changes: {}, before }
+    throw new BuildError(
+      `nobody can tell what was changed by hand in "${old.id}", for what made it does not run any more: ${error.message}. fresh: true makes it without these changes`,
+    )
+  }
+}
+
+/** Of those that somebody had moved. Whoever has moved the whole build knows that they go along. */
+function along(before: House, after: House, { build, old, changes }: Remade): BuildResult['along'] {
+  if (JSON.stringify([old?.position, old?.rotation]) !== JSON.stringify([build.position, build.rotation])) return []
   const [was, now] = [before, after].map(({ objects }) => new Map(objects.map(({ id, position }) => [id, position])))
-  return Object.entries(byHand(before, old, made)).flatMap(([name, change]) => {
+  return Object.entries(changes).flatMap(([name, change]) => {
     const id = `${build.id}.${name}`
     const [from, to] = [was!.get(id), now!.get(id)]
     const isAlong =
@@ -302,7 +319,7 @@ function along(before: House, after: House, old: Build | undefined, build: Build
 
 /**
  * What somebody has changed by hand about the things of a build, by their names: how far something was moved is `move`, how far
- * it was turned `turn`, "none" was taken away. Its program runs once for that.
+ * it was turned `rotate`, "none" was taken away. Its program runs once for that.
  */
 export async function changesByHand(house: WrittenHouse, id: string, work: BuildWork = {}): Promise<Changes> {
   refuseFilled(house)

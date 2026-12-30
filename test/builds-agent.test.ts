@@ -61,6 +61,16 @@ set("fence", {options: {posts: 3}})`)
   expect(store.house.objects[0]!.name).toBe('The first')
 })
 
+test('what was tried and taken back does not come back with it', async () => {
+  const { store, run } = setup()
+  await run(make)
+  await run(
+    `const m = mark(); set("scene", {season: "winter"}); set("fence", {at: [1, 0]}); back(m); set("fence", {at: [1, 0]})`,
+  )
+  expect(store.house.scene.season).toBe('summer')
+  expect(store.house.objects[0]!.position).toEqual([1, 0])
+})
+
 test('its id stands for all its things', async () => {
   const { store, run, looked } = setup()
   await run(make)
