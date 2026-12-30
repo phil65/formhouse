@@ -25,6 +25,14 @@ export const STANDARD_ROOM: Record<string, Standard> = {
     },
     load: () => import('./bedroom.js'),
   },
+  cafe: {
+    meta: {
+      about: 'A cafe with cakes at the counter, little tables in the light and a soft seat in a corner',
+      roles: ['cafe'],
+      tags: ['city', 'cosy'],
+    },
+    load: () => import('./cafe.js'),
+  },
   children: {
     meta: {
       about: "A children's room: beds along the walls, a low shelf for toys, a desk, and a rug to play on",
@@ -49,6 +57,14 @@ export const STANDARD_ROOM: Record<string, Standard> = {
     },
     load: () => import('./kitchen.js'),
   },
+  library: {
+    meta: {
+      about: 'A library with tall bookcases, a ladder and reading tables with lamps by the windows',
+      roles: ['library'],
+      tags: ['wood', 'cosy'],
+    },
+    load: () => import('./library.js'),
+  },
   living: {
     meta: {
       about: 'A living room: a sofa, a low table and seats; a large one also has a corner to read, to work or to eat',
@@ -57,6 +73,14 @@ export const STANDARD_ROOM: Record<string, Standard> = {
     },
     load: () => import('./living.js'),
   },
+  shop: {
+    meta: {
+      about: 'A shop with a window display, shelves and islands of goods and a counter for wrapping purchases',
+      roles: ['shop'],
+      tags: ['village', 'city'],
+    },
+    load: () => import('./shop.js'),
+  },
   study: {
     meta: {
       about: 'A study: a desk with light from a window, shelves, and a chair to read in',
@@ -64,6 +88,22 @@ export const STANDARD_ROOM: Record<string, Standard> = {
       tags: [],
     },
     load: () => import('./study.js'),
+  },
+  tavern: {
+    meta: {
+      about: 'A tavern with shared tables, benches, beer on tap and a fire in the hearth',
+      roles: ['tavern'],
+      tags: ['rustic', 'medieval', 'camp'],
+    },
+    load: () => import('./tavern.js'),
+  },
+  workshop: {
+    meta: {
+      about: 'A workshop with tools over the bench, a machine for the trade and space to assemble work in daylight',
+      roles: ['workshop'],
+      tags: ['industrial', 'wood', 'metal'],
+    },
+    load: () => import('./workshop.js'),
   },
 }
 

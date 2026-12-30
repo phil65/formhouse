@@ -272,8 +272,8 @@ const literal = (value: unknown) => JSON.stringify(value).replace(/"(\w+)":/g, '
 
 /** Of a piece in a file of its own. */
 export const PROPS =
-  'A piece from a file of its own: add("custom", {from: "armchair.prop.ts", options: {width: 0.9}, room: "living"}), its name as it would be written in the house file. `options`: those that differ from the file, set as a whole; its looks change by them, it has no `parts` and no `surface` here. Two of one file may differ in small things: with the same `seed` (2) they are alike. Without an ending `from` is a kind, for which a file is there or the `look` has one: ' +
-  `${Object.keys(STANDARD_PIECES).join(', ')}. A room furnishes itself: set("living", {from: "living", seed: 3}), another seed for another arrangement. Kinds: ${Object.keys(STANDARD_ROOMS).join(', ')}. Its things ("living.sofa") are set and removed like any other.`
+  'Piece file: add("custom", {from: "armchair.prop.ts", options: {width: 0.9}, room: "living"}). Set options together, only differences. No parts or surface. Equal seeds give equal pieces. A kind without an ending uses a file or the look. Pieces: ' +
+  `${Object.keys(STANDARD_PIECES).join(', ')}. Furnish a room: set("living", {from: "living", seed: 3}), another seed for another arrangement. Rooms: ${Object.keys(STANDARD_ROOMS).join(', ')}. Set or remove its things ("living.sofa") as usual.`
 
 /** How things are made of parts, with one that is worth copying. */
 export const pieceGuide = (examples: Examples, room: string): string => `${PARTS_GUIDE}

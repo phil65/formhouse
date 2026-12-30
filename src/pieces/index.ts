@@ -17,6 +17,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./armchair.js'),
   },
+  barrel: {
+    meta: {
+      about: 'A wooden cask bound with four iron hoops, with a bung in the head',
+      roles: ['barrel'],
+      tags: ['rustic', 'wood', 'camp'],
+    },
+    load: () => import('./barrel.js'),
+  },
   bed: {
     meta: {
       about: 'A bed with its head at the back, for one or two',
@@ -32,6 +40,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['garden', 'wood'],
     },
     load: () => import('./bench.js'),
+  },
+  board: {
+    meta: {
+      about: 'A framed slate with the menu in chalk and a steaming cup',
+      roles: ['board'],
+      tags: ['wood', 'cosy'],
+    },
+    load: () => import('./board.js'),
   },
   books: {
     meta: {
@@ -97,6 +113,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./coffeetable.js'),
   },
+  counter: {
+    meta: {
+      about: 'A panelled counter with a till, an espresso machine and cakes, or beer taps and bottles',
+      roles: ['counter'],
+      tags: ['wood', 'metal', 'cosy'],
+    },
+    load: () => import('./counter.js'),
+  },
   desk: {
     meta: {
       about: 'A desk to sit at from the front, with a chest of drawers under one end',
@@ -104,6 +128,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: [],
     },
     load: () => import('./desk.js'),
+  },
+  display: {
+    meta: {
+      about: 'A shop display from one tray at the window to five shelves of goods',
+      roles: ['display', 'shelf'],
+      tags: ['wood', 'city', 'village'],
+    },
+    load: () => import('./display.js'),
   },
   dresser: {
     meta: {
@@ -137,6 +169,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./gazebo.js'),
   },
+  hearth: {
+    meta: {
+      about: 'A stone fireplace under an oak mantel with a hood and logs on the grate',
+      roles: ['hearth'],
+      tags: ['medieval', 'stone', 'rustic'],
+    },
+    load: () => import('./hearth.js'),
+  },
   hydrant: {
     meta: {
       about: 'A fire hydrant, as it stands at the kerb of a city',
@@ -152,6 +192,22 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['coast', 'harbour', 'wood'],
     },
     load: () => import('./jetty.js'),
+  },
+  jug: {
+    meta: {
+      about: 'A glazed earthenware jug and a pair of pewter cups',
+      roles: ['jug'],
+      tags: ['rustic', 'clay'],
+    },
+    load: () => import('./jug.js'),
+  },
+  ladder: {
+    meta: {
+      about: 'A leaning library ladder with flat steps and brass shoes',
+      roles: ['ladder'],
+      tags: ['wood', 'metal'],
+    },
+    load: () => import('./ladder.js'),
   },
   mailbox: {
     meta: {
@@ -233,6 +289,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./stall.js'),
   },
+  stool: {
+    meta: {
+      about: 'A round wooden stool on four splayed legs with a hoop to rest the feet on',
+      roles: ['stool'],
+      tags: ['wood', 'rustic'],
+    },
+    load: () => import('./stool.js'),
+  },
   streetlamp: {
     meta: {
       about: 'A street lamp: a lantern on a post, or hanging from an arm to the front',
@@ -265,6 +329,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./tent.js'),
   },
+  tools: {
+    meta: {
+      about: 'A tool board with a hammer, a handsaw, tongs and a row of chisels',
+      roles: ['tools'],
+      tags: ['wood', 'metal', 'industrial'],
+    },
+    load: () => import('./tools.js'),
+  },
   trafficlight: {
     meta: {
       about: 'A traffic light at a corner, with an arm over the road to the left; its lamps look to the front',
@@ -296,6 +368,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['village', 'medieval', 'stone', 'rustic'],
     },
     load: () => import('./well.js'),
+  },
+  workbench: {
+    meta: {
+      about: 'A workbench with work in hand and a pillar drill, anvil, throwing wheel or wheel truing stand',
+      roles: ['workbench'],
+      tags: ['wood', 'metal', 'industrial'],
+    },
+    load: () => import('./workbench.js'),
   },
 }
 

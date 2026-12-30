@@ -23,7 +23,7 @@ import { type Furnished, idIn } from '../house/rooms.js'
 import type { Floor, House, HouseObject, Look, Opening, P2, Rect, Room, Side } from '../house/schema.js'
 import { isStairs } from '../house/stairs.js'
 import { leavesDoors, leavesFurniture } from '../house/swing.js'
-import { doorsOf, isInTheWay, Ways } from '../house/ways.js'
+import { type Access, doorsOf, isInTheWay, Ways } from '../house/ways.js'
 import { chance } from '../sandbox/dice.js'
 import { heard, optionFaults, taken, valuesOf } from '../sandbox/options.js'
 import type { PropsOptions, Text } from './fill.js'
@@ -263,7 +263,8 @@ const BEFORE_DOOR = 0.6
 const BEFORE_WINDOW = 0.45
 /** So much of a window may be behind something high. */
 const COVERED = 0.12
-const NAMES = ['under', 'next_to', 'on', 'above', 'opposite', 'around', 'facing'] as const
+// Only these can name a thing of the room. "under" always names an opening, even for a thing called "window".
+const NAMES = ['next_to', 'on', 'above', 'opposite', 'around', 'facing'] as const
 
 /** The arrangement in which most is there; of several like that the first one. `stop` is asked before each: only then are its pieces made. */
 export async function arrange(
@@ -308,7 +309,7 @@ function nearby(house: House, floor: Floor, room: Room): House {
   }
 }
 
-type RoomJudge = (others: readonly HouseObject[]) => Judge
+type RoomJudge = (others: readonly HouseObject[], access: ReadonlyMap<string, Access>) => Judge
 
 /** What nobody would do who furnishes a room, though the house may have it so. */
 function judgeOf(
@@ -334,9 +335,9 @@ function judgeOf(
     const middle = (Math.min(...ts) + Math.max(...ts)) / 2
     return off < depthAt(face, middle) + reach && off > 0 ? [Math.min(...ts), Math.max(...ts)] : undefined
   }
-  return (others) => {
+  return (others, access) => {
     const furniture = leavesFurniture(house, others)
-    return (object) => isFine(others, object) && furniture(object)
+    return (object) => isFine(others, object) && ways.leaves(others, object, access) && furniture(object)
   }
   function isFine(others: readonly HouseObject[], object: HouseObject): boolean {
     const there = { objects: others as HouseObject[] }
@@ -354,7 +355,7 @@ function judgeOf(
       const range = before(shape, face, BEFORE_WINDOW)
       if (range && Math.min(range[1], to) - Math.max(range[0], from) > COVERED * (to - from)) return false
     }
-    return ways.leaves(others, object)
+    return true
   }
 }
 
@@ -371,6 +372,7 @@ function placeAll(
   const left: string[] = []
   const faults: Arranged['faults'] = []
   const names = new Set(things.map(({ id }) => id))
+  const access = new Map(things.flatMap(({ id, access }) => (access ? [[idIn(room, id), access] as const] : [])))
   let cost = 0
   let now = house
   for (const [i, thing] of things.entries()) {
@@ -379,7 +381,7 @@ function placeAll(
     if (!piece) continue
     try {
       const places = [thing.place].flat().map((one: Place) => named(one, room, names))
-      const found = places.length ? findPlace(now, piece, places, undefined, judge(now.objects)) : undefined
+      const found = places.length ? findPlace(now, piece, places, undefined, judge(now.objects, access)) : undefined
       if (found && found.wrong < 1) {
         const { spot } = found
         const { floor, position, rotation, lift, stands } = spot
@@ -489,7 +491,7 @@ export async function furnish(
 
     const own = weaker(made.look, look)
     const position = innerPoint(room.outline)
-    const written = ({ line: _, place: __, extra: ___, ...thing }: Listed): HouseObject => ({
+    const written = ({ line: _, place: __, extra: ___, access: ____, ...thing }: Listed): HouseObject => ({
       type: 'custom',
       ...thing,
       id: idIn(room, thing.id),

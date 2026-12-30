@@ -16,7 +16,12 @@ export function written(value: unknown, indent: string): string {
   if (typeof value === 'number' || typeof value === 'boolean') return String(value)
   if (typeof value !== 'object' || value === null) throw new Error(`can't be written: ${value}`)
   if (!Object.keys(value).length) return '{}'
-  const fields = Object.entries(value).map(([name, one]) => `${indent}  ${name}: ${written(one, `${indent}  `)},\n`)
+  const fields = Object.entries(value).map(([name, one]) => {
+    const key = `${indent}  ${name}:`
+    const text = written(one, `${indent}  `)
+    const gap = typeof one === 'string' && key.length + text.length + 2 > 120 ? `\n${indent}    ` : ' '
+    return `${key}${gap}${text},\n`
+  })
   return `{\n${fields.join('')}${indent}}`
 }
 

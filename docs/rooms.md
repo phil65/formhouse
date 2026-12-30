@@ -68,6 +68,9 @@ export default function nook(where: Where, dice: Dice, set: OptionsOf<typeof opt
 - `from` with `options` and `seed`, or a `type` of the catalog with `size`, `surface`, `accent`.
 - `place`: [words](#places), or a list of them: the first place where nothing is in the way; with an empty one (a zone may have no corners) it is left out. `next_to: 'sofa'` means the one of this room; other names
   are ids of the house.
+- `access: 'seat'` keeps a way to the seat even when it is narrower than 60 cm. `access: 'counter'` keeps a place for a customer in front and room to walk behind it.
+  Where there are doors, at least one must be in front and visible past the walls and tall furniture. The check uses the walking grid and looks at 1.55 m.
+  These wishes apply while furnishing the room, including when later things are placed. They do not become fields of the object.
 - `extra: true`: when there is no room for it nobody hears of it.
 - Names say what a thing is for, `chair-left`, so that changes find it with every seed.
 
@@ -117,9 +120,16 @@ All of this works for whoever furnishes by hand as well, in `place` of an op:
 | `children` | Beds along the walls, a low shelf for toys, a desk, and a rug to play on | `children`, `desk`, `full`, `tidy`, `colors`, `paint` |
 | `kitchen` | Units with a sink, a stove and a fridge along a wall, and a table where there is room for one | `seats`, `fronts`, `full`, `tidy`, `colors`, `wood`, `paint` |
 | `bath` | A tub or a shower, a basin with a mirror, a toilet, and a washing machine where there is room for it | `wash`, `washer`, `full`, `colors`, `wood`, `paint` |
+| `cafe` | Small tables by the windows, an espresso counter, a menu and an armchair | `softSeat`, `full` |
+| `tavern` | Shared tables with benches, a bar, casks and a hearth | `lit`, `full` |
+| `shop` | A counter, a display in the window, stocked wall shelves and tables down the middle | `goods` (bread, books, flowers or groceries), `full` |
+| `workshop` | Tools above the bench, work in progress and room to assemble it | `trade` (wood, smith, potter or bicycle), `full` |
+| `library` | Bookcases, a ladder, reading tables with lamps and, in a large room, rows of open shelves | `ladder`, `full` |
 
 - `full` is how much else there is, `tidy` how straight it stands (not in a bath), `colors` one of `any`, `earth`, `sea`, `berry`, `forest`, `plain`, and `paint` the color of the
   walls (`none`: as they are).
+- The shop sells groceries by default. The workshop starts as a wood shop. For example, `"from": "workshop", "options": { "trade": "smith" }` gives it
+  an anvil and a horseshoe on the bench, with a fire where there is room. Small rooms give up extras first, such as a second table or the ladder.
 - They only name [standard pieces](props.md#standard-pieces) as kinds. So a look furnishes them in its own way: with [examples/gnome](../examples/gnome) each becomes one
   for gnomes, with [examples/midcentury](../examples/midcentury) one of the fifties. The kitchen units, the stove, the fridge and all with water are from the catalog: of a look they only take the `wood`.
 - Each says [what it can be used as](programs.md#what-a-file-says-about-itself), for `findInStock`.

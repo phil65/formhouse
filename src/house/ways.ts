@@ -1,7 +1,7 @@
 /** Whether one can still walk through a room: from door to door, and to what one uses. */
 import { CATALOG, objectSize } from './catalog.js'
 import { type Column, column, columnsOf } from './filled.js'
-import { Grid, isNearer, REACH } from './grid.js'
+import { Grid, isNearer, REACH, STEP } from './grid.js'
 import { depthAt, type Face, faceOff, faceT, footprint, frontOf, liftOf, roomFaces } from './place.js'
 import { bounds, pointInPolygon, wallPoint } from './plan.js'
 import type { Floor, House, HouseObject, P2, Room } from './schema.js'
@@ -25,9 +25,17 @@ const BESIDE = 0.35
 
 /** As deep as a shelf for books. */
 const THIN = 0.18
+const EYES = 1.55
+
+export type Access = 'seat' | 'counter'
 
 /** Those among which a thing is: what it stands on says how high it is. */
 type Things = Pick<House, 'objects'>
+
+const atEyeLevel = (house: Things, one: HouseObject): boolean => {
+  const low = liftOf(house, one)
+  return low < EYES && low + objectSize(one)[2] > EYES
+}
 
 /** What one walks around, not over or under. */
 export const isInTheWay = (house: Things, object: HouseObject): boolean => {
@@ -145,14 +153,10 @@ export class Ways {
   }
 
   /** What one gets to, of these. */
-  #reachable(
-    free: Uint8Array,
-    doors: P2[],
-    objects: readonly HouseObject[],
-    house: Things,
-  ): { doors: P2[]; used: HouseObject[] } {
+  #reachable(free: Uint8Array, doors: P2[], objects: readonly HouseObject[], house: Things) {
     const { reached, there } = this.#most(free, doors)
     return {
+      reached,
       doors: there,
       used: objects.filter(
         (one) =>
@@ -166,20 +170,55 @@ export class Ways {
   }
 
   /** Whether all doors and all that is large can be reached as before once this is there, and it as well. */
-  leaves(others: readonly HouseObject[], object: HouseObject): boolean {
+  leaves(others: readonly HouseObject[], object: HouseObject, access?: ReadonlyMap<string, Access>): boolean {
     const house = { objects: others as HouseObject[] }
     if (this.#taken?.objects !== others) {
       const free = this.#empty.slice()
       for (const one of others) if (isInTheWay(house, one)) this.#take(free, one)
       this.#taken = { objects: others, free, ...this.#reachable(free, this.#doors, others, house) }
     }
-    if (!isInTheWay(house, object)) return true
+    const blocks = isInTheWay(house, object)
+    if (!blocks && (!access?.size || !atEyeLevel(house, object))) return true
     const { doors, used } = this.#taken
     const free = this.#taken.free.slice()
-    this.#take(free, object)
+    if (blocks) this.#take(free, object)
     const now = this.#reachable(free, doors, [...used, object], house)
-    const isUsed = objectSize(object)[0] < LARGE || now.used.includes(object)
-    return isUsed && now.doors.length === doors.length && used.every((one) => now.used.includes(one))
+    const isUsed = !blocks || objectSize(object)[0] < LARGE || now.used.includes(object)
+    if (!isUsed || now.doors.length !== doors.length || !used.every((one) => now.used.includes(one))) return false
+    if (!access?.size) return true
+    const all = [...others, object]
+    const near = (p: P2) => this.#grid.near(now.reached, p, AT_THING) >= 0
+    return all.every((one) => {
+      const need = access.get(one.id)
+      if (!need) return true
+      if (need === 'seat') return sidesOf(one, this.#faces).flat().some(near)
+      return this.#canServe(one, all, near)
+    })
+  }
+
+  /** Keep a way along the back of a counter as well as a spot at the front for a customer. */
+  #canServe(counter: HouseObject, all: HouseObject[], near: (p: P2) => boolean): boolean {
+    const [x, y] = counter.position
+    const [dx, dy] = frontOf(counter.rotation)
+    const [width, depth] = objectSize(counter)
+    const off = depth / 2 + REACH
+    if (!near([x + dx * off, y + dy * off])) return false
+    const end = Math.max(0, width / 2 - REACH)
+    if (![-end, 0, end].every((t) => near([x - dx * off - dy * t, y - dy * off + dx * t]))) return false
+    if (!this.#doors.length) return true
+    // A doorway in front with no return wall or tall stock in the way.
+    const high = all
+      .filter((other) => other !== counter && atEyeLevel({ objects: all }, other))
+      .map((other) => footprint(other))
+    return this.#doors.some(([a, b]) => {
+      if ((a - x) * dx + (b - y) * dy < off) return false
+      const steps = Math.ceil(Math.max(Math.abs(a - x), Math.abs(b - y)) / STEP)
+      for (let i = 1; i < steps; i++) {
+        const p: P2 = [x + ((a - x) * i) / steps, y + ((b - y) * i) / steps]
+        if (!this.#empty[this.#grid.cell(p)] || high.some((shape) => pointInPolygon(p, shape))) return false
+      }
+      return true
+    })
   }
 
   /**

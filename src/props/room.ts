@@ -4,6 +4,7 @@ import type { PropFault } from '../house/props.js'
 import { isRecord } from '../house/shapes.js'
 import type { HouseObject, Look, P2, P3, Rect, Side, Surface } from '../house/schema.js'
 import { validateObject } from '../house/validate.js'
+import type { Access } from '../house/ways.js'
 import { CodeError, fail, type RunOptions } from '../sandbox/code.js'
 import { type Generator, generatorOf, type Help, NO_FUNCTION } from '../sandbox/generator.js'
 import { type Options, optionsIn, type OptionValues } from '../sandbox/options.js'
@@ -88,6 +89,8 @@ export interface ThingFields {
   place: Places
   /** Nobody misses it: where there is no room for it nothing is said. */
   extra?: boolean
+  /** Keep a way to a seat of any size, or to both sides of a counter looking towards a door. */
+  access?: Access
 }
 export type Thing = ThingFields & { id: string }
 /** With where the file says so. */
@@ -164,13 +167,15 @@ async function runOnce(
   return sorted(rounded(value), made)
 }
 
-const FIELDS = ['from', 'options', 'seed', 'type', 'size', 'surface', 'accent', 'lift', 'place', 'extra']
+const FIELDS = ['from', 'options', 'seed', 'type', 'size', 'surface', 'accent', 'lift', 'place', 'extra', 'access']
 function wrongThing(name: string, fields: Record<string, unknown>): string | undefined {
   const own = `thing "${name}"`
   if (!/^[a-z0-9][\w-]*$/i.test(name)) return `${own}: its name must be letters, digits and "-", such as chair-left`
   const odd = Object.keys(fields).find((key) => !FIELDS.includes(key))
   if (odd) return `${own} has no field "${odd}": there are ${FIELDS.join(', ')}`
-  const { place, extra, ...object } = fields
+  const { place, extra, access, ...object } = fields
+  if (access !== undefined && access !== 'seat' && access !== 'counter')
+    return `${own}: access must be "seat" or "counter", got ${got(access)}`
   if (object.from === undefined && object.type === undefined)
     return `${own} needs from, the name of a file or a kind such as "sofa", or a type of the catalog`
   if (place === undefined) return `${own} needs a place: ${LIKE}`

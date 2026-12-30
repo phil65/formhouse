@@ -84,6 +84,11 @@ const MAIN: Record<string, string[]> = {
   children: ['bed', 'desk', 'chair', 'toys', 'wardrobe'],
   kitchen: ['units', 'stove', 'fridge'],
   bath: ['basin', 'toilet'],
+  cafe: ['counter', 'table', 'table-chair-1'],
+  tavern: ['bar', 'table', 'table-front'],
+  shop: ['counter', 'shelf-1'],
+  workshop: ['bench', 'bench-tools'],
+  library: ['shelf', 'table', 'table-chair-1', 'table-lamp'],
 }
 
 describe('the standard rooms', () => {
@@ -122,9 +127,17 @@ describe('the standard rooms', () => {
           ])
         // Put there one after the other, none shuts a door or something large off.
         const ways = new Ways(floor!, room!)
+        const access = new Map<string, 'seat' | 'counter'>()
         const there: HouseObject[] = []
         for (const object of full.objects) {
-          expect([object.id, ways.leaves([...there], object)]).toEqual([object.id, true])
+          if (object.from === 'counter') access.set(object.id, 'counter')
+          if (
+            ['cafe', 'tavern', 'workshop', 'library'].includes(from) &&
+            ['bench', 'chair', 'stool', 'armchair'].includes(object.from ?? '')
+          )
+            access.set(object.id, 'seat')
+          expect(object).not.toHaveProperty('access')
+          expect([object.id, ways.leaves([...there], object, access)]).toEqual([object.id, true])
           there.push(object)
         }
         for (const { at, opening, face } of doorsOf(floor!, roomFaces(floor!, room!))) {
@@ -138,6 +151,48 @@ describe('the standard rooms', () => {
         }
       },
     )
+  })
+
+  test.each(['bread', 'books', 'flowers', 'groceries'])(
+    'a shop selling %s puts its goods in the window',
+    async (goods) => {
+      const { house, problems } = await fillProps(houseOf('large', { from: 'shop', options: { goods }, seed: 3 }), {})
+      expect(problems).toEqual([])
+      expect(one(house, 'window')?.options).toMatchObject({ goods })
+      expect(house.objects.some((o) => o.id.includes('island-') && o.options?.goods === goods)).toBe(true)
+    },
+  )
+
+  test.each([
+    ['wood', 'pillar'],
+    ['smith', 'anvil'],
+    ['potter', 'wet clay'],
+    ['bicycle', 'wheel'],
+  ])('a %s workshop has the tools of the trade', async (trade, part) => {
+    const { house, problems } = await fillProps(houseOf('usual', { from: 'workshop', options: { trade }, seed: 1 }), {})
+    expect(problems).toEqual([])
+    expect(one(house, 'bench')?.parts?.map((p) => p.name)).toContain(part)
+    expect(one(house, 'bench-tools')?.lift).toBeGreaterThan(1)
+  })
+
+  test('a counter needs a way behind it and a view of the entrance', () => {
+    const [floor] = houseOf('small', {}).floors
+    const ways = new Ways(floor!, floor!.rooms[0]!)
+    const desk: HouseObject = {
+      id: 'desk',
+      floor: 'ground',
+      type: 'box',
+      size: [1.2, 0.6, 1],
+      position: [1.7, 2],
+      rotation: 0,
+    }
+    const access = new Map([['desk', 'counter'] as const])
+    expect(ways.leaves([], desk, access)).toBe(true)
+    expect(ways.leaves([], { ...desk, rotation: 180 }, access)).toBe(false)
+    expect(ways.leaves([], { ...desk, position: [1.7, 2.77] }, access)).toBe(false)
+    const screen: HouseObject = { ...desk, id: 'screen', position: [1.2, 1.1], size: [0.6, 0.2, 2] }
+    expect(ways.leaves([desk], screen, access)).toBe(false)
+    expect(ways.leaves([desk], { ...screen, lift: 1.4, size: [0.6, 0.2, 0.4] }, access)).toBe(false)
   })
 
   test('a large room and an L are used in all their parts', async () => {
@@ -298,6 +353,7 @@ describe('the file of a room', () => {
   })
 
   test.each([
+    ["thing('a', { from: 'chair', access: 'side', place: {} })", 'access must be "seat" or "counter"'],
     ["thing('a', { from: 'sofa' })", 'line 1, stopped: thing "a" needs a place'],
     ["thing('a b', { from: 'sofa', place: {} })", 'its name must be letters'],
     ["thing('a', { place: { center: true } })", 'thing "a" needs from'],
@@ -333,24 +389,23 @@ describe('the file of a room', () => {
     expect(messages((await checkRoom(text(false))).problems)).toEqual(['there was no room for a'])
   })
 
-  test('in a room with slanting walls and in a tiny one there is a part of it to furnish', async () => {
+  test.each(Object.keys(STANDARD_ROOMS))('%s handles slanting walls and a tiny room', async (from) => {
     const outlines: P2[][] = [
       [[0, 0], [3, 0], [0, 3]],
       [[0, 0], [1.2, 0], [1.2, 1.2], [0, 1.2]],
     ] // prettier-ignore
-    for (const outline of outlines)
-      for (const from of Object.keys(STANDARD_ROOMS)) {
-        const house = houseOf('small', { from, outline })
-        house.floors[0]!.walls = outline.map((start, i) => ({
-          ...house.floors[0]!.walls[0]!,
-          id: `w${i}`,
-          from: start,
-          to: outline[(i + 1) % outline.length]!,
-          openings: [],
-        }))
-        const { problems } = await fillProps(house, {})
-        expect(problems.filter(({ severity }) => severity === 'error')).toEqual([])
-      }
+    for (const outline of outlines) {
+      const house = houseOf('small', { from, outline })
+      house.floors[0]!.walls = outline.map((start, i) => ({
+        ...house.floors[0]!.walls[0]!,
+        id: `w${i}`,
+        from: start,
+        to: outline[(i + 1) % outline.length]!,
+        openings: [],
+      }))
+      const { problems } = await fillProps(house, {})
+      expect(problems.filter(({ severity }) => severity === 'error')).toEqual([])
+    }
   })
 
   describe('of a round room', () => {
