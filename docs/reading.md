@@ -8,6 +8,7 @@ detail before relying on it. Ideas without a paper of their own are in [generato
 | [Rooms first, the hallway last](#rooms-first-the-hallway-last) | hallways with a bend, as one more type of plan | idea |
 | [Which rooms touch comes first](#which-rooms-touch-comes-first) | patterns of rooms that no cutting gives; neighbours from a sentence | measured: `near` holds on one storey, not over two |
 | [From few wishes to a whole list of rooms](#a-survey-and-two-of-its-sources) | what goes together is rolled together, not one by one | idea |
+| [Three plans, each best at something](#three-plans-each-best-at-something) | show what one gives up for what, not one winner | idea, cheap |
 | [Large buildings from real ones](#large-buildings-from-real-ones) | schools, hotels and offices: corridors as streets, rooms as plots | idea |
 | [What comes first in a town](generators.md#what-comes-first) | houses first, or houses and ways in turns | `medina` is being tried |
 
@@ -78,3 +79,15 @@ glass, and its source for subdivision is about robots finding their way. Take th
   - **Smallest test**: the lists of rooms for ten seeds of 120 m², today and rolled that way, as text. No drawing needed to see whether they differ in a sensible way.
 - **"Procedural Generation of Indoor Environments"** (Rinde and Dahl, 2008) starts from an outline of any shape: corridors along its middle where it is deep enough, then flats, each with a window, then rooms. That goes with [corridors as streets](#large-buildings-from-real-ones), for
   blocks of flats.
+
+### Three plans, each best at something
+
+["Using Algorithms to Optimise Apartment Layouts"](https://www.studiomatrx.org/blog/algorithmic-apartment-layout-optimisation), Studio Matrx, 2026: a blog article, read in full. An overview without a method or results of its own. Its pictures look made by a model, and the numbers in
+them (daylight 42 to 78, fitness 18 to 92) have no source in the text: nothing to measure oneself by.
+
+- **The idea worth having** is an old one, the Pareto front: between plans of which each is better at something else there is no best one. One has light in every room and long ways, the other the reverse.
+- **For us**: `search` compares 160 plans, adds all costs up to one number, and `growPlan` gives back the first that works. The weights of that sum are our taste. Keeping the sums apart (light and garden, ways and hallway, sizes and proportions) would give three plans out of
+  the same search: the best overall, the one with most light, the one with the shortest ways. For an agent or a person that is a choice one can make by looking, and it goes with [many made, the best shown](ideas.md#make-many-show-the-best-2026-12-30).
+- **Hard**: they must look different. Three that differ by half a metre are no choice, so the second and third need another type or another order of rooms.
+- **Smallest test**: `growPlan` for ten usual homes, three plans each, on one sheet: does one see at once what each is good at?
+- **A source to read some day**: "Floor plan generation through a mixed constraint programming-genetic optimization approach" (Laignel and others, 2021), which fills a given outline that is no rectangle. That is what flats in a finished building need. Only its abstract was seen.
