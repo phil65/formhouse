@@ -11,6 +11,16 @@ export { checkStyledHouse, growHouse, type HouseGrowth, isStyledHouse } from './
 export { growInsides, type InsideOptions } from './insides/grow.js'
 export { heightAt } from './ground.js'
 export { measureLayout, measureLine, type Measures } from './measure.js'
+export { CLIMATES, type Climate } from './climate.js'
+export {
+  SPECIES,
+  type Species,
+  type SpeciesMix,
+  type Brush,
+  BRUSHES,
+  HABITS,
+  type Growth as TreeGrowth,
+} from './species.js'
 export type { Foliage, TreesSaid } from './foliage.js'
 export { type Horizon, HORIZONS } from './horizon.js'
 export { GROUND_KINDS, type GroundKind, groundSurfaces } from './kinds.js'

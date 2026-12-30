@@ -6,11 +6,13 @@ import { reach } from '../dice.js'
 import { nearestOn } from '../ground.js'
 import type { Layout } from '../layout.js'
 import type { Box, Grown, Tree } from '../schema.js'
+import { HABITS } from '../species.js'
 import { standAt } from '../stand.js'
 import type { Around } from './around.js'
 
-/** The trunk of a tree, or a whole shrub, in metres at size 1. */
-const TRUNK = 0.45
+/** Radius kept free for a trunk or shrub, in metres. */
+export const trunkOf = ({ size, species }: Tree) =>
+  size * (species ? Math.max(0.45, HABITS[species].trunk * 1.25) : 0.45)
 /** From the plot of a house on, further away it can't be in the way. */
 const NEAR = 3
 /** Metres a side of the squares in which it is noted what is near: whoever looks at a spot looks only there. */
@@ -66,7 +68,7 @@ export class Site {
       const ends = [-1, 1].map((side) => onPlan(box, [side * (box.half[0] + WAIT), 0]))
       this.#lines.push({ line: ends, wide: 2 * box.half[1] })
     }
-    this.#spots = trees.map(({ at, size }) => ({ at, far: TRUNK * size }))
+    this.#spots = trees.map((tree) => ({ at: tree.at, far: trunkOf(tree) }))
     for (const { door, toPlan } of arounds) {
       if (!door) continue
       const { at, out, wide } = door

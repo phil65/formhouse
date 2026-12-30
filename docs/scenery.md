@@ -35,6 +35,7 @@ changes:
 | `style` | `fachwerk`, one that comes along, or a program the host knows by this name: [below](#a-style-as-a-program) | needed |
 | `options` | what the style has to set, by name: [below](#options-of-a-style) | its defaults |
 | `ground.kind`, `.color` | what the place lies on, `beach` or `snow` for instance; its color as `#rrggbb` in the place of the kind's own: [below](#the-ground) | what the style proposes, else `meadow` |
+| `climate` | what grows here and how densely, the trees people plant and the color of the grass. See [Climates](#climates) | the ground decides |
 | `ground.horizon` | `hills`, `mountains` or `mesas` far beyond the edge | nothing |
 | `ground.size`, `.hills` | metres a side, 100 to 400; how far the highest point is above the square, 0 to 30 | 340, 0 |
 | `water` | `sea`, `river` or `lake`, or several with a side or a name, `{ sea: south, river: Mill Brook }`; or `none`: [below](#water) | what the look or the style proposes, else a sea on a `beach` and nothing elsewhere |
@@ -184,6 +185,45 @@ One word makes a beach or a winter of a place: `ground: { kind: beach }`.
 - **For somebody who walks there**: `standAt(grown, [east, north])` is how high one stands at a point of the plan, on the square, on a way or
   on the ground, for every kind of ground and beyond its edge. Houses, their steps and their terraces are not in it. `heightAt` is the bare ground.
 
+## Climates
+
+Add just `climate: mediterranean` to a place for olives, umbrella pines and cypresses. A climate goes with any style or
+ground so that the same village can stand by the sea or up in the mountains. It leaves the streets, houses, water and
+weather alone. Without it the ground keeps its trees. A file can also name a species by itself.
+
+| Climate | Plants | In the wild | By water / on slopes | Square / avenue | In a field |
+| --- | ---: | --- | --- | --- | --- |
+| `temperate` | 145 | oak, maple, birch, cherry, poplar, fern | willow / spruce | oak / maple | cherry |
+| `mediterranean` | 112 | olive, stone-pine, cypress, agave | poplar / stone-pine | stone-pine / cypress | olive |
+| `boreal` | 230 | spruce, birch, larch, juniper | birch / spruce | birch / birch | |
+| `alpine` | 165 | spruce, larch, maple, juniper | maple / larch | larch / spruce | |
+| `tropical` | 260 | palm, bamboo, baobab, fern | bamboo / palm | palm / palm | |
+| `arid` | 46 | saguaro, acacia, baobab, agave | palm / saguaro | acacia / palm | |
+| `steppe` | 86 | acacia, poplar, olive, tussock | willow / acacia | poplar / poplar | |
+
+```yaml
+climate: temperate
+trees: { count: 100, species: { oak: 3, birch: 1 }, square: maple, orchard: cherry, season: spring }
+outside: { avenue: poplar, fields: true }
+```
+
+- `trees.count` includes shrubs, the square and orchards. By default a beach gets 72% of the table's number and a desert 40%.
+  Parks and suburbs can add to it. There may be less room than that. Trees along ways are extra.
+- `trees.species` takes one name or relative weights above 0 and up to 100 each. This mix replaces the preferences for banks
+  and slopes too, supplies the square and leaves out shrubs and rows unless asked for. `square` and `orchard` each take a
+  species or `none`. With at least 16 plants and room in the first field, up to a quarter go into rows five metres apart.
+- `trees.single` is the chance of keeping a spot outside the woods, `trees.shrubs` the share of low plants, both from 0 to 1.
+  `trees.brush` names those plants, one of `fern`, `juniper`, `agave`, `tussock`. Some take shelter by walls facing east,
+  assuming a wind from the west.
+- `trees.season` brings cherry blossom in `spring`, green leaves in `summer` (the default) and gold even on larches in
+  `autumn`. Snow brings winter. The grass on meadow and heath changes color in autumn unless given a color of its own.
+
+Species grow from a few measures such as the height of the first fork, the angle of a limb and the spread of a crown.
+In `buildScenery(grown, lib, { treeFocus: [east, north] })` give the camera's place on the plan. Up to eight trees within
+28 m get more detail, nearest first. This is decided at build time, by default around the square. Use `false` for a distant view.
+With 200 plants in a village of 20 houses (seed 7, 240 m, `outside: none`), the seven climates took 54,056 to 80,716
+triangles in one or two draw calls for the plants, against 159,918 in twelve with `leafy`, before shadows.
+
 ## Trees
 
 ```yaml
@@ -194,7 +234,7 @@ trees: 60 # or with more to say:
 trees: { count: 60, kind: leafy, season: autumn }
 ```
 
-- **`kind`**: `simple` ones are balls and cones, as without the word. `leafy` ones have crowns of leaves: the round trees, the old linden and the firs, along the ways as well. Pines, palms and shrubs stay as they are.
+- **`kind`** selects the old shapes even in a climate, wherever no species is named. `simple` ones are balls and cones. `leafy` ones have crowns of leaves on the round trees, the old linden and the firs, along the ways as well. Pines, palms and shrubs stay as they are.
 - **`season`**: `autumn` makes round trees and the linden yellow, red and brown, whatever their kind; firs stay green. In `snow` it is winter: all trees are the bare and white ones of that ground.
 - No tree moves with either, and each keeps its shape and its color when there are more of them.
 - **In three.js** a crown is some 300 cards that turn to the camera, set up once for all trees of a shape: 6 shapes at most, two draw calls each, some 700 triangles a tree more than a simple one. The leaves and what throws their shadows
@@ -268,7 +308,7 @@ outside: { square: well, stalls: 3, lamps: false, avenue: palm, gardens: wall }
 | `stalls` | market stalls on the square, 0 to 5 | by the seed: up to 2, in a desert 2 or 3 |
 | `lamps` | street lamps around the square and along the ways, as far as there are houses | `true` |
 | `signposts` | one with its name where each way leaves the square | `true` |
-| `avenue` | trees on both sides of the ways: `round`, `fir`, `pine`, `palm`, `bare`, `snowfir`, `none` | along one way, by the seed: palms on a beach and in a desert, bare trees in snow, else round ones |
+| `avenue` | trees on both sides of the ways, a [species](#climates) or `round`, `fir`, `pine`, `palm`, `bare`, `snowfir`, `none` | along one way, by the seed and climate. Without a climate, palms on a beach and in a desert, bare trees in snow, else round ones |
 | `gardens` | what is around the houses: `hedge`, `fence`, `wall`, `mixed` for some of each, `open` for only a path to the door, `none` | `mixed` on a meadow, a wall of dry stone on a heath, a fence on a beach and in snow, `open` in a desert |
 | `fields` | strips in a few colors with hedges between them, beyond the houses | on a meadow |
 | `boats` | rowing boats at jetties, on the beach and at a lake, where there is [water](#water) | `true` |

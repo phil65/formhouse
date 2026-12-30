@@ -3,7 +3,8 @@ import { bounds, pointInPolygon } from '../house/plan.js'
 import type { P2 } from '../house/schema.js'
 import { farFrom, onPlan } from './box.js'
 import { bumps, chance, cm, mm, pick, point, reach, within } from './dice.js'
-import { MOST_TREES } from './foliage.js'
+import { planting, type Climate } from './climate.js'
+import { MOST_TREES, type TreesSaid } from './foliage.js'
 import { nearestOn } from './ground.js'
 import { type GroundKind, KINDS } from './kinds.js'
 import type { Layout } from './layout.js'
@@ -39,21 +40,52 @@ function onCommons({ streets, size, seed, ways }: Layout): P2[] {
  * Spot after spot is tried, always the same ones: where a new house takes a tree away, the others stay and one more
  * comes at the end. There may be fewer than asked for where there is no room. The ground says what they are.
  */
-export function treesOf(layout: Layout, ground: GroundKind, said?: number): Tree[] {
-  if (said === 0) return []
+export function treesOf(layout: Layout, ground: GroundKind, said: TreesSaid, climate?: Climate): Tree[] {
+  if (said.count === 0) return []
   const { seed, size, square, ways, plots, used, water, isPaved, streets } = layout
   // Parks have trees of their own on top of what suits the ground.
   const verge = streets?.frontage === 'garden'
   const groves = verge ? onCommons(layout) : layout.groves
-  const usual = KINDS[ground].trees.count + groves.length
-  const count = said ?? (verge ? Math.min(MOST_TREES, usual + used.length) : usual)
+  const local = planting(climate, ground, said)
   const kinds = KINDS[ground].trees
+  const usual = (local.count ?? kinds.count) + groves.length + (verge ? used.length : 0)
+  const count = said.count ?? (verge || climate ? Math.min(MOST_TREES, usual) : usual)
+  const shrubs = local.shrubs ?? kinds.shrubs
+  const single = local.single ?? kinds.single
+  const byWater = (at: P2) => !!climate && !!water && water.off(at) < 10
+  // A rise of 60 cm in four metres, in the direction of steepest ascent.
+  const steep = ([x, y]: P2) => {
+    const dx = layout.hills([x + 2, y]) - layout.hills([x - 2, y])
+    const dy = layout.hills([x, y + 2]) - layout.hills([x, y - 2])
+    return reach(dx, dy) > 0.6
+  }
   const trees: Tree[] = []
   if (
-    !streets ||
-    (isPaved([2.5, 1.5]) && ways.every(({ line, wide }) => nearestOn(line, [2.5, 1.5]).far > wide / 2 + 1))
-  )
-    trees.push({ at: [2.5, 1.5], kind: kinds.old, size: 1.2, rotation: cm(360 * chance(seed, 'linden')) })
+    local.square !== 'none' &&
+    (!streets ||
+      (isPaved([2.5, 1.5]) && ways.every(({ line, wide }) => nearestOn(line, [2.5, 1.5]).far > wide / 2 + 1)))
+  ) {
+    const species = local.square ?? local.choose(seed, 2.5, 1.5)
+    trees.push({
+      at: [2.5, 1.5],
+      kind: kinds.old,
+      size: 1.2,
+      rotation: cm(360 * chance(seed, 'linden')),
+      ...(species && { species }),
+    })
+  }
+  function plant(at: P2, size: number, rotation: number, shape: Tree['kind'], low = false) {
+    const species = low ? undefined : local.choose(seed, ...at, byWater(at), !!climate && steep(at))
+    const kind = low ? 'shrub' : species ? 'round' : shape
+    trees.push({
+      at,
+      kind,
+      size,
+      rotation,
+      ...(species && { species }),
+      ...(low && local.brush && { brush: local.brush }),
+    })
+  }
   const isFree = (at: P2, room: number) =>
     !streets?.sites?.some((site) => farFrom(site, at) < CLEAR * room) &&
     !(water && water.off(at) < 0) &&
@@ -62,7 +94,7 @@ export function treesOf(layout: Layout, ground: GroundKind, said?: number): Tree
   for (const [i, at] of groves.entries()) {
     const large = within([0.8, 1.2], seed, 'grove', i, 'size')
     if (trees.length < count && isFree(at, large))
-      trees.push({ at, kind: kinds.garden, size: large, rotation: cm(360 * chance(seed, 'grove', i, 'turn')) })
+      plant(at, large, cm(360 * chance(seed, 'grove', i, 'turn')), kinds.garden)
   }
   const thick = bumps(34, seed, 'woods')
   const firs = bumps(60, seed, 'firs')
@@ -85,16 +117,15 @@ export function treesOf(layout: Layout, ground: GroundKind, said?: number): Tree
     }
     if (Math.max(Math.abs(at[0]), Math.abs(at[1])) > size / 2 - 3) continue
     const far = reach(...at)
-    if (!garden && thick(...at) < 0.7 && chance(seed, 'tree', i, 'here') > kinds.single) continue
+    if (!garden && thick(...at) < 0.7 && chance(seed, 'tree', i, 'here') > single && !byWater(at)) continue
     const large = within([0.7, 1.35], seed, 'tree', i, 'size')
-    const isShrub = kinds.shrubs > 0 && chance(seed, 'tree', i, 'shrub') < kinds.shrubs
+    const isShrub = shrubs > 0 && chance(seed, 'tree', i, 'shrub') < shrubs
     const room = isShrub ? large * LOW : large
     if (square.off(at) < 4 || isPaved(at) || ways.some(({ line, wide }) => nearestOn(line, at).far < wide / 2 + 2.2))
       continue
     if (!isFree(at, room)) continue
     const tall = garden ? kinds.garden : far > 60 && firs(...at) > 0.55 ? kinds.far : kinds.wood
-    const kind = isShrub ? 'shrub' : tall
-    trees.push({ at, kind, size: large, rotation: cm(360 * chance(seed, 'tree', i, 'turn')) })
+    plant(at, large, cm(360 * chance(seed, 'tree', i, 'turn')), tall, isShrub)
   }
   return trees
 }

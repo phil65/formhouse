@@ -268,6 +268,7 @@ export function describeScenery({
   next,
   houses,
   trees,
+  climate,
   foliage,
   outside,
 }: Grown): string {
@@ -275,6 +276,7 @@ export function describeScenery({
   const relief = top
     ? `the square is ${top.toFixed(1)} m above the plain`
     : `the highest point is ${Math.max(...ground.heights).toFixed(1)} m above the square`
+  const species = [...new Set(trees.flatMap((tree) => (tree.species ? [tree.species] : [])))]
   const shrubs = trees.filter(({ kind }) => kind === 'shrub').length
   const grows = shrubs ? `${some(trees.length - shrubs, 'tree')}, ${some(shrubs, 'shrub')}` : some(trees.length, 'tree')
   const used = plots.filter(({ id }) => houses.some((house) => house.id === id))
@@ -294,7 +296,10 @@ export function describeScenery({
   const freeIds = city ? blocksOf(city, free) : [atSquare(free), ...ways.map(({ id }) => sidesOf(id, free))]
   return [
     `Style ${style}, seed ${seed}: ${some(houses.length, 'house')}, ${some(ways.length, 'way')} and ${grows} on ${ground.size} x ${ground.size} m; ${relief}.`,
-    `The ground is ${GROUNDS[ground.kind ?? 'meadow'].about}${ground.color ? `, in ${ground.color}` : ''}.${ground.horizon ? ` There are ${ground.horizon} on the horizon.` : ''}${foliage?.season && ground.kind !== 'snow' ? ' It is autumn: the trees with leaves are yellow, red and brown.' : ''}`,
+    `The ground is ${GROUNDS[ground.kind ?? 'meadow'].about}${ground.color ? `, in ${ground.color}` : ''}.${ground.horizon ? ` There are ${ground.horizon} on the horizon.` : ''}${foliage?.season === 'autumn' && ground.kind !== 'snow' ? ' It is autumn: the trees with leaves are yellow, red and brown.' : ''}`,
+    ...(climate ? [`The climate is ${climate}.`] : []),
+    ...(species.length ? [`Trees here include ${species.join(', ')}.`] : []),
+    ...(foliage?.season === 'spring' && ground.kind !== 'snow' ? ['It is spring.'] : []),
     `Points are [east, north] in metres, [0, 0] is the middle of the square. ${laid.sides}`,
     ...(water ? waterIn(water, top) : []),
     ...laid.lines,

@@ -1,13 +1,24 @@
-/** How the trees of a place look: beside how many there are, that is all a file says about them. */
+/** What grows in a place and how it looks. */
+import type { Brush, SpeciesMix, Species } from './species.js'
 import { joined } from '../sandbox/words.js'
 
 export const TREE_KINDS = ['simple', 'leafy'] as const
-export const TREE_SEASONS = ['summer', 'autumn'] as const
+export const TREE_SEASONS = ['spring', 'summer', 'autumn'] as const
 
 /** What a file may say about its trees. */
 export interface TreesSaid {
   /** How many; default what suits the ground. */
   count?: number
+  /** One species, or the relative weights of several. */
+  species?: Species | SpeciesMix
+  /** The tree on the square, and rows in a field. */
+  square?: Species | 'none'
+  orchard?: Species | 'none'
+  /** Share of low shrubs. */
+  shrubs?: number
+  brush?: Brush
+  /** Chance of keeping a spot outside the woods. */
+  single?: number
   /** `simple`: balls and cones, the default. `leafy`: crowns of leaves, for those with leaves and the firs. */
   kind?: (typeof TREE_KINDS)[number]
   /** Default summer. On a ground of snow it is winter. */
@@ -16,7 +27,7 @@ export interface TreesSaid {
 /** What of that is about their look; only what isn't usual. */
 export interface Foliage {
   kind?: 'leafy'
-  season?: 'autumn'
+  season?: 'spring' | 'autumn'
 }
 
 export const MOST_TREES = 400
@@ -37,6 +48,6 @@ export const treesOfFile = (said: number | TreesSaid = {}): TreesSaid =>
   typeof said === 'number' ? { count: said } : said
 
 export function foliageOf({ kind, season }: TreesSaid): Foliage | undefined {
-  if (kind !== 'leafy' && season !== 'autumn') return undefined
-  return { ...(kind === 'leafy' && { kind }), ...(season === 'autumn' && { season }) }
+  if (kind !== 'leafy' && (!season || season === 'summer')) return undefined
+  return { ...(kind === 'leafy' && { kind }), ...(season && season !== 'summer' && { season }) }
 }

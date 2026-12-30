@@ -3,10 +3,11 @@ import type { P2 } from '../../house/schema.js'
 import { farFrom } from '../box.js'
 import { angleOf, chance, cm, facing, mm, pick, point, reach, within } from '../dice.js'
 import type { GroundKind } from '../kinds.js'
+import { HABITS, isSpecies } from '../species.js'
 import type { Tree, Way } from '../schema.js'
 import { along, lengthOf, lengthsOf, metresAt } from '../ways.js'
 import { signpost, squareLamp, wayLamp } from './ids.js'
-import type { Site } from './site.js'
+import { type Site, trunkOf } from './site.js'
 import type { Decided } from './words.js'
 
 /** Something that is to stand there: which piece, and what that is asked for. */
@@ -198,9 +199,15 @@ export function* lamps(site: Site): Generator<Wanted> {
 }
 
 /** Trees of one kind on both sides of some ways, in pairs, where neither houses nor other trees are near. */
-export function avenueOf(site: Site, { avenue, isAsked }: Decided): Tree[] {
+export function avenueOf(site: Site, { avenue, isAsked }: Decided, local = false): Tree[] {
   const { seed, ways, plots, lined } = site.layout
   if (avenue === 'none') return []
+  // Palm already names a simple tree in older files.
+  const shape: Pick<Tree, 'kind' | 'species'> = isSpecies(avenue)
+    ? avenue === 'palm' && !local
+      ? { kind: 'palm' }
+      : { kind: 'round', species: avenue }
+    : { kind: avenue }
   const chosen = isAsked ? ways : ways.filter(({ id }) => lined.includes(id))
   const found: Tree[] = []
   for (const way of chosen) {
@@ -211,19 +218,20 @@ export function avenueOf(site: Site, { avenue, isAsked }: Decided): Tree[] {
       const metres = begin + 10 + i * TREES
       if (metres > end || !along(way.line, metres)) break
       for (const side of [1, -1]) {
-        const spot = beside(way, metres, side, way.wide / 2 + (high ? 0.92 : 0.55))
+        const size = within(high ? [1.12, 1.38] : [0.82, 1], seed, 'avenue', way.id, i, side)
+        const trunk = shape.species ? HABITS[shape.species].trunk * size * 1.25 : 0
+        const spot = beside(way, metres, side, way.wide / 2 + Math.max(high ? 0.92 : 0.55, trunk + 0.25))
         if (!spot) continue
         const { at } = spot
         if (high && site.isPaved(at)) continue
-        const size = within(high ? [1.12, 1.38] : [0.82, 1], seed, 'avenue', way.id, i, side)
         const isFree =
-          site.isFree(at, high ? 0.48 : 0.3, 2) &&
+          site.isFree(at, Math.max(high ? 0.48 : 0.3, trunk), 2) &&
           plots.every((plot) => farFrom(plot, at) > 0) &&
           [...site.trees, ...found].every((tree) => reach(tree.at[0] - at[0], tree.at[1] - at[1]) > 3)
         if (isFree)
           found.push({
             at,
-            kind: avenue,
+            ...shape,
             size,
             rotation: cm(360 * chance(seed, 'avenue', way.id, i, side, 'turn')),
             way: way.id,
@@ -231,6 +239,6 @@ export function avenueOf(site: Site, { avenue, isAsked }: Decided): Tree[] {
       }
     }
   }
-  for (const { at, size } of found) site.take(at, 0.45 * size)
+  for (const tree of found) site.take(tree.at, trunkOf(tree))
   return found
 }

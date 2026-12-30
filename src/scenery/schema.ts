@@ -3,6 +3,8 @@
  * degrees as in a house: x = east, y = north; a paved square lies around [0, 0], the ways lead out from it.
  */
 import type { Changes, House, Look, P2, Part, Rect, Surface } from '../house/schema.js'
+import type { Climate } from './climate.js'
+import type { Brush, Species } from './species.js'
 import type { Foliage, TreesSaid } from './foliage.js'
 import type { Horizon } from './horizon.js'
 import type { GroundKind } from './kinds.js'
@@ -20,6 +22,8 @@ export interface Scenery {
   style: string
   /** What the style has to set, by name; only what is to differ from its defaults. */
   options?: Record<string, number | string | boolean>
+  /** Local planting and the tint of grass. */
+  climate?: Climate
   ground?: {
     /** What the place lies on; default what the style proposes, else a meadow. */
     kind?: GroundKind
@@ -282,7 +286,12 @@ export interface Tree {
   at: P2
   /** The linden is the old one on the square, where the ground has one. */
   kind: 'linden' | 'round' | 'fir' | 'pine' | 'palm' | 'bare' | 'snowfir' | 'shrub'
-  /** 1 is some 6 m high, of a shrub 1 m. */
+  /** When present, this grows in place of the plain shape in kind. */
+  species?: Species
+  brush?: Brush
+  /** For rows planted in a field. */
+  field?: string
+  /** 1 is the natural size of the species, otherwise some 6 m high, of a shrub 1 m. */
   size: number
   rotation: number
   /** The way it stands along, with others of its kind. */
@@ -354,6 +363,7 @@ export interface Grown {
   /** The plot that gets the next house: the first one after the last house that isn't to stay empty. */
   next?: string
   houses: GrownHouse[]
+  climate?: Climate
   trees: Tree[]
   /** How they look, where that isn't simple and in summer. */
   foliage?: Foliage

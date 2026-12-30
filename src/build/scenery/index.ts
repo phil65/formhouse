@@ -12,7 +12,7 @@ import { type Meadow, meadowSteps } from './meadow.js'
 import { bytesOf, joined, meshesIn, type Placed, type Thing, thingOf } from './merge.js'
 import { gardensAndFields, thingsOf } from './outside.js'
 import { shellSteps, wholeSteps } from './shell.js'
-import { buildTrees, lindensOf } from './trees.js'
+import { treeSteps, lindensOf } from './trees.js'
 import { housesOf } from './winter.js'
 
 export interface SceneryBuildOptions {
@@ -22,6 +22,8 @@ export interface SceneryBuildOptions {
    * outside such as `rowboat-1`: so a boat can ride the waves.
    */
   apart?: readonly string[]
+  /** Grow the nearest eight trees within 28 metres of [east, north] in detail. Default the square, false for none. */
+  treeFocus?: readonly [number, number] | false
 }
 
 export interface BuiltScenery {
@@ -135,7 +137,13 @@ function* scenerySteps(
   const lawn = yield* meadowSteps(grown, lib, ground[0]!, meadow)
   const group = new THREE.Group()
   group.name = 'scenery'
-  group.add(...ground.map(copyOf), ...lawn, ...houses, ...buildTrees(grown, lib), ...apart.values())
+  group.add(
+    ...ground.map(copyOf),
+    ...lawn,
+    ...houses,
+    ...(yield* treeSteps(grown, lib, options.treeFocus)),
+    ...apart.values(),
+  )
   const meshes = meshesIn(group)
   return {
     group,

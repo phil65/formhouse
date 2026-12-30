@@ -46,8 +46,8 @@ const COMPARED = 10
 
 /** What the format is meant to have one day: who has read of it hears that it isn't a typing error. */
 const LATER: Record<string, string> = {
-  season: 'winter is ground: { kind: snow }, and else a place has its summer day',
-  time: 'a place always has its summer day so far; time and season are up to who shows it',
+  season: 'write trees: { season: autumn } or for winter ground: { kind: snow }',
+  time: 'time of day is up to who shows it',
 }
 
 /** What has another name. */

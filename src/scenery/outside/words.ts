@@ -1,11 +1,12 @@
 /** What a scenery says about all that stands around its houses, and what suits each ground where it says nothing. */
 import { boolean, integer, isRecord, test, type Test } from '../../house/shapes.js'
 import { got, joined } from '../../sandbox/words.js'
+import { SPECIES } from '../species.js'
 import { pick } from '../dice.js'
 import type { GroundKind } from '../kinds.js'
 
 export const MIDDLES = ['fountain', 'well', 'none'] as const
-export const AVENUES = ['round', 'fir', 'pine', 'palm', 'bare', 'snowfir', 'none'] as const
+export const AVENUES = ['round', 'fir', 'pine', 'bare', 'snowfir', 'none', ...SPECIES] as const
 export const GARDENS = ['mixed', 'hedge', 'fence', 'wall', 'open', 'none'] as const
 
 /** All of them, as they are decided for a place. */

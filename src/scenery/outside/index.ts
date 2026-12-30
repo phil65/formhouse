@@ -6,6 +6,8 @@ import type { FindProp } from '../../house/props.js'
 import { joined } from '../../sandbox/words.js'
 import type { Turns } from '../../steps.js'
 import { farFrom } from '../box.js'
+import { planting } from '../climate.js'
+import { treesOfFile } from '../foliage.js'
 import { lastOf, toldOf } from '../districts.js'
 import { nearestOn } from '../ground.js'
 import { isTint } from '../kinds.js'
@@ -17,6 +19,7 @@ import { gardensOf } from './gardens.js'
 import { approaches, onGreens } from './greens.js'
 import { isThingId } from './ids.js'
 import { fieldsOf } from './land.js'
+import { plantedRows, shelter } from './plant.js'
 import { parksOf } from './parks.js'
 import { type PieceWork, withShapes } from './pieces.js'
 import { Site } from './site.js'
@@ -39,7 +42,10 @@ export async function withOutside(
   const plots = new Map(layout.plots.map((plot) => [plot.id, plot]))
   const kind = grown.ground.kind ?? 'meadow'
   const { values } = rolled(overlaid(work.looks), String(layout.seed))
-  const words = wordsOf(layout.seed, kind, scenery.outside, values, proposed, layout.usual)
+  const said = treesOfFile(scenery.trees)
+  const local = planting(scenery.climate, kind, said)
+  const usual = { ...layout.usual, ...(local.avenue && { avenue: local.avenue }) }
+  const words = wordsOf(layout.seed, kind, scenery.outside, values, proposed, usual)
   const arounds = grown.houses.map((house) => aroundOf(house, plots.get(house.id)!))
   await turns.next()
   if (layout.streets?.frontage === 'garden') grown = { ...grown, fronts: approaches(layout, grown.houses, arounds) }
@@ -78,7 +84,7 @@ export async function withOutside(
   if (words.lamps) wanted.push(...lamps(site))
   await turns.next()
   wanted.push(...trafficLights(site, words), ...onPavements(site, words))
-  const avenue = avenueOf(site, words)
+  const avenue = avenueOf(site, words, !!local.avenue || !!said.species)
   await turns.next()
   const parked = [...parkedCars(site, words)]
   wanted.push(...cars(site, { ...words, cars: words.cars - parked.length }, gardens), ...parked)
@@ -104,7 +110,10 @@ export async function withOutside(
     [...wanted, ...fields].map(({ id }) => id!),
     work,
   )
-  const trees = [...grown.trees.filter((tree) => !isInWay(tree, outside)), ...avenue]
+  const trees = grown.trees.filter((tree) => !isInWay(tree, outside))
+  if (local.orchard && local.orchard !== 'none') plantedRows(site, trees, outside, local.orchard)
+  if (local.brush) shelter(site, trees, outside)
+  trees.push(...avenue)
   // Nobody walks on a jetty that isn't there.
   const water = grown.water && {
     ...grown.water,

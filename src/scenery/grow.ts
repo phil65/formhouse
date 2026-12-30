@@ -173,6 +173,7 @@ function* grownFrom(
   const bare: Grown = {
     seed,
     style: scenery.style,
+    ...(scenery.climate && { climate: scenery.climate }),
     ground: { ...land, ...ground },
     ...(water && { water }),
     square: paving,
@@ -191,7 +192,7 @@ function* grownFrom(
   }
   yield
   const edge = outskirtsOf(layout, bare, scenery.city?.outskirts)
-  if (!edge) return { ...bare, trees: treesOf(layout, land.kind, said.count) }
+  if (!edge) return { ...bare, trees: treesOf(layout, land.kind, said, scenery.climate) }
   const { outskirts, raised, groves, isTaken } = edge
   const isPaved = (p: P2) => layout.isPaved(p) || isTaken(p)
   // Once more on hills: also for the houses beyond the last ways.
@@ -200,7 +201,7 @@ function* grownFrom(
     ...bare,
     ground: { ...land, ...raise },
     city: { ...city!, outskirts },
-    trees: treesOf({ ...layout, isPaved, groves: [...layout.groves, ...groves] }, land.kind, said.count),
+    trees: treesOf({ ...layout, isPaved, groves: [...layout.groves, ...groves] }, land.kind, said, scenery.climate),
   }
 }
 

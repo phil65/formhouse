@@ -49,7 +49,7 @@ describe('the trees of a place', () => {
     expect(messages({ count: 900, kind: 'oak', season: 'fall' })).toEqual([
       'trees: count must be a whole number from 0 to 400, got 900',
       'trees: kind must be "simple" or "leafy", got "oak"',
-      'trees: season must be "summer" or "autumn", got "fall"',
+      'trees: season must be "spring", "summer" or "autumn", got "fall"',
     ])
     expect(messages(900)).toEqual(['trees must be a whole number from 0 to 400, got 900'])
     expect(messages('many')[0]).toContain('{ count: 60, kind: leafy }')

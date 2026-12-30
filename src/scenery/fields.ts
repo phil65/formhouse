@@ -4,6 +4,8 @@ import { integer, isRecord, type JsonSchema, number, test, type Test } from '../
 import { MOST_OPTIONS } from '../sandbox/options.js'
 import { joined } from '../sandbox/words.js'
 import { AVENUES, STREETS } from './city/names.js'
+import { CLIMATES } from './climate.js'
+import { SPECIES, BRUSHES, isSpecies } from './species.js'
 import { OF_MANY } from './districts.js'
 import { MOST_HOUSES, USUAL, type Wishes } from './schema.js'
 import { MOST_TREES, TREE_KINDS, TREE_SEASONS, treeKindFault, treesFault, treeSeasonFault } from './foliage.js'
@@ -112,12 +114,55 @@ export const GROUND: Shape = {
   },
   needed: [],
 }
+const namedTree = [...SPECIES, 'none']
+const planted = test({ type: 'string', enum: namedTree }, (v) =>
+  namedTree.includes(v as string) ? undefined : joined(namedTree),
+)
+const mix = test(
+  {
+    anyOf: [
+      { type: 'string', enum: [...SPECIES] },
+      {
+        type: 'object',
+        minProperties: 1,
+        propertyNames: { enum: [...SPECIES] },
+        additionalProperties: { type: 'number', exclusiveMinimum: 0, maximum: 100 },
+      },
+    ],
+  },
+  (v) => {
+    if (isSpecies(v)) return undefined
+    if (
+      isRecord(v) &&
+      Object.keys(v).length &&
+      Object.entries(v).every(
+        ([name, weight]) => isSpecies(name) && typeof weight === 'number' && weight > 0 && weight <= 100,
+      )
+    )
+      return undefined
+    return `one of ${joined(SPECIES)}, or weights above 0 up to 100 such as { oak: 3, birch: 1 }`
+  },
+)
 export const TREES: Shape = {
   fields: {
     count: { must: integer(0, MOST_TREES), text: 'How many trees and shrubs; left out, as many as suit the ground.' },
+    species: {
+      must: mix,
+      text: 'One species or relative weights, for example { oak: 3, birch: 1 }. Replaces the wild mix.',
+    },
+    square: { must: planted, text: 'The tree on the square, or none.' },
+    orchard: { must: planted, text: 'Rows of this species in a field, or none.' },
+    shrubs: { must: number(0, 1, ''), text: 'Share of low shrubs among the wild trees.' },
+    brush: {
+      must: test({ type: 'string', enum: [...BRUSHES] }, (v) =>
+        BRUSHES.some((name) => name === v) ? undefined : joined(BRUSHES),
+      ),
+      text: 'What the shrubs are.',
+    },
+    single: { must: number(0, 1, ''), text: 'Chance of keeping a spot outside a wood.' },
     kind: {
       must: test({ type: 'string', enum: [...TREE_KINDS] }, treeKindFault),
-      text: 'simple: balls and cones, also when it is left out; leafy: crowns of leaves for round trees, the old linden and firs.',
+      text: 'Use the old shapes where no species is named. Simple trees are balls and cones. Leafy trees have crowns of leaves.',
     },
     season: {
       must: test({ type: 'string', enum: [...TREE_SEASONS] }, treeSeasonFault),
@@ -282,6 +327,12 @@ export const SCENERY: Shape = {
     options: {
       must: record(settings),
       text: 'What the style has to set, by name; only what is to differ from its defaults.',
+    },
+    climate: {
+      must: test({ type: 'string', enum: [...CLIMATES] }, (v) =>
+        CLIMATES.some((name) => name === v) ? undefined : joined(CLIMATES),
+      ),
+      text: 'What grows here, on the square and along the streets, and the colors of the grass. Without it the ground decides.',
     },
     ground: { must: record(schemaOf(GROUND)), text: 'The land the place lies on.' },
     water: {
