@@ -6,7 +6,7 @@ import { type Box, CATALOG, extentOfParts, objectSize, restHeight } from './cata
 import { freeWithin, isCurved } from './doors.js'
 import type { Column } from './filled.js'
 import { takesRoom } from './meant.js'
-import { restsOn } from './place.js'
+import { isUnder } from './place.js'
 import {
   floorElevation,
   hasFloorAbove,
@@ -511,9 +511,9 @@ export interface Between {
 
 export type Hit = Pick<Finding, 'kind' | 'id' | 'amount' | 'tight' | 'fit'>
 
-/** Things on the one that is moved: they are taken off first. */
+/** Things on the one that is moved, and on those: they are taken off first. */
 export const loadOf = (house: House, id: string): string[] =>
-  house.objects.filter((o) => o.id !== id && restsOn(house, o)?.id === id).map((o) => o.id)
+  house.objects.filter((o) => o.id !== id && isUnder(house, { id }, o)).map((o) => o.id)
 
 /** What is put aside for the things of a motion. */
 export const asideIn = ({ tracks }: Motion): string[] => [...new Set(tracks.flatMap((track) => track.aside ?? []))]

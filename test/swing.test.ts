@@ -387,6 +387,7 @@ describe('doors of furniture', () => {
       const isFine = leavesFurniture(house, house.objects.slice(0, 2))
       expect(isFine(house.objects[2]!)).toBe(true)
       expect(isFine({ ...house.objects[2]!, stands: undefined, lift: 0.7 })).toBe(false)
+      expect(opensTo(house, 'chest')).toEqual({ share: 1 })
     })
 
     test('before the door of a room', () => {
