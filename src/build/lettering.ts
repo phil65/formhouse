@@ -17,7 +17,8 @@ export function lettering(text: string, color: string, font: NonNullable<Part['f
   const known = made.get(key)
   if (known) return known
   const canvas = document.createElement('canvas')
-  const context = canvas.getContext('2d')!
+  const context = canvas.getContext('2d')
+  if (!context) return undefined
   context.font = FONTS[font]
   const { width } = context.measureText(text)
   canvas.width = Math.min(2048, Math.ceil(width) + 24)
@@ -44,13 +45,12 @@ export function lettering(text: string, color: string, font: NonNullable<Part['f
     }),
   )
   const result = { material, ratio: canvas.width / canvas.height }
-  // Someone who tries many texts shouldn't fill the graphics card.
+  // Someone who tries many texts shouldn't fill the graphics card. In a town with many signs the oldest may still hang: it is only
+  // forgotten here, and once nothing shows it its picture goes with the next garbage collection.
   if (made.size > 60) {
     const [oldest, { material: old }] = made.entries().next().value!
-    for (const one of [old, (old as THREE.MeshStandardMaterial).map!]) {
-      one.dispose()
-      shared.delete(one)
-    }
+    shared.delete(old)
+    shared.delete((old as THREE.MeshStandardMaterial).map!)
     made.delete(oldest)
   }
   made.set(key, result)

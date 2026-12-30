@@ -53,7 +53,8 @@ export function readFit({ picture, points, onto, metres }: Record<string, unknow
   }
   if (!isPair(points)) throw new Error('points must be two different points of the picture, [[x, y], [x, y]] in pixels')
   if (isPair(onto)) return { picture, points, onto }
-  if (onto === undefined && typeof metres === 'number' && metres > 0) return { picture, points, metres }
+  if (onto === undefined && typeof metres === 'number' && metres > 0 && Number.isFinite(metres))
+    return { picture, points, metres }
   throw new Error(
     'onto must be where the two points are on the plan, [[x, y], [x, y]] in metres; or metres, how far apart',
   )

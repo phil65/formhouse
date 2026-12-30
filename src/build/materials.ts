@@ -221,7 +221,8 @@ export class MaterialLibrary implements Materials {
   constructor(house?: House, files?: Files, { reflections = true, modelDecoders }: MaterialOptions = {}) {
     this.#reflections = reflections
     this.#modelDecoders = modelDecoders
-    this.#files = files ?? {}
+    // The host's own may change before it says so.
+    this.#files = { ...files }
     this.#isAll = files !== undefined
     onPainted.add(this.#painted)
     if (house) this.setHouse(house)
@@ -275,6 +276,10 @@ export class MaterialLibrary implements Materials {
     this.#files = { ...before, ...files }
     // What shows one asks for it anew.
     if (Object.keys(files).some((name) => isModel(name) && files[name] !== before[name])) this.revision++
+    // Nothing may ask for one any more. What was out of date before is on no view now; what is only since now may be, until a host
+    // has built it anew.
+    for (const [name, { content, group }] of this.#models)
+      if (content !== this.#files[name] && (!group || content !== before[name])) this.#dropModel(name)
     for (const [name, photo] of this.#photos) {
       const image = this.#imageOf(photo.source.image)
       if (image === photo.image) continue
@@ -300,9 +305,7 @@ export class MaterialLibrary implements Materials {
     const content = this.#files[name]
     const known = this.#models.get(name)
     if (known && known.content === content) return known.group
-    if (known?.group) disposeModel(known.group)
-    this.#models.delete(name)
-    this.modelProblems.delete(name)
+    this.#dropModel(name)
     if (!(content instanceof Uint8Array)) return undefined
     const one: { content: Uint8Array; group?: THREE.Group } = { content }
     this.#models.set(name, one)
@@ -331,6 +334,13 @@ export class MaterialLibrary implements Materials {
         this.#arrived()
       })
     return undefined
+  }
+
+  #dropModel(name: string): void {
+    const { group } = this.#models.get(name) ?? {}
+    if (group) disposeModel(group)
+    this.#models.delete(name)
+    this.modelProblems.delete(name)
   }
 
   /** The address of a picture; undefined when its file has none. */
@@ -366,6 +376,8 @@ export class MaterialLibrary implements Materials {
   #hang(name: string, photo: Photo): void {
     const { texture, before } = photo
     for (const [surface, material] of this.#showing(name)) {
+      // On the horizon there is only its color.
+      if (surface.endsWith(':@far')) continue
       material.map = texture ?? null
       material.color.copy(photoColor(surface.replace(/:@.*$/, ''), texture))
       if (material instanceof PictureMaterial) material.cut = hasHoles(texture)

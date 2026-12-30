@@ -163,7 +163,7 @@ describe('the grass of a place', () => {
     }
   })
 
-  test('leaves nothing behind when somebody stops the work', async () => {
+  test.each(['alone', 'among trees'])('leaves nothing behind when somebody stops the work: %s', async (where) => {
     const stop = new AbortController()
     const made: string[] = []
     class Watched extends MaterialLibrary {
@@ -174,7 +174,9 @@ describe('the grass of a place', () => {
         return { ...one, dispose: () => (made.push('gone'), one.dispose()) }
       }
     }
-    await expect(new SceneryBuilder(new Watched()).build(village, { signal: stop.signal })).rejects.toThrow()
+    const place = where === 'alone' ? village : await grow({ climate: 'temperate', village: { houses: 3 }, trees: 20 })
+    const building = new SceneryBuilder(new Watched()).build(place, { signal: stop.signal })
+    await expect(building).rejects.toThrow()
     expect(made).toEqual(['made', 'gone'])
   })
 

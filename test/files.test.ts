@@ -333,6 +333,9 @@ test('a house that is not whole is refused with the field that is missing, befor
     [{ ...whole, floors: [{ ...whole.floors[0], rooms: undefined }] }, 'rooms must be an array, got nothing'],
     [{ ...whole, objects: [null] }, 'object 1: must be an object, got null'],
     [{ ...whole, materials: { logo: null } }, 'material "logo": must be an object, got null'],
+    [{ ...whole, lines: 'none' }, 'house: lines must be an array, got "none"'],
+    [{ ...whole, circuits: [null] }, 'circuit 1: must be an object, got null'],
+    [{ ...whole, underlays: {} }, 'house: underlays must be an array, got {}'],
     [undefined, 'house: must be an object, got nothing'],
     [{ from: 'fachwerk' }, 'this house names a style in "from"'],
   ]
@@ -345,5 +348,6 @@ test('a house that is not whole is refused with the field that is missing, befor
     if (house) await expect(checkRoom('', { house: given })).rejects.toThrow(message)
   }
   // What is wrong in it otherwise is for the check to say.
-  expect(filesOf({ ...whole, name: 3 } as unknown as House)).toEqual(filesOf(whole))
+  for (const wrong of [{ name: 3 }, { lines: null }])
+    expect(filesOf({ ...whole, ...wrong } as unknown as House)).toEqual(filesOf(whole))
 })

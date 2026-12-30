@@ -178,7 +178,7 @@ const file = test({}, (v) =>
   v === undefined ||
   (isRecord(v) &&
     !seed(v.seed) &&
-    typeof v.high === 'number' &&
+    Number.isFinite(v.high) &&
     (v.look === undefined || !lookFault(v.look, MOST_LAID)) &&
     (v.changes === undefined || !changesFault(v.changes)) &&
     (v.files === undefined || (isRecord(v.files) && Object.values(v.files).every((one) => typeof one === 'string'))))
@@ -186,10 +186,12 @@ const file = test({}, (v) =>
     : 'wrong',
 )
 const SETTINGS = ['number', 'string', 'boolean']
+/** No file can hold a number that isn't finite: it would be null in it, and the house couldn't be read. */
+export const isSetting = (v: unknown): boolean => SETTINGS.includes(typeof v) && (typeof v !== 'number' || isFinite(v))
 const options = test(
   { type: 'object', additionalProperties: { anyOf: SETTINGS.map((one) => ({ type: one })) } },
   (v) =>
-    isRecord(v) && Object.values(v).every((one) => SETTINGS.includes(typeof one))
+    isRecord(v) && Object.values(v).every(isSetting)
       ? undefined
       : 'numbers, texts, true or false by the names of its options, such as {"width": 0.9}',
 )

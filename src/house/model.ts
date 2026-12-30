@@ -1,5 +1,6 @@
 /** Finished 3D models that a house names (`from: "sofa.glb"`): what their files say, and which of them are taken. */
 import {
+  bytesIn,
   colorOf,
   cornersOf,
   type Glb,
@@ -27,6 +28,8 @@ export const LARGEST_TEXTURE = 8192
 const MOST_PIXELS = 200_000_000
 /** Bytes of its shapes once they are unpacked: a small file can hold gigabytes. */
 const LARGEST_UNPACKED = 200_000_000
+/** Of all its shapes, each counted wherever it is in the model: as many have to be looked at to know its size. */
+const MOST_POINTS = 10_000_000
 const OPTIMIZE = '"gltf-transform optimize in.glb out.glb --compress meshopt"'
 const SMALLER = `${OPTIMIZE} makes it smaller`
 const ANEW = `${OPTIMIZE} writes it anew`
@@ -129,6 +132,12 @@ function factsOf(bytes: Uint8Array): ModelFacts {
   if (!triangles) throw new ModelError('broken', 'has no triangles: there is nothing to see in it')
   if (triangles > MOST_TRIANGLES)
     throw new ModelError('large', `has ${triangles} triangles, at most ${MOST_TRIANGLES}; ${SMALLER}`)
+  const points = shapes.reduce((sum, { primitive }) => sum + accessors[primitive.attributes.POSITION!]!.count, 0)
+  if (points > MOST_POINTS)
+    throw new ModelError(
+      'large',
+      `has ${Math.round(points / 1e6)} million points to look at, at most ${MOST_POINTS / 1e6}; ${SMALLER}`,
+    )
   const { low, high, exact } = boundsOf(glb, shapes)
   const [x, y, z] = high.map((most, i) => most - low[i]!) as P3
   if (![x, y, z].every(Number.isFinite) || !Math.max(x, y, z))
@@ -143,9 +152,11 @@ function boundsOf(glb: Glb, shapes: Placed[]): { low: P3; high: P3; exact: boole
   const low: P3 = [Infinity, Infinity, Infinity]
   const high: P3 = [-Infinity, -Infinity, -Infinity]
   let exact = true
+  const read = new Map<number, ReturnType<typeof numbersIn>>()
   for (const { primitive, matrix } of shapes) {
     const index = primitive.attributes.POSITION!
-    const known = numbersIn(glb, index)
+    if (!read.has(index)) read.set(index, numbersIn(glb, index))
+    const known = read.get(index)
     // Of one that is packed the corners of its box are all there is.
     if (!known && !isLevel(matrix)) exact = false
     const [min, max] = cornersOf(glb, index)
@@ -176,10 +187,10 @@ export function sizeFault({ size, exact }: ModelFacts, drawn: P3): string | unde
 }
 
 /** Width and height of a picture in pixels, by its first bytes; nothing where they don't say it. */
-function pictureSize({ json, bin }: Glb, { bufferView }: GlbImage): [number, number] | undefined {
-  const view = bufferView === undefined ? undefined : json.bufferViews?.[bufferView]
+function pictureSize(glb: Glb, { bufferView }: GlbImage): [number, number] | undefined {
+  const view = bufferView === undefined ? undefined : glb.json.bufferViews?.[bufferView]
   if (!view || view.extensions || view.buffer) return undefined
-  const at = new DataView(bin.buffer, bin.byteOffset + (view.byteOffset ?? 0), view.byteLength)
+  const at = bytesIn(glb, view)
   if (at.byteLength < 30) return undefined
   const start = at.getUint32(0)
   if (start === 0x89504e47) return [at.getUint32(16), at.getUint32(20)]
