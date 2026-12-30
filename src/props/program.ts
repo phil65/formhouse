@@ -144,7 +144,7 @@ interface MadeEntry {
   helper: 'part' | 'put'
   line: number | undefined
   /** Consumed by `group(…)`: its name may be used again, and `lost()` won't warn on it. */
-  grouped?: boolean
+  grouped: boolean
 }
 
 const isSpot = (v: unknown): v is P3 =>
@@ -168,10 +168,12 @@ async function runOnce(
 ): Promise<Made> {
   /** What the helpers made, by name, with the line of the call. */
   const made = new Map<string, MadeEntry>()
+  const refuseTwice = (name: string) => {
+    if (made.get(name)?.grouped === false) throw fail(`there is a "${name}" already: each has a name of its own`)
+  }
   const reserve = (name: string, helper: 'part' | 'put', line: number | undefined) => {
-    const existing = made.get(name)
-    if (existing && !existing.grouped) throw fail(`there is a "${name}" already: each has a name of its own`)
-    made.set(name, { helper, line })
+    refuseTwice(name)
+    made.set(name, { helper, line, grouped: false })
   }
   const measure = (given: unknown): BoxBounds => {
     const list = (Array.isArray(given) ? given.flat(Infinity) : [given]).filter(Boolean)
@@ -305,6 +307,7 @@ async function runOnce(
     if (helper === 'group') return groupOf(name, fields, line)
     if (typeof name !== 'string' || !name.trim()) throw fail(`${helper}(name, { … }): the name is missing`)
     if (!isRecord(fields)) throw fail(`${helper}("${name}", { … }): the fields are missing`)
+    refuseTwice(name)
     const plain = Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined))
     const own = helper === 'part' ? { ...plain, name } : { ...plain, id: name }
     const wrong = helper === 'part' ? wrongPiece({ parts: [own as unknown as Part] }) : wrongPut(own)
