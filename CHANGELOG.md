@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-12-30
+
 - **Breaking:** `Stage.onDiscard` is a method: `const stop = stage.onDiscard(listener)`. Several can listen, and a `Projector` stops listening when it is disposed of; before, it took the place of the host's own callback.
 - **Breaking:** whoever takes down what `buildHouse`, `buildStructure` or `buildObject` made calls the new `disposeBuilt(group)` of `formhouse/three`. Freeing only the shapes leaves the pictures of the lawn on the graphics card: these no longer go with the shape by themselves.
 - The writing on signs belongs to the `MaterialLibrary` and goes with it. Own `Materials` need `lettering()` for it; without that a sign stays blank.
@@ -12,7 +14,7 @@ All notable changes to **formhouse** are documented in this file.
 - `findWay`, `shutRooms`, and room walkability checks (`Ways`) are quicker; the ways found are the same, point for point.
 - Faster floor-plan checks (`growPlan`) and outside placement (`Site`, gardens and river crossing checks). Signposts in a place now share the place seed instead of rolling one per street, so their arm lean matches across streets of the same place.
 - Films prepare the sky's light once instead of at every step and skip unchanged pieces and non-lamp pieces each frame; interior `shoot({ at })` keeps the fixed light count of `Stage`, high-DPI `shoot` and `sheet` no longer allocate an oversized buffer on restore, and `RoomNames` and `HouseView` reuse cached room anchors and container size instead of recomputing them each frame.
-- For hosts that draw a film themselves (`formhouse/view`): `stillsOf(rehearsal)`, `DARK` and `isDark(pixels)` are exported, and `Sheet.dark` now holds `Still` objects (`name`, `shot`, `time`) instead of a list of names.
+- **Breaking**, for hosts that draw a film themselves (`formhouse/view`): `stillsOf(rehearsal)`, `DARK` and `isDark(pixels)` are exported, and `Sheet.dark` now holds `Still` objects (`name`, `shot`, `time`) instead of a list of names.
 - `readFilm` reports every broken shot and `things` entry at once, one line each by its real number, instead of stopping at the first one.
 - Places take fewer draw calls and build faster: flat and raised ways merge by material instead of emitting one to three meshes per way, instanced bulbs and baubles combine across houses by shape and material, and ground patch cover prunes distant terraces instead of testing every paved box at every vertex.
 - For an agent: [`tryPlan(wishes)`](docs/house.md#a-floor-plan-from-wishes) in a program looks at a floor plan and leaves the house as it is: the size of each room, the sides its windows look to, and the rooms one has to walk through to get there. So a program tries seeds and keeps the plan it wants. In a `*.house.ts`, too.
