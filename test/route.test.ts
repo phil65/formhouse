@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import { blankFlat } from '../src/house/blank'
+import { Grid } from '../src/house/grid'
 import { bounds, pointInPolygon } from '../src/house/plan'
 import { frontDoor } from '../src/house/names'
 import { shutRooms } from '../src/house/route'
@@ -297,4 +298,90 @@ export default () => (${JSON.stringify({ ...twoRooms([]), roofs: [], objects: [{
   expect(problems.map(({ message }) => message)).toContainEqual(
     expect.stringMatching(/nobody gets into "right": no door/),
   )
+})
+
+test('Grid.near filters by predicate and skips checks on farther cells', () => {
+  const grid = new Grid([0, 0, 10, 10])
+  const cells = new Uint8Array(grid.count).fill(1)
+  const hit = grid.near(cells, [5, 5], 10)
+  let calls = 0
+  const next = grid.near(cells, [5, 5], 10, (i) => {
+    calls++
+    return i !== hit
+  })
+  expect(next).not.toBe(hit)
+  expect(next).toBeGreaterThanOrEqual(0)
+  expect(calls).toBeLessThan(grid.count / 10)
+})
+
+test('findWay falls back when the nearest goal square is in an unreachable pocket', () => {
+  const door = { ...house.floors[0]!.walls[0]!.openings.find(({ id }) => id === 'front-door')!, id: 'between', at: 1 }
+  // Facing south against the north wall; a small corral leaves a free pocket right at its centre front while its ends remain reachable.
+  const sofa: HouseObject = {
+    id: 'couch',
+    type: 'sofa',
+    floor: 'one',
+    position: [6, 3.45],
+    rotation: 0,
+    size: [2.4, 0.8, 0.8],
+  }
+  const blocker = (id: string, position: P2, rotation: number, width: number): HouseObject => ({
+    id,
+    type: 'shelf',
+    floor: 'one',
+    position,
+    rotation,
+    size: [width, 0.3, 1.8],
+  })
+  const pocket = twoRooms(
+    [door],
+    [sofa, blocker('b1', [6, 2.0], 0, 1.2), blocker('b2', [5.4, 2.55], 90, 1.1), blocker('b3', [6.6, 2.55], 90, 1.1)],
+  )
+  expect(doorsOf(wayIn(pocket, 'left', 'couch'))).toEqual(['between'])
+  const shut = twoRooms([door], [sofa, blocker('wall-shelf', [6, 2.0], 0, 3.6)])
+  expect((findWay(shut, 'left', 'couch') as NoWay).why).toContain('wall-shelf is in the way')
+})
+
+test('Ways handles a non-convex L-shaped room', () => {
+  const outline: P2[] = [[0, 0], [6, 0], [6, 2.5], [2.5, 2.5], [2.5, 6], [0, 6]] // prettier-ignore
+  const door = (id: string, at: number): Opening => ({
+    ...house.floors[0]!.walls[0]!.openings.find(({ id: oid }) => oid === 'front-door')!,
+    id,
+    at,
+  })
+  const wall = (id: string, from: P2, to: P2, openings: Opening[] = []) => ({
+    id,
+    from,
+    to,
+    thickness: 0.2,
+    exterior: true,
+    openings,
+  })
+  const floor = {
+    ...house.floors[0]!,
+    id: 'l-floor',
+    rooms: [{ id: 'l-room', name: 'L', floor: 'wood', walls: '#eeeeee', outline }],
+    walls: [
+      wall('w1', [0, 0], [6, 0], [door('d-east', 4.5)]),
+      wall('w2', [6, 0], [6, 2.5]),
+      wall('w3', [6, 2.5], [2.5, 2.5]),
+      wall('w4', [2.5, 2.5], [2.5, 6]),
+      wall('w5', [2.5, 6], [0, 6], [door('d-north', 1.25)]),
+      wall('w6', [0, 6], [0, 0]),
+    ],
+  }
+  const ways = new Ways(floor, floor.rooms[0]!)
+  const open = ways.reach([])
+  expect(open.isShut).toBe(false)
+  expect([...open.doors.get('d-east')!]).toEqual([...open.doors.get('d-north')!])
+  const barrier: HouseObject = {
+    id: 'bar',
+    type: 'shelf',
+    floor: 'l-floor',
+    position: [1.25, 2.5],
+    rotation: 0,
+    size: [2.2, 0.5, 1.8],
+  }
+  const split = ways.reach([barrier])
+  expect([...split.doors.get('d-east')!]).not.toEqual([...split.doors.get('d-north')!])
 })

@@ -80,16 +80,29 @@ export class Ways {
   constructor(floor: Floor, room: Room) {
     const faces = roomFaces(floor, room)
     this.#faces = faces
-    this.#grid = new Grid(bounds(room.outline))
+    const box = bounds(room.outline)
+    this.#grid = new Grid(box)
     this.#queue = new Uint32Array(this.#grid.count)
     this.#empty = new Uint8Array(this.#grid.count)
-    for (let i = 0; i < this.#empty.length; i++) {
-      const p = this.#grid.at(i)
-      const isNear = faces.some((face) => {
+    this.#grid.open(this.#empty, room.outline, box)
+    for (const face of faces) {
+      const [lo, hi, off] = [face.lo - REACH, face.hi + REACH, face.depth + REACH]
+      if (lo >= hi) continue
+      const [ox, oy] = face.origin
+      const [dx, dy] = face.dir
+      const [nx, ny] = face.out
+      const strip = bounds([
+        [ox + dx * lo + nx * off, oy + dy * lo + ny * off],
+        [ox + dx * lo - nx * off, oy + dy * lo - ny * off],
+        [ox + dx * hi + nx * off, oy + dy * hi + ny * off],
+        [ox + dx * hi - nx * off, oy + dy * hi - ny * off],
+      ])
+      for (const i of this.#grid.within(strip)) {
+        if (!this.#empty[i]) continue
+        const p = this.#grid.at(i)
         const t = faceT(face, p)
-        return t > face.lo - REACH && t < face.hi + REACH && Math.abs(faceOff(face, p)) < depthAt(face, t) + REACH
-      })
-      if (!isNear && pointInPolygon(p, room.outline)) this.#empty[i] = 1
+        if (t > lo && t < hi && Math.abs(faceOff(face, p)) < depthAt(face, t) + REACH) this.#empty[i] = 0
+      }
     }
     const there = doorsOf(floor, faces)
     const before = ({ out, dir }: Face, [x, y]: P2, off: number, along = 0): P2 => [

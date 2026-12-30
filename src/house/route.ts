@@ -75,8 +75,10 @@ export function findWay(house: House, from: WayEnd, to: WayEnd): Way | NoWay {
   // Around the house first: the whole plot takes longer.
   for (const wide of [false, true]) {
     const terrain = terrainOf(house, { ...look, wide })
-    const cells = search(terrain, start, end)
-    if (cells) return wayAlong(house, terrain, cells, start, end)
+    if (!layerIn(terrain, start.floor) || !layerIn(terrain, end.floor))
+      return { why: reason(house, terrain, terrain, start, end) }
+    const found = search(terrain, start, end)
+    if (found) return wayAlong(house, terrain, found.squares, found.near, start, end)
     if (wide) return { why: reason(house, terrain, terrainOf(house, { ...look, wide, empty: true }), start, end) }
   }
   throw new Error('unreachable')
@@ -90,15 +92,15 @@ export function shutRooms(house: House, from: WayEnd): Room[] {
   const start = placeOf(house, from)
   if ('why' in start) return []
   const terrain = terrainOf(house, { spots: start.groups.flat().map(({ point }) => point) })
-  const { cost } = spread(terrain, start)
-  if (!cost.includes(0)) return []
+  const seen = reachable(terrain, start)
+  if (!seen) return []
   return terrain.layers.flatMap(({ floor, isStreet, grid, first }) => {
     const isLed = (square: number) => square >= first && square < first + grid.count
     if (!floor || !(isStreet || terrain.climbs.some(({ low, high }) => isLed(low) || isLed(high)))) return []
     return floor.rooms.filter(({ outline, open }) => {
       if (open) return false
       for (const i of grid.within(bounds(outline)))
-        if (cost[first + i]! < Infinity && pointInPolygon(grid.at(i), outline)) return false
+        if (seen[first + i] && pointInPolygon(grid.at(i), outline)) return false
       return true
     })
   })
@@ -191,15 +193,17 @@ function squaresAt(terrain: Terrain, place: Place, may: (square: number) => bool
   const { floor, grid, first, free } = layer
   for (const group of place.groups) {
     const found = group
-      .map(({ point, most }) => {
-        const [[x, y], reach] = [point, most + STEP]
-        const own = new Uint8Array(grid.count)
+      .map(({ point, most }) =>
         // In the same room, or at least with no wall between.
-        for (const i of grid.within([x - reach, y - reach, x + reach, y + reach]))
-          if (free[i] && may(first + i))
-            own[i] = +(place.within ? pointInPolygon(grid.at(i), place.within) : !isWalledOff(floor, point, grid.at(i)))
-        return grid.near(own, point, most)
-      })
+        grid.near(
+          free,
+          point,
+          most,
+          (i) =>
+            may(first + i) &&
+            (place.within ? pointInPolygon(grid.at(i), place.within) : !isWalledOff(floor, point, grid.at(i))),
+        ),
+      )
       .filter((i) => i >= 0)
     if (found.length) return found.map((i) => first + i)
   }
@@ -208,30 +212,85 @@ function squaresAt(terrain: Terrain, place: Place, may: (square: number) => bool
 
 // ---------------------------------------------------------------- the search
 
-/** What it costs to get to each square, and from which one. Where `filled` has a thing one goes only if one must. */
-function spread(terrain: Terrain, start: Place, filled?: Terrain): { cost: Float64Array; before: Int32Array } {
-  const { layers, climbs } = terrain
-  const last = layers.at(-1)!
-  const count = last.first + last.grid.count
-  const cost = new Float64Array(count).fill(Infinity)
-  const before = new Int32Array(count).fill(-1)
-  const near = layers.map(closeness)
-  const next = new Heap()
-  for (const square of squaresAt(terrain, start, () => true)) {
-    cost[square] = 0
-    next.push(square, 0)
-  }
+function layerIndex(layers: readonly Layer[], square: number): number {
+  let k = layers.length - 1
+  while (k > 0 && layers[k]!.first > square) k--
+  return k
+}
+
+function stairsOf(climbs: readonly Climb[]): Map<number, { to: number; cost: number }[]> {
   const stairs = new Map<number, { to: number; cost: number }[]>()
   for (const { stairs: one, low, high } of climbs) {
     const line = wayUp(one)
-    const long = CLIMB * line.slice(1).reduce((sum, p, i) => sum + distance(line[i]!, p), 0)
+    const cost = CLIMB * line.slice(1).reduce((sum, p, i) => sum + distance(line[i]!, p), 0)
     for (const [a, b] of [
       [low, high],
       [high, low],
     ] as const)
       // prettier-ignore
-      stairs.set(a, [...(stairs.get(a) ?? []), { to: b, cost: long }])
+      stairs.set(a, [...(stairs.get(a) ?? []), { to: b, cost }])
   }
+  return stairs
+}
+
+/** Squares reachable from `start` without costs, for `shutRooms`. Diagonal moves never cut corners, so 4-neighbour BFS reaches the same set. */
+function reachable(terrain: Terrain, start: Place): Uint8Array | undefined {
+  const starts = squaresAt(terrain, start, () => true)
+  if (!starts.length) return undefined
+  const { layers, climbs } = terrain
+  const last = layers.at(-1)!
+  const count = last.first + last.grid.count
+  const seen = new Uint8Array(count)
+  const queue = new Uint32Array(count)
+  let end = 0
+  const add = (square: number) => {
+    if (seen[square]) return
+    seen[square] = 1
+    queue[end++] = square
+  }
+  for (const square of starts) add(square)
+  const stairs = stairsOf(climbs)
+  for (let head = 0; head < end; head++) {
+    const square = queue[head]!
+    const { first, free, grid } = layers[layerIndex(layers, square)]!
+    const { across, up } = grid
+    const i = square - first
+    const x = i % across
+    const y = (i - x) / across
+    for (let d = 0; d < 4; d++) {
+      const [dx, dy] = AROUND[d]!
+      const nx = x + dx
+      const ny = y + dy
+      if (nx >= 0 && nx < across && ny >= 0 && ny < up && free[i + dx + dy * across]) add(square + dx + dy * across)
+    }
+    const hops = stairs.size ? stairs.get(square) : undefined
+    if (hops) for (const { to } of hops) add(to)
+  }
+  return seen
+}
+
+/** What it costs to get to each square, and from which one. Where `filled` has a thing one goes only if one must. */
+function spread(
+  terrain: Terrain,
+  start: Place,
+  filled?: Terrain,
+  stop?: Set<number>,
+): { cost: Float64Array; before: Int32Array; near: (Uint8Array | undefined)[] } {
+  const { layers, climbs } = terrain
+  const last = layers.at(-1)!
+  const count = last.first + last.grid.count
+  const cost = new Float64Array(count).fill(Infinity)
+  const before = new Int32Array(count).fill(-1)
+  const near: (Uint8Array | undefined)[] = Array.from({ length: layers.length })
+  const starts = squaresAt(terrain, start, () => true)
+  if (!starts.length) return { cost, before, near }
+  const next = new Heap()
+  for (const square of starts) {
+    if (cost[square] === 0) continue
+    cost[square] = 0
+    next.push(square, 0)
+  }
+  const stairs = stairsOf(climbs)
   const reach = (from: number, to: number, by: number) => {
     const all = cost[from]! + by
     if (all >= cost[to]! - 1e-9) return
@@ -240,32 +299,55 @@ function spread(terrain: Terrain, start: Place, filled?: Terrain): { cost: Float
     next.push(to, all)
   }
   for (let square = next.pop(); square !== undefined; square = next.pop()) {
-    const k = layers.findLastIndex(({ first }) => first <= square!)
-    const { first, free, grid } = layers[k]!
+    if (next.cost > cost[square]!) continue
+    if (stop && stop.delete(square) && !stop.size) break
+    const k = layerIndex(layers, square)
+    const layer = layers[k]!
+    const { first, free, grid } = layer
+    const { across, up } = grid
+    const close = (near[k] ??= closeness(layer))
+    const filledFree = filled?.layers[k]!.free
     const i = square - first
-    const [x, y] = [i % grid.across, Math.floor(i / grid.across)]
-    const isFree = (dx: number, dy: number) =>
-      x + dx >= 0 && x + dx < grid.across && y + dy >= 0 && y + dy < grid.up && free[i + dx + dy * grid.across] === 1
-    for (const [dx, dy] of AROUND) {
-      // Not past a corner.
-      if (!isFree(dx, dy) || (dx && dy && !(isFree(dx, 0) && isFree(0, dy)))) continue
-      const to = i + dx + dy * grid.across
-      const through = filled && !filled.layers[k]!.free[to] ? THROUGH : 1
-      reach(square, first + to, STEP * (dx && dy ? DIAGONAL : 1) * CLOSE[near[k]![to]!]! * through)
-    }
-    for (const { to, cost: by } of stairs.get(square) ?? []) reach(square, to, by)
+    const x = i % across
+    const y = (i - x) / across
+    const east = x + 1 < across && free[i + 1] === 1
+    const west = x > 0 && free[i - 1] === 1
+    const north = y + 1 < up && free[i + across] === 1
+    const south = y > 0 && free[i - across] === 1
+    const step = (to: number, factor: number) =>
+      reach(square, first + to, STEP * factor * CLOSE[close[to]!]! * (filledFree && !filledFree[to] ? THROUGH : 1))
+    if (east) step(i + 1, 1)
+    if (west) step(i - 1, 1)
+    if (north) step(i + across, 1)
+    if (south) step(i - across, 1)
+    // Not past a corner.
+    if (east && north && free[i + 1 + across] === 1) step(i + 1 + across, DIAGONAL)
+    if (east && south && free[i + 1 - across] === 1) step(i + 1 - across, DIAGONAL)
+    if (west && north && free[i - 1 + across] === 1) step(i - 1 + across, DIAGONAL)
+    if (west && south && free[i - 1 - across] === 1) step(i - 1 - across, DIAGONAL)
+    const hops = stairs.size ? stairs.get(square) : undefined
+    if (hops) for (const { to, cost: by } of hops) reach(square, to, by)
   }
-  return { cost, before }
+  return { cost, before, near }
 }
 
 /** The squares from one to the other; nothing if there is no way. */
-function search(terrain: Terrain, start: Place, end: Place, filled?: Terrain): number[] | undefined {
-  const { cost, before } = spread(terrain, start, filled)
-  const ends = squaresAt(terrain, end, (square) => cost[square]! < Infinity)
+function search(
+  terrain: Terrain,
+  start: Place,
+  end: Place,
+  filled?: Terrain,
+): { squares: number[]; near: (Uint8Array | undefined)[] } | undefined {
+  const goal = squaresAt(terrain, end, () => true)
+  if (!goal.length) return undefined
+  // Stop once every candidate of the best goal group is settled; if any is unreachable, fall back to all costs.
+  const stop = new Set(goal)
+  const { cost, before, near } = spread(terrain, start, filled, stop)
+  const ends = stop.size ? squaresAt(terrain, end, (square) => cost[square]! < Infinity) : goal
   if (!ends.length) return undefined
   const squares = [ends.reduce((a, b) => (cost[b]! < cost[a]! ? b : a))]
   while (before[squares.at(-1)!]! >= 0) squares.push(before[squares.at(-1)!]!)
-  return squares.toReversed()
+  return { squares: squares.toReversed(), near }
 }
 const AROUND = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const // prettier-ignore
 const distance = ([ax, ay]: P2, [bx, by]: P2) => Math.hypot(bx - ax, by - ay)
@@ -277,17 +359,23 @@ function closeness({ free, grid: { across, up } }: Layer): Uint8Array {
   let edge: number[] = []
   for (let i = 0; i < free.length; i++) {
     const [x, y] = [i % across, Math.floor(i / across)]
-    if (free[i] && AROUND.some(([dx, dy]) => isShut(x + dx, y + dy))) edge.push(i)
+    if (free[i] && AROUND.some(([dx, dy]) => isShut(x + dx, y + dy))) {
+      near[i] = 1
+      edge.push(i)
+    }
   }
-  for (let far = 1; far <= 3; far++) {
-    for (const i of edge) near[i] = far
-    edge = edge.flatMap((i) => {
+  for (let far = 2; far <= 3; far++) {
+    const next: number[] = []
+    for (const i of edge) {
       const [x, y] = [i % across, Math.floor(i / across)]
-      return AROUND.flatMap(([dx, dy]) => {
+      for (const [dx, dy] of AROUND) {
         const to = i + dx + dy * across
-        return isShut(x + dx, y + dy) || near[to] ? [] : [to]
-      })
-    })
+        if (isShut(x + dx, y + dy) || near[to]) continue
+        near[to] = far
+        if (far < 3) next.push(to)
+      }
+    }
+    edge = next
   }
   return near
 }
@@ -296,6 +384,8 @@ function closeness({ free, grid: { across, up } }: Layer): Uint8Array {
 class Heap {
   readonly #squares: number[] = []
   readonly #costs: number[] = []
+  /** The cost of the square returned by the last `pop()`. */
+  cost = 0
 
   push(square: number, cost: number): void {
     let i = this.#squares.length
@@ -310,18 +400,21 @@ class Heap {
 
   pop(): number | undefined {
     const top = this.#squares[0]
-    const [square, cost] = [this.#squares.pop(), this.#costs.pop()]
+    if (top === undefined) return undefined
+    this.cost = this.#costs[0]!
+    const square = this.#squares.pop()!
+    const cost = this.#costs.pop()!
     const count = this.#squares.length
     if (!count) return top
     let i = 0
     for (;;) {
       let down = 2 * i + 1
       if (down + 1 < count && this.#costs[down + 1]! < this.#costs[down]!) down++
-      if (down >= count || this.#costs[down]! >= cost!) break
+      if (down >= count || this.#costs[down]! >= cost) break
       this.#set(i, this.#squares[down]!, this.#costs[down]!)
       i = down
     }
-    this.#set(i, square!, cost!)
+    this.#set(i, square, cost)
     return top
   }
 
@@ -333,7 +426,14 @@ class Heap {
 
 // ---------------------------------------------------------------- the way as points
 
-function wayAlong(house: House, { layers, climbs }: Terrain, squares: number[], start: Place, end: Place): Way {
+function wayAlong(
+  house: House,
+  { layers, climbs }: Terrain,
+  squares: number[],
+  near: (Uint8Array | undefined)[],
+  start: Place,
+  end: Place,
+): Way {
   const layerOf = (square: number) => layers.findLast(({ first }) => first <= square)!
   const points: Walker[] = []
   const opened: { id: string; point: Walker }[] = []
@@ -348,6 +448,7 @@ function wayAlong(house: House, { layers, climbs }: Terrain, squares: number[], 
     const corners = straightened(
       layer,
       leg.map((square) => square - layer.first),
+      near[layers.indexOf(layer)],
     )
     // The first and the last step may be from a seat or onto it.
     if (!points.length && start.exact) corners.splice(0, distance(start.exact, corners[0]!) < STEP ? 1 : 0, start.exact)
@@ -392,20 +493,22 @@ function wayAlong(house: House, { layers, climbs }: Terrain, squares: number[], 
 const cm = (metres: number) => Math.round(metres * 100) / 100 + 0
 
 /** The corners that are left when one goes straight wherever that is no detour and not closer to things. */
-function straightened(layer: Layer, squares: number[]): P2[] {
+function straightened(layer: Layer, squares: number[], near?: Uint8Array): P2[] {
   const { grid, free } = layer
-  const near = closeness(layer)
+  const points = squares.map((i) => grid.at(i))
+  if (points.length < 2) return points
+  const close = near ?? closeness(layer)
   const costOf = (a: P2, b: P2): number => {
-    const count = Math.max(1, Math.ceil(distance(a, b) / (STEP / 2)))
+    const far = distance(a, b)
+    const count = Math.max(1, Math.ceil(far / (STEP / 2)))
     let sum = 0
     for (let i = 0; i <= count; i++) {
       const cell = grid.cell([a[0] + ((b[0] - a[0]) * i) / count, a[1] + ((b[1] - a[1]) * i) / count])
       if (cell < 0 || !free[cell]) return Infinity
-      sum += CLOSE[near[cell]!]!
+      sum += CLOSE[close[cell]!]!
     }
-    return (sum / (count + 1)) * distance(a, b)
+    return (sum / (count + 1)) * far
   }
-  const points = squares.map((i) => grid.at(i))
   const so = [0]
   for (let i = 1; i < points.length; i++) so.push(so.at(-1)! + costOf(points[i - 1]!, points[i]!))
   const corners = [points[0]!]
@@ -519,9 +622,9 @@ function withoutIdle(points: Walker[], keep: ReadonlySet<Walker>): Walker[] {
 function reason(house: House, terrain: Terrain, empty: Terrain, start: Place, end: Place): string {
   if (!layerIn(terrain, start.floor) || !layerIn(terrain, end.floor))
     return "one doesn't get outside from here: it is a flat upstairs"
-  const squares = search(empty, start, end, terrain)
-  if (squares) {
-    for (const square of squares) {
+  const found = search(empty, start, end, terrain)
+  if (found) {
+    for (const square of found.squares) {
       const layer = terrain.layers.findLast(({ first }) => first <= square)!
       if (layer.free[square - layer.first]) continue
       const point = layer.grid.at(square - layer.first)
