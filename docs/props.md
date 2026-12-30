@@ -213,7 +213,9 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 | `campchair` | A folding chair for a camp: cloth between crossed rods | `width`, `height`, `cup`, `fabric`, `accent`, `metal` |
 | `campervan` | An old camper van in two colors, with its nose at the front | `roof`, `paint`, `top`, `accent` |
 | `car` | A car with its nose at the front and separate tyres | `kind`: sedan, taxi, family, van, pickup or truck, `paint`, `trim`, `lit` |
+| `carousel` | An old fairground carousel with galloping horses, a striped canopy and lights along the scalloped cornice | `horses`, `paint`, `wood`, `accent` |
 | `chair` | A chair for a table or a desk | `width`, `height`, `era`, `back`, `wood`, `pad`, `fabric`, `cloth` |
+| `climbingframe` | Monkey bars with a rung ladder at one end and a rope net at the other | `wood`, `metal`, `accent`, `bars` |
 | `clothrack` | Bolts of patterned cloth on two rails with a shelf of folded linen | `width`, `wood`, `fabric`, `accent` |
 | `coffeetable` | A low table before a sofa, or a small high one beside a seat | `shape`, `width`, `height`, `era`, `wood`, `top`, `laid` |
 | `coinwasher` | A front loading washer with a coin slot, programme dial and optional dryer above | `stacked`, `metal`, `accent`, `loaded` |
@@ -232,8 +234,10 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 | `fountain` | A stone basin with a column, up to two bowls and optional jets | `width`, `height`, `bowls`, `jets`, `stone`, `water` |
 | `fridge` | A refrigerator with a separate freezer, rounded single door or panelled ice chest | `era`, `enamel`, `wood`, `metal`, `right` |
 | `gazebo` | A folding gazebo: a pointed roof of cloth on four thin legs | `width`, `depth`, `height`, `walls`, `lights`, `fabric`, `accent`, `metal` |
+| `goal` | A small football goal with a sloping net and striped posts | `metal`, `accent`, `width` |
 | `hearth` | A stone hearth with logs, an oak mantel and a hood up to the ceiling | `width`, `stone`, `wood`, `lit` |
 | `hitchingrail` | A timber rail with two iron rings for tying horses | `length`, `wood`, `metal` |
+| `hoop` | A basketball hoop with a marked backboard and a chain net on a cantilevered post | `metal`, `accent`, `height` |
 | `hydrant` | A fire hydrant, as it stands at the kerb of a city | `height`, `paint`, `caps` |
 | `island` | A kitchen island with a thick chopping block, drawers and a pot shelf | `width`, `era`, `wood`, `metal` |
 | `jetty` | A jetty of boards on posts, from the shore out into the water | `long`, `wide`, `high`, `posts`, `ladder`, `wood` |
@@ -257,10 +261,13 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 | `plinth` | A loop, balance, twist or spires on a plinth, optionally under glass | `height`, `case`, `accent`, `form` |
 | `rangehood` | A professional range with stockpots under a broad extractor canopy | `width`, `metal`, `accent`, `pots` |
 | `recordplayer` | A turntable with a pickup arm between two cloth fronted loudspeakers on a record cabinet | `wood`, `metal`, `accent`, `fabric` |
+| `roundabout` | A low playground merry-go-round with a push rail behind each curved seat | `wood`, `accent`, `metal` |
 | `rowboat` | A rowing boat with its oars in it | `long`, `hull`, `accent`, `wood`, `oars` |
 | `rug` | A rug | `shape`, `width`, `depth`, `pattern`, `fringe`, `soft`, `accent` |
+| `sandpit` | A sandpit with broad timber seats, a bucket and a little sandcastle | `width`, `wood`, `accent`, `castle` |
 | `scales` | Counter scales with a graduated dial and a metal pan | `accent`, `metal`, `fruit` |
 | `schooldesk` | A school desk and matching chair on steel runners, with an exercise book and pencil | `junior`, `wood`, `metal`, `accent`, `book` |
+| `seesaw` | A timber seesaw on steel cheeks with hand grips and rubber stops | `wood`, `metal`, `accent` |
 | `sewingmachine` | A cast sewing machine with a hand wheel, thread, needle and cloth under the foot | `metal`, `accent`, `fabric` |
 | `shelf` | A bookcase with rows spaced to fit books and a centre divider when wider than 1 m | `width`, `height`, `boards`, `back`, `full`, `wood`, `accent` |
 | `shoebench` | Hall bench with two slatted shoe racks and a loose seat pad | `pairs`, `pad`, `wood`, `metal`, `fabric` |
@@ -268,7 +275,9 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 | `signpost` | A signpost at a way, with the names on its boards | `height`, `arms`, `long`, `wood`, `board`, `letters` |
 | `sinkunit` | A sink and draining board with sliding cupboards below and optional wall cupboards | `width`, `upper`, `era`, `wood`, `fronts`, `metal` |
 | `sledge` | A mountain sledge with curled horns and steel runners | `length`, `wood`, `metal`, `accent` |
+| `slide` | A playground slide with a ladder, a guarded platform and a low runout | `wood`, `metal`, `accent`, `era` |
 | `sofa` | A sofa with seats to fit its width. `era` gives it low, rolled or square arms | `width`, `arms`, `era`, `wood`, `fabric`, `cloth`, `pillows`, `accent` |
+| `springrider` | A painted duck on a coil spring, with a foot bar and handles | `metal`, `accent`, `paint` |
 | `stall` | A market stall with a striped awning and two tiers of goods | `width`, `goods`, `wood`, `accent`, `snow` |
 | `stepstool` | A two-step stool with notched cheeks, a hand slot and inset grip strips | `width`, `slot`, `wood`, `accent` |
 | `stool` | A round stool on splayed legs with a footrest | `height`, `wood`, `metal` |
@@ -276,6 +285,7 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 | `streetlamp` | A lantern on a post or hanging from an arm | `height`, `form`, `lantern`, `metal`, `light` |
 | `table` | A dining table with extra legs on oblong tops over 2.2 m | `shape`, `width`, `depth`, `era`, `wood`, `top`, `runner`, `soft` |
 | `tablelamp` | A small lamp for a table or a chest | `height`, `base`, `stuff`, `accent`, `wood`, `metal`, `shadeShape` (cone, drum or bell), `soft` |
+| `tabletennis` | An outdoor table tennis table on concrete trestles with a steel net | `metal`, `paint`, `bats` |
 | `taskchair` | A swivel chair with a padded back and five castors | `fabric`, `metal`, `arms`, `high` |
 | `tavernset` | A Greek café table with two painted rush-seat chairs | `paint`, `wood`, `rush`, `round` |
 | `tent` | A dome tent for a garden or a camp: two poles cross over it, one goes in from its front | `width`, `height`, `open`, `porch`, `ropes`, `fabric`, `accent`, `metal` |

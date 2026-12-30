@@ -47,7 +47,7 @@ changes:
 | `city` | blocks of houses between straight avenues and streets: [below](#a-city) | |
 | `trees` | how many trees and shrubs, 0 to 400, or [how they look](#trees) as well | what suits the ground: 60 on a meadow |
 | `outside` | what is around the houses: a fountain, stalls, lamps, signposts, an avenue, gardens, fields, boats, and in a city traffic lights, cars and things on the pavements; or `none`: [below](#around-the-houses) | what suits the ground |
-| `landmark` | the style of the one large building on the site that a layout keeps, such as `lighthouse`: [landmarks](#landmarks) | none, a small park |
+| `landmark` | a style for a site in a layout or a city park, such as `lighthouse` or `playground`: [landmarks](#landmarks) | none, a small park |
 | `look` | what the style and all pieces in the houses hear, or the name of a JSON file with that: [looks](programs.md#looks) | none |
 | `changes` | by the id of a plot what is different there, or `none`: then one more house comes at the end; by that of a way or a block for [all of its houses](#districts); or by the id of a thing outside; 200 at most: [below](#changes-by-hand) | none |
 
@@ -607,7 +607,7 @@ words. `checkScenery(scenery, { styles: ['coast.style.ts'] })` takes these names
 - `warehouse`: brick lofts with large windows of many panes, depots with loading docks, low factories with saw-tooth roofs, and water tanks on top;
 - `tents`: a camp of pavilions, yurts and tipis;
 - `festival`: a stage, a big top, food trucks and a wheel around the square, camps with small tents and vans along the ways;
-- [landmarks](#landmarks): `chapel`, `lighthouse`, `windmill`, `castle`, `station`, `greenhouse`, `pagoda` and `domechurch`.
+- [landmarks](#landmarks): `chapel`, `lighthouse`, `windmill`, `castle`, `station`, `greenhouse`, `pagoda`, `domechurch` and `playground`.
 
 `adobe` proposes the ground `desert` with a lake and `log` `snow`; both also stand on another `kind`. `STYLES` has all names, `await styleText('coast')` the text of one, to show, copy and change.
 They are in `styles/`; `bun scripts/styles.ts` makes modules of them, which are only loaded when somebody asks for one.
@@ -689,6 +689,7 @@ The styles that come along:
 | `coast` | `walls`, `roofs`: tiled or flat, `shutters`, `pergolas`, `tiles`: the color of the roofs, `wood` of pergolas, tables and chairs |
 | `tents` | `houses`: pavilions, yurts, marquees, ridges or tipis, `walls` and `roof`: the cloth, `wood`, `accent`, `flags`, `camp`: fires, crates and small tents |
 | `festival` | `houses`: camps, or one thing such as `stage`, `bigtop` or `bar`, `colors`: sunset, candy, forest or neon, `walls`: the cloth of the tents, `roof`: gazebos, awnings, stage, `wood`, `accent`, `strings`: flags and lights, `lively` |
+| `playground` | `kind` (auto, playground, court, football, basketball or carousel), `era` (modern, classic or rustic), `walls` for fences and posts, `roof` for canopy stripes, `wood`, `accent` |
 | `harbour` | `storeys`, `gables`, `walls`, `frames`: the color of the windows, `roof`, `accent` |
 | `downtown` | `houses`: glass, deco, office, flats or cornice, `storeys`: in the middle of the place, 4 to 16, `walls`: stone, brick or a color, `glass`: its tint, `roof`: also the crowns, `wood`: water tanks, `accent`: awnings, shop signs and doors, `signs`, `tanks` |
 | `brownstone` | `houses`: flat fronts, bays or tenements, `storeys`: three to five, `walls`: brown, brick, painted or a color, `wood`: cornices and frames, `roof`, `accent`: doors, awnings and shop signs, `stoops`, `escapes`, `signs` |
@@ -734,7 +735,7 @@ Set `age` to `fresh`, `weathered` or `blackened` instead of `mixed`. The ground 
 
 ### Landmarks
 
-These have the role `landmark` in the stock. Each has its own rooms and stairs. Try one [by itself](house.md) with
+These have the role `landmark` in the stock. Buildings have their own rooms and stairs. Try one [by itself](house.md) with
 `{ "from": "castle", "plot": { "wide": 20, "deep": 22 } }`.
 
 Every [layout](layouts.md#the-kinds) keeps a site for one. `landmark` says what stands there. It can be any style, also one of your own:
@@ -752,7 +753,19 @@ number after it if a way has that name. `describeScenery` tells it. Without `lan
 A landmark comes on top of `houses` and moves no other house. What is said about its way doesn't count for it. A
 drawing may have several sites: `landmark` is for the first, `changes` with `from` for each.
 
-A village and a city keep no site. There, or for a second one, choose a plot on the map and use
+In a city, leave a block free for a park. A landmark takes a plot clear of the path in the first park with room.
+Its id is `green`, again with a number if needed.
+
+```yaml
+style: brownstone
+city: { avenues: 4, streets: 4 }
+landmark: playground
+changes:
+  block-1-1: none
+  green: { options: { kind: basketball } }
+```
+
+A village keeps no site. There, or for a second landmark, choose a plot on the map and use
 `changes`. Its size stays the same. A refusal says how much space to allow, width first.
 
 ```yaml
@@ -763,6 +776,7 @@ changes:
 - The [island church](../examples/island.scenery.yaml) needs 12 × 11 m. The third bell stands above the first two.
   The island windmill fits on 8.6 × 11 m. Ten spars carry triangular sails above a low white tower.
   A layout can also have a parish church, gate or watchtower of its own. Leave one out by id with `changes: { church: none }`. Its site stays free.
+- A [playground on the green](../examples/playground.scenery.yaml) needs 8 × 8 m. As the plot grows, four things to play on become as many as seven. By itself or on the green, `auto` makes a playground. It puts a [carousel](../examples/carousel.scenery.yaml) on the first plot at the square and sometimes a court on other plots. A court gets two goals or two hoops. Choose `football` or `basketball` to decide which. The style takes no shop or trade from `use`.
 - In the [village](../examples/landmarks/village.scenery.yaml) a post mill fits on 14 × 11 m. The taller mills need 18 × 11 m for their sails. At the square stands a palm house. From 11 × 11 m it gets a dome, down to 6 × 7 m a garden glasshouse stands there instead.
 - On the [canals](../examples/landmarks/canals.scenery.yaml) the keeper lives in front of the light on 9 × 15 m. On 14 × 9 m the cottage stands beside it.
 - The [hill town](../examples/landmarks/hill-town.scenery.yaml) has a keep on the high side of its plot. It needs 9 × 9 m. On 15 × 17 m it has a curtain wall and two towers at the gate, on 20 × 20 m two more at the back.

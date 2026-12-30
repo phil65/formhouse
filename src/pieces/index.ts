@@ -161,6 +161,15 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./car.js'),
   },
+  carousel: {
+    meta: {
+      about:
+        'An old fairground carousel with galloping horses, a striped canopy and lights along the scalloped cornice',
+      roles: ['play'],
+      tags: ['victorian', 'festive', 'wood', 'metal', 'playful'],
+    },
+    load: () => import('./carousel.js'),
+  },
   chair: {
     meta: {
       about: 'A chair for a table or a desk',
@@ -168,6 +177,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: [],
     },
     load: () => import('./chair.js'),
+  },
+  climbingframe: {
+    meta: {
+      about: 'Monkey bars with a rung ladder at one end and a rope net at the other',
+      roles: ['play'],
+      tags: ['garden', 'wood', 'playful'],
+    },
+    load: () => import('./climbingframe.js'),
   },
   closet: {
     meta: {
@@ -361,6 +378,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./gazebo.js'),
   },
+  goal: {
+    meta: {
+      about: 'A small football goal with a sloping net and striped posts',
+      roles: ['play'],
+      tags: ['city', 'suburb', 'metal'],
+    },
+    load: () => import('./goal.js'),
+  },
   hearth: {
     meta: {
       about: 'A stone fireplace under an oak mantel with a hood and logs on the grate',
@@ -376,6 +401,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['american', 'wood', 'rustic'],
     },
     load: () => import('./hitchingrail.js'),
+  },
+  hoop: {
+    meta: {
+      about: 'A basketball hoop with a marked backboard and a chain net on a cantilevered post',
+      roles: ['play'],
+      tags: ['city', 'suburb', 'metal'],
+    },
+    load: () => import('./hoop.js'),
   },
   hydrant: {
     meta: {
@@ -569,6 +602,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./recordplayer.js'),
   },
+  roundabout: {
+    meta: {
+      about: 'A low playground merry-go-round with a push rail behind each curved seat',
+      roles: ['play'],
+      tags: ['garden', 'wood', 'playful'],
+    },
+    load: () => import('./roundabout.js'),
+  },
   rowboat: {
     meta: {
       about: 'A rowing boat with its bow at the front, empty but for the oars',
@@ -585,6 +626,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./rug.js'),
   },
+  sandpit: {
+    meta: {
+      about: 'A sandpit with broad timber seats, a bucket and a little sandcastle',
+      roles: ['play'],
+      tags: ['garden', 'wood', 'playful'],
+    },
+    load: () => import('./sandpit.js'),
+  },
   scales: {
     meta: {
       about: 'Counter scales with a graduated dial and a metal pan',
@@ -600,6 +649,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['metal', 'wood'],
     },
     load: () => import('./schooldesk.js'),
+  },
+  seesaw: {
+    meta: {
+      about: 'A timber seesaw on steel cheeks with hand grips and rubber stops',
+      roles: ['play'],
+      tags: ['garden', 'wood', 'playful'],
+    },
+    load: () => import('./seesaw.js'),
   },
   sewingmachine: {
     meta: {
@@ -665,6 +722,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./sledge.js'),
   },
+  slide: {
+    meta: {
+      about: 'A playground slide with a ladder, a guarded platform and a low runout',
+      roles: ['play'],
+      tags: ['garden', 'wood', 'playful'],
+    },
+    load: () => import('./slide.js'),
+  },
   sofa: {
     meta: {
       about: 'A sofa with loose cushions; how many seats it has follows from its width',
@@ -672,6 +737,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: [],
     },
     load: () => import('./sofa.js'),
+  },
+  springrider: {
+    meta: {
+      about: 'A painted duck on a coil spring, with a foot bar and handles',
+      roles: ['play'],
+      tags: ['garden', 'wood', 'playful'],
+    },
+    load: () => import('./springrider.js'),
   },
   stall: {
     meta: {
@@ -736,6 +809,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: [],
     },
     load: () => import('./tablelamp.js'),
+  },
+  tabletennis: {
+    meta: {
+      about: 'An outdoor table tennis table on concrete trestles with a steel net',
+      roles: ['play'],
+      tags: ['city', 'suburb', 'metal'],
+    },
+    load: () => import('./tabletennis.js'),
   },
   taskchair: {
     meta: {

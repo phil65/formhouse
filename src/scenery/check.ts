@@ -342,7 +342,7 @@ function waterFaults(scenery: Scenery, { missing = [], size, ways, short }: Layo
 }
 
 /** Changes to plots without a house: another seed may have moved them, so they are no errors. */
-function idleFaults({ changes = {} }: Scenery, { plots, used, ways, wanted, city, streets }: Layout): Fault[] {
+function idleFaults({ changes = {} }: Scenery, { plots, used, ways, wanted, city, streets, sites }: Layout): Fault[] {
   const ids = plots.map((plot) => plot.id)
   const wayIds = ways.map(({ id }) => id)
   const blocks = (city?.blocks ?? []).flatMap(({ id }) => id ?? [])
@@ -359,7 +359,7 @@ function idleFaults({ changes = {} }: Scenery, { plots, used, ways, wanted, city
         : fault(`no house stands ${isBlock ? 'in this block' : 'at this way'}`)
     }
     if (city && isBlockId(id)) return fault(`there is no such block; there are ${blocks[0]} to ${blocks.at(-1)}`)
-    const site = streets?.sites?.find((one) => one.id === id)
+    const site = ids.includes(id) ? undefined : sites?.find((one) => one.id === id)
     if (site && ['church', 'gate', 'tower'].includes(site.is) && changes[id] === 'none') return []
     if (site && isGreen(site.is)) {
       const change = changes[id]!
@@ -416,7 +416,9 @@ function landmarkFaults(scenery: Scenery, { sites = [], plots }: Layout): Fault[
   }
   const why = layout
     ? 'there is no room for its site here: another seed, a larger ground.size'
-    : 'only a layout keeps a site for one: layout: old-town'
+    : city
+      ? 'no park has room for a landmark here: leave a block free with changes: { block-1-1: none }'
+      : 'only a layout keeps a site for one: layout: old-town'
   const plot = city ? 'block-1-1-s1' : 'square-1'
   return fault(`${why}, or name the style at a plot, as in changes: { ${plot}: { from: ${landmark} } }`)
 }

@@ -16,7 +16,8 @@ test.each(LANDMARKS)(
     const house = await landmark({ from })
     const goal = house.floors.at(-1)!.rooms[0]!
     const way = findWay(house, { floor: undefined, position: [house.scene.plot[2] / 2, -0.5] }, goal.id)
-    expect(way).toMatchObject({ doors: expect.arrayContaining([expect.objectContaining({ id: 'front-door' })]) })
+    if (from === 'playground') expect(way).toMatchObject({ doors: [] })
+    else expect(way).toMatchObject({ doors: expect.arrayContaining([expect.objectContaining({ id: 'front-door' })]) })
 
     const { house: none, problems, style } = await growHouse({ from, plot: { wide: 6, deep: 6 } })
     expect([none, style]).toEqual([undefined, []])

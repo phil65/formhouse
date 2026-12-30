@@ -4,6 +4,7 @@ import type { Core } from './box.js'
 import { networkOf } from './layouts/index.js'
 import { landmarksOn } from './layouts/sites.js'
 import type { Streets } from './layouts/types.js'
+import { parkSite } from './city/park.js'
 import { cityOf } from './city/index.js'
 import { isOpen } from './districts.js'
 import { hillOf, withLevels } from './grades.js'
@@ -131,12 +132,18 @@ export function layoutOf(scenery: Scenery, room: Room, wished?: Wished, roomOf: 
   // What nobody has said is as many as there is room for.
   const wanted = said ?? Math.min(plan.houses ?? MOST_HOUSES, open.length)
   const { streets } = plan
+  const park = plan.city && scenery.landmark ? parkSite(plan.city, plots, ways, seed, scenery.changes) : undefined
   const marks = streets ? landmarksOn(streets, scenery, { hills, ways }) : []
+  if (park && scenery.changes?.[park.mark.id] !== 'none') {
+    plots[plots.indexOf(park.plot)] = park.mark
+    marks.push(park.mark)
+  }
   const isFree = ({ id }: { id: string }) => !marks.some((plot) => plot.id === id)
   return {
     ...{ ...plan, seed, size, room, hills, ways, wanted },
     ...(streets?.sites && { sites: streets.sites, streets: { ...streets, sites: streets.sites.filter(isFree) } }),
-    plots: marks.length ? [...plots, ...marks] : plots,
+    ...(park && { sites: [{ ...park.mark, is: 'green' }] }),
+    plots: streets && marks.length ? [...plots, ...marks] : plots,
     used: [...open.slice(0, wanted), ...marks],
     next: open[wanted],
     ...(water && { water }),

@@ -1383,6 +1383,74 @@ export const SHIPPED: Record<string, Shipped> = {
     },
     text: () => import('./pagoda.js'),
   },
+  playground: {
+    meta: {
+      about:
+        'A playground for children on a quiet suburban green or in a city park, a school sports court or a carousel with horses',
+      roles: ['landmark'],
+      tags: ['suburb', 'garden', 'city', 'playful', 'festive'],
+    },
+    room: { wide: [12, 20], deep: 17 },
+    options: {
+      kind: {
+        type: 'string',
+        enum: ['auto', 'playground', 'court', 'football', 'basketball', 'carousel'],
+        default: 'auto',
+        description:
+          'Auto puts a playground on the green, a carousel first at the square and sometimes a court elsewhere',
+      },
+      era: {
+        type: 'string',
+        enum: ['modern', 'classic', 'rustic'],
+        default: 'modern',
+        description: 'Bright colours on soft tiles, painted steel on sand or natural timber on bark',
+      },
+      walls: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed', 'yellow'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'Paint on the fence and the posts of the goals or hoops',
+      },
+      roof: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'Stripes of the carousel canopy',
+      },
+      wood: {
+        type: 'string',
+        format: 'color',
+        default: '#b38a5e',
+        description: 'Posts, boards and benches',
+      },
+      accent: {
+        type: 'string',
+        format: 'color',
+        default: '#cf8a3c',
+        description: 'Seats, rim, bands on the goals or gilt trim',
+      },
+    },
+    outside: {
+      gardens: 'none',
+      stalls: 0,
+      square: 'none',
+    },
+    text: () => import('./playground.js'),
+  },
   station: {
     meta: {
       about: 'A railway station with a clock on a great fanlight, booking hall, side offices and covered platform',

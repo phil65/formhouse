@@ -582,7 +582,7 @@ export default (plot, dice, set) => {
             : ['plaster', 'brick', ...(isTown ? ['concrete'] : [])]
       if (style === 'frontier') made.push('planks')
       const first = outside.filter((surface) => made.some((one) => surface?.startsWith(one)))
-      if (!CAMPS.includes(style))
+      if (!CAMPS.includes(style) && style !== 'playground')
         expect(first.filter((surface) => surface?.endsWith(values.walls)).length).toBeGreaterThan(first.length / 2)
       // Words go on working, one a house with a list.
       const list = await grow({ ...at, look: { values: { walls: ['#112233', '#445566'] } } })

@@ -251,6 +251,7 @@ function cityIn(city: City, ways: Way[], used: Plot[]): Laid {
             `Houses in blocks: ${built.map(({ id, at }) => `${blocksOf(city, used).find((one) => one.startsWith(`${id}-`))} around ${metres(at)}`).join('; ')}.`,
           ]
         : []),
+      ...used.filter((p) => p.site).map((p) => `Park landmark ${p.id} at ${metres(p.at)}.`),
       ...(parks.length
         ? [`Parks: ${parks.map((park) => `${park.id}, ${size(park)} around ${metres(park.at)}`).join('; ')}.`]
         : []),

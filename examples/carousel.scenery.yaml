@@ -1,0 +1,12 @@
+style: timber
+seed: 7
+village:
+  houses: 18
+  ways: [School Lane, Broad Street, Mill Road]
+climate: temperate
+outside: { square: none, stalls: 3 }
+changes:
+  square-2:
+    from: playground
+    garden: none
+    options: { kind: carousel, era: classic, roof: '#ac3037' }

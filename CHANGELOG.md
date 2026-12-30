@@ -6,6 +6,7 @@ All notable changes to **formhouse** are documented in this file.
 
 - [Alpine villages](docs/scenery.md#alpine-villages) in flower and snow, with chalet homes, farmhouses, shops, a chapel with an onion dome and three new pieces for the village.
 - [Cycladic villages](examples/island.scenery.yaml) and [fishing harbours](examples/island-harbour.scenery.yaml) with the `island` style, `domechurch` landmark, island windmill, café table, oil jar and drying nets. A layout’s own church, gate or tower can be left out with `none`.
+- [Playgrounds, courts and a carousel](docs/scenery.md#landmarks) with ten new pieces, from a duck on a spring to a ring of galloping horses. A city park can take a landmark on its green.
 
 ## [0.31.0] - 2026-12-30
 

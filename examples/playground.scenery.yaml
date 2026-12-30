@@ -1,0 +1,11 @@
+style: suburb
+seed: 8
+climate: temperate
+layout:
+  kind: garden-suburb
+  houses: 44
+  names: [Linden Avenue, Orchard Crescent]
+landmark: playground
+changes:
+  green: { options: { kind: playground, era: modern } }
+trees: { kind: leafy }
