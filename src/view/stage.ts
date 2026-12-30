@@ -194,7 +194,8 @@ export class Stage {
   }
 
   #discarding(): void {
-    for (const listen of [...this.#discard]) listen()
+    // One of them may have made another one stop.
+    for (const listen of [...this.#discard]) if (this.#discard.has(listen)) listen()
   }
 
   /**

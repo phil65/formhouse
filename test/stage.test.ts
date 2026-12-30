@@ -98,8 +98,12 @@ test('Stage.onDiscard supports multiple listeners, unsubscribes, and Projector d
     expect(calls).toEqual(['b'])
     expect(forget).toHaveBeenCalledTimes(0)
 
-    offB()
+    // One that is stopped by another one of them isn't called any more.
     calls.length = 0
+    stage.onDiscard(() => offC())
+    const offC = stage.onDiscard(() => calls.push('c'))
+    offB()
+    stage.build(house)
     stage.dispose()
     expect(calls).toEqual([])
   }))
