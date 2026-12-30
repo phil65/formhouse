@@ -618,6 +618,20 @@ A **look** (`look: { values: { walls: 'brick' }, kinds: { bench: 'log.prop.ts' }
 house, a room or a thing can have its own. `changes` are what somebody has changed by hand, down to one part of one thing; they stay when the
 place is made again. [docs/programs.md](docs/programs.md) has both.
 
+**A place from a sentence**: `placeFrom` has a decision model say which style, layout, shops and colors fit it, and how often each. formhouse asks nobody itself: `decide` is yours, for instance
+`client.decide` of [acp-web](https://github.com/phil65/acp-web). What came of some sentences is in [examples/places](examples/places), how it works in [docs/weights.md](docs/weights.md).
+
+```ts
+import { type Decide, growScenery, placeFrom } from 'formhouse/scenery'
+
+async function town(decide: Decide, signal?: AbortSignal) {
+  const { scenery, look, weights } = await placeFrom('A gold rush town in a desert, abandoned for ten years', decide, { signal })
+  console.log(weights.style, weights.layout, look.values) // { frontier: 100 } { 'main-street': 98 } …
+  const { grown: another } = await growScenery({ ...scenery, seed: 2 }, { signal }) // without asking again
+  return another
+}
+```
+
 It is a trial: a later release may lay out the same file differently; `freezeScenery` keeps the houses as they are. [docs/scenery.md](docs/scenery.md) has the format and what may
 come.
 

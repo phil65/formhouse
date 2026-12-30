@@ -4,6 +4,9 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- [`placeFrom(sentence, decide)`](docs/weights.md#who-fills-them-a-sentence-and-whoever-asks-a-model) in `formhouse/scenery`: a scenery and its look from a sentence, in a page, a worker or on a server. `decide` asks a decision model and is the caller's, for instance `client.decide` of acp-web. An answer that is missing leaves a gap that the style fills, and `missing` names it.
+- `scripts/look.ts` is a thin caller of it. A village by the sea gets as many houses as there is room for, and a town of canals no lake, where it ended with an error before.
+
 ## [0.34.0] - 2026-12-30
 
 - `freezeScenery` keeps the `seed` of a house without its inside, and `changes` may have one beside such a `house`: it is that of the rooms to come.
