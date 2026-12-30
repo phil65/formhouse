@@ -272,13 +272,17 @@ describe('what it goes by', () => {
 
 test('the gate: numbers and what a model sees each have a say', () => {
   const near = { mean: 0.0005, within: 0.002 } as Parameters<typeof verdictOf>[1]
-  const fine = { same: 0.8, like: 0.85, missing: 0.7, boxy: 0.1, filled: 0.1, colors: 0.9, sound: 0.9 }
+  const fine = { offer: 0.8, missing: 0.9, boxy: 0.9, colors: 0.9, sound: 0.9 }
+  // Lost buttons are fine where somebody would take it.
   expect(verdictOf(fine, near)).toEqual({ verdict: 'good', why: [] })
-  expect(verdictOf({ ...fine, like: 0.65 }, near)).toEqual({ verdict: 'look again', why: ['something is missing'] })
+  expect(verdictOf({ ...fine, offer: 0.5 }, near)).toEqual({ verdict: 'look again', why: ['something is missing', 'something round or soft became straight'] }) // prettier-ignore
+  expect(verdictOf({ offer: 0.1, broken: 0.9 }, { ...near, mean: 0.026 })).toEqual({ verdict: 'for an agent', why: ['something looks broken: a gap, or a part that sticks out', '26 mm off on average'] }) // prettier-ignore
+  expect(verdictOf({ offer: 0.5 }, near).why).toHaveLength(1)
   expect(verdictOf({ ...fine, colors: 0.1 }, near).verdict).toBe('look again')
-  expect(verdictOf({ ...fine, like: 0.05, filled: 0.98 }, near).verdict).toBe('for an agent')
-  expect(verdictOf(fine, { ...near, mean: 0.026 })).toMatchObject({ verdict: 'for an agent', why: ['26 mm off on average', 'something is missing'] }) // prettier-ignore
+  expect(verdictOf({ ...fine, sound: 0.1 }, near).verdict).toBe('look again')
   expect(verdictOf(fine, near, ['"door 1" opens into the piece itself']).verdict).toBe('look again')
+  // An answer that isn't there is never a yes.
+  expect(verdictOf({}, near).verdict).toBe('for an agent')
 })
 
 test('an answer that is missing, or none of those asked for, is no answer', () => {
