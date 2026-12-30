@@ -107,11 +107,11 @@ export function planOf(house: House): string {
   return [of(false), of(true)].sort()[0]!
 }
 
-const isPrivate = (room: Room) => [...SLEEPING, 'bath', 'toilet'].includes(nameOf(room))
+const isPrivate = (room: Room) => [...SLEEPING, 'dressing', 'bath', 'toilet'].includes(nameOf(room))
 const isHall = (room: Room) => ['hall', 'landing'].includes(nameOf(room))
-/** Whether one puts up with going there through that room: a second bath behind a bedroom, a cupboard behind a bath. */
+/** Whether one puts up with going there through that room: a second bath or a bedroom behind a dressing room, a cupboard behind a bath. */
 const mayLieBehind = (room: Room, near: Room) =>
-  (KINDS[nameOf(room) as KindName]?.by[nameOf(near) as KindName] ?? Infinity) <= 3
+  (KINDS[nameOf(room) as KindName]?.by[nameOf(near) as KindName] ?? Infinity) <= 4
 /** From so many square metres on, halls apart, a home has each of these, and from so many a storey has more than one flat. */
 const NEEDED: readonly [size: number, ...kinds: string[]][] = [[15, 'kitchen'], [25, 'bath'], [25, 'living'], [40, ...SLEEPING]] // prettier-ignore
 const SEVERAL = 180
@@ -142,7 +142,7 @@ export function wrongHomes(house: House, { bedrooms, baths }: Wishes = {}): stri
     const bad = behind.filter((room) => ![...own.get(room)!].some((one) => reached.has(one) && mayLieBehind(room, one)))
     if (bad.length) say('behind a bedroom or a bath', bad)
     if (has(behind, 'bath').length && !has(reached, 'bath').length && has(rooms, ...SLEEPING).length > 1)
-      say('the only bath is behind a bedroom', has(behind, 'bath'))
+      say('the only bath is behind a private room', has(behind, 'bath'))
     const space = sizeOf([...rooms].filter((room) => !isHall(room)))
     for (const [size, ...names] of NEEDED) {
       const isUnwished = (names[0] === 'bath' ? baths : names[0] === SLEEPING[0] ? bedrooms : undefined) === 0
@@ -212,23 +212,23 @@ const landingsIn = (house: House): Room[] =>
     }),
   )
 
-/** Plain walls around one room on each storey, a window every two metres and the front door in the south. */
-export function shellHouse(wide: number, deep: number, storeys = 1): House {
+/** Plain walls around one room on each storey, windows every two metres or `at` these, and the front door in the south. */
+export function shellHouse(wide: number, deep: number, storeys = 1, at?: readonly number[]): House {
   const corners: P2[] = [[0, 0], [wide, 0], [wide, deep], [0, deep]] // prettier-ignore
   const floors = Array.from({ length: storeys }, (_, i): Floor => {
     const walls = corners.map((from, side): Wall => {
       const to = corners[(side + 1) % 4]!
       const long = side % 2 ? deep : wide
       const count = Math.floor((long - 0.4) / 2)
-      const windows = Array.from({ length: count }, (_, k) => (k + 0.5) * (long / count))
-      const openings: Wall['openings'] = windows.map((at, k) => {
+      const windows = at ?? Array.from({ length: count }, (_, k) => (k + 0.5) * (long / count))
+      const openings: Wall['openings'] = windows.map((there, k) => {
         const id = `window-${i}-${side}-${k}`
-        return { id, type: 'window', at, width: 1, height: 1.3, sill: 0.9 }
+        return { id, type: 'window', at: there, width: 1, height: 1.3, sill: 0.9 }
       })
       if (!i && !side) {
         const middle = openings.length >> 1
-        openings.splice(middle, 1, {
-          ...{ id: 'front-door', type: 'door', at: windows[middle] ?? wide / 2 },
+        openings.splice(middle, at ? 0 : 1, {
+          ...{ id: 'front-door', type: 'door', at: (at ? undefined : windows[middle]) ?? wide / 2 },
           ...{ width: 1, height: 2.1, sill: 0 },
         })
       }

@@ -5,6 +5,7 @@ All notable changes to **formhouse** are documented in this file.
 ## [Unreleased]
 
 - [`bestOfMany`](README.md#many-made-the-best-shown) in `formhouse` and `formhouse/program`: make many of something from seeds and options, drop those a check complains about, measure the rest, ask a judge of your own about a short list, and get back a few with the reason: the best by a number, each best at something, or those that differ most. It knows nothing of houses and asks nobody. For rooms, `freeFloor(house, room)` and `emptySpot(house, room)` measure how much of the floor is free and how wide the emptiest spot is.
+- The bath of a family with one opens onto the hall or the landing: in every eighth house children had to go through a dressing room or a bedroom to it.
 
 ## [0.35.0] - 2026-12-30
 
