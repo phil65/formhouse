@@ -30,7 +30,7 @@ export const idIn = (room: Room, name: string): string => `${room.id}.${name}`
 
 /** All that decides how a room is furnished: another text, another arrangement. */
 export function roomKey(house: House, floor: Floor, room: Room): string {
-  const { id, from, options, seed, look, outline } = room
+  const { id, name, from, options, seed, look, outline } = room
   const [w, s, e, n] = bounds(outline)
   const below = house.floors[house.floors.indexOf(floor) - 1]?.id
   const there = house.objects.filter(({ floor: on, position: [x, y], type }) =>
@@ -39,6 +39,7 @@ export function roomKey(house: House, floor: Floor, room: Room): string {
   const walls = floor.walls.map(({ from, to, thickness, openings }) => [from, to, thickness, openings])
   return JSON.stringify([
     id,
+    name,
     from,
     options,
     seed,
