@@ -40,7 +40,7 @@ export async function growInsides(
   scenery: Scenery,
   grown: Grown,
   { ids, read, timeout, signal }: InsideOptions = {},
-): Promise<Required<Growth>> {
+): Promise<Required<Omit<Growth, 'used'>>> {
   const turns = new Turns(signal)
   const textOf = reader({}, read)
   const found: Fault[] = []

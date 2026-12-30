@@ -72,6 +72,8 @@ export interface GrowOptions extends Work {
   read?: ReadProp
   /** For growing versions of the same place one after the other: houses that stay the same aren't made again. */
   memory?: SceneryMemory
+  /** Ways, plots, water and ground alone, without houses, trees and all that stands around them: some milliseconds. */
+  only?: 'layout'
 }
 
 export interface Growth {
@@ -81,6 +83,8 @@ export interface Growth {
   problems: Problem[]
   /** What is wrong with the style, or with houses it made: those got a plain one. `styleLines` says it in words. */
   style: StyleProblem[]
+  /** With `only: 'layout'`: the plots that would get a house, in their order. */
+  used?: string[]
 }
 
 /** The text of a style that comes along, to read, copy and change it; none for `fachwerk`, which is built in. */
@@ -265,6 +269,10 @@ export async function growScenery(given: unknown, options: GrowOptions = {}): Pr
     const { layout, ...rest } = placeOf(scenery, main, water, { roomOf: (style) => rooms.get(style) })
     // A look that can't be read may be the reason: it could have said that there is no water.
     if (!layout) return { problems: [...rest.problems, ...problemsIn(scenery, found, 'warning')], style: [] }
+    if (options.only === 'layout') {
+      const plain = await turns.run(grownFrom({ ...scenery, trees: 0 }, layout, { land, tint }, []))
+      return { grown: plain, problems: rest.problems, style: [], used: layout.used.map(({ id }) => id) }
+    }
     const reasons = new Reasons()
     const tasks = await tasksOf(scenery, layout, { main, other, textOf, looks, found })
     const work = { ...options, since, turns, count: memory.count, reasons }
