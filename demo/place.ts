@@ -96,10 +96,16 @@ export function factsOf({ scenery, look, weights = {} }: Place): Fact[] {
   return facts.filter((one): one is Fact => one !== undefined && Boolean(one.text || one.colors))
 }
 
+/** Words that say how many or how much, and not of what: "two" storeys, "rich" carving. */
+const AMOUNT = /^(one|two|three|four|five|some|many|full|scattered|lush|plain|rich)$/
+const amountOf = (name: string, one: string) => `${one} ${one === 'one' ? name.replace(/s$/, '') : name}`
+
 /** In one line, for a small screen. */
 export function shortOf({ scenery }: Place): string {
   const { style, options = {}, water, ground = {} } = scenery
-  const kept = Object.values(options).filter((one) => typeof one === 'string' && one !== 'none')
+  const kept = Object.entries(options).flatMap(([name, one]) =>
+    typeof one !== 'string' || one === 'none' ? [] : [AMOUNT.test(one) ? amountOf(name, one) : one],
+  )
   const lies = typeof water === 'string' && water !== 'none' ? water : ground.kind
   return capital([style, ...kept, layoutOf(scenery).replace(/, .*/, ''), lies].filter(Boolean).join(', '))
 }

@@ -5,6 +5,9 @@ All notable changes to **formhouse** are documented in this file.
 ## [Unreleased]
 
 - **Things say what they are**, and the checks follow from that, so nobody keeps a list of accepted warnings ([README](README.md#what-is-wrong-and-where)). `solid: false` on an object is what takes no room, such as a beam under the roof, a cable or flat stairs that only open a ceiling: nothing is checked against it, doors open and ways lead through it, and of it only that it is in a room or on the plot. Things with the same `group` are one building, whose parts may touch and stand in each other. `as` gives a `custom` piece the rules of placing of its catalog type, too: a plant of one's own stands in a hedge as a `bush` does. An agent reads about them in `guide("meant")`, which the notes after a change name.
+
+## [0.35.0] - 2026-12-30
+
 - [`placeFrom(sentence, decide)`](docs/weights.md#who-fills-them-a-sentence-and-whoever-asks-a-model) in `formhouse/scenery`: a scenery and its look from a sentence, in a page, a worker or on a server. `decide` asks a decision model and is the caller's, for instance `client.decide` of acp-web. An answer that is missing leaves a gap that the style fills, and `missing` names it.
 - `scripts/look.ts` is a thin caller of it. A village by the sea gets as many houses as there is room for, and a town of canals no lake, where it ended with an error before.
 - **[Medinas](docs/layouts.md#the-medina)**, a trial: `layout: medina` puts the houses down first, wall to wall, and the lanes are what is left between them. A few streets lead from the gates to the square, narrow lanes branch off, and many end at a few front doors. [An example](examples/medina.scenery.yaml).
