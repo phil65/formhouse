@@ -40,6 +40,7 @@ import {
 import { timeOf } from './sun.js'
 import { filled, type FindProp, Guests, refuseFilled, type WrittenHouse } from './props.js'
 import { isOver, isUnder, liftOf, readStands, restNamed, restsOf, restsOn, standsOn, topOf } from './rests.js'
+import { withoutEmptyBuilds } from './builds.js'
 import { RoomGuests } from './rooms.js'
 import { RESERVED } from './shapes.js'
 import { fitUnderlay, readFit } from './underlay.js'
@@ -253,7 +254,14 @@ export function applyOps(
   for (const object of draft.objects) guests.leave(object)
   // What was changed about a thing of a room is a change of that.
   ids.push(...fromRooms.leave(draft).filter((id) => !ids.includes(id)))
-  return { house: draft, changed: ids, summary, joined, warnings: wrong.map(({ message }) => message), wrong }
+  return {
+    house: withoutEmptyBuilds(draft),
+    changed: ids,
+    summary,
+    joined,
+    warnings: wrong.map(({ message }) => message),
+    wrong,
+  }
 }
 
 class OpError extends Error {}

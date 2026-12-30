@@ -1,6 +1,7 @@
-/** `arc()` in the programs of an agent: the points of a circle or a part of one, for a tube or for copies along it. */
+/** `arc()` in the programs of an agent and of a build: the points of a circle or a part of one, for a tube or for copies along it. */
 import type { P3 } from '../house/schema.js'
-import { type Bag, fail, isBag } from './program.js'
+import { isRecord } from '../house/shapes.js'
+import { fail } from '../sandbox/code.js'
 
 const USAGE = 'arc({center: [x, y], radius, from, to, z}): from and to in degrees, 0 = right, 90 = back'
 
@@ -9,7 +10,13 @@ const exact = (value: number) => Math.round(value * 1e6) / 1e6 + 0
 
 /** What a tube or a `repeat` takes: the corners around the circle, rounded by its radius, so it is one and no polygon. */
 export function arc(given: unknown): { path: P3[]; bend: number; closed?: true } {
-  const { center: middle = [0, 0], radius, from = 0, to = 360, z = 0 }: Bag = isBag(given) ? given : {}
+  const {
+    center: middle = [0, 0],
+    radius,
+    from = 0,
+    to = 360,
+    z = 0,
+  }: Record<string, unknown> = isRecord(given) ? given : {}
   const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
   if (!isNumber(radius) || radius <= 0) throw fail(`${USAGE}; radius must be a number above 0`)
   const center = Array.isArray(middle) ? (middle as unknown[]).filter(isNumber) : []

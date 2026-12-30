@@ -1,0 +1,277 @@
+/** Runs the program of a build, and puts what it makes into the house in the place of what it made before. */
+import {
+  BuildError,
+  buildIn,
+  placedBuild,
+  type Rebuilt,
+  withBuild,
+  withoutEmptyBuilds,
+  wrongName,
+} from '../house/builds.js'
+import { refuseFilled, type WrittenHouse } from '../house/props.js'
+import type { Build, Control, HouseObject, P2 } from '../house/schema.js'
+import { isRecord } from '../house/shapes.js'
+import { validateHouse, validateObject } from '../house/validate.js'
+import { named } from '../house/workshop.js'
+import { CodeError, fail, type RunOptions, type Signal } from '../sandbox/code.js'
+import { chance } from '../sandbox/dice.js'
+import { generatorOf, type Help, NO_FUNCTION } from '../sandbox/generator.js'
+import { optionFaults, optionsIn, type OptionValues, taken } from '../sandbox/options.js'
+import { got } from '../sandbox/words.js'
+import { arc } from './arc.js'
+import { controlsOf } from './controls.js'
+import { rounded } from './program.js'
+
+/** Milliseconds for one run: a stadium of 1700 parts takes a tenth of a second. */
+const ONE = 5000
+/** Bytes of what it gives back. */
+const LARGEST = 5_000_000
+const MOST_THINGS = 500
+const MOST_PARTS = 20_000
+
+const LIKE = 'things: [thing("north", { at: [0, 40], parts: […] }), …]'
+const NO_BUILD = `there is no "export default function (set, dice)" that gives back { ${LIKE} }`
+const OUTSIDE =
+  'is not there in the program of a build, which knows nothing of the house: thing(name, fields) makes what it gives back'
+const REFUSE = Object.fromEntries(
+  ['house', 'add', 'set', 'remove', 'edit', 'check', 'look', 'pattern', 'part', 'param'].flatMap((name) =>
+    // `set` is what people call the options.
+    name === 'set' ? [] : [[name, `${name} ${OUTSIDE}`]],
+  ),
+)
+
+export interface BuildFields {
+  /** The text of its program; needed for a new one. */
+  code?: string
+  /** For a new one instead of `code`: the program of another build, by its id, for a second one of the same. */
+  like?: string
+  /** One by one: the others stay as they are, null is again what the program says. */
+  options?: Record<string, number | string | boolean | null>
+  position?: P2
+  rotation?: number
+  floor?: string | null
+  seed?: number | string | null
+}
+export interface BuildWork {
+  signal?: Signal
+  timeout?: number
+}
+export interface BuildResult extends Omit<Rebuilt, 'house' | 'faults'> {
+  house: WrittenHouse
+  build: Build
+  /** What the program or a change by hand does not do as it was meant. */
+  problems: string[]
+}
+
+const FIELDS = ['code', 'like', 'options', 'position', 'rotation', 'floor', 'seed']
+
+/** What a run makes, in the frame of the build. */
+interface Run {
+  things: HouseObject[]
+  controls: Control[]
+  /** Of what was set, what it has an option for. */
+  options: OptionValues
+  problems: string[]
+}
+
+async function run(
+  text: string,
+  { id, seed = id, options: set = {} }: Pick<Build, 'id' | 'seed' | 'options'>,
+  /** Set just now: a mistake in these is one. Others may be from an earlier program. */
+  meant: OptionValues,
+  { signal, timeout = ONE }: BuildWork,
+): Promise<Run> {
+  const limits: RunOptions = { signal, timeout: Math.min(timeout, ONE) }
+  try {
+    const generator = generatorOf(text, { timeout: ONE, most: LARGEST, helpers: ['thing', 'arc'], refuse: REFUSE })
+    const found = await generator.constants(['options'], limits)
+    const { options, wrong } = optionsIn(found.options)
+    if (wrong.length) throw at(wrong[0]!.message, generator.lineOf('options', wrong[0]!.name))
+    const [fault] = optionFaults(options, meant)
+    if (fault) throw new BuildError(`build "${id}" ${fault.message}`)
+    const own = taken(options, set)
+    const controls = controlsOf(options, own)
+    const made = new Map<string, number | undefined>()
+    const help: Help = (helper, name, fields, line) => {
+      if (helper === 'arc') return arc(name)
+      const [thing, problem] = thingOf(name, fields)
+      if (problem !== undefined) throw fail(problem)
+      if (made.has(thing.id)) throw fail(`there is a thing "${thing.id}" already: each has a name of its own`)
+      made.set(thing.id, line)
+      return thing
+    }
+    const all = Object.fromEntries(controls.map(({ name, value }) => [name, value]))
+    const value = await generator.make(all, (name) => chance(String(seed), name), { help, ...limits })
+    const things = listIn(rounded(value), made)
+    const back = new Set(things.map((one) => one.id))
+    const lost = [...made].filter(([name]) => !back.has(name))
+    return {
+      things,
+      controls,
+      options: own,
+      problems: lost.length
+        ? [
+            `thing "${lost[0]![0]}"${lost[0]![1] ? ` (line ${lost[0]![1]})` : ''}${lost.length > 1 ? ` and ${lost.length - 1} more are` : ' is'} made but not given back: put what thing(…) returns into things`,
+          ]
+        : [],
+    }
+  } catch (error) {
+    signal?.throwIfAborted()
+    if (!(error instanceof CodeError)) throw error
+    if (error.kind === 'endless') throw new BuildError(`the program comes to no end: it may take ${ONE / 1000} s`)
+    if (error.message === NO_FUNCTION) throw new BuildError(`the program can't run: ${NO_BUILD}`)
+    throw at(error.message.split('\n')[0]!, error.line)
+  }
+}
+const at = (message: string, line?: number) =>
+  new BuildError(`the program${line === undefined ? '' : `, line ${line}`}: ${message}`)
+
+/** With a problem the thing is none. */
+function thingOf(name: unknown, fields: unknown): [HouseObject, undefined] | [HouseObject, string] {
+  const none = {} as HouseObject
+  if (typeof name !== 'string' || !/^[a-z0-9][\w-]*$/i.test(name))
+    return [none, `thing(name, { … }): the name is letters, digits and "-", such as north-stand, got ${got(name)}`]
+  const own = `thing "${name}"`
+  if (!isRecord(fields)) return [none, `${own}: the fields are missing`]
+  const {
+    at: place = [0, 0],
+    rotation = 0,
+    id,
+    position,
+    floor,
+    ...rest
+  } = Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined))
+  if (id !== undefined || position !== undefined || floor !== undefined)
+    return [none, `${own}: it has a name, at: [x, y] in the frame of the build, and stands on the floor of the build`]
+  const isPoint = Array.isArray(place) && place.length === 2 && place.every((one) => Number.isFinite(one))
+  if (!isPoint) return [none, `${own}: at must be [x, y] in metres from the middle of the build, got ${got(place)}`]
+  if (!Number.isFinite(rotation)) return [none, `${own}: rotation must be a number of degrees, got ${got(rotation)}`]
+  const object = { type: 'custom', ...rest } as Omit<HouseObject, 'id' | 'position' | 'rotation'>
+  const [first] = validateObject(object as unknown as Record<string, unknown>)
+  if (first) return [none, first.replace(/^object "piece"/, own)]
+  return [{ ...object, id: name, position: place as P2, rotation: rotation as number }, undefined]
+}
+
+function listIn(value: unknown, made: Map<string, number | undefined>): HouseObject[] {
+  const like = `give back { ${LIKE} }`
+  if (!isRecord(value) || !Array.isArray(value.things)) throw at(`it gives back ${got(value)}: ${like}`)
+  const [odd] = Object.keys(value).filter((key) => key !== 'things')
+  if (odd) throw at(`it gives back "${odd}", but there is only things`)
+  const all = (value.things as unknown[]).flat(Infinity).filter(Boolean) as HouseObject[]
+  if (!all.length) throw at(`it makes no things: ${like}`)
+  if (all.length > MOST_THINGS) throw at(`it makes ${all.length} things, at most ${MOST_THINGS}`)
+  const back = new Set<string>()
+  let parts = 0
+  for (const one of all) {
+    if (!isRecord(one) || !made.has(one.id)) throw at(`it gives back something that no thing(…) made: ${got(one)}`)
+    if (back.has(one.id)) throw at(`it gives back "${one.id}" twice`, made.get(one.id))
+    back.add(one.id)
+    parts += one.parts?.length ?? 0
+  }
+  if (parts > MOST_PARTS)
+    throw at(`it makes ${parts} parts, at most ${MOST_PARTS}: take repeat for what is there often`)
+  // By their names changes find the parts again.
+  return all.map((one) => (one.parts ? { ...one, parts: named(one.parts) } : one))
+}
+
+const without = <T extends object>(fields: T): T =>
+  Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined && value !== null)) as T
+
+/**
+ * Makes a build, or makes it again with something else set: another program, other options, another place. What was changed by
+ * hand about its things stays. The house that is given stays as it is; throws a `BuildError` when it can't be done.
+ */
+export async function rebuild(
+  house: WrittenHouse,
+  id: string,
+  fields: BuildFields = {},
+  work: BuildWork = {},
+): Promise<BuildResult> {
+  refuseFilled(house)
+  const odd = Object.keys(fields).find((key) => !FIELDS.includes(key))
+  if (odd) throw new BuildError(`a build has no "${odd}": there are ${FIELDS.join(', ')}`)
+  const { code, like, options = {}, ...place } = fields
+  if (code !== undefined && (typeof code !== 'string' || !code.trim()))
+    throw new BuildError('code: the text of the program')
+  if (!isRecord(options)) throw new BuildError('options: values by their names, such as {rows: 40}')
+  const old = buildIn(house, id)
+  const model = like === undefined ? undefined : buildIn(house, like)
+  if (!old) {
+    const wrong = wrongName(house, id)
+    if (wrong) throw new BuildError(wrong)
+    if (like !== undefined && !model) throw new BuildError(noBuild(house, like))
+    if ((code === undefined) === (model === undefined))
+      throw new BuildError(`${noBuild(house, id)}. A new one needs code`)
+  } else if (like !== undefined) throw new BuildError(`"${id}" is there already: like is for a new build`)
+
+  const from = old?.from ?? model?.from ?? freeName(house, id)
+  const text = code ?? house.sources![from]!
+  const meant = Object.fromEntries(Object.entries(options).filter(([, value]) => value !== null)) as OptionValues
+  const set = Object.fromEntries(Object.entries({ ...(old ?? model)?.options, ...options }).filter(([, value]) => value !== null)) as OptionValues // prettier-ignore
+  const next: Build = without({ ...(old ?? { id, from, controls: [] }), ...place, options: set }) as Build
+  const sources = { ...house.sources, [from]: text }
+  const first = await make({ ...house, sources }, next, meant, old && house.sources![from]!, work)
+  // Others of the same program are as it is now, too.
+  let all = first
+  if (code !== undefined)
+    for (const other of house.builds ?? [])
+      if (other.from === from && other.id !== id) {
+        const more = await make(all.house, other, {}, house.sources![from]!, work)
+        const [things, gone, waiting] = (['things', 'gone', 'waiting'] as const).map((key) => [
+          ...all[key],
+          ...more[key],
+        ])
+        all = { ...first, house: more.house, things: things!, gone: gone!, waiting: waiting!, problems: [...all.problems, ...more.problems] } // prettier-ignore
+      }
+  const done = withoutEmptyBuilds(all.house)
+  const [wrong] = validateHouse(done)
+  if (wrong) throw new BuildError(wrong)
+  return { ...all, house: done, build: buildIn(done, id)! }
+}
+
+export const noBuild = (house: WrittenHouse, id: unknown): string => {
+  const all = house.builds?.map((one) => one.id).join(', ')
+  return `there is no build "${String(id)}"${all ? `; there is ${all}` : ''}`
+}
+function freeName({ sources = {} }: WrittenHouse, id: string): string {
+  let name = `${id}.build.ts`
+  for (let n = 2; Object.hasOwn(sources, name); n++) name = `${id}-${n}.build.ts`
+  return name
+}
+
+/** One build with the program that `house` has for it by now; `before`: the text that made what is there. */
+async function make(
+  house: WrittenHouse,
+  next: Build,
+  meant: OptionValues,
+  before: string | undefined,
+  work: BuildWork,
+): Promise<BuildResult> {
+  const old = buildIn(house, next.id)
+  const now = await run(house.sources![next.from]!, next, meant, work)
+  const problems = [...now.problems]
+  let was: HouseObject[] | undefined
+  if (old && before !== undefined)
+    try {
+      was = placedBuild(old, (await run(before, old, {}, work)).things)
+    } catch (error) {
+      if (!(error instanceof BuildError)) throw error
+      // It did run once: another release refuses something in it.
+      was = undefined
+      problems.push(
+        `the program that was there does not run any more, so what was changed by hand is lost: ${error.message}`,
+      )
+    }
+  const { options: _, ...rest } = next
+  const build: Build = {
+    ...rest,
+    ...(Object.keys(now.options).length && { options: now.options }),
+    controls: now.controls,
+  }
+  // Without its first program nobody knows what it made: all that has its name goes.
+  const gone = old && !was ? house.objects.filter(({ id }) => id.startsWith(`${old.id}.`)) : was
+  const { faults, ...made } = withBuild(house, build, placedBuild(build, now.things), gone)
+  for (const { change, message } of faults)
+    problems.push(`the change by hand of ${change.join('.')} is left out: ${message}`)
+  return { ...made, build, problems }
+}

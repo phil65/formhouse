@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { arc } from '../src/agent/arc'
+import { arc } from '../src/props/arc'
 import { partGeometry } from '../src/build/shapes'
 import { partBoxes } from '../src/house/catalog'
 import { expanded, lineOf, stripOf, tubeOf } from '../src/house/expand'

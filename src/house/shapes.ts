@@ -126,6 +126,15 @@ function isTooDeep(value: unknown): boolean {
   }
   return false
 }
+const isControls = (v: unknown) =>
+  Array.isArray(v) &&
+  v.length <= 100 &&
+  v.every((control) => isRecord(control) && typeof control.name === 'string' && isSetting(control.value))
+const sources = test({ type: 'object', additionalProperties: { type: 'string' } }, (v) =>
+  isRecord(v) && Object.values(v).every((one) => typeof one === 'string')
+    ? undefined
+    : 'programs by their names, such as {"stadium.build.ts": "export default function …"}',
+)
 /** What else is wrong in it is a warning of `recipeFaults`: files have always opened with it. */
 const recipe = test(
   settings({
@@ -325,7 +334,22 @@ export const SHAPES = {
     circuits: optional(many('circuit')),
     underlays: optional(many('underlay')),
     films: optional(many('film')),
+    builds: optional(many('build')),
+    sources: optional(sources),
     look: optional(look),
+  },
+  build: {
+    id,
+    from: text,
+    position: optional(point),
+    rotation: optional(number(-3600, 3600, ' (degrees)')),
+    floor: optional(text),
+    seed: optional(seed),
+    options: optional(options),
+    controls: test({ type: 'array', items: settings({ name: { type: 'string' } }) }, (v) =>
+      isControls(v) ? undefined : 'a list of what can be set, as rebuild() writes it',
+    ),
+    changes: optional(changes),
   },
   film: {
     id,

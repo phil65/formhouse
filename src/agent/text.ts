@@ -22,7 +22,9 @@ import { lineLength } from '../house/lines.js'
 import { underlaySize } from '../house/underlay.js'
 import { capacity, FEEDS_ALONE, type CircuitGroup, largestFuse, powerOf, type Trouble } from '../house/power.js'
 import { productName } from '../house/product.js'
+import { thingsOfBuild } from '../house/builds.js'
 import type {
+  Build,
   Control,
   Building,
   Circuit,
@@ -226,6 +228,13 @@ function flatText(house: House, { storey, storeys }: Building): string {
 export const houseLine = (house: House) =>
   `"${house.name}", ${house.building ? flatText(house, house.building) : 'a house of its own, not a flat'}`
 
+/** A build in one line: what can be set, and how to get at its program. */
+function buildLine(house: House, { id, controls }: Build): string {
+  const { length } = thingsOfBuild(house, { id })
+  const set = optionsText(controls)
+  return `Build "${id}": ${length} thing${length === 1 ? '' : 's'} ("${id}.…") made by one program${set ? `; ${set}` : ''}. set("${id}", {options: {…}}) makes it again, build("${id}") has its program.`
+}
+
 /** What is said of a house before its floors: a flat, its materials and films. */
 export function aboutLines(house: House): string[] {
   const photos = Object.keys(house.materials).filter((name) => !isPattern(house.materials[name]!.image))
@@ -236,6 +245,7 @@ export function aboutLines(house: House): string[] {
       : []),
     ...(photos.length ? [`Photo materials: ${photos.join(', ')}`] : []),
     ...(patterns.length ? [`Your patterns: ${patterns.join(', ')}`] : []),
+    ...(house.builds ?? []).map((build) => buildLine(house, build)),
     ...(house.films?.length
       ? [`Films kept with the house (film(id) plays one): ${house.films.map((film) => quoted(film)).join(', ')}`]
       : []),

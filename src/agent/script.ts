@@ -48,6 +48,7 @@ import {
   type House,
   type HouseObject,
   LINE_TYPES,
+  type Build,
   type P2,
   type PhotoMaterial,
   type Rect,
@@ -111,7 +112,9 @@ import {
   roofLine,
   wallLine,
 } from './text.js'
-import { arc } from './arc.js'
+import { arc } from '../props/arc.js'
+import { type BuildFields, type BuildResult, noBuild, rebuild } from '../props/build.js'
+import { BuildError, buildIn, thingsOfBuild } from '../house/builds.js'
 import { filmGuide, filmReport, type FilmTry, isPoint, readFilm, readStill, remarkText, tryFilm } from './films.js'
 import { dropFilm, findKept, keepFilm, newlyInTheWay, tryKept, writtenOf } from './kept.js'
 import { placeText, troubleAt } from './camera.js'
@@ -122,6 +125,7 @@ import { UNDERLAY_GUIDE } from './underlays.js'
 import { movesGuide, report, type Try, tryOut, withTrack } from './moves.js'
 import type { ToolOptions, ViewControl, ViewTarget } from './tools.js'
 
+const BUILD_FIELDS = ['options', 'code', 'at', 'position', 'rotation', 'seed', 'floor']
 const MAX_PICTURES = 4
 /** So often a program runs again because it names a prop nobody has run yet; mostly it names all of them the first time. */
 const MAX_ROUNDS = 12
@@ -776,8 +780,65 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         if (!found) throw fail(unknownId(draft, isBag(id) ? id.id : id, ...kinds))
         return found
       }
-      const idsOf = (ids: unknown, ...kinds: Found['kind'][]) =>
-        (Array.isArray(ids) ? ids : [ids]).map((id) => must(id, ...kinds).id)
+      const buildOf = (id: unknown) => buildIn(written, isBag(id) ? id.id : id)
+      /** A build stands for all its things. */
+      const withThings = (ids: unknown): unknown[] =>
+        (Array.isArray(ids) ? ids : [ids]).flatMap((id) => {
+          const build = buildOf(id)
+          return build ? thingsOfBuild(written, build).map((one) => one.id) : [id]
+        })
+      const idsOf = (ids: unknown, ...kinds: Found['kind'][]) => withThings(ids).map((id) => must(id, ...kinds).id)
+      /** What came of a build, by the house it was in: its program runs before the call, for the program waits for it. */
+      const built = new Map<string, BuildResult>()
+      const keyOfBuild = (id: unknown, fields: unknown) =>
+        keyOf(written.builds, written.sources, written.objects, Object.keys(written.materials), id, fields)
+      /** For a function that may make a build: `asked` says which one, and with what. */
+      const building = (
+        asked: (args: readonly unknown[]) => [string, BuildFields] | undefined,
+        run: (args: readonly unknown[]) => unknown,
+      ) =>
+        // prettier-ignore
+        Host.observe(Host.fn(run), {
+          async before({ args, signal }) {
+            const [id, fields] = asked(args) ?? []
+            if (id === undefined) return
+            const key = keyOfBuild(id, fields)
+            if (built.has(key)) return
+            try {
+              built.set(key, await rebuild(written, id, fields, { signal }))
+            } catch (error) {
+              throw error instanceof BuildError ? fail(error.message) : error
+            }
+          },
+        })
+      const takeBuild = ([id, fields]: [string, BuildFields]) => {
+        const { house, build, things, gone, waiting, problems } = built.get(keyOfBuild(id, fields))!
+        change(house)
+        for (const one of [...things, ...gone]) changed.add(one)
+        for (const text of problems) hints.add(`Build "${id}": ${text}.`)
+        if (waiting.length)
+          hints.add(
+            `Changed by hand in "${id}", but not there now: ${few(waiting).join(', ')}. The changes wait until the program makes it again.`,
+          )
+        return aboutBuild(house, build)
+      }
+      const aboutBuild = (house: WrittenHouse, { id, from, controls, changes, position, rotation }: Build) => ({
+        id,
+        options: settable(controls),
+        ...(position && { at: position }),
+        ...(rotation && { rotation }),
+        things: thingsOfBuild(house, { id }).map((one) => one.id),
+        ...(changes && { waiting: changes }),
+        code: house.sources![from]!,
+      })
+      /** The fields of a build as an agent writes them; those of its things are none of these. */
+      const buildFields = (given: unknown): BuildFields | undefined => {
+        if (!isBag(given)) return undefined
+        const { at, ...rest } = given
+        return { ...rest, ...(at !== undefined && { position: at as P2 }) }
+      }
+      const isForBuild = ([id, fields]: readonly unknown[]) =>
+        buildOf(id) !== undefined && isBag(fields) && Object.keys(fields).some((key) => BUILD_FIELDS.includes(key))
       /** Of what makes or takes a whole room; what one may not expect is told. */
       const inSteps = (name: string, work: () => RoomChange): string => {
         const { ops, notes, id } = guard(work)
@@ -828,7 +889,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           result.at = at
           if (isPoint(focus) && typeof aim === 'object' && 'at' in aim) return { ...result, look: aim.at }
         }
-        const list = (wanted.focus === undefined ? [] : [wanted.focus].flat()).flatMap((id) => {
+        const list = (wanted.focus === undefined ? [] : withThings(wanted.focus)).flatMap((id) => {
           const found = must(id)
           if (found.kind !== 'circuit') return [found]
           // A fuse is seen by what hangs on it.
@@ -1010,7 +1071,10 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         house: {
           ...lists,
           films: Host.getter(() => structuredClone(written.films ?? [])),
-          get: Host.fn(([id]) => thing(draft, must(id))),
+          get: Host.fn(([id]) => {
+            const build = buildOf(id)
+            return build ? aboutBuild(written, build) : thing(draft, must(id))
+          }),
           text: Host.fn(([part]) =>
             guard(() =>
               part === 'furniture'
@@ -1024,20 +1088,39 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
             ),
           ),
         },
-        set: Host.fn(([ids, fields]) => {
-          if (!isBag(fields)) throw fail('set(id, fields): the fields to change are missing')
-          const { at, ...rest } = fields
-          const list = idsOf(ids)
-          // A filter may find nothing.
-          if (!list.length) return
-          edit(
-            list.map((id) => ({
-              op: 'set',
-              id,
-              item: Array.isArray(at) ? { ...rest, position: at } : fields,
-            })),
-          )
+        ...(!running && {
+          build: building(
+            ([id, fields]) => (fields === undefined ? undefined : [String(id), buildFields(fields) ?? {}]),
+            ([id, fields]) => {
+              if (id === undefined) return (written.builds ?? []).map((one) => one.id)
+              if (fields === undefined) {
+                const build = buildOf(id)
+                if (!build) throw fail(noBuild(written, id))
+                return aboutBuild(written, build)
+              }
+              return guard(() => takeBuild([String(id), buildFields(fields) ?? {}]))
+            },
+          ),
         }),
+        set: building(
+          (args) => (isForBuild(args) ? [buildOf(args[0])!.id, buildFields(args[1])!] : undefined),
+          ([ids, fields]) => {
+            // prettier-ignore
+            if (isForBuild([ids, fields])) return void takeBuild([buildOf(ids)!.id, buildFields(fields)!])
+            if (!isBag(fields)) throw fail('set(id, fields): the fields to change are missing')
+            const { at, ...rest } = fields
+            const list = idsOf(ids)
+            // A filter may find nothing.
+            if (!list.length) return
+            edit(
+              list.map((id) => ({
+                op: 'set',
+                id,
+                item: Array.isArray(at) ? { ...rest, position: at } : fields,
+              })),
+            )
+          },
+        ),
         add: Host.fn(([type, fields, to]) => {
           if (typeof type !== 'string') throw fail('add(type, fields, to): the type is missing')
           try {
