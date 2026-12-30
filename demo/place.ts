@@ -98,7 +98,7 @@ export function factsOf({ scenery, look, weights = {} }: Place): Fact[] {
 /** In one line, for a small screen. */
 export function shortOf({ scenery }: Place): string {
   const { style, options = {}, water, ground = {} } = scenery
-  const kept = Object.values(options).filter((one) => typeof one === 'string')
+  const kept = Object.values(options).filter((one) => typeof one === 'string' && one !== 'none')
   const lies = typeof water === 'string' && water !== 'none' ? water : ground.kind
   return capital([style, ...kept, layoutOf(scenery).replace(/, .*/, ''), lies].filter(Boolean).join(', '))
 }
