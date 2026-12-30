@@ -11,7 +11,7 @@ import { got } from '../sandbox/words.js'
 import type { Meta } from '../meta.js'
 import { type Steps, Turns } from '../steps.js'
 import { farFrom, onPlan } from './box.js'
-import { manyFrom, noStyle, placeOf, settingsOf, shapeOf, type Terms, termsOf } from './check.js'
+import { manyFrom, noLandmark, noStyle, placeOf, settingsOf, shapeOf, type Terms, termsOf } from './check.js'
 import { outskirtsOf } from './city/outskirts.js'
 import { mm } from './dice.js'
 import { lastOf, toldOf } from './districts.js'
@@ -190,7 +190,7 @@ function* grownFrom(
     ...(water && { water }),
     square: paving,
     ...(layout.streets && {
-      layout: { ...streets, houses: layout.wanted },
+      layout: { ...streets, ...(layout.sites && { sites: layout.sites }), houses: layout.wanted },
       fronts: frontsOf(layout),
       paths: pathsOf(layout),
     }),
@@ -294,12 +294,21 @@ export async function growScenery(given: unknown, options: GrowOptions = {}): Pr
       const maker = await other(style)
       if (typeof maker === 'object') rooms.set(style, maker.room)
     }
+    if (scenery.landmark !== undefined) {
+      const maker = await other(scenery.landmark)
+      if (typeof maker === 'string') {
+        found.push(noLandmark(scenery, maker))
+        // A copy of our own: the site stays a park.
+        delete scenery.landmark
+      }
+    }
     const { layout, ...rest } = placeOf(scenery, main, water, { roomOf: (style) => rooms.get(style) })
     // A look that can't be read may be the reason: it could have said that there is no water.
     if (!layout) return { problems: [...rest.problems, ...problemsIn(scenery, found, 'warning')], style: [] }
     if (options.only === 'layout') {
       const plain = await turns.run(grownFrom({ ...scenery, trees: 0 }, layout, { land, tint }, []))
-      return { grown: plain, problems: rest.problems, style: [], used: layout.used.map(({ id }) => id) }
+      const all = [...rest.problems, ...problemsIn(scenery, found, 'warning')]
+      return { grown: plain, problems: all, style: [], used: layout.used.map(({ id }) => id) }
     }
     const reasons = new Reasons()
     const tasks = await tasksOf(scenery, layout, { main, other, textOf, looks, found })
@@ -425,7 +434,7 @@ async function tasksOf(
       const message = `changes "${from}": use: the style "${maker.style}" has no fronts for that: all its houses are homes`
       tell(`${from} use ${maker.style}`, [{ message, item: change, key: 'use' }])
     }
-    const said = own ?? (scenery.uses && usesAt(scenery.uses, facts, layout.seed))
+    const said = own ?? (scenery.uses && !plot.site && usesAt(scenery.uses, facts, layout.seed))
     tasks.push({
       plot,
       facts: { ...facts, ...(hears && said && { use: usedOf(said) }) },

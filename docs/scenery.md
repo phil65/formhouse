@@ -46,6 +46,7 @@ changes:
 | `city` | blocks of houses between straight avenues and streets: [below](#a-city) | |
 | `trees` | how many trees and shrubs, 0 to 400, or [how they look](#trees) as well | what suits the ground: 60 on a meadow |
 | `outside` | what is around the houses: a fountain, stalls, lamps, signposts, an avenue, gardens, fields, boats, and in a city traffic lights, cars and things on the pavements; or `none`: [below](#around-the-houses) | what suits the ground |
+| `landmark` | the style of the one large building on the site that a layout keeps, such as `lighthouse`: [landmarks](#landmarks) | none, a small park |
 | `look` | what the style and all pieces in the houses hear, or the name of a JSON file with that: [looks](programs.md#looks) | none |
 | `changes` | by the id of a plot what is different there, or `none`: then one more house comes at the end; by that of a way or a block for [all of its houses](#districts); or by the id of a thing outside; 200 at most: [below](#changes-by-hand) | none |
 
@@ -706,7 +707,24 @@ and the default takes the old way.
 ### Landmarks
 
 These have the role `landmark` in the stock. Each has its own rooms and stairs. Try one [by itself](house.md) with
-`{ "from": "castle", "plot": { "wide": 20, "deep": 22 } }`. To put just one in a place, choose a plot on its map and use
+`{ "from": "castle", "plot": { "wide": 20, "deep": 22 } }`.
+
+Every [layout](layouts.md#the-kinds) keeps a site for one. `landmark` says what stands there. It can be any style, also one of your own:
+
+```yaml
+style: harbour
+layout: canals
+landmark: lighthouse
+changes:
+  quay: { options: { mark: belt } } # the id of the site: options, seed, look, or a finished house
+```
+
+The site is `axis` in the old town, `hilltop` in the hill town, `quay` at the canals and `green` in the garden suburb, with a
+number after it if a way has that name. `describeScenery` tells it. Without `landmark` a small park is there, as with `quay: none`.
+A landmark comes on top of `houses` and moves no other house. What is said about its way doesn't count for it. A
+drawing may have several sites: `landmark` is for the first, `changes` with `from` for each.
+
+A village and a city keep no site. There, or for a second one, choose a plot on the map and use
 `changes`. Its size stays the same. A refusal says how much space to allow, width first.
 
 ```yaml

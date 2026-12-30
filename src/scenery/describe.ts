@@ -2,6 +2,7 @@
 import { bounds, pointInPolygon, sideOf } from '../house/plan.js'
 import type { P2 } from '../house/schema.js'
 import { keyOf } from './layouts/network.js'
+import { isGreen } from './layouts/sites.js'
 import { summitOf } from './grades.js'
 import { nearestOn } from './ground.js'
 import { mm, reach } from './dice.js'
@@ -147,7 +148,10 @@ function networkIn({ open, sites = [] }: NonNullable<Grown['layout']>, ways: Way
     }
     return `${id} from ${metres(outline[0]!)} around ${outline.slice(1).map(metres).join(' ')}`
   })
-  const large = sites.map(({ is, at }) => `${is} at ${metres(at)}`)
+  const large = sites.map(({ id, is, at }) => {
+    const isBuilt = used.some((plot) => plot.id === id)
+    return `${is} at ${metres(at)}${isBuilt ? ` with a landmark, ${id}` : isGreen(is) ? `, free for a landmark (${id})` : ''}`
+  })
   const routes = ways.map(({ name, id, is, line, levels, until }) => {
     const run = line.flatMap((p, i) => {
       const others = at.get(keyOf(p))!.filter((other) => other !== id)
@@ -281,6 +285,7 @@ export function describeScenery({
   const grows = shrubs ? `${some(trees.length - shrubs, 'tree')}, ${some(shrubs, 'shrub')}` : some(trees.length, 'tree')
   const used = plots.filter(({ id }) => houses.some((house) => house.id === id))
   const free = plots.filter((plot) => !used.includes(plot))
+  const last = houses.findLast(({ id }) => !plots.some((plot) => plot.id === id && plot.site))
   const names = houses.map(({ house }) => kindOf(house.name))
   const kinds = [...new Set(names)].map((name) => ({ name, count: names.filter((one) => one === name).length }))
   // With many kinds the most frequent ones.
@@ -311,7 +316,7 @@ export function describeScenery({
         .join(', ') || 'none'
     }${more}.`,
     ...special.map(({ id, house, at }) => `The only ${kindOf(house.name).toLowerCase()} is ${id} at ${metres(at)}.`),
-    ...(houses.length ? [`The house furthest out is ${houses.at(-1)!.id} at ${metres(houses.at(-1)!.at)}.`] : []),
+    ...(last ? [`The house furthest out is ${last.id} at ${metres(last.at)}.`] : []),
     ...(plain.length
       ? [
           `${plain.length === 1 ? 'A plain house stands' : 'Plain houses stand'} on ${plain.map(({ id }) => id).join(', ')}: the style has none for ${plain.length === 1 ? 'it' : 'them'}.`,

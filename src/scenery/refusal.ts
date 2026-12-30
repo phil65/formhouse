@@ -2,7 +2,7 @@
 import type { Fault } from '../house/problem.js'
 import { isRecord } from '../house/shapes.js'
 import { got } from '../sandbox/words.js'
-import { type Told, toldOf } from './districts.js'
+import { LANDMARK, type Told, toldOf } from './districts.js'
 import type { Plot, Scenery, StyledHouse } from './schema.js'
 
 type Group = 'options' | 'wishes' | 'plot'
@@ -60,6 +60,10 @@ export function refusalsIn(scenery: Scenery, houses: readonly { plot: Plot; refu
     else all.set(text, { refused, teller, ids: [plot.id] })
   }
   return [...all.values()].map(({ refused, teller, ids }) => {
+    if (teller?.id === LANDMARK) {
+      const message = `landmark: ${refused.message}. A plain house stands at ${ids[0]}`
+      return { message, item: scenery, key: LANDMARK }
+    }
     const { message, ...own } = refusalFault(teller?.change ?? scenery, refused, teller && `changes "${teller.id}", `)
     if (ids[0] === teller?.id) return { ...own, message: `${message}. A plain house stands there` }
     const more = ids.length > NAMED ? ` and ${ids.length - NAMED} more` : ''

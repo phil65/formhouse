@@ -17,7 +17,8 @@ export { LAYOUTS }
 
 export function freezeLayout(grown: Grown): Drawn {
   if (!grown.layout) throw new Error('Only a place with layout can keep its streets')
-  return structuredClone({ ...grown.layout, plots: grown.plots })
+  // What stands on a site follows from the scenery, as every other house does.
+  return structuredClone({ ...grown.layout, plots: grown.plots.filter((plot) => !plot.site) })
 }
 
 function drawn({ square, open, ways, canals, sites, plots, frontage }: Drawn): Streets {

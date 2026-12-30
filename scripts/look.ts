@@ -107,12 +107,13 @@ async function tasteQuestions(): Promise<Record<string, Question>> {
   return Object.fromEntries([...found].map(([name, { names, about }]) => [`taste_${name}`, choice(about, same(names))]))
 }
 
-const styles = Object.entries(SHIPPED).filter(
-  ([, { meta }]) => !(meta?.roles as readonly string[])?.includes('landmark'),
-)
+const isLandmark = ([, { meta }]: [string, (typeof SHIPPED)[string]]) => meta.roles.includes('landmark')
+const styles = Object.entries(SHIPPED).filter((one) => !isLandmark(one))
+const landmarks = Object.entries(SHIPPED).filter(isLandmark)
 const questions: Record<string, Question> = {
   style: choice('What the houses look like', Object.fromEntries(styles.map(([name, { meta }]) => [name, meta!.about!]))),
   layout: choice('How it is laid out', Object.fromEntries(Object.entries(LAYOUTS).map(([name, [about]]) => [name, about]))),
+  landmark: choice('The one large building that everybody knows it by', { ...Object.fromEntries(landmarks.map(([name, { meta }]) => [name, meta.about])), none: 'no such building' }),
   climate: choice('The climate, and so what grows there', same(CLIMATES)),
   ground: choice('What the place lies on', GROUND),
   water: choice('The water beside it', WATER),
@@ -173,10 +174,13 @@ const outside = {
 }
 const name = args.out.split('/').at(-1)!
 const [water, horizon] = [best('water'), best('horizon')]
+const laid = LAYOUTS[best('layout')]![1]
 const scenery = {
   style: best('style'),
   seed: Number(args.seed),
-  ...LAYOUTS[best('layout')]![1],
+  ...laid,
+  // Only a layout keeps a site for one.
+  ...('layout' in laid && best('landmark') !== 'none' && { landmark: best('landmark') }),
   climate: best('climate'),
   ground: { kind: best('ground'), ...(horizon !== 'none' && { horizon }) },
   water,
@@ -201,4 +205,11 @@ console.log(
   'outside',
   JSON.stringify(Object.fromEntries(under('outside_').map((key) => [key.slice(8), answers[key]?.noul]))),
 )
-console.log('styles', JSON.stringify(weightsOf('style')), 'layouts', JSON.stringify(weightsOf('layout')))
+console.log(
+  'styles',
+  JSON.stringify(weightsOf('style')),
+  'layouts',
+  JSON.stringify(weightsOf('layout')),
+  'landmarks',
+  JSON.stringify(weightsOf('landmark')),
+)

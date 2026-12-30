@@ -73,8 +73,8 @@ with fifteen uses. Baths and kitchens are pieces a look can replace, and [weight
 
 Next, agreed with the owner on 2026-12-30:
 
-1. **Landmarks at their sites.** The four [layouts](layouts.md#the-kinds) keep sites (`Streets.sites`, by `is`: `axis`, `hilltop`, `quay`, `green`), and there are six styles for single buildings. What is missing is who puts
-   a lighthouse at the end of the quay: a word in the scenery, and a style that says for which kind of site it is. Without a word the site stays a park.
+1. **Landmarks at their sites**: done. [`landmark`](scenery.md#landmarks) names a style, and the site of the layout becomes a plot of its own (`Plot.site`), so changes, insides and keeping a house work there as
+   everywhere. Which one suits a place is chosen when it is written: by the tags in the stock, or by `scripts/look.ts`. Still open: a lighthouse in a town of canals stands at the head of the canal, also where there is a sea.
 2. **Floor plans with more life**, and one library of them for `insides`, for styles that plan by themselves and for a house from wishes: kinds of rooms as data, family houses that differ more from seed to seed, no
    courtyards full of large baths. With it a corner shop for `suburb`, whose plans are its own; `toadstool` has none either.
 3. **A western town.** `log` has false fronts once it hears a use, but [the script](weights.md) gives the gold rush domes of clay, for its `about` doesn't say so, and an abandoned town has no shops to show them.

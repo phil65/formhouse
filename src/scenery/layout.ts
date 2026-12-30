@@ -2,6 +2,7 @@
 import type { P2 } from '../house/schema.js'
 import type { Core } from './box.js'
 import { networkOf } from './layouts/index.js'
+import { landmarksOn } from './layouts/sites.js'
 import type { Streets } from './layouts/types.js'
 import { cityOf } from './city/index.js'
 import { isOpen } from './districts.js'
@@ -67,8 +68,10 @@ export interface Layout extends Omit<Plan, 'plotsOn' | 'core'> {
   used: Plot[]
   /** The one that gets the next house. */
   next: Plot | undefined
-  /** How many houses there are to be. */
+  /** How many houses there are to be, besides the landmarks. */
   wanted: number
+  /** All that the streets keep free. `streets.sites` are those without a building. */
+  sites?: Streets['sites']
   /** Not there where there is no water. */
   water?: Basin
   /** What of the water that is wished for has no room. */
@@ -123,10 +126,18 @@ export function layoutOf(scenery: Scenery, room: Room, wished?: Wished, roomOf: 
     }
   const plots = water || !all ? plotsOn({ hills, ways, water }) : all
   const open = plots.filter((plot) => isOpen(scenery, plot))
-  const wanted = village?.houses ?? city?.houses ?? plan.houses ?? Math.min(MOST_HOUSES, open.length)
+  const said =
+    village?.houses ?? city?.houses ?? (typeof scenery.layout === 'object' ? scenery.layout.houses : undefined)
+  // What nobody has said is as many as there is room for.
+  const wanted = said ?? Math.min(plan.houses ?? MOST_HOUSES, open.length)
+  const { streets } = plan
+  const marks = streets ? landmarksOn(streets, scenery, { hills, ways }) : []
+  const isFree = ({ id }: { id: string }) => !marks.some((plot) => plot.id === id)
   return {
-    ...{ ...plan, seed, size, room, hills, ways, plots, wanted },
-    used: open.slice(0, wanted),
+    ...{ ...plan, seed, size, room, hills, ways, wanted },
+    ...(streets?.sites && { sites: streets.sites, streets: { ...streets, sites: streets.sites.filter(isFree) } }),
+    plots: marks.length ? [...plots, ...marks] : plots,
+    used: [...open.slice(0, wanted), ...marks],
     next: open[wanted],
     ...(water && { water }),
     ...(missing.length && { missing }),

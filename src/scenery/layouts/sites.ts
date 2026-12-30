@@ -1,9 +1,13 @@
 /** A green at the head of a lane, on high ground or overlooking the water. */
 import type { P2 } from '../../house/schema.js'
-import { corners } from '../box.js'
-import { angleOf, point, reach } from '../dice.js'
+import { corners, onPlan } from '../box.js'
+import { angleOf, mm, point, reach } from '../dice.js'
 import { gradeOf } from '../grades.js'
+import { nearestOn } from '../ground.js'
+import type { Lie } from '../layout.js'
 import { plotFrom } from '../plots.js'
+import type { Plot, Scenery } from '../schema.js'
+import { DEEP, WIDE } from '../style.js'
 import { banksOf } from '../water/canals.js'
 import { along, lengthOf } from '../ways.js'
 import { clearOf } from './plots.js'
@@ -63,4 +67,33 @@ export function reserve(
     }
   }
   return streets
+}
+
+/**
+ * The sites with a building, as plots of their own: `landmark` is for the first, `changes` by its id for each. What nobody
+ * says a word about stays a park. A plot is as large as the site, up to what a style knows, with the same front.
+ */
+export function landmarksOn(
+  { sites = [] }: Streets,
+  { landmark, changes = {} }: Pick<Scenery, 'landmark' | 'changes'>,
+  { ways, hills }: Pick<Lie, 'ways' | 'hills'>,
+): Plot[] {
+  return sites
+    .filter(({ is }) => isGreen(is))
+    .flatMap((site, i): Plot[] => {
+      const { id, is, rotation } = site
+      const change = Object.hasOwn(changes, id) ? changes[id]! : {}
+      if (change === 'none' || !(change.from ?? change.house ?? (i ? undefined : landmark))) return []
+      const half = [Math.min(site.half[0], WIDE[1] / 2), Math.min(site.half[1], DEEP[1] / 2)] as P2
+      if (half[0] < WIDE[0] / 2 || half[1] < DEEP[0] / 2) return []
+      const front = onPlan(site, [0, -site.half[1]])
+      const roads = ways.filter((way) => way.is !== 'stairs')
+      const [way] = roads
+        .map((one) => ({ ...one, far: nearestOn(one.line, front).far - one.wide / 2 }))
+        .sort((a, b) => a.far - b.far)
+      if (!way) return []
+      const height = way.levels ? gradeOf(way)(front) : hills(nearestOn(way.line, front).at)
+      const at = onPlan(site, [0, half[1] - site.half[1]]).map(mm) as P2
+      return [{ id, site: is, way: way.id, at, rotation, half, height }]
+    })
 }

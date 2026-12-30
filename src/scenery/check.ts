@@ -8,6 +8,7 @@ import { MOST_OPTIONS, optionFaults, type Options } from '../sandbox/options.js'
 import { got, joined } from '../sandbox/words.js'
 import { drawingFaults, placedFaults } from './layouts/check.js'
 import { DRAWING, LAYOUTS, PARTS } from './layouts/fields.js'
+import { isGreen } from './layouts/sites.js'
 import type { Drawn } from './layouts/types.js'
 import { FACHWERK } from './fachwerk/index.js'
 import {
@@ -271,7 +272,8 @@ function shapeFaults(value: unknown, styles: readonly string[]): Fault[] {
 function roomFaults(scenery: Scenery, { used, wanted, size, ways, water, short }: Layout): Fault[] {
   const { village, city, ground } = scenery
   if (city && short) return cityRoomFaults(scenery, short, size)
-  if (used.length >= wanted) return []
+  const count = used.filter((plot) => !plot.site).length
+  if (count >= wanted) return []
   const instead = joined([
     'fewer houses',
     ...(village && ways.length < MOST_WAYS ? ['another way'] : []),
@@ -282,7 +284,7 @@ function roomFaults(scenery: Scenery, { used, wanted, size, ways, water, short }
     ...((ground?.hills ?? USUAL.hills) > 4 ? ['lower ground.hills'] : []),
     ...(Object.values(scenery.changes ?? {}).includes('none') ? ['fewer plots with none'] : []),
   ])
-  const only = `${ways.length === 1 ? 'one way has' : `${ways.length} ways have`} room for ${used.length}`
+  const only = `${ways.length === 1 ? 'one way has' : `${ways.length} ways have`} room for ${count}`
   if (scenery.layout)
     return [
       {
@@ -357,6 +359,10 @@ function idleFaults({ changes = {} }: Scenery, { plots, used, ways, wanted, city
         : fault(`no house stands ${isBlock ? 'in this block' : 'at this way'}`)
     }
     if (city && isBlockId(id)) return fault(`there is no such block; there are ${blocks[0]} to ${blocks.at(-1)}`)
+    if (streets?.sites?.some((site) => site.id === id && isGreen(site.is)))
+      return changes[id] === 'none'
+        ? []
+        : fault('nothing stands on this site: name a style with from, as in from: lighthouse, or in landmark')
     if (!ids.includes(id)) {
       // Which of these there are is only known once the houses stand.
       if (isThingId(id, ways, streets?.frontage === 'garden')) return []
@@ -382,6 +388,21 @@ export const noStyle = (id: string, change: PlotChange, why: string, main: strin
   item: change,
   key: 'from',
 })
+
+export const noLandmark = (scenery: Scenery, why: string): Fault => ({
+  message: `landmark: ${why}; its site stays a park`,
+  item: scenery,
+  key: 'landmark',
+})
+
+/** A landmark in a place that keeps no site for one. */
+function landmarkFaults(scenery: Scenery, { sites = [] }: Layout): Fault[] {
+  const { landmark } = scenery
+  if (landmark === undefined || sites.some(({ is }) => isGreen(is))) return []
+  const why = scenery.layout ? 'there is no room for its site here' : 'only a layout keeps a site for one'
+  const message = `landmark: ${why}: ${scenery.layout ? 'another seed, a larger ground.size' : 'layout: old-town'}, or name the style at a plot, as in changes: { ${scenery.city ? 'block-1-1-s1' : 'square-1'}: { from: ${landmark} } }`
+  return [{ message, item: scenery, key: 'landmark' }]
+}
 
 /** The same as far as it can be said without reading a style. */
 function plotFaults(scenery: Scenery, { used }: Layout, styles: readonly string[]): Fault[] {
@@ -477,6 +498,7 @@ export function placeOf(
   const idle = [
     ...(scenery.layout ? roomFaults(scenery, layout) : []),
     ...emptyFaults(scenery, layout),
+    ...landmarkFaults(scenery, layout),
     ...idleFaults(scenery, layout),
     ...(styles ? plotFaults(scenery, layout, styles) : []),
   ]
@@ -495,9 +517,14 @@ export function checkScenery(value: unknown, { styles = [] }: { styles?: readonl
   const terms = termsOf(scenery.style)
   // How much room the houses of a style of the host need, only it knows.
   if (!terms || manyFrom(scenery).some((style) => known.includes(style) && !termsOf(style))) return []
-  const { look, water } = scenery
+  const { look, water, landmark } = scenery
   // What a look in a file says about water nobody knows here: without any, nothing is called wrong that may be right.
   const isKnown = typeof look !== 'string' || water !== undefined
   const looks = typeof look === 'object' ? [look] : []
-  return placeOf(scenery, terms, isKnown ? landOf(scenery, terms, looks).water : undefined, { styles: known }).problems
+  const wished = isKnown ? landOf(scenery, terms, looks).water : undefined
+  const isMissing = landmark !== undefined && !known.includes(landmark)
+  const lost = isMissing ? [noLandmark(scenery, `there is no style "${landmark}"`)] : []
+  // A copy of our own.
+  if (isMissing) delete scenery.landmark
+  return [...problemsIn(scenery, lost, 'warning'), ...placeOf(scenery, terms, wished, { styles: known }).problems]
 }

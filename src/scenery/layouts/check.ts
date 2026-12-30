@@ -170,7 +170,8 @@ export function placedFaults(drawing: Drawn, { streets, ways, plots, size, water
       fault(site, 'at', `put "${site.id}" on free land`)
   }
   if (!drawing.plots) return faults
-  for (const [i, plot] of plots.entries()) {
+  // A landmark is where its site is, which has been looked at.
+  for (const [i, plot] of plots.filter((one) => !one.site).entries()) {
     const way = ways.find((one) => one.id === plot.way)
     const front = onPlan(plot, [0, -plot.half[1]])
     const line = way?.line ?? [...paving, paving[0]!]

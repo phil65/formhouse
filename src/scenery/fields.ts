@@ -34,6 +34,9 @@ export const LONGEST_NAME = 60
 /** Styles that are always there. */
 export const STYLES: readonly string[] = ['fachwerk', ...Object.keys(SHIPPED)]
 
+/** Those for a single building, to propose for a landmark; any other will do, too. */
+const LANDMARKS = Object.keys(SHIPPED).filter((name) => SHIPPED[name]!.meta.roles.includes('landmark'))
+
 function named(v: unknown): string | undefined {
   return typeof v === 'string' && v.trim() ? undefined : 'a name'
 }
@@ -402,6 +405,10 @@ export const SCENERY: Shape = {
     uses: {
       must: usesTest,
       text: 'Shops, cafes and more where many come by: how often each is there beside the others, or mixed; left out, only homes.',
+    },
+    landmark: {
+      must: test({ type: 'string', examples: LANDMARKS }, named),
+      text: 'The style of the one building on the site that a layout keeps for it, such as lighthouse; left out, a park is there.',
     },
     trees: {
       // Its limits stand at the top, for controls: they are for a number alone.

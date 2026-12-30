@@ -4,6 +4,9 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- [`landmark`](docs/scenery.md#landmarks): a lighthouse at the quay, a castle on the hilltop, a palm house on the green. One word puts a building of any style on the site that a layout keeps, and `changes` by the id of the site sets the rest. `scripts/look.ts` chooses one, too.
+- A layout without `houses` has as many as fit when its style needs broad plots, without a warning about houses nobody asked for.
+
 ## [0.30.0] - 2026-12-30
 
 - [Shop fronts](docs/scenery.md#shops-and-cafes) that match the trade behind them in nine more styles, from a market counter in `timber` to a row of shops under the towers of `downtown`.

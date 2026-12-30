@@ -14,18 +14,28 @@ export interface Told {
   change: PlotChange
 }
 
-type Changed = Pick<Scenery, 'changes'>
+type Changed = Pick<Scenery, 'changes' | 'landmark'>
+
+/** Where a file says what stands on a site, as an id. */
+export const LANDMARK = 'landmark'
 
 /** What is said about a way or a block. */
 export const saidOf = ({ changes = {} }: Changed, id: string): PlotChange | 'none' | undefined =>
   Object.hasOwn(changes, id) && (isBlockId(id) || isWayChange(id, [id])) ? changes[id] : undefined
 
-const entriesFor = (scenery: Changed, { way, block, id }: Plot) =>
-  [way, block, id].flatMap((one) => {
-    if (one === undefined) return []
-    const change = one === id ? scenery.changes?.[id] : saidOf(scenery, one)
-    return change === undefined ? [] : [{ id: one, change }]
-  })
+function entriesFor(scenery: Changed, { way, block, id, site }: Plot): { id: string; change: PlotChange | 'none' }[] {
+  const own = scenery.changes?.[id]
+  const { landmark: from } = scenery
+  const outer = site
+    ? from === undefined
+      ? []
+      : [{ id: LANDMARK, change: { from } }]
+    : [way, block].flatMap((one) => {
+        const change = one === undefined ? undefined : saidOf(scenery, one)
+        return change === undefined ? [] : [{ id: one!, change }]
+      })
+  return [...outer, ...(own === undefined ? [] : [{ id, change: own }])]
+}
 
 /** Whether a house may stand there: the innermost word counts. */
 export const isOpen = (scenery: Changed, plot: Plot): boolean => entriesFor(scenery, plot).at(-1)?.change !== 'none'

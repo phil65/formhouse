@@ -79,8 +79,8 @@ interface Streets {
 - Each [kind](#the-kinds) looks for one **landmark site** before laying out plots. Pick it by `is`, since
   `id` can have a number added to distinguish it from a way. Its centre is `at`, its half width and half depth
   are `half`, and `rotation` turns its south front towards a way, sometimes a footpath. The site takes
-  20 × 20 m or, where space is tight, 18 × 12 m. If neither fits it is left out. It grows as a small park.
-  The layout leaves the choice of [building](scenery.md#landmarks) open.
+  20 × 20 m or, where space is tight, 18 × 12 m. If neither fits it is left out. It grows as a small park,
+  or gets the building that [`landmark`](scenery.md#landmarks) names.
 - **Blocks are not data**: they are what the network encloses, and `blocksIn(ways)` traces their outlines along the centre lines. It drops blind alleys and the outside face. Where streets encircle the market it counts as a face too.
 - **Heights** usually come from the hills. For a town that sets its own heights, give `levels` on every way, one
   number per point in `line`, in metres above the plain (0 to 60). Ways must agree at junctions. Allow at most

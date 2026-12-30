@@ -67,6 +67,11 @@ export interface Scenery {
    * `mixed`. Left out: only homes. A style has to hear it.
    */
   uses?: UsesSaid
+  /**
+   * The style of the one building on the site that a layout keeps for it: `lighthouse`, or any other. Left out, a park is
+   * there. In `changes` the id of the site, such as `quay`, sets the rest of it, or a landmark on another site.
+   */
+  landmark?: string
   /** How many; default 60, on another ground than a meadow what suits it. Or how many and how they look: `{ count: 60, kind: 'leafy', season: 'autumn' }`. */
   trees?: number | TreesSaid
   /** What stands around the houses: on the square, along the ways, in gardens and fields. What is left out suits the ground; `none`: nothing. */
@@ -149,6 +154,8 @@ export interface Plot extends Box {
   way?: string
   /** Of the block it is in, in a city. */
   block?: string
+  /** It is a site that the layout keeps for a landmark, `quay` or `hilltop`: nothing that is said about its way counts for it. */
+  site?: string
   /** How high the ground is there. */
   height: number
 }

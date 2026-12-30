@@ -58,7 +58,7 @@ export async function withOutside(
       gardens: words.gardens,
       ground: kind,
       wood: isTint(values.wood) ? values.wood : undefined,
-      kindAt: (id) => lastOf(toldOf(scenery, plots.get(id)!), 'garden'),
+      kindAt: (id) => lastOf(toldOf(scenery, plots.get(id)!), 'garden') ?? (plots.get(id)!.site ? 'none' : undefined),
     }),
   )
   for (const { path, border } of gardens) {
