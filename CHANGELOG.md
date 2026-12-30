@@ -4,9 +4,10 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-30
+
 - Programs on a house may take 30 s instead of 4, enough to try some hundred places and check each. `timeout` of `createTools` sets another limit. Those of a piece keep 4 s, as they run again with every slider.
 - **Changes of a furnished house take half the time**: they no longer copy the parts of all its pieces, and what is known of their sizes is kept.
-
 - [`landmark`](docs/scenery.md#landmarks): a lighthouse at the quay, a castle on the hilltop, a palm house on the green. One word puts a building of any style on the site that a layout keeps, and `changes` by the id of the site sets the rest. `scripts/look.ts` chooses one, too.
 - `scripts/look.ts` also sets what only the chosen style has (`condition: abandoned`, `kind: bungalow`), and knows a main street and unpaved ones.
 - A layout without `houses` has as many as fit when its style needs broad plots, without a warning about houses nobody asked for.
