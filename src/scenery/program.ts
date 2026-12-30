@@ -103,7 +103,7 @@ const heardFault = (value: unknown): string | undefined =>
     : `hears must be a list of ${joined(HEARD.map((one) => `"${one}"`))}, got ${got(value)}`
 
 /** As in a file, and to a tenth of a millimetre: that is the same in every engine. */
-const plainText = (value: unknown): string =>
+export const plainText = (value: unknown): string =>
   JSON.stringify(value, (_, v) => (typeof v === 'number' ? Math.round(v * 1e4) / 1e4 + 0 : v)) ?? 'null'
 
 /**

@@ -59,6 +59,7 @@ import { fileProblems } from '../house/files.js'
 import type { FindRoom } from '../house/rooms.js'
 import { filled, type FindProp, namesProps, type NamedProp, type WrittenHouse } from '../house/props.js'
 import { asking, isAlike, propRunner, refuseBroken } from '../props/edit.js'
+import type { PropsOptions } from '../props/fill.js'
 import { bringOwn, isFileName, isPattern, ownOf, patternImage, svgOf } from '../house/pattern.js'
 import { surfaceFaults, validateHouse } from '../house/validate.js'
 import type { Run } from '../sandbox/code.js'
@@ -444,7 +445,9 @@ const unfurnished = (house: WrittenHouse): WrittenHouse => ({
  * to it: what furnishes them comes after the program and goes around what is there. An agent works in a house as it is; a program
  * makes it from nothing each time, and a door that goes around a cupboard that goes around a door comes to no end.
  */
-export type Running = (globals: Runtime.Globals) => Promise<Run>
+export interface Running extends PropsOptions {
+  run: (globals: Runtime.Globals) => Promise<Run>
+}
 
 /** One tool instead of many: a program reads, changes and looks at the house in a single call. */
 export function runTool(store: HouseStore, view: ViewControl, options: ToolOptions = {}, running?: Running): Tool {
@@ -491,7 +494,9 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         Object.assign((object: NamedProp) => asking(ran, unknown)(object), {
           room: (...[house, room]: Parameters<FindRoom>) => (running ? undefined : ran?.room?.(house, room)),
         })
-      const runNamed = options.props && propRunner(before, options.props)
+      const runNamed =
+        options.props &&
+        propRunner(before, options.props, running && { timeout: running.timeout, signal: running.signal })
       const hasNamed = (house: WrittenHouse) =>
         running ? house.objects.some(({ from }) => from !== undefined) : namesProps(house)
       // A file may be another one by now.
@@ -1019,7 +1024,9 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         }),
       })
       const run = () =>
-        running ? running(globals()) : runProgram(String(code ?? ''), globals, { foreign: options.foreign, timeout })
+        running
+          ? running.run(globals())
+          : runProgram(String(code ?? ''), globals, { foreign: options.foreign, timeout })
       let heard = before
       /** Everything it asked for has run, for rooms as high as they are now and in their looks. */
       const isKnown = () =>

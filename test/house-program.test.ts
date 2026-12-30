@@ -79,6 +79,35 @@ describe('the program of a house', () => {
     expect(await wrong(SHED, { options: { high: 3 } })).toContain('options: the program "my-shed.house.ts"')
   })
 
+  test('has no clock, and the same numbers in every engine', async () => {
+    const text = (code: string) => `export default function () { ${code} }`
+    expect(await wrong(text('AbortSignal.timeout(5)'))).toContain('AbortSignal')
+    const { house } = await grow({}, text('shell({ size: [Math.hypot(7.2, 1), 1.2 ** 9] })'))
+    expect(widthOf(house!)).toBe(7.2691)
+  })
+
+  test('places pieces as large as the look makes them, and gives no house that is wrong', async () => {
+    const box = `export const options = { depth: { type: 'number', minimum: 1, maximum: 3, default: 1 } }
+export default function (_, dice, { depth }) { return { parts: [part('box', { shape: 'box', size: [1, depth, 1], at: [0, 0, 0], surface: 'wood' })] } }`
+    const put = `export default function () { add('custom', { from: 'box.prop.ts', id: 'box', place: { room: 'room-1', against: 'north' } }) }`
+    const { house, problems } = await grow({ look: { values: { depth: 3 } } }, put, () => box)
+    expect(problems).toEqual([])
+    // Half of 3 m and the wall
+    expect(house!.objects[0]!.position[1]).toBeLessThan(6.4)
+    const twice = `export default function () { set('room-1', { from: 'bedroom' }); add('chair', { id: 'room-1.bed', at: [5, 4] }) }`
+    const wrongly = await growHouse({ from: FILE }, { styleOf: () => twice })
+    expect(wrongly.house).toBeUndefined()
+    expect(wrongly.problems[0]!.message).toContain('room-1.bed')
+  }, 20_000)
+
+  test('stops when nobody waits for it any more', async () => {
+    const controller = new AbortController()
+    const read = () => (controller.abort(), undefined)
+    const text = `export default function () { set('house', { look: 'my.look.json' }) }`
+    const growing = growHouse({ from: FILE, inside: false }, { styleOf: () => text, read, signal: controller.signal })
+    await expect(growing).rejects.toThrow()
+  })
+
   test('that comes to no end is stopped', async () => {
     const text = 'export default function () { while (true) {} }'
     const { house, problems } = await growHouse({ from: FILE }, { styleOf: () => text, timeout: 300 })
@@ -116,10 +145,11 @@ describe('the program of a house', () => {
   test('has the functions of the run tool, but for those that show something', async () => {
     const store = new HouseStore({ original: blankHouse('a', { floor: 'b', room: 'c' }) })
     let names: string[] = []
-    const tool = runTool(store, NO_VIEW, { props: () => undefined }, async (all) => {
+    const run = async (all: object) => {
       names = Object.keys(all)
       return { value: undefined, logs: [] }
-    })
+    }
+    const tool = runTool(store, NO_VIEW, { props: () => undefined }, { run })
     await tool.handler({})
     const seeing = ['look', 'show', 'select', 'move', 'film', 'guide', 'underlay']
     expect(names.filter((name) => !seeing.includes(name)).sort()).toEqual([...HOUSE_FUNCTIONS].sort())

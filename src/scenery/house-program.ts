@@ -8,7 +8,7 @@ import { runTool } from '../agent/script.js'
 import { NO_VIEW } from '../agent/no-view.js'
 import { HOUSE_TIMEOUT } from '../agent/program.js'
 import { blankHouse } from '../house/blank.js'
-import type { House } from '../house/schema.js'
+import type { House, Look } from '../house/schema.js'
 import { HouseStore } from '../house/store.js'
 import { MATERIAL_NAMES } from '../house/surface.js'
 import { type Meta, metaIn } from '../meta.js'
@@ -17,7 +17,7 @@ import { CodeError } from '../sandbox/code.js'
 import { chance } from '../sandbox/dice.js'
 import { type Generator, generatorOf } from '../sandbox/generator.js'
 import { type Options, optionsIn, type OptionValues } from '../sandbox/options.js'
-import type { Work } from './program.js'
+import { plainText, type Work } from './program.js'
 import { StyleError, type StyleProblem } from './reasons.js'
 
 /** What of the tool's functions is there: nobody looks on, so there is nothing to look at or to show. */
@@ -63,6 +63,15 @@ function nameOf(file: string): string {
   return words ? words[0]!.toUpperCase() + words.slice(1) : 'House'
 }
 
+interface Asked {
+  seed: string
+  set: OptionValues
+  name: string
+  /** What all in it hears, from outside. */
+  look?: Look
+  read?: ReadProp
+}
+
 export class HouseProgram {
   private constructor(
     private readonly generator: Generator,
@@ -99,39 +108,38 @@ export class HouseProgram {
 
   /** The house it builds, as somebody would have written it: rooms and pieces still name what furnishes them. */
   async build(
-    { seed, set, name, read = () => undefined }: { seed: string; set: OptionValues; name: string; read?: ReadProp },
+    { seed, set, name, look, read = () => undefined }: Asked,
     { timeout = HOUSE_TIMEOUT, signal }: Work = {},
   ): Promise<House> {
-    const store = new HouseStore({ original: blankHouse(nameOf(name), { floor: 'Ground floor', room: 'Room' }) })
+    const blank = blankHouse(nameOf(name), { floor: 'Ground floor', room: 'Room' })
+    // Its pieces are as large while it runs as they are in the end
+    const store = new HouseStore({ original: look ? { ...blank, look } : blank })
     const until = performance.now() + timeout
-    const functions = (all: Runtime.Globals): Runtime.Globals =>
-      Object.fromEntries(HOUSE_FUNCTIONS.flatMap((one) => (all[one] === undefined ? [] : [[one, all[one]]])))
-    const tool = runTool(
-      store,
-      NO_VIEW,
-      {
-        materials: MATERIAL_NAMES,
-        foreign: true, // The pieces that come along need nobody to read them
-        props: read,
-      },
-      async (all) => {
-        signal?.throwIfAborted()
-        const left = Math.min(HOUSE_TIMEOUT, Math.max(1, until - performance.now()))
-        const limits = { timeout: left, signal, globals: functions(all) }
-        return { value: await this.generator.make(set, (roll) => chance(seed, roll), limits), logs: [] }
-      },
-    )
+    const late = () => new StyleError([problem(`it isn't done after ${Math.round(timeout / 1000)} s`)])
+    const run = async (all: Runtime.Globals) => {
+      signal?.throwIfAborted()
+      const left = Math.min(HOUSE_TIMEOUT, until - performance.now())
+      if (left <= 0) throw late()
+      const globals = Object.fromEntries(HOUSE_FUNCTIONS.flatMap((one) => (all[one] ? [[one, all[one]]] : [])))
+      await this.generator.make(set, (roll) => chance(seed, roll), { timeout: left, signal, globals })
+      return { value: undefined, logs: [] }
+    }
+    // The pieces that come along need nobody to read them
+    const options = { materials: MATERIAL_NAMES, foreign: true, props: read }
     try {
-      await tool.handler({})
+      await runTool(store, NO_VIEW, options, { run, timeout, signal }).handler({})
     } catch (error) {
       signal?.throwIfAborted()
-      if (error instanceof CodeError) {
-        const why = error.kind === 'endless' ? `it isn't done after ${Math.round(timeout / 1000)} s` : firstOf(error)
-        throw new StyleError([problem(why, error.line)])
-      }
-      if (error instanceof Error) throw new StyleError([problem(firstOf(error).replace(/^Nothing was changed: /, ''))])
-      throw error
+      if (error instanceof StyleError || !(error instanceof Error)) throw error
+      if (!(error instanceof CodeError))
+        throw new StyleError([problem(firstOf(error).replace(/^Nothing was changed: /, ''))])
+      throw error.kind === 'endless' ? late() : new StyleError([problem(firstOf(error), error.line)])
     }
-    return structuredClone(store.house)
+    signal?.throwIfAborted()
+    if (performance.now() > until) throw late()
+    const { look: own, ...house } = store.house
+    // To a tenth of a millimetre it is the same in every engine
+    const same = JSON.stringify(own) === JSON.stringify(look)
+    return JSON.parse(plainText(same || !own ? house : { ...house, look: own }))
   }
 }

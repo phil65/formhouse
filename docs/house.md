@@ -164,7 +164,7 @@ export default function shed({ width, windows }: OptionsOf<typeof options>, dice
 ```
 
 ```json
-{ "from": "shed.house.ts", "seed": 2, "options": { "width": 5.5 }, "changes": { "window-1": "none" } }
+{ "from": "shed.house.ts", "seed": 2, "options": { "width": 5.5 }, "changes": { "window": "none" } }
 ```
 
 - **What is there**: `house` to read, `shell`, `growPlan`, `addRoom`, `split`, `join`, `addStorey`, `moveWall`, `add`, `set`, `remove`, `edit`,

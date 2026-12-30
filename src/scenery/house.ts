@@ -207,8 +207,9 @@ export async function growHouse(given: unknown, options: GrowOptions = {}): Prom
     const textOf = reader({}, options.read)
     const looks = await looksAt(file, textOf, '', found)
     const seed = seedAt(file.seed ?? USUAL.seed, ALONE, undefined)
+    const look = rolled(overlaid(looks), seed)
     const set = valuesOf(maker.options, {
-      ...heard(maker.options, rolled(overlaid(looks), seed).values),
+      ...heard(maker.options, look.values),
       ...file.options,
     })
     const hearsUse = maker.hears?.includes('use') ?? false
@@ -233,7 +234,8 @@ export async function growHouse(given: unknown, options: GrowOptions = {}): Prom
       ...(file.wishes && { wishes: file.wishes }),
     }
     const work = { timeout: since + timeout - performance.now(), signal }
-    const built = program && (await program.build({ seed, set, name, read: options.read }, work))
+    const built =
+      program && (await program.build({ seed, set, name, read: options.read, ...(looks.length && { look }) }, work))
     const [made] = built
       ? [{ ...task, house: built }]
       : await madeBy([task], { ...options, since, turns, count: memory.count, reasons })
@@ -258,8 +260,12 @@ export async function growHouse(given: unknown, options: GrowOptions = {}): Prom
     if (file.inside !== false) found.push(...shutFaults(house, file))
     // Of a style nobody asks how its things stand; whoever wrote the program put them there.
     if (built)
-      for (const { severity, message } of checkHouse(house))
-        reasons.add(ALONE, severity === 'error' ? 'error' : 'warning', message)
+      for (const { severity, message } of checkHouse(house)) {
+        // What furnishes it may have an id that the program has taken
+        if (severity === 'error') throw new StyleError([{ severity, message, plots: [] }])
+        reasons.add(ALONE, severity, message)
+      }
+    signal?.throwIfAborted()
     isDone = true
     const { wide, deep } = maker.room
     const usual = file.plot ? ` (its plots are ${wide[0]} to ${wide[1]} m wide and ${deep} m deep)` : ''

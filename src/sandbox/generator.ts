@@ -42,6 +42,9 @@ const CLOCK = 'there is no clock here: the same input always gives the same'
 /** In the place of what gives something else each time, or is there in some engines only; also for import and require. */
 const REFUSED = {
   Date: CLOCK,
+  // One that ends by itself after some time tells how long something took
+  AbortSignal: CLOCK,
+  AbortController: CLOCK,
   crypto: CLOCK,
   Buffer: 'there is no Buffer here',
   require: 'nothing can be loaded here: all it needs is in this file',

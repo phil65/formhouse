@@ -105,7 +105,7 @@ export async function furnished(
   for (const [id, mine] of inRooms) {
     const room = roomsOf(full).find((one) => one.id === id)
     // For one that nothing furnishes `growScenery` has told that; in one that is furnished they are done.
-    if (room && isFurnished(room)) room.changes = { ...room.changes, ...mine }
+    if (room && isFurnished(room)) room.changes = laidOver(room.changes, mine)
   }
 
   // The look of a room as well: by itself it would mean the same in every house.
@@ -168,4 +168,14 @@ const roomsOf = ({ floors }: House): Room[] => floors.flatMap(({ rooms }) => roo
 /** Nothing furnishes it any more: its things are among those of the house. */
 function plainRoom({ from: _, options: __, seed: ___, changes: ____, look: _____, ...own }: Room): Room {
   return own
+}
+
+/** Of a thing that both say something about, the fields of both. */
+function laidOver(below: Changes = {}, above: Changes): Changes {
+  const all = { ...below }
+  for (const [id, change] of Object.entries(above)) {
+    const old = all[id]
+    all[id] = typeof old === 'object' && typeof change === 'object' ? { ...old, ...change } : change
+  }
+  return all
 }
