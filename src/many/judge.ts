@@ -1,6 +1,7 @@
 /** Judge: what a function of the host says of the few that are left, as a number each. */
 import type { Turns } from '../steps.js'
 import type { Candidate, Disagreed, Judge, Prefer, Rate, Work } from './types.js'
+import { isRate } from './wish.js'
 
 /** How much an answer is for the one that was shown first, from 0 to 1. */
 function forFirst(name: string, answer: unknown): number {
@@ -66,7 +67,7 @@ export async function judge<T, O>(
 ): Promise<Said<O>> {
   const all: Said<O> = { disagreed: [], questions: 0 }
   for (const [name, one] of Object.entries(judges)) {
-    const said = await ('rate' in one ? rated(name, one, short, turns, work) : preferred(name, one, short, turns, work))
+    const said = await (isRate(one) ? rated(name, one, short, turns, work) : preferred(name, one, short, turns, work))
     all.disagreed.push(...said.disagreed)
     all.questions += said.questions
   }

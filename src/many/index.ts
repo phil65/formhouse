@@ -12,6 +12,9 @@
  *
  * It can't do better than the best of what is made, and it asks nobody: a judge is a function of the host. The same
  * candidates, measures and answers give the same choice.
+ *
+ * A trial, which only `formhouse/program` hands out: whether numbers or answers pick what a person picks is not known
+ * (`docs/ideas.md`).
  */
 import { Turns } from '../steps.js'
 import { candidates } from './candidates.js'

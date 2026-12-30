@@ -25,14 +25,18 @@ function each<T, O>(pool: Candidate<T, O>[], all: readonly By[]): Picked<T, O>[]
   return [...picked].map(([one, why]) => ({ one, why }))
 }
 
-/** The mean of what their measures differ by, each counted from 0 at the least of all to 1 at the most. */
+/**
+ * The mean of what their measures differ by, each counted from 0 at the least of all to 1 at the most. A measure that is
+ * the same for all is not among them: it would only make all of them nearer.
+ */
 function byMeasures<T, O>(pool: Candidate<T, O>[]): Distance<T, O> {
-  const spans = Object.keys(pool[0]?.measures ?? {}).map((name) => {
+  const spans = Object.keys(pool[0]?.measures ?? {}).flatMap((name) => {
     const values = pool.map((one) => one.measures[name]!)
-    return { name, span: Math.max(...values) - Math.min(...values) }
+    const span = Math.max(...values) - Math.min(...values)
+    return span > 0 ? [{ name, span }] : []
   })
   return (a, b) =>
-    spans.reduce((sum, { name, span }) => sum + (span && Math.abs(a.measures[name]! - b.measures[name]!) / span), 0) /
+    spans.reduce((sum, { name, span }) => sum + Math.abs(a.measures[name]! - b.measures[name]!) / span, 0) /
     (spans.length || 1)
 }
 

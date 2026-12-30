@@ -159,6 +159,36 @@ const data = await program.make(input, (name) => chance(seed, name), { settings:
   `make` gets `help(helper, name, fields, line)` for each call; `fail(message)` in it is an error at that line.
 - **What the data are is the host's business**: check them as anything from outside, the file may give back whatever it likes.
 
+### Many made, the best shown: a trial
+
+`bestOfMany` makes many of something from seeds and options, drops those a check complains about, measures the rest and gives back
+a few with the reason. It is in `formhouse/program` only, and it is a trial: whether numbers or a model pick what a person would pick
+[is not known yet](ideas.md#make-many-show-the-best-2026-12-30). Until it is, it may change or go.
+
+```ts
+import { bestOfMany, chance, valuesOf } from 'formhouse/program'
+
+// One of them, checked by the host: here { steps: number[] }.
+const tune = async (seed: number | string, set: { notes: number }) =>
+  checked(await program.make(input, (name) => chance(seed, name), { settings: valuesOf(options, set) }))
+
+const { chosen, dropped } = await bestOfMany({
+  make: tune, // one that throws is dropped with what it threw, and the others go on
+  seeds: 30, // the seeds 1 to 30, or a list of them
+  options: [{ notes: 3 }, { notes: 5 }], // each seed with each of these
+  drop: { flat: ({ steps }) => new Set(steps).size < 2 }, // true or a reason drops it
+  measure: { range: ({ steps }) => Math.max(...steps) - Math.min(...steps) },
+  choose: { best: 3, by: 'range' }, // or { each: ['range', { least: 'leaps' }] }, or { differ: 3 }
+})
+const { choice, made } = chosen[0] // choice: seed, options, its numbers and why, to write down
+```
+
+- A judge is a function of the host that asks a decision model or a person, and only about a short list: `shortlist: 10` with
+  `judge: { calm: { rate: (one) => 0.8 } }`, or `{ prefer: (a, b) => 'a' }` for "A or B?", asked both ways round. formhouse asks nobody.
+- The same candidates, numbers and answers give the same choice: where two are equal it is the earlier seed. `signal` stops it.
+- What is wrong with what it is asked for is a `RangeError` with what to write, before anything is made.
+- It knows nothing of houses. For rooms, `freeFloor` and `emptySpot` of `formhouse` are [two numbers](quantities.md#how-free-a-room-is) to measure.
+
 ## After that
 
 1. Pieces for a kitchen, a bath and a garden, and rooms from them; pictures, curtains, lamps at the ceiling.

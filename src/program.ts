@@ -10,7 +10,8 @@
  *
  * What it throws is a `CodeError` with the line of the text. What the data are is up to the host: check them.
  *
- * `bestOfMany` makes many of them from seeds and options and gives back a few: the best, or those that differ most.
+ * `bestOfMany` makes many of them from seeds and options and gives back a few: the best, or those that differ most. It is
+ * a trial, and only here: nobody knows yet whether numbers or a model pick what a person picks (`docs/ideas.md`).
  */
 export { CodeError, fail, type RunOptions, type Signal } from './sandbox/code.js'
 export { chance, type Dice } from './sandbox/dice.js'
@@ -27,7 +28,7 @@ export {
   type OptionsSchema,
   type OptionValues,
 } from './sandbox/options.js'
-// Many of them made, the best shown.
+// Many of them made, the best shown: a trial.
 export {
   type Best,
   bestOfMany,

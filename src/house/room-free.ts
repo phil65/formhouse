@@ -1,11 +1,14 @@
 /**
  * What code can say of a furnished room without judging it: how much of its floor is free, and how wide its emptiest spot
- * is. Whether more of that is better is for whoever chooses. Both take a filled house: only there the pieces have a size.
+ * is. Whether more of that is better is for whoever chooses. Both take a filled house: only there the pieces have a size
+ * and the things of a room that furnishes itself are among the others.
  */
 import { isNearer, STEP } from './grid.js'
 import { footprint } from './place.js'
 import { bounds, clearOutline, pointInPolygon } from './plan.js'
-import type { House, P2 } from './schema.js'
+import type { FilledHouse } from './props.js'
+import { idIn, isFilledRoom, isFurnished } from './rooms.js'
+import type { HouseObject, P2, Rect, Room } from './schema.js'
 import { isInTheWay } from './ways.js'
 
 /** Metres from one line across the floor to the next. */
@@ -13,14 +16,43 @@ const LINE = 0.005
 /** Lines and points lie this share of their distance off the round number, where the edges of things are. */
 const OFF = 0.33
 
-/** The floor of a room from wall to wall, and what stands on it: no rug, no lamp on a table. */
-function laidOut(house: House, id: string): { walls: P2[]; things: P2[][] } {
+const FILL = 'measure the filled house, (await fillProps(house, files)).house'
+
+/** A room that still names its file has none of its things in the house: empty, it would be the best of all. */
+function refuseUnfilled({ objects }: FilledHouse, room: Room): void {
+  if (!isFurnished(room) || isFilledRoom(room)) return
+  // A copy of a filled house, as a worker sends one, has the things and no longer knows that it is filled.
+  if (objects.some(({ id }) => id.startsWith(idIn(room, '')))) return
+  throw new RangeError(
+    `room "${room.id}" furnishes itself from "${room.from}", and its things are not in this house: ${FILL}`,
+  )
+}
+
+/** A piece from a file is a box of half a metre until its parts are there, also where its file gave none. */
+function refuseUnsized({ id, from, size, parts }: HouseObject): void {
+  if (from === undefined || size || parts?.length) return
+  throw new RangeError(
+    `object "${id}" is from "${from}" and has no parts, so nobody knows its size: ${FILL}. If this is the filled one, its problems say what is wrong with the file`,
+  )
+}
+
+const touches = ([west, south, east, north]: Rect, [w, s, e, n]: Rect): boolean =>
+  west < e && east > w && south < n && north > s
+
+/**
+ * The floor of a room from wall to wall, and what stands on it: no rug, no lamp on a table. A thing is there by its
+ * outline, not by its middle: one that stands in the next room or in a door and reaches in takes room here, too.
+ */
+function laidOut(house: FilledHouse, id: string): { walls: P2[]; things: P2[][] } {
   for (const floor of house.floors) {
     const room = floor.rooms.find((one) => one.id === id)
     if (!room) continue
-    const inRoom = house.objects.filter((one) => one.floor === floor.id && pointInPolygon(one.position, room.outline))
-    const things = inRoom.filter((one) => isInTheWay(house, one)).map((one) => footprint(one))
-    return { walls: clearOutline(floor, room), things }
+    refuseUnfilled(house, room)
+    const walls = clearOutline(floor, room)
+    const box = bounds(walls)
+    const near = house.objects.filter((one) => one.floor === floor.id && touches(bounds(footprint(one)), box))
+    near.forEach(refuseUnsized)
+    return { walls, things: near.filter((one) => isInTheWay(house, one)).map((one) => footprint(one)) }
   }
   const rooms = house.floors.flatMap(({ rooms }) => rooms.map((one) => `"${one.id}"`))
   throw new RangeError(`the house has no room "${id}": there ${rooms.length ? `are ${rooms.join(', ')}` : 'is none'}`)
@@ -54,7 +86,7 @@ function lengthUnder(floor: Span[], things: Span[]): number {
 }
 
 /** The share of a room's floor on which nothing stands that one walks around, from 0 to 1 in hundredths. */
-export function freeFloor(house: House, room: string): number {
+export function freeFloor(house: FilledHouse, room: string): number {
   const { walls, things } = laidOut(house, room)
   const [, south, , north] = bounds(walls)
   let [all, taken] = [0, 0]
@@ -83,7 +115,7 @@ function awayFrom([x, y]: P2, outline: P2[]): number {
  * Metres across the largest circle on the floor of a room that touches no wall and nothing that stands there: the free
  * middle, wherever in the room it is. It is looked for at points 10 cm apart: right to 20 cm, and rather too little.
  */
-export function emptySpot(house: House, room: string): number {
+export function emptySpot(house: FilledHouse, room: string): number {
   const { walls, things } = laidOut(house, room)
   const [west, south, east, north] = bounds(walls)
   const points = along(south, north, STEP).flatMap((y) => along(west, east, STEP).map((x): P2 => [x, y]))

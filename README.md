@@ -355,60 +355,6 @@ Every file has a `kind`, so far always `'picture'`. Others would go the same way
 outline of a part (a logo in solid letters), or a `'mesh'`, a part from CAD that stands in the house as furniture. Each is
 one more place where `filesOf` looks for names, a check of its own, and what is built from it; hosts only read another file.
 
-## Many made, the best shown
-
-Making a room costs little, choosing one costs a person's time. `bestOfMany` makes many, drops those a check complains about,
-measures the rest and gives back a few. It is the same for a piece, a room, a house and a place, which all are a seed and
-options, and it knows nothing of houses: how one is made, what is checked and what is measured are functions of yours. For a
-host with kinds of its own it is in `formhouse/program` as well.
-
-```js
-import assert from 'node:assert/strict'
-import { bestOfMany, checkHouse, emptySpot, fillProps, freeFloor } from 'formhouse'
-import { exampleHouse } from 'formhouse/example'
-
-// One of the many: the room of the example as a living room.
-async function furnished(seed, options) {
-  const house = { ...exampleHouse(), objects: [] }
-  Object.assign(house.floors[0].rooms[0], { from: 'living', seed, options })
-  const { house: full, of } = await fillProps(house, {})
-  return { full, problems: checkHouse(house, { props: of }) }
-}
-
-const { chosen, dropped, tried } = await bestOfMany({
-  make: furnished,
-  seeds: 6, // the seeds 1 to 6, or a list of them; `options: [{ seats: 3 }, { seats: 5 }]` makes each with both
-  drop: { problems: ({ problems }) => problems[0]?.message },
-  measure: { free: ({ full }) => freeFloor(full, 'room'), spot: ({ full }) => emptySpot(full, 'room') },
-  choose: { each: ['free', 'spot'] }, // or { best: 3, by: 'free' }, or { differ: 3 }
-})
-assert.equal(tried, 6)
-
-// What to write down: a seed, options, its numbers and why it was chosen.
-const [{ choice, made }] = chosen
-assert.deepEqual(choice.why[0], { by: 'free', place: 1, of: 6 - dropped.length })
-assert.equal(choice.measures.free, freeFloor(made.full, 'room'))
-// Made from it again it is the same room, and nobody is asked.
-const again = await furnished(choice.seed, choice.options)
-assert.equal(freeFloor(again.full, 'room'), choice.measures.free)
-```
-
-| Part | Field | |
-| --- | --- | --- |
-| Make | `make`, `seeds`, `options` | One that throws is dropped with what it threw, and the others go on. |
-| Drop | `drop` | Checks by name: `true` or a reason drops it. |
-| Measure | `measure` | Numbers by name. `freeFloor(house, room)` is the share of a room's floor on which nothing stands, `emptySpot(house, room)` how many metres across its emptiest spot is; both take a filled house. |
-| Judge | `shortlist`, `judge` | Only for the few that are left: `shortlist: 10` are the first ten, `{ best: 10, by: 'free' }` the best by a measure. A judge is a function of yours that asks a decision model or a person: `{ rate: (one) => 0.8 }` says how true a statement is of one, `{ prefer: (a, b) => 'a' }` answers "A or B?". |
-| Choose | `choose` | `{ best: 3, by: 'free' }`, the best first, with `{ least: 'things' }` the least of something. `{ each: […] }`: the best at each, so one that is best at two is there once. `{ differ: 3 }`: those farthest from each other by their measures, or by `distance: (a, b) => …`. |
-
-- **formhouse asks nobody.** "A or B?" is asked both ways round, as a model may prefer what it sees first: for ten on the short list
-  these are 90 questions. A win is what both orders say; where the answer went with the order each has half of it, and `disagreed`
-  names the pair. What a judge rejects with, `bestOfMany` rejects with.
-- **The same candidates, numbers and answers give the same choice**: where two are equal it is the earlier seed. `signal` stops it
-  between two candidates and between two questions.
-- **What it can't do**: better than the best of what is made. If all fifty bedrooms are dull, the program for bedrooms is what to
-  work on. And whether numbers or a model pick what a person would pick [is not known yet](docs/ideas.md#make-many-show-the-best-2026-12-30).
-
 ## Does it fit through the door?
 
 ```js

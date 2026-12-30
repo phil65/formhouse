@@ -1,5 +1,14 @@
 import { expect, test } from 'bun:test'
-import { chance, CodeError, generatorOf, optionFaults, optionsIn, schemaOf, valuesOf } from '../src/program.js'
+import {
+  bestOfMany,
+  chance,
+  CodeError,
+  generatorOf,
+  optionFaults,
+  optionsIn,
+  schemaOf,
+  valuesOf,
+} from '../src/program.js'
 
 /** A kind that is none of this library's: the host only says what it hears and checks what comes back. */
 const TUNE = `import type { Dice } from 'somewhere'
@@ -40,4 +49,28 @@ test('what fails has the line of the text', async () => {
   expect(error).toBeInstanceOf(CodeError)
   expect(error).toMatchObject({ line: 2, kind: 'run' })
   expect((error as CodeError).message).toContain('dice.between')
+})
+
+test('many of them made and the best shown, as in docs/programs.md: a trial', async () => {
+  const program = generatorOf(TUNE, LIMITS)
+  const { options } = optionsIn((await program.constants(['options'])).options)
+  const tune = async (seed: number | string, set: { notes: number }) =>
+    (await program.make({ key: 'd' }, (name) => chance(seed, name), { settings: valuesOf(options, set) })) as {
+      steps: number[]
+    }
+  const { chosen, dropped, tried } = await bestOfMany({
+    make: tune,
+    seeds: 12,
+    options: [{ notes: 3 }, { notes: 5 }],
+    drop: { flat: ({ steps }) => new Set(steps).size < 2 },
+    measure: { range: ({ steps }) => Math.max(...steps) - Math.min(...steps) },
+    choose: { best: 3, by: 'range' },
+  })
+  expect(tried).toBe(24)
+  expect(chosen).toHaveLength(3)
+  const { choice, made } = chosen[0]!
+  expect(choice.why).toEqual([{ by: 'range', place: 1, of: 24 - dropped.length }])
+  expect(choice.measures.range).toBe(Math.max(...made.steps) - Math.min(...made.steps))
+  // Written down, it is that tune again whenever it is made, and nobody chooses again.
+  expect(await tune(choice.seed, choice.options)).toEqual(made)
 })

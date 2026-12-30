@@ -137,3 +137,13 @@ A `cushion` of cloth is stuffed with foam, and so is a `sheet` thicker than a ce
 - `center` is that of the parts, `[right, back, up]` from the origin of the thing, before it is turned, with doors shut. What is guessed by type has none, unless its parts say it.
 - What the file of a piece puts on it keeps the mass that its own file states.
 - What stands on a thing has its own mass; what is a part of it is in it, also water in a trough.
+
+## How free a room is
+
+Two numbers for a furnished room. They say how much room there is, not whether the room is good:
+
+- `freeFloor(house, room)`: the share of its floor on which nothing stands that one walks around, from 0 to 1. A rug and a lamp on a table take none.
+- `emptySpot(house, room)`: metres across the largest circle on its floor that touches no wall and no thing, wherever in the room it is. It is looked for at points 10 cm apart.
+
+Both take the filled house, `(await fillProps(house, files)).house`: a room that still names its file has none of its things there, and a piece without its parts has no size. Either is a `RangeError` that says so.
+A thing counts where it stands and not where its middle is: one that reaches in from the next room or from a door takes room here, too.

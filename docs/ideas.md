@@ -319,36 +319,25 @@ pick the same. If neither does, there is no score to build on. Begun, see below.
 - **"A or B?" rather than marks**: marks for pictures lay too close together ([weights](weights.md#a-first-look-at-many-seeds)). Asked both ways round, as a model may prefer the first. Whether that works better is not known.
 - **What it can't do**: better than the best of what is made. If all fifty bedrooms are dull, the program for bedrooms is what to work on.
 
-**The tool is built** (2026-12-30): `bestOfMany` in `src/many/`, from `formhouse` and from `formhouse/program`, with an [example in the README](../README.md#many-made-the-best-shown). It loads nothing of houses; the caller hands in `make(seed, options)`.
+**Built before that test, as a trial** (2026-12-30): `bestOfMany` in `src/many/`, from `formhouse/program` only, with [a short example](programs.md#many-made-the-best-shown-a-trial). That was the wrong order: the person's five are still to come,
+so nobody knows whether its numbers or its answers mean anything. Nothing more is built on it until the test says that they do: no script with a judge that asks a model, no place in the README or in `formhouse` itself.
 
-| Part | Field | What is built |
-| --- | --- | --- |
-| Make | `make`, `seeds`, `options` | `seeds: 30` are the seeds 1 to 30, and each is made with each entry of `options`. One that throws is dropped with what it threw. |
-| Drop | `drop` | Checks by name. `true` or a reason drops it, and `dropped` says which check it was. |
-| Measure | `measure` | Numbers by name, for all that are left. One that throws or gives no number drops what it was asked about. |
-| Judge | `shortlist`, `judge` | Asked only about the short list: the first so many, or a choice by a measure. `rate` gives a number for one, `prefer` says `a` or `b` for two, or how sure it is of `a`. |
-| Choose | `choose` | `{ best: 3, by: 'free' }`, `{ each: ['light', { least: 'walk' }] }`, `{ differ: 3 }`. |
-
-- **What comes back**: `chosen`, each with what was made and a `choice` to write down: seed, options, its measures, what the judges said, and why (its place by what, among how many). `dropped` has the others with the reason.
-- **"A or B?"** asks every pair both ways round, n·(n−1) questions for n on the short list. What comes out is the share of its comparisons one won. Where the answer went with the order, each of the two has half a win and `disagreed` names the pair.
-- **`each`** gives one that is best at two things once, with both reasons: then fewer come out than were named.
-- **`differ`** takes the two that are farthest apart, then each time the one farthest from the nearest of those taken. The distance is the mean of what the measures differ by, each from 0 at the least to 1 at the most of those compared, or a function of the caller.
-- **The same candidates, measures and answers give the same choice**: equal ones go to the earlier seed. A `signal` stops it between two candidates and between two questions. What a judge rejects with comes out, as with `decide` in `placeFrom`.
-- **Two measures for rooms**, `freeFloor(house, room)` and `emptySpot(house, room)`: the share of the floor on which nothing stands, and metres across the largest circle that touches no wall and no thing, which is the free middle wherever it is. Counting things needs no function.
+- **What there is**: the parts of the table as fields, `make`, `seeds`, `options`, `drop`, `measure`, `shortlist`, `judge`, `choose`. `chosen` has what was made, each with a `choice` to write down: seed, options, its numbers and why. `dropped` has the others with the reason.
+- **"A or B?"** asks every pair both ways round, n·(n−1) questions for n on the short list: 380 for 20. Where the answer went with the order, each of the two has half a win and `disagreed` names the pair.
+- **Two numbers for rooms** in `formhouse`, [`freeFloor` and `emptySpot`](quantities.md#how-free-a-room-is): the share of the floor on which nothing stands, and metres across the largest circle that touches no wall and no thing, which is the free middle wherever it is. The test needs them, whatever comes of the tool.
 - **Tried on a bedroom** of 2.6 m by 2.6 m with eight seeds (`test/many.test.ts`): five have no bed, and these five have the most free floor. So without the checks the best bedroom by that number is one without a bed. Of the three that are left two have the same numbers.
   In the living room of the example house (4 m by 3 m), tried by hand, five of six seeds have the same numbers with 3 seats and with 5: as below, look whether they differ before anybody chooses.
 
-**Still open**
+**Open, and only worth it once the test is done**
 
-- Whether any of this picks what a person picks: the test below. The tool takes numbers and answers and can't tell whether they mean anything.
-- No judge that asks a model: the script beside `scripts/look.ts`, with pictures from formshot, is not written.
-- Measures for light, what faces what, the longest walk, dead ends; and any measure for a house, a layout or a place.
+- A judge that asks a model: the script beside `scripts/look.ts`, with pictures from formshot.
+- Measures for light, what faces what, the longest walk, dead ends, of which the test says which count; and any measure for a house, a layout or a place.
 - Where the choice is kept. The caller writes `seed` and `options` into the file; `measures` and `why` have no place in the format, and may not need one.
-- Fewer questions: 20 on the short list are 380. A tournament, or asking only about pairs that are close, would do with far fewer.
+- Fewer questions: a tournament, or asking only about pairs that are close.
 - One choice after another, such as the six a judge likes best and of those the three that differ most. Today `shortlist` chooses by measures before the judges, and `choose` once after them.
 - [Three plans, each best at something](reading.md#three-plans-each-best-at-something): `growPlan` still gives back one.
 
-The first test stays the one above: 30 rooms, a person picks the five best, then numbers and a model do. Only if they agree more often than chance is the rest worth building on.
+The first test stays the one above: 30 rooms, a person picks the five best, then numbers and a model do. Only if they agree more often than chance is the rest worth building.
 **Begun on 2026-12-30**: the sheet of 30 living rooms is made, the measures are written down, the person's five are still to come (`experiments/pick-rooms` in the owner's workspace). What the first try showed: look whether the
 rooms differ at all before anybody chooses. In a room with windows on three sides the sofa has one place, whatever the seed; in usual ones it has three or four. In a dining room the table stands in one place in each of the six rooms
 tried, with all of 16 seeds.
