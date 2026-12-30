@@ -5,6 +5,7 @@
 import { type Box, CATALOG, extentOfParts, objectSize, restHeight } from './catalog.js'
 import { freeWithin, isCurved } from './doors.js'
 import type { Column } from './filled.js'
+import { takesRoom } from './meant.js'
 import { restsOn } from './place.js'
 import {
   floorElevation,
@@ -794,7 +795,7 @@ export function surroundings(house: House, { open, away, elsewhere, near }: Arou
   })
   const steps: { id: string; middle: P2; radius: number; step: Slab }[] = []
   const obstacles = house.objects.flatMap((object): Obstacle[] => {
-    if (away?.has(object.id) || CATALOG[object.type]?.flat) return []
+    if (away?.has(object.id) || CATALOG[object.type]?.flat || !takesRoom(object)) return []
     const size = objectSize(object)
     const { at } = elsewhere?.get(object.id) ?? { at: object.position }
     if (!beside(at, Math.hypot(...size))) return []

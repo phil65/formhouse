@@ -11,8 +11,12 @@ export { checkStyledHouse, growHouse, type HouseGrowth, houseProgramOptions, isS
 export { isHouseProgram } from './grow.js'
 export { growInsides, type InsideOptions } from './insides/grow.js'
 export { growPlan, type PlanWishes, type PlanGrowth } from './plans/index.js'
+// A trial: one storey of a school. Its wishes change with a second storey and a second kind of building.
+export { growCorridors, type CorridorWishes, type CorridorGrowth } from './corridors/index.js'
 export { heightAt } from './ground.js'
 export { measureLayout, measureLine, type Measures } from './measure.js'
+export { type GrowthStep, growthOrder } from './order.js'
+export type { BuildStep } from '../house/order.js'
 export { CLIMATES, type Climate } from './climate.js'
 export {
   SPECIES,

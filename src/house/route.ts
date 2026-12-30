@@ -5,10 +5,11 @@
 import { label } from './building-check.js'
 import { find } from './find.js'
 import { isNearer, REACH, STEP } from './grid.js'
+import { isFlight } from './meant.js'
 import { footprint, roomFaces } from './place.js'
 import { bounds, floorElevation, middleIn, pointInPolygon, roomAt, wallPoint } from './plan.js'
 import type { Floor, House, HouseObject, P2, Room } from './schema.js'
-import { isStairs, upStairs, wayUp } from './stairs.js'
+import { upStairs, wayUp } from './stairs.js'
 import { type Climb, crossings, isWalkedThrough, isWalledOff, type Layer, type Terrain, terrainOf } from './terrain.js'
 import { spotOn, type Walker } from './walk.js'
 import { AT_DOOR, AT_THING, isBeside, isGoal, isLow, isSeat, sidesOf } from './ways.js'
@@ -114,7 +115,7 @@ function placeOf(house: House, spot: WayEnd): Place | NoWay {
     const below = house.floors[house.floors.findIndex(({ id }) => id === floor) - 1]?.id
     const stairs = house.objects.find(
       (one) =>
-        isStairs(one.type) &&
+        isFlight(one) &&
         (one.floor === floor || (one.floor && one.floor === below)) &&
         upStairs(one, position) !== undefined,
     )

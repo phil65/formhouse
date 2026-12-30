@@ -19,9 +19,9 @@ test('the texts by themselves are those of the prompt', () => {
     const prompt = systemPrompt(house, { materials, documents: true, examples })
     const { format, edits, floorPlan, programs, ...shared } = guides({ materials, examples })
     for (const text of Object.values(shared)) expect(prompt).toContain(text)
-    // Without its pictures: line by line, but for how it begins and where the guides are.
+    // Without its pictures: line by line, but for how it begins, where the guides are, and the one only the notes name.
     for (const line of programs.split('\n').slice(1))
-      if (!line.startsWith('For more than')) expect(prompt).toContain(line)
+      if (!line.startsWith('For more than') && !line.startsWith('- meant:')) expect(prompt).toContain(line)
     expect(prompt).not.toContain(edits)
     // Read when a wish needs it
     expect(prompt).not.toContain(floorPlan)
@@ -91,6 +91,7 @@ test('guides on demand: named in the prompt, read in a program, and data for a h
     'floor-plan',
     'joints',
     'quantities',
+    'meant',
     'underlay',
     'moves',
     'films',
@@ -100,8 +101,8 @@ test('guides on demand: named in the prompt, read in a program, and data for a h
     expect(name).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/)
     expect(description.length).toBeLessThan(1024)
     expect(body).not.toMatch(/^#+ |undefined/m)
-    // One line each, once
-    expect(prompt.split(`- ${name}: ${description}`)).toHaveLength(2)
+    // One line each, once; the prompt has no room for the one that the notes name when it is of use.
+    expect(prompt.split(`- ${name}: ${description}`)).toHaveLength(name === 'meant' ? 1 : 2)
     expect(prompt).not.toContain(body)
     expect(all).toContain(`- ${name}: ${description}`)
     expect(await run(`return guide("${name}")`)).toBe(body)

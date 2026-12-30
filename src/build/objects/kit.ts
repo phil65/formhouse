@@ -110,26 +110,32 @@ export class Kit {
 
   #lib: Materials
   #matrix = new THREE.Matrix4()
-  /** What stands still, and what each joint moves. */
+  /** What stands still, what each joint moves, and each part of a piece that is built apart. */
   readonly #still = new Heap()
   readonly #hung = new Map<string, { joint: Joint; heap: Heap }>()
+  readonly #parts = new Map<string, Heap>()
+  /** Where what stands still goes: to the whole, or to the part that is being built. */
+  #whole = this.#still
   /** Where the next shape goes. */
   #heap = this.#still
   /** Nothing opens on it: nobody sees what would be behind a door. */
   readonly isShut: boolean
+  /** Each part of a piece of one's own becomes a group of its own. */
+  readonly apart: boolean
   /** So many metres the parts of a piece may be from round. */
   readonly rough: number
   #seed: number
   #count = 0
 
-  /** `shut`: all in one, with nothing that opens. */
+  /** `shut`: all in one, with nothing that opens. `apart`: a group for each part (`part`), and nothing opens either. */
   constructor(
     object: HouseObject,
     lib: Materials,
     scene: Scene,
-    { shut = false, rough = 0 }: { shut?: boolean; rough?: number } = {},
+    { shut = false, rough = 0, apart = false }: { shut?: boolean; rough?: number; apart?: boolean } = {},
   ) {
-    this.isShut = shut
+    this.isShut = shut || apart
+    this.apart = apart
     this.rough = rough
     const entry = CATALOG[object.type]
     ;[this.w, this.d, this.h] = objectSize(object)
@@ -169,11 +175,22 @@ export class Kit {
    * It is built as it is when it is shut.
    */
   hang(joint?: Joint): void {
-    this.#heap = this.#still
+    this.#heap = this.#whole
     if (!joint || this.isShut) return
     let hung = this.#hung.get(joint.name)
     if (!hung) this.#hung.set(joint.name, (hung = { joint, heap: new Heap() }))
     this.#heap = hung.heap
+  }
+
+  /**
+   * What is built from here on is the part of this name, of a piece that is built apart: those of one name come into one
+   * group. Else it is of the whole as always. The grain of wood goes on from part to part either way.
+   */
+  part(name: string): void {
+    if (!this.apart) return
+    let heap = this.#parts.get(name)
+    if (!heap) this.#parts.set(name, (heap = new Heap()))
+    this.#heap = this.#whole = heap
   }
 
   // Shapes: `at` is the middle of the lower face, except for balls and tubes ------------------------
@@ -339,7 +356,8 @@ export class Kit {
 
   /** One weak light, only in the dark. */
   light(color: Surface, at: V3, strength = 1, reach = 5): void {
-    const all = [this.#still, ...[...this.#hung.values()].map(({ heap }) => heap)].flatMap(({ extras }) => extras)
+    const heaps = [this.#still, ...this.#parts.values(), ...[...this.#hung.values()].map(({ heap }) => heap)]
+    const all = heaps.flatMap(({ extras }) => extras)
     if (!this.dark || all.some((extra) => extra instanceof THREE.PointLight)) return
     const light = new THREE.PointLight(surfaceColor(color), strength * 3, reach, 2)
     light.position.set(...at).applyMatrix4(this.#matrix)
@@ -362,6 +380,13 @@ export class Kit {
     group.name = this.object.id
     group.userData = { id: this.object.id, kind: 'object' }
     for (const node of this.#still.finish()) group.add(node)
+    for (const [name, heap] of this.#parts) {
+      const part = new THREE.Group()
+      part.name = name
+      part.userData = { id: name, kind: 'part' }
+      for (const node of heap.finish()) part.add(node)
+      group.add(part)
+    }
     for (const { joint, heap } of this.#hung.values()) {
       const { group: leaf, moves } = hungOn(joint)
       // Its shapes stay where they are, though it has its origin at the hinge.
