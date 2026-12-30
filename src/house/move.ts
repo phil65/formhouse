@@ -37,8 +37,11 @@ export function moveOps(house: House, object: HouseObject, to: Spot): Op[] {
         to.position[1] + dx * Math.sin(turn) + dy * Math.cos(turn),
       ]
       const moved: Record<string, unknown> = { position, rotation: o.rotation + to.rotation - object.rotation }
-      // What says on what it stands stays on that.
-      if (drop && o.stands === undefined) {
+      // What says on what it stands stays on that; older things say it from now on, where it is clear.
+      const known = o.stands ?? standsOn(house, o)?.stands
+      if (known !== undefined) {
+        if (o.stands === undefined) moved.stands = known
+      } else if (drop) {
         const nextLift = Math.round((liftOf(house, o) + drop) * 100) / 100 + 0
         moved.lift = nextLift > 0 ? nextLift : null
       }

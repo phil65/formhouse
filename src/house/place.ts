@@ -541,6 +541,7 @@ function placeAt(
 
   if (place.on !== undefined) {
     const { base, rest, stands: ref } = restFor(others, place.on, 'place.on')
+    if (isUnder(house, object, base)) throw new PlaceError(`place.on: ${base.id} stands on ${object.id} itself`)
     const [front, [x, y]] = [frontOf(base.rotation), base.position]
     const [middle, forward] = spotOn(base, rest, [width, depth])
     const right = middle + (place.aside ?? 0)
@@ -806,7 +807,8 @@ function placeAt(
     const backs = standing(base.type) === 'wall' || standing(base.type) === 'hung' || hasBackToWall(house, base)
     const sides = place.side ? [place.side] : (['right', 'left', 'front', 'behind'] as const)
     // Beside the lamp on the desk is on the desk as well.
-    const ref = stands === 'hung' || stands === 'ceiling' ? undefined : standsOn(house, base)?.stands
+    const isLoose = stands !== 'hung' && stands !== 'ceiling' && !isUnder(house, object, base)
+    const ref = isLoose ? standsOn(house, base)?.stands : undefined
     const shared = ref === undefined ? undefined : restFor(others, ref, 'stands')
     const front = frontOf(base.rotation)
     const right: P2 = [-front[1], front[0]]
@@ -836,7 +838,7 @@ function placeAt(
         position,
         rotation: normalRotation(rotation),
         lift: stands === 'hung' && standing(base.type) === 'hung' ? base.lift : keepLift(),
-        ...(shared && isOver(shared.base, shared.rest, position) && { stands: shared.stands }),
+        ...(shared && isOver(shared.base, shared.rest, position) && { lift: undefined, stands: shared.stands }),
         // Without a wish: beside it first, in front of or behind it only when there is no room.
         cost: i,
       }
@@ -1154,6 +1156,16 @@ function withRests(base: HouseObject): string {
 
 /** What an object stands on: as it says, else (in older houses) going by its height. */
 export const restsOn = (house: House, object: HouseObject): HouseObject | undefined => standsOn(house, object)?.base
+
+/** Whether one thing stands on another, at any level. */
+export function isUnder(house: House, lower: Pick<HouseObject, 'id'>, upper: HouseObject): boolean {
+  const seen = new Set<string>()
+  for (let under = restsOn(house, upper); under && !seen.has(under.id); under = restsOn(house, under)) {
+    if (under.id === lower.id) return true
+    seen.add(under.id)
+  }
+  return false
+}
 
 /** The same with what `stands` is for it; without that it isn't clear on which part it stands. */
 export function standsOn(house: House, object: HouseObject): { base: HouseObject; stands?: string } | undefined {

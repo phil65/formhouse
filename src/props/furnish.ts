@@ -18,6 +18,7 @@ import {
 } from '../house/place.js'
 import { bounds, clearArea, clearOutline, innerPoint, pointInPolygon, wallPoint } from '../house/plan.js'
 import { errorsIn, type FindProp, type NamedProp, type PropFault } from '../house/props.js'
+import { readStands } from '../house/rests.js'
 import { type Furnished, idIn } from '../house/rooms.js'
 import type { Floor, House, HouseObject, Look, Opening, P2, Rect, Room, Side } from '../house/schema.js'
 import { isStairs } from '../house/stairs.js'
@@ -382,13 +383,13 @@ function placeAll(
       if (found && found.wrong < 1) {
         const { spot } = found
         const { floor, position, rotation, lift, stands } = spot
-        const { parts: _, ...rest } = piece
+        const { parts: _, lift: usual, ...rest } = piece
         placed.push({
           ...rest,
           floor: floor!,
           position,
           rotation,
-          ...(lift !== undefined && { lift }),
+          ...(stands === undefined && (lift ?? usual) !== undefined && { lift: lift ?? usual }),
           ...(stands !== undefined && { stands }),
         })
         now = { ...now, objects: [...now.objects, { ...piece, ...spot } as HouseObject] }
@@ -412,7 +413,7 @@ const namesIn = (place: Listed['place']): string[] =>
   [place]
     .flat()
     .flatMap((one: Place) => [
-      ...NAMES.flatMap((key) => (typeof one[key] === 'string' ? [one[key]] : [])),
+      ...NAMES.flatMap((key) => (typeof one[key] === 'string' ? [readStands(one[key]).id] : [])),
       ...[one.beneath ?? []].flat(),
     ])
 
@@ -421,6 +422,10 @@ function named(place: Place, room: Room, names: Set<string>): Place {
   const idOf = (name: string) => (names.has(name) ? idIn(room, name) : name)
   const next: Place = { room: room.id, ...place }
   for (const key of NAMES) if (typeof next[key] === 'string') next[key] = idOf(next[key])
+  if (next.on !== undefined) {
+    const { id, name } = readStands(next.on)
+    next.on = name === undefined ? idOf(id) : `${idOf(id)}/${name}`
+  }
   if (next.beneath !== undefined) next.beneath = [next.beneath].flat().map(idOf)
   return next
 }

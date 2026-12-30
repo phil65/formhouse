@@ -9,6 +9,7 @@ import {
   type Places,
   PlaceError,
   hangAt,
+  isUnder,
   liftOf,
   normalRotation,
   onFootprint,
@@ -42,7 +43,7 @@ import {
 } from './schema.js'
 import { timeOf } from './sun.js'
 import { filled, type FindProp, Guests, refuseFilled, type WrittenHouse } from './props.js'
-import { readStands, restNamed, restsOf, topOf } from './rests.js'
+import { isOver, readStands, restNamed, restsOf, topOf } from './rests.js'
 import { RoomGuests } from './rooms.js'
 import { fitUnderlay, readFit } from './underlay.js'
 import { openingsOverlap, validateHouse } from './validate.js'
@@ -179,6 +180,12 @@ export function applyOps(
   const repositioned = new Set<string>()
   let structural = false
   const added = new Set<string>()
+  /** Where the cables of what stands on something end, until an op moves it. */
+  const ends = new Map(
+    draft.lines && Array.isArray(draft.objects)
+      ? draft.objects.flatMap((o) => (o.stands === undefined ? [] : [[o.id, anchorOf(draft, o)] as const]))
+      : [],
+  )
 
   const list = readOps(ops)
   /** The eaves these ops give: they stay so, also when a floor below gets higher after that. */
@@ -191,7 +198,7 @@ export function applyOps(
       if (fromFloor && typeof given.item.lift === 'number') op.height = given.item.lift
       const done =
         op.op === 'set'
-          ? set(draft, op, repositioned, guests)
+          ? set(draft, op, repositioned, guests, ends)
           : op.op === 'add'
             ? add(draft, op, guests)
             : remove(draft, op)
@@ -396,7 +403,7 @@ interface Done {
   kind: Kind
 }
 
-function set(house: House, op: CleanOp, repositioned: Set<string>, guests: Guests): Done {
+function set(house: House, op: CleanOp, repositioned: Set<string>, guests: Guests, ends: Map<string, P3>): Done {
   const found = find(house, op.id)
   if (!found) throw new OpError(unknownId(house, op.id))
   const { kind, id } = found
@@ -430,7 +437,9 @@ function set(house: House, op: CleanOp, repositioned: Set<string>, guests: Guest
   if (kind === 'line') lay(house, fields, found.item.floor)
   if (kind === 'underlay') fit(fields)
   const wired = kind === 'circuit' ? wireUp(house, fields, id) : []
-  const end = kind === 'object' && house.lines ? anchorOf(house, found.item) : undefined
+  // Of what stands on something moved by an op before this one its cables still end where it was.
+  const end = kind === 'object' && house.lines ? (ends.get(id) ?? anchorOf(house, found.item)) : undefined
+  ends.delete(id)
   if (kind === 'object') guests.leave(found.item)
   const before = { ...target }
 
@@ -664,14 +673,14 @@ function carryResting(before: House, after: House, repositioned: Set<string>, ch
     moved(o, o.floor)
   }
   /** Turned and moved with what is under it. False: it isn't over that any more. */
-  const follow = (cur: HouseObject, was: HouseObject, old: HouseObject, base: HouseObject): boolean => {
+  const follow = (cur: HouseObject, was: HouseObject, old: HouseObject, base: HouseObject, anyway = false): boolean => {
     const turn = ((base.rotation - old.rotation) * Math.PI) / 180
     const [dx, dy] = [was.position[0] - old.position[0], was.position[1] - old.position[1]]
     const position: P2 = [
       round2(base.position[0] + dx * Math.cos(turn) - dy * Math.sin(turn)),
       round2(base.position[1] + dx * Math.sin(turn) + dy * Math.cos(turn)),
     ]
-    if (!onFootprint(position, base)) return false
+    if (!anyway && !onFootprint(position, base)) return false
     if (same([old.position, old.rotation], [base.position, base.rotation])) return true
     cur.position = position
     cur.rotation = normalRotation(was.rotation + base.rotation - old.rotation)
@@ -699,10 +708,21 @@ function carryResting(before: House, after: House, repositioned: Set<string>, ch
     const { base: oldBase, stands } = bases.get(oldObj.id)!
     const newBase = afterById.get(oldBase.id)
     const { floor } = cur
-    end = after.lines && anchorOf(after, cur)
+    end = after.lines && anchorOf(before, oldObj)
 
     if (newBase) {
       const above = height - liftOf(before, oldBase)
+      // A piece from a file that nobody has read here: how large it is and what boards it has is known later.
+      if (cur.stands !== undefined && isUnread(newBase)) {
+        const was = structuredClone(cur.position)
+        follow(cur, oldObj, oldBase, newBase, true)
+        if (!same(was, cur.position) || newBase.floor !== oldBase.floor) {
+          if (newBase.floor === undefined) delete cur.floor
+          else cur.floor = newBase.floor
+          moved(cur, floor)
+        }
+        continue
+      }
       if (!follow(cur, oldObj, oldBase, newBase)) {
         drop(cur)
         continue
@@ -1080,6 +1100,9 @@ function keepOneHeight(object: HouseObject, fields: Bag) {
   else if ('lift' in fields) delete object.stands
 }
 
+/** From a file that has not been read: its size and its boards aren't known. */
+const isUnread = ({ from, parts }: HouseObject) => from !== undefined && !parts
+
 /** Puts it on what its `stands` says: where it is on the plan, or in the middle of that. */
 function putOnto(house: House, object: HouseObject, fields: Bag): Place | undefined {
   if (typeof object.stands !== 'string') return undefined
@@ -1090,18 +1113,14 @@ function putOnto(house: House, object: HouseObject, fields: Bag): Place | undefi
     return undefined
   }
   if (isGiven(fields.stands)) {
-    const { base, stands } = restFor(
-      { ...house, objects: house.objects.filter((o) => o !== object) },
-      object.stands,
-      `${object.id}: stands`,
-    )
-    for (let under = restsOn(house, base), i = 0; under && i < 20; under = restsOn(house, under), i++)
-      if (under.id === object.id) throw new OpError(`${object.id}: ${base.id} stands on it itself`)
+    const others = { ...house, objects: house.objects.filter((o) => o !== object) }
+    const { base, rest, stands } = restFor(others, object.stands, `${object.id}: stands`)
+    if (isUnder(house, object, base)) throw new OpError(`${object.id}: ${base.id} stands on it itself`)
     object.stands = stands
-    const isThere = Array.isArray(object.position) && onFootprint(object.position, base)
+    const isThere = Array.isArray(object.position) && isOver(base, rest, object.position, 0.05)
     if (!isThere) {
       if (isGiven(fields.position))
-        throw new OpError(`${object.id}: ${brief(fields.position)} is not over ${base.id}, on which it is to stand`)
+        throw new OpError(`${object.id}: ${brief(fields.position)} is not over ${stands}, on which it is to stand`)
       return { on: stands }
     }
     if (base.floor === undefined) delete object.floor
@@ -1109,7 +1128,16 @@ function putOnto(house: House, object: HouseObject, fields: Bag): Place | undefi
     return undefined
   }
   const base = restsOn(house, object)
-  if (!base || (onFootprint(object.position, base) && base.floor === object.floor)) return undefined
+  if (!base || isUnread(base)) return undefined
+  if (onFootprint(object.position, base) && base.floor === object.floor) {
+    // Beside its board, but still over the piece: on the next one down.
+    const { name } = readStands(object.stands)
+    const own = restNamed(base, name)
+    if (!own || isOver(base, own, object.position, 0.05)) return undefined
+    const lower = restsOf(base).find((one) => one.height < own.height && isOver(base, one, object.position))
+    if (lower) object.stands = lower.name === undefined ? base.id : `${base.id}/${lower.name}`
+    return undefined
+  }
   // Pushed off it: on what is as high beside it, or down to the floor.
   const { stands: _, ...free } = object
   const next = standsOn(house, { ...free, lift: liftOf(house, object) })?.stands

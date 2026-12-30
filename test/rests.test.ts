@@ -1,15 +1,19 @@
 /** Things on boards: `rest` on a part, `stands` in the thing that is on it. */
 import { describe, expect, test } from 'bun:test'
+import * as THREE from 'three'
 import { createTools, type ViewControl } from '../src/agent/tools'
 import { applyOps } from '../src/house/edit'
 import { moveOps } from '../src/house/move'
 import { placementWarnings, restsOn } from '../src/house/place'
 import { liftOf, restsOf } from '../src/house/rests'
-import type { House, HouseObject, P2, Part } from '../src/house/schema'
+import type { House, HouseObject, P2, P3, Part } from '../src/house/schema'
 import { drag } from '../src/house/snap'
 import { HouseStore } from '../src/house/store'
 import { validateHouse } from '../src/house/validate'
 import { bench, forBench } from '../src/house/workshop'
+import { MaterialLibrary } from '../src/build/materials'
+import { buildShell } from '../src/build/scenery/shell'
+import { editWithProps, fillProps } from '../src/index'
 
 type Given = Partial<HouseObject> & { id: string }
 
@@ -229,4 +233,109 @@ test('an agent reads what stands where, and puts things on a board', async () =>
   const text = JSON.stringify(await run.handler({ code }))
   for (const part of ['high', 'middle', 'low', 'shelf/middle', '0.8', '0.4']) expect(text).toContain(part)
   expect(store.house.objects.find(({ id }) => id === 'vase')!.stands).toBe('shelf/low')
+})
+
+/** A file that makes these parts. */
+const fileOf = (parts: Part[]) =>
+  `export default () => ({ parts: [${parts.map(({ name, ...part }) => `part('${name}', ${JSON.stringify(part)})`).join()}] })`
+/** How high something reaches. */
+const reach = (shell: THREE.Object3D) => new THREE.Box3().setFromObject(shell, true).max.y
+
+describe('kept through other changes', () => {
+  test('a piece from a file that nobody has read keeps what stands on its boards', async () => {
+    const text = fileOf(SHELF)
+    const { parts: _, ...unread } = { ...shelf, from: 'shelf.prop.ts' }
+    const house = room(unread, { ...vase, stands: 'shelf/middle', position: [0.45, 0] })
+    expect(edit(house, { op: 'set', id: 'scene', time: 'night' }).objects).toEqual(house.objects)
+    const moved = edit(house, { op: 'set', id: 'shelf', position: [2, 1] })
+    expect(get(moved, 'vase')).toMatchObject({ position: [2.45, 1], stands: 'shelf/middle' })
+    const { house: full } = await fillProps(moved, { 'shelf.prop.ts': text })
+    expect(high(full, 'vase')).toBe(0.8)
+  })
+
+  test('by hand things without a word say it from then on', () => {
+    const house = room(shelf, { ...vase, lift: 0.8, position: [0.3, 0] })
+    const moved = edit(house, ...moveOps(house, get(house, 'shelf'), { position: [1, 0], rotation: 0 }))
+    expect(get(moved, 'vase')).toMatchObject({ position: [1.3, 0], stands: 'shelf/middle' })
+    expect(get(moved, 'vase').lift).toBeUndefined()
+  })
+
+  test('nothing is put on what stands on it, in no way', () => {
+    const lid = [board('lid', 0.2)]
+    const house = room({ id: 'a', parts: lid }, { id: 'b', stands: 'a', parts: lid })
+    expect(why(() => applyOps(house, [{ op: 'set', id: 'a', place: { on: 'b' } }]))).toContain('b stands on a itself')
+  })
+
+  test('beside something on a table is on the table, for what had a height, too', () => {
+    const desk = { id: 'desk', parts: [board('top', 0.75, { size: [3, 1, 0.02], at: [0, 0, 0.73] })] }
+    const own = {
+      id: 'own',
+      lift: 0.4,
+      position: [4, 4] as P2,
+      parts: [board('lid', 0.1, { size: [0.2, 0.2, 0.1], at: [0, 0, 0] })],
+    }
+    const house = room(desk, { ...vase, stands: 'desk' }, own)
+    const after = edit(house, { op: 'set', id: 'own', place: { next_to: 'vase', side: 'right' } })
+    expect(get(after, 'own').stands).toBe('desk')
+  })
+
+  test('beside its board it is on the next one down, or in the middle of the one it is given', () => {
+    const half = board('half', 0.8, { size: [0.4, 0.3, 0.02], at: [-0.3, 0, 0.78] })
+    const house = room(
+      { ...shelf, parts: [side, board('low', 0.4), half] },
+      { ...vase, stands: 'shelf/half', position: [-0.3, 0] },
+    )
+    expect(get(edit(house, { op: 'set', id: 'vase', position: [0.3, 0] }), 'vase').stands).toBe('shelf/low')
+    const low = room(
+      { ...shelf, parts: [side, board('low', 0.4), half] },
+      { ...vase, stands: 'shelf/low', position: [0.3, 0] },
+    )
+    expect(get(edit(low, { op: 'set', id: 'vase', stands: 'shelf/half' }), 'vase').position).toEqual([-0.3, 0])
+  })
+
+  test('its cable follows it up', () => {
+    const desk = (z: number) => ({ id: 'desk', parts: [board('top', z, { size: [2, 1, 0.02], at: [0, 0, z - 0.02] })] })
+    const lines = [{ id: 'cable', type: 'power', state: 'planned', floor: 'bench', path: [[0, 4.9, 0.3], [0, 0, 0.3], [0, 0, 0.75]] }] as House['lines'] // prettier-ignore
+    const house = { ...room(desk(0.75), { ...vase, stands: 'desk' }), lines }
+    const end = ({ lines: all }: House) => all![0]!.path.at(-1)![2]
+    expect(end(edit(house, { op: 'set', id: 'desk', parts: desk(1).parts }))).toBe(1)
+    const stack = { ...room(shelf, desk(0.2), { ...vase, stands: 'desk' }), lines: [{ ...lines![0]!, path: [[0, 4.9, 0.1], [0, 0, 0.1], [0, 0, 0.2]] as P3[] }] } // prettier-ignore
+    const ops = moveOps(stack, get(stack, 'desk'), { position: [0, 0], rotation: 0, stands: 'shelf/low', lift: 0.4 })
+    expect(end(edit(stack, ...ops))).toBeCloseTo(0.6)
+  })
+
+  test('a room puts things on the boards of its own pieces, with one height', async () => {
+    const files = {
+      'my.room.ts': `export default () => ({ things: [
+        thing('shelf', { from: 'shelf.prop.ts', place: { center: true } }),
+        thing('lamp', { from: 'lamp.prop.ts', place: { on: 'shelf/middle' } }),
+      ] })`,
+      'shelf.prop.ts': fileOf(SHELF),
+      'lamp.prop.ts': `export default () => ({ lift: 1.4, parts: [part('a', { shape: 'box', size: [0.1, 0.1, 0.2], surface: 'red' })] })`,
+    }
+    const house = room()
+    house.floors[0]!.rooms[0]!.from = 'my.room.ts'
+    const { house: full, problems } = await fillProps(house, files)
+    expect(problems).toEqual([])
+    const lamp = get(full, 'room.lamp')
+    expect([lamp.stands, lamp.lift, liftOf(full, lamp)]).toEqual(['room.shelf/middle', undefined, 0.8])
+    // Something of the house with the name of a thing of the room is another one.
+    const own = { ...house, objects: room({ id: 'shelf', parts: [board('top', 0.3)], position: [3, 3] }).objects }
+    const read = (name: string) => files[name as keyof typeof files]
+    const { house: put } = await editWithProps(own, [{ op: 'set', id: 'room.lamp', stands: 'shelf' }], read)
+    const { house: again } = await fillProps(put, files)
+    expect(liftOf(again, get(again, 'room.lamp'))).toBe(0.3)
+  })
+
+  test('scenery draws what stands on something at its height', () => {
+    const table = { id: 'table', floor: undefined, parts: [board('top', 0.7)] }
+    const box = {
+      id: 'box',
+      floor: undefined,
+      stands: 'table',
+      parts: [{ ...board('box', 0.1), size: [0.1, 0.1, 0.1] as P3, at: [0, 0, 0] as P3 }],
+    }
+    const shell = buildShell({ ...room(table, box), floors: [], roofs: [] }, new MaterialLibrary())
+    expect(reach(shell)).toBeCloseTo(0.8, 2)
+  })
 })

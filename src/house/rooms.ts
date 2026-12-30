@@ -6,7 +6,6 @@ import { asOther, changedHouse } from './changes.js'
 import { bounds } from './plan.js'
 import type { FindProp, PropFault } from './props.js'
 import type { Change, Control, Floor, House, HouseObject, Room, Surface } from './schema.js'
-import { readStands } from './rests.js'
 import { isStairs } from './stairs.js'
 import { validateHouse } from './validate.js'
 
@@ -65,25 +64,15 @@ export function thingsOf(
     scene: { ...house.scene, zones: [] },
     floors: house.floors.map((floor) => ({ ...floor, walls: [], rooms: [] })),
     roofs: [],
-    objects: things.map((one) =>
-      standingOn({ ...one, id: one.id.slice(length) }, (id) => (id.startsWith(idIn(room, '')) ? id.slice(length) : id)),
-    ),
+    // What they stand on (`stands`) has its id in the house, here as in the changes.
+    objects: things.map((one) => ({ ...one, id: one.id.slice(length) })),
   }
   for (const key of ['building', 'lines', 'circuits', 'underlays', 'films', 'look'] as const) delete alone[key]
   // What else is wrong with the house is no matter of these changes.
   const known = new Set(validateHouse(alone))
   const wrongWith = (one: House) => validateHouse(one).find((message) => !known.has(message))
   const { house: next, faults } = changedHouse(alone, room.changes, wrongWith)
-  const own = new Set(next.objects.map(({ id }) => id))
-  const back = (id: string) => (own.has(id) ? idIn(room, id) : id)
-  return { things: next.objects.map((one) => standingOn({ ...one, id: idIn(room, one.id) }, back)), faults }
-}
-
-/** The same thing on the same surface, where what it stands on is called otherwise. */
-function standingOn(object: HouseObject, idOf: (id: string) => string): HouseObject {
-  if (object.stands === undefined) return object
-  const { id, name } = readStands(object.stands)
-  return { ...object, stands: name === undefined ? idOf(id) : `${idOf(id)}/${name}` }
+  return { things: next.objects.map((one) => ({ ...one, id: idIn(room, one.id) })), faults }
 }
 
 /** The rooms as they are in a house to look at: no file has these. */

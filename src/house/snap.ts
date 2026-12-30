@@ -12,6 +12,7 @@ import {
   faceOff,
   faceT,
   footprint,
+  isUnder,
   liftOf,
   normalRotation,
   openingRooms,
@@ -109,22 +110,12 @@ export function onTop(house: House, object: HouseObject, at: (above: number) => 
       (one) => one.height > rest.height + 0.05 && one.height < rest.height + height && isOver(base, one, point),
     )
     // What it carries itself is no place for it, and it has to go along when the base is moved.
-    if (isLow || carries(house, object, base)) continue
+    if (isLow || isUnder(house, object, base)) continue
     const position: P2 = [round(point[0]), round(point[1])]
     const stands = rest.name === undefined ? base.id : `${base.id}/${rest.name}`
     return { position, rotation: object.rotation, lift: round(lift), stands }
   }
   return undefined
-}
-
-/** Whether one thing stands on another, at any level. */
-function carries(house: House, object: HouseObject, other: HouseObject): boolean {
-  const seen = new Set<string>()
-  for (let under = restsOn(house, other); under && !seen.has(under.id); under = restsOn(house, under)) {
-    if (under.id === object.id) return true
-    seen.add(under.id)
-  }
-  return false
 }
 
 /** Whether the top of a thing is really there at this point: a built desk may have a screen on it. */

@@ -735,7 +735,7 @@ function placeFor(
     .toSorted((a, b) => Math.abs(a - middle) - Math.abs(b - middle))
   const things = house.objects
     .filter((one) => one.floor === floor.id)
-    .flatMap(obstaclesOf)
+    .flatMap((one) => obstaclesOf(house, one))
     .map(({ outline }) => ({ along: outline.map(on), off: outline.map((p) => cross(dir, minus(p, wall.from))) }))
     .filter(({ off }) => Math.min(...off) < BEFORE && Math.max(...off) > -BEFORE)
   const isFree = (at: number) =>
