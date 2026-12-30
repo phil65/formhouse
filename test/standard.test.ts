@@ -163,26 +163,32 @@ describe('the standard pieces', () => {
   })
 })
 
-test('a look with pieces of its own furnishes a house that only names kinds', async () => {
-  const folder = `${root}/examples/gnome`
-  const names = readdirSync(folder)
-  const read = (name: string) => (names.includes(name) ? readFileSync(`${folder}/${name}`, 'utf8') : null)
-  const house = furnished('gnome.look.json')
-  const { house: full, problems, of } = await fillProps(house, await readFiles(house, read), { read })
-  expect(problems).toEqual([])
-  const own = house.objects.flatMap((object) => of(object)!.file ?? [])
-  expect(own.sort()).toEqual(names.filter((name) => name.endsWith('.prop.ts')).sort())
-  expect(full.objects.find(({ id }) => id === 'my-armchair')!.name).toBe('Toadstool')
-  // The others are the standard ones in its colors.
-  expect(JSON.stringify(full.objects.find(({ id }) => id === 'my-sofa')!.parts)).toContain('fabric:#5f7f4a')
-  for (const name of own) {
-    const options = (await propOptions(read(name)!)).schema!.properties
-    const large = Object.fromEntries(
-      Object.entries(options).flatMap(([key, one]) => ('maximum' in one ? [[key, one.maximum]] : [])),
-    )
-    for (let seed = 0; seed < 12; seed++) {
-      const { problems: wrong } = await checkProp(read(name)!, { seed, options: seed % 2 ? {} : large })
-      expect([name, seed, wrong]).toEqual([name, seed, []])
+test.each([
+  ['gnome', 'Toadstool', 'sofa', 'fabric:#5f7f4a'],
+  ['midcentury', 'Scoop chair', 'desk', 'wood:#86512f'],
+])(
+  'the look %s with pieces of its own furnishes a house that only names kinds',
+  async (look, armchair, kind, surface) => {
+    const folder = `${root}/examples/${look}`
+    const names = readdirSync(folder)
+    const read = (name: string) => (names.includes(name) ? readFileSync(`${folder}/${name}`, 'utf8') : null)
+    const house = furnished(`${look}.look.json`)
+    const { house: full, problems, of } = await fillProps(house, await readFiles(house, read), { read })
+    expect(problems).toEqual([])
+    const own = house.objects.flatMap((object) => of(object)!.file ?? [])
+    expect(own.sort()).toEqual(names.filter((name) => name.endsWith('.prop.ts')).sort())
+    expect(full.objects.find(({ id }) => id === 'my-armchair')!.name).toBe(armchair)
+    // The others are the standard ones in its colors.
+    expect(JSON.stringify(full.objects.find(({ id }) => id === `my-${kind}`)!.parts)).toContain(surface)
+    for (const name of own) {
+      const options = (await propOptions(read(name)!)).schema!.properties
+      const set = (end: 'minimum' | 'maximum') =>
+        Object.fromEntries(Object.entries(options).flatMap(([key, one]) => ('maximum' in one ? [[key, one[end]]] : [])))
+      const sets = [{}, set('maximum'), set('minimum')]
+      for (let seed = 0; seed < 12; seed++) {
+        const { problems: wrong } = await checkProp(read(name)!, { seed, options: sets[seed % 3] })
+        expect([name, seed, wrong]).toEqual([name, seed, []])
+      }
     }
-  }
-})
+  },
+)

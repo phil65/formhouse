@@ -1,0 +1,24 @@
+{
+  "values": {
+    "era": "modern",
+    "wood": "#86512f",
+    "fabric": "#3f6f6a",
+    "cloth": "fabric",
+    "soft": "#ece1c8",
+    "accent": "#d5912f",
+    "metal": "#b8964f",
+    "cover": "fabric",
+    "back": "rails",
+    "handles": "bars",
+    "pattern": "bands",
+    "base": "bottle"
+  },
+  "kinds": {
+    "sofa": "ledgesofa.prop.ts",
+    "armchair": "scoopchair.prop.ts",
+    "chair": "shellchair.prop.ts",
+    "table": "boattable.prop.ts",
+    "bed": "deckbed.prop.ts",
+    "floorlamp": "arclamp.prop.ts"
+  }
+}
