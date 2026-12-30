@@ -15,14 +15,14 @@ file as the result stay.
 | 3 | [Say what went with it](#3-say-what-went-with-it) | medium | small |
 | 4 | [Stairs one can climb](#4-stairs-one-can-climb) | medium | small |
 | 5 | [Move a wall, and what hangs on it](#5-move-a-wall-and-what-hangs-on-it) | large | medium |
-| 6 | [A sentence for open wishes](#6-a-guide-for-open-wishes) | uncertain, to be tried | small |
+| 6 | [A sentence for open wishes](#6-a-guide-for-open-wishes) | small | small |
 | 7 | [Who made a step](#7-who-made-a-step): decided against | | |
 | 8 | [Places on own pieces](#8-places-on-own-pieces) | large | medium |
 
 **First, without much to decide:** 1 to 4 and the repairs [found on the way](#found-on-the-way-to-repair). They are answers to the agent and change nothing in
 the format.
 
-**Decided, and next:** 5 and 8. **Open:** 6.
+**Decided, and next:** 5 and 8. The sentence of 6 goes along with the first ones.
 
 ## 1. Check the building
 
@@ -97,12 +97,8 @@ walls, floor, plants, objects, small furniture (`packages/core/src/agent-tools/d
 
 **Here.** "Pick something nice" and "change only what was asked for" pull in opposite directions when the wish is open.
 
-**Proposal, open: one sentence in the prompt, no guide and no gate.** Who has to look a guide up must know already that something is missing.
-Such as: "A clear wish gets exactly that. An open one ("make it cosy") is yours to design: think of light, textiles, walls, plants and small things, and keep
-what they have."
-
-**It has to earn its place**: three open wishes and two clear ones on the same house, with and without the sentence, the pictures judged without knowing
-which is which. "Put a bed in here" must not bring curtains along. No difference, no sentence.
+**Decided (owner, 2026-12-30): one sentence in the prompt**, no guide and no gate, and no series of trials for it: this is about the last few percent. A clear
+wish gets exactly that; an open one is the agent's to design, with light, textiles, walls, plants and small things, and keeps what they have.
 
 ## 7. Who made a step
 
