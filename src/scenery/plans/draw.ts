@@ -268,7 +268,7 @@ function drawWalls(
   let current: Wall | undefined
   for (const s of layout.borders) {
     const front = outside(s) && side(s) === 0 && s.line === 0
-    const entryWall = front && which(s) === HALL
+    const entryWall = front && which(s) === HALL && s.start <= entry + ENTRY / 2 && s.end >= entry + ENTRY / 2
     const exterior = outside(s) && !(flat && entryWall)
     if (
       !last ||

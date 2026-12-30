@@ -7,13 +7,41 @@ import type { Division, NewRoom } from './house/room-ops.js'
 import type { P2, Side } from './house/schema.js'
 import type { NewShell } from './house/shell.js'
 import type { NewStorey } from './house/storey.js'
-import type { PlanWishes } from './scenery/plans/index.js'
+import type {
+  PlanAssignment,
+  PlanFloor,
+  PlanLayout,
+  PlanRoom,
+  PlanScore,
+  PlanSpace,
+  PlanWishes,
+} from './scenery/plans/index.js'
 import type { TriedPlan } from './scenery/plans/try.js'
 
 export type { P2, P3, Side } from './house/schema.js'
 export type { Dice } from './sandbox/dice.js'
 export type { Options, OptionsOf } from './sandbox/options.js'
-export type { Division, NewRoom, NewShell, NewStorey, PlanWishes, Quantities, TriedPlan }
+export type {
+  Division,
+  NewRoom,
+  NewShell,
+  NewStorey,
+  PlanAssignment,
+  PlanFloor,
+  PlanLayout,
+  PlanRoom,
+  PlanScore,
+  PlanSpace,
+  PlanWishes,
+  Quantities,
+  TriedPlan,
+}
+
+/** What `drawPlan` returns in a house program: the room ids and any warnings in words. */
+export interface DrawnPlan {
+  rooms: string[]
+  problems: string[]
+}
 
 /** Something of the house as it is now. Its other fields are those of the house, such as `type`, `surface`, `exterior`. */
 export interface Item {
@@ -46,6 +74,14 @@ declare global {
   function growPlan(wishes: PlanWishes): string[]
   /** The same only to look at: what is there stays. With the seed one likes best `growPlan` makes it. */
   function tryPlan(wishes: PlanWishes): TriedPlan
+  /** The list of rooms these wishes come to, with their usual, least and largest sizes in m². */
+  function planRooms(wishes?: PlanWishes): PlanRoom[]
+  /** One empty layout for these wishes and seed: outline, hall and undivided spaces, no choosing. */
+  function planLayout(wishes?: PlanWishes): PlanLayout
+  /** Our own taste on a layout and room assignment (`{ spaceId: roomId }`), as named numbers. */
+  function scorePlan(layout: PlanLayout, rooms: PlanAssignment, wishes?: PlanWishes): PlanScore
+  /** Replaces the house with a plan drawn from a layout and room assignment; returns room ids and warnings. */
+  function drawPlan(layout: PlanLayout, rooms: PlanAssignment, wishes?: PlanWishes): DrawnPlan
   /** One more room at the side of another; gives its id. */
   function addRoom(fields: NewRoom): string
   /** Makes a room of a part of another; gives its id. */

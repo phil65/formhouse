@@ -13,6 +13,18 @@ import { atSide, type Choice, joins, overlap, search } from './search.js'
 import { briefOf, type Brief, CannotPlan, type PlanWishes } from './wishes.js'
 
 export type { PlanWishes }
+export {
+  drawPlan,
+  type PlanAssignment,
+  type PlanFloor,
+  type PlanLayout,
+  planLayout,
+  type PlanRoom,
+  planRooms,
+  type PlanScore,
+  type PlanSpace,
+  scorePlan,
+} from './steps.js'
 
 export interface PlanGrowth {
   house?: House
@@ -21,7 +33,7 @@ export interface PlanGrowth {
 }
 
 /** One lives or sleeps there. */
-function needsLight(id: string): boolean {
+export function needsLight(id: string): boolean {
   const kind = kindOf(id)
   return kind !== undefined && KINDS[kind].part !== undefined
 }
@@ -50,7 +62,7 @@ function trouble(house: House, wishes: PlanWishes): string | undefined {
   }
 }
 
-function remarks(brief: Brief, { floors, shell }: Choice, house: House): Problem[] {
+export function remarks(brief: Brief, { floors, shell }: Choice, house: House): Problem[] {
   const w = brief.wishes
   const faults: Fault[] = []
   const note = (key: keyof PlanWishes, message: string) => faults.push({ item: w, key, message, kind: 'plan' })

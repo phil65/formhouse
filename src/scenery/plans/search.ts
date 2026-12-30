@@ -1,6 +1,7 @@
 /** Compare divisions cheaply. Only the finalists need walls, furniture programs or a walk on a grid. */
 import type { Rect } from '../../house/schema.js'
 import { chance, cm } from '../dice.js'
+import { kindOf, KINDS } from '../homes/kinds.js'
 import { BATH, DINING, KITCHEN, LIVING, STORE, STUDY } from '../insides/purpose.js'
 import { type Bay, type Border, HALL, type Layout, layoutOf, outside } from './borders.js'
 import { divideFloor, shellOf, type Shell } from './divide.js'
@@ -53,8 +54,8 @@ function roomCost(brief: Brief, shell: Shell, n: Need, bay: Bay) {
 export const joins = (s: Border, a: number, b: number) =>
   (s.before === a && s.after === b) || (s.before === b && s.after === a)
 
-/** The first door into a room. Only day rooms may be on the way to another. */
-function connect(layout: Layout, order: Need[], open: boolean): Border[] | undefined {
+/** The first door into a room, and which rooms could not be reached. Only day rooms may be on the way to another. */
+export function connectAll(layout: Layout, order: Need[], open: boolean): { doors: Border[]; unreachable: string[] } {
   const { links, bays } = layout
   const doors = new Map<number, Border>()
   const living = order.findIndex((n) => n.purpose === LIVING)
@@ -71,7 +72,7 @@ function connect(layout: Layout, order: Need[], open: boolean): Border[] | undef
       if (other >= 0 && !doors.has(other)) doors.set(other, s)
     }
   }
-  if (doors.size !== order.length) return
+  const unreachable = order.flatMap((n, i) => (doors.has(i) ? [] : [n.id]))
   const result = [...doors.values()]
   const dining = order.findIndex((n) => n.purpose === DINING)
   const kitchen = order.findIndex((n) => n.purpose === KITCHEN)
@@ -82,15 +83,21 @@ function connect(layout: Layout, order: Need[], open: boolean): Border[] | undef
     if (door && !result.includes(door)) result.push(door)
   }
   // Leave one wall for the kitchen units if there is already a way through the dining room.
-  if (
+  const final =
     dining >= 0 &&
     kitchen >= 0 &&
     living >= 0 &&
     result.some((s) => joins(s, dining, living)) &&
     result.some((s) => joins(s, dining, kitchen))
-  )
-    return result.filter((s) => !joins(s, kitchen, living))
-  return result
+      ? result.filter((s) => !joins(s, kitchen, living))
+      : result
+  return { doors: final, unreachable }
+}
+
+/** The first door into a room. Only day rooms may be on the way to another. */
+function connect(layout: Layout, order: Need[], open: boolean): Border[] | undefined {
+  const { doors, unreachable } = connectAll(layout, order, open)
+  return unreachable.length ? undefined : doors
 }
 
 function judge(brief: Brief, shell: Shell, layout: Layout, order: Need[], below?: Arrangement): Arrangement {
@@ -211,6 +218,134 @@ function improve(brief: Brief, first: Choice, k: number) {
     if (next.cost < best.cost) best = next
   }
   return best
+}
+
+export interface PlanScore {
+  /** Lower is better: room sizes against usual/least/most (and wishes.sizes / wishes.area). */
+  sizes: number
+  /** Lower is better: room widths and proportions. */
+  shape: number
+  /** Lower is better: daylight, garden, sun, street, and kitchen side. Can be slightly negative for bonuses. */
+  light: number
+  /** Lower is better: hall access, walk lengths, bedroom-to-bath distance, and hall share. */
+  ways: number
+  /** Lower is better: kitchen-dining adjacency and near/away pairs. */
+  neighbours: number
+  /** Multi-storey alignment of wet rooms and inner walls (negative = aligned, 0 on one storey). */
+  stack: number
+  /** Share of floor area taken by hall and landings (0 to 1). */
+  hallShare: number
+  /** Room ids with no way in from the hall through day rooms. */
+  unreachable: string[]
+  /** Room ids that need daylight but have no outer wall wide enough for a window. */
+  dark: string[]
+  /** Room ids whose shorter clear side is under 1.32 m. */
+  narrow: string[]
+}
+
+/** The same taste as `growPlan`, broken into named parts instead of one sum. */
+export function scoreChoice(
+  brief: Brief,
+  shell: Shell,
+  floors: { layout: Layout; order: Need[]; doors: Border[]; unreachable: string[] }[],
+): PlanScore {
+  const open = shell.type === 'open'
+  let sizes = 0,
+    shape = 0,
+    light = 0,
+    ways = 0,
+    neighbours = 0,
+    stack = 0,
+    space = 0,
+    passage = 0
+  const unreachable: string[] = []
+  const dark: string[] = []
+  const narrow: string[] = []
+  for (const [level, floor] of floors.entries()) {
+    const { layout, order, doors } = floor
+    const { bays, links } = layout
+    const below = floors[level - 1]
+    unreachable.push(...floor.unreachable)
+    for (const [i, n] of order.entries()) {
+      const bay = bays[i]!
+      const { size, across, deep, faces, hall } = bay
+      const { purpose: p, low, high, target, wide } = n
+      const short = Math.min(across, deep)
+      const long = Math.max(across, deep) / short
+      const kind = kindOf(n.id)
+      const needsWindow = kind !== undefined && KINDS[kind].part !== undefined
+      if (short < 1.32) narrow.push(n.id)
+      if (!faces.length && needsWindow) dark.push(n.id)
+      const missing = Math.max(low - size, size - high, 0) / target
+      sizes += 3 * ((size - target) / target) ** 2 + (brief.wishes.sizes?.[n.id] ? 2200 : 50) * missing ** 2
+      if (missing > 0.0001 && brief.wishes.sizes?.[n.id]) sizes += 35
+      if (size < low - 0.01) sizes += 5
+      shape += 12 * Math.max(0, wide - short) ** 2 + 15 * Math.max(0, long - 1.6) ** 2
+      if (long > 2) shape += 12
+      if (!hall && !n.day) ways += n.sleeps || p === BATH ? 6 : 2
+      if (n.sleeps && faces.includes(0)) light += 1.3
+      if (p === STUDY && faces.includes(0)) light -= 0.6
+      if (p === KITCHEN && brief.kitchen !== undefined && !atSide(bay, shell, brief.kitchen)) light += 90
+      if (p === LIVING || p === DINING) {
+        if (!faces.includes(brief.garden)) light += p === LIVING ? (brief.wishes.garden ? 18 : 4) : 1
+        if (!faces.includes(brief.sun)) light += brief.wishes.sun ? 5 : 1
+      }
+      if (open && n.purpose === LIVING)
+        ways -= bay.hall ? links.filter((s) => s.before === i || s.after === i).length * 2 : 0
+      if (n.sleeps) {
+        let nearest = Infinity
+        for (const [j, m] of order.entries())
+          if (m.purpose === BATH) nearest = Math.min(nearest, distance(bay.box, bays[j]!.box))
+        if (nearest < Infinity) ways += nearest * 0.45 + 3 * Math.max(0, nearest - 8)
+      }
+      if (n.wet && below) {
+        let common = 0
+        for (const [j, m] of below.order.entries())
+          if (m.wet) common = Math.max(common, overlap(bay.box, below.layout.bays[j]!.box))
+        stack -= Math.min(5, common) * 1.3
+      }
+    }
+    const adjacent = (a: number, b: number) => links.some((s) => joins(s, a, b))
+    const kitchen = order.findIndex((n) => n.purpose === KITCHEN)
+    const dining = order.findIndex((n) => n.purpose === DINING)
+    if (kitchen >= 0 && dining >= 0 && !adjacent(kitchen, dining)) neighbours += 18
+    for (const key of ['near', 'away'] as const)
+      for (const [a, b] of brief.wishes[key] ?? []) {
+        const i = order.findIndex((n) => n.id === a),
+          j = order.findIndex((n) => n.id === b)
+        if (i >= 0 && j >= 0 && (key === 'near' ? !adjacent(i, j) : layout.borders.some((s) => joins(s, i, j))))
+          neighbours += 65
+      }
+    for (const s of doors) {
+      if (s.before < 0 || s.after < 0) continue
+      ways += distance(bays[s.before]!.box, bays[s.after]!.box) * 0.28
+      if (!order[s.before]!.day || !order[s.after]!.day) ways += 2
+    }
+    const area = layout.circulation - (level ? 4 : 0)
+    passage += area * 0.9
+    space += area * 0.9 + bays.reduce((s, b) => s + b.size, 0)
+    if (below)
+      for (const s of layout.borders)
+        if (!outside(s))
+          for (const t of below.layout.borders)
+            if (!outside(t) && s.axis === t.axis && s.line === t.line)
+              stack -= 0.38 * Math.max(0, Math.min(s.end, t.end) - Math.max(s.start, t.start))
+  }
+  ways += 0.35 * passage + 550 * Math.max(0, passage / space - 0.115)
+  if (brief.wishes.area) sizes += 200 * ((space - brief.area) / brief.area) ** 2
+  const clean = (v: number) => cm(v) + 0
+  return {
+    sizes: clean(sizes),
+    shape: clean(shape),
+    light: clean(light),
+    ways: clean(ways),
+    neighbours: clean(neighbours),
+    stack: clean(stack),
+    hallShare: space > 0 ? Math.round((passage / space) * 1000) / 1000 : 0,
+    unreachable,
+    dark,
+    narrow,
+  }
 }
 
 export function search(brief: Brief): Choice[] {

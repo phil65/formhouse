@@ -10,6 +10,7 @@ import {
   KITCHEN,
   LIVING,
   type Purpose,
+  purposeOf,
   SITTING,
   STORE,
   STUDY,
@@ -61,10 +62,23 @@ export interface Brief {
   seed: number
 }
 
-const compass: Side[] = ['south', 'east', 'north', 'west']
+export const compass: Side[] = ['south', 'east', 'north', 'west']
 const purposes = [LIVING, KITCHEN, DINING, STUDY, SITTING, CHILDREN, GUEST, STORE]
 const kinds = purposes.map((one) => one.id)
-const positions = ['front', 'right', 'back', 'left']
+export const positions = ['front', 'right', 'back', 'left']
+const standardPurposes: Partial<Record<KindName, Purpose>> = {
+  living: LIVING,
+  kitchen: KITCHEN,
+  dining: DINING,
+  study: STUDY,
+  bedroom: BEDROOM,
+  children: CHILDREN,
+  bath: BATH,
+  storeroom: STORE,
+  guestroom: GUEST,
+  sitting: SITTING,
+}
+export const purposeFor = (kind: KindName): Purpose => standardPurposes[kind] ?? purposeOf(kind)
 const shapes = ['compact', 'long', 'L', 'courtyard']
 const types = ['hall', 'corridor', 'open', 'shotgun', 'flat']
 const fields = [
@@ -96,7 +110,7 @@ export class CannotPlan extends Error {
   }
 }
 
-function check(w: PlanWishes) {
+export function checkWishes(w: PlanWishes) {
   if (typeof w !== 'object' || w === null || Array.isArray(w))
     throw new CannotPlan('wishes', 'give fields such as { area: 90 }')
   for (const key of Object.keys(w))
@@ -149,7 +163,7 @@ function check(w: PlanWishes) {
     throw new CannotPlan('shape', 'a shotgun row is long, leave out shape')
 }
 
-function need(purpose: Purpose, id: string, size?: number | P2): Need {
+export function need(purpose: Purpose, id: string, size?: number | P2): Need {
   const sleeps = SLEEPING.includes(purpose.id)
   const day = [KITCHEN, LIVING, DINING, SITTING].includes(purpose)
   const { least, usual, wide } = KINDS[purpose.id as KindName]
@@ -180,7 +194,7 @@ function need(purpose: Purpose, id: string, size?: number | P2): Need {
 const sum = (list: Need[]) => list.reduce((s, n) => s + n.target, 0)
 
 export function briefOf(w: PlanWishes): Brief {
-  check(w)
+  checkWishes(w)
   const { rooms = [], sizes = {}, storeys = 1, seed = 1 } = w
   const turn = compass.indexOf(w.street ?? 'south')
   const relative = (side: Side) => (compass.indexOf(side) - turn + 4) % 4
@@ -297,7 +311,7 @@ function together(levels: Need[][], near: [string, string][], most: number) {
   }
 }
 
-function checkNames(w: PlanWishes, ids: string[]) {
+export function checkNames(w: PlanWishes, ids: string[]) {
   const known = (id: string, key: string) => {
     if (typeof id !== 'string' || !ids.includes(id))
       throw new CannotPlan(key, `no "${id}" here, include it in the wishes or use ${ids.join(', ')}`)

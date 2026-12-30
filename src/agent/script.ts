@@ -37,7 +37,17 @@ import { moveWall } from '../house/move-wall.js'
 import { addRoom, type Division, joinRooms, type NewRoom, type RoomChange, splitRoom } from '../house/room-ops.js'
 import { shellHouse } from '../house/shell.js'
 import { addStorey, type NewStorey } from '../house/storey.js'
-import { growPlan, type PlanWishes } from '../scenery/plans/index.js'
+import {
+  drawPlan,
+  growPlan,
+  type PlanAssignment,
+  type PlanGrowth,
+  type PlanLayout,
+  planLayout,
+  planRooms,
+  type PlanWishes,
+  scorePlan,
+} from '../scenery/plans/index.js'
 import { type TriedPlan, tryPlan } from '../scenery/plans/try.js'
 import { lengthOf } from '../house/motion.js'
 import { powerOf } from '../house/power.js'
@@ -569,6 +579,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
       const keyOfTry = (id: unknown, fields: unknown) => keyOf(written, isBag(id) ? id.id : id, fields)
       /** The same for plans, by their wishes, and for what a model was asked. */
       const planned = new Map<string, TriedPlan>()
+      const drawnPlans = new Map<string, PlanGrowth>()
       const judgments = new Map<string, { value: number | string } | { why: string }>()
       /** The rooms this program gave a seed. */
       const seeded = new Set<string>()
@@ -1030,6 +1041,39 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
             for (const { message } of problems) hints.add(`growPlan: ${message}`)
             return house.floors.flatMap((floor) => floor.rooms.map((room) => room.id))
           }),
+        ),
+        planRooms: Host.fn(([fields]) => guard(() => planRooms(fields as PlanWishes))),
+        planLayout: Host.fn(([fields]) => guard(() => planLayout(fields as PlanWishes))),
+        scorePlan: Host.fn(([layout, rooms, wishes]) =>
+          guard(() => scorePlan(layout as PlanLayout, rooms as PlanAssignment, wishes as PlanWishes | undefined)),
+        ),
+        drawPlan: Host.observe(
+          Host.fn(([layout, rooms, wishes]) =>
+            guard(() => {
+              const found = drawnPlans.get(keyOf(layout, rooms, wishes))!
+              if (!found.house) throw new Error(`drawPlan: ${found.problems[0]!.message}. See guide("rooms")`)
+              const house = structuredClone(found.house)
+              house.name = written.name
+              for (const { id, kind } of [...entries(written), ...entries(house)])
+                if (kind !== 'house' && kind !== 'scene') changed.add(id)
+              change(house)
+              for (const hint of [...hints]) if (hint.startsWith('drawPlan: ')) hints.delete(hint)
+              const messages = found.problems.map(({ message }) => message)
+              for (const message of messages) hints.add(`drawPlan: ${message}`)
+              return { rooms: house.floors.flatMap((floor) => floor.rooms.map((room) => room.id)), problems: messages }
+            }),
+          ),
+          {
+            async before({ args: [layout, rooms, wishes] }) {
+              const key = guard(() => keyOf(layout, rooms, wishes))
+              if (drawnPlans.has(key)) return
+              await new Promise<void>((go) => setTimeout(go, 0))
+              drawnPlans.set(
+                key,
+                drawPlan(layout as PlanLayout, rooms as PlanAssignment, wishes as PlanWishes | undefined),
+              )
+            },
+          },
         ),
         shell: Host.fn(([fields]) =>
           guard(() => {

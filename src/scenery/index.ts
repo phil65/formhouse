@@ -10,7 +10,21 @@ export { freezeScenery } from './freeze.js'
 export { checkStyledHouse, growHouse, type HouseGrowth, houseProgramOptions, isStyledHouse } from './house.js'
 export { isHouseProgram } from './grow.js'
 export { growInsides, type InsideOptions } from './insides/grow.js'
-export { growPlan, type PlanWishes, type PlanGrowth } from './plans/index.js'
+export {
+  drawPlan,
+  growPlan,
+  type PlanAssignment,
+  type PlanFloor,
+  type PlanGrowth,
+  type PlanLayout,
+  planLayout,
+  type PlanRoom,
+  planRooms,
+  type PlanScore,
+  type PlanSpace,
+  type PlanWishes,
+  scorePlan,
+} from './plans/index.js'
 // A trial: one storey of a school. Its wishes change with a second storey and a second kind of building.
 export { growCorridors, type CorridorWishes, type CorridorGrowth } from './corridors/index.js'
 export { heightAt } from './ground.js'
