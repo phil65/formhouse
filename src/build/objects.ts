@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { CATALOG, partSize, partsSize } from '../house/catalog.js'
 import { expanded } from '../house/expand.js'
 import { stretchedJoint } from '../house/joints.js'
+import { isModel } from '../house/model.js'
 import type { HouseObject, Part, Scene } from '../house/schema.js'
 import { CHRISTMAS } from './objects/christmas.js'
 import { CUPBOARDS } from './objects/cupboards.js'
@@ -14,6 +15,7 @@ import { LIVING } from './objects/living.js'
 import { OUTDOOR } from './objects/outdoor.js'
 import { lettering } from './lettering.js'
 import { surfaceColor } from './materials.js'
+import { modelAs } from './models.js'
 import { mirrored, partGeometry } from './shapes.js'
 import type { Materials } from './types.js'
 
@@ -56,8 +58,10 @@ const TURNABLE = new Set<Part['shape']>(['box', 'cylinder', 'sphere', 'cone', 'c
 
 /** The shapes of `parts`; plan axes x, y, z are three's x, -z, y. A `size` stretches the whole. */
 function custom(k: Kit): void {
-  const { parts, size } = k.object
+  const { parts, size, from, options } = k.object
   if (!parts?.length) return unknown(k)
+  const model = isModel(from) ? k.library.model?.(from) : undefined
+  if (model) return k.extra(modelAs(model, [k.w, k.d, k.h], Number(options?.turn ?? 0)), new THREE.Matrix4())
   const natural = partsSize(parts)
   const [sx, sy, sz] = (size ?? natural).map((n, i) => n / natural[i]!) as [number, number, number]
   const stretch = new THREE.Matrix4().makeScale(sx, sz, sy)

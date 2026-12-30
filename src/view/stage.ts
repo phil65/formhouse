@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three'
 import type { ViewTarget, Weight, Weights } from '../agent/tools.js'
-import { MaterialLibrary } from '../build/materials.js'
+import { MaterialLibrary, type MaterialOptions } from '../build/materials.js'
 import { buildObject } from '../build/objects.js'
 import { boundsOf, placeObject, roomBox } from '../build/placing.js'
 import { share, shared } from '../build/shared.js'
@@ -16,6 +16,7 @@ import { finishPainting } from '../build/textures.js'
 import { CATALOG } from '../house/catalog.js'
 import { type Expanse, expanseOf, radiusOf, sightOf } from '../house/expanse.js'
 import type { Files } from '../house/files.js'
+import { isModel } from '../house/model.js'
 import { roomAround } from '../house/film.js'
 import { isOutlet, onFloor, spotOn } from '../house/lines.js'
 import { awayIn, type Finding, type Motion } from '../house/motion.js'
@@ -133,10 +134,10 @@ export class Stage {
   #shown: View = 'outside'
 
   /** `files`: what is in those the house names (`readFiles`), or {} until they are read; without, names are addresses. */
-  constructor(house: House, { files }: { files?: Files } = {}) {
+  constructor(house: House, { files, ...options }: { files?: Files } & Pick<MaterialOptions, 'modelDecoders'> = {}) {
     this.#house = house
     this.#expanse = expanseOf(house)
-    this.materials = new MaterialLibrary(undefined, files)
+    this.materials = new MaterialLibrary(undefined, files, options)
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
@@ -163,6 +164,10 @@ export class Stage {
     this.marks.add(this.path)
     this.materials.onLoad = () => this.onChange()
     this.materials.onSwap = () => this.onDiscard()
+    this.materials.onModel = () => {
+      this.build(this.#house)
+      this.#back()
+    }
     this.renderer.domElement.addEventListener('webglcontextrestored', this.#restored)
     this.build(house)
     this.#back()
@@ -244,7 +249,8 @@ export class Stage {
         floor,
         ...looks
       } = object
-      const key = JSON.stringify([looks, floor !== undefined, revision])
+      const model = isModel(object.from) ? this.materials.model(object.from)?.uuid : undefined
+      const key = JSON.stringify([looks, floor !== undefined, revision, model])
       const old = this.#objects.get(object.id)
       if (old?.key !== key || Object.entries(old.saw).some(([name, value]) => scene[name as keyof Scene] !== value)) {
         if (old) discard(old.group)
@@ -268,7 +274,7 @@ export class Stage {
   setFiles(files: Files): void {
     const { revision } = this.materials
     this.materials.setFiles(files)
-    if (this.materials.revision !== revision) {
+    if (this.materials.revision !== revision || Object.keys(files).some(isModel)) {
       this.build(this.#house)
       this.#back()
     }

@@ -19,6 +19,7 @@ import {
   MOST_LAID,
 } from '../house/look.js'
 import { sharing } from '../house/mass.js'
+import { isModel } from '../house/model.js'
 import { problemsIn } from '../house/problem.js'
 import {
   errorsIn,
@@ -293,6 +294,7 @@ export async function runProps(
       ...more,
     })
     if (text === undefined) return entry({ faults: [failed(withKind(from, problem, 'prop', one.from))] })
+    if (isModel(from)) return entry((await import('./model.js')).modelProp(text, from, one, below.length > 0))
     const limits = () => {
       const left = Math.min(ONE, end - performance.now())
       if (left <= 0) throw new NoTime()
@@ -634,7 +636,10 @@ export async function freezeHouse(
   const own = ran ? settledIn(house, ran, isMeant) : { house, problems: [] }
   const written = new Set(house.objects)
   // With all that is in a room that is meant.
-  const meant = own.house.objects.filter((one) => one.from !== undefined && (!written.has(one) || isMeant(one)))
+  const meant = own.house.objects.filter(
+    // A model has no parts that a house could keep: it goes on naming its file.
+    (one) => one.from !== undefined && !isModel(one.from) && (!written.has(one) || isMeant(one)),
+  )
   const around = aroundIn(own.house)
   const of = await runProps(meant, files, { ...options, around, textOf, more: ran })
   const texts = new Map<string, string>()

@@ -10,6 +10,7 @@ import { cssColor, FINISHES, isPlainColor, splitSurface, TEXTURES } from '../hou
 import { hasHoles, PictureMaterial } from './holes.js'
 import { BladeMaterial, fieldTexture, landTexture } from './blades.js'
 import { leafDepthMaterial, leafMaterial } from './leaves.js'
+import { disposeModel, loadModel, type ModelDecoders } from './models.js'
 import { missingPicture, onPainted, paintTextures, RECIPES, roomTexture, setUpTexture, skyTexture } from './textures.js'
 import type { Field, Land, Materials } from './types.js'
 import { WindowMaterial } from './windows.js'
@@ -171,6 +172,8 @@ export interface MaterialOptions {
    * mirror what the scene has around it (`scene.environment`), for a host with a light of its own.
    */
   reflections?: boolean
+  /** For models (`from: "sofa.glb"`) that are packed with Draco, or have pictures in KTX2. */
+  modelDecoders?: ModelDecoders
 }
 
 export class MaterialLibrary implements Materials {
@@ -179,7 +182,14 @@ export class MaterialLibrary implements Materials {
   /** Called when surfaces show another picture than before, which is gone: copies of them are out of date. */
   onSwap: () => void = () => {}
 
+  /** Called when a model has arrived: what stands in its place is to be built again. */
+  onModel: () => void = () => {}
+  /** Why a model can't be shown, by the name of its file: a box stands there. */
+  readonly modelProblems = new Map<string, string>()
+
   #materials = new Map<string, THREE.Material>()
+  #models = new Map<string, { content: Uint8Array; group?: THREE.Group }>()
+  #modelDecoders: ModelDecoders | undefined
   /** What is in the files a house names; undefined: their names are addresses. */
   #files: Files | undefined
   /** The pictures in them. */
@@ -202,8 +212,9 @@ export class MaterialLibrary implements Materials {
   /** Changes whenever surfaces got other materials: what was built with them must be built again. */
   revision = 0
 
-  constructor(house?: House, files?: Files, { reflections = true }: MaterialOptions = {}) {
+  constructor(house?: House, files?: Files, { reflections = true, modelDecoders }: MaterialOptions = {}) {
     this.#reflections = reflections
+    this.#modelDecoders = modelDecoders
     this.#files = files
     onPainted.add(this.#painted)
     if (house) this.setHouse(house)
@@ -272,6 +283,37 @@ export class MaterialLibrary implements Materials {
       this.#forget(name)
       this.revision++
     }
+  }
+
+  /** It is read when something is built that shows it for the first time, and once for all of these. */
+  model(name: string): THREE.Group | undefined {
+    const content = this.#files?.[name]
+    const known = this.#models.get(name)
+    if (known && known.content === content) return known.group
+    if (known?.group) disposeModel(known.group)
+    this.#models.delete(name)
+    this.modelProblems.delete(name)
+    if (!(content instanceof Uint8Array)) return undefined
+    const one: { content: Uint8Array; group?: THREE.Group } = { content }
+    this.#models.set(name, one)
+    this.#pending++
+    void loadModel(content, this.#modelDecoders)
+      .then(
+        (group) => {
+          // Another one has come after it, or nobody looks any more.
+          if (this.#models.get(name) !== one) return disposeModel(group)
+          one.group = group
+          this.onModel()
+          this.onLoad()
+        },
+        (error: Error) => {
+          if (this.#models.get(name) !== one) return
+          this.modelProblems.set(name, error.message)
+          console.warn(`The file "${name}" ${error.message}`)
+        },
+      )
+      .finally(() => this.#arrived())
+    return undefined
   }
 
   /** The address of a picture; undefined when its file has none. */
@@ -522,11 +564,14 @@ export class MaterialLibrary implements Materials {
     this.#sky = undefined
     this.#room?.dispose()
     this.#room = undefined
+    for (const { group } of this.#models.values()) if (group) disposeModel(group)
+    this.#models.clear()
     this.#materials.clear()
     this.#photos.clear()
     this.release()
     this.onLoad = () => {}
     this.onSwap = () => {}
+    this.onModel = () => {}
     for (const done of this.#waiting.splice(0)) done()
   }
 
