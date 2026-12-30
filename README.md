@@ -268,6 +268,9 @@ other files on itself: that is what `read` is for here. `checkProp(text)` runs o
 sliders, and what is wrong at which line. `propText` makes such a file from a piece that is in a house. More in [docs/props.md](docs/props.md).
 A finished 3D model is named the same way (`from: 'sofa.glb'`), as a trial: [docs/models.md](docs/models.md).
 
+**Several things that belong together**, such as the stands of a stadium, come out of one program that stays in the house: `rebuild(house, 'stadium', { options: { rows: 40 } })` makes them
+again, and what was changed by hand stays. [docs/builds.md](docs/builds.md) has how.
+
 **Eighteen pieces come along** and need no file: sofa, armchair, tables, chair, bench, bed, wardrobe, shelf, desk, lamps and more. A `look` gives all
 of them their colors, or says which files stand for them. [examples/gnome](examples/gnome) has a toadstool for an armchair.
 

@@ -20,9 +20,9 @@ const PICTURES = `Pictures and the person's view:
 
 const POSITIONS = `Work out positions in the program, not in your head:
 const windows = house.openings.filter((o) => o.type === "window" && o.rooms.includes("study"))
-for (const w of windows) if (!check("plant", {under: w.id}).length) add("plant", {under: w.id, accent: "#c46a4a"})
+for (const w of windows) if (!check("plant", {under: w.id}).length) add("plant", {under: w.id})
 const desk = house.get("desk")
-set("rug", {at: [desk.x, desk.south - 1], size: [desk.size[0] + 0.6, 1.4, 0.02]})
+set("rug", {at: [desk.x, desk.south - 1]})
 `
 
 /** For an agent beside a person who sees the house. */

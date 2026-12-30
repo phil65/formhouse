@@ -115,6 +115,26 @@ describe('changes by hand', () => {
     expect([more.waiting, more.build.changes]).toEqual([[], undefined])
   })
 
+  test('other parts altogether stay, and the rest is made again', async () => {
+    const parts = [
+      { name: 'hill', shape: 'box' as const, size: [30, 8, 3] as [number, number, number], surface: 'grass' },
+    ]
+    const hand = edit(await built(), { op: 'set', id: 'stadium.north', item: { parts } })
+    const { house } = await rebuild(hand, 'stadium', { options: { rows: 20 } })
+    expect(at(house, 'north').parts).toEqual(parts)
+    expect(at(house, 'south').parts).toHaveLength(21)
+  })
+
+  test('that can not be done any more are left out and told', async () => {
+    const table = `export const options = { table: { type: 'boolean', default: true } } as const
+export default ({ table }) => ({ things: [thing(table ? 'table' : 'bench', { type: table ? 'table' : 'bench' }), thing('cup', { at: [0, 2], parts: [{ name: 'cup', shape: 'cylinder', size: [0.1, 0.1, 0.1], surface: 'red' }] })] })`
+    const { house: start } = await rebuild(blank(), 'a', { code: table })
+    const hand = edit(start, { op: 'set', id: 'a.cup', item: { position: [0, 0], stands: 'a.table' } })
+    const { house, problems } = await rebuild(hand, 'a', { options: { table: false } })
+    expect(problems).toEqual([expect.stringContaining('the change by hand of a.cup is left out')])
+    expect(house.objects.find(({ id }) => id === 'a.cup')).toMatchObject({ position: [0, 2] })
+  })
+
   test('stay with another program, too', async () => {
     const hand = edit(await built(), { op: 'set', id: 'stadium.mast', item: { position: [20, 28] } })
     const { house } = await rebuild(hand, 'stadium', { code: STADIUM.replace('const ROW = 0.8', 'const ROW = 1') })

@@ -822,14 +822,19 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           )
         return aboutBuild(house, build)
       }
-      const aboutBuild = (house: WrittenHouse, { id, from, controls, changes, position, rotation }: Build) => ({
+      const aboutBuild = (
+        house: WrittenHouse,
+        { id, from, controls, changes, position, rotation }: Build,
+        isRead = false,
+      ) => ({
         id,
         options: settable(controls),
         ...(position && { at: position }),
         ...(rotation && { rotation }),
         things: thingsOfBuild(house, { id }).map((one) => one.id),
         ...(changes && { waiting: changes }),
-        code: house.sources![from]!,
+        // Whoever has just written it knows it.
+        ...(isRead && { code: house.sources![from]! }),
       })
       /** The fields of a build as an agent writes them; those of its things are none of these. */
       const buildFields = (given: unknown): BuildFields | undefined => {
@@ -1073,7 +1078,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           films: Host.getter(() => structuredClone(written.films ?? [])),
           get: Host.fn(([id]) => {
             const build = buildOf(id)
-            return build ? aboutBuild(written, build) : thing(draft, must(id))
+            return build ? aboutBuild(written, build, true) : thing(draft, must(id))
           }),
           text: Host.fn(([part]) =>
             guard(() =>
@@ -1096,7 +1101,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
               if (fields === undefined) {
                 const build = buildOf(id)
                 if (!build) throw fail(noBuild(written, id))
-                return aboutBuild(written, build)
+                return aboutBuild(written, build, true)
               }
               return guard(() => takeBuild([String(id), buildFields(fields) ?? {}]))
             },
@@ -1707,7 +1712,9 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           const looks = (o: HouseObject | undefined) => o && JSON.stringify([o.type, o.size, o.parts])
           const designed = moved.filter((id) => {
             const object = draft.objects.find((o) => o.id === id)
-            return object?.type === 'custom' && looks(object) !== looks(old.get(id))
+            // Of a row of stalls the whole says more than each of them.
+            const isOne = !written.builds?.some((build) => id.startsWith(`${build.id}.`))
+            return isOne && object?.type === 'custom' && looks(object) !== looks(old.get(id))
           })
           const most = MAX_PICTURES - pictures.length
           for (const id of designed.slice(0, most)) pictures.push({ focus: id, alone: true })

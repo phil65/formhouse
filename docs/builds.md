@@ -1,0 +1,66 @@
+# Builds: several things that one program makes
+
+A stadium, a market, a row of beach huts, a fence: things that belong together, whose measures hang together, and of which somebody later
+wants more rows or another color. A **build** is the program that made them, kept with the house.
+
+```json
+{
+  "objects": [{ "id": "market.stall-1", "type": "custom", "group": "market", "parts": [] }, { "id": "oak", "type": "tree" }],
+  "builds": [{ "id": "market", "from": "market.build.ts", "position": [12, -8], "options": { "stalls": 8 }, "controls": [] }],
+  "sources": { "market.build.ts": "export const options = { stalls: { … } }\nexport default function market({ stalls }, dice) { … }" }
+}
+```
+
+```ts
+import { rebuild } from 'formhouse'
+
+const { house: next, waiting, problems } = await rebuild(store.house, 'market', { options: { stalls: 8 } })
+store.commit(next, 'more stalls', undefined, store.house)
+```
+
+For an agent it is `build("market", { code, at, options })` in a program, `set("market", { options })` to change it and `build("market")` to read it,
+with the guide `builds`.
+
+## How it works
+
+**The things are ordinary things of the house.** Whoever shows, moves, checks, keeps or sends a house has nothing to know of builds, and nothing runs when one
+is opened. That a thing came out of a build is said by its id alone, `market.stall-1`: a copy of it is a thing of its own.
+
+**Changes by hand are found, not recorded.** When something is set, the program runs twice: as it was, and as it is now. What the house has other than
+the first run made was changed by somebody, and is laid over what the second one makes. So any way of changing a house will do, and
+undo is the undo of the house.
+
+| Somebody has … | and the program runs again |
+| --- | --- |
+| moved or turned a thing | it is as far from where the program puts it now as it was before: a mast goes outwards with a stand that gets deeper |
+| painted a part, changed a field | as they left it, by the name of the part |
+| taken a thing or a part away | it stays away |
+| changed one that isn't made now (row 40 of 30) | the change waits in `changes` of the build, and counts again when it is made; `waiting` names it |
+| given a thing altogether other parts | they stay, and the program has no say in the parts of this thing any more |
+
+**What goes wrong changes nothing**: `rebuild` rejects with a `BuildError` that has the line of the program, and the house that was given is as it was.
+
+## The program
+
+One function as in [all such files](programs.md), but it hears nothing of the house: only its options and the dice. `thing(name, { at, rotation, …fields })` makes a thing,
+`arc({ … })` helps with [curves](parts.md), and the function gives back `{ things: [ … ] }`. Names of things and parts should stay the same when an
+option changes: changes are kept by them. A run may take 5 seconds, and make 500 things with 20,000 parts.
+
+Several builds can have the same program (`like`): a change of it goes for all of them. A build of which nothing is left is gone, and its program with it.
+
+## Why like this
+
+Decided 2026-12-30. An agent had built a stadium with a few programs, and the next one found 7,200 parts and no program. Codex and Gemini were asked what they would do, each by itself and
+without having heard of our own ideas, and all came to the same: data for what people touch, programs for what is generated, changes laid over it.
+
+- **Not the whole house as one program**: every sofa somebody drags would be a change of code, and one mistake would take the house away.
+- **Not the programs an agent has run, to run them again**: each begins with the house as it was at that moment.
+- **Not filled in when it is shown, as rooms are**: every host would have to run programs before it can show a house, and those of strangers when it opens a file. The price is that
+  the file has the parts as well as the program.
+
+## Later
+
+- Sliders for builds in the apps: `controls` has what they need.
+- Walls, zones and roofs in a build; so far it makes things only.
+- Programs that share functions through a file.
+- Pieces of the workshop (`recipe`) and `*.house.ts` on the same footing.
