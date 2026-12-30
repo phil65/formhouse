@@ -16,6 +16,7 @@ import {
   readLook,
   rolled,
   withKind,
+  MOST_LAID,
 } from '../house/look.js'
 import { problemsIn } from '../house/problem.js'
 import {
@@ -181,7 +182,8 @@ async function lookFrom({ looks, roll }: Pick<Asked, 'looks' | 'roll'>, textOf: 
   const read = new Map<string, string>()
   const all = []
   for (const one of looks) {
-    if (typeof one !== 'string') all.push(readLook(one).look)
+    // That of a copy is what the house, the room and the thing had.
+    if (typeof one !== 'string') all.push(readLook(one, MOST_LAID).look)
     else {
       const file = await textOf(one)
       read.set(one, contentIn(file))

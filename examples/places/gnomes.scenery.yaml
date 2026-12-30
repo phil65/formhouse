@@ -1,0 +1,22 @@
+# Gnomes who live under toadstools and love bright colors
+# Made by scripts/look.ts of what ~typesafe/jev-latest said: all of it is there to be changed.
+style: toadstool
+seed: 1
+village:
+  houses: 45
+climate: temperate
+ground:
+  kind: meadow
+water: none
+trees:
+  season: spring
+uses:
+  workshop: 3
+outside:
+  cars: 0
+  signals: false
+  pavements: false
+  stalls: 1
+  lamps: false
+  fields: false
+look: gnomes.look.json

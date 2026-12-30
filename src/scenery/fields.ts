@@ -1,5 +1,5 @@
 /** The fields of a scenery and what may be in them: one table for the checks and for the JSON Schema. */
-import { changesFault, lookFault } from '../house/look.js'
+import { changesFault, lookFault, MOST_OFTEN } from '../house/look.js'
 import { integer, isRecord, type JsonSchema, number, test, type Test } from '../house/shapes.js'
 import { MOST_OPTIONS } from '../sandbox/options.js'
 import { joined } from '../sandbox/words.js'
@@ -14,7 +14,7 @@ import { GROUND_KINDS, isTint, kindFault } from './kinds.js'
 import { GARDEN, outsideFault, WORDS } from './outside/words.js'
 import { SHIPPED } from './styles/index.js'
 import { DEEP, WIDE } from './style.js'
-import { HOME, isUse, MOST_OFTEN, MOST_USES, USE_NAMES } from './uses.js'
+import { HOME, isUse, MOST_USES, USE_NAMES } from './uses.js'
 import { WATER_WORDS, waterFault, WATERS } from './water/words.js'
 import { MOST_WAYS } from './ways.js'
 

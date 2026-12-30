@@ -1,0 +1,70 @@
+{
+  "meta": {
+    "about": "A former warehouse district where artists live now"
+  },
+  "values": {
+    "cloth": {
+      "fabric": 61,
+      "leather": 27,
+      "checked": 7
+    },
+    "era": {
+      "rustic": 53,
+      "modern": 46
+    },
+    "cover": {
+      "patchwork": 74,
+      "knit": 14,
+      "checked": 7,
+      "fabric": 5
+    },
+    "back": {
+      "slats": 74,
+      "rails": 21,
+      "panel": 5
+    },
+    "top": {
+      "wood": 95,
+      "glass": 5
+    },
+    "handles": "bars",
+    "foot": {
+      "tripod": 84,
+      "plate": 16
+    },
+    "shadeShape": {
+      "drum": 87,
+      "cone": 10
+    },
+    "motif": "city",
+    "pot": {
+      "ceramic": 53,
+      "wood": 41,
+      "wicker": 6
+    },
+    "pattern": {
+      "plain": 50,
+      "bands": 39,
+      "border": 11
+    },
+    "wood": "#a39a8c",
+    "fabric": {
+      "#8a8a86": 35,
+      "#d8cfbd": 33,
+      "#7a5a42": 30
+    },
+    "soft": {
+      "#6f6a66": 52,
+      "#b5533c": 43
+    },
+    "accent": {
+      "#c9402f": 41,
+      "#d9772f": 40,
+      "#2f6f73": 14
+    },
+    "metal": {
+      "#2f2f31": 92,
+      "#8a5a44": 8
+    }
+  }
+}

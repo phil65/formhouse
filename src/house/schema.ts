@@ -55,14 +55,19 @@ export interface House {
 
 /** What pieces from files have in common. One further in is laid over it, name by name: house, room, object. */
 export interface Look {
-  /** Each piece takes those it has an option for, when the value fits. A list: one of these, the same in the whole house. */
-  values?: Record<string, number | string | boolean | (number | string | boolean)[]>
+  /**
+   * Each piece takes those it has an option for, when the value fits. A list: one of these, the same in the whole house. How often
+   * each is there beside the others: { "era": { "rustic": 8, "classic": 2 } }.
+   */
+  values?: Record<string, number | string | boolean | (number | string | boolean)[] | Weights>
   /**
    * What stands for a kind of thing, a `from` without an ending: a file, or another one that comes along, by its name:
-   * { "armchair": "toadstool.prop.ts", "bench": "sofa" }. A list: one of these, the same in the whole house.
+   * { "armchair": "toadstool.prop.ts", "bench": "sofa" }. A list, or how often each: one of these, the same in the whole house.
    */
-  kinds?: Record<string, string | string[]>
+  kinds?: Record<string, string | string[] | Weights>
 }
+/** How often each of some choices is there beside the others; one with 0 never is. */
+export type Weights = Record<string, number>
 
 /**
  * Changes by hand to what a program has made, by the names of the parts or things in it: "none" takes one away. They are

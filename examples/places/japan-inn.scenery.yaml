@@ -1,0 +1,22 @@
+# A quiet Japanese mountain village with an inn, in autumn
+# Made by scripts/look.ts of what ~typesafe/jev-latest said: all of it is there to be changed.
+style: machiya
+seed: 1
+village:
+  houses: 45
+climate: temperate
+ground:
+  kind: meadow
+  horizon: mountains
+water: river
+trees:
+  season: autumn
+uses:
+  cafe: 3
+  tavern: 5
+  grocery: 3
+outside:
+  stalls: 1
+  lamps: true
+  fields: true
+look: japan-inn.look.json

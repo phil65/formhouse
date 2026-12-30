@@ -68,8 +68,6 @@ export type UsesSaid = 'mixed' | Partial<Record<UseName, number>>
 
 export const isUse = (name: unknown): name is UseName => typeof name === 'string' && Object.hasOwn(USES, name)
 
-/** The largest weight. */
-export const MOST_OFTEN = 1_000_000
 /** So many fronts one plot may have for them: a row of narrow houses. */
 export const MOST_USES = 3
 /** Of a circle: after one, two and three steps of that size one is far from where one began, so neighbours differ. */

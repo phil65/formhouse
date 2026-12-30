@@ -1,0 +1,30 @@
+# A sunny hill town in Italy where old men play cards in front of the cafe
+# Made by scripts/look.ts of what ~typesafe/jev-latest said: all of it is there to be changed.
+style: coast
+seed: 1
+layout: hill-town
+climate: mediterranean
+ground:
+  kind: meadow
+  horizon: mountains
+water: none
+trees:
+  season: summer
+uses:
+  cafe: 9
+  tavern: 6
+  bakery: 6
+  grocery: 5
+  bookshop: 3
+  florist: 4
+  hardware: 3
+  barber: 5
+  laundry: 3
+  pharmacy: 5
+  tailor: 4
+  workshop: 3
+outside:
+  stalls: 1
+  lamps: true
+  fields: true
+look: italy.look.json

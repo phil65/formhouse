@@ -1,0 +1,74 @@
+{
+  "meta": {
+    "about": "A village of wizards and witches, a little crooked, with strange shops"
+  },
+  "values": {
+    "cloth": {
+      "fabric": 34,
+      "checked": 27,
+      "velvet": 24,
+      "stripes": 14
+    },
+    "era": "rustic",
+    "cover": "patchwork",
+    "back": {
+      "slats": 69,
+      "panel": 18,
+      "rails": 13
+    },
+    "top": "wood",
+    "handles": "knobs",
+    "foot": "tripod",
+    "shadeShape": {
+      "cone": 61,
+      "bell": 34,
+      "drum": 5
+    },
+    "motif": {
+      "city": 91,
+      "hills": 5
+    },
+    "pot": {
+      "wicker": 46,
+      "ceramic": 38,
+      "wood": 16
+    },
+    "pattern": {
+      "border": 61,
+      "bands": 34,
+      "plain": 5
+    },
+    "wood": {
+      "#a39a8c": 33,
+      "#8a5a34": 25,
+      "#5a3826": 21,
+      "#b8874f": 11,
+      "#3b2f2a": 7
+    },
+    "fabric": {
+      "#5f7a55": 39,
+      "#7a5a42": 19,
+      "#8c3b3b": 15,
+      "#c98a3a": 13,
+      "#d8cfbd": 11
+    },
+    "soft": {
+      "#4f6f8f": 67,
+      "#8a9a72": 14,
+      "#c9a14a": 7,
+      "#b5533c": 5
+    },
+    "accent": {
+      "#c9402f": 32,
+      "#35518a": 30,
+      "#e0a030": 13,
+      "#d9772f": 13,
+      "#2f6f73": 11
+    },
+    "metal": {
+      "#2f2f31": 52,
+      "#b08d57": 40,
+      "#8a5a44": 8
+    }
+  }
+}

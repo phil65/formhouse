@@ -108,6 +108,10 @@ export async function furnished(
     if (room && isFurnished(room)) room.changes = { ...room.changes, ...mine }
   }
 
+  // The look of a room as well: by itself it would mean the same in every house.
+  for (const room of roomsOf(full))
+    if (room.look !== undefined && isFurnished(room)) room.look = rolled(overlaid(await looksAt(room, textOf)), seed)
+
   for (const { use } of hasInside(outer) ? [] : roomsOf(full).filter(isUnmade))
     reasons.add(
       plot,

@@ -1,0 +1,82 @@
+{
+  "meta": {
+    "about": "A quiet Japanese mountain village with an inn, in autumn"
+  },
+  "values": {
+    "cloth": {
+      "fabric": 82,
+      "checked": 13
+    },
+    "era": {
+      "rustic": 87,
+      "classic": 13
+    },
+    "cover": {
+      "knit": 45,
+      "fabric": 26,
+      "floral": 11,
+      "patchwork": 11,
+      "checked": 7
+    },
+    "back": {
+      "slats": 58,
+      "panel": 34,
+      "rails": 8
+    },
+    "top": "wood",
+    "handles": {
+      "knobs": 58,
+      "none": 26,
+      "bars": 16
+    },
+    "foot": "tripod",
+    "shadeShape": {
+      "drum": 48,
+      "bell": 35,
+      "cone": 17
+    },
+    "motif": {
+      "hills": 83,
+      "still": 16
+    },
+    "pot": {
+      "ceramic": 76,
+      "wood": 23
+    },
+    "pattern": {
+      "plain": 76,
+      "border": 19,
+      "bands": 5
+    },
+    "wood": {
+      "#b8874f": 37,
+      "#8a5a34": 28,
+      "#dcc39a": 17,
+      "#3b2f2a": 10,
+      "#a39a8c": 8
+    },
+    "fabric": {
+      "#d8cfbd": 57,
+      "#5f7a55": 17,
+      "#c98a3a": 16,
+      "#7a5a42": 7
+    },
+    "soft": {
+      "#c9a14a": 28,
+      "#ece2cf": 26,
+      "#b5533c": 19,
+      "#4f6f8f": 12,
+      "#8a9a72": 10,
+      "#6f6a66": 5
+    },
+    "accent": {
+      "#c9402f": 81,
+      "#d9772f": 13
+    },
+    "metal": {
+      "#2f2f31": 52,
+      "#b08d57": 29,
+      "#8a5a44": 19
+    }
+  }
+}

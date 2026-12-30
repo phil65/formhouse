@@ -14,6 +14,7 @@ bun run lint             # warnings fail
 bun run fmt              # single quotes, no semicolons, 120 columns
 bun run build            # dist/ with types, one file per entry (bun build --dts)
 bun scripts/layouts.ts out/x.scenery.yaml --seeds 10   # street plans in numbers (docs/layouts.md); out/ is git-ignored
+bun scripts/look.ts "A quiet mountain village" -o out/village   # a scenery and its look from a sentence (docs/weights.md); needs OPENROUTER_API_KEY
 bun run test:node        # dist/ in Node, after a build
 bun run test:pack        # packs, installs in an empty folder, loads every entry, runs the README
 ```

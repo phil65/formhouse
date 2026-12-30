@@ -1,0 +1,20 @@
+# My grandmother's street, where every house smells of cake
+# Made by scripts/look.ts of what ~typesafe/jev-latest said: all of it is there to be changed.
+style: suburb
+seed: 1
+layout: garden-suburb
+climate: temperate
+ground:
+  kind: meadow
+water: none
+trees:
+  season: autumn
+uses:
+  cafe: 3
+  bakery: 4
+  grocery: 3
+outside:
+  stalls: 1
+  lamps: true
+  fields: false
+look: grandmother.look.json

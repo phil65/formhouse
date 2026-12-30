@@ -1,0 +1,80 @@
+{
+  "meta": {
+    "about": "A lively street in Brooklyn with record shops and coffee"
+  },
+  "values": {
+    "cloth": {
+      "fabric": 58,
+      "checked": 18,
+      "stripes": 12,
+      "leather": 7,
+      "velvet": 5
+    },
+    "era": {
+      "modern": 52,
+      "rustic": 32,
+      "classic": 16
+    },
+    "cover": {
+      "knit": 45,
+      "patchwork": 33,
+      "checked": 18
+    },
+    "back": {
+      "slats": 80,
+      "rails": 13,
+      "panel": 7
+    },
+    "top": "wood",
+    "handles": {
+      "knobs": 54,
+      "bars": 34,
+      "none": 12
+    },
+    "foot": {
+      "tripod": 91,
+      "plate": 9
+    },
+    "shadeShape": {
+      "drum": 69,
+      "bell": 17,
+      "cone": 14
+    },
+    "motif": "city",
+    "pot": {
+      "ceramic": 63,
+      "wicker": 20,
+      "wood": 17
+    },
+    "pattern": {
+      "bands": 82,
+      "border": 16
+    },
+    "wood": {
+      "#8a5a34": 49,
+      "#a39a8c": 29,
+      "#b8874f": 20
+    },
+    "fabric": {
+      "#7a5a42": 52,
+      "#c98a3a": 35,
+      "#d8cfbd": 7
+    },
+    "soft": {
+      "#b5533c": 80,
+      "#6f6a66": 7,
+      "#c9a14a": 5
+    },
+    "accent": {
+      "#c9402f": 45,
+      "#d9772f": 34,
+      "#e0a030": 12,
+      "#2f6f73": 7
+    },
+    "metal": {
+      "#2f2f31": 86,
+      "#b08d57": 8,
+      "#8a5a44": 5
+    }
+  }
+}

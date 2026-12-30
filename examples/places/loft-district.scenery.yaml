@@ -1,0 +1,31 @@
+# A former warehouse district where artists live now
+# Made by scripts/look.ts of what ~typesafe/jev-latest said: all of it is there to be changed.
+style: warehouse
+seed: 1
+city: {}
+climate: temperate
+ground:
+  kind: meadow
+water: river
+trees:
+  season: autumn
+uses:
+  cafe: 6
+  tavern: 4
+  bakery: 5
+  grocery: 4
+  bookshop: 4
+  florist: 3
+  records: 3
+  lamps: 3
+  barber: 4
+  laundry: 4
+  pharmacy: 3
+  tailor: 3
+  gallery: 7
+  workshop: 6
+outside:
+  stalls: 1
+  lamps: true
+  fields: false
+look: loft-district.look.json

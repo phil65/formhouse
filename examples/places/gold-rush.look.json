@@ -1,0 +1,77 @@
+{
+  "meta": {
+    "about": "A gold rush town in a desert, abandoned for ten years"
+  },
+  "values": {
+    "cloth": {
+      "leather": 46,
+      "fabric": 34,
+      "checked": 13,
+      "stripes": 6
+    },
+    "era": "rustic",
+    "cover": {
+      "patchwork": 65,
+      "knit": 15,
+      "checked": 14,
+      "fabric": 5
+    },
+    "back": {
+      "slats": 87,
+      "rails": 8,
+      "panel": 5
+    },
+    "top": "wood",
+    "handles": {
+      "knobs": 48,
+      "none": 28,
+      "bars": 24
+    },
+    "foot": {
+      "tripod": 73,
+      "plate": 27
+    },
+    "shadeShape": {
+      "cone": 47,
+      "bell": 30,
+      "drum": 23
+    },
+    "motif": {
+      "city": 51,
+      "still": 37,
+      "hills": 12
+    },
+    "pot": {
+      "ceramic": 70,
+      "wood": 20,
+      "wicker": 10
+    },
+    "pattern": {
+      "plain": 76,
+      "border": 13,
+      "bands": 11
+    },
+    "wood": "#a39a8c",
+    "fabric": {
+      "#7a5a42": 54,
+      "#c98a3a": 23,
+      "#d8cfbd": 21
+    },
+    "soft": {
+      "#c9a14a": 65,
+      "#b5533c": 21,
+      "#ece2cf": 8,
+      "#6f6a66": 5
+    },
+    "accent": {
+      "#e0a030": 35,
+      "#c9402f": 31,
+      "#8f8a80": 22,
+      "#2f6f73": 7
+    },
+    "metal": {
+      "#8a5a44": 80,
+      "#b08d57": 18
+    }
+  }
+}

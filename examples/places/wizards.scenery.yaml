@@ -1,0 +1,37 @@
+# A village of wizards and witches, a little crooked, with strange shops
+# Made by scripts/look.ts of what ~typesafe/jev-latest said: all of it is there to be changed.
+style: crooked
+seed: 1
+village:
+  houses: 45
+climate: temperate
+ground:
+  kind: heath
+  horizon: mountains
+water: river
+trees:
+  season: autumn
+uses:
+  cafe: 5
+  tavern: 6
+  bakery: 6
+  grocery: 6
+  bookshop: 6
+  florist: 4
+  records: 3
+  hardware: 4
+  lamps: 5
+  barber: 4
+  laundry: 3
+  pharmacy: 6
+  tailor: 5
+  gallery: 3
+  workshop: 6
+outside:
+  cars: 0
+  signals: false
+  pavements: false
+  stalls: 2
+  lamps: true
+  fields: true
+look: wizards.look.json

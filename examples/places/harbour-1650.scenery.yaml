@@ -1,0 +1,34 @@
+# A rich harbour town in the Netherlands around 1650
+# Made by scripts/look.ts of what ~typesafe/jev-latest said: all of it is there to be changed.
+style: harbour
+seed: 1
+layout: canals
+climate: temperate
+ground:
+  kind: beach
+water: sea
+trees:
+  season: summer
+uses:
+  cafe: 7
+  tavern: 9
+  bakery: 9
+  grocery: 8
+  bookshop: 8
+  florist: 7
+  hardware: 7
+  lamps: 7
+  barber: 8
+  laundry: 8
+  pharmacy: 8
+  tailor: 9
+  gallery: 6
+  workshop: 8
+outside:
+  cars: 0
+  signals: false
+  pavements: false
+  stalls: 3
+  lamps: true
+  fields: true
+look: harbour-1650.look.json

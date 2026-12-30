@@ -1,0 +1,30 @@
+# A poor fishing village on a cold northern coast in 1890
+# Made by scripts/look.ts of what ~typesafe/jev-latest said: all of it is there to be changed.
+style: log
+seed: 1
+village:
+  houses: 45
+climate: boreal
+ground:
+  kind: beach
+water: sea
+trees:
+  season: autumn
+uses:
+  cafe: 3
+  tavern: 6
+  bakery: 3
+  grocery: 6
+  hardware: 4
+  barber: 3
+  laundry: 3
+  tailor: 4
+  workshop: 5
+outside:
+  cars: 0
+  signals: false
+  pavements: false
+  stalls: 1
+  lamps: false
+  fields: false
+look: fishing-1890.look.json

@@ -1,0 +1,85 @@
+{
+  "meta": {
+    "about": "A sunny hill town in Italy where old men play cards in front of the cafe"
+  },
+  "values": {
+    "cloth": {
+      "stripes": 51,
+      "fabric": 31,
+      "checked": 16
+    },
+    "era": {
+      "rustic": 90,
+      "classic": 10
+    },
+    "cover": {
+      "checked": 39,
+      "floral": 30,
+      "patchwork": 16,
+      "knit": 9,
+      "fabric": 6
+    },
+    "back": {
+      "slats": 84,
+      "rails": 14
+    },
+    "top": {
+      "marble": 69,
+      "wood": 30
+    },
+    "handles": {
+      "knobs": 90,
+      "bars": 5,
+      "none": 5
+    },
+    "foot": {
+      "tripod": 87,
+      "plate": 13
+    },
+    "shadeShape": {
+      "bell": 64,
+      "drum": 23,
+      "cone": 13
+    },
+    "motif": {
+      "hills": 66,
+      "city": 23,
+      "still": 9
+    },
+    "pot": "ceramic",
+    "pattern": {
+      "bands": 35,
+      "plain": 33,
+      "border": 32
+    },
+    "wood": {
+      "#a39a8c": 39,
+      "#7f9a8c": 26,
+      "#b8874f": 19,
+      "#ece6da": 11,
+      "#8a5a34": 5
+    },
+    "fabric": {
+      "#d8cfbd": 41,
+      "#c98a3a": 35,
+      "#7a5a42": 12,
+      "#8c3b3b": 6,
+      "#5f7a55": 5
+    },
+    "soft": {
+      "#b5533c": 64,
+      "#c9a14a": 24,
+      "#ece2cf": 10
+    },
+    "accent": {
+      "#c9402f": 81,
+      "#6d8a3a": 7,
+      "#e0a030": 5,
+      "#d9772f": 5
+    },
+    "metal": {
+      "#2f2f31": 77,
+      "#b08d57": 20
+    }
+  }
+}

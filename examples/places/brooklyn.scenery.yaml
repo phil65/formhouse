@@ -1,0 +1,32 @@
+# A lively street in Brooklyn with record shops and coffee
+# Made by scripts/look.ts of what ~typesafe/jev-latest said: all of it is there to be changed.
+style: brownstone
+seed: 1
+city: {}
+climate: temperate
+ground:
+  kind: beach
+water: none
+trees:
+  season: autumn
+uses:
+  cafe: 9
+  tavern: 4
+  bakery: 5
+  grocery: 6
+  bookshop: 4
+  florist: 4
+  records: 9
+  hardware: 3
+  lamps: 3
+  barber: 5
+  laundry: 3
+  pharmacy: 5
+  tailor: 4
+  gallery: 4
+  workshop: 3
+outside:
+  stalls: 1
+  lamps: true
+  fields: false
+look: brooklyn.look.json

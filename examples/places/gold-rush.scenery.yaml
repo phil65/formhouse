@@ -1,0 +1,20 @@
+# A gold rush town in a desert, abandoned for ten years
+# Made by scripts/look.ts of what ~typesafe/jev-latest said: all of it is there to be changed.
+style: adobe
+seed: 1
+city: {}
+climate: arid
+ground:
+  kind: desert
+  horizon: mountains
+water: none
+trees:
+  season: summer
+outside:
+  cars: 0
+  signals: false
+  pavements: false
+  stalls: 0
+  lamps: false
+  fields: false
+look: gold-rush.look.json

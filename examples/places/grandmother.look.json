@@ -1,0 +1,78 @@
+{
+  "meta": {
+    "about": "My grandmother's street, where every house smells of cake"
+  },
+  "values": {
+    "cloth": {
+      "fabric": 46,
+      "checked": 45,
+      "stripes": 5
+    },
+    "era": {
+      "rustic": 54,
+      "classic": 46
+    },
+    "cover": {
+      "patchwork": 55,
+      "floral": 29,
+      "knit": 11,
+      "checked": 5
+    },
+    "back": {
+      "slats": 60,
+      "panel": 31,
+      "rails": 9
+    },
+    "top": "wood",
+    "handles": {
+      "knobs": 89,
+      "none": 10
+    },
+    "foot": {
+      "tripod": 59,
+      "plate": 41
+    },
+    "shadeShape": {
+      "bell": 55,
+      "drum": 41
+    },
+    "motif": {
+      "still": 55,
+      "city": 35,
+      "portrait": 7
+    },
+    "pot": {
+      "ceramic": 78,
+      "wicker": 14,
+      "wood": 8
+    },
+    "pattern": {
+      "border": 53,
+      "plain": 30,
+      "bands": 17
+    },
+    "wood": {
+      "#b8874f": 71,
+      "#8a5a34": 19,
+      "#ece6da": 9
+    },
+    "fabric": {
+      "#c48a8a": 48,
+      "#d8cfbd": 40,
+      "#c98a3a": 10
+    },
+    "soft": {
+      "#ece2cf": 76,
+      "#c9a14a": 22
+    },
+    "accent": {
+      "#e0a030": 49,
+      "#c9402f": 36,
+      "#d9772f": 11
+    },
+    "metal": {
+      "#b08d57": 78,
+      "#2f2f31": 20
+    }
+  }
+}

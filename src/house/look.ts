@@ -8,9 +8,9 @@ import { chance } from '../sandbox/dice.js'
 import { metaIn } from '../meta.js'
 import { closest } from './find.js'
 import { roomAt } from './plan.js'
-import type { House, HouseObject, Look, P2 } from './schema.js'
+import type { House, HouseObject, Look, P2, Weights } from './schema.js'
 
-type Setting = number | string | boolean
+export type Setting = number | string | boolean
 /** One of each list, and nothing left out. */
 export interface Rolled {
   values: Record<string, Setting>
@@ -39,6 +39,20 @@ const isText = (value: unknown): value is string =>
   typeof value === 'string' && value.trim() !== '' && value.length <= LONGEST
 const isSetting = (value: unknown): value is Setting =>
   typeof value === 'boolean' || Number.isFinite(value) || isText(value)
+/** The largest weight. */
+export const MOST_OFTEN = 1_000_000
+const WEIGHTS = { values: '{"rustic": 3, "classic": 1}', kinds: '{"armchair": 3, "toadstool.prop.ts": 1}' }
+const areWeights = (value: Record<string, unknown>): value is Weights => {
+  const all = Object.entries(value)
+  const isFine = all.every(
+    ([name, often]) =>
+      isText(name) && Number.isFinite(often) && (often as number) >= 0 && (often as number) <= MOST_OFTEN,
+  )
+  return isFine && all.length <= MOST_CHOICES && all.some(([, often]) => often !== 0)
+}
+const wrongWeights = (group: 'values' | 'kinds', value: unknown) =>
+  `must say how often each of up to ${MOST_CHOICES} is there, from 0 to ${MOST_OFTEN} and not all 0, as in ${WEIGHTS[group]}, got ${shown(value)}`
+
 const shown = (value: unknown) => {
   try {
     return (JSON.stringify(value) ?? 'nothing').slice(0, 60)
@@ -52,19 +66,22 @@ const ROOMS = Object.keys(STANDARD_ROOM)
 
 interface Wrong {
   message: string
-  /** The name it is about, for whoever looks for its line. */
+  /** The name it is about, for whoever looks for its line, and where that is a field: `values` or `kinds`. */
   key?: string
+  group?: string
 }
 
 function wrongIn(group: 'values' | 'kinds', name: string, value: unknown): string | undefined {
   if (group === 'values') {
+    if (isBag(value)) return areWeights(value) ? undefined : wrongWeights(group, value)
     const list = Array.isArray(value) ? value : [value]
     return list.length && list.length <= MOST_CHOICES && list.every(isSetting)
       ? undefined
       : `must be a number, a text, true or false, or a list of up to ${MOST_CHOICES} of these, got ${shown(value)}`
   }
   if (!isKind(name)) return 'must be a word such as armchair: what has an ending is a file already'
-  const list = Array.isArray(value) ? value : [value]
+  if (isBag(value) && !areWeights(value)) return wrongWeights(group, value)
+  const list = isBag(value) ? Object.keys(value) : Array.isArray(value) ? value : [value]
   const isRoom = isStandardRoom(name)
   const must = `must be the name of a file such as "${isRoom ? 'cosy.room.ts' : 'toadstool.prop.ts'}" or of a ${isRoom ? 'room' : 'piece'} that comes along`
   if (!list.length || list.length > MOST_CHOICES || !list.every(isText))
@@ -98,12 +115,26 @@ export function readLook(value: unknown, most = MOST): { look: Look; wrong: Wron
     }
     const fine = Object.entries(all).filter(([name, one]) => {
       const message = wrongIn(key, name, one)
-      if (message) wrong.push({ message: `${key}: ${name.slice(0, MOST)} ${message}`, key: name })
+      if (message) wrong.push({ message: `${key}: ${name.slice(0, MOST)} ${message}`, key: name, group: key })
       return !message
     })
     Object.assign(look, { [key]: Object.fromEntries(fine) })
   }
   return { look, wrong }
+}
+
+/** Where a field stands in a JSON text: that of a group, for the choices in weights may have the same names. */
+function placeOf(text: string, key: string, group: string | undefined): number {
+  if (group === undefined) return text.indexOf(JSON.stringify(key))
+  let [deep, outer] = [0, '']
+  for (const { 0: found, 1: name, index } of text.matchAll(/("(?:[^"\\]|\\.)*")\s*:|"(?:[^"\\]|\\.)*"|[{}[\]]/g)) {
+    if (found === '{' || found === '[') deep++
+    else if (found === '}' || found === ']') deep--
+    else if (name === undefined) continue
+    else if (deep === 1) outer = JSON.parse(name) as string
+    else if (deep === 2 && outer === group && JSON.parse(name) === key) return index
+  }
+  return -1
 }
 
 /** The look in the text of a file, as JSON, which may also say what it is in `meta`, with the line of what is wrong in it. */
@@ -122,8 +153,8 @@ export function lookIn(text: string): { look: Look; wrong: { message: string; li
   const { look, wrong } = readLook(isBag(value) ? rest : value)
   return {
     look,
-    wrong: [...wrong, ...about.wrong.map(({ message, field }) => ({ message, key: field ?? 'meta' }))].map(
-      ({ message, key }) => ({ message, ...lineAt(key ? text.indexOf(JSON.stringify(key)) : -1) }),
+    wrong: [...wrong, ...about.wrong.map(({ message, field }): Wrong => ({ message, key: field ?? 'meta' }))].map(
+      ({ message, key, group }) => ({ message, ...lineAt(key ? placeOf(text, key, group) : -1) }),
     ),
   }
 }
@@ -134,16 +165,41 @@ export const overlaid = (looks: readonly Look[]): Look => ({
   kinds: Object.assign({}, ...looks.map(({ kinds }) => kinds)) as NonNullable<Look['kinds']>,
 })
 
-/** A list means one of these: always the same for the same `seed`, which a whole house has in common. */
+/** The choices as a list, without those that never are. A name in weights is a text: `3` and `true` in it are what they say, but `03` is none. */
+export const listed = <T>(one: T | T[] | Weights, meaning: (name: string) => unknown = meant): T[] =>
+  isBag(one)
+    ? Object.entries(one as Weights).flatMap(([name, often]) => (often > 0 ? [meaning(name) as T] : []))
+    : ([one as T | T[]].flat() as T[])
+const meant = (name: string): Setting =>
+  name === 'true' || name === 'false' ? name === 'true' : String(Number(name)) === name ? Number(name) : name
+/** What stands for a kind is a name, whatever it looks like. */
+const asIs = (name: string) => name
+
+/** A list or weights mean one of these: always the same for the same `seed`, which a whole house has in common. */
 export const rolled = ({ values = {}, kinds = {} }: Look, seed: string): Rolled => ({
   values: oneOfEach(values, (name) => chance(seed, 'look', name)),
-  kinds: oneOfEach(kinds, (name) => chance(seed, 'kind', name)),
+  kinds: oneOfEach(kinds, (name) => chance(seed, 'kind', name), asIs),
 })
-const oneOfEach = <T>(all: Record<string, T | T[]>, roll: (name: string) => number): Record<string, T> =>
+/** Where a number from 0 to 1 falls when each has as much room as its weight. */
+function byWeight<T>(weights: Weights, at: number, meaning?: (name: string) => unknown): T {
+  const often = Object.values(weights).filter((one) => one > 0)
+  let left = at * often.reduce((sum, one) => sum + one, 0)
+  const found = often.findIndex((one) => (left -= one) < 0)
+  return listed<T>(weights, meaning).at(found)!
+}
+const oneOfEach = <T>(
+  all: Record<string, T | T[] | Weights>,
+  roll: (name: string) => number,
+  meaning?: (name: string) => unknown,
+): Record<string, T> =>
   Object.fromEntries(
     Object.entries(all).map(([name, one]) => [
       name,
-      Array.isArray(one) ? (one as T[])[Math.floor(roll(name) * one.length)]! : (one as T),
+      Array.isArray(one)
+        ? (one as T[])[Math.floor(roll(name) * one.length)]!
+        : isBag(one)
+          ? byWeight<T>(one as Weights, roll(name), meaning)
+          : (one as T),
     ]),
   )
 

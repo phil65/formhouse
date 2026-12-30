@@ -1,0 +1,82 @@
+{
+  "meta": {
+    "about": "A rich harbour town in the Netherlands around 1650"
+  },
+  "values": {
+    "cloth": {
+      "velvet": 75,
+      "stripes": 11,
+      "leather": 7,
+      "fabric": 5
+    },
+    "era": "classic",
+    "cover": {
+      "fabric": 48,
+      "floral": 31,
+      "checked": 12,
+      "knit": 5
+    },
+    "back": {
+      "panel": 82,
+      "slats": 10,
+      "rails": 8
+    },
+    "top": {
+      "wood": 75,
+      "marble": 24
+    },
+    "handles": {
+      "knobs": 82,
+      "bars": 16
+    },
+    "foot": {
+      "plate": 61,
+      "tripod": 39
+    },
+    "shadeShape": {
+      "bell": 71,
+      "drum": 23,
+      "cone": 6
+    },
+    "motif": {
+      "city": 95,
+      "sea": 5
+    },
+    "pot": {
+      "ceramic": 84,
+      "wood": 10,
+      "wicker": 6
+    },
+    "pattern": {
+      "border": 75,
+      "bands": 20,
+      "plain": 5
+    },
+    "wood": {
+      "#8a5a34": 57,
+      "#b8874f": 23,
+      "#3b2f2a": 12,
+      "#5a3826": 8
+    },
+    "fabric": {
+      "#8c3b3b": 52,
+      "#3f5f7a": 22,
+      "#5f7a55": 8,
+      "#7a5a42": 7,
+      "#c98a3a": 5,
+      "#d8cfbd": 5
+    },
+    "soft": {
+      "#4f6f8f": 60,
+      "#b5533c": 21,
+      "#ece2cf": 12
+    },
+    "accent": {
+      "#c9402f": 60,
+      "#35518a": 21,
+      "#e0a030": 9,
+      "#d9772f": 9
+    },
+    "metal": "#b08d57"
+  }
+}

@@ -1,5 +1,5 @@
 /** From the file to the place, as plain data. */
-import { lookIn, overlaid, rolled } from '../house/look.js'
+import { listed, lookIn, overlaid, rolled, type Setting } from '../house/look.js'
 import { type Fault, type Problem, problemsIn, unshared } from '../house/problem.js'
 import type { FindProp } from '../house/props.js'
 import type { House, Look, P2 } from '../house/schema.js'
@@ -126,8 +126,19 @@ export async function styleOptions(
  * What a look sets in a style, by its options as `styleOptions` gives them: what a control shows where the scenery itself
  * says nothing. A list is rolled for each house, so all that may come of it is there, also the default where some of it doesn't fit. `look` is one, or the text of its file.
  */
-export const lookOptions = ({ properties }: OptionsSchema, look: Look | string): NonNullable<Look['values']> =>
-  mayHear(properties, (typeof look === 'string' ? lookIn(look).look : look).values ?? {})
+export const lookOptions = ({ properties }: OptionsSchema, look: Look | string): NonNullable<Look['values']> => {
+  const { values = {} } = typeof look === 'string' ? lookIn(look).look : look
+  // Of weights only what there is: how often doesn't matter to a control.
+  return mayHear(
+    properties,
+    Object.fromEntries(
+      Object.entries(values).map(([name, one]) => [
+        name,
+        Array.isArray(one) ? one : isRecord(one) ? listed<Setting>(one) : one,
+      ]),
+    ),
+  )
+}
 
 /** The house of a style in the middle of the walls it has, with its front where the plot begins. */
 function atFront(plot: Plot, house: House): GrownHouse {
@@ -425,6 +436,10 @@ async function tasksOf(
       set: values,
       ...(wishes && { wishes }),
     })
+  }
+  if (scenery.uses && tasks.length && !tasks.some(({ maker }) => maker.hears?.includes('use'))) {
+    const message = `uses: the style "${main.style}" has no fronts for that: all its houses are homes`
+    found.push({ message, item: scenery, key: 'uses' })
   }
   return tasks
 }

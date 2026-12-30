@@ -1,0 +1,72 @@
+{
+  "meta": {
+    "about": "Gnomes who live under toadstools and love bright colors"
+  },
+  "values": {
+    "cloth": {
+      "stripes": 54,
+      "checked": 22,
+      "fabric": 20
+    },
+    "era": "rustic",
+    "cover": {
+      "patchwork": 71,
+      "floral": 25
+    },
+    "back": {
+      "slats": 72,
+      "panel": 22,
+      "rails": 6
+    },
+    "top": "wood",
+    "handles": "knobs",
+    "foot": {
+      "tripod": 92,
+      "plate": 8
+    },
+    "shadeShape": {
+      "bell": 59,
+      "cone": 36,
+      "drum": 5
+    },
+    "motif": {
+      "fields": 47,
+      "still": 23,
+      "hills": 19,
+      "portrait": 11
+    },
+    "pot": {
+      "ceramic": 86,
+      "wicker": 7,
+      "wood": 7
+    },
+    "pattern": {
+      "bands": 72,
+      "border": 25
+    },
+    "wood": {
+      "#7f9a8c": 83,
+      "#b8874f": 14
+    },
+    "fabric": {
+      "#5f7a55": 54,
+      "#c98a3a": 29,
+      "#8c3b3b": 15
+    },
+    "soft": {
+      "#b5533c": 41,
+      "#c9a14a": 35,
+      "#8a9a72": 16,
+      "#4f6f8f": 7
+    },
+    "accent": {
+      "#c9402f": 74,
+      "#d9772f": 14,
+      "#e0a030": 7
+    },
+    "metal": {
+      "#b08d57": 82,
+      "#8a5a44": 16
+    }
+  }
+}

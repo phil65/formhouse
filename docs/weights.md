@@ -1,6 +1,6 @@
-# What is usual: weights, and looks from words
+# What is usual in a place
 
-Ideas of the owner and what was tried on 2026-12-30. Nothing is built; the owner has not said go yet for the steps at the end.
+Ideas of the owner, tried and built on 2026-12-30: weights in a look, and a script that makes a place of a sentence.
 
 ## Three layers
 
@@ -13,20 +13,32 @@ Ideas of the owner and what was tried on 2026-12-30. Nothing is built; the owner
 A piece knows nothing of what is usual, for that depends on the place: a lamp beside a bed is another one in a hotel than at grandmother's. Today it stands in the code of the
 rooms (`dice.pick('wide', [0.8, 1, 1.3])`). So pieces need no more than they have: a default, a range in which every combination looks right, a description of each option.
 
-A look is the file for it. It reaches from the town to the chair, and a list in `values` is rolled already. It would learn weights, `trees.species` has them since `climate`:
+A look is the file for it. It reaches from the town to the chair, and in the place of a list it says how often each is there:
 
 ```json
-{ "values": { "era": { "rustic": 3, "classic": 1 } } }
+{ "values": { "era": { "rustic": 8, "classic": 2 } }, "kinds": { "armchair": { "armchair": 3, "toadstool.prop.ts": 1 } } }
 ```
 
-This is of use without any model: agents write weights themselves.
+Numbers from 0 to 1000000, up to 24 of them; only how they compare counts. As a list it is rolled **once per house**: all of its things have the same one, and the next house may have another. A name in it is a text: `0.8` and
+`true` mean the number and the yes. `uses` of a scenery and `trees.species` work alike. This is of use without any model: agents write weights themselves.
 
 ## Who fills them: a script, as a step of a build
 
-A sentence goes in, a look comes out, and it is committed like any other file. formhouse only reads it: **nothing in formhouse asks a network**, and nothing is asked while something grows.
-It would only have the pure function that makes questions of options, and the one that makes weights of the answers.
+```bash
+bun scripts/look.ts "A gold rush town in a desert, abandoned for ten years" -o out/gold-rush
+```
 
-A [decision model](https://openrouter.ai/docs/guides/features/decisions) fits that: it answers typed questions about a text or a picture with probabilities, in half a second.
+A sentence goes in, a scenery and its look come out, two files one reads, changes and commits. formhouse only reads them: **nothing in formhouse asks a network**, and nothing is asked while something grows.
+The script asks some 40 questions in one request, about a hundredth of a cent and a second: which style, layout, climate, ground, water; each option of taste and five colors by their words; how sure it is that there is a
+bakery or a barber (that is their weight in `uses`), and whether cars drive there. The questions come from what is there: a new style or use is asked about by itself.
+
+[examples/places](../examples/places) has ten, as they came out: each got the style and the layout a person would have taken, where there is one. What was learnt:
+
+- **One plain statement a question.** "It is the age of the car, and people here drive one" took the cars from Brooklyn; "cars drive in these streets" gives 0.94 there, 0.17 in the abandoned town and 0.01 in 1650.
+- **Colors are asked by words** (`grey and weathered`), and the number stands in the script.
+- **What is missing shows**: there is no style for a western town, so the gold rush has domes of clay.
+
+A [decision model](https://openrouter.ai/docs/guides/features/decisions) fits that: it answers typed questions about a text or a picture with probabilities, in half a second. What was tried before:
 
 - **Tried with questions by hand** (three models, four places): the houses at the square of an abandoned gold rush town are empty (0.62 to 0.95), an Italian square has cafés, a fishing village of 1890
   storehouses and homes, wizards taverns and bookshops. The models agree on the kind, not on the numbers.
@@ -53,9 +65,8 @@ emptiest. The levels lie close together (1.0 against 1.2 to 1.8 of 3), and "beli
 Where things stand: it knows no metres, and nothing of what it said before. And options are rolled one by one, so two that are each usual may not go together. Pieces prevent the worst of it (a wider sofa
 gets another seat); if that is not enough, named sets of options (`two-seater`) come next.
 
-## Steps
+## Next
 
-1. Weights in `values` (and in `kinds`) of a look.
-2. A script that makes a look of a sentence, with ten looks as the test: gold rush, harbour of 1650, grandmother's street and others. Judge them by pictures.
-3. `use` by weights, for the first street ([levels.md](levels.md)).
-4. A small demo: a field to write in, and the town changes.
+1. More of the words a place has: `outside.square`, gardens, how many houses, hills.
+2. contexter: a field to write in, and the town changes.
+3. Weights where they stand in the code of a room today (`dice.pick('era', …)`): a look is stronger already, so only what no look says is left there.

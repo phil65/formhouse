@@ -81,7 +81,7 @@ A **look** is plain data that every level hears, written in place or as the name
 
 - **`values`**: each program takes those it has an option for, if the value fits; the others are not for it, and nobody hears of them.
   An option of another name says which one it takes: `beams: { …, look: 'wood' }`. A value for `beams` itself is stronger.
-- **A list means one of these**, in `values` and in `kinds`, up to 24, rolled once per house: all its things have the same one. In a scenery it goes
+- **A list means one of these**, or with [weights](weights.md) how often each, `"era": { "rustic": 8, "classic": 2 }`, in `values` and in `kinds`, up to 24, rolled once per house: all its things have the same one. In a scenery it goes
   by the seed and the plot, for what is outside by the seed. A house by itself has no seed, so there a list always gives the same one.
 - **`kinds`**: what stands for a kind of thing, a `from` without an ending (`"from": "armchair"`). Without one it is what the host
   has under that very name, else the [standard piece](props.md#standard-pieces); of a kind that has none the thing is missing, with the line to write. Options the named file doesn't have fall away.

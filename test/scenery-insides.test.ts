@@ -363,3 +363,17 @@ describe('the inside of a house', () => {
     expect(outside[1]).toBe(outside[0])
   }, 30_000)
 })
+
+test('a list in the look of a room is rolled for each house, too', async () => {
+  const kinds = { living: { study: 1, library: 1 } }
+  const ids = ['square-1', 'square-3']
+  const changes = Object.fromEntries(ids.map((id) => [id, { changes: { living: { look: { kinds } } } }]))
+  const scenery = { style: 'fachwerk', village: { houses: 10 }, changes } as Scenery
+  const { grown } = await growScenery(scenery)
+  const there = ids.filter((id) => grown!.houses.some((house) => house.id === id))
+  const { grown: full } = await growInsides(scenery, grown!, { ids: there, timeout: 60_000 })
+  const isStudy = there.map((id) =>
+    full.houses.find((one) => one.id === id)!.house.objects.some((one) => one.id === 'living.desk'),
+  )
+  expect(new Set(isStudy).size).toBe(2)
+}, 30_000)

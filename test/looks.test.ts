@@ -1,3 +1,4 @@
+import { Glob } from 'bun'
 import { describe, expect, test } from 'bun:test'
 import { adjusted } from '../src/agent/carpentry'
 import {
@@ -23,6 +24,7 @@ import {
   propText,
   validateHouse,
 } from '../src/index'
+import { lookIn, rolled } from '../src/house/look'
 import { runProps } from '../src/props/fill'
 import { STANDARD_PIECES } from '../src/props/standard'
 import {
@@ -140,6 +142,25 @@ export default (where, dice, { legs }) => ({ parts: [part('leg', { shape: 'box',
     expect(wood).toContain([...found][0]!)
   })
 
+  test('has each as often as its weight says, and never one with none', () => {
+    const look: Look = {
+      values: { era: { rustic: 8, classic: 2, modern: 0 }, width: { 0.8: 1, 1.2: 1 }, gold: { true: 1 } },
+      kinds: { stool: { 'round.prop.ts': 3, stool: 1 } },
+    }
+    const all = Array.from({ length: 1000 }, (_, i) => rolled(look, `house-${i}`))
+    const share = (is: (one: (typeof all)[number]) => boolean) => all.filter(is).length / all.length
+    expect(share(({ values }) => values.era === 'rustic')).toBeCloseTo(0.8, 1)
+    expect(share(({ values }) => values.era === 'modern')).toBe(0)
+    expect(share(({ kinds }) => kinds.stool === 'stool')).toBeCloseTo(0.25, 1)
+    // What a name in it says is a number or a yes, as an option wants it.
+    expect(new Set(all.map(({ values }) => values.width))).toEqual(new Set([0.8, 1.2]))
+    expect(share(({ values }) => values.gold === true)).toBe(1)
+    expect(rolled(look, 'house-1')).toEqual(all[1]!)
+    // A name of a file stays one, and so does a text that only looks like a number.
+    const odd = rolled({ values: { size: { '01': 1 } }, kinds: { living: { '1.2': 1 } } }, 'a')
+    expect(odd).toEqual({ values: { size: '01' }, kinds: { living: '1.2' } })
+  })
+
   test('says which file stands for a kind; what that one has no option for falls away', async () => {
     const look: Look = { kinds: { cushion: 'round.prop.ts', armchair: 'chair.prop.ts' } }
     const house = furnished(look, { id: 'a', from: 'armchair', options: { width: 0.8, gold: true } })
@@ -208,7 +229,7 @@ export default (where, dice, { legs }) => ({ parts: [part('leg', { shape: 'box',
 
   test('may be a file; what is wrong in it is told with its line, and the rest counts', async () => {
     const text = `{
-  "values": { "wood": "${BROWN}", "era": { "a": 1 } },
+  "values": { "wood": "${BROWN}", "era": { "a": "b" } },
   "kind": {},
   "kinds": { "cushion": "round" }
 }`
@@ -220,7 +241,7 @@ export default (where, dice, { legs }) => ({ parts: [part('leg', { shape: 'box',
     const files = { ...DISK, 'rustic.look.json': text }
     const { problems, said, parts, of } = await fill(house, files)
     expect(said).toEqual([
-      expect.stringContaining('house: the file "rustic.look.json", line 2: values: era must be a number'),
+      expect.stringContaining('house: the file "rustic.look.json", line 2: values: era must say how often'),
       'house: the file "rustic.look.json", line 3: no field is called "kind"; did you mean "kinds"?',
       expect.stringContaining('house: the file "rustic.look.json", line 4: kinds: cushion must be the name of a file'),
     ])
@@ -245,6 +266,13 @@ export default (where, dice, { legs }) => ({ parts: [part('leg', { shape: 'box',
     expect(wrong({ values: { wood: [] } })).toContain('values: wood must be a number, a text, true or false, or a list')
     expect(wrong({ colors: {} })).toContain('no field is called "colors"')
     expect(wrong({ kinds: { 'a.prop.ts': 'b.prop.ts' } })).toContain('must be a word such as armchair')
+    expect(wrong({ values: { era: { rustic: 8, classic: 2 } } })).toBeUndefined()
+    for (const era of [{}, { rustic: 0 }, { rustic: -1, classic: 2 }, { rustic: 'often' }])
+      expect(wrong({ values: { era } })).toContain('values: era must say how often each of up to 24 is there')
+    expect(wrong({ kinds: { armchair: { sofa: 0 } } })).toContain('as in {"armchair": 3, "toadstool.prop.ts": 1}')
+    const file = '{\n "values": {\n  "top": { "wood": 1 },\n  "wood": { "oak": -1 }\n }\n}'
+    expect(lookIn(file).wrong.map(({ line }) => line)).toEqual([4])
+    expect(wrong({ kinds: { sofa: { sofaa: 1 } } })).toContain('did you mean "sofa"?')
     const kind = (armchair: unknown) => wrong({ kinds: { armchair } })
     expect(['sofa', 'armchair', 'a.prop.ts', ['a.prop.ts', 'sofa']].map(kind)).toEqual(Array(4).fill(undefined))
     for (const value of [[], [3], [['sofa']], Array(25).fill('sofa'), 3, ''])
@@ -808,4 +836,14 @@ export default (plot, dice, set) => {
     expect(wrong({ house, seed: 3 })).toContain('has a finished house, for which seed does nothing')
     expect(wrong({ inPlot: true })).toContain('inPlot is for a finished house')
   })
+})
+
+test('the places made of a sentence are right, and so are their looks', async () => {
+  const names = [...new Glob('*.scenery.yaml').scanSync('examples/places')]
+  expect(names.length).toBeGreaterThan(9)
+  for (const name of names) {
+    const scenery = Bun.YAML.parse(await Bun.file(`examples/places/${name}`).text()) as { look: string }
+    expect([name, checkScenery(scenery)]).toEqual([name, []])
+    expect([name, lookIn(await Bun.file(`examples/places/${scenery.look}`).text()).wrong]).toEqual([name, []])
+  }
 })

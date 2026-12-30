@@ -1,0 +1,68 @@
+{
+  "meta": {
+    "about": "A poor fishing village on a cold northern coast in 1890"
+  },
+  "values": {
+    "cloth": {
+      "checked": 45,
+      "fabric": 28,
+      "stripes": 26
+    },
+    "era": "rustic",
+    "cover": {
+      "patchwork": 58,
+      "knit": 38
+    },
+    "back": {
+      "slats": 78,
+      "rails": 18
+    },
+    "top": "wood",
+    "handles": {
+      "knobs": 72,
+      "bars": 19,
+      "none": 9
+    },
+    "foot": {
+      "tripod": 83,
+      "plate": 17
+    },
+    "shadeShape": {
+      "cone": 45,
+      "drum": 34,
+      "bell": 21
+    },
+    "motif": "sea",
+    "pot": {
+      "wood": 55,
+      "wicker": 27,
+      "ceramic": 18
+    },
+    "pattern": {
+      "plain": 63,
+      "bands": 31,
+      "border": 6
+    },
+    "wood": "#a39a8c",
+    "fabric": {
+      "#d8cfbd": 48,
+      "#8a8a86": 40,
+      "#3f5f7a": 8
+    },
+    "soft": {
+      "#6f6a66": 69,
+      "#4f6f8f": 16,
+      "#ece2cf": 10
+    },
+    "accent": {
+      "#c9402f": 71,
+      "#35518a": 12,
+      "#8f8a80": 9,
+      "#2f6f73": 6
+    },
+    "metal": {
+      "#2f2f31": 82,
+      "#8a5a44": 16
+    }
+  }
+}
