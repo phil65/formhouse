@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { filmGuide, filmReport, readFilm, readStill, tryFilm } from '../src/agent/films'
 import { createTools } from '../src/agent/tools'
+import { blankHouse } from '../src/house/blank'
 import { CURVES, eased, type Film, fits, rehearse } from '../src/house/film'
 import { checkFilm, type Remark } from '../src/house/film-check'
 import type { House, P3 } from '../src/house/schema'
@@ -574,4 +575,43 @@ test('film() in a program formats dark stills that carry a time', async () => {
   })
   const parts = (await tool!.handler({ label: 'x', code: `film(['hall'])` })) as { text?: string }[]
   expect(parts.find((one) => one.text?.includes('Nearly black'))?.text).toContain('Nearly black: 2.1 (3.5 s).')
+})
+
+const small = () => blankHouse('Home', { floor: 'Ground', room: 'Room' })
+
+test('a door the camera comes to right at the beginning is open by then', () => {
+  const home = small()
+  const film = readFilm(home, [[{ at: [5, -0.3, 1.6], look: 'north' }, { at: [5, 1, 1.6], seconds: 1, ease: 'linear' }]]) // prettier-ignore
+  expect(rehearse(home, film).between('front-door', 'open', 0.05)!.a).toBe(1)
+  expect(tryFilm(home, film).remarks).toEqual([])
+})
+
+test('a door that the film itself keeps shut is told when the camera goes through it', () => {
+  const home = small()
+  const shot = [{ at: [5, -1, 1.6], look: 'north' }, { at: [5, 1, 1.6], seconds: 3, ease: 'linear' }] // prettier-ignore
+  const through = (open: number) => {
+    const film = readFilm(home, [shot], { things: [{ what: 'front-door', open, seconds: 0.5 }] })
+    return kinds(tryFilm(home, film).remarks).includes('door')
+  }
+  expect([through(0), through(1)]).toEqual([true, false])
+})
+
+test('the camera looks at a window where it is once its wall has turned or grown', () => {
+  const home = small()
+  const seen = (change: object) => {
+    const film = readFilm(home, [{ at: [5, -3, 1.2], look: 'window-1', hold: 4 }], { things: [{ what: 'g-south', seconds: 2, ...change }] }) // prettier-ignore
+    const rehearsal = rehearse(home, film)
+    return { at: rehearsal.whereIs('window-1', 2), yaw: rehearsal.eyeAt(0, 2).yaw }
+  }
+  near(seen({ turn: 180 }).at, [7.5, 0, 1.7])
+  expect(seen({ turn: 180 }).yaw).toBeGreaterThan(0.6)
+  // Around the foot of the middle of the wall, which is 15 cm up.
+  near(seen({ scale: 0.5 }).at, [3.75, 0, 0.925])
+})
+
+test('a door the camera has gone through only at the very end opens, too', () => {
+  const home = small()
+  home.floors[0]!.walls.find(({ id }) => id === 'g-south')!.thickness = 0.06
+  const film = readFilm(home, [[{ at: [5, -1.8, 1.6], look: 'north' }, { at: [5, 0.04, 1.6], seconds: 1, ease: 'linear' }]]) // prettier-ignore
+  expect(film.changes.map(({ id }) => id)).toEqual(['front-door'])
 })

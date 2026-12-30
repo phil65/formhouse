@@ -246,12 +246,18 @@ export class RoomGuests {
     { room: string; from: string; name: string; made: HouseObject; was: HouseObject }
   >()
 
+  /** The rooms whose things are known, one that has none left too, as they were. */
+  readonly #known = new Map<string, string>()
+  readonly #of: FindProp['room']
+
   constructor(draft: House, of: FindProp | undefined) {
     if (!of?.room) return
+    this.#of = of.room
     for (const { rooms } of draft.floors)
       for (const room of rooms) {
         const made = isFurnished(room) ? of.room(draft, room) : undefined
         if (!made) continue
+        this.#known.set(room.id, JSON.stringify(room))
         const all = new Map(made.things.map((one) => [one.id, one]))
         for (const was of thingsOf(draft, room, made).things) {
           const name = was.id.slice(idIn(room, '').length)
@@ -264,14 +270,24 @@ export class RoomGuests {
 
   /** What was plugged in since `before` where a room has no socket: with its things there that can be told. */
   lost(before: House, draft: House): string[] {
-    if (!this.#things.size) return []
+    if (!this.#known.size) return []
     const old = new Map(before.objects.map(({ id, outlet }) => [id, outlet]))
-    const there = new Set(draft.objects.map(({ id }) => id))
-    return draft.objects.flatMap(({ id, outlet }) =>
-      outlet === undefined || there.has(outlet) || outlet === old.get(id) || !isInRoom(draft, outlet)
-        ? []
-        : [`object "${id}": there is no socket "${outlet}" in that room`],
-    )
+    const own = { ...draft, objects: draft.objects.filter((one) => !this.#things.has(one)) }
+    const ids = ({ objects }: Pick<House, 'objects'>) => new Set(objects.map(({ id }) => id))
+    const [there, written] = [ids(draft), ids(own)]
+    const rooms = draft.floors.flatMap((floor) => floor.rooms.filter(isFurnished))
+    return draft.objects.flatMap(({ id, outlet }) => {
+      if (outlet === undefined || outlet === old.get(id) || written.has(outlet)) return []
+      const room = rooms.find((one) => outlet.startsWith(idIn(one, '')))
+      if (!room) return []
+      let has = there.has(outlet)
+      if (this.#known.get(room.id) !== JSON.stringify(room)) {
+        // These ops have changed the room itself: what is in it now, if that is known already.
+        const made = this.#of?.(own, room)
+        has = !made || thingsOf(own, room, made).things.some((one) => one.id === outlet)
+      }
+      return has ? [] : [`object "${id}": there is no socket "${outlet}" in that room`]
+    })
   }
 
   /** The ids of the rooms that have other changes now, and of what was plugged in in one that has no things any more. */

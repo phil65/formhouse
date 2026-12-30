@@ -27,6 +27,7 @@ import {
   standardRooms,
   validateHouse,
 } from '../src/index'
+import { blankHouse } from '../src/house/blank'
 import { footprint, roomFaces } from '../src/house/place'
 import { eyesAt } from '../src/house/eyes'
 import { liftOf } from '../src/house/rests'
@@ -1085,4 +1086,40 @@ test('old room ids still take changes and seats still put eyes at sitting height
   }
   const settled = await settleRooms(home, {})
   expect(settled.house.objects.some((object) => object.as !== undefined)).toBe(false)
+})
+
+test('what is taken away from a thing of a room by hand is saved so that it can be read again', async () => {
+  const home = blankHouse('Home', { floor: 'Ground', room: 'Living' })
+  home.floors[0]!.rooms[0]!.from = 'living'
+  const box = { parts: [{ name: 'top', shape: 'box', size: [1, 1, 1], surface: 'wood' }] }
+  for (const item of [{ options: null }, box]) {
+    const { house } = await editWithProps(home, [{ op: 'set', id: 'room-1.coffeetable', item }], async () => undefined)
+    expect(validateHouse(house)).toEqual([])
+    const table = (await fillProps(house, {})).house.objects.find(({ id }) => id === 'room-1.coffeetable')!
+    expect(table.options).toBeUndefined()
+    if ('parts' in item) expect(table).toMatchObject({ type: 'custom', ...box })
+  }
+})
+
+test('nothing is plugged into a socket that a room without things does not have', async () => {
+  const home = blankHouse('Home', { floor: 'Ground', room: 'Room' })
+  Object.assign(home.floors[0]!.rooms[0]!, { from: 'one.room.ts', changes: { plant: 'none' } })
+  home.objects = [{ id: 'lamp', type: 'floorlamp', floor: 'ground', rotation: 0, position: [5, 5] }]
+  const file = "export default () => ({ things: [thing('plant', { type: 'plant', place: { against: 'north' } })] })"
+  const plug = editWithProps(home, [{ op: 'set', id: 'lamp', outlet: 'room-1.typo' }], async () => file)
+  await expect(plug).rejects.toThrow('there is no socket "room-1.typo"')
+})
+
+test('a socket that the same edit brings back or takes away in a room counts as it is after that', async () => {
+  const home = blankHouse('Home', { floor: 'Ground', room: 'Room' })
+  home.floors[0]!.rooms[0]!.from = 'one.room.ts'
+  home.objects = [{ id: 'lamp', type: 'floorlamp', floor: 'ground', rotation: 0, position: [5, 5] }]
+  const file =
+    "export default () => ({ things: [thing('jack', { type: 'socket', size: [0.1, 0.1, 0.1], place: { against: 'north' } })] })"
+  const plug = { op: 'set', id: 'lamp', outlet: 'room-1.jack' }
+  const edit = (changes: unknown, on = home) => editWithProps(on, [{ op: 'set', id: 'room-1', item: { changes } }, plug], async () => file) // prettier-ignore
+  await expect(edit({ jack: 'none' })).rejects.toThrow('there is no socket "room-1.jack"')
+  const without = structuredClone(home)
+  without.floors[0]!.rooms[0]!.changes = { jack: 'none' }
+  expect((await edit(null, without)).house.objects[0]).toMatchObject({ outlet: 'room-1.jack' })
 })

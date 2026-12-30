@@ -22,7 +22,7 @@ interface Reply {
 export const unanswered = (answers: Answers | undefined, questions: Record<string, Question>): string[] =>
   Object.entries(questions).flatMap(([key, question]) => {
     const { noul, choice, score } = answers?.[key] ?? {}
-    const isIn = (value: number | undefined, most: number) => value !== undefined && value >= 0 && value <= most
+    const isIn = (value: unknown, most: number) => typeof value === 'number' && value >= 0 && value <= most
     const isFine =
       question.type === 'noul'
         ? isIn(noul, 1)

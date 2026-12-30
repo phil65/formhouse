@@ -604,15 +604,54 @@ function laidAgain(house: House, line: Line, old: P3, end: P3, between: P3[]): P
   return undefined
 }
 
+/** Lines go along (`followLines`) with all things of these ids that are elsewhere now; `before`: the house as it was. */
+export function followAll(before: House, after: House, ids: ReadonlySet<string>): string[] {
+  if (!after.lines?.length) return []
+  const was = new Map(before.objects.flatMap((one) => (ids.has(one.id) && one.floor ? [[one.id, one] as const] : [])))
+  let moves = after.objects.flatMap((now, i) => {
+    const old = was.get(now.id)
+    if (!old || old.floor !== now.floor) return []
+    const [end, to] = [anchorOf(before, old), anchorOf(after, now)]
+    return distance(end, to) < 0.002 ? [] : [{ i, now, old, end, to, lines: new Set<Line>() }]
+  })
+  // Which line is whose is known now; later one thing may be where another one was.
+  for (const line of after.lines) {
+    const own = moves.filter(({ old, end }) => {
+      const at = lifted(end, floorElevation(before, old.floor!) - floorElevation(before, line.floor))
+      return distance(nearestOn(line.path, at).at, at) < 0.03
+    })
+    // Between two that have changed places it is right as it is.
+    if (!own.every(({ to }) => own.some(({ end }) => distance(end, to) < 0.03)))
+      for (const { lines } of own) lines.add(line)
+  }
+  moves = moves.filter(({ lines }) => lines.size)
+  for (const { i, old } of moves) after.objects[i] = old
+  const changed: string[] = []
+  while (moves.length) {
+    // First one that comes to where no other one still is: two on one line would be taken for one.
+    const free = moves.findIndex(({ to }) => !moves.some(({ end }) => distance(end, to) < 0.03))
+    const [{ i, now, end, to, lines }] = moves.splice(Math.max(0, free), 1) as [(typeof moves)[number]]
+    after.objects[i] = now
+    changed.push(...followLines(after, now, end, to, lines))
+  }
+  return [...new Set(changed)]
+}
+
 /** The lines that ended at a thing before it was moved, or led through it, go to where it is now; their ids. */
-export function followLines(house: House, object: HouseObject, before: P3): string[] {
-  if (!object.floor || !Array.isArray(object.position)) return []
-  const now = anchorOf(house, object)
+export function followLines(
+  house: House,
+  object: HouseObject,
+  before: P3,
+  now = object.floor && Array.isArray(object.position) ? anchorOf(house, object) : before,
+  only?: ReadonlySet<Line>,
+): string[] {
+  if (!object.floor) return []
   if (distance(now, before) < 0.002) return []
   const ground = floorElevation(house, object.floor)
   // As they were before the first of them changed.
   const all = endsOf(house)
   return (house.lines ?? []).flatMap((line) => {
+    if (only && !only.has(line)) return []
     const by = ground - floorElevation(house, line.floor)
     const [old, end] = [lifted(before, by), lifted(now, by)]
     const { piece, at } = nearestOn(line.path, old)

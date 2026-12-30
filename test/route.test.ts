@@ -397,3 +397,20 @@ test('two sides of a thing that begin on the same square: still the same of two 
   expect(way.length).toBe(0.47)
   expect(way.points[0]!.position).toEqual([3.45, 7.25])
 })
+
+test('the last step to a point is not through what stands before it', () => {
+  const home = blankHouse('Test', { floor: 'Ground', room: 'Room' })
+  home.objects.push({ id: 'divider', type: 'shelf', size: [9.6, 0.3, 2], floor: 'ground', rotation: 0, position: [5, 4] }) // prettier-ignore
+  const at = (y: number) => ({ floor: 'ground', position: [5, y] as P2 })
+  for (const [from, to] of [
+    [2, 4.5],
+    [4.5, 2],
+    [2, 5.5],
+  ] as const)
+    // prettier-ignore
+    expect(findWay(home, at(from), at(to))).toEqual({ why: expect.stringContaining('divider is in the way') })
+  home.objects[0]!.size = [9.6, 0.01, 2]
+  expect(findWay(home, at(2), at(4.5))).toHaveProperty('why')
+  // On this side of it one gets as near.
+  expect(wayIn(home, at(2), at(3.5)).points.at(-1)!.position).toEqual([5, 3.5])
+})

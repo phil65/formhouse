@@ -1,7 +1,7 @@
 /** Triangles of a model and of a piece, in the frame of a piece: metres, x to the right, y to the back, z up, in the middle on the floor. */
 import * as THREE from 'three'
 import { buildObject, MaterialLibrary } from '../../src/build/index'
-import { moved, numbersIn, openGlb, shapesOf } from '../../src/house/glb'
+import { type Glb, moved, numbersIn, openGlb, shapesOf } from '../../src/house/glb'
 import { refuseOthers } from '../../src/house/model'
 import type { HouseObject, Part, Scene } from '../../src/house/schema'
 import { spotsOn } from './near'
@@ -70,10 +70,11 @@ export async function modelShapes(bytes: Uint8Array, { turn = 0, scale = 1 } = {
     })
     const slot = primitive.attributes.TEXCOORD_0
     const spots = (slot === undefined ? undefined : numbersIn(glb, slot)) ?? new Float64Array(points.length)
+    const tints = tintsOf(glb, primitive.attributes.COLOR_0)
     const material = glb.json.materials?.[primitive.material ?? -1]?.name ?? ''
     return apart(corners).map((triangles) => {
       const those = triangles.flatMap((t) => corners.slice(t * 9, t * 9 + 9))
-      const uv = triangles.flatMap((t) => [0, 1, 2].map((k) => own[t * 3 + k]!).map((i) => [spots[i * 2]!, spots[i * 2 + 1]!] as const)) // prettier-ignore
+      const uv = triangles.flatMap((t) => [0, 1, 2].map((k) => own[t * 3 + k]!).map((i) => [spots[i * 2]!, spots[i * 2 + 1]!, ...(tints?.(i) ?? [1, 1, 1])] as const)) // prettier-ignore
       const seen = seenAt(looks.get(primitive.material)!, spread(those, uv))
       return shapeOf(name, seen.color, material, those, seen.metal)
     })
@@ -96,11 +97,23 @@ export async function modelShapes(bytes: Uint8Array, { turn = 0, scale = 1 } = {
   )
 }
 
-/** Places on the picture under places spread evenly over some triangles. */
-function spread(corners: number[], uv: (readonly [number, number])[]): [number, number][] {
+/** The linear color a model has at a corner, on top of that of its material. */
+function tintsOf(glb: Glb, slot: number | undefined): ((corner: number) => V3) | undefined {
+  const all = slot === undefined ? undefined : numbersIn(glb, slot)
+  if (!all) return undefined
+  const wide = glb.json.accessors![slot!]!.type === 'VEC4' ? 4 : 3
+  return (i) => [all[i * wide]!, all[i * wide + 1]!, all[i * wide + 2]!]
+}
+
+/** Places on the picture, with the tint there, under places spread evenly over some triangles. */
+function spread(corners: number[], uv: (readonly [number, number, ...V3])[]): [number, number, ...V3][] {
   return spotsOn([{ corners }], 300).map(({ triangle: t, shares }) => {
     const three = [uv[t * 3]!, uv[t * 3 + 1]!, uv[t * 3 + 2]!]
-    return [0, 1].map((k) => three.reduce((sum, one, i) => sum + one[k]! * shares[i]!, 0)) as [number, number]
+    return [0, 1, 2, 3, 4].map((k) => three.reduce((sum, one, i) => sum + one[k]! * shares[i]!, 0)) as [
+      number,
+      number,
+      ...V3,
+    ]
   })
 }
 

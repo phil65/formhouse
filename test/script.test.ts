@@ -1125,3 +1125,16 @@ test('a new bathroom is not a change of the bath that is called so', async () =>
   expect(text).toContain('added "bathroom"')
   expect(text).not.toContain('changed bathroom')
 })
+
+test('a pattern that something can not do without stays', async () => {
+  const storage = new Memory()
+  const store = new HouseStore({ original, storage })
+  const { handler } = runTool(store, { current: () => ({}), selected: () => null, show: () => {}, capture: async () => '' }) // prettier-ignore
+  const run = (code: string) => handler({ code })
+  const svg = '<svg viewBox="0 0 9 9"><rect width="9" height="9" fill="#d9773a"/></svg>'
+  await run(`pattern("red", { svg: '${svg}' })\nadd("underlay", { id: "old-plan", surface: "red", position: [3, 3] })`)
+  await expect(run('pattern("red", null)')).rejects.toThrow(/pattern "red" is still needed: underlay "old-plan"/)
+  await run('remove("old-plan")\npattern("red", null)')
+  expect(store.house.materials.red).toBeUndefined()
+  expect(new HouseStore({ original, storage }).unreadable).toBe(false)
+})
