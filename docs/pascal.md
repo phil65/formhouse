@@ -100,7 +100,7 @@ follow from the walls over shared points, would rule out gaps but be a new forma
 - **Half of a long wall:** `only: "living"`. The rest becomes a wall of its own, with a short one across the step.
 - **Not past another wall:** that would be another floor plan. It is refused, nothing changes, and the answer has the largest distance that works (found by trying).
 - **What stands before a wall** (timber frames, shop fronts) comes along when it belongs to that wall and storey alone; one that reaches over several stays and is told.
-- Tried on ten generated houses, each wall 0.4 m both ways: of 265 moves 38 were refused, nearly all for a door that would have no room, and none left a gap or changed the area of a storey by an inner wall.
+- Tried on nine generated houses, most walls 0.4 m both ways: of 296 moves 44 were refused, nearly all for a door that would have no room, and none left a gap or changed the area of a storey by an inner wall.
 
 **With it, on the same knowledge** (owner, 2026-12-30). Both only help while something is written; what is there stays as it is.
 

@@ -10,6 +10,7 @@ All notable changes to **formhouse** are documented in this file.
 - **A room from a point**: `add("room", {name: "Kitchen", at: [8, 2]}, floor)` takes the outline its walls make. When they don't close it is refused and says where.
 - **Walls and rooms that are added meet**: a new wall that stops up to 25 cm short of the next one goes up to its middle, and a new outline along the faces of its walls goes along their middles, else one saw the ground in the doorways. The answer says so; `applyOps` has it as `joined`. What is there already
   stays as it is.
+- The helper builds a new house shell first, then the rooms, the garden last, if nothing speaks against it.
 - `growScenery(…, { only: 'layout' })` gives ways, plots, water and ground without a house, and `used`, the plots that would get one; `measureLayout`
   says what a street plan is like: crossings, loops, dead ends, how crooked, how much of it is lined with houses, how far one walks. `bun
   scripts/layouts.ts` prints that for many seeds and compares it with an earlier run.

@@ -4,7 +4,7 @@ import { buildingFaults } from '../src/house/building-check'
 import { applyOps } from '../src/house/edit'
 import { moveWall, type MoveOptions } from '../src/house/move-wall'
 import { area } from '../src/house/plan'
-import type { Floor, House, P2, Wall } from '../src/house/schema'
+import type { Floor, House, P2, Roof, Wall } from '../src/house/schema'
 import { outlineAround } from '../src/house/walls'
 import { testHouse } from './house'
 
@@ -220,4 +220,102 @@ test('cables and outlets in the wall come along', () => {
   expect(is![0]).toEqual(was![0])
   expect(is!.at(-1)).toEqual([was!.at(-1)![0] - 1, was!.at(-1)![1], was!.at(-1)![2]])
   expect(is).toHaveLength(was!.length)
+})
+
+// Small floor plans for what the example house doesn't have: slanted walls, walls in pieces.
+const line = (id: string, from: P2, to: P2, exterior = false): Wall => ({
+  ...{ id, from, to, exterior, openings: [] },
+  thickness: exterior ? 0.3 : 0.12,
+})
+const [south, ...others] = [
+  line('south', [0, 0], [10, 0], true),
+  line('east', [10, 0], [10, 8], true),
+  line('north', [10, 8], [0, 8], true),
+  line('west', [0, 8], [0, 0], true),
+]
+const inPieces = (at: number) => [line('s1', [0, 0], [at, 0], true), line('s2', [at, 0], [10, 0], true), ...others]
+const whole: P2[] = [[0, 0], [10, 0], [10, 8], [0, 8]] // prettier-ignore
+function plain(walls: Wall[], rooms: Record<string, P2[]> = {}, roofs: Roof[] = []): House {
+  const { lines: _, building: __, ...house } = structuredClone(home)
+  const floor = house.floors[0]!
+  const all = Object.entries(rooms).map(([id, outline]) => ({ ...floor.rooms[0]!, id, name: id, outline }))
+  const floors = [{ ...floor, walls: structuredClone(walls), rooms: all }]
+  return { ...house, floors, roofs, objects: [], scene: { ...house.scene, zones: [] } }
+}
+
+describe('a wall that moves in a plan that is not simple', () => {
+  test('has an end to how far', () => {
+    expect(why(() => moveWall(home, 'g-south', 1e16))).toContain('metres are 100 at most')
+  })
+
+  test('does not go through a slanted wall that begins beside it and crosses its way', () => {
+    const house = plain([south!, ...others, line('short', [5, 3], [5, 5]), line('slant', [6, 1], [2, 5])])
+    expect(why(() => moveWall(house, 'short', 2, { to: 'west' }))).toContain('slant is in the way')
+  })
+
+  test('leaves no slanted wall behind outside the house', () => {
+    const house = plain([south!, ...others, line('slant', [0, 0], [4, 4])])
+    expect(why(() => moveWall(house, 'south', -1))).toContain('slant ends at the same corner, at a slant')
+    const { after } = moved(house, 'south', 1)
+    expect(wall(after, 'west').to).toEqual([0, -1])
+    expect(wall(after, 'slant')).toEqual(wall(house, 'slant'))
+  })
+
+  test('along one room between walls at two slants: each room follows the corners of its own', () => {
+    const rooms: Record<string, P2[]> = {
+      a: [[0, 0], [4, 0], [5, 4], [0, 4]], // prettier-ignore
+      b: [[4, 0], [10, 0], [10, 4], [5, 4]], // prettier-ignore
+      c: [[0, 4], [5, 4], [7, 8], [0, 8]], // prettier-ignore
+      d: [[5, 4], [10, 4], [10, 8], [7, 8]], // prettier-ignore
+    }
+    const inner = [line('mid', [0, 4], [10, 4]), line('low', [4, 0], [5, 4]), line('up', [5, 4], [7, 8])]
+    const { after } = moved(plain([south!, ...others, ...inner], rooms), 'mid', 1, { to: 'north', only: 'a' })
+    expect(wall(after, 'mid').to).toEqual([5.5, 5])
+    // The upper wall leads; from its corner room a goes back to where the lower one ends.
+    expect(room(after, 'a')).toEqual([[0, 0], [4, 0], [5, 4], [5.5, 5], [0, 5]]) // prettier-ignore
+    expect(room(after, 'c')).toEqual([[0, 5], [5.5, 5], [7, 8], [0, 8]]) // prettier-ignore
+    expect([room(after, 'b'), room(after, 'd')]).toEqual([rooms.b!, rooms.d!])
+  })
+
+  test('leaves a short piece beside it where it is, in the outline as well', () => {
+    const { after } = moved(plain(inPieces(0.3), { a: whole }), 's2', 1)
+    expect(room(after, 'a')).toEqual([[0, 0], [0.3, 0], [0.3, -1], [10, -1], [10, 8], [0, 8]]) // prettier-ignore
+  })
+
+  test('takes the roof along only when it carries all of the edge', () => {
+    const roof: Roof = { ...home.roofs[1]!, rect: [-0.15, -0.15, 10.15, 8.15] }
+    const { after, notes } = moved(plain(inPieces(1), { a: whole }, [roof]), 's2', -1)
+    expect(after.roofs[0]!.rect).toEqual(roof.rect)
+    expect(notes[0]).toContain('still covers only what it did')
+  })
+
+  test('that ends in the middle of a door then is told', () => {
+    const house = plain([south!, ...others, line('between', [5, 0], [5, 8])])
+    const door = home.floors[0]!.walls[0]!.openings.find(({ id }) => id === 'front-door')!
+    house.floors[0]!.walls[0]!.openings = [{ ...door, at: 6 }]
+    const { warnings } = applyOps(house, moveWall(house, 'between', 1, { to: 'east' }).ops)
+    expect(warnings.join()).toContain('front-door meets the wall between')
+  })
+})
+
+test('a room around another one that hangs on none of its walls has no outline', () => {
+  const inner = [
+    line('i1', [3, 3], [5, 3]),
+    line('i2', [5, 3], [5, 5]),
+    line('i3', [5, 5], [3, 5]),
+    line('i4', [3, 5], [3, 3]),
+  ]
+  const floor = plain([south!, ...others, ...inner]).floors[0]!
+  expect(why(() => outlineAround(floor, [1, 1]))).toContain('all around another one, at [3, 3]')
+  expect(area(outlineAround(floor, [4, 4]))).toBeCloseTo(4)
+})
+
+test('a gap in one line closes; a corner the other wall does not reach stays open', () => {
+  const added = (walls: Wall[], from: P2, to: P2) => {
+    const { house } = applyOps(plain(walls), [{ op: 'add', to: 'ground', item: { kind: 'wall', id: 'new', from, to } }])
+    return [wall(house, 'new').from, wall(house, 'new').to]
+  }
+  expect(added([line('old', [5, 0], [5, 4])], [5, 4.15], [5, 8])).toEqual([[5, 4], [5, 8]]) // prettier-ignore
+  expect(added([line('old', [10, 0.2], [10, 8], true)], [0, 0], [9.8, 0])).toEqual([[0, 0], [9.8, 0]]) // prettier-ignore
+  expect(added([line('old', [10, 0], [10, 8], true)], [0, 0], [9.8, 0])).toEqual([[0, 0], [10, 0]]) // prettier-ignore
 })

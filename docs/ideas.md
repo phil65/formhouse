@@ -323,6 +323,15 @@ The most useful first; the names are drafts:
 **Does it help?** Some six wishes (a bedroom in the east, an open kitchen, a bath out of a large bedroom, a wall half a metre further out, …), each done by an agent with and without the functions; compared are gaps and other findings of the check of the
 building, corrections and tokens. A function that wins nothing goes again.
 
+## Shell first, or free? (2026-12-30)
+
+The prompt has one light line since then: a new house begins with its shell, then come the rooms, the garden last, unless something speaks against it. The person sees a house soon and watches it fill. It asks for no
+additional programs or pictures: the agent isn't to get slower only for what one sees meanwhile (owner).
+
+Whether it helps is not known. An eval, not now: the same few wishes for a new house (a small one, one from a floor plan, a large one with a garden), with the line and without it, some runs each. Compared are the time
+until something that looks like a house stands there, the time and tokens for all of it, programs and corrections, findings of the check of the building, and which result a person or a model that sees pictures likes better.
+If the line costs time or quality, it goes again.
+
 ## What stands before a wall (2026-12-30)
 
 Frames of beams, brick fronts, shutters and signs are loose pieces made of parts; the house doesn't know to which wall they belong. In the view of a storey they are cut with the walls since then (`src/view/cutaway.ts` finds them by where they stand).
