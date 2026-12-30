@@ -5,6 +5,7 @@ All notable changes to **formhouse** are documented in this file.
 ## [Unreleased]
 
 - **[Built before one's eyes](README.md#built-before-ones-eyes)**: `buildOrder(house)`, `partOrder(object)` and `growthOrder(grown)` (`formhouse/scenery`) give the order in which a house, a piece or a place would be built, as plain data with a share from 0 to 1 for each thing. `showBuilt(built, order, share)` in `formhouse/three` shows what is there by a share, and `buildInParts` builds a piece part by part for it, the same picture as built in one. Of a place the houses built `apart` come one by one. `boundsOf` and `stage.hidden` leave out a mesh that is hidden by itself.
+- [`growCorridors(wishes)`](docs/house.md#a-large-building-from-wishes) from `formhouse/scenery`, a trial: it plans one storey of a school as a town is planned: the corridors first (a bar, an `L`, a `T`, a `U` or a comb), then classrooms in rows on both sides, a gym across the end of a corridor, toilets on both sides of every wing. It is an ordinary house whose rooms name their programs; the gym and the toilets have none yet and stay empty. The wishes will change when a second storey and a second kind of building come. `bun scripts/corridors.ts` puts ten seeds on a sheet.
 
 ## [0.36.0] - 2026-12-30
 

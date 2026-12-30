@@ -153,6 +153,7 @@ const HOUSE_NAMES: Record<string, string> = {
   'timber house': 'Fachwerkhaus',
   'harbour house': 'Haus am Hafen',
   'coast house': 'Haus an der Küste',
+  school: 'Schule',
   // Storeys
   floor: 'Geschoss',
   ground: 'Erdgeschoss',
@@ -181,6 +182,13 @@ const HOUSE_NAMES: Record<string, string> = {
   'dressing room': 'Ankleide',
   library: 'Bibliothek',
   workshop: 'Werkstatt',
+  corridor: 'Flur',
+  classroom: 'Klassenzimmer',
+  gym: 'Turnhalle',
+  office: 'Büro',
+  'staff room': 'Lehrerzimmer',
+  'entrance hall': 'Eingangshalle',
+  toilets: 'Toiletten',
   garage: 'Garage',
   'roof terrace': 'Dachterrasse',
   // Around the house
