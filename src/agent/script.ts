@@ -1257,7 +1257,6 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
   }
 }
 
-/** What is wrong with the files of a house that was changed already: whatever happens here is no reason to do it again. */
 /** Notes that are often about what somebody built so on purpose. */
 const OFTEN_MEANT: WarningKind[] = ['door', 'stairs', 'overlap', 'height', 'hang']
 /** As low as an opening in the ceiling, which flat stairs stand for. */
@@ -1274,6 +1273,7 @@ function mayBeMeant(house: House, { kind, id }: Warning): boolean {
 const kindOfMost = (warnings: Warning[]) =>
   WARNING_KINDS.find((kind) => warnings.filter((one) => one.kind === kind).length > 1) ?? warnings[0]!.kind
 
+/** What is wrong with the files of a house that was changed already: whatever happens here is no reason to do it again. */
 async function troubleOf(files: NonNullable<ToolOptions['files']>, house: House): Promise<string[]> {
   try {
     return fileProblems(house, await files(house))

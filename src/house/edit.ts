@@ -1188,6 +1188,8 @@ const isGiven = (value: unknown) => value !== undefined && value !== null
 function resetForType(found: Found, fields: Bag) {
   if (found.kind === 'object') {
     for (const key of LOOKS) delete found.item[key]
+    // Only a piece of one's own says which type it is.
+    if (fields.type !== 'custom') delete found.item.as
     // Its doors were those of the other type.
     delete found.item.open
     if (isOutlet(String(fields.type))) delete found.item.outlet

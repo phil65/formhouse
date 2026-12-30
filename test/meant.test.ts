@@ -172,6 +172,12 @@ test('edits: another type is no longer what the old one said, a building keeps i
   const { house: sofa } = applyOps(house, [{ op: 'set', id: 'beam', item: { type: 'sofa' } }])
   expect(sofa.objects[0]).toMatchObject({ type: 'sofa', group: 'roof' })
   expect(sofa.objects[0]).not.toHaveProperty('solid')
+  // A catalog type is what it is: `as` is only for a piece of one's own, and goes with it.
+  const { house: bush } = applyOps(withThings([fern({ as: 'bush' })]), [
+    { op: 'set', id: 'fern', item: { type: 'sofa' } },
+  ])
+  expect(bush.objects[0]).toMatchObject({ type: 'sofa' })
+  expect(bush.objects[0]).not.toHaveProperty('as')
   const { house: solid } = applyOps(house, [{ op: 'set', id: 'beam', item: { solid: null, group: null } }])
   expect(solid.objects[0]).not.toHaveProperty('solid')
   expect(solid.objects[0]).not.toHaveProperty('group')
