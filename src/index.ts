@@ -129,6 +129,7 @@ export {
   quantities,
   type RoomQuantities,
 } from './house/quantities.js'
+export { emptySpot, freeFloor } from './house/room-free.js'
 export { type Mass, massOf } from './house/mass.js'
 export { DENSITY } from './house/material.js'
 export { dropAt, inFrontOf, standFor, standIn, standNear, startAt, step, type Walker } from './house/walk.js'
@@ -226,6 +227,21 @@ export { findInStock, type Level, type Meta, ROLES, rolesOf, type StockItem, typ
 export { stockItem } from './meta-file.js'
 export type { Option, Options, OptionsOf, OptionsSchema, OptionValues } from './sandbox/options.js'
 export { type PropText, propText } from './props/text.js'
+
+// Many made, the best shown: for a piece, a room, a house or a place, and for what is none of them
+export {
+  type Best,
+  bestOfMany,
+  type By,
+  type Candidate,
+  type Choice,
+  type Choose,
+  type Disagreed,
+  type Dropped,
+  type Judge,
+  type Many,
+  type Why,
+} from './many/index.js'
 
 // Pieces of one's own, as parts
 export {

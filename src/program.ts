@@ -9,6 +9,8 @@
  *   const data = await program.make(input, (name) => chance(seed, name), { settings: valuesOf(options, set) })
  *
  * What it throws is a `CodeError` with the line of the text. What the data are is up to the host: check them.
+ *
+ * `bestOfMany` makes many of them from seeds and options and gives back a few: the best, or those that differ most.
  */
 export { CodeError, fail, type RunOptions, type Signal } from './sandbox/code.js'
 export { chance, type Dice } from './sandbox/dice.js'
@@ -25,3 +27,17 @@ export {
   type OptionsSchema,
   type OptionValues,
 } from './sandbox/options.js'
+// Many of them made, the best shown.
+export {
+  type Best,
+  bestOfMany,
+  type By,
+  type Candidate,
+  type Choice,
+  type Choose,
+  type Disagreed,
+  type Dropped,
+  type Judge,
+  type Many,
+  type Why,
+} from './many/index.js'
