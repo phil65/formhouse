@@ -433,6 +433,8 @@ test('Site checks indexed spots, lines, boxes, fronts and ways', () => {
   }
   const layout = layoutOf(scenery, { wide: [7, 10], deep: 9, setback: [1, 3] })
   const front = { at: [40, 40] as P2, rotation: 0, half: [3, 2] as P2 }
+  // Its corner is at x = 15.999997, just before the next cell.
+  const turned = { at: [10, 0] as P2, rotation: 30, half: [5.696151, 2.133976] as P2 }
   const site = new Site(
     layout,
     {
@@ -440,12 +442,14 @@ test('Site checks indexed spots, lines, boxes, fronts and ways', () => {
       ground: { size: layout.size, count: 1, heights: [0, 0, 0, 0] },
       square: layout.paving,
       ways: layout.ways,
-      fronts: [front],
+      fronts: [front, turned],
     },
     [],
     [],
   )
   expect(site.isPaved([40, 40])).toBe(true)
+  expect(farFrom(turned, [16, 1])).toBe(0)
+  expect(site.isPaved([16, 1])).toBe(true)
   expect(site.isPaved([50, 50])).toBe(false)
   expect(site.isOnWay(layout.ways[0]!.line[2]!)).toBe(true)
   expect(site.isOnWay([60, -60])).toBe(false)

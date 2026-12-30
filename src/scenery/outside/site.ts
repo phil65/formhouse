@@ -68,7 +68,8 @@ export class Site {
         if (a) note(this.#ways, [a, b], CELL / 2 + wide / 2, { a, b, wide })
       }
     for (const around of arounds) note(this.#houses, corners(around.plot), 2 * NEAR, around)
-    for (const box of land.fronts ?? []) note(this.#fronts, corners(box), 0, box)
+    // A centimetre more: a turned box ends at a rounded corner.
+    for (const box of land.fronts ?? []) note(this.#fronts, corners(box), 0.01, box)
     // Nothing stands where one comes to a crossing.
     for (const box of layout.city?.crossings ?? []) {
       const ends = [-1, 1].map((side) => onPlan(box, [side * (box.half[0] + WAIT), 0]))

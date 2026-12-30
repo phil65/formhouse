@@ -5,7 +5,6 @@ All notable changes to **formhouse** are documented in this file.
 ## [Unreleased]
 
 - Faster floor-plan checks (`growPlan`) and outside placement (`Site`, gardens and river crossing checks). Signposts in a place now share the place seed instead of rolling one per street, so their arm lean matches across streets of the same place.
-
 - For hosts that draw a film themselves (`formhouse/view`): `stillsOf(rehearsal)`, `DARK` and `isDark(pixels)` are exported, and `Sheet.dark` now holds `Still` objects (`name`, `shot`, `time`) instead of a list of names.
 - `readFilm` reports every broken shot and `things` entry at once, one line each by its real number, instead of stopping at the first one.
 - Places take fewer draw calls and build faster: flat and raised ways merge by material instead of emitting one to three meshes per way, instanced bulbs and baubles combine across houses by shape and material, and ground patch cover prunes distant terraces instead of testing every paved box at every vertex.
