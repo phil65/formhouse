@@ -4,6 +4,7 @@ export const meta = {
   about: 'A whiteboard with a marker tray and a geometry lesson',
   roles: ['board'],
   tags: ['contemporary', 'metal'],
+  mass: 25,
 } as const
 
 export const options = {

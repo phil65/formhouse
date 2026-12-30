@@ -54,11 +54,11 @@ export default function bed(_: Where, dice: Dice, set: OptionsOf<typeof options>
         part('post', { shape: 'box', size: [0.07, 0.07, head - 0.1], at: [x, LONG / 2 + 0.01, 0.15], round: 0.012, mirror: 'x', surface: wood }),
         part('knob', { shape: 'sphere', size: [0.08, 0.08, 0.08], at: [x, LONG / 2 + 0.01, head + 0.035], mirror: 'x', surface: wood }),
       ],
-      part('mattress', { shape: 'box', size: [width - 0.02, LONG - 0.02, 0.22], at: [0, 0, 0.28], round: 0.06, surface: sheet, rest: true }),
+      part('mattress', { shape: 'box', size: [width - 0.02, LONG - 0.02, 0.22], at: [0, 0, 0.28], round: 0.06, surface: sheet, material: 'foam', rest: true }),
       Array.from({ length: sleepers }, (_, i) =>
         part(`pillow ${i + 1}`, {
           shape: 'cushion', size: [pillow - 0.04, 0.46, 0.17], at: [(i - (sleepers - 1) / 2) * pillow, LONG / 2 - 0.258, 0.459],
-          rotate: [13, 0, dice.between(`pillow ${i}`, -5, 5)], surface: sheet,
+          rotate: [13, 0, dice.between(`pillow ${i}`, -5, 5)], surface: sheet, material: 'foam',
         })),
       part('blanket', {
         shape: 'sheet', thick: 0.052, lines: [drape(-0.983, 0.514, 0.22), drape(0.44, 0.514, 0.16)], surface: `${set.cover}:${set.soft}`, rest: true,

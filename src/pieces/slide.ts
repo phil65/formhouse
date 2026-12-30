@@ -54,7 +54,7 @@ export default function slide(_: Where, _dice: Dice, { wood, metal, accent, era 
     name: 'Slide',
     parts: [
       part('chute', { shape: 'sheet', lines: [edge(-0.31, 0), edge(0.31, 0)], thick: 0.035, surface: 'metal:#cad3d9' }),
-      part('side', { shape: 'outline', rotate: 90, thick: 0.053, mirror: 'x', surface: accent, at: [0.315, 0, 0],
+      part('side', { shape: 'outline', rotate: 90, thick: 0.053, mirror: 'x', surface: accent, material: 'plywood', at: [0.315, 0, 0],
         outline: [...path.map(([y, z]): [number, number] => [y, z - 0.06]), [1, 1.64], [0.69, 1.52],
           [-1.13, 0.49], [-1.45, 0.4], [-1.88, 0.36], [-1.97, 0.3]] }),
       part('foot', { shape: 'tube', path: [[0.27, -1.61, 0], [0.27, -1.61, 0.18], [-0.27, -1.61, 0.18],
@@ -68,7 +68,7 @@ export default function slide(_: Where, _dice: Dice, { wood, metal, accent, era 
       part('handrail', { shape: 'tube', path: [[0.315, 0.71, 1.4], [0.315, 0.83, 2.1], [0.315, 1.55, 2.1],
         [0.315, 1.78, 1.42], [0.315, 1.55, 1.32]], thick: 0.053, bend: 0.15, surface: frame, mirror: 'x' }),
       part('guard', { shape: 'outline', outline: [[0.71, 1.36], [1.57, 1.33], [1.57, 1.88], [0.77, 1.88]],
-        at: [0.315, 0, 0], thick: 0.05, rotate: 90, surface: panel, mirror: 'x' }),
+        at: [0.315, 0, 0], thick: 0.05, rotate: 90, surface: panel, material: 'plywood', mirror: 'x' }),
     ],
   }
 }

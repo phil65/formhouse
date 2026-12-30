@@ -62,14 +62,14 @@ export default function sofa(_: Where, dice: Dice, set: OptionsOf<typeof options
     name: 'Sofa',
     parts: [
       part('foot', { ...FEET[set.era]!, at: [width / 2 - 0.09, 0.34, 0], mirror: 'xy', surface: `wood:${set.wood}` }),
-      part('base', { shape: 'box', size: [width - 0.04, 0.86, 0.14], at: [0, 0.01, 0.14], round: 0.03, surface: cover }),
-      part('shell', { shape: 'box', size: [width - 0.04, 0.14, 0.55], at: [0, 0.35, 0.2], round: 0.03, rotate: [-5, 0, 0], surface: cover }),
+      part('base', { shape: 'box', size: [width - 0.04, 0.86, 0.14], at: [0, 0.01, 0.14], round: 0.03, surface: cover, material: 'upholstery' }),
+      part('shell', { shape: 'box', size: [width - 0.04, 0.14, 0.55], at: [0, 0.35, 0.2], round: 0.03, rotate: [-5, 0, 0], surface: cover, material: 'upholstery' }),
       part('arm', {
         shape: 'box', size: [arms, 0.88, classic ? 0.49 - arms / 2 : 0.46], at: [x, 0, 0.16], mirror: 'x',
-        round: set.era === 'rustic' ? 0.018 : Math.min(0.065, arms * 0.46), surface: cover,
+        round: set.era === 'rustic' ? 0.018 : Math.min(0.065, arms * 0.46), surface: cover, material: 'upholstery',
       }),
       classic && part('roll', {
-        shape: 'cylinder', size: [arms, arms, 0.9], at: [x, 0.44, 0.65 - arms * 0.25], rotate: [90, 0, 0], mirror: 'x', surface: cover,
+        shape: 'cylinder', size: [arms, arms, 0.9], at: [x, 0.44, 0.65 - arms * 0.25], rotate: [90, 0, 0], mirror: 'x', surface: cover, material: 'upholstery',
       }),
       cushions,
       thrown,

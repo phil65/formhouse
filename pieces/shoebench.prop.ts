@@ -34,7 +34,7 @@ export default function shoebench(_: Where, _dice: Dice, set: OptionsOf<typeof o
         repeat: { count: 5, step: [0, 0.058, 0] }, surface: wood, rest: true,
       })),
       part('seat', { shape: 'box', size: [width, 0.37, 0.028], at: [0, 0, 0.412], bevel: 0.005, surface: wood, rest: true }),
-      set.pad && part('pad', { shape: 'box', size: [width - 0.05, 0.35, 0.05], at: [0, 0, 0.44], round: 0.021, surface: `fabric:${set.fabric}`, rest: true }),
+      set.pad && part('pad', { shape: 'box', size: [width - 0.05, 0.35, 0.05], at: [0, 0, 0.44], round: 0.021, surface: `fabric:${set.fabric}`, material: 'foam', rest: true }),
     ],
   }
 }

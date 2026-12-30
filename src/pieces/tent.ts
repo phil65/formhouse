@@ -56,6 +56,7 @@ export const meta = {
   about: 'A dome tent for a garden or a camp: two poles cross over it, one goes in from its front',
   roles: ['tent'],
   tags: ['camp', 'garden', 'cloth'],
+  mass: 12,
 } as const
 
 export const options = {

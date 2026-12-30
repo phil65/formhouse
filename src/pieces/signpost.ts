@@ -78,7 +78,7 @@ export default function signpost(_: Where, dice: Dice, set: OptionsOf<typeof opt
         rotate: [0, turn ? -lean : lean, turn], surface: set.letters,
       })
     return [
-      part(\`arm \${i + 1}\`, { shape: 'outline', outline: side < 0 ? corners.toReversed() : corners, thick: 0.035, at: [x, -0.075, z], rotate: [0, lean, 0], surface: set.board }),
+      part(\`arm \${i + 1}\`, { shape: 'outline', outline: side < 0 ? corners.toReversed() : corners, thick: 0.035, at: [x, -0.075, z], rotate: [0, lean, 0], surface: set.board, material: 'wood' }),
       name('', -0.095, 0),
       name(' behind', -0.055, 180),
     ]

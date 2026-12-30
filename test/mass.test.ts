@@ -155,3 +155,19 @@ test('whoever changes the answer changes nothing', () => {
   massOf(chair)!.center![2] = 9
   expect(massOf(chair)!.center).toEqual([0, 0, 0.01])
 })
+
+test('the pieces that come along weigh what such things do', async () => {
+  // prettier-ignore
+  const usual: Record<string, [number, number]> = {
+    chair: [4, 12], armchair: [18, 40], stool: [3, 8], table: [30, 70], dresser: [40, 80], shelf: [100, 180], wardrobe: [90, 190],
+    sofa: [50, 100], bed: [90, 160], rug: [8, 20], fridge: [55, 90], toilet: [20, 45], bathtub: [30, 70], barrel: [40, 75], car: [900, 1800],
+  }
+  const house = shellHouse('Store', { size: [20, 20] })
+  house.objects = Object.keys(usual).map((from) => ({ id: from, type: 'custom', from, position: [1, 1], rotation: 0 }))
+  const { house: whole } = await fillProps(house, {})
+  for (const { id, ...piece } of whole.objects) {
+    const [least, most] = usual[id]!
+    const { kg = 0 } = massOf(piece) ?? {}
+    expect([id, kg, kg >= least && kg <= most]).toEqual([id, kg, true])
+  }
+})

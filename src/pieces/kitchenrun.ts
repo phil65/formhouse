@@ -125,6 +125,8 @@ export default function kitchenrun(_: Where, _dice: Dice, set: OptionsOf<typeof 
   const left = -right + (tall ? 0.6 : 0)
   const span = width - (tall ? 0.6 : 0)
 
+  // The machines.
+  const isSteel = (surface: string) => surface === enamel || surface === dark
   // Each cabinet is measured from the wall, even round the corner.
   const cabinet = (id: string, centre: number, w: number, kind: string, side = false) => {
     const wall = kind === 'wall'
@@ -136,13 +138,13 @@ export default function kitchenrun(_: Where, _dice: Dice, set: OptionsOf<typeof 
       side ? [right + v, centre - u, z] : [centre + u, back + v, z]
     const rotate = side ? -90 : 0
     const box = (name: string, size: P3, pos: P3, surface: string, joint?: Joint, rest = false) =>
-      part(id + ' ' + name, { shape: 'box', size, at: at(...pos), rotate, surface, joint, rest })
+      part(id + ' ' + name, { shape: 'box', size, at: at(...pos), rotate, surface, joint, rest, material: isSteel(surface) ? 'steel' : undefined })
     const board = (name: string, z: number, surface = wood) =>
       box(name, [w - 0.036, d - 0.022, 0.018], [0, -d / 2, z], surface, undefined, true)
     const panel = (joint: Joint, x: number, span: number, z: number, h: number, grip: number, level: number, color: string) => [
       part(joint.name, {
         shape: 'box', size: [span - 0.003, 0.018, h - 0.003], at: at(x, -d - 0.01, z + 0.0015),
-        bevel: 0.002, rotate, surface: color, joint,
+        bevel: 0.002, rotate, surface: color, joint, material: isSteel(color) ? (wall ? 'wood' : 'steel') : undefined,
       }),
       part('pull ' + joint.name, {
         shape: 'box', size: [0.124, 0.028, 0.014], at: at(grip, -d - 0.032, level), rotate, surface: metal, joint,

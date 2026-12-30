@@ -4,6 +4,7 @@ export const meta = {
   about: 'A street lamp: a lantern on a post, or hanging from an arm to the front',
   roles: ['streetlamp'],
   tags: ['city', 'village', 'metal'],
+  mass: 60,
 } as const
 
 export const options = {

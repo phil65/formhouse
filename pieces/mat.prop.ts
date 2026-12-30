@@ -17,11 +17,11 @@ export default function mat(_: Where, _dice: Dice, set: OptionsOf<typeof options
   return {
     name: 'Exercise mat',
     parts: [
-      part('mat', { shape: 'box', size: [0.7,set.length,0.016], at: [0,0,0], surface: set.soft, rest: true }),
+      part('mat', { shape: 'box', size: [0.7,set.length,0.016], at: [0,0,0], surface: set.soft, material: 'foam', rest: true }),
       part('band', { shape: 'box', size: [0.7,0.035,0.002], at: [0,0.08-end,0.016], surface: set.accent }),
-      part('towel', { shape: 'cylinder', size: [0.13,0.13,0.4], at: [-0.29,end-0.1,0.081], rotate: [0,90,0], surface: 'fabric:#faf8ef' }),
+      part('towel', { shape: 'cylinder', size: [0.13,0.13,0.4], at: [-0.29,end-0.1,0.081], rotate: [0,90,0], surface: 'fabric:#faf8ef', material: 'cloth' }),
       [0,1].map(i => part('block ' + i, {
-        shape: 'box', size: [0.15,0.22,0.08], at: [0.21,end-0.14,0.016+i*0.08], round: 0.01, surface: '#c99f66', rest: true,
+        shape: 'box', size: [0.15,0.22,0.08], at: [0.21,end-0.14,0.016+i*0.08], round: 0.01, surface: '#c99f66', material: 'cork', rest: true,
       })),
     ],
   }

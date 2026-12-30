@@ -28,6 +28,7 @@ export const meta = {
   about: 'A fire hydrant, as it stands at the kerb of a city',
   roles: ['hydrant'],
   tags: ['city', 'american', 'metal'],
+  mass: 100,
 } as const
 
 export const options = {

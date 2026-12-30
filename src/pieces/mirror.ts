@@ -46,6 +46,7 @@ export const meta = {
   about: 'A wall mirror with a timber frame, an optional arched head and a ledge for keys',
   roles: ['mirror'],
   tags: ['wood', 'glass'],
+  mass: 8,
 } as const
 
 export const options = {

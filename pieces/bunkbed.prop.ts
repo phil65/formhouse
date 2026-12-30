@@ -24,10 +24,10 @@ export default function bunkbed(_: Where, _dice: Dice, set: OptionsOf<typeof opt
       shape: 'box', size: [0.09, 0.91, 0.02], at: [-0.94, 0, z - 0.02],
       repeat: { count: 15, step: [0.134, 0, 0] }, surface: wood,
     }),
-    part(name + ' mattress', { shape: 'box', size: [2, 0.9, 0.136], at: [0, 0, z], round: 0.035, surface: '#fcf7ed', rest: true }),
-    part(name + ' quilt', { shape: 'box', size: [1.5, 0.89, 0.067], at: [end * 0.244, 0, z + 0.124], round: 0.025, surface: `knit:${set.soft}` }),
-    part(name + ' fold', { shape: 'box', size: [0.2, 0.89, 0.05], at: [-end * 0.42, 0, z + 0.155], round: 0.02, surface: `fabric:${set.accent}` }),
-    part(name + ' pillow', { shape: 'cushion', size: [0.43, 0.64, 0.13], at: [-end * 0.76, 0, z + 0.13], surface: '#fcf7ed' }),
+    part(name + ' mattress', { shape: 'box', size: [2, 0.9, 0.136], at: [0, 0, z], round: 0.035, surface: '#fcf7ed', material: 'foam', rest: true }),
+    part(name + ' quilt', { shape: 'box', size: [1.5, 0.89, 0.067], at: [end * 0.244, 0, z + 0.124], round: 0.025, surface: `knit:${set.soft}`, material: 'foam' }),
+    part(name + ' fold', { shape: 'box', size: [0.2, 0.89, 0.05], at: [-end * 0.42, 0, z + 0.155], round: 0.02, surface: `fabric:${set.accent}`, material: 'foam' }),
+    part(name + ' pillow', { shape: 'cushion', size: [0.43, 0.64, 0.13], at: [-end * 0.76, 0, z + 0.13], surface: '#fcf7ed', material: 'foam' }),
   ]
   return {
     name: set.loft ? 'Loft bed' : 'Bunk bed',

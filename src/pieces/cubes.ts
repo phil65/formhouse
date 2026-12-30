@@ -108,7 +108,7 @@ export default function cubes(_: Where, dice: Dice, set: OptionsOf<typeof option
       const box = (name: string, w: number, d: number, h: number, dx: number, y: number, dz: number) =>
         part(name + ' ' + joint.name, { shape: 'box', size: [w, d, h], at: [x + dx, y, bottom + dz], surface: wood, joint, rest: name === 'base' })
       return [
-        part(joint.name, { shape: 'box', size: [0.329, 0.018, step - 0.003], at: [x, -0.186, bottom + 0.0015], bevel: 0.002, surface: color, joint }),
+        part(joint.name, { shape: 'box', size: [0.329, 0.018, step - 0.003], at: [x, -0.186, bottom + 0.0015], bevel: 0.002, surface: color, material: 'wood', joint }),
         part('pull ' + joint.name, { shape: 'box', size: [0.05, 0.022, 0.012], at: [x + (door ? 0.106 : 0), -0.205, bottom + step * 0.62], surface: \`metal:\${set.metal}\`, joint }),
         !door && [
           box('base', 0.31, 0.34, 0.016, 0, -0.007, 0.01),

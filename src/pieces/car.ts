@@ -39,6 +39,7 @@ export const meta = {
   about: 'A car with its nose at the front: a sedan, a taxi, a family car, a van, a pickup or a truck',
   roles: ['car', 'van'],
   tags: ['city', 'suburb', 'contemporary'],
+  mass: 1400,
 } as const
 
 export const options = {

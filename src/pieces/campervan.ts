@@ -34,6 +34,7 @@ export const meta = {
   about: 'An old camper van in two colors, with its nose at the front',
   roles: ['van'],
   tags: ['camp', 'midcentury'],
+  mass: 2300,
 } as const
 
 export const options = {

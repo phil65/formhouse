@@ -52,6 +52,7 @@ export const meta = {
   about: 'A floor lamp with a shade of cloth',
   roles: ['floorlamp'],
   tags: ['cloth'],
+  mass: 5,
 } as const
 
 export const options = {

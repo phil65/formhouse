@@ -4,6 +4,7 @@ export const meta = {
   about: 'A treadmill with side steps, handrails and a raised control panel',
   roles: ['treadmill'],
   tags: ['contemporary', 'metal'],
+  mass: 90,
 } as const
 
 export const options = {

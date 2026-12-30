@@ -35,8 +35,8 @@ export default function trolley(_: Where, _dice: Dice, set: OptionsOf<typeof opt
         const z = 0.124 + i * 0.61 / (trays - 1)
         return [
           part('tray ' + (i + 1), { shape: 'box', size: [width, 0.4, 0.02], at: [0, 0, z], surface: wood, rest: true }),
-          part('rail ' + i, { shape: 'box', size: [width, 0.016, 0.045], at: [0, 0.192, z + 0.02], mirror: 'y', surface: accent }),
-          part('end ' + i, { shape: 'box', size: [0.016, 0.368, 0.045], at: [width / 2 - 0.008, 0, z + 0.02], mirror: 'x', surface: accent }),
+          part('rail ' + i, { shape: 'box', size: [width, 0.016, 0.045], at: [0, 0.192, z + 0.02], mirror: 'y', surface: accent, material: 'steel' }),
+          part('end ' + i, { shape: 'box', size: [0.016, 0.368, 0.045], at: [width / 2 - 0.008, 0, z + 0.02], mirror: 'x', surface: accent, material: 'steel' }),
         ]
       }),
     ],

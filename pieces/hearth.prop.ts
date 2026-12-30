@@ -22,7 +22,7 @@ export default function hearth(where: Where, dice: Dice, set: OptionsOf<typeof o
     name: 'Hearth',
     parts: [
       part('slab', { shape: 'box', size: [w, 0.69, 0.105], surface: stone, bevel: 0.015 }),
-      part('soot', { shape: 'box', size: [w * 0.86, 0.1, 0.86], at: [0, 0.295, 0.1], surface: '#2e2522' }),
+      part('soot', { shape: 'box', size: [w * 0.86, 0.1, 0.86], at: [0, 0.295, 0.1], surface: '#2e2522', material: 'brick' }),
       Array.from({ length: 4 }, (_, i) =>
         part('jamb ' + i, {
           shape: 'box',
@@ -51,13 +51,13 @@ export default function hearth(where: Where, dice: Dice, set: OptionsOf<typeof o
         ],
         thick: 0.46,
         at: [0, 0.115, 1.23],
-        surface: 'plaster:#ded0b3',
+        surface: 'plaster:#ded0b3', material: 'brick',
       }),
       part('flue', {
         shape: 'box',
         size: [w * 0.4, 0.46, high - 1.91],
         at: [0, 0.115, 1.91],
-        surface: 'plaster:#ded0b3',
+        surface: 'plaster:#ded0b3', material: 'brick',
       }),
       part('iron', {
         shape: 'tube',

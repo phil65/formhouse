@@ -43,7 +43,7 @@ export default function wallunit(_: Where, _dice: Dice, set: OptionsOf<typeof op
       const side = n ? 1 : -1
       const joint: Joint = { name: `door ${i + n + 1}`, at: [left + 0.3 + side * 0.297, y - 0.22, 0], turn: side * 82 }
       return [
-        part(joint.name, { shape: 'box', size: [0.597, 0.018, 0.717], at: [left + 0.3, y - 0.21, 0.0375], bevel: 0.002, surface: soft, joint }),
+        part(joint.name, { shape: 'box', size: [0.597, 0.018, 0.717], at: [left + 0.3, y - 0.21, 0.0375], bevel: 0.002, surface: soft, material: 'wood', joint }),
         part(`pull ${i + n + 1}`, { shape: 'box', size: [0.07, 0.025, 0.014], at: [left + 0.3 - side * 0.22, y - 0.231, 0.66], surface: metal, joint }),
       ]
     }
