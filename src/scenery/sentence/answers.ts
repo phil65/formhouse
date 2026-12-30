@@ -142,19 +142,10 @@ export class Answers {
 export const under = (questions: Record<string, PlaceQuestion>, prefix: string): [name: string, key: string][] =>
   Object.keys(questions).flatMap((key) => (key.startsWith(prefix) ? [[key.slice(prefix.length), key]] : []))
 
-/**
- * What a look says of them: one that is always there needs no weight. `one`: only what fits best, for a single home or room,
- * where each is there once and nothing is rolled by its seed.
- */
-export function valuesOf(
-  answers: Answers,
-  questions: Record<string, PlaceQuestion>,
-  one = false,
-): NonNullable<Look['values']> {
+/** What a look says of them: one that is always there needs no weight. */
+export function valuesOf(answers: Answers, questions: Record<string, PlaceQuestion>): NonNullable<Look['values']> {
   const said = (prefix: string, nameOf = (name: string) => name) =>
     under(questions, prefix).flatMap(([name, key]): [string, string | Weights][] => {
-      const best = one && answers.best(key)
-      if (best) return [[name, nameOf(best)]]
       const all = Object.entries(answers.weights(key)).map(([one, often]) => [nameOf(one), often] as const)
       if (!all.length) return []
       return [[name, all.length === 1 ? all[0]![0] : Object.fromEntries(all)]]

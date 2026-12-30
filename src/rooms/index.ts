@@ -35,7 +35,7 @@ export const STANDARD_ROOM: Record<string, Standard> = {
   },
   bedroom: {
     meta: {
-      about: 'A bedroom: a bed for one or two, a wardrobe, and what else there is room for',
+      about: 'A bedroom: a bed for one or two, a wardrobe, and a desk or a chair to read in where there is room',
       roles: ['bedroom'],
       tags: [],
     },
@@ -163,7 +163,7 @@ export const STANDARD_ROOM: Record<string, Standard> = {
   },
   study: {
     meta: {
-      about: 'A study: a desk with light from a window, shelves, and a chair to read in',
+      about: 'A study: a desk with light from a window, shelves, and a chair to read in, but no bed',
       roles: ['study'],
       tags: [],
     },

@@ -38,6 +38,8 @@ export {
   styleText,
 } from './grow.js'
 export { type Decide, type PlaceAnswer, placeFrom, type PlaceFrom, type PlaceOptions } from './sentence/index.js'
+export { homeFrom, type HomeFrom } from './sentence/home.js'
+export { roomFrom, type RoomFrom } from './sentence/room.js'
 export type { ChoiceQuestion, NoulQuestion, PlaceQuestion } from './sentence/asked.js'
 export { STOCK } from './stock.js'
 export { findInStock, type Meta, type StockItem, type StockWish } from '../meta.js'
