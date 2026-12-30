@@ -2,6 +2,7 @@
  * Types for the file of a room, "living.room.ts". `import type { Dice, OptionsOf, Where } from 'formhouse/room'` also tells an
  * editor what `thing` is, which is there in every such file.
  */
+import type { Areas, Strips } from './props/room-areas.js'
 import type { Cell, Spacing } from './props/room-grid.js'
 import type { Look, Rect, Surface } from './house/schema.js'
 import type { Thing, ThingFields } from './props/room.js'
@@ -28,6 +29,8 @@ export interface RoomMade {
 }
 
 declare global {
+  /** Bands at the ends and sides with an aisle through a wide middle. */
+  function roomAreas(strips: Strips): Areas
   /** Centres for groups in rows, with space for their aisles included in width and depth. */
   function roomGrid(rects: readonly Rect[], spacing: Spacing): Cell[]
   /** Names something and says where it stands, or at once what is wrong with that. Give back what it returns. */

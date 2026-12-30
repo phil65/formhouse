@@ -1,7 +1,7 @@
 import type { Dice, OptionsOf, Place, Where } from 'formhouse/room'
 
 export const meta = {
-  about: 'An exhibition of landscapes and sculpture with benches, partition walls and optional museum cases',
+  about: 'An exhibition of prints and sculpture with benches, partition walls and optional museum cases',
   roles: ['gallery'],
   tags: ['contemporary', 'city'],
 } as const
@@ -24,12 +24,14 @@ export default function gallery(where: Where, dice: Dice, set: OptionsOf<typeof 
     from: 'plinth', extra, place,
     options: {
       case: set.museum, height: dice.pick(id + ' height', [0.78,0.9,1.05]),
-      form: dice.pick(id, ['balance','loop']), accent: dice.pick(id + ' glaze', ['#cf883c','#286668','#a93c21']),
+      form: dice.pick(id, ['balance','loop','spires','twist']), accent: dice.pick(id + ' glaze', ['#cf883c','#286668','#a93c21']),
     },
   })
   const bench = (id: string, place: Place | Place[]) => thing(id, {
     from: 'bench', options: { back: false, width: area < 18 ? 1 : 1.6 }, access: 'seat', extra: true, place,
   })
+  const subjects = ['hills','still','fields','city','portrait','sea']
+  const first = dice.whole('first', 0, subjects.length-1)
   const prints = walls.flatMap(w => {
     const n = Math.max(1, Math.floor(w.length / (2.5 - set.full)))
     return Array.from({ length: Math.min(8, n) }, (_, i) => ({ ...w.place, along: (i+0.5)/n }))
@@ -46,7 +48,11 @@ export default function gallery(where: Where, dice: Dice, set: OptionsOf<typeof 
       }),
       cells.length < 6 && bench('seat', sides),
       prints.map((place,i) => thing('print-' + i, {
-        from: 'picture', options: { width: dice.pick('width ' + i, [0.8,1,1.3]), night: dice.chance('night ' + i, 0.3) }, extra: true, place,
+        from: 'picture', extra: true, place,
+        options: {
+          motif: subjects[(first+i)%subjects.length]!, width: dice.pick('width ' + i, [0.8,1,1.3]),
+          night: dice.chance('night ' + i, 0.3),
+        },
       })),
     ],
     look: { values: { wood: dice.pick('frames', ['#423830','#97583a','#bc935e']) } },

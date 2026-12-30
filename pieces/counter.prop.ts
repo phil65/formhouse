@@ -7,11 +7,11 @@ export const meta = {
 } as const
 
 export const options = {
-  width: { type: 'number', minimum: 1.1, maximum: 3.6, default: 2 },
-  service: { type: 'string', enum: ['shop', 'cafe', 'bar', 'none'], default: 'cafe' },
-  wood: { type: 'string', format: 'color', default: '#b38a5e' },
-  metal: { type: 'string', format: 'color', default: '#3b3d40' },
-  accent: { type: 'string', format: 'color', default: '#cf8a3c' },
+  width: { type: 'number', minimum: 1.1, maximum: 6, default: 2, description: 'Length of the serving top' },
+  service: { type: 'string', enum: ['shop', 'cafe', 'bar', 'none'], default: 'cafe', description: 'Equipment on the counter' },
+  wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Panelling' },
+  metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Base and equipment' },
+  accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Case and coffee machine' },
 } as const
 
 export default function counter(_: Where, dice: Dice, set: OptionsOf<typeof options>) {
@@ -93,7 +93,7 @@ export default function counter(_: Where, dice: Dice, set: OptionsOf<typeof opti
             disc('stack ' + side, x, 0, 1.37, 0.09, 0.11, cream),
           ]
         }),
-        Array.from({ length: Math.floor((width - 0.65) / 0.42) }, (_, i) => stand(i)),
+        Array.from({ length: Math.min(7, Math.floor((width - 0.65) / 0.42)) }, (_, i) => stand(i)),
       ],
       service === 'bar' && [
         disc('tower', left, 0, 0.96, 0.1, 0.38, brass),

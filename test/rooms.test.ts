@@ -31,6 +31,7 @@ import { liftOf } from '../src/house/rests'
 import { createTools } from '../src/agent/tools'
 import { clearOutline, pointInPolygon } from '../src/house/plan'
 import { doorsOf, isInTheWay, Ways } from '../src/house/ways'
+import { roomAreas } from '../src/props/room-areas'
 import { roomGrid } from '../src/props/room-grid'
 import { whereOf } from '../src/props/furnish'
 
@@ -221,6 +222,34 @@ describe('the standard rooms', () => {
     const tables = house.objects.filter((o) => o.from === 'table')
     expect(new Set(tables.map(({ position: [x, y] }) => String(x > 6) + String(y > 9))).size).toBe(4)
     expect(tables.length).toBeGreaterThan(10)
+    expect(new Set(tables.map((o) => o.rotation % 180)).size).toBe(2)
+    expect(new Set(tables.map((o) => o.options?.width)).size).toBeGreaterThan(1)
+    const kinds = house.objects.map((o) => o.from)
+    expect(kinds).toEqual(
+      expect.arrayContaining(
+        from === 'cafe'
+          ? ['sofa', 'bench', 'chair', 'stool', 'cubes', 'kitchenrun']
+          : ['hearth', 'barrel', 'bench', 'stool'],
+      ),
+    )
+    expect(house.objects.find((o) => o.from === 'counter')!.options!.width).toBeGreaterThan(4)
+    expect(house.objects.length).toBeLessThanOrEqual(80)
+  })
+
+  test('areas face the entry, prefer the windows and keep a central aisle', () => {
+    const house = houseOf('large', {})
+    const floor = house.floors[0]!
+    const where = whereOf(house, floor, floor.rooms[0]!)
+    const strips = { front: 1.5, back: 2, side: 1, aisle: 1, group: 1 }
+    const { front, back, edges, middle } = roomAreas(where, strips)
+    expect(front.place.against).toBe('west')
+    expect(back.place.against).toBe('east')
+    expect(edges[0]!.place.against).toBe('north')
+    expect(middle[1]![1] - middle[0]![3]).toBeCloseTo(1)
+    expect(middle[0]![0]).toBeCloseTo(front.rect[2])
+    expect(middle[0]![2]).toBeCloseTo(back.rect[0])
+    expect(roomAreas(where, { ...strips, group: 4 }).edges).toHaveLength(0)
+    expect(() => roomAreas(where, { ...strips, side: -1 })).toThrow()
   })
 
   test('a grid turns groups and spreads a limited number over both arms of an L', () => {

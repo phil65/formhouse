@@ -207,7 +207,7 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 | `car` | A car with its nose at the front and separate tyres | `kind`: sedan, taxi, family, van, pickup or truck, `paint`, `trim`, `lit` |
 | `chair` | A chair for a table or a desk | `width`, `height`, `era`, `back`, `wood`, `pad`, `fabric`, `cloth` |
 | `coffeetable` | A low table before a sofa, or a small high one beside a seat | `shape`, `width`, `height`, `era`, `wood`, `top`, `laid` |
-| `counter` | A panelled counter with a till, coffee and cakes, beer taps and bottles, or a bare top | `width`, `service`, `wood`, `metal`, `accent` |
+| `counter` | A panelled counter up to 6 m long with a till, coffee and cakes, beer taps and bottles, or a bare top | `width`, `service`, `wood`, `metal`, `accent` |
 | `desk` | A desk with up to four drawers under the right end | `width`, `depth`, `drawers`, `era`, `wood`, `metal`, `laid` |
 | `display` | One display table or a rack of shelves with bread, books, flowers or groceries | `width`, `levels`, `window`, `goods`, `wood`, `accent` |
 | `dresser` | A chest of drawers | `width`, `height`, `rows`, `columns`, `era`, `handles`, `wood`, `metal` |
@@ -228,9 +228,9 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 | `newsstand` | A newsstand for a pavement: a small kiosk with papers and magazines under a striped awning | `width`, `depth`, `open`, `paint`, `accent`, `metal` |
 | `nightstand` | A small chest beside a bed: drawers above, open below | `width`, `height`, `drawers`, `era`, `wood`, `metal`, `book` |
 | `pendant` | A row of pendant lamps on one ceiling plate with spun shades and wooden collars | `lights`, `drop`, `shade`, `metal`, `wood`, `soft`, `lit` |
-| `picture` | A framed print of the sun over layered hills, in a deep paper mount | `width`, `wood`, `accent`, `night` |
+| `picture` | Colour fields, portrait, still life, city, sea or hills in a paper mount, chosen by seed or by hand | `width`, `wood`, `accent`, `night`, `motif` |
 | `plant` | A potted plant with arching leaves | `height`, `leaves`, `broad`, `green`, `pot`, `accent` |
-| `plinth` | An abstract sculpture on a plinth, optionally under glass | `height`, `case`, `accent`, `form` |
+| `plinth` | A loop, balance, twist or spires on a plinth, optionally under glass | `height`, `case`, `accent`, `form` |
 | `rowboat` | A rowing boat with its oars in it | `long`, `hull`, `accent`, `wood`, `oars` |
 | `rug` | A rug | `shape`, `width`, `depth`, `pattern`, `fringe`, `soft`, `accent` |
 | `schooldesk` | A school desk and matching chair on steel runners, with an exercise book and pencil | `junior`, `wood`, `metal`, `accent`, `book` |

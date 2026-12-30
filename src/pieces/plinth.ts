@@ -22,7 +22,7 @@ export const options: Options = {
   },
   form: {
     type: 'string',
-    enum: ['loop', 'balance', 'empty'],
+    enum: ['loop', 'balance', 'twist', 'spires', 'empty'],
     default: 'loop',
     description: 'Form of the exhibit, or a bare plinth',
   },
@@ -40,7 +40,7 @@ export const options = {
   height: { type: 'number', minimum: 0.65, maximum: 1.15, default: 0.9, description: 'Height of plinth' },
   case: { type: 'boolean', default: false, description: 'Glass cover over the sculpture' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Enamel on the sculpture' },
-  form: { type: 'string', enum: ['loop', 'balance', 'empty'], default: 'loop', description: 'Form of the exhibit, or a bare plinth' },
+  form: { type: 'string', enum: ['loop', 'balance', 'twist', 'spires', 'empty'], default: 'loop', description: 'Form of the exhibit, or a bare plinth' },
 } as const
 
 export default function plinth(_: Where, dice: Dice, set: OptionsOf<typeof options>) {
@@ -57,7 +57,17 @@ export default function plinth(_: Where, dice: Dice, set: OptionsOf<typeof optio
         set.form === 'loop' ? [
           part('loop', { shape: 'ring', size: [size,0.14,0.65], thick: 0.083, at: [0,0,z+0.05], rotate: 28, surface }),
           part('heart', { shape: 'sphere', size: [0.18,0.22,0.27], at: [0,0,z+0.12], surface: '#3b5557' }),
-        ] : [
+        ] : set.form === 'twist' ? Array.from({ length: 9 }, (_, i) =>
+          part('plate ' + i, {
+            shape: 'box', size: [size,0.21,0.072], at: [0,0,z+0.05+i*0.072], rotate: i*16,
+            surface: i%2 ? '#383233' : surface, rest: true,
+          })
+        ) : set.form === 'spires' ? [-1,0,1].map(i =>
+          part('spire ' + i, {
+            shape: 'cylinder', size: [0.14,0.14,i === 0 ? 0.68 : 0.41+i*0.09], top: 0.08,
+            at: [i*0.145,i*0.044,z+0.05], surface: i ? surface : '#284643',
+          })
+        ) : [
           part('column', { shape: 'cylinder', size: [0.22,0.22,0.35], top: 0.48, at: [0,0,z+0.05], surface: '#25434a' }),
           part('beam', { shape: 'box', size: [size,0.15,0.07], at: [0,0,z+0.4], rotate: -22, surface }),
           part('ball', { shape: 'sphere', size: [0.22,0.22,0.22], at: [0.095,-0.04,z+0.47], surface }),

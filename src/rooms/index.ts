@@ -59,7 +59,7 @@ export const STANDARD_ROOM: Record<string, Standard> = {
   },
   gallery: {
     meta: {
-      about: 'An exhibition of landscapes and sculpture with benches, partition walls and optional museum cases',
+      about: 'An exhibition of prints and sculpture with benches, partition walls and optional museum cases',
       roles: ['gallery'],
       tags: ['contemporary', 'city'],
     },

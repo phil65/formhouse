@@ -75,6 +75,17 @@ describe('the standard pieces', () => {
     expect(shared.size).toBe(7)
   })
 
+  test('the seed changes the subject of a print as well as its colours', async () => {
+    const { text } = (await standardPiece('picture'))!
+    const drawings = new Set<string>()
+    for (let seed = 1; seed <= 12; seed++) {
+      const { parts, problems } = await checkProp(text, { seed })
+      expect(problems).toEqual([])
+      drawings.add(parts!.map((p) => p.name).join(','))
+    }
+    expect(drawings.size).toBeGreaterThanOrEqual(5)
+  })
+
   test.each(KINDS)('%s has no fault, whatever it is set to', async (name) => {
     const { options, text } = (await standardPiece(name))!
     const ends = (option: Option): OptionValues[string][] => {

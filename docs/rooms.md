@@ -87,6 +87,16 @@ still gets from every door to every other one and to all that is large**.
 A run may take 3 s; it shares the 15 s of the house. `checkRoom(text, { house, room, options, seed, look, changes, files, read })` is for an editor of such files:
 `{ problems, controls, house }`, in a room of usual size or in one of a given house. `roomOptions(text)` gives only the options.
 
+### Areas of a hall
+
+Call `roomAreas({ front: 3, back: 3.3, side: 2.25, aisle: 1.1, group: 2.5 })` before laying out groups. All five distances are positive metres. The long direction of the main rectangle runs between the two ends. A long rectangle that was split into two zones is joined again.
+
+- `front` is the end nearer the first door, `back` the other end. Their depths shrink together to leave at least 32% of the length for the middle.
+- `edges` has up to two strips of width `side`, the one with more windows first. An edge fits if there is still room across for a group of width `group` and an aisle. Each end and edge has a `rect`, a `place` against the wall, the `length` along it and the ids of its `windows`.
+- `middle` has two rectangles separated by the aisle if two groups and the aisle fit across, otherwise one rectangle. `wings` holds the other zones, e.g. the other arm of an L. Pass `[...middle, ...wings]` to `roomGrid`. A table with `turn` from the areas lies across the hall.
+
+The areas guide placement. Allow for the entire group including chairs. The usual checks still decide which things fit and keep the doors and seats reachable.
+
 ### Groups in rows
 
 `roomGrid(rects, { width, depth, turn, forward, limit })` divides each rectangle into rows and columns. Include the aisle in the width and depth of one group. Each rectangle gets at least one group, even if it is smaller. If the total would exceed `limit`, the closest rows or columns are taken out and the others spread over the same space. Allow up to 80 things in all, including the chairs, lamps and anything else.
@@ -133,22 +143,22 @@ All of this works for whoever furnishes by hand as well, in `place` of an op:
 | `children` | Beds along the walls, a low shelf for toys, a desk, and a rug to play on | `bunk`, `children`, `desk`, `full`, `tidy`, `colors`, `paint` |
 | `kitchen` | Units with a sink, a stove and a fridge along a wall, and a table where there is room for one | `fitted`, `seats`, `fronts`, `full`, `tidy`, `colors`, `wood`, `paint` |
 | `bath` | A tub or a shower, a basin with a mirror, a toilet, and a washing machine where there is room for it | `wash`, `washer`, `full`, `colors`, `wood`, `paint` |
-| `cafe` | Small tables by the windows, an espresso counter, a menu and an armchair | `softSeat`, `rows`, `full` |
-| `tavern` | Shared tables with benches, a bar, casks and a hearth | `lit`, `rows`, `full` |
+| `cafe` | Window tables, a coffee bar and, in a hall, a lounge, wall benches and larger tables | `softSeat`, `rows`, `full` |
+| `tavern` | Shared tables, smaller tables along the walls, a bar, casks and fireside benches | `lit`, `rows`, `full` |
 | `shop` | A counter, a display in the window, stocked wall shelves and tables down the middle | `goods` (bread, books, flowers or groceries), `full` |
 | `workshop` | Tools above the bench, work in progress and room to assemble it | `trade` (wood, smith, potter or bicycle), `full` |
 | `classroom` | A whiteboard, teaching desk and pupil desks in rows, facing pairs or a horseshoe | `age` (primary or secondary), `seating` (auto, rows, groups or horseshoe), `full` |
 | `office` | Workstations with task chairs, low shelves between teams and a meeting table | `meeting`, `plants`, `full` |
 | `hotelroom` | A bed with lamps, luggage, a wardrobe and a seat by the window. Above 48 m² it defaults to a dormitory | `beds` (auto, single, double or dormitory), `desk`, `full` |
 | `gym` | Treadmills in rows, free weights and stretching mats | `mats` (share of the floor), `mirror`, `full` |
-| `gallery` | Framed landscapes, sculpture on plinths, benches and freestanding walls | `museum` (glass cases), `partitions`, `full` |
+| `gallery` | Framed prints, sculpture on plinths, benches and freestanding walls | `museum` (glass cases), `partitions`, `full` |
 | `library` | Bookcases, a ladder, reading tables with lamps and, in a large room, rows of open shelves | `ladder`, `full` |
 
 - `full` is how much else there is, `tidy` how straight it stands (not in a bath), `colors` one of `any`, `earth`, `sea`, `berry`, `forest`, `plain`, and `paint` the color of the
   walls (`none`: as they are).
 - With `fitted: true` a kitchen first tries a [fitted run](props.md#fitted-furniture) on a clear wall of at least 2.2 m.
   With `bunk: true` a children’s room at least 2.3 m high gets a loft bed for one, a bunk for two and a separate bed for a third child.
-- From 50 m², cafés and taverns spread tables across all zones. Choose `east-west` or `north-south` for `rows` to set their direction. In an office the desks favour side light from the walls with most windows.
+- From 50 m², cafés and taverns use `roomAreas` for service, seating by the walls and shared tables in the middle. Choose `east-west` or `north-south` for `rows` to set the direction of the middle tables. In an office the desks favour side light from the walls with most windows.
 - The shop sells groceries by default. The workshop starts as a wood shop. For example, `"from": "workshop", "options": { "trade": "smith" }` gives it
   an anvil and a horseshoe on the bench, with a fire where there is room. Small rooms give up extras first, such as a second table or the ladder.
 - They only name [standard pieces](props.md#standard-pieces) as kinds. So a look furnishes them in its own way: with [examples/gnome](../examples/gnome) each becomes one

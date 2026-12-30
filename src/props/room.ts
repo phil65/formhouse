@@ -8,6 +8,7 @@ import type { Access } from '../house/ways.js'
 import { CodeError, fail, type RunOptions } from '../sandbox/code.js'
 import { type Generator, generatorOf, type Help, NO_FUNCTION } from '../sandbox/generator.js'
 import { type Options, optionsIn, type OptionValues } from '../sandbox/options.js'
+import { roomAreas } from './room-areas.js'
 import { roomGrid } from './room-grid.js'
 import { got } from '../sandbox/words.js'
 import { type About, aboutOf, NoTime, ONE, rounded } from './program.js'
@@ -120,7 +121,12 @@ const broken = (...faults: PropFault[]): RoomRun => ({ arrangements: [], faults 
 
 export async function roomProgramOf(text: string, limits: RunOptions = {}): Promise<RoomProgram | PropFault[]> {
   try {
-    const generator = generatorOf(text, { timeout: ONE, most: LARGEST, helpers: ['thing', 'roomGrid'], refuse: REFUSE })
+    const generator = generatorOf(text, {
+      timeout: ONE,
+      most: LARGEST,
+      helpers: ['thing', 'roomGrid', 'roomAreas'],
+      refuse: REFUSE,
+    })
     const found = await generator.constants(['options', 'meta'], limits)
     const { options, wrong } = optionsIn(found.options)
     if (wrong.length)
@@ -151,6 +157,7 @@ async function runOnce(
   /** By their calls, as they were checked: two arrangements may have a thing of the same name, each its own. */
   const made: Listed[] = []
   const help: Help = (helper, name, fields, line) => {
+    if (helper === 'roomAreas') return roomAreas(where, name)
     if (helper === 'roomGrid') return roomGrid(name, fields)
     if (typeof name !== 'string' || !name.trim()) throw fail(`the name of a thing is missing: ${LIKE}`)
     if (!isRecord(fields)) throw fail(`thing("${name}", { … }): the fields are missing`)

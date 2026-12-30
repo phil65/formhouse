@@ -363,7 +363,7 @@ export const STANDARD: Record<string, Standard> = {
   },
   picture: {
     meta: {
-      about: 'A framed print of the sun over layered hills, in a deep paper mount',
+      about: 'A framed print in a deep paper mount, from a portrait to a city skyline',
       roles: ['picture'],
       tags: ['paper', 'midcentury'],
     },
