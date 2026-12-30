@@ -20,6 +20,7 @@ import {
 import { lineLength } from '../house/lines.js'
 import { underlaySize } from '../house/underlay.js'
 import { capacity, FEEDS_ALONE, type CircuitGroup, largestFuse, powerOf, type Trouble } from '../house/power.js'
+import { productName } from '../house/product.js'
 import type {
   Control,
   Building,
@@ -73,7 +74,7 @@ function objectLine(house: House, object: HouseObject): string {
   const o = asTold(house, object)
   const type = o.type === o.id ? '' : ` ${o.type}`
   const extra = fields(o, 'from', 'lift', 'stands', 'surface', 'accent', 'power', 'outlet', 'circuit')
-  return `${quoted(o)}${type} ${at(o.position)}${hasFront(o) ? ` faces ${facing(o.rotation)}` : ''}, ${objectSize(o).map(n).join('x')}${extra.length ? `, ${extra.join(', ')}` : ''}${noted(o)}`
+  return `${quoted(o)}${type} ${at(o.position)}${hasFront(o) ? ` faces ${facing(o.rotation)}` : ''}, ${objectSize(o).map(n).join('x')}${extra.length ? `, ${extra.join(', ')}` : ''}${o.product ? `, product ${JSON.stringify(productName(o.product))}` : ''}${noted(o)}`
 }
 
 /** Where an opening ends along x or y, and what is on its two sides. */

@@ -8,7 +8,7 @@ const folder = resolve(import.meta.dir, '../node_modules/.readme')
 
 test('the examples in the README and the docs run', async () => {
   const found = await examples()
-  expect(found.length).toBe(20)
+  expect(found.length).toBe(21)
   await mkdir(folder, { recursive: true })
   try {
     for (const [i, code] of found.entries()) {

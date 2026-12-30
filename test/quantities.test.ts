@@ -1,12 +1,14 @@
 import { expect, test } from 'bun:test'
 import { skills } from '../src/agent/guides'
 import { createTools } from '../src/agent/tools'
+import { applyOps } from '../src/house/edit'
 import { roomArea } from '../src/house/place'
 import { quantities } from '../src/house/quantities'
-import type { House, Opening, Room } from '../src/house/schema'
+import type { House, Opening, Product, Room } from '../src/house/schema'
 import { shellHouse } from '../src/house/shell'
 import { HouseStore } from '../src/house/store'
-import { validateHouse } from '../src/house/validate'
+import { validateHouse, validateObject } from '../src/house/validate'
+import { checkProp, fillProps, freezeHouse } from '../src/props/fill'
 import { testHouse } from './house'
 
 const WINDOW: Opening = { id: 'window', type: 'window', at: 1.5, width: 1.2, height: 1.3, sill: 0.9 }
@@ -123,4 +125,53 @@ test('an agent asks for it in a program', async () => {
     .body.split('Example')[1]!
   const [answer] = (await run!.handler({ code: example.slice(example.indexOf('\n')) })) as { text: string }[]
   expect(answer!.text).toMatch(/"parquet": ?46\.06/)
+})
+
+const GTIN = '4006381333931'
+const productOf = (product: unknown) => validateObject({ type: 'chair', product: product as Product })
+
+test('what may be said of a product', () => {
+  const right = [GTIN, '96385074', '036000291452', '10012345678902'].map((gtin) => ({ gtin }))
+  for (const one of [...right, { brand: 'Acme' }, { url: 'https://example.com/fjord?color=red' }])
+    expect(productOf(one)).toEqual([])
+  const wrong: [unknown, string][] = [
+    [{ gtin: '4006381333932' }, `gtin "4006381333932" can't be right: its last digit would have to be 1`],
+    [{ gtin: '400638133393' }, 'last digit would have to be'],
+    [{ gtin: '4006381333' }, 'gtin has 8, 12, 13 or 14 digits, not 10'],
+    [{ gtin: 4006381333931 }, 'as a text of digits only'],
+    [{ url: 'javascript:alert(1)' }, 'url is an address that begins with https:// or http://'],
+    [{ name: 'Fjord', price: 20 }, 'it has no field "price"'],
+    [{ brand: ' ' }, 'brand is a text'],
+    [{}, 'at least one of brand, name, mpn, gtin, url'],
+    ['Fjord', 'it is no object'],
+  ]
+  for (const [one, message] of wrong) expect(productOf(one).join()).toContain(message)
+})
+
+test('a product by set, from the file of a piece, and in the count', async () => {
+  const text = (meta: string) => `export const meta = ${meta}
+export default () => ({ name: 'Stool', parts: [part('seat', { shape: 'box', size: [0.4, 0.4, 0.45], surface: 'wood' })] })`
+  const files = { 'stool.prop.ts': text(`{ product: { brand: 'Acme', mpn: 'S-1' } }`) }
+  const like = { type: 'custom', from: 'stool.prop.ts', rotation: 0, floor: 'ground' }
+  const { house } = applyOps(shellHouse('Shop', { size: [6, 4] }), [
+    { op: 'add', to: 'objects', item: { ...like, id: 'a', position: [1, 2] } },
+    { op: 'add', to: 'objects', item: { ...like, id: 'b', position: [2, 2] } },
+    { op: 'add', to: 'objects', item: { ...like, id: 'own', position: [3, 2], product: { gtin: GTIN } } },
+    { op: 'add', to: 'objects', item: { id: 'chair', type: 'chair', position: [4, 2] } },
+  ])
+  const next = applyOps(house, [{ op: 'set', id: 'chair', product: { gtin: `0${GTIN}` } }]).house
+  const counts = (one: House) => quantities(one).pieces.map(({ product, ids }) => [product, ids])
+  // What the file says is only known once it was read.
+  expect(counts(next)).toEqual([[undefined, ['a', 'b']], [{ gtin: GTIN }, ['own', 'chair']]]) // prettier-ignore
+  const { house: whole } = await fillProps(next, files)
+  expect(counts(whole)).toEqual([[{ brand: 'Acme', mpn: 'S-1' }, ['a', 'b']], [{ gtin: GTIN }, ['own', 'chair']]]) // prettier-ignore
+  // A piece that no longer names its file keeps it.
+  const frozen = (await freezeHouse(next, files)).house
+  expect(counts(frozen)).toEqual(counts(whole))
+  const other = applyOps(next, [{ op: 'set', id: 'chair', type: 'sofa' }]).house
+  expect(other.objects.find(({ id }) => id === 'chair')!.product).toBeUndefined()
+  expect(applyOps(next, [{ op: 'set', id: 'own', product: null }]).house.objects[2]).not.toHaveProperty('product')
+
+  const { problems, product } = await checkProp(text(`{\n  product: { gtin: '4006381333932' } }`))
+  expect([product, problems.map(({ severity, line }) => [severity, line])]).toEqual([undefined, [['warning', 2]]])
 })

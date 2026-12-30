@@ -176,7 +176,8 @@ return problems()
 const QUANTITIES = `quantities() in a program returns what there is of everything now, in metres and square metres: never work it out from sizes yourself.
 - floors and walls of the rooms by surface, {"parquet": 42.3}: from wall to wall, without doors and windows. ceiling (all of it, along slopes), sloped (what of that is slope), skirting (metres of skirting board).
 - outside.walls and outside.roofs by surface: outer walls above the ground, roofs along the slope.
-- openings: [{type, width, height, exterior, count, ids}], one entry for each size, skylights too. pieces: [{type, from, name, count, ids}], everything that is placed, in the garden, too.
+- openings: [{type, width, height, exterior, count, ids}], one entry for each size, skylights too. pieces: [{type, from, name, product, count, ids}], everything that is placed, in the garden, too.
+- Which product of a shop a thing is, only as the person or a page says it: set("sofa", {product: {brand, name, mpn, gtin, url}}), at least one of them. gtin: the digits below the barcode, as a text.
 - rooms: [{id, name, storey, floors, walls, ceiling, sloped, skirting}], the same for each room.
 - Net sizes: say that people order some 10% more for cuts and waste. No linings of doors and windows, no edges of steps. There are no prices in the house: ask for one, or work with what the person says.
 Example, paint and parquet:

@@ -4,6 +4,8 @@
  * more in the stock changes no house that is there.
  */
 import { closest } from './house/find.js'
+import { productFault } from './house/product.js'
+import type { Product } from './house/schema.js'
 import { got, joined } from './sandbox/words.js'
 
 export interface Meta {
@@ -13,6 +15,8 @@ export interface Meta {
   roles: readonly string[]
   /** Where it fits: `medieval`, `coast`, `brick`. Any words; those in `TAGS` are found by others. */
   tags: readonly string[]
+  /** Of a piece: what it is in a shop. It counts for every thing from this file that says none itself (`quantities`). */
+  product?: Product
 }
 /** What such a file is. */
 export type Level = 'piece' | 'room' | 'look' | 'style' | 'layout'
@@ -136,9 +140,10 @@ export function metaIn(value: unknown, level: Level): { meta?: Meta; wrong: Wron
   if (!isRecord(value)) return { wrong: [{ message: `meta must be like ${LIKE}, got ${got(value)}` }] }
   const wrong: Wrong[] = []
   const tell = (field: string, message: string) => wrong.push({ message: `meta: ${message}`, field })
-  for (const key of Object.keys(value).filter((name) => !FIELDS.includes(name))) {
-    const [like] = closest(key.slice(0, LONGEST.word), FIELDS, 1)
-    tell(key, `no field is called ${got(key)}; ${like ? `did you mean "${like}"?` : `there are ${FIELDS.join(', ')}`}`)
+  const fields = level === 'piece' ? [...FIELDS, 'product'] : FIELDS
+  for (const key of Object.keys(value).filter((name) => !fields.includes(name))) {
+    const [like] = closest(key.slice(0, LONGEST.word), fields, 1)
+    tell(key, `no field is called ${got(key)}; ${like ? `did you mean "${like}"?` : `there are ${fields.join(', ')}`}`)
   }
   const { about = '' } = value
   const isLine = typeof about === 'string' && about.length <= LONGEST.about && !about.includes('\n')
@@ -163,7 +168,10 @@ export function metaIn(value: unknown, level: Level): { meta?: Meta; wrong: Wron
     const same = KNOWN_TAGS.find((one) => bare(one) === bare(tag))
     if (same) tell('tags', `others write the tag "${tag}" as "${same}"`)
   }
-  return { meta: { about: isLine ? about : '', roles, tags }, wrong }
+  const product = level === 'piece' ? (value.product as Product | undefined) : undefined
+  const lost = product === undefined ? undefined : productFault(product)
+  if (lost) tell('product', `product must be ${lost}`)
+  return { meta: { about: isLine ? about : '', roles, tags, ...(product && !lost && { product }) }, wrong }
 }
 
 /** What there is to choose from. */

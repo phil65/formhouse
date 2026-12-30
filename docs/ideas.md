@@ -359,8 +359,8 @@ Recommended, not decided by the owner:
 
 ## Things as they are in life: material, mass, product (2026-12-30)
 
-Asked by the owner: prices, then mass, then an identifier of the product a thing is. Only the counting is built. They
-are three facts of different kinds, and only the first is ours already.
+Asked by the owner: prices, then mass, then an identifier of the product a thing is. How much there is of
+everything and the product are built ([quantities](quantities.md)), material, density and mass are not.
 
 **Material** is what the others hang on. A surface names one (`wood:#b98d63`), and every part has a surface. But it is the skin:
 `plaster` lies on a wall of brick, `lacquer`, `stripes` and a bare color say nothing of what is below. A table of what each
@@ -373,22 +373,14 @@ here: how a thing falls, slides or tips in a film, and what a floor or a shelf c
 [architecture](architecture.md) says: simulated once from a seed, kept as motion, looked up by the second. A game would need
 more than mass: a rough shape for touching (`hull.ts` has one), friction, and a loop, which is the host's.
 
-**Product** is what links a thing to the one in a shop. In the words of [schema.org](https://schema.org/Product):
+**Product** is built: [`product`](quantities.md#products) at a thing or in the `meta` of a piece. Left for later:
 
-```js
-product: { brand: 'IKEA', name: 'BILLY', mpn: '…', gtin: '…', url: 'https://…' } // all optional
-```
-
-- `gtin` is the number below the barcode (EAN, UPC), the same everywhere, 8, 12, 13 or 14 digits with a check digit. It goes
-  into IFC as it is (`Pset_ManufacturerTypeInformation`: `GlobalTradeItemNumber`, `ArticleNumber`, `Manufacturer`).
-  The EU's product passports name it, too; one for furniture is planned, not before 2028.
-- Much has none that one could find: brands with own numbers only (`brand` and `mpn` are a key as well), what a carpenter
-  makes, what is old. Hence several fields, and `url` for people.
-- It belongs to a piece (`meta` of a `*.prop.ts`), and to a single object, which wins. A color or size of a product has its
-  own number, so it can depend on the options.
-- Checks it allows: digits that can't be right; sizes that are not the product's.
+- A product that depends on the options of its file: a color or size has its own number.
+- A check of the sizes against those of the product.
+- IFC takes it as it is (`Pset_ManufacturerTypeInformation`: `GlobalTradeItemNumber`, `ArticleNumber`, `Manufacturer`). The EU's
+  product passports name the `gtin`, too; one for furniture is planned, not before 2028.
 
 **Price is not in the house.** It is another one tomorrow and in the next shop. It is a table of the host, by `gtin`, `mpn`, kind
 of piece or material, multiplied by what [`quantities`](quantities.md) counts, which is built.
 
-In this order: `product`, density with `mass`. The first is small and doesn't touch what is there.
+Next: density with `mass`.

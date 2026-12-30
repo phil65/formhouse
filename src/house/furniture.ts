@@ -42,6 +42,7 @@ export type Piece = Pick<
   | 'lift'
   | 'turn'
   | 'power'
+  | 'product'
   | 'note'
 > & {
   /** The drawn patterns and the photos it uses, which belong to a house: so they go along with it. */
@@ -79,6 +80,7 @@ const LOOKS = [
   'lift',
   'turn',
   'power',
+  'product',
 ] as const
 
 /** The looks of an object, without where it stands and without its note, which is about that one. A prop goes on naming its file; `freezeHouse` makes a copy of it. */

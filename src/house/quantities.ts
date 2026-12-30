@@ -4,7 +4,8 @@
  */
 import { ceilingsOf, roofAreas } from './ceilings.js'
 import { roomArea } from './place.js'
-import type { House, HouseObject, Opening, Room, Surface } from './schema.js'
+import { productKey } from './product.js'
+import type { House, HouseObject, Opening, Product, Room, Surface } from './schema.js'
 import { storeyOf } from './tops.js'
 import { type WallArea, wallAreas } from './wall-areas.js'
 
@@ -42,7 +43,7 @@ export interface OpeningCount extends Pick<Opening, 'width' | 'height' | 'arch' 
   ids: string[]
 }
 
-/** Pieces of one kind. */
+/** Pieces of one product, else of one kind. */
 export interface PieceCount {
   /** Of the catalog; "custom" for one that is of no kind there. */
   type: string
@@ -50,6 +51,8 @@ export interface PieceCount {
   from?: string
   /** Of a designed one, which nothing else tells apart. */
   name?: string
+  /** What it is in a shop, if that is said of it. */
+  product?: Product
   count: number
   ids: string[]
 }
@@ -117,11 +120,14 @@ function measured(house: House, index: number, faces: WallArea[]): Measured[] {
   })
 }
 
-/** Those that have the same `key`, as one with how many there are. */
-function counted<T extends { id: string }>(things: T[]): (Omit<T, 'id'> & { count: number; ids: string[] })[] {
+/** Those that are the same, as one with how many there are. */
+function counted<T extends { id: string }>(
+  things: T[],
+  keyOf: (what: Omit<T, 'id'>) => string = JSON.stringify,
+): (Omit<T, 'id'> & { count: number; ids: string[] })[] {
   const groups = new Map<string, Omit<T, 'id'> & { count: number; ids: string[] }>()
   for (const { id, ...what } of things) {
-    const key = JSON.stringify(what)
+    const key = keyOf(what)
     const group = groups.get(key) ?? { ...what, count: 0, ids: [] }
     group.count = group.ids.push(id)
     groups.set(key, group)
@@ -151,9 +157,13 @@ const openingsOf = ({ floors, roofs }: House): OpeningCount[] =>
     ),
   ])
 
-function kindOf({ id, type, as = type, from, name }: HouseObject) {
-  return { id, type: as, ...(from !== undefined ? { from } : type === 'custom' && name !== undefined && { name }) }
+type PieceKind = Omit<PieceCount, 'count' | 'ids'>
+function kindOf({ id, type, as = type, from, name, product }: HouseObject): PieceKind & { id: string } {
+  const own = from !== undefined ? { from } : type === 'custom' && name !== undefined && { name }
+  return { id, type: as, ...own, ...(product && { product }) }
 }
+/** The same product is one, whatever it is drawn as. */
+const samePiece = (piece: PieceKind): string => (piece.product ? productKey(piece.product) : JSON.stringify(piece))
 
 /**
  * What to buy for a house, in metres and square metres. It takes one as it is written and one that is filled (`fillProps`):
@@ -171,7 +181,7 @@ export function quantities(house: House): Quantities {
       roofs: sumOf(roofAreas(house)),
     },
     openings: openingsOf(house),
-    pieces: counted(house.objects.map(kindOf)),
+    pieces: counted(house.objects.map(kindOf), samePiece),
     rooms: rooms.map((one) => ({ id: one.room.id, name: one.room.name, storey: one.storey, ...insideOf([one]) })),
   }
 }

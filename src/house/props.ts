@@ -4,7 +4,7 @@
  */
 import type { Fault, Problem } from './problem.js'
 import { type FindRoom, isFilledRoom, isFurnished, thingsOf, withRooms } from './rooms.js'
-import type { Control, House, HouseObject, Look, Part, Room } from './schema.js'
+import type { Control, House, HouseObject, Look, Part, Product, Room } from './schema.js'
 
 /** What is wrong with a prop, said behind the name of its file: "stopped: part "leg", shape …". */
 export interface PropFault {
@@ -31,6 +31,8 @@ export interface Prop {
   name?: string
   /** Its lower edge above the floor, where the house says nothing else. */
   lift?: number
+  /** What the file says it is in a shop, with any options. */
+  product?: Product
   /** The files of what it puts on itself, and of what those do; also those that nobody has read. */
   puts?: string[]
   /** The one it came out of, where a look says which one stands for the kind. */
@@ -82,11 +84,12 @@ export function filled(house: WrittenHouse, of: FindProp): FilledHouse {
   const objects = whole.objects.map((object) => {
     const prop = object.from === undefined ? undefined : of(object)
     if (!prop?.parts) return object
-    const { name, as, lift, parts } = prop
+    const { name, as, lift, product, parts } = prop
     putIn.add(parts)
     return {
       ...(name !== undefined && { name }),
       ...(as !== undefined && { as }),
+      ...(product !== undefined && { product }),
       ...(lift !== undefined && object.stands === undefined && { lift }),
       ...object,
       parts,

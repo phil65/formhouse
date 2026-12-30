@@ -307,7 +307,9 @@ export async function runProps(
       const lost = optionFaults(program.options, wishes).map(({ message }): PropFault => {
         return { severity: 'warning', message: `${message}: that falls away` }
       })
-      const whole = entry({ ...own, controls, faults: [...own.faults, ...lost] }, rolled ? { rolled } : {})
+      const product = program.meta?.product
+      const said = { ...own, ...(product && { product }), controls, faults: [...own.faults, ...lost] }
+      const whole = entry(said, rolled ? { rolled } : {})
       if (errorsIn(own.faults).length) delete whole.prop.parts
       else await fit(whole, await changedBy(one.changes, whole, puts), one, [...below, from])
       return whole
@@ -622,7 +624,7 @@ export async function freezeHouse(
     const { from, options: values = {}, seed = object.id, look: _, changes, ...own } = object
     const prop = meant.includes(object) ? of(object) : undefined
     if (!prop?.parts || errorsIn(prop.faults).length) return object
-    const { parts, controls, name, as, lift, puts, file = from!, look } = prop
+    const { parts, controls, name, as, lift, product, puts, file = from!, look } = prop
     const others = puts?.filter((one) => one !== file)
     // Of a kind more may have been asked than its file has.
     const known = Object.entries(values).filter(([option]) => controls.some((one) => one.name === option))
@@ -630,6 +632,7 @@ export async function freezeHouse(
       ...own,
       ...(own.as === undefined && as !== undefined && { as }),
       ...(own.name === undefined && name !== undefined && { name }),
+      ...(own.product === undefined && product !== undefined && { product: { ...product } }),
       ...(own.lift === undefined && own.stands === undefined && lift !== undefined && { lift }),
       parts: structuredClone(parts),
       recipe: {
