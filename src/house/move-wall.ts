@@ -488,7 +488,12 @@ class Move {
           const [a, b] = [wall.from[1 - axis]!, wall.to[1 - axis]!]
           return [Math.max(low, Math.min(a, b)), Math.min(high, Math.max(a, b))]
         })
-        .reduce((sum, [a, b]) => sum + Math.max(0, b - a), 0)
+        .sort((one, other) => one[0] - other[0])
+        // Those of several storeys lie over each other.
+        .reduce(({ sum, end }, [a, b]) => ({ sum: sum + Math.max(0, b - Math.max(a, end)), end: Math.max(end, b) }), {
+          sum: 0,
+          end: low,
+        }).sum
       // It is longer than the wall by half a wall at both ends; a piece that stays keeps the roof where it is.
       if (covered > high - low - 0.45) next[k] = round4(rect[k]! + this.#step[axis]!)
       else if (covered > 0.3) isPart = true

@@ -74,6 +74,22 @@ describe('a wall that moves', () => {
     expect(applyOps(block, ops).house.building!.rect).toEqual([-0.15, 0.35, 10.15, 8.65])
   })
 
+  test('what lies over each other on two storeys carries the edge of a building once', () => {
+    const corners: P2[] = [[0, 0], [10, 0], [10, 5], [10, 8], [0, 8]] // prettier-ignore
+    const floors = home.floors.slice(0, 2).map((floor, f): Floor => ({
+      ...floor,
+      walls: corners.map((from, i) => ({ id: `${f}-${i}`, from, to: corners[(i + 1) % 5]!, thickness: 0.3, exterior: true, openings: [] })), // prettier-ignore
+      rooms: [{ ...floor.rooms[0]!, id: `room-${f}`, outline: corners.filter((_, i) => i !== 2) }],
+    }))
+    const building = { storeys: 2, storey: 0, rect: [-0.15, -0.15, 10.15, 8.15] as Rect }
+    const block: House = { ...home, floors, building, objects: [], roofs: [] }
+    const rect = (ids: string[]) => applyOps(block, moveWall(block, ids, 1, { to: 'west' }).ops).house.building!.rect
+    // 5 of 8 m in the east, twice.
+    expect(rect(['0-4', '1-4', '0-1', '1-1'])).toEqual([-1.15, -0.15, 10.15, 8.15])
+    expect(rect(['0-1', '1-1'])).toEqual([-0.15, -0.15, 10.15, 8.15])
+    expect(rect(['0-1', '1-2'])).toEqual([-0.15, -0.15, 9.15, 8.15])
+  })
+
   test('goes into the room `to` names, also with a minus', () => {
     expect(moveWall(home, 'g-hall-west', -0.5, { to: 'living' })).toEqual(
       moveWall(home, 'g-hall-west', 0.5, { to: 'living' }),
