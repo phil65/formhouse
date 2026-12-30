@@ -355,6 +355,11 @@ describe('what is kept', () => {
     // The first one is the place before.
     place('g')
     expect(place('efcdab')).toBe('ef')
+    // Of three the second one is before the last, in whatever order they end.
+    const three = letters()
+    const [a, b, c] = [need(three.kept, 'ab'), need(three.kept, 'cd'), need(three.kept, 'ef')]
+    for (const { round } of [c, b, a]) round.done()
+    expect(three.place('abcdef')).toBe('cdef')
   })
 
   test('is not lost when an older round makes something later or is done meanwhile', () => {

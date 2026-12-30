@@ -157,6 +157,14 @@ export const other = 'after'`
           2,
           'run',
         ])
+    // What it can read of them is the same each time.
+    const seen = `export const early = [__roll.name, __help.name]
+      export default () => [__roll.name, __help.name, new Error('').stack]`
+    const [one, other] = await Promise.all([make(seen), make(seen)])
+    expect(one).toEqual(other)
+    expect((one as string[]).slice(0, 2)).toEqual(['rolls', 'helped'])
+    const early = () => generatorOf(seen, LIMITS).constants(['early'])
+    expect(await early()).toEqual({ early: ['rolls', 'helped'] })
     const names = 'export const __all = 1\nexport const all = 2\nexport default () => __all + all'
     expect(await generatorOf(names, LIMITS).constants(['__all', 'all'])).toEqual({ __all: 1, all: 2 })
     expect(await make(names)).toBe(3)

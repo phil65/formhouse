@@ -585,6 +585,39 @@ describe('the file of a room', () => {
     })
   })
 
+  test('a thing can look at the garden, and at a room upstairs', async () => {
+    const outline: P2[] = [[-6, 1], [-2, 1], [-2, 3], [-6, 3]] // prettier-ignore
+    const house = plain()
+    house.scene.zones = [{ id: 'garden', name: 'Rose bed', outline, surface: 'grass' }]
+    house.floors.push({ ...houseOf('usual', { id: 'above', name: 'Attic' }).floors[0]!, id: 'first', walls: [] })
+    for (const facing of ['garden', 'Rose bed', 'above', 'Attic']) {
+      const text = `export default () => ({ things: [thing('a', { from: 'sofa', place: { center: true, facing: '${facing}' } })] })`
+      const { house: full, problems } = await fillProps(house, { 'plain.room.ts': text })
+      expect(messages(problems)).toEqual([])
+      expect(one(full, 'a')).toBeDefined()
+      if (/garden|bed/.test(facing)) expect(one(full, 'a')!.rotation).toBeCloseTo(270, 0)
+    }
+  })
+
+  test('is made again when there was no time for a piece in it', async () => {
+    const files = {
+      'plain.room.ts': `export default () => ({ things: [thing('a', { from: 'my.prop.ts', place: { center: true } })] })`,
+    }
+    const box = `export default () => ({ parts: [part('box', { shape: 'box', surface: 'wood', size: [1, 0.4, 1], at: [0, 0, 0] })] })`
+    let wait = 1100
+    const read = async (name: string) => {
+      if (name !== 'my.prop.ts') return null
+      await Bun.sleep(wait)
+      return box
+    }
+    // The room has run by then, for the piece in it nothing is left.
+    const first = await fillProps(plain(), files, { read, timeout: 1000 })
+    expect(namesIn(first.house)).toEqual([])
+    wait = 0
+    const again = await fillProps(plain(), files, { read, before: first })
+    expect(namesIn(again.house)).toEqual(['a'])
+  })
+
   test('is made anew when the file of a piece in it is another one', async () => {
     const shelf = (width: number) =>
       `export default () => ({ name: 'Box', parts: [part('box', { shape: 'box', surface: 'wood', size: [${width}, 0.4, 1], at: [0, 0, 0.5] })] })`
@@ -804,6 +837,9 @@ describe('what applyOps takes is the same once it was written and filled again',
     const { lamp } = next.floors[0]!.rooms[0]!.changes!
     expect(problems).toEqual([])
     expect(lamp).toMatchObject(fields)
+    // From the middle of the north wall to the east end of the south one, on the other side of the sofa.
+    const [x, y] = (lamp as unknown as HouseObject).position
+    expect([x > 4, y < 1]).toEqual([true, true])
     expect(get('a.lamp')).toEqual([expect.objectContaining(lamp as object)])
   })
 
@@ -816,6 +852,69 @@ describe('what applyOps takes is the same once it was written and filled again',
     const far = await round([socket, { op: 'set', id: 'b.lamp', outlet: 'a.sofa' }])
     expect(far.problems).toEqual([])
     expect(far.get('b.lamp')).toEqual([expect.objectContaining({ outlet: 'a.sofa' })])
+    // Also when the lamp is called "1": an object has such names first.
+    const numbered = { 'plain.room.ts': PLUGS.replace("thing('lamp'", "thing('1'") }
+    const changes: Changes = { sofa: { type: 'socket' }, 1: { outlet: 'a.sofa' } }
+    const own = structuredClone(house)
+    own.floors[0]!.rooms[0]!.changes = changes
+    const { house: full, problems: wrong } = await fillProps(own, numbered)
+    expect(messages(wrong)).toEqual([])
+    expect(full.objects.find(({ id }) => id === 'a.1')).toMatchObject({ outlet: 'a.sofa' })
+  })
+
+  test('a socket that a room makes is one for the written house, too', async () => {
+    const lamp: HouseObject = { id: 'lamp', type: 'floorlamp', floor: 'ground', position: [2.5, 2], rotation: 0 }
+    const own = { ...house, objects: [wall, lamp] }
+    const { next } = await round([{ op: 'set', id: 'lamp', outlet: 'b.socket' }], own)
+    expect(validateHouse(next)).toEqual([])
+    expect(applyOps(next, [{ op: 'set', id: 's1', name: 'Mine' }]).house.objects[1]).toMatchObject({ id: 'lamp' })
+    const { of } = await fillProps(own, files)
+    const set = (ops: object[], from: House = own) => applyOps(from, ops, undefined, { props: of })
+    expect(() => set([{ op: 'set', id: 'lamp', outlet: 'b.plug' }])).toThrow('there is no socket "b.plug"')
+    expect(() => set([{ op: 'set', id: 'lamp', outlet: 'b.lamp' }])).toThrow('outlet must be the id of a socket')
+    // One that is gone since then is no reason to refuse another edit.
+    const old = { ...own, objects: [wall, { ...lamp, outlet: 'b.plug' }] }
+    expect(set([{ op: 'set', id: 's1', name: 'Mine' }], old).house.objects[1]!.outlet).toBe('b.plug')
+    // Without its things a room has no socket any more.
+    const wired = applyOps(next, [{ op: 'set', id: 'a.lamp', outlet: 'b.socket' }], undefined, { props: of }).house
+    for (const op of [
+      { op: 'set', id: 'b', from: null },
+      { op: 'remove', id: 'b' },
+    ]) {
+      const { house: bare, changed } = set([op], wired)
+      expect([bare.objects[1]!.outlet, bare.floors[0]!.rooms[0]!.changes]).toEqual([undefined, undefined])
+      expect(changed).toEqual(expect.arrayContaining(['lamp', 'a']))
+      expect(validateHouse(bare)).toEqual([])
+    }
+  })
+
+  test('one of two rooms is written down, plugged into the other one', async () => {
+    const { next } = await round([{ op: 'set', id: 'a.lamp', outlet: 'b.socket' }])
+    const settled = await settleRooms(next, files, { rooms: ['a'] })
+    const frozen = await freezeHouse(next, files, { ids: ['a'] })
+    for (const { house: one, problems } of [settled, frozen]) {
+      expect(problems).toEqual([])
+      expect(one.objects.find(({ id }) => id === 'a.lamp')).toMatchObject({ outlet: 'b.socket' })
+      expect(validateHouse(one)).toEqual([])
+    }
+  })
+
+  test('a thing may be called like something else of the house', async () => {
+    const outline: P2[] = [[0, -5], [3, -5], [3, -1], [0, -1]] // prettier-ignore
+    const garden = structuredClone(house)
+    garden.scene.zones = [{ id: 'sofa', name: 'Bed', outline, surface: 'grass' }]
+    const gone = await round([{ op: 'remove', id: 'a.sofa' }], garden)
+    expect(gone.get('a.sofa')).toEqual([])
+    expect(gone.problems).toEqual([])
+  })
+
+  test('a wall under the id of a thing stays, and the house can be changed', async () => {
+    const own = structuredClone(house)
+    own.floors[0]!.walls[0]!.id = 'a.sofa'
+    const { next, problems, get } = await round([{ op: 'set', id: 's1', name: 'Mine' }], own)
+    expect(validateHouse(next)).toEqual([])
+    expect(get('a.sofa')).toEqual([])
+    expect(problems).toEqual([expect.stringContaining('makes a "sofa" that is left out')])
   })
 
   test('a socket that is gone is told, and the house can still be changed', async () => {

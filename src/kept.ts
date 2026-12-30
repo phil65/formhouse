@@ -24,9 +24,10 @@ export class Kept<T> {
   #begun = new Map<string, T>()
   /** What began before everything was forgotten leaves nothing here. */
   #age = 0
-  /** Rounds are numbered as they begin, and may end in any other order: which one `#latest` and `#begun` are from. */
+  /** Rounds are numbered as they begin, and may end in any other order: which ones these are from. */
   #count = 0
   #latestOf = 0
+  #beforeOf = 0
   #begunOf = 0
 
   constructor(
@@ -56,9 +57,13 @@ export class Kept<T> {
       done: () => {
         if (age !== this.#age) return
         const same = own.size === this.#latest.size && [...own.keys()].every((key) => this.#latest.has(key))
+        // The place of a round that began later stays the latest, whoever is done first, and so does the one before it.
         const isLate = number < this.#latestOf
-        // The place of a round that began later stays the latest, whoever is done first.
-        if (!same) this.#before = isLate ? own : this.#latest
+        const [next, nextOf] = isLate ? [own, number] : [this.#latest, this.#latestOf]
+        if (!same && nextOf >= this.#beforeOf) {
+          this.#before = next
+          this.#beforeOf = nextOf
+        }
         if (!isLate) {
           this.#latest = own
           this.#latestOf = number

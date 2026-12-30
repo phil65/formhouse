@@ -210,10 +210,13 @@ export function generatorOf(
   if (!main) throw new CodeError(NO_FUNCTION, undefined, 'read')
   const tooMuch = (what: string) => new CodeError(`${what} more than ${options.most / 1000} kB`, undefined, 'run')
   const refused = refusing({ ...REFUSED, ...refuse })
-  const none = Host.fn(() => 0)
+  // The file can read what these are called: a name of their own, or it would be that of the global.
+  const none = Host.fn(function rolls() {
+    return 0
+  })
   const tooEarly = (name: string) =>
     fail(`${name}() is called outside of "export default function": only what that gives back counts`)
-  const early = Host.fn(([helper]) => {
+  const early = Host.fn(function helped([helper]) {
     throw tooEarly(String(helper))
   })
   const notYet = Object.fromEntries(
@@ -248,13 +251,13 @@ export function generatorOf(
     },
     lineOf: (name, field) => lineOf(text, name, field),
     make: async (input, roll, { settings, more, help, globals = {}, ...limits } = {}) => {
-      const rolls = Host.fn(([name]) => {
+      const rolls = Host.fn(function rolls([name]) {
         if (typeof name === 'string' || typeof name === 'number') return roll(String(name))
         throw fail('the first thing dice take is a name of its own for each decision: dice.between("width", 6, 9)')
       })
-      const helped = Host.fn(([helper, name, fields, stack]) =>
-        help?.(String(helper), name, fields, code.lineIn(String(stack))),
-      )
+      const helped = Host.fn(function helped([helper, name, fields, stack]) {
+        return help?.(String(helper), name, fields, code.lineIn(String(stack)))
+      })
       const { value, cut } = await code(
         {
           ...refused,

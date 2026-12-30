@@ -3,11 +3,12 @@
  * only looks at it. Its things are like those written by hand, called "living.sofa". What runs the files is in `src/props/`.
  */
 import { basisOf, changedHouse } from './changes.js'
+import { entries } from './find.js'
 import { isPlug } from './lines.js'
 import { bounds } from './plan.js'
 import type { FindProp, PropFault } from './props.js'
 import { readStands } from './rests.js'
-import type { Change, Control, Floor, House, HouseObject, Room, Surface } from './schema.js'
+import type { Change, Changes, Control, Floor, House, HouseObject, Room, Surface } from './schema.js'
 import { isStairs } from './stairs.js'
 import { validateHouse } from './validate.js'
 
@@ -39,18 +40,19 @@ export interface Told {
   room: Room
 }
 
-const NOWHERE: House['scene'] = {
+/** Of the garden only what a thing can look at. */
+const sceneOf = ({ zones }: House['scene']): House['scene'] => ({
   time: 'day',
   season: 'summer',
   snowfall: false,
   ground: '',
   plot: [0, 0, 0, 0],
-  zones: [],
-}
-/** Of other rooms only where they are: doors open by that, and a ceiling ends there. */
-const placeOf = ({ id, outline, open }: Room): Room => ({
+  zones: zones.map(({ id, name, outline }) => ({ id, name, outline, surface: '' })),
+})
+/** Of other rooms only where they are: doors open by that, a ceiling ends there, and a thing can look there. */
+const placeOf = ({ id, name, outline, open }: Room): Room => ({
   id,
-  name: '',
+  name,
   outline,
   floor: '',
   walls: '',
@@ -103,7 +105,7 @@ export function toldOf(house: House, floor: Floor, room: Room): Told {
     house: {
       version: house.version,
       name: '',
-      scene: NOWHERE,
+      scene: sceneOf(house.scene),
       materials: {},
       floors: house.floors.map((one) => (one === floor ? on : others(one))),
       roofs: house.roofs,
@@ -119,9 +121,10 @@ export function toldOf(house: House, floor: Floor, room: Room): Told {
 export const roomKey = (house: House, floor: Floor, room: Room): string =>
   JSON.stringify([room.id, house.look, toldOf(house, floor, room).house])
 
+/** What there is of the house itself under ids that things of this room would have, a wall or a window too: ids are there once. */
 const namesIn = (house: House, room: Room): Set<string> => {
   const start = idIn(room, '')
-  return new Set(house.objects.flatMap(({ id }) => (id.startsWith(start) ? [id.slice(start.length)] : [])))
+  return new Set(entries(house).flatMap(({ id }) => (id.startsWith(start) ? [id.slice(start.length)] : [])))
 }
 /** What a room makes and the house has under the same id: what somebody wrote stays, and that is told. */
 export function twice(house: House, room: Room, { things }: Furnished): PropFault[] {
@@ -129,7 +132,7 @@ export function twice(house: House, room: Room, { things }: Furnished): PropFaul
   return things.flatMap(({ id }): PropFault[] => {
     const name = id.slice(idIn(room, '').length)
     if (!written.has(name) || room.changes?.[name] === 'none') return []
-    const message = `makes a "${name}" that is left out: the house has an object "${id}" already, give that another id to have both`
+    const message = `makes a "${name}" that is left out: the house has a "${id}" of its own, give that another id to have both`
     return [{ severity: 'warning', message }]
   })
 }
@@ -162,12 +165,13 @@ export function thingsOf(house: House, room: Room, made: Furnished): { things: H
   const things = written.size ? made.things.filter((one) => !written.has(nameOf(one))) : made.things
   const changes = Object.entries(room.changes ?? {}).filter(([name]) => !written.has(name))
   if (!changes.length) return { things, faults: [] }
-  const { building: _, lines: __, underlays: ___, films: ____, look: _____, circuits, ...rest } = house
+  const { building: _, lines: __, underlays: ___, films: ____, look: _____, circuits, ...whole } = house
+  // Nothing in it but the things: changes find them by their names alone.
+  const rest = { ...whole, scene: { ...house.scene, zones: [] } }
   // What they stand on (`stands`) or are plugged into has its id in the house, here as in the changes.
   const alone: House = { ...rest, floors: [], roofs: [], objects: things.map((one) => ({ ...one, id: nameOf(one) })) }
   const inHouse = {
     ...rest,
-    scene: { ...house.scene, zones: [] },
     floors: house.floors.map((floor) => ({ ...floor, walls: [], rooms: [] })),
     roofs: [],
     ...(circuits && { circuits }),
@@ -178,13 +182,16 @@ export function thingsOf(house: House, room: Room, made: Furnished): { things: H
   // What else is wrong with the house is no matter of these changes.
   const known = new Set(check(alone))
   const wrongWith = (one: House) => check(one).find((message) => !known.has(message))
-  // One may be plugged into what another change makes a socket.
-  const inOrder = [
-    ...changes.filter(([, change]) => !isPluggedIn(change)),
-    ...changes.filter(([, change]) => isPluggedIn(change)),
-  ]
-  const { house: next, faults } = changedHouse(alone, Object.fromEntries(inOrder), wrongWith)
-  return { things: next.objects.map((one) => ({ ...one, id: idIn(room, one.id) })), faults }
+  // First all others: one may be plugged into what another change makes a socket.
+  const [first, then] = [false, true].map((is) =>
+    Object.fromEntries(changes.filter(([, change]) => isPluggedIn(change) === is)),
+  ) as [Changes, Changes]
+  const others = changedHouse(alone, first, wrongWith)
+  const { house: next, faults } = changedHouse(others.house, then, wrongWith)
+  return {
+    things: next.objects.map((one) => ({ ...one, id: idIn(room, one.id) })),
+    faults: [...others.faults, ...faults],
+  }
 }
 
 /** The rooms as they are in a house to look at: no file has these. Each with the error of its file, if that left it empty. */
@@ -219,6 +226,9 @@ export function withRooms(house: House, of: FindProp | undefined, settled?: (roo
   return { ...house, floors, objects: [...house.objects, ...things] }
 }
 
+const isInRoom = (house: House, id: string): boolean =>
+  house.floors.some(({ rooms }) => rooms.some((room) => isFurnished(room) && id.startsWith(idIn(room, ''))))
+
 type Fields = Record<string, unknown>
 const without = <T extends object>(own: T, other: T): Fields =>
   Object.fromEntries(
@@ -252,11 +262,29 @@ export class RoomGuests {
     draft.objects.push(...this.#things.keys())
   }
 
-  /** The ids of the rooms that have other changes now. */
+  /** What was plugged in since `before` where a room has no socket: with its things there that can be told. */
+  lost(before: House, draft: House): string[] {
+    if (!this.#things.size) return []
+    const old = new Map(before.objects.map(({ id, outlet }) => [id, outlet]))
+    const there = new Set(draft.objects.map(({ id }) => id))
+    return draft.objects.flatMap(({ id, outlet }) =>
+      outlet === undefined || there.has(outlet) || outlet === old.get(id) || !isInRoom(draft, outlet)
+        ? []
+        : [`object "${id}": there is no socket "${outlet}" in that room`],
+    )
+  }
+
+  /** The ids of the rooms that have other changes now, and of what was plugged in in one that has no things any more. */
   leave(draft: House): string[] {
     if (!this.#things.size) return []
     const there = new Set(draft.objects)
     const others: string[] = []
+    const gone = new Set([...this.#things.keys()].flatMap(({ id }) => (isInRoom(draft, id) ? [] : [id])))
+    for (const object of draft.objects) {
+      if (object.outlet === undefined || !gone.has(object.outlet)) continue
+      delete object.outlet
+      if (!this.#things.has(object)) others.push(object.id)
+    }
     for (const [guest, { room: at, from, name, made, was }] of this.#things) {
       const room = draft.floors.flatMap(({ rooms }) => rooms).find((one) => one.id === at)
       // Another file has other things.

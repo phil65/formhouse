@@ -542,7 +542,10 @@ export async function furnish(
     const { things, left, faults: lost } = await arrange(house, floor, room, made.arrangements, piecesOf, time)
     for (const { message, line } of lost) faults.set(message, failed(message, { line }))
     const { walls, floor: ground } = made
+    // Pieces there was no time for are missing in it.
+    const late = limits().timeout <= 0
     return {
+      ...(late && { late }),
       things,
       left,
       controls,
