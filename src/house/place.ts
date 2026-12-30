@@ -462,16 +462,21 @@ function placeAt(
   /** The candidate with the fewest problems, then the first or cheapest one. */
   function best(candidates: Iterable<Placement & { cost?: number }>): Placement {
     let winner: Placement | undefined
-    let lowest = Infinity
+    let [lowest, first] = [Infinity, Infinity]
     const exact = place.around === undefined ? undefined : exactly(others)
-    for (const { cost = 0, ...one } of candidates) {
-      if (cost >= lowest) continue
+    // The cheap ones to begin with: once one of them is fine, hardly any other has to be looked at. Any order has the same winner.
+    const sorted = Array.from(candidates, ({ cost = 0, ...one }, i) => ({ cost, one, i })).sort(
+      (a, b) => a.cost - b.cost,
+    )
+    for (const { cost, one, i } of sorted) {
+      const isLess = (total: number) => total < lowest || (total === lowest && i < first)
+      if (!isLess(cost)) continue
       const candidate = turned(one)
       const there = { ...object, ...candidate } as HouseObject
       let total = cost + penalty(others, roomy(there, place), exact)
-      if (total < lowest) total += judged(judge, there)
-      if (total < lowest && !opens(there)) total += BEHIND_DOOR
-      if (total < lowest) [winner, lowest] = [candidate, total]
+      if (isLess(total)) total += judged(judge, there)
+      if (isLess(total) && !opens(there)) total += BEHIND_DOOR
+      if (isLess(total)) [winner, lowest, first] = [candidate, total, i]
     }
     return winner!
   }
