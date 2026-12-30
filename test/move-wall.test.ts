@@ -4,7 +4,7 @@ import { buildingFaults } from '../src/house/building-check'
 import { applyOps } from '../src/house/edit'
 import { moveWall, type MoveOptions } from '../src/house/move-wall'
 import { area } from '../src/house/plan'
-import type { Floor, House, P2, Roof, Wall } from '../src/house/schema'
+import type { Floor, House, P2, Rect, Roof, Wall } from '../src/house/schema'
 import { outlineAround } from '../src/house/walls'
 import { testHouse } from './house'
 
@@ -64,6 +64,14 @@ describe('a wall that moves', () => {
     expect(moved(after, 'u-north', 1, { to: 'north' }).after.roofs[0]!.rect[3]).toBeCloseTo(9.15)
     // The flat roof of the garage meets the house.
     expect(moved(home, 'g-east', 0.4).after.roofs[1]!.rect[0]).toBeCloseTo(10.55)
+  })
+
+  test('two that lie opposite take the roof and the building along as they are', () => {
+    const { after } = moved(home, ['g-west', 'u-west', 'g-east', 'u-east'], 0.4, { to: 'east' })
+    expect(after.roofs[0]!.rect).toEqual([0.25, -0.15, 10.55, 8.15])
+    const block = { ...home, building: { storeys: 2, storey: 0, rect: [-0.15, -0.15, 10.15, 8.15] as Rect } }
+    const { ops } = moveWall(block, ['g-south', 'g-north'], 0.5, { to: 'north' })
+    expect(applyOps(block, ops).house.building!.rect).toEqual([-0.15, 0.35, 10.15, 8.65])
   })
 
   test('goes into the room `to` names, also with a minus', () => {

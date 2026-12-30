@@ -8,6 +8,7 @@ All notable changes to **formhouse** are documented in this file.
 - What stands on something (`stands`) is as high as that for the checks of doors, drawers and lids, and for whoever looks for a free place: they took it for standing on the floor, so a box on a table was in the way of a drawer below it and not of a cupboard door beside it.
 - Walks: a room shaped like an L or a U lets one through all of its doors, also upstairs and out of a flat on the ground floor. In a building around a flat one no longer walks along the walls of the flat from outside.
 - A `gable` or `hip` roof with `pitch: 0` is one level roof: it was built two or four times in the same place and flickered.
+- `moveWall` of two walls that lie opposite takes both edges of the roof and of `building.rect` along.
 
 ## [0.36.0] - 2026-12-30
 
