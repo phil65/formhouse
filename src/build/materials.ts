@@ -7,11 +7,12 @@ import { type FileContent, type Files, pictureIn } from '../house/files.js'
 import { isModel } from '../house/model.js'
 import { isAddress } from '../house/pattern.js'
 import type { ModelError } from '../house/problem.js'
-import type { House, PhotoMaterial, Surface } from '../house/schema.js'
+import type { House, Part, PhotoMaterial, Surface } from '../house/schema.js'
 import { cssColor, FINISHES, isPlainColor, splitSurface, TEXTURES } from '../house/surface.js'
 import { hasHoles, PictureMaterial } from './holes.js'
 import { BladeMaterial, fieldTexture, landTexture } from './blades.js'
 import { leafDepthMaterial, leafMaterial } from './leaves.js'
+import { type Lettering, paintLettering } from './lettering.js'
 import { disposeModel, loadModel, type ModelDecoders } from './models.js'
 import { missingPicture, onPainted, paintTextures, RECIPES, roomTexture, setUpTexture, skyTexture } from './textures.js'
 import type { Field, Land, Materials } from './types.js'
@@ -190,6 +191,7 @@ export class MaterialLibrary implements Materials {
   readonly modelProblems = new Map<string, ModelError>()
 
   #materials = new Map<string, THREE.Material>()
+  #lettering = new Map<string, Lettering & { map: THREE.CanvasTexture }>()
   #models = new Map<string, { content: Uint8Array; group?: THREE.Group }>()
   /** Models on their way. */
   #unpacking = 0
@@ -586,8 +588,32 @@ export class MaterialLibrary implements Materials {
     )
   }
 
+  /** The material and width / height of a line of text; undefined where there is no page to draw on. */
+  lettering(
+    text: string,
+    color: string,
+    font: NonNullable<Part['font']> = 'plain',
+    glow = false,
+  ): Lettering | undefined {
+    const key = JSON.stringify([text, color, font, glow])
+    const known = this.#lettering.get(key)
+    if (known) return known
+    const made = paintLettering(text, color, font, glow)
+    if (!made) return undefined
+    // Someone who tries many texts shouldn't fill the graphics card. In a town with many signs the oldest may still
+    // hang: it is only forgotten here, and once nothing shows it its picture goes with the next garbage collection.
+    if (this.#lettering.size > 60) this.#lettering.delete(this.#lettering.keys().next().value!)
+    this.#lettering.set(key, made)
+    return made
+  }
+
   dispose(): void {
     for (const material of this.#materials.values()) material.dispose()
+    for (const { material, map } of this.#lettering.values()) {
+      material.dispose()
+      map.dispose()
+    }
+    this.#lettering.clear()
     onPainted.delete(this.#painted)
     for (const { texture, before = [] } of this.#photos.values()) for (const one of [texture, ...before]) one?.dispose()
     this.#sky?.dispose()

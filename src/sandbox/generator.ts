@@ -4,7 +4,7 @@
  * anew. It knows nothing of what the data are.
  */
 import { Host, type Runtime } from 'psychoscript'
-import { CodeError, codeOf, fail, lineOf, reader, type RunOptions } from './code.js'
+import { CodeError, codeOf, fail, randomName, reader, type RunOptions } from './code.js'
 import { isOurs } from './ours.js'
 
 export interface Generator {
@@ -94,12 +94,21 @@ const DICE = oneLine(`const __dice = {
     pick: (name, list) => list[Math.floor(__roll(name) * list.length)],
     chance: (name, share) => __roll(name) < share,
   };`)
-const BEFORE = `${steady(LETTERS)} ${DICE}`
+const BEFORE = steady(LETTERS)
 /**
  * Changes a copy of `Math` and nothing that is built in: only then the sandbox hands that on to the next run, and making it
  * anew takes milliseconds. Not for others: `import("Math")` still gives the one that isn't steady.
  */
-const BEFORE_OURS = `import __math from "Math"; const Math = Object.defineProperties({}, Object.getOwnPropertyDescriptors(__math)); ${steady('')} ${DICE}`
+const BEFORE_OURS = `import __math from "Math"; const Math = Object.defineProperties({}, Object.getOwnPropertyDescriptors(__math)); ${steady('')}`
+
+/** What the host gives a run, as the code around the file calls it. */
+const GIVEN = ['asked', 'input', 'settings', 'more', 'roll', 'help'] as const
+type Given = Readonly<Record<(typeof GIVEN)[number], unknown>>
+/**
+ * A file can read what a function of the host is called: without a name that is the one of its global, another one each time.
+ * Said as data, since a page that is made small loses the names in the code.
+ */
+const called = <F extends object>(name: string, run: F): F => Object.defineProperty(run, 'name', { value: name })
 
 /** Each notes where it was called: an error has its line by itself, but what is told later doesn't. */
 const helping = (names: readonly string[]) =>
@@ -191,21 +200,29 @@ export function generatorOf(
 ): Generator {
   if (source.length > LONGEST) throw new CodeError(`it is longer than ${LONGEST / 1000},000 letters`, undefined, 'read')
   const { text, constants, main } = withoutExports(source, options.timeout)
-  const after = `if (__asked !== null) { const __all = { ${constants.join(', ')} }; return Object.fromEntries(__asked.map((name) => [name, __all[name]])) } if (typeof ${main} !== 'function') throw new Error('what "export default" stands before is no function'); return ${main}(__input, __dice, __settings, __more)`
+  const after = `if (__asked !== null) return ((all) => Object.fromEntries(__asked.map((name) => [name, all[name]])))({ ${constants.join(', ')} }); if (typeof ${main} !== 'function') throw new Error('what "export default" stands before is no function'); return ${main}(__input, __dice, __settings, __more)`
   // Those of ours have no slow expressions and no localeCompare (`test/ours.test.ts`). With names of a host among them that
   // could hide what the copy of `Math` is made with, they run like all others.
   const foreign = !isOurs(source) || given.length > 0
-  const before = (foreign ? BEFORE : BEFORE_OURS) + helping(helpers)
+  // The names of the globals nobody can know beforehand. The file sees constants with their values, which it can neither
+  // declare once more nor change.
+  const secret = randomName()
+  const own = GIVEN.map((name) => `__${name} = given_${name}_${secret}`).join(', ')
+  const before = `${foreign ? BEFORE : BEFORE_OURS} const ${own}; ${DICE}${helping(helpers)}`
+  const givenAs = (all: Given) =>
+    Object.fromEntries(GIVEN.map((name) => [`given_${name}_${secret}`, all[name]])) as Runtime.Globals
   const code = codeOf(text, { ...options, foreign, typescript: true, before, after })
   if (!main) throw new CodeError(NO_FUNCTION, undefined, 'read')
   const tooMuch = (what: string) => new CodeError(`${what} more than ${options.most / 1000} kB`, undefined, 'run')
   const refused = refusing({ ...REFUSED, ...refuse })
-  const none = Host.fn(() => 0)
+  const none = Host.fn(called('rolls', () => 0))
   const tooEarly = (name: string) =>
     fail(`${name}() is called outside of "export default function": only what that gives back counts`)
-  const early = Host.fn(([helper]) => {
-    throw tooEarly(String(helper))
-  })
+  const early = Host.fn(
+    called('helped', ([helper]: readonly unknown[]) => {
+      throw tooEarly(String(helper))
+    }),
+  )
   const notYet = Object.fromEntries(
     given.map((name) => [
       name,
@@ -222,37 +239,38 @@ export function generatorOf(
         {
           ...refused,
           ...notYet,
-          __asked: known,
-          __input: null,
-          __settings: undefined,
-          __more: undefined,
-          __roll: none,
-          __help: early,
+          ...givenAs({
+            asked: known,
+            input: null,
+            settings: undefined,
+            more: undefined,
+            roll: none,
+            help: early,
+          }),
         },
         more,
       )
       if (cut) throw tooMuch(`${known.join(' and ')} is`)
       return value as Record<string, unknown>
     },
-    lineOf: (name, field) => lineOf(text, name, field),
+    lineOf: (name, field) => code.lineOf(name, field),
     make: async (input, roll, { settings, more, help, globals = {}, ...limits } = {}) => {
-      const rolls = Host.fn(([name]) => {
-        if (typeof name === 'string' || typeof name === 'number') return roll(String(name))
-        throw fail('the first thing dice take is a name of its own for each decision: dice.between("width", 6, 9)')
-      })
-      const helped = Host.fn(([helper, name, fields, stack]) =>
-        help?.(String(helper), name, fields, code.lineIn(String(stack))),
+      const rolls = Host.fn(
+        called('rolls', ([name]: readonly unknown[]) => {
+          if (typeof name === 'string' || typeof name === 'number') return roll(String(name))
+          throw fail('the first thing dice take is a name of its own for each decision: dice.between("width", 6, 9)')
+        }),
+      )
+      const helped = Host.fn(
+        called('helped', ([helper, name, fields, stack]: readonly unknown[]) =>
+          help?.(String(helper), name, fields, code.lineIn(String(stack))),
+        ),
       )
       const { value, cut } = await code(
         {
           ...refused,
           ...globals,
-          __asked: null,
-          __input: input,
-          __settings: settings,
-          __more: more,
-          __roll: rolls,
-          __help: helped,
+          ...givenAs({ asked: null, input, settings, more, roll: rolls, help: helped }),
         },
         limits,
       )

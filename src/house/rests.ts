@@ -4,6 +4,7 @@
  */
 import { CATALOG, objectSize, partBoxes, restHeight, sinkOf, wallCupboards } from './catalog.js'
 import { stretchOf } from './joints.js'
+import { pointInPolygon } from './plan.js'
 import type { House, HouseObject, P2, P3, Part, Rect } from './schema.js'
 
 type Thing = Pick<HouseObject, 'type' | 'as' | 'size' | 'parts' | 'from'>
@@ -189,4 +190,68 @@ export function restAt(object: HouseObject, height: number, point: P2): { stands
   const off = Math.abs(best.height - height)
   if (top && near(top) && Math.abs(top.height - best.height) < 1e-6) return { stands: id, off }
   return best.name === undefined ? undefined : { stands: `${id}/${best.name}`, off }
+}
+
+const standing = (type: string) => CATALOG[type]?.stands ?? 'free'
+
+/** The direction the front of something looks to that is turned by so many degrees: at 0 to the south. One metre long. */
+export function frontOf(rotation: number): P2 {
+  const r = (rotation * Math.PI) / 180
+  return [Math.sin(r), -Math.cos(r)]
+}
+
+/** The corners of what an object covers on the ground (a tree: its trunk), counter-clockwise. */
+export function footprint(object: HouseObject, margin = 0): P2[] {
+  let [w, d] = objectSize(object)
+  if (object.type === 'tree' || object.type === 'parasol') [w, d] = [Math.min(w, 0.6), Math.min(d, 0.6)]
+  w += 2 * margin
+  d += 2 * margin
+  const front = frontOf(object.rotation)
+  const right: P2 = [-front[1], front[0]]
+  const [x, y] = object.position
+  const corner = (a: number, b: number): P2 => [
+    x + right[0] * a * w - front[0] * b * d,
+    y + right[1] * a * w - front[1] * b * d,
+  ]
+  return [corner(-0.5, -0.5), corner(0.5, -0.5), corner(0.5, 0.5), corner(-0.5, 0.5)]
+}
+
+/** What an object stands on: as it says, else (in older houses) going by its height. */
+export const restsOn = (house: House, object: HouseObject): HouseObject | undefined => standsOn(house, object)?.base
+
+/** Whether one thing stands on another, at any level. */
+export function isUnder(house: House, lower: Pick<HouseObject, 'id'>, upper: HouseObject): boolean {
+  const seen = new Set<string>()
+  for (let under = restsOn(house, upper); under && !seen.has(under.id); under = restsOn(house, under)) {
+    if (under.id === lower.id) return true
+    seen.add(under.id)
+  }
+  return false
+}
+
+/** The same with what `stands` is for it; without that it isn't clear on which part it stands. */
+export function standsOn(house: House, object: HouseObject): { base: HouseObject; stands?: string } | undefined {
+  if (object.lift === undefined && object.stands !== undefined) {
+    const { id } = readStands(object.stands)
+    const base = house.objects.find((one) => one.id === id)
+    return base && base !== object ? { base, stands: object.stands } : undefined
+  }
+  const lift = liftOf(house, object)
+  if (lift < 0.05 || standing(object.type) === 'hung' || standing(object.type) === 'ceiling') return undefined
+  // On a sofa or a bed, houses from before `top` have things at its full height, later ones at a share of any height.
+  let best: { base: HouseObject; off: number; stands?: string } | undefined
+  for (const base of house.objects) {
+    // The height of a lamp counts from the ceiling, and nothing stands on it.
+    if (base.id === object.id || base.floor !== object.floor || standing(base.type) === 'ceiling') continue
+    const [x, y] = [base.position[0] - object.position[0], base.position[1] - object.position[1]]
+    const [w, d, h] = objectSize(base)
+    if (Math.hypot(x, y) > Math.hypot(w, d) / 2 + 0.02) continue
+    const low = liftOf(house, base)
+    if (lift < low - 0.02 || lift > low + h + 0.02 || !pointInPolygon(object.position, footprint(base))) continue
+    const rest = restAt(base, lift - low, object.position)
+    const heights = [topOf(house, base), low + h, low + h * (CATALOG[base.type]?.top ?? 1)]
+    const off = Math.min(rest?.off ?? Infinity, ...heights.map((height) => Math.abs(height - lift)))
+    if (off < 0.02 && (!best || off < best.off - 1e-6)) best = { base, off, ...(rest && { stands: rest.stands }) }
+  }
+  return best
 }

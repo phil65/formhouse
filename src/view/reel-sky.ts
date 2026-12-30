@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { clamp } from '../house/film.js'
 import type { Scene } from '../house/schema.js'
 import { sunAt } from '../house/sun.js'
-import { type Mood, mood, skyTexture } from './sky.js'
+import { type Mood, mood, SKY_STOPS, skyTexture } from './sky.js'
 
 type Sun = NonNullable<Scene['sun']>
 const between = THREE.MathUtils.lerp
@@ -38,6 +38,9 @@ export function moodBetween(scene: Scene, a: Scene['season'], b: Scene['season']
   return mixed(mood({ ...scene, season: a }), mood({ ...scene, season: b }), k)
 }
 
+/** Whether this moment shows stars. */
+export const hasStars = (scene: Scene, sun?: Sun): boolean => (sun ? degrees(sun) < -1 : scene.time === 'night')
+
 /** The light at any hour, without the steps between day, evening and night. */
 export function moodAt(scene: Scene, sun: Sun): Mood & { night: number } {
   const high = degrees(sun)
@@ -64,7 +67,7 @@ const SKY = {
     void main() {
       vec3 d = normalize(way);
       float v = acos(clamp(d.y, -1.0, 1.0)) / PI;
-      vec3 color = v < 0.3 ? mix(top, middle, v / 0.3) : mix(middle, low, clamp((v - 0.3) / 0.19, 0.0, 1.0));
+      vec3 color = v < ${SKY_STOPS.middle} ? mix(top, middle, v / ${SKY_STOPS.middle}) : mix(middle, low, clamp((v - ${SKY_STOPS.middle}) / ${(SKY_STOPS.horizon - SKY_STOPS.middle).toFixed(2)}, 0.0, 1.0));
       if (stars > 0.0) {
         vec3 there = textureLod(night, vec2(atan(d.z, d.x) / (2.0 * PI) + 0.5, 1.0 - v), 0.0).rgb;
         color = mix(color, max(color, sRGBTransferOETF(vec4(there, 1.0)).rgb), stars);
@@ -100,6 +103,17 @@ export class ReelSky {
     this.dome.frustumCulled = false
   }
 
+  /** Paints the night sky picture beforehand so it isn't built halfway through a film. */
+  prepareStars(): void {
+    if (!this.#night) this.#night = skyTexture(mood({ time: 'night' } as Scene))
+    this.dome.material.uniforms.night!.value = this.#night
+  }
+
+  /** Clears the time stamp of the last light pass so preparing never holds back the first draw. */
+  reset(): void {
+    this.#litAt = Number.NaN
+  }
+
   /** The texture for the light of the scene at this second. */
   show(m: Mood, stars: number, time: number): THREE.Texture {
     const { uniforms } = this.dome.material
@@ -111,13 +125,14 @@ export class ReelSky {
     uniforms.stars!.value = stars
     // Its light follows in small steps: every one costs a few milliseconds.
     const key = colors.map((c) => [c.r, c.g, c.b].map((v) => Math.round(v * 24)).join()).join(' ')
-    if (key !== this.#lit && (!this.#light || Math.abs(time - this.#litAt) >= STEP)) {
+    const fresh = !this.#light || Number.isNaN(this.#litAt)
+    if (key !== this.#lit && (fresh || Math.abs(time - this.#litAt) >= STEP)) {
       this.#lit = key
       this.#litAt = time
       const texture = gradient(colors)
       this.#light = this.#pmrem.fromEquirectangular(texture, this.#light as never)
       texture.dispose()
-    }
+    } else if (fresh) this.#litAt = time
     return this.#light!.texture
   }
 
@@ -138,8 +153,8 @@ function gradient([top, middle, low]: THREE.Color[]): THREE.DataTexture {
   for (let y = 0; y < height; y++) {
     // From the bottom up.
     const v = 1 - (y + 0.5) / height
-    if (v < 0.3) color.lerpColors(top!, middle!, v / 0.3)
-    else color.lerpColors(middle!, low!, Math.min(1, (v - 0.3) / 0.19))
+    if (v < SKY_STOPS.middle) color.lerpColors(top!, middle!, v / SKY_STOPS.middle)
+    else color.lerpColors(middle!, low!, Math.min(1, (v - SKY_STOPS.middle) / (SKY_STOPS.horizon - SKY_STOPS.middle)))
     const row = y * width * 4
     data.set([color.r * 255, color.g * 255, color.b * 255, 255], row)
     // Twice as much each time.

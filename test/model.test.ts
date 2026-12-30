@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import * as THREE from 'three'
-import { buildObject, buildScenery, MaterialLibrary, modelAs } from '../src/build/index'
+import { buildObject, buildScenery, disposeBuilt, MaterialLibrary, modelAs } from '../src/build/index'
 import { letGo } from '../src/build/shared'
 import { objectSize } from '../src/house/catalog'
 import { checkHouse } from '../src/house/check'
@@ -506,12 +506,24 @@ describe('drawn', () => {
     expect(builtSize(after).size).toEqual([2, 1, 1])
   })
 
+  test('the shapes of a model that a host has read itself stay, too, when one copy goes', () => {
+    const geometry = new THREE.BoxGeometry(1, 1, 1)
+    const model = new THREE.Group().add(new THREE.Mesh(geometry, new THREE.MeshStandardMaterial()))
+    let gone = 0
+    geometry.addEventListener('dispose', () => gone++)
+    const [first] = [modelAs(model, [1, 1, 1]), modelAs(model, [2, 1, 1])]
+    disposeBuilt(first)
+    expect(gone).toBe(0)
+  })
+
   test('one of two is taken away, and the other keeps its shapes; the last look at them is that of the library', async () => {
     const { after, library } = await drawn({})
     const { geometry } = shapes(after)[0]!
     let gone = 0
     geometry.addEventListener('dispose', () => gone++)
     letGo(geometry)
+    expect(gone).toBe(0)
+    disposeBuilt(after)
     expect(gone).toBe(0)
     library.dispose()
     expect(gone).toBe(1)

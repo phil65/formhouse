@@ -14,7 +14,6 @@ import { KITCHEN } from './objects/kitchen.js'
 import { type Builder, Kit, type V3, shine } from './objects/kit.js'
 import { LIVING } from './objects/living.js'
 import { OUTDOOR } from './objects/outdoor.js'
-import { lettering } from './lettering.js'
 import { surfaceColor } from './materials.js'
 import { modelAs } from './models.js'
 import { mirrored, partGeometry } from './shapes.js'
@@ -115,7 +114,7 @@ function finished(part: Part, k: Kit, rough: number): THREE.Group {
 
 function write(k: Kit, part: Part, matrix: THREE.Matrix4): void {
   const color = `#${surfaceColor(part.surface ?? '#333333').getHexString()}`
-  const letters = lettering(part.text ?? '', color, part.font, part.glow)
+  const letters = k.library.lettering?.(part.text ?? '', color, part.font, part.glow)
   if (!letters) return
   const [wide, , high] = partSize(part)
   const height = Math.min(high, wide / letters.ratio)

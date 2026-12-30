@@ -14,7 +14,7 @@ import type { Fault } from './problem.js'
 import { jointFault, oddJoint } from './joints.js'
 import { isOutlet, isPlug } from './lines.js'
 import type { House, HouseObject, Opening, P2, Part } from './schema.js'
-import { isPutIn } from './props.js'
+import { isPutIn } from './put-in.js'
 import { isRecord, isSetting, type Shape, SHAPES, type ShapeName, surface } from './shapes.js'
 
 const MAX_MESSAGES = 12
@@ -446,6 +446,10 @@ function checkRelations(house: House, say: Say) {
   }
 
   const plugs = house.objects.filter((o) => isPlug(o.type)).map((o) => o.id)
+  const furnished = house.floors.flatMap(({ rooms }) => rooms.filter(({ from }) => from !== undefined))
+  // The things of a room that furnishes itself are only there once its file is read.
+  const isLater = (outlet: string) =>
+    furnished.some(({ id }) => outlet.startsWith(`${id}.`)) && !house.objects.some(({ id }) => id === outlet)
   const circuits = (house.circuits ?? []).map((one) => one.id)
   for (const object of house.objects) {
     const where = `object "${object.id}"`
@@ -453,7 +457,7 @@ function checkRelations(house: House, say: Say) {
     if (object.stands !== undefined && object.lift !== undefined)
       say(where, 'has lift or stands, not both: what it stands on says how high it is', object, 'stands')
     const known = (ids: string[]) => (ids.length ? ids.slice(0, 8).join(', ') : 'none yet')
-    if (outlet !== undefined && !plugs.includes(outlet))
+    if (outlet !== undefined && !plugs.includes(outlet) && !isLater(outlet))
       say(
         where,
         `outlet must be the id of a socket or a lampoutlet (${known(plugs)}), got "${outlet}"`,

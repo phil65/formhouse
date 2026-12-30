@@ -192,6 +192,10 @@ test('mistakes say what to write instead', () => {
   expect(thing({ what: 'sofa/lid', to: { open: 1 } })).toThrow('sofa/lid')
   expect(thing({ what: 'sofa', to: { snowfall: 1 } })).toThrow('belongs to {what: "scene"}')
   expect(thing({ what: 'sofa', way: true })).toThrow('move(')
+  for (const what of ['sofa', 'scene'])
+    expect(
+      wrong([[{ focus: 'house' }], [{ focus: 'kitchen' }]], { things: [{ what, shot: 1.5, to: { opacity: 0 } }] }),
+    ).toThrow('shot is a whole number from 1 to 2')
   expect(thing({ what: 'sofa', shot: 3, to: { opacity: 0 } })).toThrow('shot')
 })
 
@@ -457,6 +461,10 @@ test('a thing that goes its way is reported as that, not as nothing', async () =
         {things: [{what: 'armchair', way: true}, {what: 'sofa', to: {opacity: 0}}]}).text`,
   })) as { text: string }[]
   expect(text!.text).toContain('things: 1 = its way, 2 = 1 piece.')
+  const things = [{ what: 'sofa', way: false, to: { opacity: 0 } }]
+  const film = readFilm(house, [{ focus: 'house' }], { things })
+  expect(film.changes.map(({ id }) => id)).toEqual(['sofa'])
+  expect(filmReport(house, tryFilm(house, film), things).text).toContain('things: 1 = 1 piece.')
 })
 
 test('a camera at something that stands high up is up there, too', () => {
@@ -471,4 +479,99 @@ test('a camera at something that stands high up is up there, too', () => {
   expect(heightOf({ at: 'seat', height: 3 })).toBeCloseTo(8.5 + 3)
   expect(heightOf({ at: 'high' })).toBeCloseTo(0.6 + 1.6)
   expect(readStill(house, { at: [0, 0, 0], look: [0, 0, 0] }, Error).at).toEqual([0, 0, 0])
+})
+
+test('readFilm reports every broken shot and thing at once by its real number', () => {
+  const lines = (shots: unknown, options?: unknown): string[] => {
+    try {
+      read(shots, options)
+    } catch (error) {
+      expect(error).toBeInstanceOf(Error)
+      expect(error!.constructor).toBe(Error)
+      return (error as Error).message.split('\n')
+    }
+    throw new Error('expected readFilm to throw')
+  }
+
+  // One mistake alone reads as a single line, just as before.
+  expect(lines([{ at: 'kichen' }])).toEqual(['shot 1, key 1: No thing "kichen"; did you mean "kitchen"?'])
+
+  // Mistakes across options, shots and things come back together with their real numbers.
+  const many = lines(
+    [[{ at: 'hall' }], [{ at: 'kichen' }, { orbit: 90, seconds: 4 }], { keys: [{ at: 'kitchen' }], blend: 20 }],
+    {
+      in: 20,
+      extra: 1,
+      things: [
+        { what: 'sofa', shot: 2, to: { opacity: 0 } },
+        { what: 'sofa', shot: 4, to: { opacity: 0 } },
+        { what: 'sofa', to: { open: 1 } },
+      ],
+    },
+  )
+  expect(many).toHaveLength(6)
+  expect(many[0]).toContain('film(shots, options): there is no "extra"')
+  expect(many[1]).toContain('shot 2, key 1: No thing "kichen"')
+  expect(many[2]).toContain('shot 3: blend is a number from 0 to 10')
+  expect(many[3]).toContain('film: in is a number from 0 to 10')
+  // Thing 1 references shot 2 (valid even though shot 2 failed); thing 2 sees the real count of 3 shots.
+  expect(many[4]).toContain('things 2: shot is a number from 1 to 3')
+  expect(many[5]).toContain('things 3: "sofa" is no door')
+
+  // Whole-film mistakes (length) come back together with `things` mistakes when all shots are valid.
+  const long = lines(
+    [
+      [{ at: 'hall' }, { at: 'kitchen', seconds: 200 }],
+      [{ at: 'living' }, { at: 'hall', seconds: 200 }],
+    ],
+    { things: [{ what: 'sofa', to: { open: 1 } }] },
+  )
+  expect(long).toHaveLength(2)
+  expect(long[0]).toContain('at most 300')
+  expect(long[1]).toContain('things 1: "sofa" is no door')
+
+  // Option mistakes are kept when shots are empty or too many; things-entry limit holds with a broken shot;
+  // too-many-pieces is reported together with other mistakes when all shots are valid.
+  expect(lines([], { extra: 1 })).toHaveLength(2)
+  expect(
+    lines(
+      Array.from({ length: 25 }, () => [{ at: 'hall' }]),
+      { extra: 1 },
+    ),
+  ).toHaveLength(2)
+  const manyEntries = lines([[{ at: 'kichen' }]], {
+    things: Array.from({ length: 81 }, () => ({ what: 'sofa', to: { opacity: 0 } })),
+  })
+  expect(manyEntries).toHaveLength(2)
+  expect(manyEntries[1]).toContain('at most 80 entries')
+  const manyPieces = lines([[{ at: 'hall' }]], {
+    in: 20,
+    things: Array.from({ length: 40 }, () => ({ what: 'house', to: { opacity: 0 } })),
+  })
+  expect(manyPieces).toHaveLength(2)
+  expect(manyPieces[0]).toContain('film: in is')
+  expect(manyPieces[1]).toContain('too many')
+
+  // Unexpected errors from our own code are not swallowed as film mistakes.
+  const broken = new Proxy(house, {
+    get(target, prop) {
+      if (prop === 'floors') throw new TypeError('unexpected')
+      return Reflect.get(target, prop)
+    },
+  })
+  expect(() => readFilm(broken, [[{ at: 'hall' }]])).toThrow(TypeError)
+})
+
+test('film() in a program formats dark stills that carry a time', async () => {
+  const store = new HouseStore({ original: house })
+  const [tool] = createTools(store, {
+    current: () => ({}),
+    selected: () => null,
+    show: () => {},
+    capture: () => Promise.resolve(''),
+    sheet: () =>
+      Promise.resolve({ picture: 'data:image/jpeg;base64,BBBB', dark: [{ name: '2.1', shot: 1, time: 3.5 }] }),
+  })
+  const parts = (await tool!.handler({ label: 'x', code: `film(['hall'])` })) as { text?: string }[]
+  expect(parts.find((one) => one.text?.includes('Nearly black'))?.text).toContain('Nearly black: 2.1 (3.5 s).')
 })

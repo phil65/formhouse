@@ -40,6 +40,45 @@ const MOODS: Record<Scene['time'], Mood> = {
 /** For a thing that is shown alone. */
 export const STUDIO: Mood = MOODS.day
 
+/** Vertical sky gradient stops (zenith -> middle -> horizon) shared by the static sky texture and film sky dome. */
+export const SKY_STOPS = { middle: 0.3, horizon: 0.49 } as const
+
+/** Indoor dimming of sky light and strength of the room walk lamp, shared by `Stage`, `Reel` and `Cameras`. */
+export const INDOOR_LIGHT = { environment: 0.55, fill: 0.45, lamp: 4 } as const
+
+/** Pre-filtered environment map from an equirectangular sky texture. */
+export function skyLight(renderer: THREE.WebGLRenderer, sky: THREE.Texture): THREE.WebGLRenderTarget {
+  const pmrem = new THREE.PMREMGenerator(renderer)
+  const light = pmrem.fromEquirectangular(sky)
+  pmrem.dispose()
+  return light
+}
+
+/** Sun directional light with the shadow settings shared by the stage and films. */
+export function createSun(): THREE.DirectionalLight {
+  const sun = new THREE.DirectionalLight()
+  sun.castShadow = true
+  sun.shadow.mapSize.set(2048, 2048)
+  sun.shadow.bias = -0.0004
+  sun.shadow.normalBias = 0.03
+  return sun
+}
+
+/** Fits the sun's orthographic shadow frustum to a scene of this radius. */
+export function frameShadow(sun: THREE.DirectionalLight, radius: number): void {
+  const { camera } = sun.shadow
+  camera.left = camera.bottom = -radius
+  camera.right = camera.top = radius
+  camera.near = 0.5
+  camera.far = radius * 4
+  camera.updateProjectionMatrix()
+}
+
+export const createFill = (): THREE.HemisphereLight => new THREE.HemisphereLight('#ffffff', '#a89f8c')
+export const createRoomLamp = (): THREE.PointLight => new THREE.PointLight('#ffe2b8', 0, 14, 1.1)
+export const createSpareLights = (count: number): THREE.PointLight[] =>
+  Array.from({ length: count }, () => new THREE.PointLight('#000000', 0, 0.01))
+
 export function mood(scene: Scene): Mood {
   const m = MOODS[scene.time]
   if (scene.sun) {
@@ -76,8 +115,8 @@ export function skyTexture(m: Mood): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d')!
   const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height)
   gradient.addColorStop(0, m.sky[0])
-  gradient.addColorStop(0.3, m.sky[1])
-  gradient.addColorStop(0.49, m.sky[2])
+  gradient.addColorStop(SKY_STOPS.middle, m.sky[1])
+  gradient.addColorStop(SKY_STOPS.horizon, m.sky[2])
   gradient.addColorStop(1, m.sky[2])
   ctx.fillStyle = gradient
   ctx.fillRect(0, 0, canvas.width, canvas.height)

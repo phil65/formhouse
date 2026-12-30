@@ -5,6 +5,7 @@ import type { Signal } from '../../sandbox/code.js'
 import { chance } from '../../scenery/dice.js'
 import type { Grown, GrownHouse } from '../../scenery/schema.js'
 import { atOnce, type Steps, Turns } from '../../steps.js'
+import { disposeNode } from '../shared.js'
 import { paintSteps } from '../textures.js'
 import type { Materials } from '../types.js'
 import { landSteps, pavedIn } from './land.js'
@@ -145,11 +146,7 @@ function* scenerySteps(
     group,
     apart,
     dispose: () => {
-      for (const mesh of meshes.splice(0)) {
-        // It frees its shape itself.
-        if (!(mesh instanceof THREE.BatchedMesh)) mesh.geometry.dispose()
-        if (mesh instanceof THREE.InstancedMesh || mesh instanceof THREE.BatchedMesh) mesh.dispose()
-      }
+      for (const mesh of meshes.splice(0)) disposeNode(mesh)
     },
   }
 }

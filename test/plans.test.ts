@@ -224,3 +224,17 @@ test('the rooms guide starts a new house in one undoable program, a refusal chan
   store.undo()
   expect(store.house).toEqual(original)
 })
+
+test('a three-storey L plan reaches every room from the front door', () => {
+  const { house } = growPlan({
+    bedrooms: 5,
+    baths: 3,
+    storeys: 3,
+    shape: 'L',
+    rooms: ['dining', 'study', 'sitting', 'guestroom', 'storeroom'],
+    seed: 1,
+  })
+  expect(house).toBeDefined()
+  expect(shutRooms(house!, 'front-door')).toEqual([])
+  expect(findWay(house!, 'front-door', house!.floors.at(-1)!.rooms[1]!.id)).toHaveProperty('points')
+})

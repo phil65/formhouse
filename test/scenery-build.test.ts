@@ -1,10 +1,13 @@
 import { expect, test } from 'bun:test'
 import * as THREE from 'three'
 import { buildObject, buildScenery, leafOf, MaterialLibrary, weightOf } from '../src/build/index.js'
+import { landSteps } from '../src/build/scenery/land.js'
+import { lindensOf } from '../src/build/scenery/trees.js'
 import { exampleHouse } from '../src/example.js'
 import { buildShell } from '../src/build/scenery/shell.js'
 import type { House, HouseObject } from '../src/index.js'
 import { growScenery, heightAt, type Grown, type Scenery } from '../src/scenery/index.js'
+import { atOnce } from '../src/steps.js'
 
 const lib = new MaterialLibrary()
 const grow = async (scenery: Scenery) => (await growScenery(scenery)).grown!
@@ -370,4 +373,59 @@ test('blocks that are not in the picture are not drawn, and all come back', () =
   dispose()
   // A host may do so twice.
   dispose()
+})
+
+test('ways merge by material for flat and raised streets', async () => {
+  expect(grown.ways.length).toBeGreaterThan(2)
+  const flatLand = atOnce(landSteps(grown, lib))
+  expect(flatLand.filter(({ material }) => (material as THREE.Material).name === 'gravel')).toHaveLength(1)
+  for (const mesh of flatLand) mesh.geometry.dispose()
+
+  const hill = await grow({
+    seed: 1,
+    style: 'coast',
+    climate: 'mediterranean',
+    layout: { kind: 'hill-town', houses: 30 },
+  })
+  expect(hill.ways.filter((way) => way.levels).length).toBeGreaterThan(10)
+  const hillLand = atOnce(landSteps(hill, lib))
+  expect(hillLand.length).toBeLessThanOrEqual(8)
+  for (const mesh of hillLand) mesh.geometry.dispose()
+})
+
+test('bulbs and baubles across many houses combine into one instanced mesh per shape and material', () => {
+  const houses = grown.houses.slice(0, 6).map((one, i) => ({
+    ...one,
+    house: {
+      ...one.house,
+      objects: [
+        {
+          id: `tree-${i}`,
+          type: 'christmastree' as const,
+          position: [-2, -2] as [number, number],
+          rotation: i * 45,
+          size: [1.4, 1.4, 2.2 + (i % 3) * 0.4] as [number, number, number],
+          on: true,
+        },
+      ],
+    },
+  }))
+  const { group, dispose } = buildScenery({ ...grown, houses, trees: [] }, lib)
+  const copies = meshes(group).filter((one) => one instanceof THREE.InstancedMesh)
+  expect(copies).toHaveLength(2)
+  const totalInstances = copies.reduce((sum, one) => sum + one.count, 0)
+  expect(totalInstances).toBeGreaterThan(600)
+  dispose()
+})
+
+test('lindensOf ignores position and rotation in its cache key', () => {
+  const moved: Grown = {
+    ...grown,
+    trees: grown.trees.map((tree) =>
+      tree.kind === 'linden' ? { ...tree, at: [tree.at[0] + 10, tree.at[1] - 5], rotation: tree.rotation + 73 } : tree,
+    ),
+  }
+  const [before, after] = [lindensOf(grown, lib), lindensOf(moved, lib)]
+  expect(before.length).toBeGreaterThan(0)
+  expect(after.map(({ key }) => key)).toEqual(before.map(({ key }) => key))
 })

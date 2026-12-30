@@ -7,10 +7,10 @@ import type { ViewTarget, Weight, Weights } from '../agent/tools.js'
 import { MaterialLibrary, type MaterialOptions } from '../build/materials.js'
 import { buildObject } from '../build/objects.js'
 import { boundsOf, inTheWay, placeObject, roomBox } from '../build/placing.js'
-import { letGo, share, shared } from '../build/shared.js'
+import { disposeBuilt, share, shared } from '../build/shared.js'
 import { buildSeeThrough, buildStructure } from '../build/structure.js'
 import { buildUnderlays, showUnderlays } from '../build/underlays.js'
-import { cutOpen, forget, madeWhole } from '../build/slice.js'
+import { copiesOf, cutOpen, madeWhole, wholeOf } from '../build/slice.js'
 import { weightOf } from '../build/weight.js'
 import { finishPainting } from '../build/textures.js'
 import { CATALOG } from '../house/catalog.js'
@@ -29,7 +29,20 @@ import { cutOf } from './cutaway.js'
 import { LineLayer, type Paint } from './lines.js'
 import { Moves } from './moves.js'
 import { FOV, type CameraPose, hasUnderlays, poseOf, portraitPose, resolve } from '../build/poses.js'
-import { type Mood, mood, skyTexture, Snowfall, STUDIO } from './sky.js'
+import {
+  createFill,
+  createRoomLamp,
+  createSpareLights,
+  createSun,
+  frameShadow,
+  INDOOR_LIGHT,
+  type Mood,
+  mood,
+  skyLight,
+  skyTexture,
+  Snowfall,
+  STUDIO,
+} from './sky.js'
 import { Trail } from './trail.js'
 import { CameraPath } from './camera-path.js'
 
@@ -96,18 +109,17 @@ export class Stage {
     return new THREE.Vector2(z, w)
   })
   /** Who walks around has light in the room: the sky's comes through the ceiling and makes no shade. */
-  readonly lamp = new THREE.PointLight('#ffe2b8', 0, 14, 1.1)
+  readonly lamp = createRoomLamp()
   /** The walls are seen through, and what is in them shows; counts from the next `show`. */
   seeThrough = false
   /** Something has arrived (a photo, a texture, the graphics card again): time for a new picture. */
   onChange: () => void = () => {}
-  /** What it is built of is about to go; whoever has copies of it (a film) lets go of them. */
-  onDiscard: () => void = () => {}
 
+  #discard = new Set<() => void>()
   #house: House
   #look: Look = { view: 'outside' }
-  #sun = new THREE.DirectionalLight()
-  #fill = new THREE.HemisphereLight('#ffffff', '#a89f8c')
+  #sun = createSun()
+  #fill = createFill()
   #structures = new Map<View, THREE.Group>()
   #structureKey = ''
   #underlays = new THREE.Group()
@@ -123,7 +135,7 @@ export class Stage {
   #studio: THREE.WebGLRenderTarget | null = null
   #shadowsDue = true
   /** Shine with nothing, so that there are always as many lights when there are any. */
-  #spares = Array.from({ length: MAX_LIGHTS }, () => new THREE.PointLight('#000000', 0, 0.01))
+  #spares = createSpareLights(MAX_LIGHTS)
   #haze: THREE.Fog | null = null
   #hazy = true
   /** How strong the sky's light and the light from everywhere are outside. */
@@ -149,10 +161,6 @@ export class Stage {
     this.renderer.shadowMap.autoUpdate = false
     // Asking for mistakes in the shaders waits for the card, one by one.
     this.renderer.debug.checkShaderErrors = false
-    this.#sun.castShadow = true
-    this.#sun.shadow.mapSize.set(2048, 2048)
-    this.#sun.shadow.bias = -0.0004
-    this.#sun.shadow.normalBias = 0.03
     this.lamp.visible = false
     this.scene.add(
       this.#sun,
@@ -166,7 +174,7 @@ export class Stage {
     )
     this.marks.add(this.path)
     this.materials.onLoad = () => this.onChange()
-    this.materials.onSwap = () => this.onDiscard()
+    this.materials.onSwap = () => this.#discarding()
     this.materials.onModel = () => {
       this.build(this.#house)
       this.#back()
@@ -177,11 +185,25 @@ export class Stage {
   }
 
   /**
+   * Listens for when built parts are about to go so copies of them (such as a film) can let go; returns a function that
+   * stops listening.
+   */
+  onDiscard(listen: () => void): () => void {
+    this.#discard.add(listen)
+    return () => void this.#discard.delete(listen)
+  }
+
+  #discarding(): void {
+    // One of them may have made another one stop.
+    for (const listen of [...this.#discard]) if (this.#discard.has(listen)) listen()
+  }
+
+  /**
    * The graphics card was taken away (sleep, a driver update) and is back: three.js uploads everything again, but the
    * sky's light was drawn on the card and is lost.
    */
   #restored = () => {
-    this.onDiscard()
+    this.#discarding()
     this.#skyKey = ''
     this.#studio?.dispose()
     this.#studio = null
@@ -209,7 +231,7 @@ export class Stage {
 
   /** Takes a (changed) house; only the parts that differ are built again. `show` puts it into the picture. */
   build(house: House): void {
-    this.onDiscard()
+    this.#discarding()
     this.#house = house
     this.#expanse = expanseOf(house)
     // What was carried, or the floor it was carried on, is gone (undone).
@@ -229,14 +251,14 @@ export class Stage {
       this.#expanse,
     ])
     if (structureKey !== this.#structureKey) {
-      for (const group of this.#structures.values()) discard(group)
+      for (const group of this.#structures.values()) disposeBuilt(group)
       this.#structures.clear()
       this.#structureKey = structureKey
     }
     const ids = new Set(house.objects.map((o) => o.id))
     for (const [id, { group }] of this.#objects) {
       if (!ids.has(id)) {
-        discard(group)
+        disposeBuilt(group)
         this.#objects.delete(id)
       }
     }
@@ -255,7 +277,7 @@ export class Stage {
       const key = JSON.stringify([looks, floor !== undefined, revision])
       const old = this.#objects.get(object.id)
       if (old?.key !== key || Object.entries(old.saw).some(([name, value]) => scene[name as keyof Scene] !== value)) {
-        if (old) discard(old.group)
+        if (old) disposeBuilt(old.group)
         const saw: Partial<Scene> = {}
         const watched = new Proxy(scene, {
           get: (target, name: keyof Scene) => (Object.assign(saw, { [name]: target[name] }), target[name]),
@@ -266,7 +288,7 @@ export class Stage {
       }
       this.place(object)
     }
-    discard(this.#underlays)
+    disposeBuilt(this.#underlays)
     this.#underlays = buildUnderlays(house, this.materials)
     this.scene.add(this.#underlays)
     this.#setMood()
@@ -380,7 +402,7 @@ export class Stage {
   #back(): void {
     const { view, room, lit = false, without, paint, underlays = view !== 'outside' } = this.#look
     // Through the ceiling one would see the floors above, too.
-    this.#apply(this.seeThrough && room !== undefined ? room : view, room, without, paint)
+    this.#apply(this.seeThrough && room !== undefined ? room : view, room, without, paint, lit)
     this.#underlays.visible = underlays
     this.lamp.visible = lit
     this.#dim(room !== undefined)
@@ -388,16 +410,16 @@ export class Stage {
 
   /** The sky's light comes through every ceiling: in a room there is less of it. */
   #dim(inside: boolean): void {
-    this.scene.environmentIntensity = this.#daylight * (inside ? 0.55 : 1)
-    this.#fill.intensity = this.#skylight * (inside ? 0.45 : 1)
+    this.scene.environmentIntensity = this.#daylight * (inside ? INDOOR_LIGHT.environment : 1)
+    this.#fill.intensity = this.#skylight * (inside ? INDOOR_LIGHT.fill : 1)
   }
 
   /** For a picture from inside of a whole house: the light a person who walks there has. */
-  #enter({ floor, light: [x, y, z] }: { floor: string; light: P3 }): void {
-    this.#apply('outside', floor)
+  #enter({ floor, light: [x, y, z] }: { floor: string; light: P3 }, near: THREE.Vector3): void {
+    this.#apply('outside', floor, ALL_LINES, null, true, near)
     this.#dim(true)
     this.lamp.position.set(x, z, -y)
-    this.lamp.intensity = 4
+    this.lamp.intensity = INDOOR_LIGHT.lamp
     this.lamp.visible = true
   }
 
@@ -409,7 +431,14 @@ export class Stage {
   }
 
   /** Puts the structure for a view into the scene and hides what it doesn't show. `room`: the floor one is inside. */
-  #apply(view: View, room?: string, without = ALL_LINES, paint: Paint | null = null): void {
+  #apply(
+    view: View,
+    room?: string,
+    without = ALL_LINES,
+    paint: Paint | null = null,
+    lit = this.#look.lit ?? false,
+    near?: THREE.Vector3,
+  ): void {
     const through = this.seeThrough
     const key = through ? `${THROUGH}${view}` : view
     let structure = this.#structures.get(key)
@@ -424,8 +453,10 @@ export class Stage {
     this.layer.visible = through
     this.scene.background = through ? SHEET : this.#sky
     if (through) this.layer.show(this.#house, view, this.#picked, without, paint)
-    const most = this.#look.lamps ?? MAX_LIGHTS
-    let lights = 0
+    // The camera's own lamp takes one slot of the fixed light count.
+    const budget = lit ? MAX_LIGHTS - 1 : MAX_LIGHTS
+    const cap = Math.min(Math.max(0, this.#look.lamps ?? MAX_LIGHTS), budget)
+    const lamps: THREE.Object3D[] = []
     const gone = this.#moves && awayIn(this.#house, this.#moves.motion)
     const garden = !buried(this.#house, view)
     for (const object of this.#house.objects) {
@@ -444,17 +475,30 @@ export class Stage {
       cutOpen(group, height === undefined ? undefined : height - group.position.y)
       fade(group, through && !isOutlet(object.type))
       group.traverse((node) => {
+        if (!node.userData.light) return
+        node.visible = false
         // Lamps cast no shadows: from outside, a room's light would shine through its walls.
-        const useful = view === 'outside' ? object.floor === room : group.visible
-        if (node.userData.light) node.visible = useful && lights++ < most
+        if (group.visible && (view !== 'outside' || object.floor === room)) lamps.push(node)
       })
     }
+    if (near && lamps.length > cap) {
+      const at = new THREE.Vector3()
+      const far = new Map(
+        lamps.map((node) => {
+          node.updateWorldMatrix(true, false)
+          return [node, node.getWorldPosition(at).distanceToSquared(near)]
+        }),
+      )
+      lamps.sort((a, b) => far.get(a)! - far.get(b)!)
+    }
+    const shown = Math.min(lamps.length, cap)
+    for (let i = 0; i < shown; i++) lamps[i]!.visible = true
     showUnderlays(this.#underlays, this.#house, view)
     this.#shown = view
     this.#carry()
     this.#trail.on(room ?? view)
     // The card has to learn every other number of lights anew, which takes seconds on a slow one.
-    for (const [i, spare] of this.#spares.entries()) spare.visible = lights > 0 && i < most - lights
+    for (const [i, spare] of this.#spares.entries()) spare.visible = (shown > 0 || lit) && i < budget - shown
     this.#shadowsDue = true
   }
 
@@ -490,18 +534,11 @@ export class Stage {
     return Math.max(400, sightOf(radiusOf(this.#expanse)))
   }
 
-  #skyLight(sky: THREE.Texture): THREE.WebGLRenderTarget {
-    const pmrem = new THREE.PMREMGenerator(this.renderer)
-    const light = pmrem.fromEquirectangular(sky)
-    pmrem.dispose()
-    return light
-  }
-
   /** The same light for everything that is shown alone, whatever time it is in the house. */
   #studioLight(): void {
     if (!this.#studio) {
       const sky = skyTexture(STUDIO)
-      this.#studio = this.#skyLight(sky)
+      this.#studio = skyLight(this.renderer, sky)
       sky.dispose()
     }
     this.#light(STUDIO, this.#studio)
@@ -519,17 +556,12 @@ export class Stage {
     this.#sky?.dispose()
     this.#environment?.dispose()
     this.#sky = skyTexture(m)
-    this.#environment = this.#skyLight(this.#sky)
+    this.#environment = skyLight(this.renderer, this.#sky)
     this.scene.background = this.#sky
     this.#light(m, this.#environment)
     this.#haze = new THREE.Fog(m.sky[2], radius * 2.5, sightOf(radius))
     this.hazy = this.#hazy
-    const shadow = this.#sun.shadow.camera
-    shadow.left = shadow.bottom = -radius
-    shadow.right = shadow.top = radius
-    shadow.near = 0.5
-    shadow.far = radius * 4
-    shadow.updateProjectionMatrix()
+    frameShadow(this.#sun, radius)
 
     if (this.#snow) {
       this.#snow.points.removeFromParent()
@@ -656,7 +688,7 @@ export class Stage {
         camera.position.copy(pose.position)
         camera.lookAt(pose.target)
         scene.fog = this.#clear(camera, pose, portrait !== undefined, Boolean(target.eyes || target.at))
-        if (room && !this.seeThrough && this.#shown === 'outside') this.#enter(room)
+        if (room && !this.seeThrough && this.#shown === 'outside') this.#enter(room, camera.position)
         if (portrait !== undefined) scene.background = PAPER
       }
       const seat = target.eyes && this.#objects.get(target.eyes)?.group
@@ -677,7 +709,10 @@ export class Stage {
       this.#moves = moves
       scene.background = background
       this.marks.visible = visible
-      renderer.setPixelRatio(ratio)
+      if (renderer.getPixelRatio() !== ratio) {
+        renderer.setSize(1, 1, false)
+        renderer.setPixelRatio(ratio)
+      }
       renderer.setSize(size.x, size.y, false)
       this.hazy = this.#hazy
       this.layer.size = signs
@@ -793,16 +828,17 @@ export class Stage {
   }
 
   dispose(): void {
-    this.onDiscard()
+    this.#discarding()
+    this.#discard.clear()
     this.renderer.domElement.removeEventListener('webglcontextrestored', this.#restored)
     this.#dropMoves()
     this.#trail.dispose()
     this.path.dispose()
     this.layer.dispose()
     this.#sun.dispose()
-    for (const { group } of this.#objects.values()) discard(group)
-    for (const group of this.#structures.values()) discard(group)
-    discard(this.#underlays)
+    for (const { group } of this.#objects.values()) disposeBuilt(group)
+    for (const group of this.#structures.values()) disposeBuilt(group)
+    disposeBuilt(this.#underlays)
     this.#objects.clear()
     this.#structures.clear()
     for (const one of shared) one.dispose()
@@ -817,27 +853,35 @@ export class Stage {
   }
 }
 
-function discard(group: THREE.Object3D): void {
-  group.removeFromParent()
-  group.traverse((node) => {
-    // Lines are the edges of walls one sees through.
-    if (node instanceof THREE.Mesh) forget(node)
-    if (node instanceof THREE.Mesh || node instanceof THREE.Line) letGo(node.geometry)
-    if (node instanceof THREE.InstancedMesh) node.dispose()
-  })
+const SOLID = new WeakMap<THREE.Mesh, { material: THREE.Material | THREE.Material[]; castShadow: boolean }>()
+
+/** A mesh as built, before any view-only cut or see-through fade. */
+export function unmutated(mesh: THREE.Mesh): {
+  geometry: THREE.BufferGeometry
+  material: THREE.Material
+  castShadow: boolean
+  count?: number
+} {
+  const { material, castShadow } = SOLID.get(mesh) ?? mesh
+  return {
+    geometry: wholeOf(mesh),
+    material: material as THREE.Material,
+    castShadow,
+    ...(mesh instanceof THREE.InstancedMesh && { count: copiesOf(mesh) }),
+  }
 }
 
 /** Pale furniture, or as it is again. */
 function fade(group: THREE.Object3D, pale: boolean): void {
   group.traverse((node) => {
-    if (!(node instanceof THREE.Mesh) || pale === (node.userData.solid !== undefined)) return
+    if (!(node instanceof THREE.Mesh) || pale === SOLID.has(node)) return
     if (pale) {
-      node.userData.solid = { material: node.material, castShadow: node.castShadow }
+      SOLID.set(node, { material: node.material, castShadow: node.castShadow })
       node.material = FADED
       node.castShadow = false
     } else {
-      Object.assign(node, node.userData.solid)
-      delete node.userData.solid
+      Object.assign(node, SOLID.get(node))
+      SOLID.delete(node)
     }
   })
 }

@@ -5,6 +5,7 @@ import { bounds } from '../../house/plan.js'
 import type { HouseObject, P2, Surface } from '../../house/schema.js'
 import { corners, onPlan } from '../../scenery/box.js'
 import { chance } from '../../scenery/dice.js'
+import { isGraded } from '../../scenery/grades.js'
 import { PAVED, SQUARE } from '../../scenery/stand.js'
 import { cutsOf, heightAt } from '../../scenery/ground.js'
 import { groundSurfaces } from '../../scenery/kinds.js'
@@ -410,7 +411,7 @@ export function* gardensAndFields(grown: Grown, lib: Materials): Steps<THREE.Gro
   const { outside } = grown
   const b = new Builder()
   const site = siteOf(b, grown, lib)
-  if (grown.ways[0]?.levels) terraces(b, grown, lib)
+  if (isGraded(grown.ways)) terraces(b, grown, lib)
   for (const { outline, is } of grown.layout?.open ?? []) {
     if (is === 'green') continue
     const material = lib.get(groundSurfaces(grown.ground).square)

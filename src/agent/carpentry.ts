@@ -1,7 +1,6 @@
 /** The programs that build a piece: running one, and running all of them again with other settings. */
 import { Host } from 'psychoscript'
 import { type Box, partBoxes, partsSize } from '../house/catalog.js'
-import { applyOps } from '../house/edit.js'
 import { movedTo } from '../house/cuts.js'
 import { turnedAbout } from '../house/expand.js'
 import { closest } from '../house/find.js'
@@ -12,7 +11,7 @@ import { BY_ITSELF } from '../house/look.js'
 import type { Control, HouseObject, P3, Part, Recipe } from '../house/schema.js'
 import { validateObject } from '../house/validate.js'
 import { errorsIn, type PropFault } from '../house/props.js'
-import { bench, designProblems, forBench, named, PIECE } from '../house/workshop.js'
+import { designProblems, forBench, named, PIECE } from '../house/workshop.js'
 import { runProps } from '../props/fill.js'
 import { chance } from '../sandbox/dice.js'
 import { type Bag, fail, isBag, ProgramError, runProgram, TIMEOUT } from './program.js'
@@ -137,7 +136,10 @@ function controlOf(name: string, value: unknown, options: Bag): Control {
     throw fail(`param("${name}", value, {min, max}): the value is a number, a color, true or false, or one of options`)
   }
   const { min = value / 2, max = value * 2, step } = options as { min?: number; max?: number; step?: number }
-  if (!(min < max) || value < min || value > max) throw fail(`param("${name}"): needs min < max with the value between`)
+  if (![min, max].every(Number.isFinite) || min >= max || value < min || value > max)
+    throw fail(`param("${name}"): needs numbers min < max with the value between`)
+  if (step !== undefined && !(Number.isFinite(step) && step > 0))
+    throw fail(`param("${name}"): step must be a number above 0`)
   const whole = Number.isInteger(value) && Number.isInteger(min) && Number.isInteger(max)
   return {
     name,
@@ -276,14 +278,9 @@ export function toolsFor(draft: Draft, code: string, furniture: Own, hooks: Hook
       const next: Bag = { ...(index < 0 ? {} : draft.parts[index]), ...clean, name: given }
       for (const [key, v] of Object.entries(next)) if (v === null || v === undefined) delete next[key]
       const made = next as unknown as Part
-      try {
-        applyOps(bench(), [
-          { op: 'add', to: 'objects', item: { id: PIECE, type: 'custom', position: [0, 0], parts: [made] } },
-        ])
-      } catch (error) {
-        const { message } = error as Error
-        throw fail(message.replaceAll(`object "${PIECE}", `, '').replaceAll(`object "${PIECE}": `, ''))
-      }
+      const problems = validateObject({ type: 'custom', parts: [made] })
+      if (problems.length)
+        throw fail(problems.join('\n').replaceAll(`object "${PIECE}", `, '').replaceAll(`object "${PIECE}": `, ''))
       if (index < 0) draft.parts.push(made)
       else draft.parts[index] = made
       return given

@@ -38,7 +38,7 @@ export class Grid {
   }
 
   /** A free square near a point, or -1. */
-  near(cells: Uint8Array, [x, y]: P2, most: number): number {
+  near(cells: Uint8Array, [x, y]: P2, most: number, ok?: (i: number) => boolean): number {
     let [best, off] = [-1, most]
     const [w, s] = this.corner
     const [column, row] = [Math.floor((x - w) / STEP), Math.floor((y - s) / STEP)]
@@ -48,7 +48,7 @@ export class Grid {
         const i = j * this.across + k
         if (!cells[i]) continue
         const far = Math.hypot(w + (k + 0.5) * STEP - x, s + (j + 0.5) * STEP - y)
-        if (far < off) [best, off] = [i, far]
+        if (far < off && (!ok || ok(i))) [best, off] = [i, far]
       }
     return best
   }

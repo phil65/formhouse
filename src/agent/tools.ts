@@ -9,7 +9,6 @@ import type { HouseStore } from '../house/store.js'
 import { freezeHouse, type ReadProp } from '../props/fill.js'
 import { cabinetTools, type PieceShot } from './cabinet.js'
 import { patternTools } from './pattern-book.js'
-import type { Decide } from '../scenery/sentence/answers.js'
 import type { Examples } from './examples.js'
 import type { FilmTry } from './films.js'
 import type { Try } from './moves.js'
@@ -71,8 +70,8 @@ export interface ViewControl {
   reveal?(id: string, top: number): void
   /** A PNG or JPEG data URL; doesn't move the person's camera. An empty target: what they see now. */
   capture(target: ViewTarget): Promise<string>
-  /** Stills of a film on one picture; `dark`: the numbers of those that are nearly black. */
-  sheet?(film: Film): Promise<{ picture: string; dark: string[] }>
+  /** Stills of a film on one picture; `dark`: the stills that are nearly black. */
+  sheet?(film: Film): Promise<{ picture: string; dark: readonly (string | { name: string; time: number })[] }>
   /** What there is to draw, as it is built by now: with it the agent hears when a thing or the house gets too heavy. */
   weights?(): Weights | undefined
 }
@@ -96,11 +95,6 @@ export interface ToolOptions {
   files?: (house: House) => Files | Promise<Files>
   /** There are pieces in files of their own, as for the prompt: reads one by the name a house has for it. */
   props?: ReadProp
-  /**
-   * There is a decision model: programs may ask it with `judge()`, such as whether a room they tried is any good. The same function as for
-   * `placeFrom`; `client.decide` of acp-web is one. What it is asked about is text from the house and from the program.
-   */
-  decide?: Decide
   /** In another language, as for the prompt. */
   examples?: Examples
   /** Programs may come from anybody, as on a server: none with a regular expression that could take forever, which no time limit stops. */

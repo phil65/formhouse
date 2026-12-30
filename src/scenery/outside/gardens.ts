@@ -57,8 +57,7 @@ function pathOf({ door, isBlocked, isYard, toPlan }: Around, site: Site): Garden
   for (let far = STEP; far < LONGEST; far += STEP) {
     const p: P2 = [first[0], first[1] - far]
     const on = toPlan(p)
-    const isThere =
-      site.isPaved(on) || site.layout.ways.some(({ line, wide }) => nearestOn(line, on).far < wide * LEVEL)
+    const isThere = site.isPaved(on) || site.isOnWay(on, LEVEL)
     if (isThere) {
       if (start[1] - p[1] < 0.4) return undefined
       const line = start === first && first !== at ? [at, first, p] : [start, p]

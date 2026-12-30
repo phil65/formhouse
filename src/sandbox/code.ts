@@ -56,10 +56,12 @@ export interface Code {
   (globals: Runtime.Globals, options?: RunOptions): Promise<Run>
   /** Which line of it an `Error().stack` of the run comes from: the innermost that isn't in what runs before it. */
   lineIn(stack: string): number | undefined
+  /** The line a constant of the file begins at, or one of its fields, from the AST already read. */
+  lineOf(name: string, field?: string): number | undefined
 }
 
 /** Not `randomUUID`: a page that comes neither by https nor from localhost hasn't got that. */
-const randomName = () =>
+export const randomName = (): string =>
   [...crypto.getRandomValues(new Uint8Array(16))].map((byte) => byte.toString(16).padStart(2, '0')).join('')
 
 const bytesOf = (value: unknown) => new TextEncoder().encode(JSON.stringify(value) ?? '').length
@@ -99,13 +101,17 @@ interface Node {
   properties?: (Node & { key?: { name?: string; value?: unknown } })[]
 }
 
-/** The line a constant of the file begins at, or one of its fields where the text has that; none when it can't be found. */
-export function lineOf(source: string, name: string, field?: string): number | undefined {
-  const statements = (read(source)?.ast as Node | undefined)?.body ?? []
+function lineInAst(ast: unknown, name: string, field?: string): number | undefined {
+  const statements = (ast as Node | undefined)?.body ?? []
   const all = statements.flatMap((node) => (node.declarations ?? []).map((one) => ({ node, ...one })))
   const found = all.find(({ id }) => id.name === name)
   const at = found?.init?.properties?.find(({ key }) => field !== undefined && (key?.name ?? key?.value) === field)
   return (at ?? found?.node)?.loc?.start.line
+}
+
+/** The line a constant of the file begins at, or one of its fields where the text has that; none when it can't be found. */
+export function lineOf(source: string, name: string, field?: string): number | undefined {
+  return lineInAst(read(source)?.ast, name, field)
 }
 
 const NO_REGEXP = 'there is no RegExp here: write the expression between slashes'
@@ -166,7 +172,10 @@ export function codeOf(source: string, options: CodeOptions): Code {
     }
     throw errorOf(result.error, around, result.error.kind === 'TimeoutExceeded' ? 'endless' : 'run', logs)
   }
-  return Object.assign(code, { lineIn: (stack: string) => lineIn(stack, around) })
+  return Object.assign(code, {
+    lineIn: (stack: string) => lineIn(stack, around),
+    lineOf: (name: string, field?: string) => lineInAst(read.value.ast, name, field),
+  })
 }
 
 interface Around {

@@ -1,5 +1,4 @@
 /** Masonry carrying a street, a flight of steps or a row of houses above the cut hillside. */
-import type * as THREE from 'three'
 import type { P2 } from '../../house/schema.js'
 import { corners, onPlan } from '../../scenery/box.js'
 import { reach } from '../../scenery/dice.js'
@@ -65,8 +64,7 @@ export function terraces(b: Builder, grown: Grown, lib: Materials) {
   }
 }
 
-export function raisedWay(way: Way, grown: Grown, lib: Materials, over: (a: P2, b: P2) => boolean): THREE.Mesh[] {
-  const b = new Builder()
+export function raisedWay(b: Builder, way: Way, grown: Grown, lib: Materials, over: (a: P2, b: P2) => boolean): void {
   const paving = lib.get(groundSurfaces(grown.ground).square)
   const wall = lib.get(STONE)
   const cap = lib.get(CAP)
@@ -149,5 +147,4 @@ export function raisedWay(way: Way, grown: Grown, lib: Materials, over: (a: P2, 
       from = to
     }
   }
-  return b.meshes()
 }

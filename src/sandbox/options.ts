@@ -2,8 +2,7 @@
  * The options of a program: what it may declare as `export const options`, and what may be set. A host makes a slider, a
  * list or a switch of each.
  */
-import { closest } from '../house/find.js'
-import { boolean, integer, isRecord, number, test, type Test } from '../house/shapes.js'
+import { boolean, closest, integer, isRecord, number, test, type Test } from './values.js'
 import { got, joined } from './words.js'
 
 interface About {

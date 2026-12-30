@@ -6,7 +6,7 @@
 import * as THREE from 'three'
 import type { MaterialLibrary } from '../build/materials.js'
 import { buildObject } from '../build/objects.js'
-import { letGo } from '../build/shared.js'
+import { disposeBuilt } from '../build/shared.js'
 import type { Lid } from '../build/slabs.js'
 import { buildStructure } from '../build/structure.js'
 import { finishPainting } from '../build/textures.js'
@@ -22,8 +22,8 @@ import { darkness } from '../house/sun.js'
 import { usuallyOpen } from '../house/switch.js'
 import { MAX_LIGHTS } from './stage.js'
 import { alike, Look, NOTHING, twin } from './reel-look.js'
-import { moodAt, moodBetween, ReelSky } from './reel-sky.js'
-import { Snowfall } from './sky.js'
+import { hasStars, moodAt, moodBetween, ReelSky } from './reel-sky.js'
+import { createFill, createRoomLamp, createSpareLights, createSun, frameShadow, INDOOR_LIGHT, Snowfall } from './sky.js'
 
 /** What the house on view lends for the copies. */
 export interface Lender {
@@ -46,6 +46,7 @@ export interface Frame {
 const SHADOWS = 1 / 15
 /** A narrow picture shows as much from left to right as one of this shape. */
 const NARROW = 1.4
+const MOVED = ['by', 'turn', 'scale'] as const
 
 const mix = THREE.MathUtils.lerp
 /** The plan's x, y, z are three's x, -z, y. */
@@ -65,6 +66,8 @@ interface Piece {
   door?: Piece | undefined
   /** The room whose ceiling it is: a flat one goes with the roof over it, but not without its room. */
   ceilingOf?: string | undefined
+  /** Whose shift, turn and scale move this piece. */
+  mover: string
   opening?: { item: Opening; wall: Wall }
   /** What opens on an object, by name. */
   joints?: string[]
@@ -147,14 +150,20 @@ export class Reel {
   #scene = new THREE.Scene()
   #camera = new THREE.PerspectiveCamera(40, 1, 0.05, 420)
   #pieces: Piece[] = []
+  /** Only those whose look, place or doors can change over the film. */
+  #dynamic: Piece[] = []
+  /** Only those that have a lamp in any of their looks. */
+  #lit = new Set<Piece>()
+  #onWays: Set<string>
+  #ready = false
   #sky: ReelSky
   #veil: Veil
-  #sun = new THREE.DirectionalLight()
-  #fill = new THREE.HemisphereLight('#ffffff', '#a89f8c')
+  #sun = createSun()
+  #fill = createFill()
   /** Light in the room the camera is in, as for someone who walks there. */
-  #lamp = new THREE.PointLight('#ffe2b8', 0, 14, 1.1)
+  #lamp = createRoomLamp()
   /** As many as the house on view has at most: the card has to learn every other number anew. */
-  #spares = Array.from({ length: MAX_LIGHTS - 1 }, () => new THREE.PointLight('#000000', 0, 0.01))
+  #spares = createSpareLights(MAX_LIGHTS - 1)
   #snow: Snowfall | null = null
   /** The structure in every season the film needs. */
   #structures = new Map<string, Map<string, THREE.Object3D>>()
@@ -177,12 +186,9 @@ export class Reel {
   ) {
     const { house, changing } = rehearsal
     this.#sunny = rehearsal.sunAt(0) !== undefined
+    this.#onWays = new Set(rehearsal.film.ways.flatMap(({ motion }) => motion.tracks.map(({ id }) => id)))
     this.#sky = new ReelSky(lender.renderer)
     this.#veil = new Veil(lender.renderer)
-    this.#sun.castShadow = true
-    this.#sun.shadow.mapSize.set(2048, 2048)
-    this.#sun.shadow.bias = -0.0004
-    this.#sun.shadow.normalBias = 0.03
     // Only what moves gets new places: a house has thousands of parts.
     this.#scene.matrixWorldAutoUpdate = false
     this.#scene.add(this.#sky.dome, this.#sun, this.#sun.target, this.#fill, this.#lamp, ...this.#spares)
@@ -246,11 +252,32 @@ export class Reel {
     }
   }
 
-  #add(piece: Omit<Piece, 'outer' | 'looks' | 'shown' | 'state'>): void {
+  #add(piece: Omit<Piece, 'outer' | 'looks' | 'shown' | 'state' | 'mover'>): void {
     const outer = new THREE.Group()
     outer.matrixAutoUpdate = false
     this.#scene.add(outer)
-    this.#pieces.push({ ...piece, outer, looks: new Map(), shown: [], state: '' })
+    const { changing } = this.rehearsal
+    // A ceiling moves with the roof, or with its room when only that is moved.
+    const isMoved = (one: string) => MOVED.some((property) => changing.get(one)?.has(property))
+    const mover =
+      piece.ceilingOf !== undefined && !isMoved(piece.id) && isMoved(piece.ceilingOf) ? piece.ceilingOf : piece.id
+    const added: Piece = { ...piece, mover, outer, looks: new Map(), shown: [], state: '' }
+    this.#pieces.push(added)
+    if (this.#changes(added)) this.#dynamic.push(added)
+  }
+
+  #changes({ id, ceilingOf, door, joints, saw }: Piece): boolean {
+    const { changing } = this.rehearsal
+    return (
+      changing.has(id) ||
+      (ceilingOf !== undefined && changing.has(ceilingOf)) ||
+      (door !== undefined &&
+        (Boolean(changing.get(door.id)?.has('open')) || (this.#sunny && this.#open(door, 0) > 0))) ||
+      ('season' in saw && Boolean(changing.get(SCENE)?.has('season'))) ||
+      (this.#sunny && 'time' in saw) ||
+      Boolean(joints?.some((name) => changing.get(`${id}/${name}`)?.has('open'))) ||
+      this.#onWays.has(id)
+    )
   }
 
   /** A film with a sun that moves has glass and mirrors of its own. */
@@ -300,12 +327,7 @@ export class Reel {
     const [w, s, e, n] = expanse.rect
     const radius = radiusOf(expanse)
     this.#sun.target.position.set((w + e) / 2, 0, -(s + n) / 2)
-    const { camera } = this.#sun.shadow
-    camera.left = camera.bottom = -radius
-    camera.right = camera.top = radius
-    camera.near = 0.5
-    camera.far = radius * 4
-    camera.updateProjectionMatrix()
+    frameShadow(this.#sun, radius)
     this.#scene.fog = new THREE.Fog('#ffffff', radius * 2.5, sightOf(radius))
     this.#camera.far = Math.max(420, sightOf(radius))
   }
@@ -315,13 +337,19 @@ export class Reel {
     drawing(this.lender.renderer, () => this.#prepare())
   }
   #prepare(): void {
-    const { seconds } = this.rehearsal
-    // Every look anything has during the film is built now.
-    for (let time = 0; time <= seconds; time += 0.25) this.#set(time)
+    const { seconds, house, sunAt } = this.rehearsal
+    let starry = hasStars(house.scene, sunAt(seconds))
+    // Every look anything has during the film is built now; the sky's light only once at the start.
+    for (let time = 0; time <= seconds; time += 0.25) {
+      this.#setLight(time, time === 0)
+      this.#setPieces(time)
+      starry ||= hasStars(house.scene, sunAt(time))
+    }
+    if (starry) this.#sky.prepareStars()
     // Surfaces nobody has seen yet would be painted bit by bit.
     finishPainting()
     const fades = (id?: string) => id !== undefined && this.rehearsal.changing.get(id)?.has('opacity')
-    const changing = this.#pieces.flatMap(({ id, ceilingOf, looks }) =>
+    const changing = this.#dynamic.flatMap(({ id, ceilingOf, looks }) =>
       looks.size > 1 || fades(id) || fades(ceilingOf) ? [...looks.values()] : [],
     )
     // Only a picture has the card really get everything ready; of that a dot is enough.
@@ -337,10 +365,11 @@ export class Reel {
       renderer.render(this.#scene, this.#camera)
     }
     renderer.setScissorTest(false)
-    for (const piece of this.#pieces) {
+    for (const piece of this.#dynamic) {
       for (const look of piece.looks.values()) look.show(piece.shown.includes(look) ? 1 : 0)
       piece.state = ''
     }
+    this.#sky.reset()
     this.#shadowsDue = 'now'
     this.#time = Number.NaN
   }
@@ -376,33 +405,44 @@ export class Reel {
     if (time === this.#time) return
     this.#time = time
     this.#setLight(time)
-    for (const piece of this.#pieces) this.#setPiece(piece, time)
+    this.#setPieces(time)
   }
 
-  #setLight(time: number): void {
+  #setPieces(time: number): void {
+    if (!this.#ready) {
+      for (const piece of this.#pieces) this.#setPiece(piece, time)
+      this.#ready = true
+      return
+    }
+    for (const piece of this.#dynamic) this.#setPiece(piece, time)
+  }
+
+  #setLight(time: number, sky = true): void {
     const { house, between, sunAt } = this.rehearsal
     const { scene } = house
     const sun = sunAt(time)
-    const season = between(SCENE, 'season', time)
-    const m = sun
-      ? moodAt(scene, sun)
-      : moodBetween(scene, season?.a ?? scene.season, season?.b ?? scene.season, season?.k ?? 0)
-    const night = 'night' in m ? (m as { night: number }).night : m.stars ? 1 : 0
-    this.#scene.environment = this.#sky.show(m, night, time)
-    this.#light = { environment: m.environment, fill: m.fill }
-    this.#exposure = m.exposure
-    this.#fill.color.set(m.sky[1])
-    this.#scene.fog!.color.set(m.sky[2])
-    this.#sun.color.set(m.sun.color)
-    this.#sun.intensity = m.sun.intensity
-    const from = new THREE.Vector3(...m.sun.from)
-      .normalize()
-      .multiplyScalar(this.#sun.shadow.camera.far / 2)
-      .add(this.#sun.target.position)
-    if (from.distanceTo(this.#sun.position) > 1e-3) this.#shadowsDue ||= 'soon'
-    this.#sun.position.copy(from)
-    this.#sun.updateMatrixWorld()
-    this.#sun.target.updateMatrixWorld()
+    if (sky) {
+      const season = between(SCENE, 'season', time)
+      const m = sun
+        ? moodAt(scene, sun)
+        : moodBetween(scene, season?.a ?? scene.season, season?.b ?? scene.season, season?.k ?? 0)
+      const night = 'night' in m ? (m as { night: number }).night : m.stars ? 1 : 0
+      this.#scene.environment = this.#sky.show(m, night, time)
+      this.#light = { environment: m.environment, fill: m.fill }
+      this.#exposure = m.exposure
+      this.#fill.color.set(m.sky[1])
+      this.#scene.fog!.color.set(m.sky[2])
+      this.#sun.color.set(m.sun.color)
+      this.#sun.intensity = m.sun.intensity
+      const from = new THREE.Vector3(...m.sun.from)
+        .normalize()
+        .multiplyScalar(this.#sun.shadow.camera.far / 2)
+        .add(this.#sun.target.position)
+      if (from.distanceTo(this.#sun.position) > 1e-3) this.#shadowsDue ||= 'soon'
+      this.#sun.position.copy(from)
+      this.#sun.updateMatrixWorld()
+      this.#sun.target.updateMatrixWorld()
+    }
     this.#dark = sun ? darkness(sun) : 0
     for (const [source, own] of this.#shiny as Map<THREE.MeshStandardMaterial, THREE.MeshStandardMaterial>) {
       own.envMapIntensity = mix(1, 0.3, this.#dark)
@@ -469,21 +509,16 @@ export class Reel {
   }
 
   #setPiece(piece: Piece, time: number): void {
-    const { id, object, outer } = piece
-    const { house, film, number, onWay, shifted, pivotOf } = this.rehearsal
+    const { id, object, outer, door, ceilingOf, mover } = piece
+    const { house, number, onWay, shifted, pivotOf } = this.rehearsal
     // What hangs on a door outside goes away with it when it opens.
-    const { door, ceilingOf } = piece
     const left = (one: string) => clamp(number(one, 'opacity', time, 1))
     const opacity =
       left(id) * (ceilingOf === undefined ? 1 : left(ceilingOf)) * (door ? clamp(1 - this.#open(door, time) * 6) : 1)
     const { a, b, k } = this.#appearance(piece, time)
     const [open, joints] = [this.#open(piece, time), this.#joints(piece, time)]
-    // A ceiling moves with the roof, or with its room when only that is moved.
-    const isMoved = (one: string) =>
-      (['by', 'turn', 'scale'] as const).some((property) => this.rehearsal.changing.get(one)?.has(property))
-    const mover = ceilingOf !== undefined && !isMoved(id) && isMoved(ceilingOf) ? ceilingOf : id
     const [by, turn, scale] = [shifted(mover, time), number(mover, 'turn', time, 0), number(mover, 'scale', time, 1)]
-    const way = film.ways.length ? onWay(id, time) : undefined
+    const way = this.#onWays.has(id) ? onWay(id, time) : undefined
     const state = JSON.stringify([
       opacity,
       a,
@@ -555,6 +590,7 @@ export class Reel {
       look.show(0)
       piece.looks.set(key, look)
       piece.outer.add(look.root)
+      if (look.lights.length) this.#lit.add(piece)
     }
     return look
   }
@@ -574,9 +610,9 @@ export class Reel {
     this.#sky.dome.position.copy(camera.position)
     this.#sky.dome.updateMatrixWorld()
 
-    this.#scene.environmentIntensity = this.#light.environment * mix(1, 0.55, inside)
-    this.#fill.intensity = this.#light.fill * mix(1, 0.45, inside)
-    this.#lamp.intensity = 4 * inside
+    this.#scene.environmentIntensity = this.#light.environment * mix(1, INDOOR_LIGHT.environment, inside)
+    this.#fill.intensity = this.#light.fill * mix(1, INDOOR_LIGHT.fill, inside)
+    this.#lamp.intensity = INDOOR_LIGHT.lamp * inside
     this.#lamp.position.copy(there(light))
     this.#lamp.updateMatrixWorld()
     if (this.#snow) {
@@ -598,18 +634,18 @@ export class Reel {
       ]),
     )
     const at = new THREE.Vector3()
-    const lamps = this.#pieces.flatMap((piece) => {
+    const lamps: { light: THREE.PointLight; intensity: number; far: number }[] = []
+    for (const piece of this.#lit) {
       const share = piece.floor ? (open.get(piece.floor) ?? 0) : 1 - inside
-      return piece.shown.flatMap((look) =>
-        look.lights.flatMap(({ light, strength }) => {
+      for (const look of piece.shown) {
+        for (const { light, strength } of look.lights) {
           light.visible = false
           const intensity = strength * share * look.share
-          return look.root.visible && intensity > 0.01
-            ? [{ light, intensity, far: light.getWorldPosition(at).distanceTo(from) }]
-            : []
-        }),
-      )
-    })
+          if (look.root.visible && intensity > 0.01)
+            lamps.push({ light, intensity, far: light.getWorldPosition(at).distanceTo(from) })
+        }
+      }
+    }
     lamps.sort((a, b) => a.far - b.far)
     const [most, limit] = [MAX_LIGHTS - 1, lamps[MAX_LIGHTS - 1]?.far ?? Infinity]
     for (const { light, intensity, far } of lamps.slice(0, most)) {
@@ -630,12 +666,7 @@ export class Reel {
 
   dispose(): void {
     for (const { looks } of this.#pieces) for (const look of looks.values()) look.dispose()
-    for (const root of this.#built) {
-      root.traverse((node) => {
-        if (node instanceof THREE.Mesh || node instanceof THREE.Line) letGo(node.geometry)
-        if (node instanceof THREE.InstancedMesh) node.dispose()
-      })
-    }
+    for (const root of this.#built) disposeBuilt(root)
     for (const own of this.#shiny.values()) own.dispose()
     this.#snow?.dispose()
     this.#sun.dispose()
