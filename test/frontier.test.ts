@@ -30,16 +30,20 @@ test('a sign without a trade leaves the rooms for a home', async () => {
   expect(sign(home)).toBe(false)
 })
 
-test.each(['frontier', 'ghost-town'])(
+test.each([
+  ['frontier', 28],
+  ['ghost-town', 28],
+  ['fading-town', 25],
+])(
   '%s has a main street with shops or their old signs',
-  async (name) => {
+  async (name, count) => {
     const file = Bun.YAML.parse(await Bun.file(`${import.meta.dir}/../examples/${name}.scenery.yaml`).text())
     const { grown, problems, style } = await growScenery(file)
     expect([...problems, ...style]).toEqual([])
     const houses = grown!.houses.map((one) => one.house)
-    expect(houses).toHaveLength(28)
+    expect(houses).toHaveLength(count)
     expect(houses.some((h) => h.objects.some((o) => o.parts?.some((p) => p.shape === 'text')))).toBe(true)
-    expect(houses.some((h) => h.floors[0]!.rooms.some((r) => r.use))).toBe(name === 'frontier')
+    expect(houses.some((h) => h.floors[0]!.rooms.some((r) => r.use))).toBe(name !== 'ghost-town')
   },
   60_000,
 )

@@ -54,16 +54,43 @@ with houses. It changes the format, so it needs a design of its own first.
 1. **An old town by simulated settlers.** People walk between a well, a church, a gate and a bridge; paths wear in where many walk, houses line up
    along them, later ones fill the gaps. It gives crooked lanes, dead ends and yards for a reason, and directly as ways and plots, not as cells.
    To solve: lanes that are wide enough, plots a style can use, an end after a fixed number of steps. Judge ten seeds beside the village's.
-2. **An old town by rewrite rules**, the other candidate for the same place: a small rule engine on a coarse grid (lane, house, yard), the result
-   turned into ways and plots. [MarkovJunior](https://github.com/mxgmn/MarkovJunior) (MIT) is the model: an ordered list of rules, the first that matches is
-   applied at a random match until none does. Rules are short, but it is hard to foresee what one will do. The same engine would do for caves,
-   ruins and what spreads: ivy, moss, the edge of a wood. Not for houses, furniture and grids.
+2. **A town that ages by rewrite rules**: tried, see [below](#a-town-that-ages). The same way of working might do for caves, ruins and what spreads: ivy, moss, the edge of a wood.
 3. **Furniture by optimization.** Score a furnished room (free ways, light at the desk, the sofa faces the television, nothing before a window),
    move things a little, keep what is better. It could start from what `growInsides` makes, so the rules of today stay the first draft. To solve: the
    same result on every machine, and a fixed number of steps instead of a time limit. Read: "Make it Home" (Yu and others, 2011), "Interactive Furniture
    Layout Using Interior Design Guidelines" (Merrell and others, 2011).
 4. **Trees with real branches by space colonization.** Points fill the crown, branches grow towards the nearest and use them up. For the few trees a
    camera stands next to; those of today stay for all others. Read: "Modeling Trees with a Space Colonization Algorithm" (Runions and others, 2007).
+
+## A town that ages
+
+Tried on 2026-12-30 with `scripts/history.ts`. Each house is made from its plot alone and never knows another one, so nothing spreads: decay is one word for the whole town. The idea to change that is from
+[MarkovJunior](https://github.com/mxgmn/MarkovJunior), an ordered list of rules that react to what earlier ones did. There is no grid here: the cells are the plots, and neighbours are next to each other, across the way or round the corner.
+
+```bash
+bun scripts/history.ts examples/frontier.scenery.yaml -o out/old.scenery.yaml --years 30
+```
+
+It runs once over the finished town and writes ordinary `changes`: `condition` for a house, `none` for a gap, and as many fewer `houses`, so that none comes at the end instead. What the author has said stays. Every year each rule looks at every plot,
+in this order. The weight is the chance in a year where all speaks for it:
+
+| Rule | Weight |
+| --- | --- |
+| People leave the far ends of the town first. | 0.08 |
+| Nobody stays long beside an empty house. | 0.12 |
+| Somebody always comes back to the square. | 0.3 |
+| Empty houses lose their paint, and then their windows. | 0.25 |
+| Nobody paints a house beside a ruin. | 0.2 |
+| Empty houses are left to fall down here. | 0.1 |
+
+Does it look better? Two controls have the same outcomes on other plots, as many of each condition, gaps and signs: `--scatter` by chance, `--graded` the worse ones further out, with some chance in it.
+
+- **Better than scattered**, mostly from the street: people live around the square, and the street goes grey further out, as in [the example](../examples/fading-town.scenery.yaml). Scattered, a boarded-up shop stands at the square and a freshly painted house
+  at the end of the road. With names hidden the right one was found in 8 of 8 pairs, by the agent that wrote the rules. From above one sees mostly roofs, and in some seeds hardly a difference.
+- **No better than graded**: a town sorted by distance looks just as good. There 6 of 8 were found, by dead houses at the square, which is no merit. As many neighbours are alike in both (47% on average of ten seeds, 32% scattered).
+- **So it is the distance from the square that one sees**, not the reaction to neighbours. A larger town with four side streets (60 houses, four seeds) showed no more of it, neither from above nor from the street.
+
+For a fading town a gradient by distance would do, in a few lines and without rules. Rules could be worth it where one sees what caused what: a fire that jumps from roof to roof, a flood along a river. Not tried.
 
 ## The rest of the field
 
@@ -72,7 +99,7 @@ with houses. It changes the format, so it needs a design of its own first.
 | Shape grammars | shapes are split and replaced: front, storeys, windows. "Procedural Modeling of Buildings" (Müller and others, 2006), CityEngine | styles do it as code already; perhaps a small helper for fronts |
 | L-systems | rewrite rules that branch. "Procedural Modeling of Cities" (Parish and Müller, 2001) | climbing plants, ways that branch |
 | Noise and erosion | soft randomness, then water that carries soil away | hills with valleys, the ranges on the horizon |
-| Voronoi, subdivision | land is cut into cells, then into plots | quarters and plots of an old town, together with 1 or 2 |
+| Voronoi, subdivision | land is cut into cells, then into plots | quarters and plots of an old town, together with 1 |
 | Tensor fields | streets follow a field of directions. "Interactive Procedural Street Modeling" (Chen and others, 2008) | a city that bends along a river or a coast |
 | [Wave Function Collapse](https://github.com/mxgmn/WaveFunctionCollapse) | tiles, and rules which of them fit together | castles, harbours, walls made of a few pieces |
 | Cellular automata | cells react to their neighbours | caves |
