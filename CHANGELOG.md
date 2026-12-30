@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-30
+
 - **Things stand on boards**: a part with `rest: true` is a place to put things on, a thing says in `stands` what it is on: `"desk"` for its top, `"shelf/middle"` for the part with this name. How high it is follows from there, so it stays on its board when the shelf is
   moved, turned, stretched or built anew. `place: {on: "shelf/middle"}` puts it there, dragging finds the board under the pointer, and programs read `stands` and `rests`. The pieces that come along have it on their tops, seats and boards; what one puts on a sofa or a chair from
   a file lies on its seat now, not on its back.
