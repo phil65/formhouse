@@ -235,3 +235,37 @@ What to mind:
 - The line of a host that says what is being made goes by the tool's `name` now (housewizard); here it would be the `label`.
 
 Not decided: whether it is worth it, and whether the workshop's `build` should take the same `furniture()`.
+
+## What an agent gets to see (2026-12-30)
+
+A program can return a lot in one call, and pictures are the most expensive part of it. How many, how large and how arranged was decided by feel and never tried out:
+`look` gives single pictures of 1024 x 768, at most four per program; a thing alone comes from the front and the back on one sheet; own furniture comes on a sheet of up to twelve.
+
+**The question:** four perspectives as four pictures, or as one sheet? Which is cheaper, and with which does an agent find more mistakes?
+
+**What it costs** follows from the documentation of the providers (read 2026-12-30, tokens calculated, not measured):
+
+| | 4 pictures of 1024 x 768 | one sheet of 2048 x 1536 | one sheet of 1024 x 768 |
+| --- | --- | --- | --- |
+| Claude (4.7 and later; 28 px patches) | 4,144 | 4,070 | 1,036 |
+| OpenAI (GPT-5.4 and later; 32 px patches, times 1.2) | 3,688 | 3,687, at detail `high` about 3,000 | 922 |
+| Gemini (3 and 4; a fixed number per picture) | 4,480 | 1,120 | 1,120 |
+
+So with Claude and OpenAI pixels cost, not the number of pictures: a sheet saves nothing by itself, only smaller views do. With Gemini a sheet costs a quarter, and gets a
+quarter of the detail. Older Claude models scale a picture down to about 1,570 tokens. What an agent's own program does to pictures on their way to the model is not known.
+
+**What is open is how well they see.** To be tried with houses that have known mistakes (a chair in a wall, a floating vase, a door behind a wardrobe, a wrong color), the same views each time:
+
+- four pictures, one sheet with the same pixels, one sheet with a quarter of them; mistakes found, false alarms, tokens, time;
+- whether words below each view help, and whether an agent still knows which view it saw something in;
+- several models, for what suits one may not suit another.
+
+**What could come of it:**
+
+- `look([...])` with several views on one sheet, or a small sheet first and one view large when something looks odd;
+- before and after beside each other;
+- a photo beside the picture from the same place, for rebuilding a real house;
+- fewer pictures by themselves after a change, if they turn out not to help.
+
+It belongs to a larger question: what else one powerful call should give back, in words, numbers and pictures, so that the next call is the right one. Not decided; a small series
+first, before anything is built.

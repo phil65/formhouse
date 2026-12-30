@@ -87,6 +87,13 @@ follow from the walls over shared points, would rule out gaps but be a new forma
 - Only what is connected, not what happens to lie on the same line. A small tolerance for numbers that nearly match.
 - To be thought through: half of a long wall (needs a short wall in between), a wall pushed past another one.
 
+**With it, on the same knowledge of which walls meet** (owner, 2026-12-30). Both only help while something is written; the file stays as it is.
+
+- **A room from a point:** `add("room", {name: "Kitchen", at: [3, 2]}, floor)` finds the outline from the walls around the point. Now an agent works out the same corners twice, once
+  for the walls and once for the rooms. Where the walls don't close, it is refused and says where the gap is. Open rooms without a wall between them still take an `outline`.
+- **Small gaps close themselves:** a new wall that ends just short of another one (up to 25 cm, as in the check of the building) is drawn to its centre line, and the answer says so for
+  each wall. There: 30 cm, `packages/core/src/agent-operations/author-scene.ts`. Walls that are there already are only warned about.
+
 **The price.** A file can still contradict itself, when somebody sets the numbers of a wall directly. The [check of the building](#1-check-the-building) says
 so; it can't be ruled out. "This room stays 4 m wide" can't be said in either way, and is not planned.
 
@@ -142,6 +149,7 @@ mark every board, seat and table top on which things can stand with `rest: true`
 - Doors and windows with an arch.
 - A picture from the free corner of a room that sees the most of it: `look` takes a room as a place already, but not the best corner.
 - A hint when something that hangs on a wall faces it.
+- A photo beside the picture of the same place, to compare: `view_scene` there returns both. Part of [what an agent gets to see](ideas.md#what-an-agent-gets-to-see-2026-12-30).
 - Walls and rooms rebuilt from a plan that remember which measures were guessed.
 - One saved house per release that added fields, and a test that opens them all.
 
