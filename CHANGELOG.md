@@ -4,6 +4,13 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- **A look may choose among several pieces for a kind**: `kinds: { chair: ["shell.prop.ts", "spindle.prop.ts"] }` is rolled once per house, as lists in `values` are, so all chairs of a house match. And a kind may name another piece or room that comes along,
+  by its name: `{ armchair: "sofa" }`; it is one step, never a chain. For hosts: a value of `look.kinds` may be a list now, and `filesOf` names the file this house has rolled.
+- **`examples/midcentury/`**: a look with a sofa, an armchair, a chair, a table, a bed and a floor lamp of its own.
+- **Fixed**: when a roof faded out in a film, the flat ceiling under it still cast its shadow and the room stayed dark ([#70](https://github.com/phil65/formhouse/issues/70)). The ceiling goes with the roof now, or with its room when only that is moved.
+- **Fixed**: snow depended on the pictures drawn before ([#71](https://github.com/phil65/formhouse/issues/71)). A second has the same flakes in every run and in any order. `Stage.snow(seconds, now)` goes by `now` alone; `Snowfall.at(seconds, around)` replaces `step` and `follow`.
+- [docs/architecture.md](docs/architecture.md): how houses, films, people and a stage go together.
+
 ## [0.28.0] - 2026-12-29
 
 - **Grass has blades in villages and cities, too**: around who walks through a place, on its hills, on a heath and in the grass between the dunes of a beach. They leave out ways, the square, pavements, houses, terraces, beds, fields and
