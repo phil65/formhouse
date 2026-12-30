@@ -4,7 +4,7 @@ import { buildScenery, type BuiltScenery, MaterialLibrary, SceneryBuilder } from
 import { thingOf } from '../src/build/scenery/merge.js'
 import { shellSteps } from '../src/build/scenery/shell.js'
 import { Kept } from '../src/kept.js'
-import { atOnce } from '../src/steps.js'
+import { atOnce, type Steps, Turns } from '../src/steps.js'
 import { type GrowOptions, growScenery, type Scenery, SceneryMemory } from '../src/scenery/index.js'
 import type { House } from '../src/index.js'
 
@@ -273,6 +273,18 @@ test('others have their turn while a place is built', async () => {
   expect(turns).toBeGreaterThan(2)
 }, 30_000)
 
+test('work that is stopped before it begins does nothing', async () => {
+  const stop = new AbortController()
+  stop.abort()
+  let steps = 0
+  // eslint-disable-next-line require-yield
+  const work = function* (): Steps {
+    steps++
+  }
+  await expect(new Turns(stop.signal).run(work())).rejects.toThrow()
+  expect(steps).toBe(0)
+})
+
 describe('what is kept', () => {
   test('never gets more than the latest place and the one before it need', async () => {
     const builder = new SceneryBuilder(lib)
@@ -331,6 +343,33 @@ describe('what is kept', () => {
     first.round.stop()
     expect(kept.weight).toBe(4)
     expect(place('ab')).toBe('ab')
+  })
+
+  test('is of the round that began last, whichever is done first', () => {
+    const { kept, place } = letters()
+    place('ab')
+    const [first, second] = [need(kept, 'cd'), need(kept, 'ef')]
+    second.round.done()
+    first.round.done()
+    expect(kept.weight).toBe(4)
+    // The first one is the place before.
+    place('g')
+    expect(place('efcdab')).toBe('ef')
+    // Of three the second one is before the last, in whatever order they end.
+    const three = letters()
+    const [a, b, c] = [need(three.kept, 'ab'), need(three.kept, 'cd'), need(three.kept, 'ef')]
+    for (const { round } of [c, b, a]) round.done()
+    expect(three.place('abcdef')).toBe('cdef')
+  })
+
+  test('is not lost when an older round makes something later or is done meanwhile', () => {
+    const { kept, place } = letters()
+    const older = kept.round()
+    const stopped = need(kept, 'xyz')
+    older.set('a', 'a')
+    older.done()
+    stopped.round.stop()
+    expect(place('axyz')).toBe('axyz')
   })
 
   test('is not lost when the next one is stopped at once, too', () => {
