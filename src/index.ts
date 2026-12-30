@@ -43,6 +43,15 @@ export {
   slug,
 } from './house/edit.js'
 export { type MovedWall, type MoveOptions, moveWall } from './house/move-wall.js'
+export {
+  addRoom,
+  type Division,
+  type DoorWish,
+  joinRooms,
+  type NewRoom,
+  type RoomChange,
+  splitRoom,
+} from './house/room-ops.js'
 export { outlineAround } from './house/walls.js'
 export { closest, entries, find, type Found, type Kind } from './house/find.js'
 export { HouseStore, type StoreOptions } from './house/store.js'

@@ -31,6 +31,7 @@ import {
 } from '../house/plan.js'
 import { isOutlet, lineLength, withoutCable } from '../house/lines.js'
 import { moveWall } from '../house/move-wall.js'
+import { addRoom, type Division, joinRooms, type NewRoom, type RoomChange, splitRoom } from '../house/room-ops.js'
 import { lengthOf } from '../house/motion.js'
 import { powerOf } from '../house/power.js'
 import {
@@ -513,6 +514,13 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
       }
       const idsOf = (ids: unknown, ...kinds: Found['kind'][]) =>
         (Array.isArray(ids) ? ids : [ids]).map((id) => must(id, ...kinds).id)
+      /** Of what makes or takes a whole room; what one may not expect is told. */
+      const inSteps = (name: string, work: () => RoomChange): string => {
+        const { ops, notes, id } = guard(work)
+        edit(ops)
+        for (const text of notes) hints.add(`${name}: ${text}.`)
+        return id
+      }
       const target = (value: unknown): ViewTarget => {
         if (value === undefined || value === null) return {}
         const wanted = isBag(value) ? value : { focus: value }
@@ -868,6 +876,15 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           for (const text of notes) hints.add(`moveWall: ${text}.`)
           return done
         }),
+        addRoom: Host.fn(([fields]) => inSteps('addRoom', () => addRoom(draft, fields as NewRoom))),
+        split: Host.fn(([room, fields]) =>
+          inSteps('split', () => splitRoom(draft, must(room, 'room').id, fields as Division)),
+        ),
+        join: Host.fn(([room, other, fields]) =>
+          inSteps('join', () =>
+            joinRooms(draft, must(room, 'room').id, must(other, 'room').id, isBag(fields) ? fields : {}),
+          ),
+        ),
         check: Host.fn(([what, fields]) =>
           guard(() => {
             const tried = (op: Bag) => apply([op]).warnings

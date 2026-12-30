@@ -324,7 +324,7 @@ function graphOf(segments: Segment[]) {
 }
 
 /** Without the points at which an outline goes straight on. */
-const straight = (outline: P2[]): P2[] =>
+export const straight = (outline: P2[]): P2[] =>
   outline.filter((p, i) => {
     const [a, b] = [outline.at(i - 1)!, outline[(i + 1) % outline.length]!]
     const [u, v] = [minus(p, a), minus(b, p)]

@@ -97,7 +97,7 @@ const VERBS: Record<string, 'set' | 'add' | 'remove'> = {
 /** Lists that have their own ops, so a `set` can't wipe them out. */
 const LISTS = ['floors', 'roofs', 'objects', 'lines', 'circuits', 'zones', 'rooms', 'openings', 'items', 'underlays']
 
-const OPENING_DEFAULTS: Record<Opening['type'], Partial<Opening>> = {
+export const OPENING_DEFAULTS: Record<Opening['type'], Partial<Opening>> = {
   window: { width: 1.2, height: 1.3, sill: 0.9, panes: 2 },
   door: { width: 0.9, height: 2.05, sill: 0 },
   glassdoor: { width: 1.8, height: 2.2, sill: 0, panes: 2 },

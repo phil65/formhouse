@@ -85,6 +85,13 @@ const topics = (examples: Examples): Topic[] => [
     body: CUTS_GUIDE,
   },
   {
+    name: 'rooms',
+    description: 'For whole rooms, walls that move.',
+    simple:
+      'addRoom({beside: "kitchen", side: "east", size: [4, 3], name, from}), split("living", {side: "north", size: 3}), join("kitchen", "study"), moveWall(id, metres).',
+    body: ROOMS,
+  },
+  {
     name: 'floor-plan',
     description: 'For rebuilding the house from a floor plan. Always read it before.',
     body: floorPlanGuide(examples),
@@ -129,6 +136,18 @@ export const guideLines = (examples: Examples): string =>
   topics(examples)
     .map(({ name, description, simple }) => `- ${name}: ${description}${simple ? ` ${simple}` : ''}`)
     .join('\n')
+
+const ROOMS = `Each does all of it in one step: walls that meet, outlines, a door, a roof. When it doesn't fit nothing changes, and the error says what would. What comes out are ordinary walls, rooms and doors: change them one by one afterwards. Sizes in metres, from the middle of one wall to that of the next.
+- addRoom({beside: roomId, side: "north"|"east"|"south"|"west", size: [west to east, south to north], name, from, at, door, roof}) returns the id of the new room. It shares the wall of the house that is there. size: 3 = only how far it goes out, as long as that side. at: how many metres from the southern or western end of that side it begins. It has a flat roof where nothing is over it (roof: false: none) and no window yet: add("window", {}, wallId), its walls are called after it, "bedroom-2-west".
+- split(roomId, {side, size, name, from, door}): the part at that side, so many metres deep, becomes a room of its own; returns its id. The other part keeps the id, name and what furnishes it. Things of the person that stand where the wall is now have to be moved.
+- join(roomId, otherId, {name}): the walls between them go, with their doors. The first one stays, with its floor and walls; what furnished the other by itself is gone.
+- door: true (without it), false, "passage", "glassdoor", or fields: {width: 1.2, at: metres from the first point of the wall}. It is put where nothing stands.
+- from: "living", "bedroom", "children", "kitchen", "dining", "study" or "bath" furnishes the room. All other fields of a room go as well: floor, walls, id.
+- moveWall(wallId or [ids], metres, {to, only}): with its corners, rooms, roof and what stands against it. An outer one goes outwards without to; one inside needs to: "north"… or the id of the room it goes into. only: roomId, just the part along that room. For all storeys name the wall of each: ["g-west", "u-west"].
+Example, a bath out of a large bedroom:
+const bath = split("bedroom", {side: "west", size: 2, name: "Bath", from: "bath"})
+return problems()
+`
 
 const LINES = `add("power" or network, cold, warm, waste, heating, {stops: ["fusebox", "socket-2", [x, y, height above the floor]], state, name}) in a program:
 - stops: at least two, ids of things or points in metres. The way through them is laid by itself, in the usual zones, around doors, from room to room through the ceiling (over: "floor" for the floor).

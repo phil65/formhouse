@@ -301,13 +301,13 @@ pick the same. If neither does, there is no score to build on. Not started.
 
 ## Building in larger steps (2026-12-30)
 
-Agreed with the owner as a plan; 3 is built, the others are not. The language of programs has the smallest step (`add("wall")`, `add("window")`) and the largest (a room that furnishes itself, `{from: "living"}`; a house from a few lines with `wishes`), and little
+Agreed with the owner as a plan; 1 to 3 are built, the others are not. The language of programs has the smallest step (`add("wall")`, `add("window")`) and the largest (a room that furnishes itself, `{from: "living"}`; a house from a few lines with `wishes`), and little
 in between. "Add a bedroom in the east" means that an agent works out four corners, writes them twice, for the walls and for the outline of the room, and adds a door and maybe a roof. That is where gaps come from.
 
 The most useful first; the names are drafts:
 
-1. **A room beside a room**: `addRoom({beside: "kitchen", side: "east", size: [4, 3], door: true, from: "bedroom"})`. It shares the wall that is there, adds the missing ones and a door, and furnishes itself.
-2. **Split and join**: `split("living", {at: 3.5, door: true})` puts a wall in and makes two rooms; `join("kitchen", "dining")` takes the wall between them away.
+1. **A room beside a room**: built (2026-12-30, `src/house/room-ops.ts`): `addRoom({beside: "kitchen", side: "east", size: [4, 3], from: "bedroom"})`. It shares the wall that is there, adds the missing ones, a door and a flat roof, and furnishes itself. Open: windows by itself, another roof than a flat one.
+2. **Split and join**: built, there as well: `split("living", {side: "north", size: 3})` makes a room of the part at that side, the same words as above instead of a place for the wall; `join("kitchen", "dining")` takes the walls between them away.
 3. **Move a wall** with what hangs on it: built, see [pascal.md](pascal.md#5-move-a-wall-and-what-hangs-on-it).
 4. **A storey**: `addStorey({like: "ground", stairs: "hall"})`: the outer walls of the one below, the roof lifted, the opening for the stairs.
 5. **Windows in a row**: `windows("south", {count: 4})`, even, and above those of the storey below.
@@ -320,7 +320,7 @@ The most useful first; the names are drafts:
 - Not everything becomes a function. Agents write loops well; it pays where geometry has to match, so for 1 to 4, less for 5.
 - The prompt is nearly full (`test/tools.test.ts`): a short line for each, the rest in a guide that is read when it is needed.
 
-**Begin with 1 to 3.** They need the same knowledge, which walls meet and which rooms lie along them, so they are one module, together with "a room from a point" and the gaps that close themselves in pascal.md: `src/house/walls.ts`.
+1 to 3 need the same knowledge, which walls meet and which rooms lie along them: `src/house/walls.ts`.
 
 **Does it help?** Some six wishes (a bedroom in the east, an open kitchen, a bath out of a large bedroom, a wall half a metre further out, …), each done by an agent with and without the functions; compared are gaps and other findings of the check of the
 building, corrections and tokens. A function that wins nothing goes again.

@@ -1043,3 +1043,23 @@ test('a wall moves with what hangs on it, in one step, and what stayed is told',
   )
   expect(room.text).toMatch(/\b9\.\d+$/)
 })
+
+test('rooms in one step: added, divided and joined, with what one may not expect', async () => {
+  const { store, run } = setup()
+  const { text } = await run(
+    'const id = addRoom({beside: "living", side: "west", size: [4, 3], name: "Guests"}); return [id, house.get(id).area, house.get(id + "-door").wall]',
+    'A room for guests',
+  )
+  expect(text).toContain('addRoom: "guests" has no window yet.')
+  expect(text).toMatch(/guests[^]*g-west/)
+  expect(store.history).toEqual(['A room for guests'])
+  const two = await run('return split("living", {side: "north", size: 3, name: "Dining"})')
+  expect(two.text).toContain('dining')
+  expect(two.text).toContain('rug')
+  const one = await run('join("living", "dining", {name: "Large room"}); return house.get("living").name')
+  expect(one.text).toContain('gone with the wall: dining-door')
+  expect(one.text).toContain('Large room')
+  const caught = await run('try { split("living", {side: "north", size: 9}) } catch (e) { return e.message }')
+  expect(caught.text).toContain('size must be')
+  await expect(run('join("living", "sofa")')).rejects.toThrow('sofa')
+})

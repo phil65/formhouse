@@ -1,0 +1,194 @@
+/** Rooms in one step: one more beside another, one divided, two made one. */
+import { describe, expect, test } from 'bun:test'
+import { buildingFaults } from '../src/house/building-check'
+import { applyOps } from '../src/house/edit'
+import { area, roomAt } from '../src/house/plan'
+import { addRoom, type Division, joinRooms, type NewRoom, type RoomChange, splitRoom } from '../src/house/room-ops'
+import { findWay } from '../src/house/route'
+import type { Floor, House, P2, Room, Side, Wall } from '../src/house/schema'
+import { growHouse } from '../src/scenery/house'
+import { testHouse } from './house'
+
+const home = testHouse('en')
+
+function done(house: House, { ops, notes, id }: RoomChange) {
+  const { house: after } = applyOps(house, ops)
+  expect(buildingFaults(after, house).map(({ message }) => message)).toEqual([])
+  return { after, notes, id, room: room(after, id) }
+}
+const add = (options: NewRoom, house = home) => done(house, addRoom(house, options))
+const split = (id: string, options: Division, house = home) => done(house, splitRoom(house, id, options))
+const join = (one: string, other: string, house = home) => done(house, joinRooms(house, one, other))
+const why = (work: () => unknown): string => {
+  try {
+    work()
+  } catch (error) {
+    return (error as Error).message
+  }
+  return 'it works'
+}
+const floors = (house: House): Floor[] => house.floors
+const room = (house: House, id: string): Room =>
+  floors(house)
+    .flatMap(({ rooms }) => rooms)
+    .find((one) => one.id === id)!
+const wall = (house: House, id: string): Wall | undefined =>
+  floors(house)
+    .flatMap(({ walls }) => walls)
+    .find((one) => one.id === id)
+const ids = (items: { id: string }[]) => items.map(({ id }) => id)
+const box = (outline: P2[]) => {
+  const [xs, ys] = [outline.map(([x]) => x), outline.map(([, y]) => y)]
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
+}
+const newWalls = (after: House, before = home) => {
+  const old = new Set(ids(floors(before).flatMap(({ walls }) => walls)))
+  return ids(floors(after).flatMap(({ walls }) => walls)).filter((id) => !old.has(id))
+}
+
+describe('one more room', () => {
+  test('shares the wall that is there and gets three more, a door and a flat roof', () => {
+    const { after, id, room, notes } = add({ beside: 'living', side: 'west', size: [4, 3], name: 'Bedroom', from: 'bedroom' }) // prettier-ignore
+    expect(id).toBe('bedroom-2')
+    expect(box(room.outline)).toEqual([-4, 0, 0, 3])
+    expect(newWalls(after).toSorted()).toEqual(['bedroom-2-north', 'bedroom-2-south', 'bedroom-2-west'])
+    expect(ids(wall(after, 'g-west')!.openings)).toContain('bedroom-2-door')
+    expect(after.roofs.at(-1)).toMatchObject({ type: 'flat', rect: [-4.15, -0.15, -0.15, 3.15] })
+    expect(findWay(after, 'front-door', id)).not.toHaveProperty('why')
+    expect(notes).toEqual(['"bedroom-2" has no window yet'])
+  })
+
+  test('as long as that side without a second measure; windows that looked out there are gone, and told', () => {
+    const { after, notes, room } = add({ beside: 'study', side: 'north', size: 3.5, id: 'sun-room', roof: false })
+    expect(box(room.outline)).toEqual([7, 8, 10, 11.5])
+    expect(ids(wall(after, 'g-north')!.openings)).not.toContain('study-window')
+    expect(notes[0]).toContain('study-window looked out')
+    expect(after.roofs).toHaveLength(home.roofs.length)
+  })
+
+  test('in a corner of the house: only what is missing of its walls', () => {
+    const { after } = add({ beside: 'garage', side: 'north', size: 2, id: 'shed-room', door: 'passage' })
+    expect(newWalls(after).toSorted()).toEqual(['shed-room-east', 'shed-room-north', 'shed-room-west'])
+    // The house itself is the rest of the wall in the west.
+    expect(wall(after, 'shed-room-west')).toMatchObject({ from: [10, 9], to: [10, 8] })
+    expect(wall(after, 'garage-north')!.openings.at(-1)).toMatchObject({ id: 'shed-room-door', type: 'passage' })
+  })
+
+  test('upstairs, on the roof of the garage: a roof of its own', () => {
+    const { after } = add({ beside: 'craft', side: 'east', size: [3, 3], id: 'loggia' })
+    expect(after.roofs.at(-1)).toMatchObject({ id: 'loggia-roof', eaves: 5.5 })
+    expect(after.floors[1]!.rooms.at(-1)!.id).toBe('loggia')
+    // Over nothing: it is told.
+    const over = applyOps(home, addRoom(home, { beside: 'bedroom', side: 'west', size: 2 }).ops)
+    expect(over.house.floors[1]!.rooms).toHaveLength(home.floors[1]!.rooms.length + 1)
+    expect(addRoom(home, { beside: 'bedroom', side: 'west', size: 2 }).notes.join()).toContain('nothing is under')
+  })
+
+  test("what doesn't fit says what would", () => {
+    const wide = why(() => addRoom(home, { beside: 'living', side: 'west', size: 9 }))
+    expect(wide).toContain('the plot ends there')
+    const [, x, y] = /size: \[([\d.]+), ([\d.]+)\] fits/.exec(wide)!
+    expect(box(add({ beside: 'living', side: 'west', size: [+x!, +y!] }).room.outline)[0]).toBeCloseTo(-x!)
+    expect(why(() => addRoom(home, { beside: 'kitchen', side: 'east', size: [4, 3] }))).toContain('"garage" is there already') // prettier-ignore
+    expect(why(() => addRoom(home, { beside: 'living', side: 'west', at: 20 }))).toContain("isn't beside")
+    expect(why(() => addRoom(home, { beside: 'living', side: 'left' as Side }))).toContain('not "left"')
+    expect(why(() => addRoom(home, { beside: 'attic', side: 'west' }))).toContain('there is no room "attic"; there are "living"') // prettier-ignore
+    expect(why(() => addRoom(home, { beside: 'living', side: 'west', size: [4, 0.2] }))).toContain('at least 0.8')
+  })
+})
+
+describe('one room divided', () => {
+  test('the part at that side is the new one, with a door where nothing stands', () => {
+    const { after, id, room: bath } = split('bedroom', { side: 'west', size: 2, name: 'Bath 2', from: 'bath' })
+    expect([box(bath.outline), box(room(after, 'bedroom').outline)]).toEqual([
+      [0, 0, 2, 4],
+      [2, 0, 5, 4],
+    ])
+    expect(bath).toMatchObject({ name: 'Bath 2', from: 'bath', floor: room(home, 'bedroom').floor })
+    expect(ids(wall(after, `bedroom-${id}`)!.openings)).toEqual(['bath-2-door'])
+    expect(wall(after, `bedroom-${id}`)!.exterior).toBeFalsy()
+  })
+
+  test('half without a size, beside a window that is in the way; with a size it says which would do', () => {
+    const { room: dining } = split('living', { side: 'north', name: 'Dining' })
+    expect(area(dining.outline)).toBeCloseTo(16)
+    const window = home.floors[0]!.walls.find(({ id }) => id === 'g-west')!.openings.find(({ type }) => type === 'window')! // prettier-ignore
+    const size = window.at
+    const said = why(() => splitRoom(home, 'living', { side: 'north', size }))
+    expect(said).toContain(`the new wall would end in ${window.id}`)
+    const other = Number(/size ([\d.]+)/.exec(said)![1])
+    expect(split('living', { side: 'north', size: other }).room.outline).toHaveLength(4)
+    expect(why(() => splitRoom(home, 'living', { side: 'north', size: 7.6 }))).toContain('size must be 0.8 to 7.2 m')
+  })
+
+  test('without a door, or with one of these fields', () => {
+    expect(split('living', { side: 'north', size: 3, id: 'x', door: false }).after.floors[0]!.walls.at(-1)!.openings).toEqual([]) // prettier-ignore
+    const { after } = split('living', { side: 'north', size: 3, id: 'x', door: { type: 'glassdoor', width: 1.6 } })
+    expect(wall(after, 'living-x')!.openings[0]).toMatchObject({ id: 'x-door', type: 'glassdoor', width: 1.6 })
+  })
+})
+
+describe('two rooms made one', () => {
+  test('the wall between them goes, what went with it is told', () => {
+    const { after, notes, room: living } = join('living', 'hall')
+    expect(box(living.outline)).toEqual([0, 0, 7, 8])
+    expect([wall(after, 'g-hall-west'), room(after, 'hall')]).toEqual([undefined, undefined])
+    expect(notes).toEqual(['gone with the wall: living-door'])
+  })
+
+  test('a wall that goes on is shortened, or cut in two, and keeps its openings in place', () => {
+    const hall = join('hall', 'study')
+    expect(wall(hall.after, 'g-hall-east')).toMatchObject({ from: [7, 0], to: [7, 4.5] })
+    expect(area(hall.room.outline)).toBeCloseTo(area(room(home, 'hall').outline) + area(room(home, 'study').outline))
+    const kitchen = join('kitchen', 'garage')
+    expect(wall(kitchen.after, 'g-east')).toMatchObject({ from: [10, 0], to: [10, 1] })
+    expect(wall(kitchen.after, 'g-east-2')).toMatchObject({ from: [10, 4.5], to: [10, 8], exterior: true })
+  })
+
+  test('only rooms beside each other, and none around another', () => {
+    expect(why(() => joinRooms(home, 'bedroom', 'bath'))).toContain('beside it are "child", "landing"')
+    expect(why(() => joinRooms(home, 'living', 'bedroom'))).toContain('different storeys')
+    expect(why(() => joinRooms(home, 'living', 'living'))).toContain('name two rooms')
+    const rect = (w: number, s: number, e: number, n: number): P2[] => [[w, s], [e, s], [e, n], [w, n]] // prettier-ignore
+    const around: House = structuredClone(home)
+    const base = around.floors[0]!.rooms[0]!
+    around.floors[0]!.rooms = [
+      { ...base, id: 'u', outline: [[0, 0], [9, 0], [9, 9], [6, 9], [6, 3], [3, 3], [3, 9], [0, 9]] }, // prettier-ignore
+      { ...base, id: 'lid', outline: rect(3, 6, 6, 9) },
+    ]
+    expect(why(() => joinRooms(around, 'u', 'lid'))).toContain('has no holes')
+  })
+
+  test('divided and joined again is the room from before', () => {
+    const { after, id } = split('living', { side: 'north', size: 3, name: 'Dining' })
+    const again = join('living', id, after)
+    expect(box(again.room.outline)).toEqual(box(room(home, 'living').outline))
+    expect(again.room.outline).toHaveLength(4)
+    expect(ids(again.after.floors[0]!.walls)).toEqual(ids(home.floors[0]!.walls))
+  })
+})
+
+test('a grown home: each change is a house without holes, or refused with a reason', async () => {
+  const house = (await growHouse({ from: 'suburb', seed: 6 })).house!
+  let changes = 0
+  for (const { id, open } of house.floors.flatMap(({ rooms }) => rooms)) {
+    if (open) continue
+    for (const side of ['north', 'east', 'south', 'west'] as const)
+      for (const work of [() => addRoom(house, { beside: id, side, size: 3 }), () => splitRoom(house, id, { side })]) {
+        let change: RoomChange | undefined
+        const said = why(() => (change = work()))
+        if (!change) {
+          expect(said).toMatch(/^(addRoom|split): /)
+          continue
+        }
+        changes++
+        const { house: after } = applyOps(house, change.ops)
+        const made = room(after, change.id)
+        const on = after.floors.find(({ rooms }) => rooms.includes(made))!
+        const [w, s, e, n] = box(made.outline) as [number, number, number, number]
+        expect(area(made.outline)).toBeGreaterThan(0.5)
+        if (made.outline.length === 4) expect(roomAt(on, [(w + e) / 2, (s + n) / 2])?.id).toBe(made.id)
+      }
+  }
+  expect(changes).toBeGreaterThan(10)
+}, 30_000)

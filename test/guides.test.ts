@@ -83,6 +83,7 @@ test('guides on demand: named in the prompt, read in a program, and data for a h
     'patterns',
     'shapes',
     'cuts',
+    'rooms',
     'floor-plan',
     'joints',
     'underlay',
