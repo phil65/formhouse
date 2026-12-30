@@ -35,7 +35,7 @@ import { PANE, surfaceColor } from '../materials.js'
 import { buildObject } from '../objects.js'
 import { shutterRoom } from '../openings.js'
 import { snowOn } from '../roofs.js'
-import { placeObject } from '../placing.js'
+import { placeObject, terraceAt } from '../placing.js'
 import { structureSteps } from '../structure.js'
 import type { Materials } from '../types.js'
 import { BURIED, PLINTH_DEPTH } from '../walls.js'
@@ -287,7 +287,9 @@ function bodyOf({ floors, roofs }: House): Solid[] {
 function* beams({ b, lib, panes, lights }: Work, things: readonly HouseObject[], body: readonly Solid[]): Steps<void> {
   const all = things.map((thing) => ({ thing, beams: beamsOf(thing) }))
   const surfaceOf = ({ part: { surface = '#cccccc' } }: Beam) => lib.get(surface)
-  const solids = [...body, ...all.flatMap((one) => one.beams.flatMap((beam) => (beam.solid && !surfaceOf(beam).transparent ? [beam.solid] : [])))] // prettier-ignore
+  /** One sees through glass, and through the holes of cane or a net. */
+  const isClosed = ({ transparent, alphaTest }: THREE.Material) => !transparent && !alphaTest
+  const solids = [...body, ...all.flatMap((one) => one.beams.flatMap((beam) => (beam.solid && isClosed(surfaceOf(beam)) ? [beam.solid] : [])))] // prettier-ignore
   for (const { thing, beams: own } of all) {
     for (const [i, beam] of own.entries()) {
       const { part, frame, size } = beam
@@ -324,9 +326,11 @@ export function* shellSteps(house: House, lib: Materials): Steps<THREE.Group> {
   const isMadeOfBeams = ({ type, size, parts, from }: HouseObject) =>
     type === 'custom' && !size && !isModel(from) && parts?.length && parts.flatMap(expanded).every(isBeam)
   const outside = house.objects.filter(({ floor }) => !floor)
-  const beamed = outside
-    .filter(isMadeOfBeams)
-    .map((object) => ({ ...object, parts: object.parts!.flatMap(expanded), lift: liftOf(house, object) }))
+  const beamed = outside.filter(isMadeOfBeams).map((object) => ({
+    ...object,
+    parts: object.parts!.flatMap(expanded),
+    lift: liftOf(house, object) + terraceAt(house, object.position),
+  }))
   yield* beams(work, beamed, plain ? bodyOf(house) : [])
   for (const object of outside) {
     if (isMadeOfBeams(object)) continue
