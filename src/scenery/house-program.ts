@@ -33,6 +33,7 @@ export const HOUSE_FUNCTIONS = [
   'freeFloor',
   'emptySpot',
   'shell',
+  'growRooms',
   'addRoom',
   'split',
   'join',

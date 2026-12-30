@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- [`growRooms({ seed: 2, bedrooms: 3 })`](docs/house.md#rooms-in-a-house-that-is-there) in programs divides the empty house at hand into rooms, with doors and stairs, by its size, its windows and its front door. Everything that is there stays (room programs may still supply their own floor and wall surfaces when furnished). `growPlan` draws a new house instead.
+
 - **Breaking:** `mark()` and `back(m)` in a program replace `tryRoom` and `tryPlan` (`tryRoom` and `tryPlan` are removed): they save and restore the house and all program state (changes, hints, patterns, films, views), so a program can try any edits (`growPlan`, `split`, `add`, `set` …) and keep nothing when it goes back; works in `*.house.ts`, too. Where rooms come from files, `furnish(ids?)` furnishes the named rooms (or all of them) mid-program so `house.objects`, `house.text(id)`, `problems(id)`, `freeFloor(id)` and `emptySpot(id)` read the furnished result.
 - Every room in `house.rooms` / `house.get(id)` now carries `size`, `windows` (exterior window/glassdoor compass sides) and `through` (rooms one has to walk through from the hall or landing), also exported as [`roomWindows(house, room)` and `roomThrough(house, room)`](docs/quantities.md#how-free-a-room-is). `problems()` includes `growPlan` and room-program warnings, and `problems(roomId)` checks the room's furniture too.
 - [From finished 3D models to pieces](docs/from-models.md) takes more kinds apart: open shades and pots, bars that lean, molded shells, stools and chairs in one skin; and it sees the grooves, seams and joints in a face, which stay in place when the piece gets wider.

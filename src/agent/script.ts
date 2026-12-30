@@ -38,8 +38,10 @@ import { moveWall } from '../house/move-wall.js'
 import { addRoom, type Division, joinRooms, type NewRoom, type RoomChange, splitRoom } from '../house/room-ops.js'
 import { shellHouse } from '../house/shell.js'
 import { addStorey, type NewStorey } from '../house/storey.js'
+import { growRooms } from '../scenery/insides/grow-rooms.js'
 import { growPlan, type PlanGrowth, type PlanWishes } from '../scenery/plans/index.js'
 import { emptySpot, floorWays, floorWindows, freeFloor } from '../house/room-free.js'
+import { Turns } from '../steps.js'
 import { lengthOf } from '../house/motion.js'
 import { powerOf } from '../house/power.js'
 import { quantities } from '../house/quantities.js'
@@ -726,6 +728,9 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
       const keptAt = new Map<string, typeof start>()
       const marks: Snapshot[] = []
 
+      /** What `growRooms` made of which house: the program may run again, and it takes a second or two. */
+      const grown = new Map<string, { house: WrittenHouse; notes: string[]; changed: string[] }>()
+
       /** Refusals reach the program as errors it can catch, with the line they came from. */
       const guard = <T>(work: () => T): T => {
         try {
@@ -1382,6 +1387,32 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
             change(house)
             return house.floors[0]!.rooms[0]!.id
           }),
+        ),
+        // The planning comes before the call, in short steps: the program waits for it, and the page can draw.
+        growRooms: Host.observe(
+          Host.fn(([fields]) => {
+            const { house, notes } = grown.get(keyOf(fields))!
+            const old = new Map(entries(written).map(({ id, item }) => [id, item as object]))
+            for (const { id, kind, item } of entries(house)) {
+              if (old.get(id) !== item && kind !== 'house' && kind !== 'floor') changed.add(id)
+              old.delete(id)
+            }
+            for (const id of old.keys()) changed.add(id)
+            change(house)
+            for (const text of notes) hints.add(`growRooms: ${text}.`)
+            return house.floors.flatMap((floor) => floor.rooms.map((room) => room.id))
+          }),
+          {
+            async before({ args: [fields], signal }) {
+              const key = keyOf(fields)
+              if (grown.has(key)) return
+              try {
+                grown.set(key, await new Turns(signal).run(growRooms(written, fields)))
+              } catch (error) {
+                throw error instanceof Error ? fail(`growRooms: ${error.message}. See guide("rooms")`) : error
+              }
+            },
+          },
         ),
         addStorey: Host.fn(([fields]) =>
           inSteps('addStorey', () => {

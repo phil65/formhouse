@@ -1,0 +1,155 @@
+/** The rooms of a household in the empty house at hand, for an agent or the program of a house. What is there already stays. */
+import { frontDoor } from '../../house/names.js'
+import { outerSide } from '../../house/place.js'
+import { groundFloor, sideOf, wallDirection } from '../../house/plan.js'
+import { isFurnished } from '../../house/rooms.js'
+import type { Floor, House, HouseObject, Room, Side } from '../../house/schema.js'
+import { isRecord } from '../../house/shapes.js'
+import { isStairs } from '../../house/stairs.js'
+import { validateHouse } from '../../house/validate.js'
+import type { Steps } from '../../steps.js'
+import { fieldFaults } from '../check.js'
+import { WISHES } from '../fields.js'
+import type { Wishes } from '../schema.js'
+import { withInside } from './index.js'
+import type { Edge } from './shell.js'
+import { liesAt, SIDES, SLEEPING, unmet } from './wishes.js'
+
+export interface RoomWishes extends Wishes {
+  /** Another one is another household; default 1. */
+  seed?: number
+}
+
+const EDGES: Record<Side, Edge> = { west: 0, south: 1, east: 2, north: 3 }
+const closed = ({ rooms }: Floor): Room[] => rooms.filter(({ open }) => !open)
+const quoted = (all: readonly { id: string }[]) => all.map(({ id }) => `"${id}"`).join(', ')
+
+const isStairsOn = (storeys: readonly Floor[], { type, floor }: HouseObject) =>
+  isStairs(type) && storeys.some(({ id }) => id === floor)
+
+/** The storeys to divide, from the ground up. Throws when one of them is more than an empty room. */
+function emptyStoreys(house: House): Floor[] {
+  const ground = house.floors.indexOf(groundFloor(house)!)
+  if (ground < 0) throw new Error('there is no storey yet: shell({size: [10, 8]}) makes an empty house')
+  const storeys = house.floors.slice(ground)
+  const taken = storeys.filter((floor) => closed(floor).length > 1).flatMap(closed)
+  if (taken.length)
+    throw new Error(
+      `${quoted(taken)} are rooms already, and it divides only a house with one empty room on each storey. For another division take the last one back (undo), or begin with the empty house again, and give another seed. To change these rooms: split and join; for a whole new home: growPlan`,
+    )
+  for (const floor of storeys) {
+    const [room] = closed(floor)
+    if (!room || !floor.walls.some(({ exterior }) => exterior))
+      throw new Error(`"${floor.id}" needs outer walls and one room within them: add("wall", …), then add("room", {at: [x, y]}, "${floor.id}")`) // prettier-ignore
+    if (isFurnished(room))
+      throw new Error(`"${room.id}" furnishes itself as "${room.from}": set("${room.id}", {from: null}) empties it`)
+    const inner = floor.walls.filter(({ exterior }) => !exterior)
+    if (inner.length) throw new Error(`${quoted(inner)} stand in "${room.id}" already: remove them, or go on with split`) // prettier-ignore
+  }
+  const below = house.objects.filter((one) => isStairsOn(house.floors.slice(0, ground), one))
+  if (below.length)
+    throw new Error(`${quoted(below)} come up from below, and it knows no way around them: divide the storeys with split`) // prettier-ignore
+  return storeys
+}
+
+/** Where one comes in: the front door, or else another way through an outer wall. */
+function entryOf(house: House, ground: Floor): { id: string; side: Edge } {
+  const ways = ground.walls.flatMap((wall) =>
+    wall.exterior
+      ? wall.openings.filter(({ type }) => type !== 'window' && type !== 'garage').map((one) => ({ one, wall }))
+      : [],
+  )
+  const front = frontDoor(house)
+  const way = ways.find(({ one }) => one.id === front) ?? ways[0]
+  if (!way)
+    throw new Error(`it begins at the front door, and "${ground.id}" has none: add("door", {id: "front-door", at: metres from its first point}, wallId) first`) // prettier-ignore
+  const [dx, dy] = wallDirection(way.wall)
+  const left = outerSide(ground, way.wall)
+  return { id: way.one.id, side: EDGES[sideOf([-dy * left, dx * left])] }
+}
+
+/** As the planner takes it: it puts in the stairs itself, minds no things, and comes in by the only outer door. */
+const asShell = (house: House, objects: HouseObject[], entry: string): House => ({
+  ...house,
+  objects: objects.map((one) => ({ ...one, floor: undefined })),
+  floors: house.floors.map((floor) => ({
+    ...floor,
+    // Else each of the new rooms would have it.
+    rooms: floor.rooms.map(({ note, ...room }) => (room.open && note !== undefined ? { ...room, note } : room)),
+    walls: floor.walls.map((wall) => ({
+      ...wall,
+      openings: wall.openings.map((one) => {
+        const type = one.id === entry ? 'door' : one.type === 'door' ? 'passage' : one.type
+        return { ...one, type }
+      }),
+    })),
+  })),
+})
+
+const isLit = ({ walls }: Floor) =>
+  walls.some(({ openings }) => openings.some(({ type }) => type === 'window' || type === 'glassdoor'))
+
+/** What one may not expect, beside the wishes that haven't come true. `side`: where the kitchen is to lie. */
+function remarks(storeys: readonly Floor[], { bedrooms, baths, kitchen }: RoomWishes, side?: Edge): string[] {
+  const all = storeys.flatMap((floor) => floor.rooms.map((room) => ({ floor, room })))
+  const those = (kinds: readonly string[]) => all.filter(({ room: { from } }) => from && kinds.includes(from))
+  const kitchens = those(['kitchen'])
+  const missing = [
+    ...(kitchens.length ? [] : ['kitchen']),
+    ...(baths !== undefined || those(['bath']).length ? [] : ['bath']),
+    ...(bedrooms !== undefined || those(SLEEPING).length ? [] : ['bedroom']),
+  ]
+  const dark = storeys.filter((floor) => !isLit(floor))
+  return [
+    ...(missing.length ? [`no place for a ${missing.join(' or a ')}: another seed may have one, or the house is too small`] : []), // prettier-ignore
+    ...(side !== undefined && kitchens.length && !kitchens.some(({ floor, room }) => liesAt(floor, room, side))
+      ? [`no place for a kitchen ${kitchen}, as one sees the house from its front door`]
+      : []),
+    ...(dark.length ? [`no windows in ${quoted(dark)}: put them in before, for rooms to live in go where windows are`] : []), // prettier-ignore
+  ]
+}
+
+/** `notes`: what could not be done, and what one may not expect. Throws when the house isn't empty or a wish can't be read. */
+export function* growRooms(house: House, given: unknown = {}): Steps<{ house: House; notes: string[] }> {
+  if (!isRecord(given)) throw new Error('give fields such as {bedrooms: 2, seed: 1}')
+  const { seed = 1, ...rooms } = given as RoomWishes
+  const [wrong] = fieldFaults('', rooms, WISHES)
+  if (wrong) throw new Error(wrong.message)
+  if (!Number.isSafeInteger(seed) || seed < 0) throw new Error('seed must be a whole number from 0')
+  const storeys = emptyStoreys(house)
+  const ground = storeys[0]!
+  const entry = entryOf(house, ground)
+
+  // The planner knows only houses with their front in the south.
+  const { kitchen, ...others } = rooms
+  const side = kitchen && (((SIDES[kitchen] + entry.side + 3) % 4) as Edge)
+  const turned = (Object.keys(SIDES) as (keyof typeof SIDES)[]).find((one) => SIDES[one] === side)
+  const things = house.objects.filter((one) => !isStairsOn(storeys, one))
+  const wished = { ...others, ...(turned && { kitchen: turned }) }
+  const made = yield* withInside(asShell(house, things, entry.id), String(seed), wished)
+
+  const grown: House = {
+    ...house,
+    objects: [...things, ...made.objects.filter((one) => isStairsOn(storeys, one))],
+    floors: house.floors.map((old, i) => {
+      if (!storeys.includes(old)) return old
+      const { rooms, walls } = made.floors[i]!
+      const note = closed(old)[0]?.note
+      const first = rooms.find(({ open }) => !open)
+      return {
+        ...old,
+        rooms: rooms.map((room) => (note !== undefined && room === first ? { ...room, note } : room)),
+        walls: [...old.walls, ...walls.slice(old.walls.length)],
+      }
+    }),
+  }
+  const shut = storeys.slice(1).find((_, i) => !grown.objects.some((one) => isStairsOn([storeys[i]!], one)))
+  const isWhole = grown.floors.every(({ walls }, i) => walls.length === house.floors[i]!.walls.length)
+  if (shut || (isWhole && storeys.length < 2))
+    throw new Error(`it found no ${shut ? `place for stairs up to "${shut.id}"` : `way to divide "${ground.id}"`}: that is too small, or its walls don't meet at right angles. split cuts any room`) // prettier-ignore
+  const [broken] = validateHouse(grown)
+  if (broken) throw new Error(broken)
+
+  const notes = unmet(grown, others, false, 'another seed or a larger house').map(({ message }) => message)
+  return { house: grown, notes: [...notes, ...remarks(grown.floors.slice(-storeys.length), rooms, side)] }
+}
