@@ -76,8 +76,17 @@ export interface Props {
 }
 
 /** The lists of parts that came out of files. A copy of one is none: in a file that was saved they would be found. */
-const putIn = new WeakSet<Part[]>()
+const putIn = new WeakMap<Part[], Prop>()
 export const isPutIn = (parts: Part[] | undefined): boolean => parts !== undefined && putIn.has(parts)
+
+/** What of a thing in a filled house its file says and not the thing itself. */
+export function saidByFile(object: HouseObject): (keyof HouseObject)[] {
+  const prop = object.from !== undefined && object.parts && putIn.get(object.parts)
+  if (!prop) return []
+  return (['as', 'lift', 'product', 'mass'] as const).filter(
+    (key) => object[key] !== undefined && JSON.stringify(object[key]) === JSON.stringify(prop[key]),
+  )
+}
 
 /** The same house with the parts of its props, as far as they are known. */
 export function filled(house: WrittenHouse, of: FindProp): FilledHouse {
@@ -87,7 +96,7 @@ export function filled(house: WrittenHouse, of: FindProp): FilledHouse {
     const prop = object.from === undefined ? undefined : of(object)
     if (!prop?.parts) return object
     const { name, as, lift, product, mass, parts } = prop
-    putIn.add(parts)
+    putIn.set(parts, prop)
     return {
       ...(name !== undefined && { name }),
       ...(as !== undefined && { as }),
@@ -191,9 +200,10 @@ export class Guests {
   enter(object: HouseObject): void {
     // Nothing is checked yet while a house is changed.
     if (typeof object.from !== 'string' || object.parts || object.recipe) return
-    const { parts, lift, as } = this.of?.(object) ?? {}
-    if (!parts) return
-    putIn.add(parts)
+    const prop = this.of?.(object)
+    if (!prop?.parts) return
+    const { parts, lift, as } = prop
+    putIn.set(parts, prop)
     object.parts = parts
     const brought = object.lift === undefined && object.stands === undefined ? lift : undefined
     if (brought !== undefined) object.lift = brought

@@ -3,7 +3,7 @@
  * when somebody asks, never kept in the house.
  */
 import { ceilingsOf, roofAreas } from './ceilings.js'
-import { type Mass, massOf } from './mass.js'
+import { exactMassOf, kilos, type Mass } from './mass.js'
 import { roomArea } from './place.js'
 import { productKey } from './product.js'
 import type { House, HouseObject, Opening, Product, Room, Surface } from './schema.js'
@@ -177,23 +177,23 @@ function kindOf({ id, type, as = type, from, name, product }: HouseObject): Piec
 /** The same product is one, whatever it is drawn as. */
 const samePiece = (piece: PieceKind): string => (piece.product ? productKey(piece.product) : JSON.stringify(piece))
 
-const kilos = (all: readonly Mass[]) => cents(all.reduce((sum, { kg }) => sum + kg, 0))
+const sumOfAll = (all: readonly Mass[]) => kilos(all.reduce((sum, { kg }) => sum + kg, 0))
 const KNOWN = ['guess', 'parts', 'stated'] as const
 
 function piecesOf({ objects }: House): Pick<Quantities, 'pieces' | 'mass'> {
-  const masses = new Map(objects.map((object) => [object.id, massOf(object)]))
+  const masses = new Map(objects.map((object) => [object.id, exactMassOf(object)]))
   const known = (ids: string[]) => ids.flatMap((id) => masses.get(id) ?? [])
   const pieces = counted(objects.map(kindOf), samePiece).map((piece): PieceCount => {
     const own = known(piece.ids)
     if (own.length < piece.count) return piece
-    return { ...piece, mass: { kg: kilos(own), by: KNOWN.find((one) => own.some(({ by }) => by === one))! } }
+    return { ...piece, mass: { kg: sumOfAll(own), by: KNOWN.find((one) => own.some(({ by }) => by === one))! } }
   })
   const all = known(objects.map(({ id }) => id))
   return {
     pieces,
     mass: {
-      kg: kilos(all),
-      guess: kilos(all.filter(({ by }) => by === 'guess')),
+      kg: sumOfAll(all),
+      guess: sumOfAll(all.filter(({ by }) => by === 'guess')),
       missing: objects.flatMap(({ id }) => (masses.get(id) ? [] : [id])),
     },
   }

@@ -18,6 +18,7 @@ import {
   withKind,
   MOST_LAID,
 } from '../house/look.js'
+import { sharing } from '../house/mass.js'
 import { problemsIn } from '../house/problem.js'
 import {
   errorsIn,
@@ -35,7 +36,19 @@ import {
   type WrittenHouse,
 } from '../house/props.js'
 import { type Furnished, isFurnished, roomKey, thingsOf, withRooms } from '../house/rooms.js'
-import type { Change, Changes, Control, Floor, House, HouseObject, Opening, P2, P3, Room } from '../house/schema.js'
+import type {
+  Change,
+  Changes,
+  Control,
+  Floor,
+  House,
+  HouseObject,
+  Opening,
+  P2,
+  P3,
+  Part,
+  Room,
+} from '../house/schema.js'
 import { refuseBroken, validateObject } from '../house/validate.js'
 import { bench, designProblems, named } from '../house/workshop.js'
 import type { Meta } from '../meta.js'
@@ -418,7 +431,7 @@ export async function runProps(
       }
       // A change with which it can't be made leaves it as it was.
       if (!made.prop.parts && was) left.unshift(was)
-      else prop.parts = [...prop.parts!, ...onto(made.prop.parts ?? [], { id, at, turn })]
+      else prop.parts = [...prop.parts!, ...onto(standing(made.prop), { id, at, turn })]
     }
     if (names.size) {
       prop.puts = [...names]
@@ -440,6 +453,9 @@ export async function runProps(
   known.set(of, made)
   return of
 }
+
+/** The parts of what is put on something: its stated mass goes with them. */
+const standing = ({ parts = [], mass }: Prop): Part[] => (mass === undefined ? parts : sharing(parts, mass))
 
 interface KeptRoom {
   made: Furnished

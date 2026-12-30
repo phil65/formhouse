@@ -1,5 +1,5 @@
 /** Whole houses of a place, to go into: rooms, stairs, doors and furniture, as plain data. Made for those one asks for. */
-import { changedHouse } from '../../house/changes.js'
+import { changedHouse, keptBelow } from '../../house/changes.js'
 import { checkHouse } from '../../house/check.js'
 import { wrongInLook } from '../../house/files.js'
 import { overlaid, rolled } from '../../house/look.js'
@@ -175,7 +175,7 @@ function laidOver(below: Changes = {}, above: Changes): Changes {
   const all = { ...below }
   for (const [id, change] of Object.entries(above)) {
     const old = all[id]
-    all[id] = typeof old === 'object' && typeof change === 'object' ? { ...old, ...change } : change
+    all[id] = typeof old === 'object' && typeof change === 'object' ? { ...keptBelow(old, change), ...change } : change
   }
   return all
 }

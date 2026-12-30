@@ -1,14 +1,16 @@
 import { expect, test } from 'bun:test'
 import { checkProp, fillProps, freezeHouse } from '../src/props/fill'
+import { propText } from '../src/props/text'
 import { withParts } from '../src/scenery/finish'
 import { CATALOG } from '../src/house/catalog'
+import { changedHouse, keptBelow } from '../src/house/changes'
 import { applyOps } from '../src/house/edit'
 import { pieceOf } from '../src/house/furniture'
 import { houseSchema } from '../src/house/json-schema'
 import { massOf } from '../src/house/mass'
 import { DENSITY } from '../src/house/material'
 import { quantities } from '../src/house/quantities'
-import { type House, type HouseObject, MADE_OF, type Part } from '../src/house/schema'
+import { type Changes, type House, type HouseObject, MADE_OF, type Part } from '../src/house/schema'
 import { shellHouse } from '../src/house/shell'
 import { validateHouse, validateObject } from '../src/house/validate'
 import { volumesOf } from '../src/house/volumes'
@@ -148,6 +150,81 @@ export default () => ({ name: 'Press', parts: [part('body', { shape: 'box', size
 
   const { mass: said, problems } = await checkProp(text(`{\n  mass: '80 kg' }`))
   expect([said, problems.map(({ severity, line }) => [severity, line])]).toEqual([undefined, [['warning', 2]]])
+})
+
+test('the same thing written another way weighs the same', () => {
+  const metal = { shape: 'box', surface: 'metal' } as const
+  const cornice: Part = {
+    shape: 'tube', closed: true, bend: 0, thick: [0.6, 0.6], profile: [[0, 0], [1, 0], [0, 1]], surface: 'water',
+    path: [[0, 0, 0.3], [1, 0, 0.3], [1, 1, 0.3], [0, 1, 0.3]],
+  } // prettier-ignore
+  // prettier-ignore
+  const things: [string, Parameters<typeof massOf>[0], object][] = [
+    // A cube of 1 m: boards of 2.5 cm on 6 m², 650 kg/m³
+    ['a cube', custom({ ...box, size: [1, 1, 1] }), { kg: 97.5, by: 'guess' }],
+    ['a board made as high', { ...custom({ ...box, size: [1, 1, 0.02] }), size: [1, 1, 1] }, { kg: 97.5, by: 'guess' }],
+    // 2 x (0.16 + 0.08 + 0.02) m² of 1.5 mm of steel; turned, it is longer to the back
+    ['a turned box', custom({ ...metal, size: [0.8, 0.2, 0.1], rotate: 90 }), { kg: 6.12, by: 'guess' }],
+    ['made as long', { ...custom({ ...metal, size: [0.4, 0.2, 0.1], rotate: 90 }), size: [0.2, 0.8, 0.1] }, { kg: 6.12, by: 'guess' }],
+    // 2 mm x 20 x 20 cm: its two large sides are the ends of the strip
+    ['a plate', custom({ ...metal, size: [0.002, 0.2, 0.2] }), { kg: 0.63, by: 'parts' }],
+    ['a short strip', custom({ shape: 'tube', path: [[0, 0, 0], [0.002, 0, 0]], thick: [0.2, 0.2], surface: 'metal' }), { kg: 0.63, by: 'parts' }],
+    // 0.18 m² whose middle is 0.1 outside of a square of 1 m: it goes 4.8 m. Lower on its long outer side:
+    // 0.3 - 0.018 x 4 / 0.864
+    ['a cornice', custom(cornice), { kg: 864, center: [0.5, 0.5, 0.217] }],
+    // A chair of 6 kg, 6.5 kg of wood, and a fifth of that wood's volume in a color: 1.3 kg
+    ['a chair and two boards', custom({ shape: 'piece', piece: 'chair' }, { ...box, size: [1, 1, 0.01], at: [1, 0, 0] }, { shape: 'box', size: [0.2, 1, 0.01], at: [2, 0, 0], surface: 'red' }), { kg: 13.8, center: [0.659, 0, 0.198] }],
+    // 20 kg for both motors, whatever their size
+    ['two motors on a board', custom(box, { shape: 'box', size: [0.1, 0.1, 0.1], at: [0.1, 0, 0.02], mirror: 'x', surface: 'red', mass: 20 }), { kg: 22.6, by: 'parts' }],
+    ['a chip', custom({ ...box, size: [0.02, 0.02, 0.0077] }), { kg: 0.002 }],
+  ]
+  for (const [name, thing, is] of things) expect([name, massOf(thing)]).toEqual([name, expect.objectContaining(is)])
+
+  const house = shellHouse('Chips', { size: [6, 4] })
+  const chip = custom({ ...box, size: [0.02, 0.02, 0.0077] })
+  house.objects = Array.from({ length: 100 }, (_, i) => ({ id: `chip-${i}`, position: [1, 1], rotation: 0, ...chip }))
+  expect(quantities(house).mass).toEqual({ kg: 0.2, guess: 0, missing: [] })
+})
+
+test('a stated mass goes where its thing goes, and no further', async () => {
+  const at = { position: [1, 1], rotation: 0, floor: 'ground' } satisfies Partial<HouseObject>
+  const product = { brand: 'Acme' }
+  const house = shellHouse('Shop', { size: [6, 4] })
+  // Changed by hand in a house of a scenery: another type is another thing, as with `applyOps`.
+  house.objects = [{ id: 'car', type: 'car', mass: 1500, product, size: [1.8, 4, 1.5], ...at }]
+  const after = (...all: Changes[string][]) =>
+    all.reduce((one, change) => changedHouse(one, { car: change }, () => undefined).house, house).objects[0]!
+  expect(after({ type: 'chair' })).toEqual({ id: 'car', type: 'chair', ...at })
+  expect(after({ type: 'chair', mass: 5 }).mass).toBe(5)
+  expect(after({ rotation: 90 })).toMatchObject({ mass: 1500, product })
+  expect(keptBelow({ mass: 1500, product, rotation: 90 }, { type: 'chair' })).toEqual({ rotation: 90 })
+  expect(keptBelow({ mass: 1500 }, { rotation: 90 })).toEqual({ mass: 1500 })
+
+  // On another piece: 1 m² of boards of 1 cm and what the file of the press says, however little its parts tell.
+  const press = `export const meta = { mass: 80, product: { brand: 'Acme' } }
+export default () => ({ as: 'stove', parts: [part('body', { shape: 'box', size: [0.2, 0.2, 0.2], surface: '#333', mirror: 'x', at: [0.1, 0, 0] })] })`
+  const board = `export default () => ({ parts: [part('board', { shape: 'box', size: [1, 1, 0.01], surface: 'wood' }), put('press', { from: 'press.prop.ts', at: [0.2, 0, 0.01], turn: 30 })] })`
+  const files = { 'press.prop.ts': press, 'board.prop.ts': board }
+  house.objects = ['board', 'press'].map((id) => ({ id, type: 'custom', from: `${id}.prop.ts`, ...at }))
+  const { house: whole } = await fillProps(house, files)
+  const { house: frozen } = await freezeHouse(house, files)
+  expect(validateHouse(frozen)).toEqual([])
+  for (const { objects } of [whole, frozen]) expect(massOf(objects[0]!)).toMatchObject({ kg: 86.5, by: 'parts' })
+
+  // A copy of a thing that names a file goes on following it.
+  const [, filled] = whole.objects
+  expect(filled).toMatchObject({ mass: 80, product, as: 'stove' })
+  expect(pieceOf(filled!)).toEqual({ type: 'custom', from: 'press.prop.ts' })
+  expect(pieceOf({ ...filled!, mass: 90 }).mass).toBe(90)
+
+  // Made into a file: what it says is in that, or beside it where the file says something else.
+  const thing = { ...custom(box), name: 'Lid', mass: 25, product }
+  const { text } = (await propText(thing)) as { text: string }
+  const made = await checkProp(text)
+  expect([made.problems, made.mass, made.product]).toEqual([[], 25, product])
+  const [, copy] = frozen.objects
+  expect(await propText(copy!)).toEqual({ text: press, options: {}, seed: 'press' })
+  expect(await propText({ ...copy!, mass: 90 })).toMatchObject({ text: press, mass: 90 })
 })
 
 test('whoever changes the answer changes nothing', () => {

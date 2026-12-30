@@ -122,10 +122,12 @@ export function materialFault(value: unknown): string | undefined {
   return `${what}: ${Object.hasOwn(MATERIAL_NAMES, name) ? `"${name}" is only a surface; ` : ''}${instead}`
 }
 
-const [LEAST, MOST] = [0.001, 1_000_000]
-export const MASS_SCHEMA = { type: 'number', minimum: LEAST, maximum: MOST }
+const LEAST = 0.001
+/** Kilograms. */
+export const HEAVIEST = 1_000_000
+export const MASS_SCHEMA = { type: 'number', minimum: LEAST, maximum: HEAVIEST }
 /** What a mass must be; it goes on after "must be". */
 export const massFault = (value: unknown): string | undefined =>
-  typeof value === 'number' && value >= LEAST && value <= MOST
+  typeof value === 'number' && value >= LEAST && value <= HEAVIEST
     ? undefined
-    : `kilograms, a number from ${LEAST} to ${MOST}`
+    : `kilograms, a number from ${LEAST} to ${HEAVIEST}`

@@ -39,7 +39,7 @@ export const SHAPES_GUIDE = `One part with the right shape is better than twenty
 - Half a sphere, \`hollow\`: a dome over \`at\`. A shell one sits in (a beach chair, an egg chair) is open to the front: rotate [-90, 0, 0] turns the opening straight to the front, its middle at the height of \`at\`; [-60, 0, 0] leaves a roof over the head.
 - \`repeat\` around an axis with \`step\`: a winding stair, {count: 14, around: "z", angle: 300, step: [0, 0, 0.19]}. With \`upright\`, the point each hangs from: the gondolas of a Ferris wheel don't turn over. A list goes from the inside out: [{count: 4, step: [0.3, 0, 0]}, {count: 6, around: "z"}] is six groups of four. \`every\` along a path sets lamps, posts, balusters as far apart as you say; they turn with the way.
 - ring with \`from\` and \`to\`: arches, handles, a crescent; with \`thick\` = a band.
-- \`material\`: what a part is of below a color, paint or cloth, "oak", "steel", "foam". Nobody sees it: only for what the piece weighs.
+- \`material\`: what a part is of below a color, paint or cloth, "oak", "steel", "foam". Nobody sees it: only for what the piece weighs. \`mass\`: kilograms of a part with its copies, where that can't tell (a motor).
 - In a program, what has a formula: a star or a gear is an \`outline\` with points on two radii, a spring a tube along a helix, a wave an outline of a sine. Then \`turn(names, {about, toward})\` leans a whole group, built upright, with everything on it: a telescope, a crane's arm, an open umbrella.`
 
 /** Joinery: what is open, set back or cut out. In the workshop's prompt, else read when a wish needs it. */

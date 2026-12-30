@@ -644,6 +644,11 @@ export interface Part {
    * say it: "wood", "glass" and "stone" do, a color, "plaster" and cloth over something don't.
    */
   material?: Material
+  /**
+   * What it weighs with all its copies, in kilograms, where volume and material can't tell: a motor, a solid weight. A piece that
+   * was put on another one by its file has its stated mass in its parts.
+   */
+  mass?: number
   /** Shines (lamps, candles). */
   glow?: boolean
   /** Things can stand on it, or somebody can sit there: a board, a seat, a table top. */

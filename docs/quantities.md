@@ -125,14 +125,15 @@ Else it is undefined: trees and what else grows, parts of bare colors, a piece w
 it with `material`, a word from the list in [parts](parts.md#fields): `oak`, `steel`, `plastic`, `foam`, `upholstery` (frame, springs and foam together), `paper`. It changes nothing one sees, and wins over the surface. `DENSITY` has the kilograms per cubic metre.
 A `cushion` of cloth is stuffed with foam, and so is a `sheet` thicker than a centimetre; a thinner one is the cloth itself.
 
-**Exact** is the volume, as the parts are drawn: with cuts, holes, copies, hollow bodies, and stretched by `size`. Round things have 24 to 28 sides, which is up to 2 % less.
+**Exact** is the volume, as the parts are drawn: with cuts, holes, copies, hollow bodies, and stretched by `size`. Round things have 24 to 28 sides, which is up to 2 % less; rods are reckoned as round.
 
 **Estimated**:
 
 - **Densities** are those of dry, usual stuff: woods differ by a fifth among themselves.
 - **What is drawn as a block is hollow in life**: a cupboard, a fridge, a leg of steel tube. So wood counts at most as boards of 2.5 cm all around, sheet metal as 1.5 mm, iron 5 mm, glass 4 mm, ceramic 8 mm. What is up to twice as thick is solid; when more than a tenth rests on this, it is a `guess`. Something heavy and solid, such as a dumbbell or
-  a log, needs its `mass`.
+  a log, needs its `mass`, at the thing or at the part, there with all its copies.
 - **Parts that overlap** count twice there. In the furniture that comes along that is up to 4 %, with trays set into each other 8.
 - Up to a fifth of the volume may say no material: it is taken to be as the rest, and the answer is a `guess`.
 - `center` is that of the parts, `[right, back, up]` from the origin of the thing, before it is turned, with doors shut. What is guessed by type has none, unless its parts say it.
+- What the file of a piece puts on it keeps the mass that its own file states.
 - What stands on a thing has its own mass; what is a part of it is in it, also water in a trough.

@@ -1,5 +1,5 @@
 /** How heavy a thing is: as it says, else worked out from its parts, else as heavy as such things usually are. */
-import { CATALOG, extentOfParts, objectSize, partSize } from './catalog.js'
+import { CATALOG, extentOfParts, objectSize, partSize, turnedPart } from './catalog.js'
 import { DENSITY, materialOf, WALL } from './material.js'
 import type { HouseObject, P3, Part } from './schema.js'
 import { volumesOf } from './volumes.js'
@@ -92,81 +92,132 @@ function usual(type: string, size: P3): number | undefined {
   return kg && size.reduce((all, one, i) => (all * one) / CATALOG[type]!.size[i]!, kg)
 }
 
-type Weighed = Omit<Mass, 'by'> & { by: 'parts' | 'guess' }
+type Weighed = Omit<Mass, 'by'> & { by: 'parts' | 'guess'; isSaid: boolean }
 /** So much of the volume may say no material: it is taken to be as the rest. */
 const UNKNOWN = 0.2
 /** So much of the mass may be guessed before all of it is a guess. */
 const GUESSED = 0.1
 
-/** From the parts, each of them whole: where two of them overlap, that counts twice. Nothing when too many say no material. */
+/** Things together: how much in all, and where their middle is. */
+class Heap {
+  all = 0
+  readonly #turning: P3 = [0, 0, 0]
+  add(much: number, center: P3): void {
+    this.all += much
+    for (const k of [0, 1, 2] as const) this.#turning[k] += much * center[k]
+  }
+  get center(): P3 {
+    return this.#turning.map((v) => (this.all ? v / this.all : 0)) as P3
+  }
+}
+
+/**
+ * From the parts, each of them whole: where two of them overlap, that counts twice. Nothing when too many of them say no
+ * material.
+ */
 function weighed(parts: readonly Part[], stretch: P3): Weighed | undefined {
-  const [sx, sy, sz] = stretch
-  const all = sx * sy * sz
-  // At least as much as its skin grows.
-  const skin = all / Math.min(sx, sy, sz)
-  let [kg, guessed, known, unknown] = [0, 0, 0, 0]
-  const turning: P3 = [0, 0, 0]
+  /** Kilograms of all, and cubic metres of what says no material. */
+  const [kg, unknown] = [new Heap(), new Heap()]
+  let [guessed, made, known, isSaid] = [0, 0, 0, false]
   for (const part of parts) {
-    for (const one of volumesOf(part)) {
-      const add = (own: number, isGuess: boolean) => {
-        kg += own
-        if (isGuess) guessed += own
-        for (const k of [0, 1, 2] as const) turning[k] += own * one.center[k]
-      }
-      if (one.part.shape === 'piece') {
-        const own = usual(one.part.piece ?? '', partSize(one.part).map((v, k) => v * stretch[k]!) as P3) // prettier-ignore
+    const shapes = volumesOf(part, stretch)
+    if (part.mass !== undefined) {
+      const own = new Heap()
+      for (const { volume, center } of shapes) own.add(volume, center)
+      kg.add(part.mass, own.all ? own.center : (turnedPart(part, [0, 0, 0]).map((v, k) => v * stretch[k]!) as P3))
+      isSaid = true
+      continue
+    }
+    for (const { part: one, volume, area, center } of shapes) {
+      if (one.shape === 'piece') {
+        const own = usual(one.piece ?? '', partSize(one))
         if (own === undefined) return undefined
-        add(own, true)
+        const now = own * stretch[0] * stretch[1] * stretch[2]
+        kg.add(now, center)
+        guessed += now
         continue
       }
-      const volume = one.volume * all
-      const made = materialOf(one.part)
-      if (!made) {
-        unknown += volume
+      const material = materialOf(one)
+      if (!material) {
+        unknown.add(volume, center)
         continue
       }
+      const solid = Math.min(volume, area * (WALL[material] ?? Infinity))
+      const own = solid * DENSITY[material]
+      kg.add(own, center)
+      made += own
       known += volume
-      const solid = Math.min(volume, one.area * skin * (WALL[made] ?? Infinity))
-      add(solid * DENSITY[made], solid < volume * 0.999)
+      if (solid < volume * 0.999) guessed += own
     }
   }
-  if (!kg || unknown > UNKNOWN * (known + unknown)) return undefined
-  const rest = known ? (kg * unknown) / known : 0
-  return {
-    kg: kg + rest,
-    by: guessed + rest > GUESSED * (kg + rest) ? 'guess' : 'parts',
-    center: turning.map((v, k) => (v / kg) * stretch[k]!) as P3,
+  if (unknown.all > UNKNOWN * (known + unknown.all)) return undefined
+  if (unknown.all) {
+    const rest = (made * unknown.all) / known
+    kg.add(rest, unknown.center)
+    guessed += rest
   }
+  if (!kg.all) return undefined
+  return { kg: kg.all, by: guessed > GUESSED * kg.all ? 'guess' : 'parts', center: kg.center, isSaid }
+}
+
+/** The parts of a piece whose mass is stated, each with its share of that: so it stays theirs among the parts of another piece. */
+export function sharing(parts: Part[], mass: number): Part[] {
+  const volumes = parts.map((part) => volumesOf(part).reduce((sum, { volume }) => sum + volume, 0))
+  const all = volumes.reduce((sum, one) => sum + one, 0)
+  return parts.map((part, i) => ({
+    ...part,
+    mass: Math.round((all ? (mass * volumes[i]!) / all : mass / parts.length) * 1e6) / 1e6,
+  }))
 }
 
 /** The last ones worked out, by the list of parts as `extentOfParts` has it: whoever lifts a thing asks for it again and again. */
 const known = new WeakMap<Part[], Map<string, Weighed | undefined>>()
+/** Sizes of one list: things of one file share it, and one that is being stretched has another size every time. */
+const MOST_SIZES = 8
 function weightOf(parts: Part[], size: P3 | undefined): Weighed | undefined {
   const own = extentOfParts(parts).size
   const stretch = own.map((v, i) => (size?.[i] ?? v) / v) as P3
   const all = known.get(parts) ?? new Map<string, Weighed | undefined>()
   known.set(parts, all)
   const key = stretch.join(' ')
-  if (!all.has(key)) all.set(key, weighed(parts, stretch))
+  if (!all.has(key)) {
+    const found = weighed(parts, stretch)
+    if (all.size === MOST_SIZES) all.delete(all.keys().next().value!)
+    all.set(key, found)
+  }
   return all.get(key)
 }
 
-const rounded = (n: number, to: number) => Math.round(n * to) / to + 0
+/** To ten grams, and what is lighter than a kilogram to two digits. */
+export const kilos = (kg: number): number => (Math.abs(kg) < 1 ? Number(kg.toPrecision(2)) : Math.round(kg * 100) / 100)
+
+type Weighable = Pick<HouseObject, 'type' | 'as' | 'from' | 'size' | 'parts' | 'mass'>
+
+/** The same as `massOf` to the last digit, for sums. */
+export function exactMassOf({ type, as = type, from, parts, mass, size }: Weighable): Mass | undefined {
+  const own = type === 'custom' && parts?.length ? weightOf(parts, size) : undefined
+  const center = own?.center && { center: own.center }
+  if (mass !== undefined) return { kg: mass, by: 'stated', ...center }
+  if (own?.by === 'parts') return { kg: own.kg, by: 'parts', ...center }
+  // How large it is isn't known before its file has run.
+  if (from !== undefined && !parts) return undefined
+  // What such things usually weigh knows nothing of a part that says its own mass.
+  const guess = own?.isSaid ? own.kg : (usual(as, objectSize({ type, from, parts, size })) ?? own?.kg)
+  return guess === undefined ? undefined : { kg: guess, by: 'guess', ...center }
+}
 
 /**
  * How heavy a thing is, with nothing on it. What it says itself comes first (`mass`), then its parts when they say what they are
  * made of, then what things of its type usually weigh, then its parts with a guess in it. Undefined where nothing of that is
  * known: for what grows, for a piece whose file wasn't read (`fillProps`), and for parts of bare colors.
  */
-export function massOf(
-  object: Pick<HouseObject, 'type' | 'as' | 'from' | 'size' | 'parts' | 'mass'>,
-): Mass | undefined {
-  const { type, as = type, from, parts, mass, size } = object
-  const own = type === 'custom' && parts?.length ? weightOf(parts, size) : undefined
-  const center = own?.center && { center: own.center.map((v) => rounded(v, 1000)) as P3 }
-  if (mass !== undefined) return { kg: mass, by: 'stated', ...center }
-  if (own?.by === 'parts') return { kg: rounded(own.kg, 100), by: 'parts', ...center }
-  // How large it is isn't known before its file has run.
-  const guess = from !== undefined && !parts ? undefined : (usual(as, objectSize(object)) ?? own?.kg)
-  return guess === undefined ? undefined : { kg: rounded(guess, 100), by: 'guess', ...center }
+export function massOf(object: Weighable): Mass | undefined {
+  const found = exactMassOf(object)
+  if (!found) return undefined
+  const { kg, by, center } = found
+  return {
+    kg: by === 'stated' ? kg : kilos(kg),
+    by,
+    ...(center && { center: center.map((v) => Math.round(v * 1000) / 1000 + 0) as P3 }),
+  }
 }

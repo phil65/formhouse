@@ -227,12 +227,15 @@ export function repeated(part: Part): Part[] {
 /** Its copies, and the mirrored ones too, as parts of their own. */
 export function singles(part: Part): Part[] {
   // Of an open ring only the line that it is can be mirrored.
-  const all = part.mirror && part.shape === 'ring' ? expanded(part) : repeated(part)
-  return all.flatMap(({ mirror = '', ...one }) =>
+  const whole = part.mirror && part.shape === 'ring' ? expanded(part) : repeated(part)
+  const all = whole.flatMap(({ mirror = '', ...one }) =>
     [1, ...(mirror.includes('x') ? [-1] : [])].flatMap((mx) =>
       [1, ...(mirror.includes('y') ? [-1] : [])].map((my) => mirrored(one, mx, my)),
     ),
   )
+  // Its mass is that of all of them.
+  const { mass } = part
+  return mass === undefined || all.length === 1 ? all : all.map((one) => ({ ...one, mass: mass / all.length }))
 }
 export const turnsOf = (rotate: Part['rotate'] = 0): P3 => (typeof rotate === 'number' ? [0, 0, rotate] : rotate)
 

@@ -2,7 +2,7 @@
  * Rooms that a file furnishes, "living.room.ts": what comes out of one, and how it gets into the house for everything that
  * only looks at it. Its things are like those written by hand, called "living.sofa". What runs the files is in `src/props/`.
  */
-import { asOther, changedHouse } from './changes.js'
+import { basisOf, changedHouse } from './changes.js'
 import { bounds } from './plan.js'
 import type { FindProp, PropFault } from './props.js'
 import type { Change, Control, Floor, House, HouseObject, Room, Surface } from './schema.js'
@@ -162,7 +162,7 @@ export class RoomGuests {
 function changeOf(was: HouseObject, now: HouseObject | undefined): 'none' | Change | undefined {
   if (!now) return 'none'
   const isOther = now.from !== undefined && now.from !== was.from
-  if (isOther) was = asOther(was)
+  was = basisOf(was, now)
   const fields: Change = without(now, was)
   for (const key of Object.keys(was)) if ((now as unknown as Fields)[key] === undefined) fields[key] = null
   if (fields.options && !isOther) {
