@@ -115,8 +115,9 @@ export default function tallcase(_: Where, _dice: Dice, set: OptionsOf<typeof op
       Array.from({ length: doors }, (_, i) => {
         // In pairs that open from the middle; the last one alone has its handle on the left.
         const end = i % 2 || (doors % 2 && i === doors - 1 && doors > 1) ? -1 : 1
-        // Two that hang on one wall have less room.
-        const turn = i === (end > 0 ? 0 : doors - 1) ? 95 : 86
+        // Two that hang on one wall have less room, and one beside the drawers.
+        const isFree = end > 0 ? i === 0 : i === doors - 1 && !column
+        const turn = isFree ? 95 : 86
         return door(`door ${i + 1}`, from + (i + 0.5) * wide + Math.floor(i / 2) * BOARD, wide, low, high, end, turn, i === mirrored ? 'mirror' : 'slats')
       }),
       column > 0 && besides(),

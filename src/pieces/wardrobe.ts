@@ -81,7 +81,7 @@ export default function wardrobe(_: Where, _dice: Dice, set: OptionsOf<typeof op
     const side = i % 2 || (doors % 2 && i === doors - 1 && doors > 1) ? -1 : 1
     // The outer ones have more room than two that hang side by side.
     const isOuter = side > 0 ? i === 0 : i === doors - 1
-    const joint: Joint = { name: \`door \${i + 1}\`, at: [x - side * (wide / 2 - 0.003), front - 0.03, 0], turn: -side * (isOuter ? 100 : 90) }
+    const joint: Joint = { name: \`door \${i + 1}\`, at: [x - side * (wide / 2 - 0.003), front - 0.03, 0], turn: -side * (isOuter ? 100 : 85) }
     const drawer: Joint = { name: \`drawer \${i + 1}\`, by: [0, -0.4, 0] }
     return [
       Array.from({ length: planks }, (_, j) =>

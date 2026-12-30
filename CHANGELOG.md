@@ -4,7 +4,7 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
-- **Doors that cross**: `checkProp`, and the answer to an agent that builds a piece, tell when two doors or drawers of a piece go through each other when both are open, and with which `turn` they don't.
+- **Doors that cross**: `checkProp`, and the answer to an agent that builds a piece, tell when two doors or drawers of a piece go through each other when both are open, and with which `turn` they don't. The standard wardrobe did it itself when it was 1.8 m or wider: its inner doors turn 85 degrees now.
 - **Fixed**: in the view of a storey a frame of beams, or a front, that is one piece over all storeys stood around it up to the gable. What is made of parts and stands at an outer wall is cut at the height of the walls now, with closed ends.
   Trees and what stands in the garden stay whole; from outside, in films and for the light through the windows nothing changes.
 - What of a piece is in the air is told with the nearest part that stands: `knob (4 mm in front of drawer 1)`.
