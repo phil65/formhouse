@@ -1,9 +1,11 @@
-import type { Floor, House, P2, Room } from '../src/index'
+import type { Floor, House, P2, Room, Wall } from '../src/index'
+import { frontDoor } from '../src/house/names'
 import { openingRooms, roomArea } from '../src/house/place'
 import { bounds, groundFloor, pointInPolygon } from '../src/house/plan'
 import { isStairs, wayUp } from '../src/house/stairs'
 import { Ways } from '../src/house/ways'
-import { STOCK, STYLES } from '../src/scenery/index'
+import { kindOf, type KindName, KINDS, SLEEPING } from '../src/scenery/homes/kinds'
+import { STOCK, STYLES, type Wishes } from '../src/scenery/index'
 
 /** Styles of cloth: a house has no walls, and each tent is one room. */
 export const CAMPS = ['tents', 'festival']
@@ -16,29 +18,46 @@ export const HOMES = STYLES.filter((style) => ![...CAMPS, ...LANDMARKS, 'toadsto
 export const roomAt = ({ rooms }: Floor, point: P2): Room | undefined =>
   rooms.find(({ outline, open }) => !open && pointInPolygon(point, outline))
 
-/** The rooms one gets to from the doors to the street, by doors and stairs. */
-function reachedIn(house: House): Set<Room> {
-  const ways: [Room, Room][] = []
-  const reached = new Set<Room>()
+/** From which room one gets to which by a door or by stairs, and where one comes in from outside. */
+function waysIn(house: House): { ways: Map<Room, Set<Room>>; entries: Set<Room> } {
+  const ways = new Map(house.floors.flatMap(({ rooms }) => rooms.map((room) => [room, new Set<Room>()])))
+  const entries = new Set<Room>()
+  const join = (a: Room, b: Room) => {
+    ways.get(a)!.add(b)
+    ways.get(b)!.add(a)
+  }
   for (const [i, floor] of house.floors.entries()) {
     for (const wall of floor.walls)
       for (const opening of wall.openings) {
         if (opening.type === 'window') continue
         const [a, b] = openingRooms(floor, wall, opening)
-        if (a && b) ways.push([a, b])
-        else if (wall.exterior && floor === groundFloor(house)) reached.add((a ?? b)!)
+        if (a && b) join(a, b)
+        else if (wall.exterior && floor === groundFloor(house)) entries.add((a ?? b)!)
       }
     for (const stairs of house.objects.filter((one) => one.floor === floor.id && isStairs(one.type))) {
       const line = wayUp(stairs)
       const [from, to] = [roomAt(floor, line[0]!), roomAt(house.floors[i + 1]!, line.at(-1)!)]
-      if (from && to) ways.push([from, to])
+      if (from && to) join(from, to)
     }
   }
-  for (let size = -1; size !== reached.size;) {
-    size = reached.size
-    for (const [a, b] of ways) if (reached.has(a) || reached.has(b)) reached.add(a).add(b)
-  }
+  return { ways, entries }
+}
+
+/** All rooms one gets to from these; through one that is shut one doesn't go on. */
+function reachedFrom(
+  from: Iterable<Room>,
+  ways: ReadonlyMap<Room, ReadonlySet<Room>>,
+  isShut: (room: Room) => boolean = () => false,
+): Set<Room> {
+  const reached = new Set(from)
+  for (const room of reached) if (!isShut(room)) for (const next of ways.get(room) ?? []) reached.add(next)
   return reached
+}
+
+/** The rooms one gets to from the doors to the street, by doors and stairs. */
+function reachedIn(house: House): Set<Room> {
+  const { ways, entries } = waysIn(house)
+  return reachedFrom(entries, ways)
 }
 
 /** What of its inside is not as it should be. */
@@ -85,4 +104,138 @@ export function planOf(house: House): string {
       })
       .join(' / ')
   return [of(false), of(true)].sort()[0]!
+}
+
+const isPrivate = (room: Room) => [...SLEEPING, 'bath', 'toilet'].includes(nameOf(room))
+const isHall = (room: Room) => ['hall', 'landing'].includes(nameOf(room))
+/** Whether one puts up with going there through that room: a second bath behind a bedroom, a cupboard behind a bath. */
+const mayLieBehind = (room: Room, near: Room) =>
+  (KINDS[nameOf(room) as KindName]?.by[nameOf(near) as KindName] ?? Infinity) <= 3
+/** Square metres of a home that is large enough for all one needs, and of a storey that is too large for one flat. */
+const WHOLE_HOME = 45
+const SEVERAL = 180
+
+/**
+ * What nobody would move into: a room or stairs behind a bedroom, a bath or the flat of others, and a home without a bath, a
+ * kitchen or a place to sleep. For houses that `withInside` has divided and that have one front door for all.
+ */
+export function wrongHomes(house: House, { bedrooms, baths }: Wishes = {}): string[] {
+  const { ways, entries } = waysIn(house)
+  const wrong: string[] = []
+  const floorOf = (room: Room) => house.floors.find(({ rooms }) => rooms.includes(room))!
+  const sizeOf = (rooms: Iterable<Room>) => [...rooms].reduce((sum, room) => sum + roomArea(house, floorOf(room), room), 0) // prettier-ignore
+  const has = (rooms: Iterable<Room>, ...names: string[]) => [...rooms].filter((one) => names.includes(nameOf(one)))
+  const say = (what: string, rooms: Iterable<Room>) => wrong.push(`${what} (${[...rooms].map(({ id }) => id).join(' ')})`) // prettier-ignore
+
+  /** What is wrong in one home; `from`: where one comes in. */
+  const lookAt = (rooms: ReadonlySet<Room>, from: Room[]) => {
+    const own = new Map([...rooms].map((room) => [room, new Set([...ways.get(room)!].filter((one) => rooms.has(one)))]))
+    const reached = reachedFrom(from, own, isPrivate)
+    // What the style has put there itself, such as a turret, is none of a home.
+    const behind = [...rooms].filter((room) => !reached.has(room) && (kindOf(room.id) || isHall(room)))
+    const bad = behind.filter((room) => ![...own.get(room)!].some((one) => reached.has(one) && mayLieBehind(room, one)))
+    if (bad.length) say('behind a bedroom or a bath', bad)
+    if (has(behind, 'bath').length && !has(reached, 'bath').length && has(rooms, ...SLEEPING).length > 1)
+      say('the only bath is behind a bedroom', has(behind, 'bath'))
+    if (sizeOf(rooms) < WHOLE_HOME) return
+    for (const names of [
+      ['living'],
+      ['kitchen'],
+      ...(baths === 0 ? [] : [['bath']]),
+      ...(bedrooms === 0 ? [] : [SLEEPING]),
+    ])
+      if (!has(rooms, ...names).length) say(`home without a ${names[0]}`, rooms)
+  }
+
+  const seen = new Set<Room>()
+  for (const entry of entries) {
+    if (seen.has(entry)) continue
+    const all = reachedFrom([entry], ways)
+    for (const room of all) seen.add(room)
+    if (!has(all, 'living', 'kitchen').length) continue
+    const door = [...all].find((room) => entries.has(room) && isFront(house, room)) ?? entry
+    const storeys = house.floors
+      .map(({ rooms }) => rooms.filter((room) => all.has(room)))
+      .filter(({ length }) => length)
+    if (storeys.filter((rooms) => has(rooms, 'kitchen').length).length < 2 || storeys.length < 3) {
+      lookAt(all, [door])
+      continue
+    }
+    // A house of flats: from the door to all the stairs by nothing but halls, and each flat by itself.
+    const common = new Set(landingsIn(house).filter((room) => all.has(room)))
+    const shared = reachedFrom([door], ways, (room) => !isHall(room) || !(room === door || common.has(room) || !inFlat(room))) // prettier-ignore
+    function inFlat(room: Room): boolean {
+      const near = new Map([...ways].map(([one, next]) => [one, new Set([...next].filter((other) => !common.has(other)))])) // prettier-ignore
+      return has(reachedFrom([room], near), 'kitchen').length > 0
+    }
+    if (!common.has(door) && inFlat(door)) say('the front door leads into a flat', [door])
+    const apart = [...common].filter((room) => !shared.has(room))
+    if (apart.length) say('stairs behind a flat', apart)
+    for (const rooms of storeys) {
+      const landing = rooms.find((room) => common.has(room))
+      if (!landing) continue
+      if (has(rooms, 'kitchen').length < 2 && sizeOf(rooms) < SEVERAL) {
+        lookAt(new Set(rooms), [landing])
+        continue
+      }
+      const left = new Set(rooms.filter((room) => room !== landing))
+      const own = new Map([...left].map((room) => [room, new Set([...ways.get(room)!].filter((one) => left.has(one)))]))
+      while (left.size) {
+        const flat = reachedFrom([[...left][0]!], own)
+        for (const room of flat) left.delete(room)
+        const from = [...flat].filter((room) => ways.get(room)!.has(landing))
+        if (sizeOf(flat) > 12) lookAt(flat, from.length ? from : [[...flat][0]!])
+      }
+    }
+  }
+  return wrong
+}
+
+const isFront = (house: House, room: Room) => {
+  const floor = groundFloor(house)!
+  return floor.walls.some((wall) =>
+    wall.openings.some((one) => one.id === frontDoor(house) && openingRooms(floor, wall, one).includes(room)),
+  )
+}
+
+/** The rooms where stairs begin or end. */
+const landingsIn = (house: House): Room[] =>
+  house.floors.flatMap((floor, i) =>
+    house.objects.flatMap((one) => {
+      if (!isStairs(one.type) || ![floor.id, house.floors[i - 1]?.id].includes(one.floor)) return []
+      return roomAt(floor, one.position) ?? []
+    }),
+  )
+
+/** Plain walls around one room on each storey, a window every two metres and the front door in the south. */
+export function shellHouse(wide: number, deep: number, storeys = 1): House {
+  const corners: P2[] = [[0, 0], [wide, 0], [wide, deep], [0, deep]] // prettier-ignore
+  const floors = Array.from({ length: storeys }, (_, i): Floor => {
+    const walls = corners.map((from, side): Wall => {
+      const to = corners[(side + 1) % 4]!
+      const long = side % 2 ? deep : wide
+      const count = Math.floor((long - 0.4) / 2)
+      const windows = Array.from({ length: count }, (_, k) => (k + 0.5) * (long / count))
+      const openings: Wall['openings'] = windows.map((at, k) => {
+        const id = `window-${i}-${side}-${k}`
+        return { id, type: 'window', at, width: 1, height: 1.3, sill: 0.9 }
+      })
+      if (!i && !side) {
+        const middle = openings.length >> 1
+        openings.splice(middle, 1, {
+          ...{ id: 'front-door', type: 'door', at: windows[middle] ?? wide / 2 },
+          ...{ width: 1, height: 2.1, sill: 0 },
+        })
+      }
+      return { id: `wall-${i}-${side}`, from, to, thickness: 0.2, exterior: true, openings }
+    })
+    return {
+      ...{ id: `floor-${i}`, name: `Floor ${i}`, elevation: i * 2.8, height: 2.6, walls },
+      rooms: [{ id: `main-${i}`, name: 'Main', outline: corners, floor: '#a86', walls: '#eee' }],
+    }
+  })
+  const scene: House['scene'] = {
+    ...{ time: 'day', season: 'summer', snowfall: false, ground: 'grass', plot: [-10, -10, 60, 50], zones: [] },
+  }
+  return { version: 1, name: 'Shell', scene, materials: {}, floors, roofs: [], objects: [] }
 }

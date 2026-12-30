@@ -7,7 +7,7 @@ import type { P2, Rect } from '../../house/schema.js'
 import type { Steps } from '../../steps.js'
 import { cm, mm } from '../dice.js'
 import { DOOR_WALL, isFree, THIN } from './walls.js'
-import { type Edge, EDGES, type Shell, spanOf, turnedPoint, turnedRect, turnedShell } from './shell.js'
+import { type Edge, EDGES, type Hole, type Shell, spanOf, turnedPoint, turnedRect, turnedShell } from './shell.js'
 
 /** Between things and walls. */
 const GAP = 0.01
@@ -42,6 +42,8 @@ export interface Frame {
   hasStairs: boolean
   /** Each block is a flat. */
   areFlats?: boolean
+  /** One comes into the house right in the hub, or this storey has no door to the street. */
+  isAtDoor: boolean
   /** How bad it looks before anybody asks what the rooms are for. */
   cost: number
 }
@@ -109,10 +111,10 @@ function openIn([w, s, e, n]: Rect, stairs: Rect | undefined): Rect[] {
   const [left, right] = [stairs[0] - w > BESIDE, e - stairs[2] > BESIDE]
   const front = stairs[1] - 0.1
   const open = all(left ? n : front, right ? n : front)
-  if (left || right)
-    open.push(
-      n - stairs[3] > BESIDE || (left && right) ? [w, n, e, n] : left ? [w, n, stairs[0], n] : [stairs[2], n, e, n],
-    )
+  // Behind them, or only as far as they don't stand at that wall.
+  if (n - stairs[3] > BESIDE) return left || right ? [...open, [w, n, e, n]] : open
+  if (left) open.push([w, n, stairs[0], n])
+  if (right) open.push([stairs[2], n, e, n])
   return open
 }
 
@@ -181,8 +183,13 @@ function flatCost(part: Rect, shell: Shell, open: readonly Rect[]): number {
   const [size, short] = [wide * deep, Math.min(wide, deep)]
   if (short < 4.2 || size < 30 || doorway(part, open) < DOOR_WALL || !isEndFree(part, shell)) return Infinity
   const outer = EDGES.filter((edge) => isAt(part[edge], shell.rect[edge])).length
+  const ratio = Math.max(wide, deep) / short
   return (
-    Math.max(0, 85 - size) * 0.3 + Math.max(0, size - 125) * 0.15 + Math.max(0, 6 - short) * 3 + (outer < 2 ? 8 : 0)
+    Math.max(0, 85 - size) * 0.3 +
+    Math.max(0, size - 125) * 0.15 +
+    Math.max(0, 6 - short) * 3 +
+    Math.max(0, ratio - 2) * 8 +
+    (outer < 2 ? 8 : 0)
   )
 }
 
@@ -199,58 +206,71 @@ const CUT_OFF = 40
 const LIVING_LEAST = 18
 const LIVING_MOST = 46
 
-/** What is wrong with a hub, and with what lies around it; as good as nothing else when it is only for walking. */
-function frameOf(
-  hub: Rect,
-  is: Hub,
-  parts: Rect[],
-  shell: Shell,
-  open: Rect[],
-  least: number,
-  hasStairs: boolean,
-  areFlats = false,
-): Frame | undefined {
+/** Whether a part of a storey has more than so many metres of a hole in its walls. */
+const hasHole = (part: Rect, { edge, from, to }: Hole, rect: Rect, enough: number) =>
+  isAt(part[edge], rect[edge]) &&
+  Math.min(to, part[edge % 2 ? 2 : 3]!) - Math.max(from, part[edge % 2 ? 0 : 1]!) > enough
+/** A hub without its blocks. */
+type Middle = Omit<Frame, 'blocks'>
+
+/** What is wrong with a hub, whatever lies around it. None that leads to a door only past the stairs. */
+function middleOf(hub: Rect, is: Hub, shell: Shell, stairs?: Rect, areFlats = false): Middle | undefined {
   const { rect, holes } = shell
-  const size = sizeOf(hub)
-  let cost =
-    is === 'hall'
-      ? Math.max(0, size - (hasStairs ? 8 : 4)) * 0.8
-      : isLitIn(hub, shell)
-        ? THROUGH_ROOM
-        : THROUGH_ROOM + DARK
-  const ways = holes.filter(({ isWayIn }) => isWayIn)
+  const open = openIn(hub, stairs)
   // A door nobody gets to past the stairs is worse than none.
-  if (hasStairs)
+  if (stairs)
     for (const { edge, from, to, kind } of holes) {
       if (kind !== 'door' || !isAt(hub[edge], rect[edge])) continue
       const line: Rect = edge % 2 ? [from, rect[edge], to, rect[edge]] : [rect[edge], from, rect[edge], to]
       const [low, high] = spanOf(hub, edge)
       if (Math.min(to, high) - Math.max(from, low) > 0.1 && !open.some((one) => isAlong(one, line))) return undefined
     }
-  const isThere = (one: Rect, edge: Edge) => isAt(one[edge], rect[edge])
-  const has = (one: Rect, { edge, from, to }: (typeof holes)[number], enough: number) =>
-    isThere(one, edge) && Math.min(to, one[edge % 2 ? 2 : 3]!) - Math.max(from, one[edge % 2 ? 0 : 1]!) > enough
-  for (const way of ways)
-    if (!has(hub, way, Math.min(way.to - way.from, DOOR_WALL) - 0.02)) cost += NOT_AT_DOOR / ways.length
-  for (const hole of holes)
-    if (hole.kind === 'room' && ![hub, ...parts].some((one) => has(one, hole, DOOR_WALL + 0.2))) cost += CUT_OFF
+  const ways = holes.filter(({ isWayIn }) => isWayIn)
+  const missed = ways.filter((way) => !hasHole(hub, way, rect, Math.min(way.to - way.from, DOOR_WALL) - 0.02)).length
+  const cost =
+    (missed && (NOT_AT_DOOR * missed) / ways.length) +
+    (is === 'hall'
+      ? Math.max(0, sizeOf(hub) - (stairs ? 8 : 4)) * 0.8
+      : isLitIn(hub, shell)
+        ? THROUGH_ROOM
+        : THROUGH_ROOM + DARK)
+  return { hub, is, open, hasStairs: !!stairs, areFlats, isAtDoor: !ways.length || missed < ways.length, cost }
+}
+
+/** A hub with blocks around it, if nothing speaks against that. */
+function frameOf(middle: Middle, parts: Rect[], shell: Shell): Frame | undefined {
+  const { hub, open, areFlats } = middle
+  let { cost } = middle
+  for (const hole of shell.holes)
+    if (hole.kind === 'room' && ![hub, ...parts].some((one) => hasHole(one, hole, shell.rect, DOOR_WALL + 0.2)))
+      cost += CUT_OFF
   for (const part of parts) {
     cost += areFlats ? flatCost(part, shell, open) : blockCost(part, shell, open)
-    if (cost >= least) return undefined
+    if (cost === Infinity) return undefined
   }
-  return { hub, is, open, blocks: parts, hasStairs, areFlats, cost }
+  return { ...middle, blocks: parts, cost }
 }
 
 /** The best of them, but not the same twice: with a living room in the middle, with two blocks, with four. */
 class Best {
   readonly #all = new Map<string, Frame>()
-  constructor(readonly most: number) {}
-  /** What one more has to be better than. */
-  least(key: string): number {
-    return this.#all.get(key)?.cost ?? Infinity
-  }
-  add(key: string, frame: Frame): void {
-    this.#all.set(key, frame)
+  #isAtDoor = false
+  constructor(
+    readonly shell: Shell,
+    readonly most: number,
+  ) {}
+  /** The ways to put blocks around it. A hub that is not where one comes in counts only as long as there is none that is. */
+  look(middle: Middle | undefined): void {
+    if (!middle || (this.#isAtDoor && !middle.isAtDoor)) return
+    for (const parts of around(middle.hub, this.shell.rect)) {
+      if (!parts.length) continue
+      const frame = frameOf(middle, parts, this.shell)
+      if (!frame) continue
+      if (middle.isAtDoor && !this.#isAtDoor) this.#all.clear()
+      this.#isAtDoor = middle.isAtDoor
+      const key = keyOf(middle.is, parts)
+      if (frame.cost < (this.#all.get(key)?.cost ?? Infinity)) this.#all.set(key, frame)
+    }
   }
   get list(): Frame[] {
     return [...this.#all.values()].sort((a, b) => a.cost - b.cost).slice(0, this.most)
@@ -287,7 +307,7 @@ export const STAIRS_TAKE = 3.9
 
 /** The ways to divide a storey around stairs that begin at their south side. */
 function framesAround({ isOpen, areFlats }: Storey, shell: Shell, stairs: Rect, landing: number): Frame[] {
-  const best = new Best(MOST_FRAMES)
+  const best = new Best(shell, MOST_FRAMES)
   const [wests, souths, easts, norths] = sidesOf(shell, stairs, landing)
   for (const w of wests)
     for (const e of easts)
@@ -298,13 +318,7 @@ function framesAround({ isOpen, areFlats }: Storey, shell: Shell, stairs: Rect, 
           const is: Hub = size > LIVING_LEAST + STAIRS_TAKE && isOpen ? 'living' : 'hall'
           if (size > (areFlats ? LANDING_MOST : is === 'hall' ? HALL_MOST : LIVING_MOST) || !isEndFree(hub, shell))
             continue
-          const open = openIn(hub, stairs)
-          for (const parts of around(hub, shell.rect)) {
-            if (!parts.length) continue
-            const key = keyOf(is, parts)
-            const frame = frameOf(hub, is, parts, shell, open, best.least(key), true, areFlats)
-            if (frame) best.add(key, frame)
-          }
+          best.look(middleOf(hub, is, shell, stairs, areFlats))
         }
   return best.list
 }
@@ -393,9 +407,13 @@ export function* placesOf(storeys: readonly Storey[], rise: number): Steps<Place
       })
     }
   }
+  // Where the front door leads into another room than the stairs, all go through that: only when it can't be otherwise.
+  const good = found.filter(({ storeys: all }) =>
+    storeys.every(({ high, isWay }, i) => high || isWay || all[i]![0]?.isAtDoor),
+  )
   // Not three times nearly the same place.
   const some: typeof found = []
-  for (const one of found.sort((a, b) => a.total - b.total)) {
+  for (const one of (good.length ? good : found).sort((a, b) => a.total - b.total)) {
     const near = some.filter(
       ({
         stairs: {
@@ -454,24 +472,32 @@ export function framesFrom(shell: Shell, most: number): Frame[] {
     const middle = (rect[0] + rect[2]) / 2
     return door ? [door.from, door.to] : [middle - 0.5, middle + 0.5]
   })()
-  const best = new Best(most)
+  const best = new Best(turned, most)
   /** A side at the wall, or at a place further in where a wall may end. */
   const places = (edge: Edge, first: number, ends: readonly Edge[]) => {
     const out = edge < 2 ? -1 : 1
-    const all: number[] = [rect[edge]]
+    const all: number[] = []
     for (let at = first; (rect[edge] - at) * out >= CLOSET; at += FINE * out) {
       const there = snapped(turned, ends, at, out as 1 | -1, FINE)
       if (there !== undefined && (rect[edge] - there) * out >= CLOSET) all.push(cm(there))
     }
-    return [...new Set(all)]
+    return all
   }
-  for (const w of places(0, from - 0.2, [1]))
-    for (const e of places(2, to + 0.2, [1]))
-      for (const n of [cm(rect[1] + 1.45), ...places(3, rect[1] + 1.8, [])]) {
+  /** How far a hub goes into the storey: a wall of it that reaches a side of the storey has to end beside a window there. */
+  const depths = ([[], [0], [2], [0, 2]] as const).map((ends) => [
+    ...(ends.length ? [] : [cm(rect[1] + 1.45)]),
+    ...places(3, rect[1] + 1.8, ends),
+  ])
+  const depthsFor = (w: number, e: number) => {
+    const at = Number(w === rect[0]) + 2 * Number(e === rect[2])
+    return new Set([rect[3], ...depths.flatMap((all, i) => ((i & at) === at ? all : []))])
+  }
+  for (const w of new Set([rect[0], ...places(0, from - 0.2, [1])]))
+    for (const e of new Set([rect[2], ...places(2, to + 0.2, [1])]))
+      for (const n of depthsFor(w, e)) {
         const hub: Rect = [w, rect[1], e, n]
         const [wide, deep, size] = [e - w, n - rect[1], sizeOf(hub)]
         if (!isEndFree(hub, turned)) continue
-        const open = openIn(hub, undefined)
         for (const is of ['hall', 'living', 'kitchen'] as const) {
           const [low, high] = COME_INTO[is]
           if (size < low || size > high) continue
@@ -483,12 +509,7 @@ export function framesFrom(shell: Shell, most: number): Frame[] {
           )
             continue
           if (is !== 'hall' && Math.min(wide, deep) < 2.8) continue
-          for (const parts of around(hub, rect)) {
-            if (!parts.length) continue
-            const key = keyOf(is, parts)
-            const frame = frameOf(hub, is, parts, turned, open, best.least(key), false)
-            if (frame) best.add(key, frame)
-          }
+          best.look(middleOf(hub, is, turned))
         }
       }
   return best.list.map((frame) => turnedFrame(frame, (4 - quarters) % 4))

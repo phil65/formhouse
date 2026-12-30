@@ -80,7 +80,7 @@ const ENTRY: Partial<Record<KindName, number>> = {
 }
 
 /** What is wrong with a hall of so many square metres, stairs apart: one walks through it, more is lost. */
-export const hallCost = (size: number): number => Math.max(0, size - 4.5) * 0.8
+export const hallCost = (size: number): number => Math.max(0, size - 4.5) * 0.8 + Math.max(0, size - 9) * 1.5
 
 /** What is wrong with the way into a room. `from`: the room before it, or the hall. */
 export const wayCost = (kind: KindName, from: KindName | 'hall'): number => KINDS[kind].by[from] ?? THROUGH

@@ -5,6 +5,7 @@ import { roofAt } from '../../house/roof.js'
 import { bounds, floorElevation, pointInPolygon, wallJunctions, wallLength, wallPoint } from '../../house/plan.js'
 import { Ways } from '../../house/ways.js'
 import type { Floor, House, HouseObject, Opening, P2, Room, Wall } from '../../house/schema.js'
+import type { Steps } from '../../steps.js'
 import { cm } from '../dice.js'
 import { openingRooms } from '../../house/place.js'
 import { wayCost } from '../homes/judge.js'
@@ -88,8 +89,8 @@ const isTight = ({ from, to }: Run) => to - from < DOORWAY
 /** What it costs to come into a room through that one; from a hall all is well. */
 function wayInto(next: Inner, near: Inner): number {
   if (next.by === near) return -1
-  // From a landing one gets only into the hall of a flat.
-  if (next.by && next.flat !== undefined && near.flat === undefined) return 3 * BAD
+  // Between a landing and a flat there is only the door of its hall.
+  if (next.flat !== near.flat) return (next.flat === undefined ? near : next).by ? 3 * BAD : 0
   if (!next.is) return 0
   // Planned another way, and still better than most.
   return wayCost(next.is, near.is ?? 'hall') + (next.by ? 1.5 : 0)
@@ -165,7 +166,7 @@ function behind({ rooms }: Floor, { position: [x, y], size }: HouseObject): P2[]
 }
 
 /** Puts them in; `inner`: the rooms one can get to by the stairs or a door from outside. */
-export function connect(house: House, inner: readonly Inner[], names: Names, isWay = false): void {
+export function* connect(house: House, inner: readonly Inner[], names: Names, isWay = false): Steps {
   for (const floor of new Set(inner.map((one) => one.floor))) {
     const mine = inner.filter((one) => one.floor === floor)
     const first = mine.find(({ isFirst }) => isFirst) ?? mine[0]!
@@ -181,6 +182,7 @@ export function connect(house: House, inner: readonly Inner[], names: Names, isW
     const at = (room: Room) => mine.find((one) => one.room === room)
     const tools = { floor, stairs, names }
     while (left.size) {
+      yield
       const ways = runs.flatMap((run) => {
         const [a, b] = run.rooms.map(at)
         if (!a || !b || (a.flat !== undefined && b.flat !== undefined && a.flat !== b.flat)) return []

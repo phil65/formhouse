@@ -29,7 +29,7 @@ const TRIES = 3
 /** What it costs that a storey isn't divided, with its stairs in the only room. */
 const WHOLE = 12
 /** So many ways to divide a home without stairs are tried. */
-const MOST_FLAT = 12
+const MOST_FLAT = 8
 
 /** A storey of a home as it is to be divided. */
 export interface Level extends Stacked {
@@ -118,12 +118,11 @@ function* bestOf({ levels, places, hasStairs }: Household, seed: string, wishes:
       let cost = chance(seed, 'place', p) * TASTE + place.cost
       const storeys: Filled[] = []
       for (const [i, { fixed, shell }] of levels.entries()) {
-        yield
         const filler = fillers[i]!
         let least = filler.whole(shell.rect, fixed)
         least.cost += hasStairs ? WHOLE : 0
         for (const [f, frame] of place.storeys[i]!.entries()) {
-          const made = filler.filled(frame, fixed, Math.min(least.cost, (best?.cost ?? Infinity) - cost))
+          const made = yield* filler.filled(frame, fixed, Math.min(least.cost, (best?.cost ?? Infinity) - cost))
           if (!made) continue
           made.cost += chance(seed, 'frame', p, i, f) * TASTE_ROOMS
           if (made.cost < least.cost) least = made

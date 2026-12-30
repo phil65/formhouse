@@ -13,7 +13,7 @@ export interface Inner {
   isFirst?: true
   /** What it is for, when it is a room. */
   is?: KindName
-  /** The room one comes from, where that is not the hall. */
+  /** The room one comes from, the hall as well. The first room of a storey and of a flat has none. */
   by?: Inner
   /** Which flat it belongs to, where a storey has several around its landing. */
   flat?: number

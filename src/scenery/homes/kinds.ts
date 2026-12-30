@@ -1,7 +1,7 @@
 /**
  * The kinds of rooms a home may have, as data: how large each is, what it needs, how one gets in, what it wants beside it, and who
  * has one. All that divides a house takes it from here (`insides`, `plans`). A style that plans by itself runs in a sandbox and keeps
- * numbers of its own; `test/homes.test.ts` compares the two.
+ * numbers of its own; `test/kinds.test.ts` compares the two.
  */
 import type { Room } from '../../house/schema.js'
 

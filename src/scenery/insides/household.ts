@@ -16,9 +16,12 @@ export interface Space {
 }
 
 /** What it costs to go without: a room every home has, one that somebody wishes for, and those that a household would like. */
-const MUST = 60
-const WISHED = 90
+const MUST = 120
+const WISHED = 140
 const CHILD = 14
+/** Square metres of a home so small that one may sleep in its living room, and what it costs to have no other place. */
+const ONE_ROOM = 36
+const SOFA = 30
 const TABLE = 12
 const SECOND_BATH = 8
 const LIKED = 5
@@ -76,7 +79,10 @@ class Household {
   ) {
     this.lists = storeys.map(() => [])
     this.#left = storeys.map(({ size, fixed }) => size + fixed.reduce((a, b) => a + b, 0))
-    this.#total = this.#left.reduce((a, b) => a + b, 0)
+    this.#total = Math.max(
+      0,
+      this.#left.reduce((a, b) => a + b, 0),
+    )
   }
   get total(): number {
     return this.#total
@@ -145,7 +151,8 @@ export function wantsOf(storeys: readonly Space[], wishes: Wishes, seed: string)
     // Under a small upper storey it lies beside the kitchen.
     if (!i && home.left(at) < FOR_BATH && home.left(low) > KINDS.bath.usual) at = low
     const isOwn = i === 1 && at === up && has('own bath', 6)
-    home.put('bath', at, wishes.baths !== undefined ? WISHED : i ? SECOND_BATH : MUST, isOwn ? { isOwn } : {})
+    const miss = (i ? 0 : MUST) + (wishes.baths !== undefined ? WISHED : i ? SECOND_BATH : 0)
+    home.put('bath', at, miss, isOwn ? { isOwn } : {})
   }
   for (const [i, kind] of sleeping.entries()) {
     const isLow = kind === 'guestroom' && has('guest below', 5)
@@ -154,7 +161,8 @@ export function wantsOf(storeys: readonly Space[], wishes: Wishes, seed: string)
     if (home.left(at) < KINDS[kind].least * 0.8 && home.left(low) > home.left(at)) at = low
     const isNeeded = wishes.bedrooms !== undefined || named.includes(kind)
     const size = kind === 'bedroom' ? { usual: KINDS.bedroom.usual * Math.min(1.2, ease) } : {}
-    home.put(kind, at, isNeeded ? WISHED : i ? CHILD : MUST, size)
+    const least = i ? 0 : total < ONE_ROOM ? SOFA : MUST
+    home.put(kind, at, least + (isNeeded ? WISHED : i ? CHILD : 0), size)
   }
   for (const id of wishes.rooms ?? [])
     if (!home.has(id)) home.put(id, id === 'storeroom' ? low : home.emptiest(low), WISHED)

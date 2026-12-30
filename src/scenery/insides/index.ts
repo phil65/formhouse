@@ -7,6 +7,7 @@ import { isFurnished } from '../../house/rooms.js'
 import { stairsRise } from '../../house/stairs.js'
 import type { Floor, House, P2, Rect, Room } from '../../house/schema.js'
 import type { Steps } from '../../steps.js'
+import { SLEEPING } from '../homes/kinds.js'
 import type { Wishes } from '../schema.js'
 import { chance, mm, reach } from '../dice.js'
 import { isUse, type Use, USES } from '../uses.js'
@@ -274,11 +275,14 @@ function* build(house: House, { column }: Unit, names: Names, seed: string, wish
         ...(isMirrored && { turn: -180 }),
       })
   }
-  for (const [i, { floor, room, high, isWay }] of reached.entries()) {
+  for (const [i, { floor, room, group, high, isWay }] of reached.entries()) {
     const level = Math.max(0, i - lowest)
     const at = levels.findIndex((one) => one.floor === floor)
     if (at < 0) {
-      all.push({ floor, room, kind: high ? 'attic' : isWay ? 'hall' : 'room', level, isFirst: true })
+      const kind = high ? 'attic' : isWay ? 'hall' : 'room'
+      all.push({ floor, room, kind, level, isFirst: true })
+      // The roof over a wing.
+      if (high) for (const beside of group) if (beside !== room) all.push({ floor, room: beside, kind, level })
       continue
     }
     const { shell, others } = levels[at]!
@@ -294,7 +298,9 @@ function* build(house: House, { column }: Unit, names: Names, seed: string, wish
         ...(!k && { isFirst: true }),
       }
     })
-    for (const [k, { by }] of rooms.entries()) if (by !== undefined) inner[k + 1]!.by = inner[by + 1]!
+    // The rooms of a flat all have a way in, only its first one comes from the landing.
+    for (const [k, { by, flat }] of rooms.entries())
+      if (by !== undefined || flat === undefined) inner[k + 1]!.by = inner[by === undefined ? 0 : by + 1]!
     all.push(...inner)
     for (const [k, beside] of others.entries()) {
       const isAttic = i > 0 && underRoof(house, floor, beside)
@@ -345,10 +351,21 @@ const isIn = (floor: Floor, id: string, { outline }: Room): boolean =>
 /** What each of several homes in a house does for the wishes, which are for all of them together: the largest one the most. */
 function shareOf(wishes: Wishes, sizes: readonly number[], i: number): Wishes {
   const at = sizes.filter((size, k) => size > sizes[i]! || (size === sizes[i] && k < i)).length
-  const part = (count: number) => Math.floor(count / sizes.length) + Number(at < count % sizes.length)
-  const { bedrooms, baths, ...others } = wishes
+  const part = (count: number, nth = at) => Math.floor(count / sizes.length) + Number(nth < count % sizes.length)
+  const { bedrooms, baths, rooms = [], ...others } = wishes
+  // Who sleeps there is shared out with the number of bedrooms, each home as many as it has.
+  let mine = at ? [] : rooms
+  if (bedrooms !== undefined) {
+    const sleeping = rooms.filter((id) => SLEEPING.includes(id))
+    const before = sizes.slice(0, at).reduce((sum, _, nth) => sum + part(bedrooms, nth), 0)
+    mine = [
+      ...mine.filter((id) => !SLEEPING.includes(id)),
+      ...sleeping.slice(before, at === sizes.length - 1 ? undefined : before + part(bedrooms)),
+    ]
+  }
   return {
     ...(!at && others),
+    ...(mine.length && { rooms: mine }),
     ...(bedrooms !== undefined && { bedrooms: part(bedrooms) }),
     ...(baths !== undefined && { baths: part(baths) }),
   }
@@ -375,6 +392,6 @@ export function* withInside(given: House, seed: string, wishes: Wishes = {}): St
   const shops = units.filter(isShop).map((unit) => business(house, unit, seed, names))
   named(inners, seed, names)
   inners.push(...shops)
-  for (const [i, inner] of inners.entries()) connect(house, inner, names, areWays[i])
+  for (const [i, inner] of inners.entries()) yield* connect(house, inner, names, areWays[i])
   return house
 }

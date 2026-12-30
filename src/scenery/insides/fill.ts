@@ -3,9 +3,10 @@
  * and a door. Each block is cut in all ways that make sense, each way tried for all rooms, and of those the best are taken that go together.
  */
 import type { Rect } from '../../house/schema.js'
+import type { Steps } from '../../steps.js'
 import { cm } from '../dice.js'
 import { besideWorth, hallCost, type Lie, NEVER, roomCost, type Sizes, wayCost } from '../homes/judge.js'
-import type { KindName } from '../homes/kinds.js'
+import { type KindName, KINDS } from '../homes/kinds.js'
 import { doorway, type Frame, snapped, STAIRS_TAKE } from './frames.js'
 import type { Edge, Shell } from './shell.js'
 import { DOOR_WALL, THIN } from './walls.js'
@@ -48,7 +49,7 @@ export interface Filled {
   fixed: KindName[]
 }
 
-/** One way to use a block for some of the rooms: which ones, as bits, and where each is. */
+/** One way to use a block for some of the rooms: which ones, as bits (of those that are alike the first ones), and where each is. */
 interface Use {
   mask: number
   cost: number
@@ -59,8 +60,8 @@ interface Use {
 /** A block in up to four parts. */
 interface Cut {
   parts: Part[]
-  /** Which of them share enough wall for a door. */
-  joins: boolean[][]
+  /** For each of them those that lie at the hall and share enough wall with it for a door. */
+  near: number[][]
 }
 interface Part {
   rect: Rect
@@ -78,18 +79,74 @@ const SMALL = [2.8, 5.6]
 const SHARES = [0.36, 0.5, 0.64]
 /** From so many square metres on a block may be four rooms. */
 const FOR_FOUR = 30
-/** So much worse than the best way to use a block one still may be: what the others need counts, too. */
-const HOPELESS = 24
+/** So much worse than the best way to use a block one still may be: with one more bad room in it, that has no place elsewhere. */
+const HOPELESS = 64
+/** So many ways to use a block, and so many groups of rooms before it, are tried together: only who wishes for a lot has more. */
+const MOST_USES = 256
+const MOST_STATES = 512
+/** So many rooms are tried in parts of a block before others may do something. */
+const AT_ONCE = 5000
+/** Bits a number has for them. */
+const MOST_WANTS = 24
 
 export class Filler {
+  /** The most needed first, but those that are alike side by side. */
+  readonly wants: readonly Want[]
+  /** For each of them the bit of the one before it that is alike, 0 without one: it is taken only after that. */
+  readonly #after: number[]
+  /** The bits of rooms that are alike, for each kind of which there are several. */
+  readonly #alike: number[] = []
+  /** What it costs to get into each room through each other one. */
+  readonly #through: number[][]
   readonly #uses = new Map<string, Use[]>()
 
   /** `kitchen`: whether a kitchen may be there, for those who want it at one side. */
   constructor(
     readonly shell: Shell,
-    readonly wants: readonly Want[],
+    wants: readonly Want[],
     readonly kitchen?: { isThere: (rect: Rect) => boolean; fixed: readonly boolean[] },
-  ) {}
+  ) {
+    const some = wants.slice(0, MOST_WANTS)
+    const groups = [...new Set(some.map(alikeAs))].map((text) => some.filter((one) => alikeAs(one) === text))
+    this.wants = groups.flat()
+    this.#after = groups.flatMap((group) => group.map((_, nth) => nth)).map((nth, i) => (nth ? 1 << (i - 1) : 0))
+    const sleeping = some.filter(({ kind }) => KINDS[kind].part === 'night').length
+    this.#through = this.wants.map(({ kind, isOwn }) =>
+      this.wants.map(({ kind: near }) => {
+        const isForAll = kind === 'bath' && !isOwn && isPrivate(near)
+        const way = wayCost(kind, near) + (isForAll ? (sleeping > 1 ? NEVER : NOT_FOR_ALL) : 0)
+        return way >= NEVER && isPrivate(near) ? Infinity : way
+      }),
+    )
+    let first = 0
+    for (const { length } of groups) {
+      if (length > 1) this.#alike.push(((1 << length) - 1) << first)
+      first += length
+    }
+  }
+
+  /** Whether this room is the next one that these can take. */
+  #isNext(i: number, mask: number): boolean {
+    return !(mask & (1 << i)) && (mask & this.#after[i]!) === this.#after[i]
+  }
+
+  /** The rooms of both together, 0 when there are not so many. */
+  #both(a: number, b: number): number {
+    const twice = a & b
+    if (!twice) return a | b
+    let both = a | b
+    let rest = twice
+    for (const bits of this.#alike) {
+      if (!(twice & bits)) continue
+      rest &= ~bits
+      const first = bits & -bits
+      // `n` rooms are 2 ** n - 1, so that is the sum of two numbers of rooms.
+      const sum = ((a & bits) / first + 1) * ((b & bits) / first + 1) - 1
+      if (sum > bits / first) return 0
+      both = (both & ~bits) | (sum * first)
+    }
+    return rest ? 0 : both
+  }
 
   /** What there is to say of a part of the storey. */
   lie([w, s, e, n]: Rect): Lie {
@@ -121,35 +178,49 @@ export class Filler {
     return { rect, isAtHub: doorway(rect, open) >= DOOR_WALL, costs, least: Math.min(...costs) }
   }
 
-  /** What it costs to get into each part when they are these rooms, and through which other part. */
-  #ways({ parts, joins }: Cut, wants: readonly number[], hub: KindName | 'hall', by?: (number | undefined)[]): number {
+  /** What it costs to get into each room that is wanted right from the hub. */
+  #fromHub(hub: KindName | 'hall'): number[] {
+    return this.wants.map(({ kind, isOwn }) => wayCost(kind, hub) + (isOwn ? 2 : 0))
+  }
+
+  /**
+   * What it costs to get into each part when they are these rooms; `fromHub`: right from there. `by` gets the other part one goes
+   * through, for each that has such a one. That itself is reached from the hub.
+   */
+  #ways({ parts, near }: Cut, wants: readonly number[], fromHub: number[], by: (number | undefined)[] = []): number {
     let cost = 0
+    const costs: number[] = []
     for (let k = 0; k < parts.length; k++) {
-      const { kind, isOwn } = this.wants[wants[k]!]!
-      let best = parts[k]!.isAtHub ? wayCost(kind, hub) + (isOwn ? 2 : 0) : NO_DOOR
-      for (let m = 0; m < parts.length; m++) {
-        if (m === k || !parts[m]!.isAtHub || !joins[k]![m]) continue
-        const near = this.wants[wants[m]!]!.kind
-        const way = wayCost(kind, near) + (kind === 'bath' && near === 'bedroom' && !isOwn ? NOT_FOR_ALL : 0)
+      let best = parts[k]!.isAtHub ? fromHub[wants[k]!]! : Infinity
+      for (const m of near[k]!) {
+        const way = this.#through[wants[k]!]![wants[m]!]!
         if (way >= best - 0.01) continue
         best = way
-        if (by) by[k] = m
+        by[k] = m
       }
+      costs.push(best)
       cost += best
+    }
+    for (const m of by) {
+      if (m === undefined || by[m] === undefined) continue
+      by[m] = undefined
+      cost += fromHub[wants[m]!]! - costs[m]!
     }
     return cost
   }
 
   /** The best use of a block for each group of rooms that goes in there somehow, the best of all first. */
-  #usesOf(block: Rect, open: readonly Rect[], hub: KindName | 'hall'): Use[] {
+  *#usesOf(block: Rect, open: readonly Rect[], hub: KindName | 'hall'): Steps<Use[]> {
     const lines = open.filter((line) => doorway(block, [line]) > 0)
     const key = [hub, block, ...lines].join(' ')
     const known = this.#uses.get(key)
     if (known) return known
     const best = new Map<number, Use>()
     const { wants } = this
+    const fromHub = this.#fromHub(hub)
     /** What is worse than that beside the best one is no use. */
     let bound = Infinity
+    let tried = 0
     // What costs least at best comes first, then most of the others need no closer look.
     const leastOf = (parts: readonly Part[], from = 0) => {
       let sum = 0
@@ -161,24 +232,30 @@ export class Filler {
       if (at > bound) break
       /** What the parts from here on cost at least. */
       const rest = parts.map((_, k) => leastOf(parts, k + 1))
-      const cut: Cut = {
-        parts,
-        joins: parts.map((a) => parts.map((b) => a !== b && sharedBy(a.rect, b.rect) >= DOOR_WALL)),
+      const near = parts.map((a) =>
+        parts.flatMap((b, k) => (a !== b && b.isAtHub && sharedBy(a.rect, b.rect) >= DOOR_WALL ? [k] : [])),
+      )
+      if (parts.some(({ isAtHub }, k) => !isAtHub && !near[k]!.length)) continue
+      const cut: Cut = { parts, near }
+      if (tried > AT_ONCE) {
+        yield
+        tried = 0
       }
       const chosen: number[] = []
       const choose = (mask: number, cost: number) => {
         const k = chosen.length
+        tried++
         if (k === parts.length) {
           const old = best.get(mask)
           if (old && old.cost <= cost) return
-          const all = cost + this.#ways(cut, chosen, hub)
+          const all = cost + this.#ways(cut, chosen, fromHub)
           if (all < bound && (!old || all < old.cost)) best.set(mask, { mask, cost: all, cut, wants: [...chosen] })
           bound = Math.min(bound, all + HOPELESS)
           return
         }
         const { costs } = parts[k]!
         for (let i = 0; i < wants.length; i++) {
-          if (mask & (1 << i) || cost + costs[i]! + rest[k]! >= bound) continue
+          if (cost + costs[i]! + rest[k]! >= bound || !this.#isNext(i, mask)) continue
           chosen.push(i)
           choose(mask | (1 << i), cost + costs[i]!)
           chosen.pop()
@@ -187,7 +264,7 @@ export class Filler {
       choose(0, 0)
     }
     const uses = [...best.values()].sort((a, b) => a.cost - b.cost)
-    const list = uses.filter(({ cost }) => cost < bound)
+    const list = uses.filter(({ cost }) => cost < bound).slice(0, MOST_USES)
     this.#uses.set(key, list)
     return list
   }
@@ -266,8 +343,14 @@ export class Filler {
     return cost
   }
 
+  /** Those that cost least, with what is still missing. */
+  #bestOf<S extends { cost: number }>(states: ReadonlyMap<number, S>): Map<number, S> {
+    const all = [...states].map((one) => ({ one, cost: one[1].cost + this.#missing(one[0]) }))
+    return new Map(all.toSorted((a, b) => a.cost - b.cost).slice(0, MOST_STATES).map(({ one }) => one)) // prettier-ignore
+  }
+
   /** The best way to use this frame, if that costs less than `most`; `fixed`: the rooms beside it, which stay as they are. */
-  filled(frame: Frame, fixed: readonly Fixed[], most = Infinity): Filled | undefined {
+  *filled(frame: Frame, fixed: readonly Fixed[], most = Infinity): Steps<Filled | undefined> {
     const { wants } = this
     // The room in the middle is one of those that are wanted.
     const start = frame.is === 'hall' ? -1 : wants.findIndex(({ kind }) => kind === frame.is)
@@ -280,10 +363,12 @@ export class Filler {
       first += this.#costOf(wants[start]!, frame.hub, { ...lie, size: lie.size - (frame.hasStairs ? STAIRS_TAKE : 0) })
     }
     const uses: Use[][] = []
+    /** What the frame and the blocks looked at so far cost at least. */
     let least = first
     for (const block of frame.blocks) {
       if (least >= most) return undefined
-      const list = this.#usesOf(block, frame.open, hub)
+      yield
+      const list = yield* this.#usesOf(block, frame.open, hub)
       least += list[0]?.cost ?? Infinity
       uses.push(list)
     }
@@ -291,13 +376,16 @@ export class Filler {
 
     let states = new Map([[start < 0 ? 0 : 1 << start, { cost: first, uses: [] as Use[], fixed: [] as number[] }]])
     for (const list of uses) {
+      yield
+      least -= list[0]!.cost
       const next: typeof states = new Map()
+      if (states.size > MOST_STATES) states = this.#bestOf(states)
       for (const [mask, { cost: before, uses: all }] of states)
         for (const use of list) {
           const cost = before + use.cost
-          if (cost >= most) break
-          if (mask & use.mask) continue
-          const both = mask | use.mask
+          if (cost + least - first >= most) break
+          const both = this.#both(mask, use.mask)
+          if (!both) continue
           const old = next.get(both)
           if (!old || cost < old.cost) next.set(both, { cost, uses: [...all, use], fixed: [] })
         }
@@ -320,7 +408,7 @@ export class Filler {
     for (const { cut, wants: list } of best.uses) {
       const before = rooms.length
       const by: (number | undefined)[] = []
-      this.#ways(cut, list, hub, by)
+      this.#ways(cut, list, this.#fromHub(hub), by)
       for (const [k, { rect }] of cut.parts.entries())
         rooms.push({ kind: wants[list[k]!]!.kind, rect, ...(by[k] !== undefined && { by: before + by[k] }) })
     }
@@ -336,7 +424,11 @@ export class Filler {
   /** One storey that stays one room: which one of them. */
   whole(rect: Rect, fixed: readonly Fixed[]): Filled {
     const lie = this.lie(rect)
-    const states = new Map(this.wants.map((want, i) => [1 << i, { cost: this.#costOf(want, rect, lie), fixed: [i] }]))
+    const states = new Map(
+      this.wants.flatMap((want, i) =>
+        this.#isNext(i, 0) ? [[1 << i, { cost: this.#costOf(want, rect, lie), fixed: [i] }]] : [],
+      ),
+    )
     let best = { cost: Infinity, fixed: [0] }
     for (const [mask, state] of this.#withFixed(states, fixed)) {
       const cost = state.cost + this.#missing(mask)
@@ -362,8 +454,8 @@ export class Filler {
       for (const [mask, state] of states) {
         const near = lie.isEntry || !nearIn ? undefined : nearIn(state, lines)
         for (const [i, more] of costs.entries()) {
+          if (!this.#isNext(i, mask)) continue
           const all = mask | (1 << i)
-          if (all === mask) continue
           const way = near ? Math.min(NO_DOOR, ...near.map((one) => wayCost(this.wants[i]!.kind, one))) : 0
           const cost = state.cost + more + way
           const old = next.get(all)
@@ -377,6 +469,10 @@ export class Filler {
 }
 
 const isAt = (a: number, b: number) => Math.abs(a - b) < 0.01
+/** Where nobody else goes through. */
+const isPrivate = (kind: KindName) => KINDS[kind].part === 'night' || kind === 'bath' || kind === 'toilet'
+/** Rooms with the same text are as good as each other everywhere. */
+const alikeAs = ({ kind, usual, most, price, isOwn }: Want) => [kind, usual, most, price, isOwn].join(' ')
 
 /** A number for a rectangle, another one for each. */
 function keyOf(rect: Rect): number {
@@ -402,7 +498,7 @@ function apart(rooms: readonly (Placed & { kind: KindName })[]): number {
 /** How much the looks of a frame count beside what its rooms are like. */
 const FRAME = 0.35
 const NO_DOOR = NEVER + 10
-/** The only bath of a home behind a bedroom. */
+/** The only bath of a home behind the only bedroom. */
 const NOT_FOR_ALL = 7
 /** A kitchen at another side than somebody wants. */
 const ELSEWHERE = 45
