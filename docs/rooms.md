@@ -12,6 +12,7 @@
 - **`options`** are those of the file, `look` colors what is in it, `changes` is what somebody has changed by hand.
 - It goes around what stands there already: what a person puts into the room is in `objects`, and stays where it is.
 - When a wall, a door, a window, the outline or something of the person's in the room changes, it is furnished anew.
+- An object somebody wrote with the id `living.sofa` takes the place of the sofa the file makes: that one is left out, and a warning says so.
 
 `fillProps(house, files)` does it, as for [pieces](props.md): the filled house has the things of the room among its `objects`, called `living.sofa`,
 `living.chair-left`. The written house keeps the few lines above. `checkHouse(house, { files, props: of })` checks both, and what there was no

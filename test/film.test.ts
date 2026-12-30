@@ -192,6 +192,10 @@ test('mistakes say what to write instead', () => {
   expect(thing({ what: 'sofa/lid', to: { open: 1 } })).toThrow('sofa/lid')
   expect(thing({ what: 'sofa', to: { snowfall: 1 } })).toThrow('belongs to {what: "scene"}')
   expect(thing({ what: 'sofa', way: true })).toThrow('move(')
+  for (const what of ['sofa', 'scene'])
+    expect(
+      wrong([[{ focus: 'house' }], [{ focus: 'kitchen' }]], { things: [{ what, shot: 1.5, to: { opacity: 0 } }] }),
+    ).toThrow('shot is a whole number from 1 to 2')
   expect(thing({ what: 'sofa', shot: 3, to: { opacity: 0 } })).toThrow('shot')
 })
 
@@ -457,6 +461,10 @@ test('a thing that goes its way is reported as that, not as nothing', async () =
         {things: [{what: 'armchair', way: true}, {what: 'sofa', to: {opacity: 0}}]}).text`,
   })) as { text: string }[]
   expect(text!.text).toContain('things: 1 = its way, 2 = 1 piece.')
+  const things = [{ what: 'sofa', way: false, to: { opacity: 0 } }]
+  const film = readFilm(house, [{ focus: 'house' }], { things })
+  expect(film.changes.map(({ id }) => id)).toEqual(['sofa'])
+  expect(filmReport(house, tryFilm(house, film), things).text).toContain('things: 1 = 1 piece.')
 })
 
 test('a camera at something that stands high up is up there, too', () => {

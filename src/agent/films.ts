@@ -699,6 +699,9 @@ function usual(house: House, id: string, values: Values): Values {
   return Object.fromEntries(Object.keys(values).map((key) => [key, rest[key as keyof Values]]))
 }
 
+/** `way: false` says nothing, like any field that is left out. */
+const goesItsWay = ({ way }: Bag): boolean => way !== undefined && way !== null && way !== false
+
 function readChange(
   house: House,
   given: unknown,
@@ -715,10 +718,11 @@ function readChange(
   // Said without `to`, it is where it goes.
   const to = given.to ?? (Object.keys(loose).length ? loose : undefined)
   const shot = number(given, 'shot', 1, shots.length, wrong)
+  if (shot !== undefined && !Number.isInteger(shot)) throw wrong(`shot is a whole number from 1 to ${shots.length}`)
   if (shot !== undefined && given.start !== undefined) throw wrong('either shot (with after) or start')
   const from = (shots[(shot ?? 1) - 1]?.from ?? 0) + (number(given, 'after', -60, MOST.seconds, wrong) ?? 0)
   const start = number(given, 'start', 0, MOST.seconds, wrong) ?? Math.max(0, from)
-  if (given.way !== undefined) {
+  if (goesItsWay(given)) {
     // It goes its way as move() had it: that is no change of its own.
     if (!ways.motion?.tracks.some((track) => track.id === idOf(given.what)))
       throw wrong(`"${String(idOf(given.what))}" has no way: send it on one with move(…) before, in the same program`)
@@ -892,7 +896,7 @@ export function filmReport(house: House, { film, remarks }: FilmTry, things: unk
   const doors = film.changes.filter(({ entry, steps }) => entry < 0 && 'open' in steps[0]!.values).map(({ id }) => id)
   const counts = things.map((thing, i) => {
     // That is no change of its own.
-    if (isBag(thing) && thing.way !== undefined) return 'its way'
+    if (isBag(thing) && goesItsWay(thing)) return 'its way'
     const count = film.changes.filter((change) => change.entry === i).length
     return count === 1 ? '1 piece' : `${count} pieces`
   })

@@ -139,6 +139,37 @@ export const other = 'after'`
     )
   }, 20_000)
 
+  test('has one function to call', async () => {
+    const more = Array.from({ length: 2000 }, () => 'export default () => 1').join('\n')
+    expect(await says(`const a = 1\n${more}`)).toEqual([
+      expect.stringContaining("Duplicate export 'default'"),
+      3,
+      'read',
+    ])
+  })
+
+  test('gets no hold of what the host calls it with', async () => {
+    const taken = ['asked', 'roll', 'input', 'settings', 'more', 'help', 'dice'].map((name) => `__${name}`)
+    for (const name of taken)
+      for (const code of [`const ${name} = 1`, `var ${name} = 1`, `function ${name}() {}`])
+        expect(await says(`\n${code}\nexport default () => 1`)).toEqual([
+          `${name} is there already: take another name.`,
+          2,
+          'run',
+        ])
+    // What it can read of them is the same each time.
+    const seen = `export const early = [__roll.name, __help.name]
+      export default () => [__roll.name, __help.name, new Error('').stack]`
+    const [one, other] = await Promise.all([make(seen), make(seen)])
+    expect(one).toEqual(other)
+    expect((one as string[]).slice(0, 2)).toEqual(['rolls', 'helped'])
+    const early = () => generatorOf(seen, LIMITS).constants(['early'])
+    expect(await early()).toEqual({ early: ['rolls', 'helped'] })
+    const names = 'export const __all = 1\nexport const all = 2\nexport default () => __all + all'
+    expect(await generatorOf(names, LIMITS).constants(['__all', 'all'])).toEqual({ __all: 1, all: 2 })
+    expect(await make(names)).toBe(3)
+  })
+
   test('has its mistakes told with the line in the file', async () => {
     expect(await says('export const a = 1\nexport default (n) => {\n  return n.x.y\n}')).toEqual([
       expect.stringContaining('undefined'),

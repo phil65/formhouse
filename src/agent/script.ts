@@ -1145,7 +1145,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           if (runNamed && (unknown.length || hasNamed(heard)))
             ran = await runNamed(unknown.splice(0), ran ?? old, running ? unfurnished(heard) : heard)
           change(before)
-          for (const list of [changed, patterned, hints, seeded]) list.clear()
+          for (const list of [changed, patterned, hints, seeded, filmed, keptAt]) list.clear()
           for (const list of [pictures, tries, films]) list.length = 0
           shown = selected = undefined
         }

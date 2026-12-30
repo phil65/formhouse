@@ -137,7 +137,10 @@ function controlOf(name: string, value: unknown, options: Bag): Control {
     throw fail(`param("${name}", value, {min, max}): the value is a number, a color, true or false, or one of options`)
   }
   const { min = value / 2, max = value * 2, step } = options as { min?: number; max?: number; step?: number }
-  if (!(min < max) || value < min || value > max) throw fail(`param("${name}"): needs min < max with the value between`)
+  if (![min, max].every(Number.isFinite) || min >= max || value < min || value > max)
+    throw fail(`param("${name}"): needs numbers min < max with the value between`)
+  if (step !== undefined && !(Number.isFinite(step) && step > 0))
+    throw fail(`param("${name}"): step must be a number above 0`)
   const whole = Number.isInteger(value) && Number.isInteger(min) && Number.isInteger(max)
   return {
     name,
