@@ -60,7 +60,7 @@ test('wishes no plan fits are an error a program can catch', async () => {
 test('a loop over tryPlan finds a plan with all beds at the hall', async () => {
   const { store, run } = setup()
   // With the first of these seeds a bedroom is behind another room, so the loop has something to look for.
-  const wishes = { bedrooms: 4, area: 140, rooms: ['dining', 'study'] }
+  const wishes: Parameters<typeof tryPlan>[0] = { bedrooms: 4, area: 140, rooms: ['dining', 'study'] }
   await run(`
     const wishes = ${JSON.stringify(wishes)}
     const beds = (seed) => tryPlan({...wishes, seed}).rooms.filter((r) => /^(bedroom|children)/.test(r.id) && r.through.length).length
