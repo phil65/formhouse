@@ -360,6 +360,35 @@ describe('drawn', () => {
     expect(gone).toBe(1)
   })
 
+  test('one whose file is taken away or replaced goes at once, also when nothing asks for it any more', async () => {
+    const { after, library } = await drawn({})
+    let gone = 0
+    for (const { geometry } of shapes(after)) geometry.addEventListener('dispose', () => gone++)
+    library.setFiles({ 'other.glb': files['table.glb'] })
+    expect(gone).toBe(0)
+    library.setFiles({ 'table.glb': null })
+    expect(gone).toBe(5)
+    // Once: what is gone doesn't go again with the library.
+    library.dispose()
+    expect(gone).toBe(5)
+  })
+
+  test('one that is taken away while it is unpacked never comes, nor does what was wrong with it stay', async () => {
+    const library = new MaterialLibrary(undefined, files)
+    let came = 0
+    library.onModel = () => came++
+    library.model('table.glb')
+    library.setFiles({ 'table.glb': null })
+    await library.loaded()
+    expect([came, library.model('table.glb')]).toEqual([0, undefined])
+    library.setFiles({ 'table.glb': new Uint8Array(40) })
+    library.model('table.glb')
+    await library.loaded()
+    expect(library.modelProblems.size).toBe(1)
+    library.setFiles({ 'table.glb': null })
+    expect(library.modelProblems.size).toBe(0)
+  })
+
   test('a village has the model once it is there, and before that a box', async () => {
     const { grown } = await growScenery({ seed: 7, style: 'log', village: { houses: 2, ways: ['Mill Lane'] } })
     const [first] = grown!.houses
