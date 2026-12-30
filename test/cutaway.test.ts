@@ -1,0 +1,73 @@
+/** A storey cut open: what stands before its walls is cut with them. */
+import { expect, test } from 'bun:test'
+import * as THREE from 'three'
+import { cutOpen, sliced } from '../src/build/slice.js'
+import { weightOf } from '../src/build/weight.js'
+import { cutOf } from '../src/view/cutaway.js'
+import type { HouseObject, Part } from '../src/house/schema.js'
+import { testHouse } from './house.js'
+
+const heights = (geometry: THREE.BufferGeometry) => {
+  geometry.computeBoundingBox()
+  return [geometry.boundingBox!.min.y, geometry.boundingBox!.max.y]
+}
+/** The volume inside: right only when every side of it is closed and looks out. */
+function volume(geometry: THREE.BufferGeometry): number {
+  const [at, index] = [geometry.getAttribute('position'), geometry.index]
+  const p = (i: number) => new THREE.Vector3().fromBufferAttribute(at, index?.getX(i) ?? i)
+  let sum = 0
+  for (let i = 0; i < (index?.count ?? at.count); i += 3) sum += p(i).dot(p(i + 1).cross(p(i + 2))) / 6
+  return sum
+}
+
+const home = testHouse('en')
+
+test('a post is as long as the cut is high, and closed on top', () => {
+  const post = new THREE.BoxGeometry(0.2, 3, 0.1).translate(0, 1.5, 0)
+  const cut = sliced(post, new THREE.Matrix4(), 1.3)
+  expect(heights(cut)[1]).toBeCloseTo(1.3)
+  expect(volume(cut)).toBeCloseTo(0.2 * 0.1 * 1.3, 5)
+  // One for each side, and the new face.
+  expect(cut.groups).toHaveLength(7)
+  // Leaning, round and in one shape with another one.
+  const brace = post.clone().rotateZ(0.6)
+  const round = new THREE.CylinderGeometry(0.1, 0.1, 2, 24).translate(1, 1, 0)
+  const leaning = sliced(brace, new THREE.Matrix4(), 1.3)
+  expect(heights(leaning)[1]).toBeCloseTo(1.3)
+  const rest = sliced(brace.clone().rotateZ(Math.PI), new THREE.Matrix4(), -1.3)
+  expect(volume(leaning) + volume(rest)).toBeCloseTo(0.2 * 0.1 * 3, 5)
+  expect(volume(sliced(round, new THREE.Matrix4(), 0.5))).toBeCloseTo(volume(round) / 4, 5)
+  // Below it, or all above.
+  expect(sliced(post, new THREE.Matrix4(), 3)).toBe(post)
+  expect(sliced(post, new THREE.Matrix4(), -1).index!.count).toBe(0)
+})
+
+test('a group is whole again without a height', () => {
+  const group = new THREE.Group()
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 2, 1))
+  mesh.position.y = 1
+  group.add(mesh)
+  group.position.set(5, 3, 1)
+  const [whole, weight] = [mesh.geometry, weightOf(group)]
+  cutOpen(group, 0.5)
+  expect(heights(mesh.geometry)[1]).toBeCloseTo(-0.5)
+  expect(weightOf(group)).toEqual(weight)
+  const cut = mesh.geometry
+  cutOpen(group)
+  expect(mesh.geometry).toBe(whole)
+  cutOpen(group, 0.5)
+  expect(mesh.geometry).toBe(cut)
+})
+
+test('what stands at the walls is cut in the view of a storey, a tower in the garden is not', () => {
+  const floor = home.floors[0]!
+  const wall = floor.walls.find(({ exterior }) => exterior)!
+  const parts: Part[] = [{ shape: 'box', size: [0.2, 0.2, 9], surface: 'wood' }]
+  const post = (position: [number, number]): HouseObject => ({ id: 'p', type: 'custom', position, rotation: 0, parts })
+  const near = post(wall.from)
+  const height = cutOf(home, near, floor.id)!
+  expect(height).toBeGreaterThan(1.3)
+  expect(cutOf(home, near, 'outside')).toBeUndefined()
+  expect(cutOf(home, { ...near, floor: floor.id }, floor.id)).toBeUndefined()
+  expect(cutOf(home, post([wall.from[0] - 40, wall.from[1] - 40]), floor.id)).toBeUndefined()
+})

@@ -1,5 +1,6 @@
 import { type Box, CATALOG, objectSize, partBoxes, partsSize } from './catalog.js'
 import { isOutdoor, type Piece, thingOf } from './furniture.js'
+import { crossingProblems } from './crossing.js'
 import { inwardProblems } from './leaf.js'
 import { liftOf } from './place.js'
 import { isStairs } from './stairs.js'
@@ -134,7 +135,7 @@ export function designProblems(parts: Part[], hangs = false): string[] {
   for (const from of reached)
     for (const to of boxes) if (!reached.has(to) && touch(from.box, to.box, 0.003)) reached.add(to)
   const loose = boxes.filter((entry) => !reached.has(entry))
-  if (loose.length) out.push(`in the air, touching nothing that stands: ${unique(loose.map(({ name }) => name))}`)
+  if (loose.length) out.push(`in the air, touching nothing that stands: ${looseText(loose, [...reached])}`)
 
   const size = partsSize(parts)
   if (Math.max(...size) > LARGEST)
@@ -160,8 +161,40 @@ export function designProblems(parts: Part[], hangs = false): string[] {
     }
   }
   out.push(...inwardProblems(parts))
+  if (parts.some(({ joint }) => joint)) {
+    const house = bench({ type: 'custom', parts })
+    out.push(...crossingProblems(house, onBench(house)!))
+  }
   return out
 }
+
+interface Named {
+  box: Box
+  name: string
+}
+const SIDES = [['left of', 'right of'], ['in front of', 'behind'], ['below', 'above']] as const // prettier-ignore
+
+/** Each part in the air with the nearest one that stands, how far off that is and in which direction. */
+function looseText(loose: Named[], standing: Named[]): string {
+  const nearest = new Map<string, { far: number; text: string }>()
+  for (const { box, name } of loose)
+    for (const other of standing) {
+      const gaps = [0, 1, 2].map((i) => Math.max(0, box.min[i]! - other.box.max[i]!, other.box.min[i]! - box.max[i]!))
+      const far = Math.hypot(...gaps)
+      if (far >= (nearest.get(name)?.far ?? Infinity)) continue
+      const words = gaps.flatMap((gap, i) => {
+        const side = SIDES[i]![box.min[i]! > other.box.max[i]! ? 1 : 0]
+        return gap > 0.0005 ? `${gap < 0.01 ? `${Math.round(gap * 10000) / 10} mm` : cm(gap)} ${side}` : []
+      })
+      nearest.set(name, { far, text: `${words.join(' and ')} ${other.name}` })
+    }
+  const all = [...nearest].map(([name, { text }]) => `${name} (${text})`)
+  return all.length > MOST_LOOSE
+    ? `${all.slice(0, MOST_LOOSE).join(', ')} and ${all.length - MOST_LOOSE} more`
+    : all.join(', ')
+}
+/** With what is next to each it is a long line. */
+const MOST_LOOSE = 5
 
 function unique(names: string[]): string {
   const list = [...new Set(names)]

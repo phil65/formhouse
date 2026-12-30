@@ -10,6 +10,7 @@ import { boundsOf, placeObject, roomBox } from '../build/placing.js'
 import { share, shared } from '../build/shared.js'
 import { buildSeeThrough, buildStructure } from '../build/structure.js'
 import { buildUnderlays, showUnderlays } from '../build/underlays.js'
+import { cutOpen, forget, madeWhole } from '../build/slice.js'
 import { weightOf } from '../build/weight.js'
 import { finishPainting } from '../build/textures.js'
 import { CATALOG } from '../house/catalog.js'
@@ -23,6 +24,7 @@ import { buried, floorElevation } from '../house/plan.js'
 import type { House, HouseObject, LineType, P3, Scene, View } from '../house/schema.js'
 import { isStairs } from '../house/stairs.js'
 import { onOpenDoor } from '../house/switch.js'
+import { cutOf } from './cutaway.js'
 import { LineLayer, type Paint } from './lines.js'
 import { Moves } from './moves.js'
 import { FOV, type CameraPose, hasUnderlays, poseOf, portraitPose, resolve } from '../build/poses.js'
@@ -420,6 +422,8 @@ export class Stage {
       group.visible = !away && (view === 'outside' || object.floor === view || beside || leads)
       if (through && !object.floor && !paint?.garden.has(object.id)) group.visible = false
       if (gone?.has(object.id)) group.visible = false
+      const height = group.visible ? cutOf(this.#house, object, view) : undefined
+      cutOpen(group, height === undefined ? undefined : height - group.position.y)
       fade(group, through && !isOutlet(object.type))
       group.traverse((node) => {
         // Lamps cast no shadows: from outside, a room's light would shine through its walls.
@@ -549,6 +553,7 @@ export class Stage {
         const whole = this.structure()
         const objects = [...this.#objects.values()].map(({ group }) => [group, group.visible] as const)
         for (const [group] of objects) group.visible = true
+        const sliced = [...this.#objects.values()].flatMap(({ group }) => madeWhole(group))
         whole.visible = true
         cut.visible = false
         // The shadows come with a picture; of that nobody needs more than a dot.
@@ -559,6 +564,7 @@ export class Stage {
         whole.visible = false
         cut.visible = true
         for (const [group, visible] of objects) group.visible = visible
+        for (const back of sliced) back()
       }
     }
     renderer.render(this.scene, camera)
@@ -706,6 +712,7 @@ export class Stage {
     this.#apply(resolve(this.#house, { focus: id }).view)
     for (const group of this.#structures.values()) group.visible = false
     for (const [other, { group }] of this.#objects) group.visible = other === id
+    cutOpen(this.group(id))
     if (this.#snow) this.#snow.points.visible = false
     this.#underlays.visible = false
     const box = this.box(id)
@@ -794,6 +801,7 @@ function discard(group: THREE.Object3D): void {
   group.removeFromParent()
   group.traverse((node) => {
     // Lines are the edges of walls one sees through.
+    if (node instanceof THREE.Mesh) forget(node)
     if (node instanceof THREE.Mesh || node instanceof THREE.Line) node.geometry.dispose()
     if (node instanceof THREE.InstancedMesh) node.dispose()
   })

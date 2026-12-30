@@ -220,7 +220,11 @@ test('notes what no cabinet maker would leave', () => {
   expect(designProblems([seat])).toEqual(['the whole piece floats 40 cm above the floor'])
   expect(designProblems([seat], true)).toEqual([])
   const back: Part = { ...seat, name: 'back', at: [0, 0.2, 0.6] }
-  expect(designProblems([seat, leg, back])[0]).toBe('in the air, touching nothing that stands: back')
+  expect(designProblems([seat, leg, back])[0]).toBe('in the air, touching nothing that stands: back (16 cm above seat)')
+  const knob: Part = { name: 'knob', shape: 'box', size: [0.02, 0.02, 0.02], at: [0, -0.214, 0.41], surface: 'red' }
+  expect(designProblems([seat, leg, knob])[0]).toContain(': knob (4 mm in front of seat)')
+  const aside: Part = { ...knob, at: [0.25, 0, 0.5] }
+  expect(designProblems([seat, leg, aside])[0]).toContain(': knob (4 cm right of and 6 cm above seat)')
   expect(designProblems([{ ...leg, at: [0.15, 0.15, -0.1] }])[0]).toBe('below the floor by 10 cm: leg')
   expect(designProblems([{ ...seat, at: [0.5, 0, 0] }])).toEqual([
     'not centred: its middle is 50 cm too far to the right, so its 40 cm count as 140 cm: put x = 0 in the middle of the parts',

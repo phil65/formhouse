@@ -266,7 +266,7 @@ function distant(a: Ball, b: Ball): boolean {
 }
 
 /** How deep two boxes are in each other; below 0 at least so far apart. */
-function depth(a: Block, b: Block): number {
+export function depth(a: Block, b: Block): number {
   const apart: P3 = [b.middle[0] - a.middle[0], b.middle[1] - a.middle[1], b.middle[2] - a.middle[2]]
   const far = Math.hypot(...apart) - a.radius - b.radius
   if (far > TIGHT) return -far

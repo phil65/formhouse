@@ -283,10 +283,8 @@ wardrobe, dresser and nightstands: a bed is mostly blanket. So the stock grows b
 
 What still costs whoever writes a piece the most, in this order:
 
-1. Doors of one piece that go through each other when open: neither `checkProp` nor `checkHouse` says a word, and [props.md](props.md) has no rule for it.
-2. "in the air, touching nothing that stands" without how far it is off and from what: "4 mm behind drawer 1" saves a round.
-3. Sliding doors on two tracks are not in props.md; its only slide is a drawer.
-4. The corners of a thick `sheet`: narrower lines at its ends make the edge wavy. A `round` for `sheet` would do.
+1. Sliding doors on two tracks are not in [props.md](props.md); its only slide is a drawer.
+2. The corners of a thick `sheet`: narrower lines at its ends make the edge wavy. A `round` for `sheet` would do.
 
 The prompt for houses has some 25 characters left below the limits in `test/tools.test.ts`: whatever comes next has to replace something.
 

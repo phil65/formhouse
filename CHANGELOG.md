@@ -4,6 +4,10 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- **Doors that cross**: `checkProp`, and the answer to an agent that builds a piece, tell when two doors or drawers of a piece go through each other when both are open, and with which `turn` they don't.
+- **Fixed**: in the view of a storey a frame of beams, or a front, that is one piece over all storeys stood around it up to the gable. What is made of parts and stands at an outer wall is cut at the height of the walls now, with closed ends.
+  Trees and what stands in the garden stay whole; from outside, in films and for the light through the windows nothing changes.
+- What of a piece is in the air is told with the nearest part that stands: `knob (4 mm in front of drawer 1)`.
 - **A look may choose among several pieces for a kind**: `kinds: { chair: ["shell.prop.ts", "spindle.prop.ts"] }` is rolled once per house, as lists in `values` are, so all chairs of a house match. And a kind may name another piece or room that comes along,
   by its name: `{ armchair: "sofa" }`; it is one step, never a chain. For hosts: a value of `look.kinds` may be a list now, and `filesOf` names the file this house has rolled.
 - **`examples/midcentury/`**: a look with ten pieces of its own: sofa, armchair, chair, table, bed, floor lamp, coffee table, dresser, nightstand and wardrobe.

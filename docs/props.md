@@ -82,6 +82,8 @@ const drawer: Joint = { name: 'drawer', by: [0, -0.35, 0] }
   hinges with it, and what is open stays at right angles.
 - `checkHouse` and the warnings after an edit say when a door opens less than 70° or a drawer comes out less than 60 % because of what stands
   before it, and when one opens into its own piece.
+- Two that go through each other when both are open are told by `checkProp`, with the `turn` at which they don't: two doors hinged side by side
+  have about 90 each. A drawer behind a door comes out past it only when the door turns 90 or more.
 - On another piece (`put`) the names begin with the thing's own, `cup.lid`. A hinge that lies only goes along when it still lies along x or y
   there.
 
