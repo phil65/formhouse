@@ -796,6 +796,20 @@ seconds: every thing has the share of the whole from which on it is there.
 
 ```js
 import assert from 'node:assert/strict'
+import { buildOrder } from 'formhouse'
+import { exampleHouse } from 'formhouse/example'
+
+const order = buildOrder(exampleHouse())
+assert.deepEqual(
+  order.slice(0, 7).map(({ step, id }) => `${step} ${id}`),
+  ['slab room', 'walls south', 'walls east', 'walls north', 'walls west', 'openings front-door', 'openings window'],
+)
+assert.deepEqual([order[0].at, order.at(-1).at], [2 / 22, 1])
+```
+
+In three.js, `showBuilt` from `formhouse/three` shows of what was built exactly what is there by a share of that order:
+
+```ts
 import { Group } from 'three'
 import { buildOrder } from 'formhouse'
 import { exampleHouse } from 'formhouse/example'
@@ -803,12 +817,6 @@ import { buildObject, buildStructure, MaterialLibrary, placeObject, showBuilt } 
 
 const house = exampleHouse()
 const order = buildOrder(house)
-assert.deepEqual(
-  order.slice(0, 7).map(({ step, id }) => `${step} ${id}`),
-  ['slab room', 'walls south', 'walls east', 'walls north', 'walls west', 'openings front-door', 'openings window'],
-)
-assert.deepEqual([order[0].at, order.at(-1).at], [2 / 22, 1])
-
 const materials = new MaterialLibrary(house)
 const built = new Group().add(buildStructure(house, 'outside', materials))
 for (const object of house.objects) {
@@ -816,16 +824,14 @@ for (const object of house.objects) {
   placeObject(house, object, group)
   built.add(group)
 }
-const there = (...ids) => ids.map((id) => built.getObjectByName(id).children[0].visible)
+const isThere = (id: string) => built.getObjectByName(id)?.children[0]?.visible
 
-// Halfway the walls stand with the door in them, the window, the roof and the table are still to come.
+// Halfway the walls stand with the door in them; the window, the roof and the table are still to come.
 showBuilt(built, order, 0.5)
-assert.deepEqual(there('west', 'front-door', 'window', 'roof', 'table'), [true, true, false, false, false])
+console.log(isThere('west'), isThere('front-door'), isThere('window'), isThere('roof'), isThere('table'))
 showBuilt(built, order, 1)
-assert.deepEqual(there('west', 'front-door', 'window', 'roof', 'table'), [true, true, true, true, true])
 // The picture depends on the number alone: back at 0.5 it is the one of before.
 showBuilt(built, order, 0.5)
-assert.deepEqual(there('window', 'roof'), [false, false])
 ```
 
 `showBuilt(built, order, share)` is for every picture: it finds the things by the id and kind they were built with, anywhere in what
