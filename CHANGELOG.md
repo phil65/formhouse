@@ -5,6 +5,7 @@ All notable changes to **formhouse** are documented in this file.
 ## [Unreleased]
 
 - [`growCorridors(wishes)`](docs/house.md#a-large-building-from-wishes) plans one storey of a school as a town is planned: the corridors first (a bar, an `L`, a `T`, a `U` or a comb), then classrooms in rows on both sides, a gym across the end of a corridor, toilets where corridors meet. It is an ordinary house whose rooms name their programs, and what a school is made of is a table (`CORRIDOR_BUILDINGS`). `bun scripts/corridors.ts` puts ten seeds on a sheet.
+- The bath of a family with one opens onto the hall or the landing: in every eighth house children had to go through a dressing room or a bedroom to it.
 
 ## [0.35.0] - 2026-12-30
 

@@ -194,6 +194,8 @@ export function wantsOf(storeys: readonly Space[], wishes: Wishes, seed: string,
       if (list.length < MOST && !list.some((one) => one.kind === kind))
         home.put(kind, at, 0, { price: home.has(kind) ? CLOSET * 2 : CLOSET })
   }
+  if (home.lists.flat().filter(({ kind }) => SLEEPING.includes(kind)).length > 1)
+    for (const one of home.lists.flat()) if (one.kind === 'bath' && !one.isOwn) one.isForAll = true
   // What is needed stays, however much that is.
   return home.lists.map((list) =>
     list.toSorted((a, b) => b.miss - a.miss).filter((one, i) => i < MOST || one.miss >= WISHED),
