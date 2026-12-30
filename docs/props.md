@@ -225,6 +225,7 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 | `display` | Trays of bread, books, flowers, groceries, records, hardware or lamps | `width`, `levels`, `window`, `goods`, `wood`, `accent` |
 | `dresser` | A chest of drawers | `width`, `height`, `rows`, `columns`, `era`, `handles`, `wood`, `metal` |
 | `dressform` | A linen dress form with a waist tape on an adjustable stand | `fabric`, `wood`, `accent` |
+| `firewood` | A stack of split logs under a plank cover | `columns`, `rows`, `wood` |
 | `fittingbooth` | A changing booth with a curtain on a rail, a mirror and a hook inside | `wood`, `soft`, `open` |
 | `floorlamp` | A floor lamp on a plate or three wooden legs | `height`, `shade`, `foot`, `wood`, `metal`, `shadeShape` (cone, drum or bell), `soft` |
 | `flowersteps` | A stepped stand of deep buckets of long stemmed cut flowers | `width`, `wood`, `metal`, `accent` |
@@ -240,6 +241,7 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 | `kitchenrun` | A fitted kitchen with a continuous worktop, appliances, wall cupboards and an optional right return | `width`, `shape`, `equipment`, `upper`, `fridge`, `wood`, `accent`, `metal` |
 | `ladder` | A leaning ladder with flat steps for a library | `height`, `wood`, `metal` |
 | `linen` | A stack of folded towels with contrasting woven bands | `count`, `soft`, `accent` |
+| `logspring` | A hollowed log fed by a spout on a post | `running`, `wood`, `metal` |
 | `luggage` | A travelling case with two straps on a folding luggage rack | `wood`, `accent`, `metal` |
 | `mailbox` | A mailbox for a pavement: a box with a round top on four short legs | `height`, `width`, `paint`, `metal`, `word` |
 | `mat` | An exercise mat with a rolled towel and two cork blocks | `length`, `soft`, `accent` |
@@ -263,6 +265,7 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 | `shower` | A glass enclosure with a sliding door, rain head and mixer over a drained tray | `width`, `era`, `wood`, `metal` |
 | `signpost` | A signpost at a way, with the names on its boards | `height`, `arms`, `long`, `wood`, `board`, `letters` |
 | `sinkunit` | A sink and draining board with sliding cupboards below and optional wall cupboards | `width`, `upper`, `era`, `wood`, `fronts`, `metal` |
+| `sledge` | A mountain sledge with curled horns and steel runners | `length`, `wood`, `metal`, `accent` |
 | `sofa` | A sofa with seats to fit its width. `era` gives it low, rolled or square arms | `width`, `arms`, `era`, `wood`, `fabric`, `cloth`, `pillows`, `accent` |
 | `stall` | A market stall with a striped awning and two tiers of goods | `width`, `goods`, `wood`, `accent`, `snow` |
 | `stepstool` | A two-step stool with notched cheeks, a hand slot and inset grip strips | `width`, `slot`, `wood`, `accent` |

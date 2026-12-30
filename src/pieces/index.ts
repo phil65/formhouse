@@ -305,6 +305,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./dressform.js'),
   },
+  firewood: {
+    meta: {
+      about: 'A winter supply of split firewood between two stakes under a plank cap',
+      roles: ['storage', 'hearth'],
+      tags: ['village', 'wood', 'rustic'],
+    },
+    load: () => import('./firewood.js'),
+  },
   fittingbooth: {
     meta: {
       about: 'A changing booth with a curtain on a rail, a mirror and a hook inside',
@@ -424,6 +432,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['cloth', 'plain'],
     },
     load: () => import('./linen.js'),
+  },
+  logspring: {
+    meta: {
+      about: 'A mountain spring running from a wooden post into a hollowed log',
+      roles: ['fountain'],
+      tags: ['central-european', 'wood', 'rustic', 'village'],
+    },
+    load: () => import('./logspring.js'),
   },
   luggage: {
     meta: {
@@ -624,6 +640,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['wood', 'metal'],
     },
     load: () => import('./sinkunit.js'),
+  },
+  sledge: {
+    meta: {
+      about: 'A wooden mountain sledge with curled horns, steel runners and a rope between them',
+      roles: ['vehicle', 'play'],
+      tags: ['central-european', 'wood', 'village', 'playful'],
+    },
+    load: () => import('./sledge.js'),
   },
   sofa: {
     meta: {

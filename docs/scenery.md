@@ -398,6 +398,7 @@ its plot alone, so one that is changed leaves the others as they are, and none i
 | `machiya` | Lattice, split curtain and a sign under a paper lantern. The use takes precedence over `houses`, including `home`. |
 | `harbour` | A merchant's house with a striped shade and a stoop to the flats. Two can stand side by side where both fit. |
 | `coast` | A striped awning below the balconies, with a table outside a café or tavern. |
+| `chalet` | A shop with its trade painted on the balcony, a door to the yard and a separate entrance to the rooms upstairs. A tavern gets two balconies. |
 | `frontier` | One painted sign above the boardwalk, swinging half doors at the saloon and a separate entrance to rooms above a shop. |
 | `adobe`, `log` | One storey for the trade, behind three arches in clay or a boardwalk with a painted false front. |
 | `downtown`, `warehouse` | Up to three trades behind plate glass or steel bars. The first `home` is the lobby, otherwise it stands at the right. |
@@ -595,6 +596,7 @@ words. `checkScenery(scenery, { styles: ['coast.style.ts'] })` takes these names
 - `harbour`: tall brick fronts with gables and hoists;
 - `adobe`: a town of clay in the desert, with flat roofs one lives on, stairs outside, domes, sails for shade and wind towers;
 - `frontier`: a gold rush town of the American West with false fronts and porches on posts, on desert ground;
+- [`chalet`](#alpine-villages): Alpine farmhouses and guest houses with low gables, shutters and flower boxes on carved balconies;
 - `log`: a village of the north, of round logs under turf, boards or shingles, with porches, galleries and storehouses on posts;
 - `crooked`: a town out of a fairy tale, where tall houses lean under bent roofs, with turrets and round windows;
 - `toadstool`: a village of gnomes, who live in toadstools, pumpkins, tree stumps and acorns;
@@ -603,7 +605,7 @@ words. `checkScenery(scenery, { styles: ['coast.style.ts'] })` takes these names
 - `warehouse`: brick lofts with large windows of many panes, depots with loading docks, low factories with saw-tooth roofs, and water tanks on top;
 - `tents`: a camp of pavilions, yurts and tipis;
 - `festival`: a stage, a big top, food trucks and a wheel around the square, camps with small tents and vans along the ways;
-- [landmarks](#landmarks): `lighthouse`, `windmill`, `castle`, `station`, `greenhouse` and `pagoda`.
+- [landmarks](#landmarks): `chapel`, `lighthouse`, `windmill`, `castle`, `station`, `greenhouse` and `pagoda`.
 
 `adobe` proposes the ground `desert` with a lake and `log` `snow`; both also stand on another `kind`. `STYLES` has all names, `await styleText('coast')` the text of one, to show, copy and change.
 They are in `styles/`; `bun scripts/styles.ts` makes modules of them, which are only loaded when somebody asks for one.
@@ -691,6 +693,8 @@ The styles that come along:
 | `warehouse` | `houses`: lofts, depots or factories, `storeys`: 2 to 7, `walls`: red, yellow, painted or a color, `roof`: also the sheet metal over the docks, `wood`: water tanks and crates, `accent`: roller doors, window bars and shop fronts, `signs`, `tanks`, `escapes` |
 | `adobe` | `houses`: steps, courts, domes or towers, `domes`, `sails`, `walls`, `roof`: domes and tops of towers, `wood`: beam ends, ladders and poles, `accent`: doors and sails |
 | `frontier` | `condition`: kept, weathered or abandoned, `walls`: boards, `wood`: posts and boardwalk, `roof`: shingles, `accent`: doors and signs |
+| `chalet` | `age` of the timber, `flowers` on balconies, `walls` of plaster, `roof` shingles, `wood` before the sun darkens it, `accent` on doors |
+| `chapel` | `walls` of the nave and tower, `roof` tiles, `metal` of the dome, `wood` for the pews, `accent` on the door and clock |
 | `log` | `houses`: cabins, longhouses or lofts, `stores`: on posts in the yard, `carving`, `walls`: the logs, `roof`: turf, boards, shingles or a color, `wood`: what is carved, `accent`: doors and frames |
 | `crooked` | `houses`: gables, hats or turrets, `storeys`, `bend`: how crooked, 0 to 10, `walls`, `roof`, `wood`, `accent`: doors and shutters |
 | `toadstool` | `houses`: toadstools, pumpkins, stumps or acorns, `storeys`, `dots`, `walls`: the stems, `roof`: the caps, `wood`, `accent`: doors and flowers |
@@ -712,6 +716,13 @@ tiles, the grain of wood. Stone stays as it is. Boards usually take `wood`. The 
 
 `mixed` is what a style does by itself. **An option for a new thing keeps the old houses**: a die thrown before is thrown under the same name,
 and the default takes the old way.
+
+### Alpine villages
+
+The same square in [summer](../examples/alpine.scenery.yaml) and [snow](../examples/alpine-snow.scenery.yaml). Follow Market Steps up from Mill Lane to the spring between the bakery and the guest house. The `chapel` stands on the `hilltop` site. It needs 9 × 10 m and also fits on the green or at the head of a street.
+
+A `chalet` has its gable towards the street. Near the square some have a second balcony. Further out the roof often runs on over a barn, or a little hay barn stands on stones behind the house.
+Set `age` to `fresh`, `weathered` or `blackened` instead of `mixed`. The ground puts snow on the roofs. Set `flowers: none` for bare balconies in winter, `some` for alternate boxes or `full` for a whole rail in bloom.
 
 ### Landmarks
 

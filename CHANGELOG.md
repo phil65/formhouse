@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- [Alpine villages](docs/scenery.md#alpine-villages) in flower and snow, with chalet homes, farmhouses, shops, a chapel with an onion dome and three new pieces for the village.
+
 ## [0.31.0] - 2026-12-30
 
 - Programs on a house may take 30 s instead of 4, enough to try some hundred places and check each. `timeout` of `createTools` sets another limit. Those of a piece keep 4 s, as they run again with every slider.

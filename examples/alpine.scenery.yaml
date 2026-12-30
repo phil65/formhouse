@@ -1,0 +1,23 @@
+# From Market Steps in Formshot, try { eyes: [-5, -36], focus: [1, 17], high: 27 }.
+style: chalet
+seed: 7
+landmark: chapel
+climate: alpine
+ground: { kind: meadow, size: 190, hills: 12, horizon: mountains, unpaved: true }
+trees: { count: 300, square: none, species: { spruce: 8, larch: 2, maple: 1 }, shrubs: 0.14 }
+options: { flowers: full }
+uses: { cafe: 3, tavern: 2, bakery: 2, bookshop: 1, florist: 1, grocery: 3, workshop: 1 }
+outside: { square: fountain, fields: false, signposts: false, avenue: none }
+layout:
+  square: [[-9, -8], [9, -8], [9, 8], [-9, 8]]
+  sites:
+    - { id: hilltop, is: hilltop, at: [0, 18], half: [8, 9], rotation: 0 }
+  ways:
+    - { name: Pass Road, line: [[-9, 3], [-45, 5], [-80, 14]], levels: [16, 15, 13], wide: 5 }
+    - { name: Bell Street, line: [[9, 3], [49, 0], [72, -15], [72, -38]], levels: [16, 15, 12, 10], wide: 5 }
+    - { name: Mill Lane, line: [[72, -38], [43, -46], [0, -42], [-48, -44], [-89, -35]], levels: [10, 9, 8, 6, 2] }
+    - { name: Market Steps, line: [[0, -8], [0, -42]], levels: [16, 8], is: stairs, wide: 2.4 }
+changes:
+  fountain: { from: logspring }
+  bell-street-l1: { use: tavern }
+  pass-road-r1: { use: bakery }

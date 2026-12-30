@@ -260,6 +260,125 @@ export const SHIPPED: Record<string, Shipped> = {
     },
     text: () => import('./castle.js'),
   },
+  chalet: {
+    meta: {
+      about:
+        'A ski village high in the Alps, with mountain farmhouses, dark timber chalets and flowered balconies under wide gables',
+      roles: ['house', 'farm', 'shop', 'inn'],
+      tags: ['central-european', 'village', 'countryside', 'wood', 'stone', 'rustic', 'cosy'],
+    },
+    room: { wide: [12.6, 16], deep: 20 },
+    options: {
+      age: {
+        type: 'string',
+        enum: ['mixed', 'fresh', 'weathered', 'blackened'],
+        default: 'mixed',
+        description: 'How dark the sun has burnt the timber above the plaster',
+      },
+      flowers: {
+        type: 'string',
+        enum: ['none', 'some', 'full'],
+        default: 'some',
+        description: 'Geraniums on the balcony, from bare rails in winter to boxes along its whole length',
+      },
+      walls: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed', 'white', 'yellow'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'Lime plaster on the ground floor',
+      },
+      roof: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'Shingles under the stones',
+      },
+      wood: {
+        type: 'string',
+        format: 'color',
+        default: '#b38a5e',
+        description: 'Freshly cut timber of the beams and railings, before it darkens',
+      },
+      accent: {
+        type: 'string',
+        format: 'color',
+        default: '#cf8a3c',
+        description: 'Doors and paint on the carved woodwork',
+      },
+    },
+    outside: {
+      square: 'fountain',
+      gardens: 'open',
+      stalls: 0,
+    },
+    hears: ['use'],
+    text: () => import('./chalet.js'),
+  },
+  chapel: {
+    meta: {
+      about: 'A white Alpine village chapel with arched windows and an onion dome on a slender clock tower',
+      roles: ['church', 'landmark', 'tower'],
+      tags: ['central-european', 'village', 'countryside', 'stone', 'metal'],
+    },
+    room: { wide: [9, 15], deep: 16 },
+    options: {
+      walls: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed', 'white', 'yellow'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'Limewash on the nave and bell tower',
+      },
+      roof: {
+        type: 'string',
+        format: 'color',
+        default: '#773f34',
+        description: 'Tiles over the nave',
+      },
+      metal: {
+        type: 'string',
+        format: 'color',
+        default: '#3b3d40',
+        description: 'Sheet metal on the onion dome',
+      },
+      wood: {
+        type: 'string',
+        format: 'color',
+        default: '#b38a5e',
+        description: 'Pews and altar table',
+      },
+      accent: {
+        type: 'string',
+        format: 'color',
+        default: '#cf8a3c',
+        description: 'Paint on the door and clock surround',
+      },
+    },
+    outside: {
+      gardens: 'none',
+    },
+    text: () => import('./chapel.js'),
+  },
   coast: {
     meta: {
       about: 'Mediterranean houses on a hillside, plastered in warm colors, with terraces, pergolas and outside stairs',
