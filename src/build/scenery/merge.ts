@@ -6,12 +6,15 @@ import type { Materials } from '../types.js'
 import { shifted, WINDOW } from '../windows.js'
 import { isPaint } from './shell.js'
 
-/** Lists of numbers for the graphics card, of one mesh. */
+/** Lists of numbers for the graphics card, of one mesh. Whole numbers stand for shares of the largest one of their kind. */
 interface Points {
   position: Float32Array
-  normal: Float32Array
-  uv: Float32Array
-  color?: Float32Array
+  /** Four each, as cards want it: the last one says nothing. */
+  normal: Int8Array
+  /** Plain colors need none. */
+  uv?: Float32Array
+  /** The last one of each four is how opaque it is: wholly. */
+  color?: Uint16Array
   /** What is in a window, with its light. */
   pane?: Float32Array
 }
@@ -34,17 +37,19 @@ export interface Thing {
 
 const SIZES = [
   ['position', 3],
-  ['normal', 3],
+  ['normal', 4],
   ['uv', 2],
-  ['color', 3],
+  ['color', 4],
   [WINDOW, 4],
 ] as const
 
+const [FACING, BRIGHT] = [0x7f, 0xffff]
+
 const pointsFor = (count: number, colored: boolean, isWindow: boolean): Points => ({
   position: new Float32Array(count * 3),
-  normal: new Float32Array(count * 3),
-  uv: new Float32Array(count * 2),
-  ...(colored && { color: new Float32Array(count * 3).fill(1) }),
+  normal: new Int8Array(count * 4),
+  ...((!colored || isWindow) && { uv: new Float32Array(count * 2) }),
+  ...(colored && { color: new Uint16Array(count * 4).fill(BRIGHT) }),
   ...(isWindow && { [WINDOW]: new Float32Array(count * 4) }),
 })
 
@@ -136,39 +141,48 @@ function write(mesh: THREE.Mesh, to: Points, at: number): number {
       const ny = n1 * u + n4 * v + n7 * w
       const nz = n2 * u + n5 * v + n8 * w
       const long = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1
-      to.normal[at * 3] = nx / long
-      to.normal[at * 3 + 1] = ny / long
-      to.normal[at * 3 + 2] = nz / long
-      if (places) {
+      to.normal[at * 4] = Math.round((nx / long) * FACING)
+      to.normal[at * 4 + 1] = Math.round((ny / long) * FACING)
+      to.normal[at * 4 + 2] = Math.round((nz / long) * FACING)
+      if (to.uv && places) {
         to.uv[at * 2] = places[k * 2]!
         to.uv[at * 2 + 1] = places[k * 2 + 1]!
       }
       if (to.pane && pane) for (let n = 0; n < 4; n++) to.pane[at * 4 + n] = pane.array[k * 4 + n]!
-      if (!to.color) continue
-      if (painted) {
-        to.color[at * 3] = own.color.r
-        to.color[at * 3 + 1] = own.color.g
-        to.color[at * 3 + 2] = own.color.b
-      } else if (color) {
-        to.color[at * 3] = color.getX(k)
-        to.color[at * 3 + 1] = color.getY(k)
-        to.color[at * 3 + 2] = color.getZ(k)
-      }
+      if (!to.color || !(painted || color)) continue
+      to.color[at * 4] = shareOf(painted ? own.color.r : color!.getX(k))
+      to.color[at * 4 + 1] = shareOf(painted ? own.color.g : color!.getY(k))
+      to.color[at * 4 + 2] = shareOf(painted ? own.color.b : color!.getZ(k))
     }
   }
   return at
 }
 
-/** Writes a list of points or directions as they stand in the place: turned and, points, moved. */
-function put(from: Float32Array, to: Float32Array, at: number, { elements }: THREE.Matrix4, moved: 0 | 1): void {
+const shareOf = (value: number) => Math.round(Math.min(1, value) * BRIGHT)
+
+/** Writes a list of points as they stand in the place: turned and moved. */
+function moved(from: Float32Array, to: Float32Array, at: number, { elements }: THREE.Matrix4): void {
   const [a, b, c, , d, e, f, , g, h, i, , x0, y0, z0] = elements
   for (let k = 0; k < from.length; k += 3) {
     const x = from[k]!
     const y = from[k + 1]!
     const z = from[k + 2]!
-    to[at + k] = a * x + d * y + g * z + x0 * moved
-    to[at + k + 1] = b * x + e * y + h * z + y0 * moved
-    to[at + k + 2] = c * x + f * y + i * z + z0 * moved
+    to[at + k] = a * x + d * y + g * z + x0
+    to[at + k + 1] = b * x + e * y + h * z + y0
+    to[at + k + 2] = c * x + f * y + i * z + z0
+  }
+}
+
+/** The same for directions, which only turn. */
+function turned(from: Int8Array, to: Int8Array, at: number, { elements }: THREE.Matrix4): void {
+  const [a, b, c, , d, e, f, , g, h, i] = elements
+  for (let k = 0; k < from.length; k += 4) {
+    const x = from[k]!
+    const y = from[k + 1]!
+    const z = from[k + 2]!
+    to[at + k] = Math.round(a * x + d * y + g * z)
+    to[at + k + 1] = Math.round(b * x + e * y + h * z)
+    to[at + k + 2] = Math.round(c * x + f * y + i * z)
   }
 }
 
@@ -194,16 +208,18 @@ export function* joined(things: readonly Placed[]): Steps<THREE.Mesh[]> {
     const geometry = new THREE.BufferGeometry()
     for (const [name, size] of SIZES) {
       if (!first[name]) continue
-      const all = new Float32Array(bucket.reduce((sum, { piece }) => sum + piece[name]!.length, 0))
+      const Numbers = first[name].constructor as new (count: number) => Float32Array | Int8Array | Uint16Array
+      const all = new Numbers(bucket.reduce((sum, { piece }) => sum + piece[name]!.length, 0))
       let done = 0
       for (const { piece, at, roll } of bucket) {
         const list = piece[name]!
-        if (name === 'position' || name === 'normal') put(list, all, done, at, name === 'position' ? 1 : 0)
-        else all.set(name === WINDOW ? shifted(list, roll) : list, done)
+        if (name === 'position') moved(piece.position, all as Float32Array, done, at)
+        else if (name === 'normal') turned(piece.normal, all as Int8Array, done, at)
+        else all.set(name === WINDOW ? shifted(piece[WINDOW]!, roll) : list, done)
         done += list.length
         yield
       }
-      geometry.setAttribute(name, new THREE.BufferAttribute(all, size))
+      geometry.setAttribute(name, new THREE.BufferAttribute(all, size, !(all instanceof Float32Array)))
     }
     // From the boxes of the pieces: else the first picture looks at every single point for it.
     const box = new THREE.Box3()
