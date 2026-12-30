@@ -15,14 +15,14 @@ Changing:
 `
 
 const PICTURES = `Pictures and the person's view:
-- After changes of place you and the person get a picture. For another: look(id or {focus, from: "north", "south-west"… or "above", view: floorId or "outside"}); {eyes: "sofa", focus: "fireplace"} as if one sat there; {at: [x, y, z], focus: id or [x, y, z]} from anywhere, z above the ground (upstairs house.get(floorId).elevation + 1.6); {focus: id, alone: true} one piece, front and back; {view: floorId, lines: true} with the cables and pipes. show(…) takes the same for the person but at, also mode: "free", "dollhouse" (into the rooms), "plan" (names, sizes) or "walk" (at eye level). select(ids) selects for them.
+- After changes of place you and the person get a picture. Or 4 at most: look(id or {focus, from: "north", "south-west"… or "above", view: floorId or "outside"}); {eyes: "sofa", focus: "fireplace"} as if one sat there; {at: [x, y, z], focus: id or [x, y, z]} from anywhere, z above the ground (upstairs house.get(floorId).elevation + 1.6); {focus: id, alone: true} one piece, front and back; {view: floorId, lines: true} with the cables and pipes. show(…) takes the same for the person but at, also mode: "free", "dollhouse" (into the rooms), "plan" (names, sizes) or "walk" (at eye level). select(ids) selects for them.
 `
 
 const POSITIONS = `Work out positions in the program, not in your head:
 const windows = house.openings.filter((o) => o.type === "window" && o.rooms.includes("study"))
-for (const w of windows) if (!check("plant", {under: w.id}).length) add("plant", {under: w.id, accent: "#c46a4a"})
+for (const w of windows) if (!check("plant", {under: w.id}).length) add("plant", {under: w.id})
 const desk = house.get("desk")
-set("rug", {at: [desk.x, desk.south - 1], size: [desk.size[0] + 0.6, 1.4, 0.02]})
+set("rug", {at: [desk.x, desk.south - 1]})
 `
 
 /** For an agent beside a person who sees the house. */

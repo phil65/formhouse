@@ -9,6 +9,7 @@ const SAME = 0.004
 export const isAlike = (a: Item, b: Item, off = SAME) =>
   a.surface === b.surface &&
   a.part.shape === b.part.shape &&
+  (a.part.cut?.length ?? 0) === (b.part.cut?.length ?? 0) &&
   [0, 1, 2].every((k) => Math.abs(a.high[k]! - a.low[k]! - b.high[k]! + b.low[k]!) < off)
 
 export interface Row {
@@ -47,7 +48,7 @@ function twinOf(item: Item, among: Iterable<Item>, axes: readonly number[]): Ite
       const [low, high] = axes.includes(k) ? [-one.high[k]!, -one.low[k]!] : [one.low[k]!, one.high[k]!]
       return Math.abs(item.low[k]! - low) < SAME && Math.abs(item.high[k]! - high) < SAME
     })
-    if (!isThere || (item.part.shape === 'box' && !item.part.rotate)) return isThere
+    if (!isThere || (item.part.shape === 'box' && !item.part.rotate && !item.part.cut?.length)) return isThere
     const [a, b] = partShapes([item.part, one.part])
     return offBetween(a!, mirrored(b!, axes)).mean < 0.003
   })

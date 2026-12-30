@@ -285,6 +285,25 @@ test('new shapes know how far they reach', () => {
   expect(partsSize([{ shape: 'piece', piece: 'plant' }])).toEqual([0.5, 0.5, 1.1])
 })
 
+test('a flat bar takes the room it is drawn in, not that of a round one as thick as it is wide', () => {
+  const materials = new MaterialLibrary()
+  const paths: Part['path'][] = [
+    [[-1, 0, 0.3], [1, 0, 0.3]],
+    [[0, -0.6, 0.3], [0, 0.6, 0.5]],
+    [[-0.7, -0.4, 0.3], [0.7, 0.4, 0.9]],
+  ] // prettier-ignore
+  for (const path of paths) {
+    const bar: Part = { shape: 'tube', path, thick: [0.8, 0.2], surface: 'wood' }
+    const object: HouseObject = { id: 'bar', type: 'custom', position: [0, 0], rotation: 0, parts: [bar] }
+    const { min, max } = new THREE.Box3().setFromObject(buildObject(object, materials, bench().scene))
+    const [box] = partBoxes(bar)
+    const drawn = [[min.x, -max.z, min.y], [max.x, -min.z, max.y]] // prettier-ignore
+    for (const [i, side] of [box!.min, box!.max].entries())
+      for (const [k, v] of side.entries()) expect(Math.abs(v - drawn[i]![k]!)).toBeLessThan(0.002)
+    expect(box!.min[2]).toBeGreaterThan(0)
+  }
+})
+
 test('everything can go to the bench: own pieces with names for their parts, others as one part', () => {
   const part: Part = { shape: 'box', size: [1, 1, 1], at: [0, 0, 0], surface: 'red' }
   expect(named([part, part, { ...part, name: 'top' }]).map((p) => p.name)).toEqual(['box', 'box-2', 'top'])
@@ -800,4 +819,29 @@ test('a choice offers twelve options and among them its own value; the helper he
   expect(other.recipe.controls[0]).toMatchObject({ value: names[0], options: control!.options })
   const back = (await adjusted({ ...onBench(store.house)!, ...other }, { Wood: names[13]! }, undefined))!
   expect(back.parts[0]!.surface).toBe(names[13]!)
+})
+
+test('part() validates directly without cloning a house and reports all problems', async () => {
+  const { run, parts } = setup()
+  const clone = globalThis.structuredClone
+  let clones = 0
+  const draft = { parts: [] as Part[], controls: [], values: {}, cleared: false }
+  const { runStep } = await import('../src/agent/carpentry')
+  globalThis.structuredClone = ((value: unknown, options?: StructuredSerializeOptions) => {
+    clones++
+    return clone(value, options)
+  }) as typeof structuredClone
+  try {
+    await runStep(
+      draft,
+      'for (let i = 0; i < 10; i++) part("s" + i, { shape: "box", size: [0.1, 0.1, 0.1], at: [i * 0.1, 0, 0], surface: "wood" })',
+      undefined,
+    )
+  } finally {
+    globalThis.structuredClone = clone
+  }
+  expect(clones).toBe(0)
+  expect(draft.parts).toHaveLength(10)
+  await expect(run('part("bad", { shape: "box" })')).rejects.toThrow(/needs size[\s\S]*needs surface/)
+  expect(parts()).toHaveLength(0)
 })

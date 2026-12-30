@@ -172,7 +172,7 @@ export function* connect(house: House, inner: readonly Inner[], names: Names, is
     const first = mine.find(({ isFirst }) => isFirst) ?? mine[0]!
     const below = house.floors[house.floors.indexOf(floor) - 1]?.id
     const stairs = house.objects.filter(
-      ({ type, floor: on }) => type === 'windingstairs' && (on === floor.id || on === below),
+      ({ type, floor: on }) => type === 'windingstairs' && (on === floor.id || (below !== undefined && on === below)),
     )
     const shut = isWay ? stairs.map((one) => behind(floor, one)).filter(({ length }) => length) : []
     const runs = runsOf(floor, [...stairs.flatMap(stairsGround), ...shut], heightIn(house, floor))

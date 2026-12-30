@@ -2,10 +2,11 @@
 import { isPattern } from '../house/pattern.js'
 import { buildingRect } from '../house/building.js'
 import { CATALOG, objectSize } from '../house/catalog.js'
+import { outerSide } from '../house/doors.js'
 import { type Found, find, unknownId } from '../house/find.js'
 import type { Template } from '../house/furniture.js'
 import { jointsOf } from '../house/joints.js'
-import { lowerEdge, openingArea, openingRooms, outerSide, placementWarnings, roomArea } from '../house/place.js'
+import { lowerEdge, openingArea, openingRooms, placementWarnings, roomArea } from '../house/place.js'
 import {
   bounds,
   floorElevation,
@@ -21,7 +22,9 @@ import { lineLength } from '../house/lines.js'
 import { underlaySize } from '../house/underlay.js'
 import { capacity, FEEDS_ALONE, type CircuitGroup, largestFuse, powerOf, type Trouble } from '../house/power.js'
 import { productName } from '../house/product.js'
+import { thingsOfBuild } from '../house/builds.js'
 import type {
+  Build,
   Control,
   Building,
   Circuit,
@@ -225,6 +228,14 @@ function flatText(house: House, { storey, storeys }: Building): string {
 export const houseLine = (house: House) =>
   `"${house.name}", ${house.building ? flatText(house, house.building) : 'a house of its own, not a flat'}`
 
+/** A build in one line: what can be set, and how to get at its program. */
+function buildLine(house: House, build: Build): string {
+  const { id, controls } = build
+  const { length } = thingsOfBuild(house, build)
+  const set = optionsText(controls)
+  return `Build "${id}": ${length} thing${length === 1 ? '' : 's'} ("${id}.…") made by one program${set ? `; ${set}` : ''}. set("${id}", {options: {…}}) makes it again, build("${id}") has its program.`
+}
+
 /** What is said of a house before its floors: a flat, its materials and films. */
 export function aboutLines(house: House): string[] {
   const photos = Object.keys(house.materials).filter((name) => !isPattern(house.materials[name]!.image))
@@ -235,6 +246,7 @@ export function aboutLines(house: House): string[] {
       : []),
     ...(photos.length ? [`Photo materials: ${photos.join(', ')}`] : []),
     ...(patterns.length ? [`Your patterns: ${patterns.join(', ')}`] : []),
+    ...(house.builds ?? []).map((build) => buildLine(house, build)),
     ...(house.films?.length
       ? [`Films kept with the house (film(id) plays one): ${house.films.map((film) => quoted(film)).join(', ')}`]
       : []),
@@ -252,21 +264,18 @@ function wholeText(house: House): string {
   ].join('\n')
 }
 
-/** A room by its id, whatever that is: `garden` may be one, too. */
-export function describeRoom(house: House, id: string): string {
-  const found = find(house, id, 'room')
-  if (!found) throw new Error(unknownId(house, id, 'room'))
-  return describe(house, found).join('\n')
-}
-
 /** The plan as compact text: everything, or one part (a floor, a room, "outside", any id). */
 export function describeHouse(house: House, part?: string): string {
   if (!part || part === 'house')
     return `${house.name}. Metres; x = east, y = north; object sizes are width x depth x height.\n${wholeText(house)}`
-  if (part === 'outside' || part === 'scene' || part === 'garden') return outsideLines(house).join('\n')
+  if (part === 'outside' || part === 'scene') return outsideLines(house).join('\n')
+  if (part === 'garden') {
+    const room = find(house, part, 'room')
+    return room ? describe(house, room).join('\n') : outsideLines(house).join('\n')
+  }
   const found = find(house, part)
-  if (!found) throw new Error(`${unknownId(house, part)} Or use "outside".`)
-  return describe(house, found).join('\n')
+  if (found) return describe(house, found).join('\n')
+  throw new Error(`${unknownId(house, part)} Or use "outside".`)
 }
 
 const kilowatts = (watts: number) => (watts < 1000 ? `${n(watts)} W` : `${n(watts / 1000)} kW`)

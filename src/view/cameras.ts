@@ -16,6 +16,7 @@ import { dropAt, inFrontOf, standIn, standNear, startAt, type Walker } from '../
 import { Descent, EYE_FOV, gaze } from './descent.js'
 import { Figure } from './figure.js'
 import type { Eyes } from './sees.js'
+import { INDOOR_LIGHT } from './sky.js'
 import { type Look, MAX_LIGHTS, nearFor, type Stage } from './stage.js'
 import { type Standing, Walk } from './walk.js'
 
@@ -539,7 +540,7 @@ export class Cameras {
       if (lamp.intensity) lamp.position.lerp(goal, Math.min(1, seconds * 5))
       else lamp.position.copy(goal)
     }
-    lamp.intensity = room ? 4 : 0
+    lamp.intensity = room ? INDOOR_LIGHT.lamp : 0
   }
 
   // --- Mouse, fingers and keys ----------------------------------------------------------------------

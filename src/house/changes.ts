@@ -2,7 +2,7 @@
  * Changes by hand to what a program has made. Everything is made as if there were none, and they are laid over it: so
  * nothing else moves. One whose thing is gone does nothing and says so.
  */
-import { entries, type Found } from './find.js'
+import { entries, listOf } from './find.js'
 import { overlaid } from './look.js'
 import type { Change, Changes, House, HouseObject, Look, Part } from './schema.js'
 import { validateObject } from './validate.js'
@@ -48,7 +48,7 @@ export function keptBelow(was: Change, over: Change): Change {
 }
 
 /** Changes over changes: of the same thing field by field, and of one with another file only the new ones. */
-function laidOver(own: Changes, over: Changes): Changes {
+export function laidOver(own: Changes, over: Changes): Changes {
   const next = { ...own }
   for (const [id, change] of Object.entries(over)) {
     const was = Object.hasOwn(own, id) ? own[id]! : 'none'
@@ -110,35 +110,6 @@ export function basisOf(item: HouseObject, { from, type }: { from?: unknown; typ
   return { ...own, type: item.type }
 }
 
-const listOf = (house: House, found: Found): { id: string }[] | undefined => {
-  switch (found.kind) {
-    case 'zone':
-      return house.scene.zones
-    case 'floor':
-      return house.floors
-    case 'wall':
-      return found.floor.walls
-    case 'opening':
-      return found.wall.openings
-    case 'room':
-      return found.floor.rooms
-    case 'roof':
-      return house.roofs
-    case 'roofItem':
-      return found.roof.items
-    case 'object':
-      return house.objects
-    case 'line':
-      return house.lines
-    case 'circuit':
-      return house.circuits
-    case 'underlay':
-      return house.underlays
-    default:
-      return undefined
-  }
-}
-
 /**
  * A house that a program has made with these changes, each by the id of a thing in it. One after which `wrongWith` finds
  * something is left out.
@@ -149,24 +120,28 @@ export function changedHouse(
   wrongWith: (house: House) => string | undefined,
 ): { house: House; faults: ChangeFault[] } {
   const faults: ChangeFault[] = []
-  for (const [id, change] of Object.entries(changes)) {
+  const items = Object.entries(changes)
+  if (!items.length) return { house, faults }
+  const draft = structuredClone(house)
+  let applied = false
+  for (const [id, change] of items) {
     const say = (message: string, path: string[] = [id], severity: ChangeFault['severity'] = 'error') =>
       faults.push({ severity, change: path, message })
-    const next = structuredClone(house)
-    const all = entries(next).filter(({ kind }) => kind !== 'house' && kind !== 'scene')
+    const all = entries(draft).filter(({ kind }) => kind !== 'house' && kind !== 'scene')
     const found = all.find((one) => one.id === id)
-    const list = found && listOf(next, found)
+    const list = found && listOf(draft, found)
     if (!list) {
       say(gone(all.map((one) => one.id)), [id], 'warning')
       continue
     }
     const at = list.indexOf(found.item as { id: string })
+    const prev = list[at]!
     if (change === 'none') list.splice(at, 1)
     else if (change.id !== undefined) {
       say('its id stays: changes find it by that')
       continue
     } else {
-      const { changes: within, ...fields } = change
+      const { changes: within, ...fields } = structuredClone(change)
       const own = found.item as HouseObject
       const item = changed(found.kind === 'object' ? basisOf(own, fields) : own, fields)
       if (within && !(found.kind === 'object' && (item.parts || item.from !== undefined))) {
@@ -191,9 +166,12 @@ export function changedHouse(
       }
       list[at] = item
     }
-    const wrong = wrongWith(next)
-    if (wrong) say(wrong)
-    else house = next
+    const wrong = wrongWith(draft)
+    if (wrong) {
+      if (change === 'none') list.splice(at, 0, prev)
+      else list[at] = prev
+      say(wrong)
+    } else applied = true
   }
-  return { house, faults }
+  return { house: applied ? draft : house, faults }
 }

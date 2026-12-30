@@ -1,7 +1,7 @@
 import type { Warning } from './problem.js'
 import { CATALOG } from './catalog.js'
 import { bringPatterns } from './pattern.js'
-import { type Found, type Kind, closest, entries, find, unknownId } from './find.js'
+import { type Found, type Kind, closest, entries, find, listOf, unknownId } from './find.js'
 import {
   PLACE_FIELDS,
   type Place,
@@ -9,15 +9,11 @@ import {
   type Places,
   PlaceError,
   hangAt,
-  isUnder,
-  liftOf,
   normalRotation,
   onFootprint,
   placementFaults,
   resolvePlace,
   restFor,
-  restsOn,
-  standsOn,
   asWarnings,
   faultsAfter,
 } from './place.js'
@@ -43,8 +39,10 @@ import {
 } from './schema.js'
 import { timeOf } from './sun.js'
 import { filled, type FindProp, Guests, refuseFilled, type WrittenHouse } from './props.js'
-import { isOver, readStands, restNamed, restsOf, topOf } from './rests.js'
+import { isOver, isUnder, liftOf, readStands, restNamed, restsOf, restsOn, standsOn, topOf } from './rests.js'
+import { thingsOfBuild, withoutEmptyBuilds } from './builds.js'
 import { RoomGuests } from './rooms.js'
+import { RESERVED } from './shapes.js'
 import { fitUnderlay, readFit } from './underlay.js'
 import { openingsOverlap, validateHouse } from './validate.js'
 import { hasRidge, isKinked, lowerRoofs, shiftRoofsForFloor } from './roof.js'
@@ -256,7 +254,14 @@ export function applyOps(
   for (const object of draft.objects) guests.leave(object)
   // What was changed about a thing of a room is a change of that.
   ids.push(...fromRooms.leave(draft).filter((id) => !ids.includes(id)))
-  return { house: draft, changed: ids, summary, joined, warnings: wrong.map(({ message }) => message), wrong }
+  return {
+    house: withoutEmptyBuilds(draft),
+    changed: ids,
+    summary,
+    joined,
+    warnings: wrong.map(({ message }) => message),
+    wrong,
+  }
 }
 
 class OpError extends Error {}
@@ -537,7 +542,7 @@ function set(house: House, op: CleanOp, repositioned: Set<string>, guests: Guest
 
 function add(house: House, op: CleanOp, guests: Guests): Done {
   const { list, kind, fields, place, parent } = target(house, op)
-  const taken = new Set(entries(house).map((e) => e.id))
+  const taken = new Set([...entries(house), ...(house.builds ?? [])].map((e) => e.id))
   if (fields.id === undefined) {
     fields.id = freeId(slug(String(fields.name ?? '')) || slug(String(fields.type ?? '')) || kind, taken)
   } else if (taken.has(String(fields.id))) {
@@ -582,29 +587,8 @@ function remove(house: House, op: CleanOp): Done {
   const found = find(house, op.id)
   if (!found) throw new OpError(unknownId(house, op.id))
   const { kind, id } = found
-  if (kind === 'house' || kind === 'scene') throw new OpError(`"${id}" can't be removed`)
-  const list: { id: string }[] =
-    kind === 'zone'
-      ? house.scene.zones
-      : kind === 'floor'
-        ? house.floors
-        : kind === 'wall'
-          ? found.floor.walls
-          : kind === 'opening'
-            ? found.wall.openings
-            : kind === 'room'
-              ? found.floor.rooms
-              : kind === 'roof'
-                ? house.roofs
-                : kind === 'roofItem'
-                  ? found.roof.items
-                  : kind === 'line'
-                    ? house.lines!
-                    : kind === 'circuit'
-                      ? house.circuits!
-                      : kind === 'underlay'
-                        ? house.underlays!
-                        : house.objects
+  const list = listOf(house, found)
+  if (!list) throw new OpError(`"${id}" can't be removed`)
   const before = { ...house, floors: [...house.floors], objects: [...house.objects] }
   list.splice(
     list.findIndex((item) => item.id === id),
@@ -623,6 +607,14 @@ function remove(house: House, op: CleanOp): Done {
     extra = ` with ${count - house.objects.length} objects on it`
     if (house.lines) house.lines = house.lines.filter((line) => line.floor !== id)
     if (house.underlays) house.underlays = house.underlays.filter((one) => one.floor !== id)
+    // What somebody had put on another floor is all there is of a build: that is where it is now.
+    if (house.builds)
+      house.builds = house.builds.flatMap((one) => {
+        if (one.floor !== id) return [one]
+        const { floor: _, ...rest } = one
+        const [left] = thingsOfBuild(house, one)
+        return left ? [{ ...rest, ...(left.floor !== undefined && { floor: left.floor }) }] : []
+      })
   }
   if (!house.lines?.length) delete house.lines
   if (kind === 'circuit') for (const o of house.objects) if (o.circuit === id) delete o.circuit
@@ -775,6 +767,31 @@ function carryResting(before: House, after: House, repositioned: Set<string>, ch
       moved(cur, floor)
     } else drop(cur)
   }
+}
+
+/**
+ * After some things were made anew (`own`): what stood on them goes along or comes down, and what was plugged in there looks for another
+ * outlet. `changed`: the ids of those; `dropped`: of the things of their own whose base is gone.
+ */
+export function settled(before: House, after: House, own: ReadonlySet<string>) {
+  const house: House = {
+    ...after,
+    objects: after.objects.map((one) => ({ ...one })),
+    ...(after.lines && { lines: structuredClone(after.lines) }),
+  }
+  const changed: string[] = []
+  carryResting(before, house, new Set(own), changed)
+  const there = new Set(house.objects.map(({ id }) => id))
+  for (const { id, type } of before.objects)
+    if (!there.has(id) && isOutlet(type))
+      for (const one of house.objects)
+        if (one.outlet === id) {
+          delete one.outlet
+          changed.push(one.id)
+        }
+  const dropped = house.objects.filter(({ id, stands }) => stands !== undefined && own.has(id) && !there.has(readStands(stands).id)) // prettier-ignore
+  for (const one of dropped) delete one.stands
+  return { house, changed: [...new Set(changed)], dropped: dropped.map(({ id }) => id) }
 }
 
 /** The kinds of things an `add` can name; anything else in `kind` is meant as the type. */
@@ -1302,12 +1319,8 @@ export function slug(text: string): string {
 
 function freeId(base: string, taken: Set<string>): string {
   let id = base
-  for (
-    let i = 2;
-    taken.has(id) || ['objects', 'lines', 'circuits', 'roofs', 'zones', 'floors', 'underlays', 'outside'].includes(id);
-    i++
-  )
-    id = `${base}-${i}`
+  // Also skip "underlays": left out of RESERVED so older houses stay valid, yet new ids shouldn't shadow `to: "underlays"`.
+  for (let i = 2; taken.has(id) || RESERVED.includes(id) || id === 'underlays'; i++) id = `${base}-${i}`
   return id
 }
 

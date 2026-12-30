@@ -5,22 +5,8 @@
 import { CATALOG, objectSize, partBoxes, partsSize } from './catalog.js'
 import { isOutlet } from './lines.js'
 import { bounds, pointInPolygon, roomAt, wallPoint } from './plan.js'
-import {
-  type Face,
-  atFace,
-  depthAt,
-  faceOff,
-  faceT,
-  footprint,
-  isUnder,
-  liftOf,
-  normalRotation,
-  openingRooms,
-  restsOn,
-  roomFaces,
-  slide,
-} from './place.js'
-import { isOver, restsOf, TOPS } from './rests.js'
+import { type Face, atFace, depthAt, faceOff, faceT, normalRotation, openingRooms, roomFaces, slide } from './place.js'
+import { footprint, isOver, isUnder, liftOf, restsOf, restsOn, TOPS } from './rests.js'
 import { isStairs } from './stairs.js'
 import type { Floor, House, HouseObject, P2, Room } from './schema.js'
 

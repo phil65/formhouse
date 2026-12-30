@@ -69,47 +69,52 @@ type Topic = Skill & { simple?: string; byNote?: true }
 const topics = (examples: Examples): Topic[] => [
   {
     name: 'lines',
-    description: 'For cables and pipes in the walls: other kinds, corners, through a floor, measured ones, drilling.',
+    description: 'For cables and pipes: other kinds, corners, through a floor, drilling.',
     simple:
       'A cable to a socket that is there: add("power", {stops: ["fusebox", "socket-2"], state: "planned"}), its way is laid by itself; say that an electrician has to lay it. Never say a wall is free of cables.',
     body: LINES,
   },
   {
     name: 'patterns',
-    description: 'For wallpaper, tiles, fabric or a sign as SVG: seams, sizes.',
+    description: 'For wallpaper, tiles, fabric or a sign as SVG: seams.',
     simple:
       'Stripes: pattern("stripes", {svg: one tile with a viewBox, size: [width, height] in metres}), then "stripes" is a surface.',
     body: PATTERNS,
   },
   {
     name: 'shapes',
-    description:
-      'For custom parts that are not plain: mouldings, crystals, animals, cloth, shells, spirals, big wheels, gears.',
+    description: 'For unusual custom parts: arcs, mouldings, crystals, animals, cloth, shells, spirals, wheels, gears.',
     body: SHAPES_GUIDE,
   },
   {
     name: 'cuts',
-    description: 'For custom parts with cut-outs (sinks, niches, bowls), panelled doors, open cupboards.',
+    description: 'For cut-outs (sinks, niches, bowls), panelled doors, open cupboards.',
     body: CUTS_GUIDE,
   },
   {
     name: 'rooms',
-    description: 'For new houses and rooms.',
+    description: 'For houses and rooms.',
     simple:
-      'growPlan(wishes), addRoom({beside: id, side: "east", size: [4, 3], from}), split(id, {side: "north", size: 3}), join(id, id), addStorey(), moveWall(id, metres).',
+      'growPlan(wishes), growRooms(wishes), addRoom({beside: id, side: "east", size: [4, 3], from}), split(id, {side, size}), join(a, b), addStorey(), moveWall(id, 1).',
     body:
       ROOMS +
       `\n\nStandard pieces to use with from where the host takes files\n${Object.keys(STANDARD_PIECES).join(', ')}.`,
   },
   {
     name: 'floor-plan',
-    description: 'For rebuilding the house from a floor plan. Always read it before.',
+    description: 'For rebuilding from a floor plan. Always read it before.',
     body: floorPlanGuide(examples),
   },
   {
     name: 'joints',
-    description: 'For custom parts that open: doors, drawers, lids.',
+    description: 'For parts that open: doors, drawers, lids.',
     body: JOINTS_GUIDE,
+  },
+  {
+    name: 'builds',
+    description: 'For several things of one program, with something to set: a stadium, stalls, a fence.',
+    simple: 'Read it before: build() keeps the program, add() only what came of it.',
+    body: BUILDS,
   },
   {
     name: 'quantities',
@@ -125,7 +130,7 @@ const topics = (examples: Examples): Topic[] => [
   },
   {
     name: 'underlay',
-    description: 'For a plan or aerial picture to scale under a floor or the plot, to draw over.',
+    description: 'For a plan or aerial picture to draw over.',
     body: UNDERLAY_GUIDE,
   },
   {
@@ -170,18 +175,46 @@ const MEANT = `The house says of a thing what it is, and the notes follow from t
 - set(id, {group: "stadium"}) on each part of one building: its stands, roof and pylons may touch and stand in each other. Any name, the same on all of them. Walls, doors and every other thing are held against each part as before. Not for things that only stand close together.
 - null takes each of them away again; house.text(id) shows them. Another type or another file (from) is another thing: as and solid go with the old one unless the same set() says them, group stays.`
 
+const BUILDS = `build(id, {code, options, at, rotation, floor, seed}): one program makes several things together and stays with the house, so that you, another agent or the person can change one number later. What add() makes from a loop is only its result. For one chair add() is enough; take a build for what has rows, copies, or measures that hang together.
+build("market", {at: [12, -8], code: \`
+export const options = {
+  stalls: { type: "integer", minimum: 1, maximum: 12, default: 5 },
+  awning: { type: "string", format: "color", default: "#b5483a" },
+} as const
+const APART = 3.2
+export default function market({ stalls, awning }, dice) {
+  const stall = (i) => thing("stall-" + (i + 1), { at: [(i - (stalls - 1) / 2) * APART, 0], rotation: 0, name: "Stall", parts: [
+    { name: "table", shape: "box", size: [2.4, 0.9, 0.85], surface: "wood" },
+    { name: "posts", shape: "box", size: [0.06, 0.06, 2.4], at: [1.25, 0.65, 0], mirror: "xy", surface: "wood" },
+    { name: "roof", shape: "box", size: [2.8, 1.7, 0.05], at: [0, 0, 2.4], surface: awning },
+  ] })
+  return { things: [Array.from({ length: stalls }, (_, i) => stall(i)), thing("bench", { type: "bench", at: [0, 5] })] }
+}\`})
+- The program knows nothing of the house: no house, add, check or pattern, no Math.random. thing(name, fields) takes the fields of add() but no place in words: at: [x, y] in metres from the point where the build stands, rotation in degrees. Let that be the point that stays when it grows: the middle, or the corner by the house. Its result goes into things; lists in lists and false are fine. arc({…}) is there. Patterns are drawn before, with pattern(), and used by name.
+- Names stay the same when an option changes: "stall-3", "row-12", for things and for parts. Changes by hand are kept by them.
+- options, at most 12: numbers with minimum, maximum and default (multipleOf: steps), {type: "string", enum: […]}, {type: "string", format: "color"}, {type: "boolean"}. What people would want to set: how many, how long, colors. Other measures are constants on top.
+- dice.between(name, from, to), .whole, .pick(name, list), .chance(name, share): the same every time; another seed is another throw.
+- In the house its things are "market.stall-1" and so on, with the group "market": they may touch. Everything works on them as on others, and what you or the person change there stays when the program runs again. A thing that was moved keeps its distance from where the program puts it, so it goes along when that moves: you are told from where to where.
+- set("market", {options: {stalls: 8}}) or {at}, {rotation}: makes it again. remove, look and select take "market" for all of it.
+- build("market") reads it: code, options with their ranges, things, byHand = what was changed since the program made it. Change the program by its text: build("market", {code: build("market").code.replace("APART = 3.2", "APART = 4")}). For more than a few lines give the whole text anew; options go into the same call. build() lists the ids.
+- fresh: true beside the other fields makes it without what was changed by hand.
+- A second one of the same program: build("market-2", {like: "market", at: [40, 0], options: {stalls: 3}}). A change of the program goes for both.
+- A change of something the program makes belongs into the program; set() on one of its things is for the exception.`
+
 const ROOMS = `Each does all of it in one step: walls that meet, outlines, a door, a roof. When it doesn't fit nothing changes, and the error says what would. What comes out are ordinary walls, rooms and doors: change them one by one afterwards. Sizes in metres, from the middle of one wall to that of the next.
-- Only for a whole new home. growPlan({people: 4, area: 130, storeys: 2, kitchen: "back", rooms: ["study"], seed: 7}) replaces the whole house including the plot and things, keeping its name. Returns room ids. Look at each floor and tell the person what couldn't fit. To change the present house use the other calls below.
+- Only for a whole new home. growPlan({people: 4, area: 130, storeys: 2, kitchen: "back", rooms: ["study"], seed: 7}) replaces the whole house including the plot and things, keeping its name. Returns room ids; some 0.2 s each, and its warnings are in problems(). Look at each floor and tell the person what couldn't fit. To change the present house use the other calls below.
   Everything is optional. area in m² for all storeys together, or size: [width along street, depth]. storeys 1 to 3. shape: "compact", "long", "L" or "courtyard". type: "hall", "corridor", "open" or, for one storey, "flat" or "shotgun" (long row).
   street, garden and sun each take a compass side like "south". The living room likes garden and sun. kitchen: "front", "left", "right" or "back" seen from the street. bedrooms counts children and guests too, baths counts bathrooms. rooms adds any of study, dining, sitting, children, guestroom, storeroom. Living room and kitchen are always there.
   By room id, sizes: {living: [20, 26], study: 12} in m² (one number aims within 10%), near: [["study", "living"]] for a common wall, away: [["bedroom", "kitchen"]] to keep apart. Repeated ids have numbers from 2, as in "bath-2". Another seed tries other divisions.
-- tryPlan(wishes) takes the same and leaves the house as it is. Returns {rooms: [{id, floor, area, size, windows: ["south"], through: [ids of the rooms one has to walk through from the hall]}], problems: [texts]}. Some 0.2 s each: try 10 seeds, keep the one that fits what the person wants, then growPlan with its seed.
 - The steps inside growPlan by themselves, for your own rules or edited walls (metres and compass sides, under 1 ms each except drawPlan):
   - planRooms(wishes) returns [{id, kind, floor, usual, least, most, wide, day, sleeps, wet, light}]: the rooms the wishes come to and their sizes in m².
   - planLayout(wishes) returns one empty layout for that seed, without choosing: {outline, size, cut?, type, street, garden, sun, entry, stairs?, seed, floors: [{id, hall: [[west, south, east, north]], spaces: [{id, rect, area, size, sides, hall, doors}]}]}. sides = compass sides with an outer wall >= 1.12 m (room for a window); hall = touches the hall with >= 1.06 m (room for a door); doors = neighbouring spaces with >= 1.06 m. You can edit rect or hall (or split/merge spaces) before the next step: move a shared edge on both sides so nothing overlaps and no gap remains; area, sides, hall and doors are recomputed.
   - scorePlan(layout, rooms, wishes?) rates an assignment ({spaceId: roomId}, e.g. {"g-1": "living"}) by our own taste as named numbers (lower is better; stack and light can be negative): {sizes, shape, light, ways, neighbours, stack, hallShare, unreachable, dark, narrow}. Leaves the house alone; only reflects our defaults (plus wishes.sizes, near, away, kitchen, area when wishes are passed), not custom preferences.
   - drawPlan(layout, rooms, wishes?) replaces the house (keeping its name) with walls, doors, windows, stairs and roof for that layout and assignment, and returns {rooms: [ids], problems: [texts]}. Some 5 to 20 ms each. Doors lead from the hall and through day rooms only (living, kitchen, dining, sitting). Unreachable rooms, missing windows, tight sizes or missed wishes come back in problems; only broken geometry or invalid ids throw.
 - shell({size: [west to east, south to north], height: 2.5, roof: "gable"}) replaces everything, too, by one empty room with a door in the south, for a hut or a garage: walls g-south, g-east, g-north, g-west, room-1, front-door, roof. Each side 2 to 30 m. roof: also "hip", "shed", "flat" …, or fields {type: "shed", pitch: 12, surface}.
+- growRooms({seed: 3, bedrooms: 2, baths: 1, rooms: ["study"], kitchen: "back"}) divides the house that is there into the rooms of a household, all fields optional as in growPlan. growPlan draws a new house around the wishes; this one keeps the house and finds the rooms that go into it. Returns the room ids.
+  It has to be empty: outer walls with a front door, and one room on each storey that nothing furnishes. Windows first, for rooms to live in go where they are. Everything outside stays, so do things, colors and floors (a room program such as bath may still set its own surfaces when furnished). Things of the person that stand where a wall or a door is now have to be moved. With several storeys it puts in stairs, in the place of those between them. The rooms furnish themselves. What has no place is told.
+  "Show me another way": use mark()/back(m) in a program, or undo and growRooms with another seed. It doesn't remember the empty house, so undo takes back what changed since then too. A small house has only a few good divisions, and several seeds give the same one: compare where the rooms lie with the last time before you call it another, and else take the next seed or change a wish.
 - addRoom({beside: roomId, side: "north"|"east"|"south"|"west", size: [west to east, south to north], name, from, at, door, roof}) returns the id of the new room. It shares the wall of the house that is there. size: 3 = only how far it goes out, as long as that side. at: how many metres from the southern or western end of that side it begins. Windows that looked out there move aside or go, which is told. It has a flat roof where nothing is over it (roof: false: none) and no window yet: add("window", {}, wallId), its walls are called after it, "bedroom-2-west".
 - split(roomId, {side, size, name, from, door}): the part at that side, so many metres deep, becomes a room of its own; returns its id. The other part keeps the id, name and what furnishes it. A wall that would end in a window goes up to 40 cm beside it, which is told. Things of the person that stand where the wall is now have to be moved.
   A corner of it instead, so that bed and window stay where they are: side: "south-west", size: [west to east, south to north]. Two walls then, the door in one of them.
@@ -189,9 +222,15 @@ const ROOMS = `Each does all of it in one step: walls that meet, outlines, a doo
 - addStorey({stairs, over, name, height, room, windows}) puts one on top, returns the id of its one large room: divide that with split. It has outer walls as the storey below, windows above those there (windows: false: none), and the roof goes up with all that is on it. stairs: the id of the room below they begin in (without it where there is a place), {room, type: "spiralstairs"}, or false. They stand where one gets up and past them. over: [room ids] when it covers a part only; a garage with a roof of its own is left out anyway. room: a name, or fields as from. A roof that began low over the old rooms does so over the new ones; what it tells of eaves makes the walls upright.
 - door: true (without it), false, "passage", "glassdoor", or fields: {width: 1.2, at: metres from the first point of the wall}. It is put where nothing stands, if there is such a place; wider than 1.4 m it is a passage: door: {width: 2.6}.
 - from: "living", "bedroom", "children", "kitchen", "dining", "study" or "bath" furnishes the room. All other fields of a room go as well: floor, walls (without them as in another such room, else as beside it), id.
-- tryRoom(roomId, {from, seed, options}) furnishes a room only to look at it, the house stays as it is. Where pieces and rooms come from files. Returns {things: [ids], freeFloor: share of the floor on which nothing stands, 0 to 1, emptySpot: metres across the widest free circle, problems: [texts], text: what stands where}. To choose among several: tryRoom each, then set the one that is best for what the person wants. These numbers say how much room there is, not whether it is a good room. Some 0.3 s each: 10 seeds, not 100. Never set() one seed after the other and read the house in between: a room is furnished only after the program.
-- judge(what, "one plain statement") asks a small decision model, where the app has one: 0 to 1, how probable it is. what: a text or data, such as tryRoom(…).text or tryPlan(…).rooms; it sees nothing else, no picture. judge(what, "Which is it?", {name: "what it means", …}) returns a name. Some 0.4 s each, 40 in a program at most. A wardrobe before the door may lower the number by no more than 0.1: compare several tries and keep the best, a fixed limit says little. First leave out what has problems. Between two decent rooms it is no judge: look at the result.
+- mark() and back(m): mark() saves the house and all state of the program and returns a mark; back(m) puts everything back to it (house, changes, hints, patterns, films, views). Program variables stay as they are. A mark stays valid across many back(m) calls and try/finally. If a program goes back to its first mark and keeps nothing, nothing is committed.
+- furnish(ids?): furnishes the named room or rooms (all rooms with from, plus any pieces from files whose surroundings changed, without an argument) right now and returns the ids of the things made, so house.objects, house.text(id), problems(id), freeFloor(id) and emptySpot(id) see the furniture. Some 0.3 s per room: name only the room(s) you read. Only where pieces and rooms come from files. Without furnish(), rooms are furnished only after the program ends.
+- Reading rooms: every room in house.rooms and house.get(id) has size ([west-east, south-north] between walls), windows (compass sides with exterior windows or glass doors) and through (ids of rooms one has to walk through from the hall or landing, or null when unreachable). freeFloor(room) gives the share of the floor with nothing standing on it (0 to 1), emptySpot(room) the metres across the widest free circle; they say how much room is free, not whether the room is good, and need furnish(room) first when the room has from.
 - moveWall(wallId or [ids], metres, {to, only}): with its corners, rooms, roof and what stands against it. An outer one goes outwards without to; one inside needs to: "north"… or the id of the room it goes into. only: roomId, just the part along that room. For all storeys name the wall of each: ["g-west", "u-west"].
+Example, an empty house divided:
+shell({size: [10, 8]})
+for (const wall of ["g-south", "g-east", "g-north", "g-west"]) for (const at of [2, 6.5]) add("window", {at}, wall)
+addStorey()
+return growRooms({bedrooms: 3, seed: 2})
 Example, a bath out of a large bedroom:
 const bath = split("bedroom", {side: "west", size: 2, name: "Bath", from: "bath"})
 return problems()
@@ -201,30 +240,25 @@ split(landing, {side: "west", size: 4, name: "Bedroom", from: "bedroom"})
 split(landing, {side: "north-east", size: [3.5, 4], name: "Children", from: "children"})
 return problems()
 Example, of ten living rooms the one with the widest free spot:
-const rooms = []
+const start = mark(), rooms = []
 for (let seed = 1; seed <= 10; seed++) {
-  const {problems, emptySpot} = tryRoom("living", {from: "living", seed})
-  if (!problems.length) rooms.push({seed, emptySpot})
+  set("living", {from: "living", seed})
+  furnish("living")
+  if (!problems("living").length) rooms.push({seed, emptySpot: emptySpot("living")})
+  back(start)
 }
 rooms.sort((a, b) => b.emptySpot - a.emptySpot)
 if (rooms.length) set("living", {from: "living", seed: rooms[0].seed})
 return rooms
 Example, a plan in which nobody walks through a room to get to bed:
 const wishes = {people: 5, area: 140, rooms: ["dining", "study"]}
-const beds = (seed) => tryPlan({...wishes, seed}).rooms.filter((r) => /^(bedroom|children)/.test(r.id) && r.through.length).length
-let seed = 1
-while (beds(seed) && seed < 10) seed++
-return growPlan({...wishes, seed})
-Example, again and again, and the one a model likes best:
-let best = {score: -1}
-for (let seed = 1; seed <= 6; seed++) {
-  const room = tryRoom("bedroom", {from: "bedroom", seed})
-  if (room.problems.length) continue
-  const score = judge(room.text, "The furniture is sensibly placed.")
-  if (score > best.score) best = {seed, score}
+const start = mark()
+for (let seed = 1; seed <= 10; seed++) {
+  growPlan({...wishes, seed})
+  if (!house.rooms.some((r) => /^(bedroom|children)/.test(r.id) && r.through?.length)) return house.rooms.map((r) => r.id)
+  if (seed < 10) back(start)
 }
-if (best.seed) set("bedroom", {from: "bedroom", seed: best.seed})
-return best
+return house.rooms.map((r) => r.id)
 `
 
 const QUANTITIES = `quantities() in a program returns what there is of everything now, in metres and square metres: never work it out from sizes yourself.

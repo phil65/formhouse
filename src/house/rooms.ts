@@ -306,7 +306,7 @@ export class RoomGuests {
 }
 
 /** What makes this of that, as a change by hand; nothing when it is as it was. */
-function changeOf(was: HouseObject, now: HouseObject | undefined): 'none' | Change | undefined {
+export function changeOf(was: HouseObject, now: HouseObject | undefined): 'none' | Change | undefined {
   if (!now) return 'none'
   const isOther = now.from !== undefined && now.from !== was.from
   was = basisOf(was, now)

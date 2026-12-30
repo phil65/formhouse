@@ -8,6 +8,9 @@ import type { Heights } from './ground.js'
 import type { Layout } from './layout.js'
 import type { Box, Ground, Grown, Way } from './schema.js'
 
+/** Whether these ways carry explicit road heights (a graded hill town). Valid graded layouts set `levels` on every way, so checking the first suffices and stays O(1) in `heightAt`. */
+export const isGraded = (ways: readonly Way[] | undefined): boolean => Boolean(ways?.[0]?.levels)
+
 /** One flight between junctions, with a landing at either end. */
 export function flight(length: number, rise: number) {
   const end = Math.min(2.8, length * 0.2)

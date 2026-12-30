@@ -15,6 +15,7 @@ import {
   bench,
   checkHouse,
   checkProp,
+  checkRoom,
   editWithProps,
   freezeHouse,
   fileProblems,
@@ -816,6 +817,21 @@ describe('named and copied', () => {
     expect((await propOptions(made.text)).schema!.properties.howHigh).toMatchObject({ title: 'how high' })
   })
 
+  test('an arc of the workshop is the same in a file', async () => {
+    const steps = [
+      `const r = param('radius', 1, { min: 0.5, max: 3 })
+part('rail', { shape: 'tube', ...arc({ radius: r, from: 0, to: 200, z: 0.5 }), thick: 0.04, surface: 'wood' })
+part('hoop', { shape: 'tube', ...arc({ center: [0.1, 0], radius: r / 3 }), thick: 0.04, surface: 'wood' })`,
+    ]
+    const { draft } = await rebuild({ steps, values: {} }, undefined)
+    const made = await fileOf({ type: 'custom', parts: draft.parts, recipe: { steps, values: {}, controls: [] } })
+    expect(made.fixed).toBeUndefined()
+    const wide = await rebuild({ steps, values: { radius: 2 } }, undefined)
+    // A file has its numbers to a tenth of a millimetre.
+    const parts = JSON.parse(JSON.stringify(wide.draft.parts, (_, v) => (typeof v === 'number' ? Math.round(v * 1e4) / 1e4 + 0 : v))) // prettier-ignore
+    expect((await checkProp(made.text, { options: { radius: 2 } })).parts).toEqual(parts)
+  })
+
   test('what no file can do is one with the parts as they are, and it says why', async () => {
     const parts: HouseObject['parts'] = [{ name: 'a', shape: 'box', size: [1, 1, 1], surface: 'wood' }]
     const made = async (steps: string[]) => {
@@ -1086,6 +1102,22 @@ test('a prop by itself, for whoever edits its file', async () => {
   expect(floats.problems).toEqual([{ severity: 'warning', message: 'the whole piece floats 100 cm above the floor' }])
   // What hangs on a wall does not float.
   expect((await checkProp(LAMP)).problems).toEqual([])
+  // Meta warnings still show when default() fails, and broken files report once.
+  const failing = `export const meta = {\n  weird: 1\n}\nexport default () => { throw new Error('boom') }`
+  expect((await checkProp(failing)).problems).toEqual([
+    { severity: 'error', message: expect.stringContaining('boom'), line: 4 },
+    { severity: 'warning', message: expect.stringContaining('weird'), line: 2 },
+  ])
+  expect((await checkProp('export default () => { const x = = 1 }')).problems).toHaveLength(1)
+  // Also behind a byte order mark, and whoever changes what they got changes nothing for the next one.
+  const odd = `\uFEFFexport const meta = { weird: 1 }\n${LAMP}`
+  const weird = { severity: 'warning' as const, message: expect.stringContaining('weird') as string, line: 1 }
+  const { problems } = await checkProp(odd)
+  expect(problems).toEqual([weird])
+  problems[0]!.severity = 'error'
+  expect((await checkProp(odd)).problems).toEqual([weird])
+  const room = '\uFEFFexport const meta = { weird: 1 }\nexport default () => []'
+  expect((await checkRoom(room)).problems).toContainEqual(weird)
 })
 
 describe('the tools of an agent', () => {

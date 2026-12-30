@@ -5,7 +5,7 @@ import type { Steps } from '../steps.js'
 import { farFrom, onPlan } from './box.js'
 import { bumps, mm, reach, smooth } from './dice.js'
 import type { Layout } from './layout.js'
-import { terraced, terraceAt } from './grades.js'
+import { isGraded, terraced, terraceAt } from './grades.js'
 import { KINDS } from './kinds.js'
 import type { Box, Ground, Grown, Way } from './schema.js'
 import type { Square } from './square.js'
@@ -58,10 +58,10 @@ const pointOf = (size: number, count: number, i: number): P2 => [
 ]
 
 /** What of a way is closest to a point: how far it is, and where. */
-export function nearestOn(line: readonly P2[], [x, y]: P2): { far: number; at: P2 } {
+export function nearestOn(line: readonly P2[], [x, y]: P2, from = 0, to = line.length): { far: number; at: P2 } {
   let best = Infinity
-  let [bestX, bestY] = line[0]!
-  for (let i = 1; i < line.length; i++) {
+  let [bestX, bestY] = line[from]!
+  for (let i = from + 1; i < to; i++) {
     const a = line[i - 1]!,
       b = line[i]!
     const ax = a[0],
@@ -85,7 +85,7 @@ type Levelled = Omit<Layout, 'plots'> & { plots: readonly (Box & { height: numbe
 /** The ground as it is in the end. Every plot is level, used or not, so that it never changes with the houses. */
 export function* levelled({ size, hills, square, ways, plots, water, streets }: Levelled): Steps<Ground> {
   const { count } = gridOf(size)
-  if (ways[0]?.levels) return yield* terraced({ size, hills, square, ways, streets, plots, water }, count)
+  if (isGraded(ways)) return yield* terraced({ size, hills, square, ways, streets, plots, water }, count)
   // Levelling zero against zero leaves every grid point at zero.
   if (hills === flat && plots.every((plot) => plot.height === 0))
     return { size, count, heights: new Array<number>((count + 1) ** 2).fill(0) }
@@ -252,6 +252,7 @@ function hillBeyond({ ground: { size, kind = 'meadow' }, seed, ways, water }: Pl
   const { rim } = KINDS[kind]
   if (!rim || out <= 0 || seed === undefined || !ways) return 0
   const open = openFrom(Math.min(offWays(ways, p), offWater(water, p)))
+  if (!open) return 0
   return mm(rim * smooth(out / RIM) * open * (0.35 + 0.65 * bumps(70, seed, 'rim')(...p)))
 }
 
@@ -260,7 +261,7 @@ function hillBeyond({ ground: { size, kind = 'meadow' }, seed, ways, water }: Pl
  * hills that some kinds of ground have there.
  */
 export function heightAt(place: Place, p: P2): number {
-  if (place.ways?.[0]?.levels) {
+  if (isGraded(place.ways)) {
     const height = terraceAt(place, p)
     if (height !== undefined) return height
   }

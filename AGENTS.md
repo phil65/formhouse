@@ -38,11 +38,12 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
   by hand to what a program has made in `src/house/changes.ts`, for pieces and sceneries alike. The design: `docs/props.md`, `docs/rooms.md`; what
   all files that make something have in common: `docs/programs.md`. What one level tells the next, from a street down
   to a chair, and where that is going: `docs/levels.md`; what is usual in a place, as weights: `docs/weights.md`.
+- Several things that one program makes, kept in the house with it (`builds`): `src/house/builds.ts` finds what was changed by hand and lays it over, `src/props/build.ts` runs the program (`docs/builds.md`).
 - `src/agent/`: `prompt.ts` and `tools.ts` for the house, `plan.ts` the house in short for the prompt, a large one shorter still
   (`text.ts`: all of it),
   `guides.ts` the texts that hosts take by themselves and the guides that are read on demand,
   `design.ts` and `drawing.ts` for one piece or one pattern; `script.ts` is the `run` tool, `program.ts` runs what it is given,
-  `moves.ts` and `films.ts` what `move()` and `film()` read, `try-room.ts` and `judge.ts` are `tryRoom()` and `judge()`; `tryPlan()` is in `src/scenery/plans/try.ts`.
+  `moves.ts` and `films.ts` what `move()` and `film()` read, `try-room.ts` is `tryRoom()`; `tryPlan()` is in `src/scenery/plans/try.ts`.
 - `src/sandbox/`: code of somebody else. `code.ts` runs it in psychoscript, with its errors at the line of the text and no slow
   regular expression (`regexes.ts`); `generator.ts` runs a file that makes data from an input, dice and options, with helpers that
   check what they are given; `ours.ts` knows the files that come along by their exact text: those need no guard and start faster; `options.ts` is what such a file may let one set, for styles and pieces alike. Nothing here is about houses.
@@ -62,7 +63,7 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
   `sentence/` makes a scenery and its look of a sentence with a decision model that the caller asks (`placeFrom`): `questions.ts` has what is asked. `home.ts` and `room.ts` do it for one home (wishes of `growPlan`) and one standard room, on the same `answers.ts` and `asked.ts`,
   and what of the pieces is a matter of taste is in `src/pieces/taste.ts`. Nothing in `src` asks a network. See `docs/weights.md`.
   Chance and sizes come from `dice.ts`. `house.ts` makes one house by itself with all of that, from the few lines that name a style (`docs/house.md`). `insides/` makes a house one can go into, only for those somebody asks for: `household.ts` says which
-  rooms somebody wants, `frames.ts` where stairs and halls can go, `fill.ts` puts the rooms there, `home.ts` takes the best of it, `doors.ts` leads into all of them, `grow.ts` furnishes them. What a kitchen
+  rooms somebody wants, `frames.ts` where stairs and halls can go, `fill.ts` puts the rooms there, `home.ts` takes the best of it, `doors.ts` leads into all of them, `grow.ts` furnishes them; `grow-rooms.ts` divides the house an agent works on. What a kitchen
   or a bath is like, for all who plan homes, is the table in `homes/kinds.ts`, and `homes/judge.ts` says what is wrong with a plan (`bun scripts/plans.ts` for numbers and a sheet, `bun scripts/sweep.ts` for homes nobody would move into: run it after each change to `insides/`). `corridors/` plans a large building, as a trial one storey of a school: the corridors first (`skeleton.ts`), then rooms in rows beside them (`rows.ts`) by the table of `kinds.ts`; `offers.ts` has the buildings of one shape for the rooms, `refusal.ts` says why none goes and what would, and `doors.ts` says whether doors lead into all of them (`bun scripts/corridors.ts` for a sheet). `outside/` puts things around the houses
   once they stand: `words.ts` says what a file may say and what suits a ground, `site.ts` what is free, then `gardens.ts`, `things.ts`, `land.ts`; it moves nothing that was there. `src/build/scenery/` draws the result. The design: `docs/scenery.md`.
 - `src/steps.ts` is long work in short steps, at once or with breaks for the page and a signal that stops it; `src/kept.ts` what

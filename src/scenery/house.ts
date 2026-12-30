@@ -338,7 +338,8 @@ async function inside(
   },
 ): Promise<House> {
   const whole = isWhole ? outer : await turns.run(withInside(outer, seed, wishes))
-  const left = isHeard || isWhole ? [] : unmet(whole, wishes, hasInside(outer), 'a larger plot, ')
+  const more = 'a larger plot, another seed or other options of the style'
+  const left = isHeard || isWhole ? [] : unmet(whole, wishes, hasInside(outer), more)
   for (const { key, message } of left) found.push({ message: `wishes: ${message}`, item: wishes, key })
   const household = { id: ALONE, seed, looks: looks.filter((one) => typeof one !== 'string'), changes, found, reasons }
   return furnished(whole, outer, household, { textOf, timeout, signal })

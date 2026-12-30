@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { BladeMaterial } from '../build/blades.js'
 import { type DoorLeaf, leavesIn } from '../build/moving.js'
 import { share } from '../build/shared.js'
-import { copiesOf, wholeOf } from '../build/slice.js'
+import { unmutated } from './stage.js'
 
 /** Fainter than this is nothing. */
 export const NOTHING = 0.004
@@ -35,10 +35,10 @@ const isMesh = (node: THREE.Object3D): node is THREE.Mesh<THREE.BufferGeometry, 
 
 function sameShape(mesh: THREE.Mesh, material: THREE.Material): THREE.Mesh {
   // The house on view may be cut open, and lets go of a cut when it makes another one.
-  const shape = wholeOf(mesh)
-  if (!(mesh instanceof THREE.InstancedMesh)) return new THREE.Mesh(shape, material)
-  const twin = new THREE.InstancedMesh(shape, material, 0)
-  twin.count = copiesOf(mesh)
+  const { geometry, count } = unmutated(mesh)
+  if (!(mesh instanceof THREE.InstancedMesh)) return new THREE.Mesh(geometry, material)
+  const twin = new THREE.InstancedMesh(geometry, material, 0)
+  twin.count = count!
   twin.instanceMatrix = mesh.instanceMatrix
   twin.instanceColor = mesh.instanceColor
   return twin
@@ -57,7 +57,7 @@ export function twin(node: THREE.Object3D, surface: (material: THREE.Material) =
   let copy: THREE.Object3D
   if (isMesh(node)) {
     // Pale where one looks at what is in the walls: a film shows it as it is.
-    const { material, castShadow } = (node.userData.solid ?? node) as typeof node
+    const { material, castShadow } = unmutated(node)
     copy = sameShape(node, surface(material))
     copy.castShadow = castShadow
     copy.receiveShadow = node.receiveShadow

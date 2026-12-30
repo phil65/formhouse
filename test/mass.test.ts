@@ -248,3 +248,49 @@ test('the pieces that come along weigh what such things do', async () => {
     expect([id, kg, kg >= least && kg <= most]).toEqual([id, kg, true])
   }
 })
+
+test('changedHouse clones the house once across many changes and rolls back rejected ones', () => {
+  const house = shellHouse('Room', { size: [6, 4] })
+  house.objects = Array.from({ length: 8 }, (_, i) => ({
+    id: `c-${i}`,
+    type: 'chair',
+    floor: 'ground',
+    position: [1 + i * 0.5, 1],
+    rotation: 0,
+  }))
+  const changes: Changes = {
+    'c-0': { surface: 'oak' },
+    'c-1': 'none',
+    'c-2': { position: [99, 99] },
+    'c-3': { name: 'Third' },
+    'c-4': { rotation: 90 },
+    missing: { surface: 'red' },
+  }
+  const clone = globalThis.structuredClone
+  let houseClones = 0
+  globalThis.structuredClone = ((value: unknown, options?: StructuredSerializeOptions) => {
+    if (value && typeof value === 'object' && 'floors' in value) houseClones++
+    return clone(value, options)
+  }) as typeof structuredClone
+  let result: ReturnType<typeof changedHouse>
+  try {
+    expect(changedHouse(house, {}, () => undefined).house).toBe(house)
+    expect(houseClones).toBe(0)
+    result = changedHouse(house, changes, (next) =>
+      next.objects.some((o) => o.position[0] > 50) ? 'out of bounds' : undefined,
+    )
+  } finally {
+    globalThis.structuredClone = clone
+  }
+  expect(houseClones).toBe(1)
+  expect(result.house.objects.map((o) => o.id)).toEqual(['c-0', 'c-2', 'c-3', 'c-4', 'c-5', 'c-6', 'c-7'])
+  expect(result.house.objects.find((o) => o.id === 'c-0')!.surface).toBe('oak')
+  expect(result.house.objects.find((o) => o.id === 'c-2')!.position).toEqual([2, 1])
+  expect(result.faults.map(({ severity, change }) => [severity, change])).toEqual([
+    ['error', ['c-2']],
+    ['warning', ['missing']],
+  ])
+  // Original house is untouched.
+  expect(house.objects).toHaveLength(8)
+  expect(house.objects[0]!.surface).toBeUndefined()
+})

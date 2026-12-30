@@ -17,6 +17,7 @@ export default function armchair(where: Where, dice: Dice, set: OptionsOf<typeof
 | --- | --- | --- | --- | --- |
 | Piece | `*.prop.ts` | how high the room is | parts, small things on it | **built**, [props](props.md) |
 | Room | `*.room.ts` | walls with their free stretch, doors, windows, what is there | things with a `place`, colors | **built**, [rooms](rooms.md) |
+| Several things | `*.build.ts`, in the house itself | nothing | things in a frame of its own | **built**, [builds](builds.md) |
 | House | `*.style.ts` | the plot: size, slope, neighbours' sides | a `House` | **built**, [by itself](house.md) and in [sceneries](scenery.md) |
 | Scenery | a data file | nothing | plots that name a style | **built** |
 

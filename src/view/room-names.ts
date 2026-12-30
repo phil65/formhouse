@@ -10,7 +10,8 @@ const NARROW = 60
 export class RoomNames {
   /** Goes over the picture and lets every touch through; `.room-names` for the page's own looks. */
   readonly element = document.createElement('div')
-  #shown: { house: House; floor: Floor } | null = null
+  #labels: { label: HTMLElement; w: number; x: number; e: number; y: number; z: number }[] = []
+  #point = new THREE.Vector3()
 
   constructor() {
     this.element.className = 'room-names'
@@ -20,38 +21,41 @@ export class RoomNames {
 
   /** Of this floor; without one there are none. */
   show(house: House, floor?: Floor): void {
-    this.#shown = floor ? { house, floor } : null
     this.element.hidden = !floor
+    if (!floor) {
+      this.#labels = []
+      this.element.replaceChildren()
+      return
+    }
     const language = document.documentElement.lang || 'en'
-    this.element.replaceChildren(
-      ...(floor?.rooms ?? []).map((room) => {
-        const label = document.createElement('div')
-        const [name, size] = [document.createElement('strong'), document.createElement('span')]
-        name.textContent = room.name
-        const area = roomArea(house, floor!, room)
-        size.textContent = `${area.toLocaleString(language, { maximumFractionDigits: 1 })} m²`
-        label.append(name, size)
-        const { style } = label
-        Object.assign(style, { position: 'absolute', display: 'flex', flexDirection: 'column', alignItems: 'center' })
-        return label
-      }),
-    )
+    const y = floorElevation(house, floor.id)
+    this.#labels = floor.rooms.map((room) => {
+      const label = document.createElement('div')
+      const [name, size] = [document.createElement('strong'), document.createElement('span')]
+      name.textContent = room.name
+      const area = roomArea(house, floor, room)
+      size.textContent = `${area.toLocaleString(language, { maximumFractionDigits: 1 })} m²`
+      label.append(name, size)
+      const { style } = label
+      Object.assign(style, { position: 'absolute', display: 'flex', flexDirection: 'column', alignItems: 'center' })
+      const [w, , e] = bounds(room.outline)
+      const [x, north] = middleIn(room.outline)
+      return { label, w, x, e, y, z: -north }
+    })
+    this.element.replaceChildren(...this.#labels.map(({ label }) => label))
   }
 
   /** Each in the middle of its room (around a corner: of its widest part), as this camera sees them in a picture of this size. */
   place(camera: THREE.PerspectiveCamera, width: number, height: number): void {
-    if (!this.#shown) return
-    const { house, floor } = this.#shown
+    if (!this.#labels.length) return
     camera.updateMatrixWorld()
-    const y = floorElevation(house, floor.id)
-    for (const [i, room] of floor.rooms.entries()) {
-      const label = this.element.children[i] as HTMLElement
-      const [w, , e] = bounds(room.outline)
-      const [x, north] = middleIn(room.outline)
-      const [left, at, right] = [w, x, e].map((x) => new THREE.Vector3(x, y, -north).project(camera))
-      const [px, py] = [((at!.x + 1) * width) / 2, ((1 - at!.y) * height) / 2]
+    for (const { label, w, x, e, y, z } of this.#labels) {
+      const left = this.#point.set(w, y, z).project(camera).x
+      const at = this.#point.set(x, y, z).project(camera)
+      const [px, py] = [((at.x + 1) * width) / 2, ((1 - at.y) * height) / 2]
+      const right = this.#point.set(e, y, z).project(camera).x
       label.style.transform = `translate(${px}px, ${py}px) translate(-50%, -50%)`
-      label.style.visibility = ((right!.x - left!.x) * width) / 2 > NARROW ? 'visible' : 'hidden'
+      label.style.visibility = ((right - left) * width) / 2 > NARROW ? 'visible' : 'hidden'
     }
   }
 }

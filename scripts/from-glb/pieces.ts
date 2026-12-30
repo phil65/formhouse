@@ -1,5 +1,6 @@
 /** What a model is made of: every shape one sees, with the simple one that fits it, and which of them are alike. */
-import { type Fit, fitsOf } from './fit'
+import { type Fit, fitsOf, shiftPart } from './fit'
+import { withGrooves } from './grooves'
 import { apart, partShapes, type Shape, shapeOf, type V3 } from './mesh'
 import { offBetween, placesOn, Surface } from './near'
 import { around, boxPart, split } from './split'
@@ -27,14 +28,19 @@ const SMALL = 0.025
 const SAME = 0.003
 
 /** Off by that much on average, or that far in one place, a shape is worth being taken apart. */
-const isOff = ({ mean, worst }: Fit, shape: Shape) =>
-  mean > 0.0012 || worst > Math.max(0.01, 0.02 * Math.max(...sizeOf(shape)))
+const isOff = ({ part, mean, worst }: Fit, shape: Shape) => {
+  // A closed loop of piping or a hoop shouldn't be shattered into fragments once it fits closely.
+  if (part.shape === 'tube' && part.closed && mean < 0.004) return false
+  return mean > 0.0012 || worst > Math.max(0.01, 0.02 * Math.max(...sizeOf(shape)))
+}
 
-/** A frame of straight bars, seen from its side: bars say more, and get longer with the piece. */
-const isFrame = ({ part: { shape, outline = [], holes = [], round, rotate } }: Fit) =>
+/** A frame of straight bars, seen from its side (or lying with a hole): flat notched boards stay one board. */
+const isFrame = ({ part: { shape, outline = [], holes = [], round, rotate, flat } }: Fit) =>
   shape === 'outline' &&
   !round &&
   !Array.isArray(rotate) &&
+  (!flat || holes.length > 0) &&
+  holes.length <= 1 &&
   (outline.length > 4 || holes.length > 0) &&
   [outline, ...holes].every((line) =>
     line.every(([x, y], i) => {
@@ -43,22 +49,27 @@ const isFrame = ({ part: { shape, outline = [], holes = [], round, rotate } }: F
     }),
   )
 
-function fitted(shape: Shape): Bit[] {
+function fitted(shape: Shape, origin = shape, depth = 0): Bit[] {
   const fits = fitsOf(shape)
   const best = fits[0]!
   const { mean, worst } = best
   const halves = isFrame(best)
-    ? split(shape, { mean: mean + 0.0008, worst: worst + 0.004 })
+    ? split(shape, { mean: mean + 0.0008, worst: worst + 0.004 }, false, 0.0001)
     : isOff(best, shape)
-      ? split(shape, { mean: Math.min(0.004, mean * 0.8), worst: worst * 0.7 })
+      ? split(shape, { mean: Math.min(0.008, mean * 0.75), worst: worst * 0.7 }, depth === 0 && mean > 0.005)
       : undefined
   // Slivers between two levels nobody misses.
   const bits = halves
     ? halves
         .filter((one) => Math.max(...sizeOf(one)) >= SMALL)
-        .map((one) => ({ shape: one, from: shape, fits: fitsOf(one) }))
-    : [{ shape, from: shape, fits }]
-  return [...bits, ...leftOver(shape, bits)]
+        .flatMap((one) => {
+          const own = fitsOf(one)
+          return depth < 1 && isOff(own[0]!, one)
+            ? fitted(one, origin, depth + 1)
+            : [{ shape: one, from: origin, fits: own }]
+        })
+    : [{ shape, from: origin, fits }]
+  return depth ? bits : [...bits.flatMap(withGrooves), ...leftOver(shape, bits)]
 }
 
 /** Metres from where on something that sits on a shape is no part of it: a handle that is one piece with its door. */
@@ -69,6 +80,8 @@ const NEAR = 0.0025
 /** What of a shape none of its parts comes near to, where something simple fits it. */
 function leftOver(shape: Shape, bits: readonly Bit[]): Bit[] {
   if (Math.max(...bits.map(({ fits }) => fits[0]!.mean)) > 0.0012) return []
+  // Only peel protruding fittings (handles, ledges) off flat-faced boards, never wrinkles off curved/soft shapes.
+  if (bits.some(({ fits }) => !['box', 'outline'].includes(fits[0]!.part.shape))) return []
   const built = partShapes(bits.map(({ fits }) => fits[0]!.part))
   const surface = new Surface(built)
   const { corners, name, color, material, metal } = shape
@@ -83,7 +96,7 @@ function leftOver(shape: Shape, bits: readonly Bit[]): Bit[] {
     const skin = shapeOf(name, color, material, triangles.flatMap((t) => lost.slice(t * 9, t * 9 + 9)), metal) // prettier-ignore
     const own = shapeOf(name, color, material, filledUp(skin, surface).corners, metal)
     if (Math.max(...sizeOf(own)) < 2 * SMALL) return []
-    const fits = fitsOf(own).filter(({ mean }) => mean < NEAR)
+    const fits = fitsOf(own).filter(({ mean, worst }) => mean < NEAR && worst < 0.015)
     return fits.length ? [{ shape: own, from: shape, fits }] : []
   })
 }
@@ -115,10 +128,7 @@ function likeOthers(shape: Shape, known: readonly { shape: Shape; bits: Bit[] }[
     return bits.map((bit) => ({
       shape: move(bit.shape),
       from: shape,
-      fits: bit.fits.map((fit) => {
-        const at = (fit.part.at ?? [0, 0, 0]).map((v, k) => Math.round((v + by[k]!) * 1000) / 1000) as V3
-        return { ...fit, part: { ...fit.part, at } }
-      }),
+      fits: bit.fits.map((fit) => ({ ...fit, part: shiftPart(fit.part, by) })),
     }))
   }
   return undefined
@@ -132,10 +142,17 @@ export function takenApart(shapes: readonly Shape[]): Found {
   const seen = large.filter((shape) => shape.high[2] > 0.002 && placesOn([shape], 60).some((at) => surface.isSeen(at)))
   // Without its stem a knob would hang in the air.
   const alone = seen.filter((one) => !large.some((other) => other !== one && isTouching(one, other)))
-  // And a piece without the caps below its legs above the floor.
+  // And a piece without the caps below its legs above the floor, or finials/caps sticking out the very top.
   const isHigh = !seen.some(({ low }) => low[2] < 0.004)
+  const topHigh = seen.reduce((most, { high }) => Math.max(most, high[2]), 0)
+  const isTopCap = (shape: Shape) =>
+    Math.max(...sizeOf(shape)) >= 0.015 &&
+    shape.high[2] > topHigh + 0.004 &&
+    placesOn([shape], 24).some((at) => surface.isSeen(at))
   const stems = shapes.filter(
-    (shape) => isSmall(shape) && ((isHigh && shape.low[2] < 0.004) || alone.some((one) => isTouching(one, shape))),
+    (shape) =>
+      isSmall(shape) &&
+      ((isHigh && shape.low[2] < 0.004) || isTopCap(shape) || alone.some((one) => isTouching(one, shape))),
   )
   const known: { shape: Shape; bits: Bit[] }[] = []
   const bits = [...seen, ...stems].flatMap((shape) => {

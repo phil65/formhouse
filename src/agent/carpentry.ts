@@ -1,7 +1,6 @@
 /** The programs that build a piece: running one, and running all of them again with other settings. */
 import { Host } from 'psychoscript'
 import { type Box, partBoxes, partsSize } from '../house/catalog.js'
-import { applyOps } from '../house/edit.js'
 import { movedTo } from '../house/cuts.js'
 import { turnedAbout } from '../house/expand.js'
 import { closest } from '../house/find.js'
@@ -12,9 +11,10 @@ import { BY_ITSELF } from '../house/look.js'
 import type { Control, HouseObject, P3, Part, Recipe } from '../house/schema.js'
 import { validateObject } from '../house/validate.js'
 import { errorsIn, type PropFault } from '../house/props.js'
-import { bench, designProblems, forBench, named, PIECE } from '../house/workshop.js'
+import { designProblems, forBench, named, PIECE } from '../house/workshop.js'
 import { runProps } from '../props/fill.js'
 import { chance } from '../sandbox/dice.js'
+import { arc } from '../props/arc.js'
 import { type Bag, fail, isBag, ProgramError, runProgram, TIMEOUT } from './program.js'
 
 export type Angle = 'angle' | 'front' | 'back' | 'left' | 'right' | 'above'
@@ -279,14 +279,9 @@ export function toolsFor(draft: Draft, code: string, furniture: Own, hooks: Hook
       const next: Bag = { ...(index < 0 ? {} : draft.parts[index]), ...clean, name: given }
       for (const [key, v] of Object.entries(next)) if (v === null || v === undefined) delete next[key]
       const made = next as unknown as Part
-      try {
-        applyOps(bench(), [
-          { op: 'add', to: 'objects', item: { id: PIECE, type: 'custom', position: [0, 0], parts: [made] } },
-        ])
-      } catch (error) {
-        const { message } = error as Error
-        throw fail(message.replaceAll(`object "${PIECE}", `, '').replaceAll(`object "${PIECE}": `, ''))
-      }
+      const problems = validateObject({ type: 'custom', parts: [made] })
+      if (problems.length)
+        throw fail(problems.join('\n').replaceAll(`object "${PIECE}", `, '').replaceAll(`object "${PIECE}": `, ''))
       if (index < 0) draft.parts.push(made)
       else draft.parts[index] = made
       return given
@@ -368,6 +363,7 @@ export function toolsFor(draft: Draft, code: string, furniture: Own, hooks: Hook
       if (hooks.taken) hooks.taken[wanted] = { id, name, type, parts }
       return parts.map(shown)
     }),
+    arc: Host.fn(([fields]) => arc(fields)),
     problems: Host.fn(() => designProblems(draft.parts, typeof draft.lift === 'number')),
     look: Host.fn(([wanted, of]) => {
       const angles = (wanted === undefined ? ['angle', 'front', 'left', 'back'] : [wanted].flat()).map(angleOf)

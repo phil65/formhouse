@@ -3,7 +3,7 @@ import { checkHouse } from '../../house/check.js'
 import { openingRooms, roomArea } from '../../house/place.js'
 import { clearSize } from '../../house/plan.js'
 import { type Fault, type Problem, problemsIn } from '../../house/problem.js'
-import { findWay, shutRooms } from '../../house/route.js'
+import { shutRooms } from '../../house/route.js'
 import type { House } from '../../house/schema.js'
 import { cm } from '../dice.js'
 import { kindOf, KINDS } from '../homes/kinds.js'
@@ -38,20 +38,13 @@ export function needsLight(id: string): boolean {
   return kind !== undefined && KINDS[kind].part !== undefined
 }
 
-/** Everything from the front door in one search, then walk all the flights to the top. */
+/** Cheap layout checks first, then building checks and one walkability search from the front door. */
 function trouble(house: House, wishes: PlanWishes): string | undefined {
-  const fault = checkHouse(house)[0]
-  if (fault) return fault.message
   if (
     wishes.shape === 'courtyard' &&
     !house.floors[0]!.walls.some((w) => w.openings.some((o) => o.id === 'court-door'))
   )
     return 'no room for a door from the hall into the court'
-  const to = house.floors.at(-1)!.rooms[1]!
-  const way = findWay(house, 'front-door', to.id)
-  if ('why' in way) return way.why
-  const shut = shutRooms(house, 'front-door')[0]
-  if (shut) return 'no way into ' + shut.id + ' from the front door'
   for (const floor of house.floors) {
     const lit = new Set(
       floor.walls.flatMap((wall) =>
@@ -60,6 +53,10 @@ function trouble(house: House, wishes: PlanWishes): string | undefined {
     )
     for (const room of floor.rooms) if (needsLight(room.id) && !lit.has(room)) return room.id + ' has no window'
   }
+  const fault = checkHouse(house)[0]
+  if (fault) return fault.message
+  const shut = shutRooms(house, 'front-door')[0]
+  if (shut) return 'no way into ' + shut.id + ' from the front door'
 }
 
 export function remarks(brief: Brief, { floors, shell }: Choice, house: House): Problem[] {

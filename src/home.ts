@@ -7,6 +7,7 @@ import type { Division, NewRoom } from './house/room-ops.js'
 import type { P2, Side } from './house/schema.js'
 import type { NewShell } from './house/shell.js'
 import type { NewStorey } from './house/storey.js'
+import type { RoomWishes } from './scenery/insides/grow-rooms.js'
 import type {
   PlanAssignment,
   PlanFloor,
@@ -16,7 +17,6 @@ import type {
   PlanSpace,
   PlanWishes,
 } from './scenery/plans/index.js'
-import type { TriedPlan } from './scenery/plans/try.js'
 
 export type { P2, P3, Side } from './house/schema.js'
 export type { Dice } from './sandbox/dice.js'
@@ -34,7 +34,7 @@ export type {
   PlanSpace,
   PlanWishes,
   Quantities,
-  TriedPlan,
+  RoomWishes,
 }
 
 /** What `drawPlan` returns in a house program: the room ids and any warnings in words. */
@@ -72,8 +72,6 @@ declare global {
   function shell(fields: NewShell): string
   /** A whole home from wishes in the place of what is there; gives the ids of its rooms. */
   function growPlan(wishes: PlanWishes): string[]
-  /** The same only to look at: what is there stays. With the seed one likes best `growPlan` makes it. */
-  function tryPlan(wishes: PlanWishes): TriedPlan
   /** The list of rooms these wishes come to, with their usual, least and largest sizes in m². */
   function planRooms(wishes?: PlanWishes): PlanRoom[]
   /** One empty layout for these wishes and seed: outline, hall and undivided spaces, no choosing. */
@@ -82,6 +80,16 @@ declare global {
   function scorePlan(layout: PlanLayout, rooms: PlanAssignment, wishes?: PlanWishes): PlanScore
   /** Replaces the house with a plan drawn from a layout and room assignment; returns room ids and warnings. */
   function drawPlan(layout: PlanLayout, rooms: PlanAssignment, wishes?: PlanWishes): DrawnPlan
+  /** The rooms of a household in the house at hand, which has one empty room on each storey; gives the ids of its rooms. */
+  function growRooms(wishes?: RoomWishes): string[]
+  /** Keeps this state of the house so `back` can return to it. */
+  function mark(): number
+  /** Puts the house back to the state at `mark`: reusable, so a loop can try variants. */
+  function back(point: number): void
+  /** Share of a room's floor on which nothing stands, 0 to 1. Only for rooms without `from`. */
+  function freeFloor(room: string | Item): number
+  /** Metres across the widest free circle on a room's floor. Only for rooms without `from`. */
+  function emptySpot(room: string | Item): number
   /** One more room at the side of another; gives its id. */
   function addRoom(fields: NewRoom): string
   /** Makes a room of a part of another; gives its id. */
@@ -99,6 +107,12 @@ declare global {
   function check(what: string | { id: string }, fields?: Fields): string[]
   /** What is wrong with these things, or with all that was changed. */
   function problems(what?: Ids | { id?: Ids; kind?: string }): string[]
+  /** `path` and `bend` of a lying part of a circle, for a tube or a `repeat`: degrees, 0 is to the right and 90 at the back. */
+  function arc(fields: { center?: [number, number]; radius: number; from?: number; to?: number; z?: number }): {
+    path: [number, number, number][]
+    bend: number
+    closed?: true
+  }
   /** How much there is of everything so far: the rooms are still empty, so its pieces are those the program has put there. */
   function quantities(): Quantities
   function pattern(name: string, fields?: { svg: string; size: P2; roughness?: number } | null): unknown

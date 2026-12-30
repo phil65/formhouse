@@ -2,6 +2,7 @@
 import type { P2 } from '../../house/schema.js'
 import { farFrom, onPlan } from '../box.js'
 import { mm } from '../dice.js'
+import { isGraded } from '../grades.js'
 import { nearestOn } from '../ground.js'
 import type { Layout } from '../layout.js'
 import type { Plot } from '../schema.js'
@@ -38,7 +39,7 @@ function* rows({ streets, plots, used, ways, hills }: Layout) {
     for (const side of [-1, 1]) for (const y of [2 - d, d - 2]) yield onPlan(site, [side * (w - 2.5), y]).map(mm) as P2
   }
   if (streets?.frontage === 'garden') yield* cornersOf(used)
-  if (ways[0]?.levels) {
+  if (isGraded(ways)) {
     // Break up the banks beside the lane where the strip is too narrow for a house.
     for (const way of ways) {
       if (way.is !== 'lane') continue

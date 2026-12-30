@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { partSize } from '../house/catalog.js'
 import { curved } from '../house/curve.js'
-import { feetOf, normalAt, sheetOf, slopesOf, standing, tubeOf } from '../house/expand.js'
+import { endWays, feetOf, normalAt, sheetOf, slopesOf, standing, tubeOf } from '../house/expand.js'
 import { area } from '../house/plan.js'
 import type { P2, P3, Part } from '../house/schema.js'
 import { boardEdge, bodyRings, contoursOf } from '../house/solids.js'
@@ -179,6 +179,13 @@ function tube(part: Part, rough: number): THREE.BufferGeometry {
     const after = points[i + 1] ?? (closed ? points[0]! : points[i]!)
     return after.clone().sub(before).normalize()
   })
+  // Which side is up is told by the first piece as it is drawn: the next ones go on from that.
+  const isSteep = Math.abs(tangents[0]!.y) > 0.95
+  if (bend !== undefined && !closed && line.length > 1) {
+    const [first, last] = endWays(part, line)
+    tangents[0] = toThree(first)
+    tangents[count - 1] = toThree(last)
+  }
   /** Around a corner it is as wide as before and after: on the slant that is more. */
   const cornerAt = (i: number) => {
     const p = points[i]!
@@ -194,7 +201,7 @@ function tube(part: Part, rough: number): THREE.BufferGeometry {
   const section = sectionOf(profile)
   // Carried along the path, so that the skin doesn't twist; a strip stands upright as far as it can.
   const up = new THREE.Vector3(0, 1, 0)
-  let side = Math.abs(tangents[0]!.y) > 0.95 ? new THREE.Vector3(1, 0, 0) : up.clone()
+  let side = isSteep ? new THREE.Vector3(1, 0, 0) : up.clone()
   let rings = points.map((p, i) => {
     const t = tangents[i]!
     if (flat && Math.abs(t.y) < 0.9) side = up.clone()

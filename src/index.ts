@@ -139,7 +139,7 @@ export {
   quantities,
   type RoomQuantities,
 } from './house/quantities.js'
-export { emptySpot, freeFloor } from './house/room-free.js'
+export { emptySpot, freeFloor, roomThrough, roomWindows } from './house/room-free.js'
 export { type Mass, massOf } from './house/mass.js'
 export { DENSITY } from './house/material.js'
 export { dropAt, inFrontOf, standFor, standIn, standNear, startAt, step, type Walker } from './house/walk.js'
@@ -224,6 +224,8 @@ export {
   roomOptions,
   settleRooms,
 } from './props/fill.js'
+export { BuildError, thingsOfBuild } from './house/builds.js'
+export { type BuildFields, type BuildResult, type BuildWork, changesByHand, rebuild } from './props/rebuild.js'
 export { editWithProps, type PropEditOptions } from './props/edit.js'
 export type { Furnished } from './house/rooms.js'
 export {

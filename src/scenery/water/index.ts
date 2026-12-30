@@ -4,6 +4,7 @@ import type { P2 } from '../../house/schema.js'
 import { keyOf } from '../layouts/network.js'
 import type { Core } from '../box.js'
 import { chance, mm, pick, reach, smooth, towards, within } from '../dice.js'
+import { isGraded } from '../grades.js'
 import { type Heights, nearestOn } from '../ground.js'
 import type { Box, Deck, Plot, Water, Way } from '../schema.js'
 import { type Body, isTooNear, LEVEL, TOWARDS } from './body.js'
@@ -99,7 +100,7 @@ export function basinOf(wished: Wished, land: Land): { basin?: Basin; missing: W
       if (!land.network) return seaAt(side, place) ?? []
       const to = TOWARDS[side]
       // A low road with a bridge must cross the river before it reaches the beach.
-      const gate = ways[0]?.levels && wished.river ? ways[0].line[0] : undefined
+      const gate = isGraded(ways) && wished.river ? ways[0]!.line[0] : undefined
       const last = Math.max(core.out(to), lastJunction(ways, to), gate ? gate[0] * to[0] + gate[1] * to[1] + 16 : 0)
       return seaAt(side, { ...place, core: { ...core, out: () => last } }) ?? []
     })

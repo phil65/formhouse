@@ -130,17 +130,15 @@ Read `problems` even with a house. Warnings name missed wishes, an area off by m
 The same call in an agent program **replaces the whole house and plot**, keeps the name and returns the room ids.
 The `rooms` guide shows how to edit it afterwards.
 
-**To choose by a rule of one's own**, a program takes `tryPlan(wishes)`: the same plan, only to look at. It returns `{rooms, problems}`, and each room has `id`, `floor`, `area`, `size`,
-`windows` (the sides it has some to) and `through`, the rooms one has to walk through to get there from the hall. So a loop over seeds keeps the plan it wants, and `growPlan` makes it with that seed.
-What a number doesn't say, a program can [ask a decision model](weights.md#asked-by-a-program).
+**To try variants by a rule of one's own**, a program uses `mark()` and `back(mark)` around `growPlan(wishes)` (or any other edits). Each room in `house.rooms` has `area`, `size`, `windows` (the compass sides it has exterior windows or glass doors to) and `through` (the rooms one has to walk through from the hall or landing), and `problems()` has the plan's warnings. When the host hands in `props`, `furnish(ids?)` furnishes rooms inside the try so `freeFloor(room)`, `emptySpot(room)`, `house.text(room)` and `problems(room)` read them too. For what no number says, a host brings a [decision model](weights.md#asked-by-a-host) along itself.
 
 [`homeFrom`](weights.md#a-home-and-a-room) makes these wishes and a look from a sentence, with a decision model.
 
 ### The steps by themselves
 
-`growPlan` runs all of its steps at once and picks by our taste. Four functions in `formhouse/scenery` (and in agent
+`growPlan` runs all of its steps at once and picks by our taste. Five functions in `formhouse/scenery` (and in agent
 programs and `*.house.ts`, with types in `formhouse/home`) expose the steps as plain data so a caller can substitute its
-own rule or edit walls in between:
+own rule, edit walls, or choose its own inner doors in between:
 
 - **`planRooms(wishes)`** returns the list of rooms the wishes come to (`PlanRoom[]`): `id`, `kind`, `floor`, `usual`,
   `least`, `most` (in m²), `wide` (shortest side in m), and flags `day`, `sleeps`, `wet`, `light`.
@@ -148,15 +146,37 @@ own rule or edit walls in between:
   `size`, optional `cut` (L-wing or courtyard), `type`, compass sides `street`, `garden`, `sun`, `entry` (front-door
   midpoint), optional `stairs`, `seed`, and `floors` with `hall` rectangles and `spaces` (`id`, `rect` as
   `[west, south, east, north]`, net `area`, clear `size`, compass `sides` with room for a window, `hall` touch with room
-  for a door, and `doors` to neighbouring spaces). Rectangles can be edited or split before the next step as long as they
-  still tile the footprint without overlaps or gaps.
-- **`scorePlan(layout, rooms, wishes?)`** evaluates an assignment (`Record<string, string>`, mapping each space id to a
+  for a door, and `doors` to neighbouring spaces).
+- **`checkLayout(layout)`** validates an edited layout (moved walls, split or merged spaces, adjusted hall) and returns a
+  fresh `PlanLayout` with recomputed `outline`, `area`, `size`, `sides`, `hall` and `doors` before rooms are assigned.
+- **`scorePlan(layout, rooms, options?)`** evaluates an assignment (`Record<string, string>`, mapping each space id to a
   room id such as `{ 'g-1': 'living', 'g-2': 'kitchen' }`) with our taste as named numbers (`PlanScore`): `sizes`,
-  `shape`, `light`, `ways`, `neighbours`, `stack`, `hallShare`, plus `unreachable`, `dark` and `narrow` room-id lists.
-- **`drawPlan(layout, rooms, wishes?)`** builds the house from a layout and room assignment. In `formhouse/scenery` it
-  returns `PlanGrowth` (`{ house?, problems }`); in agent programs and `*.house.ts` it replaces the house (keeping its
-  name) and returns `{ rooms, problems }`. Unreachable rooms, missing windows, tight sizes or missed wishes are returned
-  as warnings in `problems`; only broken geometry or invalid ids are errors.
+  `shape`, `light`, `ways`, `neighbours`, `stack`, `hallShare`, the resolved `doors` pairs, plus `unreachable`, `dark`
+  and `narrow` room-id lists. `options` accepts any `PlanWishes` plus optional explicit `doors` (pairs of room ids, using
+  `"hall"` or `"landing"` for the floor hall, such as `[['hall', 'bedroom'], ['bedroom', 'bath']]`).
+- **`drawPlan(layout, rooms, options?)`** builds the house from a layout, room assignment, and optional wishes / explicit
+  `doors`. In `formhouse/scenery` it returns `PlanGrowth` (`{ house?, problems }`); in agent programs and `*.house.ts` it
+  replaces the house (keeping its name) and returns `{ rooms, problems }`. Unreachable rooms, missing windows, tight
+  sizes or missed wishes are returned as warnings in `problems`; only broken geometry or invalid ids are errors.
+
+### Rooms in a house that is there
+
+`growPlan` draws a house around the wishes. When there is a house already, with outer walls and nothing in it, `growRooms` divides that one, in the
+programs of an agent and in [those of a house](#a-program):
+
+```ts
+shell({ size: [10, 8] })
+for (const wall of ['g-south', 'g-east', 'g-north', 'g-west']) for (const at of [2, 6.5]) add('window', { at }, wall)
+addStorey()
+growRooms({ bedrooms: 3, seed: 2 }) // ['hall', 'living', …]
+```
+
+- It takes the [wishes above](#wishes-for-the-rooms) and a `seed`, all optional. It is the planner that makes the [insides of a scenery](scenery.md#inside-the-houses): it goes by the size of the
+  house, its windows and its front door. The rooms furnish themselves afterwards, as those of `growPlan` do.
+- **Empty** is a house with a front door and one room on each storey that nothing furnishes. Anything else is refused with what to do instead, and nothing changes. It also refuses walls that
+  don't meet at right angles, stairs that come up from a cellar, and a flat with its stairwell.
+- Outer walls, windows, roof, garden, things, colors and floors stay (when furnished, a room program such as `bath` can still supply its own floor or wall finish). What stands where a wall or a door is now is told. Stairs between the storeys are its own, in the place of those that were there.
+- **Another division**: use `mark()` and `back(mark)` in a program, or undo and give another seed. It remembers no empty house. Small houses have few distinct divisions, so different seeds can produce the same layout.
 
 ### How the plan is chosen
 
@@ -245,8 +265,8 @@ export default function shed({ width, windows }: OptionsOf<typeof options>, dice
 { "from": "shed.house.ts", "seed": 2, "options": { "width": 5.5 }, "changes": { "window": "none" } }
 ```
 
-- **What is there**: `house` to read, `shell`, `growPlan`, `tryPlan`, `planRooms`, `planLayout`, `scorePlan`, `drawPlan`, `addRoom`, `split`, `join`, `addStorey`, `moveWall`, `add`, `set`, `remove`, `edit`,
-  `check`, `problems`, `pattern`, `prop`, `power`, `quantities`, as in the [guide for programs](../src/agent/run-guide.ts). It begins with a small empty house:
+- **What is there**: `house` to read, `shell`, `growPlan`, `planRooms`, `planLayout`, `checkLayout`, `scorePlan`, `drawPlan`, `growRooms`, `mark`, `back`, `freeFloor`, `emptySpot`, `addRoom`, `split`, `join`, `addStorey`, `moveWall`, `add`, `set`, `remove`, `edit`,
+  `check`, `problems`, `pattern`, `prop`, `power`, `quantities`, `arc`, as in the [guide for programs](../src/agent/run-guide.ts). It begins with a small empty house:
   `shell` or `growPlan` put another in its place. What `import type` brings also tells an editor what these are.
 - **`options`** are those of a [piece](props.md): numbers with a range, words to choose from, colors, switches. The function gets them first,
   `dice` second: the same options and seed are the same house, so there is no `Math.random`.
