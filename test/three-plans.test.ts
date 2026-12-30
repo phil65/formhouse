@@ -1,9 +1,11 @@
 import { expect, test } from 'bun:test'
 import { openingRooms } from '../src/house/place'
 import { shutRooms } from '../src/house/route'
-import { bounds, checkHouse, findWay, growPlan, growPlans, type House, type PlanChoice, type PlanWishes } from '../src'
-import { growPlans as plansFromScenery } from '../src/scenery'
-import { better, differ } from '../src/scenery/plans/choices'
+import * as everything from '../src'
+import { bounds, checkHouse, findWay, growPlan, type House, type PlanWishes } from '../src'
+import * as scenery from '../src/scenery'
+import { growPlans, type PlanChoice } from '../src/scenery/plans'
+import { better, differ, elsewhere } from '../src/scenery/plans/choices'
 import { type Choice, search, stressing } from '../src/scenery/plans/search'
 import { briefOf } from '../src/scenery/plans/wishes'
 
@@ -44,9 +46,13 @@ test('the first plan is the house of growPlan with its problems, and the same ca
     const one = growPlan(wishes)
     expect(problems).toEqual([])
     expect(plans[0]).toMatchObject({ best: 'overall', house: one.house!, problems: one.problems })
-    expect(plansFromScenery(wishes)).toEqual({ plans, problems })
+    expect(growPlans(wishes)).toEqual({ plans, problems })
   }
 }, 30_000)
+
+test('the package does not export the trial', () => {
+  for (const entry of [everything, scenery]) expect(entry).not.toHaveProperty('growPlans')
+})
 
 test('a plan with more light has the living room at the garden, and gives up short ways for it', () => {
   const { plans } = growPlans(withDining)
@@ -107,6 +113,27 @@ test('plans differ by their type or by where a third of the rooms lie, not by a 
   expect(differ(a, changed({ order: [two!, one!, three!, ...others] }))).toBe(false)
   expect(differ(a, changed({ order: [two!, three!, one!, ...others] }))).toBe(true)
   expect(differ(a, { ...a, shell: { ...a.shell, type: a.shell.type === 'open' ? 'hall' : 'open' } })).toBe(true)
+})
+
+test('a room on another storey of the other plan, or not in it, is elsewhere', () => {
+  const [a] = search(briefOf(family)) as [Choice]
+  const [ground, upper] = a.floors as [Choice['floors'][number], Choice['floors'][number]]
+  const [down, ...others] = ground.order
+  const [up, ...above] = upper.order
+  const swapped: Choice = {
+    ...a,
+    floors: [
+      { ...ground, order: [up!, ...others] },
+      { ...upper, order: [down!, ...above] },
+    ],
+  }
+  expect(elsewhere(a, a, false)).toBe(0)
+  expect(elsewhere(a, swapped, false)).toBe(2)
+  expect(
+    elsewhere(a, { ...a, floors: [{ ...ground, order: [{ ...down!, id: 'guest' }, ...others] }, upper] }, false),
+  ).toBe(1)
+  expect(elsewhere(a, { ...a, floors: [ground] }, false)).toBe(upper.order.length)
+  expect(differ(a, swapped)).toBe(false)
 })
 
 test('better is by enough to see, and for no more than three points elsewhere for each one gained', () => {

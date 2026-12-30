@@ -13,7 +13,7 @@ import { draw } from './draw.js'
 import { atSide, type Choice, joins, overlap, search, type Sums } from './search.js'
 import { briefOf, type Brief, CannotPlan, type PlanWishes } from './wishes.js'
 
-export type { PlanWishes, Sums as PlanSums }
+export type { PlanWishes }
 
 export interface PlanGrowth {
   house?: House
@@ -181,7 +181,10 @@ export interface PlanChoices {
   problems: Problem[]
 }
 
-/** Up to three plans from the same wishes, to choose from by looking. Only those that differ, so it may be one. */
+/**
+ * Up to three plans from the same wishes, to choose from by looking. Only those that differ, so it is mostly one: a trial for
+ * `scripts/plans.ts --three`, in no entry of the package. `docs/reading.md` says what it showed and what has to come first.
+ */
 export function growPlans(wishes: PlanWishes = {}): PlanChoices {
   try {
     const brief = briefOf(wishes)

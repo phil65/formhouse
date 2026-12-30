@@ -145,38 +145,6 @@ neighbours, walls over walls and wet rooms over wet rooms all count. The search 
 It draws the best candidates in order and keeps the first that passes `checkHouse`, has windows for the occupied rooms
 and lets one reach every room from the front door.
 
-### Plans to choose from
-
-All costs are added up to one number, and its weights are the taste of the package. `growPlans` takes the same wishes and keeps the sums apart, so there are up to three plans
-to choose from by looking:
-
-```ts
-import { growPlans } from 'formhouse'
-
-const { plans, problems } = growPlans({ bedrooms: 3, baths: 2, area: 120, rooms: ['dining'] })
-for (const { house, best, sums, problems } of plans) {
-  // best 'overall': sums { sizes: 2.34, light: 6, ways: 4.55, rest: 2.6 }
-  // best 'light':   sums { sizes: 0.8, light: 2, ways: 12.79, rest: 2.6 }, the living room is at the garden now
-}
-```
-
-- **The first is the house of `growPlan`**, `best: 'overall'`. After it comes one for `light` and one for `ways`, each only when there is one. With an error in the wishes `plans` is empty and
-  `problems` has it; else each plan has its own `problems`, as `growPlan` gives them.
-- **`sums`** are points of cost, less is better, and they only compare within one call. `sizes`: square metres and proportions of the rooms, and the area wished. `light`: living room
-  and dining room to the garden and to the sun. `ways`: hall and landings, how far it is from door to door and from a bed to a bath, rooms one reaches through another. `rest`: `near`
-  and `away`, the side of the kitchen, the table beside it, bedrooms off the street, walls over walls, wet rooms over wet rooms. So one can say what a plan gives up for what.
-- **The other two are searched as the first is**, with light or ways counting three times. `best` says which search a plan is from. Such a plan only comes back when it is
-  - **better by enough to see**: for light one point, which is a living or dining room more to the garden or the sun; for ways three, some ten square metres of hall,
-  - **worth it**: it gives up no more than three points elsewhere for each one it gains,
-  - **different to look at**: another type (`open` instead of `hall`), or a third of the rooms elsewhere, at least two. A room is elsewhere when less than half of it lies where it
-    did. A mirror image and walls half a metre further are the same plan.
-- **Often there is one plan only**: of 100 usual homes 69 had one, 29 two and 2 three. Small homes and those with two storeys hardly ever have a second, and light gives one far less often than ways. See
-  [what the sheet showed](reading.md#three-plans-each-best-at-something).
-- Each plan passes what the first has to: `checkHouse`, a way from the front door into every room, a window where one lives or sleeps. A plan with shorter ways often has a room that is
-  small or long, and says so in its `problems`.
-- The search can miss a fit, so now and then the second plan has the lower total of all four sums as well.
-- It takes about twice as long as `growPlan`. In the programs of an agent and of a house there is `growPlan` only.
-
 ## A program
 
 One particular house whose sizes one can set, such as a shed of any width or a home with one to four bedrooms, is a program:

@@ -4,7 +4,6 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
-- [`growPlans(wishes)`](docs/house.md#plans-to-choose-from) gives up to three floor plans to choose from by looking: the one of `growPlan`, one with more light and one with shorter ways, each with its house, its problems and its costs in four sums (`sizes`, `light`, `ways`, `rest`). Only plans that look different and are really better at their thing come back, so often it is one. `bun scripts/plans.ts --three out/three.svg` draws ten usual homes with theirs.
 - The bath of a family with one opens onto the hall or the landing: in every eighth house children had to go through a dressing room or a bedroom to it.
 - **[A landmark in a village](docs/scenery.md#landmarks)**: `landmark: lighthouse` finds a site beside a way, a lighthouse at the shore, a castle on high ground, a windmill beyond the houses, a chapel near the square. Its id is `green`. A village without one is what it was.
 - **[A home or a room from a sentence](docs/weights.md#a-home-and-a-room)**: `homeFrom(sentence, decide)` gives the wishes for `growPlan` and a look, `roomFrom` one of the standard rooms with its options and a look. `scripts/look.ts --as home` and `--as room` try it.

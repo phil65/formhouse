@@ -10,8 +10,8 @@
  * below that what it says most often. `walk`: from the front door to the farthest room.
  * `--draw` puts the first plans of each style on a sheet, every storey side by side; `--wide 0.5` takes plots of one width, `--only 3,8`
  * these seeds.
- * `--three` is about `growPlans` and no style: ten usual homes, a row each with the plans to choose from and their sums, north at the top,
- * and how often there were three, two or one. Seed 1 unless `--only` names others.
+ * `--three` is about `growPlans`, a trial that the package does not export, and no style: ten usual homes, a row each with the plans to
+ * choose from and their sums, north at the top, and how often there were three, two or one. Seed 1 unless `--only` names others.
  */
 import { writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
@@ -21,8 +21,10 @@ import { findWay, shutRooms } from '../src/house/route.js'
 import type { Floor, House, P2, Room, Side } from '../src/house/schema.js'
 import { frontDoor } from '../src/house/names.js'
 import { judged } from '../src/scenery/homes/judge.js'
-import { growHouse, growPlans, type PlanSums, type PlanWishes, SceneryMemory } from '../src/scenery/index.js'
+import { growHouse, type PlanWishes, SceneryMemory } from '../src/scenery/index.js'
 import { withInside } from '../src/scenery/insides/index.js'
+import { growPlans } from '../src/scenery/plans/index.js'
+import type { Sums } from '../src/scenery/plans/search.js'
 import { SHIPPED } from '../src/scenery/styles/index.js'
 import { atOnce } from '../src/steps.js'
 import { closed, HOMES, nameOf as kindOf, planOf } from '../test/homes.js'
@@ -281,11 +283,11 @@ function sidesOf({ street = 'south', garden, sun = 'south' }: PlanWishes): Parti
   return sides
 }
 
-const total = ({ sizes, light, ways, rest }: PlanSums) => sizes + light + ways + rest
+const total = ({ sizes, light, ways, rest }: Sums) => sizes + light + ways + rest
 const signed = (n: number) => (n > 0 ? '+' : '') + round(n, 10)
 /** The sums of the first, and of the others what they have more or less of. */
-function sumsSaid(sums: PlanSums, first: PlanSums): string {
-  const groups = Object.keys(sums) as (keyof PlanSums)[]
+function sumsSaid(sums: Sums, first: Sums): string {
+  const groups = Object.keys(sums) as (keyof Sums)[]
   if (sums === first) return groups.map((group) => `${group} ${round(sums[group], 10)}`).join(', ')
   const changes = groups
     .map((group) => [group, sums[group] - first[group]] as const)

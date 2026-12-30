@@ -20,16 +20,25 @@ export interface Drawn {
 
 const area = ([x, y, u, v]: Rect) => (u - x) * (v - y)
 
-/** Rooms of which less than half lies where it does in the other plan. */
-function elsewhere(a: Choice, b: Choice, mirrored: boolean): number {
+/** Where a room lies in a plan, on whichever storey it is. */
+function placeOf({ floors }: Choice, id: string): { level: number; box: Rect } | undefined {
+  for (const [level, { order, layout }] of floors.entries()) {
+    const i = order.findIndex((n) => n.id === id)
+    if (i >= 0) return { level, box: layout.rooms[i]! }
+  }
+}
+
+const mirror = ([x, y, u, v]: Rect, width: number): Rect => [width - u, y, width - x, v]
+const apart = (here: Rect, there: Rect) => overlap(here, there) < 0.5 * Math.min(area(here), area(there))
+
+/** Rooms of which less than half lies where it does in the other plan. One on another storey there, or not there, is elsewhere. */
+export function elsewhere(a: Choice, b: Choice, mirrored: boolean): number {
   let count = 0
   for (const [level, { order, layout }] of a.floors.entries())
     for (const [i, { id }] of order.entries()) {
-      const other = b.floors[level]!
-      const [x, y, u, v] = other.layout.rooms[other.order.findIndex((n) => n.id === id)]!
-      const there: Rect = mirrored ? [b.shell.width - u, y, b.shell.width - x, v] : [x, y, u, v]
-      const here = layout.rooms[i]!
-      if (overlap(here, there) < 0.5 * Math.min(area(here), area(there))) count++
+      const other = placeOf(b, id)
+      if (other?.level !== level) count++
+      else if (apart(layout.rooms[i]!, mirrored ? mirror(other.box, b.shell.width) : other.box)) count++
     }
   return count
 }

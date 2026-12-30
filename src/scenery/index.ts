@@ -10,15 +10,7 @@ export { freezeScenery } from './freeze.js'
 export { checkStyledHouse, growHouse, type HouseGrowth, houseProgramOptions, isStyledHouse } from './house.js'
 export { isHouseProgram } from './grow.js'
 export { growInsides, type InsideOptions } from './insides/grow.js'
-export {
-  growPlan,
-  growPlans,
-  type PlanChoice,
-  type PlanChoices,
-  type PlanGrowth,
-  type PlanSums,
-  type PlanWishes,
-} from './plans/index.js'
+export { growPlan, type PlanWishes, type PlanGrowth } from './plans/index.js'
 export { heightAt } from './ground.js'
 export { measureLayout, measureLine, type Measures } from './measure.js'
 export { CLIMATES, type Climate } from './climate.js'
