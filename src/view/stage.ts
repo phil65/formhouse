@@ -380,7 +380,7 @@ export class Stage {
   #back(): void {
     const { view, room, lit = false, without, paint, underlays = view !== 'outside' } = this.#look
     // Through the ceiling one would see the floors above, too.
-    this.#apply(this.seeThrough && room !== undefined ? room : view, room, without, paint)
+    this.#apply(this.seeThrough && room !== undefined ? room : view, room, without, paint, lit)
     this.#underlays.visible = underlays
     this.lamp.visible = lit
     this.#dim(room !== undefined)
@@ -393,8 +393,8 @@ export class Stage {
   }
 
   /** For a picture from inside of a whole house: the light a person who walks there has. */
-  #enter({ floor, light: [x, y, z] }: { floor: string; light: P3 }): void {
-    this.#apply('outside', floor)
+  #enter({ floor, light: [x, y, z] }: { floor: string; light: P3 }, near: THREE.Vector3): void {
+    this.#apply('outside', floor, ALL_LINES, null, true, near)
     this.#dim(true)
     this.lamp.position.set(x, z, -y)
     this.lamp.intensity = 4
@@ -409,7 +409,14 @@ export class Stage {
   }
 
   /** Puts the structure for a view into the scene and hides what it doesn't show. `room`: the floor one is inside. */
-  #apply(view: View, room?: string, without = ALL_LINES, paint: Paint | null = null): void {
+  #apply(
+    view: View,
+    room?: string,
+    without = ALL_LINES,
+    paint: Paint | null = null,
+    lit = this.#look.lit ?? false,
+    near?: THREE.Vector3,
+  ): void {
     const through = this.seeThrough
     const key = through ? `${THROUGH}${view}` : view
     let structure = this.#structures.get(key)
@@ -424,8 +431,10 @@ export class Stage {
     this.layer.visible = through
     this.scene.background = through ? SHEET : this.#sky
     if (through) this.layer.show(this.#house, view, this.#picked, without, paint)
-    const most = this.#look.lamps ?? MAX_LIGHTS
-    let lights = 0
+    // The camera's own lamp takes one slot of the fixed light count.
+    const budget = lit ? MAX_LIGHTS - 1 : MAX_LIGHTS
+    const cap = Math.min(Math.max(0, this.#look.lamps ?? MAX_LIGHTS), budget)
+    const lamps: THREE.Object3D[] = []
     const gone = this.#moves && awayIn(this.#house, this.#moves.motion)
     const garden = !buried(this.#house, view)
     for (const object of this.#house.objects) {
@@ -444,17 +453,30 @@ export class Stage {
       cutOpen(group, height === undefined ? undefined : height - group.position.y)
       fade(group, through && !isOutlet(object.type))
       group.traverse((node) => {
+        if (!node.userData.light) return
+        node.visible = false
         // Lamps cast no shadows: from outside, a room's light would shine through its walls.
-        const useful = view === 'outside' ? object.floor === room : group.visible
-        if (node.userData.light) node.visible = useful && lights++ < most
+        if (group.visible && (view !== 'outside' || object.floor === room)) lamps.push(node)
       })
     }
+    if (near && lamps.length > cap) {
+      const at = new THREE.Vector3()
+      const far = new Map(
+        lamps.map((node) => {
+          node.updateWorldMatrix(true, false)
+          return [node, node.getWorldPosition(at).distanceToSquared(near)]
+        }),
+      )
+      lamps.sort((a, b) => far.get(a)! - far.get(b)!)
+    }
+    const shown = Math.min(lamps.length, cap)
+    for (let i = 0; i < shown; i++) lamps[i]!.visible = true
     showUnderlays(this.#underlays, this.#house, view)
     this.#shown = view
     this.#carry()
     this.#trail.on(room ?? view)
     // The card has to learn every other number of lights anew, which takes seconds on a slow one.
-    for (const [i, spare] of this.#spares.entries()) spare.visible = lights > 0 && i < most - lights
+    for (const [i, spare] of this.#spares.entries()) spare.visible = (shown > 0 || lit) && i < budget - shown
     this.#shadowsDue = true
   }
 
@@ -656,7 +678,7 @@ export class Stage {
         camera.position.copy(pose.position)
         camera.lookAt(pose.target)
         scene.fog = this.#clear(camera, pose, portrait !== undefined, Boolean(target.eyes || target.at))
-        if (room && !this.seeThrough && this.#shown === 'outside') this.#enter(room)
+        if (room && !this.seeThrough && this.#shown === 'outside') this.#enter(room, camera.position)
         if (portrait !== undefined) scene.background = PAPER
       }
       const seat = target.eyes && this.#objects.get(target.eyes)?.group
@@ -677,7 +699,10 @@ export class Stage {
       this.#moves = moves
       scene.background = background
       this.marks.visible = visible
-      renderer.setPixelRatio(ratio)
+      if (renderer.getPixelRatio() !== ratio) {
+        renderer.setSize(1, 1, false)
+        renderer.setPixelRatio(ratio)
+      }
       renderer.setSize(size.x, size.y, false)
       this.hazy = this.#hazy
       this.layer.size = signs

@@ -41,3 +41,34 @@ test('the name of a room that goes around a corner stands in it', () => {
   expect(y).toBeCloseTo(800, 3)
   expect(label!.style.visibility).toBe('visible')
 })
+
+test('RoomNames.place reuses cached room anchors without recomputing polygon geometry', () => {
+  const document = { createElement: element, documentElement: { lang: 'en' } }
+  Object.defineProperty(globalThis, 'document', { value: document, configurable: true })
+  const house: House = testHouse('en')
+  const outline: P2[] = [[0, 0], [8, 0], [8, 2], [2, 2], [2, 8], [0, 8]] // prettier-ignore
+  let reads = 0
+  const hall = {
+    ...house.floors[0]!.rooms[0]!,
+    get outline() {
+      reads++
+      return outline
+    },
+  }
+  const floor: Floor = { ...house.floors[0]!, rooms: [hall] }
+  const names = new RoomNames()
+  names.show({ ...house, floors: [floor] }, floor)
+  expect(reads).toBeGreaterThan(0)
+  reads = 0
+  const camera = new THREE.OrthographicCamera(-5, 5, 5, -5, 0.1, 100)
+  camera.position.set(4, 50, -4)
+  camera.up.set(0, 0, -1)
+  camera.lookAt(4, 0, -4)
+  for (let i = 0; i < 5; i++) names.place(camera as unknown as THREE.PerspectiveCamera, 1000, 1000)
+  expect(reads).toBe(0)
+  const [label] = names.element.children as unknown as { style: Record<string, string> }[]
+  expect(label!.style.visibility).toBe('visible')
+  // Zoomed far out: room is narrower than 60 px and hides.
+  names.place(camera as unknown as THREE.PerspectiveCamera, 50, 50)
+  expect(label!.style.visibility).toBe('hidden')
+})
