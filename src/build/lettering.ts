@@ -45,8 +45,8 @@ export function lettering(text: string, color: string, font: NonNullable<Part['f
     }),
   )
   const result = { material, ratio: canvas.width / canvas.height }
-  // Someone who tries many texts shouldn't fill the graphics card. Others may still hang in a town with many signs: they are only
-  // forgotten here, and go with the last thing that shows them.
+  // Someone who tries many texts shouldn't fill the graphics card. In a town with many signs the oldest may still hang: it is only
+  // forgotten here, and once nothing shows it its picture goes with the next garbage collection.
   if (made.size > 60) {
     const [oldest, { material: old }] = made.entries().next().value!
     shared.delete(old)

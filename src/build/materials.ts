@@ -221,7 +221,8 @@ export class MaterialLibrary implements Materials {
   constructor(house?: House, files?: Files, { reflections = true, modelDecoders }: MaterialOptions = {}) {
     this.#reflections = reflections
     this.#modelDecoders = modelDecoders
-    this.#files = files ?? {}
+    // The host's own may change before it says so.
+    this.#files = { ...files }
     this.#isAll = files !== undefined
     onPainted.add(this.#painted)
     if (house) this.setHouse(house)
@@ -275,8 +276,10 @@ export class MaterialLibrary implements Materials {
     this.#files = { ...before, ...files }
     // What shows one asks for it anew.
     if (Object.keys(files).some((name) => isModel(name) && files[name] !== before[name])) this.revision++
-    // Nothing may ask for one any more.
-    for (const [name, { content }] of this.#models) if (content !== this.#files[name]) this.#dropModel(name)
+    // Nothing may ask for one any more. What was out of date before is on no view now; what is only since now may be, until a host
+    // has built it anew.
+    for (const [name, { content, group }] of this.#models)
+      if (content !== this.#files[name] && (!group || content !== before[name])) this.#dropModel(name)
     for (const [name, photo] of this.#photos) {
       const image = this.#imageOf(photo.source.image)
       if (image === photo.image) continue
