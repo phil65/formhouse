@@ -12,6 +12,7 @@ import {
   shapesOf,
   unpackedSize,
 } from './glb.js'
+import { ModelError } from './problem.js'
 import type { P3 } from './schema.js'
 
 /** By the name: `sofa.glb`. */
@@ -41,9 +42,9 @@ export interface ModelFacts {
   color: string
 }
 
-const known = new WeakMap<Uint8Array, ModelFacts | Error>()
+const known = new WeakMap<Uint8Array, ModelFacts | ModelError>()
 
-/** What a file says; throws what is wrong with it. */
+/** What a file says; throws a `ModelError` that says what is wrong with it. */
 export function readModel(bytes: Uint8Array): ModelFacts {
   let facts = known.get(bytes)
   if (!facts) {
@@ -51,11 +52,15 @@ export function readModel(bytes: Uint8Array): ModelFacts {
       facts = factsOf(bytes)
     } catch (error) {
       // A file may break any rule: what it leads to is no mistake of ours.
-      facts = error instanceof TypeError || error instanceof RangeError ? new Error('is broken') : (error as Error)
+      const isOurs = !(error instanceof TypeError || error instanceof RangeError)
+      facts =
+        error instanceof ModelError
+          ? error
+          : new ModelError('broken', isOurs ? (error as Error).message : 'is broken', { cause: error })
     }
     known.set(bytes, facts)
   }
-  if (facts instanceof Error) throw facts
+  if (facts instanceof ModelError) throw facts
   return facts
 }
 
@@ -66,25 +71,34 @@ export function readModel(bytes: Uint8Array): ModelFacts {
 function refuseOthers({ json }: Glb, shapes: Placed[]): void {
   const { buffers = [], images = [], accessors = [], skins, extensionsUsed = [] } = json
   const outside = [...buffers, ...images].find(({ uri }) => uri !== undefined)?.uri
-  if (outside?.startsWith('data:')) throw new Error(`has data written as text: ${asBinary}`)
-  if (outside) throw new Error(`needs another file, "${outside.slice(0, 80)}": ${asBinary}`)
+  if (outside?.startsWith('data:')) throw new ModelError('unread', `has data written as text: ${asBinary}`)
+  if (outside) throw new ModelError('apart', `needs another file, "${outside.slice(0, 80)}": ${asBinary}`)
   const modes = shapes.map(({ primitive: { mode = 4 } }) => mode)
-  if (modes.some((mode) => mode > 4)) throw new Error(`has strips or fans of triangles, which aren't read: ${ANEW}`)
-  if (accessors.some(({ sparse }) => sparse)) throw new Error(`has sparse lists, which aren't read: ${ANEW}`)
+  if (modes.some((mode) => mode > 4))
+    throw new ModelError('unread', `has strips or fans of triangles, which aren't read: ${ANEW}`)
+  if (accessors.some(({ sparse }) => sparse))
+    throw new ModelError('unread', `has sparse lists, which aren't read: ${ANEW}`)
+  const targets = shapes.some(({ primitive }) => primitive.targets?.length)
   const others = [
     skins?.length && 'a skeleton',
-    shapes.some(({ primitive }) => primitive.targets?.length) && 'shapes that change into others (morph targets)',
+    targets && 'shapes that change into others (morph targets)',
     extensionsUsed.includes('EXT_mesh_gpu_instancing') && 'instances (EXT_mesh_gpu_instancing)',
     modes.some((mode) => mode < 4) && 'lines or points',
   ].filter(Boolean)
   if (others.length)
-    throw new Error(`has ${others.join(', ')}, and only triangles that stand still are read: export it without`)
+    throw new ModelError(
+      skins?.length || targets ? 'moving' : 'unread',
+      `has ${others.join(', ')}, and only triangles that stand still are read: export it without`,
+    )
 }
 const asBinary = '"gltf-transform copy in.gltf out.glb" makes one file of it'
 
 function factsOf(bytes: Uint8Array): ModelFacts {
   if (bytes.length > LARGEST_MODEL)
-    throw new Error(`is too large: ${(bytes.length / 1e6).toFixed(1)} MB, at most ${LARGEST_MODEL / 1e6}; ${SMALLER}`)
+    throw new ModelError(
+      'large',
+      `is too large: ${(bytes.length / 1e6).toFixed(1)} MB, at most ${LARGEST_MODEL / 1e6}; ${SMALLER}`,
+    )
   const glb = openGlb(bytes)
   const { images = [], accessors = [] } = glb.json
   const shapes = shapesOf(glb)
@@ -92,27 +106,33 @@ function factsOf(bytes: Uint8Array): ModelFacts {
   let pixels = 0
   for (const image of images) {
     const size = pictureSize(glb, image)
-    if (!size) throw new Error(`has a picture whose size it doesn't say: ${AS_WEBP}`)
+    if (!size) throw new ModelError('unread', `has a picture whose size it doesn't say: ${AS_WEBP}`)
     const side = Math.max(...size)
     if (side > LARGEST_TEXTURE)
-      throw new Error(`has a picture of ${side} pixels, at most ${LARGEST_TEXTURE}; ${SMALLER}`)
+      throw new ModelError('large', `has a picture of ${side} pixels, at most ${LARGEST_TEXTURE}; ${SMALLER}`)
     pixels += size[0] * size[1]
   }
   if (pixels > MOST_PIXELS)
-    throw new Error(
+    throw new ModelError(
+      'large',
       `has pictures of ${Math.round(pixels / 1e6)} million pixels together, at most ${MOST_PIXELS / 1e6}; ${SMALLER}`,
     )
   const unpacked = unpackedSize(glb)
   if (unpacked > LARGEST_UNPACKED)
-    throw new Error(`has ${Math.round(unpacked / 1e6)} MB of shapes, at most ${LARGEST_UNPACKED / 1e6}; ${SMALLER}`)
+    throw new ModelError(
+      'large',
+      `has ${Math.round(unpacked / 1e6)} MB of shapes, at most ${LARGEST_UNPACKED / 1e6}; ${SMALLER}`,
+    )
   const trianglesOf = ({ primitive: { indices, attributes } }: Placed) =>
     accessors[indices ?? attributes.POSITION!]!.count / 3
   const triangles = shapes.reduce((sum, one) => sum + trianglesOf(one), 0)
-  if (!triangles) throw new Error('has no triangles: there is nothing to see in it')
-  if (triangles > MOST_TRIANGLES) throw new Error(`has ${triangles} triangles, at most ${MOST_TRIANGLES}; ${SMALLER}`)
+  if (!triangles) throw new ModelError('broken', 'has no triangles: there is nothing to see in it')
+  if (triangles > MOST_TRIANGLES)
+    throw new ModelError('large', `has ${triangles} triangles, at most ${MOST_TRIANGLES}; ${SMALLER}`)
   const { low, high, exact } = boundsOf(glb, shapes)
   const [x, y, z] = high.map((most, i) => most - low[i]!) as P3
-  if (![x, y, z].every(Number.isFinite) || !Math.max(x, y, z)) throw new Error('is broken: it has no size')
+  if (![x, y, z].every(Number.isFinite) || !Math.max(x, y, z))
+    throw new ModelError('broken', 'is broken: it has no size')
   const largest = shapes.reduce((a, b) => (trianglesOf(b) > trianglesOf(a) ? b : a))
   const { color, pictured } = colorOf(glb, largest.primitive.material)
   // What a picture looks like nobody knows without unpacking it.

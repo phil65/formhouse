@@ -126,7 +126,7 @@ emptiest. The levels lie close together (1.0 against 1.2 to 1.8 of 3), and "beli
 
 ## What it is not for
 
-Where things stand: it knows no metres, and nothing of what it said before. And options are rolled one by one, so two that are each usual may not go together. Pieces prevent the worst of it (a wider sofa
+Where things stand: it knows no metres, and nothing of what it said before. ([An idea](ideas.md#rooms-from-questions-2026-12-30) asks for words instead, "against a wall", and leaves the metres to code.) And options are rolled one by one, so two that are each usual may not go together. Pieces prevent the worst of it (a wider sofa
 gets another seat); if that is not enough, named sets of options (`two-seater`) come next.
 
 ## Next

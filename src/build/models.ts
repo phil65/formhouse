@@ -6,6 +6,7 @@ import * as THREE from 'three'
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { onlyScene, openGlb } from '../house/glb.js'
 import { readModel, sizeFault } from '../house/model.js'
+import { ModelError } from '../house/problem.js'
 import { lent } from './shared.js'
 
 /**
@@ -21,7 +22,7 @@ export interface ModelDecoders {
 /** Pixels a side of its pictures; larger ones are drawn smaller. */
 const LARGEST = 2048
 
-/** In metres of the file, in the middle of the origin, standing on it. Throws what is wrong with it, said behind its name. */
+/** In metres of the file, in the middle of the origin, standing on it. Throws a `ModelError`. */
 export async function loadModel(bytes: Uint8Array, { draco, ktx2 }: ModelDecoders = {}): Promise<THREE.Group> {
   const facts = readModel(bytes)
   const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([
@@ -41,7 +42,8 @@ export async function loadModel(bytes: Uint8Array, { draco, ktx2 }: ModelDecoder
   } catch (error) {
     const { message } = error as Error
     const lacks = !draco && /DRACO/i.test(message) ? 'Draco' : !ktx2 && /KTX2/i.test(message) ? 'KTX2' : undefined
-    throw new Error(
+    throw new ModelError(
+      lacks ? 'packed' : 'broken',
       lacks
         ? `is packed with ${lacks}, and this program can't unpack that: export it without, or hand in the decoder (modelDecoders)`
         : `can't be shown: ${message}`,
@@ -53,7 +55,7 @@ export async function loadModel(bytes: Uint8Array, { draco, ktx2 }: ModelDecoder
   const wrong = sizeFault(facts, [x, z, y])
   if (!wrong) return model
   disposeModel(model)
-  throw new Error(wrong)
+  throw new ModelError('broken', wrong)
 }
 
 function cleaned(scene: THREE.Group): THREE.Group {
@@ -125,7 +127,7 @@ function shrink(texture: THREE.Texture): void {
   texture.image = canvas
 }
 
-/** Takes it from the card, with all that its copies share. */
+/** Takes one of `loadModel` from the card, with all that its copies share; those of a `MaterialLibrary` go with it. */
 export function disposeModel(model: THREE.Group): void {
   for (const texture of texturesIn(model)) texture.dispose()
   model.traverse((node) => {
