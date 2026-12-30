@@ -16,13 +16,13 @@ file as the result stay.
 | 4 | [Stairs one can climb](#4-stairs-one-can-climb) | medium | small |
 | 5 | [Move a wall, and what hangs on it](#5-move-a-wall-and-what-hangs-on-it) | large | medium |
 | 6 | [A guide for open wishes](#6-a-guide-for-open-wishes) | uncertain, to be tried | small |
-| 7 | [Who made a step](#7-who-made-a-step) | medium | small |
+| 7 | [Who made a step](#7-who-made-a-step): decided against | | |
 
 **First, without much to decide:** 1 to 4 and the repairs [found on the way](#found-on-the-way-to-repair). They are answers to the agent and change nothing in
 the format.
 
-**To talk about before:** how far a wall takes things along (5: also roofs, furniture?), whether open wishes need a guide at all (6: try first), and what
-`undo` does when the person's own steps are in between (7).
+**To talk about before:** how far a wall takes things along (5: also roofs, furniture?), whether open wishes need a guide at all (6: try first), and
+[places on own pieces](#smaller-for-later).
 
 ## 1. Check the building
 
@@ -93,18 +93,13 @@ room" invites curtains, a rug, two lamps and somewhere to put a bag.
 
 ## 7. Who made a step
 
-**There.** A commit has an author (`packages/core/src/store/history-control.ts`).
-
-**Here.** The agent's `undo` takes back whatever is on top, also what the person did in between (`src/agent/tools.ts`).
-
-**Proposal.** Steps know whether an agent made them. `undo` stops before one of the person and says so, unless told otherwise. Hosts can take back a whole
-wish with it.
+**Decided against (owner, 2026-12-30).** Pascal's commits have an author, and an agent's work is merged with what a person does meanwhile. Two who build on
+one house at the same time are rare; it is either the agent or the person. So steps have no author, and a program that meets a change by the person is still
+refused ("Run it again").
 
 ## Found on the way, to repair
 
 - The prompt says "the original house is kept" to every agent, also where the host has taken `restore_original` out.
-- A program that meets a change by the person is refused ("Run it again"), and the model sends all of it once more. It could run again by itself on the new
-  house, once, and say what the person changed.
 - Two windows: the program compares the house, then the store loads what the other window has saved and writes over it (`#step` in `src/house/store.ts`).
   `commit` should know which house it was made from.
 
