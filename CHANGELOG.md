@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-12-30
+
 - **New style `boathouse`**: a [fishing village](examples/boathouse.scenery.yaml) as in Norway, of red boards with white trim: cabins on decks, boat houses with a gate and a boat on skids, stores with a hoist, and racks with fish that dries. "A fishing village in snow with red boat houses" gets it from `placeFrom`.
 - For hosts of [finished 3D models](docs/models.md#the-host): `fillModels(house, files)` is `fillProps` without waiting, for a house that names models only. `ModelError.kind` and `model` of a `Problem` say what is wrong as data, for a model that is hardly in metres with the scales that would fit. `disposeModel` is exported.
 - `setFiles` leaves names it was never given what they were: photos that are addresses were a framed cross after the first call.
