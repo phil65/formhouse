@@ -1053,6 +1053,10 @@ function settle(house: House, object: HouseObject, fields: Bag, given: Places | 
     place = place!.facing === undefined ? undefined : { facing: place!.facing }
   }
   if (place) {
+    if (object.floor !== undefined && !house.floors.some(({ id }) => id === object.floor))
+      throw new OpError(
+        `${object.id}: ${unknownId(house, object.floor, 'floor')}; a new one is added before what is on it`,
+      )
     // A wall and a point: the spot at that wall nearest to it.
     const near = place.against && Array.isArray(fields.position) ? (fields.position as P2) : undefined
     // Only what is wrong with the object itself: a later op may still put the rest right, or bring what it is wired to.

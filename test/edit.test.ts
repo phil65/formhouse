@@ -483,3 +483,14 @@ test('what is wired to something gets the place it asks for, also when that come
     expect.stringContaining('size must be'),
   ])
 })
+
+test('what goes onto a floor that a later op adds is told to come after it', () => {
+  const outline = [[0, 0], [4, 0], [4, 4], [0, 4]] // prettier-ignore
+  const floor = { op: 'add', to: 'floors', item: { id: 'attic', height: 2.4 } }
+  const room = { op: 'add', to: 'attic', item: { kind: 'room', id: 'loft', outline } }
+  const chair = { op: 'add', to: 'objects', item: { id: 'c', type: 'chair', floor: 'attic', place: { room: 'loft' } } }
+  const [first, ...rest] = problems([chair, floor, room])
+  expect(rest).toEqual([])
+  expect(first).toMatch(/^op 1: c: No floor "attic"; .*a new one is added before what is on it$/)
+  expect(object(run(floor, room, chair).house, 'c')).toMatchObject({ floor: 'attic' })
+})
