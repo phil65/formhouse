@@ -134,6 +134,25 @@ The `rooms` guide shows how to edit it afterwards.
 
 [`homeFrom`](weights.md#a-home-and-a-room) makes these wishes and a look from a sentence, with a decision model.
 
+### Rooms in a house that is there
+
+`growPlan` draws a house around the wishes. When there is a house already, with outer walls and nothing in it, `growRooms` divides that one, in the
+programs of an agent and in [those of a house](#a-program):
+
+```ts
+shell({ size: [10, 8] })
+for (const wall of ['g-south', 'g-east', 'g-north', 'g-west']) for (const at of [2, 6.5]) add('window', { at }, wall)
+addStorey()
+growRooms({ bedrooms: 3, seed: 2 }) // ['hall', 'living', …]
+```
+
+- It takes the [wishes above](#wishes-for-the-rooms) and a `seed`, all optional. It is the planner that makes the [insides of a scenery](scenery.md#inside-the-houses): it goes by the size of the
+  house, its windows and its front door. The rooms furnish themselves afterwards, as those of `growPlan` do.
+- **Empty** is a house with a front door and one room on each storey that nothing furnishes. Anything else is refused with what to do instead, and nothing changes. It also refuses walls that
+  don't meet at right angles, stairs that come up from a cellar, and a flat with its stairwell.
+- Outer walls, windows, roof, garden, things, colors and floors stay (when furnished, a room program such as `bath` can still supply its own floor or wall finish). What stands where a wall or a door is now is told. Stairs between the storeys are its own, in the place of those that were there.
+- **Another division**: use `mark()` and `back(mark)` in a program, or undo and give another seed. It remembers no empty house. Small houses have few distinct divisions, so different seeds can produce the same layout.
+
 ### How the plan is chosen
 
 The hall comes first. In a trial with twelve seeds, cutting a 10 m square freely into eight rooms and taking the smallest
@@ -221,7 +240,7 @@ export default function shed({ width, windows }: OptionsOf<typeof options>, dice
 { "from": "shed.house.ts", "seed": 2, "options": { "width": 5.5 }, "changes": { "window": "none" } }
 ```
 
-- **What is there**: `house` to read, `shell`, `growPlan`, `mark`, `back`, `freeFloor`, `emptySpot`, `addRoom`, `split`, `join`, `addStorey`, `moveWall`, `add`, `set`, `remove`, `edit`,
+- **What is there**: `house` to read, `shell`, `growPlan`, `growRooms`, `mark`, `back`, `freeFloor`, `emptySpot`, `addRoom`, `split`, `join`, `addStorey`, `moveWall`, `add`, `set`, `remove`, `edit`,
   `check`, `problems`, `pattern`, `prop`, `power`, `quantities`, `arc`, as in the [guide for programs](../src/agent/run-guide.ts). It begins with a small empty house:
   `shell` or `growPlan` put another in its place. What `import type` brings also tells an editor what these are.
 - **`options`** are those of a [piece](props.md): numbers with a range, words to choose from, colors, switches. The function gets them first,

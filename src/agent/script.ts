@@ -38,8 +38,10 @@ import { moveWall } from '../house/move-wall.js'
 import { addRoom, type Division, joinRooms, type NewRoom, type RoomChange, splitRoom } from '../house/room-ops.js'
 import { shellHouse } from '../house/shell.js'
 import { addStorey, type NewStorey } from '../house/storey.js'
+import { growRooms } from '../scenery/insides/grow-rooms.js'
 import { growPlan, type PlanGrowth, type PlanWishes } from '../scenery/plans/index.js'
 import { emptySpot, floorWays, floorWindows, freeFloor } from '../house/room-free.js'
+import { Turns } from '../steps.js'
 import { lengthOf } from '../house/motion.js'
 import { powerOf } from '../house/power.js'
 import { quantities } from '../house/quantities.js'
@@ -731,6 +733,9 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
       const keptAt = new Map<string, typeof start>()
       const marks: Snapshot[] = []
 
+      /** What `growRooms` made of which house: the program may run again, and it takes a second or two. */
+      const grown = new Map<string, { house: WrittenHouse; notes: string[]; changed: string[] }>()
+
       /** Refusals reach the program as errors it can catch, with the line they came from. */
       const guard = <T>(work: () => T): T => {
         try {
@@ -749,6 +754,10 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         guard(() => {
           const result = apply(ops)
           if (props && !running) noteSeeds(written, result.house)
+          if (furnished.size) {
+            const roomIds = new Set(result.house.floors.flatMap(({ rooms }) => rooms.map(({ id }) => id)))
+            for (const id of furnished.keys()) if (!roomIds.has(id)) furnished.delete(id)
+          }
           change(result.house)
           for (const id of result.changed) changed.add(id)
           for (const text of result.joined) hints.add(`${text[0]!.toUpperCase()}${text.slice(1)}.`)
@@ -1507,6 +1516,50 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
             return house.floors[0]!.rooms[0]!.id
           }),
         ),
+        // The planning comes before the call, in short steps: the program waits for it, and the page can draw.
+        growRooms: Host.observe(
+          Host.fn(([raw]) =>
+            guard(() => {
+              const fields = raw === undefined ? {} : raw
+              if (!isBag(fields))
+                throw new Error('growRooms: give fields such as {bedrooms: 2, seed: 1}. See guide("rooms")')
+              const { house, notes, changed: diff } = grown.get(keyOf(written, fields))!
+              if (props) refuseBroken(written, { house, changed: diff }, props)
+              for (const id of diff) {
+                changed.add(id)
+                furnished.delete(id)
+              }
+              planProblems = notes.map((text): Warning => ({ kind: 'plan', message: `growRooms: ${text}` }))
+              change(house)
+              return house.floors.flatMap((floor) => floor.rooms.map((room) => room.id))
+            }),
+          ),
+          {
+            async before({ args: [raw], signal }) {
+              // A break before each: without one a cached loop goes on past the time limit.
+              await new Promise<void>((go) => setTimeout(go, 0))
+              const fields = raw === undefined ? {} : raw
+              if (!isBag(fields))
+                throw fail('growRooms: give fields such as {bedrooms: 2, seed: 1}. See guide("rooms")')
+              const key = keyOf(written, fields)
+              if (grown.has(key)) return
+              try {
+                const result = await new Turns(signal).run(growRooms(written, fields))
+                // Compute changed IDs against the exact `written` used to plan so cached replays don't mark untouched items.
+                const old = new Map(entries(written).map(({ id, item }) => [id, item as object]))
+                const diff: string[] = []
+                for (const { id, kind, item } of entries(result.house)) {
+                  if (old.get(id) !== item && kind !== 'house' && kind !== 'floor') diff.push(id)
+                  old.delete(id)
+                }
+                for (const id of old.keys()) diff.push(id)
+                grown.set(key, { ...result, changed: diff })
+              } catch (error) {
+                throw error instanceof Error ? fail(`growRooms: ${error.message}. See guide("rooms")`) : error
+              }
+            },
+          },
+        ),
         addStorey: Host.fn(([fields]) =>
           inSteps('addStorey', () => {
             // What a room furnishes itself with goes around the stairs by itself.
@@ -1620,7 +1673,9 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         (error.endless ||
           error.message.includes('call furnish(') ||
           error.message.includes('are furnished after the program runs') ||
-          (!unknown.length && !refit.isOpen && error.message.includes(': furnish: ')))
+          (!unknown.length &&
+            !refit.isOpen &&
+            (error.message.includes(': furnish: ') || error.message.includes(': growRooms: '))))
       /** How large a prop is, is only known once it has run: then the program begins anew. */
       const { value, logs } = await (async () => {
         for (let round = 0; round < MAX_ROUNDS; round++) {
@@ -1651,6 +1706,8 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           'Nothing was changed: the program names other props, other options, looks or heights of floors each time it runs.',
         )
       })()
+      if (props && !running && written !== before)
+        refuseBroken(before, { house: written, changed: [...changed] }, props)
       if (!running && pieceProps && pieceProps.env === propEnv(written) && pieceProps.of !== ran) ran = pieceProps.of
       if (!active()) throw new Error('Nothing was done: the person has opened another house. Stop here.')
       if (store.house !== before)
