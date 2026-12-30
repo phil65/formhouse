@@ -21,13 +21,23 @@ export interface Host {
 const STILLS = 16
 const LONG = 4.5
 /** Darker than this (0 to 1) one hardly sees anything. */
-const DARK = 0.07
+export const DARK = 0.07
+
+/** One moment of a film to look at, as a still on a sheet. */
+export interface Still {
+  /** Shot and key, 1-based (`"2.1"`, with `"+"` halfway to the next key or at the end of a hold). */
+  name: string
+  /** Zero-based index of the shot in the rehearsal. */
+  shot: number
+  /** Second in the film. */
+  time: number
+}
 
 export interface Sheet {
   /** All stills on one picture, numbered with their shot and key. */
   picture: string
-  /** Which of them are nearly black. */
-  dark: string[]
+  /** Which of them are nearly black, with their shot and second. */
+  dark: Still[]
 }
 
 export class Projector {
@@ -152,16 +162,17 @@ export class Projector {
     sheet.height = Math.ceil(stills.length / columns) * height
     const context = sheet.getContext('2d', { willReadFrequently: true })!
     const ratio = renderer.getPixelRatio()
-    const dark: string[] = []
+    const dark: Still[] = []
     try {
       renderer.setPixelRatio(1)
       renderer.setSize(width * 2, height * 2, false)
-      for (const [i, { name, shot, time }] of stills.entries()) {
+      for (const [i, still] of stills.entries()) {
+        const { name, shot, time } = still
         const [x, y] = [(i % columns) * width, Math.floor(i / columns) * height]
         reel.draw(time, { width: width * 2, height: height * 2, covered: 0 }, shot)
         if (renderer.getContext().isContextLost()) throw new Error('The graphics card has let go of the picture')
         context.drawImage(renderer.domElement, x, y, width, height)
-        if (brightness(context.getImageData(x, y, width, height).data) < DARK) dark.push(name)
+        if (isDark(context.getImageData(x, y, width, height).data)) dark.push(still)
         label(context, `${name}  ${time.toFixed(1)} s`, x, y)
       }
     } finally {
@@ -204,7 +215,7 @@ export class Projector {
 }
 
 /** The moments to look at: where a shot begins, every key, and the middle of a long way. */
-function stillsOf(rehearsal: Rehearsal): { name: string; shot: number; time: number }[] {
+export function stillsOf(rehearsal: Rehearsal): Still[] {
   const keys = keyTimes(rehearsal)
   const all = keys.flatMap(({ shot, key, time }, i) => {
     const next = keys[i + 1]
@@ -222,7 +233,12 @@ function stillsOf(rehearsal: Rehearsal): { name: string; shot: number; time: num
   return Array.from({ length: STILLS }, (_, i) => all[Math.round((i * (all.length - 1)) / (STILLS - 1))]!)
 }
 
-function brightness(pixels: Uint8ClampedArray): number {
+/** Whether an RGBA still (bytes from 0 to 255) is darker than {@link DARK}. */
+export function isDark(pixels: Uint8Array | Uint8ClampedArray): boolean {
+  return brightness(pixels) < DARK
+}
+
+function brightness(pixels: Uint8Array | Uint8ClampedArray): number {
   let sum = 0
   for (let i = 0; i < pixels.length; i += 4 * 37)
     sum += pixels[i]! * 0.3 + pixels[i + 1]! * 0.59 + pixels[i + 2]! * 0.11
