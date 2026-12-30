@@ -8,6 +8,7 @@ import { MaterialLibrary } from '../src/build/materials'
 import { blankHouse } from '../src/house/blank'
 import { applyOps } from '../src/house/edit'
 import { corners } from '../src/house/motion'
+import { planSheet } from '../src/house/floorplan'
 import { placementFaults, placementWarnings } from '../src/house/place'
 import type { House, HouseObject, Joint, Opening, P2, P3, Part, Wall } from '../src/house/schema'
 import { leafOfDoor, leavesOfThing, openAt } from '../src/house/leaf'
@@ -140,6 +141,37 @@ describe('the door of a room', () => {
       { type: 'window', sill: 0.9, height: 1.2 },
     ] as Partial<Opening>[])
       expect(opensTo(twoRooms(more, 'south'), 'door')).toBeUndefined()
+  })
+
+  test('opens into the room beside a balcony or beside nothing, and the plan draws it so', () => {
+    const side = (change: (floor: House['floors'][number]) => void, isTurned: boolean) => {
+      const house = twoRooms()
+      const floor = house.floors[0]!
+      const wall = floor.walls.find(({ id }) => id === 'mid')!
+      if (isTurned) [wall.from, wall.to] = [wall.to, wall.from]
+      change(floor)
+      const [x] = openAt(leafOfDoor(house, floor, wall, wall.openings[0]!)!, 1)[0]!.middle
+      // The leaf is the only line with two points that is drawn that thick.
+      const leaves = [
+        ...planSheet(house, floor, 'x')!.svg.matchAll(/M([\d.]+) [\d.]+L([\d.]+) [\d.]+" [^>]*width="0.5"/g),
+      ]
+      const ways = leaves.map(([, from, to]) => Number(to) - Number(from)).filter((way) => Math.abs(way) > 1)
+      // That of the other door goes into the hall, to the east.
+      const drawn = ways.at(-1)! > 0 ? 'east' : 'west'
+      expect({ isTurned, drawn }).toEqual({ isTurned, drawn: x > 4 ? 'east' : 'west' })
+      return drawn
+    }
+    for (const isTurned of [false, true]) {
+      // Out of the hall with its two doors.
+      expect(side(() => {}, isTurned)).toBe('east')
+      expect(side(({ rooms }) => (rooms[1]!.open = true), isTurned)).toBe('west')
+      expect(side(({ rooms }) => rooms.pop(), isTurned)).toBe('west')
+      expect(side(({ rooms }) => (rooms[0]!.open = true), isTurned)).toBe('east')
+      expect(side(({ rooms }) => rooms.shift(), isTurned)).toBe('east')
+      // As many on both sides, or no room at all: to the right of the wall.
+      expect(side(({ walls }) => (walls[3]!.openings = []), isTurned)).toBe(isTurned ? 'west' : 'east')
+      expect(side(({ rooms }) => rooms.splice(0), isTurned)).toBe(isTurned ? 'west' : 'east')
+    }
   })
 
   for (const [what, more, wallOf] of [
