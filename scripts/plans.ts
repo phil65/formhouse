@@ -3,7 +3,8 @@
  *
  *   bun scripts/plans.ts adobe timber --seeds 24 --keep out/before.json
  *   bun scripts/plans.ts adobe --seeds 12 --draw out/adobe.svg
- *   bun scripts/plans.ts --three out/three.svg --only 1,2,3
+ *   bun scripts/plans.ts --three out/three.svg --seeds 10
+ *   bun scripts/plans.ts --grow --seeds 11
  *
  * `plans`: how many houses are really different, by what their rooms are and where they lie, mirrored ones counted once.
  * `households`: the same for one shell with one seed after the other. `faults`: what the judge finds wrong in one home, 0 is nothing, and
@@ -11,8 +12,11 @@
  * `--draw` puts the first plans of each style on a sheet, every storey side by side; `--wide 0.5` takes plots of one width, `--only 3,8`
  * these seeds.
  * `--three` is about `growPlans`, a trial that the package does not export, and no style: ten usual homes, a row each with the plans to
- * choose from and their sums, north at the top, and how often there were three, two or one. Seed 1 unless `--only` names others.
+ * choose from and their sums, north at the top, and how often there were three, two or one. Seed 1 unless `--seeds` or `--only` say more.
+ * `--grow` is `growPlan` itself for the same homes and seeds, to run before and after a change to its search: warnings, the best total
+ * of the search, the time, and a hash of all it gave back. It needs nothing of the trial, so it runs on a checkout without it.
  */
+import { createHash } from 'node:crypto'
 import { writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { openingRooms } from '../src/house/place.js'
@@ -23,8 +27,9 @@ import { frontDoor } from '../src/house/names.js'
 import { judged } from '../src/scenery/homes/judge.js'
 import { growHouse, type PlanWishes, SceneryMemory } from '../src/scenery/index.js'
 import { withInside } from '../src/scenery/insides/index.js'
-import { growPlans } from '../src/scenery/plans/index.js'
-import type { Sums } from '../src/scenery/plans/search.js'
+import { growPlan } from '../src/scenery/plans/index.js'
+import { search, type Sums } from '../src/scenery/plans/search.js'
+import { briefOf } from '../src/scenery/plans/wishes.js'
 import { SHIPPED } from '../src/scenery/styles/index.js'
 import { atOnce } from '../src/steps.js'
 import { closed, HOMES, nameOf as kindOf, planOf } from '../test/homes.js'
@@ -33,17 +38,21 @@ const { values, positionals } = parseArgs({
   args: Bun.argv.slice(2),
   allowPositionals: true,
   options: {
-    seeds: { type: 'string', default: '24' },
+    seeds: { type: 'string' },
     wide: { type: 'string' },
     draw: { type: 'string' },
     keep: { type: 'string' },
     only: { type: 'string' },
     three: { type: 'string' },
+    grow: { type: 'boolean' },
     walks: { type: 'boolean', default: true },
   },
   allowNegative: true,
 })
-const seeds = values.only?.split(',').map(Number) ?? Array.from({ length: Number(values.seeds) }, (_, i) => i + 1)
+const listed = (count: number) => values.only?.split(',').map(Number) ?? Array.from({ length: count }, (_, i) => i + 1)
+const seeds = listed(Number(values.seeds ?? 24))
+/** The usual homes of `--three` and `--grow` have seed 1 unless more are asked for. */
+const usualSeeds = listed(Number(values.seeds ?? 1))
 
 /** Rooms that need a window. */
 const LIVED = ['living', 'kitchen', 'dining', 'sitting', 'library', 'study', 'workshop', 'bedroom', 'children', 'guestroom'] // prettier-ignore
@@ -64,7 +73,7 @@ const percent = (n: number, of: number) => `${round((100 * n) / (of || 1), 10)}%
 
 const kept: Record<string, object> = {}
 const drawn: { title: string; house: House }[] = []
-for (const from of positionals.length ? positionals : values.three ? [] : [...HOMES, 'suburb']) {
+for (const from of positionals.length ? positionals : values.three || values.grow ? [] : [...HOMES, 'suburb']) {
   const memory = new SceneryMemory()
   const { wide: [low, high] } = SHIPPED[from]?.room ?? { wide: [9, 14] as const } // prettier-ignore
   const share = values.wide === undefined ? undefined : Number(values.wide)
@@ -283,7 +292,6 @@ function sidesOf({ street = 'south', garden, sun = 'south' }: PlanWishes): Parti
   return sides
 }
 
-const total = ({ sizes, light, ways, rest }: Sums) => sizes + light + ways + rest
 const signed = (n: number) => (n > 0 ? '+' : '') + round(n, 10)
 /** The sums of the first, and of the others what they have more or less of. */
 function sumsSaid(sums: Sums, first: Sums): string {
@@ -295,12 +303,38 @@ function sumsSaid(sums: Sums, first: Sums): string {
   return `${changes.map(([group, by]) => `${group} ${signed(by)}`).join(', ')} beside the first`
 }
 
+if (values.grow) {
+  const all = createHash('sha256')
+  let [houses, warnings, best, took] = [0, 0, 0, 0]
+  for (const seed of usualSeeds)
+    for (const [name, wishes] of USUAL) {
+      const began = performance.now()
+      const grown = growPlan({ ...wishes, seed })
+      took += performance.now() - began
+      const text = JSON.stringify(grown)
+      all.update(text)
+      const cost = grown.house ? search(briefOf({ ...wishes, seed }))[0]!.cost : 0
+      best += cost
+      if (grown.house) houses++
+      warnings += grown.problems.length
+      const own = createHash('sha256').update(text).digest('hex').slice(0, 8)
+      console.log(`${name}, seed ${seed}: ${grown.house ? `best total ${round(cost, 100)}` : 'no house'}, ${grown.problems.length} warnings, ${own}`) // prettier-ignore
+    }
+  const homes = usualSeeds.length * USUAL.length
+  console.log(
+    `${homes} homes: ${houses} houses, ${warnings} warnings, best total of the search ${round(best / (houses || 1), 100)} in the mean, ` +
+      `${round(took / homes)} ms a home, sha256 ${all.digest('hex')}`,
+  )
+}
+
 if (values.three) {
+  const { growPlans } = await import('../src/scenery/plans/index.js')
   const out: string[] = []
   const counts = [0, 0, 0, 0]
   const found = { light: 0, ways: 0 }
-  let [y, across, lower, took] = [0, 0, 0, 0]
-  for (const seed of values.only ? seeds : [1])
+  const warned = { light: 0, ways: 0 }
+  let [y, across, lower, nearest, took] = [0, 0, 0, Infinity, 0]
+  for (const seed of usualSeeds)
     for (const [name, wishes] of USUAL) {
       const began = performance.now()
       const { plans } = growPlans({ ...wishes, seed })
@@ -309,11 +343,16 @@ if (values.three) {
       console.log(`${name}, seed ${seed}: ${plans.length}`)
       out.push(`<text x="6" y="${y + 14}" font-size="11" font-weight="bold">${name}, seed ${seed}</text>`)
       let [x, row] = [0, 0]
-      for (const { house, best, sums, problems } of plans) {
-        const first = plans[0]!.sums
-        if (best !== 'overall') found[best]++
-        if (total(sums) < total(first)) lower++
-        const title = `${best}: ${sumsSaid(sums, first)}${problems.length ? `, ${problems.length} warnings` : ''}`
+      for (const { house, best, cost, sums, problems } of plans) {
+        const first = plans[0]!
+        if (best !== 'overall') {
+          found[best]++
+          if (problems.length) warned[best]++
+          // By the totals as the search added them up: sums rounded one by one could turn a close comparison.
+          if (cost < first.cost) lower++
+          nearest = Math.min(nearest, Math.abs(cost - first.cost))
+        }
+        const title = `${best}: ${sumsSaid(sums, first.sums)}${problems.length ? `, ${problems.length} warnings` : ''}`
         console.log(`  ${title}`)
         for (const { message } of problems) console.log(`    ${message}`)
         const one = drawnHouse({ title, house, sides: sidesOf(wishes) })
@@ -326,8 +365,9 @@ if (values.three) {
     }
   const homes = counts.reduce((a, b) => a + b, 0)
   console.log(
-    `${homes} homes: three plans ${counts[3]}, two ${counts[2]}, one ${counts[1]}, none ${counts[0]}; one for light ${found.light}, for ways ${found.ways}; ` +
-      `${lower} of these with a lower total than the first; ${round(took / homes)} ms a home`,
+    `${homes} homes: three plans ${counts[3]}, two ${counts[2]}, one ${counts[1]}, none ${counts[0]}; ` +
+      `one for light ${found.light} (${warned.light} with warnings), for ways ${found.ways} (${warned.ways} with warnings); ` +
+      `${lower} of these with a lower total than the first, the nearest two totals ${round(nearest, 100)} apart; ${round(took / homes)} ms a home`,
   )
   writeFileSync(values.three, page(across, y, out.join('')))
 }

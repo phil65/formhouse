@@ -10,7 +10,7 @@ import { kindOf, KINDS } from '../homes/kinds.js'
 import { KITCHEN, LIVING, STORE } from '../insides/purpose.js'
 import { type Drawn, otherPlan, type Strength, STRENGTHS } from './choices.js'
 import { draw } from './draw.js'
-import { atSide, type Choice, joins, overlap, search, type Sums } from './search.js'
+import { atSide, type Choice, joins, overlap, search, type Sums, total } from './search.js'
 import { briefOf, type Brief, CannotPlan, type PlanWishes } from './wishes.js'
 
 export type { PlanWishes }
@@ -133,11 +133,11 @@ function remarks(brief: Brief, { floors, shell }: Choice, house: House): Problem
   return problemsIn(w, faults, 'warning')
 }
 
-/** The best of the search that passes as a house. */
-function bestOf(brief: Brief): Drawn {
+/** The first of the plans of a search that passes as a house. */
+function bestOf<Plan extends Choice>(brief: Brief, plans: Plan[]): { plan: Plan; house: House } {
   const { wishes } = brief
   let why: string | undefined
-  for (const plan of search(brief)) {
+  for (const plan of plans) {
     const house = draw(brief, plan)
     why = trouble(house, wishes)
     if (!why) return { plan, house }
@@ -157,7 +157,7 @@ function refused(wishes: PlanWishes, error: unknown): Problem[] {
 export function growPlan(wishes: PlanWishes = {}): PlanGrowth {
   try {
     const brief = briefOf(wishes)
-    const { plan, house } = bestOf(brief)
+    const { plan, house } = bestOf(brief, search(brief))
     return { house, problems: remarks(brief, plan, house) }
   } catch (error) {
     return { problems: refused(wishes, error) }
@@ -170,12 +170,14 @@ export interface PlanChoice {
   problems: Problem[]
   /** What the search for it went by: all costs as they are, or light or ways counting three times. */
   best: 'overall' | Strength
-  /** Points of cost by what they are about, less is better: what this plan gives up for what, beside the others. */
+  /** All points of cost as the search added them up, less is better. Not rounded: plans are compared by it. */
+  cost: number
+  /** The same points by what they are about: what this plan gives up for what, beside the others. */
   sums: Sums
 }
 
 export interface PlanChoices {
-  /** The house of `growPlan` first, then one that looks different and is really better at light, and one for ways. Often fewer. */
+  /** The house of `growPlan` first, then one that looks different and has really lower costs for light, and one for ways. Often fewer. */
   plans: PlanChoice[]
   /** With errors in the wishes there is no plan. */
   problems: Problem[]
@@ -189,15 +191,14 @@ export function growPlans(wishes: PlanWishes = {}): PlanChoices {
   try {
     const brief = briefOf(wishes)
     const told = ({ plan, house }: Drawn, best: PlanChoice['best']): PlanChoice => {
-      const { sizes, light, ways, rest } = plan.sums
-      const sums = { sizes: cm(sizes), light: cm(light), ways: cm(ways), rest: cm(rest) }
-      return { house, problems: remarks(brief, plan, house), best, sums }
+      const { cost, sums } = plan
+      return { house, problems: remarks(brief, plan, house), best, cost, sums }
     }
     const passes = (plan: Choice) => {
       const house = draw(brief, plan)
       return trouble(house, wishes) ? undefined : house
     }
-    const first = bestOf(brief)
+    const first = bestOf(brief, search(brief, total))
     const chosen = [first.plan]
     const plans = [told(first, 'overall')]
     for (const at of STRENGTHS) {

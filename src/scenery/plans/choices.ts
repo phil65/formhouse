@@ -1,20 +1,21 @@
 /** Which plans are a choice beside the one that is best overall: they look different, and are really better at one thing. */
 import type { House, Rect } from '../../house/schema.js'
-import { type Choice, type Group, overlap, search, stressing } from './search.js'
+import { type Choice, type Group, overlap, search, stressing, type Summed } from './search.js'
 import type { Brief } from './wishes.js'
 
 export type Strength = Exclude<Group, 'sizes' | 'rest'>
 export const STRENGTHS: Strength[] = ['light', 'ways']
-/** A search for more light or shorter ways has the taste of the package with that one group of costs counting this many times. */
+/** A search for more light or lower costs of ways has the taste of the package with that one group of costs counting this many times. */
 const TIMES = 3
 /**
  * By how many points a sum has to be lower: for light one living or dining room more to the garden or the sun, for ways some ten
- * square metres less hall, or ten metres less between rooms that lead into each other.
+ * square metres less hall, or ten metres less between rooms that lead into each other. The sum for ways is costs, not metres walked:
+ * two more walls of an open living room that are wide enough for a door give four points, with a door in them or not.
  */
 const GAIN: Record<Strength, number> = { light: 1, ways: 3 }
 
 export interface Drawn {
-  plan: Choice
+  plan: Summed<Choice>
   house: House
 }
 
@@ -57,7 +58,7 @@ export function differ(a: Choice, b: Choice): boolean {
  * Really better at one thing: by enough to see, and still the better plan when that counts `TIMES` as much. So it gives up no more
  * than three points elsewhere for each one it gains.
  */
-export function better(plan: Choice, than: Choice, at: Strength): boolean {
+export function better(plan: Summed, than: Summed, at: Strength): boolean {
   const score = stressing(at, TIMES)
   return plan.sums[at] <= than.sums[at] - GAIN[at] && score(plan) <= score(than)
 }
@@ -69,7 +70,7 @@ export function better(plan: Choice, than: Choice, at: Strength): boolean {
 export function otherPlan(
   brief: Brief,
   at: Strength,
-  chosen: Choice[],
+  chosen: Summed<Choice>[],
   passes: (plan: Choice) => House | undefined,
 ): Drawn | undefined {
   for (const plan of search(brief, stressing(at, TIMES))) {

@@ -8,8 +8,8 @@ import type { Brief, Need } from './wishes.js'
 
 /**
  * What the costs are about, each sum by itself: sizes and proportions, the garden and the sun before the living room and the
- * table, ways and hallway, and the rest (neighbours, the side of the kitchen, bedrooms off the street, walls over walls, wet rooms
- * over wet rooms).
+ * table, ways (hallway, doors, a bath near the beds, an open living room with rooms around it: costs of getting about, not metres
+ * walked), and the rest (neighbours, the side of the kitchen, bedrooms off the street, walls over walls, wet rooms over wet rooms).
  */
 export interface Sums {
   sizes: number
@@ -18,11 +18,13 @@ export interface Sums {
   rest: number
 }
 export type Group = keyof Sums
-/** `cost` is all of `sums` in the weights of the package, added up in the order it always was. */
+/** `cost` is everything in the weights of the package, added up in the order it always was. A search by a score keeps `sums` beside it. */
 interface Judged {
   cost: number
-  sums: Sums
+  sums?: Sums
 }
+/** One that knows what its cost is made of. */
+export type Summed<T extends Judged = Judged> = T & { sums: Sums }
 export interface Arrangement extends Judged {
   layout: Layout
   order: Need[]
@@ -32,19 +34,23 @@ export interface Choice extends Judged {
   shell: Shell
   floors: Arrangement[]
 }
-/** What a search goes by. */
-export type Score = (one: Judged) => number
-const total: Score = (one) => one.cost
+/** What a search goes by when it is not the total alone. */
+export type Score = (one: Summed) => number
+/** The taste of the package as it is: the plans of `growPlan` in their order, with their sums. */
+export const total: Score = (one) => one.cost
 /** The same taste with one group counting `times` as much. */
 export const stressing =
   (group: Group, times: number): Score =>
   ({ cost, sums }) =>
     cost + (times - 1) * sums[group]
 
+/** Without a score it is the total, and nothing else is looked at: so `growPlan` searches as it did before there were sums. */
+const worth = (one: Judged, score?: Score) => (score ? score(one as Summed) : one.cost)
+
 const nothing = (): Sums => ({ sizes: 0, light: 0, ways: 0, rest: 0 })
-/** Notes a cost under its group and hands it on to the total. */
-function put(sums: Sums, group: Group, cost: number) {
-  sums[group] += cost
+/** Hands a cost on to the total. Where sums are kept, it notes the cost under its group. */
+function put(sums: Sums | undefined, group: Group, cost: number) {
+  if (sums) sums[group] += cost
   return cost
 }
 
@@ -57,7 +63,7 @@ const distance = (a: Rect, b: Rect) => (Math.abs(a[0] + a[2] - b[0] - b[2]) + Ma
 export const overlap = (a: Rect, b: Rect) =>
   Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]))
 
-function roomCost(brief: Brief, shell: Shell, n: Need, bay: Bay, sums: Sums) {
+function roomCost(brief: Brief, shell: Shell, n: Need, bay: Bay, sums?: Sums) {
   const { size, across, deep, faces, hall } = bay
   const { purpose: p, low, high, target, wide } = n
   const short = Math.min(across, deep)
@@ -124,10 +130,17 @@ function connect(layout: Layout, order: Need[], open: boolean): Border[] | undef
   return result
 }
 
-function judge(brief: Brief, shell: Shell, layout: Layout, order: Need[], below?: Arrangement): Arrangement {
+function judge(
+  brief: Brief,
+  shell: Shell,
+  layout: Layout,
+  order: Need[],
+  summed: boolean,
+  below?: Arrangement,
+): Arrangement {
   const open = shell.type === 'open'
   const doors = connect(layout, order, open)
-  const sums = nothing()
+  const sums = summed ? nothing() : undefined
   let cost = put(sums, 'ways', doors ? 0 : 10000)
   const { bays, links } = layout
   for (const [i, n] of order.entries()) {
@@ -167,32 +180,32 @@ function judge(brief: Brief, shell: Shell, layout: Layout, order: Need[], below?
   return { layout, order, doors: doors ?? [], cost, sums }
 }
 
-function arrange(brief: Brief, shell: Shell, layout: Layout, list: Need[], score: Score, below?: Arrangement) {
+function arrange(brief: Brief, shell: Shell, layout: Layout, list: Need[], score?: Score, below?: Arrangement) {
   const sorted = list.toSorted((a, b) => b.target - a.target)
   const indices = layout.bays.map((_, i) => i).sort((a, b) => layout.bays[b]!.size - layout.bays[a]!.size)
   const order: Need[] = []
   for (const [k, i] of indices.entries()) order[i] = sorted[k]!
-  let best = judge(brief, shell, layout, order, below)
+  let best = judge(brief, shell, layout, order, !!score, below)
   for (let pass = 0; pass < 2; pass++)
     for (let i = 0; i < list.length; i++)
       for (let j = i + 1; j < list.length; j++) {
         const trial = best.order.slice()
         ;[trial[i], trial[j]] = [trial[j]!, trial[i]!]
-        const next = judge(brief, shell, layout, trial, below)
-        if (score(next) < score(best)) best = next
+        const next = judge(brief, shell, layout, trial, !!score, below)
+        if (worth(next, score) < worth(best, score)) best = next
       }
   return best
 }
 
 /** How much inner wall has another under it, and how much of the house is hall and landing. */
 function compare(brief: Brief, shell: Shell, floors: Arrangement[]): Choice {
-  const sums = nothing()
+  const sums = floors[0]?.sums ? nothing() : undefined
   let cost = 0,
     space = 0,
     passage = 0
   for (const [i, { cost: own, sums: parts, layout }] of floors.entries()) {
     cost += own
-    for (const group of Object.keys(sums) as Group[]) sums[group] += parts[group]
+    if (sums) for (const group of Object.keys(sums) as Group[]) sums[group] += parts![group]
     const area = layout.circulation - (i ? 4 : 0)
     passage += area * 0.9
     space += area * 0.9 + layout.bays.reduce((s, b) => s + b.size, 0)
@@ -225,7 +238,7 @@ function slide(layout: Layout, s: Border, by: number, stairs: boolean) {
   return layoutOf({ hall: layout.hall, rooms }, stairs)
 }
 
-function improve(brief: Brief, first: Choice, k: number, score: Score) {
+function improve(brief: Brief, first: Choice, k: number, score?: Score) {
   let best = first
   const { shell } = first
   for (let i = 0; i < 48; i++) {
@@ -238,19 +251,21 @@ function improve(brief: Brief, first: Choice, k: number, score: Score) {
     const changed = slide(layout, s, (roll('by') - 0.5) * (i < 24 ? 1.6 : 0.6), shell.stairs !== undefined)
     if (!changed) continue
     const floors = best.floors.slice()
-    floors[at] = judge(brief, shell, changed, order, floors[at - 1])
+    floors[at] = judge(brief, shell, changed, order, !!score, floors[at - 1])
     const above = floors[at + 1]
-    if (above) floors[at + 1] = judge(brief, shell, above.layout, above.order, floors[at])
+    if (above) floors[at + 1] = judge(brief, shell, above.layout, above.order, !!score, floors[at])
     const next = compare(brief, shell, floors)
-    if (score(next) < score(best)) best = next
+    if (worth(next, score) < worth(best, score)) best = next
   }
   return best
 }
 
-/** The best first. Without a score it goes by the total, as `growPlan` does. */
-export function search(brief: Brief, score: Score = total): Choice[] {
+/** The best first, by the total: what `growPlan` asks for. With a score the plans go by that, and each keeps its sums. */
+export function search(brief: Brief): Choice[]
+export function search(brief: Brief, score: Score): Summed<Choice>[]
+export function search(brief: Brief, score?: Score): Choice[] {
   const choices: Choice[] = []
-  const byCost = (a: Choice, b: Choice) => score(a) - score(b)
+  const byCost = (a: Choice, b: Choice) => worth(a, score) - worth(b, score)
   for (let i = 0; i < 160; i++) {
     const shell = shellOf(brief, i)
     const floors: Arrangement[] = []

@@ -6,7 +6,7 @@ import { bounds, checkHouse, findWay, growPlan, type House, type PlanWishes } fr
 import * as scenery from '../src/scenery'
 import { growPlans, type PlanChoice } from '../src/scenery/plans'
 import { better, differ, elsewhere } from '../src/scenery/plans/choices'
-import { type Choice, search, stressing } from '../src/scenery/plans/search'
+import { type Choice, search, stressing, type Summed, total } from '../src/scenery/plans/search'
 import { briefOf } from '../src/scenery/plans/wishes'
 
 const couple: PlanWishes = { people: 2, area: 60 }
@@ -54,7 +54,7 @@ test('the package does not export the trial', () => {
   for (const entry of [everything, scenery]) expect(entry).not.toHaveProperty('growPlans')
 })
 
-test('a plan with more light has the living room at the garden, and gives up short ways for it', () => {
+test('a plan with more light has the living room at the garden, and pays for it in the costs of ways', () => {
   const { plans } = growPlans(withDining)
   expect(plans.map((p) => p.best)).toEqual(['overall', 'light'])
   const [first, light] = plans as [PlanChoice, PlanChoice]
@@ -65,7 +65,7 @@ test('a plan with more light has the living room at the garden, and gives up sho
   plans.forEach(passes)
 }, 30_000)
 
-test('a plan with shorter ways is of another type and gives up sizes for it, which its problems say', () => {
+test('a plan with lower costs for ways is of another type and gives up sizes for it, which its problems say', () => {
   const { plans } = growPlans(withStudy)
   expect(plans.map((p) => p.best)).toEqual(['overall', 'ways'])
   const [first, ways] = plans as [PlanChoice, PlanChoice]
@@ -87,14 +87,36 @@ test('where no other plan is really better there is one, and wishes that can not
   expect(problems[0]).toMatchObject({ severity: 'error', path: ['area'] })
 }, 30_000)
 
+test('the search of growPlan keeps no sums, and one by the total gives its plans with them', () => {
+  for (const wishes of [withDining, family]) {
+    const brief = briefOf(wishes)
+    const plain = search(brief)
+    const summed = search(brief, total)
+    expect(plain.flatMap((c) => [c, ...c.floors]).filter((one) => one.sums)).toEqual([])
+    const bare: Choice[] = summed.map((c) => ({
+      ...c,
+      sums: undefined,
+      floors: c.floors.map((f) => ({ ...f, sums: undefined })),
+    }))
+    expect(bare).toEqual(plain)
+  }
+})
+
 test('the sums are the total, and stressing one of them changes only what a search goes by', () => {
   const brief = briefOf(withDining)
-  const plain = search(brief)
+  const plain = search(brief, total)
   for (const { cost, sums } of plain) expect(sums.sizes + sums.light + sums.ways + sums.rest).toBeCloseTo(cost, 9)
-  const [first] = plain as [Choice]
+  const [first] = plain as [Summed<Choice>]
   expect(stressing('light', 3)(first)).toBeCloseTo(first.cost + 2 * first.sums.light, 9)
   expect(search(brief, stressing('ways', 1)).map((c) => c.cost)).toEqual(plain.map((c) => c.cost))
 })
+
+test('the costs of a plan come back as the search added them up, not rounded', () => {
+  const { plans } = growPlans(withStudy)
+  const [first] = search(briefOf(withStudy), total) as [Summed<Choice>]
+  expect(plans[0]).toMatchObject({ cost: first.cost, sums: first.sums })
+  for (const { cost, sums } of plans) expect(sums.sizes + sums.light + sums.ways + sums.rest).toBeCloseTo(cost, 9)
+}, 30_000)
 
 test('plans differ by their type or by where a third of the rooms lie, not by a mirror or half a metre', () => {
   const [a] = search(briefOf(withDining)) as [Choice]
@@ -137,8 +159,8 @@ test('a room on another storey of the other plan, or not in it, is elsewhere', (
 })
 
 test('better is by enough to see, and for no more than three points elsewhere for each one gained', () => {
-  const [a] = search(briefOf(withDining)) as [Choice]
-  const other = (ways: number, sizes: number): Choice => ({
+  const [a] = search(briefOf(withDining), total) as [Summed<Choice>]
+  const other = (ways: number, sizes: number): Summed<Choice> => ({
     ...a,
     cost: a.cost + ways + sizes,
     sums: { ...a.sums, ways: a.sums.ways + ways, sizes: a.sums.sizes + sizes },

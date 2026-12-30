@@ -92,12 +92,15 @@ them (daylight 42 to 78, fitness 18 to 92) have no source in the text: nothing t
 - **Smallest test**: `growPlan` for ten usual homes, three plans each, on one sheet: does one see at once what each is good at?
 - **A source to read some day**: "Floor plan generation through a mixed constraint programming-genetic optimization approach" (Laignel and others, 2021), which fills a given outline that is no rectangle. That is what flats in a finished building need. Only its abstract was seen.
 
-**Tried on 2026-12-30, and not in the package**: `growPlans` in `src/scenery/plans` takes the wishes of `growPlan` and gives up to three plans, each with its house, its problems and its costs in four sums: the house of `growPlan`, one with more light, one with shorter ways.
-`search` keeps the four sums beside the total (`sizes`, `light`, `ways` and the `rest`), and runs twice more with light or with ways counting three times. A plan of those comes back when it is better by enough to see (light by one point, ways by three), gives up no more
-than three points elsewhere for each one it gains, and looks different: another type, or a third of the rooms elsewhere. `growPlan` gives the houses it gave before, bit for bit.
+**Tried on 2026-12-30, and not in the package**: `growPlans` in `src/scenery/plans` takes the wishes of `growPlan` and gives up to three plans, each with its house, its problems and its costs in four sums: the house of `growPlan`, one with more light, one with lower costs for ways.
+A `search` that is given a score keeps the four sums beside the total (`sizes`, `light`, `ways` and the `rest`). `growPlans` searches by the total that way, and twice more with light or with ways counting three times. A plan of those comes back when it is better by enough to see
+(light by one point, ways by three), gives up no more than three points elsewhere for each one it gains, and looks different: another type, or a third of the rooms elsewhere.
+
+**`growPlan` gives the houses it gave before, bit for bit**, and its search keeps no sums: without a score it goes by the total alone. The proof is `bun scripts/plans.ts --grow --seeds 11`, which prints a hash of all that `growPlan` gives for ten usual homes with eleven seeds: it ends
+`sha256 c77e670a2d4afd5a18e0e1c9887b966a719a069cd4ab6aaf39801c979cb31b6b` here and with the `src` of main at cff98d8 (0.36.0). That mode of the script needs nothing of the trial, so it runs on a checkout without it. The tests compare `growPlans` with the `growPlan` beside it, which says nothing about main.
 
 **The smallest test**, `bun scripts/plans.ts --three out/three.svg`: ten usual homes from 60 to 150 m², two of them with two storeys, a row each with its plans, the garden, the sun and the street marked, and what each plan has more or less of than the first. Seed 1 is the sheet
-that was looked at, ten seeds are the numbers.
+that was looked at; `--seeds 10` gives the numbers.
 
 | | The sheet, 10 homes | 100 homes |
 | --- | --- | --- |
@@ -107,26 +110,38 @@ that was looked at, ten seeds are the numbers.
 | a plan for light | 1 | 7 |
 | a plan for ways | 3 | 26 |
 
-- **Does one see at once what each is good at? Only in part.** That they are other plans one sees at once: where there is a second one, rooms lie elsewhere, and 12 of the 26 plans for ways are open where the first has a hall. With the garden marked one also sees the living room at
-  it. Shorter ways one doesn't see. The hall is smaller by 0.6 m² in the mean and by more than one in 10 of 26: what counts is the living room as a passage, the doors, and how far a bed is from a bath. So the sums have to stand beside the drawing.
-- **Mostly there is no choice**, and the test of looking different is not why: it left 2 of the 200 searches without a plan. In 79 of 100 homes no plan of the search for light gains a point on the first, and in 69 none of the search for ways gains three. What gains but costs more than three
-  times as much elsewhere is 13 for light and 4 for ways. A couple's home, one for three, and two storeys with four rooms each had one plan with every seed.
-- **Light rarely differs because the sum knows little**: the garden and the sun before the living room and the table, nothing else. With the street to the south they lie on opposite sides, so one point stays whatever the plan. 5 of the 7 plans for light are the home with a dining
-  room, where the first has kitchen and table at the garden and the living room in the middle.
-- **Shorter ways are paid with sizes**: 18 of the 26 have a warning, nearly always a room below its usual size. A living room one walks through and a child's room of 6 m² is a choice, though not one many would take.
-- **Not exported, and why**: 69 calls of 100 give no choice, light gives one in 7, and 18 of the 26 plans for ways come with a warning. That is not worth names in the API of the package. So `growPlans` is in no entry and in no tool of an agent: the sheet and
+**Where the numbers are from**: the script prints the table, how many of the other plans have warnings, how many have the lower total, and the time of a call. Everything else below was counted once on 2026-12-30, with scripts that were thrown away and a copy of `search.ts` with
+counters in it. Neither is in the repository, and the copy was of an earlier state of the trial: nobody can run those counts again as they were. They are marked "counted once" and are a first look, not a result.
+
+- **Does one see at once what each is good at? Only in part.** That they are other plans one sees at once: where there is a second one, rooms lie elsewhere, and with the garden marked one sees the living room at it. Lower costs for ways one doesn't see, so the sums have to stand
+  beside the drawing. Counted once: 12 of the 26 plans for ways are open where the first has a hall, and their hall is smaller by 0.6 m² in the mean, by more than one in 10 of 26.
+- **Whether the ways are shorter was not measured.** The sum for ways is costs of getting about, not metres walked: the hall, doors between rooms, how far a bed is from a bath, and two points for each wall of an open living room that is wide enough for a door, with a door in it or
+  not. Two such walls are four points, more than the three a plan for ways needs, and no way is shorter for them. `findWay` could say how far one walks from the front door into each room of both plans; that was not done. Until then these are plans with lower costs for ways.
+- **Mostly there is no choice**: 69 homes of 100 have one plan. Counted once, why: in 79 of 100 homes no plan of the search for light gains a point on the first, and in 69 none of the search for ways gains three. What gains but costs more than three times as much elsewhere is
+  13 for light and 4 for ways. The test of looking different left 2 of the 200 searches without a plan, so it is not why. A couple's home, one for three, and two storeys with four rooms each had one plan with every seed.
+- **Light rarely differs because the sum knows little**: the garden and the sun before the living room and the table, nothing else. Where no wish says otherwise the garden is behind the house and the sun in the south. With the street to the south they then lie on opposite sides,
+  so one point stays whatever the plan. A wish can change that: the home of 85 m² has its garden in the east, where a living room in the south-east corner has both. 5 of the 7 plans for light are the home with a dining room, where the first has kitchen and table at the garden
+  and the living room in the middle.
+- **Lower costs for ways are paid with sizes**: 18 of the 26 have a warning, nearly always a room below its usual size. None of the 7 plans for light has one. A living room one walks through and a child's room of 6 m² is a choice, though not one many would take.
+- **Not exported, and why**: 69 calls of 100 give no choice, light gives one in 7 of 100, and 18 of the 26 plans for ways come with a warning. That is not worth names in the API of the package. So `growPlans` is in no entry and in no tool of an agent: the sheet and
   `test/three-plans.test.ts` reach it in its folder.
-- **The time is not why**: it takes 1.6 times as long as `growPlan`. A search is a sixth of `growPlan`, and the 160 divisions that three searches could share are a seventh of a search: handed on, they would save 3% of a call. Most of the time is the walk from the front
-  door into every room of each house that is drawn.
+- **The time is not why**: a call takes 1.5 to 1.7 times as long as `growPlan`: 249 and 274 ms a home with `--three` against 164 and 159 with `--grow`, twice over the 100 homes on a busy machine. Counted once: the 160 divisions that three searches could share are a seventh of
+  a search, and a search is a sixth of `growPlan`, so handing them on would save 3% of a call. Most of the time is the walk from the front door into every room of each house that is drawn.
+- **What the sums cost `growPlan`**: little, and now less. When every search kept them, a search took 2.4% longer than on main: the median of twelve comparisons that alternate home by home, each between -0.4% and +5.8% on a machine that others used. A search is a sixth of
+  `growPlan`, 25 ms of 141, so that was under half a percent of a call. Now the search of `growPlan` keeps no sums. What is left of the trial in its way is one function that hands each cost on and one that says what a plan is worth. Six comparisons of that gave 1.9%, between
+  -1.8% and +4.3%: not told apart from nothing, nor from before.
 
 **What has to come first is the search of `growPlan` itself.** The most useful thing the sheet showed is about the one plan everybody gets:
 
-- **The search misses fits**: 11 of the 33 other plans have the lower total as well, so they are better by our own taste. In all 11 the house of `growPlan` was the first of its search, and the other plan cost less than anything in it. Over all 100 homes one of the two other
-  searches finds a lower total in 32, by 2.1 points in the mean, before anybody asks whether it passes as a house.
-- **It is `arrange` more than the twelve**: in 8 of the 11 the same division had its rooms in other bays before a wall was slid, in 7 of them for a lower total at once, and in 2 it was no plan at all under the total. `arrange` swaps two rooms at a time and keeps what the
-  score likes, so another score takes another way and may end lower. More of the same doesn't mend it: eight passes instead of two lower the best total in 9 of 100 homes and raise it in 2. Sliding the walls of all 160 instead of the best twelve finds a plan as good in 1 of
-  the 11, and lowers the best total in 14 of 100 homes.
-- **So first**: `arrange` from more than one start or by more than one score, keeping the lowest total. Then a sum for light that knows more: windows to two sides, how deep a room is behind its window, a bedroom to the morning sun. Not tried: the best of each type among
-  those whose walls are slid, not the best twelve of all, so that more kinds of plan get that far. Each of these gives other houses for the same wishes, so it is a change of its own with `bun scripts/plans.ts` before and after, and none of it is done here.
+- **The search misses fits**: 11 of the 33 other plans have the lower total as well, so they are better by our own taste. The script counts that by the totals as the search added them up, not by rounded sums; the two nearest totals are 0.33 points apart. Counted once: in all 11
+  the house of `growPlan` was the first of its search, and the other plan cost less than anything in it. Over all 100 homes one of the two other searches finds a lower total in 32, by 2.1 points in the mean, before anybody asks whether it passes as a house.
+- **Why is not settled; `arrange` is the first suspect.** Counted once: in 8 of the 11 the same division had its rooms in other bays before a wall was slid, in 7 of them for a lower total at once, and in 2 it was no plan at all under the total. That much is `arrange` alone: it
+  swaps two rooms at a time and keeps what the score likes, so another score takes another way and may end lower. More of the same doesn't mend it: eight passes instead of two lowered the best total in 9 of 100 homes and raised it in 2.
+- **How much the walls add is open.** `improve` rolls its wall moves from the place a division has among the best twelve, not from the division. One that another score puts first instead of seventh gets other moves, with the same rooms in the same bays. So sliding the walls of
+  all 160 under the total (counted once: a plan as good in 1 of the 11, a lower best total in 14 of 100 homes) did not try the moves the other search had made. It says that more divisions alone find little, not how much of the 11 is `arrange` and how much the roll. The
+  comparison with the moves tied to the number of the division has not been made.
+- **So first**: that comparison, to know the cause. Then `arrange` from more than one start or by more than one score, keeping the lowest total, and a sum for light that knows more: windows to two sides, how deep a room is behind its window, a bedroom to the morning sun. Not
+  tried: the best of each type among those whose walls are slid, not the best twelve of all, so that more kinds of plan get that far. Each of these gives other houses for the same wishes, so it is a change of its own, with `bun scripts/plans.ts --grow --seeds 10` before and
+  after: that is `growPlan` itself with its warnings, the best total of each search and a hash. Plain `bun scripts/plans.ts` grows the houses of styles another way and would not notice. None of it is done here.
 - **Then the trial again**: with a search that finds its fits, an other plan is no longer the better one in disguise, and with more light to tell apart there may be two or three that differ, without a warning. Whether a person takes the second plan when it is there has not
   been asked.
