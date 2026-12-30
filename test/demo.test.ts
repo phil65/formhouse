@@ -4,8 +4,18 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { EXAMPLES } from '../demo/examples'
 import { factsOf, filesOf, nameOf, shortOf, yamlOf } from '../demo/place'
+import { Walk } from '../demo/walk'
 import { lookIn } from '../src/house/look'
-import { checkScenery, type Decide, type PlaceAnswer, placeFrom, type PlaceQuestion } from '../src/scenery/index'
+import {
+  checkScenery,
+  type Decide,
+  growScenery,
+  plotAt,
+  type PlaceAnswer,
+  placeFrom,
+  type PlaceQuestion,
+} from '../src/scenery/index'
+import { farFrom } from '../src/scenery/box'
 
 /** What OpenRouter would say: the last option of all, and no to every statement. */
 const answered = (questions: Record<string, PlaceQuestion>): Record<string, PlaceAnswer> =>
@@ -46,6 +56,24 @@ test('the examples of the page are places, told in short, with files one can go 
     expect(Bun.YAML.parse(scenery!.text)).toEqual({ ...place.scenery, look: look!.name })
     expect(lookIn(look!.text)).toEqual({ look: place.look, wrong: [] })
   }
+})
+
+test('who walks through a town stays out of its houses', async () => {
+  const { grown } = await growScenery({ style: 'fachwerk', village: { houses: 24 } })
+  const walk = new Walk(grown!)
+  const from = walk.eyes
+  let far = 0
+  for (let i = 0; i < 1200; i++) {
+    walk.step(0.1, { ahead: 1, aside: 0, turn: i % 40 < 8 ? 1 : 0 })
+    const [x, y] = walk.eyes
+    far = Math.max(far, Math.hypot(x - from[0], y - from[1]))
+    expect(grown!.houses.filter((house) => farFrom(house, [x, y]) === 0).map(({ id }) => id)).toEqual([])
+  }
+  expect(far).toBeGreaterThan(10)
+  walk.goTo([0, 0])
+  let steps = 0
+  while (walk.step(0.1, { ahead: 0, aside: 0, turn: 0 }) && steps < 2000) steps++
+  expect(steps).toBeLessThan(2000)
 })
 
 test('what is written as YAML is read as what it was', () => {
