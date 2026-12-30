@@ -66,20 +66,28 @@ Measured on 2026-12-30 with twelve seeds a size, in clear metres (width along th
 
 The trades were tried with a street window, the back rooms without windows. At the usual size a barber has two chairs and a waiting bench, a laundry four machines and a folding table, a pharmacy two banks of drawers and a counter at least 2 m long, and a tailor a fitting booth and dress form. A usual bakehouse has two racks and a trolley, a galley a washing run and prep table, and a store three shelving units and two stacks of crates.
 
-## The first goal
+## Where it stands
 
-One street that is right all the way through: a café, a bakery, a bookshop and a tavern, each with its front, its sign and its rooms, and homes above. One walks along it, goes into the café
-and sits down. When twelve seeds of that hold, the other styles follow.
+The first goal was one street that is right all the way through: a café, a bakery, a bookshop and a tavern, each with its front, its sign and its rooms, and homes above. That holds since 2026-12-30, in ten styles,
+with fifteen uses. Baths and kitchens are pieces a look can replace, and [weights](weights.md) say what is usual in a place.
 
-Then: a bath of pieces that a look can replace (the types `bathtub`, `shower`, `fridge` and `stove` can't be, so a gnome has a fridge), and one library of floor plans for
-`insides`, for styles that plan by themselves and for a house from wishes.
+Next, agreed with the owner on 2026-12-30:
 
-Weights in a look come before the street or with it: `use` is the first thing worth rolling by weight ([weights.md](weights.md)).
+1. **Landmarks at their sites.** The four [layouts](layouts.md#the-kinds) keep sites (`Streets.sites`, by `is`: `axis`, `hilltop`, `quay`, `green`), and there are six styles for single buildings. What is missing is who puts
+   a lighthouse at the end of the quay: a word in the scenery, and a style that says for which kind of site it is. Without a word the site stays a park.
+2. **Floor plans with more life**, and one library of them for `insides`, for styles that plan by themselves and for a house from wishes: kinds of rooms as data, family houses that differ more from seed to seed, no
+   courtyards full of large baths. With it a corner shop for `suburb`, whose plans are its own; `toadstool` has none either.
+3. **A western town.** `log` has false fronts once it hears a use, but [the script](weights.md) gives the gold rush domes of clay, for its `about` doesn't say so, and an abandoned town has no shops to show them.
 
-What there is for it since 2026-12-30: rooms of public buildings and fuller large cafés, `growPlan` for floor plans, `climate`, and six landmarks as styles.
-The four [layouts](layouts.md#the-kinds) reserve sites for landmarks. Choosing a building for a site is still to come.
+Smaller: taverns are a little bare, hanging signs are hard to read from straight ahead, the banks high up in a hill town are bare, large stockrooms are all alike.
+
+## What was learnt
+
+- **Walk there.** Counting stairs said all was well while nobody could get past them. `findWay` from each door to the last room upstairs, over many widths and seeds, found it in a minute.
+- **A narrow way up** needs stairs that begin on the side of the door, and doors only at the landing.
+- **Measure before one decides**: the table above says which use fits a plot, and a tavern of 3.7 m stayed empty behind its sign.
 
 ## Not known yet
 
-- How much the inside has to say about the shell where a house has two entrances, one for the shop and one for the homes. The street will tell.
+- How a shopkeeper gets up to the home over the shop from the back room: now every way up is a door of its own at the street.
 - Whether making several rooms and keeping the best is better than one good one. That needs a score ([ideas.md](ideas.md)).
