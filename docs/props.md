@@ -405,7 +405,7 @@ Nothing of this is built.
 2. **In a scenery, at any place**: `things: [{ from: cart.prop.ts, at: square }]`. A piece of one's own can take the place of what
    [stands there](scenery.md#around-the-houses), but not be put somewhere else. What a place is called there is open.
 3. **Models from elsewhere**: [`.glb` files](models.md) are a trial. Not built: CAD parts, a model on a piece (`put`) or in a look, and more than one box
-   for the checks.
+   for the checks. How to rebuild one as a piece with parts and options: [from-models.md](from-models.md).
 
 Open:
 
