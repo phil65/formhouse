@@ -89,10 +89,10 @@ export const CHRISTMAS: Record<string, Builder> = {
       .filter((tip, i) => i % step === 1 && tip[1] > foot + round * 2 && tip[1] < top * 0.93)
       .map(([x, y, z], i) => ({
         at: [x * 0.93, y - round * 0.9, z * 0.93] as V3,
-        size: k.random(0.8, 1.15),
+        size: k.random(0.8, 1.15) * round,
         color: colors[i % colors.length]!,
       }))
-    k.copies(gloss('#ffffff'), new THREE.SphereGeometry(round, 12, 9), places)
+    k.copies(gloss('#ffffff'), new THREE.SphereGeometry(1, 12, 9), places)
     // The star.
     const s = Math.min(0.13, h * 0.062)
     k.cutout(shine('#ffd257', k.dark ? 1.25 : 0.95), star(s), s * 0.32, [0, h - s, 0], { r: s * 0.12 })
