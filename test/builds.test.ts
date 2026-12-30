@@ -382,3 +382,17 @@ test('cables go along with the sockets of a build, each with its own', async () 
     expect(validateHouse(next)).toEqual([])
   }
 })
+
+test('two outlets that change places keep a cable each, and the one between them stays', async () => {
+  const code =
+    "export default () => ({ things: [-1, 1].map((x, i) => thing('s' + i, { type: 'lampoutlet', at: [x, 0] })) })"
+  const floor = blank().floors[0]!.id
+  const { house } = await rebuild(blank(), 'kit', { code, position: [5, 4], floor })
+  const [a, b] = house.objects.map((one) => anchorOf(house, one)) as [P3, P3]
+  const line = (id: string, path: P3[]) => ({ id, floor, type: 'power' as const, state: 'planned' as const, path })
+  house.lines = [line('a', [[a[0], 2, a[2]], a]), line('b', [[b[0], 2, b[2]], b]), line('both', [a, b])] // prettier-ignore
+  const { house: next } = await rebuild(house, 'kit', { rotation: 180 })
+  const [first, second] = next.objects.map((one) => anchorOf(next, one))
+  expect([first, second]).toEqual([b, a])
+  expect(next.lines!.map(({ path }) => path.at(-1))).toEqual([first, second, b])
+})

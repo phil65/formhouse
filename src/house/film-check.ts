@@ -287,7 +287,8 @@ export function doorsOnTheWay(rehearsal: Rehearsal): { id: string; time: number 
   const found: { id: string; time: number }[] = []
   for (const [index, shot] of rehearsal.shots.entries()) {
     let last = rehearsal.eyeAt(index, shot.from).at
-    for (let time = shot.from + TICK; time < shot.until; time += TICK) {
+    for (let i = 1, count = ticksIn(shot.seconds); i <= count; i++) {
+      const time = shot.from + (shot.seconds * i) / count
       const { at } = rehearsal.eyeAt(index, time)
       for (const { opening } of wallsHit(last, at, time, 0)) {
         if (opening && DOORS.includes(opening.type) && opening.type !== 'passage') found.push({ id: opening.id, time })

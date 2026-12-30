@@ -222,7 +222,10 @@ export function applyOps(
             : remove(draft, op)
       changed.push(...done.ids)
       // It is where it was put, whatever had its id before.
-      if (op.op === 'add' && done.kind === 'object') repositioned.add(done.ids[0]!)
+      if (op.op === 'add' && done.kind === 'object') {
+        repositioned.add(done.ids[0]!)
+        ends.delete(done.ids[0]!)
+      }
       if (op.op === 'add' && (done.kind === 'wall' || done.kind === 'room')) added.add(done.ids[0]!)
       summary.push(done.text)
       const roof = op.item.eaves !== undefined && draft.roofs.find((one) => one.id === done.ids[0])

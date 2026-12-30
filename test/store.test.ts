@@ -412,3 +412,31 @@ test('back at the house that another window had put away: there is nothing to un
   const later = open()
   expect([later.house.name, later.canUndo]).toEqual(['Renovation', false])
 })
+
+test('undoing the "back to the original" of another window keeps the one from here', () => {
+  const storage = new Memory()
+  const open = () => new HouseStore({ original, storage, lasting: true, real: () => original })
+  const name = (text: string) => [{ op: 'set', id: 'house', name: text }]
+  const here = open()
+  here.edit(name('First'))
+  here.restore()
+  here.edit(name('Second'))
+  open().restore()
+  const names = [here.undo(), here.redo(), here.undo()].map(() => here.house.name)
+  const later = open()
+  expect([names.at(-1), later.house.name]).toEqual(['Second', 'Second'])
+  later.undo()
+  later.undo()
+  expect(later.house.name).toBe('First')
+})
+
+test('what another window changed and brought back can be had here, too', () => {
+  const storage = new Memory()
+  const open = () => new HouseStore({ original, storage, lasting: true, real: () => original })
+  const here = open()
+  const there = open()
+  there.edit([{ op: 'set', id: 'house', name: 'Theirs' }])
+  there.restore()
+  here.undo()
+  expect(here.house.name).toBe('Theirs')
+})
