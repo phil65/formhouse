@@ -303,6 +303,24 @@ score for a furnished room one could make fifty and show three; it would also dr
 A cheap first test: a person picks favorites among some 30 generated rooms, and one looks whether simple measures (free middle, light, what faces what) or a model that sees pictures
 pick the same. If neither does, there is no score to build on. Not started.
 
+**The same for every level, from parts one can put together** (owner, 2026-12-30: "a bit of brute force, then take the best", with decision models for some of it). Pieces, rooms, houses, layouts and places all are a file with options and a seed, so one small tool would do for all:
+
+| Part | What it is | Examples |
+| --- | --- | --- |
+| Make | seeds, and options to vary | 200 bedrooms, 50 old towns |
+| Drop | yes or no, by a check | a blocked door, houses that found no plot |
+| Measure | a number with a name, by code | free middle, light, longest walk, dead ends |
+| Judge | a statement or "A or B?", asked of a decision model about a picture or a text | "This room looks lived in." |
+| Choose | how many, and by what | the best three; [each best at something](reading.md#three-plans-each-best-at-something); three that differ most |
+
+- **Cheap ones first**: checks and numbers for all, pictures and a model only for the ten or twenty that are left.
+- **formhouse asks nobody**: a judge is a function the host hands in. A script beside `scripts/look.ts` would have the one that asks a model, with pictures from formshot.
+- **The choice is written down**, as a seed and options in the file. So nothing is asked when a place grows, and it stays what it was.
+- **"A or B?" rather than marks**: marks for pictures lay too close together ([weights](weights.md#a-first-look-at-many-seeds)). Asked both ways round, as a model may prefer the first. Whether that works better is not known.
+- **What it can't do**: better than the best of what is made. If all fifty bedrooms are dull, the program for bedrooms is what to work on.
+
+The first test stays the one above: 30 rooms, a person picks the five best, then numbers and a model do. Only if they agree more often than chance is the rest worth building.
+
 ## Building in larger steps (2026-12-30)
 
 Agreed with the owner as a plan; 1 to 4 are built, the others are not. The language of programs has the smallest step (`add("wall")`, `add("window")`) and the largest (a room that furnishes itself, `{from: "living"}`; a house from a few lines with `wishes`), and little
