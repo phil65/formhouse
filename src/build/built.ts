@@ -1,8 +1,7 @@
 /** What of a house, a place or a piece is there by a share of the order in which it would be built. */
 import * as THREE from 'three'
-import { partsSize } from '../house/catalog.js'
 import { isModel } from '../house/model.js'
-import { type BuildStep, partName } from '../house/order.js'
+import type { BuildStep } from '../house/order.js'
 import type { HouseObject, Scene } from '../house/schema.js'
 import { buildObject } from './objects.js'
 import type { Lid } from './slabs.js'
@@ -19,7 +18,9 @@ const draws = (node: THREE.Object3D): boolean =>
  * a house `buildOrder(house)`, of a place `growthOrder(grown)`, of a piece in parts `partOrder(object)`. It depends on the
  * share alone, so one can go back, and call it for every picture. It finds things by the id and kind they were built with,
  * anywhere in `built`, and sets `visible` of the meshes in them and of nothing else: the groups stay their host's, and so do
- * the lamps, which shine as before. What is in no step is left as it is. What was built after the last call is all there.
+ * the lamps, which shine as before. What is in no step is left as it is. What was built after the last call is all there:
+ * a `Stage` builds the whole house for the shadows of a storey that is cut open only with the picture that needs them, so
+ * `stage.structure()` comes before this, and `stage.shade()` after it.
  */
 export function showBuilt(built: THREE.Object3D, order: readonly BuildStep[], share: number): void {
   const due = new Map(order.map(({ kind, id, at }) => [`${kind} ${id}`, at]))
@@ -35,25 +36,12 @@ export function showBuilt(built: THREE.Object3D, order: readonly BuildStep[], sh
 }
 
 /**
- * A piece of one's own as `buildObject` makes it, but each of its parts by itself, marked with its name: so `showBuilt` can
- * put it together part by part. It costs a draw call or more for each part, and nothing of it opens. A thing without parts
- * is built as always, and so is a finished model, whose parts only say how large it is.
+ * A piece of one's own as `buildObject` makes it, but each of its parts in a group of its own, marked with its name: so
+ * `showBuilt` can put it together part by part. With all of them there it is the same picture, to the grain of its wood:
+ * one builder makes both. It costs a draw call or more for each name, and nothing of it opens. A thing without parts is
+ * built as always, and so is a finished model, whose parts only say how large it is.
  */
 export function buildInParts(object: HouseObject, lib: Materials, scene: Scene): THREE.Group {
-  const { parts, size, ...rest } = object
-  if (object.type !== 'custom' || !parts?.length || isModel(object.from)) return buildObject(object, lib, scene)
-  const natural = partsSize(parts)
-  const [x, y, z] = (size ?? natural).map((n, i) => n / natural[i]!) as [number, number, number]
-  const whole = new THREE.Group()
-  whole.name = object.id
-  whole.userData = { id: object.id, kind: 'object' }
-  for (const [i, part] of parts.entries()) {
-    const one = buildObject({ ...rest, parts: [part] }, lib, scene, { shut: true })
-    one.name = partName(part, i)
-    one.userData = { id: one.name, kind: 'part' }
-    // The plan's x, y, z are three's x, -z, y: a `size` stretches the whole piece.
-    one.scale.set(x, z, y)
-    whole.add(one)
-  }
-  return whole
+  const apart = object.type === 'custom' && !!object.parts?.length && !isModel(object.from)
+  return buildObject(object, lib, scene, { apart })
 }

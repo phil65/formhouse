@@ -10,6 +10,7 @@ import {
   placeObject,
   showBuilt,
 } from '../src/build/index.js'
+import { boundsOf, inTheWay } from '../src/build/placing.js'
 import type { Lid } from '../src/build/slabs.js'
 import { type BuildStep, buildOrder, partOrder } from '../src/house/order.js'
 import type { House, HouseObject } from '../src/house/schema.js'
@@ -149,6 +150,25 @@ test('what is in no step, and what is called like a thing but is none, is left a
   expect([ground.visible, mark.visible]).toEqual([true, false])
 })
 
+test('what is not built yet has no bounds and is in the way of no ray', () => {
+  const house = built(home)
+  const size = (id: string) => boundsOf(house, id)?.getSize(new THREE.Vector3()).toArray() ?? null
+  const whole = ['sofa', 'g-south', 'main-roof'].map(size)
+  expect(whole.every((one) => one !== null)).toBe(true)
+  // Through the south wall, a metre above the ground.
+  const ray = new THREE.Raycaster(new THREE.Vector3(2, 1, 5), new THREE.Vector3(0, 0, -1))
+  expect(inTheWay(ray, [house])).toBe(true)
+
+  showBuilt(house, order, 0)
+  expect(['sofa', 'g-south', 'main-roof'].map(size)).toEqual([null, null, null])
+  expect(inTheWay(ray, [house])).toBe(false)
+  showBuilt(house, order, atOf(order, 'g-south'))
+  expect(['sofa', 'g-south', 'main-roof'].map(size)).toEqual([null, whole[1]!, null])
+  expect(inTheWay(ray, [house])).toBe(true)
+  showBuilt(house, order, 1)
+  expect(['sofa', 'g-south', 'main-roof'].map(size)).toEqual(whole)
+})
+
 test('a piece built in parts puts itself together, and is as large as built in one', () => {
   const chair: HouseObject = {
     id: 'chair',
@@ -183,6 +203,56 @@ test('a piece built in parts puts itself together, and is as large as built in o
   // What has no parts of its own is built as always.
   const sofa = home.objects.find(({ id }) => id === 'sofa')!
   expect(buildInParts(sofa, lib, home.scene).userData).toEqual({ id: 'sofa', kind: 'object' })
+})
+
+/** The triangles of all that is drawn, by what they are made of: where their corners are, and what of the surface is there. */
+function surfaces(root: THREE.Object3D): Map<THREE.Material, string[]> {
+  root.updateMatrixWorld(true)
+  const all = new Map<THREE.Material, string[]>()
+  const point = new THREE.Vector3()
+  root.traverse((node) => {
+    if (!(node instanceof THREE.Mesh)) return
+    const { position, uv } = node.geometry.attributes as Record<string, THREE.BufferAttribute | undefined>
+    const corners = Array.from({ length: position!.count }, (_, i) => {
+      point.fromBufferAttribute(position!, i).applyMatrix4(node.matrixWorld)
+      const numbers = [...point.toArray(), ...(uv ? [uv.getX(i), uv.getY(i)] : [])]
+      return numbers.map((n) => Math.round(n * 1e4) + 0).join(' ')
+    })
+    const triangles = all.get(node.material) ?? []
+    for (let i = 0; i < corners.length; i += 3) triangles.push(corners.slice(i, i + 3).join(', '))
+    all.set(node.material, triangles)
+  })
+  for (const triangles of all.values()) triangles.sort()
+  return all
+}
+
+test('a stretched piece of wood built in parts is the same picture as built in one: the same grain at the same places', () => {
+  const cabinet: HouseObject = {
+    id: 'cabinet',
+    type: 'custom',
+    position: [0, 0],
+    rotation: 0,
+    // Twice as wide as its parts say.
+    size: [2.4, 0.5, 0.9],
+    parts: [
+      { name: 'side', shape: 'box', size: [0.03, 0.5, 0.9], at: [0.585, 0, 0], mirror: 'x', surface: 'wood' },
+      { name: 'board', shape: 'box', size: [1.14, 0.5, 0.03], at: [0, 0, 0.4], surface: 'wood' },
+      { name: 'door', shape: 'box', size: [0.55, 0.02, 0.8], at: [0.29, -0.24, 0.05], mirror: 'x', surface: 'wood' },
+      { name: 'knob', shape: 'sphere', size: [0.03, 0.03, 0.03], at: [0.05, -0.24, 0.45], surface: '#ccaa55' },
+      // The second of its name, after others, and one without a name.
+      { name: 'board', shape: 'box', size: [1.2, 0.5, 0.03], at: [0, 0, 0.87], surface: 'wood' },
+      { shape: 'piece', piece: 'plant', size: [0.3, 0.3, 0.4], at: [0.3, 0, 0.9] },
+    ],
+  }
+  const [whole, apart] = [buildObject(cabinet, lib, home.scene), buildInParts(cabinet, lib, home.scene)]
+  expect(apart.children.map(({ userData }) => userData.id)).toEqual(['side', 'board', 'door', 'knob', '6'])
+  const [one, parts] = [surfaces(whole), surfaces(apart)]
+  expect(parts.size).toBe(one.size)
+  for (const [material, triangles] of one) expect(parts.get(material)).toEqual(triangles)
+  // The wood has its grain in metres: five numbers at each corner, and six boards of it.
+  const wood = one.get(lib.get('wood'))!
+  expect(wood).toHaveLength(6 * 12)
+  expect(wood[0]!.split(', ')[0]!.split(' ')).toHaveLength(5)
 })
 
 test('a finished model is built as a whole, not once for each of the parts that say how large it is', async () => {

@@ -6,7 +6,7 @@ import * as THREE from 'three'
 import type { ViewTarget, Weight, Weights } from '../agent/tools.js'
 import { MaterialLibrary, type MaterialOptions } from '../build/materials.js'
 import { buildObject } from '../build/objects.js'
-import { boundsOf, placeObject, roomBox } from '../build/placing.js'
+import { boundsOf, inTheWay, placeObject, roomBox } from '../build/placing.js'
 import { letGo, share, shared } from '../build/shared.js'
 import { buildSeeThrough, buildStructure } from '../build/structure.js'
 import { buildUnderlays, showUnderlays } from '../build/underlays.js'
@@ -780,9 +780,10 @@ export class Stage {
 
   /** Whether walls, floors or roofs are in the way of a ray. */
   hidden(ray: THREE.Raycaster): boolean {
-    const walls = [...this.#structures.values()].filter((group) => group.visible)
-    // A garage door that is up is not there where the floor is cut open.
-    return ray.intersectObjects(walls, true).some(({ object }) => object.parent?.visible)
+    return inTheWay(
+      ray,
+      [...this.#structures.values()].filter((group) => group.visible),
+    )
   }
 
   dispose(): void {
