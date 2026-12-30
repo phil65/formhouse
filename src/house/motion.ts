@@ -985,8 +985,9 @@ export function checkMotion(house: House, motion: Motion): Finding[] {
     const doorways = new Set(all.flatMap((one) => (one.fit && !one.tight ? [`${one.leg} ${one.fit.wall}`] : [])))
     return all
       .filter((one) => {
-        if (one.tight) return !found.has(`${one.leg} ${one.kind} ${one.id} false`)
+        if (one.tight && found.has(`${one.leg} ${one.kind} ${one.id} false`)) return false
         if (one.kind === 'opening') return through(one.leg, one.fit!.wall)
+        if (one.tight) return true
         return one.kind !== 'wall' || !doorways.has(`${one.leg} ${one.id}`) || !through(one.leg, one.id)
       })
       .sort((a, b) => a.from - b.from)

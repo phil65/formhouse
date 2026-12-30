@@ -283,6 +283,8 @@ test('past the free end of a wall nothing goes through its door', () => {
   // Its middle passes beside the wall.
   expect(kinds(3.6)).toEqual(['wall stub'])
   expect(kinds(4.5)).toEqual([])
+  // Where the door ends with its wall nothing is beside it, nor is it too narrow for what passes.
+  expect([kinds(3.6, 2.55), kinds(3.6, 2.55, true)]).toEqual([[], []])
 })
 
 test('what lies on what stands on a thing is taken off with it', () => {
