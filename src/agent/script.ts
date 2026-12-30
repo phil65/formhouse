@@ -3,7 +3,7 @@ import { objectSize, partsSize } from '../house/catalog.js'
 import { blockedWays } from '../house/blocked.js'
 import { applyOps, brief, fieldChange } from '../house/edit.js'
 import { entries, type Found, find, unknownId } from '../house/find.js'
-import { buildingFaults } from '../house/building-check.js'
+import { buildingFaults, listed } from '../house/building-check.js'
 import { longFaults } from '../house/expanse.js'
 import {
   frontOf,
@@ -1092,11 +1092,34 @@ async function troubleOf(files: NonNullable<ToolOptions['files']>, house: House)
   }
 }
 
+/** So much that went along is told by name. */
+const MOST_GONE = 6
+
+/** What is gone with a thing that was removed and that the program did not name itself: nobody notices a lost window. */
+function goneWith(before: House, after: House, { kind, id }: Found, named: ReadonlySet<string>): string {
+  const left = new Set(entries(after).map((one) => one.id))
+  const parts = entries(before).flatMap((one) => {
+    const isIn =
+      (kind === 'wall' && one.kind === 'opening' && one.wall.id === id) ||
+      (kind === 'roof' && one.kind === 'roofItem' && one.roof.id === id) ||
+      // That a floor had walls goes without saying.
+      (kind === 'floor' &&
+        ((one.kind === 'room' && one.floor.id === id) ||
+          (['object', 'line', 'underlay'].includes(one.kind) && (one.item as { floor?: string }).floor === id)))
+    return isIn && !left.has(one.id) && !named.has(one.id) ? [one.id] : []
+  })
+  const more = parts.length - MOST_GONE
+  // One more is said as quickly as its name.
+  const names = more > 1 ? [...parts.slice(0, MOST_GONE), `${more} more`] : parts
+  return names.length ? `, with ${listed(names)}` : ''
+}
+
 /** What is different in the end, one line per thing, however often a program changed it on the way. */
 function summarize(before: House, after: House, ids: string[]): string[] {
+  const named = new Set(ids)
   return ids.flatMap((id) => {
     const [a, b] = [find(before, id), find(after, id)]
-    if (!b) return a ? [`removed ${id}`] : []
+    if (!b) return a ? [`removed ${id}${goneWith(before, after, a, named)}`] : []
     const item = (b.kind === 'object' ? asTold(after, b.item) : b.item) as unknown as Bag
     if (!a) {
       const where = item.position ? ` at ${brief(item.position)}` : ''

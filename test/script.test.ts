@@ -928,6 +928,23 @@ describe('a picture from a place of its own', () => {
 })
 
 describe('what a change did besides', () => {
+  test('what went with a thing is told, unless the program named it itself', async () => {
+    const { run } = setup()
+    const { text } = await run('remove("living-window-west"); remove(["g-west", "g-hall-east"])')
+    expect(text).toContain('\n- removed living-window-west\n')
+    expect(text).toContain('\n- removed g-west\n')
+    expect(text).toContain('\n- removed g-hall-east, with kitchen-door and study-door\n')
+  })
+
+  test('of a floor its rooms and things, a long list in short', async () => {
+    const { run, store } = setup()
+    const { rooms } = store.house.floors[1]!
+    const things = store.house.objects.filter(({ floor }) => floor === 'upper')
+    const { text } = await run('remove("upper")')
+    const names = rooms.map(({ id }) => id).join(', ')
+    expect(text).toMatch(new RegExp(`- removed upper, with ${names}.* and ${rooms.length + things.length - 6} more\\n`))
+  })
+
   test('a wall that is gone leaves rooms open to the outside, or to each other', async () => {
     const { run } = setup()
     const { text } = await run('remove("g-hall-east")')
