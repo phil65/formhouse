@@ -378,19 +378,16 @@ Recommended, not decided by the owner:
 
 ## Things as they are in life: material, mass, product (2026-12-30)
 
-Asked by the owner: prices, then mass, then an identifier of the product a thing is. How much there is of
-everything and the product are built ([quantities](quantities.md)), material, density and mass are not.
+Asked by the owner: prices, then mass, then an identifier of the product a thing is. Built: how much there is of
+everything, [products](quantities.md#products), and [what things weigh](quantities.md#what-things-weigh), with a `material` for parts whose surface doesn't say it.
 
-**Material** is what the others hang on. A surface names one (`wood:#b98d63`), and every part has a surface. But it is the skin:
-`plaster` lies on a wall of brick, `lacquer`, `stripes` and a bare color say nothing of what is below. A table of what each
-name weighs (kg/m³) would do for wood, stone, metal, glass and ceramic; the rest needs a word of its own beside the surface.
+**Mass** is worked out, never written, but where somebody knows it better. Left for later:
 
-**Mass** follows from volume and material, so it is worked out, never written: a chair of solid parts comes out right, a sofa
-as a block of cloth doesn't. So a piece may say its `mass` in `meta`, which wins. formcad has the same already
-(`MATERIALS`, `analyze`, `generateBom`) for what is printed or milled, by one material for the whole part. What it is good for
-here: how a thing falls, slides or tips in a film, and what a floor or a shelf carries. Physics stays as
-[architecture](architecture.md) says: simulated once from a seed, kept as motion, looked up by the second. A game would need
-more than mass: a rough shape for touching (`hull.ts` has one), friction, and a loop, which is the host's.
+- A mass that depends on the options of a file whose parts can't tell: `mass` in `meta` is one number, for a short and a long treadmill.
+- What a floor or a shelf may carry, not only what it does.
+- The house itself: walls, slabs and roofs.
+- How things fall, slide or tip in a film. Physics stays as [architecture](architecture.md) says: simulated once from a seed, kept as
+  motion, looked up by the second. A game would need more than mass and its middle: a rough shape for touching (`hull.ts` has one), friction, and a loop, which is the host's.
 
 **Product** is built: [`product`](quantities.md#products) at a thing or in the `meta` of a piece. Left for later:
 
@@ -401,5 +398,3 @@ more than mass: a rough shape for touching (`hull.ts` has one), friction, and a 
 
 **Price is not in the house.** It is another one tomorrow and in the next shop. It is a table of the host, by `gtin`, `mpn`, kind
 of piece or material, multiplied by what [`quantities`](quantities.md) counts, which is built.
-
-Next: density with `mass`.

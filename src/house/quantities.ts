@@ -3,6 +3,7 @@
  * when somebody asks, never kept in the house.
  */
 import { ceilingsOf, roofAreas } from './ceilings.js'
+import { type Mass, massOf } from './mass.js'
 import { roomArea } from './place.js'
 import { productKey } from './product.js'
 import type { House, HouseObject, Opening, Product, Room, Surface } from './schema.js'
@@ -53,6 +54,8 @@ export interface PieceCount {
   name?: string
   /** What it is in a shop, if that is said of it. */
   product?: Product
+  /** Kilograms of all of them together, and how that is known for the least known one; none when one of them has none. */
+  mass?: Pick<Mass, 'kg' | 'by'>
   count: number
   ids: string[]
 }
@@ -68,6 +71,15 @@ export interface Quantities extends Inside {
   openings: OpeningCount[]
   /** Everything that is placed, in the house and outside. */
   pieces: PieceCount[]
+  /** What the pieces weigh, without the house itself. */
+  mass: {
+    /** Kilograms of all whose mass is known or can be guessed. */
+    kg: number
+    /** What of that is a guess. */
+    guess: number
+    /** Those that are not in it, for nobody knows what they weigh. */
+    missing: string[]
+  }
 }
 
 /** Half a cent that is a hair short of one, as numbers are, is one. */
@@ -157,13 +169,35 @@ const openingsOf = ({ floors, roofs }: House): OpeningCount[] =>
     ),
   ])
 
-type PieceKind = Omit<PieceCount, 'count' | 'ids'>
+type PieceKind = Omit<PieceCount, 'count' | 'ids' | 'mass'>
 function kindOf({ id, type, as = type, from, name, product }: HouseObject): PieceKind & { id: string } {
   const own = from !== undefined ? { from } : type === 'custom' && name !== undefined && { name }
   return { id, type: as, ...own, ...(product && { product: { ...product } }) }
 }
 /** The same product is one, whatever it is drawn as. */
 const samePiece = (piece: PieceKind): string => (piece.product ? productKey(piece.product) : JSON.stringify(piece))
+
+const kilos = (all: readonly Mass[]) => cents(all.reduce((sum, { kg }) => sum + kg, 0))
+const KNOWN = ['guess', 'parts', 'stated'] as const
+
+function piecesOf({ objects }: House): Pick<Quantities, 'pieces' | 'mass'> {
+  const masses = new Map(objects.map((object) => [object.id, massOf(object)]))
+  const known = (ids: string[]) => ids.flatMap((id) => masses.get(id) ?? [])
+  const pieces = counted(objects.map(kindOf), samePiece).map((piece): PieceCount => {
+    const own = known(piece.ids)
+    if (own.length < piece.count) return piece
+    return { ...piece, mass: { kg: kilos(own), by: KNOWN.find((one) => own.some(({ by }) => by === one))! } }
+  })
+  const all = known(objects.map(({ id }) => id))
+  return {
+    pieces,
+    mass: {
+      kg: kilos(all),
+      guess: kilos(all.filter(({ by }) => by === 'guess')),
+      missing: objects.flatMap(({ id }) => (masses.get(id) ? [] : [id])),
+    },
+  }
+}
 
 /**
  * What to buy for a house, in metres and square metres. It takes one as it is written and one that is filled (`fillProps`):
@@ -181,7 +215,7 @@ export function quantities(house: House): Quantities {
       roofs: sumOf(roofAreas(house)),
     },
     openings: openingsOf(house),
-    pieces: counted(house.objects.map(kindOf), samePiece),
+    ...piecesOf(house),
     rooms: rooms.map((one) => ({ id: one.room.id, name: one.room.name, storey: one.storey, ...insideOf([one]) })),
   }
 }

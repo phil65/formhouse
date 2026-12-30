@@ -36,10 +36,11 @@ assert.ok(cost > 0)
 | `outside.walls` | outer walls by surface, gables and the edges of the storeys included |
 | `outside.roofs` | roofs by surface along the slope, with what they stand out over the walls |
 | `openings` | `{ type, width, height, arch, round, exterior, count, ids }`, one for each size. Skylights are there too, `width` along the ridge and `height` up the slope |
-| `pieces` | `{ type, from, name, product, count, ids }`: by [product](#products) for those that have one, else by the type of the catalog, by file (`from`), or by name for other designed ones. Everything that is placed, trees and sockets as well. What stands on a piece as a part of it isn't counted by itself |
+| `pieces` | `{ type, from, name, product, mass, count, ids }`: by [product](#products) for those that have one, else by the type of the catalog, by file (`from`), or by name for other designed ones. Everything that is placed, trees and sockets as well. What stands on a piece as a part of it isn't counted by itself. `mass` is `{ kg, by }` for all of them [together](#what-things-weigh) |
+| `mass` | of all pieces, without the house itself: `{ kg, guess, missing }`. `guess` is what of `kg` is only guessed, `missing` has the ids of those that aren't in it |
 | `rooms` | `{ id, name, storey }` with the first five fields for each room |
 
-**A written house or a filled one.** Things and colors of rooms that furnish themselves are only in the filled one, `(await fillProps(house, files)).house`, and so is what the file of a piece says of itself: its `product` and its type in the catalog.
+**A written house or a filled one.** Things and colors of rooms that furnish themselves are only in the filled one, `(await fillProps(house, files)).house`, and so is what the file of a piece says of itself: its `product`, its `mass`, its parts and its type in the catalog.
 The areas are otherwise the same in both.
 
 **Exact**, as the house is drawn: both sides of a wall by themselves, each with the surface of its room; walls that end at a roof; arches; where a wall meets another one; roofs that run into each other.
@@ -85,3 +86,53 @@ assert.throws(() => applyOps(house, [typo]), /last digit would have to be 1/)
   a color or a size with a number of its own needs `product` at the thing. One that can't be right is a warning, as all in `meta`, and doesn't count.
 - **Two are the same product** by `gtin`, else by `brand` and `mpn`, else when all fields are alike.
 - There is no price in the house. It is a table of the host, by `gtin`, `mpn`, type or surface, multiplied by what is counted here.
+
+## What things weigh
+
+`massOf(object)` gives the kilograms of a thing, how they are known and where its middle of gravity is: for what a shelf or a floor carries, and how a thing tips in a film.
+
+```js
+import assert from 'node:assert/strict'
+import { massOf, quantities } from 'formhouse'
+import { exampleHouse } from 'formhouse/example'
+
+const top = { shape: 'box', size: [1.2, 0.7, 0.03], at: [0, 0, 0.7], surface: 'wood' }
+// Lacquer says nothing of what is below it.
+const legs = { shape: 'box', size: [0.05, 0.05, 0.7], at: [0.55, 0.3, 0], mirror: 'xy', surface: 'lacquer:#333', material: 'oak' }
+const table = { type: 'custom', parts: [top, legs] }
+const { kg, by, center } = massOf(table)
+// 1.2 x 0.7 x 0.03 m of wood with 650 kg/m³, and four legs of 0.05 x 0.05 x 0.7 m of oak with 700
+assert.deepEqual([kg, by], [21.28, 'parts'])
+assert.ok(center[2] > 0.6)
+
+// What was weighed goes first, and what is not made of parts is guessed.
+assert.equal(massOf({ ...table, mass: 19 }).by, 'stated')
+assert.deepEqual(massOf({ type: 'sofa' }), { kg: 75, by: 'guess' })
+
+const { mass } = quantities(exampleHouse())
+assert.ok(mass.guess <= mass.kg && mass.missing.includes('tree'))
+```
+
+It takes the first of these that is known, and `by` says which:
+
+1. **`stated`**: `mass` at the thing, `set("sofa", { mass: 62 })` in a program, or in the [`meta`](programs.md#what-a-file-says-about-itself) of its file, there one number whatever the options. Another type or another file takes it away, as with a product.
+2. **`parts`**: worked out from the volume of its parts and what they are made of, when at least nine tenths of it are known so.
+3. **`guess`**: what such a type of the catalog usually weighs, in proportion to its size, empty but for the books in a shelf. A designed piece has the type of its `as`. Without a type it is from the parts, with assumptions.
+
+Else it is undefined: trees and what else grows, parts of bare colors, a piece whose file wasn't read.
+
+**What a part is made of** its surface says where that is a material: `wood`, `planks`, `stone`, `glass`, `metal`, `ceramic`, whatever the tint. A color, `plaster`, `lacquer`, `gold`, cloth and a picture are only a skin. There the part says
+it with `material`, a word from the list in [parts](parts.md#fields): `oak`, `steel`, `plastic`, `foam`, `upholstery` (frame, springs and foam together), `paper`. It changes nothing one sees, and wins over the surface. `DENSITY` has the kilograms per cubic metre.
+A `cushion` of cloth is stuffed with foam, and so is a `sheet` thicker than a centimetre; a thinner one is the cloth itself.
+
+**Exact** is the volume, as the parts are drawn: with cuts, holes, copies, hollow bodies, and stretched by `size`. Round things have 24 to 28 sides, which is up to 2 % less.
+
+**Estimated**:
+
+- **Densities** are those of dry, usual stuff: woods differ by a fifth among themselves.
+- **What is drawn as a block is hollow in life**: a cupboard, a fridge, a leg of steel tube. So wood counts at most as boards of 2.5 cm all around, sheet metal as 1.5 mm, iron 5 mm, glass 4 mm, ceramic 8 mm. What is up to twice as thick is solid; when more than a tenth rests on this, it is a `guess`. Something heavy and solid, such as a dumbbell or
+  a log, needs its `mass`.
+- **Parts that overlap** count twice there. In the furniture that comes along that is up to 4 %, with trays set into each other 8.
+- Up to a fifth of the volume may say no material: it is taken to be as the rest, and the answer is a `guess`.
+- `center` is that of the parts, `[right, back, up]` from the origin of the thing, before it is turned, with doors shut. What is guessed by type has none, unless its parts say it.
+- What stands on a thing has its own mass; what is a part of it is in it, also water in a trough.

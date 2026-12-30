@@ -140,6 +140,7 @@ const LOOKS = [
   'turn',
   'power',
   'product',
+  'mass',
 ] as const
 const ROOF_ITEM_SIZES: Record<RoofItem['type'], P2> = { chimney: [0.6, 0.6], skylight: [0.8, 1.2], solar: [3, 1.8] }
 
@@ -1169,9 +1170,9 @@ function keepOneSource(object: HouseObject, before: Partial<HouseObject>, fields
   if (isGiven(fields.from)) {
     if (!isGiven(fields.parts)) delete object.parts
     if (!isGiven(fields.recipe)) delete object.recipe
-    // Another file has other options and is another product.
+    // Another file has other options and is another product with another mass.
     if (fields.from !== before.from)
-      for (const key of [...OF_FILE, 'product'] as const)
+      for (const key of [...OF_FILE, 'product', 'mass'] as const)
         if (key !== 'look' && !isGiven(fields[key])) delete object[key]
     return
   }

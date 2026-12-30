@@ -33,6 +33,8 @@ export interface Prop {
   lift?: number
   /** What the file says it is in a shop, with any options. */
   product?: Product
+  /** What the file says it weighs, in kilograms, with any options. */
+  mass?: number
   /** The files of what it puts on itself, and of what those do; also those that nobody has read. */
   puts?: string[]
   /** The one it came out of, where a look says which one stands for the kind. */
@@ -84,12 +86,13 @@ export function filled(house: WrittenHouse, of: FindProp): FilledHouse {
   const objects = whole.objects.map((object) => {
     const prop = object.from === undefined ? undefined : of(object)
     if (!prop?.parts) return object
-    const { name, as, lift, product, parts } = prop
+    const { name, as, lift, product, mass, parts } = prop
     putIn.add(parts)
     return {
       ...(name !== undefined && { name }),
       ...(as !== undefined && { as }),
       ...(product !== undefined && { product: { ...product } }),
+      ...(mass !== undefined && { mass }),
       ...(lift !== undefined && object.stands === undefined && { lift }),
       ...object,
       parts,

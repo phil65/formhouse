@@ -665,9 +665,15 @@ export function expanded(part: Part): Part[] {
 }
 
 function made(part: Part, shapes: Part[]): Part[] {
-  const { name, surface, glow, mirror, joint, repeat } = part
+  const { name, surface, material, glow, mirror, joint, repeat } = part
   const pose = poseOf(part)
-  const whole = { ...(glow && { glow }), ...(mirror && { mirror }), ...(joint && { joint }), ...(name && { name }) }
+  const whole = {
+    ...(material && { material }),
+    ...(glow && { glow }),
+    ...(mirror && { mirror }),
+    ...(joint && { joint }),
+    ...(name && { name }),
+  }
   return shapes.map((one) => {
     const there = put(one, pose)
     const steps = repeat && listOf(repeat).map((step) => stepFrom(step, part))

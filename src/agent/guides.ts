@@ -110,7 +110,7 @@ const topics = (examples: Examples): Topic[] => [
   },
   {
     name: 'quantities',
-    description: 'For m² to paint or lay, counts: quantities().',
+    description: 'For m² to paint or lay, counts, kg: quantities().',
     body: QUANTITIES,
   },
   {
@@ -176,8 +176,10 @@ return problems()
 const QUANTITIES = `quantities() in a program returns what there is of everything now, in metres and square metres: never work it out from sizes yourself.
 - floors and walls of the rooms by surface, {"parquet": 42.3}: from wall to wall, without doors and windows. ceiling (all of it, along slopes), sloped (what of that is slope), skirting (metres of skirting board).
 - outside.walls and outside.roofs by surface: outer walls above the ground, roofs along the slope.
-- openings: [{type, width, height, exterior, count, ids}], one entry for each size, skylights too. pieces: [{type, from, name, product, count, ids}], everything that is placed, in the garden, too.
+- openings: [{type, width, height, exterior, count, ids}], one entry for each size, skylights too. pieces: [{type, from, name, product, mass, count, ids}], everything that is placed, in the garden, too.
 - Which product of a shop a thing is, only as the person or a page says it: set("sofa", {product: {brand, name, mpn, gtin, url}}), at least one of them. gtin: the digits below the barcode, as a text.
+- What things weigh, in kilograms: mass of each entry of pieces, {kg, by} for all of them together, and mass: {kg, guess, missing} for all pieces: guess is what of kg is only guessed, missing has the ids that no one knows. by: "stated", "parts" (worked out from their volume and material) or "guess": say so.
+- A weight that the person or a page says: set("sofa", {mass: 62}). A designed piece without one: its parts of a bare color or cloth need a material, "oak", "steel", "foam".
 - rooms: [{id, name, storey, floors, walls, ceiling, sloped, skirting}], the same for each room.
 - Net sizes: say that people order some 10% more for cuts and waste. No linings of doors and windows, no edges of steps. There are no prices in the house: ask for one, or work with what the person says.
 Example, paint and parquet:

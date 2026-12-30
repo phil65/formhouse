@@ -50,6 +50,7 @@ export const meta = {
   says the narrow one. Another word is a warning with the closest one, for only who looks for that very word finds it.
 - **`tags`**: where it fits. Any words in small letters with hyphens; `TAGS` has those to agree on: era, culture, setting, material, mood. A tag is a hint and refuses nothing.
 - **`product`**, of a piece only: [which product of a shop](quantities.md#products) it is.
+- **`mass`**, of a piece only: what it weighs in kilograms, where its parts [can't tell](quantities.md#what-things-weigh): a machine, a car.
 - Sizes, colors and what can be set aren't there: they are in the options, or in what is made.
 
 `STOCK` (`formhouse/scenery`) lists the pieces, rooms, styles and layouts that come along, `stockItem(name, text)` reads the same from a file of one's own, and `findInStock` sorts them by a wish:

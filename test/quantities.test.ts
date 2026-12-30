@@ -21,7 +21,7 @@ test('a room of 4 x 3 m, 2.5 m high, with a door and a window', () => {
   const house = shellHouse('Hut', { size: [4.3, 3.3], height: 2.5, roof: { type: 'flat', overhang: 0.2 } })
   house.floors[0]!.walls[1]!.openings.push(WINDOW)
   expect(validateHouse(house)).toEqual([])
-  const { rooms, openings, outside, pieces, ...all } = quantities(house)
+  const { rooms, openings, outside, pieces, mass, ...all } = quantities(house)
   expect(all).toEqual({
     // 4 x 3
     floors: { parquet: 12 },
@@ -38,7 +38,7 @@ test('a room of 4 x 3 m, 2.5 m high, with a door and a window', () => {
     { type: 'door', width: 1, height: 2.1, exterior: true, count: 1, ids: ['front-door'] },
     { type: 'window', width: 1.2, height: 1.3, exterior: true, count: 1, ids: ['window'] },
   ])
-  expect(pieces).toEqual([])
+  expect([pieces, mass]).toEqual([[], { kg: 0, guess: 0, missing: [] }])
   expect(rooms).toEqual([{ id: 'room-1', name: 'Room', storey: 'ground', ...all }])
 })
 

@@ -73,7 +73,7 @@ export function hasFront(o: HouseObject): boolean {
 function objectLine(house: House, object: HouseObject): string {
   const o = asTold(house, object)
   const type = o.type === o.id ? '' : ` ${o.type}`
-  const extra = fields(o, 'from', 'lift', 'stands', 'surface', 'accent', 'power', 'outlet', 'circuit')
+  const extra = fields(o, 'from', 'lift', 'stands', 'surface', 'accent', 'mass', 'power', 'outlet', 'circuit')
   return `${quoted(o)}${type} ${at(o.position)}${hasFront(o) ? ` faces ${facing(o.rotation)}` : ''}, ${objectSize(o).map(n).join('x')}${extra.length ? `, ${extra.join(', ')}` : ''}${o.product ? `, product ${JSON.stringify(productName(o.product))}` : ''}${noted(o)}`
 }
 
