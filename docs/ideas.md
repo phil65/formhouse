@@ -338,7 +338,7 @@ Making a room costs little, choosing one costs a person's time. The checks say w
 score for a furnished room one could make fifty and show three; it would also drive [furniture by optimization](generators.md#worth-trying-the-best-first) and say whether a new set is worth it.
 
 A cheap first test: a person picks favorites among some 30 generated rooms, and one looks whether simple measures (free middle, light, what faces what) or a model that sees pictures
-pick the same. If neither does, there is no score to build on. Not started.
+pick the same. If neither does, there is no score to build on. Done, see below: neither does.
 
 **The same for every level, from parts one can put together** (owner, 2026-12-30: "a bit of brute force, then take the best", with decision models for some of it). Pieces, rooms, houses, layouts and places all are a file with options and a seed, so one small tool would do for all:
 
@@ -356,10 +356,22 @@ pick the same. If neither does, there is no score to build on. Not started.
 - **"A or B?" rather than marks**: marks for pictures lay too close together ([weights](weights.md#a-first-look-at-many-seeds)). Asked both ways round, as a model may prefer the first. Whether that works better is not known.
 - **What it can't do**: better than the best of what is made. If all fifty bedrooms are dull, the program for bedrooms is what to work on.
 
-The first test stays the one above: 30 rooms, a person picks the five best, then numbers and a model do. Only if they agree more often than chance is the rest worth building.
-**Begun on 2026-12-30**: the sheet of 30 living rooms is made, the measures are written down, the person's five are still to come (`experiments/pick-rooms` in the owner's workspace). What the first try showed: look whether the
-rooms differ at all before anybody chooses. In a room with windows on three sides the sofa has one place, whatever the seed; in usual ones it has three or four. In a dining room the table stands in one place in each of the six rooms
-tried, with all of 16 seeds.
+**The test, done on 2026-12-30: neither picks what a person picks.** 30 living rooms of one size, a person took six by how things are arranged. Five ways that were fixed before took five rooms each; chance hits 1.0 of them.
+
+| | Hits of 5 |
+| --- | --- |
+| largest free floor in one piece | 1 |
+| shortest way to the sofa | 1 |
+| least crowded | 0.5 |
+| a decision model, one picture at a time | 0.7 |
+| the same model, "A or B?", all pairs both ways round | 1 |
+
+- `emptySpot`, tried afterwards with four others, hits 3: a hint and no result, and perhaps it only says which rooms have no dining table. One person, one round, some rooms nearly twins.
+- The model put the two rooms last in which things stand in each other's way. No check says anything about these: **a check for cramped rooms is worth more than a score for good ones**, as is asking the person what is wrong with a room.
+- Look first whether the rooms differ at all. In a room with windows on three sides the sofa has one place, whatever the seed; in usual ones it has three or four. In a dining room the table stands in one place in each of the six rooms tried, with all of 16 seeds.
+
+**So there is no tool that makes many and chooses.** One was built as a trial ([pull request 94](https://github.com/phil65/formhouse/pull/94), closed). What is left of the table above, make, drop, measure, sort, is ten lines in a program of an agent, and there the rule can be the one the wish asks for. What the program needs is in formhouse:
+`tryRoom` for a room ([how free a room is](quantities.md#how-free-a-room-is)). The same for a house or a place, only when somebody misses it.
 
 ## Rooms from questions (2026-12-30)
 
