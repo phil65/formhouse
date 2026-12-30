@@ -156,12 +156,30 @@ export interface Apart {
   worst: number
 }
 
-export function offBetween(shape: Shape, other: Shape, count = 300): Apart {
-  const way = (from: Shape, to: Shape) => {
-    const surface = new Surface([to])
-    return placesOn([from], count).map((at) => surface.nearest(at).far)
+export function offBetween(shape: Shape, other: Shape, count = 300, given?: { surface: Surface; points: V3[] }): Apart {
+  const [one, otherSurf] = [given?.surface ?? new Surface([shape]), new Surface([other])]
+  const [fromOne, fromOther] = [given?.points ?? placesOn([shape], count), placesOn([other], count)]
+  const [there, back] = [fromOne.map((at) => otherSurf.nearest(at).far), fromOther.map((at) => one.nearest(at).far)]
+  const mean = (all: number[]) => all.reduce((sum, far) => sum + far, 0) / all.length
+  return { mean: (mean(there) + mean(back)) / 2, worst: Math.max(...there, ...back) }
+}
+
+/** Distance between a shape and a multi-part copy, ignoring hidden seams where sub-parts touch each other. */
+export function offVisible(
+  shape: Shape,
+  others: readonly Shape[],
+  count = 600,
+  given?: { surface: Surface; points: V3[] },
+): Apart {
+  const one = given?.surface ?? new Surface([shape])
+  const other = new Surface(others)
+  const seen = (surface: Surface) => {
+    const all = placesOn(surface.shapes, count)
+    const visible = all.filter((at) => surface.isSeen(at))
+    return visible.length ? visible : all
   }
-  const [there, back] = [way(shape, other), way(other, shape)]
+  const fromOne = given?.points ?? seen(one)
+  const [there, back] = [fromOne.map((at) => other.nearest(at).far), seen(other).map((at) => one.nearest(at).far)]
   const mean = (all: number[]) => all.reduce((sum, far) => sum + far, 0) / all.length
   return { mean: (mean(there) + mean(back)) / 2, worst: Math.max(...there, ...back) }
 }

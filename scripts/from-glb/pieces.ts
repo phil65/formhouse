@@ -43,22 +43,27 @@ const isFrame = ({ part: { shape, outline = [], holes = [], round, rotate } }: F
     }),
   )
 
-function fitted(shape: Shape): Bit[] {
+function fitted(shape: Shape, origin = shape, depth = 0): Bit[] {
   const fits = fitsOf(shape)
   const best = fits[0]!
   const { mean, worst } = best
   const halves = isFrame(best)
-    ? split(shape, { mean: mean + 0.0008, worst: worst + 0.004 })
+    ? split(shape, { mean: mean + 0.0008, worst: worst + 0.004 }, depth === 0)
     : isOff(best, shape)
-      ? split(shape, { mean: Math.min(0.004, mean * 0.8), worst: worst * 0.7 })
+      ? split(shape, { mean: Math.min(0.008, mean * 0.75), worst: worst * 0.7 }, depth === 0)
       : undefined
   // Slivers between two levels nobody misses.
   const bits = halves
     ? halves
         .filter((one) => Math.max(...sizeOf(one)) >= SMALL)
-        .map((one) => ({ shape: one, from: shape, fits: fitsOf(one) }))
-    : [{ shape, from: shape, fits }]
-  return [...bits, ...leftOver(shape, bits)]
+        .flatMap((one) => {
+          const own = fitsOf(one)
+          return depth < 1 && isOff(own[0]!, one)
+            ? fitted(one, origin, depth + 1)
+            : [{ shape: one, from: origin, fits: own }]
+        })
+    : [{ shape, from: origin, fits }]
+  return depth ? bits : [...bits, ...leftOver(shape, bits)]
 }
 
 /** Metres from where on something that sits on a shape is no part of it: a handle that is one piece with its door. */

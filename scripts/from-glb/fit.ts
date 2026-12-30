@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import type { Part } from '../../src/house/schema'
 import { ALONG, cutAt, evenly, type Line, middleOf, type P2, simpler } from './cut'
 import { partShapes, type Shape, shapeOf, type V3 } from './mesh'
-import { type Apart, offBetween, placesOn } from './near'
+import { type Apart, offBetween, placesOn, Surface } from './near'
 
 export interface Fit extends Apart {
   part: Part
@@ -60,12 +60,13 @@ export function fitsOf(shape: Shape): Fit[] {
 
 function bestOf(shape: Shape): Fit[] {
   const best = new Map<string, Fit>()
+  const given = { surface: new Surface([shape]), points: placesOn([shape], 300) }
   for (const part of tries(shape)) {
     const [built] = partShapes([part])
     if (!built!.corners.length) continue
     // Neither into the floor nor above it.
     const sinks = Math.abs(built!.low[2] - shape.low[2])
-    const { mean, worst } = offBetween(shape, built!)
+    const { mean, worst } = offBetween(shape, built!, 300, given)
     const fit = { part, mean, worst: Math.max(worst, 4 * sinks) }
     const other = best.get(part.shape)
     if (!other || costOf(fit) < costOf(other)) best.set(part.shape, fit)
@@ -184,12 +185,16 @@ function* leaning(shape: Shape): Generator<Part> {
 
 function* boards(shape: Shape, axis: 0 | 1 | 2, thick: number): Generator<Part> {
   yield* bands(shape, axis, thick)
+  if (thick < 0.0005) return
   const middle = middleOf(shape)
-  const [line, ...others] = cutAt(shape, axis, middle[axis])
-  if (!line || line.area < 1e-5 || thick < 0.0005) return
+  // If a crossing notch or seam sits right at the middle, try a quarter of the way in.
+  const cut = [0.5, 0.25, 0.75]
+    .map((share) => cutAt(shape, axis, shape.low[axis] + share * thick))
+    .find(([first, ...rest]) => first && first.area >= 1e-5 && !rest.some(({ area }) => area > first.area * 0.05))
+  if (!cut) return
+  const [line, ...others] = cut
+  if (!line) return
   const holes = others.filter(({ area }) => area < -1e-5)
-  // Another piece of it beside the first: this is no board.
-  if (others.some(({ area }) => area > line.area * 0.05)) return
   const place: Part =
     axis === 2
       ? { shape: 'outline', flat: true, thick: mm(thick), at: [0, 0, mm(shape.low[2])] }
@@ -244,12 +249,14 @@ function* turned(shape: Shape, size: V3, at: V3): Generator<Part> {
   if (rings.some(([, line]) => !line)) return
   const widths = rings.map(([, line]) => (line!.rect[2] - line!.rect[0]) / wide)
   yield { shape: 'cylinder', size: all(size), at }
-  yield {
-    shape: 'cylinder',
-    size: [mm(widths[0]! * wide), mm(widths[0]! * wide), mm(size[2])],
-    at,
-    top: mm(widths.at(-1)! / widths[0]!),
-  }
+  const top = widths[0]! > 0 ? mm(widths.at(-1)! / widths[0]!) : 0
+  if (top >= 0.05 && top <= 10)
+    yield {
+      shape: 'cylinder',
+      size: [mm(widths[0]! * wide), mm(widths[0]! * wide), mm(size[2])],
+      at,
+      top,
+    }
   yield {
     shape: 'turned',
     size: all(size),
@@ -343,6 +350,7 @@ function* bars(shape: Shape): Generator<Part> {
     const thick = mm(thickAt(first))
     if (thick < 0.001 || thick > length * 0.6) continue
     const top = Math.round((thickAt(last) / thickAt(first)) * 100) / 100
+    if (!Number.isFinite(top) || top < 0.05 || top > 10) continue
     // One that stands on something is cut level there.
     const more = { thick, ...(Math.abs(top - 1) > 0.05 && { top }), ...(axis === 2 && { foot: true }) }
     yield { shape: 'tube', path: [all(from), all(to)], ...more }
