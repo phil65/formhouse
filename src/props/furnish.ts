@@ -302,10 +302,19 @@ function nearby(house: House, floor: Floor, room: Room): House {
     const [a, b, c, d] = bounds([from, to])
     return a < e + 0.5 && c > w - 0.5 && b < n + 0.5 && d > s - 0.5
   })
+  // What stands on a thing of the room is in nobody's way: it comes there with that.
+  const byId = new Map(house.objects.map((one) => [one.id, one]))
+  const hasBase = ({ stands }: HouseObject, deepest = 20): boolean => {
+    if (stands === undefined || !deepest) return true
+    const base = byId.get(readStands(stands).id)
+    return base !== undefined && hasBase(base, deepest - 1)
+  }
   return {
     ...house,
     floors: house.floors.map((one) => (one === floor ? { ...floor, walls, rooms: [room] } : one)),
-    objects: house.objects.filter((one) => isStairs(one.type) || (one.floor === floor.id && isNear(one.position, 2))),
+    objects: house.objects.filter(
+      (one) => isStairs(one.type) || (one.floor === floor.id && isNear(one.position, 2) && hasBase(one)),
+    ),
   }
 }
 

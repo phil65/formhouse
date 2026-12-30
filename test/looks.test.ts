@@ -155,7 +155,7 @@ export default (where, dice, { legs }) => ({ parts: [part('leg', { shape: 'box',
     const { said, parts } = await fill(furnished(undefined, { id: 'a', from: 'throne' }, { id: 'b', from: 'cushion' }))
     expect(said).toEqual([
       expect.stringContaining(
-        'object "a": the file "throne" is missing: no look says which file stands for this kind, as in "kinds": {"throne": "my-throne.prop.ts"}, and none of this name comes along: there are armchair, bed, ',
+        'object "a": the file "throne" is missing: no look says which file stands for this kind, as in "kinds": {"throne": "my-throne.prop.ts"}, and none of this name comes along: there are armchair, barrel, bed, ',
       ),
     ])
     expect(parts[1]!.pad).toBeDefined()
@@ -247,7 +247,7 @@ export default (where, dice, { legs }) => ({ parts: [part('leg', { shape: 'box',
       expect(kind(value)).toContain('kinds: armchair must be the name of a file such as "toadstool.prop.ts"')
     expect(kind([])).toContain('or a list of up to 24 of these, got []')
     expect(kind(['a.prop.ts', 'sofaa'])).toContain('and "sofaa" is neither; did you mean "sofa"?')
-    expect(kind('qqqqqq')).toContain('and "qqqqqq" is neither; there are armchair, bed, ')
+    expect(kind('qqqqqq')).toContain('and "qqqqqq" is neither; there are armchair, barrel, bed, ')
     // A room is no piece. What a kind of somebody's own is for nobody knows here.
     expect(kind('living')).toContain('"living" is neither')
     expect(wrong({ kinds: { living: 'sofa' } })).toContain('"cosy.room.ts" or of a room that comes along')

@@ -722,6 +722,7 @@ export const SHIPPED: Record<string, Shipped> = {
         type: 'string',
         enum: ['mixed', 'one', 'two'],
         default: 'mixed',
+        description: 'One is low under the eaves, two are usual in a main street',
       },
       detail: {
         type: 'string',

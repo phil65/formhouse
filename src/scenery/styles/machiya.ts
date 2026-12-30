@@ -28,7 +28,10 @@ export const options = {
     default: 'mixed',
     description: 'Town houses with shops, inns and plastered storehouses, thatched farmhouses on the outskirts',
   },
-  storeys: { type: 'string', enum: ['mixed', 'one', 'two'], default: 'mixed' },
+  storeys: {
+    type: 'string', enum: ['mixed', 'one', 'two'], default: 'mixed',
+    description: 'One is low under the eaves, two are usual in a main street',
+  },
   detail: {
     type: 'string',
     enum: ['mixed', 'plain', 'rich'],

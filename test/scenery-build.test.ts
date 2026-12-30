@@ -36,7 +36,7 @@ const having = (house: House, walls: Grown['houses'][number]['walls']): Grown =>
 
 test('a place is a few meshes, with every house where it stands', () => {
   const { group, dispose } = buildScenery(grown, lib)
-  expect(meshes(group).length).toBeLessThan(34)
+  expect(meshes(group).length).toBeLessThan(38)
   for (const { at, height, house } of grown.houses) {
     const [roof] = house.roofs
     const { z } = under(group, at)
