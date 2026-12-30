@@ -1,6 +1,10 @@
 import type { Dice, OptionsOf, Where } from 'formhouse/piece'
 
-// A low bed: a thin deck that seems to float, and a long headboard on spindles
+export const meta = {
+  about: 'A low bed: a thin deck that seems to float, and a long headboard on spindles',
+  roles: ['bed'],
+  tags: ['midcentury', 'elegant', 'wood'],
+} as const
 
 export const options = {
   width: { type: 'number', minimum: 0.8, maximum: 2, multipleOf: 0.1, default: 1.6, description: 'Of the mattress; two pillows from 1.4' },

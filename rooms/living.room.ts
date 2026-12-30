@@ -1,6 +1,10 @@
 import type { Dice, OptionsOf, Place, Side, Things, Where, Zone, ZoneWall } from 'formhouse/room'
 
-// A living room: a sofa, a low table and seats; a large one also has a corner to read, to work or to eat
+export const meta = {
+  about: 'A living room: a sofa, a low table and seats; a large one also has a corner to read, to work or to eat',
+  roles: ['living'],
+  tags: [],
+} as const
 
 export const options = {
   seats: { type: 'integer', minimum: 2, maximum: 9, default: 4, description: 'Around the low table, as far as there is room' },

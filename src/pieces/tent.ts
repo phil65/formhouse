@@ -52,7 +52,11 @@ export const options: Options = {
 
 const text: string = `import type { Dice, OptionsOf, Where } from 'formhouse/piece'
 
-// A dome tent for a garden or a camp: two poles cross over it, one goes in from its front
+export const meta = {
+  about: 'A dome tent for a garden or a camp: two poles cross over it, one goes in from its front',
+  roles: ['tent'],
+  tags: ['camp', 'garden', 'cloth'],
+} as const
 
 export const options = {
   width: { type: 'number', minimum: 1.6, maximum: 3.6, multipleOf: 0.1, default: 2.2, description: 'It is as deep, without its porch' },

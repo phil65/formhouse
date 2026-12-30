@@ -8,7 +8,7 @@ import { CodeError, fail, type RunOptions } from '../sandbox/code.js'
 import { type Generator, generatorOf, type Help, NO_FUNCTION } from '../sandbox/generator.js'
 import { type Options, optionsIn, type OptionValues } from '../sandbox/options.js'
 import { got } from '../sandbox/words.js'
-import { NoTime, ONE, rounded } from './program.js'
+import { type About, aboutOf, NoTime, ONE, rounded } from './program.js'
 
 const LARGEST = 500_000
 /** Things of one arrangement. */
@@ -102,7 +102,7 @@ export interface RoomRun {
   arrangements: Listed[][]
   faults: PropFault[]
 }
-export interface RoomProgram {
+export interface RoomProgram extends About {
   options: Options
   run(where: RoomWhere, roll: (name: string) => number, set: OptionValues, limits: RunOptions): Promise<RoomRun>
 }
@@ -117,11 +117,11 @@ const broken = (...faults: PropFault[]): RoomRun => ({ arrangements: [], faults 
 export async function roomProgramOf(text: string, limits: RunOptions = {}): Promise<RoomProgram | PropFault[]> {
   try {
     const generator = generatorOf(text, { timeout: ONE, most: LARGEST, helpers: ['thing'], refuse: REFUSE })
-    const found = await generator.constants(['options'], limits)
+    const found = await generator.constants(['options', 'meta'], limits)
     const { options, wrong } = optionsIn(found.options)
     if (wrong.length)
       return wrong.map(({ message, name }) => error(`can't run: ${message}`, generator.lineOf('options', name)))
-    return { options, run: (...given) => runOnce(generator, ...given) }
+    return { options, ...aboutOf(generator, found.meta, 'room'), run: (...given) => runOnce(generator, ...given) }
   } catch (problem) {
     return [faultOf(problem, limits)]
   }

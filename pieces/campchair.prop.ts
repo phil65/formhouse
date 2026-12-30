@@ -1,6 +1,10 @@
 import type { Dice, OptionsOf, Where } from 'formhouse/piece'
 
-// A folding chair for a camp: cloth between crossed rods
+export const meta = {
+  about: 'A folding chair for a camp: cloth between crossed rods',
+  roles: ['chair'],
+  tags: ['camp', 'garden', 'cloth'],
+} as const
 
 export const options = {
   width: { type: 'number', minimum: 0.5, maximum: 1.2, multipleOf: 0.05, default: 0.6, description: 'Between its arms; from 1 on it is for two' },

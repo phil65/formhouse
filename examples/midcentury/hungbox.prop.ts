@@ -1,6 +1,10 @@
 import type { Dice, Joint, OptionsOf, Where } from 'formhouse/piece'
 
-// A small box beside a bed that hangs between two slim hoops: an open niche above a drawer, and nothing below
+export const meta = {
+  about: 'A small box beside a bed that hangs between two slim hoops: an open niche above a drawer, and nothing below',
+  roles: ['nightstand'],
+  tags: ['midcentury', 'elegant', 'wood'],
+} as const
 
 export const options = {
   width: { type: 'number', minimum: 0.35, maximum: 0.6, multipleOf: 0.05, default: 0.5, description: 'With its hoops' },

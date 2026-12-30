@@ -207,6 +207,8 @@ export {
   standardRoom,
   standardRooms,
 } from './props/standard.js'
+export { findInStock, type Level, type Meta, ROLES, rolesOf, type StockItem, type StockWish, TAGS } from './meta.js'
+export { stockItem } from './meta-file.js'
 export type { Option, Options, OptionsOf, OptionsSchema, OptionValues } from './sandbox/options.js'
 export { type PropText, propText } from './props/text.js'
 

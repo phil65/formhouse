@@ -1,6 +1,10 @@
 import type { Dice, OptionsOf, PartFields, Where } from 'formhouse/piece'
 
-// A desk to sit at from the front, with a chest of drawers under one end
+export const meta = {
+  about: 'A desk to sit at from the front, with a chest of drawers under one end',
+  roles: ['desk'],
+  tags: [],
+} as const
 
 export const options = {
   width: { type: 'number', minimum: 0.9, maximum: 2, multipleOf: 0.1, default: 1.4 },

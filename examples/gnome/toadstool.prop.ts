@@ -1,6 +1,10 @@
 import type { Dice, OptionsOf, Where } from 'formhouse/piece'
 
-// A toadstool to sit on, with a leaf to lean on
+export const meta = {
+  about: 'A toadstool to sit on, with a leaf to lean on',
+  roles: ['armchair'],
+  tags: ['fairy-tale', 'forest', 'playful'],
+} as const
 
 export const options = {
   accent: { type: 'string', format: 'color', default: '#c9402f', description: 'Of the cap' },

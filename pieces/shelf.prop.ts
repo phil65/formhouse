@@ -1,6 +1,10 @@
 import type { Dice, OptionsOf, Where } from 'formhouse/piece'
 
-// A bookshelf, filled by chance: each seed has other books in it
+export const meta = {
+  about: 'A bookshelf, filled by chance: each seed has other books in it',
+  roles: ['shelf'],
+  tags: ['wood'],
+} as const
 
 export const options = {
   width: { type: 'number', minimum: 0.4, maximum: 1.6, multipleOf: 0.1, default: 0.9 },

@@ -1,6 +1,10 @@
 import type { Dice, OptionsOf, Place, Things, Where, Zone, ZoneWall } from 'formhouse/room'
 
-// A bedroom: a bed for one or two, a wardrobe, and what else there is room for
+export const meta = {
+  about: 'A bedroom: a bed for one or two, a wardrobe, and what else there is room for',
+  roles: ['bedroom'],
+  tags: [],
+} as const
 
 export const options = {
   beds: { type: 'string', enum: ['any', 'double', 'single', 'two'], default: 'any', description: 'Any: a double one where there is room for it' },

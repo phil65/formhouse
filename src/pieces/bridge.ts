@@ -56,7 +56,11 @@ export const options: Options = {
 
 const text: string = `import type { Dice, OptionsOf, Where } from 'formhouse/piece'
 
-// A bridge for a way, from left to right: of boards on posts, or of stone with an arch below
+export const meta = {
+  about: 'A bridge for a way, from left to right: of boards on posts, or of stone with an arch below',
+  roles: ['bridge'],
+  tags: ['wood', 'stone'],
+} as const
 
 export const options = {
   long: { type: 'number', minimum: 6, maximum: 34, multipleOf: 0.01, default: 16 },

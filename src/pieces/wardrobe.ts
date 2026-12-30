@@ -47,7 +47,11 @@ export const options: Options = {
 
 const text: string = `import type { Dice, Joint, OptionsOf, Where } from 'formhouse/piece'
 
-// A wardrobe with doors; how many follows from its width
+export const meta = {
+  about: 'A wardrobe with doors; how many follows from its width',
+  roles: ['wardrobe'],
+  tags: ['wood'],
+} as const
 
 export const options = {
   width: { type: 'number', minimum: 0.6, maximum: 3, multipleOf: 0.1, default: 1.5 },

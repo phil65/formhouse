@@ -37,12 +37,13 @@ import { type Furnished, isFurnished, roomKey, thingsOf, withRooms } from '../ho
 import type { Change, Changes, Control, Floor, House, HouseObject, Opening, P2, P3, Room } from '../house/schema.js'
 import { refuseBroken, validateObject } from '../house/validate.js'
 import { bench, designProblems, named } from '../house/workshop.js'
+import type { Meta } from '../meta.js'
 import type { RunOptions, Signal } from '../sandbox/code.js'
 import { chance } from '../sandbox/dice.js'
 import { heard, optionFaults, type Options, type OptionsSchema, schemaOf, taken, valuesOf } from '../sandbox/options.js'
 import { onto } from './onto.js'
 import { standardPiece, standardRoom } from './standard.js'
-import type { Placed, PropProgram } from './program.js'
+import type { About, Placed, PropProgram } from './program.js'
 
 /** Milliseconds for all props of a house, however many there are; one run may take 3000. */
 export const ALL = 15_000
@@ -665,10 +666,13 @@ export const roomOptions = async (text: string, work?: OptionsWork): Promise<Fil
 type OptionsWork = Pick<PropsOptions, 'timeout' | 'signal'>
 interface FileOptions {
   schema?: OptionsSchema
+  /** What it says about itself. */
+  meta?: Meta
+  /** Without a `schema` why it can't be used, else what is wrong with its `meta`. */
   problems: PropFault[]
 }
 async function optionsOf(
-  read: (text: string, limits: RunOptions) => Promise<{ options: Options } | PropFault[]>,
+  read: (text: string, limits: RunOptions) => Promise<({ options: Options } & About) | PropFault[]>,
   text: string,
   { timeout = ALL, signal }: OptionsWork = {},
 ): Promise<FileOptions> {
@@ -677,7 +681,15 @@ async function optionsOf(
     if (error instanceof NoTime) return [noTime(timeout)]
     throw error
   })
-  return Array.isArray(program) ? { problems: program } : { schema: schemaOf(program.options), problems: [] }
+  if (Array.isArray(program)) return { problems: program }
+  const { options, meta, aside } = program
+  return { schema: schemaOf(options), ...(meta && { meta }), problems: aside }
+}
+
+/** What is wrong with what a file says about itself; why it can't be used is told by its run. */
+async function asideOf(read: Promise<FileOptions>): Promise<PropFault[]> {
+  const { schema, problems } = await read
+  return schema ? problems : []
 }
 
 export interface PropCheck extends Omit<Prop, 'faults'> {
@@ -712,11 +724,13 @@ export async function checkProp(
         ? wrongInLook(look, await textOf(look))
         : readLook(look).wrong.map(({ message }) => message)
   const { parts, lift } = prop
+  const aside = await asideOf(propOptions(text, work))
   return {
     ...prop,
     ...(parts && { size: partsSize(parts) }),
     problems: [
       ...faults,
+      ...aside,
       ...wrongLook.map((message): PropFault => ({ severity: 'warning', message: `look: ${message}` })),
       ...(parts ? designProblems(parts, lift !== undefined) : []).map((message): PropFault => ({
         severity: 'warning',
@@ -770,9 +784,11 @@ export async function checkRoom(
     Object.assign((one: NamedProp) => of(one), { room: () => alone }),
     'error',
   )
+  const aside = await asideOf(roomOptions(text, work))
   return {
     problems: [
       ...made.faults,
+      ...aside,
       ...inside.faults,
       ...wrong.map(({ message }) => failed(message)),
       ...(made.left.length

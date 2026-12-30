@@ -1,4 +1,9 @@
 {
+  "meta": {
+    "about": "Low furniture of teak on slanting legs, with teal, ochre and brass",
+    "roles": ["furniture", "colors"],
+    "tags": ["midcentury", "wood", "elegant"]
+  },
   "values": {
     "era": "modern",
     "wood": "#86512f",

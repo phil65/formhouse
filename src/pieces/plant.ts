@@ -43,7 +43,11 @@ export const options: Options = {
 
 const text: string = `import type { Dice, OptionsOf, Where } from 'formhouse/piece'
 
-// A plant with large leaves in a pot: each seed grows in its own way
+export const meta = {
+  about: 'A plant with large leaves in a pot: each seed grows in its own way',
+  roles: ['plant'],
+  tags: [],
+} as const
 
 export const options = {
   height: { type: 'number', minimum: 0.3, maximum: 1.8, multipleOf: 0.1, default: 1 },

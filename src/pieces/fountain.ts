@@ -44,7 +44,11 @@ export const options: Options = {
 
 const text: string = `import type { Dice, OptionsOf, Where } from 'formhouse/piece'
 
-// A fountain for a square: a round basin with a column, from whose bowl the water falls
+export const meta = {
+  about: 'A fountain for a square: a round basin with a column, from whose bowl the water falls',
+  roles: ['fountain'],
+  tags: ['city', 'stone'],
+} as const
 
 export const options = {
   width: { type: 'number', minimum: 2, maximum: 5, multipleOf: 0.2, default: 3.4 },

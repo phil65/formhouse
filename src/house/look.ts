@@ -5,6 +5,7 @@
 import { isStandard, STANDARD } from '../pieces/index.js'
 import { isStandardRoom, STANDARD_ROOM } from '../rooms/index.js'
 import { chance } from '../sandbox/dice.js'
+import { metaIn } from '../meta.js'
 import { closest } from './find.js'
 import { roomAt } from './plan.js'
 import type { House, HouseObject, Look, P2 } from './schema.js'
@@ -105,7 +106,7 @@ export function readLook(value: unknown, most = MOST): { look: Look; wrong: Wron
   return { look, wrong }
 }
 
-/** The look in the text of a file, as JSON, with the line of what is wrong in it. */
+/** The look in the text of a file, as JSON, which may also say what it is in `meta`, with the line of what is wrong in it. */
 export function lookIn(text: string): { look: Look; wrong: { message: string; line?: number }[] } {
   const lineAt = (at: number) => (at < 0 ? {} : { line: text.slice(0, at).split('\n').length })
   let value: unknown
@@ -116,10 +117,14 @@ export function lookIn(text: string): { look: Look; wrong: { message: string; li
     const at = Number(/position (\d+)/.exec(String(error))?.[1] ?? -1)
     return { look: {}, wrong: [{ message: `is no JSON; a look is like ${LIKE}`, ...lineAt(at) }] }
   }
-  const { look, wrong } = readLook(value)
+  const { meta, ...rest } = isBag(value) ? value : {}
+  const about = metaIn(meta, 'look')
+  const { look, wrong } = readLook(isBag(value) ? rest : value)
   return {
     look,
-    wrong: wrong.map(({ message, key }) => ({ message, ...lineAt(key ? text.indexOf(JSON.stringify(key)) : -1) })),
+    wrong: [...wrong, ...about.wrong.map(({ message, field }) => ({ message, key: field ?? 'meta' }))].map(
+      ({ message, key }) => ({ message, ...lineAt(key ? text.indexOf(JSON.stringify(key)) : -1) }),
+    ),
   }
 }
 

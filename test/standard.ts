@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { basename } from 'node:path'
 import { propOptions, roomOptions } from '../src/props/fill'
-import { asModule, written } from './styles'
+import { asModule, whole, written } from './styles'
 
 /** What must be in `src/pieces/` or `src/rooms/`; `bun scripts/pieces.ts` writes both. */
 export async function standardFiles(folder: string): Promise<Record<string, string>> {
@@ -12,22 +12,23 @@ export async function standardFiles(folder: string): Promise<Record<string, stri
   for (const file of readdirSync(folder).sort()) {
     const name = file.replace(/\.(prop|room)\.ts$/, '')
     const text = readFileSync(`${folder}/${file}`, 'utf8')
-    const { schema, problems } = await (isRoom ? roomOptions : propOptions)(text)
-    if (!schema) throw new Error(`${file}: ${problems[0]!.message}`)
-    const about = /^\/\/ (.+)$/m.exec(text)?.[1]
-    if (!about) throw new Error(`${file} needs a line "// …" that says what it is`)
+    const { schema, meta, problems } = await (isRoom ? roomOptions : propOptions)(text)
+    if (!schema || problems.length) throw new Error(`${file}: ${problems[0]!.message}`)
     files[`${name}.ts`] = `${head}import type { Options } from '../sandbox/options.js'
 
 export const options: Options = ${written(schema.properties, '')}
 
 ${asModule(text)}`
-    rows.push(`  ${name}: {\n    about: ${written(about, '')},\n    load: () => import('./${name}.js'),\n  },\n`)
+    rows.push(
+      `  ${name}: {\n    meta: ${written(whole(file, meta), '    ')},\n    load: () => import('./${name}.js'),\n  },\n`,
+    )
   }
   const [list, is] = isRoom ? ['STANDARD_ROOM', 'isStandardRoom'] : ['STANDARD', 'isStandard']
-  files['index.ts'] = `${head}import type { Options } from '../sandbox/options.js'
+  files['index.ts'] = `${head}import type { Meta } from '../meta.js'
+import type { Options } from '../sandbox/options.js'
 
 interface Standard {
-  about: string
+  meta: Meta
   load: () => Promise<{ default: string; options: Options }>
 }
 

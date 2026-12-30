@@ -224,6 +224,7 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
   of that name is then the armchair as well.
 - `STANDARD_PIECES` has the names with their line, `standardPieces()` all of them with their options (a JSON Schema) and their text, `standardPiece('sofa')`
   one. **To make one's own, copy the text** into `my-sofa.prop.ts` and change it.
+- Each says [what it can be used as and where it fits](programs.md#what-a-file-says-about-itself): `findInStock(STOCK, { role: 'seat' })`.
 - A text is only loaded when a house names the piece. A later release may draw one differently; `freezeHouse` keeps it as it is.
 - [examples/gnome](../examples/gnome) is a look with six pieces of its own, a toadstool for an armchair and a leaf for a blanket. It furnishes any
   house that only names kinds. [examples/midcentury](../examples/midcentury) does the same with furniture of the fifties: slanted legs, bent shells.

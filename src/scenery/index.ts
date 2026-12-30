@@ -25,6 +25,8 @@ export {
   styleOptions,
   styleText,
 } from './grow.js'
+export { STOCK } from './stock.js'
+export { findInStock, type Meta, type StockItem, type StockWish } from '../meta.js'
 export type { Dice } from '../sandbox/dice.js'
 export type { Option as StyleOption, Options as StyleOptions, OptionsOf, OptionsSchema } from '../sandbox/options.js'
 export { type StyleProblem, styleLines } from './reasons.js'

@@ -1,6 +1,10 @@
 import type { Dice, OptionsOf, Where } from 'formhouse/piece'
 
-// A light armchair: cushions in an open wooden frame
+export const meta = {
+  about: 'A light armchair: cushions in an open wooden frame',
+  roles: ['armchair'],
+  tags: [],
+} as const
 
 export const options = {
   width: { type: 'number', minimum: 0.65, maximum: 1.1, multipleOf: 0.05, default: 0.75, description: 'With its arms' },

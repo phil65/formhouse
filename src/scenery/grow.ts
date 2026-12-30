@@ -8,6 +8,7 @@ import { Kept } from '../kept.js'
 import { reader, type ReadProp, type Text } from '../props/fill.js'
 import { heard, mayHear, type OptionsSchema, type OptionValues, schemaOf, taken, valuesOf } from '../sandbox/options.js'
 import { got } from '../sandbox/words.js'
+import type { Meta } from '../meta.js'
 import { type Steps, Turns } from '../steps.js'
 import { farFrom, onPlan } from './box.js'
 import { manyFrom, noStyle, placeOf, settingsOf, shapeOf, type Terms, termsOf } from './check.js'
@@ -31,6 +32,7 @@ import { Reasons, StyleError, type StyleProblem } from './reasons.js'
 import { refusalsIn } from './refusal.js'
 import { type Land, landOf } from './said.js'
 import type { Grown, GrownHouse, Plot, Scenery, Water, Waters } from './schema.js'
+import { STOCK } from './stock.js'
 import { SHIPPED } from './styles/index.js'
 import type { Room } from './style.js'
 import { foliageOf, treesOfFile } from './foliage.js'
@@ -93,22 +95,26 @@ export const styleText = async (name: string): Promise<string | undefined> =>
   Object.hasOwn(SHIPPED, name) ? (await SHIPPED[name]!.text()).default : undefined
 
 /**
- * What a style has to set, as one JSON Schema: of one that comes along by its name, of any other by its text. It grows
+ * What a style has to set, as one JSON Schema, and what it says about itself: of one that comes along by its name, of any other by its text. It grows
  * nothing; without a schema `problems` says why, for `styleLines` to put into words.
  */
 export async function styleOptions(
   style: string,
   work: Work = {},
-): Promise<{ schema?: OptionsSchema; problems: StyleProblem[] }> {
+): Promise<{ schema?: OptionsSchema; meta?: Meta; problems: StyleProblem[] }> {
   const known = termsOf(style)
-  if (known) return { schema: schemaOf(known.options), problems: [] }
+  if (known) {
+    const { level: _, name: __, ...meta } = STOCK.find((one) => one.level === 'style' && one.name === style)!
+    return { schema: schemaOf(known.options), meta, problems: [] }
+  }
   if (!/\n|export/.test(style)) {
     const message = `no style that comes along is called ${got(style)}: of any other give the text, not the name`
     return { problems: [{ severity: 'error', message, plots: [] }] }
   }
   try {
     const { Program } = await import('./program.js')
-    return { schema: schemaOf((await Program.read(style, work)).options), problems: [] }
+    const { options, meta, aside } = await Program.read(style, work)
+    return { schema: schemaOf(options), ...(meta && { meta }), problems: aside }
   } catch (error) {
     if (error instanceof StyleError) return { problems: error.problems }
     throw error

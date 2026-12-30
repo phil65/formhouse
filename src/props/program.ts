@@ -4,6 +4,7 @@ import { isRecord, LONGEST_PART } from '../house/shapes.js'
 import type { Control, HouseObject, P3, Part } from '../house/schema.js'
 import { validateObject } from '../house/validate.js'
 import { CodeError, fail, type RunOptions } from '../sandbox/code.js'
+import { type Level, type Meta, metaIn } from '../meta.js'
 import { type Generator, generatorOf, type Help, NO_FUNCTION } from '../sandbox/generator.js'
 import { type Option, type Options, optionsIn, type OptionValues, textsOf, valuesOf } from '../sandbox/options.js'
 import { got } from '../sandbox/words.js'
@@ -58,7 +59,22 @@ export interface Made extends Pick<Prop, 'name' | 'lift' | 'faults'> {
 /** It got less than a run may take, and wasn't done by then. */
 export class NoTime extends Error {}
 
-export interface PropProgram {
+/** What the file of a piece or a room says about itself. */
+export interface About {
+  meta?: Meta
+  /** Warnings for whoever writes it: it works all the same. */
+  aside: PropFault[]
+}
+export function aboutOf(generator: Generator, said: unknown, level: Level): About {
+  const { meta, wrong } = metaIn(said, level)
+  const aside = wrong.map(({ message, field }): PropFault => {
+    const line = generator.lineOf('meta', field)
+    return { severity: 'warning', message, ...(line !== undefined && { line }) }
+  })
+  return { ...(meta && { meta }), aside }
+}
+
+export interface PropProgram extends About {
   options: Options
   /** `set` has every option. Rejects when it is aborted, or with `NoTime`. */
   run(where: Where, roll: (name: string) => number, set: OptionValues, limits: RunOptions): Promise<Made>
@@ -75,11 +91,11 @@ const broken = (...faults: PropFault[]): Made => ({ parts: [], puts: [], faults 
 export async function programOf(text: string, limits: RunOptions = {}): Promise<PropProgram | PropFault[]> {
   try {
     const generator = generatorOf(text, { timeout: ONE, most: LARGEST, helpers: ['part', 'put'], refuse: REFUSE })
-    const found = await generator.constants(['options'], limits)
+    const found = await generator.constants(['options', 'meta'], limits)
     const { options, wrong } = optionsIn(found.options)
     if (wrong.length)
       return wrong.map(({ message, name }) => error(`can't run: ${message}`, generator.lineOf('options', name)))
-    return { options, run: (...given) => runOnce(generator, ...given) }
+    return { options, ...aboutOf(generator, found.meta, 'piece'), run: (...given) => runOnce(generator, ...given) }
   } catch (problem) {
     return [faultOf(problem, limits)]
   }

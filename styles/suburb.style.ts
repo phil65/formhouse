@@ -5,6 +5,12 @@ import type { Dice, OptionsOf, Refusal, StylePlot, Wishes } from 'formhouse/scen
 // Each is planned from the rooms that are wished for: a hall with the front door and the stairs, a band of rooms to the street and one
 // to the garden, a strip of hall between them as long as the doors need it. In a village a plot gets both halves or a whole row.
 
+export const meta = {
+  about: 'Homes as most people have them: detached, semi-detached, one in a row or a bungalow',
+  roles: ['house', 'townhouse'],
+  tags: ['contemporary', 'suburb', 'plain'],
+} as const
+
 const R = (n) => Math.round(n * 1000) / 1000
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
 const sum = (list) => list.reduce((a, b) => a + b, 0)

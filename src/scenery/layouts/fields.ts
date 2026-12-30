@@ -92,6 +92,11 @@ export const DRAWING: Shape = {
 const TOWN_HOUSES = 90
 export const LAYOUTS = {
   'old-town': {
+    meta: {
+      about: 'A market town: two old roads that cross at a market with a church, and winding lanes around them',
+      roles: ['town'],
+      tags: ['medieval', 'central-european'],
+    },
     make: oldTown,
     names: streetNames,
     houses: TOWN_HOUSES,

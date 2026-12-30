@@ -1,6 +1,10 @@
 import type { Dice, OptionsOf, Place, Things, Where, Zone } from 'formhouse/room'
 
-// A study: a desk with light from a window, shelves, and a chair to read in
+export const meta = {
+  about: 'A study: a desk with light from a window, shelves, and a chair to read in',
+  roles: ['study'],
+  tags: [],
+} as const
 
 export const options = {
   desks: { type: 'integer', minimum: 1, maximum: 3, default: 1 },

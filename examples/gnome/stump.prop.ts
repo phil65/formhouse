@@ -1,6 +1,10 @@
 import type { Dice, OptionsOf, Where } from 'formhouse/piece'
 
-// The stump of a tree with its roots: a low table
+export const meta = {
+  about: 'The stump of a tree with its roots: a low table',
+  roles: ['coffeetable'],
+  tags: ['fairy-tale', 'forest', 'wood', 'rustic'],
+} as const
 
 export const options = {
   width: { type: 'number', minimum: 0.35, maximum: 1.4, multipleOf: 0.05, default: 0.75, description: 'Of the top; 0.95 at most' },

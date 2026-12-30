@@ -37,7 +37,11 @@ export const options: Options = {
 
 const text: string = `import type { Dice, OptionsOf, Where } from 'formhouse/piece'
 
-// A street lamp: a lantern on a post, or hanging from an arm to the front
+export const meta = {
+  about: 'A street lamp: a lantern on a post, or hanging from an arm to the front',
+  roles: ['streetlamp'],
+  tags: ['city', 'village', 'metal'],
+} as const
 
 export const options = {
   height: { type: 'number', minimum: 2.4, maximum: 5, multipleOf: 0.1, default: 3.4 },

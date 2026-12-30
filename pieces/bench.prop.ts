@@ -1,6 +1,10 @@
 import type { Dice, OptionsOf, Where } from 'formhouse/piece'
 
-// A bench of boards, for a garden or a hall
+export const meta = {
+  about: 'A bench of boards, for a garden or a hall',
+  roles: ['bench'],
+  tags: ['garden', 'wood'],
+} as const
 
 export const options = {
   width: { type: 'number', minimum: 0.9, maximum: 2.4, multipleOf: 0.1, default: 1.5 },

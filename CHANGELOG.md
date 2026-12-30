@@ -4,6 +4,7 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- **What a file is, in the same words on every level**: pieces, rooms, styles, layouts and looks say in `meta` what they are (`about`), what they can be used as (`roles`) and where they fit (`tags`). `STOCK` lists all that comes along, `stockItem` reads the same from a file of your own, and `findInStock(STOCK, { role: 'seat', tags: ['midcentury'] })` has the best first. It is for choosing files when something is written; nothing is drawn by it.
 - **`layout: old-town`** grows a market town with a church, winding lanes and blocks filled by walking distance. Draw your own streets or keep them with `freezeLayout`. Finding a course for a river takes a fifth of the time.
 - **`moveWall(id, metres, {to, only})`** in programs of an agent, and as a function that gives the ops for it: a wall moves with all that hangs on it. The walls that meet it get longer or shorter, the rooms on both sides follow, and so do a roof whose edge lies on it, a terrace that ends at it,
   cables in it and what stands with its back to it. `only: "living"` moves the part along that room and puts a step in between. When something is in the way nothing changes, and the answer says what it is and how far it goes: `garage-door in garage-south would have no room any more; at most 0.5 m that

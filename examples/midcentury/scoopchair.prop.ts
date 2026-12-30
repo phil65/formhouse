@@ -1,6 +1,10 @@
 import type { Dice, OptionsOf, Where } from 'formhouse/piece'
 
-// A lounge chair: one upholstered shell that is seat, arms and back, on four slanting legs
+export const meta = {
+  about: 'A lounge chair: one upholstered shell that is seat, arms and back, on four slanting legs',
+  roles: ['armchair'],
+  tags: ['midcentury', 'elegant', 'wood'],
+} as const
 
 export const options = {
   width: { type: 'number', minimum: 0.65, maximum: 1.1, multipleOf: 0.05, default: 0.8, description: 'Of its shell; 6 cm more with the upholstery' },

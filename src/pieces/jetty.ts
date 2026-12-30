@@ -46,7 +46,11 @@ export const options: Options = {
 
 const text: string = `import type { Dice, OptionsOf, Where } from 'formhouse/piece'
 
-// A jetty of boards on posts, from the shore on the left out into the water on the right
+export const meta = {
+  about: 'A jetty of boards on posts, from the shore on the left out into the water on the right',
+  roles: ['jetty'],
+  tags: ['coast', 'harbour', 'wood'],
+} as const
 
 export const options = {
   long: { type: 'number', minimum: 3, maximum: 34, multipleOf: 0.01, default: 14 },

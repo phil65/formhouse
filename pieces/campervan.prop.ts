@@ -1,6 +1,10 @@
 import type { Dice, OptionsOf, Where } from 'formhouse/piece'
 
-// An old camper van in two colors, with its nose at the front
+export const meta = {
+  about: 'An old camper van in two colors, with its nose at the front',
+  roles: ['van'],
+  tags: ['camp', 'midcentury'],
+} as const
 
 export const options = {
   roof: { type: 'string', enum: ['flat', 'raised', 'loaded'], default: 'raised', description: 'Raised at the back with cloth around it, or with boards and a bag on it' },

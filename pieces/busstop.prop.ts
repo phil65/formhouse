@@ -1,6 +1,10 @@
 import type { Dice, OptionsOf, Where } from 'formhouse/piece'
 
-// A bus stop: a shelter of glass that is open to the front, with a bench in it and a sign
+export const meta = {
+  about: 'A bus stop: a shelter of glass that is open to the front, with a bench in it and a sign',
+  roles: ['busstop', 'bench'],
+  tags: ['city', 'suburb', 'contemporary', 'glass'],
+} as const
 
 export const options = {
   width: { type: 'number', minimum: 2.4, maximum: 5, multipleOf: 0.1, default: 3.6 },

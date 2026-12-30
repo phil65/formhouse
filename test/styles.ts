@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs'
+import { type Meta, metaIn } from '../src/meta'
 import { generatorOf } from '../src/sandbox/generator'
 
 const HEAD = '/** Written by `bun scripts/styles.ts` from styles/. */\n'
@@ -19,6 +20,12 @@ export function written(value: unknown, indent: string): string {
   return `{\n${fields.join('')}${indent}}`
 }
 
+/** What a file that comes along says about itself: all three fields. */
+export function whole(file: string, meta: Meta | undefined): Meta {
+  if (!meta?.about || !meta.roles.length) throw new Error(`${file} needs export const meta = { about, roles, tags }`)
+  return meta
+}
+
 /** A text as a module one can load. */
 export const asModule = (text: string): string =>
   `const text: string = ${'`'}${text.replace(/[\\`$]/g, '\\$&')}${'`'}\n\nexport default text\n`
@@ -35,23 +42,29 @@ export async function styleFiles(folder: string): Promise<Record<string, string>
     const {
       room,
       options = {},
+      meta,
       ...proposed
-    } = await generator.constants(['room', 'options', 'ground', 'water', 'outside', 'hears'])
+    } = await generator.constants(['room', 'options', 'ground', 'water', 'outside', 'hears', 'meta'])
+    const told = metaIn(meta, 'style')
+    if (told.wrong.length) throw new Error(`${file}: ${told.wrong[0]!.message}`)
     const own = Object.entries(proposed).filter(([, value]) => value !== undefined)
     const { wide, deep } = room as { wide: number[]; deep: number }
     rows.push(`  ${name}: {
+    meta: ${written(whole(file, told.meta), '    ')},
     room: { wide: [${wide.join(', ')}], deep: ${deep} },
     options: ${written(options, '    ')},${own.map(([name, value]) => `\n    ${name}: ${written(value, '    ')},`).join('')}
     text: () => import('./${name}.js'),
   },\n`)
   }
-  files['index.ts'] = `${HEAD}import type { Options } from '../../sandbox/options.js'
+  files['index.ts'] = `${HEAD}import type { Meta } from '../../meta.js'
+import type { Options } from '../../sandbox/options.js'
 import type { GroundKind } from '../kinds.js'
 import type { Heard, StyleRoom } from '../style.js'
 import type { OutsideSaid } from '../outside/words.js'
 import type { WaterSaid } from '../water/words.js'
 
 interface Shipped {
+  meta: Meta
   room: StyleRoom
   options: Options
   ground?: GroundKind

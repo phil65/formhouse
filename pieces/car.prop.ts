@@ -1,6 +1,10 @@
 import type { Dice, OptionsOf, Where } from 'formhouse/piece'
 
-// A car with its nose at the front: a sedan, a taxi, a family car, a van, a pickup or a truck
+export const meta = {
+  about: 'A car with its nose at the front: a sedan, a taxi, a family car, a van, a pickup or a truck',
+  roles: ['car', 'van'],
+  tags: ['city', 'suburb', 'contemporary'],
+} as const
 
 export const options = {
   kind: { type: 'string', enum: ['sedan', 'taxi', 'family', 'van', 'pickup', 'truck'], default: 'sedan' },

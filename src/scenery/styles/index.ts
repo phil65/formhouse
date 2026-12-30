@@ -1,4 +1,5 @@
 /** Written by `bun scripts/styles.ts` from styles/. */
+import type { Meta } from '../../meta.js'
 import type { Options } from '../../sandbox/options.js'
 import type { GroundKind } from '../kinds.js'
 import type { Heard, StyleRoom } from '../style.js'
@@ -6,6 +7,7 @@ import type { OutsideSaid } from '../outside/words.js'
 import type { WaterSaid } from '../water/words.js'
 
 interface Shipped {
+  meta: Meta
   room: StyleRoom
   options: Options
   ground?: GroundKind
@@ -18,6 +20,11 @@ interface Shipped {
 /** Styles that come along: how large their plots are, what can be set, which ground, water and things around the houses they propose, and their text, which is only loaded when somebody wants it. */
 export const SHIPPED: Record<string, Shipped> = {
   adobe: {
+    meta: {
+      about: 'A town of clay in the desert: cubes that go up in steps, flat roofs one lives on, domes and wind towers',
+      roles: ['house', 'tower'],
+      tags: ['arabic', 'desert', 'clay', 'village'],
+    },
     room: { wide: [11, 14.5], deep: 17 },
     options: {
       houses: {
@@ -101,6 +108,11 @@ export const SHIPPED: Record<string, Shipped> = {
     text: () => import('./adobe.js'),
   },
   brownstone: {
+    meta: {
+      about: 'Rows of narrow town houses in a big city, with steps up to the door, bay windows and heavy cornices',
+      roles: ['townhouse', 'flats'],
+      tags: ['victorian', 'american', 'city', 'brick', 'stone'],
+    },
     room: { wide: [12, 21], deep: 18 },
     options: {
       houses: {
@@ -183,6 +195,11 @@ export const SHIPPED: Record<string, Shipped> = {
     text: () => import('./brownstone.js'),
   },
   coast: {
+    meta: {
+      about: 'Mediterranean houses on a hillside, plastered in warm colors, with terraces, pergolas and outside stairs',
+      roles: ['house'],
+      tags: ['mediterranean', 'coast', 'village', 'cosy'],
+    },
     room: { wide: [11, 14.5], deep: 17 },
     options: {
       walls: {
@@ -255,6 +272,11 @@ export const SHIPPED: Record<string, Shipped> = {
     text: () => import('./coast.js'),
   },
   crooked: {
+    meta: {
+      about: 'A crooked town out of a fairy tale: tall houses that lean, bent roofs, turrets with hats of witches',
+      roles: ['house', 'townhouse'],
+      tags: ['fairy-tale', 'village', 'playful', 'medieval'],
+    },
     room: { wide: [9.4, 12], deep: 15.5 },
     options: {
       houses: {
@@ -336,6 +358,11 @@ export const SHIPPED: Record<string, Shipped> = {
     text: () => import('./crooked.js'),
   },
   downtown: {
+    meta: {
+      about: 'The middle of a big city: towers of glass and of the twenties, offices, flats, older houses',
+      roles: ['office', 'flats', 'tower'],
+      tags: ['city', 'american', 'contemporary', 'art-deco', 'glass', 'stone'],
+    },
     room: { wide: [14, 22], deep: 18 },
     options: {
       houses: {
@@ -427,6 +454,11 @@ export const SHIPPED: Record<string, Shipped> = {
     text: () => import('./downtown.js'),
   },
   festival: {
+    meta: {
+      about: 'A music festival with its camp site: tents and vans, a stage, a big top, food trucks, a bar and a wheel',
+      roles: ['tent', 'stage', 'market', 'inn'],
+      tags: ['camp', 'contemporary', 'festive', 'playful', 'cloth'],
+    },
     room: { wide: [14, 16], deep: 15 },
     options: {
       houses: {
@@ -517,6 +549,11 @@ export const SHIPPED: Record<string, Shipped> = {
     text: () => import('./festival.js'),
   },
   harbour: {
+    meta: {
+      about: "Warehouses and merchants' houses at a northern harbour: narrow brick fronts with gables and hoist beams",
+      roles: ['townhouse', 'warehouse', 'hall'],
+      tags: ['early-modern', 'northern-european', 'harbour', 'city', 'brick'],
+    },
     room: { wide: [11, 14.5], deep: 17 },
     options: {
       storeys: {
@@ -582,6 +619,11 @@ export const SHIPPED: Record<string, Shipped> = {
     text: () => import('./harbour.js'),
   },
   log: {
+    meta: {
+      about: 'A village of the far north: houses of round logs under steep roofs of turf, and a tall hall',
+      roles: ['house', 'hall'],
+      tags: ['medieval', 'nordic', 'village', 'forest', 'wood', 'rustic'],
+    },
     room: { wide: [10.5, 14], deep: 18.5 },
     options: {
       houses: {
@@ -663,6 +705,11 @@ export const SHIPPED: Record<string, Shipped> = {
     text: () => import('./log.js'),
   },
   suburb: {
+    meta: {
+      about: 'Homes as most people have them: detached, semi-detached, one in a row or a bungalow',
+      roles: ['house', 'townhouse'],
+      tags: ['contemporary', 'suburb', 'plain'],
+    },
     room: { wide: [16, 20], deep: 24 },
     options: {
       kind: {
@@ -768,6 +815,11 @@ export const SHIPPED: Record<string, Shipped> = {
     text: () => import('./suburb.js'),
   },
   tents: {
+    meta: {
+      about: 'A camp on a meadow: round pavilions, yurts, marquees, ridge tents and tipis',
+      roles: ['tent'],
+      tags: ['camp', 'countryside', 'cloth', 'festive'],
+    },
     room: { wide: [9.5, 13], deep: 14.5 },
     options: {
       houses: {
@@ -850,6 +902,11 @@ export const SHIPPED: Record<string, Shipped> = {
     text: () => import('./tents.js'),
   },
   timber: {
+    meta: {
+      about: 'Timber-framed houses: dark oak over pale plaster, upper floors that reach out, steep roofs',
+      roles: ['house', 'townhouse'],
+      tags: ['medieval', 'central-european', 'village', 'timber-frame', 'rustic'],
+    },
     room: { wide: [11, 14.5], deep: 17 },
     options: {
       storeys: {
@@ -927,6 +984,11 @@ export const SHIPPED: Record<string, Shipped> = {
     text: () => import('./timber.js'),
   },
   toadstool: {
+    meta: {
+      about: 'A village of gnomes on a meadow: toadstools, hollow stumps, pumpkins and acorns to live in',
+      roles: ['cottage'],
+      tags: ['fairy-tale', 'forest', 'village', 'playful'],
+    },
     room: { wide: [10, 13], deep: 14.5 },
     options: {
       houses: {
@@ -1012,6 +1074,11 @@ export const SHIPPED: Record<string, Shipped> = {
     text: () => import('./toadstool.js'),
   },
   warehouse: {
+    meta: {
+      about: 'The old industry of a big city, of bricks: lofts with shops below, depots with loading docks, factories',
+      roles: ['warehouse', 'factory', 'shop', 'flats'],
+      tags: ['victorian', 'american', 'city', 'industrial', 'brick'],
+    },
     room: { wide: [16, 24], deep: 18 },
     options: {
       houses: {

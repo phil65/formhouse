@@ -46,7 +46,11 @@ export const options: Options = {
 
 const text: string = `import type { Dice, OptionsOf, PartFields, Where } from 'formhouse/piece'
 
-// A low table before a sofa, or a small high one beside a seat
+export const meta = {
+  about: 'A low table before a sofa, or a small high one beside a seat',
+  roles: ['coffeetable'],
+  tags: [],
+} as const
 
 export const options = {
   shape: { type: 'string', enum: ['oblong', 'round'], default: 'oblong' },

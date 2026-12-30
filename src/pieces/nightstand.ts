@@ -48,7 +48,11 @@ export const options: Options = {
 
 const text: string = `import type { Dice, OptionsOf, PartFields, Where } from 'formhouse/piece'
 
-// A small chest beside a bed: drawers above, open below
+export const meta = {
+  about: 'A small chest beside a bed: drawers above, open below',
+  roles: ['nightstand'],
+  tags: ['wood'],
+} as const
 
 export const options = {
   width: { type: 'number', minimum: 0.35, maximum: 0.6, multipleOf: 0.05, default: 0.45 },

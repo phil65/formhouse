@@ -35,7 +35,11 @@ export const options: Options = {
 
 const text: string = `import type { Dice, OptionsOf, Where } from 'formhouse/piece'
 
-// A mailbox for a pavement: a box with a round top on four short legs, one posts at its front
+export const meta = {
+  about: 'A mailbox for a pavement: a box with a round top on four short legs, one posts at its front',
+  roles: ['mailbox'],
+  tags: ['city', 'american', 'metal'],
+} as const
 
 export const options = {
   height: { type: 'number', minimum: 0.9, maximum: 1.5, multipleOf: 0.05, default: 1.25 },

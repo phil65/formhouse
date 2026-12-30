@@ -100,6 +100,7 @@ The ground rises more gently in the middle. Hills affect plots and heights, whil
   chance for streets and plots without a second dice interface. No three.js, `Math.random` or `Math.hypot`.
 - Use a fixed amount of work. The target for a layout of 100 houses with a river is under 300 ms.
 - One more house or a different name moves no street. The house count comes into play once the plots are in walking order.
+- Its entry in `LAYOUTS` has a `meta` with a line, roles and tags, [as every file has](programs.md#what-a-file-says-about-itself).
 - Ids stay with their way. Plots take its id, side and number. Left and right follow the line from first point to last.
 
 ## How one is judged

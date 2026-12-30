@@ -418,6 +418,8 @@ leaves out suits the ground; the scenery and its look may say something else for
 up to the program. Walls, rooms, roofs with their overhang, zones and objects have to be inside; half a metre more is let through, and
 the crown of a tree may hang over the edge for a metre.
 
+**`meta`** says [what the style is](programs.md#what-a-file-says-about-itself), for whoever looks for one: a line, its roles (`townhouse`, `warehouse`) and tags (`harbour`, `brick`).
+
 **The third argument** is what is set: [the options](#options-of-a-style), if the style has any.
 
 `alone: true` is there only when [somebody wants this house by itself](house.md), not on a plot of a village. `suburb` gives one half of two there, and both halves on a plot.

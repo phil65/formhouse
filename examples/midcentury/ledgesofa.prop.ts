@@ -1,6 +1,10 @@
 import type { Dice, OptionsOf, Where } from 'formhouse/piece'
 
-// A long low sofa: thin cushions on a ledge of wood that goes on at one end, as a table
+export const meta = {
+  about: 'A long low sofa: thin cushions on a ledge of wood that goes on at one end, as a table',
+  roles: ['sofa'],
+  tags: ['midcentury', 'elegant', 'wood'],
+} as const
 
 export const options = {
   width: { type: 'number', minimum: 1.3, maximum: 3, multipleOf: 0.1, default: 2.2, description: 'Of the whole ledge' },

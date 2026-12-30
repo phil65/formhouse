@@ -5,6 +5,12 @@ import type { Dice, OptionsOf, StylePlot } from 'formhouse/scenery'
 // Tall, narrow brick fronts with stepped, bell, neck, spout or plain gables, sandstone bands,
 // white sash windows, stacked loading doors and hoist beams. Square 1 gets a hall with a tower.
 
+export const meta = {
+  about: "Warehouses and merchants' houses at a northern harbour: narrow brick fronts with gables and hoist beams",
+  roles: ['townhouse', 'warehouse', 'hall'],
+  tags: ['early-modern', 'northern-european', 'harbour', 'city', 'brick'],
+} as const
+
 function R(n) { return Math.round(n * 1000) / 1000; }
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 

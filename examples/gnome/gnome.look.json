@@ -1,4 +1,9 @@
 {
+  "meta": {
+    "about": "Furniture of gnomes: toadstools, logs and stumps, in moss and red",
+    "roles": ["furniture", "colors"],
+    "tags": ["fairy-tale", "forest", "wood", "rustic", "playful"]
+  },
   "values": {
     "era": "rustic",
     "wood": "#8a5f38",

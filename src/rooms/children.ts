@@ -52,7 +52,11 @@ export const options: Options = {
 
 const text: string = `import type { Dice, OptionsOf, Place, Things, Where, Zone } from 'formhouse/room'
 
-// A children's room: beds along the walls, a low shelf for toys, a desk, and in the middle a rug to play on
+export const meta = {
+  about: "A children's room: beds along the walls, a low shelf for toys, a desk, and in the middle a rug to play on",
+  roles: ['children'],
+  tags: [],
+} as const
 
 export const options = {
   children: { type: 'integer', minimum: 1, maximum: 3, default: 1, description: 'A bed for each, as far as there is room' },

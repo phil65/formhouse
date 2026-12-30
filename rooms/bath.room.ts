@@ -1,6 +1,10 @@
 import type { Dice, OptionsOf, Place, Things, Where, Zone } from 'formhouse/room'
 
-// A bathroom: a tub or a shower, a basin, a toilet, and a washing machine where there is room
+export const meta = {
+  about: 'A bathroom: a tub or a shower, a basin, a toilet, and a washing machine where there is room',
+  roles: ['bath'],
+  tags: [],
+} as const
 
 export const options = {
   wash: { type: 'string', enum: ['any', 'tub', 'shower', 'both'], default: 'any', description: 'Any: what there is room for' },

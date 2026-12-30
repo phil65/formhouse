@@ -1,6 +1,10 @@
 import type { Dice, OptionsOf, Where } from 'formhouse/piece'
 
-// A folding gazebo: a pointed roof of cloth on four thin legs
+export const meta = {
+  about: 'A folding gazebo: a pointed roof of cloth on four thin legs',
+  roles: ['gazebo'],
+  tags: ['camp', 'garden', 'cloth', 'festive'],
+} as const
 
 export const options = {
   width: { type: 'number', minimum: 2, maximum: 6, multipleOf: 0.5, default: 3 },

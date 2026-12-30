@@ -5,6 +5,7 @@ import type { House } from '../house/schema.js'
 import { Kept } from '../kept.js'
 import { CodeError, type Signal } from '../sandbox/code.js'
 import { chance } from '../sandbox/dice.js'
+import { type Meta, metaIn } from '../meta.js'
 import { type Generator, generatorOf } from '../sandbox/generator.js'
 import { type Options, optionsIn, type OptionValues } from '../sandbox/options.js'
 import { got, joined } from '../sandbox/words.js'
@@ -114,6 +115,9 @@ export class Program {
     readonly water: WaterSaid | undefined,
     readonly outside: OutsideSaid | undefined,
     readonly hears: readonly Heard[],
+    readonly meta: Meta | undefined,
+    /** What is wrong with that: warnings, for a style works without it. */
+    readonly aside: StyleProblem[],
   ) {}
 
   /** Throws a `StyleError` when it can't run. */
@@ -123,7 +127,8 @@ export class Program {
       const generator = generatorOf(text, { timeout, most: LARGEST })
       work.signal?.throwIfAborted()
       const limits = { timeout, signal: work.signal }
-      const found = await generator.constants(['room', 'options', 'ground', 'water', 'outside', 'hears'], limits)
+      const names = ['room', 'options', 'ground', 'water', 'outside', 'hears', 'meta']
+      const found = await generator.constants(names, limits)
       const room = roomIn(found.room)
       const { options, wrong } = optionsIn(found.options)
       if (wrong.length)
@@ -141,7 +146,11 @@ export class Program {
         outside?: OutsideSaid
         hears?: Heard[]
       }
-      return new Program(generator, room, options, ground, water, outside, hears ?? [])
+      const about = metaIn(found.meta, 'style')
+      const aside = about.wrong.map(({ message, field }): StyleProblem => {
+        return { ...whole(message, generator.lineOf('meta', field)), severity: 'warning' }
+      })
+      return new Program(generator, room, options, ground, water, outside, hears ?? [], about.meta, aside)
     } catch (error) {
       work.signal?.throwIfAborted()
       if (!(error instanceof CodeError)) throw error

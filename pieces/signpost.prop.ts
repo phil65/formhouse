@@ -1,6 +1,11 @@
 import type { Dice, OptionsOf, Where } from 'formhouse/piece'
 
-// A signpost with a name on its arms, which point to the right; `changes` write another one: name 1
+export const meta = {
+  about: 'A signpost with a name on its arms, which point to the right',
+  roles: ['signpost'],
+  tags: ['village', 'countryside', 'wood'],
+} as const
+// `changes` write another name on it: the part is called name 1.
 
 export const options = {
   height: { type: 'number', minimum: 1.8, maximum: 3.2, multipleOf: 0.1, default: 2.5 },

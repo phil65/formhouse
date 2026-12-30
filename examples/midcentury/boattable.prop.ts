@@ -1,6 +1,10 @@
 import type { Dice, OptionsOf, Where } from 'formhouse/piece'
 
-// A table with a top like a boat, wider in its middle, that reaches far over its slanting legs
+export const meta = {
+  about: 'A table with a top like a boat, wider in its middle, that reaches far over its slanting legs',
+  roles: ['table'],
+  tags: ['midcentury', 'elegant', 'wood'],
+} as const
 
 export const options = {
   shape: { type: 'string', enum: ['oblong', 'round'], default: 'oblong' },

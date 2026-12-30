@@ -38,7 +38,11 @@ export const options: Options = {
 
 const text: string = `import type { Dice, OptionsOf, Where } from 'formhouse/piece'
 
-// A well: a ring of stones, with a bucket on a winch under a small roof
+export const meta = {
+  about: 'A well: a ring of stones, with a bucket on a winch under a small roof',
+  roles: ['well'],
+  tags: ['village', 'medieval', 'stone', 'rustic'],
+} as const
 
 export const options = {
   width: { type: 'number', minimum: 1.2, maximum: 2.2, multipleOf: 0.1, default: 1.7 },

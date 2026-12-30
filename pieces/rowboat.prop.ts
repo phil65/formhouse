@@ -1,6 +1,10 @@
 import type { Dice, OptionsOf, Where } from 'formhouse/piece'
 
-// A rowing boat with its bow at the front, empty but for the oars
+export const meta = {
+  about: 'A rowing boat with its bow at the front, empty but for the oars',
+  roles: ['boat'],
+  tags: ['coast', 'harbour', 'wood'],
+} as const
 
 export const options = {
   long: { type: 'number', minimum: 2.6, maximum: 5.4, multipleOf: 0.1, default: 3.8 },

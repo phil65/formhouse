@@ -33,6 +33,43 @@ Built, for pieces and rooms, and as far as they apply for styles:
 6. Options are read without making anything, the same ones everywhere (`src/sandbox/options.ts`), and all files run through one place
    (`src/sandbox/generator.ts`).
 
+## What a file says about itself
+
+Every file may say what it is, in the same three fields on every level. A piece, a room and a style export them, a look has them as `"meta"`:
+
+```ts
+export const meta = {
+  about: 'A chair from one bent sheet of wood, on four slanting legs',
+  roles: ['chair'],
+  tags: ['midcentury', 'wood'],
+} as const
+```
+
+- **`about`**: one line of up to 140 letters.
+- **`roles`**: what it can be used as, one or more words of `ROLES[level]`. Some are wider than others: a `chair` is a `seat`, a `townhouse` a `home`; the file only
+  says the narrow one. Another word is a warning with the closest one, for only who looks for that very word finds it.
+- **`tags`**: where it fits. Any words in small letters with hyphens; `TAGS` has those to agree on: era, culture, setting, material, mood. A tag is a hint and refuses nothing.
+- Sizes, colors and what can be set aren't there: they are in the options, or in what is made.
+
+`STOCK` (`formhouse/scenery`) lists the pieces, rooms, styles and layouts that come along, `stockItem(name, text)` reads the same from a file of one's own, and `findInStock` sorts them by a wish:
+
+```ts
+import { stockItem } from 'formhouse'
+import { findInStock, STOCK } from 'formhouse/scenery'
+
+const { item, problems } = await stockItem('shell.prop.ts', text)
+const stock = item ? [item, ...STOCK] : STOCK
+findInStock(stock, { level: 'piece', role: 'seat', tags: ['midcentury'] }) // the best first
+findInStock(stock, { level: 'style', role: 'home', tags: ['coast', 'brick'] })
+```
+
+`level` and `role` decide what is in the answer, `tags` and `text` only the order.
+
+**Files are chosen when a house or a place is written, never when it is drawn.** What is written then names them. So a file more in the stock changes nothing that is there,
+and nothing in formhouse asks for a role or a tag while it makes something.
+
+`propOptions`, `roomOptions` and `styleOptions` give `meta` beside the options, and `checkProp` and `checkRoom` tell what is wrong with it. All of that are warnings: a file without it works as well.
+
 ## Looks
 
 A **look** is plain data that every level hears, written in place or as the name of a JSON file (`"look": "rustic.look.json"`):

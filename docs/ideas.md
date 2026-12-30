@@ -281,6 +281,8 @@ wardrobe, dresser and nightstands: a bed is mostly blanket. So the stock grows b
 - **Next for this one**: bench, shelf, table lamp. **Other sets**: Japanese, art deco, industrial.
 - **Kitchen and bath** are still types with a look of their own, which no set reaches.
 - **Not there yet**: a set that comes along by its name (`look: "midcentury"`); today a host has its files.
+- **Since the files have [roles and tags](programs.md#what-a-file-says-about-itself)** a set could be put together: a look whose `kinds` are the best of the stock for each role and a few tags, written into the file once.
+  The lists of types in `house/eyes.ts`, `place.ts` and `snap.ts` (seats, tables, tops) miss pieces from files, which are all `custom`: roles could take their place.
 
 What still costs whoever writes a piece the most, in this order:
 

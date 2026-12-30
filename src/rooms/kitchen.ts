@@ -65,7 +65,11 @@ export const options: Options = {
 
 const text: string = `import type { Dice, OptionsOf, Things, Where, Zone, ZoneWall } from 'formhouse/room'
 
-// A kitchen: units with a sink, a stove and a fridge along a wall, and a table where there is room for one
+export const meta = {
+  about: 'A kitchen: units with a sink, a stove and a fridge along a wall, and a table where there is room for one',
+  roles: ['kitchen'],
+  tags: [],
+} as const
 
 export const options = {
   seats: { type: 'integer', minimum: 0, maximum: 8, default: 4, description: 'At a table, as far as there is room' },

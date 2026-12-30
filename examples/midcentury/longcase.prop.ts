@@ -1,6 +1,10 @@
 import type { Dice, Joint, OptionsOf, Where } from 'formhouse/piece'
 
-// A long low case high up on slanting legs: two sliding doors, one of slats, and drawers beside them
+export const meta = {
+  about: 'A long low case high up on slanting legs: two sliding doors, one of slats, and drawers beside them',
+  roles: ['dresser'],
+  tags: ['midcentury', 'elegant', 'wood'],
+} as const
 
 export const options = {
   width: { type: 'number', minimum: 0.5, maximum: 1.8, multipleOf: 0.1, default: 1.4, description: 'Only drawers up to 0.8' },

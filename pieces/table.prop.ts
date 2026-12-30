@@ -1,6 +1,10 @@
 import type { Dice, OptionsOf, PartFields, Where } from 'formhouse/piece'
 
-// A table to eat at, for two to ten
+export const meta = {
+  about: 'A table to eat at, for two to ten',
+  roles: ['table'],
+  tags: [],
+} as const
 
 export const options = {
   shape: { type: 'string', enum: ['oblong', 'round'], default: 'oblong' },

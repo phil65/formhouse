@@ -1,6 +1,10 @@
 import type { Dice, OptionsOf, Where } from 'formhouse/piece'
 
-// A traffic light at a corner, with an arm over the road to the left; its lamps look to the front
+export const meta = {
+  about: 'A traffic light at a corner, with an arm over the road to the left; its lamps look to the front',
+  roles: ['trafficlight'],
+  tags: ['city', 'contemporary', 'metal'],
+} as const
 
 export const options = {
   height: { type: 'number', minimum: 3, maximum: 7, multipleOf: 0.1, default: 5.6 },

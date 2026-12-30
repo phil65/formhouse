@@ -56,7 +56,11 @@ export const options: Options = {
 
 const text: string = `import type { Dice, OptionsOf, PartFields, Where } from 'formhouse/piece'
 
-// A sofa with loose cushions; how many seats it has follows from its width
+export const meta = {
+  about: 'A sofa with loose cushions; how many seats it has follows from its width',
+  roles: ['sofa'],
+  tags: [],
+} as const
 
 export const options = {
   width: { type: 'number', minimum: 1.3, maximum: 3, multipleOf: 0.1, default: 2.1, description: 'With its arms' },

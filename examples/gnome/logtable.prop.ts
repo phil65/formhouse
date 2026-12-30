@@ -1,6 +1,10 @@
 import type { Dice, OptionsOf, Where } from 'formhouse/piece'
 
-// A table from half a log on crooked branches
+export const meta = {
+  about: 'A table from half a log on crooked branches',
+  roles: ['table'],
+  tags: ['fairy-tale', 'forest', 'wood', 'rustic'],
+} as const
 
 export const options = {
   width: { type: 'number', minimum: 0.9, maximum: 2.8, multipleOf: 0.1, default: 1.6 },

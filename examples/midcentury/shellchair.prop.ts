@@ -1,6 +1,10 @@
 import type { Dice, OptionsOf, Where } from 'formhouse/piece'
 
-// A chair from one bent sheet of wood with a narrow waist, on four slanting legs
+export const meta = {
+  about: 'A chair from one bent sheet of wood with a narrow waist, on four slanting legs',
+  roles: ['chair'],
+  tags: ['midcentury', 'elegant', 'wood'],
+} as const
 
 export const options = {
   width: { type: 'number', minimum: 0.38, maximum: 0.55, multipleOf: 0.01, default: 0.46 },

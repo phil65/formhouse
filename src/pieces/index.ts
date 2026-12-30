@@ -1,155 +1,300 @@
 /** Written by `bun scripts/pieces.ts` from pieces/. */
+import type { Meta } from '../meta.js'
 import type { Options } from '../sandbox/options.js'
 
 interface Standard {
-  about: string
+  meta: Meta
   load: () => Promise<{ default: string; options: Options }>
 }
 
 /** The pieces that come along, by their kinds. Their texts are only loaded when somebody wants them. */
 export const STANDARD: Record<string, Standard> = {
   armchair: {
-    about: 'A light armchair: cushions in an open wooden frame',
+    meta: {
+      about: 'A light armchair: cushions in an open wooden frame',
+      roles: ['armchair'],
+      tags: [],
+    },
     load: () => import('./armchair.js'),
   },
   bed: {
-    about: 'A bed with its head at the back, for one or two',
+    meta: {
+      about: 'A bed with its head at the back, for one or two',
+      roles: ['bed'],
+      tags: [],
+    },
     load: () => import('./bed.js'),
   },
   bench: {
-    about: 'A bench of boards, for a garden or a hall',
+    meta: {
+      about: 'A bench of boards, for a garden or a hall',
+      roles: ['bench'],
+      tags: ['garden', 'wood'],
+    },
     load: () => import('./bench.js'),
   },
   books: {
-    about: 'A few books on each other, to lie on something',
+    meta: {
+      about: 'A few books on each other, to lie on something',
+      roles: ['books'],
+      tags: [],
+    },
     load: () => import('./books.js'),
   },
   bridge: {
-    about: 'A bridge for a way, from left to right: of boards on posts, or of stone with an arch below',
+    meta: {
+      about: 'A bridge for a way, from left to right: of boards on posts, or of stone with an arch below',
+      roles: ['bridge'],
+      tags: ['wood', 'stone'],
+    },
     load: () => import('./bridge.js'),
   },
   busstop: {
-    about: 'A bus stop: a shelter of glass that is open to the front, with a bench in it and a sign',
+    meta: {
+      about: 'A bus stop: a shelter of glass that is open to the front, with a bench in it and a sign',
+      roles: ['busstop', 'bench'],
+      tags: ['city', 'suburb', 'contemporary', 'glass'],
+    },
     load: () => import('./busstop.js'),
   },
   campchair: {
-    about: 'A folding chair for a camp: cloth between crossed rods',
+    meta: {
+      about: 'A folding chair for a camp: cloth between crossed rods',
+      roles: ['chair'],
+      tags: ['camp', 'garden', 'cloth'],
+    },
     load: () => import('./campchair.js'),
   },
   campervan: {
-    about: 'An old camper van in two colors, with its nose at the front',
+    meta: {
+      about: 'An old camper van in two colors, with its nose at the front',
+      roles: ['van'],
+      tags: ['camp', 'midcentury'],
+    },
     load: () => import('./campervan.js'),
   },
   car: {
-    about: 'A car with its nose at the front: a sedan, a taxi, a family car, a van, a pickup or a truck',
+    meta: {
+      about: 'A car with its nose at the front: a sedan, a taxi, a family car, a van, a pickup or a truck',
+      roles: ['car', 'van'],
+      tags: ['city', 'suburb', 'contemporary'],
+    },
     load: () => import('./car.js'),
   },
   chair: {
-    about: 'A chair for a table or a desk',
+    meta: {
+      about: 'A chair for a table or a desk',
+      roles: ['chair'],
+      tags: [],
+    },
     load: () => import('./chair.js'),
   },
   coffeetable: {
-    about: 'A low table before a sofa, or a small high one beside a seat',
+    meta: {
+      about: 'A low table before a sofa, or a small high one beside a seat',
+      roles: ['coffeetable'],
+      tags: [],
+    },
     load: () => import('./coffeetable.js'),
   },
   desk: {
-    about: 'A desk to sit at from the front, with a chest of drawers under one end',
+    meta: {
+      about: 'A desk to sit at from the front, with a chest of drawers under one end',
+      roles: ['desk'],
+      tags: [],
+    },
     load: () => import('./desk.js'),
   },
   dresser: {
-    about: 'A chest of drawers',
+    meta: {
+      about: 'A chest of drawers',
+      roles: ['dresser'],
+      tags: ['wood'],
+    },
     load: () => import('./dresser.js'),
   },
   floorlamp: {
-    about: 'A floor lamp with a shade of cloth',
+    meta: {
+      about: 'A floor lamp with a shade of cloth',
+      roles: ['floorlamp'],
+      tags: ['cloth'],
+    },
     load: () => import('./floorlamp.js'),
   },
   fountain: {
-    about: 'A fountain for a square: a round basin with a column, from whose bowl the water falls',
+    meta: {
+      about: 'A fountain for a square: a round basin with a column, from whose bowl the water falls',
+      roles: ['fountain'],
+      tags: ['city', 'stone'],
+    },
     load: () => import('./fountain.js'),
   },
   gazebo: {
-    about: 'A folding gazebo: a pointed roof of cloth on four thin legs',
+    meta: {
+      about: 'A folding gazebo: a pointed roof of cloth on four thin legs',
+      roles: ['gazebo'],
+      tags: ['camp', 'garden', 'cloth', 'festive'],
+    },
     load: () => import('./gazebo.js'),
   },
   hydrant: {
-    about: 'A fire hydrant, as it stands at the kerb of a city',
+    meta: {
+      about: 'A fire hydrant, as it stands at the kerb of a city',
+      roles: ['hydrant'],
+      tags: ['city', 'american', 'metal'],
+    },
     load: () => import('./hydrant.js'),
   },
   jetty: {
-    about: 'A jetty of boards on posts, from the shore on the left out into the water on the right',
+    meta: {
+      about: 'A jetty of boards on posts, from the shore on the left out into the water on the right',
+      roles: ['jetty'],
+      tags: ['coast', 'harbour', 'wood'],
+    },
     load: () => import('./jetty.js'),
   },
   mailbox: {
-    about: 'A mailbox for a pavement: a box with a round top on four short legs, one posts at its front',
+    meta: {
+      about: 'A mailbox for a pavement: a box with a round top on four short legs, one posts at its front',
+      roles: ['mailbox'],
+      tags: ['city', 'american', 'metal'],
+    },
     load: () => import('./mailbox.js'),
   },
   newsstand: {
-    about: 'A newsstand: a kiosk with papers and magazines, one buys from its front under an awning',
+    meta: {
+      about: 'A newsstand: a kiosk with papers and magazines, one buys from its front under an awning',
+      roles: ['kiosk'],
+      tags: ['city'],
+    },
     load: () => import('./newsstand.js'),
   },
   nightstand: {
-    about: 'A small chest beside a bed: drawers above, open below',
+    meta: {
+      about: 'A small chest beside a bed: drawers above, open below',
+      roles: ['nightstand'],
+      tags: ['wood'],
+    },
     load: () => import('./nightstand.js'),
   },
   plant: {
-    about: 'A plant with large leaves in a pot: each seed grows in its own way',
+    meta: {
+      about: 'A plant with large leaves in a pot: each seed grows in its own way',
+      roles: ['plant'],
+      tags: [],
+    },
     load: () => import('./plant.js'),
   },
   rowboat: {
-    about: 'A rowing boat with its bow at the front, empty but for the oars',
+    meta: {
+      about: 'A rowing boat with its bow at the front, empty but for the oars',
+      roles: ['boat'],
+      tags: ['coast', 'harbour', 'wood'],
+    },
     load: () => import('./rowboat.js'),
   },
   rug: {
-    about: 'A rug',
+    meta: {
+      about: 'A rug',
+      roles: ['rug'],
+      tags: ['cloth', 'cosy'],
+    },
     load: () => import('./rug.js'),
   },
   shelf: {
-    about: 'A bookshelf, filled by chance: each seed has other books in it',
+    meta: {
+      about: 'A bookshelf, filled by chance: each seed has other books in it',
+      roles: ['shelf'],
+      tags: ['wood'],
+    },
     load: () => import('./shelf.js'),
   },
   signpost: {
-    about: 'A signpost with a name on its arms, which point to the right; `changes` write another one: name 1',
+    meta: {
+      about: 'A signpost with a name on its arms, which point to the right',
+      roles: ['signpost'],
+      tags: ['village', 'countryside', 'wood'],
+    },
     load: () => import('./signpost.js'),
   },
   sofa: {
-    about: 'A sofa with loose cushions; how many seats it has follows from its width',
+    meta: {
+      about: 'A sofa with loose cushions; how many seats it has follows from its width',
+      roles: ['sofa'],
+      tags: [],
+    },
     load: () => import('./sofa.js'),
   },
   stall: {
-    about: 'A market stall under a striped awning; one buys from its front',
+    meta: {
+      about: 'A market stall under a striped awning; one buys from its front',
+      roles: ['stall'],
+      tags: ['village', 'city', 'cloth', 'festive'],
+    },
     load: () => import('./stall.js'),
   },
   streetlamp: {
-    about: 'A street lamp: a lantern on a post, or hanging from an arm to the front',
+    meta: {
+      about: 'A street lamp: a lantern on a post, or hanging from an arm to the front',
+      roles: ['streetlamp'],
+      tags: ['city', 'village', 'metal'],
+    },
     load: () => import('./streetlamp.js'),
   },
   table: {
-    about: 'A table to eat at, for two to ten',
+    meta: {
+      about: 'A table to eat at, for two to ten',
+      roles: ['table'],
+      tags: [],
+    },
     load: () => import('./table.js'),
   },
   tablelamp: {
-    about: 'A small lamp for a table or a chest',
+    meta: {
+      about: 'A small lamp for a table or a chest',
+      roles: ['tablelamp'],
+      tags: [],
+    },
     load: () => import('./tablelamp.js'),
   },
   tent: {
-    about: 'A dome tent for a garden or a camp: two poles cross over it, one goes in from its front',
+    meta: {
+      about: 'A dome tent for a garden or a camp: two poles cross over it, one goes in from its front',
+      roles: ['tent'],
+      tags: ['camp', 'garden', 'cloth'],
+    },
     load: () => import('./tent.js'),
   },
   trafficlight: {
-    about: 'A traffic light at a corner, with an arm over the road to the left; its lamps look to the front',
+    meta: {
+      about: 'A traffic light at a corner, with an arm over the road to the left; its lamps look to the front',
+      roles: ['trafficlight'],
+      tags: ['city', 'contemporary', 'metal'],
+    },
     load: () => import('./trafficlight.js'),
   },
   vase: {
-    about: 'A small vase, to stand on something',
+    meta: {
+      about: 'A small vase, to stand on something',
+      roles: ['vase'],
+      tags: [],
+    },
     load: () => import('./vase.js'),
   },
   wardrobe: {
-    about: 'A wardrobe with doors; how many follows from its width',
+    meta: {
+      about: 'A wardrobe with doors; how many follows from its width',
+      roles: ['wardrobe'],
+      tags: ['wood'],
+    },
     load: () => import('./wardrobe.js'),
   },
   well: {
-    about: 'A well: a ring of stones, with a bucket on a winch under a small roof',
+    meta: {
+      about: 'A well: a ring of stones, with a bucket on a winch under a small roof',
+      roles: ['well'],
+      tags: ['village', 'medieval', 'stone', 'rustic'],
+    },
     load: () => import('./well.js'),
   },
 }

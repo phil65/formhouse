@@ -1,6 +1,10 @@
 import type { Dice, OptionsOf, PartFields, Where } from 'formhouse/piece'
 
-// A small lamp for a table or a chest
+export const meta = {
+  about: 'A small lamp for a table or a chest',
+  roles: ['tablelamp'],
+  tags: [],
+} as const
 
 export const options = {
   height: { type: 'number', minimum: 0.3, maximum: 0.7, multipleOf: 0.05, default: 0.45 },

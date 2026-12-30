@@ -1,6 +1,10 @@
 import type { Dice, OptionsOf, Where } from 'formhouse/piece'
 
-// A market stall under a striped awning; one buys from its front
+export const meta = {
+  about: 'A market stall under a striped awning; one buys from its front',
+  roles: ['stall'],
+  tags: ['village', 'city', 'cloth', 'festive'],
+} as const
 
 export const options = {
   width: { type: 'number', minimum: 1.8, maximum: 3.6, multipleOf: 0.1, default: 2.6 },

@@ -1,0 +1,37 @@
+/** What a file of a host's own says about itself, by its name and text, for a list of `StockItem`s together with `STOCK`. */
+import { type Level, metaIn, type StockItem } from './meta.js'
+import { CodeError, type RunOptions } from './sandbox/code.js'
+
+const LEVELS: Readonly<Record<string, Level>> = {
+  '.prop.ts': 'piece',
+  '.room.ts': 'room',
+  '.style.ts': 'style',
+  '.look.json': 'look',
+}
+
+/** Without an `item` it says nothing about itself, or nobody can read it; `problems` says what is wrong. */
+export async function stockItem(
+  name: string,
+  text: string,
+  limits: RunOptions = {},
+): Promise<{ item?: StockItem; problems: string[] }> {
+  const level = Object.entries(LEVELS).find(([ending]) => name.endsWith(ending))?.[1]
+  if (!level) return { problems: [`the name must end in ${Object.keys(LEVELS).join(', ')}`] }
+  let said: unknown
+  try {
+    if (level === 'look') said = (JSON.parse(text) as { meta?: unknown } | null)?.meta
+    else {
+      const { generatorOf } = await import('./sandbox/generator.js')
+      const helpers = level === 'piece' ? ['part', 'put'] : level === 'room' ? ['thing'] : []
+      const generator = generatorOf(text, { timeout: 3000, most: 10_000, helpers })
+      said = (await generator.constants(['meta'], limits)).meta
+    }
+  } catch (error) {
+    limits.signal?.throwIfAborted()
+    if (error instanceof SyntaxError) return { problems: ['it is no JSON'] }
+    if (error instanceof CodeError) return { problems: [error.message.split('\n')[0]!] }
+    throw error
+  }
+  const { meta, wrong } = metaIn(said, level)
+  return { ...(meta && { item: { level, name, ...meta } }), problems: wrong.map(({ message }) => message) }
+}

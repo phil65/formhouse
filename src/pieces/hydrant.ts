@@ -24,7 +24,11 @@ export const options: Options = {
 
 const text: string = `import type { Dice, OptionsOf, Where } from 'formhouse/piece'
 
-// A fire hydrant, as it stands at the kerb of a city
+export const meta = {
+  about: 'A fire hydrant, as it stands at the kerb of a city',
+  roles: ['hydrant'],
+  tags: ['city', 'american', 'metal'],
+} as const
 
 export const options = {
   height: { type: 'number', minimum: 0.5, maximum: 1, multipleOf: 0.05, default: 0.8 },

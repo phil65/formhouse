@@ -1,6 +1,10 @@
 import type { Dice, OptionsOf, Where } from 'formhouse/piece'
 
-// A floor lamp that reaches over: a heavy foot at the back, a bow of metal, a dome at its end
+export const meta = {
+  about: 'A floor lamp that reaches over: a heavy foot at the back, a bow of metal, a dome at its end',
+  roles: ['floorlamp'],
+  tags: ['midcentury', 'elegant', 'metal'],
+} as const
 
 export const options = {
   height: { type: 'number', minimum: 1.4, maximum: 2.1, multipleOf: 0.05, default: 1.8 },

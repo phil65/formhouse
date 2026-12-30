@@ -1,6 +1,10 @@
 import type { Dice, OptionsOf, Where } from 'formhouse/piece'
 
-// A few books on each other, to lie on something
+export const meta = {
+  about: 'A few books on each other, to lie on something',
+  roles: ['books'],
+  tags: [],
+} as const
 
 export const options = {
   count: { type: 'integer', minimum: 1, maximum: 6, default: 3 },
