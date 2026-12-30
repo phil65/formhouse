@@ -30,14 +30,16 @@ const AHEAD = 0.82
 
 const angleOf = ([x, y]: P2) => cm(((Math.atan2(y, x) * 180) / Math.PI + 360) % 360)
 
-/** The part of a line from one point on it to another, given as metres from its beginning. */
+/** The part of a line from one point on it to another, given as metres from its beginning. One that turns back may lie on its own end: no point comes twice. */
 function pieceOf(line: readonly P2[], from: number, to: number): P2[] {
   let run = 0
   const inner = line.filter((p, i) => {
     if (i) run += reach(p[0] - line[i - 1]![0], p[1] - line[i - 1]![1])
     return run > from + 0.3 && run < to - 0.3
   })
-  return [along(line, from), ...inner, along(line, to)].flatMap((p) => (p ? [p.map(mm) as P2] : []))
+  return [along(line, from), ...inner, along(line, to)]
+    .flatMap((p) => (p ? [p.map(mm) as P2] : []))
+    .filter((p, i, all) => !i || p[0] !== all[i - 1]![0] || p[1] !== all[i - 1]![1])
 }
 
 function deckFrom(id: string, a: P2, b: P2, wide: number): Omit<Deck, 'way' | 'water' | 'height' | 'rise'> {
