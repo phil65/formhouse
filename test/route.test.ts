@@ -255,7 +255,7 @@ test('a way leads where the check of a room says one gets', async () => {
   )
   expect(rooms.length).toBeGreaterThan(1)
   let [reached, shut, differs] = [0, 0, 0]
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 120; i++) {
     const { floor, room, here, ways, door, goals } = rooms[i % rooms.length]!
     const [w, s, e, n] = bounds(room.outline)
     const block: HouseObject = {
