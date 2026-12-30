@@ -11,6 +11,7 @@ import { CUTS_GUIDE, PARTS_GUIDE, SHAPES_GUIDE } from './parts.js'
 import type { PromptOptions } from './prompt.js'
 import { n } from './text.js'
 import { UNDERLAY_GUIDE } from './underlays.js'
+import { programGuide } from './run-guide.js'
 
 /** Texts without headings, in Markdown. All but `format` and `edits` write changes as the programs of `run` do. */
 export interface Guides {
@@ -18,6 +19,8 @@ export interface Guides {
   format: string
   /** The changes `applyOps` takes, and how the notation of the other guides translates into them. */
   edits: string
+  /** Programs that change a house (`run` of `createTools`): what they can read and do, and the guides there are. For a host without a screen. */
+  programs: string
   /** Places in words. */
   placing: string
   /** The types of things there are, with their sizes. */
@@ -36,6 +39,8 @@ export const guides = ({
 }: Pick<PromptOptions, 'materials' | 'props' | 'examples'> = {}): Guides => ({
   format: FORMAT,
   edits: EDITS,
+  programs: `${programGuide(examples)}
+For more than a line shows, read its guide first: \`return guide("lines")\` in a program.\n${guideLines(examples)}`,
   placing: PLACING,
   catalog: catalogText(),
   parts: `${pieceGuide(examples, 'living')}${props ? `\n${PROPS}` : ''}`,

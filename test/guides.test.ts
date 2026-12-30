@@ -17,15 +17,19 @@ test('the texts by themselves are those of the prompt', () => {
   const materials = { brick: 'red bricks', wood: '' }
   for (const examples of [undefined, GERMAN_EXAMPLES]) {
     const prompt = systemPrompt(house, { materials, documents: true, examples })
-    const { format, edits, floorPlan, ...shared } = guides({ materials, examples })
+    const { format, edits, floorPlan, programs, ...shared } = guides({ materials, examples })
     for (const text of Object.values(shared)) expect(prompt).toContain(text)
+    // Without its pictures: line by line, but for how it begins and where the guides are.
+    for (const line of programs.split('\n').slice(1))
+      if (!line.startsWith('For more than')) expect(prompt).toContain(line)
     expect(prompt).not.toContain(edits)
     // Read when a wish needs it
     expect(prompt).not.toContain(floorPlan)
     expect(skills({ examples }).find(({ name }) => name === 'floor-plan')!.body).toBe(floorPlan)
     expect(format).toContain('export interface House {')
     // Headings are the host's
-    for (const text of [edits, floorPlan, ...Object.values(shared)]) expect(text).not.toMatch(/^#+ |undefined/m)
+    for (const text of [edits, floorPlan, programs, ...Object.values(shared)])
+      expect(text).not.toMatch(/^#+ |undefined/m)
   }
   expect(guides({ materials }).surfaces).toContain('Materials: brick (red bricks), wood')
   for (const type of Object.keys(CATALOG)) if (type !== 'custom') expect(guides().catalog).toContain(`${type} `)
@@ -126,6 +130,19 @@ test('what the guides and their lines in the prompt show works', async () => {
     add("socket", {id: "socket-2", room: "living", against: "north"})
     ${cable}`)
   expect(store.house.lines).toHaveLength(1)
+})
+
+test('programs by themselves, for a host without a screen', async () => {
+  const { programs } = guides()
+  expect(programs).not.toMatch(/look\(|show\(|select\(|person's view|undefined/)
+  for (const { name } of skills()) expect(programs).toContain(`- ${name}: `)
+  // Its example runs, and the prompt has the same functions.
+  const [, example] = /not in your head:\n([^]*?)\n\n/.exec(programs)!
+  const { store, run } = program()
+  await run(`${example}\nreturn 1`)
+  expect(store.house).not.toEqual(house)
+  const [first] = /- set\(id.*/.exec(programs)!
+  expect(systemPrompt(house)).toContain(first)
 })
 
 test('a refusal says which guide has the rules', async () => {
