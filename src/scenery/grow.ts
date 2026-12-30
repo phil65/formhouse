@@ -257,7 +257,9 @@ export async function growScenery(given: unknown, options: GrowOptions = {}): Pr
   let grown: Grown | undefined
 
   const makerOf = async (style: string) => {
-    const maker = await makerFrom(style, style === name ? own : undefined, options, round)
+    // For a plan the shipped style's table already says how much room and what ground it needs.
+    const terms = options.only === 'layout' ? termsOf(style) : undefined
+    const maker = terms ? { style, ...terms } : await makerFrom(style, style === name ? own : undefined, options, round)
     await turns.next()
     return maker
   }

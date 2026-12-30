@@ -30,6 +30,8 @@ export interface StylePlot {
   alone?: true
   /** Keep roofs within the frontage of a continuous row. */
   row?: true
+  /** A draw from 0 to 1 shared by the houses of a garden street. */
+  street?: number
 }
 
 /** What a style may hear besides what every one does, with `export const hears = ['wishes']`. */

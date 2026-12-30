@@ -1,7 +1,9 @@
 /** Trees where nothing else is: in groups on the hills, one by one between the houses, and an old one on the square. */
+import { bounds, pointInPolygon } from '../house/plan.js'
 import type { P2 } from '../house/schema.js'
 import { farFrom, onPlan } from './box.js'
-import { bumps, chance, cm, mm, pick, reach, within } from './dice.js'
+import { bumps, chance, cm, mm, pick, point, reach, within } from './dice.js'
+import { MOST_TREES } from './foliage.js'
 import { nearestOn } from './ground.js'
 import { type GroundKind, KINDS } from './kinds.js'
 import type { Layout } from './layout.js'
@@ -15,20 +17,38 @@ const roomOf = ({ kind, size }: Tree) => (kind === 'shrub' ? size * LOW : size)
 /** So many spots are tried for each tree. */
 const TRIES = 60
 
+/** Small groups along the walks. Leave clearings between them. */
+function onCommons({ streets, size, seed, ways }: Layout): P2[] {
+  const trees: P2[] = []
+  for (const { is, outline } of streets?.open ?? []) {
+    if (is !== 'green') continue
+    const [west, south, east, north] = bounds(outline)
+    for (let x = west + 4; x < east - 1; x += 8)
+      for (let y = south + 4; y < north - 1; y += 9) {
+        if (chance(seed, 'clearing', x, y) < 0.38) continue
+        const at = point(chance(seed, 'copse', x, y) * 360, 2.6, [x, y])
+        if (Math.max(...at.map(Math.abs)) >= size / 2 - 2 || !pointInPolygon(at, outline)) continue
+        if (ways.every(({ line, wide }) => nearestOn(line, at).far > wide / 2 + 2)) trees.push(at)
+        if (trees.length >= 100) return trees
+      }
+  }
+  return trees
+}
+
 /**
  * Spot after spot is tried, always the same ones: where a new house takes a tree away, the others stay and one more
  * comes at the end. There may be fewer than asked for where there is no room. The ground says what they are.
  */
-export function treesOf(
-  { seed, size, square, ways, plots, used, water, groves, isPaved, streets }: Layout,
-  ground: GroundKind,
-  said?: number,
-): Tree[] {
+export function treesOf(layout: Layout, ground: GroundKind, said?: number): Tree[] {
+  if (said === 0) return []
+  const { seed, size, square, ways, plots, used, water, isPaved, streets } = layout
   // Parks have trees of their own on top of what suits the ground.
-  const count = said ?? KINDS[ground].trees.count + groves.length
+  const verge = streets?.frontage === 'garden'
+  const groves = verge ? onCommons(layout) : layout.groves
+  const usual = KINDS[ground].trees.count + groves.length
+  const count = said ?? (verge ? Math.min(MOST_TREES, usual + used.length) : usual)
   const kinds = KINDS[ground].trees
   const trees: Tree[] = []
-  if (!count) return trees
   if (
     !streets ||
     (isPaved([2.5, 1.5]) && ways.every(({ line, wide }) => nearestOn(line, [2.5, 1.5]).far > wide / 2 + 1))
@@ -48,14 +68,20 @@ export function treesOf(
   const firs = bumps(60, seed, 'firs')
   for (let i = 0; trees.length < count && i < count * TRIES; i++) {
     let at = [0, 1].map((k) => mm((chance(seed, 'tree', i, k) - 0.5) * (size - 8))) as P2
-    // One in eight tries is in the garden behind a house, or beside one; the others in woods, and a few anywhere.
-    const garden = plots.length > 0 && i % 8 === 0
+    // Prefer the ground behind the houses in a suburb. Elsewhere most trees stand in woods.
+    const garden = plots.length > 0 && i % (verge ? 2 : 8) === 0
     if (garden) {
       const plot = pick(plots, seed, 'tree', i, 'garden')
       const [w, d] = plot.half
-      at = onPlan(plot, [w * 2.4 * (chance(seed, 'tree', i, 0) - 0.5), d + 2 + 11 * chance(seed, 'tree', i, 1)]).map(
-        mm,
-      ) as P2
+      // On a bend, look in the wedge beside a back garden as well.
+      const spot: P2 =
+        verge && i % 4 === 0
+          ? [
+              pick([-1, 1], seed, 'side', i) * (w + within([2.6, 6], seed, 'edge', i)),
+              d - within([0, 8], seed, 'corner', i),
+            ]
+          : [w * 2.4 * (chance(seed, 'tree', i, 0) - 0.5), d + 2 + 11 * chance(seed, 'tree', i, 1)]
+      at = onPlan(plot, spot).map(mm) as P2
     }
     if (Math.max(Math.abs(at[0]), Math.abs(at[1])) > size / 2 - 3) continue
     const far = reach(...at)

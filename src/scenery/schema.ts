@@ -158,7 +158,7 @@ export interface GrownHouse extends Box {
 }
 
 export interface Way {
-  is?: 'street' | 'lane' | 'alley'
+  is?: 'street' | 'lane' | 'alley' | 'footpath'
   id: string
   name: string
   /** Along its centre. At a junction the streets of a layout share a point. */

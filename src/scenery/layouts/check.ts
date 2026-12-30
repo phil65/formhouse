@@ -49,7 +49,8 @@ export function drawingFaults(drawing: Drawn): Fault[] {
     const id = wayId(way.name)
     take(way, 'name', id)
     if (way.id !== undefined && way.id !== id) fault(way, 'id', `use "${id}" for "${way.name}" or leave id out`)
-    if (isThingId(id, []) || /^square(-\d+)?$/.test(id)) fault(way, 'name', 'use a name of its own for the way')
+    if (isThingId(id, [], drawing.frontage === 'garden') || /^square(-\d+)?$/.test(id))
+      fault(way, 'name', 'use a name of its own for the way')
     if (way.line.some((p, i) => i && p.every((v, k) => mm(v) === mm(way.line[i - 1]![k]!))))
       fault(way, 'line', 'leave out repeated points')
   }
@@ -108,7 +109,8 @@ export function placedFaults(drawing: Drawn, { streets, ways, plots, size, water
     const front = onPlan(plot, [0, -plot.half[1]])
     const line = way?.line ?? [...paving, paving[0]!]
     const near = nearestOn(line, front)
-    if ((plot.way && !way) || near.far > (way?.wide ?? 0) / 2 + 4 || nearestOn(line, plot.at).far <= near.far)
+    if (way?.is === 'footpath') fault(plot, 'way', `footpaths have no fronts, choose a road for "${plot.id}"`)
+    else if ((plot.way && !way) || near.far > (way?.wide ?? 0) / 2 + 4 || nearestOn(line, plot.at).far <= near.far)
       fault(plot, 'way', `put the front of "${plot.id}" at its way or square`)
     if (!inside(plot) || !clear(plot) || plots.slice(0, i).some((other) => meet(plot, other)))
       fault(plot, 'at', `put "${plot.id}" on free land beside its way`)

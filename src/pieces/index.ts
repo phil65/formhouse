@@ -233,6 +233,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./nightstand.js'),
   },
+  parade: {
+    meta: {
+      about: 'Three neighbourhood shops under striped awnings, with flats over the shop windows',
+      roles: ['stall'],
+      tags: ['suburb', 'brick'],
+    },
+    load: () => import('./parade.js'),
+  },
   plant: {
     meta: {
       about: 'A plant with large leaves in a pot: each seed grows in its own way',
@@ -256,6 +264,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['cloth', 'cosy'],
     },
     load: () => import('./rug.js'),
+  },
+  shed: {
+    meta: {
+      about: 'A timber garden shed with a felt roof, a little window and a braced door',
+      roles: ['shelter'],
+      tags: ['garden', 'wood'],
+    },
+    load: () => import('./shed.js'),
   },
   shelf: {
     meta: {
@@ -304,6 +320,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['city', 'village', 'metal'],
     },
     load: () => import('./streetlamp.js'),
+  },
+  swing: {
+    meta: {
+      about: 'A pair of swings on a timber frame with steel brackets and painted seats',
+      roles: ['seat'],
+      tags: ['garden', 'wood', 'playful'],
+    },
+    load: () => import('./swing.js'),
   },
   table: {
     meta: {

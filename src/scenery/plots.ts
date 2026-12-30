@@ -130,7 +130,7 @@ export function plotsOf({
 }
 
 /** What a house may know of the plot it stands on. */
-export function factsOf(plot: Plot, { plots, ways, hills, water, central, streets }: Layout): StylePlot {
+export function factsOf(plot: Plot, { plots, ways, hills, water, central, streets, seed }: Layout): StylePlot {
   const [w, d] = plot.half
   // Plots further away than this can't be within the range of `free`.
   const near = plots.filter(
@@ -177,7 +177,9 @@ export function factsOf(plot: Plot, { plots, ways, hills, water, central, street
   const slope = (spot: P2) => cm(hills(onPlan(plot, spot)) - plot.height)
   return {
     id: plot.id,
-    ...(streets && { row: true as const }),
+    ...(streets?.frontage === 'garden'
+      ? { street: chance(seed, 'street', plot.way ?? '') }
+      : streets && { row: true as const }),
     at: plot.way ? 'way' : 'square',
     number: Number(/\d+$/.exec(plot.id)?.[0] ?? 1),
     wide: w * 2,

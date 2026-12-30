@@ -132,11 +132,15 @@ function networkIn({ open, sites = [] }: NonNullable<Grown['layout']>, ways: Way
   for (const way of ways)
     for (const p of way.line) {
       const key = keyOf(p)
-      at.set(key, [...(at.get(key) ?? []), way.id])
+      if (!at.get(key)?.includes(way.id)) at.set(key, [...(at.get(key) ?? []), way.id])
     }
-  const places = open.map(
-    ({ id, outline }) => `${id} from ${metres(outline[0]!)} around ${outline.slice(1).map(metres).join(' ')}`,
-  )
+  const places = open.map(({ id, outline, is }) => {
+    if (is === 'green') {
+      const [x, y, a, b] = bounds(outline)
+      return `${id} (green) around ${metres([(a + x) / 2, (b + y) / 2])}`
+    }
+    return `${id} from ${metres(outline[0]!)} around ${outline.slice(1).map(metres).join(' ')}`
+  })
   const large = sites.map(({ is, at }) => `${is} at ${metres(at)}`)
   const routes = ways.map(({ name, id, is, line, until }) => {
     const run = line.flatMap((p, i) => {
@@ -147,6 +151,7 @@ function networkIn({ open, sites = [] }: NonNullable<Grown['layout']>, ways: Way
       if (!others.length && i && i < line.length - 1) return []
       return [`${others.join(' + ')} ${metres(p)}`.trim()]
     })
+    if (is === 'footpath') return `${name} (${id}, footpath) links ${run.join(' → ')}.`
     const houses = used.filter((plot) => plot.way === id)
     const named = houses.filter(
       (plot) => !plot.id.startsWith(id + '-') || !/^[lr]\d+$/.test(plot.id.slice(id.length + 1)),

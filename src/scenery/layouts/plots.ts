@@ -1,6 +1,6 @@
 import { pointInPolygon } from '../../house/plan.js'
 import type { P2 } from '../../house/schema.js'
-import { aheadOf, meet } from '../box.js'
+import { aheadOf, meet, onPlan } from '../box.js'
 import { angleOf, chance, mm, reach, smooth, towards } from '../dice.js'
 import type { Lie } from '../layout.js'
 import { isOnLand, plotFrom } from '../plots.js'
@@ -67,11 +67,13 @@ export function inWalkingOrder({ open, ways }: Streets, plots: Plot[]) {
 /** The first streets get their corners first. Outside the core, setbacks and gaps increase. */
 export function plotsBeside(streets: Streets, room: Room, how: BesideOptions): Plot[] {
   const { seed, size, hills } = how
+  const garden = streets.frontage === 'garden'
   const gap = Math.max(0, how.gap ?? 0.12)
   const clear = clearOf(streets)
   const plots: Plot[] = []
   const lie = { ...how, ways: streets.ways }
   for (const [i, way] of streets.ways.entries()) {
+    if (way.is === 'footpath') continue
     const {
       wide: [low, high],
       deep,
@@ -83,21 +85,27 @@ export function plotsBeside(streets: Streets, room: Room, how: BesideOptions): P
       for (let m = 0; m + low <= length;) {
         const roll = (what: string) => chance(seed, 'front', i, side, n, what)
         const a = along(way.line, m)!
-        const outer = smooth((reach(...a) - size * 0.2) / (size * 0.28))
-        const wide = mm(low + (high - low) * (0.28 + outer * 0.55) * roll('width'))
+        const outer = garden ? 0 : smooth((reach(...a) - size * 0.2) / (size * 0.28))
+        const group = (what: string) => chance(seed, 'group', i, side, Math.floor((n - 1) / 3), what)
+        const wide = garden
+          ? mm(low + (high - low) * group('width') ** 3)
+          : mm(low + (high - low) * (0.28 + outer * 0.55) * roll('width'))
         const b = along(way.line, m + wide)
         if (!b) break
         const into = angleOf([b[0] - a[0], b[1] - a[1]]) + 90 * side
         const [c, s] = towards(into)
         const middle = along(way.line, m + wide / 2)!
-        const off =
-          way.wide / 2 + Math.max(0.65, setback[0]) + (setback[1] - setback[0]) * roll('back') * (0.1 + outer * 0.9)
+        const off = garden
+          ? way.wide / 2 + 1.65 + 1.1 * group('back')
+          : way.wide / 2 + Math.max(0.65, setback[0]) + (setback[1] - setback[0]) * roll('back') * (0.1 + outer * 0.9)
         const base = plotFrom([middle[0] + c * off, middle[1] + s * off], into, [wide, deep])
         if (clear(base) && !plots.some((other) => meet(base, other, gap))) {
           const plot = { ...base, id: `${way.id}-${side > 0 ? 'l' : 'r'}${n}`, way: way.id, height: hills(middle) }
           if (isOnLand(plot, size, lie)) {
             plots.push(plot)
-            m += wide + gap + 0.005 + outer * roll('gap') * 2.7
+            // On the outside of a bend the back gardens fan out, so the next front can start sooner.
+            const bow = (middle[0] - a[0]) * c + (middle[1] - a[1]) * s
+            m += garden && bow > 0.3 ? wide * 0.78 : wide + gap + 0.005 + outer * roll('gap') * 2.7
             n++
             continue
           }
@@ -105,6 +113,22 @@ export function plotsBeside(streets: Streets, room: Room, how: BesideOptions): P
         m += 0.7
       }
     }
+  }
+  // Let neighbours on opposite streets take turns in claiming the ground behind them.
+  if (garden) {
+    for (let i = 0; i < 3; i++)
+      for (const plot of plots) {
+        const [w, d] = plot.half
+        if (d >= 15) continue
+        const extra = Math.min(1, 15 - d)
+        const larger = { ...plot, half: [w, mm(d + extra)] as P2, at: onPlan(plot, [0, extra]).map(mm) as P2 }
+        if (
+          clear(larger) &&
+          !plots.some((other) => other !== plot && meet(larger, other)) &&
+          isOnLand(larger, size, lie)
+        )
+          Object.assign(plot, larger)
+      }
   }
   return inWalkingOrder(streets, plots)
 }

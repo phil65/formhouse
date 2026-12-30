@@ -1,6 +1,7 @@
 /** The recipe and the drawing are two forms of the same field. */
 import { integer, isRecord, number, test, type Test } from '../../house/shapes.js'
 import { schemaOf, type Field, type Shape } from '../shape.js'
+import { gardenNames, gardenSuburb } from './garden-suburb.js'
 import { oldTown, streetNames } from './old-town.js'
 
 const field = (must: Test, text: string): Field => ({ must, text })
@@ -51,7 +52,7 @@ export const PARTS: Record<string, Shape> = {
       id: field(id, 'By default the name in lowercase with hyphens.'),
       name: field(name, 'On the sign.'),
       line: field(list(point, 2, 200), 'From one junction or edge to another.'),
-      is: field(choice('street', 'lane', 'alley'), 'A lane by default.'),
+      is: field(choice('street', 'lane', 'alley', 'footpath'), 'A lane by default.'),
       wide: field(number(1, 20), 'In metres, by default four.'),
       until: field(id, 'Where it ends, its own id for a dead end.'),
       through: field(
@@ -82,6 +83,7 @@ export const DRAWING: Shape = {
   fields: {
     houses,
     square: outline,
+    frontage: field(choice('garden'), 'For groups of houses behind grass verges.'),
     ways: field(items(PARTS.ways!, 1, 80), 'The streets. Crossings share a point.'),
     open: field(items(PARTS.open!, 1, 40), 'The first is the square at the origin.'),
     sites: field(items(PARTS.sites!, 0, 40), 'Land set aside for large buildings.'),
@@ -91,6 +93,24 @@ export const DRAWING: Shape = {
 }
 const TOWN_HOUSES = 90
 export const LAYOUTS = {
+  'garden-suburb': {
+    meta: {
+      about: 'A garden suburb with tree-lined crescents, closes and short walks across greens',
+      roles: ['suburb'],
+      tags: ['garden', 'suburb', 'contemporary'],
+    },
+    make: gardenSuburb,
+    names: gardenNames,
+    houses: TOWN_HOUSES,
+    options: {
+      fields: {
+        kind: field(choice('garden-suburb'), 'Crescents and closes around a green.'),
+        houses: { ...houses, usual: TOWN_HOUSES },
+        names: field(list(name, 1, 40), 'First the main road, then the side streets and footpaths.'),
+      },
+      needed: ['kind'],
+    },
+  },
   'old-town': {
     meta: {
       about: 'A market town: two old roads that cross at a market with a church, and winding lanes around them',

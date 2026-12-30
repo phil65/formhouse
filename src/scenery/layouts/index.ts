@@ -19,7 +19,7 @@ export function freezeLayout(grown: Grown): Drawn {
   return structuredClone({ ...grown.layout, plots: grown.plots })
 }
 
-function drawn({ square, open, ways, sites, plots }: Drawn): Streets {
+function drawn({ square, open, ways, sites, plots, frontage }: Drawn): Streets {
   return {
     open: open ?? [{ id: 'square', outline: square, is: 'square' }],
     ways: ways.map(({ name, line, id = wayId(name), wide = 4, is = 'lane', ...rest }) => ({
@@ -30,6 +30,7 @@ function drawn({ square, open, ways, sites, plots }: Drawn): Streets {
       is,
       ...rest,
     })),
+    ...(frontage && { frontage }),
     ...(sites && { sites }),
     ...(plots && { plots }),
   }
@@ -66,6 +67,7 @@ export function networkOf(ask: Ask): Plan {
   const { scenery, size, room, seed, roomOf } = ask
   const { streets, houses } = streetsOf(ask, scenery.layout!)
   const { open, ways } = streets
+  const garden = streets.frontage === 'garden'
   const paving = open[0]!.outline
   const radius = Math.max(...paving.map((p) => reach(...p)))
   const rim = [...paving, paving[0]!]
@@ -109,15 +111,18 @@ export function networkOf(ask: Ask): Plan {
     },
     central: (p) => cm(1 - smooth(off(p) / (size * 0.45))),
     isPaved: (p) => open.some(({ is, outline }) => is !== 'green' && pointInPolygon(p, outline)),
-    signs: ({ line, wide }) => {
+    signs: ({ line, wide, through }) => {
       const length = lengthOf(line)
       const spots: Beside[] = []
       for (let m = 4; m < length; m += 4) for (const side of [1, -1] as const) spots.push([m, side, wide / 2 + 0.7])
+      if (garden && !through) return spots
       return spots.sort(([a], [b]) => reach(...along(line, a)!) - reach(...along(line, b)!))
     },
-    lined: ways.filter((way) => way.is === 'street').map((way) => way.id),
+    lined: ways.filter((way) => way.is === 'street' || (garden && way.is === 'lane')).map((way) => way.id),
     groves: [],
     slopes: (p) => 0.25 + 0.75 * smooth((reach(...p) - size * 0.25) / (size * 0.24)),
-    usual: { gardens: 'open', stalls: 4, lamps: true },
+    usual: garden
+      ? { gardens: 'hedge', cars: 18, fields: false, lamps: true, stalls: 0 }
+      : { gardens: 'open', stalls: 4, lamps: true },
   }
 }

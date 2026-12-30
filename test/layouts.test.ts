@@ -15,7 +15,8 @@ import {
   standAt,
   type Way,
 } from '../src/scenery/index.js'
-import { drawnLine } from '../src/scenery/stand.js'
+import { walksFrom } from '../src/scenery/layouts/network.js'
+import { drawnLine, WAY } from '../src/scenery/stand.js'
 
 const square: P2[] = [
   [-10, -8],
@@ -201,14 +202,19 @@ for (const kind of Object.keys(LAYOUTS))
         expect(measures.apart).toBe(0)
         expect(measures.loops).toBeGreaterThan(4)
         expect(blocksIn(ways).length).toBe(measures.loops)
-        expect(layout!.sites!.some((site) => site.is === 'church')).toBe(true)
+        if (kind === 'old-town') expect(layout!.sites!.some((site) => site.is === 'church')).toBe(true)
+        if (kind === 'garden-suburb') {
+          expect(layout!.open.some((place) => place.is === 'green')).toBe(true)
+          expect(ways.some((way) => way.is === 'footpath')).toBe(true)
+        }
         if (water === 'river') expect(grown!.water!.bridges[0]!.way).toBe(ways[0]!.id)
         const segments = ways.flatMap(({ line, wide }) => line.slice(1).map((b, i) => ({ a: line[i]!, b, wide })))
         for (const [i, plot] of plots.entries()) {
           expect(plots.slice(0, i).some((other) => meet(plot, other))).toBe(false)
-          expect(layout!.sites!.some((site) => meet(plot, site))).toBe(false)
+          expect((layout!.sites ?? []).some((site) => meet(plot, site))).toBe(false)
           const front = onPlan(plot, [0, -plot.half[1]])
           const road = ways.find(({ id }) => id === plot.way)!
+          expect(road.is).not.toBe('footpath')
           expect(nearestOn(road.line, front).far - road.wide / 2).toBeLessThan(3)
           expect(
             segments.some(({ a, b, wide }) => {
@@ -242,4 +248,70 @@ test('church, market and lighting survive keeping a whole town', async () => {
   expect(ids.some((id) => id.includes('-lamp-'))).toBe(true)
   const kept = await growScenery({ ...given, layout: freezeLayout(grown!) })
   expect(kept.grown).toEqual(grown)
+})
+
+test('garden streets keep their shape and fill from the green, including the shortcuts', async () => {
+  const given = { style: 'suburb', seed: 1, layout: 'garden-suburb' }
+  const { grown, used, problems } = await growScenery(given, only)
+  expect(problems).toEqual([])
+  expect(used).toHaveLength(90)
+  const { ways, plots, square } = grown!
+  const roads = ways.filter((way) => way.is !== 'footpath')
+  const walks = walksFrom(square, ways)
+  const drives = walksFrom(square, roads)
+  expect(plots.some((plot) => walks.far(plot) + 20 < drives.far(plot))).toBe(true)
+  expect(plots.every(({ half: [w, d] }) => w >= 8 && d >= 12)).toBe(true)
+  expect(plots.some(({ half }) => half[1] > 12)).toBe(true)
+  for (const way of ways) {
+    if (way.until) expect(drawnLine(way).at(-1)).toEqual(way.line.at(-1))
+    if (way.is === 'footpath' || way.until === way.id) expect(standAt(grown!, way.line.at(-1)!)).toBeCloseTo(WAY)
+  }
+  const layout = { kind: given.layout, houses: 30 }
+  const small = await growScenery({ ...given, layout }, only)
+  expect(small.used).toEqual(used!.slice(0, 30))
+  expect(small.grown!.ways).toEqual(ways)
+  const named = await growScenery(
+    { ...given, layout: { ...layout, names: ['Common', 'Oak Walk', 'Orchard Close'] } },
+    only,
+  )
+  expect(named.grown!.ways.map((way) => way.line)).toEqual(ways.map((way) => way.line))
+  expect(new Set(named.grown!.ways.map((way) => way.id)).size).toBe(ways.length)
+  expect(await growScenery({ ...given, layout: freezeLayout(named.grown!) }, only)).toEqual(named)
+})
+
+test('the shops, swings and street furniture of a suburb survive keeping its streets', async () => {
+  const given = {
+    style: 'suburb',
+    seed: 3,
+    layout: { kind: 'garden-suburb', houses: 30 },
+    outside: { signposts: true },
+  }
+  const { grown, problems, style } = await growScenery(given)
+  expect([problems, style]).toEqual([[], []])
+  const { things, gardens } = grown!.outside!
+  const ids = things.map((thing) => thing.id)
+  expect(ids).toContain('shops-1')
+  expect(ids).toContain('swing-1')
+  expect(ids.some((id) => id.startsWith('shed-'))).toBe(true)
+  expect(ids.some((id) => id.includes('-car-'))).toBe(true)
+  expect(grown!.fronts!.length).toBeGreaterThan(0)
+  expect(gardens.some((g) => g.gate)).toBe(true)
+  expect(grown!.trees.some((tree) => tree.way === grown!.ways[0]!.id)).toBe(true)
+  const path = grown!.ways.find((way) => way.is === 'footpath')!
+  expect(ids).toContain(path.id + '-signpost')
+  expect(ids.some((id) => id.startsWith(path.id + '-lamp-'))).toBe(true)
+  expect(ids.some((id) => id.startsWith(path.id + '-car-'))).toBe(false)
+  expect(describeScenery(grown!)).toContain('footpath')
+  const kept = await growScenery({ ...given, layout: freezeLayout(grown!) })
+  expect(kept.grown).toEqual(grown)
+})
+
+test('a footpath may join a road but takes no fronts, even in a drawing', async () => {
+  const ways = [drawing.ways[0], { ...drawing.ways[1], is: 'footpath' }]
+  const { grown } = await growScenery({ style, layout: { square, ways } }, only)
+  expect(grown!.plots.every((plot) => plot.way === 'broad')).toBe(true)
+  const plots = [{ id: 'hill-l1', way: 'hill', at: [38, 22], rotation: 83, half: [4, 6], height: 0 }]
+  expect(
+    checkScenery({ style, layout: { square, ways, plots } }).some((problem) => problem.path.at(-1) === 'way'),
+  ).toBe(true)
 })

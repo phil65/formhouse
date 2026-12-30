@@ -2,10 +2,10 @@
 import type { P2 } from '../../house/schema.js'
 import { nearestOn } from '../ground.js'
 import { angleOf, chance, cm, mm, pick, reach } from '../dice.js'
-import { corners, onPlan } from '../box.js'
+import { corners, farFrom, onPlan } from '../box.js'
 import { LEVEL, outOf } from '../stand.js'
 import type { Layout } from '../layout.js'
-import type { Box, Way } from '../schema.js'
+import type { Box, Garden, Way } from '../schema.js'
 import { lengthOf } from '../ways.js'
 import { parkedCar, type StreetKind, streetThing } from './ids.js'
 import type { Site } from './site.js'
@@ -137,9 +137,11 @@ const KINDS = ['sedan', 'sedan', 'sedan', 'taxi', 'taxi', 'family', 'family', 'v
 const TAXIS = 0.3
 
 /** They drive on the right. Each place has its own chance, so that a few more leave the others where they are. */
-export function* cars(site: Site, { cars: count }: Decided): Generator<Wanted> {
+export function* cars(site: Site, { cars: count }: Decided, gardens: Garden[]): Generator<Wanted> {
   const { city, ways, seed } = site.layout
-  if (!count || !city) return
+  if (!count) return
+  if (site.layout.streets?.frontage === 'garden') return yield* atKerb(site, count, gardens)
+  if (!city) return
   const doors = site.arounds.flatMap(({ door, toPlan }) => (door ? [toPlan(door.at)] : []))
   const places = ways.flatMap((way) => {
     const crosses = crossesOf(way, ways)
@@ -197,6 +199,42 @@ export function* cars(site: Site, { cars: count }: Decided): Generator<Wanted> {
   }
 }
 
+// The kerb on one side only. Leave room at junctions, drives and gates and stay clear of sharp bends.
+function* atKerb(site: Site, count: number, gardens: Garden[]): Generator<Wanted> {
+  const { seed, ways, used } = site.layout
+  const places: (Wanted & { rank: number })[] = []
+  for (const way of ways) {
+    if (way.is === 'footpath' || way.wide < 5) continue
+    const hand = pick([-1, 1], seed, way.id, 'kerb')
+    const length = lengthOf(way.line)
+    const plots = used.filter((plot) => plot.way === way.id)
+    for (let n = 1; n * PLACES.each < length - 5; n++) {
+      const m = n * PLACES.each
+      const spot = beside(way, m, hand, halfOf(way) - PARKED)!
+      const { at, ahead } = spot
+      if (!plots.some((plot) => farFrom(plot, at) < 10) || !site.isDry(at, 4)) continue
+      if (ways.some((other) => other !== way && nearestOn(other.line, at).far < other.wide / 2 + 4)) continue
+      if (gardens.some(({ path }) => path && nearestOn(path.line, at).far < 3.2)) continue
+      if (site.land.fronts?.some((box) => farFrom(box, at) < 3.6)) continue
+      const rotation = cm((ahead + (hand < 0 ? 90 : 270) + 360) % 360)
+      const box = { at, rotation, half: [1, 2.4] as P2 }
+      if (corners(box).some((p) => nearestOn(way.line, p).far > halfOf(way) || site.isPaved(p))) continue
+      if (!isLevel(site, at, rotation)) continue
+      const id = streetThing(way, 'car', n)
+      places.push({
+        id,
+        from: 'car',
+        at,
+        rotation,
+        seed: String(Math.floor(chance(seed, id, 'paint') * 10)),
+        options: { kind: pick(['sedan', 'family'], seed, id, 'kind') },
+        rank: chance(seed, id, 'park'),
+      })
+    }
+  }
+  for (const { rank: _, ...one } of places.sort((a, b) => a.rank - b.rank).slice(0, count)) yield one
+}
+
 /** So much of all cars is beyond the last ways, and they are of these kinds. */
 const OUTSIDE = { share: 0.22, kinds: KINDS.filter((kind) => kind !== 'taxi' && kind !== 'truck') }
 
@@ -244,13 +282,15 @@ const endsOf = (deck: { at: P2; rotation: number; half: P2 }): P2[] =>
 
 /** In the centre the stone paving reaches the fronts of the houses. */
 export function frontsOf({ streets, used, ways, central, paving }: Layout): Box[] {
-  if (!streets) return []
+  if (!streets || streets.frontage === 'garden') return []
   // The paving continues past end walls and empty corners along each street bounding the market.
   const fronts: Box[] = []
   for (const [i, a] of paving.entries()) {
     const b = paving[(i + 1) % paving.length]!
     const at: P2 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
-    const way = ways.find(({ line }) => [a, at, b].every((p) => nearestOn(line, p).far < 0.002))
+    const way = ways.find(
+      ({ line, is }) => is !== 'footpath' && [a, at, b].every((p) => nearestOn(line, p).far < 0.002),
+    )
     if (!way) continue
     const dx = b[0] - a[0]
     const dy = b[1] - a[1]

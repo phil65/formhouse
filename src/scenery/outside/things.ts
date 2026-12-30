@@ -29,7 +29,7 @@ export interface Wanted {
   isDim?: true
 }
 
-const BENCHES = 3
+export const BENCHES = 3
 /** Between two lamps along a way, and how far they may be from their place to find room. */
 const LAMPS = 24
 const NEARBY = [0, 1.5, -1.5, 3, -3, 4.5, -4.5, 6, -6]
@@ -142,6 +142,7 @@ export function* signposts(site: Site): Generator<Wanted> {
 /** How far out along a way there are houses. */
 function lastHouse(site: Site, way: Way): number {
   const own = site.arounds.filter(({ plot }) => plot.way === way.id)
+  if (way.is === 'footpath') return lengthOf(way.line)
   if (!own.length) return 0
   if (way.is) {
     const lengths = lengthsOf(way.line)
@@ -203,17 +204,20 @@ export function avenueOf(site: Site, { avenue, isAsked }: Decided): Tree[] {
   const chosen = isAsked ? ways : ways.filter(({ id }) => lined.includes(id))
   const found: Tree[] = []
   for (const way of chosen) {
+    if (way.is === 'footpath') continue
+    const high = site.layout.streets?.frontage === 'garden' && way.is === 'street'
     const [begin, end] = [firstHouse(site, way), way.through || way.is ? lastHouse(site, way) : Infinity]
     for (let i = 0; ; i++) {
       const metres = begin + 10 + i * TREES
       if (metres > end || !along(way.line, metres)) break
       for (const side of [1, -1]) {
-        const spot = beside(way, metres, side, way.wide / 2 + 0.55)
+        const spot = beside(way, metres, side, way.wide / 2 + (high ? 0.92 : 0.55))
         if (!spot) continue
         const { at } = spot
-        const size = within([0.82, 1], seed, 'avenue', way.id, i, side)
+        if (high && site.isPaved(at)) continue
+        const size = within(high ? [1.12, 1.38] : [0.82, 1], seed, 'avenue', way.id, i, side)
         const isFree =
-          site.isFree(at, 0.3, 2) &&
+          site.isFree(at, high ? 0.48 : 0.3, 2) &&
           plots.every((plot) => farFrom(plot, at) > 0) &&
           [...site.trees, ...found].every((tree) => reach(tree.at[0] - at[0], tree.at[1] - at[1]) > 3)
         if (isFree)

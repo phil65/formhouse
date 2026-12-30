@@ -41,7 +41,7 @@ layout:
 - A drawing has either `square` or `open` with the square first. Give each outline once around its edge, in metres east and north.
   A way needs a name and a line. By default it is a lane four metres wide. The reader inserts junctions, infers ends
   and derives ids from names. Use up to 80 ways, 1,200 points along them and 12 km of roads.
-- `houses` is 0 to 200. An old town defaults to 90 and a drawing to all open plots up to 100. If there are too few
+- `houses` is 0 to 200. Old towns and garden suburbs default to 90, drawings to all open plots up to 100. If there are too few
   plots you get what fits and a warning. A small ground or a style with large houses can make a big difference.
 - To keep a plan, replace the `layout` field in the same scenery with `freezeLayout(grown)`. It includes the plots and
   the streets before water cuts them, so the same water can form the same bridges and jetties again. Remove `plots`
@@ -54,7 +54,9 @@ layout:
 interface Streets {
   /** The first is the square around [0, 0]. */
   open: { id: string; outline: P2[]; is: 'square' | 'green' | 'yard' }[]
-  ways: { id: string; name: string; line: P2[]; wide: number; is: 'street' | 'lane' | 'alley'; until?: string; through?: true }[]
+  ways: { id: string; name: string; line: P2[]; wide: number; is: 'street' | 'lane' | 'alley' | 'footpath'; until?: string; through?: true }[]
+  /** Groups of houses behind a grass verge. Kept with a drawing so the same gardens grow again. */
+  frontage?: 'garden'
   /** Kept free for something large: a church, a gate, a keep. Its front is in the south at rotation 0. */
   sites?: { id: string; is: string; at: P2; rotation: number; half: P2 }[]
   /** Where houses may stand. Left out, they line the ways (`plotsBeside`). */
@@ -64,6 +66,8 @@ interface Streets {
 
 - **Ways are a network.** A way begins at the square, at another way, or beyond the edge (`through`); it ends beyond the edge, or at what `until`
   names: a way, the square, water, or itself, which is a dead end. Where two meet they share a point, to the millimetre.
+- A **footpath** counts for walking distance, junctions and bridges. No plot faces it and no car parks on it.
+  In a drawing give it `is: footpath` and a width such as `wide: 1.9`.
 - **Blocks are not data**: they are what the network encloses, and `blocksIn(ways)` traces their outlines along the centre lines. It drops blind alleys and the outside face. Where streets encircle the market it counts as a face too.
 - **Heights** come from the hills, as today. A way that is to climb gets `is: 'stairs'` later, and levels above each other (bridges between roofs, cliffs)
   will be a `level` of ways and plots. No algorithm of the first round needs either, and nothing may rest on there being only one height per point.
@@ -93,6 +97,30 @@ a strip free for the river, runs lanes along the near bank and, from 285 m, give
 The far road can fork at the mill or run between workshops. The water search tries four courses within the strip.
 The ground rises more gently in the middle. Hills affect plots and heights, while the routes follow the gates and water.
 
+## The garden suburb
+
+```yaml
+style: suburb
+seed: 3
+layout: { kind: garden-suburb, houses: 90, names: [Linden Avenue, Orchard Crescent] }
+```
+
+The [example](../examples/garden-suburb.scenery.yaml) follows a long park. Try seed 1 for closes, 5 for a winding
+road and 8 for an axis. Names go to the high road first, then to the ways in the order they were laid out, walks included.
+
+The high road passes between a common and, on grounds at least 260 m across, a parade of three shops. On each side
+of the road a pair of crescents can cross the whole neighbourhood. Otherwise the planner takes the entrances in pairs.
+They can join at the back to make a loop or lead to separate closes, often around a little green. Walks join the
+arms and lead through the common to the square. With a river on grounds at least 220 m across, the plan leaves
+a strip between the arms for the water and takes the high road and walks across it.
+
+With `frontage: garden` neighbours share a plot width and setback in groups of three. At a bend the houses turn
+with the road. Opposite rows take turns extending their gardens in two-metre steps, up to three times. Plots stay
+rectangular, so at sharp bends there can still be grass between the gardens. Trees favour these corners.
+The `suburb` style uses a number shared by the street (`plot.street`) to relate roof colours and finishes.
+Drives cross the verge between the street trees. The usual `outside` words control the garden borders, lamps,
+signs, trees along the streets and number of cars at the kerb. The shops, sheds and swings are pieces.
+
 ## What an algorithm keeps to
 
 - Return `Streets` from a file under `src/scenery/layouts/`. The table passes `Ask` and the requested names.
@@ -121,5 +149,5 @@ By eye and by numbers, both on **ten seeds**, never on one.
 | `canals` | rings and spokes of water with quays on both sides, a bridge at each crossing | next |
 | `river-city` | streets follow a field that bends with the water; boulevards, quays | |
 | `hill-town` | switchbacks to a church or a keep, stairs straight up between them | |
-| `garden-suburb` | loops and closes around a small green | |
+| `garden-suburb` | crescents, loops and closes with shorter walks between gardens | built |
 | `spiral`, `stacked`, `crater`, `islands` | places nobody has seen | need levels, or water of their own |

@@ -14,6 +14,7 @@ import type { Grown, Outside, Scenery, Tree } from '../schema.js'
 import { landmarks } from './church.js'
 import { aroundOf } from './around.js'
 import { gardensOf } from './gardens.js'
+import { approaches, onGreens } from './greens.js'
 import { isThingId } from './ids.js'
 import { fieldsOf } from './land.js'
 import { parksOf } from './parks.js'
@@ -41,7 +42,9 @@ export async function withOutside(
   const words = wordsOf(layout.seed, kind, scenery.outside, values, proposed, layout.usual)
   const arounds = grown.houses.map((house) => aroundOf(house, plots.get(house.id)!))
   await turns.next()
+  if (layout.streets?.frontage === 'garden') grown = { ...grown, fronts: approaches(layout, grown.houses, arounds) }
   const site = new Site(layout, grown, arounds, grown.trees)
+  if (layout.streets?.frontage === 'garden') for (const front of grown.fronts ?? []) site.takeBox(front)
   for (const reserved of layout.streets?.sites ?? []) site.takeBox(reserved)
   for (const lot of grown.city?.outskirts?.lots ?? []) site.takeBox(lot)
   const gardens = await turns.run(
@@ -70,6 +73,7 @@ export async function withOutside(
     ...parks.flatMap(({ benches }) => benches),
   ]
   await turns.next()
+  if (scenery.outside !== 'none') wanted.push(...onGreens(site, gardens))
   if (words.signposts) wanted.push(...signposts(site))
   if (words.lamps) wanted.push(...lamps(site))
   await turns.next()
@@ -77,7 +81,7 @@ export async function withOutside(
   const avenue = avenueOf(site, words)
   await turns.next()
   const parked = [...parkedCars(site, words)]
-  wanted.push(...cars(site, { ...words, cars: words.cars - parked.length }), ...parked)
+  wanted.push(...cars(site, { ...words, cars: words.cars - parked.length }, gardens), ...parked)
   if (words.boats) wanted.push(...boats(site, led.length ? jetties : []))
   const fields = words.fields ? await turns.run(fieldsOf(site)) : []
   // All is as it would be without changes, and they come over it.
@@ -119,9 +123,14 @@ const isInWay = (tree: Tree, { gardens, fields }: Outside): boolean =>
   ) || fields.some((field) => farFrom(field, tree.at) < CLEAR.field || isNear(field.hedges ?? [], tree, CLEAR.border))
 
 /** Changes to things that aren't there. */
-function idle({ changes = {} }: Scenery, { ways, plots }: Layout, ids: string[], { found }: PieceWork): void {
+function idle({ changes = {} }: Scenery, { ways, plots, streets }: Layout, ids: string[], { found }: PieceWork): void {
   for (const id of Object.keys(changes)) {
-    if (ids.includes(id) || !isThingId(id, ways) || plots.some((plot) => plot.id === id)) continue
+    if (
+      ids.includes(id) ||
+      !isThingId(id, ways, streets?.frontage === 'garden') ||
+      plots.some((plot) => plot.id === id)
+    )
+      continue
     const like = closest(id, ids, 3)
     const message = `changes "${id}": there is no such thing outside${like.length ? `; there is ${joined(like)}` : ''}`
     found.push({ message, item: changes, key: id })

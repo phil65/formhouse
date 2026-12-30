@@ -116,8 +116,9 @@ function borderOf(
   const back = ground[3] - INSET
   const across = [0, 0.25, 0.5, 0.75, 1].map((t) => left + (right - left) * t)
   const isOff = (y: number) => across.every((x) => site.offWays(toPlan([x, y])) >= OFF && !site.isPaved(toPlan([x, y])))
-  let front = ground[1] - 2
-  while (front < walls[1] && !isOff(front)) front += STEP
+  const verge = site.layout.streets?.frontage === 'garden'
+  let front = verge ? ground[1] + INSET : ground[1] - 2
+  while (!verge && front < walls[1] && !isOff(front)) front += STEP
   const hasFront = plot.way !== undefined && path !== undefined && walls[1] - front >= FRONT
   // Else it goes from the house to both sides, a little behind its front.
   if (!hasFront) front = walls[1] + 0.5

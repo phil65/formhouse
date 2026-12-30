@@ -463,7 +463,7 @@ const box = (x, y, z, w, d, h, surface, more = {}) => ({ shape: 'box', size: [w,
 const rect = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map((p) => p.map(R))
 
 export default function house(plot: StylePlot, dice: Dice, set: OptionsOf<typeof options>, wishes: Wishes): House | Refusal {
-  const { wide: W, deep: P, alone } = plot
+  const { wide: W, deep: P, alone, street } = plot
 
   // ---------- what can't be ----------
   const cook = wishes.kitchen ?? ''
@@ -582,10 +582,12 @@ export default function house(plot: StylePlot, dice: Dice, set: OptionsOf<typeof
   const [X0, X1] = [x0, x0 + w * units]
 
   // ---------- colors ----------
-  const mode = dice.pick('look', ['classic', 'classic', 'modern', 'country'])
+  const common = street !== undefined && dice.chance('neighbours', 0.84)
+  const mode = common ? (street < 0.3 ? 'country' : street < 0.8 ? 'classic' : 'modern') : dice.pick('look', ['classic', 'classic', 'modern', 'country'])
   const wallKind = set.walls === 'mixed' ? dice.pick('walls', mode === 'modern' ? ['white', 'white', 'cool'] : ['white', 'warm', 'warm', 'cool', 'brick']) : set.walls
   const outer = own(set.walls) ? `plaster:${set.walls}` : dice.pick('tone', COLORS[wallKind]).replace(/^#/, 'plaster:#')
-  const tiles = own(set.roof) || dice.pick('tiles', TILES[set.roof === 'mixed' ? dice.pick('roof', mode === 'modern' ? ['dark'] : ['red', 'red', 'dark']) : set.roof])
+  const roofColor = common ? (street < 0.54 ? 'red' : 'dark') : dice.pick('roof', mode === 'modern' ? ['dark'] : ['red', 'red', 'dark'])
+  const tiles = own(set.roof) || dice.pick('tiles', TILES[set.roof === 'mixed' ? roofColor : set.roof])
   const wood = own(set.wood) || dice.pick('wood', WOODS)
   const accent = own(set.accent) || dice.pick('accent', DOORS)
   const frame = mode === 'modern' ? '#43484c' : '#f3f1ec'
@@ -809,7 +811,7 @@ export default function house(plot: StylePlot, dice: Dice, set: OptionsOf<typeof
         const posts = [-1, 1].flatMap((x) => [-1, 1].map((y) => box(x * (wide / 2 - 0.12), y * (long / 2 - 0.3), 0, 0.12, 0.12, 2.3, `wood:${wood}`)))
         add(`${name}carport`, 'carport', [...posts, box(0, 0, 2.3, wide, long, 0.2, `planks:${wood}`), box(0, 0, 2.5, wide - 0.1, long - 0.1, 0.05, '#6f7272')], [mid, s + long / 2])
       }
-      if ((isCovered !== 'garage' || s > 4.8) && dice.chance(`${name}car`, alone ? 0.6 : 0.2)) objects.push({ id: `${name}car`, type: 'car', position: [R(mid), R(isCovered === 'garage' ? s - 2.5 : s + long / 2)], rotation: 0, surface: dice.pick(`${name}car-color`, ['#a03a35', '#38556b', '#d8d8d4', '#4a4d50', '#6d7f5e']) })
+      if ((isCovered !== 'garage' || s > 4.8) && dice.chance(`${name}car`, alone || street !== undefined ? 0.6 : 0.2)) objects.push({ id: `${name}car`, type: 'car', position: [R(mid), R(isCovered === 'garage' ? s - 2.5 : s + long / 2)], rotation: 0, surface: dice.pick(`${name}car-color`, ['#a03a35', '#38556b', '#d8d8d4', '#4a4d50', '#6d7f5e']) })
     }
 
   return {

@@ -1,0 +1,9 @@
+style: suburb
+seed: 3
+layout:
+  kind: garden-suburb
+  houses: 90
+  names: [Linden Avenue, Orchard Crescent]
+trees: { kind: leafy }
+outside:
+  signposts: true

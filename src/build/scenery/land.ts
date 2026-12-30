@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import type { P2, Surface } from '../../house/schema.js'
 import { farFrom, onPlan } from '../../scenery/box.js'
 import { cutsOf, heightAt, nearestOn } from '../../scenery/ground.js'
-import { groundSurfaces, patchesOf } from '../../scenery/kinds.js'
+import { groundSurfaces, KINDS, patchesOf } from '../../scenery/kinds.js'
 import type { Box, Grown, Way } from '../../scenery/schema.js'
 import { drawnLine, EDGE, LEVEL, outOf, SQUARE, wayUp } from '../../scenery/stand.js'
 import type { Steps } from '../../steps.js'
@@ -294,7 +294,14 @@ function wayOf(grown: Grown, way: Way, lib: Materials): THREE.Mesh {
   // Row by row to the right-hand side of the one before: seen from above.
   const few = thinned(points, ACROSS.length, uvs, gaps)
   const surfaces = groundSurfaces(grown.ground, grown.city)
-  return skin(few.points, ACROSS.length, few.uvs, lib.get(way.is ? surfaces.square : surfaces.way), few.gaps)
+  const road = grown.layout?.frontage === 'garden' ? KINDS[grown.ground.kind ?? 'meadow'].city.way : surfaces.square
+  return skin(
+    few.points,
+    ACROSS.length,
+    few.uvs,
+    lib.get(!way.is || way.is === 'footpath' ? surfaces.way : road),
+    few.gaps,
+  )
 }
 
 /** The direction to the right of a line at one of its points. */

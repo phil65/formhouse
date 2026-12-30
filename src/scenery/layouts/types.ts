@@ -4,7 +4,9 @@ import type { Box, Plot, Way } from '../schema.js'
 export interface Streets {
   /** The first is the square at the origin. */
   open: { id: string; outline: P2[]; is: 'square' | 'green' | 'yard' }[]
-  ways: (Way & { is: 'street' | 'lane' | 'alley' })[]
+  ways: (Way & Required<Pick<Way, 'is'>>)[]
+  /** A grass verge and a front garden between street and house. */
+  frontage?: 'garden'
   sites?: (Box & { id: string; is: string })[]
   plots?: Plot[]
 }
@@ -15,4 +17,5 @@ export type Drawn = Omit<Streets, 'ways' | 'open'> &
     houses?: number
   }
 
-export type LayoutSaid = 'old-town' | { kind: 'old-town'; houses?: number; names?: string[] } | Drawn
+type Kind = 'old-town' | 'garden-suburb'
+export type LayoutSaid = Kind | { kind: Kind; houses?: number; names?: string[] } | Drawn

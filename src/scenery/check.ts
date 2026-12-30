@@ -89,7 +89,7 @@ export function fieldFaults(where: string, item: Fields, { fields, needed }: Sha
 }
 
 /** `lists`: those in the file, one or two, by the field they are in. */
-function wayFaults(where: string, ...lists: string[][]): Fault[] {
+function wayFaults(where: string, lists: string[][], garden = false): Fault[] {
   const all = lists.flatMap((ways) => ways.map((name, key) => ({ name, key, item: ways })))
   const ids = all.map(({ name }) => wayId(name))
   return all.flatMap(({ name, key, item }, i): Fault[] => {
@@ -97,7 +97,9 @@ function wayFaults(where: string, ...lists: string[][]): Fault[] {
     const fault = (message: string) => [{ message: `${where}: ${message}`, item, key }]
     if (
       where === 'layout' &&
-      (isThingId(id, []) || ['church', 'churchyard', 'sea', 'lake', 'river'].includes(id) || /-[lr]\d+$/.test(id))
+      (isThingId(id, [], garden) ||
+        ['church', 'churchyard', 'sea', 'lake', 'river'].includes(id) ||
+        /-[lr]\d+$/.test(id))
     )
       return fault(`the way "${name}" needs an id of its own: choose another name`)
     if (!id) return fault(`the way "${name}" gets no id: give it a name with letters`)
@@ -151,7 +153,7 @@ function cityFaults(city: Fields): Fault[] {
   }
   // One of those that only have a number is nowhere in the file.
   const isTold = ({ item }: Fault) => item === city.avenues || item === city.streets
-  return wayFaults('city', avenues, streets).map((fault) =>
+  return wayFaults('city', [avenues, streets]).map((fault) =>
     isTold(fault) ? fault : { message: fault.message, item: city, key: 'avenues' },
   )
 }
@@ -221,7 +223,9 @@ function layoutFaults(value: Fields): Fault[] {
     if (typeof kind !== 'string' || !Object.hasOwn(LAYOUTS, kind))
       return [{ item: value, key: 'kind', message: `layout: choose ${joined(Object.keys(LAYOUTS))} for kind` }]
     const faults = fieldFaults('layout', value, LAYOUTS[kind as keyof typeof LAYOUTS].options)
-    return faults.length || !value.names ? faults : wayFaults('layout', value.names as string[])
+    return faults.length || !value.names
+      ? faults
+      : wayFaults('layout', [value.names as string[]], kind === 'garden-suburb')
   }
   const faults = fieldFaults('layout', value, DRAWING)
   if (faults.length) return faults
@@ -248,7 +252,7 @@ function shapeFaults(value: unknown, styles: readonly string[]): Fault[] {
     ...(isRecord(outside) ? fieldFaults('outside', outside, OUTSIDE) : []),
     ...(isRecord(village) ? fieldFaults('village', village, VILLAGE) : []),
     ...(isRecord(village) && village.ways !== undefined && !VILLAGE.fields.ways!.must(village.ways)
-      ? wayFaults('village', village.ways as string[])
+      ? wayFaults('village', [village.ways as string[]])
       : []),
     ...(isRecord(city) ? [...fieldFaults('city', city, CITY), ...cityFaults(city)] : []),
     ...(isRecord(changes) ? changeFaults(changes, value) : []),
@@ -328,7 +332,7 @@ function waterFaults(scenery: Scenery, { missing = [], size, ways, short }: Layo
 }
 
 /** Changes to plots without a house: another seed may have moved them, so they are no errors. */
-function idleFaults({ changes = {} }: Scenery, { plots, used, ways, wanted, city }: Layout): Fault[] {
+function idleFaults({ changes = {} }: Scenery, { plots, used, ways, wanted, city, streets }: Layout): Fault[] {
   const ids = plots.map((plot) => plot.id)
   const wayIds = ways.map(({ id }) => id)
   const blocks = (city?.blocks ?? []).flatMap(({ id }) => id ?? [])
@@ -347,7 +351,7 @@ function idleFaults({ changes = {} }: Scenery, { plots, used, ways, wanted, city
     if (city && isBlockId(id)) return fault(`there is no such block; there are ${blocks[0]} to ${blocks.at(-1)}`)
     if (!ids.includes(id)) {
       // Which of these there are is only known once the houses stand.
-      if (isThingId(id, ways)) return []
+      if (isThingId(id, ways, streets?.frontage === 'garden')) return []
       const like = id.length <= 2 * LONGEST_NAME && compared++ < COMPARED ? closest(id, ids, 3) : []
       return fault(`there is no such plot in this place${like.length ? `; there is ${joined(like)}` : ''}`)
     }
