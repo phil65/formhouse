@@ -111,6 +111,7 @@ import {
   roofLine,
   wallLine,
 } from './text.js'
+import { arc } from './arc.js'
 import { filmGuide, filmReport, type FilmTry, isPoint, readFilm, readStill, remarkText, tryFilm } from './films.js'
 import { dropFilm, findKept, keepFilm, newlyInTheWay, tryKept, writtenOf } from './kept.js'
 import { placeText, troubleAt } from './camera.js'
@@ -1186,6 +1187,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
             return powerText(draft, must(part, 'circuit', 'room').id)
           }),
         ),
+        arc: Host.fn(([fields]) => arc(fields)),
         quantities: Host.fn(() => guard(() => quantities(draft))),
         underlay: Host.fn(() => UNDERLAY_GUIDE),
         move: Host.fn(([id, stations, options]) =>

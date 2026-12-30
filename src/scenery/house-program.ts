@@ -43,6 +43,7 @@ export const HOUSE_FUNCTIONS = [
   'pattern',
   'prop',
   'power',
+  'arc',
   'quantities',
 ] as const
 

@@ -222,7 +222,7 @@ export default function shed({ width, windows }: OptionsOf<typeof options>, dice
 ```
 
 - **What is there**: `house` to read, `shell`, `growPlan`, `mark`, `back`, `freeFloor`, `emptySpot`, `addRoom`, `split`, `join`, `addStorey`, `moveWall`, `add`, `set`, `remove`, `edit`,
-  `check`, `problems`, `pattern`, `prop`, `power`, `quantities`, as in the [guide for programs](../src/agent/run-guide.ts). It begins with a small empty house:
+  `check`, `problems`, `pattern`, `prop`, `power`, `quantities`, `arc`, as in the [guide for programs](../src/agent/run-guide.ts). It begins with a small empty house:
   `shell` or `growPlan` put another in its place. What `import type` brings also tells an editor what these are.
 - **`options`** are those of a [piece](props.md): numbers with a range, words to choose from, colors, switches. The function gets them first,
   `dice` second: the same options and seed are the same house, so there is no `Math.random`.

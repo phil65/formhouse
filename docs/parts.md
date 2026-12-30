@@ -86,7 +86,7 @@ Copies of a part: with `step` or `to` in a row, with `around` around an axis, wi
 - **`to`**: `[number, number, number]`. Instead: `at` of the last one.
 - **`around`**: `'x' | 'y' | 'z' | [number, number, number]`. The axis they are around, or the way it points; each is turned with it.
 - **`center`**: `[number, number, number]`. A point on that axis; without it the origin of the object.
-- **`angle`**: `number`. Degrees from the first to the last; without it all the way round.
+- **`angle`**: `number`. Degrees from the first to the last, which stands there; without it, or from 360 on, as many steps as copies: all the way round.
 - **`upright`**: `[number, number, number]`. Around an axis: they stay upright, hanging from this point of the first one (gondolas).
 - **`path`**: `[number, number, number][]`. Points in the object's frame, a line as that of a tube. The part is made at the origin: `at` and all its points count from a place on the line, x the way it goes, y to its left.
 - **`every`**: `number`. Path: metres from one to the next, instead of `count`.
@@ -151,7 +151,7 @@ Parts are in the piece's own frame, in metres: x right, y back, z up, the front 
 - text: `text`, `font` "plain"|"serif"|"hand", `size` [width, 0.01, height], `at`; reads from the front.
 - piece: a finished thing from the catalog: `piece`: "plant", `size`, `at`, `surface`, `accent`.
 - All: `surface` (needed), `mirror` "x", "y" or "xy" makes the other side or all four, `glow`: true shines in its color, `rest`: true on boards, seats and table tops to put things on.
-- `repeat` makes copies of any part, instead of loops and sin/cos: {count, step: [x, y, z]} or {count, to: `at` of the last} in a row; {count, around: "x"|"y"|"z", center: [x, y, z]} around an axis (`angle`: not all the way); {count or every: metres, path: [[x, y, z], ...], closed, bend} along a line, where `at` counts from the line: x along it, y to its left. A list: rows of rows. The same on several parts repeats them together.
+- `repeat` makes copies of any part, instead of loops and sin/cos: {count, step: [x, y, z]} or {count, to: `at` of the last} in a row; {count, around: "x"|"y"|"z", center: [x, y, z]} around an axis (`angle` < 360: to the last copy); {count or every: metres, path: [[x, y, z], ...], closed, bend} along a line, where `at` counts from the line: x along it, y to its left. A list: rows of rows. The same on several parts repeats them together.
 - Up to 400 m. Hundreds of `piece` or round parts are slow: use a pattern.
 
 What makes a piece charming:
@@ -179,6 +179,8 @@ One part with the right shape is better than twenty with worked out places. All 
 - `bevel` in the place of `round`, on a box or an outline: its edges are cut off flat, this far from the corner: picture frames, plinths, cut glass, stone.
 - Half a sphere, `hollow`: a dome over `at`. A shell one sits in (a beach chair, an egg chair) is open to the front: rotate [-90, 0, 0] turns the opening straight to the front, its middle at the height of `at`; [-60, 0, 0] leaves a roof over the head.
 - `repeat` around an axis with `step`: a winding stair, {count: 14, around: "z", angle: 300, step: [0, 0, 0.19]}. With `upright`, the point each hangs from: the gondolas of a Ferris wheel don't turn over. A list goes from the inside out: [{count: 4, step: [0.3, 0, 0]}, {count: 6, around: "z"}] is six groups of four. `every` along a path sets lamps, posts, balusters as far apart as you say; they turn with the way.
+- Around a corner, in a program: arc({center: [x, y], radius, from, to, z}) gives `path` and `bend` of a lying arc, degrees as of a ring, the path in the middle of the tube: {...arc({radius: 12, from: 0, to: 90, z: 1}), shape: "tube", thick: [0.4, 0.4], surface: "concrete"}, or {count: 20, ...arc(…)} as a `repeat`. It meets straight pieces at both ends without a gap, where a smooth `path` through points of a circle is cut askew.
+- A pattern on a tube or another bent part is in real metres, but laid on from the side it faces, not along its way: around a corner it is up to 1.4 times as wide, and it does not turn with it.
 - ring with `from` and `to`: arches, handles, a crescent; with `thick` = a band.
 - `material`: what a part is of below a color, paint or cloth, "oak", "steel", "foam". Nobody sees it: only for what the piece weighs. `mass`: kilograms of a part with its copies, where that can't tell (a motor).
 - In a program, what has a formula: a star or a gear is an `outline` with points on two radii, a spring a tube along a helix, a wave an outline of a sine. Then `turn(names, {about, toward})` leans a whole group, built upright, with everything on it: a telescope, a crane's arm, an open umbrella.

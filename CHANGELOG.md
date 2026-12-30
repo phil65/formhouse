@@ -9,6 +9,10 @@ All notable changes to **formhouse** are documented in this file.
 - [From finished 3D models to pieces](docs/from-models.md) takes more kinds apart: open shades and pots, bars that lean, molded shells, stools and chairs in one skin; and it sees the grooves, seams and joints in a face, which stay in place when the piece gets wider.
 - A flat bar (a `tube` with `thick: [width, height]`) takes the room it is drawn in. It counted as thick in every direction as it is wide: a wide one was "below the floor", and stood in the way of what fits beside it. The horseshoe on the smith's `workbench` lies on it now, not 9 mm above.
 
+- Programs of an agent have `arc({center, radius, from, to, z})`: `path` and `bend` of a part of a circle, for a `tube` or a `repeat`.
+- **Fixed**: the ends of a `tube` with `bend` are cut square to the way it begins and ends. They followed the first short piece of the bend, 3° off: a wide one, such as a stand around the corner of a stadium, left a wedge open where it met the next.
+- The guides say where the last copy of a `repeat` with `angle` stands, how a pattern lies on a bent part, and how many pictures one program can take.
+
 ## [0.37.0] - 2026-12-30
 
 - **Breaking:** `Stage.onDiscard` is a method: `const stop = stage.onDiscard(listener)`. Several can listen, and a `Projector` stops listening when it is disposed of; before, it took the place of the host's own callback.

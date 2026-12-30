@@ -2,7 +2,7 @@
 import { cross, dot, minus, unit } from './carve.js'
 import { partSize, turnedPart } from './catalog.js'
 import { cutFaces } from './cuts.js'
-import { expanded, sheetOf, slopesOf, tubeOf } from './expand.js'
+import { endWays, expanded, sheetOf, slopesOf, tubeOf } from './expand.js'
 import type { P2, P3, Part } from './schema.js'
 import { isSolid, skinOf } from './solids.js'
 
@@ -123,6 +123,7 @@ function tube(part: Part): Volume {
   const round: Section = { size: (Math.PI / 4) * w * h, middle: [0, 0], spread: [(w * w) / 16, (h * h) / 16, 0] }
   const { size: large, middle, spread } = isStrip ? sectionOf(section) : round
   const pieces = stretchesOf(line, closed, isStrip)
+  const ends = closed || line.length < 2 ? undefined : endWays(part, line)
   const skin: P3[] = []
   let [volume, center]: [number, P3] = [0, [0, 0, 0]]
   for (const [n, { from: i, to: j, way, long, across, up }] of pieces.entries()) {
@@ -132,12 +133,12 @@ function tube(part: Part): Volume {
     ]
     const beside = ([a, b]: P2) => plus(plus([0, 0, 0], across, a), up, b)
     const [thin, wide] = [shares[i]!, shares[j]!]
-    /** How much further than the line it goes there, up to the plane between this piece and the other. */
-    const further = (off: P3, other: P3 | undefined, share: number) => {
-      const joint = other && unit(plus(way, other))
-      return joint ? (-dot(off, joint) * share) / Math.max(1 / 3, dot(way, joint)) : 0
-    }
-    const reach = (off: P3) => [further(off, last?.way, thin), long + further(off, next?.way, wide)] as const
+    /** The planes it goes to: between this piece and the other, or where the tube is cut off. */
+    const [begin, finish] = [last ? unit(plus(way, last.way)) : ends?.[0], next ? unit(plus(way, next.way)) : ends?.[1]]
+    /** How much further than the line it goes there. */
+    const further = (off: P3, joint: P3 | undefined, share: number) =>
+      joint ? (-dot(off, joint) * share) / Math.max(1 / 3, dot(way, joint)) : 0
+    const reach = (off: P3) => [further(off, begin, thin), long + further(off, finish, wide)] as const
     const off = beside(middle)
     const [from, to] = reach(off)
     const sum = thin * thin + thin * wide + wide * wide

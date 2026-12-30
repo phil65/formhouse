@@ -689,7 +689,7 @@ export interface Repeat {
   around?: 'x' | 'y' | 'z' | [number, number, number]
   /** A point on that axis; without it the origin of the object. */
   center?: [number, number, number]
-  /** Degrees from the first to the last; without it all the way round. */
+  /** Degrees from the first to the last, which stands there; without it, or from 360 on, as many steps as copies: all the way round. */
   angle?: number
   /** Around an axis: they stay upright, hanging from this point of the first one (gondolas). */
   upright?: [number, number, number]

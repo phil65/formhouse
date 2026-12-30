@@ -68,6 +68,12 @@ declare global {
   function check(what: string | { id: string }, fields?: Fields): string[]
   /** What is wrong with these things, or with all that was changed. */
   function problems(what?: Ids | { id?: Ids; kind?: string }): string[]
+  /** `path` and `bend` of a lying part of a circle, for a tube or a `repeat`: degrees, 0 is to the right and 90 at the back. */
+  function arc(fields: { center?: [number, number]; radius: number; from?: number; to?: number; z?: number }): {
+    path: [number, number, number][]
+    bend: number
+    closed?: true
+  }
   /** How much there is of everything so far: the rooms are still empty, so its pieces are those the program has put there. */
   function quantities(): Quantities
   function pattern(name: string, fields?: { svg: string; size: P2; roughness?: number } | null): unknown
