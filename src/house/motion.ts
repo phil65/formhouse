@@ -6,7 +6,7 @@ import { type Box, CATALOG, extentOfParts, objectSize, restHeight } from './cata
 import { freeWithin, isCurved } from './doors.js'
 import type { Column } from './filled.js'
 import { takesRoom } from './meant.js'
-import { restsOn } from './place.js'
+import { isUnder } from './place.js'
 import {
   floorElevation,
   hasFloorAbove,
@@ -511,9 +511,9 @@ export interface Between {
 
 export type Hit = Pick<Finding, 'kind' | 'id' | 'amount' | 'tight' | 'fit'>
 
-/** Things on the one that is moved: they are taken off first. */
+/** Things on the one that is moved, and on those: they are taken off first. */
 export const loadOf = (house: House, id: string): string[] =>
-  house.objects.filter((o) => o.id !== id && restsOn(house, o)?.id === id).map((o) => o.id)
+  house.objects.filter((o) => o.id !== id && isUnder(house, { id }, o)).map((o) => o.id)
 
 /** What is put aside for the things of a motion. */
 export const asideIn = ({ tracks }: Motion): string[] => [...new Set(tracks.flatMap((track) => track.aside ?? []))]
@@ -619,10 +619,17 @@ function wallHit(parts: Block[], lists: P3[][], barrier: Barrier): Hit[] {
   return inWall.length ? [...inWall, { kind: 'opening', id: hole.id, amount: worst, tight: false, fit }] : []
 }
 
-/** Whether the middle of something gets into a wall or to its other side. */
-function crosses({ wall, along: [dx, dy] }: Barrier, a: P2, b: P2): boolean {
+/** Whether the middle of something gets into a wall or to its other side, not past one of its ends. */
+function crosses({ wall, along: [dx, dy], length }: Barrier, a: P2, b: P2): boolean {
   const [one, other] = [a, b].map(([x, y]) => (y - wall.from[1]) * dx - (x - wall.from[0]) * dy) as P2
-  return one * other < 0 || Math.min(Math.abs(one), Math.abs(other)) <= wall.thickness / 2
+  const half = wall.thickness / 2
+  if (Math.min(one, other) > half || Math.max(one, other) < -half) return false
+  // Where along the wall it is as it comes into it, and as it comes out.
+  const ends = [half, -half].map((off, i) => {
+    const k = one === other ? i : Math.min(1, Math.max(0, (off - one) / (other - one)))
+    return (between(a[0], b[0], k) - wall.from[0]) * dx + (between(a[1], b[1], k) - wall.from[1]) * dy
+  })
+  return Math.max(...ends) >= 0 && Math.min(...ends) <= length
 }
 
 /** Where the edges of a box go through a level plane. */
@@ -663,7 +670,7 @@ function insideBy([x, y]: P2, points: P2[]): number {
 }
 
 /** How far a point is outside of an outline; 0 = inside. */
-function outsideBy(point: P2, outline: P2[]): number {
+export function outsideBy(point: P2, outline: P2[]): number {
   if (pointInPolygon(point, outline)) return 0
   return Math.min(
     ...outline.map((a, i) => {
@@ -978,8 +985,9 @@ export function checkMotion(house: House, motion: Motion): Finding[] {
     const doorways = new Set(all.flatMap((one) => (one.fit && !one.tight ? [`${one.leg} ${one.fit.wall}`] : [])))
     return all
       .filter((one) => {
-        if (one.tight) return !found.has(`${one.leg} ${one.kind} ${one.id} false`)
+        if (one.tight && found.has(`${one.leg} ${one.kind} ${one.id} false`)) return false
         if (one.kind === 'opening') return through(one.leg, one.fit!.wall)
+        if (one.tight) return true
         return one.kind !== 'wall' || !doorways.has(`${one.leg} ${one.id}`) || !through(one.leg, one.id)
       })
       .sort((a, b) => a.from - b.from)

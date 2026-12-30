@@ -15,8 +15,9 @@ import {
   surroundings,
   TOUCH,
 } from './motion.js'
-import { restsOn } from './place.js'
+import { isUnder } from './place.js'
 import { SIDE_VECTOR, wallPoint } from './plan.js'
+import { liftOf } from './rests.js'
 import type { Floor, House, HouseObject, Opening, P2, Side } from './schema.js'
 
 /** As much as two things may be in each other without a word. */
@@ -35,10 +36,15 @@ export interface Reach {
 const MOVING = new Set(['cat', 'dog'])
 
 /** All that can be in the way of these leaves, of one door or one thing. */
-function aroundThem(house: House, leaves: Leaf[]): Surroundings {
-  const animals = house.objects.flatMap(({ id, type }) => (MOVING.has(type) ? id : []))
-  return surroundings(house, { away: new Set([...leaves[0]!.away, ...animals]), near: ballAround(...leaves) })
+function aroundThem(house: House, leaves: Leaf[], isAway = (_: HouseObject) => false): Surroundings {
+  const others = house.objects.flatMap((one) => (MOVING.has(one.type) || isAway(one) ? one.id : []))
+  return surroundings(house, { away: new Set([...leaves[0]!.away, ...others]), near: ballAround(...leaves) })
 }
+
+/** A thing by itself, as high as it is in the house: what it stands on isn't there to say so. */
+const alone = (house: Pick<House, 'objects'>, object: HouseObject): HouseObject[] => [
+  object.stands === undefined ? object : { ...object, stands: undefined, lift: liftOf(house, object) },
+]
 
 /** What a leaf meets that it isn't in when it is shut. */
 interface Sweep {
@@ -100,11 +106,11 @@ export function reachOf(house: House, leaf: Leaf, around = aroundThem(house, [le
   return { share: 1 }
 }
 
-/** The same for all that opens on a thing: they have the same around them. */
+/** The same for all that opens on a thing: they have the same around them, without the chairs. */
 function reachesOf(house: House, object: HouseObject): (Reach & { leaf: Leaf })[] {
   const leaves = leavesOfThing(house, object)
   if (!leaves.length) return []
-  const around = aroundThem(house, leaves)
+  const around = aroundThem(house, leaves, isLight)
   return leaves.map((leaf) => ({ leaf, ...reachOf(house, leaf, around) }))
 }
 
@@ -207,9 +213,9 @@ const far = ({ hinge, by }: Leaf, share: number): string =>
 const inWords = ({ kind, id }: Stop): string =>
   kind === 'wall' ? `the wall ${id}` : kind === 'ceiling' ? `the ceiling or roof of ${id}` : id
 
-/** Whether these open far enough when only this thing stands there. */
+/** Whether these open far enough when only this thing is there. */
 const isFree = (house: House, there: HouseObject, leaves: { leaf: Leaf; enough: number }[]): boolean =>
-  leaves.every(({ leaf, enough }) => reachOf({ ...house, objects: [there] }, leaf).share >= enough)
+  leaves.every(({ leaf, enough }) => reachOf({ ...house, objects: alone(house, there) }, leaf).share >= enough)
 
 /** How far and where to something has to go for that: the shortest way that was tried. */
 function movedOff(
@@ -270,7 +276,7 @@ export function leavesDoors(house: House, floor: Floor, only?: readonly Opening[
     return all.every(
       ({ leaf, ball, enough }) =>
         Math.hypot(ball.middle[0] - x, ball.middle[1] - y) > ball.radius + reach ||
-        opensBy(leaf, enough, aroundThem({ ...empty, objects: [object] }, [leaf])),
+        opensBy(leaf, enough, aroundThem({ ...empty, objects: alone(house, object) }, [leaf])),
     )
   }
 }
@@ -290,14 +296,13 @@ function usefulOf({ hinge }: Leaf): number {
 
 /** Of a thing, for each other one that is in the way of its doors one sentence. */
 function thingFaults(house: House, ids: ReadonlySet<string>, asked: Asked, object: HouseObject): SwingFault[] {
-  const around = { ...house, objects: house.objects.filter((one) => !isLight(one)) }
   const stuckIn = (all: House, one: HouseObject) =>
     reachesOf(all, one).flatMap(({ leaf, share, meets }) => {
       const enough = usefulOf(leaf)
       return meets && share < enough ? [{ leaf, enough, share, meets }] : []
     })
   const groups = new Map<string, ReturnType<typeof stuckIn>>()
-  const all = stuckIn(around, object)
+  const all = stuckIn(house, object)
   for (const one of all) {
     const by = `${one.meets.kind} ${one.meets.id}`
     groups.set(by, [...(groups.get(by) ?? []), one])
@@ -308,14 +313,14 @@ function thingFaults(house: House, ids: ReadonlySet<string>, asked: Asked, objec
     const other = thingIn(house, meets)
     if (other && asked.isSaid(object, other.id)) return []
     // Those that open now have to do so afterwards, too.
-    const leaves = leavesOfThing(around, object)
+    const leaves = leavesOfThing(house, object)
       .filter(({ name }) => !all.some(({ leaf }) => leaf.name === name))
       .map((leaf) => ({ leaf, enough: usefulOf(leaf) }))
     const off = other && movedOff(other, FARTHEST, asked, (there) => isFree(house, there, [...stuck, ...leaves]))
     const itself = () =>
       movedOff(object, FARTHEST_ITSELF, asked, (there) => {
-        const objects = around.objects.map((one) => (one.id === there.id ? there : one))
-        return !stuckIn({ ...around, objects }, there).length
+        const objects = house.objects.map((one) => (one.id === there.id ? there : one))
+        return !stuckIn({ ...house, objects }, there).length
       })
     const how = off ? `move that ${off}` : `move ${object.id} ${itself() ?? 'to where there is more room before it'}`
     const what = `${listed(stuck)}, then ${other ? asked.label(other) : inWords(meets)} is in the way`
@@ -335,13 +340,12 @@ function thingFaults(house: House, ids: ReadonlySet<string>, asked: Asked, objec
  */
 export function leavesFurniture(house: House, others: readonly HouseObject[]): (object: HouseObject) => boolean {
   const heavy = others.filter((one) => !isLight(one))
-  const around = { ...house, objects: heavy }
+  const around = { ...house, objects: [...others] }
   const all = heavy
     .flatMap((one) => leavesOfThing(around, one))
     .map((leaf) => ({ leaf, ball: ballAround(leaf), enough: usefulOf(leaf) }))
   const empty = { ...house, floors: house.floors.map((one) => ({ ...one, walls: [] })) }
-  const isOn = (object: HouseObject, id: string) =>
-    restsOn({ ...house, objects: [...heavy, object] }, object)?.id === id
+  const isOn = (object: HouseObject, id: string) => isUnder({ ...house, objects: [...others, object] }, { id }, object)
   return (object) => {
     const [reach, [x, y]] = [Math.hypot(...objectSize(object)) / 2, object.position]
     const leavesAll =
@@ -349,12 +353,12 @@ export function leavesFurniture(house: House, others: readonly HouseObject[]): (
       all.every(
         ({ leaf, ball, enough }) =>
           Math.hypot(ball.middle[0] - x, ball.middle[1] - y) > ball.radius + reach ||
-          opensBy(leaf, enough, aroundThem({ ...empty, objects: [object] }, [leaf])) ||
+          opensBy(leaf, enough, aroundThem({ ...empty, objects: alone(around, object) }, [leaf])) ||
           isOn(object, leaf.id),
       )
     if (!leavesAll) return false
     const leaves = leavesOfThing(around, object)
-    const there = leaves.length ? aroundThem(around, leaves) : undefined
+    const there = leaves.length ? aroundThem(around, leaves, isLight) : undefined
     return leaves.every((leaf) => opensBy(leaf, usefulOf(leaf), there!))
   }
 }

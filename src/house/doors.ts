@@ -147,12 +147,12 @@ export interface Hinges {
 /** Undefined for what has none: windows and passages, and what slides or lifts. */
 export function hingesOf(floor: Floor, wall: Wall, opening: Opening): Hinges | undefined {
   if (opening.type === 'door' && !wall.exterior) {
-    // It opens into the room with fewer doors: out of the hall, into the living room.
+    // It opens into the room with fewer doors: out of the hall, into the living room; never outside or where no room is.
     const doors = (side: number) => {
       const room = roomBeside(floor, wall, opening.at, side)
-      return room ? doorCount(floor, room.id) : 0
+      return room ? doorCount(floor, room.id) : Infinity
     }
-    const left = doors(1) !== 0 && doors(1) < doors(-1)
+    const left = doors(1) < doors(-1)
     // The hinge side is given as seen from the wall's left.
     return { into: left ? 1 : -1, atStart: opening.hinge === 'right', turn: INNER_TURN }
   }

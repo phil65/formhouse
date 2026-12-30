@@ -471,7 +471,7 @@ class Move {
     if (next && next !== 'part') building.rect = next
   }
 
-  /** A rectangle with the edge moved that lies along the walls; "part": they are only a part of that edge. */
+  /** A rectangle with the edges moved that lie along the walls; "part": they are only a part of one. */
   #moveRect(rect: Rect, counts: (wall: Wall) => boolean): Rect | 'part' | undefined {
     const axis = [0, 1].find((k) => Math.abs(this.#by[k]!) > 0.999)
     if (axis === undefined) return undefined
@@ -479,6 +479,7 @@ class Move {
       floor.walls.filter((wall) => wall.exterior && this.#ids.has(wall.id) && counts(wall)),
     )
     let isPart = false
+    const next: Rect = [...rect]
     for (const k of [axis, axis + 2]) {
       const [low, high] = [rect[1 - axis]!, rect[3 - axis]!]
       const covered = walls
@@ -487,15 +488,17 @@ class Move {
           const [a, b] = [wall.from[1 - axis]!, wall.to[1 - axis]!]
           return [Math.max(low, Math.min(a, b)), Math.min(high, Math.max(a, b))]
         })
-        .reduce((sum, [a, b]) => sum + Math.max(0, b - a), 0)
+        .sort((one, other) => one[0] - other[0])
+        // Those of several storeys lie over each other.
+        .reduce(({ sum, end }, [a, b]) => ({ sum: sum + Math.max(0, b - Math.max(a, end)), end: Math.max(end, b) }), {
+          sum: 0,
+          end: low,
+        }).sum
       // It is longer than the wall by half a wall at both ends; a piece that stays keeps the roof where it is.
-      if (covered > high - low - 0.45) {
-        const next: Rect = [...rect]
-        next[k] = round4(next[k]! + this.#step[axis]!)
-        return next
-      }
-      if (covered > 0.3) isPart = true
+      if (covered > high - low - 0.45) next[k] = round4(rect[k]! + this.#step[axis]!)
+      else if (covered > 0.3) isPart = true
     }
+    if (next.some((v, k) => v !== rect[k])) return next
     return isPart ? 'part' : undefined
   }
 

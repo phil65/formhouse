@@ -7,8 +7,10 @@ import { validateHouse } from '../src/house/validate'
 import { clearArea, pointInPolygon } from '../src/house/plan'
 import {
   depthAt,
+  footprint,
   type Place,
   type Placeable,
+  PlaceError,
   normalRotation,
   placementWarnings,
   resolvePlace,
@@ -505,4 +507,50 @@ test('two prints in one spot are in each other, thin as they are', () => {
   expect(told(3)).toHaveLength(1)
   expect(told(3.6)).toHaveLength(1)
   expect(told(4.4)).toEqual([])
+})
+
+test('turn counts from how it would stand there, whatever says the place', () => {
+  const h: House = { ...empty, objects: [{ id: 'sofa', type: 'sofa', floor: 'ground', position: [2.55, 7.36], rotation: 0 }] } // prettier-ignore
+  const window = 'living-window-south'
+  const size = [1.2, 0.45, 0.9] as const
+  const spots = (type: string, place: Place, turn: number) => {
+    const [as, turned] = [at(type, place, h, { size: [...size] }), at(type, { ...place, turn }, h, { size: [...size] })]
+    expect([place, turned.rotation]).toEqual([place, normalRotation(as.rotation + turn)])
+    return [as, turned].map((spot) => ({ ...spot, shape: footprint({ id: 'new', type, size: [...size], ...spot }) }))
+  }
+  for (const [type, place] of [
+    ['plant', { next_to: 'sofa', side: 'front' }],
+    ['plant', { on: 'sofa' }],
+    ['rug', { beneath: 'sofa' }],
+  ] as [string, Place][]) {
+    const [as, turned] = spots(type, place, 90)
+    expect([place, turned!.position]).toEqual([place, as!.position])
+  }
+  // At a wall it keeps its distance from it, whichever side it turns to it.
+  for (const turn of [90, -90, 180, 30])
+    for (const [type, place, side] of [
+      ['dresser', { room: 'living', against: 'west' }, 'west'],
+      ['dresser', { under: window }, 'south'],
+      ['dresser', { under: window, distance: 0.3 }, 'south'],
+      ['dresser', { next_to: window }, 'south'],
+      ['picture', { above: 'sofa' }, 'north'],
+      ['picture', { above: window }, 'south'],
+    ] as [string, Place, 'west' | 'south' | 'north'][]) {
+      const [near, there] = spots(type, place, turn).map(({ shape }) => {
+        const values = shape.map((p) => p[side === 'west' ? 0 : 1])
+        return side === 'north' ? Math.max(...values) : Math.min(...values)
+      })
+      expect(Math.abs(there! - near!), `${JSON.stringify(place)} ${turn}`).toBeLessThan(0.011)
+    }
+})
+
+test('outside in a garden without a house: on its sides, but at no wall', () => {
+  const garden: House = { ...empty, floors: [], roofs: [] }
+  expect(at('tree', { outside: 'north', distance: 2 }, garden).position.every(Number.isFinite)).toBe(true)
+  for (const place of [
+    { outside: 'north', distance: 0 },
+    { outside: 'north', against: 'north' },
+  ] as Place[])
+    expect(() => at('bench', place, garden)).toThrow('place.outside: the house has no outer wall on its north side')
+  expect(() => at('picture', { outside: 'north' }, garden)).toThrow(PlaceError)
 })
