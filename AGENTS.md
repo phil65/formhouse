@@ -15,6 +15,7 @@ bun run fmt              # single quotes, no semicolons, 120 columns
 bun run build            # dist/ with types, one file per entry (bun build --dts)
 bun scripts/layouts.ts out/x.scenery.yaml --seeds 10   # street plans in numbers (docs/layouts.md); out/ is git-ignored
 bun scripts/look.ts "A quiet mountain village" -o out/village   # `placeFrom` as files, `--as home` or `--as room` the other two (docs/weights.md); needs OPENROUTER_API_KEY
+bun scripts/from-glb.ts all models/ -o out/pieces   # finished 3D models rebuilt as pieces, with a page to look through; `measure`, `look` and `compare` for one (docs/from-models.md)
 bun run demo             # demo/dist/, the page where a sentence becomes a town (each green push to main puts it on phil65.github.io/formhouse); `demo:serve` builds it and serves it on localhost:4180/formhouse/
 bun run test:node        # dist/ in Node, after a build
 bun run test:pack        # packs, installs in an empty folder, loads every entry, runs the README
