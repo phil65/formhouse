@@ -1,0 +1,9 @@
+# Red cabins, boat houses and stores at a winter sea, and a lighthouse. The cod dries on racks behind them.
+seed: 3
+style: boathouse
+village: { houses: 32, ways: [Havnegata, Kirkeveien, Strandveien] }
+landmark: lighthouse
+water: sea
+climate: boreal
+ground: { kind: snow, horizon: mountains }
+trees: 30

@@ -441,8 +441,7 @@ and the way to a program.
   sliders is better than ten chairs.
 - **Open**: where they live (a package of its own rather than this one, for its size), and how a person finds a piece among hundreds (pictures, search by kind and size).
 
-## A fishing village of red boat houses (2026-12-30)
+## Boat houses over the water (2026-12-30)
 
-There is no style for the red wooden boat houses on posts at the shore, as in Norway. "A fishing village in snow with red boat houses" gets the brick
-merchants' houses of `harbour` from `placeFrom`, for that is the nearest there is. It takes more than a style: these houses stand half over the water, and every plot
-keeps away from it.
+The style `boathouse` has the red wooden houses of a Norwegian fishing village, on land: every plot keeps away from the water. In Lofoten they stand half
+over it, on posts, with a boat below. That takes plots along a shore whose back or front may be in the water, and is work on the layout, not on the style.
