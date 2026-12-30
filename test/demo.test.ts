@@ -57,6 +57,14 @@ test('the examples of the page are places, told in short, with files one can go 
   }
 })
 
+test('the line about a place says what an amount is of', () => {
+  const short = (style: string, options: Record<string, string>) =>
+    shortOf({ sentence: '', scenery: { style, options, village: {} }, look: {} } as never)
+  expect(short('machiya', { houses: 'inn', storeys: 'one' })).toBe('Machiya, inn, one storey, village')
+  expect(short('harbour', { storeys: 'two' })).toBe('Harbour, two storeys, village')
+  expect(short('chalet', { flowers: 'none' })).toBe('Chalet, village')
+})
+
 test('who walks through a town stays out of its houses', async () => {
   const { grown } = await growScenery({ style: 'fachwerk', village: { houses: 24 } })
   const walk = new Walk(grown!)
