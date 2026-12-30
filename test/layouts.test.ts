@@ -361,6 +361,18 @@ test('garden streets keep their shape and fill from the green, including the sho
   expect(await growScenery({ ...given, layout: freezeLayout(named.grown!) }, only)).toEqual(named)
 })
 
+test('garden-suburb keeps unique way ids when a seed has 21 roads', async () => {
+  const plain = await growScenery({ style: 'suburb', layout: 'garden-suburb', seed: 4426 }, only)
+  expect(plain.problems).toEqual([])
+  expect(new Set(plain.grown!.ways.map((w) => w.id)).size).toBe(plain.grown!.ways.length)
+  const named = await growScenery(
+    { style: 'suburb', layout: { kind: 'garden-suburb', names: ['Alpha Road'] }, seed: 4426 },
+    only,
+  )
+  expect(named.problems).toEqual([])
+  expect(new Set(named.grown!.ways.map((w) => w.id)).size).toBe(named.grown!.ways.length)
+})
+
 test('the shops, swings and street furniture of a suburb survive keeping its streets', async () => {
   const given = {
     style: 'suburb',
