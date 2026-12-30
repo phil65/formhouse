@@ -466,7 +466,8 @@ export async function runProps(
     if (count > MOST_PARTS) prop.faults.push(failed(`makes ${count} parts, at most ${MOST_PARTS}`))
     else if (wrong)
       prop.faults.push(failed(`is no piece with all that is on it: ${wrong.replace(/^object "piece", /, '')}`))
-    else if (!count && Object.keys(one.changes).length) prop.faults.push(failed('has nothing left with these changes'))
+    else if (!count && Object.keys(one.changes).length)
+      prop.faults.push(failed('has nothing left with these changes', { change: [] }))
     // All that was to be on it failed, and there was nothing else.
     if (!count || count > MOST_PARTS || wrong) delete prop.parts
   }

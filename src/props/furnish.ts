@@ -384,33 +384,34 @@ function placeAll(
   let now = house
   for (const [i, thing] of things.entries()) {
     const piece = pieceOf(thing)
-    // Why it couldn't be made is told elsewhere.
-    if (!piece) continue
-    try {
-      const places = [thing.place].flat().map((one: Place) => named(one, room, names))
-      const found = places.length ? findPlace(now, piece, places, undefined, judge(now.objects, access)) : undefined
-      if (found && found.wrong < 1) {
-        const { spot } = found
-        const { floor, position, rotation, lift, stands } = spot
-        const { parts: _, as: __, lift: usual, ...rest } = piece
-        placed.push({
-          ...rest,
-          floor: floor!,
-          position,
-          rotation,
-          ...(stands === undefined && (lift ?? usual) !== undefined && { lift: lift ?? usual }),
-          ...(stands !== undefined && { stands }),
-        })
-        now = { ...now, objects: [...now.objects, { ...piece, ...spot } as HouseObject] }
-        continue
+    if (piece) {
+      try {
+        const places = [thing.place].flat().map((one: Place) => named(one, room, names))
+        const found = places.length ? findPlace(now, piece, places, undefined, judge(now.objects, access)) : undefined
+        if (found && found.wrong < 1) {
+          const { spot } = found
+          const { floor, position, rotation, lift, stands } = spot
+          const { parts: _, as: __, lift: usual, ...rest } = piece
+          placed.push({
+            ...rest,
+            floor: floor!,
+            position,
+            rotation,
+            ...(stands === undefined && (lift ?? usual) !== undefined && { lift: lift ?? usual }),
+            ...(stands !== undefined && { stands }),
+          })
+          now = { ...now, objects: [...now.objects, { ...piece, ...spot } as HouseObject] }
+          continue
+        }
+      } catch (error) {
+        if (!(error instanceof PlaceError)) throw error
+        // Going by what has been left out itself is no mistake.
+        const isMistake = !namesIn(thing.place).some((name) => names.has(name))
+        if (isMistake) faults.push({ message: `thing "${thing.id}": ${error.message}`, line: thing.line })
       }
-    } catch (error) {
-      if (!(error instanceof PlaceError)) throw error
-      // Going by what has been left out itself is no mistake.
-      const isMistake = !namesIn(thing.place).some((name) => names.has(name))
-      if (isMistake) faults.push({ message: `thing "${thing.id}": ${error.message}`, line: thing.line })
+      // Why one without a piece couldn't be made is told elsewhere.
+      if (!thing.extra) left.push(thing.id)
     }
-    if (!thing.extra) left.push(thing.id)
     // What is named first matters most.
     cost += thing.extra ? 0.9 / things.length : 10 + 10 * (1 - i / things.length)
     if (cost >= most) return undefined

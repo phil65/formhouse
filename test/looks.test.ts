@@ -340,6 +340,11 @@ describe('changes by hand to a piece', () => {
       'object "chair": changes "cushion": the file "gone.prop.ts" is missing',
     ])
     expect((await changedBy({ seat: 'none', back: 'none', cushion: 'none' })).said[0]).toContain('has nothing left')
+    const emptied = await fill(
+      furnished(undefined, chair({ changes: { cushion: { changes: { pad: 'none', button: 'none' } } } })),
+    )
+    expect(emptied.said).toEqual(['object "chair": changes "cushion": has nothing left with these changes'])
+    expect(emptied.problems[0]!.path).toEqual(['objects', 0, 'changes', 'cushion'])
   })
 
   test('one that can not be done leaves what stands on it as it was; null is what it is without', async () => {

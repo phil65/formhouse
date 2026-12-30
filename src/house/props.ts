@@ -166,6 +166,8 @@ const objectFaults = (objects: readonly HouseObject[], of: FindProp, severity: P
       if (model?.kind === 'size' && object.size) return []
       const kind = severity === 'warning' ? { kind: 'piece' as const, id } : {}
       if (change) {
+        if (!change.length)
+          return [{ message: `object "${id}": changes: ${message}`, item: object, key: 'changes', ...kind }]
         const said = `object "${id}": changes "${change.join('.')}": ${message}`
         return [{ message: said, item: changes, key: change[0]!, ...kind }]
       }
