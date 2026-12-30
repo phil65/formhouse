@@ -6,7 +6,7 @@ import * as THREE from 'three'
 import type { ViewTarget, Weight, Weights } from '../agent/tools.js'
 import { MaterialLibrary, type MaterialOptions } from '../build/materials.js'
 import { buildObject } from '../build/objects.js'
-import { boundsOf, placeObject, roomBox } from '../build/placing.js'
+import { boundsOf, inTheWay, placeObject, roomBox } from '../build/placing.js'
 import { letGo, share, shared } from '../build/shared.js'
 import { buildSeeThrough, buildStructure } from '../build/structure.js'
 import { buildUnderlays, showUnderlays } from '../build/underlays.js'
@@ -19,6 +19,7 @@ import type { Files } from '../house/files.js'
 import { roomAround } from '../house/film.js'
 import { isOutlet, onFloor, spotOn } from '../house/lines.js'
 import { awayIn, type Finding, type Motion } from '../house/motion.js'
+import { hangsOnOpenings } from '../house/meant.js'
 import { isOverhead, stairOpenings } from '../house/place.js'
 import { buried, floorElevation } from '../house/plan.js'
 import type { House, HouseObject, LineType, P3, Scene, View } from '../house/schema.js'
@@ -430,7 +431,8 @@ export class Stage {
       const from = isStairs(object.type) && this.#house.floors.findIndex((f) => f.id === object.floor)
       const leads = from !== false && from >= 0 && this.#house.floors[from + 1]?.id === view
       // What hangs on a door swings away with it.
-      const away = !object.floor && CATALOG[object.type]?.stands === 'hung' && onOpenDoor(this.#house, object.position)
+      const hung = CATALOG[object.type]?.stands === 'hung' || hangsOnOpenings(object)
+      const away = !object.floor && hung && onOpenDoor(this.#house, object.position)
       const beside = !object.floor && garden && !isOverhead(this.#house, object, view)
       group.visible = !away && (view === 'outside' || object.floor === view || beside || leads)
       if (through && !object.floor && !paint?.garden.has(object.id)) group.visible = false
@@ -780,9 +782,10 @@ export class Stage {
 
   /** Whether walls, floors or roofs are in the way of a ray. */
   hidden(ray: THREE.Raycaster): boolean {
-    const walls = [...this.#structures.values()].filter((group) => group.visible)
-    // A garage door that is up is not there where the floor is cut open.
-    return ray.intersectObjects(walls, true).some(({ object }) => object.parent?.visible)
+    return inTheWay(
+      ray,
+      [...this.#structures.values()].filter((group) => group.visible),
+    )
   }
 
   dispose(): void {

@@ -2,6 +2,7 @@
 import { CATALOG, objectSize } from './catalog.js'
 import { type Column, column, columnsOf } from './filled.js'
 import { Grid, isNearer, REACH, STEP } from './grid.js'
+import { takesRoom } from './meant.js'
 import { depthAt, type Face, faceOff, faceT, footprint, frontOf, liftOf, roomFaces } from './place.js'
 import { bounds, pointInPolygon, wallPoint } from './plan.js'
 import type { Floor, House, HouseObject, P2, Room } from './schema.js'
@@ -40,7 +41,7 @@ const atEyeLevel = (house: Things, one: HouseObject): boolean => {
 /** What one walks around, not over or under. */
 export const isInTheWay = (house: Things, object: HouseObject): boolean => {
   const [width, depth, height] = objectSize(object)
-  return liftOf(house, object) < 0.3 && height > 0.12 && Math.max(width, depth) > 0.24
+  return takesRoom(object) && liftOf(house, object) < 0.3 && height > 0.12 && Math.max(width, depth) > 0.24
 }
 
 /** The middle of each door and passage of a room, on its wall, with the way into the room. */
@@ -294,7 +295,8 @@ export function sidesOf(object: HouseObject, faces: readonly Face[]): [before: P
   return [before, [...ends, beside(0, -d / 2 - REACH)]]
 }
 
-const hangs = ({ type }: HouseObject) => CATALOG[type]?.stands === 'ceiling'
+/** From the ceiling: its `lift` is how far below that it ends, and nobody walks around it. */
+export const hangs = ({ type }: HouseObject) => CATALOG[type]?.stands === 'ceiling'
 /** Large things somebody goes to: no plant, no curtain, no mirror that stands at the wall. */
 export function isGoal(house: Things, object: HouseObject): boolean {
   const [width, depth] = objectSize(object)
@@ -313,8 +315,8 @@ export const isBeside = (object: HouseObject, seat: HouseObject) =>
 export function obstaclesOf(house: Things, object: HouseObject): Column[] {
   const [width, depth, height] = objectSize(object)
   const lift = liftOf(house, object)
-  if (hangs(object) || Math.max(width, depth) < LARGE || isSeat(house, object) || lift > UNDER || lift + height < ONTO)
-    return []
+  if (!takesRoom(object) || hangs(object) || Math.max(width, depth) < LARGE || isSeat(house, object)) return []
+  if (lift > UNDER || lift + height < ONTO) return []
   const parts = isStairs(object.type) ? undefined : columnsOf(object)
   if (parts) return parts.filter(({ low, high }) => low + lift < UNDER && high + lift > ONTO)
   return [column(footprint(object), lift, lift + height)]

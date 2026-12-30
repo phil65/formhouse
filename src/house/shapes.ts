@@ -464,6 +464,8 @@ export const SHAPES = {
     id,
     type: type(Object.keys(CATALOG)),
     as: optional(type(Object.keys(CATALOG).filter((one) => one !== 'custom'))),
+    solid: optional(boolean),
+    group: optional(text),
     name: optional(text),
     note: remark,
     product: optional(product),

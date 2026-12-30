@@ -69,7 +69,7 @@ export function readModel(bytes: Uint8Array): ModelFacts {
  * Only part of what glTF can do is measured here. The rest is refused with what to do about it: measured wrongly it would be drawn
  * wrongly as well, or blocked where it isn't.
  */
-function refuseOthers({ json }: Glb, shapes: Placed[]): void {
+export function refuseOthers({ json }: Glb, shapes: Placed[]): void {
   const { buffers = [], images = [], accessors = [], skins, extensionsUsed = [] } = json
   const outside = [...buffers, ...images].find(({ uri }) => uri !== undefined)?.uri
   if (outside?.startsWith('data:')) throw new ModelError('unread', `has data written as text: ${asBinary}`)

@@ -4,6 +4,7 @@ import { stepOffs } from './blocked.js'
 import { buildingRect } from './building.js'
 import type { Column } from './filled.js'
 import { Grid, REACH } from './grid.js'
+import { isFlight } from './meant.js'
 import { liftOf } from './place.js'
 import {
   bounds,
@@ -80,7 +81,7 @@ export function terrainOf(house: House, look: Look = {}): Terrain {
     return placed
   })
   const climbs = house.objects.flatMap((stairs): Climb[] => {
-    if (!isStairs(stairs.type)) return []
+    if (!isFlight(stairs)) return []
     const isOutside = stairs.floor === undefined
     const at = layers.findIndex((layer) => (isOutside ? layer.isStreet : layer.floor?.id === stairs.floor))
     const top = liftOf(house, stairs) + objectSize(stairs)[2]

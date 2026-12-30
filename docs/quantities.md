@@ -137,3 +137,20 @@ A `cushion` of cloth is stuffed with foam, and so is a `sheet` thicker than a ce
 - `center` is that of the parts, `[right, back, up]` from the origin of the thing, before it is turned, with doors shut. What is guessed by type has none, unless its parts say it.
 - What the file of a piece puts on it keeps the mass that its own file states.
 - What stands on a thing has its own mass; what is a part of it is in it, also water in a trough.
+
+## How free a room is
+
+Two numbers for a furnished room. They say how much room there is, not whether the room is good:
+
+- `freeFloor(house, room)`: the share of its floor on which nothing stands that one walks around, from 0 to 1.
+- `emptySpot(house, room)`: metres across the largest circle on its floor that touches no wall, no opening of stairs and no thing, wherever in the room it is. It is looked for at points 10 cm apart.
+
+The floor is that of `roomArea`: from wall to wall, without the opening where stairs come up from below. A wall that ends in the room is no floor either, by all it covers, also under a door in it; the walls around the room are outside of it anyway.
+
+What takes floor is a thing that stands on it, more than 12 cm high and 24 cm across. It counts where it stands and not where its middle is: one that reaches in from the next room or from a door takes room here, too. Stairs take theirs on the storey they start from.
+What takes none: a rug, a lamp on a table, a lamp at the ceiling however low it hangs, and what hangs on a wall 30 cm or more above the floor, such as a picture or a wall cupboard. Nobody stands under a wall cupboard, but the floor there is free: these are numbers of the floor, not of the ways through the room.
+
+Both take the filled house, `(await fillProps(house, files)).house`: a room that still names its file has none of its things there, and a piece without its parts has no size. Either is a `RangeError` that says so.
+So is a room whose file failed and put nothing there, as its number would be that of an empty room: the error has what was wrong with the file. A file that ran and found no room for any of its things has an empty room, and that is measured.
+
+A copy of the filled house, from `structuredClone` or sent to a worker, no longer knows that it was filled: there a room that furnishes itself is known by its things. So the copy of a room that its file left empty is refused as one that nobody furnished, whether the file failed or not. Measure the house that `fillProps` gave, or send the numbers.

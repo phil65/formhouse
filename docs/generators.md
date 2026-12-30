@@ -111,16 +111,59 @@ What decision models could do here, and the plan for it: [weights.md](weights.md
 
 ## A thing that is built before one's eyes
 
-An idea of the owner (2026-12-30), after the decision models; nothing built. Programs run in psychoscript, which can stop a run, save it as bytes and go on later. Most of this doesn't need it:
+An idea of the owner (2026-12-30), after the decision models; the first step is built, the others are not. Programs run in psychoscript, which can stop a run, save it as bytes and go on later. Most of this doesn't need it:
 every `part(…)` and `thing(…)` is a call to the host, so parts come in order, each with its name and its line.
 
 1. **Time-lapse**: a chair puts itself together, a house rises, a town grows from its square outwards. An order as data beside the parts, houses and trees, and formshot films it. Houses and
    towns are sorted by what a thing is (foundation, walls, roof; the old middle first), as the order in the code is often by chance. Where the algorithm has a story of its own (`old-town` by
-   walking distance, branches of trees) it is that one. In an app only when somebody asks for it. The smallest step, and the first.
+   walking distance, branches of trees) it is that one. In an app only when somebody asks for it. The smallest step, and the first. Built, see [below](#the-time-lapse-as-it-is-built).
 2. **Seeing an agent build**: parts show while it still writes the program. Not clear yet: code that is half there has to run up to its last whole statement.
 3. **Code and picture**: a click on a leg shows its line, and a slider goes through the program, for an editor and for an agent that looks for the step that went wrong.
 
 Not worth it: to stop halfway and go on in several ways. A program takes milliseconds, so it just runs again with other dice.
+
+### The time-lapse as it is built
+
+Two halves (2026-12-30). The order is plain data, worked out from what is there and never stored: a list of steps, each with the id of a thing, what it is (`kind`), the work it is part
+of (`step`) and `at`, the share of the whole from which on it is there. It has no seconds: a host has the clock, and one that wants other times takes the list and sets `at` itself. `showBuilt(built, order, share)`
+in `formhouse/three` shows of something that was built what is there by a share. The picture depends on that number alone ([the one rule](architecture.md#the-one-rule)), and nothing is taken out of the scene.
+
+| | The order | Which story | What shows one by one |
+| --- | --- | --- | --- |
+| A piece | `partOrder(object)` | the list of its parts, which is as its file gave them back; what it puts on itself comes after its own parts | nothing in a piece as it is built, one mesh for each material; `buildInParts` builds a group for each name of a part, with the same builder: all of them there are the same picture |
+| A house | `buildOrder(house)` | by what a thing is: of each storey from the bottom the slab, the walls, their openings and the stairs up; the roofs with what is on them; what is fixed to the house outside (beams, a porch, a wreath); cables and pipes; what stands inside; the garden | every room, wall, opening, roof, thing on a roof, zone and object: each is a group of its own with its id |
+| A place | `growthOrder(grown)` | that of its layout: `plots` are in the order in which they get their houses, and the grown place keeps it | houses and things outside that were built `apart` |
+
+- **Within a step** a house goes by where things are, never by the file: outer walls once around the house against the clock, from the wall with the front door; rooms, inner walls, furniture and the garden from the
+  front door outwards; in a room what lies on the floor, what stands on it, what hangs on a wall, what hangs from the ceiling; what stands on a thing right after it; the lower roof first.
+  Outside, what stands on a thing is fixed to the house or of the garden as that thing is: a pot on a bench at the wall comes with the bench. The storeys go from the bottom, also in a house from when a cellar
+  came last in the file. Without a front door the front is in the south. The id decides between two that are alike, between two outer doors that may both be the front door, too.
+- **Which house.** The order is of the house it is given: take it from the one that is drawn, filled as that one is. The things of a room that furnishes itself are only in the filled house, and a piece from a
+  file that says no size counts as half a metre wide until it is filled, so a deep porch may be of the garden before and fixed to the house after.
+- **Which layout has which story.** All of them hand out their plots in an order of their own, so none needs a rule here. `village`: around the square, then by how far along its way a plot is. `city`: by the distance from the square.
+  `old-town`, `garden-suburb`, `medina` and a drawing: by the way to walk from the square. `canals`: the same, over the bridges, the quays ahead of the lanes behind them. `hill-town`: from the square and from the gate at once.
+  What a medina did before that, house by house, is not in the data any more: its plots are in walking order as all others.
+- **A way** comes before the first house at it, or once the houses have got as far out as its nearest point: the roads through the square are the first of all. Its bridges and jetties come with it.
+  A landmark and the houses beyond the last ways of a city are in no row of plots: each comes once the houses have got as far out as it stands. Things outside and trees come after the houses, from the square outwards.
+  A tree has no id: its step has its number in `grown.trees`.
+- **How long each takes** is a small table, so that a house isn't over before its chairs have begun: a slab, a wall or a staircase 2, a roof 6, everything else of a house 1; a way 4 and each of its bridges
+  and jetties 4 again, a house 8, a landmark 16, any other thing outside 1, a tree a half.
+- **What is not in it**: floors, fuses, plans to draw over and films of a house; water, fields and gardens of a place. They are no things one builds, or they are land.
+
+What can't be shown one by one, and why:
+
+- **The parts of a piece** in a house or a place: `buildObject` merges them into one mesh for each material.
+- **Most of a place**: houses that are not `apart` are merged with the things outside into few meshes by material and by squares of 40 m, trees are instances of one mesh for each kind, and a way is a mesh of its own
+  but has no id. So a place for a time-lapse has all its houses `apart`: an old town of 40 houses took 5 s to build and 5,400 draw calls, which is fine for a film and too much for a page. Ways, trees and merged
+  things stand from the start. To show these, the builder would have to mark the ways and keep which points of a merged mesh belong to which house: not done.
+- **Cables** are in the order of a house, but the stage draws them in a layer of its own, which `showBuilt` doesn't know.
+- **The shadows of a storey that is cut open**, with the real sun: the stage takes them from the whole house, which it builds with the first picture that needs it. Built after `showBuilt` it is all there for
+  that one picture, so a host calls `stage.structure()` first. The stage could build it when it is told the view; that is a change for all its hosts and not made here.
+- **Lamps**: `showBuilt` leaves them alone, so one shines before it is there. A stage counts its lights and the card learns every other number anew; that a lamp goes on when it is built is an entry in a timeline, not a matter of the order.
+
+Open: a soft appearance (a wall that rises, a thing that grows); a camera that follows what is built just now (a step has its id, `boundsOf` finds it); branches of a tree in the order they grew; formshot filming it.
+Looked at once in a browser: a furnished house at some shares from outside and into its ground floor from above, and an old town at six; a cabinet of wood and one of tiles at twice their width, built in one and in parts;
+the shadows in a ground floor after a change to the walls, with `stage.structure()` before `showBuilt` and without.
 
 ## What any of them has to keep to
 
