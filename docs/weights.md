@@ -111,10 +111,10 @@ A [decision model](https://openrouter.ai/docs/guides/features/decisions) fits th
 
 ## Asked by a host
 
-formhouse delivers plain data, texts (`tryRoom(…).text`, `describeHouse`) and numbers, and leaves asking a decision model to the host. Nothing in formhouse asks a network.
+formhouse delivers plain data, texts (`house.text("bedroom")` after `furnish("bedroom")`, `describeHouse`) and numbers, and leaves asking a decision model to the host. Nothing in formhouse asks a network.
 
 - **A host whose agent runs scripts of its own** calls `fillProps`, `growPlan` or `describeHouse` directly and passes their text, data or pictures to its own `decide` function.
-- **A host using `createTools`** has no option yet for functions of its own in the programs of `run`. It can offer a tool of its own beside it: the agent hands that tool what it got from `run`, such as `tryRoom(…).text`. The answer of `run` is text for an agent, with hints and changes in it and cut at 24,000 letters, so a host doesn't read data from it.
+- **A host using `createTools`** has no option yet for functions of its own in the programs of `run`. It can offer a tool of its own beside it: the agent hands that tool what it got from `run`, such as `house.text("bedroom")` after `furnish("bedroom")`. The answer of `run` is text for an agent, with hints and changes in it and cut at 24,000 letters, so a host doesn't read data from it.
 - **The numbers lie close together.** Tried on 2026-12-30 with five bedrooms as made and three spoiled versions each, using `~typesafe/jev-latest`: "The furniture is sensibly placed" was 0.64 to 0.70 for the room as made, 0.54 to 0.62 with the wardrobe moved before the door, 0.15 to 0.58 with
   it moved onto the bed, and 0.48 to 0.60 with the bed moved before the door. The room as made was highest in all 15 comparisons, often by less than 0.1.
 - **It tells bad from decent, not good from better**: which of two decent rooms a person likes the model could not tell ([rooms](ideas.md#make-many-show-the-best-2026-12-30)). For [plans](reading.md#three-plans-each-best-at-something) nobody has compared it with a person.

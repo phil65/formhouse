@@ -4,14 +4,18 @@ import {
   type FilledHouse,
   fillProps,
   freeFloor,
+  growPlan,
   type House,
   type HouseObject,
   objectSize,
   type P2,
   roomArea,
+  roomThrough,
+  roomWindows,
 } from '../src/index'
 import { shellHouse } from '../src/house/shell'
 import { bedroomHouse } from './bedroom'
+import example from './house.json'
 
 const bed = { id: 'b', type: 'bed', floor: 'ground', position: [1.3, 1.3] as P2, rotation: 0 }
 const [width, depth] = objectSize(bed)
@@ -27,10 +31,12 @@ function shell(): House {
 }
 const both = (house: FilledHouse, room: string) => [freeFloor(house, room), emptySpot(house, room)]
 
-test('the main entry has both', async () => {
+test('the main entry has all room measures', async () => {
   const main: object = await import('../src/index')
   expect(Object.keys(main)).toContain('freeFloor')
   expect(Object.keys(main)).toContain('emptySpot')
+  expect(Object.keys(main)).toContain('roomThrough')
+  expect(Object.keys(main)).toContain('roomWindows')
 })
 
 test('what code can say of a room: how much of the floor is free, and how wide the emptiest spot is', async () => {
@@ -199,3 +205,201 @@ test('a number is no judgement: of eight seeds of a small bedroom those without 
   expect(free(false).length).toBeGreaterThan(0)
   expect(Math.min(...free(false))).toBeGreaterThan(Math.max(...free(true)))
 }, 60_000)
+
+test('roomThrough and roomWindows work on any house, not only growPlan', () => {
+  const house = example as unknown as House
+  // On ground floor hall is rooms[1], on upper floor landing is rooms[2].
+  expect(roomThrough(house, 'hall')).toEqual([])
+  expect(roomThrough(house, 'living')).toEqual([])
+  expect(roomThrough(house, 'landing')).toEqual([])
+  expect(roomThrough(house, 'bedroom')).toEqual([])
+  expect(roomWindows(house, 'living')).toContain('west')
+  expect(roomWindows(house, 'hall')).toEqual([])
+  expect(() => roomThrough(house, 'attic')).toThrow('the house has no room "attic"')
+  expect(() => roomWindows(house, 'attic')).toThrow('the house has no room "attic"')
+
+  const flat = growPlan({ bedrooms: 2, type: 'flat', seed: 1 }).house!
+  expect(roomThrough(flat, 'hall')).toEqual([])
+  expect(roomWindows(flat, 'living').length).toBeGreaterThan(0)
+})
+
+test('roomThrough follows open borders, distinguishes unreachable rooms, and roomWindows skips open balconies', () => {
+  const house = shellHouse('Open', { size: [10, 6], height: 2.5, roof: { type: 'flat', overhang: 0 } })
+  const [floor] = house.floors
+  // Hall (west 0..3) open to living (middle 3..7, no wall between them), bedroom (east 7..10) behind a wall with a door,
+  // plus a sealed closet (no door) and an open balcony outside the south wall with a glassdoor from living.
+  floor!.rooms = [
+    {
+      id: 'hall',
+      name: 'Hall',
+      outline: [
+        [0, 0],
+        [3, 0],
+        [3, 6],
+        [0, 6],
+      ],
+      floor: 'tiles',
+      walls: '#fff',
+    },
+    {
+      id: 'living',
+      name: 'Living',
+      outline: [
+        [3, 0],
+        [7, 0],
+        [7, 6],
+        [3, 6],
+      ],
+      floor: 'parquet',
+      walls: '#fff',
+    },
+    {
+      id: 'bed',
+      name: 'Bed',
+      outline: [
+        [7, 0],
+        [10, 0],
+        [10, 3],
+        [7, 3],
+      ],
+      floor: 'parquet',
+      walls: '#fff',
+    },
+    {
+      id: 'sealed',
+      name: 'Sealed',
+      outline: [
+        [7, 3],
+        [10, 3],
+        [10, 6],
+        [7, 6],
+      ],
+      floor: 'parquet',
+      walls: '#fff',
+    },
+    {
+      id: 'balcony',
+      name: 'Balcony',
+      open: true,
+      outline: [
+        [3, -2],
+        [7, -2],
+        [7, 0],
+        [3, 0],
+      ],
+      floor: 'stone',
+      walls: '#fff',
+    },
+  ]
+  // Put front-door into hall and a glassdoor between living and balcony on the south exterior wall.
+  const south = floor!.walls.find((w) => w.id === 'g-south')!
+  south.openings = [
+    { id: 'front-door', type: 'door', at: 1.5, width: 1, height: 2.1, sill: 0 },
+    { id: 'patio', type: 'glassdoor', at: 5, width: 1.6, height: 2.1, sill: 0 },
+  ]
+  floor!.walls.push(
+    {
+      id: 'w-bed',
+      from: [7, 0],
+      to: [7, 6],
+      thickness: 0.12,
+      exterior: false,
+      openings: [{ id: 'd-bed', type: 'door', at: 1.5, width: 0.9, height: 2.1, sill: 0 }],
+    },
+    { id: 'w-seal', from: [7, 3], to: [10, 3], thickness: 0.12, exterior: false, openings: [] },
+  )
+  // Hall -> open border -> living -> door -> bed: bed is behind living, not direct.
+  expect(roomThrough(house, 'hall')).toEqual([])
+  expect(roomThrough(house, 'living')).toEqual([])
+  expect(roomThrough(house, 'bed')).toEqual(['living'])
+  // Sealed room is unreachable (undefined, distinct from []).
+  expect(roomThrough(house, 'sealed')).toBeUndefined()
+  // Glassdoor counts as a south window for living, NOT for the open balcony outside it.
+  expect(roomWindows(house, 'living')).toEqual(['south'])
+  expect(roomWindows(house, 'balcony')).toEqual([])
+})
+
+test('upstairs balcony door does not override stairs as the floor entry', () => {
+  const house = shellHouse('Two', { size: [10, 6], height: 2.5, roof: { type: 'flat', overhang: 0 } })
+  const [ground] = house.floors
+  const upperWalls = ground!.walls.map((w) => ({ ...w, id: `u-${w.id}`, openings: [] as typeof w.openings }))
+  // Put an exterior balcony door (type: 'door') on the bedroom upstairs.
+  upperWalls.find((w) => w.id === 'u-g-south')!.openings = [
+    { id: 'balcony-door', type: 'door', at: 7.5, width: 0.9, height: 2.1, sill: 0 },
+  ]
+  upperWalls.push(
+    {
+      id: 'u-w1',
+      from: [5, 0],
+      to: [5, 6],
+      thickness: 0.12,
+      exterior: false,
+      openings: [{ id: 'u-d1', type: 'door', at: 1.5, width: 0.9, height: 2.1, sill: 0 }],
+    },
+    {
+      id: 'u-w2',
+      from: [5, 3],
+      to: [10, 3],
+      thickness: 0.12,
+      exterior: false,
+      openings: [{ id: 'u-d2', type: 'door', at: 2.5, width: 0.9, height: 2.1, sill: 0 }],
+    },
+  )
+  house.floors.push({
+    id: 'upper',
+    name: 'Upper',
+    height: 2.5,
+    walls: upperWalls,
+    rooms: [
+      {
+        id: 'landing',
+        name: 'Landing',
+        outline: [
+          [0, 0],
+          [5, 0],
+          [5, 6],
+          [0, 6],
+        ],
+        floor: 'parquet',
+        walls: '#fff',
+      },
+      {
+        id: 'bed',
+        name: 'Bed',
+        outline: [
+          [5, 0],
+          [10, 0],
+          [10, 3],
+          [5, 3],
+        ],
+        floor: 'parquet',
+        walls: '#fff',
+      },
+      {
+        id: 'ensuite',
+        name: 'Ensuite',
+        outline: [
+          [5, 3],
+          [10, 3],
+          [10, 6],
+          [5, 6],
+        ],
+        floor: 'tiles',
+        walls: '#fff',
+      },
+    ],
+  })
+  // Stairs lead from ground floor up into landing (x = 2.5).
+  house.objects.push({
+    id: 'stairs',
+    type: 'stairs',
+    floor: ground!.id,
+    position: [2.5, 3],
+    rotation: 0,
+    size: [1, 3, 2.75],
+  })
+  // Landing is the entry (from stairs), NOT bed (which has the balcony door).
+  expect(roomThrough(house, 'landing')).toEqual([])
+  expect(roomThrough(house, 'bed')).toEqual([])
+  expect(roomThrough(house, 'ensuite')).toEqual(['bed'])
+})
