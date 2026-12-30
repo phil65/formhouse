@@ -180,7 +180,7 @@ export function roofPolygons(roof: Roof): { plane: RoofPlane; outline: P2[] }[] 
 }
 
 /** Keeps the part of a convex polygon where the (linear) `inside` is not negative. */
-function clip(polygon: P2[], inside: (p: P2) => number): P2[] {
+export function clip(polygon: P2[], inside: (p: P2) => number): P2[] {
   const out: P2[] = []
   polygon.forEach((a, i) => {
     const b = polygon[(i + 1) % polygon.length]!
@@ -266,7 +266,7 @@ export function lowerRoofs(before: House, house: House, gone: Floor): string[] {
 }
 
 /** Whether a roof lies over a room of a floor, more than over the thickness of its walls. */
-export function coversRoom(roof: Roof, floor: Pick<Floor, 'rooms'>): boolean {
+function coversRoom(roof: Roof, floor: Floor): boolean {
   const [w, s, e, n] = roof.rect
   return floor.rooms.some((room) => {
     const [x0, y0, x1, y1] = bounds(room.outline)

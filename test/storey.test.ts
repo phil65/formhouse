@@ -141,6 +141,67 @@ test('what is on a roof goes up with it, what reaches there from the ground is t
   expect(notes.join('\n')).toContain('mast reached as high as the old roof')
 })
 
+describe('what a review found', () => {
+  const said = (options: object, house = bungalow) => why(() => addStorey(house, options as NewStorey))
+  const rect = (w: number, s: number, e: number, n: number): P2[] => [[w, s], [e, s], [e, n], [w, n]] // prettier-ignore
+
+  test('stairs: sizes that are none, and a place where nobody gets up', () => {
+    expect(said({ stairs: { size: [1, -1e20, 2.85] } })).toContain('size is [width, depth]')
+    expect(said({ stairs: { position: [30, 4] } })).toContain('in none of the rooms')
+    expect(said({ stairs: { position: 'hall' } })).toContain('in none of the rooms')
+    expect(said({ stairs: { room: 'hall', position: [2, 4] } })).toContain('is in "living", not in "hall"')
+    // Up against the wall at which they end.
+    const { notes } = addStorey(bungalow, { stairs: { room: 'study', position: [9.4, 6.2], rotation: 270 } })
+    expect(notes.join('\n')).toContain('nobody gets up there from that place')
+  })
+
+  test('a low storey: the roof begins at its floor at least, and goes up with the next one', () => {
+    const low = { ...bungalow, roofs: bungalow.roofs.map((roof) => (roof.id === 'main-roof' ? { ...roof, eaves: 0.3 } : roof)) } // prettier-ignore
+    const one = applyOps(low, addStorey(low, { height: 1.8, stairs: false }).ops).house
+    expect(one.roofs[0]!.eaves).toBeCloseTo(floorElevation(one, one.floors[1]!.id))
+    const two = applyOps(one, addStorey(one, { height: 2.5, stairs: false }).ops).house
+    expect(two.roofs[0]!.eaves).toBeGreaterThanOrEqual(floorElevation(two, two.floors[2]!.id))
+  })
+
+  test('an L around a garage: its roof is not over the L', () => {
+    const base = blankHouse('x', { floor: 'g', room: 'r' })
+    const [floor, roof] = [base.floors[0]!, base.roofs[0]!]
+    const ell: P2[] = [[0, 0], [8, 0], [8, 3], [3, 3], [3, 8], [0, 8]] // prettier-ignore
+    const wall = (from: P2, to: P2, i: number) => ({ ...floor.walls[1]!, id: `w${i}`, from, to, openings: [] })
+    const around = (outline: P2[], n: number) =>
+      outline.map((p, i) => wall(p, outline[(i + 1) % outline.length]!, n + i))
+    const house: House = {
+      ...base,
+      floors: [{ ...floor, walls: [...around(ell, 0), ...around(rect(3, 3, 8, 8), 10).slice(1, 3)], rooms: [{ ...floor.rooms[0]!, id: 'ell', outline: ell }, { ...floor.rooms[0]!, id: 'garage', outline: rect(3, 3, 8, 8) }] }], // prettier-ignore
+      roofs: [
+        { ...roof, id: 'wing', type: 'flat', rect: [-0.15, -0.15, 8.15, 3.15] },
+        { ...roof, id: 'other', type: 'flat', rect: [-0.15, 3.15, 3.15, 8.15] },
+        { ...roof, id: 'low', type: 'flat', rect: [3.15, 3.15, 8.15, 8.15], overhang: 0 },
+      ],
+      objects: [{ id: 'vane', type: 'custom', position: [3.3, 5], rotation: 0, lift: 2.8, parts: [{ shape: 'box', size: [0.2, 0.2, 1], surface: 'wood' }] }], // prettier-ignore
+    }
+    const { house: after } = applyOps(house, addStorey(house, { over: ['ell'], stairs: false }).ops)
+    expect(after.roofs.map(({ eaves }) => eaves > 3)).toEqual([true, true, false])
+    // It stands on the garage, within the overhang of the roof beside that.
+    expect(after.objects[0]!.lift).toBe(2.8)
+  })
+
+  test('windows that nearly touch, and a cellar under a flat', () => {
+    const near = structuredClone(bungalow)
+    const wall = near.floors[0]!.walls[0]!
+    wall.openings = [1.006, 2.012].map((at, i) => ({ ...wall.openings[0]!, id: `near-${i}`, width: 1.005, at }))
+    expect(why(() => applyOps(near, addStorey(near, { stairs: false }).ops))).toBe('it works')
+    const cellar = { ...bungalow.floors[0]!, id: 'cellar', elevation: -2.6, height: 2.3, walls: [], rooms: [] }
+    const flat = {
+      ...bungalow,
+      floors: [cellar, { ...bungalow.floors[0]!, elevation: 0.15 }],
+      building: { storey: 0, storeys: 2 },
+    }
+    expect(said({ stairs: false }, flat)).toBe('it works')
+    expect(said({ stairs: false }, { ...flat, building: { storey: 1, storeys: 2 } })).toContain('only 2 storeys')
+  })
+})
+
 test('on a home from a style', async () => {
   const { house } = await growHouse({ from: 'crooked', seed: 3 })
   const { after, floor, stairs } = add(house!)

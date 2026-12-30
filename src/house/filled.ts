@@ -22,9 +22,11 @@ export interface Column {
 const PIECE = 0.25
 /** At most so many pieces of a part, however long it is. */
 const MOST = 200
-/** The strips an upright outline is cut into are at least so wide, and at most so many between its corners. */
+/** The strips an upright outline is cut into are at least so wide; wider when it has more corners than this, as a smooth one. */
 const NARROW = 0.05
-const MOST_STRIPS = 60
+/** Under a slope, as the head of an arch: about so wide. */
+const SLOPE = 0.1
+const MOST_CORNERS = 80
 /** Of what carries a step, below its top: under it there may be a cupboard. Above it somebody walks. */
 const STEP = 0.25
 const HEAD = 1.9
@@ -122,7 +124,8 @@ function piecesOf(part: Part): P3[][] {
       const outline = (part.smooth ? curved(part.outline ?? [], true, 240) : (part.outline ?? [])) as P2[]
       if (part.flat) return [outline.flatMap(([a, b]): P3[] => [[a, b, 0], [a, b, deep]])] // prettier-ignore
       // Upright it may be an arch or a gable: under it there is room.
-      return strips(outline, part.holes ?? []).map((strip) => strip.flatMap(([a, b]): P3[] => [[a, -deep / 2, b], [a, deep / 2, b]])) // prettier-ignore
+      const isTilted = Math.abs(turnedPart({ ...part, at: [0, 0, 0] }, [1, 0, 0])[2]) > 0.02
+      return strips(outline, part.holes ?? [], isTilted).map((strip) => strip.flatMap(([a, b]): P3[] => [[a, -deep / 2, b], [a, deep / 2, b]])) // prettier-ignore
     }
     case 'sheet': {
       const { rows, thick: cloth } = sheetOf(part)
@@ -180,10 +183,10 @@ function between(slope: P3[], low: number, high: number): P3[] {
 }
 
 /**
- * What an upright outline fills, in pieces from left to right: cut at its corners, and where these are far apart in
- * between. Above and below a gap, a gate in a wall or a hole, are two of them.
+ * What an upright outline fills, in pieces from left to right: cut at its corners, and between these where an
+ * edge slopes, or all of it does. Above and below a gap, a gate in a wall or a hole, are two of them.
  */
-function strips(outline: P2[], holes: P2[][]): P2[][] {
+function strips(outline: P2[], holes: P2[][], isTilted: boolean): P2[][] {
   // Four corners and less have no room under them.
   if (outline.length < 5 && !holes.length) return [outline]
   const edges = [outline, ...holes].flatMap((ring) =>
@@ -194,7 +197,10 @@ function strips(outline: P2[], holes: P2[][]): P2[][] {
   )
   const corners = edges.flat().map(([a]) => a).sort((a, b) => a - b) // prettier-ignore
   const [left, right] = [corners[0]!, corners.at(-1)!]
-  const least = Math.max(NARROW, (right - left) / MOST_STRIPS)
+  let least = NARROW
+  /** How many are left when none is nearer to the one before. */
+  const kept = () => corners.reduce(([n, last], at): P2 => (at - last < least ? [n, last] : [n + 1, at]), [0, left] as P2)[0] // prettier-ignore
+  while (kept() > MOST_CORNERS) least *= 1.5
   const cuts = [left]
   for (const at of corners) {
     const last = cuts.at(-1)!
@@ -202,7 +208,9 @@ function strips(outline: P2[], holes: P2[][]): P2[][] {
     // The last piece is not narrower either.
     if (at === right && at - last < least && cuts.length > 1) cuts.pop()
     const from = cuts.at(-1)!
-    const count = Math.max(1, Math.ceil((at - from) / Math.max(PIECE, (right - left) / 14)))
+    const middle = (from + at) / 2
+    const isSlope = edges.some(([[a, low], [b, high]]) => a <= middle && b > middle && Math.abs(high - low) > 0.02)
+    const count = Math.min(14, Math.ceil((at - from) / (isSlope ? SLOPE : isTilted ? PIECE : Infinity)) || 1)
     for (let i = 1; i <= count; i++) cuts.push(from + ((at - from) * i) / count)
     if (at === right) break
   }

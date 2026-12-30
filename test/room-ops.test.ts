@@ -281,9 +281,27 @@ describe('what a review found', () => {
     expect(newWalls(after, ell)).toEqual([`ell-${id}`])
     expect([area(room(after, 'ell').outline), area(room(after, id).outline)]).toEqual([12, 8])
     expect(why(() => splitRoom(ell, 'ell', { side: 'north-east', size: [1.5, 1.5] }))).toContain('no such corner')
+    // The rest would be two wings that touch in a point.
+    expect(why(() => splitRoom(ell, 'ell', { side: 'south-west', size: [2, 2] }))).toContain('no such corner')
     // Seen from the north-west only the tip of the slanted side would be left.
     const slanted = plain({ a: [[0, 0], [6, 0], [6, 6], [3, 6]] }, []) // prettier-ignore
     expect(why(() => splitRoom(slanted, 'a', { side: 'north-west', size: [3.2, 3], door: false }))).toContain('no such')
+  })
+
+  test('a corner between windows on both sides, where both sizes have to change', () => {
+    const window = (id: string, at: number, width: number) => ({
+      id,
+      type: 'window' as const,
+      at,
+      width,
+      height: 1,
+      sill: 1,
+    })
+    const square = plain({ a: rect(0, 0, 6, 6) }, [['s', [0, 0], [6, 0]], ['w', [0, 0], [0, 6]]]) // prettier-ignore
+    wall(square, 's')!.openings.push(window('s1', 3, 3.2))
+    wall(square, 'w')!.openings.push(window('w1', 1.1, 1.4), window('w2', 3, 0.9), window('w3', 4.9, 1.4))
+    const { ops, id } = splitRoom(square, 'a', { side: 'south-west' })
+    expect(area(room(applyOps(square, ops).house, id).outline)).toBeGreaterThan(1)
   })
 
   test('beside a slanted wall it says so instead of leaving a gap', () => {

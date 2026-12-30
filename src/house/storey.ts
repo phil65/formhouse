@@ -3,6 +3,7 @@
  * that lead there. Like the rooms in one step it gives ordinary ops.
  */
 import { stepOffs } from './blocked.js'
+import { storeyAbove } from './building.js'
 import { CATALOG, extentOfParts, objectSize } from './catalog.js'
 import { type Op, slug } from './edit.js'
 import { footprint, liftOf, normalRotation, penalty, placementFaults, roomFaces } from './place.js'
@@ -16,7 +17,7 @@ import {
   pointInPolygon,
   wallPoint,
 } from './plan.js'
-import { coversRoom, floorUnder, roofAt } from './roof.js'
+import { clip, floorUnder, roofAt } from './roof.js'
 import { cutEdges, type Fields, Ids, isAt, type Line, namedAs, quoted, type RoomChange, sideName } from './room-ops.js'
 import { findWay, shutRooms } from './route.js'
 import { type Floor, type House, type HouseObject, type P2, type P3, type Roof, type Room, SLAB, type Wall } from './schema.js' // prettier-ignore
@@ -44,6 +45,8 @@ const FIELDS = ['id', 'name', 'height', 'over', 'room', 'stairs', 'windows']
 /** Lower than this a storey is no model for the next one, which is as high as usual then. */
 const LOFT = 2.1
 const USUAL = 2.5
+/** From the edge of a roof to the inner side of the wall under it, at most. */
+const WALL = 0.4
 /** Two roofs begin at the same height. */
 const SAME = 0.5
 /** So much is free over somebody's head on the way up. */
@@ -61,6 +64,7 @@ const APART = 0.8
 const ROOMS = 4
 const TYPES = ['stairs', 'cornerstairs', 'windingstairs', 'spiralstairs']
 
+const isPoint = (p: unknown): p is P2 => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)
 const round = (n: number) => Math.round(n * 100) / 100 + 0
 
 /** `isOwn`: whether a thing stands there by itself, or a room put it there that furnishes itself and goes around stairs. */
@@ -74,7 +78,7 @@ export function addStorey(
   const below = house.floors.at(-1)
   if (!below) throw new Error('addStorey: there is no storey yet: build the first one from walls')
   const { building } = house
-  if (building && building.storey + house.floors.length + 1 > building.storeys)
+  if (building && storeyAbove(house) + 1 > building.storeys)
     throw new Error(`addStorey: the building has only ${building.storeys} storeys and the flat is at its top`)
   // Under a loft nobody would stand upright.
   const height = options.height ?? (below.height < LOFT ? USUAL : below.height)
@@ -101,10 +105,12 @@ export function addStorey(
   const lift = SLAB + height
   const ceiling = elevations.at(-1)! + below.height
   const storey: Floor = { id, name, height, walls: [], rooms: [room] }
+  // A roof that began low over the walls below begins at the floor at least, else it would be that of the storey below.
+  const raised = (roof: Roof) => round(Math.max(ceiling + SLAB, roof.eaves + lift))
   const then: House = {
     ...house,
     floors: [...house.floors, storey],
-    roofs: house.roofs.map((roof) => (roofs.includes(roof) ? { ...roof, eaves: round(roof.eaves + lift) } : roof)),
+    roofs: house.roofs.map((roof) => (roofs.includes(roof) ? { ...roof, eaves: raised(roof) } : roof)),
   }
   storey.walls = wallsAround(outline, below, id, ids)
   if (options.windows !== false) {
@@ -129,16 +135,22 @@ export function addStorey(
 
   if (options.stairs !== false) {
     const wish: Fields = typeof options.stairs === 'string' ? { room: options.stairs } : typeof options.stairs === 'object' ? options.stairs : {} // prettier-ignore
-    const { stairs, inRoom } = stairsTo(then, below, storey, rooms, wish, isOwn, ids.take('stairs'))
+    const { stairs, inRoom, why } = stairsTo(then, below, storey, rooms, wish, isOwn, ids.take('stairs'))
     ops.push({ op: 'add', to: below.id, item: { ...stairs } })
     notes.push(`"${stairs.id}" (${stairs.type}) lead up from "${inRoom.id}"`)
+    if (why) notes.push(`nobody gets up there from that place: ${why}`)
   } else if (!building) notes.push(`no stairs lead to "${id}" yet`)
   return { ops, notes, id: roomId }
 }
 
 // ---------------------------------------------------------------- where it goes
 
-const isUnder = (roof: Roof, room: Room): boolean => coversRoom(roof, { rooms: [room] })
+/** How much of a room lies under a roof, in square metres; not what only the thickness of a wall is. */
+function under({ rect: [w, s, e, n] }: Roof, { outline }: Room): number {
+  const sides: ((p: P2) => number)[] = [([x]) => x - w - WALL, ([x]) => e - WALL - x, ([, y]) => y - s - WALL, ([, y]) => n - WALL - y] // prettier-ignore
+  return area(sides.reduce(clip, outline))
+}
+const isUnder = (roof: Roof, room: Room): boolean => under(roof, room) > 0.1
 
 /** The rooms it goes over, the roofs that go up with it, and the rooms that keep theirs. */
 function covered(house: House, below: Floor, over: unknown): { rooms: Room[]; roofs: Roof[]; left: Room[] } {
@@ -156,8 +168,7 @@ function covered(house: House, below: Floor, over: unknown): { rooms: Room[]; ro
     })
     if (!rooms.length) throw new Error('addStorey: over: name at least one room, or leave it out')
   } else if (all.length) {
-    const sizeOf = (roof: Roof) =>
-      closed.filter((room) => isUnder(roof, room)).reduce((sum, { outline }) => sum + area(outline), 0)
+    const sizeOf = (roof: Roof) => closed.reduce((sum, room) => sum + under(roof, room), 0)
     const main = all.toSorted((a, b) => sizeOf(b) - sizeOf(a))[0]!
     const alike = all.filter(({ type, eaves }) => type === main.type && Math.abs(eaves - main.eaves) < SAME)
     rooms = closed.filter(
@@ -243,7 +254,7 @@ function windowsAbove(then: House, storey: Floor, below: Floor, ids: Ids): numbe
         if (at - one.width / 2 < 0.2 || at + one.width / 2 > length - 0.2) continue
         // Not higher than its walls, when the storey is a lower one.
         const isLow = one.sill + one.height > storey.height - 0.05
-        const window = { ...one, id: ids.take(`${storey.id}-window`), at: round(at) }
+        const window = { ...one, id: ids.take(`${storey.id}-window`), at: Math.round(at * 1e4) / 1e4 }
         wall.openings.push(window)
         if (!isLow && !placementFaults(then, [window.id]).length) continue
         wall.openings.pop()
@@ -269,9 +280,10 @@ function onRoof(
   then.objects = house.objects.map((one) => {
     if (one.floor !== undefined || one.stands !== undefined) return one
     const [x, y] = one.position
-    const eaves = roofs
-      .filter(({ rect: [w, s, e, n], overhang: o }) => x > w - o && x < e + o && y > s - o && y < n + o)
-      .map((roof) => roof.eaves)
+    const isOver = ({ rect: [w, s, e, n] }: Roof, o = 0) => x > w - o && x < e + o && y > s - o && y < n + o
+    // Beside its walls only when it isn't on the roof next to it, that of a garage.
+    const isElsewhere = house.roofs.some((roof) => !roofs.includes(roof) && isOver(roof))
+    const eaves = roofs.filter((roof) => isOver(roof, isElsewhere ? 0 : roof.overhang)).map((roof) => roof.eaves)
     if (!eaves.length) return one
     const base = liftOf(house, one)
     // The parts of a dome may be made where it is, high above the ground.
@@ -298,11 +310,13 @@ function stairsTo(
   { room: wanted, ...fields }: Fields,
   isOwn: (id: string) => boolean,
   id: string,
-): { stairs: HouseObject; inRoom: Room } {
+): { stairs: HouseObject; inRoom: Room; why?: string } {
   const what = 'addStorey: stairs:'
   if (wanted !== undefined && !rooms.some((one) => one.id === wanted)) throw new Error(`${what} "${String(wanted)}" is none of the rooms it goes over: ${quoted(rooms.map((one) => one.id))}`) // prettier-ignore
   if (fields.type !== undefined && !isStairs(String(fields.type)))
     throw new Error(`${what} type is one of ${TYPES.join(', ')}`)
+  if (fields.size !== undefined && !(Array.isArray(fields.size) && fields.size.length >= 2 && fields.size.every((n) => typeof n === 'number' && n >= 0.4 && n <= 20)))
+    throw new Error(`${what} size is [width, depth] in metres; how high they are follows from the storeys`) // prettier-ignore
   const rise = round(floorElevation(then, storey.id) - floorElevation(then, below.id))
   const made = (more: Partial<HouseObject> & { type: string }): HouseObject => {
     const [w, d] = objectSize({ ...more, size: undefined })
@@ -314,11 +328,15 @@ function stairsTo(
     (one) => isStairs(one.type) && one.floor !== undefined && one.floor === then.floors.at(-3)?.id,
   )
   const heads = lead.flatMap((one) => stepOffs(one)[1])
-  if (Array.isArray(fields.position)) {
+  if (fields.position !== undefined) {
     const stairs = made({ type: String(fields.type ?? 'stairs') })
-    const inRoom = rooms.find(({ outline }) => pointInPolygon(stairs.position, outline))
-    if (!inRoom) throw new Error(`${what} [${stairs.position.join(', ')}] is in none of the rooms it goes over`)
-    return { stairs, inRoom }
+    const { position } = stairs
+    const inRoom = isPoint(position) ? rooms.find(({ outline }) => pointInPolygon(position, outline)) : undefined
+    if (!inRoom) throw new Error(`${what} position ${JSON.stringify(position)} is in none of the rooms it goes over`)
+    if (wanted !== undefined && inRoom.id !== wanted) throw new Error(`${what} [${position.join(', ')}] is in "${inRoom.id}", not in "${String(wanted)}"`) // prettier-ignore
+    // Whoever names the place gets it, and hears what is wrong with it; the check of things tells the rest.
+    const way = findWay({ ...then, objects: [...then.objects, stairs] }, inRoom.id, storey.rooms[0]!.id)
+    return { stairs, inRoom, ...('why' in way && { why: way.why }) }
   }
   const entries = (room: Room) => doorsOf(below, roomFaces(below, room)).length
   /** Where one comes up already, else where the most doors are: a hall. */

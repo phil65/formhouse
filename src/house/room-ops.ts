@@ -248,8 +248,18 @@ export function splitRoom(house: House, given: string, options: Division): RoomC
       }
     }
     const single = wanted.flatMap((_, i) => [-1, 1].flatMap((way) => next(wanted.map((__, k) => (k === i ? way : 0)))))
-    const fits = single.length || !inCorner ? single : [-1, 1].flatMap((a) => [-1, 1].flatMap((b) => next([a, b])))
     const off = (other: number[]) => Math.hypot(...other.map((n, i) => n - wanted[i]!))
+    /** Both ways at once, when no change of one of them helps. */
+    const both = (): number[][] => {
+      const all = extents.map(({ most }) => Array.from({ length: Math.floor((most - LEAST) / (2 * STEP)) + 1 }, (_, i) => round(LEAST + 2 * STEP * i))) // prettier-ignore
+      const pairs = all[0]!.flatMap((a) => all[1]!.map((b) => [a, b])).toSorted((a, b) => off(a) - off(b))
+      const found = pairs.find((pair) => {
+        const cut = cutFor(pair)
+        return inTheWay(cut)?.length === 0 && !isShort(cut!)
+      })
+      return found ? [found] : []
+    }
+    const fits = single.length || !inCorner ? single : both()
     const nearest = fits.toSorted((a, b) => off(a) - off(b))
     // Nobody said where: beside the window will do.
     if (size === undefined && nearest[0]) [metres] = nearest as [number[]]
@@ -327,7 +337,9 @@ function cornerAt(outline: P2[], lines: { dir: P2; at: number }[]): Cut | undefi
   })
   const left = [...theirs.filter((one) => !mine.some((other) => isSame(one, other))), ...linesOf(bends.toReversed())]
   const rest = ringOf(left)
-  if (bends.length > 3 || !rest || rest.length < 3) return undefined
+  // Two parts that only touch in a point are no room.
+  const isPinched = rest?.some((p, i) => rest.some((q, k) => k > i && isAt(p, q)))
+  if (bends.length > 3 || !rest || rest.length < 3 || isPinched) return undefined
   return { line: bends, beyond, rest }
 }
 

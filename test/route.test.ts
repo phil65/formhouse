@@ -184,6 +184,15 @@ test('through a gate in a wall made of one board, not through the board', () => 
   expect((findWay(wall('none'), GATE, 'front-door') as NoWay).why).toContain('yard is in the way')
 })
 
+test('a gate in a very long wall is no narrower than it is', () => {
+  const outline: P2[] = [[-30, 0], [-30, 2.6], [30, 2.6], [30, 0], [1.95, 0], [1.95, 2.1], [1, 2.1], [1, 0]] // prettier-ignore
+  const wall: HouseObject = { id: 'long', type: 'custom', position: [0, 0], rotation: 0, parts: [{ shape: 'outline', outline, thick: 0.3 }] } // prettier-ignore
+  const low = obstaclesOf({ objects: [] }, wall).filter((one) => one.low < 1)
+  expect(low.some(({ box: [w, , e] }) => w < 1.9 && e > 1.05)).toBe(false)
+  expect(Math.max(...low.map(({ box }) => box[0]).filter((w) => w < 1))).toBeLessThan(1)
+  expect(low.reduce((sum, { box: [w, , e] }) => sum + e - w, 0)).toBeCloseTo(59.05)
+})
+
 test('stairs in the garden, and nobody begins on stairs', () => {
   const on = findWay(house, { position: [5.55, 5.9], floor: 'ground' }, 'sofa') as NoWay
   expect(on.why).toContain('is on stairs')
