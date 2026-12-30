@@ -7,6 +7,7 @@ detail before relying on it. Ideas without a paper of their own are in [generato
 | --- | --- | --- |
 | [Rooms first, the hallway last](#rooms-first-the-hallway-last) | hallways with a bend, as one more type of plan | idea |
 | [Which rooms touch comes first](#which-rooms-touch-comes-first) | patterns of rooms that no cutting gives; neighbours from a sentence | measured: `near` holds on one storey, not over two |
+| [From few wishes to a whole list of rooms](#a-survey-and-two-of-its-sources) | what goes together is rolled together, not one by one | idea |
 | [Large buildings from real ones](#large-buildings-from-real-ones) | schools, hotels and offices: corridors as streets, rooms as plots | idea |
 | [What comes first in a town](generators.md#what-comes-first) | houses first, or houses and ways in turns | `medina` is being tried |
 
@@ -61,3 +62,19 @@ examples and the conclusions were read.
 - **What to take from real buildings**: the list of rooms with their sizes, and which kinds lie at the corridor, at the end or behind another room. As data, one for a school, a hotel, an office. We have the room programs `classroom`, `office`, `hotelroom`, `gym` and `library`
   already, and no building they fill.
 - **Smallest test**: one storey of a school from a bar and a wing, twelve classrooms, a gym at the end, as a plan with ten seeds. Then stairs and a second storey, which can be the same skeleton again.
+
+### A survey, and two of its sources
+
+["From Algorithms to Architecture: Computational Methods for House Floorplan Generation"](https://link.springer.com/article/10.1007/s42979-024-02907-0), Yenew and Assefa, SN Computer Science 5, 2024. The parts on procedural methods and open problems were read.
+
+Mostly about networks that learn plans from many examples, which need a training set and give plans nobody can edit well: nothing for us. Careful with its part on procedural methods: "growth-based" refers to a paper on data mining (FP-growth), "depth peeling" is a way to draw
+glass, and its source for subdivision is about robots finding their way. Take the names of works from it, not what it says of them. Two are worth reading; what stands here is from the survey and from memory:
+
+- **"Computer-Generated Residential Building Layouts"** (Merrell, Schkufza and Koltun, 2010) works in two steps. First a few wishes, such as three bedrooms, become a **whole list**: which rooms, how large, which side by side, with a door or open. A small net of probabilities,
+  learnt from real homes, says what goes with what. Then the plan is searched by costs, as ours is.
+  - **For us**: the first step. `briefOf` fills up what isn't said by fixed rules (a dining room when 16 m² are left), so homes of one size have the same rooms. And [weights](weights.md) roll each option by itself, so two that are each usual may not go together: rolling one after the
+    other, each knowing the last (a large kitchen, so no dining room), is the answer to that.
+  - **Where the numbers come from**: no data of ours. A decision model can be asked for each step from a sentence ("This home has a dining room", once with and once without a large kitchen), or somebody writes a small table.
+  - **Smallest test**: the lists of rooms for ten seeds of 120 m², today and rolled that way, as text. No drawing needed to see whether they differ in a sensible way.
+- **"Procedural Generation of Indoor Environments"** (Rinde and Dahl, 2008) starts from an outline of any shape: corridors along its middle where it is deep enough, then flats, each with a window, then rooms. That goes with [corridors as streets](#large-buildings-from-real-ones), for
+  blocks of flats.
