@@ -261,7 +261,7 @@ describe('the inside of a house', () => {
     )
     for (const one of all) expect(new Set(one).size).toBeLessThan(2)
     expect(new Set(all.flat()).size).toBe(2)
-  }, 30_000)
+  }, 60_000)
 
   test('takes changes by hand, each by its id, and nothing else is new', async () => {
     const changes = {

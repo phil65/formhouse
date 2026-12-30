@@ -1,5 +1,6 @@
 /** What the rooms of a house are called, what furnishes them, and with which dice. */
 import { entries } from '../../house/find.js'
+import { area } from '../../house/plan.js'
 import type { House, Room } from '../../house/schema.js'
 import { chance, pick } from '../dice.js'
 import { HALL, type Inner, LANDING, purposeOf } from './purpose.js'
@@ -38,8 +39,12 @@ export function named(units: readonly Inner[][], seed: string, names: Names): vo
   const colors = pick(COLORS, seed, 'colors')
   const isFurnished = furnishedIn(units)
   for (const unit of units) {
-    const has = (id: string) => unit.some(({ is }) => is === id)
-    for (const { room, kind, is, level, flat } of unit) {
+    // Of several flats each has its own, and of a house of flats each storey.
+    const isOfFlats = unit.filter(({ is }) => is === 'kitchen').length > 1
+    const homeOf = (one: Inner) =>
+      isOfFlats ? unit.filter(({ level, flat }) => level === one.level && flat === one.flat) : unit
+    for (const one of unit) {
+      const { room, kind, is, level, flat } = one
       if (kind === 'attic') {
         room.name = 'Attic'
         continue
@@ -54,15 +59,22 @@ export function named(units: readonly Inner[][], seed: string, names: Names): vo
       if (!isNew || room.from !== from) continue
       // One household, but not every room in the same.
       const isColored = COLORED.includes(from) && chance(seed, room.id, 'colors') < 0.7
-      const all: Room['options'] = { ...options, ...tableIn(id, has), ...(isColored && { colors }) }
+      const all: Room['options'] = { ...options, ...tableIn(id, homeOf(one)), ...(isColored && { colors }) }
       if (Object.keys(all).length) room.options ??= all
     }
   }
 }
 
+/** Square metres of a kitchen in which one eats. */
+const EATEN_IN = 13
+
 /** Where the table is: in a room of its own, in the kitchen, or in the living room. */
-function tableIn(id: string, has: (id: string) => boolean): Room['options'] {
+function tableIn(id: string, home: readonly Inner[]): Room['options'] {
   if (id === 'sitting') return { corner: 'reading' }
-  if (!has('dining')) return {}
-  return id === 'kitchen' ? { seats: 0 } : id === 'living' ? { corner: 'reading' } : {}
+  if (id !== 'kitchen' && id !== 'living') return {}
+  const kitchen = home.find(({ is }) => is === 'kitchen')
+  const isLarge = !!kitchen && Math.abs(area(kitchen.room.outline)) > EATEN_IN * 1.1
+  const table = home.some(({ is }) => is === 'dining') ? 'dining' : isLarge ? 'kitchen' : 'living'
+  if (id === 'kitchen') return table === 'kitchen' ? {} : { seats: 0 }
+  return { corner: table === 'living' ? 'dining' : 'reading' }
 }

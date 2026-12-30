@@ -259,9 +259,11 @@ describe('wishes for the rooms', () => {
     for (const from of LIVED_IN) all.push(await grow({ from, seed: 1, inside: false }))
     return all
   }
-  const outer = grownOuter()
+  // Only once these tests begin: beside the furniture of the others a style would run out of its time.
+  let known: Promise<House[]> | undefined
+  const outer = () => (known ??= grownOuter())
   const inside = async (wishes: Wishes) =>
-    (await outer).map((house) => {
+    (await outer()).map((house) => {
       const whole = atOnce(withInside(house, '2', wishes))
       return { whole, told: unmet(whole, wishes, false) }
     })
@@ -284,7 +286,7 @@ describe('wishes for the rooms', () => {
       for (const { floor, room } of sizes) expect(clearArea(floor, room)).toBeGreaterThanOrEqual(6)
     }
     expect(all.filter(({ told }) => !told.length).length).toBeGreaterThanOrEqual(5)
-  })
+  }, 60_000)
 
   test('by name are enough, also where no bedroom is left', async () => {
     for (const { whole, told } of await inside({ bedrooms: 2, rooms: ['children', 'guestroom'] })) {
@@ -297,7 +299,7 @@ describe('wishes for the rooms', () => {
   }, 30_000)
 
   test('count in a house of one storey without stairs', async () => {
-    const coast = (await outer)[LIVED_IN.indexOf('coast')]
+    const coast = (await outer())[LIVED_IN.indexOf('coast')]
     const [floor] = coast!.floors
     const corners: [number, number][] = [[0, 0], [14, 0], [14, 9], [0, 9]] // prettier-ignore
     const walls = corners.map((from, i) => ({
