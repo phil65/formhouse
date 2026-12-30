@@ -15,7 +15,8 @@ import { HouseProgram } from '../src/scenery/house-program'
 const SURFACE = { surface: 'red' }
 /** The corners of a tube as it is drawn, in the frame of the piece. */
 const drawn = (part: Part): P3[] => {
-  const place = partGeometry(part).getAttribute('position')
+  const geometry = partGeometry(part)
+  const place = (geometry.index ? geometry.toNonIndexed() : geometry).getAttribute('position')
   return Array.from({ length: place.count }, (_, i): P3 => [place.getX(i), -place.getZ(i), place.getY(i)])
 }
 const outAt = ([x, y]: number[], [cx, cy]: P2 = [0, 0]) => Math.hypot(x! - cx, y! - cy)
@@ -152,6 +153,11 @@ describe('bent tubes with odd paths', () => {
       for (let i = 0; i < normal.count; i++)
         expect(Math.hypot(normal.getX(i), normal.getY(i), normal.getZ(i))).toBeCloseTo(1, 3)
       if (Array.isArray(part.thick)) expect(volumeOf(part)).toBeGreaterThan(0.001)
+    }
+    // As thick all along, to whichever side it turns: 2.4 m of 10 cm.
+    for (const x of [1, -1]) {
+      const pole: Part = { shape: 'tube', path: [[0, 0, 0], [0, 0, 1], [x, 0, 0]], bend: 0, thick: 0.1, ...SURFACE } // prettier-ignore
+      expect(volumeOf(pole)).toBeGreaterThan(0.017)
     }
   })
 })

@@ -1,7 +1,6 @@
 /** Changes that name props: how large one is, is only known once its program has run. */
 import { applyOps, EditError, type EditOptions, type EditResult, type FindPiece } from '../house/edit.js'
 import { type FileContent, type Files, readFiles } from '../house/files.js'
-import { looksOf } from '../house/look.js'
 import { type FindProp, type NamedProp, propFaults, roomFaults, type WrittenHouse } from '../house/props.js'
 import { isFurnished, roomKey } from '../house/rooms.js'
 import type { House, HouseObject } from '../house/schema.js'
@@ -78,7 +77,10 @@ export async function editWithProps(
       const result = applyOps(house, ops, findPiece, { fromFloor, props })
       // A floor these ops make higher, or another look: what stands there is another piece.
       const same = isAlike(result.house, now)
-      if (same) refuseBroken(house, result, props, start)
+      if (same) {
+        refuseBroken(house, result, props)
+        if (looksIn(house) !== looksIn(result.house)) refuseLook([house, start], [result.house, props])
+      }
       if (same && !unknown.length) return { ...result, of }
       now = result.house
     } catch (error) {
@@ -119,45 +121,38 @@ export const asking = (of: FindProp | undefined, unknown: NamedProp[]): FindProp
     { room: of?.room },
   )
 
+const looksIn = ({ look, floors }: House) =>
+  JSON.stringify([look, floors.map(({ rooms }) => rooms.map((one) => one.look))])
+
+/** Throws when another look breaks what was fine before, whoever it belongs to. */
+function refuseLook(before: [House, FindProp], after: [House, FindProp]): void {
+  const old = new Set(propFaults(...before).map(({ message }) => message))
+  const fresh = propFaults(...after).filter(({ message }) => !old.has(message))
+  if (fresh.length) throw new EditError(fresh.map(({ message }) => message))
+}
+
 /** Throws when these ops name a prop with an error; those that were there before are not their fault. */
 export function refuseBroken(
   before: WrittenHouse,
-  { house }: Pick<EditResult, 'house' | 'changed'>,
+  { house, changed }: Pick<EditResult, 'house' | 'changed'>,
   of: FindProp,
-  was?: FindProp,
 ): void {
   const old = new Map(before.objects.map((object) => [object.id, object]))
-  const named = (
-    inHouse: House,
-    {
-      from,
-      options,
-      seed,
-      look,
-      changes,
-      floor,
-      position,
-    }: Partial<Pick<HouseObject, 'from' | 'options' | 'seed' | 'look' | 'changes' | 'floor' | 'position'>> = {},
-  ) =>
-    JSON.stringify([
-      from,
-      options,
-      seed,
-      changes,
-      floor === undefined ? [inHouse.look, look] : looksOf(inHouse, { floor, position, look }),
-    ])
-  const objects = house.objects.filter((one) => named(house, one) !== named(before, old.get(one.id)))
+  const named = ({
+    from,
+    options,
+    seed,
+    look,
+    changes,
+  }: Partial<Pick<HouseObject, 'from' | 'options' | 'seed' | 'look' | 'changes'>> = {}) =>
+    JSON.stringify([from, options, seed, look, changes])
+  const objects = house.objects.filter((one) => changed.includes(one.id) && named(one) !== named(old.get(one.id)))
   const written = new Map(before.floors.flatMap(({ rooms }) => rooms).map((room) => [room.id, room]))
-  // Only the rooms these ops have changed, or whose look changed with the house.
-  const rooms = house.floors
-    .flatMap((floor) => floor.rooms)
-    .filter((one) => named(house, one) !== named(before, written.get(one.id)))
+  // Only the rooms these ops have changed.
+  const rooms = house.floors.flatMap((floor) => floor.rooms).filter((one) => named(one) !== named(written.get(one.id)))
   const faults = [
     ...propFaults({ ...house, floors: [], objects }, of),
     ...rooms.flatMap((room) => roomFaults(house, room, of, 'error')),
   ]
-  if (!faults.length) return
-  const had = was ? new Set(propFaults(before, was).map(({ message }) => message)) : undefined
-  const fresh = had ? faults.filter(({ message }) => !had.has(message)) : faults
-  if (fresh.length) throw new EditError(fresh.map(({ message }) => message))
+  if (faults.length) throw new EditError(faults.map(({ message }) => message))
 }

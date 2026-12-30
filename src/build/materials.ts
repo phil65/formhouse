@@ -192,7 +192,6 @@ export class MaterialLibrary implements Materials {
 
   #materials = new Map<string, THREE.Material>()
   #lettering = new Map<string, Lettering & { map: THREE.CanvasTexture }>()
-  #retiredLettering: (Lettering & { map: THREE.CanvasTexture })[] = []
   #models = new Map<string, { content: Uint8Array; group?: THREE.Group }>()
   /** Models on their way. */
   #unpacking = 0
@@ -598,24 +597,20 @@ export class MaterialLibrary implements Materials {
     if (known) return known
     const made = paintLettering(text, color, font, glow)
     if (!made) return undefined
-    // Someone who tries many texts shouldn't fill the cache, yet an evicted sign may still hang until dispose().
-    if (this.#lettering.size > 60) {
-      const oldest = this.#lettering.keys().next().value!
-      this.#retiredLettering.push(this.#lettering.get(oldest)!)
-      this.#lettering.delete(oldest)
-    }
+    // Someone who tries many texts shouldn't fill the graphics card. In a town with many signs the oldest may still
+    // hang: it is only forgotten here, and once nothing shows it its picture goes with the next garbage collection.
+    if (this.#lettering.size > 60) this.#lettering.delete(this.#lettering.keys().next().value!)
     this.#lettering.set(key, made)
     return made
   }
 
   dispose(): void {
     for (const material of this.#materials.values()) material.dispose()
-    for (const { material, map } of [...this.#lettering.values(), ...this.#retiredLettering]) {
+    for (const { material, map } of this.#lettering.values()) {
       material.dispose()
       map.dispose()
     }
     this.#lettering.clear()
-    this.#retiredLettering = []
     onPainted.delete(this.#painted)
     for (const { texture, before = [] } of this.#photos.values()) for (const one of [texture, ...before]) one?.dispose()
     this.#sky?.dispose()

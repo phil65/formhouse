@@ -145,7 +145,7 @@ export function changedHouse(
       const own = found.item as HouseObject
       const item = changed(found.kind === 'object' ? basisOf(own, fields) : own, fields)
       if (within === null) {
-        if (found.kind === 'object' && item.from !== undefined) delete item.changes
+        if (found.kind === 'object') delete item.changes
       } else if (within && !(found.kind === 'object' && (item.parts || item.from !== undefined))) {
         say('has nothing in it that could have changes of its own: name that here by its id')
         continue

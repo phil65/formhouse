@@ -457,3 +457,13 @@ test('two outlets that change places keep a cable each, and the one between them
   expect([first, second]).toEqual([b, a])
   expect(next.lines!.map(({ path }) => path.at(-1))).toEqual([first, second, b])
 })
+
+test('a piece from a file that is made of parts by hand stays so', async () => {
+  const code = "export default () => ({ things: [thing('c', { from: 'chair', changes: { pad: 'none' } })] })"
+  const { house } = await rebuild(blank(), 'kit', { code, position: [5, 4], floor: blank().floors[0]!.id })
+  const parts = [{ name: 'box', shape: 'box', size: [0.5, 0.5, 0.5], surface: 'wood' }]
+  const byHand = edit(house, { op: 'set', id: 'kit.c', item: { parts, from: null, changes: null } })
+  const { house: next, waiting } = await rebuild(byHand, 'kit', { rotation: 90 })
+  expect(waiting).toEqual([])
+  expect(next.objects[0]).toMatchObject({ parts })
+})

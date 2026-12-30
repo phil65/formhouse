@@ -28,18 +28,21 @@ const TREES = [
   'Cherry',
   'Apple',
   'Holly',
+  // One more than there can be roads: behind these come the names of the file, for the checks.
   'Elder',
   'Walnut',
 ]
 
 export function gardenNames(names: string[]) {
   const ids = new Set(names.map(wayId))
-  return TREES.flatMap((tree, i) => [tree + (i ? ' Grove' : ' Avenue'), tree + ' Walk']).map((usual, i) => {
-    let name = usual
-    for (let k = 1; ids.has(wayId(name)); k++) name = `Gardens ${i + 1} West ${k}`
-    ids.add(wayId(name))
-    return name
-  })
+  return TREES.flatMap((tree, i) => [tree + (i ? ' Grove' : ' Avenue'), tree + ' Walk'])
+    .map((usual, i) => {
+      let name = usual
+      for (let k = 1; ids.has(wayId(name)); k++) name = `Gardens ${i + 1} West ${k}`
+      ids.add(wayId(name))
+      return name
+    })
+    .concat(names)
 }
 
 const sample = (n: number, at: (t: number) => P2) => Array.from({ length: n + 1 }, (_, i) => at(i / n))
@@ -67,10 +70,8 @@ export function gardenSuburb({ seed, size, wished }: Ask, names: string[]): Stre
     paths = 0
   function way(line: P2[], is: 'lane' | 'street' | 'footpath' = 'lane', blind = false) {
     const index = is === 'footpath' ? 2 * paths++ + 1 : 2 * roads++
-    let name = names[ways.length] ?? chosen[index]
-    if (!name) for (let n = ways.length + 1; ; n++) if (!ids.has(wayId((name = `Gardens ${n}`)))) break
+    const name = names[ways.length] ?? chosen[index]!
     const id = wayId(name)
-    ids.add(id)
     const wide = is === 'street' ? 6.4 : is === 'footpath' ? 1.9 : 5.2
     ways.push({ name, id, line: line.map(rotate), wide, is, ...(blind && { until: id }) })
   }

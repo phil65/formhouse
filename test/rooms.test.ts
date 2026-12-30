@@ -523,8 +523,9 @@ describe('the file of a room', () => {
       [thing('bad', { from: 'missing.prop.ts', place: { center: true } })],
       [thing('good', { from: 'chair', place: { center: true } })],
     ] })`
-    const { house } = await checkRoom(text)
+    const { house, problems } = await checkRoom(text)
     expect(namesIn(house, 'room')).toEqual(['good'])
+    expect(problems.map(({ severity }) => severity)).toEqual(['warning'])
   })
 
   test('what is wrong with its look is told, and the rest of it counts', async () => {

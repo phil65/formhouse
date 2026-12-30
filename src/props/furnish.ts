@@ -257,6 +257,8 @@ export interface Arranged {
   left: string[]
   /** References to what isn't there, by the line. */
   faults: { message: string; line: number | undefined }[]
+  /** The arrangement it is. */
+  of: Listed[]
 }
 
 /** Metres before a door where nothing stands, and before a window nothing high. */
@@ -416,7 +418,7 @@ function placeAll(
     cost += thing.extra ? 0.9 / things.length : 10 + 10 * (1 - i / things.length)
     if (cost >= most) return undefined
   }
-  return { things: placed, left, faults, cost }
+  return { things: placed, left, faults, of: things, cost }
 }
 
 const namesIn = (place: Listed['place']): string[] =>
@@ -517,7 +519,7 @@ export async function furnish(
       rotation: 0,
       ...(thing.from !== undefined && { seed: thing.seed ?? `${seed}/${thing.id}`, ...(own && { look: own }) }),
     })
-    const faults = new Map<string, PropFault>()
+    const faults = new Map<string, { thing?: Listed; fault: PropFault }>()
     const piecesOf = async (things: Listed[]): Promise<FindPiece> => {
       const objects = new Map(things.map((thing) => [thing, written(thing)]))
       const of = await run([...objects.values()])
@@ -535,13 +537,13 @@ export async function furnish(
         for (const fault of errorsIn(prop?.faults ?? [])) {
           const at = fault.line === undefined || fault.option ? '' : `, line ${fault.line},`
           const message = `thing "${thing.id}": the file "${prop?.file ?? thing.from}"${at} ${fault.message}`
-          faults.set(message, failed(message, { line: thing.line }))
+          faults.set(message, { thing, fault: failed(message, { line: thing.line }) })
         }
       }
       return (thing) => pieces.get(thing)
     }
-    const { things, left, faults: lost } = await arrange(house, floor, room, made.arrangements, piecesOf, time)
-    for (const { message, line } of lost) faults.set(message, failed(message, { line }))
+    const { things, left, faults: lost, of } = await arrange(house, floor, room, made.arrangements, piecesOf, time)
+    for (const { message, line } of lost) faults.set(message, { fault: failed(message, { line }) })
     const { walls, floor: ground } = made
     // Pieces there was no time for are missing in it.
     const late = limits().timeout <= 0
@@ -552,7 +554,13 @@ export async function furnish(
       controls,
       ...(walls && { walls }),
       ...(ground && { floor: ground }),
-      faults: [...made.faults, ...faults.values()],
+      faults: [
+        ...made.faults,
+        // What another arrangement lacks breaks nothing here.
+        ...[...faults.values()].map(({ thing, fault }) =>
+          !thing || of.includes(thing) ? fault : { ...fault, severity: 'warning' as const },
+        ),
+      ],
     }
   } catch (error) {
     if (!(error instanceof NoTime)) throw error

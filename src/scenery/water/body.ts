@@ -44,16 +44,14 @@ export const fromTowards = ([ahead, left]: P2, [ox, oy]: P2): P2 => [
 export function isTooNear({ water: { outline }, clear }: Body, box: Box, more: number): boolean {
   const far = clear + more
   const radius = far + box.half[0] + box.half[1]
-  const around = corners(box)
+  const [w, s, e, n] = [box.at[0] - radius, box.at[1] - radius, box.at[0] + radius, box.at[1] + radius]
   // Its edges, not only its corners: beyond the ground these are far apart.
   return (
     outline.some((a, i) => {
-      const b = outline[(i + 1) % outline.length]!
-      if (
-        [0, 1].some((k) => Math.max(a[k]!, b[k]!) < box.at[k]! - radius || Math.min(a[k]!, b[k]!) > box.at[k]! + radius)
-      )
+      const b = outline[i + 1] ?? outline[0]!
+      if ((a[0] < w && b[0] < w) || (a[0] > e && b[0] > e) || (a[1] < s && b[1] < s) || (a[1] > n && b[1] > n))
         return false
-      if (farFrom(box, a) < far || around.some((p) => nearestOn([a, b], p).far < far)) return true
+      if (farFrom(box, a) < far || corners(box).some((p) => nearestOn([a, b], p).far < far)) return true
       const ahead = aheadOf(box, a, [b[0] - a[0], b[1] - a[1]])
       return ahead !== undefined && ahead <= 1
     }) || pointInPolygon(box.at, outline)

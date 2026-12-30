@@ -170,6 +170,8 @@ function sectionOf(profile: P2[] | undefined): P2[] {
   return area(corners) < 0 ? corners.toReversed() : corners
 }
 
+const TURN = new THREE.Quaternion()
+
 function tube(part: Part, rough: number): THREE.BufferGeometry {
   const { closed = false, sharp = false, top = 1, bend, widths, profile } = part
   const flat = Array.isArray(part.thick) || profile !== undefined
@@ -212,10 +214,8 @@ function tube(part: Part, rough: number): THREE.BufferGeometry {
     const t = tangents[i]!
     if (flat && Math.abs(t.y) < 0.9) side = up.clone()
     const normal = side.clone().addScaledVector(t, -side.dot(t))
-    if (normal.lengthSq() < 1e-8) {
-      const other = Math.abs(t.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : up
-      normal.copy(other).addScaledVector(t, -other.dot(t))
-    }
+    // It points where the path goes now: it turns around the corner with that.
+    if (normal.lengthSq() < 1e-8) normal.copy(side).applyQuaternion(TURN.setFromUnitVectors(tangents[i - 1] ?? up, t))
     normal.normalize()
     side = normal
     const across = normal.clone().cross(t)
