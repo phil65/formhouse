@@ -522,9 +522,9 @@ export class Stage {
 
   // --- Pictures ------------------------------------------------------------------------------------
 
-  /** Lets the snow fall; true while it does: the next picture is due. */
-  snow(seconds: number, now: number): boolean {
-    this.#snow?.step(seconds, now)
+  /** The snow of second `now`; true while it falls: the next picture is due. How long the last one was there doesn't matter. */
+  snow(_seconds: number, now: number): boolean {
+    this.#snow?.at(now)
     return this.#snow?.points.visible ?? false
   }
 

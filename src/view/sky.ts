@@ -62,6 +62,12 @@ export function mood(scene: Scene): Mood {
   }
 }
 
+/** Numbers from 0 to 1 that look like chance, and are the same every time. */
+function randomFrom(seed: number): () => number {
+  let last = seed
+  return () => (last = (last * 16807) % 2147483647) / 2147483647
+}
+
 /** The sky as an equirectangular picture; also lights the scene (reflections, soft light). */
 export function skyTexture(m: Mood): THREE.CanvasTexture {
   const canvas = document.createElement('canvas')
@@ -76,8 +82,7 @@ export function skyTexture(m: Mood): THREE.CanvasTexture {
   ctx.fillStyle = gradient
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   if (m.stars) {
-    let seed = 7
-    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+    const random = randomFrom(7)
     for (let i = 0; i < 420; i++) {
       ctx.fillStyle = `rgba(255,255,255,${0.25 + 0.7 * random()})`
       const size = random() < 0.12 ? 1.8 : 1
@@ -90,25 +95,34 @@ export function skyTexture(m: Mood): THREE.CanvasTexture {
   return texture
 }
 
-/** Falling snow over the plot. */
+/** Metres that a flake sways to each side, and how fast it does. */
+const SWAY = 0.26
+const SWAYING = 0.7
+
+/** Falling snow over the plot: where a flake is depends on the second alone, not on the pictures before it. */
 export class Snowfall {
   readonly points: THREE.Points
+  /** Where each flake is at second 0. */
+  #from: Float32Array
   #speed: Float32Array
-  #area: THREE.Box3
+  /** The lowest corner of the box it falls in, and how large that is. */
+  #low: THREE.Vector3
+  #size: THREE.Vector3
 
   constructor(area: THREE.Box3, count = 2200) {
-    this.#area = area
-    const position = new Float32Array(count * 3)
+    this.#low = area.min.clone()
+    this.#from = new Float32Array(count * 3)
     this.#speed = new Float32Array(count)
-    const size = area.getSize(new THREE.Vector3())
+    const size = (this.#size = area.getSize(new THREE.Vector3()))
+    const random = randomFrom(11)
     for (let i = 0; i < count; i++) {
-      position[i * 3] = area.min.x + Math.random() * size.x
-      position[i * 3 + 1] = area.min.y + Math.random() * size.y
-      position[i * 3 + 2] = area.min.z + Math.random() * size.z
-      this.#speed[i] = 0.6 + Math.random() * 0.7
+      this.#from[i * 3] = area.min.x + random() * size.x
+      this.#from[i * 3 + 1] = area.min.y + random() * size.y
+      this.#from[i * 3 + 2] = area.min.z + random() * size.z
+      this.#speed[i] = 0.6 + random() * 0.7
     }
     const geometry = new THREE.BufferGeometry()
-    geometry.setAttribute('position', new THREE.BufferAttribute(position, 3))
+    geometry.setAttribute('position', new THREE.BufferAttribute(this.#from.slice(), 3))
     const material = new THREE.PointsMaterial({
       color: '#ffffff',
       size: 0.09,
@@ -121,29 +135,22 @@ export class Snowfall {
     this.points.frustumCulled = false
   }
 
-  step(seconds: number, now: number): void {
+  /** The snow of this second; `around` the camera of a film: over a big garden it would be thin. */
+  at(seconds: number, around?: THREE.Vector3): void {
+    const size = this.#size
+    const min = around ? around.clone().addScaledVector(size, -0.5) : this.#low
+    // What leaves the box comes in again on its other side.
+    const within = (value: number, low: number, wide: number) =>
+      low + THREE.MathUtils.euclideanModulo(value - low, wide)
     const attribute = this.points.geometry.getAttribute('position') as THREE.BufferAttribute
-    const p = attribute.array as Float32Array
+    const [p, from] = [attribute.array, this.#from]
     for (let i = 0; i < this.#speed.length; i++) {
-      const speed = this.#speed[i]!
-      p[i * 3]! += Math.sin(now * 0.7 + i) * 0.18 * seconds
-      p[i * 3 + 1]! -= speed * seconds
-      if (p[i * 3 + 1]! < this.#area.min.y) p[i * 3 + 1] = this.#area.max.y
+      const sway = SWAY * Math.cos(seconds * SWAYING + i)
+      p[i * 3] = within(from[i * 3]!, min.x, size.x) - sway
+      p[i * 3 + 1] = within(from[i * 3 + 1]! - this.#speed[i]! * seconds, min.y, size.y)
+      p[i * 3 + 2] = within(from[i * 3 + 2]!, min.z, size.z)
     }
     attribute.needsUpdate = true
-  }
-
-  /** Keeps it around the camera of a film: over a big garden it would be thin. */
-  follow(camera: THREE.Vector3): void {
-    const size = this.#area.getSize(new THREE.Vector3())
-    this.#area.setFromCenterAndSize(camera, size)
-    const { min } = this.#area
-    const p = this.points.geometry.getAttribute('position').array
-    for (let i = 0; i < p.length; i += 3) {
-      p[i] = min.x + THREE.MathUtils.euclideanModulo(p[i]! - min.x, size.x)
-      p[i + 1] = min.y + THREE.MathUtils.euclideanModulo(p[i + 1]! - min.y, size.y)
-      p[i + 2] = min.z + THREE.MathUtils.euclideanModulo(p[i + 2]! - min.z, size.z)
-    }
   }
 
   dispose(): void {

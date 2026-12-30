@@ -373,11 +373,9 @@ export class Reel {
   /** Everything as it is at this second. */
   #set(time: number): void {
     if (time === this.#time) return
-    const passed = Math.min(0.1, Math.abs(time - this.#time) || 0)
     this.#time = time
     this.#setLight(time)
     for (const piece of this.#pieces) this.#setPiece(piece, time)
-    this.#snow?.step(passed, time)
   }
 
   #setLight(time: number): void {
@@ -580,7 +578,7 @@ export class Reel {
       const falling = this.rehearsal.number(SCENE, 'snow', time, this.rehearsal.house.scene.snowfall ? 1 : 0)
       const opacity = 0.9 * clamp(falling) * (1 - inside)
       this.#snow.points.visible = opacity > NOTHING
-      this.#snow.follow(camera.position)
+      if (this.#snow.points.visible) this.#snow.at(time, camera.position)
       ;(this.#snow.points.material as THREE.PointsMaterial).opacity = opacity
     }
     this.#setLamps(camera.position, inside, floors, time)

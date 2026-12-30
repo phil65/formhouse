@@ -8,6 +8,7 @@ import { find } from '../src/house/find'
 import { rehearse } from '../src/house/film'
 import type { Scene } from '../src/house/schema'
 import { Reel } from '../src/view/reel'
+import { Snowfall } from '../src/view/sky'
 import { blankFlat } from '../src/house/blank'
 import { testHouse } from './house'
 
@@ -364,3 +365,81 @@ test('the flat ceiling is lifted off with the roof, and is gone with its room', 
   expect(over(6)).toEqual(lifted.slice(1))
   film.dispose()
 }, 30_000)
+
+/** The snow has a small picture of a flake, which is all it needs a page for. */
+function withPage<T>(work: () => T): T {
+  const context = { createRadialGradient: () => ({ addColorStop: () => {} }), fillRect: () => {} }
+  const page = { createElement: () => ({ getContext: () => context }) }
+  const before = Object.getOwnPropertyDescriptor(globalThis, 'document')
+  Object.defineProperty(globalThis, 'document', { value: page, configurable: true })
+  try {
+    return work()
+  } finally {
+    if (before) Object.defineProperty(globalThis, 'document', before)
+    else delete (globalThis as { document?: unknown }).document
+  }
+}
+
+test('the snow of a second is the same whatever was drawn before, also when it begins halfway', () => {
+  const { reel, drawn } = stage()
+  const film = () =>
+    withPage(() =>
+      reel(
+        [
+          [
+            { focus: 'house', from: 'south' },
+            { orbit: 90, seconds: 6 },
+          ],
+        ],
+        {
+          things: [{ what: 'scene', start: 3, seconds: 1, to: { snowfall: 1 } }],
+        },
+      ),
+    )
+  const at = (of: Reel, time: number) => {
+    of.draw(time, FRAME)
+    const snow = drawn.at(-1)!.children.find((node) => node instanceof THREE.Points)!
+    return { visible: snow.visible, flakes: Bun.hash(new Float32Array(snow.geometry.getAttribute('position').array)) }
+  }
+  const [once, again] = [film(), film()]
+  const still = at(once, 4.5)
+  expect(still.visible).toBe(true)
+  expect(at(again, 1).visible).toBe(false)
+  for (const time of [2, 5.9, 3.5, 4.4]) at(again, time)
+  expect(at(again, 4.5)).toEqual(still)
+  expect(at(once, 4.6).flakes).not.toEqual(still.flakes)
+  expect(at(once, 4.5)).toEqual(still)
+  once.dispose()
+  again.dispose()
+}, 30_000)
+
+test('snow falls evenly through its box and around a camera, also after hours', () => {
+  const box = new THREE.Box3(new THREE.Vector3(-8, 0, -18), new THREE.Vector3(20, 14, 10))
+  const snow = withPage(() => new Snowfall(box))
+  const flakes = (time: number, around?: THREE.Vector3) => {
+    snow.at(time, around)
+    const position = snow.points.geometry.getAttribute('position')
+    return Array.from({ length: position.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(position, i))
+  }
+  // It sways a little over the edge.
+  const wide = (one: THREE.Box3) => one.clone().expandByVector(new THREE.Vector3(0.3, 1e-4, 1e-4))
+  for (const time of [0, 7.3, 100_000]) {
+    const now = flakes(time)
+    expect(now.every((one) => wide(box).containsPoint(one))).toBe(true)
+    const low = now.filter(({ y }) => y < 7).length
+    expect(low / now.length).toBeGreaterThan(0.45)
+    expect(low / now.length).toBeLessThan(0.55)
+    const next = flakes(time + 0.1)
+    const falls = now.map(({ y }, i) => (y - next[i]!.y + 14) % 14)
+    expect(Math.min(...falls)).toBeGreaterThan(0.055)
+    expect(Math.max(...falls)).toBeLessThan(0.135)
+  }
+  // Whoever moves goes through the snow: it doesn't come along.
+  const [here, there] = [new THREE.Vector3(50, 3, 0), new THREE.Vector3(51, 3, 0)]
+  const [before, after] = [flakes(5, here), flakes(5, there)]
+  const around = new THREE.Box3().setFromCenterAndSize(there, box.getSize(new THREE.Vector3()))
+  expect(after.every((one) => wide(around).containsPoint(one))).toBe(true)
+  const stayed = before.filter((one, i) => one.distanceTo(after[i]!) < 1e-4).length
+  expect(stayed / before.length).toBeGreaterThan(0.9)
+  snow.dispose()
+})
