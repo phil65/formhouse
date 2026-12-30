@@ -15,7 +15,7 @@ export interface RoomKind extends Pick<Room, 'from' | 'options'> {
   wide: number
   /** People stay in there: it has windows, and lies nowhere without an outer wall. */
   light?: true
-  /** How many there are when nobody says. */
+  /** How many there are when nobody says. Where corridors meet: at each such place. */
   usual: number
 }
 
@@ -37,7 +37,8 @@ export interface BuildingKind {
 /**
  * A school of one storey. The sizes are those of docs/levels.md: a classroom 7 by 8 m between its walls. Two rows of rooms and the
  * corridor are 19 m, which is two and a half bays, so a wing meets the rows of the bar at their walls.
- * Toilets have no room program yet, so they are a room that says what it is.
+ * Toilets and a hall for sports have no room program yet, so they are rooms that say what they are: `gym` furnishes a fitness
+ * room with running machines.
  */
 const school: BuildingKind = {
   name: 'School',
@@ -50,7 +51,7 @@ const school: BuildingKind = {
   rooms: {
     library: { name: 'Library', from: 'library', at: 'corridor', wide: 11.4, light: true, usual: 1 },
     classroom: { name: 'Classroom', from: 'classroom', at: 'corridor', wide: 7.6, light: true, usual: 12 },
-    gym: { name: 'Gym', from: 'gym', at: 'end', wide: 13, light: true, usual: 1 },
+    gym: { name: 'Gym', at: 'end', wide: 13, light: true, usual: 1 },
     office: { name: 'Office', from: 'office', at: 'door', wide: 3.8, light: true, usual: 1 },
     entrance: { name: 'Entrance hall', at: 'door', wide: 7.6, usual: 1 },
     staff: { name: 'Staff room', from: 'office', options: { full: 0.4 }, at: 'door', wide: 7.6, light: true, usual: 1 },

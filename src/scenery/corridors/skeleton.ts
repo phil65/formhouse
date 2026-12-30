@@ -43,6 +43,8 @@ export interface Row {
   at: Lie
   /** A wing stands behind it: no room there has a window. */
   inner?: true
+  /** The second of the two rows where a wing leaves: what belongs there goes to the first row of every wing before it. */
+  second?: true
 }
 
 /** Where a corridor ends at an outer wall with nothing beside it: a hall can stand across it. */
@@ -120,8 +122,8 @@ export function skeletonOf({ spine, wings, door }: Frame, { bay, deep, corridor 
   const rows: Row[] = []
   const ends: End[] = []
   const parts: Rect[] = [[0, 0, 0, across]]
-  const row = (rect: Rect, face: Facing, lane: number, at: Lie, inner?: true) => {
-    if (rect[2] > rect[0] && rect[3] > rect[1]) rows.push({ rect, face, lane, at, ...(inner && { inner }) })
+  const row = (rect: Rect, face: Facing, lane: number, at: Lie, more?: Pick<Row, 'inner' | 'second'>) => {
+    if (rect[2] > rect[0] && rect[3] > rect[1]) rows.push({ rect, face, lane, at, ...more })
   }
   let x = 0
   for (const [i, bays] of spine.entries()) {
@@ -137,8 +139,8 @@ export function skeletonOf({ spine, wings, door }: Frame, { bay, deep, corridor 
     else {
       const top = cm(across + far * bay)
       const lane = lanes.push([a, north, b, top]) - 1
-      row([x, north, a, across], 0, 0, 'junction', true)
-      row([b, north, end, across], 0, 0, 'junction', true)
+      row([x, north, a, across], 0, 0, 'junction', { inner: true })
+      row([b, north, end, across], 0, 0, 'junction', { inner: true, second: true })
       row([x, across, a, top], 1, lane, 'corridor')
       row([b, across, end, top], 3, lane, 'corridor')
       ends.push({ lane, side: 2, rect: [x, top, end, top], part: parts.push([x, across, end, top]) - 1 })

@@ -9,7 +9,7 @@ detail before relying on it. Ideas without a paper of their own are in [generato
 | [Which rooms touch comes first](#which-rooms-touch-comes-first) | patterns of rooms that no cutting gives; neighbours from a sentence | measured: `near` holds, and was mended for two storeys |
 | [From few wishes to a whole list of rooms](#a-survey-and-two-of-its-sources) | what goes together is rolled together, not one by one | idea |
 | [Three plans, each best at something](#three-plans-each-best-at-something) | show what one gives up for what, not one winner | idea, cheap |
-| [Large buildings from real ones](#large-buildings-from-real-ones) | schools, hotels and offices: corridors as streets, rooms as plots | built for one storey of a school: `growCorridors` |
+| [Large buildings from real ones](#large-buildings-from-real-ones) | schools, hotels and offices: corridors as streets, rooms as plots | a trial for one storey of a school: `growCorridors` |
 | [What comes first in a town](generators.md#what-comes-first) | houses first, or houses and ways in turns | `medina` is being tried |
 
 ## Floor plans
@@ -69,15 +69,20 @@ examples and the conclusions were read.
 - **The skeleton comes first, as data**: a spine along the street and wings back from it, counted in bays, the width of a classroom. A table says where the spine has rooms: `bar`, `L` and `T` are what was asked for, `U` and `comb` fall out of the same code. Beside each
   corridor lie rows, as plots lie beside a way. Where a wing leaves, the rows of the bar have no outer wall: only rooms nobody stays in go there.
 - **What a school is made of is a table** (`kinds.ts`): each kind of room with the metres of corridor it takes and where it lies: in the rows, across the end of a corridor, where corridors meet, at the front door. Rooms go into the rows as houses go on plots: what belongs
-  at a place first, then the large ones where they leave whole bays, the rest in the order of the seed. Nothing is solved, and it takes about a second, nearly all of it for the walk through the finished house.
+  at a place first, then the large ones where they leave whole bays, the rest in the order of the seed. Nothing is solved. It took 300 to 1000 ms at first, nearly all of it for the walk through the finished house; without the walk it takes 10 to 70 ms.
 - **What the sheet showed** (`bun scripts/corridors.ts --draw out/school.svg`, ten seeds): each reads as a school at once. One long corridor and one across, classrooms of 57 m² in rows on both sides, the gym as a hall of 237 m² across an end, toilets and stores in the dark
   middle where the wing leaves, the entrance opposite the wing. The outline has six or eight straight walls and no gaps, for every part is as wide as two rows and a corridor. The ten differ in where the wing stands (at either end or between), which corridor ends in
   the gym and where the library lies; only four outlines by size come up among them, so some are siblings.
 - **Filled by a host** (18 s for the 19 rooms with a program): a classroom gets a board, the teacher's desk and 13 or 14 desks in rows, the library shelves along its walls and tables at the windows, the gym 25 running machines and 18 mats. So the gym is furnished as a
-  fitness room, not as a hall for ball games, and the classrooms have room for more desks.
-- **Walked**: from the front door into every room of all ten, 240 ways, the longest 58 m. One such search takes about a second in a house of 1,600 m², so `growCorridors` itself asks only once which rooms nobody gets into.
-- **Open**: stairs and a second storey, for which the dark rooms where corridors meet are the place (now storerooms); an H and a ring around a court; a hotel and an office as tables, of which the hotel needs a bath behind each room; a room program for toilets, which are
-  empty rooms now, and a gym for a school; a style that puts such a building on a plot of a place; the functions of an agent. In a `U` or a `comb` only the first crossing has toilets, the others four storerooms each.
+  fitness room, not as a hall for ball games, and the classrooms have room for more desks. Since then the gym of a school names no program and stays empty.
+- **Walked**: from the front door into every room of all ten, 240 ways, the longest 58 m. One such search takes about a second in a house of 1,600 m², so `growCorridors` itself walks nowhere: it asks whether doors lead from the room behind the front
+  door into all others (`doors.ts`). In a sweep of 846 schools of all shapes the walk found no room shut and neither did the doors, and with one door taken out they named the same room 107 times of 112.
+  The other five are the door of the entrance hall and of a wing with an exit: the walk goes around the house and in there, which is no way through a school.
+- **Open**: stairs and a second storey, for which the dark rooms where corridors meet are the place (now storerooms); an H and a ring around a court; a hotel and an office as tables, of which the hotel needs a bath behind each room; room programs for toilets and for a sports hall, which
+  are empty rooms now; a style that puts such a building on a plot of a place; the functions of an agent. Until a second storey and a second kind of building have shown what the wishes must say, it is a trial
+  in `formhouse/scenery` and its tables are not exported.
+- **Toilets at every wing**: at first a `U` and a `comb` had toilets where the first wing leaves and four storerooms at each of the others. Now two are usual at every such place, one on each side of the wing, and who counts
+  them gets them in turns around the wings.
 
 ### A survey, and two of its sources
 

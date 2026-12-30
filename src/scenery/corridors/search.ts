@@ -42,9 +42,19 @@ function fewest(shape: Shape, { building, rooms }: Brief): number {
   return Math.max(0, Math.floor((metres - held) / building.bay / 2) - 1)
 }
 
+/** The rooms for a shape: what nobody counted and lies where corridors meet is there as often as usual at each such place. */
+function roomsIn(shape: Shape, { building, rooms, wishes }: Brief): Record<string, number> {
+  const crossings = SHAPES[shape].spine.length - 1
+  const each = (name: string) => building.rooms[name]!.at === 'junction' && wishes.rooms?.[name] === undefined
+  return Object.fromEntries(
+    Object.entries(rooms).map(([name, count]) => [name, each(name) ? count * crossings : count]),
+  )
+}
+
 /** The smallest buildings of a shape for these rooms. None when it has too few ends for the halls, or would be too long. */
 export function plansOf(shape: Shape, brief: Brief): Plan[] {
-  const { building, rooms, seed } = brief
+  const { building, seed } = brief
+  const rooms = roomsIn(shape, brief)
   if (hallsOf(brief) > endsOf(shape)) return []
   for (let pairs = fewest(shape, brief); pairs <= MOST; pairs++) {
     const plans = framesOf(shape, pairs, building).flatMap((frame) => {

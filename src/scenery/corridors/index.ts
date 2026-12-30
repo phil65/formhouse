@@ -5,16 +5,14 @@
 import { checkHouse } from '../../house/check.js'
 import { openingRooms } from '../../house/place.js'
 import { type Problem, problemsIn } from '../../house/problem.js'
-import { shutRooms } from '../../house/route.js'
 import type { House } from '../../house/schema.js'
 import { CannotPlan } from '../plans/wishes.js'
+import { behindNoDoor } from './doors.js'
 import { draw } from './draw.js'
 import { type Plan, search } from './search.js'
 import { briefOf, type Brief, type CorridorWishes } from './wishes.js'
 
 export type { CorridorWishes }
-export { BUILDINGS, type BuildingKind, type BuildingName, type RoomKind } from './kinds.js'
-export { SHAPES, type Shape } from './skeleton.js'
 
 export interface CorridorGrowth {
   house?: House
@@ -22,16 +20,16 @@ export interface CorridorGrowth {
   problems: Problem[]
 }
 
-/** So many plans are drawn and walked through before it gives up: each takes about a second. */
+/** So many plans are drawn and checked before it gives up. So far the first one has always been good. */
 const TRIES = 6
 
-/** What a building must not have: a fault, a room nobody gets into from the front door, a room to stay in without a window. */
+/** What a building must not have: a fault, a room no door leads to from the front door, a room to stay in without a window. */
 function trouble(house: House, { building }: Brief, { rooms }: Plan): string | undefined {
   const fault = checkHouse(house)[0]
   if (fault) return fault.message
-  const shut = shutRooms(house, 'front-door')[0]
-  if (shut) return 'no way into ' + shut.id + ' from the front door'
   const floor = house.floors[0]!
+  const shut = behindNoDoor(floor, 'front-door')[0]
+  if (shut) return 'no way into ' + shut.id + ' from the front door'
   const lit = new Set(
     floor.walls.flatMap((wall) =>
       wall.openings.flatMap((o) => (o.type === 'window' ? openingRooms(floor, wall, o) : [])),
@@ -50,6 +48,10 @@ function remarks({ wishes, building }: Brief, { spare }: Plan): Problem[] {
   return problemsIn(wishes, [{ item: wishes, key: 'rooms', message, kind: 'plan' }], 'warning')
 }
 
+/**
+ * A trial: one storey of a school, only in `formhouse/scenery`. The wishes will change when a second storey and a second kind
+ * of building come.
+ */
 export function growCorridors(wishes: CorridorWishes = {}): CorridorGrowth {
   try {
     const brief = briefOf(wishes)

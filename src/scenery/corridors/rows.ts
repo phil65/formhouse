@@ -98,20 +98,26 @@ class Filling {
   }
 }
 
-/** What belongs at the front door or where corridors meet: one of each in turns around the places there are. */
+/**
+ * What belongs at the front door or where corridors meet: one of each kind in turns around the places there are, so every
+ * wing has toilets before one has them on both sides.
+ */
 function deal(filling: Filling, at: Lie) {
   const { rooms, entrance } = filling.building
-  const there = filling.lines.filter((line) => line.row.at === at)
+  const here = filling.lines.filter((line) => line.row.at === at)
+  const there = [...here.filter(({ row }) => !row.second), ...here.filter(({ row }) => row.second)]
   const names = Object.keys(rooms).filter((name) => rooms[name]!.at === at)
   const own = [...names.filter((name) => name === entrance), ...names.filter((name) => name !== entrance)]
-  let next = 0
+  const next: Record<string, number> = {}
   for (let round = Math.max(0, ...own.map((name) => filling.left[name] ?? 0)); round > 0 && there.length; round--)
     for (const name of own)
-      for (let i = 0; i < there.length; i++)
-        if (filling.take(there[(next + i) % there.length]!, name)) {
-          next = (next + i + 1) % there.length
+      for (let i = 0; i < there.length; i++) {
+        const turn = ((next[name] ?? 0) + i) % there.length
+        if (filling.take(there[turn]!, name)) {
+          next[name] = turn + 1
           break
         }
+      }
 }
 
 /**

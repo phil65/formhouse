@@ -21,7 +21,7 @@ export interface CorridorWishes {
 export interface Brief {
   wishes: CorridorWishes
   building: BuildingKind
-  /** How many of each kind, all of the table. */
+  /** How many of each kind, all of the table. What nobody counted: as often as usual. */
   rooms: Record<string, number>
   seed: number
   /** Quarter turns from a street in the south. */
@@ -60,8 +60,9 @@ export function briefOf(w: CorridorWishes): Brief {
   check(w)
   const building: BuildingKind = BUILDINGS[w.kind ?? 'school']
   const names = Object.keys(building.rooms)
+  if (w.rooms !== undefined && !isRecord(w.rooms))
+    throw new CannotPlan('rooms', 'give how many of which, such as { classroom: 12, gym: 1 }')
   const said = w.rooms ?? {}
-  if (!isRecord(said)) throw new CannotPlan('rooms', 'give how many of which, such as { classroom: 12, gym: 1 }')
   for (const [name, count] of Object.entries(said)) {
     if (!names.includes(name))
       throw new CannotPlan(

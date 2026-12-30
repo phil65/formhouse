@@ -2,9 +2,12 @@ import { expect, test } from 'bun:test'
 import { openingRooms } from '../src/house/place'
 import { inGerman } from '../src/de'
 import { shutRooms } from '../src/house/route'
-import { bounds, checkHouse, fillProps, findWay, growCorridors, type House, type Opening, type Room } from '../src'
-import { CORRIDOR_BUILDINGS, CORRIDOR_SHAPES, type CorridorWishes, growCorridors as fromScenery } from '../src/scenery'
-import { framesOf, skeletonOf } from '../src/scenery/corridors/skeleton'
+import * as root from '../src'
+import { bounds, checkHouse, fillProps, findWay, type House, type Opening, type Room } from '../src'
+import { type CorridorWishes, growCorridors } from '../src/scenery'
+import { behindNoDoor } from '../src/scenery/corridors/doors'
+import { BUILDINGS } from '../src/scenery/corridors/kinds'
+import { framesOf, SHAPES, skeletonOf } from '../src/scenery/corridors/skeleton'
 
 const school: CorridorWishes = { kind: 'school', rooms: { classroom: 12, gym: 1 } }
 const kindOf = ({ id }: Room) => id.replace(/-\d+$/, '')
@@ -19,15 +22,15 @@ function openings(house: House): { opening: Opening; rooms: (Room | undefined)[]
   )
 }
 
-/** A building nothing is wrong with: every room has a door onto its corridor, light where people stay, and a way from the street. */
+/** A building nothing is wrong with: every room has a door onto its corridor, light where people stay, and doors lead to it from the street. */
 function quiet(wishes: CorridorWishes): House {
   const { house, problems } = growCorridors(wishes)
   expect(problems.filter(({ severity }) => severity === 'error')).toEqual([])
   expect(checkHouse(house)).toEqual([])
-  expect(shutRooms(house!, 'front-door')).toEqual([])
+  expect(behindNoDoor(house!.floors[0]!, 'front-door')).toEqual([])
   const all = openings(house!)
   const lanes = corridors(house!)
-  const table = CORRIDOR_BUILDINGS.school.rooms
+  const table = BUILDINGS.school.rooms
   for (const room of house!.floors[0]!.rooms) {
     if (lanes.includes(room)) continue
     const own = all.filter(({ rooms }) => rooms.includes(room))
@@ -59,7 +62,7 @@ for (const seed of seeds)
     grown.set(seed, house)
     const rooms = house.floors[0]!.rooms
     expect(rooms.filter((room) => room.from === 'classroom')).toHaveLength(12)
-    expect(rooms.filter((room) => room.from === 'gym')).toHaveLength(1)
+    expect(rooms.filter((room) => kindOf(room) === 'gym')).toHaveLength(1)
     // A bar and a wing: two corridors, and an outline of six or eight straight walls.
     expect(corridors(house)).toHaveLength(2)
     expect([6, 8]).toContain(house.floors[0]!.walls.filter((wall) => wall.exterior).length)
@@ -73,7 +76,7 @@ for (const seed of seeds)
     const covered = area(rooms.map((room) => bounds(room.outline)))
     const roofed = area(house.roofs.map(({ rect: [a, b, c, d] }) => [a + 0.18, b + 0.18, c - 0.18, d - 0.18]))
     expect(Math.abs(covered - roofed)).toBeLessThan(0.5)
-  }, 30_000)
+  })
 
 test('ten seeds are not one school ten times', () => {
   const houses = seeds.map((seed) => grown.get(seed) ?? growCorridors({ ...school, seed }).house!)
@@ -87,8 +90,11 @@ test('ten seeds are not one school ten times', () => {
   })
   expect(new Set(lanesOfGym).size).toBe(2)
   expect(growCorridors({ ...school, seed: 3 }).house).toEqual(houses[2]!)
-  expect(fromScenery({ ...school, seed: 3 }).house).toEqual(houses[2]!)
-}, 60_000)
+})
+
+test('a trial: only formhouse/scenery has it', () => {
+  expect(Object.keys(root).filter((name) => /corridor/i.test(name))).toEqual([])
+})
 
 test('from the front door into every room', () => {
   const house = grown.get(1) ?? growCorridors({ ...school, seed: 1 }).house!
@@ -96,11 +102,11 @@ test('from the front door into every room', () => {
     const way = findWay(house, 'front-door', room.id)
     expect('why' in way ? way.why : '', room.id).toBe('')
   }
-}, 180_000)
+}, 60_000)
 
 test('the skeleton is data before there are rooms', () => {
-  const building = CORRIDOR_BUILDINGS.school
-  expect(Object.keys(CORRIDOR_SHAPES)).toEqual(['bar', 'L', 'T', 'U', 'comb'])
+  const building = BUILDINGS.school
+  expect(Object.keys(SHAPES)).toEqual(['bar', 'L', 'T', 'U', 'comb'])
   expect(framesOf('bar', 3, building).map(({ spine, wings }) => [spine, wings])).toEqual([
     [[0, 3], []],
     [[3, 0], []],
@@ -150,8 +156,54 @@ test('other shapes: one bar, and more wings than one', () => {
   expect(corridors(u)).toHaveLength(3)
   const comb = quiet({ rooms: { classroom: 24, gym: 2 }, shape: 'comb', seed: 4 })
   expect(corridors(comb)).toHaveLength(4)
-  expect(comb.floors[0]!.rooms.filter((room) => room.from === 'gym')).toHaveLength(2)
-}, 60_000)
+  expect(comb.floors[0]!.rooms.filter((room) => kindOf(room) === 'gym')).toHaveLength(2)
+})
+
+test('toilets on both sides of every wing, and fewer of them in turns around the wings', () => {
+  /** How many toilets lie beside each wing where it leaves the bar: within the depth of a room from its corridor. */
+  const beside = (wishes: CorridorWishes) => {
+    const house = growCorridors(wishes).house!
+    const toilets = house.floors[0]!.rooms.filter((room) => kindOf(room) === 'toilets').map(({ outline }) =>
+      bounds(outline),
+    )
+    return corridors(house)
+      .slice(1)
+      .map(({ outline: lane }) => {
+        const [w, , e] = bounds(lane)
+        return toilets.filter(([a, , c]) => (c > w - 8.1 && c < w + 0.1) || (a > e - 0.1 && a < e + 8.1)).length
+      })
+  }
+  expect(beside({ rooms: { classroom: 24, gym: 2 }, shape: 'comb', seed: 4 })).toEqual([2, 2, 2])
+  expect(beside({ rooms: { classroom: 16 }, shape: 'U', seed: 2 })).toEqual([2, 2])
+  expect(beside({ rooms: { classroom: 16 }, shape: 'T', seed: 2 })).toEqual([2])
+  // Who counts them gets so many.
+  expect(beside({ rooms: { classroom: 24, toilets: 4 }, shape: 'comb', seed: 4 })).toEqual([2, 1, 1])
+  expect(beside({ rooms: { classroom: 16, toilets: 2 }, shape: 'U', seed: 2 })).toEqual([1, 1])
+  expect(beside({ rooms: { classroom: 16, toilets: 3, store: 3 }, shape: 'U', seed: 2 })).toEqual([2, 1])
+})
+
+test('the doors as a graph say what a walk through the house says', () => {
+  // growCorridors asks the graph for every plan it tries. The walk takes half a second in a house this large: here it is the proof.
+  const ids = (rooms: Room[]) => rooms.map(({ id }) => id)
+  const without = (house: House, ...doors: string[]): House => {
+    const copy = structuredClone(house)
+    for (const wall of copy.floors[0]!.walls) wall.openings = wall.openings.filter(({ id }) => !doors.includes(id))
+    return copy
+  }
+  const u = growCorridors({ rooms: { classroom: 16 }, shape: 'U', seed: 2 }).house!
+  const comb = growCorridors({ rooms: { classroom: 24, gym: 2 }, shape: 'comb', seed: 4 }).house!
+  for (const house of [growCorridors({ ...school, seed: 1 }).house!, u, comb]) {
+    expect(shutRooms(house, 'front-door')).toEqual([])
+    expect(behindNoDoor(house.floors[0]!, 'front-door')).toEqual([])
+  }
+  const shut = without(u, 'classroom-7-door', 'toilets-door', 'gym-door')
+  expect(ids(shutRooms(shut, 'front-door'))).toEqual(['toilets', 'classroom-7', 'gym'])
+  expect(ids(behindNoDoor(shut.floors[0]!, 'front-door'))).toEqual(['toilets', 'classroom-7', 'gym'])
+  // The walk goes around the house and in at the exit of a wing. That is no way through a school, and the graph has none.
+  const cut = without(u, 'corridor-3-door')
+  expect(ids(shutRooms(cut, 'front-door'))).toEqual([])
+  expect(ids(behindNoDoor(cut.floors[0]!, 'front-door'))).toEqual(['corridor-3', 'classroom-13', 'classroom-14', 'classroom-15', 'classroom-16']) // prettier-ignore
+}, 30_000)
 
 test('the street on another side turns the whole school', () => {
   const south = growCorridors({ ...school, seed: 2 }).house!
@@ -164,7 +216,7 @@ test('the street on another side turns the whole school', () => {
   const wall = east.floors[0]!.walls.find((one) => one.openings.some(({ id }) => id === 'front-door'))!
   const [, , right] = bounds(east.floors[0]!.rooms.flatMap((room) => room.outline))
   expect([wall.from[0], wall.to[0]]).toEqual([right, right])
-}, 30_000)
+})
 
 test('what does not fit is refused with what would', () => {
   expect(messages({ ...school, size: [50, 40] })).toEqual([
@@ -184,6 +236,16 @@ test('what does not fit is refused with what would', () => {
   ])
   expect(messages({ rooms: { classroom: 1.5 } })).toEqual(['rooms: classroom needs a whole number from 0 to 60'])
   expect(messages({ kind: 'castle' } as unknown as CorridorWishes)).toEqual(['kind: choose school'])
+  // null is no way to leave a field out.
+  const odd = (wishes: object) => messages(wishes as CorridorWishes)
+  for (const rooms of [null, [], 5])
+    expect(odd({ rooms })).toEqual(['rooms: give how many of which, such as { classroom: 12, gym: 1 }'])
+  expect(odd({ kind: null })).toEqual(['kind: choose school'])
+  expect(odd({ shape: null })).toEqual(['shape: choose bar, L, T, U, comb'])
+  expect(odd({ street: null })).toEqual(['street: choose south, east, north, west'])
+  expect(odd({ seed: null })).toEqual(['seed: give a whole number from 0'])
+  expect(odd({ size: null })).toEqual(['size: give [along the street, back from it] in metres, each 10 to 500'])
+  expect(odd({ rooms: { classroom: null } })).toEqual(['rooms: classroom needs a whole number from 0 to 60'])
   const { house, problems } = growCorridors({ rooms: { gym: 3 }, shape: 'L' })
   expect(house).toBeUndefined()
   expect(problems[0]).toMatchObject({ severity: 'error', field: 'rooms', path: ['rooms'] })
@@ -200,7 +262,7 @@ test('the room that is free fits, and a small school is one bar', () => {
       '3 storerooms nobody asked for fill what the rows had left: ask for more rooms, or choose another shape',
     ],
   ])
-}, 30_000)
+})
 
 test('its rooms have German names, too', () => {
   const german = inGerman(growCorridors({ rooms: { classroom: 2, library: 0, gym: 1 } }).house!)
@@ -212,12 +274,13 @@ test('its rooms have German names, too', () => {
   )
 })
 
-test('a host that fills it furnishes the classroom and the gym', async () => {
+test('a host that fills it furnishes the classroom, and no hall for sports with running machines', async () => {
   const { house } = growCorridors({ rooms: { classroom: 1, library: 0, office: 0, staff: 0 }, shape: 'bar' })
   const { house: furnished } = await fillProps(house!, {})
   const things = (room: string) => furnished.objects.filter(({ id }) => id.startsWith(room + '.'))
   expect(things('classroom').filter(({ id }) => /\.desk-\d+$/.test(id)).length).toBeGreaterThanOrEqual(10)
   expect(things('classroom').some(({ id }) => id === 'classroom.board')).toBe(true)
-  expect(things('gym').length).toBeGreaterThanOrEqual(20)
+  expect(furnished.floors[0]!.rooms.find(({ id }) => id === 'gym')!.from).toBeUndefined()
+  expect(things('gym')).toEqual([])
   expect(things('toilets')).toEqual([])
 }, 60_000)
