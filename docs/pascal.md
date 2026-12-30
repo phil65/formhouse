@@ -114,21 +114,20 @@ refused ("Run it again").
 nothing is known. Tried: a vase on the middle board of a shelf stays in the air when the shelf is moved, without a warning. In real houses this is more
 frequent than things on top. A cushion on an own armchair lies on its back.
 
-**Decided (owner, 2026-12-30): both of these, together.** The format may change now, while hardly anybody has houses in it.
+**Decided (owner, 2026-12-30): all of these, together.** The format may change now, while hardly anybody has houses in it.
 
 - **`rest: true` on a part**: things can stand on it. Its height and size are those of the part, also when the piece is stretched. `on: "shelf/middle"` in a
   place names it, as `wardrobe/door 1` does in films. Dragging finds the board under the pointer, what stands there moves along, and a seat is one, too:
   for figures that sit down. The rules for own pieces say it, and the standard pieces have it.
 - **Without the word**: what stands exactly on a part moves along with its piece as well, so older pieces work. It is not offered as a place, for a guess takes
   the back of a chair for a board.
+- **`stands: "shelf/middle"` in the thing itself**, or `"desk"` for the top of one: the height follows from the board, also when the shelf gets taller, and the
+  agent reads where a thing stands. Only the height is relative: `position` stays that in the room, for the agent, checks and films read it as it is, and
+  what stands on a thing is moved and turned along with it. A thing stands on exactly one other, unlike a wall, which belongs to several rooms.
+- **`lift` stays** for what stands on nothing: pictures, wall shelves. A thing has one of the two, never both. Older houses open as before; what `restsOn`
+  finds in them is filled in as `stands` once, where it is clear.
 
-**Open, asked on 2026-12-30: `stands: "shelf/middle"` in the thing itself**, in the place of a height (`lift: 0.83`) from which `restsOn` guesses. The height
-follows from the board, also when the shelf gets taller; moving has nothing to guess; the agent reads where a thing stands. Unlike a wall, which belongs to
-several rooms and neighbours, a thing stands on exactly one other. Placing, moving, removing and the checks all have to use it; today's guess can fill it in
-once for older houses. Without it, which thing stands where is found by the numbers, as with [walls](#5-move-a-wall-and-what-hangs-on-it).
-
-A file with the field
-can't be read by versions before it. Older houses need nothing; whoever wants places on their pieces asks the agent once: "Go through my own furniture and
+A file with these fields can't be read by versions before them. Older houses need nothing; whoever wants places on their pieces asks the agent once: "Go through my own furniture and
 mark every board, seat and table top on which things can stand with `rest: true`. Change nothing else."
 
 ## Found on the way, to repair
