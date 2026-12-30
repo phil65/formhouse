@@ -132,7 +132,7 @@ The `rooms` guide shows how to edit it afterwards.
 
 **To choose by a rule of one's own**, a program takes `tryPlan(wishes)`: the same plan, only to look at. It returns `{rooms, problems}`, and each room has `id`, `floor`, `area`, `size`,
 `windows` (the sides it has some to) and `through`, the rooms one has to walk through to get there from the hall. So a loop over seeds keeps the plan it wants, and `growPlan` makes it with that seed.
-What a number doesn't say, a program can [ask a decision model](weights.md#asked-by-a-program).
+For what no number says, a host brings a [decision model](weights.md#asked-by-a-host) along itself.
 
 [`homeFrom`](weights.md#a-home-and-a-room) makes these wishes and a look from a sentence, with a decision model.
 
