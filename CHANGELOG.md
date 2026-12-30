@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- A flat bar (a `tube` with `thick: [width, height]`) takes the room it is drawn in. It counted as thick in every direction as it is wide: a wide one was "below the floor", and stood in the way of what fits beside it.
+
 ## [0.37.0] - 2026-12-30
 
 - **Breaking:** `Stage.onDiscard` is a method: `const stop = stage.onDiscard(listener)`. Several can listen, and a `Projector` stops listening when it is disposed of; before, it took the place of the host's own callback.

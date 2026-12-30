@@ -444,6 +444,15 @@ function cornersOf(part: Part): P3[] {
         const half = (Math.max(...size) / 2) * (widest?.[i] ?? 1)
         const way = p.map((_, k) => b[k]! - a[k]!)
         const length = Math.hypot(...way) || 1
+        const [along, back, up] = way.map((v) => v / length) as P3
+        const level = Math.hypot(along, back)
+        // A strip lies on its width as far as it can, as it is drawn: a wide one reaches no deeper than it is high.
+        if (Array.isArray(thick) && level > 0.45) {
+          const [w, h] = size.map((v) => (v / 2) * (widest?.[i] ?? 1)) as [number, number]
+          const [wx, wy] = [Math.abs(back / level) * w, Math.abs(along / level) * w]
+          const [hx, hy] = [Math.abs((up * along) / level) * h, Math.abs((up * back) / level) * h]
+          return aboveFoot(around(p, wx + hx, wy + hy, level * h), p, half, feet)
+        }
         const [x, y, z] = way.map((v) => half * Math.sqrt(Math.max(0, 1 - (v / length) ** 2))) as P3
         return aboveFoot(around(p, x, y, z), p, half, feet)
       })

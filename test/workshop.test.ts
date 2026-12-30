@@ -285,6 +285,25 @@ test('new shapes know how far they reach', () => {
   expect(partsSize([{ shape: 'piece', piece: 'plant' }])).toEqual([0.5, 0.5, 1.1])
 })
 
+test('a flat bar takes the room it is drawn in, not that of a round one as thick as it is wide', () => {
+  const materials = new MaterialLibrary()
+  const paths: Part['path'][] = [
+    [[-1, 0, 0.3], [1, 0, 0.3]],
+    [[0, -0.6, 0.3], [0, 0.6, 0.5]],
+    [[-0.7, -0.4, 0.3], [0.7, 0.4, 0.9]],
+  ] // prettier-ignore
+  for (const path of paths) {
+    const bar: Part = { shape: 'tube', path, thick: [0.8, 0.2], surface: 'wood' }
+    const object: HouseObject = { id: 'bar', type: 'custom', position: [0, 0], rotation: 0, parts: [bar] }
+    const { min, max } = new THREE.Box3().setFromObject(buildObject(object, materials, bench().scene))
+    const [box] = partBoxes(bar)
+    const drawn = [[min.x, -max.z, min.y], [max.x, -min.z, max.y]] // prettier-ignore
+    for (const [i, side] of [box!.min, box!.max].entries())
+      for (const [k, v] of side.entries()) expect(Math.abs(v - drawn[i]![k]!)).toBeLessThan(0.002)
+    expect(box!.min[2]).toBeGreaterThan(0)
+  }
+})
+
 test('everything can go to the bench: own pieces with names for their parts, others as one part', () => {
   const part: Part = { shape: 'box', size: [1, 1, 1], at: [0, 0, 0], surface: 'red' }
   expect(named([part, part, { ...part, name: 'top' }]).map((p) => p.name)).toEqual(['box', 'box-2', 'top'])
