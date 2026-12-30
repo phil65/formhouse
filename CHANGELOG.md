@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- For an agent: [`tryPlan(wishes)`](docs/house.md#a-floor-plan-from-wishes) in a program looks at a floor plan and leaves the house as it is: the size of each room, the sides its windows look to, and the rooms one has to walk through to get there. So a program tries seeds and keeps the plan it wants. In a `*.house.ts`, too.
+- For an agent: [`judge(what, "a statement")`](docs/weights.md#asked-by-a-program) in a program asks a decision model how probable that is, or which of some choices fits. The host hands it in as `decide` in the options of `createTools`, the same function as for `placeFrom`; formhouse asks nobody itself. `tryRoom` returns `text`, too, with where each thing stands, to ask about.
 - A door between a room and a balcony, or a place without a room, opens into the room, in the plan as in 3D: in 3D it could swing out over the balcony. A glass door of one pane swings on the plan, too.
 - What stands on something (`stands`) is as high as that for the checks of doors, drawers and lids, and for whoever looks for a free place: they took it for standing on the floor, so a box on a table was in the way of a drawer below it and not of a cupboard door beside it.
 - Walks: a room shaped like an L or a U lets one through all of its doors, also upstairs and out of a flat on the ground floor. In a building around a flat one no longer walks along the walls of the flat from outside, nor through a door into the solid part beside it.

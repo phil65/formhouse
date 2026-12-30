@@ -28,6 +28,7 @@ export const HOUSE_FUNCTIONS = [
   'remove',
   'edit',
   'growPlan',
+  'tryPlan',
   'shell',
   'addRoom',
   'split',
