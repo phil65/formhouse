@@ -54,6 +54,9 @@ A [decision model](https://openrouter.ai/docs/guides/features/decisions) fits th
 - **contexter** could offer it live, as a field to write in, with the key on its server.
 - **housewizard** has no use for it now; the finished looks could be something to choose from one day.
 - **Agents** don't need it: they write weights themselves.
+- **An app with a chat** ([acp-web](https://github.com/phil65/acp-web) from 0.26.0) can ask a decision model over the connection it has: `client.decide({ state, questions })`
+  takes the questions as `scripts/look.ts` builds them, answered with the user's OpenRouter key, by `acp-web bridge --decisions` for a local agent, or by agentpool. It has `extract_estimate` too.
+  So a generator of rooms or cities could take a function `decide` from the app, and still nothing in formhouse would ask a network. An idea of the owner (2026-12-30), not built.
 
 ## A first look at many seeds
 
