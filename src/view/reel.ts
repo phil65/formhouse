@@ -22,7 +22,7 @@ import { darkness } from '../house/sun.js'
 import { usuallyOpen } from '../house/switch.js'
 import { MAX_LIGHTS } from './stage.js'
 import { alike, Look, NOTHING, twin } from './reel-look.js'
-import { moodAt, moodBetween, ReelSky } from './reel-sky.js'
+import { hasStars, moodAt, moodBetween, ReelSky } from './reel-sky.js'
 import { Snowfall } from './sky.js'
 
 /** What the house on view lends for the copies. */
@@ -346,12 +346,15 @@ export class Reel {
     drawing(this.lender.renderer, () => this.#prepare())
   }
   #prepare(): void {
-    const { seconds } = this.rehearsal
+    const { seconds, house, sunAt } = this.rehearsal
+    let starry = hasStars(house.scene, sunAt(seconds))
     // Every look anything has during the film is built now; the sky's light only once at the start.
     for (let time = 0; time <= seconds; time += 0.25) {
       this.#setLight(time, time === 0)
       this.#setPieces(time)
+      starry ||= hasStars(house.scene, sunAt(time))
     }
+    if (starry) this.#sky.prepareStars()
     // Surfaces nobody has seen yet would be painted bit by bit.
     finishPainting()
     const fades = (id?: string) => id !== undefined && this.rehearsal.changing.get(id)?.has('opacity')
@@ -375,6 +378,7 @@ export class Reel {
       for (const look of piece.looks.values()) look.show(piece.shown.includes(look) ? 1 : 0)
       piece.state = ''
     }
+    this.#sky.reset()
     this.#shadowsDue = 'now'
     this.#time = Number.NaN
   }

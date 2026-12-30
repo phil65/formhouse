@@ -2,6 +2,7 @@
  * Shows films in the place of the house: in the same picture, on a stage of their own. Whatever ends one (a touch,
  * another house, its last second), the house on view was never touched and is simply drawn again.
  */
+import { Vector2 } from 'three'
 import { type Film, keyTimes, type Rehearsal, rehearse } from '../house/film.js'
 import { type Frame, Reel } from './reel.js'
 import type { Stage } from './stage.js'
@@ -152,6 +153,7 @@ export class Projector {
     sheet.height = Math.ceil(stills.length / columns) * height
     const context = sheet.getContext('2d', { willReadFrequently: true })!
     const ratio = renderer.getPixelRatio()
+    const size = renderer.getSize(new Vector2())
     const dark: string[] = []
     try {
       renderer.setPixelRatio(1)
@@ -169,6 +171,7 @@ export class Projector {
         renderer.setSize(1, 1, false)
         renderer.setPixelRatio(ratio)
       }
+      renderer.setSize(size.x, size.y, false)
       this.host.restore()
     }
     return { picture: sheet.toDataURL('image/jpeg', 0.85), dark }

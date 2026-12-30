@@ -222,6 +222,115 @@ test('interior shots stay at MAX_LIGHTS visible point lights with or without roo
     }
   }))
 
+test('interior shots keep the nearest lamps, respect lamps limit, and lit looks never exceed MAX_LIGHTS', () =>
+  onScreen(() => {
+    const base = testHouse('en')
+    const floor = base.floors[0]!.id
+    // Five far lamps first in object order, then a sixth lamp right next to the camera at [3, 2].
+    const lamps = [
+      ...Array.from({ length: 5 }, (_, i) => ({
+        id: `far-${i}`,
+        type: 'floorlamp' as const,
+        floor,
+        position: [6.5, 0.5 + i * 0.4] as [number, number],
+        rotation: 0,
+        on: true,
+      })),
+      {
+        id: 'near-lamp',
+        type: 'floorlamp' as const,
+        floor,
+        position: [3.2, 2.1] as [number, number],
+        rotation: 0,
+        on: true,
+      },
+    ]
+    const stage = new Stage({
+      ...base,
+      scene: { ...base.scene, time: 'evening' },
+      objects: [...base.objects.filter((o) => o.type !== 'floorlamp' && o.type !== 'fireplace'), ...lamps],
+    })
+    const countLights = () => {
+      let total = 0
+      let house = 0
+      const on: string[] = []
+      stage.scene.traverseVisible((node) => {
+        if (node instanceof THREE.PointLight) total++
+        if (node.userData.light) {
+          house++
+          let cur: THREE.Object3D | null = node
+          while (cur && !cur.userData.id) cur = cur.parent
+          if (cur?.userData.id) on.push(cur.userData.id as string)
+        }
+      })
+      return { total, house, on }
+    }
+    let shotState = { total: 0, house: 0, on: [] as string[] }
+    const render = stage.renderer.render.bind(stage.renderer)
+    stage.renderer.render = (scene, camera) => {
+      if (scene === stage.scene) shotState = countLights()
+      return render(scene, camera)
+    }
+
+    // Finding 1a: nearest lamp stays on, furthest drops off, total stays MAX_LIGHTS.
+    stage.shoot({ width: 128, height: 96, target: { at: [3, 2, 1.5] } })
+    expect(shotState.total).toBe(MAX_LIGHTS)
+    expect(shotState.house).toBe(MAX_LIGHTS - 1)
+    expect(shotState.on).toContain('near-lamp')
+
+    // Finding 1b: lamps: 0 keeps house lamps off during interior shoot, while total stays MAX_LIGHTS.
+    stage.show({ view: 'outside', lamps: 0 })
+    stage.shoot({ width: 128, height: 96, target: { at: [3, 2, 1.5] } })
+    expect(shotState.total).toBe(MAX_LIGHTS)
+    expect(shotState.house).toBe(0)
+
+    // Finding 4: lit: true without lamps, with explicit lamps = MAX_LIGHTS, and with lamps = 0.
+    stage.show({ view: 'outside', room: floor, lit: true })
+    expect(countLights()).toMatchObject({ total: MAX_LIGHTS, house: MAX_LIGHTS - 1 })
+    stage.show({ view: 'outside', room: floor, lit: true, lamps: MAX_LIGHTS })
+    expect(countLights()).toMatchObject({ total: MAX_LIGHTS, house: MAX_LIGHTS - 1 })
+    stage.show({ view: 'outside', room: floor, lit: true, lamps: 0 })
+    expect(countLights()).toMatchObject({ total: MAX_LIGHTS, house: 0 })
+    stage.dispose()
+  }))
+
+test('Projector.sheet restores renderer size even when container is hidden', () =>
+  onScreen(async () => {
+    Object.defineProperty(globalThis, 'devicePixelRatio', { value: 2, configurable: true, writable: true })
+    const house = testHouse('en')
+    const stage = new Stage(house)
+    const canvas = stage.renderer.domElement as unknown as Element
+    stage.renderer.setSize(400, 300)
+    const container = new Element()
+    Object.assign(container, { clientWidth: 0, clientHeight: 0 })
+    const projector = new Projector(stage, {
+      container: container as unknown as HTMLElement,
+      draw: () => {},
+      // As HouseView.#resize does: skips resizing when the container is hidden.
+      restore: () => {
+        if (!container.clientWidth || !container.clientHeight) return
+        stage.renderer.setSize(container.clientWidth, container.clientHeight)
+      },
+    })
+    const film = readFilm(
+      house,
+      [
+        [
+          { focus: 'house', from: 'south' },
+          { orbit: 40, seconds: 3 },
+        ],
+      ],
+      {},
+    )
+    await projector.sheet(film)
+    const size = stage.renderer.getSize(new THREE.Vector2())
+    expect([size.x, size.y, canvas.width, canvas.height, stage.renderer.getPixelRatio()]).toEqual([
+      400, 300, 800, 600, 2,
+    ])
+    projector.dispose()
+    stage.dispose()
+  }))
+
 test('Stage.shoot and Projector.sheet never allocate an oversized high-DPI framebuffer', () =>
   onScreen(async () => {
     Object.defineProperty(globalThis, 'devicePixelRatio', { value: 2, configurable: true, writable: true })

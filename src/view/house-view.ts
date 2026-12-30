@@ -367,8 +367,8 @@ export class HouseView implements ViewControl {
 
   #resize(): void {
     const { clientWidth: width, clientHeight: height } = this.container
-    this.#size = { width, height }
     if (!width || !height) return
+    this.#size = { width, height }
     const { aspect } = this.camera
     this.#cameras.resize(width, height)
     // What was seen of the house still is, in a picture of another shape.
