@@ -111,6 +111,7 @@ export const GROUND: Shape = {
       text: 'How far the highest point is above the square, in metres.',
       usual: USUAL.hills,
     },
+    unpaved: { must: boolean, text: 'Streets and squares are of earth, not of stone.' },
     horizon: {
       must: test({ type: 'string', enum: [...HORIZONS] }, horizonFault),
       text: 'What is far beyond the edge, only to look at; left out: nothing.',

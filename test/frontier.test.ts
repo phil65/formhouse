@@ -43,3 +43,10 @@ test.each(['frontier', 'ghost-town'])(
   },
   60_000,
 )
+
+test('unpaved streets are of what the lanes are', () => {
+  const { way, square } = groundSurfaces({ kind: 'desert' })
+  expect(square).not.toBe(way)
+  expect(groundSurfaces({ kind: 'desert', unpaved: true })).toMatchObject({ way, square: way })
+  expect(checkScenery({ style: 'frontier', ground: { unpaved: true }, village: { houses: 3 } })).toEqual([])
+})

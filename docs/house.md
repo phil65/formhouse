@@ -63,6 +63,7 @@ same lines give the same house, within one release. So one looks at a few seeds,
 
 - **`semi` and `terraced` are one's own part**: the wall to the neighbours stands at the edge of the plot (`scene.plot`), and no window is in it. The neighbours aren't drawn. In a village a style never hears of another house, so there a plot has
   both halves, or a row of two or three, as one body with walls between the homes; each has its own door, stairs and rooms (`left-living`, `right-living`), and `wishes` are for each of them.
+- With a [shop](scenery.md#shops-and-cafes) the usual inside planner takes over. A single shop has a flat above where it fits, unless you ask for a bungalow or one storey. In a row, put `home` where the stairs should go. The flat takes `wishes` as space allows. `area` and `garage` are for homes without a shop.
 - Rooms under a slanting roof, cellars, balconies and dormers it doesn't have.
 
 `inGerman(house)` from `formhouse/de` gives its storeys, rooms and things German names.

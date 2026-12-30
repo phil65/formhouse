@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { bounds, clearOutline, pointInPolygon } from '../src/house/plan'
 import { openingRooms } from '../src/house/place'
 import { findWay, shutRooms } from '../src/house/route'
 import type { House } from '../src/house/schema'
@@ -204,12 +205,21 @@ describe('fronts in other towns', () => {
     expect([...new Set(words(outer!))]).toEqual([from === 'frontier' ? 'SALOON' : 'TAVERN'])
     const ground = outer!.floors[0]!
     const shop = ground.rooms.find((room) => room.use === 'tavern')!
-    const {
-      rect: [w, s, e, n],
-      depth: d,
-    } = shellOf(ground, shop, () => false)!
-    expect(e - w - d[0] - d[2]).toBeGreaterThanOrEqual(USES.tavern.least[0])
-    expect(n - s - d[1] - d[3]).toBeGreaterThanOrEqual(USES.tavern.least[1])
+    const [wideEnough, deepEnough] = USES.tavern.least
+    if (from === 'toadstool') {
+      const outline = clearOutline(ground, shop)
+      const [w, s, e, n] = bounds(outline)
+      for (const x of [-wideEnough, wideEnough])
+        for (const y of [-deepEnough, deepEnough])
+          expect(pointInPolygon([(w + e + x) / 2, (s + n + y) / 2], outline)).toBe(true)
+    } else {
+      const {
+        rect: [w, s, e, n],
+        depth: d,
+      } = shellOf(ground, shop, () => false)!
+      expect(e - w - d[0] - d[2]).toBeGreaterThanOrEqual(wideEnough)
+      expect(n - s - d[1] - d[3]).toBeGreaterThanOrEqual(deepEnough)
+    }
     const doors = ground.walls.flatMap((wall) =>
       wall.openings.flatMap((op) =>
         op.type === 'door' || op.type === 'glassdoor'

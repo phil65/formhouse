@@ -72,6 +72,7 @@ const OUTSIDE = {
   stalls: 'There is an open-air market with stalls.',
   lamps: 'Its streets are lit by lamps at night.',
   fields: 'Farmers here grow something in fields around the place.',
+  unpaved: 'Its streets are of bare earth or sand, without any paving.',
 }
 
 const { values: args, positionals } = parseArgs({
@@ -182,7 +183,11 @@ const scenery = {
   // Only a layout keeps a site for one.
   ...('layout' in laid && best('landmark') !== 'none' && { landmark: best('landmark') }),
   climate: best('climate'),
-  ground: { kind: best('ground'), ...(horizon !== 'none' && { horizon }) },
+  ground: {
+    kind: best('ground'),
+    ...(isThere('unpaved') && { unpaved: true }),
+    ...(horizon !== 'none' && { horizon }),
+  },
   water,
   trees: { season: best('season') },
   ...(Object.keys(uses).length && { uses }),

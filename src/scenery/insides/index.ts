@@ -14,7 +14,7 @@ import { connect, heightIn } from './doors.js'
 import { FEW, layoutOf, partsOf, type Storey, THIN } from './layout.js'
 import type { Inner } from './purpose.js'
 import { Names, purposes } from './rooms.js'
-import { hasRoomFor, isBusiness, shopParts } from './business.js'
+import { fitsInMiddle, hasRoomFor, isBusiness, shopParts } from './business.js'
 import { outlineOf, type Shell, shellOf } from './shell.js'
 import { needsOf } from './wishes.js'
 
@@ -294,10 +294,11 @@ function business(house: House, { column: [{ floor, room, group }] }: Unit, seed
   const shell = shellOf(floor, room, (id) => id === front?.id)
   const { use } = room
   // A word nobody knows, or no room for it: it stays an empty room, as the style has made it.
-  if (!isUse(use) || !shell || !hasRoomFor(use, shell)) return [{ floor, room, kind: 'room', level: 0, isFirst: true }]
+  if (!isUse(use) || !(shell ? hasRoomFor(use, shell) : fitsInMiddle(use, floor, room)))
+    return [{ floor, room, kind: 'room', level: 0, isFirst: true }]
   const { name, room: own, back }: Use = USES[use]
-  const parts = shopParts(use, shell)
-  const rooms = parts.length > 1 ? divide(floor, room, shell, parts, names) : [room]
+  const parts = shell && shopParts(use, shell)
+  const rooms = shell && parts && parts.length > 1 ? divide(floor, room, shell, parts, names) : [room]
   for (const [i, one] of rooms.entries()) {
     const { id, ...rest } = i ? back : { id: use, name, ...own }
     Object.assign(one, rest, { id: names.take(id) })

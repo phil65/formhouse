@@ -1,5 +1,6 @@
 /** The rooms of a shop, a café, a workshop: one at the street, and one behind it where the house is deep enough. */
-import type { Rect, Room } from '../../house/schema.js'
+import { bounds, clearOutline } from '../../house/plan.js'
+import type { Floor, Rect, Room } from '../../house/schema.js'
 import { cm, mm } from '../dice.js'
 import { HOME, isUse, USES, type Use, type UseName } from '../uses.js'
 import { isFree, THIN } from './layout.js'
@@ -23,6 +24,24 @@ export function hasRoomFor(name: UseName, { rect: [w, s, e, n], depth }: Shell):
   const { least }: Use = USES[name]
   const [wide, deep] = [e - w - depth[0] - depth[2], n - s - depth[1] - depth[3]]
   return wide >= least[0] * NEARLY && deep >= least[1] * NEARLY
+}
+
+/** In a round room the least rectangle must fit in the middle, on the inside of every wall. */
+export function fitsInMiddle(name: UseName, floor: Floor, room: Room): boolean {
+  const outline = clearOutline(floor, room)
+  const [w, s, e, n] = bounds(outline)
+  const [wide, deep] = USES[name].least
+  const x = (w + e) / 2
+  const y = (s + n) / 2
+  return (
+    outline.length >= 3 &&
+    outline.every(([a, b], i) => {
+      const [c, d] = outline[(i + 1) % outline.length]!
+      const dx = c - a
+      const dy = d - b
+      return dx * (y - b) - dy * (x - a) >= (Math.abs(dx) * deep + Math.abs(dy) * wide) / 2
+    })
+  )
 }
 
 /** The room at the street and the one behind it, or only one. Its front is in the south, as that of every house in its plot. */

@@ -3,7 +3,7 @@ style: frontier
 seed: 5
 options: { wood: mixed, accent: mixed }
 climate: arid
-ground: { kind: desert, horizon: mountains }
+ground: { kind: desert, horizon: mountains, unpaved: true }
 trees: { count: 40 }
 uses: { grocery: 3, bakery: 2, tavern: 3, barber: 2, tailor: 1, hardware: 2, workshop: 2, pharmacy: 1, cafe: 2 }
 layout:

@@ -150,7 +150,7 @@ const darker = (color: string, by: number) =>
  * `city`: that of the place, if it has one: then the ways are of asphalt, with pavements and lines.
  */
 export function groundSurfaces(
-  { kind = 'meadow', color }: Pick<Ground, 'kind' | 'color'>,
+  { kind = 'meadow', color, unpaved }: Pick<Ground, 'kind' | 'color' | 'unpaved'>,
   city?: Grown['city'],
 ): {
   ground: Surface
@@ -167,14 +167,16 @@ export function groundSurfaces(
   const { surface, patches, path, ...paved } = KINDS[kind]
   const own = nameOf(surface)
   const tinted = (one: Surface, by: number) => (color && nameOf(one) === own ? `${own}:${darker(color, by)}` : one)
-  const [way, square] = [tinted(paved.way, 0.87), tinted(paved.square, 0.92)]
+  const way = tinted(paved.way, 0.87)
+  const square = unpaved ? way : tinted(paved.square, 0.92)
   return {
     ground: tinted(surface, 1),
     ...(patches && { patches: tinted(patches.surface, 0.8) }),
     way,
     square,
     path: path === 'way' ? way : square,
-    ...(city && KINDS[kind].city),
+    // Nobody draws lines on earth.
+    ...(city && { ...KINDS[kind].city, ...(unpaved && { way, middle: way, lines: way }) }),
   }
 }
 

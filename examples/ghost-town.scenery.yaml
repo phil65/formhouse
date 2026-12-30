@@ -3,7 +3,7 @@ style: frontier
 seed: 9
 options: { condition: abandoned, wood: mixed, accent: mixed }
 climate: arid
-ground: { kind: desert, horizon: mountains }
+ground: { kind: desert, horizon: mountains, unpaved: true }
 trees: { count: 40 }
 layout:
   frontage: row

@@ -1301,7 +1301,7 @@ export const SHIPPED: Record<string, Shipped> = {
       signposts: false,
       fields: false,
     },
-    hears: ['wishes'],
+    hears: ['wishes', 'use'],
     text: () => import('./suburb.js'),
   },
   tents: {
@@ -1562,6 +1562,7 @@ export const SHIPPED: Record<string, Shipped> = {
       gardens: 'fence',
       fields: false,
     },
+    hears: ['use'],
     text: () => import('./toadstool.js'),
   },
   warehouse: {

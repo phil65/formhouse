@@ -19,6 +19,7 @@ export interface Land {
   kind: GroundKind
   color?: string
   horizon?: Horizon
+  unpaved?: true
 }
 
 /** The ground: what the file says, else an option of the style with this name, else what a look says, else what the style proposes. The water: the same without an option, and last what goes with the ground. */
@@ -32,6 +33,7 @@ export function landOf(
   const land = {
     ...groundFrom([ground.kind, ground.color, chosen, values.ground, own]),
     ...(ground.horizon && { horizon: ground.horizon }),
+    ...(ground.unpaved && { unpaved: true as const }),
   }
   if (climate && !land.color && (land.kind === 'meadow' || land.kind === 'heath')) {
     const colors = PLANTING[climate]

@@ -302,7 +302,8 @@ function wayOf(grown: Grown, way: Way, lib: Materials): THREE.Mesh {
   // Row by row to the right-hand side of the one before: seen from above.
   const few = thinned(points, ACROSS.length, uvs, gaps)
   const surfaces = groundSurfaces(grown.ground, grown.city)
-  const road = grown.layout?.frontage === 'garden' ? KINDS[grown.ground.kind ?? 'meadow'].city.way : surfaces.square
+  const isAsphalt = grown.layout?.frontage === 'garden' && !grown.ground.unpaved
+  const road = isAsphalt ? KINDS[grown.ground.kind ?? 'meadow'].city.way : surfaces.square
   return skin(
     few.points,
     ACROSS.length,

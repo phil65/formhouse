@@ -36,6 +36,7 @@ changes:
 | `options` | what the style has to set, by name: [below](#options-of-a-style) | its defaults |
 | `ground.kind`, `.color` | what the place lies on, `beach` or `snow` for instance; its color as `#rrggbb` in the place of the kind's own: [below](#the-ground) | what the style proposes, else `meadow` |
 | `climate` | what grows here and how densely, the trees people plant and the color of the grass. See [Climates](#climates) | the ground decides |
+| `ground.unpaved` | `true`: streets and squares are of earth, not of stone, as in a gold rush town | stone, but for the lanes of a village |
 | `ground.horizon` | `hills`, `mountains` or `mesas` far beyond the edge | nothing |
 | `ground.size`, `.hills` | metres a side, 100 to 400; how far the highest point is above the square, 0 to 30 | 340, 0 |
 | `water` | `sea`, `river` or `lake`, or several with a side or a name, `{ sea: south, river: Mill Brook }`; or `none`: [below](#water) | what the look or the style proposes, else a sea on a `beach` and nothing elsewhere |
@@ -400,6 +401,8 @@ its plot alone, so one that is changed leaves the others as they are, and none i
 | `frontier` | One painted sign above the boardwalk, swinging half doors at the saloon and a separate entrance to rooms above a shop. |
 | `adobe`, `log` | One storey for the trade, behind three arches in clay or a boardwalk with a painted false front. |
 | `downtown`, `warehouse` | Up to three trades behind plate glass or steel bars. The first `home` is the lobby, otherwise it stands at the right. |
+| `suburb` | A shop with a separate door to the flat above, or a one-storey row of up to three shops. Tables under striped awnings at cafés, bakeries and taverns. See [garden-suburb](../examples/garden-suburb.scenery.yaml). |
+| `toadstool` | One round room, a serving hatch and a sign on a twig. A tavern has a wider stem. A trade takes precedence over `houses` and `storeys`. |
 | `brownstone` | Up to three houses in a row, with the stairs beside the shops. |
 
 A single front takes the first word. A narrow `machiya` or `harbour` shop stays one storey high if the stairs would take space the trade needs.

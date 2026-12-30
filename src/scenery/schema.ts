@@ -34,6 +34,8 @@ export interface Scenery {
     size?: number
     /** How far the highest point is above the square, in metres; default 0. */
     hills?: number
+    /** Streets and squares of earth, as the lanes of a village are, and not of stone. */
+    unpaved?: true
     /** What is far beyond the edge, only to look at; default nothing. */
     horizon?: Horizon
   }
@@ -289,6 +291,8 @@ export interface Ground {
   kind?: GroundKind
   /** In the place of the kind's own. `groundSurfaces` has all surfaces. */
   color?: string
+  /** No street is of stone. */
+  unpaved?: true
   /** What is far beyond its edge. It is only drawn: `heightAt` doesn't know it. */
   horizon?: Horizon
   size: number

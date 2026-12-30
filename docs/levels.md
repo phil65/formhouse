@@ -76,7 +76,7 @@ Next, agreed with the owner on 2026-12-30:
 1. **Landmarks at their sites**: done. [`landmark`](scenery.md#landmarks) names a style, and the site of the layout becomes a plot of its own (`Plot.site`), so changes, insides and keeping a house work there as
    everywhere. Which one suits a place is chosen when it is written: by the tags in the stock, or by `scripts/look.ts`. Still open: a lighthouse in a town of canals stands at the head of the canal, also where there is a sea.
 2. **Floor plans with more life**, and one library of them for `insides`, for styles that plan by themselves and for a house from wishes: kinds of rooms as data, family houses that differ more from seed to seed, no
-   courtyards full of large baths. With it a corner shop for `suburb`, whose plans are its own; `toadstool` has none either.
+   courtyards full of large baths.
 
 Smaller: taverns are a little bare, hanging signs are hard to read from straight ahead, the banks high up in a hill town are bare, large stockrooms are all alike.
 

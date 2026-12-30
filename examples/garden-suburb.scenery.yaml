@@ -8,3 +8,7 @@ layout:
 trees: { kind: leafy }
 outside:
   signposts: true
+changes:
+  linden-avenue-r8: { use: bakery }
+  linden-avenue-l6: { use: [cafe, pharmacy, florist] }
+  linden-avenue-r7: { use: grocery }
