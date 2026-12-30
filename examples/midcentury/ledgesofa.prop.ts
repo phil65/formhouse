@@ -35,7 +35,7 @@ export default function ledgesofa(_: Where, dice: Dice, set: OptionsOf<typeof op
     name: 'Ledge sofa',
     parts: [
       part('leg', {
-        shape: 'tube', path: [[width / 2 - 0.34, 0.2, LEDGE - 0.02], [width / 2 - 0.2, 0.33, 0.016]], thick: 0.05, top: 0.5, mirror: 'xy', surface: wood,
+        shape: 'tube', path: [[width / 2 - 0.34, 0.2, LEDGE - 0.02], [width / 2 - 0.2, 0.33, 0]], thick: 0.05, top: 0.5, foot: true, mirror: 'xy', surface: wood,
       }),
       part('bearer', { shape: 'box', size: [0.05, 0.6, 0.045], at: [width / 2 - 0.33, 0, LEDGE - 0.08], mirror: 'x', surface: wood }),
       part('ledge', { shape: 'box', size: [width, 0.78, 0.035], at: [0, 0, LEDGE - 0.035], round: 0.01, surface: wood }),

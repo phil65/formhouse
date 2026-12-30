@@ -26,7 +26,7 @@ export default function shellchair(_: Where, dice: Dice, set: OptionsOf<typeof o
     name: 'Shell chair',
     parts: [
       part('leg', {
-        shape: 'tube', path: [[width * 0.27, 0.12, SEAT - 0.02], [width * 0.46, 0.22, 0.008]], thick: 0.034, top: 0.55, mirror: 'xy', surface: wood,
+        shape: 'tube', path: [[width * 0.27, 0.12, SEAT - 0.02], [width * 0.46, 0.22, 0]], thick: 0.034, top: 0.55, foot: true, mirror: 'xy', surface: wood,
       }),
       part('cross', { shape: 'box', size: [width * 0.62, 0.3, 0.025], at: [0, 0, SEAT - 0.04], round: 0.01, surface: wood }),
       part('shell', {

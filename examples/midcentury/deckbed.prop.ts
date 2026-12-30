@@ -35,7 +35,7 @@ export default function deckbed(_: Where, dice: Dice, set: OptionsOf<typeof opti
   return {
     name: 'Deck bed',
     parts: [
-      part('leg', { shape: 'tube', path: [[x - 0.24, 0.74, DECK - 0.02], [x - 0.09, 0.9, 0.019]], thick: 0.055, top: 0.5, mirror: 'xy', surface: wood }),
+      part('leg', { shape: 'tube', path: [[x - 0.24, 0.74, DECK - 0.02], [x - 0.09, 0.9, 0]], thick: 0.055, top: 0.5, foot: true, mirror: 'xy', surface: wood }),
       part('bearer', { shape: 'box', size: [wide - 0.36, 0.06, 0.05], at: [0, 0.75, DECK - 0.08], mirror: 'y', surface: wood }),
       part('deck', { shape: 'box', size: [wide, LONG + 0.1, 0.035], at: [0, 0, DECK - 0.035], round: 0.01, surface: wood }),
       part('headboard', { shape: 'outline', outline, smooth: true, thick: 0.028, round: 0.008, at: [0, back + 0.04, head - high], rotate: [-6, 0, 0], surface: wood }),

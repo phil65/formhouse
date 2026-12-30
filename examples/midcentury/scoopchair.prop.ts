@@ -3,7 +3,7 @@ import type { Dice, OptionsOf, Where } from 'formhouse/piece'
 // A lounge chair: one upholstered shell that is seat, arms and back, on four slanting legs
 
 export const options = {
-  width: { type: 'number', minimum: 0.65, maximum: 1.1, multipleOf: 0.05, default: 0.8 },
+  width: { type: 'number', minimum: 0.65, maximum: 1.1, multipleOf: 0.05, default: 0.8, description: 'Of its shell; 6 cm more with the upholstery' },
   height: { type: 'number', minimum: 0.75, maximum: 1.1, multipleOf: 0.05, default: 0.95, description: 'Of its back' },
   wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Of its legs' },
   fabric: { type: 'string', format: 'color', default: '#6f8a80' },
@@ -25,7 +25,7 @@ export default function scoopchair(_: Where, dice: Dice, set: OptionsOf<typeof o
     name: 'Scoop chair',
     parts: [
       part('leg', {
-        shape: 'tube', path: [[width * 0.22, 0.17, 0.32], [width * 0.4, 0.31, 0.01]], thick: 0.042, top: 0.5, mirror: 'xy', surface: `wood:${set.wood}`,
+        shape: 'tube', path: [[width * 0.22, 0.17, 0.32], [width * 0.4, 0.31, 0]], thick: 0.042, top: 0.5, foot: true, mirror: 'xy', surface: `wood:${set.wood}`,
       }),
       part('cross', { shape: 'box', size: [width * 0.52, 0.42, 0.035], at: [0, 0, 0.275], round: 0.012, surface: `wood:${set.wood}` }),
       part('shell', {

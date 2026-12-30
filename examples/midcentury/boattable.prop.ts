@@ -35,7 +35,7 @@ export default function boattable(_: Where, _dice: Dice, set: OptionsOf<typeof o
     name: 'Boat table',
     parts: [
       part('top', { shape: 'outline', flat: true, smooth: true, outline, thick: 0.028, round: 0.009, at: [0, 0, HIGH - 0.028], surface: wood }),
-      part('leg', { shape: 'tube', path: [[...top, HIGH - 0.03], [...foot, 0.01]], thick: 0.056, top: 0.45, mirror: 'xy', surface: wood }),
+      part('leg', { shape: 'tube', path: [[...top, HIGH - 0.03], [...foot, 0]], thick: 0.056, top: 0.45, foot: true, mirror: 'xy', surface: wood }),
       part('bearer', { shape: 'box', size: [0.05, top[1] * 2 + 0.12, 0.05], at: [top[0], 0, HIGH - 0.075], round: 0.01, mirror: 'x', surface: wood }),
       part('beam', { shape: 'box', size: [top[0] * 2, 0.05, 0.05], at: [0, 0, HIGH - 0.075], surface: wood }),
       part('stretcher', { shape: 'tube', path: [[low, -wide, 0.35], [low, wide, 0.35]], thick: 0.026, mirror: 'x', surface: wood }),
