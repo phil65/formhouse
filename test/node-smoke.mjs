@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { test } from 'node:test'
-import { MaterialLibrary, buildObject, buildScenery, buildStructure } from '../dist/build/index.js'
+import { MaterialLibrary, buildObject, buildScenery, buildStructure, loadModel } from '../dist/build/index.js'
 import { createTools, systemPrompt } from '../dist/agent/index.js'
 import { exampleHouse } from '../dist/example.js'
 import { GERMAN } from '../dist/de.js'
@@ -39,6 +39,41 @@ const scenery = {
   ground: { hills: 9 },
   village: { houses: 40, ways: ['Mill Lane', 'Church Way', 'Long Street'] },
 }
+
+test('a finished 3D model is read without a page, in plain colors', async () => {
+  const picture = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+    'base64',
+  )
+  const bin = Buffer.concat([
+    Buffer.from(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]).buffer),
+    picture,
+    Buffer.alloc(2),
+  ])
+  const json = {
+    asset: { version: '2.0' },
+    scenes: [{ nodes: [0] }],
+    nodes: [{ mesh: 0 }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, material: 0 }] }],
+    materials: [{ pbrMetallicRoughness: { baseColorFactor: [1, 0, 0, 1], baseColorTexture: { index: 0 } } }],
+    textures: [{ source: 0 }],
+    images: [{ bufferView: 1, mimeType: 'image/png' }],
+    accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3', min: [0, 0, 0], max: [1, 1, 0] }],
+    bufferViews: [
+      { buffer: 0, byteLength: 36 },
+      { buffer: 0, byteOffset: 36, byteLength: picture.length },
+    ],
+    buffers: [{ byteLength: bin.length }],
+  }
+  const words = Buffer.from(JSON.stringify(json).padEnd(Math.ceil(JSON.stringify(json).length / 4) * 4))
+  const numbers = (...list) => Buffer.from(new Uint32Array(list).buffer)
+  const head = numbers(0x46546c67, 2, 28 + words.length + bin.length, words.length, 0x4e4f534a)
+  // Small buffers of Node lie in one large one that has other things in it.
+  const model = await loadModel(Buffer.concat([head, words, numbers(bin.length, 0x004e4942), bin]))
+  const colors = []
+  model.traverse(({ material }) => material && colors.push(material.color.getHexString()))
+  assert.deepEqual(colors, ['ff0000'])
+})
 
 test('a village is built without a page', async () => {
   const materials = new MaterialLibrary()

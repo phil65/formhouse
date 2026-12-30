@@ -256,6 +256,7 @@ assert.equal(whole.objects.at(-1).recipe.values.width, 0.5)
 Two stools of one file differ where `dice` decide something, each by its id or its `seed`. A piece can also `put` small things from
 other files on itself: that is what `read` is for here. `checkProp(text)` runs one file by itself, for whoever edits it: its size, its
 sliders, and what is wrong at which line. `propText` makes such a file from a piece that is in a house. More in [docs/props.md](docs/props.md).
+A finished 3D model is named the same way (`from: 'sofa.glb'`), as a trial: [docs/models.md](docs/models.md).
 
 **Eighteen pieces come along** and need no file: sofa, armchair, tables, chair, bench, bed, wardrobe, shelf, desk, lamps and more. A `look` gives all
 of them their colors, or says which files stand for them. [examples/gnome](examples/gnome) has a toadstool for an armchair.

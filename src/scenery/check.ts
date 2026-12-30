@@ -9,7 +9,7 @@ import { got, joined } from '../sandbox/words.js'
 import { drawingFaults, placedFaults } from './layouts/check.js'
 import { DRAWING, LAYOUTS, PARTS } from './layouts/fields.js'
 import { hasInside } from './insides/index.js'
-import { isGreen } from './layouts/sites.js'
+import { idIn, isGreen } from './layouts/sites.js'
 import type { Drawn } from './layouts/types.js'
 import { FACHWERK } from './fachwerk/index.js'
 import {
@@ -346,7 +346,8 @@ function waterFaults(scenery: Scenery, { missing = [], size, ways, short }: Layo
 }
 
 /** Changes to plots without a house: another seed may have moved them, so they are no errors. */
-function idleFaults({ changes = {} }: Scenery, { plots, used, ways, wanted, city, streets, sites }: Layout): Fault[] {
+function idleFaults(scenery: Scenery, { plots, used, ways, wanted, city, streets, sites }: Layout): Fault[] {
+  const { changes = {} } = scenery
   const ids = plots.map((plot) => plot.id)
   const wayIds = ways.map(({ id }) => id)
   const blocks = (city?.blocks ?? []).flatMap(({ id }) => id ?? [])
@@ -373,6 +374,7 @@ function idleFaults({ changes = {} }: Scenery, { plots, used, ways, wanted, city
         : fault('nothing stands on this site: name a style with from, as in from: lighthouse, or in landmark')
     }
     if (!ids.includes(id)) {
+      if (id === takenBack(scenery, { ways })) return []
       // Which of these there are is only known once the houses stand.
       if (isThingId(id, ways, streets?.frontage === 'garden')) return []
       const like = id.length <= 2 * LONGEST_NAME && compared++ < COMPARED ? closest(id, ids, 3) : []
@@ -406,10 +408,16 @@ export const noLandmark = (scenery: Scenery, why: string): Fault => ({
 
 const TOO_SMALL = `is too small for a building: ${WIDE[0]} × ${DEEP[0]} m at least`
 
-/** A landmark in a place that has no site for one. */
-function landmarkFaults(scenery: Scenery, { sites = [], plots }: Layout): Fault[] {
+/** The id of the site in a village or a city whose landmark is taken back with `none`, whether there would be room for it or not. */
+function takenBack({ landmark, changes = {}, layout }: Scenery, { ways }: Pick<Layout, 'ways'>): string | undefined {
+  const id = idIn(ways, 'green')
+  return landmark !== undefined && !layout && Object.hasOwn(changes, id) && changes[id] === 'none' ? id : undefined
+}
+
+/** A landmark in a place that has no room for its site. */
+function landmarkFaults(scenery: Scenery, { sites = [], plots, ways }: Layout): Fault[] {
   const { landmark, changes = {}, layout, city } = scenery
-  if (landmark === undefined) return []
+  if (landmark === undefined || takenBack(scenery, { ways })) return []
   const fault = (message: string) => [{ message: `landmark: ${message}`, item: scenery, key: 'landmark' }]
   const first = sites.find(({ is }) => isGreen(is))
   if (first) {
@@ -422,7 +430,7 @@ function landmarkFaults(scenery: Scenery, { sites = [], plots }: Layout): Fault[
     ? 'there is no room for its site here: another seed, a larger ground.size'
     : city
       ? 'no park has room for a landmark here: leave a block free with changes: { block-1-1: none }'
-      : 'only a layout keeps a site for one: layout: old-town'
+      : 'there is no room for its site beside a way here: fewer houses, another seed, a larger ground.size'
   const plot = city ? 'block-1-1-s1' : 'square-1'
   return fault(`${why}, or name the style at a plot, as in changes: { ${plot}: { from: ${landmark} } }`)
 }

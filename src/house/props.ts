@@ -158,7 +158,8 @@ const objectFaults = (objects: readonly HouseObject[], of: FindProp, severity: P
     const { id, from, options, changes } = object
     const { faults = [], file = from } = (from === undefined ? undefined : of(object)) ?? {}
     return faults.flatMap((fault): Fault[] => {
-      if (fault.severity !== severity || (severity === 'warning' && !fault.change)) return []
+      if (fault.severity !== severity || (severity === 'warning' && !fault.change && fault.option === undefined))
+        return []
       const { message, line, option, change } = fault
       const kind = severity === 'warning' ? { kind: 'piece' as const, id } : {}
       if (change) {
@@ -168,7 +169,8 @@ const objectFaults = (objects: readonly HouseObject[], of: FindProp, severity: P
       return [
         {
           message: `object "${id}": the file "${file}"${line === undefined ? '' : `, line ${line},`} ${message}`,
-          ...(option === undefined ? { item: object, key: 'from' } : { item: options, key: option }),
+          ...(option === undefined || !options ? { item: object, key: 'from' } : { item: options, key: option }),
+          ...kind,
         },
       ]
     })

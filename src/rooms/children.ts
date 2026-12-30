@@ -5,7 +5,7 @@ export const options: Options = {
   bunk: {
     type: 'boolean',
     default: false,
-    description: 'A loft for one, a bunk for two and a separate bed for a third child',
+    description: 'A bunk bed: a loft for one, a bunk for two and a separate bed for a third child',
   },
   children: {
     type: 'integer',
@@ -17,7 +17,7 @@ export const options: Options = {
   desk: {
     type: 'boolean',
     default: true,
-    description: 'For school',
+    description: 'A desk for school',
   },
   full: {
     type: 'number',
@@ -64,9 +64,9 @@ export const meta = {
 } as const
 
 export const options = {
-  bunk: { type: 'boolean', default: false, description: 'A loft for one, a bunk for two and a separate bed for a third child' },
+  bunk: { type: 'boolean', default: false, description: 'A bunk bed: a loft for one, a bunk for two and a separate bed for a third child' },
   children: { type: 'integer', minimum: 1, maximum: 3, default: 1, description: 'A bed for each, as far as there is room' },
-  desk: { type: 'boolean', default: true, description: 'For school' },
+  desk: { type: 'boolean', default: true, description: 'A desk for school' },
   full: { type: 'number', minimum: 0, maximum: 1, multipleOf: 0.1, default: 0.6, description: 'How much else there is' },
   tidy: { type: 'number', minimum: 0, maximum: 1, multipleOf: 0.1, default: 0.4, description: 'How straight everything stands' },
   colors: { type: 'string', enum: ['any', 'earth', 'sea', 'berry', 'forest', 'plain'], default: 'any' },
