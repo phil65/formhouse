@@ -35,7 +35,7 @@ import {
 } from '../house/props.js'
 import { type Furnished, isFurnished, roomKey, thingsOf, withRooms } from '../house/rooms.js'
 import type { Change, Changes, Control, Floor, House, HouseObject, Opening, P2, P3, Room } from '../house/schema.js'
-import { validateObject } from '../house/validate.js'
+import { refuseBroken, validateObject } from '../house/validate.js'
 import { bench, designProblems, named } from '../house/workshop.js'
 import type { RunOptions, Signal } from '../sandbox/code.js'
 import { chance } from '../sandbox/dice.js'
@@ -517,6 +517,12 @@ export async function runHouse(
   return find
 }
 
+/** Only a whole house as it was written. */
+function refuseOthers(house: WrittenHouse): void {
+  refuseFilled(house)
+  refuseBroken(house)
+}
+
 async function contentOf(read: ReadProp, name: string): Promise<FileContent> {
   try {
     return await read(name)
@@ -531,7 +537,7 @@ async function contentOf(read: ReadProp, name: string): Promise<FileContent> {
  * (`checkHouse` with `props: of`).
  */
 export async function fillProps(house: WrittenHouse, files: Files, options?: PropsOptions): Promise<Props> {
-  refuseFilled(house)
+  refuseOthers(house)
   const textOf = reader(files, options?.read)
   const of = await runHouse(house, files, { ...options, textOf })
   const things = withRooms(house, of).objects
@@ -562,7 +568,7 @@ export async function settleRooms(
   files: Files,
   { rooms, ...options }: PropsOptions & { rooms?: string[] } = {},
 ): Promise<{ house: WrittenHouse; problems: Props['problems'] }> {
-  refuseFilled(house)
+  refuseOthers(house)
   const of = await runHouse(house, files, options)
   return settledIn(house, of, ({ id }) => !rooms || rooms.includes(id))
 }
@@ -587,7 +593,7 @@ export async function freezeHouse(
   files: Files,
   { ids, read, ...options }: PropsOptions & { ids?: string[] } = {},
 ): Promise<{ house: WrittenHouse; problems: Props['problems'] }> {
-  refuseFilled(house)
+  refuseOthers(house)
   const textOf = reader(files, read)
   const isMeant = ({ id }: { id: string }) => !ids || ids.includes(id)
   const hasRooms = house.floors.some(({ rooms }) => rooms.some((room) => isFurnished(room) && isMeant(room)))
@@ -740,7 +746,7 @@ export async function checkRoom(
   text: string,
   { house = trialRoom(), room: id = TRIAL, options, seed, look, changes, files, ...work }: RoomCheckOptions = {},
 ): Promise<RoomCheck> {
-  refuseFilled(house)
+  refuseOthers(house)
   const all = { ...files, '': text }
   const next = {
     ...house,

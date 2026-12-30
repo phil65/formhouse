@@ -23,6 +23,7 @@ import { isStandardRoom } from '../rooms/index.js'
 import { pointInPolygon } from './plan.js'
 import type { House, HouseObject, Room } from './schema.js'
 import { SURFACE_FIELDS } from './surface.js'
+import { refuseBroken } from './validate.js'
 
 /**
  * What a file is used as: a picture on a surface, the program of a piece (`from`) or of a room, which `fillProps` runs, or a
@@ -59,6 +60,7 @@ export const LARGEST_PHOTO = 20_000_000
 
 /** The files a house names, each once. Of a list in a look it is the one this house has. */
 export function filesOf(house: House): NamedFile[] {
+  refuseBroken(house)
   const files = new Map<string, NamedFile>()
   const note = (name: string, kind: FileKind, use: FileUse) => {
     const file = files.get(`${kind} ${name}`) ?? { name, kind, uses: [] }

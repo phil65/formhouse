@@ -7,10 +7,12 @@ import { applyOps } from '../src/house/edit'
 import { fileProblems, type Files, filesOf, LARGEST_PHOTO, pictureIn, readFiles } from '../src/house/files'
 import { pieceOf } from '../src/house/furniture'
 import { bringPatterns, patternImage, svgOf } from '../src/house/pattern'
+import type { House } from '../src/house/schema'
 import { HouseStore } from '../src/house/store'
 import { validateHouse } from '../src/house/validate'
 import { bench } from '../src/house/workshop'
 import { exampleHouse } from '../src/example'
+import { checkRoom, fillProps, freezeHouse, settleRooms } from '../src/props/fill'
 
 const LOGO = '<svg viewBox="0 0 3 1"><rect width="3" height="1" fill="#c33"/></svg>'
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3])
@@ -294,4 +296,34 @@ describe('the agent', () => {
     const [plain] = createTools(store)
     await expect(plain!.handler({ label: 'x', code: 'pattern("map", {image: "b.png"})' })).rejects.toThrow('photo of')
   })
+})
+
+test('a house that is not whole is refused with the field that is missing, before a file is read or run', async () => {
+  const whole = exampleHouse()
+  const none = () => {
+    throw new Error('nothing is read')
+  }
+  const { scene: _, ...dark } = whole
+  const { floors: __, ...flat } = whole
+  const cases: [unknown, string][] = [
+    [dark, 'house: scene must be an object, got nothing'],
+    [flat, 'house: floors must be an array, got nothing'],
+    [{ ...whole, name: 3, objects: {} }, 'house: objects must be an array, got {}'],
+    [{ ...whole, scene: { ...whole.scene, zones: undefined } }, 'scene: zones must be an array, got nothing'],
+    [{ ...whole, floors: [{ ...whole.floors[0], rooms: undefined }] }, 'rooms must be an array, got nothing'],
+    [{ ...whole, objects: [null] }, 'object 1: must be an object, got null'],
+    [{ ...whole, materials: { logo: null } }, 'material "logo": must be an object, got null'],
+    [undefined, 'house: must be an object, got nothing'],
+    [{ from: 'fachwerk' }, 'this house names a style in "from"'],
+  ]
+  for (const [house, message] of cases) {
+    const given = house as House
+    expect(() => filesOf(given)).toThrow(message)
+    await expect(readFiles(given, none)).rejects.toThrow(message)
+    for (const work of [fillProps, freezeHouse, settleRooms]) await expect(work(given, {})).rejects.toThrow(message)
+    // Without a house it takes one of its own.
+    if (house) await expect(checkRoom('', { house: given })).rejects.toThrow(message)
+  }
+  // What is wrong in it otherwise is for the check to say.
+  expect(filesOf({ ...whole, name: 3 } as unknown as House)).toEqual(filesOf(whole))
 })

@@ -32,7 +32,7 @@ function asJson(v: unknown): string | undefined {
 const round = (n: number) => Math.round(n * 100) / 100
 
 /** What a shape can't do without. */
-const NEEDED: Record<Part['shape'], (keyof Part)[]> = {
+export const NEEDED: Record<Part['shape'], (keyof Part)[]> = {
   box: ['size', 'surface'],
   cylinder: ['size', 'surface'],
   sphere: ['size', 'surface'],
@@ -60,8 +60,7 @@ function shapeFaults(part: Part): [string, keyof Part][] {
     out.push(['profile of a tube is a cross-section: at least 3 corners [across, up] around something', 'profile'])
   if (shape === 'sphere' && hollow !== undefined && !half)
     out.push(['only half a sphere is hollow: add half: true', 'hollow'])
-  if (part.foot && (shape !== 'tube' || (path && !feetOf(part).length)))
-    out.push([footFault(part), 'foot'])
+  if (part.foot && (shape !== 'tube' || (path && !feetOf(part).length))) out.push([footFault(part), 'foot'])
   for (const one of repeat ? [repeat].flat() : []) {
     const { count, step, to, around, center, angle, upright, path: line, every } = one
     if (count === undefined && !(line && every !== undefined))
@@ -83,7 +82,8 @@ function shapeFaults(part: Part): [string, keyof Part][] {
 }
 
 function footFault({ shape, closed }: Part): string {
-  if (shape !== 'tube') return `foot is for a tube, "${shape}" has none: a slanted leg is a tube with both its ends in path`
+  if (shape !== 'tube')
+    return `foot is for a tube, "${shape}" has none: a slanted leg is a tube with both its ends in path`
   if (closed) return 'foot: a closed tube has no ends to stand on: leave out foot or closed'
   return 'foot: no end of its path comes down steeply enough to stand on (30 degrees or more): leave it out, or end the path further down'
 }
@@ -123,6 +123,33 @@ export function houseFaults(value: unknown): Fault[] {
   // How things fit together is only worth a look when every field is what it should be.
   if (!problems.length) checkRelations(value as House, noteIn(problems))
   return problems
+}
+
+/** All there is to walk through in a house, down to what has no lists any more. */
+const isWhole = (house: unknown): house is House => {
+  const all = (list: unknown, ...within: string[]): boolean =>
+    Array.isArray(list) && list.every((one) => isRecord(one) && within.every((field) => all(one[field])))
+  return (
+    isRecord(house) &&
+    isRecord(house.materials) &&
+    Object.values(house.materials).every(isRecord) &&
+    isRecord(house.scene) &&
+    all(house.scene.zones) &&
+    all(house.floors, 'walls', 'rooms') &&
+    (house as unknown as House).floors.every(({ walls }) => all(walls, 'openings')) &&
+    all(house.roofs, 'items') &&
+    all(house.objects)
+  )
+}
+/**
+ * For what goes through a house that nobody has checked: throws with the field that is missing or no list. Whatever else is
+ * wrong in it is for the check to say.
+ */
+export function refuseBroken(house: unknown): void {
+  if (isWhole(house)) return
+  const faults = houseFaults(house)
+  const { message } = faults.find(({ message: text }) => /must be an (array|object)/.test(text)) ?? faults[0]!
+  throw new TypeError(message)
 }
 
 const noteIn =
