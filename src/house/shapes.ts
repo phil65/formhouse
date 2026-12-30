@@ -129,7 +129,13 @@ function isTooDeep(value: unknown): boolean {
 const isControls = (v: unknown) =>
   Array.isArray(v) &&
   v.length <= 100 &&
-  v.every((control) => isRecord(control) && typeof control.name === 'string' && isSetting(control.value))
+  v.every((one) => {
+    if (!isRecord(one) || typeof one.name !== 'string' || !isSetting(one.value)) return false
+    if (one.kind === 'number') return Number.isFinite(one.min) && Number.isFinite(one.max)
+    if (one.kind === 'choice')
+      return Array.isArray(one.options) && one.options.every((text) => typeof text === 'string')
+    return one.kind === 'color' || one.kind === 'switch'
+  })
 const sources = test({ type: 'object', additionalProperties: { type: 'string' } }, (v) =>
   isRecord(v) && Object.values(v).every((one) => typeof one === 'string')
     ? undefined

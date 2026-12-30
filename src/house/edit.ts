@@ -607,6 +607,7 @@ function remove(house: House, op: CleanOp): Done {
     extra = ` with ${count - house.objects.length} objects on it`
     if (house.lines) house.lines = house.lines.filter((line) => line.floor !== id)
     if (house.underlays) house.underlays = house.underlays.filter((one) => one.floor !== id)
+    if (house.builds) house.builds = house.builds.filter((one) => one.floor !== id)
   }
   if (!house.lines?.length) delete house.lines
   if (kind === 'circuit') for (const o of house.objects) if (o.circuit === id) delete o.circuit

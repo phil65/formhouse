@@ -173,6 +173,23 @@ describe('in a house', () => {
     expect([none.builds, none.sources]).toEqual([undefined, undefined])
   })
 
+  test('goes with its floor', async () => {
+    const start = edit(blank(), { op: 'add', to: 'floors', item: { id: 'attic', name: 'Attic', height: 2.4 } })
+    const { house } = await rebuild(start, 'stadium', { code: STADIUM, floor: 'attic', options: { rows: 2 } })
+    expect(at(house, 'north').floor).toBe('attic')
+    expect(edit(house, { op: 'remove', id: 'attic' })).toEqual(blank())
+  })
+
+  test('a file with a damaged one is refused', async () => {
+    const house = await built()
+    const [build] = house.builds!
+    const wrongIn = (more: object) => validateHouse({ ...house, builds: [{ ...build!, ...more }] })
+    expect(wrongIn({ controls: [{ name: 'rows', kind: 'number', value: 3 }] })[0]).toContain('controls')
+    expect(wrongIn({ from: 'other.build.ts' })[0]).toContain('no program "other.build.ts"')
+    expect(wrongIn({ id: 'room-1' })[0]).toContain('already in use')
+    expect(wrongIn({ changes: 3 })[0]).toContain('changes')
+  })
+
   test('a second one takes the program of the first, and a change of it goes for both', async () => {
     const { house } = await rebuild(await built(), 'small', {
       like: 'stadium',

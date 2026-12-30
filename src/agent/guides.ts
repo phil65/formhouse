@@ -190,7 +190,7 @@ export default function market({ stalls, awning }, dice) {
   ] })
   return { things: [Array.from({ length: stalls }, (_, i) => stall(i)), thing("bench", { type: "bench", at: [0, 5] })] }
 }\`})
-- The program knows nothing of the house: no house, add, check or pattern, no Math.random. thing(name, fields) takes the fields of add() but no place in words: at: [x, y] in metres from the middle of the build, rotation in degrees. Its result goes into things; lists in lists and false are fine. arc({…}) is there. Patterns are drawn before, with pattern(), and used by name.
+- The program knows nothing of the house: no house, add, check or pattern, no Math.random. thing(name, fields) takes the fields of add() but no place in words: at: [x, y] in metres from the point where the build stands, rotation in degrees. Let that be the point that stays when it grows: the middle, or the corner by the house. Its result goes into things; lists in lists and false are fine. arc({…}) is there. Patterns are drawn before, with pattern(), and used by name.
 - Names stay the same when an option changes: "stall-3", "row-12", for things and for parts. Changes by hand are kept by them.
 - options, at most 12: numbers with minimum, maximum and default (multipleOf: steps), {type: "string", enum: […]}, {type: "string", format: "color"}, {type: "boolean"}. What people would want to set: how many, how long, colors. Other measures are constants on top.
 - dice.between(name, from, to), .whole, .pick(name, list), .chance(name, share): the same every time; another seed is another throw.
