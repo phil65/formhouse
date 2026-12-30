@@ -1,6 +1,7 @@
 /** Runs the file of a room: options, and a function that gives back things with a place in words. */
 import { checkPlace, type Place, type Places, PlaceError } from '../house/place.js'
 import type { PropFault } from '../house/props.js'
+import { readLook } from '../house/look.js'
 import { isRecord } from '../house/shapes.js'
 import type { HouseObject, Look, P2, P3, Rect, Side, Surface } from '../house/schema.js'
 import { validateObject } from '../house/validate.js'
@@ -12,6 +13,9 @@ import { roomAreas } from './room-areas.js'
 import { roomGrid } from './room-grid.js'
 import { got } from '../sandbox/words.js'
 import { type About, aboutOf, NoTime, ONE, rounded } from './program.js'
+
+/** The functions there are in the file of a room. */
+export const HELPERS = ['thing', 'roomGrid', 'roomAreas'] as const
 
 const LARGEST = 500_000
 /** Things of one arrangement. */
@@ -124,7 +128,7 @@ export async function roomProgramOf(text: string, limits: RunOptions = {}): Prom
     const generator = generatorOf(text, {
       timeout: ONE,
       most: LARGEST,
-      helpers: ['thing', 'roomGrid', 'roomAreas'],
+      helpers: HELPERS,
       refuse: REFUSE,
     })
     const found = await generator.constants(['options', 'meta'], limits)
@@ -224,17 +228,21 @@ function sorted(value: unknown, made: Listed[]): RoomRun {
       own.push({ ...thing })
     }
     if (own.length > MOST_THINGS) return broken(error(`has ${own.length} things, at most ${MOST_THINGS}`))
-    listed.push(own)
+    // One that is empty would have nothing left out, and be better than any other.
+    if (own.length) listed.push(own)
   }
-  if (!listed.some((one) => one.length)) return broken(error(`makes no things: ${like}`))
+  if (!listed.length) return broken(error(`makes no things: ${like}`))
   const wrong = wrongPaint({ walls, floor })
   if (wrong) return broken(error(`gives back ${wrong}`))
+  const faults = (look ? readLook(look).wrong : []).map(({ message }): PropFault => {
+    return { ...error(`gives back a look of which something does nothing: ${message}`), severity: 'warning' }
+  })
   return {
     arrangements: listed,
     ...(typeof walls === 'string' && { walls }),
     ...(typeof floor === 'string' && { floor }),
-    ...(look !== undefined && { look: look as Look }),
-    faults: [],
+    ...(isRecord(look) && { look: look as Look }),
+    faults,
   }
 }
 

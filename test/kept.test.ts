@@ -155,6 +155,19 @@ test('the helper keeps a film, plays it again, hears what a change did to it, an
   expect(store.house.films).toHaveLength(3)
 })
 
+test('a film kept in a run that began anew was never kept', async () => {
+  const cube = `export default () => ({ parts: [part('box', { shape: 'box', surface: 'wood', size: [2, 2, 2], at: [0, 0, 0] })] })`
+  const store = new HouseStore({ original: house })
+  const [tool] = createTools(store, undefined, { props: () => cube })
+  // How large it is only the second run knows.
+  const code = `const id = add('custom', { from: 'cube.prop.ts', at: [4, 4.6], floor: 'ground' })
+    if (house.get(id).size[0] !== 2) film(${JSON.stringify(SHOTS)}, { keep: 'Fireplace' })
+    remove(id)`
+  const parts = (await tool!.handler({ label: 'x', code })) as { text?: string }[]
+  expect(store.house.films).toBeUndefined()
+  expect(parts.map(({ text }) => text ?? '').join()).not.toContain('kept')
+})
+
 test('the way of the camera is drawn in the colors of what was found on it', () => {
   const blocked = structuredClone(house)
   blocked.objects.push({ id: 'in-the-way', type: 'wardrobe', floor: 'ground', position: [4, 4.6], rotation: 0 })

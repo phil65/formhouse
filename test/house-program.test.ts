@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'bun:test'
-import { checkHouse } from '../src/index'
+import { checkHouse, validateHouse } from '../src/index'
 import { NO_VIEW } from '../src/agent/no-view'
 import { runTool } from '../src/agent/script'
 import { blankHouse } from '../src/house/blank'
@@ -86,7 +86,7 @@ describe('the program of a house', () => {
     expect(widthOf(house!)).toBe(7.2691)
   })
 
-  test('places pieces as large as the look makes them, and gives no house that is wrong', async () => {
+  test('places pieces as large as the look makes them, and gives no house with an id twice', async () => {
     const box = `export const options = { depth: { type: 'number', minimum: 1, maximum: 3, default: 1 } }
 export default function (_, dice, { depth }) { return { parts: [part('box', { shape: 'box', size: [1, depth, 1], at: [0, 0, 0], surface: 'wood' })] } }`
     const put = `export default function () { add('custom', { from: 'box.prop.ts', id: 'box', place: { room: 'room-1', against: 'north' } }) }`
@@ -95,9 +95,10 @@ export default function (_, dice, { depth }) { return { parts: [part('box', { sh
     // Half of 3 m and the wall
     expect(house!.objects[0]!.position[1]).toBeLessThan(6.4)
     const twice = `export default function () { set('room-1', { from: 'bedroom' }); add('chair', { id: 'room-1.bed', at: [5, 4] }) }`
-    const wrongly = await growHouse({ from: FILE }, { styleOf: () => twice })
-    expect(wrongly.house).toBeUndefined()
-    expect(wrongly.problems[0]!.message).toContain('room-1.bed')
+    // What the program put there stays, and the bed of the room is left out: no id is there twice.
+    const { house: own } = await growHouse({ from: FILE }, { styleOf: () => twice })
+    expect(validateHouse(own!)).toEqual([])
+    expect(own!.objects.find(({ id }) => id === 'room-1.bed')).toMatchObject({ type: 'chair', position: [5, 4] })
   }, 20_000)
 
   test('stops when nobody waits for it any more', async () => {

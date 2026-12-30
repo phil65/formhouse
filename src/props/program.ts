@@ -9,6 +9,9 @@ import { type Generator, generatorOf, type Help, NO_FUNCTION } from '../sandbox/
 import { type Options, optionsIn, type OptionValues } from '../sandbox/options.js'
 import { got } from '../sandbox/words.js'
 
+/** The functions there are in the file of a piece. */
+export const HELPERS = ['part', 'put'] as const
+
 /** Milliseconds for one run. */
 export const ONE = 3000
 /** Bytes of what a run gives back: 2000 parts have some 300,000. */
@@ -90,7 +93,7 @@ const broken = (...faults: PropFault[]): Made => ({ parts: [], puts: [], faults 
 /** Reads it, which runs what stands outside of its function: once for as many options and seeds as there are. */
 export async function programOf(text: string, limits: RunOptions = {}): Promise<PropProgram | PropFault[]> {
   try {
-    const generator = generatorOf(text, { timeout: ONE, most: LARGEST, helpers: ['part', 'put'], refuse: REFUSE })
+    const generator = generatorOf(text, { timeout: ONE, most: LARGEST, helpers: HELPERS, refuse: REFUSE })
     const found = await generator.constants(['options', 'meta'], limits)
     const { options, wrong } = optionsIn(found.options)
     if (wrong.length)
