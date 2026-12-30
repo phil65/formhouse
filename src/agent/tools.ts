@@ -65,6 +65,8 @@ export interface ViewControl {
   select?(ids: string[]): void
   /** Moves the person's camera. */
   show(target: ViewTarget): void
+  /** Moves the person's camera only if they don't see this thing or room well; `top`: pixels something lies over there. */
+  reveal?(id: string, top: number): void
   /** A PNG or JPEG data URL; doesn't move the person's camera. An empty target: what they see now. */
   capture(target: ViewTarget): Promise<string>
   /** Stills of a film on one picture; `dark`: the numbers of those that are nearly black. */

@@ -10,7 +10,7 @@ import { skylightArea } from '../src/build/roofs'
 import { CATALOG } from '../src/house/catalog'
 import { applyOps } from '../src/house/edit'
 import { Furniture } from '../src/house/furniture'
-import type { House, Roof, RoofItem } from '../src/house/schema'
+import type { House, Roof, RoofItem, View } from '../src/house/schema'
 import { floorElevation } from '../src/house/plan'
 import { roofItemBounds } from '../src/house/roof'
 import { HouseStore } from '../src/house/store'
@@ -514,6 +514,52 @@ test('power on every floor: the walls get see-through by themselves', async () =
   expect(taken[0]).toEqual({ view: 'ground', lines: true })
   expect(text).toContain('now sees: ground, with the cables in the walls')
   expect(text).not.toContain('No cable goes to')
+})
+
+describe('the person sees what was changed', () => {
+  /** What they are shown when they look at `view`, and what only has to be in sight. */
+  const after = async (view: View, code: string) => {
+    const [shown, revealed]: [ViewTarget[], string[]] = [[], []]
+    const control: ViewControl = {
+      current: () => ({ view }),
+      selected: () => null,
+      show: (target) => void shown.push(target),
+      reveal: (id) => void revealed.push(id),
+      capture: () => Promise.resolve(''),
+    }
+    const content = (await runTool(new HouseStore({ original }), control, {}).handler({ code })) as { text?: string }[]
+    return { shown, revealed, text: content.map((one) => one.text ?? '').join('\n') }
+  }
+  const turn = (...ids: string[]) =>
+    ids.map((id) => `set("${id}", {rotation: house.get("${id}").rotation + 5})`).join('\n')
+
+  test('what is gone: the room it was in, and nothing moves where they see that', async () => {
+    expect((await after('ground', 'remove("double-bed")')).shown).toEqual([{ view: 'upper', focus: 'bedroom' }])
+    expect(await after('ground', 'remove("coffee-table")')).toMatchObject({ shown: [], revealed: ['living'] })
+    expect((await after('upper', 'remove("snowman")')).shown).toEqual([{ view: 'outside' }])
+  })
+
+  test('on several floors: theirs if something was changed there, else the one with most', async () => {
+    const both = await after('upper', turn('coffee-table', 'armchair', 'double-bed'))
+    expect(both.shown).toEqual([{ view: 'upper', focus: 'double-bed' }])
+    expect(both.text).toContain("Changed where they don't look now: ground (coffee-table and armchair)")
+    expect((await after('outside', turn('coffee-table', 'armchair', 'double-bed'))).shown).toEqual([
+      { view: 'ground', focus: 'living' },
+    ])
+    expect((await after('ground', turn('armchair', 'pickup'))).shown).toEqual([{ view: 'ground', focus: 'armchair' }])
+    expect((await after('outside', 'for (const r of house.rooms) set(r.id, {walls: "#ddeeff"})')).shown).toHaveLength(1)
+  })
+
+  test('a color moves them only if they do not see it, the time of day never', async () => {
+    expect(await after('ground', 'set("kitchen", {walls: "#ddeeff"})')).toMatchObject({
+      shown: [],
+      revealed: ['kitchen'],
+    })
+    expect(await after('ground', 'set("scene", {time: "evening"})')).toMatchObject({ shown: [], revealed: [] })
+    expect(
+      (await after('ground', 'set("scene", {time: "evening"}); set("double-bed", {surface: "red"})')).shown,
+    ).toEqual([{ view: 'upper', focus: 'double-bed' }])
+  })
 })
 
 test('mostly furniture on two floors: no look into the walls', () => {

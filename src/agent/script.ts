@@ -287,6 +287,51 @@ export function viewOfChanges(house: House, ids: string[]): ViewTarget | undefin
   }
 }
 
+/** What was changed in one of several views. */
+interface Part {
+  view: View
+  /** What of it there is to look at. */
+  ids: string[]
+  /** What is told of it: also what is gone. */
+  names: string[]
+}
+
+/**
+ * What was changed by the views it is seen in, those with most of it first. For what is gone stands what it was in: the
+ * room, the wall, the floor. Weather and time of day are seen from everywhere.
+ */
+function partsOf(before: House, after: House, ids: string[]): Part[] {
+  const parts = new Map<View, Part & { gone: string[] }>()
+  for (const id of ids) {
+    const now = find(after, id)
+    const found = now ?? find(before, id)
+    if (!found || found.kind === 'scene' || found.kind === 'circuit') continue
+    const view = viewOf(now ? after : before, found)
+    const known = view === 'outside' || after.floors.some((floor) => floor.id === view) ? view : 'outside'
+    const part = parts.get(known) ?? { view: known, ids: [], names: [], gone: [] }
+    parts.set(known, part)
+    part.names.push(id)
+    if (now) part.ids.push(id)
+    else part.gone.push(placeOf(before, after, found) ?? (known === 'outside' ? 'house' : known))
+  }
+  return [...parts.values()]
+    .map(({ gone, ...part }) => ({ ...part, ids: part.ids.length ? part.ids : [...new Set(gone)] }))
+    .sort((a, b) => b.names.length - a.names.length)
+}
+
+/** What a thing that is gone was in, if that is still there. */
+function placeOf(before: House, after: House, found: Found): string | undefined {
+  const id =
+    found.kind === 'object'
+      ? thing(before, found).room
+      : found.kind === 'opening'
+        ? found.wall.id
+        : found.kind === 'roofItem'
+          ? found.roof.id
+          : undefined
+  return id && find(after, String(id)) ? String(id) : undefined
+}
+
 /** The side of the house from which an outer wall, a door or a window is seen. */
 function sideSeen(found: Found): Side | undefined {
   if (found.kind === 'opening') return outsideOf(found)
@@ -937,6 +982,8 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           lines.push(`return problems({kind: "${kindOfMost(problems)}"}) lists those of one kind, problems() all`)
         // The last correction is mostly something small; they want to see the whole.
         if (current !== wish()) [touched, current] = [new Set(), wish()]
+        /** What there is to look at; time of day and weather are seen from everywhere. */
+        const seen = ids.filter((id) => id !== 'scene')
         for (const id of ids) touched.add(id)
         // Only a hint: whoever wants a socket somewhere, or records those there are, needs no cable.
         const bare = withoutCable(draft, touched)
@@ -960,21 +1007,24 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
               `The kept film ${one.id} ("${one.name}") has something in its way now: ${remarkText(draft, remarks[0]!, one.things ?? [])}${remarks.length > 1 ? `, and ${remarks.length - 1} more` : ''}. ${again}.`,
             )
         }
-        const own =
-          viewOfChanges(
-            draft,
-            [...touched].filter((id) => find(draft, id)),
-          ) ?? viewOfChanges(draft, ids)
+        const now = attempt(() => view.current()) ?? {}
+        const inView = now.view ?? 'outside'
+        const parts = partsOf(start, draft, [...changed])
+        // What no single view shows: where they are looking if something was changed there, else where most was.
+        const part = parts.find((one) => one.view === inView) ?? parts[0]
+        const inOne = part && (viewOfChanges(draft, part.ids) ?? { view: part.view })
+        const about = [...touched].filter((id) => id !== 'scene' && find(draft, id))
+        const whole = viewOfChanges(draft, about) ?? (parts.length > 1 ? viewOfChanges(draft, seen) : undefined)
+        // Of a wish in several programs the whole, unless this one was about something else.
+        const own = whole && seen.length && parts.some((one) => one.view === whole.view) ? whole : inOne
         // Other places than before are worth a look; a new color isn't.
         const old = new Map(start.objects.map((o) => [o.id, o]))
-        const moved = ids.filter((id) => {
+        const moved = seen.filter((id) => {
           const object = draft.objects.find((o) => o.id === id)
-          return object
-            ? whereabouts(object) !== whereabouts(old.get(id))
-            : find(draft, id)!.kind !== 'scene' && !colorOnly(start, draft, id)
+          return object ? whereabouts(object) !== whereabouts(old.get(id)) : !colorOnly(start, draft, id)
         })
         if (!pictures.length && moved.length) {
-          pictures.push(viewOfChanges(draft, moved) ?? { view: 'outside' })
+          pictures.push(viewOfChanges(draft, moved) ?? own ?? { view: 'outside' })
           const looks = (o: HouseObject | undefined) => o && JSON.stringify([o.type, o.size, o.parts])
           const designed = moved.filter((id) => {
             const object = draft.objects.find((o) => o.id === id)
@@ -985,9 +1035,18 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           const rest = designed.slice(most)
           if (rest.length) hints.add(`Not shown alone: ${rest.join(', ')}; look({focus: id, alone: true}) does it.`)
         }
-        const now = attempt(() => view.current()) ?? {}
-        // They are looking there already: no need to move their view for a color.
-        if (!shown && own && (moved.length || own.view !== (now.view ?? 'outside'))) shown = own
+        if (!shown && own) {
+          if (moved.length || own.view !== inView) shown = own
+          // They are looking there already: for a color, or for what is gone, only if they don't see the place.
+          else if (own.focus) attempt(() => view.reveal?.(own.focus!, 0))
+          const elsewhere = parts.filter((one) => one.view !== own.view)
+          const things = seen.map((id) => find(draft, id)!)
+          // A new building is seen from outside with all that is in it.
+          if (elsewhere.length && !(things.length && isBuilding(draft, things)))
+            hints.add(
+              `Changed where they don't look now: ${elsewhere.map((one) => `${one.view} (${listed(few(one.names))})`).join('; ')}. Tell them, or show(…) it.`,
+            )
+        }
       }
       if (shown) {
         const target = shown
@@ -1093,8 +1152,8 @@ async function troubleOf(files: NonNullable<ToolOptions['files']>, house: House)
   }
 }
 
-/** So much that went along is told by name. */
-const MOST_GONE = 6
+/** So much that went along, or is elsewhere, is told by name. */
+const MOST_NAMED = 6
 
 /** What is gone with a thing that was removed and that the program did not name itself: nobody notices a lost window. */
 function goneWith(before: House, after: House, { kind, id }: Found, named: ReadonlySet<string>): string {
@@ -1109,11 +1168,12 @@ function goneWith(before: House, after: House, { kind, id }: Found, named: Reado
           (['object', 'line', 'underlay'].includes(one.kind) && (one.item as { floor?: string }).floor === id)))
     return isIn && !left.has(one.id) && !named.has(one.id) ? [one.id] : []
   })
-  const more = parts.length - MOST_GONE
-  // One more is said as quickly as its name.
-  const names = more > 1 ? [...parts.slice(0, MOST_GONE), `${more} more`] : parts
-  return names.length ? `, with ${listed(names)}` : ''
+  return parts.length ? `, with ${listed(few(parts))}` : ''
 }
+
+/** The first of them, and how many more there are; one more is said as quickly as its name. */
+const few = (names: string[]): string[] =>
+  names.length > MOST_NAMED + 1 ? [...names.slice(0, MOST_NAMED), `${names.length - MOST_NAMED} more`] : names
 
 /** What is different in the end, one line per thing, however often a program changed it on the way. */
 function summarize(before: House, after: House, ids: string[]): string[] {

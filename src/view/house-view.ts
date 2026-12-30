@@ -153,6 +153,13 @@ export class HouseView implements ViewControl {
     this.#cameras.show(target)
   }
 
+  /** Moves the camera only if this thing or room isn't well in sight; `top`: pixels something lies over there. */
+  reveal(id: string, top = 0): void {
+    if (this.#gone) return
+    this.projector.stop()
+    this.#cameras.reveal(id, top)
+  }
+
   // --- Ways of looking ---------------------------------------------------------------------------
 
   /** How one looks at the house now; `setMode` and `show` change it. */

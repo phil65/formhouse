@@ -291,9 +291,22 @@ export class Cameras {
     return { position: pose.target.clone().addScaledVector(direction, far * close), target: pose.target }
   }
 
+  /** Whether who walks stands in this room, or in the one with this thing and has it in the picture. */
+  #isBefore({ floor: level, position }: Walker, id: string): boolean {
+    const floor = this.stage.house.floors.find((one) => one.id === level)
+    const room = floor && roomAt(floor, position)
+    if (!room || room.id === id) return room !== undefined
+    const object = this.stage.house.objects.find((one) => one.id === id)
+    const isHere = object && object.floor === level && roomAt(floor, object.position) === room
+    const box = isHere ? this.stage.box(id) : null
+    if (!box) return false
+    const { x, y, z } = box.getCenter(new THREE.Vector3()).project(this.#arrived())
+    return z < 1 && Math.abs(x) < 0.9 && Math.abs(y) < 0.9
+  }
+
   /** Moves only when a thing isn't well in sight; `top`, `bottom`: pixels something lies over there. */
   reveal(id: string, top = 0, bottom = 0): void {
-    if (this.#walk) return this.show({ focus: id })
+    if (this.#walk) return this.#isBefore(this.#walk, id) ? undefined : this.show({ focus: id })
     const { view } = this.#resolve({ focus: id })
     const box = view === this.#current.view ? this.stage.box(id) : null
     if (!box) return this.show({ view })

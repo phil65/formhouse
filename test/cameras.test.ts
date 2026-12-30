@@ -300,3 +300,14 @@ test('another shape of the picture on the way somewhere: the camera goes on to t
   }
   expect(there(true).distanceTo(there(false))).toBeLessThan(0.01)
 })
+
+test('on a walk nobody is taken from the room in which something got another color', () => {
+  const { cameras } = viewer()
+  cameras.show({ mode: 'walk', focus: 'bedroom' })
+  const place = () => [...cameras.standing!.position]
+  const before = place()
+  cameras.reveal('bedroom')
+  expect(place()).toEqual(before)
+  cameras.reveal('bath')
+  expect(place()).not.toEqual(before)
+})
