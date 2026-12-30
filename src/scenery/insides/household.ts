@@ -127,7 +127,10 @@ export function wantsOf(storeys: readonly Space[], wishes: Wishes, seed: string,
   const table = tableOf(total, wishes, seed)
   const { kitchen, living } = TABLES[table]
   const usual = Math.max(KINDS.living.least + 2, KINDS.living.usual * ease * living)
-  home.put('living', isLivingUp ? Math.min(1, up) : low, MUST * 2, { usual, most: Math.max(KINDS.living.most, usual * 1.4) })
+  home.put('living', isLivingUp ? Math.min(1, up) : low, MUST * 2, {
+    usual,
+    most: Math.max(KINDS.living.most, usual * 1.4),
+  })
   home.put('kitchen', low, MUST * 2, { usual: Math.max(8, kitchen[0] * ease), most: kitchen[1] * ease })
   if (table === 'dining') home.put('dining', low, wishes.rooms?.includes('dining') ? WISHED : TABLE)
 
