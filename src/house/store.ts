@@ -49,6 +49,8 @@ interface Saved {
 type Listener = (house: House, elsewhere: boolean) => void
 
 const MAX_STEPS = 200
+/** For an agent, whose program was made for the house as it was. */
+const MEANWHILE = 'Nothing was changed: somebody else changed it just now. Run it again.'
 const ELSEWHERE = 'changed in another window'
 
 /** The current house with undo; saves itself. Houses are never changed in place. */
@@ -129,8 +131,16 @@ export class HouseStore {
     return this.#photos ? this.#photos.fill(house, this.original) : house
   }
 
-  /** Shows a house that `applyOps` made from the current one, as one undo step (`merge`: with the last one of it). */
-  commit(house: WrittenHouse, label: string, merge?: string): void {
+  /**
+   * Shows a house that `applyOps` made from the current one, as one undo step (`merge`: with the last one of it). `from`:
+   * the house it was made from. It throws and changes nothing when that is another one by now, also in another window:
+   * whoever takes time to make a house would write over what was done meanwhile.
+   */
+  commit(house: WrittenHouse, label: string, merge?: string, from?: WrittenHouse): void {
+    if (from) {
+      this.refresh()
+      if (!same(from, this.#house)) throw new Error(MEANWHILE)
+    }
     const next = this.filled(house)
     if (!same(next, this.#house)) this.#step(next, label, { merge })
   }

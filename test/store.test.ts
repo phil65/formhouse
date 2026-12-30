@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import example from './house.json'
-import { EditError } from '../src/house/edit'
+import { applyOps, EditError } from '../src/house/edit'
 import type { House } from '../src/house/schema'
 import { HouseStore } from '../src/house/store'
 
@@ -269,6 +269,21 @@ test('undo, redo, restore and a save that failed never lose what another window 
   expect([here.refresh(), color(here)]).toEqual([true, 'blue'])
   here.undo()
   expect(color(here)).toBe('red')
+})
+
+test('a house made from one that another window has changed meanwhile is refused, and nothing is lost', () => {
+  const storage = new Memory()
+  const [here, there] = [0, 1].map(() => new HouseStore({ original, storage, lasting: true, real: () => original }))
+  const from = here!.house
+  const { house } = applyOps(from, [{ op: 'set', id: 'house', name: 'Mine' }])
+  there!.edit(red)
+  expect(() => here!.commit(house, 'mine', undefined, from)).toThrow('Run it again')
+  // What the other one saved is shown now, and made from that it is taken.
+  expect([color(here!), here!.house.name]).toEqual(['red', original.name])
+  const again = applyOps(here!.house, [{ op: 'set', id: 'house', name: 'Mine' }]).house
+  here!.commit(again, 'mine', undefined, here!.house)
+  const saved = new HouseStore({ original, storage }).house
+  expect([saved.name, saved.objects.find(({ id }) => id === 'sofa')!.surface]).toEqual(['Mine', 'red'])
 })
 
 test('a house from when a cellar came last opens with its floors in order, and is no other house for that', () => {

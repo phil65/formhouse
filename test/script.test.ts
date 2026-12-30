@@ -926,3 +926,18 @@ describe('a picture from a place of its own', () => {
     expect(taken).toEqual([])
   })
 })
+
+describe('what a change did besides', () => {
+  test('another window saves while a program runs: it is refused, and the change there stays', async () => {
+    const storage = new Memory()
+    const [here, there] = [0, 1].map(() => new HouseStore({ original, storage, lasting: true, real: () => original }))
+    const tool = runTool(here!, NO_VIEW)
+    const running = tool.handler({ label: 'mine', code: 'set("sofa", {surface: "blue"})' })
+    there!.edit([{ op: 'set', id: 'sofa', surface: 'red' }])
+    await expect(running).rejects.toThrow('Run it again')
+    expect([get(here!, 'sofa').surface, get(new HouseStore({ original, storage }), 'sofa').surface]).toEqual([
+      'red',
+      'red',
+    ])
+  })
+})

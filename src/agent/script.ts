@@ -912,7 +912,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         ]
         const problems = warnings(ids)
         const names = Object.keys(draft.materials).filter((name) => draft.materials[name] !== before.materials[name])
-        store.commit(written, typeof label === 'string' && label ? label : summary.join('; '))
+        store.commit(written, typeof label === 'string' && label ? label : summary.join('; '), undefined, before)
         kept = store.house
         last = { before: start, after: kept, ids, files: [] }
         lines.push(summary.length ? 'Done.' : 'Everything is as it was.', ...shorten(summary))

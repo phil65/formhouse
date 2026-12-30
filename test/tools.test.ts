@@ -183,6 +183,9 @@ test('the system prompt', async () => {
   for (const type of Object.keys(CATALOG)) expect(prompt).toContain(type)
   expect(prompt).toContain('brick (red bricks), planks')
   expect(prompt).toContain('front-door door at 6')
+  // Not every host has a way back to it.
+  expect(prompt).toContain('can be taken back')
+  expect(prompt).not.toContain('original house')
   expect(prompt.length).toBeLessThan(24_400)
   // Also with what a host calls its own things.
   const host = {

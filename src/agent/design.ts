@@ -135,7 +135,7 @@ export function designTool(store: HouseStore, view: BenchView, options: DesignOp
       const { parts } = draft
       const title = typeof label === 'string' && label ? label : undefined
       if (changed && !parts.length) {
-        store.commit({ ...before, objects: [] }, title ?? 'cleared')
+        store.commit({ ...before, objects: [] }, title ?? 'cleared', undefined, before)
         lines.push('The bench is empty.')
       } else if (changed) {
         const natural = partsSize(parts)
@@ -155,7 +155,7 @@ export function designTool(store: HouseStore, view: BenchView, options: DesignOp
         const op = old
           ? { op: 'set', id: PIECE, item: looks }
           : { op: 'add', to: 'objects', item: { id: PIECE, position: [0, 0], ...looks } }
-        store.commit(applyOps(before, [op]).house, title ?? 'changed')
+        store.commit(applyOps(before, [op]).house, title ?? 'changed', undefined, before)
         if (draft.name) onName?.(draft.name)
         const hangs = onBench(store.house)!.lift !== undefined
         for (const text of designProblems(parts, hangs)) wrong.add(text)

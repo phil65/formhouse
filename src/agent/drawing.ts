@@ -82,10 +82,16 @@ export function drawTool(store: HouseStore, view: SwatchView, options: DrawingOp
     },
     async handler({ svg, size, name, roughness, label, next }) {
       if (!active()) throw new Error('Nothing was done: the person has another pattern on the bench now. Stop here.')
-      const material = drawn({ svg, size, roughness }, onPatternBench(store.house))
+      const before = store.house
+      const material = drawn({ svg, size, roughness }, onPatternBench(before))
       const { image, size: tile } = material
       const text = svgOf(image)
-      store.commit(withPattern(store.house, material), typeof label === 'string' && label ? label : 'draw')
+      store.commit(
+        withPattern(before, material),
+        typeof label === 'string' && label ? label : 'draw',
+        undefined,
+        before,
+      )
       if (typeof name === 'string' && name.trim()) onName?.(name.trim())
       options.onIdeas?.(ideasIn(next))
 
