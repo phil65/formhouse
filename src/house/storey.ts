@@ -5,7 +5,7 @@
 import { stepOffs } from './blocked.js'
 import { storeyAbove } from './building.js'
 import { CATALOG, extentOfParts, objectSize } from './catalog.js'
-import { clip } from './clipping.js'
+import { clipExactly } from './clipping.js'
 import { type Op, slug } from './edit.js'
 import { isFlight } from './meant.js'
 import { footprint, liftOf, normalRotation, penalty, placementFaults, roomFaces } from './place.js'
@@ -150,7 +150,7 @@ export function addStorey(
 /** How much of a room lies under a roof, in square metres; not what only the thickness of a wall is. */
 function under({ rect: [w, s, e, n] }: Roof, { outline }: Room): number {
   const sides: ((p: P2) => number)[] = [([x]) => x - w - WALL, ([x]) => e - WALL - x, ([, y]) => y - s - WALL, ([, y]) => n - WALL - y] // prettier-ignore
-  return area(sides.reduce(clip, outline))
+  return area(sides.reduce(clipExactly, outline))
 }
 const isUnder = (roof: Roof, room: Room): boolean => under(roof, room) > 0.1
 

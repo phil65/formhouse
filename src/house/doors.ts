@@ -19,12 +19,18 @@ export function roomBeside(floor: Floor, wall: Wall, distance: number, side: num
 export function outerSide(floor: Floor, wall: Wall, distance?: number): 1 | -1 {
   const length = wallLength(wall)
   const points = distance === undefined ? [0.1, 0.3, 0.5, 0.7, 0.9].map((f) => length * f) : [distance]
-  // Further away only if no room is close: one drawn by hand may end some centimetres before its wall.
-  for (const reach of [PROBE, 0.15]) {
-    const [left, right] = [1, -1].map((side) => points.filter((at) => roomBeside(floor, wall, at, side, reach)).length)
-    if (left || right) return left! < right! ? 1 : -1
-  }
-  return -1
+  let more = 0
+  for (const at of points)
+    // Further away only where no room is close: one drawn by hand may end some centimetres before its wall.
+    for (const reach of [PROBE, 0.15]) {
+      const [left, right] = [1, -1].map((side) => Number(!!roomBeside(floor, wall, at, side, reach))) as [
+        number,
+        number,
+      ]
+      more += right - left
+      if (left || right) break
+    }
+  return more > 0 ? 1 : -1
 }
 
 /** Depth of the frame in the wall, from the outer face: [front, back]. */

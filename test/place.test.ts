@@ -622,6 +622,23 @@ test('the garden side of a wall whose room ends some centimetres before it', () 
   }
 })
 
+test('a porch before a part of a wall does not hide the room behind it', () => {
+  // The room ends 5 cm before the wall, the porch reaches it.
+  const box = (id: string, [w, s, e, n]: Rect) => {
+    const outline: P2[] = [[w, s], [e, s], [e, n], [w, n]] // prettier-ignore
+    return { id, name: id, outline, floor: 'planks', walls: '#fff' }
+  }
+  const wall = { id: 'south', from: [10, 0] as P2, to: [0, 0] as P2, thickness: 0.3, exterior: true, openings: [] }
+  const rooms = [box('main', [0, 0.2, 10, 8]), box('porch', [8, -2, 10, 0])]
+  expect(outerSide({ id: 'ground', name: 'Ground', height: 2.6, walls: [wall], rooms }, wall)).toBe(1)
+})
+
+test('what stands just as far from a door as is needed still blocks it', () => {
+  const house = blankHouse('Test', { floor: 'Ground', room: 'Room' })
+  house.objects.push({ id: 'w', type: 'wardrobe', floor: 'ground', position: [5, 1], rotation: 0, size: [1, 0.6, 2] })
+  expect(placementWarnings(house, ['w']).join()).toContain('blocks the door')
+})
+
 test('listOf returns the owning list for every addressable entry except house and scene', () => {
   const full: House = {
     ...structuredClone(house),

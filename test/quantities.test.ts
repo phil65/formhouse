@@ -271,3 +271,10 @@ test('a lower storey is seen where nothing stands on it', () => {
   // up to the base of the storey above, which stands out 2 cm.
   expect(quantities(house).outside.walls).toEqual({ plaster: 58.19 })
 })
+
+test('a roof that is nearly flat is counted once', () => {
+  const roof = { type: 'gable' as const, pitch: 0.000005, overhang: 0 }
+  const count = (pitch: number) =>
+    Object.values(quantities(shellHouse('Flat', { size: [10, 8], roof: { ...roof, pitch } })).outside.roofs)
+  expect(count(0.000005)).toEqual(count(0.01))
+})

@@ -1,4 +1,4 @@
-import { clip } from './clipping.js'
+import { clipExactly } from './clipping.js'
 import { bounds, floorElevation } from './plan.js'
 import type { Floor, House, P2, Rect, Roof, RoofItem } from './schema.js'
 
@@ -173,7 +173,7 @@ export function roofPolygons(roof: Roof): { plane: RoofPlane; outline: P2[] }[] 
         [w, n],
       ]
       for (const other of planes) {
-        if (other !== plane) outline = clip(outline, (p) => planeHeight(other, ...p) - planeHeight(plane, ...p))
+        if (other !== plane) outline = clipExactly(outline, (p) => planeHeight(other, ...p) - planeHeight(plane, ...p))
       }
       return { plane, outline }
     })

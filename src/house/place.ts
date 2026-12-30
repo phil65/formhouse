@@ -1,6 +1,6 @@
 import { buildingFaults, isBuildingChanged } from './building-check.js'
 import { CATALOG, objectSize, partBoxes, restSpot } from './catalog.js'
-import { areaOf, clip, edges, subtractEach } from './clipping.js'
+import { areaOf, clipExactly, edges, subtractEach } from './clipping.js'
 import { isCurved, outerSide, outlineOf } from './doors.js'
 import { closest, find, type Found, type Kind, unknownId, entries } from './find.js'
 import {
@@ -1505,8 +1505,8 @@ function inFront(polygon: P2[], wall: Wall, left: 1 | -1, reach: number): [numbe
     const p: P2 = [x - wall.from[0], y - wall.from[1]]
     return [dot(p, [dx, dy]), dot(p, [-dy, dx]) * left - wall.thickness / 2]
   })
-  const kept = clip(
-    clip(points, (p) => p[1] + 0.05),
+  const kept = clipExactly(
+    clipExactly(points, (p) => p[1] + 0.05),
     (p) => reach - p[1],
   )
   if (!kept.length) return undefined
@@ -1522,8 +1522,8 @@ function around(polygon: P2[], wall: Wall, reach: number): [number, number] | un
     const p: P2 = [x - wall.from[0], y - wall.from[1]]
     return [dot(p, [dx, dy]), dot(p, [-dy, dx])]
   })
-  const kept = clip(
-    clip(points, (p) => far + p[1]),
+  const kept = clipExactly(
+    clipExactly(points, (p) => far + p[1]),
     (p) => far - p[1],
   )
   if (!kept.length) return undefined
