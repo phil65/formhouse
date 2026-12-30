@@ -1258,7 +1258,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
 }
 
 /** Notes that are often about what somebody built so on purpose. */
-const OFTEN_MEANT: WarningKind[] = ['door', 'stairs', 'overlap', 'height', 'hang']
+const OFTEN_MEANT: WarningKind[] = ['door', 'window', 'stairs', 'overlap', 'height', 'hang']
 /** As low as an opening in the ceiling, which flat stairs stand for. */
 const NO_FLIGHT = 1
 

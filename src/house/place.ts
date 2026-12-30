@@ -29,11 +29,11 @@ import {
 import { column, type Column, columnsOf } from './filled.js'
 import { openFault } from './joints.js'
 import { inwardProblems } from './leaf.js'
-import { actsAs, areOne, takesRoom } from './meant.js'
+import { actsAs, areOne, hangsOnOpenings, takesRoom } from './meant.js'
 import type { Fault, Warning, WarningKind } from './problem.js'
 import { isOver, liftOf, readStands, type Rest, restAt, restNamed, restsOf, topOf } from './rests.js'
 import { roofAt, roofItemOverhang } from './roof.js'
-import { isStairs, mix, stairsGround, stairsRise, wayUp } from './stairs.js'
+import { canMirror, isStairs, mix, stairsGround, stairsRise, turnOf, wayUp } from './stairs.js'
 import { type Asked, FARTHEST, leavesDoors, swingFaults } from './swing.js'
 import type { Floor, House, HouseObject, Opening, P2, P3, Rect, Room, Side, View, Wall } from './schema.js'
 
@@ -130,8 +130,6 @@ const NEXT_GAP = 0.1
 const SIDES: Side[] = ['north', 'east', 'south', 'west']
 const TABLES = ['table', 'roundtable', 'desk', 'counter', 'gardentable']
 const SEATS = ['chair', 'armchair', 'sofa', 'bench']
-/** Things made for a door or a window, also from outside. */
-const ON_OPENINGS = ['wreath']
 /** At home on both sides of the front door. */
 const ANYWHERE = ['custom', 'christmastree', 'presents', 'wreath', 'candles', 'cat', 'dog', 'plant', 'chair']
 /** Fine in front of a window although they are tall. */
@@ -543,7 +541,8 @@ function placeAt(
   }
   function wallLift(floor: Floor, inside: boolean): number | undefined {
     if (inside || stands !== 'hung') return keepLift()
-    return round((CATALOG[object.type]?.lift ?? 0) + floorElevation(house, floor.id))
+    // Outside it hangs as high as its type does: of a piece of one's own the one it says it is, as for `stands`.
+    return round((CATALOG[actsAs(object)]?.lift ?? 0) + floorElevation(house, floor.id))
   }
 
   if (place.on !== undefined) {
@@ -727,7 +726,7 @@ function placeAt(
     const center = wallPoint(wall, opening.at)
     const wantsOutside =
       place.outside !== undefined ||
-      (place.room === undefined && rooms.length < 2 && (outdoor || ON_OPENINGS.includes(actsAs(object))))
+      (place.room === undefined && rooms.length < 2 && (outdoor || hangsOnOpenings(object)))
     if (wantsOutside || !rooms.length) {
       if (left && right) throw new PlaceError(`place.${field}: "${opening.id}" is inside, between ${names}`)
       const face = outsideFace(wall, left ? -1 : 1)
@@ -1581,6 +1580,24 @@ const TREES = ['tree', 'conifer']
 const SAME_SPOT = 0.1
 
 /**
+ * The flights a thing may be: stairs are one, and so is a staircase of one's own that says which stairs it is, at its
+ * size, with its front where one steps onto it. Which way a winding one of one's own turns nobody says: both.
+ */
+function flightsOf(object: HouseObject): HouseObject[] {
+  if (isStairs(object.type)) return [object]
+  const type = actsAs(object)
+  if (!isStairs(type)) return []
+  const flight = { ...object, type, size: objectSize(object) }
+  return canMirror(type) ? [flight, { ...flight, turn: -turnOf(flight) }] : [flight]
+}
+
+/** Where one stands before the first step. Off spiral stairs one steps over their own place: only what is beyond it. */
+function footOf(flight: HouseObject, shape: P2[]): P2[] {
+  const [far, first] = wayUp(flight) as [P2, P2]
+  return [...[0.2, 0.4, 0.6, 0.8].map((k) => mix(first, far, k)).filter((p) => !pointInPolygon(p, shape)), far]
+}
+
+/**
  * Pairs that belong into each other: chairs under tables, presents under the tree, a cat on the sofa, the bushes of a
  * hedge, a bush in a bed or at the foot of a tree. A piece of one's own is what its `as` says.
  */
@@ -1850,20 +1867,17 @@ function problemsOf(house: House, object: HouseObject, exact: Exact = bySize(hou
     if (!near) say('hang', 'air', `${name} hangs in the air, away from any wall: use place.against`)
   }
 
-  // A staircase of one's own is in the opening as a flight is.
-  const ownStairs = !isStairs(object.type) && isStairs(actsAs(object))
-  if (floor && !flat && stands !== 'hung' && !ownStairs) {
+  if (floor && !flat && stands !== 'hung') {
     // The next flight belongs above the one from below; only where one steps onto it there must be a floor.
-    const [far, first] = isStairs(object.type) ? wayUp(object) : []
-    // Off spiral stairs one steps over their own place: there only what is beyond it counts.
-    const foot = far &&
-      first && [...[0.2, 0.4, 0.6, 0.8].map((k) => mix(first, far, k)).filter((p) => !pointInPolygon(p, shape)), far]
+    const feet = flightsOf(object).map((flight) => footOf(flight, shape))
+    const isIn = (one: P2[]) =>
+      penetration(shape, one) > 0.05 &&
+      // What hangs there or goes up beside it is in nobody's way.
+      (!parts || parts.some(({ outline, low: foot }) => foot < 0.3 && penetration(outline, one) > 0.05))
+    // A staircase of one's own is told of only where a thing that is none would be, too.
+    const isOwn = !isStairs(object.type)
     const hole = stairOpenings(house, house.floors.indexOf(floor)).find((one) =>
-      foot
-        ? foot.some((p) => pointInPolygon(p, one))
-        : penetration(shape, one) > 0.05 &&
-          // What hangs there or goes up beside it is in nobody's way.
-          (!parts || parts.some(({ outline, low: foot }) => foot < 0.3 && penetration(outline, one) > 0.05)),
+      feet.length ? feet.every((foot) => foot.some((p) => pointInPolygon(p, one))) && (!isOwn || isIn(one)) : isIn(one),
     )
     if (hole) say('stairs', 'stairs', `${name} stands over the opening the stairs come up through: move it off there`)
   }
@@ -1889,7 +1903,7 @@ function problemsOf(house: House, object: HouseObject, exact: Exact = bySize(hou
   }
 
   // Doors and windows. A wreath hangs on them.
-  for (const wall of ON_OPENINGS.includes(actsAs(object)) ? [] : (level?.walls ?? [])) {
+  for (const wall of hangsOnOpenings(object) ? [] : (level?.walls ?? [])) {
     for (const opening of wall.openings) {
       const isWindow = opening.type === 'window'
       if (flat || (!floor && (isWindow || !wall.exterior))) continue

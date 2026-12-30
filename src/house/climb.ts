@@ -3,10 +3,11 @@
  * corners and always stays right above the steps: nobody has to work out heights.
  */
 import { objectSize } from './catalog.js'
+import { isFlight } from './meant.js'
 import { blocks, type Block, corners, mix, placed, type Pose, reachAlong, shapeOf, turnBetween } from './motion.js'
 import { floorElevation, pointInPolygon, roomAt, wallDirection, wallLength } from './plan.js'
 import type { Floor, House, HouseObject, P2, P3, Wall } from './schema.js'
-import { isStairs, stepsOf, walkLine } from './stairs.js'
+import { stepsOf, walkLine } from './stairs.js'
 
 /** Between the steps and what is carried over them. */
 const GAP = 0.02
@@ -43,7 +44,7 @@ export interface Hold {
 
 /** Stairs with the floors they join; undefined = they lead nowhere. */
 export function climbOf(house: House, stairs: HouseObject): Climb | undefined {
-  const index = isStairs(stairs.type) ? house.floors.findIndex((f) => f.id === stairs.floor) : -1
+  const index = isFlight(stairs) ? house.floors.findIndex((f) => f.id === stairs.floor) : -1
   const [low, high] = [house.floors[index], house.floors[index + 1]]
   if (!low || !high) return undefined
   const [bottom, top] = [floorElevation(house, low.id), floorElevation(house, high.id)]

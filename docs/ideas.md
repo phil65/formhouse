@@ -34,30 +34,45 @@ The idea: the house says what a thing is, and the checks follow from that. Two o
 
 - **Takes no room** is `solid: false` on an object, for what is in nobody's way: a void, a cable, a beam under the roof,
   decoration. Nothing is checked against it, doors open through it and ways lead through it. Of the thing itself only where it
-  is: in a room of its floor, or outside on the plot. `solid` because that is the word for what nothing bumps into; `room: false`
-  would read as "in no room", and a place has a `room` already.
+  is: in a room of its floor, or outside on the plot. Nobody climbs it (`isFlight`): flat stairs that take no room open the
+  floor above and are no way up, for routes, walks, moves and the checks of the building, nor is a beam that reaches the
+  ceiling. The camera of a film goes through it, but a look ends at it as at anything large. `solid` because that is the word
+  for what nothing bumps into; `room: false` would read as "in no room", and a place has a `room` already.
 - **Behaves like** is `as`, which a `custom` piece had already for the name, the power and the use of a catalog type. It takes
   the type's rules of placing now, too: a plant of one's own with `as: "bush"` stands in a hedge, a staircase of one's own with
-  `as: "stairs"` in the opening of the stairs. No second field: what is called a bush and counted as one behaves as one. So the
-  two are not one field (`like: "nothing"`): what takes no room is still something, as the flat `stairs` of a void are.
+  `as: "stairs"` over the stairs from below as the next flight does, with a floor before its first step. No second field: what
+  is called a bush and counted as one behaves as one. So the two are not one field (`like: "nothing"`): what takes no room is
+  still something, as the flat `stairs` of a void are.
 - **An opening in a floor**: a field of its own instead of the trick with the stairs, for a void, a gallery, a shaft.
   `stairOpenings` then is one source of openings among two. Not built.
 
 The helper reads about them in `guide("meant")`. The prompt has no room for the line of one more guide, so the notes after a
 change name it, once in a chat, when one of them is about a piece of one's own or about stairs as low as a void. Of two things
 in each other either may be the one, so such a note names both (`other`). The guide says
-what each is for, and that a real mistake is fixed and not said away. Each of them takes notes away and adds none; a thing in a
-wall, a thing in no room and a thing in one that is not of its building stay warnings (`test/meant.test.ts`).
+what each is for, and that a real mistake is fixed and not said away. Each of them takes notes about the thing away and adds
+none to it; a thing in a wall, a thing in no room and a thing in one that is not of its building stay warnings
+(`test/meant.test.ts`). One note follows from what a thing says: a storey whose only stairs take no room is told that no stairs
+lead to it. And what a thing says is said of that thing: with another `type`, another file in `from` or another kept piece in
+its place, `as` and `solid` go unless the same change says them (`applyOps`, as `basisOf` has it for changes by hand). Its
+`group` stays, since it is where it was.
 
 Open:
 
 - A staircase of one's own opens no floor above it. The opening comes from the `stairs` of the catalog, and with it what the
   builders cut and what the areas leave out: until an opening is a field of its own, flat `stairs` with `solid: false` do that.
-  Such stairs still count as a way up, for routes and for the checks of the building.
+  Nobody climbs them, but on the floor above ways still lead across the opening (`terrain.ts`, `ways.ts`, the walk of a
+  viewer): there only stairs that are high enough are in the way, flat ones were not before either. And the plan draws their
+  steps.
+- Where a staircase of one's own begins: at its front, as the stairs of the catalog do, and at its size. Which way a winding
+  one turns it can't say (`turn` is for the stairs of the catalog), so it is told only where one would step onto it over the
+  opening either way. Beside the opening it is told nothing, as a thing that is no staircase: `as` adds no note. No route
+  leads up it: only the check of the building takes it for a way up, by its height or its name.
 - What is built a few centimetres into a wall on purpose: `solid: false` says too much of a shelf in a niche.
 - `as` reaches the rules in `place.ts`. Doors that meet a chair of one's own (`swing.ts`) and the things ways lead to (`ways.ts`)
   go by `type` still, and how a type stands (hung, from the ceiling, flat) is not taken: `lift` counts another way there, and a
-  piece of one's own that hung by its `as` would get notes it has not today. Only a wreath of one's own hangs on a door as a wreath does.
+  piece of one's own that hung by its `as` would get notes it has not today. Only a wreath of one's own hangs on a door as a
+  wreath does, and swings with it in a film and on the stage. Put on a wall outside by words, a piece of one's own hangs as
+  high as its type; inside its height is its own `lift`, and a film that takes a wall away leaves it there (`hungOn`).
 - A piece in a file says `as`, not yet `solid`.
 - Whether a host shows them to the person, and whether a check should tell of furniture that says it takes no room.
 

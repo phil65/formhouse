@@ -5,6 +5,7 @@
 import { CATALOG, objectSize } from './catalog.js'
 import { find } from './find.js'
 import { jointAt } from './joints.js'
+import { hangsOnOpenings } from './meant.js'
 import { heldSize, type Motion, poseAt, restingPose } from './motion.js'
 import { frontOf } from './place.js'
 import { bounds, floorElevation, houseBounds, roomAt, wallPoint } from './plan.js'
@@ -686,9 +687,10 @@ export function keyTimes({ shots }: Rehearsal): { shot: number; key: number; tim
 /** Whether something hangs from the ceiling: its group begins at its upper end. */
 export const hangs = (type: string): boolean => CATALOG[type]?.stands === 'ceiling'
 
-/** The door outside a thing hangs on: a wreath swings away with it. */
-export function doorBehind(house: House, { type, floor, position: [x, y] }: HouseObject): string | undefined {
-  if (floor || CATALOG[type]?.stands !== 'hung') return undefined
+/** The door outside a thing hangs on: a wreath swings away with it, also one of one's own. */
+export function doorBehind(house: House, object: HouseObject): string | undefined {
+  const [x, y] = object.position
+  if (object.floor || !(CATALOG[object.type]?.stands === 'hung' || hangsOnOpenings(object))) return undefined
   for (const wall of house.floors.flatMap((one) => one.walls)) {
     const door = wall.openings.find(({ type: kind, at, width }) => {
       if (!wall.exterior || !['door', 'glassdoor'].includes(kind)) return false

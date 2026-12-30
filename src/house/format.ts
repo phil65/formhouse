@@ -366,7 +366,7 @@ export interface HouseObject {
   id: string
   /**
    * Catalog type whose name, power, use and rules of placing this custom piece shares: as a "bush" it may stand in a hedge,
-   * as "stairs" in the opening of the stairs.
+   * as "stairs" over the stairs from below, with its front where one steps onto it.
    */
   as?: string
   /** A catalog type, or "custom" with \`parts\` or \`from\`. */
@@ -374,7 +374,7 @@ export interface HouseObject {
   /**
    * \`false\`: it takes no room, as a beam under the roof, the cable of a lamp, a garland, or flat stairs that only open the
    * ceiling over a room. Nothing is checked against it, and of it only that it is in a room of its floor, or outside on the
-   * plot. Never for what one walks around.
+   * plot. Nobody climbs it. Never for what one walks around.
    */
   solid?: boolean
   /**

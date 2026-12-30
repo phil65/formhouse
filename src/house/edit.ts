@@ -141,6 +141,7 @@ const LOOKS = [
   'power',
   'product',
   'mass',
+  'as',
   'solid',
 ] as const
 const ROOF_ITEM_SIZES: Record<RoofItem['type'], P2> = { chimney: [0.6, 0.6], skylight: [0.8, 1.2], solar: [3, 1.8] }
@@ -1166,14 +1167,16 @@ function putOnto(house: House, object: HouseObject, fields: Bag): Place | undefi
 }
 
 const OF_FILE = ['options', 'seed', 'look', 'changes'] as const
+/** What a thing says it is. Of which building it is a part is a matter of where it stands. */
+const SAID = ['as', 'solid'] as const
 /** The looks of a piece come from its programs, from its parts alone or from a file: what is new takes the place of the rest. */
 function keepOneSource(object: HouseObject, before: Partial<HouseObject>, fields: Bag) {
   if (isGiven(fields.from)) {
     if (!isGiven(fields.parts)) delete object.parts
     if (!isGiven(fields.recipe)) delete object.recipe
-    // Another file has other options and is another product with another mass.
+    // Another file has other options and is another product with another mass, and what it makes is another thing.
     if (fields.from !== before.from)
-      for (const key of [...OF_FILE, 'product', 'mass'] as const)
+      for (const key of [...OF_FILE, 'product', 'mass', ...SAID] as const)
         if (key !== 'look' && !isGiven(fields[key])) delete object[key]
     return
   }
@@ -1188,8 +1191,6 @@ const isGiven = (value: unknown) => value !== undefined && value !== null
 function resetForType(found: Found, fields: Bag) {
   if (found.kind === 'object') {
     for (const key of LOOKS) delete found.item[key]
-    // Only a piece of one's own says which type it is.
-    if (fields.type !== 'custom') delete found.item.as
     // Its doors were those of the other type.
     delete found.item.open
     if (isOutlet(String(fields.type))) delete found.item.outlet

@@ -85,6 +85,8 @@ export interface Problem {
   model?: ModelProblem
   /** The thing it is about; a shape of a piece has that of the piece, and the house itself has none. */
   id?: string
+  /** The id of the second thing, where it is about two that are in each other. */
+  other?: string
   /** The way to it in the JSON, `['floors', 0, 'walls', 2, 'from']`: always to something that is there. */
   path: (string | number)[]
   /** The field it is about; when it is missing, `path` ends at the thing that needs it. */
@@ -117,7 +119,7 @@ interface Place {
 export function problemsIn(house: unknown, faults: Fault[], severity: Problem['severity']): Problem[] {
   if (!faults.length) return []
   const places = placesIn(house)
-  return faults.map(({ message, item, key, kind, model }) => {
+  return faults.map(({ message, item, key, kind, model, other }) => {
     const { path, id } = places.get(item) ?? { path: [] }
     const there = key !== undefined && Object.hasOwn(item as object, key)
     return {
@@ -126,6 +128,7 @@ export function problemsIn(house: unknown, faults: Fault[], severity: Problem['s
       ...(kind && { kind }),
       ...(model && { model }),
       ...(id !== undefined && { id }),
+      ...(other !== undefined && { other }),
       path: there ? [...path, key] : path,
       ...(typeof key === 'string' && { field: key }),
     }

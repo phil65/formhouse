@@ -83,7 +83,10 @@ assert.equal(warning.kind, 'material')
 // What is meant to be so, the thing says itself: a fern of one's own grows under the tree as a bush does.
 const fern = { id: 'fern', type: 'custom', position: [6, 4.5], rotation: 0 }
 house.objects.push({ ...fern, parts: [{ shape: 'cone', size: [0.8, 0.8, 0.9], surface: '#527d40' }] })
-assert.match(checkHouse(house)[0].message, /tree overlaps fern: move one of them/)
+const [overlap] = checkHouse(house)
+assert.match(overlap.message, /tree overlaps fern: move one of them/)
+// Of two things that are in each other `id` is the one and `other` the second.
+assert.deepEqual([overlap.id, overlap.other], ['tree', 'fern'])
 house.objects.at(-1).as = 'bush'
 assert.equal(checkHouse(house).length, 1)
 
@@ -102,12 +105,17 @@ There is no list of warnings that somebody has accepted. Where something is mean
 is, and the checks follow from that:
 
 - `as: "bush"` on a `custom` piece is the catalog type it is. It shares that type's name, power and use, and its rules of
-  placing: a plant of one's own stands in a hedge, a table of one's own has chairs under it.
+  placing: a plant of one's own stands in a hedge, a table of one's own has chairs under it, a wreath of one's own hangs on a
+  door and swings with it. A staircase of one's own stands over the stairs from below, with a floor before its first step.
 - `solid: false` is what takes no room: a beam under the roof, the cable of a lamp, flat stairs that only open the ceiling
   over a room. Nothing is checked against it, doors open through it, ways lead through it, and the camera of a film may go
-  through it. Of the thing itself only where it is: in a room of its floor, or outside on the plot.
+  through it, though it still hides what is behind it. Of the thing itself only where it is: in a room of its floor, or
+  outside on the plot. Nobody climbs it: a storey whose only stairs take no room has no way up.
 - `group: "stadium"` on the stands, the roof and the pylons makes them one building, whose parts may touch and stand in each
   other. Against walls, doors and all other things each of them is checked as before.
+
+A thing that becomes another one, by another `type` or another file in `from`, no longer says `as` and `solid` unless the
+same change says them. Its `group` stays: it is where it was.
 
 ## A house in one file
 
@@ -169,7 +177,9 @@ A host with tools of its own takes the texts by themselves: `guides({ materials:
 `edits` that `applyOps` takes, `placing`, the `catalog` of things, `parts`, `surfaces` and how to rebuild a `floorPlan`.
 
 What only some wishes need is not in the prompt: it names the guides, and the agent reads one with `guide(name)` in a program.
-`skills()` has them as data, each with the `name`, `description` and `body` of an [Agent Skill](https://agentskills.io).
+One it does not name, for lack of room: `meant`, about what is meant to be so, is named by the notes after a change that may
+be about it. `skills()` has all of them as data, each with the `name`, `description` and `body` of an
+[Agent Skill](https://agentskills.io).
 
 ## Files beside the house
 
