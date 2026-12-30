@@ -2,7 +2,9 @@ import { expect, test } from 'bun:test'
 import example from './house.json'
 import { blankHouse } from '../src/house/blank'
 import { objectSize } from '../src/house/catalog'
+import { outerSide } from '../src/house/doors'
 import { applyOps } from '../src/house/edit'
+import { entries, listOf } from '../src/house/find'
 import { validateHouse } from '../src/house/validate'
 import { clearArea, pointInPolygon } from '../src/house/plan'
 import {
@@ -553,4 +555,79 @@ test('outside in a garden without a house: on its sides, but at no wall', () => 
   ] as Place[])
     expect(() => at('bench', place, garden)).toThrow('place.outside: the house has no outer wall on its north side')
   expect(() => at('picture', { outside: 'north' }, garden)).toThrow(PlaceError)
+})
+
+test('outerSide along a wall and at an opening agree across a narrow outdoor gap', () => {
+  // Two rooms separated by an 8 cm gap outside a 0.24 m exterior wall: PROBE (0.02 m) stays in the gap,
+  // while a 0.15 m probe would cross into the adjacent room and flip the side.
+  const floor: House['floors'][number] = {
+    id: 'ground',
+    name: 'Ground',
+    height: 2.6,
+    walls: [
+      { id: 'south', from: [4, 0], to: [0, 0], thickness: 0.24, exterior: true, openings: [] },
+      { id: 'south-flipped', from: [0, 0], to: [4, 0], thickness: 0.24, exterior: true, openings: [] },
+    ],
+    rooms: [
+      {
+        id: 'main',
+        name: 'Main',
+        outline: [
+          [0, 0],
+          [4, 0],
+          [4, 4],
+          [0, 4],
+        ],
+        floor: 'planks',
+        walls: '#fff',
+      },
+      {
+        id: 'shed',
+        name: 'Shed',
+        outline: [
+          [0, -2],
+          [4, -2],
+          [4, -0.2],
+          [0, -0.2],
+        ],
+        floor: 'planks',
+        walls: '#fff',
+      },
+    ],
+  }
+  const [south, flipped] = floor.walls as [
+    House['floors'][number]['walls'][number],
+    House['floors'][number]['walls'][number],
+  ]
+  // For south ([4,0]->[0,0]), south (y < 0, outdoors) is to its left (1).
+  expect(outerSide(floor, south)).toBe(1)
+  expect(outerSide(floor, south, 2)).toBe(1)
+  // For flipped ([0,0]->[4,0]), south (y < 0, outdoors) is to its right (-1).
+  expect(outerSide(floor, flipped)).toBe(-1)
+  expect(outerSide(floor, flipped, 2)).toBe(-1)
+})
+
+test('listOf returns the owning list for every addressable entry except house and scene', () => {
+  const full: House = {
+    ...structuredClone(house),
+    lines: [
+      {
+        id: 'c1',
+        type: 'power',
+        floor: 'ground',
+        path: [
+          [0, 0, 1],
+          [1, 0, 1],
+        ],
+        state: 'planned',
+      },
+    ],
+    circuits: [{ id: 'cir1', name: 'Main', fuse: 16, wire: 1.5 }],
+    underlays: [{ id: 'u1', surface: 'photo', position: [0, 0] }],
+  }
+  for (const found of entries(full)) {
+    const list = listOf(full, found)
+    if (found.kind === 'house' || found.kind === 'scene') expect(list).toBeUndefined()
+    else expect(list).toContain(found.item)
+  }
 })

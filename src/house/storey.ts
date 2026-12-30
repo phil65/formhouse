@@ -5,6 +5,7 @@
 import { stepOffs } from './blocked.js'
 import { storeyAbove } from './building.js'
 import { CATALOG, extentOfParts, objectSize } from './catalog.js'
+import { clip } from './clipping.js'
 import { type Op, slug } from './edit.js'
 import { isFlight } from './meant.js'
 import { footprint, liftOf, normalRotation, penalty, placementFaults, roomFaces } from './place.js'
@@ -18,7 +19,7 @@ import {
   pointInPolygon,
   wallPoint,
 } from './plan.js'
-import { clip, floorUnder, roofAt } from './roof.js'
+import { floorUnder, roofAt } from './roof.js'
 import { cutEdges, type Fields, Ids, isAt, type Line, namedAs, quoted, type RoomChange, sideName } from './room-ops.js'
 import { findWay, shutRooms } from './route.js'
 import { type Floor, type House, type HouseObject, type P2, type P3, type Roof, type Room, SLAB, type Wall } from './schema.js' // prettier-ignore

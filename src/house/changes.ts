@@ -2,7 +2,7 @@
  * Changes by hand to what a program has made. Everything is made as if there were none, and they are laid over it: so
  * nothing else moves. One whose thing is gone does nothing and says so.
  */
-import { entries, type Found } from './find.js'
+import { entries, listOf } from './find.js'
 import { overlaid } from './look.js'
 import type { Change, Changes, House, HouseObject, Look, Part } from './schema.js'
 import { validateObject } from './validate.js'
@@ -108,35 +108,6 @@ export function basisOf(item: HouseObject, { from, type }: { from?: unknown; typ
   if (!type || type === item.type) return item
   const { look: _, ...own } = pick(item, [...WHATEVER_IT_IS, 'stands', 'on']) as HouseObject
   return { ...own, type: item.type }
-}
-
-const listOf = (house: House, found: Found): { id: string }[] | undefined => {
-  switch (found.kind) {
-    case 'zone':
-      return house.scene.zones
-    case 'floor':
-      return house.floors
-    case 'wall':
-      return found.floor.walls
-    case 'opening':
-      return found.wall.openings
-    case 'room':
-      return found.floor.rooms
-    case 'roof':
-      return house.roofs
-    case 'roofItem':
-      return found.roof.items
-    case 'object':
-      return house.objects
-    case 'line':
-      return house.lines
-    case 'circuit':
-      return house.circuits
-    case 'underlay':
-      return house.underlays
-    default:
-      return undefined
-  }
 }
 
 /**

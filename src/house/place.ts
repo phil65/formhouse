@@ -1,7 +1,7 @@
 import { buildingFaults, isBuildingChanged } from './building-check.js'
 import { CATALOG, objectSize, partBoxes, restSpot } from './catalog.js'
-import { areaOf, edges, subtractEach } from './clipping.js'
-import { isCurved, outlineOf } from './doors.js'
+import { areaOf, clip, edges, subtractEach } from './clipping.js'
+import { isCurved, outerSide, outlineOf } from './doors.js'
 import { closest, find, type Found, type Kind, unknownId, entries } from './find.js'
 import {
   SIDE_VECTOR,
@@ -31,7 +31,20 @@ import { openFault } from './joints.js'
 import { inwardProblems } from './leaf.js'
 import { actsAs, areOne, hangsOnOpenings, takesRoom } from './meant.js'
 import type { Fault, Warning, WarningKind } from './problem.js'
-import { isOver, liftOf, readStands, type Rest, restAt, restNamed, restsOf, topOf } from './rests.js'
+import {
+  footprint,
+  frontOf,
+  isOver,
+  isUnder,
+  liftOf,
+  readStands,
+  type Rest,
+  restNamed,
+  restsOf,
+  restsOn,
+  standsOn,
+  topOf,
+} from './rests.js'
 import { roofAt, roofItemOverhang } from './roof.js'
 import { canMirror, isStairs, mix, stairsGround, stairsRise, turnOf, wayUp } from './stairs.js'
 import { type Asked, FARTHEST, leavesDoors, swingFaults } from './swing.js'
@@ -143,12 +156,6 @@ const dot = (a: P2, b: P2) => a[0] * b[0] + a[1] * b[1]
 const standing = (type: string) => CATALOG[type]?.stands ?? 'free'
 const label = (o: { id: string; name?: string }) => (o.name ? `${o.name} (${o.id})` : o.id)
 
-/** The direction the front of something looks to that is turned by so many degrees: at 0 to the south. One metre long. */
-export function frontOf(rotation: number): P2 {
-  const r = (rotation * Math.PI) / 180
-  return [Math.sin(r), -Math.cos(r)]
-}
-
 function rotationTo([x, y]: P2): number {
   return normalRotation((Math.atan2(x, -y) * 180) / Math.PI)
 }
@@ -258,18 +265,6 @@ export function holes(floor: Floor, face: Face): [number, number, number, number
 /** The outer walls of a floor as seen from the garden. */
 function outsideFaces(floor: Floor): Face[] {
   return floor.walls.filter((wall) => wall.exterior).map((wall) => outsideFace(wall, outerSide(floor, wall)))
-}
-
-/** On which side of an outer wall the garden is: 1 = left of its direction, -1 = right. */
-export function outerSide(floor: Floor, wall: Wall): 1 | -1 {
-  const length = wallLength(wall)
-  const reach = wall.thickness / 2 + 0.15
-  const rooms = (offset: number) =>
-    [0.1, 0.3, 0.5, 0.7, 0.9].filter((f) => {
-      const room = roomAt(floor, wallPoint(wall, length * f, offset))
-      return room && !room.open
-    }).length
-  return rooms(reach) < rooms(-reach) ? 1 : -1
 }
 
 function outsideFace(wall: Wall, left: 1 | -1): Face {
@@ -1175,46 +1170,6 @@ function withRests(base: HouseObject): string {
   return `: its top is "${base.id}"${names.length ? `, and there is ${names.join(', ')}` : ''}`
 }
 
-/** What an object stands on: as it says, else (in older houses) going by its height. */
-export const restsOn = (house: House, object: HouseObject): HouseObject | undefined => standsOn(house, object)?.base
-
-/** Whether one thing stands on another, at any level. */
-export function isUnder(house: House, lower: Pick<HouseObject, 'id'>, upper: HouseObject): boolean {
-  const seen = new Set<string>()
-  for (let under = restsOn(house, upper); under && !seen.has(under.id); under = restsOn(house, under)) {
-    if (under.id === lower.id) return true
-    seen.add(under.id)
-  }
-  return false
-}
-
-/** The same with what `stands` is for it; without that it isn't clear on which part it stands. */
-export function standsOn(house: House, object: HouseObject): { base: HouseObject; stands?: string } | undefined {
-  if (object.lift === undefined && object.stands !== undefined) {
-    const { id } = readStands(object.stands)
-    const base = house.objects.find((one) => one.id === id)
-    return base && base !== object ? { base, stands: object.stands } : undefined
-  }
-  const lift = liftOf(house, object)
-  if (lift < 0.05 || standing(object.type) === 'hung' || standing(object.type) === 'ceiling') return undefined
-  // On a sofa or a bed, houses from before `top` have things at its full height, later ones at a share of any height.
-  let best: { base: HouseObject; off: number; stands?: string } | undefined
-  for (const base of house.objects) {
-    // The height of a lamp counts from the ceiling, and nothing stands on it.
-    if (base.id === object.id || base.floor !== object.floor || standing(base.type) === 'ceiling') continue
-    const [x, y] = [base.position[0] - object.position[0], base.position[1] - object.position[1]]
-    const [w, d, h] = objectSize(base)
-    if (Math.hypot(x, y) > Math.hypot(w, d) / 2 + 0.02) continue
-    const low = liftOf(house, base)
-    if (lift < low - 0.02 || lift > low + h + 0.02 || !pointInPolygon(object.position, footprint(base))) continue
-    const rest = restAt(base, lift - low, object.position)
-    const heights = [topOf(house, base), low + h, low + h * (CATALOG[base.type]?.top ?? 1)]
-    const off = Math.min(rest?.off ?? Infinity, ...heights.map((height) => Math.abs(height - lift)))
-    if (off < 0.02 && (!best || off < best.off - 1e-6)) best = { base, off, ...(rest && { stands: rest.stands }) }
-  }
-  return best
-}
-
 /** Whether a point lies on an object's horizontal footprint (with a small margin for rounding). */
 export function onFootprint(point: P2, object: HouseObject, margin = 0.02): boolean {
   return pointInPolygon(point, footprint(object, margin))
@@ -1486,7 +1441,7 @@ export function isOverhead(house: House, object: HouseObject, view: View): boole
   const low = liftOf(house, object) + (boxes.length ? Math.min(...boxes.map(({ min }) => min[2])) : 0)
   return low > floorElevation(house, view) + floor.height - 0.35
 }
-export { liftOf, topOf }
+export { footprint, frontOf, isUnder, liftOf, outerSide, restsOn, standsOn, topOf }
 
 /** The floor under something that hangs from its ceiling. */
 const hangsOver = (house: House, object: HouseObject) =>
@@ -1505,22 +1460,6 @@ export function hangAt(house: House, object: HouseObject, height: number): void 
   const lift = round(floor.height - height - objectSize(object)[2])
   if (lift) object.lift = lift
   else delete object.lift
-}
-
-/** The corners of what an object covers on the ground (a tree: its trunk), counter-clockwise. */
-export function footprint(object: HouseObject, margin = 0): P2[] {
-  let [w, d] = objectSize(object)
-  if (object.type === 'tree' || object.type === 'parasol') [w, d] = [Math.min(w, 0.6), Math.min(d, 0.6)]
-  w += 2 * margin
-  d += 2 * margin
-  const front = frontOf(object.rotation)
-  const right: P2 = [-front[1], front[0]]
-  const [x, y] = object.position
-  const corner = (a: number, b: number): P2 => [
-    x + right[0] * a * w - front[0] * b * d,
-    y + right[1] * a * w - front[1] * b * d,
-  ]
-  return [corner(-0.5, -0.5), corner(0.5, -0.5), corner(0.5, 0.5), corner(-0.5, 0.5)]
 }
 
 /** How deep two convex polygons are in each other; 0 = apart. */
@@ -1590,16 +1529,6 @@ function around(polygon: P2[], wall: Wall, reach: number): [number, number] | un
   if (!kept.length) return undefined
   const ts = kept.map((p) => p[0])
   return [Math.min(...ts), Math.max(...ts)]
-}
-
-function clip(polygon: P2[], inside: (p: P2) => number): P2[] {
-  return polygon.flatMap((a, i) => {
-    const b = polygon[(i + 1) % polygon.length]!
-    const [da, db] = [inside(a), inside(b)]
-    const out: P2[] = da >= 0 ? [a] : []
-    if (da * db < 0) out.push([a[0] + ((b[0] - a[0]) * da) / (da - db), a[1] + ((b[1] - a[1]) * da) / (da - db)])
-    return out
-  })
 }
 
 /** What grows into its like in a garden, and around the trees there. */

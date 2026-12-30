@@ -15,9 +15,8 @@ import {
   surroundings,
   TOUCH,
 } from './motion.js'
-import { isUnder } from './place.js'
 import { SIDE_VECTOR, wallPoint } from './plan.js'
-import { liftOf } from './rests.js'
+import { isUnder, liftOf } from './rests.js'
 import type { Floor, House, HouseObject, Opening, P2, Side } from './schema.js'
 
 /** As much as two things may be in each other without a word. */

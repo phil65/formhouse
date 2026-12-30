@@ -4,6 +4,7 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- Standalone `formhouse/program` no longer imports `src/house/`, dropping the house schema and furniture catalog from the `program` entry (from ~745 KB / 26 source modules to ~26 KB / 10 source modules).
 - Quicker with the same results: the checks of an edited house (`faultsAfter`), saving and undo in `HouseStore`, the changes to a generated house, and the checks of a prop or room file, which is compiled once.
 - `findWay`, `shutRooms`, and room walkability checks (`Ways`) are quicker; the ways found are the same, point for point.
 - Faster floor-plan checks (`growPlan`) and outside placement (`Site`, gardens and river crossing checks). Signposts in a place now share the place seed instead of rolling one per street, so their arm lean matches across streets of the same place.

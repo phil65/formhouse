@@ -1,5 +1,5 @@
 /** How the doors of rooms hang: the builders read it, and so does the question of how far one opens. */
-import { roomAt, wallPoint } from './plan.js'
+import { roomAt, wallLength, wallPoint } from './plan.js'
 import type { Floor, Opening, P2, Room, Wall } from './schema.js'
 import { INNER_TURN } from './switch.js'
 
@@ -12,11 +12,17 @@ export function roomBeside(floor: Floor, wall: Wall, distance: number, side: num
   return room?.open ? undefined : room
 }
 
-/** The side of the wall that is outdoors (or, between two rooms, the wall's right side). */
-export function outerSide(floor: Floor, wall: Wall, distance: number): 1 | -1 {
-  const left = roomBeside(floor, wall, distance, 1)
-  const right = roomBeside(floor, wall, distance, -1)
-  return right && !left ? 1 : -1
+/** The side of the wall that is outdoors (or, between two rooms, the wall's right side). Without `distance`, along the whole wall. */
+export function outerSide(floor: Floor, wall: Wall, distance?: number): 1 | -1 {
+  if (distance !== undefined) {
+    const left = roomBeside(floor, wall, distance, 1)
+    const right = roomBeside(floor, wall, distance, -1)
+    return right && !left ? 1 : -1
+  }
+  const length = wallLength(wall)
+  const rooms = (side: 1 | -1) =>
+    [0.1, 0.3, 0.5, 0.7, 0.9].filter((f) => roomBeside(floor, wall, length * f, side)).length
+  return rooms(1) < rooms(-1) ? 1 : -1
 }
 
 /** Depth of the frame in the wall, from the outer face: [front, back]. */

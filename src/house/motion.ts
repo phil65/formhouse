@@ -6,7 +6,6 @@ import { type Box, CATALOG, extentOfParts, objectSize, restHeight } from './cata
 import { freeWithin, isCurved } from './doors.js'
 import type { Column } from './filled.js'
 import { takesRoom } from './meant.js'
-import { isUnder } from './place.js'
 import {
   floorElevation,
   hasFloorAbove,
@@ -17,7 +16,7 @@ import {
   wallDirection,
   wallLength,
 } from './plan.js'
-import { liftOf } from './rests.js'
+import { isUnder, liftOf } from './rests.js'
 import { roofAt } from './roof.js'
 import { isStairs, stairsGround, stepsOf } from './stairs.js'
 import type { House, HouseObject, P2, P3, Side, Wall } from './schema.js'
