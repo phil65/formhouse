@@ -830,7 +830,8 @@ export async function checkProp(
   const all = { ...files, '': text }
   const textOf = reader(all, work.read)
   const around: Surroundings = () => ({ high, looks: look === undefined ? [] : [look], roll: BY_ITSELF })
-  const { faults, ...prop } = (await runProps([thing], all, { ...work, around, textOf }))(thing)!
+  const programs: Programs = new Map()
+  const { faults, ...prop } = (await runProps([thing], all, { ...work, around, textOf, programs }))(thing)!
   const wrongLook =
     look === undefined
       ? []
@@ -838,7 +839,8 @@ export async function checkProp(
         ? wrongInLook(look, await textOf(look))
         : readLook(look).wrong.map(({ message }) => message)
   const { parts, lift } = prop
-  const aside = await asideOf(propOptions(text, work))
+  const compiled = readOnes.get(text) ?? programs.get(text)
+  const aside = compiled && !Array.isArray(compiled) ? compiled.aside : []
   return {
     ...prop,
     ...(parts && { size: partsSize(parts) }),
@@ -887,7 +889,8 @@ export async function checkRoom(
   }
   const room = next.floors.flatMap(({ rooms }) => rooms).find((one) => one.id === id)
   if (!room) throw new RangeError(`the house has no room "${id}"`)
-  const of = await runHouse(next, all, work)
+  const textOf = reader(all, work.read)
+  const of = await runHouse(next, all, { ...work, textOf })
   const made = of.room!(next, room)!
   const inside = thingsOf(next, room, made)
   const alone = { ...made, left: [], faults: [] }
@@ -898,7 +901,8 @@ export async function checkRoom(
     Object.assign((one: NamedProp) => of(one), { room: () => alone }),
     'error',
   )
-  const aside = await asideOf(roomOptions(text, work))
+  const compiled = textOf.rooms!.get(text)
+  const aside = compiled ? compiled.aside : textOf.rooms!.size >= 24 ? await asideOf(roomOptions(text, work)) : []
   return {
     problems: [
       ...made.faults,

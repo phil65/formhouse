@@ -1086,6 +1086,13 @@ test('a prop by itself, for whoever edits its file', async () => {
   expect(floats.problems).toEqual([{ severity: 'warning', message: 'the whole piece floats 100 cm above the floor' }])
   // What hangs on a wall does not float.
   expect((await checkProp(LAMP)).problems).toEqual([])
+  // Meta warnings still show when default() fails, and broken files report once.
+  const failing = `export const meta = {\n  weird: 1\n}\nexport default () => { throw new Error('boom') }`
+  expect((await checkProp(failing)).problems).toEqual([
+    { severity: 'error', message: expect.stringContaining('boom'), line: 4 },
+    { severity: 'warning', message: expect.stringContaining('weird'), line: 2 },
+  ])
+  expect((await checkProp('export default () => { const x = = 1 }')).problems).toHaveLength(1)
 })
 
 describe('the tools of an agent', () => {

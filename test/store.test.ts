@@ -333,3 +333,35 @@ test('the steps to undo share the pictures of the house, and nothing else', () =
   store.edit([{ op: 'set', id: 'sofa', surface: original.objects.find((o) => o.id === 'sofa')!.surface ?? null }])
   expect(store.isOriginal).toBe(true)
 })
+
+test('saving and checking isOriginal reuse serialized houses', () => {
+  const storage = new Memory()
+  const store = new HouseStore({ original, storage })
+  const first = applyOps(original, red).house
+  const second = applyOps(first, blue).house
+  const count = (work: () => unknown) => {
+    let calls = 0
+    const stringify = JSON.stringify
+    JSON.stringify = ((value: unknown, ...rest: unknown[]) => {
+      if (
+        value &&
+        typeof value === 'object' &&
+        ('floors' in value || ('house' in value && (value as { house?: { floors?: unknown } }).house?.floors))
+      )
+        calls++
+      return (stringify as (...args: unknown[]) => string)(value, ...rest)
+    }) as typeof JSON.stringify
+    try {
+      work()
+    } finally {
+      JSON.stringify = stringify
+    }
+    return calls
+  }
+  expect(count(() => store.commit(first, 'red'))).toBe(2)
+  expect(count(() => store.commit(second, 'blue', 'slide'))).toBe(1)
+  expect(count(() => store.isOriginal)).toBe(0)
+  expect(count(() => store.undo())).toBe(0)
+  expect(count(() => store.redo())).toBe(0)
+  expect(new HouseStore({ original, storage }).house).toEqual(second)
+})

@@ -300,4 +300,21 @@ describe('after a change of a large house only what may be new is looked at', ()
       expect(some).toBeGreaterThan(0)
     })
   }
+
+  test('pre-existing indoor faults and blocked swings match checking the whole house', () => {
+    const house = structuredClone(testHouse('en'))
+    const sofa = house.objects.find((o) => o.id === 'sofa')!
+    house.objects.push(
+      { id: 'in-wall', type: 'chair', floor: 'ground', position: [0.05, 2], rotation: 0 },
+      { id: 'in-wall-2', type: 'chair', floor: 'ground', position: [0.05, 2.04], rotation: 0 },
+      { id: 'door-block', type: 'dresser', floor: 'ground', position: [5.3, 1.0], rotation: 0 },
+      { id: 'low-lamp', type: 'pendant', floor: 'ground', position: sofa.position, rotation: 0, lift: 1.8 },
+    )
+    const {
+      house: after,
+      changed,
+      warnings,
+    } = applyOps(house, [{ op: 'add', to: 'ground', item: { kind: 'wall', id: 'div', from: [2.5, 0], to: [2.5, 8] } }])
+    expect(warnings).toEqual(slowly(house, after, changed))
+  })
 })

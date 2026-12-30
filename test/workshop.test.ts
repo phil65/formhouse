@@ -801,3 +801,28 @@ test('a choice offers twelve options and among them its own value; the helper he
   const back = (await adjusted({ ...onBench(store.house)!, ...other }, { Wood: names[13]! }, undefined))!
   expect(back.parts[0]!.surface).toBe(names[13]!)
 })
+
+test('part() validates directly without cloning a house and reports all problems', async () => {
+  const { run, parts } = setup()
+  const clone = globalThis.structuredClone
+  let clones = 0
+  const draft = { parts: [] as Part[], controls: [], values: {}, cleared: false }
+  const { runStep } = await import('../src/agent/carpentry')
+  globalThis.structuredClone = ((value: unknown, options?: StructuredSerializeOptions) => {
+    clones++
+    return clone(value, options)
+  }) as typeof structuredClone
+  try {
+    await runStep(
+      draft,
+      'for (let i = 0; i < 10; i++) part("s" + i, { shape: "box", size: [0.1, 0.1, 0.1], at: [i * 0.1, 0, 0], surface: "wood" })',
+      undefined,
+    )
+  } finally {
+    globalThis.structuredClone = clone
+  }
+  expect(clones).toBe(0)
+  expect(draft.parts).toHaveLength(10)
+  await expect(run('part("bad", { shape: "box" })')).rejects.toThrow(/needs size[\s\S]*needs surface/)
+  expect(parts()).toHaveLength(0)
+})

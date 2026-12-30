@@ -196,4 +196,16 @@ export const other = 'after'`
       'run',
     ])
   })
+
+  test('finds lines of exported constants and their fields from the parsed AST', () => {
+    const g = generatorOf(
+      'export const options = {\n  width: { type: "number", default: 1 },\n  depth: { type: "number", default: 2 },\n}\nexport const meta = {\n  roles: ["chair"],\n}\nexport default (n: number) => n',
+      LIMITS,
+    )
+    expect(g.lineOf('options')).toBe(1)
+    expect(g.lineOf('options', 'width')).toBe(2)
+    expect(g.lineOf('options', 'depth')).toBe(3)
+    expect(g.lineOf('meta', 'roles')).toBe(6)
+    expect(g.lineOf('missing')).toBeUndefined()
+  })
 })
