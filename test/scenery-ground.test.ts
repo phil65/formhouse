@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { buildScenery, MaterialLibrary, SceneryBuilder, surfaceColor } from '../src/build/index.js'
 import { buildShell } from '../src/build/scenery/shell.js'
 import { CSS_COLORS, splitSurface, TEXTURES } from '../src/house/surface.js'
+import { nearestOn } from '../src/scenery/ground.js'
 import {
   checkScenery,
   describeScenery,
@@ -341,4 +342,20 @@ describe('the horizon', () => {
     const [problem] = checkScenery(file({ horizon: 'alps' }) as Scenery)
     expect(problem?.message).toMatch(/horizon.*"hills".*"mountains".*"mesas"/)
   })
+})
+
+test('nearestOn slices by index without allocating', () => {
+  const line: [number, number][] = [
+    [-40, 0],
+    [-20, 4],
+    [0, -3],
+    [20, 6],
+    [40, 1],
+  ]
+  for (const p of [
+    [-10, 5],
+    [12, -2],
+    [30, 8],
+  ] as [number, number][])
+    expect(nearestOn(line, p, 1, 4)).toEqual(nearestOn(line.slice(1, 4), p))
 })

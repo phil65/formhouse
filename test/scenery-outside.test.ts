@@ -5,6 +5,9 @@ import type { P2 } from '../src/index.js'
 import { corners, farFrom, meet, onPlan } from '../src/scenery/box.js'
 import { nearestOn } from '../src/scenery/ground.js'
 import { footOf } from '../src/scenery/outside/foot.js'
+import { Site } from '../src/scenery/outside/site.js'
+import { signposts } from '../src/scenery/outside/things.js'
+import { layoutOf } from '../src/scenery/layout.js'
 import {
   checkScenery,
   checkStyledHouse,
@@ -400,4 +403,66 @@ test('a house by itself has no garden to choose', () => {
   expect(checkStyledHouse({ from: 'timber', garden: 'wall' }).map(({ message }) => message)).toEqual([
     expect.stringContaining('no field is called "garden"') as string,
   ])
+})
+
+test('signposts share the place seed so runProps reuses pieces of the same length', () => {
+  const scenery: Scenery = { seed: 2, style: 'fachwerk', layout: 'garden-suburb' }
+  const layout = layoutOf(scenery, { wide: [7, 10], deep: 9, setback: [1, 3] })
+  const site = new Site(
+    layout,
+    {
+      seed: 2,
+      ground: { size: layout.size, count: 1, heights: [0, 0, 0, 0] },
+      square: layout.paving,
+      ways: layout.ways,
+    },
+    [],
+    [],
+  )
+  const made = [...signposts(site)]
+  expect(made.length).toBeGreaterThan(10)
+  expect(new Set(made.map(({ seed }) => seed))).toEqual(new Set(['2']))
+})
+
+test('Site checks indexed spots, lines, boxes, fronts and ways', () => {
+  const scenery: Scenery = {
+    seed: 1,
+    style: 'fachwerk',
+    village: { houses: 0, ways: ['Mill Lane'] },
+    ground: { size: 160 },
+  }
+  const layout = layoutOf(scenery, { wide: [7, 10], deep: 9, setback: [1, 3] })
+  const front = { at: [40, 40] as P2, rotation: 0, half: [3, 2] as P2 }
+  const site = new Site(
+    layout,
+    {
+      seed: 1,
+      ground: { size: layout.size, count: 1, heights: [0, 0, 0, 0] },
+      square: layout.paving,
+      ways: layout.ways,
+      fronts: [front],
+    },
+    [],
+    [],
+  )
+  expect(site.isPaved([40, 40])).toBe(true)
+  expect(site.isPaved([50, 50])).toBe(false)
+  expect(site.isOnWay(layout.ways[0]!.line[2]!)).toBe(true)
+  expect(site.isOnWay([60, -60])).toBe(false)
+  site.take([50, 50], 0.5)
+  expect(site.isFree([50, 50], 0.5)).toBe(false)
+  expect(site.isFree([53, 50], 3)).toBe(false)
+  expect(site.isFree([55, 50], 1)).toBe(true)
+  site.takeLine(
+    [
+      [-50, -50],
+      [-50, -30],
+    ],
+    0.4,
+  )
+  expect(site.isFree([-50, -40], 0.5)).toBe(false)
+  expect(site.isFree([-47, -40], 3)).toBe(false)
+  site.takeBox({ at: [-40, 40], rotation: 0, half: [2, 2] })
+  expect(site.isFree([-40, 40], 0.5)).toBe(false)
+  expect(site.isFree([-35.5, 40], 3)).toBe(false)
 })
