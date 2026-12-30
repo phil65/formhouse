@@ -322,8 +322,16 @@ The most useful first; the names are drafts:
 
 1 to 3 need the same knowledge, which walls meet and which rooms lie along them: `src/house/walls.ts`.
 
-**Does it help?** Some six wishes (a bedroom in the east, an open kitchen, a bath out of a large bedroom, a wall half a metre further out, …), each done by an agent with and without the functions; compared are gaps and other findings of the check of the
-building, corrections and tokens. A function that wins nothing goes again.
+**Does it help?** Tried 2026-12-30 with Haiku on the example house: six wishes (a bedroom in the west, an eat-in kitchen, a bath out of the bedroom, a wider hall, the west side a metre out on both storeys, a dining room at the end of the living room), each with and without the functions, two rounds.
+All houses had the rooms that were asked for and no findings of the building check. What differs is the way there:
+
+- First round: a draw, but for `moveWall` over two storeys (2 programs instead of 4, a sixth of the code). It showed what was wrong with the functions: a window left standing where the new wall ends, `moveWall` with a minus that went away from the room in `to`, a hinged door 2.6 m wide.
+- Second round, with that repaired, five wishes: 27 programs instead of 52, 3 of them failed instead of 19, 30 % of the code, 9 % fewer tokens (most of them are the prompt), 57 % of the time. `join` alone is a draw, for a wall that goes as a whole; it stays for walls that go on, and because an agent
+  built a corner with it. The wish with `moveWall` over both storeys did not run in this round. Without it the fireplace and the bed of the child stayed behind, a metre from the wall.
+
+One run each, one simple house with right angles, no pictures, no rooms that furnish themselves: a direction, no measurement.
+
+**Next: a corner.** For a small bath three of four agents wanted a corner of the bedroom, not a strip across it, so that bed and window stay; one put it together from `split`, `split` and `join`. `split("bedroom", {side: "south-west", size: [2.2, 1.7]})` would be that in one step.
 
 ## Shell first, or free? (2026-12-30)
 
