@@ -41,7 +41,7 @@ export default function scoopchair(_: Where, dice: Dice, set: OptionsOf<typeof o
           row(0.28, 0.39, up(1), 0.01, -0.005),
         ],
       }),
-      part('seat', { shape: 'cushion', size: [width * 0.74, 0.52, 0.13], at: [0, -0.12, 0.345], rotate: dice.between('seat', -1.5, 1.5), surface: cover }),
+      part('seat', { shape: 'cushion', size: [width * 0.65, 0.5, 0.12], at: [0, -0.135, 0.367], rotate: dice.between('seat', -1.5, 1.5), surface: cover }),
       set.pillow &&
         part('pillow', {
           shape: 'cushion', size: [width * 0.52, 0.12, 0.28], at: [0, 0.13, 0.46], rotate: [-14, dice.between('pillow', -4, 4), 0], surface: `fabric:${set.accent}`,

@@ -28,13 +28,16 @@ export default function shellchair(_: Where, dice: Dice, set: OptionsOf<typeof o
       part('leg', {
         shape: 'tube', path: [[width * 0.27, 0.12, SEAT - 0.02], [width * 0.46, 0.22, 0]], thick: 0.034, top: 0.55, foot: true, mirror: 'xy', surface: wood,
       }),
-      part('cross', { shape: 'box', size: [width * 0.62, 0.3, 0.025], at: [0, 0, SEAT - 0.04], round: 0.01, surface: wood }),
+      part('cross', { shape: 'box', size: [width * 0.62, 0.3, 0.025], at: [0, 0, SEAT - 0.032], round: 0.006, surface: wood }),
       part('shell', {
         shape: 'sheet', thick: 0.014, surface: wood,
         lines: [
-          row(0.7, -0.235, SEAT - 0.025, -0.04, 0),
-          row(0.94, -0.16, SEAT, 0, 0.012),
-          row(0.96, 0.02, SEAT - 0.005, 0, 0.02),
+          // Closer together towards the front edge, which is round and only a little lower.
+          row(0.6, -0.235, SEAT - 0.012, -0.01, 0),
+          row(0.78, -0.222, SEAT - 0.008, -0.012, 0.002),
+          row(0.9, -0.185, SEAT - 0.004, -0.008, 0.005),
+          row(0.96, -0.11, SEAT - 0.003, 0, 0.01),
+          row(0.96, 0.02, SEAT - 0.005, 0, 0.014),
           row((0.94 + waist) / 2, 0.15, SEAT, 0, 0.015),
           row(waist, 0.215, up(0.16), 0.005, 0),
           row(waist + (1 - waist) * 0.55, 0.24, up(0.38), 0.02, 0),
