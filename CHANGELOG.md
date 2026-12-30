@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- **Fixed**: a broken or harmful `.glb` is refused before it is read: one of 1 kB could ask for any amount of memory, and one in a larger buffer was read beyond its end.
+
 ## [0.36.0] - 2026-12-30
 
 - **New style `boathouse`**: a [fishing village](examples/boathouse.scenery.yaml) as in Norway, of red boards with white trim: cabins on decks, boat houses with a gate and a boat on skids, stores with a hoist, and racks with fish that dries. "A fishing village in snow with red boat houses" gets it from `placeFrom`.

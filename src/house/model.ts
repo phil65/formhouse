@@ -1,5 +1,6 @@
 /** Finished 3D models that a house names (`from: "sofa.glb"`): what their files say, and which of them are taken. */
 import {
+  bytesIn,
   colorOf,
   cornersOf,
   type Glb,
@@ -176,10 +177,10 @@ export function sizeFault({ size, exact }: ModelFacts, drawn: P3): string | unde
 }
 
 /** Width and height of a picture in pixels, by its first bytes; nothing where they don't say it. */
-function pictureSize({ json, bin }: Glb, { bufferView }: GlbImage): [number, number] | undefined {
-  const view = bufferView === undefined ? undefined : json.bufferViews?.[bufferView]
+function pictureSize(glb: Glb, { bufferView }: GlbImage): [number, number] | undefined {
+  const view = bufferView === undefined ? undefined : glb.json.bufferViews?.[bufferView]
   if (!view || view.extensions || view.buffer) return undefined
-  const at = new DataView(bin.buffer, bin.byteOffset + (view.byteOffset ?? 0), view.byteLength)
+  const at = bytesIn(glb, view)
   if (at.byteLength < 30) return undefined
   const start = at.getUint32(0)
   if (start === 0x89504e47) return [at.getUint32(16), at.getUint32(20)]
