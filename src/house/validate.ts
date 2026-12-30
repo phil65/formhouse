@@ -14,7 +14,7 @@ import type { Fault } from './problem.js'
 import { jointFault, oddJoint } from './joints.js'
 import { isOutlet, isPlug } from './lines.js'
 import type { House, HouseObject, Opening, P2, Part } from './schema.js'
-import { isPutIn } from './props.js'
+import { isPutIn } from './put-in.js'
 import { isRecord, isSetting, type Shape, SHAPES, type ShapeName, surface } from './shapes.js'
 
 const MAX_MESSAGES = 12

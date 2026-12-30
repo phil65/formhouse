@@ -14,13 +14,13 @@ import {
   openingRooms,
   placementWarnings,
   resolvePlace,
-  restsOn,
   roomFaces,
   slide,
 } from './place.js'
 import { bounds, floorElevation, groundFloor, pointInPolygon, roomAt } from './plan.js'
 import { picturesOf } from './pattern.js'
 import { saidByFile } from './props.js'
+import { restsOn } from './rests.js'
 import type { Floor, House, HouseObject, P2, PhotoMaterial, Room, Side, View } from './schema.js'
 import { validateObject } from './validate.js'
 

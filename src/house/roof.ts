@@ -1,3 +1,4 @@
+import { clipExactly } from './clipping.js'
 import { bounds, floorElevation } from './plan.js'
 import type { Floor, House, P2, Rect, Roof, RoofItem } from './schema.js'
 
@@ -172,27 +173,11 @@ export function roofPolygons(roof: Roof): { plane: RoofPlane; outline: P2[] }[] 
         [w, n],
       ]
       for (const other of planes) {
-        if (other !== plane) outline = clip(outline, (p) => planeHeight(other, ...p) - planeHeight(plane, ...p))
+        if (other !== plane) outline = clipExactly(outline, (p) => planeHeight(other, ...p) - planeHeight(plane, ...p))
       }
       return { plane, outline }
     })
     .filter(({ outline }) => outline.length >= 3)
-}
-
-/** Keeps the part of a convex polygon where the (linear) `inside` is not negative. */
-export function clip(polygon: P2[], inside: (p: P2) => number): P2[] {
-  const out: P2[] = []
-  polygon.forEach((a, i) => {
-    const b = polygon[(i + 1) % polygon.length]!
-    const da = inside(a)
-    const db = inside(b)
-    if (da >= 0) out.push(a)
-    if (da * db < 0) {
-      const t = da / (da - db)
-      out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t])
-    }
-  })
-  return out
 }
 
 /** What a thing on a roof covers, seen from above: a chimney stands upright, the others lie on the slope. */

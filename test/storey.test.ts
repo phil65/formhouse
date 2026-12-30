@@ -213,3 +213,26 @@ test('on a home from a style', async () => {
   expect(after.floors).toHaveLength(house!.floors.length + 1)
   expect(findWay(after, stairs.id, floor.rooms[0]!.id)).not.toHaveProperty('why')
 }, 20_000)
+
+test('a roof beside the house that only just reaches over it stays where it is', () => {
+  const house = blankHouse('Test', { floor: 'Ground', room: 'Main' })
+  const [floor] = house.floors
+  const box = ([w, s, e, n]: number[]) => [[w, s], [e, s], [e, n], [w, n]] as P2[] // prettier-ignore
+  const walls = (id: string, outline: P2[]) =>
+    outline.map((from, i) => {
+      const to = outline[(i + 1) % 4]!
+      return { id: `${id}-${i}`, from, to, thickness: 0.3, exterior: true, openings: [] }
+    })
+  const [main, annex] = [box([0, 3.6, 10, 11.6]), box([10, 3.6, 13, 5.6])]
+  const [room] = floor!.rooms
+  floor!.walls = [...walls('m', main), ...walls('a', annex)]
+  floor!.rooms = [{ ...room!, id: 'main', outline: main }, { ...room!, id: 'annex', name: 'Annex', outline: annex }] // prettier-ignore
+  const [roof] = house.roofs
+  house.roofs = [
+    { ...roof!, id: 'main-roof', rect: [-0.4, 3.2, 10.4, 12] },
+    { ...roof!, id: 'annex-roof', type: 'flat', rect: [9.55, 3.2, 13, 6], overhang: 0, items: [] },
+  ]
+  const { ops } = addStorey(house, { over: 'main', stairs: false })
+  expect(JSON.stringify(ops)).toContain('main-roof')
+  expect(JSON.stringify(ops)).not.toContain('annex-roof')
+})

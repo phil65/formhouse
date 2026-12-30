@@ -1,7 +1,7 @@
 import type { Warning } from './problem.js'
 import { CATALOG } from './catalog.js'
 import { bringPatterns } from './pattern.js'
-import { type Found, type Kind, closest, entries, find, unknownId } from './find.js'
+import { type Found, type Kind, closest, entries, find, listOf, unknownId } from './find.js'
 import {
   PLACE_FIELDS,
   type Place,
@@ -9,15 +9,11 @@ import {
   type Places,
   PlaceError,
   hangAt,
-  isUnder,
-  liftOf,
   normalRotation,
   onFootprint,
   placementFaults,
   resolvePlace,
   restFor,
-  restsOn,
-  standsOn,
   asWarnings,
   faultsAfter,
 } from './place.js'
@@ -43,8 +39,9 @@ import {
 } from './schema.js'
 import { timeOf } from './sun.js'
 import { filled, type FindProp, Guests, refuseFilled, type WrittenHouse } from './props.js'
-import { isOver, readStands, restNamed, restsOf, topOf } from './rests.js'
+import { isOver, isUnder, liftOf, readStands, restNamed, restsOf, restsOn, standsOn, topOf } from './rests.js'
 import { RoomGuests } from './rooms.js'
+import { RESERVED } from './shapes.js'
 import { fitUnderlay, readFit } from './underlay.js'
 import { openingsOverlap, validateHouse } from './validate.js'
 import { hasRidge, isKinked, lowerRoofs, shiftRoofsForFloor } from './roof.js'
@@ -582,29 +579,8 @@ function remove(house: House, op: CleanOp): Done {
   const found = find(house, op.id)
   if (!found) throw new OpError(unknownId(house, op.id))
   const { kind, id } = found
-  if (kind === 'house' || kind === 'scene') throw new OpError(`"${id}" can't be removed`)
-  const list: { id: string }[] =
-    kind === 'zone'
-      ? house.scene.zones
-      : kind === 'floor'
-        ? house.floors
-        : kind === 'wall'
-          ? found.floor.walls
-          : kind === 'opening'
-            ? found.wall.openings
-            : kind === 'room'
-              ? found.floor.rooms
-              : kind === 'roof'
-                ? house.roofs
-                : kind === 'roofItem'
-                  ? found.roof.items
-                  : kind === 'line'
-                    ? house.lines!
-                    : kind === 'circuit'
-                      ? house.circuits!
-                      : kind === 'underlay'
-                        ? house.underlays!
-                        : house.objects
+  const list = listOf(house, found)
+  if (!list) throw new OpError(`"${id}" can't be removed`)
   const before = { ...house, floors: [...house.floors], objects: [...house.objects] }
   list.splice(
     list.findIndex((item) => item.id === id),
@@ -1302,12 +1278,8 @@ export function slug(text: string): string {
 
 function freeId(base: string, taken: Set<string>): string {
   let id = base
-  for (
-    let i = 2;
-    taken.has(id) || ['objects', 'lines', 'circuits', 'roofs', 'zones', 'floors', 'underlays', 'outside'].includes(id);
-    i++
-  )
-    id = `${base}-${i}`
+  // Also skip "underlays": left out of RESERVED so older houses stay valid, yet new ids shouldn't shadow `to: "underlays"`.
+  for (let i = 2; taken.has(id) || RESERVED.includes(id) || id === 'underlays'; i++) id = `${base}-${i}`
   return id
 }
 

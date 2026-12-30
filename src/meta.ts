@@ -3,10 +3,10 @@
  * `"meta"` in a look. It is for whoever chooses files when a house or a place is written. Nothing is drawn by it, so a file
  * more in the stock changes no house that is there.
  */
-import { closest } from './house/find.js'
 import { massFault } from './house/material.js'
 import { productFault } from './house/product.js'
 import type { Product } from './house/schema.js'
+import { closest, isRecord } from './sandbox/values.js'
 import { got, joined } from './sandbox/words.js'
 
 export interface Meta {
@@ -124,9 +124,6 @@ const widened = (level: Level, role: string): string[] => [
   ...Object.entries(ROLES[level]).flatMap(([wide, narrow]) => (narrow.includes(role) ? [wide] : [])),
 ]
 
-// Not the one of `shapes`: that needs looks, and looks need this.
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 const isWord = (value: unknown): value is string =>
   typeof value === 'string' && value.length <= LONGEST.word && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(value)
 const bare = (word: string) => word.replaceAll('-', '').replace(/s$/, '')

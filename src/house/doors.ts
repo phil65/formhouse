@@ -1,5 +1,5 @@
 /** How the doors of rooms hang: the builders read it, and so does the question of how far one opens. */
-import { roomAt, wallPoint } from './plan.js'
+import { roomAt, wallLength, wallPoint } from './plan.js'
 import type { Floor, Opening, P2, Room, Wall } from './schema.js'
 import { INNER_TURN } from './switch.js'
 
@@ -7,16 +7,30 @@ import { INNER_TURN } from './switch.js'
 export const PROBE = 0.02
 
 /** The room a wall's side faces; side 1 = left of its direction, -1 = right. A balcony is outdoors. */
-export function roomBeside(floor: Floor, wall: Wall, distance: number, side: number): Room | undefined {
-  const room = roomAt(floor, wallPoint(wall, distance, side * (wall.thickness / 2 + PROBE)))
+export function roomBeside(floor: Floor, wall: Wall, distance: number, side: number, reach = PROBE): Room | undefined {
+  const room = roomAt(floor, wallPoint(wall, distance, side * (wall.thickness / 2 + reach)))
   return room?.open ? undefined : room
 }
 
-/** The side of the wall that is outdoors (or, between two rooms, the wall's right side). */
-export function outerSide(floor: Floor, wall: Wall, distance: number): 1 | -1 {
-  const left = roomBeside(floor, wall, distance, 1)
-  const right = roomBeside(floor, wall, distance, -1)
-  return right && !left ? 1 : -1
+/**
+ * The side of the wall that is outdoors (or, between two rooms, the wall's right side): 1 = left of its direction, -1 =
+ * right. Without `distance`, along the whole wall.
+ */
+export function outerSide(floor: Floor, wall: Wall, distance?: number): 1 | -1 {
+  const length = wallLength(wall)
+  const points = distance === undefined ? [0.1, 0.3, 0.5, 0.7, 0.9].map((f) => length * f) : [distance]
+  let more = 0
+  for (const at of points)
+    // Further away only where no room is close: one drawn by hand may end some centimetres before its wall.
+    for (const reach of [PROBE, 0.15]) {
+      const [left, right] = [1, -1].map((side) => Number(!!roomBeside(floor, wall, at, side, reach))) as [
+        number,
+        number,
+      ]
+      more += right - left
+      if (left || right) break
+    }
+  return more > 0 ? 1 : -1
 }
 
 /** Depth of the frame in the wall, from the outer face: [front, back]. */

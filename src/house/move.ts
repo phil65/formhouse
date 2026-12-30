@@ -1,7 +1,8 @@
 /** What a person does to a thing with the mouse: move, turn, remove. As ops, so each is one undo step. */
 import { CATALOG } from './catalog.js'
 import type { Op } from './edit.js'
-import { liftOf, restsOn, slide, standsOn } from './place.js'
+import { slide } from './place.js'
+import { liftOf, restsOn, standsOn } from './rests.js'
 import type { House, HouseObject, P2 } from './schema.js'
 import type { Spot } from './snap.js'
 

@@ -3,7 +3,7 @@
  * can be climbed. Every finding is a hint, so what may be meant is not told: old houses are crooked.
  */
 import { objectSize } from './catalog.js'
-import { liftOf } from './place.js'
+import { liftOf } from './rests.js'
 import {
   area,
   bounds,
