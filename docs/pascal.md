@@ -1,6 +1,6 @@
 # What to take from Pascal Editor
 
-Talked through with the owner, not built yet (2026-12-30). [Pascal Editor](https://github.com/pascalorg/editor) is an open-source 3D building editor (TypeScript,
+Talked through with the owner on 2026-12-30; 1 to 4, 6 and the repairs are built, 5 and 8 are not. [Pascal Editor](https://github.com/pascalorg/editor) is an open-source 3D building editor (TypeScript,
 three.js, MIT) that agents operate over MCP. Read at commit `db211a2a7d4bb5740cbec634e70ff523ad3922c8`; paths under "There" are in that repository. Only
 read: nothing of it was run, and no finished houses were compared. We take ideas and write our own code; copied code would need its copyright notice.
 
@@ -19,10 +19,9 @@ file as the result stay.
 | 7 | [Who made a step](#7-who-made-a-step): decided against | | |
 | 8 | [Places on own pieces](#8-places-on-own-pieces) | large | medium |
 
-**First, without much to decide:** 1 to 4 and the repairs [found on the way](#found-on-the-way-to-repair). They are answers to the agent and change nothing in
-the format.
+**Built:** 1 to 4, 6 and the repairs [found on the way](#found-on-the-way-to-repair). They are answers to the agent and change nothing in the format.
 
-**Decided, and next:** 5 and 8. The sentence of 6 goes along with the first ones.
+**Decided, and next:** 5 and 8.
 
 ## 1. Check the building
 
@@ -40,6 +39,10 @@ nor another room; rooms on top of each other; wall ends that nearly meet, and wa
 **Mind.** False alarms. Rooms that share an edge without a wall are one open space: that edge is a way. Balconies, sheds and houses that are half finished
 between two programs: each thing once, as a hint, and only what the last change made worse.
 
+**Built** (`src/house/building-check.ts`). Every finding has a key, and `faultsAfter` tells those the house before did not have; `checkHouse` tells all. Rooms, doors, sides without a wall and stairs are a graph that is walked from outside; own pieces
+that are named as stairs or a ladder, or reach up to the next floor, count as stairs. Several rooms with the same fault on one storey, or along one wall that is missing, are one line. Left alone: attics and small rooms at the top, shafts, rooms by themselves, galleries, sides where the
+roof comes down to the floor, walls that bend in several pieces, and a shell without doors or things in it. How one gets into a flat isn't checked.
+
 ## 2. Ways that got blocked
 
 **There.** Narrow passages, blocked openings, space beside a bed, each with the things that form the pinch
@@ -52,6 +55,9 @@ more". Our 52 cm, not the 90 cm of a building code.
 
 **Mind.** Real rooms are tight: one line per room, a hint. Widths in centimetres only later. How long it takes in a large house is to be looked at.
 
+**Built** (`src/house/blocked.ts`, `Ways.reach`). Each room in which a large thing or a wall changed is walked before and after, from all its doors and open sides, and a line is told when a large thing or another door could be reached before. The thing in the way is named when it
+is the only one without which all is well. Of own pieces only the parts at body height are in the way; chairs and other small things are not, nor what hangs from a ceiling. What is new and can't be reached itself is not told.
+
 ## 3. Say what went with it
 
 **There.** A comparison with a checkpoint names what is gone, because edits kept losing windows and nobody noticed
@@ -61,6 +67,8 @@ more". Our 52 cm, not the 90 cm of a building code.
 
 **Proposal.** "removed east, with window-2 and door-1". Only what the program did not name itself. No checkpoint needed: `run` has the house before and after.
 
+**Built** (`goneWith` in `src/agent/script.ts`): the openings of a wall, what is on a roof, the rooms, things and cables of a floor. Six by name, then how many more.
+
 ## 4. Stairs one can climb
 
 **There.** Risers, treads and headroom are measured, and layouts proposed that fit the space (`packages/core/src/systems/stair/stair-sizing.ts`).
@@ -69,6 +77,8 @@ more". Our 52 cm, not the 90 cm of a building code.
 
 **Proposal.** A warning that has the fix in it: "treads of 8 cm, steep as a ladder: 2.75 m up need about 3.75 m, or winding stairs". Only where it is
 absurd, for instance treads below 18 cm: old houses are steep, and a loft ladder is meant to be.
+
+**Built** (`steepStairs` in `src/house/building-check.ts`), with 16 cm: the stairs that come along have 17 cm where a storey is 3.4 m high. Measured along the line one walks, also around corners. What is named a ladder or is narrower than 60 cm is one, and around a pole the limit is 10 cm.
 
 ## 5. Move a wall, and what hangs on it
 
@@ -107,6 +117,8 @@ walls, floor, plants, objects, small furniture (`packages/core/src/agent-tools/d
 **Decided (owner, 2026-12-30): one sentence in the prompt**, no guide and no gate, and no series of trials for it: this is about the last few percent. A clear
 wish gets exactly that; an open one is the agent's to design, with light, textiles, walls, plants and small things, and keeps what they have.
 
+**Built**: under "How to work", in the place of "Change only what was asked for".
+
 ## 7. Who made a step
 
 **Decided against (owner, 2026-12-30).** Pascal's commits have an author, and an agent's work is merged with what a person does meanwhile. Two who build on
@@ -139,9 +151,11 @@ mark every board, seat and table top on which things can stand with `rest: true`
 
 ## Found on the way, to repair
 
-- The prompt says "the original house is kept" to every agent, also where the host has taken `restore_original` out.
-- Two windows: the program compares the house, then the store loads what the other window has saved and writes over it (`#step` in `src/house/store.ts`).
-  `commit` should know which house it was made from.
+Both are done.
+
+- The prompt said "the original house is kept" to every agent, also where the host has taken `restore_original` out. Now it only says that every change can be taken back.
+- Two windows: the program compared the house, then the store loaded what the other window had saved and wrote over it (`#step` in `src/house/store.ts`).
+  `commit` takes the house it was made from as `from`, looks for news first, and throws when it is another one by now: the agent runs its program again.
 
 ## Smaller, for later
 

@@ -8,6 +8,14 @@ All notable changes to **formhouse** are documented in this file.
 - **Fixed**: in the view of a storey a frame of beams, or a front, that is one piece over all storeys stood around it up to the gable. What is made of parts and stands at an outer wall is cut at the height of the walls now, with closed ends.
   Trees and what stands in the garden stay whole; from outside, in films and for the light through the windows nothing changes.
 - What of a piece is in the air is told with the nearest part that stands: `knob (4 mm in front of drawer 1)`.
+- **The building is checked, too**: `checkHouse`, and the answer after a change of an agent, tell when no way leads into the house or into a room, no stairs lead to a storey, a side of a room has neither a wall nor another room, two rooms lie on each other, or walls nearly meet or are
+  nearly in line. After a change only what is new since then. Sides without a wall between two rooms are ways; attics, shafts, sheds, balconies and shells that nobody has furnished are left alone. For hosts: `WARNING_KINDS` has `plan` for it, and `way` for the next one.
+- **An agent hears what one doesn't get to any more**: "rack is in the way in bedroom: one can't get to bed any more". One line for each room a program has changed, and only for what could be reached before.
+- **An agent hears what went with a thing it removed**: `removed east, with window-2 and door-1`, and of a floor its rooms and things.
+- **Stairs with treads below 16 cm are a warning** that says how long a run they need. Ladders are left alone, stairs around a pole have a limit of their own.
+- After a program that only removed things, what that did to others is told now: a picture that hangs in the air because its wall is gone.
+- **Fixed**: a program that ran while another window saved the same house wrote over it. `HouseStore.commit(house, label, merge, from)` takes the house it was made from, and throws when that is another one by now. Tools do so.
+- The prompt says what an open wish is ("make it cosy"): the agent's to design, with what is there kept. A clear one gets exactly that. And it no longer promises a way back to the original house, which not every host has.
 - **A look may choose among several pieces for a kind**: `kinds: { chair: ["shell.prop.ts", "spindle.prop.ts"] }` is rolled once per house, as lists in `values` are, so all chairs of a house match. And a kind may name another piece or room that comes along,
   by its name: `{ armchair: "sofa" }`; it is one step, never a chain. For hosts: a value of `look.kinds` may be a list now, and `filesOf` names the file this house has rolled.
 - **`examples/midcentury/`**: a look with ten pieces of its own: sofa, armchair, chair, table, bed, floor lamp, coffee table, dresser, nightstand and wardrobe.
