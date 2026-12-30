@@ -414,7 +414,14 @@ export function clipTriangles(corners: ArrayLike<number>, axis: 0 | 1 | 2, at: n
     const low = tri.filter((p) => p[axis] <= at)
     const high = tri.filter((p) => p[axis] > at)
     if (!high.length) {
-      push(below, ...tri)
+      // A face lying right on the cut plane belongs to the half its outward normal encloses.
+      if (tri.every((p) => Math.abs(p[axis] - at) < 1e-4)) {
+        const [a, b, c] = tri
+        const [ux, uy, uz] = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]
+        const [vx, vy, vz] = [c[0] - a[0], c[1] - a[1], c[2] - a[2]]
+        const nAxis = axis === 0 ? uy * vz - uz * vy : axis === 1 ? uz * vx - ux * vz : ux * vy - uy * vx
+        push(nAxis < 0 ? above : below, ...tri)
+      } else push(below, ...tri)
       continue
     }
     if (!low.length) {
