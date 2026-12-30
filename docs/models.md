@@ -32,33 +32,55 @@ It does what it does for pictures: `filesOf` names the file with the kind `model
 Reading the size is quick and needs no graphics (`readModel(bytes)`: size, triangles, color). The shapes and pictures are unpacked when something is built that shows them, which takes some tenths of a second. Until then a box
 stands there. `materials.loaded()` waits for it, `materials.modelProblems` says why a model can't be shown.
 
+### A file from a product page
+
+Such files are likely packed with Draco, their pictures in WebP. WebP needs nothing. For Draco the host serves three files that come with three.js, those in `node_modules/three/examples/jsm/libs/draco/gltf/`, and hands in the loader that finds them:
+
 ```ts
 import { fillProps, type House, readFiles } from 'formhouse'
 import { HouseView } from 'formhouse/view'
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'
 
 declare const house: House
-declare const read: (name: string) => Promise<Uint8Array | null>
+/** What somebody has dropped, by the name the house has for it. */
+declare const dropped: Record<string, File>
 
-const files = await readFiles(house, read)
-const { house: full } = await fillProps(house, files, { read })
-new HouseView(document.body, full, { files, modelDecoders: { draco: new DRACOLoader() } })
+const draco = new DRACOLoader().setDecoderPath('/draco/')
+const view = new HouseView(document.body, house, { files: {}, modelDecoders: { draco } })
+const files = await readFiles(house, async (name) => (dropped[name] ? new Uint8Array(await dropped[name].arrayBuffer()) : null))
+const { house: full, problems } = await fillProps(house, files)
+view.setHouse(full)
+view.setFiles(files)
+await view.stage.materials.loaded()
+// By the names of the files, for whoever dropped them.
+console.log(problems, view.stage.materials.modelProblems)
 ```
+
+Without the loader a box stands there, and `modelProblems` says that Draco is why. With a Content-Security-Policy the page needs `script-src 'wasm-unsafe-eval' blob:`, `worker-src blob:`, `connect-src blob:` and `img-src blob:` beside its own.
+
+### What is read
 
 | In the file | |
 | --- | --- |
-| nothing packed, meshopt, `KHR_mesh_quantization`; JPEG, PNG, WebP, AVIF | works. A page with a Content-Security-Policy needs `wasm-unsafe-eval` for meshopt, and `blob:` for the pictures |
-| Draco | the host hands in a `DRACOLoader`. It comes with three.js, but brings a WebAssembly file that only a host can serve. Its size is known without it |
-| pictures in KTX2 | the host hands in a `KTX2Loader` that has seen the renderer |
-| skeletons, instances | refused, with what to do instead |
-| animations, lights, cameras, variants of colors | left out; of the variants it is the one the file begins with |
+| nothing packed, meshopt, `KHR_mesh_quantization`; JPEG, PNG, WebP | works |
+| Draco, pictures in KTX2 | with `modelDecoders`: `draco`, and `ktx2` with a `KTX2Loader` that has seen the renderer (`detectSupport`; not tried yet). The size is known without them |
+| other scenes, animations, lights, cameras, variants of colors | left out; what the file shows first is what stands there |
+| strips and fans of triangles, sparse lists | refused: `gltf-transform optimize in.glb out.glb --compress meshopt` writes them as triangles |
+| pictures in AVIF | refused, for nobody knows how large they are: `gltf-transform webp in.glb out.glb` |
+| other files, data written as text | refused: `gltf-transform copy in.gltf out.glb` makes one file of it |
+| skeletons, morph targets, instances, lines and points | refused: export it without |
+
+It is measured before it is drawn, by a small reader of our own that knows only what is read here. That is why the rest is refused and not drawn as well as it goes. Once it is unpacked both sizes are compared, and a model that is drawn otherwise than its numbers say
+isn't shown. Only of a file that is packed and has turned shapes the box may be somewhat too large: the model stands in its middle as large as it is.
+
+In a [scenery](scenery.md) a box stands there, too, until `materials.onModel` is called: `materials.revision` is another number then, and the place built again has it. A view does that by itself.
 
 **Drawn without a graphics card**, by a host with [`Materials`](../src/build/types.ts) of its own: without `model` there it is a box in the color of its largest part. `loadModel(bytes)` works without a page, too, and gives the shapes with plain
 colors. What has its color from a picture only is white then.
 
 ## Limits
 
-50 MB, 500,000 triangles, pictures of 8192 pixels a side. Above that, and for a file that is broken or needs other files, there is an error at the thing that names it, with the reason, and a box of 0.5 m stands there. Pictures above 2048 pixels are drawn smaller.
+50 MB, 500,000 triangles, 200 MB of shapes once they are unpacked, pictures of 8192 pixels a side; all of that is known from the file before anything is unpacked, as far as it says so itself. Above that, and for a file that is broken or needs other files, there is an error at the thing that names it, with the reason, and a box of 0.5 m stands there. Pictures above 2048 pixels are drawn smaller.
 
 Such files come from strangers. Nothing outside of a file is ever asked for, and what it says in words (names, `extras`) is dropped.
 

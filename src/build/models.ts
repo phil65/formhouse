@@ -4,11 +4,13 @@
  */
 import * as THREE from 'three'
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { readModel } from '../house/model.js'
+import { onlyScene, openGlb } from '../house/glb.js'
+import { readModel, sizeFault } from '../house/model.js'
+import { lent } from './shared.js'
 
 /**
  * What unpacks compressed models. They come along with three.js, but bring a WebAssembly file of their own that only a host can
- * serve: `{ draco: new DRACOLoader() }`. meshopt, WebP and AVIF need none.
+ * serve: `{ draco: new DRACOLoader().setDecoderPath('/draco/') }`. meshopt and WebP need none.
  */
 export interface ModelDecoders {
   draco?: Parameters<GLTFLoader['setDRACOLoader']>[0]
@@ -21,7 +23,7 @@ const LARGEST = 2048
 
 /** In metres of the file, in the middle of the origin, standing on it. Throws what is wrong with it, said behind its name. */
 export async function loadModel(bytes: Uint8Array, { draco, ktx2 }: ModelDecoders = {}): Promise<THREE.Group> {
-  readModel(bytes)
+  const facts = readModel(bytes)
   const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([
     import('three/addons/loaders/GLTFLoader.js'),
     import('three/addons/libs/meshopt_decoder.module.js'),
@@ -31,9 +33,11 @@ export async function loadModel(bytes: Uint8Array, { draco, ktx2 }: ModelDecoder
   const loader = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder)
   if (draco) loader.setDRACOLoader(draco)
   if (ktx2) loader.setKTX2Loader(ktx2)
+  // In plain Node or Bun nothing unpacks a picture.
+  const pictures = typeof document !== 'undefined' || typeof createImageBitmap !== 'undefined'
   let scene: THREE.Group
   try {
-    ;({ scene } = await loader.parseAsync(bytes.slice().buffer, ''))
+    ;({ scene } = await loader.parseAsync(onlyScene(openGlb(bytes), pictures), ''))
   } catch (error) {
     const { message } = error as Error
     const lacks = !draco && /DRACO/i.test(message) ? 'Draco' : !ktx2 && /KTX2/i.test(message) ? 'KTX2' : undefined
@@ -44,25 +48,41 @@ export async function loadModel(bytes: Uint8Array, { draco, ktx2 }: ModelDecoder
       { cause: error },
     )
   }
-  return standing(onlyMeshes(scene))
+  const model = standing(cleaned(scene))
+  const [x, y, z] = model.userData.size as [number, number, number]
+  const wrong = sizeFault(facts, [x, z, y])
+  if (!wrong) return model
+  disposeModel(model)
+  throw new Error(wrong)
 }
 
-function onlyMeshes(scene: THREE.Group): THREE.Group {
-  const others: THREE.Object3D[] = []
+function cleaned(scene: THREE.Group): THREE.Group {
   scene.traverse((node) => {
     // What a file says of its nodes would be taken for our own words.
     Object.assign(node, { userData: {}, name: '' })
-    if (node instanceof THREE.Mesh) {
-      node.castShadow = node.receiveShadow = true
-      for (const one of [node.geometry, node.material as THREE.Material].flat())
-        Object.assign(one as object, { userData: {}, name: '' })
-    } else if (!(node instanceof THREE.Group) && node.type !== 'Object3D') others.push(node)
+    if (!(node instanceof THREE.Mesh)) return
+    node.castShadow = node.receiveShadow = true
+    const geometry = node.geometry as THREE.BufferGeometry
+    for (const one of [geometry, node.material as THREE.Material].flat())
+      Object.assign(one as object, { userData: {}, name: '' })
+    plain(geometry)
+    lent(geometry)
   })
-  // What is on them stays.
-  for (const node of others) for (const child of [...node.children]) node.parent!.attach(child)
-  for (const node of others) node.removeFromParent()
   for (const texture of texturesIn(scene)) shrink(texture)
   return scene
+}
+
+/** One list of numbers for each attribute, as all that cuts and merges shapes reads them, and directions where the file has none. */
+function plain(geometry: THREE.BufferGeometry): void {
+  for (const [name, list] of Object.entries(geometry.attributes)) {
+    if (list.array instanceof Float32Array && list instanceof THREE.BufferAttribute) continue
+    const { count, itemSize } = list
+    const values = Float32Array.from({ length: count * itemSize }, (_, i) =>
+      list.getComponent(Math.floor(i / itemSize), i % itemSize),
+    )
+    geometry.setAttribute(name, new THREE.BufferAttribute(values, itemSize))
+  }
+  if (!geometry.hasAttribute('normal')) geometry.computeVertexNormals()
 }
 
 function standing(scene: THREE.Group): THREE.Group {
@@ -74,14 +94,13 @@ function standing(scene: THREE.Group): THREE.Group {
   return group
 }
 
-/** A copy as large as the thing is: [width, depth, height], its front in front after `turn` degrees. */
+/** A copy so many times as wide, deep and high, its front in front after `turn` degrees. */
 export function modelAs(model: THREE.Group, [w, d, h]: [number, number, number], turn = 0): THREE.Group {
-  const [x, y, z] = (model.userData.size as number[]).map((n) => Math.max(n, 1e-6)) as [number, number, number]
   const lies = turn % 180 !== 0
   const copy = model.clone()
   copy.userData = {}
   copy.rotation.y = THREE.MathUtils.degToRad(turn)
-  copy.scale.set((lies ? d : w) / x, h / y, (lies ? w : d) / z)
+  copy.scale.set(lies ? d : w, h, lies ? w : d)
   return copy
 }
 

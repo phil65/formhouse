@@ -21,6 +21,8 @@ interface Accessor {
 }
 export interface Primitive {
   attributes: Record<string, number>
+  /** Other places of its points, which it can change to. */
+  targets?: unknown[]
   indices?: number
   material?: number
   mode?: number
@@ -34,10 +36,19 @@ interface GlbNode {
   translation?: V3
   rotation?: [number, number, number, number]
   scale?: V3
+  extensions?: unknown
+  camera?: number
 }
-interface GlbImage {
+export interface GlbImage {
   uri?: string
   bufferView?: number
+}
+interface View {
+  buffer?: number
+  byteOffset?: number
+  byteLength: number
+  byteStride?: number
+  extensions?: Record<string, { byteStride?: number; count?: number }>
 }
 interface Document {
   asset: { version: string }
@@ -46,11 +57,14 @@ interface Document {
   nodes?: GlbNode[]
   meshes?: { name?: string; primitives: Primitive[] }[]
   accessors?: Accessor[]
-  bufferViews?: { byteOffset?: number; byteLength: number; byteStride?: number; extensions?: unknown }[]
+  bufferViews?: View[]
   buffers?: { uri?: string }[]
   images?: GlbImage[]
   materials?: { name?: string; pbrMetallicRoughness?: { baseColorFactor?: number[]; baseColorTexture?: unknown } }[]
   skins?: unknown[]
+  animations?: unknown[]
+  cameras?: unknown[]
+  textures?: unknown[]
   extensionsUsed?: string[]
 }
 export interface Glb {
@@ -114,7 +128,7 @@ function matrixOf({
   return [...columns.flatMap((column, i) => [...column.map((one) => one * s[i]!), 0]), ...t, 1]
 }
 
-/** Its triangles, with those of a node below another one where that puts them. */
+/** What its scene shows, with the shapes of a node below another one where that puts them. */
 export function shapesOf({ json }: Glb): Placed[] {
   const { nodes = [], meshes = [], scenes = [], scene = 0 } = json
   const all: Placed[] = []
@@ -125,8 +139,7 @@ export function shapesOf({ json }: Glb): Placed[] {
     seen.add(index)
     const matrix = times(outer, matrixOf(node))
     const mesh = node.mesh === undefined ? undefined : meshes[node.mesh]
-    for (const primitive of mesh?.primitives ?? [])
-      if ((primitive.mode ?? 4) === 4) all.push({ name: node.name ?? mesh?.name ?? '', primitive, matrix })
+    for (const primitive of mesh?.primitives ?? []) all.push({ name: node.name ?? mesh?.name ?? '', primitive, matrix })
     for (const child of node.children ?? []) visit(child, matrix)
   }
   for (const root of scenes[scene]?.nodes ?? []) visit(root, matrixOf({}))
@@ -143,11 +156,24 @@ const READ = {
 } as const
 const WIDE: Record<string, number> = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }
 
+/** Bytes all its shapes take once they are unpacked, as the file says before anybody does it. */
+export function unpackedSize({ json: { accessors = [], bufferViews = [] } }: Glb): number {
+  const lists = accessors.map(({ count, componentType, type }) => {
+    if (!Number.isInteger(count) || count < 1) throw new Error('is broken: it has lists without a length')
+    return count * READ[componentType as keyof typeof READ][1] * (WIDE[type] ?? 16)
+  })
+  const packed = bufferViews.flatMap(({ extensions = {} }) =>
+    Object.values(extensions).map(({ count = 0, byteStride = 0 }) => count * byteStride),
+  )
+  return [...lists, ...packed].reduce((sum, one) => sum + one, 0)
+}
+
 /** The numbers of an accessor; nothing when they are compressed, so that somebody has to unpack them first. */
 export function numbersIn({ json, bin }: Glb, index: number): Float64Array | undefined {
   const accessor = json.accessors?.[index]
   const view = accessor?.bufferView === undefined ? undefined : json.bufferViews?.[accessor.bufferView]
-  if (!accessor || !view || view.extensions || accessor.sparse) return undefined
+  // What is in another buffer is there for those who can't unpack.
+  if (!accessor || !view || view.extensions || view.buffer) return undefined
   const [read, bytes, whole] = READ[accessor.componentType as keyof typeof READ]
   const wide = WIDE[accessor.type] ?? 1
   const start = (view.byteOffset ?? 0) + (accessor.byteOffset ?? 0)
@@ -180,4 +206,35 @@ export function colorOf({ json }: Glb, material: number | undefined): { color: s
       .padStart(2, '0')
   })
   return { color: `#${hex.join('')}`, pictured: baseColorTexture !== undefined }
+}
+
+/**
+ * The file with nothing but its scene: no other scenes, animations, cameras, lights or notes, which a loader would read as well.
+ * `pictures`: with them; without there are plain colors.
+ */
+export function onlyScene({ json, bin }: Glb, pictures: boolean): ArrayBuffer {
+  const { nodes = [], scenes = [], scene = 0, images, textures, ...rest } = json
+  const own = {
+    ...rest,
+    ...(pictures && { images, textures }),
+    scene: 0,
+    scenes: [{ nodes: scenes[scene]?.nodes ?? [] }],
+    nodes: nodes.map(({ camera: _, extensions: __, ...node }) => node),
+    animations: undefined,
+    cameras: undefined,
+  }
+  const words = JSON.stringify(own, (key, value: unknown) =>
+    key === 'extras' || (!pictures && key.endsWith('Texture')) ? undefined : value,
+  )
+  const head = new TextEncoder().encode(words)
+  const long = Math.ceil(head.length / 4) * 4
+  const file = new Uint8Array(28 + long + bin.byteLength).fill(0x20, 20, 20 + long)
+  const view = new DataView(file.buffer)
+  const numbers = [0x46546c67, 2, file.length, long, 0x4e4f534a]
+  for (const [i, value] of numbers.entries()) view.setUint32(i * 4, value, true)
+  file.set(head, 20)
+  view.setUint32(20 + long, bin.byteLength, true)
+  view.setUint32(24 + long, 0x004e4942, true)
+  file.set(new Uint8Array(bin.buffer, bin.byteOffset, bin.byteLength), 28 + long)
+  return file.buffer
 }

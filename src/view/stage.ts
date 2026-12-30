@@ -7,7 +7,7 @@ import type { ViewTarget, Weight, Weights } from '../agent/tools.js'
 import { MaterialLibrary, type MaterialOptions } from '../build/materials.js'
 import { buildObject } from '../build/objects.js'
 import { boundsOf, placeObject, roomBox } from '../build/placing.js'
-import { share, shared } from '../build/shared.js'
+import { letGo, share, shared } from '../build/shared.js'
 import { buildSeeThrough, buildStructure } from '../build/structure.js'
 import { buildUnderlays, showUnderlays } from '../build/underlays.js'
 import { cutOpen, forget, madeWhole } from '../build/slice.js'
@@ -16,7 +16,6 @@ import { finishPainting } from '../build/textures.js'
 import { CATALOG } from '../house/catalog.js'
 import { type Expanse, expanseOf, radiusOf, sightOf } from '../house/expanse.js'
 import type { Files } from '../house/files.js'
-import { isModel } from '../house/model.js'
 import { roomAround } from '../house/film.js'
 import { isOutlet, onFloor, spotOn } from '../house/lines.js'
 import { awayIn, type Finding, type Motion } from '../house/motion.js'
@@ -249,8 +248,7 @@ export class Stage {
         floor,
         ...looks
       } = object
-      const model = isModel(object.from) ? this.materials.model(object.from)?.uuid : undefined
-      const key = JSON.stringify([looks, floor !== undefined, revision, model])
+      const key = JSON.stringify([looks, floor !== undefined, revision])
       const old = this.#objects.get(object.id)
       if (old?.key !== key || Object.entries(old.saw).some(([name, value]) => scene[name as keyof Scene] !== value)) {
         if (old) discard(old.group)
@@ -274,7 +272,7 @@ export class Stage {
   setFiles(files: Files): void {
     const { revision } = this.materials
     this.materials.setFiles(files)
-    if (this.materials.revision !== revision || Object.keys(files).some(isModel)) {
+    if (this.materials.revision !== revision) {
       this.build(this.#house)
       this.#back()
     }
@@ -817,7 +815,7 @@ function discard(group: THREE.Object3D): void {
   group.traverse((node) => {
     // Lines are the edges of walls one sees through.
     if (node instanceof THREE.Mesh) forget(node)
-    if (node instanceof THREE.Mesh || node instanceof THREE.Line) node.geometry.dispose()
+    if (node instanceof THREE.Mesh || node instanceof THREE.Line) letGo(node.geometry)
     if (node instanceof THREE.InstancedMesh) node.dispose()
   })
 }

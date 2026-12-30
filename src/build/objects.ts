@@ -60,10 +60,14 @@ const TURNABLE = new Set<Part['shape']>(['box', 'cylinder', 'sphere', 'cone', 'c
 function custom(k: Kit): void {
   const { parts, size, from, options } = k.object
   if (!parts?.length) return unknown(k)
-  const model = isModel(from) ? k.library.model?.(from) : undefined
-  if (model) return k.extra(modelAs(model, [k.w, k.d, k.h], Number(options?.turn ?? 0)), new THREE.Matrix4())
   const natural = partsSize(parts)
   const [sx, sy, sz] = (size ?? natural).map((n, i) => n / natural[i]!) as [number, number, number]
+  const model = isModel(from) ? k.library.model?.(from) : undefined
+  if (model) {
+    const { turn = 0, scale = 1 } = options ?? {}
+    const times = [sx, sy, sz].map((n) => n * Number(scale)) as V3
+    return k.extra(modelAs(model, times, Number(turn)), new THREE.Matrix4())
+  }
   const stretch = new THREE.Matrix4().makeScale(sx, sz, sy)
   const rough = k.rough / Math.max(sx, sy, sz)
   for (const part of parts.flatMap(expanded)) {

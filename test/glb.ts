@@ -21,13 +21,15 @@ const FACES = [
   [0, 2, 3, 1],
 ]
 
-/** `more` is laid over what the file says of itself. */
-export function glbOf(boxes: GlbBox[], more: object = {}): Uint8Array {
+/** `more` is laid over what the file says of itself, `bytes` come behind the numbers of its shapes. */
+export function glbOf(boxes: GlbBox[], more: object = {}, bytes: number[] = []): Uint8Array {
   const corner = ([x, y, z]: V3, i: number) => [i & 1 ? x / 2 : -x / 2, i & 2 ? y / 2 : -y / 2, i & 4 ? z / 2 : -z / 2]
   // Four points for each side, as files with hard edges have them.
   const points = boxes.flatMap(({ size }) => FACES.flatMap((face) => face.flatMap((i) => corner(size, i))))
   const indices = FACES.flatMap((_, i) => [0, 1, 2, 0, 2, 3].map((k) => i * 4 + k))
-  const bin = new Uint8Array(points.length * 4 + indices.length * 2)
+  const shapes = points.length * 4 + indices.length * 2
+  const bin = new Uint8Array(shapes + bytes.length)
+  bin.set(bytes, shapes)
   bin.set(new Uint8Array(new Float32Array(points).buffer))
   bin.set(new Uint8Array(new Uint16Array(indices).buffer), points.length * 4)
   const json = {

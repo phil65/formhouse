@@ -131,7 +131,7 @@ interface Entry {
   /** There was no time for all of it: the next time there may be. */
   late?: true
   /** It is so only on what it stands on: nothing may stand on itself. */
-  only?: true
+  only?: boolean
 }
 type Made = Map<string, Entry>
 const known = new WeakMap<FindProp, Made>()
@@ -263,7 +263,8 @@ export async function runProps(
   const fits = ({ only, deep, texts }: Entry, below: readonly string[]) =>
     !below.length || (!only && below.length + deep <= DEEPEST && !below.some((name) => texts.has(name)))
   async function make(one: Asked, below: readonly string[] = []): Promise<Entry> {
-    const before = findIn(made, one) ?? findIn(old, one)
+    // On a piece a model is refused, so what is known of it in the house says nothing there, nor the other way round.
+    const before = isModel(one.from) && below.length ? undefined : (findIn(made, one) ?? findIn(old, one))
     const entry = before && fits(before, below) && (await isSame(before)) ? before : await run(one, below)
     if (!entry.only || !below.length) keep(made, one, entry)
     return entry
@@ -294,7 +295,10 @@ export async function runProps(
       ...more,
     })
     if (text === undefined) return entry({ faults: [failed(withKind(from, problem, 'prop', one.from))] })
-    if (isModel(from)) return entry((await import('./model.js')).modelProp(text, from, one, below.length > 0))
+    if (isModel(from))
+      return entry((await import('./model.js')).modelProp(text, from, one, below.length > 0), {
+        only: below.length > 0,
+      })
     const limits = () => {
       const left = Math.min(ONE, end - performance.now())
       if (left <= 0) throw new NoTime()

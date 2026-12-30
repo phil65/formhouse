@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three'
 import { type FileContent, type Files, pictureIn } from '../house/files.js'
+import { isModel } from '../house/model.js'
 import { isAddress } from '../house/pattern.js'
 import type { House, PhotoMaterial, Surface } from '../house/schema.js'
 import { cssColor, FINISHES, isPlainColor, splitSurface, TEXTURES } from '../house/surface.js'
@@ -182,13 +183,15 @@ export class MaterialLibrary implements Materials {
   /** Called when surfaces show another picture than before, which is gone: copies of them are out of date. */
   onSwap: () => void = () => {}
 
-  /** Called when a model has arrived: what stands in its place is to be built again. */
+  /** Called when all models that were asked for are there: `revision` is another one, and what was built is to be built again. */
   onModel: () => void = () => {}
   /** Why a model can't be shown, by the name of its file: a box stands there. */
   readonly modelProblems = new Map<string, string>()
 
   #materials = new Map<string, THREE.Material>()
   #models = new Map<string, { content: Uint8Array; group?: THREE.Group }>()
+  /** Models on their way. */
+  #unpacking = 0
   #modelDecoders: ModelDecoders | undefined
   /** What is in the files a house names; undefined: their names are addresses. */
   #files: Files | undefined
@@ -264,7 +267,10 @@ export class MaterialLibrary implements Materials {
    * is loaded as an address. What is built stays, only its picture is another one.
    */
   setFiles(files: Files): void {
-    this.#files = { ...this.#files, ...files }
+    const before = this.#files
+    this.#files = { ...before, ...files }
+    // What shows one asks for it anew.
+    if (Object.keys(files).some((name) => isModel(name) && files[name] !== before?.[name])) this.revision++
     for (const [name, photo] of this.#photos) {
       const image = this.#imageOf(photo.source.image)
       if (image === photo.image) continue
@@ -297,14 +303,13 @@ export class MaterialLibrary implements Materials {
     const one: { content: Uint8Array; group?: THREE.Group } = { content }
     this.#models.set(name, one)
     this.#pending++
+    this.#unpacking++
     void loadModel(content, this.#modelDecoders)
       .then(
         (group) => {
           // Another one has come after it, or nobody looks any more.
           if (this.#models.get(name) !== one) return disposeModel(group)
           one.group = group
-          this.onModel()
-          this.onLoad()
         },
         (error: Error) => {
           if (this.#models.get(name) !== one) return
@@ -312,7 +317,15 @@ export class MaterialLibrary implements Materials {
           console.warn(`The file "${name}" ${error.message}`)
         },
       )
-      .finally(() => this.#arrived())
+      .finally(() => {
+        // Once for all of them, for a whole house is built again.
+        if (--this.#unpacking === 0 && this.#models.size) {
+          this.revision++
+          this.onModel()
+          this.onLoad()
+        }
+        this.#arrived()
+      })
     return undefined
   }
 
