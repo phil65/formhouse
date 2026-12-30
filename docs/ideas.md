@@ -401,3 +401,20 @@ everything, [products](quantities.md#products), and [what things weigh](quantiti
 
 **Price is not in the house.** It is another one tomorrow and in the next shop. It is a table of the host, by `gtin`, `mpn`, kind
 of piece or material, multiplied by what [`quantities`](quantities.md) counts, which is built.
+
+## A catalogue rebuilt from open models (2026-12-30)
+
+A finished 3D model (`.glb`) has the exact shape of a piece, but no parts, colors or sizes to change. An agent rebuilds it as a program (`*.prop.ts`), with
+sliders for width and color, and files of some kilobytes instead of megabytes. Two experiments come first, as pull requests: the model in the house as it is,
+and the way to a program.
+
+- **The loop**: look at the original and the rebuilt piece from the same sides; measure its parts and how well simple shapes fit; compare in numbers
+  (distance of the surfaces in mm, overlap of the outlines). So an agent sees whether a round made it better, and when to stop.
+- **From where**: [Amazon Berkeley Objects](https://amazon-berkeley-objects.s3.amazonaws.com/index.html) has more than 7,900 products with 3D models under CC BY 4.0,
+  with type, color, material and dimensions. Each piece from there needs its credit: in the `meta` of its file, and in a list that comes with the package.
+  To look at before anything is published: whether brand names of the data should be left out.
+- **Not from shops**: their models and names aren't ours to pass on. A person's own model of what they own goes the same way, for their house alone.
+- **Steps**: (1) a shelf, two chairs and a sofa; (2) some 20 pieces of the set, of the kinds the catalog is weak in, with what they cost in tokens and rounds;
+  (3) a few hundred, if (2) is good and somebody has looked at the pictures. In between a check for pieces that are nearly the same: one program with
+  sliders is better than ten chairs.
+- **Open**: where they live (a package of its own rather than this one, for its size), and how a person finds a piece among hundreds (pictures, search by kind and size).
