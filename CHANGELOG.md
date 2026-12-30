@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-30
+
 - [Shop fronts](docs/scenery.md#shops-and-cafes) that match the trade behind them in nine more styles, from a market counter in `timber` to a row of shops under the towers of `downtown`.
 - **Programs without a screen**: `createTools(store)` on a server says what a program changed and returned, and no longer that a person sees it now, or that no picture could be taken.
 - `split` takes the nearest size that fits, up to 40 cm beside, when the new wall would end in a window or a door, and says so. Before, the whole program was lost for it.
