@@ -275,13 +275,54 @@ export function* joined(things: readonly Placed[]): Steps<THREE.Mesh[]> {
     mesh.receiveShadow = !material.transparent
     meshes.push(mesh)
   }
-  for (const { thing, at } of things)
+  yield* combineCopies(things, meshes)
+  return meshes
+}
+
+/** Built-in shapes with the same parameters are alike; any other geometry stays by itself. */
+function shapeKey(geometry: THREE.BufferGeometry): string {
+  const { parameters } = geometry as THREE.BufferGeometry & { parameters?: Record<string, unknown> }
+  return parameters ? `${geometry.type} ${JSON.stringify(parameters)}` : geometry.uuid
+}
+
+/** Joins `thing.copies` with the same material and shape into one `InstancedMesh` each. */
+function* combineCopies(things: readonly Placed[], meshes: THREE.Mesh[]): Steps<void> {
+  const groups = new Map<
+    string,
+    { first: THREE.InstancedMesh; count: number; entries: { copies: THREE.InstancedMesh; at: THREE.Matrix4 }[] }
+  >()
+  for (const { thing, at } of things) {
     for (const copies of thing.copies) {
-      const own = copies.clone()
-      own.geometry = copies.geometry.clone()
-      own.matrixWorld.multiplyMatrices(at, copies.matrixWorld).decompose(own.position, own.quaternion, own.scale)
-      meshes.push(own)
+      const material = copies.material as THREE.Material
+      const key = `${material.uuid} ${copies.castShadow} ${copies.receiveShadow} ${shapeKey(copies.geometry)}`
+      let group = groups.get(key)
+      if (!group) groups.set(key, (group = { first: copies, count: 0, entries: [] }))
+      group.entries.push({ copies, at })
+      group.count += copies.count
+    }
+  }
+  const world = new THREE.Matrix4()
+  const local = new THREE.Matrix4()
+  for (const { first, count, entries } of groups.values()) {
+    if (!count) continue
+    const combined = new THREE.InstancedMesh(first.geometry.clone(), first.material, count)
+    const colors = new Float32Array(count * 3)
+    combined.instanceColor = new THREE.InstancedBufferAttribute(colors, 3)
+    combined.castShadow = first.castShadow
+    combined.receiveShadow = first.receiveShadow
+    let cursor = 0
+    for (const { copies, at } of entries) {
+      const start = cursor
+      world.multiplyMatrices(at, copies.matrixWorld)
+      for (let i = 0; i < copies.count; i++, cursor++) {
+        copies.getMatrixAt(i, local)
+        combined.setMatrixAt(cursor, local.premultiply(world))
+      }
+      colors.set(copies.instanceColor!.array.subarray(0, copies.count * 3), start * 3)
       yield
     }
-  return meshes
+    combined.computeBoundingBox()
+    combined.computeBoundingSphere()
+    meshes.push(combined)
+  }
 }
