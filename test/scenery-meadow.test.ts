@@ -198,6 +198,30 @@ describe('the grass of a place', () => {
     expect(fieldAt(bladesOf(group)[0]!.material, at)).toBeGreaterThan(0)
   })
 
+  test('blades() compiles cleanly on a plain color surface without a pattern', () => {
+    const field = {
+      rect: [0, 0, 4, 4] as [number, number, number, number],
+      columns: 4,
+      rows: 4,
+      values: new Float32Array(16),
+    }
+    const { material, dispose } = lib.blades('#4f7a32', field)
+    try {
+      expect(material.patches).toBe(0)
+      expect(material.map).toBeNull()
+      const shader = {
+        uniforms: {} as Record<string, { value: unknown }>,
+        vertexShader: '#include <common>\n#include <begin_vertex>',
+        fragmentShader: '#include <common>\n#include <map_fragment>\n#include <normal_fragment_begin>',
+      } as THREE.WebGLProgramParametersWithUniforms
+      expect(() => material.onBeforeCompile(shader)).not.toThrow()
+      expect(shader.vertexShader).not.toContain('mapTransform')
+      expect(shader.fragmentShader).not.toContain('tone')
+    } finally {
+      dispose()
+    }
+  })
+
   test('needs a library that knows blades', () => {
     const plain: Materials = {
       get: (one) => lib.get(one),

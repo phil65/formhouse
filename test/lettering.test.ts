@@ -36,6 +36,7 @@ test('lettering belongs to MaterialLibrary: many signs stay intact, nothing join
     for (const one of [last.material, lastMap!]) one.addEventListener('dispose', () => latestGone++)
     lib.dispose()
     expect(latestGone).toBe(2)
+    expect(gone).toBe(2)
   })
 })
 

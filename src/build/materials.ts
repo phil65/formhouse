@@ -192,6 +192,7 @@ export class MaterialLibrary implements Materials {
 
   #materials = new Map<string, THREE.Material>()
   #lettering = new Map<string, Lettering & { map: THREE.CanvasTexture }>()
+  #retiredLettering: (Lettering & { map: THREE.CanvasTexture })[] = []
   #models = new Map<string, { content: Uint8Array; group?: THREE.Group }>()
   /** Models on their way. */
   #unpacking = 0
@@ -481,16 +482,17 @@ export class MaterialLibrary implements Materials {
   }
 
   blades(surface: Surface, one: Field, land?: Land) {
-    const ground = this.get(surface) as TintedMaterial
+    const ground = this.get(surface)
+    const tinted = ground instanceof TintedMaterial
     const [w, s, e, n] = one.rect
     const field = fieldTexture(one)
     const material = new BladeMaterial({
-      map: ground.map,
-      color: ground.color,
+      ...(tinted && { map: ground.map }),
+      color: 'color' in ground ? (ground.color as THREE.Color) : surfaceColor(surface),
       roughness: 1,
       side: THREE.DoubleSide,
     })
-    Object.assign(material, { name: surface, field, patches: ground.patches })
+    Object.assign(material, { name: surface, field, patches: tinted ? ground.patches : 0 })
     material.place.set(w, -s, e - w, n - s)
     if (land) material.lieOn(land, landTexture(land))
     const dispose = () => {
@@ -600,20 +602,24 @@ export class MaterialLibrary implements Materials {
     if (known) return known
     const made = paintLettering(text, color, font, glow)
     if (!made) return undefined
-    // Someone who tries many texts shouldn't fill the graphics card. In a town with many signs the oldest may still
-    // hang: it is only forgotten here, and once nothing shows it its picture goes with the next garbage collection.
-    if (this.#lettering.size > 60) this.#lettering.delete(this.#lettering.keys().next().value!)
+    // Someone who tries many texts shouldn't fill the cache, yet an evicted sign may still hang until dispose().
+    if (this.#lettering.size > 60) {
+      const oldest = this.#lettering.keys().next().value!
+      this.#retiredLettering.push(this.#lettering.get(oldest)!)
+      this.#lettering.delete(oldest)
+    }
     this.#lettering.set(key, made)
     return made
   }
 
   dispose(): void {
     for (const material of this.#materials.values()) material.dispose()
-    for (const { material, map } of this.#lettering.values()) {
+    for (const { material, map } of [...this.#lettering.values(), ...this.#retiredLettering]) {
       material.dispose()
       map.dispose()
     }
     this.#lettering.clear()
+    this.#retiredLettering = []
     onPainted.delete(this.#painted)
     for (const { texture, before = [] } of this.#photos.values()) for (const one of [texture, ...before]) one?.dispose()
     this.#sky?.dispose()
