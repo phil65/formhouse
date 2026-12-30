@@ -10,8 +10,10 @@ import type { NewStorey } from './house/storey.js'
 import type { RoomWishes } from './scenery/insides/grow-rooms.js'
 import type {
   PlanAssignment,
+  PlanDoor,
   PlanFloor,
   PlanLayout,
+  PlanOptions,
   PlanRoom,
   PlanScore,
   PlanSpace,
@@ -27,8 +29,10 @@ export type {
   NewShell,
   NewStorey,
   PlanAssignment,
+  PlanDoor,
   PlanFloor,
   PlanLayout,
+  PlanOptions,
   PlanRoom,
   PlanScore,
   PlanSpace,
@@ -76,10 +80,12 @@ declare global {
   function planRooms(wishes?: PlanWishes): PlanRoom[]
   /** One empty layout for these wishes and seed: outline, hall and undivided spaces, no choosing. */
   function planLayout(wishes?: PlanWishes): PlanLayout
+  /** Validates an edited layout and returns it with recomputed outline, areas, sizes, window sides and doors. */
+  function checkLayout(layout: PlanLayout): PlanLayout
   /** Our own taste on a layout and room assignment (`{ spaceId: roomId }`), as named numbers. */
-  function scorePlan(layout: PlanLayout, rooms: PlanAssignment, wishes?: PlanWishes): PlanScore
+  function scorePlan(layout: PlanLayout, rooms: PlanAssignment, options?: PlanOptions): PlanScore
   /** Replaces the house with a plan drawn from a layout and room assignment; returns room ids and warnings. */
-  function drawPlan(layout: PlanLayout, rooms: PlanAssignment, wishes?: PlanWishes): DrawnPlan
+  function drawPlan(layout: PlanLayout, rooms: PlanAssignment, options?: PlanOptions): DrawnPlan
   /** The rooms of a household in the house at hand, which has one empty room on each storey; gives the ids of its rooms. */
   function growRooms(wishes?: RoomWishes): string[]
   /** Keeps this state of the house so `back` can return to it. */

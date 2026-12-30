@@ -15,7 +15,7 @@ import {
   STORE,
   STUDY,
 } from '../insides/purpose.js'
-import { type KindName, KINDS, SLEEPING } from '../homes/kinds.js'
+import { type KindName, kindOf, KINDS, SLEEPING } from '../homes/kinds.js'
 import type { Wishes } from '../schema.js'
 
 export interface PlanWishes extends Wishes {
@@ -79,6 +79,11 @@ const standardPurposes: Partial<Record<KindName, Purpose>> = {
   sitting: SITTING,
 }
 export const purposeFor = (kind: KindName): Purpose => standardPurposes[kind] ?? purposeOf(kind)
+/** One lives or sleeps there, so it needs a window to the outside. */
+export function needsLight(id: string): boolean {
+  const kind = kindOf(id)
+  return kind !== undefined && KINDS[kind].part !== undefined
+}
 const shapes = ['compact', 'long', 'L', 'courtyard']
 const types = ['hall', 'corridor', 'open', 'shotgun', 'flat']
 const fields = [

@@ -30,6 +30,7 @@ export const HOUSE_FUNCTIONS = [
   'growPlan',
   'planRooms',
   'planLayout',
+  'checkLayout',
   'scorePlan',
   'drawPlan',
   'mark',

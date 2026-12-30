@@ -3,6 +3,7 @@ import { createTools } from '../src/agent/tools'
 import { openingRooms, outerSide } from '../src/house/place'
 import { blankHouse, bounds, checkHouse, HouseStore, roomArea, sideOf, wallDirection } from '../src'
 import {
+  checkLayout,
   drawPlan,
   growHouse,
   type PlanAssignment,
@@ -125,7 +126,7 @@ describe('planLayout', () => {
           const room = floor.rooms.find((r) => r.id === assign[sp.id])!
           expect(bounds(room.outline)).toEqual(sp.rect)
           expect(Math.abs(roomArea(house!, floor, room) - sp.area)).toBeLessThan(0.15)
-          if (w.type !== 'flat') expect(windowSides(house!, room.id).sort()).toEqual([...sp.sides].sort())
+          expect(windowSides(house!, room.id).sort()).toEqual([...sp.sides].sort())
         }
       }
     }
@@ -512,5 +513,426 @@ export default function ({ area }: { area: number }, dice: { between: (k: string
       .join('\n')
     expect(text).toContain('"size":[1,1,1]')
     expect(store.house.objects.some((o) => o.id === 'my-box')).toBe(true)
+  })
+})
+
+describe('checkLayout, custom doors, and review regressions', () => {
+  test('checkLayout validates and refreshes outline, areas, sides, hall and doors after edits', () => {
+    const wishes: PlanWishes = { area: 100, bedrooms: 2, baths: 1, seed: 1 }
+    const base = planLayout(wishes)
+    expect(checkLayout(base)).toEqual(base)
+
+    // Split the largest space and verify checkLayout recomputes fresh metadata before assigning rooms.
+    const edited = structuredClone(base)
+    const biggest = edited.floors[0]!.spaces.toSorted((a, b) => b.area - a.area)[0]!
+    const [x, y, u, v] = biggest.rect
+    const wide = u - x > v - y
+    const mid = Math.round(((wide ? x + u : y + v) / 2) * 100) / 100
+    const extraRect: [number, number, number, number] = wide ? [mid, y, u, v] : [x, mid, u, v]
+    biggest.rect = wide ? [x, y, mid, v] : [x, y, u, mid]
+    edited.floors[0]!.spaces.push({
+      id: 'g-extra',
+      rect: extraRect,
+      area: 0,
+      size: [0, 0],
+      sides: [],
+      hall: false,
+      doors: [],
+    })
+    const refreshed = checkLayout(edited)
+    const freshBig = refreshed.floors[0]!.spaces.find((s) => s.id === biggest.id)!
+    const freshExtra = refreshed.floors[0]!.spaces.find((s) => s.id === 'g-extra')!
+    expect(freshExtra.area).toBeGreaterThan(2)
+    expect(freshBig.doors).toContain('g-extra')
+    expect(freshExtra.doors).toContain(biggest.id)
+    expect(Math.abs(freshBig.area + freshExtra.area - biggest.area)).toBeLessThan(0.6)
+  })
+
+  test('explicit doors allow en-suite bath and reject invalid connections', () => {
+    // Find a layout + assignment where bedroom and bath are adjacent, both touch the hall, and all rooms are reachable.
+    let found:
+      | {
+          layout: PlanLayout
+          bedSpace: PlanLayout['floors'][number]['spaces'][number]
+          assign: PlanAssignment
+          defaultScore: ReturnType<typeof scorePlan>
+        }
+      | undefined
+    for (let seed = 1; seed <= 30 && !found; seed++) {
+      const layout = planLayout({ area: 110, bedrooms: 2, baths: 1, seed })
+      const spaces = layout.floors[0]!.spaces
+      for (const a of spaces) {
+        if (!a.hall) continue
+        for (const id of a.doors) {
+          const b = spaces.find((s) => s.id === id)!
+          if (!b.hall) continue
+          const assign: PlanAssignment = { [a.id]: 'bedroom', [b.id]: 'bath' }
+          const others = ['living', 'kitchen', 'children', 'study', 'dining', 'storeroom']
+          const remaining = spaces.filter((s) => !assign[s.id]).sort((x, y) => Number(y.hall) - Number(x.hall))
+          for (const sp of remaining) assign[sp.id] = others.shift()!
+          const defaultScore = scorePlan(layout, assign)
+          if (!defaultScore.unreachable.length) {
+            found = { layout, bedSpace: a, assign, defaultScore }
+            break
+          }
+        }
+        if (found) break
+      }
+    }
+    expect(found).toBeDefined()
+    const { layout, bedSpace, assign, defaultScore } = found!
+    const spaces = layout.floors[0]!.spaces
+    expect(defaultScore.doors.some(([a, b]) => a === 'hall' && b === 'bath')).toBe(true)
+
+    // Replace hall -> bath with bedroom -> bath (en-suite).
+    const customDoors = defaultScore.doors.filter(([a, b]) => !(a === 'hall' && b === 'bath'))
+    customDoors.push(['bedroom', 'bath'])
+    const customScore = scorePlan(layout, assign, { doors: customDoors })
+    expect(customScore.unreachable).toEqual([])
+    expect(customScore.ways).toBeGreaterThan(defaultScore.ways)
+    expect(customScore.doors.some(([a, b]) => a === 'hall' && b === 'bath')).toBe(false)
+    expect(
+      customScore.doors.some(([a, b]) => (a === 'bedroom' && b === 'bath') || (a === 'bath' && b === 'bedroom')),
+    ).toBe(true)
+
+    const { house, problems } = drawPlan(layout, assign, { doors: customDoors })
+    expect(house).toBeDefined()
+    expect(checkHouse(house!).filter((p) => p.severity === 'error')).toEqual([])
+    expect(problems.some((p) => p.message.includes('no way into bath'))).toBe(false)
+
+    // Verify bath connects only to bedroom, not the hall.
+    const floor = house!.floors[0]!
+    const bathRoom = floor.rooms.find((r) => r.id === 'bath')!
+    const bathNeighbours = floor.walls.flatMap((w) =>
+      w.openings.flatMap((o) => {
+        if (o.type !== 'door' && o.type !== 'passage') return []
+        const rooms = openingRooms(floor, w, o)
+        return rooms.includes(bathRoom) ? rooms.flatMap((r) => (r && r !== bathRoom ? [r.id] : [])) : []
+      }),
+    )
+    expect(bathNeighbours).toEqual(['bedroom'])
+
+    // Disconnecting a room reports it in unreachable and warns in drawPlan.
+    const noBath = defaultScore.doors.filter(([a, b]) => a !== 'bath' && b !== 'bath')
+    expect(scorePlan(layout, assign, { doors: noBath }).unreachable).toContain('bath')
+    expect(
+      drawPlan(layout, assign, { doors: noBath }).problems.some((p) => p.message.includes('no way into bath')),
+    ).toBe(true)
+
+    // Invalid door specs are rejected clearly.
+    expect(() => scorePlan(layout, assign, { doors: [['hall', 'hall']] })).toThrow('doors')
+    expect(() => scorePlan(layout, assign, { doors: [['hall', 'nonexistent']] })).toThrow('nonexistent')
+    const nonAdjacent = spaces.find((s) => s !== bedSpace && !bedSpace.doors.includes(s.id))
+    if (nonAdjacent) {
+      expect(() => scorePlan(layout, assign, { doors: [['bedroom', assign[nonAdjacent.id]!]] })).toThrow(
+        'wide enough for a door',
+      )
+    }
+  })
+
+  test('upstairs hall never gets a front door into thin air (finding 1)', () => {
+    const wishes: PlanWishes = { area: 120, storeys: 2, bedrooms: 3, baths: 1, seed: 1 }
+    const base = planLayout(wishes)
+    const edited = structuredClone(base)
+    // Copy ground-floor hall and spaces onto upper floor with unique ids.
+    edited.floors[1]!.hall = structuredClone(edited.floors[0]!.hall)
+    edited.floors[1]!.spaces = edited.floors[0]!.spaces.map((s, i) => ({ ...structuredClone(s), id: `u-${i + 1}` }))
+    const assign: PlanAssignment = {}
+    const pool = [
+      'living',
+      'kitchen',
+      'dining',
+      'study',
+      'bedroom',
+      'children',
+      'children-2',
+      'bath',
+      'storeroom',
+      'sitting',
+    ]
+    let k = 0
+    for (const fl of edited.floors) for (const sp of fl.spaces) assign[sp.id] = pool[k++]!
+    const { house } = drawPlan(edited, assign)
+    expect(house).toBeDefined()
+    const upperFrontDoors = house!.floors[1]!.walls.flatMap((w) =>
+      w.openings.filter((o) => o.id.startsWith('front-door')),
+    )
+    expect(upperFrontDoors).toEqual([])
+  })
+
+  test('undersized stairwell is rejected (finding 2)', () => {
+    const layout: PlanLayout = {
+      outline: [
+        [0, 0],
+        [6, 0],
+        [6, 6],
+        [0, 6],
+      ],
+      size: [6, 6],
+      type: 'hall',
+      street: 'south',
+      garden: 'north',
+      sun: 'south',
+      entry: [3, 0],
+      stairs: [0, 0, 1.9, 2.2],
+      seed: 1,
+      floors: [
+        {
+          id: 'ground',
+          hall: [
+            [0, 0, 1.9, 2.2],
+            [1.9, 0, 3.6, 2.2],
+          ],
+          spaces: [
+            { id: 'g-1', rect: [3.6, 0, 6, 2.2], area: 0, size: [0, 0], sides: [], hall: false, doors: [] },
+            { id: 'g-2', rect: [0, 2.2, 6, 6], area: 0, size: [0, 0], sides: [], hall: false, doors: [] },
+          ],
+        },
+        {
+          id: 'upper',
+          hall: [
+            [0, 0, 1.9, 2.2],
+            [1.9, 0, 3.6, 2.2],
+          ],
+          spaces: [
+            { id: 'u-1', rect: [3.6, 0, 6, 2.2], area: 0, size: [0, 0], sides: [], hall: false, doors: [] },
+            { id: 'u-2', rect: [0, 2.2, 6, 6], area: 0, size: [0, 0], sides: [], hall: false, doors: [] },
+          ],
+        },
+      ],
+    }
+    expect(() => checkLayout(layout)).toThrow('stairs')
+    expect(
+      drawPlan(layout, { 'g-1': 'kitchen', 'g-2': 'living', 'u-1': 'bath', 'u-2': 'bedroom' }).house,
+    ).toBeUndefined()
+  })
+
+  test('large shotgun layout from planLayout is accepted by checkLayout, scorePlan and drawPlan (finding 3)', () => {
+    const wishes: PlanWishes = { type: 'shotgun', area: 200, seed: 1 }
+    const layout = planLayout(wishes)
+    expect(Math.max(...layout.size)).toBeGreaterThan(40)
+    expect(checkLayout(layout)).toEqual(layout)
+    const assign = bySize(layout, wishes)
+    const score = scorePlan(layout, assign, wishes)
+    expect(Number.isFinite(score.sizes)).toBe(true)
+    const { house } = drawPlan(layout, assign, wishes)
+    expect(house).toBeDefined()
+    expect(checkHouse(house!).filter((p) => p.severity === 'error')).toEqual([])
+  })
+
+  test('small 10x10 cm floor hole is rejected by exact cm² tiling check (finding 5)', () => {
+    const layout: PlanLayout = {
+      outline: [
+        [0, 0],
+        [6, 0],
+        [6, 6],
+        [0, 6],
+      ],
+      size: [6, 6],
+      type: 'hall',
+      street: 'south',
+      garden: 'north',
+      sun: 'south',
+      entry: [1, 0],
+      seed: 1,
+      floors: [
+        {
+          id: 'ground',
+          hall: [[0, 0, 2, 6]],
+          spaces: [
+            { id: 'g-1', rect: [2, 0, 4.1, 3], area: 0, size: [0, 0], sides: [], hall: false, doors: [] },
+            { id: 'g-2', rect: [4.1, 0, 6, 3.1], area: 0, size: [0, 0], sides: [], hall: false, doors: [] },
+            { id: 'g-3', rect: [4, 3.1, 6, 6], area: 0, size: [0, 0], sides: [], hall: false, doors: [] },
+            { id: 'g-4', rect: [2, 3, 4, 6], area: 0, size: [0, 0], sides: [], hall: false, doors: [] },
+          ],
+        },
+      ],
+    }
+    expect(() => checkLayout(layout)).toThrow('gap')
+  })
+
+  test('moving a wanted neighbour upstairs increases neighbours penalty (finding 6)', () => {
+    const wishes: PlanWishes = { area: 120, storeys: 2, bedrooms: 2, baths: 1, rooms: ['study'], seed: 1 }
+    const layout = planLayout(wishes)
+    const ground = layout.floors[0]!.spaces
+    const upper = layout.floors[1]!.spaces
+    const adjacentPair = ground.flatMap((a) => a.doors.map((id) => [a.id, id] as const))[0]!
+    expect(adjacentPair).toBeDefined()
+    const [gA, gB] = adjacentPair
+    const u0 = upper[0]!.id
+    const restIds = ['kitchen', 'bedroom', 'children', 'bath', 'dining', 'storeroom', 'sitting']
+    const assignSame: PlanAssignment = { [gA]: 'living', [gB]: 'study' }
+    let idx = 0
+    for (const fl of layout.floors)
+      for (const sp of fl.spaces) if (!assignSame[sp.id]) assignSame[sp.id] = restIds[idx++]!
+    const assignSplit: PlanAssignment = { ...assignSame, [gB]: assignSame[u0]!, [u0]: 'study' }
+
+    const sSame = scorePlan(layout, assignSame, { near: [['study', 'living']] })
+    const sSplit = scorePlan(layout, assignSplit, { near: [['study', 'living']] })
+    expect(sSplit.neighbours).toBeGreaterThanOrEqual(sSame.neighbours + 65)
+  })
+
+  test('wishes.garden and wishes.sun override layout defaults consistently (finding 7)', () => {
+    const base = planLayout({ area: 95, bedrooms: 2, baths: 1, street: 'south', garden: 'north', seed: 1 })
+    const spaces = base.floors[0]!.spaces
+    const eastOnly = spaces.find((s) => s.sides.includes('east') && !s.sides.includes('north'))
+    expect(eastOnly).toBeDefined()
+    const assign: PlanAssignment = { [eastOnly!.id]: 'living' }
+    const rest = ['kitchen', 'bedroom', 'children', 'bath', 'study', 'dining']
+    for (const sp of spaces) if (!assign[sp.id]) assign[sp.id] = rest.shift()!
+
+    const { house, problems } = drawPlan(base, assign, { garden: 'east', sun: 'east' })
+    expect(house).toBeDefined()
+    expect(problems.some((p) => p.message.includes('facing east'))).toBe(false)
+    const sEast = scorePlan(base, assign, { garden: 'east' })
+    const sNorth = scorePlan(base, assign, { garden: 'north' })
+    expect(sEast.light).toBeLessThan(sNorth.light)
+  })
+
+  test('unreachable rooms behind a narrow hall neck in a flat are reported (finding 9)', () => {
+    const layout: PlanLayout = {
+      outline: [
+        [0, 0],
+        [8, 0],
+        [8, 6],
+        [0, 6],
+      ],
+      size: [8, 6],
+      type: 'flat',
+      street: 'south',
+      garden: 'north',
+      sun: 'south',
+      entry: [1.5, 0],
+      seed: 1,
+      floors: [
+        {
+          id: 'ground',
+          hall: [
+            [0.8, 0, 2.2, 2.5],
+            [2.2, 1.8, 3.8, 2.3],
+            [3.8, 1.8, 5.2, 3.5],
+          ],
+          spaces: [
+            { id: 'g-1', rect: [0, 0, 0.8, 2.5], area: 0, size: [0, 0], sides: [], hall: false, doors: [] },
+            { id: 'g-2', rect: [2.2, 0, 8, 1.8], area: 0, size: [0, 0], sides: [], hall: false, doors: [] },
+            { id: 'g-3', rect: [5.2, 1.8, 8, 6], area: 0, size: [0, 0], sides: [], hall: false, doors: [] },
+            { id: 'g-4', rect: [0, 2.5, 3.8, 6], area: 0, size: [0, 0], sides: [], hall: false, doors: [] },
+            { id: 'g-5', rect: [3.8, 3.5, 5.2, 6], area: 0, size: [0, 0], sides: [], hall: false, doors: [] },
+            { id: 'g-6', rect: [2.2, 2.3, 3.8, 2.5], area: 0, size: [0, 0], sides: [], hall: false, doors: [] },
+          ],
+        },
+      ],
+    }
+    // Use a valid >= 0.4 m space beside a 0.5 m narrow hall neck so the far room is unreachable on foot.
+    const flatLayout: PlanLayout = {
+      ...layout,
+      floors: [
+        {
+          id: 'ground',
+          hall: [
+            [0.8, 0, 2.2, 2.5],
+            [2.2, 2, 4.2, 2.5],
+            [4.2, 2, 5.4, 3.5],
+          ],
+          spaces: [
+            { id: 'g-1', rect: [0, 0, 0.8, 2.5], area: 0, size: [0, 0], sides: [], hall: false, doors: [] },
+            { id: 'g-2', rect: [2.2, 0, 8, 2], area: 0, size: [0, 0], sides: [], hall: false, doors: [] },
+            { id: 'g-3', rect: [5.4, 2, 8, 6], area: 0, size: [0, 0], sides: [], hall: false, doors: [] },
+            { id: 'g-4', rect: [0, 2.5, 4.2, 6], area: 0, size: [0, 0], sides: [], hall: false, doors: [] },
+            { id: 'g-5', rect: [4.2, 3.5, 5.4, 6], area: 0, size: [0, 0], sides: [], hall: false, doors: [] },
+          ],
+        },
+      ],
+    }
+    const assign: PlanAssignment = {
+      'g-1': 'storeroom',
+      'g-2': 'living',
+      'g-3': 'bedroom',
+      'g-4': 'kitchen',
+      'g-5': 'bath',
+    }
+    const { house, problems } = drawPlan(flatLayout, assign)
+    expect(house).toBeDefined()
+    expect(problems.some((p) => p.message.includes('no way into bedroom'))).toBe(true)
+    expect(problems.some((p) => p.message.includes('no way into bath'))).toBe(true)
+  })
+
+  test('agent program: caught drawPlan(l, a, null) does not poison drawPlan(l, a) and replay isolates rooms (findings 4 & 10)', async () => {
+    const store = new HouseStore({ original: blankHouse('Test', { floor: 'Ground', room: 'Room' }) })
+    const [tool] = createTools(store, undefined, { props: () => undefined })
+    const run = async (code: string) =>
+      ((await tool!.handler({ label: 'Check', code })) as { text?: string }[]).map(({ text }) => text).join('\n')
+
+    // Finding 10: failed drawPlan(l, a, null) caught, then drawPlan(l, a) must succeed.
+    const res10 = await run(`
+      const w = { area: 95, bedrooms: 2, baths: 1, seed: 1 }
+      const rooms = planRooms(w).sort((a, b) => b.usual - a.usual)
+      const l = planLayout(w)
+      const assign = {}
+      const spaces = l.floors[0].spaces.toSorted((a, b) => b.area - a.area)
+      for (let i = 0; i < spaces.length; i++) assign[spaces[i].id] = rooms[i].id
+      let err = ''
+      try { drawPlan(l, assign, null) } catch (e) { err = e.message }
+      const ok = drawPlan(l, assign)
+      return { err, count: ok.rooms.length }
+    `)
+    expect(res10).toContain('wishes')
+    expect(res10).toContain('"count":')
+
+    // Finding 4: draw A, check living objects (unfurnished), draw B with living elsewhere: on replay A stays empty.
+    const res4 = await run(`
+      const w = { area: 95, bedrooms: 2, baths: 1, seed: 1 }
+      const rooms = planRooms(w).sort((a, b) => b.usual - a.usual)
+      const l = planLayout(w)
+      const spaces = l.floors[0].spaces.toSorted((a, b) => b.area - a.area)
+      const assignA = {}
+      for (let i = 0; i < spaces.length; i++) assignA[spaces[i].id] = rooms[i].id
+      const assignB = { ...assignA, [spaces[0].id]: assignA[spaces[1].id], [spaces[1].id]: assignA[spaces[0].id] }
+      drawPlan(l, assignA)
+      const beforeObjects = house.objects.filter((o) => o.id.startsWith('living.')).length
+      drawPlan(l, assignB)
+      return { beforeObjects, refreshed: checkLayout(l).floors[0].spaces.length }
+    `)
+    expect(res4).toContain('"beforeObjects":0')
+  })
+
+  test('wide flat hall keeps exterior street wall outside stairwell and rejects wrong floor ids', () => {
+    const flatWide: PlanLayout = {
+      outline: [
+        [0, 0],
+        [8, 0],
+        [8, 6],
+        [0, 6],
+      ],
+      size: [8, 6],
+      type: 'flat',
+      street: 'south',
+      garden: 'north',
+      sun: 'south',
+      entry: [3, 0],
+      seed: 1,
+      floors: [
+        {
+          id: 'ground',
+          hall: [[2, 0, 6, 2]],
+          spaces: [
+            { id: 'g-1', rect: [0, 0, 2, 2], area: 0, size: [0, 0], sides: [], hall: false, doors: [] },
+            { id: 'g-2', rect: [6, 0, 8, 2], area: 0, size: [0, 0], sides: [], hall: false, doors: [] },
+            { id: 'g-3', rect: [0, 2, 4, 6], area: 0, size: [0, 0], sides: [], hall: false, doors: [] },
+            { id: 'g-4', rect: [4, 2, 8, 6], area: 0, size: [0, 0], sides: [], hall: false, doors: [] },
+          ],
+        },
+      ],
+    }
+    const { house } = drawPlan(flatWide, { 'g-1': 'bath', 'g-2': 'storeroom', 'g-3': 'living', 'g-4': 'kitchen' })
+    expect(house).toBeDefined()
+    // The street wall from x=4.28 to x=6 (outside the stairwell [1.72, 4.28]) must be exterior, not interior.
+    const southExt = house!.floors[0]!.walls.filter((w) => w.exterior && w.from[1] === 0 && w.to[1] === 0)
+    expect(southExt.some((w) => Math.min(w.from[0], w.to[0]) <= 4.3 && Math.max(w.from[0], w.to[0]) >= 6)).toBe(true)
+
+    // Wrong storey id is rejected instead of silently dropped in drawPlan.
+    const badFloor = structuredClone(flatWide)
+    badFloor.floors[0]!.id = 'first'
+    expect(() => checkLayout(badFloor)).toThrow('ground')
   })
 })

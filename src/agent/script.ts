@@ -40,12 +40,14 @@ import { shellHouse } from '../house/shell.js'
 import { addStorey, type NewStorey } from '../house/storey.js'
 import { growRooms } from '../scenery/insides/grow-rooms.js'
 import {
+  checkLayout,
   drawPlan,
   growPlan,
   type PlanAssignment,
   type PlanGrowth,
   type PlanLayout,
   planLayout,
+  type PlanOptions,
   planRooms,
   type PlanWishes,
   scorePlan,
@@ -773,10 +775,14 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           for (const text of result.joined) hints.add(`${text[0]!.toUpperCase()}${text.slice(1)}.`)
           return result.changed
         })
-      // JSON has no NaN: it would be the key of null, which is allowed.
+      // JSON has no NaN or undefined in arrays: both would otherwise share a key with null.
       const keyOf = (...all: unknown[]) =>
         JSON.stringify(all, (_, value: unknown) =>
-          typeof value === 'number' && !Number.isFinite(value) ? String(value) : value,
+          value === undefined
+            ? '\0undefined'
+            : typeof value === 'number' && !Number.isFinite(value)
+              ? String(value)
+              : value,
         )
       /** Cached across replay rounds: furnishing and floor plans. */
       const furnishCache = new Map<string, FurnishedEntry>()
@@ -1516,13 +1522,14 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         ),
         planRooms: Host.fn(([fields]) => guard(() => planRooms(fields as PlanWishes))),
         planLayout: Host.fn(([fields]) => guard(() => planLayout(fields as PlanWishes))),
-        scorePlan: Host.fn(([layout, rooms, wishes]) =>
-          guard(() => scorePlan(layout as PlanLayout, rooms as PlanAssignment, wishes as PlanWishes | undefined)),
+        checkLayout: Host.fn(([layout]) => guard(() => checkLayout(layout as PlanLayout))),
+        scorePlan: Host.fn(([layout, rooms, options]) =>
+          guard(() => scorePlan(layout as PlanLayout, rooms as PlanAssignment, options as PlanOptions | undefined)),
         ),
         drawPlan: Host.observe(
-          Host.fn(([layout, rooms, wishes]) =>
+          Host.fn(([layout, rooms, options]) =>
             guard(() => {
-              const found = drawnPlans.get(keyOf(layout, rooms, wishes))!
+              const found = drawnPlans.get(keyOf(layout, rooms, options))!
               if (!found.house) throw new Error(`drawPlan: ${found.problems[0]!.message}. See guide("rooms")`)
               const next: WrittenHouse = { ...structuredClone(found.house), name: written.name }
               for (const { id, kind } of [...entries(written), ...entries(next)])
@@ -1535,13 +1542,13 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
             }),
           ),
           {
-            async before({ args: [layout, rooms, wishes] }) {
-              const key = guard(() => keyOf(layout, rooms, wishes))
+            async before({ args: [layout, rooms, options] }) {
+              const key = guard(() => keyOf(layout, rooms, options))
               if (drawnPlans.has(key)) return
               await new Promise<void>((go) => setTimeout(go, 0))
               drawnPlans.set(
                 key,
-                drawPlan(layout as PlanLayout, rooms as PlanAssignment, wishes as PlanWishes | undefined),
+                drawPlan(layout as PlanLayout, rooms as PlanAssignment, options as PlanOptions | undefined),
               )
             },
           },

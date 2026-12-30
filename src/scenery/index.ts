@@ -11,13 +11,16 @@ export { checkStyledHouse, growHouse, type HouseGrowth, houseProgramOptions, isS
 export { isHouseProgram } from './grow.js'
 export { growInsides, type InsideOptions } from './insides/grow.js'
 export {
+  checkLayout,
   drawPlan,
   growPlan,
   type PlanAssignment,
+  type PlanDoor,
   type PlanFloor,
   type PlanGrowth,
   type PlanLayout,
   planLayout,
+  type PlanOptions,
   type PlanRoom,
   planRooms,
   type PlanScore,
