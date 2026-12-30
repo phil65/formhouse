@@ -78,6 +78,9 @@ What this needs here, in this order:
 1. **Ways through a house** ([ideas](ideas.md#a-film-that-is-not-the-houses-what-a-stage-needs-from-here-2026-12-28)): rooms joined by their doors and stairs, then each room around what
    stands in it. The checks of the building ([pascal.md](pascal.md#1-check-the-building)) ask the same map: no way in, a room nobody gets into. So it is one
    module, built once, and routes and checks are two uses of it.
+   Planned (2026-12-30), and waiting for the check of the building: a new file `src/house/route.ts`. The way itself is searched on a grid of 10 cm for each storey, joined at the stairs, so sides without a wall, terraces and the garden need
+   nothing of their own. The grid and its rules (half a person 0.26 m, over what is below 0.25 m, under what is above 1.9 m, chairs are put aside) come out of `Ways` in `src/house/ways.ts`, and a test holds both to the same answer: a way never goes where the check says it is
+   blocked. The map of rooms only says why there is no way ("nobody gets into bath"). The answer: points with their storey, and the doors it goes through. Until there are seats it ends where `standFor` says.
 2. **Places to sit.** For the types of the catalog the height of the seat is known (`restHeight`). A piece from a file is only parts, so its
    whole height counts, up to the top of its back. The program knows it and should say so. Decided as part of
    [places on own pieces](pascal.md#8-places-on-own-pieces), not a second thing beside it.
