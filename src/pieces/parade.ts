@@ -83,7 +83,7 @@ export default function parade(_: Where, _dice: Dice, set: OptionsOf<typeof opti
             text: ['BAKERY', 'FLORIST', 'CAFÉ'][i]!,
             font: 'serif',
             size: [3.7, 0.025, 0.52],
-            at: [x, -3.3, 2.96],
+            at: [x, -3.28, 2.96],
             surface: cream,
           }),
           Array.from({ length: 15 }, (_, j) =>

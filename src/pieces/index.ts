@@ -332,7 +332,7 @@ export const STANDARD: Record<string, Standard> = {
   swing: {
     meta: {
       about: 'A pair of swings on a timber frame with steel brackets and painted seats',
-      roles: ['seat'],
+      roles: ['play'],
       tags: ['garden', 'wood', 'playful'],
     },
     load: () => import('./swing.js'),

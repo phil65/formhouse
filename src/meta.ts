@@ -38,6 +38,7 @@ export const ROLES: Readonly<Record<Level, Readonly<Record<string, readonly stri
     stall: ['kiosk'],
     water: ['fountain', 'well'],
     crossing: ['bridge', 'jetty'],
+    play: [],
     street: ['signpost', 'trafficlight', 'hydrant', 'mailbox'],
   },
   room: {

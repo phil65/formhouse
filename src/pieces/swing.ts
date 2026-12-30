@@ -23,7 +23,7 @@ const text: string = `import type { Dice, OptionsOf, Where } from 'formhouse/pie
 
 export const meta = {
   about: 'A pair of swings on a timber frame with steel brackets and painted seats',
-  roles: ['seat'],
+  roles: ['play'],
   tags: ['garden', 'wood', 'playful'],
 } as const
 
@@ -47,6 +47,7 @@ export default function swing(_: Where, _dice: Dice, set: OptionsOf<typeof optio
             [1.82, 0, 2.64],
           ],
           thick: 0.14,
+          foot: true,
           surface: wood,
           mirror: 'x',
         }),
