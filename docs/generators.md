@@ -51,6 +51,18 @@ with houses. It changes the format, so it needs a design of its own first.
 | Constraint solvers | say what must hold, and a solver finds it | floor plans from wishes |
 | Machine learning | learns from examples | nothing for now: large, and hard to edit afterwards |
 
+## Words into weights: decision models
+
+An idea of the owner, tried once on 2026-12-30, nothing built. A [decision model](https://openrouter.ai/docs/guides/features/decisions) answers typed questions about a text or a picture with
+probabilities, in about half a second and for some 0.00002 dollars.
+
+- **Weights for the dice.** "A gold rush town in a desert, abandoned for ten years": the houses at the square are empty (0.62 to 0.95 with three models), the climate is arid, tables are rough
+  planks. An Italian square gets cafés, wizards taverns and bookshops. The model says how likely each value of an option is, the dice pick one for each house: so a town is varied and still of one
+  kind. The weights are written into the file, once; nothing is asked while something grows. What formhouse needs for that is only that an option may be given as weights, and that is of use to agents, too.
+- **A first look at many seeds.** Seven pictures of rooms: three models named the room right in all they took, and all three found the one that is half empty (`tavern`, large) the emptiest. The levels
+  lie close together (1.0 against 1.2 to 1.8 of 3), and "believable" told little. Good enough to pick from 100 seeds the ten somebody should look at, not to judge.
+- **Not** for where things stand: it knows no metres and nothing of what it said before. And never in formhouse itself, which asks no network: a host or a script does.
+
 ## What any of them has to keep to
 
 - The same file gives the same place, on every machine and in every engine (see `src/scenery/dice.ts`).
