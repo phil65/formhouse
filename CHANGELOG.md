@@ -5,6 +5,7 @@ All notable changes to **formhouse** are documented in this file.
 ## [Unreleased]
 
 - [`growPlans(wishes)`](docs/house.md#plans-to-choose-from) gives up to three floor plans to choose from by looking: the one of `growPlan`, one with more light and one with shorter ways, each with its house, its problems and its costs in four sums (`sizes`, `light`, `ways`, `rest`). Only plans that look different and are really better at their thing come back, so often it is one. `bun scripts/plans.ts --three out/three.svg` draws ten usual homes with theirs.
+- The bath of a family with one opens onto the hall or the landing: in every eighth house children had to go through a dressing room or a bedroom to it.
 
 ## [0.35.0] - 2026-12-30
 
