@@ -22,7 +22,7 @@ import { obstaclesOf } from './ways.js'
 import { stairOpenings } from './place.js'
 import { along, cross, distance, dot, go, JOINT, minus, straight, tidy } from './walls.js'
 
-type Fields = Record<string, unknown>
+export type Fields = Record<string, unknown>
 
 export interface RoomChange {
   ops: Op[]
@@ -80,7 +80,7 @@ const STEP = 0.1
 const FLAT = { overhang: 0.1, thickness: 0.2 }
 
 const round = (n: number) => Math.round(n * 100) / 100 + 0
-const quoted = (ids: string[]) => ids.map((id) => `"${id}"`).join(', ')
+export const quoted = (ids: string[]) => ids.map((id) => `"${id}"`).join(', ')
 
 function roomOf(house: House, id: unknown, what: string): { floor: Floor; room: Room } {
   const found = find(house, String(id), 'room')
@@ -96,7 +96,7 @@ function sideIn(side: unknown, what: string): P2 {
 }
 
 /** Ids nothing has yet. */
-class Ids {
+export class Ids {
   readonly #taken: Set<string>
   constructor(house: House) {
     this.#taken = new Set(entries(house).map(({ id }) => id))
@@ -112,7 +112,7 @@ class Ids {
 }
 
 /** What a new room is called: what is given, else after its furniture or the room it comes from. */
-const namedAs = ({ id, name, from }: Fields, else_: string, ids: Ids): string =>
+export const namedAs = ({ id, name, from }: Fields, else_: string, ids: Ids): string =>
   typeof id === 'string'
     ? id
     : ids.take(
@@ -450,7 +450,7 @@ interface Stretch {
   start: number
   end: number
 }
-type Line = [from: P2, to: P2]
+export type Line = [from: P2, to: P2]
 
 /** Where these lines lie along a wall, in metres from its first point. */
 function stretchesOf(wall: Wall, lines: Line[]): Stretch[] {
@@ -519,10 +519,10 @@ function together(one: P2[], other: P2[]): { outline: P2[] | undefined; shared: 
   return { shared, outline: ringOf(left) }
 }
 
-const isAt = (p: P2, q: P2): boolean => Math.hypot(...minus(p, q)) < NEAR
+export const isAt = (p: P2, q: P2): boolean => Math.hypot(...minus(p, q)) < NEAR
 
 /** The edges of an outline, in parts from one of these corners on them to the next. */
-const cutEdges = (outline: P2[], corners: P2[]): Line[] =>
+export const cutEdges = (outline: P2[], corners: P2[]): Line[] =>
   outline.flatMap((from, i) => {
     const to = outline[(i + 1) % outline.length]!
     const on = corners
@@ -774,7 +774,8 @@ function sizeOf(size: unknown, isAcross: boolean, long: number): { out: number; 
 }
 
 /** The side of the room on which a wall lies that runs around it against the clock. */
-const sideName = ([dx, dy]: P2): Side => (Math.abs(dx) > 0.5 ? (dx > 0 ? 'south' : 'north') : dy > 0 ? 'east' : 'west')
+export const sideName = ([dx, dy]: P2): Side =>
+  Math.abs(dx) > 0.5 ? (dx > 0 ? 'south' : 'north') : dy > 0 ? 'east' : 'west'
 
 /** The largest below this that fits, in steps. */
 function largest(fits: (metres: number) => boolean, below: number): number | undefined {

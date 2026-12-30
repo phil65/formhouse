@@ -34,6 +34,7 @@ import { restsOf } from '../house/rests.js'
 import { isOutlet, lineLength, withoutCable } from '../house/lines.js'
 import { moveWall } from '../house/move-wall.js'
 import { addRoom, type Division, joinRooms, type NewRoom, type RoomChange, splitRoom } from '../house/room-ops.js'
+import { addStorey, type NewStorey } from '../house/storey.js'
 import { lengthOf } from '../house/motion.js'
 import { powerOf } from '../house/power.js'
 import {
@@ -882,6 +883,13 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           for (const text of notes) hints.add(`moveWall: ${text}.`)
           return done
         }),
+        addStorey: Host.fn(([fields]) =>
+          inSteps('addStorey', () => {
+            // What a room furnishes itself with goes around the stairs by itself.
+            const own = new Set(written.objects.map(({ id }) => id))
+            return addStorey(draft, (fields ?? {}) as NewStorey, (id) => own.has(id))
+          }),
+        ),
         addRoom: Host.fn(([fields]) => inSteps('addRoom', () => addRoom(draft, fields as NewRoom))),
         split: Host.fn(([room, fields]) =>
           inSteps('split', () => splitRoom(draft, must(room, 'room').id, fields as Division)),

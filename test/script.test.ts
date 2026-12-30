@@ -1064,6 +1064,18 @@ test('rooms in one step: added, divided and joined, with what one may not expect
   await expect(run('join("living", "sofa")')).rejects.toThrow('sofa')
 })
 
+test('a storey in one step, then divided', async () => {
+  const { run } = setup()
+  const { text } = await run(
+    'const all = addStorey({name: "Attic", room: "Loft"}); const bath = split(all, {side: "south-east", size: [3, 2], name: "Upper bath"}); return [all, bath, house.get(bath).area, house.get("main-roof").eaves]',
+    'One more storey',
+  )
+  expect(text).toContain('addStorey: "attic" is one room, "loft"')
+  expect(text).toMatch(/loft[^]*upper-bath[^]*7\.15/)
+  const caught = await run('try { addStorey({on: "ground"}) } catch (e) { return e.message }')
+  expect(caught.text).toContain('addStorey takes id, name, height')
+})
+
 test('a new bathroom is not a change of the bath that is called so', async () => {
   const { text } = await setup().run('return split("bedroom", {side: "west", size: 2, name: "Bathroom", from: "bath"})')
   expect(text).toContain('added "bathroom"')

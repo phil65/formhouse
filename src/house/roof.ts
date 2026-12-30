@@ -235,7 +235,7 @@ export function roofItemOverhang(roof: Roof, item: RoofItem): { ridge: number; e
 }
 
 /** The floor a roof lies over, going by its height: the highest one that begins below its eaves. */
-const floorUnder = (roof: Roof, elevations: number[]): number =>
+export const floorUnder = (roof: Roof, elevations: number[]): number =>
   elevations.findLastIndex((elevation) => elevation <= roof.eaves + 0.05)
 
 /**
@@ -266,7 +266,7 @@ export function lowerRoofs(before: House, house: House, gone: Floor): string[] {
 }
 
 /** Whether a roof lies over a room of a floor, more than over the thickness of its walls. */
-function coversRoom(roof: Roof, floor: Floor): boolean {
+export function coversRoom(roof: Roof, floor: Pick<Floor, 'rooms'>): boolean {
   const [w, s, e, n] = roof.rect
   return floor.rooms.some((room) => {
     const [x0, y0, x1, y1] = bounds(room.outline)

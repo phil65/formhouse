@@ -1432,7 +1432,8 @@ function structureWarnings(house: House, found: FoundOf<'opening' | 'roofItem' |
   return out
 }
 
-const penalty = (house: House, object: HouseObject, exact?: Exact) =>
+/** How wrong a thing is where it stands: 100 for what one might want so, 1000 for each mistake. */
+export const penalty = (house: House, object: HouseObject, exact?: Exact): number =>
   problemsOf(house, object, exact).reduce((sum, problem) => sum + (problem.mild ? 100 : 1000), 0)
 
 /** Something outside that begins above a storey, a dormer or the beams of the one over it: there nobody sees it who looks into this one. */

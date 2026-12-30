@@ -99,8 +99,8 @@ first host missed is there since (`leafOf`, `standFor`, a library without reflec
 
 - **A way for somebody from one place to another**: built 2026-12-30 (`findWay`). Open: a way through a whole place, from one house to the next, along its streets; and the time it takes to find one, 0.1 s in a
   home and 0.5 s in a house of ten storeys, which is fine for planning a scene and not for each picture.
-- **Gates and arches in one board**: a way outside takes a board with an arch cut into it for a wall, as the map knows such a part only in strips of its full height (`src/house/filled.ts`): the wall around the yard of `adobe` 20, the round
-  frames of `toadstool`, tents. So `findWay` finds no way from the garden into these. Their columns would have to follow the outline.
+- **Tents nobody gets into**: gates and arches in one board are known since 2026-12-30 (`src/house/filled.ts` cuts an outline at its corners). The tents of `tents` and `festival` are another matter: a whole cone or cylinder stands around a room without walls, and the entrance is only painted
+  on, so nothing in the data says where one goes in. Of `tents` 6 of 24 can't be reached. The style would have to leave the entrance open, or name it.
 - **A door onto the stairwell**: in the example house `child-door` opens where the floor upstairs has its opening for the stairs, so nobody gets into the child's room. `findWay` tells it, `checkHouse` doesn't: the rooms are joined by
   that door. The check could ask for a square to stand on behind each door. The house needs another place for the door or the stairs.
 - **The check for a way through a place**: `checkWay` knows one house. A camera in a village needs the houses where they stand
@@ -303,7 +303,7 @@ pick the same. If neither does, there is no score to build on. Not started.
 
 ## Building in larger steps (2026-12-30)
 
-Agreed with the owner as a plan; 1 to 3 are built, the others are not. The language of programs has the smallest step (`add("wall")`, `add("window")`) and the largest (a room that furnishes itself, `{from: "living"}`; a house from a few lines with `wishes`), and little
+Agreed with the owner as a plan; 1 to 4 are built, the others are not. The language of programs has the smallest step (`add("wall")`, `add("window")`) and the largest (a room that furnishes itself, `{from: "living"}`; a house from a few lines with `wishes`), and little
 in between. "Add a bedroom in the east" means that an agent works out four corners, writes them twice, for the walls and for the outline of the room, and adds a door and maybe a roof. That is where gaps come from.
 
 The most useful first; the names are drafts:
@@ -311,7 +311,9 @@ The most useful first; the names are drafts:
 1. **A room beside a room**: built (2026-12-30, `src/house/room-ops.ts`): `addRoom({beside: "kitchen", side: "east", size: [4, 3], from: "bedroom"})`. It shares the wall that is there, adds the missing ones, a door and a flat roof, and furnishes itself. Open: windows by itself, another roof than a flat one.
 2. **Split and join**: built, there as well: `split("living", {side: "north", size: 3})` makes a room of the part at that side, the same words as above instead of a place for the wall; `join("kitchen", "dining")` takes the walls between them away.
 3. **Move a wall** with what hangs on it: built, see [pascal.md](pascal.md#5-move-a-wall-and-what-hangs-on-it).
-4. **A storey**: `addStorey({like: "ground", stairs: "hall"})`: the outer walls of the one below, the roof lifted, the opening for the stairs.
+4. **A storey**: built (2026-12-30, `src/house/storey.ts`): `addStorey({stairs: "hall"})`: outer walls and windows as below, the roof lifted with what is on it, one room to `split`. The place for the stairs is searched along the walls of the room, and walked with `findWay` and `shutRooms`
+   before it counts; places that keep a door or drawer from opening come last. Tried on some 60 grown homes of 9 styles: valid houses, or refused with a reason (round towers with one small room, a house that ends in a parapet). Open: only on top, never in between; the front of a house in one piece from the
+   ground (`log`, `harbour`) stays as high as it was, which is told; balconies are not covered.
 5. **Windows in a row**: `windows("south", {count: 4})`, even, and above those of the storey below.
 6. **A group of furniture**: a dining place for six, a corner to read in; less than a room, placed as one.
 
@@ -333,7 +335,7 @@ All houses had the rooms that were asked for and no findings of the building che
 
 One run each, one simple house with right angles, no pictures, no rooms that furnish themselves: a direction, no measurement.
 
-**Next: a corner.** For a small bath three of four agents wanted a corner of the bedroom, not a strip across it, so that bed and window stay; one put it together from `split`, `split` and `join`. `split("bedroom", {side: "south-west", size: [2.2, 1.7]})` would be that in one step.
+**A corner**: built 2026-12-30. For a small bath three of four agents wanted a corner of the bedroom, not a strip across it, so that bed and window stay; one put it together from `split`, `split` and `join`. `split("bedroom", {side: "south-west", size: [2.2, 1.7]})` is that in one step.
 
 ## Shell first, or free? (2026-12-30)
 
