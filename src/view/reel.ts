@@ -477,7 +477,11 @@ export class Reel {
       left(id) * (ceilingOf === undefined ? 1 : left(ceilingOf)) * (door ? clamp(1 - this.#open(door, time) * 6) : 1)
     const { a, b, k } = this.#appearance(piece, time)
     const [open, joints] = [this.#open(piece, time), this.#joints(piece, time)]
-    const [by, turn, scale] = [shifted(id, time), number(id, 'turn', time, 0), number(id, 'scale', time, 1)]
+    // A ceiling moves with the roof, or with its room when only that is moved.
+    const isMoved = (one: string) =>
+      (['by', 'turn', 'scale'] as const).some((property) => this.rehearsal.changing.get(one)?.has(property))
+    const mover = ceilingOf !== undefined && !isMoved(id) && isMoved(ceilingOf) ? ceilingOf : id
+    const [by, turn, scale] = [shifted(mover, time), number(mover, 'turn', time, 0), number(mover, 'scale', time, 1)]
     const way = film.ways.length ? onWay(id, time) : undefined
     const state = JSON.stringify([
       opacity,
@@ -525,7 +529,7 @@ export class Reel {
         .setPosition(there(origin as P3))
         .multiply(root!.root.matrix.clone().invert())
     } else if (by.some(Boolean) || turn || scale !== 1) {
-      const pivot = pivotOf(id, time)
+      const pivot = pivotOf(mover, time)
       let base = this.#bases.get(pivot)
       if (!base) {
         const { middle, size } = extentOf(house, pivot) ?? { middle: [0, 0, 0] as P3, size: [0, 0, 0] as P3 }

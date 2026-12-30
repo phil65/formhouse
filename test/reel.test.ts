@@ -366,6 +366,19 @@ test('the flat ceiling is lifted off with the roof, and is gone with its room', 
   film.dispose()
 }, 30_000)
 
+test('the flat ceiling goes along when only its room is moved, and the roof stays', () => {
+  const on = stage()
+  const film = on.reel([[{ focus: 'house', from: 'south' }, { seconds: 6 }]], {
+    things: [{ what: 'bedroom', start: 1, seconds: 1, to: { up: 0.5 } }],
+  })
+  const over = (time: number) => shadeOver(on, film, time, [3, 3.2, 4]).map(({ z }) => z)
+  const [ceiling, ...roof] = over(0)
+  expect(over(3).toSorted((a, b) => a - b)).toEqual(
+    [Math.round((ceiling! + 0.5) * 100) / 100, ...roof].toSorted((a, b) => a - b),
+  )
+  film.dispose()
+}, 30_000)
+
 /** The snow has a small picture of a flake, which is all it needs a page for. */
 function withPage<T>(work: () => T): T {
   const context = { createRadialGradient: () => ({ addColorStop: () => {} }), fillRect: () => {} }
