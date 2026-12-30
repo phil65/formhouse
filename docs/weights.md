@@ -52,7 +52,8 @@ An answer can be missing, be none of the options, or a `refusal`. Then the place
 | `horizon`, `landmark`, `use_…` | nothing of the kind |
 | `taste_…`, `color_…`, `option_…` | the default of each piece and of the style |
 
-A choice without probabilities counts as sure. What `decide` rejects with, `placeFrom` rejects with. Where a layout has no room for a lake, or a village by the sea none for 45 houses, the place has less of it.
+A choice without probabilities counts as sure. What `decide` rejects with, `placeFrom` rejects with. Where a layout has no room for a lake, or a village none for 45 houses beside the sea and a landmark, the place has less of it.
+A landmark has a site everywhere: in a [village](scenery.md#landmarks), beside the square of the main street, and in a city in a park for which one block stays free.
 
 **As files**, as a step of a build:
 

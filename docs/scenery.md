@@ -47,7 +47,7 @@ changes:
 | `city` | blocks of houses between straight avenues and streets: [below](#a-city) | |
 | `trees` | how many trees and shrubs, 0 to 400, or [how they look](#trees) as well | what suits the ground: 60 on a meadow |
 | `outside` | what is around the houses: a fountain, stalls, lamps, signposts, an avenue, gardens, fields, boats, and in a city traffic lights, cars and things on the pavements; or `none`: [below](#around-the-houses) | what suits the ground |
-| `landmark` | a style for a site in a layout or a city park, such as `lighthouse` or `playground`: [landmarks](#landmarks) | none, a small park |
+| `landmark` | a style for a site in a layout, in a village or in a city park, such as `lighthouse` or `playground`: [landmarks](#landmarks) | none, a small park |
 | `look` | what the style and all pieces in the houses hear, or the name of a JSON file with that: [looks](programs.md#looks) | none |
 | `changes` | by the id of a plot what is different there, or `none`: then one more house comes at the end; by that of a way or a block for [all of its houses](#districts); or by the id of a thing outside; 200 at most: [below](#changes-by-hand) | none |
 
@@ -785,7 +785,23 @@ changes:
   green: { options: { kind: basketball } }
 ```
 
-A village keeps no site. There, or for a second landmark, choose a plot on the map and use
+A village finds a site only when it has a `landmark`. Its id is `green`, too, and `changes` are the same.
+
+```yaml
+style: harbour
+village: { houses: 30 }
+water: sea
+landmark: lighthouse
+```
+
+- A `lighthouse` stands beside the way that comes nearest to the sea, or else to the lake or the river. A `castle` looks for high ground
+  near the square, a lighthouse without water, too. A `windmill` stands beyond most houses, and everything else as near to the square as it can.
+- The site is 20 × 20 m or, where that comes nearer, 18 × 12 m. A castle takes the small one only if there is no large one.
+- The plots it lies on go, their houses stand further out instead, and all others stay. It never takes one at the square.
+- With `green: none`, or without a `landmark`, the village is what it always was. Where the houses need all the room, the landmark
+  is left out and a warning says so: ask for fewer houses.
+
+For a second landmark choose a plot on the map and use
 `changes`. Its size stays the same. A refusal says how much space to allow, width first.
 
 ```yaml

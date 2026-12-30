@@ -406,7 +406,7 @@ export const noLandmark = (scenery: Scenery, why: string): Fault => ({
 
 const TOO_SMALL = `is too small for a building: ${WIDE[0]} × ${DEEP[0]} m at least`
 
-/** A landmark in a place that has no site for one. */
+/** A landmark in a place that has no room for its site. */
 function landmarkFaults(scenery: Scenery, { sites = [], plots }: Layout): Fault[] {
   const { landmark, changes = {}, layout, city } = scenery
   if (landmark === undefined) return []
@@ -422,7 +422,7 @@ function landmarkFaults(scenery: Scenery, { sites = [], plots }: Layout): Fault[
     ? 'there is no room for its site here: another seed, a larger ground.size'
     : city
       ? 'no park has room for a landmark here: leave a block free with changes: { block-1-1: none }'
-      : 'only a layout keeps a site for one: layout: old-town'
+      : 'there is no room for its site beside a way here: fewer houses, another seed, a larger ground.size'
   const plot = city ? 'block-1-1-s1' : 'square-1'
   return fault(`${why}, or name the style at a plot, as in changes: { ${plot}: { from: ${landmark} } }`)
 }

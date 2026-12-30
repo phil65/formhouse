@@ -72,8 +72,8 @@ describe('a place of a sentence', () => {
       uses: { tavern: 7 },
       outside: { cars: 0, signals: false, pavements: false, stalls: 2, lamps: false, fields: false },
     })
-    // A drawing of the streets has no site for one.
-    expect(scenery.landmark).toBeUndefined()
+    // This drawing of the streets keeps a site only for one.
+    expect(scenery).toMatchObject({ landmark: 'station', layout: { sites: [{ id: 'green' }] } })
     expect(look.values).toMatchObject({ era: { rustic: 90, classic: 7 }, wood: '#a39a8c' })
     expect(scenery.look).toBe(look)
     expect(weights.style).toEqual({ frontier: 90, adobe: 10 })
@@ -161,6 +161,24 @@ describe('a place of a sentence', () => {
     expect(scenery.village!.houses).toBeLessThan(45)
     expect(checkScenery(scenery)).toEqual([])
   })
+
+  test('has the landmark in a village and in the park of a city, with fewer houses where it has no room', async () => {
+    const harbour = model({ style: is('harbour'), layout: is('village'), water: is('sea'), landmark: is('lighthouse') })
+    const { scenery } = await placeFrom('A harbour with a lighthouse', harbour.decide)
+    expect(scenery).toMatchObject({ village: { houses: 45 }, landmark: 'lighthouse' })
+    const alpine = model({ style: is('chalet'), layout: is('village'), water: is('river'), landmark: is('chapel') })
+    const { scenery: high } = await placeFrom('A mountain village with a chapel', alpine.decide)
+    expect(high).toMatchObject({ village: { houses: 40 }, landmark: 'chapel' })
+    const brooklyn = model({ style: is('brownstone'), layout: is('city'), landmark: is('playground') })
+    const { scenery: city } = await placeFrom('A district with a playground', brooklyn.decide)
+    expect(city).toMatchObject({ city: {}, landmark: 'playground', changes: { 'block-2-1': 'none' } })
+    for (const one of [scenery, high, city]) {
+      const { grown, problems } = await growScenery(one, { only: 'layout' })
+      expect([problems, grown?.plots.filter(({ site }) => site).map(({ id }) => id)]).toEqual([[], ['green']])
+    }
+    const plain = model({ style: is('brownstone'), layout: is('city'), landmark: is('none') })
+    expect((await placeFrom('A district', plain.decide)).scenery).not.toHaveProperty('changes')
+  }, 30_000)
 
   test('is none without a style, without a sentence, or when it was stopped', async () => {
     const refused = model({ style: { type: 'refusal' } })

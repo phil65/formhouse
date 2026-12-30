@@ -38,7 +38,7 @@ export {
   styleText,
 } from './grow.js'
 export { type Decide, type PlaceAnswer, placeFrom, type PlaceFrom, type PlaceOptions } from './sentence/index.js'
-export type { ChoiceQuestion, NoulQuestion, PlaceQuestion } from './sentence/questions.js'
+export type { ChoiceQuestion, NoulQuestion, PlaceQuestion } from './sentence/asked.js'
 export { STOCK } from './stock.js'
 export { findInStock, type Meta, type StockItem, type StockWish } from '../meta.js'
 export type { Dice } from '../sandbox/dice.js'

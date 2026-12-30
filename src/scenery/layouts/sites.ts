@@ -1,13 +1,15 @@
 /** A green at the head of a lane, on high ground or overlooking the water. */
 import type { P2 } from '../../house/schema.js'
-import { corners, onPlan } from '../box.js'
+import { corners, meet, onPlan } from '../box.js'
 import { angleOf, mm, point, reach } from '../dice.js'
+import { isOpen } from '../districts.js'
 import { gradeOf } from '../grades.js'
 import { nearestOn } from '../ground.js'
 import type { Lie } from '../layout.js'
-import { plotFrom } from '../plots.js'
-import type { Plot, Scenery } from '../schema.js'
+import { GAP, isOnLand, plotFrom } from '../plots.js'
+import type { Box, Plot, Scenery } from '../schema.js'
 import { DEEP, WIDE } from '../style.js'
+import { SHIPPED } from '../styles/index.js'
 import { banksOf } from '../water/canals.js'
 import { along, lengthOf } from '../ways.js'
 import { clearOf } from './plots.js'
@@ -17,6 +19,13 @@ const GREENS = ['axis', 'hilltop', 'quay', 'green', 'court'] as const
 type Spot = (typeof GREENS)[number]
 export const isGreen = (is: string) => GREENS.some((kind) => kind === is)
 
+/** No way has the same one. */
+function idIn(ways: Lie['ways'], is: Spot): string {
+  let id: string = is
+  for (let n = 2; ways.some((way) => way.id === id); n++) id = `${is}-${n}`
+  return id
+}
+
 /** Face a way near the desired point. Even the smaller lawn has room for a mill's sails and a station platform. */
 export function reserve(
   streets: Streets,
@@ -24,6 +33,7 @@ export function reserve(
   is: Spot,
   aim: P2,
   inside: (p: P2) => boolean = () => true,
+  fits: (site: Box) => boolean = () => true,
 ): Streets {
   const { ways, canals } = streets
   const clear = clearOf(
@@ -31,8 +41,7 @@ export function reserve(
     canals?.map((canal) => banksOf({ ...canal, wide: canal.wide + 3 })),
   )
   const sites = (streets.sites ??= [])
-  let id: string = is
-  for (let n = 2; ways.some((way) => way.id === id); n++) id = `${is}-${n}`
+  const id = idIn(ways, is)
   const fronts = []
   for (const way of ways) {
     const { line, wide, is: kind } = way
@@ -61,7 +70,7 @@ export function reserve(
     ] as const) {
       const site = plotFrom(at, into, [wide, deep])
       if (corners(site).some((p) => Math.max(...p.map(Math.abs)) >= size / 2 - 0.5 || !inside(p))) continue
-      if (!clear(site)) continue
+      if (!clear(site) || !fits(site)) continue
       sites.push({ id, is, ...site })
       return streets
     }
@@ -96,4 +105,70 @@ export function landmarksOn(
       const at = onPlan(site, [0, half[1] - site.half[1]]).map(mm) as P2
       return [{ id, site: is, way: way.id, at, rotation, half, height }]
     })
+}
+
+/** Metres up or down one may have to a corner of a site: more than for a house, for a castle likes a slope. */
+const STEEP = 2.5
+/** As good as so many metres nearer to the square: a spot a metre higher. */
+const HIGHER = 8
+/** Half the depth of the larger site. */
+const LARGE = 10
+/** There most houses have ended, as a share of the ground. */
+const OUTSIDE = 0.38
+
+/** The spot this building would like to be at: a lighthouse at the water, a castle high up, a mill beyond most houses, all others at the square. */
+function aimOf(is: (...names: string[]) => boolean, size: number, { ways, hills, water }: Lie): P2 {
+  const spots = ways.flatMap(({ line }) => line)
+  const nearest = <T>(all: readonly T[], far: (one: T) => number) =>
+    all.reduce((best, one) => (far(one) < far(best) ? one : best))
+  const shore = ['sea', 'lake', 'river'].flatMap((kind) => water?.waters.find((one) => one.kind === kind) ?? [])[0]
+  if (is('lighthouse') && shore) {
+    const edge = [...shore.outline, shore.outline[0]!]
+    return nearest(
+      spots.map((spot) => nearestOn(edge, spot)),
+      ({ far }) => far,
+    ).at
+  }
+  if (!is('lighthouse', 'castle', 'windmill')) return [0, 0]
+  const within = spots.filter((p) => Math.max(...p.map(Math.abs)) < size / 2 - 12)
+  // Houses would take the wind.
+  const outside = is('windmill') ? within.filter((p) => reach(...p) > size * OUTSIDE) : []
+  return nearest(outside.length ? outside : within, (p) => reach(...p) - HIGHER * hills(p))
+}
+
+/**
+ * A village keeps no site: `landmark` makes one, beside a way and as near as can be to where the building would like to
+ * be. The plots it lies on go (`plots`: those that stay), but none at the square, and never so many that fewer than
+ * `houses` are left.
+ */
+export function villageSite(
+  { landmark, changes = {} }: Pick<Scenery, 'landmark' | 'changes'>,
+  { size, paving, plots, houses, ...lie }: Lie & { size: number; paving: P2[]; plots: Plot[]; houses: number },
+): { sites: NonNullable<Streets['sites']>; plots: Plot[] } | undefined {
+  if (landmark === undefined) return undefined
+  const { ways } = lie
+  const id = idIn(ways, 'green')
+  const own = Object.hasOwn(changes, id) ? changes[id]! : {}
+  const besides = (box: Box) => plots.filter((plot) => !meet(plot, box, GAP))
+  const fits = (box: Box) => {
+    const [mark] = landmarksOn({ open: [], ways: [], sites: [{ ...box, id: '', is: 'green' }] }, { landmark }, lie)
+    if (!mark || !isOnLand(mark, size, lie, STEEP)) return false
+    const left = besides(box)
+    return (
+      left.filter((plot) => isOpen({ changes }, plot)).length >= houses &&
+      plots.every((plot) => plot.way || left.includes(plot))
+    )
+  }
+  const style = (own !== 'none' && own.from) || landmark
+  const roles: readonly string[] = Object.hasOwn(SHIPPED, style) ? SHIPPED[style]!.meta.roles : []
+  const is = (...names: string[]) => names.some((name) => roles.includes(name))
+  const aim = aimOf(is, size, lie)
+  const open: Streets['open'] = [{ id: 'square', outline: paving, is: 'square' }]
+  const siteFor = (fits: (box: Box) => boolean) =>
+    reserve({ open, ways: ways as Streets['ways'] }, size, 'green', aim, undefined, fits).sites!
+  // On the small site a castle is only a keep.
+  const large = is('castle') ? siteFor((box) => box.half[1] >= LARGE && fits(box)) : []
+  const sites = large.length ? large : siteFor(fits)
+  const [site] = sites
+  return site && { sites, plots: own === 'none' ? plots : besides(site) }
 }

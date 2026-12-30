@@ -5,6 +5,8 @@ All notable changes to **formhouse** are documented in this file.
 ## [Unreleased]
 
 - The bath of a family with one opens onto the hall or the landing: in every eighth house children had to go through a dressing room or a bedroom to it.
+- **[A landmark in a village](docs/scenery.md#landmarks)**: `landmark: lighthouse` finds a site beside a way, a lighthouse at the shore, a castle on high ground, a windmill beyond the houses, a chapel near the square. Its id is `green`. A village without one is what it was.
+- `placeFrom` keeps the landmark of a sentence in villages, on a main street and in cities, where a block becomes its park.
 
 ## [0.35.0] - 2026-12-30
 
