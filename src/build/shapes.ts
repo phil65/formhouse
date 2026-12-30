@@ -205,7 +205,12 @@ function tube(part: Part, rough: number): THREE.BufferGeometry {
   let rings = points.map((p, i) => {
     const t = tangents[i]!
     if (flat && Math.abs(t.y) < 0.9) side = up.clone()
-    const normal = side.clone().addScaledVector(t, -side.dot(t)).normalize()
+    const normal = side.clone().addScaledVector(t, -side.dot(t))
+    if (normal.lengthSq() < 1e-8) {
+      const other = Math.abs(t.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : up
+      normal.copy(other).addScaledVector(t, -other.dot(t))
+    }
+    normal.normalize()
     side = normal
     const across = normal.clone().cross(t)
     const by = widths ? (shares[i] ?? 1) : 1 + (top - 1) * (i / Math.max(1, count - 1))

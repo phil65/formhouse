@@ -134,4 +134,18 @@ describe('bent tubes with odd paths', () => {
     const band: Part = { shape: 'tube', ...arc({ radius: 1, from: 0, to: 90 }), thick: [1.8, 1], profile: [[0.5, 0], [1, 0], [1, 1], [0.5, 1]], surface: 'red', material: 'water' } // prettier-ignore
     expect(massOf({ type: 'custom', parts: [band] } as never)!.kg / 1000 / volumeOf(band)).toBeCloseTo(1, 2)
   })
+  test('a sharp 90-degree turn into the side axis keeps unit normals and volume', () => {
+    const parts: Part[] = [
+      { shape: 'tube', path: [[0, 0, 0], [0, 0, 1], [1, 0, 0]], bend: 0, thick: 0.1, ...SURFACE },
+      { shape: 'tube', path: [[0, 0, 0], [1, 0, 0], [0, 0, 1]], bend: 0, thick: [0.05, 0.02], ...SURFACE },
+      { shape: 'tube', path: [[0, 0, 0], [0, 0, 1], [1, 0, 1]], bend: 1, thick: [0.2, 0.04], ...SURFACE },
+    ] // prettier-ignore
+    for (const part of parts) {
+      const geo = partGeometry(part)
+      const normal = geo.getAttribute('normal')
+      for (let i = 0; i < normal.count; i++)
+        expect(Math.hypot(normal.getX(i), normal.getY(i), normal.getZ(i))).toBeCloseTo(1, 3)
+      if (Array.isArray(part.thick)) expect(volumeOf(part)).toBeGreaterThan(0.001)
+    }
+  })
 })
