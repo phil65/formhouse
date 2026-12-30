@@ -5,6 +5,7 @@ All notable changes to **formhouse** are documented in this file.
 ## [Unreleased]
 
 - **Programs without a screen**: `createTools(store)` on a server says what a program changed and returned, and no longer that a person sees it now, or that no picture could be taken.
+- `split` takes the nearest size that fits, up to 40 cm beside, when the new wall would end in a window or a door, and says so. Before, the whole program was lost for it.
 - `createTools(store, view, { foreign: true })` for programs that come from anybody: a regular expression that could take forever is refused, as in files of pieces and styles.
 - `guides().programs` describes the programs of `run` by itself, for a host that lets its own agent write them: what they can read and change, and which guides there are.
 - `new HouseStore(house)` in the place of `new HouseStore({ original: house })` is told so instead of a raw `TypeError`.

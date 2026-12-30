@@ -135,6 +135,18 @@ describe('one room divided', () => {
     expect(why(() => splitRoom(home, 'living', { side: 'north', size: 7.6 }))).toContain('size must be 0.8 to 7.2 m')
   })
 
+  test('a size that ends just in a window goes beside it, which is told; one well in it is refused', () => {
+    // The window in the west is at 4 m, 1.4 m wide.
+    const { notes, room: part } = split('living', { side: 'north', size: 3.4, id: 'x' })
+    const [, s, , n] = box(part.outline)
+    expect(n! - s!).toBeLessThan(3.4)
+    expect(notes).toEqual([`size ${+(n! - s!).toFixed(2)} in the place of 3.4: the wall would have ended in living-window-west`]) // prettier-ignore
+    expect(why(() => splitRoom(home, 'living', { side: 'north', size: 4 }))).toContain('would end in')
+    const corner = splitRoom(home, 'living', { side: 'south-west', size: [1.7, 2] })
+    expect(corner.notes.join()).toMatch(/^size \[1\.\d+, 2\] in the place of \[1\.7, 2\]/)
+    expect(split('living', { side: 'north', size: 2.5, id: 'x' }).notes).toEqual([])
+  })
+
   test('without a door, or with one of these fields', () => {
     expect(split('living', { side: 'north', size: 3, id: 'x', door: false }).after.floors[0]!.walls.at(-1)!.openings).toEqual([]) // prettier-ignore
     const { after } = split('living', { side: 'north', size: 3, id: 'x', door: { type: 'glassdoor', width: 1.6 } })

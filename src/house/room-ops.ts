@@ -77,6 +77,8 @@ const BEFORE = 0.75
 const WIDEST = 1.4
 /** Steps in which another size is looked for. */
 const STEP = 0.1
+/** A new wall that would end in a window or a door goes so far beside where it was asked for. */
+const NEARBY = 0.4
 const FLAT = { overhang: 0.1, thickness: 0.2 }
 
 const round = (n: number) => Math.round(n * 100) / 100 + 0
@@ -235,6 +237,7 @@ export function splitRoom(house: House, given: string, options: Division): RoomC
     )
   }
   const blocked = inTheWay(cutFor(wanted))
+  const notes: string[] = []
   let metres = wanted
   if (!blocked || blocked.length) {
     /** The next size that fits, when it changes in this direction only. */
@@ -261,9 +264,14 @@ export function splitRoom(house: House, given: string, options: Division): RoomC
     }
     const fits = single.length || !inCorner ? single : both()
     const nearest = fits.toSorted((a, b) => off(a) - off(b))
-    // Nobody said where: beside the window will do.
-    if (size === undefined && nearest[0]) [metres] = nearest as [number[]]
-    else {
+    const isNear = nearest[0] !== undefined && off(nearest[0]) <= NEARBY + 1e-6
+    // Nobody said where, or it is only a little further: beside the window will do.
+    if (nearest[0] && (size === undefined || (isNear && blocked))) {
+      const [found] = nearest as [number[]]
+      const said = (all: number[]) => (inCorner ? `[${all.map(round).join(', ')}]` : round(all[0]!))
+      if (size !== undefined) notes.push(`size ${said(found)} in the place of ${said(asked)}: the wall would have ended in ${blocked!.join(' and ')}`) // prettier-ignore
+      metres = found
+    } else {
       const said = (inCorner ? nearest.slice(0, 2) : fits).map((n) =>
         inCorner ? `[${n.map(round).join(', ')}]` : n[0],
       )
@@ -276,7 +284,7 @@ export function splitRoom(house: House, given: string, options: Division): RoomC
   const into = opening && doorIn(opening, walls, house, floor)
   return {
     id,
-    notes: [],
+    notes,
     ops: [
       { op: 'set', id: room.id, item: { outline: rest } },
       ...walls.map((wall) => ({ op: 'add' as const, to: floor.id, item: { kind: 'wall', ...wall, exterior: false } })),
