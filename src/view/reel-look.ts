@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { BladeMaterial } from '../build/blades.js'
 import { type DoorLeaf, leavesIn } from '../build/moving.js'
 import { share } from '../build/shared.js'
-import { wholeOf } from '../build/slice.js'
+import { copiesOf, wholeOf } from '../build/slice.js'
 
 /** Fainter than this is nothing. */
 export const NOTHING = 0.004
@@ -38,10 +38,9 @@ function sameShape(mesh: THREE.Mesh, material: THREE.Material): THREE.Mesh {
   const shape = wholeOf(mesh)
   if (!(mesh instanceof THREE.InstancedMesh)) return new THREE.Mesh(shape, material)
   const twin = new THREE.InstancedMesh(shape, material, 0)
-  twin.count = mesh.count
+  twin.count = copiesOf(mesh)
   twin.instanceMatrix = mesh.instanceMatrix
   twin.instanceColor = mesh.instanceColor
-  twin.boundingSphere = mesh.boundingSphere
   return twin
 }
 
