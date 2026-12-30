@@ -10,7 +10,6 @@ import {
   checkScenery,
   type Decide,
   growScenery,
-  plotAt,
   type PlaceAnswer,
   placeFrom,
   type PlaceQuestion,
