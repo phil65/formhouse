@@ -453,3 +453,44 @@ test('a window with an arch becomes a garage door without it', () => {
   const { item } = find(applyOps(arched, [{ op: 'set', id: 'kitchen-window', type: 'garage', sill: 0 }]).house, 'kitchen-window', 'opening')! // prettier-ignore
   expect(item).not.toHaveProperty('arch')
 })
+
+test('what is wired to something gets the place it asks for, also when that comes later', () => {
+  const socket = { op: 'add', to: 'objects', item: { id: 's1', type: 'socket', room: 'living', against: 'south' } }
+  const fuse = { op: 'add', to: 'circuits', item: { id: 'f1', name: 'Living room' } }
+  const lamp = (more: object, place: object = { room: 'living', against: 'north' }) => ({
+    op: 'add',
+    to: 'objects',
+    item: { id: 'lamp', type: 'floorlamp', place, ...more },
+  })
+  const placed = ({ house: after }: { house: House }) => {
+    const { floor, position, rotation } = object(after, 'lamp')
+    return { floor, position, rotation }
+  }
+  const free = placed(run(socket, lamp({})))
+  expect(free.floor).toBe('ground')
+  expect(placed(run(socket, lamp({ outlet: 's1' })))).toEqual(free)
+  expect(placed(run(lamp({ outlet: 's1' }), socket))).toEqual(free)
+  expect(placed(run(socket, fuse, lamp({ circuit: 'f1' })))).toEqual(free)
+  expect(placed(run(lamp({ circuit: 'f1' }), socket, fuse))).toEqual(free)
+  const move = { op: 'set', id: 'lamp', place: { room: 'living', against: 'north' } }
+  expect(placed(run(socket, lamp({ outlet: 's1' }, { room: 'kitchen' }), move))).toEqual(free)
+  // What is nowhere is told, and so is what can't have a size.
+  expect(problems([lamp({ outlet: 'nope' })])).toEqual([expect.stringContaining('outlet must be the id of a socket')])
+  expect(problems([lamp({ circuit: 'nope' })])).toEqual([
+    expect.stringContaining('circuit must be the id of a circuit'),
+  ])
+  expect(problems([socket, lamp({ outlet: 's1', size: [-1, 1, 1] })])).toEqual([
+    expect.stringContaining('size must be'),
+  ])
+})
+
+test('what goes onto a floor that a later op adds is told to come after it', () => {
+  const outline = [[0, 0], [4, 0], [4, 4], [0, 4]] // prettier-ignore
+  const floor = { op: 'add', to: 'floors', item: { id: 'attic', height: 2.4 } }
+  const room = { op: 'add', to: 'attic', item: { kind: 'room', id: 'loft', outline } }
+  const chair = { op: 'add', to: 'objects', item: { id: 'c', type: 'chair', floor: 'attic', place: { room: 'loft' } } }
+  const [first, ...rest] = problems([chair, floor, room])
+  expect(rest).toEqual([])
+  expect(first).toMatch(/^op 1: c: No floor "attic"; .*a new one is added before what is on it$/)
+  expect(object(run(floor, room, chair).house, 'c')).toMatchObject({ floor: 'attic' })
+})

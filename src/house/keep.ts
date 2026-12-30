@@ -35,7 +35,9 @@ export function forgiving(storage: Keep): Keep {
 export function readObject(text: string | null): Record<string, unknown> | undefined {
   try {
     const value: unknown = text ? JSON.parse(text) : undefined
-    return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : undefined
+    return typeof value === 'object' && value !== null && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : undefined
   } catch {
     return undefined
   }

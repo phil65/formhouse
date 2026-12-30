@@ -4,6 +4,10 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- **Fixed**: a broken or harmful `.glb` is refused before it is read: one of 1 kB could ask for any amount of memory, and one in a larger buffer was read beyond its end.
+- **Fixed**: a thing with an `outlet`, or with a `circuit` that a later op adds, gets the `place` an edit asks for. It was left at `[0, 0]`, or where it was. One on a floor that only a later op adds is refused, with the reason.
+- **Fixed**: the `id` of a `Problem` is that of its thing, also when an option or a value of it is called `id`; that around a flat is `building`.
+- **Fixed**: a house can't have what its own file couldn't hold: `NaN` and `Infinity` in `options` are refused. `packHouse` refuses pictures that are not data instead of writing a file nobody can open.
 - A film that is played or put on a sheet while a storey is cut open shows a porch or a pergola whole, and keeps it when one goes to another storey.
 - `SceneryBuilder` makes the streets anew when a drawn layout gets another `frontage`, and lets go of the grass when it is stopped while trees grow.
 - In a place, things outside made of boxes have the copies of `repeat` and their bevels, and a colored yard no longer flickers with the paving on it. They stand on a raised terrace, not in it, and what is behind canework is seen.

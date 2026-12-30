@@ -135,7 +135,7 @@ export function addStorey(
   onRoof(house, then, roofs, { ceiling, lift, ops, notes })
 
   if (options.stairs !== false) {
-    const wish: Fields = typeof options.stairs === 'string' ? { room: options.stairs } : typeof options.stairs === 'object' ? options.stairs : {} // prettier-ignore
+    const wish: Fields = typeof options.stairs === 'string' ? { room: options.stairs } : typeof options.stairs === 'object' ? (options.stairs ?? {}) : {} // prettier-ignore
     const { stairs, inRoom, why } = stairsTo(then, below, storey, rooms, wish, isOwn, ids.take('stairs'))
     ops.push({ op: 'add', to: below.id, item: { ...stairs } })
     notes.push(`"${stairs.id}" (${stairs.type}) lead up from "${inRoom.id}"`)
