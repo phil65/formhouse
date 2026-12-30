@@ -320,6 +320,9 @@ pick the same. If neither does, there is no score to build on. Not started.
 - **What it can't do**: better than the best of what is made. If all fifty bedrooms are dull, the program for bedrooms is what to work on.
 
 The first test stays the one above: 30 rooms, a person picks the five best, then numbers and a model do. Only if they agree more often than chance is the rest worth building.
+**Begun on 2026-12-30**: the sheet of 30 living rooms is made, the measures are written down, the person's five are still to come (`experiments/pick-rooms` in the owner's workspace). What the first try showed: look whether the
+rooms differ at all before anybody chooses. In a room with windows on three sides the sofa has one place, whatever the seed; in usual ones it has three or four. In a dining room the table stands in one place in each of the six rooms
+tried, with all of 16 seeds.
 
 ## Building in larger steps (2026-12-30)
 
