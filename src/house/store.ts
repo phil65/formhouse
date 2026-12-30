@@ -77,6 +77,8 @@ export class HouseStore {
   #base: string
   /** What is kept under our key as far as we know. */
   #text: string | null = null
+  /** What another window has put away with its last "back to the original": it is newer than all steps here. */
+  #before: Step | undefined
   #lasting: boolean
   #real: StoreOptions['real']
   /** What is saved can neither be used nor put aside: nothing is written over it. */
@@ -236,6 +238,7 @@ export class HouseStore {
     this.saved = true
     const house = saved?.house ?? this.original
     this.#base = saved?.house ? saved.base : hash(this.#given)
+    this.#before = saved && beforeOf(saved)
     if (!saved?.house) this.originalChanged = false
     if (this.#same(house, this.#house)) return false
     const last = this.#past.at(-1)
@@ -281,6 +284,7 @@ export class HouseStore {
   #step(house: House, label: string, { merge, restore }: Pick<Step, 'merge' | 'restore'> = {}) {
     refuseFilled(house)
     this.refresh()
+    if (restore) this.#before = undefined
     const last = this.#past.at(-1)
     if (last?.open) Object.assign(last, { label, merge, open: false }, restore && { restore })
     else if (!merge || last?.merge !== merge)
@@ -324,7 +328,8 @@ export class HouseStore {
   #save() {
     try {
       if (this.#locked) throw new Error('Something else is kept there')
-      const before = this.#past.findLast((step) => step.restore)
+      const last = this.#before ?? this.#past.findLast((step) => step.restore)
+      const before = last && !this.#same(last.house, this.#house) ? last : undefined
       const isOriginal = this.isOriginal
       if (isOriginal && !before) {
         this.#storage?.removeItem(this.#key)
@@ -369,9 +374,11 @@ export class HouseStore {
   }
 
   /** The house of a saved text, with what undo needs. */
-  #take({ house, before, base }: Saved, text: string | null): House {
-    if (before && !validateHouse(before.house).length) {
-      this.#past.push({ house: inOrder(before.house), label: before.label, restore: true })
+  #take(saved: Saved, text: string | null): House {
+    const { house, base } = saved
+    const before = beforeOf(saved)
+    if (before) {
+      this.#past.push(before)
       // The steps after it are gone; together they are one.
       if (house) this.#past.push({ house: this.original, label: 'changes' })
     }
@@ -462,6 +469,12 @@ function parse(text: string | null): Saved | undefined {
   } catch {
     return undefined
   }
+}
+
+/** The step back over the last "back to the original" of a saved text. */
+function beforeOf({ before }: Saved): Step | undefined {
+  if (!before || validateHouse(before.house).length) return undefined
+  return { house: inOrder(before.house), label: before.label, restore: true }
 }
 
 /** FNV-1a over the JSON text. */

@@ -19,7 +19,7 @@ import {
 } from './place.js'
 import { area, dedupeOutline, groundFloor, inOrder, roomAt, wallJunctions, wallLength, floorElevation } from './plan.js'
 import { longFaults } from './expanse.js'
-import { anchorOf, followFloors, followLines, isOutlet, isPlug, lineLength, routeStops } from './lines.js'
+import { anchorOf, followAll, followFloors, followLines, isOutlet, isPlug, lineLength, routeStops } from './lines.js'
 import { wireFor } from './power.js'
 import {
   type Floor,
@@ -221,6 +221,8 @@ export function applyOps(
             ? add(draft, op, guests)
             : remove(draft, op)
       changed.push(...done.ids)
+      // It is where it was put, whatever had its id before.
+      if (op.op === 'add' && done.kind === 'object') repositioned.add(done.ids[0]!)
       if (op.op === 'add' && (done.kind === 'wall' || done.kind === 'room')) added.add(done.ids[0]!)
       summary.push(done.text)
       const roof = op.item.eaves !== undefined && draft.roofs.find((one) => one.id === done.ids[0])
@@ -253,7 +255,11 @@ export function applyOps(
   ]
   for (const object of draft.objects) guests.leave(object)
   // What was changed about a thing of a room is a change of that.
-  ids.push(...fromRooms.leave(draft).filter((id) => !ids.includes(id)))
+  const others = fromRooms.leave(draft)
+  // As it is written now: the check above saw the things, not the changes.
+  const unwritten = others.length ? validateHouse(draft) : []
+  if (unwritten.length) throw new EditError(unwritten)
+  ids.push(...others.filter((id) => !ids.includes(id)))
   return {
     house: withoutEmptyBuilds(draft),
     changed: ids,
@@ -779,7 +785,7 @@ export function settled(before: House, after: House, own: ReadonlySet<string>) {
     objects: after.objects.map((one) => ({ ...one })),
     ...(after.lines && { lines: structuredClone(after.lines) }),
   }
-  const changed: string[] = []
+  const changed = followAll(before, house, own)
   carryResting(before, house, new Set(own), changed)
   const there = new Set(house.objects.map(({ id }) => id))
   for (const { id, type } of before.objects)

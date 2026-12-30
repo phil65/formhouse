@@ -496,6 +496,21 @@ export function rehearse(house: House, film: Film) {
     return poseAt(tracks.findLast((track) => way.from + track.from <= time) ?? tracks[0]!, time - way.from)
   }
 
+  /** The thing around which this one turns and grows now. */
+  const pivotOf = (id: string, time: number): string =>
+    (['turn', 'scale'] as const).map((one) => channelAt(id, one, time)?.pivot).find(Boolean) ?? id
+  /** Where a point of a thing is by then: turned and grown around the foot of its pivot, then shifted, as it is drawn. */
+  function moved(id: string, point: P3, time: number): P3 {
+    const by = shifted(id, time)
+    const [turn, scale] = [(number(id, 'turn', time, 0) * Math.PI) / 180, number(id, 'scale', time, 1)]
+    if (!turn && scale === 1) return add(point, by)
+    const { middle, size } = extentOf(house, pivotOf(id, time)) ?? { middle: point, size: [0, 0, 0] as P3 }
+    const foot: P3 = [middle[0], middle[1], middle[2] - size[2] / 2]
+    const [x, y, z] = add(point, foot, -1).map((v) => v * scale) as P3
+    const [sin, cos] = [Math.sin(turn), Math.cos(turn)]
+    return add(add(foot, [x * cos - y * sin, x * sin + y * cos, z]), by)
+  }
+
   const resting = new Map<string, P3>()
   /** The middle of a thing at a second. */
   function whereIs(id: string, time: number): P3 {
@@ -503,7 +518,7 @@ export function rehearse(house: House, film: Film) {
     const object = pose && house.objects.find((o) => o.id === id)
     if (object) return [...pose.at, pose.z + heldSize(objectSize(object), pose)[2] / 2]
     if (!resting.has(id)) resting.set(id, extentOf(house, id)?.middle ?? [0, 0, 1])
-    return add(resting.get(id)!, shifted(id, time))
+    return moved(id, resting.get(id)!, time)
   }
   /** The same without sharp corners. */
   function calmly(id: string, time: number): P3 {
@@ -657,9 +672,7 @@ export function rehearse(house: House, film: Film) {
     between,
     number,
     shifted,
-    /** The thing around which this one turns and grows now. */
-    pivotOf: (id: string, time: number): string =>
-      (['turn', 'scale'] as const).map((one) => channelAt(id, one, time)?.pivot).find(Boolean) ?? id,
+    pivotOf,
     onWay,
     whereIs,
     eyeAt,

@@ -414,7 +414,7 @@ export async function runProps(
         // Those the program gave were for the file it named.
         ...(by?.from === undefined ? { options, wishes: {} } : { options: by.options ?? {}, wishes: options }),
         seed,
-        looks: by?.look === undefined ? one.looks : [...one.looks, by.look],
+        looks: !by?.look ? one.looks : [...one.looks, by.look],
         changes: by?.changes ?? {},
       }
       const { look, read } = await lookOf(child)

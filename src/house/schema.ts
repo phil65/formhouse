@@ -80,12 +80,12 @@ export type Weights = Record<string, number>
 export type Changes = Record<string, 'none' | Change>
 /** The fields that are different; null takes a field away. These are for what comes from a file itself. */
 export interface Change {
-  from?: string
-  options?: Record<string, number | string | boolean>
-  seed?: number | string
-  look?: string | Look
+  from?: string | null
+  options?: Record<string, number | string | boolean> | null
+  seed?: number | string | null
+  look?: string | Look | null
   /** To what is in it. */
-  changes?: Changes
+  changes?: Changes | null
   [field: string]: unknown
 }
 

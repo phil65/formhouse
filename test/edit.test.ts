@@ -494,3 +494,16 @@ test('what goes onto a floor that a later op adds is told to come after it', () 
   expect(first).toMatch(/^op 1: c: No floor "attic"; .*a new one is added before what is on it$/)
   expect(object(run(floor, room, chair).house, 'c')).toMatchObject({ floor: 'attic' })
 })
+
+test('a new thing under the id of one that stood on a table stays where it is put when the table moves', () => {
+  const home = blankHouse('Home', { floor: 'Ground', room: 'Room' })
+  const thing = (id: string, type: string, x: number, y: number) => ({ id, type, position: [x, y], rotation: 0, floor: 'ground' }) // prettier-ignore
+  home.objects = [thing('desk', 'table', 2, 3), { ...thing('pot', 'plant', 2, 3), stands: 'desk' }] as HouseObject[]
+  const { house: next } = applyOps(home, [
+    { op: 'remove', id: 'pot' },
+    { op: 'add', to: 'objects', item: thing('pot', 'chair', 8, 5) },
+    { op: 'set', id: 'desk', item: { position: [4, 3] } },
+  ])
+  expect(object(next, 'desk').position).toEqual([4, 3])
+  expect(object(next, 'pot')).toEqual(thing('pot', 'chair', 8, 5) as HouseObject)
+})

@@ -384,3 +384,31 @@ test('what was saved without a base is saved so that it can be read again', () =
   expect(store.house.name).toBe('Mine')
   expect(new HouseStore({ original, storage }).house).toEqual(store.house)
 })
+
+test('what another window puts away with "back to the original" is still there after an edit here', () => {
+  const storage = new Memory()
+  const open = () => new HouseStore({ original, storage, lasting: true, real: () => original })
+  const name = (text: string) => [{ op: 'set', id: 'house', name: text }]
+  const here = open()
+  here.edit(name('Renovation'))
+  open().restore()
+  here.refresh()
+  here.edit(name('New'))
+  const later = open()
+  expect(later.house.name).toBe('New')
+  later.undo()
+  expect(later.house.name).toBe(original.name)
+  later.undo()
+  expect([later.house.name, later.canUndo]).toEqual(['Renovation', false])
+})
+
+test('back at the house that another window had put away: there is nothing to undo to it', () => {
+  const storage = new Memory()
+  const open = () => new HouseStore({ original, storage, lasting: true, real: () => original })
+  const here = open()
+  here.edit([{ op: 'set', id: 'house', name: 'Renovation' }])
+  open().restore()
+  here.undo()
+  const later = open()
+  expect([later.house.name, later.canUndo]).toEqual(['Renovation', false])
+})

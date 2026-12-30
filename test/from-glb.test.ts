@@ -4,13 +4,13 @@ import { unanswered } from '../scripts/from-glb/ask'
 import { quoted } from '../scripts/from-glb/brief'
 import { compared } from '../scripts/from-glb/compare'
 import { cutAt, simpler } from '../scripts/from-glb/cut'
-import { fitsOf } from '../scripts/from-glb/fit'
+import { fitsOf, quickFitOf } from '../scripts/from-glb/fit'
 import type { FurnitureName, PartName, Stuff } from '../scripts/from-glb/furniture'
 import { verdictOf } from '../scripts/from-glb/gate'
 import { kindsOf, keptOf, signOf } from '../scripts/from-glb/kept'
-import { colorsApart, modelShapes, partShapes, type Shape } from '../scripts/from-glb/mesh'
+import { colorsApart, modelShapes, partShapes, type Shape, shapeOf } from '../scripts/from-glb/mesh'
 import { drafted, type Names } from '../scripts/from-glb/names'
-import { offsOf, overlap, Surface } from '../scripts/from-glb/near'
+import { offBetween, offsOf, overlap, Surface } from '../scripts/from-glb/near'
 import { sheet } from '../scripts/from-glb/picture'
 import { takenApart } from '../scripts/from-glb/pieces'
 import { clipTriangles, split } from '../scripts/from-glb/split'
@@ -641,4 +641,40 @@ describe('general shapes and splits', () => {
     const tall = await checkProp(text, { options: { height: 0.65 } })
     expect(tall.problems).toEqual([])
   })
+})
+
+test('an answer that is none is told, not taken for a no or a yes', () => {
+  const questions = { colors: { type: 'noul' as const, instructions: '' } }
+  const wrong = (noul: unknown) => unanswered({ colors: { noul: noul as number } }, questions)
+  expect([null, '', undefined, Number.NaN, 2].map(wrong)).toEqual(Array(5).fill(['colors']))
+  expect([0, 0.5, 1].map(wrong)).toEqual([[], [], []])
+})
+
+test('the color at the corners of a model counts', async () => {
+  const boxes = [{ name: 'red', at: [0, 0, 0] as [number, number, number], size: [1, 1, 1] as [number, number, number], color: [1, 1, 1] as [number, number, number] }] // prettier-ignore
+  const { json } = openGlb(glbOf(boxes)) as { json: Record<'accessors' | 'bufferViews', object[]> & { meshes: { primitives: { attributes: Record<string, number> }[] }[] } } // prettier-ignore
+  json.meshes[0]!.primitives[0]!.attributes.COLOR_0 = json.accessors.length
+  json.accessors.push({ bufferView: json.bufferViews.length, componentType: 5121, normalized: true, type: 'VEC4', count: 24 }) // prettier-ignore
+  json.bufferViews.push({ buffer: 0, byteOffset: 360, byteLength: 96 })
+  const { meshes, accessors, bufferViews } = json
+  const model = glbOf(boxes, { meshes, accessors, bufferViews }, Array(24).fill([255, 0, 0, 255]).flat())
+  expect((await modelShapes(model))[0]!.color).toBe('#ff0000')
+})
+
+test('a round post is not taken for a square one of the same size and weight', () => {
+  const post = (square: boolean, x: number) => {
+    const at = (i: number, z: number) => {
+      const [c, s] = [Math.cos((i * Math.PI) / 8), Math.sin((i * Math.PI) / 8)]
+      const r = 0.5 / (square ? Math.max(Math.abs(c), Math.abs(s)) : 1)
+      return [x + r * c, r * s, z]
+    }
+    const corners = Array.from({ length: 16 }, (_, i) => {
+      const [a, b, c, d] = [at(i, 0), at(i + 1, 0), at(i + 1, 1), at(i, 1)]
+      return [a, b, c, a, c, d, [x, 0, 0], b, a, [x, 0, 1], d, c].flat()
+    })
+    return shapeOf('', '#ffffff', '', corners.flat())
+  }
+  const shapes = [post(true, -1), post(false, 1), post(true, 3)]
+  for (const fit of [quickFitOf, (shape: Shape) => fitsOf(shape)[0]!])
+    for (const shape of shapes) expect(offBetween(shape, partShapes([fit(shape).part])[0]!).mean).toBeLessThan(0.001)
 })

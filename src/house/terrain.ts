@@ -182,7 +182,7 @@ function layerOf(
   for (const { outline, open } of rooms) if (!(open && isStreet)) grid.open(free, outline, bounds(outline))
   for (const wall of walls) closeWall(grid, free, wall)
   for (const { object, column } of things) if (object.floor !== undefined && !empty) grid.block(free, column)
-  return { floor, isStreet, grid, free, things }
+  return { floor, isStreet, grid, free, things: empty ? [] : things }
 }
 
 /** The walls a straight line goes through, with the doorway where it goes through one. */

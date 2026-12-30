@@ -248,7 +248,10 @@ export function changesFault(value: unknown, depth = 0): string | undefined {
     if (change === 'none') continue
     const say = (what: string) => `like ${LIKE_CHANGES}: ${JSON.stringify(id).slice(0, MOST)} ${what}`
     if (!isRecord(change)) return say(`is "none", or the fields that are different, got ${shown(change)}`)
-    const { seed, options, from, look, changes } = change
+    // Null takes the field away.
+    const { seed, options, from, look, changes } = Object.fromEntries(
+      Object.entries(change).filter(([, field]) => field !== null),
+    ) as typeof change
     if (seed !== undefined && !isText(seed) && !(Number.isSafeInteger(seed) && (seed as number) >= 0))
       return say(`has a seed that is no whole number from 0 and no text: ${shown(seed)}`)
     if (options !== undefined && !(isRecord(options) && Object.values(options).every(isSetting)))

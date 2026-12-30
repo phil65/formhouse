@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import { applyOps, BuildError, type House, type HouseObject, rebuild, thingsOfBuild, validateHouse } from '../src/index'
 import { blankHouse } from '../src/house/blank'
+import { anchorOf } from '../src/house/lines'
+import type { P3 } from '../src/house/schema'
 import { HouseStore } from '../src/house/store'
 
 const STADIUM = `export const options = {
@@ -361,4 +363,22 @@ describe('what a review found', () => {
     const next = edit(house, { op: 'add', to: 'objects', item: { type: 'bench', position: [70, 0] } })
     expect(next.objects.at(-1)!.id).toBe('bench-2')
   })
+})
+
+test('cables go along with the sockets of a build, each with its own', async () => {
+  const code = `export default function () {
+    return { things: [0, 1].map((i) => thing('jack-' + i, { type: 'socket', at: [i, 0] })) }
+  }`
+  const floor = blank().floors[0]!.id
+  const { house } = await rebuild(blank(), 'kit', { code, position: [2, 7.83], floor })
+  const ends = (one: House) => one.objects.map((socket) => anchorOf(one, socket))
+  const down = ([x, y, z]: P3): P3[] => [[x, y, 2], [x, y, z]] // prettier-ignore
+  house.lines = ends(house).map((end, i) => ({ id: `wire-${i}`, floor, type: 'power', state: 'planned', path: down(end) })) // prettier-ignore
+  // By as much as they are apart: one comes to where the other was.
+  for (const x of [3, 1, 6]) {
+    const { house: next, changed } = await rebuild(house, 'kit', { position: [x, 7.83] })
+    expect(next.lines!.map(({ path }) => path.at(-1))).toEqual(ends(next))
+    expect(changed).toEqual(expect.arrayContaining(['wire-0', 'wire-1']))
+    expect(validateHouse(next)).toEqual([])
+  }
 })

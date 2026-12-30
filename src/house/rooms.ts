@@ -246,12 +246,16 @@ export class RoomGuests {
     { room: string; from: string; name: string; made: HouseObject; was: HouseObject }
   >()
 
+  /** The rooms whose things are known, one that has none left too, with their files. */
+  readonly #known = new Map<string, string>()
+
   constructor(draft: House, of: FindProp | undefined) {
     if (!of?.room) return
     for (const { rooms } of draft.floors)
       for (const room of rooms) {
         const made = isFurnished(room) ? of.room(draft, room) : undefined
         if (!made) continue
+        this.#known.set(room.id, room.from!)
         const all = new Map(made.things.map((one) => [one.id, one]))
         for (const was of thingsOf(draft, room, made).things) {
           const name = was.id.slice(idIn(room, '').length)
@@ -264,7 +268,7 @@ export class RoomGuests {
 
   /** What was plugged in since `before` where a room has no socket: with its things there that can be told. */
   lost(before: House, draft: House): string[] {
-    if (!this.#things.size) return []
+    if (!this.#known.size) return []
     const old = new Map(before.objects.map(({ id, outlet }) => [id, outlet]))
     const there = new Set(draft.objects.map(({ id }) => id))
     return draft.objects.flatMap(({ id, outlet }) =>

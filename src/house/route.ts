@@ -186,11 +186,22 @@ function footprintSize(thing: HouseObject): P2 {
 const layerIn = ({ layers }: Terrain, floor: string | undefined): Layer | undefined =>
   layers.find((layer) => (floor === undefined ? layer.isStreet : layer.floor?.id === floor))
 
+/** Whether a short straight line, with both ends beside a thing, leads through it. */
+function goesThrough(a: P2, b: P2, outline: P2[]): boolean {
+  const count = Math.ceil(distance(a, b) / 0.02)
+  for (let i = 1; i < count; i++)
+    if (pointInPolygon([a[0] + ((b[0] - a[0]) * i) / count, a[1] + ((b[1] - a[1]) * i) / count], outline)) return true
+  return false
+}
+
 /** Of the squares that may be, those nearest to the points of the first list that has any. */
 function squaresAt(terrain: Terrain, place: Place, may: (square: number) => boolean): number[] {
   const layer = layerIn(terrain, place.floor)
   if (!layer) return []
-  const { floor, grid, first, free } = layer
+  const { floor, grid, first, free, things } = layer
+  const { exact } = place
+  // Out of a seat or a bed one gets, but not through what stands next to it.
+  const beside = exact && things.filter(({ column }) => isNearer(exact, column.outline, FIRST) && !pointInPolygon(exact, column.outline)) // prettier-ignore
   for (const group of place.groups) {
     const found = group
       .map(({ point, most }) =>
@@ -201,6 +212,7 @@ function squaresAt(terrain: Terrain, place: Place, may: (square: number) => bool
           most,
           (i) =>
             may(first + i) &&
+            !beside?.some(({ column }) => goesThrough(point, grid.at(i), column.outline)) &&
             (place.within ? pointInPolygon(grid.at(i), place.within) : !isWalledOff(floor, point, grid.at(i))),
         ),
       )

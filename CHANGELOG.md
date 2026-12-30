@@ -15,6 +15,11 @@ All notable changes to **formhouse** are documented in this file.
 - Programs of an agent have `arc({center, radius, from, to, z})`: `path` and `bend` of a part of a circle, for a `tube` or a `repeat`.
 - **Fixed**: the ends of a `tube` with `bend` are cut square to the way it begins and ends. They followed the first short piece of the bend, 3° off: a wide one, such as a stand around the corner of a stadium, left a wedge open where it met the next.
 - The guides say where the last copy of a `repeat` with `angle` stands, how a pattern lies on a bent part, and how many pictures one program can take.
+- **Fixed**, houses that were saved and could not be read again: after taking options, a seed or a look away from a thing that a room file brings, and after removing a pattern with the name of a color that an underlay shows (that is refused now).
+- **Fixed**, edits: "back to the original" in another window can still be undone after an edit in this one; a new thing under the id of a removed one stays where it is put; nothing can be plugged into a socket that a furnished room without things doesn't have; the cables of a build go along when it is made again elsewhere.
+- **Fixed**, ways: `findWay` no longer goes through a shelf on its last step to a point, and `move()` tells when a thing hits the lower curve of a round passage with a low sill.
+- **Fixed**, films: a door the camera comes to within the first second is open from the start, one that the film itself keeps shut is told, and the camera follows what turns or grows along with something else.
+- **Fixed**, [pieces from finished 3D models](docs/from-models.md): colors at the corners of a model count, a round and a square post of the same size are told apart, and an empty answer of the decision model is an error.
 
 ## [0.37.0] - 2026-12-30
 

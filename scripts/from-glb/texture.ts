@@ -111,14 +111,17 @@ export function pixelsOf(png: Uint8Array): Picture {
 }
 
 /** What somebody sees at some places of one material: its color, and from 0 to 1 how much of it is metal. */
-export function seenAt(look: Look, places: readonly (readonly [number, number])[]): { color: string; metal: number } {
+export function seenAt(
+  look: Look,
+  places: readonly (readonly [number, number, ...V3])[],
+): { color: string; metal: number } {
   const sum = new THREE.Color(0, 0, 0)
   const one = new THREE.Color()
   let metal = 0
-  for (const [u, v] of places) {
+  for (const [u, v, ...tint] of places) {
     if (look.color) one.setRGB(...look.color(u, v), THREE.SRGBColorSpace)
     else one.setRGB(1, 1, 1)
-    sum.add(one)
+    sum.add(one.setRGB(one.r * tint[0], one.g * tint[1], one.b * tint[2]))
     metal += look.metallic * (look.metal?.(u, v)[2] ?? 1)
   }
   const [r, g, b] = look.factor

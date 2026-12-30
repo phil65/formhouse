@@ -14,7 +14,8 @@ import {
   wordsAt,
   loadOf,
 } from '../src/house/motion'
-import type { House } from '../src/house/schema'
+import { blankHouse } from '../src/house/blank'
+import type { House, P3 } from '../src/house/schema'
 import { shellHouse } from '../src/house/shell'
 import { testHouse } from './house'
 
@@ -292,4 +293,15 @@ test('what lies on what stands on a thing is taken off with it', () => {
   const box = { type: 'box', floor: 'ground', position: [3, 3] as [number, number], rotation: 0, size: [0.4, 0.4, 0.2] as [number, number, number] } // prettier-ignore
   pile.objects = [{ ...box, id: 'chest' }, { ...box, id: 'tray', stands: 'chest' }, { ...box, id: 'book', stands: 'tray' }, { ...box, id: 'other', position: [5, 3] }] // prettier-ignore
   expect([loadOf(pile, 'chest'), loadOf(pile, 'tray'), loadOf(pile, 'book')]).toEqual([['tray', 'book'], ['book'], []])
+})
+
+test('through a round passage nothing goes where its lower corners would be in the wall, however low its sill', () => {
+  const home = blankHouse('Home', { floor: 'Ground', room: 'Room' })
+  const wall = home.floors[0]!.walls.find(({ openings }) => openings.some(({ id }) => id === 'front-door'))!
+  const parts = [{ name: 'box', shape: 'box' as const, size: [1.6, 0.6, 1] as P3, surface: 'wood' }]
+  home.objects = [{ id: 'crate', type: 'custom', parts, floor: 'ground', position: [5, 2], rotation: 0 }]
+  for (const sill of [0.02, 0.06]) {
+    wall.openings = [{ id: 'front-door', type: 'passage', at: 5, width: 2, height: 2, round: 1, sill }]
+    expect(go('crate', [[5, 2], [5, -2]], {}, home).text).toMatch(/front-door: 4\d cm below its sill/) // prettier-ignore
+  }
 })

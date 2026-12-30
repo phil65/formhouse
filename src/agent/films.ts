@@ -915,7 +915,9 @@ export function readFilm(
         ease: CURVES['in-out']!,
         values: { open },
       })
-      const steps = [step(null, 0), step(1, 1.1, Math.max(0, last + 1.5 - from - 1.1)), step(null, 1.5)]
+      // Where there is no time for that it is open when the film begins.
+      const opening = time - from < 1.1 ? [step(1, 0, last + 1.5 - from)] : [step(null, 0), step(1, 1.1, Math.max(0, last + 1.5 - from - 1.1))] // prettier-ignore
+      const steps = [...opening, step(null, 1.5)]
       film.changes.push({ id, with: [], from, steps, entry: -1 })
     }
   }

@@ -37,8 +37,19 @@ export function shiftPart(part: Part, by: V3): Part {
   }
 }
 
-const known = new Map<string, Fit[]>()
-const quickKnown = new Map<string, Fit>()
+/** By a key that says little: two shapes with the same one are compared, as a square post may weigh what a round one does. */
+const known = new Map<string, { own: Shape; fits: Fit[] }[]>()
+const quickKnown: typeof known = new Map()
+/** Metres: copies in one file differ by less. */
+const SAME = 5e-4
+const isSame = (one: Shape, other: Shape): boolean =>
+  one.corners.every((v, i) => Math.abs(v - other.corners[i]!) < SAME) || offBetween(one, other, 140).worst < SAME
+const fitsIn = (all: typeof known, key: string, shape: Shape): Fit[] | undefined =>
+  all.get(key)?.find(({ own }) => isSame(own, shape))?.fits
+function keep(all: typeof known, key: string, own: Shape, fits: Fit[]): Fit[] {
+  all.set(key, [...(all.get(key) ?? []), { own, fits }])
+  return fits
+}
 
 function centeredKey(shape: Shape): { by: V3; own: Shape; key: string } {
   const [x, y] = middleOf(shape)
@@ -66,21 +77,15 @@ function centeredKey(shape: Shape): { by: V3; own: Shape; key: string } {
 /** The best shapes for it, one of each kind, the best first. In the frame of the shape: its middle on the floor, moved by `at`. */
 export function fitsOf(shape: Shape): Fit[] {
   const { by, own, key } = centeredKey(shape)
-  let fits = known.get(key)
-  if (!fits) known.set(key, (fits = bestOf(own)))
+  const fits = fitsIn(known, key, own) ?? keep(known, key, own, bestOf(own))
   return fits.map((fit) => ({ ...fit, part: shiftPart(fit.part, by) }))
 }
 
 /** Fast axis-aligned pre-fit for ranking split planes before running full `fitsOf`. */
 export function quickFitOf(shape: Shape): Fit {
   const { by, own, key } = centeredKey(shape)
-  const full = known.get(key)?.[0]
-  if (full) return { ...full, part: shiftPart(full.part, by) }
-  let fit = quickKnown.get(key)
-  if (!fit) {
-    fit = bestOf(own, true)[0]!
-    quickKnown.set(key, fit)
-  }
+  const fits = fitsIn(known, key, own) ?? fitsIn(quickKnown, key, own) ?? keep(quickKnown, key, own, bestOf(own, true))
+  const fit = fits[0]!
   return { ...fit, part: shiftPart(fit.part, by) }
 }
 
