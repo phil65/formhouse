@@ -530,6 +530,28 @@ test('readFilm reports every broken shot and thing at once by its real number', 
   expect(long[0]).toContain('at most 300')
   expect(long[1]).toContain('things 1: "sofa" is no door')
 
+  // Option mistakes are kept when shots are empty or too many; things-entry limit holds with a broken shot;
+  // too-many-pieces is reported together with other mistakes when all shots are valid.
+  expect(lines([], { extra: 1 })).toHaveLength(2)
+  expect(
+    lines(
+      Array.from({ length: 25 }, () => [{ at: 'hall' }]),
+      { extra: 1 },
+    ),
+  ).toHaveLength(2)
+  const manyEntries = lines([[{ at: 'kichen' }]], {
+    things: Array.from({ length: 81 }, () => ({ what: 'sofa', to: { opacity: 0 } })),
+  })
+  expect(manyEntries).toHaveLength(2)
+  expect(manyEntries[1]).toContain('at most 80 entries')
+  const manyPieces = lines([[{ at: 'hall' }]], {
+    in: 20,
+    things: Array.from({ length: 40 }, () => ({ what: 'house', to: { opacity: 0 } })),
+  })
+  expect(manyPieces).toHaveLength(2)
+  expect(manyPieces[0]).toContain('film: in is')
+  expect(manyPieces[1]).toContain('too many')
+
   // Unexpected errors from our own code are not swallowed as film mistakes.
   const broken = new Proxy(house, {
     get(target, prop) {

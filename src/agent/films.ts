@@ -456,7 +456,7 @@ function shotsIn(raw: unknown): Bag[] {
   const isKeys = (one: unknown) => Array.isArray(one) && !isPoint(one)
   const isShot = (one: unknown) => isKeys(one) || (isBag(one) && one.keys !== undefined)
   if (isBag(raw)) return [raw.keys === undefined ? { keys: [raw] } : raw]
-  if (!Array.isArray(raw) || !raw.length) throw new Error('film(shots): give a list of shots, each a list of keys')
+  if (!Array.isArray(raw) || !raw.length) throw mistake('film(shots): give a list of shots, each a list of keys')
   if (!raw.some(isShot)) return [{ keys: raw }]
   return raw.map((one): Bag => {
     if (isKeys(one)) return { keys: one }
@@ -834,8 +834,12 @@ export function readFilm(
       (text) => mistake(`film(shots, options): ${text}`),
     ),
   )
-  const given = shotsIn(raw)
-  if (given.length > MOST.shots) throw new Error(`film: at most ${MOST.shots} shots`)
+  const given = tryOne(() => shotsIn(raw))
+  if (!given) throw new Error(mistakes.join('\n'))
+  if (given.length > MOST.shots) {
+    mistakes.push(`film: at most ${MOST.shots} shots`)
+    throw new Error(mistakes.join('\n'))
+  }
   const built = given.map((one, i) => tryOne(() => readShot(house, one, i, motion)))
   const shots = built.every((one): one is Shot => one !== undefined) ? built : undefined
   const black = (key: 'in' | 'out') =>
@@ -844,7 +848,9 @@ export function readFilm(
   const things = more.things === undefined ? [] : [more.things].flat()
   if (!shots) {
     // Even if a shot failed, check `things` against the real shot count.
-    if (things.length <= MOST.changes) {
+    if (things.length > MOST.changes)
+      mistakes.push(`film: at most ${MOST.changes} entries in things; one can be for many`)
+    else {
       const timings = given.map(() => ({ from: 0, until: 1 }))
       for (const [i, one] of things.entries())
         tryOne(() => readChange(house, one, i, timings, before, { motion, found: [] }))
@@ -875,8 +881,8 @@ export function readFilm(
       (one, i) =>
         tryOne(() => readChange(house, one, i, [...rehearsal.shots], before, { motion, found: film.ways })) ?? [],
     )
+  if (film.changes.length > MOST.pieces) mistakes.push(`film: ${film.changes.length} things that change are too many`)
   if (mistakes.length) throw new Error(mistakes.join('\n'))
-  if (film.changes.length > MOST.pieces) throw new Error(`film: ${film.changes.length} things that change are too many`)
   const first = rehearsal.shots.find((shot) => shot.follow)
   if (motion && first && !film.ways.length) film.ways.push({ motion, from: first.from })
   // What move() put aside is out of the way before.

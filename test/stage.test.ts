@@ -210,10 +210,10 @@ test('stillsOf, DARK, isDark and sheet() report dark stills with their shot and 
       { name: '2.1+', shot: 1, time: 7.95 },
     ])
     expect(DARK).toBe(0.07)
-    expect(isDark(new Uint8Array([0, 0, 0, 255]))).toBe(true)
-    expect(isDark(new Uint8Array([17, 17, 17, 255]))).toBe(true)
-    expect(isDark(new Uint8ClampedArray([18, 18, 18, 255]))).toBe(false)
-    expect(isDark(new Uint8Array(0))).toBe(true)
+    const fill = (v: number) => Uint8Array.from({ length: 4 * 37 }, (_, i) => (i % 4 === 3 ? 255 : v))
+    expect(isDark(fill(0))).toBe(true)
+    expect(isDark(fill(17))).toBe(true)
+    expect(isDark(new Uint8ClampedArray(fill(18)))).toBe(false)
 
     const stage = new Stage(house)
     const container = new Element() as unknown as HTMLElement

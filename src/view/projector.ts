@@ -239,12 +239,10 @@ export function isDark(pixels: Uint8Array | Uint8ClampedArray): boolean {
 }
 
 function brightness(pixels: Uint8Array | Uint8ClampedArray): number {
-  let [sum, count] = [0, 0]
-  for (let i = 0; i + 2 < pixels.length; i += 4 * 37) {
+  let sum = 0
+  for (let i = 0; i < pixels.length; i += 4 * 37)
     sum += pixels[i]! * 0.3 + pixels[i + 1]! * 0.59 + pixels[i + 2]! * 0.11
-    count++
-  }
-  return count ? sum / count / 255 : 0
+  return sum / (pixels.length / (4 * 37)) / 255
 }
 
 function label(context: CanvasRenderingContext2D, text: string, x: number, y: number): void {
