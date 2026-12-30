@@ -607,6 +607,21 @@ test('outerSide along a wall and at an opening agree across a narrow outdoor gap
   expect(outerSide(floor, flipped, 2)).toBe(-1)
 })
 
+test('the garden side of a wall whose room ends some centimetres before it', () => {
+  const at = (from: P2, to: P2, gap: number) => {
+    const wall = { id: 'south', from, to, thickness: 0.24, exterior: true, openings: [] }
+    const y = 0.12 + gap
+    const outline: P2[] = [[0.12, y], [3.88, y], [3.88, 4], [0.12, 4]] // prettier-ignore
+    const rooms = [{ id: 'main', name: 'Main', outline, floor: 'planks', walls: '#fff' }]
+    const floor = { id: 'ground', name: 'Ground', height: 2.6, walls: [wall], rooms }
+    return [outerSide(floor, wall), outerSide(floor, wall, 2)]
+  }
+  for (const gap of [0, 0.03, 0.1]) {
+    expect(at([0, 0], [4, 0], gap)).toEqual([-1, -1])
+    expect(at([4, 0], [0, 0], gap)).toEqual([1, 1])
+  }
+})
+
 test('listOf returns the owning list for every addressable entry except house and scene', () => {
   const full: House = {
     ...structuredClone(house),
