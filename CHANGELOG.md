@@ -5,6 +5,8 @@ All notable changes to **formhouse** are documented in this file.
 ## [Unreleased]
 
 - Rooms that furnish themselves: a lamp in one can be plugged into any socket, also one of another such room, or hang on a circuit. `applyOps` took that and the next `fillProps` dropped it. An object somebody wrote under the id of a thing the room makes stays there; an edit deleted it or was refused.
+- `editWithProps` places things beside those of a furnished room as they are before the edit, also with two such rooms side by side or more than 24 in a house: it could go back and forth without an end. `fillProps` with `before` furnishes a room anew after all that decides about it: things up to 2 m around it, the roof and the rooms above.
+- The file of a room: an empty arrangement no longer beats one with furniture, and what is wrong with its `look` is told. `stockItem` knows `roomGrid` and `roomAreas`, and says when a look is no object.
 - Files that make data can't hide the names the host calls them with (`__roll`, `__asked`): that is an error with its line. A build that is stopped before it begins does nothing, and `SceneryBuilder` and `SceneryMemory` keep the place that was begun last when two overlap.
 
 ## [0.36.0] - 2026-12-30

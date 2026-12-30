@@ -505,6 +505,28 @@ describe('the file of a room', () => {
     }
   })
 
+  test('an arrangement without things is none, however little is left out of it', async () => {
+    const bed = (i: number) => `thing('bed-${i}', { from: 'bed', place: { against: 'east' } })`
+    const beds = [1, 2, 3, 4].map(bed).join()
+    for (const empty of ['[]', '[false]']) {
+      const { house } = await checkRoom(`export default () => ({ arrangements: [${empty}, [${beds}], ${empty}] })`)
+      expect(namesIn(house, 'room')).toContain('bed-1')
+    }
+    expect(messages((await checkRoom('export default () => ({ arrangements: [[]] })')).problems)).toEqual([
+      expect.stringContaining('makes no things'),
+    ])
+  })
+
+  test('what is wrong with its look is told, and the rest of it counts', async () => {
+    const look = (own: string) =>
+      checkRoom(PLAIN.replace("fabric: '#112233'", "fabric: '#112233', 'no': { a: {} }").replace('look: {', own))
+    const { problems, house } = await look("look: { value: 'x',")
+    expect(problems.map(({ severity }) => severity)).toEqual(['warning', 'warning'])
+    expect(messages(problems).join()).toMatch(/did you mean "values"\?.*values: no /)
+    expect(house.objects.find(({ id }) => id === 'room.sofa')!.look).toMatchObject({ values: { fabric: '#112233' } })
+    expect((await look('look: false && {')).problems).toEqual([])
+  })
+
   test('an empty list of places is nowhere: it is left out, and said unless it is extra', async () => {
     const text = (extra: boolean) =>
       `export default () => ({ things: [thing('a', { from: 'sofa', extra: ${extra}, place: [] })] })`
@@ -828,6 +850,65 @@ describe('what applyOps takes is the same once it was written and filled again',
     expect(get('a.sofa')).toEqual([expect.objectContaining({ type: 'cat', position: [2.5, 2] })])
     expect(problems).toEqual([])
   })
+
+  // Each time the cat is there the sofa goes to the other side: beside which of them?
+  test.each([
+    [2, 0],
+    [26, 3],
+  ])(
+    'ops see the things of %d rooms where they were, and come to an end',
+    async (count, gap) => {
+      const long = rowOf(count, {}, gap)
+      const last = long.floors[0]!.rooms.at(-1)!.id
+      const before = (await fillProps(long, files)).house.objects.find(({ id }) => id === `${last}.sofa`)!
+      const cat = { op: 'add', id: 'cat', type: 'cat', place: { next_to: `${last}.sofa`, side: 'front' } }
+      const { house: next } = await editWithProps(long, [cat], (name) => files[name as keyof typeof files] ?? null)
+      const [there] = next.objects
+      expect(before.position[0] - there!.position[0]).toBeGreaterThan(0.3)
+      expect(before.position[0] - there!.position[0]).toBeLessThan(2)
+    },
+    20_000,
+  )
+
+  test('a host whose piece is another one each time hears that, and is not kept waiting', async () => {
+    let size = 1
+    const findPiece = () => ({ type: 'table', size: [(size += 0.01), 0.4, 0.4] as [number, number, number] })
+    const add = { op: 'add', to: 'objects', type: 'mine', place: { room: 'a', center: true } }
+    const edit = editWithProps(house, [add], (name) => files[name as keyof typeof files] ?? null, { findPiece })
+    await expect(edit).rejects.toThrow('nothing was changed')
+  })
+})
+
+describe('filled again with what is known from before, a room is as from scratch', () => {
+  const text = `export default (where) => ({ things: [
+    thing('sofa', { from: 'sofa', place: { against: 'west' } }),
+    thing('shelf', { from: 'shelf', place: [{ against: 'north' }, { against: 'south' }] }),
+  ], walls: where.name === 'Salon' ? '#ff0000' : '#00ff00' })`
+  const files = { 'plain.room.ts': text }
+  const crateAt = (x: number): Partial<House> => ({
+    objects: [{ id: 'crate', type: 'wardrobe', size: [3.6, 1.2, 1], floor: 'ground', position: [x, 2.1], rotation: 0 }],
+  })
+  const roofAt = (eaves: number): Partial<House> => ({
+    roofs: [
+      { id: 'roof', type: 'flat', rect: [-1, -1, 6, 6], eaves, pitch: 0, overhang: 0, surface: 'tiles', items: [] },
+    ],
+  })
+  const [upstairs] = houseOf('usual', { id: 'above' }).floors
+  const under = (rooms: Room[]) =>
+    plain({}, { ...roofAt(1.2), floors: [...plain().floors, { ...upstairs!, id: 'first', walls: [], rooms }] })
+
+  test.each([
+    ['another name', plain({ name: 'Salon' }), plain()],
+    ['something beside the room that reaches into it', plain({}, crateAt(-3)), plain({}, crateAt(-1.5))],
+    ['a lower roof', plain({}, roofAt(4)), plain({}, roofAt(1.2))],
+    ['no room above it, only a low roof', under(upstairs!.rooms), under([])],
+  ])('%s', async (_, one, other) => {
+    const [first, second] = [await fillProps(one, files), await fillProps(other, files)]
+    expect(first.house).not.toEqual(second.house)
+    const things = ({ house }: Props) => [house.objects, house.floors[0]!.rooms]
+    expect(things(await fillProps(other, files, { before: first }))).toEqual(things(second))
+    expect(things(await fillProps(one, files, { before: second }))).toEqual(things(first))
+  })
 })
 
 describe('as data', () => {
@@ -858,6 +939,12 @@ describe('as data', () => {
     const { house: next, problems } = await settleRooms(house, { 'plain.room.ts': 'export default 7' })
     expect(next).toEqual(house)
     expect(problems).toHaveLength(1)
+  })
+
+  test('a thing in a room that can not be made is told when all of it is frozen', async () => {
+    const { house, problems } = await freezeHouse(plain({ changes: { sofa: { from: 'throne.prop.ts' } } }), FILES)
+    expect(messages(problems)).toEqual(['object "living.sofa": the file "throne.prop.ts" is missing'])
+    expect(one(house, 'sofa')).toMatchObject({ from: 'throne.prop.ts' })
   })
 
   test('without a program nothing is edited in a room', () => {

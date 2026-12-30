@@ -6,6 +6,7 @@ import { basisOf, changedHouse } from './changes.js'
 import { isPlug } from './lines.js'
 import { bounds } from './plan.js'
 import type { FindProp, PropFault } from './props.js'
+import { readStands } from './rests.js'
 import type { Change, Control, Floor, House, HouseObject, Room, Surface } from './schema.js'
 import { isStairs } from './stairs.js'
 import { validateHouse } from './validate.js'
@@ -31,28 +32,92 @@ export type FindRoom = (house: House, room: Room) => Furnished | undefined
 export const isFurnished = (room: Room): room is Room & { from: string } => room.from !== undefined
 export const idIn = (room: Room, name: string): string => `${room.id}.${name}`
 
-/** All that decides how a room is furnished: another text, another arrangement. */
-export function roomKey(house: House, floor: Floor, room: Room): string {
-  const { id, from, options, seed, look, outline } = room
-  const [w, s, e, n] = bounds(outline)
-  const below = house.floors[house.floors.indexOf(floor) - 1]?.id
-  const there = house.objects.filter(({ floor: on, position: [x, y], type }) =>
-    on === floor.id ? x > w - 1 && x < e + 1 && y > s - 1 && y < n + 1 : on === below && isStairs(type),
-  )
-  const walls = floor.walls.map(({ from, to, thickness, openings }) => [from, to, thickness, openings])
-  return JSON.stringify([
-    id,
-    from,
-    options,
-    seed,
-    [house.look, look],
-    outline,
-    floor.height,
-    floor.elevation,
-    walls,
-    there,
-  ])
+/** A house with nothing in it but what one room is furnished by. Its things stand where they stand in the whole house. */
+export interface Told {
+  house: House
+  floor: Floor
+  room: Room
 }
+
+const NOWHERE: House['scene'] = {
+  time: 'day',
+  season: 'summer',
+  snowfall: false,
+  ground: '',
+  plot: [0, 0, 0, 0],
+  zones: [],
+}
+/** Of other rooms only where they are: doors open by that, and a ceiling ends there. */
+const placeOf = ({ id, outline, open }: Room): Room => ({
+  id,
+  name: '',
+  outline,
+  floor: '',
+  walls: '',
+  ...(open && { open }),
+})
+/** Something further away than this from a room is in nobody's way in it. */
+const NEAR = 2
+
+/**
+ * All that a room and the places in it hear of a house: whoever furnishes it gets this and nothing else, so what isn't in
+ * here can't change what comes of it. Whole houses and those with the parts of their pieces have the same things in it.
+ */
+export function toldOf(house: House, floor: Floor, room: Room): Told {
+  // Laid over what is made, or taking no part in it.
+  const { changes: _, note: __, floor: ___, walls: ____, ...rest } = room
+  const own: Room = { ...rest, floor: '', walls: '' }
+  const on: Floor = {
+    ...floor,
+    name: '',
+    walls: floor.walls.map(({ surface: _, ...wall }) => wall),
+    rooms: floor.rooms.map((one) => (one === room ? own : placeOf(one))),
+  }
+  const others = ({ id, height, elevation, rooms }: Floor): Floor => ({
+    id,
+    name: '',
+    height,
+    ...(elevation !== undefined && { elevation }),
+    walls: [],
+    rooms: rooms.map(placeOf),
+  })
+  const [w, s, e, n] = bounds(room.outline)
+  let byId: Map<string, HouseObject> | undefined
+  const baseOf = ({ stands }: HouseObject) => {
+    if (stands === undefined) return undefined
+    byId ??= new Map(house.objects.map((one) => [one.id, one]))
+    return byId.get(readStands(stands).id)
+  }
+  const there = new Set<HouseObject>()
+  for (const one of house.objects) {
+    const [x, y] = one.position
+    const isNear = one.floor === floor.id && x > w - NEAR && x < e + NEAR && y > s - NEAR && y < n + NEAR
+    // With all it stands on, which says how high it is.
+    let next: HouseObject | undefined = isNear || isStairs(one.type) ? one : undefined
+    while (next && !there.has(next)) {
+      there.add(next)
+      next = baseOf(next)
+    }
+  }
+  return {
+    house: {
+      version: house.version,
+      name: '',
+      scene: NOWHERE,
+      materials: {},
+      floors: house.floors.map((one) => (one === floor ? on : others(one))),
+      roofs: house.roofs,
+      ...(house.building && { building: house.building }),
+      objects: house.objects.filter((one) => there.has(one)),
+    },
+    floor: on,
+    room: own,
+  }
+}
+
+/** All that decides how a room is furnished: another text, another arrangement. The looks are for its pieces. */
+export const roomKey = (house: House, floor: Floor, room: Room): string =>
+  JSON.stringify([room.id, house.look, toldOf(house, floor, room).house])
 
 const namesIn = (house: House, room: Room): Set<string> => {
   const start = idIn(room, '')

@@ -36,7 +36,16 @@ import {
   roomFaults,
   type WrittenHouse,
 } from '../house/props.js'
-import { type FindRoom, type Furnished, isFurnished, roomKey, thingsOf, twice, withRooms } from '../house/rooms.js'
+import {
+  type FindRoom,
+  type Furnished,
+  isFurnished,
+  roomKey,
+  thingsOf,
+  toldOf,
+  twice,
+  withRooms,
+} from '../house/rooms.js'
 import type {
   Change,
   Changes,
@@ -473,15 +482,21 @@ const standing = ({ parts = [], mass }: Prop): Part[] => (mass === undefined ? p
 
 interface KeptRoom {
   made: Furnished
-  /** Of its files, by their names, and how large what stands there is. */
+  /** Of its files, by their names. */
   texts: Map<string, string>
-  sizes: string
+  /** Of the pieces it was told of: another list is another piece. */
+  parts: (Part[] | undefined)[]
+  /** There was no time for all of it: the next time there may be. */
+  late?: true
 }
 type Rooms = Map<string, KeptRoom>
 const MOST_KEPT = 24
 const knownRooms = new WeakMap<FindProp, Rooms>()
 
-/** What all is that a house names: its things, and its rooms with theirs. `things`: others that may come into it. */
+/**
+ * What all is that a house names: its things, and its rooms with theirs. `things`: others that may come into it; `base`: the
+ * one that is being changed, whose rooms stay known, however many there are.
+ */
 export async function runHouse(
   house: WrittenHouse,
   files: Files,
@@ -491,8 +506,13 @@ export async function runHouse(
     read,
     signal,
     things = [],
+    base,
     textOf = reader(files, read),
-  }: PropsOptions & { things?: readonly NamedProp[]; textOf?: ReturnType<typeof reader> } = {},
+  }: PropsOptions & {
+    things?: readonly NamedProp[]
+    base?: WrittenHouse
+    textOf?: ReturnType<typeof reader>
+  } = {},
 ): Promise<FindProp> {
   const end = performance.now() + timeout
   const work = { signal, before, around: aroundIn(house), textOf, programs: new Map() }
@@ -510,16 +530,17 @@ export async function runHouse(
   const all: Rooms = new Map()
   const last = new Map<string, Furnished>()
   const full = filled(house, of)
-  const sizes = JSON.stringify(full.objects.map(({ id, from, parts }) => (from && parts ? [id, partsSize(parts)] : id)))
-  const isSame = async (one: KeptRoom) => {
-    if (one.sizes !== sizes) return false
+  const isSame = async (one: KeptRoom, parts: KeptRoom['parts']) => {
+    if (one.late || parts.length !== one.parts.length || parts.some((own, i) => own !== one.parts[i])) return false
     for (const [name, text] of one.texts) if (contentIn(await textOf(name)) !== text) return false
     return true
   }
   for (const { floor, room } of rooms) {
     const key = roomKey(house, floor, room)
+    const told = toldOf(full, floor, room)
+    const parts = told.house.objects.map(({ from, parts }) => (from === undefined ? undefined : parts))
     const was = old?.get(key)
-    let one = was && (await isSame(was)) ? was : undefined
+    let one = was && (await isSame(was, parts)) ? was : undefined
     if (!one) {
       const texts = new Map<string, string>()
       const heardText = async (name: string) => {
@@ -531,7 +552,7 @@ export async function runHouse(
       const { look } = await lookFrom({ looks, roll: BY_ITSELF }, heardText)
       const from = fileOf(room.from, look)
       const text = await programIn(heardText, standardRoom)(from)
-      const made = await furnish(full, floor, room, {
+      const made = await furnish(told, {
         programs,
         from,
         text,
@@ -540,8 +561,9 @@ export async function runHouse(
         // Each of them is only there once it is asked for. Another file of one may be larger: it belongs to those of the room.
         run: async (more) => (of = await run(more, of, heardText)),
       })
-      one = { made: { ...made, ...(from !== room.from && { file: from }) }, texts, sizes }
-      if (made.late) one.sizes = 'late'
+      const { late, ...furnished } = made
+      one = { made: { ...furnished, ...(from !== room.from && { file: from }) }, texts, parts }
+      if (late) one.late = late
     }
     all.set(key, one)
     last.set(room.id, one.made)
@@ -555,8 +577,11 @@ export async function runHouse(
   // Once all are there: a change may plug a thing in in another room.
   for (const { room } of rooms) of = await run(thingsOf(house, room, roomIn(house, room)!).things, of)
   // What was known of these rooms before: whoever changes a house may begin anew with that.
+  const needed = new Set(
+    base?.floors.flatMap((floor) => floor.rooms.filter(isFurnished).map((room) => roomKey(base, floor, room))),
+  )
   for (const [key, one] of old ?? []) {
-    if (all.has(key) || all.size >= MOST_KEPT || one.sizes === 'late') continue
+    if (all.has(key) || one.late || (all.size >= MOST_KEPT && !needed.has(key))) continue
     all.set(key, one)
     of = await run(one.made.things, of)
   }
