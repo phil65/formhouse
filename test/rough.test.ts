@@ -106,6 +106,15 @@ test('a thin hollow body keeps its rim, and its light falls on the side one sees
   expect(against(partGeometry(pipe, ROUGH))).toBe(against(partGeometry(pipe)))
 })
 
+test('the floor inside a hollow body looks up', () => {
+  const tub: Part = { shape: 'body', sections: [[0, 0.5, 0.5], [0.4, 0.6, 0.6]], hollow: 0.03 } // prettier-ignore
+  const inside = trianglesOf(partGeometry(tub)).filter((corners) =>
+    corners.every(({ y }) => Math.abs(y - corners[0]!.y) < 1e-6 && y > 0.01 && y < 0.2),
+  )
+  expect(inside.length).toBeGreaterThan(0)
+  for (const [a, b, c] of inside) expect(b.clone().sub(a).cross(c.clone().sub(a)).y).toBeGreaterThanOrEqual(0)
+})
+
 test('a thing by itself stays exact, in a place it is rough', () => {
   const { scene } = blankHouse('Place', { floor: 'Ground floor', room: 'Room' })
   const lib = new MaterialLibrary()
