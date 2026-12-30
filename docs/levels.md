@@ -46,6 +46,11 @@ and sits down. When twelve seeds of that hold, the other styles follow.
 Then: a bath of pieces that a look can replace (the types `bathtub`, `shower`, `fridge` and `stove` can't be, so a gnome has a fridge), and one library of floor plans for
 `insides`, for styles that plan by themselves and for a house from wishes.
 
+Weights in a look come before the street or with it: `use` is the first thing worth rolling by weight ([weights.md](weights.md)).
+
+What there is for it since 2026-12-30: rooms of public buildings and fuller large cafés, `growPlan` for floor plans, `climate`, and six landmarks as styles.
+No layout keeps a spot for a landmark yet; a word such as `site: landmark` with a least size for the plot is proposed.
+
 ## Not known yet
 
 - How much the inside has to say about the shell where a house has two entrances, one for the shop and one for the homes. The street will tell.

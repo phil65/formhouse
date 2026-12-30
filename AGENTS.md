@@ -34,7 +34,7 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
   `src/house/props.ts`: the type of a filled house, and what keeps its parts out of the saved one. Looks are in `src/house/look.ts`, changes
   by hand to what a program has made in `src/house/changes.ts`, for pieces and sceneries alike. The design: `docs/props.md`, `docs/rooms.md`; what
   all files that make something have in common: `docs/programs.md`. What one level tells the next, from a street down
-  to a chair, and where that is going: `docs/levels.md`.
+  to a chair, and where that is going: `docs/levels.md`; what is usual in a place, as weights: `docs/weights.md`.
 - `src/agent/`: `prompt.ts` and `tools.ts` for the house, `plan.ts` the house in short for the prompt, a large one shorter still
   (`text.ts`: all of it),
   `guides.ts` the texts that hosts take by themselves and the guides that are read on demand,

@@ -9,6 +9,7 @@ import {
   houseOf,
   plotAt,
   type Scenery,
+  STYLES,
 } from '../src/scenery/index.js'
 import { corners, farFrom, meet } from '../src/scenery/box.js'
 import { chance } from '../src/scenery/dice.js'
@@ -41,8 +42,9 @@ const small = (more: Partial<Scenery> = {}): Scenery => ({
   trees: 20,
   ...more,
 })
-const WHICH =
-  'style must be "fachwerk", "adobe", "brownstone", "coast", "crooked", "downtown", "festival", "harbour", "log", "machiya", "suburb", "tents", "timber", "toadstool" or "warehouse"'
+const WHICH = `style must be ${STYLES.slice(0, -1)
+  .map((name) => `"${name}"`)
+  .join(', ')} or "${STYLES.at(-1)}"`
 const messages = (value: unknown) => checkScenery(value).map(({ message }) => message)
 const places = ({ houses }: Grown) => new Map(houses.map((house) => [house.id, JSON.stringify(house)]))
 
