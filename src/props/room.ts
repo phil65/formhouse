@@ -11,11 +11,12 @@ import { type Generator, generatorOf, type Help, NO_FUNCTION } from '../sandbox/
 import { type Options, optionsIn, type OptionValues } from '../sandbox/options.js'
 import { roomAreas } from './room-areas.js'
 import { roomGrid } from './room-grid.js'
+import { suiteInfo, suiteThings } from './suites.js'
 import { got } from '../sandbox/words.js'
 import { type About, aboutOf, NoTime, ONE, rounded } from './program.js'
 
 /** The functions there are in the file of a room. */
-export const HELPERS = ['thing', 'roomGrid', 'roomAreas'] as const
+export const HELPERS = ['thing', 'roomGrid', 'roomAreas', 'suite', 'suiteInfo'] as const
 
 const LARGEST = 500_000
 /** Things of one arrangement. */
@@ -25,6 +26,7 @@ const MOST_ARRANGEMENTS = 24
 const REFUSE = {
   part: 'part() is for the file of a piece: a room has thing("sofa", { from: "sofa", place: { against: "north" } })',
   put: 'put() is for what stands on a piece: a room has thing("lamp", { from: "tablelamp", place: { on: "dresser" } })',
+  addSuite: 'addSuite() is for programs of a house: a room has suite("seating", { place: { against: "north" } })',
 }
 const LIKE = 'thing("sofa", { from: "sofa", place: { against: "north" } })'
 const NO_ROOM = `there is no "export default function (where, dice, set)" that gives back { things: [${LIKE}, …] }`
@@ -163,6 +165,27 @@ async function runOnce(
   const help: Help = (helper, name, fields, line) => {
     if (helper === 'roomAreas') return roomAreas(where, name)
     if (helper === 'roomGrid') return roomGrid(name, fields)
+    if (helper === 'suiteInfo') {
+      try {
+        return name === undefined ? suiteInfo() : suiteInfo(name as string, fields as OptionValues | undefined)
+      } catch (error) {
+        throw fail(error instanceof Error ? error.message : String(error))
+      }
+    }
+    if (helper === 'suite') {
+      try {
+        const wish = isRecord(fields) ? { prefix: typeof name === 'string' ? name : '', ...fields } : fields
+        const prefix = isRecord(wish) && typeof wish.prefix === 'string' ? wish.prefix : String(name ?? '')
+        const list = suiteThings(name, wish, (key) => roll(`${prefix || String(name)}/${key}`))
+        return list.map(({ id, ...rest }) => {
+          const plain = Object.fromEntries(Object.entries(rest).filter(([, value]) => value !== undefined))
+          const call = made.push({ ...(rounded(plain) as ThingFields), id, line })
+          return { ...plain, id, call }
+        })
+      } catch (error) {
+        throw fail(error instanceof Error ? error.message : String(error))
+      }
+    }
     if (typeof name !== 'string' || !name.trim()) throw fail(`the name of a thing is missing: ${LIKE}`)
     if (!isRecord(fields)) throw fail(`thing("${name}", { … }): the fields are missing`)
     const plain = Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined))

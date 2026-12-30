@@ -235,6 +235,25 @@ export {
   standardRoom,
   standardRooms,
 } from './props/standard.js'
+export {
+  isSuite,
+  STANDARD_SUITES,
+  type SuiteInfo,
+  suiteInfo,
+  type SuiteName,
+  type SuiteStep,
+  type SuiteSummary,
+  suiteThings,
+  type SuiteWish,
+} from './props/suites.js'
+export {
+  type PlacedSuite,
+  placeSuite,
+  type PlaceSuiteOptions,
+  type PlaceSuiteWish,
+  type SuitePlacement,
+  type SuiteRefusal,
+} from './props/place-suite.js'
 export { findInStock, type Level, type Meta, ROLES, rolesOf, type StockItem, type StockWish, TAGS } from './meta.js'
 export { stockItem } from './meta-file.js'
 export type { Option, Options, OptionsOf, OptionsSchema, OptionValues } from './sandbox/options.js'

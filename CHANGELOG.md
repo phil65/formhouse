@@ -4,6 +4,7 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- **[Suites of furniture](docs/rooms.md#suites-of-furniture)** (`seating`, `dining`, `sleeping`): named arrangements between a single piece and a whole room. `suiteInfo(name?, options?)` gives their floor needs (with room to sit and walk past) and spare order; `placeSuite` and `addSuite` (in agent programs and `*.house.ts`) place them as ordinary objects at the first given place that fits, or say by how much they fall short and change nothing; `suite` uses them from a `*.room.ts` file.
 - For an agent: [`tryPlan(wishes)`](docs/house.md#a-floor-plan-from-wishes) in a program looks at a floor plan and leaves the house as it is: the size of each room, the sides its windows look to, and the rooms one has to walk through to get there. So a program tries seeds and keeps the plan it wants. In a `*.house.ts`, too.
 - For an agent: [`judge(what, "a statement")`](docs/weights.md#asked-by-a-program) in a program asks a decision model how probable that is, or which of some choices fits. The host hands it in as `decide` in the options of `createTools`, the same function as for `placeFrom`; formhouse asks nobody itself. `tryRoom` returns `text`, too, with where each thing stands, to ask about.
 - A door between a room and a balcony, or a place without a room, opens into the room, in the plan as in 3D: in 3D it could swing out over the balcony. A glass door of one pane swings on the plan, too.

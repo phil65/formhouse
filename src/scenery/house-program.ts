@@ -39,6 +39,8 @@ export const HOUSE_FUNCTIONS = [
   'problems',
   'pattern',
   'prop',
+  'suiteInfo',
+  'addSuite',
   'power',
   'quantities',
 ] as const

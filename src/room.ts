@@ -6,10 +6,13 @@ import type { Areas, Strips } from './props/room-areas.js'
 import type { Cell, Spacing } from './props/room-grid.js'
 import type { Look, Rect, Surface } from './house/schema.js'
 import type { Thing, ThingFields } from './props/room.js'
+import type { SuiteInfo, SuiteName, SuiteSummary, SuiteWish } from './props/suites.js'
+import type { OptionValues } from './sandbox/options.js'
 
 export type { Place, Places } from './house/place.js'
 export type { Look, P2, P3, Rect, Side } from './house/schema.js'
 export type { RoomWhere as Where, Thing, ThingFields, WhereDoor, Zone, ZoneWall } from './props/room.js'
+export type { SuiteInfo, SuiteName, SuiteStep, SuiteSummary, SuiteWish } from './props/suites.js'
 export type { Dice } from './sandbox/dice.js'
 export type { Options, OptionsOf } from './sandbox/options.js'
 
@@ -35,4 +38,9 @@ declare global {
   function roomGrid(rects: readonly Rect[], spacing: Spacing): Cell[]
   /** Names something and says where it stands, or at once what is wrong with that. Give back what it returns. */
   function thing(name: string, fields: ThingFields): Thing
+  /** Floor space needed, options and spare order of a furniture suite (or all suites when called without a name). */
+  function suiteInfo(): SuiteSummary[]
+  function suiteInfo(name: SuiteName | string, options?: OptionValues): SuiteInfo
+  /** Things that make up a named furniture suite ("seating", "dining", "sleeping") at a place. */
+  function suite(name: SuiteName | string, wish: SuiteWish): Thing[]
 }

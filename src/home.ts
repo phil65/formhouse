@@ -9,11 +9,26 @@ import type { NewShell } from './house/shell.js'
 import type { NewStorey } from './house/storey.js'
 import type { PlanWishes } from './scenery/plans/index.js'
 import type { TriedPlan } from './scenery/plans/try.js'
+import type { PlaceSuiteWish } from './props/place-suite.js'
+import type { SuiteInfo, SuiteName, SuiteSummary } from './props/suites.js'
+import type { OptionValues } from './sandbox/options.js'
 
 export type { P2, P3, Side } from './house/schema.js'
 export type { Dice } from './sandbox/dice.js'
 export type { Options, OptionsOf } from './sandbox/options.js'
-export type { Division, NewRoom, NewShell, NewStorey, PlanWishes, Quantities, TriedPlan }
+export type {
+  Division,
+  NewRoom,
+  NewShell,
+  NewStorey,
+  PlaceSuiteWish,
+  PlanWishes,
+  Quantities,
+  SuiteInfo,
+  SuiteName,
+  SuiteSummary,
+  TriedPlan,
+}
 
 /** Something of the house as it is now. Its other fields are those of the house, such as `type`, `surface`, `exterior`. */
 export interface Item {
@@ -57,6 +72,11 @@ declare global {
   function moveWall(ids: Ids, metres: number, options?: { to?: Side | string; only?: string }): string[]
   /** Gives the id of what is new. */
   function add(type: string, fields?: Fields, to?: string | Item): string
+  /** Floor space needed, options and spare order of a furniture suite (or all suites without a name). */
+  function suiteInfo(): SuiteSummary[]
+  function suiteInfo(name: SuiteName | string, options?: OptionValues): SuiteInfo
+  /** Places a named furniture suite as ordinary objects; throws with the shortfall when it does not fit. */
+  function addSuite(name: SuiteName | string, fields: PlaceSuiteWish): { ids: string[]; spared: string[] }
   function set(ids: Ids, fields: Fields): void
   function remove(ids: Ids): void
   /** What would be wrong with it there: nothing when the list is empty. */

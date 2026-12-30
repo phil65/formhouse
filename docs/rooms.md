@@ -131,7 +131,36 @@ All of this works for whoever furnishes by hand as well, in `place` of an op:
 | `turn: 5` | degrees more in the end |
 | a list `[{ … }, { … }]` | the first one where it stands well |
 
-**A group** needs no word of its own: `clear` keeps the space, and the others go by the first with `around`, `next_to` and `beneath`.
+**A group** of your own needs no word: `clear` keeps the space, and the others go by the first with `around`, `next_to` and `beneath`. For ready-made groups see [suites of furniture](#suites-of-furniture) below.
+
+## Suites of furniture
+
+Between a single piece and a whole room stands a **suite**: a named arrangement with its own distances, clearance and spare order. It is not the `group` field on an object (which marks parts of one building that may touch each other).
+
+| Name | Pieces | Options | Full floor (default) | Minimum floor | Spared first → last |
+| --- | --- | --- | --- | --- | --- |
+| `seating` | Sofa, low table, armchairs, rug, floor lamp, side table with lamp | `seats` (2–7, default 4), `shape` (`oblong`, `round`), `tidy` (0–1) | 3.1 × 2.6 m | 2.3 × 2.36 m | side table & table lamp, floor lamp, rug, armchairs (last to first) |
+| `dining` | Table, chairs around it, pendant lamp above, rug | `seats` (2–10, default 6; up to 6 round), `shape` (`oblong`, `round`), `tidy` (0–1) | 3.3 × 2.55 m | 2.0 × 2.05 m | rug, pendant lamp, extra chairs down to 2 |
+| `sleeping` | Bed, bedside tables with lamps, rug | `beds` (`double`, `single`, `two`, default `double`), `width` (1.4–2.0, default 1.6) | 2.9 × 2.9 m | 2.1 × 2.7 m | rug, right nightstand & lamp, left nightstand & lamp (`two`: lamp only) |
+
+**Floor needs and spare order:** `suiteInfo()` lists all suites with their default `size` and `minSize` (in metres, width × depth including space to sit down and walk past). `suiteInfo('dining', { seats: 8 })` returns the `options` schema, `size`, `minSize` and `spare` (the items dropped at each step and the floor size left). `STANDARD_SUITES` has the one-line descriptions.
+
+**In a room file** (`*.room.ts`): `suiteInfo(name?, options?)` checks sizes and `suite(name, { place, options?, seed?, prefix? })` returns the `Thing[]` to put into `things` or `arrangements`. Without `prefix` each id starts with the suite name (`seating-sofa`, `dining-table`), so several suites in one room do not collide; `prefix: ''` keeps bare names. Without `seed` it follows the room's dice.
+
+```ts
+const { size } = suiteInfo('dining', { seats: 6 })
+const [main] = where.zones
+return {
+  things: [
+    suite('seating', { place: main.walls.map(({ place }) => place), options: { seats: 4 } }),
+    main.size[0] >= size[0] && suite('dining', { place: { center: true, within: main.rect }, options: { seats: 6 } }),
+  ],
+}
+```
+
+**In an agent program or `*.house.ts`** (where pieces come from files): `suiteInfo(name?, options?)` reads the same sizes, and `addSuite(name, { place, options?, seed?, prefix? })` places the suite into the house as ordinary objects with ids of their own, moved and changed one by one afterwards. Place fields (`room`, `against`, `under`, `center`, `within`) also work at the top level. A list in `place` tries each in order and keeps the first where the core fits. Returns `{ ids, spared }`. When none fits, it throws with the metres short and changes nothing.
+
+**From TypeScript:** `placeSuite(house, name, wish, { read, known, signal })` returns `{ fits: true, objects, ops, ids, spared }` or `{ fits: false, short, needed, available, reason }` without mutating the house. `suiteThings(name, wish)` returns the plain `Thing[]`.
 
 ## Standard rooms
 

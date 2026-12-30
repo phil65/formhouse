@@ -296,7 +296,7 @@ export async function arrange(
 }
 
 /** Of what a room is told only what can be in the way in it. */
-function nearby(house: House, floor: Floor, room: Room): House {
+export function nearby(house: House, floor: Floor, room: Room): House {
   const [w, s, e, n] = bounds(room.outline)
   const walls = floor.walls.filter(({ from, to }) => {
     const [a, b, c, d] = bounds([from, to])
@@ -319,7 +319,7 @@ function nearby(house: House, floor: Floor, room: Room): House {
 type RoomJudge = (others: readonly HouseObject[], access: ReadonlyMap<string, Access>) => Judge
 
 /** What nobody would do who furnishes a room, though the house may have it so. */
-function judgeOf(
+export function judgeOf(
   house: House,
   floor: Floor,
   room: Room,

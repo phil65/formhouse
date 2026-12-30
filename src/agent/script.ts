@@ -62,6 +62,9 @@ import type { FindRoom } from '../house/rooms.js'
 import { filled, type FindProp, namesProps, type NamedProp, type WrittenHouse } from '../house/props.js'
 import { asking, isAlike, propRunner, readOnce, refuseBroken } from '../props/edit.js'
 import type { PropsOptions } from '../props/fill.js'
+import { placeSuite, type PlaceSuiteWish, type SuitePlacement } from '../props/place-suite.js'
+import { suiteInfo } from '../props/suites.js'
+import type { OptionValues } from '../sandbox/options.js'
 import { bringOwn, isFileName, isPattern, ownOf, patternImage, svgOf } from '../house/pattern.js'
 import { surfaceFaults, validateHouse } from '../house/validate.js'
 import type { Run } from '../sandbox/code.js'
@@ -567,8 +570,10 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           typeof value === 'number' && !Number.isFinite(value) ? String(value) : value,
         )
       const keyOfTry = (id: unknown, fields: unknown) => keyOf(written, isBag(id) ? id.id : id, fields)
-      /** The same for plans, by their wishes, and for what a model was asked. */
+      /** The same for plans, by their wishes, for suites, and for what a model was asked. */
       const planned = new Map<string, TriedPlan>()
+      const suited = new Map<string, { placement: SuitePlacement } | { error: string }>()
+      const keyOfSuite = (name: unknown, fields: unknown) => keyOf(written, name, fields)
       const judgments = new Map<string, { value: number | string } | { why: string }>()
       /** The rooms this program gave a seed. */
       const seeded = new Set<string>()
@@ -788,6 +793,38 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
               const { parts, controls, name, lift } = found
               return { name, size: partsSize(parts).map(round), lift, controls: settable(controls) }
             }),
+          ),
+          suiteInfo: Host.fn(([name, opts]) =>
+            guard(() =>
+              name === undefined || name === null ? suiteInfo() : suiteInfo(String(name), opts as OptionValues),
+            ),
+          ),
+          addSuite: Host.observe(
+            Host.fn(([name, fields]) => {
+              const res = suited.get(keyOfSuite(name, fields))!
+              if ('error' in res) throw fail(res.error)
+              if (!res.placement.fits) throw fail(`addSuite: ${res.placement.reason}`)
+              edit(res.placement.ops)
+              return { ids: res.placement.ids, spared: res.placement.spared }
+            }),
+            {
+              async before({ args: [name, fields], signal }) {
+                const key = keyOfSuite(name, fields)
+                if (suited.has(key)) return
+                await new Promise<void>((go) => setTimeout(go, 0))
+                try {
+                  const placement = await placeSuite(written, name as string, fields as PlaceSuiteWish, {
+                    read: read!,
+                    known: ran,
+                    signal,
+                  })
+                  suited.set(key, { placement })
+                } catch (error) {
+                  if (signal?.aborted) throw error
+                  suited.set(key, { error: `addSuite: ${error instanceof Error ? error.message : String(error)}` })
+                }
+              },
+            },
           ),
         }),
         // The room is furnished before the call: the program waits for it.

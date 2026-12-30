@@ -584,7 +584,7 @@ function placeAt(
     if (!over.length) throw new PlaceError(`place.beneath: ${unknownId(others, ids[0], 'object')}`)
     const [w, s, e, n] = bounds(over.flatMap((one) => footprint(one)))
     const { floor, rotation } = over[0]!
-    return turned({ floor, position: [round((w + e) / 2), round((s + n) / 2)], rotation, lift: undefined })
+    return turned({ floor, position: [round((w + e) / 2), round((s + n) / 2)], rotation, lift: keepLift() })
   }
 
   if (place.around !== undefined) {
