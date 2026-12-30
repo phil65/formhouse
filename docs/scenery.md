@@ -399,6 +399,7 @@ its plot alone, so one that is changed leaves the others as they are, and none i
 | `harbour` | A merchant's house with a striped shade and a stoop to the flats. Two can stand side by side where both fit. |
 | `coast` | A striped awning below the balconies, with a table outside a café or tavern. |
 | `chalet` | A shop with its trade painted on the balcony, a door to the yard and a separate entrance to the rooms upstairs. A tavern gets two balconies. |
+| `island` | One trade between two arched windows. The goods stand under a striped blind, café and tavern tables under cane. |
 | `frontier` | One painted sign above the boardwalk, swinging half doors at the saloon and a separate entrance to rooms above a shop. |
 | `adobe`, `log` | One storey for the trade, behind three arches in clay or a boardwalk with a painted false front. |
 | `downtown`, `warehouse` | Up to three trades behind plate glass or steel bars. The first `home` is the lobby, otherwise it stands at the right. |
@@ -593,6 +594,7 @@ words. `checkScenery(scenery, { styles: ['coast.style.ts'] })` takes these names
 - `timber`: half-timbered houses with jettied floors;
 - `machiya`: Japanese town houses, shops, inns and storehouses;
 - `coast`: plastered houses in steps, with terraces;
+- `island`: whitewashed houses of the Cyclades with blue shutters, barrel vaults and outside stairs up to terraces;
 - `harbour`: tall brick fronts with gables and hoists;
 - `adobe`: a town of clay in the desert, with flat roofs one lives on, stairs outside, domes, sails for shade and wind towers;
 - `frontier`: a gold rush town of the American West with false fronts and porches on posts, on desert ground;
@@ -605,7 +607,7 @@ words. `checkScenery(scenery, { styles: ['coast.style.ts'] })` takes these names
 - `warehouse`: brick lofts with large windows of many panes, depots with loading docks, low factories with saw-tooth roofs, and water tanks on top;
 - `tents`: a camp of pavilions, yurts and tipis;
 - `festival`: a stage, a big top, food trucks and a wheel around the square, camps with small tents and vans along the ways;
-- [landmarks](#landmarks): `chapel`, `lighthouse`, `windmill`, `castle`, `station`, `greenhouse` and `pagoda`.
+- [landmarks](#landmarks): `chapel`, `lighthouse`, `windmill`, `castle`, `station`, `greenhouse`, `pagoda` and `domechurch`.
 
 `adobe` proposes the ground `desert` with a lake and `log` `snow`; both also stand on another `kind`. `STYLES` has all names, `await styleText('coast')` the text of one, to show, copy and change.
 They are in `styles/`; `bun scripts/styles.ts` makes modules of them, which are only loaded when somebody asks for one.
@@ -692,18 +694,24 @@ The styles that come along:
 | `brownstone` | `houses`: flat fronts, bays or tenements, `storeys`: three to five, `walls`: brown, brick, painted or a color, `wood`: cornices and frames, `roof`, `accent`: doors, awnings and shop signs, `stoops`, `escapes`, `signs` |
 | `warehouse` | `houses`: lofts, depots or factories, `storeys`: 2 to 7, `walls`: red, yellow, painted or a color, `roof`: also the sheet metal over the docks, `wood`: water tanks and crates, `accent`: roller doors, window bars and shop fronts, `signs`, `tanks`, `escapes` |
 | `adobe` | `houses`: steps, courts, domes or towers, `domes`, `sails`, `walls`, `roof`: domes and tops of towers, `wood`: beam ends, ladders and poles, `accent`: doors and sails |
+| `island` | `paint` on doors, shutters and rails, `flowers` (none, scattered or lush), `roofs` (flat, mixed or vaulted), `walls`, `roof`, `wood` |
 | `frontier` | `condition`: kept, weathered or abandoned, `walls`: boards, `wood`: posts and boardwalk, `roof`: shingles, `accent`: doors and signs |
 | `chalet` | `age` of the timber, `flowers` on balconies, `walls` of plaster, `roof` shingles, `wood` before the sun darkens it, `accent` on doors |
 | `chapel` | `walls` of the nave and tower, `roof` tiles, `metal` of the dome, `wood` for the pews, `accent` on the door and clock |
 | `log` | `houses`: cabins, longhouses or lofts, `stores`: on posts in the yard, `carving`, `walls`: the logs, `roof`: turf, boards, shingles or a color, `wood`: what is carved, `accent`: doors and frames |
 | `crooked` | `houses`: gables, hats or turrets, `storeys`, `bend`: how crooked, 0 to 10, `walls`, `roof`, `wood`, `accent`: doors and shutters |
 | `toadstool` | `houses`: toadstools, pumpkins, stumps or acorns, `storeys`, `dots`, `walls`: the stems, `roof`: the caps, `wood`, `accent`: doors and flowers |
+| `domechurch` | `bells` (1 to 3), `walls`, `roof` for the dome, `wood` for pews and bell yokes, `paint` for doors and windows |
 | `lighthouse` | `storeys` below the lantern, `mark` (bands, belt or plain), `shape` (round or square), `walls`, `roof` including the daymark, `metal`, `wood`, `accent` |
-| `windmill` | `kind` (tower, smock or post), `sail` (set, reefed or bare), `wood`, `walls`, `roof`, `accent` |
+| `windmill` | `kind` (tower, smock, post or island), `sail` (set, reefed or bare), `wood`, `walls`, `roof`, `accent` |
 | `castle` | `keep` (square or round), `storeys`, `crowns` (battlements, spires or mixed), `walls`, `roof`, `wood`, `accent` |
 | `station` | `hall` (barrel or gable), `canopy` (glass or slate), `walls`, `roof`, `metal`, `wood`, `accent` |
 | `greenhouse` | `kind` (auto, garden or palm), `metal`, `roof` for the tint of the glass, `walls`, `wood`, `accent` |
 | `pagoda` | `tiers` (three or five), `eaves` (low or swept), `walls`, `paint` on posts and brackets, `roof`, `wood`, `accent` |
+
+In the [island village](../examples/island.scenery.yaml) the high room stands uphill, leaving a terrace on the low side.
+The [little harbour](../examples/island-harbour.scenery.yaml) uses a canal open to the sea, with a way along either bank.
+Both `island` and `domechurch` take `accent` of a look as `paint`.
 
 **Machiya** fill the width of the plot. In a city and along the streets of an old town the gables meet. A village leaves space between houses,
 and out along its ways there is room for steep thatch. A corner has windows along the side street. A garden by the river leaves that side open.
@@ -752,6 +760,9 @@ changes:
   mill-lane-r3: { from: windmill, options: { kind: post }, garden: none }
 ```
 
+- The [island church](../examples/island.scenery.yaml) needs 12 × 11 m. The third bell stands above the first two.
+  The island windmill fits on 8.6 × 11 m. Ten spars carry triangular sails above a low white tower.
+  A layout can also have a parish church, gate or watchtower of its own. Leave one out by id with `changes: { church: none }`. Its site stays free.
 - In the [village](../examples/landmarks/village.scenery.yaml) a post mill fits on 14 × 11 m. The taller mills need 18 × 11 m for their sails. At the square stands a palm house. From 11 × 11 m it gets a dome, down to 6 × 7 m a garden glasshouse stands there instead.
 - On the [canals](../examples/landmarks/canals.scenery.yaml) the keeper lives in front of the light on 9 × 15 m. On 14 × 9 m the cottage stands beside it.
 - The [hill town](../examples/landmarks/hill-town.scenery.yaml) has a keep on the high side of its plot. It needs 9 × 9 m. On 15 × 17 m it has a curtain wall and two towers at the gate, on 20 × 20 m two more at the back.

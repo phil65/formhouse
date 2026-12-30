@@ -481,6 +481,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./monitor.js'),
   },
+  netrack: {
+    meta: {
+      about: 'A fishing net drying on a wooden rack, with cork floats on the headrope',
+      roles: ['tools'],
+      tags: ['coast', 'harbour', 'wood', 'rustic'],
+    },
+    load: () => import('./netrack.js'),
+  },
   newsstand: {
     meta: {
       about: 'A newsstand: a kiosk with papers and magazines, one buys from its front under an awning',
@@ -520,6 +528,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['paper', 'midcentury'],
     },
     load: () => import('./picture.js'),
+  },
+  pithos: {
+    meta: {
+      about: 'A large earthenware oil jar with loop handles, a rolled lip and raised bands',
+      roles: ['storage', 'vase'],
+      tags: ['mediterranean', 'clay', 'rustic', 'village'],
+    },
+    load: () => import('./pithos.js'),
   },
   plant: {
     meta: {
@@ -728,6 +744,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['contemporary', 'metal'],
     },
     load: () => import('./taskchair.js'),
+  },
+  tavernset: {
+    meta: {
+      about: 'A little Greek café table between two painted ladder-back chairs with woven rush seats',
+      roles: ['table', 'chair'],
+      tags: ['mediterranean', 'coast', 'village', 'wood'],
+    },
+    load: () => import('./tavernset.js'),
   },
   tent: {
     meta: {

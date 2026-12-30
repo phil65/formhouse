@@ -1,0 +1,22 @@
+style: island
+seed: 2
+climate: mediterranean
+ground: { size: 212, color: '#cfb98e' }
+water: { sea: south }
+layout: { kind: hill-town, houses: 47 }
+landmark: domechurch
+trees: { count: 53, square: olive }
+uses: { tavern: 4, cafe: 3, grocery: 2, bakery: 2, florist: 1, gallery: 1 }
+outside: { square: well, lamps: false }
+changes:
+  church: none
+  gate: none
+  tower: none
+  bell-street-r2: { use: home, options: { flowers: lush } }
+  bell-street-r3: { use: home }
+  the-ramparts-l1: { use: home, options: { flowers: lush } }
+  the-ramparts-l3: { use: home }
+  the-ramparts-l2:
+    from: windmill
+    garden: none
+    options: { kind: island, walls: '#fffdf5', accent: '#16539d' }

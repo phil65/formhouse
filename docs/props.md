@@ -247,10 +247,12 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 | `mat` | An exercise mat with a rolled towel and two cork blocks | `length`, `soft`, `accent` |
 | `mirror` | A wall mirror with a timber frame, an optional arched head and a ledge for keys | `width`, `length`, `arch`, `ledge`, `wood`, `metal` |
 | `monitor` | A computer screen on a pedestal with keyboard and mouse | `width`, `metal`, `accent`, `awake` |
+| `netrack` | A fishing net drying on a rack, with cork floats | `wide`, `wood`, `net`, `accent` |
 | `newsstand` | A newsstand for a pavement: a small kiosk with papers and magazines under a striped awning | `width`, `depth`, `open`, `paint`, `accent`, `metal` |
 | `nightstand` | A small chest beside a bed: drawers above, open below | `width`, `height`, `drawers`, `era`, `wood`, `metal`, `book` |
 | `pendant` | A row of pendant lamps on one ceiling plate with spun shades and wooden collars | `lights`, `drop`, `shade`, `metal`, `wood`, `soft`, `lit` |
 | `picture` | Colour fields, portrait, still life, city, sea or hills in a paper mount, chosen by seed or by hand | `width`, `wood`, `accent`, `night`, `motif` |
+| `pithos` | A large earthenware oil jar with four handles and an optional lid | `high`, `clay`, `lid`, `wood` |
 | `plant` | A potted plant with arching leaves | `height`, `leaves`, `broad`, `green`, `pot`, `accent` |
 | `plinth` | A loop, balance, twist or spires on a plinth, optionally under glass | `height`, `case`, `accent`, `form` |
 | `rangehood` | A professional range with stockpots under a broad extractor canopy | `width`, `metal`, `accent`, `pots` |
@@ -275,6 +277,7 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 | `table` | A dining table with extra legs on oblong tops over 2.2 m | `shape`, `width`, `depth`, `era`, `wood`, `top`, `runner`, `soft` |
 | `tablelamp` | A small lamp for a table or a chest | `height`, `base`, `stuff`, `accent`, `wood`, `metal`, `shadeShape` (cone, drum or bell), `soft` |
 | `taskchair` | A swivel chair with a padded back and five castors | `fabric`, `metal`, `arms`, `high` |
+| `tavernset` | A Greek café table with two painted rush-seat chairs | `paint`, `wood`, `rush`, `round` |
 | `tent` | A dome tent for a garden or a camp: two poles cross over it, one goes in from its front | `width`, `height`, `open`, `porch`, `ropes`, `fabric`, `accent`, `metal` |
 | `toilet` | A glazed bowl with a lifting lid and a concealed, close coupled or raised cistern | `era`, `wood`, `metal` |
 | `tools` | A board with a hammer, a handsaw, tongs and chisels | `width`, `wood`, `metal`, `accent` |

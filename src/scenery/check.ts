@@ -359,7 +359,9 @@ function idleFaults({ changes = {} }: Scenery, { plots, used, ways, wanted, city
         : fault(`no house stands ${isBlock ? 'in this block' : 'at this way'}`)
     }
     if (city && isBlockId(id)) return fault(`there is no such block; there are ${blocks[0]} to ${blocks.at(-1)}`)
-    if (streets?.sites?.some((site) => site.id === id && isGreen(site.is))) {
+    const site = streets?.sites?.find((one) => one.id === id)
+    if (site && ['church', 'gate', 'tower'].includes(site.is) && changes[id] === 'none') return []
+    if (site && isGreen(site.is)) {
       const change = changes[id]!
       if (change === 'none') return []
       return change.from !== undefined || change.house

@@ -1,0 +1,31 @@
+style: island
+seed: 6
+climate: mediterranean
+ground: { size: 150, color: '#d9c79e' }
+water: { sea: south }
+options: { flowers: lush }
+trees: { count: 22, square: olive }
+uses: { tavern: 3, cafe: 2, grocery: 1, workshop: 2, bakery: 1 }
+layout:
+  frontage: row
+  square: [[-9, -5], [9, -5], [9, 6], [-9, 6]]
+  canals:
+    - { id: little-harbour, wide: 18, line: [[0, -8], [0, -32]], until: sea }
+  sites:
+    - { id: quay, is: quay, at: [0, 15], half: [6.3, 7], rotation: 0 }
+  ways:
+    - { name: West Quay, line: [[-9, -5], [-13, -5], [-13, -77]] }
+    - { name: East Quay, line: [[9, -5], [13, -5], [13, -77]] }
+    - { name: Potters Lane, line: [[-9, 6], [-9, 23], [-16, 29], [-41, 22], [-41, 3]] }
+    - { name: Fish Market, line: [[-13, -5], [-36, -5], [-41, 3]] }
+    - { name: Hill Lane, line: [[9, 5], [39, 6], [46, 22]] }
+outside: { square: well, lamps: false }
+landmark: domechurch
+changes:
+  east-quay-l1: { use: home }
+  east-quay-l2: { use: tavern }
+  east-quay-l3: { use: home, options: { roofs: vaulted } }
+  west-quay-r1: { use: home }
+  west-quay-r2: { use: workshop }
+  rowboat-4: { options: { long: 5, hull: '#b04b34', accent: '#fff9e4' } }
+  quay: { options: { bells: 2 } }

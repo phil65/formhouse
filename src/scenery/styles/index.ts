@@ -544,6 +544,60 @@ export const SHIPPED: Record<string, Shipped> = {
     hears: ['use'],
     text: () => import('./crooked.js'),
   },
+  domechurch: {
+    meta: {
+      about:
+        'A white Greek island church with a blue dome, a barrel vault and bronze bells in an arched wall beside the nave',
+      roles: ['church', 'landmark'],
+      tags: ['mediterranean', 'coast', 'village', 'stone'],
+    },
+    room: { wide: [13, 17], deep: 16 },
+    options: {
+      bells: {
+        type: 'integer',
+        minimum: 1,
+        maximum: 3,
+        default: 3,
+        description: 'Bells in the wall, the third in a second tier',
+      },
+      walls: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed', 'white', 'yellow'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'Limewash on nave, drum and bell wall',
+      },
+      roof: {
+        type: 'string',
+        format: 'color',
+        default: '#125bb9',
+        description: 'Blue of the dome and the eaves below it',
+      },
+      wood: {
+        type: 'string',
+        format: 'color',
+        default: '#b38a5e',
+        description: 'Pews and the yokes of the bells',
+      },
+      paint: {
+        type: 'string',
+        format: 'color',
+        default: '#164e91',
+        look: 'accent',
+        description: 'Paint on doors and windows',
+      },
+    },
+    outside: {
+      gardens: 'none',
+    },
+    text: () => import('./domechurch.js'),
+  },
   downtown: {
     meta: {
       about: 'The middle of a big city: towers of glass and of the twenties, offices, flats, older houses',
@@ -936,6 +990,85 @@ export const SHIPPED: Record<string, Shipped> = {
     water: 'sea',
     hears: ['use'],
     text: () => import('./harbour.js'),
+  },
+  island: {
+    meta: {
+      about:
+        'White villages of the Cyclades on Greek islands above the Aegean, with blue shutters, flat roofs, outside stairs and bougainvillea',
+      roles: ['house', 'townhouse', 'shop', 'inn'],
+      tags: ['mediterranean', 'coast', 'village', 'stone'],
+    },
+    room: { wide: [8.6, 11.4], deep: 13.6 },
+    options: {
+      paint: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['blue', 'green', 'mixed'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'blue',
+        look: 'accent',
+        description: 'Paint on doors, shutters, railings and café chairs',
+      },
+      flowers: {
+        type: 'string',
+        enum: ['none', 'scattered', 'lush'],
+        default: 'scattered',
+        description: 'How much bougainvillea climbs the walls and trails over the pergolas',
+      },
+      roofs: {
+        type: 'string',
+        enum: ['flat', 'mixed', 'vaulted'],
+        default: 'mixed',
+        description: 'Flat roofs throughout, an occasional barrel vault, or a vault on every house',
+      },
+      walls: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed', 'white', 'yellow'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'Limewash, usually white with a little variation from house to house',
+      },
+      roof: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'Wash on the roof and vault, otherwise the same as the walls',
+      },
+      wood: {
+        type: 'string',
+        format: 'color',
+        default: '#b38a5e',
+        description: 'Timber under the cane and on the tables',
+      },
+    },
+    ground: 'beach',
+    outside: {
+      gardens: 'open',
+      fields: false,
+      signposts: false,
+      avenue: 'none',
+      stalls: 0,
+    },
+    hears: ['use'],
+    text: () => import('./island.js'),
   },
   lighthouse: {
     meta: {
@@ -1776,15 +1909,15 @@ export const SHIPPED: Record<string, Shipped> = {
     options: {
       kind: {
         type: 'string',
-        enum: ['tower', 'smock', 'post'],
+        enum: ['tower', 'smock', 'post', 'island'],
         default: 'smock',
-        description: 'Masonry tower, timber smock or a box on a central post',
+        description: 'Masonry tower, timber smock, a box on a post or a white island mill with triangular sails',
       },
       sail: {
         type: 'string',
         enum: ['set', 'reefed', 'bare'],
         default: 'set',
-        description: 'How much canvas is spread on the lattice',
+        description: 'How much canvas is spread on the spars',
       },
       wood: {
         type: 'string',
