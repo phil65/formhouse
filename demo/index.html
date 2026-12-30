@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!-- Scripts and styles only from here, requests only to OpenRouter: neither psychoscript nor three.js needs more. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://openrouter.ai; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
+    <meta name="description" content="Write a sentence, and the town it is about stands there in 3D." />
+    <title>A town of a sentence · formhouse</title>
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main id="view">
+      <header>
+        <h1>formhouse</h1>
+        <p>Write a sentence, get a town.</p>
+        <a href="https://github.com/phil65/formhouse" target="_blank" rel="noopener">Source</a>
+      </header>
+      <div id="ways">
+        <button type="button" id="walk" aria-pressed="false">Walk</button>
+        <button type="button" id="time" aria-pressed="false">Evening</button>
+      </div>
+      <p id="hint" hidden></p>
+      <details id="place" hidden>
+        <summary><span id="short"></span></summary>
+        <div>
+          <dl id="facts"></dl>
+          <p id="unsaid" hidden></p>
+          <p id="files">
+            <button type="button" id="scenery">Scenery, YAML</button>
+            <button type="button" id="look">Look, JSON</button>
+          </p>
+        </div>
+      </details>
+    </main>
+    <footer>
+      <progress id="progress" max="1" value="0" aria-label="Building the town" hidden></progress>
+      <form id="ask">
+        <label for="sentence">Write a sentence, get a town.</label>
+        <input id="sentence" type="text" maxlength="400" autocomplete="off" enterkeyhint="go" />
+        <button type="submit" id="build">Build</button>
+        <button type="button" id="another" disabled>Another one</button>
+      </form>
+      <div id="below">
+        <p id="status" role="status"></p>
+        <button type="button" id="stop" hidden>Stop</button>
+        <nav id="examples" aria-label="Finished examples"></nav>
+        <button type="button" id="own">Key</button>
+      </div>
+    </footer>
+    <dialog id="keys" aria-labelledby="keys-title">
+      <form method="dialog" id="keys-form">
+        <h2 id="keys-title">Your OpenRouter key</h2>
+        <p>
+          A sentence of your own is read by a decision model, through OpenRouter and at your cost: about a hundredth of
+          a cent. The examples need no key.
+        </p>
+        <label for="key">Key</label>
+        <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-or-…" />
+        <p>
+          The key stays in this page and is sent to openrouter.ai only. Your sentence goes there as well, and on to
+          TypeSafe, who run the model. Write nothing private.
+        </p>
+        <label class="check"><input id="keep" type="checkbox" /> Remember the key in this browser</label>
+        <p class="small">
+          Otherwise it is gone when you close the page. Remembered, it lies here unencrypted, and other pages at
+          <span id="host"></span> could read it.
+        </p>
+        <p id="keys-actions">
+          <button type="submit" id="use" value="use">Use this key</button>
+          <button type="submit" id="forget" value="forget">Forget it</button>
+          <button type="submit" value="cancel">Cancel</button>
+          <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener">Get a key</a>
+        </p>
+      </form>
+    </dialog>
+    <noscript>This page needs JavaScript and WebGL.</noscript>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

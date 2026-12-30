@@ -14,7 +14,8 @@ bun run lint             # warnings fail
 bun run fmt              # single quotes, no semicolons, 120 columns
 bun run build            # dist/ with types, one file per entry (bun build --dts)
 bun scripts/layouts.ts out/x.scenery.yaml --seeds 10   # street plans in numbers (docs/layouts.md); out/ is git-ignored
-bun scripts/look.ts "A quiet mountain village" -o out/village   # a scenery and its look from a sentence (docs/weights.md); needs OPENROUTER_API_KEY
+bun scripts/look.ts "A quiet mountain village" -o out/village   # `placeFrom` as files (docs/weights.md); needs OPENROUTER_API_KEY
+bun run demo             # demo/dist/, the page where a sentence becomes a town (each green push to main puts it on phil65.github.io/formhouse); `demo:serve` builds it and serves it on localhost:4180/formhouse/
 bun run test:node        # dist/ in Node, after a build
 bun run test:pack        # packs, installs in an empty folder, loads every entry, runs the README
 ```
@@ -57,6 +58,8 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
   and one function from a plot and a seed to a `House`: nothing else knows about `fachwerk/`, whose rules `rules.ts` runs. A style
   that is a program goes through `program.ts`, which is only loaded then; `fit.ts` says whether a house fits its plot. Those that
   come along are in `styles/` at the top; `src/scenery/styles/` is written from them by `bun scripts/styles.ts`.
+  `sentence/` makes a scenery and its look of a sentence with a decision model that the caller asks (`placeFrom`): `questions.ts` has what is asked,
+  and what of the pieces is a matter of taste is in `src/pieces/taste.ts`. Nothing in `src` asks a network. See `docs/weights.md`.
   Chance and sizes come from `dice.ts`. `house.ts` makes one house by itself with all of that, from the few lines that name a style (`docs/house.md`). `insides/` makes a house one can go into, only for those somebody asks for: `household.ts` says which
   rooms somebody wants, `frames.ts` where stairs and halls can go, `fill.ts` puts the rooms there, `home.ts` takes the best of it, `doors.ts` leads into all of them, `grow.ts` furnishes them. What a kitchen
   or a bath is like, for all who plan homes, is the table in `homes/kinds.ts`, and `homes/judge.ts` says what is wrong with a plan (`bun scripts/plans.ts` for numbers and a sheet, `bun scripts/sweep.ts` for homes nobody would move into: run it after each change to `insides/`). `outside/` puts things around the houses
@@ -66,6 +69,9 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
 - `src/view/`: `stage.ts` has the scene and takes pictures, `cameras.ts` the ways of looking (its walk: `walk.ts`, the way
   down into it: `descent.ts`), `house-view.ts` is the slim viewer on both. Other viewers build on the same two: buttons, texts
   and whatever edits a house stay there. `projector.ts` shows films in the place of a stage, `reel*.ts` draw them.
+- `demo/` is a static page on all of that (`placeFrom`, `growScenery`, `SceneryBuilder`), not in the package: `main.ts` has the order of things, `stage.ts` the 3D, `walk.ts`
+  the walk, `ask.ts` the visitor's key and acp-web, `place.ts` what is told and the files to download. Its Content-Security-Policy lets it ask OpenRouter and nobody else. The key never gets
+  into the address, a log or a message.
 - `src/index.ts` and the `index.ts` of each folder are the public API, name by name. `src/de.ts` has the German texts.
 
 ## Rules

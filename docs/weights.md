@@ -1,6 +1,6 @@
 # What is usual in a place
 
-Ideas of the owner, tried and built on 2026-12-30: weights in a look, and a script that makes a place of a sentence.
+Ideas of the owner, tried and built on 2026-12-30: weights in a look, and `placeFrom`, which makes a place of a sentence.
 
 ## Three layers
 
@@ -22,20 +22,50 @@ A look is the file for it. It reaches from the town to the chair, and in the pla
 Numbers from 0 to 1000000, up to 24 of them; only how they compare counts. As a list it is rolled **once per house**: all of its things have the same one, and the next house may have another. A name in it is a text: `0.8` and
 `true` mean the number and the yes. `uses` of a scenery and `trees.species` work alike. This is of use without any model: agents write weights themselves.
 
-## Who fills them: a script, as a step of a build
+## Who fills them: a sentence, and whoever asks a model
+
+```ts
+import { type Decide, growScenery, placeFrom } from 'formhouse/scenery'
+
+const decide: Decide = (request, options) => client.decide(request, options) // acp-web's client, or a request of your own
+const { scenery, look, weights, missing } = await placeFrom('A gold rush town in a desert, abandoned for ten years', decide, { seed: 1 })
+const { grown } = await growScenery(scenery) // the look is in it
+```
+
+A sentence goes in, a scenery and its look come out, as data. **Nothing in formhouse asks a network**: `decide` is a function of the caller, which hands questions on and gives answers back, and nothing is asked
+while something grows. It runs in a page, a worker or on a server. There are some 40 questions in one request, and in a second one what only the chosen style has to set (`condition: abandoned`, `kind: bungalow`), about a hundredth of a cent and two seconds:
+which style, layout, climate, ground, water; each option of taste and five colors by their words; how sure it is that there is a
+bakery or a barber (that is their weight in `uses`), and whether cars drive there. The questions come from what is there: a new style or use is asked about by itself, and the matters of taste of all pieces
+are in a small table (`src/pieces/taste.ts`, written by `bun scripts/pieces.ts`), so that nobody loads the texts of 122 pieces for eleven questions.
+
+- **`weights`** has how well each option fits, of 100, by question: to show what came of the sentence, and what was second. A layout that is a drawing (`main-street`) has its name only there.
+- **Another place of the same kind** needs no new answers: `{ ...scenery, seed: 2 }`. With another seed a village may have less room; `problems` of `growScenery` say so.
+- **`signal`** in the options stops it between the requests and is handed to `decide` as `{ signal }`.
+
+An answer can be missing, be none of the options, or a `refusal`. Then the place has what is usual, and `missing` names the question:
+
+| No answer to | What the place has |
+| --- | --- |
+| `style` | none: it rejects and says why |
+| `layout` | a village |
+| `climate`, `ground`, `water`, `season`, `outside_…` | the field is left out: what the style proposes and the ground suggests |
+| `horizon`, `landmark`, `use_…` | nothing of the kind |
+| `taste_…`, `color_…`, `option_…` | the default of each piece and of the style |
+
+A choice without probabilities counts as sure. What `decide` rejects with, `placeFrom` rejects with. Where a layout has no room for a lake, or a village by the sea none for 45 houses, the place has less of it.
+
+**As files**, as a step of a build:
 
 ```bash
 bun scripts/look.ts "A gold rush town in a desert, abandoned for ten years" -o out/gold-rush
 ```
 
-A sentence goes in, a scenery and its look come out, two files one reads, changes and commits. formhouse only reads them: **nothing in formhouse asks a network**, and nothing is asked while something grows.
-The script asks some 40 questions in one request, and in a second one what only the chosen style has to set (`condition: abandoned`, `kind: bungalow`), about a hundredth of a cent and two seconds: which style, layout, climate, ground, water; each option of taste and five colors by their words; how sure it is that there is a
-bakery or a barber (that is their weight in `uses`), and whether cars drive there. The questions come from what is there: a new style or use is asked about by itself.
+Two files one reads, changes and commits. The script is a thin caller of `placeFrom` that asks OpenRouter with `OPENROUTER_API_KEY`.
 
 [examples/places](../examples/places) has ten, as they came out: each got the style and the layout a person would have taken, where there is one. What was learnt:
 
 - **One plain statement a question.** "It is the age of the car, and people here drive one" took the cars from Brooklyn; "cars drive in these streets" gives 0.94 there, 0.17 in the abandoned town and 0.01 in 1650.
-- **Colors are asked by words** (`grey and weathered`), and the number stands in the script.
+- **Colors are asked by words** (`grey and weathered`), and the number stands beside them in `src/scenery/sentence/questions.ts`.
 - **What is missing shows**: the first gold rush example got clay domes. The [frontier style](../examples/frontier.scenery.yaml) came later. Now the same sentence gives a main street of earth between boarded-up false fronts.
 
 A [decision model](https://openrouter.ai/docs/guides/features/decisions) fits that: it answers typed questions about a text or a picture with probabilities, in half a second. What was tried before:
@@ -50,13 +80,13 @@ A [decision model](https://openrouter.ai/docs/guides/features/decisions) fits th
 
 ## Who uses it
 
-- **We**, as a script: a collection of looks that comes along. No key and no network for anybody.
+- **[A page](https://phil65.github.io/formhouse/)** ([source](../demo), `bun run demo:serve`) where one types a sentence and the town appears. It asks with the visitor's own OpenRouter key through acp-web, and shows finished examples without one. Another seed for the same sentence asks nobody.
+- **We**, with the script: a collection of looks that comes along. No key and no network for anybody.
 - **contexter** could offer it live, as a field to write in, with the key on its server.
 - **housewizard** has no use for it now; the finished looks could be something to choose from one day.
 - **Agents** don't need it: they write weights themselves.
-- **An app with a chat** ([acp-web](https://github.com/phil65/acp-web) from 0.26.0) can ask a decision model over the connection it has: `client.decide({ state, questions })`
-  takes the questions as `scripts/look.ts` builds them, answered with the user's OpenRouter key, by `acp-web bridge --decisions` for a local agent, or by agentpool. It has `extract_estimate` too.
-  So a generator of rooms or cities could take a function `decide` from the app, and still nothing in formhouse would ask a network. An idea of the owner (2026-12-30), not built.
+- **An app with a chat** ([acp-web](https://github.com/phil65/acp-web) from 0.26.0) hands `client.decide` to `placeFrom` as it is, bound or in an arrow function: answered with the user's OpenRouter key, by `acp-web bridge --decisions` for a
+  local agent, or by agentpool.
 
 ## A first look at many seeds
 
