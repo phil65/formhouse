@@ -5,6 +5,9 @@ All notable changes to **formhouse** are documented in this file.
 ## [Unreleased]
 
 - A trial, in `formhouse/program` only: [`bestOfMany`](docs/programs.md#many-made-the-best-shown-a-trial) makes many of something from seeds and options, drops those a check complains about, measures the rest and gives back a few with the reason. Whether numbers or a model pick what a person picks is not known yet, so it may change or go. In `formhouse`, [`freeFloor(house, room)` and `emptySpot(house, room)`](docs/quantities.md#how-free-a-room-is) say how much of a room's floor is free and how wide its emptiest spot is. The floor is without the opening of stairs from below and without a wall that ends in the room, and what hangs from the ceiling or on a wall takes none of it. Both take the filled house, and refuse a room whose file failed.
+
+## [0.36.0] - 2026-12-30
+
 - **New style `boathouse`**: a [fishing village](examples/boathouse.scenery.yaml) as in Norway, of red boards with white trim: cabins on decks, boat houses with a gate and a boat on skids, stores with a hoist, and racks with fish that dries. "A fishing village in snow with red boat houses" gets it from `placeFrom`.
 - For hosts of [finished 3D models](docs/models.md#the-host): `fillModels(house, files)` is `fillProps` without waiting, for a house that names models only. `ModelError.kind` and `model` of a `Problem` say what is wrong as data, for a model that is hardly in metres with the scales that would fit. `disposeModel` is exported.
 - `setFiles` leaves names it was never given what they were: photos that are addresses were a framed cross after the first call.
