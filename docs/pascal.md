@@ -96,6 +96,8 @@ follow from the walls over shared points, would rule out gaps but be a new forma
 - Stays and is told: furniture, walls of other storeys.
 - Only what is connected, not what happens to lie on the same line. A small tolerance for numbers that nearly match.
 - To be thought through: half of a long wall (needs a short wall in between), a wall pushed past another one.
+- Open: timber frames and shop fronts are pieces of their own before a wall and would stay behind. `isAtHouse` (`src/view/cutaway.ts`) finds them; they could come along when they belong to that one wall and storey, and be told when they
+  reach over several.
 
 **With it, on the same knowledge of which walls meet** (owner, 2026-12-30). Both only help while something is written; the file stays as it is.
 
