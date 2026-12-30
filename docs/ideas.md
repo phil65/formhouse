@@ -323,9 +323,9 @@ pick the same. If neither does, there is no score to build on. Begun, see below.
 so nobody knows whether its numbers or its answers mean anything. Nothing more is built on it until the test says that they do: no script with a judge that asks a model, no place in the README or in `formhouse` itself.
 
 - **What there is**: the parts of the table as fields, `make`, `seeds`, `options`, `drop`, `measure`, `shortlist`, `judge`, `choose`. `chosen` has what was made, each with a `choice` to write down: seed, options, its numbers and why. `dropped` has the others with the reason.
-- **"A or B?"** asks every pair both ways round, n·(n−1) questions for n on the short list: 380 for 20. Where the answer went with the order, each of the two has half a win and `disagreed` names the pair.
-- **Two numbers for rooms** in `formhouse`, [`freeFloor` and `emptySpot`](quantities.md#how-free-a-room-is): the share of the floor on which nothing stands, and metres across the largest circle that touches no wall and no thing, which is the free middle wherever it is. The test needs them, whatever comes of the tool.
-- **Tried on a bedroom** of 2.6 m by 2.6 m with eight seeds (`test/many.test.ts`): five have no bed, and these five have the most free floor. So without the checks the best bedroom by that number is one without a bed. Of the three that are left two have the same numbers.
+- **"A or B?"** asks every pair both ways round, n·(n−1) questions for n on the short list: 380 for 20. Where the two orders name different winners, each of the two has half a win, however sure the answers were, and `disagreed` names the pair.
+- **Two numbers for rooms** in `formhouse`, [`freeFloor` and `emptySpot`](quantities.md#how-free-a-room-is): the share of the floor on which nothing stands, and metres across the largest circle that touches no wall, no opening of stairs and no thing, which is the free middle wherever it is. The test needs them, whatever comes of the tool.
+- **Tried on a bedroom** of 2.6 m by 2.6 m with eight seeds (`test/room-free.test.ts`, `test/many.test.ts`): five have no bed, and these five have the most free floor. So without the checks the best bedroom by that number is one without a bed. Of the three that are left two have the same numbers.
   In the living room of the example house (4 m by 3 m), tried by hand, five of six seeds have the same numbers with 3 seats and with 5: as below, look whether they differ before anybody chooses.
 
 **Open, and only worth it once the test is done**

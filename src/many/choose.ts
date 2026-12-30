@@ -1,4 +1,5 @@
 /** Choose: how many of them, and by what. Those that are equal stay in the order they were made in. */
+import { numberOf } from './named.js'
 import type { By, Candidate, Choose, Distance, Why } from './types.js'
 import { nameOf } from './wish.js'
 
@@ -7,7 +8,8 @@ export interface Picked<T, O> {
   why: Why[]
 }
 
-const valueOf = <T, O>(one: Candidate<T, O>, name: string): number => (one.measures[name] ?? one.judged[name])!
+const valueOf = <T, O>(one: Candidate<T, O>, name: string): number =>
+  (numberOf(one.measures, name) ?? numberOf(one.judged, name))!
 
 function best<T, O>(pool: Candidate<T, O>[], count: number, by: By): Picked<T, O>[] {
   const { name, least } = nameOf(by)
@@ -31,13 +33,15 @@ function each<T, O>(pool: Candidate<T, O>[], all: readonly By[]): Picked<T, O>[]
  */
 function byMeasures<T, O>(pool: Candidate<T, O>[]): Distance<T, O> {
   const spans = Object.keys(pool[0]?.measures ?? {}).flatMap((name) => {
-    const values = pool.map((one) => one.measures[name]!)
+    const values = pool.map((one) => numberOf(one.measures, name)!)
     const span = Math.max(...values) - Math.min(...values)
     return span > 0 ? [{ name, span }] : []
   })
   return (a, b) =>
-    spans.reduce((sum, { name, span }) => sum + Math.abs(a.measures[name]! - b.measures[name]!) / span, 0) /
-    (spans.length || 1)
+    spans.reduce(
+      (sum, { name, span }) => sum + Math.abs(numberOf(a.measures, name)! - numberOf(b.measures, name)!) / span,
+      0,
+    ) / (spans.length || 1)
 }
 
 /** How far each is from each. */

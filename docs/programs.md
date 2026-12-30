@@ -185,7 +185,10 @@ const { choice, made } = chosen[0] // choice: seed, options, its numbers and why
 
 - A judge is a function of the host that asks a decision model or a person, and only about a short list: `shortlist: 10` with
   `judge: { calm: { rate: (one) => 0.8 } }`, or `{ prefer: (a, b) => 'a' }` for "A or B?", asked both ways round. formhouse asks nobody.
-- The same candidates, numbers and answers give the same choice: where two are equal it is the earlier seed. `signal` stops it.
+- An answer to "A or B?" may be how sure it is of the first, from 0 to 1. Where the two orders name different winners the order decided:
+  each has half a win, however sure the answers were, and `disagreed` names the pair.
+- The same candidates, numbers and answers give the same choice: where two are equal it is the earlier seed. `signal` stops it, also when
+  it is stopped in the last call: then nothing is chosen.
 - What is wrong with what it is asked for is a `RangeError` with what to write, before anything is made.
 - It knows nothing of houses. For rooms, `freeFloor` and `emptySpot` of `formhouse` are [two numbers](quantities.md#how-free-a-room-is) to measure.
 

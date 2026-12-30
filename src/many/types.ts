@@ -34,11 +34,12 @@ export type Measure<T, O> = (made: T, from: From<O>) => number | Promise<number>
 export interface Rate<T, O> {
   rate: (one: Candidate<T, O>, work: Work) => number | Promise<number>
 }
-/** `a`, `b`, or how sure it is of `a` from 0 to 1. */
+/** `a`, `b`, or how sure it is of `a` from 0 to 1: more than 0.5 names `a`, less names `b`, and 0.5 names neither. */
 export type Preference = 'a' | 'b' | number
 /**
  * "A or B?" for two of the short list. Each pair is asked both ways round, and what comes out is the share of its
- * comparisons that one won, from 0 to 1.
+ * comparisons that one won, from 0 to 1. Two orders that name the same one: it won by the mean of how sure they were.
+ * Two that name different ones: half a win each, however sure they were.
  */
 export interface Prefer<T, O> {
   prefer: (a: Candidate<T, O>, b: Candidate<T, O>, work: Work) => Preference | Promise<Preference>
@@ -77,7 +78,10 @@ export interface Many<T, O = Record<string, unknown>> {
   /** By name, only for the short list. What one rejects with, `bestOfMany` rejects with. */
   judge?: Record<string, Judge<T, O>>
   choose: Choose<T, O>
-  /** Stops it between two candidates and between two questions: it rejects with what the signal was stopped with. */
+  /**
+   * Stops it between two candidates and between two questions: it rejects with what the signal was stopped with, also
+   * when that was while the last one was made or asked about.
+   */
   signal?: Signal
 }
 
@@ -100,7 +104,7 @@ export interface Dropped<O> extends From<O> {
   reason: string
 }
 
-/** A pair of which a judge preferred the one it was shown first, or second, both times. */
+/** A pair of which a judge named the one it was shown first, or second, both times: the two orders disagree. */
 export interface Disagreed<O> {
   judge: string
   a: From<O>
@@ -110,7 +114,7 @@ export interface Disagreed<O> {
 export interface Best<T, O> {
   chosen: { choice: Choice<O>; made: T }[]
   dropped: Dropped<O>[]
-  /** "A or B?" was asked both ways round: where the answer went with the order, each of the two has half a win. */
+  /** "A or B?" was asked both ways round: where the winner went with the order, each of the two has half a win. */
   disagreed: Disagreed<O>[]
   /** How many were tried, how many of them the judges were asked about, and in how many questions. */
   tried: number

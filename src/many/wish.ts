@@ -25,9 +25,11 @@ export function seedsOf(seeds: Many<unknown>['seeds']): Seed[] {
   if (isCount(seeds)) return Array.from({ length: seeds }, (_, i) => i + 1)
   if (!Array.isArray(seeds) || !seeds.length)
     throw new RangeError(`seeds: write how many, a whole number from 1, or a list of them such as [1, 2, 3]`)
-  if (!seeds.every(isSeed))
+  // `every` would pass over a place that has nothing, as in [1, , 3].
+  const all: unknown[] = Array.from(seeds)
+  if (!all.every(isSeed))
     throw new RangeError(`seeds: each of the list is a number or a text, as [1, 2, 3] or ["a", "b"]`)
-  return [...seeds]
+  return all
 }
 
 function checkOptions(options: unknown): void {
@@ -37,6 +39,11 @@ function checkOptions(options: unknown): void {
   if (!options.length)
     throw new RangeError(
       `options: the list is empty: leave it out, or write what to vary, as [{ seats: 3 }, { seats: 5 }]`,
+    )
+  const gap = Array.from(options, (_, i) => i in options).indexOf(false)
+  if (gap >= 0)
+    throw new RangeError(
+      `options: the list has nothing at its place ${gap + 1}: write what to vary there, as [{ seats: 3 }, { seats: 5 }]`,
     )
 }
 

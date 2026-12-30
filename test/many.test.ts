@@ -1,19 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import {
-  bench,
-  checkHouse,
-  emptySpot,
-  type FilledHouse,
-  fillProps,
-  freeFloor,
-  type House,
-  objectSize,
-  type Opening,
-  type P2,
-} from '../src/index'
+import { checkHouse, emptySpot, type FilledHouse, fillProps, freeFloor } from '../src/index'
 import { bestOfMany, type Candidate, type Many } from '../src/program'
+import { bedroomHouse } from './bedroom'
 
 /** Something that is no house: a seed and options make a few numbers. */
 interface Thing {
@@ -245,6 +235,27 @@ describe('judge', () => {
     expect(biased.chosen.map(({ choice }) => choice.judged!.sure)).toEqual([0.5, 0.5])
   })
 
+  test('where the two orders name different winners nobody won, however sure it was of each', async () => {
+    // 0.6 for seed 1 when it is shown first, 0.9 for seed 2 when that is: the first one both times.
+    const { chosen, disagreed } = await bestOfMany({
+      ...eight,
+      shortlist: 2,
+      judge: { first: { prefer: (a) => (a.seed === 1 ? 0.6 : 0.9) } },
+      choose: { best: 2, by: 'first' },
+    })
+    expect(disagreed).toEqual([{ judge: 'first', a: { seed: 1, options: {} }, b: { seed: 2, options: {} } }])
+    expect(chosen.map(({ choice }) => [choice.seed, choice.judged!.first])).toEqual([[1, 0.5], [2, 0.5]]) // prettier-ignore
+    // 0.5 names no winner: the other order says who, and half as surely.
+    const half = await bestOfMany({
+      ...eight,
+      shortlist: 2,
+      judge: { unsure: { prefer: (a) => (a.seed === 1 ? 0.5 : 0.1) } },
+      choose: { best: 1, by: 'unsure' },
+    })
+    expect(half.disagreed).toEqual([])
+    expect(half.chosen[0]!.choice).toMatchObject({ seed: 1, judged: { unsure: 0.7 } })
+  })
+
   test('judges may take their time, and what one rejects with comes out', async () => {
     const slow = await bestOfMany({
       ...eight,
@@ -321,6 +332,34 @@ describe('a signal stops it', () => {
   })
 })
 
+describe('a signal that is stopped in the last call still stops it', () => {
+  const stopped = (run: (stop: AbortController) => Partial<Many<Thing, Options>>) => {
+    const stop = new AbortController()
+    return bestOfMany({ ...eight, choose: { best: 1, by: 'size' }, ...run(stop), signal: stop.signal })
+  }
+  const enough = (stop: AbortController) => stop.abort(new Error('enough'))
+
+  test('while the only one is made, and while the last one is measured', async () => {
+    await expect(stopped((stop) => ({ seeds: 1, make: (seed) => (enough(stop), thing(seed)) }))).rejects.toThrow(
+      'enough',
+    )
+    const size = (stop: AbortController) => (made: Thing) => (made.size === 6 && enough(stop), made.size)
+    await expect(stopped((stop) => ({ measure: { size: size(stop) } }))).rejects.toThrow('enough')
+  })
+
+  test('in the last answer of a judge', async () => {
+    let asked = 0
+    const rate = (stop: AbortController) => () => (++asked === 3 && enough(stop), 1)
+    const rated = stopped((stop) => ({ shortlist: 3, judge: { any: { rate: rate(stop) } } }))
+    await expect(rated).rejects.toThrow('enough')
+    expect(asked).toBe(3)
+    const prefer = (stop: AbortController) => () => (++asked === 5 && enough(stop), 'a' as const)
+    const preferred = stopped((stop) => ({ shortlist: 2, judge: { any: { prefer: prefer(stop) } } }))
+    await expect(preferred).rejects.toThrow('enough')
+    expect(asked).toBe(5)
+  })
+})
+
 test('what is wrong with the wish is said before anything is made, with what to write', async () => {
   let made = 0
   const base = { make: () => ++made, seeds: 3, measure: { size: (n: number) => n } }
@@ -353,6 +392,14 @@ test('what is wrong with the wish is said before anything is made, with what to 
   expect(made).toBe(0)
 })
 
+/** A list with nothing at its second place, as `[first, , last]` is: no `undefined`, a hole. */
+function holed<T>(first: T, last: T): T[] {
+  const list: T[] = []
+  list[0] = first
+  list[2] = last
+  return list
+}
+
 test('whatever is in a field that does not belong there is said the same way, and nothing is made', async () => {
   let made = 0
   const base = { make: () => ++made, seeds: 3, measure: { size: (n: number) => n } }
@@ -365,6 +412,12 @@ test('whatever is in a field that does not belong there is said the same way, an
     [{ seeds: '3' }, 'seeds: write how many, a whole number from 1, or a list of them such as [1, 2, 3]'],
     [{ seeds: [1, null] }, 'seeds: each of the list is a number or a text, as [1, 2, 3] or ["a", "b"]'],
     [{ seeds: [Number.NaN] }, 'seeds: each of the list is a number or a text'],
+    [{ seeds: holed(1, 3) }, 'seeds: each of the list is a number or a text'],
+    [
+      { options: holed({ wide: false }, { wide: true }) },
+      'options: the list has nothing at its place 2: write what to vary there, as [{ seats: 3 }, { seats: 5 }]',
+    ],
+    [{ choose: { each: holed('size', 'size') } }, 'choose: each has what is no name'],
     [{ options: { seats: 3 } }, 'options: write a list of what to vary, as [{ seats: 3 }, { seats: 5 }]'],
     [{ options: 'wide' }, 'options: write a list of what to vary'],
     [{ drop: () => true }, 'drop: write checks by name, as drop: { "no bed": (made) => !made.bed }'],
@@ -429,34 +482,59 @@ test('a judge is what its function says it is, whatever else it has', async () =
   expect(questions).toBe(4)
 })
 
-test('it is a trial: only a host with kinds of its own has it, and the main entry the two measures of a room', async () => {
-  const main: object = await import('../src/index')
-  expect(Object.keys(main).filter((name) => /many/i.test(name))).toEqual([])
-  expect(Object.keys(main)).toContain('freeFloor')
-  expect(Object.keys(main)).toContain('emptySpot')
+test('a name that every object has is a name as any other, for a measure and for a judge', async () => {
+  const names = ['toString', 'constructor', 'hasOwnProperty', 'valueOf', '__proto__']
+  for (const name of names) {
+    // Seeds 1 and 2 have the sizes 7 and 4: the judge likes the smaller one.
+    const judged = await bestOfMany({
+      ...eight,
+      shortlist: 2,
+      judge: Object.fromEntries([[name, { rate: ({ made }: Candidate<Thing, Options>) => -made.size }]]),
+      choose: { best: 2, by: name },
+    })
+    expect([name, ...seedsOf(judged)]).toEqual([name, 2, 1])
+    expect(Object.entries(judged.chosen[0]!.choice.judged!)).toEqual([[name, -4]])
+    const preferred = await bestOfMany({
+      ...eight,
+      shortlist: 2,
+      judge: Object.fromEntries([[name, { prefer: () => 'b' as const }]]),
+      choose: { best: 1, by: name },
+    })
+    expect(Object.entries(preferred.chosen[0]!.choice.judged!)).toEqual([[name, 0.5]])
+    const measured = await bestOfMany({
+      make: thing,
+      seeds: 8,
+      measure: Object.fromEntries([
+        [name, ({ light }: Thing) => light],
+        ['size', ({ size }: Thing) => size],
+      ]),
+      shortlist: { best: 4, by: { least: name } },
+      choose: { each: [name, { least: name }] },
+    })
+    // The four with the least light are the seeds 2, 4, 5 and 7, with 1, 2, 0 and 1 of it.
+    expect([name, ...seedsOf(measured)]).toEqual([name, 4, 5])
+    const [{ choice }] = measured.chosen as [(typeof measured.chosen)[0]]
+    // What is handed out is a plain object with the number as its own, also once it was written down and read again.
+    expect(Object.getPrototypeOf(choice.measures)).toBe(Object.prototype)
+    expect(Object.entries(choice.measures)).toEqual([[name, 2], ['size', 8]]) // prettier-ignore
+    expect(Object.entries(JSON.parse(JSON.stringify(choice)).measures)).toEqual(Object.entries(choice.measures))
+    const apart = await bestOfMany({
+      make: thing,
+      seeds: 8,
+      measure: Object.fromEntries([[name, ({ light }: Thing) => light]]),
+      choose: { differ: 2 },
+    })
+    expect([name, ...seedsOf(apart)]).toEqual([name, 3, 5])
+  }
+  // Written as { __proto__: … } it is no name at all: nothing is measured, and that is said.
+  const none = bestOfMany({ make: thing, seeds: 2, measure: { __proto__: () => 1 } as never, choose: { best: 1, by: '__proto__' } }) // prettier-ignore
+  await expect(none).rejects.toThrow('choose: "__proto__" needs a measure or a judge of that name, and there is none')
 })
 
-/**
- * A house of one room, 2.6 m by 2.6 m inside the middles of its walls, with a door in the south and a window in the north.
- * Without a seed nothing furnishes it.
- */
-function bedroomHouse(seed?: number | string): House {
-  const outline: P2[] = [[0, 0], [2.6, 0], [2.6, 2.6], [0, 2.6]] // prettier-ignore
-  const door: Opening = { id: 'door', type: 'door', at: 0.6, width: 0.9, sill: 0, height: 2.05 }
-  const window: Opening = { id: 'window', type: 'window', at: 1.3, width: 1.2, sill: 0.9, height: 1.3 }
-  const walls = outline.map((from, i) => ({
-    id: `w${i}`,
-    from,
-    to: outline[(i + 1) % 4]!,
-    thickness: 0.2,
-    exterior: true,
-    surface: 'plaster',
-    openings: [[door], [], [window], []][i]!,
-  }))
-  const furnished = seed !== undefined && { from: 'bedroom', seed }
-  const rooms = [{ id: 'bed', name: 'Bedroom', outline, floor: 'planks', walls: '#ffffff', ...furnished }]
-  return { ...bench(), floors: [{ id: 'ground', name: 'Ground', height: 2.6, walls, rooms }] }
-}
+test('it is a trial: only a host with kinds of its own has it', async () => {
+  const main: object = await import('../src/index')
+  expect(Object.keys(main).filter((name) => /many/i.test(name))).toEqual([])
+})
 
 describe('rooms that furnish themselves', () => {
   const rooms = new Map<number | string, Promise<{ full: FilledHouse; problems: { message: string }[] }>>()
@@ -472,80 +550,6 @@ describe('rooms that furnish themselves', () => {
     spot: ({ full }: { full: FilledHouse }) => emptySpot(full, 'bed'),
     things: ({ full }: { full: FilledHouse }) => full.objects.length,
   }
-  const bed = { id: 'b', type: 'bed', floor: 'ground', position: [1.3, 1.3] as P2, rotation: 0 }
-  const [width, depth] = objectSize(bed)
-  /** 2.4 m from wall to wall. */
-  const FLOOR = 2.4 * 2.4
-
-  test('what code can say of one: how much of the floor is free, and how wide the emptiest spot is', async () => {
-    const { house: empty } = await fillProps(bedroomHouse(), {})
-    expect(freeFloor(empty, 'bed')).toBe(1)
-    // Looked for at points 10 cm apart: none is in the very middle.
-    expect(emptySpot(empty, 'bed')).toBe(2.3)
-    const rug = { id: 'r', type: 'rug', floor: 'ground', position: [1.3, 1.3] as P2, rotation: 0 }
-    const withBed = { ...empty, objects: [bed, rug] }
-    expect(freeFloor(withBed, 'bed')).toBeCloseTo(1 - (width * depth) / FLOOR, 2)
-    expect(emptySpot(withBed, 'bed')).toBeLessThan(1)
-    expect(freeFloor({ ...empty, objects: [rug] }, 'bed')).toBe(1)
-    // Two in one spot take the floor once.
-    expect(freeFloor({ ...empty, objects: [bed, { ...bed, id: 'b2' }] }, 'bed')).toBe(freeFloor(withBed, 'bed'))
-    expect(() => freeFloor(empty, 'bath')).toThrow('the house has no room "bath": there are "bed"')
-  })
-
-  test('a thing takes room where it is, not where its middle is', async () => {
-    const { house: empty } = await fillProps(bedroomHouse(), {})
-    // Its middle is 20 cm outside the room, in the door: 75 cm of its length are on the floor.
-    const inDoor = { ...empty, objects: [{ ...bed, position: [1.3, -0.2] as P2 }] }
-    expect(freeFloor(inDoor, 'bed')).toBeCloseTo(1 - (width * (depth / 2 - 0.3)) / FLOOR, 2)
-    // From its end to the wall in the north are 1.65 m: looked for at points 10 cm apart, it is rather too little.
-    expect(emptySpot(inDoor, 'bed')).toBe(1.6)
-    // With its middle on the outline of the room it is the same thing 20 cm further in.
-    const onEdge = { ...empty, objects: [{ ...bed, position: [1.3, 0] as P2 }] }
-    expect(freeFloor(onEdge, 'bed')).toBeCloseTo(1 - (width * (depth / 2 - 0.1)) / FLOOR, 2)
-    // What stands behind the wall takes nothing, however near: no spot in the room is nearer to it than to the wall.
-    const outside = { ...empty, objects: [{ ...bed, position: [1.3, -0.1 - depth / 2] as P2 }, { ...bed, id: 'far', position: [9, 9] as P2 }] } // prettier-ignore
-    expect([freeFloor(outside, 'bed'), emptySpot(outside, 'bed')]).toEqual([1, 2.3])
-    // Nor what stands on another storey.
-    expect(freeFloor({ ...empty, objects: [{ ...bed, floor: 'upper' }] }, 'bed')).toBe(1)
-  })
-
-  test('a house that is not filled is refused with what to measure instead: an empty room would be the best', async () => {
-    const written = bedroomHouse(1)
-    const fill = 'measure the filled house, (await fillProps(house, files)).house'
-    for (const of of [freeFloor, emptySpot]) {
-      // @ts-expect-error a written house
-      const measured = () => of(written, 'bed')
-      expect(measured).toThrow(RangeError)
-      expect(measured).toThrow(
-        `room "bed" furnishes itself from "bedroom", and its things are not in this house: ${fill}`,
-      )
-    }
-    const { full } = await furnished(5)
-    expect(freeFloor(full, 'bed')).toBeLessThan(0.5)
-    // A copy of the filled one, as a worker sends it, has all it needs.
-    expect(freeFloor(structuredClone(full), 'bed')).toBe(freeFloor(full, 'bed'))
-
-    // A piece from a file has no size before it is filled in, nor where its file gave nothing.
-    const chair = {
-      id: 'c',
-      type: 'custom',
-      from: 'armchair',
-      floor: 'ground',
-      position: [1.3, 1.3] as P2,
-      rotation: 0,
-    }
-    const unsized = `object "c" is from "armchair" and has no parts, so nobody knows its size: ${fill}`
-    expect(() => freeFloor({ ...bedroomHouse(), objects: [chair] } as FilledHouse, 'bed')).toThrow(unsized)
-    const withChair = await fillProps({ ...bedroomHouse(), objects: [chair] }, {})
-    expect(freeFloor(withChair.house, 'bed')).toBeLessThan(0.95)
-    const missing = await fillProps({ ...bedroomHouse(), objects: [{ ...chair, from: 'none.prop.ts' }] }, {})
-    expect(missing.problems.map(({ message }) => message)).toEqual(['object "c": the file "none.prop.ts" is missing'])
-    expect(() => emptySpot(missing.house, 'bed')).toThrow('If this is the filled one, its problems say what is wrong')
-    // One that stands elsewhere is no matter of this room.
-    const away = { ...chair, position: [9, 9] as P2 }
-    expect(freeFloor({ ...bedroomHouse(), objects: [away] } as FilledHouse, 'bed')).toBe(1)
-  })
-
   test('of eight seeds of a small bedroom, those without a bed are dropped, and the widest free spot is shown', async () => {
     const { chosen, dropped, tried } = await bestOfMany({
       make: furnished,

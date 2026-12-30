@@ -1,5 +1,6 @@
 /** Make, drop, measure: the cheap parts, which all of them get. */
 import type { Turns } from '../steps.js'
+import { setNumber } from './named.js'
 import type { Candidate, Dropped, From, Many, Work } from './types.js'
 import { seedsOf } from './wish.js'
 
@@ -37,11 +38,14 @@ async function one<T, O>(wish: Many<T, O>, from: From<O>, work: Work): Promise<C
   }
   const measures: Record<string, number> = {}
   for (const [by, measure] of Object.entries(wish.measure ?? {}))
-    measures[by] = await ending('measure', by, async () => numberOf(by, await measure(made, from)))
+    setNumber(measures, by, await ending('measure', by, async () => numberOf(by, await measure(made, from))))
   return { ...from, made, measures, judged: {} }
 }
 
-/** All of them in the order they are made in, seed by seed: those that are left, and those that are not with the reason. */
+/**
+ * All of them in the order they are made in, seed by seed: those that are left, and those that are not with the reason.
+ * Stopped while the last one was made, it gives none.
+ */
 export async function candidates<T, O>(wish: Many<T, O>, turns: Turns, work: Work) {
   const left: Candidate<T, O>[] = []
   const dropped: Dropped<O>[] = []
@@ -59,5 +63,6 @@ export async function candidates<T, O>(wish: Many<T, O>, turns: Turns, work: Wor
         dropped.push({ ...from, at: end.at, ...(end.by !== undefined && { by: end.by }), reason: end.message })
       }
     }
+  work.signal?.throwIfAborted()
   return { left, dropped, tried: left.length + dropped.length }
 }
