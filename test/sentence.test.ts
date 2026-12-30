@@ -1,14 +1,18 @@
 import { describe, expect, test } from 'bun:test'
 import { lookIn } from '../src/house/look'
-import { standardPieces } from '../src/props/standard'
+import { fillProps } from '../src/index'
+import { standardPieces, STANDARD_ROOMS } from '../src/props/standard'
 import { TASTE } from '../src/pieces/taste'
 import {
   checkScenery,
   type Decide,
+  growPlan,
   growScenery,
+  homeFrom,
   type PlaceAnswer,
   placeFrom,
   type PlaceQuestion,
+  roomFrom,
 } from '../src/scenery/index'
 
 type Answers = Record<string, PlaceAnswer | undefined>
@@ -72,8 +76,8 @@ describe('a place of a sentence', () => {
       uses: { tavern: 7 },
       outside: { cars: 0, signals: false, pavements: false, stalls: 2, lamps: false, fields: false },
     })
-    // A drawing of the streets has no site for one.
-    expect(scenery.landmark).toBeUndefined()
+    // This drawing of the streets keeps a site only for one.
+    expect(scenery).toMatchObject({ landmark: 'station', layout: { sites: [{ id: 'green' }] } })
     expect(look.values).toMatchObject({ era: { rustic: 90, classic: 7 }, wood: '#a39a8c' })
     expect(scenery.look).toBe(look)
     expect(weights.style).toEqual({ frontier: 90, adobe: 10 })
@@ -162,6 +166,24 @@ describe('a place of a sentence', () => {
     expect(checkScenery(scenery)).toEqual([])
   })
 
+  test('has the landmark in a village and in the park of a city, with fewer houses where it has no room', async () => {
+    const harbour = model({ style: is('harbour'), layout: is('village'), water: is('sea'), landmark: is('lighthouse') })
+    const { scenery } = await placeFrom('A harbour with a lighthouse', harbour.decide)
+    expect(scenery).toMatchObject({ village: { houses: 45 }, landmark: 'lighthouse' })
+    const alpine = model({ style: is('chalet'), layout: is('village'), water: is('river'), landmark: is('chapel') })
+    const { scenery: high } = await placeFrom('A mountain village with a chapel', alpine.decide)
+    expect(high).toMatchObject({ village: { houses: 40 }, landmark: 'chapel' })
+    const brooklyn = model({ style: is('brownstone'), layout: is('city'), landmark: is('playground') })
+    const { scenery: city } = await placeFrom('A district with a playground', brooklyn.decide)
+    expect(city).toMatchObject({ city: {}, landmark: 'playground', changes: { 'block-2-1': 'none' } })
+    for (const one of [scenery, high, city]) {
+      const { grown, problems } = await growScenery(one, { only: 'layout' })
+      expect([problems, grown?.plots.filter(({ site }) => site).map(({ id }) => id)]).toEqual([[], ['green']])
+    }
+    const plain = model({ style: is('brownstone'), layout: is('city'), landmark: is('none') })
+    expect((await placeFrom('A district', plain.decide)).scenery).not.toHaveProperty('changes')
+  }, 30_000)
+
   test('is none without a style, without a sentence, or when it was stopped', async () => {
     const refused = model({ style: { type: 'refusal' } })
     await expect(placeFrom('Nothing', refused.decide)).rejects.toThrow(/declines to say what the houses look like/)
@@ -187,6 +209,182 @@ describe('a place of a sentence', () => {
     expect([asked.length, heard]).toEqual([1, [stop.signal]])
   })
 })
+
+describe('a home of a sentence', () => {
+  /** As it was answered for "A family house with three children", in short. */
+  const FAMILY: Answers = {
+    people: is('five'),
+    bedrooms: is('unsaid', { four: 0.1 }),
+    baths: is('unsaid'),
+    storeys: is('two'),
+    size: is('usual'),
+    type: is('corridor'),
+    shape: is('unsaid'),
+    kitchen: is('back'),
+    room_study: { noul: 0.7 },
+    color_wood: is('b8874f', { dcc39a: 0.1 }),
+    color_paint: is('none'),
+    lived_full: is('full'),
+    lived_tidy: is('usual'),
+    taste_era: is('modern'),
+  }
+
+  test('is what growPlan takes, and a look', async () => {
+    const { asked, decide } = model(FAMILY)
+    const { wishes, look, weights, missing } = await homeFrom('A family house with\nthree children', decide, {
+      seed: 3,
+    })
+    expect(asked.map(({ state }) => state)).toEqual(['A family house with three children'])
+    expect(wishes).toEqual({
+      seed: 3,
+      people: 5,
+      bedrooms: 4,
+      storeys: 2,
+      rooms: ['study'],
+      type: 'corridor',
+      kitchen: 'back',
+    })
+    // One of each, since a house by itself rolls nothing by its seed, and nothing of what is as usual.
+    expect(look.values).toMatchObject({ era: 'modern', wood: '#b8874f', full: 1 })
+    for (const name of ['paint', 'tidy']) expect(look.values).not.toHaveProperty(name)
+    expect(lookIn(JSON.stringify(look)).wrong).toEqual([])
+    expect([weights.people, missing]).toEqual([{ five: 90 }, []])
+    expect(growPlan({ ...wishes, seed: 4 }).house).toBeDefined()
+    const { house } = growPlan({ bedrooms: 1 })
+    const { problems } = await fillProps({ ...house!, look }, {}, { timeout: 60_000 })
+    expect(problems.filter(({ severity }) => severity === 'error')).toEqual([])
+  }, 60_000)
+
+  test('counts guests, has the size that is said, and no storeys in a flat', async () => {
+    const wishesOf = async (said: Answers) => (await homeFrom('A home', model({ ...FAMILY, ...said }).decide)).wishes
+    const guests = { room_guestroom: { noul: 0.9 }, storeys: is('one') }
+    expect(await wishesOf(guests)).toMatchObject({ bedrooms: 5, rooms: ['study', 'guestroom'] })
+    expect(await wishesOf({ ...guests, bedrooms: is('three') })).toMatchObject({ bedrooms: 3 })
+    expect(await wishesOf({ ...guests, people: is('one') })).toMatchObject({ people: 1, bedrooms: 2 })
+    const small = await wishesOf({ people: is('one'), type: is('flat'), size: is('small') })
+    expect(small).toMatchObject({ type: 'flat', area: expect.any(Number) })
+    expect(small).not.toHaveProperty('storeys')
+  }, 30_000)
+
+  test('does without what does not go together, and what is said goes last', async () => {
+    const villa = {
+      people: is('six'),
+      bedrooms: is('five'),
+      shape: is('courtyard'),
+      type: is('hall'),
+      size: is('grand'),
+    }
+    const { wishes } = await homeFrom('A villa around a courtyard', model({ ...FAMILY, ...villa }).decide)
+    expect(wishes).toMatchObject({ bedrooms: 5, shape: 'courtyard' })
+    expect(wishes).not.toHaveProperty('storeys')
+    expect(growPlan(wishes).house).toBeDefined()
+    // These two never go together, whatever its size.
+    const row = await homeFrom('A row', model({ type: is('shotgun'), shape: is('L'), size: is('small') }).decide)
+    expect(row.wishes).toMatchObject({ type: 'shotgun', area: expect.any(Number) })
+    expect(row.wishes).not.toHaveProperty('shape')
+  }, 30_000)
+
+  test('hears a hall and a simple block where another would come of the rest', async () => {
+    const wishesOf = async (said: Answers) => (await homeFrom('A home', model({ ...FAMILY, ...said }).decide)).wishes
+    expect(await wishesOf({ type: is('hall'), shape: is('long') })).toMatchObject({ type: 'hall', shape: 'long' })
+    const corridor = await wishesOf({ type: is('corridor'), shape: is('compact') })
+    expect(corridor).toMatchObject({ type: 'corridor', shape: 'compact' })
+  }, 30_000)
+
+  test('has a home for guests and for who lives there, also when nobody says how many', async () => {
+    const { wishes } = await homeFrom('Friends stay over', async () => ({ answers: { room_guestroom: { noul: 0.9 } } }))
+    expect(wishes).toEqual({ seed: 1, bedrooms: 2, rooms: ['guestroom'] })
+  })
+
+  test('has what is usual where there is no answer, and says of what', async () => {
+    const questions: string[] = []
+    const { wishes, look, missing } = await homeFrom('A home', async (request) => {
+      questions.push(...Object.keys(request.questions))
+      return { answers: {} }
+    })
+    expect([wishes, look]).toEqual([{ seed: 1 }, { values: {} }])
+    expect(missing).toEqual(questions)
+    await expect(homeFrom(' ', () => Promise.reject(new Error('asked')))).rejects.toThrow(
+      'no sentence to make a home of',
+    )
+  }, 30_000)
+})
+
+describe('a room of a sentence', () => {
+  /** As it was answered for "The bedroom of twins who share a bunk bed", in short. */
+  const TWINS: Answers = {
+    kind: is('children', { bedroom: 0.1 }),
+    color_paint: is('b4c4d0'),
+    lived_tidy: is('messy'),
+    taste_pattern: is('bands'),
+    option_bunk: is('yes'),
+    option_children: is('2 children', { '1 children': 0.1 }),
+    option_desk: is('unsaid'),
+  }
+
+  test('is a standard room with its options, and a look', async () => {
+    const { asked, decide } = model(TWINS)
+    const { room, weights, missing } = await roomFrom('The bedroom of twins', decide, { seed: 2 })
+    expect(Object.keys((asked[0]!.questions.kind as { criteria: object }).criteria)).toEqual(
+      Object.keys(STANDARD_ROOMS),
+    )
+    // How full and tidy it is and its colors are in the look already.
+    expect(Object.keys(asked[1]!.questions)).toEqual(['option_bunk', 'option_children', 'option_desk'])
+    expect(room).toMatchObject({ from: 'children', seed: 2, options: { bunk: true, children: 2 } })
+    expect(room.look.values).toMatchObject({ pattern: 'bands', paint: '#b4c4d0', tidy: 0.1 })
+    expect([weights.kind, missing]).toEqual([{ children: 90, bedroom: 10 }, []])
+    // The best first, also of numbers.
+    expect(Object.keys(weights.option_children!)).toEqual(['2 children', '1 children'])
+
+    const { house } = growPlan({ bedrooms: 1 })
+    Object.assign(
+      house!.floors[0]!.rooms.find(({ id }) => id === 'bedroom')!,
+      room,
+    )
+    const filled = await fillProps(house!, {}, { timeout: 60_000 })
+    expect(filled.problems.filter(({ severity }) => severity === 'error')).toEqual([])
+    expect(filled.house.floors[0]!.rooms.find(({ id }) => id === 'bedroom')!.walls).toBe('plaster:#b4c4d0')
+    expect(filled.house.objects.some(({ from }) => from === 'bunkbed')).toBe(true)
+  }, 30_000)
+
+  test('sets only what the sentence says and is not usual', async () => {
+    const said = { kind: is('bath'), option_wash: { choice: 'tub', probabilities: { tub: 0.5, any: 0.4 } } }
+    const roomOf = async (more: Answers) => (await roomFrom('A bath', model({ ...said, ...more }).decide)).room
+    // Empty, so that nothing stays of what the room had before.
+    expect((await roomOf({ option_washer: is('yes') })).options).toEqual({})
+    expect(await roomOf({ option_washer: is('no') })).toMatchObject({ options: { washer: false } })
+  })
+
+  test('is none without a kind', async () => {
+    const { decide } = model({ kind: { type: 'refusal' } })
+    await expect(roomFrom('Nothing', decide)).rejects.toThrow(
+      /declines to say what kind of room it is, .* there is no room/,
+    )
+  })
+})
+
+test('nobody is asked for a seed that no file takes, or a choice among plain numbers', async () => {
+  for (const seed of [-1, 1.5, Number.NaN]) {
+    let asked = 0
+    const decide: Decide = async () => ({ answers: {}, asked: asked++ })
+    for (const from of [placeFrom, homeFrom, roomFrom])
+      await expect(from('A sentence', decide, { seed })).rejects.toThrow('seed must be a whole number like 7')
+    expect(asked).toBe(0)
+  }
+  const { decide, asked } = model({})
+  for (const kind of Object.keys(STANDARD_ROOMS))
+    await roomFrom('A room', async (request) => {
+      const said = await decide(request, {})
+      return { answers: { ...said.answers, ...('kind' in request.questions && { kind: is(kind) }) } }
+    })
+  await placeFrom('A town', decide)
+  await homeFrom('A home', decide)
+  const names = asked.flatMap(({ questions }) =>
+    Object.values(questions).flatMap((one) => (one.type === 'choice' ? Object.keys(one.criteria) : [])),
+  )
+  // An object has those first and in their own order.
+  expect(names.filter((name) => /^\d+$/.test(name))).toEqual([])
+}, 30_000)
 
 async function firstQuestions(): Promise<Record<string, Record<string, string>>> {
   let all: Record<string, PlaceQuestion> = {}

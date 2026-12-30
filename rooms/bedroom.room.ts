@@ -1,7 +1,7 @@
 import type { Dice, OptionsOf, Place, Things, Where, Zone, ZoneWall } from 'formhouse/room'
 
 export const meta = {
-  about: 'A bedroom: a bed for one or two, a wardrobe, and what else there is room for',
+  about: 'A bedroom: a bed for one or two, a wardrobe, and a desk or a chair to read in where there is room',
   roles: ['bedroom'],
   tags: [],
 } as const
