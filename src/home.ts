@@ -77,6 +77,16 @@ declare global {
     bend: number
     closed?: true
   }
+  /** 2D corners on a circle or ellipse, for an `outline` or `holes`: degrees, 0 is to the right and 90 up. */
+  function arcPoints(fields: {
+    center?: [number, number]
+    radius: number | [number, number]
+    from?: number
+    to?: number
+    steps?: number
+  }): P2[]
+  /** Shifts every edge of a 2D outline outwards (`by > 0`) or inwards (`by < 0`) with sharp corners. */
+  function offset(points: P2[], by: number): P2[]
   /** How much there is of everything so far: the rooms are still empty, so its pieces are those the program has put there. */
   function quantities(): Quantities
   function pattern(name: string, fields?: { svg: string; size: P2; roughness?: number } | null): unknown

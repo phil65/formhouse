@@ -16,6 +16,8 @@ export class CodeError extends Error {
     readonly logs: string[] = [],
     /** Where exactly, for what can't be read. */
     readonly at?: { line: number; column: number },
+    /** A name it has that is there already. */
+    readonly twice?: string,
   ) {
     super(message)
   }
@@ -155,7 +157,7 @@ export function codeOf(source: string, options: CodeOptions): Code {
     // Alone it could be read, so it has a name that is there already.
     const { line } = errorOf(whole.error, around, 'run')
     const name = /'(\w+)' has already/.exec(whole.error.message)?.[1] ?? 'RegExp'
-    throw new CodeError(`${name} is there already: take another name.`, line, 'run')
+    throw new CodeError(`${name} is there already: take another name.`, line, 'run', [], undefined, name)
   }
   const code = async (globals: Runtime.Globals, options: RunOptions = {}): Promise<Run> => {
     const { timeout: milliseconds, signal } = options

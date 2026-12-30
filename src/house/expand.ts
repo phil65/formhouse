@@ -3,7 +3,7 @@
  * part. What measures, checks or draws them goes through `expanded`, which makes them of the plain shapes.
  */
 import { bentLine, curved, distinct } from './curve.js'
-import type { Cut, P2, P3, Part, Repeat } from './schema.js'
+import type { Cut, Joint, P2, P3, Part, Repeat } from './schema.js'
 
 /** Copies of one part, and of all its repeats together. */
 export const MOST_COPIES = 2000
@@ -85,7 +85,7 @@ function put<T extends Part | Cut>(part: T, pose: Pose): T {
     ...(rest as T),
     at: there.at.map(exact) as P3,
     ...((x || y || z) && { rotate: x || y ? [x, y, z] : z }),
-    ...('cut' in part && part.cut && { cut: part.cut.map((cut) => put(cut, pose)) }),
+    ...('cut' in part && part.cut && { cut: part.cut.flatMap((cut) => cutSingles(cut).map((one) => put(one, pose))) }),
   }
 }
 
@@ -98,6 +98,113 @@ const axisOf = (around: 'x' | 'y' | 'z' | P3): P3 => {
 
 /** How to turn things about a point: by these degrees, or so that what is up points to another one. */
 export type Turn = { about: P3 } & ({ rotate: number | P3 } | { toward: P3 })
+
+/** How a `group()` transforms its parts: mirror, then turn about a pivot, then shift. */
+export interface GroupTransform {
+  mirror?: 'x' | 'y' | 'xy'
+  about?: P3
+  rotate?: number | P3
+  toward?: P3
+  at?: P3
+}
+
+/**
+ * Turns a joint by a rotation matrix about `about`, or returns an error when a hinge axis no longer lies along x, y or z.
+ */
+function turnJoint(joint: Joint, pose: Pose, partName: string): Joint | string {
+  const { turn } = pose
+  const dir = (v: P3) => placed({ turn, at: [0, 0, 0] }, v).map(exact) as P3
+  if (joint.by) return { ...joint, by: dir(joint.by) }
+  if (!joint.at) return joint
+  const at = placed(pose, joint.at).map(exact) as P3
+  const v = dir(AXES[joint.axis ?? 'z'])
+  const axes = ['x', 'y', 'z'] as const
+  const main = v.findIndex((c) => Math.abs(c) > 1 - 1e-6)
+  if (main < 0)
+    return `"${partName}" has a hinge whose axis would no longer lie along x, y or z; turn by right angles or add the joint afterwards`
+  const axis = axes[main]!
+  const sign = Math.sign(v[main]!)
+  return {
+    ...joint,
+    at,
+    ...(axis === 'z' ? { axis: undefined } : { axis }),
+    ...(joint.turn !== undefined && { turn: exact(joint.turn * sign) }),
+  }
+}
+
+/** Rotation matrix and translation of turning about `about`. */
+export function turnPose(by: Turn): Pose {
+  const { about } = by
+  const { turn } = 'rotate' in by ? poseOf({ rotate: by.rotate }) : { turn: upTo(minus(by.toward, about)) }
+  const off = placed({ turn, at: [0, 0, 0] }, about)
+  return { turn, at: minus(about, off) }
+}
+
+/**
+ * Applies a group's `mirror`, `rotate`/`toward` (about `about`), and `at` to one part, returning the resulting plain parts
+ * or an error message.
+ */
+export function transformPart(part: Part, op: GroupTransform): Part[] | string {
+  const label = part.name ?? part.shape
+  let list: Part[] = [part]
+  if (op.mirror) {
+    if (part.joint)
+      return `"${label}" has a joint and can't be mirrored in a group: write both sides with joints of their own`
+    const xs = [1, ...(op.mirror.includes('x') ? [-1] : [])]
+    const ys = [1, ...(op.mirror.includes('y') ? [-1] : [])]
+    list = xs.flatMap((mx) =>
+      ys.flatMap((my) => {
+        if (mx > 0 && my > 0) return [part]
+        const base = part.repeat || part.mirror || part.shape === 'ring' ? singles(part) : [part]
+        return base.map((one) => mirrored(one, mx, my))
+      }),
+    )
+  }
+  if (op.rotate !== undefined || op.toward !== undefined) {
+    const about = op.about ?? ([0, 0, 0] as P3)
+    const by: Turn = op.toward ? { about, toward: op.toward } : { about, rotate: op.rotate! }
+    const pose = turnPose(by)
+    const next: Part[] = []
+    for (const one of list) {
+      let joint: Joint | undefined
+      if (one.joint) {
+        const moved = turnJoint(one.joint, pose, label)
+        if (typeof moved === 'string') return moved
+        joint = moved
+      }
+      const { joint: _, ...plain } = one
+      const turned = turnedAbout(plain, by)
+      if (!turned) return `"${label}" repeats along a path; turn its path instead`
+      for (const item of turned) {
+        const cleanJoint =
+          joint && (Object.fromEntries(Object.entries(joint).filter(([, v]) => v !== undefined)) as Joint)
+        next.push(cleanJoint ? { ...item, joint: cleanJoint } : item)
+      }
+    }
+    list = next
+  }
+  if (op.at && op.at.some(Boolean)) {
+    const by = op.at
+    const next: Part[] = []
+    for (const one of list) {
+      const m = one.mirror ?? ''
+      const brokenMirror = (m.includes('x') && by[0] !== 0) || (m.includes('y') && by[1] !== 0)
+      const expanded = brokenMirror ? singles(one) : [one]
+      for (const item of expanded) {
+        const moved = shifted(item, by)
+        const { joint } = moved
+        if (joint?.at) {
+          const at = joint.at.map((v, i) => exact(v + by[i]!)) as P3
+          next.push({ ...moved, joint: { ...joint, at } })
+        } else {
+          next.push(moved)
+        }
+      }
+    }
+    list = next
+  }
+  return list
+}
 
 /**
  * A part turned as a whole, with its cuts and copies; undefined for copies along a line, which always stand upright. It
@@ -119,7 +226,17 @@ export function turnedAbout(part: Part, by: Turn): Part[] | undefined {
       [0, 1, 2].every((k) => k === i || Math.abs(turn[i]![k]!) + Math.abs(turn[k]![i]!) < 1e-9),
   )
   if (!kept) return singles(part).flatMap((single) => turnedAbout(single, by)!)
-  const there: Part = { ...put(one as Part, pose), ...(mirror && { mirror: part.mirror }) }
+  const { cut: ownCut, ...base } = one
+  const movedCut = ownCut?.flatMap(
+    (cut) =>
+      (turnedAbout(cut as unknown as Part, by) as unknown as Cut[] | undefined) ??
+      cutSingles(cut).flatMap((single) => turnedAbout(single as unknown as Part, by) as unknown as Cut[]),
+  )
+  const there: Part = {
+    ...put(base as Part, pose),
+    ...(movedCut && { cut: movedCut }),
+    ...(mirror && { mirror: part.mirror }),
+  }
   if (!repeat) return [there]
   const way = (v: P3) => placed({ turn, at: [0, 0, 0] }, v).map(exact) as P3
   const spot = (v: P3) => placed(pose, v).map(exact) as P3
@@ -224,6 +341,18 @@ export function repeated(part: Part): Part[] {
   return all.slice(0, MOST_COPIES)
 }
 
+/** How many copies a cut makes (with `repeat` and `mirror`), the first one included. */
+export function cutCopiesOf({ repeat, mirror }: Pick<Cut, 'repeat' | 'mirror'>): number {
+  const sides = mirror === 'xy' ? 4 : mirror ? 2 : 1
+  return copiesOf(repeat) * sides
+}
+
+/** A cut expanded into plain cuts without `repeat` or `mirror`. */
+export function cutSingles(cut: Cut): Cut[] {
+  if (!cut.repeat && !cut.mirror) return [cut]
+  return singles(cut as unknown as Part) as unknown as Cut[]
+}
+
 /** Its copies, and the mirrored ones too, as parts of their own. */
 export function singles(part: Part): Part[] {
   // Of an open ring only the line that it is can be mirrored.
@@ -264,17 +393,26 @@ function mirrored(part: Part, mx: number, my: number): Part {
     ...(holes && { holes: holes.map(corners) }),
     ...(sections && { sections: sections.map(([up = 0, w = 0, d = 0, a = 0, b = 0]) => [up, w, d, a * mx, b * my]) }),
     ...(points && { points: points.map(([a, b, c]): P3 => [a * mx, b * my, c]) }),
-    ...(cut && { cut: cut.map((one) => mirrored(one, mx, my) as Cut) }),
+    ...(cut && {
+      cut: cut.flatMap((one) =>
+        cutSingles(one).map((single) => mirrored(single as unknown as Part, mx, my) as unknown as Cut),
+      ),
+    }),
   }
 }
 
 /** The place of a part and of its copies, moved by this. */
 export function shifted(part: Part, by: P3): Part {
   const add = (at: P3 = [0, 0, 0]) => at.map((v, i) => exact(v + by[i]!)) as P3
+  const shiftCut = (cut: Cut): Cut[] => {
+    const m = cut.mirror ?? ''
+    if ((m.includes('x') && by[0] !== 0) || (m.includes('y') && by[1] !== 0)) return cutSingles(cut).flatMap(shiftCut)
+    return [shifted(cut as unknown as Part, by) as unknown as Cut]
+  }
   const here = (one: Part): Part => ({
     ...one,
     at: add(one.at),
-    ...(one.cut && { cut: one.cut.map((cut) => ({ ...cut, at: add(cut.at) })) }),
+    ...(one.cut && { cut: one.cut.flatMap(shiftCut) }),
   })
   if (!part.repeat) return here(part)
   const steps = listOf(part.repeat)

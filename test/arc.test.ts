@@ -1,10 +1,15 @@
 import { describe, expect, test } from 'bun:test'
-import { arc } from '../src/props/arc'
+import { arc, arcPoints, offset } from '../src/props/arc'
+import { rebuild } from '../src/agent/carpentry'
+import { createTools } from '../src/agent/tools'
 import { partGeometry } from '../src/build/shapes'
+import { exampleHouse } from '../src/example'
 import { partBoxes } from '../src/house/catalog'
 import { expanded, lineOf, stripOf, tubeOf } from '../src/house/expand'
 import { massOf } from '../src/house/mass'
 import type { P2, P3, Part } from '../src/house/schema'
+import { HouseStore } from '../src/house/store'
+import { HouseProgram } from '../src/scenery/house-program'
 
 const SURFACE = { surface: 'red' }
 /** The corners of a tube as it is drawn, in the frame of the piece. */
@@ -133,5 +138,171 @@ describe('bent tubes with odd paths', () => {
   test('half of a band weighs what is drawn of it', () => {
     const band: Part = { shape: 'tube', ...arc({ radius: 1, from: 0, to: 90 }), thick: [1.8, 1], profile: [[0.5, 0], [1, 0], [1, 1], [0.5, 1]], surface: 'red', material: 'water' } // prettier-ignore
     expect(massOf({ type: 'custom', parts: [band] } as never)!.kg / 1000 / volumeOf(band)).toBeCloseTo(1, 2)
+  })
+})
+
+describe('arcPoints and offset', () => {
+  test('arcPoints returns corners on a circle or ellipse without duplicating a full loop', () => {
+    const semi = arcPoints({ center: [1, 2], radius: 0.5, from: 0, to: 180 })
+    expect(semi).toHaveLength(19)
+    expect(semi[0]).toEqual([1.5, 2])
+    expect(semi[9]).toEqual([1, 2.5])
+    expect(semi.at(-1)).toEqual([0.5, 2])
+    for (const [x, z] of semi) expect(Math.hypot(x - 1, z - 2)).toBeCloseTo(0.5, 5)
+
+    const full = arcPoints({ radius: 1, steps: 8 })
+    expect(full).toHaveLength(8)
+    expect(full[0]).toEqual([1, 0])
+    expect(full[2]).toEqual([0, 1])
+
+    const oval = arcPoints({ center: [0, 1], radius: [2, 0.5], from: 0, to: 180, steps: 4 })
+    expect(oval).toEqual([
+      [2, 1],
+      [1.414214, 1.353553],
+      [0, 1.5],
+      [-1.414214, 1.353553],
+      [-2, 1],
+    ])
+  })
+
+  test('arcPoints says what is wrong', () => {
+    expect(() => arcPoints({})).toThrow('radius must be a number above 0')
+    expect(() => arcPoints({ radius: [1, -1] })).toThrow('radius must be a number above 0')
+    expect(() => arcPoints({ radius: 1, center: [1] })).toThrow('center is [x, z]')
+    expect(() => arcPoints({ radius: 1, from: 0, to: 400 })).toThrow('from 0 to 400 is no part of a circle')
+    expect(() => arcPoints({ radius: 1, steps: 2 })).toThrow('steps must be a whole number from 3 to 199')
+  })
+
+  test('offset shifts convex and concave outlines outwards or inwards regardless of winding', () => {
+    const rect: P2[] = [
+      [0, 0],
+      [2, 0],
+      [2, 1],
+      [0, 1],
+    ]
+    expect(offset(rect, -0.1)).toEqual([
+      [0.1, 0.1],
+      [1.9, 0.1],
+      [1.9, 0.9],
+      [0.1, 0.9],
+    ])
+    expect(offset(rect, 0.25)).toEqual([
+      [-0.25, -0.25],
+      [2.25, -0.25],
+      [2.25, 1.25],
+      [-0.25, 1.25],
+    ])
+    // Reversed (clockwise) winding still insets with by < 0 and outsets with by > 0.
+    expect(offset(rect.toReversed(), -0.1)).toEqual(offset(rect, -0.1).toReversed())
+    expect(offset(rect, 0)).toEqual(rect)
+
+    // Concave L-shape
+    const l: P2[] = [
+      [0, 0],
+      [2, 0],
+      [2, 1],
+      [1, 1],
+      [1, 2],
+      [0, 2],
+    ]
+    expect(offset(l, -0.2)).toEqual([
+      [0.2, 0.2],
+      [1.8, 0.2],
+      [1.8, 0.8],
+      [0.8, 0.8],
+      [0.8, 1.8],
+      [0.2, 1.8],
+    ])
+    expect(offset(l, 0.2)).toEqual([
+      [-0.2, -0.2],
+      [2.2, -0.2],
+      [2.2, 1.2],
+      [1.2, 1.2],
+      [1.2, 2.2],
+      [-0.2, 2.2],
+    ])
+  })
+
+  test('offset reports the largest working inset when nothing is left or it splits', () => {
+    const rect: P2[] = [
+      [0, 0],
+      [2, 0],
+      [2, 1],
+      [0, 1],
+    ]
+    let message = ''
+    try {
+      offset(rect, -0.6)
+    } catch (error) {
+      message = (error as Error).message
+    }
+    expect(message).toContain('leaves nothing or splits')
+    const limit = Number(/at most (-?\d+(?:\.\d+)?) m/.exec(message)![1])
+    expect(limit).toBeLessThan(0)
+    expect(limit).toBeGreaterThan(-0.5)
+    expect(() => offset(rect, limit)).not.toThrow()
+
+    // Dumbbell with a 0.2 m waist splits before either lobe vanishes.
+    const dumbbell: P2[] = [
+      [-1, -0.5],
+      [-0.2, -0.5],
+      [-0.2, -0.1],
+      [0.2, -0.1],
+      [0.2, -0.5],
+      [1, -0.5],
+      [1, 0.5],
+      [0.2, 0.5],
+      [0.2, 0.1],
+      [-0.2, 0.1],
+      [-0.2, 0.5],
+      [-1, 0.5],
+    ]
+    let split = ''
+    try {
+      offset(dumbbell, -0.15)
+    } catch (error) {
+      split = (error as Error).message
+    }
+    expect(split).toContain('leaves nothing or splits')
+    const waistLimit = Number(/at most (-?\d+(?:\.\d+)?) m/.exec(split)![1])
+    expect(waistLimit).toBeLessThan(-0.09)
+    expect(waistLimit).toBeGreaterThan(-0.1)
+    expect(() => offset(dumbbell, waistLimit)).not.toThrow()
+
+    // Outward offset of a C-shape crosses itself across the 0.2 m opening.
+    const cShape: P2[] = [
+      [0, 0],
+      [1, 0],
+      [1, 0.4],
+      [0.2, 0.4],
+      [0.2, 0.6],
+      [1, 0.6],
+      [1, 1],
+      [0, 1],
+    ]
+    expect(() => offset(cShape, 0.15)).toThrow('makes the outline cross itself')
+  })
+
+  test('arcPoints and offset work in workshop, run, and *.house.ts', async () => {
+    const step = `const outer = [[-0.3, 0], [0.3, 0], ...arcPoints({ center: [0, 0.5], radius: 0.3, from: 0, to: 180 })]
+part('frame', { shape: 'outline', outline: outer, holes: [offset(outer, -0.04)], thick: 0.03, surface: 'wood' })`
+    const { draft, stopped } = await rebuild({ steps: [step], values: {} }, undefined)
+    expect(stopped).toEqual([])
+    expect(draft.parts[0]!.holes![0]!.length).toBe(draft.parts[0]!.outline!.length)
+
+    const store = new HouseStore({ original: exampleHouse() })
+    const run = createTools(store).find((t) => t.name === 'run')!
+    const out = await run.handler({
+      code: `const p = arcPoints({ radius: 1, steps: 4 }); return offset(p, -0.1).length`,
+      label: 'check helpers',
+    })
+    expect(out).toEqual([{ type: 'text', text: '4' }])
+
+    const program = await HouseProgram.read(`export default function () {
+      const pts = offset(arcPoints({ radius: 0.5, steps: 6 }), 0.1)
+      add('custom', { parts: [{ shape: 'outline', outline: pts, thick: 0.02, surface: 'wood' }] }, 'room-1')
+    }`)
+    const house = await program.build({ seed: '1', set: {}, name: 'Test' })
+    expect(house.objects.some((o) => o.parts?.[0]?.outline?.length === 6)).toBe(true)
   })
 })

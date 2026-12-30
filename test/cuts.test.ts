@@ -10,6 +10,8 @@ import { exampleHouse } from '../src/example'
 import { partBoxes, turnedPart } from '../src/house/catalog'
 import { volumeOf } from '../src/house/carve'
 import { checkHouse } from '../src/house/check'
+import { movedTo } from '../src/house/cuts'
+import { turnedAbout } from '../src/house/expand'
 import type { Cut, HouseObject, P2, P3, Part } from '../src/house/schema'
 import { skinOf } from '../src/house/solids'
 import { validateObject } from '../src/house/validate'
@@ -575,5 +577,62 @@ export default () => ({ parts: [
     expect(worktop).toBeCloseTo((1.2 * 0.6 - 0.5 * 0.4) * 0.04 - (Math.PI / 6) * 0.3 * 0.3 * 0.03, 3)
     expect(bowl).toBeGreaterThan(0.005)
     expect(partBoxes(shown[1]!)[0]!.max[2]).toBe(0.3)
+  })
+})
+
+describe('repeat and mirror on a cut', () => {
+  test('row of repeated holes and mirrored cutouts remove the expected volume', () => {
+    const row = part([box([0.1, 0.2, 1.2], [-0.3, 0, -0.1], { repeat: { count: 4, step: [0.2, 0, 0] } })])
+    expect(wrongIn(row)).toEqual([])
+    expect(left(row)).toBeCloseTo(WHOLE - 4 * 0.1 * 0.2 * 0.9, 4)
+
+    const four = part([box([0.1, 0.1, 1.2], [0.25, 0.15, -0.1], { mirror: 'xy' })])
+    expect(wrongIn(four)).toEqual([])
+    expect(left(four)).toBeCloseTo(WHOLE - 4 * 0.1 * 0.1 * 0.9, 4)
+
+    const both = part([
+      box([0.08, 0.08, 1.2], [0.15, 0.15, -0.1], { repeat: { count: 2, step: [0.2, 0, 0] }, mirror: 'y' }),
+    ])
+    expect(wrongIn(both)).toEqual([])
+    expect(left(both)).toBeCloseTo(WHOLE - 4 * 0.08 * 0.08 * 0.9, 4)
+  })
+
+  test('moving, turning and putting a part with repeated or mirrored cuts preserves the carved volume', () => {
+    const board = part([
+      box([0.1, 0.1, 1.2], [0.25, 0.15, -0.1], { mirror: 'x' }),
+      box([0.08, 0.08, 1.2], [-0.2, -0.15, -0.1], { repeat: { count: 3, step: [0.2, 0, 0] } }),
+    ])
+    const expected = WHOLE - (2 * 0.1 * 0.1 + 3 * 0.08 * 0.08) * 0.9
+    expect(left(board)).toBeCloseTo(expected, 4)
+
+    const moved = movedTo(board, [0.5, 0, 0.2])
+    expect(wrongIn(moved)).toEqual([])
+    expect(left(moved)).toBeCloseTo(expected, 4)
+
+    const [turned] = turnedAbout(board, { about: [0, 0, 0], rotate: [0, 0, 35] })!
+    expect(wrongIn(turned!)).toEqual([])
+    expect(left(turned!)).toBeCloseTo(expected, 4)
+
+    const [placed] = onto([board], { id: 'shelf', at: [1, 2, 0.5], turn: 90 })
+    expect(wrongIn(placed!)).toEqual([])
+    expect(left(placed!)).toBeCloseTo(expected, 4)
+  })
+
+  test('validates keep, count limit, repeat fields, and missed copies', () => {
+    expect(wrongIn(part([box([0.2, 0.2, 1.2], [0.2, 0, -0.1], { keep: true, mirror: 'x' })]))[0]).toContain(
+      'keep: true cannot be combined with repeat or mirror',
+    )
+    expect(
+      wrongIn(
+        part([box([0.01, 0.01, 1.2], [-0.4, 0, -0.1], { repeat: { count: 31, step: [0.02, 0, 0] }, mirror: 'x' })]),
+      )[0],
+    ).toContain('62 cuts together, at most 60')
+    expect(wrongIn(part([box([0.1, 0.1, 1.2], [0, 0, -0.1], { repeat: { step: [0.1, 0, 0] } })]))[0]).toContain(
+      'repeat needs count',
+    )
+    // Copy 3 lands outside the 1 m wide board (x = -0.5 to 0.5).
+    expect(
+      wrongIn(part([box([0.1, 0.1, 1.2], [0, 0, -0.1], { repeat: { count: 3, step: [0.4, 0, 0] } })]))[0],
+    ).toContain('cut 1: takes nothing away')
   })
 })

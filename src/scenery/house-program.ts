@@ -45,6 +45,8 @@ export const HOUSE_FUNCTIONS = [
   'prop',
   'power',
   'arc',
+  'arcPoints',
+  'offset',
   'quantities',
 ] as const
 

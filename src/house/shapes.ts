@@ -86,7 +86,7 @@ export const surface = test({ type: 'string', description: `A${SURFACE.slice(1)}
   return /^[\p{L}\d][\p{L}\d _.-]*$/u.test(name) && (tint === undefined || color(tint)) ? undefined : SURFACE
 })
 /** More are hardly one part any more. */
-const MOST_CUTS = 60
+export const MOST_CUTS = 60
 const cuts = test({ ...many('cut').schema, maxItems: MOST_CUTS }, (v) =>
   Array.isArray(v) && v.length <= MOST_CUTS ? undefined : `a list of at most ${MOST_CUTS} shapes to take out of it`,
 )
@@ -529,6 +529,8 @@ export const SHAPES = {
     half: PART.half,
     hollow: PART.hollow,
     points: PART.points,
+    mirror: PART.mirror,
+    repeat: PART.repeat,
   },
 } satisfies Record<string, Shape>
 

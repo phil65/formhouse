@@ -57,7 +57,7 @@ export default function mailbox(_: Where, _dice: Dice, set: OptionsOf<typeof opt
   const paint = \`lacquer:\${set.paint}\`
   const half = 0.28
   const round = height - half
-  const curve = Array.from({ length: 13 }, (_, i): [number, number] => [half * Math.cos((i * Math.PI) / 12), round + half * Math.sin((i * Math.PI) / 12)])
+  const curve = arcPoints({ center: [0, round], radius: half, from: 0, to: 180, steps: 12 })
   return {
     name: 'Mailbox',
     parts: [

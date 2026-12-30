@@ -57,6 +57,15 @@ describe('a build', () => {
     expect(back.house).toEqual(await built())
   })
 
+  test('has arcPoints and offset, unless its program has names of its own like that', async () => {
+    const board = (outline: string, top = '') =>
+      `${top}\nexport default () => ({ things: [thing('board', { parts: [{ shape: 'outline', outline: ${outline}, thick: 0.1, surface: 'wood' }] })] })`
+    const { house } = await rebuild(blank(), 'sign', { code: board('offset(arcPoints({ radius: 1, steps: 8 }), 0.1)') })
+    expect(house.objects[0]!.parts![0]!.outline).toHaveLength(8)
+    const own = await rebuild(blank(), 'sign', { code: board('[[0, 0], [offset, 0], [0, 1]]', 'const offset = 0.5') })
+    expect(own.house.objects[0]!.parts![0]!.outline![1]).toEqual([0.5, 0])
+  })
+
   test('stands and is turned where it is said', async () => {
     const house = await built({ position: [100, 50], rotation: 90 })
     expect(at(house, 'north')).toMatchObject({ position: [76, 50], rotation: 90 })
