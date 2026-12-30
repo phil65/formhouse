@@ -525,7 +525,8 @@ describe('the file of a room', () => {
     ] })`
     const { house, problems } = await checkRoom(text)
     expect(namesIn(house, 'room')).toEqual(['good'])
-    expect(problems.map(({ severity }) => severity)).toEqual(['warning'])
+    // Still told, though it isn't needed: whoever named that file wants to know.
+    expect(messages(problems)).toEqual([expect.stringContaining('missing.prop.ts')])
   })
 
   test('what is wrong with its look is told, and the rest of it counts', async () => {
