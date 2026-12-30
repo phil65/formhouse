@@ -6,16 +6,46 @@ import { type Bay, type Border, HALL, type Layout, layoutOf, outside } from './b
 import { divideFloor, shellOf, type Shell } from './divide.js'
 import type { Brief, Need } from './wishes.js'
 
-export interface Arrangement {
+/**
+ * What the costs are about, each sum by itself: sizes and proportions, the garden and the sun before the living room and the
+ * table, ways and hallway, and the rest (neighbours, the side of the kitchen, bedrooms off the street, walls over walls, wet rooms
+ * over wet rooms).
+ */
+export interface Sums {
+  sizes: number
+  light: number
+  ways: number
+  rest: number
+}
+export type Group = keyof Sums
+/** `cost` is all of `sums` in the weights of the package, added up in the order it always was. */
+interface Judged {
+  cost: number
+  sums: Sums
+}
+export interface Arrangement extends Judged {
   layout: Layout
   order: Need[]
   doors: Border[]
-  cost: number
 }
-export interface Choice {
+export interface Choice extends Judged {
   shell: Shell
   floors: Arrangement[]
-  cost: number
+}
+/** What a search goes by. */
+export type Score = (one: Judged) => number
+const total: Score = (one) => one.cost
+/** The same taste with one group counting `times` as much. */
+export const stressing =
+  (group: Group, times: number): Score =>
+  ({ cost, sums }) =>
+    cost + (times - 1) * sums[group]
+
+const nothing = (): Sums => ({ sizes: 0, light: 0, ways: 0, rest: 0 })
+/** Notes a cost under its group and hands it on to the total. */
+function put(sums: Sums, group: Group, cost: number) {
+  sums[group] += cost
+  return cost
 }
 
 export function atSide({ box: [x, y, u, v], faces }: Bay, shell: Shell, side: number) {
@@ -27,25 +57,26 @@ const distance = (a: Rect, b: Rect) => (Math.abs(a[0] + a[2] - b[0] - b[2]) + Ma
 export const overlap = (a: Rect, b: Rect) =>
   Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]))
 
-function roomCost(brief: Brief, shell: Shell, n: Need, bay: Bay) {
+function roomCost(brief: Brief, shell: Shell, n: Need, bay: Bay, sums: Sums) {
   const { size, across, deep, faces, hall } = bay
   const { purpose: p, low, high, target, wide } = n
   const short = Math.min(across, deep)
   const long = Math.max(across, deep) / short
   if (short < 1.32 || (!faces.length && p !== BATH && p !== STORE)) return Infinity
   const missing = Math.max(low - size, size - high, 0) / target
-  let cost = 3 * ((size - target) / target) ** 2 + (brief.wishes.sizes?.[n.id] ? 2200 : 50) * missing ** 2
-  cost += 12 * Math.max(0, wide - short) ** 2 + 15 * Math.max(0, long - 1.6) ** 2
-  if (missing > 0.0001 && brief.wishes.sizes?.[n.id]) cost += 35
-  if (size < low - 0.01) cost += 5
-  if (long > 2) cost += 12
-  if (!hall && !n.day) cost += n.sleeps || p === BATH ? 6 : 2
-  if (n.sleeps && faces.includes(0)) cost += 1.3
-  if (p === STUDY && faces.includes(0)) cost -= 0.6
-  if (p === KITCHEN && brief.kitchen !== undefined && !atSide(bay, shell, brief.kitchen)) cost += 90
+  const wished = brief.wishes.sizes?.[n.id]
+  let cost = put(sums, 'sizes', 3 * ((size - target) / target) ** 2 + (wished ? 2200 : 50) * missing ** 2)
+  cost += put(sums, 'sizes', 12 * Math.max(0, wide - short) ** 2 + 15 * Math.max(0, long - 1.6) ** 2)
+  if (missing > 0.0001 && wished) cost += put(sums, 'sizes', 35)
+  if (size < low - 0.01) cost += put(sums, 'sizes', 5)
+  if (long > 2) cost += put(sums, 'sizes', 12)
+  if (!hall && !n.day) cost += put(sums, 'ways', n.sleeps || p === BATH ? 6 : 2)
+  if (n.sleeps && faces.includes(0)) cost += put(sums, 'rest', 1.3)
+  if (p === STUDY && faces.includes(0)) cost += put(sums, 'rest', -0.6)
+  if (p === KITCHEN && brief.kitchen !== undefined && !atSide(bay, shell, brief.kitchen)) cost += put(sums, 'rest', 90)
   if (p === LIVING || p === DINING) {
-    if (!faces.includes(brief.garden)) cost += p === LIVING ? (brief.wishes.garden ? 18 : 4) : 1
-    if (!faces.includes(brief.sun)) cost += brief.wishes.sun ? 5 : 1
+    if (!faces.includes(brief.garden)) cost += put(sums, 'light', p === LIVING ? (brief.wishes.garden ? 18 : 4) : 1)
+    if (!faces.includes(brief.sun)) cost += put(sums, 'light', brief.wishes.sun ? 5 : 1)
   }
   return cost
 }
@@ -96,46 +127,47 @@ function connect(layout: Layout, order: Need[], open: boolean): Border[] | undef
 function judge(brief: Brief, shell: Shell, layout: Layout, order: Need[], below?: Arrangement): Arrangement {
   const open = shell.type === 'open'
   const doors = connect(layout, order, open)
-  let cost = doors ? 0 : 10000
+  const sums = nothing()
+  let cost = put(sums, 'ways', doors ? 0 : 10000)
   const { bays, links } = layout
   for (const [i, n] of order.entries()) {
     const bay = bays[i]!
-    cost += roomCost(brief, shell, n, bay)
+    cost += roomCost(brief, shell, n, bay, sums)
     if (open && n.purpose === LIVING)
-      cost -= bay.hall ? links.filter((s) => s.before === i || s.after === i).length * 2 : 0
+      cost += put(sums, 'ways', -(bay.hall ? links.filter((s) => s.before === i || s.after === i).length * 2 : 0))
     if (n.sleeps) {
       let nearest = Infinity
       for (const [j, m] of order.entries())
         if (m.purpose === BATH) nearest = Math.min(nearest, distance(bay.box, bays[j]!.box))
-      if (nearest < Infinity) cost += nearest * 0.45 + 3 * Math.max(0, nearest - 8)
+      if (nearest < Infinity) cost += put(sums, 'ways', nearest * 0.45 + 3 * Math.max(0, nearest - 8))
     }
     if (n.wet && below) {
       let common = 0
       for (const [j, m] of below.order.entries())
         if (m.wet) common = Math.max(common, overlap(bay.box, below.layout.bays[j]!.box))
-      cost -= Math.min(5, common) * 1.3
+      cost += put(sums, 'rest', -(Math.min(5, common) * 1.3))
     }
   }
   const adjacent = (a: number, b: number) => links.some((s) => joins(s, a, b))
   const kitchen = order.findIndex((n) => n.purpose === KITCHEN)
   const dining = order.findIndex((n) => n.purpose === DINING)
-  if (kitchen >= 0 && dining >= 0 && !adjacent(kitchen, dining)) cost += 18
+  if (kitchen >= 0 && dining >= 0 && !adjacent(kitchen, dining)) cost += put(sums, 'rest', 18)
   for (const key of ['near', 'away'] as const)
     for (const [a, b] of brief.wishes[key] ?? []) {
       const i = order.findIndex((n) => n.id === a),
         j = order.findIndex((n) => n.id === b)
       if (i >= 0 && j >= 0 && (key === 'near' ? !adjacent(i, j) : layout.borders.some((s) => joins(s, i, j))))
-        cost += 65
+        cost += put(sums, 'rest', 65)
     }
   for (const s of doors ?? []) {
     if (s.before < 0 || s.after < 0) continue
-    cost += distance(bays[s.before]!.box, bays[s.after]!.box) * 0.28
-    if (!order[s.before]!.day || !order[s.after]!.day) cost += 2
+    cost += put(sums, 'ways', distance(bays[s.before]!.box, bays[s.after]!.box) * 0.28)
+    if (!order[s.before]!.day || !order[s.after]!.day) cost += put(sums, 'ways', 2)
   }
-  return { layout, order, doors: doors ?? [], cost }
+  return { layout, order, doors: doors ?? [], cost, sums }
 }
 
-function arrange(brief: Brief, shell: Shell, layout: Layout, list: Need[], below?: Arrangement) {
+function arrange(brief: Brief, shell: Shell, layout: Layout, list: Need[], score: Score, below?: Arrangement) {
   const sorted = list.toSorted((a, b) => b.target - a.target)
   const indices = layout.bays.map((_, i) => i).sort((a, b) => layout.bays[b]!.size - layout.bays[a]!.size)
   const order: Need[] = []
@@ -147,18 +179,20 @@ function arrange(brief: Brief, shell: Shell, layout: Layout, list: Need[], below
         const trial = best.order.slice()
         ;[trial[i], trial[j]] = [trial[j]!, trial[i]!]
         const next = judge(brief, shell, layout, trial, below)
-        if (next.cost < best.cost) best = next
+        if (score(next) < score(best)) best = next
       }
   return best
 }
 
 /** How much inner wall has another under it, and how much of the house is hall and landing. */
 function compare(brief: Brief, shell: Shell, floors: Arrangement[]): Choice {
+  const sums = nothing()
   let cost = 0,
     space = 0,
     passage = 0
-  for (const [i, { cost: own, layout }] of floors.entries()) {
+  for (const [i, { cost: own, sums: parts, layout }] of floors.entries()) {
     cost += own
+    for (const group of Object.keys(sums) as Group[]) sums[group] += parts[group]
     const area = layout.circulation - (i ? 4 : 0)
     passage += area * 0.9
     space += area * 0.9 + layout.bays.reduce((s, b) => s + b.size, 0)
@@ -168,12 +202,12 @@ function compare(brief: Brief, shell: Shell, floors: Arrangement[]): Choice {
       if (!outside(s)) {
         for (const t of below.layout.borders)
           if (!outside(t) && s.axis === t.axis && s.line === t.line)
-            cost -= 0.38 * Math.max(0, Math.min(s.end, t.end) - Math.max(s.start, t.start))
+            cost += put(sums, 'rest', -(0.38 * Math.max(0, Math.min(s.end, t.end) - Math.max(s.start, t.start))))
       }
   }
-  cost += 0.35 * passage + 550 * Math.max(0, passage / space - 0.115)
-  if (brief.wishes.area) cost += 200 * ((space - brief.area) / brief.area) ** 2
-  return { shell, floors, cost }
+  cost += put(sums, 'ways', 0.35 * passage + 550 * Math.max(0, passage / space - 0.115))
+  if (brief.wishes.area) cost += put(sums, 'sizes', 200 * ((space - brief.area) / brief.area) ** 2)
+  return { shell, floors, cost, sums }
 }
 
 /** Slide one partition. Every room ending on it has to follow. Outer walls and the stairwell stay. */
@@ -191,7 +225,7 @@ function slide(layout: Layout, s: Border, by: number, stairs: boolean) {
   return layoutOf({ hall: layout.hall, rooms }, stairs)
 }
 
-function improve(brief: Brief, first: Choice, k: number) {
+function improve(brief: Brief, first: Choice, k: number, score: Score) {
   let best = first
   const { shell } = first
   for (let i = 0; i < 48; i++) {
@@ -208,14 +242,15 @@ function improve(brief: Brief, first: Choice, k: number) {
     const above = floors[at + 1]
     if (above) floors[at + 1] = judge(brief, shell, above.layout, above.order, floors[at])
     const next = compare(brief, shell, floors)
-    if (next.cost < best.cost) best = next
+    if (score(next) < score(best)) best = next
   }
   return best
 }
 
-export function search(brief: Brief): Choice[] {
+/** The best first. Without a score it goes by the total, as `growPlan` does. */
+export function search(brief: Brief, score: Score = total): Choice[] {
   const choices: Choice[] = []
-  const byCost = (a: Choice, b: Choice) => a.cost - b.cost
+  const byCost = (a: Choice, b: Choice) => score(a) - score(b)
   for (let i = 0; i < 160; i++) {
     const shell = shellOf(brief, i)
     const floors: Arrangement[] = []
@@ -223,7 +258,7 @@ export function search(brief: Brief): Choice[] {
       const divided = divideFloor(shell, list.length, j, brief.seed, i)
       if (!divided) break
       const layout = layoutOf(divided, shell.stairs !== undefined)
-      const floor = arrange(brief, shell, layout, list, floors.at(-1))
+      const floor = arrange(brief, shell, layout, list, score, floors.at(-1))
       if (!floor.doors.length || !Number.isFinite(floor.cost)) break
       floors.push(floor)
     }
@@ -232,6 +267,6 @@ export function search(brief: Brief): Choice[] {
   return choices
     .sort(byCost)
     .slice(0, 12)
-    .map((c, k) => improve(brief, c, k))
+    .map((c, k) => improve(brief, c, k, score))
     .sort(byCost)
 }
