@@ -124,7 +124,7 @@ export const KINDS: Record<KindName, Kind> = {
   dressing: {
     ...{ name: 'Dressing room', ...closet('clothes') },
     ...{ least: 3, usual: 5, most: 10, wide: 1.5, long: 2.6 },
-    by: { bedroom: 0, hall: 2, bath: 3 },
+    by: { bedroom: 0, hall: 2 },
     ...{ often: 3, home: 120, where: 'high' },
   },
   pantry: {
@@ -142,7 +142,7 @@ export const KINDS: Record<KindName, Kind> = {
   storeroom: {
     ...{ name: 'Storeroom', ...closet('boxes') },
     ...{ least: 1.5, usual: 3.5, most: 9, wide: 1.1, long: 3 },
-    by: { hall: 0, kitchen: 0, utility: 0, workshop: 0, living: 4 },
+    by: { hall: 0, kitchen: 0, utility: 0, workshop: 0, living: 4, bath: 4 },
     ...{ often: 4, home: 60 },
   },
 }

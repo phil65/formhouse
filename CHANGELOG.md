@@ -5,6 +5,7 @@ All notable changes to **formhouse** are documented in this file.
 ## [Unreleased]
 
 - **Things say what they are**, and the checks follow from that, so nobody keeps a list of accepted warnings ([README](README.md#what-is-wrong-and-where)). `solid: false` on an object is what takes no room, such as a beam under the roof, a cable or flat stairs that only open a ceiling: nothing is checked against it, doors open and ways lead through it, and of it only that it is in a room or on the plot. Things with the same `group` are one building, whose parts may touch and stand in each other. `as` gives a `custom` piece the rules of placing of its catalog type, too: a plant of one's own stands in a hedge as a `bush` does. An agent reads about them in `guide("meant")`, which the notes after a change name.
+- The bath of a family with one opens onto the hall or the landing: in every eighth house children had to go through a dressing room or a bedroom to it.
 
 ## [0.35.0] - 2026-12-30
 
