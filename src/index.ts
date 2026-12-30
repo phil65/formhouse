@@ -42,6 +42,8 @@ export {
   type Op,
   slug,
 } from './house/edit.js'
+export { type MovedWall, type MoveOptions, moveWall } from './house/move-wall.js'
+export { outlineAround } from './house/walls.js'
 export { closest, entries, find, type Found, type Kind } from './house/find.js'
 export { HouseStore, type StoreOptions } from './house/store.js'
 export { forgiving, freeName, type Keep, readObject } from './house/keep.js'

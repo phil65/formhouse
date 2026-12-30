@@ -91,23 +91,22 @@ absurd, for instance treads below 18 cm: old houses are steep, and a loft ladder
 something moves: outlines run along the centre lines of walls, and walls that meet share the exact point, so the numbers say it. The other way, rooms that
 follow from the walls over shared points, would rule out gaps but be a new format, with dividing lines nobody sees in open rooms.
 
-**Proposal** (the details in a round of their own): a function in programs, `moveWall(id, metres)`.
+**Built (2026-12-30)**, `src/house/move-wall.ts` on top of `src/house/walls.ts` (which walls meet, which outlines run along them): `moveWall(id or [ids], metres, {to, only})` in programs. It gives ops as `edit` takes them, so checks, undo and what stands on what go the usual way.
 
-- Comes along: the ends of walls that join it, the corners of rooms on both sides, its openings and what hangs on it; a roof whose edge ran along it.
-- Stays and is told: furniture, walls of other storeys.
-- Only what is connected, not what happens to lie on the same line. A small tolerance for numbers that nearly match.
-- To be thought through: half of a long wall (needs a short wall in between), a wall pushed past another one.
-- Open: timber frames and shop fronts are pieces of their own before a wall and would stay behind. `isAtHouse` (`src/view/cutaway.ts`) finds them; they could come along when they belong to that one wall and storey, and be told when they
-  reach over several.
+- **Comes along:** the ends of walls that join it, along their own direction; the corners of rooms on both sides; its openings and what hangs on it; the edge of a roof over it or beside it; terraces and paths that end at it; cables in it.
+- **Furniture** (owner, 2026-12-30, "for now, need to experience it"): what stands directly against the wall, with its back to it, moves; the rest stays. What has its back to another wall stays with that one, unless the wall comes towards it. Stairs stay, they fit two storeys.
+- **Which way:** an outer wall goes outwards; an inner one needs `to`, a side or the room it goes into.
+- **Other storeys stay** and are told, with the call that moves them too. The roof goes with the uppermost wall under its edge.
+- **Half of a long wall:** `only: "living"`. The rest becomes a wall of its own, with a short one across the step.
+- **Not past another wall:** that would be another floor plan. It is refused, nothing changes, and the answer has the largest distance that works (found by trying).
+- **What stands before a wall** (timber frames, shop fronts) comes along when it belongs to that wall and storey alone; one that reaches over several stays and is told.
+- Tried on ten generated houses, each wall 0.4 m both ways: of 265 moves 38 were refused, nearly all for a door that would have no room, and none left a gap or changed the area of a storey by an inner wall.
 
-**With it, on the same knowledge of which walls meet** (owner, 2026-12-30). Both only help while something is written; the file stays as it is.
+**With it, on the same knowledge** (owner, 2026-12-30). Both only help while something is written; what is there stays as it is.
 
-- **A room from a point:** `add("room", {name: "Kitchen", at: [3, 2]}, floor)` finds the outline from the walls around the point. Now an agent works out the same corners twice, once
-  for the walls and once for the rooms. Where the walls don't close, it is refused and says where the gap is. Open rooms without a wall between them still take an `outline`.
-- **Small gaps close themselves:** a new wall that ends just short of another one (up to 25 cm, as in the check of the building) is drawn to its centre line, and the answer says so for
-  each wall. There: 30 cm, `packages/core/src/agent-operations/author-scene.ts`. Walls that are there already are only warned about.
-- **Floors that end at a wall's face:** a room outlined along the faces of its walls has no floor in its doorways, and one sees the ground there. To be drawn to the
-  centre lines too, or at least warned about.
+- **A room from a point:** `add("room", {name: "Kitchen", at: [3, 2]}, floor)` finds the outline from the walls around the point. Where they don't close it is refused and says which wall ends in the air. Open rooms without a wall between them still take an `outline`.
+- **Small gaps close themselves:** a new wall that ends up to 25 cm short of another one is drawn to its middle, and the answer says so. There: 30 cm, `packages/core/src/agent-operations/author-scene.ts`.
+- **Outlines along the faces of walls** go along their middles, else there is no floor in the doorways and one sees the ground there.
 
 **The price.** A file can still contradict itself, when somebody sets the numbers of a wall directly. The [check of the building](#1-check-the-building) says
 so; it can't be ruled out. "This room stays 4 m wide" can't be said in either way, and is not planned.

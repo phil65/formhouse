@@ -4,6 +4,12 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- **`moveWall(id, metres, {to, only})`** in programs of an agent, and as a function that gives the ops for it: a wall moves with all that hangs on it. The walls that meet it get longer or shorter, the rooms on both sides follow, and so do a roof whose edge lies on it, a terrace that ends at it,
+  cables in it and what stands with its back to it. `only: "living"` moves the part along that room and puts a step in between. When something is in the way nothing changes, and the answer says what it is and how far it goes: `garage-door in garage-south would have no room any more; at most 0.5 m that
+  way`. What stayed is told: outer walls of other storeys, stairs.
+- **A room from a point**: `add("room", {name: "Kitchen", at: [8, 2]}, floor)` takes the outline its walls make. When they don't close it is refused and says where.
+- **Walls and rooms that are added meet**: a new wall that stops up to 25 cm short of the next one goes up to its middle, and a new outline along the faces of its walls goes along their middles, else one saw the ground in the doorways. The answer says so; `applyOps` has it as `joined`. What is there already
+  stays as it is.
 - `growScenery(…, { only: 'layout' })` gives ways, plots, water and ground without a house, and `used`, the plots that would get one; `measureLayout`
   says what a street plan is like: crossings, loops, dead ends, how crooked, how much of it is lined with houses, how far one walks. `bun
   scripts/layouts.ts` prints that for many seeds and compares it with an earlier run.

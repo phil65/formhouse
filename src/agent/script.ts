@@ -30,6 +30,7 @@ import {
   wallView,
 } from '../house/plan.js'
 import { isOutlet, lineLength, withoutCable } from '../house/lines.js'
+import { moveWall } from '../house/move-wall.js'
 import { lengthOf } from '../house/motion.js'
 import { powerOf } from '../house/power.js'
 import {
@@ -502,6 +503,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           const result = apply(ops)
           change(result.house)
           for (const id of result.changed) changed.add(id)
+          for (const text of result.joined) hints.add(`${text[0]!.toUpperCase()}${text.slice(1)}.`)
           return result.changed
         })
       const must = (id: unknown, ...kinds: Found['kind'][]) => {
@@ -855,6 +857,17 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           }),
         ),
         edit: Host.fn(([ops]) => edit(ops)),
+        moveWall: Host.fn(([ids, metres, options]) => {
+          const { ops, notes } = guard(() => {
+            // What a room furnishes itself with goes to its new walls by itself.
+            const own = new Set(written.objects.map(({ id }) => id))
+            const list = idsOf(ids, 'wall')
+            return moveWall(draft, list, metres as number, isBag(options) ? options : {}, (id) => own.has(id))
+          })
+          const done = edit(ops)
+          for (const text of notes) hints.add(`moveWall: ${text}.`)
+          return done
+        }),
         check: Host.fn(([what, fields]) =>
           guard(() => {
             const tried = (op: Bag) => apply([op]).warnings

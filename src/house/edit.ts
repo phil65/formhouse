@@ -19,7 +19,7 @@ import {
   asWarnings,
   faultsAfter,
 } from './place.js'
-import { area, dedupeOutline, groundFloor, inOrder, wallJunctions, wallLength, floorElevation } from './plan.js'
+import { area, dedupeOutline, groundFloor, inOrder, roomAt, wallJunctions, wallLength, floorElevation } from './plan.js'
 import { longFaults } from './expanse.js'
 import { anchorOf, followFloors, followLines, isOutlet, isPlug, lineLength, routeStops } from './lines.js'
 import { wireFor } from './power.js'
@@ -46,6 +46,7 @@ import { fitUnderlay, readFit } from './underlay.js'
 import { openingsOverlap, validateHouse } from './validate.js'
 import { hasRidge, isKinked, lowerRoofs, shiftRoofsForFloor } from './roof.js'
 import { adaptFloorStairs, fitStairs, floorElevations, isStairs, stairsToNowhere } from './stairs.js'
+import { closeGaps, outlineAround, toMiddles } from './walls.js'
 
 /** Fields of the house file; `null` removes an optional one. Objects also take a `place`. */
 export type Fields = Record<string, unknown> & { place?: Places }
@@ -62,6 +63,8 @@ export interface EditResult {
   changed: string[]
   /** One line per change, for the agent. */
   summary: string[]
+  /** What was put right about the walls and rooms these ops added: they go up to the middle of the next wall. */
+  joined: string[]
   /** Things that are allowed but look wrong. */
   warnings: string[]
   /** The same as data: what each is about, for `warningLines`. */
@@ -172,6 +175,7 @@ export function applyOps(
   const problems: string[] = []
   const repositioned = new Set<string>()
   let structural = false
+  const added = new Set<string>()
 
   const list = readOps(ops)
   /** The eaves these ops give: they stay so, also when a floor below gets higher after that. */
@@ -189,6 +193,7 @@ export function applyOps(
             ? add(draft, op, guests)
             : remove(draft, op)
       changed.push(...done.ids)
+      if (op.op === 'add' && (done.kind === 'wall' || done.kind === 'room')) added.add(done.ids[0]!)
       summary.push(done.text)
       const roof = op.item.eaves !== undefined && draft.roofs.find((one) => one.id === done.ids[0])
       if (roof) givenEaves.set(roof, roof.eaves)
@@ -206,6 +211,7 @@ export function applyOps(
   for (const [roof, eaves] of givenEaves) roof.eaves = eaves
   problems.push(...validateHouse(draft))
   if (problems.length) throw new EditError(problems)
+  const joined = join(draft, added)
 
   const was = props ? filled(house, props) : house
   carryResting(was, draft, repositioned, changed)
@@ -220,10 +226,29 @@ export function applyOps(
   for (const object of draft.objects) guests.leave(object)
   // What was changed about a thing of a room is a change of that.
   ids.push(...fromRooms.leave(draft).filter((id) => !ids.includes(id)))
-  return { house: draft, changed: ids, summary, warnings: wrong.map(({ message }) => message), wrong }
+  return { house: draft, changed: ids, summary, joined, warnings: wrong.map(({ message }) => message), wrong }
 }
 
 class OpError extends Error {}
+
+/** New walls that stop just short of the next one go up to it, new rooms to the middle of their walls. What was done. */
+function join(house: House, ids: Set<string>): string[] {
+  if (!ids.size) return []
+  const was = structuredClone(house.floors)
+  const done = house.floors.flatMap((floor) => [
+    ...closeGaps(floor, ids),
+    ...floor.rooms.flatMap((room) => {
+      if (!ids.has(room.id)) return []
+      const outline = toMiddles(floor, room.outline)
+      if (outline === room.outline) return []
+      room.outline = outline
+      return [`the outline of ${room.id} ran along the faces of its walls: it goes along their middles now`]
+    }),
+  ])
+  if (!done.length || !validateHouse(house).length) return done
+  house.floors = was
+  return []
+}
 
 // ---------------------------------------------------------------- reading what a model sent
 
@@ -849,7 +874,11 @@ function complete(house: House, kind: Kind, item: Bag, parent: Found | undefined
       return
     }
     case 'room': {
-      const like = (parent as { item: Floor }).item.rooms[0]
+      const { item: floor } = parent as { item: Floor }
+      if (item.outline === undefined) item.outline = around(floor, item.at ?? item.position)
+      delete item.at
+      delete item.position
+      const like = floor.rooms[0]
       fill({ name: item.id, floor: like?.floor ?? 'parquet', walls: like?.walls ?? '#f0e6d6' })
       return counterClockwise(item as unknown as Room)
     }
@@ -879,6 +908,21 @@ function complete(house: House, kind: Kind, item: Bag, parent: Found | undefined
         throw new OpError(`${String(item.id)}: needs a position on the roof, x ${w} to ${e}, y ${s} to ${n}`)
       return fill({ size: ROOF_ITEM_SIZES[item.type as RoofItem['type']] ?? [1, 1] })
     }
+  }
+}
+
+/** The outline of a room of which only a point inside is given. */
+function around(floor: Floor, at: unknown): P2[] | undefined {
+  if (at === undefined) return undefined
+  const point = parsed(at)
+  if (!Array.isArray(point) || point.length !== 2 || !point.every((n) => typeof n === 'number' && Number.isFinite(n)))
+    throw new OpError('a room takes an outline, or at: [x, y], a point inside its walls')
+  const there = roomAt(floor, point as P2)
+  if (there) throw new OpError(`"${there.id}" is at [${point.join(', ')}] already: remove it first, or set its outline`)
+  try {
+    return outlineAround(floor, point as P2)
+  } catch (error) {
+    throw new OpError((error as Error).message)
   }
 }
 

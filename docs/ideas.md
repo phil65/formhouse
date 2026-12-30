@@ -299,14 +299,14 @@ pick the same. If neither does, there is no score to build on. Not started.
 
 ## Building in larger steps (2026-12-30)
 
-Agreed with the owner as a plan; nothing of it is built. The language of programs has the smallest step (`add("wall")`, `add("window")`) and the largest (a room that furnishes itself, `{from: "living"}`; a house from a few lines with `wishes`), and little
+Agreed with the owner as a plan; 3 is built, the others are not. The language of programs has the smallest step (`add("wall")`, `add("window")`) and the largest (a room that furnishes itself, `{from: "living"}`; a house from a few lines with `wishes`), and little
 in between. "Add a bedroom in the east" means that an agent works out four corners, writes them twice, for the walls and for the outline of the room, and adds a door and maybe a roof. That is where gaps come from.
 
 The most useful first; the names are drafts:
 
 1. **A room beside a room**: `addRoom({beside: "kitchen", side: "east", size: [4, 3], door: true, from: "bedroom"})`. It shares the wall that is there, adds the missing ones and a door, and furnishes itself.
 2. **Split and join**: `split("living", {at: 3.5, door: true})` puts a wall in and makes two rooms; `join("kitchen", "dining")` takes the wall between them away.
-3. **Move a wall** with what hangs on it: decided, see [pascal.md](pascal.md#5-move-a-wall-and-what-hangs-on-it).
+3. **Move a wall** with what hangs on it: built, see [pascal.md](pascal.md#5-move-a-wall-and-what-hangs-on-it).
 4. **A storey**: `addStorey({like: "ground", stairs: "hall"})`: the outer walls of the one below, the roof lifted, the opening for the stairs.
 5. **Windows in a row**: `windows("south", {count: 4})`, even, and above those of the storey below.
 6. **A group of furniture**: a dining place for six, a corner to read in; less than a room, placed as one.
@@ -318,7 +318,7 @@ The most useful first; the names are drafts:
 - Not everything becomes a function. Agents write loops well; it pays where geometry has to match, so for 1 to 4, less for 5.
 - The prompt is nearly full (`test/tools.test.ts`): a short line for each, the rest in a guide that is read when it is needed.
 
-**Begin with 1 to 3.** They need the same knowledge, which walls meet and which rooms lie along them, so they are one module, together with "a room from a point" and the gaps that close themselves in pascal.md.
+**Begin with 1 to 3.** They need the same knowledge, which walls meet and which rooms lie along them, so they are one module, together with "a room from a point" and the gaps that close themselves in pascal.md: `src/house/walls.ts`.
 
 **Does it help?** Some six wishes (a bedroom in the east, an open kitchen, a bath out of a large bedroom, a wall half a metre further out, …), each done by an agent with and without the functions; compared are gaps and other findings of the check of the
 building, corrections and tokens. A function that wins nothing goes again.
@@ -329,6 +329,6 @@ Frames of beams, brick fronts, shutters and signs are loose pieces made of parts
 Recommended, not decided by the owner:
 
 - **No field for timber on a wall** (the open question in [scenery.md](scenery.md#open-question)): it would only help half-timbered houses, and what belongs together can be told from the numbers, as with walls and rooms.
-- **Moving a wall takes along** what lies on that wall alone; what reaches over several storeys stays and is told.
+- **Moving a wall takes along** (built) what lies on that wall alone; what reaches over several storeys stays and is told.
 - **One piece per wall and storey** is what a style should make, as `timber` does. The starter style of contexter (`src/lib/scenery-files/default-style.ts`) makes one per side up to the gable, and agents copy it. `harbour`, `brownstone`, `warehouse`, `downtown` and
   `crooked` do so, too; they need no change until somebody moves walls there.

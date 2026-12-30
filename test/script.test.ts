@@ -1028,3 +1028,18 @@ describe('what a change did besides', () => {
     ])
   })
 })
+
+test('a wall moves with what hangs on it, in one step, and what stayed is told', async () => {
+  const { store, run } = setup()
+  const { text } = await run('return moveWall("g-hall-west", 0.5, {to: "living"}).includes("sofa")', 'Larger hall')
+  expect(text).toContain('moveWall: stairs stood at that wall and stayed')
+  expect(text).toContain('sofa')
+  expect(get(store, 'sofa').position[0]).toBeCloseTo(3.94)
+  expect(store.history).toEqual(['Larger hall'])
+  const caught = await run('try { moveWall("g-east", 1) } catch (e) { return e.message }')
+  expect(caught.text).toContain('at most 0.5 m that way')
+  const room = await run(
+    'remove("study"); add("room", {name: "Office", at: [8.5, 6]}, "ground"); return house.get("office").area',
+  )
+  expect(room.text).toMatch(/\b9\.\d+$/)
+})

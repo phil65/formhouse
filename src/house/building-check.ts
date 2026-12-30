@@ -21,6 +21,7 @@ import type { Fault, WarningKind } from './problem.js'
 import { roofAt } from './roof.js'
 import type { Floor, House, HouseObject, P2, Room, Side, Wall } from './schema.js'
 import { flightOf, isStairs, stepCount, wayUp } from './stairs.js'
+import { distance, GAP, JOINT } from './walls.js'
 
 interface Finding {
   kind: WarningKind
@@ -108,14 +109,6 @@ interface Bare {
   /** Where it begins and ends. */
   from: P2
   to: P2
-}
-
-/** From a point to the middle of a wall. */
-function distance([x, y]: P2, wall: Wall): number {
-  const [[ax, ay], [bx, by]] = [wall.from, wall.to]
-  const [dx, dy] = [bx - ax, by - ay]
-  const t = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)))
-  return Math.hypot(ax + dx * t - x, ay + dy * t - y)
 }
 
 /** The pieces of the rooms' sides that have no wall. */
@@ -436,7 +429,7 @@ const twice = (floor: Floor): Finding[] =>
   }))
 
 /** Metres between a wall's end and the next wall: less is a joint, more is meant. */
-const GAP = [0.03, 0.25] as const
+const SHORT = [JOINT, GAP] as const
 
 function gaps(floor: Floor): Finding[] {
   const found = new Map<string, Finding>()
@@ -447,10 +440,10 @@ function gaps(floor: Floor): Finding[] {
       [wall.to, 1],
     ] as const) {
       const others = floor.walls.filter((other) => other !== wall)
-      if (others.some((other) => distance(end, other) < other.thickness / 2 + GAP[0])) continue
+      if (others.some((other) => distance(end, other) < other.thickness / 2 + SHORT[0])) continue
       for (const other of others) {
         const gap = ahead(end, [dx * way, dy * way], wall.thickness / 2, other)
-        if (gap === undefined || gap < GAP[0] || gap > GAP[1]) continue
+        if (gap === undefined || gap < SHORT[0] || gap > SHORT[1]) continue
         const key = `gap ${[wall.id, other.id].sort().join(' ')}`
         if (found.has(key)) continue
         found.set(key, {
@@ -470,7 +463,7 @@ function gaps(floor: Floor): Finding[] {
 function ahead([x, y]: P2, [dx, dy]: P2, half: number, other: Wall): number | undefined {
   const [ox, oy] = wallDirection(other)
   const [length, thick] = [wallLength(other), other.thickness / 2]
-  for (let off = 0; off <= GAP[1] + 0.01; off += 0.01) {
+  for (let off = 0; off <= SHORT[1] + 0.01; off += 0.01) {
     const [px, py] = [x + dx * off - other.from[0], y + dy * off - other.from[1]]
     const [along, across] = [px * ox + py * oy, Math.abs(px * -oy + py * ox)]
     // At the corner of two walls it may be the edge that meets the other one.
