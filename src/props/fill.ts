@@ -19,8 +19,8 @@ import {
   MOST_LAID,
 } from '../house/look.js'
 import { sharing } from '../house/mass.js'
-import { isModel } from '../house/model.js'
-import { problemsIn } from '../house/problem.js'
+import { isModel, type ModelFacts, readModel } from '../house/model.js'
+import { type Fault, problemsIn } from '../house/problem.js'
 import {
   errorsIn,
   filled,
@@ -56,6 +56,8 @@ import type { Meta } from '../meta.js'
 import type { RunOptions, Signal } from '../sandbox/code.js'
 import { chance } from '../sandbox/dice.js'
 import { heard, optionFaults, type Options, type OptionsSchema, schemaOf, taken, valuesOf } from '../sandbox/options.js'
+import { controlsOf } from './controls.js'
+import { modelProp } from './model.js'
 import { onto } from './onto.js'
 import { standardPiece, standardRoom } from './standard.js'
 import type { RoomProgram } from './room.js'
@@ -273,13 +275,13 @@ export async function runProps(
   async function run(one: Asked, below: readonly string[]): Promise<Entry> {
     const { seed, high } = one
     signal?.throwIfAborted()
-    const { controlsOf, NoTime, ONE, programOf } = await import('./program.js')
+    const { NoTime, ONE, programOf } = await import('./program.js')
     const { look, read: looks } = await lookOf(one)
     const from = fileOf(one.from, look)
     // What was asked of a kind may be more than this file has.
     const [options, wishes] = from === one.from ? [one.options, one.wishes] : [{}, { ...one.wishes, ...one.options }]
     const read = await programText(from)
-    const { text, problem } = read
+    const { text, problem, model } = read
     const hasLook = [look.values, look.kinds].some((some) => Object.keys(some).length)
     const entry = (prop: Partial<Prop>, more: Partial<Entry> = {}): Entry => ({
       prop: {
@@ -294,11 +296,17 @@ export async function runProps(
       deep: 0,
       ...more,
     })
-    if (text === undefined) return entry({ faults: [failed(withKind(from, problem, 'prop', one.from))] })
-    if (isModel(from))
-      return entry((await import('./model.js')).modelProp(text, from, one, below.length > 0), {
-        only: below.length > 0,
-      })
+    if (text === undefined)
+      return entry({ faults: [failed(withKind(from, problem, 'prop', one.from), { ...(model && { model }) })] })
+    if (isModel(from)) {
+      const isOn = below.length > 0
+      const { options, changes } = one
+      const prop =
+        isOn || from !== one.from
+          ? { faults: [failed(NO_PIECE)] }
+          : modelProp(JSON.parse(text) as ModelFacts, { options, changes })
+      return entry(prop, { only: isOn })
+    }
     const limits = () => {
       const left = Math.min(ONE, end - performance.now())
       if (left <= 0) throw new NoTime()
@@ -494,10 +502,11 @@ export async function runHouse(
   }
   let of = await run([...house.objects, ...things])
   const rooms = house.floors.flatMap((floor) => floor.rooms.filter(isFurnished).map((room) => ({ floor, room })))
-  if (!rooms.length) return of
-  const { furnish } = await import('./furnish.js')
   const programs = textOf.rooms ?? new Map<string, RoomProgram>()
   const old = before && knownRooms.get(before.of)
+  // What was known of a room stays known while the house is without it: a change that was refused is tried again.
+  if (!rooms.length && !old?.size) return of
+  const { furnish } = await import('./furnish.js')
   const all: Rooms = new Map()
   const last = new Map<string, Furnished>()
   const full = filled(house, of)
@@ -596,6 +605,38 @@ export async function fillProps(house: WrittenHouse, files: Files, options?: Pro
     puts: [...new Set(things.flatMap((object) => of(object)?.puts ?? []))],
   }
 }
+
+/**
+ * The same at once, for a house that names finished 3D models and nothing else: no program has to run, and a model says in its
+ * file how large it is. For whoever changes a house without waiting (`HouseStore`, `applyOps` with `props: of`): `of` knows any
+ * thing with such a file, also one that is not in the house yet. What names a program is an error here, and a box; that is for `fillProps`.
+ */
+export function fillModels(house: WrittenHouse, files: Files): Props {
+  refuseOthers(house)
+  const of: FindProp = ({ from, options = {}, changes = {} }) => {
+    if (from === undefined) return undefined
+    const none = (fault: PropFault): Prop => ({ controls: [], faults: [fault] })
+    if (!isModel(from)) return none(failed(PROGRAM))
+    const { problem, model } = textIn(files, from)
+    if (problem !== undefined) return none(failed(problem, { ...(model && { model }) }))
+    return modelProp(readModel(files[from] as Uint8Array), { options, changes: changesFault(changes) ? {} : changes })
+  }
+  const rooms = house.floors.flatMap((floor) => floor.rooms.filter(isFurnished))
+  const others = rooms.map((room): Fault => {
+    return { message: `room "${room.id}": the file "${room.from}" ${PROGRAM}`, item: room, key: 'from' }
+  })
+  return {
+    house: filled(house, of),
+    problems: [
+      ...problemsIn(house, [...propFaults(house, of), ...others], 'error'),
+      ...problemsIn(house, propFaults(house, of, 'warning'), 'warning'),
+    ],
+    of,
+    puts: [],
+  }
+}
+const NO_PIECE = 'is a model: only a thing of the house can name one in from, neither a look nor put()'
+const PROGRAM = 'is a program: fillProps runs it'
 
 /**
  * The house with the things of its rooms written down among its own, in the place of the files that furnish them: from then

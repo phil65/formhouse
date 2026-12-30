@@ -6,12 +6,14 @@ import { objectSize } from '../src/house/catalog'
 import { checkHouse } from '../src/house/check'
 import { fileProblems, filesOf } from '../src/house/files'
 import { LARGEST_MODEL, readModel, sizeFault } from '../src/house/model'
+import { ModelError, type ModelProblemKind } from '../src/house/problem'
 import { quantities } from '../src/house/quantities'
 import { liftOf } from '../src/house/rests'
 import type { House, HouseObject } from '../src/house/schema'
+import { HouseStore } from '../src/house/store'
 import { exampleHouse } from '../src/example'
 import { editWithProps } from '../src/props/edit'
-import { fillProps, freezeHouse } from '../src/props/fill'
+import { fillModels, fillProps, freezeHouse } from '../src/props/fill'
 import { growScenery } from '../src/scenery/index'
 import { glbOf, type GlbBox, tableGlb } from './glb'
 
@@ -76,6 +78,69 @@ describe('a model is a piece as large as its file says', () => {
     const fixed = await fillProps(house(table({ options: { scale: 0.01 } })), big)
     expect(fixed.problems).toEqual([])
     expect(objectSize(fixed.house.objects[0]!)[0]).toBeCloseTo(1.6)
+  })
+
+  test('what is wrong is data, too: a host has words of its own', async () => {
+    const { problems } = await fillProps(house(table({ options: { scale: 0.5 } })), { 'table.glb': tableGlb(100) })
+    expect(problems[0]!.model).toEqual({
+      kind: 'size',
+      longest: expect.closeTo(80),
+      fits: [
+        { scale: 0.005, longest: expect.closeTo(0.8) },
+        { scale: 0.0127, longest: expect.closeTo(2.032) },
+      ],
+    })
+    // Whoever says how large it is has said it.
+    expect(
+      (await fillProps(house(table({ size: [1.6, 0.9, 0.75] })), { 'table.glb': tableGlb(100) })).problems,
+    ).toEqual([])
+    const kindOf = (bytes: Uint8Array) => {
+      try {
+        readModel(bytes)
+      } catch (error) {
+        return error instanceof ModelError ? error.kind : error
+      }
+      return undefined
+    }
+    const skins = [{ joints: [0] }]
+    const all: [Uint8Array, ModelProblemKind][] = [
+      [new Uint8Array(100), 'other'],
+      [files['table.glb'].slice(0, 300), 'broken'],
+      [glbOf(one, { accessors: [] }), 'broken'],
+      [new Uint8Array(LARGEST_MODEL + 1), 'large'],
+      [glbOf(one, { images: [{ uri: 'wood.png' }] }), 'apart'],
+      [glbOf(one, { skins }), 'moving'],
+      [glbOf(one, { extensionsUsed: ['EXT_mesh_gpu_instancing'] }), 'unread'],
+    ]
+    for (const [bytes, kind] of all) {
+      expect(kindOf(bytes)).toBe(kind)
+      const [problem] = checkHouse(house(table()), { files: { 'table.glb': bytes }, placement: false })
+      expect(problem!.model).toEqual({ kind })
+    }
+    expect((await fillProps(house(table()), {})).problems[0]!.model).toEqual({ kind: 'missing' })
+  })
+
+  test('without waiting, where only models are named', async () => {
+    const written = house(table({ options: { turn: 90 } }), table({ id: 'big', options: { scale: 20 } }))
+    const now = fillModels(written, files)
+    const later = await fillProps(written, files)
+    expect([now.house, now.problems]).toEqual([later.house, later.problems])
+    // Sizes are remembered by the list of parts.
+    expect(fillModels(written, files).house.objects[0]!.parts).toBe(now.house.objects[0]!.parts!)
+    const store = new HouseStore({ original: written })
+    const item = { id: 'lamp', type: 'candles', place: { on: 'table' } }
+    store.edit([{ op: 'add', to: 'objects', item }], 'Lamp', undefined, undefined, { props: now.of })
+    const { house: full } = fillModels(store.house, files)
+    expect(liftOf(full, full.objects.at(-1)!)).toBeCloseTo(0.75)
+    // A program is no model: it is told, and the house still stands.
+    const other = house(table(), table({ id: 'chair', from: 'chair.prop.ts' }))
+    other.floors[0]!.rooms[0]!.from = 'living'
+    expect(
+      fillModels(other, files).problems.map(({ id, message }) => [id, message.includes('fillProps runs it')]),
+    ).toEqual([
+      ['chair', true],
+      ['room', true],
+    ])
   })
 
   test('an option it does not have is an error', async () => {
@@ -326,6 +391,9 @@ describe('drawn', () => {
     const required = ['KHR_draco_mesh_compression']
     const { after, library } = await drawn({}, glbOf(one, { extensionsUsed: required, extensionsRequired: required }))
     expect(shapes(after)).toHaveLength(1)
-    expect(library.modelProblems.get('table.glb')).toContain('is packed with Draco')
+    expect(library.modelProblems.get('table.glb')).toMatchObject({
+      kind: 'packed',
+      message: expect.stringContaining('is packed with Draco'),
+    })
   })
 })

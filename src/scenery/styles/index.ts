@@ -108,6 +108,82 @@ export const SHIPPED: Record<string, Shipped> = {
     hears: ['use'],
     text: () => import('./adobe.js'),
   },
+  boathouse: {
+    meta: {
+      about:
+        'A fishing village in Norway: red wooden boat houses and cabins with white trim, on posts and decks at the shore',
+      roles: ['house', 'shop', 'inn'],
+      tags: ['nordic', 'coast', 'village', 'wood', 'rustic'],
+    },
+    room: { wide: [9.2, 11], deep: 15.6 },
+    options: {
+      houses: {
+        type: 'string',
+        enum: ['mixed', 'cabins', 'boathouses', 'stores'],
+        default: 'mixed',
+        description:
+          'Low cabins behind a deck, boat houses with a wide gate and a boat before it, or tall stores with a hoist',
+      },
+      walls: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed', 'red', 'yellow', 'white'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'Paint on the boards. Mixed: nearly all red, now and then ochre or white',
+      },
+      fish: {
+        type: 'boolean',
+        default: true,
+        description: 'Racks with fish that dries, behind some of the houses',
+      },
+      roof: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'Slates',
+      },
+      wood: {
+        type: 'string',
+        format: 'color',
+        default: '#8d7f6e',
+        description: 'Posts, decks and racks, gray from the salt',
+      },
+      accent: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'Doors, the gates of boat houses and the stripe on a boat',
+      },
+    },
+    ground: 'heath',
+    outside: {
+      gardens: 'open',
+      fields: false,
+      avenue: 'none',
+    },
+    hears: ['use'],
+    text: () => import('./boathouse.js'),
+  },
   brownstone: {
     meta: {
       about: 'Rows of narrow town houses in a big city, with steps up to the door, bay windows and heavy cornices',
