@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { checkHouse, fillProps, type Floor, type House, houseSchema, type Room } from '../src/index'
 import { isOverhead } from '../src/house/place'
-import { area } from '../src/house/plan'
+import { clearArea } from '../src/house/plan'
 import {
   checkScenery,
   checkStyledHouse,
@@ -281,7 +281,7 @@ describe('wishes for the rooms', () => {
       // One always lives and cooks there.
       expect([count(whole, 'living'), count(whole, 'kitchen')]).toEqual([1, 1])
       const sizes = roomsOf(whole).filter(({ room }) => /^(bedroom|children|guestroom|study)/.test(room.id))
-      for (const { room } of sizes) expect(Math.abs(area(room.outline))).toBeGreaterThanOrEqual(7.5)
+      for (const { floor, room } of sizes) expect(clearArea(floor, room)).toBeGreaterThanOrEqual(6)
     }
     expect(all.filter(({ told }) => !told.length).length).toBeGreaterThanOrEqual(5)
   })

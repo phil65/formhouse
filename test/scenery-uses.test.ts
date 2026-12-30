@@ -144,7 +144,8 @@ describe('inside', () => {
   })
 
   test('the kitchen of a cafe is not the one of those who live there', async () => {
-    const wishes = { kitchen: 'left' } as const
+    // With a number of bedrooms it is one home, and no house of flats with kitchens on both sides.
+    const wishes = { kitchen: 'left', bedrooms: 2 } as const
     const house = await openHouse({ use: ['cafe', 'home'], plot: { wide: 14 }, wishes }, wishes)
     const kitchens = house.floors[0]!.rooms.filter(({ id }) => id === 'kitchen' || id === 'galley')
     expect(kitchens.map(({ id }) => id).toSorted()).toEqual(['galley', 'kitchen'])

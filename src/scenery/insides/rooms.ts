@@ -1,28 +1,8 @@
-/** What each room of a house is for: by its size, its storey, and the dice of the house. */
+/** What the rooms of a house are called, what furnishes them, and with which dice. */
 import { entries } from '../../house/find.js'
-import type { House } from '../../house/schema.js'
+import type { House, Room } from '../../house/schema.js'
 import { chance, pick } from '../dice.js'
-import type { Wishes } from '../schema.js'
-import { LITTLE, MOST_BATH } from './layout.js'
-import {
-  BATH,
-  BEDROOM,
-  CHILDREN,
-  DINING,
-  type Given,
-  GUEST,
-  HALL,
-  type Inner,
-  KITCHEN,
-  LANDING,
-  LIVING,
-  type Purpose,
-  SITTING,
-  sizeOf,
-  STORE,
-  STUDY,
-} from './purpose.js'
-import { settled } from './settle.js'
+import { HALL, type Inner, LANDING, purposeOf } from './purpose.js'
 
 /** Names that nothing in the house has yet. */
 export class Names {
@@ -39,109 +19,50 @@ export class Names {
 }
 
 const COLORS = ['earth', 'sea', 'berry', 'forest', 'plain']
+/** Files of rooms that have these colors. */
+const COLORED: readonly string[] = ['living', 'kitchen', 'dining', 'study', 'bedroom', 'children', 'bath']
+/** So many rooms of a house are furnished: that takes seconds. The storeys above them stay empty, as flats to let. */
+const FURNISHED = 22
 
-/** What else a household may want, each once; what it has is taken out. */
-class Household {
-  readonly #left: Purpose[]
-  readonly #seed: string
-  #more: Purpose | undefined
-  constructor(seed: string) {
-    this.#seed = seed
-    this.#left = [CHILDREN, CHILDREN, GUEST, STUDY, SITTING]
-  }
-  next(which: (one: Purpose) => boolean, ...who: number[]): Purpose {
-    const all = this.#left.filter(which)
-    // A large house has more of what one can't have enough of.
-    if (!all.length) return (this.#more = this.#more === STORE ? BEDROOM : STORE)
-    const one = pick(all, this.#seed, ...who)
-    this.#left.splice(this.#left.indexOf(one), 1)
-    return one
-  }
+/** The storeys from the ground up whose rooms are furnished, the first one in any case. */
+function furnishedIn(units: readonly Inner[][]): (level: number) => boolean {
+  const counts: number[] = []
+  for (const { level, is } of units.flat()) if (is) counts[level] = (counts[level] ?? 0) + 1
+  let sum = 0
+  const all = counts.map((count, level) => (sum += count) <= FURNISHED || !level)
+  return (level) => all[level] ?? true
 }
 
-/** What each of these is, from the largest to the smallest; `isLast`: there are no rooms further up. */
-function purposesOf(rooms: Inner[], level: number, isLast: boolean, hasBath: boolean, more: Household): Purpose[] {
-  const large = rooms.filter((one) => sizeOf(one) >= LITTLE)
-  const smallest = large.at(-1)!
-  const first = level ? [BEDROOM] : isLast ? [LIVING, BEDROOM, KITCHEN] : [LIVING, KITCHEN, DINING]
-  const isBath = isLast || level > 0
-  const isTight =
-    large.length === rooms.length &&
-    large.length > (level ? 1 : 3) &&
-    sizeOf(smallest) <= (large.length > 2 ? 22 : MOST_BATH)
-  let has = hasBath
-  return rooms.map((one, i) => {
-    if (i >= large.length) {
-      if (has && level) return STORE
-      const purpose = i === large.length ? BATH : STORE
-      has ||= purpose === BATH
-      return purpose
-    }
-    if (isBath && !has && isTight && one === smallest) return BATH
-    return first[i] ?? more.next(({ id }) => level > 0 || id === 'study' || id === 'guestroom', level, i)
-  })
-}
-
-/** Square metres: a smaller room behind the front door is the kitchen, and one lives in the largest. */
-const LEAST_LIVING = 12
-function throughKitchen(rooms: Inner[], list: Purpose[]): void {
-  const at = list.indexOf(KITCHEN)
-  if (!rooms[0]?.isFirst || sizeOf(rooms[0]) >= LEAST_LIVING || at < 0) return
-  const others = rooms.flatMap((one, i) => (i && list[i] !== BATH ? [{ i, size: sizeOf(one) }] : []))
-  const { i: largest, size } = others.toSorted((a, b) => b.size - a.size)[0]!
-  if (size < LEAST_LIVING) return
-  list[at] = list[largest]!
-  list[largest] = LIVING
-  list[0] = KITCHEN
-}
-
-/** What the rooms are for that one gets to from one front door. */
-function givenIn(inner: Inner[], seed: string): Given[] {
-  const top = Math.max(...inner.map(({ level }) => level))
-  let hasBath = false
-  const more = new Household(seed)
-  const given: Given[] = []
-  for (let level = 0; level <= top; level++) {
-    const all = inner.filter((one) => one.level === level)
-    for (const one of all) {
-      // So small a room behind the front door is where one takes off one's shoes.
-      if (one.isFirst && !level && one.kind === 'room' && sizeOf(one) < LITTLE)
-        if (all.some((other) => other.kind === 'room' && sizeOf(other) >= LITTLE)) one.kind = 'hall'
-      if (one.kind !== 'room') given.push({ one, ...(one.kind === 'hall' && { purpose: level ? LANDING : HALL }) })
-    }
-    const rooms = all
-      .filter(({ kind }) => kind === 'room')
-      // One comes into the house through the living room where that isn't the hall.
-      .toSorted((a, b) => (level ? 0 : Number(!!b.isFirst) - Number(!!a.isFirst)) || sizeOf(b) - sizeOf(a))
-    const isLast = !inner.some((one) => one.level > level && one.kind === 'room')
-    const list = purposesOf(rooms, level, isLast, hasBath, more)
-    if (!level) throughKitchen(rooms, list)
-    if (list.includes(BATH) && level) hasBath = true
-    given.push(...rooms.map((one, i) => ({ one, purpose: list[i]! })))
-  }
-  return given
-}
-
-/**
- * Gives the rooms their names, what furnishes them, and dice of their own. `units`: those one gets to from one front door
- * each; what somebody wishes is for all of them together.
- */
-export function purposes(units: readonly Inner[][], seed: string, names: Names, wishes: Wishes): void {
+/** Gives the rooms their names, what furnishes them, and dice of their own. `units`: those one gets to from one front door each. */
+export function named(units: readonly Inner[][], seed: string, names: Names): void {
   const colors = pick(COLORS, seed, 'colors')
-  const all = units.map((inner) => givenIn(inner, seed))
-  for (const { one, purpose } of settled(all, seed, wishes)) {
-    const { room } = one
-    if (!purpose) {
-      room.name = 'Attic'
-      continue
+  const isFurnished = furnishedIn(units)
+  for (const unit of units) {
+    const has = (id: string) => unit.some(({ is }) => is === id)
+    for (const { room, kind, is, level, flat } of unit) {
+      if (kind === 'attic') {
+        room.name = 'Attic'
+        continue
+      }
+      const { id, name, from, options } = is ? purposeOf(is) : level && flat === undefined ? LANDING : HALL
+      room.id = names.take(id)
+      room.name = name
+      if (from === undefined || !isFurnished(level)) continue
+      const isNew = room.from === undefined
+      room.from ??= from
+      room.seed ??= `${seed}/${room.id}`
+      if (!isNew || room.from !== from) continue
+      // One household, but not every room in the same.
+      const isColored = COLORED.includes(from) && chance(seed, room.id, 'colors') < 0.7
+      const all: Room['options'] = { ...options, ...tableIn(id, has), ...(isColored && { colors }) }
+      if (Object.keys(all).length) room.options ??= all
     }
-    const { id, name, from } = purpose
-    room.id = names.take(id)
-    room.name = name
-    if (from === undefined) continue
-    room.from ??= from
-    room.seed ??= `${seed}/${room.id}`
-    // One household, but not every room in the same.
-    if (room.from === from && chance(seed, room.id, 'colors') < 0.7) room.options ??= { colors }
   }
+}
+
+/** Where the table is: in a room of its own, in the kitchen, or in the living room. */
+function tableIn(id: string, has: (id: string) => boolean): Room['options'] {
+  if (id === 'sitting') return { corner: 'reading' }
+  if (!has('dining')) return {}
+  return id === 'kitchen' ? { seats: 0 } : id === 'living' ? { corner: 'reading' } : {}
 }

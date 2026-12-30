@@ -3,7 +3,7 @@ import { bounds, clearOutline } from '../../house/plan.js'
 import type { Floor, Rect, Room } from '../../house/schema.js'
 import { cm, mm } from '../dice.js'
 import { HOME, isUse, USES, type Use, type UseName } from '../uses.js'
-import { isFree, THIN } from './layout.js'
+import { isFree, THIN } from './walls.js'
 import type { Shell } from './shell.js'
 
 /** Whether a room belongs to a shop: one for living in is none, whatever way that is said. */

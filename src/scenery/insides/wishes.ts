@@ -1,62 +1,19 @@
 /** What somebody wants of the rooms of a house: how much room each storey needs for it, and what came of it. */
 import { bounds, pointInPolygon } from '../../house/plan.js'
 import type { Floor, House, Room } from '../../house/schema.js'
+import { SLEEPING } from '../homes/kinds.js'
 import type { Wishes } from '../schema.js'
 import { isBusiness } from './business.js'
-import { ASIDE, FEW, type Need } from './layout.js'
 import type { Edge } from './shell.js'
 
 /** As one sees the house from the street. */
 export const SIDES: Record<NonNullable<Wishes['kitchen']>, Edge> = { left: 0, front: 1, right: 2, back: 3 }
 
-/** Rooms to sleep in: all of them are `bedrooms`. */
-export const SLEEPING: readonly string[] = ['bedroom', 'children', 'guestroom']
+export { SLEEPING }
+/** So far from the middle of a storey a room lies at one of its sides. */
+const ASIDE = 0.2
 /** What is there without anybody saying so. */
 const ALWAYS: readonly string[] = ['living', 'kitchen']
-
-/** Square metres a storey has for each room, and for its hall. */
-const EACH = 9
-const FOR_HALL = 10
-
-/**
- * What each storey has to have room for. `sizes`: of those that are divided, from the ground up, in square metres. Without
- * wishes that is enough to live, cook and sleep, and for a bath.
- */
-export function needsOf(sizes: readonly number[], { bedrooms = 1, baths = 1, rooms = [], kitchen }: Wishes): Need[] {
-  // One storey alone has to do for a whole household.
-  const needs = sizes.map((): Need => ({ rooms: sizes.length > 1 ? FEW : 3, large: 0, small: 0 }))
-  const [ground, ...above] = needs
-  if (!ground) return needs
-  if (kitchen !== undefined) ground.side = SIDES[kitchen]
-  const most = sizes.map((size) => Math.max(1, Math.floor((size - FOR_HALL) / EACH)))
-  const count = needs.map((_, i) => (i ? 0 : ALWAYS.length))
-  /** Into the emptiest storey further up that has room, else to the ground. */
-  const put = (first: number): number => {
-    const open = needs.flatMap((_, i) => (i >= first && count[i]! < most[i]! ? [i] : []))
-    const at = open.toSorted((a, b) => count[a]! - count[b]!)[0] ?? 0
-    count[at]!++
-    return at
-  }
-  const isUp = (id: string) => above.length > 0 && id !== 'dining'
-  const sleeping = Math.max(bedrooms, rooms.filter((id) => SLEEPING.includes(id)).length)
-  const others = rooms.filter((id) => !SLEEPING.includes(id) && !ALWAYS.includes(id) && id !== 'storeroom')
-  for (let i = 0; i < sleeping; i++) put(above.length ? 1 : 0)
-  for (const id of others) put(isUp(id) ? 1 : 0)
-  // One counts on more than a single room only where somebody wishes for it: a hall may be all there is place for.
-  const isWished = bedrooms > 1 || others.length > 0
-  for (const [i, need] of needs.entries()) {
-    if (isWished) need.large = Math.max(need.large, count[i]!)
-    need.rooms = Math.max(need.rooms, isWished ? count[i]! : 0)
-  }
-  const closets = baths + Number(rooms.includes('storeroom'))
-  for (let i = 0; i < closets; i++) {
-    // One on each storey, the first one upstairs, where one sleeps.
-    const need = needs[(i + 1) % needs.length]!
-    need.rooms++
-    need.small++
-  }
-  return needs
-}
 
 const kindOf = ({ id, from }: Room, kinds: readonly string[]): string | undefined => {
   const name = id.replace(/-\d+$/, '')

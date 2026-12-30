@@ -14,7 +14,7 @@ import {
   STORE,
   STUDY,
 } from '../insides/purpose.js'
-import { SLEEPING } from '../insides/wishes.js'
+import { type KindName, KINDS, SLEEPING } from '../homes/kinds.js'
 import type { Wishes } from '../schema.js'
 
 export interface PlanWishes extends Wishes {
@@ -149,19 +149,10 @@ function check(w: PlanWishes) {
     throw new CannotPlan('shape', 'a shotgun row is long, leave out shape')
 }
 
-// Minimum and preferred area in square metres, then the shorter side in metres.
-const measures: Record<string, [number, number, number]> = {
-  living: [13, 23, 3.2],
-  bath: [3.6, 6, 1.8],
-  storeroom: [2, 4, 1.4],
-  bedroom: [10, 15, 2.85],
-  kitchen: [7, 12, 2.4],
-}
-
 function need(purpose: Purpose, id: string, size?: number | P2): Need {
   const sleeps = SLEEPING.includes(purpose.id)
   const day = [KITCHEN, LIVING, DINING, SITTING].includes(purpose)
-  const [least, usual, wide]: [number, number, number] = measures[purpose.id] ?? [8, 12, 2.6]
+  const { least, usual, wide } = KINDS[purpose.id as KindName]
   const range: P2 | undefined = typeof size === 'number' ? [size * 0.9, size * 1.1] : size
   const [low, high]: P2 = Array.isArray(range) ? range : [least, usual * 1.6]
   if (

@@ -6,7 +6,8 @@ import { type Fault, type Problem, problemsIn } from '../../house/problem.js'
 import { findWay, shutRooms } from '../../house/route.js'
 import type { House } from '../../house/schema.js'
 import { cm } from '../dice.js'
-import { BATH, KITCHEN, LIVING, STORE } from '../insides/purpose.js'
+import { kindOf, KINDS } from '../homes/kinds.js'
+import { KITCHEN, LIVING, STORE } from '../insides/purpose.js'
 import { draw } from './draw.js'
 import { atSide, type Choice, joins, overlap, search } from './search.js'
 import { briefOf, type Brief, CannotPlan, type PlanWishes } from './wishes.js'
@@ -17,6 +18,12 @@ export interface PlanGrowth {
   house?: House
   /** In the wishes. With errors there is no plan. */
   problems: Problem[]
+}
+
+/** One lives or sleeps there. */
+function needsLight(id: string): boolean {
+  const kind = kindOf(id)
+  return kind !== undefined && KINDS[kind].part !== undefined
 }
 
 /** Everything from the front door in one search, then walk all the flights to the top. */
@@ -39,8 +46,7 @@ function trouble(house: House, wishes: PlanWishes): string | undefined {
         wall.openings.flatMap((o) => (o.type === 'window' ? openingRooms(floor, wall, o) : [])),
       ),
     )
-    for (const room of floor.rooms)
-      if (room.from && room.from !== BATH.from && !lit.has(room)) return room.id + ' has no window'
+    for (const room of floor.rooms) if (needsLight(room.id) && !lit.has(room)) return room.id + ' has no window'
   }
 }
 

@@ -202,13 +202,14 @@ describe('houses no style of ours makes', () => {
     expect(sizes(passage.floors[1]!)).toBeCloseTo(133, 1)
   })
 
-  test('behind a small room with the front door the large ones are what they always are', () => {
+  test('a small room with the front door is a hall, and behind it lies a whole home', () => {
     const rooms = { porch: box(0, 0, 3, 2), one: box(0, 2, 5, 8), other: box(5, 2, 9, 8) }
     // The wall between the porch and the room behind it is one of its own.
     rooms.one.splice(1, 0, [3, 2])
     const { floors } = inside(storey('ground', 0, rooms, [1.5, 0]))
     const of = (at: P2) => roomAt(floors[0]!, at)!.id
-    expect([of([1.5, 1]), of([1, 7]), of([8, 7])]).toEqual(['hall', 'living', 'bedroom'])
+    expect([of([1.5, 1]), of([1, 3]), of([8, 7])]).toEqual(['hall', 'living', 'bedroom'])
+    expect(floors[0]!.rooms.map(({ id }) => id)).toEqual(expect.arrayContaining(['kitchen', 'bath']))
   })
 })
 
@@ -266,7 +267,7 @@ describe('the inside of a house', () => {
     const changes = {
       'living.sofa': { options: { fabric: '#112233' } },
       'living.coffeetable': 'none',
-      'kitchen-door': { width: 0.96 },
+      'bedroom-door': { width: 0.96 },
       'bedroom.throne': 'none',
       cellar: { name: 'Cellar' },
     } as const
@@ -284,7 +285,7 @@ describe('the inside of a house', () => {
     expect(JSON.stringify(thing(house, 'living.sofa'))).toContain('#112233')
     expect(thing(house, 'living.coffeetable')).toBeUndefined()
     const door = ({ floors }: House) =>
-      floors.flatMap(({ walls }) => walls.flatMap(({ openings }) => openings)).find(({ id }) => id === 'kitchen-door')
+      floors.flatMap(({ walls }) => walls.flatMap(({ openings }) => openings)).find(({ id }) => id === 'bedroom-door')
     expect([door(plain)!.width, door(house)!.width]).toEqual([0.86, 0.96])
     const others = ({ objects }: House) => objects.filter(({ id }) => /^(study|bath|bedroom)\b/.test(id))
     expect(others(house)).toEqual(others(plain))

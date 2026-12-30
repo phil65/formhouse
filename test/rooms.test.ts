@@ -88,6 +88,7 @@ const MAIN: Record<string, string[]> = {
   children: ['bed', 'desk', 'chair', 'toys', 'wardrobe'],
   kitchen: ['units', 'stove', 'fridge'],
   bath: ['basin', 'toilet'],
+  closet: ['shelf'],
   cafe: ['counter', 'table', 'table-chair-1'],
   tavern: ['bar', 'table', 'table-front'],
   shop: ['counter', 'shelf-1'],
@@ -114,7 +115,9 @@ describe('the standard rooms', () => {
     }
   })
 
-  describe.each(Object.keys(STANDARD_ROOMS).map((from, i) => [from, i] as const))('%s', (from, i) => {
+  // A newer kind comes last, so that the others keep their seeds.
+  const kinds = [...Object.keys(STANDARD_ROOMS).filter((name) => name !== 'closet'), 'closet']
+  describe.each(kinds.map((from, i) => [from, i] as const))('%s', (from, i) => {
     /** Many rooms have the same pieces: they are only made once. */
     let before: Props | undefined
     // Each kind and each shape has both seeds, a kind in a shape one of them.

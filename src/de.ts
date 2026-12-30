@@ -176,6 +176,11 @@ const HOUSE_NAMES: Record<string, string> = {
   bathroom: 'Bad',
   'guest toilet': 'Gäste-WC',
   storeroom: 'Abstellraum',
+  pantry: 'Speisekammer',
+  'utility room': 'Hauswirtschaftsraum',
+  'dressing room': 'Ankleide',
+  library: 'Bibliothek',
+  workshop: 'Werkstatt',
   garage: 'Garage',
   'roof terrace': 'Dachterrasse',
   // Around the house

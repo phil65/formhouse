@@ -17,6 +17,8 @@ export interface Hole {
   kind: 'window' | 'door' | 'bay' | 'room'
   /** One comes into the house here, or into this room from there. */
   isWayIn?: true
+  /** A door that is a window as well. */
+  isGlass?: true
 }
 
 export interface Shell {
@@ -121,7 +123,10 @@ export function shellOf(floor: Floor, room: Room, isWayIn: (id: string) => boole
       if (!openingRooms(floor, wall, opening).includes(room)) continue
       const at = wallPoint(wall, opening.at)
       const kind = opening.type === 'window' ? 'window' : 'door'
-      const more = kind === 'door' && isWayIn(opening.id) ? { isWayIn: true as const } : {}
+      const more = {
+        ...(kind === 'door' && isWayIn(opening.id) && { isWayIn: true as const }),
+        ...(opening.type === 'glassdoor' && { isGlass: true as const }),
+      }
       const edge = edgeAt(rect, at)
       if (edge === undefined) {
         // In a bay: that has it.

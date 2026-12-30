@@ -13,7 +13,17 @@ import {
   type Wall,
 } from '../../house/schema.js'
 import { cm } from '../dice.js'
-import { BATH, DINING, HALL as FOYER, KITCHEN, LANDING, LIVING, SITTING, type Purpose } from '../insides/purpose.js'
+import {
+  BATH,
+  DINING,
+  HALL as FOYER,
+  KITCHEN,
+  LANDING,
+  LIVING,
+  SITTING,
+  STORE,
+  type Purpose,
+} from '../insides/purpose.js'
 import { type Border, FLIGHT, HALL, length, outside, point, side, which } from './borders.js'
 import { ENTRY, STAIR, RUN } from './divide.js'
 import type { Arrangement, Choice } from './search.js'
@@ -192,7 +202,7 @@ function roomsOf({ brief, shell, turn, name, stairwell }: Drawing, { layout, ord
   }
   const dining = order.some((n) => n.purpose === DINING)
   function add(id: string, p: Purpose, points: P2[]) {
-    const tile = p === FOYER || p === BATH || p === KITCHEN || !p.from
+    const tile = p === FOYER || p === BATH || p === KITCHEN || p === STORE || !p.from
     const room: Room = {
       id,
       name: p.name,
@@ -203,6 +213,7 @@ function roomsOf({ brief, shell, turn, name, stairwell }: Drawing, { layout, ord
     if (p.from) {
       room.from = p.from
       room.seed = brief.seed + '/' + id
+      if (p.options) room.options = { ...p.options }
     }
     if (dining && p === KITCHEN) room.options = { seats: 0 }
     if (dining && p === LIVING) room.options = { corner: 'reading' }

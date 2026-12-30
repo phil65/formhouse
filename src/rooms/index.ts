@@ -65,6 +65,14 @@ export const STANDARD_ROOM: Record<string, Standard> = {
     },
     load: () => import('./classroom.js'),
   },
+  closet: {
+    meta: {
+      about: 'The small rooms of a home: a pantry, a utility room, a dressing room, a storeroom, a toilet for guests',
+      roles: ['closet'],
+      tags: [],
+    },
+    load: () => import('./closet.js'),
+  },
   dining: {
     meta: {
       about: 'A dining room: a table with chairs around it, and a dresser for what goes on it',

@@ -1,6 +1,6 @@
 import type { Floor, House, P2, Room } from '../src/index'
 import { openingRooms, roomArea } from '../src/house/place'
-import { groundFloor, pointInPolygon } from '../src/house/plan'
+import { bounds, groundFloor, pointInPolygon } from '../src/house/plan'
 import { isStairs, wayUp } from '../src/house/stairs'
 import { Ways } from '../src/house/ways'
 import { STOCK, STYLES } from '../src/scenery/index'
@@ -61,4 +61,28 @@ export function wrongInside(house: House): string[] {
       ...before.map(({ id }) => `${id} is in the way on ${floor.id}`),
     ]
   })
+}
+
+export const closed = ({ rooms }: Floor): Room[] => rooms.filter(({ open }) => !open)
+/** What a room is, without its number and without the half of the house it is in. */
+export const nameOf = ({ id }: Room): string => id.replace(/-\d+$/, '').replace(/^(left|right|middle)-/, '')
+
+/** What the rooms of a house are, and in which ninth of their storey they lie; the same for its mirror image. */
+export function planOf(house: House): string {
+  const of = (isMirrored: boolean) =>
+    house.floors
+      .map((floor) => {
+        const [w, s, e, n] = bounds(closed(floor).flatMap(({ outline }) => outline))
+        const third = (at: number, from: number, to: number) => Math.min(2, Math.floor((3 * (at - from)) / (to - from)))
+        return closed(floor)
+          .map((room) => {
+            const [a, b, c, d] = bounds(room.outline)
+            const x = third((a + c) / 2, w, e)
+            return `${nameOf(room)}${isMirrored ? 2 - x : x}${third((b + d) / 2, s, n)}`
+          })
+          .sort()
+          .join(' ')
+      })
+      .join(' / ')
+  return [of(false), of(true)].sort()[0]!
 }

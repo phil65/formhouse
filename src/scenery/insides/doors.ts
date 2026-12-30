@@ -6,7 +6,10 @@ import { bounds, floorElevation, pointInPolygon, wallJunctions, wallLength, wall
 import { Ways } from '../../house/ways.js'
 import type { Floor, House, HouseObject, Opening, P2, Room, Wall } from '../../house/schema.js'
 import { cm } from '../dice.js'
-import { DOORWAY } from './layout.js'
+import { openingRooms } from '../../house/place.js'
+import { wayCost } from '../homes/judge.js'
+import type { KindName } from '../homes/kinds.js'
+import { DOORWAY } from './walls.js'
 import type { Inner } from './purpose.js'
 import type { Names } from './rooms.js'
 
@@ -67,11 +70,11 @@ function runsOf(floor: Floor, taken: P2[][], high: (p: P2) => number): Run[] {
 }
 
 /** Where a door may be, the best place first: near one end, so that the rest of the wall stays free. */
-function placesIn({ from, to, wall }: Run, room: Room): number[] {
+function placesIn({ from, to, wall }: Run, room: Room, wide = DOORWAY): number[] {
   const [start, end] = [from, to].map((at) => wallPoint(wall, at))
   /** How far it is to the nearest corner of the room behind it. */
   const off = ([x, y]: P2) => Math.min(...room.outline.map((p) => Math.abs(p[0] - x) + Math.abs(p[1] - y)))
-  const half = DOORWAY / 2 + 0.06
+  const half = wide / 2 + 0.06
   if (to - from < 2 * half) return [cm((from + to) / 2)]
   const ends = [from + half, to - half]
   if (off(start!) > off(end!) + 0.02) ends.reverse()
@@ -82,12 +85,17 @@ function placesIn({ from, to, wall }: Run, room: Room): number[] {
 
 const isTight = ({ from, to }: Run) => to - from < DOORWAY
 
-/** Which rooms of a storey one goes through first: a hall, then the large ones. */
-const RANK = ['hall', 'landing', 'living', 'kitchen', 'dining', 'study']
-const rankOf = ({ id }: Room) => {
-  const at = RANK.indexOf(id.replace(/-\d+$/, ''))
-  return at < 0 ? RANK.length : at
+/** What it costs to come into a room through that one; from a hall all is well. */
+function wayInto(next: Inner, near: Inner): number {
+  if (next.by === near) return -1
+  // From a landing one gets only into the hall of a flat.
+  if (next.by && next.flat !== undefined && near.flat === undefined) return 3 * BAD
+  if (!next.is) return 0
+  // Planned another way, and still better than most.
+  return wayCost(next.is, near.is ?? 'hall') + (next.by ? 1.5 : 0)
 }
+/** A way in that is worse is taken only when there is no other for any room. */
+const BAD = 4
 
 /** Whether one gets to this door from where one steps on or off the stairs in a room. */
 function isLedTo(door: Opening, floor: Floor, room: Room, stairs: readonly HouseObject[]): boolean {
@@ -107,21 +115,21 @@ function isLedTo(door: Opening, floor: Floor, room: Room, stairs: readonly House
 
 /** Puts a door there; not where nobody gets to it past the stairs. */
 function putIn(
-  { run, next }: { run: Run; next: Room },
+  { run, next, wide }: { run: Run; next: Room; wide?: number },
   { floor, stairs, names }: { floor: Floor; stairs: readonly HouseObject[]; names: Names },
 ): boolean {
   const { openings } = run.wall
-  for (const at of placesIn(run, next)) {
+  for (const at of placesIn(run, next, wide && wide + 0.3)) {
     const isEarly = at - run.from < run.to - at
     const door: Opening = {
       id: `${next.id}-door`,
-      type: 'door',
+      type: wide ? 'passage' : 'door',
       at,
-      width: WIDE,
+      width: wide ?? WIDE,
       height: doorIn(floor),
       sill: 0,
       // It opens against the nearer corner.
-      hinge: isEarly ? 'right' : 'left',
+      ...(!wide && { hinge: isEarly ? 'right' : 'left' }),
     }
     openings.push(door)
     const isFine = run.rooms.every((room) => {
@@ -135,8 +143,9 @@ function putIn(
     }
     door.id = names.take(door.id)
     // The next door in this part would stand in it.
-    if (isEarly) run.from = at + DOORWAY / 2
-    else run.to = at - DOORWAY / 2
+    const half = Math.max(DOORWAY, (wide ?? 0) + 0.2) / 2
+    if (isEarly) run.from = at + half
+    else run.to = at - half
     return true
   }
   return false
@@ -166,27 +175,76 @@ export function connect(house: House, inner: readonly Inner[], names: Names, isW
     )
     const shut = isWay ? stairs.map((one) => behind(floor, one)).filter(({ length }) => length) : []
     const runs = runsOf(floor, [...stairs.flatMap(stairsGround), ...shut], heightIn(house, floor))
-    const reached = [first.room]
-    const left = new Set(mine.map(({ room }) => room))
-    left.delete(first.room)
+    const reached = [first]
+    const left = new Set(mine)
+    left.delete(first)
+    const at = (room: Room) => mine.find((one) => one.room === room)
+    const tools = { floor, stairs, names }
     while (left.size) {
       const ways = runs.flatMap((run) => {
-        const [a, b] = run.rooms
-        if (reached.includes(a) && left.has(b)) return [{ run, near: a, next: b }]
-        return reached.includes(b) && left.has(a) ? [{ run, near: b, next: a }] : []
+        const [a, b] = run.rooms.map(at)
+        if (!a || !b || (a.flat !== undefined && b.flat !== undefined && a.flat !== b.flat)) return []
+        const [near, next] = reached.includes(a) ? [a, b] : [b, a]
+        if (!reached.includes(near) || !left.has(next)) return []
+        return [{ run, near, next, cost: wayInto(next, near) }]
       })
+      // First where one is to go, then wherever one can.
       const sorted = ways.toSorted(
         (a, b) =>
+          Number(a.cost > BAD) - Number(b.cost > BAD) ||
           Number(isTight(a.run)) - Number(isTight(b.run)) ||
-          rankOf(a.near) - rankOf(b.near) ||
-          rankOf(a.next) - rankOf(b.next) ||
+          a.cost - b.cost ||
           b.run.to - b.run.from - (a.run.to - a.run.from),
       )
-      const way = sorted.find((one) => putIn(one, { floor, stairs, names }))
+      const way = sorted.find((one) => putIn({ run: one.run, next: one.next.room, ...openTo(one) }, tools))
       if (!way) break
-      const { next } = way
-      left.delete(next)
-      reached.push(next)
+      left.delete(way.next)
+      reached.push(way.next)
     }
+    if (!isWay) openUp(runs, mine, tools)
+  }
+}
+
+/** Metres: a way through without a door between two rooms one lives in, and the wall it needs. */
+const PASSAGE = 1.4
+const FOR_PASSAGE = 2.4
+/** Rooms that are open to each other, the first pairs first. A kitchen needs its other walls. */
+const TOGETHER: readonly [KindName, KindName][] = [
+  ['kitchen', 'dining'],
+  ['dining', 'living'],
+  ['kitchen', 'living'],
+  ['living', 'sitting'],
+  ['living', 'library'],
+]
+const isPair = (a: Inner, b: Inner) =>
+  TOGETHER.some(([p, q]) => (a.is === p && b.is === q) || (a.is === q && b.is === p))
+
+const openTo = ({ run, near, next }: { run: Run; near: Inner; next: Inner }): { wide?: number } =>
+  isPair(near, next) && run.to - run.from >= FOR_PASSAGE ? { wide: PASSAGE } : {}
+
+/** More ways through than one needs: from the kitchen to the table, and from there to the sofa. */
+function openUp(
+  runs: readonly Run[],
+  mine: readonly Inner[],
+  tools: { floor: Floor; stairs: readonly HouseObject[]; names: Names },
+): void {
+  const { floor } = tools
+  const isJoined = (a: Room, b: Room) =>
+    floor.walls.some((wall) =>
+      wall.openings.some((one) => {
+        const both = openingRooms(floor, wall, one)
+        return both.includes(a) && both.includes(b)
+      }),
+    )
+  const opened = new Set<Inner>()
+  const flats = [...new Set(mine.map(({ flat }) => flat))]
+  for (const [flat, pair] of flats.flatMap((flat) => TOGETHER.map((pair) => [flat, pair] as const))) {
+    const [a, b] = pair.map((is) => mine.find((one) => one.is === is && one.flat === flat))
+    if (!a || !b || isJoined(a.room, b.room) || [a, b].some((one) => one.is === 'kitchen' && opened.has(one))) continue
+    const run = runs
+      .filter(({ rooms, from, to }) => rooms.includes(a.room) && rooms.includes(b.room) && to - from >= DOORWAY)
+      .toSorted((p, q) => q.to - q.from - (p.to - p.from))[0]
+    if (!run || !putIn({ run, next: a.room, ...openTo({ run, near: b, next: a }) }, tools)) continue
+    opened.add(a).add(b)
   }
 }

@@ -67,6 +67,7 @@ export const ROLES: Readonly<Record<Level, Readonly<Record<string, readonly stri
     dining: ['cafe', 'tavern'],
     kitchen: [],
     bath: [],
+    closet: [],
     study: ['library', 'classroom', 'office'],
     gym: [],
     gallery: [],
