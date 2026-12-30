@@ -21,8 +21,7 @@ file as the result stay.
 **First, without much to decide:** 1 to 4 and the repairs [found on the way](#found-on-the-way-to-repair). They are answers to the agent and change nothing in
 the format.
 
-**To talk about before:** how far a wall takes things along (5: also roofs, furniture?), whether open wishes need a guide at all (6: try first), and
-[places on own pieces](#smaller-for-later).
+**To talk about before:** whether open wishes need a guide at all (6: try first), and [places on own pieces](#smaller-for-later). Decided: the way for 5.
 
 ## 1. Check the building
 
@@ -76,10 +75,19 @@ absurd, for instance treads below 18 cm: old houses are steep, and a loft ladder
 
 **Here.** A wall and the outline of a room are written separately. Moving an outer wall by a metre leaves gaps at both ends and the room as it was.
 
-**Proposal.** A function in programs, `moveWall(id, metres)`: it takes along the ends of the walls that join it and the corners of rooms on its line, and says
-what it moved and what stayed (roofs, furniture). "Make the living room a metre wider" is then one line. The file stays as it is.
+**Decided (owner, 2026-12-30): the format stays as it is.** Walls and outlines of rooms remain two plain lists, and what belongs together is found when
+something moves: outlines run along the centre lines of walls, and walls that meet share the exact point, so the numbers say it. The other way, rooms that
+follow from the walls over shared points, would rule out gaps but be a new format, with dividing lines nobody sees in open rooms.
 
-**Mind.** Not the whole machinery that keeps both in step at all times: it is a large part of Pascal's complexity.
+**Proposal** (the details in a round of their own): a function in programs, `moveWall(id, metres)`.
+
+- Comes along: the ends of walls that join it, the corners of rooms on both sides, its openings and what hangs on it; a roof whose edge ran along it.
+- Stays and is told: furniture, walls of other storeys.
+- Only what is connected, not what happens to lie on the same line. A small tolerance for numbers that nearly match.
+- To be thought through: half of a long wall (needs a short wall in between), a wall pushed past another one.
+
+**The price.** A file can still contradict itself, when somebody sets the numbers of a wall directly. The [check of the building](#1-check-the-building) says
+so; it can't be ruled out. "This room stays 4 m wide" can't be said in either way, and is not planned.
 
 ## 6. A guide for open wishes
 
