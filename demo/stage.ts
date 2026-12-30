@@ -219,13 +219,13 @@ export class Stage {
     let moved = 0
     canvas.addEventListener('pointerdown', (event) => {
       canvas.focus({ preventScroll: true })
-      if (!this.#walk || !event.isPrimary) return
+      if (!this.#walk || !event.isPrimary || event.button) return
       canvas.setPointerCapture(event.pointerId)
       from = event
       moved = 0
     })
     canvas.addEventListener('pointermove', (event) => {
-      if (!this.#walk || !from || !event.isPrimary) return
+      if (!this.#walk || from?.pointerId !== event.pointerId) return
       const [x, y] = [event.clientX - from.clientX, event.clientY - from.clientY]
       moved += Math.abs(x) + Math.abs(y)
       from = event
@@ -234,11 +234,12 @@ export class Stage {
       this.#walk.look(-x * angle, y * angle)
       this.#draw()
     })
-    canvas.addEventListener('pointercancel', () => (from = undefined))
-    canvas.addEventListener('pointerup', (event) => {
-      if (this.#walk && from && moved < STILL) this.#goTo(event)
-      from = undefined
-    })
+    for (const end of ['pointerup', 'pointercancel'] as const)
+      canvas.addEventListener(end, (event) => {
+        if (from?.pointerId !== event.pointerId) return
+        if (this.#walk && end === 'pointerup' && moved < STILL) this.#goTo(event)
+        from = undefined
+      })
     canvas.addEventListener('keydown', (event) => {
       if (event.key === 'Escape') this.leave()
       if (!this.#walk || event.ctrlKey || event.metaKey || event.altKey) return

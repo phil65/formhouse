@@ -101,7 +101,8 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
 - A scenery that is built or grown again is exactly what it would be from scratch (`test/rebuild.test.ts`). So the key of what is
   kept has everything it was made from, and only who called for it holds it: no cache of a module.
 - A scenery gives the same place in Node, Bun and every browser: no `Math.random`, no `Math.hypot` or `**` with fractions, and what comes from
-  sines, tangents and the like is rounded before anything is decided by it (`dice.ts`). It may change from release to release.
+  sines, tangents and the like is rounded before anything is decided by it (`dice.ts`). In `styles/` the sandbox does that for all of `Math`, only `**` with
+  fractions is not to be there. It may change from release to release.
 - The prompts have a limit: Codex cuts longer ones (`test/tools.test.ts`). What a simple wish needs is in it; long texts for
   rare wishes are a guide (`topics` in `guides.ts`) with one line there. Where the prompt has no room for that line, the guide says
   `byNote`: it is found by `guide()` as the others, and the notes after a change name it once in a chat when one of them may be about it

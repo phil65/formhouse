@@ -13,6 +13,20 @@ All notable changes to **formhouse** are documented in this file.
 - The way up spiral stairs begins and ends as far from the pole as it goes, without a jump at the first and last step.
 - `move()`: what passes the free end of a wall meets the wall, not its door. What stands on a pile is taken off with all of it, for `move()`, films and lids.
 - A tube or a path with `bend` whose points nearly lie on each other is drawn, where it ended with an error.
+- A landmark in a village and the plots of a drawn layout may have any id: one without a number at its end broke the whole place as soon as there was a border around its garden.
+- Signposts, lamps and trees keep off all of a site that is kept free, also off its corners.
+- Upstairs over a shop with a small porch, the doors lead from the landing again, not from the room that lies over the front door. A larger room before the stairs is a hall: nobody got through it.
+- A drawn way with `levels` that is above the plain where it comes to water is refused, with the stretch that has to be at 0: its bridge or jetty lay metres below it. At a beach a jetty begins as high as such a way. One that turned back right at the shore broke the ground.
+- **Fixed**: a broken or harmful `.glb` is refused before it is read: one of 1 kB could ask for any amount of memory, and one in a larger buffer was read beyond its end.
+- **Fixed**: a thing with an `outlet`, or with a `circuit` that a later op adds, gets the `place` an edit asks for. It was left at `[0, 0]`, or where it was. One on a floor that only a later op adds is refused, with the reason.
+- **Fixed**: the `id` of a `Problem` is that of its thing, also when an option or a value of it is called `id`; that around a flat is `building`.
+- **Fixed**: a house can't have what its own file couldn't hold: `NaN` and `Infinity` in `options` are refused. `packHouse` refuses pictures that are not data instead of writing a file nobody can open.
+- A film that is played or put on a sheet while a storey is cut open shows a porch or a pergola whole, and keeps it when one goes to another storey.
+- `SceneryBuilder` makes the streets anew when a drawn layout gets another `frontage`, and lets go of the grass when it is stopped while trees grow.
+- In a place, things outside made of boxes have the copies of `repeat` and their bevels, and a colored yard no longer flickers with the paving on it. They stand on a raised terrace, not in it, and what is behind canework is seen.
+- Where a storey is cut open, the bulbs and baubles of a tree above the cut are gone with its top.
+- `setFiles` lets go of a 3D model whose file was taken away before, also when nothing asks for it any more, and notices what a host has written into the files it made the view with. More than 60 different signs in a town no longer take each other's lettering from the card.
+- `capture({ alone: true, focus })` of a room or an unknown id says that only objects can be shown alone, where it ended in a `TypeError`. A cable that was just selected can be hit before the next picture is drawn, and `PiecePictures.dispose()` gives its graphics card back at once.
 - For an agent whose rooms come from files: [`tryRoom(id, {from, seed})`](docs/quantities.md#how-free-a-room-is) in a program furnishes a room only to look at it, and says what is in it, how free it is and what is wrong. So a program can try ten seeds and set the best one. Setting one seed after the other never did that: only the last one is furnished, which is told now.
 - A room whose file goes by the name of the room is furnished anew when that changes. A file that is never read to its end stops an agent's program at its time limit also where the house names it already.
 - **[From finished 3D models to pieces](docs/from-models.md)**, a tool of this repository: `scripts/from-glb.ts all` makes a `*.prop.ts` of each `.glb` in a folder, without an agent. It takes the model apart, asks a decision model that sees what its parts are, writes drawers that slide, doors that swing and options that were tried at both ends, and says which pieces somebody has to look at again. For those there are `measure`, `look` and `compare`.

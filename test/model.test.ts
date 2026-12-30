@@ -277,11 +277,168 @@ describe('files from strangers', () => {
     expect(wrongWith(glbOf(one, { nodes: [{ children: [0] }], scenes: [{ nodes: [0] }] }))).toContain('no tree')
     expect(wrongWith(glbOf(one, { accessors: [] }))).toBe('is broken')
     const far = { bufferView: 0, componentType: 5126, count: 5000, type: 'VEC3' }
-    expect(wrongWith(glbOf(one, { accessors: [far, { ...far, componentType: 9 }] }))).toBe('is broken')
+    expect(wrongWith(glbOf(one, { accessors: [far, { ...far, componentType: 9 }] }))).toContain('that glTF has not')
     expect(wrongWith(glbOf(one, { accessors: [far, far] }))).toContain('go on behind its end')
     expect(wrongWith(glbOf(one, { accessors: [{ ...far, count: 6e7 }, far] }))).toContain('MB of shapes')
     expect(wrongWith(glbOf(one, { accessors: [far, { ...far, count: -3 }] }))).toContain('lists without a length')
     expect(wrongWith(new Uint8Array(LARGEST_MODEL + 1))).toContain('is too large: 50.0 MB')
+  })
+
+  /** The two views of a box, and what else is said of them. */
+  const views = (points: object, ...more: object[]) => ({
+    bufferViews: [
+      { buffer: 0, byteOffset: 0, byteLength: 288, ...points },
+      { buffer: 0, byteOffset: 288, byteLength: 72 },
+      ...more,
+    ],
+  })
+  const { accessors } = JSON.parse(wordsOf(glbOf(one))) as { accessors: object[] }
+
+  test('no length that is none gets past the most it may unpack', () => {
+    const packed = (lies: object) =>
+      wrongWith(glbOf(one, views({}, { buffer: 1, byteLength: 12, extensions: { EXT_meshopt_compression: lies } })))
+    expect(packed({ count: 1e9, byteStride: 12 })).toContain('MB of shapes')
+    for (const lies of [
+      { count: 'bad', byteStride: 1 },
+      { count: -1e9, byteStride: 12 },
+      { count: 9, byteStride: 0.5 },
+    ])
+      expect(packed(lies)).toContain('packed lists without a length')
+    // Names that every object has.
+    for (const odd of [{ componentType: 'valueOf' }, { type: 'constructor' }])
+      expect(wrongWith(glbOf(one, { accessors: [...accessors, { ...accessors[1], count: 1e9, ...odd }] }))).toContain(
+        'that glTF has not',
+      )
+  })
+
+  test('points as far apart as they are long, or further', () => {
+    const many = { accessors: [accessors[0], { ...accessors[1], count: 50_000 }] }
+    for (const byteStride of [0, 8, -12, 12.5, '12'])
+      expect(wrongWith(glbOf(one, { ...many, ...views({ byteStride }) }))).toContain('byteStride')
+    expect(wrongWith(glbOf(one, views({ byteStride: 12 })))).toBeUndefined()
+    // Every second one: half as many, the last of them without its gap. That is measured; three.js wants the gap, see below.
+    const half = { accessors: [accessors[0], { ...accessors[1], count: 12 }] }
+    expect(wrongWith(glbOf(one, { ...half, ...views({ byteStride: 24, byteLength: 276 }) }))).toBeUndefined()
+    expect(wrongWith(glbOf(one, { ...half, ...views({ byteStride: 28 }) }))).toContain('go on behind its end')
+  })
+
+  test('nothing but the bytes of the file is read, also where they lie in a larger buffer', () => {
+    const png = [0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0x23, 0x28, 0, 0, 0x23, 0x28, ...Array<number>(8).fill(0)] // prettier-ignore
+    /** The file between two foreign pictures of 9000 pixels. */
+    const between = (file: Uint8Array) => {
+      const all = new Uint8Array(file.length + 2 * png.length)
+      all.set(png)
+      all.set(file, png.length)
+      all.set(png, png.length + file.length)
+      return all.subarray(png.length, png.length + file.length)
+    }
+    const file = glbOf(one)
+    expect(readModel(between(file))).toEqual(readModel(file))
+    const changed = (at: number, value: number, from = file) => {
+      const bytes = from.slice()
+      new DataView(bytes.buffer).setUint32(at, value, true)
+      return between(bytes)
+    }
+    const end = 20 + new DataView(file.buffer).getUint32(12, true)
+    const long = file.length - end - 8
+    expect(wrongWith(changed(end, long + 4))).toContain('its data goes on behind its end')
+    expect(wrongWith(changed(12, file.length))).toContain('its JSON goes on behind its end')
+    // It ends where it says so, whatever comes behind that.
+    expect(wrongWith(changed(8, file.length - 4))).toContain('its data goes on behind its end')
+    expect(wrongWith(changed(8, 40))).toContain('its JSON goes on behind its end')
+    expect(wrongWith(changed(16, 0x004e4942))).toContain('does not begin with its JSON')
+    // What is no BIN is passed over, and then its shapes are nowhere.
+    expect(wrongWith(changed(end + 4, 0x21212121))).toContain('not within its data')
+    const picture = (view: object) =>
+      wrongWith(between(glbOf(one, { ...views({}, { buffer: 0, ...view }), images: [{ bufferView: 2 }] })))
+    const foreign = [
+      { byteOffset: 360, byteLength: 32 },
+      { byteOffset: -8, byteLength: 32 },
+      { byteOffset: 0, byteLength: -1 },
+      { byteOffset: 360 },
+      { byteOffset: 0.5, byteLength: 32 },
+    ]
+    for (const view of foreign) expect(picture(view)).toContain('not within its data')
+    for (const points of [{ byteOffset: -12 }, { byteOffset: 400 }, { byteLength: 1e6 }])
+      expect(wrongWith(between(glbOf(one, views(points))))).toContain('not within its data')
+    for (const byteOffset of [-12, 0.5, 12])
+      expect(wrongWith(between(glbOf(one, { accessors: [accessors[0], { ...accessors[1], byteOffset }] })))).toContain(
+        'go on behind its end',
+      )
+  })
+
+  test('one mesh in very many places is counted before it is unfolded', () => {
+    const shape = { attributes: { POSITION: 1 }, indices: 0 }
+    const spread = (nodes: number, shapes: number, more = {}) =>
+      wrongWith(
+        glbOf(one, {
+          nodes: Array(nodes).fill({ mesh: 0 }),
+          scenes: [{ nodes: [...Array(nodes).keys()] }],
+          meshes: [{ primitives: Array(shapes).fill(shape) }],
+          ...more,
+        }),
+      )
+    expect(spread(100, 100)).toBeUndefined()
+    // 1.6 billion of them, in 1.5 MB.
+    expect(spread(40_000, 40_000)).toContain('has more than 10000 shapes')
+    // Few triangles, but each time all points of a long list.
+    const long = 30_000
+    const accessors = [
+      { bufferView: 1, componentType: 5123, count: 3, type: 'SCALAR' },
+      { bufferView: 0, componentType: 5126, count: long, type: 'VEC3', min: [0, 0, 0], max: [1, 1, 1] },
+    ]
+    const bufferViews = [
+      { buffer: 0, byteOffset: 0, byteLength: long * 12 },
+      { buffer: 0, byteOffset: 288, byteLength: 72 },
+    ]
+    const points = (nodes: number) =>
+      wrongWith(
+        glbOf(
+          one,
+          {
+            nodes: Array(nodes).fill({ mesh: 0 }),
+            scenes: [{ nodes: [...Array(nodes).keys()] }],
+            meshes: [{ primitives: [shape] }],
+            accessors,
+            bufferViews,
+          },
+          Array(long * 12).fill(0),
+        ),
+      )
+    expect(points(3)).toBeUndefined()
+    expect(points(1000)).toContain('has 30 million points to look at')
+  })
+
+  test('many views of the same bytes are as many copies', () => {
+    const bytes = 1_000_000
+    const over = (count: number) => {
+      const more = Array.from({ length: count }, () => ({ buffer: 0, byteOffset: 0, byteLength: bytes }))
+      return wrongWith(glbOf(one, views({}, ...more), Array(bytes).fill(0)))
+    }
+    expect(over(10)).toBeUndefined()
+    expect(over(300)).toContain('has 300 MB of shapes')
+    // Also one that nothing here reads.
+    expect(wrongWith(glbOf(one, views({}, { buffer: 0, byteLength: -1e9 })))).toContain('not within its data')
+  })
+
+  test('it may have no data at all, and more behind its end', () => {
+    const file = glbOf(one, { nodes: [], scenes: [{ nodes: [] }], accessors: [], bufferViews: [] })
+    const end = 20 + new DataView(file.buffer).getUint32(12, true)
+    const alone = file.slice(0, end)
+    new DataView(alone.buffer).setUint32(8, end, true)
+    expect(wrongWith(alone)).toContain('has no triangles')
+    const whole = files['table.glb']
+    const behind = new Uint8Array(whole.length + 6)
+    behind.set(whole)
+    expect(readModel(behind)).toEqual(readModel(whole))
+    for (const words of ['null', '[]', '"glTF"']) {
+      const odd = new Uint8Array(28).fill(0x20)
+      odd.set(whole.slice(0, 20))
+      odd.set(new TextEncoder().encode(words), 20)
+      new DataView(odd.buffer).setUint32(8, 28, true)
+      new DataView(odd.buffer).setUint32(12, 8, true)
+      expect(wrongWith(odd)).toContain('no JSON object')
+    }
   })
 })
 
@@ -360,6 +517,58 @@ describe('drawn', () => {
     expect(gone).toBe(1)
   })
 
+  test('one whose file is taken away is there as long as it may still be on view, and gone with the next files', async () => {
+    const { after, library } = await drawn({})
+    let gone = 0
+    for (const { geometry } of shapes(after)) geometry.addEventListener('dispose', () => gone++)
+    library.setFiles({ 'table.glb': null })
+    // A host may draw the old one until the new one is built.
+    expect(gone).toBe(0)
+    library.setFiles({ 'other.glb': files['table.glb'] })
+    expect(gone).toBe(5)
+    // Once: what is gone doesn't go again with the library.
+    library.dispose()
+    expect(gone).toBe(5)
+  })
+
+  test('one whose file is replaced goes when the new one is asked for', async () => {
+    const { after, library } = await drawn({})
+    let gone = 0
+    for (const { geometry } of shapes(after)) geometry.addEventListener('dispose', () => gone++)
+    library.setFiles({ 'table.glb': glbOf(one) })
+    expect(gone).toBe(0)
+    expect(library.model('table.glb')).toBeUndefined()
+    expect(gone).toBe(5)
+  })
+
+  test('a host may go on writing into the files it made the library with: they count from the next setFiles on', async () => {
+    const own: Record<string, Uint8Array> = { ...files }
+    const library = new MaterialLibrary(undefined, own)
+    library.model('table.glb')
+    await library.loaded()
+    const [model, { revision }] = [library.model('table.glb'), library]
+    own['table.glb'] = glbOf(one)
+    expect(library.model('table.glb')).toBe(model)
+    library.setFiles(own)
+    expect(library.revision).toBeGreaterThan(revision)
+  })
+
+  test('one that is taken away while it is unpacked never comes, nor does what was wrong with it stay', async () => {
+    const library = new MaterialLibrary(undefined, files)
+    let came = 0
+    library.onModel = () => came++
+    library.model('table.glb')
+    library.setFiles({ 'table.glb': null })
+    await library.loaded()
+    expect([came, library.model('table.glb')]).toEqual([0, undefined])
+    library.setFiles({ 'table.glb': new Uint8Array(40) })
+    library.model('table.glb')
+    await library.loaded()
+    expect(library.modelProblems.size).toBe(1)
+    library.setFiles({ 'table.glb': null })
+    expect(library.modelProblems.size).toBe(0)
+  })
+
   test('a village has the model once it is there, and before that a box', async () => {
     const { grown } = await growScenery({ seed: 7, style: 'log', village: { houses: 2, ways: ['Mill Lane'] } })
     const [first] = grown!.houses
@@ -385,6 +594,20 @@ describe('drawn', () => {
     const middle = (turn: number) => new THREE.Box3().setFromObject(modelAs(model, [1, 1, 1], turn), true)
     // What is to the right of who looks at it goes to the back.
     expect(middle(90).getCenter(new THREE.Vector3()).z).toBeCloseTo(-0.9)
+  })
+
+  test('what is measured but not taken by three.js stays a box, and says so', async () => {
+    // Without the gap behind its last point, which glTF permits.
+    const { accessors, bufferViews } = JSON.parse(wordsOf(glbOf(one))) as Record<'accessors' | 'bufferViews', object[]>
+    const more = {
+      accessors: [accessors[0], { ...accessors[1], count: 12 }],
+      bufferViews: [{ ...bufferViews[0], byteStride: 24, byteLength: 276 }, bufferViews[1]],
+    }
+    const { library } = await drawn({}, glbOf(one, more))
+    expect(library.modelProblems.get('table.glb')).toMatchObject({
+      kind: 'broken',
+      message: expect.stringContaining("can't be shown"),
+    })
   })
 
   test('without the decoder it needs it stays a box, and says why', async () => {

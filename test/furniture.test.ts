@@ -121,6 +121,8 @@ test('a new visitor begins with a tiny house, in their language', () => {
     ),
   ).toEqual([])
   expect(german.name).toBe('Gartenhaus')
+  // Words that every object knows are no names.
+  expect(renamed({ ...english, name: 'constructor' }, EXAMPLE_NAMES).name).toBe('constructor')
   const names = (of: House) => [...JSON.stringify(of).matchAll(/"name":"([^"]+)"/g)].map((m) => m[1]!)
   expect(names(german)).toEqual(names(english).map((name) => EXAMPLE_NAMES[name] ?? `untranslated: ${name}`))
   expect(JSON.stringify(english).length).toBeLessThan(3000)

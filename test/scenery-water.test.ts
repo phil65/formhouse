@@ -20,6 +20,7 @@ import {
   type WaterSaid,
 } from '../src/scenery/index.js'
 import type { P2 } from '../src/index.js'
+import { toShore } from '../src/scenery/water/crossings.js'
 
 /** No houses but plain ones, which are quick, or another text of a style. */
 const PLAIN = `export default () => { throw new Error('none') }`
@@ -391,6 +392,16 @@ describe('is drawn', () => {
     expect(count(buildScenery(wet, lib))).toBeGreaterThan(rest)
     expect(count(buildScenery(wet, lib))).toBeLessThanOrEqual(rest + own)
   })
+})
+
+test('a way that turns back where it is cut at the shore has no point twice', () => {
+  const water = { id: 'sea', kind: 'sea' as const, outline: [] }
+  const sea = { into: ([x]: P2) => x - 80, cut: () => 0, water, bank: 26, clear: 9 }
+  // The first look at which it is near enough is 20 cm behind the bend, on the point before it.
+  const line: P2[] = [[-3.65, 0], [71.45, 0], [71.65, 0], [71.25, 0], [172, 0]] // prettier-ignore
+  const { way, jetty } = toShore({ id: 'broad', name: 'Broad', wide: 4, is: 'lane', line }, sea, [1, 0])
+  expect(way.line).toEqual([[-3.65, 0], [71.45, 0]]) // prettier-ignore
+  expect(jetty!.at.every(Number.isFinite)).toBe(true)
 })
 
 test('grown and built again it is as from scratch, also with other water', async () => {

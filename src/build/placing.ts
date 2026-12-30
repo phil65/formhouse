@@ -3,7 +3,11 @@ import * as THREE from 'three'
 import { CATALOG } from '../house/catalog.js'
 import { bounds, floorElevation, pointInPolygon } from '../house/plan.js'
 import { liftOf } from '../house/rests.js'
-import type { House, HouseObject } from '../house/schema.js'
+import type { House, HouseObject, P2 } from '../house/schema.js'
+
+/** How high the terrace, or whatever zone is at a point outside, lies above the ground. */
+export const terraceAt = ({ scene }: House, point: P2): number =>
+  scene.zones.findLast((zone) => pointInPolygon(point, zone.outline))?.elevation ?? 0
 
 /** Puts what `buildObject` has built of a thing to where the house has it: on its floor, a terrace, under the ceiling. */
 export function placeObject(house: House, object: HouseObject, group: THREE.Object3D): void {
@@ -14,7 +18,7 @@ export function placeObject(house: House, object: HouseObject, group: THREE.Obje
     z += floorElevation(house, floor.id)
     if (entry?.stands === 'ceiling') z += floor.height - 2 * (object.lift ?? 0)
   } else {
-    z += house.scene.zones.findLast((zone) => pointInPolygon(object.position, zone.outline))?.elevation ?? 0
+    z += terraceAt(house, object.position)
   }
   group.position.set(object.position[0], z, -object.position[1])
   // All three: on its way it may have been on its end.

@@ -51,8 +51,12 @@ export class Asker {
 
   /** Whether the key is remembered. */
   keep(keep: boolean): void {
-    if (keep && this.#key) stored()?.setItem(STORED, this.#key)
-    else stored()?.removeItem(STORED)
+    if (!keep || !this.#key) return stored()?.removeItem(STORED)
+    try {
+      stored()?.setItem(STORED, this.#key)
+    } catch {
+      // No room left: it is good until the page is closed, and `isKept` says so.
+    }
   }
 
   readonly decide: Decide = async (request, options) => {

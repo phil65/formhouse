@@ -124,6 +124,7 @@ describe('a plan to draw over', () => {
     expect(wrong({ points: [[0, 0], [0, 0]], picture: [9, 9], metres: 3 })).toContain('two different points') // prettier-ignore
     expect(wrong({ points: [[0, 0], [1, 0]], metres: 3 })).toContain('picture must be [width, height]') // prettier-ignore
     expect(wrong({ points: [[0, 0], [1, 0]], picture: [9, 9] })).toContain('onto must be') // prettier-ignore
+    expect(wrong({ points: [[0, 0], [1, 0]], picture: [9, 9], metres: Infinity })).toContain('onto must be') // prettier-ignore
     expect(wrong({ height: 3 })).toContain('unknown field "height"')
   })
 
