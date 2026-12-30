@@ -7,7 +7,7 @@ detail before relying on it. Ideas without a paper of their own are in [generato
 | --- | --- | --- |
 | [Rooms first, the hallway last](#rooms-first-the-hallway-last) | hallways with a bend, as one more type of plan | idea |
 | [Which rooms touch comes first](#which-rooms-touch-comes-first) | patterns of rooms that no cutting gives; neighbours from a sentence | measured: `near` holds on one storey, not over two |
-| [Large buildings from real ones](#large-buildings-from-real-ones) | the plan of connections of a real school or office, with new rooms | idea |
+| [Large buildings from real ones](#large-buildings-from-real-ones) | schools, hotels and offices: corridors as streets, rooms as plots | idea |
 | [What comes first in a town](generators.md#what-comes-first) | houses first, or houses and ways in turns | `medina` is being tried |
 
 ## Floor plans
@@ -49,10 +49,15 @@ the kitchen. **That is worth more than any of these algorithms**: let `near` hav
 
 ### Large buildings from real ones
 
-"Procedural generation of realistic building layouts from graphs", master's thesis of Stefano Carideo with Francesco Amigoni and Matteo Luperto, [Politecnico di Milano](https://www.politesi.polimi.it/bitstream/10589/152122/3/2019_12_Carideo.pdf), 2019. Only what search engines
-show of the abstract was read; the site lets no program download it.
+"Procedural generation of realistic building layouts from graphs", master's thesis of Stefano Carideo with Francesco Amigoni and Matteo Luperto, [Politecnico di Milano](https://www.politesi.polimi.it/bitstream/10589/152122/3/2019_12_Carideo.pdf), 2019. The method, the
+examples and the conclusions were read.
 
-- **What it does**: takes from a real building which rooms are connected and keeps that strictly. The sizes may differ from the real ones, at a cost, and a solver (mixed-integer quadratic programming) finds the plan. Made for robots to practise in, for medium and large buildings.
-- **For us**: `plans` does homes up to 600 m². For a school, an office or a hotel the connections of a real one could stand in a file as data, and give many buildings that work like it.
-- **Hard**: a solver of that kind is a large dependency, and we have none. The sliding of walls could do its part; whether it is enough for forty rooms is not known.
-- **Smallest test**: write down the connections of one small school by hand, and see whether the costs there are find a plan for it.
+- **What it does**: takes from a real school or office which rooms are connected and how large they are. The connections are kept strictly, the sizes may differ within limits, and a commercial solver (Gurobi, mixed-integer quadratic programming) places the rectangles, usually
+  within a limit of 4 minutes. It finds a plan or it doesn't; rings of rooms are what it fails at. Made for robots to practise in.
+- **What its pictures show**: the connections alone make no building. The real school of 7,166 m² is a long corridor with rooms on both sides, a wing across and two halls at the ends. The one made from it has the same connections and nearly the same area, but ragged edges, gaps
+  between the rooms and no shape one would recognise. For robots that is enough, to look at it is not.
+- **For us, not the solver but the turn of it**: in a large building the corridor is the street and the rooms are the plots. First a skeleton of corridors (one bar, an L, an H, a comb, a ring around a court), then rooms in rows on both sides, large ones at the ends, stairs and toilets where
+  corridors meet. That is streets first, where it belongs: such buildings are planned. `plotsBeside` does the same thing outside.
+- **What to take from real buildings**: the list of rooms with their sizes, and which kinds lie at the corridor, at the end or behind another room. As data, one for a school, a hotel, an office. We have the room programs `classroom`, `office`, `hotelroom`, `gym` and `library`
+  already, and no building they fill.
+- **Smallest test**: one storey of a school from a bar and a wing, twelve classrooms, a gym at the end, as a plan with ten seeds. Then stairs and a second storey, which can be the same skeleton again.
