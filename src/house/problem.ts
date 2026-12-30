@@ -83,7 +83,7 @@ export interface Problem {
   kind?: WarningKind
   /** About a finished 3D model: what it is, as data. */
   model?: ModelProblem
-  /** The thing it is about; a shape of a piece has that of the piece, and the house itself has none. */
+  /** The thing it is about; a shape of a piece has that of the piece, that around a flat is `building`, and the house itself has none. */
   id?: string
   /** The id of the second thing, where it is about two that are in each other. */
   other?: string
@@ -119,8 +119,10 @@ interface Place {
 export function problemsIn(house: unknown, faults: Fault[], severity: Problem['severity']): Problem[] {
   if (!faults.length) return []
   const places = placesIn(house)
-  return faults.map(({ message, item, key, kind, model, other }) => {
-    const { path, id } = places.get(item) ?? { path: [] }
+  return faults.map(({ message, item, key, kind, model, other, id: about }) => {
+    const place = places.get(item)
+    const path = place?.path ?? []
+    const id = about ?? place?.id
     const there = key !== undefined && Object.hasOwn(item as object, key)
     return {
       message,
@@ -151,7 +153,9 @@ function placesIn(house: unknown): Map<unknown, Place> {
   const places = new Map<unknown, Place>()
   const walk = (item: unknown, path: Place['path'], parent?: string) => {
     if (typeof item !== 'object' || item === null || places.has(item) || path.length > DEEPEST) return
-    const id = 'id' in item && typeof item.id === 'string' ? item.id : parent
+    // Things are in lists: elsewhere `id` is a name somebody chose, as that of an option.
+    const isThing = typeof path.at(-1) === 'number' && 'id' in item && typeof item.id === 'string'
+    const id = isThing ? (item.id as string) : parent
     places.set(item, { path, id })
     const list = Array.isArray(item) ? item.entries() : Object.entries(item)
     for (const [key, child] of list) walk(child, [...path, key], id)

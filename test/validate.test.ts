@@ -2,6 +2,7 @@
 import { expect, test } from 'bun:test'
 import example from './house.json'
 import { checkHouse } from '../src/house/check'
+import { problemsIn } from '../src/house/problem'
 import type { House } from '../src/house/schema'
 import { HouseStore } from '../src/house/store'
 import { surfaceWarnings, validateHouse } from '../src/house/validate'
@@ -127,6 +128,7 @@ test('also that of the building, of the accent of a part and of a color with a t
   expect(warnings()).toMatchObject([
     {
       message: expect.stringContaining('building: there is no material or color "plastr"'),
+      id: 'building',
       path: ['building', 'surface'],
     },
     { message: expect.stringContaining('try velvet'), path: ['objects', 0, 'parts', 0, 'accent'] },
@@ -238,4 +240,18 @@ test('what a file would hold as null is refused before it is in one', () => {
     } as never
     expect(checkHouse(h, { placement: false }).filter(({ message }) => message.includes('recipe'))).toHaveLength(2)
   }
+})
+
+test('an option called id is no id of a thing', () => {
+  const h = house()
+  const values = { id: 'other', width: Infinity }
+  const parts = [{ shape: 'box' as const, size: [1, 1, 1] as [number, number, number], surface: 'wood' }]
+  h.objects = [
+    { ...h.objects[0]!, id: 'made', type: 'custom', parts, recipe: { steps: [], controls: [], values } },
+    { ...h.objects[0]!, id: 'other', type: 'custom', from: 'chair.prop.ts', options: { id: 'made', legs: 4 } },
+  ]
+  const faults = [{ message: 'legs', item: h.objects[1]!.options, key: 'legs' }]
+  expect(problemsIn(h, faults, 'error')[0]!.id).toBe('other')
+  const [warning] = checkHouse(h, { placement: false }).filter(({ message }) => message.includes('recipe is damaged'))
+  expect(warning).toMatchObject({ id: 'made', path: ['objects', 0, 'recipe', 'values', 'width'] })
 })
