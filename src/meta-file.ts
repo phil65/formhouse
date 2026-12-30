@@ -1,6 +1,6 @@
 /** What a file of a host's own says about itself, by its name and text, for a list of `StockItem`s together with `STOCK`. */
 import { type Level, metaIn, type StockItem } from './meta.js'
-import { CodeError, type RunOptions } from './sandbox/code.js'
+import type { RunOptions } from './sandbox/code.js'
 
 const LEVELS: Readonly<Record<string, Level>> = {
   '.prop.ts': 'piece',
@@ -29,6 +29,8 @@ export async function stockItem(
   } catch (error) {
     limits.signal?.throwIfAborted()
     if (error instanceof SyntaxError) return { problems: ['it is no JSON'] }
+    // Only who has such a file loads the sandbox.
+    const { CodeError } = await import('./sandbox/code.js')
     if (error instanceof CodeError) return { problems: [error.message.split('\n')[0]!] }
     throw error
   }

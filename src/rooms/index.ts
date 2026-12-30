@@ -27,8 +27,7 @@ export const STANDARD_ROOM: Record<string, Standard> = {
   },
   children: {
     meta: {
-      about:
-        "A children's room: beds along the walls, a low shelf for toys, a desk, and in the middle a rug to play on",
+      about: "A children's room: beds along the walls, a low shelf for toys, a desk, and a rug to play on",
       roles: ['children'],
       tags: [],
     },
