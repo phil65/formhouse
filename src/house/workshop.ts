@@ -114,8 +114,8 @@ export function named(parts: Part[]): Part[] {
 
 const touch = (a: Box, b: Box, slack: number) =>
   [0, 1, 2].every((i) => a.min[i]! <= b.max[i]! + slack && b.min[i]! <= a.max[i]! + slack)
-/** Metres: a bridge is that long, and centimetres taken for metres mostly give more. */
-const LARGEST = 36
+/** Metres: a bridge over a canal is that long, and centimetres taken for metres mostly give more. */
+const LARGEST = 100
 const cm = (metres: number) => `${Math.round(metres * 1000) / 10} cm`
 
 /** What is likely wrong with a piece: parts in the air, below the floor, a size nothing has. */

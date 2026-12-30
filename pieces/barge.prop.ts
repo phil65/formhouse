@@ -8,7 +8,7 @@ export const meta = {
 
 export const options = {
   hull: { type: 'string', format: 'color', default: '#233949' },
-  accent: { type: 'string', format: 'color', default: '#bb4732' },
+  accent: { type: 'string', format: 'color', default: '#cf8a3c' },
   cabin: { type: 'string', format: 'color', default: '#f5e4bd' },
 } as const
 
