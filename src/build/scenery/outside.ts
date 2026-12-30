@@ -14,6 +14,7 @@ import type { Steps } from '../../steps.js'
 import { Builder, clipAll, edges, type V3 } from '../geometry.js'
 import { buildObject } from '../objects.js'
 import type { Materials } from '../types.js'
+import { terraces } from './terraces.js'
 import { isWinter } from './winter.js'
 
 const SNOW = '#f7fafd'
@@ -409,6 +410,7 @@ export function* gardensAndFields(grown: Grown, lib: Materials): Steps<THREE.Gro
   const { outside } = grown
   const b = new Builder()
   const site = siteOf(b, grown, lib)
+  if (grown.ways[0]?.levels) terraces(b, grown, lib)
   for (const { outline, is } of grown.layout?.open ?? []) {
     if (is === 'green') continue
     const material = lib.get(groundSurfaces(grown.ground).square)
@@ -424,7 +426,8 @@ export function* gardensAndFields(grown: Grown, lib: Materials): Steps<THREE.Gro
         material,
       )
   }
-  for (const front of grown.fronts ?? []) slab(site, corners(front), PAVED, groundSurfaces(grown.ground).square)
+  for (const front of grown.fronts ?? [])
+    if (!front.levels) slab(site, corners(front), PAVED, groundSurfaces(grown.ground).square)
   if (outside) footings(site)
   for (const one of outside?.gardens ?? []) {
     garden(site, one)

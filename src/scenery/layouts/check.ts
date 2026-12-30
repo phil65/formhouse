@@ -3,12 +3,13 @@ import type { Fault } from '../../house/problem.js'
 import type { P2 } from '../../house/schema.js'
 import { corners, meet, onPlan } from '../box.js'
 import { mm } from '../dice.js'
+import { flight } from '../grades.js'
 import { nearestOn } from '../ground.js'
 import type { Layout } from '../layout.js'
 import { isThingId } from '../outside/ids.js'
 import { crossOf, lengthOf, wayId } from '../ways.js'
 import { banksOf } from '../water/canals.js'
-import { walksFrom } from './network.js'
+import { keyOf, walksFrom } from './network.js'
 import { clearOf } from './plots.js'
 import type { Drawn, Streets } from './types.js'
 
@@ -63,7 +64,28 @@ export function drawingFaults(drawing: Drawn): Fault[] {
       fault(canal, 'line', 'keep both banks apart, without repeated points or a bend that folds back on itself')
   }
   for (const one of [...sites, ...plots]) take(one, 'id', one.id)
+  const graded = ways.some((way) => way.levels || way.is === 'stairs')
   for (const way of ways) {
+    if (graded && way.levels?.length !== way.line.length)
+      fault(way, 'levels', 'with stairs or heights, give one height per point on every way')
+    else if (way.levels) {
+      for (const [i, p] of way.line.entries()) {
+        if (!i) continue
+        const rise = Math.abs(way.levels[i]! - way.levels[i - 1]!)
+        const length = lengthOf([way.line[i - 1]!, p])
+        const run = way.is === 'stairs' ? flight(length, rise).run : length
+        if (rise > run * (way.is === 'stairs' ? 0.65 : 0.12) + 0.001) {
+          fault(
+            way,
+            'levels',
+            way.is === 'stairs'
+              ? 'allow more run for the steps, at most 65% rise between landings'
+              : 'keep the slope under 12% or use stairs',
+          )
+          break
+        }
+      }
+    }
     const id = wayId(way.name)
     take(way, 'name', id)
     if (way.id !== undefined && way.id !== id) fault(way, 'id', `use "${id}" for "${way.name}" or leave id out`)
@@ -109,7 +131,14 @@ export function placedFaults(drawing: Drawn, { streets, ways, plots, size, water
       fault(canal, 'line', 'keep the water clear of the square and other open places')
   }
   const clear = clearOf(here)
+  const heights = new Map<string, number>()
   for (const [i, way] of streets!.ways.entries()) {
+    for (const [j, z] of way.levels?.entries() ?? []) {
+      const key = keyOf(way.line[j]!)
+      if (Math.abs((heights.get(key) ?? z) - z) > 0.001)
+        fault(drawing.ways[i], 'levels', `give the same height to all ways at [${key}]`)
+      heights.set(key, z)
+    }
     const out = (p: P2) => Math.max(...p.map(Math.abs)) >= size / 2
     const first = way.line[0]!
     const last = way.line.at(-1)!

@@ -159,7 +159,7 @@ export function overIt(
       way: way.id,
       water: river.water.id,
       height: mm(WAY + OVER),
-      rise: cm(2 * deck.half[0] * ARCH),
+      rise: cm(2 * deck.half[0] * (way.levels ? 0.025 : ARCH)),
     })
     if (
       way.is &&

@@ -8,6 +8,7 @@ import {
   checkScenery,
   describeScenery,
   depthAt,
+  heightAt,
   freezeLayout,
   growScenery,
   LAYOUTS,
@@ -19,6 +20,7 @@ import {
 } from '../src/scenery/index.js'
 import { walksFrom } from '../src/scenery/layouts/network.js'
 import { drawnLine, WAY } from '../src/scenery/stand.js'
+import { along, lengthOf } from '../src/scenery/ways.js'
 
 const square: P2[] = [
   [-10, -8],
@@ -119,8 +121,23 @@ test('faces include neither the outer face nor a blind alley', () => {
 })
 
 test('bad recipes and drawings point at the field', () => {
+  const climb = {
+    name: 'Climb',
+    line: [
+      [10, 0],
+      [24, 0],
+    ],
+  }
   for (const [layout, path] of [
     [{ kind: 'unknown' }, ['kind']],
+    [{ kind: 'hill-town', names: ['Gate'] }, ['names', 0]],
+    [{ square, ways: [{ ...climb, is: 'stairs', levels: [4] }] }, ['ways', 0, 'levels']],
+    [{ square, ways: [{ ...climb, is: 'stairs', levels: [6, 0] }] }, ['ways', 0, 'levels']],
+    [{ square, ways: [{ ...climb, levels: [4, 0] }] }, ['ways', 0, 'levels']],
+    [
+      { square, ways: drawing.ways.map((way, i) => ({ ...way, levels: way.line.map(() => i) })) },
+      ['ways', 1, 'levels'],
+    ],
     [{ kind: 'old-town', houses: 201 }, ['houses']],
     [{ kind: 'old-town', names: ['Mill', 'mill'] }, ['names', 1]],
     [{ ...drawing, ways: [{ name: 'Hill', line: [[1, 1]] }] }, ['ways', 0, 'line']],
@@ -221,6 +238,28 @@ for (const kind of Object.keys(LAYOUTS))
           }
           for (const plot of plots) expect(corners(plot).some((p) => depthAt(grown!, p) > 0)).toBe(false)
         }
+        if (kind === 'hill-town') {
+          const summit = heightAt(grown!, [0, 0])
+          expect(summit).toBeGreaterThan(25)
+          expect(summit).toBeLessThanOrEqual(50)
+          expect(heightAt(grown!, layout!.sites!.find((s) => s.is === 'church')!.at)).toBeCloseTo(summit)
+          expect(ways.some((w) => w.is === 'stairs')).toBe(true)
+          const heights = new Map<string, number>()
+          for (const { line, levels, is } of ways) {
+            expect(levels).toHaveLength(line.length)
+            for (const [j, p] of line.entries()) {
+              const h = levels![j]!
+              expect(Number.isFinite(h)).toBe(true)
+              expect(heights.get(p.join()) ?? h).toBe(h)
+              heights.set(p.join(), h)
+              if (!j) continue
+              const length = lengthOf([line[j - 1]!, p])
+              const run = is === 'stairs' ? length - 2 * Math.min(2.8, length / 5) : length
+              expect(Math.abs(h - levels![j - 1]!) / run).toBeLessThan(is === 'stairs' ? 0.65 : 0.12)
+            }
+          }
+          if (water === 'river') expect(depthAt(grown!, grown!.water!.bridges[0]!.at)).toBeGreaterThan(0)
+        }
         const segments = ways.flatMap(({ line, wide }) => line.slice(1).map((b, i) => ({ a: line[i]!, b, wide })))
         for (const [i, plot] of plots.entries()) {
           expect(plots.slice(0, i).some((other) => meet(plot, other))).toBe(false)
@@ -228,6 +267,10 @@ for (const kind of Object.keys(LAYOUTS))
           const front = onPlan(plot, [0, -plot.half[1]])
           const road = ways.find(({ id }) => id === plot.way)!
           expect(road.is).not.toBe('footpath')
+          if (kind === 'hill-town') {
+            expect(road.is).not.toBe('stairs')
+            for (const p of corners(plot)) expect(heightAt(grown!, p)).toBe(plot.height)
+          }
           expect(nearestOn(road.line, front).far - road.wide / 2).toBeLessThan(3)
           expect(
             segments.some(({ a, b, wide }) => {
@@ -484,3 +527,45 @@ for (const [size, seed] of [
     const kept = await growScenery({ ...given, layout: freezeLayout(grown!) }, only)
     expect(kept.grown).toEqual(grown)
   })
+
+test('the hill, its gate and its stairs survive naming, adding houses and keeping the layout', async () => {
+  const given = { style, seed: 3, water: 'river', layout: { kind: 'hill-town', houses: 30 } }
+  const first = await growScenery(given, only)
+  const more = await growScenery(
+    { ...given, layout: { ...given.layout, houses: 90, names: ['Ford Road', 'Abbey Road'] } },
+    only,
+  )
+  const { grown } = first
+  expect(first.problems).toEqual([])
+  expect(more.grown!.ground).toEqual(grown!.ground)
+  expect(more.grown!.ways.map(({ line, levels }) => [line, levels])).toEqual(
+    grown!.ways.map(({ line, levels }) => [line, levels]),
+  )
+  expect(await growScenery({ ...given, layout: freezeLayout(grown!) }, only)).toEqual(first)
+  const town = await growScenery(given)
+  const things = town.grown!.outside!.things
+  expect(things.some((t) => t.id === 'gate')).toBe(true)
+  expect(things.some((t) => t.id === 'tower')).toBe(true)
+  expect(things.some((t) => t.piece === 'car')).toBe(false)
+  expect(things.find((t) => t.id === 'church')!.height).toBe(heightAt(grown!, [0, 0]))
+  expect(describeScenery(town.grown!)).toContain('above the plain')
+  expect(describeScenery(town.grown!)).toContain('stairs')
+})
+
+test('there are level treads, a step at a time, between landings', async () => {
+  const { grown } = await growScenery({ style, layout: 'hill-town' }, only)
+  const { line, levels } = grown!.ways.find((w) => w.is === 'stairs')!
+  const at = (m: number) => standAt(grown!, along(line, m)!)
+  const long = lengthOf(line)
+  expect(at(1)).toBeCloseTo(levels![0]! + WAY)
+  expect(at(long - 1)).toBeCloseTo(levels!.at(-1)! + WAY)
+  let steps = 0
+  for (let m = 3; m < long - 2.8; m += 0.05) {
+    const rise = at(m) - at(m - 0.05)
+    if (rise === 0) continue
+    expect(rise).toBeGreaterThan(0.1)
+    expect(rise).toBeLessThanOrEqual(0.171)
+    steps++
+  }
+  expect(steps).toBeGreaterThan(15)
+})

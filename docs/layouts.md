@@ -54,7 +54,10 @@ layout:
 interface Streets {
   /** The first is the square around [0, 0]. */
   open: { id: string; outline: P2[]; is: 'square' | 'green' | 'yard' }[]
-  ways: { id: string; name: string; line: P2[]; wide: number; is: 'street' | 'lane' | 'alley' | 'footpath'; until?: string; through?: true }[]
+  ways: {
+    id: string; name: string; line: P2[]; wide: number; is: 'street' | 'lane' | 'alley' | 'footpath' | 'stairs'
+    levels?: number[]; until?: string; through?: true
+  }[]
   /** Groups of houses behind a grass verge. Kept with a drawing so the same gardens grow again. */
   frontage?: 'garden'
   /** Straight reaches between bends, with a stone wall on each bank. */
@@ -71,8 +74,10 @@ interface Streets {
 - A **footpath** counts for walking distance, junctions and bridges. No plot faces it and no car parks on it.
   In a drawing give it `is: footpath` and a width such as `wide: 1.9`.
 - **Blocks are not data**: they are what the network encloses, and `blocksIn(ways)` traces their outlines along the centre lines. It drops blind alleys and the outside face. Where streets encircle the market it counts as a face too.
-- **Heights** come from the hills, as today. A way that is to climb gets `is: 'stairs'` later, and levels above each other (bridges between roofs, cliffs)
-  will be a `level` of ways and plots. No algorithm of the first round needs either, and nothing may rest on there being only one height per point.
+- **Heights** usually come from the hills. For a town that sets its own heights, give `levels` on every way, one
+  number per point in `line`, in metres above the plain (0 to 60). Ways must agree at junctions. Allow at most
+  12% rise on a road and 65% between landings on `is: stairs`. Stairs need levels. Each segment has a landing
+  at each end (20% of its length, up to 2.8 m) and steps of at most 17 cm. This gives one surface to walk on at a point. Bridges still have their own decks.
 
 ## From streets to plots
 
@@ -173,6 +178,29 @@ layout:
   `heightAt` gives the bed, `depthAt` the water above it, and `standAt` the deck where there is a bridge.
   Give a way of its own along a quay for houses to face it.
 
+## The hill town
+
+```yaml
+style: coast
+layout: { kind: hill-town, houses: 105 }
+```
+
+In [the seaside example](../examples/hill-town.scenery.yaml), follow Gate Road through the two towers. A cart
+can get all the way up to the church on the market. On foot, take the stairs between turns. To name the ways,
+give `names` in order from the gate road, then the lanes from the top down, then the flights of steps.
+
+The road lays out the hill. It winds around a knob, stretches along a ridge or doubles back on one face of a
+spur. The spacing leaves room for a row of houses. Each turn gives up part of the height, less on a short turn
+so the road stays gentle. The stairs join adjacent turns where the climb fits between the landings. Some run
+diagonally for a longer tread. With a river the crossing is outside the gate. Below 170 m across there is only
+room for one circuit, and the hill is lower.
+
+The square is at the highest road level. Between roads the nearer contours count most. Beyond them the ordinary
+hills take over. Each plot stands level with the middle of its front, with a stone wall holding up the low side.
+The ground grid is cut below these surfaces so a cell can straddle a vertical wall. Pass the grown place to
+`heightAt` and `standAt` so they have the plots, paving and treads as well as the grid. Keeping the heights
+on the ways lets a drawing keep all this with `freezeLayout`, without a separate terrain file.
+
 ## What an algorithm keeps to
 
 - Return `Streets` from a file under `src/scenery/layouts/`. The table passes `Ask` and the requested names.
@@ -200,6 +228,6 @@ By eye and by numbers, both on **ten seeds**, never on one.
 | `old-town` | trade roads, a market and successive shortcuts between the roads | built |
 | `canals` | canal belts or long islands, quays and stone bridges | built |
 | `river-city` | streets follow a field that bends with the water; boulevards, quays | |
-| `hill-town` | switchbacks to a church or a keep, stairs straight up between them | |
+| `hill-town` | a winding road from the gate to the hilltop church, with steps between terraces | built |
 | `garden-suburb` | crescents, loops and closes with shorter walks between gardens | built |
 | `spiral`, `stacked`, `crater`, `islands` | places nobody has seen | need levels, or water of their own |

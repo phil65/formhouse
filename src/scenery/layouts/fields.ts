@@ -3,6 +3,7 @@ import { integer, isRecord, number, test, type Test } from '../../house/shapes.j
 import { schemaOf, type Field, type Shape } from '../shape.js'
 import { canalCity, quayNames } from './canals.js'
 import { gardenNames, gardenSuburb } from './garden-suburb.js'
+import { hillTown, hillNames } from './hill-town.js'
 import { oldTown, streetNames } from './old-town.js'
 
 const field = (must: Test, text: string): Field => ({ must, text })
@@ -62,7 +63,8 @@ export const PARTS: Record<string, Shape> = {
       id: field(id, 'By default the name in lowercase with hyphens.'),
       name: field(name, 'On the sign.'),
       line: field(list(point, 2, 200), 'From one junction or edge to another.'),
-      is: field(choice('street', 'lane', 'alley', 'footpath'), 'A lane by default.'),
+      is: field(choice('street', 'lane', 'alley', 'footpath', 'stairs'), 'A lane by default.'),
+      levels: field(list(number(0, 60), 2, 200), 'Metres above the plain, one for each point.'),
       wide: field(number(1, 20), 'In metres, by default four.'),
       until: field(id, 'Where it ends, its own id for a dead end.'),
       through: field(
@@ -84,7 +86,7 @@ export const PARTS: Record<string, Shape> = {
     fields: {
       ...box,
       way: field(id, 'Where the front is.'),
-      height: field(number(-2, 30), 'Metres above the market.'),
+      height: field(number(-2, 60), 'Metres above the plain.'),
     },
     needed: [...Object.keys(box), 'height'],
   },
@@ -154,6 +156,24 @@ export const LAYOUTS = {
         kind: field(choice('old-town'), 'Trade roads and lanes around a market.'),
         houses: { ...houses, usual: TOWN_HOUSES },
         names: field(list(name, 1, 40), 'First the two old roads, then the lanes.'),
+      },
+      needed: ['kind'],
+    },
+  },
+  'hill-town': {
+    meta: {
+      about: 'A road winding up a terraced hill to a church, with steps between the lanes',
+      roles: ['town'],
+      tags: ['medieval', 'stone', 'mediterranean'],
+    },
+    make: hillTown,
+    names: hillNames,
+    houses: TOWN_HOUSES,
+    options: {
+      fields: {
+        kind: field(choice('hill-town'), 'A winding road and stairs up to the summit.'),
+        houses: { ...houses, usual: TOWN_HOUSES },
+        names: field(list(name, 1, 40), 'The gate road, then the lanes from the top down, then the stairs.'),
       },
       needed: ['kind'],
     },

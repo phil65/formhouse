@@ -98,7 +98,9 @@ export function basinOf(wished: Wished, land: Land): { basin?: Basin; missing: W
     const all = sides.flatMap((side) => {
       if (!land.network) return seaAt(side, place) ?? []
       const to = TOWARDS[side]
-      const last = Math.max(core.out(to), lastJunction(ways, to))
+      // A low road with a bridge must cross the river before it reaches the beach.
+      const gate = ways[0]?.levels && wished.river ? ways[0].line[0] : undefined
+      const last = Math.max(core.out(to), lastJunction(ways, to), gate ? gate[0] * to[0] + gate[1] * to[1] + 16 : 0)
       return seaAt(side, { ...place, core: { ...core, out: () => last } }) ?? []
     })
     // Of two that cost the same the seed takes one.

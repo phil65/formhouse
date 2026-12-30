@@ -5,6 +5,7 @@ import { networkOf } from './layouts/index.js'
 import type { Streets } from './layouts/types.js'
 import { cityOf } from './city/index.js'
 import { isOpen } from './districts.js'
+import { hillOf, withLevels } from './grades.js'
 import { type Heights, hillsOf } from './ground.js'
 import { type City, MOST_HOUSES, type Plot, type Scenery, USUAL, type Way } from './schema.js'
 import type { Square } from './square.js'
@@ -94,7 +95,9 @@ export function layoutOf(scenery: Scenery, room: Room, wished?: Wished, roomOf: 
   const { size = USUAL.size, hills: high = USUAL.hills } = ground
   const make = scenery.layout ? networkOf : city ? cityOf : villageOf
   const { plotsOn, core, ...plan } = make({ scenery, seed, size, room, roomOf, wished })
-  const dry = hillsOf(seed, size, high, plan.square, plan.slopes)
+  const plain = hillsOf(seed, size, high, plan.square, plan.slopes)
+  const graded = plan.ways.some((w) => w.levels)
+  const dry = graded ? hillOf(plan.ways, plain) : plain
   // A network reserves room for the river before a single plot is laid out.
   const canals = plan.streets?.canals
   const all = plan.streets && (wished || canals) ? undefined : plotsOn({ hills: dry, ways: plan.ways })
@@ -112,6 +115,12 @@ export function layoutOf(scenery: Scenery, room: Room, wished?: Wished, roomOf: 
     : {}
   const water = canals ? withCanals(canals, basin?.ways ?? plan.ways, basin?.hills ?? dry, basin) : basin
   const { hills, ways } = water ?? { hills: dry, ways: plan.ways }
+  if (water && graded)
+    for (const [i, way] of ways.entries()) {
+      const original = plan.ways[i]!
+      if (way.line !== original.line && original.levels)
+        ways[i] = { ...way, levels: withLevels(original, way.line).levels }
+    }
   const plots = water || !all ? plotsOn({ hills, ways, water }) : all
   const open = plots.filter((plot) => isOpen(scenery, plot))
   const wanted = village?.houses ?? city?.houses ?? plan.houses ?? Math.min(MOST_HOUSES, open.length)

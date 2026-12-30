@@ -3,6 +3,7 @@ import { area, pointInPolygon } from '../../house/plan.js'
 import type { P2 } from '../../house/schema.js'
 import { onPlan } from '../box.js'
 import { angleOf, mm, reach } from '../dice.js'
+import { withLevels } from '../grades.js'
 import { nearestOn } from '../ground.js'
 import { crossOf, lengthsOf, metresAt } from '../ways.js'
 import type { Plot, Way } from '../schema.js'
@@ -45,7 +46,7 @@ export function joinedWays<T extends Way>(ways: readonly T[]): T[] {
       for (const p of [...cuts.sort((p, q) => distance(a, p) - distance(a, q)), b])
         if (distance(line.at(-1)!, p) > 0.0005) line.push(p)
     }
-    return { ...way, line }
+    return withLevels(way, line)
   })
 }
 

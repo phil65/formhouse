@@ -102,6 +102,7 @@ export function networkOf(ask: Ask): Plan {
           [-r, -r],
           [r, r],
           ...(streets.canals ?? []).flatMap(banksOf),
+          ...ways.flatMap((w) => (w.levels && !w.through && w.until ? w.line : [])),
           ...open.flatMap((place) => place.outline),
           ...(streets.sites ?? []).flatMap(corners),
         ]),

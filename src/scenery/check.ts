@@ -223,9 +223,17 @@ function layoutFaults(value: Fields): Fault[] {
     if (typeof kind !== 'string' || !Object.hasOwn(LAYOUTS, kind))
       return [{ item: value, key: 'kind', message: `layout: choose ${joined(Object.keys(LAYOUTS))} for kind` }]
     const faults = fieldFaults('layout', value, LAYOUTS[kind as keyof typeof LAYOUTS].options)
-    return faults.length || !value.names
-      ? faults
-      : wayFaults('layout', [value.names as string[]], kind === 'garden-suburb')
+    if (faults.length || !value.names) return faults
+    const names = value.names as string[]
+    if (kind === 'hill-town')
+      for (const [key, name] of names.entries())
+        if (['gate', 'tower'].includes(wayId(name)))
+          faults.push({
+            item: names,
+            key,
+            message: 'layout: the gate and tower have these ids already, choose another road name',
+          })
+    return [...faults, ...wayFaults('layout', [names], kind === 'garden-suburb')]
   }
   const faults = fieldFaults('layout', value, DRAWING)
   if (faults.length) return faults

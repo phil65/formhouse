@@ -158,7 +158,9 @@ export interface GrownHouse extends Box {
 }
 
 export interface Way {
-  is?: 'street' | 'lane' | 'alley' | 'footpath'
+  is?: 'street' | 'lane' | 'alley' | 'footpath' | 'stairs'
+  /** Metres above the plain at each point of the line. */
+  levels?: number[]
   id: string
   name: string
   /** Along its centre. At a junction the streets of a layout share a point. */
@@ -334,7 +336,7 @@ export interface Grown {
   /** Before water changes the ways. */
   layout?: Streets & { houses: number }
   /** Paving between the ways and the houses of a row. */
-  fronts?: Box[]
+  fronts?: (Box & { levels?: [left: number, right: number, door: number] })[]
   /** Unbuilt outer lanes drawn as paths until they have houses. */
   paths?: string[]
   seed: number

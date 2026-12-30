@@ -1,0 +1,238 @@
+/** Heights along a road, and the land between roads at different heights. */
+import { pointInPolygon } from '../house/plan.js'
+import type { P2 } from '../house/schema.js'
+import type { Steps } from '../steps.js'
+import { farFrom, seenFrom } from './box.js'
+import { mm, reach, smooth, towards } from './dice.js'
+import type { Heights } from './ground.js'
+import type { Layout } from './layout.js'
+import type { Box, Ground, Grown, Way } from './schema.js'
+
+/** One flight between junctions, with a landing at either end. */
+export function flight(length: number, rise: number) {
+  const end = Math.min(2.8, length * 0.2)
+  const count = Math.max(1, Math.ceil(Math.abs(rise) / 0.17))
+  const run = length - 2 * end
+  return {
+    count,
+    run,
+    edge: (i: number) => end + (run * (i + 0.5)) / count,
+    step: (m: number) => Math.round(count * Math.max(0, Math.min(1, (m - end) / run))) / count,
+  }
+}
+
+function segment(way: Way, i: number) {
+  const [x, y] = way.line[i - 1]!
+  const [bx, by] = way.line[i]!
+  const dx = bx - x,
+    dy = by - y
+  const length = reach(dx, dy)
+  const start = way.levels![i - 1]!
+  const rise = way.levels![i]! - start
+  const stairs = way.is === 'stairs' ? flight(length, rise) : undefined
+  return { x, y, dx, dy, length, start, rise, stairs }
+}
+type Segment = ReturnType<typeof segment>
+
+function project({ x, y, dx, dy, length, start, rise, stairs }: Segment, p: P2, stepped = false) {
+  const u = p[0] - x,
+    v = p[1] - y
+  const t = Math.max(0, Math.min(1, (u * dx + v * dy) / (length * length)))
+  const far = reach(u - dx * t, v - dy * t)
+  return { far, height: start + rise * (stepped && stairs ? stairs.step(t * length) : t) }
+}
+
+/** The height at the nearest point of a graded way, before the steps are cut. */
+export function gradeOf(way: Way): Heights {
+  const pieces = way.line.slice(1).map((_, i) => segment(way, i + 1))
+  return (p) => {
+    let best = Infinity,
+      height = 0
+    for (const piece of pieces) {
+      const on = project(piece, p)
+      if (on.far < best) {
+        best = on.far
+        height = on.height
+      }
+    }
+    return mm(height)
+  }
+}
+
+/** Keep the heights with the points when a junction or a bridge divides a segment. */
+export function withLevels<T extends Way>(way: T, line: P2[]): T {
+  if (!way.levels || (line.length === way.line.length && line.every((p, i) => p === way.line[i])))
+    return { ...way, line }
+  const levels = line.map(gradeOf(way))
+  return { ...way, line, levels }
+}
+
+/** Nearby contours have most say. On a road itself only its own height counts. */
+export function hillOf(ways: Way[], plain: Heights): Heights {
+  const cells = new Map<number, Segment[]>()
+  const cell = (n: number) => Math.floor(n / 24)
+  for (const way of ways)
+    if (way.levels && way.is !== 'stairs')
+      for (let i = 1; i < way.line.length; i++) {
+        const piece = segment(way, i)
+        const { x, y, dx, dy } = piece
+        for (let a = cell(Math.min(x, x + dx) - 39); a <= cell(Math.max(x, x + dx) + 39); a++)
+          for (let b = cell(Math.min(y, y + dy) - 39); b <= cell(Math.max(y, y + dy) + 39); b++) {
+            const key = a * 100 + b
+            const list = cells.get(key)
+            if (list) list.push(piece)
+            else cells.set(key, [piece])
+          }
+      }
+  return (p) => {
+    let sum = 0,
+      total = 0,
+      least = 39
+    for (const piece of cells.get(cell(p[0]) * 100 + cell(p[1])) ?? []) {
+      const { far, height } = project(piece, p)
+      if (far >= 39) continue
+      if (far < 0.002) return mm(height)
+      const w = (39 - far) / (far * far)
+      sum += height * w
+      total += w
+      least = Math.min(least, far)
+    }
+    const back = smooth((least - 12) / 27)
+    return mm((total ? sum / total : 0) * (1 - back) + plain(p) * back)
+  }
+}
+
+/** The square is at the head of the highest road. */
+export const summitOf = (ways: Way[]) => Math.max(...ways.flatMap((w) => w.levels ?? []))
+
+/** Cut into the hill, never through the bed of a river. The masonry fills back up to the exact level. */
+export function* terraced(
+  {
+    size,
+    hills,
+    square,
+    ways,
+    streets,
+    plots,
+    water,
+  }: Pick<Layout, 'size' | 'hills' | 'square' | 'ways' | 'streets' | 'water'> & {
+    plots: readonly (Box & { height: number })[]
+  },
+  count: number,
+): Steps<Ground> {
+  const points = Array.from({ length: count + 1 }, (_, i) => (i / count - 0.5) * size)
+  const heights: number[] = []
+  const summit = summitOf(ways)
+  for (const y of points) {
+    for (const x of points) {
+      const p: P2 = [x, y]
+      const near = Math.max(Math.abs(x), Math.abs(y)) < square.radius + 10
+      const share = near ? smooth((square.off(p) - 2) / 8) : 1
+      heights.push(mm(summit * (1 - share) + hills(p) * share))
+    }
+    yield
+  }
+  const span = size / count
+  // Even the opposite corner of a cell may still be under a plot.
+  const margin = span * Math.SQRT2
+  function visit(x: number, y: number, w: number, d: number, set: (p: P2, z: number, index: number) => number) {
+    const first = (n: number) => Math.max(0, Math.floor(n / span + count / 2))
+    const last = (n: number) => Math.min(count, Math.ceil(n / span + count / 2))
+    const east = last(x + w),
+      north = last(y + d)
+    for (let j = first(y - d); j <= north; j++)
+      for (let i = first(x - w); i <= east; i++) {
+        const k = j * (count + 1) + i
+        heights[k] = mm(set([points[i]!, points[j]!], heights[k]!, k))
+      }
+  }
+  for (const site of streets?.sites ?? []) {
+    const high = site.is === 'church' ? summit : site.is === 'gate' || site.is === 'tower' ? 0 : hills(site.at)
+    const radius = reach(...site.half) + 14
+    visit(...site.at, radius, radius, (p, h) => {
+      const share = smooth((farFrom(site, p) - margin) / 11)
+      return high + (h - high) * share
+    })
+  }
+  // At a junction the ground must stay below both surfaces.
+  const cut = new Uint8Array(heights.length)
+  for (const way of ways) {
+    for (let i = 1; i < way.line.length; i++) {
+      const piece = segment(way, i)
+      const { x, y, dx, dy } = piece
+      const edge = way.wide / 2 + margin
+      visit(x + dx / 2, y + dy / 2, Math.abs(dx) / 2 + edge, Math.abs(dy) / 2 + edge, (p, h, k) => {
+        const { height, far } = project(piece, p, true)
+        if (far > edge || water?.isBank(p)) return h
+        const bottom = height - (piece.stairs ? 0.6 : 0.05)
+        if (cut[k]) return Math.min(h, bottom)
+        cut[k] = 1
+        return bottom
+      })
+    }
+    yield
+  }
+  for (const plot of plots) {
+    const {
+      at: [x, y],
+      half: [w, d],
+      height,
+    } = plot
+    const radius = reach(w, d) + margin
+    const [c, s] = towards(plot.rotation)
+    visit(x, y, radius, radius, ([u, v], h) => {
+      const a = (u - x) * c + (v - y) * s,
+        b = (v - y) * c - (u - x) * s
+      if (Math.abs(a) > w + margin || Math.abs(b) > d + margin) return h
+      return Math.min(h, height - 0.035)
+    })
+    yield
+  }
+  return { size, count, heights }
+}
+
+/** Three triangles from a sloping kerb to the level doorstep, split at the middle of the kerb. */
+export function frontAt(front: NonNullable<Grown['fronts']>[number], p: P2) {
+  const [left, right, door] = front.levels!
+  const [w, d] = front.half
+  const [x, y] = seenFrom(front, p)
+  const t = (d - y) / (2 * d)
+  return door + Math.max(0, t + Math.abs(x) / w - 1) * ((x < 0 ? left : right) - door)
+}
+
+/** On the face of a terrace or a road the grid below it doesn't decide where one stands. */
+export function terraceAt({ ways, plots, fronts, water, square }: Partial<Grown>, p: P2): number | undefined {
+  if (water?.bridges.some((deck) => farFrom(deck, p) === 0)) return undefined
+  if (ways && square && pointInPolygon(p, square)) return summitOf(ways)
+  for (const plot of plots ?? []) {
+    if (Math.abs(p[0] - plot.at[0]) + Math.abs(p[1] - plot.at[1]) > 2 * (plot.half[0] + plot.half[1])) continue
+    if (farFrom(plot, p) < 0.0001) return plot.height
+  }
+  for (const front of fronts ?? []) {
+    if (Math.abs(p[0] - front.at[0]) + Math.abs(p[1] - front.at[1]) > 2 * (front.half[0] + front.half[1])) continue
+    if (front.levels && farFrom(front, p) < 0.0001) return frontAt(front, p)
+  }
+  let best = Infinity,
+    height
+  for (const way of ways ?? []) {
+    if (!way.levels) continue
+    const r = way.wide / 2
+    for (let i = 1; i < way.line.length; i++) {
+      const a = way.line[i - 1]!,
+        b = way.line[i]!
+      if (
+        p[0] < Math.min(a[0], b[0]) - r ||
+        p[0] > Math.max(a[0], b[0]) + r ||
+        p[1] < Math.min(a[1], b[1]) - r ||
+        p[1] > Math.max(a[1], b[1]) + r
+      )
+        continue
+      const on = project(segment(way, i), p, true)
+      if (on.far <= r && on.far < best) {
+        best = on.far
+        height = on.height
+      }
+    }
+  }
+  return height
+}

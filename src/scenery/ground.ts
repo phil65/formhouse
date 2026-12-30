@@ -5,6 +5,7 @@ import type { Steps } from '../steps.js'
 import { farFrom, onPlan } from './box.js'
 import { bumps, mm, reach, smooth } from './dice.js'
 import type { Layout } from './layout.js'
+import { terraced, terraceAt } from './grades.js'
 import { KINDS } from './kinds.js'
 import type { Box, Ground, Grown, Way } from './schema.js'
 import type { Square } from './square.js'
@@ -82,6 +83,7 @@ type Levelled = Omit<Layout, 'plots'> & { plots: readonly (Box & { height: numbe
 /** The ground as it is in the end. Every plot is level, used or not, so that it never changes with the houses. */
 export function* levelled({ size, hills, square, ways, plots, water, streets }: Levelled): Steps<Ground> {
   const { count } = gridOf(size)
+  if (ways[0]?.levels) return yield* terraced({ size, hills, square, ways, streets, plots, water }, count)
   const points = Array.from({ length: (count + 1) ** 2 }, (_, i) => pointOf(size, count, i))
   const levels = points.map(() => ({ sum: 0, total: 0, most: 0 }))
   const cell = (n: number, round: (n: number) => number) =>
@@ -253,11 +255,15 @@ function hillBeyond({ ground: { size, kind = 'meadow' }, seed, ways, water }: Pl
  * hills that some kinds of ground have there.
  */
 export function heightAt(place: Place, p: P2): number {
+  if (place.ways?.[0]?.levels) {
+    const height = terraceAt(place, p)
+    if (height !== undefined) return height
+  }
   const canal = place.water?.waters.find((w) => w.kind === 'canal' && pointInPolygon(p, w.outline))
   return canal ? canal.level - QUAY.depth : landAt(place, p)
 }
 
-/** Height before cutting the vertical walls of canals into the grid. */
+/** The grid alone: before the walls of canals are cut into it, and under the terraces that masons fill. */
 export function landAt(place: Place, p: P2): number {
   return withinAt(place.ground, p) + rimAt(place, p)
 }

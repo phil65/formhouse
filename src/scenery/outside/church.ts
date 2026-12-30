@@ -63,8 +63,56 @@ function church(): Part[] {
   return parts
 }
 
+/** The passage springs from two square towers on opposite sides of the road. */
+function gatehouse(arch: boolean): Part[] {
+  const parts: Part[] = []
+  const box = (x: number, y: number, z: number, w: number, d: number, h: number, surface = stone) =>
+    parts.push({ shape: 'box', size: [w, d, h], at: [x, y, z], surface })
+  box(0, 0, -1, 5, 5, 12)
+  for (const z of [0.6, 7.3, 10.6]) box(0, 0, z, 5.25, 5.25, 0.36, ashlar)
+  for (const side of [-1, 1]) {
+    for (const z of [3.4, 8.4]) {
+      box(0, side * 2.5, z, 0.24, 0.1, 1.3, glass)
+      box(side * 2.5, 0, z, 0.1, 0.24, 1.3, glass)
+    }
+    for (const x of [-2.2, -1.1, 0, 1.1, 2.2]) {
+      box(x, side * 2.2, 11, 0.62, 0.62, 0.9)
+      if (Math.abs(x) < 2) box(side * 2.2, x, 11, 0.62, 0.62, 0.9)
+    }
+  }
+  if (arch) {
+    parts.push({
+      shape: 'outline',
+      surface: stone,
+      thick: 3.9,
+      at: [5.5, 0, 3.2],
+      outline: [
+        [-3.05, 0],
+        [-2.8, 0.85],
+        [-2.2, 1.55],
+        [-1.3, 2.1],
+        [0, 2.35],
+        [1.3, 2.1],
+        [2.2, 1.55],
+        [2.8, 0.85],
+        [3.05, 0],
+        [3.05, 4.2],
+        [-3.05, 4.2],
+      ],
+    })
+    box(5.5, 0, 7.3, 6.1, 4.2, 0.36, ashlar)
+    for (let i = 0; i < 5; i++) for (const side of [-1, 1]) box(3.1 + i * 1.2, side * 1.7, 7.65, 0.62, 0.62, 0.9)
+  }
+  return parts
+}
+
 export function landmarks(grown: Grown, outside: Outside) {
   for (const { at, rotation, half, id, is } of grown.layout?.sites ?? []) {
+    if ((is === 'gate' || is === 'tower') && half[0] >= 2.6 && half[1] >= 2.6 && grown.ways[0]?.levels) {
+      outside.pieces[is] = { name: is === 'gate' ? 'Gate' : 'Watchtower', parts: gatehouse(is === 'gate') }
+      outside.things.push({ id, piece: is, at, rotation, half, height: heightAt(grown, at) })
+      continue
+    }
     if (is !== 'church' || half[0] < 6 || half[1] < 10) continue
     outside.pieces.church = { name: 'Church', parts: church() }
     outside.things.push({ id, piece: 'church', at, rotation, half, height: heightAt(grown, at) })

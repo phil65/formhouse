@@ -12,6 +12,7 @@ import type { Land, Materials } from '../types.js'
 import { pavementsOf } from './city.js'
 import { horizonOf } from './horizon.js'
 import { outskirtsMeshes } from './outskirts.js'
+import { raisedWay } from './terraces.js'
 import { waterOf } from './water.js'
 
 /** Metres between the cuts of a way, and the cuts across it as shares of its width; its edges go into the ground. */
@@ -95,6 +96,7 @@ function* groundOf(grown: Grown, lib: Materials): Steps<THREE.Mesh[]> {
   const line = cutsOf(grown.ground)
   const under = new Set<number>()
   for (const way of grown.ways) {
+    if (way.levels) continue
     for (const i of underWay({ ...way, wide: drawnWidth(grown, way) }, line, overBridge(grown, way), grown.city))
       under.add(i)
     yield
@@ -341,7 +343,8 @@ function squareOf({ square, ground }: Grown, lib: Materials): THREE.Mesh {
 export function* landSteps(grown: Grown, lib: Materials): Steps<THREE.Mesh[]> {
   const meshes = yield* groundOf(grown, lib)
   for (const way of grown.ways) {
-    meshes.push(wayOf(grown, way, lib))
+    if (way.levels) meshes.push(...raisedWay(way, grown, lib, overBridge(grown, way)))
+    else meshes.push(wayOf(grown, way, lib))
     yield
   }
   const flat = [

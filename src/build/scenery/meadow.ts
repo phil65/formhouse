@@ -122,7 +122,7 @@ function* fieldOf({ ground: { size } }: Grown, { areas, lines }: Bare): Steps<Gr
 
 /** Where grass grows on a way or the square from beside it: a city has kerbs there. */
 function* hemsOf(grown: Grown, field: GrassField): Steps<THREE.BufferGeometry | undefined> {
-  if (grown.city) return undefined
+  if (grown.city || grown.ways[0]?.levels) return undefined
   const hem = new Hem()
   const half = field.rect[2] - 1
   const cover = patchesOf(grown)

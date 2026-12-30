@@ -26,5 +26,5 @@ export type Drawn = Omit<Streets, 'ways' | 'open'> &
     houses?: number
   }
 
-type Kind = 'old-town' | 'garden-suburb' | 'canals'
+type Kind = 'old-town' | 'garden-suburb' | 'canals' | 'hill-town'
 export type LayoutSaid = Kind | { kind: Kind; houses?: number; names?: string[] } | Drawn

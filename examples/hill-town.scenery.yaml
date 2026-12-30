@@ -1,0 +1,3 @@
+style: coast
+seed: 1
+layout: { kind: hill-town, houses: 105 }

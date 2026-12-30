@@ -2,6 +2,7 @@ import { pointInPolygon } from '../../house/plan.js'
 import type { P2 } from '../../house/schema.js'
 import { aheadOf, meet, onPlan } from '../box.js'
 import { angleOf, chance, mm, reach, smooth, towards } from '../dice.js'
+import { gradeOf } from '../grades.js'
 import { nearestOn } from '../ground.js'
 import type { Lie } from '../layout.js'
 import { isOnLand, plotFrom } from '../plots.js'
@@ -92,9 +93,10 @@ export function plotsBeside(streets: Streets, room: Room, how: BesideOptions): P
   const free = (box: Box) => clear(box) && !plots.some((other) => meet(box, other, gap))
   const lie = { ...how, ways: streets.ways }
   for (const [i, way] of streets.ways.entries()) {
-    if (way.is === 'footpath') continue
+    if (way.is === 'footpath' || way.is === 'stairs') continue
     const { wide: range, row, deep, setback } = how.roomAt?.(way.id) ?? room
     const [low, high] = (!garden && row) || range
+    const height = way.levels ? gradeOf(way) : hills
     const length = lengthOf(way.line)
     for (const side of [1, -1]) {
       let n = 1
@@ -103,7 +105,7 @@ export function plotsBeside(streets: Streets, room: Room, how: BesideOptions): P
         back = roll('back')
       for (let m = 0; m + low <= length;) {
         const a = along(way.line, m)!
-        const outer = garden || streets.canals ? 0 : smooth((reach(...a) - size * 0.2) / (size * 0.28))
+        const outer = garden || streets.canals || way.levels ? 0 : smooth((reach(...a) - size * 0.2) / (size * 0.28))
         const group = (what: string) => chance(seed, 'group', i, side, Math.floor((n - 1) / 3), what)
         const wide = garden
           ? mm(low + (high - low) * group('width') ** 3)
@@ -124,9 +126,10 @@ export function plotsBeside(streets: Streets, room: Room, how: BesideOptions): P
           continue
         }
         if (free(base)) {
-          const plot = { ...base, id: `${way.id}-${side > 0 ? 'l' : 'r'}${n}`, way: way.id, height: hills(middle) }
-          if (isOnLand(plot, size, lie)) {
-            const corner = !garden && !streets.canals && !outer && toCorner(plot, side, streets.ways, low, high)
+          const plot = { ...base, id: `${way.id}-${side > 0 ? 'l' : 'r'}${n}`, way: way.id, height: height(middle) }
+          if (isOnLand(plot, size, lie, way.levels ? Infinity : undefined)) {
+            const corner =
+              !garden && !streets.canals && !way.levels && !outer && toCorner(plot, side, streets.ways, low, high)
             const extend = corner && free(corner) && isOnLand(corner, size, lie)
             plots.push(extend ? corner : plot)
             // On the outside of a bend the back gardens fan out, so the next front can start sooner.
@@ -141,7 +144,7 @@ export function plotsBeside(streets: Streets, room: Room, how: BesideOptions): P
             continue
           }
         }
-        m += 0.7
+        m += way.levels ? 1.15 : 0.7
       }
     }
   }

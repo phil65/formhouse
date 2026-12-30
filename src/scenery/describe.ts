@@ -2,8 +2,9 @@
 import { bounds, pointInPolygon, sideOf } from '../house/plan.js'
 import type { P2 } from '../house/schema.js'
 import { keyOf } from './layouts/network.js'
+import { summitOf } from './grades.js'
 import { nearestOn } from './ground.js'
-import { reach } from './dice.js'
+import { mm, reach } from './dice.js'
 import { KINDS as GROUNDS } from './kinds.js'
 import { isParked, STREET_KINDS } from './outside/ids.js'
 import type { Block, City, Grown, Lot, Outside, Plot, Tree, Water, Waters, Way } from './schema.js'
@@ -92,7 +93,7 @@ function aroundThem({ things, gardens, fields }: Outside, trees: Tree[], ways: G
 }
 
 /** Where the water is, what it is called and what leads over it. */
-function waterIn({ waters, bridges, jetties }: Waters): string[] {
+function waterIn({ waters, bridges, jetties }: Waters, square: number): string[] {
   const place = ({ kind, id, side, line, wide, outline }: Water) => {
     if (side) return `in the ${side}`
     if (line) {
@@ -116,7 +117,7 @@ function waterIn({ waters, bridges, jetties }: Waters): string[] {
   })
   const out = jetties.map(({ id, at }) => `${id} at ${metres(at)}`)
   return [
-    `Water, ${-waters[0]!.level} m below the square: ${each.join('; ')}.${out.length ? ` Out into it: ${out.join(', ')}.` : ''}`,
+    `Water, ${mm(square - waters[0]!.level)} m below the square: ${each.join('; ')}.${out.length ? ` Out into it: ${out.join(', ')}.` : ''}`,
   ]
 }
 
@@ -147,7 +148,7 @@ function networkIn({ open, sites = [] }: NonNullable<Grown['layout']>, ways: Way
     return `${id} from ${metres(outline[0]!)} around ${outline.slice(1).map(metres).join(' ')}`
   })
   const large = sites.map(({ is, at }) => `${is} at ${metres(at)}`)
-  const routes = ways.map(({ name, id, is, line, until }) => {
+  const routes = ways.map(({ name, id, is, line, levels, until }) => {
     const run = line.flatMap((p, i) => {
       const others = at.get(keyOf(p))!.filter((other) => other !== id)
       for (const { id, outline } of open)
@@ -170,7 +171,8 @@ function networkIn({ open, sites = [] }: NonNullable<Grown['layout']>, ways: Way
     ]
       .filter(Boolean)
       .join(', ')
-    return `${name} (${id}, ${is}) meets in order ${run.join(' → ')}. ${some(houses.length, 'house')}${names ? ', ' + names : ''}.`
+    const rise = levels ? `, ${levels[0]} to ${levels.at(-1)} m above the plain` : ''
+    return `${name} (${id}, ${is}${rise}) meets in order ${run.join(' → ')}. ${some(houses.length, 'house')}${names ? ', ' + names : ''}.`
   })
   return {
     sides: 'l and r are left and right walking from the first point to the last.',
@@ -269,7 +271,10 @@ export function describeScenery({
   foliage,
   outside,
 }: Grown): string {
-  const high = Math.max(...ground.heights)
+  const top = ways[0]?.levels ? summitOf(ways) : 0
+  const relief = top
+    ? `the square is ${top.toFixed(1)} m above the plain`
+    : `the highest point is ${Math.max(...ground.heights).toFixed(1)} m above the square`
   const shrubs = trees.filter(({ kind }) => kind === 'shrub').length
   const grows = shrubs ? `${some(trees.length - shrubs, 'tree')}, ${some(shrubs, 'shrub')}` : some(trees.length, 'tree')
   const used = plots.filter(({ id }) => houses.some((house) => house.id === id))
@@ -288,10 +293,10 @@ export function describeScenery({
   const laid = city ? cityIn(city, ways, used) : layout ? networkIn(layout, ways, used) : villageIn(square, ways, used)
   const freeIds = city ? blocksOf(city, free) : [atSquare(free), ...ways.map(({ id }) => sidesOf(id, free))]
   return [
-    `Style ${style}, seed ${seed}: ${some(houses.length, 'house')}, ${some(ways.length, 'way')} and ${grows} on ${ground.size} x ${ground.size} m; the highest point is ${high.toFixed(1)} m above the square.`,
+    `Style ${style}, seed ${seed}: ${some(houses.length, 'house')}, ${some(ways.length, 'way')} and ${grows} on ${ground.size} x ${ground.size} m; ${relief}.`,
     `The ground is ${GROUNDS[ground.kind ?? 'meadow'].about}${ground.color ? `, in ${ground.color}` : ''}.${ground.horizon ? ` There are ${ground.horizon} on the horizon.` : ''}${foliage?.season && ground.kind !== 'snow' ? ' It is autumn: the trees with leaves are yellow, red and brown.' : ''}`,
     `Points are [east, north] in metres, [0, 0] is the middle of the square. ${laid.sides}`,
-    ...(water ? waterIn(water) : []),
+    ...(water ? waterIn(water, top) : []),
     ...laid.lines,
     ...(city ? outskirtsIn(city, things) : []),
     `Kinds: ${
