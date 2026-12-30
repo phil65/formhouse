@@ -100,6 +100,11 @@ test('stairs of a type, at a place, or none', () => {
   expect(notes.join('\n')).toContain('no stairs lead to')
 })
 
+test('null is no wish, as for a field of a thing', () => {
+  const nothing = { stairs: null, room: null, name: null } as unknown as NewStorey
+  expect(addStorey(bungalow, nothing)).toEqual(addStorey(bungalow))
+})
+
 test('only a part of the house, when the roof is only over that', () => {
   const said = (options: object) => why(() => addStorey(bungalow, options as NewStorey))
   expect(said({ over: ['living'] })).toContain('"main-roof" lies over "hall", "kitchen", "study" as well')
