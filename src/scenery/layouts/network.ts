@@ -112,7 +112,7 @@ export function blocksIn(ways: readonly Way[]): P2[][] {
   return blocks
 }
 
-/** Shortest walks from the square. A front can be reached from either end of its segment. */
+/** Shortest walks from the square or a single junction. A front can be reached from either end of its segment. */
 export function walksFrom(square: P2[], ways: readonly Way[]) {
   const nodes = graphOf(ways)
   const rim = [...square, square[0]!]
@@ -127,7 +127,12 @@ export function walksFrom(square: P2[], ways: readonly Way[]) {
       const lengths = lengthsOf(line)
       const stops = line.map((p, i) => {
         const node = nodes.get(keyOf(p))!
-        if (pointInPolygon(p, square) || nearestOn(rim, p).far <= wide / 2 + 0.001) visit(node, 0)
+        if (
+          square.length === 1
+            ? keyOf(p) === keyOf(square[0]!)
+            : pointInPolygon(p, square) || nearestOn(rim, p).far <= wide / 2 + 0.001
+        )
+          visit(node, 0)
         return { node, at: lengths[i]! }
       })
       return [id, { line, lengths, stops }]

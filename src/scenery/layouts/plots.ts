@@ -60,10 +60,20 @@ export function clearOf({ ways, open, sites = [] }: Streets, banks: P2[][] = [])
   }
 }
 
-export function inWalkingOrder({ open, ways }: Streets, plots: Plot[]) {
+export function inWalkingOrder({ open, ways, sites, canals }: Streets, plots: Plot[]) {
   const walks = walksFrom(open[0]!.outline, ways)
+  // A second cluster grows just inside the gate while the market fills.
+  const gate = ways[0]?.levels && sites?.some((site) => site.is === 'gate') && walksFrom([ways[0].line[0]!], ways)
+  const quays = canals?.length && new Set(ways.filter((way) => way.is === 'street').map((way) => way.id))
+  const order = (plot: Plot) => {
+    const far = walks.far(plot)
+    if (gate) return Math.min(far, 25 + 2 * gate.far(plot))
+    // Beyond the market the two banks fill before the lanes behind them.
+    if (quays && plot.way && quays.has(plot.way)) return Math.min(far, 55 + (far - 55) * 0.58)
+    return far
+  }
   return plots
-    .map((plot) => ({ plot, far: walks.far(plot) }))
+    .map((plot) => ({ plot, far: order(plot) }))
     .sort((a, b) => a.far - b.far)
     .map(({ plot }) => plot)
 }
@@ -87,12 +97,16 @@ function toCorner(plot: Plot, side: number, ways: Streets['ways'], low: number, 
 export function plotsBeside(streets: Streets, room: Room, how: BesideOptions): Plot[] {
   const { seed, size, hills } = how
   const garden = streets.frontage === 'garden'
-  const gap = Math.max(0, how.gap ?? 0.12)
+  const continuous = streets.frontage === 'row'
+  const gap = Math.max(0, how.gap ?? (continuous ? 0 : 0.12))
   const clear = clearOf(streets, how.water ? [] : streets.canals?.map(banksOf))
   const plots: Plot[] = []
   const free = (box: Box) => clear(box) && !plots.some((other) => meet(box, other, gap))
   const lie = { ...how, ways: streets.ways }
-  for (const [i, way] of streets.ways.entries()) {
+  // The lower lane claims the shelf above it before the upper lane can build out over the drop.
+  const roads = [...streets.ways.entries()]
+  if (streets.ways[0]?.levels) roads.sort(([, a], [, b]) => Math.min(...a.levels!) - Math.min(...b.levels!))
+  for (const [i, way] of roads) {
     if (way.is === 'footpath' || way.is === 'stairs') continue
     const { wide: range, row, deep, setback } = how.roomAt?.(way.id) ?? room
     const [low, high] = (!garden && row) || range
@@ -105,7 +119,8 @@ export function plotsBeside(streets: Streets, room: Room, how: BesideOptions): P
         back = roll('back')
       for (let m = 0; m + low <= length;) {
         const a = along(way.line, m)!
-        const outer = garden || streets.canals || way.levels ? 0 : smooth((reach(...a) - size * 0.2) / (size * 0.28))
+        const outer =
+          continuous || garden || streets.canals || way.levels ? 0 : smooth((reach(...a) - size * 0.2) / (size * 0.28))
         const group = (what: string) => chance(seed, 'group', i, side, Math.floor((n - 1) / 3), what)
         const wide = garden
           ? mm(low + (high - low) * group('width') ** 3)
@@ -117,7 +132,9 @@ export function plotsBeside(streets: Streets, room: Room, how: BesideOptions): P
         const middle = along(way.line, m + wide / 2)!
         const off = garden
           ? way.wide / 2 + 1.65 + 1.1 * group('back')
-          : way.wide / 2 + Math.max(0.65, setback[0]) + (setback[1] - setback[0]) * back * (0.1 + outer * 0.9)
+          : way.wide / 2 +
+            Math.max(0.65, setback[0]) +
+            (setback[1] - setback[0]) * (continuous ? 0 : back * (0.1 + outer * 0.9))
         const front: P2 = [middle[0] + c * off, middle[1] + s * off]
         const base = plotFrom(front, into, [wide, deep])
         // On the water side of a quay the front itself can still be on dry paving.
@@ -127,7 +144,8 @@ export function plotsBeside(streets: Streets, room: Room, how: BesideOptions): P
         }
         if (free(base)) {
           const plot = { ...base, id: `${way.id}-${side > 0 ? 'l' : 'r'}${n}`, way: way.id, height: height(middle) }
-          if (isOnLand(plot, size, lie, way.levels ? Infinity : undefined)) {
+          const cliff = way.levels && plot.height - hills(onPlan(plot, [0, deep / 2])) > 5
+          if (!cliff && isOnLand(plot, size, lie, way.levels ? Infinity : undefined)) {
             const corner =
               !garden && !streets.canals && !way.levels && !outer && toCorner(plot, side, streets.ways, low, high)
             const extend = corner && free(corner) && isOnLand(corner, size, lie)

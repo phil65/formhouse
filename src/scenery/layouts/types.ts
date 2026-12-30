@@ -14,8 +14,8 @@ export interface Streets {
   open: { id: string; outline: P2[]; is: 'square' | 'green' | 'yard' }[]
   ways: (Way & Required<Pick<Way, 'is'>>)[]
   canals?: Canal[]
-  /** A grass verge and a front garden between street and house. */
-  frontage?: 'garden'
+  /** A grass verge and front gardens, or an unbroken row right to the edge. */
+  frontage?: 'garden' | 'row'
   sites?: (Box & { id: string; is: string })[]
   plots?: Plot[]
 }

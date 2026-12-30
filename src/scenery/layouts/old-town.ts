@@ -6,6 +6,7 @@ import type { Ask } from '../layout.js'
 import { along, lengthOf, namesFrom, wayId } from '../ways.js'
 import { SIDES } from '../water/words.js'
 import { clearOf } from './plots.js'
+import { reserve } from './sites.js'
 import type { Streets } from './types.js'
 
 const NAMES = [
@@ -143,6 +144,7 @@ export function oldTown({ seed, size, wished, room }: Ask, names: string[]): Str
   }
   // Two lanes that would meet the same road only a few steps apart share a junction.
   const stops = new Map<P2[], P2[]>()
+  let head: P2 | undefined
   function join(path: P2[], metres: number) {
     const p = along(path, metres)!.map(mm) as P2
     const others = stops.get(path) ?? path.slice(1, -1)
@@ -177,6 +179,7 @@ export function oldTown({ seed, size, wished, room }: Ask, names: string[]): Str
         )
       )
         break
+      head ??= rotate(start)
       street(lane)
       if (!last && ((key === 'gate' && chord > 80) || key === 'river')) {
         const foot = join(lane, lengthOf(lane) * rand('foot', 0.37, 0.64))
@@ -220,7 +223,8 @@ export function oldTown({ seed, size, wished, room }: Ask, names: string[]): Str
   } else riverside()
   const streets = { open, ways }
   churchAt(streets, chance(seed, 'church') < 0.5 ? [north, west, south] : [west, north, south], turn, size, wet)
-  return streets
+  // Look back along the first shortcut where it meets the northern trade road.
+  return reserve(streets, size, 'axis', head ?? rotate(nw), ([x, y]) => !wet || x * c + y * s <= 39)
 
   function riverside() {
     // A landing on each bank. Behind the quay, alleys lead back towards the church.

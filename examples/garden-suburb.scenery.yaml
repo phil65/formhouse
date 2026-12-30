@@ -1,4 +1,5 @@
 style: suburb
+climate: temperate
 seed: 3
 layout:
   kind: garden-suburb

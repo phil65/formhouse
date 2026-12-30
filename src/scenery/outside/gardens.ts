@@ -3,6 +3,7 @@ import type { P2 } from '../../house/schema.js'
 import { farFrom } from '../box.js'
 import type { Steps } from '../../steps.js'
 import { chance, cm, mm, pick, reach, within } from '../dice.js'
+import { hedgeEnds } from '../layouts/bends.js'
 import { nearestOn } from '../ground.js'
 import type { GroundKind } from '../kinds.js'
 import type { Field, Garden } from '../schema.js'
@@ -109,7 +110,13 @@ function open(line: P2[], isShut: (p: P2) => boolean): P2[][] {
 function borderOf(
   around: Around,
   path: Garden['path'],
-  { kind, color, site, before }: { kind: Kind; color: string | undefined; site: Site; before: readonly Made[] },
+  {
+    kind,
+    color,
+    site,
+    before,
+    ends,
+  }: { ends?: { left?: P2; right?: P2 }; kind: Kind; color: string | undefined; site: Site; before: readonly Made[] },
 ): Pick<Garden, 'border' | 'gate'> & Pick<Made, 'corners'> {
   const { ground, walls, toPlan, fromPlan, isBlocked, isYard, plot } = around
   const [left, right] = [ground[0] + INSET, ground[2] - INSET]
@@ -128,6 +135,8 @@ function borderOf(
     [right, back],
     [right, front],
   ].map((p) => toPlan(p as P2)) as [P2, P2, P2, P2]
+  if (ends?.left) corners[1] = ends.left
+  if (ends?.right) corners[2] = ends.right
   /** The border of the neighbour on this side, if it stands for both. */
   const shared = ([a, b]: readonly [P2, P2]): [P2, P2] | undefined => {
     const middle: P2 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
@@ -226,6 +235,7 @@ export function* gardensOf(
   },
 ): Steps<Garden[]> {
   const made: Made[] = []
+  const ends = hedgeEnds(site.layout)
   for (const around of site.arounds) {
     yield
     const { id } = around.plot
@@ -239,7 +249,7 @@ export function* gardensOf(
     const isOpen = kind === 'open' || around.isFenced
     const { corners, ...border }: ReturnType<typeof borderOf> = isOpen
       ? {}
-      : borderOf(around, path, { kind, color, site, before: made })
+      : borderOf(around, path, { kind, color, site, before: made, ends: ends.get(around.plot) })
     const bed = kind !== 'open' && (ground === 'meadow' || ground === 'heath') ? bedOf(around, site, seed) : undefined
     const garden = { id, ...(path && { path }), ...border, ...(bed && { bed }) }
     if (!path && !border.border) continue

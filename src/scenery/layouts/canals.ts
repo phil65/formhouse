@@ -6,6 +6,7 @@ import type { Ask } from '../layout.js'
 import { parallel } from '../water/canals.js'
 import { SIDES } from '../water/words.js'
 import { namesFrom, wayId } from '../ways.js'
+import { reserve } from './sites.js'
 import type { Canal, Streets } from './types.js'
 
 const NAMES = [
@@ -172,7 +173,8 @@ export function canalCity({ seed, size, wished }: Ask, names: string[]): Streets
         ])
     }
   }
-  const high = Math.min(half - 8, back ? basin + 49 : north + roll('island', 39, 57))
+  // Leave the beach and open water beyond the last junction.
+  const high = Math.min(half - (sea && half > 90 ? 30 : 8), back ? basin + 49 : north + roll('island', 39, 57))
   if (sea && half > 124) {
     const x = hand * roll('mouth', 17, 24)
     const wide = roll('sea gate', 8, 12)
@@ -218,7 +220,7 @@ export function canalCity({ seed, size, wished }: Ask, names: string[]): Streets
       outline: corners({ at: [x, north + 6], half: [7, 7], rotation: 0 }).map(rotate),
     })
   }
-  return { open, sites, ways, canals }
+  return reserve({ open, sites, ways, canals }, size, 'quay', rotate([west, port]))
 
   function rings() {
     const count = pick([5, 6, 7, 8], seed, 'facets')

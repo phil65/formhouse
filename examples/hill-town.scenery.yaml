@@ -1,3 +1,4 @@
 style: coast
+climate: mediterranean
 seed: 1
 layout: { kind: hill-town, houses: 105 }

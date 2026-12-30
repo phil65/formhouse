@@ -7,6 +7,8 @@ import { planting, type Climate } from './climate.js'
 import { MOST_TREES, type TreesSaid } from './foliage.js'
 import { nearestOn } from './ground.js'
 import { type GroundKind, KINDS } from './kinds.js'
+import { grovesIn } from './layouts/planting.js'
+import { isGreen } from './layouts/sites.js'
 import type { Layout } from './layout.js'
 import type { Tree } from './schema.js'
 
@@ -45,11 +47,11 @@ export function treesOf(layout: Layout, ground: GroundKind, said: TreesSaid, cli
   const { seed, size, square, ways, plots, used, water, isPaved, streets } = layout
   // Parks have trees of their own on top of what suits the ground.
   const verge = streets?.frontage === 'garden'
-  const groves = verge ? onCommons(layout) : layout.groves
+  const groves = streets ? [...(verge ? onCommons(layout) : []), ...grovesIn(layout)] : layout.groves
   const local = planting(climate, ground, said)
   const kinds = KINDS[ground].trees
   const usual = (local.count ?? kinds.count) + groves.length + (verge ? used.length : 0)
-  const count = said.count ?? (verge || climate ? Math.min(MOST_TREES, usual) : usual)
+  const count = said.count ?? (streets || climate ? Math.min(MOST_TREES, usual) : usual)
   const shrubs = local.shrubs ?? kinds.shrubs
   const single = local.single ?? kinds.single
   const byWater = (at: P2) => !!climate && !!water && water.off(at) < 10
@@ -86,14 +88,14 @@ export function treesOf(layout: Layout, ground: GroundKind, said: TreesSaid, cli
       ...(low && local.brush && { brush: local.brush }),
     })
   }
-  const isFree = (at: P2, room: number) =>
-    !streets?.sites?.some((site) => farFrom(site, at) < CLEAR * room) &&
+  const isFree = (at: P2, room: number, grove = false) =>
+    !streets?.sites?.some((site) => !(grove && isGreen(site.is)) && farFrom(site, at) < CLEAR * room) &&
     !(water && water.off(at) < 0) &&
     !used.some((plot) => farFrom(plot, at) < CLEAR * room) &&
     !trees.some((tree) => reach(tree.at[0] - at[0], tree.at[1] - at[1]) < 2.6 * (roomOf(tree) + room))
   for (const [i, at] of groves.entries()) {
     const large = within([0.8, 1.2], seed, 'grove', i, 'size')
-    if (trees.length < count && isFree(at, large))
+    if (trees.length < count && isFree(at, large, true))
       plant(at, large, cm(360 * chance(seed, 'grove', i, 'turn')), kinds.garden)
   }
   const thick = bumps(34, seed, 'woods')

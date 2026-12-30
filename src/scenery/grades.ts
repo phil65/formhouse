@@ -2,7 +2,7 @@
 import { pointInPolygon } from '../house/plan.js'
 import type { P2 } from '../house/schema.js'
 import type { Steps } from '../steps.js'
-import { farFrom, seenFrom } from './box.js'
+import { farFrom, onPlan, seenFrom } from './box.js'
 import { mm, reach, smooth, towards } from './dice.js'
 import type { Heights } from './ground.js'
 import type { Layout } from './layout.js'
@@ -97,7 +97,8 @@ export function hillOf(ways: Way[], plain: Heights): Heights {
       total += w
       least = Math.min(least, far)
     }
-    const back = smooth((least - 12) / 27)
+    // Hold the shoulder of an isolated lane out to the depth of a house.
+    const back = smooth((least - 16) / 23)
     return mm((total ? sum / total : 0) * (1 - back) + plain(p) * back)
   }
 }
@@ -147,7 +148,8 @@ export function* terraced(
       }
   }
   for (const site of streets?.sites ?? []) {
-    const high = site.is === 'church' ? summit : site.is === 'gate' || site.is === 'tower' ? 0 : hills(site.at)
+    const front = site.is === 'hilltop' ? onPlan(site, [0, -site.half[1] - 3]) : site.at
+    const high = site.is === 'church' ? summit : site.is === 'gate' || site.is === 'tower' ? 0 : hills(front)
     const radius = reach(...site.half) + 14
     visit(...site.at, radius, radius, (p, h) => {
       const share = smooth((farFrom(site, p) - margin) / 11)

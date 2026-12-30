@@ -617,8 +617,8 @@ where the scenery says nothing, instead of the default. A list is rolled for eac
 result as long as the text is the same.
 
 [The post town](../examples/post-town.scenery.yaml) uses `machiya` and the [Japanese set](props.md#japanese-rooms).
-Read its files from `examples/`. Try `growInsides` with `ids: ['square-1']` for the inn and set the viewer to evening.
-The file sets the autumn leaves. Time of day belongs to the viewer. In Formshot try `{ view: 'willow-lane:67', time: 'evening' }`.
+Read its files from `examples/`. Try `growInsides` with `ids: ['kiso-road-r23']` for the inn on Kiso Road.
+The file sets the autumn leaves. Time of day belongs to the viewer. In Formshot try `{ view: 'kiso-road:222', time: 'evening' }`.
 
 The styles that come along:
 

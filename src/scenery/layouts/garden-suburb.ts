@@ -4,6 +4,7 @@ import { mm, pick, point, smooth, towards, within } from '../dice.js'
 import type { Ask } from '../layout.js'
 import { SIDES } from '../water/words.js'
 import { wayId } from '../ways.js'
+import { reserve } from './sites.js'
 import type { Streets } from './types.js'
 
 const TREES = [
@@ -112,7 +113,13 @@ export function gardenSuburb({ seed, size, wished }: Ask, names: string[]): Stre
   estate(1)
   estate(-1)
   ways[0]!.line = [...main].sort((a, b) => a - b).map((x) => rotate([x, high(x)]))
-  return { open, ways, sites, frontage: 'garden' }
+  return reserve(
+    { open, ways, sites, frontage: 'garden' },
+    size,
+    'green',
+    rotate([0, plan === 'park' ? 93 : 36]),
+    ([x, y]) => (!wet || x * c + y * s <= 39) && (!wished?.sea || y * c - x * s <= size / 2 - 30),
+  )
 
   function estate(sign: number) {
     const edge = wished?.sea && sign > 0 ? 111 : 132

@@ -41,6 +41,9 @@ layout:
 - A drawing has either `square` or `open` with the square first. Give each outline once around its edge, in metres east and north.
   A way needs a name and a line. By default it is a lane four metres wide. The reader inserts junctions, infers ends
   and derives ids from names. Use up to 80 ways, 1,200 points along them and 12 km of roads.
+- For a continuous shopfront use `frontage: row` and a style that fills the plot, as in the
+  [post town](../examples/post-town.scenery.yaml). The setback stays the same all along the street.
+  On a straight run the plotter leaves just 5 mm between plots for rounding.
 - `houses` is 0 to 200. Laid-out towns default to 90, drawings to all open plots up to 100. If there are too few
   plots you get what fits and a warning. A small ground or a style with large houses can make a big difference.
 - To keep a plan, replace the `layout` field in the same scenery with `freezeLayout(grown)`. It includes the plots and
@@ -58,8 +61,8 @@ interface Streets {
     id: string; name: string; line: P2[]; wide: number; is: 'street' | 'lane' | 'alley' | 'footpath' | 'stairs'
     levels?: number[]; until?: string; through?: true
   }[]
-  /** Groups of houses behind a grass verge. Kept with a drawing so the same gardens grow again. */
-  frontage?: 'garden'
+  /** Groups of houses behind a grass verge or a continuous row. */
+  frontage?: 'garden' | 'row'
   /** Straight reaches between bends, with a stone wall on each bank. */
   canals?: { id: string; line: P2[]; wide: number; until?: 'river' | 'sea' }[]
   /** Kept free for something large: a church, a gate, a keep. Its front is in the south at rotation 0. */
@@ -73,6 +76,11 @@ interface Streets {
   names: a way, the square, water, or itself, which is a dead end. Where two meet they share a point, to the millimetre.
 - A **footpath** counts for walking distance, junctions and bridges. No plot faces it and no car parks on it.
   In a drawing give it `is: footpath` and a width such as `wide: 1.9`.
+- Each [kind](#the-kinds) looks for one **landmark site** before laying out plots. Pick it by `is`, since
+  `id` can have a number added to distinguish it from a way. Its centre is `at`, its half width and half depth
+  are `half`, and `rotation` turns its south front towards a way, sometimes a footpath. The site takes
+  20 × 20 m or, where space is tight, 18 × 12 m. If neither fits it is left out. It grows as a small park.
+  The layout leaves the choice of [building](scenery.md#landmarks) open.
 - **Blocks are not data**: they are what the network encloses, and `blocksIn(ways)` traces their outlines along the centre lines. It drops blind alleys and the outside face. Where streets encircle the market it counts as a face too.
 - **Heights** usually come from the hills. For a town that sets its own heights, give `levels` on every way, one
   number per point in `line`, in metres above the plain (0 to 60). Ways must agree at junctions. Allow at most
@@ -85,9 +93,10 @@ interface Streets {
 there, away from corners, other ways, open places and sites, and never into another plot. An algorithm decides where streets go; it does not
 have to know about roofs that would touch.
 
-Houses fill up by the distance **to walk** from the square, so a place with 30 houses is the heart of the same place with 90.
+Houses fill up by the distance **to walk** from the square, with a head start for quays and for the foot of a hill.
+The first 30 houses keep their places when the town grows to 90.
 
-The first way in the list has first choice at a corner. The plotter checks all four corners against the street widths,
+The first way in the list has first choice at a corner, or the lower way on a hill. The plotter checks all four corners against the street widths,
 open places and sites, and the full rectangle against other plots. Plots face the local direction of the way. Near the
 market, Fachwerk houses fill the width with short eaves. Further out, gaps, plot widths and setbacks grow.
 For each front the shorter walk via either end of its segment counts, starting anywhere on the market.
@@ -127,7 +136,8 @@ a strip between the arms for the water and takes the high road and walks across 
 
 With `frontage: garden` neighbours share a plot width and setback in groups of three. At a bend the houses turn
 with the road. Opposite rows take turns extending their gardens in two-metre steps, up to three times. Plots stay
-rectangular, so at sharp bends there can still be grass between the gardens. Trees favour these corners.
+rectangular. Where the fronts nearly meet and the gardens fan apart, their hedges can share a rear corner
+halfway across the gap. Trees favour the wider patches of spare ground.
 The `suburb` style uses a number shared by the street (`plot.street`) to relate roof colours and finishes.
 Drives cross the verge between the street trees. The usual `outside` words control the garden borders, lamps,
 signs, trees along the streets and number of cars at the kerb. The shops, sheds and swings are pieces.
@@ -148,7 +158,9 @@ the main canal runs out to meet it. A small ground leaves out the outer district
 
 [Harbour](../examples/canals.scenery.yaml) builds narrow rows on plots 6.8 to 9.6 m wide and 17 m deep.
 A style can give such a width separately as `room.row`. Quays are ordinary ways, offset from the line of the canal.
-Houses take their places by the distance to walk over the bridges. Quays have trees, lamps and boats by default.
+Houses take their places by the distance to walk over the bridges. Beyond the first 55 m, each extra metre
+counts for 58 cm on a quay so the banks fill ahead of the back lanes. Trees follow the banks past the last
+house. Quays have lamps and boats by default.
 `outside: { boats: false }` leaves out the barges and rowboats. Harbour brings a sea. Use `water: none` for an
 inland town. The canals themselves belong to the layout and stay in either case.
 
@@ -195,6 +207,11 @@ so the road stays gentle. The stairs join adjacent turns where the climb fits be
 diagonally for a longer tread. With a river the crossing is outside the gate. Below 170 m across there is only
 room for one circuit, and the hill is lower.
 
+On a winding hill the flights above the gate line up. Houses start at both ends of the climb. The shorter
+of the walk from the square and twice the walk from the gate plus 25 m decides which plot fills next.
+The lower lane takes the shelf above it first. The plotter skips a plot if the ground at the middle of
+its back edge falls more than 5 m below the front. Trees grow on the banks and unoccupied terraces.
+
 The square is at the highest road level. Between roads the nearer contours count most. Beyond them the ordinary
 hills take over. Each plot stands level with the middle of its front, with a stone wall holding up the low side.
 The ground grid is cut below these surfaces so a cell can straddle a vertical wall. Pass the grown place to
@@ -223,11 +240,11 @@ By eye and by numbers, both on **ten seeds**, never on one.
 
 ## The kinds
 
-| Kind | Idea | State |
-| --- | --- | --- |
-| `old-town` | trade roads, a market and successive shortcuts between the roads | built |
-| `canals` | canal belts or long islands, quays and stone bridges | built |
-| `river-city` | streets follow a field that bends with the water; boulevards, quays | |
-| `hill-town` | a winding road from the gate to the hilltop church, with steps between terraces | built |
-| `garden-suburb` | crescents, loops and closes with shorter walks between gardens | built |
-| `spiral`, `stacked`, `crater`, `islands` | places nobody has seen | need levels, or water of their own |
+| Kind | Idea | State | Landmark site (`is`) |
+| --- | --- | --- | --- |
+| `old-town` | trade roads, a market and successive shortcuts between the roads | built | `axis` near the head of a shortcut |
+| `canals` | canal belts or long islands, quays and stone bridges | built | `quay` towards the end of the harbour |
+| `river-city` | streets follow a field that bends with the water, boulevards, quays | | |
+| `hill-town` | a winding road from the gate to the hilltop church, with steps between terraces | built | `hilltop` near the summit |
+| `garden-suburb` | crescents, loops and closes with shorter walks between gardens | built | `green` near the common |
+| `spiral`, `stacked`, `crater`, `islands` | places nobody has seen | need levels, or water of their own | |

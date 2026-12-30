@@ -5,6 +5,7 @@ import { flight } from '../grades.js'
 import type { Ask } from '../layout.js'
 import { SIDES } from '../water/words.js'
 import { crossOf, lengthOf, lengthsOf, wayId } from '../ways.js'
+import { reserve } from './sites.js'
 import type { Streets } from './types.js'
 
 const ROADS = [
@@ -98,7 +99,7 @@ export function hillTown({ seed, size, wished, room }: Ask, names: string[]): St
   else if (slope) bends()
   else coils()
 
-  const { roads, levels, foot } = downhill(rows, branches, marketEnd, roll('height', 33, 48))
+  const { roads, levels, foot } = downhill(rows, branches, marketEnd, roll('height', 28, 36))
   const chosen = hillNames(names, roads.length + 1)
   const ways: Streets['ways'] = []
   function add(row: Row, is: Streets['ways'][number]['is'], wide: number) {
@@ -128,7 +129,12 @@ export function hillTown({ seed, size, wished, room }: Ask, names: string[]): St
       sites.push({ id: is, is, at: place([foot[0] + 10, foot[1] + hand * 5.5]), rotation: turn + 90, half: [2.6, 2.7] })
     }
   }
-  return { open: [{ id: 'square', is: 'square', outline: square.map(place) }], ways, sites }
+  return reserve(
+    { open: [{ id: 'square', is: 'square', outline: square.map(place) }], ways, sites },
+    size,
+    'hilltop',
+    [0, 0],
+  )
 
   // A single circuit just clears the church on the smallest grounds.
   function small() {
@@ -149,22 +155,24 @@ export function hillTown({ seed, size, wished, room }: Ask, names: string[]): St
       1,
       Math.min(Math.floor((Math.min(east, north) - 12) / pitch), Math.round((half - 35) / roll('fold', 28, 40))),
     )
-    const end = Math.min(east, 26 + ridge * 0.6 + n * pitch)
+    const end = Math.min(east, 28 + ridge * 0.65 + n * (pitch + 3))
     const back = Math.min(west, end + (spur ? 52 : roll('back', 0, 24)))
-    const across = Math.max(40, Math.min(north - 10, 23 + n * pitch))
+    const across = Math.max(40, Math.min(north, 27 + n * (pitch + 2)))
     const drift = roll('drift', -1, 1) * Math.min(1, n / 3)
     const waist = roll('waist', -0.17, 0.17) * Math.min(1, n / 3)
-    const spoke = Array.from({ length: 16 }, (_, i) => roll('rib' + i, -0.09, 0.09))
+    const spoke = Array.from({ length: 16 }, (_, i) => roll('rib' + i, -0.055, 0.055))
     const at = (u: number): P2 => {
       const k = u % 16
       const t = u / (16 * n)
       const [x, y] = towards(k * 22.5 + roll('twist', -15, 15) * t * Math.min(1, k / 3, (16 - k) / 3))
       const r = 1 + (spoke[k]! + roll('rock' + u, -0.017, 0.017)) * Math.min(1, n / 3)
       const length = x > 0 ? end : back
-      const arm = Math.min(length - 24, ridge) * (1 - t)
-      const depth = spur && y < 0 ? Math.max(50, across * 0.65) : across
+      // Keep enough run for the flights above the gate, even on an elongated ridge.
+      const arm = Math.max(0, Math.min(length - 24 - (x > 0 ? 21 * n : 0), ridge)) * (1 - t)
+      if (!k) return [24 + (length - 24) * t + arm, 8 * (1 - t)]
+      const depth = y < 0 ? Math.min(west, across * (spur ? 0.88 : 1.15)) : across
       const along = x * r * (24 + (length - 24) * t + arm * (1 + y * waist)) + drift * 16 * t * y * y
-      const high = 8 + y * r * (26 + (depth - 26) * t) * (1 + waist * x)
+      const high = 8 * (1 - t) + y * r * (26 + (depth - 26) * t) * (1 + waist * x)
       return [Math.max(-west, Math.min(east, along)), Math.max(-west, Math.min(north, high))]
     }
     const spiral = Array.from({ length: n * 16 + 1 }, (_, i) => at(i))
@@ -172,6 +180,8 @@ export function hillTown({ seed, size, wished, room }: Ask, names: string[]): St
       [w, -9],
       [Math.max(18, spiral[0]![0] * 0.78), -6],
     ]
+    // From the gate the flights line up so nobody has to walk around the hill to find the next one.
+    for (let k = 16; k < spiral.length; k += 16) cuts.push([spiral[k - 16]!, spiral[k]!])
     for (let i = 0; i < n; i++) {
       const row = spiral.slice(i * 16, i * 16 + 17)
       rows.push(i ? row : [...crown, ...row])
@@ -197,10 +207,10 @@ export function hillTown({ seed, size, wished, room }: Ask, names: string[]): St
 
   // On one flank of a ridge each shelf leads back past the previous one.
   function bends() {
-    const n = Math.max(3, Math.floor((north - 8) / pitch) + 1)
+    const n = Math.max(3, Math.floor((north - 9) / Math.max(pitch, room.deep + 8)) + 1)
     const left = half - 30
     const curve = roll('curve', -62, 5)
-    const spread = roll('spread', 0.43, 0.93)
+    const spread = roll('spread', 0.65, 0.95)
     const gap = (north - 9) / (n - 1)
     const bend = roll('fold', -23, 24)
     let last: P2[] | undefined
@@ -208,27 +218,25 @@ export function hillTown({ seed, size, wished, room }: Ask, names: string[]): St
       const t = i / (n - 1)
       const dir = (n - i) % 2 ? 1 : -1
       const extent = spread + (1 - spread) * t
-      const x0 = -Math.max(28, left * extent * roll('left' + i, 0.74, 1))
-      const x1 = Math.max(28, (east - 10) * extent * roll('right' + i, 0.76, 1))
+      const x0 = -Math.max(28, left * extent * roll('left' + i, 0.87, 1))
+      const x1 = Math.max(28, (east - 10) * extent * roll('right' + i, 0.87, 1))
       const line = Array.from({ length: 11 }, (_, j): P2 => {
         const x = j < 5 ? (x0 * (5 - j)) / 5 : (x1 * (j - 5)) / 5
         const u = x / half
-        return [x, 9 + t * (north - 9) + curve * u * u + bend * u * (1 - t) + roll('rock' + i + j, -2.8, 2.8)]
+        return [x, 9 + t * (north - 9) + curve * u * u + bend * u * (1 - t) + roll('rock' + i + j, -1.6, 1.6)]
       })
       if (!i) {
         line[5] = [-w * dir, 9]
         line[5 + dir] = [w * dir, 9]
         const armX = -dir * Math.max(33, Math.abs(dir === 1 ? x0 : x1))
         const west: P2 = [armX, Math.min(6, curve * (armX / half) ** 2 + (bend * armX) / half)]
-        const arm: P2[] = [line[5]!, west]
-        if (form > 0.8) arm.push([west[0] * 0.93, -39], [west[0] * 0.55, -56], [0, -60], [dir * 43, -48])
-        branches.push(arm)
+        branches.push([line[5]!, west, [west[0] * 0.93, -39], [west[0] * 0.55, -56], [0, -60], [dir * 43, -48]])
       }
       if (last) {
         for (const j of [2, 5, 8]) {
           if (j !== 5 && roll('link' + i + j) < 0.21) continue
           const a = i === 1 && (j - 5) * dir > 0 ? branches[0]![1]! : last[j]!
-          const b = line[j + Math.round(roll('by' + i + j, -0.98, 0.98))]!
+          const b = line[j === 5 ? j : j + Math.round(roll('by' + i + j, -0.98, 0.98))]!
           cuts.push([a, b])
         }
       }
@@ -250,7 +258,7 @@ export function hillTown({ seed, size, wished, room }: Ask, names: string[]): St
 /** Divide the descent among the turns. Leave the market level and limit the fall on short turns. */
 function downhill(rows: P2[][], branches: P2[][], marketEnd: number, summit: number) {
   const distances = rows.map(lengthsOf)
-  const fall = Math.min(10, summit / rows.length)
+  const fall = Math.min(9, summit / rows.length)
   const market = distances[0]![marketEnd]!
   const drops = distances.map((ds, i) => Math.min((ds.at(-1)! - (i ? 0 : market)) * 0.085, fall))
   let level = mm(drops.reduce((sum, z) => sum + z, 0))

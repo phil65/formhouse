@@ -39,7 +39,7 @@ const id = test({ type: 'string', pattern: '^[a-z0-9][a-z0-9-]{0,59}$' }, (v) =>
     ? undefined
     : 'an id of up to 60 lowercase letters, digits and hyphens',
 )
-const houses = field(integer(0, 200), 'How many plots get a house, in order of distance on foot.')
+const houses = field(integer(0, 200), 'How many plots get a house, in the order the streets fill.')
 const point = list(number(-250, 250), 2, 2)
 const outline = field(list(point, 3, 100), 'Around the edge, in metres east and north.')
 const box = {
@@ -95,7 +95,7 @@ export const DRAWING: Shape = {
   fields: {
     houses,
     square: outline,
-    frontage: field(choice('garden'), 'For groups of houses behind grass verges.'),
+    frontage: field(choice('garden', 'row'), 'Groups behind grass verges or a continuous row along the street.'),
     canals: field(items(PARTS.canals!, 1, 32), 'Level waterways with stone walls. Ways crossing them get bridges.'),
     ways: field(items(PARTS.ways!, 1, 80), 'The streets. Crossings share a point.'),
     open: field(items(PARTS.open!, 1, 40), 'The first is the square at the origin.'),
