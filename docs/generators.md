@@ -36,6 +36,11 @@ After houses first, these look best:
 2. **Squares and lines of sight**: few lines of code, for the network and the plotter of today can do the rest. The `landmark` sites are the ends of the avenues.
 3. **Quarters** with a wall. It needs a wall that runs along a line; today there are only the gate and the tower of `hill-town`, each on a site.
 
+**The same question inside a house: rooms first, the hallway last.** `src/scenery/plans` places the hall and the stairs, then divides what is left. ["A Novel Algorithm for Real-time Procedural Generation of Building Floor Plans"](https://arxiv.org/abs/1211.5842)
+(Mirahmadi and Shami, 2012; only a summary of it was read) places the rooms around a living room, finds those one can't get to from there, and leads the shortest corridor along the walls to them. That would give hallways with a bend and houses around a living room,
+as one more type of plan beside `hall`, `corridor`, `open` and `shotgun`, compared by the costs there are. To solve: the corridor is cut out of rooms, which leaves some with an L, and plans know rectangles only; stairs keep a part of the hall in its place, so houses of
+one storey first. After `medina`, which tries the same principle. A smaller idea from it: how many bedrooms a house of so many rooms has is rolled from a census, so that could be [weights](weights.md) as well.
+
 Each is worth a look only if ten maps beside those of `old-town` show another kind of place.
 
 ## First: a layout as data in the file
