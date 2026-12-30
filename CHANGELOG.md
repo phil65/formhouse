@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- The bath of a family with one opens onto the hall or the landing: in every eighth house children had to go through a dressing room or a bedroom to it.
+
 ## [0.35.0] - 2026-12-30
 
 - [`placeFrom(sentence, decide)`](docs/weights.md#who-fills-them-a-sentence-and-whoever-asks-a-model) in `formhouse/scenery`: a scenery and its look from a sentence, in a page, a worker or on a server. `decide` asks a decision model and is the caller's, for instance `client.decide` of acp-web. An answer that is missing leaves a gap that the style fills, and `missing` names it.
