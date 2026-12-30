@@ -8,11 +8,12 @@ import type { House } from '../../house/schema.js'
 import { cm } from '../dice.js'
 import { kindOf, KINDS } from '../homes/kinds.js'
 import { KITCHEN, LIVING, STORE } from '../insides/purpose.js'
+import { type Drawn, otherPlan, type Strength, STRENGTHS } from './choices.js'
 import { draw } from './draw.js'
-import { atSide, type Choice, joins, overlap, search } from './search.js'
+import { atSide, type Choice, joins, overlap, search, type Sums } from './search.js'
 import { briefOf, type Brief, CannotPlan, type PlanWishes } from './wishes.js'
 
-export type { PlanWishes }
+export type { PlanWishes, Sums as PlanSums }
 
 export interface PlanGrowth {
   house?: House
@@ -132,24 +133,78 @@ function remarks(brief: Brief, { floors, shell }: Choice, house: House): Problem
   return problemsIn(w, faults, 'warning')
 }
 
+/** The best of the search that passes as a house. */
+function bestOf(brief: Brief): Drawn {
+  const { wishes } = brief
+  let why: string | undefined
+  for (const plan of search(brief)) {
+    const house = draw(brief, plan)
+    why = trouble(house, wishes)
+    if (!why) return { plan, house }
+  }
+  const rooms = brief.levels.map((list) => list.map((n) => n.id).join(', ')).join(' / ')
+  throw new CannotPlan(
+    wishes.size ? 'size' : 'rooms',
+    `could not fit ${rooms} with daylight and doors clear of the stairs${why ? ' (' + why + ')' : ''}. Try more space, fewer rooms or another shape`,
+  )
+}
+
+function refused(wishes: PlanWishes, error: unknown): Problem[] {
+  if (!(error instanceof CannotPlan)) throw error
+  return problemsIn(wishes ?? {}, [{ item: wishes ?? {}, key: error.field, message: error.message }], 'error')
+}
+
 export function growPlan(wishes: PlanWishes = {}): PlanGrowth {
   try {
     const brief = briefOf(wishes)
-    let why: string | undefined
-    for (const plan of search(brief)) {
-      const house = draw(brief, plan)
-      why = trouble(house, wishes)
-      if (!why) return { house, problems: remarks(brief, plan, house) }
-    }
-    const rooms = brief.levels.map((list) => list.map((n) => n.id).join(', ')).join(' / ')
-    throw new CannotPlan(
-      wishes.size ? 'size' : 'rooms',
-      `could not fit ${rooms} with daylight and doors clear of the stairs${why ? ' (' + why + ')' : ''}. Try more space, fewer rooms or another shape`,
-    )
+    const { plan, house } = bestOf(brief)
+    return { house, problems: remarks(brief, plan, house) }
   } catch (error) {
-    if (!(error instanceof CannotPlan)) throw error
-    return {
-      problems: problemsIn(wishes ?? {}, [{ item: wishes ?? {}, key: error.field, message: error.message }], 'error'),
+    return { problems: refused(wishes, error) }
+  }
+}
+
+export interface PlanChoice {
+  house: House
+  /** In the wishes, as `growPlan` has them: what this plan leaves open. */
+  problems: Problem[]
+  /** What the search for it went by: all costs as they are, or light or ways counting three times. */
+  best: 'overall' | Strength
+  /** Points of cost by what they are about, less is better: what this plan gives up for what, beside the others. */
+  sums: Sums
+}
+
+export interface PlanChoices {
+  /** The house of `growPlan` first, then one that looks different and is really better at light, and one for ways. Often fewer. */
+  plans: PlanChoice[]
+  /** With errors in the wishes there is no plan. */
+  problems: Problem[]
+}
+
+/** Up to three plans from the same wishes, to choose from by looking. Only those that differ, so it may be one. */
+export function growPlans(wishes: PlanWishes = {}): PlanChoices {
+  try {
+    const brief = briefOf(wishes)
+    const told = ({ plan, house }: Drawn, best: PlanChoice['best']): PlanChoice => {
+      const { sizes, light, ways, rest } = plan.sums
+      const sums = { sizes: cm(sizes), light: cm(light), ways: cm(ways), rest: cm(rest) }
+      return { house, problems: remarks(brief, plan, house), best, sums }
     }
+    const passes = (plan: Choice) => {
+      const house = draw(brief, plan)
+      return trouble(house, wishes) ? undefined : house
+    }
+    const first = bestOf(brief)
+    const chosen = [first.plan]
+    const plans = [told(first, 'overall')]
+    for (const at of STRENGTHS) {
+      const other = otherPlan(brief, at, chosen, passes)
+      if (!other) continue
+      chosen.push(other.plan)
+      plans.push(told(other, at))
+    }
+    return { plans, problems: [] }
+  } catch (error) {
+    return { plans: [], problems: refused(wishes, error) }
   }
 }
