@@ -47,9 +47,10 @@ function note<T>(cells: Map<string, T[]>, points: readonly P2[], far: number, on
 export class Site {
   readonly #spots: { at: P2; far: number }[]
   readonly #lines: Line[] = []
-  /** The pieces of ways within a cell of each cell, and the houses. */
+  /** The pieces of ways within a cell of each cell, the houses and the rectangles. */
   readonly #ways = new Map<string, { a: P2; b: P2; wide: number }[]>()
   readonly #houses = new Map<string, Around[]>()
+  readonly #boxes = new Map<string, Box[]>()
 
   constructor(
     readonly layout: Layout,
@@ -88,10 +89,7 @@ export class Site {
 
   /** The same for a rectangle. */
   takeBox(box: Box): void {
-    const [w, d] = box.half
-    const [half, x, y] = w < d ? [w, 0, d - w] : [d, w - d, 0]
-    const line = [onPlan(box, [-x, -y]), onPlan(box, [x + 0.01, y])]
-    this.takeLine(line, 2 * half)
+    note(this.#boxes, corners(box), CELL, box)
   }
 
   /** How far it is to the edge of the nearest way, less than 0 on it; never more than some metres, for further away it doesn't matter. */
@@ -124,6 +122,7 @@ export class Site {
       this.offWays(p) > far + 0.2 &&
       !this.#spots.some(({ at, far: other }) => reach(at[0] - p[0], at[1] - p[1]) < far + other + 0.15) &&
       !this.#lines.some(({ line, wide }) => nearestOn(line, p).far < far + wide / 2 + 0.05) &&
+      !this.#boxes.get(cellOf(p))?.some((box) => farFrom(box, p) < far + 0.05) &&
       !this.isAtHouse(p, far + walls)
     )
   }

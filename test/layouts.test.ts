@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import type { P2 } from '../src/house/schema.js'
 import { area, pointInPolygon } from '../src/house/plan.js'
-import { aheadOf, corners, meet, onPlan } from '../src/scenery/box.js'
+import { aheadOf, corners, farFrom, meet, onPlan } from '../src/scenery/box.js'
 import { nearestOn } from '../src/scenery/ground.js'
 import {
   blocksIn,
@@ -575,6 +575,13 @@ test('the hill, its gate and its stairs survive naming, adding houses and keepin
   expect(things.find((t) => t.id === 'church')!.height).toBe(heightAt(grown!, [0, 0]))
   expect(describeScenery(town.grown!)).toContain('above the plain')
   expect(describeScenery(town.grown!)).toContain('stairs')
+})
+
+test('nothing stands in the corners of a reserved site', async () => {
+  const { grown } = await growScenery({ style, seed: 3, layout: 'hill-town' })
+  const hilltop = grown!.layout!.sites!.find(({ is }) => is === 'hilltop')!
+  const near = grown!.outside!.things.filter(({ at }) => farFrom(hilltop, at) < 0.1)
+  expect(near.map(({ id }) => id)).toEqual([])
 })
 
 test('plots of a drawing have any names, also with borders around them', async () => {

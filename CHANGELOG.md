@@ -5,6 +5,7 @@ All notable changes to **formhouse** are documented in this file.
 ## [Unreleased]
 
 - A landmark in a village and the plots of a drawn layout may have any id: one without a number at its end broke the whole place as soon as there was a border around its garden.
+- Signposts, lamps and trees keep off all of a site that is kept free, also off its corners.
 
 ## [0.36.0] - 2026-12-30
 
