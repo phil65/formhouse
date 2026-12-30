@@ -97,6 +97,8 @@ export interface ToolOptions {
   props?: ReadProp
   /** In another language, as for the prompt. */
   examples?: Examples
+  /** Programs may come from anybody, as on a server: none with a regular expression that could take forever, which no time limit stops. */
+  foreign?: boolean
   /** False when the person has opened another house: this chat belongs to the old one. */
   active?: () => boolean
   /** What the person might wish for next. */

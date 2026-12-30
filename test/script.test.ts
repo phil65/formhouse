@@ -1081,6 +1081,16 @@ test('without a screen it tells what was changed, and nothing of who sees it', a
   expect(() => new HouseStore(original as never)).toThrow('new HouseStore({ original: house })')
 })
 
+test('programs from anybody can not stop the clock with a regular expression', async () => {
+  const code = 'return /^(a+)+$/.test("a".repeat(40) + "!")'
+  const tool = runTool(new HouseStore({ original }), NO_VIEW, { foreign: true })
+  const began = performance.now()
+  await expect(Promise.resolve(tool.handler({ code }))).rejects.toThrow('Nothing was changed')
+  expect(performance.now() - began).toBeLessThan(3000)
+  const fine = await tool.handler({ code: 'return "sofa-2".match(/^sofa-([0-9]+)$/)[1]' })
+  expect(fine).toMatchObject([{ text: '2' }])
+})
+
 test('a storey in one step, then divided', async () => {
   const { run } = setup()
   const { text } = await run(

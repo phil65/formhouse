@@ -979,7 +979,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           selected = [...new Set(idsOf(ids, ...SELECTABLE))]
         }),
       })
-      const run = () => runProgram(String(code ?? ''), globals)
+      const run = () => runProgram(String(code ?? ''), globals, { foreign: options.foreign })
       let heard = before
       /** Everything it asked for has run, for rooms as high as they are now and in their looks. */
       const isKnown = () =>
