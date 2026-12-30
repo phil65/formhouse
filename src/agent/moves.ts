@@ -16,6 +16,7 @@ import {
 import { middleOf, type Place, PLACE_FIELDS, resolvePlace } from '../house/place.js'
 import { floorElevation, SIDE_VECTOR, streetFloor } from '../house/plan.js'
 import type { Floor, House, HouseObject, P2, P3, Side } from '../house/schema.js'
+import { isFlight } from '../house/meant.js'
 import { isStairs, upStairs } from '../house/stairs.js'
 import { ENGLISH_EXAMPLES, type Examples } from './examples.js'
 import { type Bag, isBag } from './program.js'
@@ -190,8 +191,8 @@ export function readStations(house: House, object: HouseObject, raw: unknown) {
 
   function stairsFrom(given: unknown, floor: string, wrong: (text: string) => Error): Climb {
     const found = find(house, idOf(given), 'object')
-    if (!found || !isStairs(found.item.type)) {
-      const all = house.objects.filter((o) => isStairs(o.type)).map((o) => `"${o.id}"`)
+    if (!found || !isFlight(found.item)) {
+      const all = house.objects.filter(isFlight).map((o) => `"${o.id}"`)
       throw wrong(`stairs: ${all.length ? `there are ${all.join(', ')}` : 'the house has none'}`)
     }
     const climb = climbOf(house, found.item)
@@ -308,7 +309,7 @@ const about = (house: House, id: string) => {
 /** How far up the stairs that is, when they are part of this leg. */
 function onStairs(house: House, motion: Motion, track: number, leg: number, at: P2): string {
   if (!motion.tracks[track]!.stations[leg + 1]?.path) return ''
-  const ups = house.objects.flatMap((o) => (isStairs(o.type) ? [upStairs(o, at)] : []))
+  const ups = house.objects.flatMap((o) => (isFlight(o) ? [upStairs(o, at)] : []))
   const up = ups.find((one) => one !== undefined)
   return up === undefined ? '' : `, ${Math.round(up * 100)} % up the stairs`
 }

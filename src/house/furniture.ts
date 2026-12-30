@@ -29,6 +29,7 @@ export type Piece = Pick<
   HouseObject,
   | 'type'
   | 'as'
+  | 'solid'
   | 'name'
   | 'size'
   | 'surface'
@@ -69,6 +70,7 @@ export const isOutdoor = ({ type, outdoor }: Pick<Piece, 'type' | 'outdoor'>): b
 const LOOKS = [
   'type',
   'as',
+  'solid',
   'size',
   'surface',
   'accent',

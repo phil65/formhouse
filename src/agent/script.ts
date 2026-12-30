@@ -52,10 +52,10 @@ import {
   type View,
 } from '../house/schema.js'
 import { roofItemBounds } from '../house/roof.js'
-import { stairsToNowhere } from '../house/stairs.js'
+import { isStairs, stairsToNowhere } from '../house/stairs.js'
 import type { HouseStore } from '../house/store.js'
 import { underlaySize } from '../house/underlay.js'
-import { MOST_WARNINGS, type Warning, WARNING_KINDS, warningLines } from '../house/problem.js'
+import { MOST_WARNINGS, type Warning, WARNING_KINDS, type WarningKind, warningLines } from '../house/problem.js'
 import { fileProblems } from '../house/files.js'
 import type { FindRoom } from '../house/rooms.js'
 import { filled, type FindProp, namesProps, type NamedProp, type WrittenHouse } from '../house/props.js'
@@ -92,7 +92,7 @@ import {
 import { filmGuide, filmReport, type FilmTry, isPoint, readFilm, readStill, remarkText, tryFilm } from './films.js'
 import { dropFilm, findKept, keepFilm, newlyInTheWay, tryKept, writtenOf } from './kept.js'
 import { placeText, troubleAt } from './camera.js'
-import { guideText } from './guides.js'
+import { guideText, MEANT_HINT } from './guides.js'
 import { Refit, settable } from './refit.js'
 import { weigher } from './weight.js'
 import { UNDERLAY_GUIDE } from './underlays.js'
@@ -455,6 +455,8 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
   const { furniture, active = () => true, wish = () => 0, examples, timeout = HOUSE_TIMEOUT } = options
   /** What was changed for the wish the agent is at, in one or more programs. */
   let touched = new Set<string>()
+  /** Whether this chat has heard of the guide for what is meant to be so. */
+  let isMeantSaid = false
   let current = wish()
   const weigh = weigher()
   /** The last change: of which house, to which one, and which things. */
@@ -1092,6 +1094,10 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           )
         if (many)
           lines.push(`return problems({kind: "${kindOfMost(problems)}"}) lists those of one kind, problems() all`)
+        if (!isMeantSaid && problems.some((one) => mayBeMeant(draft, one))) {
+          isMeantSaid = true
+          hints.add(MEANT_HINT)
+        }
         // The last correction is mostly something small; they want to see the whole.
         if (current !== wish()) [touched, current] = [new Set(), wish()]
         /** What there is to look at; time of day and weather are seen from everywhere. */
@@ -1251,11 +1257,26 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
   }
 }
 
-/** What is wrong with the files of a house that was changed already: whatever happens here is no reason to do it again. */
+/** Notes that are often about what somebody built so on purpose. */
+const OFTEN_MEANT: WarningKind[] = ['door', 'window', 'stairs', 'overlap', 'height', 'hang']
+/** As low as an opening in the ceiling, which flat stairs stand for. */
+const NO_FLIGHT = 1
+
+/**
+ * Whether a note is about a piece of one's own, or about stairs nobody climbs: such a thing may be meant to be so. Of two that
+ * are in each other either may be the one.
+ */
+function mayBeMeant(house: House, { kind, id, other }: Warning): boolean {
+  if (!OFTEN_MEANT.includes(kind)) return false
+  const things = house.objects.filter((one) => one.id === id || one.id === other)
+  return things.some((one) => one.type === 'custom' || (isStairs(one.type) && objectSize(one)[2] < NO_FLIGHT))
+}
+
 /** The first kind there are several of: an example that says something. */
 const kindOfMost = (warnings: Warning[]) =>
   WARNING_KINDS.find((kind) => warnings.filter((one) => one.kind === kind).length > 1) ?? warnings[0]!.kind
 
+/** What is wrong with the files of a house that was changed already: whatever happens here is no reason to do it again. */
 async function troubleOf(files: NonNullable<ToolOptions['files']>, house: House): Promise<string[]> {
   try {
     return fileProblems(house, await files(house))
