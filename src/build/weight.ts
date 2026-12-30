@@ -1,7 +1,7 @@
 /** How much there is to draw. */
 import * as THREE from 'three'
 import type { Weight } from '../agent/tools.js'
-import { wholeOf } from './slice.js'
+import { copiesOf, wholeOf } from './slice.js'
 
 /** Of everything in it, whether it is visible or not; what is drawn in many places counts as often as it is drawn. */
 export function weightOf(object: THREE.Object3D): Weight {
@@ -13,7 +13,7 @@ export function weightOf(object: THREE.Object3D): Weight {
     // Each material of a mesh is a call of its own for the card.
     weight.meshes += Array.isArray(material) ? Math.max(1, geometry.groups.length) : 1
     const corners = geometry.index?.count ?? geometry.getAttribute('position')?.count ?? 0
-    weight.triangles += (corners / 3) * (node instanceof THREE.InstancedMesh ? node.count : 1)
+    weight.triangles += (corners / 3) * (node instanceof THREE.InstancedMesh ? copiesOf(node) : 1)
   })
   return weight
 }

@@ -3,6 +3,7 @@ import type { Angle } from '../agent/carpentry.js'
 import type { PieceShot } from '../agent/cabinet.js'
 import { MaterialLibrary } from '../build/materials.js'
 import { buildObject } from '../build/objects.js'
+import { shared } from '../build/shared.js'
 import { finishPainting } from '../build/textures.js'
 import { thingOf } from '../house/furniture.js'
 import { bench } from '../house/workshop.js'
@@ -76,8 +77,11 @@ export class PiecePictures {
   }
 
   #close(): void {
-    this.#studio?.scene.environment?.dispose()
-    this.#studio?.renderer.dispose()
+    const { renderer } = this.#studio ?? {}
+    if (renderer) for (const one of shared) one.dispose()
+    renderer?.dispose()
+    // A page has only so many cards: when there are too many, the oldest one goes, which is that of the house on view.
+    renderer?.forceContextLoss()
     this.#studio = undefined
   }
 

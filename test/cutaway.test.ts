@@ -1,10 +1,13 @@
 /** A storey cut open: what stands before its walls is cut with them. */
 import { expect, test } from 'bun:test'
 import * as THREE from 'three'
-import { cutOpen, sliced } from '../src/build/slice.js'
+import { MaterialLibrary } from '../src/build/materials.js'
+import { buildObject } from '../src/build/objects.js'
+import { cutOpen, forget, madeWhole, sliced } from '../src/build/slice.js'
 import { partGeometry } from '../src/build/shapes.js'
 import { weightOf } from '../src/build/weight.js'
 import { cutOf } from '../src/view/cutaway.js'
+import { twin } from '../src/view/reel-look.js'
 import type { HouseObject, Part } from '../src/house/schema.js'
 import { testHouse } from './house.js'
 
@@ -87,6 +90,68 @@ test('a group is whole again without a height', () => {
   expect(mesh.geometry).toBe(whole)
   cutOpen(group, 0.5)
   expect(mesh.geometry).toBe(cut)
+})
+
+test('of a tree that is cut open the baubles and bulbs above the cut are gone, until it is whole again', () => {
+  const tree: HouseObject = { id: 'tree', type: 'christmastree', position: [2, 3], rotation: 40, on: true }
+  const group = buildObject(tree, new MaterialLibrary(), { ...home.scene, season: 'winter' })
+  group.position.set(2, 0.5, -3)
+  group.rotation.y = 0.7
+  group.updateMatrixWorld(true)
+  const many: THREE.InstancedMesh[] = []
+  group.traverse((node) => node instanceof THREE.InstancedMesh && many.push(node))
+  expect(many).toHaveLength(2)
+  /** Where each one is, how large and in which color, in any order. */
+  const list = (mesh: THREE.InstancedMesh) =>
+    Array.from({ length: mesh.count }, (_, i) => {
+      const [matrix, color] = [new THREE.Matrix4(), new THREE.Color()]
+      mesh.getMatrixAt(i, matrix)
+      mesh.getColorAt(i, color)
+      return [matrix.elements[13]!, ...matrix.elements, ...color.toArray()].join()
+    }).toSorted()
+  const box = (mesh: THREE.InstancedMesh) => new THREE.Box3().setFromObject(mesh, true)
+  const seen = () => many.map((mesh) => ({ all: list(mesh), box: box(mesh), sphere: mesh.boundingSphere!.clone() }))
+  const [before, weight] = [seen(), weightOf(group)]
+  const heightOf = (one: string) => Number(one.split(',')[0])
+  for (const height of [1.1, 0.6, 0.1]) {
+    cutOpen(group, height)
+    for (const [i, mesh] of many.entries()) {
+      expect(list(mesh)).toEqual(before[i]!.all.filter((one) => heightOf(one) <= height))
+      // Half a bauble may look out.
+      if (mesh.count) expect(box(mesh).max.y).toBeLessThan(0.5 + height + 0.06)
+    }
+    expect(many.some(({ count }, i) => count < before[i]!.all.length)).toBe(true)
+    expect(weightOf(group)).toEqual(weight)
+    const copies: THREE.InstancedMesh[] = []
+    twin(group, (material) => material).traverse((node) => node instanceof THREE.InstancedMesh && copies.push(node))
+    expect(copies.map(list)).toEqual(before.map(({ all }) => all))
+    const cut = seen()
+    // For the shadows, all of it for a moment.
+    const back = madeWhole(group)
+    expect(seen()).toEqual(before)
+    for (const one of back) one()
+    expect(seen()).toEqual(cut)
+    cutOpen(group)
+    expect(seen()).toEqual(before)
+    cutOpen(group, height)
+    expect(seen()).toEqual(cut)
+  }
+  for (const mesh of many) forget(mesh)
+  expect(seen()).toEqual(before)
+})
+
+test('a film has the whole of a thing that is cut open, and keeps it when the cut goes', () => {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 2, 1))
+  const whole = mesh.geometry
+  const group = new THREE.Group().add(mesh)
+  let gone = 0
+  cutOpen(group, 0.5)
+  mesh.geometry.addEventListener('dispose', () => gone++)
+  const [copy] = twin(group, (material) => material).children as [THREE.Mesh]
+  expect(copy.geometry).toBe(whole)
+  whole.addEventListener('dispose', () => expect.unreachable())
+  cutOpen(group, 0.7)
+  expect(gone).toBe(1)
 })
 
 test('what stands at the walls is cut in the view of a storey, a tower in the garden is not', () => {

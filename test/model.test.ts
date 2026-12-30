@@ -517,6 +517,58 @@ describe('drawn', () => {
     expect(gone).toBe(1)
   })
 
+  test('one whose file is taken away is there as long as it may still be on view, and gone with the next files', async () => {
+    const { after, library } = await drawn({})
+    let gone = 0
+    for (const { geometry } of shapes(after)) geometry.addEventListener('dispose', () => gone++)
+    library.setFiles({ 'table.glb': null })
+    // A host may draw the old one until the new one is built.
+    expect(gone).toBe(0)
+    library.setFiles({ 'other.glb': files['table.glb'] })
+    expect(gone).toBe(5)
+    // Once: what is gone doesn't go again with the library.
+    library.dispose()
+    expect(gone).toBe(5)
+  })
+
+  test('one whose file is replaced goes when the new one is asked for', async () => {
+    const { after, library } = await drawn({})
+    let gone = 0
+    for (const { geometry } of shapes(after)) geometry.addEventListener('dispose', () => gone++)
+    library.setFiles({ 'table.glb': glbOf(one) })
+    expect(gone).toBe(0)
+    expect(library.model('table.glb')).toBeUndefined()
+    expect(gone).toBe(5)
+  })
+
+  test('a host may go on writing into the files it made the library with: they count from the next setFiles on', async () => {
+    const own: Record<string, Uint8Array> = { ...files }
+    const library = new MaterialLibrary(undefined, own)
+    library.model('table.glb')
+    await library.loaded()
+    const [model, { revision }] = [library.model('table.glb'), library]
+    own['table.glb'] = glbOf(one)
+    expect(library.model('table.glb')).toBe(model)
+    library.setFiles(own)
+    expect(library.revision).toBeGreaterThan(revision)
+  })
+
+  test('one that is taken away while it is unpacked never comes, nor does what was wrong with it stay', async () => {
+    const library = new MaterialLibrary(undefined, files)
+    let came = 0
+    library.onModel = () => came++
+    library.model('table.glb')
+    library.setFiles({ 'table.glb': null })
+    await library.loaded()
+    expect([came, library.model('table.glb')]).toEqual([0, undefined])
+    library.setFiles({ 'table.glb': new Uint8Array(40) })
+    library.model('table.glb')
+    await library.loaded()
+    expect(library.modelProblems.size).toBe(1)
+    library.setFiles({ 'table.glb': null })
+    expect(library.modelProblems.size).toBe(0)
+  })
+
   test('a village has the model once it is there, and before that a box', async () => {
     const { grown } = await growScenery({ seed: 7, style: 'log', village: { houses: 2, ways: ['Mill Lane'] } })
     const [first] = grown!.houses

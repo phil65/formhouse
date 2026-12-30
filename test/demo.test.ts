@@ -2,6 +2,7 @@ import { AcpClient, createByokTransport } from 'acp-web'
 import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { Asker } from '../demo/ask'
 import { EXAMPLES } from '../demo/examples'
 import { factsOf, filesOf, nameOf, shortOf, yamlOf } from '../demo/place'
 import { Walk } from '../demo/walk'
@@ -125,4 +126,28 @@ test('the page may load nothing from elsewhere and ask nobody but OpenRouter', (
   expect(policy).not.toMatch(/unsafe|\*/)
   expect(page).toMatch(/<input id="key" type="password" autocomplete="off"/)
   expect(page).not.toMatch(/<input id="keep"[^>]*checked/)
+})
+
+test('a key the browser has no room for is good until the page is closed', () => {
+  const full = {
+    getItem: () => null,
+    removeItem: () => {},
+    setItem: () => {
+      throw new DOMException('full', 'QuotaExceededError')
+    },
+  }
+  const page = { localStorage: full, window: new EventTarget() }
+  const before = Object.keys(page).map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const)
+  for (const [name, value] of Object.entries(page))
+    Object.defineProperty(globalThis, name, { value, configurable: true })
+  try {
+    const asker = new Asker()
+    asker.use(' sk-or-1 ', true)
+    expect([asker.hasKey, asker.isKept]).toEqual([true, false])
+  } finally {
+    for (const [name, own] of before) {
+      if (own) Object.defineProperty(globalThis, name, own)
+      else Reflect.deleteProperty(globalThis, name)
+    }
+  }
 })

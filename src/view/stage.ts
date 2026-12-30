@@ -91,7 +91,10 @@ export class Stage {
   /** The way of a film's camera, for whoever wants to see it in the house: `path.show(rehearse(house, film), remarks)`. */
   readonly path = new CameraPath()
   /** The cables and pipes. */
-  readonly layer = new LineLayer()
+  readonly layer = new LineLayer(() => {
+    const { z, w } = this.renderer.getViewport(new THREE.Vector4())
+    return new THREE.Vector2(z, w)
+  })
   /** Who walks around has light in the room: the sky's comes through the ceiling and makes no shade. */
   readonly lamp = new THREE.PointLight('#ffe2b8', 0, 14, 1.1)
   /** The walls are seen through, and what is in them shows; counts from the next `show`. */
@@ -727,10 +730,11 @@ export class Stage {
     this.#apply(resolve(this.#house, { focus: id }).view)
     for (const group of this.#structures.values()) group.visible = false
     for (const [other, { group }] of this.#objects) group.visible = other === id
-    cutOpen(this.group(id))
+    const own = this.#objects.get(id)?.group
+    if (own) cutOpen(own)
     if (this.#snow) this.#snow.points.visible = false
     this.#underlays.visible = false
-    const box = this.box(id)
+    const box = own && this.box(id)
     if (!box) throw new Error(`"${id}" can't be shown alone; only objects can`)
     return portraitPose(box, this.#house.objects.find((o) => o.id === id)?.rotation ?? 0, turn, aspect)
   }

@@ -178,6 +178,41 @@ interface Cut {
   whole: THREE.BufferGeometry
   sliced: THREE.BufferGeometry
   key: string
+  /** Of many copies of one shape, how many there are and how many of them are below the cut. */
+  copies?: { all: number; low: number }
+}
+
+/**
+ * Copies of a small shape (bulbs, baubles) are not cut through: each is there when its middle is below the height, or not at all.
+ * Puts those that are before the others, and says how many they are.
+ */
+function lowFirst(mesh: THREE.InstancedMesh, matrix: THREE.Matrix4, height: number): number {
+  if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox()
+  const middle = mesh.geometry.boundingBox!.getCenter(new THREE.Vector3())
+  const [own, at] = [new THREE.Matrix4(), new THREE.Vector3()]
+  const lists = [mesh.instanceMatrix, mesh.instanceColor].flatMap((list) => list ?? [])
+  let low = 0
+  for (let i = 0; i < mesh.count; i++) {
+    mesh.getMatrixAt(i, own)
+    if (at.copy(middle).applyMatrix4(own).applyMatrix4(matrix).y > height) continue
+    if (i !== low)
+      for (const list of lists)
+        for (let k = 0; k < list.itemSize; k++) {
+          const other = list.getComponent(low, k)
+          list.setComponent(low, k, list.getComponent(i, k))
+          list.setComponent(i, k, other)
+        }
+    low++
+  }
+  for (const list of lists) list.needsUpdate = true
+  return low
+}
+
+function showCopies(mesh: THREE.Mesh, count: number | undefined): void {
+  if (!(mesh instanceof THREE.InstancedMesh) || count === undefined || mesh.count === count) return
+  mesh.count = count
+  mesh.computeBoundingBox()
+  mesh.computeBoundingSphere()
 }
 
 /** Shows what of something built is below a height above its own foot, or, without one, all of it again. */
@@ -189,6 +224,7 @@ export function cutOpen(group: THREE.Object3D, height?: number): void {
     const known = node.userData.cut as Cut | undefined
     if (!back) {
       if (known) node.geometry = known.whole
+      showCopies(node, known?.copies?.all)
       return
     }
     const matrix = back.clone().multiply(node.matrixWorld)
@@ -196,10 +232,17 @@ export function cutOpen(group: THREE.Object3D, height?: number): void {
     const key = [height, ...matrix.elements].map((v) => v!.toFixed(4)).join()
     if (known?.key === key) {
       node.geometry = known.sliced
+      showCopies(node, known.copies?.low)
       return
     }
     const whole = wholeOf(node)
     forget(node)
+    if (node instanceof THREE.InstancedMesh) {
+      const copies = { all: node.count, low: lowFirst(node, matrix, height!) }
+      node.userData.cut = { whole, sliced: whole, key, copies } satisfies Cut
+      showCopies(node, copies.low)
+      return
+    }
     const own = sliced(whole, matrix, height!)
     node.userData.cut = { whole, sliced: own, key } satisfies Cut
     node.geometry = own
@@ -210,12 +253,17 @@ export function cutOpen(group: THREE.Object3D, height?: number): void {
 export const wholeOf = (mesh: THREE.Mesh): THREE.BufferGeometry =>
   (mesh.userData.cut as Cut | undefined)?.whole ?? mesh.geometry
 
+/** How many copies of its shape a mesh has without a cut. */
+export const copiesOf = (mesh: THREE.InstancedMesh): number =>
+  (mesh.userData.cut as Cut | undefined)?.copies?.all ?? mesh.count
+
 /** Gives back the memory of a cut; the shape itself is whole again. */
 export function forget(mesh: THREE.Mesh): void {
   const known = mesh.userData.cut as Cut | undefined
   if (!known) return
   if (known.sliced !== known.whole) known.sliced.dispose()
   mesh.geometry = known.whole
+  showCopies(mesh, known.copies?.all)
   delete mesh.userData.cut
 }
 
@@ -223,7 +271,14 @@ export function forget(mesh: THREE.Mesh): void {
 export function madeWhole(group: THREE.Object3D): (() => void)[] {
   const back: (() => void)[] = []
   group.traverse((node) => {
-    if (!(node instanceof THREE.Mesh) || node.geometry === wholeOf(node)) return
+    if (!(node instanceof THREE.Mesh)) return
+    if (node instanceof THREE.InstancedMesh) {
+      const { count } = node
+      showCopies(node, copiesOf(node))
+      back.push(() => showCopies(node, count))
+      return
+    }
+    if (node.geometry === wholeOf(node)) return
     const { geometry } = node
     node.geometry = wholeOf(node)
     back.push(() => (node.geometry = geometry))

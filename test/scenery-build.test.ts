@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import * as THREE from 'three'
-import { buildScenery, leafOf, MaterialLibrary, weightOf } from '../src/build/index.js'
+import { buildObject, buildScenery, leafOf, MaterialLibrary, weightOf } from '../src/build/index.js'
 import { exampleHouse } from '../src/example.js'
 import { buildShell } from '../src/build/scenery/shell.js'
 import type { House, HouseObject } from '../src/index.js'
@@ -54,6 +54,64 @@ test('a place is a few meshes, with every house where it stands', () => {
   for (const { geometry } of meshes(group)) geometry.addEventListener('dispose', () => gone++)
   dispose()
   expect(gone).toBe(meshes(group).length)
+})
+
+test('what stands outside has all its copies and bevels in a shell, too', () => {
+  const shelled = (parts: HouseObject['parts']) => {
+    const thing: HouseObject = { id: 'fence', type: 'custom', position: [30, -30], rotation: 0, parts }
+    const [without, fence] = [[], [thing]].map((objects) => buildShell({ ...exampleHouse(), objects }, lib))
+    const box = new THREE.Box3().setFromObject(fence!, true)
+    const alone = new THREE.Box3().setFromObject(placed(thing), true)
+    expect(box.max.x).toBeCloseTo(alone.max.x)
+    return weightOf(fence!).triangles - weightOf(without!).triangles
+  }
+  const placed = (thing: HouseObject) => {
+    const group = buildObject(thing, lib, exampleHouse().scene)
+    group.position.set(thing.position[0], 0, -thing.position[1])
+    return group
+  }
+  const slat = { shape: 'box' as const, size: [0.1, 0.02, 1] as [number, number, number], surface: 'wood' }
+  expect(shelled([slat])).toBe(12)
+  expect(shelled([{ ...slat, repeat: { count: 6, step: [0.2, 0, 0] } }])).toBe(6 * 12)
+  expect(shelled([{ ...slat, bevel: 0.005 }])).toBeGreaterThan(12)
+  // A box in place of nothing, as everywhere.
+  expect(shelled([])).toBeGreaterThan(0)
+})
+
+test('a fence of boxes stands on its terrace, and a net of cane hides nothing', () => {
+  const at = (x: number): [number, number, number] => [x, 0, 0]
+  const boxes = (parts: HouseObject['parts'], elevation = 0) => {
+    const house = exampleHouse()
+    house.objects = [{ id: 'thing', type: 'custom', position: [30, -30], rotation: 0, parts }]
+    const outline = [[25, -35], [35, -35], [35, -25], [25, -25]] as [number, number][] // prettier-ignore
+    house.scene.zones = [{ id: 'terrace', name: 'Terrace', outline, elevation, surface: 'paving' }]
+    const [bare, all] = [{ ...house, objects: [] }, house].map((one) => buildShell(one, lib))
+    return { all: all!, triangles: weightOf(all!).triangles - weightOf(bare!).triangles }
+  }
+  const post = { shape: 'box' as const, size: [0.1, 0.1, 1] as [number, number, number], surface: 'wood' }
+  const { all } = boxes([{ ...post, repeat: { count: 3, step: [0.5, 0, 0] } }], 0.6)
+  expect(under(all, [30.5, -30]).z).toBeCloseTo(1.6)
+  const behind = (surface: string) => boxes([post, { ...post, size: [0.1, 0.4, 2], surface, at: at(0.1) }]).triangles
+  // The face against the other one is not drawn, unless one sees through that.
+  expect(behind('cane')).toBe(behind('wood') + 2)
+})
+
+test('plain colors are one mesh, but for ground that lies under other ground', () => {
+  const zone = (id: string, half: number, surface: string) => {
+    const outline = [[-half, -half], [half, -half], [half, half], [-half, half]] as [number, number][] // prettier-ignore
+    return { id, name: id, outline, surface }
+  }
+  const house = exampleHouse()
+  house.objects = []
+  house.scene.zones = [zone('yard', 30, '#c8c0b4'), zone('path', 20, '#8d8b86')]
+  const plain = (group: THREE.Object3D) =>
+    meshes(group).flatMap(({ material }) => (/^[#@]/.test((material as THREE.Material).name) ? [material as THREE.Material] : [])) // prettier-ignore
+  const alone = plain(buildShell(house, lib)).filter(({ polygonOffset }) => polygonOffset)
+  expect(alone.map(({ name }) => name)).toEqual(['#c8c0b4'])
+  const { group } = buildScenery(having(house, [-5, -5, 5, 5]), lib)
+  const under = plain(group).filter(({ polygonOffset }) => polygonOffset)
+  expect(under).toEqual(alone)
+  expect(plain(group).filter(({ name }) => name.startsWith('#'))).toEqual(alone)
 })
 
 test('ways lie on the ground, all along and also where it rises', () => {
