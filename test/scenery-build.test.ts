@@ -289,3 +289,29 @@ test('the points of a place take no more room than they need, and say the same',
   }
   dispose()
 })
+
+test('blocks that are not in the picture are not drawn, and all come back', () => {
+  const { group, dispose } = buildScenery(grown, lib)
+  group.updateMatrixWorld(true)
+  const painted = meshes(group).find(
+    (one) => one instanceof THREE.BatchedMesh && one.material === lib.get('@paint'),
+  ) as THREE.BatchedMesh & { _multiDrawCounts: Int32Array; _multiDrawCount: number }
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.5, 1000)
+  const drawnFrom = (at: [number, number, number], to: [number, number, number]) => {
+    camera.position.set(...at)
+    camera.lookAt(...to)
+    camera.updateMatrixWorld(true)
+    painted.onBeforeRender({} as THREE.WebGLRenderer, new THREE.Scene(), camera, painted.geometry, painted.material as THREE.Material, null as never) // prettier-ignore
+    return painted._multiDrawCounts.slice(0, painted._multiDrawCount).reduce((sum, count) => sum + count, 0)
+  }
+  const all = painted.geometry.attributes.position!.count
+  expect(drawnFrom([0, 300, 1], [0, 0, 0])).toBe(all)
+  const some = drawnFrom([0, 2, -40], [0, 2, -100])
+  expect(some).toBeGreaterThan(0)
+  expect(some).toBeLessThan(0.7 * all)
+  expect(drawnFrom([0, 300, 0], [0, 600, 1])).toBe(0)
+  expect(drawnFrom([0, 300, 1], [0, 0, 0])).toBe(all)
+  dispose()
+  // A host may do so twice.
+  dispose()
+})

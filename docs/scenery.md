@@ -915,6 +915,23 @@ which are one mesh. As data it is 25 kB. `outside: none` costs nothing.
 Water in a place of 340 m: a sea 6,100 to 7,000 triangles, a river 1,400 to 2,100, a lake 350 to 580, each one draw call, and one more for the bed. As data a river is 5 kB, the others 1 kB,
 each with the pieces for its bridge, its jetty and its boats.
 
+**What is drawn of it.** Whoever writes a style or a piece need not think of any of this:
+
+- Round things have as many corners as it takes to be within 2.5 mm of round (`ROUGH`), about a pixel from four metres away. A house
+  by itself, and what is built `apart`, has all of them.
+- All of one material is one mesh, a `BatchedMesh` of three.js with a part for each block of 40 m. Blocks that are not in the picture are left out,
+  and for shadows those that are not in the light. It is one draw call as before. Its points are where they stand in the place, so a host can
+  read or hit them as those of any mesh; not all of them are drawn, so `renderer.info` says less than `weightOf`.
+
+| In the picture, triangles | Village, 45 houses | `island`, 48 houses | `downtown`, 100 houses |
+| --- | --- | --- | --- |
+| From above | 290,000 | 876,000 | 820,000 |
+| From the street, with 235,000 of grass around the camera | 486,000 | 623,000 | 746,000 |
+| Shapes in memory | 16 MB | 63 MB | 50 MB |
+
+Tried and left out (2026-12-30): parts smaller than a pixel. From above a city has 14 % fewer triangles without them, a village on a hill 34 %; from far away
+it is 27 % and 45 %, for two cities in one picture 42 %, and from the street next to nothing. It takes some 115 lines and a size noted at every face. What is far away is still in memory as a whole.
+
 ## Later
 
 - **Things outside put elsewhere by hand**, and one more of them: `changes` can only take one away or make it another.

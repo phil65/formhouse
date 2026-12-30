@@ -149,9 +149,10 @@ function* scenerySteps(
     group,
     apart,
     dispose: () => {
-      for (const mesh of meshes) {
-        mesh.geometry.dispose()
-        if (mesh instanceof THREE.InstancedMesh) mesh.dispose()
+      for (const mesh of meshes.splice(0)) {
+        // It frees its shape itself.
+        if (!(mesh instanceof THREE.BatchedMesh)) mesh.geometry.dispose()
+        if (mesh instanceof THREE.InstancedMesh || mesh instanceof THREE.BatchedMesh) mesh.dispose()
       }
     },
   }

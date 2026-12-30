@@ -193,41 +193,68 @@ export interface Placed {
   roll?: number
 }
 
-/** All things where they stand, as one mesh for each material. The things stay as they are. */
+/** A piece in a place. */
+interface Put {
+  piece: Piece
+  at: THREE.Matrix4
+  roll: number
+}
+
+/** Pieces of one material where they stand, as one shape. */
+function* shapeOf(pieces: readonly Put[]): Steps<THREE.BufferGeometry> {
+  const { piece: first } = pieces[0]!
+  const geometry = new THREE.BufferGeometry()
+  for (const [name, size] of SIZES) {
+    if (!first[name]) continue
+    const Numbers = first[name].constructor as new (count: number) => Float32Array | Int8Array | Uint16Array
+    const all = new Numbers(pieces.reduce((sum, { piece }) => sum + piece[name]!.length, 0))
+    let done = 0
+    for (const { piece, at, roll } of pieces) {
+      const list = piece[name]!
+      if (name === 'position') moved(piece.position, all as Float32Array, done, at)
+      else if (name === 'normal') turned(piece.normal, all as Int8Array, done, at)
+      else all.set(name === WINDOW ? shifted(piece[WINDOW]!, roll) : list, done)
+      done += list.length
+      yield
+    }
+    geometry.setAttribute(name, new THREE.BufferAttribute(all, size, !(all instanceof Float32Array)))
+  }
+  // From the boxes of the pieces: else the first picture looks at every single point for it.
+  geometry.boundingBox = new THREE.Box3()
+  for (const { piece, at } of pieces) geometry.boundingBox.union(piece.box.clone().applyMatrix4(at))
+  geometry.boundingSphere = geometry.boundingBox.getBoundingSphere(new THREE.Sphere())
+  return geometry
+}
+
+/** Metres: what stands in one square of this size is drawn or left out together. */
+const BLOCK = 40
+const blockOf = ({ elements }: THREE.Matrix4) =>
+  `${Math.floor(elements[12]! / BLOCK)} ${Math.floor(elements[14]! / BLOCK)}`
+
+/**
+ * All things where they stand, as one mesh for each material, a draw call each. It leaves out the blocks that are not in the
+ * picture, or not in the light for its shadows. The things stay as they are.
+ */
 export function* joined(things: readonly Placed[]): Steps<THREE.Mesh[]> {
-  const buckets = new Map<string, { piece: Piece; at: THREE.Matrix4; roll: number }[]>()
+  const buckets = new Map<string, Map<string, Put[]>>()
   for (const { thing, at, roll = 0 } of things)
     for (const piece of thing.pieces) {
-      const bucket = buckets.get(piece.key)
-      if (bucket) bucket.push({ piece, at, roll })
-      else buckets.set(piece.key, [{ piece, at, roll }])
+      let blocks = buckets.get(piece.key)
+      if (!blocks) buckets.set(piece.key, (blocks = new Map()))
+      const block = blocks.get(blockOf(at))
+      if (block) block.push({ piece, at, roll })
+      else blocks.set(blockOf(at), [{ piece, at, roll }])
     }
   const meshes: THREE.Mesh[] = []
-  for (const bucket of buckets.values()) {
-    const [{ piece: first }] = bucket as [(typeof bucket)[0]]
-    const geometry = new THREE.BufferGeometry()
-    for (const [name, size] of SIZES) {
-      if (!first[name]) continue
-      const Numbers = first[name].constructor as new (count: number) => Float32Array | Int8Array | Uint16Array
-      const all = new Numbers(bucket.reduce((sum, { piece }) => sum + piece[name]!.length, 0))
-      let done = 0
-      for (const { piece, at, roll } of bucket) {
-        const list = piece[name]!
-        if (name === 'position') moved(piece.position, all as Float32Array, done, at)
-        else if (name === 'normal') turned(piece.normal, all as Int8Array, done, at)
-        else all.set(name === WINDOW ? shifted(piece[WINDOW]!, roll) : list, done)
-        done += list.length
-        yield
-      }
-      geometry.setAttribute(name, new THREE.BufferAttribute(all, size, !(all instanceof Float32Array)))
-    }
-    // From the boxes of the pieces: else the first picture looks at every single point for it.
-    const box = new THREE.Box3()
-    for (const { piece, at } of bucket) box.union(piece.box.clone().applyMatrix4(at))
-    geometry.boundingSphere = box.getBoundingSphere(new THREE.Sphere())
-    const mesh = new THREE.Mesh(geometry, first.material)
-    mesh.castShadow = first.casts
-    mesh.receiveShadow = !first.material.transparent
+  for (const blocks of buckets.values()) {
+    const all = [...blocks.values()]
+    const { material, casts } = all[0]![0]!.piece
+    const corners = all.flat().reduce((sum, { piece }) => sum + piece.position.length / 3, 0)
+    const mesh = new THREE.BatchedMesh(all.length, corners, 0, material)
+    for (const block of all) mesh.addInstance(mesh.addGeometry(yield* shapeOf(block)))
+    mesh.computeBoundingSphere()
+    mesh.castShadow = casts
+    mesh.receiveShadow = !material.transparent
     meshes.push(mesh)
   }
   for (const { thing, at } of things)
