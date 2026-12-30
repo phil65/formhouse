@@ -610,6 +610,29 @@ test('a way with heights comes down to the water, or the check says where', asyn
   }
 })
 
+test('only a jetty that is built needs its way at the water', () => {
+  const high = { name: 'Broad', line: [[-172, 0], [172, 0]], levels: [6, 6] } // prettier-ignore
+  const given = { style, seed: 1, water: { sea: 'east' }, layout: { square, ways: [high], houses: 0 } }
+  expect(checkScenery(given)).toHaveLength(1)
+  expect(checkScenery({ ...given, outside: 'none' })).toEqual([])
+  expect(checkScenery({ ...given, changes: { 'broad-jetty': 'none' } })).toEqual([])
+})
+
+test('stairs come to a bridge on their landing, and no hump of a way goes through one', () => {
+  const canals = [{ id: 'silk', wide: 2, line: [[60, -50], [60, 50]] }] // prettier-ignore
+  const said = (line: number[][], levels: number[]) => {
+    const ways = [
+      { name: 'Broad', line: [[0, 0], line[0]], levels: [levels[0], levels[0]] },
+      { name: 'Steps', is: 'stairs', line, levels },
+    ]
+    return checkScenery({ style, layout: { square, houses: 0, canals, ways } }).map(({ path }) => path)
+  }
+  // Down at 0 for the last 2.8 m, though half a flight of 10 m would be 30 cm high where the bridge begins.
+  expect(said([[14, 0], [58.35, 0], [172, 0]], [10, 0, 0])).toEqual([]) // prettier-ignore
+  const hump = [[14, 0], [57, 0], [58.3, 0], [61.7, 0], [63, 0], [172, 0]] // prettier-ignore
+  expect(said(hump, [0.5, 0, 0.5, 0.5, 0, 0])).toEqual([['layout', 'ways', 1, 'levels']])
+})
+
 test('plots of a drawing have any names, also with borders around them', async () => {
   const plots = ['villa', 'corner-house', 'mill-2'].map((id, i) => ({
     ...{ id, way: 'broad', at: [30 + i * 14, 12.5], rotation: 0, half: [5, 7], height: 0 },
