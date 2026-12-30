@@ -28,7 +28,7 @@ All notable changes to **formhouse** are documented in this file.
 - **Fixed**, places: `garden-suburb` and a city park with a landmark no longer break on some seeds, the grand canal of `canals` goes around the market square, fields and yards of a city stay out of the river, and `fachwerk` stays within small plots.
 - **Fixed**, builds: what was changed by hand stays when a thing got another file or other parts, `changes: null` stays cleared, and one that would make a thing whose id is taken says so.
 - **Fixed**, pieces and rooms: a look that breaks a piece is refused as the piece itself would be, a room goes on to its next arrangement when a piece of the first one is missing, and `arc()` refuses fields it doesn't know.
-- **Fixed**, what is drawn: tubes keep their thickness at sharp corners; palms, mirrored models and `turned` profiles written from the top down are no longer inside out; signs that a town has no more leave the graphics card with the `MaterialLibrary`.
+- **Fixed**, what is drawn: tubes keep their thickness at sharp corners, and palms, mirrored models and `turned` profiles written from the top down are no longer inside out.
 - `formhouse/home`, `formhouse/room`, `formhouse/view` and `formhouse/three` have the types and globals that were missing, and more names of rooms and furniture have a German one.
 
 ## [0.37.0] - 2026-12-30
