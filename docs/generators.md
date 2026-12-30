@@ -88,7 +88,7 @@ one kind of town, the main street of `frontier` with 28 houses, seeds 1 to 10, a
 
 - **Better than scattered**, most of all from the street: people live around the square and the street goes grey further out, as in [the example](../examples/fading-town.scenery.yaml). Scattered, boarded-up shops stand at the square in seven of ten
   seeds, and fresh paint at the end of the road. From above one sees mostly roofs, and there the difference is small.
-- **Hardly different from graded.** From the square both look nearly the same, further out they differ without one being the better. With names hidden: BLIND2
+- **Hardly different from graded.** From the square both look nearly the same, further out they differ without one being the better. With names hidden, on eight new seeds and four street views each, the coordinating agent took the history for the other one in three of eight: that is guessing.
 - **The rules do leave something of their own**: one end of the street dies and the other lives on. Of two houses about as far from the square, those at the same end are more alike than those at opposite ends, 0.63 against 0.79 steps apart on average
   (kept, weathered, abandoned, gone; main street, 60 seeds). Graded it makes no such difference, 0.52 against 0.49. It is easier to measure than to see.
 
