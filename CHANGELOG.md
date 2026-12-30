@@ -4,6 +4,7 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- [From finished 3D models to pieces](docs/from-models.md) takes more kinds apart: open shades and pots, bars that lean, molded shells, stools and chairs in one skin; and it sees the grooves, seams and joints in a face, which stay in place when the piece gets wider.
 - A flat bar (a `tube` with `thick: [width, height]`) takes the room it is drawn in. It counted as thick in every direction as it is wide: a wide one was "below the floor", and stood in the way of what fits beside it.
 
 ## [0.37.0] - 2026-12-30

@@ -185,15 +185,15 @@ function bodyOf(
 ): string {
   const { stretch, paint, part } = writer
   const [face, back] = stretch.ends({ ...front, what: front.moves, part: { shape: 'box' } })[1]
-  // Flush doors/drawers that meet another front at the same plane need a tiny bevel so the seam stays visible.
+  // Where two fronts touch in one plane there is no line between them, unless they have a small bevel. A gap is a line.
   const flushSeam = allFronts.some(
     (other) =>
       other !== front &&
       Math.abs(other.low[1] - front.low[1]) < 0.004 &&
-      ((Math.min(Math.abs(other.low[2] - front.high[2]), Math.abs(front.low[2] - other.high[2])) < 0.004 &&
+      ((Math.min(Math.abs(other.low[2] - front.high[2]), Math.abs(front.low[2] - other.high[2])) < 0.001 &&
         other.low[0] < front.high[0] - 0.01 &&
         other.high[0] > front.low[0] + 0.01) ||
-        (Math.min(Math.abs(other.low[0] - front.high[0]), Math.abs(front.low[0] - other.high[0])) < 0.004 &&
+        (Math.min(Math.abs(other.low[0] - front.high[0]), Math.abs(front.low[0] - other.high[0])) < 0.001 &&
           other.low[2] < front.high[2] - 0.01 &&
           other.high[2] > front.low[2] + 0.01)),
   )

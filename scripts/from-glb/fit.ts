@@ -706,10 +706,10 @@ function* bars(shape: Shape): Generator<Part> {
     const widths = [first, ...cuts.slice(1, 4), last].map((one) => mm(Math.max(0.002, thickAt(one!))))
     if (widths.some((w, i) => Math.abs(w - (widths[0]! + ((widths[4]! - widths[0]!) * i) / 4)) > 0.004))
       yield { shape: 'tube', path: curved, thick: mm(Math.max(...widths)), widths, ...foot }
-    // Rectangular bar or leg: flat strip cross-section.
+    // Rectangular bar or leg: flat strip cross-section. What is as wide as it is long is no bar.
     const mid = cuts[2]!
     const squareness = mid.area / Math.max(1e-9, mid.w * mid.h)
-    if (squareness > 0.86 && mid.w > 0.004 && mid.h > 0.004 && Math.min(mid.w, mid.h) < length * 0.5) {
+    if (squareness > 0.86 && mid.w > 0.004 && mid.h > 0.004 && Math.max(mid.w, mid.h) < length * 0.5) {
       const strip: P2 = [mm(first.w * Math.sqrt(slant)), mm(first.h * Math.sqrt(slant))]
       if (strip[0] >= 0.002 && strip[1] >= 0.002)
         yield { shape: 'tube', path: straight, thick: strip, ...(Math.abs(top - 1) > 0.05 && { top }), ...foot }
