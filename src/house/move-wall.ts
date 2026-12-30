@@ -20,7 +20,7 @@ import {
 import { roofRidge } from './roof.js'
 import type { Floor, House, HouseObject, P2, P3, Rect, Room, Wall } from './schema.js'
 import { isStairs } from './stairs.js'
-import { along, cross, distance, dot, go, JOINT, lengthen, minus, shifted, type Shift, tidy } from './walls.js'
+import { along, CORNER, cross, distance, dot, go, JOINT, lengthen, minus, shifted, type Shift, tidy } from './walls.js'
 
 export interface MoveOptions {
   /** Where to: a side ("north") or the id of the room it goes into. Without it an outer wall goes outwards. */
@@ -40,6 +40,9 @@ const LEFT = 0.3
 /** Things this near to a wall stand against it. */
 const AGAINST = 0.15
 
+/** No house has a wall that goes further. */
+const MOST = 100
+
 class TooFar extends Error {}
 
 const round = (n: number) => Math.round(n * 100) / 100 + 0
@@ -55,6 +58,7 @@ export function moveWall(
   const ids = [given].flat()
   if (!ids.length || typeof metres !== 'number' || !Number.isFinite(metres) || Math.abs(metres) < 0.01)
     throw new Error('moveWall(id or [ids], metres, {to, only}): which wall, and how many metres')
+  if (Math.abs(metres) > MOST) throw new Error(`moveWall: metres are ${MOST} at most, not ${metres}`)
   for (const key of Object.keys(options))
     if (key !== 'to' && key !== 'only') throw new Error(`moveWall takes {to, only}, not "${key}"`)
   const walls = ids.map((id) => {
@@ -136,6 +140,8 @@ class Move {
   readonly #own: (id: string) => boolean
   readonly #notes: string[] = []
   readonly #taken: Set<string>
+  /** Where the two ends of a wall went; undefined where nothing leads them. */
+  readonly #ends = new Map<string, [P2 | undefined, P2 | undefined]>()
 
   constructor(
     house: House,
@@ -258,7 +264,9 @@ class Move {
     for (const wall of moving) {
       const joined = others.flatMap((other) => endsAt(wall, other))
       const length = wallLength(wall)
-      const ends = ([0, 1] as const).map((end): P2 => {
+      /** Walls it slides along with one of its ends. */
+      const along: Wall[] = []
+      const ends = ([0, 1] as const).map((end): { off: P2; isLed: boolean } => {
         const point = end ? wall.to : wall.from
         const here = joined.filter(({ wall: other, end: k }) => isSame(k ? other.to : other.from, point, wall, other))
         const goesOn = others.some(
@@ -266,26 +274,39 @@ class Move {
             Math.abs(cross(wallDirection(other), wallDirection(wall))) < 0.02 &&
             [other.from, other.to].some((p) => Math.hypot(...minus(p, point)) < 0.06),
         )
-        const before = here.find(({ dir }) => dot(dir, by) > 0)
         const through = others.find(
           (other) =>
             Math.abs(dot(wallDirection(other), by)) > 0.2 &&
             distance(point, other) < other.thickness / 2 + JOINT &&
             !here.some((one) => one.wall === other),
         )
-        const dir = (before ?? here[0])?.dir ?? (through && wallDirection(through))
+        // Of several walls at a corner the outer one leads, else the one that is most at right angles.
+        const rank = ({ wall: other, dir }: Joined) =>
+          (goesOn && dot(dir, by) > 0 ? 4 : 0) + (other.exterior ? 2 : 0) + Math.abs(dot(dir, by))
+        const first = here.toSorted((a, b) => rank(b) - rank(a))[0]
+        const dir = through ? wallDirection(through) : first?.dir
+        if (through) along.push(through)
         const off = dir ? slide(dir) : step
         const goal = go(point, off, 1)
         if (through && distance(goal, through) > through.thickness / 2 + JOINT)
           throw new TooFar(`${wall.id} would go past the end of ${through.id}`)
+        /** Those that run on into the leading one; another one keeps its end at the old corner, if something is there. */
+        const inLine = here.filter((one) => Math.abs(cross(one.dir, dir!)) < 0.05)
+        const isKept = through !== undefined || goesOn || (first !== undefined && dot(first.dir, by) < 0)
+        for (const one of here) {
+          if (inLine.includes(one)) continue
+          if (!isKept || dot(one.dir, by) > 0) throw new TooFar(`${one.wall.id} ends at the same corner, at a slant`)
+          joined.splice(joined.indexOf(one), 1)
+        }
         if (!goesOn) {
-          here.forEach(follow)
-          return off
+          inLine.forEach(follow)
+          return { off, isLed: dir !== undefined }
         }
         // The next piece of the same line stays: between the two is a step.
-        for (const one of here) joined.splice(joined.indexOf(one), 1)
-        const covers = before && (!wall.exterior || before.wall.exterior)
-        if (before && covers) {
+        for (const one of inLine) joined.splice(joined.indexOf(one), 1)
+        const before = inLine.find((one) => dot(one.dir, by) > 0)
+        if (before) along.push(before.wall)
+        if (before && (!wall.exterior || before.wall.exterior)) {
           if (wallLength(before.wall) * dot(before.dir, by) < this.#metres + LEFT)
             throw new TooFar(`${wall.id} would go past the end of ${before.wall.id}`)
         } else if (!through) {
@@ -295,18 +316,22 @@ class Move {
           const [from, to] = [tidy(point), tidy(goal)]
           now.walls.push({ id, from, to, thickness, exterior, ...(surface && { surface }), openings: [] })
         }
-        return off
+        return { off, isLed: true }
       })
+      this.#ends.set(
+        wall.id,
+        ends.map(({ off, isLed }) => (isLed ? off : undefined)) as [P2 | undefined, P2 | undefined],
+      )
       joined.filter((one) => !moved.has(`${one.wall.id} ${one.end}`)).forEach(follow)
-      this.#isFree(was, wall, length, joined)
+      this.#isFree(was, wall, length, [...joined.map((one) => one.wall), ...along])
       const own = nowOf(wall)
-      own.from = tidy(go(wall.from, ends[0]!, 1))
-      own.to = tidy(go(wall.to, ends[1]!, 1))
+      own.from = tidy(go(wall.from, ends[0]!.off, 1))
+      own.to = tidy(go(wall.to, ends[1]!.off, 1))
       const dirNow = wallDirection(own)
       if (dot(dirNow, wallDirection(wall)) < 0.9 || wallLength(own) < LEFT)
         throw new TooFar(`nothing would be left of ${wall.id}`)
       // Along slanted neighbours it gets longer at its beginning: its windows stay where they are.
-      const more = dot(ends[0]!, wallDirection(wall))
+      const more = dot(ends[0]!.off, wallDirection(wall))
       for (const opening of own.openings) opening.at = round4(opening.at - more)
       this.#holds(own)
     }
@@ -342,19 +367,25 @@ class Move {
   }
 
   /** Nothing may be where the wall goes past: that would be another floor plan. */
-  #isFree(was: Floor, wall: Wall, length: number, joined: Joined[]): void {
+  #isFree(was: Floor, wall: Wall, length: number, known: Wall[]): void {
     const dir = wallDirection(wall)
     for (const other of was.walls) {
-      if (this.#ids.has(other.id) || joined.some((one) => one.wall === other)) continue
+      if (this.#ids.has(other.id) || known.includes(other)) continue
       const [a, b] = [other.from, other.to].map((p): P2 => {
         const off = minus(p, wall.from)
         return [dot(off, dir), dot(off, this.#by)]
       }) as [P2, P2]
       const [near, far] = [wall.thickness / 2 + 0.05, this.#metres + LEFT]
-      // One that goes through it stays as it is.
-      if (Math.min(a[1], b[1]) < near && Math.max(a[1], b[1]) > near) continue
-      if (Math.max(a[1], b[1]) < near || Math.min(a[1], b[1]) > far) continue
-      if (Math.max(a[0], b[0]) < 0.1 || Math.min(a[0], b[0]) > length - 0.1) continue
+      const [low, high] = a[1] < b[1] ? [a, b] : [b, a]
+      if (high[1] < near || low[1] > far) continue
+      /** Where along the wall that moves it is, so far before that. */
+      const placeAt = (off: number) =>
+        high[1] - low[1] < 1e-6 ? low[0] : low[0] + ((high[0] - low[0]) * (off - low[1])) / (high[1] - low[1])
+      const isBeside = (t: number) => t > 0.1 && t < length - 0.1
+      // One that goes all the way through stays as it is.
+      if (low[1] < -near && high[1] > far && isBeside(placeAt(0)) && isBeside(placeAt(this.#metres))) continue
+      const places = Math.abs(high[1] - low[1]) < 1e-6 ? [a[0], b[0]] : [placeAt(Math.max(near, low[1])), placeAt(Math.min(far, high[1]))] // prettier-ignore
+      if (Math.max(...places) < 0.1 || Math.min(...places) > length - 0.1) continue
       throw new TooFar(`${other.id} is in the way`)
     }
   }
@@ -366,7 +397,17 @@ class Move {
     return (from: P2, to: P2): Shift[] =>
       walls.flatMap((wall) => {
         const stretch = along(wall, from, to, wall.thickness / 2 + reach)
-        return stretch ? [{ ...stretch, by: this.#step }] : []
+        if (!stretch) return []
+        const length = Math.hypot(...minus(to, from))
+        const dir: P2 = [(to[0] - from[0]) / length, (to[1] - from[1]) / length]
+        // Where the wall ends the outline goes the way of that end.
+        const ends = [stretch.start, stretch.end].map((t) => {
+          const place = dot(minus(go(from, dir, t), wall.from), wallDirection(wall))
+          const [first, last] = this.#ends.get(wall.id)!
+          if (Math.abs(place) < CORNER + 0.05) return first
+          return Math.abs(place - wallLength(wall)) < CORNER + 0.05 ? last : undefined
+        }) as [P2 | undefined, P2 | undefined]
+        return [{ ...stretch, by: this.#step, ends }]
       })
   }
 
@@ -445,7 +486,8 @@ class Move {
           return [Math.max(low, Math.min(a, b)), Math.min(high, Math.max(a, b))]
         })
         .reduce((sum, [a, b]) => sum + Math.max(0, b - a), 0)
-      if (covered > (high - low) * 0.9 - 0.3) {
+      // It is longer than the wall by half a wall at both ends; a piece that stays keeps the roof where it is.
+      if (covered > high - low - 0.45) {
         const next: Rect = [...rect]
         next[k] = round4(next[k]! + this.#step[axis]!)
         return next

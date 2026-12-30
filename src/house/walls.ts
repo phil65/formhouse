@@ -36,6 +36,8 @@ export interface Shift {
   start: number
   end: number
   by: P2
+  /** Where its two ends go when that is known, along a slanted wall for example: they are as far off as `by`, not beside it. */
+  ends?: [P2 | undefined, P2 | undefined]
 }
 
 /** An edge left shorter than this is none any more. */
@@ -64,9 +66,10 @@ export function shifted(outline: P2[], shiftsOf: (from: P2, to: P2) => Shift[]):
       at = one.end
     }
     if (length - at > 1e-6) all.push({ start: at, end: length, by: [0, 0] })
-    return all.map(({ start, end, by }) => {
-      const place = (metres: number): P2 => go(go(from, dir, metres), by, 1)
-      return { edge, dir, length: end - start, a: place(start), b: place(end) }
+    return all.map(({ start, end, by, ends = [undefined, undefined] }) => {
+      const [a, b] = [go(from, dir, start), go(from, dir, end)]
+      const known: [boolean, boolean] = [ends[0] !== undefined, ends[1] !== undefined]
+      return { edge, dir, length: end - start, a: go(a, ends[0] ?? by, 1), b: go(b, ends[1] ?? by, 1), known, was: b }
     })
   })
   if (!isMoved) return outline
@@ -75,7 +78,12 @@ export function shifted(outline: P2[], shiftsOf: (from: P2, to: P2) => Shift[]):
     const next = pieces[(i + 1) % pieces.length]!
     const turn = cross(piece.dir, next.dir)
     if (piece.edge === next.edge || Math.abs(turn) < 0.05) return [piece.b, next.a]
-    return [go(piece.a, piece.dir, cross(minus(next.a, piece.a), next.dir) / turn)]
+    const meet = go(piece.a, piece.dir, cross(minus(next.a, piece.a), next.dir) / turn)
+    const isAt = (p: P2) => Math.hypot(...minus(p, meet)) < 0.02
+    // The wall beside it goes on in another direction than this one ends: from there it is back to the old corner.
+    if (piece.known[1] && !isAt(piece.b)) return [piece.b, piece.was]
+    if (next.known[0] && !isAt(next.a)) return [piece.was, next.a]
+    return [meet]
   })
   const isThere = pieces.every(({ dir, length }, i) => {
     const [start, end] = [joints.at(i - 1)!.at(-1)!, joints[i]![0]!]
@@ -86,7 +94,7 @@ export function shifted(outline: P2[], shiftsOf: (from: P2, to: P2) => Shift[]):
 }
 
 /** A wall ends sooner than an outline that runs along the faces of others, or later: up to here it is the same corner. */
-const CORNER = 0.35
+export const CORNER = 0.2
 
 /** The stretch of an edge along a wall, up to so far from the wall's middle; undefined when there is none. */
 export function along(wall: Wall, from: P2, to: P2, reach: number): { start: number; end: number } | undefined {
@@ -133,22 +141,31 @@ export function shortOf(
   floor: Floor,
   wall: Wall,
   end: 0 | 1,
-  past = 0,
+  { past = 0, slack = () => GAP }: { past?: number; slack?: (other: Wall) => number } = {},
 ): { other: Wall; metres: number; gap: number } | undefined {
   const point = end ? wall.to : wall.from
   const out = go([0, 0], wallDirection(wall), end ? 1 : -1)
   const others = floor.walls.filter((other) => other !== wall)
   let best: { other: Wall; metres: number; gap: number } | undefined
   for (const other of others) {
-    const metres = untilLine(point, out, other)
-    if (metres === undefined || metres < -past) continue
     const line = wallDirection(other)
+    const metres = untilLine(point, out, other)
+    if (metres === undefined) {
+      // One that goes on in the same line: up to where it begins.
+      for (const begin of [other.from, other.to]) {
+        const [off, aside] = [dot(minus(begin, point), out), Math.abs(cross(minus(begin, point), out))]
+        if (aside < 0.06 && off > 0 && off <= GAP && (!best || off < Math.abs(best.metres)))
+          best = { other, metres: off, gap: off }
+      }
+      continue
+    }
+    if (metres < -past) continue
     const gap = metres - other.thickness / 2 / Math.abs(cross(out, line))
     if (gap > GAP) continue
     const at = dot(minus(go(point, out, metres), other.from), line)
     // At a corner the other one may be short as well.
-    const slack = wall.thickness / 2 + GAP
-    if (at < -slack || at > wallLength(other) + slack) continue
+    const more = wall.thickness / 2 + slack(other)
+    if (at < -more || at > wallLength(other) + more) continue
     if (!best || Math.abs(metres) < Math.abs(best.metres)) best = { other, metres, gap }
   }
   return best
@@ -162,7 +179,8 @@ export function closeGaps(floor: Floor, ids: Iterable<string>): string[] {
     return ([0, 1] as const).flatMap((end) => {
       const point = end ? wall.to : wall.from
       if (floor.walls.some((other) => other !== wall && distance(point, other) < other.thickness / 2 + JOINT)) return []
-      const short = shortOf(floor, wall, end)
+      // One that is there already isn't made longer, so it has to reach that far itself.
+      const short = shortOf(floor, wall, end, { slack: (other) => (only.has(other.id) ? GAP : JOINT) })
       if (!short || short.gap < JOINT) return []
       lengthen(wall, end, go([0, 0], wallDirection(wall), end ? short.metres : -short.metres))
       return [
@@ -191,13 +209,20 @@ export function outlineAround(floor: Floor, point: P2): P2[] {
   const segments = floor.walls.map((wall): Segment => {
     const ends = ([0, 1] as const).map((end) => {
       const at = end ? wall.to : wall.from
-      const short = shortOf(floor, wall, end, wall.thickness / 2 + GAP)
+      const short = shortOf(floor, wall, end, { past: wall.thickness / 2 + GAP })
       return short ? go(at, wallDirection(wall), end ? short.metres : -short.metres) : at
     })
     return { id: wall.id, a: ends[0]!, b: ends[1]! }
   })
   const { nodes, next, loose } = graphOf(segments)
+  /** Whether no wall leads from a corner to those of the outline. */
+  const isApart = (corner: P2): boolean => {
+    const seen = new Set([nodes.indexOf(corner)])
+    for (const i of seen) for (const to of next.get(i) ?? []) seen.add(to)
+    return ![...seen].some((i) => best!.includes(nodes[i]!))
+  }
   let best: P2[] | undefined
+  const rings: P2[][] = []
   const walked = new Set<string>()
   for (const [from, tos] of next)
     for (const to of tos) {
@@ -211,10 +236,23 @@ export function outlineAround(floor: Floor, point: P2): P2[] {
         ;[u, v] = [v, around[(around.indexOf(u) + around.length - 1) % around.length]!]
       }
       const outline = ring.map((i) => nodes[i]!)
-      if (ring.length < 3 || area(outline) < 0.01 || !pointInPolygon(point, outline)) continue
+      if (ring.length < 3 || area(outline) < 0.01) continue
+      rings.push(outline)
+      if (!pointInPolygon(point, outline)) continue
       if (!best || area(outline) < area(best)) best = outline
     }
-  if (best) return straight(best).map(tidy)
+  if (best) {
+    const [around, corners] = [best, new Set(best)]
+    // A closed one that hangs together with none of its walls. A shaft of a square metre may be a column.
+    const inside = rings.find(
+      (ring) => area(ring) > 1 && ring.every((p) => !corners.has(p) && pointInPolygon(p, around)) && isApart(ring[0]!),
+    )
+    if (inside)
+      throw new Error(
+        `the room around [${point.join(', ')}] would go all around another one, at [${tidy(inside[0]!).join(', ')}]: an outline has no holes, so connect the two with a wall or give an outline`,
+      )
+    return straight(best).map(tidy)
+  }
   const off = ({ at }: { at: P2 }) => Math.hypot(...minus(at, point))
   const open = loose
     .sort((a, b) => off(a) - off(b))
