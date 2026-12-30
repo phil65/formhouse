@@ -5,6 +5,8 @@ All notable changes to **formhouse** are documented in this file.
 ## [Unreleased]
 
 - **Fixed**: a broken or harmful `.glb` is refused before it is read: one of 1 kB could ask for any amount of memory, and one in a larger buffer was read beyond its end.
+- **Fixed**: a thing with an `outlet`, or with a `circuit` that a later op adds, gets the `place` an edit asks for. It was left at `[0, 0]`, or where it was.
+- **Fixed**: a house can't have what its own file couldn't hold: `NaN` and `Infinity` in `options` are refused, as is a width or depth below 0 in `sections` (0 is a point). `packHouse` refuses pictures that are not data instead of writing a file nobody can open.
 
 ## [0.36.0] - 2026-12-30
 

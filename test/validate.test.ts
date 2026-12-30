@@ -214,3 +214,43 @@ test('fields that every object has by itself are unknown ones, too', () => {
   const strange = JSON.parse(`{"toString": "bad", "constructor": 1, ${JSON.stringify(house()).slice(1)}`)
   expect(validateHouse(strange).filter((text) => text.includes('unknown field'))).toHaveLength(2)
 })
+
+test('what a file would hold as null is refused before it is in one', () => {
+  const custom = (more: object) =>
+    after((h) => {
+      h.objects[0] = { id: 'x', type: 'custom', position: [3, 3], rotation: 0, floor: 'ground', ...more }
+    })
+  const parts = [{ shape: 'box', size: [1, 1, 1], surface: 'wood' }]
+  const recipe = (high: number) => ({ steps: [], controls: [], values: {}, file: { seed: 1, high } })
+  expect(custom({ from: 'chair', options: { width: 0.9, wood: 'oak', arms: true } })).toEqual([])
+  expect(custom({ parts, recipe: recipe(2.5) })).toEqual([])
+  for (const wrong of [NaN, Infinity]) {
+    expect(custom({ from: 'chair', options: { width: wrong } })[0]).toContain('options must be numbers, texts')
+    expect(after((h) => (h.floors[0].rooms[0].options = { size: wrong }))[0]).toContain('options must be numbers')
+    expect(custom({ parts, recipe: recipe(wrong) })[0]).toContain('recipe must be')
+    const h = house()
+    const [width, values] = [{ name: 'width', kind: 'number' as const, value: wrong }, { width: wrong }]
+    h.objects[0] = {
+      ...h.objects[0]!,
+      type: 'custom',
+      parts,
+      recipe: { steps: [], controls: [width], values },
+    } as never
+    expect(checkHouse(h, { placement: false }).filter(({ message }) => message.includes('recipe'))).toHaveLength(2)
+  }
+})
+
+test('a body may come to a point, but is nowhere narrower than that', () => {
+  const body = (...sections: number[][]) =>
+    after((h) => {
+      const parts = [{ shape: 'body', surface: 'wood', sections }]
+      h.objects[0] = { id: 'x', type: 'custom', position: [3, 3], rotation: 0, floor: 'ground', parts }
+    })
+  expect(body([0, 1, 1], [1, 0, 0])).toEqual([])
+  expect(body([-1, 1, 1, -2, -2], [1, 1, 0, -2, -2])).toEqual([])
+  for (const wrong of [
+    [1, -1, 1],
+    [1, 1, -0.2, 0, 0],
+  ])
+    expect(body([0, 1, 1], wrong)[0]).toContain('no width or depth below 0')
+})

@@ -124,10 +124,15 @@ const thick = either(
   numbers('width, height', 0.001, LONGEST_PART),
   'metres, or [width, height] of a flat strip',
 )
-const section = either(
+const across = either(
   numbers('z, width, depth', -LONGEST_PART, LONGEST_PART),
   numbers('z, width, depth, x, y', -LONGEST_PART, LONGEST_PART),
   'wrong',
+)
+/** Of no width it comes to a point there. */
+const section = test(
+  across.schema,
+  (v) => across(v) ?? ((v as number[]).slice(1, 3).some((side) => side < 0) ? 'wrong' : undefined),
 )
 const settings = (fields: JsonSchema): JsonSchema => ({
   type: 'object',
@@ -178,7 +183,7 @@ const file = test({}, (v) =>
   v === undefined ||
   (isRecord(v) &&
     !seed(v.seed) &&
-    typeof v.high === 'number' &&
+    Number.isFinite(v.high) &&
     (v.look === undefined || !lookFault(v.look, MOST_LAID)) &&
     (v.changes === undefined || !changesFault(v.changes)) &&
     (v.files === undefined || (isRecord(v.files) && Object.values(v.files).every((one) => typeof one === 'string'))))
@@ -186,10 +191,12 @@ const file = test({}, (v) =>
     : 'wrong',
 )
 const SETTINGS = ['number', 'string', 'boolean']
+/** No file can hold a number that isn't finite: it would be null in it, and the house couldn't be read. */
+export const isSetting = (v: unknown): boolean => SETTINGS.includes(typeof v) && (typeof v !== 'number' || isFinite(v))
 const options = test(
   { type: 'object', additionalProperties: { anyOf: SETTINGS.map((one) => ({ type: one })) } },
   (v) =>
-    isRecord(v) && Object.values(v).every((one) => SETTINGS.includes(typeof one))
+    isRecord(v) && Object.values(v).every(isSetting)
       ? undefined
       : 'numbers, texts, true or false by the names of its options, such as {"width": 0.9}',
 )
@@ -293,7 +300,12 @@ const PART = {
   smooth: optional(boolean),
   flat: optional(boolean),
   sections: optional(
-    listOf(section, 2, 60, 'at least 2 cross-sections [z, width, depth] or [z, width, depth, x, y] from the bottom up'),
+    listOf(
+      section,
+      2,
+      60,
+      'at least 2 cross-sections [z, width, depth] or [z, width, depth, x, y] from the bottom up, no width or depth below 0',
+    ),
   ),
   square: optional(number(0, 1, '')),
   hollow: optional(number(0.001, 1)),

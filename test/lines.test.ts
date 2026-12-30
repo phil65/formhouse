@@ -426,6 +426,14 @@ describe('in the house', () => {
     expect(differences(house, h).join()).toContain('sicherung-3')
   })
 
+  test('stops are numbers a file can hold', () => {
+    for (const stop of [NaN, Infinity])
+      expect(
+        () =>
+        run({ op: 'add', to: 'lines', item: { type: 'power', stops: [[1, stop, 1], [3, 3, 1]] } }), // prettier-ignore
+      ).toThrow('stops must be at least 2 ids of things or points')
+  })
+
   test('changes, goes, and goes with its floor', () => {
     const { house: h } = run({
       op: 'add',

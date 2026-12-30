@@ -981,7 +981,7 @@ function lay(house: House, item: Bag, floor: string) {
   delete item.over
   if (stops === undefined) return
   const point = (stop: unknown) =>
-    typeof stop === 'string' || (Array.isArray(stop) && stop.length === 3 && stop.every((n) => typeof n === 'number'))
+    typeof stop === 'string' || (Array.isArray(stop) && stop.length === 3 && stop.every(Number.isFinite))
   if (!Array.isArray(stops) || stops.length < 2 || !stops.every(point)) {
     throw new OpError('stops must be at least 2 ids of things or points [x, y, height above the floor]')
   }
