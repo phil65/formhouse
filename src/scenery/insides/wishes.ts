@@ -2,6 +2,7 @@
 import { bounds, pointInPolygon } from '../../house/plan.js'
 import type { Floor, House, Room } from '../../house/schema.js'
 import type { Wishes } from '../schema.js'
+import { isBusiness } from './business.js'
 import { ASIDE, FEW, type Need } from './layout.js'
 import type { Edge } from './shell.js'
 
@@ -95,10 +96,12 @@ export function unmet(
   const { bedrooms, baths, rooms = [], kitchen } = wishes
   const kinds = [...ALWAYS, ...SLEEPING, 'bath', 'dining', 'study', 'sitting', 'storeroom']
   const all = house.floors.flatMap((floor) =>
-    floor.rooms.filter(isClosed).flatMap((room) => {
-      const kind = kindOf(room, kinds)
-      return kind === undefined || !kinds.includes(kind) ? [] : [{ floor, room, kind }]
-    }),
+    floor.rooms
+      .filter((room) => isClosed(room) && !isBusiness(room))
+      .flatMap((room) => {
+        const kind = kindOf(room, kinds)
+        return kind === undefined || !kinds.includes(kind) ? [] : [{ floor, room, kind }]
+      }),
   )
   const storeys = new Set(all.map(({ floor }) => floor)).size
   const list = all.map(({ room }) => room.id).join(', ')

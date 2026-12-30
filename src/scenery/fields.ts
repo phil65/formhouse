@@ -14,6 +14,7 @@ import { GROUND_KINDS, isTint, kindFault } from './kinds.js'
 import { GARDEN, outsideFault, WORDS } from './outside/words.js'
 import { SHIPPED } from './styles/index.js'
 import { DEEP, WIDE } from './style.js'
+import { HOME, isUse, MOST_OFTEN, MOST_USES, USE_NAMES } from './uses.js'
 import { WATER_WORDS, waterFault, WATERS } from './water/words.js'
 import { MOST_WAYS } from './ways.js'
 
@@ -238,6 +239,47 @@ export const WISHES: Shape = {
   },
   needed: [],
 }
+const PLACES = [...USE_NAMES, HOME]
+const isPlace = (value: unknown) => PLACES.some((one) => one === value)
+const useTest = test(
+  {
+    anyOf: [
+      { type: 'string', enum: PLACES },
+      { type: 'array', items: { type: 'string', enum: PLACES }, minItems: 1, maxItems: MOST_USES },
+    ],
+  },
+  (v) =>
+    isPlace(v) || (Array.isArray(v) && v.length > 0 && v.length <= MOST_USES && Array.from(v).every(isPlace))
+      ? undefined
+      : `${joined(PLACES)}, or a list of up to ${MOST_USES} of them`,
+)
+const usesTest = test(
+  {
+    type: ['object', 'string'],
+    pattern: '^mixed$',
+    properties: Object.fromEntries(
+      USE_NAMES.map((name) => [
+        name,
+        {
+          type: 'number',
+          minimum: 0,
+          maximum: MOST_OFTEN,
+          description: `How often a ${name} is there beside the others.`,
+        },
+      ]),
+    ),
+    additionalProperties: false,
+  },
+  (v) =>
+    v === 'mixed' ||
+    (isRecord(v) &&
+      Object.entries(v).every(
+        ([name, often]) =>
+          isUse(name) && Number.isFinite(often) && (often as number) >= 0 && (often as number) <= MOST_OFTEN,
+      ))
+      ? undefined
+      : `mixed, or how often each is there, from 0 to ${MOST_OFTEN}, as in { cafe: 3, bakery: 1 }: ${joined(USE_NAMES)}`,
+)
 export const OUTSIDE: Shape = { fields: WORDS, needed: [] }
 /** What `changes` says about a plot that is to have a house, or about a thing outside. */
 export const CHANGE: Shape = {
@@ -248,6 +290,10 @@ export const CHANGE: Shape = {
     look: { must: look, text: 'Laid over that of the scenery, name by name; or the name of a file with one.' },
     name: { must: test({ type: 'string' }, named), text: 'What the house is called.' },
     wishes: { must: record(schemaOf(WISHES)), text: 'What the rooms inside are to be; what has no place is told.' },
+    use: {
+      must: useTest,
+      text: 'What it is for, or for a row of houses each of them from the left; home: only to live in.',
+    },
     changes: {
       must: test(
         { type: 'object', additionalProperties: { anyOf: [{ const: 'none' }, { type: 'object' }] } },
@@ -353,6 +399,10 @@ export const SCENERY: Shape = {
       must: record(schemaOf(CITY)),
       text: 'Blocks of houses between straight ways that cross, in the place of a village; the block in the middle is the square.',
     },
+    uses: {
+      must: usesTest,
+      text: 'Shops, cafes and more where many come by: how often each is there beside the others, or mixed; left out, only homes.',
+    },
     trees: {
       // Its limits stand at the top, for controls: they are for a number alone.
       must: test({ ...schemaOf(TREES), type: ['integer', 'object'], minimum: 0, maximum: MOST_TREES }, treesFault),
@@ -373,7 +423,7 @@ export const SCENERY: Shape = {
         additionalProperties: { anyOf: [{ const: 'none' }, schemaOf(CHANGE)] },
         maxProperties: MOST_CHANGES,
       }),
-      text: 'By the id of a plot, such as mill-lane-l3: what is different about the house there, or none. Or by that of a thing outside, such as fountain or mill-lane-lamp-2: none, or its from, options, seed, look, changes. Or by that of a way or a block, such as mill-lane or block-1-2: from, options, look, seed, garden and wishes of all its houses, or none.',
+      text: 'By the id of a plot, such as mill-lane-l3: what is different about the house there, or none. Or by that of a thing outside, such as fountain or mill-lane-lamp-2: none, or its from, options, seed, look, changes. Or by that of a way or a block, such as mill-lane or block-1-2: from, options, look, seed, garden, wishes and use of all its houses, or none.',
     },
   },
   needed: ['style'],

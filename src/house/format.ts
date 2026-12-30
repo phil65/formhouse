@@ -276,6 +276,8 @@ export interface Room {
   note?: string
   /** For the pieces from files in it. */
   look?: string | Look
+  /** What it is for besides living in, such as "cafe", as a style has said it: its inside follows from that once it is made. */
+  use?: string
   /**
    * What furnishes it: a file such as "my.room.ts", or a kind such as "living", "bedroom" or "dining": the file the look has
    * for it, else the one that comes along. Its things are not in the file of the house; it goes around those that are.

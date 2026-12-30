@@ -15,6 +15,8 @@ const GAP = 0.01
 export const DOORWAY = 1.06
 /** Metres to stand on before the first step, which is also where the flight from below ends. */
 const LANDING = 1
+/** Where the stairs have no more room than their width: enough for a door beside them. */
+const NARROW_LANDING = 1.25
 const BEFORE_DOOR = 1
 /** Width of the stairs, both flights. */
 export const STAIRS_WIDE = 1.8
@@ -61,10 +63,12 @@ export interface Storey {
   need: Need
   /** Under a roof that leaves little room: it is only reached, and stays one room. */
   high?: (p: P2) => number
+  /** Only the way up to those above, beside a shop: it stays one hall. */
+  isWay?: true
 }
 
 /** Whether a wall can end there: at no window, no door, and where nothing begins. */
-const isFree = ({ holes }: Shell, edge: Edge, at: number): boolean =>
+export const isFree = ({ holes }: Shell, edge: Edge, at: number): boolean =>
   !holes.some((one) => one.edge === edge && one.kind !== 'room' && at > one.from - 0.12 && at < one.to + 0.12)
 
 /** The nearest place in one direction for a wall between two sides. */
@@ -236,10 +240,10 @@ function* around(hall: Rect, rect: Rect): Generator<Rect[]> {
 }
 
 /** Where the sides of the hall may be, from the stairs outwards. */
-function sidesOf(shell: Shell, stairs: Rect): [number[], number[], number[], number[]] {
+function sidesOf(shell: Shell, stairs: Rect, landing: number): [number[], number[], number[], number[]] {
   const { rect, holes } = shell
   const pad = THIN / 2 + GAP
-  const needed: Rect = [stairs[0] - pad, stairs[1] - LANDING - pad, stairs[2] + pad, stairs[3] + pad]
+  const needed: Rect = [stairs[0] - pad, stairs[1] - landing - pad, stairs[2] + pad, stairs[3] + pad]
   const ways = holes.filter(({ isWayIn }) => isWayIn)
   return EDGES.map((edge) => {
     const out = edge < 2 ? -1 : 1
@@ -274,9 +278,15 @@ const mostOf = ({ rect, holes }: Shell) =>
   hallGood(LEAST) + (holes.some(({ isWayIn }) => isWayIn) ? AT_DOOR : 0) + BEST * (sizeOf(rect) - LEAST)
 
 /** The best way to divide a storey around stairs that begin at their south side; nothing when none is better than `least`. */
-function divided(shell: Shell, stairs: Rect, least: number, need: Need): (Divided & { good: number }) | undefined {
+function divided(
+  shell: Shell,
+  stairs: Rect,
+  least: number,
+  need: Need,
+  landing: number,
+): (Divided & { good: number }) | undefined {
   const { rect, holes } = shell
-  const [wests, souths, easts, norths] = sidesOf(shell, stairs)
+  const [wests, souths, easts, norths] = sidesOf(shell, stairs, landing)
   const ways = holes.filter(({ isWayIn }) => isWayIn)
   let best: (Divided & { good: number }) | undefined
   for (const w of wests)
@@ -372,6 +382,8 @@ interface Best {
 export function* layoutOf(storeys: readonly Storey[], rise: number): Steps<Layout | undefined> {
   const size: [number, number] = [STAIRS_WIDE, deepFor(rise)]
   let best: Best | undefined
+  const landing = storeys.some(({ isWay }) => isWay) ? NARROW_LANDING : LANDING
+  const isReached = storeys.map(({ high, isWay }) => !!high || !!isWay)
   /** Where one is like another below it, that has been divided already. */
   const texts = storeys.map(({ shell, need }) => JSON.stringify([shell, need]))
   const alike = texts.map((text) => texts.indexOf(text))
@@ -401,18 +413,18 @@ export function* layoutOf(storeys: readonly Storey[], rise: number): Steps<Layou
       if (!sides.length) continue
       /** The best that can still come of the storeys that are left. */
       let hope = 0
-      for (const [i, shell] of shells.entries()) hope += storeys[i]!.high ? 0 : mostOf(shell)
+      for (const [i, shell] of shells.entries()) hope += isReached[i] ? 0 : mostOf(shell)
       const made: ((Divided & { good: number }) | undefined)[] = []
       for (const [i, shell] of shells.entries()) {
-        const { high } = storeys[i]!
-        if (!high) hope -= mostOf(shell)
+        const isWhole = isReached[i]!
+        if (!isWhole) hope -= mostOf(shell)
         const least = (best?.good ?? -Infinity) - good - hope
         const one =
-          high || least > mostOf(shell)
+          isWhole || least > mostOf(shell)
             ? undefined
-            : (made[alike[i]!] ?? divided(shell, stairs, Math.max(least, undivided[i]!), needs[quarters]![i]!))
+            : (made[alike[i]!] ?? divided(shell, stairs, Math.max(least, undivided[i]!), needs[quarters]![i]!, landing))
         made.push(one)
-        good += one?.good ?? (high ? 0 : undivided[i]!)
+        good += one?.good ?? (isWhole ? 0 : undivided[i]!)
       }
       if (!best || good > best.good + 1e-6)
         best = {
@@ -424,7 +436,13 @@ export function* layoutOf(storeys: readonly Storey[], rise: number): Steps<Layou
         }
     }
   }
-  for (const [quarters, shells] of turned.entries()) yield* attempt(quarters, placesFor(shells, size))
+  for (const [quarters, shells] of turned.entries()) {
+    // One can't walk around stairs that fill the way up: they begin on the side of the door.
+    const isBehind = storeys.some(
+      ({ isWay }, i) => isWay && !shells[i]!.holes.some((one) => one.isWayIn && one.edge === 1),
+    )
+    if (!isBehind) yield* attempt(quarters, placesFor(shells, size))
+  }
   // And a step less far around the best one.
   if (best) {
     const { quarters, stairs } = best as Best

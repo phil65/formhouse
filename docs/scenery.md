@@ -147,7 +147,7 @@ changes:
   church-way: none
 ```
 
-- **It takes** `from`, `options`, `look`, `seed`, `garden` and `wishes`, or `none`. `name`, `house` and `changes` are for one house. What is wrong is told once, not for each house.
+- **It takes** `from`, `options`, `look`, `seed`, `garden`, `wishes` and `use`, or `none`. `name`, `house` and `changes` are for one house. What is wrong is told once, not for each house.
 - **The inner one is laid over the outer one**: the scenery, the way, the block, the plot. Options and looks are laid over each other one by one, of the others the innermost counts. With another `from`
   the options begin anew: those of one style say nothing to another. A finished `house` on a plot takes nothing from its way and its block.
 - **The plots are as large as the style of the district wants them**, along the way and in the block; the others of a village stay where they are, as far as they don't meet these. In a city the
@@ -354,6 +354,7 @@ changes:
 | `from` | another style for this house. The plot stays as large as the scenery's own style wants it, so its house has to fit there |
 | `look` | laid over that of the scenery |
 | `name` | what the house is called |
+| `use` | what it is for: `cafe`, or `[bakery, home, cafe]` for a row of houses; `home`: nothing else. [Shops and cafés](#shops-and-cafes) |
 | `wishes` | how many bedrooms and baths, where the kitchen lies: [for the inside](house.md#wishes-for-the-rooms) |
 | `garden` | what is around this house, a word of [`gardens`](#around-the-houses) |
 | `changes` | by the id of something in the house, also [inside](#inside-the-houses): `none`, or its fields that are different, `null` for one that goes. For a piece from a file they are as [in a house](props.md#changes-by-hand) |
@@ -370,6 +371,26 @@ ids and places. `describeScenery` has the ids there are, and one that is nowhere
 **`freezeScenery(scenery, grown, ids?)`** puts the houses that have grown into `changes`, all or some. The same place grows from it, whatever becomes of the
 style; ways, hills and trees still follow from the file. (`inPlot` says there that a house lies in its plot by its own coordinates.) Such a file is
 large: some 15 kB a house with `fachwerk`, more with others, and up to 320 kB with [its inside](#inside-the-houses). A plain house that stands in for a broken one isn't frozen.
+
+## Shops and cafes
+
+`uses` says what there is besides homes, and how often each beside the others; `mixed` is as usual:
+
+```yaml
+style: brownstone
+city: { avenues: 3, streets: 4 }
+uses: { cafe: 3, bakery: 2, bookshop: 2 }
+changes: { block-1-3-s1: { use: [bakery, bookshop, cafe] } }
+```
+
+There are `cafe`, `tavern`, `bakery`, `grocery`, `bookshop`, `florist`, `records`, `hardware`, `lamps`, `barber`, `laundry`, `pharmacy`, `tailor`, `gallery` and `workshop`. They are at the square, at corners and on the ways near the middle; further out are homes. Each goes by
+its plot alone, so one that is changed leaves the others as they are, and none is on a plot that is too small for it.
+
+- **The style makes the front**, if it [hears the use](#styles-that-hear-the-use); so far that is `brownstone`. Of another one all houses are homes, and a `use` in `changes` is told as a warning.
+- **`growInsides` makes the rooms**: the café at the street, its kitchen behind it, and where all houses of a row are shops, a door beside them that leads up to the flats. `cafe.counter` is a thing in it, to change like any other.
+- **Without `uses` nobody says anything**: the houses are what they were, some with a word over the door and a home behind it.
+
+[examples/shops](../examples/shops.scenery.yaml) is a square with shops around it. How it goes from the place down to the rooms: [levels.md](levels.md).
 
 ## Inside the houses
 
@@ -481,6 +502,17 @@ return { refuse: 'a bungalow has one storey: leave out storeys', at: 'options.st
 That is no fault of the style, so `style` stays empty. `growHouse` gives no house and one error at that field of the file, `options: a bungalow has one storey: leave out storeys`; when the file says nothing
 there, at `options`, `wishes` or `plot`, or at the file. In a scenery a plain house stands there, with a warning at the field that says it: in the `changes` of its plot, its block or its way, or in the scenery's own `options`,
 once with all plots it is about. Any style may do this, for its options as well. Say what would do, with numbers: a person reads it, or an agent that writes the file again.
+
+#### Styles that hear the use
+
+With `export const hears = ['use']` a plot has `use` as soon as the scenery or its `changes` say something about it: a list such as `['bakery', 'home', 'cafe']`, along the street from the left, and an empty one
+where there are only homes. A style takes as many as it has fronts. It makes the front and the sign, and one room behind each on the ground floor, with walls between them and a door of its own to the street:
+
+```ts
+rooms: [{ id: 'shop-0', name: 'Shop', outline, floor: 'planks', walls: 'plaster', use: 'bakery' }]
+```
+
+What is in that room follows from the word: the style furnishes nothing. Those who live above need a way up that is not through the shop: a room from 2.35 to 3.4 m wide between the middles of its walls, with a door to the street, becomes a hall with the stairs, and the homes begin one storey up.
 
 #### Houses without walls
 

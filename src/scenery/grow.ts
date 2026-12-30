@@ -35,6 +35,7 @@ import type { Grown, GrownHouse, Plot, Scenery, Water, Waters } from './schema.j
 import { STOCK } from './stock.js'
 import { SHIPPED } from './styles/index.js'
 import type { Room } from './style.js'
+import { HOME, type Used, usesAt } from './uses.js'
 import { foliageOf, treesOfFile } from './foliage.js'
 import { treesOf } from './trees.js'
 
@@ -405,9 +406,18 @@ async function tasksOf(
     const values = valuesOf(options, { ...heard(options, rolled(overlaid(looks), seed).values), ...set })
     const change = told.find((one) => one.id === id)?.change
     const wishes = lastOf(told, 'wishes')
+    const facts = factsOf(plot, layout)
+    const own = lastOf(told, 'use')
+    const hears = maker.hears?.includes('use') ?? false
+    if (own !== undefined && !hears) {
+      const { id: from, change } = told.findLast(({ change }) => change.use !== undefined)!
+      const message = `changes "${from}": use: the style "${maker.style}" has no fronts for that: all its houses are homes`
+      tell(`${from} use ${maker.style}`, [{ message, item: change, key: 'use' }])
+    }
+    const said = own ?? (scenery.uses && usesAt(scenery.uses, facts, layout.seed))
     tasks.push({
       plot,
-      facts: factsOf(plot, layout),
+      facts: { ...facts, ...(hears && said && { use: usedOf(said) }) },
       seed,
       change,
       looks,
@@ -417,6 +427,12 @@ async function tasksOf(
     })
   }
   return tasks
+}
+
+/** As a style hears it: an empty list where all of them are homes. */
+export function usedOf(said: Used | readonly Used[]): Used[] {
+  const all = [said].flat() as Used[]
+  return all.every((one) => one === HOME) ? [] : all
 }
 
 /** The house of each, style by style. */

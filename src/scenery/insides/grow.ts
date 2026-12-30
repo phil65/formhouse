@@ -16,7 +16,9 @@ import type { Growth } from '../grow.js'
 import { inChanges, looksAt, seedAt } from '../household.js'
 import { Reasons } from '../reasons.js'
 import type { Grown, GrownHouse, Scenery } from '../schema.js'
+import { isUse } from '../uses.js'
 import { forOthers, idsIn, isWithin, within } from './changes.js'
+import { isUnmade } from './business.js'
 import { hasInside, withInside } from './index.js'
 import { unmet } from './wishes.js'
 
@@ -105,6 +107,13 @@ export async function furnished(
     // For one that nothing furnishes `growScenery` has told that; in one that is furnished they are done.
     if (room && isFurnished(room)) room.changes = { ...room.changes, ...mine }
   }
+
+  for (const { use } of hasInside(outer) ? [] : roomsOf(full).filter(isUnmade))
+    reasons.add(
+      plot,
+      'warning',
+      `the room for "${use}" stays empty: ${isUse(use) ? 'it is too small' : 'there is no such use'}`,
+    )
 
   let of = await runHouse(full, {}, { ...options, textOf })
   const isMine = (id: string) => Object.hasOwn(changes, id)

@@ -287,7 +287,7 @@ describe('districts', () => {
     expect(own('block-1-1', { from: 'timber', options: {} })).toEqual([])
     expect(own('block-1-1', { name: 'Home' })).toEqual([
       [
-        'changes "block-1-1": name is for one house: write it at a plot; for all of them there are from, options, look, seed, garden, wishes',
+        'changes "block-1-1": name is for one house: write it at a plot; for all of them there are from, options, look, seed, garden, wishes, use',
         ['changes', 'block-1-1', 'name'],
       ],
     ])

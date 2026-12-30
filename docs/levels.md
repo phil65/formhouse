@@ -14,10 +14,9 @@ made by different algorithms, and that stays. What they have in common is **what
 
 The look, the seeds and `changes` by id go through all of them: `square-3: { changes: { living.sofa: … } }`. Insides grow only where somebody goes in (`growInsides`).
 
-## What is missing: what a building is for
+## What a building is for
 
-It is decided in several places that don't know of each other. `city/lots.ts` rolls `isShop`, `brownstone` rolls the word over the door (`CAFE`, `BOOKS`), `machiya` has an
-option for it, and `insides` hears of none of that and makes a home. The rooms `cafe`, `shop` and `tavern` are there, and nothing asks for them.
+Built 2026-12-30 for `brownstone`, in cities and villages ([scenery.md](scenery.md#shops-and-cafes)); the other styles still put words over doors that nobody else hears of.
 
 **`use`: one word, decided once, by the place.**
 
@@ -27,7 +26,9 @@ option for it, and `insides` hears of none of that and makes a home. The rooms `
 3. **The insides hear it**: the room program of that name on the ground floor, what belongs behind it, homes above with a way up of their own.
 4. **Climate goes the same way** once places have one: how steep the roofs are, how large the windows, shutters.
 
-What it takes, field names included, is settled when it is built.
+How it is built: `src/scenery/uses.ts` has the table (`USES`: the room, the one behind it, the least size, how often) and `usesAt`, which rolls for one plot. A plot gets a **list**, for a style may put a row of
+houses on it. It comes to the style as `plot.use`; the style writes the word at the room behind each front, `Room.use`, and `insides/business.ts` makes its rooms. A `Room.use` is not a `from`: a room with that is furnished
+at once, and a place is not to be. Neighbours differ because the rolls go around a circle in steps, not because one looks at the other.
 
 ## Rules
 

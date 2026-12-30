@@ -10,6 +10,7 @@ import type { Horizon } from './horizon.js'
 import type { GroundKind } from './kinds.js'
 import type { LayoutSaid, Streets } from './layouts/types.js'
 import type { OutsideWords } from './outside/words.js'
+import type { Used, UsesSaid } from './uses.js'
 import type { Side, WaterKind as NaturalWater, WaterSaid } from './water/words.js'
 
 /** What somebody writes. Everything else follows from it, always the same way within one release. */
@@ -61,6 +62,11 @@ export interface Scenery {
     /** Metres beyond the last ways in which the city thins out; default 110, and 0 for open land right there. */
     outskirts?: number
   }
+  /**
+   * Shops, cafés and more where many come by: how often each is there beside the others, such as `{ cafe: 3, bakery: 1 }`, or
+   * `mixed`. Left out: only homes. A style has to hear it.
+   */
+  uses?: UsesSaid
   /** How many; default 60, on another ground than a meadow what suits it. Or how many and how they look: `{ count: 60, kind: 'leafy', season: 'autumn' }`. */
   trees?: number | TreesSaid
   /** What stands around the houses: on the square, along the ways, in gardens and fields. What is left out suits the ground; `none`: nothing. */
@@ -69,7 +75,7 @@ export interface Scenery {
   look?: string | Look
   /**
    * Changes by hand, by the id of a plot: what is different there, or no house at all. By that of a way or a block, such as
-   * `mill-lane` or `block-1-2`: `from`, `options`, `look`, `seed`, `garden` and `wishes` of all its houses, or `none`. Or by that of a
+   * `mill-lane` or `block-1-2`: `from`, `options`, `look`, `seed`, `garden`, `wishes` and `use` of all its houses, or `none`. Or by that of a
    * thing outside, such as `fountain` or `mill-lane-lamp-2`: `none`, or its `from`, `options`, `seed`, `look` and `changes`.
    */
   changes?: Record<string, PlotChange | 'none'>
@@ -100,6 +106,8 @@ export interface PlotChange {
   name?: string
   /** What its rooms are to be, once somebody goes in (`growInsides`). */
   wishes?: Wishes
+  /** What it is for: `cafe`, or for a row of houses each of them from the left; `home`: nothing else. */
+  use?: Used | Used[]
   /** By the id of something in the house. */
   changes?: Changes
   /** What is around its garden, or `open` or `none`. */

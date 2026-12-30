@@ -192,6 +192,7 @@ export const SHIPPED: Record<string, Shipped> = {
       gardens: 'none',
       signposts: false,
     },
+    hears: ['use'],
     text: () => import('./brownstone.js'),
   },
   castle: {

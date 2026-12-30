@@ -237,6 +237,7 @@ describe('what is wrong with the lines', () => {
       'options',
       'plot',
       'seed',
+      'use',
       'version',
       'wishes',
     ])

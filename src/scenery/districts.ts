@@ -3,7 +3,7 @@ import { isWayChange } from './outside/ids.js'
 import type { Plot, PlotChange, Scenery } from './schema.js'
 
 /** What a way or a block can say; the rest is for one house. */
-export const OF_MANY = ['from', 'options', 'look', 'seed', 'garden', 'wishes'] as const
+export const OF_MANY = ['from', 'options', 'look', 'seed', 'garden', 'wishes', 'use'] as const
 
 export const blockId = (column: number, row: number): string => `block-${column}-${row}`
 export const isBlockId = (id: string): boolean => /^block-\d+-\d+$/.test(id)

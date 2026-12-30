@@ -1,0 +1,9 @@
+# A square with shops around it. Look at a front with { focus: block-1-3-s2, from: south, wide: 20 }, and go in with growInsides.
+style: brownstone
+seed: 3
+city: { avenues: 3, streets: 4 }
+# How often each is there beside the others; mixed is as usual.
+uses: { cafe: 3, bakery: 2, bookshop: 2, tavern: 1, grocery: 2, florist: 1 }
+changes:
+  # For a row of houses each of them, from the left.
+  block-1-3-s1: { use: [bakery, bookshop, cafe] }

@@ -4,6 +4,7 @@
  */
 import type { House } from '../house/schema.js'
 import type { Options, OptionValues } from '../sandbox/options.js'
+import type { Used } from './uses.js'
 
 /** What lies beside a plot; `water` in sight, with no house between. Of a front it is always the street or the square. */
 export type Edge = 'street' | 'square' | 'neighbour' | 'open' | 'water'
@@ -32,10 +33,16 @@ export interface StylePlot {
   row?: true
   /** A draw from 0 to 1 shared by the houses of a garden street. */
   street?: number
+  /**
+   * What its houses are for besides living in, along the street from the left: `cafe`, `bakery`. Only for a style that hears it.
+   * Empty: only homes. Left out: nobody has said anything. A style takes as many as it has fronts, and says it of the room behind
+   * each of them: `use: 'cafe'`.
+   */
+  use?: readonly Used[]
 }
 
-/** What a style may hear besides what every one does, with `export const hears = ['wishes']`. */
-export const HEARD = ['wishes'] as const
+/** What a style may hear besides what every one does, with `export const hears = ['wishes', 'use']`. */
+export const HEARD = ['wishes', 'use'] as const
 export type Heard = (typeof HEARD)[number]
 
 /** In the place of a house: what somebody wants can't be, and that is no fault of the style. */

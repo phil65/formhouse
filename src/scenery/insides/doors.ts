@@ -2,7 +2,7 @@
 import { stepOffs } from '../../house/blocked.js'
 import { stairsGround } from '../../house/stairs.js'
 import { roofAt } from '../../house/roof.js'
-import { floorElevation, pointInPolygon, wallJunctions, wallLength, wallPoint } from '../../house/plan.js'
+import { bounds, floorElevation, pointInPolygon, wallJunctions, wallLength, wallPoint } from '../../house/plan.js'
 import { Ways } from '../../house/ways.js'
 import type { Floor, House, HouseObject, Opening, P2, Room, Wall } from '../../house/schema.js'
 import { cm } from '../dice.js'
@@ -142,8 +142,21 @@ function putIn(
   return false
 }
 
+/** Metres one needs to go past the stairs. */
+const PAST = 0.7
+/** Of a hall no wider than its stairs, what lies beside and behind them: nobody gets to a door there. They begin in the south. */
+function behind({ rooms }: Floor, { position: [x, y], size }: HouseObject): P2[] {
+  const [wide, deep] = [size![0]!, size![1]!]
+  const hall = rooms.find(({ outline }) => pointInPolygon([x, y], outline))
+  if (!hall) return []
+  const [w, , e, n] = bounds(hall.outline)
+  const front = y - deep / 2 - 0.05
+  if (Math.max(x - wide / 2 - w, e - x - wide / 2) > PAST) return []
+  return [[w, front], [e, front], [e, n], [w, n]] // prettier-ignore
+}
+
 /** Puts them in; `inner`: the rooms one can get to by the stairs or a door from outside. */
-export function connect(house: House, inner: readonly Inner[], names: Names): void {
+export function connect(house: House, inner: readonly Inner[], names: Names, isWay = false): void {
   for (const floor of new Set(inner.map((one) => one.floor))) {
     const mine = inner.filter((one) => one.floor === floor)
     const first = mine.find(({ isFirst }) => isFirst) ?? mine[0]!
@@ -151,7 +164,8 @@ export function connect(house: House, inner: readonly Inner[], names: Names): vo
     const stairs = house.objects.filter(
       ({ type, floor: on }) => type === 'windingstairs' && (on === floor.id || on === below),
     )
-    const runs = runsOf(floor, stairs.flatMap(stairsGround), heightIn(house, floor))
+    const shut = isWay ? stairs.map((one) => behind(floor, one)).filter(({ length }) => length) : []
+    const runs = runsOf(floor, [...stairs.flatMap(stairsGround), ...shut], heightIn(house, floor))
     const reached = [first.room]
     const left = new Set(mine.map(({ room }) => room))
     left.delete(first.room)

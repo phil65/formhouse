@@ -20,6 +20,7 @@ same lines give the same house, within one release. So one looks at a few seeds,
 | `seed` | a whole number; another one is another house | 1 |
 | `options` | what [the style has to set](scenery.md#options-of-a-style) | its defaults |
 | `look` | what the style and all things in the house hear, or the name of a JSON file with it: [looks](programs.md#looks) | none |
+| `use` | a shop or a café at the street, `cafe`, or a list for a row of houses: [which there are](scenery.md#shops-and-cafes) | homes |
 | `wishes` | what the rooms are to be: [below](#wishes-for-the-rooms) | what suits the house |
 | `changes` | by the id of a thing what is different there, or `none`: [below](#changes-and-freezing) | none |
 | `name` | what the house is called | what the style calls it |

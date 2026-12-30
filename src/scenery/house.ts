@@ -14,7 +14,7 @@ import { fieldFaults, settingFaults, styleIn, termsOf } from './check.js'
 import { HOUSE, PLOT, STYLES, WISHES } from './fields.js'
 import { cm } from './dice.js'
 import { type Standing, withChanges, withPieces } from './finish.js'
-import { type GrowOptions, madeBy, makerFrom, SceneryMemory, type Task } from './grow.js'
+import { type GrowOptions, madeBy, makerFrom, SceneryMemory, type Task, usedOf } from './grow.js'
 import { ALONE, looksAt, seedAt } from './household.js'
 import { furnished } from './insides/grow.js'
 import { hasInside, withInside } from './insides/index.js'
@@ -166,7 +166,15 @@ export async function growHouse(given: unknown, options: GrowOptions = {}): Prom
       ...heard(maker.options, rolled(overlaid(looks), seed).values),
       ...file.options,
     })
-    const facts = factsOf(file, maker.room)
+    const hearsUse = maker.hears?.includes('use') ?? false
+    if (file.use !== undefined && !hearsUse) {
+      const message = `use: the style "${name}" has no fronts for that: all its houses are homes`
+      found.push({ message, item: file, key: 'use' })
+    }
+    const facts: StylePlot = {
+      ...factsOf(file, maker.room),
+      ...(file.use !== undefined && hearsUse && { use: usedOf(file.use) }),
+    }
     const plot: Plot = { id: ALONE, at: [0, 0], rotation: 0, half: [facts.wide / 2, facts.deep / 2], height: 0 }
     // On a plot of a village these lines would be a change to it.
     const task: Task = {

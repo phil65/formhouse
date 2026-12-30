@@ -414,6 +414,7 @@ export const SHAPES = {
     walls: surface,
     open: optional(boolean),
     look: optional(look),
+    use: optional(text),
     from: optional(text),
     options: optional(options),
     seed: optional(seed),

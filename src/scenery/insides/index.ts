@@ -9,10 +9,12 @@ import type { Floor, House, P2, Rect, Room } from '../../house/schema.js'
 import type { Steps } from '../../steps.js'
 import type { Wishes } from '../schema.js'
 import { mm, reach } from '../dice.js'
+import { isUse, type Use, USES } from '../uses.js'
 import { connect, heightIn } from './doors.js'
 import { FEW, layoutOf, partsOf, type Storey, THIN } from './layout.js'
 import type { Inner } from './purpose.js'
 import { Names, purposes } from './rooms.js'
+import { hasRoomFor, isBusiness, shopParts } from './business.js'
 import { outlineOf, type Shell, shellOf } from './shell.js'
 import { needsOf } from './wishes.js'
 
@@ -65,7 +67,10 @@ const isClosed = (room: Room) => !room.open && room.outline.length > 2
 function groupsOf(floor: Floor): Room[][] {
   const groups: Room[][] = []
   for (const room of floor.rooms.filter(isClosed)) {
-    const near = groups.filter((group) => group.some((one) => areBeside(floor, one, room)))
+    // From a shop no door leads to those who live beside it.
+    const near = isBusiness(room)
+      ? []
+      : groups.filter((group) => group.some((one) => !isBusiness(one) && areBeside(floor, one, room)))
     for (const one of near) groups.splice(groups.indexOf(one), 1)
     groups.push([...near.flat(), room])
   }
@@ -74,6 +79,8 @@ function groupsOf(floor: Floor): Room[][] {
 
 /** So much of what is over it has to be over a room for the stairs to go on. */
 const SMALLEST = 12
+/** The same of what is nothing but the way up. */
+const SMALLEST_WAY = 6
 
 /** Metres from floor to floor that stairs can go. */
 const LOW = 2
@@ -83,6 +90,7 @@ function unitsOf(house: House, ground: Floor): Unit[] {
   const above = house.floors.slice(house.floors.indexOf(ground) + 1)
   const groups = new Map(above.map((floor) => [floor, groupsOf(floor)]))
   return groupsOf(ground).map((group) => {
+    if (isBusiness(group[0]!)) return { column: [{ floor: ground, room: group[0]!, group }] }
     // Under the most of what is above.
     const over = above[0]?.rooms.filter(isClosed) ?? []
     const best = group.toSorted((a, b) => {
@@ -98,7 +106,7 @@ function unitsOf(house: House, ground: Floor): Unit[] {
       const free = groups.get(floor)!
       const room = free
         .flat()
-        .filter((one) => shared(one, below) >= SMALLEST)
+        .filter((one) => shared(one, below) >= (under === ground && isWayUp(ground, below) ? SMALLEST_WAY : SMALLEST))
         .toSorted((a, b) => shared(b, below) - shared(a, below))[0]
       if (!room) break
       // What lies over two of them belongs to the first.
@@ -188,6 +196,13 @@ function frontDoor({ walls }: Floor, group: readonly Room[]): { id: string; room
   return all.toSorted((a, b) => a.far - b.far)[0]
 }
 
+/** Metres: what is narrower beside a shop is where one goes up. */
+const WAY = 3.4
+function isWayUp(ground: Floor, { outline }: Room): boolean {
+  const [w, s, e, n] = bounds(outline)
+  return Math.min(e - w, n - s) < WAY && ground.rooms.some(isBusiness)
+}
+
 /** The stairs and walls of one unit; what its rooms are is not decided yet. */
 function* build(house: House, { column }: Unit, names: Names, wishes: Wishes): Steps<Inner[]> {
   const [{ floor: ground, group }] = column
@@ -201,15 +216,21 @@ function* build(house: House, { column }: Unit, names: Names, wishes: Wishes): S
     if (floor === ground && front && front.room !== room)
       for (const hole of shell.holes) if (hole.kind === 'room') hole.isWayIn = true
     const high = floor === ground ? undefined : underRoof(house, floor, room)
-    storeys.push({ floor, room, group, shell, ...(high && { high }) })
+    const isWay = floor === ground && column.length > 1 && isWayUp(ground, room)
+    storeys.push({ floor, room, group, shell, ...(high && { high }), ...(isWay && { isWay }) })
     if (high) break
   }
   const needs = needsOf(
-    storeys.flatMap(({ room, high }) => (high ? [] : [sizeOf(room)])),
+    storeys.flatMap(({ room, high, isWay }) => (high || isWay ? [] : [sizeOf(room)])),
     wishes,
   )
   // Under the roof there is nothing to divide.
-  const needed = storeys.map((one, i): Storey => ({ ...one, need: needs[i] ?? { rooms: FEW, large: 0, small: 0 } }))
+  // Over a shop the home begins one storey up.
+  const lowest = storeys[0]?.isWay ? 1 : 0
+  const needed = storeys.map((one, i): Storey => ({
+    ...one,
+    need: needs[i - lowest] ?? { rooms: FEW, large: 0, small: 0 },
+  }))
   let count = storeys.length
   let layout
   for (; count > 1 && !layout; count--) {
@@ -220,7 +241,7 @@ function* build(house: House, { column }: Unit, names: Names, wishes: Wishes): S
   const done = new Set<Room>()
   if (layout)
     for (const [i, one] of storeys.slice(0, count).entries()) {
-      const { floor, room, shell, high } = one
+      const { floor, room, shell, high, isWay } = one
       const { position, rotation, size, isMirrored } = layout.stairs
       const parts = layout.storeys[i]
       const isLast = i === count - 1
@@ -236,21 +257,26 @@ function* build(house: House, { column }: Unit, names: Names, wishes: Wishes): S
         })
       const rooms = parts ? divide(floor, room, shell, [parts.hall, ...parts.parts], names) : [room]
       for (const [k, made] of rooms.entries()) {
-        const kind = high ? 'attic' : k || !parts ? 'room' : 'hall'
-        all.push({ floor, room: made, kind, level: i, ...(!k && { isFirst: true as const }) })
+        const kind = high ? 'attic' : !isWay && (k || !parts) ? 'room' : 'hall'
+        all.push({ floor, room: made, kind, level: Math.max(0, i - lowest), ...(!k && { isFirst: true as const }) })
       }
       done.add(room)
       // Upstairs there may be rooms beside it, too.
       if (i)
         for (const beside of one.group)
           if (beside !== room)
-            all.push({ floor, room: beside, kind: underRoof(house, floor, beside) ? 'attic' : 'room', level: i })
+            all.push({
+              floor,
+              room: beside,
+              kind: underRoof(house, floor, beside) ? 'attic' : 'room',
+              level: i - lowest,
+            })
     }
   else if (storeys[0]) {
     const { floor, room, shell } = storeys[0]
     const parts = sizeOf(room) >= ONE_ROOM ? partsOf(shell, needed[0]!.need) : []
     const rooms = parts.length > 1 ? divide(floor, room, shell, parts, names) : [room]
-    for (const made of rooms) all.push({ floor, room: made, kind: 'room', level: 0 })
+    for (const made of rooms) all.push({ floor, room: made, kind: storeys[0].isWay ? 'hall' : 'room', level: 0 })
     done.add(room)
   }
   for (const room of group) if (!done.has(room)) all.push({ floor: ground, room, kind: 'room', level: 0 })
@@ -261,6 +287,25 @@ function* build(house: House, { column }: Unit, names: Names, wishes: Wishes): S
   }
   return all
 }
+
+/** The rooms of what somebody has there besides living in it. They are named at once. */
+function business(house: House, { column: [{ floor, room, group }] }: Unit, seed: string, names: Names): Inner[] {
+  const front = frontDoor(floor, group)
+  const shell = shellOf(floor, room, (id) => id === front?.id)
+  const { use } = room
+  // A word nobody knows, or no room for it: it stays an empty room, as the style has made it.
+  if (!isUse(use) || !shell || !hasRoomFor(use, shell)) return [{ floor, room, kind: 'room', level: 0, isFirst: true }]
+  const { name, room: own, back }: Use = USES[use]
+  const parts = shopParts(use, shell)
+  const rooms = parts.length > 1 ? divide(floor, room, shell, parts, names) : [room]
+  for (const [i, one] of rooms.entries()) {
+    const { id, ...rest } = i ? back : { id: use, name, ...own }
+    Object.assign(one, rest, { id: names.take(id) })
+    if (one.from !== undefined) one.seed = `${seed}/${one.id}`
+  }
+  return rooms.map((one, i) => ({ floor, room: one, kind: 'room', level: 0, ...(!i && { isFirst: true as const }) }))
+}
+
 const isIn = (floor: Floor, id: string, { outline }: Room): boolean =>
   floor.walls.some((wall) =>
     wall.openings.some(
@@ -278,11 +323,15 @@ export function* withInside(given: House, seed: string, wishes: Wishes = {}): St
   if (!ground || hasInside(house)) return house
   const names = new Names(house)
   const units = unitsOf(house, ground)
-  const sizes = units.map(({ column }) => column.reduce((sum, { room }) => sum + sizeOf(room), 0))
+  const isShop = ({ column: [{ room }] }: Unit) => isBusiness(room)
+  const homes = units.filter((unit) => !isShop(unit))
+  const areWays = homes.map(({ column: [{ room }, ...more] }) => more.length > 0 && isWayUp(ground, room))
+  const sizes = homes.map(({ column }) => column.reduce((sum, { room }) => sum + sizeOf(room), 0))
   const largest = sizes.indexOf(Math.max(...sizes))
   const inners: Inner[][] = []
-  for (const [i, unit] of units.entries()) inners.push(yield* build(house, unit, names, i === largest ? wishes : {}))
+  for (const [i, unit] of homes.entries()) inners.push(yield* build(house, unit, names, i === largest ? wishes : {}))
   purposes(inners, seed, names, wishes)
-  for (const inner of inners) connect(house, inner, names)
+  for (const unit of units) if (isShop(unit)) inners.push(business(house, unit, seed, names))
+  for (const [i, inner] of inners.entries()) connect(house, inner, names, areWays[i])
   return house
 }

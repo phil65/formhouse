@@ -159,7 +159,7 @@ function cityFaults(city: Fields): Fault[] {
 }
 
 /** What a finished house makes itself. */
-const OF_STYLE = ['seed', 'options', 'from', 'look'] as const
+const OF_STYLE = ['seed', 'options', 'from', 'look', 'use'] as const
 
 function changeFaults(changes: Fields, item: Fields): Fault[] {
   const ways = waysIn(item).map(wayId)
