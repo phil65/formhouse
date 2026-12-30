@@ -1,7 +1,9 @@
 import { buildingRect } from './building.js'
 import { CATALOG, objectSize } from './catalog.js'
+import { outsideBy } from './motion.js'
 import { liftOf } from './rests.js'
 import { isStairs, upStairs } from './stairs.js'
+import { isWalledOff } from './terrain.js'
 import { find } from './find.js'
 import { footprint, frontOf, openingRooms } from './place.js'
 import {
@@ -96,7 +98,7 @@ function standAt(house: House, floor: string | undefined, point: P2, from?: numb
   // Through a door on the ground floor one gets outside; upstairs there is nothing to stand on.
   if (floor !== undefined && level !== ground) {
     // In a doorway, on the line between two rooms.
-    const near = level?.rooms.some((r) => !r.open && pointInPolygon(point, grown(r.outline)))
+    const near = level?.rooms.some((r) => !r.open && outsideBy(point, r.outline) <= 0.2)
     return near ? { position: point, floor, height: floorElevation(house, floor) } : undefined
   }
   const block = buildingRect(house)
@@ -105,7 +107,7 @@ function standAt(house: House, floor: string | undefined, point: P2, from?: numb
     const [x0, y0, x1, y1] = block
     const [x, y] = point
     const solid = x > x0 - BODY && x < x1 + BODY && y > y0 - BODY && y < y1 + BODY
-    if (solid && !ground?.rooms.some((r) => pointInPolygon(point, grown(r.outline, 0.35 + BODY)))) return undefined
+    if (solid && !ground?.rooms.some((r) => leadsInto(ground, r, point))) return undefined
   }
   const [w, s, e, n] = groundsOf(house)
   if (point[0] < w || point[0] > e || point[1] < s || point[1] > n) return undefined
@@ -113,10 +115,18 @@ function standAt(house: House, floor: string | undefined, point: P2, from?: numb
   return { position: point, floor: undefined, height: zone?.elevation ?? 0 }
 }
 
-/** An outline a little larger, seen from its middle. */
-function grown(outline: P2[], by = 0.2): P2[] {
-  const [x, y] = [0, 1].map((i) => outline.reduce((sum, p) => sum + p[i as 0 | 1], 0) / outline.length) as P2
-  return outline.map(([a, b]) => [a + Math.sign(a - x) * by, b + Math.sign(b - y) * by])
+/** Whether a room is no further than behind the facade, and only a door or nothing is between. */
+function leadsInto(floor: Floor, { outline }: Room, [x, y]: P2): boolean {
+  return outline.some(([ax, ay], i) => {
+    const [bx, by] = outline[(i + 1) % outline.length]!
+    const [dx, dy] = [bx - ax, by - ay]
+    const k = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)))
+    const [toX, toY] = [ax + dx * k - x, ay + dy * k - y]
+    const far = Math.hypot(toX, toY)
+    // A little further than its edge, which is the middle of the wall.
+    const more = 1 + 0.01 / (far || 1)
+    return far <= 0.35 + BODY && !isWalledOff(floor, [x, y], [x + toX * more, y + toY * more])
+  })
 }
 
 /** One step: as far as the walls allow, along them where they are in the way. */
@@ -313,8 +323,7 @@ function pastWalls(house: House, { position: [x, y] }: Walker, goal: P2): P2 {
  */
 export function dropAt(house: House, floor: string | undefined, point: P2): (Walker & { facing: P2 }) | undefined {
   const level = house.floors.find((f) => f.id === floor)
-  const garden =
-    level === streetFloor(house) && !level?.rooms.some((r) => pointInPolygon(point, grown(r.outline, 0.35)))
+  const garden = level === streetFloor(house) && !level?.rooms.some((r) => outsideBy(point, r.outline) <= 0.35)
   const free = (spot: Walker) => !boxedIn(house, spot)
   const spot =
     (garden ? standNear(house, undefined, point) : undefined) ??

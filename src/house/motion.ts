@@ -662,7 +662,7 @@ function insideBy([x, y]: P2, points: P2[]): number {
 }
 
 /** How far a point is outside of an outline; 0 = inside. */
-function outsideBy(point: P2, outline: P2[]): number {
+export function outsideBy(point: P2, outline: P2[]): number {
   if (pointInPolygon(point, outline)) return 0
   return Math.min(
     ...outline.map((a, i) => {
