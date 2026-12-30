@@ -45,13 +45,13 @@ function say(text: string, share?: number): void {
 
 const waits = <T>(done: T) => new Promise<T>((then) => requestAnimationFrame(() => then(done)))
 
-/** Says how far `count` has come until the work is done. */
-async function counted<T>(work: Promise<T>, tell: () => void): Promise<T> {
+/** Says how far it has come until the work is done, or stopped: then somebody else may have something to say. */
+async function counted<T>(work: Promise<T>, signal: AbortSignal, tell: () => void): Promise<T> {
   let isDone = false
   const end = work.finally(() => (isDone = true))
   // Whoever waits for `end` hears of it.
   end.catch(() => {})
-  while (!isDone) {
+  while (!isDone && !signal.aborted) {
     tell()
     await Promise.race([end.catch(() => {}), waits(undefined)])
   }
@@ -87,16 +87,20 @@ async function show(get: (signal: AbortSignal) => Promise<Place> | Place): Promi
     shown = place
     tell(place)
     const before = memory.count.made + memory.count.kept
-    const { grown, style } = await counted(growScenery(place.scenery, { memory, signal, timeout: PATIENCE }), () => {
-      const made = memory.count.made + memory.count.kept - before
-      say(
-        `Making houses, ${Math.min(made, ids.size)} of ${ids.size}`,
-        SHARE.plan + (SHARE.grow - SHARE.plan) * (made / ids.size),
-      )
-    })
+    const { grown, style } = await counted(
+      growScenery(place.scenery, { memory, signal, timeout: PATIENCE }),
+      signal,
+      () => {
+        const made = memory.count.made + memory.count.kept - before
+        say(
+          `Making houses, ${Math.min(made, ids.size)} of ${ids.size}`,
+          SHARE.plan + (SHARE.grow - SHARE.plan) * (made / ids.size),
+        )
+      },
+    )
     if (!grown) throw new Error(style[0]?.message ?? 'nothing grew')
     const built = stage.count
-    await counted(stage.set(grown, ids, signal), () => {
+    await counted(stage.set(grown, ids, signal), signal, () => {
       const part = Math.min(1, (stage!.count - built) / grown.houses.length)
       say(part < 1 ? 'Setting them up' : 'Painting', SHARE.grow + (1 - SHARE.grow) * 0.95 * part)
     })
@@ -139,7 +143,7 @@ function tell(place: Place): void {
 function ask(): void {
   const text = sentence.value.trim()
   if (!text) return sentence.focus()
-  if (!asker.hasKey) return openKeys()
+  if (!asker.hasKey) return openKeys(true)
   sentence.blur()
   void show(async (signal) => {
     say('Asking what fits your sentence', 0.03)
@@ -147,7 +151,11 @@ function ask(): void {
   })
 }
 
-function openKeys(): void {
+/** Somebody wanted a town and had no key: it is built once there is one. */
+let isWaiting = false
+
+function openKeys(forTown = false): void {
+  isWaiting = forTown
   keyField.value = ''
   keyField.placeholder = asker.hasKey ? 'There is one already' : 'sk-or-…'
   keep.checked = asker.isKept
@@ -165,9 +173,10 @@ keys.addEventListener('close', () => {
   if (keys.returnValue !== 'use') return
   if (key.trim()) asker.use(key, keep.checked)
   else if (asker.hasKey) return asker.keep(keep.checked)
-  if (asker.hasKey) ask()
+  // A key alone asks nobody: that costs its owner something.
+  if (asker.hasKey && isWaiting) ask()
 })
-at('own').addEventListener('click', openKeys)
+at('own').addEventListener('click', () => openKeys())
 
 at('ask').addEventListener('submit', (event) => {
   event.preventDefault()

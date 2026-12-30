@@ -136,6 +136,22 @@ describe('a place of a sentence', () => {
     expect([weights.style, weights.layout]).toEqual([{}, { canals: 100 }])
   })
 
+  test('takes no refusal for an answer, and no probability that is none', async () => {
+    const { decide } = model({
+      ground: { type: 'refusal', choice: 'snow', probabilities: { snow: 1 } },
+      outside_cars: { type: 'refusal', noul: 0 },
+      climate: { choice: 'arid', probabilities: null } as unknown as PlaceAnswer,
+      season: { choice: 'autumn', probabilities: { autumn: 90 } },
+    })
+    const { scenery, weights, missing } = await placeFrom('A town', decide)
+    expect(missing).toEqual(['ground', 'outside_cars'])
+    expect(scenery.ground).not.toHaveProperty('kind')
+    expect(scenery.outside).not.toHaveProperty('cars')
+    expect([weights.climate, weights.season]).toEqual([{ arid: 100 }, { autumn: 100 }])
+    const refused = model({ style: { type: 'refusal', choice: 'frontier' } })
+    await expect(placeFrom('A town', refused.decide)).rejects.toThrow('declines to say')
+  })
+
   test('has less water and fewer houses where there is no room for all of it', async () => {
     const lake = model({ style: is('crooked'), layout: is('canals'), water: is('lake') })
     expect((await placeFrom('A town', lake.decide)).scenery.water).toBe('none')

@@ -83,18 +83,20 @@ class Answers {
     const { answers } = await this.decide({ state: this.state, questions }, { signal: this.signal })
     this.signal?.throwIfAborted()
     for (const [key, question] of Object.entries(questions)) {
-      const answer = answers?.[key]
-      this.#said[key] = answer
+      const said = answers?.[key]
+      this.#said[key] = said
+      // Whatever else a refusal has in it is no answer.
+      const answer = said?.type === 'refusal' ? undefined : said
       if (question.type === 'noul') {
         if (share(answer?.noul)) this.#nouls.set(key, answer.noul)
         else this.missing.push(key)
         continue
       }
-      const { choice, probabilities = {} } = answer ?? {}
+      const choice = answer?.choice
       const isOption = (name: string | undefined): name is string =>
         name !== undefined && Object.hasOwn(question.criteria, name)
-      const fits = Object.entries(probabilities).filter(
-        (one): one is [string, number] => isOption(one[0]) && Number.isFinite(one[1]) && one[1]! > 0,
+      const fits = Object.entries(answer?.probabilities ?? {}).filter(
+        (one): one is [string, number] => isOption(one[0]) && share(one[1]) && one[1] > 0,
       )
       if (!fits.length && isOption(choice)) fits.push([choice, 1])
       if (fits.length)

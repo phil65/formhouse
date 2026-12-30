@@ -73,7 +73,8 @@ export function factsOf({ scenery, look, weights = {} }: Place): Fact[] {
       name: 'Land',
       text: capital(
         [
-          ground.kind ?? 'meadow',
+          // Without one it is what the style lies on.
+          ground.kind ?? '',
           climate ? `${climate} climate` : '',
           typeof trees === 'object' && trees.season ? trees.season : '',
           typeof water === 'string' && water !== 'none' ? water : '',

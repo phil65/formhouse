@@ -619,7 +619,7 @@ house, a room or a thing can have its own. `changes` are what somebody has chang
 place is made again. [docs/programs.md](docs/programs.md) has both.
 
 **A place from a sentence**: `placeFrom` has a decision model say which style, layout, shops and colors fit it, and how often each. formhouse asks nobody itself: `decide` is yours, for instance
-`client.decide` of [acp-web](https://github.com/phil65/acp-web). What came of some sentences is in [examples/places](examples/places), how it works in [docs/weights.md](docs/weights.md), and `bun run demo:serve` in a clone opens [a page](demo) to try it.
+`client.decide` of [acp-web](https://github.com/phil65/acp-web). What came of some sentences is in [examples/places](examples/places), how it works in [docs/weights.md](docs/weights.md), and [this page](https://phil65.github.io/formhouse/) ([source](demo)) is there to try it.
 
 ```ts
 import { type Decide, growScenery, placeFrom } from 'formhouse/scenery'

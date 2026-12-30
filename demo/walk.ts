@@ -20,13 +20,30 @@ export class Walk {
   /** 0 is north, clockwise; and up. */
   yaw = 0
   pitch = 0
-  #at: [number, number]
-  #up: number
+  #at: [number, number] = [0, 0]
+  #up = 0
   #goal: readonly [number, number] | undefined
+  #grown: Grown
 
-  /** `grown`: may get its houses while one is there. */
-  constructor(public grown: Grown) {
-    // In the first way, a little out of the square, looking back into it.
+  constructor(grown: Grown) {
+    this.#grown = grown
+    this.#enter()
+  }
+
+  get grown(): Grown {
+    return this.#grown
+  }
+
+  /** The same place, now with its houses. Whoever stands where one is now begins anew. */
+  set grown(grown: Grown) {
+    this.#grown = grown
+    if (!this.#isFree(this.#at)) this.#enter()
+  }
+
+  /** In the first way, a little out of the square, looking back into it. */
+  #enter(): void {
+    const grown = this.#grown
+    this.#goal = undefined
     const [from, to = from] = grown.ways[0]?.line ?? [[0, -12] as [number, number]]
     const long = Math.hypot(to![0] - from![0], to![1] - from![1]) || 1
     const share = Math.min(1, 9 / long)
@@ -82,13 +99,15 @@ export class Walk {
   /** Along a wall rather than not at all. */
   #go(east: number, north: number): void {
     const [x, y] = this.#at
-    const to = ([[x + east, y + north], [x + east, y], [x, y + north]] as [number, number][]).find((p) => this.#isFree(p)) // prettier-ignore
+    const ways: [number, number][] = [[x + east, y + north], [x + east, y], [x, y + north]] // prettier-ignore
+    // To stay where one is gets one nowhere.
+    const to = ways.find((p) => (p[0] !== x || p[1] !== y) && this.#isFree(p))
     if (to) this.#at = to
     else this.#goal = undefined
   }
 
   #isFree(p: [number, number]): boolean {
-    const { grown } = this
+    const grown = this.#grown
     const reach = grown.ground.size / 2 + 40
     if (Math.max(Math.abs(p[0]), Math.abs(p[1])) > reach) return false
     // Not on a bridge, a quay or ice.

@@ -80,7 +80,7 @@ A [decision model](https://openrouter.ai/docs/guides/features/decisions) fits th
 
 ## Who uses it
 
-- **[A page](../demo)** where one types a sentence and the town appears: `bun run demo:serve`. It asks with the visitor's own OpenRouter key through acp-web, and shows finished examples without one. Another seed for the same sentence asks nobody.
+- **[A page](https://phil65.github.io/formhouse/)** ([source](../demo), `bun run demo:serve`) where one types a sentence and the town appears. It asks with the visitor's own OpenRouter key through acp-web, and shows finished examples without one. Another seed for the same sentence asks nobody.
 - **We**, with the script: a collection of looks that comes along. No key and no network for anybody.
 - **contexter** could offer it live, as a field to write in, with the key on its server.
 - **housewizard** has no use for it now; the finished looks could be something to choose from one day.

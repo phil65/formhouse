@@ -75,6 +75,27 @@ test('who walks through a town stays out of its houses', async () => {
   expect(steps).toBeLessThan(2000)
 })
 
+test('who stands where a house comes to be is out of it, and nobody walks on the spot', async () => {
+  const { grown } = await growScenery({ style: 'fachwerk', village: { houses: 24 } })
+  const still = { ahead: 0, aside: 0, turn: 0 }
+  const walk = new Walk({ ...grown!, houses: [] })
+  const { at } = grown!.houses[0]!
+  walk.goTo([at[0], at[1]])
+  for (let i = 0; i < 2000 && walk.step(0.1, still); i++);
+  expect(Math.hypot(walk.eyes[0] - at[0], walk.eyes[1] - at[1])).toBeLessThan(0.5)
+  walk.grown = grown!
+  const [x, y] = walk.eyes
+  expect(grown!.houses.filter((house) => farFrom(house, [x, y]) === 0)).toEqual([])
+
+  // Straight at a wall, along one axis
+  const wall = { ...grown!.houses[0]!, at: [x + 10, y], half: [1, 50], rotation: 0 }
+  walk.grown = { ...grown!, houses: [wall] } as typeof grown & object
+  walk.goTo([x + 30, y])
+  let steps = 0
+  while (walk.step(0.1, still) && steps < 500) steps++
+  expect(steps).toBeLessThan(500)
+})
+
 test('what is written as YAML is read as what it was', () => {
   const odd = {
     'a key: with': 'yes',

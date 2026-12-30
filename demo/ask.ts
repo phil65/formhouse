@@ -17,21 +17,36 @@ export class Asker {
   #key = stored()?.getItem(STORED) ?? ''
   #client: Promise<AcpClient> | undefined
 
+  constructor() {
+    // Forgotten in another tab, it is forgotten here. One that is only in this page is none of theirs.
+    window.addEventListener('storage', ({ key, oldValue, newValue }) => {
+      if ((key === STORED || key === null) && newValue === null && (key === null || oldValue === this.#key))
+        this.#use('')
+    })
+  }
+
   get hasKey(): boolean {
     return this.#key !== ''
   }
 
-  /** Whether it is there again next time. */
+  /** Whether it is there again next time: this one, not that of another tab. */
   get isKept(): boolean {
-    return Boolean(stored()?.getItem(STORED))
+    return this.hasKey && stored()?.getItem(STORED) === this.#key
   }
 
   /** Another key, or none (''). `keep`: also after the page is closed. */
   use(key: string, keep: boolean): void {
-    this.#key = key.trim()
-    void this.#client?.then((client) => client.dispose())
-    this.#client = undefined
+    this.#use(key.trim())
     this.keep(keep)
+  }
+
+  #use(key: string): void {
+    this.#key = key
+    void this.#client?.then(
+      (client) => client.dispose(),
+      () => {},
+    )
+    this.#client = undefined
   }
 
   /** Whether the key is remembered. */
@@ -40,8 +55,20 @@ export class Asker {
     else stored()?.removeItem(STORED)
   }
 
-  readonly decide: Decide = async (request, options) =>
-    (await (this.#client ??= clientFor(this.#key))).decide(request, options)
+  readonly decide: Decide = async (request, options) => {
+    const own = (this.#client ??= clientFor(this.#key))
+    try {
+      return await (await own).decide(request, options)
+    } catch (error) {
+      // One that could not even be loaded is no good for the next try.
+      const isThere = await own.then(
+        () => true,
+        () => false,
+      )
+      if (!isThere && this.#client === own) this.#client = undefined
+      throw error
+    }
+  }
 }
 
 /** An agent in the page that knows no more than to ask OpenRouter with this key. */

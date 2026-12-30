@@ -83,7 +83,8 @@ export class Stage {
     this.#controls.addEventListener('start', () => (this.#isPut = false))
     this.#controls.addEventListener('change', () => this.#draw())
     canvas.addEventListener('webglcontextrestored', () => {
-      shadowMap.needsUpdate = true
+      // three.js has made another one.
+      this.#renderer.shadowMap.needsUpdate = true
       this.#draw()
     })
     this.#listen(canvas)
