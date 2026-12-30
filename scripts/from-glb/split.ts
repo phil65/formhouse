@@ -30,7 +30,7 @@ export function split(shape: Shape, most: Apart, canSlice = true): Shape[] | und
       const shapes = partShapes(parts)
       // Each part has to be worth it.
       const { mean, worst } = offVisible(shape, shapes, 300, given)
-      return { shapes, mean, worst, cost: mean + 0.03 * worst + 0.00008 * parts.length }
+      return { shapes, mean, worst, cost: mean + 0.03 * worst + 0.00025 * parts.length }
     })
     .toSorted((a, b) => a.cost - b.cost)
   let best = ways[0]
@@ -40,12 +40,14 @@ export function split(shape: Shape, most: Apart, canSlice = true): Shape[] | und
       for (const pieces of slicedIn(shape, axis)) {
         const built = partShapes(pieces.map((one) => fitsOf(one)[0]!.part))
         const { mean, worst } = offVisible(shape, built, 300, given)
-        const cost = mean + 0.03 * worst + 0.00008 * pieces.length
+        const cost = mean + 0.03 * worst + 0.00025 * pieces.length
         if (!best || cost < best.cost) best = { shapes: pieces, mean, worst, cost }
       }
     }
   }
   if (!best || best.mean > most.mean || best.worst > most.worst) return undefined
+  // Don't trade a single shape for many thin slabs unless it saves real error per part.
+  if (best.cost > most.mean + 0.03 * most.worst + 0.0012) return undefined
   return best.shapes.map(({ corners }) => shapeOf(shape.name, shape.color, shape.material, corners, shape.metal))
 }
 

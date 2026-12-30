@@ -38,6 +38,7 @@ const isFrame = ({ part: { shape, outline = [], holes = [], round, rotate } }: F
   shape === 'outline' &&
   !round &&
   !Array.isArray(rotate) &&
+  holes.length <= 1 &&
   (outline.length > 4 || holes.length > 0) &&
   [outline, ...holes].every((line) =>
     line.every(([x, y], i) => {
@@ -51,9 +52,9 @@ function fitted(shape: Shape, origin = shape, depth = 0): Bit[] {
   const best = fits[0]!
   const { mean, worst } = best
   const halves = isFrame(best)
-    ? split(shape, { mean: mean + 0.0008, worst: worst + 0.004 }, depth === 0)
+    ? split(shape, { mean: mean + 0.0008, worst: worst + 0.004 }, false)
     : isOff(best, shape)
-      ? split(shape, { mean: Math.min(0.008, mean * 0.75), worst: worst * 0.7 }, depth === 0)
+      ? split(shape, { mean: Math.min(0.008, mean * 0.75), worst: worst * 0.7 }, depth === 0 && mean > 0.005)
       : undefined
   // Slivers between two levels nobody misses.
   const bits = halves

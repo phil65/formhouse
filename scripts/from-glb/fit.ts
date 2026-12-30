@@ -288,7 +288,8 @@ function* leaning(shape: Shape): Generator<Part> {
       Math.abs(size[0] - size[1]) <= 0.08 * Math.max(size[0], size[1]) && Math.min(...size) > 0.015 && size[2] > 0.025
     const levelTries = [
       ...soft(size, [x, y, level.low[2]], level),
-      ...boards(level, 2, size[2]),
+      // A pure Z-turn already has an exact upright flat outline without rotating.
+      ...(up.z < 0.998 ? [...boards(level, 2, size[2])] : []),
       ...(isRoundish ? [...turned(level, size, [x, y, level.low[2]], new Surface([level]))] : []),
     ]
     for (const part of levelTries) {
@@ -347,7 +348,11 @@ function* bands(shape: Shape, axis: 0 | 1 | 2, thick: number): Generator<Part> {
   const wide = ({ rect: [w, s, e, n] }: Line) => [e - w, n - s] as const
   const isRound = (line: Line) => {
     const [a, b] = wide(line)
-    return Math.abs(a - b) < 0.02 * a && Math.abs(Math.abs(line.area) / (a * b) - Math.PI / 4) < 0.02
+    return (
+      Math.abs(a - b) < 0.02 * a &&
+      Math.abs(Math.abs(line.area) / (a * b) - Math.PI / 4) < 0.02 &&
+      simpler(line.points, Math.max(0.001, a * 0.003)).length > 10
+    )
   }
   if (!isRound(outer) || !isRound(inner) || thick > wide(outer)[0]) return
   const size: V3 = [wide(outer)[0], wide(outer)[0], wide(outer)[0]]
