@@ -6,7 +6,7 @@ All notable changes to **formhouse** are documented in this file.
 
 - A landmark in a village and the plots of a drawn layout may have any id: one without a number at its end broke the whole place as soon as there was a border around its garden.
 - Signposts, lamps and trees keep off all of a site that is kept free, also off its corners.
-- Upstairs over a shop with a small porch, the doors lead from the landing again, not from the room that lies over the front door.
+- Upstairs over a shop with a small porch, the doors lead from the landing again, not from the room that lies over the front door. A larger room before the stairs is a hall: nobody got through it.
 - A drawn way with `levels` that is above the plain where it comes to water is refused, with the stretch that has to be at 0: its bridge or jetty lay metres below it. At a beach a jetty begins as high as such a way.
 - **[From finished 3D models to pieces](docs/from-models.md)**, a tool of this repository: `scripts/from-glb.ts all` makes a `*.prop.ts` of each `.glb` in a folder, without an agent. It takes the model apart, asks a decision model that sees what its parts are, writes drawers that slide, doors that swing and options that were tried at both ends, and says which pieces somebody has to look at again. For those there are `measure`, `look` and `compare`.
 - [`freeFloor(house, room)` and `emptySpot(house, room)`](docs/quantities.md#how-free-a-room-is) say how much of a room's floor is free and how wide its emptiest spot is. The floor is without the opening of stairs from below and without a wall that ends in the room, and what hangs from the ceiling or on a wall takes none of it. Both take the filled house, and refuse a room whose file failed.

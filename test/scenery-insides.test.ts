@@ -213,6 +213,14 @@ describe('houses no style of ours makes', () => {
     expect(floors[0]!.rooms.map(({ id }) => id)).toEqual(expect.arrayContaining(['kitchen', 'bath']))
   })
 
+  test('the way up over a shop may lie behind a room of any size', () => {
+    const rooms = { front: box(0, 0, 3, 3), way: box(0, 3, 3, 10), shop: box(3, 0, 9, 10) }
+    const ground = storey('ground', 0, rooms, [1.5, 0], [6, 0])
+    ground.rooms[2]!.use = 'bakery'
+    const { floors } = inside(ground, storey('upper', 2.8, { over: box(0, 0, 9, 10) }))
+    expect(roomAt(floors[0]!, [1.5, 1])!.name).toBe('Hall')
+  })
+
   test('over a shop one comes in by the stairs, not by the room over the front door', () => {
     const ground = storey(
       'ground',

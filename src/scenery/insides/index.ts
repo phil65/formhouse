@@ -289,8 +289,10 @@ function* build(house: House, { column }: Unit, names: Names, seed: string, wish
     if (at < 0) {
       const kind = high ? 'attic' : isWay ? 'hall' : 'room'
       all.push({ floor, room, kind, level, isFirst: true })
-      // The roof over a wing.
-      if (high) for (const beside of group) if (beside !== room) all.push({ floor, room: beside, kind, level })
+      // The roof over a wing, or what lies between the street and the way up.
+      if (high || isWay)
+        for (const beside of group)
+          if (beside !== room && beside !== porch) all.push({ floor, room: beside, kind, level })
       continue
     }
     const { shell, others } = levels[at]!
