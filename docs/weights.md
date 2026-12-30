@@ -109,22 +109,15 @@ A [decision model](https://openrouter.ai/docs/guides/features/decisions) fits th
 - **Not tried**: numbers. The API has `extract_estimate` with a least and a most, which gives a distribution.
 - **What would make the answers better**: a word of meaning for each value of an enum. Today the model hears only `tripod` and `plate`.
 
-## Asked by a program
+## Asked by a host
 
-An agent makes, tries and measures in a program, and what is good is for the program to say. For what no number says it can ask a decision model, when the host hands one in: `createTools(store, view, { props, decide })`, the same `decide` as above (`tryRoom` needs `props`, which reads the files of pieces and rooms).
+formhouse delivers plain data, texts (`tryRoom(…).text`, `describeHouse`) and numbers, and leaves asking a decision model to the host. Nothing in formhouse asks a network.
 
-```js
-const room = tryRoom('bedroom', { from: 'bedroom', seed: 3 })
-judge(room.text, 'The furniture is sensibly placed.') // 0 to 1, how probable it is
-judge(room.text, 'What is this room for?', { sleep: 'sleeping', work: 'working' }) // one of the names
-```
-
-- **It sees only what it is given**: a text, or data as JSON. No picture, and nothing of the conversation.
-- **Without `decide`** `judge` is an error that says so. Nothing in formhouse asks a network, and the program of a `*.house.ts` has no `judge`: it has to make the same house each time.
-- The same question is asked once in a program, also when it got no answer, and 40 different ones are the most. Each takes some 0.4 s of the 30 s a program has.
-- **Compare, don't set a limit.** Tried on 2026-12-30 with five bedrooms and `~typesafe/jev-latest`: the numbers of "The furniture is sensibly placed" were 0.64 to 0.70 for the room as made, 0.54 to 0.62 with the wardrobe moved before the door, 0.15 to 0.58 with
-  it moved onto the bed, and 0.48 to 0.60 with the bed moved before the door. As made was best in all 15 comparisons, often by less than 0.1.
-- **It tells bad from decent, not good from better**: which of two decent rooms or plans a person likes it did not know ([rooms](ideas.md#make-many-show-the-best-2026-12-30), [plans](reading.md#three-plans-each-best-at-something)).
+- **A host whose agent runs scripts of its own** calls `fillProps`, `growPlan` or `describeHouse` directly and passes their text, data or pictures to its own `decide` function.
+- **A host using `createTools` / `runTool`** cannot pass functions of its own into `run`'s sandbox today (`ToolOptions` and `runTool` have no option for extra globals). It can expose a separate tool of its own beside `createTools`, and pass what `run` returns (`tryRoom(…).text`, `tryPlan(…).rooms`) to its model.
+- **The numbers lie close together.** Tried on 2026-12-30 with five bedrooms as made and three spoiled versions each, using `~typesafe/jev-latest`: "The furniture is sensibly placed" was 0.64 to 0.70 for the room as made, 0.54 to 0.62 with the wardrobe moved before the door, 0.15 to 0.58 with
+  it moved onto the bed, and 0.48 to 0.60 with the bed moved before the door. The room as made was highest in all 15 comparisons, often by less than 0.1.
+- **It tells bad from decent, not good from better**: which of two decent rooms or plans a person likes the model could not tell ([rooms](ideas.md#make-many-show-the-best-2026-12-30), [plans](reading.md#three-plans-each-best-at-something)).
 
 ## Who uses it
 
