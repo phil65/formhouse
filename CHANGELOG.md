@@ -10,6 +10,7 @@ All notable changes to **formhouse** are documented in this file.
 - A `gable` or `hip` roof with `pitch: 0` is one level roof: it was built two or four times in the same place and flickered.
 - `moveWall` of two walls that lie opposite takes both edges of the roof and of `building.rect` along.
 - `turn` also counts for a place `under` or `above` something, and `outside` at a wall says that there is none in a garden without a house, where it ended with a TypeError.
+- The way up spiral stairs begins and ends as far from the pole as it goes, without a jump at the first and last step.
 
 ## [0.36.0] - 2026-12-30
 

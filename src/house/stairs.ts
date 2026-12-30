@@ -178,7 +178,7 @@ function turnLeft(type: string, w: number, d: number, turn: number): Flight {
     tread,
     progress,
     middle: (s) => {
-      if (s <= bend[0] || s >= bend[1]) return mix(...edge(s), 0.5)
+      if (!round && (s <= bend[0] || s >= bend[1])) return mix(...edge(s), 0.5)
       const angle = (s - first) / reach
       return [px + Math.cos(angle) * reach, py + Math.sin(angle) * reach]
     },
@@ -251,17 +251,15 @@ export function stepsOf(stairs: HouseObject): { outline: P2[]; top: number }[] {
 export function walkLine(stairs: HouseObject) {
   const { length, middle, edge } = flightOf(stairs)
   const { out } = frame(stairs)
-  // On the very first and last edge of spiral stairs `middle` is nearer to the pole.
-  const [first, last] = [0.001, length - 0.001]
   const direction = (s: number): P2 => {
-    const at = Math.min(last - 0.02, Math.max(first, s - 0.01))
+    const at = Math.min(length - 0.02, Math.max(0, s - 0.01))
     const [a, b] = [out(middle(at)), out(middle(at + 0.02))]
     const far = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
     return [(b[0] - a[0]) / far, (b[1] - a[1]) / far]
   }
   const point = (s: number): P2 => {
     const on = Math.min(length, Math.max(0, s))
-    const [x, y] = out(middle(Math.min(last, Math.max(first, on))))
+    const [x, y] = out(middle(on))
     const [dx, dy] = direction(on)
     return [x + dx * (s - on), y + dy * (s - on)]
   }
