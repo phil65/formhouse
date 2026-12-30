@@ -55,13 +55,14 @@ test('house.rooms knows which rooms are behind others, and where their windows l
     }
   })
   const rooms = plans.flatMap((plan) => plan.rooms)
-  const behind = rooms.filter(({ through }) => through.length)
+  const behind = rooms.filter(({ through }) => through?.length)
   expect(behind.length).toBeGreaterThan(0)
-  expect(rooms.some(({ id, through }) => /^(bedroom|children)/.test(id) && through.length)).toBe(true)
+  expect(rooms.some(({ id, through }) => /^(bedroom|children)/.test(id) && through?.length)).toBe(true)
   for (const { rooms: own } of plans) {
     const ids = own.map(({ id }) => id)
     for (const { id, through } of own) {
-      for (const one of through) expect(ids).toContain(one)
+      expect(through).toBeDefined()
+      for (const one of through!) expect(ids).toContain(one)
       expect(through).not.toContain(id)
       expect(through).not.toContain(ids[0]!)
     }
@@ -82,7 +83,7 @@ test('wishes no plan fits are an error a program can catch', async () => {
 test('a loop over mark and back finds a plan with all beds at the hall', async () => {
   const { store, run } = setup()
   // With the first of these seeds a bedroom is behind another room, so the loop has something to look for.
-  const wishes = { bedrooms: 4, area: 140, rooms: ['dining', 'study'] }
+  const wishes: Parameters<typeof growPlan>[0] = { bedrooms: 4, area: 140, rooms: ['dining', 'study'] }
   await run(`
     const wishes = ${JSON.stringify(wishes)}
     const start = mark()

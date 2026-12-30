@@ -222,3 +222,99 @@ test('roomThrough and roomWindows work on any house, not only growPlan', () => {
   expect(roomThrough(flat, 'hall')).toEqual([])
   expect(roomWindows(flat, 'living').length).toBeGreaterThan(0)
 })
+
+test('roomThrough follows open borders, distinguishes unreachable rooms, and roomWindows skips open balconies', () => {
+  const house = shellHouse('Open', { size: [10, 6], height: 2.5, roof: { type: 'flat', overhang: 0 } })
+  const [floor] = house.floors
+  // Hall (west 0..3) open to living (middle 3..7, no wall between them), bedroom (east 7..10) behind a wall with a door,
+  // plus a sealed closet (no door) and an open balcony outside the south wall with a glassdoor from living.
+  floor!.rooms = [
+    {
+      id: 'hall',
+      name: 'Hall',
+      outline: [
+        [0, 0],
+        [3, 0],
+        [3, 6],
+        [0, 6],
+      ],
+      floor: 'tiles',
+      walls: '#fff',
+    },
+    {
+      id: 'living',
+      name: 'Living',
+      outline: [
+        [3, 0],
+        [7, 0],
+        [7, 6],
+        [3, 6],
+      ],
+      floor: 'parquet',
+      walls: '#fff',
+    },
+    {
+      id: 'bed',
+      name: 'Bed',
+      outline: [
+        [7, 0],
+        [10, 0],
+        [10, 3],
+        [7, 3],
+      ],
+      floor: 'parquet',
+      walls: '#fff',
+    },
+    {
+      id: 'sealed',
+      name: 'Sealed',
+      outline: [
+        [7, 3],
+        [10, 3],
+        [10, 6],
+        [7, 6],
+      ],
+      floor: 'parquet',
+      walls: '#fff',
+    },
+    {
+      id: 'balcony',
+      name: 'Balcony',
+      open: true,
+      outline: [
+        [3, -2],
+        [7, -2],
+        [7, 0],
+        [3, 0],
+      ],
+      floor: 'stone',
+      walls: '#fff',
+    },
+  ]
+  // Put front-door into hall and a glassdoor between living and balcony on the south exterior wall.
+  const south = floor!.walls.find((w) => w.id === 'g-south')!
+  south.openings = [
+    { id: 'front-door', type: 'door', at: 1.5, width: 1, height: 2.1, sill: 0 },
+    { id: 'patio', type: 'glassdoor', at: 5, width: 1.6, height: 2.1, sill: 0 },
+  ]
+  floor!.walls.push(
+    {
+      id: 'w-bed',
+      from: [7, 0],
+      to: [7, 6],
+      thickness: 0.12,
+      exterior: false,
+      openings: [{ id: 'd-bed', type: 'door', at: 1.5, width: 0.9, height: 2.1, sill: 0 }],
+    },
+    { id: 'w-seal', from: [7, 3], to: [10, 3], thickness: 0.12, exterior: false, openings: [] },
+  )
+  // Hall -> open border -> living -> door -> bed: bed is behind living, not direct.
+  expect(roomThrough(house, 'hall')).toEqual([])
+  expect(roomThrough(house, 'living')).toEqual([])
+  expect(roomThrough(house, 'bed')).toEqual(['living'])
+  // Sealed room is unreachable (undefined, distinct from []).
+  expect(roomThrough(house, 'sealed')).toBeUndefined()
+  // Glassdoor counts as a south window for living, NOT for the open balcony outside it.
+  expect(roomWindows(house, 'living')).toEqual(['south'])
+  expect(roomWindows(house, 'balcony')).toEqual([])
+})

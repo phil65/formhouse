@@ -156,7 +156,7 @@ So is a room whose file failed and put nothing there, as its number would be tha
 **Two more measures read any house**, written or filled:
 
 - `roomWindows(house, room)`: the compass sides this room has exterior windows or glass doors to.
-- `roomThrough(house, room)`: the ids of the rooms one has to walk through from the hall or landing of that floor to reach this room.
+- `roomThrough(house, room)`: the ids of the rooms one has to walk through from the hall or landing of that floor to reach this room, or `undefined` when unreachable (`null` on `house.rooms` / `house.get(id)`).
 
 **In a program of an agent**, `mark()` saves the house and all state of the program, `back(mark)` puts everything back to it, and `furnish(ids?)` furnishes the named room(s) (or all rooms with `from`) right now where the host hands in `props`. `freeFloor(room)`, `emptySpot(room)`, `house.text(room)`, `problems(room)` and `house.get(room)` (`size`, `windows`, `through`) then read the house as it stands — whether for one room or after any combination of edits (`guide("rooms")` has examples). Setting one seed after the other without `furnish()` doesn't do: a room is furnished once the program has run, so whatever it reads in between is not of that seed.
 

@@ -3,13 +3,15 @@
  * is. Whether more of that is better is for whoever chooses. Both take a filled house: only there the pieces have a size
  * and the things of a room that furnishes itself are among the others.
  */
+import { sidesIn } from './building-check.js'
+import { outerSide, roomBeside } from './doors.js'
 import { STEP } from './grid.js'
-import { footprint, openingRooms, outerSide, stairOpenings, wallFootprint } from './place.js'
-import { bounds, clearOutline, pointInPolygon, roomAt, sideOf, wallDirection } from './plan.js'
+import { footprint, stairOpenings, wallFootprint } from './place.js'
+import { bounds, clearOutline, pointInPolygon, roomAt, sideOf, wallDirection, wallPoint } from './plan.js'
 import type { FilledHouse } from './props.js'
 import { failureOf, idIn, isFilledRoom, isFurnished } from './rooms.js'
-import type { Floor, House, HouseObject, P2, Rect, Room, Side } from './schema.js'
-import { isStairs } from './stairs.js'
+import type { Floor, House, HouseObject, P2, Rect, Room, Side, Wall } from './schema.js'
+import { isStairs, wayUp } from './stairs.js'
 import { hangs, isInTheWay } from './ways.js'
 
 /** Metres from one line across the floor to the next. */
@@ -181,72 +183,143 @@ export function emptySpot(house: FilledHouse, room: string): number {
   return Math.round(widest * 20) / 10
 }
 
-const roomsAt = (floor: Floor, isWanted: (type: string) => boolean) =>
-  floor.walls.flatMap((wall) =>
-    wall.openings
-      .filter(({ type }) => isWanted(type))
-      .map((opening) => ({
-        wall,
-        opening,
-        rooms: openingRooms(floor, wall, opening).filter((one): one is Room => one !== undefined),
-      })),
-  )
-
-/** Where one enters a floor: front door, stairs from below, or stairs on the floor; else its first room. */
-function entryRoom(house: House, floor: Floor): Room | undefined {
-  if (!floor.rooms.length) return undefined
-  const extDoors = roomsAt(floor, (type) => type === 'door').filter(({ wall, rooms }) => wall.exterior && rooms.length)
-  const front = extDoors.find(({ opening }) => opening.id === 'front-door') ?? extDoors[0]
-  if (front) return front.rooms[0]
-  for (const hole of stairOpenings(house, house.floors.indexOf(floor))) {
-    const [w, s, e, n] = bounds(hole)
-    const landed = roomAt(floor, [(w + e) / 2, (s + n) / 2])
-    if (landed) return landed
-  }
-  const flatDoor = roomsAt(floor, (type) => type !== 'window').find(({ opening }) => opening.id === 'front-door')
-  if (flatDoor) return flatDoor.rooms.find(({ id }) => id !== 'stairwell') ?? flatDoor.rooms[0]
-  for (const one of house.objects) {
-    if (one.floor !== floor.id || !isStairs(one.type) || one.solid === false) continue
-    const room = roomAt(floor, one.position)
-    if (room) return room
-  }
-  return floor.rooms[0]
+/** Rooms on either side of an opening, probed at three points so wide passages connect every room they reach. */
+function roomsAcross(floor: Floor, wall: Wall, at: number, width: number): [Room | undefined, Room | undefined][] {
+  const reach = wall.thickness / 2 + 0.15
+  const points = width > 0.4 ? [at - width * 0.3, at, at + width * 0.3] : [at]
+  return points.map((along) => [
+    roomAt(floor, wallPoint(wall, along, reach)),
+    roomAt(floor, wallPoint(wall, along, -reach)),
+  ])
 }
 
-/** From the entry of a floor to every room, through as few others as there can be. */
+/** Where one enters a floor: front door, stairs from below, flat front door, or stairs on the floor; else its first room. */
+function entryRoom(house: House, floor: Floor): Room | undefined {
+  if (!floor.rooms.length) return undefined
+  let anyExt: Room | undefined
+  for (const wall of floor.walls) {
+    if (!wall.exterior) continue
+    for (const opening of wall.openings) {
+      if (opening.type !== 'door') continue
+      const left = outerSide(floor, wall, opening.at)
+      const indoor = roomBeside(floor, wall, opening.at, -left, 0.15)
+      if (!indoor) continue
+      if (opening.id === 'front-door') return indoor
+      anyExt ??= indoor
+    }
+  }
+  if (anyExt) return anyExt
+  const level = house.floors.indexOf(floor)
+  const below = house.floors[level - 1]
+  if (below) {
+    // Land at the top of the flight rather than the middle of a stair void.
+    for (const one of house.objects) {
+      if (one.floor !== below.id || !isStairs(one.type) || one.solid === false) continue
+      for (const point of wayUp(one).toReversed()) {
+        const landed = roomAt(floor, point)
+        if (landed && !landed.open) return landed
+      }
+    }
+    for (const hole of stairOpenings(house, level)) {
+      const [w, s, e, n] = bounds(hole)
+      const landed = roomAt(floor, [(w + e) / 2, (s + n) / 2])
+      if (landed && !landed.open) return landed
+    }
+  }
+  for (const wall of floor.walls)
+    for (const opening of wall.openings) {
+      if (opening.type === 'window' || opening.id !== 'front-door') continue
+      const rooms = roomsAcross(floor, wall, opening.at, opening.width)
+        .flat()
+        .filter((one): one is Room => one !== undefined)
+      const target = rooms.find(({ id, open }) => id !== 'stairwell' && !open) ?? rooms[0]
+      if (target) return target
+    }
+  for (const one of house.objects) {
+    if (one.floor !== floor.id || !isStairs(one.type) || one.solid === false) continue
+    for (const point of wayUp(one)) {
+      const room = roomAt(floor, point)
+      if (room && !room.open) return room
+    }
+  }
+  return floor.rooms.find((r) => !r.open) ?? floor.rooms[0]
+}
+
+/** From the entry of a floor to every reachable room, through as few others as there can be. */
 export function floorWays(house: House, floor: Floor): Map<Room, string[]> {
   const entry = entryRoom(house, floor)
   if (!entry) return new Map()
-  const doors = roomsAt(floor, (type) => type !== 'window')
+  const links = new Map<Room, Set<Room>>()
+  const link = (a: Room, b: Room) => {
+    if (a === b) return
+    let toA = links.get(a)
+    if (!toA) links.set(a, (toA = new Set()))
+    toA.add(b)
+    let toB = links.get(b)
+    if (!toB) links.set(b, (toB = new Set()))
+    toB.add(a)
+  }
+  for (const wall of floor.walls)
+    for (const { type, at, width } of wall.openings) {
+      if (type === 'window') continue
+      for (const [a, b] of roomsAcross(floor, wall, at, width)) if (a && b) link(a, b)
+    }
+  for (const { room, beyond } of sidesIn(house, floor)) if (typeof beyond === 'object') link(room, beyond)
   const ways = new Map<Room, string[]>([[entry, []]])
-  // A map goes on to what is added while one walks through it.
-  for (const [room, way] of ways)
-    for (const { rooms } of doors)
-      if (rooms.includes(room))
-        for (const next of rooms) if (!ways.has(next)) ways.set(next, room === entry ? [] : [...way, room.id])
+  // A map goes on to what is added while one walks through it. Don't route through an open balcony to reach indoor rooms.
+  for (const [room, way] of ways) {
+    if (room !== entry && room.open) continue
+    for (const next of links.get(room) ?? [])
+      if (!ways.has(next)) ways.set(next, room === entry ? [] : [...way, room.id])
+  }
   return ways
 }
 
-/** The compass sides a room has exterior windows or glass doors to. */
-export function windowSides(floor: Floor, room: Room): Side[] {
-  const windows = roomsAt(floor, (type) => type === 'window' || type === 'glassdoor').filter(
-    ({ wall, rooms }) => wall.exterior && rooms.includes(room),
-  )
-  return [
-    ...new Set(
-      windows.map(({ wall }) => {
-        const [x, y] = wallDirection(wall)
-        const left = outerSide(floor, wall)
-        return sideOf([-y * left, x * left])
-      }),
-    ),
-  ]
+/** Exterior window and glassdoor compass sides for every indoor room on a floor, computed in one pass. */
+export function floorWindows(floor: Floor): Map<Room, Side[]> {
+  const sides = new Map<Room, Set<Side>>()
+  for (const wall of floor.walls) {
+    if (!wall.exterior) continue
+    const glass = wall.openings.filter(({ type }) => type === 'window' || type === 'glassdoor')
+    if (!glass.length) continue
+    const [x, y] = wallDirection(wall)
+    for (const opening of glass) {
+      const left = outerSide(floor, wall, opening.at)
+      const indoor = roomBeside(floor, wall, opening.at, -left, 0.15)
+      if (!indoor) continue
+      let list = sides.get(indoor)
+      if (!list) sides.set(indoor, (list = new Set()))
+      list.add(sideOf([-y * left, x * left]))
+    }
+  }
+  return new Map([...sides].map(([room, list]) => [room, [...list]]))
 }
 
-/** The ids of the rooms one has to walk through from the hall or landing to reach this room. */
-export function roomThrough(house: House, room: string): string[] {
+/** The compass sides an indoor room has exterior windows or glass doors to. */
+export function windowSides(floor: Floor, room: Room): Side[] {
+  if (room.open) return []
+  const box = bounds(room.outline)
+  const found = new Set<Side>()
+  for (const wall of floor.walls) {
+    if (!wall.exterior) continue
+    const pad = wall.thickness / 2 + 0.2
+    const [w, s, e, n] = bounds([wall.from, wall.to])
+    if (e + pad < box[0] || w - pad > box[2] || n + pad < box[1] || s - pad > box[3]) continue
+    const glass = wall.openings.filter(({ type }) => type === 'window' || type === 'glassdoor')
+    if (!glass.length) continue
+    const [x, y] = wallDirection(wall)
+    for (const opening of glass) {
+      const left = outerSide(floor, wall, opening.at)
+      if (roomBeside(floor, wall, opening.at, -left, 0.15) === room) found.add(sideOf([-y * left, x * left]))
+    }
+  }
+  return [...found]
+}
+
+/** The ids of the rooms one has to walk through from the hall or landing to reach this room, or undefined when unreachable. */
+export function roomThrough(house: House, room: string): string[] | undefined {
   const { floor, room: found } = roomIn(house, room)
-  return floorWays(house, floor).get(found) ?? []
+  return floorWays(house, floor).get(found)
 }
 
 /** The compass sides this room has exterior windows or glass doors to. */

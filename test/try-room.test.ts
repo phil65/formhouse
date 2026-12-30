@@ -338,3 +338,109 @@ test('furnish is only where rooms come from files, while mark, back, freeFloor a
   expect(out.s).toBeGreaterThan(0)
   expect(out.after).toBe(0)
 })
+
+test('prop() before mark/furnish/back does not loop on replay', async () => {
+  const piece = `export default () => ({ parts: [part('box', { shape: 'box', size: [1, 1, 1], at: [0, 0, 0], surface: 'wood' })] })`
+  const { store, run } = setup({ 'box.prop.ts': piece })
+  const text = await run(`
+    const info = prop("box.prop.ts")
+    const m = mark()
+    set("big", {from: "living", seed: 1})
+    furnish("big")
+    back(m)
+    set("big", {from: "living", seed: 1})
+    return info.size
+  `)
+  expect(text).toContain('[1,1,1]')
+  expect(store.house.floors[0]!.rooms[0]).toMatchObject({ from: 'living', seed: 1 })
+})
+
+test('furnish(a) accepts a lamp plugged into a socket of room b', async () => {
+  const lampRoom = `export default () => ({
+    things: [thing('lamp', { from: 'floorlamp', place: { against: 'north' } })],
+  })`
+  const socketRoom = `export default () => ({
+    things: [thing('sock', { type: 'socket', size: [0.1, 0.1, 0.1], place: { against: 'south' } })],
+  })`
+  const { run } = setup({ 'lamp.room.ts': lampRoom, 'sock.room.ts': socketRoom })
+  const result = JSON.parse(
+    await run(`
+      const b = split("big", {side: "east", size: 2.5, name: "B", from: "sock.room.ts"})
+      set("big", {from: "lamp.room.ts", changes: {lamp: {outlet: b + ".sock"}}})
+      // Works before b is furnished, and also after b is furnished.
+      const beforeB = furnish("big")
+      furnish(b)
+      const afterB = furnish("big")
+      return {beforeB, afterB, lampOutlet: house.get("big.lamp").outlet}
+    `).then((t) => t.split('\n').find((line) => line.startsWith('{'))!),
+  )
+  expect(result.beforeB).toEqual(['big.lamp'])
+  expect(result.afterB).toEqual(['big.lamp'])
+  expect(result.lampOutlet).toBe('b.sock')
+})
+
+test('an edit after rename + furnish keeps the new furniture instead of resurrecting the old one', async () => {
+  const { run } = setup({ 'named.room.ts': NAMED })
+  await run('set("big", {from: "named.room.ts", seed: 1})')
+  const seen = JSON.parse(
+    await run(`
+      set("big", {name: "Den"})
+      furnish("big")
+      add("chair", {id: "c1", at: [1, 1], floor: "floor-0"})
+      return house.objects.map((o) => o.id).sort()
+    `).then((t) => t.split('\n').find((line) => line.startsWith('['))!),
+  )
+  expect(seen).toEqual(['big.bench', 'c1'])
+})
+
+test('furnish() never returns an id that now belongs to a house object elsewhere', async () => {
+  const { run } = setup({ 'named.room.ts': NAMED })
+  const result = JSON.parse(
+    await run(`
+      const m = mark()
+      set("big", {from: "named.room.ts", seed: 1})
+      const first = furnish("big")
+      back(m)
+      add("plant", {id: "big.sofa", at: [20, 20]})
+      set("big", {from: "named.room.ts", seed: 1})
+      const second = furnish("big")
+      back(m)
+      return {first, second}
+    `),
+  )
+  expect(result).toEqual({ first: ['big.sofa'], second: [] })
+})
+
+test('problems() and the end report include room furniture that lost its place after another edit', async () => {
+  // Sofa only tries the center; placing a wardrobe in the center leaves no room for it.
+  const tight = `export default () => ({
+    things: [thing('sofa', { from: 'sofa', place: [{ center: true, clear: 0.2 }] })],
+  })`
+  const { run } = setup({ 'tight.room.ts': tight })
+  await run('set("big", {from: "tight.room.ts", seed: 1})')
+  const text = await run(`
+    add("wardrobe", {id: "w1", at: [3, 2.5], floor: "floor-0"})
+    furnish("big")
+    return {room: problems("big"), all: problems()}
+  `)
+  const parsed = JSON.parse(text.split('\n').find((line) => line.startsWith('{'))!)
+  expect(parsed.room.join()).toContain('there was no room for sofa')
+  expect(parsed.all.join()).toContain('there was no room for sofa')
+  expect(text).toContain('Check these:')
+  expect(text).toContain('there was no room for sofa')
+})
+
+test('house.get(room).size is accurate for L-shaped rooms', async () => {
+  const store = new HouseStore({ original: shellHouse(6, 6, 1) })
+  const [tool] = createTools(store)
+  const run = async (code: string) =>
+    ((await tool!.handler({ label: 'x', code })) as { text?: string }[]).map(({ text }) => text).join('\n')
+  const size = JSON.parse(
+    await run(`
+      split("main-0", {side: "north-east", size: [2, 2], name: "Nook"})
+      return house.get("main-0").size
+    `).then((t) => t.split('\n').find((line) => line.startsWith('['))!),
+  )
+  // 6 x 6 m outer walls (0.2 m thick) -> clear span is 5.8 x 5.8 m (not 5.7 x 5.7).
+  expect(size).toEqual([5.8, 5.8])
+})
