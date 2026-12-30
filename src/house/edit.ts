@@ -1053,8 +1053,8 @@ function settle(house: House, object: HouseObject, fields: Bag, given: Places | 
   if (place) {
     // A wall and a point: the spot at that wall nearest to it.
     const near = place.against && Array.isArray(fields.position) ? (fields.position as P2) : undefined
-    const probe = { ...object, position: near ?? [0, 0], rotation: 0 }
-    // Only what is wrong with the object itself: a later op may still put the rest right.
+    // Only what is wrong with the object itself: a later op may still put the rest right, or bring what it is wired to.
+    const probe = { ...object, position: near ?? [0, 0], rotation: 0, outlet: undefined, circuit: undefined }
     const others = validateHouse({ ...house, objects: [] })
     if (validateHouse({ ...house, objects: [probe] }).some((problem) => !others.includes(problem))) {
       // Its size or that point can't be trusted; the check at the end says what is wrong with it.
