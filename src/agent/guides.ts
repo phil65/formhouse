@@ -194,9 +194,9 @@ export default function market({ stalls, awning }, dice) {
 - Names stay the same when an option changes: "stall-3", "row-12", for things and for parts. Changes by hand are kept by them.
 - options, at most 12: numbers with minimum, maximum and default (multipleOf: steps), {type: "string", enum: […]}, {type: "string", format: "color"}, {type: "boolean"}. What people would want to set: how many, how long, colors. Other measures are constants on top.
 - dice.between(name, from, to), .whole, .pick(name, list), .chance(name, share): the same every time; another seed is another throw.
-- In the house its things are "market.stall-1" and so on, with the group "market": they may touch. Everything works on them as on others, and what you or the person change there stays when the program runs again. A thing that was moved keeps its distance from where the program puts it.
+- In the house its things are "market.stall-1" and so on, with the group "market": they may touch. Everything works on them as on others, and what you or the person change there stays when the program runs again. A thing that was moved keeps its distance from where the program puts it, so it goes along when that moves: you are told from where to where.
 - set("market", {options: {stalls: 8}}) or {at}, {rotation}: makes it again. remove, look and select take "market" for all of it.
-- build("market") reads it: code, options with their ranges, things. Change the program by its text: build("market", {code: build("market").code.replace("APART = 3.2", "APART = 4")}). For more than a few lines give the whole text anew. build() lists the ids.
+- build("market") reads it: code, options with their ranges, things, byHand = what was changed since the program made it. Change the program by its text: build("market", {code: build("market").code.replace("APART = 3.2", "APART = 4")}). For more than a few lines give the whole text anew; options go into the same call. build() lists the ids.
 - A second one of the same program: build("market-2", {like: "market", at: [40, 0], options: {stalls: 3}}). A change of the program goes for both.
 - A change of something the program makes belongs into the program; set() on one of its things is for the exception.`
 

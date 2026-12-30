@@ -225,7 +225,7 @@ export {
   settleRooms,
 } from './props/fill.js'
 export { BuildError, thingsOfBuild } from './house/builds.js'
-export { type BuildFields, type BuildResult, type BuildWork, rebuild } from './props/rebuild.js'
+export { type BuildFields, type BuildResult, type BuildWork, changesByHand, rebuild } from './props/rebuild.js'
 export { editWithProps, type PropEditOptions } from './props/edit.js'
 export type { Furnished } from './house/rooms.js'
 export {

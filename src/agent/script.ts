@@ -49,6 +49,7 @@ import {
   type HouseObject,
   LINE_TYPES,
   type Build,
+  type Changes,
   type P2,
   type PhotoMaterial,
   type Rect,
@@ -113,7 +114,7 @@ import {
   wallLine,
 } from './text.js'
 import { arc } from '../props/arc.js'
-import { type BuildFields, type BuildResult, noBuild, rebuild } from '../props/build.js'
+import { type BuildFields, type BuildResult, changesByHand, noBuild, rebuild } from '../props/build.js'
 import { BuildError, buildIn, thingsOfBuild } from '../house/builds.js'
 import { filmGuide, filmReport, type FilmTry, isPoint, readFilm, readStill, remarkText, tryFilm } from './films.js'
 import { dropFilm, findKept, keepFilm, newlyInTheWay, tryKept, writtenOf } from './kept.js'
@@ -790,11 +791,13 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
       const idsOf = (ids: unknown, ...kinds: Found['kind'][]) => withThings(ids).map((id) => must(id, ...kinds).id)
       /** What came of a build, by the house it was in: its program runs before the call, for the program waits for it. */
       const built = new Map<string, BuildResult>()
+      /** The same for what was changed by hand, for whoever reads one. */
+      const hands = new Map<string, Changes>()
       const keyOfBuild = (id: unknown, fields: unknown) =>
         keyOf(written.builds, written.sources, written.objects, Object.keys(written.materials), id, fields)
       /** For a function that may make a build: `asked` says which one, and with what. */
       const building = (
-        asked: (args: readonly unknown[]) => [string, BuildFields] | undefined,
+        asked: (args: readonly unknown[]) => [string, BuildFields | undefined] | undefined,
         run: (args: readonly unknown[]) => unknown,
       ) =>
         // prettier-ignore
@@ -803,39 +806,60 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
             const [id, fields] = asked(args) ?? []
             if (id === undefined) return
             const key = keyOfBuild(id, fields)
-            if (built.has(key)) return
+            if (built.has(key) || hands.has(key)) return
             try {
-              built.set(key, await rebuild(written, id, fields, { signal }))
+              if (fields) built.set(key, await rebuild(written, id, fields, { signal }))
+              else hands.set(key, await changesByHand(written, id, { signal }))
             } catch (error) {
               throw error instanceof BuildError ? fail(error.message) : error
             }
           },
         })
       const takeBuild = ([id, fields]: [string, BuildFields]) => {
-        const { house, build, things, gone, waiting, changed: others, problems } = built.get(keyOfBuild(id, fields))!
+        const {
+          house,
+          build,
+          things,
+          gone,
+          waiting,
+          changed: others,
+          along,
+          problems,
+        } = built.get(keyOfBuild(id, fields))!
         change(house)
         for (const one of [...things, ...gone, ...others]) changed.add(one)
         for (const text of problems) hints.add(`Build "${id}": ${text}.`)
+        if (along.length) {
+          const spot = ([x, y]: P2) => `[${round(x)}, ${round(y)}]`
+          const moved = along.map(({ id, from, to }) => `${id} from ${spot(from)} to ${spot(to)}`)
+          hints.add(
+            `Moved by hand in "${id}", and went along with the rest: ${few(moved).join('; ')}. If it is to stay where it was: set("${along[0]!.id}", {at: ${spot(along[0]!.from)}}).`,
+          )
+        }
         if (waiting.length)
           hints.add(
             `Changed by hand in "${id}", but not there now: ${few(waiting).join(', ')}. The changes wait until the program makes it again.`,
           )
         return aboutBuild(house, build)
       }
-      const aboutBuild = (
-        house: WrittenHouse,
-        { id, from, controls, changes, position, rotation }: Build,
-        isRead = false,
-      ) => ({
+      const aboutBuild = (house: WrittenHouse, { id, controls, position, rotation }: Build) => ({
         id,
         options: settable(controls),
         ...(position && { at: position }),
         ...(rotation && { rotation }),
         things: thingsOfBuild(house, { id }).map((one) => one.id),
-        ...(changes && { waiting: changes }),
-        // Whoever has just written it knows it.
-        ...(isRead && { code: house.sources![from]! }),
       })
+      /** With its program, which whoever has just written it knows. */
+      const readBuild = (id: unknown) => {
+        const build = buildOf(id)
+        if (!build) throw fail(noBuild(written, id))
+        const byHand = hands.get(keyOfBuild(build.id, undefined))!
+        return {
+          ...aboutBuild(written, build),
+          ...(Object.keys(byHand).length && { byHand }),
+          code: written.sources![build.from]!,
+        }
+      }
       /** The fields of a build as an agent writes them; those of its things are none of these. */
       const buildFields = (given: unknown): BuildFields | undefined => {
         if (!isBag(given)) return undefined
@@ -1078,7 +1102,9 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           films: Host.getter(() => structuredClone(written.films ?? [])),
           get: Host.fn(([id]) => {
             const build = buildOf(id)
-            return build ? aboutBuild(written, build, true) : thing(draft, must(id))
+            return build
+              ? { ...aboutBuild(written, build), code: written.sources![build.from]! }
+              : thing(draft, must(id))
           }),
           text: Host.fn(([part]) =>
             guard(() =>
@@ -1095,14 +1121,15 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         },
         ...(!running && {
           build: building(
-            ([id, fields]) => (fields === undefined ? undefined : [String(id), buildFields(fields) ?? {}]),
+            ([id, fields]) => {
+              // Without fields it is read, if it is there.
+              if (fields !== undefined) return [String(id), buildFields(fields) ?? {}]
+              const build = buildOf(id)
+              return build && [build.id, undefined]
+            },
             ([id, fields]) => {
               if (id === undefined) return (written.builds ?? []).map((one) => one.id)
-              if (fields === undefined) {
-                const build = buildOf(id)
-                if (!build) throw fail(noBuild(written, id))
-                return aboutBuild(written, build, true)
-              }
+              if (fields === undefined) return readBuild(id)
               return guard(() => takeBuild([String(id), buildFields(fields) ?? {}]))
             },
           ),

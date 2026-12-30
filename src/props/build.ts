@@ -2,6 +2,7 @@
 import {
   BuildError,
   buildIn,
+  byHand,
   placedBuild,
   type Rebuilt,
   withBuild,
@@ -10,7 +11,8 @@ import {
 } from '../house/builds.js'
 import { settled } from '../house/edit.js'
 import { refuseFilled, type WrittenHouse } from '../house/props.js'
-import type { Build, Control, HouseObject, P2 } from '../house/schema.js'
+import { laidOver } from '../house/changes.js'
+import type { Build, Changes, Control, House, HouseObject, P2 } from '../house/schema.js'
 import { isRecord } from '../house/shapes.js'
 import { validateHouse, validateObject } from '../house/validate.js'
 import { named } from '../house/workshop.js'
@@ -62,6 +64,8 @@ export interface BuildResult extends Omit<Rebuilt, 'house' | 'faults'> {
   /** Things of others that stood on it or were plugged in there, and went along or came down. */
   changed: string[]
   build: Build
+  /** Things that somebody had moved and that went along with where the program puts them now, from where to where. */
+  along: { id: string; from: P2; to: P2 }[]
   /** What the program or a change by hand does not do as it was meant. */
   problems: string[]
 }
@@ -224,7 +228,7 @@ export async function rebuild(
           ...all[key],
           ...more[key],
         ])
-        all = { ...first, house: more.house, things: things!, gone: gone!, waiting: waiting!, changed: changed!, problems: [...all.problems, ...more.problems] } // prettier-ignore
+        all = { ...first, house: more.house, things: things!, gone: gone!, waiting: waiting!, changed: changed!, along: [...all.along, ...more.along], problems: [...all.problems, ...more.problems] } // prettier-ignore
       }
   const done = withoutEmptyBuilds(all.house)
   const [wrong] = validateHouse(done)
@@ -279,5 +283,31 @@ async function make(
   const { house: after, changed, dropped } = settled(house, made.house, new Set(made.things))
   for (const id of dropped)
     problems.push(`${id} stood on something that is not there any more: it stands on the floor now`)
-  return { ...made, house: after, build, problems, changed }
+  return { ...made, house: after, build, problems, changed, along: along(house, after, old, build, was) }
+}
+
+/** Whoever has moved the whole build knows that they go along. */
+function along(before: House, after: House, old: Build | undefined, build: Build, made?: readonly HouseObject[]) {
+  const isMoved = JSON.stringify([old?.position, old?.rotation]) !== JSON.stringify([build.position, build.rotation])
+  if (!old || !made || isMoved) return []
+  const [was, now] = [before, after].map(({ objects }) => new Map(objects.map(({ id, position }) => [id, position])))
+  return Object.entries(byHand(before, old, made)).flatMap(([name, change]) => {
+    const id = `${build.id}.${name}`
+    const [from, to] = [was!.get(id), now!.get(id)]
+    const isAlong =
+      change !== 'none' && change.move && from && to && Math.hypot(to[0] - from[0], to[1] - from[1]) > 0.01
+    return isAlong ? [{ id, from, to }] : []
+  })
+}
+
+/**
+ * What somebody has changed by hand about the things of a build, by their names: how far something was moved is `move`, how far
+ * it was turned `turn`, "none" was taken away. Its program runs once for that.
+ */
+export async function changesByHand(house: WrittenHouse, id: string, work: BuildWork = {}): Promise<Changes> {
+  refuseFilled(house)
+  const build = buildIn(house, id)
+  if (!build) throw new BuildError(noBuild(house, id))
+  const { things } = await run(house.sources![build.from]!, build, {}, work)
+  return laidOver(build.changes ?? {}, byHand(house, build, placedBuild(build, things)))
 }

@@ -82,6 +82,22 @@ test('mistakes have the line, can be caught and change nothing', async () => {
   expect(store.house.objects).toHaveLength(4)
 })
 
+test('what somebody has changed by hand is read with it, and told when it goes along', async () => {
+  const { run } = setup()
+  await run(make)
+  await run('set("fence.post-4", {at: [17, 10], name: "The last"}); remove("fence.post-1")')
+  expect(JSON.parse(await run('return build("fence").byHand'))).toEqual({
+    'post-1': 'none',
+    'post-4': { name: 'The last', move: [1, 0] },
+  })
+  const said = await run('build("fence", {code: build("fence").code.replace("APART = 2", "APART = 3")})')
+  expect(said).toContain(
+    'fence.post-4 from [17, 10] to [20, 10]. If it is to stay where it was: set("fence.post-4", {at: [17, 10]})',
+  )
+  // Whoever moves all of it knows.
+  expect(await run('set("fence", {at: [0, 0]})')).not.toContain('went along')
+})
+
 test('changes by hand that have nothing to hold on to are told', async () => {
   const { run } = setup()
   await run(make)

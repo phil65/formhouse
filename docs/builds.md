@@ -32,11 +32,13 @@ undo is the undo of the house.
 
 | Somebody has … | and the program runs again |
 | --- | --- |
-| moved or turned a thing | it is as far from where the program puts it now as it was before: a mast goes outwards with a stand that gets deeper |
+| moved or turned a thing | it is as far from where the program puts it now as it was before: a mast goes outwards with a stand that gets deeper; `along` says from where to where |
 | painted a part, changed a field | as they left it, by the name of the part |
 | taken a thing or a part away | it stays away |
 | changed one that isn't made now (row 40 of 30) | the change waits in `changes` of the build, and counts again when it is made; `waiting` names it |
 | given a thing altogether other parts | they stay, and the program has no say in the parts of this thing any more |
+
+`changesByHand(house, id)` tells what it is at the moment.
 
 **What goes wrong changes nothing**: `rebuild` rejects with a `BuildError` that has the line of the program, and the house that was given is as it was.
 
@@ -57,6 +59,12 @@ without having heard of our own ideas, and all came to the same: data for what p
 - **Not the programs an agent has run, to run them again**: each begins with the house as it was at that moment.
 - **Not filled in when it is shown, as rooms are**: every host would have to run programs before it can show a house, and those of strangers when it opens a file. The price is that
   the file has the parts as well as the program.
+
+## Tried with agents
+
+2026-12-30, two fresh ones after each other, without pictures. The first was asked for a small vineyard, "not sure yet how large": it read the guide, chose a build by itself and made
+rows, length and spacing options; 4 programs, no errors. Then the press was moved by hand, and the second was asked for eight rows with more space and a bucket at the press: 2
+programs, no errors. It found out by itself that the press would have gone along by 4.75 m; since then that is told.
 
 ## Later
 
