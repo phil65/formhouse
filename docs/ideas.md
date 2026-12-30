@@ -326,7 +326,7 @@ tried, with all of 16 seeds.
 
 ## Rooms from questions (2026-12-30)
 
-An idea of the owner: could a room be furnished by nothing but a decision model? The floor plan in areas, and the model says what goes where, again after each piece. Nothing of this is built or tried.
+An idea of the owner: could a room be furnished by nothing but a decision model? The floor plan in areas, and the model says what goes where, again after each piece. [Tried in two rounds](#what-two-rounds-showed-2026-12-30) outside the package; nothing of it is built in.
 
 [What such a model can't do](weights.md#what-it-is-not-for) stays true: it knows no metres, and nothing of what it said before. It answers in one go, without thinking. So it is never asked for a place in numbers. **Code knows what is
 possible, the model says what is usual**, and what it was told before stands in the text of the next question.
@@ -368,18 +368,54 @@ The one to try first. The model doesn't furnish a room, it says what a *kind* of
 - **The same one level up**: which building belongs at this plot ("a corner at the market, the sun in the afternoon"), as a kind of town, asked once.
 - **Where a kind is weak**: the pieces that were wished for and don't exist ("a lathe", 0.9) are a list of what to build next. The model can only be asked about names, so an agent writes thirty candidates for a kind first.
 
-### The first trial
+### What two rounds showed (2026-12-30)
 
-A script and pictures in the owner's workspace, nothing in the package. It asks one thing: **are the answers of a model better than dice?**
+A script and pictures in the owner's workspace (`experiments/room-kinds`), nothing in the package. Three requests to `typesafe/jev-1.16` make a kind of room as data, one general program writes an ordinary `.room.ts` from it, and the checks of
+every room do the rest. 202 requests, one cent. The owner picked blind, ten pairs a round, seeds drawn once.
 
-- **Five kinds of rooms**: a bedroom and a dining room, for which there is a program to compare with (the model isn't told of it), and a watchmaker's workshop, a witch's kitchen and a doctor's waiting room, which nobody has written.
-- **Two shells for each**: 4 by 3.5 m with a door and a window, and an L of 28 m² with two windows. That shows whether a kind works in more than one room.
-- **Three ways to furnish each**, through the same code: the kind from the model; the same pieces with places and company by dice; and pieces by dice, too, as many. For the first two rooms also today's program.
-- **The owner sees pairs**, model against dice, without knowing which is which. Ten pairs with the same pieces say whether the *places* are any good. Eight of ten or more is a yes; chance gets there once in eighteen times. Ten more pairs do the same for *what* is there.
-- **Counted besides**: things that found no place, how much each seed differs, requests, cost, time.
-- **If it is a yes**: the kind as a file in `formhouse`, and a trade in a town as the first use. If only what is there is good and the places are not: the model chooses the pieces, and an agent writes the places once. If neither: stop.
+| A kind from the model against | The owner prefers the model |
+| --- | --- |
+| dice: the same things and rules, any possible place as likely | **8 of 10**; by chance once in 18 times |
+| the standard rooms, written by hand: bedroom, dining, living, study, children's room | **2 of 9**, one pair "both bad" |
 
-It doesn't need the [30 rooms](#make-many-show-the-best-2026-12-30), and those don't need it: they ask whether a model can judge a finished room, this whether it can say what a room is.
+So it is nothing for usual rooms, and something for those without a program: a lighthouse keeper's room, a village library, a fisherman's hut, a tea room.
+
+- **It knows what belongs where.** "Among the things in this room is a workbench": 43 of 45 things one would expect are in the first 20 of 124. Tools above the workbench 0.95, a mirror above the dresser 0.77, nightstands on both sides of the bed 0.99,
+  chairs around the table 0.98, those of a waiting room in a row 0.89.
+- **Plain names, not our descriptions**: with the `about` of the pieces it got worse. But a name must be plain: `mat` is an exercise mat, `cot` a baby's bed. About every third piece needed another word.
+- **Whole answers**: "on the wall above the workbench" as one option, not a place and a partner apart. Those always go together.
+- **It can't count** beside a list of things. By itself, with "none, one, two or more", it can.
+- **What code knows isn't asked**: a stove is never offered the middle of the room.
+- **Why the rooms by hand are better**: they place **groups**, not pieces (sofa, table, chair and lamp as one thing with its distances), choose sizes to fit, and use the second arm of an L. Taste comes from the building blocks, the model adds breadth.
+
+Next, not tried: some twelve groups written once by hand (to sit together, to eat, to sleep, to work, to read, to cook, to wait, to sell, to store, to wash, to craft, to dress), of use to any room and to an agent. The model then only says which of them a kind of room has.
+
+## Say what is good, and search (2026-12-30)
+
+The owner's aim behind all this: **an agent says what makes something good, and our algorithms make variants until one fits.** The same three parts for a room, a house and a place:
+
+| Part | Question | By | Is there |
+| --- | --- | --- | --- |
+| Make | what could it be? | a seed and options | yes, on every level |
+| Check | does it hold? | code, free | mostly: `checkHouse`, `quantities`, `freeFloor` (trial); short names are missing |
+| Judge | does it feel right? | a small model, about a text or a picture | a function of the host; a picture for a script is missing |
+
+```ts
+// A draft, nothing of it runs
+const best = await bestOf({
+  make: (seed) => town({ layout: 'old-town', seed }),
+  must: [has('church'), (t) => t.houses > 40],
+  score: [look('The square is the clear centre'), look('The streets feel narrow and old')],
+  tries: 50,
+})
+```
+
+- **A condition is a function**, so `has` and `look` serve every level, an agent writes its own, and no algorithm has to know of them. [No solver for all levels](levels.md#rules) stays true: this stands outside and only chooses.
+- **What it finds is written down** as a seed and options. Nothing is asked while something is drawn, and formhouse asks nobody: `look` belongs to the host.
+- **A test of ours is the same with fixed tasks**: ten of them ("a tea room by the sea"), solved by an agent with the old and the new version, mistakes counted by code, ten pairs picked blind by a person. That took a minute a round.
+- **Not known: whether a small model tells a good picture from a bad one.** A [first look](weights.md#a-first-look-at-many-seeds) had the levels close together. If it can't, `check` still holds and `look` only sorts roughly.
+- **First step**: one case from end to end, outside the package. 30 old towns, the broken ones dropped by code, the others judged by picture, three shown; does a person take those rather than three by chance? `bestOfMany` ([pull request 94](https://github.com/phil65/formhouse/pull/94)) is the
+  search.
 
 ## Building in larger steps (2026-12-30)
 
