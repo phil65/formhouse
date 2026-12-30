@@ -19,6 +19,7 @@ import {
 } from '../house/place.js'
 import {
   bounds,
+  clearSize,
   type Corner,
   DIRECTION_VECTOR,
   floorElevation,
@@ -37,18 +38,20 @@ import { moveWall } from '../house/move-wall.js'
 import { addRoom, type Division, joinRooms, type NewRoom, type RoomChange, splitRoom } from '../house/room-ops.js'
 import { shellHouse } from '../house/shell.js'
 import { addStorey, type NewStorey } from '../house/storey.js'
-import { growPlan, type PlanWishes } from '../scenery/plans/index.js'
-import { type TriedPlan, tryPlan } from '../scenery/plans/try.js'
+import { growPlan, type PlanGrowth, type PlanWishes } from '../scenery/plans/index.js'
+import { emptySpot, floorWays, freeFloor, windowSides } from '../house/room-free.js'
 import { lengthOf } from '../house/motion.js'
 import { powerOf } from '../house/power.js'
 import { quantities } from '../house/quantities.js'
 import {
+  type Floor,
   type House,
   type HouseObject,
   LINE_TYPES,
   type P2,
   type PhotoMaterial,
   type Rect,
+  type Room,
   type Side,
   type View,
 } from '../house/schema.js'
@@ -56,10 +59,25 @@ import { roofItemBounds } from '../house/roof.js'
 import { isStairs, stairsToNowhere } from '../house/stairs.js'
 import type { HouseStore } from '../house/store.js'
 import { underlaySize } from '../house/underlay.js'
-import { MOST_WARNINGS, type Warning, WARNING_KINDS, type WarningKind, warningLines } from '../house/problem.js'
+import {
+  type Fault,
+  MOST_WARNINGS,
+  type Warning,
+  WARNING_KINDS,
+  type WarningKind,
+  warningLines,
+} from '../house/problem.js'
 import { fileProblems } from '../house/files.js'
-import type { FindRoom } from '../house/rooms.js'
-import { filled, type FindProp, namesProps, type NamedProp, type WrittenHouse } from '../house/props.js'
+import { type FindRoom, isFurnished, roomKey, thingsOf } from '../house/rooms.js'
+import {
+  filled,
+  type FilledHouse,
+  type FindProp,
+  namesProps,
+  type NamedProp,
+  roomFaults,
+  type WrittenHouse,
+} from '../house/props.js'
 import { asking, isAlike, propRunner, readOnce, refuseBroken } from '../props/edit.js'
 import type { PropsOptions } from '../props/fill.js'
 import { bringOwn, isFileName, isPattern, ownOf, patternImage, svgOf } from '../house/pattern.js'
@@ -86,6 +104,7 @@ import {
   floorLine,
   furnitureLines,
   houseLine,
+  objectsIn,
   patternLines,
   powerText,
   roofLine,
@@ -95,7 +114,6 @@ import { filmGuide, filmReport, type FilmTry, isPoint, readFilm, readStill, rema
 import { dropFilm, findKept, keepFilm, newlyInTheWay, tryKept, writtenOf } from './kept.js'
 import { placeText, troubleAt } from './camera.js'
 import { guideText, MEANT_HINT } from './guides.js'
-import { type TriedRoom, tryRoom } from './try-room.js'
 import { Refit, settable } from './refit.js'
 import { weigher } from './weight.js'
 import { UNDERLAY_GUIDE } from './underlays.js'
@@ -127,6 +145,15 @@ const edges = ([west, south, east, north]: Rect) => ({
 })
 
 const middle = ([west, south, east, north]: Rect) => ({ x: round((west + east) / 2), y: round((south + north) / 2) })
+
+const cachedWays = new WeakMap<House, Map<string, Map<Room, string[]>>>()
+function waysOn(house: House, floor: Floor): Map<Room, string[]> {
+  let floors = cachedWays.get(house)
+  if (!floors) cachedWays.set(house, (floors = new Map()))
+  let ways = floors.get(floor.id)
+  if (!ways) floors.set(floor.id, (ways = floorWays(house, floor)))
+  return ways
+}
 
 function objectBounds(object: HouseObject): Rect {
   const [w, d] = objectSize(object)
@@ -186,6 +213,9 @@ export function thing(house: House, found: Found): Bag {
         ...middle(box),
         ...edges(box),
         area: round(roomArea(house, floor, item)),
+        size: clearSize(floor, item).map(round),
+        windows: windowSides(floor, item),
+        through: waysOn(house, floor).get(item) ?? [],
         objects: objects.map((o) => o.id),
       }
     }
@@ -444,6 +474,54 @@ const unfurnished = (house: WrittenHouse): WrittenHouse => ({
   floors: house.floors.map((floor) => ({ ...floor, rooms: floor.rooms.map(({ from: _, ...room }) => room) })),
 })
 
+function mergeProps(prev: FindProp | undefined, next: FindProp, nextKeys: ReadonlyMap<string, string>): FindProp {
+  const room: FindRoom = (house, item) => {
+    if (nextKeys.has(item.id)) {
+      const floor = house.floors.find((one) => one.rooms.includes(item))
+      if (floor && isFurnished(item) && roomKey(house, floor, item) === nextKeys.get(item.id))
+        return next.room?.(house, item)
+    }
+    return prev?.room?.(house, item) ?? (nextKeys.has(item.id) ? next.room?.(house, item) : undefined)
+  }
+  return Object.assign((object: NamedProp) => next(object) ?? prev?.(object), { room })
+}
+
+function roomKeysOf(house: WrittenHouse, of: FindProp | undefined): Map<string, string> {
+  const keys = new Map<string, string>()
+  if (!of?.room) return keys
+  for (const floor of house.floors)
+    for (const room of floor.rooms)
+      if (isFurnished(room) && of.room(house, room) && !roomFaults(house, room, of, 'error').length)
+        keys.set(room.id, roomKey(house, floor, room))
+  return keys
+}
+
+interface FurnishedEntry {
+  error?: string
+  of?: FindProp
+  keys: Map<string, string>
+  things: string[]
+}
+
+interface Snapshot {
+  written: WrittenHouse
+  draft: House
+  liveRan: FindProp | undefined
+  furnishedKeys: Map<string, string>
+  changed: Set<string>
+  patterned: Set<string>
+  hints: Set<string>
+  planProblems: Warning[]
+  pictures: ViewTarget[]
+  shown: ViewTarget | undefined
+  selected: string[] | undefined
+  tries: Try[]
+  films: (FilmTry & { text: string })[]
+  filmed: Map<string, string>
+  keptAt: Map<string, House>
+  seeded: Set<string>
+}
+
 /**
  * Runs a program that isn't a text of the agent's, such as that of a file, with the functions of the tool. The rooms are empty
  * to it: what furnishes them comes after the program and goes around what is there. An agent works in a house as it is; a program
@@ -495,11 +573,6 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
       /** Things that name a prop nobody has run yet. */
       const unknown: NamedProp[] = []
       const refit = new Refit(furniture)
-      const props: FindProp | undefined =
-        options.props &&
-        Object.assign((object: NamedProp) => asking(ran, unknown)(object), {
-          room: (...[house, room]: Parameters<FindRoom>) => (running ? undefined : ran?.room?.(house, room)),
-        })
       const read = options.props && readOnce(options.props)
       const runNamed =
         options.props && propRunner(before, read!, running && { timeout: running.timeout, signal: running.signal })
@@ -508,6 +581,13 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
       // A file may be another one by now.
       const old = ran
       ran = runNamed && hasNamed(before) ? await runNamed([], old) : undefined
+      let liveRan = ran
+      let furnishedKeys = roomKeysOf(before, ran)
+      const props: FindProp | undefined =
+        options.props &&
+        Object.assign((object: NamedProp) => asking(liveRan, unknown)(object), {
+          room: (...[house, room]: Parameters<FindRoom>) => (running ? undefined : liveRan?.room?.(house, room)),
+        })
       /** The house with what is in its props, to look at. `written` is the one that is changed. */
       const whole = (house: WrittenHouse): House => (props && hasNamed(house) ? filled(house, props) : house)
       const start = whole(before)
@@ -523,6 +603,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
       /** Patterns drawn or changed: materials, which have no ids of their own. */
       const patterned = new Set<string>()
       const hints = new Set<string>()
+      let planProblems: Warning[] = []
       const pictures: ViewTarget[] = []
       let shown: ViewTarget | undefined
       /** What the person has selected after this program; undefined: what they had. */
@@ -534,6 +615,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
       const filmed = new Map<string, string>()
       /** The house as it was when this program kept a film: what it changed after that is looked at. */
       const keptAt = new Map<string, typeof start>()
+      const marks: Snapshot[] = []
 
       /** Refusals reach the program as errors it can catch, with the line they came from. */
       const guard = <T>(work: () => T): T => {
@@ -558,17 +640,15 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           for (const text of result.joined) hints.add(`${text[0]!.toUpperCase()}${text.slice(1)}.`)
           return result.changed
         })
-      /** What `tryRoom` saw, by the house it was in: the program may run again, and each room takes a while. */
-      const tried = new Map<string, TriedRoom>()
       // JSON has no NaN: it would be the key of null, which is allowed.
       const keyOf = (...all: unknown[]) =>
         JSON.stringify(all, (_, value: unknown) =>
           typeof value === 'number' && !Number.isFinite(value) ? String(value) : value,
         )
-      const keyOfTry = (id: unknown, fields: unknown) => keyOf(written, isBag(id) ? id.id : id, fields)
-      /** The same for plans, by their wishes. */
-      const planned = new Map<string, TriedPlan>()
-      /** The rooms this program gave a seed. */
+      /** Cached across replay rounds: furnishing and floor plans. */
+      const furnishCache = new Map<string, FurnishedEntry>()
+      const planned = new Map<string, PlanGrowth>()
+      /** The rooms this program gave a seed since they were last furnished. */
       const seeded = new Set<string>()
       /** A room is furnished once the program has run: what it reads between two seeds is not of the first one. */
       const noteSeeds = (was: WrittenHouse, is: WrittenHouse) => {
@@ -577,7 +657,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           if (seed === old.get(id)) continue
           if (seeded.has(id))
             hints.add(
-              `This program gave "${id}" several seeds, and only the last one was furnished: what it read before that is not of the others. tryRoom("${id}", {seed}) looks at one after the other, see guide("rooms").`,
+              `This program gave "${id}" several seeds, and only the last one was furnished: what it read before that is not of the others. Call furnish("${id}") before reading it, see guide("rooms").`,
             )
           seeded.add(id)
         }
@@ -687,8 +767,19 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         const old = new Set(surfaceFaults(before, known).map(({ message }) => wrong(message)))
         return [...own, ...surfaceFaults(now, known).filter(({ message }) => !old.has(wrong(message)))]
       }
+      const roomWarnings = (ids: string[]): Fault[] => {
+        if (!liveRan) return []
+        const wanted = new Set(ids)
+        return written.floors.flatMap(({ rooms }) =>
+          rooms
+            .filter((room) => wanted.has(room.id) && isFurnished(room))
+            .flatMap((room) => roomFaults(written, room, liveRan!, 'warning')),
+        )
+      }
       const warnings = (ids: string[], before = start): Warning[] => {
         const all = [
+          ...planProblems,
+          ...asWarnings(roomWarnings(ids)),
           ...asWarnings(faultsAfter(before, draft, ids)),
           ...asWarnings(blockedWays(before, draft, ids)),
           ...stairsToNowhere(before, draft).map((message): Warning => ({ kind: 'stairs', message })),
@@ -696,6 +787,58 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           ...asWarnings(surfaces(ids, before)),
         ]
         return [...new Map(all.map((one) => [one.message, one])).values()]
+      }
+      const furnishTargets = (arg: unknown): { floor: Floor; room: Room }[] => {
+        if (arg === undefined || arg === null)
+          return written.floors.flatMap((floor) => floor.rooms.filter(isFurnished).map((room) => ({ floor, room })))
+        const ids = new Set(idsOf(arg, 'room'))
+        return written.floors.flatMap((floor) =>
+          floor.rooms.filter((room) => ids.has(room.id) && isFurnished(room)).map((room) => ({ floor, room })),
+        )
+      }
+      const targetedHouse = (targets: { floor: Floor; room: Room }[]): WrittenHouse => {
+        const keep = new Set(targets.map(({ room }) => room.id))
+        return {
+          ...written,
+          floors: written.floors.map((floor) => ({
+            ...floor,
+            rooms: floor.rooms.map((room) => {
+              if (keep.has(room.id) || !isFurnished(room)) return room
+              const { from: _, options: __, seed: ___, changes: ____, ...plain } = room
+              return plain
+            }),
+          })),
+        }
+      }
+      const furnishKey = (targets: { floor: Floor; room: Room }[]) => {
+        const propObjects = written.objects.filter(({ from }) => from !== undefined)
+        const floors = written.floors.map(({ id, height, rooms }) => [
+          id,
+          height,
+          rooms.flatMap(({ look, outline }) => (look === undefined ? [] : [[look, outline]])),
+        ])
+        return keyOf(
+          written.look,
+          floors,
+          propObjects,
+          targets.map(({ floor, room }) => [roomKey(written, floor, room), room.changes ?? null]),
+        )
+      }
+      const measureRoom = (id: unknown, measure: (house: FilledHouse, room: string) => number): number => {
+        const roomId = must(id, 'room').id
+        const found = find(written, roomId, 'room')
+        if (found && isFurnished(found.item)) {
+          const key = roomKey(written, found.floor, found.item)
+          if (furnishedKeys.get(roomId) !== key) {
+            const how =
+              options.props && !running
+                ? `call furnish("${roomId}") first`
+                : 'rooms with from are furnished after the program runs'
+            const why = furnishedKeys.has(roomId) ? 'changed since it was furnished' : 'is not furnished yet'
+            throw new Error(`room "${roomId}" ${why}: ${how}`)
+          }
+        }
+        return measure(draft as FilledHouse, roomId)
       }
       const asOp = (type: unknown, fields: unknown, to: unknown) => {
         const item: Bag = { ...(isBag(fields) ? fields : {}) }
@@ -788,20 +931,99 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
             }),
           ),
         }),
-        // The room is furnished before the call: the program waits for it.
+        mark: Host.fn(() => {
+          marks.push({
+            written,
+            draft,
+            liveRan,
+            furnishedKeys: new Map(furnishedKeys),
+            changed: new Set(changed),
+            patterned: new Set(patterned),
+            hints: new Set(hints),
+            planProblems: [...planProblems],
+            pictures: [...pictures],
+            shown,
+            selected: selected && [...selected],
+            tries: [...tries],
+            films: [...films],
+            filmed: new Map(filmed),
+            keptAt: new Map(keptAt),
+            seeded: new Set(seeded),
+          })
+          return marks.length
+        }),
+        back: Host.fn(([point]) => {
+          if (typeof point !== 'number' || !Number.isInteger(point) || point < 1 || point > marks.length)
+            throw fail('back(mark): pass the mark that mark() returned')
+          const saved = marks[point - 1]!
+          written = saved.written
+          draft = saved.draft
+          liveRan = saved.liveRan
+          furnishedKeys = new Map(saved.furnishedKeys)
+          changed.clear()
+          for (const id of saved.changed) changed.add(id)
+          patterned.clear()
+          for (const name of saved.patterned) patterned.add(name)
+          hints.clear()
+          for (const text of saved.hints) hints.add(text)
+          planProblems = [...saved.planProblems]
+          pictures.splice(0, pictures.length, ...saved.pictures)
+          shown = saved.shown
+          selected = saved.selected && [...saved.selected]
+          tries.splice(0, tries.length, ...saved.tries)
+          films.splice(0, films.length, ...saved.films)
+          filmed.clear()
+          for (const entry of saved.filmed) filmed.set(...entry)
+          keptAt.clear()
+          for (const entry of saved.keptAt) keptAt.set(...entry)
+          seeded.clear()
+          for (const id of saved.seeded) seeded.add(id)
+        }),
+        freeFloor: Host.fn(([room]) => guard(() => measureRoom(room, freeFloor))),
+        emptySpot: Host.fn(([room]) => guard(() => measureRoom(room, emptySpot))),
+        // The rooms are furnished before the call returns: the program waits for it.
         ...(options.props &&
           !running && {
-            tryRoom: Host.observe(
-              Host.fn(([id, fields]) => structuredClone(tried.get(keyOfTry(id, fields))!)),
+            furnish: Host.observe(
+              Host.fn(([arg]) => {
+                const targets = furnishTargets(arg)
+                if (!targets.length && !written.objects.some(({ from }) => from !== undefined)) return []
+                const entry = furnishCache.get(furnishKey(targets))!
+                if (entry.error) throw fail(`furnish: ${entry.error}`)
+                liveRan = mergeProps(liveRan, entry.of!, entry.keys)
+                for (const [id, key] of entry.keys) {
+                  furnishedKeys.set(id, key)
+                  seeded.delete(id)
+                }
+                draft = whole(written)
+                return [...entry.things]
+              }),
               {
-                async before({ args: [id, fields], signal }) {
-                  const key = keyOfTry(id, fields)
-                  if (tried.has(key)) return
-                  const room = must(id, 'room').id
+                async before({ args: [arg], signal }) {
+                  // A break before each: without one a cached loop goes on past the time limit.
+                  await new Promise<void>((go) => setTimeout(go, 0))
+                  const targets = furnishTargets(arg)
+                  if (!targets.length && !written.objects.some(({ from }) => from !== undefined)) return
+                  const key = furnishKey(targets)
+                  if (furnishCache.has(key)) return
+                  const targeted = targetedHouse(targets)
                   try {
-                    tried.set(key, await tryRoom(written, room, fields, { read: read!, known: ran, signal }))
+                    const of = await propRunner(targeted, read!, { signal })([], ran, targeted)
+                    for (const { room } of targets) {
+                      const [wrong] = roomFaults(targeted, room, of, 'error')
+                      if (wrong) {
+                        furnishCache.set(key, { error: wrong.message, keys: new Map(), things: [] })
+                        return
+                      }
+                    }
+                    const keys = new Map(targets.map(({ floor, room }) => [room.id, roomKey(written, floor, room)]))
+                    const things = targets.flatMap(({ room }) => {
+                      const made = of.room?.(targeted, room)
+                      return made ? thingsOf(targeted, room, made).things.map((one) => one.id) : []
+                    })
+                    furnishCache.set(key, { of, keys, things })
                   } catch (error) {
-                    throw error instanceof Error ? fail(`tryRoom: ${error.message}`) : error
+                    throw error instanceof Error ? fail(`furnish: ${error.message}`) : error
                   }
                 },
               },
@@ -971,29 +1193,28 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           for (const text of notes) hints.add(`moveWall: ${text}.`)
           return done
         }),
-        tryPlan: Host.observe(
-          Host.fn(([fields = {}]) => structuredClone(planned.get(keyOf(fields))!)),
+        growPlan: Host.observe(
+          Host.fn(([fields = {}]) =>
+            guard(() => {
+              const { house, problems } = planned.get(keyOf(fields))!
+              if (!house) throw new Error(`growPlan: ${problems[0]!.message}. See guide("rooms")`)
+              const next: WrittenHouse = { ...structuredClone(house), name: written.name }
+              for (const { id, kind } of [...entries(written), ...entries(next)])
+                if (kind !== 'house' && kind !== 'scene') changed.add(id)
+              planProblems = problems.map(({ message }): Warning => ({ kind: 'plan', message }))
+              change(next)
+              return next.floors.flatMap((floor) => floor.rooms.map((room) => room.id))
+            }),
+          ),
           {
             async before({ args: [fields = {}] }) {
-              const key = keyOf(fields)
-              if (planned.has(key)) return
               // A break before each: without one a loop of these goes on past the time limit, and the page stands still.
               await new Promise<void>((go) => setTimeout(go, 0))
-              guard(() => planned.set(key, tryPlan(fields as PlanWishes)))
+              const key = keyOf(fields)
+              if (planned.has(key)) return
+              guard(() => planned.set(key, growPlan(fields as PlanWishes)))
             },
           },
-        ),
-        growPlan: Host.fn(([fields]) =>
-          guard(() => {
-            const { house, problems } = growPlan(fields as PlanWishes)
-            if (!house) throw new Error(`growPlan: ${problems[0]!.message}. See guide("rooms")`)
-            house.name = written.name
-            for (const { id, kind } of [...entries(written), ...entries(house)])
-              if (kind !== 'house' && kind !== 'scene') changed.add(id)
-            change(house)
-            for (const { message } of problems) hints.add(`growPlan: ${message}`)
-            return house.floors.flatMap((floor) => floor.rooms.map((room) => room.id))
-          }),
         ),
         shell: Host.fn(([fields]) =>
           guard(() => {
@@ -1002,6 +1223,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
             if (wrong) throw new Error(`shell: ${wrong}`)
             for (const { id, kind } of [...entries(written), ...entries(house)])
               if (kind !== 'house' && kind !== 'scene') changed.add(id)
+            planProblems = []
             change(house)
             return house.floors[0]!.rooms[0]!.id
           }),
@@ -1059,9 +1281,19 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
             all.filter((one) => kind === undefined || one.kind === kind).map(({ message }) => message)
           if (id !== undefined) {
             const ids = idsOf(id)
+            const inRooms = ids.flatMap((one) => {
+              const found = find(draft, one, 'room')
+              return found ? objectsIn(draft, found.floor, found.item).map(({ id }) => id) : []
+            })
+            const placeIds = [...new Set([...ids, ...inRooms])]
             const looks = known ? surfaceFaults(store.filled(draft), known, ids) : []
             return texts(
-              asWarnings([...placementFaults(draft, ids), ...buildingFaults(draft, undefined, ids), ...looks]),
+              asWarnings([
+                ...roomWarnings(ids),
+                ...placementFaults(draft, placeIds),
+                ...buildingFaults(draft, undefined, ids),
+                ...looks,
+              ]),
             )
           }
           // Nothing is changed yet: it is about the last change, of which the agent may have heard only a part. Not when
@@ -1091,9 +1323,24 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           ? running.run(globals())
           : runProgram(String(code ?? ''), globals, { foreign: options.foreign, timeout })
       let heard = before
+      const allFurnished = (house: WrittenHouse): boolean => {
+        if (!liveRan) return false
+        if (house.objects.some((one) => one.from !== undefined && !liveRan!(one))) return false
+        for (const floor of house.floors)
+          for (const room of floor.rooms)
+            if (isFurnished(room) && furnishedKeys.get(room.id) !== roomKey(house, floor, room)) return false
+        return true
+      }
       /** Everything it asked for has run, for rooms as high as they are now and in their looks. */
       const isKnown = () =>
-        !refit.isOpen && !unknown.length && (!hasNamed(written) || (ran ? isAlike(written, heard) : !runNamed))
+        !refit.isOpen &&
+        !unknown.length &&
+        (!hasNamed(written) || !runNamed || (ran && isAlike(written, heard)) || (!running && allFurnished(written)))
+      const isFinalError = (error: unknown) =>
+        error instanceof ProgramError &&
+        (error.endless ||
+          error.message.includes('call furnish(') ||
+          error.message.includes('are furnished after the program runs'))
       /** How large a prop is, is only known once it has run: then the program begins anew. */
       const { value, logs } = await (async () => {
         for (let round = 0; round < MAX_ROUNDS; round++) {
@@ -1101,22 +1348,30 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
             const result = await run()
             if (isKnown()) return result
           } catch (error) {
-            // What took too long would take as long again.
-            if (isKnown() || (error instanceof ProgramError && error.endless)) throw error
+            // What took too long, or asked for an unfurnished room, would fail the same way again.
+            if (isKnown() || isFinalError(error)) throw error
           }
           heard = written
           await refit.make()
-          if (runNamed && (unknown.length || hasNamed(heard)))
-            ran = await runNamed(unknown.splice(0), ran ?? old, running ? unfurnished(heard) : heard)
+          if (runNamed && (unknown.length || hasNamed(heard))) {
+            const cached =
+              !unknown.length && !running ? furnishCache.get(furnishKey(furnishTargets(undefined))) : undefined
+            ran = cached?.of ?? (await runNamed(unknown.splice(0), ran ?? old, running ? unfurnished(heard) : heard))
+          }
+          liveRan = ran
+          furnishedKeys = roomKeysOf(before, ran)
           change(before)
           for (const list of [changed, patterned, hints, seeded, filmed, keptAt]) list.clear()
-          for (const list of [pictures, tries, films]) list.length = 0
+          for (const list of [pictures, tries, films, marks]) list.length = 0
+          planProblems = []
           shown = selected = undefined
         }
         throw new Error(
           'Nothing was changed: the program names other props, other options, looks or heights of floors each time it runs.',
         )
       })()
+      if (!running && liveRan && liveRan !== ran)
+        ran = furnishCache.get(furnishKey(furnishTargets(undefined)))?.of ?? liveRan
       if (!active()) throw new Error('Nothing was done: the person has opened another house. Stop here.')
       if (store.house !== before)
         throw new Error('Nothing was changed: the person changed the house just now. Run it again.')

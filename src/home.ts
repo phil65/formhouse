@@ -8,12 +8,11 @@ import type { P2, Side } from './house/schema.js'
 import type { NewShell } from './house/shell.js'
 import type { NewStorey } from './house/storey.js'
 import type { PlanWishes } from './scenery/plans/index.js'
-import type { TriedPlan } from './scenery/plans/try.js'
 
 export type { P2, P3, Side } from './house/schema.js'
 export type { Dice } from './sandbox/dice.js'
 export type { Options, OptionsOf } from './sandbox/options.js'
-export type { Division, NewRoom, NewShell, NewStorey, PlanWishes, Quantities, TriedPlan }
+export type { Division, NewRoom, NewShell, NewStorey, PlanWishes, Quantities }
 
 /** Something of the house as it is now. Its other fields are those of the house, such as `type`, `surface`, `exterior`. */
 export interface Item {
@@ -44,8 +43,14 @@ declare global {
   function shell(fields: NewShell): string
   /** A whole home from wishes in the place of what is there; gives the ids of its rooms. */
   function growPlan(wishes: PlanWishes): string[]
-  /** The same only to look at: what is there stays. With the seed one likes best `growPlan` makes it. */
-  function tryPlan(wishes: PlanWishes): TriedPlan
+  /** Keeps this state of the house so `back` can return to it. */
+  function mark(): number
+  /** Puts the house back to the state at `mark`: reusable, so a loop can try variants. */
+  function back(point: number): void
+  /** Share of a room's floor on which nothing stands, 0 to 1. Only for rooms without `from`. */
+  function freeFloor(room: string | Item): number
+  /** Metres across the widest free circle on a room's floor. Only for rooms without `from`. */
+  function emptySpot(room: string | Item): number
   /** One more room at the side of another; gives its id. */
   function addRoom(fields: NewRoom): string
   /** Makes a room of a part of another; gives its id. */

@@ -4,14 +4,18 @@ import {
   type FilledHouse,
   fillProps,
   freeFloor,
+  growPlan,
   type House,
   type HouseObject,
   objectSize,
   type P2,
   roomArea,
+  roomThrough,
+  roomWindows,
 } from '../src/index'
 import { shellHouse } from '../src/house/shell'
 import { bedroomHouse } from './bedroom'
+import example from './house.json'
 
 const bed = { id: 'b', type: 'bed', floor: 'ground', position: [1.3, 1.3] as P2, rotation: 0 }
 const [width, depth] = objectSize(bed)
@@ -27,10 +31,12 @@ function shell(): House {
 }
 const both = (house: FilledHouse, room: string) => [freeFloor(house, room), emptySpot(house, room)]
 
-test('the main entry has both', async () => {
+test('the main entry has all room measures', async () => {
   const main: object = await import('../src/index')
   expect(Object.keys(main)).toContain('freeFloor')
   expect(Object.keys(main)).toContain('emptySpot')
+  expect(Object.keys(main)).toContain('roomThrough')
+  expect(Object.keys(main)).toContain('roomWindows')
 })
 
 test('what code can say of a room: how much of the floor is free, and how wide the emptiest spot is', async () => {
@@ -199,3 +205,20 @@ test('a number is no judgement: of eight seeds of a small bedroom those without 
   expect(free(false).length).toBeGreaterThan(0)
   expect(Math.min(...free(false))).toBeGreaterThan(Math.max(...free(true)))
 }, 60_000)
+
+test('roomThrough and roomWindows work on any house, not only growPlan', () => {
+  const house = example as unknown as House
+  // On ground floor hall is rooms[1], on upper floor landing is rooms[2].
+  expect(roomThrough(house, 'hall')).toEqual([])
+  expect(roomThrough(house, 'living')).toEqual([])
+  expect(roomThrough(house, 'landing')).toEqual([])
+  expect(roomThrough(house, 'bedroom')).toEqual([])
+  expect(roomWindows(house, 'living')).toContain('west')
+  expect(roomWindows(house, 'hall')).toEqual([])
+  expect(() => roomThrough(house, 'attic')).toThrow('the house has no room "attic"')
+  expect(() => roomWindows(house, 'attic')).toThrow('the house has no room "attic"')
+
+  const flat = growPlan({ bedrooms: 2, type: 'flat', seed: 1 }).house!
+  expect(roomThrough(flat, 'hall')).toEqual([])
+  expect(roomWindows(flat, 'living').length).toBeGreaterThan(0)
+})

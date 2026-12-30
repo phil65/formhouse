@@ -130,9 +130,7 @@ Read `problems` even with a house. Warnings name missed wishes, an area off by m
 The same call in an agent program **replaces the whole house and plot**, keeps the name and returns the room ids.
 The `rooms` guide shows how to edit it afterwards.
 
-**To choose by a rule of one's own**, a program takes `tryPlan(wishes)`: the same plan, only to look at. It returns `{rooms, problems}`, and each room has `id`, `floor`, `area`, `size`,
-`windows` (the sides it has some to) and `through`, the rooms one has to walk through to get there from the hall. So a loop over seeds keeps the plan it wants, and `growPlan` makes it with that seed.
-For what no number says, a host brings a [decision model](weights.md#asked-by-a-host) along itself.
+**To try variants by a rule of one's own**, a program uses `mark()` and `back(mark)` around `growPlan(wishes)` (or any other edits). Each room in `house.rooms` has `area`, `size`, `windows` (the compass sides it has exterior windows or glass doors to) and `through` (the rooms one has to walk through from the hall or landing), and `problems()` has the plan's warnings. When the host hands in `props`, `furnish(ids?)` furnishes rooms inside the try so `freeFloor(room)`, `emptySpot(room)`, `house.text(room)` and `problems(room)` read them too. For what no number says, a host brings a [decision model](weights.md#asked-by-a-host) along itself.
 
 [`homeFrom`](weights.md#a-home-and-a-room) makes these wishes and a look from a sentence, with a decision model.
 
@@ -223,7 +221,7 @@ export default function shed({ width, windows }: OptionsOf<typeof options>, dice
 { "from": "shed.house.ts", "seed": 2, "options": { "width": 5.5 }, "changes": { "window": "none" } }
 ```
 
-- **What is there**: `house` to read, `shell`, `growPlan`, `tryPlan`, `addRoom`, `split`, `join`, `addStorey`, `moveWall`, `add`, `set`, `remove`, `edit`,
+- **What is there**: `house` to read, `shell`, `growPlan`, `mark`, `back`, `freeFloor`, `emptySpot`, `addRoom`, `split`, `join`, `addStorey`, `moveWall`, `add`, `set`, `remove`, `edit`,
   `check`, `problems`, `pattern`, `prop`, `power`, `quantities`, as in the [guide for programs](../src/agent/run-guide.ts). It begins with a small empty house:
   `shell` or `growPlan` put another in its place. What `import type` brings also tells an editor what these are.
 - **`options`** are those of a [piece](props.md): numbers with a range, words to choose from, colors, switches. The function gets them first,

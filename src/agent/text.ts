@@ -253,21 +253,15 @@ function wholeText(house: House): string {
   ].join('\n')
 }
 
-/** A room by its id, whatever that is: `garden` may be one, too. */
-export function describeRoom(house: House, id: string): string {
-  const found = find(house, id, 'room')
-  if (!found) throw new Error(unknownId(house, id, 'room'))
-  return describe(house, found).join('\n')
-}
-
 /** The plan as compact text: everything, or one part (a floor, a room, "outside", any id). */
 export function describeHouse(house: House, part?: string): string {
   if (!part || part === 'house')
     return `${house.name}. Metres; x = east, y = north; object sizes are width x depth x height.\n${wholeText(house)}`
-  if (part === 'outside' || part === 'scene' || part === 'garden') return outsideLines(house).join('\n')
+  if (part === 'outside' || part === 'scene') return outsideLines(house).join('\n')
   const found = find(house, part)
-  if (!found) throw new Error(`${unknownId(house, part)} Or use "outside".`)
-  return describe(house, found).join('\n')
+  if (found) return describe(house, found).join('\n')
+  if (part === 'garden') return outsideLines(house).join('\n')
+  throw new Error(`${unknownId(house, part)} Or use "outside".`)
 }
 
 const kilowatts = (watts: number) => (watts < 1000 ? `${n(watts)} W` : `${n(watts / 1000)} kW`)

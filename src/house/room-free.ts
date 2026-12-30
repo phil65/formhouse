@@ -4,11 +4,12 @@
  * and the things of a room that furnishes itself are among the others.
  */
 import { STEP } from './grid.js'
-import { footprint, stairOpenings, wallFootprint } from './place.js'
-import { bounds, clearOutline, pointInPolygon } from './plan.js'
+import { footprint, openingRooms, outerSide, stairOpenings, wallFootprint } from './place.js'
+import { bounds, clearOutline, pointInPolygon, roomAt, sideOf, wallDirection } from './plan.js'
 import type { FilledHouse } from './props.js'
 import { failureOf, idIn, isFilledRoom, isFurnished } from './rooms.js'
-import type { Floor, HouseObject, P2, Rect, Room } from './schema.js'
+import type { Floor, House, HouseObject, P2, Rect, Room, Side } from './schema.js'
+import { isStairs } from './stairs.js'
 import { hangs, isInTheWay } from './ways.js'
 
 /** Metres from one line across the floor to the next. */
@@ -76,17 +77,21 @@ function thingsOn(house: FilledHouse, floor: Floor, box: Rect): P2[][] {
   return near.filter((one) => isInTheWay(house, one) && !hangs(one)).map((one) => footprint(one))
 }
 
-function laidOut(house: FilledHouse, id: string): Laid {
+function roomIn(house: House, id: string): { floor: Floor; room: Room } {
   for (const floor of house.floors) {
     const room = floor.rooms.find((one) => one.id === id)
-    if (!room) continue
-    refuseUnfilled(house, room)
-    const walls = clearOutline(floor, room)
-    const box = bounds(walls)
-    return { walls, gone: goneFrom(house, floor, box), things: thingsOn(house, floor, box) }
+    if (room) return { floor, room }
   }
   const rooms = house.floors.flatMap(({ rooms }) => rooms.map((one) => `"${one.id}"`))
   throw new RangeError(`the house has no room "${id}": there ${rooms.length ? `are ${rooms.join(', ')}` : 'is none'}`)
+}
+
+function laidOut(house: FilledHouse, id: string): Laid {
+  const { floor, room } = roomIn(house, id)
+  refuseUnfilled(house, room)
+  const walls = clearOutline(floor, room)
+  const box = bounds(walls)
+  return { walls, gone: goneFrom(house, floor, box), things: thingsOn(house, floor, box) }
 }
 
 /** Numbers from one edge to the other, `step` apart. */
@@ -174,4 +179,78 @@ export function emptySpot(house: FilledHouse, room: string): number {
   const edges = [walls, ...shut]
   const widest = free.reduce((most, at) => Math.max(most, Math.min(...edges.map((shape) => awayFrom(at, shape)))), 0)
   return Math.round(widest * 20) / 10
+}
+
+const roomsAt = (floor: Floor, isWanted: (type: string) => boolean) =>
+  floor.walls.flatMap((wall) =>
+    wall.openings
+      .filter(({ type }) => isWanted(type))
+      .map((opening) => ({
+        wall,
+        opening,
+        rooms: openingRooms(floor, wall, opening).filter((one): one is Room => one !== undefined),
+      })),
+  )
+
+/** Where one enters a floor: front door, stairs from below, or stairs on the floor; else its first room. */
+function entryRoom(house: House, floor: Floor): Room | undefined {
+  if (!floor.rooms.length) return undefined
+  const extDoors = roomsAt(floor, (type) => type === 'door').filter(({ wall, rooms }) => wall.exterior && rooms.length)
+  const front = extDoors.find(({ opening }) => opening.id === 'front-door') ?? extDoors[0]
+  if (front) return front.rooms[0]
+  for (const hole of stairOpenings(house, house.floors.indexOf(floor))) {
+    const [w, s, e, n] = bounds(hole)
+    const landed = roomAt(floor, [(w + e) / 2, (s + n) / 2])
+    if (landed) return landed
+  }
+  const flatDoor = roomsAt(floor, (type) => type !== 'window').find(({ opening }) => opening.id === 'front-door')
+  if (flatDoor) return flatDoor.rooms.find(({ id }) => id !== 'stairwell') ?? flatDoor.rooms[0]
+  for (const one of house.objects) {
+    if (one.floor !== floor.id || !isStairs(one.type) || one.solid === false) continue
+    const room = roomAt(floor, one.position)
+    if (room) return room
+  }
+  return floor.rooms[0]
+}
+
+/** From the entry of a floor to every room, through as few others as there can be. */
+export function floorWays(house: House, floor: Floor): Map<Room, string[]> {
+  const entry = entryRoom(house, floor)
+  if (!entry) return new Map()
+  const doors = roomsAt(floor, (type) => type !== 'window')
+  const ways = new Map<Room, string[]>([[entry, []]])
+  // A map goes on to what is added while one walks through it.
+  for (const [room, way] of ways)
+    for (const { rooms } of doors)
+      if (rooms.includes(room))
+        for (const next of rooms) if (!ways.has(next)) ways.set(next, room === entry ? [] : [...way, room.id])
+  return ways
+}
+
+/** The compass sides a room has exterior windows or glass doors to. */
+export function windowSides(floor: Floor, room: Room): Side[] {
+  const windows = roomsAt(floor, (type) => type === 'window' || type === 'glassdoor').filter(
+    ({ wall, rooms }) => wall.exterior && rooms.includes(room),
+  )
+  return [
+    ...new Set(
+      windows.map(({ wall }) => {
+        const [x, y] = wallDirection(wall)
+        const left = outerSide(floor, wall)
+        return sideOf([-y * left, x * left])
+      }),
+    ),
+  ]
+}
+
+/** The ids of the rooms one has to walk through from the hall or landing to reach this room. */
+export function roomThrough(house: House, room: string): string[] {
+  const { floor, room: found } = roomIn(house, room)
+  return floorWays(house, floor).get(found) ?? []
+}
+
+/** The compass sides this room has exterior windows or glass doors to. */
+export function roomWindows(house: House, room: string): Side[] {
+  const { floor, room: found } = roomIn(house, room)
+  return windowSides(floor, found)
 }
