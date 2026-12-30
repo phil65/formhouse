@@ -8,7 +8,7 @@ import { shellHouse } from './homes'
 setDefaultTimeout(60_000)
 
 /** A home of one bedroom. */
-function setup(options: { timeout?: number; active?: () => boolean } = {}, id = 'bedroom') {
+function setup(options: { timeout?: number } = {}, id = 'bedroom') {
   const house = shellHouse(4, 4, 1)
   Object.assign(house.floors[0]!.rooms[0]!, { id })
   const store = new HouseStore({ original: house })
@@ -59,15 +59,30 @@ test('wishes no plan fits are an error a program can catch', async () => {
 
 test('a loop over tryPlan finds a plan with all beds at the hall', async () => {
   const { store, run } = setup()
+  // With the first of these seeds a bedroom is behind another room, so the loop has something to look for.
+  const wishes = { bedrooms: 4, area: 140, rooms: ['dining', 'study'] }
   await run(`
-    const wishes = {people: 5, area: 140, rooms: ["dining", "study"]}
+    const wishes = ${JSON.stringify(wishes)}
     const beds = (seed) => tryPlan({...wishes, seed}).rooms.filter((r) => /^(bedroom|children)/.test(r.id) && r.through.length).length
-    let seed = 1
-    while (beds(seed) && seed < 10) seed++
+    let seed = 4
+    while (beds(seed) && seed < 14) seed++
     return growPlan({...wishes, seed})
   `)
+  const plans = Array.from({ length: 11 }, (_, i) => tryPlan({ ...wishes, seed: i + 4 }).rooms)
+  const isFine = (rooms: (typeof plans)[number]) =>
+    rooms.every(({ id, through }) => !/^(bedroom|children)/.test(id) || !through.length)
+  expect(isFine(plans[0]!)).toBe(false)
   const ids = store.house.floors.flatMap((floor) => floor.rooms.map(({ id }) => id))
-  expect(ids).toContain('study')
+  expect(ids).toEqual(plans.find(isFine)!.map(({ id }) => id))
+})
+
+test('each seed of a room is told as it is furnished', async () => {
+  const { run } = setup()
+  const texts: string[] = JSON.parse(
+    await run('return [1, 2, 3, 4, 5, 6].map((seed) => tryRoom("bedroom", {from: "bedroom", seed}).text)'),
+  )
+  expect(new Set(texts).size).toBe(6)
+  for (const text of texts) expect(text).toContain('bed')
 })
 
 test('a loop over plans ends at the time limit', async () => {
