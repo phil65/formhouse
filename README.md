@@ -80,6 +80,13 @@ assert.deepEqual(warning.path, ['objects', 0, 'surface'])
 // What it is about, to show only some: `WARNING_KINDS`. `warningLines` sums up a long list for an agent.
 assert.equal(warning.kind, 'material')
 
+// What is meant to be so, the thing says itself: a fern of one's own grows under the tree as a bush does.
+const fern = { id: 'fern', type: 'custom', position: [6, 4.5], rotation: 0 }
+house.objects.push({ ...fern, parts: [{ shape: 'cone', size: [0.8, 0.8, 0.9], surface: '#527d40' }] })
+assert.match(checkHouse(house)[0].message, /tree overlaps fern: move one of them/)
+house.objects.at(-1).as = 'bush'
+assert.equal(checkHouse(house).length, 1)
+
 delete house.floors[0].walls[0].thickness
 const [error] = checkHouse(house)
 assert.match(error.message, /thickness must be a number from 0.02 to 1.5 \(metres\), got nothing/)
@@ -90,6 +97,17 @@ assert.equal(error.id, house.floors[0].walls[0].id)
 // For editors: every field, what may be in it and what it means.
 assert.ok(houseSchema().$defs.wall.required.includes('thickness'))
 ```
+
+There is no list of warnings that somebody has accepted. Where something is meant to be the way it is, the thing says what it
+is, and the checks follow from that:
+
+- `as: "bush"` on a `custom` piece is the catalog type it is. It shares that type's name, power and use, and its rules of
+  placing: a plant of one's own stands in a hedge, a table of one's own has chairs under it.
+- `solid: false` is what takes no room: a beam under the roof, the cable of a lamp, flat stairs that only open the ceiling
+  over a room. Nothing is checked against it, doors open through it and ways lead through it. Of the thing itself only where it
+  is: in a room of its floor, or outside on the plot.
+- `group: "stadium"` on the stands, the roof and the pylons makes them one building, whose parts may touch and stand in each
+  other. Against walls, doors and all other things each of them is checked as before.
 
 ## A house in one file
 

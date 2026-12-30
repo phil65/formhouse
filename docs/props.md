@@ -44,6 +44,7 @@ export default function armchair(where: Where, dice: Dice, set: OptionsOf<typeof
 - A piece can say which catalog type it serves as. For example, `return { as: 'stove', parts }` gives it the usual 10,000 W and the
   translated name of a stove. An explicit `power` or `name` wins. A seat such as `as: 'toilet'` also puts the camera at sitting height.
   The shape and joints still come from the parts. The house may set `as` on a custom object too. Freezing keeps it.
+  The checks take the rules of placing of that type as well: `as: 'bush'` stands in a hedge as a bush does.
 - `lift` is how high it hangs where the house says nothing else.
 - `rest: true` on a part says that things can stand on it: a board, a table top, a seat. In the house a vase then has `stands: 'shelf/middle'`, with the name of
   the part, and stays on it when the shelf is moved or gets taller. The highest of them is the top, what `stands: 'shelf'` means; those as high as that one (the

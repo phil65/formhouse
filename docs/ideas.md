@@ -29,19 +29,35 @@ Decided so far: the warnings are help for the agent, not a list for the person t
 only hints. No list of accepted warnings on a thing: such a list says nothing about the thing, and
 the next change brings the warning back under another name. False alarms are fixed where they come from.
 
-The idea: the house says what a thing is, and the checks follow from that.
+The idea: the house says what a thing is, and the checks follow from that. Two of its three parts are built
+([README](../README.md#what-is-wrong-and-where), `src/house/meant.ts`):
 
-- **Takes no room**: a field on an object (a name is open: `solid: false`, `room: false`) for what is in nobody's way: a
-  void, a cable, a beam under the roof, decoration. Nothing is checked against it, and it is checked against nothing but
-  "inside the house".
-- **Behaves like**: a `custom` piece names the type whose rules it takes (`like: "bush"`, `like: "stairs"`). A plant of
-  one's own then may stand in a hedge, a staircase of one's own opens the floor above and may leave its room. Today only
-  catalog types have such rules (`belongTogether` and the stairs in `src/house/place.ts`).
+- **Takes no room** is `solid: false` on an object, for what is in nobody's way: a void, a cable, a beam under the roof,
+  decoration. Nothing is checked against it, doors open through it and ways lead through it. Of the thing itself only where it
+  is: in a room of its floor, or outside on the plot. `solid` because that is the word for what nothing bumps into; `room: false`
+  would read as "in no room", and a place has a `room` already.
+- **Behaves like** is `as`, which a `custom` piece had already for the name, the power and the use of a catalog type. It takes
+  the type's rules of placing now, too: a plant of one's own with `as: "bush"` stands in a hedge, a staircase of one's own with
+  `as: "stairs"` in the opening of the stairs. No second field: what is called a bush and counted as one behaves as one. So the
+  two are not one field (`like: "nothing"`): what takes no room is still something, as the flat `stairs` of a void are.
 - **An opening in a floor**: a field of its own instead of the trick with the stairs, for a void, a gallery, a shaft.
-  `stairOpenings` then is one source of openings among two.
+  `stairOpenings` then is one source of openings among two. Not built.
 
-Open: whether the first two are one field (`like: "nothing"`), what the helper is told about them (it must not use them to
-silence a real mistake), and whether a host shows them to the person.
+The helper reads about them in `guide("meant")`. The prompt has no room for the line of one more guide, so the notes after a
+change name it, once in a chat, when one of them is about a piece of one's own or about stairs as low as a void. The guide says
+what each is for, and that a real mistake is fixed and not said away. Each of them takes notes away and adds none; a thing in a
+wall, a thing in no room and a thing in one that is not of its building stay warnings (`test/meant.test.ts`).
+
+Open:
+
+- A staircase of one's own opens no floor above it. The opening comes from the `stairs` of the catalog, and with it what the
+  builders cut and what the areas leave out: until an opening is a field of its own, flat `stairs` with `solid: false` do that.
+  Such stairs still count as a way up, for routes and for the checks of the building.
+- What is built a few centimetres into a wall on purpose: `solid: false` says too much of a shelf in a niche.
+- `as` reaches the rules in `place.ts`. Doors that meet a chair of one's own (`swing.ts`) and the things ways lead to (`ways.ts`)
+  go by `type` still, and how a type stands (hung, from the ceiling, flat) is not taken: `lift` counts another way there.
+- A piece in a file says `as`, not yet `solid`.
+- Whether a host shows them to the person, and whether a check should tell of furniture that says it takes no room.
 
 ## The helper's guides on demand, as skills (2026-12-28)
 
@@ -202,9 +218,13 @@ how they are shown to the agent again, what a program in the history means whose
 ## Things that are one building (2026-12-29)
 
 The stands, the roof and the pylons of a stadium are things of their own that touch and stand in each other: 53 warnings at once, all of them meant to be.
-The idea: things say that they belong together (a common `group`, or a thing they are part of). Their parts may touch each other without a warning, against everything
-else they are checked as before, and they can be moved, hidden and counted as one. It goes further than "behaves like" [above](#things-that-are-meant-to-be-that-way-2026-12-28),
+Built ([README](../README.md#what-is-wrong-and-where)): things say that they belong together with a common `group`, any name. Their parts may touch and stand in each other
+without a warning; against everything else they are checked as before: walls, doors, things of no group or of another one. A name rather than a thing they are part of: none of
+the three is the stadium, and one that goes leaves the others as they are. It goes further than "behaves like" [above](#things-that-are-meant-to-be-that-way-2026-12-28),
 which is about one thing at a time.
+
+Open: that they can be moved, hidden and counted as one. A program finds them with `house.objects.filter((o) => o.group === "stadium")`, but no edit, view or tool takes a
+group in the place of an id, and `quantities` counts each part by itself. A door of one part that opens against another part is still told (`swing.ts`).
 
 ## One tool for the library, as programs (2026-12-29)
 
