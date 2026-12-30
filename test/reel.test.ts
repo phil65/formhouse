@@ -652,3 +652,34 @@ test('prepare makes stars beforehand and does not stamp time 0 for the first dra
     else delete (globalThis as { document?: unknown }).document
   }
 }, 30_000)
+
+test('changes of a lamp at the same time each go their own way: its color is done, and it still gets brighter', () => {
+  const of = testHouse('en')
+  const lamp = of.objects.find(({ id }) => id === 'living-lamp')!
+  lamp.on = false
+  const light = (things: object[]) => {
+    const { reel, drawn } = stage(of)
+    const film = reel([[{ focus: 'living-lamp' }, { seconds: 11 }]], { things })
+    film.prepare()
+    const at = [0.2, 0.5, 0.99, 1, 1.01, 2, 5, 9.9].map((time) => {
+      film.draw(time, FRAME)
+      const orders = new Set<number>()
+      let sum = 0
+      drawn.at(-1)!.traverseVisible((node) => {
+        if (node instanceof THREE.PointLight && node.parent?.parent) sum += node.intensity
+        if (node instanceof THREE.Mesh && node.renderOrder < -10 && !node.material.colorWrite) orders.add(node.renderOrder) // prettier-ignore
+      })
+      return { sum, faint: orders.size }
+    })
+    film.dispose()
+    return at
+  }
+  const on = { what: 'living-lamp', on: true, seconds: 10, ease: 'linear' }
+  const alone = light([on])
+  const both = light([on, { what: 'living-lamp', color: '#ff0000', seconds: 1, ease: 'linear' }])
+  expect(alone.at(-1)!.sum).toBeGreaterThan(5 * alone[2]!.sum)
+  for (const [i, { sum }] of alone.entries()) expect(both[i]!.sum).toBeCloseTo(sum, 3)
+  // While both go on there are two looks over the one below, each drawn after the one it lies on.
+  expect(both[1]!.faint).toBe(alone[1]!.faint + 1)
+  expect(both[4]!.faint).toBe(alone[4]!.faint)
+}, 30_000)

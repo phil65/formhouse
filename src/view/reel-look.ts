@@ -91,6 +91,12 @@ export function alike(a: THREE.Object3D, b: THREE.Object3D | undefined): boolean
   return a.children.every((child, i) => alike(child, b.children[i]))
 }
 
+/**
+ * When something that is there so far is drawn. What is there more comes first: the rest is laid over it. Glass and snow (0)
+ * come after all of them, also after looks that lie over each other (`Look.show`).
+ */
+export const orderOf = (opacity: number): number => -12 - 2 * Math.round(100 * opacity)
+
 /** One way a thing can look: a lamp that is on, a chair in another color, a hedge in winter. */
 export class Look {
   readonly lights: { light: THREE.PointLight; strength: number }[] = []
@@ -117,7 +123,8 @@ export class Look {
     for (const leaf of this.#leaves) leaf.open(share(leaf.name))
   }
 
-  show(opacity: number): void {
+  /** `order`: where it comes later than others that are there as much, for what lies under it. It takes this number and the next. */
+  show(opacity: number, order = orderOf(opacity)): void {
     this.share = opacity
     this.root.visible = opacity > NOTHING
     if (!this.root.visible) return
@@ -139,8 +146,6 @@ export class Look {
         faint.envMapIntensity = one.solid.envMapIntensity
       mesh.material = faint
       if (casts) mesh.customDepthMaterial = this.#shadows[Number(mesh instanceof THREE.InstancedMesh)]!
-      // What is there more comes first: the rest is laid over it. Glass and snow come after all of them.
-      const order = -4 - 2 * Math.round(100 * opacity)
       mesh.renderOrder = one.solid.transparent ? 0 : order + 1
       if (one.solid.transparent || one.solid.alphaTest || one.solid instanceof BladeMaterial) continue
       one.shape ??= sameShape(mesh, shape(one.solid.side, mesh instanceof THREE.InstancedMesh))

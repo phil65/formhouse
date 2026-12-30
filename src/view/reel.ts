@@ -21,7 +21,7 @@ import type { HouseObject, Opening, P3, Scene, Wall } from '../house/schema.js'
 import { darkness } from '../house/sun.js'
 import { usuallyOpen } from '../house/switch.js'
 import { MAX_LIGHTS } from './stage.js'
-import { alike, Look, NOTHING, twin } from './reel-look.js'
+import { alike, Look, NOTHING, orderOf, twin } from './reel-look.js'
 import { hasStars, moodAt, moodBetween, ReelSky } from './reel-sky.js'
 import { createFill, createRoomLamp, createSpareLights, createSun, frameShadow, INDOOR_LIGHT, Snowfall } from './sky.js'
 
@@ -457,35 +457,42 @@ export class Reel {
     }
   }
 
-  /** The two ways a thing looks between which it is, and how far it has got from the one to the other. */
-  #appearance(piece: Piece, time: number): { a: Appearance; b: Appearance; k: number } {
+  /**
+   * All ways a thing looks at this moment, from below to the top, with how much there is of each. Changes at the same time
+   * have got differently far: first comes the thing without any of them, then with the one that is furthest, then with the
+   * next one, too. So each of them has its own share of the whole, whatever the others do.
+   */
+  #appearances(piece: Piece, time: number): { appearance: Appearance; weight: number }[] {
     const { house, between } = this.rehearsal
     const { scene } = house
     const { object, saw } = piece
-    let far = 0
-    const both = <T>(now: { a: T | null; b: T | null; k: number } | undefined, usual: T): [T, T] => {
-      if (!now) return [usual, usual]
+    const both = <T>(now: { a: T | null; b: T | null; k: number } | undefined, usual: T): [T, T, number] => {
+      if (!now) return [usual, usual, 0]
       const [a, b] = [now.a ?? usual, now.b ?? usual]
       const k = clamp(now.k)
-      if (a === b || k === 0) return [a, a]
-      if (k === 1) return [b, b]
-      far = Math.max(far, k)
-      return [a, b]
+      if (a === b || k === 0) return [a, a, 0]
+      return k === 1 ? [b, b, 0] : [a, b, k]
     }
-    const season = 'season' in saw ? both(between(SCENE, 'season', time), scene.season) : [scene.season, scene.season]
-    const lit =
-      this.#sunny && 'time' in saw
-        ? both<Scene['time']>({ a: 'day', b: 'evening', k: this.#dark }, 'day')
-        : [scene.time, scene.time]
-    const on = object ? both<boolean | null>(between(piece.id, 'on', time), object.on ?? null) : [null, null]
-    const color = object ? both<string | null>(between(piece.id, 'color', time), null) : [null, null]
-    const one = (i: 0 | 1): Appearance => ({
-      season: season[i]!,
-      time: lit[i]!,
-      on: on[i]!,
-      color: color[i]!,
-    })
-    return { a: one(0), b: one(1), k: far }
+    const season = both('season' in saw ? between(SCENE, 'season', time) : undefined, scene.season)
+    const lit = both<Scene['time']>(
+      this.#sunny && 'time' in saw ? { a: 'day', b: 'evening', k: this.#dark } : undefined,
+      scene.time,
+    )
+    const on = both<boolean | null>(object && between(piece.id, 'on', time), object?.on ?? null)
+    const color = both<string | null>(object && between(piece.id, 'color', time), null)
+    const steps = [...new Set([season, lit, on, color].map(([, , k]) => k))].filter(Boolean).toSorted((a, b) => b - a)
+    /** With the changes that have got at least so far. */
+    const at = (far: number): Appearance => {
+      const now = <T>([a, b, k]: [T, T, number]) => (k >= far ? b : a)
+      return { season: now(season), time: now(lit), on: now(on), color: now(color) }
+    }
+    const all = [Infinity, ...steps].map((far, i) => ({
+      appearance: at(far),
+      weight: (i ? far : 1) - (steps[i] ?? 0),
+    }))
+    // Snow lies outside of what is beneath: it is laid over it, not the other way round.
+    const isSnowy = (one: (typeof all)[number]) => one.appearance.season === 'winter'
+    return [...all.filter((one) => !isSnowy(one)), ...all.filter(isSnowy)]
   }
 
   /** How far a door is open, from 0 to 1. */
@@ -515,16 +522,14 @@ export class Reel {
     const left = (one: string) => clamp(number(one, 'opacity', time, 1))
     const opacity =
       left(id) * (ceilingOf === undefined ? 1 : left(ceilingOf)) * (door ? clamp(1 - this.#open(door, time) * 6) : 1)
-    const { a, b, k } = this.#appearance(piece, time)
+    const appearances = this.#appearances(piece, time)
     const [open, joints] = [this.#open(piece, time), this.#joints(piece, time)]
     const [by, turn, scale] = [shifted(mover, time), number(mover, 'turn', time, 0), number(mover, 'scale', time, 1)]
     const way = this.#onWays.has(id) ? onWay(id, time) : undefined
     const pivot = turn || scale !== 1 ? pivotOf(mover, time) : mover
     const state = JSON.stringify([
       opacity,
-      a,
-      b,
-      k,
+      appearances,
       open,
       joints,
       by,
@@ -532,27 +537,25 @@ export class Reel {
       scale,
       pivot,
       way,
-      k || opacity < 1 ? this.#dark : 0,
+      appearances.length > 1 || opacity < 1 ? this.#dark : 0,
     ])
     if (state === piece.state) return
     piece.state = state
     this.#shadowsDue ||= 'soon'
 
-    // Snow lies outside of what is beneath: it is laid over it, not the other way round.
-    const turned = k > 0 && b.season !== a.season && a.season === 'winter'
-    const [under, over] = turned ? [b, a] : [a, b]
-    const share = turned ? 1 - k : k
-    const looks = [
-      { look: this.#look(piece, under), share: opacity },
-      ...(k > 0 ? [{ look: this.#look(piece, over), share: opacity * share }] : []),
-    ]
+    const looks = appearances.map(({ appearance, weight }) => ({ look: this.#look(piece, appearance), weight }))
     for (const old of piece.shown) if (!looks.some(({ look }) => look === old)) old.show(0)
-    for (const { look, share } of looks) {
+    let [below, order] = [0, -Infinity]
+    for (const { look, weight } of looks) {
       look.open((name) => (name === undefined ? open : (joints[name] ?? 0)))
-      look.show(share)
+      // What lies over it takes away from it: so in the end there is as much of each as its weight says.
+      below += weight
+      const seen = (opacity * weight) / below
+      order = Math.max(orderOf(seen), order + 2)
+      look.show(seen, order)
+      // A lamp that goes on gets brighter while the dark one is still there beneath it.
+      look.share = opacity * weight
     }
-    // A lamp that goes on gets brighter while the dark one is still there beneath it.
-    if (looks[1]) looks[0]!.look.share = opacity * (1 - share)
     piece.shown = looks.map(({ look }) => look)
 
     const old = outer.matrix.clone()
