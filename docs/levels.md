@@ -16,7 +16,7 @@ The look, the seeds and `changes` by id go through all of them: `square-3: { cha
 
 ## What a building is for
 
-Built first for `brownstone` and now for [shops and cafés in ten styles](scenery.md#shops-and-cafes), in cities and villages.
+Built first for `brownstone` and now for [shops and cafés in several styles](scenery.md#shops-and-cafes), in cities and villages.
 
 **`use`: one word, decided once, by the place.**
 
@@ -68,7 +68,7 @@ The trades were tried with a street window, the back rooms without windows. At t
 
 ## Where it stands
 
-The first goal was one street that is right all the way through: a café, a bakery, a bookshop and a tavern, each with its front, its sign and its rooms, and homes above. That holds since 2026-12-30, in ten styles,
+The first goal was one street that is right all the way through: a café, a bakery, a bookshop and a tavern, each with its front, its sign and its rooms, and homes above. That holds since 2026-12-30,
 with fifteen uses. Baths and kitchens are pieces a look can replace, and [weights](weights.md) say what is usual in a place.
 
 Next, agreed with the owner on 2026-12-30:
@@ -77,7 +77,6 @@ Next, agreed with the owner on 2026-12-30:
    everywhere. Which one suits a place is chosen when it is written: by the tags in the stock, or by `scripts/look.ts`. Still open: a lighthouse in a town of canals stands at the head of the canal, also where there is a sea.
 2. **Floor plans with more life**, and one library of them for `insides`, for styles that plan by themselves and for a house from wishes: kinds of rooms as data, family houses that differ more from seed to seed, no
    courtyards full of large baths. With it a corner shop for `suburb`, whose plans are its own; `toadstool` has none either.
-3. **A western town.** `log` has false fronts once it hears a use, but [the script](weights.md) gives the gold rush domes of clay, for its `about` doesn't say so, and an abandoned town has no shops to show them.
 
 Smaller: taverns are a little bare, hanging signs are hard to read from straight ahead, the banks high up in a hill town are bare, large stockrooms are all alike.
 

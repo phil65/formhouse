@@ -361,6 +361,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./hearth.js'),
   },
+  hitchingrail: {
+    meta: {
+      about: 'A stout timber rail between two posts, with iron rings for tying horses',
+      roles: ['street'],
+      tags: ['american', 'wood', 'rustic'],
+    },
+    load: () => import('./hitchingrail.js'),
+  },
   hydrant: {
     meta: {
       about: 'A fire hydrant, as it stands at the kerb of a city',
@@ -745,6 +753,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./trolley.js'),
   },
+  trough: {
+    meta: {
+      about: 'A horse trough of thick boards on two sleepers bound with iron',
+      roles: ['water'],
+      tags: ['wood', 'rustic', 'village'],
+    },
+    load: () => import('./trough.js'),
+  },
   tvbench: {
     meta: {
       about: 'A low cabinet with a television on twin feet, drop fronts and an open cable bay',
@@ -760,6 +776,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: [],
     },
     load: () => import('./vase.js'),
+  },
+  wagon: {
+    meta: {
+      about: 'A freight wagon with high spoked wheels, with or without a canvas tilt on bows',
+      roles: ['vehicle'],
+      tags: ['american', 'victorian', 'wood', 'cloth'],
+    },
+    load: () => import('./wagon.js'),
   },
   wallshelf: {
     meta: {

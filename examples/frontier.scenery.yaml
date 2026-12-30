@@ -1,0 +1,26 @@
+# Look west along the boardwalk from { eyes: [-4, 2.6], focus: [-22, -11], high: 2.7 }.
+style: frontier
+seed: 5
+options: { wood: mixed, accent: mixed }
+climate: arid
+ground: { kind: desert, horizon: mountains }
+trees: { count: 40 }
+uses: { grocery: 3, bakery: 2, tavern: 3, barber: 2, tailor: 1, hardware: 2, workshop: 2, pharmacy: 1, cafe: 2 }
+layout:
+  frontage: row
+  houses: 28
+  square: [[-9, -7], [9, -7], [9, 7], [-9, 7]]
+  ways:
+    - { name: Main Street, is: street, wide: 13, line: [[-9, 0], [-88, 0]] }
+    - { name: East Main, is: street, wide: 13, line: [[9, 0], [88, 0]] }
+    - { name: Depot Road, wide: 7, line: [[-36, 0], [-36, 44]] }
+    - { name: Mill Lane, wide: 6, line: [[38, 0], [38, 46]] }
+outside: { square: fountain }
+changes:
+  # Use the open spot in the square for a wagon and leave the benches out.
+  fountain: { from: wagon }
+  bench-1: none
+  bench-2: none
+  bench-3: none
+  main-street-l1: { use: tavern }
+  east-main-r1: { use: tavern }

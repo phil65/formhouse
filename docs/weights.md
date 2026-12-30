@@ -36,7 +36,7 @@ bakery or a barber (that is their weight in `uses`), and whether cars drive ther
 
 - **One plain statement a question.** "It is the age of the car, and people here drive one" took the cars from Brooklyn; "cars drive in these streets" gives 0.94 there, 0.17 in the abandoned town and 0.01 in 1650.
 - **Colors are asked by words** (`grey and weathered`), and the number stands in the script.
-- **What is missing shows**: there is no style for a western town, so the gold rush has domes of clay.
+- **What is missing shows**: the first gold rush example got clay domes. The [frontier style](../examples/frontier.scenery.yaml) came later.
 
 A [decision model](https://openrouter.ai/docs/guides/features/decisions) fits that: it answers typed questions about a text or a picture with probabilities, in half a second. What was tried before:
 

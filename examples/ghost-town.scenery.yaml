@@ -1,0 +1,16 @@
+# The painted names have outlasted the shops. Look from { eyes: [-27, 3.8], focus: [-13, -10], high: 2.25 }.
+style: frontier
+seed: 9
+options: { condition: abandoned, wood: mixed, accent: mixed }
+climate: arid
+ground: { kind: desert, horizon: mountains }
+trees: { count: 40 }
+layout:
+  frontage: row
+  houses: 28
+  square: [[-9, -7], [9, -7], [9, 7], [-9, 7]]
+  ways:
+    - { name: Main Street, is: street, wide: 13, line: [[-9, 0], [-88, 0]] }
+    - { name: East Main, is: street, wide: 13, line: [[9, 0], [88, 0]] }
+    - { name: Depot Road, wide: 7, line: [[-36, 0], [-36, 44]] }
+    - { name: Mill Lane, wide: 6, line: [[38, 0], [38, 46]] }

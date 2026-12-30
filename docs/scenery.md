@@ -397,12 +397,16 @@ its plot alone, so one that is changed leaves the others as they are, and none i
 | `machiya` | Lattice, split curtain and a sign under a paper lantern. The use takes precedence over `houses`, including `home`. |
 | `harbour` | A merchant's house with a striped shade and a stoop to the flats. Two can stand side by side where both fit. |
 | `coast` | A striped awning below the balconies, with a table outside a café or tavern. |
+| `frontier` | One painted sign above the boardwalk, swinging half doors at the saloon and a separate entrance to rooms above a shop. |
 | `adobe`, `log` | One storey for the trade, behind three arches in clay or a boardwalk with a painted false front. |
 | `downtown`, `warehouse` | Up to three trades behind plate glass or steel bars. The first `home` is the lobby, otherwise it stands at the right. |
 | `brownstone` | Up to three houses in a row, with the stairs beside the shops. |
 
 A single front takes the first word. A narrow `machiya` or `harbour` shop stays one storey high if the stairs would take space the trade needs.
 The city styles honour `signs: false`.
+
+[Main Street](../examples/frontier.scenery.yaml) uses `frontage: row` to join the boardwalks. A plot with `use: home` gets a plain board house.
+In the [ghost town](../examples/ghost-town.scenery.yaml), `uses` is absent. Old signs remain near the square and the doors still open.
 
 [examples/shops](../examples/shops.scenery.yaml) is a square with shops around it. How it goes from the place down to the rooms: [levels.md](levels.md).
 
@@ -587,6 +591,7 @@ words. `checkScenery(scenery, { styles: ['coast.style.ts'] })` takes these names
 - `coast`: plastered houses in steps, with terraces;
 - `harbour`: tall brick fronts with gables and hoists;
 - `adobe`: a town of clay in the desert, with flat roofs one lives on, stairs outside, domes, sails for shade and wind towers;
+- `frontier`: a gold rush town of the American West with false fronts and porches on posts, on desert ground;
 - `log`: a village of the north, of round logs under turf, boards or shingles, with porches, galleries and storehouses on posts;
 - `crooked`: a town out of a fairy tale, where tall houses lean under bent roofs, with turrets and round windows;
 - `toadstool`: a village of gnomes, who live in toadstools, pumpkins, tree stumps and acorns;
@@ -682,6 +687,7 @@ The styles that come along:
 | `brownstone` | `houses`: flat fronts, bays or tenements, `storeys`: three to five, `walls`: brown, brick, painted or a color, `wood`: cornices and frames, `roof`, `accent`: doors, awnings and shop signs, `stoops`, `escapes`, `signs` |
 | `warehouse` | `houses`: lofts, depots or factories, `storeys`: 2 to 7, `walls`: red, yellow, painted or a color, `roof`: also the sheet metal over the docks, `wood`: water tanks and crates, `accent`: roller doors, window bars and shop fronts, `signs`, `tanks`, `escapes` |
 | `adobe` | `houses`: steps, courts, domes or towers, `domes`, `sails`, `walls`, `roof`: domes and tops of towers, `wood`: beam ends, ladders and poles, `accent`: doors and sails |
+| `frontier` | `condition`: kept, weathered or abandoned, `walls`: boards, `wood`: posts and boardwalk, `roof`: shingles, `accent`: doors and signs |
 | `log` | `houses`: cabins, longhouses or lofts, `stores`: on posts in the yard, `carving`, `walls`: the logs, `roof`: turf, boards, shingles or a color, `wood`: what is carved, `accent`: doors and frames |
 | `crooked` | `houses`: gables, hats or turrets, `storeys`, `bend`: how crooked, 0 to 10, `walls`, `roof`, `wood`, `accent`: doors and shutters |
 | `toadstool` | `houses`: toadstools, pumpkins, stumps or acorns, `storeys`, `dots`, `walls`: the stems, `roof`: the caps, `wood`, `accent`: doors and flowers |
@@ -699,7 +705,7 @@ Shops and inns have a cloth in the doorway and paper lanterns. Inside they get t
 **All of them take the same four names of a look**, as a color or, where they have them, words: `walls`, `roof`, `wood` and `accent`. For `wood`
 that is `beams` in `fachwerk` and `frames` in `harbour`; in `coast` `accent` is `shutters` and `roof` is `tiles`. So one look makes
 any of them bright, and the houses keep their shapes. A color is on the material that is there: plaster, bricks,
-tiles, the grain of wood. Walls of stone and boards aren't `walls`: stone stays, boards are `wood`; only in `log` the logs are `walls`.
+tiles, the grain of wood. Stone stays as it is. Boards usually take `wood`. The logs in `log` and siding in `frontier` take `walls`.
 
 `mixed` is what a style does by itself. **An option for a new thing keeps the old houses**: a die thrown before is thrown under the same name,
 and the default takes the old way.

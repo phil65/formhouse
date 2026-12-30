@@ -6,6 +6,7 @@ All notable changes to **formhouse** are documented in this file.
 
 - [`landmark`](docs/scenery.md#landmarks): a lighthouse at the quay, a castle on the hilltop, a palm house on the green. One word puts a building of any style on the site that a layout keeps, and `changes` by the id of the site sets the rest. `scripts/look.ts` chooses one, too.
 - A layout without `houses` has as many as fit when its style needs broad plots, without a warning about houses nobody asked for.
+- [Frontier towns](docs/scenery.md#shops-and-cafes) with painted false fronts, boardwalks and swinging saloon doors. Choose kept, weathered or abandoned. New pieces include a hitching rail, horse trough and freight wagon.
 
 ## [0.30.0] - 2026-12-30
 

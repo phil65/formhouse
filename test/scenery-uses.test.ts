@@ -201,7 +201,7 @@ describe('fronts in other towns', () => {
       inside: false,
     })
     expect(problems).toEqual([])
-    expect([...new Set(words(outer!))]).toEqual(['TAVERN'])
+    expect([...new Set(words(outer!))]).toEqual([from === 'frontier' ? 'SALOON' : 'TAVERN'])
     const ground = outer!.floors[0]!
     const shop = ground.rooms.find((room) => room.use === 'tavern')!
     const {

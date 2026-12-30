@@ -1,0 +1,45 @@
+import { expect, test } from 'bun:test'
+import { checkHouse, findWay } from '../src/index'
+import { growHouse, growScenery } from '../src/scenery/index'
+
+test('both saloon leaves swing and leave a path from the street, even when boarded up', async () => {
+  const { house, problems } = await growHouse({
+    from: 'frontier',
+    use: 'tavern',
+    plot: { wide: 10 },
+    seed: 5,
+    options: { condition: 'abandoned' },
+  })
+  expect(problems).toEqual([])
+  expect(checkHouse(house!)).toEqual([])
+  const doors = house!.objects.find((o) => o.id === 'batwings')
+  const turns = doors?.parts?.flatMap((p) => p.joint?.turn ?? []) ?? []
+  expect(Math.min(...turns)).toBeLessThan(0)
+  expect(Math.max(...turns)).toBeGreaterThan(0)
+  const way = findWay(house!, { position: [5, -0.5], floor: undefined }, 'tavern')
+  expect('doors' in way && way.doors[0]?.id).toBe('front-door')
+}, 60_000)
+
+test('a sign without a trade leaves the rooms for a home', async () => {
+  const file = { from: 'frontier', seed: 3, inside: false }
+  const { house } = await growHouse(file)
+  const { house: home } = await growHouse({ ...file, use: 'home' })
+  const sign = (h: typeof house) => h!.objects.some((o) => o.parts?.some((p) => p.shape === 'text'))
+  expect(sign(house)).toBe(true)
+  expect(house!.floors[0]!.rooms[0]!.use).toBeUndefined()
+  expect(sign(home)).toBe(false)
+})
+
+test.each(['frontier', 'ghost-town'])(
+  '%s has a main street with shops or their old signs',
+  async (name) => {
+    const file = Bun.YAML.parse(await Bun.file(`${import.meta.dir}/../examples/${name}.scenery.yaml`).text())
+    const { grown, problems, style } = await growScenery(file)
+    expect([...problems, ...style]).toEqual([])
+    const houses = grown!.houses.map((one) => one.house)
+    expect(houses).toHaveLength(28)
+    expect(houses.some((h) => h.objects.some((o) => o.parts?.some((p) => p.shape === 'text')))).toBe(true)
+    expect(houses.some((h) => h.floors[0]!.rooms.some((r) => r.use))).toBe(name === 'frontier')
+  },
+  60_000,
+)

@@ -617,6 +617,79 @@ export const SHIPPED: Record<string, Shipped> = {
     },
     text: () => import('./festival.js'),
   },
+  frontier: {
+    meta: {
+      about:
+        'A Western gold rush town in America around 1880, with painted false fronts, a saloon and wooden boardwalks in the desert',
+      roles: ['house', 'shop', 'inn'],
+      tags: ['american', 'victorian', 'desert', 'wood', 'rustic'],
+    },
+    room: { wide: [8.6, 11.4], deep: 16 },
+    options: {
+      condition: {
+        type: 'string',
+        enum: ['kept', 'weathered', 'abandoned'],
+        default: 'weathered',
+        description: 'Fresh paint, sun-bleached timber, or a ghost town with boarded windows and gaps in the walk',
+      },
+      walls: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed', 'yellow', 'bare'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'Sawn boards on the walls and false fronts',
+      },
+      wood: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: '#b38a5e',
+        description: 'Posts, boardwalk and hitching rails',
+      },
+      accent: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: '#cf8a3c',
+        description: 'Paint on the doors and stripes around the sign',
+      },
+      roof: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'Shingles behind the false fronts',
+      },
+    },
+    ground: 'desert',
+    outside: 'none',
+    hears: ['use'],
+    text: () => import('./frontier.js'),
+  },
   greenhouse: {
     meta: {
       about: 'A garden glasshouse or a domed palm house with iron ribs, glazed doors and a lantern vent',

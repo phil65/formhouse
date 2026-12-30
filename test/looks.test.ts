@@ -550,6 +550,7 @@ export default (plot, dice, set) => {
       const town = { walls: 'brick|concrete', roof: 'gravel', wood: 'planks', accent: 'lacquer' }
       const own = {
         ...{ tents: cloth, festival: cloth, machiya: { accent: 'fabric' }, log: { walls: 'wood' } },
+        frontier: { walls: 'planks' },
         ...{ downtown: town, brownstone: { ...town, wood: 'wood' }, warehouse: town },
         castle: { walls: 'stone', roof: 'rooftiles|metal' },
         greenhouse: { walls: 'brick', roof: 'glass' },
@@ -579,6 +580,7 @@ export default (plot, dice, set) => {
           : style === 'castle'
             ? ['stone']
             : ['plaster', 'brick', ...(isTown ? ['concrete'] : [])]
+      if (style === 'frontier') made.push('planks')
       const first = outside.filter((surface) => made.some((one) => surface?.startsWith(one)))
       if (!CAMPS.includes(style))
         expect(first.filter((surface) => surface?.endsWith(values.walls)).length).toBeGreaterThan(first.length / 2)
