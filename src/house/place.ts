@@ -1854,8 +1854,8 @@ function problemsOf(house: House, object: HouseObject, exact: Exact = bySize(hou
     if (Math.min(high, otherHigh) - Math.max(low, otherLow) < 0.03) continue
     if (CATALOG[other.type]?.flat || standing(other.type) === 'ceiling') continue
     const hung = stands === 'hung' || standing(other.type) === 'hung'
-    // A print is thinner than what two things may reach into each other: at most half of the thinner one.
-    const most = Math.min(hung ? 0.015 : 0.05, thickness(object) / 2, thickness(other) / 2)
+    // Two prints are thinner than what things may reach into each other. A socket behind a fridge is in nobody's way.
+    const most = Math.min(hung ? 0.015 : 0.05, Math.max(thickness(object), thickness(other)) / 2)
     if (penetration(shape, otherShape) <= most || belongTogether(house, object, other)) continue
     const theirs = exact.columns(other)
     if ((filled || theirs) && !inEachOther(filled ?? whole(object, low), theirs ?? whole(other, otherLow), most))
