@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import {
+  LAYOUTS,
   checkScenery,
   depthAt,
   describeScenery,
@@ -9,7 +10,6 @@ import {
   growScenery,
   type Scenery,
 } from '../src/scenery/index.js'
-import { LAYOUTS } from '../src/scenery/layouts/fields.js'
 import { corners, farFrom, meet } from '../src/scenery/box.js'
 
 const place = { style: 'fachwerk', seed: 3, layout: { kind: 'canals', houses: 8 } } as const satisfies Scenery

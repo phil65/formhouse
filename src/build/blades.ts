@@ -162,7 +162,6 @@ export class BladeMaterial extends THREE.MeshStandardMaterial {
 
   override onBeforeCompile(shader: THREE.WebGLProgramParametersWithUniforms): void {
     const { field, place, land, lie } = this
-    const mapped = this.map !== null
     for (const [name, value] of Object.entries({ field, place, land, lie })) shader.uniforms[name] = { value }
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -171,10 +170,11 @@ export class BladeMaterial extends THREE.MeshStandardMaterial {
         attribute vec3 blade;
         attribute vec4 tuft;
         uniform sampler2D field;
-        ${mapped ? 'uniform sampler2D map;\nvarying vec4 tone;' : ''}
+        uniform sampler2D map;
         uniform vec4 place;
         // How bright the ground is here, how high up the blade this is, and which blade; the picture of the ground below it.
         varying vec3 shade;
+        varying vec4 tone;
         #define PATCHES ${this.patches.toFixed(3)}
         ${land ? LAND : ''}
         float chance(vec2 at) { return fract(sin(dot(at, vec2(12.9898, 78.233))) * 43758.5453); }`,
@@ -221,25 +221,21 @@ export class BladeMaterial extends THREE.MeshStandardMaterial {
           vec2 lean = vec2(cos(turn), sin(turn)) * blade.x * blade.x * high * (0.35 + 0.75 * other);
           transformed = vec3(root.x + side.x + lean.x, below.x + lawn.g * ${HIGH} + high * blade.x * (1.0 - 0.25 * other * blade.x), root.y + side.y + lean.y);
           // Of the ground: where it is darker or drier the blades are, too. The small levels of its picture have no single strokes.
-          ${
-            mapped
-              ? `vec2 paint = (mapTransform * vec3(root.x, -root.y, 1.0)).xy;
+          vec2 paint = (mapTransform * vec3(root.x, -root.y, 1.0)).xy;
           vec2 far = mat2(0.8, 0.6, -0.6, 0.8) * paint;
           vec4 texel = textureLod(map, paint, 3.0);
           float soft = textureLod(map, far * 0.21, 5.0).g + textureLod(map, far * 0.067 + 0.37, 5.0).g;
           float mean = 2.0 * textureLod(map, paint, 9.0).g;
           float patchy = clamp(1.0 + PATCHES * 9.0 * (soft - mean), 1.0 - PATCHES, 1.0 + 0.5 * PATCHES);
           shade = vec3(patchy, blade.x, own);
-          tone = texel;`
-              : 'shade = vec3(1.0, blade.x, own);'
-          }
+          tone = texel;
         }`,
       )
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 shade;${mapped ? '\nvarying vec4 tone;' : ''}`)
+      .replace('#include <common>', '#include <common>\nvarying vec3 shade;\nvarying vec4 tone;')
       .replace(
         '#include <map_fragment>',
-        `${mapped ? 'diffuseColor.rgb = tone.rgb * mix(vec3(1.0), diffuse, tone.a) * shade.x;' : ''}
+        `diffuseColor.rgb = tone.rgb * mix(vec3(1.0), diffuse, tone.a) * shade.x;
         // Dark between them, light at their tips; some are drier than others.
         diffuseColor.rgb *= mix(0.62, 1.42, shade.y) * mix(0.84, 1.16, shade.z);
         diffuseColor.rgb *= mix(vec3(1.0), vec3(1.22, 1.04, 0.8), smoothstep(0.8, 1.0, shade.z));`,
@@ -259,7 +255,7 @@ export class BladeMaterial extends THREE.MeshStandardMaterial {
   }
 
   override customProgramCacheKey(): string {
-    return `blades ${this.patches} ${this.land !== null} ${this.map !== null}`
+    return `blades ${this.patches} ${this.land !== null}`
   }
 
   override copy(source: this): this {

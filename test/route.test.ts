@@ -409,6 +409,8 @@ test('the last step to a point is not through what stands before it', () => {
   ] as const)
     // prettier-ignore
     expect(findWay(home, at(from), at(to))).toEqual({ why: expect.stringContaining('divider is in the way') })
+  home.objects[0]!.size = [9.6, 0.01, 2]
+  expect(findWay(home, at(2), at(4.5))).toHaveProperty('why')
   // On this side of it one gets as near.
   expect(wayIn(home, at(2), at(3.5)).points.at(-1)!.position).toEqual([5, 3.5])
 })

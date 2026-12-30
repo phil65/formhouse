@@ -1118,3 +1118,17 @@ test('nothing is plugged into a socket that a room without things does not have'
   const plug = editWithProps(home, [{ op: 'set', id: 'lamp', outlet: 'room-1.typo' }], async () => file)
   await expect(plug).rejects.toThrow('there is no socket "room-1.typo"')
 })
+
+test('a socket that the same edit brings back or takes away in a room counts as it is after that', async () => {
+  const home = blankHouse('Home', { floor: 'Ground', room: 'Room' })
+  home.floors[0]!.rooms[0]!.from = 'one.room.ts'
+  home.objects = [{ id: 'lamp', type: 'floorlamp', floor: 'ground', rotation: 0, position: [5, 5] }]
+  const file =
+    "export default () => ({ things: [thing('jack', { type: 'socket', size: [0.1, 0.1, 0.1], place: { against: 'north' } })] })"
+  const plug = { op: 'set', id: 'lamp', outlet: 'room-1.jack' }
+  const edit = (changes: unknown, on = home) => editWithProps(on, [{ op: 'set', id: 'room-1', item: { changes } }, plug], async () => file) // prettier-ignore
+  await expect(edit({ jack: 'none' })).rejects.toThrow('there is no socket "room-1.jack"')
+  const without = structuredClone(home)
+  without.floors[0]!.rooms[0]!.changes = { jack: 'none' }
+  expect((await edit(null, without)).house.objects[0]).toMatchObject({ outlet: 'room-1.jack' })
+})

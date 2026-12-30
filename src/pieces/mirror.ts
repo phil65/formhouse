@@ -40,7 +40,7 @@ export const options: Options = {
   },
 }
 
-const text: string = `import type { Dice, OptionsOf, Where } from 'formhouse/piece'
+const text: string = `import type { Dice, OptionsOf, P2, Where } from 'formhouse/piece'
 
 export const meta = {
   about: 'A wall mirror with a timber frame, an optional arched head and a ledge for keys',
@@ -63,18 +63,21 @@ export default function mirror(_: Where, _dice: Dice, set: OptionsOf<typeof opti
   const full = set.length === 'full'
   const h = full ? 1.6 : 0.85
   const y = ledge ? 0.046 : 0
+  const r = width / 2
   const wood = \`wood:\${set.wood}\`
-  const pane = (name: string, inset: number, front: number, thick: number, surface: string) => {
-    const r = width / 2 - inset
-    const edge = arch ? Array.from({ length: 19 }, (_, i): [number, number] => {
-      const angle = Math.PI * i / 18
-      return [r * Math.cos(angle), h - width / 2 + r * Math.sin(angle)]
-    }) : [[r, h - inset], [-r, h - inset]] as [number, number][]
-    return part(name, {
-      shape: 'outline', thick, outline: [[-r, inset], [r, inset], ...edge],
-      at: [0, y - front, ledge ? 0.023 : 0], surface,
+  const outer: P2[] = [
+    [-r, 0],
+    [r, 0],
+    ...(arch ? arcPoints({ center: [0, h - r], radius: r, from: 0, to: 180 }) : ([[r, h], [-r, h]] as P2[])),
+  ]
+  const pane = (name: string, inset: number, front: number, thick: number, surface: string) =>
+    part(name, {
+      shape: 'outline',
+      thick,
+      outline: inset ? offset(outer, -inset) : outer,
+      at: [0, y - front, ledge ? 0.023 : 0],
+      surface,
     })
-  }
   return {
     name: 'Mirror', lift: full ? 0.32 : 1,
     parts: [

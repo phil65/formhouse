@@ -57,6 +57,15 @@ describe('a build', () => {
     expect(back.house).toEqual(await built())
   })
 
+  test('has arcPoints and offset, unless its program has names of its own like that', async () => {
+    const board = (outline: string, top = '') =>
+      `${top}\nexport default () => ({ things: [thing('board', { parts: [{ shape: 'outline', outline: ${outline}, thick: 0.1, surface: 'wood' }] })] })`
+    const { house } = await rebuild(blank(), 'sign', { code: board('offset(arcPoints({ radius: 1, steps: 8 }), 0.1)') })
+    expect(house.objects[0]!.parts![0]!.outline).toHaveLength(8)
+    const own = await rebuild(blank(), 'sign', { code: board('[[0, 0], [offset, 0], [0, 1]]', 'const offset = 0.5') })
+    expect(own.house.objects[0]!.parts![0]!.outline![1]).toEqual([0.5, 0])
+  })
+
   test('stands and is turned where it is said', async () => {
     const house = await built({ position: [100, 50], rotation: 90 })
     expect(at(house, 'north')).toMatchObject({ position: [76, 50], rotation: 90 })
@@ -433,4 +442,18 @@ test('cables go along with the sockets of a build, each with its own', async () 
     expect(changed).toEqual(expect.arrayContaining(['wire-0', 'wire-1']))
     expect(validateHouse(next)).toEqual([])
   }
+})
+
+test('two outlets that change places keep a cable each, and the one between them stays', async () => {
+  const code =
+    "export default () => ({ things: [-1, 1].map((x, i) => thing('s' + i, { type: 'lampoutlet', at: [x, 0] })) })"
+  const floor = blank().floors[0]!.id
+  const { house } = await rebuild(blank(), 'kit', { code, position: [5, 4], floor })
+  const [a, b] = house.objects.map((one) => anchorOf(house, one)) as [P3, P3]
+  const line = (id: string, path: P3[]) => ({ id, floor, type: 'power' as const, state: 'planned' as const, path })
+  house.lines = [line('a', [[a[0], 2, a[2]], a]), line('b', [[b[0], 2, b[2]], b]), line('both', [a, b])] // prettier-ignore
+  const { house: next } = await rebuild(house, 'kit', { rotation: 180 })
+  const [first, second] = next.objects.map((one) => anchorOf(next, one))
+  expect([first, second]).toEqual([b, a])
+  expect(next.lines!.map(({ path }) => path.at(-1))).toEqual([first, second, b])
 })

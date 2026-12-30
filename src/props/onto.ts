@@ -1,6 +1,6 @@
 /** Puts the parts of one piece onto another: they become parts of that one. */
 import { exact } from '../house/cuts.js'
-import { singles, turnsOf } from '../house/expand.js'
+import { cutSingles, singles, turnsOf } from '../house/expand.js'
 import type { Cut, Joint, P3, Part } from '../house/schema.js'
 
 const round = (n: number) => Math.round(n * 1e4) / 1e4 + 0
@@ -28,7 +28,7 @@ export function onto(parts: Part[], { id, at, turn }: { id: string; at: P3; turn
         at: there,
         ...turned(own),
         ...(cut && {
-          cut: cut.map(({ rotate, ...hole }): Cut => {
+          cut: cut.flatMap(cutSingles).map(({ rotate, ...hole }): Cut => {
             const [a, b, c] = (hole.at ?? [0, 0, 0]).map((v, k) => v - [x, y, z][k]!) as P3
             const place: P3 = [a * cos - b * sin, a * sin + b * cos, c]
             return { ...hole, at: place.map((v, k) => exact(v + there[k]!)) as P3, ...turned(rotate) }

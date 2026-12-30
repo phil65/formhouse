@@ -186,12 +186,13 @@ function footprintSize(thing: HouseObject): P2 {
 const layerIn = ({ layers }: Terrain, floor: string | undefined): Layer | undefined =>
   layers.find((layer) => (floor === undefined ? layer.isStreet : layer.floor?.id === floor))
 
-/** Whether a short straight line, with both ends beside a thing, leads through it. */
+/** Whether a straight line goes over an edge of an outline. */
 function goesThrough(a: P2, b: P2, outline: P2[]): boolean {
-  const count = Math.ceil(distance(a, b) / 0.02)
-  for (let i = 1; i < count; i++)
-    if (pointInPolygon([a[0] + ((b[0] - a[0]) * i) / count, a[1] + ((b[1] - a[1]) * i) / count], outline)) return true
-  return false
+  const side = ([ax, ay]: P2, [bx, by]: P2, [x, y]: P2) => Math.sign((bx - ax) * (y - ay) - (by - ay) * (x - ax))
+  return outline.some((c, i) => {
+    const d = outline[(i + 1) % outline.length]!
+    return side(a, b, c) !== side(a, b, d) && side(c, d, a) !== side(c, d, b)
+  })
 }
 
 /** Of the squares that may be, those nearest to the points of the first list that has any. */

@@ -519,6 +519,7 @@ export class Reel {
     const [open, joints] = [this.#open(piece, time), this.#joints(piece, time)]
     const [by, turn, scale] = [shifted(mover, time), number(mover, 'turn', time, 0), number(mover, 'scale', time, 1)]
     const way = this.#onWays.has(id) ? onWay(id, time) : undefined
+    const pivot = turn || scale !== 1 ? pivotOf(mover, time) : mover
     const state = JSON.stringify([
       opacity,
       a,
@@ -529,6 +530,7 @@ export class Reel {
       by,
       turn,
       scale,
+      pivot,
       way,
       k || opacity < 1 ? this.#dark : 0,
     ])
@@ -565,7 +567,6 @@ export class Reel {
         .setPosition(there(origin as P3))
         .multiply(root!.root.matrix.clone().invert())
     } else if (by.some(Boolean) || turn || scale !== 1) {
-      const pivot = pivotOf(mover, time)
       let base = this.#bases.get(pivot)
       if (!base) {
         const { middle, size } = extentOf(house, pivot) ?? { middle: [0, 0, 0] as P3, size: [0, 0, 0] as P3 }

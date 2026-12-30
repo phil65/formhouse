@@ -38,6 +38,15 @@ export default function armchair(where: Where, dice: Dice, set: OptionsOf<typeof
   ones: [parts](parts.md); the types of `formhouse/piece` say the same in an editor. Each name is there once. It gives the part back, and
   only what the function gives back counts: `{ name?, as?, lift?, parts }`. Lists in lists are fine, `false` and `undefined` are left out. What was
   made but not given back is a warning with its line.
+- **`group(name, { parts, mirror?, about?, rotate?, toward?, at? })`** moves, turns or mirrors several parts (or nested groups) as one, giving back
+  plain parts whose names begin with `name `. Transforms apply in order: `mirror`, then `rotate` or `toward` around `about` (default `[0, 0, 0]`),
+  then `at`. Joints go along for shifts and right-angle turns (prefixed with `name `), and `put`s go along for shifts and vertical turns.
+- **`box(parts)`** returns `{ left, right, front, back, bottom, top, size }` of one or more parts (rounded to 0.1 mm), so cushions, lids and feet can
+  build on shapes whose bounds don't follow trivially from their fields (`sheet`, smooth `outline`, slanted `tube`). Refuses `put`.
+- **`arc({ center, radius, from, to, z })`**, **`arcPoints({ center, radius, from, to, steps })`**, and **`offset(points, by)`** build lying arcs for
+  `tube`/`repeat`, 2D corners on a circle or ellipse for `outline`/`holes`, and sharp-cornered outward (`by > 0`) or inward (`by < 0`) outline offsets
+  for frames, rims and inlays. All of these are there only while the function runs, not in constants on top. A file that has a function or a constant of
+  its own called `group`, `box`, `arc`, `arcPoints` or `offset` keeps that one.
 - **`dice`** is chance by name: `between`, `whole`, `pick`, `chance`. The same name and seed always give the same number, so one more decision
   changes none of the others: name them after what they are for.
 - **`where.high`** is how high the room is, 2.5 where nobody knows. A piece hears nothing else: where it stands depends on how large it is.
@@ -53,7 +62,7 @@ export default function armchair(where: Where, dice: Dice, set: OptionsOf<typeof
 - The same options, seed and height always give the same piece, in every engine: no clock, no other chance, no files. `param()`, `piece()`, `mine()`
   and the other functions of the workshop are refused with a word on what to write instead.
 - One run may take 3 s, and a piece has 2,000 parts at most, with what is on it.
-- `import type … from 'formhouse/piece'` also tells an editor what `part` and `put` are.
+- `import type … from 'formhouse/piece'` also tells an editor what `part`, `put`, `group`, `box`, `arc`, `arcPoints` and `offset` are.
 
 Three things that cost a detour otherwise:
 
@@ -181,7 +190,7 @@ For an editor of such files there is `checkProp(text, { options, seed, high, loo
   building on it.
 - `propText(object)` goes the other way round. A copy gives back its text, `options`, `seed`, `look`, `changes` and `files`, and its `product` and `mass` where they are not those of the file; else both are in the `meta` of the text. Of a piece from the workshop the sliders become
   `options`, and its programs run in the file with small functions in the place of those they had. It runs the text and compares. Where that can't be done
-  (`mine()`, `box()`, or programs that make something else by now), the file has the parts as they are, and `fixed` says why.
+  (`mine()`, or programs that make something else by now), the file has the parts as they are, and `fixed` says why.
 - A thing that is only in one house stays there. No house has to be cut into files.
 
 ## Standard pieces

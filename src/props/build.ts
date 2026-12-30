@@ -22,7 +22,7 @@ import { chance } from '../sandbox/dice.js'
 import { generatorOf, type Help, NO_FUNCTION } from '../sandbox/generator.js'
 import { optionFaults, optionsIn, type OptionValues, taken } from '../sandbox/options.js'
 import { got } from '../sandbox/words.js'
-import { arc } from './arc.js'
+import { arc, arcPoints, offset } from './arc.js'
 import { controlsOf } from './controls.js'
 import { rounded } from './program.js'
 
@@ -93,7 +93,13 @@ async function run(
 ): Promise<Run> {
   const limits: RunOptions = { signal, timeout: Math.min(timeout, ONE) }
   try {
-    const generator = generatorOf(text, { timeout: ONE, most: LARGEST, helpers: ['thing', 'arc'], refuse: REFUSE })
+    const generator = generatorOf(text, {
+      timeout: ONE,
+      most: LARGEST,
+      helpers: ['thing', 'arc', 'arcPoints', 'offset'],
+      yielding: ['arcPoints', 'offset'],
+      refuse: REFUSE,
+    })
     const found = await generator.constants(['options'], limits)
     const { options, wrong } = optionsIn(found.options)
     if (wrong.length) throw at(wrong[0]!.message, generator.lineOf('options', wrong[0]!.name))
@@ -104,6 +110,8 @@ async function run(
     const made = new Map<string, number | undefined>()
     const help: Help = (helper, name, fields, line) => {
       if (helper === 'arc') return arc(name)
+      if (helper === 'arcPoints') return arcPoints(name)
+      if (helper === 'offset') return offset(name, fields)
       const [thing, problem] = thingOf(name, fields)
       if (problem !== undefined) throw fail(problem)
       if (made.has(thing.id)) throw fail(`there is a thing "${thing.id}" already: each has a name of its own`)

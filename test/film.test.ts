@@ -608,3 +608,10 @@ test('the camera looks at a window where it is once its wall has turned or grown
   // Around the foot of the middle of the wall, which is 15 cm up.
   near(seen({ scale: 0.5 }).at, [3.75, 0, 0.925])
 })
+
+test('a door the camera has gone through only at the very end opens, too', () => {
+  const home = small()
+  home.floors[0]!.walls.find(({ id }) => id === 'g-south')!.thickness = 0.06
+  const film = readFilm(home, [[{ at: [5, -1.8, 1.6], look: 'north' }, { at: [5, 0.04, 1.6], seconds: 1, ease: 'linear' }]]) // prettier-ignore
+  expect(film.changes.map(({ id }) => id)).toEqual(['front-door'])
+})

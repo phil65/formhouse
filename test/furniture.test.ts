@@ -363,6 +363,7 @@ test('things have names for people', () => {
     expect(WORDS.inRoom(room)).toBe(`im ${room}`)
   }
   expect(WORDS.inRoom('Kleines Wohnzimmer')).toBe('im Kleinen Wohnzimmer')
+  expect(WORDS.inRoom('Sophies Zimmer')).toBe('in Sophies Zimmer')
   expect(WORDS.inRoom('Toiletten')).toBe('in den Toiletten')
   expect(WORDS.inRoom('Räume')).toBe('in den Räumen')
   expect(WORDS.inRoom('Bäckerei')).toBe('in der Bäckerei')

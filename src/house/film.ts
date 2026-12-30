@@ -502,7 +502,7 @@ export function rehearse(house: House, film: Film) {
   /** Where a point of a thing is by then: turned and grown around the foot of its pivot, then shifted, as it is drawn. */
   function moved(id: string, point: P3, time: number): P3 {
     const by = shifted(id, time)
-    const [turn, scale] = [(number(id, 'turn', time, 0) * Math.PI) / 180, number(id, 'scale', time, 1)]
+    const [turn, scale] = [(number(id, 'turn', time, 0) * Math.PI) / 180, Math.max(1e-3, number(id, 'scale', time, 1))]
     if (!turn && scale === 1) return add(point, by)
     const { middle, size } = extentOf(house, pivotOf(id, time)) ?? { middle: point, size: [0, 0, 0] as P3 }
     const foot: P3 = [middle[0], middle[1], middle[2] - size[2] / 2]

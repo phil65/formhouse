@@ -4,6 +4,7 @@ import { area, pointInPolygon } from '../src/house/plan.js'
 import { aheadOf, corners, farFrom, meet, onPlan } from '../src/scenery/box.js'
 import { nearestOn } from '../src/scenery/ground.js'
 import {
+  LAYOUTS,
   blocksIn,
   checkScenery,
   describeScenery,
@@ -17,7 +18,6 @@ import {
   type Canal,
   type Way,
 } from '../src/scenery/index.js'
-import { LAYOUTS } from '../src/scenery/layouts/fields.js'
 import { walksFrom } from '../src/scenery/layouts/network.js'
 import { drawnLine, WAY } from '../src/scenery/stand.js'
 import { along, lengthOf } from '../src/scenery/ways.js'

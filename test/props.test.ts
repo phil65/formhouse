@@ -854,9 +854,29 @@ part('hoop', { shape: 'tube', ...arc({ center: [0.1, 0], radius: r / 3 }), thick
       expect([(await checkProp(text)).parts, options]).toEqual([parts, {}])
       return fixed
     }
-    expect(await made([`${BOX}\nbox()`])).toBe('its programs use box(), which only the workshop has')
+    expect(await made([`${BOX}\nmine()`])).toBe('its programs use mine(), which only the workshop has')
     expect(await made([`part('a', {shape: 'box', size: [1, 1, 2], surface: 'wood'})`])).toContain('something else')
     expect(await made([BOX])).toBeUndefined()
+    // Workshop recipes using box(), arcPoints() and offset() convert cleanly to files.
+    const helperSteps = [
+      `const w = param('width', 0.6, { min: 0.4, max: 1 })
+const outer = [[-w / 2, 0], [w / 2, 0], ...arcPoints({ center: [0, 0.5], radius: w / 2, from: 0, to: 180 })]
+part('frame', { shape: 'outline', outline: outer, holes: [offset(outer, -0.04)], thick: 0.03, surface: 'wood' })
+const { top } = box('frame')
+part('cap', { shape: 'box', size: [0.1, 0.04, 0.04], at: [0, 0, top], surface: 'wood' })`,
+    ]
+    const rebuilt = await rebuild({ steps: helperSteps, values: {} }, undefined)
+    const exported = await fileOf({
+      type: 'custom',
+      parts: rebuilt.draft.parts,
+      recipe: { steps: helperSteps, values: {}, controls: [] },
+    })
+    expect(exported.fixed).toBeUndefined()
+    expect((await checkProp(exported.text, { options: { width: 0.8 } })).parts).toEqual(
+      (await rebuild({ steps: helperSteps, values: { width: 0.8 } }, undefined)).draft.parts.map((p) =>
+        JSON.parse(JSON.stringify(p, (_, v) => (typeof v === 'number' ? Math.round(v * 1e4) / 1e4 + 0 : v))),
+      ),
+    )
     // Painted by hand since.
     const { house } = await freezeHouse(furnished(chair()), FILES)
     const object = house.objects[0]!
@@ -1232,5 +1252,189 @@ describe('the tools of an agent', () => {
     // The names of all standard pieces are in it.
     expect(more.length - without.length).toBeLessThan(1200)
     expect(guides({ props: true }).parts).toContain('from: "armchair.prop.ts"')
+  })
+})
+
+describe('box, group, arc, arcPoints and offset in .prop.ts', () => {
+  test('box() measures parts including curved sheets and refuses puts', async () => {
+    const file = `export default function () {
+      const base = part('base', { shape: 'box', size: [0.3, 0.3, 0.35], surface: 'wood' })
+      const seat = part('seat', {
+        shape: 'sheet', thick: 0.02, surface: 'wood',
+        lines: [[[-0.2, -0.2, 0.4], [0, -0.2, 0.35], [0.2, -0.2, 0.4]], [[-0.2, 0.2, 0.4], [0, 0.2, 0.35], [0.2, 0.2, 0.4]]],
+      })
+      const { top, size } = box([seat, false])
+      const cushion = part('cushion', { shape: 'box', size: [size[0], size[1], 0.05], at: [0, 0, top], surface: 'fabric' })
+      return { parts: [base, seat, cushion] }
+    }`
+    const res = await checkProp(file)
+    expect(res.problems).toEqual([])
+    const [, seat, cushion] = res.parts!
+    const seatTop = Math.max(...partBoxes(seat!).map((b) => b.max[2]))
+    expect(cushion!.at![2]).toBeCloseTo(seatTop, 3)
+
+    const onPut = `export default function () {
+      const cup = put('cup', { from: 'cup.prop.ts' })
+      box(cup)
+      return { parts: [cup] }
+    }`
+    const bad = await checkProp(onPut)
+    expect(bad.problems[0]!.message).toContain("can't measure put")
+  })
+
+  test('group() moves, turns, mirrors, nests and handles joints and puts', async () => {
+    const file = `export default function () {
+      const unit = (i: number) => group('unit ' + i, {
+        rotate: i * 90,
+        at: [i, 0, 0],
+        parts: [
+          part('body', { shape: 'box', size: [0.4, 0.4, 0.5], at: [0, 0, 0], surface: 'wood' }),
+          part('door', {
+            shape: 'box', size: [0.4, 0.02, 0.5], at: [0, -0.21, 0], surface: 'wood',
+            joint: { name: 'door', at: [-0.2, -0.21, 0], turn: -90 },
+          }),
+          part('drawer', {
+            shape: 'box', size: [0.36, 0.36, 0.1], at: [0, 0, 0.05], surface: 'wood',
+            joint: { name: 'drawer', by: [0, -0.3, 0] },
+          }),
+        ],
+      })
+      const mirrored = group('wings', {
+        mirror: 'x',
+        at: [0, 0, 0.5],
+        parts: [part('wing', { shape: 'box', size: [0.2, 0.1, 0.05], at: [0.3, 0, 0], surface: 'wood' })],
+      })
+      return { parts: [unit(0), unit(1), mirrored] }
+    }`
+    const res = await checkProp(file)
+    expect(res.problems.filter((p) => p.severity === 'error')).toEqual([])
+    const names = res.parts!.map((p) => p.name)
+    expect(names).toEqual([
+      'unit 0 body',
+      'unit 0 door',
+      'unit 0 drawer',
+      'unit 1 body',
+      'unit 1 door',
+      'unit 1 drawer',
+      'wings wing 1',
+      'wings wing 2',
+    ])
+    const door1 = res.parts!.find((p) => p.name === 'unit 1 door')!
+    expect(door1.joint).toEqual({ name: 'unit 1 door', at: [1.21, -0.2, 0], turn: -90 })
+    const drawer1 = res.parts!.find((p) => p.name === 'unit 1 drawer')!
+    expect(drawer1.joint).toEqual({ name: 'unit 1 drawer', by: [0.3, 0, 0] })
+    const wings = res.parts!.filter((p) => p.name!.startsWith('wings '))
+    expect(wings.map((p) => p.at![0]).sort((a, b) => a - b)).toEqual([-0.3, 0.3])
+    expect(wings.every((p) => p.at![2] === 0.5)).toBe(true)
+  })
+
+  test('group() splits mirrored parts shifted off-axis, supports upright puts, and rejects invalid uses', async () => {
+    const shiftedMirror = `export default function () {
+      const legs = part('leg', { shape: 'box', size: [0.05, 0.05, 0.4], at: [0.2, 0, 0], mirror: 'x', surface: 'wood' })
+      return { parts: group('chair', { parts: [legs], at: [1, 0, 0] }) }
+    }`
+    const res = await checkProp(shiftedMirror)
+    expect(res.problems.filter((p) => p.severity === 'error')).toEqual([])
+    expect(res.parts!.map((p) => p.at![0]).sort((a, b) => a - b)).toEqual([0.8, 1.2])
+    expect(res.parts!.every((p) => !p.mirror)).toBe(true)
+
+    const withPut = `export default function () {
+      return {
+        parts: group('tray', {
+          rotate: 90,
+          at: [0, 0, 0],
+          parts: [
+            part('base', { shape: 'box', size: [0.4, 0.3, 0.02], surface: 'wood' }),
+            put('cup', { from: 'cup.prop.ts', at: [0.1, 0, 0.02], turn: 15 }),
+          ],
+        }),
+      }
+    }`
+    const cup = `export default () => ({ parts: [part('body', { shape: 'cylinder', size: [0.08, 0.08, 0.1], surface: 'white' })] })`
+    const putRes = await checkProp(withPut, { files: { 'cup.prop.ts': cup } })
+    expect(putRes.problems).toEqual([])
+    const cupBody = putRes.parts!.find((p) => p.name === 'tray cup.body')!
+    expect(cupBody.at).toEqual([0, 0.1, 0.02])
+    expect(cupBody.rotate).toBe(105)
+
+    // Tilted put is refused.
+    const tiltedPut = `export default () => ({
+      parts: group('tilt', { rotate: [0, 20, 0], parts: [put('cup', { from: 'cup.prop.ts' })] }),
+    })`
+    expect((await checkProp(tiltedPut)).problems[0]!.message).toContain('vertical axis')
+
+    // Oblique hinge is refused.
+    const obliqueJoint = `export default () => ({
+      parts: group('tilt', {
+        rotate: [0, 30, 0],
+        parts: [part('lid', { shape: 'box', size: [0.4, 0.4, 0.02], surface: 'wood', joint: { name: 'lid', at: [0, 0.2, 0], axis: 'x', turn: -80 } })],
+      }),
+    })`
+    expect((await checkProp(obliqueJoint)).problems[0]!.message).toContain('along x, y or z')
+
+    // Dropped group warns; consumed parts inside a returned group do not warn.
+    const dropped = `export default function () {
+      const a = part('a', { shape: 'box', size: [0.2, 0.2, 0.2], surface: 'wood' })
+      group('unused', { parts: [part('b', { shape: 'box', size: [0.2, 0.2, 0.2], surface: 'wood' })] })
+      return { parts: [a] }
+    }`
+    const warn = await checkProp(dropped)
+    expect(warn.problems).toHaveLength(1)
+    expect(warn.problems[0]!.message).toContain('unused b')
+  })
+
+  test('arc, arcPoints and offset work directly in .prop.ts', async () => {
+    const file = `export default function () {
+      const rim = arcPoints({ radius: 0.4, steps: 12 })
+      return {
+        parts: [
+          part('rail', { shape: 'tube', ...arc({ radius: 0.4, from: 0, to: 180, z: 0.03 }), thick: 0.03, surface: 'wood' }),
+          part('ring', { shape: 'outline', flat: true, outline: rim, holes: [offset(rim, -0.05)], thick: 0.02, surface: 'wood' }),
+        ],
+      }
+    }`
+    const res = await checkProp(file)
+    expect(res.problems).toEqual([])
+    expect(res.parts).toHaveLength(2)
+  })
+})
+
+describe('helpers that came later', () => {
+  const box = "part('b', { shape: 'box', size: [0.2, 0.2, 0.2], surface: 'wood' })"
+  const file = (body: string, top = '') => `${top}\nexport default function () {\n${body}\n}`
+
+  test.each([
+    ['const box = (name) => part(name, { shape: "box", size: [1, 1, 1], surface: "wood" })', 'box("a")'],
+    ['function group() { return part("a", { shape: "box", size: [1, 1, 1], surface: "wood" }) }', 'group()'],
+  ])('a file keeps a name of its own: %s', async (top, call) => {
+    const { problems, parts } = await checkProp(file(`return { parts: [${call}] }`, top))
+    expect(problems).toEqual([])
+    expect(parts?.map(({ name }) => name)).toEqual(['a'])
+  })
+
+  test('but part is what it is', async () => {
+    const { problems } = await checkProp(file('return { parts: [] }', 'const part = 1'))
+    expect(problems[0]!.message).toContain('part is there already')
+  })
+
+  test('a part that was changed since is checked again', async () => {
+    const measured = await checkProp(
+      file(`const b = ${box}; box({ ...b, shape: 'tube', path: 5 }); return { parts: [b] }`),
+    )
+    expect(measured.problems[0]!.message).toContain('path')
+    expect(measured.problems[0]!.message).not.toContain('TypeError')
+    const grouped = await checkProp(
+      file(`const b = ${box}; return { parts: group('g', { parts: [{ ...b, cut: 5 }], rotate: 30 }) }`),
+    )
+    expect(grouped.problems[0]!.message).toContain('cut')
+    expect(grouped.problems[0]!.message).not.toContain('TypeError')
+  })
+
+  test('a group that would become thousands of parts is refused', async () => {
+    const many = `part('b', { shape: 'box', size: [0.1, 0.1, 0.1], at: [0.1, 0, 0], mirror: 'xy', surface: 'wood', repeat: { count: 1000, step: [0.001, 0, 0] } })`
+    const { problems } = await checkProp(
+      file(`return { parts: group('g', { parts: [${many}], rotate: [10, 20, 30] }) }`),
+    )
+    expect(problems[0]!.message).toContain('more than 2000 parts')
   })
 })

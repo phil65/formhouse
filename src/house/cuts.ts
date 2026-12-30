@@ -15,8 +15,9 @@ import {
   trianglesOf,
   volumeOf,
 } from './carve.js'
-import { placed, type Pose, seenFrom, shifted } from './expand.js'
+import { cutCopiesOf, cutSingles, placed, type Pose, seenFrom, shifted } from './expand.js'
 import type { Cut, P3, Part } from './schema.js'
+import { MOST_CUTS } from './shapes.js'
 import { isSolid, skinOf, SOLID } from './solids.js'
 
 export interface CutFault {
@@ -62,7 +63,12 @@ export function cutFaults(part: Part): CutFault[] {
       .map((key): CutFault => ({ message: `shape "${one.shape}" needs ${key}`, cut, key })),
   )
   if (missing.length || !NEEDED[shape].every((key) => part[key] !== undefined)) return missing
-  return resultOf(part).faults.map((fault) => fault(part, cuts))
+  const total = cuts.reduce((sum, one) => sum + cutCopiesOf(one), 0)
+  if (total > MOST_CUTS) {
+    const message = `the cuts and their copies make ${total} cuts together, at most ${MOST_CUTS}: take fewer copies or make two parts of it`
+    return [{ message, key: 'cut' }]
+  }
+  return resultOf(part).faults.map((fault) => fault(part))
 }
 
 /** The triangles of a part with its cuts, around its own origin: neither turned nor moved. */
@@ -71,19 +77,21 @@ export const cutFaces = (part: Part): Faces => resultOf(part).faces
 interface Result {
   faces: Faces
   /** In words only for the part that is asked about: another one of the same shape is somewhere else. */
-  faults: ((part: Part, cuts: Cut[]) => CutFault)[]
+  faults: ((part: Part) => CutFault)[]
 }
 /** The last ones made: the check of a house makes what is then drawn, and a row of the same is cut once. */
 const made = new Map<string, Result>()
 const MOST_MADE = 200
 
 function resultOf(part: Part): Result {
-  const cuts = part.cut!.map((cut) => ({ cut, pose: seenFrom(part, cut) }))
+  const cuts = part.cut!.flatMap((one, source) =>
+    cutSingles(one).map((cut) => ({ cut, source, pose: seenFrom(part, cut) })),
+  )
   const own = ({ shape, size, round, bevel, top, profile, outline, holes, thick, ...more }: Part | Cut) => {
     const { smooth, flat, sections, square, sharp, half, hollow, points } = more
     return [shape, size, round, bevel, top, profile, outline, holes, thick, smooth, flat, sections, square, sharp, half, hollow, points] // prettier-ignore
   }
-  const key = JSON.stringify([own(part), cuts.map(({ cut, pose }) => [own(cut), cut.keep, pose])])
+  const key = JSON.stringify([own(part), cuts.map(({ cut, source, pose }) => [own(cut), cut.keep, source, pose])])
   let known = made.get(key)
   if (known) made.delete(key)
   else known = cutOut(part, cuts)
@@ -92,7 +100,7 @@ function resultOf(part: Part): Result {
   return known
 }
 
-function cutOut(part: Part, cuts: { cut: Cut; pose: Pose }[]): Result {
+function cutOut(part: Part, cuts: { cut: Cut; source: number; pose: Pose }[]): Result {
   const none: Faces = { positions: [], normals: [], isClosed: true }
   const wrong = (...faults: Result['faults']): Result => ({ faces: none, faults })
   const whole = skinOf(part)
@@ -104,9 +112,14 @@ function cutOut(part: Part, cuts: { cut: Cut; pose: Pose }[]): Result {
     )
     return { faces: flush(moved, sides), keep: cut.keep ?? false }
   })
-  const empty = cutters.flatMap(({ faces }, cut): Result['faults'] =>
-    volumeOf(faces) > NOTHING ? [] : [(_, all) => ({ message: emptyIn(all[cut]!), cut, key: 'shape' })],
-  )
+  const seenEmpty = new Set<number>()
+  const empty = cutters.flatMap(({ faces }, i): Result['faults'] => {
+    if (volumeOf(faces) > NOTHING) return []
+    const { cut, source } = cuts[i]!
+    if (seenEmpty.has(source)) return []
+    seenEmpty.add(source)
+    return [() => ({ message: emptyIn(cut), cut: source, key: 'shape' })]
+  })
   if (empty.length) return wrong(...empty)
   const count = cutters.reduce((sum, { faces }) => sum + faces.length, whole.length)
   if (count > MOST_FACES) {
@@ -119,13 +132,24 @@ function cutOut(part: Part, cuts: { cut: Cut; pose: Pose }[]): Result {
     return wrong(() => ({ message, key: 'cut' }))
   }
   const { faces, takes } = carved
-  const missed = takes.flatMap((some, cut): Result['faults'] =>
-    some ? [] : [(there, all) => ({ message: missedBy(there, all[cut]!), cut, key: 'at' })],
-  )
+  const seenMissed = new Set<number>()
+  const missed = takes.flatMap((some, i): Result['faults'] => {
+    if (some) return []
+    const { source } = cuts[i]!
+    if (seenMissed.has(source)) return []
+    seenMissed.add(source)
+    // Re-expand the current part's cut so `missedBy` reports coordinates in the asked part's frame.
+    return [
+      (there) => {
+        const expanded = there.cut!.flatMap(cutSingles)
+        return { message: missedBy(there, expanded[i]!), cut: source, key: 'at' }
+      },
+    ]
+  })
   if (missed.length) return wrong(...missed)
   const left = trianglesOf(faces)
   // What is about as thin as corners can lie apart has partly fallen together by now.
-  if (!(thicknessOf(left) > THINNEST)) return wrong((_, all) => ({ message: goneFrom(all), key: 'cut' }))
+  if (!(thicknessOf(left) > THINNEST)) return wrong((there) => ({ message: goneFrom(there.cut!), key: 'cut' }))
   return { faces: left, faults: [] }
 }
 

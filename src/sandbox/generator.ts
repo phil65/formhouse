@@ -180,13 +180,15 @@ function offsetOf(text: string, { line, column }: { line: number; column: number
 /**
  * Reads such a file; throws a `CodeError` when that can't be done. `timeout` and `most` are for one call, and the same
  * time again is there for reading it, which nothing can stop in between. `helpers`: functions that are there in the file,
- * by their names; `make` gets what they do. `globals`: names that mean what `make` is given for them, only while that runs.
+ * by their names; `make` gets what they do. `yielding`: those of them that a file may have a name of its own for, which is then
+ * what counts there: they came after files had been written. `globals`: names that mean what `make` is given for them, only while that runs.
  * `refuse`: names that mean something elsewhere, and why not here.
  */
 export function generatorOf(
   source: string,
   {
     helpers = [],
+    yielding = [],
     globals: given = [],
     refuse = {},
     ...options
@@ -194,6 +196,7 @@ export function generatorOf(
     timeout: number
     most: number
     helpers?: readonly string[]
+    yielding?: readonly string[]
     globals?: readonly string[]
     refuse?: Readonly<Record<string, string>>
   },
@@ -208,10 +211,19 @@ export function generatorOf(
   // declare once more nor change.
   const secret = randomName()
   const own = GIVEN.map((name) => `__${name} = given_${name}_${secret}`).join(', ')
-  const before = `${foreign ? BEFORE : BEFORE_OURS} const ${own}; ${DICE}${helping(helpers)}`
   const givenAs = (all: Given) =>
     Object.fromEntries(GIVEN.map((name) => [`given_${name}_${secret}`, all[name]])) as Runtime.Globals
-  const code = codeOf(text, { ...options, foreign, typescript: true, before, after })
+  const codeWith = (names: readonly string[]): ReturnType<typeof codeOf> => {
+    const before = `${foreign ? BEFORE : BEFORE_OURS} const ${own}; ${DICE}${helping(names)}`
+    try {
+      return codeOf(text, { ...options, foreign, typescript: true, before, after })
+    } catch (error) {
+      const twice = error instanceof CodeError ? error.twice : undefined
+      if (!twice || !yielding.includes(twice) || !names.includes(twice)) throw error
+      return codeWith(names.filter((name) => name !== twice))
+    }
+  }
+  const code = codeWith(helpers)
   if (!main) throw new CodeError(NO_FUNCTION, undefined, 'read')
   const tooMuch = (what: string) => new CodeError(`${what} more than ${options.most / 1000} kB`, undefined, 'run')
   const refused = refusing({ ...REFUSED, ...refuse })

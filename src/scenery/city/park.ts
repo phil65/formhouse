@@ -2,6 +2,7 @@
 import type { P2 } from '../../house/schema.js'
 import { aheadOf, corners, farFrom, meet, onPlan } from '../box.js'
 import { chance, mm } from '../dice.js'
+import { styleOnSite } from '../districts.js'
 import type { Lie, RoomOf } from '../layout.js'
 import { idIn } from '../layouts/sites.js'
 import { isOnLand } from '../plots.js'
@@ -44,8 +45,7 @@ export function parkSite(
 ): { mark: Plot; plots: Plot[] } | undefined {
   if (landmark === undefined) return undefined
   const id = idIn(ways, 'green')
-  const change = changes?.[id]
-  const style = typeof change === 'object' && change.from !== undefined ? change.from : landmark
+  const style = styleOnSite(landmark, changes?.[id])
   const room = roomOf(style) ?? SHIPPED[style]?.room ?? ROOM
   const [wide, deep] = [room.wide[0] / 2, Math.min(DEEP, room.deep) / 2]
   const isLarge = ({ half: [w, d] }: Box) => w >= wide && d >= deep

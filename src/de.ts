@@ -10,7 +10,7 @@ const SIDES: Record<Side, string> = { north: 'Nord', east: 'Ost', south: 'Süd',
 /** Feminine names of rooms, by their end. */
 const FEMININE =
   /(küche|diele|stube|kammer|garage|toilette|halle|sauna|werkstatt|terrasse|bibliothek|treppe|galerie|dusche|lounge|loggia|veranda|empore|ecke|nische|ankleide|garderobe|mansarde|wohnung|laube|remise|scheune|etage|bar|suite|zone|erei|handlung|apotheke)(\s+\d+)?$/i
-const PLURAL = /(toiletten|räume|zimmern)(\s+\d+)?$/i
+const PLURAL = /(toiletten|räume)(\s+\d+)?$/i
 
 export const GERMAN: Words = {
   language: 'de',
@@ -125,10 +125,10 @@ export const GERMAN: Words = {
   garageDoor: 'Garagentor',
   /** "im Wohnzimmer", "in der Küche", "in den Toiletten", "in Annas Zimmer". */
   inRoom(room) {
-    if (/^\p{Lu}\p{L}*((?<!e)s|['’]) /u.test(room)) return `in ${room}`
+    // Not an owner, who would have an s at the end as well.
+    if (/^(Klein|Groß)es /.test(room)) return `im ${room.replace('es ', 'en ')}`
+    if (/^\p{Lu}\p{L}*(s|['’]) /u.test(room)) return `in ${room}`
     if (PLURAL.test(room)) return `in den ${room.replace(/räume(\s+\d+)?$/i, 'Räumen$1')}`
-    const adj = /^(\p{Lu}\p{L}*)es /u.exec(room)
-    if (adj) return `im ${adj[1]}en ${room.slice(adj[0].length)}`
     return `${FEMININE.test(room) ? 'in der' : 'im'} ${room}`
   },
   between: (one, other) => `zwischen ${one} und ${other}`,
@@ -258,7 +258,7 @@ const HOUSE_NAMES: Record<string, string> = {
   'task chair': 'Bürostuhl',
   vase: 'Vase',
   wardrobe: 'Kleiderschrank',
-  whiteboard: 'Tafel',
+  whiteboard: 'Whiteboard',
 }
 
 /**

@@ -318,7 +318,7 @@ export function rowsOf(grown: Grown, way: Way): Rows {
   const isOver = (a: P2, b: P2) => isOnBridge(a, b) || isInAnother(a, b)
   for (let i = 1; i < ends.length; i++) {
     const [a, b] = [ends[i - 1]!, ends[i]!]
-    const long = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+    const long = Math.hypot(b[0] - a[0], b[1] - a[1])
     // Over water there is only the bridge, which goes from one point of it to the next; and where two ways cross, the first of them.
     if (isOver(a, b)) {
       gaps.push(points.length)

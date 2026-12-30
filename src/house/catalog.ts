@@ -1,5 +1,5 @@
 import { curved } from './curve.js'
-import { aboveFoot, endWays, expanded, feetOf, sheetOf, stripOf, tubeOf } from './expand.js'
+import { aboveFoot, cutSingles, endWays, expanded, feetOf, sheetOf, stripOf, tubeOf } from './expand.js'
 import type { HouseObject, P2, Part, Surface } from './schema.js'
 
 /** What an object type is, without its looks (those are in `src/build/objects.ts`). */
@@ -407,7 +407,7 @@ function boxAround(points: P3[]): Box {
 }
 /** Of a part with cuts it is still the whole box, but for those of which only the inside stays. */
 function withinCuts({ cut = [] }: Part, box: Box): Box {
-  for (const one of cut) {
+  for (const one of cut.flatMap(cutSingles)) {
     if (!one.keep) continue
     const own = boxAround(cornersOf(one).map((p) => turnedPart(one, p)))
     const both: Box = {

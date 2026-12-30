@@ -23,16 +23,7 @@ import { fieldFaults, settingFaults, styleIn, termsOf } from './check.js'
 import { HOUSE, PLOT, STYLES, WISHES } from './fields.js'
 import { cm } from './dice.js'
 import { type Standing, withChanges, withPieces } from './finish.js'
-import {
-  type GrowOptions,
-  isHouseProgram,
-  madeBy,
-  makerFrom,
-  memoryOf,
-  SceneryMemory,
-  type Task,
-  usedOf,
-} from './grow.js'
+import { type GrowOptions, isHouseProgram, madeBy, makerFrom, SceneryMemory, type Task, usedOf } from './grow.js'
 import { ALONE, looksAt, seedAt } from './household.js'
 import { furnished } from './insides/grow.js'
 import { hasInside, withInside } from './insides/index.js'
@@ -198,8 +189,7 @@ export async function growHouse(given: unknown, options: GrowOptions = {}): Prom
   if (wrong.length) return { problems: problemsIn(value, wrong, 'error'), style: [] }
   const file = value as StyledHouse
   const { memory = new SceneryMemory(), signal, timeout = ALL } = options
-  const state = memoryOf(memory)
-  const round = state.programs.round()
+  const round = memory.round()
   let isDone = false
   try {
     const since = performance.now()
@@ -257,7 +247,7 @@ export async function growHouse(given: unknown, options: GrowOptions = {}): Prom
     const pieces = await withPieces([changed], found, reasons, {
       timeout: Math.max(0, since + timeout - performance.now()),
       signal,
-      ...(state.pieces && { before: { of: state.pieces } }),
+      ...(memory.pieces && { before: { of: memory.pieces } }),
       textOf,
     })
     // What a program has built lies where it lies, and has the rooms it has.
@@ -266,7 +256,7 @@ export async function growHouse(given: unknown, options: GrowOptions = {}): Prom
       file.inside === false
         ? outer.house
         : await inside(outer, file, { found, reasons, textOf, turns, options, isWhole: !!built })
-    state.pieces = pieces.of
+    memory.pieces = pieces.of
     if (file.inside !== false) found.push(...shutFaults(house, file))
     // Of a style nobody asks how its things stand; whoever wrote the program put them there.
     if (built)

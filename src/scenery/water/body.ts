@@ -2,7 +2,7 @@
 import { pointInPolygon } from '../../house/plan.js'
 import type { P2 } from '../../house/schema.js'
 import { aheadOf, corners, farFrom } from '../box.js'
-import { reach } from '../dice.js'
+import { nearestOn } from '../ground.js'
 import type { Box, Water } from '../schema.js'
 
 /** Metres above the square: one for all water of a place, so that a river can flow into the sea. */
@@ -44,26 +44,18 @@ export const fromTowards = ([ahead, left]: P2, [ox, oy]: P2): P2 => [
 export function isTooNear({ water: { outline }, clear }: Body, box: Box, more: number): boolean {
   const far = clear + more
   const radius = far + box.half[0] + box.half[1]
-  const pts = corners(box)
-  for (let i = 0; i < outline.length; i++) {
-    const a = outline[i]!
-    const b = outline[(i + 1) % outline.length]!
-    if (
-      Math.max(a[0], b[0]) < box.at[0] - radius ||
-      Math.min(a[0], b[0]) > box.at[0] + radius ||
-      Math.max(a[1], b[1]) < box.at[1] - radius ||
-      Math.min(a[1], b[1]) > box.at[1] + radius
-    )
-      continue
-    if (farFrom(box, a) < far) return true
-    const [dx, dy] = [b[0] - a[0], b[1] - a[1]]
-    const hit = aheadOf(box, a, [dx, dy])
-    if (hit !== undefined && hit <= 1) return true
-    const len2 = dx * dx + dy * dy
-    for (const [x, y] of pts) {
-      const t = len2 ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / len2)) : 0
-      if (reach(x - a[0] - dx * t, y - a[1] - dy * t) < far) return true
-    }
-  }
-  return pointInPolygon(box.at, outline)
+  const around = corners(box)
+  // Its edges, not only its corners: beyond the ground these are far apart.
+  return (
+    outline.some((a, i) => {
+      const b = outline[(i + 1) % outline.length]!
+      if (
+        [0, 1].some((k) => Math.max(a[k]!, b[k]!) < box.at[k]! - radius || Math.min(a[k]!, b[k]!) > box.at[k]! + radius)
+      )
+        return false
+      if (farFrom(box, a) < far || around.some((p) => nearestOn([a, b], p).far < far)) return true
+      const ahead = aheadOf(box, a, [b[0] - a[0], b[1] - a[1]])
+      return ahead !== undefined && ahead <= 1
+    }) || pointInPolygon(box.at, outline)
+  )
 }

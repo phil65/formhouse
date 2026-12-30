@@ -28,6 +28,11 @@ export const HOUSE_FUNCTIONS = [
   'remove',
   'edit',
   'growPlan',
+  'planRooms',
+  'planLayout',
+  'checkLayout',
+  'scorePlan',
+  'drawPlan',
   'mark',
   'back',
   'freeFloor',
@@ -45,6 +50,8 @@ export const HOUSE_FUNCTIONS = [
   'prop',
   'power',
   'arc',
+  'arcPoints',
+  'offset',
   'quantities',
 ] as const
 
