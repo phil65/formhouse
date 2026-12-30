@@ -52,10 +52,13 @@ const outOf = ({ a, b, c }: Frame): V3[] => {
 /** Which faces of a box one may see: not those that are wholly within one of the others a little way out. */
 export function seenOf({ solid, frame }: Beam, others: readonly Solid[]): (face: number) => boolean {
   if (!solid) return () => true
-  const near = others.filter(
-    (one) =>
-      one !== solid && [0, 1, 2].every((k) => one[k]! <= solid[k + 3]! + CLOSE && one[k + 3]! >= solid[k]! - CLOSE),
-  )
+  const near = others.filter((one) => {
+    if (one === solid) return false
+    for (let k = 0; k < 3; k++) {
+      if (!(one[k]! <= solid[k + 3]! + CLOSE && one[k + 3]! >= solid[k]! - CLOSE)) return false
+    }
+    return true
+  })
   const seen = outOf(frame).map((out) => {
     const k = out.findIndex((n) => Math.abs(n) > 0.5)
     const at = out[k]! > 0 ? solid[k + 3]! + CLOSE : solid[k]! - CLOSE

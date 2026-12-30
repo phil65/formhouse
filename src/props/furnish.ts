@@ -28,7 +28,7 @@ import { chance } from '../sandbox/dice.js'
 import { heard, optionFaults, taken, valuesOf } from '../sandbox/options.js'
 import type { PropsOptions, Text } from './fill.js'
 import { controlsOf, NoTime, ONE } from './program.js'
-import { type Listed, roomProgramOf, type RoomWhere, type Zone } from './room.js'
+import { type Listed, type RoomProgram, roomProgramOf, type RoomWhere, type Zone } from './room.js'
 
 const cm = (n: number) => Math.round(n * 100) / 100 + 0
 
@@ -444,6 +444,7 @@ function named(place: Place, room: Room, names: Set<string>): Place {
 // ---------------------------------------------------------------- a room
 
 interface Work {
+  programs: Map<string, RoomProgram>
   /** The file that stands for the kind, and what is in it. */
   from: string
   text: Text
@@ -459,7 +460,7 @@ export async function furnish(
   house: House,
   floor: Floor,
   room: Room & { from: string },
-  { from, text: { text, problem }, look, limits, run }: Work,
+  { programs, from, text: { text, problem }, look, limits, run }: Work,
 ): Promise<Furnished & { late?: true }> {
   const none = (faults: PropFault[], more: Partial<Furnished> = {}): Furnished => ({
     things: [],
@@ -481,8 +482,14 @@ export async function furnish(
     return { timeout: Math.min(ONE, timeout), signal }
   }
   try {
-    const program = await roomProgramOf(text, time())
-    if (Array.isArray(program)) return none(program)
+    const remaining = time()
+    let program = programs.get(text)
+    if (!program) {
+      const read = await roomProgramOf(text, remaining)
+      if (Array.isArray(read)) return none(read)
+      program = read
+      if (programs.size < 24) programs.set(text, program)
+    }
     const { seed = room.id, options = {} } = room
     // What was asked of a kind may be more than this file has.
     const isOther = from !== room.from

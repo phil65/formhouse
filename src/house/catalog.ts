@@ -379,6 +379,14 @@ export function partBoxes(part: Part): Box[] {
 
 function boxesOf(part: Part): Box[] {
   const { mirror = '' } = part
+  // Most timbers and panels already lie along the axes. Their opposite corners give the whole box.
+  if (part.shape === 'box' && !part.rotate && !mirror && !part.cut?.length && part.top === undefined) {
+    const [w, d, h] = partSize(part)
+    const [x, y, z] = part.at ?? [0, 0, 0]
+    if (w > 0 && d > 0 && h > 0) {
+      return [{ min: [x - w / 2, y - d / 2, z + 0], max: [x + w / 2, y + d / 2, z + h] }]
+    }
+  }
   const { min, max } = withinCuts(part, boxAround(cornersOf(part).map((p) => turnedPart(part, p))))
   const side = (low: number, high: number, by: number) => (by < 0 ? [-high, -low] : [low, high]) as [number, number]
   return [1, ...(mirror.includes('x') ? [-1] : [])].flatMap((mx) =>

@@ -44,6 +44,7 @@ import { chance } from '../sandbox/dice.js'
 import { heard, optionFaults, type Options, type OptionsSchema, schemaOf, taken, valuesOf } from '../sandbox/options.js'
 import { onto } from './onto.js'
 import { standardPiece, standardRoom } from './standard.js'
+import type { RoomProgram } from './room.js'
 import type { About, Placed, PropProgram } from './program.js'
 
 /** Milliseconds for all props of a house, however many there are; one run may take 3000. */
@@ -157,16 +158,19 @@ const behind = (file: string, { line, message }: PropFault) =>
 /** With what somebody has changed about it, and as it was before that. */
 type ChangedPut = Placed & { by?: Change; was?: Placed }
 export type Text = ReturnType<typeof textIn>
-/** What is in the files, each read once. */
-export function reader(files: Files, read: ReadProp | undefined): (name: string) => Promise<Text> {
+type Reader = ((name: string) => Promise<Text>) & { rooms?: Map<string, RoomProgram> }
+
+/** The reader lasts for one house or place. Rooms can share a program, but each runs it from the start. */
+export function reader(files: Files, read: ReadProp | undefined): Reader {
   const texts = new Map<string, Promise<Text>>()
   const readOne = async (name: string) =>
     textIn(Object.hasOwn(files, name) || !read ? files : { [name]: await contentOf(read, name) }, name)
-  return (name) => {
+  const find = (name: string) => {
     const text = texts.get(name) ?? readOne(name)
     texts.set(name, text)
     return text
   }
+  return Object.assign(find, { rooms: new Map<string, RoomProgram>() })
 }
 /** The program of a piece: a kind the host has no file for is the one that comes along. */
 const programIn =
@@ -462,6 +466,7 @@ export async function runHouse(
   const rooms = house.floors.flatMap((floor) => floor.rooms.filter(isFurnished).map((room) => ({ floor, room })))
   if (!rooms.length) return of
   const { furnish } = await import('./furnish.js')
+  const programs = textOf.rooms ?? new Map<string, RoomProgram>()
   const old = before && knownRooms.get(before.of)
   const all: Rooms = new Map()
   const last = new Map<string, Furnished>()
@@ -488,6 +493,7 @@ export async function runHouse(
       const from = fileOf(room.from, look)
       const text = await programIn(heardText, standardRoom)(from)
       const made = await furnish(full, floor, room, {
+        programs,
         from,
         text,
         look,

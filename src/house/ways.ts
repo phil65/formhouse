@@ -66,6 +66,7 @@ export interface Reach {
 
 export class Ways {
   readonly #grid: Grid
+  readonly #queue: Uint32Array
   /** 1 where one can stand in the empty room. */
   readonly #empty: Uint8Array
   readonly #faces: Face[]
@@ -79,6 +80,7 @@ export class Ways {
     const faces = roomFaces(floor, room)
     this.#faces = faces
     this.#grid = new Grid(bounds(room.outline))
+    this.#queue = new Uint32Array(this.#grid.count)
     this.#empty = new Uint8Array(this.#grid.count)
     for (let i = 0; i < this.#empty.length; i++) {
       const p = this.#grid.at(i)
@@ -106,7 +108,10 @@ export class Ways {
 
   #take(free: Uint8Array, object: HouseObject): void {
     const [front, [w, d]] = [frontOf(object.rotation), objectSize(object)]
-    for (let i = 0; i < free.length; i++) {
+    // A square around the expanded footprint covers it at any angle.
+    const [cx, cy] = object.position
+    const radius = Math.sqrt((w / 2 + REACH) ** 2 + (d / 2 + REACH) ** 2) + STEP
+    for (const i of this.#grid.within([cx - radius, cy - radius, cx + radius, cy + radius])) {
       if (!free[i]) continue
       const p = this.#grid.at(i)
       const [x, y] = [p[0] - object.position[0], p[1] - object.position[1]]
@@ -122,15 +127,22 @@ export class Ways {
     const reached = new Uint8Array(free.length)
     if (begin < 0) return reached
     reached[begin] = 1
-    const next = [begin]
+    const queue = this.#queue
+    queue[0] = begin
+    let end = 1
+    const visit = (to: number) => {
+      if (!free[to] || reached[to]) return
+      reached[to] = 1
+      queue[end++] = to
+    }
     const { across } = this.#grid
-    for (const i of next) {
+    for (let k = 0; k < end; k++) {
+      const i = queue[k]!
       const x = i % across
-      for (const to of [x ? i - 1 : -1, x < across - 1 ? i + 1 : -1, i - across, i + across]) {
-        if (to < 0 || !free[to] || reached[to]) continue
-        reached[to] = 1
-        next.push(to)
-      }
+      if (x) visit(i - 1)
+      if (x < across - 1) visit(i + 1)
+      if (i >= across) visit(i - across)
+      if (i + across < free.length) visit(i + across)
     }
     return reached
   }

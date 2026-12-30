@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import * as THREE from 'three'
-import { buildScenery, leafOf, MaterialLibrary } from '../src/build/index.js'
+import { buildScenery, leafOf, MaterialLibrary, weightOf } from '../src/build/index.js'
 import { exampleHouse } from '../src/example.js'
 import { buildShell } from '../src/build/scenery/shell.js'
 import type { House, HouseObject } from '../src/index.js'
@@ -37,6 +37,10 @@ const having = (house: House, walls: Grown['houses'][number]['walls']): Grown =>
 test('a place is a few meshes, with every house where it stands', () => {
   const { group, dispose } = buildScenery(grown, lib)
   expect(meshes(group).length).toBeLessThan(38)
+  // Merging can hide growth in both the house files and the surfaces drawn.
+  const objects = grown.houses.flatMap(({ house }) => house.objects)
+  expect(objects.reduce((sum, object) => sum + (object.parts?.length ?? 0), 0)).toBeLessThanOrEqual(1_710)
+  expect(weightOf(group).triangles).toBeLessThanOrEqual(126_000)
   for (const { at, height, house } of grown.houses) {
     const [roof] = house.roofs
     const { z } = under(group, at)

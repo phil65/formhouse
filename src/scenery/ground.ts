@@ -23,6 +23,8 @@ const RUNOUT = 3.5
 
 export type Heights = (p: P2) => number
 
+const flat: Heights = () => 0
+
 /**
  * The hills before anything is levelled, from `level` metres on: the highest point is `hills` above the square. With
  * `share` they are lower in some spots, there from 0 to 1.
@@ -34,7 +36,7 @@ export function hillsOf(
   { level }: Pick<Square, 'level'>,
   share: Heights = () => 1,
 ): Heights {
-  if (!hills) return () => 0
+  if (!hills) return flat
   const large = bumps(85, seed, 'hills')
   const small = bumps(37, seed, 'knolls')
   const shape = ([x, y]: P2) => {
@@ -45,7 +47,7 @@ export function hillsOf(
   let top = 0
   const { count } = gridOf(size)
   for (let i = 0; i < (count + 1) ** 2; i++) top = Math.max(top, shape(pointOf(size, count, i)))
-  if (!top) return () => 0
+  if (!top) return flat
   return (p) => mm((shape(p) * hills) / top)
 }
 
@@ -84,6 +86,9 @@ type Levelled = Omit<Layout, 'plots'> & { plots: readonly (Box & { height: numbe
 export function* levelled({ size, hills, square, ways, plots, water, streets }: Levelled): Steps<Ground> {
   const { count } = gridOf(size)
   if (ways[0]?.levels) return yield* terraced({ size, hills, square, ways, streets, plots, water }, count)
+  // Levelling zero against zero leaves every grid point at zero.
+  if (hills === flat && plots.every((plot) => plot.height === 0))
+    return { size, count, heights: new Array<number>((count + 1) ** 2).fill(0) }
   const points = Array.from({ length: (count + 1) ** 2 }, (_, i) => pointOf(size, count, i))
   const levels = points.map(() => ({ sum: 0, total: 0, most: 0 }))
   const cell = (n: number, round: (n: number) => number) =>

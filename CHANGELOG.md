@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- **Furnishing takes less work**, most in large buildings (a 16-storey tower about a quarter less): rooms of one kind read their program once, and finding a place looks only at the floor around each thing. Checks, meshes of timber houses and flat ground are quicker, too. What comes out is the same.
+
 ## [0.32.0] - 2026-12-30
 
 - [Alpine villages](docs/scenery.md#alpine-villages) in flower and snow, with chalet homes, farmhouses, shops, a chapel with an onion dome and three new pieces for the village.
