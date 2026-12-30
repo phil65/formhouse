@@ -285,8 +285,8 @@ function spread(
   const starts = squaresAt(terrain, start, () => true)
   if (!starts.length) return { cost, before, near }
   const next = new Heap()
+  // One found twice goes in twice: which of several equally long ways is taken depends on it.
   for (const square of starts) {
-    if (cost[square] === 0) continue
     cost[square] = 0
     next.push(square, 0)
   }

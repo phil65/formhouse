@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { blankFlat } from '../src/house/blank'
+import { blankFlat, blankHouse } from '../src/house/blank'
 import { Grid } from '../src/house/grid'
 import { bounds, pointInPolygon } from '../src/house/plan'
 import { frontDoor } from '../src/house/names'
@@ -384,4 +384,16 @@ test('Ways handles a non-convex L-shaped room', () => {
   }
   const split = ways.reach([barrier])
   expect([...split.doors.get('d-east')!]).not.toEqual([...split.doors.get('d-north')!])
+})
+
+test('two sides of a thing that begin on the same square: still the same of two equally long ways', () => {
+  const home = blankHouse('Test', { floor: 'Ground', room: 'Room' })
+  home.objects.push(
+    { id: 'table', type: 'table', floor: 'ground', position: [5, 7.38], rotation: 0 },
+    { id: 'other', type: 'table', floor: 'ground', position: [5, 6.43], rotation: 0 },
+    { id: 'chair', type: 'chair', floor: 'ground', position: [3.8, 7], rotation: 145 },
+  )
+  const way = wayIn(home, 'table', { floor: 'ground', position: [3.15, 6.89] })
+  expect(way.length).toBe(0.47)
+  expect(way.points[0]!.position).toEqual([3.45, 7.25])
 })
