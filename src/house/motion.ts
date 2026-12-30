@@ -329,11 +329,10 @@ function depthInStep(a: Block, points: P3[], step: Slab): number {
   return least
 }
 
-/** How deep a box is in what a piece really fills, where boxes around its parts have air in them. `foot`: where it stands. */
-export function depthInColumns(block: Block, columns: Column[], foot: number): number {
+/** Whether a box is in what a piece really fills, where boxes around its parts have air in them. `foot`: where it stands. */
+export function isInColumns(block: Block, columns: Iterable<Column>, foot: number): boolean {
   const { middle, radius } = block
   const points = corners(block)
-  let deep = 0
   for (const {
     outline,
     low,
@@ -342,9 +341,9 @@ export function depthInColumns(block: Block, columns: Column[], foot: number): n
   } of columns) {
     if (foot + low > middle[2] + radius || foot + high < middle[2] - radius) continue
     if (w > middle[0] + radius || e < middle[0] - radius || s > middle[1] + radius || n < middle[1] - radius) continue
-    deep = Math.max(deep, depthInStep(block, points, slab(outline, foot + low, foot + high)))
+    if (depthInStep(block, points, slab(outline, foot + low, foot + high)) > TOUCH.thing) return true
   }
-  return deep
+  return false
 }
 
 function reachOf(points: P3[], axis: P3): P2 {

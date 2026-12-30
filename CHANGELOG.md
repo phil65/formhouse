@@ -9,6 +9,7 @@ All notable changes to **formhouse** are documented in this file.
 - **Places are drawn with fewer triangles**: round things in them, from a flower to a barrel, have only as many corners as one can see from four metres away. A festival has 0.7 million triangles instead of 1.8, a village with a stand of flowers 332,000 instead of 434,000. A house by itself, and what is built `apart`, stays exact.
 - **Places take a quarter less memory** for the same triangles: directions of their points are kept in whole numbers, and plain colors without the place in a texture.
 - **Only the blocks of a place that are in the picture are drawn**, with as many draw calls as before: from the street a city has 746,000 triangles instead of 1.1 million, a village on a hill 646,000 instead of 1.1 million. The merged meshes are `BatchedMesh`es of three.js now, with their points where they were.
+- **Furnishing takes less work**, most in large buildings (a 16-storey tower about a quarter less): rooms of one kind read their program once, and finding a place looks at the cheapest spots first, and only at the floor and the parts of things around it. Checks, meshes of timber houses and flat ground are quicker, too. What comes out is the same.
 
 ## [0.32.0] - 2026-12-30
 

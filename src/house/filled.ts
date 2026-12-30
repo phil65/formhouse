@@ -6,6 +6,7 @@ import { extentOfParts, objectSize, partBoxes, partSize, turnedPart } from './ca
 import { curved } from './curve.js'
 import { aboveFoot, expanded, feetOf, sheetOf, slopesOf, stripOf, tubeOf } from './expand.js'
 import { hullOf } from './hull.js'
+import type { Ball } from './motion.js'
 import type { HouseObject, P2, P3, Part, Rect } from './schema.js'
 import { isStairs, stepsOf } from './stairs.js'
 
@@ -38,19 +39,46 @@ export function columnsOf(object: HouseObject): Column[] | undefined {
   if (isStairs(object.type)) {
     return stepsOf(object).map(({ outline, top }) => column(outline, Math.max(0, top - STEP), top + HEAD))
   }
+  const own = placedColumns(object)
+  return own?.columns.map(own.place)
+}
+
+/**
+ * The same for a piece, one after the other and only what comes near to this ball: mostly that is a small part of it, and
+ * who only asks whether something is in the way stops at the first.
+ */
+export function columnsNear(object: HouseObject, near: Ball): Iterable<Column> | undefined {
+  const own = placedColumns(object)
+  return own && nearOf(own, near)
+}
+
+function* nearOf({ columns, place, distance }: Placed, { middle, radius }: Ball) {
+  for (const one of columns) if (distance(one, middle) < radius + 0.01) yield place(one)
+}
+
+type Placed = NonNullable<ReturnType<typeof placedColumns>>
+
+/** The columns of a piece in its own frame, and how one of them gets to where it stands. */
+function placedColumns(object: HouseObject) {
   if (object.type !== 'custom' || !object.parts?.length) return undefined
   const { size, columns } = ownColumns(object.parts)
   if (!columns.length) return undefined
   const [w, d, h] = objectSize(object).map((side, i) => side / size[i]!) as P3
   const [cos, sin] = [Math.cos((object.rotation * Math.PI) / 180), Math.sin((object.rotation * Math.PI) / 180)]
   const [x, y] = object.position
-  return columns.map(({ outline, low, high }) =>
+  const place = ({ outline, low, high }: Column): Column =>
     column(
       outline.map(([a, b]): P2 => [x + a * w * cos - b * d * sin, y + a * w * sin + b * d * cos]),
       low * h,
       high * h,
-    ),
-  )
+    )
+  /** At least so far one is from a point on the plan. */
+  const distance = ({ box: [west, south, east, north] }: Column, [px, py]: P3): number => {
+    const [dx, dy] = [px - x, py - y]
+    const [a, b] = [dx * cos + dy * sin, dy * cos - dx * sin]
+    return Math.hypot(Math.max(0, west * w - a, a - east * w), Math.max(0, south * d - b, b - north * d))
+  }
+  return { columns, place, distance }
 }
 
 export function column(outline: P2[], low: number, high: number): Column {

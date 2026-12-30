@@ -1,14 +1,14 @@
 /** How far something opens before it meets something, and what is said when that isn't far. */
 import { objectSize } from './catalog.js'
-import { columnsOf } from './filled.js'
+import { columnsNear } from './filled.js'
 import { find } from './find.js'
 import { jointsOf } from './joints.js'
 import { ballAround, boxAround, type Leaf, leafOfDoor, leavesOfThing, openAt, wayOf } from './leaf.js'
 import {
   type Block,
-  depthInColumns,
   type Hit,
   hitsAt,
+  isInColumns,
   restingPose,
   STEP,
   type Surroundings,
@@ -59,8 +59,11 @@ function sweepOf(leaf: Leaf, around: Surroundings): Sweep {
   const isIn = (moved: Block[], id: string) => {
     const object = house.objects.find((one) => one.id === id)!
     if (object.type !== 'custom') return true
-    const [columns, { z }] = [columnsOf(object), restingPose(house, object)]
-    return !columns || moved.some((block) => depthInColumns(block, columns, z) > TOUCH.thing)
+    const { z } = restingPose(house, object)
+    return moved.some((block) => {
+      const columns = columnsNear(object, block)
+      return !columns || isInColumns(block, columns, z)
+    })
   }
   const key = ({ kind, id }: Hit) => `${kind} ${id}`
   let shut: Map<string, number> | undefined
