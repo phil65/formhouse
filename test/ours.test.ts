@@ -25,7 +25,16 @@ function expressionsIn(node: unknown): { pattern: string; flags: string }[] {
   return [...(regex ? [regex] : []), ...Object.values(node).flatMap(expressionsIn)]
 }
 
+/** What can make an expression of a text, or hides which method is meant: `text.search(…)`, `text['match']`, `text['ma' + 'tch']`. */
+const MAKES =
+  /\bRegExp\b|\.(match|matchAll|search|constructor)\b|["'`](match|matchAll|search|constructor)["'`]|\w\[\s*(["'`])[^\]]*\3\s*\+|\bimport\s*\(/
+
 describe('files that come along', () => {
+  test('that made an expression in a roundabout way would be noticed', () => {
+    for (const text of ['a.search(b)', 'a["match"](b)', "a['ma' + 'tch'](b)", '/a/.constructor(b)', 'import("RegExp")'])
+      expect(text).toMatch(MAKES)
+  })
+
   test('need no guard: no expression of theirs can take long, and none comes from a text', async () => {
     const all = await files()
     expect(all.length).toBeGreaterThan(150)
@@ -34,7 +43,7 @@ describe('files that come along', () => {
       if (!read.ok) throw new Error(`${name}: ${read.error.message}`)
       for (const { pattern, flags } of expressionsIn(read.value.ast))
         expect(mostSteps(pattern, flags, 1e5), `${name}: /${pattern}/`).toBeLessThan(1e8)
-      const makes = /\bRegExp\b|\.(match|matchAll|search)\b|\bimport\s*\(/.exec(text)?.[0]
+      const makes = MAKES.exec(text)?.[0]
       expect(makes, `${name} makes an expression by itself: give it back its guard`).toBeUndefined()
       expect(text, name).not.toContain('localeCompare')
     }

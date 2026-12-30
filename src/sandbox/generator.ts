@@ -192,8 +192,9 @@ export function generatorOf(
   if (source.length > LONGEST) throw new CodeError(`it is longer than ${LONGEST / 1000},000 letters`, undefined, 'read')
   const { text, constants, main } = withoutExports(source, options.timeout)
   const after = `if (__asked !== null) { const __all = { ${constants.join(', ')} }; return Object.fromEntries(__asked.map((name) => [name, __all[name]])) } if (typeof ${main} !== 'function') throw new Error('what "export default" stands before is no function'); return ${main}(__input, __dice, __settings, __more)`
-  // Those of ours have no slow expressions and no localeCompare (`test/ours.test.ts`).
-  const foreign = !isOurs(source)
+  // Those of ours have no slow expressions and no localeCompare (`test/ours.test.ts`). With names of a host among them that
+  // could hide what the copy of `Math` is made with, they run like all others.
+  const foreign = !isOurs(source) || given.length > 0
   const before = (foreign ? BEFORE : BEFORE_OURS) + helping(helpers)
   const code = codeOf(text, { ...options, foreign, typescript: true, before, after })
   if (!main) throw new CodeError(NO_FUNCTION, undefined, 'read')
