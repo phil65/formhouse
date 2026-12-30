@@ -186,6 +186,8 @@ describe('files from strangers', () => {
       expect(withPicture(...picture(9000))).toContain('has a picture of 9000 pixels')
     }
     expect(withPicture(...avif)).toContain('gltf-transform webp')
+    const four = { ...start(...png(8000)), images: Array(4).fill({ bufferView: 2 }) }
+    expect(wrongWith(glbOf(one, four, png(8000)))).toContain('256 million pixels together')
     expect(wrongWith(glbOf(one, { images: [{ uri: 'data:image/png;base64,iVBORw0KGgo=' }] }))).toContain('as text')
   })
 

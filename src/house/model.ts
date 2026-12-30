@@ -22,6 +22,8 @@ export const LARGEST_MODEL = 50_000_000
 export const MOST_TRIANGLES = 500_000
 /** Pixels a side of its pictures. They are drawn with 2048 at most, but have to be unpacked before. */
 export const LARGEST_TEXTURE = 8192
+/** Pixels of all its pictures together. */
+const MOST_PIXELS = 200_000_000
 /** Bytes of its shapes once they are unpacked: a small file can hold gigabytes. */
 const LARGEST_UNPACKED = 200_000_000
 const OPTIMIZE = '"gltf-transform optimize in.glb out.glb --compress meshopt"'
@@ -87,13 +89,19 @@ function factsOf(bytes: Uint8Array): ModelFacts {
   const { images = [], accessors = [] } = glb.json
   const shapes = shapesOf(glb)
   refuseOthers(glb, shapes)
+  let pixels = 0
   for (const image of images) {
     const size = pictureSize(glb, image)
     if (!size) throw new Error(`has a picture whose size it doesn't say: ${AS_WEBP}`)
     const side = Math.max(...size)
     if (side > LARGEST_TEXTURE)
       throw new Error(`has a picture of ${side} pixels, at most ${LARGEST_TEXTURE}; ${SMALLER}`)
+    pixels += size[0] * size[1]
   }
+  if (pixels > MOST_PIXELS)
+    throw new Error(
+      `has pictures of ${Math.round(pixels / 1e6)} million pixels together, at most ${MOST_PIXELS / 1e6}; ${SMALLER}`,
+    )
   const unpacked = unpackedSize(glb)
   if (unpacked > LARGEST_UNPACKED)
     throw new Error(`has ${Math.round(unpacked / 1e6)} MB of shapes, at most ${LARGEST_UNPACKED / 1e6}; ${SMALLER}`)

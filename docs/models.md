@@ -80,7 +80,7 @@ colors. What has its color from a picture only is white then.
 
 ## Limits
 
-50 MB, 500,000 triangles, 200 MB of shapes once they are unpacked, pictures of 8192 pixels a side; all of that is known from the file before anything is unpacked, as far as it says so itself. Above that, and for a file that is broken or needs other files, there is an error at the thing that names it, with the reason, and a box of 0.5 m stands there. Pictures above 2048 pixels are drawn smaller.
+50 MB, 500,000 triangles, 200 MB of shapes once they are unpacked, pictures of 8192 pixels a side and 200 million pixels together; all of that is known from the file before anything is unpacked, as far as it says so itself. Above that, and for a file that is broken or needs other files, there is an error at the thing that names it, with the reason, and a box of 0.5 m stands there. Pictures above 2048 pixels are drawn smaller.
 
 Such files come from strangers. Nothing outside of a file is ever asked for, and what it says in words (names, `extras`) is dropped.
 
