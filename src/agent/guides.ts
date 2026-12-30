@@ -40,7 +40,7 @@ export const guides = ({
   format: FORMAT,
   edits: EDITS,
   programs: `${programGuide(examples)}
-For more than a line shows, read its guide first: \`return guide("lines")\` in a program.\n${guideLines(examples)}`,
+For more than a line shows, read its guide first: \`return guide("lines")\` in a program.\n${guideLines(examples, true)}`,
   placing: PLACING,
   catalog: catalogText(),
   parts: `${pieceGuide(examples, 'living')}${props ? `\n${PROPS}` : ''}`,
@@ -60,8 +60,11 @@ export interface Skill {
   body: string
 }
 
-/** `simple`: what the prompt says beside the description, enough for the simplest wish of the kind. */
-type Topic = Skill & { simple?: string }
+/**
+ * `simple`: what the prompt says beside the description, enough for the simplest wish of the kind. `byNote`: the prompt
+ * has no room for it, the notes after a change name it when one of them may be about such a thing.
+ */
+type Topic = Skill & { simple?: string; byNote?: true }
 
 const topics = (examples: Examples): Topic[] => [
   {
@@ -114,6 +117,13 @@ const topics = (examples: Examples): Topic[] => [
     body: QUANTITIES,
   },
   {
+    name: 'meant',
+    description:
+      'For notes about what is meant to be so: a plant of your own in a hedge, a beam, a void, the parts of one building.',
+    body: MEANT,
+    byNote: true,
+  },
+  {
     name: 'underlay',
     description: 'For a plan or aerial picture to scale under a floor or the plot, to draw over.',
     body: UNDERLAY_GUIDE,
@@ -143,11 +153,22 @@ export function guideText(name: unknown, examples?: Examples): string {
   return found.body
 }
 
-/** The guides as the prompt names them, a line each. */
-export const guideLines = (examples: Examples): string =>
+/** The guides as the prompt names them, a line each. `all`: with those that only a note names, where there is no limit. */
+export const guideLines = (examples: Examples, all = false): string =>
   topics(examples)
+    .filter(({ byNote }) => all || !byNote)
     .map(({ name, description, simple }) => `- ${name}: ${description}${simple ? ` ${simple}` : ''}`)
     .join('\n')
+
+/** What the notes after a change say once, when one of them may be about something that is meant to be so. */
+export const MEANT_HINT =
+  'If a note is about what is meant to be so (a plant of your own in a hedge, a beam, parts of one building), guide("meant") has what the thing says then. Real mistakes are fixed, not said away.'
+
+const MEANT = `The house says of a thing what it is, and the notes follow from that. Say only what is true of the thing. A real mistake is fixed by moving or changing it, never with one of these: a sofa in a table, a shelf in a wall, a wardrobe before a door stay mistakes.
+- set(id, {as: "bush"}) on a custom piece: the catalog type it is. It has the name, the power and the rules of that type: a plant of your own stands in a hedge, in a bed or under a tree as a bush does, a table of your own has chairs under it, a car of your own stands in the garage door. A staircase of your own (as: "stairs") stands in the opening of the stairs; it opens no floor itself.
+- set(id, {solid: false}): it takes no room. For a beam under the roof, the cable of a hanging lamp, a garland, and for flat stairs that only open the ceiling over a room. Nothing is held against it any more, and of it only that it is in a room of its floor, or outside on the plot. Never for furniture, nor for anything one walks around.
+- set(id, {group: "stadium"}) on each part of one building: its stands, roof and pylons may touch and stand in each other. Any name, the same on all of them. Walls, doors and every other thing are held against each part as before. Not for things that only stand close together.
+- null takes each of them away again; house.text(id) shows them.`
 
 const ROOMS = `Each does all of it in one step: walls that meet, outlines, a door, a roof. When it doesn't fit nothing changes, and the error says what would. What comes out are ordinary walls, rooms and doors: change them one by one afterwards. Sizes in metres, from the middle of one wall to that of the next.
 - Only for a whole new home. growPlan({people: 4, area: 130, storeys: 2, kitchen: "back", rooms: ["study"], seed: 7}) replaces the whole house including the plot and things, keeping its name. Returns room ids. Look at each floor and tell the person what couldn't fit. To change the present house use the other calls below.

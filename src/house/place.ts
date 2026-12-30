@@ -29,6 +29,7 @@ import {
 import { column, type Column, columnsOf } from './filled.js'
 import { openFault } from './joints.js'
 import { inwardProblems } from './leaf.js'
+import { actsAs, areOne, takesRoom } from './meant.js'
 import type { Fault, Warning, WarningKind } from './problem.js'
 import { isOver, liftOf, readStands, type Rest, restAt, restNamed, restsOf, topOf } from './rests.js'
 import { roofAt, roofItemOverhang } from './roof.js'
@@ -1571,18 +1572,19 @@ const SAME_SPOT = 0.1
 
 /**
  * Pairs that belong into each other: chairs under tables, presents under the tree, a cat on the sofa, the bushes of a
- * hedge, a bush in a bed or at the foot of a tree.
+ * hedge, a bush in a bed or at the foot of a tree. A piece of one's own is what its `as` says.
  */
 function belongTogether(house: House, a: HouseObject, b: HouseObject): boolean {
+  const [one, other] = [actsAs(a), actsAs(b)]
   const pair = (x: string[], y: string[]) =>
-    (x.includes(a.type) && y.includes(b.type)) || (y.includes(a.type) && x.includes(b.type))
+    (x.includes(one) && y.includes(other)) || (y.includes(one) && x.includes(other))
   if (pair(['presents', 'cat', 'dog'], ['christmastree']) || pair(['parasol'], TABLES)) return true
   if (pair(GROWING, [...GROWING, ...TREES])) {
     const apart = Math.hypot(a.position[0] - b.position[0], a.position[1] - b.position[1])
-    return a.type !== b.type || apart >= SAME_SPOT
+    return one !== other || apart >= SAME_SPOT
   }
   if (pair(['chair'], TABLES)) {
-    const [chair, table] = a.type === 'chair' ? [a, b] : [b, a]
+    const [chair, table] = one === 'chair' ? [a, b] : [b, a]
     return !pointInPolygon(chair.position, footprint(table))
   }
   const [upper, lower] = liftOf(house, a) > liftOf(house, b) ? [a, b] : [b, a]
@@ -1780,9 +1782,13 @@ function problemsOf(house: House, object: HouseObject, exact: Exact = bySize(hou
   if (!floor && !room && !inPlot(house, object.position)) {
     say('room', 'plot', `${name} stands beyond the garden's edge (plot ${groundsOf(house).join(', ')})`, true)
   }
+  // In nobody's way: where it is was all there is to say.
+  if (!takesRoom(object)) return out
+  /** Itself, what takes no room, and the other parts of the building it is one of. */
+  const isAside = (other: HouseObject) => other.id === object.id || !takesRoom(other) || areOne(object, other)
   if (stands === 'ceiling') {
     for (const other of house.objects) {
-      if (other.id === object.id || other.floor !== object.floor || standing(other.type) !== 'ceiling') continue
+      if (isAside(other) || other.floor !== object.floor || standing(other.type) !== 'ceiling') continue
       if (penetration(shape, footprint(other)) <= 0.05 || lampAtOutlet(house, object, other)) continue
       const key = [object.id, other.id].sort().join(' ')
       out.push({ kind: 'overlap', key, text: `${name} hangs in the same spot as ${label(other)}: move one of them` })
@@ -1795,6 +1801,7 @@ function problemsOf(house: House, object: HouseObject, exact: Exact = bySize(hou
     }
     for (const other of house.objects) {
       if (other.floor !== object.floor || standing(other.type) === 'ceiling' || isStairs(other.type)) continue
+      if (isAside(other)) continue
       const under = liftOf(house, other)
       const top = under + objectSize(other)[2]
       if (top < edge + 0.03 || under > edge + height - 0.03) continue
@@ -1832,7 +1839,9 @@ function problemsOf(house: House, object: HouseObject, exact: Exact = bySize(hou
     if (!near) say('hang', 'air', `${name} hangs in the air, away from any wall: use place.against`)
   }
 
-  if (floor && !flat && stands !== 'hung') {
+  // A staircase of one's own is in the opening as a flight is.
+  const ownStairs = !isStairs(object.type) && isStairs(actsAs(object))
+  if (floor && !flat && stands !== 'hung' && !ownStairs) {
     // The next flight belongs above the one from below; only where one steps onto it there must be a floor.
     const [far, first] = isStairs(object.type) ? wayUp(object) : []
     // Off spiral stairs one steps over their own place: there only what is beyond it counts.
@@ -1850,7 +1859,7 @@ function problemsOf(house: House, object: HouseObject, exact: Exact = bySize(hou
 
   // Other things in the same spot.
   for (const other of flat ? [] : house.objects) {
-    if (other.floor !== object.floor || other.id === object.id) continue
+    if (other.floor !== object.floor || isAside(other)) continue
     // First what is quick: hardly any is near.
     const { low: otherLow, high: otherHigh, shape: otherShape, reach: far } = exact.spot(other)
     const [dx, dy] = [object.position[0] - other.position[0], object.position[1] - other.position[1]]
@@ -1893,7 +1902,7 @@ function problemsOf(house: House, object: HouseObject, exact: Exact = bySize(hou
         if (ON_OPENINGS.includes(object.type) || low >= top || high <= sill || covered < 0.05) continue
         say(isWindow ? 'window' : 'door', opening.id, `${name} hangs over the ${what}: move it along the wall`)
       } else if (isWindow) {
-        if (WINDOW_FRIENDS.includes(object.type) || low >= top || high <= sill + 0.1) continue
+        if (WINDOW_FRIENDS.includes(actsAs(object)) || low >= top || high <= sill + 0.1) continue
         if (covered / opening.width < 0.3) continue
         if (parts && leftFree(parts, wall, opening, reach, bottom).hidden < 0.3) continue
         say(
@@ -1903,8 +1912,8 @@ function problemsOf(house: House, object: HouseObject, exact: Exact = bySize(hou
           true,
         )
       } else {
-        if (low > bottom + 1.9 || ['cat', 'dog'].includes(object.type)) continue
-        if (opening.type === 'garage' && ['car', 'pickup'].includes(object.type)) continue
+        if (low > bottom + 1.9 || ['cat', 'dog'].includes(actsAs(object))) continue
+        if (opening.type === 'garage' && ['car', 'pickup'].includes(actsAs(object))) continue
         const free = Math.max(range[0]! - from, to - range[1]!, 0)
         const needed = Math.min(0.7, opening.width * 0.75)
         if (free >= needed || (filled && leftFree(filled, wall, opening, reach, bottom).free >= needed)) continue

@@ -16,7 +16,7 @@ export type PartFields = Omit<Part, 'name'>
 export type PieceParts = readonly (Part | Put | PieceParts | false | null | undefined)[]
 /** What the function of such a file gives back. */
 export interface PieceMade {
-  /** Catalog type whose name, power and use this custom piece shares. */
+  /** Catalog type whose name, power, use and rules of placing this custom piece shares. */
   as?: string
   name?: string
   /** Its lower edge above the floor, where the house says nothing else. */

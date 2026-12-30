@@ -26,7 +26,7 @@ export interface Prop {
   parts?: Part[]
   /** What can be set, with the values of now: from the options of its file. */
   controls: Control[]
-  /** Catalog type whose name, power and use this custom piece shares. */
+  /** Catalog type whose name, power, use and rules of placing this custom piece shares. */
   as?: string
   name?: string
   /** Its lower edge above the floor, where the house says nothing else. */

@@ -124,7 +124,7 @@ const TYPE_WORDS = [
   'skylight',
   'solar',
 ]
-/** What makes the looks of a thing, besides its type. */
+/** What makes the looks of a thing, besides its type, and what it says it is. */
 const LOOKS = [
   'size',
   'surface',
@@ -141,6 +141,7 @@ const LOOKS = [
   'power',
   'product',
   'mass',
+  'solid',
 ] as const
 const ROOF_ITEM_SIZES: Record<RoofItem['type'], P2> = { chimney: [0.6, 0.6], skylight: [0.8, 1.2], solar: [3, 1.8] }
 
