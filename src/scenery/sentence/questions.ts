@@ -83,7 +83,12 @@ export const placeQuestions = (): Record<string, PlaceQuestion> => ({
     'How it is laid out',
     Object.fromEntries(Object.entries(LAID).map(([name, [about]]) => [name, about])),
   ),
-  landmark: choice('The one large building that everybody knows it by', { ...abouts(true), none: 'no such building' }),
+  // Asked what fits, every farming village had a windmill.
+  landmark: {
+    type: 'choice',
+    instructions: 'The one large building that the text names or clearly calls for: which is it?',
+    criteria: { ...abouts(true), none: 'the text names no such building, as most do' },
+  },
   climate: choice('The climate, and so what grows there', same(CLIMATES)),
   ground: choice('What the place lies on', GROUND),
   water: choice('The water beside it', WATER),

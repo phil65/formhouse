@@ -134,6 +134,43 @@ test('in a village a lighthouse is at the shore, a castle has room for its walls
   expect(Math.hypot(...(await at('chapel', 'none')).plot.at)).toBeLessThan(60)
 }, 30_000)
 
+test('kept, it stays where it is, also where another building than the landmark had its say', async () => {
+  const places = [
+    { ...village, water: 'none' },
+    { style: 'machiya', seed: 2, city: { houses: 3 }, outside: 'none' },
+  ] as const
+  for (const place of places)
+    for (const [landmark, from] of [
+      ['chapel', 'windmill'],
+      ['castle', 'chapel'],
+    ] as const) {
+      const changes = { green: { from }, ...('city' in place && { 'block-2-1': 'none' as const }) }
+      const file: Scenery = { ...place, landmark, changes }
+      const { grown } = await growScenery(file)
+      const kept = freezeScenery(file, grown!, ['green'])
+      expect(kept).toMatchObject({ landmark: from })
+      const again = await growScenery(kept)
+      expect(again.problems).toEqual([])
+      expect(again.grown!.plots).toEqual(grown!.plots)
+      expect(again.grown!.houses).toEqual(grown!.houses)
+    }
+}, 60_000)
+
+test('a city park has room for each of them, whatever the style of the houses', async () => {
+  for (const style of ['machiya', 'island', 'warehouse'])
+    for (const landmark of ['pagoda', 'windmill', 'domechurch', 'lighthouse']) {
+      const place = { style, city: { houses: 0 }, outside: 'none', changes: { 'block-2-1': 'none' } } as const
+      const { grown, problems } = await growScenery({ ...place, landmark })
+      expect([style, landmark, problems.filter(({ path }) => path[0] === 'landmark')]).toEqual([style, landmark, []])
+      const [mark] = grown!.houses
+      expect(mark!.id).toBe('green')
+      const plot = grown!.plots.find(({ site }) => site)!
+      expect(grown!.plots.filter((other) => other !== plot && meet(plot, other, -0.02))).toEqual([])
+      const park = grown!.city!.blocks.find(({ is }) => is === 'park')!
+      expect(corners(plot).every((p) => farFrom({ ...park, rotation: 0 }, p) === 0)).toBe(true)
+    }
+}, 60_000)
+
 test('in a village it can be changed, kept and walked into, and is told', async () => {
   const file: Scenery = { ...village, landmark: 'chapel' }
   const { grown, problems } = await growScenery(file)
@@ -155,6 +192,8 @@ test('a village that is full has no room for one', () => {
   expect(checkScenery(file)).toEqual([])
   const [full, ...rest] = checkScenery({ ...file, landmark: 'chapel' })
   expect([full!.severity, full!.path, rest]).toEqual(['warning', ['landmark'], []])
+  // Taken back, it needs none.
+  expect(checkScenery({ ...file, landmark: 'chapel', changes: { green: 'none' } })).toEqual([])
   expect(full!.message).toContain('no room for its site')
 })
 

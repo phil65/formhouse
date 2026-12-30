@@ -773,7 +773,8 @@ number after it if a way has that name. `describeScenery` tells it. Without `lan
 A landmark comes on top of `houses` and moves no other house. What is said about its way doesn't count for it. A
 drawing may have several sites: `landmark` is for the first, `changes` with `from` for each.
 
-In a city, leave a block free for a park. A landmark takes a plot clear of the path in the first park with room.
+In a city, leave a block free for a park. A landmark takes a plot clear of the path in the first park with room. Where none of its plots
+is large enough, as for a windmill, it gets a site of its own size there.
 Its id is `green`, again with a number if needed.
 
 ```yaml
@@ -798,6 +799,7 @@ landmark: lighthouse
   near the square, a lighthouse without water, too. A `windmill` stands beyond most houses, and everything else as near to the square as it can.
 - The site is 20 × 20 m or, where that comes nearer, 18 × 12 m. A castle takes the small one only if there is no large one.
 - The plots it lies on go, their houses stand further out instead, and all others stay. It never takes one at the square.
+- What `green` names with `from` has its say about the spot, if it is one of the styles that come along. `freezeScenery` writes that one down as the `landmark`, so that the house stays where it is.
 - With `green: none`, or without a `landmark`, the village is what it always was. Where the houses need all the room, the landmark
   is left out and a warning says so: ask for fewer houses.
 

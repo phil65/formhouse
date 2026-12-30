@@ -7,7 +7,9 @@ All notable changes to **formhouse** are documented in this file.
 - The bath of a family with one opens onto the hall or the landing: in every eighth house children had to go through a dressing room or a bedroom to it.
 - **[A landmark in a village](docs/scenery.md#landmarks)**: `landmark: lighthouse` finds a site beside a way, a lighthouse at the shore, a castle on high ground, a windmill beyond the houses, a chapel near the square. Its id is `green`. A village without one is what it was.
 - **[A home or a room from a sentence](docs/weights.md#a-home-and-a-room)**: `homeFrom(sentence, decide)` gives the wishes for `growPlan` and a look, `roomFrom` one of the standard rooms with its options and a look. `scripts/look.ts --as home` and `--as room` try it.
-- `placeFrom` keeps the landmark of a sentence in villages, on a main street and in cities, where a block becomes its park.
+- `placeFrom` keeps the landmark of a sentence in villages, on a main street and in cities, where a block becomes its park. It has one only where the sentence names or clearly calls for it.
+- A landmark in a city park gets a site of the size it needs where the plots there are too small: a windmill anywhere, a pagoda among town houses. A plain house stood there before.
+- `freezeScenery` keeps a landmark in a city where it is, also when `changes` named another style for it.
 
 ## [0.35.0] - 2026-12-30
 

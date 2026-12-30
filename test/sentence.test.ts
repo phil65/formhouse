@@ -278,7 +278,23 @@ describe('a home of a sentence', () => {
     expect(wishes).toMatchObject({ bedrooms: 5, shape: 'courtyard' })
     expect(wishes).not.toHaveProperty('storeys')
     expect(growPlan(wishes).house).toBeDefined()
+    // These two never go together, whatever its size.
+    const row = await homeFrom('A row', model({ type: is('shotgun'), shape: is('L'), size: is('small') }).decide)
+    expect(row.wishes).toMatchObject({ type: 'shotgun', area: expect.any(Number) })
+    expect(row.wishes).not.toHaveProperty('shape')
   }, 30_000)
+
+  test('hears a hall and a simple block where another would come of the rest', async () => {
+    const wishesOf = async (said: Answers) => (await homeFrom('A home', model({ ...FAMILY, ...said }).decide)).wishes
+    expect(await wishesOf({ type: is('hall'), shape: is('long') })).toMatchObject({ type: 'hall', shape: 'long' })
+    const corridor = await wishesOf({ type: is('corridor'), shape: is('compact') })
+    expect(corridor).toMatchObject({ type: 'corridor', shape: 'compact' })
+  }, 30_000)
+
+  test('has a home for guests and for who lives there, also when nobody says how many', async () => {
+    const { wishes } = await homeFrom('Friends stay over', async () => ({ answers: { room_guestroom: { noul: 0.9 } } }))
+    expect(wishes).toEqual({ seed: 1, bedrooms: 2, rooms: ['guestroom'] })
+  })
 
   test('has what is usual where there is no answer, and says of what', async () => {
     const questions: string[] = []
@@ -302,7 +318,7 @@ describe('a room of a sentence', () => {
     lived_tidy: is('messy'),
     taste_pattern: is('bands'),
     option_bunk: is('yes'),
-    option_children: is('2'),
+    option_children: is('2 children', { '1 children': 0.1 }),
     option_desk: is('unsaid'),
   }
 
@@ -317,6 +333,8 @@ describe('a room of a sentence', () => {
     expect(room).toMatchObject({ from: 'children', seed: 2, options: { bunk: true, children: 2 } })
     expect(room.look.values).toMatchObject({ pattern: 'bands', paint: '#b4c4d0', tidy: 0.1 })
     expect([weights.kind, missing]).toEqual([{ children: 90, bedroom: 10 }, []])
+    // The best first, also of numbers.
+    expect(Object.keys(weights.option_children!)).toEqual(['2 children', '1 children'])
 
     const { house } = growPlan({ bedrooms: 1 })
     Object.assign(
@@ -332,7 +350,8 @@ describe('a room of a sentence', () => {
   test('sets only what the sentence says and is not usual', async () => {
     const said = { kind: is('bath'), option_wash: { choice: 'tub', probabilities: { tub: 0.5, any: 0.4 } } }
     const roomOf = async (more: Answers) => (await roomFrom('A bath', model({ ...said, ...more }).decide)).room
-    expect(await roomOf({ option_washer: is('yes') })).not.toHaveProperty('options')
+    // Empty, so that nothing stays of what the room had before.
+    expect((await roomOf({ option_washer: is('yes') })).options).toEqual({})
     expect(await roomOf({ option_washer: is('no') })).toMatchObject({ options: { washer: false } })
   })
 
@@ -343,6 +362,29 @@ describe('a room of a sentence', () => {
     )
   })
 })
+
+test('nobody is asked for a seed that no file takes, or a choice among plain numbers', async () => {
+  for (const seed of [-1, 1.5, Number.NaN]) {
+    let asked = 0
+    const decide: Decide = async () => ({ answers: {}, asked: asked++ })
+    for (const from of [placeFrom, homeFrom, roomFrom])
+      await expect(from('A sentence', decide, { seed })).rejects.toThrow('seed must be a whole number like 7')
+    expect(asked).toBe(0)
+  }
+  const { decide, asked } = model({})
+  for (const kind of Object.keys(STANDARD_ROOMS))
+    await roomFrom('A room', async (request) => {
+      const said = await decide(request, {})
+      return { answers: { ...said.answers, ...('kind' in request.questions && { kind: is(kind) }) } }
+    })
+  await placeFrom('A town', decide)
+  await homeFrom('A home', decide)
+  const names = asked.flatMap(({ questions }) =>
+    Object.values(questions).flatMap((one) => (one.type === 'choice' ? Object.keys(one.criteria) : [])),
+  )
+  // An object has those first and in their own order.
+  expect(names.filter((name) => /^\d+$/.test(name))).toEqual([])
+}, 30_000)
 
 async function firstQuestions(): Promise<Record<string, Record<string, string>>> {
   let all: Record<string, PlaceQuestion> = {}

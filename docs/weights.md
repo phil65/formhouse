@@ -73,7 +73,7 @@ Object.assign(house!.floors[0]!.rooms[0]!, room) // { from: 'children', seed: 1,
   `small`, `large` or `grand` is a share of the area its rooms need. What doesn't go together is left out, first the storeys and how the rooms lie, last what
   the sentence says itself. It draws the plan to know that, which takes up to a second.
 - **A room** is one of the [standard rooms](rooms.md#standard-rooms) with the options that the sentence sets, and a look. The first request finds the kind, the second asks about its options, from their descriptions. How large it is and
-  where its doors are is up to the house it goes into.
+  where its doors are is up to the house it goes into. `options` is there also when it is empty: those of the room before are gone.
 - **The look** is heard as any other. The rooms take `paint` (their walls), `full` and `tidy` from it by the names of their options. It has one of each and no weights, for nothing in a house by itself is rolled by its seed; `weights` has the others.
 - Yes and no come with a third answer, *the text gives no hint*: without it a washing machine that nobody mentions was as unlikely as one that is ruled out. With it the usual stays.
 - No answer: a home has what `growPlan` does without a wish. Without a `kind` there is no room, and `roomFrom` rejects.
@@ -95,6 +95,7 @@ Two files one reads, changes and commits: a scenery or a house, and its look. Th
 - **Colors are asked by words** (`grey and weathered`), and the number stands beside them in `src/scenery/sentence/questions.ts`.
 - **What stands beside a word counts.** "A bunk for two and a separate bed for a third child" was ruled out for twins who share a bunk bed; what follows a colon in the description of an option is no longer asked. A study says that it has no bed, else a student
   slept in none.
+- **What fits is not what is wished.** "The one large building that everybody knows it by" gave every farming village a windmill (0.80). "That the text names or clearly calls for" gives none (0.97), and still a castle to a knights' town (0.86).
 - **"This home has a dining room" is true of nearly every home** (0.54 for a cottage); "A separate dining room is among its rooms" is not (0.31, and 0.69 for a grand house).
 - **What is missing shows**: the first gold rush example got clay domes. The [frontier style](../examples/frontier.scenery.yaml) came later. Now the same sentence gives a main street of earth between boarded-up false fronts.
 

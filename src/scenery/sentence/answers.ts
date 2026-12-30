@@ -51,23 +51,30 @@ export class Answers {
 
   readonly #state: string
 
-  /** `what` it is to be, with an example: a sentence is needed. */
+  readonly #signal: Stop | undefined
+  readonly seed: number
+
+  /** `what` it is to be, with an example: a sentence is needed. Nothing is asked for a seed that no file takes. */
   constructor(
     sentence: string,
     private readonly decide: Decide,
-    private readonly signal: Stop | undefined,
+    { seed = 1, signal }: PlaceOptions,
     private readonly what: string,
     example: string,
   ) {
+    if (!Number.isSafeInteger(seed) || seed < 0)
+      throw new Error(`seed must be a whole number like 7; another one is another ${what}, got ${seed}`)
+    this.seed = seed
+    this.#signal = signal
     this.#state = sentence.replace(/\s+/g, ' ').trim()
     if (!this.#state) throw new Error(`there is no sentence to make a ${what} of, such as "${example}"`)
   }
 
   async ask(questions: Record<string, PlaceQuestion>): Promise<void> {
     if (!Object.keys(questions).length) return
-    this.signal?.throwIfAborted()
-    const { answers } = await this.decide({ state: this.#state, questions }, { signal: this.signal })
-    this.signal?.throwIfAborted()
+    this.#signal?.throwIfAborted()
+    const { answers } = await this.decide({ state: this.#state, questions }, { signal: this.#signal })
+    this.#signal?.throwIfAborted()
     for (const [key, question] of Object.entries(questions)) {
       const said = answers?.[key]
       this.#said[key] = said

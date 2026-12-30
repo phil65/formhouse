@@ -69,7 +69,7 @@ export function homeQuestions(): Record<string, PlaceQuestion> {
 }
 
 /** In this order it does without, where not all of it goes together: what the sentence says itself goes last. */
-const GIVES_UP = ['storeys', 'type', 'area', 'rooms', 'kitchen', 'shape', 'baths', 'bedrooms', 'people'] as const
+const GIVES_UP = ['storeys', 'type', 'rooms', 'kitchen', 'shape', 'baths', 'bedrooms', 'people'] as const
 
 /** Not everything goes together, such as two storeys in a flat: rather less of it than no home. */
 function fit(wishes: PlanWishes): void {
@@ -90,12 +90,8 @@ function fit(wishes: PlanWishes): void {
  * it. It asks some 30 questions in one request. Of what isn't answered the home has what is usual, and `missing` names it. What
  * doesn't go together is left out. It rejects with whatever `decide` or `signal` rejects with.
  */
-export async function homeFrom(
-  sentence: string,
-  decide: Decide,
-  { seed = 1, signal }: PlaceOptions = {},
-): Promise<HomeFrom> {
-  const answers = new Answers(sentence, decide, signal, 'home', 'A family house with three children')
+export async function homeFrom(sentence: string, decide: Decide, how: PlaceOptions = {}): Promise<HomeFrom> {
+  const answers = new Answers(sentence, decide, how, 'home', 'A family house with three children')
   const questions = homeQuestions()
   await answers.ask(questions)
 
@@ -105,26 +101,30 @@ export async function homeFrom(
   const said = number(answers.sure('bedrooms'))
   const rooms = ROOMS.filter((name) => answers.isSo(`room_${name}`))
   // A guest room is one more to sleep in, unless somebody has counted.
-  const own = said ?? (people === undefined ? undefined : Math.max(1, people - 1))
   const guests = rooms.includes('guestroom') ? 1 : 0
-  const bedrooms = own === undefined ? undefined : Math.max(guests + 1, said ?? own + guests)
+  const own = people === undefined ? (guests ? (storeys ?? 1) : undefined) : Math.max(1, people - 1)
+  const bedrooms = said === undefined ? own && own + guests : Math.max(guests + 1, said)
   const type = answers.sure('type') as PlanWishes['type']
   const shape = answers.sure('shape') as PlanWishes['shape']
   const kitchen = answers.sure('kitchen') as PlanWishes['kitchen']
   const isRow = type === 'flat' || type === 'shotgun'
   const wishes: PlanWishes = {
-    seed,
+    seed: answers.seed,
     ...(people && { people }),
     ...(bedrooms && { bedrooms }),
     ...(baths && { baths }),
     ...(storeys && storeys > 1 && !isRow && { storeys }),
     ...(rooms.length && { rooms }),
-    ...(type && type !== 'hall' && { type }),
-    ...(shape && shape !== 'compact' && { shape }),
+    // Also the usual ones: each of the two would choose another where the other one is there alone.
+    ...(type && { type }),
+    ...(shape && { shape }),
     ...(kitchen && { kitchen }),
   }
   const share = SIZES[answers.best('size') ?? 'usual']![1]
-  if (share) wishes.area = Math.min(MOST_AREA, Math.round(briefOf(wishes).area * share))
   fit(wishes)
+  if (share) {
+    wishes.area = Math.min(MOST_AREA, Math.round(briefOf(wishes).area * share))
+    if (!growPlan(wishes).house) delete wishes.area
+  }
   return { wishes, look: lookOf(answers, questions), weights: answers.all(), missing: answers.missing }
 }

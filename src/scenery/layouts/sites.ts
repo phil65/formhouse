@@ -2,7 +2,7 @@
 import type { P2 } from '../../house/schema.js'
 import { corners, meet, onPlan } from '../box.js'
 import { angleOf, mm, point, reach } from '../dice.js'
-import { isOpen } from '../districts.js'
+import { isOpen, styleOnSite } from '../districts.js'
 import { gradeOf } from '../grades.js'
 import { nearestOn } from '../ground.js'
 import type { Lie } from '../layout.js'
@@ -20,7 +20,7 @@ type Spot = (typeof GREENS)[number]
 export const isGreen = (is: string) => GREENS.some((kind) => kind === is)
 
 /** No way has the same one. */
-function idIn(ways: Lie['ways'], is: Spot): string {
+export function idIn(ways: Lie['ways'], is: Spot): string {
   let id: string = is
   for (let n = 2; ways.some((way) => way.id === id); n++) id = `${is}-${n}`
   return id
@@ -148,7 +148,8 @@ export function villageSite(
   if (landmark === undefined) return undefined
   const { ways } = lie
   const id = idIn(ways, 'green')
-  const own = Object.hasOwn(changes, id) ? changes[id]! : {}
+  const own = Object.hasOwn(changes, id) ? changes[id] : undefined
+  if (own === 'none') return undefined
   const besides = (box: Box) => plots.filter((plot) => !meet(plot, box, GAP))
   const fits = (box: Box) => {
     const [mark] = landmarksOn({ open: [], ways: [], sites: [{ ...box, id: '', is: 'green' }] }, { landmark }, lie)
@@ -159,7 +160,7 @@ export function villageSite(
       plots.every((plot) => plot.way || left.includes(plot))
     )
   }
-  const style = (own !== 'none' && own.from) || landmark
+  const style = styleOnSite(landmark, own)
   const roles: readonly string[] = Object.hasOwn(SHIPPED, style) ? SHIPPED[style]!.meta.roles : []
   const is = (...names: string[]) => names.some((name) => roles.includes(name))
   const aim = aimOf(is, size, lie)
@@ -170,5 +171,5 @@ export function villageSite(
   const large = is('castle') ? siteFor((box) => box.half[1] >= LARGE && fits(box)) : []
   const sites = large.length ? large : siteFor(fits)
   const [site] = sites
-  return site && { sites, plots: own === 'none' ? plots : besides(site) }
+  return site && { sites, plots: besides(site) }
 }

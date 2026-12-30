@@ -2,7 +2,7 @@
 import { entries } from '../house/find.js'
 import { isFurnished } from '../house/rooms.js'
 import { atOnce } from '../steps.js'
-import { lastOf, toldOf } from './districts.js'
+import { lastOf, styleOnSite, toldOf } from './districts.js'
 import { seedAt } from './household.js'
 import { isWithin } from './insides/changes.js'
 import { hasInside, withInside } from './insides/index.js'
@@ -46,5 +46,14 @@ export function freezeScenery(scenery: Scenery, grown: Grown, ids?: readonly str
       },
     ] as const
   })
-  return { ...scenery, changes: { ...scenery.changes, ...Object.fromEntries(made) } }
+  // Where the site of a village or a city is goes by the building, which a finished house doesn't name.
+  const mark = grown.plots.find(({ site, id }) => site && kept.some((one) => one.id === id))
+  const { landmark } = scenery
+  return {
+    ...scenery,
+    ...(mark &&
+      landmark !== undefined &&
+      !scenery.layout && { landmark: styleOnSite(landmark, scenery.changes?.[mark.id]) }),
+    changes: { ...scenery.changes, ...Object.fromEntries(made) },
+  }
 }

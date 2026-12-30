@@ -135,20 +135,18 @@ export function layoutOf(scenery: Scenery, room: Room, wished?: Wished, roomOf: 
   // What nobody has said is as many as there is room for.
   const wanted = said ?? Math.min(plan.houses ?? MOST_HOUSES, open.length)
   const { streets } = plan
-  const park = plan.city && scenery.landmark ? parkSite(plan.city, plots, ways, seed, scenery.changes) : undefined
+  const park = plan.city && parkSite(plan.city, every, ways, seed, scenery)
   const kept = streets ?? (green && { open: [], ways: [], sites: green.sites })
   const marks = kept ? landmarksOn(kept, scenery, { hills, ways }) : []
-  if (park && scenery.changes?.[park.mark.id] !== 'none') {
-    plots[plots.indexOf(park.plot)] = park.mark
-    marks.push(park.mark)
-  }
+  const isBuilt = park && scenery.changes?.[park.mark.id] !== 'none'
+  if (isBuilt) marks.push(park.mark)
   const isFree = ({ id }: { id: string }) => !marks.some((plot) => plot.id === id)
   return {
     ...{ ...plan, seed, size, room, hills, ways, wanted },
     ...(streets?.sites && { sites: streets.sites, streets: { ...streets, sites: streets.sites.filter(isFree) } }),
     ...(park && { sites: [{ ...park.mark, is: 'green' }] }),
     ...(green && { sites: green.sites }),
-    plots: kept && marks.length ? [...plots, ...marks] : plots,
+    plots: isBuilt ? park.plots : kept && marks.length ? [...plots, ...marks] : plots,
     used: [...open.slice(0, wanted), ...marks],
     next: open[wanted],
     ...(water && { water }),

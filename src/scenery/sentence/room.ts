@@ -7,8 +7,8 @@ import { choosing, type PlaceQuestion, same, UNSAID } from './asked.js'
 import { lookOf, lookQuestions } from './own.js'
 
 export interface RoomFrom {
-  /** For a room of a house: `{ ...room, ...made }`, or for `checkRoom` with the text of `standardRoom(from)`. */
-  room: Required<Pick<Room, 'from' | 'seed'>> & { options?: OptionValues; look: Look }
+  /** For a room of a house: `{ ...room, ...made }`; its options take the place of all there were. Or or for `checkRoom` with the text of `standardRoom(from)`. */
+  room: Required<Pick<Room, 'from' | 'seed'>> & { options: OptionValues; look: Look }
   /** Of 100 how well each option fits, the best first, by question. */
   weights: Record<string, Weights>
   /** Questions without an answer one can use. There the room has what is usual. */
@@ -47,7 +47,8 @@ function optionQuestion(name: string, option: Option): PlaceQuestion | undefined
     }
   if (option.type === 'integer')
     return choice(`How many ${name}. ${what}`, {
-      ...same(numbersOf(option.minimum, option.maximum).map(String)),
+      // With a word behind it: an object would sort plain numbers by their size, and `weights` has the best first.
+      ...same(numbersOf(option.minimum, option.maximum).map((n) => `${n} ${name}`)),
       ...UNHINTED,
     })
   return 'enum' in option && option.enum ? choice(`${name}. ${what}`, same(option.enum)) : undefined
@@ -72,7 +73,7 @@ function settingsOf(answers: Answers, options: Options, questions: Record<string
       const word = answers.sure(key)
       if (word === undefined) return []
       const { type, default: usual } = options[name]!
-      const value = type === 'boolean' ? word === 'yes' : type === 'integer' ? Number(word) : word
+      const value = type === 'boolean' ? word === 'yes' : type === 'integer' ? Number.parseInt(word, 10) : word
       return value === usual ? [] : [[name, value]]
     }),
   )
@@ -83,12 +84,8 @@ function settingsOf(answers: Answers, options: Options, questions: Record<string
  * questions in one request and in a second one what this kind of room has to set. Of what isn't answered the room has what is
  * usual, and `missing` names it. Without a kind it rejects, as it does with whatever `decide` or `signal` rejects with.
  */
-export async function roomFrom(
-  sentence: string,
-  decide: Decide,
-  { seed = 1, signal }: PlaceOptions = {},
-): Promise<RoomFrom> {
-  const answers = new Answers(sentence, decide, signal, 'room', "A student's room with a lot of books")
+export async function roomFrom(sentence: string, decide: Decide, how: PlaceOptions = {}): Promise<RoomFrom> {
+  const answers = new Answers(sentence, decide, how, 'room', "A student's room with a lot of books")
   const questions = roomQuestions()
   await answers.ask(questions)
   const from = answers.needed('kind', 'what kind of room it is')
@@ -96,6 +93,6 @@ export async function roomFrom(
   const settings = optionQuestions(options)
   await answers.ask(settings)
   const set = settingsOf(answers, options, settings)
-  const room = { from, seed, ...(Object.keys(set).length && { options: set }), look: lookOf(answers, questions) }
+  const room = { from, seed: answers.seed, options: set, look: lookOf(answers, questions) }
   return { room, weights: answers.all(), missing: answers.missing }
 }

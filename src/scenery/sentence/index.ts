@@ -80,12 +80,8 @@ function fit(scenery: Scenery): void {
  * `missing` names it; water that the layout has no room for is left out, and so are houses and a landmark. Without a style it rejects, as it does with whatever
  * `decide` or `signal` rejects with.
  */
-export async function placeFrom(
-  sentence: string,
-  decide: Decide,
-  { seed = 1, signal }: PlaceOptions = {},
-): Promise<PlaceFrom> {
-  const answers = new Answers(sentence, decide, signal, 'place', 'A quiet mountain village with an inn')
+export async function placeFrom(sentence: string, decide: Decide, how: PlaceOptions = {}): Promise<PlaceFrom> {
+  const answers = new Answers(sentence, decide, how, 'place', 'A quiet mountain village with an inn')
   const questions = placeQuestions()
   await answers.ask(questions)
   const style = answers.needed('style', 'what the houses look like')
@@ -109,7 +105,7 @@ export async function placeFrom(
   const scenery: PlaceFrom['scenery'] = {
     style,
     ...(Object.keys(options).length && { options }),
-    seed,
+    seed: answers.seed,
     ...structuredClone(isMarked ? marked : plain),
     ...(isMarked && { landmark }),
     ...(climate && { climate }),
