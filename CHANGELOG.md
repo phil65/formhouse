@@ -5,6 +5,7 @@ All notable changes to **formhouse** are documented in this file.
 ## [Unreleased]
 
 - A door between a room and a balcony, or a place without a room, opens into the room, in the plan as in 3D: in 3D it could swing out over the balcony.
+- What stands on something (`stands`) is as high as that for the checks of doors, drawers and lids, and for whoever looks for a free place: they took it for standing on the floor, so a box on a table was in the way of a drawer below it and not of a cupboard door beside it.
 
 ## [0.36.0] - 2026-12-30
 
