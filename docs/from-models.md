@@ -18,14 +18,19 @@ It takes some 30 s and a quarter of a cent for each, four at once. In `out/piece
    bowls), closed loops (piping, hoops), and doubly-curved `sheet` shells. One that nothing fits is cut further
    (`split.ts`): into boxes between its flat faces (a frame, an open box), into slabs along an axis (a shaker door with
    its panel, an octagon on legs, a tray), or by clipping triangles along planes where piece count or cross-section
-   jumps (a single-skin stool or chair frame), judging splits only by their visible surfaces so touching seams don't count
-   against them. What then still stands out somewhere is a part of its own (a handle that is one skin with its door).
+   jumps (a single-skin stool or chair frame), judging splits only by their visible surfaces while rejecting splits that
+   disconnect parts or leave poorly fitting scraps. Visible grooves, panel seams, tabletop joints, and upholstery
+   channels are detected on fitted faces (`grooves.ts`) and written either as thin `box` `cut`s (kept inside the same
+   door or board, compacted with `Array.from` when evenly spaced) or as side-by-side rounded `repeat` ribs when
+   channels wrap continuously around an extruded cushion. What then still stands out on a flat face is a part of its own
+   (a handle that is one skin with its door).
    The color of a part is that of its texture at its own places, and so is whether it is metal (`texture.ts`). Screws
    and what nobody sees are left out, while small visible end-caps and finials on top are kept.
 2. **Asks what the parts are** (`names.ts`): a decision model that sees gets the model, and each kind of part in red with its size and place, and picks from the lists in `furniture.ts`: what kind of furniture, which style, what each part is and what it is made of. Parts that are alike get one answer. What it wasn't sure about and what contradicts itself is kept as it is, and noted.
-3. **Writes the program** from fixed rules: drawers slide and doors swing, with their handles and what sits on them, away from the side with the handle; a solid block behind them becomes boards around a room, and a drawer gets a box (`fronts.ts`, `leaves.ts`). What repeats is a loop, a `repeat` or a `mirror` (`rows.ts`).
-   Boards get longer and not thicker, legs stay at the corners, a handle stays where it is on its door, `sheet` lines
-   and inner `cut`s follow their part, and a lamp's head moves as one piece with its height (`stretch.ts`). Options are
+3. **Writes the program** from fixed rules: drawers slide and doors swing, with their handles and what sits on them, away from the side with the handle; flush doors or drawers meeting on one plane get a small `bevel` so their seam stays visible; a solid block behind them becomes boards around a room, and a drawer gets a box (`fronts.ts`, `leaves.ts`). What repeats is a loop, a `repeat` or a `mirror` (`rows.ts`).
+   Boards get longer and not thicker, legs stay at the corners, a handle stays where it is on its door, `sheet` lines,
+   touching `repeat` ribs, leaning or slightly tilted flat outlines, and inner/groove `cut`s follow their part, and a
+   lamp's head moves as one piece with its height (`stretch.ts`). Options are
    `width`, `depth` and `height` as far as they make sense for the kind (`furniture.ts`), the number of drawers or boards
    where they are alike, and up to four colors.
 4. **Tries every option at both ends** (`tried.ts`) with the checks each piece has: nothing in the air, nothing through each other, as wide as it says. One that fails is left out, and why is noted.
@@ -49,8 +54,8 @@ All 40 kinds of furniture were named right, and nearly all parts of the first tw
 
 What goes wrong, the most frequent first:
 
-1. **Soft and curved things**: sculpted cushions, channels in a back, the sweep of a scrolled arm, a bent foot. Doubly-curved `sheet` shells bring molded chairs closer, yet tufted, channelled or compound upholstery still needs an agent (below).
-2. **Details in a flat face** are less than a millimetre on average and yet what one sees: a grip cut into a rail, a shallow chamfered finger pull, a joint across a table top. Stepped door panels (shaker frames) split into frame and panel, while small recessed cutouts remain.
+1. **Soft and curved things**: sculpted cushions, button tufting, the sweep of a scrolled arm, a bent foot. Doubly-curved `sheet` shells bring molded chairs closer, and evenly spaced channels (`grooves.ts`) now appear on backrests and ribbed futons, yet deeply tufted or organic multi-lobe upholstery still needs an agent (below).
+2. **Details in a flat face**: straight grooves across doors, panel seams, inlaid tabletop borders, and center table joints are now detected as `box` `cut`s (and flush adjacent doors receive a small `bevel`). Small recessed handle cutouts (an oval slot in a rail, a shallow partial finger pull) still remain.
 3. **Thin sheet in one skin** and **open shades**: triangle-plane slicing now separates pressed-metal stools and single-skin chair frames into legs and seat, and open lampshades fit as hollow bodies or cut cylinders; fine stamped slots, embossings, and compound metal bends still miss.
 4. **Options** that are left out: slanted outlines or tilted compound parts still can't stretch in every direction, or a rail loses its hold at the end of a size (a lamp's head now moves as one piece with `height`). The notes in `agent.md` say which part it was.
 5. **The gate is rather strict**: a mirror of formhouse is brighter than a gray one in the file, and it finds that the colors differ.
