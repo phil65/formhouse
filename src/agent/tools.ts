@@ -99,6 +99,8 @@ export interface ToolOptions {
   examples?: Examples
   /** Programs may come from anybody, as on a server: none with a regular expression that could take forever, which no time limit stops. */
   foreign?: boolean
+  /** Milliseconds a program may take, 30,000 without it. It runs again when it names a piece in a file or furnishes a room, with as long each time. */
+  timeout?: number
   /** False when the person has opened another house: this chat belongs to the old one. */
   active?: () => boolean
   /** What the person might wish for next. */

@@ -394,7 +394,7 @@ export function runStep(draft: Draft, code: string, furniture: Own, hooks: Hooks
   return runProgram(code, globals, {
     foreign: true,
     typescript: true,
-    ...(hooks.timeout !== undefined && { timeout: hooks.timeout }),
+    timeout: Math.min(hooks.timeout ?? TIMEOUT, TIMEOUT),
   })
 }
 

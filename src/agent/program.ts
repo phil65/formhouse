@@ -4,8 +4,10 @@ import { type Code, CodeError, codeOf, type CodeOptions, type Run } from '../san
 
 export { fail } from '../sandbox/code.js'
 
-/** A program that takes longer has a loop that doesn't end. */
+/** Milliseconds for a program of a piece: it runs again with every slider somebody moves. */
 export const TIMEOUT = 4000
+/** For one on a house, once: hundreds of places tried and checked take ten seconds. Longer is a loop that doesn't end. */
+export const HOUSE_TIMEOUT = 30_000
 const MAX_RESULT = 24_000
 
 export type Bag = Record<string, unknown>
@@ -50,7 +52,7 @@ export class ProgramError extends Error {
 }
 
 export interface ProgramOptions {
-  /** Milliseconds; at most, and by default, `TIMEOUT`. */
+  /** Milliseconds, `TIMEOUT` without it. */
   timeout?: number
   /** It may come from anywhere: no regular expression that could take forever. */
   foreign?: boolean
@@ -66,7 +68,7 @@ export async function runProgram(
 ): Promise<Run> {
   const logged = (logs: string[]) => (logs.length ? ['Log:', ...logs] : [])
   try {
-    const options = { timeout: Math.min(timeout, TIMEOUT), most: MAX_RESULT, foreign }
+    const options = { timeout, most: MAX_RESULT, foreign }
     const run = typescript ? withTypes(code, options) : codeOf(code, options)
     const { value, logs } = await run(globals())
     return { value, logs: logged(logs) }

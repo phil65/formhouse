@@ -27,8 +27,8 @@ set("rug", {at: [desk.x, desk.south - 1], size: [desk.size[0] + 0.6, 1.4, 0.02]}
 
 /** For an agent beside a person who sees the house. */
 export const runGuide = (examples: Examples): string =>
-  `# The \`run\` tool: a JavaScript program on the house, 4 s at most\n${FUNCTIONS(examples)}${PICTURES}${POSITIONS}`
+  `# The \`run\` tool: a JavaScript program on the house, 30 s at most\n${FUNCTIONS(examples)}${PICTURES}${POSITIONS}`
 
 /** For one without a screen, as on a server (`NO_VIEW`): nothing of pictures, and none of what only a prompt has beside it. */
 export const programGuide = (examples: Examples): string =>
-  `A program is the body of a JavaScript function, 4 s at most. All of it or nothing: when it stops with an error, nothing is changed. \`return\` what you want to know.\n${FUNCTIONS(examples)}${POSITIONS}`
+  `A program is the body of a JavaScript function, 30 s at most. All of it or nothing: when it stops with an error, nothing is changed. \`return\` what you want to know.\n${FUNCTIONS(examples)}${POSITIONS}`

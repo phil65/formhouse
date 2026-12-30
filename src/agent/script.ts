@@ -60,7 +60,19 @@ import { filled, type FindProp, namesProps, type NamedProp, type WrittenHouse } 
 import { asking, isAlike, propRunner, refuseBroken } from '../props/edit.js'
 import { bringOwn, isFileName, isPattern, ownOf, patternImage, svgOf } from '../house/pattern.js'
 import { surfaceFaults, validateHouse } from '../house/validate.js'
-import { type Bag, type Content, fail, ideasIn, imageOf, isBag, LABEL, NEXT, runProgram, type Tool } from './program.js'
+import {
+  type Bag,
+  type Content,
+  fail,
+  HOUSE_TIMEOUT,
+  ideasIn,
+  imageOf,
+  isBag,
+  LABEL,
+  NEXT,
+  runProgram,
+  type Tool,
+} from './program.js'
 import {
   asTold,
   describeHouse,
@@ -422,7 +434,7 @@ function describeThing(house: House, entry: Found): string {
 
 /** One tool instead of many: a program reads, changes and looks at the house in a single call. */
 export function runTool(store: HouseStore, view: ViewControl, options: ToolOptions = {}): Tool {
-  const { furniture, active = () => true, wish = () => 0, examples } = options
+  const { furniture, active = () => true, wish = () => 0, examples, timeout = HOUSE_TIMEOUT } = options
   /** What was changed for the wish the agent is at, in one or more programs. */
   let touched = new Set<string>()
   let current = wish()
@@ -979,7 +991,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           selected = [...new Set(idsOf(ids, ...SELECTABLE))]
         }),
       })
-      const run = () => runProgram(String(code ?? ''), globals, { foreign: options.foreign })
+      const run = () => runProgram(String(code ?? ''), globals, { foreign: options.foreign, timeout })
       let heard = before
       /** Everything it asked for has run, for rooms as high as they are now and in their looks. */
       const isKnown = () =>

@@ -38,7 +38,14 @@ function setup(active = () => true) {
         return Promise.resolve('data:image/png;base64,AAAA')
       },
     },
-    { furniture, active, materials: { brick: '' }, wish: () => wishes, onMoves: (tries) => void carried.push(tries) },
+    {
+      furniture,
+      active,
+      materials: { brick: '' },
+      wish: () => wishes,
+      onMoves: (tries) => void carried.push(tries),
+      timeout: 4000,
+    },
   )
   const run = async (code: string, label?: string) => {
     const result = tool.handler({ code, label })
@@ -91,6 +98,16 @@ test('a program computes, checks and places; it is one step to undo and comes ba
   expect(taken[0]).toMatchObject({ view: 'outside', focus: 'bush', around: ['bush-4', 'bush-5', 'bush-6', 'bush-7'] })
   store.undo()
   expect(store.house).toEqual(original)
+})
+
+test('a program has the time its host gives it', async () => {
+  const store = new HouseStore({ original })
+  const view = { current: () => ({}), selected: () => null, show: () => {}, capture: () => Promise.resolve('') }
+  const { handler } = runTool(store, view, { timeout: 50 })
+  const since = performance.now()
+  await expect(handler({ code: 'while (true) {}' })).rejects.toThrow('timed out after 50ms')
+  expect(performance.now() - since).toBeLessThan(2000)
+  expect(store.house).toBe(original)
 })
 
 test('what goes wrong names the line, and nothing is changed', async () => {

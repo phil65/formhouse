@@ -158,6 +158,21 @@ export interface EditOptions {
   props?: FindProp
 }
 
+/** The house with its things' parts left out, each at its place among the fields. */
+const withoutParts = <T extends Pick<WrittenHouse, 'objects'>>(house: T): T =>
+  Array.isArray(house.objects)
+    ? { ...house, objects: house.objects.map((one) => (one?.parts ? { ...one, parts: undefined } : one)) }
+    : house
+
+/**
+ * Parts are most of a house, and never changed in place: a piece gets another list. So a copy of the house has the same
+ * lists, and what is known of each (its size, the boxes it fills) needn't be worked out again after every change.
+ */
+function shareParts(from: Pick<WrittenHouse, 'objects'>, to: House) {
+  if (!Array.isArray(from.objects)) return
+  for (const [i, one] of from.objects.entries()) if (one?.parts) to.objects[i]!.parts = one.parts
+}
+
 /** Applies all ops to a copy of the house, or none: throws `EditError` with everything that is wrong. */
 export function applyOps(
   house: WrittenHouse,
@@ -169,7 +184,8 @@ export function applyOps(
   // The pictures in it are large and never changed in place: all steps to undo share them.
   const { materials, ...rest } = house
   // In the same order as before: two houses are the same when their texts are.
-  const draft: House = { ...house, ...structuredClone(rest), materials: { ...materials } }
+  const draft: House = { ...house, ...structuredClone(withoutParts(rest)), materials: { ...materials } }
+  shareParts(house, draft)
   // While it is changed the parts of its props are in it.
   const fromRooms = new RoomGuests(draft, props)
   const guests = new Guests(props)
