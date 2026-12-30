@@ -121,6 +121,7 @@ export async function onScreen<T>(
     return one
   }
   let waiting: ((now: number) => void)[] = []
+  const [later, timers] = [setTimeout, [] as ReturnType<typeof setTimeout>[]]
   const page = {
     document: { createElement, createElementNS: createElement, documentElement: { lang: 'en' } },
     devicePixelRatio: 1,
@@ -131,6 +132,12 @@ export async function onScreen<T>(
     },
     requestAnimationFrame: (next: (now: number) => void) => waiting.push(next),
     cancelAnimationFrame: () => {},
+    // What waits when the page is closed would wake up in another test.
+    setTimeout: (...said: Parameters<typeof setTimeout>) => {
+      const timer = later(...said)
+      timers.push(timer)
+      return timer
+    },
     getComputedStyle: () => ({ position: 'relative' }),
   }
   const before = Object.keys(page).map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const)
@@ -146,6 +153,7 @@ export async function onScreen<T>(
       },
     })
   } finally {
+    for (const timer of timers) clearTimeout(timer)
     for (const [name, own] of before) {
       if (own) Object.defineProperty(globalThis, name, own)
       else Reflect.deleteProperty(globalThis, name)

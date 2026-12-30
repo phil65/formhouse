@@ -44,6 +44,14 @@ function sameShape(mesh: THREE.Mesh, material: THREE.Material): THREE.Mesh {
   return twin
 }
 
+/** Gives back what the card has for a copy of many alike ones. Where they are and their colors belong to the house on view. */
+function letGoOf(twin: THREE.Mesh): void {
+  if (!(twin instanceof THREE.InstancedMesh)) return
+  twin.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(0), 16)
+  twin.instanceColor = null
+  twin.dispose()
+}
+
 /** The same thing once more, with the same shapes and surfaces. */
 export function twin(node: THREE.Object3D, surface: (material: THREE.Material) => THREE.Material): THREE.Object3D {
   let copy: THREE.Object3D
@@ -143,7 +151,11 @@ export class Look {
 
   dispose(): void {
     for (const shadow of this.#shadows) shadow.dispose()
-    for (const { faint } of this.#meshes) faint?.dispose()
+    for (const { mesh, faint, shape } of this.#meshes) {
+      faint?.dispose()
+      letGoOf(mesh)
+      if (shape) letGoOf(shape)
+    }
   }
 }
 
