@@ -1,7 +1,7 @@
 import type { Floor, House, P2, Room, Wall } from '../src/index'
 import { frontDoor } from '../src/house/names'
 import { openingRooms, roomArea } from '../src/house/place'
-import { bounds, groundFloor, pointInPolygon } from '../src/house/plan'
+import { bounds, clearArea, groundFloor, pointInPolygon } from '../src/house/plan'
 import { isStairs, wayUp } from '../src/house/stairs'
 import { Ways } from '../src/house/ways'
 import { kindOf, type KindName, KINDS, SLEEPING } from '../src/scenery/homes/kinds'
@@ -132,6 +132,11 @@ export function wrongHomes(house: House, { bedrooms, baths }: Wishes = {}): stri
     const own = new Map([...rooms].map((room) => [room, new Set([...ways.get(room)!].filter((one) => rooms.has(one)))]))
     const reached = reachedFrom(from, own, isPrivate)
     // What the style has put there itself, such as a turret, is none of a home.
+    const small = [...rooms].filter((room) => {
+      const kind = kindOf(room.id)
+      return kind && KINDS[kind].part && rooms.size > 1 && clearArea(floorOf(room), room) < KINDS[kind].least * 0.7
+    })
+    if (small.length) say('a closet to live in', small)
     const behind = [...rooms].filter((room) => !reached.has(room) && (kindOf(room.id) || isHall(room)))
     const bad = behind.filter((room) => ![...own.get(room)!].some((one) => reached.has(one) && mayLieBehind(room, one)))
     if (bad.length) say('behind a bedroom or a bath', bad)

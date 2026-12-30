@@ -81,6 +81,8 @@ const SHARES = [0.36, 0.5, 0.64]
 const FOR_FOUR = 30
 /** So much worse than the best way to use a block one still may be: with one more bad room in it, that has no place elsewhere. */
 const HOPELESS = 64
+/** So much of the least size a room to live in has to have: better none than a closet with that name. */
+const TOO_SMALL = 0.8
 /** So many ways to use a block, and so many groups of rooms before it, are tried together: only who wishes for a lot has more. */
 const MOST_USES = 256
 const MOST_STATES = 512
@@ -174,7 +176,10 @@ export class Filler {
 
   #partOf(rect: Rect, open: readonly Rect[]): Part {
     const lie = this.lie(rect)
-    const costs = this.wants.map((want) => this.#costOf(want, rect, lie))
+    const costs = this.wants.map((want) => {
+      const { part, least } = KINDS[want.kind]
+      return part && lie.size < least * TOO_SMALL ? Infinity : this.#costOf(want, rect, lie)
+    })
     return { rect, isAtHub: doorway(rect, open) >= DOOR_WALL, costs, least: Math.min(...costs) }
   }
 
