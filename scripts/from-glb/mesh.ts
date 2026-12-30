@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import { buildObject, MaterialLibrary } from '../../src/build/index'
 import { moved, numbersIn, openGlb, shapesOf } from '../../src/house/glb'
-import { readModel } from '../../src/house/model'
+import { refuseOthers } from '../../src/house/model'
 import type { HouseObject, Part, Scene } from '../../src/house/schema'
 import { spotsOn } from './near'
 import { type Look, lookOf, seenAt } from './texture'
@@ -47,11 +47,11 @@ export const boundsOf = (shapes: readonly Shape[]): [V3, V3] => [
 
 /** A model, taken apart where nothing connects it. `turn`: degrees until its front is in front; `scale`: for one that isn't in metres. */
 export async function modelShapes(bytes: Uint8Array, { turn = 0, scale = 1 } = {}): Promise<Shape[]> {
-  // What isn't read here must not be missing in silence: the piece would be compared with the rest.
-  readModel(bytes)
   const glb = openGlb(bytes)
   const [cos, sin] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)]
   const placed = shapesOf(glb)
+  // What isn't read here must not be missing in silence: the piece would be compared with the rest.
+  refuseOthers(glb, placed)
   const looks = new Map<number | undefined, Look>()
   for (const { primitive } of placed)
     if (!looks.has(primitive.material)) looks.set(primitive.material, await lookOf(glb, primitive.material))

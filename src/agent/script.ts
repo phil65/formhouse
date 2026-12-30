@@ -59,7 +59,7 @@ import { MOST_WARNINGS, type Warning, WARNING_KINDS, type WarningKind, warningLi
 import { fileProblems } from '../house/files.js'
 import type { FindRoom } from '../house/rooms.js'
 import { filled, type FindProp, namesProps, type NamedProp, type WrittenHouse } from '../house/props.js'
-import { asking, isAlike, propRunner, refuseBroken } from '../props/edit.js'
+import { asking, isAlike, propRunner, readOnce, refuseBroken } from '../props/edit.js'
 import type { PropsOptions } from '../props/fill.js'
 import { bringOwn, isFileName, isPattern, ownOf, patternImage, svgOf } from '../house/pattern.js'
 import { surfaceFaults, validateHouse } from '../house/validate.js'
@@ -74,6 +74,7 @@ import {
   isBag,
   LABEL,
   NEXT,
+  ProgramError,
   runProgram,
   type Tool,
 } from './program.js'
@@ -93,6 +94,7 @@ import { filmGuide, filmReport, type FilmTry, isPoint, readFilm, readStill, rema
 import { dropFilm, findKept, keepFilm, newlyInTheWay, tryKept, writtenOf } from './kept.js'
 import { placeText, troubleAt } from './camera.js'
 import { guideText, MEANT_HINT } from './guides.js'
+import { type TriedRoom, tryRoom } from './try-room.js'
 import { Refit, settable } from './refit.js'
 import { weigher } from './weight.js'
 import { UNDERLAY_GUIDE } from './underlays.js'
@@ -497,9 +499,9 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         Object.assign((object: NamedProp) => asking(ran, unknown)(object), {
           room: (...[house, room]: Parameters<FindRoom>) => (running ? undefined : ran?.room?.(house, room)),
         })
+      const read = options.props && readOnce(options.props)
       const runNamed =
-        options.props &&
-        propRunner(before, options.props, running && { timeout: running.timeout, signal: running.signal })
+        options.props && propRunner(before, read!, running && { timeout: running.timeout, signal: running.signal })
       const hasNamed = (house: WrittenHouse) =>
         running ? house.objects.some(({ from }) => from !== undefined) : namesProps(house)
       // A file may be another one by now.
@@ -549,11 +551,33 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
       const edit = (ops: unknown): string[] =>
         guard(() => {
           const result = apply(ops)
+          if (props && !running) noteSeeds(written, result.house)
           change(result.house)
           for (const id of result.changed) changed.add(id)
           for (const text of result.joined) hints.add(`${text[0]!.toUpperCase()}${text.slice(1)}.`)
           return result.changed
         })
+      /** What `tryRoom` saw, by the house it was in: the program may run again, and each room takes a while. */
+      const tried = new Map<string, TriedRoom>()
+      // JSON has no NaN: it would be the key of null, which is allowed.
+      const keyOfTry = (id: unknown, fields: unknown) =>
+        JSON.stringify([written, isBag(id) ? id.id : id, fields], (_, value: unknown) =>
+          typeof value === 'number' && !Number.isFinite(value) ? String(value) : value,
+        )
+      /** The rooms this program gave a seed. */
+      const seeded = new Set<string>()
+      /** A room is furnished once the program has run: what it reads between two seeds is not of the first one. */
+      const noteSeeds = (was: WrittenHouse, is: WrittenHouse) => {
+        const old = new Map(was.floors.flatMap(({ rooms }) => rooms.map((room) => [room.id, room.seed] as const)))
+        for (const { id, seed } of is.floors.flatMap(({ rooms }) => rooms)) {
+          if (seed === old.get(id)) continue
+          if (seeded.has(id))
+            hints.add(
+              `This program gave "${id}" several seeds, and only the last one was furnished: what it read before that is not of the others. tryRoom("${id}", {seed}) looks at one after the other, see guide("rooms").`,
+            )
+          seeded.add(id)
+        }
+      }
       const must = (id: unknown, ...kinds: Found['kind'][]) => {
         const found = find(draft, String(isBag(id) ? id.id : id), ...kinds)
         if (!found) throw fail(unknownId(draft, isBag(id) ? id.id : id, ...kinds))
@@ -760,6 +784,25 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
             }),
           ),
         }),
+        // The room is furnished before the call: the program waits for it.
+        ...(options.props &&
+          !running && {
+            tryRoom: Host.observe(
+              Host.fn(([id, fields]) => structuredClone(tried.get(keyOfTry(id, fields))!)),
+              {
+                async before({ args: [id, fields], signal }) {
+                  const key = keyOfTry(id, fields)
+                  if (tried.has(key)) return
+                  const room = must(id, 'room').id
+                  try {
+                    tried.set(key, await tryRoom(written, room, fields, { read: read!, known: ran, signal }))
+                  } catch (error) {
+                    throw error instanceof Error ? fail(`tryRoom: ${error.message}`) : error
+                  }
+                },
+              },
+            ),
+          }),
         power: Host.fn(([part]) =>
           guard(() => {
             if (part === undefined || part === null) return powerText(draft)
@@ -1042,14 +1085,15 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
             const result = await run()
             if (isKnown()) return result
           } catch (error) {
-            if (isKnown()) throw error
+            // What took too long would take as long again.
+            if (isKnown() || (error instanceof ProgramError && error.endless)) throw error
           }
           heard = written
           await refit.make()
           if (runNamed && (unknown.length || hasNamed(heard)))
             ran = await runNamed(unknown.splice(0), ran ?? old, running ? unfurnished(heard) : heard)
           change(before)
-          for (const list of [changed, patterned, hints]) list.clear()
+          for (const list of [changed, patterned, hints, seeded]) list.clear()
           for (const list of [pictures, tries, films]) list.length = 0
           shown = selected = undefined
         }
