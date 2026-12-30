@@ -1,4 +1,5 @@
 /** The fields of everything in a house file and what may be in them, as a check with words and as a JSON Schema. */
+import { boolean, integer, isRecord, type JsonSchema, number, test, type Test } from '../sandbox/values.js'
 import { CATALOG } from './catalog.js'
 import { MOST_COPIES } from './expand.js'
 import { changesFault, lookFault, MOST_LAID } from './look.js'
@@ -7,12 +8,7 @@ import { PRODUCT_SCHEMA, productFault } from './product.js'
 import { SOLID } from './solids.js'
 import { FUSES, LINE_STATES, LINE_TYPES, LONGEST_REMARK, type Rect, WIRES } from './schema.js'
 
-export type JsonSchema = Record<string, unknown>
-/** Says what a value must be, or nothing when it is fine; `schema` says the same as far as a JSON Schema can. */
-export interface Test {
-  (value: unknown): string | undefined
-  schema: JsonSchema
-}
+export { boolean, integer, isRecord, type JsonSchema, number, test, type Test }
 export type Shape = Record<string, Test | { optional: Test }>
 
 /** Words the tools use as addresses, so nothing in the house may have them as id. */
@@ -22,22 +18,6 @@ export const MAX_POWER = 100_000
 /** Metres of a part, and from the middle of its thing: a roof over a stadium. As far as a camera sees at least. */
 export const LONGEST_PART = 400
 
-export const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === 'object' && v !== null && !Array.isArray(v)
-
-export const test = (schema: JsonSchema, check: (value: unknown) => string | undefined): Test =>
-  Object.assign((value: unknown) => check(value), { schema })
-
-export const number = (min: number, max: number, unit = ' (metres)'): Test =>
-  test({ type: 'number', minimum: min, maximum: max }, (v) =>
-    typeof v === 'number' && v >= min && v <= max ? undefined : `a number from ${min} to ${max}${unit}`,
-  )
-export const integer = (min: number, max: number): Test =>
-  test({ type: 'integer', minimum: min, maximum: max }, (v) =>
-    Number.isInteger(v) && (v as number) >= min && (v as number) <= max
-      ? undefined
-      : `a whole number from ${min} to ${max}`,
-  )
 const oneOf = (...values: (string | number)[]): Test =>
   test({ enum: values }, (v) =>
     values.includes(v as string) ? undefined : `one of ${values.map((x) => JSON.stringify(x)).join(', ')}`,
@@ -62,7 +42,6 @@ const listOf = (item: Test, min: number, max: number, what: string): Test =>
 
 /** Checked by who reads it. */
 const anything = test({}, () => undefined)
-export const boolean = test({ type: 'boolean' }, (v) => (typeof v === 'boolean' ? undefined : 'true or false'))
 const text = test({ type: 'string', pattern: '\\S' }, (v) => (typeof v === 'string' && v.trim() ? undefined : 'a text'))
 const remark = {
   optional: test(

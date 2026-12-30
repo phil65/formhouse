@@ -5,8 +5,8 @@
 import { isStandard, STANDARD } from '../pieces/index.js'
 import { isStandardRoom, STANDARD_ROOM } from '../rooms/index.js'
 import { chance } from '../sandbox/dice.js'
+import { closest, isRecord } from '../sandbox/values.js'
 import { metaIn } from '../meta.js'
-import { closest } from './find.js'
 import { roomAt } from './plan.js'
 import type { House, HouseObject, Look, P2, Weights } from './schema.js'
 
@@ -33,10 +33,9 @@ export const MOST_LAID = 3 * MOST
 const MOST_CHOICES = 24
 const LONGEST = 200
 
-const isBag = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 const isText = (value: unknown): value is string =>
   typeof value === 'string' && value.trim() !== '' && value.length <= LONGEST
+/** Stricter than `shapes.ts`'s `isSetting`: look values forbid blank or overly long strings. */
 const isSetting = (value: unknown): value is Setting =>
   typeof value === 'boolean' || Number.isFinite(value) || isText(value)
 /** The largest weight. */
@@ -73,15 +72,15 @@ interface Wrong {
 
 function wrongIn(group: 'values' | 'kinds', name: string, value: unknown): string | undefined {
   if (group === 'values') {
-    if (isBag(value)) return areWeights(value) ? undefined : wrongWeights(group, value)
+    if (isRecord(value)) return areWeights(value) ? undefined : wrongWeights(group, value)
     const list = Array.isArray(value) ? value : [value]
     return list.length && list.length <= MOST_CHOICES && list.every(isSetting)
       ? undefined
       : `must be a number, a text, true or false, or a list of up to ${MOST_CHOICES} of these, got ${shown(value)}`
   }
   if (!isKind(name)) return 'must be a word such as armchair: what has an ending is a file already'
-  if (isBag(value) && !areWeights(value)) return wrongWeights(group, value)
-  const list = isBag(value) ? Object.keys(value) : Array.isArray(value) ? value : [value]
+  if (isRecord(value) && !areWeights(value)) return wrongWeights(group, value)
+  const list = isRecord(value) ? Object.keys(value) : Array.isArray(value) ? value : [value]
   const isRoom = isStandardRoom(name)
   const must = `must be the name of a file such as "${isRoom ? 'cosy.room.ts' : 'toadstool.prop.ts'}" or of a ${isRoom ? 'room' : 'piece'} that comes along`
   if (!list.length || list.length > MOST_CHOICES || !list.every(isText))
@@ -96,7 +95,7 @@ function wrongIn(group: 'values' | 'kinds', name: string, value: unknown): strin
 
 /** What is right of a look, and what isn't. */
 export function readLook(value: unknown, most = MOST): { look: Look; wrong: Wrong[] } {
-  if (!isBag(value)) return { look: {}, wrong: [{ message: `a look is like ${LIKE}, got ${shown(value)}` }] }
+  if (!isRecord(value)) return { look: {}, wrong: [{ message: `a look is like ${LIKE}, got ${shown(value)}` }] }
   const look: Look = {}
   const wrong: Wrong[] = []
   for (const [key, all] of Object.entries(value)) {
@@ -109,7 +108,7 @@ export function readLook(value: unknown, most = MOST): { look: Look; wrong: Wron
       continue
     }
     if (all === undefined) continue
-    if (!isBag(all) || Object.keys(all).length > most) {
+    if (!isRecord(all) || Object.keys(all).length > most) {
       wrong.push({ message: `${key} must be up to ${most} fields as in ${LIKE}, got ${shown(all)}`, key })
       continue
     }
@@ -148,9 +147,9 @@ export function lookIn(text: string): { look: Look; wrong: { message: string; li
     const at = Number(/position (\d+)/.exec(String(error))?.[1] ?? -1)
     return { look: {}, wrong: [{ message: `is no JSON; a look is like ${LIKE}`, ...lineAt(at) }] }
   }
-  const { meta, ...rest } = isBag(value) ? value : {}
+  const { meta, ...rest } = isRecord(value) ? value : {}
   const about = metaIn(meta, 'look')
-  const { look, wrong } = readLook(isBag(value) ? rest : value)
+  const { look, wrong } = readLook(isRecord(value) ? rest : value)
   return {
     look,
     wrong: [...wrong, ...about.wrong.map(({ message, field }): Wrong => ({ message, key: field ?? 'meta' }))].map(
@@ -167,7 +166,7 @@ export const overlaid = (looks: readonly Look[]): Look => ({
 
 /** The choices as a list, without those that never are. A name in weights is a text: `3` and `true` in it are what they say, but `03` is none. */
 export const listed = <T>(one: T | T[] | Weights, meaning: (name: string) => unknown = meant): T[] =>
-  isBag(one)
+  isRecord(one)
     ? Object.entries(one as Weights).flatMap(([name, often]) => (often > 0 ? [meaning(name) as T] : []))
     : ([one as T | T[]].flat() as T[])
 const meant = (name: string): Setting =>
@@ -197,7 +196,7 @@ const oneOfEach = <T>(
       name,
       Array.isArray(one)
         ? (one as T[])[Math.floor(roll(name) * one.length)]!
-        : isBag(one)
+        : isRecord(one)
           ? byWeight<T>(one as Weights, roll(name), meaning)
           : (one as T),
     ]),
@@ -243,16 +242,16 @@ const LIKE_CHANGES = '{"cushion": "none", "leg": {"surface": "#b3261e"}}'
 
 /** What is wrong with changes by hand as they are written, wherever they lead. */
 export function changesFault(value: unknown, depth = 0): string | undefined {
-  if (!isBag(value)) return `like ${LIKE_CHANGES}, by the names of what is changed`
+  if (!isRecord(value)) return `like ${LIKE_CHANGES}, by the names of what is changed`
   if (depth > DEEPEST) return `at most ${DEEPEST} changes in each other`
   for (const [id, change] of Object.entries(value)) {
     if (change === 'none') continue
     const say = (what: string) => `like ${LIKE_CHANGES}: ${JSON.stringify(id).slice(0, MOST)} ${what}`
-    if (!isBag(change)) return say(`is "none", or the fields that are different, got ${shown(change)}`)
+    if (!isRecord(change)) return say(`is "none", or the fields that are different, got ${shown(change)}`)
     const { seed, options, from, look, changes } = change
     if (seed !== undefined && !isText(seed) && !(Number.isSafeInteger(seed) && (seed as number) >= 0))
       return say(`has a seed that is no whole number from 0 and no text: ${shown(seed)}`)
-    if (options !== undefined && !(isBag(options) && Object.values(options).every(isSetting)))
+    if (options !== undefined && !(isRecord(options) && Object.values(options).every(isSetting)))
       return say(`has options that are no numbers, texts, true or false by their names: ${shown(options)}`)
     if (from !== undefined && !isText(from)) return say(`has a from that is no name of a file: ${shown(from)}`)
     const wrongLook = look === undefined ? undefined : lookFault(look)

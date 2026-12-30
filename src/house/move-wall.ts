@@ -4,9 +4,10 @@
  * goes the usual way.
  */
 import { CATALOG, extentOfParts, objectSize } from './catalog.js'
+import { outerSide } from './doors.js'
 import type { Op } from './edit.js'
 import { find } from './find.js'
-import { footprint, frontOf, liftOf, outerSide } from './place.js'
+import { footprint, frontOf, liftOf } from './rests.js'
 import {
   bounds,
   DIRECTION_VECTOR,

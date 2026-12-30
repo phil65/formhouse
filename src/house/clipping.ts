@@ -7,26 +7,35 @@ export type Half = (p: P2) => number
 
 const EPS = 1e-6
 
-/** Keeps the part of a polygon inside a half-plane. */
-export function clip(polygon: P2[], inside: Half): P2[] {
-  const out: P2[] = []
-  const d = polygon.map((p) => {
-    const v = inside(p)
-    return Math.abs(v) < EPS ? 0 : v
-  })
-  polygon.forEach((a, i) => {
+/** The part of a polygon where these values, one for each corner, are not negative. */
+function kept(polygon: P2[], values: number[]): P2[] {
+  return polygon.flatMap((a, i) => {
     const j = (i + 1) % polygon.length
     const b = polygon[j]!
-    const da = d[i]!
-    const db = d[j]!
-    if (da >= 0) out.push(a)
+    const [da, db] = [values[i]!, values[j]!]
+    const out: P2[] = da >= 0 ? [a] : []
     if (da * db < 0) {
       const t = da / (da - db)
       out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t])
     }
+    return out
   })
+}
+
+/** Keeps the part of a polygon inside a half-plane, for pieces that are drawn: without slivers, `inside` in metres. */
+export function clip(polygon: P2[], inside: Half): P2[] {
+  const out = kept(
+    polygon,
+    polygon.map((p) => {
+      const v = inside(p)
+      return Math.abs(v) < EPS ? 0 : v
+    }),
+  )
   return Math.abs(area(out)) > EPS ? out : []
 }
+
+/** The same as it is, for measuring: an edge that only touches is left as a line, and `inside` may be anything linear. */
+export const clipExactly = (polygon: P2[], inside: Half): P2[] => kept(polygon, polygon.map(inside))
 
 export function clipAll(polygon: P2[], region: Half[]): P2[] {
   let out = polygon

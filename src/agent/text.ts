@@ -2,10 +2,11 @@
 import { isPattern } from '../house/pattern.js'
 import { buildingRect } from '../house/building.js'
 import { CATALOG, objectSize } from '../house/catalog.js'
+import { outerSide } from '../house/doors.js'
 import { type Found, find, unknownId } from '../house/find.js'
 import type { Template } from '../house/furniture.js'
 import { jointsOf } from '../house/joints.js'
-import { lowerEdge, openingArea, openingRooms, outerSide, placementWarnings, roomArea } from '../house/place.js'
+import { lowerEdge, openingArea, openingRooms, placementWarnings, roomArea } from '../house/place.js'
 import {
   bounds,
   floorElevation,
