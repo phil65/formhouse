@@ -17,11 +17,12 @@ file as the result stay.
 | 5 | [Move a wall, and what hangs on it](#5-move-a-wall-and-what-hangs-on-it) | large | medium |
 | 6 | [A guide for open wishes](#6-a-guide-for-open-wishes) | uncertain, to be tried | small |
 | 7 | [Who made a step](#7-who-made-a-step): decided against | | |
+| 8 | [Places on own pieces](#8-places-on-own-pieces) | large | medium |
 
 **First, without much to decide:** 1 to 4 and the repairs [found on the way](#found-on-the-way-to-repair). They are answers to the agent and change nothing in
 the format.
 
-**To talk about before:** whether open wishes need a guide at all (6: try first), and [places on own pieces](#smaller-for-later). Decided: the way for 5.
+**To talk about before:** whether open wishes need a guide at all (6: try first). Decided: the way for 5, and 8.
 
 ## 1. Check the building
 
@@ -105,6 +106,26 @@ room" invites curtains, a rug, two lamps and somewhere to put a bag.
 one house at the same time are rare; it is either the agent or the person. So steps have no author, and a program that meets a change by the person is still
 refused ("Run it again").
 
+## 8. Places on own pieces
+
+**There.** Each object knows the surfaces that things rest on (`packages/geometry-script/src/compile.ts`).
+
+**Here.** A thing stands on another when its height is that of the other's top (`restsOn` in `src/house/place.ts`). Of what an own piece has below its top
+nothing is known. Tried: a vase on the middle board of a shelf stays in the air when the shelf is moved, without a warning. In real houses this is more
+frequent than things on top. A cushion on an own armchair lies on its back.
+
+**Decided (owner, 2026-12-30): both of these, together.** The format may change now, while hardly anybody has houses in it.
+
+- **`rest: true` on a part**: things can stand on it. Its height and size are those of the part, also when the piece is stretched. `on: "shelf/middle"` in a
+  place names it, as `wardrobe/door 1` does in films. Dragging finds the board under the pointer, what stands there moves along, and a seat is one, too:
+  for figures that sit down. The rules for own pieces say it, and the standard pieces have it.
+- **Without the word**: what stands exactly on a part moves along with its piece as well, so older pieces work. It is not offered as a place, for a guess takes
+  the back of a chair for a board.
+
+As with [walls](#5-move-a-wall-and-what-hangs-on-it), which thing stands where is found by the numbers and not written into the file. A file with the field
+can't be read by versions before it. Older houses need nothing; whoever wants places on their pieces asks the agent once: "Go through my own furniture and
+mark every board, seat and table top on which things can stand with `rest: true`. Change nothing else."
+
 ## Found on the way, to repair
 
 - The prompt says "the original house is kept" to every agent, also where the host has taken `restore_original` out.
@@ -115,9 +136,6 @@ refused ("Run it again").
 
 - `write_furniture` with find and replace for large pieces, in the place of the whole program. Goes with [one tool for the library](ideas.md#one-tool-for-the-library-as-programs-2026-12-29).
 - Doors and windows with an arch.
-- **Places on own pieces**: a book on the middle shelf, a cushion on the seat and not on the backrest. Pascal has the resting surfaces of each object
-  (`packages/geometry-script/src/compile.ts`); here only some things of the catalog know theirs, own pieces count up to their top. A piece would name its
-  boards or seat itself, for guessing them from the parts takes a backrest for a shelf. A field in the format, so to be talked about.
 - A picture from the free corner of a room that sees the most of it: `look` takes a room as a place already, but not the best corner.
 - A hint when something that hangs on a wall faces it.
 - Walls and rooms rebuilt from a plan that remember which measures were guessed.
