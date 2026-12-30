@@ -11,8 +11,8 @@ the walls. TypeScript, three.js for the pictures.
   sun and shadows by month and hour. Any piece can also be described by its parts.
 - **Tools for an agent**: it writes small programs that run in a sandbox ([psychoscript](https://github.com/phil65/psychoscript)),
   all or nothing, and looks at pictures of what it did.
-- **Answers about a real house**: areas, floor plans to print, circuits and what may hang on them, and whether the sofa
-  gets up the stairs.
+- **Answers about a real house**: areas and [how much of everything](docs/quantities.md), floor plans to print, circuits
+  and what may hang on them, and whether the sofa gets up the stairs.
 
 ```bash
 npm install formhouse three
@@ -24,7 +24,7 @@ It needs Node 24 or newer: the programs of an agent don't run in an older one.
 
 | Entry | What is in it | Needs |
 | --- | --- | --- |
-| `formhouse` | format, checks, edits, undo, places, stairs, plans, cables, circuits, ways, films | nothing |
+| `formhouse` | format, checks, edits, undo, places, stairs, plans, quantities, cables, circuits, ways, films | nothing |
 | `formhouse/agent` | tools, prompts and guides for an agent | nothing |
 | `formhouse/three` | a house as three.js objects | `three` |
 | `formhouse/view` | a house on a page, and pictures of it | `three`, a browser |

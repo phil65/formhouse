@@ -40,6 +40,7 @@ import { addStorey, type NewStorey } from '../house/storey.js'
 import { growPlan, type PlanWishes } from '../scenery/plans/index.js'
 import { lengthOf } from '../house/motion.js'
 import { powerOf } from '../house/power.js'
+import { quantities } from '../house/quantities.js'
 import {
   type House,
   type HouseObject,
@@ -763,6 +764,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
             return powerText(draft, must(part, 'circuit', 'room').id)
           }),
         ),
+        quantities: Host.fn(() => guard(() => quantities(draft))),
         underlay: Host.fn(() => UNDERLAY_GUIDE),
         move: Host.fn(([id, stations, options]) =>
           guard(() => {

@@ -6,6 +6,7 @@ import { isKinked, planeHeight, roofFootprint, roofPlanes, roofPolygons } from '
 import type { House, P2, Rect, Roof, RoofItem } from '../house/schema.js'
 import type { Context } from './context.js'
 import type { Materials } from './types.js'
+import { swallowed } from '../house/tops.js'
 import { CEILING, inRect, roofRaise, roofTop } from './context.js'
 import type { Frame, Half, V3 } from './geometry.js'
 import {
@@ -128,27 +129,6 @@ export function buildRoof(context: Context, roof: Roof): THREE.Group {
   if (roof.lights) addAll(group, lights(context, roof.lights, outer))
   for (const { item, spot } of items) group.add(buildItem(context, roof, item, spot, raise))
   return group
-}
-
-/**
- * The region of a slope that lies under another roof. A roof's overhang only counts where the two
- * are built into each other, not where it hangs high above a lower part.
- */
-function swallowed(roofs: Roof[], roof: Roof, other: Roof, plane: RoofPlane, upper: boolean): Half[] {
-  const overlap = (axis: 0 | 1) =>
-    Math.min(roof.rect[axis + 2]!, other.rect[axis + 2]!) - Math.max(roof.rect[axis]!, other.rect[axis]!)
-  const joined = overlap(0) > 0.5 && overlap(1) > 0.5 && Math.abs(roof.eaves - other.eaves) < 1.5
-  // Of two equal surfaces the first one stays.
-  const tie = roofs.indexOf(other) < roofs.indexOf(roof) ? 1e-4 : -1e-4
-  const lift = upper ? roofRaise(other) - roofRaise(roof) : 0
-  return [
-    ...edges(rectOutline(joined ? roofFootprint(other) : other.rect)),
-    ...roofPlanes(other).map(
-      (q): Half =>
-        (p) =>
-          planeHeight(q, ...p) + lift + tie - planeHeight(plane, ...p),
-    ),
-  ]
 }
 
 /** Texture coordinates on a slope: along the eaves, up the slope from its lower edge. */

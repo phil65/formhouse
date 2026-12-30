@@ -73,7 +73,7 @@ const topics = (examples: Examples): Topic[] => [
   },
   {
     name: 'patterns',
-    description: 'For a wallpaper, tiles, a fabric or a sign that you draw as SVG: seams, sizes.',
+    description: 'For wallpaper, tiles, fabric or a sign as SVG: seams, sizes.',
     simple:
       'Stripes: pattern("stripes", {svg: one tile with a viewBox, size: [width, height] in metres}), then "stripes" is a surface.',
     body: PATTERNS,
@@ -86,7 +86,7 @@ const topics = (examples: Examples): Topic[] => [
   },
   {
     name: 'cuts',
-    description: 'For custom parts with something cut out (sinks, niches, bowls), panelled doors, open cupboards.',
+    description: 'For custom parts with cut-outs (sinks, niches, bowls), panelled doors, open cupboards.',
     body: CUTS_GUIDE,
   },
   {
@@ -109,18 +109,23 @@ const topics = (examples: Examples): Topic[] => [
     body: JOINTS_GUIDE,
   },
   {
+    name: 'quantities',
+    description: 'For m² to paint or lay, counts: quantities().',
+    body: QUANTITIES,
+  },
+  {
     name: 'underlay',
-    description: 'For a plan or an aerial picture to scale under a floor or the plot, to draw over.',
+    description: 'For a plan or aerial picture to scale under a floor or the plot, to draw over.',
     body: UNDERLAY_GUIDE,
   },
   {
     name: 'moves',
-    description: 'For whether a thing fits through a door or up the stairs: move().',
+    description: 'For whether a thing fits through doors or up stairs: move().',
     body: movesGuide(examples),
   },
   {
     name: 'films',
-    description: 'For a film of the house, a tour, camera moves: film().',
+    description: 'For films, tours, camera moves: film().',
     body: filmGuide(examples),
   },
 ]
@@ -167,6 +172,16 @@ split(landing, {side: "west", size: 4, name: "Bedroom", from: "bedroom"})
 split(landing, {side: "north-east", size: [3.5, 4], name: "Children", from: "children"})
 return problems()
 `
+
+const QUANTITIES = `quantities() in a program returns what there is of everything now, in metres and square metres: never work it out from sizes yourself.
+- floors and walls of the rooms by surface, {"parquet": 42.3}: from wall to wall, without doors and windows. ceiling (all of it, along slopes), sloped (what of that is slope), skirting (metres of skirting board).
+- outside.walls and outside.roofs by surface: outer walls above the ground, roofs along the slope.
+- openings: [{type, width, height, exterior, count, ids}], one entry for each size, skylights too. pieces: [{type, from, name, count, ids}], everything that is placed, in the garden, too.
+- rooms: [{id, name, storey, floors, walls, ceiling, sloped, skirting}], the same for each room.
+- Net sizes: say that people order some 10% more for cuts and waste. No linings of doors and windows, no edges of steps. There are no prices in the house: ask for one, or work with what the person says.
+Example, paint and parquet:
+const all = quantities()
+return {paint: Object.values(all.walls).reduce((a, b) => a + b, 0) + all.ceiling, parquet: all.floors.parquet ?? 0}`
 
 const LINES = `add("power" or network, cold, warm, waste, heating, {stops: ["fusebox", "socket-2", [x, y, height above the floor]], state, name}) in a program:
 - stops: at least two, ids of things or points in metres. The way through them is laid by itself, in the usual zones, around doors, from room to room through the ceiling (over: "floor" for the floor).

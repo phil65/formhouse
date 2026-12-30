@@ -6,9 +6,9 @@ import { examples } from './examples.mjs'
 
 const folder = resolve(import.meta.dir, '../node_modules/.readme')
 
-test('the examples in the README run', async () => {
+test('the examples in the README and the docs run', async () => {
   const found = await examples()
-  expect(found.length).toBe(19)
+  expect(found.length).toBe(20)
   await mkdir(folder, { recursive: true })
   try {
     for (const [i, code] of found.entries()) {

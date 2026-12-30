@@ -120,6 +120,15 @@ export {
   wayUp,
 } from './house/stairs.js'
 export { roofHeight } from './house/roof.js'
+export {
+  type Areas,
+  type Inside,
+  type OpeningCount,
+  type PieceCount,
+  type Quantities,
+  quantities,
+  type RoomQuantities,
+} from './house/quantities.js'
 export { dropAt, inFrontOf, standFor, standIn, standNear, startAt, step, type Walker } from './house/walk.js'
 export { findWay, type NoWay, type Way, type WayEnd } from './house/route.js'
 export { jointsOf } from './house/joints.js'

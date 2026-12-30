@@ -359,7 +359,7 @@ Recommended, not decided by the owner:
 
 ## Things as they are in life: material, mass, product (2026-12-30)
 
-Asked by the owner: prices, then mass, then an identifier of the product a thing is. Nothing of it is decided or built. They
+Asked by the owner: prices, then mass, then an identifier of the product a thing is. Only the counting is built. They
 are three facts of different kinds, and only the first is ours already.
 
 **Material** is what the others hang on. A surface names one (`wood:#b98d63`), and every part has a surface. But it is the skin:
@@ -389,7 +389,6 @@ product: { brand: 'IKEA', name: 'BILLY', mpn: '…', gtin: '…', url: 'https://
 - Checks it allows: digits that can't be right; sizes that are not the product's.
 
 **Price is not in the house.** It is another one tomorrow and in the next shop. It is a table of the host, by `gtin`, `mpn`, kind
-of piece or material, multiplied by what is counted here. That count is worth having first: `quantities(house)` with m² of each
-floor and wall surface, metres of skirting, openings and pieces by kind.
+of piece or material, multiplied by what [`quantities`](quantities.md) counts, which is built.
 
-In this order: `quantities`, `product`, density with `mass`. The first two are small and don't touch what is there.
+In this order: `product`, density with `mass`. The first is small and doesn't touch what is there.
