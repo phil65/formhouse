@@ -8,6 +8,7 @@ import {
   withoutEmptyBuilds,
   wrongName,
 } from '../house/builds.js'
+import { settled } from '../house/edit.js'
 import { refuseFilled, type WrittenHouse } from '../house/props.js'
 import type { Build, Control, HouseObject, P2 } from '../house/schema.js'
 import { isRecord } from '../house/shapes.js'
@@ -58,6 +59,8 @@ export interface BuildWork {
 }
 export interface BuildResult extends Omit<Rebuilt, 'house' | 'faults'> {
   house: WrittenHouse
+  /** Things of others that stood on it or were plugged in there, and went along or came down. */
+  changed: string[]
   build: Build
   /** What the program or a change by hand does not do as it was meant. */
   problems: string[]
@@ -217,11 +220,11 @@ export async function rebuild(
     for (const other of house.builds ?? [])
       if (other.from === from && other.id !== id) {
         const more = await make(all.house, other, {}, house.sources![from]!, work)
-        const [things, gone, waiting] = (['things', 'gone', 'waiting'] as const).map((key) => [
+        const [things, gone, waiting, changed] = (['things', 'gone', 'waiting', 'changed'] as const).map((key) => [
           ...all[key],
           ...more[key],
         ])
-        all = { ...first, house: more.house, things: things!, gone: gone!, waiting: waiting!, problems: [...all.problems, ...more.problems] } // prettier-ignore
+        all = { ...first, house: more.house, things: things!, gone: gone!, waiting: waiting!, changed: changed!, problems: [...all.problems, ...more.problems] } // prettier-ignore
       }
   const done = withoutEmptyBuilds(all.house)
   const [wrong] = validateHouse(done)
@@ -273,5 +276,8 @@ async function make(
   const { faults, ...made } = withBuild(house, build, placedBuild(build, now.things), gone)
   for (const { change, message } of faults)
     problems.push(`the change by hand of ${change.join('.')} is left out: ${message}`)
-  return { ...made, build, problems }
+  const { house: after, changed, dropped } = settled(house, made.house, new Set(made.things))
+  for (const id of dropped)
+    problems.push(`${id} stood on something that is not there any more: it stands on the floor now`)
+  return { ...made, house: after, build, problems, changed }
 }

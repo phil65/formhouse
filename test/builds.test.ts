@@ -125,14 +125,14 @@ describe('changes by hand', () => {
     expect(at(house, 'south').parts).toHaveLength(21)
   })
 
-  test('that can not be done any more are left out and told', async () => {
+  test('what stood on something that is not made any more comes down', async () => {
     const table = `export const options = { table: { type: 'boolean', default: true } } as const
 export default ({ table }) => ({ things: [thing(table ? 'table' : 'bench', { type: table ? 'table' : 'bench' }), thing('cup', { at: [0, 2], parts: [{ name: 'cup', shape: 'cylinder', size: [0.1, 0.1, 0.1], surface: 'red' }] })] })`
     const { house: start } = await rebuild(blank(), 'a', { code: table })
     const hand = edit(start, { op: 'set', id: 'a.cup', item: { position: [0, 0], stands: 'a.table' } })
     const { house, problems } = await rebuild(hand, 'a', { options: { table: false } })
-    expect(problems).toEqual([expect.stringContaining('the change by hand of a.cup is left out')])
-    expect(house.objects.find(({ id }) => id === 'a.cup')).toMatchObject({ position: [0, 2] })
+    expect(problems).toEqual(['a.cup stood on something that is not there any more: it stands on the floor now'])
+    expect(house.objects.find(({ id }) => id === 'a.cup')).not.toHaveProperty('stands')
   })
 
   test('stay with another program, too', async () => {
@@ -145,12 +145,24 @@ export default ({ table }) => ({ things: [thing(table ? 'table' : 'bench', { typ
 
 describe('in a house', () => {
   test('things of others stay as they are, and undo takes it back in one step', async () => {
-    const store = new HouseStore({ original: edit(blank(), { op: 'add', item: { type: 'tree', id: 'oak', position: [40, 40] } }) }) // prettier-ignore
+    const store = new HouseStore({ original: edit(blank(), { op: 'add', to: 'objects', item: { type: 'tree', id: 'oak', position: [40, 40] } }) }) // prettier-ignore
     const { house } = await rebuild(store.house, 'stadium', { code: STADIUM })
     store.commit(house, 'a stadium')
     expect(store.house.objects.find(({ id }) => id === 'oak')).toEqual(store.original.objects[0]!)
     store.undo()
     expect(store.house.builds).toBeUndefined()
+  })
+
+  test('what somebody has put on one of its things goes along, and comes down when that is gone', async () => {
+    const hand = edit(await built(), { op: 'add', to: 'objects', item: { type: 'candles', id: 'light', stands: 'stadium.kiosk', position: [-20, 0] } }) // prettier-ignore
+    const light = (house: House) => house.objects.find(({ id }) => id === 'light')!
+    const { house, changed } = await rebuild(hand, 'stadium', { position: [5, 3] })
+    expect([light(house).position, light(house).stands, changed]).toEqual([[-15, 3], 'stadium.kiosk', ['light']])
+    const { house: none } = await rebuild(house, 'stadium', { options: { kiosk: false } })
+    expect(light(none)).toMatchObject({ position: [-15, 3] })
+    expect(light(none).stands).toBeUndefined()
+    // The house that was given is as it was.
+    expect(light(hand).position).toEqual([-20, 0])
   })
 
   test('one of which nothing is left is gone, with its program', async () => {

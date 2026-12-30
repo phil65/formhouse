@@ -812,9 +812,9 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           },
         })
       const takeBuild = ([id, fields]: [string, BuildFields]) => {
-        const { house, build, things, gone, waiting, problems } = built.get(keyOfBuild(id, fields))!
+        const { house, build, things, gone, waiting, changed: others, problems } = built.get(keyOfBuild(id, fields))!
         change(house)
-        for (const one of [...things, ...gone]) changed.add(one)
+        for (const one of [...things, ...gone, ...others]) changed.add(one)
         for (const text of problems) hints.add(`Build "${id}": ${text}.`)
         if (waiting.length)
           hints.add(

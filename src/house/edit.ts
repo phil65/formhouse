@@ -761,6 +761,31 @@ function carryResting(before: House, after: House, repositioned: Set<string>, ch
   }
 }
 
+/**
+ * After some things were made anew (`own`): what stood on them goes along or comes down, and what was plugged in there looks for another
+ * outlet. `changed`: the ids of those; `dropped`: of the things of their own whose base is gone.
+ */
+export function settled(before: House, after: House, own: ReadonlySet<string>) {
+  const house: House = {
+    ...after,
+    objects: after.objects.map((one) => ({ ...one })),
+    ...(after.lines && { lines: structuredClone(after.lines) }),
+  }
+  const changed: string[] = []
+  carryResting(before, house, new Set(own), changed)
+  const there = new Set(house.objects.map(({ id }) => id))
+  for (const { id, type } of before.objects)
+    if (!there.has(id) && isOutlet(type))
+      for (const one of house.objects)
+        if (one.outlet === id) {
+          delete one.outlet
+          changed.push(one.id)
+        }
+  const dropped = house.objects.filter(({ id, stands }) => stands !== undefined && own.has(id) && !there.has(readStands(stands).id)) // prettier-ignore
+  for (const one of dropped) delete one.stands
+  return { house, changed: [...new Set(changed)], dropped: dropped.map(({ id }) => id) }
+}
+
 /** The kinds of things an `add` can name; anything else in `kind` is meant as the type. */
 const KIND_WORDS = [
   'line',
