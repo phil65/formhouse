@@ -19,6 +19,10 @@
     "chair": "shellchair.prop.ts",
     "table": "boattable.prop.ts",
     "bed": "deckbed.prop.ts",
-    "floorlamp": "arclamp.prop.ts"
+    "floorlamp": "arclamp.prop.ts",
+    "coffeetable": "wingtable.prop.ts",
+    "dresser": "longcase.prop.ts",
+    "nightstand": "hungbox.prop.ts",
+    "wardrobe": "tallcase.prop.ts"
   }
 }
