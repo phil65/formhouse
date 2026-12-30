@@ -373,6 +373,12 @@ test('garden-suburb keeps unique way ids when a seed has 21 roads', async () => 
   expect(new Set(named.grown!.ways.map((w) => w.id)).size).toBe(named.grown!.ways.length)
 })
 
+test('canals keeps the straight square reach when only the east arm bends', async () => {
+  const { grown, problems } = await growScenery({ style: 'harbour', layout: 'canals', seed: 1455 }, only)
+  expect(problems).toEqual([])
+  expect(checkScenery({ style: 'harbour', seed: 1455, layout: freezeLayout(grown!) })).toEqual([])
+})
+
 test('the shops, swings and street furniture of a suburb survive keeping its streets', async () => {
   const given = {
     style: 'suburb',
