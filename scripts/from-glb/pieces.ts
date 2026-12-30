@@ -52,7 +52,7 @@ function fitted(shape: Shape, origin = shape, depth = 0): Bit[] {
   const best = fits[0]!
   const { mean, worst } = best
   const halves = isFrame(best)
-    ? split(shape, { mean: mean + 0.0008, worst: worst + 0.004 }, false)
+    ? split(shape, { mean: mean + 0.0008, worst: worst + 0.004 }, false, 0.0001)
     : isOff(best, shape)
       ? split(shape, { mean: Math.min(0.008, mean * 0.75), worst: worst * 0.7 }, depth === 0 && mean > 0.005)
       : undefined

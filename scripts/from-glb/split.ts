@@ -18,7 +18,7 @@ const MOST = 40
 const SLIVER = 0.025
 
 /** The parts it is made of, as shapes of their own, where they come as near to it as this. */
-export function split(shape: Shape, most: Apart, canSlice = true): Shape[] | undefined {
+export function split(shape: Shape, most: Apart, canSlice = true, perPart = 0.0004): Shape[] | undefined {
   const surface = new Surface([shape])
   const allPoints = placesOn([shape], 300)
   const visible = allPoints.filter((at) => surface.isSeen(at))
@@ -28,9 +28,9 @@ export function split(shape: Shape, most: Apart, canSlice = true): Shape[] | und
     .filter((parts) => parts.length > 1 && parts.length <= MOST)
     .map((parts) => {
       const shapes = partShapes(parts)
-      // Each part has to be worth it.
+      // Each extra part has to save real error.
       const { mean, worst } = offVisible(shape, shapes, 300, given)
-      return { shapes, mean, worst, cost: mean + 0.03 * worst + 0.00025 * parts.length }
+      return { shapes, mean, worst, cost: mean + 0.03 * worst + perPart * (parts.length - 1) }
     })
     .toSorted((a, b) => a.cost - b.cost)
   let best = ways[0]
@@ -40,14 +40,14 @@ export function split(shape: Shape, most: Apart, canSlice = true): Shape[] | und
       for (const pieces of slicedIn(shape, axis)) {
         const built = partShapes(pieces.map((one) => fitsOf(one)[0]!.part))
         const { mean, worst } = offVisible(shape, built, 300, given)
-        const cost = mean + 0.03 * worst + 0.00025 * pieces.length
+        const cost = mean + 0.03 * worst + perPart * (pieces.length - 1)
         if (!best || cost < best.cost) best = { shapes: pieces, mean, worst, cost }
       }
     }
   }
   if (!best || best.mean > most.mean || best.worst > most.worst) return undefined
-  // Don't trade a single shape for many thin slabs unless it saves real error per part.
-  if (best.cost > most.mean + 0.03 * most.worst + 0.0012) return undefined
+  // Don't trade one shape for many thin slabs unless it saves real error per part.
+  if (best.cost > most.mean + 0.03 * most.worst) return undefined
   return best.shapes.map(({ corners }) => shapeOf(shape.name, shape.color, shape.material, corners, shape.metal))
 }
 
