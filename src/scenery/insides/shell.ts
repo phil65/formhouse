@@ -35,15 +35,28 @@ export const spanOf = ([w, s, e, n]: Rect, edge: Edge): [number, number] => (edg
 
 /** The largest rectangle in an outline along the axes; nothing in one with slanting walls. */
 export function largestIn(outline: P2[]): Rect | undefined {
-  const isStraight = outline.every((p, i) => {
-    const q = outline[(i + 1) % outline.length]!
+  const deduped = dedupeOutline(outline)
+  // Simplify collinear points along straight edges so subdivided rectangles stay small.
+  const simple =
+    deduped.length <= 3
+      ? deduped
+      : deduped.filter((p, i) => {
+          const prev = deduped[(i - 1 + deduped.length) % deduped.length]!
+          const next = deduped[(i + 1) % deduped.length]!
+          return Math.abs((p[0] - prev[0]) * (next[1] - p[1]) - (p[1] - prev[1]) * (next[0] - p[0])) > 1e-4
+        })
+  const isStraight = simple.every((p, i) => {
+    const q = simple[(i + 1) % simple.length]!
     return near(p[0], q[0], 0.02) || near(p[1], q[1], 0.02)
   })
   if (!isStraight) return undefined
-  const sorted = (k: 0 | 1) => [...new Set(outline.map((p) => p[k]))].sort((a, b) => a - b)
+  const sorted = (k: 0 | 1) => [...new Set(simple.map((p) => p[k]))].sort((a, b) => a - b)
   const [xs, ys] = [sorted(0), sorted(1)]
-  const isInside = (i: number, j: number) =>
-    pointInPolygon([(xs[i]! + xs[i + 1]!) / 2, (ys[j]! + ys[j + 1]!) / 2], outline)
+  const grid = Array.from({ length: xs.length - 1 }, (_, i) =>
+    Array.from({ length: ys.length - 1 }, (_, j) =>
+      pointInPolygon([(xs[i]! + xs[i + 1]!) / 2, (ys[j]! + ys[j + 1]!) / 2], simple),
+    ),
+  )
   let best: Rect | undefined
   let most = 0
   for (let w = 0; w < xs.length - 1; w++)
@@ -51,7 +64,7 @@ export function largestIn(outline: P2[]): Rect | undefined {
       let top = ys.length - 1
       for (let e = w; e < xs.length - 1 && top > s; e++) {
         let n = s
-        while (n < top && isInside(e, n)) n++
+        while (n < top && grid[e]![n]) n++
         top = n
         const size = (xs[e + 1]! - xs[w]!) * (ys[top]! - ys[s]!)
         if (top > s && size > most) [best, most] = [[xs[w]!, ys[s]!, xs[e + 1]!, ys[top]!], size]

@@ -95,7 +95,7 @@ const topics = (examples: Examples): Topic[] => [
     name: 'rooms',
     description: 'For new houses and rooms.',
     simple:
-      'growPlan(wishes), addRoom({beside: id, side: "east", size: [4, 3], from}), split(id, {side: "north", size: 3}), join(id, id), addStorey(), moveWall(id, metres).',
+      'growPlan(wishes), growRooms(wishes), addRoom({beside: id, side: "east", size: [4, 3], from}), split(id, {side, size}), join(a, b), addStorey(), moveWall(id, 1).',
     body:
       ROOMS +
       `\n\nStandard pieces to use with from where the host takes files\n${Object.keys(STANDARD_PIECES).join(', ')}.`,
@@ -175,6 +175,9 @@ const ROOMS = `Each does all of it in one step: walls that meet, outlines, a doo
   street, garden and sun each take a compass side like "south". The living room likes garden and sun. kitchen: "front", "left", "right" or "back" seen from the street. bedrooms counts children and guests too, baths counts bathrooms. rooms adds any of study, dining, sitting, children, guestroom, storeroom. Living room and kitchen are always there.
   By room id, sizes: {living: [20, 26], study: 12} in m² (one number aims within 10%), near: [["study", "living"]] for a common wall, away: [["bedroom", "kitchen"]] to keep apart. Repeated ids have numbers from 2, as in "bath-2". Another seed tries other divisions.
 - shell({size: [west to east, south to north], height: 2.5, roof: "gable"}) replaces everything, too, by one empty room with a door in the south, for a hut or a garage: walls g-south, g-east, g-north, g-west, room-1, front-door, roof. Each side 2 to 30 m. roof: also "hip", "shed", "flat" …, or fields {type: "shed", pitch: 12, surface}.
+- growRooms({seed: 3, bedrooms: 2, baths: 1, rooms: ["study"], kitchen: "back"}) divides the house that is there into the rooms of a household, all fields optional as in growPlan. growPlan draws a new house around the wishes; this one keeps the house and finds the rooms that go into it. Returns the room ids.
+  It has to be empty: outer walls with a front door, and one room on each storey that nothing furnishes. Windows first, for rooms to live in go where they are. Everything outside stays, so do things, colors and floors (a room program such as bath may still set its own surfaces when furnished). Things of the person that stand where a wall or a door is now have to be moved. With several storeys it puts in stairs, in the place of those between them. The rooms furnish themselves. What has no place is told.
+  "Show me another way": use mark()/back(m) in a program, or undo and growRooms with another seed. It doesn't remember the empty house, so undo takes back what changed since then too. A small house has only a few good divisions, and several seeds give the same one: compare where the rooms lie with the last time before you call it another, and else take the next seed or change a wish.
 - addRoom({beside: roomId, side: "north"|"east"|"south"|"west", size: [west to east, south to north], name, from, at, door, roof}) returns the id of the new room. It shares the wall of the house that is there. size: 3 = only how far it goes out, as long as that side. at: how many metres from the southern or western end of that side it begins. Windows that looked out there move aside or go, which is told. It has a flat roof where nothing is over it (roof: false: none) and no window yet: add("window", {}, wallId), its walls are called after it, "bedroom-2-west".
 - split(roomId, {side, size, name, from, door}): the part at that side, so many metres deep, becomes a room of its own; returns its id. The other part keeps the id, name and what furnishes it. A wall that would end in a window goes up to 40 cm beside it, which is told. Things of the person that stand where the wall is now have to be moved.
   A corner of it instead, so that bed and window stay where they are: side: "south-west", size: [west to east, south to north]. Two walls then, the door in one of them.
@@ -186,6 +189,11 @@ const ROOMS = `Each does all of it in one step: walls that meet, outlines, a doo
 - furnish(ids?): furnishes the named room or rooms (all rooms with from, plus any pieces from files whose surroundings changed, without an argument) right now and returns the ids of the things made, so house.objects, house.text(id), problems(id), freeFloor(id) and emptySpot(id) see the furniture. Some 0.3 s per room: name only the room(s) you read. Only where pieces and rooms come from files. Without furnish(), rooms are furnished only after the program ends.
 - Reading rooms: every room in house.rooms and house.get(id) has size ([west-east, south-north] between walls), windows (compass sides with exterior windows or glass doors) and through (ids of rooms one has to walk through from the hall or landing, or null when unreachable). freeFloor(room) gives the share of the floor with nothing standing on it (0 to 1), emptySpot(room) the metres across the widest free circle; they say how much room is free, not whether the room is good, and need furnish(room) first when the room has from.
 - moveWall(wallId or [ids], metres, {to, only}): with its corners, rooms, roof and what stands against it. An outer one goes outwards without to; one inside needs to: "north"… or the id of the room it goes into. only: roomId, just the part along that room. For all storeys name the wall of each: ["g-west", "u-west"].
+Example, an empty house divided:
+shell({size: [10, 8]})
+for (const wall of ["g-south", "g-east", "g-north", "g-west"]) for (const at of [2, 6.5]) add("window", {at}, wall)
+addStorey()
+return growRooms({bedrooms: 3, seed: 2})
 Example, a bath out of a large bedroom:
 const bath = split("bedroom", {side: "west", size: 2, name: "Bath", from: "bath"})
 return problems()

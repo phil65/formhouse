@@ -505,11 +505,13 @@ export function framesFrom(shell: Shell, most: number): Frame[] {
     return new Set([rect[3], ...depths.flatMap((all, i) => ((i & at) === at ? all : []))])
   }
   for (const w of new Set([rect[0], ...places(0, from - 0.2, [1])]))
-    for (const e of new Set([rect[2], ...places(2, to + 0.2, [1])]))
+    for (const e of new Set([rect[2], ...places(2, to + 0.2, [1])])) {
+      // Every hub has depth >= 1.45 m and area <= 46 m², so wider than 35 m can never fit.
+      if (e - w > 35) continue
       for (const n of depthsFor(w, e)) {
         const hub: Rect = [w, rect[1], e, n]
         const [wide, deep, size] = [e - w, n - rect[1], sizeOf(hub)]
-        if (!isEndFree(hub, turned)) continue
+        if (deep > 35 || !isEndFree(hub, turned)) continue
         for (const is of ['hall', 'living', 'kitchen'] as const) {
           const [low, high] = COME_INTO[is]
           if (size < low || size > high) continue
@@ -524,5 +526,6 @@ export function framesFrom(shell: Shell, most: number): Frame[] {
           best.look(middleOf(hub, is, turned))
         }
       }
+    }
   return best.list.map((frame) => turnedFrame(frame, (4 - quarters) % 4))
 }

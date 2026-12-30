@@ -42,13 +42,13 @@ const some = (count: number, one: string) => `${count || 'no'} ${one}${count ===
 
 /**
  * What of the wishes hasn't come true, by its field: what was wished, what there is, and why. `isOwn`: the inside was there
- * before; `larger`: what else makes this house larger.
+ * before; `more`: what else to try.
  */
 export function unmet(
   house: House,
   wishes: Wishes,
   isOwn: boolean,
-  larger = '',
+  more = 'another seed or other options of the style',
 ): { key: keyof Wishes; message: string }[] {
   const { bedrooms, baths, rooms = [], kitchen } = wishes
   const kinds = [...ALWAYS, ...SLEEPING, 'bath', 'dining', 'study', 'sitting', 'storeroom']
@@ -64,7 +64,7 @@ export function unmet(
   const list = all.map(({ room }) => room.id).join(', ')
   const why = isOwn
     ? 'the inside of the house was there already and stays as it is'
-    : `it has room for ${some(all.length, 'room')} on ${some(storeys, 'storey')}${list && `: ${list}`}. More may come with ${larger}another seed or other options of the style`
+    : `it has room for ${some(all.length, 'room')} on ${some(storeys, 'storey')}${list && `: ${list}`}. More may come with ${more}`
   const found: { key: keyof Wishes; message: string }[] = []
   const count = (key: 'bedrooms' | 'baths', of: readonly string[], one: string, wished: number | undefined) => {
     const there = all.filter(({ kind }) => of.includes(kind)).length

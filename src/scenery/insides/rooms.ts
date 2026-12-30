@@ -5,11 +5,16 @@ import type { House, Room } from '../../house/schema.js'
 import { chance, pick } from '../dice.js'
 import { HALL, type Inner, LANDING, purposeOf } from './purpose.js'
 
-/** Names that nothing in the house has yet. */
+/** Names that nothing in the house has yet (including prefixes of dotted ids such as "living.sofa"). */
 export class Names {
   readonly #taken: Set<string>
   constructor(house: House) {
-    this.#taken = new Set(entries(house).map(({ id }) => id))
+    this.#taken = new Set<string>()
+    for (const { id } of entries(house)) {
+      this.#taken.add(id)
+      const dot = id.indexOf('.')
+      if (dot > 0) this.#taken.add(id.slice(0, dot))
+    }
   }
   take(name: string): string {
     let id = name
