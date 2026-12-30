@@ -55,7 +55,11 @@ export function growthOrder(grown: Grown): GrowthStep[] {
   const plots = new Map(grown.plots.map((plot) => [plot.id, plot]))
   const things = grown.outside?.things ?? []
   const ids = new Set(things.map(({ id }) => id))
-  const decks = [...(grown.water?.bridges ?? []), ...(grown.water?.jetties ?? [])].filter(({ id }) => ids.has(id))
+  // Of several at one way the nearest to the square first.
+  const decks = sortedBy(
+    [...(grown.water?.bridges ?? []), ...(grown.water?.jetties ?? [])].filter(({ id }) => ids.has(id)),
+    ({ at, id }) => [out(at), id],
+  )
   const near = new Map(grown.ways.map((way) => [way.id, nearestOn(way.line, [0, 0]).far]))
   const ways = sortedBy(grown.ways, ({ id }) => [near.get(id)!, id])
   const steps: Omit<GrowthStep, 'at'>[] = []

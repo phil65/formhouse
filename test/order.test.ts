@@ -117,20 +117,70 @@ test('within a step it goes around the house or from the front door inwards', ()
   expect(turnOf(order, 'living-picture')).toBeGreaterThan(turnOf(order, 'fireplace'))
 })
 
+/** The house with its lists the other way round. */
+const reversed = (house: House): House => ({
+  ...house,
+  floors: house.floors.map((floor) => ({
+    ...floor,
+    rooms: floor.rooms.toReversed(),
+    walls: floor.walls.toReversed().map((wall) => ({ ...wall, openings: wall.openings.toReversed() })),
+  })),
+  roofs: house.roofs.toReversed().map((roof) => ({ ...roof, items: roof.items.toReversed() })),
+  objects: house.objects.toReversed(),
+  lines: house.lines?.toReversed(),
+  scene: { ...house.scene, zones: house.scene.zones.toReversed() },
+})
+
 test('the order of the file decides nothing', () => {
-  const turned: House = {
+  expect(buildOrder(reversed(home))).toEqual(order)
+  expect(buildOrder(structuredClone(home))).toEqual(order)
+})
+
+test('of two outer doors that are as good as each other the same one is the front door, whichever the file has first', () => {
+  const ids: Record<string, string> = { 'front-door': 'south-door', 'terrace-door': 'north-door' }
+  const house: House = {
     ...home,
     floors: home.floors.map((floor) => ({
       ...floor,
-      rooms: floor.rooms.toReversed(),
-      walls: floor.walls.toReversed().map((wall) => ({ ...wall, openings: wall.openings.toReversed() })),
+      walls: floor.walls.map((wall) => ({
+        ...wall,
+        openings: wall.openings.map((one) => (ids[one.id] ? { ...one, id: ids[one.id]!, type: 'door' as const } : one)),
+      })),
     })),
-    roofs: home.roofs.toReversed().map((roof) => ({ ...roof, items: roof.items.toReversed() })),
-    objects: home.objects.toReversed(),
-    scene: { ...home.scene, zones: home.scene.zones.toReversed() },
   }
-  expect(buildOrder(turned)).toEqual(order)
-  expect(buildOrder(structuredClone(home))).toEqual(order)
+  const steps = buildOrder(house)
+  // By its id: the wall of `north-door` is the first.
+  expect(steps.find(({ step }) => step === 'walls')!.id).toBe('g-north')
+  expect(buildOrder(reversed(house))).toEqual(steps)
+})
+
+test('a house from when a cellar came last is built from the cellar up', () => {
+  const store = { ...home.floors[0]!.rooms[0]!, id: 'store' }
+  const cellar = { id: 'cellar', name: 'Cellar', height: 2.2, elevation: -2.3, walls: [], rooms: [store] }
+  const crate: HouseObject = { id: 'crate', type: 'box', floor: 'cellar', position: [2, 2], rotation: 0 }
+  const path: Line['path'] = [
+    [1, 1, 0.3],
+    [3, 1, 0.3],
+  ]
+  const pipe: Line = { id: 'pipe', type: 'cold', floor: 'cellar', state: 'planned', path }
+  const cable: Line = { ...pipe, id: 'cable', type: 'power', floor: 'ground' }
+  const old: House = {
+    ...home,
+    floors: [...home.floors, cellar],
+    objects: [...home.objects, crate],
+    lines: [cable, pipe],
+  }
+  const steps = buildOrder(old)
+  const work = steps.map(({ step, floor }) => `${step} ${floor ?? ''}`.trim())
+  expect(work.filter((one, i) => one !== work[i - 1] && /slab|inside/.test(one))).toEqual([
+    'slab cellar',
+    'slab ground',
+    'slab upper',
+    'inside cellar',
+    'inside ground',
+    'inside upper',
+  ])
+  expect(turnOf(steps, 'pipe')).toBeLessThan(turnOf(steps, 'cable'))
 })
 
 test('what stands on a thing comes right after it, beams at the walls before the furniture, cables between', () => {
@@ -143,6 +193,27 @@ test('what stands on a thing comes right after it, beams at the walls before the
   expect(turnOf(steps, 'beams')).toBeLessThan(turnOf(steps, 'cable'))
   expect(turnOf(steps, 'cable')).toBeLessThan(turnOf(steps, 'hall-dresser'))
   expect(turnOf(steps, 'main-roof')).toBeLessThan(turnOf(steps, 'beams'))
+})
+
+test('what stands on a thing outside comes with it, whatever it is itself', () => {
+  const pot = (id: string, stands: string, position: [number, number]): HouseObject => ({
+    id,
+    type: 'custom',
+    position,
+    rotation: 0,
+    stands,
+    parts: [{ shape: 'cylinder', size: [0.3, 0.3, 0.3], surface: 'terracotta' }],
+  })
+  const bench: HouseObject = { id: 'bench', type: 'bench', position: [2, -0.45], rotation: 0 }
+  const { stands: _, ...shelf } = pot('shelf', '', [8, -0.2])
+  // Both pots are at the wall by themselves, and in the file before what they stand on.
+  const objects = [pot('pot', 'bench', [2, -0.45]), pot('a-jar', 'shelf', [8, -0.2]), ...home.objects, bench, shelf]
+  for (const house of [{ ...home, objects }, reversed({ ...home, objects })]) {
+    const steps = buildOrder(house)
+    const [at, on] = [turnOf(steps, 'bench'), turnOf(steps, 'shelf')]
+    expect(steps.slice(at, at + 2).map(({ id, step }) => `${step} ${id}`)).toEqual(['garden bench', 'garden pot'])
+    expect(steps.slice(on, on + 2).map(({ id, step }) => `${step} ${id}`)).toEqual(['facade shelf', 'facade a-jar'])
+  }
 })
 
 test('two things that are said to stand on each other are both in it', () => {

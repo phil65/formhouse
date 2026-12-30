@@ -6,8 +6,8 @@
 import { isAtHouse } from './at-house.js'
 import { CATALOG } from './catalog.js'
 import { isModel } from './model.js'
-import { frontDoor } from './names.js'
-import { houseBounds, middleIn, openingPoint, pointInPolygon, roomAt } from './plan.js'
+import { frontDoors } from './names.js'
+import { houseBounds, inOrder, middleIn, openingPoint, pointInPolygon } from './plan.js'
 import { liftOf, readStands } from './rests.js'
 import type { Floor, House, HouseObject, Line, P2, Part, Roof, RoofItem, Room, Wall } from './schema.js'
 import { isStairs } from './stairs.js'
@@ -109,7 +109,8 @@ function siteOf(house: House): Site {
   const [w, s, e, n] = houseBounds(house)
   const middle: P2 = [(w + e) / 2, (s + n) / 2]
   const from = ([x, y]: P2) => turnOf(x - middle[0], y - middle[1])
-  const id = frontDoor(house)
+  // Of several that are as good the first by its id, not the first of the file.
+  const id = frontDoors(house).toSorted()[0]
   for (const { walls } of house.floors)
     for (const wall of walls) {
       const door = wall.openings.find((opening) => opening.id === id)
@@ -187,10 +188,12 @@ const linesOf = (house: House, site: Site): Line[] =>
     id,
   ])
 
+/** The thing another one stands on. */
+const baseOf = ({ stands }: HouseObject) => (stands === undefined ? undefined : readStands(stands).id)
+
 /** What stands on a thing comes right after it, and what stands on that after it in turn. */
 function withRiders(list: readonly HouseObject[]): HouseObject[] {
   const ids = new Set(list.map(({ id }) => id))
-  const baseOf = ({ stands }: HouseObject) => (stands === undefined ? undefined : readStands(stands).id)
   const riders = new Map<string, HouseObject[]>()
   for (const one of list) {
     const base = baseOf(one)
@@ -224,8 +227,9 @@ function insideOf(house: House, floor: Floor, site: Site): HouseObject[] {
   const things = house.objects.filter((object) => object.floor === floor.id && !isStairs(typeOf(object)))
   return withRiders(
     sortedBy(things, (object) => {
-      const room = roomAt(floor, object.position)
-      return [room ? rooms.indexOf(room) : rooms.length, tier(object), far(site, object.position), object.id]
+      // Of two rooms that lie over each other the one that is built first.
+      const room = rooms.findIndex(({ outline }) => pointInPolygon(object.position, outline))
+      return [room < 0 ? rooms.length : room, tier(object), far(site, object.position), object.id]
     }),
   )
 }
@@ -238,12 +242,31 @@ const isFixed = (house: House, object: HouseObject): boolean =>
   (object.type === 'custom' || CATALOG[object.type]?.stands === 'hung') && isAtHouse(house, object)
 
 /**
+ * Which of the things outside come with the house. What stands on another one comes when that does, down to the one on
+ * the ground: a pot on a bench at the wall is of the garden as its bench.
+ */
+function fixedOf(house: House, outside: readonly HouseObject[]): Set<string> {
+  const things = new Map(outside.map((one) => [one.id, one]))
+  const bottom = (one: HouseObject, seen: Set<string>): HouseObject => {
+    const base = things.get(baseOf(one) ?? '')
+    return base && !seen.has(one.id) ? bottom(base, seen.add(one.id)) : one
+  }
+  return new Set(outside.filter((one) => isFixed(house, bottom(one, new Set()))).map(({ id }) => id))
+}
+
+/**
  * The order in which a house would be built, every thing of it once: storey by storey its slab, its walls, their windows
  * and doors and the stairs up, then the roofs, what is fixed to the house outside, cables and pipes, what stands inside,
  * and the garden last. Within each of these it goes around the house or from the front door inwards, never by the order of
  * the file. Floors, fuses, plans to draw over and films are nothing one builds: they are not in it.
+ *
+ * It is the order of the house it is given, so take it from the one that is drawn, filled as that one is: a room that
+ * furnishes itself has its things only then, and a piece from a file without a size counts as half a metre wide until it is
+ * filled, which can decide whether it is fixed to the house.
  */
-export function buildOrder(house: House): HouseStep[] {
+export function buildOrder(written: House): HouseStep[] {
+  // A house from when a cellar came last: its storeys from the bottom, as a store has them.
+  const house = inOrder(written)
   const site = siteOf(house)
   const steps: Omit<HouseStep, 'at'>[] = []
   const add = (step: HouseStep['step'], kind: HouseStep['kind'], things: readonly { id: string }[], floor?: string) => {
@@ -251,6 +274,7 @@ export function buildOrder(house: House): HouseStep[] {
   }
   const known = new Set(house.floors.map(({ id }) => id))
   const outside = house.objects.filter(({ floor }) => floor === undefined)
+  const fixed = fixedOf(house, outside)
   for (const floor of house.floors) {
     const walls = wallsOf(floor, site)
     const stairs = house.objects.filter((object) => object.floor === floor.id && isStairs(typeOf(object)))
@@ -276,9 +300,11 @@ export function buildOrder(house: House): HouseStep[] {
   add(
     'facade',
     'object',
-    sortedBy(
-      outside.filter((object) => isFixed(house, object)),
-      ({ position, id }) => [around(site, position), id],
+    withRiders(
+      sortedBy(
+        outside.filter(({ id }) => fixed.has(id)),
+        ({ position, id }) => [around(site, position), id],
+      ),
     ),
   )
   add('lines', 'line', linesOf(house, site))
@@ -297,7 +323,7 @@ export function buildOrder(house: House): HouseStep[] {
     'zone',
     sortedBy(house.scene.zones, (zone) => outwards(site, zone)),
   )
-  const free = outside.filter((object) => !isFixed(house, object))
+  const free = outside.filter(({ id }) => !fixed.has(id))
   add('garden', 'object', withRiders(sortedBy(free, ({ position, id }) => [far(site, position), id])))
   return timed(steps, ({ kind, step }) => (step === 'stairs' ? 2 : TAKES[kind]))
 }

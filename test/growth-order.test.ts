@@ -84,6 +84,22 @@ describe.each(Object.entries(PLACES))('%s', (name, scenery) => {
     expect(growthOrder(grown)).toEqual(growthOrder(structuredClone(grown)))
     expect(growthOrder(await grow(scenery))).toEqual(growthOrder(grown))
   })
+
+  test('only the plots, whose order is that of the layout, and the trees, which have no id, are taken as they come', async () => {
+    const grown = await place
+    const { water, outside, city } = grown
+    const turned: Grown = {
+      ...grown,
+      ways: grown.ways.toReversed(),
+      houses: grown.houses.toReversed(),
+      ...(water && { water: { ...water, bridges: water.bridges.toReversed(), jetties: water.jetties.toReversed() } }),
+      ...(outside && { outside: { ...outside, things: outside.things.toReversed() } }),
+      ...(city?.outskirts && {
+        city: { ...city, outskirts: { ...city.outskirts, houses: city.outskirts.houses.toReversed() } },
+      }),
+    }
+    expect(growthOrder(turned)).toEqual(growthOrder(grown))
+  })
 })
 
 test('a landmark comes once the houses have got as far out as it stands', async () => {
@@ -99,6 +115,24 @@ test('a landmark comes once the houses have got as far out as it stands', async 
   expect(turn).toBeLessThan(houses.length - 1)
   expect(houses.slice(0, turn).every(({ id }) => at(id) < at(mark.id))).toBe(true)
   expect(at(houses[turn + 1]!.id)).toBeGreaterThanOrEqual(at(mark.id))
+})
+
+test('two bridges of one way come the nearer one first, whichever is the first in the list', async () => {
+  const grown = await grow(PLACES['old town with a river and a castle']!)
+  const { water, outside } = grown
+  const deck = water!.bridges.find(({ id }) => outside!.things.some((thing) => thing.id === id))!
+  const thing = outside!.things.find(({ id }) => id === deck.id)!
+  const at: [number, number] = [deck.at[0] * 2 + 1, deck.at[1] * 2 + 1]
+  const twice = (bridges: Grown['water'] & {}): Grown => ({
+    ...grown,
+    water: bridges,
+    outside: { ...outside!, things: [...outside!.things, { ...thing, id: 'a-second', at }] },
+  })
+  const second = { ...deck, id: 'a-second', at }
+  const one = growthOrder(twice({ ...water!, bridges: [...water!.bridges, second] }))
+  const turn = turnOf(one, 'thing', deck.id)
+  expect(one.slice(turn, turn + 2).map(({ id }) => id)).toEqual([deck.id, 'a-second'])
+  expect(growthOrder(twice({ ...water!, bridges: [second, ...water!.bridges] }))).toEqual(one)
 })
 
 test('a hill town grows from its square and from its gate at once, as its layout fills it', async () => {
