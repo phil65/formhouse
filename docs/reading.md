@@ -8,7 +8,7 @@ detail before relying on it. Ideas without a paper of their own are in [generato
 | [Rooms first, the hallway last](#rooms-first-the-hallway-last) | hallways with a bend, as one more type of plan | idea |
 | [Which rooms touch comes first](#which-rooms-touch-comes-first) | patterns of rooms that no cutting gives; neighbours from a sentence | measured: `near` holds, and was mended for two storeys |
 | [From few wishes to a whole list of rooms](#a-survey-and-two-of-its-sources) | what goes together is rolled together, not one by one | idea |
-| [Three plans, each best at something](#three-plans-each-best-at-something) | show what one gives up for what, not one winner | idea, cheap |
+| [Three plans, each best at something](#three-plans-each-best-at-something) | show what one gives up for what, not one winner | built: `growPlans`. Of 100 usual homes 31 have a second plan, 2 a third |
 | [Large buildings from real ones](#large-buildings-from-real-ones) | schools, hotels and offices: corridors as streets, rooms as plots | idea |
 | [What comes first in a town](generators.md#what-comes-first) | houses first, or houses and ways in turns | `medina` is being tried |
 
@@ -91,3 +91,29 @@ them (daylight 42 to 78, fitness 18 to 92) have no source in the text: nothing t
 - **Hard**: they must look different. Three that differ by half a metre are no choice, so the second and third need another type or another order of rooms.
 - **Smallest test**: `growPlan` for ten usual homes, three plans each, on one sheet: does one see at once what each is good at?
 - **A source to read some day**: "Floor plan generation through a mixed constraint programming-genetic optimization approach" (Laignel and others, 2021), which fills a given outline that is no rectangle. That is what flats in a finished building need. Only its abstract was seen.
+
+**Built on 2026-12-30**: [`growPlans`](house.md#plans-to-choose-from). `search` keeps four sums beside the total (`sizes`, `light`, `ways` and the `rest`), and runs twice more with light or with ways counting three times. A plan of those comes back when it is better by enough to see (light
+by one point, ways by three), gives up no more than three points elsewhere for each one it gains, and looks different: another type, or a third of the rooms elsewhere. `growPlan` gives the houses it gave before, bit for bit.
+
+**The smallest test**, `bun scripts/plans.ts --three out/three.svg`: ten usual homes from 60 to 150 m², two of them with two storeys, a row each with its plans, the garden, the sun and the street marked, and what each plan has more or less of than the first. Seed 1 is the sheet
+that was looked at, ten seeds are the numbers.
+
+| | The sheet, 10 homes | 100 homes |
+| --- | --- | --- |
+| three plans | 0 | 2 |
+| two | 4 | 29 |
+| one | 6 | 69 |
+| a plan for light | 1 | 7 |
+| a plan for ways | 3 | 26 |
+
+- **Does one see at once what each is good at? Only in part.** That they are other plans one sees at once: where there is a second one, rooms lie elsewhere, and 12 of the 26 plans for ways are open where the first has a hall. With the garden marked one also sees the living room at
+  it. Shorter ways one doesn't see. The hall is smaller by 0.6 m² in the mean and by more than one in 10 of 26: what counts is the living room as a passage, the doors, and how far a bed is from a bath. So the sums have to stand beside the drawing.
+- **Mostly there is no choice**, and the test of looking different is not why: it left 2 of the 200 searches without a plan. In 79 of 100 homes no plan of the search for light gains a point on the first, and in 69 none of the search for ways gains three. What gains but costs more than three
+  times as much elsewhere is 13 for light and 4 for ways. A couple's home, one for three, and two storeys with four rooms each had one plan with every seed.
+- **Light rarely differs because the sum knows little**: the garden and the sun before the living room and the table, nothing else. With the street to the south they lie on opposite sides, so one point stays whatever the plan. 5 of the 7 plans for light are the home with a dining
+  room, where the first has kitchen and table at the garden and the living room in the middle.
+- **Shorter ways are paid with sizes**: 18 of the 26 have a warning, nearly always a room below its usual size. A living room one walks through and a child's room of 6 m² is a choice, though not one many would take.
+- **The search misses fits**: 11 of the 33 other plans have the lower total as well, so they are better by our own taste. Only the best twelve of 160 get their walls slid, and stressing one sum lets others through. `growPlan` could take the best of the three searches: that gives
+  other houses for the same wishes, so it is not done here.
+- **Open**: a sum for light that knows more (windows to two sides, how deep a room is behind its window, a bedroom to the morning sun), with weight 0 in the total so that `growPlan` stays. The tools of an agent have `growPlan` only: a choice would need a word for it and a line
+  in the prompt. And whether a person takes the second plan when it is there has not been asked.
