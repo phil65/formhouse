@@ -30,6 +30,7 @@ export const ROLES: Readonly<Record<Level, Readonly<Record<string, readonly stri
     tools: [],
     bed: [],
     rug: [],
+    screen: [],
     plant: [],
     ornament: ['vase', 'books', 'jug'],
     vehicle: ['car', 'van', 'boat'],
@@ -68,7 +69,7 @@ export const TAGS = {
   era: ['ancient', 'medieval', 'early-modern', 'victorian', 'art-deco', 'midcentury', 'contemporary', 'futuristic'],
   culture: ['nordic', 'northern-european', 'central-european', 'mediterranean', 'arabic', 'american', 'japanese'],
   setting: ['city', 'suburb', 'village', 'countryside', 'coast', 'harbour', 'desert', 'forest', 'camp', 'garden'],
-  material: ['wood', 'timber-frame', 'brick', 'stone', 'clay', 'metal', 'glass', 'cloth'],
+  material: ['wood', 'timber-frame', 'brick', 'stone', 'clay', 'metal', 'glass', 'cloth', 'paper'],
   mood: ['cosy', 'elegant', 'plain', 'rustic', 'industrial', 'festive', 'playful', 'fairy-tale'],
 } as const satisfies Readonly<Record<string, readonly string[]>>
 

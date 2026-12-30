@@ -11,6 +11,7 @@ import {
   freezeHouse,
   type House,
   type Look,
+  objectSize,
   type Option,
   type OptionValues,
   type P2,
@@ -165,18 +166,21 @@ describe('the standard pieces', () => {
 
 test.each([
   ['gnome', 'Toadstool', 'sofa', 'fabric:#5f7f4a'],
+  ['japanese', 'Zaisu', 'plant', '#536b42'],
   ['midcentury', 'Scoop chair', 'desk', 'wood:#86512f'],
 ])(
   'the look %s with pieces of its own furnishes a house that only names kinds',
   async (look, armchair, kind, surface) => {
     const folder = `${root}/examples/${look}`
-    const names = readdirSync(folder)
-    const read = (name: string) => (names.includes(name) ? readFileSync(`${folder}/${name}`, 'utf8') : null)
-    const house = furnished(`${look}.look.json`)
+    // The post town reads both its look and its pieces from examples/.
+    const prefix = look === 'japanese' ? 'japanese/' : ''
+    const files = new Map(readdirSync(folder).map((name) => [prefix + name, readFileSync(`${folder}/${name}`, 'utf8')]))
+    const read = (name: string) => files.get(name) ?? null
+    const house = furnished(`${prefix}${look}.look.json`, look === 'japanese' ? [...KINDS, 'screen'] : KINDS)
     const { house: full, problems, of } = await fillProps(house, await readFiles(house, read), { read })
     expect(problems).toEqual([])
-    const own = house.objects.flatMap((object) => of(object)!.file ?? [])
-    expect(own.sort()).toEqual(names.filter((name) => name.endsWith('.prop.ts')).sort())
+    const own = [...new Set(house.objects.flatMap((object) => of(object)!.file ?? []))]
+    expect(own.sort()).toEqual([...files.keys()].filter((name) => name.endsWith('.prop.ts')).sort())
     expect(full.objects.find(({ id }) => id === 'my-armchair')!.name).toBe(armchair)
     // The others are the standard ones in its colors.
     expect(JSON.stringify(full.objects.find(({ id }) => id === `my-${kind}`)!.parts)).toContain(surface)
@@ -192,3 +196,43 @@ test.each([
     }
   },
 )
+
+test('dining on the floor puts a cushion at each side of the low table', async () => {
+  const read = (name: string) =>
+    name.startsWith('japanese/') ? readFileSync(`${root}/examples/${name}`, 'utf8') : null
+  const room = bench()
+  room.look = 'japanese/japanese.look.json'
+  room.floors[0]!.rooms = [
+    {
+      id: 'dining',
+      name: 'Dining',
+      from: 'dining',
+      seed: 3,
+      options: { seats: 4, shape: 'round', corner: false },
+      outline: [
+        [0, 0],
+        [5, 0],
+        [5, 4],
+        [0, 4],
+      ],
+      floor: 'planks',
+      walls: 'plaster',
+    },
+  ]
+  const { house, problems } = await fillProps(room, {}, { read })
+  expect(problems).toEqual([])
+  const table = house.objects.find(({ id }) => id === 'dining.table')!
+  const top = table.parts!.find(({ name }) => name === 'top')!
+  expect(top.at![2] + top.size![2]).toBeCloseTo(0.35)
+  const cushions = house.objects.filter(({ name }) => name === 'Zabuton')
+  expect(cushions).toHaveLength(4)
+  for (const seat of cushions) {
+    const [width, , high] = objectSize(seat)
+    expect(high).toBeCloseTo(0.09)
+    // The front of the cushion goes under the table, its centre stays outside.
+    const distance = Math.hypot(seat.position[0] - table.position[0], seat.position[1] - table.position[1])
+    const beyond = distance - top.size![0] / 2
+    expect(beyond).toBeGreaterThan(0.1)
+    expect(beyond).toBeLessThan(width / 2)
+  }
+})

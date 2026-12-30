@@ -572,6 +572,10 @@ where the scenery says nothing, instead of the default. A list is rolled for eac
 `styleOptions` grows nothing. For a name that comes along it is there at once; a text is read, which takes a moment for a long one: keep the
 result as long as the text is the same.
 
+[The post town](../examples/post-town.scenery.yaml) uses `machiya` and the [Japanese set](props.md#japanese-rooms).
+Read its files from `examples/`. Try `growInsides` with `ids: ['square-1']` for the inn and set the viewer to evening.
+The file sets the autumn leaves. Time of day belongs to the viewer. In Formshot try `{ view: 'willow-lane:67', time: 'evening' }`.
+
 The styles that come along:
 
 | Style | Options |
@@ -579,6 +583,7 @@ The styles that come along:
 | `fachwerk` | `storeys`, `pitch` of the roofs, `walls`, `beams`, `roof`, `accent`: shutters and doors |
 | `suburb` | `kind`: detached, semi, terraced or bungalow, `area` in square metres and `storeys`, 0 for what suits, `roofs`, `garage`: garage, carport or none, `solar`, `walls`, `roof`, `wood`: carports, canopies, terraces, `accent`: doors |
 | `timber` | `storeys`, `pitch`, `walls`, `framing`: plain or rich, `wood`, `roof`, `accent` |
+| `machiya` | `houses` (home, shop, inn, storehouse or farm), `storeys` (one or two), `detail` (plain or rich), `walls` for plaster, `roof` for tiles or thatch, `wood` for lattices and boards, `accent` for shop curtains |
 | `coast` | `walls`, `roofs`: tiled or flat, `shutters`, `pergolas`, `tiles`: the color of the roofs, `wood` of pergolas, tables and chairs |
 | `tents` | `houses`: pavilions, yurts, marquees, ridges or tipis, `walls` and `roof`: the cloth, `wood`, `accent`, `flags`, `camp`: fires, crates and small tents |
 | `festival` | `houses`: camps, or one thing such as `stage`, `bigtop` or `bar`, `colors`: sunset, candy, forest or neon, `walls`: the cloth of the tents, `roof`: gazebos, awnings, stage, `wood`, `accent`, `strings`: flags and lights, `lively` |
@@ -590,6 +595,10 @@ The styles that come along:
 | `log` | `houses`: cabins, longhouses or lofts, `stores`: on posts in the yard, `carving`, `walls`: the logs, `roof`: turf, boards, shingles or a color, `wood`: what is carved, `accent`: doors and frames |
 | `crooked` | `houses`: gables, hats or turrets, `storeys`, `bend`: how crooked, 0 to 10, `walls`, `roof`, `wood`, `accent`: doors and shutters |
 | `toadstool` | `houses`: toadstools, pumpkins, stumps or acorns, `storeys`, `dots`, `walls`: the stems, `roof`: the caps, `wood`, `accent`: doors and flowers |
+
+**Machiya** fill the width of the plot. In a city and along the streets of an old town the gables meet. A village leaves space between houses,
+and out along its ways there is room for steep thatch. A corner has windows along the side street. A garden by the river leaves that side open.
+Shops and inns have a cloth in the doorway and paper lanterns. Inside they get the same rooms as any home unless a plot asks for others.
 
 **All of them take the same four names of a look**, as a color or, where they have them, words: `walls`, `roof`, `wood` and `accent`. For `wood`
 that is `beams` in `fachwerk` and `frames` in `harbour`; in `coast` `accent` is `shutters` and `roof` is `tiles`. So one look makes

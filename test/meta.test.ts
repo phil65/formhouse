@@ -52,7 +52,11 @@ describe('the stock', () => {
     expect(findInStock(STOCK)).toEqual([...STOCK])
   })
 
-  test.each(['gnome', 'midcentury'])('takes the files of %s beside its own', async (look) => {
+  test.each([
+    ['gnome', 'fairy-tale', 'toadstool'],
+    ['midcentury', 'midcentury', 'scoopchair'],
+    ['japanese', 'japanese', 'zaisu'],
+  ])('takes the files of %s beside its own', async (look, tag, seat) => {
     const folder = `${root}/examples/${look}`
     const items = await Promise.all(
       readdirSync(folder)
@@ -63,8 +67,8 @@ describe('the stock', () => {
           return item!
         }),
     )
-    const [first] = findInStock([...STOCK, ...items], { role: 'armchair', tags: ['midcentury', 'fairy-tale'] })
-    expect(first!.name).toBe(look === 'gnome' ? 'toadstool.prop.ts' : 'scoopchair.prop.ts')
+    const [first] = findInStock([...STOCK, ...items], { role: 'armchair', tags: [tag] })
+    expect(first!.name).toBe(seat + '.prop.ts')
   })
 })
 

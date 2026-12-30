@@ -517,7 +517,7 @@ export default (plot, dice, set) => {
       const cloth = { walls: 'fabric', roof: 'fabric', accent: 'fabric' }
       const town = { walls: 'brick|concrete', roof: 'gravel', wood: 'planks', accent: 'lacquer' }
       const own = {
-        ...{ tents: cloth, festival: cloth, log: { walls: 'wood' } },
+        ...{ tents: cloth, festival: cloth, machiya: { accent: 'fabric' }, log: { walls: 'wood' } },
         ...{ downtown: town, brownstone: { ...town, wood: 'wood' }, warehouse: town },
       }
       const materials = { ...usual, ...own[style as keyof typeof own] }
@@ -544,7 +544,14 @@ export default (plot, dice, set) => {
       const list = await grow({ ...at, look: { values: { walls: ['#112233', '#445566'] } } })
       expect(['#112233', '#445566'].map((color) => JSON.stringify(list.grown).includes(color))).toEqual([true, true])
       const { schema } = await styleOptions(style)
-      const words = { tents: 'striped', festival: 'white', suburb: 'warm', downtown: 'brick', brownstone: 'painted' }
+      const words = {
+        tents: 'striped',
+        festival: 'white',
+        machiya: 'white',
+        suburb: 'warm',
+        downtown: 'brick',
+        brownstone: 'painted',
+      }
       const word = words[style as keyof typeof words] ?? 'yellow'
       const heard = lookOptions(schema!, { values: { ...values, walls: ['#112233', word, 'no such word', 3] } })
       expect(Object.values(heard).flat().sort()).toEqual([

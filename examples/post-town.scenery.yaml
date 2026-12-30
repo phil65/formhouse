@@ -1,0 +1,8 @@
+# Look along the road at dusk with { view: willow-lane:67, time: evening }.
+style: machiya
+seed: 5
+village: { houses: 46, ways: [Kiso Road, Willow Lane, Cedar Hill] }
+ground: { hills: 5, horizon: mountains, color: '#90905e' }
+water: { river: Kiso }
+trees: { kind: leafy, count: 110, season: autumn }
+look: japanese/japanese.look.json

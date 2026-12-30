@@ -1,0 +1,34 @@
+{
+  "meta": {
+    "about": "Japanese rooms with low tables, indigo cushions and paper lamps in dark wood",
+    "roles": ["furniture", "colors"],
+    "tags": ["japanese", "early-modern", "wood", "cloth", "paper"]
+  },
+  "values": {
+    "wood": ["#573325", "#653c2b", "#452f25", "#784630"],
+    "fabric": ["#344968", "#79514a", "#47615b"],
+    "soft": "#f0dfbf",
+    "accent": ["#253e60", "#903a29", "#9d6628", "#3b5449"],
+    "green": "#536b42",
+    "metal": "#302d2b",
+    "era": "rustic"
+  },
+  "kinds": {
+    "sofa": "japanese/bench.prop.ts",
+    "bench": "japanese/bench.prop.ts",
+    "armchair": "japanese/zaisu.prop.ts",
+    "chair": "japanese/zabuton.prop.ts",
+    "table": "japanese/chabudai.prop.ts",
+    "coffeetable": "japanese/chabudai.prop.ts",
+    "desk": "japanese/fumizukue.prop.ts",
+    "rug": "japanese/tatami.prop.ts",
+    "bed": "japanese/futon.prop.ts",
+    "tablelamp": "japanese/paperlamp.prop.ts",
+    "floorlamp": "japanese/andon.prop.ts",
+    "dresser": "japanese/tansu.prop.ts",
+    "nightstand": "japanese/tansu.prop.ts",
+    "wardrobe": "japanese/kaidan.prop.ts",
+    "shelf": "japanese/shelf.prop.ts",
+    "screen": "japanese/byobu.prop.ts"
+  }
+}

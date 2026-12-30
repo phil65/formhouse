@@ -278,16 +278,18 @@ alone are the same home painted anew; pieces with an outline of their own make i
 wardrobe, dresser and nightstands: a bed is mostly blanket. So the stock grows by **sets of about ten pieces, not by more options** on the pieces there are.
 
 - **What a set costs**: a piece is 40 to 125 lines and one to three rounds of looking; ten pieces with all comparisons took two agents about 440,000 tokens.
-- **Next for this one**: bench, shelf, table lamp. **Other sets**: Japanese, art deco, industrial.
+- **Next for this one**: bench, shelf, table lamp. **Other sets** include art deco and industrial.
 - **Kitchen and bath** are still types with a look of their own, which no set reaches.
 - **Not there yet**: a set that comes along by its name (`look: "midcentury"`); today a host has its files.
 - **Since the files have [roles and tags](programs.md#what-a-file-says-about-itself)** a set could be put together: a look whose `kinds` are the best of the stock for each role and a few tags, written into the file once.
   The lists of types in `house/eyes.ts`, `place.ts` and `snap.ts` (seats, tables, tops) miss pieces from files, which are all `custom`: roles could take their place.
 
-What still costs whoever writes a piece the most, in this order:
+[The Japanese set](props.md#japanese-rooms) tries a change of height. In the same dining room a cushion goes partly under the table
+just as a chair did. The tea tray counts towards the height of the table, and the back of a legless chair towards that of the seat.
+It would help if pieces could say where a cup stands and how high somebody sits. A room could then put something else on the free end
+of a table and a camera could look across it at the right height. A folding screen needs a place of its own in a room.
 
-1. Sliding doors on two tracks are not in [props.md](props.md); its only slide is a drawer.
-2. The corners of a thick `sheet`: narrower lines at its ends make the edge wavy. A `round` for `sheet` would do.
+The corners of a thick `sheet` still take work. Narrower lines at its ends make the edge wavy. A `round` for `sheet` would do.
 
 The prompt for houses has some 25 characters left below the limits in `test/tools.test.ts`: whatever comes next has to replace something.
 

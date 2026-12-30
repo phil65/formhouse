@@ -704,6 +704,97 @@ export const SHIPPED: Record<string, Shipped> = {
     },
     text: () => import('./log.js'),
   },
+  machiya: {
+    meta: {
+      about: 'Japanese town houses with wooden lattices, shop curtains and paper lanterns under deep tiled eaves',
+      roles: ['townhouse', 'shop', 'inn', 'warehouse', 'farm'],
+      tags: ['japanese', 'early-modern', 'city', 'village', 'wood', 'paper'],
+    },
+    room: { wide: [6.4, 10.6], deep: 16 },
+    options: {
+      houses: {
+        type: 'string',
+        enum: ['mixed', 'home', 'shop', 'inn', 'storehouse', 'farm'],
+        default: 'mixed',
+        description: 'Town houses with shops, inns and plastered storehouses, thatched farmhouses on the outskirts',
+      },
+      storeys: {
+        type: 'string',
+        enum: ['mixed', 'one', 'two'],
+        default: 'mixed',
+      },
+      detail: {
+        type: 'string',
+        enum: ['mixed', 'plain', 'rich'],
+        default: 'mixed',
+        description: 'Lattices, galleries and lanterns',
+      },
+      walls: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed', 'white'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'Plaster',
+      },
+      roof: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'Tiles or thatch',
+      },
+      wood: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'Posts, boards and latticework',
+      },
+      accent: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'The cloth in the doorway',
+      },
+    },
+    outside: {
+      gardens: 'none',
+      lamps: false,
+      signposts: false,
+      cars: 0,
+      signals: false,
+      pavements: false,
+      square: 'none',
+      avenue: 'none',
+      stalls: 0,
+    },
+    text: () => import('./machiya.js'),
+  },
   suburb: {
     meta: {
       about: 'Homes as most people have them: detached, semi-detached, one in a row or a bungalow',

@@ -243,6 +243,29 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 - [examples/gnome](../examples/gnome) is a look with six pieces of its own, a toadstool for an armchair and a leaf for a blanket. It furnishes any
   house that only names kinds. [examples/midcentury](../examples/midcentury) does the same with furniture of the fifties: slanted legs, bent shells.
 
+### Japanese rooms
+
+[The Japanese look](../examples/japanese/japanese.look.json) and its pieces are named from `examples/`, as in
+[the post town](../examples/post-town.scenery.yaml). Give the house `"look": "japanese/japanese.look.json"` and the room `"from": "dining"`.
+The same room now puts floor cushions at a low table. A cushion is 9 cm high, the tabletop 35 cm. With `laid: true` a tea tray stands on it,
+so the whole piece is higher. Use `laid: false` for a bare top.
+
+| Kind | What stands there |
+| --- | --- |
+| `table`, `coffeetable` | Chabudai, round or oblong |
+| `chair`, `armchair` | A zabuton or a legless chair with a curved back |
+| `sofa`, `bench` | A low wooden platform with loose cushions |
+| `rug`, `bed` | Tatami laid together, a futon with a folded quilt |
+| `desk` | A writing desk with paper, a brush and an inkstone |
+| `wardrobe`, `dresser`, `nightstand` | A step chest, a tansu and the small size of the same chest |
+| `shelf` | Staggered shelves with sliding doors below |
+| `tablelamp`, `floorlamp` | A round paper lamp and a standing andon |
+| `screen` | A folding screen with a moon over hills. Ask for this one by hand |
+
+The step chest stores clothes. The stairs from one floor to another are still stairs. For two sliding doors on separate tracks,
+see [the shelf](../examples/japanese/shelf.prop.ts). Each has its own `joint`, with opposite distances along x for `by`. Leave room for
+the pull of the back one to pass behind the other door.
+
 ### One file or two
 
 **One file is one way of building, not one style.** An option is for what stays the same piece: its size, colors and materials, and details such as the
