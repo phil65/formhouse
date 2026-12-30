@@ -11,7 +11,7 @@ export const SIDES: Record<NonNullable<Wishes['kitchen']>, Edge> = { left: 0, fr
 
 export { SLEEPING }
 /** So far from the middle of a storey a room lies at one of its sides. */
-const ASIDE = 0.2
+export const ASIDE = 0.2
 /** What is there without anybody saying so. */
 const ALWAYS: readonly string[] = ['living', 'kitchen']
 

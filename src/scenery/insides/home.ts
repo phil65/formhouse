@@ -14,7 +14,7 @@ import { wantsOf } from './household.js'
 import type { Stacked } from './index.js'
 import { type Edge, EDGES, type Hole, type Shell, spanOf } from './shell.js'
 import { THIN } from './walls.js'
-import { SIDES } from './wishes.js'
+import { ASIDE, liesAt, SIDES } from './wishes.js'
 
 /** Square metres a hall takes of a storey: with stairs, and without; and what the walls between rooms take of the rest. */
 const HALL = 10
@@ -72,9 +72,11 @@ export function isOfFlats(storeys: readonly (Storey & Stacked)[], { bedrooms, ba
 const sizeOf = ({ outline }: Room) => sizeIn(bounds(outline))
 const sizeIn = ([w, s, e, n]: Rect) => (e - w) * (n - s)
 
+/** What counts of a storey; one of several flats on it has no rooms beside it. */
+type Divided = Pick<Level, 'shell' | 'fixed'> & Partial<Pick<Level, 'floor' | 'others'>>
 /** What a home of one storey or more needs, for a household. */
 interface Household {
-  levels: readonly Level[]
+  levels: readonly Divided[]
   /** For each place of the stairs the frames of these storeys, and what is wrong with it. */
   places: readonly Pick<Place, 'cost' | 'storeys'>[]
   hasStairs: boolean
@@ -85,8 +87,25 @@ interface Found {
   storeys: Filled[]
 }
 
+/** Where a kitchen lies at a side of the storey: at an outer wall there and in that half, as `liesAt` sees it later. */
+function kitchenAt({ shell, floor, others = [] }: Divided, side: Edge): Filler['kitchen'] {
+  const { rect: own, holes } = shell
+  const middle = ([w, s, e, n]: Rect) => (side % 2 ? s + n : w + e) / 2
+  const whole = floor ? bounds(floor.rooms.flatMap((room) => (room.open ? [] : room.outline))) : own
+  const beside = holes.filter(({ kind, edge }) => kind === 'room' && edge === side)
+  return {
+    isThere(rect) {
+      const [from, to] = spanOf(rect, side)
+      const isOuter = !beside.some((one) => (from + to) / 2 > one.from && (from + to) / 2 < one.to)
+      const off = (middle(rect) - middle(whole)) * (side < 2 ? -1 : 1)
+      return isOuter && Math.abs(rect[side] - own[side]) < 0.01 && off > ASIDE + 0.05
+    },
+    fixed: others.map((room) => !!floor && liesAt(floor, room, side)),
+  }
+}
+
 function* bestOf({ levels, places, hasStairs }: Household, seed: string, wishes: Wishes): Steps<Found> {
-  const side = wishes.kitchen === undefined ? undefined : SIDES[wishes.kitchen]
+  const kitchen = wishes.kitchen === undefined ? undefined : kitchenAt(levels[0]!, SIDES[wishes.kitchen])
   const spaces = levels.map(({ shell, fixed }) => ({
     size: sizeIn(shell.rect) * NET - (hasStairs ? HALL : HALL_FLAT),
     fixed: fixed.map(({ lie }) => lie.size),
@@ -94,7 +113,7 @@ function* bestOf({ levels, places, hasStairs }: Household, seed: string, wishes:
   let best: Found | undefined
   for (let k = 0; k < TRIES && !(best && best.cost < POOR * levels.length); k++) {
     const wants = wantsOf(spaces, wishes, k ? `${seed} ${k}` : seed)
-    const fillers = levels.map(({ shell }, i) => new Filler(shell, wants[i]!, i ? undefined : side))
+    const fillers = levels.map(({ shell }, i) => new Filler(shell, wants[i]!, i ? undefined : kitchen))
     for (const [p, place] of places.entries()) {
       let cost = chance(seed, 'place', p) * TASTE + place.cost
       const storeys: Filled[] = []
@@ -172,10 +191,9 @@ function* flatsAround(shell: Shell, frame: Frame, seed: string, wishes: Wishes):
   const rooms: Placed[] = []
   for (const [flat, block] of frame.blocks.entries()) {
     const own = shellIn(shell, block, frame.open)
-    const level = { shell: own, fixed: [] } as unknown as Level
     const places = [{ cost: 0, storeys: [framesFrom(own, MOST_FLAT)] }]
     const { storeys } = yield* bestOf(
-      { levels: [level], places, hasStairs: false },
+      { levels: [{ shell: own, fixed: [] }], places, hasStairs: false },
       `${seed}/${flat}`,
       flat ? {} : wishes,
     )

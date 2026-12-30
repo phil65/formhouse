@@ -84,11 +84,11 @@ const HOPELESS = 24
 export class Filler {
   readonly #uses = new Map<string, Use[]>()
 
-  /** `side`: where the kitchen has to lie. */
+  /** `kitchen`: whether a kitchen may be there, for those who want it at one side. */
   constructor(
     readonly shell: Shell,
     readonly wants: readonly Want[],
-    readonly side?: Edge,
+    readonly kitchen?: { isThere: (rect: Rect) => boolean; fixed: readonly boolean[] },
   ) {}
 
   /** What there is to say of a part of the storey. */
@@ -110,14 +110,8 @@ export class Filler {
     return { size: wide * deep, short, long, isLit, isEntry, hasDoor, isFront: at[1]!, isBack: at[3]! }
   }
 
-  #isAtSide(rect: Rect, side: Edge): boolean {
-    const all = this.shell.rect
-    const middle = ([w, s, e, n]: Rect) => (side % 2 ? s + n : w + e) / 2
-    return isAt(rect[side], all[side]) && (middle(rect) - middle(all)) * (side < 2 ? -1 : 1) > 0.25
-  }
-
   #costOf(want: Want, rect: Rect, lie: Lie): number {
-    const isElsewhere = want.kind === 'kitchen' && this.side !== undefined && !this.#isAtSide(rect, this.side)
+    const isElsewhere = want.kind === 'kitchen' && this.kitchen && !this.kitchen.isThere(rect)
     return roomCost(want.kind, lie, want) + (want.price ?? 0) + (isElsewhere ? ELSEWHERE : 0)
   }
 
@@ -359,9 +353,12 @@ export class Filler {
     nearIn?: (state: S, lines: readonly Rect[]) => (KindName | 'hall')[],
   ): Map<number, S> {
     let states = given
-    for (const { lie, lines } of fixed) {
+    for (const [k, { lie, lines }] of fixed.entries()) {
       const next = new Map<number, S>()
-      const costs = this.wants.map((want) => roomCost(want.kind, lie, want))
+      const isElsewhere = this.kitchen && !this.kitchen.fixed[k]
+      const costs = this.wants.map((want) => {
+        return roomCost(want.kind, lie, want) + (want.kind === 'kitchen' && isElsewhere ? ELSEWHERE : 0)
+      })
       for (const [mask, state] of states) {
         const near = lie.isEntry || !nearIn ? undefined : nearIn(state, lines)
         for (const [i, more] of costs.entries()) {
