@@ -93,10 +93,11 @@ export function openGlb(bytes: Uint8Array): Glb {
     throw new ModelError('other', 'is no .glb: it begins with other bytes')
   const version = view.getUint32(4, true)
   if (version !== 2) throw new ModelError('other', `is glTF ${version}: only 2.0 is read, export it again`)
-  if (view.getUint32(8, true) > bytes.length) throw new Error('is cut off: it says it is longer than it is')
+  const all = view.getUint32(8, true)
+  if (all > bytes.length) throw new Error('is cut off: it says it is longer than it is')
   const end = 20 + view.getUint32(12, true)
   if (view.getUint32(16, true) !== JSON_CHUNK) throw new Error('is broken: it does not begin with its JSON')
-  if (end > bytes.length) throw new Error('is broken: its JSON goes on behind its end')
+  if (end > all) throw new Error('is broken: its JSON goes on behind its end')
   let json: unknown
   try {
     json = JSON.parse(text(bytes.subarray(20, end)))
@@ -106,9 +107,9 @@ export function openGlb(bytes: Uint8Array): Glb {
   if (typeof json !== 'object' || json === null || Array.isArray(json))
     throw new Error('is broken: what it says of itself is no JSON object')
   // A file without shapes of its own has no second part, and one of another kind is to be passed over.
-  const isThere = end + 8 <= bytes.length && view.getUint32(end + 4, true) === BIN_CHUNK
+  const isThere = end + 8 <= all && view.getUint32(end + 4, true) === BIN_CHUNK
   const long = isThere ? view.getUint32(end, true) : 0
-  if (isThere && long > bytes.length - end - 8) throw new Error('is broken: its data goes on behind its end')
+  if (isThere && long > all - end - 8) throw new Error('is broken: its data goes on behind its end')
   return { json: json as Document, bin: new DataView(view.buffer, view.byteOffset + (isThere ? end + 8 : end), long) }
 }
 
@@ -144,6 +145,9 @@ function matrixOf({
   return [...columns.flatMap((column, i) => [...column.map((one) => one * s[i]!), 0]), ...t, 1]
 }
 
+/** A few hundred are many. A mesh may be in many places, so a small file can name billions of them. */
+export const MOST_SHAPES = 10_000
+
 /** What its scene shows, with the shapes of a node below another one where that puts them. */
 export function shapesOf({ json }: Glb): Placed[] {
   const { nodes = [], meshes = [], scenes = [], scene = 0 } = json
@@ -155,7 +159,13 @@ export function shapesOf({ json }: Glb): Placed[] {
     seen.add(index)
     const matrix = times(outer, matrixOf(node))
     const mesh = node.mesh === undefined ? undefined : meshes[node.mesh]
-    for (const primitive of mesh?.primitives ?? []) all.push({ name: node.name ?? mesh?.name ?? '', primitive, matrix })
+    const { primitives = [] } = mesh ?? {}
+    if (all.length + primitives.length > MOST_SHAPES)
+      throw new ModelError(
+        'large',
+        `has more than ${MOST_SHAPES} shapes: "gltf-transform join in.glb out.glb" makes fewer of them`,
+      )
+    for (const primitive of primitives) all.push({ name: node.name ?? mesh?.name ?? '', primitive, matrix })
     for (const child of node.children ?? []) visit(child, matrix)
   }
   for (const root of scenes[scene]?.nodes ?? []) visit(root, matrixOf({}))
@@ -173,7 +183,8 @@ const READ = {
 const WIDE: Record<string, number> = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 }
 
 /** Bytes all its shapes take once they are unpacked, as the file says before anybody does it. */
-export function unpackedSize({ json: { accessors = [], bufferViews = [] } }: Glb): number {
+export function unpackedSize(glb: Glb): number {
+  const { accessors = [], bufferViews = [] } = glb.json
   const lists = accessors.map(({ count, componentType, type }) => {
     if (!Number.isInteger(count) || count < 1) throw new Error('is broken: it has lists without a length')
     if (!Object.hasOwn(READ, componentType) || !Object.hasOwn(WIDE, type))
@@ -186,7 +197,10 @@ export function unpackedSize({ json: { accessors = [], bufferViews = [] } }: Glb
       return count * byteStride
     }),
   )
-  return [...lists, ...packed].reduce((sum, one) => sum + one, 0)
+  // A loader copies each view, and they may all be of the same bytes.
+  const copied = bufferViews.map((view) => (view.buffer ? 0 : bytesIn(glb, view).byteLength))
+  const total = (sizes: number[]) => sizes.reduce((sum, one) => sum + one, 0)
+  return Math.max(total([...lists, ...packed]), total(copied))
 }
 
 /** The numbers of an accessor; nothing when they are compressed, so that somebody has to unpack them first. */

@@ -316,7 +316,7 @@ describe('files from strangers', () => {
     for (const byteStride of [0, 8, -12, 12.5, '12'])
       expect(wrongWith(glbOf(one, { ...many, ...views({ byteStride }) }))).toContain('byteStride')
     expect(wrongWith(glbOf(one, views({ byteStride: 12 })))).toBeUndefined()
-    // Every second one: half as many, the last of them without its gap.
+    // Every second one: half as many, the last of them without its gap. That is measured; three.js wants the gap, see below.
     const half = { accessors: [accessors[0], { ...accessors[1], count: 12 }] }
     expect(wrongWith(glbOf(one, { ...half, ...views({ byteStride: 24, byteLength: 276 }) }))).toBeUndefined()
     expect(wrongWith(glbOf(one, { ...half, ...views({ byteStride: 28 }) }))).toContain('go on behind its end')
@@ -343,6 +343,9 @@ describe('files from strangers', () => {
     const long = file.length - end - 8
     expect(wrongWith(changed(end, long + 4))).toContain('its data goes on behind its end')
     expect(wrongWith(changed(12, file.length))).toContain('its JSON goes on behind its end')
+    // It ends where it says so, whatever comes behind that.
+    expect(wrongWith(changed(8, file.length - 4))).toContain('its data goes on behind its end')
+    expect(wrongWith(changed(8, 40))).toContain('its JSON goes on behind its end')
     expect(wrongWith(changed(16, 0x004e4942))).toContain('does not begin with its JSON')
     // What is no BIN is passed over, and then its shapes are nowhere.
     expect(wrongWith(changed(end + 4, 0x21212121))).toContain('not within its data')
@@ -364,8 +367,62 @@ describe('files from strangers', () => {
       )
   })
 
+  test('one mesh in very many places is counted before it is unfolded', () => {
+    const shape = { attributes: { POSITION: 1 }, indices: 0 }
+    const spread = (nodes: number, shapes: number, more = {}) =>
+      wrongWith(
+        glbOf(one, {
+          nodes: Array(nodes).fill({ mesh: 0 }),
+          scenes: [{ nodes: [...Array(nodes).keys()] }],
+          meshes: [{ primitives: Array(shapes).fill(shape) }],
+          ...more,
+        }),
+      )
+    expect(spread(100, 100)).toBeUndefined()
+    // 1.6 billion of them, in 1.5 MB.
+    expect(spread(40_000, 40_000)).toContain('has more than 10000 shapes')
+    // Few triangles, but each time all points of a long list.
+    const long = 30_000
+    const accessors = [
+      { bufferView: 1, componentType: 5123, count: 3, type: 'SCALAR' },
+      { bufferView: 0, componentType: 5126, count: long, type: 'VEC3', min: [0, 0, 0], max: [1, 1, 1] },
+    ]
+    const bufferViews = [
+      { buffer: 0, byteOffset: 0, byteLength: long * 12 },
+      { buffer: 0, byteOffset: 288, byteLength: 72 },
+    ]
+    const points = (nodes: number) =>
+      wrongWith(
+        glbOf(
+          one,
+          {
+            nodes: Array(nodes).fill({ mesh: 0 }),
+            scenes: [{ nodes: [...Array(nodes).keys()] }],
+            meshes: [{ primitives: [shape] }],
+            accessors,
+            bufferViews,
+          },
+          Array(long * 12).fill(0),
+        ),
+      )
+    expect(points(3)).toBeUndefined()
+    expect(points(1000)).toContain('has 30 million points to look at')
+  })
+
+  test('many views of the same bytes are as many copies', () => {
+    const bytes = 1_000_000
+    const over = (count: number) => {
+      const more = Array.from({ length: count }, () => ({ buffer: 0, byteOffset: 0, byteLength: bytes }))
+      return wrongWith(glbOf(one, views({}, ...more), Array(bytes).fill(0)))
+    }
+    expect(over(10)).toBeUndefined()
+    expect(over(300)).toContain('has 300 MB of shapes')
+    // Also one that nothing here reads.
+    expect(wrongWith(glbOf(one, views({}, { buffer: 0, byteLength: -1e9 })))).toContain('not within its data')
+  })
+
   test('it may have no data at all, and more behind its end', () => {
-    const file = glbOf(one, { nodes: [], scenes: [{ nodes: [] }] })
+    const file = glbOf(one, { nodes: [], scenes: [{ nodes: [] }], accessors: [], bufferViews: [] })
     const end = 20 + new DataView(file.buffer).getUint32(12, true)
     const alone = file.slice(0, end)
     new DataView(alone.buffer).setUint32(8, end, true)
@@ -485,6 +542,20 @@ describe('drawn', () => {
     const middle = (turn: number) => new THREE.Box3().setFromObject(modelAs(model, [1, 1, 1], turn), true)
     // What is to the right of who looks at it goes to the back.
     expect(middle(90).getCenter(new THREE.Vector3()).z).toBeCloseTo(-0.9)
+  })
+
+  test('what is measured but not taken by three.js stays a box, and says so', async () => {
+    // Without the gap behind its last point, which glTF permits.
+    const { accessors, bufferViews } = JSON.parse(wordsOf(glbOf(one))) as Record<'accessors' | 'bufferViews', object[]>
+    const more = {
+      accessors: [accessors[0], { ...accessors[1], count: 12 }],
+      bufferViews: [{ ...bufferViews[0], byteStride: 24, byteLength: 276 }, bufferViews[1]],
+    }
+    const { library } = await drawn({}, glbOf(one, more))
+    expect(library.modelProblems.get('table.glb')).toMatchObject({
+      kind: 'broken',
+      message: expect.stringContaining("can't be shown"),
+    })
   })
 
   test('without the decoder it needs it stays a box, and says why', async () => {
