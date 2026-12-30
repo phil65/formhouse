@@ -423,7 +423,8 @@ export interface HouseObject {
   recipe?: Recipe
   /**
    * Only for type "custom", instead of \`parts\` and \`recipe\`: the file its shapes come from, such as "armchair.prop.ts", or a
-   * kind such as "armchair": the file the look has for it, else the one that comes along.
+   * kind such as "armchair": the file the look has for it, else the one that comes along. Or a finished 3D model, such as
+   * "sofa.glb", with the options \`turn\` and \`scale\`.
    */
   from?: string
   /** What the options of that file are set to, by their names: only those that differ from the file's own. */

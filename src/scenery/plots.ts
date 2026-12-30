@@ -10,7 +10,7 @@ import type { Edge, Room, StylePlot } from './style.js'
 import { along } from './ways.js'
 
 /** Between two houses, at least. */
-const GAP = 1.8
+export const GAP = 1.8
 /** More than this a plot isn't dug into the hill or raised above it. */
 const DEEPEST = 1.5
 /** The houses beside the ways begin behind those at the square. */

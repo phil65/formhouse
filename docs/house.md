@@ -130,6 +130,8 @@ Read `problems` even with a house. Warnings name missed wishes, an area off by m
 The same call in an agent program **replaces the whole house and plot**, keeps the name and returns the room ids.
 The `rooms` guide shows how to edit it afterwards.
 
+[`homeFrom`](weights.md#a-home-and-a-room) makes these wishes and a look from a sentence, with a decision model.
+
 ### How the plan is chosen
 
 The hall comes first. In a trial with twelve seeds, cutting a 10 m square freely into eight rooms and taking the smallest

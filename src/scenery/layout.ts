@@ -2,7 +2,7 @@
 import type { P2 } from '../house/schema.js'
 import type { Core } from './box.js'
 import { networkOf } from './layouts/index.js'
-import { landmarksOn } from './layouts/sites.js'
+import { landmarksOn, villageSite } from './layouts/sites.js'
 import type { Streets } from './layouts/types.js'
 import { parkSite } from './city/park.js'
 import { cityOf } from './city/index.js'
@@ -71,7 +71,7 @@ export interface Layout extends Omit<Plan, 'plotsOn' | 'core'> {
   next: Plot | undefined
   /** How many houses there are to be, besides the landmarks. */
   wanted: number
-  /** All that the streets keep free. `streets.sites` are those without a building. */
+  /** All that the streets keep free, and what a landmark has in a village or a city. `streets.sites` are those without a building. */
   sites?: Streets['sites']
   /** Not there where there is no water. */
   water?: Basin
@@ -125,25 +125,28 @@ export function layoutOf(scenery: Scenery, room: Room, wished?: Wished, roomOf: 
       if (way.line !== original.line && original.levels)
         ways[i] = { ...way, levels: withLevels(original, way.line).levels }
     }
-  const plots = water || !all ? plotsOn({ hills, ways, water }) : all
-  const open = plots.filter((plot) => isOpen(scenery, plot))
+  const every = water || !all ? plotsOn({ hills, ways, water }) : all
   const said =
     village?.houses ?? city?.houses ?? (typeof scenery.layout === 'object' ? scenery.layout.houses : undefined)
+  const green =
+    village && villageSite(scenery, { size, hills, ways, water, paving: plan.paving, plots: every, houses: said ?? 0 })
+  const plots = green?.plots ?? every
+  const open = plots.filter((plot) => isOpen(scenery, plot))
   // What nobody has said is as many as there is room for.
   const wanted = said ?? Math.min(plan.houses ?? MOST_HOUSES, open.length)
   const { streets } = plan
-  const park = plan.city && scenery.landmark ? parkSite(plan.city, plots, ways, seed, scenery.changes) : undefined
-  const marks = streets ? landmarksOn(streets, scenery, { hills, ways }) : []
-  if (park && scenery.changes?.[park.mark.id] !== 'none') {
-    plots[plots.indexOf(park.plot)] = park.mark
-    marks.push(park.mark)
-  }
+  const park = plan.city && parkSite(plan.city, every, ways, seed, scenery)
+  const kept = streets ?? (green && { open: [], ways: [], sites: green.sites })
+  const marks = kept ? landmarksOn(kept, scenery, { hills, ways }) : []
+  const isBuilt = park && scenery.changes?.[park.mark.id] !== 'none'
+  if (isBuilt) marks.push(park.mark)
   const isFree = ({ id }: { id: string }) => !marks.some((plot) => plot.id === id)
   return {
     ...{ ...plan, seed, size, room, hills, ways, wanted },
     ...(streets?.sites && { sites: streets.sites, streets: { ...streets, sites: streets.sites.filter(isFree) } }),
     ...(park && { sites: [{ ...park.mark, is: 'green' }] }),
-    plots: streets && marks.length ? [...plots, ...marks] : plots,
+    ...(green && { sites: green.sites }),
+    plots: isBuilt ? park.plots : kept && marks.length ? [...plots, ...marks] : plots,
     used: [...open.slice(0, wanted), ...marks],
     next: open[wanted],
     ...(water && { water }),

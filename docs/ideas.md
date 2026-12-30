@@ -418,3 +418,9 @@ and the way to a program.
   (3) a few hundred, if (2) is good and somebody has looked at the pictures. In between a check for pieces that are nearly the same: one program with
   sliders is better than ten chairs.
 - **Open**: where they live (a package of its own rather than this one, for its size), and how a person finds a piece among hundreds (pictures, search by kind and size).
+
+## A fishing village of red boat houses (2026-12-30)
+
+There is no style for the red wooden boat houses on posts at the shore, as in Norway. "A fishing village in snow with red boat houses" gets the brick
+merchants' houses of `harbour` from `placeFrom`, for that is the nearest there is. It takes more than a style: these houses stand half over the water, and every plot
+keeps away from it.

@@ -14,7 +14,7 @@ bun run lint             # warnings fail
 bun run fmt              # single quotes, no semicolons, 120 columns
 bun run build            # dist/ with types, one file per entry (bun build --dts)
 bun scripts/layouts.ts out/x.scenery.yaml --seeds 10   # street plans in numbers (docs/layouts.md); out/ is git-ignored
-bun scripts/look.ts "A quiet mountain village" -o out/village   # `placeFrom` as files (docs/weights.md); needs OPENROUTER_API_KEY
+bun scripts/look.ts "A quiet mountain village" -o out/village   # `placeFrom` as files, `--as home` or `--as room` the other two (docs/weights.md); needs OPENROUTER_API_KEY
 bun run demo             # demo/dist/, the page where a sentence becomes a town (each green push to main puts it on phil65.github.io/formhouse); `demo:serve` builds it and serves it on localhost:4180/formhouse/
 bun run test:node        # dist/ in Node, after a build
 bun run test:pack        # packs, installs in an empty folder, loads every entry, runs the README
@@ -26,7 +26,7 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
   what may be in them (`shapes.ts`, also for `json-schema.ts`), its checks (`validate.ts`, all of them as data:
   `check.ts`; `building-check.ts` for walls, rooms and stairs, `blocked.ts` for what a change has cut off), the way from one place to another (`route.ts`, on the map of `terrain.ts`), edits (`edit.ts`, `store.ts`; whole walls, rooms and storeys in one step: `move-wall.ts`, `room-ops.ts`, `storey.ts` on `walls.ts`), where things stand (`place.ts`, `snap.ts`), stairs, roofs, cables
   (`lines.ts`), circuits (`power.ts`), how much there is of everything (`quantities.ts` on `wall-areas.ts` and `ceilings.ts`; where walls and roofs end is in `tops.ts` and `wall-faces.ts`, which the builders read, too), ways (`motion.ts`), films (`film.ts`, `film-check.ts`; `way-check.ts` for cameras of others), files a house names
-  (`files.ts`), plans to draw over (`underlay.ts`), a house in one file (`parcel.ts`), the plan as SVG.
+  (`files.ts`), finished 3D models among them (`model.ts` on `glb.ts`; drawn by `src/build/models.ts`, see `docs/models.md`), plans to draw over (`underlay.ts`), a house in one file (`parcel.ts`), the plan as SVG.
 - `src/props/`: pieces in files of their own. `program.ts` runs one (the only file here that loads the sandbox), `fill.ts` all of a
   house with what stands on them (`onto.ts`), `edit.ts` changes a house that has some, `text.ts` makes a file from a piece. The types
   for such a file are the entry `src/piece.ts`. Rooms that furnish themselves are files, too (`room.ts` runs one, `furnish.ts` tells it what is
@@ -58,7 +58,7 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
   and one function from a plot and a seed to a `House`: nothing else knows about `fachwerk/`, whose rules `rules.ts` runs. A style
   that is a program goes through `program.ts`, which is only loaded then; `fit.ts` says whether a house fits its plot. Those that
   come along are in `styles/` at the top; `src/scenery/styles/` is written from them by `bun scripts/styles.ts`.
-  `sentence/` makes a scenery and its look of a sentence with a decision model that the caller asks (`placeFrom`): `questions.ts` has what is asked,
+  `sentence/` makes a scenery and its look of a sentence with a decision model that the caller asks (`placeFrom`): `questions.ts` has what is asked. `home.ts` and `room.ts` do it for one home (wishes of `growPlan`) and one standard room, on the same `answers.ts` and `asked.ts`,
   and what of the pieces is a matter of taste is in `src/pieces/taste.ts`. Nothing in `src` asks a network. See `docs/weights.md`.
   Chance and sizes come from `dice.ts`. `house.ts` makes one house by itself with all of that, from the few lines that name a style (`docs/house.md`). `insides/` makes a house one can go into, only for those somebody asks for: `household.ts` says which
   rooms somebody wants, `frames.ts` where stairs and halls can go, `fill.ts` puts the rooms there, `home.ts` takes the best of it, `doors.ts` leads into all of them, `grow.ts` furnishes them. What a kitchen

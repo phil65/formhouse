@@ -7,7 +7,7 @@ export const meta = {
 } as const
 
 export const options = {
-  fitted: { type: 'boolean', default: false, description: 'Try a single fitted run with opening fronts on a clear wall of at least 2.2 m' },
+  fitted: { type: 'boolean', default: false, description: 'A fitted kitchen: a single run of units with opening fronts, on a clear wall of at least 2.2 m' },
   seats: { type: 'integer', minimum: 0, maximum: 8, default: 4, description: 'At a table, as far as there is room' },
   fronts: { type: 'string', enum: ['any', 'light', 'wood', 'color'], default: 'any', description: 'Finish of the doors' },
   full: { type: 'number', minimum: 0, maximum: 1, multipleOf: 0.1, default: 0.6, description: 'How much else there is: a dresser, a shelf, plants' },

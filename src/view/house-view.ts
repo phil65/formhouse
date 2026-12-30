@@ -51,7 +51,7 @@ export class HouseView implements ViewControl {
   constructor(
     private container: HTMLElement,
     house: House,
-    options: { files?: Files } = {},
+    options: ConstructorParameters<typeof Stage>[1] = {},
   ) {
     this.stage = new Stage(house, options)
     const canvas = this.stage.renderer.domElement

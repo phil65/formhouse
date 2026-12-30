@@ -409,7 +409,7 @@ export const SCENERY: Shape = {
     },
     landmark: {
       must: test({ type: 'string', examples: LANDMARKS }, named),
-      text: 'A style such as lighthouse or playground for the site a layout keeps or a free plot in a city park.',
+      text: 'A style such as lighthouse or playground for the site a layout keeps, a spot in a village or a free plot in a city park.',
     },
     trees: {
       // Its limits stand at the top, for controls: they are for a number alone.

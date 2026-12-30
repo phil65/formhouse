@@ -4,10 +4,10 @@
  */
 import * as THREE from 'three'
 import type { ViewTarget, Weight, Weights } from '../agent/tools.js'
-import { MaterialLibrary } from '../build/materials.js'
+import { MaterialLibrary, type MaterialOptions } from '../build/materials.js'
 import { buildObject } from '../build/objects.js'
 import { boundsOf, placeObject, roomBox } from '../build/placing.js'
-import { share, shared } from '../build/shared.js'
+import { letGo, share, shared } from '../build/shared.js'
 import { buildSeeThrough, buildStructure } from '../build/structure.js'
 import { buildUnderlays, showUnderlays } from '../build/underlays.js'
 import { cutOpen, forget, madeWhole } from '../build/slice.js'
@@ -133,10 +133,10 @@ export class Stage {
   #shown: View = 'outside'
 
   /** `files`: what is in those the house names (`readFiles`), or {} until they are read; without, names are addresses. */
-  constructor(house: House, { files }: { files?: Files } = {}) {
+  constructor(house: House, { files, ...options }: { files?: Files } & Pick<MaterialOptions, 'modelDecoders'> = {}) {
     this.#house = house
     this.#expanse = expanseOf(house)
-    this.materials = new MaterialLibrary(undefined, files)
+    this.materials = new MaterialLibrary(undefined, files, options)
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
@@ -163,6 +163,10 @@ export class Stage {
     this.marks.add(this.path)
     this.materials.onLoad = () => this.onChange()
     this.materials.onSwap = () => this.onDiscard()
+    this.materials.onModel = () => {
+      this.build(this.#house)
+      this.#back()
+    }
     this.renderer.domElement.addEventListener('webglcontextrestored', this.#restored)
     this.build(house)
     this.#back()
@@ -811,7 +815,7 @@ function discard(group: THREE.Object3D): void {
   group.traverse((node) => {
     // Lines are the edges of walls one sees through.
     if (node instanceof THREE.Mesh) forget(node)
-    if (node instanceof THREE.Mesh || node instanceof THREE.Line) node.geometry.dispose()
+    if (node instanceof THREE.Mesh || node instanceof THREE.Line) letGo(node.geometry)
     if (node instanceof THREE.InstancedMesh) node.dispose()
   })
 }
