@@ -416,6 +416,29 @@ test('a footpath may join a road but takes no fronts, even in a drawing', async 
   ).toBe(true)
 })
 
+test('stairs take no drawn plots and fachwerk fits small drawn plots', async () => {
+  const stairs = {
+    square,
+    ways: [
+      { id: 'road', name: 'Road', line: [[-170, 0], [30, 0], [170, 0]], wide: 5, is: 'street', through: true, levels: [0, 0, 0] },
+      { id: 'steps', name: 'Steps', is: 'stairs', line: [[30, 0], [30, 20]], wide: 3, until: 'top', levels: [0, 4] },
+      { id: 'top', name: 'Top', is: 'street', line: [[-170, 20], [30, 20], [170, 20]], wide: 5, through: true, levels: [4, 4, 4] },
+    ],
+    plots: [{ id: 'p1', way: 'steps', at: [37.5, 10], rotation: 270, half: [5, 5], height: 2 }],
+  }
+  expect(checkScenery({ style: 'fachwerk', layout: stairs }).some((p) => p.path.at(-1) === 'way')).toBe(true)
+
+  const narrow = {
+    square,
+    ways: [{ id: 'main', name: 'Main', line: [[-170, 0], [170, 0]], wide: 5, is: 'street', through: true }],
+    plots: [{ id: 'p1', way: 'main', at: [30, 7.5], rotation: 0, half: [3, 4], height: 0 }],
+  }
+  const { grown } = await growScenery({ style: 'fachwerk', seed: 1, layout: narrow })
+  const [w, s, e, n] = grown!.houses[0]!.walls
+  expect(e - w).toBeLessThanOrEqual(6)
+  expect(n - s).toBeLessThanOrEqual(8)
+})
+
 test('two canals crossed by the same road, with an open connection between the canals', async () => {
   const canals: Canal[] = [
     {
