@@ -29,19 +29,52 @@ Decided so far: the warnings are help for the agent, not a list for the person t
 only hints. No list of accepted warnings on a thing: such a list says nothing about the thing, and
 the next change brings the warning back under another name. False alarms are fixed where they come from.
 
-The idea: the house says what a thing is, and the checks follow from that.
+The idea: the house says what a thing is, and the checks follow from that. Two of its three parts are built
+([README](../README.md#what-is-wrong-and-where), `src/house/meant.ts`):
 
-- **Takes no room**: a field on an object (a name is open: `solid: false`, `room: false`) for what is in nobody's way: a
-  void, a cable, a beam under the roof, decoration. Nothing is checked against it, and it is checked against nothing but
-  "inside the house".
-- **Behaves like**: a `custom` piece names the type whose rules it takes (`like: "bush"`, `like: "stairs"`). A plant of
-  one's own then may stand in a hedge, a staircase of one's own opens the floor above and may leave its room. Today only
-  catalog types have such rules (`belongTogether` and the stairs in `src/house/place.ts`).
+- **Takes no room** is `solid: false` on an object, for what is in nobody's way: a void, a cable, a beam under the roof,
+  decoration. Nothing is checked against it, doors open through it and ways lead through it. Of the thing itself only where it
+  is: in a room of its floor, or outside on the plot. Nobody climbs it (`isFlight`): flat stairs that take no room open the
+  floor above and are no way up, for routes, walks, moves and the checks of the building, nor is a beam that reaches the
+  ceiling. The camera of a film goes through it, but a look ends at it as at anything large. `solid` because that is the word
+  for what nothing bumps into; `room: false` would read as "in no room", and a place has a `room` already.
+- **Behaves like** is `as`, which a `custom` piece had already for the name, the power and the use of a catalog type. It takes
+  the type's rules of placing now, too: a plant of one's own with `as: "bush"` stands in a hedge, a staircase of one's own with
+  `as: "stairs"` over the stairs from below as the next flight does, with a floor before its first step. No second field: what
+  is called a bush and counted as one behaves as one. So the two are not one field (`like: "nothing"`): what takes no room is
+  still something, as the flat `stairs` of a void are.
 - **An opening in a floor**: a field of its own instead of the trick with the stairs, for a void, a gallery, a shaft.
-  `stairOpenings` then is one source of openings among two.
+  `stairOpenings` then is one source of openings among two. Not built.
 
-Open: whether the first two are one field (`like: "nothing"`), what the helper is told about them (it must not use them to
-silence a real mistake), and whether a host shows them to the person.
+The helper reads about them in `guide("meant")`. The prompt has no room for the line of one more guide, so the notes after a
+change name it, once in a chat, when one of them is about a piece of one's own or about stairs as low as a void. Of two things
+in each other either may be the one, so such a note names both (`other`). The guide says
+what each is for, and that a real mistake is fixed and not said away. Each of them takes notes about the thing away and adds
+none to it; a thing in a wall, a thing in no room and a thing in one that is not of its building stay warnings
+(`test/meant.test.ts`). One note follows from what a thing says: a storey whose only stairs take no room is told that no stairs
+lead to it. And what a thing says is said of that thing: with another `type`, another file in `from` or another kept piece in
+its place, `as` and `solid` go unless the same change says them (`applyOps`, as `basisOf` has it for changes by hand). Its
+`group` stays, since it is where it was.
+
+Open:
+
+- A staircase of one's own opens no floor above it. The opening comes from the `stairs` of the catalog, and with it what the
+  builders cut and what the areas leave out: until an opening is a field of its own, flat `stairs` with `solid: false` do that.
+  Nobody climbs them, but on the floor above ways still lead across the opening (`terrain.ts`, `ways.ts`, the walk of a
+  viewer): there only stairs that are high enough are in the way, flat ones were not before either. And the plan draws their
+  steps.
+- Where a staircase of one's own begins: at its front, as the stairs of the catalog do, and at its size. Which way a winding
+  one turns it can't say (`turn` is for the stairs of the catalog), so it is told only where one would step onto it over the
+  opening either way. Beside the opening it is told nothing, as a thing that is no staircase: `as` adds no note. No route
+  leads up it: only the check of the building takes it for a way up, by its height or its name.
+- What is built a few centimetres into a wall on purpose: `solid: false` says too much of a shelf in a niche.
+- `as` reaches the rules in `place.ts`. Doors that meet a chair of one's own (`swing.ts`) and the things ways lead to (`ways.ts`)
+  go by `type` still, and how a type stands (hung, from the ceiling, flat) is not taken: `lift` counts another way there, and a
+  piece of one's own that hung by its `as` would get notes it has not today. Only a wreath of one's own hangs on a door as a
+  wreath does, and swings with it in a film and on the stage. Put on a wall outside by words, a piece of one's own hangs as
+  high as its type; inside its height is its own `lift`, and a film that takes a wall away leaves it there (`hungOn`).
+- A piece in a file says `as`, not yet `solid`.
+- Whether a host shows them to the person, and whether a check should tell of furniture that says it takes no room.
 
 ## The helper's guides on demand, as skills (2026-12-28)
 
@@ -202,9 +235,13 @@ how they are shown to the agent again, what a program in the history means whose
 ## Things that are one building (2026-12-29)
 
 The stands, the roof and the pylons of a stadium are things of their own that touch and stand in each other: 53 warnings at once, all of them meant to be.
-The idea: things say that they belong together (a common `group`, or a thing they are part of). Their parts may touch each other without a warning, against everything
-else they are checked as before, and they can be moved, hidden and counted as one. It goes further than "behaves like" [above](#things-that-are-meant-to-be-that-way-2026-12-28),
+Built ([README](../README.md#what-is-wrong-and-where)): things say that they belong together with a common `group`, any name. Their parts may touch and stand in each other
+without a warning; against everything else they are checked as before: walls, doors, things of no group or of another one. A name rather than a thing they are part of: none of
+the three is the stadium, and one that goes leaves the others as they are. It goes further than "behaves like" [above](#things-that-are-meant-to-be-that-way-2026-12-28),
 which is about one thing at a time.
+
+Open: that they can be moved, hidden and counted as one. A program finds them with `house.objects.filter((o) => o.group === "stadium")`, but no edit, view or tool takes a
+group in the place of an id, and `quantities` counts each part by itself. A door of one part that opens against another part is still told (`swing.ts`).
 
 ## One tool for the library, as programs (2026-12-29)
 
@@ -301,7 +338,7 @@ Making a room costs little, choosing one costs a person's time. The checks say w
 score for a furnished room one could make fifty and show three; it would also drive [furniture by optimization](generators.md#worth-trying-the-best-first) and say whether a new set is worth it.
 
 A cheap first test: a person picks favorites among some 30 generated rooms, and one looks whether simple measures (free middle, light, what faces what) or a model that sees pictures
-pick the same. If neither does, there is no score to build on. Not started.
+pick the same. If neither does, there is no score to build on. Done, see below: neither does.
 
 **The same for every level, from parts one can put together** (owner, 2026-12-30: "a bit of brute force, then take the best", with decision models for some of it). Pieces, rooms, houses, layouts and places all are a file with options and a seed, so one small tool would do for all:
 
@@ -319,10 +356,22 @@ pick the same. If neither does, there is no score to build on. Not started.
 - **"A or B?" rather than marks**: marks for pictures lay too close together ([weights](weights.md#a-first-look-at-many-seeds)). Asked both ways round, as a model may prefer the first. Whether that works better is not known.
 - **What it can't do**: better than the best of what is made. If all fifty bedrooms are dull, the program for bedrooms is what to work on.
 
-The first test stays the one above: 30 rooms, a person picks the five best, then numbers and a model do. Only if they agree more often than chance is the rest worth building.
-**Begun on 2026-12-30**: the sheet of 30 living rooms is made, the measures are written down, the person's five are still to come (`experiments/pick-rooms` in the owner's workspace). What the first try showed: look whether the
-rooms differ at all before anybody chooses. In a room with windows on three sides the sofa has one place, whatever the seed; in usual ones it has three or four. In a dining room the table stands in one place in each of the six rooms
-tried, with all of 16 seeds.
+**The test, done on 2026-12-30: neither picks what a person picks.** 30 living rooms of one size, a person took six by how things are arranged. Five ways that were fixed before took five rooms each; chance hits 1.0 of them.
+
+| | Hits of 5 |
+| --- | --- |
+| largest free floor in one piece | 1 |
+| shortest way to the sofa | 1 |
+| least crowded | 0.5 |
+| a decision model, one picture at a time | 0.7 |
+| the same model, "A or B?", all pairs both ways round | 1 |
+
+- `emptySpot`, tried afterwards with four others, hits 3: a hint and no result, and perhaps it only says which rooms have no dining table. One person, one round, some rooms nearly twins.
+- The model put the two rooms last in which things stand in each other's way. No check says anything about these: **a check for cramped rooms is worth more than a score for good ones**, as is asking the person what is wrong with a room.
+- Look first whether the rooms differ at all. In a room with windows on three sides the sofa has one place, whatever the seed; in usual ones it has three or four. In a dining room the table stands in one place in each of the six rooms tried, with all of 16 seeds.
+
+**So there is no tool that makes many and chooses.** One was built as a trial ([pull request 94](https://github.com/phil65/formhouse/pull/94), closed). What is left of the table above, make, drop, measure, sort, is ten lines in a program of an agent, and there the rule can be the one the wish asks for. What the program needs is in formhouse:
+`tryRoom` for a room ([how free a room is](quantities.md#how-free-a-room-is)). The same for a house or a place, only when somebody misses it.
 
 ## Rooms from questions (2026-12-30)
 

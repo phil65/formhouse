@@ -85,7 +85,18 @@ export function changedParts(
 }
 
 /** What stays of a thing when another file makes it. */
-const WHATEVER_IT_IS = ['id', 'name', 'note', 'floor', 'position', 'rotation', 'outlet', 'circuit', 'look'] as const
+const WHATEVER_IT_IS = [
+  'id',
+  'name',
+  'note',
+  'group',
+  'floor',
+  'position',
+  'rotation',
+  'outlet',
+  'circuit',
+  'look',
+] as const
 const pick = <T extends object>(item: T, keys: readonly (keyof T)[]): Partial<T> =>
   Object.fromEntries(keys.flatMap((key) => (item[key] === undefined ? [] : [[key, item[key]]]))) as Partial<T>
 /**

@@ -145,6 +145,56 @@ neighbours, walls over walls and wet rooms over wet rooms all count. The search 
 It draws the best candidates in order and keeps the first that passes `checkHouse`, has windows for the occupied rooms
 and lets one reach every room from the front door.
 
+## A large building from wishes
+
+A school is no home made larger. `growCorridors` plans one as a town is planned: the corridors first, as streets,
+then the rooms in rows beside them, as houses on plots ([where that comes from](reading.md#large-buildings-from-real-ones)).
+
+**It is a trial**: one storey of a school, and only `formhouse/scenery` has it. The wishes will change when a second storey and a
+second kind of building come, so don't build on their shape yet.
+
+```ts
+import { fillProps } from 'formhouse'
+import { growCorridors } from 'formhouse/scenery'
+
+const { house, problems } = growCorridors({ kind: 'school', rooms: { classroom: 12, gym: 1 }, seed: 3 })
+if (house) {
+  const { house: furnished } = await fillProps(house, {})
+}
+```
+
+| Field | What it decides |
+| --- | --- |
+| `kind` | `school`, the only kind so far and what it is without the field. |
+| `rooms` | How many of which, by their names in the table of the kind, 0 to 60 each: `classroom`, `library`, `gym`, `office`, `staff`, `toilets`, `store`. What isn't named is there as often as usual: twelve classrooms, a library, a gym, an office, a staff room, and two toilets at every place where corridors meet. |
+| `shape` | The corridors: `bar` is one, `L` has a wing at one end, `T` a wing in between, `U` two wings and `comb` three. Without it an `L` or a `T` by the seed, a `bar` for few rooms or a narrow `size`. |
+| `size` | The room there is, `[along the street, back from it]` in metres, 10 to 500 each. The building is as large as its rooms need and no larger than this. With or without it no side is longer than 200 m: a wall is no longer than that. |
+| `street` | `north`, `east`, `south` or `west`, usually south: the front door is on that side and the wings go back from it. |
+| `seed` | Whole number from 0, default 1. Another seed puts the wing, the gym and the library elsewhere. |
+
+- **It is an ordinary house**: one storey of walls, rooms, doors and windows with ids (`classroom-7`, `classroom-7-door`, `gym`, `corridor-2`, `front-door`, `exit`), so everything is changed one by one afterwards, as in a home.
+  Rooms name their program (`from: 'classroom'`), and a host that fills the house furnishes them. The gym, the toilets and the entrance hall have none and stay empty:
+  a hall for sports has no program yet, and `gym` would put running machines there.
+- **Where rooms lie** is in the table of the kind: classrooms and the library in the rows on both sides of a corridor, the gym across the end of one, as wide as the building is there, office and staff room beside the entrance hall,
+  toilets where corridors meet, on both sides of every wing. Who counts them gets so many, in turns around the wings. Each has one door onto its corridor, and rooms people stay in have windows. Corridors end in a door to the outside where no hall stands.
+- **Rows are whole bays**, the width of a classroom. What a row has left is filled with storerooms. Where a wing leaves the bar, the rows have no windows: one storeroom beside the toilets on each side of the wing is usual there.
+  From two storerooms more than those on, a warning says so: in a row with windows, or in the dark where somebody asked for fewer toilets. Storerooms somebody asks for lie where corridors meet as well, unless a larger room would have no place then.
+- **The smallest building that takes the rooms** is built. Where it doesn't fit `size`, one with more bays is tried, with longer wings and a shorter bar, as long as it isn't mostly storerooms.
+- **What can't be is an error at its field**, and there is no house. A shape it names is one that is built for the same wishes:
+
+  ```
+  size: these rooms need 70 by 34.2 m as a T, and size is 80 by 20: choose shape: "bar", give more room, or ask for fewer rooms
+  rooms: 3 halls each need the end of a corridor, and an L has 2: ask for 2 at most, or choose shape: "T"
+  shape: too few rooms for a comb, most of its rows would be storerooms: ask for more rooms, or leave out shape
+  rooms: too many rooms for a bar, it would be 260 m long and no side may be longer than 200 m: choose shape: "L", or ask for fewer
+  ```
+
+- **The table of a kind** is in `src/scenery/corridors/kinds.ts`: for each kind of room the metres of corridor it takes, where it lies and how many are usual. Neither it nor the shapes
+  are exported while this is a trial. `bun scripts/corridors.ts --draw out/school.svg` puts ten seeds on a sheet; `--walks` goes from the front door into every room.
+- **It takes** 10 to 25 ms for a school of twelve classrooms and 30 to 70 ms for one of thirty, most of it for `checkHouse`. Whether doors lead into every room from the front door it asks
+  the doors, not a walk through the house. A refusal takes 20 to 150 ms where it looks for a shape to advise, for it plans that one, too. Hundreds of rooms take seconds.
+- Stairs and more storeys, other kinds of buildings, a program for a sports hall and for toilets, and a place for one in a scenery it doesn't have yet.
+
 ## A program
 
 One particular house whose sizes one can set, such as a shed of any width or a home with one to four bedrooms, is a program:

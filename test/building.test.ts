@@ -354,6 +354,12 @@ describe('what one does not get to any more', () => {
     const shut = bedroom(bed, shelf('rack', [1.6, 1.6]))
     expect(lines(shut, bedroom({ ...bed, surface: 'red' }, shelf('rack', [1.6, 1.6])))).toEqual([])
     expect(lines(shut, bedroom(bed))).toEqual([])
+    // What took no room is in nobody's way; once it takes room again it is, as if it had come there.
+    const aside = bedroom(bed, shelf('rack', [1.6, 1.6], { solid: false }))
+    expect(lines(before, aside)).toEqual([])
+    expect(lines(aside, shut)).toEqual([
+      "rack is in the way in bedroom: one can't get to bed any more, leave 60 cm to walk past it",
+    ])
     // Several at once: nobody knows which.
     const two = [shelf('a', [1.6, 1.6]), shelf('b', [1.6, 1.1])]
     expect(lines(bedroom(bed), bedroom(bed, ...two))).toEqual([expect.stringMatching(/^in bedroom one can't get to bed/)]) // prettier-ignore

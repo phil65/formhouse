@@ -195,8 +195,11 @@ function openingName(house: House, found: Extract<Found, { kind: 'opening' }>, w
   }
 }
 
-/** The outer door with a telling id, else the first one that doesn't lead into a garage or cellar. */
-export function frontDoor(house: House): string | undefined {
+/**
+ * The outer doors that may be the front door, as the file has them: those with a telling id, else those that don't lead
+ * into a garage or cellar, else all of them.
+ */
+export function frontDoors(house: House): string[] {
   const floor = groundFloor(house)
   const doors = (floor?.walls ?? []).flatMap((wall) =>
     wall.openings.flatMap((item) => {
@@ -204,12 +207,13 @@ export function frontDoor(house: House): string | undefined {
       return item.type === 'door' && rooms.length < 2 ? [{ id: item.id, room: rooms[0] }] : []
     }),
   )
-  const found =
-    doors.find((door) => FRONT_DOOR.test(door.id)) ??
-    doors.find((door) => !BACKYARD.test(`${door.room?.id} ${door.room?.name}`)) ??
-    doors[0]
-  return found?.id
+  const telling = doors.filter((door) => FRONT_DOOR.test(door.id))
+  const proper = doors.filter((door) => !BACKYARD.test(`${door.room?.id} ${door.room?.name}`))
+  return (telling.length ? telling : proper.length ? proper : doors).map(({ id }) => id)
 }
+
+/** The outer door with a telling id, else the first one that doesn't lead into a garage or cellar. */
+export const frontDoor = (house: House): string | undefined => frontDoors(house)[0]
 
 function wallName(floor: Floor, wall: Wall, words: Words): Name {
   if (wall.exterior) {

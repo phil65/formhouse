@@ -35,13 +35,24 @@ export function roomBox(house: House, id: string): THREE.Box3 | null {
 
 /**
  * The bounds of what is visible of the thing with this id in something that was built and placed; null: nothing is. The
- * terrain and the block around a flat are not meant, a thing may be called like them.
+ * terrain and the block around a flat are not meant, a thing may be called like them. A mesh of it that is hidden by
+ * itself is not there: `showBuilt` has not got to it yet.
  */
 export function boundsOf(root: THREE.Object3D, id: string): THREE.Box3 | null {
   const box = new THREE.Box3()
   root.updateMatrixWorld()
   root.traverseVisible((node) => {
-    if (node.userData.id === id && node.userData.kind !== 'ground') box.expandByObject(node, true)
+    if (node.userData.id !== id || node.userData.kind === 'ground') return
+    node.traverse((one) => {
+      if ('geometry' in one && one.visible) box.expandByObject(one, true)
+    })
   })
   return box.isEmpty() ? null : box
 }
+
+/**
+ * Whether anything that is drawn of these is in the way of a ray. A door that is up and away is in a group that is hidden,
+ * and what is not built yet (`showBuilt`) is hidden itself.
+ */
+export const inTheWay = (ray: THREE.Raycaster, roots: THREE.Object3D[]): boolean =>
+  ray.intersectObjects(roots, true).some(({ object }) => object.visible && object.parent?.visible)

@@ -6,9 +6,19 @@ import { isFurnished, roomKey } from '../house/rooms.js'
 import type { House, HouseObject } from '../house/schema.js'
 import { ALL, type PropsOptions, type ReadProp, runHouse } from './fill.js'
 
+/** Asks for each file once: for several runners that are to see the same. */
+export function readOnce(read: ReadProp): ReadProp {
+  const all = new Map<string, ReturnType<ReadProp>>()
+  return (name) => {
+    if (!all.has(name)) all.set(name, read(name))
+    return all.get(name)!
+  }
+}
+
 /** Runs the props of a house, and others as they are asked for; each file is read once. */
 export function propRunner(house: WrittenHouse, read: ReadProp, { timeout = ALL, signal }: PropsOptions = {}) {
-  const end = performance.now() + timeout
+  /** Milliseconds: only what running takes counts, not what whoever calls does in between. */
+  let left = timeout
   const things: NamedProp[] = []
   let files: Files = {}
   const readOne = async (name: string) => {
@@ -25,11 +35,16 @@ export function propRunner(house: WrittenHouse, read: ReadProp, { timeout = ALL,
     things.push(...more)
     const named = [...house.objects, ...things].filter(({ from }) => from !== undefined)
     const objects = named.filter(({ from }) => !Object.hasOwn(files, from!)) as HouseObject[]
-    files = { ...(await readFiles({ ...now, materials: {}, objects }, read)), ...files }
-    const left = Math.max(0, end - performance.now())
-    // Those that were taken away are asked for once more: the ops may begin anew.
-    const options = { timeout: left, signal, read: readOne, things: named, base: house }
-    return runHouse(now, files, { ...options, ...(before && { before: { of: before } }) })
+    const start = performance.now()
+    const rest = () => Math.max(0, left - (performance.now() - start))
+    try {
+      files = { ...(await readFiles({ ...now, materials: {}, objects }, read)), ...files }
+      // Those that were taken away are asked for once more: the ops may begin anew.
+      const options = { timeout: rest(), signal, read: readOne, things: named, base: house }
+      return await runHouse(now, files, { ...options, ...(before && { before: { of: before } }) })
+    } finally {
+      left = rest()
+    }
   }
 }
 
