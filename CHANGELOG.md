@@ -7,6 +7,9 @@ All notable changes to **formhouse** are documented in this file.
 - **A look may choose among several pieces for a kind**: `kinds: { chair: ["shell.prop.ts", "spindle.prop.ts"] }` is rolled once per house, as lists in `values` are, so all chairs of a house match. And a kind may name another piece or room that comes along,
   by its name: `{ armchair: "sofa" }`; it is one step, never a chain. For hosts: a value of `look.kinds` may be a list now, and `filesOf` names the file this house has rolled.
 - **`examples/midcentury/`**: a look with a sofa, an armchair, a chair, a table, a bed and a floor lamp of its own.
+- **A tube can stand flat**: `foot: true` cuts every end that comes down at 30 degrees or more level, at the height where its path ends. A slanted leg ends its path at 0 and stands on the floor, without a height worked out by hand. An older formhouse refuses a house that has it.
+- **[docs/parts.md](docs/parts.md)** has all shapes and fields of a part in one place, made from the types, the checks and the guides. The guide on shapes tells of bent shells (`sheet` with `thick`) and wedges.
+- `filesOf`, `readFiles`, `fillProps`, `settleRooms`, `freezeHouse` and `checkRoom` refuse a house that is not whole with the field that is missing (`house: scene must be an object, got nothing`) instead of a raw `TypeError`.
 - **Fixed**: when a roof faded out in a film, the flat ceiling under it still cast its shadow and the room stayed dark ([#70](https://github.com/phil65/formhouse/issues/70)). The ceiling goes with the roof now, or with its room when only that is moved.
 - **Fixed**: snow depended on the pictures drawn before ([#71](https://github.com/phil65/formhouse/issues/71)). A second has the same flakes in every run and in any order. `Stage.snow(seconds, now)` goes by `now` alone; `Snowfall.at(seconds, around)` replaces `step` and `follow`.
 - [docs/architecture.md](docs/architecture.md): how houses, films, people and a stage go together.

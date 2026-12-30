@@ -216,6 +216,19 @@ describe('a tube with a foot', () => {
     expect(Math.min(...columnsOf(thing([part]))!.map(({ low }) => low))).toBeCloseTo(0, 6)
     expect(volume(part)).toBeGreaterThan(0)
   })
+  test('two feet close to each other each have their own floor', () => {
+    const tube = { shape: 'tube', thick: 0.06, sharp: true, foot: true, ...S } as const
+    // One stands on a step beside the other.
+    const step: Part = { ...tube, path: [[0, 0, 0], [0.025, 0, 0.2], [0.05, 0, 0.02]] } // prettier-ignore
+    expect(drawn([step])[2]![0]).toBeCloseTo(0, 6)
+    const place = partGeometry(step).getAttribute('position')
+    const heights = Array.from({ length: place.count }, (_, i) => Math.round(place.getY(i) * 1e4) / 1e4)
+    expect(heights.filter((z) => z === 0).length).toBeGreaterThan(8)
+    expect(heights.filter((z) => z === 0.02).length).toBeGreaterThan(8)
+    // Both come down on the slant: the second is as long there as if it stood alone, 7 cm instead of 6.
+    const pair: Part = { ...tube, path: [[0, 0, 0], [-0.2, 0, 0.3], [-0.12, 0, 0.3], [0.05, 0, 0]] } // prettier-ignore
+    expect(filled([pair])[0]![1]!).toBeCloseTo(0.05 + 0.03 * Math.hypot(1, 0.17 / 0.3), 6)
+  })
   test('nothing else about it changes, and without one it is as it was', () => {
     const { foot: _, ...plain } = legs['a slanted leg']!
     expect(filled([plain])[2]![0]).toBeLessThan(-0.01)
