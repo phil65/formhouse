@@ -11,7 +11,7 @@ import { landSteps, pavedIn } from './land.js'
 import { type Meadow, meadowSteps } from './meadow.js'
 import { bytesOf, joined, meshesIn, type Placed, type Thing, thingOf } from './merge.js'
 import { gardensAndFields, thingsOf } from './outside.js'
-import { shellSteps, wholeSteps } from './shell.js'
+import { ROUGH, shellSteps, wholeSteps } from './shell.js'
 import { treeSteps, lindensOf } from './trees.js'
 import { housesOf } from './winter.js'
 
@@ -112,7 +112,7 @@ function* scenerySteps(
   for (const { key: tree, build, at } of [...lindensOf(grown, lib), ...merged]) {
     const key = named(tree)
     let thing = things.get(key) as Thing | undefined
-    if (!thing) things.set(key, (thing = yield* thingOf(build(), lib)))
+    if (!thing) things.set(key, (thing = yield* thingOf(build(ROUGH), lib)))
     all.push({ thing, at })
     yield
   }

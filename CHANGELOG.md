@@ -6,6 +6,7 @@ All notable changes to **formhouse** are documented in this file.
 
 - **Furnishing takes less work**, most in large buildings (a 16-storey tower about a quarter less): rooms of one kind read their program once, and finding a place looks only at the floor around each thing. Checks, meshes of timber houses and flat ground are quicker, too. What comes out is the same.
 - **The programs of pieces, rooms and styles that come along start in a fifth of the time**, some 5 to 10% of a furnished house. Files of a host's own, and changed copies of ours, run as guarded as before.
+- **Places are drawn with fewer triangles**: round things in them, from a flower to a barrel, have only as many corners as one can see from four metres away. A festival has 0.5 million triangles instead of 1.8, a village with a stand of flowers 312,000 instead of 434,000. A house by itself, and what is built `apart`, stays exact.
 
 ## [0.32.0] - 2026-12-30
 

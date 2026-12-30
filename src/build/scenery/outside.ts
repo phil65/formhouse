@@ -25,7 +25,7 @@ const DEEP = 0.4
 export function thingsOf(
   grown: Grown,
   lib: Materials,
-): { id: string; key: string; build: () => THREE.Group; at: THREE.Matrix4 }[] {
+): { id: string; key: string; build: (rough?: number) => THREE.Group; at: THREE.Matrix4 }[] {
   const { pieces = {}, things = [] } = grown.outside ?? {}
   const { scene } = blankHouse('Place', { floor: 'Ground floor', room: 'Room' })
   const season = isWinter(grown) ? 'winter' : 'summer'
@@ -38,7 +38,7 @@ export function thingsOf(
       {
         id,
         key: JSON.stringify([own.parts, season]),
-        build: () => buildObject(object, lib, { ...scene, season }, { shut: true }),
+        build: (rough = 0) => buildObject(object, lib, { ...scene, season }, { shut: true, rough }),
         at: turn.setPosition(at[0], height, -at[1]),
       },
     ]

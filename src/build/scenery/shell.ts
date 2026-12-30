@@ -40,6 +40,8 @@ import { BURIED, PLINTH_DEPTH } from '../walls.js'
 import { type Beam, beamsOf, seenOf, type Solid, solidOf } from './boxes.js'
 import { isPane, Lights, lightUp, Panes, rowsOf, SMALL } from './panes.js'
 
+/** Metres: so far may round things in a place be from round. From four metres away, as close as hosts come, that is about a pixel. */
+export const ROUGH = 0.0025
 const EAVES = '#6d5341'
 /** How far a frame and the glass in it lie before the wall: any closer to each other they flicker from afar. */
 const FRAME = 0.03
@@ -322,7 +324,7 @@ export function* shellSteps(house: House, lib: Materials): Steps<THREE.Group> {
   yield* beams(work, beamed, plain ? bodyOf(house) : [])
   for (const object of outside) {
     if (isMadeOfBeams(object)) continue
-    const built = buildObject(object, lib, house.scene, { shut: true })
+    const built = buildObject(object, lib, house.scene, { shut: true, rough: ROUGH })
     placeObject(house, object, built)
     group.add(built)
     yield

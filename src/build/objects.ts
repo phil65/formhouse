@@ -32,15 +32,16 @@ const BUILDERS: Record<string, Builder> = {
  * An object in its own frame: origin at the centre of its base, front towards +z, not moved or
  * turned. "ceiling" types hang down from y = 0, "hung" types have their back at z = -depth / 2.
  * Lights in it have `userData.light`. A type nobody knows becomes a plain box. Its doors, drawers and lids are groups of
- * their own (`leavesIn`), as far open as the object says; `shut` builds it in one piece, with nothing that opens.
+ * their own (`leavesIn`), as far open as the object says; `shut` builds it in one piece, with nothing that opens. `rough`: so many
+ * metres its parts may be from round, for things nobody comes close to.
  */
 export function buildObject(
   object: HouseObject,
   lib: Materials,
   scene: Scene,
-  { shut = false }: { shut?: boolean } = {},
+  { shut = false, rough = 0 }: { shut?: boolean; rough?: number } = {},
 ): THREE.Group {
-  const kit = new Kit(object, lib, scene, { shut })
+  const kit = new Kit(object, lib, scene, { shut, rough })
   const build = Object.hasOwn(BUILDERS, object.type) ? BUILDERS[object.type]! : unknown
   build(kit)
   return kit.finish()
@@ -73,14 +74,14 @@ function custom(k: Kit): void {
           return new THREE.Matrix4().makeRotationFromEuler(euler).setPosition(at[0] * a, at[2], -at[1] * b)
         }
         if (uneven) {
-          const geometry = mirrored(partGeometry(part).applyMatrix4(turn(1, 1)), mx, my)
+          const geometry = mirrored(partGeometry(part, k.rough).applyMatrix4(turn(1, 1)), mx, my)
           k.add(glow ? shine(surface, k.power) : surface, geometry.applyMatrix4(stretch))
           continue
         }
         const matrix = turn(mx, my).premultiply(stretch)
         if (shape === 'piece') k.extra(finished(part, k), matrix)
         else if (shape === 'text') write(k, part, matrix)
-        else k.add(glow ? shine(surface, k.power) : surface, partGeometry(part).applyMatrix4(matrix))
+        else k.add(glow ? shine(surface, k.power) : surface, partGeometry(part, k.rough).applyMatrix4(matrix))
       }
     }
   }
@@ -91,7 +92,7 @@ function finished(part: Part, k: Kit): THREE.Group {
   const { piece = '', size, surface, accent, name = piece } = part
   const { floor, on } = k.object
   const object = { id: name, type: piece, size, surface, accent, floor, on, position: [0, 0], rotation: 0 }
-  const group = buildObject(object as HouseObject, k.library, k.scene, { shut: true })
+  const group = buildObject(object as HouseObject, k.library, k.scene, { shut: true, rough: k.rough })
   // A lamp is built from the ceiling down, a part from its lower face up.
   if (CATALOG[piece]?.stands === 'ceiling') for (const child of group.children) child.position.y += partSize(part)[2]
   // Taps are meant for the whole piece.

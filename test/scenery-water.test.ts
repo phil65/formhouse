@@ -385,8 +385,11 @@ describe('is drawn', () => {
     expect(box.max.x - box.min.x).toBeLessThan(6)
     const count = (built: BuiltScenery) =>
       meshesIn(built).reduce((sum, { geometry }) => sum + geometry.attributes.position!.count, 0)
-    const whole = { ...buildScenery(wet, lib) }
-    expect(count({ group, apart, dispose: () => {} })).toBe(count(whole))
+    const own = count({ group: boat, apart, dispose: () => {} })
+    const rest = count({ group, apart, dispose: () => {} }) - own
+    // By itself it is exact, among the others only as fine as one can see.
+    expect(count(buildScenery(wet, lib))).toBeGreaterThan(rest)
+    expect(count(buildScenery(wet, lib))).toBeLessThanOrEqual(rest + own)
   })
 })
 

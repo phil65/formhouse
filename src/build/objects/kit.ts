@@ -117,12 +117,20 @@ export class Kit {
   #heap = this.#still
   /** Nothing opens on it: nobody sees what would be behind a door. */
   readonly isShut: boolean
+  /** So many metres the parts of a piece may be from round. */
+  readonly rough: number
   #seed: number
   #count = 0
 
   /** `shut`: all in one, with nothing that opens. */
-  constructor(object: HouseObject, lib: Materials, scene: Scene, { shut = false }: { shut?: boolean } = {}) {
+  constructor(
+    object: HouseObject,
+    lib: Materials,
+    scene: Scene,
+    { shut = false, rough = 0 }: { shut?: boolean; rough?: number } = {},
+  ) {
     this.isShut = shut
+    this.rough = rough
     const entry = CATALOG[object.type]
     ;[this.w, this.d, this.h] = objectSize(object)
     this.object = object
