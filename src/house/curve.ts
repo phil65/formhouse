@@ -83,9 +83,11 @@ export function bentLine(points: number[][], closed: boolean, radius: number): n
   })
   // What is left between two bends, or before the first, would be a stretch too short to have a direction.
   const line: number[][] = []
-  for (const corner of corners)
+  for (const [n, corner] of corners.entries()) {
+    const near = corner.length > 1 || (corners[n - 1]?.length ?? 0) > 1 ? NEAR : 1e-6
     for (const [i, p] of corner.entries())
-      if (!line.length || distance(p, line.at(-1)!) > (i ? 1e-6 : NEAR)) line.push(p)
+      if (!line.length || distance(p, line.at(-1)!) > (i ? 1e-6 : near)) line.push(p)
+  }
   if (closed && line.length > 3 && distance(line[0]!, line.at(-1)!) <= NEAR) line.pop()
   return line.length > 1 ? line : points
 }

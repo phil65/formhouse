@@ -140,16 +140,17 @@ const WORDS: Record<string, string> = {
       }
     },`,
   arc: `arc: ({ center = [0, 0], radius, from = 0, to = 360, z = 0 }: any) => {
+      const exact = (value: number) => Math.round(value * 1e6) / 1e6 + 0
       const count = Math.ceil(Math.abs(to - from) / 90)
       const each = (to - from) / count
       const at = (degrees: number, far: number) => {
         const angle = (degrees * Math.PI) / 180
-        return [center[0] + far * Math.cos(angle), center[1] + far * Math.sin(angle), z]
+        return [exact(center[0] + far * Math.cos(angle)), exact(center[1] + far * Math.sin(angle)), z]
       }
       const outside = radius / Math.cos((each * Math.PI) / 360)
       const path = Array.from({ length: count }, (_, i) => at(from + each * (i + 0.5), outside))
-      if (Math.abs(to - from) === 360) return { path, bend: radius, closed: true }
-      return { path: [at(from, radius), ...path, at(to, radius)], bend: radius }
+      if (Math.abs(to - from) === 360) return { path, bend: exact(radius), closed: true }
+      return { path: [at(from, radius), ...path, at(to, radius)], bend: exact(radius) }
     },`,
   problems: 'problems: () => [],',
   setParam: 'setParam: () => undefined,',

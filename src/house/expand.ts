@@ -349,7 +349,8 @@ export function tubeOf(part: Part): { line: P3[]; size: P2; shares: number[] } {
 
 /** Which way a tube goes where it begins and where it ends: a bend is drawn in short straight pieces, its ends are cut as the bend itself goes. */
 export function endWays({ path = [], bend }: Part, line: P3[]): [P3, P3] {
-  const given = bend === undefined ? line : (distinct(path) as P3[])
+  const bent = bend === undefined ? [] : (distinct(path) as P3[])
+  const given = bent.length > 1 ? bent : line
   return [axisOf(minus(given[1]!, given[0]!)), axisOf(minus(given.at(-1)!, given.at(-2)!))]
 }
 
@@ -418,10 +419,11 @@ export function stripOf(part: Part): P3[][] | undefined {
   const rows = line.map((p, i) => {
     const [before, after] = [line[i - 1] ?? (closed ? line.at(-1)! : p), line[i + 1] ?? (closed ? line[0]! : p)]
     const end = i === 0 ? ends?.[0] : i === line.length - 1 ? ends?.[1] : undefined
-    const [x, y, z] = end ?? axisOf(minus(after, before))
-    const flat = Math.hypot(x, y)
+    const along = axisOf(minus(after, before))
     // What goes steeply up is turned as it was before that.
-    if (flat < 0.45) return undefined
+    if (Math.hypot(along[0], along[1]) < 0.45) return undefined
+    const [x, y, z] = end ?? along
+    const flat = Math.hypot(x, y)
     const [side, up]: [P3, P3] = [[-y / flat, x / flat, 0], [(-z * x) / flat, (-z * y) / flat, flat]] // prettier-ignore
     const [a, b] = size.map((v) => (v * shares[i]!) / 2) as P2
     // As wide around a corner as before and after it: on the slant that is more.

@@ -15,7 +15,7 @@ Changing:
 `
 
 const PICTURES = `Pictures and the person's view:
-- After changes of place you and the person get a picture. Others, at most 4: look(id or {focus, from: "north", "south-west"… or "above", view: floorId or "outside"}); {eyes: "sofa", focus: "fireplace"} as if one sat there; {at: [x, y, z], focus: id or [x, y, z]} from anywhere, z above the ground (upstairs house.get(floorId).elevation + 1.6); {focus: id, alone: true} one piece, front and back; {view: floorId, lines: true} with the cables and pipes. show(…) takes the same for the person but at, also mode: "free", "dollhouse" (into the rooms), "plan" (names, sizes) or "walk" (at eye level). select(ids) selects for them.
+- After changes of place you and the person get a picture. Or 4 at most: look(id or {focus, from: "north", "south-west"… or "above", view: floorId or "outside"}); {eyes: "sofa", focus: "fireplace"} as if one sat there; {at: [x, y, z], focus: id or [x, y, z]} from anywhere, z above the ground (upstairs house.get(floorId).elevation + 1.6); {focus: id, alone: true} one piece, front and back; {view: floorId, lines: true} with the cables and pipes. show(…) takes the same for the person but at, also mode: "free", "dollhouse" (into the rooms), "plan" (names, sizes) or "walk" (at eye level). select(ids) selects for them.
 `
 
 const POSITIONS = `Work out positions in the program, not in your head:

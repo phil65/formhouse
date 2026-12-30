@@ -14,7 +14,7 @@ export const PARTS_GUIDE = `Parts are in the piece's own frame, in metres: x rig
 - text: \`text\`, \`font\` "plain"|"serif"|"hand", \`size\` [width, 0.01, height], \`at\`; reads from the front.
 - piece: a finished thing from the catalog: \`piece\`: "plant", \`size\`, \`at\`, \`surface\`, \`accent\`.
 - All: \`surface\` (needed), \`mirror\` "x", "y" or "xy" makes the other side or all four, \`glow\`: true shines in its color, \`rest\`: true on boards, seats and table tops to put things on.
-- \`repeat\` makes copies of any part, instead of loops and sin/cos: {count, step: [x, y, z]} or {count, to: \`at\` of the last} in a row; {count, around: "x"|"y"|"z", center: [x, y, z]} around an axis (\`angle\`: to the last copy); {count or every: metres, path: [[x, y, z], ...], closed, bend} along a line, where \`at\` counts from the line: x along it, y to its left. A list: rows of rows. The same on several parts repeats them together.
+- \`repeat\` makes copies of any part, instead of loops and sin/cos: {count, step: [x, y, z]} or {count, to: \`at\` of the last} in a row; {count, around: "x"|"y"|"z", center: [x, y, z]} around an axis (\`angle\` < 360: to the last copy); {count or every: metres, path: [[x, y, z], ...], closed, bend} along a line, where \`at\` counts from the line: x along it, y to its left. A list: rows of rows. The same on several parts repeats them together.
 - Up to 400 m. Hundreds of \`piece\` or round parts are slow: use a pattern.
 What makes a piece charming:
 - Think of the real thing: its true size, what it is made of, the two or three details people know it by. A person sits on 0.45, works at 0.75; boards are 0.02 to 0.04 thick, legs 0.04 to 0.07, slats 0.02.

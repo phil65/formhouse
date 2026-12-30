@@ -1,8 +1,9 @@
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { arc } from '../src/agent/arc'
 import { partGeometry } from '../src/build/shapes'
 import { partBoxes } from '../src/house/catalog'
-import { expanded, lineOf } from '../src/house/expand'
+import { expanded, lineOf, stripOf, tubeOf } from '../src/house/expand'
+import { massOf } from '../src/house/mass'
 import type { P2, P3, Part } from '../src/house/schema'
 
 const SURFACE = { surface: 'red' }
@@ -82,4 +83,55 @@ test('arc says what is wrong', () => {
   expect(() => arc({ radius: 1, center: 3 })).toThrow('center is [x, y]')
   expect(() => arc({ radius: 1, from: 0, to: 400 })).toThrow('from 0 to 400 is no part of a circle')
   expect(() => arc({ radius: 1, from: 'east' })).toThrow('from, to and z are numbers')
+})
+
+test('a small part of a wide circle keeps its direction', () => {
+  const all = drawn({ shape: 'tube', ...arc({ radius: 12, from: 0, to: 0.15 }), thick: [17.6, 1], ...SURFACE })
+  // How far the corners at its far end are beside the line that goes out at 0.15 degrees.
+  const [cos, sin] = [Math.cos((0.15 * Math.PI) / 180), Math.sin((0.15 * Math.PI) / 180)]
+  expect(Math.max(...all.map(([x, y]) => y * cos - x * sin))).toBeCloseTo(0, 3)
+})
+
+/** Cubic metres in what is drawn. */
+const volumeOf = (part: Part) => {
+  const all = drawn(part)
+  let volume = 0
+  for (let i = 0; i < all.length; i += 3) {
+    const [[a, b, c], [d, e, f], [g, h, k]] = [all[i]!, all[i + 1]!, all[i + 2]!]
+    volume += (a * (e * k - f * h) - b * (d * k - f * g) + c * (d * h - e * g)) / 6
+  }
+  return Math.abs(volume)
+}
+
+describe('bent tubes with odd paths', () => {
+  test('a steep strip does not twist where it bends', () => {
+    const steep: Part = { shape: 'tube', path: [[0, 0, 0], [1, 0, 3.5], [4.5, 0, 2.5]], bend: 4, thick: [0.4, 0.05], ...SURFACE } // prettier-ignore
+    const line = lineOf(steep)
+    const long = line.slice(1).reduce((sum, p, i) => sum + Math.hypot(...p.map((v, k) => v - line[i]![k]!)), 0)
+    // Twisted, it would be as thin as nothing on its way.
+    expect(volumeOf(steep) / (long * 0.4 * 0.05)).toBeCloseTo(1, 2)
+  })
+  test('widths stay where they are said', () => {
+    const { line, shares, size } = tubeOf({ shape: 'tube', path: [[0, 0, 0], [1, 1, 0], [1.0001, 1.0001, 0]], bend: 0.1, widths: [0.02, 0.02, 0.2], ...SURFACE }) // prettier-ignore
+    expect(line).toHaveLength(3)
+    expect(shares[1]! * size[0]).toBeCloseTo(0.02, 6)
+  })
+  test('a slanted strip with a foot is measured as the strip it is', () => {
+    const leg: Part = { shape: 'tube', path: [[0, 0, 0], [0.5, 0, 1], [1.5, 0, 0.5]], bend: 2, thick: [1, 0.02], foot: true, ...SURFACE } // prettier-ignore
+    expect(stripOf(leg)).toBeDefined()
+    const [low, there] = [Math.min(...partBoxes(leg).map(({ min }) => min[0]!)), Math.min(...drawn(leg).map(([x]) => x))] // prettier-ignore
+    expect(low).toBeCloseTo(there, 2)
+  })
+  test('one without a length is drawn, also with a foot', () => {
+    const none: Part = { shape: 'tube', path: [[1, 0, 0], [1, 0, 0]], bend: 0.1, thick: 0.02, foot: true, ...SURFACE } // prettier-ignore
+    expect(() => partGeometry(none)).not.toThrow()
+  })
+  test('one that stands up from the floor does not reach below it', () => {
+    const pipe: Part = { shape: 'tube', path: [[0, 0, 0], [0, 0, 1], [1, 0, 1]], bend: 1, thick: 0.4, ...SURFACE } // prettier-ignore
+    expect(Math.min(...partBoxes(pipe).map(({ min }) => min[2]!))).toBeCloseTo(0, 6)
+  })
+  test('half of a band weighs what is drawn of it', () => {
+    const band: Part = { shape: 'tube', ...arc({ radius: 1, from: 0, to: 90 }), thick: [1.8, 1], profile: [[0.5, 0], [1, 0], [1, 1], [0.5, 1]], surface: 'red', material: 'water' } // prettier-ignore
+    expect(massOf({ type: 'custom', parts: [band] } as never)!.kg / 1000 / volumeOf(band)).toBeCloseTo(1, 2)
+  })
 })

@@ -827,7 +827,9 @@ part('hoop', { shape: 'tube', ...arc({ center: [0.1, 0], radius: r / 3 }), thick
     const made = await fileOf({ type: 'custom', parts: draft.parts, recipe: { steps, values: {}, controls: [] } })
     expect(made.fixed).toBeUndefined()
     const wide = await rebuild({ steps, values: { radius: 2 } }, undefined)
-    expect((await checkProp(made.text, { options: { radius: 2 } })).parts).toEqual(wide.draft.parts)
+    // A file has its numbers to a tenth of a millimetre.
+    const parts = JSON.parse(JSON.stringify(wide.draft.parts, (_, v) => (typeof v === 'number' ? Math.round(v * 1e4) / 1e4 + 0 : v))) // prettier-ignore
+    expect((await checkProp(made.text, { options: { radius: 2 } })).parts).toEqual(parts)
   })
 
   test('what no file can do is one with the parts as they are, and it says why', async () => {

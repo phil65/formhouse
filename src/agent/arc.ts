@@ -4,8 +4,8 @@ import { type Bag, fail, isBag } from './program.js'
 
 const USAGE = 'arc({center: [x, y], radius, from, to, z}): from and to in degrees, 0 = right, 90 = back'
 
-/** To a tenth of a millimetre, as a file of a piece has it. */
-const exact = (value: number) => Math.round(value * 1e4) / 1e4 + 0
+/** Short to read, and exact enough that a small part of a wide circle still has its direction. */
+const exact = (value: number) => Math.round(value * 1e6) / 1e6 + 0
 
 /** What a tube or a `repeat` takes: the corners around the circle, rounded by its radius, so it is one and no polygon. */
 export function arc(given: unknown): { path: P3[]; bend: number; closed?: true } {

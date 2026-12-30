@@ -86,7 +86,7 @@ Copies of a part: with `step` or `to` in a row, with `around` around an axis, wi
 - **`to`**: `[number, number, number]`. Instead: `at` of the last one.
 - **`around`**: `'x' | 'y' | 'z' | [number, number, number]`. The axis they are around, or the way it points; each is turned with it.
 - **`center`**: `[number, number, number]`. A point on that axis; without it the origin of the object.
-- **`angle`**: `number`. Degrees from the first to the last, which stands there; without it all the way round.
+- **`angle`**: `number`. Degrees from the first to the last, which stands there; without it, or from 360 on, as many steps as copies: all the way round.
 - **`upright`**: `[number, number, number]`. Around an axis: they stay upright, hanging from this point of the first one (gondolas).
 - **`path`**: `[number, number, number][]`. Points in the object's frame, a line as that of a tube. The part is made at the origin: `at` and all its points count from a place on the line, x the way it goes, y to its left.
 - **`every`**: `number`. Path: metres from one to the next, instead of `count`.
@@ -151,7 +151,7 @@ Parts are in the piece's own frame, in metres: x right, y back, z up, the front 
 - text: `text`, `font` "plain"|"serif"|"hand", `size` [width, 0.01, height], `at`; reads from the front.
 - piece: a finished thing from the catalog: `piece`: "plant", `size`, `at`, `surface`, `accent`.
 - All: `surface` (needed), `mirror` "x", "y" or "xy" makes the other side or all four, `glow`: true shines in its color, `rest`: true on boards, seats and table tops to put things on.
-- `repeat` makes copies of any part, instead of loops and sin/cos: {count, step: [x, y, z]} or {count, to: `at` of the last} in a row; {count, around: "x"|"y"|"z", center: [x, y, z]} around an axis (`angle`: to the last copy); {count or every: metres, path: [[x, y, z], ...], closed, bend} along a line, where `at` counts from the line: x along it, y to its left. A list: rows of rows. The same on several parts repeats them together.
+- `repeat` makes copies of any part, instead of loops and sin/cos: {count, step: [x, y, z]} or {count, to: `at` of the last} in a row; {count, around: "x"|"y"|"z", center: [x, y, z]} around an axis (`angle` < 360: to the last copy); {count or every: metres, path: [[x, y, z], ...], closed, bend} along a line, where `at` counts from the line: x along it, y to its left. A list: rows of rows. The same on several parts repeats them together.
 - Up to 400 m. Hundreds of `piece` or round parts are slow: use a pattern.
 
 What makes a piece charming:

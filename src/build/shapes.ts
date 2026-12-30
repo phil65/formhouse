@@ -179,6 +179,8 @@ function tube(part: Part, rough: number): THREE.BufferGeometry {
     const after = points[i + 1] ?? (closed ? points[0]! : points[i]!)
     return after.clone().sub(before).normalize()
   })
+  // Which side is up is told by the first piece as it is drawn: the next ones go on from that.
+  const isSteep = Math.abs(tangents[0]!.y) > 0.95
   if (bend !== undefined && !closed && line.length > 1) {
     const [first, last] = endWays(part, line)
     tangents[0] = toThree(first)
@@ -199,7 +201,7 @@ function tube(part: Part, rough: number): THREE.BufferGeometry {
   const section = sectionOf(profile)
   // Carried along the path, so that the skin doesn't twist; a strip stands upright as far as it can.
   const up = new THREE.Vector3(0, 1, 0)
-  let side = Math.abs(tangents[0]!.y) > 0.95 ? new THREE.Vector3(1, 0, 0) : up.clone()
+  let side = isSteep ? new THREE.Vector3(1, 0, 0) : up.clone()
   let rings = points.map((p, i) => {
     const t = tangents[i]!
     if (flat && Math.abs(t.y) < 0.9) side = up.clone()
