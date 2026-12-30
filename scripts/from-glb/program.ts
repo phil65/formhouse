@@ -210,6 +210,27 @@ class Program {
       const more: Record<string, Code> = {}
       if (row) {
         const [from, to] = [this.#stretch.ends(own), this.#stretch.ends(row.items.at(-1)!)]
+        const ownSpan = own.high[row.axis] - own.low[row.axis]
+        // Touching side-by-side ribs (e.g. channelled sofa cushions) must stretch their own width together with `step`.
+        const isTouchingRibs =
+          own.part.shape === 'outline' &&
+          !own.part.flat &&
+          ((row.axis === 0 && own.part.rotate === 90) || (row.axis === 1 && !own.part.rotate)) &&
+          Math.abs(row.step - ownSpan) < 0.004
+        if (isTouchingRibs) {
+          const total = minus(to[row.axis][1], from[row.axis][0])
+          const step1 = times(total, 1 / row.items.length)
+          const step: Code[] = [0, 1, 2].map((k) => (k === row.axis ? step1 : sum(0)))
+          more.repeat = `{ count: ${row.items.length}, step: ${textOf(step)} }`
+          const fields = this.#fields(own, more)
+          fields.thick = plus(step1, sum(-0.002))
+          const at = [...(fields.at as Code[])]
+          at[row.axis] = plus(from[row.axis][0], times(step1, 0.5))
+          fields.at = at
+          for (const one of row.items) this.#still.delete(one)
+          this.#parts.push(`      ${partText(`'${this.#named(own)}'`, fields)},`)
+          continue
+        }
         const step = [0, 1, 2].map((k) => times(minus(to[k]![0], from[k]![0]), 1 / (row.items.length - 1)))
         more.repeat = `{ count: ${row.items.length}, step: ${textOf(step)} }`
         for (const one of row.items) this.#still.delete(one)

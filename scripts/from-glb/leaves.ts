@@ -132,7 +132,7 @@ export function leavesOf(fronts: readonly Front[], { stretch, paint, part }: Wri
     const own = OWN.filter((key) => !told.includes(key)).map(
       (key) => `    const ${key} = ${textOf(first!.call[key])}\n`,
     )
-    const body = bodyOf(seen, first!.front.side, isSided, moves, { stretch, paint, part })
+    const body = bodyOf(seen, first!.front.side, isSided, moves, fronts, { stretch, paint, part })
     const used = own.filter((line) => new RegExp(`\\b${/const (\w+)/.exec(line)![1]}\\b`).test(body))
     const idOf = (id: string) => {
       const all = count > 1 ? `${count}.${id}` : id
@@ -164,18 +164,39 @@ function isLike(one: Front, other: Front, stretch: Stretch): boolean {
   return mine!.every((item, i) => {
     const twin = yours![i]!
     if (item.surface !== twin.surface || item.part.shape !== twin.part.shape) return false
+    if ((item.part.cut?.length ?? 0) !== (twin.part.cut?.length ?? 0)) return false
     const along = stretch.ends(item)[1]
     const [a, b] = [
       within(item, one, true, along, gripOf(item, one)),
       within(twin, other, true, stretch.ends(twin)[1], gripOf(twin, other)),
     ]
+    if (item.part.cut?.length && placed(item, a)?.cut !== placed(twin, b)?.cut) return false
     return isAlike(item, twin, 1) && isSame(a as Code, b as Code)
   })
 }
 
-function bodyOf(front: Front, side: number, isSided: boolean, name: string, writer: Writer): string {
+function bodyOf(
+  front: Front,
+  side: number,
+  isSided: boolean,
+  name: string,
+  allFronts: readonly Front[],
+  writer: Writer,
+): string {
   const { stretch, paint, part } = writer
   const [face, back] = stretch.ends({ ...front, what: front.moves, part: { shape: 'box' } })[1]
+  // Flush doors/drawers that meet another front at the same plane need a tiny bevel so the seam stays visible.
+  const flushSeam = allFronts.some(
+    (other) =>
+      other !== front &&
+      Math.abs(other.low[1] - front.low[1]) < 0.004 &&
+      ((Math.min(Math.abs(other.low[2] - front.high[2]), Math.abs(front.low[2] - other.high[2])) < 0.004 &&
+        other.low[0] < front.high[0] - 0.01 &&
+        other.high[0] > front.low[0] + 0.01) ||
+        (Math.min(Math.abs(other.low[0] - front.high[0]), Math.abs(front.low[0] - other.high[0])) < 0.004 &&
+          other.low[2] < front.high[2] - 0.01 &&
+          other.high[2] > front.low[2] + 0.01)),
+  )
   const used = new Map<string, number>()
   const lines = front.items
     .toSorted((a, b) => Number(b.what === front.moves) - Number(a.what === front.moves) || order(a, b))
@@ -183,6 +204,10 @@ function bodyOf(front: Front, side: number, isSided: boolean, name: string, writ
       const ends = within(item, front, isSided, stretch.ends(item)[1], gripOf(item, front))
       const fields = placed(item, ends)
       if (!fields) return []
+      if (flushSeam && item.what === front.moves && item.part.shape === 'box' && !fields.round && !fields.bevel) {
+        const minSide = Math.min(...(item.part.size ?? [0.016]))
+        fields.bevel = Math.round(Math.min(0.004, 0.25 * minSide) * 1000) / 1000
+      }
       const word = item.what === front.moves ? name : `${name} ${item.what}`
       const count = (used.get(word) ?? 0) + 1
       used.set(word, count)

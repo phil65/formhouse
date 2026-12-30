@@ -1,5 +1,6 @@
 /** What a model is made of: every shape one sees, with the simple one that fits it, and which of them are alike. */
 import { type Fit, fitsOf, shiftPart } from './fit'
+import { withGrooves } from './grooves'
 import { apart, partShapes, type Shape, shapeOf, type V3 } from './mesh'
 import { offBetween, placesOn, Surface } from './near'
 import { around, boxPart, split } from './split'
@@ -68,7 +69,7 @@ function fitted(shape: Shape, origin = shape, depth = 0): Bit[] {
             : [{ shape: one, from: origin, fits: own }]
         })
     : [{ shape, from: origin, fits }]
-  return depth ? bits : [...bits, ...leftOver(shape, bits)]
+  return depth ? bits : [...bits.flatMap(withGrooves), ...leftOver(shape, bits)]
 }
 
 /** Metres from where on something that sits on a shape is no part of it: a handle that is one piece with its door. */

@@ -133,41 +133,139 @@ export function placed(thing: Thing, ends: Ends, keepsCorners = true): Record<st
   return cuts ? { ...looksOf(thing.part), ...place, cut: cuts } : undefined
 }
 
-/** Shifts or stretches cuts that belong to a fitted part (such as the hollow core of a lampshade). */
+/** Shifts or stretches cuts that belong to a fitted part (hollow lampshade cores, face grooves/channels). */
 function placedCuts(thing: Thing, ends: Ends): string | undefined {
   const { part, low, high } = thing
   const delta = ([0, 1, 2] as const).map((k) => minus(ends[k][0], sum(low[k])))
   const stretched = ([0, 1, 2] as const).filter((k) => !isNear(minus(ends[k][1], ends[k][0]), sum(high[k] - low[k])))
-  const items: string[] = []
-  for (const cut of part.cut ?? []) {
-    if (stretched.length && (cut.rotate || cut.shape !== 'cylinder')) return undefined
-    const cutAt = (cut.at ?? [0, 0, 0]) as V3
-    const nextAt = ([0, 1, 2] as const).map((k) =>
-      stretched.includes(k)
-        ? k === 2
-          ? plus(ends[k][0], sum(cutAt[k] - low[k]))
-          : times(plus(...ends[k]), 0.5)
-        : plus(sum(cutAt[k]), delta[k]!),
-    )
-    const size = cut.size
-      ? ([0, 1, 2] as const).map((k) =>
-          stretched.includes(k)
-            ? plus(minus(ends[k][1], ends[k][0]), sum(cut.size![k]! - (high[k] - low[k])))
-            : sum(cut.size![k]!),
-        )
-      : undefined
-    const fields: Record<string, Code> = {
-      ...looksOf(cut as Part),
-      ...(size && { size }),
-      at: nextAt,
-    }
-    items.push(
-      `{ ${Object.entries(fields)
-        .map(([k, v]) => `${k}: ${textOf(v)}`)
-        .join(', ')} }`,
-    )
+  const span = ([0, 1, 2] as const).map((k) => high[k] - low[k])
+  const frac = (k: Axis, v: number): Sum => {
+    if (!stretched.includes(k) || span[k]! < 1e-6) return plus(sum(v), delta[k]!)
+    const share = (v - low[k]) / span[k]!
+    return plus(ends[k][0], minus(ends[k][1], ends[k][0]), share)
   }
-  return `[${items.join(', ')}]`
+  interface ReadyCut {
+    shape: string
+    size?: Sum[]
+    at: Sum[]
+    rest: Record<string, Code>
+    rawAt: V3
+  }
+  const ready: ReadyCut[] = []
+  for (const cut of part.cut ?? []) {
+    const cutAt = (cut.at ?? [0, 0, 0]) as V3
+    const tilt = Array.isArray(cut.rotate) ? cut.rotate : [0, 0, cut.rotate ?? 0]
+    const onlyX = !tilt[1] && !tilt[2] && stretched.every((k) => k === 0)
+    if (stretched.length) {
+      if (cut.shape === 'cylinder') {
+        if (cut.rotate) return undefined
+      } else if (cut.shape === 'box') {
+        if (cut.rotate && !onlyX) return undefined
+      } else {
+        return undefined
+      }
+    }
+    const rest = looksOf(cut as Part)
+    delete rest.shape
+    let size: Sum[] | undefined
+    let nextAt: Sum[]
+    if (cut.shape === 'box' && cut.size) {
+      size = [sum(cut.size[0]!), sum(cut.size[1]!), sum(cut.size[2]!)]
+      nextAt = [0, 1, 2].map((k) => plus(sum(cutAt[k]!), delta[k]!))
+      for (const k of stretched) {
+        const s = cut.size[k]!
+        const cLow = k === 2 ? cutAt[2] : cutAt[k]! - s / 2
+        const cHigh = k === 2 ? cutAt[2] + s : cutAt[k]! + s / 2
+        const cMid = (cLow + cHigh) / 2
+        // Narrow groove width or shallow face-depth stays fixed while its position follows proportionally.
+        const isThin = s <= 0.012 || (s < 0.04 && (cLow < low[k] - 0.002 || cHigh > high[k] + 0.002))
+        if (isThin) {
+          size[k] = sum(s)
+          const pos =
+            cLow < low[k] - 0.002
+              ? plus(ends[k][0], sum(cutAt[k]! - low[k]))
+              : cHigh > high[k] + 0.002
+                ? plus(ends[k][1], sum(cutAt[k]! - high[k]))
+                : frac(k, cMid)
+          nextAt[k] = k === 2 && cLow >= low[k] - 0.002 && cHigh <= high[k] + 0.002 ? plus(pos, sum(-s / 2)) : pos
+        } else {
+          // Long run of a groove stretches with the face, preserving edge overhangs if full-span.
+          const a = cLow < low[k] - 0.002 ? plus(ends[k][0], sum(cLow - low[k])) : frac(k, cLow)
+          const b = cHigh > high[k] + 0.002 ? plus(ends[k][1], sum(cHigh - high[k])) : frac(k, cHigh)
+          size[k] = minus(b, a)
+          nextAt[k] = k === 2 ? a : times(plus(a, b), 0.5)
+        }
+      }
+    } else {
+      nextAt = ([0, 1, 2] as const).map((k) =>
+        stretched.includes(k)
+          ? k === 2
+            ? plus(ends[k][0], sum(cutAt[k] - low[k]))
+            : times(plus(...ends[k]), 0.5)
+          : plus(sum(cutAt[k]), delta[k]!),
+      )
+      size = cut.size
+        ? ([0, 1, 2] as const).map((k) =>
+            stretched.includes(k)
+              ? plus(minus(ends[k][1], ends[k][0]), sum(cut.size![k]! - (high[k] - low[k])))
+              : sum(cut.size![k]!),
+          )
+        : undefined
+    }
+    ready.push({ shape: cut.shape, size, at: nextAt, rest, rawAt: cutAt })
+  }
+  const formatCut = (c: ReadyCut, atCode: Code = c.at) => {
+    const fields: Record<string, Code> = {
+      shape: `'${c.shape}'`,
+      ...(c.size && { size: c.size }),
+      at: atCode,
+      ...c.rest,
+    }
+    return `{ ${Object.entries(fields)
+      .map(([k, v]) => `${k}: ${textOf(v)}`)
+      .join(', ')} }`
+  }
+  // Compact 3+ evenly spaced identical cuts into a single Array.from(...) expression.
+  const entries: string[] = []
+  let i = 0
+  while (i < ready.length) {
+    const first = ready[i]!
+    const sig = (c: ReadyCut) => `${c.shape}|${c.size ? textOf(c.size) : ''}|${textOf(Object.entries(c.rest).flat())}`
+    const baseSig = sig(first)
+    let j = i + 1
+    while (j < ready.length && sig(ready[j]!) === baseSig) j++
+    const run = ready.slice(i, j)
+    let compacted = false
+    if (run.length >= 3) {
+      for (const axis of [0, 1, 2] as const) {
+        const otherSame = [0, 1, 2].every(
+          (k) => k === axis || run.every((c) => Math.abs(c.rawAt[k]! - first.rawAt[k]!) < 0.002),
+        )
+        if (!otherSame) continue
+        const stepRaw = (run.at(-1)!.rawAt[axis]! - first.rawAt[axis]!) / (run.length - 1)
+        if (Math.abs(stepRaw) < 0.01) continue
+        if (!run.every((c, idx) => Math.abs(c.rawAt[axis]! - (first.rawAt[axis]! + idx * stepRaw)) < 0.003)) continue
+        const stepSum = times(minus(run.at(-1)!.at[axis]!, first.at[axis]!), 1 / (run.length - 1))
+        const atExpr = [0, 1, 2].map((k) =>
+          k === axis ? `(${textOf(first.at[k]!)}) + i * (${textOf(stepSum)})` : textOf(first.at[k]!),
+        )
+        const fields: Record<string, Code> = {
+          shape: `'${first.shape}'`,
+          ...(first.size && { size: first.size }),
+          ...first.rest,
+        }
+        const body = `{ ${Object.entries(fields)
+          .map(([k, v]) => `${k}: ${textOf(v)}`)
+          .join(', ')}, at: [${atExpr.join(', ')}] }`
+        entries.push(`...Array.from({ length: ${run.length} }, (_, i) => (${body}))`)
+        compacted = true
+        break
+      }
+    }
+    if (!compacted) for (const c of run) entries.push(formatCut(c))
+    i = j
+  }
+  return `[${entries.join(', ')}]`
 }
 
 function placedBy(thing: Thing, ends: Ends, keepsCorners = true): Record<string, Code> | undefined {
@@ -327,6 +425,7 @@ const sameOf = ({ size, outline, holes, sections, profile, path, lines, thick, w
 const looksOf = ({
   shape,
   round,
+  bevel,
   top,
   bend,
   closed,
@@ -343,6 +442,7 @@ const looksOf = ({
     Object.entries({
       shape: `'${shape}'`,
       round,
+      bevel,
       top,
       bend,
       closed,

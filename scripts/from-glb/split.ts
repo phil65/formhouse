@@ -24,7 +24,7 @@ export function split(shape: Shape, most: Apart, canSlice = true, perPart = 0.00
   const visible = allPoints.filter((at) => surface.isSeen(at))
   const given = { surface, points: visible.length ? visible : allPoints }
   const ways = [
-    ...(flatShare(shape) >= 0.2 ? [{ parts: boxesIn(shape), each: Math.min(perPart, 0.0002) }] : []),
+    ...(flatShare(shape) >= 0.2 ? [{ parts: boxesIn(shape), each: Math.min(perPart, 0.0003) }] : []),
     ...AXES.map((axis) => ({ parts: slabsIn(shape, axis), each: perPart })),
   ]
     .map(({ parts, each }) => ({
