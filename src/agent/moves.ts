@@ -213,7 +213,13 @@ export function readStations(house: House, object: HouseObject, raw: unknown) {
     const spot = resolvePlace(house, { ...object, floor: here.id, position: before.at }, place, before.at)
     const floor = spot.floor === undefined ? streetFloor(house) : floorOf(spot.floor)
     if (!floor || (spot.floor === undefined && here !== floor && i0(before))) throw wrong(OUTSIDE)
-    const resting = restingPose(house, { ...object, ...spot, floor: spot.floor, lift: spot.lift } as HouseObject)
+    const resting = restingPose(house, {
+      ...object,
+      ...spot,
+      floor: spot.floor,
+      lift: spot.lift,
+      stands: spot.stands,
+    } as HouseObject)
     return {
       floor,
       at: spot.position,

@@ -4,7 +4,7 @@ import { type Column, column, columnsOf } from './filled.js'
 import { Grid, isNearer, REACH } from './grid.js'
 import { depthAt, type Face, faceOff, faceT, footprint, frontOf, liftOf, roomFaces } from './place.js'
 import { bounds, pointInPolygon, wallPoint } from './plan.js'
-import type { Floor, HouseObject, P2, Room } from './schema.js'
+import type { Floor, House, HouseObject, P2, Room } from './schema.js'
 import { isStairs } from './stairs.js'
 
 /** So far from a door, or from a thing, one has to stand to use it. */
@@ -26,10 +26,13 @@ const BESIDE = 0.35
 /** As deep as a shelf for books. */
 const THIN = 0.18
 
+/** Those among which a thing is: what it stands on says how high it is. */
+type Things = Pick<House, 'objects'>
+
 /** What one walks around, not over or under. */
-export const isInTheWay = (object: HouseObject): boolean => {
+export const isInTheWay = (house: Things, object: HouseObject): boolean => {
   const [width, depth, height] = objectSize(object)
-  return liftOf(object) < 0.3 && height > 0.12 && Math.max(width, depth) > 0.24
+  return liftOf(house, object) < 0.3 && height > 0.12 && Math.max(width, depth) > 0.24
 }
 
 /** The middle of each door and passage of a room, on its wall, with the way into the room. */
@@ -142,13 +145,18 @@ export class Ways {
   }
 
   /** What one gets to, of these. */
-  #reachable(free: Uint8Array, doors: P2[], objects: readonly HouseObject[]): { doors: P2[]; used: HouseObject[] } {
+  #reachable(
+    free: Uint8Array,
+    doors: P2[],
+    objects: readonly HouseObject[],
+    house: Things,
+  ): { doors: P2[]; used: HouseObject[] } {
     const { reached, there } = this.#most(free, doors)
     return {
       doors: there,
       used: objects.filter(
         (one) =>
-          isInTheWay(one) &&
+          isInTheWay(house, one) &&
           objectSize(one)[0] >= LARGE &&
           sidesOf(one, this.#faces)
             .flat()
@@ -159,16 +167,17 @@ export class Ways {
 
   /** Whether all doors and all that is large can be reached as before once this is there, and it as well. */
   leaves(others: readonly HouseObject[], object: HouseObject): boolean {
+    const house = { objects: others as HouseObject[] }
     if (this.#taken?.objects !== others) {
       const free = this.#empty.slice()
-      for (const one of others) if (isInTheWay(one)) this.#take(free, one)
-      this.#taken = { objects: others, free, ...this.#reachable(free, this.#doors, others) }
+      for (const one of others) if (isInTheWay(house, one)) this.#take(free, one)
+      this.#taken = { objects: others, free, ...this.#reachable(free, this.#doors, others, house) }
     }
-    if (!isInTheWay(object)) return true
+    if (!isInTheWay(house, object)) return true
     const { doors, used } = this.#taken
     const free = this.#taken.free.slice()
     this.#take(free, object)
-    const now = this.#reachable(free, doors, [...used, object])
+    const now = this.#reachable(free, doors, [...used, object], house)
     const isUsed = objectSize(object)[0] < LARGE || now.used.includes(object)
     return isUsed && now.doors.length === doors.length && used.every((one) => now.used.includes(one))
   }
@@ -180,8 +189,9 @@ export class Ways {
    * one puts aside, such as a chair.
    */
   reach(objects: readonly HouseObject[], open: readonly P2[] = [], ends: ReadonlyMap<string, P2[]> = new Map()): Reach {
+    const house = { objects: objects as HouseObject[] }
     const free = this.#empty.slice()
-    for (const one of objects) for (const column of obstaclesOf(one)) this.#grid.block(free, column)
+    for (const one of objects) for (const column of obstaclesOf(house, one)) this.#grid.block(free, column)
     const parts: Uint8Array[] = []
     const partsAt = (points: readonly P2[]): Set<number> => {
       const begins = points.map((at) => this.#grid.near(free, at, AT_DOOR)).filter((begin) => begin >= 0)
@@ -201,9 +211,9 @@ export class Ways {
       sidesOf(one, this.#faces)
         .flat()
         .some((at) => parts.some((part) => this.#grid.near(part, at, AT_THING) >= 0))
-    const seats = objects.filter((one) => isSeat(one) && isAt(one))
+    const seats = objects.filter((one) => isSeat(house, one) && isAt(one))
     const used = objects
-      .filter(isGoal)
+      .filter((one) => isGoal(house, one))
       .filter((one) => isAt(one) || (isLow(one) && seats.some((seat) => isBeside(one, seat))))
     return { doors, isShut, used: new Set(used.map(({ id }) => id)) }
   }
@@ -235,24 +245,24 @@ export function sidesOf(object: HouseObject, faces: readonly Face[]): [before: P
 
 const hangs = ({ type }: HouseObject) => CATALOG[type]?.stands === 'ceiling'
 /** Large things somebody goes to: no plant, no curtain, no mirror that stands at the wall. */
-export function isGoal(object: HouseObject): boolean {
+export function isGoal(house: Things, object: HouseObject): boolean {
   const [width, depth] = objectSize(object)
-  if (!isInTheWay(object) || hangs(object) || width < LARGE || depth < THIN) return false
-  return !['plant', 'christmastree'].includes(object.type) && obstaclesOf(object).length > 0
+  if (!isInTheWay(house, object) || hangs(object) || width < LARGE || depth < THIN) return false
+  return !['plant', 'christmastree'].includes(object.type) && obstaclesOf(house, object).length > 0
 }
 export const isLow = (object: HouseObject) => objectSize(object)[2] <= SEAT_HIGH
-export const isSeat = (object: HouseObject) => {
+export const isSeat = (house: Things, object: HouseObject) => {
   const [width, depth, height] = objectSize(object)
-  return isInTheWay(object) && Math.max(width, depth) <= SEAT && height <= SEAT_HIGH
+  return isInTheWay(house, object) && Math.max(width, depth) <= SEAT && height <= SEAT_HIGH
 }
 export const isBeside = (object: HouseObject, seat: HouseObject) =>
   footprint(seat).some((corner) => isNearer(corner, footprint(object), BESIDE))
 
 /** What of a thing one has to walk around. */
-export function obstaclesOf(object: HouseObject): Column[] {
+export function obstaclesOf(house: Things, object: HouseObject): Column[] {
   const [width, depth, height] = objectSize(object)
-  const lift = liftOf(object)
-  if (hangs(object) || Math.max(width, depth) < LARGE || isSeat(object) || lift > UNDER || lift + height < ONTO)
+  const lift = liftOf(house, object)
+  if (hangs(object) || Math.max(width, depth) < LARGE || isSeat(house, object) || lift > UNDER || lift + height < ONTO)
     return []
   const parts = isStairs(object.type) ? undefined : columnsOf(object)
   if (parts) return parts.filter(({ low, high }) => low + lift < UNDER && high + lift > ONTO)

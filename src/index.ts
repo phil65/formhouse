@@ -9,16 +9,8 @@ export { type Problem, type Warning, WARNING_KINDS, type WarningKind, warningLin
 export { houseSchema } from './house/json-schema.js'
 export { FORMAT } from './house/format.js'
 export { ATTIC, blankFlat, blankHouse } from './house/blank.js'
-export {
-  type Box,
-  CATALOG,
-  type CatalogEntry,
-  objectSize,
-  partBoxes,
-  partSize,
-  partsSize,
-  topOf,
-} from './house/catalog.js'
+export { type Box, CATALOG, type CatalogEntry, objectSize, partBoxes, partSize, partsSize } from './house/catalog.js'
+export { liftOf, readStands, type Rest, restNamed, restsOf, topOf } from './house/rests.js'
 export { expanded } from './house/expand.js'
 export {
   CSS_COLORS,
@@ -106,6 +98,7 @@ export {
   roomArea,
   slide,
   stairOpenings,
+  standsOn,
 } from './house/place.js'
 export { canTurn, moveOps, removeOps, settledAngle, turnedTo, turnOps } from './house/move.js'
 export { align, canStandOn, drag, type Guide, onTop, type Spot } from './house/snap.js'

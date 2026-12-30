@@ -72,7 +72,7 @@ const sizeText = (o: HouseObject) => {
 const facingText = (o: HouseObject) => (hasFront(o) ? `faces ${facing(o.rotation)}` : '')
 
 /** What is to be said of a thing after its place. */
-const restOf = (house: House, o: HouseObject) => fields(asTold(house, o), 'from', 'lift', 'surface', 'accent')
+const restOf = (house: House, o: HouseObject) => fields(asTold(house, o), 'from', 'lift', 'stands', 'surface', 'accent')
 
 const joined = (head: string, facts: string[]) => [head, ...facts.filter(Boolean)].join(', ')
 

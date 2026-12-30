@@ -99,14 +99,14 @@ export default function wardrobe(_: Where, _dice: Dice, set: OptionsOf<typeof op
     parts: [
       ends.map((x, i) => part(`side ${i + 1}`, { shape: 'box', size: [BOARD, DEEP, top - 0.06], at: [x, 0, 0.06], surface: wood })),
       part('back', { shape: 'box', size: [width - 0.03, 0.01, top - 0.08], at: [0, DEEP / 2 - 0.006, 0.07], surface: wood }),
-      [0.06, ...(set.drawers ? [from - 0.018] : []), top - BOARD].map((z, i) =>
-        part(`floor ${i + 1}`, { shape: 'box', size: [width - 0.03, DEEP - 0.012, BOARD], at: [0, -0.002, z], surface: wood })),
+      [0.06, ...(set.drawers ? [from - 0.018] : []), top - BOARD].map((z, i, all) =>
+        part(`floor ${i + 1}`, { shape: 'box', size: [width - 0.03, DEEP - 0.012, BOARD], at: [0, -0.002, z], surface: wood, rest: crown === 0 && i === all.length - 1 })),
       rooms,
       part('plinth', { shape: 'box', size: [width - 0.04, DEEP - 0.05, 0.07], at: [0, 0.01, 0], surface: wood }),
       Array.from({ length: doors }, (_, i) => door(i)),
       crown > 0 && [
         part('cornice', { shape: 'box', size: [width + 0.04, DEEP + 0.04, 0.04], at: [0, -0.01, height - crown], round: 0.01, surface: wood }),
-        part('crown', { shape: 'box', size: [width + 0.09, DEEP + 0.09, 0.032], at: [0, -0.01, height - 0.032], round: 0.012, surface: wood }),
+        part('crown', { shape: 'box', size: [width + 0.09, DEEP + 0.09, 0.032], at: [0, -0.01, height - 0.032], round: 0.012, surface: wood, rest: true }),
       ],
     ],
   }

@@ -15,6 +15,7 @@ import {
   roomFaces,
   slide,
 } from '../src/house/place'
+import { liftOf } from '../src/house/rests'
 import type { House, HouseObject, P2, Rect } from '../src/house/schema'
 
 const house = example as unknown as House
@@ -145,18 +146,21 @@ test('what hangs goes to a wall beside something, not into the air or over a doo
 })
 
 test('on top of something', () => {
-  expect(at('candles', { on: 'hall-dresser' }, house)).toEqual({
+  expect(at('candles', { on: 'hall-dresser' }, house)).toMatchObject({
     floor: 'ground',
     position: [6.7, 3.4],
     rotation: 270,
-    lift: 0.85,
+    stands: 'hall-dresser',
   })
+  const high = (type: string, on: string) =>
+    liftOf(house, { id: 'new', type, ...at(type, { on }, house) } as HouseObject)
+  expect(high('candles', 'hall-dresser')).toBe(0.85)
   expect(warn({ type: 'candles', ...at('candles', { on: 'hall-dresser' }, house) }, house)).toEqual([])
   // Seats and beds carry things on their seat or mattress, not on top of the backrest or headboard.
-  expect(at('cat', { on: 'sofa' }, house).lift).toBeCloseTo(0.45, 2)
-  expect(at('cat', { on: 'armchair' }, house).lift).toBeCloseTo(0.47, 2)
-  expect(at('cat', { on: 'chair-1' }, house).lift).toBeCloseTo(0.49, 2)
-  expect(at('cat', { on: 'double-bed' }, house).lift).toBeCloseTo(0.56, 2)
+  expect(high('cat', 'sofa')).toBeCloseTo(0.45, 2)
+  expect(high('cat', 'armchair')).toBeCloseTo(0.47, 2)
+  expect(high('cat', 'chair-1')).toBeCloseTo(0.49, 2)
+  expect(high('cat', 'double-bed')).toBeCloseTo(0.56, 2)
   expect(warn({ type: 'cat', ...at('cat', { on: 'sofa' }, house) }, house)).toEqual([])
   expect(warn({ type: 'cat', ...at('cat', { on: 'double-bed' }, house) }, house)).toEqual([])
 })

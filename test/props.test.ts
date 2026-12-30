@@ -9,6 +9,7 @@ import { createTools } from '../src/agent/tools'
 import { MaterialLibrary } from '../src/build/materials'
 import { buildObject } from '../src/build/objects'
 import { exampleHouse } from '../src/example'
+import { liftOf } from '../src/house/rests'
 import {
   applyOps,
   bench,
@@ -251,7 +252,9 @@ describe('as high as the room', () => {
       { op: 'add', to: 'objects', item: { id: 'candles', type: 'candles', place: { on: 'shelf' } } },
     ]
     const { house } = await editWithProps(high(3.1), ops, read)
-    expect(house.objects.find(({ id }) => id === 'candles')!.lift).toBe(3)
+    const { house: seen } = await fillProps(house, { shelf: SHELF })
+    const candles = seen.objects.find(({ id }) => id === 'candles')!
+    expect(liftOf(seen, candles)).toBe(3)
   })
 
   test('a program that makes the floor higher reads how high it is then', async () => {
@@ -567,7 +570,9 @@ describe('changing a house with props', () => {
     const add = { op: 'add', to: 'objects', item: { id: 'candles', type: 'candles', place: { on: 'table' } } }
     const { house: laid } = applyOps(house, [add], undefined, { props: of })
     expect(laid.objects[0]).toEqual(house.objects[0]!)
-    expect(laid.objects[1]!.lift).toBe(0.6)
+    expect(laid.objects[1]!).toMatchObject({ stands: 'table' })
+    const { house: seen } = await fillProps(laid, FILES)
+    expect(liftOf(seen, seen.objects[1]!)).toBe(0.6)
     // What stands on it goes along, also when it gets higher.
     const after = await editWithProps(
       laid,
@@ -579,7 +584,7 @@ describe('changing a house with props', () => {
     )
     expect(after.house.objects).toEqual([
       { ...house.objects[0]!, position: [2.5, 1.2], options: { height: 0.8 } },
-      { ...laid.objects[1]!, position: [2.5, 1.2], lift: 0.8 },
+      { ...laid.objects[1]!, position: [2.5, 1.2] },
     ])
     expect(after.changed).toEqual(['table', 'candles'])
     expect(after.summary.join()).not.toContain('parts')
@@ -615,10 +620,11 @@ describe('changing a house with props', () => {
     const item = (from: string) => ({ id: 'lamp', type: 'custom', from, place: { on: 'table' } })
     for (const from of ['lamp.prop.ts', 'low.prop.ts']) {
       const { house: added } = await editWithProps(house, [{ op: 'add', to: 'objects', item: item(from) }], read)
-      expect(added.objects[1]!.lift, from).toBe(0.6)
+      expect(added.objects[1]!, from).toMatchObject({ stands: 'table' })
+      expect(added.objects[1]!.lift, from).toBeUndefined()
       const hung = furnished({ id: 'table', from: 'table.prop.ts', position: [3, 1] }, { id: 'lamp', from })
       const put = [{ op: 'set', id: 'lamp', item: { place: { on: 'table' } } }]
-      expect((await editWithProps(hung, put, read)).house.objects[1]!.lift, from).toBe(0.6)
+      expect((await editWithProps(hung, put, read)).house.objects[1]!.stands, from).toBe('table')
       // Elsewhere in the room it hangs as high as its file says, and that is not written.
       const moved = [{ op: 'set', id: 'lamp', item: { place: { room: 'room', against: 'west' } } }]
       expect((await editWithProps(hung, moved, read)).house.objects[1]).not.toHaveProperty('lift')
@@ -1112,7 +1118,7 @@ describe('the tools of an agent', () => {
     const [seat, table, candles] = store.house.objects
     expect(seat).toMatchObject({ from: 'chair.prop.ts', options: { width: 1.4 } })
     expect(seat!.position[1]).toBeCloseTo(2.47, 1)
-    expect(candles!.lift).toBe(0.6)
+    expect(candles!.stands).toBe('table')
     expect(JSON.stringify(store.house)).not.toContain('shape')
     expect(store.history).toEqual(['x'])
 

@@ -35,8 +35,12 @@ be drawn in any order, and a video shows what the preview showed.
 | Written by | a person, an agent, a program with options and a seed | an agent, a person, or a plan (below) |
 | Lives in | the house file, the scenery file | a film, the script of a stage |
 
-Neither is written into the other. A house file has no keys and no seconds. A timeline has no shapes and no positions of doors: only ids. So a house can be
-made again in another style and the film still fits, as long as the ids stay.
+Neither is written into the other. A timeline has no shapes and no positions of doors: only ids. So a house can be made again in another style and the film
+still fits, as long as the ids stay.
+
+A house file has room for both, side by side: next to what is there it has a list `films`, the camera tours that people keep with their house. **A tour may
+point at the house, the house never at a tour.** Everything that reads the house as it stands (view, checks, light, power) leaves `films` alone, and without
+the list the house is the same. Nothing else in the file has seconds.
 
 **What a thing can do** lies between them. It is worked out from the house and never stored, as numbers with a fixed meaning:
 

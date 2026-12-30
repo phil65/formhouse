@@ -52,8 +52,8 @@ function boxesOf(part: Part): Box[] {
 }
 
 /** What a thing covers up to the height of a person, seen from above. */
-function coveredBy(object: HouseObject): Rect[] {
-  const lift = liftOf(object)
+function coveredBy(house: House, object: HouseObject): Rect[] {
+  const lift = liftOf(house, object)
   const { parts, size, position, rotation } = object
   if (!parts?.length || size) return lift < OVERHEAD ? [bounds(footprint(object))] : []
   const [c, s] = towards(rotation)
@@ -100,7 +100,7 @@ export function aroundOf({ at, rotation, house, walls }: GrownHouse, plot: Plot)
   const rooms = (floor?.rooms ?? []).map(({ outline }) => outline)
   const blocks = [
     ...outer.map(({ from, to, thickness }) => wider(bounds([from, to]), thickness / 2)),
-    ...house.objects.filter((object) => object.floor === undefined).flatMap(coveredBy),
+    ...house.objects.filter((object) => object.floor === undefined).flatMap((object) => coveredBy(house, object)),
     // Timber in front of a wall is as good as the wall.
   ].filter((rect, i) => i < outer.length || !isWithin(rect, wider(walls, 0.12)))
   const yards = house.scene.zones.filter(({ elevation = 0 }) => elevation < LOW).map(({ outline }) => outline)

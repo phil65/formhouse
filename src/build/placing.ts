@@ -2,12 +2,13 @@
 import * as THREE from 'three'
 import { CATALOG } from '../house/catalog.js'
 import { bounds, floorElevation, pointInPolygon } from '../house/plan.js'
+import { liftOf } from '../house/rests.js'
 import type { House, HouseObject } from '../house/schema.js'
 
 /** Puts what `buildObject` has built of a thing to where the house has it: on its floor, a terrace, under the ceiling. */
 export function placeObject(house: House, object: HouseObject, group: THREE.Object3D): void {
   const entry = CATALOG[object.type]
-  let z = object.lift ?? entry?.lift ?? 0
+  let z = liftOf(house, object)
   const floor = house.floors.find((f) => f.id === object.floor)
   if (floor) {
     z += floorElevation(house, floor.id)

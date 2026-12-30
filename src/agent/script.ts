@@ -8,6 +8,7 @@ import { longFaults } from '../house/expanse.js'
 import {
   frontOf,
   lowerEdge,
+  standsOn,
   openingRooms,
   outerSide,
   placementFaults,
@@ -29,6 +30,7 @@ import {
   wallPoint,
   wallView,
 } from '../house/plan.js'
+import { restsOf } from '../house/rests.js'
 import { isOutlet, lineLength, withoutCable } from '../house/lines.js'
 import { moveWall } from '../house/move-wall.js'
 import { addRoom, type Division, joinRooms, type NewRoom, type RoomChange, splitRoom } from '../house/room-ops.js'
@@ -120,7 +122,9 @@ export function thing(house: House, found: Found): Bag {
       const { item } = found
       const floor = house.floors.find((f) => f.id === item.floor)
       const size = objectSize(item)
-      const lift = lowerEdge(house, item)
+      const lift = round(lowerEdge(house, item))
+      const on = standsOn(house, item)
+      const rests = restsOf(item).flatMap(({ name }) => (name === undefined ? [] : [name]))
       const { recipe, parts, ...plain } = item
       return {
         ...plain,
@@ -137,6 +141,8 @@ export function thing(house: House, found: Found): Bag {
         faces: facing(item.rotation),
         lift,
         top: round(lift + size[2]),
+        ...(on && { stands: on.stands ?? on.base.id }),
+        ...(rests.length && { rests }),
       }
     }
     case 'opening': {
@@ -350,7 +356,7 @@ function mostOften<T>(values: T[]): T {
 }
 
 const whereabouts = (o: HouseObject | undefined) =>
-  o && JSON.stringify([o.floor, o.position, o.rotation, o.size, o.lift, o.type, o.parts, o.open])
+  o && JSON.stringify([o.floor, o.position, o.rotation, o.size, o.lift, o.stands, o.type, o.parts, o.open])
 
 /** A thing without what has an entry of its own. */
 function withoutParts({ kind, item }: Found): object {

@@ -16,7 +16,7 @@ export interface CatalogEntry {
   accent?: Surface
   /** Flat on the floor: other things may stand on it. */
   flat?: boolean
-  /** Share of the usual height where things stand on it (seat, mattress, tabletop); default 1. `topOf` knows it for any size. */
+  /** Share of the usual height where things stand on it (seat, mattress, tabletop); default 1. `restHeight` knows it for any size. */
   top?: number
   /** Watts it usually takes when it runs. */
   power?: number
@@ -249,7 +249,7 @@ export const CATALOG: Record<string, CatalogEntry> = {
     stands: 'free',
     surface: 'wood',
     accent: '#ffc46b',
-    about: 'candle arch, stands on something: set `lift`',
+    about: 'candle arch, for a table',
     power: 5,
   },
   reindeer: {
@@ -312,11 +312,6 @@ export const wallCupboards = (height: number): boolean => height > 1.5
 /** How high above its lower edge things stand on a type that is this high: its builder takes it from here, too. */
 export function restHeight(type: string, height: number): number {
   return RESTS[type]?.(height) ?? height * (CATALOG[type]?.top ?? 1)
-}
-
-/** Height above the floor where things placed `on` this object rest. */
-export function topOf(object: Pick<HouseObject, 'type' | 'size' | 'parts' | 'from' | 'lift'>): number {
-  return (object.lift ?? CATALOG[object.type]?.lift ?? 0) + restHeight(object.type, objectSize(object)[2])
 }
 
 /** The sink in kitchen units of this size: how far right of their middle, its width and its depth. */

@@ -2,7 +2,7 @@
  * How a thing holds on while a person drags it: to walls (its back turns to them), to its neighbours and the middle of
  * the room, and to the top of a table. Without all this, `slide` only keeps it inside.
  */
-import { CATALOG, objectSize, partBoxes, partsSize, topOf } from './catalog.js'
+import { CATALOG, objectSize, partBoxes, partsSize } from './catalog.js'
 import { isOutlet } from './lines.js'
 import { bounds, pointInPolygon, roomAt, wallPoint } from './plan.js'
 import {
@@ -19,6 +19,7 @@ import {
   roomFaces,
   slide,
 } from './place.js'
+import { isOver, restsOf, TOPS } from './rests.js'
 import { isStairs } from './stairs.js'
 import type { Floor, House, HouseObject, P2, Room } from './schema.js'
 
@@ -26,8 +27,10 @@ export type Guide = [P2, P2]
 export interface Spot {
   position: P2
   rotation: number
-  /** Only when it changes: the top of what it was put on, or null on the floor again. */
+  /** Only when it changes: the height of what it was put on, or null on the floor again. */
   lift?: number | null
+  /** What it was put on, as `stands` of a thing; `lift` is how high that is. */
+  stands?: string | undefined
   /** What it holds on to, as lines on the plan. */
   guides?: Guide[]
 }
@@ -38,11 +41,6 @@ const TO_WALL = 0.15
 const NEIGHBOUR = 5
 /** Beside one another: they may miss each other by this much along the other axis. */
 const BESIDE = 0.1
-/** Furniture with a top to put something on; of a built piece its parts tell. */
-const TOPS = new Set([
-  ...['coffeetable', 'table', 'roundtable', 'desk', 'counter', 'gardentable', 'dresser', 'sofa', 'armchair', 'chair'],
-  ...['bed', 'stove', 'washer', 'piano', 'fireplace', 'bench'],
-])
 /** They look where they want. */
 const ANIMALS = new Set(['cat', 'dog', 'reindeer'])
 
@@ -70,9 +68,9 @@ export function drag(
     if (spot) return spot
   }
   // From its table it comes down to the floor, still under the pointer.
-  const point = at(base ? -liftOf(start) : 0)
+  const point = at(base ? -liftOf(house, start) : 0)
   if (!point) return undefined
-  const down = base ? { lift: null } : {}
+  const down = base ? { lift: null, stands: undefined } : {}
   const here = { ...start, position: last.position, ...(base && { lift: 0 }) }
   if (stands(start) === 'hung') return slide(house, { ...here, rotation: last.rotation }, point)
   const spot = (reach && toWall(house, here, last.rotation, start, point)) || slide(house, here, point, start)
@@ -82,24 +80,39 @@ export function drag(
 /** Something small that has nothing against a table; what floats somewhere stays at its height. */
 export function canStandOn(object: HouseObject): boolean {
   const [w, d, h] = objectSize(object)
-  return (object.type === 'candles' || object.type === 'custom') && Math.max(w, d) <= 0.6 && h <= 0.8 && !liftOf(object)
+  const isUp = Boolean(object.lift ?? CATALOG[object.type]?.lift)
+  return (object.type === 'candles' || object.type === 'custom') && Math.max(w, d) <= 0.6 && h <= 0.8 && !isUp
 }
 
-/** On the highest thing with a top that lies under the pointer. */
+/** On the highest surface under the pointer: the top of a thing, or a board of a shelf where it has room up to the next one. */
 export function onTop(house: House, object: HouseObject, at: (above: number) => P2 | undefined): Spot | undefined {
-  const bases = house.objects
+  const own = liftOf(house, object)
+  const height = objectSize(object)[2]
+  const all = house.objects
     .filter((o) => o.id !== object.id && o.floor === object.floor && (TOPS.has(o.type) || o.type === 'custom'))
-    .filter((o) => topOf(o) > 0.2 && topOf(o) < 1.5)
-    .sort((a, b) => topOf(b) - topOf(a))
-  for (const base of bases) {
-    const lift = round(topOf(base))
-    const point = at(lift - liftOf(object))
-    if (!point || !pointInPolygon(point, footprint(base)) || !holds(base, point)) continue
-    const position: P2 = [round(point[0]), round(point[1])]
+    .flatMap((base) => {
+      const low = liftOf(house, base)
+      const isSaid = base.parts?.some(({ rest }) => rest) === true
+      const rests = restsOf(base)
+      return rests.flatMap((rest) => {
+        const lift = low + rest.height
+        return (isSaid ? lift > 0.05 && lift < 2.2 : lift > 0.2 && lift < 1.5)
+          ? [{ base, rest, rests, lift, isSaid }]
+          : []
+      })
+    })
+    .sort((a, b) => b.lift - a.lift)
+  for (const { base, rest, rests, lift, isSaid } of all) {
+    const point = at(lift - own)
+    if (!point || !isOver(base, rest, point, 0) || (!isSaid && !holds(base, point))) continue
+    const isLow = rests.some(
+      (one) => one.height > rest.height + 0.05 && one.height < rest.height + height && isOver(base, one, point),
+    )
     // What it carries itself is no place for it, and it has to go along when the base is moved.
-    if (carries(house, object, base)) continue
-    if (restsOn(house, { ...object, position, lift })?.id !== base.id) continue
-    return { position, rotation: object.rotation, lift }
+    if (isLow || carries(house, object, base)) continue
+    const position: P2 = [round(point[0]), round(point[1])]
+    const stands = rest.name === undefined ? base.id : `${base.id}/${rest.name}`
+    return { position, rotation: object.rotation, lift: round(lift), stands }
   }
   return undefined
 }

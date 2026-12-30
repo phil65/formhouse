@@ -86,7 +86,7 @@ export default function dresser(_: Where, _dice: Dice, set: OptionsOf<typeof opt
       part('back', { shape: 'box', size: [width - 0.04, 0.01, height - FOOT - 0.028], at: [0, DEEP / 2 - 0.006, FOOT], surface: wood }),
       part('top', {
         shape: 'box', size: [width + (era === 'modern' ? 0.004 : 0.05), DEEP + (era === 'modern' ? 0.02 : 0.05), 0.028], at: [0, 0, height - 0.028],
-        round: 0.008, surface: wood,
+        round: 0.008, surface: wood, rest: true,
       }),
       // Over the first row, up to the top.
       part('ledge', { shape: 'box', size: [width - 0.05, DEEP - 0.012, 0.016], at: [0, 0.001, height - 0.044], surface: wood }),

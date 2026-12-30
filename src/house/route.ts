@@ -160,9 +160,10 @@ function thingPlace(house: House, thing: HouseObject): Place {
   // One gets to a table by the chairs around it.
   if (isLow(thing))
     for (const one of house.objects)
-      if (one.floor === thing.floor && one !== thing && isSeat(one) && isBeside(thing, one))
+      if (one.floor === thing.floor && one !== thing && isSeat(house, one) && isBeside(thing, one))
         groups.push(near(sidesOf(one, faces).flat()))
-  if (!isGoal(thing)) groups.push([{ point: thing.position, most: BESIDE + Math.hypot(...footprintSize(thing)) / 2 }])
+  if (!isGoal(house, thing))
+    groups.push([{ point: thing.position, most: BESIDE + Math.hypot(...footprintSize(thing)) / 2 }])
   return {
     groups,
     floor: thing.floor,

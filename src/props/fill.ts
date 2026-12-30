@@ -621,7 +621,7 @@ export async function freezeHouse(
     return {
       ...own,
       ...(own.name === undefined && name !== undefined && { name }),
-      ...(own.lift === undefined && lift !== undefined && { lift }),
+      ...(own.lift === undefined && own.stands === undefined && lift !== undefined && { lift }),
       parts: structuredClone(parts),
       recipe: {
         steps: [texts.get(file)!],

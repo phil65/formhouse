@@ -314,6 +314,7 @@ const PART = {
   repeat: optional(repeat),
   surface: optional(surface),
   glow: optional(boolean),
+  rest: optional(boolean),
   joint: optional(joint),
   cut: optional(cuts),
 } satisfies Shape
@@ -451,6 +452,7 @@ export const SHAPES = {
     rotation: number(-3600, 3600, ' (degrees)'),
     size: optional(numbers('width, depth, height', 0.005, LONGEST_PART)),
     lift: optional(number(-3, 60)),
+    stands: optional(text),
     surface: optional(surface),
     accent: optional(surface),
     on: optional(boolean),

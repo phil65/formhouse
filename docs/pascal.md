@@ -139,6 +139,10 @@ frequent than things on top. A cushion on an own armchair lies on its back.
 
 **Decided (owner, 2026-12-30): all of these, together.** The format may change now, while hardly anybody has houses in it.
 
+**Built (2026-12-30)**, `src/house/rests.ts`: which surfaces a thing has (`restsOf`) and how high something is (`liftOf(house, object)`), which everything else
+asks. The highest surface is the top and needs no name, copies are counted from the bottom up (`board 2`). When a board is gone, what stood on it goes to the
+nearest one that is left. A thing whose base isn't there is a hint, not an error.
+
 - **`rest: true` on a part**: things can stand on it. Its height and size are those of the part, also when the piece is stretched. `on: "shelf/middle"` in a
   place names it, as `wardrobe/door 1` does in films. Dragging finds the board under the pointer, what stands there moves along, and a seat is one, too:
   for figures that sit down. The rules for own pieces say it, and the standard pieces have it.

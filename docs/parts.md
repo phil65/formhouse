@@ -71,6 +71,7 @@ All but `piece` need a `surface`, too. The fields in the last column are only fo
 - **`repeat`**: `Repeat | Repeat[]`. Makes copies in a row, around an axis or along a line; of a list each repeats all the ones before it.
 - **`surface`**: `Surface`. Everything but a piece needs one.
 - **`glow`**: `boolean`. Shines (lamps, candles).
+- **`rest`**: `boolean`. Things can stand on it, or somebody can sit there: a board, a seat, a table top.
 - **`joint`**: `Joint`. It is part of a door, a drawer or a lid. Not with `mirror`: write both doors.
 - **`cut`**: `Cut[]`. *box, cylinder, cone, sphere, turned, outline, body, hull*: what is taken out of it (a sink, a niche). What is in its way is still the whole part.
 
@@ -136,7 +137,7 @@ Parts are in the piece's own frame, in metres: x right, y back, z up, the front 
 
 - box, cylinder, cone, sphere, cushion (upholstery): `size` [x, y, z], `at` = middle of the lower face, `rotate` [x, y, z] degrees around that point: x tips the top to the front, y to the right. `round` = radius of a box's edges (on nearly every box), `bevel` = cut off flat instead, `top` = width at the top as a share (legs under 1, pots over 1).
 - turned: spun on a lathe, with `profile` [[width, height], ...] upwards, both 0 to 1 (width 0: a point): table legs, vases, candlesticks.
-- tube: `path` [[x, y, z], ...], a smooth curve through the points (`sharp`: straight pieces with bent corners, `closed`: a ring), `thick` = diameter or [width, height] of a strip, `top` = its share at the end, `foot`: true cuts the end it stands on level. For every rod, slat, curved leg, armrest: give both ends. `widths`: one for every point (a neck, an animal's leg). `bend`: straight pieces with corners of this radius. `profile`: a cross-section [[across, up], ...] in shares of `thick`: cornices, steps of a stand.
+- tube: `path` [[x, y, z], ...], a smooth curve through the points (`sharp`: straight pieces with bent corners, `closed`: a ring), `thick` = diameter or [width, height] of a strip, `top` = its share at the end, `foot`: true cuts the end it stands on level. For every rod, slat, curved leg, armrest: give both ends. `widths`: one for every point (a neck, a leg). `bend`: straight pieces with corners of this radius. `profile`: a cross-section [[across, up], ...] in shares of `thick`: cornices, steps of a stand.
 - outline: cut out of a board: `outline` [[x, z], ...] seen from the front, or [[x, y], ...] from above with `flat`; `thick`, `smooth` (curved through the corners), `holes`, `round`, `at` moves it. For chair backs, brackets, table tops, shelves; with `rotate`: 90 wedge cushions.
 - body: a smooth skin over `sections` [[z, width, depth], ...] or [z, width, depth, x, y], from the bottom up; `square` 0 round to 1 boxy, `hollow` = thickness of the wall when open at the top. For jugs, tubs, lampshades, animals; lying: `rotate`: [90, 0, 0].
 - wheel: `size`; it turns around its shortest side ([0.05, 0.6, 0.6] rolls to the front). `surface` = tyre, `accent` = rim, hub and `spokes` (12 a bicycle, 8 a cart, 5 a car, 0 a disc).
@@ -147,14 +148,14 @@ Parts are in the piece's own frame, in metres: x right, y back, z up, the front 
 - sheet: cloth, with `thick` a bent shell, over `lines` [[[x, y, z], ...], ...], from one to the next; `sag`, `folds`. An awning: its back and front edge; a curtain: top and bottom, folds 8.
 - text: `text`, `font` "plain"|"serif"|"hand", `size` [width, 0.01, height], `at`; reads from the front.
 - piece: a finished thing from the catalog: `piece`: "plant", `size`, `at`, `surface`, `accent`.
-- All: `surface` (needed), `mirror` "x", "y" or "xy" makes the other side or all four, `glow`: true shines in its color.
+- All: `surface` (needed), `mirror` "x", "y" or "xy" makes the other side or all four, `glow`: true shines in its color, `rest`: true on boards, seats and table tops to put things on.
 - `repeat` makes copies of any part, instead of loops and sin/cos: {count, step: [x, y, z]} or {count, to: `at` of the last} in a row; {count, around: "x"|"y"|"z", center: [x, y, z]} around an axis (`angle`: not all the way); {count or every: metres, path: [[x, y, z], ...], closed, bend} along a line, where `at` counts from the line: x along it, y to its left. A list: rows of rows. The same on several parts repeats them together.
 - Up to 400 m. Hundreds of `piece` or round parts are slow: use a pattern.
 
 What makes a piece charming:
 
 - Think of the real thing: its true size, what it is made of, the two or three details people know it by. A person sits on 0.45, works at 0.75; boards are 0.02 to 0.04 thick, legs 0.04 to 0.07, slats 0.02.
-- Legs, frame, body, edges, then handles and what lies on it: 8 to 40 parts. Parts touch or sink into each other, nothing floats; what sits on a face sticks out by at least 0.003.
+- Legs, frame, body, edges, then handles and what lies on it: 8 to 40 parts. Parts touch, nothing floats; what sits on a face sticks out by at least 0.003.
 - Two or three colors that go together, real materials, one accent.
 
 ### Unusual shapes

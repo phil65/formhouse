@@ -117,7 +117,7 @@ export default function chair(_: Where, dice: Dice, set: OptionsOf<typeof option
         shape: 'tube', path: [[x, 0.235, 0.008], [x, 0.2, SEAT], [x, 0.2 + lean, height]], thick: era === 'modern' ? 0.028 : 0.036,
         mirror: 'x', surface: wood,
       }),
-      part('seat', { shape: 'box', size: [width, 0.43, 0.025], at: [0, 0.005, SEAT - 0.025], round: 0.01, surface: wood }),
+      part('seat', { shape: 'box', size: [width, 0.43, 0.025], at: [0, 0.005, SEAT - 0.025], round: 0.01, surface: wood, rest: !set.pad }),
       era !== 'modern' && part('rim', { shape: 'box', size: [width - 0.05, 0.38, 0.05], at: [0, 0, SEAT - 0.075], surface: wood }),
       part('head', {
         shape: 'box', size: [width, 0.022, era === 'modern' ? 0.05 : 0.075], at: [0, behind(height - 0.07), height - 0.07],
@@ -127,7 +127,7 @@ export default function chair(_: Where, dice: Dice, set: OptionsOf<typeof option
       set.pad &&
         part('pad', {
           shape: 'cushion', size: [width - 0.05, 0.37, 0.05], at: [0, -0.01, SEAT - 0.004], rotate: dice.between('pad', -2, 2),
-          surface: \`\${set.cloth}:\${set.fabric}\`,
+          surface: \`\${set.cloth}:\${set.fabric}\`, rest: true,
         }),
     ],
   }

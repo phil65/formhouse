@@ -18,7 +18,7 @@ export interface Expanse {
 export function largeThings(house: House): Expanse | undefined {
   const large = house.objects.filter((one) => one.floor === undefined && Math.max(...objectSize(one)) > LARGE)
   if (!large.length) return undefined
-  const top = Math.max(...large.map((one) => liftOf(one) + objectSize(one)[2]))
+  const top = Math.max(...large.map((one) => liftOf(house, one) + objectSize(one)[2]))
   return { rect: bounds(large.flatMap((one) => footprint(one))), top }
 }
 

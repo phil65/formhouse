@@ -544,7 +544,7 @@ class Move {
       })
       if (!wall) continue
       if (isOutside) {
-        const { corners, low, high } = filledBy(object)
+        const { corners, low, high } = filledBy(this.#was, object)
         const isAbove = this.#was.floors.some((other) => floorElevation(this.#was, other.id) > elevation + 1)
         // That of another storey; what stands before a gable goes with the uppermost one.
         if ((isAbove && low > top - 0.3) || high < elevation + 0.3) continue
@@ -581,7 +581,8 @@ class Move {
     if (t < 0 || t > wallLength(wall)) return 0
     const side = dot(middle, left) > 0 ? 1 : -1
     const gap =
-      Math.min(...filledBy(object).corners.map((p) => dot(minus(p, wall.from), left) * side)) - wall.thickness / 2
+      Math.min(...filledBy(this.#was, object).corners.map((p) => dot(minus(p, wall.from), left) * side)) -
+      wall.thickness / 2
     return gap < AGAINST && gap > -wall.thickness - 0.02 ? side : 0
   }
 
@@ -646,8 +647,8 @@ const leftOf = (wall: Wall): P2 => {
 }
 
 /** The corners of what a thing fills on the plan, and from which height to which. Parts may lie to one side of its middle. */
-function filledBy(object: HouseObject): { corners: P2[]; low: number; high: number } {
-  const lift = liftOf(object)
+function filledBy(house: House, object: HouseObject): { corners: P2[]; low: number; high: number } {
+  const lift = liftOf(house, object)
   if (object.size || !object.parts?.length)
     return { corners: footprint(object), low: lift, high: lift + objectSize(object)[2] }
   const { boxes } = extentOfParts(object.parts)

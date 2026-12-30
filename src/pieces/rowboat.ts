@@ -74,7 +74,7 @@ export default function rowboat(_: Where, dice: Dice, set: OptionsOf<typeof opti
     return part(name, { shape: 'outline', flat: true, thick: 0.05, at: [0, 0, z], outline: [...right, ...right.toReversed().map(([x, y]) => [-x, y] as [number, number])], surface })
   }
   const seat = (name: string, t: number, deep: number) =>
-    part(name, { shape: 'box', size: [2 * beam * wideAt(t) - 0.06, deep, 0.035], at: [0, -half + long * t, 0.33], surface: wood })
+    part(name, { shape: 'box', size: [2 * beam * wideAt(t) - 0.06, deep, 0.035], at: [0, -half + long * t, 0.33], surface: wood, rest: true })
   const oar = (side: number) => {
     const [y, x] = [-half + long * 0.5, side * dice.between(\`oar \${side}\`, 0.2, 0.32)]
     return [

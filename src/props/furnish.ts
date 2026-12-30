@@ -338,15 +338,16 @@ function judgeOf(
     return (object) => isFine(others, object) && furniture(object)
   }
   function isFine(others: readonly HouseObject[], object: HouseObject): boolean {
+    const there = { objects: others as HouseObject[] }
     const shape = footprint(object, -0.03)
     if (!shape.every((p) => pointInPolygon(p, outline))) return false
-    const [low, high] = [liftOf(object), liftOf(object) + objectSize(object)[2]]
-    if (isInTheWay(object))
+    const [low, high] = [liftOf(there, object), liftOf(there, object) + objectSize(object)[2]]
+    if (isInTheWay(there, object))
       for (const { face, t, opening } of doors) {
         const range = before(shape, face, BEFORE_DOOR)
         if (range && range[0] < t + opening.width / 2 && range[1] > t - opening.width / 2) return false
       }
-    if (isInTheWay(object) && !opens(object)) return false
+    if (isInTheWay(there, object) && !opens(object)) return false
     for (const { face, from, to, sill, top } of windows) {
       if (low >= top || high <= sill + 0.05) continue
       const range = before(shape, face, BEFORE_WINDOW)
@@ -380,9 +381,16 @@ function placeAll(
       const found = places.length ? findPlace(now, piece, places, undefined, judge(now.objects)) : undefined
       if (found && found.wrong < 1) {
         const { spot } = found
-        const { floor, position, rotation, lift } = spot
+        const { floor, position, rotation, lift, stands } = spot
         const { parts: _, ...rest } = piece
-        placed.push({ ...rest, floor: floor!, position, rotation, ...(lift !== undefined && { lift }) })
+        placed.push({
+          ...rest,
+          floor: floor!,
+          position,
+          rotation,
+          ...(lift !== undefined && { lift }),
+          ...(stands !== undefined && { stands }),
+        })
         now = { ...now, objects: [...now.objects, { ...piece, ...spot } as HouseObject] }
         continue
       }

@@ -16,6 +16,7 @@ import {
   wallDirection,
   wallLength,
 } from './plan.js'
+import { liftOf } from './rests.js'
 import { roofAt } from './roof.js'
 import { isStairs, stairsGround, stepsOf } from './stairs.js'
 import type { House, HouseObject, P2, P3, Side, Wall } from './schema.js'
@@ -460,7 +461,7 @@ export function wordsAt(motion: Motion, time: number): string | undefined {
 export function restingPose(house: House, object: HouseObject): Pose {
   const { position, rotation, type, floor } = object
   const [entry, level] = [CATALOG[type], house.floors.find((f) => f.id === floor)]
-  let z = object.lift ?? entry?.lift ?? 0
+  let z = liftOf(house, object)
   if (!level) z += house.scene.zones.findLast((zone) => pointInPolygon(position, zone.outline))?.elevation ?? 0
   else {
     if (entry?.stands === 'ceiling') z = level.height - z - objectSize(object)[2]

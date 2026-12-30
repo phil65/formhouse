@@ -203,8 +203,8 @@ export const surfaceGuide = (materials: string[], tinted = 'brick:#c8a27a'): str
   `A CSS color ("#7a8f6a"), a material, or a tinted material ("${tinted}"). Prefer soft, natural colors to pure ones.${materials.length ? `\nMaterials: ${materials.join(', ')}` : ''}`
 
 export const PLACING = `- Metres. x = east, y = north; the front of an object faces south at rotation 0, east at 90, north at 180, west at 270.
-- Places in words instead of coordinates, the rotation follows: {room: "living", against: "north"} (a free spot there; along: 0 to 1 for a wanted one), {under: windowId} in front of it, {next_to: id, side: "left"|"right"|"front"|"behind", distance}, {on: id}, {above: id} on the wall over it, {room: zoneId}, {outside: "south", distance: 3}, {center: true}, {opposite: "sofa"} at the wall it faces, {around: "table"} for a seat, {beneath: "table"} a rug. clear: metres kept free before it. A list: the first one free. Or exact: {room, at: [x, y]}. With any of these facing: id turns the front to something; never work out angles yourself. With against it stands opposite: a sofa that looks at the fireplace is {room: "living", against: "east", facing: "fireplace"} or {room: "living", at: [3, 4], facing: "fireplace"}.
-- To swap two things or make room, move all of them in the same program.`
+- Places in words instead of coordinates, the rotation follows: {room: "living", against: "north"} (a free spot there; along: 0 to 1 for a wanted one), {under: windowId} in front of it, {next_to: id, side: "left"|"right"|"front"|"behind", distance}, {on: id}, {on: "shelf/board 2"}, {above: id} on the wall over it, {room: zoneId}, {outside: "south", distance: 3}, {center: true}, {opposite: "sofa"} at the wall it faces, {around: "table"} for a seat, {beneath: "table"} a rug. clear: metres kept free before it. A list: the first one free. Or exact: {room, at: [x, y]}. With any of these facing: id turns the front to something; never work out angles yourself. With against it stands opposite: a sofa at the fireplace is {room: "living", against: "east", facing: "fireplace"} or {room: "living", at: [3, 4], facing: "fireplace"}.
+- To swap things or make room, move all of them in one program.`
 
 /** The types there are, with their sizes. */
 export function catalogText(): string {
@@ -250,7 +250,7 @@ const EXAMPLE_PARTS: Part[] = [
     surface: WOOD,
   },
   { shape: 'box', size: [0.74, 0.42, 0.15], at: [0, 0, 0.58], round: 0.01, surface: WOOD },
-  { shape: 'box', size: [0.9, 0.52, 0.03], at: [0, 0, 0.73], round: 0.012, surface: WOOD },
+  { shape: 'box', size: [0.9, 0.52, 0.03], at: [0, 0, 0.73], round: 0.012, surface: WOOD, rest: true },
   {
     shape: 'box',
     size: [0.3, 0.015, 0.1],

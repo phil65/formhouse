@@ -27,6 +27,7 @@ import {
   validateHouse,
 } from '../src/index'
 import { footprint, roomFaces } from '../src/house/place'
+import { liftOf } from '../src/house/rests'
 import { createTools } from '../src/agent/tools'
 import { clearOutline, pointInPolygon } from '../src/house/plan'
 import { doorsOf, isInTheWay, Ways } from '../src/house/ways'
@@ -128,7 +129,7 @@ describe('the standard rooms', () => {
         }
         for (const { at, opening, face } of doorsOf(floor!, roomFaces(floor!, room!))) {
           const before: P2 = [at[0] + face.out[0] * 0.5, at[1] + face.out[1] * 0.5]
-          for (const object of full.objects.filter(isInTheWay))
+          for (const object of full.objects.filter((one) => isInTheWay(full, one)))
             expect([opening.id, object.id, pointInPolygon(before, footprint(object))]).toEqual([
               opening.id,
               object.id,
@@ -483,7 +484,14 @@ describe('changes by hand', () => {
       read,
     )
     expect(next.house.objects.map(({ id }) => id)).toEqual(['cat'])
-    expect(next.house.objects[0]!.lift).toBeGreaterThan(0.2)
+    expect(next.house.objects[0]!).toMatchObject({ stands: 'living.sofa' })
+    const { house: seen } = await fillProps(next.house, FILES)
+    expect(
+      liftOf(
+        seen,
+        seen.objects.find(({ id }) => id === 'cat')!,
+      ),
+    ).toBeGreaterThan(0.2)
     expect(next.house.floors[0]!.rooms[0]!.changes).toEqual(gone.house.floors[0]!.rooms[0]!.changes)
   })
 

@@ -89,7 +89,7 @@ export default function sofa(_: Where, dice: Dice, set: OptionsOf<typeof options
     const x = -inside / 2 + (i + 0.5) * wide
     return [
       part(\`seat \${i + 1}\`, {
-        shape: 'cushion', size: [wide - 0.006, 0.68, 0.18], at: [x, -0.08, 0.27], rotate: dice.between(\`seat \${i}\`, -0.8, 0.8), surface: cover,
+        shape: 'cushion', size: [wide - 0.006, 0.68, 0.18], at: [x, -0.08, 0.27], rotate: dice.between(\`seat \${i}\`, -0.8, 0.8), surface: cover, rest: true,
       }),
       part(\`back \${i + 1}\`, {
         shape: 'cushion', size: [wide - 0.01, 0.2, 0.42], at: [x, 0.2, 0.41], rotate: [-12, 0, dice.between(\`back \${i}\`, -1.5, 1.5)],

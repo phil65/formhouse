@@ -443,6 +443,8 @@ function checkRelations(house: House, say: Say) {
   for (const object of house.objects) {
     const where = `object "${object.id}"`
     const { outlet, circuit } = object
+    if (object.stands !== undefined && object.lift !== undefined)
+      say(where, 'has lift or stands, not both: what it stands on says how high it is', object, 'stands')
     const known = (ids: string[]) => (ids.length ? ids.slice(0, 8).join(', ') : 'none yet')
     if (outlet !== undefined && !plugs.includes(outlet))
       say(

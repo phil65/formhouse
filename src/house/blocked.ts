@@ -16,11 +16,12 @@ const TRIED = 8
 const NAMED = 3
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
-const placeOf = ({ position, rotation, size, lift, type, parts, floor }: HouseObject) => [
+const placeOf = ({ position, rotation, size, lift, stands, type, parts, floor }: HouseObject) => [
   position,
   rotation,
   size,
   lift,
+  stands,
   type,
   parts,
   floor,
@@ -50,7 +51,7 @@ export function blockedWays(before: House, after: House, ids: Iterable<string>):
     const below = after.floors[after.floors.indexOf(floor) - 1]?.id
     // Stairs are open to the floor above.
     const isHere = (one: HouseObject) => one.floor === floor.id || (one.floor === below && isStairs(one.type))
-    const moved = changed.filter((one) => isHere(one) && obstaclesOf(one).length)
+    const moved = changed.filter((one) => isHere(one) && obstaclesOf(after, one).length)
     if (!isRebuilt && !moved.length) return []
     return floor.rooms.flatMap((room) => {
       const [w, s, e, n] = bounds(room.outline)
@@ -76,7 +77,7 @@ function lostIn(before: Place, after: Place, moved: HouseObject[]): Fault | unde
     const now = is.ways.reach(things, is.open, is.ends)
     const lost = is.things.filter((one) => {
       // What is too small by now is no goal any more, and not out of reach.
-      if (!start.used.has(one.id) || now.used.has(one.id) || !isGoal(one)) return false
+      if (!start.used.has(one.id) || now.used.has(one.id) || !isGoal({ objects: is.things }, one)) return false
       return roomAt(after.floor, one.position) === after.room
     })
     return { lost, cut: cutOff(start.doors, now.doors), now }

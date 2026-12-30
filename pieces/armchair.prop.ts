@@ -42,7 +42,7 @@ export default function armchair(_: Where, dice: Dice, set: OptionsOf<typeof opt
     parts: [
       frame,
       part('seat', {
-        shape: 'cushion', size: [seat, 0.62, 0.17], at: [0, -0.05, 0.29], rotate: dice.between('seat', -1.5, 1.5), surface: cover,
+        shape: 'cushion', size: [seat, 0.62, 0.17], at: [0, -0.05, 0.29], rotate: dice.between('seat', -1.5, 1.5), surface: cover, rest: true,
       }),
       part('back', { shape: 'cushion', size: [seat, 0.17, height - 0.4], at: [0, 0.24, 0.39], rotate: [-14, 0, 0], surface: cover }),
       set.pillow &&

@@ -7,6 +7,7 @@ import { find } from './find.js'
 import { distance } from './measure.js'
 import { atFace, type Face, faceT, frontOf, holes, HUNG_GAP, roomFaces, depthAt, faceOff } from './place.js'
 import { clearOutline, floorElevation, pointInPolygon, roomAt } from './plan.js'
+import { liftOf } from './rests.js'
 import type { Floor, House, HouseObject, Line, P2, P3, Room } from './schema.js'
 
 /** Where electricians put things (DIN 18015-3), the middle of each zone: above the floor, below the ceiling, beside doors. */
@@ -83,7 +84,7 @@ export function anchorOf(house: House, object: HouseObject): P3 {
   const stands = CATALOG[object.type]?.stands
   const [, depth, height] = objectSize(object)
   const [x, y] = object.position
-  const lift = object.lift ?? CATALOG[object.type]?.lift ?? 0
+  const lift = liftOf(house, object)
   if (stands === 'ceiling') return [x, y, house.floors.find((f) => f.id === object.floor)?.height ?? 0]
   if (stands !== 'hung') return [x, y, lift]
   const [fx, fy] = frontOf(object.rotation)

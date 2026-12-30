@@ -104,14 +104,14 @@ export default function bed(_: Where, dice: Dice, set: OptionsOf<typeof options>
         part('post', { shape: 'box', size: [0.07, 0.07, head - 0.1], at: [x, LONG / 2 + 0.01, 0.15], round: 0.012, mirror: 'x', surface: wood }),
         part('knob', { shape: 'sphere', size: [0.08, 0.08, 0.08], at: [x, LONG / 2 + 0.01, head + 0.035], mirror: 'x', surface: wood }),
       ],
-      part('mattress', { shape: 'box', size: [width - 0.02, LONG - 0.05, 0.22], at: [0, 0, 0.28], round: 0.06, surface: sheet }),
+      part('mattress', { shape: 'box', size: [width - 0.02, LONG - 0.05, 0.22], at: [0, 0, 0.28], round: 0.06, surface: sheet, rest: true }),
       Array.from({ length: sleepers }, (_, i) =>
         part(\`pillow \${i + 1}\`, {
           shape: 'cushion', size: [pillow - 0.04, 0.42, 0.14], at: [(i - (sleepers - 1) / 2) * pillow, LONG / 2 - 0.27, 0.485],
           rotate: [10, 0, dice.between(\`pillow \${i}\`, -5, 5)], surface: sheet,
         })),
       part('blanket', {
-        shape: 'box', size: [width + 0.06, 1.42, 0.26], at: [0, -0.31, 0.285], round: 0.05, surface: \`\${set.cover}:\${set.soft}\`,
+        shape: 'box', size: [width + 0.06, 1.42, 0.26], at: [0, -0.31, 0.285], round: 0.05, surface: \`\${set.cover}:\${set.soft}\`, rest: true,
       }),
       part('fold', { shape: 'box', size: [width + 0.07, 0.24, 0.24], at: [0, 0.35, 0.315], round: 0.04, surface: sheet }),
       set.throw &&

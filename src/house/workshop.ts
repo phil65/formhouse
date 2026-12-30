@@ -4,6 +4,7 @@ import { crossingProblems } from './crossing.js'
 import { inwardProblems } from './leaf.js'
 import { liftOf } from './place.js'
 import { isStairs } from './stairs.js'
+import { TOPS } from './rests.js'
 import type { House, HouseObject, Part } from './schema.js'
 import type { HouseStore } from './store.js'
 
@@ -50,6 +51,7 @@ export function forBench(piece: Piece, label = piece.type): Piece {
     ...(size && { size }),
     ...(surface && { surface }),
     ...(accent && { accent }),
+    ...(TOPS.has(type) && { rest: true }),
   }
   return {
     type: 'custom',
@@ -81,8 +83,8 @@ export function rebuilt(house: House, object: HouseObject, piece: Piece): Partia
   const floor = CATALOG[object.type]?.stands === 'ceiling' && house.floors.find((f) => f.id === object.floor)
   const usual = CATALOG[piece.type]?.stands === 'ceiling'
   // Its top stays at the ceiling.
-  const now = floor ? floor.height - (object.lift ?? 0) - objectSize(piece)[2] : liftOf(object)
-  const lift = usual || now < 0.005 ? undefined : Math.round(now * 1000) / 1000
+  const now = floor ? floor.height - (object.lift ?? 0) - objectSize(piece)[2] : liftOf(house, object)
+  const lift = usual || object.stands !== undefined || now < 0.005 ? undefined : Math.round(now * 1000) / 1000
   return { ...looks, ...(lift !== undefined && { lift }), ...piece }
 }
 

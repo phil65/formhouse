@@ -42,6 +42,10 @@ export default function armchair(where: Where, dice: Dice, set: OptionsOf<typeof
   changes none of the others: name them after what they are for.
 - **`where.high`** is how high the room is, 2.5 where nobody knows. A piece hears nothing else: where it stands depends on how large it is.
 - `lift` is how high it hangs where the house says nothing else.
+- `rest: true` on a part says that things can stand on it: a board, a table top, a seat. In the house a vase then has `stands: 'shelf/middle'`, with the name of
+  the part, and stays on it when the shelf is moved or gets taller. The highest of them is the top, what `stands: 'shelf'` means; those as high as that one (the
+  seats of a sofa) belong to it. Copies one above the other are counted from the bottom up: `board 1`, `board 2`. Without any the top is that of the whole piece,
+  which for a chair is its back.
 - The same options, seed and height always give the same piece, in every engine: no clock, no other chance, no files. `param()`, `piece()`, `mine()`
   and the other functions of the workshop are refused with a word on what to write instead.
 - One run may take 3 s, and a piece has 2,000 parts at most, with what is on it.

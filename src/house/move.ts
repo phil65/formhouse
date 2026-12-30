@@ -1,19 +1,27 @@
 /** What a person does to a thing with the mouse: move, turn, remove. As ops, so each is one undo step. */
 import { CATALOG } from './catalog.js'
 import type { Op } from './edit.js'
-import { liftOf, restsOn, slide } from './place.js'
+import { liftOf, restsOn, slide, standsOn } from './place.js'
 import type { House, HouseObject, P2 } from './schema.js'
 import type { Spot } from './snap.js'
 
-/** Moves an object, with everything that stands on it (at any level). `lift`: it is put on something, or taken down. */
+/**
+ * Moves an object, with everything that stands on it (at any level). `stands`: it is put on something; `lift`: it is hung
+ * higher, or with null taken down.
+ */
 export function moveOps(house: House, object: HouseObject, to: Spot): Op[] {
   const [x, y] = object.position
   const turn = ((to.rotation - object.rotation) * Math.PI) / 180
   const base = restsOn(house, object)
   const usual = CATALOG[object.type]?.lift ?? 0
-  const falls =
-    to.lift === null || (to.lift === undefined && base && !restsOn(house, { ...object, position: to.position }))
-  const drop = (falls ? usual : (to.lift ?? liftOf(object))) - liftOf(object)
+  const now = liftOf(house, object)
+  // Pushed from one table to the next it stands on that.
+  const { stands: _, ...free } = object
+  const next =
+    to.lift === undefined && base ? standsOn(house, { ...free, lift: now, position: to.position }) : undefined
+  const stands = to.stands ?? next?.stands
+  const falls = to.lift === null || (to.lift === undefined && to.stands === undefined && base && !next)
+  const drop = (falls ? usual : (to.lift ?? now)) - now
   const carried: Op[] = []
   const seen = new Set([object.id])
   const queue = [object]
@@ -29,8 +37,9 @@ export function moveOps(house: House, object: HouseObject, to: Spot): Op[] {
         to.position[1] + dx * Math.sin(turn) + dy * Math.cos(turn),
       ]
       const moved: Record<string, unknown> = { position, rotation: o.rotation + to.rotation - object.rotation }
-      if (drop) {
-        const nextLift = Math.round((liftOf(o) + drop) * 100) / 100 + 0
+      // What says on what it stands stays on that.
+      if (drop && o.stands === undefined) {
+        const nextLift = Math.round((liftOf(house, o) + drop) * 100) / 100 + 0
         moved.lift = nextLift > 0 ? nextLift : null
       }
       carried.push({ op: 'set', id: o.id, item: moved })
@@ -38,7 +47,7 @@ export function moveOps(house: House, object: HouseObject, to: Spot): Op[] {
   }
   const item = { position: to.position, rotation: to.rotation }
   // Pushed off its table it doesn't stay in the air.
-  const lift = falls ? { lift: null } : drop ? { lift: to.lift } : {}
+  const lift = stands !== undefined ? { stands } : falls ? { lift: null } : drop ? { lift: to.lift } : {}
   return [{ op: 'set', id: object.id, item: { ...item, ...lift } }, ...carried]
 }
 

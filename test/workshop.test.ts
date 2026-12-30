@@ -7,7 +7,8 @@ import * as THREE from 'three'
 import example from './house.json'
 import { MaterialLibrary } from '../src/build/materials'
 import { buildObject } from '../src/build/objects'
-import { objectSize, partBoxes, partsSize, topOf } from '../src/house/catalog'
+import { objectSize, partBoxes, partsSize } from '../src/house/catalog'
+import { liftOf, topOf } from '../src/house/rests'
 import { applyOps } from '../src/house/edit'
 import { Furniture, type Piece, pieceOf, placeInSight } from '../src/house/furniture'
 import { patternImage } from '../src/house/pattern'
@@ -291,7 +292,7 @@ test('everything can go to the bench: own pieces with names for their parts, oth
   expect(sofa).toEqual({
     type: 'custom',
     name: 'Sofa',
-    parts: [{ name: 'Sofa', shape: 'piece', piece: 'sofa', surface: 'red' }],
+    parts: [{ name: 'Sofa', shape: 'piece', piece: 'sofa', surface: 'red', rest: true }],
   })
   expect(validateHouse(bench(sofa))).toEqual([])
 })
@@ -561,14 +562,14 @@ test('what hangs or stands on a table is where it was after it was rebuilt', () 
   }
   let now = house
   for (const id of ['clock', 'low', 'lamp', 'arch']) now = change(now, id)
-  expect(['clock', 'low', 'lamp', 'arch'].map((id) => get(now, id).lift)).toEqual([1.8, 1.2, 1.9, 0.75])
-  expect(topOf(get(now, 'lamp'))).toBeCloseTo(house.floors[0]!.height)
+  expect(['clock', 'low', 'lamp', 'arch'].map((id) => liftOf(now, get(now, id)))).toEqual([1.8, 1.2, 1.9, 0.75])
+  expect(topOf(now, get(now, 'lamp'))).toBeCloseTo(house.floors[0]!.height)
   // Once more, as the piece it is now
   for (const id of ['clock', 'lamp', 'arch']) now = change(now, id)
-  expect(['clock', 'lamp', 'arch'].map((id) => get(now, id).lift)).toEqual([1.8, 1.9, 0.75])
+  expect(['clock', 'lamp', 'arch'].map((id) => liftOf(now, get(now, id)))).toEqual([1.8, 1.9, 0.75])
   // Longer: it hangs lower. The height a piece was given in the workshop wins.
   const longer = change(house, 'lamp', (piece) => ({ ...piece, size: [0.45, 0.45, 1.1] }))
-  expect(topOf(get(longer, 'lamp'))).toBeCloseTo(house.floors[0]!.height)
+  expect(topOf(longer, get(longer, 'lamp'))).toBeCloseTo(house.floors[0]!.height)
   expect(
     get(
       change(house, 'clock', (piece) => ({ ...piece, lift: 0.5 })),

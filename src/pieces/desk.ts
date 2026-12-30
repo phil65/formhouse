@@ -93,7 +93,7 @@ export default function desk(_: Where, dice: Dice, set: OptionsOf<typeof options
     name: 'Desk',
     parts: [
       part('left leg', { ...LEGS[era]!, at: [-x, y, 0], mirror: 'y', surface: wood }),
-      part('top', { shape: 'box', size: [width, depth, 0.03], at: [0, 0, HIGH - 0.03], round: 0.008, surface: wood }),
+      part('top', { shape: 'box', size: [width, depth, 0.03], at: [0, 0, HIGH - 0.03], round: 0.008, surface: wood, rest: true }),
       part('back', { shape: 'box', size: [width - 0.1, 0.018, 0.28], at: [0, y, HIGH - 0.3], surface: wood }),
       drawers === 0
         ? part('right leg', { ...LEGS[era]!, at: [x, y, 0], mirror: 'y', surface: wood })

@@ -28,7 +28,7 @@ export default function jetty(_: Where, dice: Dice, set: OptionsOf<typeof option
       Array.from({ length: boards }, (_, i) =>
         part(`board ${i + 1}`, {
           shape: 'box', size: [long / boards - 0.02, wide + dice.between(`long ${i}`, -0.08, 0.04), 0.05],
-          at: [-half + ((i + 0.5) * long) / boards, dice.between(`board ${i}`, -0.03, 0.03), high - 0.05], surface: wood,
+          at: [-half + ((i + 0.5) * long) / boards, dice.between(`board ${i}`, -0.03, 0.03), high - 0.05], surface: wood, rest: true,
         })),
       part('beam', { shape: 'box', size: [long - 0.1, 0.14, 0.2], at: [0, wide / 2 - 0.3, high - 0.25], surface: wood, mirror: 'y' }),
       Array.from({ length: rows + 1 }, (_, i) => {

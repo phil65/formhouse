@@ -37,7 +37,7 @@ export default function bench(_: Where, dice: Dice, set: OptionsOf<typeof option
       Array.from({ length: boards }, (_, i) =>
         part(`board ${i + 1}`, {
           shape: 'box', size: [width, board, 0.032], at: [0, -DEEP / 2 + board / 2 + i * (board + 0.012), 0.412], round: 0.007,
-          rotate: dice.between(`board ${i}`, -0.15, 0.15), surface: wood,
+          rotate: dice.between(`board ${i}`, -0.15, 0.15), surface: wood, rest: !set.pads,
         })),
       back && [
         [0.55, 0.67, 0.79].map((z, i) =>
@@ -47,7 +47,7 @@ export default function bench(_: Where, dice: Dice, set: OptionsOf<typeof option
         part('arm', { shape: 'tube', path: [[x, -0.17, 0.4], [x, -0.19, 0.6], [x, -0.12, 0.64], [x, 0.24, 0.63]], ...stuff }),
       ],
       set.pads &&
-        part('pad', { shape: 'cushion', size: [width - 0.3, DEEP - 0.02, 0.07], at: [0, 0, 0.436], surface: `stripes:${set.soft}` }),
+        part('pad', { shape: 'cushion', size: [width - 0.3, DEEP - 0.02, 0.07], at: [0, 0, 0.436], surface: `stripes:${set.soft}`, rest: true }),
     ],
   }
 }

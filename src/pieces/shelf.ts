@@ -116,7 +116,7 @@ export default function shelf(_: Where, dice: Dice, set: OptionsOf<typeof option
     parts: [
       part('side', { shape: 'box', size: [BOARD, DEEP, height], at: [width / 2 - BOARD / 2, 0, 0], round: 0.003, mirror: 'x', surface: wood }),
       Array.from({ length: boards + 1 }, (_, i) =>
-        part(\`board \${i + 1}\`, { shape: 'box', size: [inside + 0.002, DEEP - 0.01, BOARD], at: [0, 0, foot + i * step], round: 0.003, surface: wood })),
+        part(\`board \${i + 1}\`, { shape: 'box', size: [inside + 0.002, DEEP - 0.01, BOARD], at: [0, 0, foot + i * step], round: 0.003, surface: wood, rest: i === boards || full === 0 })),
       set.back && part('back', { shape: 'box', size: [inside, 0.008, height - foot], at: [0, DEEP / 2 - 0.01, foot], surface: wood }),
       Array.from({ length: boards }, (_, i) => row(i)),
     ],

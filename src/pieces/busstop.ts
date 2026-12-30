@@ -91,7 +91,7 @@ export default function busstop(_: Where, _dice: Dice, set: OptionsOf<typeof opt
           ]
         : part('other glass', { shape: 'box', size: [0.02, back * 1.35 - 0.08, 1.85], at: [-x, back * 0.325, 0.35], surface: 'glass' }),
       set.seat && [
-        [0, 1, 2].map((i) => part(\`board \${i + 1}\`, { shape: 'box', size: [width - 0.9, 0.1, 0.035], at: [0.12, back - 0.2 - i * 0.12, 0.44], surface: \`wood:\${set.wood}\` })),
+        [0, 1, 2].map((i) => part(\`board \${i + 1}\`, { shape: 'box', size: [width - 0.9, 0.1, 0.035], at: [0.12, back - 0.2 - i * 0.12, 0.44], surface: \`wood:\${set.wood}\`, rest: true })),
         [-1, 1].map((side) => part(side < 0 ? 'left leg' : 'right leg', { shape: 'box', size: [0.05, 0.32, 0.44], at: [0.12 + side * (width / 2 - 0.75), back - 0.32, 0], surface: metal })),
       ],
       part('pole', { shape: 'box', size: [0.05, 0.05, 2.9], at: [x - 0.1, -depth / 2 + 0.04, 0], surface: metal }),

@@ -12,6 +12,7 @@ import { moveOps, removeOps, settledAngle, turnedTo, turnOps } from '../src/hous
 import { GROUPS, names, typeName } from '../src/house/names'
 import { placementWarnings, restsOn, slide } from '../src/house/place'
 import { floorElevation, roomAt } from '../src/house/plan'
+import { liftOf } from '../src/house/rests'
 import type { House, HouseObject, P2, Part } from '../src/house/schema'
 import { validateHouse } from '../src/house/validate'
 import { Memory } from './memory'
@@ -53,7 +54,9 @@ test('what stood on a table is kept without the height of the table', () => {
   const { house: next } = applyOps(house, [
     { op: 'add', to: 'objects', item: { id: 'box', type: 'custom', parts, place } },
   ])
-  expect(thing('box', next).lift).toBe(0.75)
+  expect(thing('box', next)).toMatchObject({ stands: 'dining-table' })
+  expect(thing('box', next).lift).toBeUndefined()
+  expect(liftOf(next, thing('box', next))).toBe(0.75)
   expect(pieceOf(thing('box', next), next)).not.toHaveProperty('lift')
 })
 
@@ -196,9 +199,9 @@ test('what stands on a table goes with it, and comes down without it', () => {
     { op: 'set', id: 'dining-table', place: { room: 'living', against: 'south' } },
   ]).house
   expect(thing('arch', agentMoved).position).toEqual(thing('dining-table', agentMoved).position)
-  expect(thing('arch', agentMoved).lift).toBe(0.75)
+  expect(liftOf(agentMoved, thing('arch', agentMoved))).toBe(0.75)
   const lowered = applyOps(set, [{ op: 'set', id: 'dining-table', size: [1.6, 0.9, 0.5] }]).house
-  expect(thing('arch', lowered).lift).toBe(0.5)
+  expect(liftOf(lowered, thing('arch', lowered))).toBe(0.5)
   const removed = applyOps(set, [{ op: 'remove', id: 'dining-table' }]).house
   expect(thing('arch', removed).lift).toBeUndefined()
 
@@ -214,18 +217,18 @@ test('what stands on a table goes with it, and comes down without it', () => {
   const deskMoved = applyOps(stacked, [{ op: 'set', id: 'desk', position: [8, 6], rotation: 90 }]).house
   expect(thing('gifts', deskMoved).position).toEqual([8, 6])
   expect(thing('arch', deskMoved).position).toEqual([8, 6])
-  expect(thing('arch', deskMoved).lift).toBe(1.15)
+  expect(liftOf(deskMoved, thing('arch', deskMoved))).toBe(1.15)
   const deskGone = applyOps(stacked, [{ op: 'remove', id: 'desk' }]).house
   expect(thing('gifts', deskGone).lift).toBeUndefined()
-  expect(thing('arch', deskGone).lift).toBe(0.4)
+  expect(liftOf(deskGone, thing('arch', deskGone))).toBe(0.4)
   const giftsGone = applyOps(stacked, [{ op: 'remove', id: 'gifts' }]).house
-  expect(thing('arch', giftsGone).lift).toBe(0.75)
+  expect(liftOf(giftsGone, thing('arch', giftsGone))).toBe(0.75)
 
   // Things placed on a sofa rest on its seat and move with it.
   const withCat = applyOps(house, [{ op: 'add', to: 'objects', item: { id: 'kitty', type: 'cat', on: 'sofa' } }]).house
   const sofaMoved = applyOps(withCat, [{ op: 'set', id: 'sofa', position: [2, 3], rotation: 0 }]).house
   expect(thing('kitty', sofaMoved).position).toEqual([2, 3])
-  expect(thing('kitty', sofaMoved).lift).toBeCloseTo(0.45, 2)
+  expect(liftOf(sofaMoved, thing('kitty', sofaMoved))).toBeCloseTo(0.45, 2)
 })
 
 test('what an older house has on a sofa, at its full height, goes with it, too', () => {
@@ -252,7 +255,7 @@ test('what an older house has high above a mattress, or on wall cupboards, stays
       { id: 'candle', type: 'candles', size: [0.1, 0.1, 0.2], ...at, position: [2.5, 4], lift: 2.3 },
     ],
   }
-  const lifts = (h: House) => ['cat', 'herbs', 'box', 'candle'].map((id) => thing(id, h)?.lift)
+  const lifts = (h: House) => ['cat', 'herbs', 'box', 'candle'].map((id) => liftOf(h, thing(id, h)))
   expect(validateHouse(old)).toEqual([])
   expect(lifts(applyOps(old, [{ op: 'set', id: 'scene', time: 'evening' }]).house)).toEqual([0.74, 2.1, 2.1, 2.3])
   const moved = applyOps(old, [
@@ -268,10 +271,14 @@ test('what an older house has high above a mattress, or on wall cupboards, stays
   expect(lifts(applyOps(old, [{ op: 'set', id: 'units', size: [2.4, 0.62, 2.3] }]).house)).toEqual([
     0.74, 2.3, 2.3, 2.5,
   ])
-  expect(thing('candle', applyOps(old, [{ op: 'remove', id: 'box' }]).house).lift).toBe(2.1)
+  const without = applyOps(old, [{ op: 'remove', id: 'box' }]).house
+  expect(thing('candle', without).stands).toBe('units/cupboards')
+  expect(liftOf(without, thing('candle', without))).toBe(2.1)
   // What stands on the worktop stays on that.
   const low = applyOps(old, [{ op: 'set', id: 'herbs', lift: 0.92 }]).house
-  expect(thing('herbs', applyOps(low, [{ op: 'set', id: 'units', size: [2.4, 0.62, 2.3] }]).house).lift).toBe(0.92)
+  expect(thing('herbs', low)).toMatchObject({ stands: 'units' })
+  const higher = applyOps(low, [{ op: 'set', id: 'units', size: [2.4, 0.62, 2.3] }]).house
+  expect(liftOf(higher, thing('herbs', higher))).toBe(0.92)
 })
 
 test('turning beside a wall makes room for the corners', () => {
@@ -379,8 +386,9 @@ test('what stands on a table under a lamp belongs to the table, whichever came f
     ])
     expect(restsOn(set, thing('arch', set))?.id).toBe('table')
     const moved = applyOps(set, moveOps(set, thing('table', set), { position: [2, 2], rotation: 0 })).house
-    expect(thing('arch', moved)).toMatchObject({ position: [2, 2], lift: height })
-    expect(thing('arch', applyOps(set, [{ op: 'remove', id: 'lamp' }]).house).lift).toBe(height)
+    expect(thing('arch', moved)).toMatchObject({ position: [2, 2], stands: 'table' })
+    expect(liftOf(moved, thing('arch', moved))).toBe(height)
+    expect(thing('arch', applyOps(set, [{ op: 'remove', id: 'lamp' }]).house).stands).toBe('table')
     expect(thing('arch', applyOps(set, [{ op: 'remove', id: 'table' }]).house).lift).toBeUndefined()
   }
   // Of two things about as high the one that fits better counts.

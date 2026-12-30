@@ -86,8 +86,8 @@ export default function coffeetable(_: Where, dice: Dice, set: OptionsOf<typeof 
     parts: [
       part('leg', { ...leg, size: [leg.size![0], leg.size![1], under], at: [x, y, 0], mirror: 'xy', surface: wood }),
       isRound
-        ? part('top', { shape: 'cylinder', size: [width, width, thick], at: [0, 0, under], surface: top })
-        : part('top', { shape: 'box', size: [width, depth, thick], at: [0, 0, under], round: 0.01, surface: top }),
+        ? part('top', { shape: 'cylinder', size: [width, width, thick], at: [0, 0, under], surface: top, rest: true })
+        : part('top', { shape: 'box', size: [width, depth, thick], at: [0, 0, under], round: 0.01, surface: top, rest: true }),
       !isRound &&
         part('rim', { shape: 'box', size: [2 * x, 2 * y, 0.05], at: [0, 0, under - 0.05], surface: wood }),
       isRound && part('rim', { shape: 'cylinder', size: [width * 0.8, width * 0.8, 0.03], at: [0, 0, under - 0.03], surface: wood }),

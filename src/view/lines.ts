@@ -6,6 +6,7 @@ import { LineMaterial } from 'three/addons/lines/LineMaterial.js'
 import { CATALOG, objectSize } from '../house/catalog.js'
 import { anchorOf, isOutlet, onFloor } from '../house/lines.js'
 import { floorElevation } from '../house/plan.js'
+import { liftOf } from '../house/rests.js'
 import type { House, HouseObject, LineState, LineType, P3 } from '../house/schema.js'
 
 export const LINE_COLORS: Record<LineType, string> = {
@@ -150,7 +151,7 @@ function sign(type: string, color: string, pale: boolean): THREE.SpriteMaterial 
 function middleOf(house: House, object: HouseObject): P3 {
   const [x, y, z] = anchorOf(house, object)
   const height = objectSize(object)[2]
-  const { lift = CATALOG[object.type]?.lift ?? 0 } = object
+  const lift = liftOf(house, object)
   return CATALOG[object.type]?.stands === 'ceiling' ? [x, y, z - lift - height / 2] : [x, y, lift + height / 2]
 }
 

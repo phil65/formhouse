@@ -12,6 +12,7 @@ import { jointsOf } from '../src/house/joints'
 import { leavesOfThing, openAt } from '../src/house/leaf'
 import { corners } from '../src/house/motion'
 import { placementWarnings } from '../src/house/place'
+import { liftOf } from '../src/house/rests'
 import { canMirror } from '../src/house/stairs'
 import { validateHouse } from '../src/house/validate'
 import type { House, HouseObject, P3, Part, Scene } from '../src/house/schema'
@@ -162,7 +163,8 @@ test('what is put on a thing stands on it, however high its back is and wherever
         const ray = new THREE.Raycaster(new THREE.Vector3(x, 5, -y), new THREE.Vector3(0, -1, 0))
         const top = ray.intersectObject(root)[0]!.point.y
         const where = `${type} ${size.join(' x ')} turned by ${rotation}`
-        expect([where, Math.abs(thing.lift! - top) < 0.015 ? 'on top' : [thing.lift, top]]).toEqual([where, 'on top'])
+        const lift = liftOf(house, thing)
+        expect([where, Math.abs(lift - top) < 0.015 ? 'on top' : [lift, top]]).toEqual([where, 'on top'])
       }
       expect(placementWarnings(house, ['pot', 'base'])).toEqual([])
     }

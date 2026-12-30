@@ -1,5 +1,6 @@
 import { buildingRect } from './building.js'
 import { CATALOG, objectSize } from './catalog.js'
+import { liftOf } from './rests.js'
 import { isStairs, upStairs } from './stairs.js'
 import { find } from './find.js'
 import { footprint, frontOf, openingRooms } from './place.js'
@@ -277,7 +278,7 @@ function boxedIn(house: House, { floor, position }: Walker): boolean {
   return house.objects.some((object) => {
     if (object.floor === undefined || object.floor !== floor || isStairs(object.type)) return false
     const entry = CATALOG[object.type]
-    const from = object.lift ?? entry?.lift ?? 0
+    const from = liftOf(house, object)
     if (entry?.stands === 'ceiling' || from > 1.7 || from + objectSize(object)[2] < 1.4) return false
     return pointInPolygon(position, footprint(object, 0.1))
   })

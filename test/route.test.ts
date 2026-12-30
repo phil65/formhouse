@@ -67,7 +67,7 @@ test('a way back is as long, and it goes around what stands there', () => {
     const from = flat[i - 1]?.position ?? to
     for (let k = 0; k <= 20; k++) {
       const point: P2 = [from[0] + ((to[0] - from[0]) * k) / 20, from[1] + ((to[1] - from[1]) * k) / 20]
-      const met = things.filter((one) => obstaclesOf(one).some(({ outline }) => pointInPolygon(point, outline)))
+      const met = things.filter((one) => obstaclesOf(house, one).some(({ outline }) => pointInPolygon(point, outline)))
       expect(met.map(({ id }) => id)).toEqual([])
     }
   }
@@ -213,7 +213,7 @@ test('a way leads where the check of a room says one gets', async () => {
       const here = home.objects.filter((one) => one.floor === floor.id && pointInPolygon(one.position, room.outline))
       const ways = new Ways(floor, room)
       const doors = [...ways.reach([]).doors.keys()]
-      const goals = here.filter(isGoal)
+      const goals = here.filter((one) => isGoal(home, one))
       const isPlain = doors.length === 1 && goals.length && !here.some(({ type }) => isStairs(type))
       return isPlain ? [{ floor, room, here, ways, door: doors[0]!, goals }] : []
     }),

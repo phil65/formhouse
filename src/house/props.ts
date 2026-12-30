@@ -82,7 +82,12 @@ export function filled(house: WrittenHouse, of: FindProp): FilledHouse {
     if (!prop?.parts) return object
     const { name, lift, parts } = prop
     putIn.add(parts)
-    return { ...(name !== undefined && { name }), ...(lift !== undefined && { lift }), ...object, parts }
+    return {
+      ...(name !== undefined && { name }),
+      ...(lift !== undefined && object.stands === undefined && { lift }),
+      ...object,
+      parts,
+    }
   })
   const same = objects.every((object, i) => object === whole.objects[i])
   return (same ? whole : { ...whole, objects }) as House as FilledHouse
@@ -181,7 +186,7 @@ export class Guests {
     if (!parts) return
     putIn.add(parts)
     object.parts = parts
-    const brought = object.lift === undefined ? lift : undefined
+    const brought = object.lift === undefined && object.stands === undefined ? lift : undefined
     if (brought !== undefined) object.lift = brought
     this.#put.set(object, { parts, lift: brought })
   }
@@ -193,10 +198,10 @@ export class Guests {
     return this.of?.(object)?.parts !== put?.parts
   }
 
-  /** Its height is that of what it was put on or above: it stays, also when it is what the prop has by itself. */
-  placed(object: HouseObject, place: { on?: unknown; above?: unknown } | undefined): void {
+  /** Its height is that of what it was put above: it stays, also when it is what the prop has by itself. */
+  placed(object: HouseObject, place: { above?: unknown } | undefined): void {
     const put = this.#put.get(object)
-    if (put && (place?.on !== undefined || place?.above !== undefined)) put.lift = undefined
+    if (put && place?.above !== undefined) put.lift = undefined
   }
 
   /** What was changed meanwhile stays. */

@@ -32,7 +32,7 @@ export interface PromptOptions {
 const runGuide = (examples: Examples) => `# The \`run\` tool: a JavaScript program on the house, 4 s at most
 Reading, in metres:
 - house.objects, .rooms, .walls, .openings, .zones, .floors, .roofs, .lines: arrays; house.get(id); house.text(id?) the same as a short text ("outside", "furniture" too)
-- Every thing has id, kind, name, and all but floors and lines x, y (its middle) and west, east, south, north (where it ends). Objects also: type, room, floor, faces, rotation, size [width, depth, height], lift (lower edge above the floor, of lamps too), top, surface, accent. Openings: type, wall, at, width, height, sill, rooms. Rooms: outline, area, objects, surface (its floor), walls (their color). Walls: from, to, length, side.
+- Every thing has id, kind, name, and all but floors and lines x, y (its middle) and west, east, south, north (where it ends). Objects also: type, room, floor, faces, rotation, size [width, depth, height], lift (lower edge above the floor, of lamps too), top, stands (on what), rests (its boards), surface, accent. Openings: type, wall, at, width, height, sill, rooms. Rooms: outline, area, objects, surface (its floor), walls (their color). Walls: from, to, length, side.
 Changing:
 - set(id or [ids], fields), add(type, fields, to) returns the new id, remove(id or [ids])
 - check(type or id, fields): what would be wrong with it there; [] = it fits. "chair" and a place is a new chair, {id: "chair"} the one that is there.
@@ -43,7 +43,7 @@ Changing:
 - Fuses, watts: return power(); later power(id) of a circuit or room.
 Pictures and the person's view:
 - After changes of place you and the person get a picture. For another: look(id or {focus, from: "north", "south-west"… or "above", view: floorId or "outside"}); {eyes: "sofa", focus: "fireplace"} as if one sat there; {at: [x, y, z], focus: id or [x, y, z]} from anywhere, z above the ground (upstairs house.get(floorId).elevation + 1.6); {focus: id, alone: true} one piece, front and back; {view: floorId, lines: true} with the cables and pipes. show(…) takes the same for the person but at, also mode: "free", "dollhouse" (into the rooms), "plan" (names, sizes) or "walk" (at eye level). select(ids) selects for them.
-Work out positions in the program, not in your head: loops, \`check\`, the edges of the things around. Examples:
+Work out positions in the program, not in your head:
 const windows = house.openings.filter((o) => o.type === "window" && o.rooms.includes("study"))
 for (const w of windows) if (!check("plant", {under: w.id}).length) add("plant", {under: w.id, accent: "#c46a4a"})
 const desk = house.get("desk")

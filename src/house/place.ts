@@ -1,5 +1,5 @@
 import { buildingFaults, isBuildingChanged } from './building-check.js'
-import { CATALOG, objectSize, partBoxes, restSpot, topOf } from './catalog.js'
+import { CATALOG, objectSize, partBoxes, restSpot } from './catalog.js'
 import { isCurved, outlineOf } from './doors.js'
 import { closest, find, type Found, type Kind, unknownId, entries } from './find.js'
 import {
@@ -29,6 +29,7 @@ import { column, type Column, columnsOf } from './filled.js'
 import { openFault } from './joints.js'
 import { inwardProblems } from './leaf.js'
 import type { Fault, Warning, WarningKind } from './problem.js'
+import { isOver, liftOf, readStands, type Rest, restAt, restNamed, restsOf, topOf } from './rests.js'
 import { roofAt, roofItemOverhang } from './roof.js'
 import { isStairs, mix, stairsGround, stairsRise, wayUp } from './stairs.js'
 import { type Asked, FARTHEST, leavesDoors, swingFaults } from './swing.js'
@@ -106,8 +107,10 @@ export interface Placement {
   floor: string | undefined
   position: P2
   rotation: number
-  /** Undefined = the catalog's default. */
+  /** Undefined = the catalog's default, or that of what it `stands` on. */
   lift: number | undefined
+  /** What it stands on, as the thing has it. */
+  stands?: string
 }
 
 /** What must be known of an object to find it a place. */
@@ -356,15 +359,16 @@ export function findPlace(
       `place: a list has 1 to ${MOST_PLACES} places, in order, such as [{"next_to": "sofa"}, {"room": "living"}]`,
     )
   for (const one of all) checkPlace(one)
+  const free = standingFree(object)
   let least: { spot: Placement; wrong: number } | undefined
   let refused: PlaceError | undefined
   for (const one of all) {
     try {
       const spot = placeOne(house, object, one, near, judge)
       if (all.length === 1 && !judge) return { spot, wrong: 0 }
-      const there = { ...object, ...spot } as HouseObject
+      const there = { ...free, ...spot } as HouseObject
       const wrong =
-        penalty(house, roomy(there, one), one.around === undefined ? undefined : exactly()) + judged(judge, there)
+        penalty(house, roomy(there, one), one.around === undefined ? undefined : exactly(house)) + judged(judge, there)
       if (!least || wrong < least.wrong) least = { spot, wrong }
       if (wrong < (judge ? 1 : 1000)) break
     } catch (error) {
@@ -374,6 +378,10 @@ export function findPlace(
   }
   if (!least) throw refused!
   return least
+}
+/** Another place is another height: what it stands on now has no say in it. */
+function standingFree({ stands: _, ...object }: Placeable): Placeable {
+  return object
 }
 const judged = (judge: Judge | undefined, object: HouseObject) => (judge && !judge(object) ? 1000 : 0)
 
@@ -407,7 +415,10 @@ function placeOne(house: House, object: Placeable, place: Place, near?: P2, judg
     const rotation = Math.abs(exact - straight) < 20 ? straight : Math.round(exact / 5) * 5
     return { ...spot, rotation: normalRotation(rotation + turn) }
   }
-  if (!words) return looking({ floor: object.floor, position: object.position!, rotation: 0, lift: object.lift })
+  if (!words) {
+    const { floor, lift, stands } = object
+    return looking({ floor, position: object.position!, rotation: 0, lift, ...(stands !== undefined && { stands }) })
+  }
   // What has its back to a wall keeps it there.
   const keeps = rest.against || rest.under || rest.above || rest.opposite || standing(object.type) === 'hung'
   return placeAt(house, object, rest, keeps ? turned : looking, near ?? (rest.against ? goal : undefined), judge)
@@ -425,12 +436,13 @@ export function middleOf(house: House, id: string): P2 | undefined {
 /** `turned`: how it stands in the end, for a spot where it is found. */
 function placeAt(
   house: House,
-  object: Placeable,
+  given: Placeable,
   place: Place,
   turned: (spot: Placement) => Placement,
   near?: P2,
   judge?: Judge,
 ): Placement {
+  const object = standingFree(given)
   const others: House = { ...house, objects: house.objects.filter((o) => o.id !== object.id) }
   const [width, depth] = objectSize(object)
   const stands = standing(object.type)
@@ -451,7 +463,7 @@ function placeAt(
   function best(candidates: Iterable<Placement & { cost?: number }>): Placement {
     let winner: Placement | undefined
     let lowest = Infinity
-    const exact = place.around === undefined ? undefined : exactly()
+    const exact = place.around === undefined ? undefined : exactly(others)
     for (const { cost = 0, ...one } of candidates) {
       if (cost >= lowest) continue
       const candidate = turned(one)
@@ -528,10 +540,9 @@ function placeAt(
   }
 
   if (place.on !== undefined) {
-    const base = find(others, place.on, 'object')?.item
-    if (!base) throw new PlaceError(`place.on: ${unknownId(others, place.on, 'object')}`)
+    const { base, rest, stands: ref } = restFor(others, place.on, 'place.on')
     const [front, [x, y]] = [frontOf(base.rotation), base.position]
-    const [middle, forward] = restSpot(base, [width, depth])
+    const [middle, forward] = spotOn(base, rest, [width, depth])
     const right = middle + (place.aside ?? 0)
     const aside: P2 = [
       round(x - front[1] * right + front[0] * forward),
@@ -541,7 +552,8 @@ function placeAt(
       floor: base.floor,
       position: right || forward ? aside : base.position,
       rotation: base.rotation,
-      lift: round(topOf(base)),
+      lift: undefined,
+      stands: ref,
     })
   }
 
@@ -594,7 +606,7 @@ function placeAt(
       : undefined
     if (!face)
       throw new PlaceError(`place.above: "${base.id}" has no wall right behind it; use {"on": …} or \`against\``)
-    return over(face, faceT(face, base.position), floor!, true, liftOf(base) + objectSize(base)[2])
+    return over(face, faceT(face, base.position), floor!, true, liftOf(house, base) + objectSize(base)[2])
   }
 
   if (place.next_to !== undefined) {
@@ -793,6 +805,9 @@ function placeAt(
     const chair = object.type === 'chair' && isTable
     const backs = standing(base.type) === 'wall' || standing(base.type) === 'hung' || hasBackToWall(house, base)
     const sides = place.side ? [place.side] : (['right', 'left', 'front', 'behind'] as const)
+    // Beside the lamp on the desk is on the desk as well.
+    const ref = stands === 'hung' || stands === 'ceiling' ? undefined : standsOn(house, base)?.stands
+    const shared = ref === undefined ? undefined : restFor(others, ref, 'stands')
     const front = frontOf(base.rotation)
     const right: P2 = [-front[1], front[0]]
     for (const [i, side] of sides.entries()) {
@@ -812,14 +827,16 @@ function placeAt(
       const back = across && backs && !faces ? (depth - bd) / 2 : 0
       const { aside = 0 } = place
       const [more, on] = across ? [front, back] : [right, aside]
+      const position: P2 = [
+        round(base.position[0] + axis[0] * offset + more[0] * on),
+        round(base.position[1] + axis[1] * offset + more[1] * on),
+      ]
       yield {
         floor: base.floor,
-        position: [
-          round(base.position[0] + axis[0] * offset + more[0] * on),
-          round(base.position[1] + axis[1] * offset + more[1] * on),
-        ],
+        position,
         rotation: normalRotation(rotation),
         lift: stands === 'hung' && standing(base.type) === 'hung' ? base.lift : keepLift(),
+        ...(shared && isOver(shared.base, shared.rest, position) && { stands: shared.stands }),
         // Without a wish: beside it first, in front of or behind it only when there is no room.
         cost: i,
       }
@@ -1093,32 +1110,76 @@ function besideWalls(walls: Wall[], shape: P2[], [x, y]: P2): P2 {
   return [x, y]
 }
 
-/** How high above the floor an object reaches. */
-const fullOf = (object: HouseObject) => liftOf(object) + objectSize(object)[2]
-
-/** How high something stands on its base once that has changed: what is up on the wall cupboards stays on them. */
-export function restOn(base: HouseObject, object: HouseObject, changed: HouseObject): number {
-  const off = (height: number) => Math.abs(height - liftOf(object))
-  return base.type === 'kitchen' && off(fullOf(base)) < off(topOf(base)) ? fullOf(changed) : topOf(changed)
+/** The surface that `stands` means, or an error with those there are. */
+export function restFor(house: House, stands: string, said: string): { base: HouseObject; rest: Rest; stands: string } {
+  const { id, name } = readStands(stands)
+  const base = find(house, id, 'object')?.item
+  if (!base) throw new PlaceError(`${said}: ${unknownId(house, id, 'object')}`)
+  const rest = restNamed(base, name)
+  if (!rest) {
+    throw new PlaceError(`${said}: nothing on ${base.id} is called "${name}"${withRests(base)}`)
+  }
+  return { base, rest, stands: name === undefined ? base.id : `${base.id}/${name}` }
 }
 
-/** What an object stands on (a candle arch on a table), going by its height. */
-export function restsOn(house: House, object: HouseObject): HouseObject | undefined {
-  const lift = liftOf(object)
+/** Where something this wide and deep is put down on a surface: how far to the right of the middle of the thing and to its front. */
+function spotOn(base: HouseObject, { areas }: Rest, size: readonly number[]): P2 {
+  if (base.type === 'kitchen' && areas[0]![1] < 0) return restSpot(base, size)
+  const share = ([l, f, r, b]: Rect) => (r - l) * (b - f)
+  const [l, f, r, b] = areas.reduce((a, one) => (share(one) > share(a) + 1e-6 ? one : a))
+  return [(l + r) / 2, -(f + b) / 2]
+}
+
+/** What is wrong with what a thing says it stands on, as far as that is known. */
+function lostStand(house: House, { stands, floor }: HouseObject): string | undefined {
+  if (stands === undefined) return undefined
+  const { id, name } = readStands(stands)
+  const base = house.objects.find((one) => one.id === id)
+  // The things of a room that furnishes itself are only there once its file is read.
+  const isLater = house.floors.some(({ rooms }) =>
+    rooms.some((room) => room.from !== undefined && id.startsWith(`${room.id}.`)),
+  )
+  if (!base) return isLater ? undefined : `stands on "${stands}", which isn't there: say on what it stands, or its lift`
+  if (base.floor !== floor) return `stands on ${label(base)}, which is on another floor`
+  if ((base.from === undefined || base.parts) && !restNamed(base, name))
+    return `stands on "${stands}", but ${label(base)} has no "${name}"${withRests(base)}`
+  return undefined
+}
+
+/** The names of what one can stand on. */
+function withRests(base: HouseObject): string {
+  const names = restsOf(base).flatMap(({ name }) => (name === undefined ? [] : [`"${base.id}/${name}"`]))
+  return `: its top is "${base.id}"${names.length ? `, and there is ${names.join(', ')}` : ''}`
+}
+
+/** What an object stands on: as it says, else (in older houses) going by its height. */
+export const restsOn = (house: House, object: HouseObject): HouseObject | undefined => standsOn(house, object)?.base
+
+/** The same with what `stands` is for it; without that it isn't clear on which part it stands. */
+export function standsOn(house: House, object: HouseObject): { base: HouseObject; stands?: string } | undefined {
+  if (object.lift === undefined && object.stands !== undefined) {
+    const { id } = readStands(object.stands)
+    const base = house.objects.find((one) => one.id === id)
+    return base && base !== object ? { base, stands: object.stands } : undefined
+  }
+  const lift = liftOf(house, object)
   if (lift < 0.05 || standing(object.type) === 'hung' || standing(object.type) === 'ceiling') return undefined
   // On a sofa or a bed, houses from before `top` have things at its full height, later ones at a share of any height.
-  const share = (o: HouseObject) => liftOf(o) + objectSize(o)[2] * (CATALOG[o.type]?.top ?? 1)
-  const off = (o: HouseObject) => Math.min(...[topOf(o), fullOf(o), share(o)].map((height) => Math.abs(height - lift)))
-  const under = house.objects.filter(
-    (o) =>
-      o.id !== object.id &&
-      o.floor === object.floor &&
-      // The height of a lamp counts from the ceiling, and nothing stands on it.
-      standing(o.type) !== 'ceiling' &&
-      off(o) < 0.02 &&
-      pointInPolygon(object.position, footprint(o)),
-  )
-  return under.length ? under.reduce((best, o) => (off(o) < off(best) - 1e-6 ? o : best)) : undefined
+  let best: { base: HouseObject; off: number; stands?: string } | undefined
+  for (const base of house.objects) {
+    // The height of a lamp counts from the ceiling, and nothing stands on it.
+    if (base.id === object.id || base.floor !== object.floor || standing(base.type) === 'ceiling') continue
+    const [x, y] = [base.position[0] - object.position[0], base.position[1] - object.position[1]]
+    const [w, d, h] = objectSize(base)
+    if (Math.hypot(x, y) > Math.hypot(w, d) / 2 + 0.02) continue
+    const low = liftOf(house, base)
+    if (lift < low - 0.02 || lift > low + h + 0.02 || !pointInPolygon(object.position, footprint(base))) continue
+    const rest = restAt(base, lift - low, object.position)
+    const heights = [topOf(house, base), low + h, low + h * (CATALOG[base.type]?.top ?? 1)]
+    const off = Math.min(rest?.off ?? Infinity, ...heights.map((height) => Math.abs(height - lift)))
+    if (off < 0.02 && (!best || off < best.off - 1e-6)) best = { base, off, ...(rest && { stands: rest.stands }) }
+  }
+  return best
 }
 
 /** Whether a point lies on an object's horizontal footprint (with a small margin for rounding). */
@@ -1257,7 +1318,7 @@ function among(warnings: string[]): (message: string) => boolean {
 
 /** Whether it is told of a thing that it blocks this door. */
 export const blocksDoor = (house: House, object: HouseObject, door: string): boolean =>
-  problemsOf(house, object, exactly()).some(({ kind, key }) => kind === 'door' && key === `${object.id} ${door}`)
+  problemsOf(house, object, exactly(house)).some(({ kind, key }) => kind === 'door' && key === `${object.id} ${door}`)
 
 /** The same with the things: of two that are in each other's way, the one that comes first in `ids`. */
 export function placementFaults(house: House, ids: Iterable<string>): Fault[] {
@@ -1265,7 +1326,7 @@ export function placementFaults(house: House, ids: Iterable<string>): Fault[] {
   const known = new Map(entries(house).map((found) => [found.id, found]))
   const objects = new Map(house.objects.toReversed().map((object) => [object.id, object]))
   const look = (id: string) => known.get(id) ?? find(house, id, 'opening', 'roofItem', 'floor')
-  const exact = exactly()
+  const exact = exactly(house)
   for (const id of new Set(ids)) {
     const found = look(id)
     const opening = found?.kind === 'opening' ? found : undefined
@@ -1367,10 +1428,10 @@ export function isOverhead(house: House, object: HouseObject, view: View): boole
   const floor = object.floor === undefined && house.floors.find(({ id }) => id === view)
   if (!floor) return false
   const boxes = object.parts?.flatMap(partBoxes) ?? []
-  const low = liftOf(object) + (boxes.length ? Math.min(...boxes.map(({ min }) => min[2])) : 0)
+  const low = liftOf(house, object) + (boxes.length ? Math.min(...boxes.map(({ min }) => min[2])) : 0)
   return low > floorElevation(house, view) + floor.height - 0.35
 }
-export const liftOf = (object: HouseObject) => object.lift ?? CATALOG[object.type]?.lift ?? 0
+export { liftOf, topOf }
 
 /** The floor under something that hangs from its ceiling. */
 const hangsOver = (house: House, object: HouseObject) =>
@@ -1379,7 +1440,7 @@ const hangsOver = (house: House, object: HouseObject) =>
 /** How high the lower edge of an object is above its floor, also of what hangs from the ceiling. */
 export function lowerEdge(house: House, object: HouseObject): number {
   const floor = hangsOver(house, object)
-  return floor ? round(floor.height - liftOf(object) - objectSize(object)[2]) : liftOf(object)
+  return floor ? round(floor.height - liftOf(house, object) - objectSize(object)[2]) : liftOf(house, object)
 }
 
 /** Hangs an object from the ceiling with its lower edge at this height; others have that as their `lift` anyway. */
@@ -1495,7 +1556,7 @@ const SAME_SPOT = 0.1
  * Pairs that belong into each other: chairs under tables, presents under the tree, a cat on the sofa, the bushes of a
  * hedge, a bush in a bed or at the foot of a tree.
  */
-function belongTogether(a: HouseObject, b: HouseObject): boolean {
+function belongTogether(house: House, a: HouseObject, b: HouseObject): boolean {
   const pair = (x: string[], y: string[]) =>
     (x.includes(a.type) && y.includes(b.type)) || (y.includes(a.type) && x.includes(b.type))
   if (pair(['presents', 'cat', 'dog'], ['christmastree']) || pair(['parasol'], TABLES)) return true
@@ -1507,8 +1568,11 @@ function belongTogether(a: HouseObject, b: HouseObject): boolean {
     const [chair, table] = a.type === 'chair' ? [a, b] : [b, a]
     return !pointInPolygon(chair.position, footprint(table))
   }
-  const [upper, lower] = liftOf(a) > liftOf(b) ? [a, b] : [b, a]
-  return standing(upper.type) !== 'hung' && liftOf(upper) > 0.2 && pointInPolygon(upper.position, footprint(lower))
+  const [upper, lower] = liftOf(house, a) > liftOf(house, b) ? [a, b] : [b, a]
+  if (upper.stands !== undefined && standsOn(house, upper)?.base.id === lower.id) return true
+  return (
+    standing(upper.type) !== 'hung' && liftOf(house, upper) > 0.2 && pointInPolygon(upper.position, footprint(lower))
+  )
 }
 
 /** The room a thing takes by its size. */
@@ -1520,8 +1584,8 @@ interface Spot {
   reach: number
 }
 
-function spotOf(object: HouseObject): Spot {
-  const [low, shape] = [liftOf(object), footprint(object)]
+function spotOf(house: House, object: HouseObject): Spot {
+  const [low, shape] = [liftOf(house, object), footprint(object)]
   return { low, high: low + objectSize(object)[2], shape, reach: radius(shape, object.position) }
 }
 
@@ -1533,7 +1597,7 @@ interface Exact {
 }
 
 /** For one look at things: by the size only, nothing is kept. */
-const BY_SIZE: Exact = { columns: () => undefined, spot: spotOf }
+const bySize = (house: House): Exact => ({ columns: () => undefined, spot: (object) => spotOf(house, object) })
 
 function once<T>(work: (object: HouseObject) => T): (object: HouseObject) => T {
   const known = new Map<HouseObject, T>()
@@ -1547,15 +1611,15 @@ function once<T>(work: (object: HouseObject) => T): (object: HouseObject) => T {
 }
 
 /** As long as nobody changes the things. */
-const exactly = (): Exact => ({
+const exactly = (house: House): Exact => ({
   columns: once((object) => {
-    const base = liftOf(object)
+    const base = liftOf(house, object)
     return columnsOf(object)?.map((one) => ({ ...one, low: one.low + base, high: one.high + base }))
   }),
-  spot: once(spotOf),
+  spot: once((object) => spotOf(house, object)),
 })
 
-const whole = (object: HouseObject, low = liftOf(object)): Column[] => [
+const whole = (object: HouseObject, low: number): Column[] => [
   column(footprint(object), low, low + objectSize(object)[2]),
 ]
 
@@ -1638,17 +1702,17 @@ function leftFree(columns: Column[], wall: Wall, opening: Opening, reach: number
 }
 
 /** An outlet in the ceiling and the lamp that hangs at it. */
-const lampAtOutlet = (a: HouseObject, b: HouseObject): boolean => {
+const lampAtOutlet = (house: House, a: HouseObject, b: HouseObject): boolean => {
   const [outlet, lamp] = a.type === 'lampoutlet' ? [a, b] : [b, a]
   if (outlet.type !== 'lampoutlet' || lamp.type === 'lampoutlet') return false
-  return standing(lamp.type) === 'ceiling' || liftOf(lamp) > 1
+  return standing(lamp.type) === 'ceiling' || liftOf(house, lamp) > 1
 }
 
 /**
  * `exact`: a piece made of parts is only in the way where one of its parts is. Without it by its size, as when a free spot
  * is looked for: nobody wants the new chair under the arc lamp.
  */
-function problemsOf(house: House, object: HouseObject, exact: Exact = BY_SIZE): Problem[] {
+function problemsOf(house: House, object: HouseObject, exact: Exact = bySize(house)): Problem[] {
   const out: Problem[] = []
   const name = label(object)
   const entry = CATALOG[object.type]
@@ -1663,6 +1727,9 @@ function problemsOf(house: House, object: HouseObject, exact: Exact = BY_SIZE): 
   const parts = isStairs(object.type) ? undefined : filled
   const say = (kind: WarningKind, key: string, text: string, mild = false) =>
     out.push({ kind, key: `${object.id} ${key}`, text, mild })
+
+  const lost = object.lift === undefined ? lostStand(house, object) : undefined
+  if (lost) say('hang', 'stands', `${name} ${lost}`)
 
   // Where it stands.
   const room = floor ? roomAt(floor, object.position) : roomOver(house, object.position)
@@ -1693,7 +1760,7 @@ function problemsOf(house: House, object: HouseObject, exact: Exact = BY_SIZE): 
   if (stands === 'ceiling') {
     for (const other of house.objects) {
       if (other.id === object.id || other.floor !== object.floor || standing(other.type) !== 'ceiling') continue
-      if (penetration(shape, footprint(other)) <= 0.05 || lampAtOutlet(object, other)) continue
+      if (penetration(shape, footprint(other)) <= 0.05 || lampAtOutlet(house, object, other)) continue
       const key = [object.id, other.id].sort().join(' ')
       out.push({ kind: 'overlap', key, text: `${name} hangs in the same spot as ${label(other)}: move one of them` })
     }
@@ -1705,10 +1772,11 @@ function problemsOf(house: House, object: HouseObject, exact: Exact = BY_SIZE): 
     }
     for (const other of house.objects) {
       if (other.floor !== object.floor || standing(other.type) === 'ceiling' || isStairs(other.type)) continue
-      const top = liftOf(other) + objectSize(other)[2]
-      if (top < edge + 0.03 || liftOf(other) > edge + height - 0.03) continue
+      const under = liftOf(house, other)
+      const top = under + objectSize(other)[2]
+      if (top < edge + 0.03 || under > edge + height - 0.03) continue
       if (CATALOG[other.type]?.flat || penetration(shape, footprint(other)) <= 0.05) continue
-      if (lampAtOutlet(object, other)) continue
+      if (lampAtOutlet(house, object, other)) continue
       const theirs = exact.columns(other)
       if (theirs && !inEachOther(whole(object, edge), theirs, 0.05)) continue
       const key = [object.id, other.id].sort().join(' ')
@@ -1765,9 +1833,12 @@ function problemsOf(house: House, object: HouseObject, exact: Exact = BY_SIZE): 
     if (Math.min(high, otherHigh) - Math.max(low, otherLow) < 0.03) continue
     if (CATALOG[other.type]?.flat || standing(other.type) === 'ceiling') continue
     const hung = stands === 'hung' || standing(other.type) === 'hung'
-    if (penetration(shape, otherShape) <= (hung ? 0.015 : 0.05) || belongTogether(object, other)) continue
+    if (penetration(shape, otherShape) <= (hung ? 0.015 : 0.05) || belongTogether(house, object, other)) continue
     const theirs = exact.columns(other)
-    if ((filled || theirs) && !inEachOther(filled ?? whole(object), theirs ?? whole(other), hung ? 0.015 : 0.05))
+    if (
+      (filled || theirs) &&
+      !inEachOther(filled ?? whole(object, low), theirs ?? whole(other, otherLow), hung ? 0.015 : 0.05)
+    )
       continue
     const key = [object.id, other.id].sort().join(' ')
     out.push({ kind: 'overlap', key, text: `${name} overlaps ${label(other)}: move one of them` })
@@ -1827,7 +1898,7 @@ function problemsOf(house: House, object: HouseObject, exact: Exact = BY_SIZE): 
         other !== object &&
         other.floor === object.floor &&
         isStairs(other.type) &&
-        Math.abs(liftOf(other) - high) <= 0.05,
+        Math.abs(liftOf(house, other) - high) <= 0.05,
     )
     if (rise !== undefined && Math.abs(high - rise) > 0.05 && !goesOn) {
       const above = house.floors[house.floors.indexOf(floor) + 1]!

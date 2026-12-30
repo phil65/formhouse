@@ -83,7 +83,7 @@ export function terrainOf(house: House, look: Look = {}): Terrain {
     if (!isStairs(stairs.type)) return []
     const isOutside = stairs.floor === undefined
     const at = layers.findIndex((layer) => (isOutside ? layer.isStreet : layer.floor?.id === stairs.floor))
-    const top = liftOf(stairs) + objectSize(stairs)[2]
+    const top = liftOf(house, stairs) + objectSize(stairs)[2]
     const low = layers[at]
     const high = isOutside
       ? layers.find(({ floor }, i) => i > at && Math.abs(floorElevation(house, floor!.id) - top) < LANDING)
@@ -144,7 +144,7 @@ function layerOf(
   const inside = house.objects.filter(
     (one) => one.floor !== undefined && (one.floor === floor?.id || (one.floor === below && isStairs(one.type))),
   )
-  const things = inside.flatMap((object) => obstaclesOf(object).map((column) => ({ object, column })))
+  const things = inside.flatMap((object) => obstaclesOf(house, object).map((column) => ({ object, column })))
   if (isStreet) {
     for (const i of grid.within(grounds)) free[i] = 1
     const block = buildingRect(house)
@@ -154,9 +154,9 @@ function layerOf(
     const outside = house.objects
       .filter((one) => one.floor === undefined)
       .flatMap((object) => {
-        const lift = liftOf(object)
+        const lift = liftOf(house, object)
         if (lift + objectSize(object)[2] <= step) return []
-        return obstaclesOf(object)
+        return obstaclesOf(house, object)
           .filter(({ high }) => lift + high > step)
           .map((column) => ({ object, column }))
       })

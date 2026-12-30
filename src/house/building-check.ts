@@ -73,7 +73,9 @@ export function isBuildingChanged(before: House, after: House, ids: Iterable<str
   if (shell(before) !== shell(after) || isShell(before) !== isShell(after)) return true
   const only = new Set(ids)
   const leads = (house: House) =>
-    house.objects.filter((one) => only.has(one.id) && (isStairs(one.type) || isCalledSo(one) || reachesUp(one, 2)))
+    house.objects.filter(
+      (one) => only.has(one.id) && (isStairs(one.type) || isCalledSo(one) || reachesUp(house, one, 2)),
+    )
   return JSON.stringify(leads(before)) !== JSON.stringify(leads(after))
 }
 
@@ -334,7 +336,7 @@ const isClimbed = (house: House, floor: Floor, [x, y]: P2): boolean =>
     if (off > FLIGHT) return false
     const [w, d] = objectSize(one)
     const isNear = off < Math.hypot(w, d) / 2 + 1.5
-    return isNear && Math.abs(liftOf(one) + objectSize(one)[2] - floorElevation(house, floor.id)) < 1.2
+    return isNear && Math.abs(liftOf(house, one) + objectSize(one)[2] - floorElevation(house, floor.id)) < 1.2
   })
 
 /** Stairs, and pieces of one's own that lead up; the storeys to which some lead from the one nearer to the ground. */
@@ -346,9 +348,9 @@ function joinStoreys(house: House, join: Join): Set<Floor> {
     if (!above) continue
     const rise = floorElevation(house, above.id) - floorElevation(house, floor.id)
     const here = house.objects.filter((one) => one.floor === floor.id)
-    const stairs = here.filter((one) => isStairs(one.type) || isNamedSo(one, rise))
+    const stairs = here.filter((one) => isStairs(one.type) || isNamedSo(house, one, rise))
     // How high a piece made of parts is takes long to say: only where nothing else leads up.
-    for (const one of stairs.length ? stairs : here.filter((one) => reachesUp(one, rise))) {
+    for (const one of stairs.length ? stairs : here.filter((one) => reachesUp(house, one, rise))) {
       led.add(i < level ? floor : above)
       const line = isStairs(one.type) ? wayUp(one) : [one.position]
       const from = roomNear(floor, line)
@@ -362,11 +364,11 @@ function joinStoreys(house: House, join: Join): Set<Floor> {
 const isCalledSo = ({ type, id, name }: HouseObject) => type === 'custom' && LEADS_UP.test(`${id} ${name ?? ''}`)
 
 /** And no railing beside them. */
-const isNamedSo = (object: HouseObject, rise: number): boolean =>
-  isCalledSo(object) && (HATCH.test(`${object.id} ${object.name ?? ''}`) || reachesUp(object, rise * 0.6))
+const isNamedSo = (house: House, object: HouseObject, rise: number): boolean =>
+  isCalledSo(object) && (HATCH.test(`${object.id} ${object.name ?? ''}`) || reachesUp(house, object, rise * 0.6))
 
-const reachesUp = (object: HouseObject, rise: number): boolean =>
-  object.type === 'custom' && liftOf(object) + objectSize(object)[2] > rise - 0.05
+const reachesUp = (house: House, object: HouseObject, rise: number): boolean =>
+  object.type === 'custom' && liftOf(house, object) + objectSize(object)[2] > rise - 0.05
 
 const roomNear = (floor: Floor, points: P2[]): Room | undefined => {
   for (const point of points) {

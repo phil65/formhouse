@@ -357,6 +357,11 @@ export interface HouseObject {
    * ceiling: how far below it its upper edge is. The agent has that as the lower edge, too (\`lowerEdge\`).
    */
   lift?: number
+  /**
+   * What it stands on, instead of \`lift\`: "desk" for the top of that thing, "shelf/middle" for the part of it with this name.
+   * Its height follows from that (\`liftOf\`); its \`position\` is still that in the room.
+   */
+  stands?: string
   /** Main color or material; default from the catalog. */
   surface?: Surface
   /** Second color (cushions, legs, lights …); default from the catalog. */
@@ -593,6 +598,8 @@ export interface Part {
   surface?: Surface
   /** Shines (lamps, candles). */
   glow?: boolean
+  /** Things can stand on it, or somebody can sit there: a board, a seat, a table top. */
+  rest?: boolean
   /** It is part of a door, a drawer or a lid. Not with \`mirror\`: write both doors. */
   joint?: Joint
   /**

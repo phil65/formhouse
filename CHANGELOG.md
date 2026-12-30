@@ -4,6 +4,11 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- **Things stand on boards**: a part with `rest: true` is a place to put things on, a thing says in `stands` what it is on: `"desk"` for its top, `"shelf/middle"` for the part with this name. How high it is follows from there, so it stays on its board when the shelf is
+  moved, turned, stretched or built anew. `place: {on: "shelf/middle"}` puts it there, dragging finds the board under the pointer, and programs read `stands` and `rests`. The pieces that come along have it on their tops, seats and boards; what one puts on a sofa or a chair from
+  a file lies on its seat now, not on its back.
+- **Changed**: what is put on something has `stands` in the place of `lift`; `lift` stays for what hangs. A house with both on one thing is refused. Older houses open as they are, and get `stands` where it is clear what a thing is on, once that is moved or changed. An older formhouse refuses a house that has
+  `stands` or `rest`. For hosts: `topOf(house, object)` takes the house now, and with `liftOf(house, object)` one asks for the height in the place of `object.lift`; `Spot` of a drag has `stands`.
 - **What a file is, in the same words on every level**: pieces, rooms, styles, layouts and looks say in `meta` what they are (`about`), what they can be used as (`roles`) and where they fit (`tags`). `STOCK` lists all that comes along, `stockItem` reads the same from a file of your own, and `findInStock(STOCK, { role: 'seat', tags: ['midcentury'] })` has the best first. It is for choosing files when something is written; nothing is drawn by it.
 - **`layout: old-town`** grows a market town with a church, winding lanes and blocks filled by walking distance. Draw your own streets or keep them with `freezeLayout`. Finding a course for a river takes a fifth of the time.
 - **Rooms in one step**: `addRoom({ beside: 'kitchen', side: 'east', size: [4, 3] })`, `split('living', { side: 'north', size: 3 })` and `join('kitchen', 'study')` in programs of an agent, with walls that meet, a door where nothing stands, and a roof. What doesn't fit

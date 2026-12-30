@@ -44,9 +44,9 @@ export default function table(_: Where, _dice: Dice, set: OptionsOf<typeof optio
         ? part('rim', { shape: 'cylinder', size: [width * 0.72, width * 0.72, 0.07], at: [0, 0, HIGH - thick - 0.07], surface: wood })
         : part('rim', { shape: 'box', size: [2 * x + 0.03, 2 * y + 0.03, 0.08], at: [0, 0, HIGH - thick - 0.08], surface: wood }),
       isRound
-        ? part('top', { shape: 'cylinder', size: [width, width, thick], at: [0, 0, HIGH - thick], surface: top })
+        ? part('top', { shape: 'cylinder', size: [width, width, thick], at: [0, 0, HIGH - thick], surface: top, rest: true })
         : part('top', {
-            shape: 'box', size: [width, depth, thick], at: [0, 0, HIGH - thick], round: era === 'classic' ? 0.014 : 0.006, surface: top,
+            shape: 'box', size: [width, depth, thick], at: [0, 0, HIGH - thick], round: era === 'classic' ? 0.014 : 0.006, surface: top, rest: true,
           }),
       set.runner &&
         part('runner', { shape: 'box', size: [isRound ? Math.sqrt(width ** 2 - 0.32 ** 2) - 0.04 : width * 0.86, 0.32, 0.004], at: [0, 0, HIGH], surface: `fabric:${set.soft}` }),

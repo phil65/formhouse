@@ -234,7 +234,16 @@ export class Stage {
     }
     for (const object of house.objects) {
       // Where it stands and how it was made doesn't change its shape; of the floor only whether there is one.
-      const { position: _, rotation: __, lift: ___, recipe: ____, note: _____, floor, ...looks } = object
+      const {
+        position: _,
+        rotation: __,
+        lift: ___,
+        stands: ____,
+        recipe: _____,
+        note: ______,
+        floor,
+        ...looks
+      } = object
       const key = JSON.stringify([looks, floor !== undefined, revision])
       const old = this.#objects.get(object.id)
       if (old?.key !== key || Object.entries(old.saw).some(([name, value]) => scene[name as keyof Scene] !== value)) {

@@ -199,6 +199,6 @@ export function withParts(object: HouseObject, of: FindProp): HouseObject[] {
   const { from: _, options: __, seed: ___, look: ____, changes: _____, ...own } = object
   const { parts, name, lift } = of(object)!
   if (!parts) return []
-  const said = { ...(name !== undefined && { name }), ...(lift !== undefined && { lift }) }
+  const said = { ...(name !== undefined && { name }), ...(lift !== undefined && own.stands === undefined && { lift }) }
   return [{ ...said, ...own, parts: structuredClone(parts) }]
 }
