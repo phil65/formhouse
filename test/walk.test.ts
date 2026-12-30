@@ -211,6 +211,10 @@ describe('a room with a niche in its outline', () => {
       // From the garden not along its walls into the rest of the building, here or at the other side.
       for (const x of [2.5, outline === L ? 2.6 : 7.5])
         expect(step(flat, { position: [x, 8], floor: undefined, height: 0 }, [0, -4]).position[1]).toBeGreaterThan(6.3)
+      // Nor through the door to the niche: the building is solid there.
+      const [x] = step(flat, { ...inside, position: [1, 4] }, [3, 0]).position
+      expect(x).toBeGreaterThan(1.8)
+      expect(x).toBeLessThan(2.1)
       // Not through the wall into the rest of the building.
       expect(step(flat, { ...inside, position: [1, 5.5] }, [3, 0]).position[0]).toBeLessThan(1.7)
     })

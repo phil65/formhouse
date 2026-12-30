@@ -36,6 +36,8 @@ export interface Walker {
 const BODY = 0.28
 /** Half of what gets through a door: less than the body, or narrow doors would need aiming. */
 const SHOULDER = 0.12
+/** From the outline of a flat's room to the face of the building at most. */
+const FACADE = 0.35
 const DOORS = ['door', 'glassdoor', 'passage', 'garage']
 
 const levelOf = (house: House, id: string | undefined) => house.floors.find((f) => f.id === id) ?? streetFloor(house)
@@ -108,7 +110,7 @@ function standAt(house: House, floor: string | undefined, point: P2, from?: numb
     const [x0, y0, x1, y1] = block
     const [x, y] = point
     const solid = x > x0 - BODY && x < x1 + BODY && y > y0 - BODY && y < y1 + BODY
-    if (solid && !ground?.rooms.some((r) => leadsInto(ground, r, point))) return undefined
+    if (solid && !ground?.rooms.some((r) => leadsInto(ground, r, point, block))) return undefined
   }
   const [w, s, e, n] = groundsOf(house)
   if (point[0] < w || point[0] > e || point[1] < s || point[1] > n) return undefined
@@ -116,17 +118,19 @@ function standAt(house: House, floor: string | undefined, point: P2, from?: numb
   return { position: point, floor: undefined, height: zone?.elevation ?? 0 }
 }
 
-/** Whether a room is no further than behind the facade, and only a door or nothing is between. */
-function leadsInto(floor: Floor, { outline }: Room, [x, y]: P2): boolean {
+/** Whether only the facade is between a point and a room, with a door in it: beside the flat the building is solid. */
+function leadsInto(floor: Floor, { outline }: Room, [x, y]: P2, [w, s, e, n]: Rect): boolean {
   return outline.some(([ax, ay], i) => {
     const [bx, by] = outline[(i + 1) % outline.length]!
     const [dx, dy] = [bx - ax, by - ay]
     const k = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)))
     const [toX, toY] = [ax + dx * k - x, ay + dy * k - y]
     const far = Math.hypot(toX, toY)
+    const [outX, outY] = [x + toX - (toX / (far || 1)) * FACADE, y + toY - (toY / (far || 1)) * FACADE]
+    if (outX > w && outX < e && outY > s && outY < n) return false
     // A little further than its edge, which is the middle of the wall.
     const more = 1 + 0.01 / (far || 1)
-    return far <= 0.35 + BODY && !isWalledOff(floor, [x, y], [x + toX * more, y + toY * more])
+    return far <= FACADE + BODY && !isWalledOff(floor, [x, y], [x + toX * more, y + toY * more])
   })
 }
 

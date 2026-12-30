@@ -4,14 +4,15 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
-- A door between a room and a balcony, or a place without a room, opens into the room, in the plan as in 3D: in 3D it could swing out over the balcony.
+- A door between a room and a balcony, or a place without a room, opens into the room, in the plan as in 3D: in 3D it could swing out over the balcony. A glass door of one pane swings on the plan, too.
 - What stands on something (`stands`) is as high as that for the checks of doors, drawers and lids, and for whoever looks for a free place: they took it for standing on the floor, so a box on a table was in the way of a drawer below it and not of a cupboard door beside it.
-- Walks: a room shaped like an L or a U lets one through all of its doors, also upstairs and out of a flat on the ground floor. In a building around a flat one no longer walks along the walls of the flat from outside.
+- Walks: a room shaped like an L or a U lets one through all of its doors, also upstairs and out of a flat on the ground floor. In a building around a flat one no longer walks along the walls of the flat from outside, nor through a door into the solid part beside it.
 - A `gable` or `hip` roof with `pitch: 0` is one level roof: it was built two or four times in the same place and flickered.
 - `moveWall` of two walls that lie opposite takes both edges of the roof and of `building.rect` along.
-- `turn` also counts for a place `under` or `above` something, and `outside` at a wall says that there is none in a garden without a house, where it ended with a TypeError.
+- `turn` also counts for a place `under` or `above` something, and at any wall a thing that is turned stays before it, where it reached into it. A place `outside` at a wall says that there is none in a garden without a house, where it ended with a TypeError.
 - The way up spiral stairs begins and ends as far from the pole as it goes, without a jump at the first and last step.
-- `move()`: what passes the free end of a wall meets the wall, not its door.
+- `move()`: what passes the free end of a wall meets the wall, not its door. What stands on a pile is taken off with all of it, for `move()`, films and lids.
+- A tube or a path with `bend` whose points nearly lie on each other is drawn, where it ended with an error.
 - For an agent whose rooms come from files: [`tryRoom(id, {from, seed})`](docs/quantities.md#how-free-a-room-is) in a program furnishes a room only to look at it, and says what is in it, how free it is and what is wrong. So a program can try ten seeds and set the best one. Setting one seed after the other never did that: only the last one is furnished, which is told now.
 - A room whose file goes by the name of the room is furnished anew when that changes. A file that is never read to its end stops an agent's program at its time limit also where the house names it already.
 - **[From finished 3D models to pieces](docs/from-models.md)**, a tool of this repository: `scripts/from-glb.ts all` makes a `*.prop.ts` of each `.glb` in a folder, without an agent. It takes the model apart, asks a decision model that sees what its parts are, writes drawers that slide, doors that swing and options that were tried at both ends, and says which pieces somebody has to look at again. For those there are `measure`, `look` and `compare`.
