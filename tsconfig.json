@@ -15,5 +15,5 @@
     "verbatimModuleSyntax": true,
     "paths": { "formhouse/piece": ["./src/piece.ts"], "formhouse/room": ["./src/room.ts"], "formhouse/home": ["./src/home.ts"] }
   },
-  "include": ["pieces/**/*.ts", "rooms/**/*.ts", "examples/**/*.ts", "src/**/*.ts", "test/**/*.ts", "scripts/**/*.ts"]
+  "include": ["pieces/**/*.ts", "rooms/**/*.ts", "examples/**/*.ts", "src/**/*.ts", "test/**/*.ts", "scripts/**/*.ts", "demo/**/*.ts"]
 }

@@ -15,6 +15,7 @@ bun run fmt              # single quotes, no semicolons, 120 columns
 bun run build            # dist/ with types, one file per entry (bun build --dts)
 bun scripts/layouts.ts out/x.scenery.yaml --seeds 10   # street plans in numbers (docs/layouts.md); out/ is git-ignored
 bun scripts/look.ts "A quiet mountain village" -o out/village   # `placeFrom` as files (docs/weights.md); needs OPENROUTER_API_KEY
+bun run demo             # demo/dist/, the page where a sentence becomes a town; `demo:serve` builds it and serves it on localhost:4180/formhouse/
 bun run test:node        # dist/ in Node, after a build
 bun run test:pack        # packs, installs in an empty folder, loads every entry, runs the README
 ```
@@ -68,6 +69,9 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
 - `src/view/`: `stage.ts` has the scene and takes pictures, `cameras.ts` the ways of looking (its walk: `walk.ts`, the way
   down into it: `descent.ts`), `house-view.ts` is the slim viewer on both. Other viewers build on the same two: buttons, texts
   and whatever edits a house stay there. `projector.ts` shows films in the place of a stage, `reel*.ts` draw them.
+- `demo/` is a static page on all of that (`placeFrom`, `growScenery`, `SceneryBuilder`), not in the package: `main.ts` has the order of things, `stage.ts` the 3D, `walk.ts`
+  the walk, `ask.ts` the visitor's key and acp-web, `place.ts` what is told and the files to download. Its Content-Security-Policy lets it ask OpenRouter and nobody else. The key never gets
+  into the address, a log or a message.
 - `src/index.ts` and the `index.ts` of each folder are the public API, name by name. `src/de.ts` has the German texts.
 
 ## Rules

@@ -74,9 +74,11 @@
   "scripts": {
     "build": "rm -rf dist && bun build src/index.ts src/agent/index.ts src/build/index.ts src/view/index.ts src/scenery/index.ts src/piece.ts src/room.ts src/home.ts src/program.ts src/example.ts src/de.ts --outdir dist --root src --target browser --format esm --splitting --no-module-preload --packages external --dts",
     "typecheck": "bun check --no-script",
-    "lint": "bun lint --no-script --max-warnings=0 src test scripts",
-    "fmt": "bun fmt --no-script src test scripts",
-    "fmt:check": "bun fmt --no-script --check src test scripts",
+    "lint": "bun lint --no-script --max-warnings=0 src test scripts demo",
+    "fmt": "bun fmt --no-script src test scripts demo",
+    "fmt:check": "bun fmt --no-script --check src test scripts demo",
+    "demo": "rm -rf demo/dist && bun build demo/index.html --outdir demo/dist --target browser --minify --splitting --min-chunk-size 16384",
+    "demo:serve": "bun run demo && bun demo/serve.ts",
     "test": "bun test",
     "test:node": "node --test test/node-smoke.mjs",
     "test:pack": "node test/pack-smoke.mjs",
@@ -96,6 +98,7 @@
   "devDependencies": {
     "@types/bun": "^1.5.0",
     "@types/three": "^0.188.0",
+    "acp-web": "^0.27.0",
     "three": "^0.188.0"
   },
   "keywords": [
