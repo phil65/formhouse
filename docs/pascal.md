@@ -22,7 +22,7 @@ file as the result stay.
 **First, without much to decide:** 1 to 4 and the repairs [found on the way](#found-on-the-way-to-repair). They are answers to the agent and change nothing in
 the format.
 
-**Decided, and next:** 5, 6 and 8.
+**Decided, and next:** 5 and 8. **Open:** 6.
 
 ## 1. Check the building
 
@@ -97,7 +97,7 @@ walls, floor, plants, objects, small furniture (`packages/core/src/agent-tools/d
 
 **Here.** "Pick something nice" and "change only what was asked for" pull in opposite directions when the wish is open.
 
-**Decided (owner, 2026-12-30): one sentence in the prompt, no guide and no gate.** Who has to look a guide up must know already that something is missing.
+**Proposal, open: one sentence in the prompt, no guide and no gate.** Who has to look a guide up must know already that something is missing.
 Such as: "A clear wish gets exactly that. An open one ("make it cosy") is yours to design: think of light, textiles, walls, plants and small things, and keep
 what they have."
 
