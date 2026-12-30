@@ -2,6 +2,8 @@ import { describe, expect, test } from 'bun:test'
 import * as THREE from 'three'
 import { buildScenery, MaterialLibrary } from '../src/build/index.js'
 import { paintLeaves } from '../src/build/leaves.js'
+import { Branches } from '../src/build/scenery/branches.js'
+import { fronds } from '../src/build/scenery/shoots.js'
 import type { Materials } from '../src/build/types.js'
 import {
   checkScenery,
@@ -57,6 +59,39 @@ describe('the trees of a place', () => {
 })
 
 describe('leafy trees', () => {
+  test('palm fronds face upward on both sides of the spine', () => {
+    for (const close of [false, true]) {
+      const wood = new Branches()
+      fronds({
+        root: new THREE.Vector3(),
+        angle: 0,
+        height: 8,
+        start: 5,
+        trunk: 0.25,
+        radius: 2.5,
+        wood,
+        leaves: new THREE.Color('#2d5a27'),
+        bark: new THREE.Color('#6b4e38'),
+        roll: () => 0.5,
+        close,
+        bare: false,
+        snow: false,
+      })
+      let down = 0
+      const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]
+      for (let i = 0; i < wood.faces.length; i += 3) {
+        const [p, q, r] = [wood.faces[i]!, wood.faces[i + 1]!, wood.faces[i + 2]!]
+        if (wood.colors[p * 3]! > 0.3) continue
+        a.set(wood.positions[p * 3]!, wood.positions[p * 3 + 1]!, wood.positions[p * 3 + 2]!)
+        b.set(wood.positions[q * 3]!, wood.positions[q * 3 + 1]!, wood.positions[q * 3 + 2]!)
+        c.set(wood.positions[r * 3]!, wood.positions[r * 3 + 1]!, wood.positions[r * 3 + 2]!)
+        const n = b.sub(a).cross(c.sub(a))
+        if (Math.abs(n.y) > 0.5 * n.length() && n.y < 0) down++
+      }
+      expect(down).toBe(0)
+    }
+  })
+
   test('are each drawn once, with a crown and wood', () => {
     const crowns = crownsOf(leafy)
     expect(crowns.reduce((sum, { count }) => sum + count, 0)).toBe(leafy.trees.length)

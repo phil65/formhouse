@@ -77,6 +77,12 @@ function newGeometry(part: Part, rough: number): THREE.BufferGeometry {
       // Closed at both ends, so nobody looks into it.
       if (points[0]?.x) points.unshift(new THREE.Vector2(0, points[0].y))
       if (points.at(-1)?.x) points.push(new THREE.Vector2(0, points.at(-1)!.y))
+      // A profile written from the top down is inside out.
+      const volume = points.slice(1).reduce((sum, b, i) => {
+        const a = points[i]!
+        return sum + (a.x * a.x + a.x * b.x + b.x * b.x) * (b.y - a.y)
+      }, 0)
+      if (volume < 0) points.reverse()
       geometry = new THREE.LatheGeometry(points, sides(24))
       break
     }

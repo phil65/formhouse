@@ -45,11 +45,11 @@ export const CHRISTMAS: Record<string, Builder> = {
       k.lathe(
         '#a5302c',
         [
-          [0, foot * 0.75],
-          [rx * 0.16, foot * 0.8],
-          [rx * 0.34, foot * 0.32],
-          [rx * 0.5, 0.012],
           [rx * 0.52, 0],
+          [rx * 0.5, 0.012],
+          [rx * 0.34, foot * 0.32],
+          [rx * 0.16, foot * 0.8],
+          [0, foot * 0.75],
         ],
         [0, 0, 0],
         { sides: 18 },
