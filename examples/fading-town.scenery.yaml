@@ -1,4 +1,4 @@
-# Made by scripts/history.ts examples/frontier.scenery.yaml --years 30
+# Aged by rules from frontier.scenery.yaml, see "A town that ages" in docs/generators.md.
 # Look from the square to the west with { eyes: [5, -2], focus: [-40, 1], high: 5 }.
 style: frontier
 seed: 5

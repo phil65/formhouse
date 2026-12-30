@@ -64,14 +64,10 @@ with houses. It changes the format, so it needs a design of its own first.
 
 ## A town that ages
 
-Tried on 2026-12-30 with `scripts/history.ts`. Each house is made from its plot alone and never knows another one, so nothing spreads: decay is one word for the whole town. The idea to change that is from
+Tried on 2026-12-30 with [a script](https://github.com/phil65/formhouse/pull/88) that isn't kept, as a gradient does as well. Each house is made from its plot alone and never knows another one, so nothing spreads: decay is one word for the whole town. The idea to change that is from
 [MarkovJunior](https://github.com/mxgmn/MarkovJunior), an ordered list of rules that react to what earlier ones did. There is no grid here: the cells are the plots, and neighbours are next to each other, across the way or round the corner.
 
-```bash
-bun scripts/history.ts examples/frontier.scenery.yaml -o out/old.scenery.yaml --years 30
-```
-
-It runs once over the finished town and writes ordinary `changes`: `condition` for a house, `none` for a gap, and as many fewer `houses`, so that none comes at the end instead. What the author has said stays, and where he says something about a
+It ran once over the finished town, thirty years, and wrote ordinary `changes`: `condition` for a house, `none` for a gap, and as many fewer `houses`, so that none comes at the end instead. What the author has said stays, and where he says something about a
 plot, its way or its block, no gap comes. Every year each rule looks at every plot, in this order. The weight is the chance in a year where all speaks for it:
 
 | Rule | Weight |
@@ -83,7 +79,7 @@ plot, its way or its block, no gap comes. Every year each rule looks at every pl
 | Nobody paints a house beside a ruin. | 0.2 |
 | Empty houses are left to fall down here. | 0.1 |
 
-Does it look better? Two controls have as many houses of each condition and as many gaps on other plots: `--scatter` by chance, `--graded` the worse ones further from the square, with some chance in it. Tried with one style and
+Does it look better? Two controls have as many houses of each condition and as many gaps on other plots: scattered by chance, or graded, the worse ones further from the square, with some chance in it. Tried with one style and
 one kind of town, the main street of `frontier` with 28 houses, seeds 1 to 10, and looked at by few:
 
 - **Better than scattered**, most of all from the street: people live around the square and the street goes grey further out, as in [the example](../examples/fading-town.scenery.yaml). Scattered, boarded-up shops stand at the square in seven of ten
