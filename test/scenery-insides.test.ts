@@ -335,6 +335,20 @@ describe('the inside of a house', () => {
     expect(thing((await insideOf(outer)).house, 'living.sofa')).toBeUndefined()
   }, 30_000)
 
+  test('is the one it would have had, also after the house is frozen without it', async () => {
+    const file = place({ changes: { 'square-1': { seed: 7, changes: { dining: { name: 'SPECIAL' } } } } })
+    const insideOf = async (from: Scenery, outer: Grown) => {
+      const { grown, problems } = await growInsides(from, outer, { ids: ['square-1'], timeout: 50_000 })
+      return { house: at(grown, 'square-1').house, problems }
+    }
+    const outer = await grow(file)
+    const frozen = freezeScenery(file, outer)
+    expect(checkScenery(frozen)).toEqual([])
+    const [before, after] = [await insideOf(file, outer), await insideOf(frozen, await grow(frozen))]
+    expect(before.house.floors.flatMap(({ rooms }) => rooms.map(({ name }) => name))).toContain('SPECIAL')
+    expect(after).toEqual(before)
+  }, 60_000)
+
   test('a house with doors or stairs of its own keeps those', async () => {
     const { house } = await usual
     expect(atOnce(withInside(house, 'other'))).toEqual(house)

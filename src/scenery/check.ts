@@ -8,6 +8,7 @@ import { MOST_OPTIONS, optionFaults, type Options } from '../sandbox/options.js'
 import { got, joined } from '../sandbox/words.js'
 import { drawingFaults, placedFaults } from './layouts/check.js'
 import { DRAWING, LAYOUTS, PARTS } from './layouts/fields.js'
+import { hasInside } from './insides/index.js'
 import { isGreen } from './layouts/sites.js'
 import type { Drawn } from './layouts/types.js'
 import { FACHWERK } from './fachwerk/index.js'
@@ -159,7 +160,7 @@ function cityFaults(city: Fields): Fault[] {
   )
 }
 
-/** What a finished house makes itself. */
+/** What a finished house makes itself; a seed is still for the inside of one that has none yet. */
 const OF_STYLE = ['seed', 'options', 'from', 'look', 'use'] as const
 
 function changeFaults(changes: Fields, item: Fields): Fault[] {
@@ -192,12 +193,15 @@ function changeFaults(changes: Fields, item: Fields): Fault[] {
     if (isRecord(wishes)) wrong.push(...fieldFaults(`${where}, wishes`, wishes, WISHES))
     if (wrong.length) return wrong
     if (!house) return inPlot ? fault('inPlot is for a finished house: leave it out', change, 'inPlot') : []
-    const other = OF_STYLE.find((key) => change[key] !== undefined)
-    if (other)
-      return fault(`has a finished house, for which ${other} does nothing: leave one of them out`, change, other)
     const [first] = validateHouse(house)
     const why = first ?? wallless(house as unknown as House)
-    return why ? fault(`its house can't be used: ${why}`, change, 'house') : []
+    if (why) return fault(`its house can't be used: ${why}`, change, 'house')
+    const other = OF_STYLE.find((key) => {
+      return change[key] !== undefined && (key !== 'seed' || hasInside(house as unknown as House))
+    })
+    return other
+      ? fault(`has a finished house, for which ${other} does nothing: leave one of them out`, change, other)
+      : []
   })
 }
 

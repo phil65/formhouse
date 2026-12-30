@@ -835,7 +835,7 @@ export default (plot, dice, set) => {
     expect(next.houses[0]).toMatchObject({ id, house: { name: 'Mine' } })
     const wrong = (change: unknown) => checkScenery({ ...PLACE, changes: { [id]: change } })[0]!.message
     expect(wrong({ house: { ...house, floors: [] } })).toContain(`changes "${id}": its house can't be used: `)
-    expect(wrong({ house, seed: 3 })).toContain('has a finished house, for which seed does nothing')
+    expect(wrong({ house, options: {} })).toContain('has a finished house, for which options does nothing')
     expect(wrong({ inPlot: true })).toContain('inPlot is for a finished house')
   })
 })
