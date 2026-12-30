@@ -5,6 +5,9 @@ All notable changes to **formhouse** are documented in this file.
 ## [Unreleased]
 
 - [`growCorridors(wishes)`](docs/house.md#a-large-building-from-wishes) from `formhouse/scenery`, a trial: it plans one storey of a school as a town is planned: the corridors first (a bar, an `L`, a `T`, a `U` or a comb), then classrooms in rows on both sides, a gym across the end of a corridor, toilets on both sides of every wing. It is an ordinary house whose rooms name their programs; the gym and the toilets have none yet and stay empty. The wishes will change when a second storey and a second kind of building come. `bun scripts/corridors.ts` puts ten seeds on a sheet.
+
+## [0.36.0] - 2026-12-30
+
 - **New style `boathouse`**: a [fishing village](examples/boathouse.scenery.yaml) as in Norway, of red boards with white trim: cabins on decks, boat houses with a gate and a boat on skids, stores with a hoist, and racks with fish that dries. "A fishing village in snow with red boat houses" gets it from `placeFrom`.
 - For hosts of [finished 3D models](docs/models.md#the-host): `fillModels(house, files)` is `fillProps` without waiting, for a house that names models only. `ModelError.kind` and `model` of a `Problem` say what is wrong as data, for a model that is hardly in metres with the scales that would fit. `disposeModel` is exported.
 - `setFiles` leaves names it was never given what they were: photos that are addresses were a framed cross after the first call.
