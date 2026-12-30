@@ -15,9 +15,10 @@ import { sheet } from '../scripts/from-glb/picture'
 import { takenApart } from '../scripts/from-glb/pieces'
 import { split } from '../scripts/from-glb/split'
 import { minus, plus, sum, textOf } from '../scripts/from-glb/sums'
-import { pixelsOf } from '../scripts/from-glb/texture'
+import { lookOf, pixelsOf } from '../scripts/from-glb/texture'
 import { triedOut } from '../scripts/from-glb/tried'
 import { checkProp } from '../src/index'
+import { openGlb } from '../src/house/glb'
 import type { Part } from '../src/house/schema'
 import { glbOf, shelfGlb, tableGlb } from './glb'
 
@@ -342,4 +343,19 @@ describe('what is written', () => {
     expect(textOf(minus(width, width))).toBe('0')
     expect(textOf([sum(0.1, { 'i * rise': 1 }), 0.25, 'wood'])).toBe('[0.1 + i * rise, 0.25, wood]')
   })
+})
+
+test('a picture is only looked for within the data of its file', async () => {
+  const box = { name: 'box', size: [1, 1, 1] as [number, number, number], at: [0, 0, 0] as [number, number, number] }
+  const of = (view: object) =>
+    openGlb(
+      glbOf([box], {
+        materials: [{ pbrMetallicRoughness: { baseColorTexture: { index: 0 } } }],
+        textures: [{ source: 0 }],
+        images: [{ bufferView: 0 }],
+        bufferViews: [{ buffer: 0, ...view }],
+      }),
+    )
+  for (const view of [{ byteOffset: -40, byteLength: 40 }, { byteOffset: 8 }, { byteLength: 1e6 }])
+    await expect(lookOf(of(view), 0)).rejects.toThrow('not within its data')
 })

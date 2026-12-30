@@ -109,6 +109,19 @@ describe('the next version of a place', () => {
   }, 60_000)
 })
 
+test('the land is made anew when the same streets become others', async () => {
+  const streets = {
+    square: [[-8, -8], [8, -8], [8, 8], [-8, 8]] as [number, number][],
+    ways: [{ name: 'Mill Lane', line: [[8, 0], [70, 0]] as [number, number][], is: 'street' as const }],
+  } // prettier-ignore
+  const builder = new SceneryBuilder(lib)
+  for (const frontage of ['garden', 'row', 'garden'] as const) {
+    const { village: _, ...place } = PLACE
+    const grown = await grow({ ...place, layout: { ...streets, frontage } })
+    expect(drawn(await builder.build(grown)), frontage).toEqual(drawn(buildScenery(grown, lib)))
+  }
+}, 30_000)
+
 describe('houses built apart', () => {
   test('are kept, too, and no place shares them with another one', async () => {
     const builder = new SceneryBuilder(lib)

@@ -1,7 +1,7 @@
 /** The pictures on a model, read at the places where they lie: what color a part has and whether it is metal. */
 import { inflateSync } from 'node:zlib'
 import * as THREE from 'three'
-import type { Glb } from '../../src/house/glb'
+import { bytesIn, type Glb } from '../../src/house/glb'
 
 /** Red, green and blue from 0 to 1, as they are in the file, at a place from 0 to 1 both ways. */
 export type Picture = (u: number, v: number) => [number, number, number]
@@ -52,12 +52,13 @@ export async function lookOf(glb: Glb, material: number | undefined): Promise<Lo
 }
 
 async function pictureAt(glb: Glb, slot: Slot | undefined): Promise<Picture | undefined> {
-  const { json, bin } = glb
+  const { json } = glb
   const texture = (json as unknown as TexturesJson).textures?.[slot?.index ?? -1]
   const image = json.images?.[texture?.source ?? Object.values(texture?.extensions ?? {})[0]?.source ?? -1]
   const view = json.bufferViews?.[image?.bufferView ?? -1]
   if (!view) return undefined
-  const bytes = new Uint8Array(bin.buffer, bin.byteOffset + (view.byteOffset ?? 0), view.byteLength)
+  const { buffer, byteOffset, byteLength } = bytesIn(glb, view)
+  const bytes = new Uint8Array(buffer, byteOffset, byteLength)
   const { width, height } = await new Bun.Image(bytes.slice()).metadata()
   const size = [Math.min(SIZE, width), Math.min(SIZE, height)] as const
   return pixelsOf(

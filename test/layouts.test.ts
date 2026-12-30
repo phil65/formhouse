@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import type { P2 } from '../src/house/schema.js'
 import { area, pointInPolygon } from '../src/house/plan.js'
-import { aheadOf, corners, meet, onPlan } from '../src/scenery/box.js'
+import { aheadOf, corners, farFrom, meet, onPlan } from '../src/scenery/box.js'
 import { nearestOn } from '../src/scenery/ground.js'
 import {
   blocksIn,
@@ -575,6 +575,72 @@ test('the hill, its gate and its stairs survive naming, adding houses and keepin
   expect(things.find((t) => t.id === 'church')!.height).toBe(heightAt(grown!, [0, 0]))
   expect(describeScenery(town.grown!)).toContain('above the plain')
   expect(describeScenery(town.grown!)).toContain('stairs')
+})
+
+test('nothing stands in the corners of a reserved site', async () => {
+  const { grown } = await growScenery({ style, seed: 3, layout: 'hill-town' })
+  const hilltop = grown!.layout!.sites!.find(({ is }) => is === 'hilltop')!
+  const near = grown!.outside!.things.filter(({ at }) => farFrom(hilltop, at) < 0.1)
+  expect(near.map(({ id }) => id)).toEqual([])
+})
+
+test('a way with heights comes down to the water, or the check says where', async () => {
+  const canals = [{ id: 'silk', wide: 8, line: [[60, -50], [60, 50]] }] // prettier-ignore
+  const over = (levels: number[]) => {
+    const line = [[-172, 0], [30, 0], [50, 0], [70, 0], [172, 0]] // prettier-ignore
+    return { square, ways: [{ name: 'Broad', line, levels }], houses: 0 }
+  }
+  for (const [water, more, name] of [
+    ['river', {}, 'river'],
+    ['none', { canals }, 'silk'],
+    [{ sea: 'east' }, {}, 'sea'],
+  ] as const) {
+    const [high] = checkScenery({ style, seed: 1, water, layout: { ...over([6, 6, 6, 6, 6]), ...more } })
+    expect(high).toMatchObject({ severity: 'error', path: ['layout', 'ways', 0, 'levels'] })
+    expect(high!.message).toContain(`where it goes over "${name}"`)
+    const given = { style, seed: 1, water, layout: { ...over([2, 2, 0, 0, 0]), ...more } }
+    const { grown, problems } = await growScenery(given, only)
+    expect(problems).toEqual([])
+    const [deck] = [...grown!.water!.bridges, ...grown!.water!.jetties]
+    // One walks on without a step at each end that is on land.
+    for (const side of name === 'sea' ? [-1] : [-1, 1]) {
+      const [out, on] = [0.1, -0.1].map((by) => standAt(grown!, onPlan(deck!, [side * (deck!.half[0] + by), 0])))
+      expect(Math.abs(out! - on!)).toBeLessThan(0.15)
+    }
+  }
+})
+
+test('only a jetty that is built needs its way at the water', () => {
+  const high = { name: 'Broad', line: [[-172, 0], [172, 0]], levels: [6, 6] } // prettier-ignore
+  const given = { style, seed: 1, water: { sea: 'east' }, layout: { square, ways: [high], houses: 0 } }
+  expect(checkScenery(given)).toHaveLength(1)
+  expect(checkScenery({ ...given, outside: 'none' })).toEqual([])
+  expect(checkScenery({ ...given, changes: { 'broad-jetty': 'none' } })).toEqual([])
+})
+
+test('stairs come to a bridge on their landing, and no hump of a way goes through one', () => {
+  const canals = [{ id: 'silk', wide: 2, line: [[60, -50], [60, 50]] }] // prettier-ignore
+  const said = (line: number[][], levels: number[]) => {
+    const ways = [
+      { name: 'Broad', line: [[0, 0], line[0]], levels: [levels[0], levels[0]] },
+      { name: 'Steps', is: 'stairs', line, levels },
+    ]
+    return checkScenery({ style, layout: { square, houses: 0, canals, ways } }).map(({ path }) => path)
+  }
+  // Down at 0 for the last 2.8 m, though half a flight of 10 m would be 30 cm high where the bridge begins.
+  expect(said([[14, 0], [58.35, 0], [172, 0]], [10, 0, 0])).toEqual([]) // prettier-ignore
+  const hump = [[14, 0], [57, 0], [58.3, 0], [61.7, 0], [63, 0], [172, 0]] // prettier-ignore
+  expect(said(hump, [0.5, 0, 0.5, 0.5, 0, 0])).toEqual([['layout', 'ways', 1, 'levels']])
+})
+
+test('plots of a drawing have any names, also with borders around them', async () => {
+  const plots = ['villa', 'corner-house', 'mill-2'].map((id, i) => ({
+    ...{ id, way: 'broad', at: [30 + i * 14, 12.5], rotation: 0, half: [5, 7], height: 0 },
+  }))
+  const layout = { square, ways: [drawing.ways[0]], plots }
+  const { grown, problems } = await growScenery({ style, layout, outside: { gardens: 'hedge' } })
+  expect(problems).toEqual([])
+  expect(grown!.outside!.gardens.filter(({ border }) => border).map(({ id }) => id)).toEqual(plots.map(({ id }) => id))
 })
 
 test('there are level treads, a step at a time, between landings', async () => {

@@ -983,7 +983,7 @@ function lay(house: House, item: Bag, floor: string) {
   delete item.over
   if (stops === undefined) return
   const point = (stop: unknown) =>
-    typeof stop === 'string' || (Array.isArray(stop) && stop.length === 3 && stop.every((n) => typeof n === 'number'))
+    typeof stop === 'string' || (Array.isArray(stop) && stop.length === 3 && stop.every(Number.isFinite))
   if (!Array.isArray(stops) || stops.length < 2 || !stops.every(point)) {
     throw new OpError('stops must be at least 2 ids of things or points [x, y, height above the floor]')
   }
@@ -1053,10 +1053,14 @@ function settle(house: House, object: HouseObject, fields: Bag, given: Places | 
     place = place!.facing === undefined ? undefined : { facing: place!.facing }
   }
   if (place) {
+    if (object.floor !== undefined && !house.floors.some(({ id }) => id === object.floor))
+      throw new OpError(
+        `${object.id}: ${unknownId(house, object.floor, 'floor')}; a new one is added before what is on it`,
+      )
     // A wall and a point: the spot at that wall nearest to it.
     const near = place.against && Array.isArray(fields.position) ? (fields.position as P2) : undefined
-    const probe = { ...object, position: near ?? [0, 0], rotation: 0 }
-    // Only what is wrong with the object itself: a later op may still put the rest right.
+    // Only what is wrong with the object itself: a later op may still put the rest right, or bring what it is wired to.
+    const probe = { ...object, position: near ?? [0, 0], rotation: 0, outlet: undefined, circuit: undefined }
     const others = validateHouse({ ...house, objects: [] })
     if (validateHouse({ ...house, objects: [probe] }).some((problem) => !others.includes(problem))) {
       // Its size or that point can't be trusted; the check at the end says what is wrong with it.

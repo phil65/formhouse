@@ -127,23 +127,19 @@ function* scenerySteps(
       grown.ways,
       grown.paths,
       grown.city,
+      grown.layout && [grown.layout.frontage, Boolean(grown.layout.canals)],
       pavedIn(grown),
     ]),
   )
   let ground = land.get(place)
   if (!ground) land.set(place, (ground = yield* landSteps(grown, lib)))
   const houses = yield* joined(all)
-  // Last: it has a surface of its own, which only goes with the whole place.
+  const trees = yield* treeSteps(grown, lib, options.treeFocus)
+  // Last, with no break after it: it has a surface of its own, which only goes with the whole place.
   const lawn = yield* meadowSteps(grown, lib, ground[0]!, meadow)
   const group = new THREE.Group()
   group.name = 'scenery'
-  group.add(
-    ...ground.map(copyOf),
-    ...lawn,
-    ...houses,
-    ...(yield* treeSteps(grown, lib, options.treeFocus)),
-    ...apart.values(),
-  )
+  group.add(...ground.map(copyOf), ...lawn, ...houses, ...trees, ...apart.values())
   const meshes = meshesIn(group)
   return {
     group,

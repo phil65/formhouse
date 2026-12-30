@@ -8,7 +8,7 @@ import { guides } from '../src/agent/guides'
 import { createTools } from '../src/agent/tools'
 import { MaterialLibrary } from '../src/build/materials'
 import { buildObject } from '../src/build/objects'
-import { exampleHouse } from '../src/example'
+import { exampleHouse, renamed } from '../src/example'
 import { liftOf } from '../src/house/rests'
 import {
   applyOps,
@@ -554,6 +554,9 @@ describe('what is filled in never gets into a file', () => {
     expect(await fillProps(full, FILES).catch(String)).toContain(says)
     // @ts-expect-error a filled house
     expect(() => new HouseStore({ original: full })).toThrow(says)
+    // A copy would no longer be known as one.
+    // @ts-expect-error a filled house
+    expect(() => renamed(full, {})).toThrow(says)
     expect(store.house).toBe(written)
   })
 

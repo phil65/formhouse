@@ -15,7 +15,7 @@ import { jointFault, oddJoint } from './joints.js'
 import { isOutlet, isPlug } from './lines.js'
 import type { House, HouseObject, Opening, P2, Part } from './schema.js'
 import { isPutIn } from './props.js'
-import { isRecord, type Shape, SHAPES, type ShapeName, surface } from './shapes.js'
+import { isRecord, isSetting, type Shape, SHAPES, type ShapeName, surface } from './shapes.js'
 
 const MAX_MESSAGES = 12
 
@@ -152,7 +152,8 @@ const isWhole = (house: unknown): house is House => {
     all(house.floors, 'walls', 'rooms') &&
     (house as unknown as House).floors.every(({ walls }) => all(walls, 'openings')) &&
     all(house.roofs, 'items') &&
-    all(house.objects)
+    all(house.objects) &&
+    [house.lines, house.circuits, house.underlays].every((list) => all(list ?? []))
   )
 }
 /**
@@ -492,8 +493,6 @@ function checkRelations(house: House, say: Say) {
       )
   }
 }
-
-const isSetting = (value: unknown) => ['number', 'string', 'boolean'].includes(typeof value)
 
 /** What is damaged in the recipes of designed pieces. They look right, but don't change as they should. */
 export function recipeFaults(house: House): Fault[] {

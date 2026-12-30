@@ -109,7 +109,9 @@ export class Projector {
 
   /** Draws the picture that is due. */
   draw(): void {
-    if (this.#on) this.#reel(this.#on.film).draw(this.#on.time, this.#frame())
+    const frame = this.#frame()
+    // A page that is hidden has no room for a picture.
+    if (this.#on && frame.width && frame.height) this.#reel(this.#on.film).draw(this.#on.time, frame)
   }
 
   /** The house again, as it was. */
