@@ -4,6 +4,8 @@ Not decided and not promised. An idea that gets built moves to the README or to 
 
 Designs after a look at another engine (things that open, ambient occlusion, cuts, trees and more): [forgeax.md](forgeax.md).
 
+How houses, films, people and a stage go together: [architecture.md](architecture.md).
+
 Other ways to generate places, rooms and trees (simulated settlers, rewrite rules, optimization): [generators.md](generators.md).
 
 ## Things that are meant to be that way (2026-12-28)
