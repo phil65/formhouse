@@ -29,14 +29,14 @@ bun scripts/look.ts "A gold rush town in a desert, abandoned for ten years" -o o
 ```
 
 A sentence goes in, a scenery and its look come out, two files one reads, changes and commits. formhouse only reads them: **nothing in formhouse asks a network**, and nothing is asked while something grows.
-The script asks some 40 questions in one request, about a hundredth of a cent and a second: which style, layout, climate, ground, water; each option of taste and five colors by their words; how sure it is that there is a
+The script asks some 40 questions in one request, and in a second one what only the chosen style has to set (`condition: abandoned`, `kind: bungalow`), about a hundredth of a cent and two seconds: which style, layout, climate, ground, water; each option of taste and five colors by their words; how sure it is that there is a
 bakery or a barber (that is their weight in `uses`), and whether cars drive there. The questions come from what is there: a new style or use is asked about by itself.
 
 [examples/places](../examples/places) has ten, as they came out: each got the style and the layout a person would have taken, where there is one. What was learnt:
 
 - **One plain statement a question.** "It is the age of the car, and people here drive one" took the cars from Brooklyn; "cars drive in these streets" gives 0.94 there, 0.17 in the abandoned town and 0.01 in 1650.
 - **Colors are asked by words** (`grey and weathered`), and the number stands in the script.
-- **What is missing shows**: the first gold rush example got clay domes. The [frontier style](../examples/frontier.scenery.yaml) came later.
+- **What is missing shows**: the first gold rush example got clay domes. The [frontier style](../examples/frontier.scenery.yaml) came later. Now the same sentence gives a main street of earth between boarded-up false fronts.
 
 A [decision model](https://openrouter.ai/docs/guides/features/decisions) fits that: it answers typed questions about a text or a picture with probabilities, in half a second. What was tried before:
 

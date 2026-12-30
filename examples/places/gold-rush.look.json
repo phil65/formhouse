@@ -4,47 +4,47 @@
   },
   "values": {
     "cloth": {
-      "leather": 46,
-      "fabric": 34,
-      "checked": 13,
-      "stripes": 6
+      "leather": 39,
+      "fabric": 38,
+      "checked": 14,
+      "stripes": 8
     },
     "era": "rustic",
     "cover": {
-      "patchwork": 65,
-      "knit": 15,
-      "checked": 14,
+      "patchwork": 61,
+      "checked": 17,
+      "knit": 16,
       "fabric": 5
     },
     "back": {
       "slats": 87,
-      "rails": 8,
-      "panel": 5
+      "rails": 7,
+      "panel": 6
     },
     "top": "wood",
     "handles": {
       "knobs": 48,
-      "none": 28,
-      "bars": 24
+      "none": 27,
+      "bars": 25
     },
     "foot": {
-      "tripod": 73,
-      "plate": 27
+      "tripod": 69,
+      "plate": 31
     },
     "shadeShape": {
-      "cone": 47,
-      "bell": 30,
-      "drum": 23
+      "cone": 54,
+      "bell": 27,
+      "drum": 19
     },
     "motif": {
-      "city": 51,
-      "still": 37,
+      "city": 56,
+      "still": 32,
       "hills": 12
     },
     "pot": {
-      "ceramic": 70,
-      "wood": 20,
-      "wicker": 10
+      "ceramic": 67,
+      "wood": 24,
+      "wicker": 9
     },
     "pattern": {
       "plain": 76,
@@ -53,25 +53,24 @@
     },
     "wood": "#a39a8c",
     "fabric": {
-      "#7a5a42": 54,
-      "#c98a3a": 23,
-      "#d8cfbd": 21
+      "#7a5a42": 58,
+      "#d8cfbd": 21,
+      "#c98a3a": 20
     },
     "soft": {
-      "#c9a14a": 65,
-      "#b5533c": 21,
-      "#ece2cf": 8,
-      "#6f6a66": 5
+      "#c9a14a": 64,
+      "#b5533c": 22,
+      "#ece2cf": 9
     },
     "accent": {
-      "#e0a030": 35,
-      "#c9402f": 31,
-      "#8f8a80": 22,
-      "#2f6f73": 7
+      "#8f8a80": 32,
+      "#e0a030": 29,
+      "#c9402f": 25,
+      "#2f6f73": 8
     },
     "metal": {
-      "#8a5a44": 80,
-      "#b08d57": 18
+      "#8a5a44": 85,
+      "#b08d57": 14
     }
   }
 }

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { checkHouse, findWay } from '../src/index'
-import { growHouse, growScenery } from '../src/scenery/index'
+import { checkScenery, groundSurfaces, growHouse, growScenery } from '../src/scenery/index'
 
 test('both saloon leaves swing and leave a path from the street, even when boarded up', async () => {
   const { house, problems } = await growHouse({

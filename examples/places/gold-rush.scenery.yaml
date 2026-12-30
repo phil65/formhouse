@@ -1,11 +1,55 @@
 # A gold rush town in a desert, abandoned for ten years
 # Made by scripts/look.ts of what ~typesafe/jev-latest said: all of it is there to be changed.
-style: adobe
+style: frontier
+options:
+  condition: abandoned
 seed: 1
-city: {}
+layout:
+  frontage: row
+  square:
+    - - -9
+      - -7
+    - - 9
+      - -7
+    - - 9
+      - 7
+    - - -9
+      - 7
+  ways:
+    - name: Main Street
+      is: street
+      wide: 13
+      line:
+        - - -9
+          - 0
+        - - -88
+          - 0
+    - name: East Main
+      is: street
+      wide: 13
+      line:
+        - - 9
+          - 0
+        - - 88
+          - 0
+    - name: Depot Road
+      wide: 7
+      line:
+        - - -36
+          - 0
+        - - -36
+          - 44
+    - name: Mill Lane
+      wide: 6
+      line:
+        - - 38
+          - 0
+        - - 38
+          - 46
 climate: arid
 ground:
   kind: desert
+  unpaved: true
   horizon: mountains
 water: none
 trees:

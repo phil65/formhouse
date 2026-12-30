@@ -22,6 +22,8 @@ type Question =
 type Answer = { noul?: number; probabilities?: Record<string, number> }
 type Weights = Record<string, number>
 
+/** From here on the sentence says it, and the word of a style's own default no longer counts. */
+const SURE = 0.6
 /** Options that are a matter of taste; the others say what a thing does, and the rooms know that. */
 const TASTE = ['era', 'cloth', 'cover', 'back', 'top', 'handles', 'foot', 'shadeShape', 'pot', 'pattern', 'motif']
 /** Colors by what one calls them: a model knows words, not numbers. */
@@ -53,10 +55,25 @@ const COLORS: Record<string, [string, Record<string, string>]> = {
     { '#2f2f31': 'black iron', '#b08d57': 'brass', '#c2c5c8': 'chrome or steel', '#8a5a44': 'copper or rust' },
   ],
 } // prettier-ignore
+/** A small square in the middle, the street through it, and two short ways that leave it. */
+const MAIN_STREET = {
+  frontage: 'row',
+  square: [[-9, -7], [9, -7], [9, 7], [-9, 7]],
+  ways: [
+    { name: 'Main Street', is: 'street', wide: 13, line: [[-9, 0], [-88, 0]] },
+    { name: 'East Main', is: 'street', wide: 13, line: [[9, 0], [88, 0]] },
+    { name: 'Depot Road', wide: 7, line: [[-36, 0], [-36, 44]] },
+    { name: 'Mill Lane', wide: 6, line: [[38, 0], [38, 46]] },
+  ],
+} // prettier-ignore
 /** How a place can be laid out, and the field that says so. */
 const LAYOUTS: Record<string, [string, Record<string, unknown>]> = {
   village: ['a village: houses around a square and along a few winding ways', { village: { houses: 45 } }],
   city: ['a city of blocks between straight streets', { city: {} }],
+  'main-street': [
+    'one long, wide main street with buildings on both sides, and hardly another way',
+    { layout: MAIN_STREET },
+  ],
   'old-town': ['a dense old town that has grown over centuries around a market', { layout: 'old-town' }],
   canals: ['a town of canals with quays and bridges', { layout: 'canals' }],
   'hill-town': ['a town on a steep hill, with a winding road and stairs', { layout: 'hill-town' }],
@@ -126,24 +143,30 @@ const questions: Record<string, Question> = {
   ...Object.fromEntries(USE_NAMES.map((name) => [`use_${name}`, { type: 'noul', instructions: `In this place there is a ${USES[name].name.toLowerCase()} that is open.` }])),
 } // prettier-ignore
 
-const response = await fetch('https://openrouter.ai/api/v1/decisions', {
-  method: 'POST',
-  headers: { Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`, 'Content-Type': 'application/json' },
-  body: JSON.stringify({ model: args.model, state: sentence, questions }),
-  signal: AbortSignal.timeout(60_000),
-})
-if (!response.ok) throw new Error(`${response.status}: ${(await response.text()).slice(0, 600)}`)
-const { answers, usage } = (await response.json()) as { answers: Record<string, Answer>; usage?: { cost?: number } }
-
-for (const [key, question] of Object.entries(questions)) {
-  const { noul, probabilities = {} } = answers?.[key] ?? {}
-  const isRight =
-    question.type === 'noul'
-      ? typeof noul === 'number' && noul >= 0 && noul <= 1
-      : Object.entries(probabilities).some(([, p]) => p >= 0.05) &&
-        Object.keys(probabilities).every((name) => Object.hasOwn(question.criteria, name))
-  if (!isRight) throw new Error(`no answer to "${key}" one can use: ${JSON.stringify(answers?.[key])}`)
+let cost = 0
+/** What the model says to each question, or an error where one can't use it. */
+async function asked(questions: Record<string, Question>): Promise<Record<string, Answer>> {
+  const response = await fetch('https://openrouter.ai/api/v1/decisions', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: args.model, state: sentence, questions }),
+    signal: AbortSignal.timeout(60_000),
+  })
+  if (!response.ok) throw new Error(`${response.status}: ${(await response.text()).slice(0, 600)}`)
+  const { answers, usage } = (await response.json()) as { answers: Record<string, Answer>; usage?: { cost?: number } }
+  cost += usage?.cost ?? Number.NaN
+  for (const [key, question] of Object.entries(questions)) {
+    const { noul, probabilities = {} } = answers?.[key] ?? {}
+    const isRight =
+      question.type === 'noul'
+        ? typeof noul === 'number' && noul >= 0 && noul <= 1
+        : Object.entries(probabilities).some(([, p]) => p >= 0.05) &&
+          Object.keys(probabilities).every((name) => Object.hasOwn(question.criteria, name))
+    if (!isRight) throw new Error(`no answer to "${key}" one can use: ${JSON.stringify(answers?.[key])}`)
+  }
+  return answers
 }
+const answers = await asked(questions)
 
 /** Of 100 how often each; what is there less often than once in 20 is left out. */
 function weightsOf(key: string, nameOf = (name: string) => name): Weights {
@@ -174,14 +197,34 @@ const outside = {
   fields: isThere('fields'),
 }
 const name = args.out.split('/').at(-1)!
+const style = best('style')
+/** What only this style has to set, in words: in what state its houses are, or how they stand. */
+const settings = Object.fromEntries(
+  Object.entries(SHIPPED[style]!.options as Record<string, { enum?: readonly string[]; description?: string }>).flatMap(
+    ([key, { enum: words, description = key }]): [string, Question][] =>
+      words ? [[`option_${key}`, choice(description, same(words))]] : [],
+  ),
+)
+if (Object.keys(settings).length) Object.assign(answers, await asked(settings))
+const options = Object.fromEntries(
+  Object.keys(settings).flatMap((key) => {
+    const { probabilities = {} } = answers[key]!
+    const word = best(key)
+    // The style has a default of its own: only what the sentence really says.
+    const name = key.slice(7)
+    const isUsual = SHIPPED[style]!.options[name]!.default === word
+    return probabilities[word]! >= SURE && !isUsual ? [[name, word]] : []
+  }),
+)
 const [water, horizon] = [best('water'), best('horizon')]
 const laid = LAYOUTS[best('layout')]![1]
 const scenery = {
-  style: best('style'),
+  style,
+  ...(Object.keys(options).length && { options }),
   seed: Number(args.seed),
   ...laid,
   // Only a layout keeps a site for one.
-  ...('layout' in laid && best('landmark') !== 'none' && { landmark: best('landmark') }),
+  ...(typeof laid.layout === 'string' && best('landmark') !== 'none' && { landmark: best('landmark') }),
   climate: best('climate'),
   ground: {
     kind: best('ground'),
@@ -203,9 +246,7 @@ if (odd) throw new Error(`what came of it is no look: ${odd.message}`)
 const yaml = `# ${sentence}\n# Made by scripts/look.ts of what ${args.model} said: all of it is there to be changed.\n${Bun.YAML.stringify(scenery, null, 2)}\n`
 await Bun.write(`${args.out}.scenery.yaml`, yaml)
 await Bun.write(`${args.out}.look.json`, look)
-console.log(
-  `${yaml}\n${JSON.stringify(values)}\n${Object.keys(questions).length} questions, ${usage?.cost ?? '?'} dollars`,
-)
+console.log(`${yaml}\n${JSON.stringify(values)}\n${Object.keys(answers).length} questions, ${cost} dollars`)
 console.log(
   'outside',
   JSON.stringify(Object.fromEntries(under('outside_').map((key) => [key.slice(8), answers[key]?.noul]))),
