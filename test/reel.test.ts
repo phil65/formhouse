@@ -8,6 +8,7 @@ import { find } from '../src/house/find'
 import { rehearse } from '../src/house/film'
 import type { Scene } from '../src/house/schema'
 import { Reel } from '../src/view/reel'
+import { opacityUnder } from '../src/view/reel-look'
 import { Snowfall } from '../src/view/sky'
 import { blankFlat } from '../src/house/blank'
 import { testHouse } from './house'
@@ -682,4 +683,105 @@ test('changes of a lamp at the same time each go their own way: its color is don
   // While both go on there are two looks over the one below, each drawn after the one it lies on.
   expect(both[1]!.faint).toBe(alone[1]!.faint + 1)
   expect(both[4]!.faint).toBe(alone[4]!.faint)
+}, 30_000)
+
+test('looks that lie over each other are together as opaque as the thing, and one that is hardly there moves none', () => {
+  const of = testHouse('en')
+  of.objects.find(({ id }) => id === 'living-lamp')!.on = false
+  const { reel, drawn } = stage(of)
+  const linear = { what: 'living-lamp', ease: 'linear' }
+  const film = reel([[{ focus: 'living-lamp' }, { seconds: 4 }]], {
+    things: [
+      { what: 'living-lamp', keys: [{ opacity: 0.5 }, { opacity: 0.5, seconds: 4 }] },
+      { ...linear, on: true, seconds: 2 },
+      { ...linear, color: '#ff0000', after: 0.5, seconds: 1 },
+    ],
+  })
+  film.prepare()
+  const at = (time: number) => {
+    film.draw(time, FRAME)
+    const looks = new Map<number, number>()
+    drawn.at(-1)!.traverseVisible((node) => {
+      if (node instanceof THREE.Mesh && node.customDepthMaterial) looks.set(node.renderOrder, node.customDepthMaterial.opacity) // prettier-ignore
+    })
+    return looks
+  }
+  for (const time of [0.2, 0.7, 0.999, 1, 1.001, 1.3, 1.499, 1.501, 1.9]) {
+    const looks = at(time)
+    expect(1 - [...looks.values()].reduce((left, one) => left * (1 - one), 1)).toBeCloseTo(0.5, 2)
+  }
+  // Half way through both one overtakes the other: there are two looks for a moment, before and after there are three.
+  const top = [0.999, 1, 1.001].map((time) => Math.max(...at(time).keys()))
+  expect(Math.max(...top) - Math.min(...top)).toBeLessThanOrEqual(2)
+  film.dispose()
+}, 30_000)
+
+test('glass in several looks is as clear as in one', () => {
+  for (const glass of [0.3, 1]) {
+    const shares = [0.2, 0.5, 0.3]
+    let [left, above] = [1, 0]
+    for (const share of shares.toReversed()) {
+      left *= 1 - opacityUnder(glass * share, glass * above)
+      above += share
+    }
+    expect(1 - left).toBeCloseTo(glass, 10)
+  }
+})
+
+test('a lamp is one light however many looks it has, so none goes out for its own copies', () => {
+  const of = testHouse('en')
+  const lamp = of.objects.find(({ id }) => id === 'living-lamp')!
+  lamp.on = true
+  const { reel, drawn } = stage(of)
+  const film = reel([[{ focus: 'living-lamp' }, { seconds: 4 }]], {
+    things: [
+      { what: 'living-lamp', color: '#ff0000', seconds: 1, ease: 'linear' },
+      { what: 'scene', keys: [{ season: 'summer' }, { season: 'winter', seconds: 2, ease: 'linear' }] },
+    ],
+  })
+  film.prepare()
+  const lit = (time: number) => {
+    film.draw(time, FRAME)
+    const all: THREE.PointLight[] = []
+    drawn.at(-1)!.traverseVisible((node) => {
+      if (node instanceof THREE.PointLight && node.intensity > 0 && node.parent?.parent) all.push(node)
+    })
+    const [from] = all.map((one) => one.getWorldPosition(new THREE.Vector3()).toArray().map((v) => v.toFixed(3)).join()) // prettier-ignore
+    return { places: new Set(all.map((one) => one.getWorldPosition(new THREE.Vector3()).toArray().join())).size, count: all.length, sum: all.reduce((sum, one) => sum + one.intensity, 0), from } // prettier-ignore
+  }
+  const [before, during, after] = [lit(0), lit(0.5), lit(3)]
+  expect(during.count).toBe(during.places)
+  expect(during.count).toBe(before.count)
+  expect(during.sum).toBeCloseTo(before.sum, 3)
+  expect(after.sum).toBeCloseTo(before.sum, 3)
+  film.dispose()
+}, 30_000)
+
+test('prepare builds every look, also of two changes that overtake each other between two of its pictures', () => {
+  const of = testHouse('en')
+  of.objects.find(({ id }) => id === 'living-lamp')!.on = false
+  const { reel, drawn } = stage(of)
+  const film = reel([[{ focus: 'living-lamp' }, { seconds: 3 }]], {
+    things: [
+      { what: 'living-lamp', on: true, seconds: 1, ease: 'linear' },
+      { what: 'living-lamp', color: '#ff0000', after: 0.6, seconds: 0.35, ease: 'linear' },
+    ],
+  })
+  film.prepare()
+  // What lies over a fading thing for its shape comes and goes; each look that is built has materials of its own that fade.
+  const looks = () => {
+    film.draw(0.94, FRAME)
+    const all = new Set<string>()
+    drawn.at(-1)!.traverse((node) => {
+      if (node instanceof THREE.Group && !node.matrixAutoUpdate) for (const look of node.children) all.add(look.uuid)
+    })
+    return all
+  }
+  film.draw(0, FRAME)
+  const ready = new Set<string>()
+  drawn.at(-1)!.traverse((node) => {
+    if (node instanceof THREE.Group && !node.matrixAutoUpdate) for (const look of node.children) ready.add(look.uuid)
+  })
+  expect(looks()).toEqual(ready)
+  film.dispose()
 }, 30_000)
