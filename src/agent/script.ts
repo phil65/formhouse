@@ -1145,7 +1145,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           if (runNamed && (unknown.length || hasNamed(heard)))
             ran = await runNamed(unknown.splice(0), ran ?? old, running ? unfurnished(heard) : heard)
           change(before)
-          for (const list of [changed, patterned, hints, seeded]) list.clear()
+          for (const list of [changed, patterned, hints, seeded, filmed, keptAt]) list.clear()
           for (const list of [pictures, tries, films]) list.length = 0
           shown = selected = undefined
         }
@@ -1338,7 +1338,9 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         const sheet = await asked(() => view.sheet?.(films.at(-1)!.film))
         const image = sheet && imageOf(sheet.picture)
         if (image) {
-          const dark = sheet.dark.length ? ` Nearly black: ${sheet.dark.join(', ')}.` : ''
+          const dark = sheet.dark.length
+            ? ` Nearly black: ${sheet.dark.map((one) => (typeof one === 'string' ? one : `${one.name} (${one.time.toFixed(1)} s)`)).join(', ')}.`
+            : ''
           content.push({
             type: 'text',
             text: `The film in stills, numbered shot.key with the second ("+": halfway to the next key, or the end of its hold).${dark}`,

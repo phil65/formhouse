@@ -1,4 +1,6 @@
 /** What a file of a host's own says about itself, by its name and text, for a list of `StockItem`s together with `STOCK`. */
+import { readLook } from './house/look.js'
+import { isRecord } from './house/shapes.js'
 import { type Level, metaIn, type StockItem } from './meta.js'
 import type { RunOptions } from './sandbox/code.js'
 
@@ -7,6 +9,12 @@ const LEVELS: Readonly<Record<string, Level>> = {
   '.room.ts': 'room',
   '.style.ts': 'style',
   '.look.json': 'look',
+}
+
+async function helpersOf(level: Level): Promise<readonly string[]> {
+  if (level === 'piece') return (await import('./props/program.js')).HELPERS
+  if (level === 'room') return (await import('./props/room.js')).HELPERS
+  return []
 }
 
 /** Without an `item` it says nothing about itself, or nobody can read it; `problems` says what is wrong. */
@@ -19,10 +27,13 @@ export async function stockItem(
   if (!level) return { problems: [`the name must end in ${Object.keys(LEVELS).join(', ')}`] }
   let said: unknown
   try {
-    if (level === 'look') said = (JSON.parse(text) as { meta?: unknown } | null)?.meta
-    else {
+    if (level === 'look') {
+      const value: unknown = JSON.parse(text)
+      if (!isRecord(value)) return { problems: readLook(value).wrong.map(({ message }) => message) }
+      said = value.meta
+    } else {
       const { generatorOf } = await import('./sandbox/generator.js')
-      const helpers = level === 'piece' ? ['part', 'put'] : level === 'room' ? ['thing'] : []
+      const helpers = await helpersOf(level)
       const generator = generatorOf(text, { timeout: 3000, most: 10_000, helpers })
       said = (await generator.constants(['meta'], limits)).meta
     }

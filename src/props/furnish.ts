@@ -19,7 +19,7 @@ import {
 import { bounds, clearArea, clearOutline, innerPoint, pointInPolygon, wallPoint } from '../house/plan.js'
 import { errorsIn, type FindProp, type NamedProp, type PropFault } from '../house/props.js'
 import { readStands } from '../house/rests.js'
-import { type Furnished, idIn } from '../house/rooms.js'
+import { type Furnished, idIn, type Told } from '../house/rooms.js'
 import type { Floor, House, HouseObject, Look, Opening, P2, Rect, Room, Side } from '../house/schema.js'
 import { isStairs } from '../house/stairs.js'
 import { leavesDoors, leavesFurniture } from '../house/swing.js'
@@ -195,7 +195,7 @@ const cornersOf = (walls: Zone['walls']): Place[] =>
     ENDS[side].flatMap((end, along) => (walls.some((one) => one.side === end) ? [{ ...place, along }] : [])),
   )
 
-/** `house` has the parts of its pieces in it. */
+/** `house` has the parts of its pieces in it; all of it or `toldOf` a room, what is said is the same. */
 export function whereOf(house: House, floor: Floor, room: Room): RoomWhere {
   const faces = roomFaces(floor, room)
   const openings = faces.flatMap((face) =>
@@ -295,10 +295,9 @@ export async function arrange(
   return arranged
 }
 
-/** The house with only what can be in the way in a room. */
+/** Of what a room is told only what can be in the way in it. */
 function nearby(house: House, floor: Floor, room: Room): House {
   const [w, s, e, n] = bounds(room.outline)
-  const isNear = ([x, y]: P2, by: number) => x > w - by && x < e + by && y > s - by && y < n + by
   const walls = floor.walls.filter(({ from, to }) => {
     const [a, b, c, d] = bounds([from, to])
     return a < e + 0.5 && c > w - 0.5 && b < n + 0.5 && d > s - 0.5
@@ -313,9 +312,7 @@ function nearby(house: House, floor: Floor, room: Room): House {
   return {
     ...house,
     floors: house.floors.map((one) => (one === floor ? { ...floor, walls, rooms: [room] } : one)),
-    objects: house.objects.filter(
-      (one) => isStairs(one.type) || (one.floor === floor.id && isNear(one.position, 2) && hasBase(one)),
-    ),
+    objects: house.objects.filter((one) => isStairs(one.type) || hasBase(one)),
   }
 }
 
@@ -456,13 +453,15 @@ interface Work {
   run: (things: NamedProp[]) => Promise<FindProp>
 }
 
-/** What a room is with its file. `house` has the parts of its own pieces in it; `late`: there was no time for it. */
+/**
+ * What a room is with its file. What it is told has the parts of its pieces in it, and is all that decides about it (`roomKey`);
+ * `late`: there was no time for it.
+ */
 export async function furnish(
-  house: House,
-  floor: Floor,
-  room: Room & { from: string },
+  { house, floor, room }: Told,
   { programs, from, text: { text, problem }, look, limits, run }: Work,
 ): Promise<Furnished & { late?: true }> {
+  const { from: asked = from } = room
   const none = (faults: PropFault[], more: Partial<Furnished> = {}): Furnished => ({
     things: [],
     controls: [],
@@ -475,7 +474,7 @@ export async function furnish(
     message,
     ...more,
   })
-  if (text === undefined) return none([failed(withKind(from, problem, 'room', room.from))])
+  if (text === undefined) return none([failed(withKind(from, problem, 'room', asked))])
   const time = () => {
     const { timeout, signal } = limits()
     signal?.throwIfAborted()
@@ -493,7 +492,7 @@ export async function furnish(
     }
     const { seed = room.id, options = {} } = room
     // What was asked of a kind may be more than this file has.
-    const isOther = from !== room.from
+    const isOther = from !== asked
     const fine = { ...heard(program.options, look.values), ...taken(program.options, options) }
     const controls = controlsOf(program.options, fine)
     const wrong = optionFaults(program.options, options)
@@ -543,7 +542,10 @@ export async function furnish(
     const { things, left, faults: lost } = await arrange(house, floor, room, made.arrangements, piecesOf, time)
     for (const { message, line } of lost) faults.set(message, failed(message, { line }))
     const { walls, floor: ground } = made
+    // Pieces there was no time for are missing in it.
+    const late = limits().timeout <= 0
     return {
+      ...(late && { late }),
       things,
       left,
       controls,

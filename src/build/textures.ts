@@ -851,13 +851,16 @@ export const RECIPES: Record<string, Recipe> = {
         const stitch = Math.abs(edge - 0.009) < 0.0011 && (along * 75) % 1 < 0.6 ? 1 : 0
         const light = (0.88 + 0.12 * noise(u, v, 150, 150, 303)) * mix(0.62, 1, smooth(0, 0.004, edge))
         const puff = smooth(0, 0.03, edge) * 0.005 - (1 - smooth(0, 0.004, Math.abs(edge - 0.009))) * 0.0012
-        const from = flowery ? picture.subarray(at, at + 4) : ground
+        const r = flowery ? picture[at]! : ground[0]
+        const g = flowery ? picture[at + 1]! : ground[1]
+        const b = flowery ? picture[at + 2]! : ground[2]
+        const tint = flowery ? picture[at + 3]! : ground[3]
         put(
           out,
-          mix(mix(from[0]!, ink[0], cover), CREAM[0], stitch) * light,
-          mix(mix(from[1]!, ink[1], cover), CREAM[1], stitch) * light,
-          mix(mix(from[2]!, ink[2], cover), CREAM[2], stitch) * light,
-          mix(mix(from[3]!, ink[3], cover), CREAM[3], stitch),
+          mix(mix(r, ink[0], cover), CREAM[0], stitch) * light,
+          mix(mix(g, ink[1], cover), CREAM[1], stitch) * light,
+          mix(mix(b, ink[2], cover), CREAM[2], stitch) * light,
+          mix(mix(tint, ink[3], cover), CREAM[3], stitch),
           puff,
         )
       }

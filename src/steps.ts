@@ -42,6 +42,7 @@ export class Turns {
   }
 
   async run<T>(steps: Steps<T>): Promise<T> {
+    this.signal?.throwIfAborted()
     while (true) {
       const { done, value } = steps.next()
       if (done) return value

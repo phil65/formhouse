@@ -40,13 +40,16 @@ export function propRunner(house: WrittenHouse, read: ReadProp, { timeout = ALL,
     try {
       files = { ...(await readFiles({ ...now, materials: {}, objects }, read)), ...files }
       // Those that were taken away are asked for once more: the ops may begin anew.
-      const options = { timeout: rest(), signal, read: readOne, things: named }
+      const options = { timeout: rest(), signal, read: readOne, things: named, base: house }
       return await runHouse(now, files, { ...options, ...(before && { before: { of: before } }) })
     } finally {
       left = rest()
     }
   }
 }
+
+/** So often the ops begin anew, with more pieces known each time. Mostly it is twice. */
+const MOST_ROUNDS = 12
 
 export interface PropEditOptions extends PropsOptions, Pick<EditOptions, 'fromFloor'> {
   findPiece?: FindPiece
@@ -66,7 +69,7 @@ export async function editWithProps(
   const runNamed = propRunner(house, read, options)
   let now: WrittenHouse = house
   let of = await runNamed([], before?.of)
-  while (true) {
+  for (let round = 0; round < MOST_ROUNDS; round++) {
     const unknown: NamedProp[] = []
     const props = asking(of, unknown)
     try {
@@ -82,6 +85,9 @@ export async function editWithProps(
     }
     of = await runNamed(unknown, of, now)
   }
+  throw new EditError([
+    'nothing was changed: these ops give other rooms, looks or heights of floors each time they are tried',
+  ])
 }
 
 /** What pieces hear of a house. */

@@ -93,6 +93,11 @@ describe('what a file says about itself', () => {
     expect([checked.parts?.length, checked.problems.map(({ severity }) => severity)]).toEqual([1, ['warning']])
     expect((await stockItem('a.prop.ts', PIECE("{ about: '' }").split('\n').slice(1).join('\n'))).item).toBeUndefined()
     expect((await stockItem('a.look.json', '{')).problems).toEqual(['it is no JSON'])
+    for (const text of ['[]', 'null', '7'])
+      expect(await stockItem('a.look.json', text)).toEqual({ problems: [expect.stringContaining('a look is like')] })
+    const room = `export const meta = { about: 'A hall' }\nconst tools = [thing, roomGrid, roomAreas]
+      export default () => ({ things: [tools[0]('a', { from: 'sofa', place: {} })] })`
+    expect(await stockItem('a.room.ts', room)).toMatchObject({ item: { about: 'A hall' }, problems: [] })
     expect((await stockItem('a.txt', '')).problems[0]).toContain('.prop.ts')
   })
 
