@@ -401,6 +401,7 @@ its plot alone, so one that is changed leaves the others as they are, and none i
 | `chalet` | A shop with its trade painted on the balcony, a door to the yard and a separate entrance to the rooms upstairs. A tavern gets two balconies. |
 | `island` | One trade between two arched windows. The goods stand under a striped blind, café and tavern tables under cane. |
 | `frontier` | One painted sign above the boardwalk, swinging half doors at the saloon and a separate entrance to rooms above a shop. |
+| `boathouse` | A tall store with a sign over the deck, a door to the yard and a separate one to the rooms above. |
 | `adobe`, `log` | One storey for the trade, behind three arches in clay or a boardwalk with a painted false front. |
 | `downtown`, `warehouse` | Up to three trades behind plate glass or steel bars. The first `home` is the lobby, otherwise it stands at the right. |
 | `suburb` | A shop with a separate door to the flat above, or a one-storey row of up to three shops. Tables under striped awnings at cafés, bakeries and taverns. See [garden-suburb](../examples/garden-suburb.scenery.yaml). |
@@ -619,6 +620,7 @@ words. `checkScenery(scenery, { styles: ['coast.style.ts'] })` takes these names
 - `adobe`: a town of clay in the desert, with flat roofs one lives on, stairs outside, domes, sails for shade and wind towers;
 - `frontier`: a gold rush town of the American West with false fronts and porches on posts, on desert ground;
 - [`chalet`](#alpine-villages): Alpine farmhouses and guest houses with low gables, shutters and flower boxes on carved balconies;
+- `boathouse`: a fishing village as in Norway, of red boards and white trim: cabins on decks, boat houses with a gate and a boat before it, tall stores with a hoist, and racks with fish that dries;
 - `log`: a village of the north, of round logs under turf, boards or shingles, with porches, galleries and storehouses on posts;
 - `crooked`: a town out of a fairy tale, where tall houses lean under bent roofs, with turrets and round windows;
 - `toadstool`: a village of gnomes, who live in toadstools, pumpkins, tree stumps and acorns;
@@ -720,6 +722,7 @@ The styles that come along:
 | `chalet` | `age` of the timber, `flowers` on balconies, `walls` of plaster, `roof` shingles, `wood` before the sun darkens it, `accent` on doors |
 | `chapel` | `walls` of the nave and tower, `roof` tiles, `metal` of the dome, `wood` for the pews, `accent` on the door and clock |
 | `log` | `houses`: cabins, longhouses or lofts, `stores`: on posts in the yard, `carving`, `walls`: the logs, `roof`: turf, boards, shingles or a color, `wood`: what is carved, `accent`: doors and frames |
+| `boathouse` | `houses`: cabins, boathouses or stores, `walls`: red, yellow, white or a color, `fish`: racks behind the houses, `roof`: slates, `wood`: posts, decks and racks, `accent`: doors and gates |
 | `crooked` | `houses`: gables, hats or turrets, `storeys`, `bend`: how crooked, 0 to 10, `walls`, `roof`, `wood`, `accent`: doors and shutters |
 | `toadstool` | `houses`: toadstools, pumpkins, stumps or acorns, `storeys`, `dots`, `walls`: the stems, `roof`: the caps, `wood`, `accent`: doors and flowers |
 | `domechurch` | `bells` (1 to 3), `walls`, `roof` for the dome, `wood` for pews and bell yokes, `paint` for doors and windows |
