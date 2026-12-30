@@ -34,7 +34,8 @@ export default function armchair(where: Where, dice: Dice, set: OptionsOf<typeof
 
 - **`options`** are the same as those of a [style](scenery.md): numbers and whole numbers with both ends, texts with an `enum`, colors, switches,
   12 at most. `propOptions(text)` reads them as one JSON Schema without making the piece. The function gets all of them.
-- **`part(name, { … })`** makes a shape and checks it at once, so a mistake has its line. Each name is there once. It gives the part back, and
+- **`part(name, { … })`** makes a shape and checks it at once, so a mistake has its line. All shapes with their fields, and examples of the unusual
+  ones: [parts](parts.md); the types of `formhouse/piece` say the same in an editor. Each name is there once. It gives the part back, and
   only what the function gives back counts: `{ name?, lift?, parts }`. Lists in lists are fine, `false` and `undefined` are left out. What was
   made but not given back is a warning with its line.
 - **`dice`** is chance by name: `between`, `whole`, `pick`, `chance`. The same name and seed always give the same number, so one more decision
@@ -45,6 +46,16 @@ export default function armchair(where: Where, dice: Dice, set: OptionsOf<typeof
   and the other functions of the workshop are refused with a word on what to write instead.
 - One run may take 3 s, and a piece has 2,000 parts at most, with what is on it.
 - `import type … from 'formhouse/piece'` also tells an editor what `part` and `put` are.
+
+Three things that cost a detour otherwise:
+
+- **A slanted leg** is a tube with both its ends in `path` and `foot: true`. It ends at z 0 and stands flat; without `foot` its end is cut square and dips
+  into the floor: `part('leg', { shape: 'tube', path: [[0.2, 0.1, 0.4], [0.3, 0.2, 0]], thick: 0.04, foot: true, mirror: 'xy', surface: 'wood' })`.
+- **An outline that is the same on both sides** is one half and that half back again. With `half` from the bottom right up to the middle:
+  `[...half, ...half.toReversed().map(([x, z]): [number, number] => [-x, z])]`. A point at x 0 would be there twice: leave it out of the second half
+  (`half.slice(0, -1).toReversed()`). Don't take `mirror` for that: it makes two boards with a joint between them.
+- **`checkProp` gives the real `size`.** Compare it with the option called `width`, at both ends of it. Curves bulge out over their points, and a `sheet` is up to
+  `thick` larger than its lines. Where the two differ on purpose, the option's `description` says of what it is the width.
 
 An option called `wood`, `fabric` or `accent` also follows the [look](programs.md#looks) of the house, where nobody has set it.
 
@@ -213,7 +224,7 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
   one. **To make one's own, copy the text** into `my-sofa.prop.ts` and change it.
 - A text is only loaded when a house names the piece. A later release may draw one differently; `freezeHouse` keeps it as it is.
 - [examples/gnome](../examples/gnome) is a look with six pieces of its own, a toadstool for an armchair and a leaf for a blanket. It furnishes any
-  house that only names kinds.
+  house that only names kinds. [examples/midcentury](../examples/midcentury) does the same with furniture of the fifties: slanted legs, bent shells.
 
 ### One file or two
 

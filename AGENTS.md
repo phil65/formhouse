@@ -19,7 +19,7 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
 
 ## Layout
 
-- `src/house/`: the format (`schema.ts`; `format.ts` is its text, written by `bun scripts/format.ts`), the fields and
+- `src/house/`: the format (`schema.ts`; `format.ts` is its text, written by `bun scripts/format.ts` as is `docs/parts.md`, all shapes and fields of a part), the fields and
   what may be in them (`shapes.ts`, also for `json-schema.ts`), its checks (`validate.ts`, all of them as data:
   `check.ts`), edits (`edit.ts`, `store.ts`), where things stand (`place.ts`, `snap.ts`), stairs, roofs, cables
   (`lines.ts`), circuits (`power.ts`), ways (`motion.ts`), films (`film.ts`, `film-check.ts`; `way-check.ts` for cameras of others), files a house names
@@ -29,7 +29,7 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
   for such a file are the entry `src/piece.ts`. Rooms that furnish themselves are files, too (`room.ts` runs one, `furnish.ts` tells it what is
   there and finds the places, with `src/house/ways.ts` for the ways to walk; types: `src/room.ts`): in a filled house their things are
   objects as any other, and `src/house/rooms.ts` puts them there and takes edits of them back into the room's `changes`. The pieces that come along are in `pieces/` at the top, the rooms in `rooms/`; `src/pieces/` and `src/rooms/` are written from
-  them by `bun scripts/pieces.ts`, and `standard.ts` lists them. `examples/gnome/` is a look with pieces of its own. What needs no program is in
+  them by `bun scripts/pieces.ts`, and `standard.ts` lists them. `examples/gnome/` and `examples/midcentury/` are looks with pieces of their own. What needs no program is in
   `src/house/props.ts`: the type of a filled house, and what keeps its parts out of the saved one. Looks are in `src/house/look.ts`, changes
   by hand to what a program has made in `src/house/changes.ts`, for pieces and sceneries alike. The design: `docs/props.md`, `docs/rooms.md`; what
   all files that make something have in common: `docs/programs.md`.

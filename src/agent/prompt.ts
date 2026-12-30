@@ -126,7 +126,7 @@ const stoolProgram = ({
 }: Examples) => `Use the language: constants for the measures, \`repeat\` for slats and spokes, functions for what comes twice. A stool:
 const W = "wood:#8a5a3c", h = param("${stool.height}", 0.45, {min: 0.3, max: 0.75}), b = param("${stool.width}", 0.38, {min: 0.3, max: 0.6}) / 2
 part("${stool.seat}", {shape: "outline", flat: true, smooth: true, outline: [[-b, -0.15], [b, -0.15], [b, 0.15], [-b, 0.15]], thick: 0.035, round: 0.01, at: [0, 0, h - 0.035], surface: W})
-part("${stool.leg}", {shape: "tube", path: [[b - 0.07, -0.1, h - 0.03], [b - 0.02, -0.14, 0]], thick: 0.035, top: 0.75, mirror: "xy", surface: W})
+part("${stool.leg}", {shape: "tube", path: [[b - 0.07, -0.1, h - 0.03], [b - 0.02, -0.14, 0]], thick: 0.035, top: 0.75, foot: true, mirror: "xy", surface: W})
 part("${stool.rung}", {shape: "tube", path: [[b - 0.045, -0.12, h * 0.45], [b - 0.045, 0.12, h * 0.45]], thick: 0.02, mirror: "x", surface: W})
 if (param("${stool.cushion}", true)) part("${stool.cushion}", {shape: "cushion", size: [2 * b - 0.04, 0.27, 0.05], at: [0, 0, h - 0.005], surface: param("${stool.fabric}", "checked", {options: ["checked", "floral", "velvet"]})})`
 const partRules = (materials: string[]) => `# Parts

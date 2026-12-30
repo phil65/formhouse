@@ -1,12 +1,14 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- the houses here are broken on purpose */
 import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
+import { CUTS_GUIDE, PARTS_GUIDE, SHAPES_GUIDE } from '../src/agent/parts'
+import { JOINTS_GUIDE } from '../src/agent/joints'
 import { exampleHouse } from '../src/example'
 import { FORMAT } from '../src/house/format'
 import { houseSchema } from '../src/house/json-schema'
 import { SHAPES } from '../src/house/shapes'
-import { fieldFaults, validateHouse } from '../src/house/validate'
-import { formatFile } from './format'
+import { fieldFaults, NEEDED, validateHouse, validateObject } from '../src/house/validate'
+import { fieldsIn, formatFile, partsFile, shapesIn } from './format'
 import { testHouse } from './house'
 
 const schema: any = houseSchema()
@@ -44,6 +46,34 @@ test('the text of the format is that of its types', () => {
   // Else: bun scripts/format.ts
   expect(read('format.ts')).toBe(formatFile(read('schema.ts')))
   expect(FORMAT).toBe(read('schema.ts').trim())
+})
+
+test('docs/parts.md has all shapes and fields, from the types and the guides', () => {
+  const read = (path: string) => readFileSync(`${import.meta.dir}/../${path}`, 'utf8')
+  const schemaText = read('src/house/schema.ts')
+  // Else: bun scripts/format.ts
+  const guides = { 'Each shape in short': PARTS_GUIDE, 'Unusual shapes': SHAPES_GUIDE, 'Cut out, set back, open': CUTS_GUIDE } // prettier-ignore
+  expect(read('docs/parts.md')).toBe(partsFile(schemaText, NEEDED, guides))
+  // What is checked, what the types say and what agents are told are the same fields.
+  const fields = fieldsIn(schemaText, 'Part')
+  expect(fields.map(({ name }) => name).toSorted()).toEqual(Object.keys(SHAPES.part).toSorted())
+  expect(fields.filter(({ about }) => !about)).toEqual([])
+  const told = [PARTS_GUIDE, SHAPES_GUIDE, CUTS_GUIDE, JOINTS_GUIDE].join('\n')
+  const untold = fields.filter(({ name }) => !new RegExp(`\`${name}\\b|\\b${name}: `).test(told))
+  expect(untold).toEqual([])
+  const shapes = shapesIn(schemaText)
+  expect(shapes.map(({ shape }) => shape).toSorted()).toEqual(Object.keys(NEEDED).toSorted())
+  for (const { shape, about, own } of shapes) {
+    expect(about, shape).toBeTruthy()
+    const must = NEEDED[shape as keyof typeof NEEDED].filter((name) => name !== 'size' && name !== 'surface')
+    expect(own, shape).toEqual(expect.arrayContaining(must))
+  }
+})
+
+test('the parts the guides show are fine', () => {
+  const parts = [...`${PARTS_GUIDE}\n${SHAPES_GUIDE}`.matchAll(/\{shape: (?:[^{}]|\{[^{}]*\})*\}/g)].map(([text]) => (0, eval)(`(${text})`)) // prettier-ignore
+  expect(parts.length).toBe(4)
+  for (const part of parts) expect(validateObject({ type: 'custom', parts: [{ surface: 'red', thick: 0.1, ...part }] })).toEqual([]) // prettier-ignore
 })
 
 test('every field has a place in it, and most of them say what they mean', () => {

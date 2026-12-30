@@ -121,7 +121,7 @@ All of this works for whoever furnishes by hand as well, in `place` of an op:
 - `full` is how much else there is, `tidy` how straight it stands (not in a bath), `colors` one of `any`, `earth`, `sea`, `berry`, `forest`, `plain`, and `paint` the color of the
   walls (`none`: as they are).
 - They only name [standard pieces](props.md#standard-pieces) as kinds. So a look furnishes them in its own way: with [examples/gnome](../examples/gnome) each becomes one
-  for gnomes. The kitchen units, the stove, the fridge and all with water are from the catalog: of a look they only take the `wood`.
+  for gnomes, with [examples/midcentury](../examples/midcentury) one of the fifties. The kitchen units, the stove, the fridge and all with water are from the catalog: of a look they only take the `wood`.
 - `STANDARD_ROOMS`, `standardRooms()` and `standardRoom('living')` list them as the pieces are, with options and text. To make one's own, copy the text from [rooms/](../rooms).
 
 ## Limits
