@@ -6,6 +6,7 @@ import { stepOffs } from './blocked.js'
 import { storeyAbove } from './building.js'
 import { CATALOG, extentOfParts, objectSize } from './catalog.js'
 import { type Op, slug } from './edit.js'
+import { isFlight } from './meant.js'
 import { footprint, liftOf, normalRotation, penalty, placementFaults, roomFaces } from './place.js'
 import {
   area,
@@ -325,7 +326,7 @@ function stairsTo(
     return { position: [0, 0], rotation: 0, floor: below.id, ...more, ...fields, id: String(fields.id ?? id), size: [own[0]!, own[1]!, rise] } // prettier-ignore
   }
   const lead = then.objects.filter(
-    (one) => isStairs(one.type) && one.floor !== undefined && one.floor === then.floors.at(-3)?.id,
+    (one) => isFlight(one) && one.floor !== undefined && one.floor === then.floors.at(-3)?.id,
   )
   const heads = lead.flatMap((one) => stepOffs(one)[1])
   if (fields.position !== undefined) {

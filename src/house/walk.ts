@@ -1,5 +1,6 @@
 import { buildingRect } from './building.js'
 import { CATALOG, objectSize } from './catalog.js'
+import { isFlight } from './meant.js'
 import { liftOf } from './rests.js'
 import { isStairs, upStairs } from './stairs.js'
 import { find } from './find.js'
@@ -45,7 +46,7 @@ const HEADROOM = 2
 /** The stairs that begin or end on a floor and what they join. */
 function flights(house: House, floor: string | undefined) {
   return house.objects.flatMap((stairs) => {
-    const index = isStairs(stairs.type) ? house.floors.findIndex((f) => f.id === stairs.floor) : -1
+    const index = isFlight(stairs) ? house.floors.findIndex((f) => f.id === stairs.floor) : -1
     const [low, high] = [house.floors[index], house.floors[index + 1]]
     return low && high && (low.id === floor || high.id === floor) ? [{ stairs, low, high }] : []
   })

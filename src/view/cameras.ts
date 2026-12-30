@@ -11,7 +11,7 @@ import { type CameraPose, type Flight, fly, FOV, fitting, hasUnderlays, resolve 
 import { middleOf } from '../house/place.js'
 import { bounds, type Corner, floorElevation, isCorner, roomAt } from '../house/plan.js'
 import type { P2, View } from '../house/schema.js'
-import { isStairs } from '../house/stairs.js'
+import { isFlight } from '../house/meant.js'
 import { dropAt, inFrontOf, standIn, standNear, startAt, type Walker } from '../house/walk.js'
 import { Descent, EYE_FOV, gaze } from './descent.js'
 import { Figure } from './figure.js'
@@ -486,7 +486,7 @@ export class Cameras {
     const walk = this.#walk
     if (!walk) return false
     const { house } = this.stage
-    const stairs = house.objects.find((o) => o.id === id && isStairs(o.type))
+    const stairs = house.objects.find((o) => o.id === id && isFlight(o))
     if (!stairs || !walk.climb(house, stairs)) {
       const ground = id === null || house.scene.zones.some((z) => z.id === id)
       if (!ground && !house.floors.some((f) => f.rooms.some((r) => r.id === id))) return false
