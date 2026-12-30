@@ -2,6 +2,7 @@ import { storeyAbove } from './building.js'
 import { CATALOG, objectSize } from './catalog.js'
 import { isPattern, patternProblem } from './pattern.js'
 import { cutFaults } from './cuts.js'
+import { hullOf } from './hull.js'
 import { copiesOf, feetOf, MOST_COPIES } from './expand.js'
 import { closest, entries } from './find.js'
 import { canMirror } from './stairs.js'
@@ -46,6 +47,7 @@ export const NEEDED: Record<Part['shape'], (keyof Part)[]> = {
   ring: ['size', 'surface'],
   wheel: ['size', 'surface'],
   roof: ['size', 'surface'],
+  hull: ['points', 'surface'],
   text: ['size', 'surface', 'text'],
   piece: ['piece'],
 }
@@ -60,6 +62,15 @@ function shapeFaults(part: Part): [string, keyof Part][] {
     out.push(['profile of a tube is a cross-section: at least 3 corners [across, up] around something', 'profile'])
   if (shape === 'sphere' && hollow !== undefined && !half)
     out.push(['only half a sphere is hollow: add half: true', 'hollow'])
+  if (part.bevel !== undefined && shape !== 'box' && shape !== 'outline')
+    out.push([`bevel is for a box and an outline, not "${shape}"`, 'bevel'])
+  else if (part.bevel !== undefined && part.round !== undefined)
+    out.push(['an edge is either round or cut off flat: leave out round or bevel', 'bevel'])
+  if (shape === 'hull' && part.points && !hullOf(part.points).length)
+    out.push([
+      'the points of a hull all lie in one plane: it needs one before or behind it, or take an outline',
+      'points',
+    ])
   if (part.foot && (shape !== 'tube' || (path && !feetOf(part).length))) out.push([footFault(part), 'foot'])
   for (const one of repeat ? [repeat].flat() : []) {
     const { count, step, to, around, center, angle, upright, path: line, every } = one

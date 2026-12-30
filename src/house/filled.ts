@@ -2,9 +2,10 @@
  * What a thing really fills where it stands, for the question whether two of them are in each other's way. A piece made of
  * parts is mostly air: curtains around a window, an arc lamp over a table, the railing of a terrace.
  */
-import { extentOfParts, objectSize, partSize, turnedPart } from './catalog.js'
+import { extentOfParts, objectSize, partBoxes, partSize, turnedPart } from './catalog.js'
 import { curved } from './curve.js'
 import { aboveFoot, expanded, feetOf, sheetOf, slopesOf, stripOf, tubeOf } from './expand.js'
+import { hullOf } from './hull.js'
 import type { HouseObject, P2, P3, Part, Rect } from './schema.js'
 import { isStairs, stepsOf } from './stairs.js'
 
@@ -67,6 +68,12 @@ function columnsOfPart(part: Part): Column[] {
   const { mirror = '' } = part
   const all = expanded(part)
   if (all.length > 1 || all[0] !== part) return all.flatMap(columnsOfPart)
+  // Of what is kept of a part one knows how far it reaches.
+  if (part.cut?.some(({ keep }) => keep))
+    return partBoxes(part).map(
+      ({ min: [w, s, low], max: [e, n, high] }) =>
+      column([[w, s], [e, s], [e, n], [w, n]], low, high), // prettier-ignore
+    )
   return piecesOf(part).flatMap((points) => {
     const there = points.map((point) => turnedPart(part, point))
     const heights = there.map(([, , z]) => z)
@@ -133,6 +140,13 @@ function piecesOf(part: Part): P3[][] {
         }),
       )
     }
+    case 'hull': {
+      const faces = hullOf(part.points ?? [])
+      const [low, high] = [Math.min, Math.max].map((pick) => pick(...faces.flat().map(([, , z]) => z))) as P2
+      const count = Math.min(14, Math.ceil((high - low) / PIECE)) || 0
+      const at = (i: number) => low + ((high - low) * i) / count
+      return Array.from({ length: count }, (_, i) => faces.flatMap((face) => between(face, at(i), at(i + 1))))
+    }
     case 'body': {
       const rings = (part.sections ?? []).map(([z = 0, w = 0, d = 0, x = 0, y = 0]) => ring(w, d, z, [x, y]))
       return rings.slice(1).map((one, i) => [...rings[i]!, ...one])
@@ -142,7 +156,7 @@ function piecesOf(part: Part): P3[][] {
   }
 }
 
-/** What of a slope lies between these two shares of its height. */
+/** What of a flat face lies between these two heights. */
 function between(slope: P3[], low: number, high: number): P3[] {
   const cut = (points: P3[], at: number, side: 1 | -1): P3[] =>
     points.flatMap((p, i) => {

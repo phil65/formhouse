@@ -2,6 +2,7 @@
 import { CATALOG } from './catalog.js'
 import { MOST_COPIES } from './expand.js'
 import { changesFault, lookFault, MOST_LAID } from './look.js'
+import { SOLID } from './solids.js'
 import { FUSES, LINE_STATES, LINE_TYPES, LONGEST_REMARK, type Rect, WIRES } from './schema.js'
 
 export type JsonSchema = Record<string, unknown>
@@ -104,15 +105,10 @@ export const surface = test({ type: 'string', description: `A${SURFACE.slice(1)}
   return /^[\p{L}\d][\p{L}\d _.-]*$/u.test(name) && (tint === undefined || color(tint)) ? undefined : SURFACE
 })
 /** More are hardly one part any more. */
-const MOST_CUTS = 24
+const MOST_CUTS = 60
 const cuts = test({ ...many('cut').schema, maxItems: MOST_CUTS }, (v) =>
   Array.isArray(v) && v.length <= MOST_CUTS ? undefined : `a list of at most ${MOST_CUTS} shapes to take out of it`,
 )
-const CUT_SHAPES = oneOf('box', 'cylinder', 'outline')
-const cutShape = test(CUT_SHAPES.schema, (v) => {
-  const wrong = CUT_SHAPES(v)
-  return wrong && `${wrong} (for a bowl take a cylinder out and set a hollow "body" into it)`
-})
 const rotate = either(number(-3600, 3600), numbers('x, y, z', -3600, 3600), 'degrees around z, or [x, y, z] degrees')
 const profile = listOf(
   numbers('width, height', 0, 1),
@@ -226,6 +222,7 @@ const joint = small(
   JOINT,
 )
 
+const cloud = listOf(spot, 4, 200, '4 to 200 points [x, y, z]')
 const line = listOf(spot, 2, 400, '2 to 400 points [x, y, z]')
 /** What goes together is told by `validate.ts`. */
 const repeats = small(
@@ -262,9 +259,64 @@ const PART_SHAPES = [
   'ring',
   'wheel',
   'roof',
+  'hull',
   'text',
   'piece',
 ] as const
+
+const PART = {
+  name: optional(text),
+  shape: oneOf(...PART_SHAPES),
+  size: optional(numbers('x, y, z', 0.001, LONGEST_PART)),
+  at: optional(numbers('x, y, z', -LONGEST_PART, LONGEST_PART)),
+  rotate: optional(rotate),
+  round: optional(number(0, 5)),
+  bevel: optional(number(0, 5)),
+  top: optional(number(0, 10, ' (1 = as wide as below)')),
+  profile: optional(profile),
+  path: optional(listOf(numbers('x, y, z', -LONGEST_PART, LONGEST_PART), 2, 400, '2 to 400 points [x, y, z]')),
+  thick: optional(thick),
+  widths: optional(
+    listOf(number(0.001, LONGEST_PART), 2, 400, 'a list of widths in metres, one for every point of path'),
+  ),
+  bend: optional(number(0, LONGEST_PART)),
+  closed: optional(boolean),
+  sharp: optional(boolean),
+  foot: optional(boolean),
+  outline: optional(listOf(flatPoint, 3, 200, '3 to 200 corners [x, z] seen from the front')),
+  holes: optional(
+    listOf(listOf(flatPoint, 3, 200, 'corners'), 1, 60, 'a list of holes, each at least 3 corners [x, z]'),
+  ),
+  smooth: optional(boolean),
+  flat: optional(boolean),
+  sections: optional(
+    listOf(section, 2, 60, 'at least 2 cross-sections [z, width, depth] or [z, width, depth, x, y] from the bottom up'),
+  ),
+  square: optional(number(0, 1, '')),
+  hollow: optional(number(0.001, 1)),
+  half: optional(boolean),
+  lines: optional(
+    listOf(listOf(spot, 2, 100, 'points'), 2, 40, 'at least 2 lines, each of at least 2 points [x, y, z]'),
+  ),
+  points: optional(cloud),
+  sag: optional(number(-LONGEST_PART, LONGEST_PART)),
+  folds: optional(number(0, 60, '')),
+  from: optional(number(-3600, 3600, ' (degrees)')),
+  to: optional(number(-3600, 3600, ' (degrees)')),
+  spokes: optional(integer(0, 60)),
+  form: optional(oneOf('gable', 'hip', 'tent', 'shed')),
+  ridge: optional(oneOf('x', 'y')),
+  text: optional(text),
+  font: optional(oneOf('plain', 'serif', 'hand')),
+  piece: optional(type(Object.keys(CATALOG).filter((one) => one !== 'custom'))),
+  accent: optional(surface),
+  mirror: optional(oneOf('x', 'y', 'xy')),
+  repeat: optional(repeat),
+  surface: optional(surface),
+  glow: optional(boolean),
+  joint: optional(joint),
+  cut: optional(cuts),
+} satisfies Shape
 
 export const SHAPES = {
   house: {
@@ -425,74 +477,29 @@ export const SHAPES = {
     ),
     state: oneOf(...LINE_STATES),
   },
-  part: {
-    name: optional(text),
-    shape: oneOf(...PART_SHAPES),
-    size: optional(numbers('x, y, z', 0.001, LONGEST_PART)),
-    at: optional(numbers('x, y, z', -LONGEST_PART, LONGEST_PART)),
-    rotate: optional(rotate),
-    round: optional(number(0, 5)),
-    top: optional(number(0, 10, ' (1 = as wide as below)')),
-    profile: optional(profile),
-    path: optional(listOf(numbers('x, y, z', -LONGEST_PART, LONGEST_PART), 2, 400, '2 to 400 points [x, y, z]')),
-    thick: optional(thick),
-    widths: optional(
-      listOf(number(0.001, LONGEST_PART), 2, 400, 'a list of widths in metres, one for every point of path'),
-    ),
-    bend: optional(number(0, LONGEST_PART)),
-    closed: optional(boolean),
-    sharp: optional(boolean),
-    foot: optional(boolean),
-    outline: optional(listOf(flatPoint, 3, 200, '3 to 200 corners [x, z] seen from the front')),
-    holes: optional(
-      listOf(listOf(flatPoint, 3, 200, 'corners'), 1, 60, 'a list of holes, each at least 3 corners [x, z]'),
-    ),
-    smooth: optional(boolean),
-    flat: optional(boolean),
-    sections: optional(
-      listOf(
-        section,
-        2,
-        60,
-        'at least 2 cross-sections [z, width, depth] or [z, width, depth, x, y] from the bottom up',
-      ),
-    ),
-    square: optional(number(0, 1, '')),
-    hollow: optional(number(0.001, 1)),
-    half: optional(boolean),
-    lines: optional(
-      listOf(listOf(spot, 2, 100, 'points'), 2, 40, 'at least 2 lines, each of at least 2 points [x, y, z]'),
-    ),
-    sag: optional(number(-LONGEST_PART, LONGEST_PART)),
-    folds: optional(number(0, 60, '')),
-    from: optional(number(-3600, 3600, ' (degrees)')),
-    to: optional(number(-3600, 3600, ' (degrees)')),
-    spokes: optional(integer(0, 60)),
-    form: optional(oneOf('gable', 'hip', 'tent', 'shed')),
-    ridge: optional(oneOf('x', 'y')),
-    text: optional(text),
-    font: optional(oneOf('plain', 'serif', 'hand')),
-    piece: optional(type(Object.keys(CATALOG).filter((one) => one !== 'custom'))),
-    accent: optional(surface),
-    mirror: optional(oneOf('x', 'y', 'xy')),
-    repeat: optional(repeat),
-    surface: optional(surface),
-    glow: optional(boolean),
-    joint: optional(joint),
-    cut: optional(cuts),
-  },
+  part: PART,
+  // As the fields of a part.
   cut: {
-    shape: cutShape,
-    size: optional(numbers('x, y, z', 0.001, LONGEST_PART)),
-    at: optional(numbers('x, y, z', -LONGEST_PART, LONGEST_PART)),
-    rotate: optional(rotate),
-    outline: optional(listOf(flatPoint, 3, 200, '3 to 200 corners [x, z] seen from the front')),
-    holes: optional(
-      listOf(listOf(flatPoint, 3, 200, 'corners'), 1, 60, 'a list of holes, each at least 3 corners [x, z]'),
-    ),
+    shape: oneOf(...SOLID),
+    keep: optional(boolean),
+    size: PART.size,
+    at: PART.at,
+    rotate: PART.rotate,
+    round: PART.round,
+    bevel: PART.bevel,
+    top: PART.top,
+    profile: PART.profile,
+    outline: PART.outline,
+    holes: PART.holes,
     thick: optional(number(0.001, LONGEST_PART)),
-    smooth: optional(boolean),
-    flat: optional(boolean),
+    smooth: PART.smooth,
+    flat: PART.flat,
+    sections: PART.sections,
+    square: PART.square,
+    sharp: PART.sharp,
+    half: PART.half,
+    hollow: PART.hollow,
+    points: PART.points,
   },
 } satisfies Record<string, Shape>
 

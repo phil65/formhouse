@@ -130,21 +130,21 @@ with `cut`, `inset` (a face set back within a frame), `shell` and `bevel`, in Ru
 - **3a:** a panelled door (an `outline` with holes, a thin box behind it) and an open cupboard of boards are in the guide `cuts` (`CUTS_GUIDE` in `src/agent/parts.ts`). Both need no `cut`.
 - **3b:** `cut` on a part, a list of shapes in the frame of the piece:
   `{ shape: 'box', size: [1, 0.6, 0.9], cut: [{ shape: 'box', size: [0.5, 0.4, 0.2], at: [0, 0, 0.75] }] }`. They have fields of their own (`Cut` in `schema.ts`): no `surface`, `cut`, `mirror`, `round` or `top`.
-- What is cut is a box without `round` and `top`; it may be turned. What cuts is a box, a `cylinder` or an `outline`, straight along an axis of that box. A box may be turned around one of them. Several in one part, also over each
-  other and over the edge; the round and slanted ones among them all go the same way, boxes go with any.
-- **Not split into boxes** (`src/house/carve.ts`): seen along the common axis the box is cut into strips from corner to corner, and by height into layers. Each cell is full or empty, and faces are only where full meets empty. So
-  there are none inside, and all share their corners: the mesh is closed, and no light gets through between two faces. It is one geometry, so the texture runs on.
-- `src/house/cuts.ts` makes such prisms of the shapes and says what is wrong: a cut that takes nothing away (with the gap), all of it gone, askew, two ways in one part, more than 600 corners. The check and the picture use the same.
+- What is cut and what cuts are the shapes with an inside (`SOLID` in `src/house/solids.ts`): box, cylinder, cone, sphere, turned, outline, body, hull, with `round`, `bevel` and `top`, in any direction, up to 60 in a part, also over each other and over the edge.
+  `keep: true` turns one round: what both have in common stays.
+- **Not split into boxes, and without a library** (`src/house/carve.ts`; until 2026-12-30 it knew only boxes, cut along one axis). A solid is its closed skin of flat faces. Each face of the part keeps what is outside of all cutters, each face of a cutter what
+  is inside of the part, turned round. A face is held against the planes of the other one, of one with dents against a tree of planes. Then corners are put into the edges on which others end, so that the mesh is closed. It is one geometry, the texture runs on.
+- **Why no library.** `manifold-3d` 4.0.0 guarantees closed results, but it is WebAssembly that starts asynchronously and asks where its file lies (`import.meta.url`), which a package that its hosts bundle again must not do; checking and building a house would have
+  to wait for it. `three-bvh-csg` 0.0.19 needs three.js, which `src/house` doesn't have, so the check could not say what the picture shows, and it promises no closed results. Our 450 lines need neither, and what is tried at random (`V(A − B) + V(A ∩ B) = V(A)`) comes out closed.
+- `src/house/cuts.ts` says what is wrong: a cut that takes nothing away (with the gap), all of it gone, more than 6000 faces. The check and the picture use the same result, which is kept for the last 200.
 - A skin thinner than 0.2 mm is not left standing: files are rounded to 0.1 mm, and a flush cut in a piece that is turned on another has to stay flush.
-- `partBoxes` and what is in the way (`filled.ts`) stay the whole box: a thing that is put on it stands on top, also over the hole. The guide says so.
+- `partBoxes` and what is in the way (`filled.ts`) stay the whole part, but for `keep`: a thing that is put on it stands on top, also over the hole. The guide says so.
 
 **Left:**
 
 - Things that stand in a niche by themselves: `{ on: id }` would have to know its floor. For now they are parts of the same piece.
-- Cuts in other shapes: a cylinder upright could be cut in the same way (its outline in the place of the box's). Rounded edges, balls and cones need real booleans.
-- `cut` with `round`: agents round nearly every box, and here they can't.
-- A smooth outline of 240 corners makes some thousand triangles, for each strip goes through the whole box.
-- `inset`, `shell` and `bevel`.
+- Tubes, rings, sheets and roofs: a tube crosses itself in tight corners, a sheet is thin. A body takes some 100 ms at its first cut, for it has more than 1000 faces.
+- `inset` and `shell`.
 
 ## 4. Numbers with a picture
 

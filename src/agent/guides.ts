@@ -75,12 +75,13 @@ const topics = (examples: Examples): Topic[] => [
   },
   {
     name: 'shapes',
-    description: 'For custom parts that are not plain: mouldings, animals, cloth, shells, spirals, big wheels, gears.',
+    description:
+      'For custom parts that are not plain: mouldings, crystals, animals, cloth, shells, spirals, big wheels, gears.',
     body: SHAPES_GUIDE,
   },
   {
     name: 'cuts',
-    description: 'For custom parts: a sink or a niche cut out, panelled doors, open cupboards.',
+    description: 'For custom parts with something cut out (sinks, niches, bowls), panelled doors, open cupboards.',
     body: CUTS_GUIDE,
   },
   {

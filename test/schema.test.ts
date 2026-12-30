@@ -72,7 +72,7 @@ test('docs/parts.md has all shapes and fields, from the types and the guides', (
 
 test('the parts the guides show are fine', () => {
   const parts = [...`${PARTS_GUIDE}\n${SHAPES_GUIDE}`.matchAll(/\{shape: (?:[^{}]|\{[^{}]*\})*\}/g)].map(([text]) => (0, eval)(`(${text})`)) // prettier-ignore
-  expect(parts.length).toBe(4)
+  expect(parts.length).toBe(5)
   for (const part of parts) expect(validateObject({ type: 'custom', parts: [{ surface: 'red', thick: 0.1, ...part }] })).toEqual([]) // prettier-ignore
 })
 

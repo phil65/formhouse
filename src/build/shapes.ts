@@ -6,6 +6,8 @@ import { curved } from '../house/curve.js'
 import { feetOf, normalAt, sheetOf, slopesOf, standing, tubeOf } from '../house/expand.js'
 import { area } from '../house/plan.js'
 import type { P2, P3, Part } from '../house/schema.js'
+import { bodyRings } from '../house/solids.js'
+import { cutGeometry, solidGeometry } from './cuts.js'
 import { softBox } from './objects/kit.js'
 
 /** Plan axes x, y, z are three's x, -z, y. */
@@ -18,7 +20,9 @@ const MOST_MADE = 200
 
 /** One part, not yet moved or turned. Lettering and catalog pieces are no geometry; see objects.ts. */
 export function partGeometry(part: Part): THREE.BufferGeometry {
-  const { shape, round = 0, top, profile } = part
+  const { shape, round = 0, top, profile, bevel } = part
+  if (part.cut?.length) return cutGeometry(part)
+  if (shape === 'hull' || (bevel && (shape === 'box' || shape === 'outline'))) return solidGeometry(part)
   if (['tube', 'outline', 'body', 'sheet', 'roof'].includes(shape)) return newGeometry(part)
   const key = JSON.stringify([shape, partSize(part), round, top, profile, part.half, part.hollow])
   let known = made.get(key)
@@ -383,45 +387,10 @@ function board({ outline = [], holes = [], thick = 0.02, round, smooth = false, 
   return flat ? geometry.translate(0, 0, edge).rotateX(-Math.PI / 2) : geometry.translate(0, 0, edge - deep / 2)
 }
 
-function body({ sections = [], square = 0, sharp = false, hollow = 0 }: Part): THREE.BufferGeometry {
-  const rows = sections.map(([z = 0, w = 0, d = 0, x = 0, y = 0]) => [z, w, d, x, y])
-  const steps = sharp ? 1 : Math.max(2, Math.min(8, Math.round(48 / rows.length)))
-  const at = (i: number) => rows[Math.max(0, Math.min(rows.length - 1, i))]!
-  const between = (i: number, t: number) =>
-    at(i).map((p1, k) => {
-      if (sharp || k === 0) return p1 + (at(i + 1)[k]! - p1) * t
-      const [p0, p2, p3] = [at(i - 1)[k]!, at(i + 1)[k]!, at(i + 2)[k]!]
-      // Slopes by the real distances, or uneven sections would bulge.
-      const [z0, z1, z2, z3] = [i - 1, i, i + 1, i + 2].map((n) => at(n)[0]!) as [number, number, number, number]
-      const span = z2 - z1
-      const m1 = i > 0 ? ((p2 - p0) / (z2 - z0)) * span : p2 - p1
-      const m2 = i + 2 < rows.length ? ((p3 - p1) / (z3 - z1)) * span : p2 - p1
-      const [t2, t3] = [t * t, t * t * t]
-      return (2 * t3 - 3 * t2 + 1) * p1 + (t3 - 2 * t2 + t) * m1 + (3 * t2 - 2 * t3) * p2 + (t3 - t2) * m2
-    })
-  const all: number[][] = []
-  for (let i = 0; i < rows.length - 1; i++) for (let s = 0; s < steps; s++) all.push(between(i, s / steps))
-  all.push(rows.at(-1)!)
-  if (hollow) {
-    // Down again inside, to a floor as thick as the walls.
-    const floor = all[0]![0]! + hollow
-    const inner = all
-      .filter(([z]) => z! >= floor)
-      .map(([z, w, d, x, y]) => [z!, Math.max(0.001, w! - 2 * hollow), Math.max(0.001, d! - 2 * hollow), x!, y!])
-    if (inner.length) all.push(...inner.toReversed(), [floor, ...inner[0]!.slice(1)])
-  }
-  const n = 2 + square * 8
-  const around = 28
-  const rings = all.map(([z, w, d, x, y]) =>
-    Array.from({ length: around }, (_, k) => {
-      const angle = -(k / around) * Math.PI * 2 + Math.PI / 4
-      const [c, s] = [Math.cos(angle), Math.sin(angle)]
-      const f = (Math.abs(c) ** n + Math.abs(s) ** n) ** (-1 / n)
-      const [half, deep] = [Math.max(0.0005, w! / 2), Math.max(0.0005, d! / 2)]
-      return new THREE.Vector3(x! + c * f * half, z, -y! + s * f * deep)
-    }),
-  )
-  return skin(rings, false, true, hollow > 0)
+function body(part: Part): THREE.BufferGeometry {
+  // Seen from above, plan and three.js go around the other way.
+  const rings = bodyRings(part).map((ring) => ring.map(toThree))
+  return skin(rings, false, true, Boolean(part.hollow))
 }
 
 /** The other way round: what was in front of the mirror is behind it. */
@@ -447,6 +416,7 @@ export function mirrored(geometry: THREE.BufferGeometry, mx: number, my: number)
       }
     }
   }
-  geometry.computeVertexNormals()
+  // A skin has its own already.
+  if (index) geometry.computeVertexNormals()
   return geometry
 }

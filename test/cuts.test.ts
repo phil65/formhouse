@@ -5,11 +5,13 @@ import { CUTS_GUIDE } from '../src/agent/parts'
 import { cutGeometry } from '../src/build/cuts'
 import { MaterialLibrary } from '../src/build/materials'
 import { buildObject } from '../src/build/objects'
-import { partGeometry } from '../src/build/shapes'
+import { mirrored, partGeometry } from '../src/build/shapes'
 import { exampleHouse } from '../src/example'
-import { partBoxes } from '../src/house/catalog'
+import { partBoxes, turnedPart } from '../src/house/catalog'
+import { volumeOf } from '../src/house/carve'
 import { checkHouse } from '../src/house/check'
 import type { Cut, HouseObject, P2, P3, Part } from '../src/house/schema'
+import { skinOf } from '../src/house/solids'
 import { validateObject } from '../src/house/validate'
 import { checkProp } from '../src/props/fill'
 import { onto } from '../src/props/onto'
@@ -24,6 +26,21 @@ const part = (cut: Cut[], more: Partial<Part> = {}): Part => ({
   cut,
   ...more,
 })
+/** Turned, in its place and mirrored. */
+function drawn(one: Part, mx = 1, my = 1) {
+  const geometry = cutGeometry(one)
+  const { position, normal } = geometry.attributes as Record<string, THREE.BufferAttribute>
+  for (const [list, as] of [
+    [position!, one],
+    [normal!, { shape: 'box', rotate: one.rotate }],
+  ] as const)
+    // prettier-ignore
+    for (let i = 0; i < list.count; i++) {
+      const [x, y, z] = turnedPart(as, [list.getX(i), -list.getZ(i), list.getY(i)])
+      list.setXYZ(i, x, z, -y)
+    }
+  return mirrored(geometry, mx, my)
+}
 const WHOLE = 1 * 0.6 * 0.9
 /** Of a round thing with as many sides as ours, as a share of its box. */
 const SHARE = (28 / 8) * Math.sin((2 * Math.PI) / 28)
@@ -41,7 +58,9 @@ function measure(geometry: THREE.BufferGeometry) {
     const [a, b, c] = [at(i), at(i + 1), at(i + 2)]
     volume += a.dot(b.clone().cross(c)) / 6
     const flat = b.clone().sub(a).cross(c.clone().sub(a))
-    if (flat.dot(new THREE.Vector3().fromBufferAttribute(normal, i)) < 0) turned++
+    // One as thin as a hair may be bent over by its last digits.
+    const long = Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a))
+    if (flat.dot(new THREE.Vector3().fromBufferAttribute(normal, i)) < -1e-5 * long) turned++
     for (const [p, q] of [
       [a, b],
       [b, c],
@@ -57,7 +76,7 @@ function measure(geometry: THREE.BufferGeometry) {
 const wrongIn = (...parts: Part[]) => validateObject({ type: 'custom', parts })
 const left = (one: Part) => {
   expect(wrongIn(one)).toEqual([])
-  const { volume, isClosed, turned } = measure(cutGeometry(one, 1, 1)!)
+  const { volume, isClosed, turned } = measure(drawn(one))
   expect({ isClosed, turned }).toEqual({ isClosed: true, turned: 0 })
   return volume
 }
@@ -141,7 +160,7 @@ describe('what is left is the part without what both share', () => {
       [1, -1],
       [-1, -1],
     ] as const) {
-      const { volume, isClosed, turned } = measure(cutGeometry(there!, mx, my)!)
+      const { volume, isClosed, turned } = measure(drawn(there!, mx, my))
       expect({ isClosed, turned }).toEqual({ isClosed: true, turned: 0 })
       expect(volume).toBeCloseTo(WHOLE - gone, 5)
     }
@@ -179,9 +198,81 @@ describe('what is left is the part without what both share', () => {
     expect(tried).toBeGreaterThan(8)
   })
 
+  const star: P2[] = Array.from({ length: 10 }, (_, i) => {
+    const [far, angle] = [i % 2 ? 0.25 : 0.5, (i / 5) * Math.PI]
+    return [far * Math.cos(angle), far * Math.sin(angle)]
+  })
+  const size: P3 = [1, 0.8, 0.9]
+  const shapes: Record<string, Cut> = {
+    'a round box': { shape: 'box', size, round: 0.05 },
+    'a box with flat edges': { shape: 'box', size, bevel: 0.04 },
+    'a box narrower above': { shape: 'box', size, top: 0.6, round: 0.01 },
+    'a cylinder': { shape: 'cylinder', size, top: 0.8 },
+    'a cone': { shape: 'cone', size },
+    'a ball': { shape: 'sphere', size },
+    'a dome': { shape: 'sphere', size, half: true },
+    'a hood': { shape: 'sphere', size, half: true, hollow: 0.05 },
+    'a turned one': { shape: 'turned', size, profile: [[0.7, 0], [1, 0.2], [0.3, 0.5], [0.6, 0.8], [0, 1]] }, // prettier-ignore
+    'a star': { shape: 'outline', outline: star, thick: 0.9, flat: true, round: 0.02 },
+    'a smooth one with a hole': { shape: 'outline', outline: star, holes: [star.map(([a, b]) => [a / 3, b / 3])], thick: 0.4, smooth: true, at: [0, 0, 0.5] }, // prettier-ignore
+    'a body': { shape: 'body', square: 0.5, sections: [[0, 0.5, 0.4], [0.4, 1, 0.6], [0.9, 0.5, 0.7]] }, // prettier-ignore
+    'a vase': { shape: 'body', hollow: 0.04, sections: [[0, 0.5, 0.4], [0.4, 1, 0.6], [0.9, 0.5, 0.7]] }, // prettier-ignore
+    'a hull': { shape: 'hull', points: [[-0.5, -0.4, 0], [0.5, -0.3, 0], [0.4, 0.4, 0.1], [-0.3, 0.4, 0], [0.1, 0, 0.9], [-0.2, 0.1, 0.8], [0, 0, 0.4]] }, // prettier-ignore
+  }
+  test.each(Object.entries(shapes))('%s, cut askew by others', (_, one) => {
+    const whole = { ...one, surface: 'wood' } as Part
+    const volume = volumeOf(skinOf(whole))
+    const [reach] = partBoxes(whole)
+    const [name] = Object.entries(shapes).find(([, own]) => own === one)!
+    for (const other of ['a round box', 'a ball', 'a turned one', 'a smooth one with a hole', 'a hull']) {
+      const cut = shapes[other]!
+      const there: Cut = { ...cut, at: [0.31, -0.22, 0.27], rotate: [35, 20, name.length * 7] }
+      if (wrongIn({ ...whole, cut: [there] }).length) continue
+      const [away, both] = [left({ ...whole, cut: [there] }), left({ ...whole, cut: [{ ...there, keep: true }] })]
+      expect({ other, sum: Math.round((away + both) * 1e5) }).toEqual({ other, sum: Math.round(volume * 1e5) })
+      const box = new THREE.Box3().setFromBufferAttribute(
+        drawn({ ...whole, cut: [there] }).getAttribute('position') as THREE.BufferAttribute,
+      )
+      for (const [i, axis] of (['x', 'z', 'y'] as const).entries()) {
+        const [low, high] = axis === 'z' ? [-box.max.z, -box.min.z] : [box.min[axis], box.max[axis]]
+        expect(low).toBeGreaterThan(reach!.min[i]! - 1e-5)
+        expect(high).toBeLessThan(reach!.max[i]! + 1e-5)
+      }
+    }
+  })
+
+  test('what is kept, and where it ends', () => {
+    const lens = part([{ shape: 'sphere', size: [0.6, 0.6, 0.6], at: [0, 0, 0.1], keep: true }], { size: [2, 2, 0.3] })
+    expect(partBoxes(lens)[0]!.min.map((v) => Math.round(v * 1e4) / 1e4)).toEqual([-0.3, -0.3, 0.1])
+    const bar = part([box([0.4, 0.4, 0.4], [0.3, 0, 0.2], { keep: true }), box([1, 1, 0.1], [0, 0, 0.3])])
+    expect(left(bar)).toBeCloseTo(0.4 * 0.4 * 0.3, 6)
+    expect(partBoxes({ ...bar, mirror: 'x' })).toHaveLength(2)
+  })
+
+  test('flat edges, and a hull', () => {
+    const cube = (more: Partial<Part>) => volumeOf(skinOf({ shape: 'box', size: [1, 1, 1], ...more }))
+    const b = 0.1
+    // Twelve edges, without the corners that they share, and those.
+    expect(1 - cube({ bevel: b })).toBeCloseTo((12 * (1 - 2 * b) * b * b) / 2 + 8 * (b ** 3 - b ** 3 / 6), 9)
+    const prism = { shape: 'outline', thick: 0.2, outline: star, bevel: 0.02 } as const
+    expect(measure(partGeometry(prism)).isClosed).toBe(true)
+    expect(volumeOf(skinOf(prism))).toBeLessThan(volumeOf(skinOf({ ...prism, bevel: undefined })))
+    const corners = [-1, 1].flatMap((x) => [-1, 1].flatMap((y) => [0, 2].map((z): P3 => [x, y, z])))
+    const hull: Part = { shape: 'hull', points: [...corners, [0, 0, 1], [0.5, 1, 2], [1, 1, 2]], surface: 'red' }
+    expect(skinOf(hull)).toHaveLength(6)
+    expect(measure(partGeometry(hull))).toMatchObject({ isClosed: true, turned: 0 })
+    expect(volumeOf(skinOf(hull))).toBeCloseTo(8, 9)
+    expect(partBoxes(hull)).toEqual([{ min: [-1, -1, 0], max: [1, 1, 2] }])
+    expect(wrongIn({ ...hull, points: corners.map(([x, y]) => [x, y, 1]) }).join()).toContain('all lie in one plane')
+    expect(wrongIn({ shape: 'cone', size: [1, 1, 1], bevel: 0.1, surface: 'red' }).join()).toContain(
+      'bevel is for a box',
+    )
+    expect(wrongIn({ shape: 'box', size: [1, 1, 1], bevel: 0.1, round: 0.1, surface: 'red' }).join()).toContain('leave out round or bevel') // prettier-ignore
+  })
+
   test('it reaches as far as the whole box, and is cheap', () => {
     const sink = part([box([0.5, 0.4, 0.2], [0, 0, 0.75])], { at: [0.2, 0.1, 0.3], rotate: 0 })
-    const geometry = cutGeometry(sink, 1, 1)!
+    const geometry = drawn(sink)
     geometry.computeBoundingBox()
     const { min, max } = geometry.boundingBox!
     const [whole] = partBoxes(sink)
@@ -193,7 +284,7 @@ describe('what is left is the part without what both share', () => {
   })
 
   test('a skin thinner than 0.2 mm is not left standing', () => {
-    const triangles = (y: number) => measure(cutGeometry(part([box([0.5, 0.2, 0.4], [0, y, 0.3])]), 1, 1)!).triangles
+    const triangles = (y: number) => measure(drawn(part([box([0.5, 0.2, 0.4], [0, y, 0.3])]))).triangles
     expect(triangles(-0.2 + 1e-4)).toBe(triangles(-0.2))
     expect(triangles(-0.2 + 3e-4)).not.toBe(triangles(-0.2))
   })
@@ -256,7 +347,7 @@ describe('in a piece', () => {
   })
 })
 
-describe('what can not be done exactly is refused, with what to write instead', () => {
+describe('what can not be done is refused, with what to write instead', () => {
   const sink = box([0.5, 0.4, 0.2], [0, 0, 0.75])
   const cases: [string, Part, string][] = [
     [
@@ -277,40 +368,60 @@ describe('what can not be done exactly is refused, with what to write instead', 
       part([box([1, 1, 2], [0.5, 0, -0.5]), box([1, 1, 2], [-0.5, 0, -0.5])]),
       'take all of it away',
     ],
-    ['askew', part([round([0.1, 0.1, 2], [0, 0, 0], { rotate: [20, 0, 0] })]), 'goes askew through the part'],
     [
-      'a turned part',
-      part([{ ...round([0.1, 0.1, 2]), rotate: [90, 0, 0] }], { rotate: 30 }),
-      'Give it rotate 30 as the part has',
+      'nothing in common',
+      part([box([0.2, 0.2, 0.2], [0, 0, 2], { keep: true })]),
+      'of one with keep: true only what lies in it stays',
     ],
     [
-      'two ways',
-      part([sink, round([0.1, 0.1, 1]), round([0.1, 0.1, 2], [0, 1, 0.3], { rotate: [90, 0, 0] })]),
-      'cut 3: goes another way through the part than cut 2',
+      'all of it kept',
+      part([box([2, 2, 2], [0, 0, -0.5], { keep: true })]),
+      'keep: true only what lies in it stays, and all of the part does',
     ],
-    ['round', part([sink], { round: 0.01 }), 'sharp edges: leave out round'],
-    ['narrow above', part([sink], { top: 0.8 }), 'leave out top'],
-    ['a cylinder', part([sink], { shape: 'cylinder' }), 'cut is only for shape "box"'],
+    [
+      'a tube',
+      {
+        shape: 'tube',
+        path: [
+          [0, 0, 0],
+          [0, 0, 1],
+        ],
+        thick: 0.1,
+        surface: 'red',
+        cut: [sink],
+      },
+      'cut is for shapes with an inside, box, cylinder',
+    ],
     ['no size', part([{ shape: 'box' }]), 'cut 1: shape "box" needs size'],
     ['no thickness', part([{ shape: 'outline', outline: [[0, 0], [1, 0], [0, 1]] }]), 'needs thick'], // prettier-ignore
     ['no area', part([{ shape: 'outline', thick: 1, outline: [[0, 0], [1, 0], [0.5, 0]] }]), 'its outline has no area'], // prettier-ignore
-    ['a ball', part([{ ...sink, shape: 'sphere' } as unknown as Cut]), 'set a hollow "body" into it'],
+    [
+      'a flat hull',
+      part([
+        {
+          shape: 'hull',
+          points: [
+            [0, 0, 0],
+            [1, 0, 0],
+            [0, 1, 0],
+            [1, 1, 0],
+          ],
+        },
+      ]),
+      'its points all lie in one plane',
+    ],
+    [
+      'a tube that cuts',
+      part([{ ...sink, shape: 'tube' } as unknown as Cut]),
+      'shape must be one of "box", "cylinder"',
+    ],
     ['colored', part([{ ...sink, surface: 'red' } as Cut]), 'unknown field "surface"'],
     ['cut itself', part([{ ...sink, cut: [sink] } as Cut]), 'unknown field "cut"'],
-    ['rounded', part([{ ...sink, round: 0.02 } as Cut]), 'unknown field "round"'],
-    ['too many', part(Array.from({ length: 25 }, () => sink)), 'at most 24'],
+    ['too many', part(Array.from({ length: 61 }, () => sink)), 'at most 60'],
     [
       'too fine',
-      part(
-        Array.from({ length: 5 }, () => ({
-          shape: 'outline' as const,
-          flat: true,
-          smooth: true,
-          thick: 2,
-          outline: Array.from({ length: 30 }, (_, i): P2 => [Math.cos(i / 5) / 5, Math.sin(i / 5) / 5]),
-        })),
-      ),
-      'corners together, at most 600',
+      part(Array.from({ length: 20 }, (_, i) => ({ ...sink, shape: 'sphere' as const, at: [0, 0, 0.5 + i / 100] }))),
+      'have 7686 faces together, at most 6000',
     ],
   ]
   test.each(cases)('%s', (_, one, words) => {
@@ -335,18 +446,20 @@ describe('everything that handles parts takes the cuts along', () => {
     parts
       .flatMap((one) => {
         const sides = (axis: string) => (one.mirror?.includes(axis) ? [1, -1] : [1])
-        return sides('x').flatMap((mx) => sides('y').map((my) => cutGeometry(one, mx, my)!))
+        return sides('x').flatMap((mx) => sides('y').map((my) => drawn(one, mx, my)))
       })
       .map((geometry) => {
         geometry.computeBoundingBox()
         const position = geometry.getAttribute('position')
         const low = new THREE.Vector3()
         let count = 0
-        for (let i = 0; i < position.count; i++) {
+        for (let i = 0; i < position.count; i += 3) {
+          const [a, b, c] = [i, i + 1, i + 2].map((n) => new THREE.Vector3().fromBufferAttribute(position, n))
           // The floor of the hole
-          if (Math.abs(position.getY(i) - 0.8) > 1e-4) continue
-          low.add(new THREE.Vector3().fromBufferAttribute(position, i))
-          count++
+          if ([a, b, c].some((p) => Math.abs(p!.y - 0.8) > 1e-4)) continue
+          const size = b!.clone().sub(a!).cross(c!.clone().sub(a!)).length() / 2
+          low.addScaledVector(a!.add(b!).add(c!), size / 3)
+          count += size
         }
         return low.divideScalar(count).toArray().map((v) => v.toFixed(3)).join() // prettier-ignore
       })
@@ -403,8 +516,13 @@ export default () => ({ parts: [
     const lists = [...CUTS_GUIDE.matchAll(/^\[[^]*?\]$/gm)].map(([text]) => (0, eval)(text) as Part[])
     expect(lists.map((parts) => parts.length)).toEqual([3, 6])
     for (const parts of lists) expect(wrongIn(...parts)).toEqual([])
-    const [, worktop] = /(\{shape: "box".*?\}\]\}) has a hole/.exec(CUTS_GUIDE)!
-    const one = (0, eval)(`(${worktop})`) as Part
-    expect(left(one)).toBeCloseTo((1.2 * 0.6 - 0.5 * 0.4) * 0.04, 6)
+    const shown = [/(\{shape: "box".*?\}\]\}) is a worktop/, /(\{shape: "sphere".*?\}\]\}) is a bowl/].map((words) => ({
+      surface: 'marble',
+      ...((0, eval)(`(${words.exec(CUTS_GUIDE)![1]})`) as Part),
+    }))
+    const [worktop, bowl] = shown.map(left)
+    expect(worktop).toBeCloseTo((1.2 * 0.6 - 0.5 * 0.4) * 0.04 - (Math.PI / 6) * 0.3 * 0.3 * 0.03, 3)
+    expect(bowl).toBeGreaterThan(0.005)
+    expect(partBoxes(shown[1]!)[0]!.max[2]).toBe(0.3)
   })
 })

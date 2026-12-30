@@ -14,7 +14,6 @@ import { LIVING } from './objects/living.js'
 import { OUTDOOR } from './objects/outdoor.js'
 import { lettering } from './lettering.js'
 import { surfaceColor } from './materials.js'
-import { cutGeometry } from './cuts.js'
 import { mirrored, partGeometry } from './shapes.js'
 import type { Materials } from './types.js'
 
@@ -65,14 +64,9 @@ function custom(k: Kit): void {
     k.hang(part.joint && stretchedJoint(part.joint, [sx, sy, sz]))
     const { shape, at = [0, 0, 0], rotate = 0, mirror = '', surface = '#cccccc', glow } = part
     const [rx, ry, rz] = (typeof rotate === 'number' ? [0, 0, rotate] : rotate).map(THREE.MathUtils.degToRad) as V3
-    const uneven = !TURNABLE.has(shape)
+    const uneven = !TURNABLE.has(shape) || part.cut
     for (const mx of mirror.includes('x') ? [1, -1] : [1]) {
       for (const my of mirror.includes('y') ? [1, -1] : [1]) {
-        const cut = part.cut?.length ? cutGeometry(part, mx, my) : undefined
-        if (cut) {
-          k.add(glow ? shine(surface, k.power) : surface, cut.applyMatrix4(stretch))
-          continue
-        }
         // Tilted around the plan's x, then y, then z, about the middle of the lower face.
         const turn = (a: number, b: number) => {
           const euler = new THREE.Euler(rx * b, rz * a * b, -ry * a, 'YZX')

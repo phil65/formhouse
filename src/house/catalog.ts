@@ -369,19 +369,37 @@ export function partBoxes(part: Part): Box[] {
 
 function boxesOf(part: Part): Box[] {
   const { mirror = '' } = part
-  const points = cornersOf(part).map((p) => turnedPart(part, p))
+  const { min, max } = withinCuts(part, boxAround(cornersOf(part).map((p) => turnedPart(part, p))))
+  const side = (low: number, high: number, by: number) => (by < 0 ? [-high, -low] : [low, high]) as [number, number]
   return [1, ...(mirror.includes('x') ? [-1] : [])].flatMap((mx) =>
-    [1, ...(mirror.includes('y') ? [-1] : [])].map((my) => {
-      const box: Box = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] }
-      for (const [x, y, z] of points) {
-        for (const [i, v] of [x * mx, y * my, z].entries()) {
-          box.min[i] = Math.min(box.min[i]!, v)
-          box.max[i] = Math.max(box.max[i]!, v)
-        }
-      }
-      return box
+    [1, ...(mirror.includes('y') ? [-1] : [])].map((my): Box => {
+      const [[west, east], [front, back]] = [side(min[0], max[0], mx), side(min[1], max[1], my)]
+      return { min: [west, front, min[2]], max: [east, back, max[2]] }
     }),
   )
+}
+function boxAround(points: P3[]): Box {
+  const box: Box = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] }
+  for (const point of points)
+    for (const [i, v] of point.entries()) {
+      box.min[i] = Math.min(box.min[i]!, v)
+      box.max[i] = Math.max(box.max[i]!, v)
+    }
+  return box
+}
+/** Of a part with cuts it is still the whole box, but for those of which only the inside stays. */
+function withinCuts({ cut = [] }: Part, box: Box): Box {
+  for (const one of cut) {
+    if (!one.keep) continue
+    const own = boxAround(cornersOf(one).map((p) => turnedPart(one, p)))
+    const both: Box = {
+      min: box.min.map((v, i) => Math.max(v, own.min[i]!)) as P3,
+      max: box.max.map((v, i) => Math.min(v, own.max[i]!)) as P3,
+    }
+    // That nothing is left is told elsewhere.
+    if (both.min.every((v, i) => v < both.max[i]!)) box = both
+  }
+  return box
 }
 
 /** The size of a part that has one; a piece brings its own. */
@@ -431,6 +449,8 @@ function cornersOf(part: Part): P3[] {
       const { rows, thick: cloth } = sheetOf(part)
       return rows.flat().flatMap((p) => around(p, cloth / 2, cloth / 2, cloth / 2))
     }
+    case 'hull':
+      return part.points ?? []
     case 'body':
       return (part.sections ?? []).flatMap(([z = 0, w = 0, d = 0, x = 0, y = 0]) => around([x, y, z], w / 2, d / 2, 0))
     default: {

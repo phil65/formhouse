@@ -134,6 +134,9 @@ describe('shapes', () => {
     'a tent': { shape: 'roof', size: [1, 1, 0.8], form: 'tent', thick: 0.02, ...S },
     'a shed': { shape: 'roof', size: [2, 1, 0.8], form: 'shed', thick: 0.05, ...S },
     'a dome': { shape: 'sphere', half: true, size: [2, 2, 1], ...S },
+    'a hull': { shape: 'hull', points: [[-1, -1, 0], [1, -1, 0], [0.5, 1, 0], [0, 0, 2], [-0.5, 0.5, 1.8]], ...S }, // prettier-ignore
+    'flat edges': { shape: 'box', size: [1, 1, 1], bevel: 0.1, ...S },
+    'what is kept': { shape: 'sphere', size: [1, 1, 1], cut: [{ shape: 'box', size: [2, 2, 0.4], at: [0, 0, 0.3], keep: true }], ...S }, // prettier-ignore
     'a hood': { shape: 'sphere', half: true, hollow: 0.05, size: [2, 1, 1], ...S },
     'a cornice': { shape: 'tube', closed: true, bend: 0, thick: [0.2, 0.3], path: [[-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]], profile: [[0, 1], [1, 1], [1, 0]], ...S }, // prettier-ignore
     'a leg': { shape: 'tube', path: [[0, 0, 0], [0.1, 0, 0.5], [0, 0, 1]], widths: [0.05, 0.1, 0.2], ...S }, // prettier-ignore
@@ -150,7 +153,7 @@ describe('shapes', () => {
   })
   test('their size is the one they are given, and they stand on their place', () => {
     for (const [name, part] of Object.entries(all).filter(([, { size }]) => size)) {
-      if (name === 'an arch') continue
+      if (name === 'an arch' || name === 'what is kept') continue
       const [w, d, h] = part.size!
       near(filled([{ ...part, at: [0, 0, 0.5] }]), [[-w / 2, w / 2], [-d / 2, d / 2], [0.5, 0.5 + h]], 0.012) // prettier-ignore
     }

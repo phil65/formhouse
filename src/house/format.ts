@@ -448,7 +448,7 @@ export interface Part {
    * end and turned with \`rotate\` 90, so that x becomes the way to the back; body: \`sections\` joined to a smooth skin;
    * sheet: cloth between \`lines\`, or with \`thick\` a bent shell, such as a moulded seat with its back; ring: around the
    * shortest side of its size, it stands on \`at\`; wheel: as a ring, its \`surface\` is the tyre; roof: a \`form\` over a
-   * rectangle; text: lettering that reads from the front; piece: a finished thing from the catalog as a part of this
+   * rectangle; hull: flat faces around \`points\`, as a cloth drawn tight over them (a crystal, a rock, a hood); text: lettering that reads from the front; piece: a finished thing from the catalog as a part of this
    * one.
    */
   shape:
@@ -465,26 +465,29 @@ export interface Part {
     | 'ring'
     | 'wheel'
     | 'roof'
+    | 'hull'
     | 'text'
     | 'piece'
   /**
-   * Full extent in x, y, z before it is turned; of a text [width, 0.01, height]. Tube, outline, body and sheet have none:
-   * their points say it.
+   * Full extent in x, y, z before it is turned; of a text [width, 0.01, height]. Tube, outline, body, sheet and hull have
+   * none: their points say it.
    */
   size?: [number, number, number]
   /**
-   * The middle of its lower face before it is turned, in the frame of the piece. Tube, outline, body and sheet have their
-   * own points: it moves all of these.
+   * The middle of its lower face before it is turned, in the frame of the piece. Tube, outline, body, sheet and hull have
+   * their own points: it moves all of these.
    */
   at?: [number, number, number]
   /**
    * Degrees against the clock as seen from above, or [x, y, z], one after the other: x tips the top to the front, y to the
-   * right. It turns about \`at\`, so about the middle of the lower face, not of the part; of tube, outline, body and sheet
-   * about the origin of their points.
+   * right. It turns about \`at\`, so about the middle of the lower face, not of the part; of tube, outline, body, sheet and
+   * hull about the origin of their points.
    */
   rotate?: number | [number, number, number]
   /** Box, outline: radius of its edges in metres. */
   round?: number
+  /** Box, outline: its edges are cut off flat instead, this far from the corner: a chamfer. */
+  bevel?: number
   /** Box, cylinder: how wide it is at the top, as a share of its width below (tapered legs). Tube: at the end of its path. */
   top?: number
   /**
@@ -534,6 +537,8 @@ export interface Part {
    * on it also curves from one to the next: a shell. Round corners of it are more lines, shorter ones towards the edge.
    */
   lines?: [number, number, number][][]
+  /** Hull: at least 4 points [x, y, z], in any order; those within are not seen. */
+  points?: [number, number, number][]
   /** Sheet: how far it hangs down in the middle between the first and the last line. */
   sag?: number
   /** Sheet: how many folds it has along its lines (curtains). */
@@ -566,7 +571,10 @@ export interface Part {
   glow?: boolean
   /** It is part of a door, a drawer or a lid. Not with \`mirror\`: write both doors. */
   joint?: Joint
-  /** Box: what is taken out of it (a sink, a niche), without \`round\` and \`top\`. What is in its way is still the whole box. */
+  /**
+   * Box, cylinder, cone, sphere, turned, outline, body, hull: what is taken out of it (a sink, a niche). What is in its way
+   * is still the whole part.
+   */
   cut?: Cut[]
 }
 
@@ -600,25 +608,32 @@ export interface Repeat {
 }
 
 /**
- * A shape taken out of a part. It is in the object's frame as the part is, not in that of the part, and goes along one of
- * the part's own axes: a round or slanted hole through a turned box is turned with it.
+ * A shape taken out of a part, with the fields a part of that shape has. It is in the object's frame as the part is, not in
+ * that of the part: a hole through a turned box is turned with it.
  */
 export interface Cut {
-  shape: 'box' | 'cylinder' | 'outline'
-  /** Box, cylinder: full extent in x, y, z before rotation. */
+  shape: 'box' | 'cylinder' | 'cone' | 'sphere' | 'turned' | 'outline' | 'body' | 'hull'
+  /** The other way round: only what lies in this shape stays, what both have in common. */
+  keep?: boolean
   size?: [number, number, number]
-  /** As of a part: the centre of its lower face; outline: moves it. */
   at?: [number, number, number]
-  /** Degrees around its own z axis, or tilt [x, y, z]. */
   rotate?: number | [number, number, number]
+  round?: number
+  bevel?: number
+  top?: number
+  profile?: P2[]
   /** Outline: corners [x, z] seen from the front, or [x, y] from above when \`flat\`. */
   outline?: P2[]
   /** Outline: what stays within it. */
   holes?: P2[][]
   /** Outline: how deep it goes, to the front and the back of \`at\`, or upwards from it when \`flat\`. */
   thick?: number
-  /** Outline: a smooth curve through the corners. */
   smooth?: boolean
-  /** Outline: seen from above. */
   flat?: boolean
+  sections?: number[][]
+  square?: number
+  sharp?: boolean
+  half?: boolean
+  hollow?: number
+  points?: [number, number, number][]
 }`

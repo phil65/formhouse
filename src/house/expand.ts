@@ -9,7 +9,7 @@ import type { Cut, P2, P3, Part, Repeat } from './schema.js'
 export const MOST_COPIES = 2000
 
 /** How something is turned, as the rows of a matrix, and where its origin goes. */
-interface Pose {
+export interface Pose {
   turn: [P3, P3, P3]
   at: P3
 }
@@ -18,10 +18,11 @@ const exact = (n: number) => Math.round(n * 1e7) / 1e7 + 0
 const radians = (degrees: number) => (degrees * Math.PI) / 180
 const times = ([x, y, z]: P3, v: P3) => x * v[0] + y * v[1] + z * v[2]
 const column = ({ turn }: Pose, i: 0 | 1 | 2): P3 => [turn[0][i], turn[1][i], turn[2][i]]
-const placed = ({ turn, at }: Pose, point: P3): P3 => at.map((v, i) => v + times(turn[i]!, point)) as P3
+export const placed = ({ turn, at }: Pose, point: P3): P3 => at.map((v, i) => v + times(turn[i]!, point)) as P3
 const STILL: Pose = { turn: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], at: [0, 0, 0] } // prettier-ignore
 
-function poseOf({ at = [0, 0, 0], rotate = 0 }: Pick<Part, 'at' | 'rotate'>): Pose {
+type Placed = Pick<Part, 'at' | 'rotate'>
+function poseOf({ at = [0, 0, 0], rotate = 0 }: Placed): Pose {
   const [a, b, c] = (typeof rotate === 'number' ? [0, 0, rotate] : rotate).map(radians) as P3
   const [sa, ca, sb, cb, sc, cc] = [a, b, c].flatMap((n) => [Math.sin(n), Math.cos(n)]) as [
     number,
@@ -37,6 +38,15 @@ function poseOf({ at = [0, 0, 0], rotate = 0 }: Pick<Part, 'at' | 'rotate'>): Po
     ],
     at,
   }
+}
+
+/** How the second one is turned and where it is, seen from the first; right angles are exactly that. */
+export function seenFrom(from: Placed, other: Placed): Pose {
+  const { turn, at } = poseOf(from)
+  const back: Pose = { turn: [0, 1, 2].map((i) => column({ turn, at }, i as 0 | 1 | 2)) as Pose['turn'], at: [0, 0, 0] }
+  const there = within({ ...back, at: placed(back, at.map((v) => -v) as P3) }, poseOf(other))
+  const neat = (v: number) => (Math.abs(v - Math.round(v)) < 1e-9 ? Math.round(v) + 0 : v)
+  return { turn: there.turn.map((row) => row.map(neat)) as Pose['turn'], at: there.at.map(exact) as P3 }
 }
 
 /** Turned around a line through the origin. */
@@ -229,7 +239,7 @@ export const turnsOf = (rotate: Part['rotate'] = 0): P3 => (typeof rotate === 'n
 /** What a mirrored copy is as a part of its own, as `buildObject` draws it. */
 function mirrored(part: Part, mx: number, my: number): Part {
   if (mx > 0 && my > 0) return part
-  const { path, outline, holes, sections, flat, cut, profile, lines } = part
+  const { path, outline, holes, sections, flat, cut, profile, lines, points } = part
   const [x, y, z] = part.at ?? [0, 0, 0]
   const [rx, ry, rz] = turnsOf(part.rotate)
   // An outline that stands is as thick to the front as to the back.
@@ -250,6 +260,7 @@ function mirrored(part: Part, mx: number, my: number): Part {
     ...(outline && { outline: corners(outline) }),
     ...(holes && { holes: holes.map(corners) }),
     ...(sections && { sections: sections.map(([up = 0, w = 0, d = 0, a = 0, b = 0]) => [up, w, d, a * mx, b * my]) }),
+    ...(points && { points: points.map(([a, b, c]): P3 => [a * mx, b * my, c]) }),
     ...(cut && { cut: cut.map((one) => mirrored(one, mx, my) as Cut) }),
   }
 }

@@ -1,24 +1,25 @@
 /** How a designed piece is described; the house chat and the workshop both use it. */
 export const PARTS_GUIDE = `Parts are in the piece's own frame, in metres: x right, y back, z up, the front towards -y, the origin in the middle on the floor.
-- box, cylinder, cone, sphere, cushion (upholstery): \`size\` [x, y, z], \`at\` = middle of the lower face, \`rotate\` [x, y, z] degrees around that point: x tips the top to the front, y to the right. \`round\` = radius of a box's edges (on nearly every box), \`top\` = width at the top as a share (legs under 1, pots over 1).
+- box, cylinder, cone, sphere, cushion (upholstery): \`size\` [x, y, z], \`at\` = middle of the lower face, \`rotate\` [x, y, z] degrees around that point: x tips the top to the front, y to the right. \`round\` = radius of a box's edges (on nearly every box), \`bevel\` = cut off flat instead, \`top\` = width at the top as a share (legs under 1, pots over 1).
 - turned: spun on a lathe, with \`profile\` [[width, height], ...] upwards, both 0 to 1 (width 0: a point): table legs, vases, candlesticks.
 - tube: \`path\` [[x, y, z], ...], a smooth curve through the points (\`sharp\`: straight pieces with bent corners, \`closed\`: a ring), \`thick\` = diameter or [width, height] of a strip, \`top\` = its share at the end, \`foot\`: true cuts the end it stands on level. For every rod, slat, curved leg, armrest: give both ends, never work out angles. \`widths\`: one for every point (a neck, an animal's leg). \`bend\`: straight pieces with corners of this radius. \`profile\`: a cross-section [[across, up], ...] in shares of \`thick\`: cornices, steps of a stand.
-- outline: cut out of a board: \`outline\` [[x, z], ...] seen from the front, or [[x, y], ...] from above with \`flat\`; \`thick\`, \`smooth\` (curved through the corners), \`holes\` (a heart in the back), \`round\`, \`at\` moves it. For chair backs, brackets, table tops, shelves; with \`rotate\`: 90 wedge cushions.
+- outline: cut out of a board: \`outline\` [[x, z], ...] seen from the front, or [[x, y], ...] from above with \`flat\`; \`thick\`, \`smooth\` (curved through the corners), \`holes\`, \`round\`, \`at\` moves it. For chair backs, brackets, table tops, shelves; with \`rotate\`: 90 wedge cushions.
 - body: a smooth skin over \`sections\` [[z, width, depth], ...] or [z, width, depth, x, y], from the bottom up; \`square\` 0 round to 1 boxy, \`hollow\` = thickness of the wall when open at the top. For jugs, tubs, lampshades, animals; lying: \`rotate\`: [90, 0, 0].
 - wheel: \`size\`; it turns around its shortest side ([0.05, 0.6, 0.6] rolls to the front). \`surface\` = tyre, \`accent\` = rim, hub and \`spokes\` (12 a bicycle, 8 a cart, 5 a car, 0 a disc).
 - ring: around the shortest side of \`size\`, too; \`thick\` = width of a band, else a rod; \`from\`, \`to\` in degrees (0 right, 90 up) for an arch. Wheels and rings stand on \`at\`, their lowest point: around a dial with its middle at z it is z - half the height.
 - roof: \`size\`, \`form\` "gable"|"hip"|"tent"|"shed" (up to the back), \`ridge\` "x"|"y", \`thick\` = open below.
+- hull: flat faces around \`points\` [[x, y, z], ...], any order: crystals, rocks, a hood.
 - sphere with \`half\`: a dome, with \`hollow\` open below; \`rotate\`: [-60, 0, 0] makes it a hood that opens to the front, [180, 0, 0] a bowl.
 - sheet: cloth, with \`thick\` a bent shell, over \`lines\` [[[x, y, z], ...], ...], from one to the next; \`sag\`, \`folds\`. An awning: its back and front edge; a curtain: top and bottom, folds 8.
 - text: \`text\`, \`font\` "plain"|"serif"|"hand", \`size\` [width, 0.01, height], \`at\`; reads from the front.
 - piece: a finished thing from the catalog: \`piece\`: "plant", \`size\`, \`at\`, \`surface\`, \`accent\`.
 - All: \`surface\` (needed), \`mirror\` "x", "y" or "xy" makes the other side or all four, \`glow\`: true shines in its color.
-- \`repeat\` makes copies of any part, instead of loops and sin/cos: {count, step: [x, y, z]} or {count, to: \`at\` of the last} in a row; {count, around: "x"|"y"|"z", center: [x, y, z]} around an axis (\`angle\`: not all the way); {count or every: metres, path: [[x, y, z], ...], closed, bend} along a line, where \`at\` counts from the line: x along it, y to its left. A list: rows of rows. The same repeat on several parts repeats them together.
-- Sizes and places: up to 400 m. Hundreds of \`piece\` or round parts are slow to draw: rows of seats are a pattern on a box.
+- \`repeat\` makes copies of any part, instead of loops and sin/cos: {count, step: [x, y, z]} or {count, to: \`at\` of the last} in a row; {count, around: "x"|"y"|"z", center: [x, y, z]} around an axis (\`angle\`: not all the way); {count or every: metres, path: [[x, y, z], ...], closed, bend} along a line, where \`at\` counts from the line: x along it, y to its left. A list: rows of rows. The same on several parts repeats them together.
+- Up to 400 m. Hundreds of \`piece\` or round parts are slow: use a pattern.
 What makes a piece charming:
-- Think of the real thing: its true size, what it is made of, the two or three details people know it by (a sewing table: turned legs, a brass knob, the machine). A person sits on 0.45, works at 0.75; boards are 0.02 to 0.04 thick, legs 0.04 to 0.07, slats 0.015 to 0.025.
-- Legs or feet, frame, body, edges, then handles and what lies on it: 8 to 40 parts. Parts touch or sink into each other, nothing floats; what sits on a face sticks out by at least 0.003.
-- Two or three colors that go together, real materials, one lively accent.`
+- Think of the real thing: its true size, what it is made of, the two or three details people know it by. A person sits on 0.45, works at 0.75; boards are 0.02 to 0.04 thick, legs 0.04 to 0.07, slats 0.02.
+- Legs, frame, body, edges, then handles and what lies on it: 8 to 40 parts. Parts touch or sink into each other, nothing floats; what sits on a face sticks out by at least 0.003.
+- Two or three colors that go together, real materials, one accent.`
 
 /** What the unusual shapes can do. In the workshop's prompt, else read when a wish needs it. */
 export const SHAPES_GUIDE = `One part with the right shape is better than twenty with worked out places. All of this mixes with the rest.
@@ -32,19 +33,22 @@ export const SHAPES_GUIDE = `One part with the right shape is better than twenty
   Narrower lines towards an edge round its corners; it is up to \`thick\` larger than its lines.
 - Slanted legs: a tube with \`foot\`: true ends at z 0 and stands with its whole foot on the floor; without it the end is cut square and dips in.
 - A wedge (a back cushion, a ramp, a side of a stair): \`outline\` as seen from its end, [[to the back, up], ...], \`thick\` = how long it is, \`rotate\`: 90, \`round\` for upholstery: {shape: "outline", outline: [[-0.1, 0], [0.13, 0], [0.21, 0.36], [0.12, 0.37]], thick: 0.7, round: 0.025, at: [0, 0.2, 0.42], rotate: 90, surface: "fabric"}
+- hull: only the corners, the faces between them come by themselves; a point within is not seen. For crystals, faceted lamps, rocks, ramps, everything that goes from one flat shape to another. A hood over a stove, from a rectangle up to the pipe:
+  {shape: "hull", points: [[-0.45, -0.3, 1.5], [0.45, -0.3, 1.5], [0.45, 0.2, 1.5], [-0.45, 0.2, 1.5], [-0.12, -0.04, 2], [0.12, -0.04, 2], [0.12, 0.2, 2], [-0.12, 0.2, 2]], surface: "#c9ccd0"}
+- \`bevel\` in the place of \`round\`, on a box or an outline: its edges are cut off flat, this far from the corner: picture frames, plinths, cut glass, stone.
 - Half a sphere, \`hollow\`: a dome over \`at\`. A shell one sits in (a beach chair, an egg chair) is open to the front: rotate [-90, 0, 0] turns the opening straight to the front, its middle at the height of \`at\`; [-60, 0, 0] leaves a roof over the head.
 - \`repeat\` around an axis with \`step\`: a winding stair, {count: 14, around: "z", angle: 300, step: [0, 0, 0.19]}. With \`upright\`, the point each hangs from: the gondolas of a Ferris wheel don't turn over. A list goes from the inside out: [{count: 4, step: [0.3, 0, 0]}, {count: 6, around: "z"}] is six groups of four. \`every\` along a path sets lamps, posts, balusters as far apart as you say; they turn with the way.
 - ring with \`from\` and \`to\`: arches, handles, a crescent; with \`thick\` = a band.
 - In a program, what has a formula: a star or a gear is an \`outline\` with points on two radii, a spring a tube along a helix, a wave an outline of a sine. Then \`turn(names, {about, toward})\` leans a whole group, built upright, with everything on it: a telescope, a crane's arm, an open umbrella.`
 
 /** Joinery: what is open, set back or cut out. In the workshop's prompt, else read when a wish needs it. */
-export const CUTS_GUIDE = `\`cut\` of a box: a list of shapes that are taken out of it, for a sink, a niche, a slot. {shape: "box", size: [1.2, 0.6, 0.04], at: [0, 0, 0.86], surface: "marble", cut: [{shape: "box", size: [0.5, 0.4, 0.1], at: [0, 0, 0.83]}]} has a hole through a worktop.
-- Shapes: box, cylinder, outline (its \`thick\` is how deep), with \`size\`, \`at\`, \`rotate\` as parts have them, without a surface: inside it looks as the part does. They may overlap and reach over the edge.
-- Their place is in the frame of the piece, not of the part: write another \`at\` for both. Let a cut stand out of the face it opens, by 0.01 or more; the rest is the thickness that stays.
-- The box has no \`round\` and no \`top\`: put an edge or a frame around it as parts of their own. Cylinders and outlines go along one of its axes, in one part all along the same; box cuts go with any. A turned box: the same \`rotate\` in each cut.
-- A sink is a part of its own: hang it into the hole. Rounded corners: an outline with \`flat\` and \`smooth\`. A bowl: take a cylinder out and set a body with \`hollow\` into it.
-- For other things the part is still a whole box: they go onto it, not into a niche. What stands in a niche is best a part of the same piece.
-- Only a box has \`cut\`; an outline has \`holes\`.
+export const CUTS_GUIDE = `\`cut\` takes shapes out of a part: {shape: "box", size: [1.2, 0.6, 0.04], at: [0, 0, 0.86], round: 0.008, surface: "marble", cut: [{shape: "box", size: [0.5, 0.4, 0.1], at: [-0.2, 0, 0.83], round: 0.03}, {shape: "sphere", size: [0.3, 0.3, 0.06], at: [0.4, 0, 0.87]}]} is a worktop with a hole for a sink and a shallow bowl.
+- What has an inside can be cut and can cut: box, cylinder, cone, sphere, turned, outline, body, hull, with all their fields, but a cut has no surface: inside it looks as the part does. Up to 60 in a part, in any direction, over each other and over its edges.
+- Their place is in the frame of the piece, not of the part: write another \`at\` for both. Let a cut stand out of the face it opens, by 0.01 or more; the rest is the thickness that stays. In a turned part: the same \`rotate\` in each cut.
+- \`keep\`: true turns it round: only what lies in this shape stays, what both have in common. A lens is a sphere with a sphere to keep, a rounded table top with a flat front a cylinder with a box to keep; {shape: "sphere", size: [0.5, 0.5, 0.5], cut: [{shape: "box", size: [1, 1, 0.3], keep: true}, {shape: "cylinder", size: [0.42, 0.42, 1], at: [0, 0, 0.03]}]} is a bowl with a flat rim.
+- In a program: a row of slots or holes is a list made in a loop. What is needed twice is one list for two parts.
+- A sink is a part of its own: hang it into the hole. For other things the part is still a whole one: they go onto it, not into a niche. What stands in a niche is best a part of the same piece.
+- Holes straight through a board are \`holes\` of an outline, which is simpler.
 Without cuts, a panelled door: a frame with holes and one thin board behind them:
 [{shape: "outline", thick: 0.04, outline: [[-0.4, 0], [0.4, 0], [0.4, 2], [-0.4, 2]], holes: [[[-0.29, 0.2], [0.29, 0.2], [0.29, 0.85], [-0.29, 0.85]], [[-0.29, 0.97], [0.29, 0.97], [0.29, 1.88], [-0.29, 1.88]]], surface: "wood:#a9794f"},
 {shape: "box", size: [0.7, 0.016, 1.9], at: [0, 0, 0.05], surface: "wood:#b98a5e"},
