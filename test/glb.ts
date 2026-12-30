@@ -90,3 +90,16 @@ export const tableGlb = (scale = 1): Uint8Array => {
   )
   return glbOf([{ name: 'top', size: by([1.6, 0.04, 0.9]), at: by([5, 0.73, 0]), color: WOOD }, ...legs])
 }
+
+/** 0.8 x 0.3 x 1.8 m: two sides, five boards at even distances, a thin back. */
+export const shelfGlb = (): Uint8Array =>
+  glbOf([
+    ...[-1, 1].map((x): GlbBox => ({ name: 'side', size: [0.02, 1.8, 0.3], at: [x * 0.39, 0.9, 0], color: WOOD })),
+    ...[0, 1, 2, 3, 4].map((i): GlbBox => ({
+      name: 'board',
+      size: [0.76, 0.02, 0.28],
+      at: [0, 0.07 + i * 0.43, 0],
+      color: WOOD,
+    })),
+    { name: 'back', size: [0.76, 1.74, 0.006], at: [0, 0.93, -0.145], color: [0.8, 0.8, 0.75] },
+  ])
