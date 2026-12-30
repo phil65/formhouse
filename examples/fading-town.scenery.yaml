@@ -1,0 +1,42 @@
+# Aged by rules from frontier.scenery.yaml, see "A town that ages" in docs/generators.md.
+# Look from the square to the west with { eyes: [5, -2], focus: [-40, 1], high: 5 }.
+style: frontier
+seed: 5
+options: { wood: mixed, accent: mixed, condition: kept }
+climate: arid
+ground: { kind: desert, horizon: mountains, unpaved: true }
+trees: { count: 40 }
+uses: { grocery: 3, bakery: 2, tavern: 3, barber: 2, tailor: 1, hardware: 2, workshop: 2, pharmacy: 1, cafe: 2 }
+layout:
+  frontage: row
+  houses: 27
+  square: [[-9, -7], [9, -7], [9, 7], [-9, 7]]
+  ways:
+    - { name: Main Street, is: street, wide: 13, line: [[-9, 0], [-88, 0]] }
+    - { name: East Main, is: street, wide: 13, line: [[9, 0], [88, 0]] }
+    - { name: Depot Road, wide: 7, line: [[-36, 0], [-36, 44]] }
+    - { name: Mill Lane, wide: 6, line: [[38, 0], [38, 46]] }
+outside: { square: fountain }
+changes:
+  fountain: { from: wagon }
+  bench-1: none
+  bench-2: none
+  bench-3: none
+  main-street-l1: { use: tavern }
+  east-main-r1: { use: tavern }
+  main-street-l3: { options: { condition: abandoned } }
+  east-main-r4: { options: { condition: weathered } }
+  main-street-r3: { options: { condition: abandoned } }
+  main-street-l4: { options: { condition: abandoned } }
+  east-main-r5: { options: { condition: abandoned } }
+  main-street-r4: { options: { condition: abandoned } }
+  main-street-l5: { options: { condition: abandoned } }
+  east-main-l4: { options: { condition: abandoned } }
+  east-main-r6: { options: { condition: abandoned } }
+  main-street-r5: { options: { condition: abandoned } }
+  main-street-l6: { options: { condition: abandoned } }
+  east-main-l5: { options: { condition: abandoned } }
+  depot-road-l1: { options: { condition: abandoned } }
+  mill-lane-r1: { options: { condition: weathered } }
+  east-main-r7: none
+  main-street-r6: { options: { condition: abandoned } }
