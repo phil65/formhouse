@@ -17,6 +17,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./armchair.js'),
   },
+  artwall: {
+    meta: {
+      about: 'A freestanding gallery wall with a print on either side',
+      roles: ['screen', 'picture'],
+      tags: ['plain', 'contemporary'],
+    },
+    load: () => import('./artwall.js'),
+  },
   barge: {
     meta: {
       about: 'A canal boat with a low cabin, brass portholes, a painted gunwale and a tiller at the stern',
@@ -281,6 +289,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./ladder.js'),
   },
+  luggage: {
+    meta: {
+      about: 'A travelling case with two straps on a folding luggage rack',
+      roles: ['luggage'],
+      tags: ['wood', 'elegant'],
+    },
+    load: () => import('./luggage.js'),
+  },
   mailbox: {
     meta: {
       about: 'A mailbox for a pavement: a box with a round top on four short legs, one posts at its front',
@@ -289,6 +305,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./mailbox.js'),
   },
+  mat: {
+    meta: {
+      about: 'An exercise mat with a rolled towel and two cork blocks',
+      roles: ['exercise'],
+      tags: ['plain', 'contemporary'],
+    },
+    load: () => import('./mat.js'),
+  },
   mirror: {
     meta: {
       about: 'A wall mirror with a timber frame, an optional arched head and a ledge for keys',
@@ -296,6 +320,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['wood', 'glass'],
     },
     load: () => import('./mirror.js'),
+  },
+  monitor: {
+    meta: {
+      about: 'A computer screen on a pedestal with keyboard and mouse',
+      roles: ['screen'],
+      tags: ['contemporary'],
+    },
+    load: () => import('./monitor.js'),
   },
   newsstand: {
     meta: {
@@ -329,6 +361,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./pendant.js'),
   },
+  picture: {
+    meta: {
+      about: 'A framed print of the sun over layered hills, in a deep paper mount',
+      roles: ['picture'],
+      tags: ['paper', 'midcentury'],
+    },
+    load: () => import('./picture.js'),
+  },
   plant: {
     meta: {
       about: 'A plant with large leaves in a pot: each seed grows in its own way',
@@ -336,6 +376,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: [],
     },
     load: () => import('./plant.js'),
+  },
+  plinth: {
+    meta: {
+      about: 'An abstract sculpture on a plinth, optionally under glass',
+      roles: ['sculpture', 'display'],
+      tags: ['contemporary', 'glass'],
+    },
+    load: () => import('./plinth.js'),
   },
   rowboat: {
     meta: {
@@ -352,6 +400,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['cloth', 'cosy'],
     },
     load: () => import('./rug.js'),
+  },
+  schooldesk: {
+    meta: {
+      about: 'A school desk and matching chair on steel runners, with an exercise book and pencil',
+      roles: ['desk', 'chair'],
+      tags: ['metal', 'wood'],
+    },
+    load: () => import('./schooldesk.js'),
   },
   shed: {
     meta: {
@@ -449,6 +505,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./tablelamp.js'),
   },
+  taskchair: {
+    meta: {
+      about: 'A swivel chair with a padded back and five castors',
+      roles: ['chair'],
+      tags: ['contemporary', 'metal'],
+    },
+    load: () => import('./taskchair.js'),
+  },
   tent: {
     meta: {
       about: 'A dome tent for a garden or a camp: two poles cross over it, one goes in from its front',
@@ -472,6 +536,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['city', 'contemporary', 'metal'],
     },
     load: () => import('./trafficlight.js'),
+  },
+  treadmill: {
+    meta: {
+      about: 'A treadmill with side steps, handrails and a raised control panel',
+      roles: ['treadmill'],
+      tags: ['contemporary', 'metal'],
+    },
+    load: () => import('./treadmill.js'),
   },
   trolley: {
     meta: {
@@ -521,6 +593,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./wardrobe.js'),
   },
+  weights: {
+    meta: {
+      about: 'Two tiers of dumbbells with a full height mirror behind them',
+      roles: ['weights'],
+      tags: ['metal', 'contemporary'],
+    },
+    load: () => import('./weights.js'),
+  },
   well: {
     meta: {
       about: 'A well: a ring of stones, with a bucket on a winch under a small roof',
@@ -528,6 +608,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['village', 'medieval', 'stone', 'rustic'],
     },
     load: () => import('./well.js'),
+  },
+  whiteboard: {
+    meta: {
+      about: 'A whiteboard with a marker tray and a geometry lesson',
+      roles: ['board'],
+      tags: ['contemporary', 'metal'],
+    },
+    load: () => import('./whiteboard.js'),
   },
   workbench: {
     meta: {

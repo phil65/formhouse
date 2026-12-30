@@ -194,6 +194,7 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 | `from` | | Options |
 | --- | --- | --- |
 | `armchair` | A light armchair with a sloping seat and a wooden back rail | `width`, `height`, `wood`, `fabric`, `cloth`, `pillow`, `accent` |
+| `artwall` | A freestanding gallery wall with a print on either side | `width`, `paint`, `wood` |
 | `barrel` | A wooden cask with iron hoops and a bung | `height`, `wood`, `metal` |
 | `bed` | A bed for one or two with a blanket draped over the sides | `width`, `head`, `era`, `wood`, `soft`, `cover`, `throw`, `accent` |
 | `bench` | A bench of boards, for a garden or a hall | `width`, `back`, `boards`, `frame`, `wood`, `metal`, `pads`, `soft` |
@@ -219,14 +220,20 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 | `jug` | An earthenware jug with a pair of pewter cups | `cups`, `accent`, `metal` |
 | `kitchenrun` | A fitted kitchen with a continuous worktop, appliances, wall cupboards and an optional right return | `width`, `shape`, `equipment`, `upper`, `fridge`, `wood`, `accent`, `metal` |
 | `ladder` | A leaning ladder with flat steps for a library | `height`, `wood`, `metal` |
+| `luggage` | A travelling case with two straps on a folding luggage rack | `wood`, `accent`, `metal` |
 | `mailbox` | A mailbox for a pavement: a box with a round top on four short legs | `height`, `width`, `paint`, `metal`, `word` |
+| `mat` | An exercise mat with a rolled towel and two cork blocks | `length`, `soft`, `accent` |
 | `mirror` | A wall mirror with a timber frame, an optional arched head and a ledge for keys | `width`, `length`, `arch`, `ledge`, `wood`, `metal` |
+| `monitor` | A computer screen on a pedestal with keyboard and mouse | `width`, `metal`, `accent`, `awake` |
 | `newsstand` | A newsstand for a pavement: a small kiosk with papers and magazines under a striped awning | `width`, `depth`, `open`, `paint`, `accent`, `metal` |
 | `nightstand` | A small chest beside a bed: drawers above, open below | `width`, `height`, `drawers`, `era`, `wood`, `metal`, `book` |
 | `pendant` | A row of pendant lamps on one ceiling plate with spun shades and wooden collars | `lights`, `drop`, `shade`, `metal`, `wood`, `soft`, `lit` |
+| `picture` | A framed print of the sun over layered hills, in a deep paper mount | `width`, `wood`, `accent`, `night` |
 | `plant` | A potted plant with arching leaves | `height`, `leaves`, `broad`, `green`, `pot`, `accent` |
+| `plinth` | An abstract sculpture on a plinth, optionally under glass | `height`, `case`, `accent`, `form` |
 | `rowboat` | A rowing boat with its oars in it | `long`, `hull`, `accent`, `wood`, `oars` |
 | `rug` | A rug | `shape`, `width`, `depth`, `pattern`, `fringe`, `soft`, `accent` |
+| `schooldesk` | A school desk and matching chair on steel runners, with an exercise book and pencil | `junior`, `wood`, `metal`, `accent`, `book` |
 | `shelf` | A bookcase with rows spaced to fit books and a centre divider when wider than 1 m | `width`, `height`, `boards`, `back`, `full`, `wood`, `accent` |
 | `shoebench` | Hall bench with two slatted shoe racks and a loose seat pad | `pairs`, `pad`, `wood`, `metal`, `fabric` |
 | `signpost` | A signpost at a way, with the names on its boards | `height`, `arms`, `long`, `wood`, `board`, `letters` |
@@ -237,16 +244,20 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 | `streetlamp` | A lantern on a post or hanging from an arm | `height`, `form`, `lantern`, `metal`, `light` |
 | `table` | A dining table with extra legs on oblong tops over 2.2 m | `shape`, `width`, `depth`, `era`, `wood`, `top`, `runner`, `soft` |
 | `tablelamp` | A small lamp for a table or a chest | `height`, `base`, `stuff`, `accent`, `wood`, `metal`, `shadeShape` (cone, drum or bell), `soft` |
+| `taskchair` | A swivel chair with a padded back and five castors | `fabric`, `metal`, `arms`, `high` |
 | `tent` | A dome tent for a garden or a camp: two poles cross over it, one goes in from its front | `width`, `height`, `open`, `porch`, `ropes`, `fabric`, `accent`, `metal` |
 | `tools` | A board with a hammer, a handsaw, tongs and chisels | `width`, `wood`, `metal`, `accent` |
 | `trafficlight` | A traffic light: a pole at a corner, with an arm out over the road | `height`, `arm`, `lit`: red, yellow, green or none, `case`, `metal` |
+| `treadmill` | A treadmill with side steps, handrails and a raised control panel | `length`, `metal`, `accent` |
 | `trolley` | A serving trolley with lipped trays, a bent handle and four castors | `trays`, `width`, `wood`, `metal`, `accent` |
 | `tvbench` | A low cabinet with a television on twin feet, drop fronts and an open cable bay | `bays`, `screen`, `doors`, `wood`, `soft`, `metal` |
 | `vase` | A small vase, to stand on something | `height`, `twigs`, `accent` |
 | `wallshelf` | A wall shelf on folded steel brackets, with an optional lip for pictures | `width`, `use`, `wood`, `metal`, `accent` |
 | `wallunit` | Uprights and shelves with optional cupboards and a double bay for a desk or television | `bays`, `levels`, `centre`, `cupboards`, `wood`, `soft`, `metal` |
 | `wardrobe` | A wardrobe with doors; how many follows from its width | `width`, `height`, `era`, `drawers`, `mirror`, `wood`, `metal` |
+| `weights` | Two tiers of dumbbells with a full height mirror behind them | `pairs`, `metal`, `mirror` |
 | `well` | A stone well with an open rim and optional roof and winch | `width`, `covered`, `stone`, `wood`, `roof`, `snow` |
+| `whiteboard` | A whiteboard with a marker tray and a geometry lesson | `width`, `metal`, `lesson` |
 | `workbench` | A workbench with work in progress and a drill, anvil, throwing wheel or wheel truing stand | `width`, `trade`, `machine`, `wood`, `metal`, `accent` |
 
 - **Another file takes the place of one**: one the look names in `kinds`, or one the host has under that very name. The host is asked for it

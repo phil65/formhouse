@@ -5,6 +5,7 @@ All notable changes to **formhouse** are documented in this file.
 ## [Unreleased]
 
 - [Fitted furniture](docs/props.md#fitted-furniture) adds cube shelves, storage walls, wardrobes, kitchen runs and twelve pieces for the home. Try `fitted` in kitchens and `bunk` in children’s rooms. [Two examples](examples/fitted) share one look.
+- Rooms can furnish a classroom, office, hotel room or dormitory, gym and gallery or museum with eleven new pieces. Room programs can use `roomGrid` to spread groups across a floor, as cafés and taverns now do from 50 m².
 
 ## [0.29.0] - 2026-12-30
 

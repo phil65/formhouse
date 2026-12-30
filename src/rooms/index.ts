@@ -41,6 +41,14 @@ export const STANDARD_ROOM: Record<string, Standard> = {
     },
     load: () => import('./children.js'),
   },
+  classroom: {
+    meta: {
+      about: 'A classroom with a board, a teacher facing the entrance and desks in rows or study groups',
+      roles: ['classroom'],
+      tags: ['contemporary', 'city'],
+    },
+    load: () => import('./classroom.js'),
+  },
   dining: {
     meta: {
       about: 'A dining room: a table with chairs around it, and a dresser for what goes on it',
@@ -48,6 +56,30 @@ export const STANDARD_ROOM: Record<string, Standard> = {
       tags: [],
     },
     load: () => import('./dining.js'),
+  },
+  gallery: {
+    meta: {
+      about: 'An exhibition of landscapes and sculpture with benches, partition walls and optional museum cases',
+      roles: ['gallery'],
+      tags: ['contemporary', 'city'],
+    },
+    load: () => import('./gallery.js'),
+  },
+  gym: {
+    meta: {
+      about: 'A gym with running machines, racks of free weights and floor space for stretching',
+      roles: ['gym'],
+      tags: ['contemporary', 'city'],
+    },
+    load: () => import('./gym.js'),
+  },
+  hotelroom: {
+    meta: {
+      about: 'A hotel bedroom with bedside lamps, a writing desk and luggage, or a dormitory with reading lights',
+      roles: ['hotelroom'],
+      tags: ['cosy', 'city'],
+    },
+    load: () => import('./hotelroom.js'),
   },
   kitchen: {
     meta: {
@@ -72,6 +104,14 @@ export const STANDARD_ROOM: Record<string, Standard> = {
       tags: [],
     },
     load: () => import('./living.js'),
+  },
+  office: {
+    meta: {
+      about: 'An office with screens at right angles to the light, desks in pairs and a place to meet',
+      roles: ['office'],
+      tags: ['contemporary', 'city'],
+    },
+    load: () => import('./office.js'),
   },
   shop: {
     meta: {

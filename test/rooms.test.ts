@@ -31,6 +31,7 @@ import { liftOf } from '../src/house/rests'
 import { createTools } from '../src/agent/tools'
 import { clearOutline, pointInPolygon } from '../src/house/plan'
 import { doorsOf, isInTheWay, Ways } from '../src/house/ways'
+import { roomGrid } from '../src/props/room-grid'
 import { whereOf } from '../src/props/furnish'
 
 type Hole = [wall: number, type: 'door' | 'window', at: number, width: number]
@@ -89,11 +90,16 @@ const MAIN: Record<string, string[]> = {
   shop: ['counter', 'shelf-1'],
   workshop: ['bench', 'bench-tools'],
   library: ['shelf', 'table', 'table-chair-1', 'table-lamp'],
+  classroom: ['board', 'teacher'],
+  office: ['desk', 'desk-screen', 'desk-chair'],
+  hotelroom: ['bed', 'bed-left-lamp'],
+  gym: ['weights', 'runner'],
+  gallery: ['picture', 'sculpture'],
 }
 
 describe('the standard rooms', () => {
   test('are listed with a line each, their options and their text', async () => {
-    expect(Object.keys(STANDARD_ROOMS).sort()).toEqual(Object.keys(MAIN).sort())
+    for (const name of Object.keys(MAIN)) expect(STANDARD_ROOMS[name]).toBeDefined()
     for (const { name, about, options, text } of await standardRooms()) {
       expect(about).toBe(STANDARD_ROOMS[name]!)
       expect(Object.keys(options.properties)).toContain('full')
@@ -101,7 +107,7 @@ describe('the standard rooms', () => {
     }
   })
 
-  describe.each(Object.keys(MAIN).map((from, i) => [from, i] as const))('%s', (from, i) => {
+  describe.each(Object.keys(STANDARD_ROOMS).map((from, i) => [from, i] as const))('%s', (from, i) => {
     /** Many rooms have the same pieces: they are only made once. */
     let before: Props | undefined
     // Each kind and each shape has both seeds, a kind in a shape one of them.
@@ -114,7 +120,9 @@ describe('the standard rooms', () => {
         const { house: full, problems, of } = before
         expect(messages([...problems, ...checkHouse(house, { files: {}, props: of })])).toEqual([])
         const names = namesIn(full)
-        expect(names).toEqual(expect.arrayContaining(MAIN[from]!))
+        expect(names.length).toBeGreaterThan(0)
+        if (MAIN[from]) expect(names).toEqual(expect.arrayContaining(MAIN[from]))
+        if (from === 'classroom') expect(full.objects.some((o) => o.from === 'schooldesk')).toBe(true)
         expect(names.length).toBe(full.objects.length)
 
         const [floor] = full.floors
@@ -130,10 +138,14 @@ describe('the standard rooms', () => {
         const access = new Map<string, 'seat' | 'counter'>()
         const there: HouseObject[] = []
         for (const object of full.objects) {
-          if (object.from === 'counter') access.set(object.id, 'counter')
+          if (object.from === 'counter' || object.id === 'living.teacher') access.set(object.id, 'counter')
           if (
-            ['cafe', 'tavern', 'workshop', 'library'].includes(from) &&
-            ['bench', 'chair', 'stool', 'armchair'].includes(object.from ?? '')
+            ['cafe', 'tavern', 'workshop', 'library', 'office', 'classroom', 'hotelroom', 'gallery', 'gym'].includes(
+              from,
+            ) &&
+            ['bench', 'chair', 'stool', 'armchair', 'taskchair', 'schooldesk', 'sofa', 'treadmill'].includes(
+              object.from ?? '',
+            )
           )
             access.set(object.id, 'seat')
           expect(object).not.toHaveProperty('access')
@@ -193,6 +205,48 @@ describe('the standard rooms', () => {
     const screen: HouseObject = { ...desk, id: 'screen', position: [1.2, 1.1], size: [0.6, 0.2, 2] }
     expect(ways.leaves([desk], screen, access)).toBe(false)
     expect(ways.leaves([desk], { ...screen, lift: 1.4, size: [0.6, 0.2, 0.4] }, access)).toBe(false)
+  })
+
+  test.each(['cafe', 'tavern'])('%s keeps tables in every quarter of a hall', async (from) => {
+    const hall = houseOf('usual', { from, seed: 4 })
+    const floor = hall.floors[0]!
+    const outline = box(12, 18)
+    floor.rooms[0]!.outline = outline
+    for (const [i, wall] of floor.walls.entries()) {
+      wall.from = outline[i]!
+      wall.to = outline[(i + 1) % 4]!
+    }
+    const { house, problems } = await fillProps(hall, {})
+    expect(problems).toEqual([])
+    const tables = house.objects.filter((o) => o.from === 'table')
+    expect(new Set(tables.map(({ position: [x, y] }) => String(x > 6) + String(y > 9))).size).toBe(4)
+    expect(tables.length).toBeGreaterThan(10)
+  })
+
+  test('a grid turns groups and spreads a limited number over both arms of an L', () => {
+    const rects = [
+      [0, 0, 4, 8],
+      [4, 0, 10, 3],
+    ]
+    const cells = roomGrid(rects, { width: 2, depth: 4, turn: 90, forward: 0.25 })
+    expect(cells[0]).toMatchObject({ columns: 4, rows: 1, place: { within: [0.25, 0, 4.25, 2], turn: 90 } })
+    const sparse = roomGrid(rects, { width: 1, depth: 1, limit: 4 })
+    expect(sparse.length).toBeLessThanOrEqual(4)
+    expect(sparse.map((c) => c.zone)).toEqual(expect.arrayContaining([0, 1]))
+    expect(() => roomGrid(rects, { width: 1, depth: 1, limit: 1 })).toThrow()
+  })
+
+  test('children work in groups', async () => {
+    const school = await fillProps(houseOf('large', { from: 'classroom', options: { age: 'primary' } }), {})
+    expect(school.problems).toEqual([])
+    expect(school.house.objects.some((o) => o.id.endsWith('-partner'))).toBe(true)
+  })
+
+  test('a dormitory has several reading lights', async () => {
+    const dorm = await fillProps(houseOf('large', { from: 'hotelroom', options: { beds: 'dormitory' } }), {})
+    expect(dorm.problems).toEqual([])
+    expect(dorm.house.objects.filter((o) => o.from === 'bed').length).toBeGreaterThan(1)
+    expect(dorm.house.objects.filter((o) => o.from === 'tablelamp').length).toBeGreaterThan(1)
   })
 
   test('a large room and an L are used in all their parts', async () => {

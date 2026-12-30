@@ -2,6 +2,12 @@
 import type { Options } from '../sandbox/options.js'
 
 export const options: Options = {
+  rows: {
+    type: 'string',
+    enum: ['auto', 'east-west', 'north-south'],
+    default: 'auto',
+    description: 'Direction of table rows from 50 square metres',
+  },
   full: {
     type: 'number',
     minimum: 0,
@@ -12,6 +18,7 @@ export const options: Options = {
   lit: {
     type: 'boolean',
     default: true,
+    description: 'A fire in the hearth',
   },
 }
 
@@ -24,8 +31,9 @@ export const meta = {
 } as const
 
 export const options = {
+  rows: { type: 'string', enum: ['auto', 'east-west', 'north-south'], default: 'auto', description: 'Direction of table rows from 50 square metres' },
   full: { type: 'number', minimum: 0, maximum: 1, default: 0.7, description: 'How many tables and casks' },
-  lit: { type: 'boolean', default: true },
+  lit: { type: 'boolean', default: true, description: 'A fire in the hearth' },
 } as const
 
 export default function tavern(where: Where, dice: Dice, set: OptionsOf<typeof options>) {
@@ -63,7 +71,9 @@ export default function tavern(where: Where, dice: Dice, set: OptionsOf<typeof o
     thing(id + '-ale', { from: 'jug', extra: true, place: { on: id } }),
   ]
   // Leave the ends open so one can slide onto a bench from either aisle.
-  const length = small ? dice.pick('short', [1, 1.1, 1.2]) : area < 24 ? 1.5 : dice.pick('length', [1.7, 1.9, 2.1])
+  const hall = area >= 50
+  const long = hall && area < 90 ? 1.6 : dice.pick('length', [1.7, 1.9, 2.1])
+  const length = small ? dice.pick('short', [1, 1.1, 1.2]) : area < 24 ? 1.5 : long
   const light: Place[] = (dice.chance('light', 0.5) ? windows : windows.toReversed())
     .slice(0, 10)
     .map(({ id }) => ({ under: id, distance: 0.2, clear: small ? 0.53 : 1.04 }))
@@ -76,7 +86,13 @@ export default function tavern(where: Where, dice: Dice, set: OptionsOf<typeof o
     turn: w > d ? 0 : 90,
     clear: 0.6,
   }))
-  const rows = zones
+  const eastWest = set.rows === 'auto' ? zones[0]!.size[0] > zones[0]!.size[1] : set.rows === 'east-west'
+  const rows = hall
+    ? roomGrid(zones.map(zone => zone.rect), {
+      width: length + 1.14 - set.full * 0.44, depth: 2.6 - set.full * 0.5,
+      turn: eastWest ? 0 : 90, limit: 17,
+    }).map(({ place }) => ({ ...place, clear: 0.37 }))
+    : zones
     .flatMap(({ rect: [x, y], size: [w, d] }) => {
       const across = w > d
       const nx = Math.max(1, Math.floor(w / (across ? 3.1 : 2.55)))
@@ -142,7 +158,7 @@ export default function tavern(where: Where, dice: Dice, set: OptionsOf<typeof o
         ],
       area >= 35 &&
         rows
-          .slice(0, Math.ceil(rows.length * (0.5 + set.full / 2)))
+          .slice(0, hall ? rows.length : Math.ceil(rows.length * (0.5 + set.full / 2)))
           .map((place, i) => feast('table-' + (i + 2), length, [place], false)),
       ['left', 'right'].slice(0, set.full > 0.4 ? 2 : 1).map((side, i) =>
         thing('barrel-' + side, {

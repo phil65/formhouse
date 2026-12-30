@@ -7,8 +7,9 @@ export const meta = {
 } as const
 
 export const options = {
+  rows: { type: 'string', enum: ['auto', 'east-west', 'north-south'], default: 'auto', description: 'Direction of table rows from 50 square metres' },
   full: { type: 'number', minimum: 0, maximum: 1, default: 0.65, description: 'How close the tables stand' },
-  softSeat: { type: 'boolean', default: true },
+  softSeat: { type: 'boolean', default: true, description: 'An armchair with a side table' },
 } as const
 
 export default function cafe(where: Where, dice: Dice, set: OptionsOf<typeof options>) {
@@ -28,7 +29,7 @@ export default function cafe(where: Where, dice: Dice, set: OptionsOf<typeof opt
     [...ends, 0.02, 0.98, 0.5].map((along) => ({ ...place, along, distance: small ? 0.68 : 0.91 })),
   )
   const round = dice.chance('round', 0.65)
-  const table = (id: string, place: Place[], first: boolean): Things => [
+  const table = (id: string, place: Place[], first: boolean, flowers = true): Things => [
     thing(id, {
       from: 'table',
       options: { width: small ? 0.7 : 0.8, depth: 0.65, shape: round ? 'round' : 'oblong' },
@@ -43,7 +44,7 @@ export default function cafe(where: Where, dice: Dice, set: OptionsOf<typeof opt
         place: { around: id, turn: dice.whole(id + n, -7, 7) },
       }),
     ),
-    dice.chance(id + ' flowers', 0.65) &&
+    flowers && dice.chance(id + ' flowers', 0.65) &&
       thing(id + '-vase', { from: 'vase', options: { height: 0.11, twigs: 3 }, extra: true, place: { on: id } }),
   ]
   const light: Place[] = (dice.chance('light', 0.5) ? windows : windows.toReversed())
@@ -53,7 +54,13 @@ export default function cafe(where: Where, dice: Dice, set: OptionsOf<typeof opt
   // Keep the chairs on the same axis along a row, leaving aisles between rows.
   const across = dice.chance('across', 0.6)
   const side = 2.43 - set.full * 0.55
-  const rows = zones
+  const hall = area >= 50
+  const eastWest = set.rows === 'auto' ? !across : set.rows === 'east-west'
+  const rows = hall
+    ? roomGrid(zones.map(zone => zone.rect), {
+      width: side - 0.22, depth: side + 0.37, turn: eastWest ? 0 : 90, limit: 22,
+    }).map(({ place }) => ({ ...place, clear: 0.42 }))
+    : zones
     .flatMap(({ size: [w, d], rect: [x, y] }) => {
       const nx = Math.max(1, Math.floor(w / side))
       const ny = Math.max(1, Math.floor(d / side))
@@ -71,7 +78,7 @@ export default function cafe(where: Where, dice: Dice, set: OptionsOf<typeof opt
   return {
     arrangements: [counters, counters.toReversed()].map((place) => [
       thing('counter', { from: 'counter', access: 'counter', options: { width }, place }),
-      table('table', [...light, ...along, ...rows], true),
+      table('table', [...light, ...along, ...rows].slice(0, 60), true),
     ]),
     things: [
       thing('menu', {
@@ -101,7 +108,7 @@ export default function cafe(where: Where, dice: Dice, set: OptionsOf<typeof opt
           zones.map(({ rect }) => ({ within: rect, center: true, clear: 0.49 })),
           false,
         ),
-      !small && rows.map((place, i) => table('table-' + (i + 2), [place, ...(i < 3 ? light : [])], false)),
+      !small && rows.map((place, i) => table('table-' + (i + 2), [place, ...(i < 3 ? light : [])], false, !hall || i % 5 === 0)),
       thing('palm', { from: 'plant', extra: true, place: corners }),
     ],
     look: {
