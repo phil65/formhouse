@@ -4,14 +4,15 @@ import * as THREE from 'three'
 import { Line2 } from 'three/addons/lines/Line2.js'
 import { Stage as Town } from '../demo/stage'
 import { Walk } from '../demo/walk'
-import { lettering } from '../src/build/lettering'
+import { shared } from '../src/build/shared'
 import { readFilm } from '../src/agent/films'
 import { growScenery } from '../src/scenery/index'
 import { HouseView } from '../src/view/house-view'
 import { PiecePictures } from '../src/view/piece-pictures'
+import { twin } from '../src/view/reel-look'
 import { rehearse } from '../src/house/film'
 import { DARK, isDark, Projector, stillsOf } from '../src/view/index'
-import { MAX_LIGHTS, Stage } from '../src/view/stage'
+import { MAX_LIGHTS, Stage, unmutated } from '../src/view/stage'
 import { testHouse } from './house'
 import { Element, onScreen } from './screen'
 
@@ -48,16 +49,101 @@ test('pictures of pieces give the card back at once: a page has only a few', () 
 
 test('a closed renderer is held by no surface that all share', () =>
   onScreen(async ({ cards }) => {
-    const letters = lettering('Bakery', '#222222')!.material
     const heard = () =>
-      (letters as unknown as { _listeners?: { dispose?: unknown[] } })._listeners?.dispose?.length ?? 0
+      [...shared].reduce(
+        (sum, one) => sum + ((one as { _listeners?: { dispose?: unknown[] } })._listeners?.dispose?.length ?? 0),
+        0,
+      )
+    const stage = new Stage(testHouse('en'))
+    stage.seeThrough = true
+    stage.show({ view: stage.house.floors[0]!.id })
+    stage.render(new THREE.PerspectiveCamera())
+    expect(heard()).toBeGreaterThan(0)
+    stage.dispose()
+    expect(heard()).toBe(0)
+
     const pictures = new PiecePictures()
     const size: [number, number, number] = [0.8, 0.01, 0.2]
     const piece = { type: 'custom', parts: [{ shape: 'text' as const, size, text: 'Bakery', surface: '#222222' }] }
     await pictures.sheet([{ piece, from: 'front', label: 'a' }])
-    expect([cards().length, heard()]).toEqual([1, 1])
+    expect(cards()).toHaveLength(2)
+    // Lettering is owned and disposed per MaterialLibrary, never held in global shared.
+    expect(heard()).toBe(0)
     await pictures.dispose()
     expect(heard()).toBe(0)
+  }))
+
+test('Stage.onDiscard supports multiple listeners, unsubscribes, and Projector detaches on dispose', () =>
+  onScreen(() => {
+    const house = testHouse('en')
+    const stage = new Stage(house)
+    const calls: string[] = []
+    const offA = stage.onDiscard(() => calls.push('a'))
+    const offB = stage.onDiscard(() => calls.push('b'))
+    const container = new Element() as unknown as HTMLElement
+    const projector = new Projector(stage, { container, draw: () => {}, restore: () => {} })
+    const forget = spyOn(projector, 'forget')
+
+    stage.build(house)
+    expect(calls).toEqual(['a', 'b'])
+    expect(forget).toHaveBeenCalledTimes(1)
+
+    calls.length = 0
+    forget.mockClear()
+    offA()
+    projector.dispose()
+    forget.mockClear()
+
+    stage.build(house)
+    expect(calls).toEqual(['b'])
+    expect(forget).toHaveBeenCalledTimes(0)
+
+    // One that is stopped by another one of them isn't called any more.
+    calls.length = 0
+    stage.onDiscard(() => offC())
+    const offC = stage.onDiscard(() => calls.push('c'))
+    offB()
+    stage.build(house)
+    stage.dispose()
+    expect(calls).toEqual([])
+  }))
+
+test('unmutated and twin unwrap both see-through fade and floor cutaway without userData.solid', () =>
+  onScreen(() => {
+    const house = testHouse('en')
+    const stage = new Stage(house)
+    const floor = house.floors[0]!.id
+    const wardrobe = stage.group('wardrobe')
+    const solidMeshes: {
+      mesh: THREE.Mesh
+      material: THREE.Material
+      castShadow: boolean
+      geometry: THREE.BufferGeometry
+    }[] = []
+    wardrobe.traverse((node) => {
+      if (node instanceof THREE.Mesh)
+        solidMeshes.push({
+          mesh: node,
+          material: node.material as THREE.Material,
+          castShadow: node.castShadow,
+          geometry: node.geometry,
+        })
+    })
+
+    stage.seeThrough = true
+    stage.show({ view: floor })
+    for (const { mesh, material, castShadow, geometry } of solidMeshes) {
+      expect(mesh.userData.solid).toBeUndefined()
+      expect(mesh.material).not.toBe(material)
+      expect(unmutated(mesh)).toMatchObject({ material, castShadow, geometry })
+    }
+    const copy = twin(wardrobe, (m) => m)
+    const copied: THREE.Mesh[] = []
+    copy.traverse((node) => node instanceof THREE.Mesh && copied.push(node))
+    expect(copied.map(({ material, castShadow, geometry }) => ({ material, castShadow, geometry }))).toEqual(
+      solidMeshes.map(({ material, castShadow, geometry }) => ({ material, castShadow, geometry })),
+    )
+    stage.dispose()
   }))
 
 test('a cable is hit by the part of the canvas the scene is drawn in, as three.js draws it', () =>

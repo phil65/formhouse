@@ -7,7 +7,7 @@ import type { Streets } from './layouts/types.js'
 import { parkSite } from './city/park.js'
 import { cityOf } from './city/index.js'
 import { isOpen } from './districts.js'
-import { hillOf, withLevels } from './grades.js'
+import { hillOf, isGraded, withLevels } from './grades.js'
 import { type Heights, hillsOf } from './ground.js'
 import { type City, MOST_HOUSES, type Plot, type Scenery, USUAL, type Way } from './schema.js'
 import type { Square } from './square.js'
@@ -100,7 +100,7 @@ export function layoutOf(scenery: Scenery, room: Room, wished?: Wished, roomOf: 
   const make = scenery.layout ? networkOf : city ? cityOf : villageOf
   const { plotsOn, core, ...plan } = make({ scenery, seed, size, room, roomOf, wished })
   const plain = hillsOf(seed, size, high, plan.square, plan.slopes)
-  const graded = plan.ways.some((w) => w.levels)
+  const graded = isGraded(plan.ways)
   const dry = graded ? hillOf(plan.ways, plain) : plain
   // A network reserves room for the river before a single plot is laid out.
   const canals = plan.streets?.canals

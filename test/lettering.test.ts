@@ -1,6 +1,5 @@
 import { expect, test } from 'bun:test'
 import * as THREE from 'three'
-import { lettering } from '../src/build/lettering'
 import { MaterialLibrary } from '../src/build/materials'
 import { buildObject } from '../src/build/objects'
 import { shared } from '../src/build/shared'
@@ -18,19 +17,25 @@ function withPage<T>(context: object | null, work: () => T): T {
 }
 const context = { measureText: () => ({ width: 300 }), fillText: () => {} }
 
-test('a town may have more signs than are remembered: none goes while it hangs somewhere', () => {
+test('lettering belongs to MaterialLibrary: many signs stay intact, nothing joins shared, and dispose frees cached ones', () => {
   withPage(context, () => {
-    const first = lettering('Number 0', '#222222')!
-    expect(lettering('Number 0', '#222222')).toBe(first)
+    const lib = new MaterialLibrary()
+    const before = shared.size
+    const first = lib.lettering('Number 0', '#222222')!
+    expect(lib.lettering('Number 0', '#222222')).toBe(first)
     const { map } = first.material as THREE.MeshStandardMaterial
     let gone = 0
     for (const one of [first.material, map!]) one.addEventListener('dispose', () => gone++)
-    const before = shared.size
-    for (let i = 1; i < 200; i++) lettering(`Number ${i}`, '#222222')
+    let last = first
+    for (let i = 1; i < 200; i++) last = lib.lettering(`Number ${i}`, '#222222')!
     expect(gone).toBe(0)
-    // Forgotten all the same, so that those nobody shows any more can go.
+    expect(shared.size).toBe(before)
     expect(shared.has(first.material)).toBe(false)
-    expect(shared.size).toBeLessThan(before + 130)
+    let latestGone = 0
+    const { map: lastMap } = last.material as THREE.MeshStandardMaterial
+    for (const one of [last.material, lastMap!]) one.addEventListener('dispose', () => latestGone++)
+    lib.dispose()
+    expect(latestGone).toBe(2)
   })
 })
 

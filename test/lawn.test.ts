@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import * as THREE from 'three'
 import { BladeMaterial } from '../src/build/blades.js'
-import { buildStructure, MaterialLibrary, type Materials } from '../src/build/index.js'
+import { buildStructure, disposeBuilt, MaterialLibrary, type Materials } from '../src/build/index.js'
 import { fieldOf } from '../src/build/lawn.js'
 import { innerPoint } from '../src/house/plan.js'
 import type { House, P2, Zone } from '../src/house/schema.js'
@@ -146,13 +146,19 @@ describe('blades', () => {
     expect(drawn(30)).toBe(0)
     expect(drawn(1.6)).toBeGreaterThan(1000)
   })
-  test('take their surface with them when the house goes', () => {
-    const { geometry, material } = bladesOf(summer())[0]! as THREE.Mesh<THREE.BufferGeometry, BladeMaterial>
+  test('take their surface with them when disposeBuilt frees the house', () => {
+    const blades = bladesOf(summer())[0]! as THREE.Mesh<THREE.BufferGeometry, BladeMaterial>
+    const { geometry, material } = blades
     const gone: string[] = []
+    geometry.addEventListener('dispose', () => gone.push('geometry'))
     material.addEventListener('dispose', () => gone.push('material'))
     material.field!.addEventListener('dispose', () => gone.push('field'))
-    geometry.dispose()
-    expect(gone.sort()).toEqual(['field', 'material'])
+    disposeBuilt(blades)
+    expect(gone.sort()).toEqual(['field', 'geometry', 'material'])
+    // Calling disposeBuilt a second time does not dispose the owned material/field again.
+    gone.length = 0
+    disposeBuilt(blades)
+    expect(gone).toEqual(['geometry'])
   })
   test('need a library that knows them', () => {
     const plain: Materials = {

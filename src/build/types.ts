@@ -1,5 +1,5 @@
 import type * as THREE from 'three'
-import type { Rect, Surface } from '../house/schema.js'
+import type { Part, Rect, Surface } from '../house/schema.js'
 
 /** For each point of a rectangle of the plan how far it is into the grass, in metres: rows from the south, each from the west. */
 export interface Field {
@@ -73,4 +73,11 @@ export interface Materials {
   windows?(clear?: boolean): THREE.Material
   /** A shining material (bulbs, candles). */
   glow(color: string, intensity?: number): THREE.Material
+  /** The material and width / height of a line of text; undefined where there is no page to draw on. */
+  lettering?(
+    text: string,
+    color: string,
+    font?: Part['font'],
+    glow?: boolean,
+  ): { material: THREE.Material; ratio: number } | undefined
 }

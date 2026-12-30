@@ -4,6 +4,9 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- **Breaking:** `Stage.onDiscard` is a method: `const stop = stage.onDiscard(listener)`. Several can listen, and a `Projector` stops listening when it is disposed of; before, it took the place of the host's own callback.
+- **Breaking:** whoever takes down what `buildHouse`, `buildStructure` or `buildObject` made calls the new `disposeBuilt(group)` of `formhouse/three`. Freeing only the shapes leaves the pictures of the lawn on the graphics card: these no longer go with the shape by themselves.
+- The writing on signs belongs to the `MaterialLibrary` and goes with it. Own `Materials` need `lettering()` for it; without that a sign stays blank.
 - Standalone `formhouse/program` no longer imports `src/house/`, dropping the house schema and furniture catalog from the `program` entry (from ~745 KB / 26 source modules to ~26 KB / 10 source modules).
 - Quicker with the same results: the checks of an edited house (`faultsAfter`), saving and undo in `HouseStore`, the changes to a generated house, and the checks of a prop or room file, which is compiled once.
 - `findWay`, `shutRooms`, and room walkability checks (`Ways`) are quicker; the ways found are the same, point for point.

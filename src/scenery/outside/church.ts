@@ -1,6 +1,7 @@
 /** A parish church. The porch is the foot of the bell tower, facing the churchyard. */
 import type { Part } from '../../house/schema.js'
 import type { Grown, Outside, Scenery } from '../schema.js'
+import { isGraded } from '../grades.js'
 import { heightAt } from '../ground.js'
 
 const stone = 'stone:#c8b698'
@@ -109,7 +110,7 @@ function gatehouse(arch: boolean): Part[] {
 export function landmarks(grown: Grown, outside: Outside, changes: Scenery['changes']) {
   for (const { at, rotation, half, id, is } of grown.layout?.sites ?? []) {
     if (changes?.[id] === 'none') continue
-    if ((is === 'gate' || is === 'tower') && half[0] >= 2.6 && half[1] >= 2.6 && grown.ways[0]?.levels) {
+    if ((is === 'gate' || is === 'tower') && half[0] >= 2.6 && half[1] >= 2.6 && isGraded(grown.ways)) {
       outside.pieces[is] = { name: is === 'gate' ? 'Gate' : 'Watchtower', parts: gatehouse(is === 'gate') }
       outside.things.push({ id, piece: is, at, rotation, half, height: heightAt(grown, at) })
       continue

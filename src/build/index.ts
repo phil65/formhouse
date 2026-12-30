@@ -16,6 +16,7 @@ export {
   surfaceColor,
 } from './materials.js'
 export { disposeModel, loadModel, modelAs, type ModelDecoders } from './models.js'
+export { disposeBuilt } from './shared.js'
 export { finishPainting } from './textures.js'
 export { buildScenery, type BuiltScenery, SceneryBuilder, type SceneryBuildOptions } from './scenery/index.js'
 export type { Materials } from './types.js'

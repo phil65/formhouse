@@ -3,7 +3,7 @@ import { bounds, pointInPolygon, sideOf } from '../house/plan.js'
 import type { P2 } from '../house/schema.js'
 import { keyOf } from './layouts/network.js'
 import { isGreen } from './layouts/sites.js'
-import { summitOf } from './grades.js'
+import { isGraded, summitOf } from './grades.js'
 import { nearestOn } from './ground.js'
 import { mm, reach } from './dice.js'
 import { KINDS as GROUNDS } from './kinds.js'
@@ -278,7 +278,7 @@ export function describeScenery({
   foliage,
   outside,
 }: Grown): string {
-  const top = ways[0]?.levels ? summitOf(ways) : 0
+  const top = isGraded(ways) ? summitOf(ways) : 0
   const relief = top
     ? `the square is ${top.toFixed(1)} m above the plain`
     : `the highest point is ${Math.max(...ground.heights).toFixed(1)} m above the square`

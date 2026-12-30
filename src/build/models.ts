@@ -103,6 +103,10 @@ export function modelAs(model: THREE.Group, [w, d, h]: [number, number, number],
   copy.userData = {}
   copy.rotation.y = THREE.MathUtils.degToRad(turn)
   copy.scale.set(lies ? d : w, h, lies ? w : d)
+  // Its shapes are those of the model, whoever has read it: a copy that goes leaves them alone.
+  copy.traverse((node) => {
+    if (node instanceof THREE.Mesh) lent(node.geometry as THREE.BufferGeometry)
+  })
   return copy
 }
 
