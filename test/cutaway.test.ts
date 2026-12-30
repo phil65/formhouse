@@ -42,6 +42,35 @@ test('a post is as long as the cut is high, and closed on top', () => {
   expect(sliced(post, new THREE.Matrix4(), -1).index!.count).toBe(0)
 })
 
+test('a hollow post stays hollow, and a sheet at its corner takes nothing from it', () => {
+  const shape = new THREE.Shape([[0, 0], [1, 0], [1, 1], [0, 1]].map(([x, y]) => new THREE.Vector2(x, y))) // prettier-ignore
+  shape.holes.push(new THREE.Path([[0.2, 0.2], [0.2, 0.8], [0.8, 0.8], [0.8, 0.2]].map(([x, y]) => new THREE.Vector2(x, y)))) // prettier-ignore
+  const pipe = new THREE.ExtrudeGeometry(shape, { depth: 2, bevelEnabled: false }).rotateX(-Math.PI / 2)
+  expect(volume(sliced(pipe, new THREE.Matrix4(), 0.5))).toBeCloseTo((1 - 0.36) * 0.5, 5)
+
+  const post = new THREE.BoxGeometry(1, 2, 1).toNonIndexed()
+  const plain = sliced(post, new THREE.Matrix4(), 0.3)
+  // From far away to a corner of the post and, as another one, away from it.
+  for (const [a, b] of [
+    [
+      [2, 2],
+      [0.5, 0.5],
+    ],
+    [
+      [0.5, 0.5],
+      [2, 2],
+    ],
+  ] as const) {
+    // prettier-ignore
+    const corners = [[a[0], -1, a[1]], [b[0], -1, b[1]], [b[0], 1, b[1]], [a[0], -1, a[1]], [b[0], 1, b[1]], [a[0], 1, a[1]]] // prettier-ignore
+    const both = new THREE.BufferGeometry()
+    const at = [...corners.flat(), ...post.getAttribute('position').array]
+    both.setAttribute('position', new THREE.Float32BufferAttribute(at, 3))
+    // Two faces of the sheet are cut into three, and the post has its lid of two.
+    expect(sliced(both, new THREE.Matrix4(), 0.3).index!.count).toBe(plain.index!.count + 9)
+  }
+})
+
 test('a group is whole again without a height', () => {
   const group = new THREE.Group()
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 2, 1))

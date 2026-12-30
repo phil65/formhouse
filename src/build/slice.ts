@@ -1,8 +1,11 @@
 /** Takes away what of something built is above a height, and closes what was cut through. */
 import * as THREE from 'three'
+import { pointInPolygon } from '../house/plan.js'
 
 /** Ends of cuts nearer than this are the same point, in metres. */
 const SAME = 1e-4
+/** Round numbers, of which furniture is made, should not lie where two of them begin. */
+const ASIDE = 0.137 * SAME
 
 /**
  * What of a shape is below a height; itself when all of it is. `matrix`: from the shape to where `height` counts. A cut
@@ -58,7 +61,11 @@ export function sliced(geometry: THREE.BufferGeometry, matrix: THREE.Matrix4, he
       // Turned so that the corner that is alone on its side comes first.
       const alone = low.indexOf(kept === 1)
       const [a, b, c] = [0, 1, 2].map((k) => corners[(alone + k) % 3]!) as [number, number, number]
-      const between = (to: number) => add(a, to, above[a]! / (above[a]! - above[to]!))
+      // Always from below: so both faces along an edge get the very same point.
+      const between = (to: number) => {
+        const [from, up] = kept === 1 ? [a, to] : [to, a]
+        return add(from, up, above[from]! / (above[from]! - above[up]!))
+      }
       const [ab, ac] = [between(b), between(c)]
       if (kept === 1) {
         faces.push(add(a), ab, ac)
@@ -80,46 +87,47 @@ export function sliced(geometry: THREE.BufferGeometry, matrix: THREE.Matrix4, he
   result.setIndex(faces)
   return result
 
-  /** The faces that close the cuts of one material: each closed line of cuts gets one. */
+  /** The faces that close the cuts: each closed line of cuts gets one, with holes where another one is in it. */
   function lids(cuts: [number, number][], normal: THREE.Vector3): number[] {
     const at = out.get('position')!
     const point = (i: number) => new THREE.Vector3(at[i * 3], at[i * 3 + 1], at[i * 3 + 2])
-    const key = (i: number) => [0, 1, 2].map((k) => Math.round(at[i * 3 + k]! / SAME)).join()
-    const from = new Map<string, [number, number][]>()
-    for (const cut of cuts) {
-      const begin = key(cut[0])
-      if (begin === key(cut[1])) continue
-      from.set(begin, [...(from.get(begin) ?? []), cut])
-    }
+    const key = (i: number) => [0, 1, 2].map((k) => Math.round((at[i * 3 + k]! + ASIDE) / SAME)).join()
     // Two directions along the cut.
     const right = new THREE.Vector3(Math.abs(normal.x) > 0.9 ? 0 : 1, 0, Math.abs(normal.x) > 0.9 ? 1 : 0)
     right.addScaledVector(normal, -right.dot(normal)).normalize()
     const ahead = normal.clone().cross(right)
-    const made: number[] = []
-    for (const cut of cuts) {
-      const begin = key(cut[0])
-      const line: number[] = []
-      let next = from.get(begin)?.includes(cut) ? cut : undefined
-      while (next) {
-        const here: [number, number][] = from.get(key(next[0]))!
-        here.splice(here.indexOf(next), 1)
-        line.push(next[0])
-        const end = key(next[1])
-        if (end === begin) break
-        next = from.get(end)?.[0]
-      }
-      if (!next || line.length < 3) continue
+    const lines = closedLines(cuts, key).map((line) => {
       const flat = line.map((i) => new THREE.Vector2(point(i).dot(right), point(i).dot(ahead)))
-      const lid = line.map((i, k) => copied(i, normal, flat[k]!))
-      const isTurned = THREE.ShapeUtils.area(flat) < 0
-      for (const face of THREE.ShapeUtils.triangulateShape(isTurned ? flat.toReversed() : flat, [])) {
-        const [a, b, c] = face.map((k) => lid[isTurned ? lid.length - 1 - k : k]!) as [number, number, number]
-        const [p, q, r] = [point(a), point(b), point(c)]
-        const faced = q.sub(p).cross(r.sub(p)).dot(normal)
-        made.push(...(faced < 0 ? [a, c, b] : [a, b, c]))
-      }
+      return { line, flat, area: THREE.ShapeUtils.area(flat) }
+    })
+    // Large ones first: a hole goes the other way round than what it is in.
+    lines.sort((a, b) => Math.abs(b.area) - Math.abs(a.area))
+    const solid: { outer: (typeof lines)[number]; holes: typeof lines }[] = []
+    for (const one of lines) {
+      const around = solid.findLast(
+        ({ outer }) =>
+          outer.area * one.area < 0 &&
+          pointInPolygon(
+            one.flat[0]!.toArray(),
+            outer.flat.map((p) => p.toArray()),
+          ),
+      )
+      if (around) around.holes.push(one)
+      else solid.push({ outer: one, holes: [] })
     }
-    return made
+    return solid.flatMap(({ outer, holes }) => {
+      // Counterclockwise around, clockwise in the holes: turned here, or the numbers of the corners would not fit.
+      const turned = ({ line, flat, area }: typeof outer, sign: number) =>
+        area * sign < 0 ? { line: line.toReversed(), flat: flat.toReversed() } : { line, flat }
+      const rings = [turned(outer, 1), ...holes.map((hole) => turned(hole, -1))]
+      const lid = rings.flatMap(({ line, flat }) => line.map((i, k) => copied(i, normal, flat[k]!)))
+      const [first, ...others] = rings.map(({ flat }) => flat)
+      return THREE.ShapeUtils.triangulateShape(first!, others).flatMap((face) => {
+        const [a, b, c] = face.map((k) => lid[k]!) as [number, number, number]
+        const [p, q, r] = [point(a), point(b), point(c)]
+        return q.sub(p).cross(r.sub(p)).dot(normal) < 0 ? [a, c, b] : [a, b, c]
+      })
+    })
   }
 
   /** A corner once more, for the face on top. */
@@ -132,6 +140,38 @@ export function sliced(geometry: THREE.BufferGeometry, matrix: THREE.Matrix4, he
     }
     return count++
   }
+}
+
+/** The closed lines among cuts that go from one point to another; a loose end, the cut of a sheet, belongs to none. */
+function closedLines(cuts: [number, number][], key: (point: number) => string): number[][] {
+  const from = new Map<string, [number, number][]>()
+  for (const cut of cuts) {
+    const begin = key(cut[0])
+    if (begin !== key(cut[1])) from.set(begin, [...(from.get(begin) ?? []), cut])
+  }
+  const found: number[][] = []
+  for (const begin of from.keys()) {
+    const way: { at: string; point: number }[] = [{ at: begin, point: -1 }]
+    while (way.length) {
+      const { at } = way.at(-1)!
+      const next = from.get(at)?.pop()
+      if (!next) {
+        way.pop()
+        continue
+      }
+      const end = key(next[1])
+      way.at(-1)!.point = next[0]
+      const met = way.findIndex((one) => one.at === end)
+      if (met < 0) {
+        way.push({ at: end, point: -1 })
+        continue
+      }
+      // Been there: what came since then is closed. The way goes on from that point.
+      const line = way.splice(met + 1).map(({ point }) => point)
+      if (line.length > 1) found.push([way[met]!.point, ...line])
+    }
+  }
+  return found
 }
 
 interface Cut {

@@ -5,9 +5,9 @@ import type { House, HouseObject } from './schema.js'
 
 /** Leaves may touch, and a door may lie in a rebate of the next one. */
 const TOUCH = 0.01
-/** Two that turn: tried from wide open down to where they are of little use, in shares of their way. */
-const TRIED = 0.05
-const LEAST = 0.5
+/** Two that turn: tried from wide open down to where they are of little use, in twentieths of their way. */
+const TWENTIETHS = 20
+const LEAST = 10
 /** Of a chest with many drawers as many as one reads. */
 const MOST = 3
 
@@ -37,7 +37,8 @@ export function crossingProblems(house: House, piece: HouseObject): string[] {
 function advice(a: Leaf, b: Leaf, crosses: (share: number) => boolean): string {
   if (!a.hinge || !b.hinge) return ''
   const turns = [a.hinge.turn, b.hinge.turn]
-  for (let share = 1 - TRIED; share >= LEAST; share -= TRIED) {
+  for (let i = TWENTIETHS - 1; i >= LEAST; i--) {
+    const share = i / TWENTIETHS
     if (crosses(share)) continue
     const [one, other] = turns.map((turn) => Math.trunc((turn * share * 180) / Math.PI))
     return `: with turn ${one} and ${other} they don't`

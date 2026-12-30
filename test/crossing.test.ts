@@ -24,6 +24,8 @@ test('two doors hinged side by side cross when they turn too far, and it says ho
   expect(text).toMatch(
     /^"left" and "right" go through each other when both are open: with turn \d+ and -\d+ they don't$/,
   )
+  // The last one that is tried is half of the way.
+  expect(said(...pair(180))[0]).toMatch(/with turn \d+ and -\d+ they don't$/)
   const turn = Number(/turn (\d+)/.exec(text!)![1])
   expect(turn).toBeGreaterThan(80)
   expect(said(...pair(turn))).toEqual([])
