@@ -9,6 +9,7 @@ import { bladeGeometry, FAR_FROM_EDGE } from './blades.js'
 import type { Context } from './context.js'
 import { rectOutline } from './geometry.js'
 import { layersOf, sunken } from './ground.js'
+import { own } from './shared.js'
 import { hash } from './textures.js'
 import type { Field, Materials } from './types.js'
 import { footprintOf } from './walls.js'
@@ -328,13 +329,11 @@ const lengthOf = (outline: P2[]) =>
     return sum + Math.sqrt((q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2)
   }, 0)
 
-/** The patch of blades for a field; its surface goes with its shape. */
+/** The patch of blades for a field; its surface and textures are owned by the mesh and freed by `disposeBuilt`. */
 export function bladesOf({ material, dispose }: ReturnType<NonNullable<Materials['blades']>>, rect: Rect): THREE.Mesh {
-  const geometry = bladeGeometry(rect)
-  // Who takes a house down disposes of its shapes only: surfaces belong to the library, but this one is for this house.
-  geometry.addEventListener('dispose', dispose)
-  const blades = new THREE.Mesh(geometry, material)
+  const blades = new THREE.Mesh(bladeGeometry(rect), material)
   blades.receiveShadow = true
+  own(blades, dispose)
   return blades
 }
 

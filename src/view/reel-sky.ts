@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { clamp } from '../house/film.js'
 import type { Scene } from '../house/schema.js'
 import { sunAt } from '../house/sun.js'
-import { type Mood, mood, skyTexture } from './sky.js'
+import { type Mood, mood, SKY_STOPS, skyTexture } from './sky.js'
 
 type Sun = NonNullable<Scene['sun']>
 const between = THREE.MathUtils.lerp
@@ -67,7 +67,7 @@ const SKY = {
     void main() {
       vec3 d = normalize(way);
       float v = acos(clamp(d.y, -1.0, 1.0)) / PI;
-      vec3 color = v < 0.3 ? mix(top, middle, v / 0.3) : mix(middle, low, clamp((v - 0.3) / 0.19, 0.0, 1.0));
+      vec3 color = v < ${SKY_STOPS.middle} ? mix(top, middle, v / ${SKY_STOPS.middle}) : mix(middle, low, clamp((v - ${SKY_STOPS.middle}) / ${(SKY_STOPS.horizon - SKY_STOPS.middle).toFixed(2)}, 0.0, 1.0));
       if (stars > 0.0) {
         vec3 there = textureLod(night, vec2(atan(d.z, d.x) / (2.0 * PI) + 0.5, 1.0 - v), 0.0).rgb;
         color = mix(color, max(color, sRGBTransferOETF(vec4(there, 1.0)).rgb), stars);
@@ -153,8 +153,8 @@ function gradient([top, middle, low]: THREE.Color[]): THREE.DataTexture {
   for (let y = 0; y < height; y++) {
     // From the bottom up.
     const v = 1 - (y + 0.5) / height
-    if (v < 0.3) color.lerpColors(top!, middle!, v / 0.3)
-    else color.lerpColors(middle!, low!, Math.min(1, (v - 0.3) / 0.19))
+    if (v < SKY_STOPS.middle) color.lerpColors(top!, middle!, v / SKY_STOPS.middle)
+    else color.lerpColors(middle!, low!, Math.min(1, (v - SKY_STOPS.middle) / (SKY_STOPS.horizon - SKY_STOPS.middle)))
     const row = y * width * 4
     data.set([color.r * 255, color.g * 255, color.b * 255, 255], row)
     // Twice as much each time.

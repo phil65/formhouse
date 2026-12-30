@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import * as THREE from 'three'
-import { buildObject, buildScenery, MaterialLibrary, modelAs } from '../src/build/index'
+import { buildObject, buildScenery, disposeBuilt, MaterialLibrary, modelAs } from '../src/build/index'
 import { letGo } from '../src/build/shared'
 import { objectSize } from '../src/house/catalog'
 import { checkHouse } from '../src/house/check'
@@ -512,6 +512,8 @@ describe('drawn', () => {
     let gone = 0
     geometry.addEventListener('dispose', () => gone++)
     letGo(geometry)
+    expect(gone).toBe(0)
+    disposeBuilt(after)
     expect(gone).toBe(0)
     library.dispose()
     expect(gone).toBe(1)

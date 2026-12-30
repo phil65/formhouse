@@ -50,6 +50,7 @@ export class Projector {
   /** Of the view, while pictures are lent: these have one pixel for each. */
   #ratio = 1
   #on: { film: Film; time: number; running: boolean } | null = null
+  #unlisten: () => void
 
   /** Before the viewer's own listeners: this touch only means the film. */
   #touched = (event: Event): void => {
@@ -65,7 +66,7 @@ export class Projector {
   ) {
     host.container.addEventListener('pointerdown', this.#touched, true)
     host.container.addEventListener('wheel', this.#touched, { capture: true, passive: false })
-    stage.onDiscard = () => this.forget()
+    this.#unlisten = stage.onDiscard(() => this.forget())
   }
 
   /** A film is on view, not the house. */
@@ -142,6 +143,7 @@ export class Projector {
   }
 
   dispose(): void {
+    this.#unlisten()
     this.forget()
     this.#gone = true
     this.host.container.removeEventListener('pointerdown', this.#touched, true)

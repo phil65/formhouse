@@ -1,6 +1,6 @@
 /** What makes the ways of a city its streets: traffic lights where they cross, cars, and small things along the pavements. */
 import type { P2 } from '../../house/schema.js'
-import { gradeOf } from '../grades.js'
+import { gradeOf, isGraded } from '../grades.js'
 import { nearestOn } from '../ground.js'
 import { angleOf, chance, cm, mm, pick, reach } from '../dice.js'
 import { corners, farFrom, onPlan } from '../box.js'
@@ -282,7 +282,7 @@ const endsOf = (deck: { at: P2; rotation: number; half: P2 }): P2[] =>
   [-1, 1].map((end) => onPlan(deck, [end * deck.half[0], 0]))
 
 export function pathsOf({ ways, used, square, streets, water }: Layout): string[] {
-  if (streets?.canals || streets?.frontage === 'garden' || ways[0]?.levels) return []
+  if (streets?.canals || streets?.frontage === 'garden' || isGraded(ways)) return []
   const built = new Set(used.map((plot) => plot.way))
   for (const bridge of water?.bridges ?? []) built.add(bridge.way)
   return ways

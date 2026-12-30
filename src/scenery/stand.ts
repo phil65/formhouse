@@ -1,6 +1,7 @@
 /** How high one stands in a place, and what lies over its ground: `src/build/scenery/land.ts` draws it by these numbers. */
 import { pointInPolygon } from '../house/plan.js'
 import type { P2 } from '../house/schema.js'
+import { isGraded } from './grades.js'
 import { heightAt, nearestOn } from './ground.js'
 import { farFrom, seenFrom } from './box.js'
 import { reach, smooth } from './dice.js'
@@ -121,7 +122,7 @@ export function standAt(
   const share = Math.min(...grown.ways.map((way) => nearestOn(drawnLine(way), p).far / drawnWidth(grown, way)))
   const up = wayUp(grown, p)
   const over =
-    share <= (grown.ways[0]?.levels ? 0.5 : LEVEL)
+    share <= (isGraded(grown.ways) ? 0.5 : LEVEL)
       ? up
       : Math.max(0, up + ((EDGE.up - up) * (share - LEVEL)) / (EDGE.share - LEVEL))
   const ice = waters.find(({ frozen, level, outline }) => frozen && ground < level && pointInPolygon(p, outline))

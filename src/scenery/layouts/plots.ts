@@ -2,7 +2,7 @@ import { pointInPolygon } from '../../house/plan.js'
 import type { P2 } from '../../house/schema.js'
 import { aheadOf, meet, onPlan } from '../box.js'
 import { angleOf, chance, mm, reach, smooth, towards } from '../dice.js'
-import { gradeOf } from '../grades.js'
+import { gradeOf, isGraded } from '../grades.js'
 import { nearestOn } from '../ground.js'
 import type { Lie } from '../layout.js'
 import { isOnLand, plotFrom } from '../plots.js'
@@ -63,7 +63,7 @@ export function clearOf({ ways, open, sites = [] }: Streets, banks: P2[][] = [])
 export function inWalkingOrder({ open, ways, sites, canals }: Streets, plots: Plot[]) {
   const walks = walksFrom(open[0]!.outline, ways)
   // A second cluster grows just inside the gate while the market fills.
-  const gate = ways[0]?.levels && sites?.some((site) => site.is === 'gate') && walksFrom([ways[0].line[0]!], ways)
+  const gate = isGraded(ways) && sites?.some((site) => site.is === 'gate') && walksFrom([ways[0]!.line[0]!], ways)
   const quays = canals?.length && new Set(ways.filter((way) => way.is === 'street').map((way) => way.id))
   const order = (plot: Plot) => {
     const far = walks.far(plot)
@@ -117,7 +117,7 @@ export function plotsBeside(streets: Streets, room: Room, how: BesideOptions): P
   const lie = { ...how, ways: streets.ways }
   // The lower lane claims the shelf above it before the upper lane can build out over the drop.
   const roads = [...streets.ways.entries()]
-  if (streets.ways[0]?.levels) roads.sort(([, a], [, b]) => Math.min(...a.levels!) - Math.min(...b.levels!))
+  if (isGraded(streets.ways)) roads.sort(([, a], [, b]) => Math.min(...a.levels!) - Math.min(...b.levels!))
   for (const [i, way] of roads) {
     if (way.is === 'footpath' || way.is === 'stairs') continue
     const { wide: range, row, deep, setback } = how.roomAt?.(way.id) ?? room

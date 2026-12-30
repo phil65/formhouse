@@ -6,7 +6,7 @@
 import * as THREE from 'three'
 import type { MaterialLibrary } from '../build/materials.js'
 import { buildObject } from '../build/objects.js'
-import { letGo } from '../build/shared.js'
+import { disposeBuilt } from '../build/shared.js'
 import type { Lid } from '../build/slabs.js'
 import { buildStructure } from '../build/structure.js'
 import { finishPainting } from '../build/textures.js'
@@ -23,7 +23,7 @@ import { usuallyOpen } from '../house/switch.js'
 import { MAX_LIGHTS } from './stage.js'
 import { alike, Look, NOTHING, twin } from './reel-look.js'
 import { hasStars, moodAt, moodBetween, ReelSky } from './reel-sky.js'
-import { Snowfall } from './sky.js'
+import { createFill, createRoomLamp, createSpareLights, createSun, frameShadow, INDOOR_LIGHT, Snowfall } from './sky.js'
 
 /** What the house on view lends for the copies. */
 export interface Lender {
@@ -158,12 +158,12 @@ export class Reel {
   #ready = false
   #sky: ReelSky
   #veil: Veil
-  #sun = new THREE.DirectionalLight()
-  #fill = new THREE.HemisphereLight('#ffffff', '#a89f8c')
+  #sun = createSun()
+  #fill = createFill()
   /** Light in the room the camera is in, as for someone who walks there. */
-  #lamp = new THREE.PointLight('#ffe2b8', 0, 14, 1.1)
+  #lamp = createRoomLamp()
   /** As many as the house on view has at most: the card has to learn every other number anew. */
-  #spares = Array.from({ length: MAX_LIGHTS - 1 }, () => new THREE.PointLight('#000000', 0, 0.01))
+  #spares = createSpareLights(MAX_LIGHTS - 1)
   #snow: Snowfall | null = null
   /** The structure in every season the film needs. */
   #structures = new Map<string, Map<string, THREE.Object3D>>()
@@ -189,10 +189,6 @@ export class Reel {
     this.#onWays = new Set(rehearsal.film.ways.flatMap(({ motion }) => motion.tracks.map(({ id }) => id)))
     this.#sky = new ReelSky(lender.renderer)
     this.#veil = new Veil(lender.renderer)
-    this.#sun.castShadow = true
-    this.#sun.shadow.mapSize.set(2048, 2048)
-    this.#sun.shadow.bias = -0.0004
-    this.#sun.shadow.normalBias = 0.03
     // Only what moves gets new places: a house has thousands of parts.
     this.#scene.matrixWorldAutoUpdate = false
     this.#scene.add(this.#sky.dome, this.#sun, this.#sun.target, this.#fill, this.#lamp, ...this.#spares)
@@ -331,12 +327,7 @@ export class Reel {
     const [w, s, e, n] = expanse.rect
     const radius = radiusOf(expanse)
     this.#sun.target.position.set((w + e) / 2, 0, -(s + n) / 2)
-    const { camera } = this.#sun.shadow
-    camera.left = camera.bottom = -radius
-    camera.right = camera.top = radius
-    camera.near = 0.5
-    camera.far = radius * 4
-    camera.updateProjectionMatrix()
+    frameShadow(this.#sun, radius)
     this.#scene.fog = new THREE.Fog('#ffffff', radius * 2.5, sightOf(radius))
     this.#camera.far = Math.max(420, sightOf(radius))
   }
@@ -619,9 +610,9 @@ export class Reel {
     this.#sky.dome.position.copy(camera.position)
     this.#sky.dome.updateMatrixWorld()
 
-    this.#scene.environmentIntensity = this.#light.environment * mix(1, 0.55, inside)
-    this.#fill.intensity = this.#light.fill * mix(1, 0.45, inside)
-    this.#lamp.intensity = 4 * inside
+    this.#scene.environmentIntensity = this.#light.environment * mix(1, INDOOR_LIGHT.environment, inside)
+    this.#fill.intensity = this.#light.fill * mix(1, INDOOR_LIGHT.fill, inside)
+    this.#lamp.intensity = INDOOR_LIGHT.lamp * inside
     this.#lamp.position.copy(there(light))
     this.#lamp.updateMatrixWorld()
     if (this.#snow) {
@@ -675,12 +666,7 @@ export class Reel {
 
   dispose(): void {
     for (const { looks } of this.#pieces) for (const look of looks.values()) look.dispose()
-    for (const root of this.#built) {
-      root.traverse((node) => {
-        if (node instanceof THREE.Mesh || node instanceof THREE.Line) letGo(node.geometry)
-        if (node instanceof THREE.InstancedMesh) node.dispose()
-      })
-    }
+    for (const root of this.#built) disposeBuilt(root)
     for (const own of this.#shiny.values()) own.dispose()
     this.#snow?.dispose()
     this.#sun.dispose()

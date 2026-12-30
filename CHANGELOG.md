@@ -4,6 +4,9 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- **Breaking:** `Stage.onDiscard` is a method: `const stop = stage.onDiscard(listener)`. Several can listen, and a `Projector` stops listening when it is disposed of; before, it took the place of the host's own callback.
+- **Breaking:** whoever takes down what `buildHouse`, `buildStructure` or `buildObject` made calls the new `disposeBuilt(group)` of `formhouse/three`. Freeing only the shapes leaves the pictures of the lawn on the graphics card: these no longer go with the shape by themselves.
+- The writing on signs belongs to the `MaterialLibrary` and goes with it. Own `Materials` need `lettering()` for it; without that a sign stays blank.
 - Faster floor-plan checks (`growPlan`) and outside placement (`Site`, gardens and river crossing checks). Signposts in a place now share the place seed instead of rolling one per street, so their arm lean matches across streets of the same place.
 - Films prepare the sky's light once instead of at every step and skip unchanged pieces and non-lamp pieces each frame; interior `shoot({ at })` keeps the fixed light count of `Stage`, high-DPI `shoot` and `sheet` no longer allocate an oversized buffer on restore, and `RoomNames` and `HouseView` reuse cached room anchors and container size instead of recomputing them each frame.
 - For hosts that draw a film themselves (`formhouse/view`): `stillsOf(rehearsal)`, `DARK` and `isDark(pixels)` are exported, and `Sheet.dark` now holds `Still` objects (`name`, `shot`, `time`) instead of a list of names.

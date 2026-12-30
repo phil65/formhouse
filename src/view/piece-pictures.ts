@@ -3,11 +3,11 @@ import type { Angle } from '../agent/carpentry.js'
 import type { PieceShot } from '../agent/cabinet.js'
 import { MaterialLibrary } from '../build/materials.js'
 import { buildObject } from '../build/objects.js'
-import { shared } from '../build/shared.js'
+import { disposeBuilt, shared } from '../build/shared.js'
 import { finishPainting } from '../build/textures.js'
 import { thingOf } from '../house/furniture.js'
 import { bench } from '../house/workshop.js'
-import { skyTexture, STUDIO } from './sky.js'
+import { skyLight, skyTexture, STUDIO } from './sky.js'
 
 const FOV = 28
 /** From where to look: right, up, to the front. */
@@ -59,7 +59,7 @@ function frame(camera: THREE.PerspectiveCamera, box: THREE.Box3, from: THREE.Vec
  * asked for at the same time are drawn one after the other.
  */
 export class PiecePictures {
-  #studio: { renderer: THREE.WebGLRenderer; scene: THREE.Scene } | undefined
+  #studio: { renderer: THREE.WebGLRenderer; scene: THREE.Scene; environment: THREE.WebGLRenderTarget } | undefined
   #last: Promise<unknown> = Promise.resolve()
 
   /** One sheet as a data URL, the pictures left to right and top to bottom, each with its label. */
@@ -77,7 +77,8 @@ export class PiecePictures {
   }
 
   #close(): void {
-    const { renderer } = this.#studio ?? {}
+    const { renderer, environment } = this.#studio ?? {}
+    environment?.dispose()
     if (renderer) for (const one of shared) one.dispose()
     renderer?.dispose()
     // A page has only so many cards: when there are too many, the oldest one goes, which is that of the house on view.
@@ -138,15 +139,14 @@ export class PiecePictures {
     const scene = new THREE.Scene()
     scene.background = new THREE.Color(PAPER)
     const sky = skyTexture(STUDIO)
-    const pmrem = new THREE.PMREMGenerator(renderer)
-    scene.environment = pmrem.fromEquirectangular(sky).texture
+    const environment = skyLight(renderer, sky)
+    scene.environment = environment.texture
     scene.environmentIntensity = STUDIO.environment
-    pmrem.dispose()
     sky.dispose()
     const sun = new THREE.DirectionalLight(STUDIO.sun.color, STUDIO.sun.intensity)
     sun.position.set(-0.5, 0.9, 0.9)
     scene.add(sun, new THREE.HemisphereLight('#ffffff', '#c9bda6', STUDIO.fill))
-    return { renderer, scene }
+    return { renderer, scene, environment }
   }
 }
 
@@ -156,11 +156,7 @@ async function build(piece: PieceShot['piece'], scene: THREE.Scene) {
   const materials = new MaterialLibrary()
   const group = new THREE.Group()
   const clear = () => {
-    group.removeFromParent()
-    group.traverse((node: THREE.Object3D) => {
-      if (node instanceof THREE.Mesh) node.geometry.dispose()
-      if (node instanceof THREE.InstancedMesh) node.dispose()
-    })
+    disposeBuilt(group)
     materials.dispose()
   }
   try {
