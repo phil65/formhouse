@@ -194,6 +194,59 @@ describe('shapes', () => {
   })
 })
 
+describe('a tube with a foot', () => {
+  const S = { surface: 'red' }
+  const legs: Record<string, Part> = {
+    'a slanted leg': { shape: 'tube', path: [[0.1, 0.1, 0.4], [0.3, 0.2, 0]], thick: 0.06, foot: true, ...S }, // prettier-ignore
+    'one that is thinner below': { shape: 'tube', path: [[0.1, 0.1, 0.4], [0.3, 0.2, 0]], thick: 0.06, top: 0.5, foot: true, ...S }, // prettier-ignore
+    'a curved one, from the floor up': { shape: 'tube', path: [[0.3, 0, 0], [0.12, 0, 0.12], [0, 0, 0.5]], widths: [0.09, 0.05, 0.04], foot: true, ...S }, // prettier-ignore
+    'a hoop with two feet': { shape: 'tube', path: [[-0.4, 0, 0], [-0.2, 0, 0.5], [0.2, 0, 0.5], [0.4, 0, 0]], sharp: true, thick: 0.04, foot: true, ...S }, // prettier-ignore
+    'a bent strip': { shape: 'tube', path: [[0, 0, 0.3], [0.3, 0, 0.3], [0.6, 0, 0]], bend: 0.05, thick: [0.05, 0.03], foot: true, ...S }, // prettier-ignore
+  }
+  test.each(Object.entries(legs))('%s stands flat on the floor, drawn, measured and in the way', (_, part) => {
+    expect(validateObject({ type: 'custom', parts: [part] })).toEqual([])
+    const place = partGeometry(part).getAttribute('position')
+    const all = Array.from({ length: place.count }, (_, i) => [place.getX(i), -place.getZ(i), place.getY(i)] as P3)
+    expect(Math.min(...all.map(([, , z]) => z))).toBeCloseTo(0, 6)
+    // A whole face of it, as wide there as the slant makes it.
+    const sole = around(all.filter(([, , z]) => Math.abs(z) < 1e-6))
+    for (const [low, high] of sole.slice(0, 2)) expect(high! - low!).toBeGreaterThan(0.025)
+    near(drawn([part]), filled([part]), 0.006)
+    expect(filled([part])[2]![0]).toBeCloseTo(0, 6)
+    expect(Math.min(...columnsOf(thing([part]))!.map(({ low }) => low))).toBeCloseTo(0, 6)
+    expect(volume(part)).toBeGreaterThan(0)
+  })
+  test('nothing else about it changes, and without one it is as it was', () => {
+    const { foot: _, ...plain } = legs['a slanted leg']!
+    expect(filled([plain])[2]![0]).toBeLessThan(-0.01)
+    // Cut level through the middle of its end it has as much wood as cut square: both end rounded above.
+    expect(volume(legs['a slanted leg']!) / volume(plain)).toBeCloseTo(1, 1)
+    const top = (part: Part) => drawn([part])[2]![1]!
+    expect(top(legs['a slanted leg']!)).toBe(top(plain))
+    const level: Part = { ...plain, path: [[0, 0, 0.4], [0.5, 0, 0.4], [0.5, 0, 0]], bend: 0.1 } // prettier-ignore
+    near(drawn([{ ...level, foot: true }]), drawn([level]), 1e-6)
+  })
+  test('mirrored, repeated, turned and put on something it still has one', () => {
+    const four: Part = { ...legs['a slanted leg']!, mirror: 'xy' }
+    near(drawn([four]), [[-0.337, 0.337], [-0.234, 0.234], [0, 0.41]], 0.01) // prettier-ignore
+    for (const parts of [
+      onto([four], { id: 'b', at: [1, 0, 0.5], turn: 30 }),
+      [{ ...four, at: [0, 0, 0.5], repeat: { count: 3, step: [1, 0, 0] } } as Part],
+    ]) {
+      expect(drawn(parts)[2]![0]).toBeCloseTo(0.5, 6)
+      near(drawn(parts), filled(parts), 0.02)
+    }
+  })
+  test('where there is nothing to stand on is said', () => {
+    const says = (part: Partial<Part>) =>
+      validateObject({ type: 'custom', parts: [{ ...legs['a slanted leg']!, ...part }] }).join()
+    expect(says({ path: [[0, 0, 0.1], [1, 0, 0]] })).toContain('foot: no end of its path comes down') // prettier-ignore
+    expect(says({ closed: true })).toContain('foot: a closed tube has no ends')
+    expect(says({ shape: 'cylinder', size: [1, 1, 1] })).toContain('foot is for a tube')
+    expect(says({ foot: 'yes' as never })).toContain('foot must be true or false')
+  })
+})
+
 describe('programs', () => {
   const run = async (code: string) => {
     const draft = newDraft({ base: [], values: {} } as never)

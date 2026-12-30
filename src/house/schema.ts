@@ -489,6 +489,11 @@ export interface Part {
   closed?: boolean
   /** Tube, body: straight between the points instead of curved. */
   sharp?: boolean
+  /**
+   * Tube: it stands on its lower end, or on both of a hoop: cut level at the height where the path ends, however slanted it
+   * comes down. A slanted leg ends at z 0 and has its whole foot on the floor.
+   */
+  foot?: boolean
   /** Outline: corners [x, z] seen from the front, or [x, y] from above when `flat`. */
   outline?: P2[]
   holes?: P2[][]

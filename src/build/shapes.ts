@@ -3,13 +3,14 @@ import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { partSize } from '../house/catalog.js'
 import { curved } from '../house/curve.js'
-import { normalAt, sheetOf, slopesOf, tubeOf } from '../house/expand.js'
+import { feetOf, normalAt, sheetOf, slopesOf, standing, tubeOf } from '../house/expand.js'
 import { area } from '../house/plan.js'
 import type { P2, P3, Part } from '../house/schema.js'
 import { softBox } from './objects/kit.js'
 
 /** Plan axes x, y, z are three's x, -z, y. */
 const toThree = ([x, y, z]: number[]) => new THREE.Vector3(x, z, -y!)
+const fromThree = ({ x, y, z }: THREE.Vector3): P3 => [x, -z, y]
 
 /** The last ones made: the panes, posts and pots of a house are mostly the same few. */
 const made = new Map<string, THREE.BufferGeometry>()
@@ -183,7 +184,7 @@ function tube(part: Part): THREE.BufferGeometry {
   // Carried along the path, so that the skin doesn't twist; a strip stands upright as far as it can.
   const up = new THREE.Vector3(0, 1, 0)
   let side = Math.abs(tangents[0]!.y) > 0.95 ? new THREE.Vector3(1, 0, 0) : up.clone()
-  const rings = points.map((p, i) => {
+  let rings = points.map((p, i) => {
     const t = tangents[i]!
     if (flat && Math.abs(t.y) < 0.9) side = up.clone()
     const normal = side.clone().addScaledVector(t, -side.dot(t)).normalize()
@@ -206,9 +207,20 @@ function tube(part: Part): THREE.BufferGeometry {
       return off.add(p)
     })
   })
+  const drawn = points.map(fromThree)
+  const feet = feetOf(part, drawn)
+  if (feet.length) {
+    const cut = standing(
+      rings.map((ring) => ring.map(fromThree)),
+      drawn,
+      feet,
+    )
+    rings = cut.map((ring) => ring.map(toThree))
+  }
   if (!flat && !closed) {
     // Rounded ends, that don't reach further than the path.
     for (const end of [0, 1]) {
+      if (feet.some(({ isFirst }) => isFirst === !end)) continue
       const ring = end ? rings.at(-1)! : rings[0]!
       const [p, t] = [points[end ? count - 1 : 0]!, tangents[end ? count - 1 : 0]!]
       const radius = ring[0]!.distanceTo(p)

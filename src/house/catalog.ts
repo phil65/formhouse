@@ -1,5 +1,5 @@
 import { curved } from './curve.js'
-import { expanded, sheetOf, stripOf, tubeOf } from './expand.js'
+import { aboveFoot, expanded, feetOf, sheetOf, stripOf, tubeOf } from './expand.js'
 import type { HouseObject, P2, Part, Surface } from './schema.js'
 
 /** What an object type is, without its looks (those are in `src/build/objects.ts`). */
@@ -400,7 +400,8 @@ function cornersOf(part: Part): P3[] {
       if (strip) return strip.flat()
       const { closed = false } = part
       const { line: path, size, shares } = tubeOf(part)
-      const widest = part.widths ? shares : undefined
+      const widest = part.widths || part.foot ? shares : undefined
+      const feet = feetOf(part, path)
       return path.flatMap((p, i) => {
         // Round across the direction it goes in, so an upright leg ends where its path does.
         const [a, b] = [path[i - 1] ?? (closed ? path.at(-1)! : p), path[i + 1] ?? (closed ? path[0]! : p)]
@@ -408,7 +409,7 @@ function cornersOf(part: Part): P3[] {
         const way = p.map((_, k) => b[k]! - a[k]!)
         const length = Math.hypot(...way) || 1
         const [x, y, z] = way.map((v) => half * Math.sqrt(Math.max(0, 1 - (v / length) ** 2))) as P3
-        return around(p, x, y, z)
+        return aboveFoot(around(p, x, y, z), p, half, feet)
       })
     }
     case 'outline': {

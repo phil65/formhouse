@@ -4,7 +4,7 @@
  */
 import { extentOfParts, objectSize, partSize, turnedPart } from './catalog.js'
 import { curved } from './curve.js'
-import { expanded, sheetOf, slopesOf, stripOf, tubeOf } from './expand.js'
+import { aboveFoot, expanded, feetOf, sheetOf, slopesOf, stripOf, tubeOf } from './expand.js'
 import type { HouseObject, P2, P3, Part, Rect } from './schema.js'
 import { isStairs, stepsOf } from './stairs.js'
 
@@ -94,8 +94,9 @@ function piecesOf(part: Part): P3[][] {
       if (strip) return (part.closed ? [...strip, strip[0]!] : strip).slice(1).map((row, i) => [...strip[i]!, ...row])
       const { line, size, shares } = tubeOf(part)
       const half = (Math.max(...size) / 2) * (part.widths ? Math.max(...shares) : 1)
+      const feet = feetOf(part, line)
       return stretches(part.closed && line.length > 2 ? [...line, line[0]!] : line).map((points) =>
-        points.flatMap((point) => cube(point, half)),
+        points.flatMap((point) => aboveFoot(cube(point, half), point, half, feet)),
       )
     }
     case 'outline': {

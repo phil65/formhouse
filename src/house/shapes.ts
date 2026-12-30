@@ -442,6 +442,7 @@ export const SHAPES = {
     bend: optional(number(0, LONGEST_PART)),
     closed: optional(boolean),
     sharp: optional(boolean),
+    foot: optional(boolean),
     outline: optional(listOf(flatPoint, 3, 200, '3 to 200 corners [x, z] seen from the front')),
     holes: optional(
       listOf(listOf(flatPoint, 3, 200, 'corners'), 1, 60, 'a list of holes, each at least 3 corners [x, z]'),

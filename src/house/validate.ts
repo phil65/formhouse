@@ -2,7 +2,7 @@ import { storeyAbove } from './building.js'
 import { CATALOG, objectSize } from './catalog.js'
 import { isPattern, patternProblem } from './pattern.js'
 import { cutFaults } from './cuts.js'
-import { copiesOf, MOST_COPIES } from './expand.js'
+import { copiesOf, feetOf, MOST_COPIES } from './expand.js'
 import { closest, entries } from './find.js'
 import { canMirror } from './stairs.js'
 import { CSS_COLORS, cssColor, FINISHES, SURFACE_FIELDS, TEXTURES } from './surface.js'
@@ -51,7 +51,8 @@ const NEEDED: Record<Part['shape'], (keyof Part)[]> = {
 }
 
 /** What doesn't go together in a part whose fields are fine. */
-function shapeFaults({ shape, path, widths, profile, repeat, half, hollow }: Part): [string, keyof Part][] {
+function shapeFaults(part: Part): [string, keyof Part][] {
+  const { shape, path, widths, profile, repeat, half, hollow } = part
   const out: [string, keyof Part][] = []
   if (widths && path && widths.length !== path.length)
     out.push([`widths has ${widths.length} numbers for ${path.length} points of path: one for each`, 'widths'])
@@ -59,6 +60,8 @@ function shapeFaults({ shape, path, widths, profile, repeat, half, hollow }: Par
     out.push(['profile of a tube is a cross-section: at least 3 corners [across, up] around something', 'profile'])
   if (shape === 'sphere' && hollow !== undefined && !half)
     out.push(['only half a sphere is hollow: add half: true', 'hollow'])
+  if (part.foot && (shape !== 'tube' || (path && !feetOf(part).length)))
+    out.push([footFault(part), 'foot'])
   for (const one of repeat ? [repeat].flat() : []) {
     const { count, step, to, around, center, angle, upright, path: line, every } = one
     if (count === undefined && !(line && every !== undefined))
@@ -77,6 +80,12 @@ function shapeFaults({ shape, path, widths, profile, repeat, half, hollow }: Par
   if (!out.length && copiesOf(repeat) > MOST_COPIES)
     out.push([`repeat makes ${copiesOf(repeat)} copies, at most ${MOST_COPIES}: for more take a pattern`, 'repeat'])
   return out
+}
+
+function footFault({ shape, closed }: Part): string {
+  if (shape !== 'tube') return `foot is for a tube, "${shape}" has none: a slanted leg is a tube with both its ends in path`
+  if (closed) return 'foot: a closed tube has no ends to stand on: leave out foot or closed'
+  return 'foot: no end of its path comes down steeply enough to stand on (30 degrees or more): leave it out, or end the path further down'
 }
 
 /** What people write for our field names. */

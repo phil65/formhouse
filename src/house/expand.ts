@@ -333,6 +333,55 @@ export function tubeOf(part: Part): { line: P3[]; size: P2; shares: number[] } {
   }
 }
 
+/** Flatter than this (30 degrees) nothing stands on its end: the cut would be more than twice as long as the tube is thick. */
+const STEEP = 0.5
+/** An end of a tube that is cut level: the last point of its line, or the first, and the way it comes down there. */
+export interface Foot {
+  isFirst: boolean
+  at: P3
+  way: P3
+}
+
+/** Where a tube stands on the floor, or on whatever is there. */
+export function feetOf(part: Part, line = lineOf(part)): Foot[] {
+  if (part.shape !== 'tube' || !part.foot || part.closed || line.length < 2) return []
+  const ends = [
+    { isFirst: true, at: line[0]!, before: line[1]! },
+    { isFirst: false, at: line.at(-1)!, before: line.at(-2)! },
+  ]
+  return ends.flatMap(({ isFirst, at, before }) => {
+    const way = axisOf(minus(at, before))
+    return way[2] <= -STEEP ? [{ isFirst, at, way }] : []
+  })
+}
+
+/** The rings of a skin, one for each point of its line: at a foot the last one goes on down to its level, none is below. */
+export function standing(rings: P3[][], line: P3[], feet: Foot[]): P3[][] {
+  return feet.reduce((all, { isFirst, at, way }) => {
+    const slid = (q: P3): P3 => {
+      const by = (at[2] - q[2]) / way[2]
+      return [q[0] + way[0] * by, q[1] + way[1] * by, at[2]]
+    }
+    return all.map((ring, i) => {
+      if (i === (isFirst ? 0 : all.length - 1)) return ring.map(slid)
+      const wide = Math.max(...ring.map((q) => Math.hypot(...minus(q, line[i]!))))
+      const isNear = Math.hypot(...minus(line[i]!, at)) <= wide / STEEP
+      return isNear ? ring.map((q) => (q[2] < at[2] ? slid(q) : q)) : ring
+    })
+  }, rings)
+}
+
+/** Points around a place on the line of a round tube, `half` as wide as it is there: as they are, or as a foot cuts them. */
+export function aboveFoot(points: P3[], place: P3, half: number, feet: Foot[]): P3[] {
+  const foot = feet.find(({ at }) => Math.hypot(...minus(place, at)) <= half / STEEP)
+  if (!foot) return points
+  const { at, way } = foot
+  if (Math.hypot(...minus(place, at)) > 1e-9) return points.map(([x, y, z]) => [x, y, Math.max(z, at[2])])
+  // Cut on the slant, a circle is longer.
+  const [w, d] = [half * Math.hypot(1, way[0] / way[2]), half * Math.hypot(1, way[1] / way[2])]
+  return [-1, 1].flatMap((a) => [-1, 1].map((b): P3 => [at[0] + a * w, at[1] + b * d, at[2]]))
+}
+
 /** The corners of a strip at every point of its line, as it is drawn: a band is thinner than it is high. */
 export function stripOf(part: Part): P3[][] | undefined {
   const { closed, sharp, bend, profile, thick } = part
@@ -359,7 +408,7 @@ export function stripOf(part: Part): P3[][] | undefined {
       }),
     )
   })
-  return rows.every((row) => row) ? (rows as P3[][]) : undefined
+  return rows.every((row) => row) ? standing(rows as P3[][], line, feetOf(part, line)) : undefined
 }
 
 const CLOTH = 0.006
