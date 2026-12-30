@@ -3,7 +3,7 @@ import type { Part } from '../../src/house/schema'
 import { areaOf } from './cut'
 import type { Furniture } from './furniture'
 import type { V3 } from './mesh'
-import { type Code, isNear, minus, plus, type Sum, sum, times } from './sums'
+import { type Code, isNear, minus, plus, type Sum, sum, textOf, times } from './sums'
 
 export type Axis = 0 | 1 | 2
 /** Where something begins and ends along the three axes. */
@@ -118,7 +118,47 @@ const CORNER = 0.12
 /** The fields of a part for other ends than those it has; nothing where its shape can't follow. */
 export function placed(thing: Thing, ends: Ends, keepsCorners = true): Record<string, Code> | undefined {
   const place = placedBy(thing, ends, keepsCorners)
-  return place && { ...looksOf(thing.part), ...place }
+  if (!place) return undefined
+  if (!thing.part.cut?.length) return { ...looksOf(thing.part), ...place }
+  const cuts = placedCuts(thing, ends)
+  return cuts ? { ...looksOf(thing.part), ...place, cut: cuts } : undefined
+}
+
+/** Shifts or stretches cuts that belong to a fitted part (such as the hollow core of a lampshade). */
+function placedCuts(thing: Thing, ends: Ends): string | undefined {
+  const { part, low, high } = thing
+  const delta = ([0, 1, 2] as const).map((k) => minus(ends[k][0], sum(low[k])))
+  const stretched = ([0, 1, 2] as const).filter((k) => !isNear(minus(ends[k][1], ends[k][0]), sum(high[k] - low[k])))
+  const items: string[] = []
+  for (const cut of part.cut ?? []) {
+    if (stretched.length && (cut.rotate || cut.shape !== 'cylinder')) return undefined
+    const cutAt = (cut.at ?? [0, 0, 0]) as V3
+    const nextAt = ([0, 1, 2] as const).map((k) =>
+      stretched.includes(k)
+        ? k === 2
+          ? plus(ends[k][0], sum(cutAt[k] - low[k]))
+          : times(plus(...ends[k]), 0.5)
+        : plus(sum(cutAt[k]), delta[k]!),
+    )
+    const size = cut.size
+      ? ([0, 1, 2] as const).map((k) =>
+          stretched.includes(k)
+            ? plus(minus(ends[k][1], ends[k][0]), sum(cut.size![k]! - (high[k] - low[k])))
+            : sum(cut.size![k]!),
+        )
+      : undefined
+    const fields: Record<string, Code> = {
+      ...looksOf(cut as Part),
+      ...(size && { size }),
+      at: nextAt,
+    }
+    items.push(
+      `{ ${Object.entries(fields)
+        .map(([k, v]) => `${k}: ${textOf(v)}`)
+        .join(', ')} }`,
+    )
+  }
+  return `[${items.join(', ')}]`
 }
 
 function placedBy(thing: Thing, ends: Ends, keepsCorners = true): Record<string, Code> | undefined {
@@ -182,6 +222,7 @@ function placedBy(thing: Thing, ends: Ends, keepsCorners = true): Record<string,
 /** Which axis of the piece each of its own three goes along, and which way: a body lies, too. */
 const LYING: Record<string, [Axis, 1 | -1][]> = {
   '0,0,0': [[0, 1], [1, 1], [2, 1]],
+  '180,0,0': [[0, 1], [1, -1], [2, -1]],
   '0,90,0': [[2, -1], [1, 1], [0, 1]],
   '90,0,0': [[0, 1], [2, 1], [1, -1]],
 } // prettier-ignore
@@ -240,15 +281,45 @@ function outlined(
 }
 
 /** Its lists and its size as they are. */
-const sameOf = ({ size, outline, holes, sections, profile, path, thick }: Part): Record<string, Code> =>
+const sameOf = ({ size, outline, holes, sections, profile, path, thick, widths }: Part): Record<string, Code> =>
   Object.fromEntries(
-    Object.entries({ size, outline, holes, sections, profile, path, thick }).filter(([, value]) => value !== undefined),
+    Object.entries({ size, outline, holes, sections, profile, path, thick, widths }).filter(
+      ([, value]) => value !== undefined,
+    ),
   ) as Record<string, Code>
 
 /** What of a part has nothing to do with its place. */
-const looksOf = ({ shape, round, top, bend, closed, foot, smooth, flat, square, rotate }: Part): Record<string, Code> =>
+const looksOf = ({
+  shape,
+  round,
+  top,
+  bend,
+  closed,
+  foot,
+  smooth,
+  flat,
+  square,
+  hollow,
+  sharp,
+  half,
+  rotate,
+}: Part): Record<string, Code> =>
   Object.fromEntries(
-    Object.entries({ shape: `'${shape}'`, round, top, bend, closed, foot, smooth, flat, square, rotate })
+    Object.entries({
+      shape: `'${shape}'`,
+      round,
+      top,
+      bend,
+      closed,
+      foot,
+      smooth,
+      flat,
+      square,
+      hollow,
+      sharp,
+      half,
+      rotate,
+    })
       .filter(([, value]) => value !== undefined)
       .map(([key, value]) => [key, typeof value === 'boolean' ? String(value) : value]),
   ) as Record<string, Code>

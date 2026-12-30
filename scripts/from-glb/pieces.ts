@@ -1,5 +1,5 @@
 /** What a model is made of: every shape one sees, with the simple one that fits it, and which of them are alike. */
-import { type Fit, fitsOf } from './fit'
+import { type Fit, fitsOf, shiftPart } from './fit'
 import { apart, partShapes, type Shape, shapeOf, type V3 } from './mesh'
 import { offBetween, placesOn, Surface } from './near'
 import { around, boxPart, split } from './split'
@@ -27,8 +27,11 @@ const SMALL = 0.025
 const SAME = 0.003
 
 /** Off by that much on average, or that far in one place, a shape is worth being taken apart. */
-const isOff = ({ mean, worst }: Fit, shape: Shape) =>
-  mean > 0.0012 || worst > Math.max(0.01, 0.02 * Math.max(...sizeOf(shape)))
+const isOff = ({ part, mean, worst }: Fit, shape: Shape) => {
+  // A closed loop of piping or a hoop shouldn't be shattered into fragments once it fits closely.
+  if (part.shape === 'tube' && part.closed && mean < 0.004) return false
+  return mean > 0.0012 || worst > Math.max(0.01, 0.02 * Math.max(...sizeOf(shape)))
+}
 
 /** A frame of straight bars, seen from its side: bars say more, and get longer with the piece. */
 const isFrame = ({ part: { shape, outline = [], holes = [], round, rotate } }: Fit) =>
@@ -120,10 +123,7 @@ function likeOthers(shape: Shape, known: readonly { shape: Shape; bits: Bit[] }[
     return bits.map((bit) => ({
       shape: move(bit.shape),
       from: shape,
-      fits: bit.fits.map((fit) => {
-        const at = (fit.part.at ?? [0, 0, 0]).map((v, k) => Math.round((v + by[k]!) * 1000) / 1000) as V3
-        return { ...fit, part: { ...fit.part, at } }
-      }),
+      fits: bit.fits.map((fit) => ({ ...fit, part: shiftPart(fit.part, by) })),
     }))
   }
   return undefined

@@ -27,6 +27,16 @@ export const costOf = ({ part, mean, worst }: Fit): number => {
   )
 }
 
+/** Moves a part and any cuts on it by `by` (rounded to the millimetre). */
+export function shiftPart(part: Part, by: V3): Part {
+  const move = (at: readonly number[] | undefined) => all((at ?? [0, 0, 0]).map((v, k) => v + by[k]!))
+  return {
+    ...part,
+    at: move(part.at),
+    ...(part.cut && { cut: part.cut.map((cut) => ({ ...cut, at: move(cut.at) })) }),
+  }
+}
+
 const known = new Map<string, Fit[]>()
 
 /** The best shapes for it, one of each kind, the best first. In the frame of the shape: its middle on the floor, moved by `at`. */
@@ -52,54 +62,86 @@ export function fitsOf(shape: Shape): Fit[] {
   ].join()
   let fits = known.get(key)
   if (!fits) known.set(key, (fits = bestOf(own)))
-  return fits.map((fit) => {
-    const at = all((fit.part.at ?? [0, 0, 0]).map((v, k) => v + by[k]!))
-    return { ...fit, part: { ...fit.part, at } }
-  })
+  return fits.map((fit) => ({ ...fit, part: shiftPart(fit.part, by) }))
 }
 
 function bestOf(shape: Shape): Fit[] {
   const best = new Map<string, Fit>()
   const given = { surface: new Surface([shape]), points: placesOn([shape], 300) }
-  for (const part of tries(shape)) {
+  const tryPart = (part: Part) => {
     const [built] = partShapes([part])
-    if (!built!.corners.length) continue
+    if (!built!.corners.length) return undefined
     // Neither into the floor nor above it.
     const sinks = Math.abs(built!.low[2] - shape.low[2])
     const { mean, worst } = offBetween(shape, built!, 300, given)
     const fit = { part, mean, worst: Math.max(worst, 4 * sinks) }
     const other = best.get(part.shape)
     if (!other || costOf(fit) < costOf(other)) best.set(part.shape, fit)
+    return fit
+  }
+  for (const part of axisTries(shape, given.surface)) {
+    const fit = tryPart(part)
     // A board is a board: nothing else has fewer numbers.
-    if (part.shape === 'box' && !part.rotate && fit.mean < 0.0006 && fit.worst < 0.003) return [fit]
+    if (fit && part.shape === 'box' && !part.rotate && fit.mean < 0.0006 && fit.worst < 0.003) return [fit]
+  }
+  if (
+    ![...best.values()].some(
+      ({ part, mean, worst }) =>
+        ['box', 'cylinder', 'sphere', 'turned'].includes(part.shape) && mean < 0.0008 && worst < 0.004,
+    )
+  ) {
+    for (const part of extraTries(shape)) tryPart(part)
   }
   return [...best.values()].sort((a, b) => costOf(a) - costOf(b))
 }
 
-function* tries(shape: Shape): Generator<Part> {
+function* axisTries(shape: Shape, surface: Surface): Generator<Part> {
   const size = shape.high.map((v, k) => v - shape.low[k]!) as V3
   const [x, y] = middleOf(shape)
   const thin = Math.min(...size)
   const at = all([x, y, shape.low[2]])
   // A pane may have no thickness at all.
-  yield* soft(size.map((v) => Math.max(v, 0.001)) as V3, at)
+  yield* soft(size.map((v) => Math.max(v, 0.001)) as V3, at, shape)
   if (thin > 0.0005) {
     yield { shape: 'sphere', size: all(size), at }
-    yield* turned(shape, size, at)
+    yield* turned(shape, size, at, surface)
     yield* bodies(shape)
     // The same lying down, along x and along y: that is how a cushion bends.
     yield* lying(shape, [0, 90, 0], (x, y, z) => [-z, y, x])
     yield* lying(shape, [90, 0, 0], (x, y, z) => [x, z, -y])
   }
-  yield* leaning(shape)
   for (const axis of EVERY) yield* boards(shape, axis, size[axis])
+}
+
+function* extraTries(shape: Shape): Generator<Part> {
+  const size = shape.high.map((v, k) => v - shape.low[k]!) as V3
+  yield* leaning(shape)
   yield* bars(shape)
   for (const axis of EVERY) yield* loops(shape, axis, size)
 }
 
-function* soft(size: V3, at: V3): Generator<Part> {
+function* soft(size: V3, at: V3, shape?: Shape): Generator<Part> {
   for (const round of [0, 0.1, 0.25, 0.45])
     yield { shape: 'box', size: all(size), at: all(at), ...(round && { round: mm(round * Math.min(...size)) }) }
+  if (shape && size[2] > 0.03) {
+    const [low] = cutAt(shape, 2, shape.low[2] + 0.08 * size[2])
+    const [high] = cutAt(shape, 2, shape.low[2] + 0.92 * size[2])
+    if (low && high) {
+      const [w0, d0] = [low.rect[2] - low.rect[0], low.rect[3] - low.rect[1]]
+      const [w1, d1] = [high.rect[2] - high.rect[0], high.rect[3] - high.rect[1]]
+      if (w0 > 0.005 && d0 > 0.005) {
+        const [rx, ry] = [w1 / w0, d1 / d0]
+        const top = mm((rx + ry) / 2)
+        if (Math.abs(rx - ry) < 0.15 && Math.abs(top - 1) > 0.06 && top >= 0.15 && top <= 6) {
+          const base: V3 = [mm(w0 / (1 + (top - 1) * 0.08)), mm(d0 / (1 + (top - 1) * 0.08)), mm(size[2])]
+          if (base[0] >= 0.002 && base[1] >= 0.002) {
+            yield { shape: 'box', size: base, at: all(at), top }
+            yield { shape: 'box', size: base, at: all(at), top, round: mm(0.15 * Math.min(...base)) }
+          }
+        }
+      }
+    }
+  }
   yield { shape: 'cushion', size: all(size), at: all(at) }
 }
 
@@ -141,22 +183,89 @@ function facesOf({ corners }: Shape): [THREE.Vector3, THREE.Vector3] | undefined
   return second && [first, second]
 }
 
-function* leaning(shape: Shape): Generator<Part> {
-  const faces = facesOf(shape)
-  if (!faces) return
-  const axes = [...faces, faces[0].clone().cross(faces[1])]
-  // Each to the axis it is nearest to, so that the angles stay small.
-  const order: THREE.Vector3[] = []
-  for (const k of [2, 0, 1]) {
-    const next = axes.reduce((m, one) => (Math.abs(one.getComponent(k)) > Math.abs(m.getComponent(k)) ? one : m))
-    axes.splice(axes.indexOf(next), 1)
-    order[k] = next.multiplyScalar(next.getComponent(k) < 0 ? -1 : 1)
+/** Principal axes of the surface by Jacobi eigen-decomposition of its covariance matrix. */
+function principalOf(shape: Shape): [THREE.Vector3, THREE.Vector3] | undefined {
+  const pts = placesOn([shape], 250)
+  if (pts.length < 6) return undefined
+  const mean: V3 = [0, 0, 0]
+  for (const p of pts) for (const k of EVERY) mean[k] += p[k] / pts.length
+  const m = [
+    [0, 0, 0],
+    [0, 0, 0],
+    [0, 0, 0],
+  ]
+  for (const p of pts) {
+    const d = [p[0] - mean[0], p[1] - mean[1], p[2] - mean[2]]
+    for (let i = 0; i < 3; i++) for (let j = i; j < 3; j++) m[i]![j]! += d[i]! * d[j]!
   }
-  const [right, , up] = order as [THREE.Vector3, THREE.Vector3, THREE.Vector3]
-  const back = up.clone().cross(right)
-  if (Math.min(right.x, back.y, up.z) > 0.99999) return
-  // As it is when these are the axes, then turned back.
-  const own = new THREE.Matrix4().makeBasis(right, back, up)
+  m[1]![0] = m[0]![1]!
+  m[2]![0] = m[0]![2]!
+  m[2]![1] = m[1]![2]!
+  const v = [
+    [1, 0, 0],
+    [0, 1, 0],
+    [0, 0, 1],
+  ]
+  for (let iter = 0; iter < 15; iter++) {
+    let [p, q, best] = [0, 1, Math.abs(m[0]![1]!)]
+    for (const [i, j] of [
+      [0, 2],
+      [1, 2],
+    ] as const)
+      if (Math.abs(m[i]![j]!) > best) [p, q, best] = [i, j, Math.abs(m[i]![j]!)]
+    if (best < 1e-12) break
+    const tau = (m[q]![q]! - m[p]![p]!) / (2 * m[p]![q]!)
+    const t = Math.sign(tau || 1) / (Math.abs(tau) + Math.sqrt(1 + tau * tau))
+    const c = 1 / Math.sqrt(1 + t * t)
+    const s = t * c
+    const [app, aqq, apq] = [m[p]![p]!, m[q]![q]!, m[p]![q]!]
+    m[p]![p] = app - t * apq
+    m[q]![q] = aqq + t * apq
+    m[p]![q] = m[q]![p] = 0
+    for (let r = 0; r < 3; r++) {
+      if (r !== p && r !== q) {
+        const [arp, arq] = [m[r]![p]!, m[r]![q]!]
+        m[r]![p] = m[p]![r] = c * arp - s * arq
+        m[r]![q] = m[q]![r] = s * arp + c * arq
+      }
+      const [vrp, vrq] = [v[r]![p]!, v[r]![q]!]
+      v[r]![p] = c * vrp - s * vrq
+      v[r]![q] = s * vrp + c * vrq
+    }
+  }
+  const vec = (col: number) => new THREE.Vector3(v[0]![col], v[1]![col], v[2]![col]).normalize()
+  return [vec(0), vec(1)]
+}
+
+/** Euler degrees in formhouse's frame for a local basis (right, back, up). */
+function rotateFor(right: THREE.Vector3, back: THREE.Vector3, up: THREE.Vector3): number | V3 {
+  const three = ({ x, y, z }: THREE.Vector3) => new THREE.Vector3(x, z, -y)
+  const euler = new THREE.Euler().setFromRotationMatrix(
+    new THREE.Matrix4().makeBasis(three(right), three(up), three(back).negate()),
+    'YZX',
+  )
+  const degrees = [euler.x, -euler.z, euler.y].map((n) => Math.round(THREE.MathUtils.radToDeg(n) * 10) / 10 + 0) as V3
+  return degrees[0] || degrees[1] ? degrees : degrees[2]
+}
+
+function* leaning(shape: Shape): Generator<Part> {
+  const bases: [THREE.Vector3, THREE.Vector3, THREE.Vector3][] = []
+  for (const pair of [facesOf(shape), principalOf(shape)]) {
+    if (!pair) continue
+    const axes = [...pair, pair[0].clone().cross(pair[1])]
+    // Each to the axis it is nearest to, so that the angles stay small.
+    const order: THREE.Vector3[] = []
+    for (const k of [2, 0, 1]) {
+      const next = axes.reduce((m, one) => (Math.abs(one.getComponent(k)) > Math.abs(m.getComponent(k)) ? one : m))
+      axes.splice(axes.indexOf(next), 1)
+      order[k] = next.multiplyScalar(next.getComponent(k) < 0 ? -1 : 1)
+    }
+    const [right, , up] = order as [THREE.Vector3, THREE.Vector3, THREE.Vector3]
+    const back = up.clone().cross(right)
+    if (Math.min(right.x, back.y, up.z) > 0.9999) continue
+    if (bases.some(([r, b, u]) => Math.min(r.dot(right), b.dot(back), u.dot(up)) > 0.998)) continue
+    bases.push([right, back, up])
+  }
   const turn = (corners: ArrayLike<number>, matrix: THREE.Matrix4) => {
     const at = new THREE.Vector3()
     return Array.from({ length: corners.length / 3 }, (_, i) =>
@@ -166,19 +275,32 @@ function* leaning(shape: Shape): Generator<Part> {
         .toArray(),
     ).flat()
   }
-  const level = shapeOf('', '', '', turn(shape.corners, own.clone().transpose()))
-  const size = level.high.map((v, k) => Math.max(0.001, v - level.low[k]!)) as V3
-  const [x, y] = middleOf(level)
-  // As objects.ts turns parts: plan axes x, y, z are three's x, -z, y.
-  const three = ({ x, y, z }: THREE.Vector3) => new THREE.Vector3(x, z, -y)
-  const euler = new THREE.Euler().setFromRotationMatrix(
-    new THREE.Matrix4().makeBasis(three(right), three(up), three(back).negate()),
-    'YZX',
-  )
-  const degrees = [euler.x, -euler.z, euler.y].map((n) => Math.round(THREE.MathUtils.radToDeg(n) * 10) / 10 + 0) as V3
-  const rotate = degrees[0] || degrees[1] ? degrees : degrees[2]
-  const tries = [...soft(size, [x, y, level.low[2]]), ...boards(level, 2, size[2])]
-  for (const part of tries) yield { ...part, at: all(turn(part.at!, own)), rotate }
+  for (const [right, back, up] of bases) {
+    // As it is when these are the axes, then turned back.
+    const own = new THREE.Matrix4().makeBasis(right, back, up)
+    const level = shapeOf('', '', '', turn(shape.corners, own.clone().transpose()))
+    const size = level.high.map((v, k) => Math.max(0.001, v - level.low[k]!)) as V3
+    const [x, y] = middleOf(level)
+    const rotate = rotateFor(right, back, up)
+    const flipped = rotateFor(right, back.clone().negate(), up.clone().negate())
+    const isRoundish =
+      Math.abs(size[0] - size[1]) <= 0.08 * Math.max(size[0], size[1]) && Math.min(...size) > 0.015 && size[2] > 0.025
+    const levelTries = [
+      ...soft(size, [x, y, level.low[2]], level),
+      ...boards(level, 2, size[2]),
+      ...(isRoundish ? [...turned(level, size, [x, y, level.low[2]], new Surface([level]))] : []),
+    ]
+    for (const part of levelTries) {
+      const isFlipped = Array.isArray(part.rotate) && part.rotate[0] === 180
+      const rot = isFlipped ? flipped : rotate
+      yield {
+        ...part,
+        at: all(turn(part.at!, own)),
+        rotate: rot,
+        ...(part.cut && { cut: part.cut.map((cut) => ({ ...cut, at: all(turn(cut.at!, own)), rotate: rot })) }),
+      }
+    }
+  }
 }
 
 // ── Cut out of a board ──────────────────────────────────────────────────────
@@ -239,29 +361,125 @@ function* bands(shape: Shape, axis: 0 | 1 | 2, thick: number): Generator<Part> {
 
 // ── Round ones ──────────────────────────────────────────────────────────────
 
+/** Simplifies an open polyline (2D or 3D) with Ramer-Douglas-Peucker. */
+function simplifyLine<P extends readonly number[]>(points: readonly P[], off: number): P[] {
+  const keep = (from: number, to: number): number[] => {
+    const [a, b] = [points[from]!, points[to]!]
+    const way = a.map((v, k) => b[k]! - v)
+    const lenSq = way.reduce((s, v) => s + v * v, 0)
+    let [most, at] = [off, 0]
+    for (let i = from + 1; i < to; i++) {
+      const p = points[i]!
+      const t = lenSq ? Math.max(0, Math.min(1, p.reduce((s, v, k) => s + (v - a[k]!) * way[k]!, 0) / lenSq)) : 0
+      const far = Math.sqrt(p.reduce((s, v, k) => s + (v - a[k]! - t * way[k]!) ** 2, 0))
+      if (far > most) [most, at] = [far, i]
+    }
+    return at ? [...keep(from, at), at, ...keep(at, to)] : []
+  }
+  return [0, ...keep(0, points.length - 1), points.length - 1].map((i) => points[i]!)
+}
+
 /** Heights at which it is cut, close to its ends as well. */
 const SHARES = [0.01, 0.06, 0.15, 0.3, 0.5, 0.7, 0.85, 0.94, 0.99]
 
-function* turned(shape: Shape, size: V3, at: V3): Generator<Part> {
+function* turned(shape: Shape, size: V3, at: V3, surface?: Surface): Generator<Part> {
   const wide = Math.max(size[0], size[1])
-  if (Math.abs(size[0] - size[1]) > 0.04 * wide) return
-  const rings = SHARES.map((share) => [share, cutAt(shape, 2, shape.low[2] + share * size[2])[0]] as const)
-  if (rings.some(([, line]) => !line)) return
-  const widths = rings.map(([, line]) => (line!.rect[2] - line!.rect[0]) / wide)
+  if (Math.abs(size[0] - size[1]) > 0.06 * wide || size[2] < 0.008) return
+  const steps = 20
+  const raw: { share: number; width: number; hole?: number }[] = []
+  for (let i = 0; i <= steps; i++) {
+    const share = i === 0 ? 0.01 : i === steps ? 0.99 : i / steps
+    const [outer, inner] = cutAt(shape, 2, shape.low[2] + share * size[2])
+    if (!outer) return
+    const width = Math.max(outer.rect[2] - outer.rect[0], outer.rect[3] - outer.rect[1]) / wide
+    const hole = inner && inner.area < -1e-5 ? (inner.rect[2] - inner.rect[0]) / wide : undefined
+    raw.push({ share: i === 0 ? 0 : i === steps ? 1 : share, width, hole })
+  }
+  const [w0, w1] = [raw[0]!.width, raw.at(-1)!.width]
   yield { shape: 'cylinder', size: all(size), at }
-  const top = widths[0]! > 0 ? mm(widths.at(-1)! / widths[0]!) : 0
+  const top = w0 > 0 ? mm(w1 / w0) : 0
   if (top >= 0.05 && top <= 10)
     yield {
       shape: 'cylinder',
-      size: [mm(widths[0]! * wide), mm(widths[0]! * wide), mm(size[2])],
+      size: [mm(w0 * wide), mm(w0 * wide), mm(size[2])],
       at,
       top,
     }
-  yield {
-    shape: 'turned',
-    size: all(size),
-    at,
-    profile: rings.map(([share], i) => [mm(widths[i]!), i ? (i === 8 ? 1 : share) : 0] as P2),
+  const prof = simplifyLine(
+    raw.map(({ share, width }) => [width, share] as P2),
+    0.008,
+  ).map(([w, h]): P2 => [mm(w), mm(h)])
+  if (prof.length >= 2 && prof.length <= 40)
+    yield {
+      shape: 'turned',
+      size: all(size),
+      at,
+      profile: prof,
+    }
+  // Open-ended or hollow round shells: lampshades, pots, bowls, bell hoods.
+  if (!surface || wide < 0.04 || size[2] < 0.02) return
+  const [mx, my] = middleOf(shape)
+  const topOpen =
+    raw.at(-1)!.hole !== undefined || surface.nearest([mx, my, shape.high[2]]).far > (0.35 * (w1 * wide)) / 2
+  const botOpen = raw[0]!.hole !== undefined || surface.nearest([mx, my, shape.low[2]]).far > (0.35 * (w0 * wide)) / 2
+  if (!topOpen && !botOpen) return
+  const holes = raw.filter((r) => r.hole !== undefined)
+  const wall = mm(
+    Math.max(
+      0.003,
+      holes.length
+        ? Math.min(
+            0.03,
+            ((holes[Math.floor(holes.length / 2)]!.width - holes[Math.floor(holes.length / 2)]!.hole!) * wide) / 2,
+          )
+        : 0.003,
+    ),
+  )
+  const sectionsOf = (flip: boolean) =>
+    (flip ? prof.toReversed() : prof).map(([w, h]) => {
+      const z = mm((flip ? 1 - h : h) * size[2])
+      const d = mm(Math.max(0.004, w * wide))
+      return [z, d, d]
+    })
+  const dedup = (secs: number[][]) => secs.filter((s, i) => !i || s[0]! - secs[i - 1]![0]! >= 0.002)
+  if (topOpen && !botOpen) {
+    const sections = dedup(sectionsOf(false))
+    if (sections.length >= 2) {
+      yield { shape: 'body', sections, at, hollow: wall }
+      if (sections.length <= 4) yield { shape: 'body', sections, at, hollow: wall, sharp: true }
+    }
+  } else if (botOpen && !topOpen) {
+    const sections = dedup(sectionsOf(true))
+    const flippedAt = all([mx, my, shape.high[2]])
+    if (sections.length >= 2) {
+      yield { shape: 'body', sections, at: flippedAt, rotate: [180, 0, 0], hollow: wall }
+      if (sections.length <= 4)
+        yield { shape: 'body', sections, at: flippedAt, rotate: [180, 0, 0], hollow: wall, sharp: true }
+    }
+  } else if (top >= 0.1 && top <= 10) {
+    // Open at both ends (drum or conical lampshade): outer cylinder cut by inner cylinder.
+    const [d0, d1] = [w0 * wide, w1 * wide]
+    const pad = 0.01
+    const slope = (d1 - d0) / size[2]
+    const in0 = d0 - 2 * wall - slope * pad
+    const in1 = d1 - 2 * wall + slope * pad
+    const inTop = in0 > 0.004 ? mm(in1 / in0) : 0
+    if (in0 > 0.004 && in1 > 0.004 && inTop >= 0.05 && inTop <= 10) {
+      yield {
+        shape: 'cylinder',
+        size: [mm(d0), mm(d0), mm(size[2])],
+        at,
+        ...(Math.abs(top - 1) > 0.01 && { top }),
+        cut: [
+          {
+            shape: 'cylinder',
+            size: [mm(in0), mm(in0), mm(size[2] + 2 * pad)],
+            at: all([at[0], at[1], at[2] - pad]),
+            ...(Math.abs(inTop - 1) > 0.01 && { top: inTop }),
+          },
+        ],
+      }
+    }
   }
 }
 
@@ -303,22 +521,37 @@ function* bodies(shape: Shape): Generator<Part> {
 
 /** A thin one that goes around and comes back: a rim, a hoop, the piping of a cushion. */
 function* loops(shape: Shape, axis: 0 | 1 | 2, size: V3): Generator<Part> {
-  const count = 18
+  const count = 48
   const [a, b] = ALONG[axis]
-  if (!size[a] || !size[b]) return
+  // A loop is much wider across its plane than thick along its axis.
+  if (!size[a] || !size[b] || size[axis] > 0.5 * Math.min(size[a], size[b])) return
   const middle = middleOf(shape)
   const slotOf = (at: V3) => {
     const turn = Math.atan2((at[b] - middle[b]) / size[b], (at[a] - middle[a]) / size[a])
     return Math.floor((turn / Math.PI / 2 + 0.5) * count) % count
   }
   const sums = Array.from({ length: count }, () => [0, 0, 0, 0])
-  for (const at of placesOn([shape], 1000)) for (const [k, v] of [...at, 1].entries()) sums[slotOf(at)]![k]! += v
+  for (const at of placesOn([shape], 1200)) for (const [k, v] of [...at, 1].entries()) sums[slotOf(at)]![k]! += v
   if (sums.some(([, , , n]) => !n)) return
-  const path = sums.map(([x, y, z, n]) => all([x! / n!, y! / n!, z! / n!]))
+  const dense = sums.map(([x, y, z, n]): V3 => [x! / n!, y! / n!, z! / n!])
   const [from] = cutAt(shape, a, middle[a])
-  if (!from) return
-  const thick = mm(Math.min(from.rect[2] - from.rect[0], from.rect[3] - from.rect[1]))
-  if (thick > 0.001 && thick < Math.min(size[a], size[b]) * 0.2) yield { shape: 'tube', path, closed: true, thick }
+  const [side] = cutAt(shape, b, middle[b])
+  const widths = [from, side]
+    .filter((one): one is Line => !!one)
+    .map((one) => Math.min(one.rect[2] - one.rect[0], one.rect[3] - one.rect[1]))
+  if (!widths.length) return
+  const thick = mm(Math.min(...widths))
+  if (thick <= 0.001 || thick >= Math.min(size[a], size[b]) * 0.25) return
+  // Simplify the closed loop so rectangular cushion piping keeps sharp corners instead of cutting across them.
+  const reach = Math.max(size[a], size[b])
+  const closed = [...dense, dense[0]!]
+  const corners = simplifyLine(closed, Math.max(0.003, reach * 0.005))
+    .slice(0, -1)
+    .map(all)
+  if (corners.length >= 3 && corners.length <= 36)
+    yield { shape: 'tube', path: corners, closed: true, thick, bend: mm(Math.min(0.03, reach * 0.04)) }
+  const coarse = Array.from({ length: 18 }, (_, i) => all(dense[Math.floor((i * count) / 18)]!))
+  yield { shape: 'tube', path: coarse, closed: true, thick }
 }
 
 /** Rods, legs and rails: along the middles of cuts across the longest way through it. */
@@ -335,7 +568,7 @@ function* bars(shape: Shape): Generator<Part> {
       point[axis] = level
       point[ALONG[axis][0]] = (w + e) / 2
       point[ALONG[axis][1]] = (s + n) / 2
-      return { point, area: line.area }
+      return { point, area: line.area, w: e - w, h: n - s }
     })
     if (cuts.some((one) => !one)) continue
     const [first, last] = [cuts[0]!, cuts[4]!]
@@ -352,8 +585,23 @@ function* bars(shape: Shape): Generator<Part> {
     const top = Math.round((thickAt(last) / thickAt(first)) * 100) / 100
     if (!Number.isFinite(top) || top < 0.05 || top > 10) continue
     // One that stands on something is cut level there.
-    const more = { thick, ...(Math.abs(top - 1) > 0.05 && { top }), ...(axis === 2 && { foot: true }) }
-    yield { shape: 'tube', path: [all(from), all(to)], ...more }
-    yield { shape: 'tube', path: [all(from), ...cuts.slice(1, 4).map((one) => all(one!.point)), all(to)], ...more }
+    const foot = axis === 2 ? { foot: true } : {}
+    const more = { thick, ...(Math.abs(top - 1) > 0.05 && { top }), ...foot }
+    const straight = [all(from), all(to)]
+    const curved = [all(from), ...cuts.slice(1, 4).map((one) => all(one!.point)), all(to)]
+    yield { shape: 'tube', path: straight, ...more }
+    yield { shape: 'tube', path: curved, ...more }
+    // Non-linear taper (flared legs): width at every station along the path.
+    const widths = [first, ...cuts.slice(1, 4), last].map((one) => mm(Math.max(0.002, thickAt(one!))))
+    if (widths.some((w, i) => Math.abs(w - (widths[0]! + ((widths[4]! - widths[0]!) * i) / 4)) > 0.004))
+      yield { shape: 'tube', path: curved, thick: mm(Math.max(...widths)), widths, ...foot }
+    // Rectangular bar or leg: flat strip cross-section.
+    const mid = cuts[2]!
+    const squareness = mid.area / Math.max(1e-9, mid.w * mid.h)
+    if (squareness > 0.86 && mid.w > 0.004 && mid.h > 0.004 && Math.min(mid.w, mid.h) < length * 0.5) {
+      const strip: P2 = [mm(first.w * Math.sqrt(slant)), mm(first.h * Math.sqrt(slant))]
+      if (strip[0] >= 0.002 && strip[1] >= 0.002)
+        yield { shape: 'tube', path: straight, thick: strip, ...(Math.abs(top - 1) > 0.05 && { top }), ...foot }
+    }
   }
 }

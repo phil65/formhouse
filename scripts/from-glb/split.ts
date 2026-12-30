@@ -309,13 +309,14 @@ function jumpPlaneSets(shape: Shape, axis: 0 | 1 | 2): number[][] {
   }
   type Seen = ReturnType<typeof seenAt>
   const differs = (a: Seen, b: Seen) =>
-    a.count !== b.count || Math.abs(a.area - b.area) > 0.25 * Math.max(a.area, b.area)
+    a.count !== b.count || Math.abs(a.area - b.area) > 0.35 * Math.max(a.area, b.area)
   const found: { at: number; split: boolean; jump: number }[] = []
   const steps = 24
-  const pad = Math.min(0.012, (high - low) * 0.1)
+  const span = high - low
+  const pad = Math.min(0.012, span * 0.1)
   let [from, before] = [low + pad, seenAt(low + pad)]
   for (let i = 1; i <= steps; i++) {
-    const to = low + pad + ((high - low - 2 * pad) * i) / steps
+    const to = low + pad + ((span - 2 * pad) * i) / steps
     const after = seenAt(to)
     if (differs(before, after)) {
       let [a, b] = [from, to]
@@ -325,6 +326,11 @@ function jumpPlaneSets(shape: Shape, axis: 0 | 1 | 2): number[][] {
         else a = middle
       }
       const split = before.count !== after.count
+      // Ignore pure area tapers near rounded outer shoulders; keep topology splits anywhere inside `pad`.
+      if (!split && (a - low < 0.12 * span || high - b < 0.12 * span)) {
+        ;[from, before] = [to, after]
+        continue
+      }
       // Step slightly toward the multi-piece side so a fillet at the junction doesn't keep legs glued together.
       const at = split
         ? before.count > after.count
@@ -340,13 +346,6 @@ function jumpPlaneSets(shape: Shape, axis: 0 | 1 | 2): number[][] {
   const sets: number[][] = []
   const bySplit = found.filter((one) => one.split).toSorted((a, b) => b.jump - a.jump)
   if (bySplit.length) sets.push([bySplit[0]!.at])
-  if (bySplit.length > 1)
-    sets.push(
-      bySplit
-        .slice(0, 2)
-        .map(({ at }) => at)
-        .toSorted((a, b) => a - b),
-    )
   const strong = found
     .toSorted((a, b) => b.jump - a.jump)
     .slice(0, 2)

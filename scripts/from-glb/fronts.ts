@@ -1,5 +1,6 @@
 /** What moves: drawers slide out and doors swing, with all that sits on them, and there is something behind them. */
 import type { Cut } from '../../src/house/schema'
+import { shiftPart } from './fit'
 import type { NamedKind } from './names'
 import { partShapes, type Shape, type V3 } from './mesh'
 import { around, boxPart, filledBy } from './split'
@@ -52,7 +53,7 @@ export function itemsOf(kinds: readonly NamedKind[]): Item[] {
       kind,
       from: bit.from,
       surface,
-      part: { ...part, at: move(part.at as V3) },
+      part: shiftPart(part, [by[0]!, by[1]!, 0]),
       low: move(low),
       high: move(high),
     }
