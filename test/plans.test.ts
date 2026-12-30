@@ -193,6 +193,21 @@ test('bad input, conflicting wishes and an impossible area are explained at thei
   expect(result.problems.some((p) => p.severity === 'warning' && (p.field === 'near' || p.field === 'away'))).toBe(true)
 })
 
+test('rooms that are to be side by side come to one storey, and a pair that can not says why', () => {
+  const big: PlanWishes = { storeys: 2, bedrooms: 3, baths: 2, rooms: ['dining', 'study', 'storeroom'] }
+  const storey = (wishes: PlanWishes, id: string) =>
+    growPlan(wishes).house!.floors.findIndex((f) => f.rooms.some((r) => r.id === id))
+  // By themselves the second bath is downstairs and the bedroom is not.
+  expect(storey(big, 'bath-2')).toBe(0)
+  const near: PlanWishes = { ...big, near: [['bedroom', 'bath-2']] }
+  expect(storey(near, 'bath-2')).toBe(storey(near, 'bedroom'))
+  expect(growPlan(near).problems.filter((p) => p.field === 'near')).toEqual([])
+  const all = ['bedroom', 'children', 'children-2', 'bath', 'bath-2'].map((id): [string, string] => ['kitchen', id])
+  const { house, problems } = growPlan({ ...big, near: all })
+  expect(house).toBeDefined()
+  expect(problems.some((p) => p.field === 'near' && p.message.includes('on two storeys'))).toBe(true)
+}, 30_000)
+
 test('the rooms guide starts a new house in one undoable program, a refusal changes nothing', async () => {
   const original = blankHouse('Home', { floor: 'Ground', room: 'Room' })
   const store = new HouseStore({ original })

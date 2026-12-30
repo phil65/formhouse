@@ -119,7 +119,7 @@ if (house) {
 | `type` | `hall` around the entrance and stairs, `corridor` between two rows, `open` with wide passages through living spaces. On one storey also `shotgun` with rooms in a line, or `flat` off a shared stairwell, which is outside the area. |
 | `street`, `garden`, `sun` | Each of `north`, `east`, `south`, `west`. Street and sun default to south, garden to the back. Living and dining prefer the garden and sun. For a garden kitchen opposite the street use `kitchen: 'back'`. |
 | `sizes` | By room id in m², e.g. `{ study: 12, living: [20, 26] }`. One number allows 10% either way. Include the room in the wishes. |
-| `near`, `away` | Up to 32 pairs of room ids each, e.g. `near: [['kitchen', 'dining']]`. Near wants a shared wall long enough for a door. Away wants no shared wall. |
+| `near`, `away` | Up to 32 pairs of room ids each, e.g. `near: [['kitchen', 'dining']]`. Near wants a shared wall long enough for a door, so both rooms go to one storey where there is space. Living room, kitchen and dining room stay downstairs. Away wants no shared wall. |
 | `seed` | Whole number from 0, default 1. Another seed tries other divisions. |
 
 Living room and kitchen are always there. Extra space can become a dining room, study, sitting room or storeroom.

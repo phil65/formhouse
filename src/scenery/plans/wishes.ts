@@ -262,7 +262,48 @@ function levelsOf(needs: Need[], storeys: number, area: number, near: [string, s
       const floor = close ?? lightest(levels)
       floor.push(one)
     }
+  together(levels, near, (area / storeys) * 1.04)
   return levels
+}
+
+/**
+ * Rooms that want a common wall have to be on one storey first: move one of them, or let it change places with another.
+ * Living, cooking and dining stay downstairs, and a storey keeps its bath.
+ */
+function together(levels: Need[][], near: [string, string][], most: number) {
+  const stays = (n: Need) => [LIVING, KITCHEN, DINING].includes(n.purpose)
+  const levelOf = (all: Need[][], id: string) => all.findIndex((l) => l.some((n) => n.id === id))
+  const apart = (all: Need[][]) => near.filter(([a, b]) => levelOf(all, a) !== levelOf(all, b))
+  const baths = (all: Need[][]) => all.filter((l) => l.some((n) => n.purpose === BATH)).length
+  const fullest = (all: Need[][]) => Math.max(...all.map(sum))
+  // Each round leaves fewer pairs apart, so there are no more rounds than pairs.
+  for (let left = apart(levels); left.length; left = apart(levels)) {
+    const limit = Math.max(most, fullest(levels))
+    const trials = left.flatMap(([a, b]) =>
+      [
+        [a, b],
+        [b, a],
+      ].flatMap(([id, other]) => {
+        const from = levelOf(levels, id!)
+        const to = levelOf(levels, other!)
+        const one = levels[from]!.find((n) => n.id === id)!
+        if (stays(one)) return []
+        const back = [undefined, ...levels[to]!.filter((n) => !stays(n) && n.id !== other)]
+        return back.map((two) =>
+          levels.map((l, i) => {
+            if (i === from) return [...l.filter((n) => n !== one), ...(two ? [two] : [])]
+            return i === to ? [...l.filter((n) => n !== two), one] : l
+          }),
+        )
+      }),
+    )
+    const [best] = trials
+      .filter((all) => all.every((l) => l.length) && baths(all) >= baths(levels) && fullest(all) <= limit)
+      .map((all) => ({ all, apart: apart(all).length, full: fullest(all) }))
+      .sort((a, b) => a.apart - b.apart || a.full - b.full)
+    if (!best || best.apart >= left.length) return
+    levels.splice(0, levels.length, ...best.all)
+  }
 }
 
 function checkNames(w: PlanWishes, ids: string[]) {

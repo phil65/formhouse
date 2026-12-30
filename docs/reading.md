@@ -6,7 +6,7 @@ detail before relying on it. Ideas without a paper of their own are in [generato
 | What | Idea to take | State |
 | --- | --- | --- |
 | [Rooms first, the hallway last](#rooms-first-the-hallway-last) | hallways with a bend, as one more type of plan | idea |
-| [Which rooms touch comes first](#which-rooms-touch-comes-first) | patterns of rooms that no cutting gives; neighbours from a sentence | measured: `near` holds on one storey, not over two |
+| [Which rooms touch comes first](#which-rooms-touch-comes-first) | patterns of rooms that no cutting gives; neighbours from a sentence | measured: `near` holds, and was mended for two storeys |
 | [From few wishes to a whole list of rooms](#a-survey-and-two-of-its-sources) | what goes together is rolled together, not one by one | idea |
 | [Three plans, each best at something](#three-plans-each-best-at-something) | show what one gives up for what, not one winner | idea, cheap |
 | [Large buildings from real ones](#large-buildings-from-real-ones) | schools, hotels and offices: corridors as streets, rooms as plots | idea |
@@ -46,8 +46,8 @@ What there is: `src/scenery/plans` places hall and stairs, divides the rest by c
 | ten rooms on two storeys, 2 to 4 pairs by chance | 40 of 108 |
 | the same, 6 and 8 pairs | 85 of 168 |
 
-So the cuts are not what fails. All 40 of the fourth row, and 83 of the 85 below, were lost before anything was drawn: `levelsOf` in `wishes.ts` had put the two rooms on different storeys. It listens to `near` only for rooms like a study or a store, not for bedrooms, baths and
-the kitchen. **That is worth more than any of these algorithms**: let `near` have a say there, or tell that the two are on different storeys and not "try another seed", which can't help. Some of these wishes no sensible house would fulfil, such as a bedroom beside the kitchen upstairs.
+So the cuts are not what fails. All 40 of the fourth row, and 83 of the 85 below, were lost before anything was drawn: the rooms had been put on different storeys, and only a study, a sitting room or a store went after its `near`. **Mended the same day**: rooms move or change places
+between storeys for it. The same lists with 2 to 4 pairs then fail in 21 of 108, those with 6 pairs in 21 of 72 instead of 41. What is left asks for more than a storey holds, or contradicts itself, and the warning says that.
 
 ### Large buildings from real ones
 

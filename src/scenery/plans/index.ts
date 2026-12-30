@@ -107,9 +107,15 @@ function remarks(brief: Brief, { floors, shell }: Choice, house: House): Problem
         j = order.findIndex((n) => n.id === b)
       return i >= 0 && j >= 0 && (wide ? layout.links : layout.borders).some((s) => joins(s, i, j))
     })
+  const storeyOf = (id: string) => floors.findIndex(({ order }) => order.some((n) => n.id === id))
   for (const key of ['near', 'away'] as const)
     for (const [a, b] of w[key] ?? []) {
-      if (nextTo(a, b, key === 'near') !== (key === 'near'))
+      if (key === 'near' && storeyOf(a) !== storeyOf(b))
+        note(
+          key,
+          `${a} and ${b} are on two storeys, and another seed won't change that. Living room, kitchen and dining room are always downstairs. Leave the pair out, give more area or plan one storey`,
+        )
+      else if (nextTo(a, b, key === 'near') !== (key === 'near'))
         note(
           key,
           `${a} and ${b} ${key === 'near' ? 'have no common wall wide enough for a door' : 'share a wall'} in this division. Try another seed or type`,

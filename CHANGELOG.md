@@ -4,6 +4,7 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- **`near` has a say in which storey a room comes to**: `near: [['bedroom', 'bath-2']]` brings both to one storey where there is space, before only a study, a sitting room or a store did that. A pair that stays on two storeys says so, and no longer to try another seed. Without `near` the plans are the same.
 - [`quantities(house)`](docs/quantities.md): what a house needs, worked out when asked. Square metres of floors, walls, ceilings and roofs by surface, metres of skirting board, openings by size and pieces by kind with how many, for the house and for each room. In programs of an agent `quantities()`.
 - [`product`](docs/quantities.md#products) says which product of a shop a thing is, at the thing or in the `meta` of a `*.prop.ts`: `brand`, `name`, `mpn`, `gtin` (its check digit has to be right) and `url`. `quantities` counts by it.
 - `roomArea` takes the floor off once where the openings of two stairs lie over each other.
