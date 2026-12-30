@@ -356,3 +356,40 @@ Recommended, not decided by the owner:
 - **Moving a wall takes along** (built) what lies on that wall alone; what reaches over several storeys stays and is told.
 - **One piece per wall and storey** is what a style should make, as `timber` does. The starter style of contexter (`src/lib/scenery-files/default-style.ts`) makes one per side up to the gable, and agents copy it. `harbour`, `brownstone`, `warehouse`, `downtown` and
   `crooked` do so, too; they need no change until somebody moves walls there.
+
+## Things as they are in life: material, mass, product (2026-12-30)
+
+Asked by the owner: prices, then mass, then an identifier of the product a thing is. Nothing of it is decided or built. They
+are three facts of different kinds, and only the first is ours already.
+
+**Material** is what the others hang on. A surface names one (`wood:#b98d63`), and every part has a surface. But it is the skin:
+`plaster` lies on a wall of brick, `lacquer`, `stripes` and a bare color say nothing of what is below. A table of what each
+name weighs (kg/m³) would do for wood, stone, metal, glass and ceramic; the rest needs a word of its own beside the surface.
+
+**Mass** follows from volume and material, so it is worked out, never written: a chair of solid parts comes out right, a sofa
+as a block of cloth doesn't. So a piece may say its `mass` in `meta`, which wins. formcad has the same already
+(`MATERIALS`, `analyze`, `generateBom`) for what is printed or milled, by one material for the whole part. What it is good for
+here: how a thing falls, slides or tips in a film, and what a floor or a shelf carries. Physics stays as
+[architecture](architecture.md) says: simulated once from a seed, kept as motion, looked up by the second. A game would need
+more than mass: a rough shape for touching (`hull.ts` has one), friction, and a loop, which is the host's.
+
+**Product** is what links a thing to the one in a shop. In the words of [schema.org](https://schema.org/Product):
+
+```js
+product: { brand: 'IKEA', name: 'BILLY', mpn: '…', gtin: '…', url: 'https://…' } // all optional
+```
+
+- `gtin` is the number below the barcode (EAN, UPC), the same everywhere, 8, 12, 13 or 14 digits with a check digit. It goes
+  into IFC as it is (`Pset_ManufacturerTypeInformation`: `GlobalTradeItemNumber`, `ArticleNumber`, `Manufacturer`).
+  The EU's product passports name it, too; one for furniture is planned, not before 2028.
+- Much has none that one could find: brands with own numbers only (`brand` and `mpn` are a key as well), what a carpenter
+  makes, what is old. Hence several fields, and `url` for people.
+- It belongs to a piece (`meta` of a `*.prop.ts`), and to a single object, which wins. A color or size of a product has its
+  own number, so it can depend on the options.
+- Checks it allows: digits that can't be right; sizes that are not the product's.
+
+**Price is not in the house.** It is another one tomorrow and in the next shop. It is a table of the host, by `gtin`, `mpn`, kind
+of piece or material, multiplied by what is counted here. That count is worth having first: `quantities(house)` with m² of each
+floor and wall surface, metres of skirting, openings and pieces by kind.
+
+In this order: `quantities`, `product`, density with `mass`. The first two are small and don't touch what is there.
