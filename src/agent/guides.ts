@@ -86,9 +86,9 @@ const topics = (examples: Examples): Topic[] => [
   },
   {
     name: 'rooms',
-    description: 'For rooms, storeys, walls that move.',
+    description: 'For new houses and rooms.',
     simple:
-      'addRoom({beside: id, side: "east", size: [4, 3], name, from}), split(id, {side: "north", size: 3}), join(id, id), addStorey({stairs: "hall"}), moveWall(id, metres).',
+      'growPlan(wishes), addRoom({beside: id, side: "east", size: [4, 3], from}), split(id, {side: "north", size: 3}), join(id, id), addStorey(), moveWall(id, metres).',
     body:
       ROOMS +
       `\n\nStandard pieces to use with from where the host takes files\n${Object.keys(STANDARD_PIECES).join(', ')}.`,
@@ -140,6 +140,10 @@ export const guideLines = (examples: Examples): string =>
     .join('\n')
 
 const ROOMS = `Each does all of it in one step: walls that meet, outlines, a door, a roof. When it doesn't fit nothing changes, and the error says what would. What comes out are ordinary walls, rooms and doors: change them one by one afterwards. Sizes in metres, from the middle of one wall to that of the next.
+- Only for a whole new home. growPlan({people: 4, area: 130, storeys: 2, kitchen: "back", rooms: ["study"], seed: 7}) replaces the whole house including the plot and things, keeping its name. Returns room ids. Look at each floor and tell the person what couldn't fit. To change the present house use the other calls below.
+  Everything is optional. area in m² for all storeys together, or size: [width along street, depth]. storeys 1 to 3. shape: "compact", "long", "L" or "courtyard". type: "hall", "corridor", "open" or, for one storey, "flat" or "shotgun" (long row).
+  street, garden and sun each take a compass side like "south". The living room likes garden and sun. kitchen: "front", "left", "right" or "back" seen from the street. bedrooms counts children and guests too, baths counts bathrooms. rooms adds any of study, dining, sitting, children, guestroom, storeroom. Living room and kitchen are always there.
+  By room id, sizes: {living: [20, 26], study: 12} in m² (one number aims within 10%), near: [["study", "living"]] for a common wall, away: [["bedroom", "kitchen"]] to keep apart. Repeated ids have numbers from 2, as in "bath-2". Another seed tries other divisions.
 - addRoom({beside: roomId, side: "north"|"east"|"south"|"west", size: [west to east, south to north], name, from, at, door, roof}) returns the id of the new room. It shares the wall of the house that is there. size: 3 = only how far it goes out, as long as that side. at: how many metres from the southern or western end of that side it begins. Windows that looked out there move aside or go, which is told. It has a flat roof where nothing is over it (roof: false: none) and no window yet: add("window", {}, wallId), its walls are called after it, "bedroom-2-west".
 - split(roomId, {side, size, name, from, door}): the part at that side, so many metres deep, becomes a room of its own; returns its id. The other part keeps the id, name and what furnishes it. Things of the person that stand where the wall is now have to be moved.
   A corner of it instead, so that bed and window stay where they are: side: "south-west", size: [west to east, south to north]. Two walls then, the door in one of them.

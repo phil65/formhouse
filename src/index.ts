@@ -45,6 +45,7 @@ export {
   splitRoom,
 } from './house/room-ops.js'
 export { addStorey, type NewStorey } from './house/storey.js'
+export { growPlan, type PlanWishes, type PlanGrowth } from './scenery/plans/index.js'
 export { outlineAround } from './house/walls.js'
 export { closest, entries, find, type Found, type Kind } from './house/find.js'
 export { HouseStore, type StoreOptions } from './house/store.js'

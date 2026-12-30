@@ -89,6 +89,58 @@ They are for [the step that makes the insides](scenery.md#inside-the-houses), or
   styles), a larger plot or another seed help. A style that hears wishes [refuses](scenery.md#styles-that-hear-the-wishes) what can't be.
 - A house with an inside of its own keeps that, whatever is wished: those of `toadstool` have one round room a storey, a living room and a bedroom.
 
+## A floor plan from wishes
+
+When the rooms decide the shape of the house, start with `growPlan` from `formhouse` or `formhouse/scenery`.
+It takes the [wishes above](#wishes-for-the-rooms) and the fields below, all optional, together in one object.
+
+```ts
+import { growPlan, fillProps } from 'formhouse'
+
+const { house, problems } = growPlan({
+  people: 4, area: 130, storeys: 2, street: 'north', garden: 'south',
+  kitchen: 'back', rooms: ['study'], seed: 7,
+})
+if (house) {
+  const { house: furnished } = await fillProps(house, {})
+  // Show furnished and keep house for editing and saving.
+}
+```
+
+| Field | What it decides |
+| --- | --- |
+| `area` | Target in m² between the walls, all storeys together, up to 600. Includes hall and landings. Without it the rooms decide how big the house is. |
+| `size` | Instead of `area`, give `[width along the street, depth]` between wall centres in metres, 3.5 to 32 each. A wing or court leaves part of this rectangle open. |
+| `people` | 1 to 13. Allows one shared bedroom for the first two people and one each after that. An explicit `bedrooms` wins. Otherwise the space suggests how many. |
+| `storeys` | 1 to 3, usually 1. By default at least one bath per storey and one per three bedrooms, rounded up. |
+| `shape` | `compact`, `long` (deep from the street), `L` or `courtyard`. Usually compact. |
+| `type` | `hall` around the entrance and stairs, `corridor` between two rows, `open` with wide passages through living spaces. On one storey also `shotgun` with rooms in a line, or `flat` off a shared stairwell, which is outside the area. |
+| `street`, `garden`, `sun` | Each of `north`, `east`, `south`, `west`. Street and sun default to south, garden to the back. Living and dining prefer the garden and sun. For a garden kitchen opposite the street use `kitchen: 'back'`. |
+| `sizes` | By room id in m², e.g. `{ study: 12, living: [20, 26] }`. One number allows 10% either way. Include the room in the wishes. |
+| `near`, `away` | Up to 32 pairs of room ids each, e.g. `near: [['kitchen', 'dining']]`. Near wants a shared wall long enough for a door. Away wants no shared wall. |
+| `seed` | Whole number from 0, default 1. Another seed tries other divisions. |
+
+Living room and kitchen are always there. Extra space can become a dining room, study, sitting room or storeroom.
+The ids follow the wishes, e.g. `living`, `study`, `bedroom`, `children`, `children-2`, `bath`, `bath-2`.
+Read `problems` even with a house. Warnings name missed wishes, an area off by more than 5%, or circulation taking
+12% or more. An error leaves no house. Furnishing has its own problems, reported by `fillProps`.
+
+The same call in an agent program **replaces the whole house and plot**, keeps the name and returns the room ids.
+The `rooms` guide shows how to edit it afterwards.
+
+### How the plan is chosen
+
+The hall comes first. In a trial with twelve seeds, cutting a 10 m square freely into eight rooms and taking the smallest
+street room as the hall gave 27 shared stretches long enough for a door (1.2 m). Reserving the hall before cutting gave
+53. That leaves more bedrooms with their own way in and a place for the stairs on every storey.
+
+The planner assigns rooms to storeys, tries 160 divisions and uses shared walls to find possible doors.
+Only day rooms may be on the way to another room. Two passes try swapping each pair of rooms on a storey.
+For the best twelve plans it tries sliding a partition 48 times each. Short walks, daylight, sizes and proportions,
+neighbours, walls over walls and wet rooms over wet rooms all count. The search can miss a fit.
+It draws the best candidates in order and keeps the first that passes `checkHouse`, has windows for the occupied rooms
+and lets one reach every room from the front door.
+
 ## Changes and freezing
 
 `changes` reach everything in the house by its id, outside and inside, with the rules of [all changes](programs.md#changes-by-hand): `living.sofa`,
@@ -103,4 +155,4 @@ frozen scenery. It has 60 to 350 kB.
 
 - Things of one's own beside those of the style (`objects`), and the season and the hour (`scene`), without freezing it.
 - Edits by hand that go into `changes` by themselves, as they do for rooms and pieces.
-- More wishes: a room on a storey (a bedroom on the ground floor), a side for the living room, sizes.
+- A room on a particular storey, such as a bedroom on the ground floor.

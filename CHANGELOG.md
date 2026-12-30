@@ -7,6 +7,7 @@ All notable changes to **formhouse** are documented in this file.
 - [Fitted furniture](docs/props.md#fitted-furniture) adds cube shelves, storage walls, wardrobes, kitchen runs and twelve pieces for the home. Try `fitted` in kitchens and `bunk` in children’s rooms. [Two examples](examples/fitted) share one look.
 - Rooms can furnish a classroom, office, hotel room or dormitory, gym and gallery or museum with eleven new pieces. Room programs can use `roomGrid` to spread groups across a floor, as cafés and taverns now do from 50 m².
 - A scenery can name a [climate](docs/scenery.md#climates) or choose its own mix of sixteen tree species, shrubs, avenues and orchards. Trees grow branches from the seed and cherry trees blossom in spring.
+- [`growPlan(wishes)`](docs/house.md#a-floor-plan-from-wishes) draws an editable home from room sizes, neighbours, light and the street side. Agents can start a house with it in one step.
 
 ## [0.29.0] - 2026-12-30
 

@@ -142,6 +142,7 @@ export const EXAMPLE_NAMES: Record<string, string> = {
 const HOUSE_NAMES: Record<string, string> = {
   // Houses
   house: 'Haus',
+  flat: 'Wohnung',
   'plain house': 'Einfaches Haus',
   'detached house': 'Einfamilienhaus',
   'semi-detached house': 'Doppelhaushälfte',
@@ -162,6 +163,7 @@ const HOUSE_NAMES: Record<string, string> = {
   attic: 'Dachgeschoss',
   // Rooms
   hall: 'Diele',
+  stairwell: 'Treppenhaus',
   landing: 'Flur',
   'living room': 'Wohnzimmer',
   'sitting room': 'Kleines Wohnzimmer',

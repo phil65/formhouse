@@ -1,0 +1,143 @@
+/** A new house from the rooms it needs. No style and no files, the room programs run when the host fills it. */
+import { checkHouse } from '../../house/check.js'
+import { openingRooms, roomArea } from '../../house/place.js'
+import { clearSize } from '../../house/plan.js'
+import { type Fault, type Problem, problemsIn } from '../../house/problem.js'
+import { findWay, shutRooms } from '../../house/route.js'
+import type { House } from '../../house/schema.js'
+import { cm } from '../dice.js'
+import { BATH, KITCHEN, LIVING, STORE } from '../insides/purpose.js'
+import { draw } from './draw.js'
+import { atSide, type Choice, joins, overlap, search } from './search.js'
+import { briefOf, type Brief, CannotPlan, type PlanWishes } from './wishes.js'
+
+export type { PlanWishes }
+
+export interface PlanGrowth {
+  house?: House
+  /** In the wishes. With errors there is no plan. */
+  problems: Problem[]
+}
+
+/** Everything from the front door in one search, then walk all the flights to the top. */
+function trouble(house: House, wishes: PlanWishes): string | undefined {
+  const fault = checkHouse(house)[0]
+  if (fault) return fault.message
+  if (
+    wishes.shape === 'courtyard' &&
+    !house.floors[0]!.walls.some((w) => w.openings.some((o) => o.id === 'court-door'))
+  )
+    return 'no room for a door from the hall into the court'
+  const to = house.floors.at(-1)!.rooms[1]!
+  const way = findWay(house, 'front-door', to.id)
+  if ('why' in way) return way.why
+  const shut = shutRooms(house, 'front-door')[0]
+  if (shut) return 'no way into ' + shut.id + ' from the front door'
+  for (const floor of house.floors) {
+    const lit = new Set(
+      floor.walls.flatMap((wall) =>
+        wall.openings.flatMap((o) => (o.type === 'window' ? openingRooms(floor, wall, o) : [])),
+      ),
+    )
+    for (const room of floor.rooms)
+      if (room.from && room.from !== BATH.from && !lit.has(room)) return room.id + ' has no window'
+  }
+}
+
+function remarks(brief: Brief, { floors, shell }: Choice, house: House): Problem[] {
+  const w = brief.wishes
+  const faults: Fault[] = []
+  const note = (key: keyof PlanWishes, message: string) => faults.push({ item: w, key, message, kind: 'plan' })
+  if (w.type === 'corridor' && shell.cut)
+    note('type', 'the wing interrupts the corridor. Choose a long rectangle for a continuous aisle')
+  if (w.size && (w.shape === 'long' || w.type === 'shotgun') && shell.depth < 1.35 * shell.width)
+    note('size', 'the dimensions leave a short row. Give more depth than width for a long plan')
+  if (w.size && w.shape === 'compact' && Math.max(...w.size) > 1.5 * Math.min(...w.size))
+    note('shape', 'the given size takes priority over compact. Give sides closer in length')
+  let total = 0,
+    hall = 0
+  for (const [j, { order, layout }] of floors.entries()) {
+    const floor = house.floors[j]!
+    const entry = roomArea(house, floor, floor.rooms[0]!)
+    total += entry
+    hall += entry
+    for (const [i, n] of order.entries()) {
+      const room = floor.rooms[i + 1]!
+      const actual = roomArea(house, floor, room)
+      const [x, y] = clearSize(floor, room)
+      const bay = layout.bays[i]!
+      total += actual
+      const below = floors[j - 1]
+      if (
+        n.wet &&
+        below &&
+        !below.order.some((other, k) => other.wet && overlap(bay.box, below.layout.rooms[k]!) > 0.2)
+      )
+        note('rooms', `${n.id} has no wet room directly below. Try another seed to shorten the pipe run`)
+      if (w.sizes?.[n.id] !== undefined && (actual < n.low - 0.005 || actual > n.high + 0.005))
+        note(
+          'sizes',
+          `${n.id} has ${cm(actual)} m² between its walls, wanted ${cm(n.low)} to ${cm(n.high)} m². Give it more space or loosen the range`,
+        )
+      else if (actual < n.low - 0.05 && n.purpose !== STORE)
+        note('rooms', `${n.id} has only ${cm(actual)} m², below the usual ${n.low}. Try more area or fewer rooms`)
+      if (Math.max(x, y) > 2 * Math.min(x, y) + 0.01)
+        note('shape', `${n.id} is long at ${cm(x)} by ${cm(y)} m. Try other proportions or another seed`)
+      if (n.purpose === KITCHEN && brief.kitchen !== undefined && !atSide(bay, shell, brief.kitchen))
+        note(
+          'kitchen',
+          `no place for the kitchen at the ${w.kitchen} with a window and a way to it in this plan. Try another seed or type`,
+        )
+      if (n.purpose === LIVING)
+        for (const key of ['garden', 'sun'] as const)
+          if (w[key] && !bay.faces.includes(brief[key]))
+            note(key, `the living room has no wall facing ${w[key]} here. Try another seed or street side`)
+    }
+  }
+  if (w.area && Math.abs(total - w.area) > w.area * 0.05)
+    note('area', `${cm(total)} m² remain between the walls instead of ${w.area}. Try another shape or seed`)
+  if (hall >= 0.12 * total)
+    note(
+      'type',
+      `hall and landings take ${cm((hall / total) * 100)}% including stairs. Try more area or a different type`,
+    )
+  const nextTo = (a: string, b: string, wide = true) =>
+    floors.some(({ layout, order }) => {
+      const i = order.findIndex((n) => n.id === a),
+        j = order.findIndex((n) => n.id === b)
+      return i >= 0 && j >= 0 && (wide ? layout.links : layout.borders).some((s) => joins(s, i, j))
+    })
+  for (const key of ['near', 'away'] as const)
+    for (const [a, b] of w[key] ?? []) {
+      if (nextTo(a, b, key === 'near') !== (key === 'near'))
+        note(
+          key,
+          `${a} and ${b} ${key === 'near' ? 'have no common wall wide enough for a door' : 'share a wall'} in this division. Try another seed or type`,
+        )
+    }
+  if (floors[0]!.order.some((n) => n.id === 'dining') && !nextTo('dining', 'kitchen'))
+    note('rooms', 'dining and kitchen have no common doorway here. Try another seed')
+  return problemsIn(w, faults, 'warning')
+}
+
+export function growPlan(wishes: PlanWishes = {}): PlanGrowth {
+  try {
+    const brief = briefOf(wishes)
+    let why: string | undefined
+    for (const plan of search(brief)) {
+      const house = draw(brief, plan)
+      why = trouble(house, wishes)
+      if (!why) return { house, problems: remarks(brief, plan, house) }
+    }
+    const rooms = brief.levels.map((list) => list.map((n) => n.id).join(', ')).join(' / ')
+    throw new CannotPlan(
+      wishes.size ? 'size' : 'rooms',
+      `could not fit ${rooms} with daylight and doors clear of the stairs${why ? ' (' + why + ')' : ''}. Try more space, fewer rooms or another shape`,
+    )
+  } catch (error) {
+    if (!(error instanceof CannotPlan)) throw error
+    return {
+      problems: problemsIn(wishes ?? {}, [{ item: wishes ?? {}, key: error.field, message: error.message }], 'error'),
+    }
+  }
+}

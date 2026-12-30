@@ -35,6 +35,7 @@ import { isOutlet, lineLength, withoutCable } from '../house/lines.js'
 import { moveWall } from '../house/move-wall.js'
 import { addRoom, type Division, joinRooms, type NewRoom, type RoomChange, splitRoom } from '../house/room-ops.js'
 import { addStorey, type NewStorey } from '../house/storey.js'
+import { growPlan, type PlanWishes } from '../scenery/plans/index.js'
 import { lengthOf } from '../house/motion.js'
 import { powerOf } from '../house/power.js'
 import {
@@ -883,6 +884,18 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           for (const text of notes) hints.add(`moveWall: ${text}.`)
           return done
         }),
+        growPlan: Host.fn(([fields]) =>
+          guard(() => {
+            const { house, problems } = growPlan(fields as PlanWishes)
+            if (!house) throw new Error(`growPlan: ${problems[0]!.message}. See guide("rooms")`)
+            house.name = written.name
+            for (const { id, kind } of [...entries(written), ...entries(house)])
+              if (kind !== 'house' && kind !== 'scene') changed.add(id)
+            change(house)
+            for (const { message } of problems) hints.add(`growPlan: ${message}`)
+            return house.floors.flatMap((floor) => floor.rooms.map((room) => room.id))
+          }),
+        ),
         addStorey: Host.fn(([fields]) =>
           inSteps('addStorey', () => {
             // What a room furnishes itself with goes around the stairs by itself.
