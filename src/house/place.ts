@@ -1509,7 +1509,8 @@ function wayOut(a: P2[], b: P2[]): { depth: number; axis: P2 } {
   return { depth, axis: way }
 }
 
-function wallFootprint(wall: Wall): P2[] {
+/** What a wall covers of the plan, from end to end of its centre line. */
+export function wallFootprint(wall: Wall): P2[] {
   const length = wallLength(wall)
   const half = wall.thickness / 2
   return [

@@ -3,13 +3,13 @@
  * is. Whether more of that is better is for whoever chooses. Both take a filled house: only there the pieces have a size
  * and the things of a room that furnishes itself are among the others.
  */
-import { isNearer, STEP } from './grid.js'
-import { footprint } from './place.js'
+import { STEP } from './grid.js'
+import { footprint, stairOpenings, wallFootprint } from './place.js'
 import { bounds, clearOutline, pointInPolygon } from './plan.js'
 import type { FilledHouse } from './props.js'
-import { idIn, isFilledRoom, isFurnished } from './rooms.js'
-import type { HouseObject, P2, Rect, Room } from './schema.js'
-import { isInTheWay } from './ways.js'
+import { failureOf, idIn, isFilledRoom, isFurnished } from './rooms.js'
+import type { Floor, HouseObject, P2, Rect, Room } from './schema.js'
+import { hangs, isInTheWay } from './ways.js'
 
 /** Metres from one line across the floor to the next. */
 const LINE = 0.005
@@ -18,13 +18,21 @@ const OFF = 0.33
 
 const FILL = 'measure the filled house, (await fillProps(house, files)).house'
 
-/** A room that still names its file has none of its things in the house: empty, it would be the best of all. */
+/**
+ * A room that still names its file has none of its things in the house: empty, it would be the best of all. So would one
+ * whose file failed. A copy of a filled house, as a worker sends one, no longer knows that it is filled: its rooms are
+ * known by their things, and one that its file left empty is refused there, whether the file failed or made nothing.
+ */
 function refuseUnfilled({ objects }: FilledHouse, room: Room): void {
-  if (!isFurnished(room) || isFilledRoom(room)) return
-  // A copy of a filled house, as a worker sends one, has the things and no longer knows that it is filled.
-  if (objects.some(({ id }) => id.startsWith(idIn(room, '')))) return
+  if (!isFurnished(room)) return
+  const failure = failureOf(room)
+  if (failure)
+    throw new RangeError(
+      `room "${room.id}": the file "${room.from}" ${failure.message}, so nothing is in it. That is no empty room to measure: the problems that fillProps gave with this house say what is wrong`,
+    )
+  if (isFilledRoom(room) || objects.some(({ id }) => id.startsWith(idIn(room, '')))) return
   throw new RangeError(
-    `room "${room.id}" furnishes itself from "${room.from}", and its things are not in this house: ${FILL}`,
+    `room "${room.id}" furnishes itself from "${room.from}", and its things are not in this house: ${FILL}. If this is a copy of the filled one, measure that: a copy can't tell a room that its file left empty from one that nobody furnished`,
   )
 }
 
@@ -39,20 +47,43 @@ function refuseUnsized({ id, from, size, parts }: HouseObject): void {
 const touches = ([west, south, east, north]: Rect, [w, s, e, n]: Rect): boolean =>
   west < e && east > w && south < n && north > s
 
+interface Laid {
+  /** The room from wall to wall. */
+  walls: P2[]
+  /** What of that is no floor: where stairs come up from below, and walls that stand in the room. */
+  gone: P2[][]
+  /** What stands on the floor. */
+  things: P2[][]
+}
+
 /**
- * The floor of a room from wall to wall, and what stands on it: no rug, no lamp on a table. A thing is there by its
- * outline, not by its middle: one that stands in the next room or in a door and reaches in takes room here, too.
+ * Where a room has no floor. The walls around it take nothing: the room from wall to wall ends at them. One that ends in
+ * the room is there by all it covers, whatever door it has.
  */
-function laidOut(house: FilledHouse, id: string): { walls: P2[]; things: P2[][] } {
+function goneFrom(house: FilledHouse, floor: Floor, box: Rect): P2[][] {
+  const holes = stairOpenings(house, house.floors.indexOf(floor))
+  return [...holes, ...floor.walls.map(wallFootprint)].filter((shape) => touches(bounds(shape), box))
+}
+
+/**
+ * What stands on the floor: no rug, no lamp on a table or at the ceiling, no picture and no cupboard on a wall. A thing
+ * is there by its outline, not by its middle: one that stands in the next room or in a door and reaches in takes room
+ * here, too.
+ */
+function thingsOn(house: FilledHouse, floor: Floor, box: Rect): P2[][] {
+  const near = house.objects.filter((one) => one.floor === floor.id && touches(bounds(footprint(one)), box))
+  near.forEach(refuseUnsized)
+  return near.filter((one) => isInTheWay(house, one) && !hangs(one)).map((one) => footprint(one))
+}
+
+function laidOut(house: FilledHouse, id: string): Laid {
   for (const floor of house.floors) {
     const room = floor.rooms.find((one) => one.id === id)
     if (!room) continue
     refuseUnfilled(house, room)
     const walls = clearOutline(floor, room)
     const box = bounds(walls)
-    const near = house.objects.filter((one) => one.floor === floor.id && touches(bounds(footprint(one)), box))
-    near.forEach(refuseUnsized)
-    return { walls, things: near.filter((one) => isInTheWay(house, one)).map((one) => footprint(one)) }
+    return { walls, gone: goneFrom(house, floor, box), things: thingsOn(house, floor, box) }
   }
   const rooms = house.floors.flatMap(({ rooms }) => rooms.map((one) => `"${one.id}"`))
   throw new RangeError(`the house has no room "${id}": there ${rooms.length ? `are ${rooms.join(', ')}` : 'is none'}`)
@@ -74,6 +105,21 @@ function spansAt(outline: P2[], y: number): Span[] {
   return crossings.flatMap((from, i) => (i % 2 ? [] : [[from, crossings[i + 1]!] as Span]))
 }
 
+const spansOf = (shapes: P2[][], y: number): Span[] => shapes.flatMap((shape) => spansAt(shape, y))
+
+/** A line without the stretches of it that are gone. */
+const without = (line: Span[], gone: Span[]): Span[] =>
+  gone.reduce(
+    (left, [from, to]) =>
+      left
+        .flatMap(([west, east]): Span[] => [
+          [west, Math.min(east, from)],
+          [Math.max(west, to), east],
+        ])
+        .filter(([west, east]) => east > west),
+    line,
+  )
+
 /** How much of the floor on a line is under a thing, each stretch counted once. */
 function lengthUnder(floor: Span[], things: Span[]): number {
   let [length, upTo] = [0, -Infinity]
@@ -85,16 +131,19 @@ function lengthUnder(floor: Span[], things: Span[]): number {
   return length
 }
 
-/** The share of a room's floor on which nothing stands that one walks around, from 0 to 1 in hundredths. */
+/**
+ * The share of a room's floor on which nothing stands that one walks around, from 0 to 1 in hundredths. The floor is that
+ * of `roomArea`, from wall to wall without the opening of stairs from below, less what a wall covers that stands in the
+ * room.
+ */
 export function freeFloor(house: FilledHouse, room: string): number {
-  const { walls, things } = laidOut(house, room)
+  const { walls, gone, things } = laidOut(house, room)
   const [, south, , north] = bounds(walls)
   let [all, taken] = [0, 0]
   for (const y of along(south, north, LINE)) {
-    const floor = spansAt(walls, y)
-    const under = things.flatMap((shape) => spansAt(shape, y))
+    const floor = without(spansAt(walls, y), spansOf(gone, y))
     all += floor.reduce((sum, [from, to]) => sum + to - from, 0)
-    taken += lengthUnder(floor, under)
+    taken += lengthUnder(floor, spansOf(things, y))
   }
   return all ? Math.round((1 - taken / all) * 100) / 100 : 0
 }
@@ -112,15 +161,17 @@ function awayFrom([x, y]: P2, outline: P2[]): number {
 }
 
 /**
- * Metres across the largest circle on the floor of a room that touches no wall and nothing that stands there: the free
- * middle, wherever in the room it is. It is looked for at points 10 cm apart: right to 20 cm, and rather too little.
+ * Metres across the largest circle on the floor of a room that touches no wall, no opening of stairs and nothing that
+ * stands there: the free middle, wherever in the room it is. It is looked for at points 10 cm apart: right to 20 cm, and
+ * rather too little.
  */
 export function emptySpot(house: FilledHouse, room: string): number {
-  const { walls, things } = laidOut(house, room)
+  const { walls, gone, things } = laidOut(house, room)
   const [west, south, east, north] = bounds(walls)
+  const shut = [...gone, ...things]
   const points = along(south, north, STEP).flatMap((y) => along(west, east, STEP).map((x): P2 => [x, y]))
-  const free = points.filter((at) => pointInPolygon(at, walls) && !things.some((shape) => isNearer(at, shape, 0)))
-  const edges = [walls, ...things]
+  const free = points.filter((at) => pointInPolygon(at, walls) && !shut.some((shape) => pointInPolygon(at, shape)))
+  const edges = [walls, ...shut]
   const widest = free.reduce((most, at) => Math.max(most, Math.min(...edges.map((shape) => awayFrom(at, shape)))), 0)
   return Math.round(widest * 20) / 10
 }

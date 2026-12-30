@@ -294,7 +294,8 @@ export function sidesOf(object: HouseObject, faces: readonly Face[]): [before: P
   return [before, [...ends, beside(0, -d / 2 - REACH)]]
 }
 
-const hangs = ({ type }: HouseObject) => CATALOG[type]?.stands === 'ceiling'
+/** From the ceiling: its `lift` is how far below that it ends, and nobody walks around it. */
+export const hangs = ({ type }: HouseObject) => CATALOG[type]?.stands === 'ceiling'
 /** Large things somebody goes to: no plant, no curtain, no mirror that stands at the wall. */
 export function isGoal(house: Things, object: HouseObject): boolean {
   const [width, depth] = objectSize(object)
