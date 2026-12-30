@@ -61,6 +61,7 @@ function custom(k: Kit): void {
   const natural = partsSize(parts)
   const [sx, sy, sz] = (size ?? natural).map((n, i) => n / natural[i]!) as [number, number, number]
   const stretch = new THREE.Matrix4().makeScale(sx, sz, sy)
+  const rough = k.rough / Math.max(sx, sy, sz)
   for (const part of parts.flatMap(expanded)) {
     k.hang(part.joint && stretchedJoint(part.joint, [sx, sy, sz]))
     const { shape, at = [0, 0, 0], rotate = 0, mirror = '', surface = '#cccccc', glow } = part
@@ -74,25 +75,25 @@ function custom(k: Kit): void {
           return new THREE.Matrix4().makeRotationFromEuler(euler).setPosition(at[0] * a, at[2], -at[1] * b)
         }
         if (uneven) {
-          const geometry = mirrored(partGeometry(part, k.rough).applyMatrix4(turn(1, 1)), mx, my)
+          const geometry = mirrored(partGeometry(part, rough).applyMatrix4(turn(1, 1)), mx, my)
           k.add(glow ? shine(surface, k.power) : surface, geometry.applyMatrix4(stretch))
           continue
         }
         const matrix = turn(mx, my).premultiply(stretch)
-        if (shape === 'piece') k.extra(finished(part, k), matrix)
+        if (shape === 'piece') k.extra(finished(part, k, rough), matrix)
         else if (shape === 'text') write(k, part, matrix)
-        else k.add(glow ? shine(surface, k.power) : surface, partGeometry(part, k.rough).applyMatrix4(matrix))
+        else k.add(glow ? shine(surface, k.power) : surface, partGeometry(part, rough).applyMatrix4(matrix))
       }
     }
   }
 }
 
 /** Something from the catalog as a part. */
-function finished(part: Part, k: Kit): THREE.Group {
+function finished(part: Part, k: Kit, rough: number): THREE.Group {
   const { piece = '', size, surface, accent, name = piece } = part
   const { floor, on } = k.object
   const object = { id: name, type: piece, size, surface, accent, floor, on, position: [0, 0], rotation: 0 }
-  const group = buildObject(object as HouseObject, k.library, k.scene, { shut: true, rough: k.rough })
+  const group = buildObject(object as HouseObject, k.library, k.scene, { shut: true, rough })
   // A lamp is built from the ceiling down, a part from its lower face up.
   if (CATALOG[piece]?.stands === 'ceiling') for (const child of group.children) child.position.y += partSize(part)[2]
   // Taps are meant for the whole piece.

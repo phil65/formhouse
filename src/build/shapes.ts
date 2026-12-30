@@ -9,7 +9,7 @@ import type { P2, P3, Part } from '../house/schema.js'
 import { boardEdge, bodyRings, contoursOf } from '../house/solids.js'
 import { cutGeometry, solidGeometry } from './cuts.js'
 import { softBox } from './objects/kit.js'
-import { around, sidesOf, thinned } from './rough.js'
+import { sidesOf, thinned } from './rough.js'
 
 /** Plan axes x, y, z are three's x, -z, y. */
 const toThree = ([x, y, z]: number[]) => new THREE.Vector3(x, z, -y!)
@@ -41,7 +41,8 @@ function newGeometry(part: Part, rough: number): THREE.BufferGeometry {
   const { shape: kind, round = 0, top, profile } = part
   const [w, d, h] = partSize(part)
   const [x, y, z] = [w, h, d]
-  const sides = (most: number, wide = Math.max(w, d)) => sidesOf(wide / 2, most, rough)
+  /** Around the widest of it, which may be at its top. */
+  const sides = (most: number) => sidesOf((Math.max(w, d) * Math.max(1, top ?? 1)) / 2, most, rough)
   let geometry: THREE.BufferGeometry
   switch (kind) {
     case 'tube':
@@ -62,7 +63,11 @@ function newGeometry(part: Part, rough: number): THREE.BufferGeometry {
       break
     case 'sphere':
       if (part.half) return dome([w, d, h], part.hollow)
-      geometry = new THREE.SphereGeometry(0.5, sides(24), Math.ceil(sides(32, Math.max(w, d, h)) / 2))
+      geometry = new THREE.SphereGeometry(
+        0.5,
+        sidesOf(Math.max(w, d) / 2, 24, rough / 2),
+        Math.ceil(sidesOf(Math.max(w, d, h) / 2, 32, rough / 2) / 2),
+      )
       geometry.translate(0, 0.5, 0)
       break
     case 'cushion':
@@ -77,10 +82,10 @@ function newGeometry(part: Part, rough: number): THREE.BufferGeometry {
     }
     default: {
       const radius = Math.min(round, x * 0.49, y * 0.49, z * 0.49)
+      // A sharp corner is so much further out than a round one. One that gets wider to the top leans, and is odd.
+      const least = top === undefined || top === 1 ? Math.max(0.002, rough / (Math.sqrt(3) - 1)) : 0.002
       geometry =
-        radius > 0.002 && isSeen(radius, rough)
-          ? new RoundedBoxGeometry(x, y, z, Math.ceil(sidesOf(radius, radius > 0.03 ? 12 : 4, rough) / 4), radius)
-          : new THREE.BoxGeometry(x, y, z)
+        radius > least ? new RoundedBoxGeometry(x, y, z, radius > 0.03 ? 3 : 1, radius) : new THREE.BoxGeometry(x, y, z)
       geometry.translate(0, y / 2, 0)
       if (top !== undefined && top !== 1) {
         const position = geometry.getAttribute('position')
@@ -88,16 +93,13 @@ function newGeometry(part: Part, rough: number): THREE.BufferGeometry {
           const by = 1 + (top - 1) * (position.getY(i) / y)
           position.setXYZ(i, position.getX(i) * by, position.getY(i), position.getZ(i) * by)
         }
-        if (radius <= 0.002 || !isSeen(radius, rough)) geometry.computeVertexNormals()
+        if (radius <= 0.002) geometry.computeVertexNormals()
       }
       return geometry
     }
   }
   return geometry.scale(x, y, z)
 }
-
-/** Whether a rounded edge looks other than a sharp one, whose corner is so much further out. */
-const isSeen = (radius: number, rough: number) => radius * (Math.SQRT2 - 1) > rough
 
 /** Joins rings of points to a skin; `closed`: the last one to the first; `section`: their shape, if it has niches. */
 function skin(
@@ -383,16 +385,12 @@ function dome([w, d, h]: P3, hollow = 0): THREE.BufferGeometry {
 function board(part: Part, rough: number) {
   const { outline = [], holes = [], thick = 0.02, round, smooth = false, flat = false } = part
   const deep = Array.isArray(thick) ? thick[0] : thick
-  const curve = (points: P2[]) => {
-    const all = (smooth ? curved(points, true, 240) : points).map(([x, y]) => new THREE.Vector3(x, y))
-    const few = rough && smooth ? around(all.map((p) => [p]), rough).map(([p]) => p!) : all // prettier-ignore
-    return few.map(({ x, y }) => new THREE.Vector2(x, y))
-  }
+  const curve = (points: P2[]) => (smooth ? curved(points, true, 240) : points).map(([x, y]) => new THREE.Vector2(x, y))
   const shape = new THREE.Shape(curve(outline))
   shape.holes.push(...holes.map((hole) => new THREE.Path(curve(hole))))
   // A fine edge catches the light even when nobody asked for one.
   const wanted = round ?? Math.min(0.002, deep * 0.15)
-  const edge = rough && !isSeen(wanted, rough) ? 0 : boardEdge(contoursOf(part), wanted, deep)
+  const edge = wanted <= rough ? 0 : boardEdge(contoursOf(part), wanted, deep)
   const geometry = new THREE.ExtrudeGeometry(shape, {
     depth: deep - 2 * edge,
     bevelEnabled: edge > 0,
@@ -408,7 +406,13 @@ function board(part: Part, rough: number) {
 function body(part: Part, rough: number): THREE.BufferGeometry {
   // Seen from above, plan and three.js go around the other way.
   const rings = bodyRings(part).map((ring) => ring.map(toThree))
-  return skin(thinned(rings, rough, { isRound: true }), false, true, Boolean(part.hollow))
+  const { hollow = 0 } = part
+  // Inside it begins with the last ring that is as high as the rim.
+  const high = Math.max(...rings.map(([p]) => p!.y))
+  const rim = hollow ? rings.findLastIndex(([p]) => p!.y > high - 1e-9) : rings.length
+  // Walls thinner than that would go through each other.
+  const few = hollow && hollow < rough ? rings : thinned(rings, rough, { isRound: true, rim })
+  return skin(few, false, true, Boolean(hollow))
 }
 
 /** The other way round: what was in front of the mirror is behind it. */
