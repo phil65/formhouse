@@ -47,10 +47,10 @@ Floors are from wall to wall as `roomArea` has them. The sums are of the exact v
 
 **Estimated or left out**:
 
-- A skylight counts for the room its middle is in, and as wholly in the slope or wholly in the ceiling there.
+- Over a level ceiling a skylight takes as much of it as it covers seen from above.
 - A skirting board is measured 5 to 10 cm above the floor: a sill lower than that is a door.
 - Where neither a storey nor a roof is above a room its ceiling counts as level.
-- Not in it: the linings of doors, windows and skylights, floors under doors, steps and railings, ridge tiles and gutters, walls that face no room, the base of stone below the ground floor, what of outer walls is below the ground or
+- Not in it: the linings of doors, windows and skylights, floors under doors, steps and railings, ridge tiles, gutters, chimneys and solar panels, walls that face no room, the base of stone below the ground floor, what of outer walls is below the ground or
   under the roof of a lower part, the building around a flat, and ways and terraces of the garden.
 - It is net: what is cut off or broken comes on top, as people who lay floors reckon some 10 %.
 

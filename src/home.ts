@@ -2,6 +2,7 @@
  * Types for the program of a house, "tiny-home.house.ts". `import type { Dice, OptionsOf } from 'formhouse/home'` also tells an editor
  * what `addRoom` and the others are, which are there in every such file while its function runs.
  */
+import type { Quantities } from './house/quantities.js'
 import type { Division, NewRoom } from './house/room-ops.js'
 import type { P2, Side } from './house/schema.js'
 import type { NewShell } from './house/shell.js'
@@ -11,7 +12,7 @@ import type { PlanWishes } from './scenery/plans/index.js'
 export type { P2, P3, Side } from './house/schema.js'
 export type { Dice } from './sandbox/dice.js'
 export type { Options, OptionsOf } from './sandbox/options.js'
-export type { Division, NewRoom, NewShell, NewStorey, PlanWishes }
+export type { Division, NewRoom, NewShell, NewStorey, PlanWishes, Quantities }
 
 /** Something of the house as it is now. Its other fields are those of the house, such as `type`, `surface`, `exterior`. */
 export interface Item {
@@ -59,5 +60,7 @@ declare global {
   function check(what: string | { id: string }, fields?: Fields): string[]
   /** What is wrong with these things, or with all that was changed. */
   function problems(what?: Ids | { id?: Ids; kind?: string }): string[]
+  /** How much there is of everything so far: the rooms are still empty, so its pieces are those the program has put there. */
+  function quantities(): Quantities
   function pattern(name: string, fields?: { svg: string; size: P2; roughness?: number } | null): unknown
 }

@@ -6,6 +6,9 @@ import { planeHeight, roofPlanes } from './roof.js'
 import type { Opening, P2, Wall } from './schema.js'
 import { inRect, planesAt, type Storey, storeyOf, wallTop } from './tops.js'
 
+/** How far the base of the house stands out. */
+export const PLINTH_DEPTH = 0.02
+
 /** Where the two faces of a wall begin and end, as distances along its centre line. */
 export interface Joint {
   /** Distance of the face's end from the centre line's end; positive = shorter. */

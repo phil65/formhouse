@@ -4,11 +4,13 @@ import { createTools } from '../src/agent/tools'
 import { applyOps } from '../src/house/edit'
 import { roomArea } from '../src/house/place'
 import { quantities } from '../src/house/quantities'
-import type { House, Opening, Product, Room } from '../src/house/schema'
+import type { House, Opening, P2, Product, Roof, Room } from '../src/house/schema'
+import { PRODUCT_SCHEMA } from '../src/house/product'
 import { shellHouse } from '../src/house/shell'
 import { HouseStore } from '../src/house/store'
 import { validateHouse, validateObject } from '../src/house/validate'
 import { checkProp, fillProps, freezeHouse } from '../src/props/fill'
+import { withParts } from '../src/scenery/finish'
 import { testHouse } from './house'
 
 const WINDOW: Opening = { id: 'window', type: 'window', at: 1.5, width: 1.2, height: 1.3, sill: 0.9 }
@@ -134,12 +136,17 @@ test('what may be said of a product', () => {
   const right = [GTIN, '96385074', '036000291452', '10012345678902'].map((gtin) => ({ gtin }))
   for (const one of [...right, { brand: 'Acme' }, { url: 'https://example.com/fjord?color=red' }])
     expect(productOf(one)).toEqual([])
+  // A JSON Schema says the same of an address.
+  const { pattern } = PRODUCT_SCHEMA.properties.url
+  const urls = { 'https://example.com/a?b=1': true, 'HTTP://münchen.de:80': true, 'https://': false, 'https:///path': false, 'https:// bad': false, 'https://a b': false } // prettier-ignore
+  for (const [url, isRight] of Object.entries(urls))
+    expect([url, new RegExp(pattern, 'u').test(url), !productOf({ url }).length]).toEqual([url, isRight, isRight])
   const wrong: [unknown, string][] = [
     [{ gtin: '4006381333932' }, `gtin "4006381333932" can't be right: its last digit would have to be 1`],
     [{ gtin: '400638133393' }, 'last digit would have to be'],
     [{ gtin: '4006381333' }, 'gtin has 8, 12, 13 or 14 digits, not 10'],
     [{ gtin: 4006381333931 }, 'as a text of digits only'],
-    [{ url: 'javascript:alert(1)' }, 'url is an address that begins with https:// or http://'],
+    [{ url: 'javascript:alert(1)' }, 'url is an address such as'],
     [{ name: 'Fjord', price: 20 }, 'it has no field "price"'],
     [{ brand: ' ' }, 'brand is a text'],
     [{}, 'at least one of brand, name, mpn, gtin, url'],
@@ -165,7 +172,13 @@ export default () => ({ name: 'Stool', parts: [part('seat', { shape: 'box', size
   expect(counts(next)).toEqual([[undefined, ['a', 'b']], [{ gtin: GTIN }, ['own', 'chair']]]) // prettier-ignore
   const { house: whole } = await fillProps(next, files)
   expect(counts(whole)).toEqual([[{ brand: 'Acme', mpn: 'S-1' }, ['a', 'b']], [{ gtin: GTIN }, ['own', 'chair']]]) // prettier-ignore
-  // A piece that no longer names its file keeps it.
+  // What somebody does with the answer changes neither the house nor another one.
+  Object.assign(quantities(whole).pieces[0]!.product!, { mpn: 'other' })
+  expect(counts((await fillProps(next, files)).house)).toEqual(counts(whole))
+  expect(counts(whole)[0]![0]).toEqual({ brand: 'Acme', mpn: 'S-1' })
+  // A piece that no longer names its file keeps it, also in the houses of a scenery.
+  const { of } = await fillProps(next, files)
+  expect(withParts(next.objects[0]!, of)[0]!.product).toEqual({ brand: 'Acme', mpn: 'S-1' })
   const frozen = (await freezeHouse(next, files)).house
   expect(counts(frozen)).toEqual(counts(whole))
   const other = applyOps(next, [{ op: 'set', id: 'chair', type: 'sofa' }]).house
@@ -174,4 +187,87 @@ export default () => ({ name: 'Stool', parts: [part('seat', { shape: 'box', size
 
   const { problems, product } = await checkProp(text(`{\n  product: { gtin: '4006381333932' } }`))
   expect([product, problems.map(({ severity, line }) => [severity, line])]).toEqual([undefined, [['warning', 2]]])
+})
+
+/** 6 x 5 m between the middles of its walls without openings: 5.7 x 4.7 m inside, 6.3 x 5.3 outside. */
+function shell(roof: Partial<Roof> = {}): House {
+  const house = shellHouse('Shell', { size: [6, 5], height: 2.5, roof: { type: 'flat', overhang: 0, ...roof } })
+  for (const wall of house.floors[0]!.walls) wall.openings = []
+  return house
+}
+
+test('a roof without a pitch is as large as its rectangle', () => {
+  for (const type of ['hip', 'gable', 'shed', 'flat'] as const)
+    expect([type, quantities(shell({ type, pitch: 0 })).outside.roofs]).toEqual([type, { rooftiles: 33.39 }])
+})
+
+test('holes that lie over each other are one', () => {
+  const lit = shell()
+  const [roof] = lit.roofs
+  roof!.items = [3, 3.5].map((x) => ({ id: `light-${x}`, type: 'skylight', position: [x, 2], size: [1, 1] }))
+  // 5.7 x 4.7 less 1.5 x 1
+  expect(quantities(lit).ceiling).toBe(25.29)
+  // A roof just as high as the ceiling
+  roof!.items.pop()
+  roof!.eaves = 2.65
+  expect(quantities(lit)).toMatchObject({ ceiling: 25.79, sloped: 0 })
+
+  const house = shell()
+  const [ground] = house.floors
+  const walls = ground!.walls.map((wall) => ({ ...wall, id: `u-${wall.id}` }))
+  house.floors.push({ ...ground!, id: 'upper', walls, rooms: [{ ...ground!.rooms[0]!, id: 'landing' }] })
+  house.objects = [2, 2.5].map((x) => ({ id: `stairs-${x}`, type: 'stairs', position: [x, 2.5], rotation: 0, size: [1, 3, 2.75], floor: 'ground' })) // prettier-ignore
+  // Less 1.5 x 3
+  expect(roomArea(house, house.floors[1]!, house.floors[1]!.rooms[0]!)).toBeCloseTo(22.29, 6)
+  expect(quantities(house).rooms.map(({ floors, ceiling }) => [floors.parquet, ceiling])).toEqual([[26.79, 22.29], [22.29, 26.79]]) // prettier-ignore
+})
+
+test('partitions: one at a slant, and one that ends in the room', () => {
+  const partition = (from: P2, to: P2) => ({ id: 'inner', from, to, thickness: 0.2, exterior: false, openings: [] })
+  const slanted = shell()
+  const [floor] = slanted.floors
+  const [room] = floor!.rooms
+  floor!.walls.push(partition([2, 0], [6, 3]))
+  // prettier-ignore
+  floor!.rooms = [
+    { ...room!, outline: [[2, 0], [6, 0], [6, 3]] },
+    { ...room!, id: 'other', outline: [[0, 0], [2, 0], [6, 3], [6, 5], [0, 5]] },
+  ]
+  const { rooms } = quantities(slanted)
+  // It rises 3 on 4. The triangle: 3.483 + 2.613 + 4.354 m; the other one: 1.883 + 4.771 + 1.838 + 5.7 + 4.7
+  expect(rooms.map(({ skirting }) => skirting)).toEqual([10.45, 18.89])
+  expect(sum(rooms.map(({ walls }) => sum(Object.values(walls))))).toBeCloseTo(73.36, 2)
+
+  const open = shell()
+  open.floors[0]!.walls.push(partition([3, 5], [3, 3]))
+  // 20.8 m less the 0.2 behind it, 1.85 on both sides of it and its end of 0.2
+  expect(quantities(open)).toMatchObject({ skirting: 24.5, walls: { '#f3ecdf': 61.25 } })
+})
+
+test('a wall above the roof of a garage is outdoors only', () => {
+  const house = testHouse('en')
+  house.roofs.find(({ id }) => id === 'garage-roof')!.eaves = 2.45
+  const { rooms, outside } = quantities(house)
+  // 5.7 x 0.3 m less than if it were inside as well
+  expect(rooms.find(({ id }) => id === 'garage')!.walls).toEqual({ '#e4e2dc': 33.18 })
+  expect(outside.walls).toMatchObject({ 'plaster:#f3e6c8': 153.85 })
+})
+
+test('a lower storey is seen where nothing stands on it', () => {
+  const house = shell()
+  const [low] = house.floors
+  const [flat] = house.roofs
+  const east = ([x, y]: P2): P2 => [Math.max(2, x), y]
+  const walls = low!.walls.map((wall) => ({ ...wall, id: `u-${wall.id}`, from: east(wall.from), to: east(wall.to) }))
+  const [room] = low!.rooms
+  Object.assign(low!, { elevation: -1.5, height: 2.6 })
+  house.floors.push({ id: 'upper', name: 'Upstairs', elevation: 1.25, height: 2.5, walls, rooms: [{ ...room!, id: 'over', outline: room!.outline.map(east) }] }) // prettier-ignore
+  house.roofs = [
+    { ...flat!, id: 'west', rect: [-0.15, -0.15, 1.85, 5.15], eaves: 1.1 },
+    { ...flat!, id: 'east', rect: [1.85, -0.15, 6.15, 5.15], eaves: 3.75 },
+  ]
+  expect(validateHouse(house)).toEqual([])
+  // Upstairs 2 x (4.3 + 5.3) x 2.5. Below 1.1 m of it are above the ground: 5.3 m in the west, and 1.98 on two sides
+  // up to the base of the storey above, which stands out 2 cm.
+  expect(quantities(house).outside.walls).toEqual({ plaster: 58.19 })
 })

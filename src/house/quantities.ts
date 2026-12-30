@@ -160,7 +160,7 @@ const openingsOf = ({ floors, roofs }: House): OpeningCount[] =>
 type PieceKind = Omit<PieceCount, 'count' | 'ids'>
 function kindOf({ id, type, as = type, from, name, product }: HouseObject): PieceKind & { id: string } {
   const own = from !== undefined ? { from } : type === 'custom' && name !== undefined && { name }
-  return { id, type: as, ...own, ...(product && { product }) }
+  return { id, type: as, ...own, ...(product && { product: { ...product } }) }
 }
 /** The same product is one, whatever it is drawn as. */
 const samePiece = (piece: PieceKind): string => (piece.product ? productKey(piece.product) : JSON.stringify(piece))

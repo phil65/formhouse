@@ -89,7 +89,7 @@ export function filled(house: WrittenHouse, of: FindProp): FilledHouse {
     return {
       ...(name !== undefined && { name }),
       ...(as !== undefined && { as }),
-      ...(product !== undefined && { product }),
+      ...(product !== undefined && { product: { ...product } }),
       ...(lift !== undefined && object.stands === undefined && { lift }),
       ...object,
       parts,

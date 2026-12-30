@@ -39,6 +39,7 @@ export const HOUSE_FUNCTIONS = [
   'pattern',
   'prop',
   'power',
+  'quantities',
 ] as const
 
 /** Bytes of its options and what it says about itself; the house doesn't go this way. */

@@ -308,7 +308,7 @@ export async function runProps(
         return { severity: 'warning', message: `${message}: that falls away` }
       })
       const product = program.meta?.product
-      const said = { ...own, ...(product && { product }), controls, faults: [...own.faults, ...lost] }
+      const said = { ...own, ...(product && { product: { ...product } }), controls, faults: [...own.faults, ...lost] }
       const whole = entry(said, rolled ? { rolled } : {})
       if (errorsIn(own.faults).length) delete whole.prop.parts
       else await fit(whole, await changedBy(one.changes, whole, puts), one, [...below, from])

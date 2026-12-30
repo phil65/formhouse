@@ -168,11 +168,12 @@ export default function shed({ width, windows }: OptionsOf<typeof options>, dice
 ```
 
 - **What is there**: `house` to read, `shell`, `growPlan`, `addRoom`, `split`, `join`, `addStorey`, `moveWall`, `add`, `set`, `remove`, `edit`,
-  `check`, `problems`, `pattern`, `prop`, `power`, as in the [guide for programs](../src/agent/run-guide.ts). It begins with a small empty house:
+  `check`, `problems`, `pattern`, `prop`, `power`, `quantities`, as in the [guide for programs](../src/agent/run-guide.ts). It begins with a small empty house:
   `shell` or `growPlan` put another in its place. What `import type` brings also tells an editor what these are.
 - **`options`** are those of a [piece](props.md): numbers with a range, words to choose from, colors, switches. The function gets them first,
   `dice` second: the same options and seed are the same house, so there is no `Math.random`.
 - **What can't be done throws**, and the message says what would go. Several places are tried with `try`, or with `check` before it.
+- **[`quantities()`](quantities.md)** says how much floor, wall and window it has so far. Its `pieces` are only those the program has put there itself.
 - **Rooms are empty while it runs.** `from: 'bedroom'` furnishes them afterwards, around what the program has put there; `set(room, { changes: … })`
   says what is to differ. So it takes tenths of a second, the furniture one to three.
 - **From outside** it is like a style: `growHouse(lines, { styleOf })` gets its text by the name in `from`, which ends in `.house.ts`. `seed`, `options`,

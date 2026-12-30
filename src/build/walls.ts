@@ -10,6 +10,7 @@ import {
   joint,
   lowerRoof,
   onWall,
+  PLINTH_DEPTH,
   same,
   wallBottom,
   wallHoles,
@@ -30,10 +31,8 @@ import {
 } from './geometry.js'
 import { SASH } from './openings.js'
 
-export { type Hole, wallHoles }
+export { type Hole, PLINTH_DEPTH, wallHoles }
 
-/** How far the base of the house stands out. */
-export const PLINTH_DEPTH = 0.02
 /** Walls and base go a little into the ground. */
 export const BURIED = -0.1
 

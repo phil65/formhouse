@@ -197,11 +197,12 @@ export async function withPieces(
 /** Without the name of its file, as plain data; nothing when it couldn't be made. */
 export function withParts(object: HouseObject, of: FindProp): HouseObject[] {
   const { from: _, options: __, seed: ___, look: ____, changes: _____, ...own } = object
-  const { parts, name, as, lift } = of(object)!
+  const { parts, name, as, lift, product } = of(object)!
   if (!parts) return []
   const said = {
     ...(as !== undefined && { as }),
     ...(name !== undefined && { name }),
+    ...(product !== undefined && { product: { ...product } }),
     ...(lift !== undefined && own.stands === undefined && { lift }),
   }
   return [{ ...said, ...own, parts: structuredClone(parts) }]

@@ -1,5 +1,6 @@
 import { buildingFaults, isBuildingChanged } from './building-check.js'
 import { CATALOG, objectSize, partBoxes, restSpot } from './catalog.js'
+import { areaOf, edges, subtractEach } from './clipping.js'
 import { isCurved, outlineOf } from './doors.js'
 import { closest, find, type Found, type Kind, unknownId, entries } from './find.js'
 import {
@@ -1226,14 +1227,11 @@ export function stairOpenings(house: House, index: number): P2[][] {
 
 /** How much of a room the stairs that come up from the floor below take, in square metres. */
 export function openingArea(house: House, floor: Floor, room: Room): number {
+  const holes = stairOpenings(house, house.floors.indexOf(floor))
+  if (!holes.length) return 0
   const inside = clearOutline(floor, room)
-  return stairOpenings(house, house.floors.indexOf(floor)).reduce((sum, hole) => {
-    const part = hole.reduce((left, [ax, ay], i) => {
-      const [bx, by] = hole[(i + 1) % hole.length]!
-      return clip(left, ([x, y]) => (bx - ax) * (y - ay) - (by - ay) * (x - ax))
-    }, inside)
-    return sum + area(part)
-  }, 0)
+  // Two that lie over each other are one.
+  return Math.max(0, area(inside) - areaOf(holes.reduce((left, hole) => subtractEach(left, edges(hole)), [inside])))
 }
 
 /** What one can walk on in a room, in square metres: from wall to wall, without the opening of the stairs from below. */

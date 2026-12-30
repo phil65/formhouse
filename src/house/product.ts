@@ -6,6 +6,9 @@ const FIELDS = ['brand', 'name', 'mpn', 'gtin', 'url'] as const
 const LIKE = '{"brand": "Acme", "name": "Fjord", "gtin": "4006381333931"}'
 const LONGEST = { brand: 200, name: 200, mpn: 100, url: 2000 }
 
+/** The name of a host, perhaps a port, and what comes after it. A JSON Schema asks for the same, so it is all there is to it. */
+const WEB = '^[hH][tT][tT][pP][sS]?://[^\\s!-,/:-@\\[-^`{-~]+(:\\d{1,5})?([/?#]\\S*)?$'
+
 /** The digits below a barcode: EAN and UPC. */
 const LENGTHS = [8, 12, 13, 14]
 
@@ -26,8 +29,9 @@ function gtinFault(value: unknown): string | undefined {
 }
 
 function urlFault(value: string): string | undefined {
-  const isWeb = /^https?:\/\/[^\s/]/i.test(value) && URL.canParse(value)
-  return isWeb ? undefined : 'url is an address that begins with https:// or http://'
+  return new RegExp(WEB, 'u').test(value)
+    ? undefined
+    : 'url is an address such as "https://example.com/fjord", with https or http and without spaces'
 }
 
 /** What a product must be, when it is something else; it goes on after "must be". */
@@ -60,7 +64,7 @@ export const PRODUCT_SCHEMA = {
     name: { type: 'string', maxLength: LONGEST.name, pattern: '\\S' },
     mpn: { type: 'string', maxLength: LONGEST.mpn, pattern: '\\S' },
     gtin: { type: 'string', pattern: '^(\\d{8}|\\d{12,14})$' },
-    url: { type: 'string', maxLength: LONGEST.url, pattern: '^[hH][tT][tT][pP][sS]?://' },
+    url: { type: 'string', maxLength: LONGEST.url, pattern: WEB },
   },
   minProperties: 1,
   additionalProperties: false,
