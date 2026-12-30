@@ -177,23 +177,20 @@ export function wrongHomes(house: House, { bedrooms, baths }: Wishes = {}): stri
     for (const rooms of storeys) {
       const landing = rooms.find((room) => common.has(room))
       if (!landing) continue
-      // What lies behind one door of the landing: a flat, when one lives and sleeps in there and behind another door as well.
+      // A home has one living room and one kitchen: with two of them on a storey there are several flats.
+      if (has(rooms, 'kitchen').length < 2 && has(rooms, 'living').length < 2 && sizeOf(rooms) < SEVERAL) {
+        lookAt(new Set(rooms), [landing])
+        continue
+      }
+      // Each is what lies behind one door of the landing.
       const left = new Set(rooms.filter((room) => room !== landing))
       const own = new Map([...left].map((room) => [room, new Set([...ways.get(room)!].filter((one) => left.has(one)))]))
-      const parts: Set<Room>[] = []
       while (left.size) {
-        const part = reachedFrom([[...left][0]!], own)
-        for (const room of part) left.delete(room)
-        parts.push(part)
+        const flat = reachedFrom([[...left][0]!], own)
+        for (const room of flat) left.delete(room)
+        const from = [...flat].filter((room) => ways.get(room)!.has(landing))
+        if (sizeOf(flat) > 12) lookAt(flat, from.length ? from : [[...flat][0]!])
       }
-      const flats = parts.filter((part) => has(part, 'living', 'kitchen').length && has(part, ...SLEEPING).length)
-      if (flats.length < 2 && has(rooms, 'kitchen').length < 2 && sizeOf(rooms) < SEVERAL)
-        lookAt(new Set(rooms), [landing])
-      else
-        for (const part of parts.filter((one) => sizeOf(one) > 12)) {
-          const from = [...part].filter((room) => ways.get(room)!.has(landing))
-          lookAt(part, from.length ? from : [[...part][0]!])
-        }
     }
   }
   return wrong
