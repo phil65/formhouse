@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import example from './house.json'
-import type { House, P2 } from '../src/house/schema'
+import type { Floor, House, P2, Wall } from '../src/house/schema'
 import { footprint } from '../src/house/place'
 import { bounds, pointInPolygon } from '../src/house/plan'
 import { dropAt, inFrontOf, standFor, standNear, startAt, step, type Walker } from '../src/house/walk'
@@ -155,4 +155,74 @@ describe('where somebody stands for', () => {
     expect(near(terrace.id)).toMatchObject({ floor: undefined, height: terrace.elevation! })
     expect([near('g-south'), near('roof'), near('nothing')]).toEqual([undefined, undefined, undefined])
   })
+})
+
+describe('a room with a niche in its outline', () => {
+  const L: P2[] = [[0, 0], [6, 0], [6, 2], [2, 2], [2, 6], [0, 6]] // prettier-ignore
+  const U: P2[] = [[0, 0], [7, 0], [7, 6], [5, 6], [5, 2], [2, 2], [2, 6], [0, 6]] // prettier-ignore
+  const room = (id: string, outline: P2[]) => ({ id, name: id, outline, floor: 'parquet', walls: '#ffffff' })
+  /** On both floors, with walls all around and doors to the niche and to the north, both at the end of a wing. */
+  const houseOf = (outline: P2[], more: Partial<House> = {}, ...rooms: Floor['rooms']): House => {
+    const walls = outline.map((from, i): Wall => {
+      const to = outline[(i + 1) % outline.length]!
+      const length = Math.hypot(to[0] - from[0], to[1] - from[1])
+      const [isNiche, isNorth] = [from.join() === '2,2', from.join() === '2,6']
+      const door = { id: `door-${i}`, type: 'door' as const, width: 0.9, height: 2.1, sill: 0 }
+      const openings = isNiche ? [{ ...door, at: length / 2 }] : isNorth ? [{ ...door, at: 0.6 }] : []
+      return { id: `w${i}`, from, to, thickness: 0.2, exterior: true, openings }
+    })
+    const floors = house.floors.slice(0, 2).map((floor) => ({ ...floor, walls, rooms: [room('wings', outline), ...rooms] })) // prettier-ignore
+    return { ...house, floors, objects: [], roofs: [], ...more }
+  }
+  const upstairs = (position: P2): Walker => ({ position, floor: 'upper', height: 2.9 })
+
+  for (const [name, outline] of Object.entries({ L, U })) {
+    test(`${name}: upstairs through the door to a room there, and no further than the doorway without one`, () => {
+      // Its outline runs along the faces of its walls.
+      const chamber = room('chamber', [[2.3, 2.3], [4.8, 2.3], [4.8, 6], [2.3, 6]]) // prettier-ignore
+      const beyond = step(houseOf(outline, {}, chamber), upstairs([1, 4]), [3, 0])
+      expect(beyond).toMatchObject({ floor: 'upper' })
+      expect(beyond.position[0]).toBeCloseTo(4)
+      const [x] = step(houseOf(outline), upstairs([1, 4]), [3, 0]).position
+      expect(x).toBeGreaterThan(2.1)
+      expect(x).toBeLessThan(2.21)
+      // Beside the door is a wall.
+      expect(step(houseOf(outline, {}, chamber), upstairs([1, 5.5]), [3, 0]).position[0]).toBeLessThan(1.7)
+    })
+
+    test(`${name}: at the inner corner one is outside, also without walls`, () => {
+      const open = houseOf(outline)
+      for (const floor of open.floors) floor.walls = []
+      const canStand = (point: P2) =>
+        standNear(open, 'upper', point, ({ position }) => position.join() === point.join()) !== undefined
+      // On the threshold, so far from the nearest edge.
+      expect([canStand([1.9, 1.9]), canStand([2.1, 2.1]), canStand([2.2, 2.2]), canStand([3, 3])]).toEqual([
+        true,
+        true,
+        false,
+        false,
+      ])
+    })
+
+    test(`${name}: out of a flat in a larger building through the door at the end of a wing`, () => {
+      const flat = houseOf(outline, { building: { storeys: 3, storey: 0, rect: [-0.1, -0.1, 12, 6.1] } })
+      const inside: Walker = { position: [1.4, 5], floor: 'ground', height: 0.15 }
+      expect(step(flat, inside, [0, 3])).toMatchObject({ floor: undefined, position: [1.4, expect.closeTo(8)] })
+      // From the garden not along its walls into the rest of the building, here or at the other side.
+      for (const x of [2.5, outline === L ? 2.6 : 7.5])
+        expect(step(flat, { position: [x, 8], floor: undefined, height: 0 }, [0, -4]).position[1]).toBeGreaterThan(6.3)
+      // Nor through the door to the niche: the building is solid there.
+      const [x] = step(flat, { ...inside, position: [1, 4] }, [3, 0]).position
+      expect(x).toBeGreaterThan(1.8)
+      expect(x).toBeLessThan(2.1)
+      // Not through the wall into the rest of the building.
+      expect(step(flat, { ...inside, position: [1, 5.5] }, [3, 0]).position[0]).toBeLessThan(1.7)
+    })
+
+    test(`${name}: who is set down in a wing beside the niche is in the room, in the niche in the garden`, () => {
+      const garden = houseOf(outline)
+      expect(dropAt(garden, 'ground', [1.7, 3])!.floor).toBe('ground')
+      expect(dropAt(garden, 'ground', [3.5, 4])!.floor).toBeUndefined()
+    })
+  }
 })

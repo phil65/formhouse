@@ -12,8 +12,10 @@ import {
   shapeOf,
   stationTimes,
   wordsAt,
+  loadOf,
 } from '../src/house/motion'
 import type { House } from '../src/house/schema'
+import { shellHouse } from '../src/house/shell'
 import { testHouse } from './house'
 
 const house = testHouse('en')
@@ -260,4 +262,34 @@ test('time: it waits before its way, stays after it, and says what is done', () 
   expect(stationTimes(track!)).toEqual([2, 4])
   expect([0, 3, 9].map((at) => Math.round(poseAt(track!, at).at[0] * 100) / 100)).toEqual([2, 2.8, 3.6])
   expect(wordsAt(motion, 3)).toBe('Rüber')
+})
+
+test('past the free end of a wall nothing goes through its door', () => {
+  const room = (middle = 2.5): House => {
+    const hut = shellHouse('Hut', { size: [10, 8], height: 2.5, roof: 'flat' })
+    const door = { id: 'gap', type: 'door' as const, at: middle, width: 0.9, height: 2.1, sill: 0 }
+    // From the wall in the west into the room, its door right before its end.
+    hut.floors[0]!.walls.push({ id: 'stub', from: [0, 4], to: [3, 4], thickness: 0.12, exterior: false, openings: [door] }) // prettier-ignore
+    hut.objects = [{ id: 'sofa', type: 'sofa', floor: 'ground', position: [3.6, 2], rotation: 0, size: [2, 0.8, 0.8] }]
+    return hut
+  }
+  const kinds = (x: number, middle?: number, isTight = false) => {
+    const house = room(middle)
+    house.objects[0]!.position = [x, 2]
+    const { motion } = tryOut(house, withTrack(house, undefined, 'sofa', [{ at: [x, 2] }, { at: [x, 6] }], 0, {}))
+    return checkMotion(house, motion).filter(({ tight }) => tight === isTight).map(({ kind, id }) => `${kind} ${id}`) // prettier-ignore
+  }
+  expect(kinds(2.5)).toEqual(['opening gap'])
+  // Its middle passes beside the wall.
+  expect(kinds(3.6)).toEqual(['wall stub'])
+  expect(kinds(4.5)).toEqual([])
+  // Where the door ends with its wall nothing is beside it, nor is it too narrow for what passes.
+  expect([kinds(3.6, 2.55), kinds(3.6, 2.55, true)]).toEqual([[], []])
+})
+
+test('what lies on what stands on a thing is taken off with it', () => {
+  const pile = shellHouse('Hut', { size: [10, 8], height: 2.5, roof: 'flat' })
+  const box = { type: 'box', floor: 'ground', position: [3, 3] as [number, number], rotation: 0, size: [0.4, 0.4, 0.2] as [number, number, number] } // prettier-ignore
+  pile.objects = [{ ...box, id: 'chest' }, { ...box, id: 'tray', stands: 'chest' }, { ...box, id: 'book', stands: 'tray' }, { ...box, id: 'other', position: [5, 3] }] // prettier-ignore
+  expect([loadOf(pile, 'chest'), loadOf(pile, 'tray'), loadOf(pile, 'book')]).toEqual([['tray', 'book'], ['book'], []])
 })

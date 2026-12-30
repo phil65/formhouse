@@ -15,15 +15,9 @@ interface Slope {
 /** So many metres of a slope are above one metre of the plan. */
 const steepness = ({ gx, gy }: RoofPlane): number => Math.hypot(1, gx, gy)
 
-const isSame = (a: RoofPlane, b: RoofPlane): boolean =>
-  Math.abs(a.gx - b.gx) + Math.abs(a.gy - b.gy) + Math.abs(a.c - b.c) < 1e-9
-
 /** What no other roof covers of the slopes of one, from above or from below. */
 function slopesOf(roofs: Roof[], roof: Roof, isUpper: boolean): Slope[] {
-  const slopes = roofPolygons(roof)
-  // Without a pitch two or all four of them are the same.
-  const single = slopes.filter(({ plane }, i) => slopes.findIndex((one) => isSame(one.plane, plane)) === i)
-  return single.map(({ plane, outline }) => {
+  return roofPolygons(roof).map(({ plane, outline }) => {
     const others = roofs.filter((other) => other !== roof)
     const bare = (left: P2[][], other: Roof) => subtractEach(left, swallowed(roofs, roof, other, plane, isUpper))
     return { plane, pieces: others.reduce(bare, [outline]) }

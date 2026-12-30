@@ -209,3 +209,22 @@ test('the original size of stairs reaches the next floor', () => {
   expect([riseOf(top, stairs(top)), madeSize(top, stairs(top))[2]]).toEqual([undefined, 2.85])
   expect(riseOf(house, { ...stairs(wide), type: 'wardrobe' })).toBeUndefined()
 })
+
+test('the line up spiral stairs is as far from the pole at its ends as between them', () => {
+  for (const turn of [90, 270, -270, 360]) {
+    const stairs = {
+      id: 's',
+      type: 'spiralstairs',
+      position: [0, 0],
+      rotation: 0,
+      size: [1.8, 1.8, 2.8],
+      turn,
+    } as HouseObject
+    const line = wayUp(stairs).slice(1, -1)
+    for (const [x, y] of line) expect(Math.hypot(x, y)).toBeCloseTo(0.6, 6)
+    const { length, middle } = flightOf(stairs)
+    const steps = [0, 0.01, length - 0.01, length].map(middle)
+    expect(Math.hypot(steps[1]![0] - steps[0]![0], steps[1]![1] - steps[0]![1])).toBeCloseTo(0.01, 4)
+    expect(Math.hypot(steps[3]![0] - steps[2]![0], steps[3]![1] - steps[2]![1])).toBeCloseTo(0.01, 4)
+  }
+})

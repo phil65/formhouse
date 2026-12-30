@@ -1,9 +1,10 @@
 /** The floor plan of one storey as a drawing for a sheet of A4, true to scale, in millimetres. */
 import { CATALOG, objectSize } from './catalog.js'
+import { hingesOf } from './doors.js'
 import { typeName } from './names.js'
-import { openingArea, openingRooms, outerSide, roomArea } from './place.js'
+import { openingArea, roomArea } from './place.js'
 import { bounds, clearOutline, clearSize, isBox, middleIn, wallLength, wallPoint } from './plan.js'
-import type { Floor, House, HouseObject, Opening, P2, Room, Wall } from './schema.js'
+import type { Floor, House, HouseObject, Opening, P2, Wall } from './schema.js'
 import { flightOf, isStairs } from './stairs.js'
 import { ENGLISH, type Words } from './words.js'
 
@@ -158,18 +159,13 @@ function drawOpening(floor: Floor, wall: Wall, opening: Opening, d: Path, k: num
   if (opening.type === 'passage') return gap + jambs
   if (opening.type === 'garage')
     return `${gap}${jambs}<path d="${d([p(a0, 0), p(a1, 0)], false)}" ${line} stroke-dasharray="1.2 0.8"/>`
-  if (opening.type !== 'door') {
+  const hinges = hingesOf(floor, wall, opening)
+  if (!hinges) {
     const panes = [h, h * 0.2, -h * 0.2, -h].map((t) => d([p(a0, t), p(a1, t)], false)).join('')
     return `${gap}${jambs}<path d="${panes}" ${line}/>`
   }
-  // The leaf, wide open, and the way it goes. Out of the hall into the rooms, from outside into the house.
-  const beside = openingRooms(floor, wall, opening)
-  const doors = beside.map((room) => (room ? doorsOf(floor, room) : Infinity))
-  const outside = outerSide(floor, wall)
-  const into = wall.exterior ? -outside : doors[0]! < doors[1]! ? 1 : -1
-  // As the 3D model has it: seen from outside, for doors between rooms from the wall's left.
-  const right = opening.hinge === 'right'
-  const atStart = wall.exterior ? right === (outside === 1) : right
+  // The leaf, wide open, and the way it goes.
+  const { into, atStart } = hinges
   const [hinge, free] = atStart ? [a0, a1] : [a1, a0]
   const leaf = p(hinge, into * (h + opening.width))
   const arc = Array.from({ length: 13 }, (_, i) => {
@@ -178,11 +174,6 @@ function drawOpening(floor: Floor, wall: Wall, opening: Opening, d: Path, k: num
   })
   return `${gap}${jambs}<path d="${d([p(hinge, into * h), leaf], false)}" ${stroke(k > 12 ? 0.5 : 0.35)}/><path d="${d(arc, false)}" ${stroke(0.15)}/>`
 }
-
-const doorsOf = (floor: Floor, room: Room) =>
-  floor.walls
-    .flatMap((wall) => wall.openings.map((o) => ({ wall, o })))
-    .filter(({ wall, o }) => ['door', 'passage'].includes(o.type) && openingRooms(floor, wall, o).includes(room)).length
 
 function furniture(
   object: HouseObject,

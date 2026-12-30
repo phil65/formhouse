@@ -376,3 +376,15 @@ describe('odd ones', () => {
     near(filled([wheel]), [[0.8, 1.2], [-0.05, 0.05], [0, 1.4]]) // prettier-ignore
   })
 })
+
+test('a bend at points that lie nearly on each other is still a bend', () => {
+  // Each is within a tenth of a millimetre of the one before it, and the last one is where the first one was.
+  const corners: P3[] = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]] // prettier-ignore
+  const path = corners.flatMap(([x, y]) => [0, 0.0001, 0.0002, 0].map((z): P3 => [x, y, z]))
+  const line = lineOf({ path, closed: true, bend: 0.1 })
+  expect(line.length).toBeGreaterThan(20)
+  expect(line.flat().every(Number.isFinite)).toBe(true)
+  expect(() =>
+    partGeometry({ shape: 'tube', path, closed: true, bend: 0.1, thick: 0.02, surface: 'red' }),
+  ).not.toThrow()
+})

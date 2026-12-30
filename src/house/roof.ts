@@ -108,13 +108,13 @@ export function roofPlanes(roof: Roof): RoofPlane[] {
   if (isBent(roof)) return bentPlanes(roof)
   const [w, s, e, n] = roof.rect
   const t = roof.type === 'flat' ? 0 : Math.tan((roof.pitch * Math.PI) / 180)
+  // Without a pitch all slopes would be the same one.
+  if (t < 1e-9) return [{ gx: 0, gy: 0, c: roof.eaves }]
   const south = { gx: 0, gy: t, c: roof.eaves - t * s }
   const north = { gx: 0, gy: -t, c: roof.eaves + t * n }
   const west = { gx: t, gy: 0, c: roof.eaves - t * w }
   const east = { gx: -t, gy: 0, c: roof.eaves + t * e }
   switch (roof.type) {
-    case 'flat':
-      return [{ gx: 0, gy: 0, c: roof.eaves }]
     case 'shed':
       return [{ south, north, west, east }[roof.fall ?? 'south']]
     case 'hip':

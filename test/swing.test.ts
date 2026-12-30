@@ -8,10 +8,11 @@ import { MaterialLibrary } from '../src/build/materials'
 import { blankHouse } from '../src/house/blank'
 import { applyOps } from '../src/house/edit'
 import { corners } from '../src/house/motion'
+import { planSheet } from '../src/house/floorplan'
 import { placementFaults, placementWarnings } from '../src/house/place'
 import type { House, HouseObject, Joint, Opening, P2, P3, Part, Wall } from '../src/house/schema'
 import { leafOfDoor, leavesOfThing, openAt } from '../src/house/leaf'
-import { opensTo } from '../src/house/swing'
+import { leavesDoors, leavesFurniture, opensTo } from '../src/house/swing'
 import { designProblems } from '../src/house/workshop'
 
 /** Two rooms side by side, 4 m wide each, with a door in the wall between them that opens to the east. */
@@ -114,6 +115,17 @@ describe('the door of a room', () => {
     expect(placementFaults(house, ['door', 'wardrobe']).map(({ kind }) => kind)).toEqual(['door'])
   })
 
+  test('of glass swings on the plan, too, unless its panes slide', () => {
+    const leaves = (panes: number) => {
+      const house = twoRooms({ type: 'glassdoor', panes }, 'south')
+      house.floors[0]!.walls[3]!.openings = []
+      const [, , from, to] = planSheet(house, house.floors[0]!, 'x')!.svg.match(/M([\d.]+) ([\d.]+)L[\d.]+ ([\d.]+)" [^>]*width="0.5"/) ?? [] // prettier-ignore
+      // Into the house, which is further up on the sheet.
+      return from === undefined ? 'none' : Number(to) < Number(from) ? 'in' : 'out'
+    }
+    expect([leaves(1), leaves(2)]).toEqual(['in', 'none'])
+  })
+
   test('meets a wall that runs into its room', () => {
     const house = twoRooms({ width: 1.2 })
     house.floors[0]!.walls.push({
@@ -140,6 +152,37 @@ describe('the door of a room', () => {
       { type: 'window', sill: 0.9, height: 1.2 },
     ] as Partial<Opening>[])
       expect(opensTo(twoRooms(more, 'south'), 'door')).toBeUndefined()
+  })
+
+  test('opens into the room beside a balcony or beside nothing, and the plan draws it so', () => {
+    const side = (change: (floor: House['floors'][number]) => void, isTurned: boolean) => {
+      const house = twoRooms()
+      const floor = house.floors[0]!
+      const wall = floor.walls.find(({ id }) => id === 'mid')!
+      if (isTurned) [wall.from, wall.to] = [wall.to, wall.from]
+      change(floor)
+      const [x] = openAt(leafOfDoor(house, floor, wall, wall.openings[0]!)!, 1)[0]!.middle
+      // The leaf is the only line with two points that is drawn that thick.
+      const leaves = [
+        ...planSheet(house, floor, 'x')!.svg.matchAll(/M([\d.]+) [\d.]+L([\d.]+) [\d.]+" [^>]*width="0.5"/g),
+      ]
+      const ways = leaves.map(([, from, to]) => Number(to) - Number(from)).filter((way) => Math.abs(way) > 1)
+      // That of the other door goes into the hall, to the east.
+      const drawn = ways.at(-1)! > 0 ? 'east' : 'west'
+      expect({ isTurned, drawn }).toEqual({ isTurned, drawn: x > 4 ? 'east' : 'west' })
+      return drawn
+    }
+    for (const isTurned of [false, true]) {
+      // Out of the hall with its two doors.
+      expect(side(() => {}, isTurned)).toBe('east')
+      expect(side(({ rooms }) => (rooms[1]!.open = true), isTurned)).toBe('west')
+      expect(side(({ rooms }) => rooms.pop(), isTurned)).toBe('west')
+      expect(side(({ rooms }) => (rooms[0]!.open = true), isTurned)).toBe('east')
+      expect(side(({ rooms }) => rooms.shift(), isTurned)).toBe('east')
+      // As many on both sides, or no room at all: to the right of the wall.
+      expect(side(({ walls }) => (walls[3]!.openings = []), isTurned)).toBe(isTurned ? 'west' : 'east')
+      expect(side(({ rooms }) => rooms.splice(0), isTurned)).toBe(isTurned ? 'west' : 'east')
+    }
   })
 
   for (const [what, more, wallOf] of [
@@ -298,6 +341,83 @@ describe('doors of furniture', () => {
     expect(opens(at(room, chest, { type: 'plant', size: [0.2, 0.2, 0.3], position: [2, 3], lift: 0.5 }))).toEqual([])
     const [text] = opens(at(room, chest, { type: 'wallshelf', position: [2, 3.1], lift: 0.6 }))
     expect(text).toContain('lid')
+  })
+
+  describe('what stands on something is as high as that', () => {
+    const block = (id: string, high: number, more: Partial<HouseObject>): Partial<HouseObject> => ({
+      id,
+      size: [0.4, 0.4, high],
+      ...more,
+    })
+    /** Of a wardrobe only its drawer (up to 0.35 m) or only its doors (from 0.38 m on). */
+    const low = wardrobe({ parts: WARDROBE.filter(({ joint }) => !joint || joint.name === 'drawer') })
+    const high = wardrobe({ parts: WARDROBE.filter(({ joint }) => joint?.name !== 'drawer') })
+    /** A stool of 0.3 m, a tray on it and a box of 0.2 m on that: from 0.4 to 0.6 m. */
+    const pile = (position: P2) => [
+      block('stool', 0.3, { position }),
+      block('tray', 0.1, { position, stands: 'stool' }),
+      block('box', 0.2, { position, stands: 'tray' }),
+    ]
+    const placed = (thing: Partial<HouseObject>) => {
+      const house = at(room, thing, ...pile([2, 2.7]))
+      const box = house.objects.pop()!
+      return { house, box }
+    }
+
+    test('for whoever looks for a place', () => {
+      const isFine = (thing: Partial<HouseObject>, change: Partial<HouseObject> = {}) => {
+        const { house, box } = placed(thing)
+        return leavesFurniture(house, house.objects)({ ...box, ...change })
+      }
+      expect([isFine(low), isFine(high)]).toEqual([true, false])
+      // Without a word of what it stands on it is on the floor, and `lift` says the same as `stands`.
+      const lying = { stands: undefined }
+      expect([isFine(low, lying), isFine(high, lying)]).toEqual([false, true])
+      expect([isFine(low, { ...lying, lift: 0.4 }), isFine(high, { ...lying, lift: 0.4 })]).toEqual([true, false])
+    })
+
+    test('and on a lid, also with a tray between, it is taken off before', () => {
+      const parts: Part[] = [
+        { shape: 'box', size: [1, 0.5, 0.45] },
+        { shape: 'box', size: [1, 0.5, 0.05], at: [0, 0, 0.45], joint: { name: 'lid', at: [0, 0.25, 0.5], axis: 'x', turn: -80 } }, // prettier-ignore
+      ]
+      const chest = { id: 'chest', type: 'custom', parts, position: [2, 3] as P2 }
+      const [, tray, box] = pile([2, 3])
+      const house = at(room, chest, { ...tray, stands: 'chest' }, box!)
+      const isFine = leavesFurniture(house, house.objects.slice(0, 2))
+      expect(isFine(house.objects[2]!)).toBe(true)
+      expect(isFine({ ...house.objects[2]!, stands: undefined, lift: 0.7 })).toBe(false)
+      expect(opensTo(house, 'chest')).toEqual({ share: 1 })
+    })
+
+    test('before the door of a room', () => {
+      const short = twoRooms({ height: 0.35 })
+      const house = at(short, ...pile([4.5, 2]))
+      const box = house.objects.pop()!
+      const isFine = leavesDoors(house, house.floors[0]!)
+      expect(isFine(box)).toBe(true)
+      expect(isFine({ ...box, stands: undefined })).toBe(false)
+      expect(isFine({ ...box, stands: 'stool' })).toBe(true)
+      expect(isFine({ ...box, stands: undefined, lift: 0.3 })).toBe(true)
+    })
+
+    test('where a warning says how far to move it', () => {
+      const stool = block('stool', 0.3, { position: [2, 2.7], size: [1, 0.4, 0.3] })
+      const box = block('box', 0.2, { position: [2.1, 2.7], stands: 'stool' })
+      const [text = '', ...more] = opens(at(room, high, stool, box))
+      expect(more).toEqual([])
+      const [, by, side] = /then .*box.* is in the way: move that ([\d.]+) m to the (\w+)/.exec(text)!
+      const [dx, dy] = { north: [0, 1], south: [0, -1], west: [-1, 0], east: [1, 0] }[side!]!
+      const there: P2 = [2.1 + dx! * Number(by), 2.7 + dy! * Number(by)]
+      expect(opens(at(room, high, stool, { ...box, position: there }))).toEqual([])
+    })
+
+    test('also on a chair, which is pulled away', () => {
+      const onChair = (thing: Partial<HouseObject>) =>
+        opens(at(room, thing, { id: 'chair', type: 'chair', position: [2, 2.7] }, block('box', 0.2, { position: [2, 2.7], stands: 'chair' }))) // prettier-ignore
+      expect(onChair(low)).toEqual([])
+      expect(onChair(high)).toHaveLength(1)
+    })
   })
 
   test('one that opens into its own piece is told the other way', () => {

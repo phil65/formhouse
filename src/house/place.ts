@@ -401,7 +401,7 @@ function placeOne(house: House, object: Placeable, place: Place, near?: P2, judg
   const { facing, turn = 0, ...rest } = place
   const turned = (spot: Placement, by = turn): Placement =>
     by ? { ...spot, rotation: normalRotation(spot.rotation + by) } : spot
-  if (facing === undefined) return placeAt(house, object, rest, turned, near, judge)
+  if (facing === undefined) return placeAt(house, object, rest, turned, turn, near, judge)
   const goal = typeof facing === 'string' ? middleOf(house, facing) : facing
   if (!goal)
     throw new PlaceError(`place.facing: ${unknownId(house, String(facing), 'object', 'opening', 'room', 'zone')}`)
@@ -421,7 +421,17 @@ function placeOne(house: House, object: Placeable, place: Place, near?: P2, judg
   }
   // What has its back to a wall keeps it there.
   const keeps = rest.against || rest.under || rest.above || rest.opposite || standing(object.type) === 'hung'
-  return placeAt(house, object, rest, keeps ? turned : looking, near ?? (rest.against ? goal : undefined), judge)
+  const start = near ?? (rest.against ? goal : undefined)
+  return keeps
+    ? placeAt(house, object, rest, turned, turn, start, judge)
+    : placeAt(house, object, rest, looking, 0, start, judge)
+}
+
+/** What a thing takes along the axes it had before it was turned by so many degrees. */
+function sizeTurned(object: Placeable, turn: number): P3 {
+  const [w, d, h] = objectSize(object)
+  const [cos, sin] = [Math.cos, Math.sin].map((of) => Math.abs(of((turn * Math.PI) / 180))) as P2
+  return [w * cos + d * sin, w * sin + d * cos, h]
 }
 
 /** The middle of a thing on the plan. */
@@ -433,18 +443,22 @@ export function middleOf(house: House, id: string): P2 | undefined {
   return middleIn(found.item.outline)
 }
 
-/** `turned`: how it stands in the end, for a spot where it is found. */
+/** `turned`: how it stands in the end, for a spot where it is found; `turn`: by how much that is off its wall, if that is known. */
 function placeAt(
   house: House,
   given: Placeable,
   place: Place,
   turned: (spot: Placement) => Placement,
+  turn: number,
   near?: P2,
   judge?: Judge,
 ): Placement {
   const object = standingFree(given)
   const others: House = { ...house, objects: house.objects.filter((o) => o.id !== object.id) }
   const [width, depth] = objectSize(object)
+  // Before a wall it takes the room it has once it is turned.
+  const atWall = { ...object, size: sizeTurned(object, turn) }
+  const [wide] = atWall.size
   const stands = standing(object.as ?? object.type)
   const outdoor = CATALOG[object.type]?.outdoor === true
   const { along, distance = 1.5 } = place
@@ -488,10 +502,10 @@ function placeAt(
       const { lo, hi } = face
       // Without a wish the longest wall; with one the wall that is near.
       const far = near ? faceDistance(face, near) : longest - (hi - lo)
-      const fits = hi - lo >= width
-      const [first, last] = fits ? [lo + width / 2, hi - width / 2] : [(lo + hi) / 2, (lo + hi) / 2]
+      const fits = hi - lo >= wide
+      const [first, last] = fits ? [lo + wide / 2, hi - wide / 2] : [(lo + hi) / 2, (lo + hi) / 2]
       const at = (t: number, cost: number) => ({
-        ...atFace(face, t, object, gap),
+        ...atFace(face, t, atWall, gap),
         floor: inside ? floor.id : undefined,
         lift: wallLift(floor, inside),
         cost,
@@ -593,14 +607,14 @@ function placeAt(
       const ceiling = floor.height - objectSize(object)[2] - 0.05
       const lift = Math.min(Math.max(usual, top + 0.15), Math.max(top, ceiling))
       return {
-        ...atFace(face, t, object, stands === 'hung' ? undefined : HUNG_GAP),
+        ...atFace(face, t, atWall, stands === 'hung' ? undefined : HUNG_GAP),
         floor: inside ? floor.id : undefined,
         lift: round(lift + (inside ? 0 : floorElevation(house, floor.id))),
       }
     }
     if (found.kind === 'opening') {
       const { face, t, inside } = openingFace(found, 'above')
-      return over(face, t, found.floor, inside, found.item.sill + found.item.height)
+      return turned(over(face, t, found.floor, inside, found.item.sill + found.item.height))
     }
     const base = found.item
     const floor = house.floors.find((f) => f.id === base.floor)
@@ -613,7 +627,7 @@ function placeAt(
       : undefined
     if (!face)
       throw new PlaceError(`place.above: "${base.id}" has no wall right behind it; use {"on": …} or \`against\``)
-    return over(face, faceT(face, base.position), floor!, true, liftOf(house, base) + objectSize(base)[2])
+    return turned(over(face, faceT(face, base.position), floor!, true, liftOf(house, base) + objectSize(base)[2]))
   }
 
   if (place.next_to !== undefined) {
@@ -629,11 +643,11 @@ function placeAt(
     const { face, t, inside } = openingFace(found, 'next_to')
     // Seen by someone who looks at the wall, "right" is this way:
     const right = Math.sign(dot([-face.out[1], face.out[0]], face.dir))
-    const reach = found.item.width / 2 + NEXT_GAP + width / 2
+    const reach = found.item.width / 2 + NEXT_GAP + wide / 2
     const signs = side === 'left' ? [-right] : side === 'right' ? [right] : [right, -right]
     return best(
       signs.map((sign) => ({
-        ...atFace(face, t + sign * reach, object),
+        ...atFace(face, t + sign * reach, atWall),
         floor: inside ? found.floor.id : undefined,
         lift: wallLift(found.floor, inside),
       })),
@@ -645,20 +659,20 @@ function placeAt(
     if (!found) throw new PlaceError(`place.under: ${unknownId(house, place.under, 'opening')}`)
     const { face, t, inside } = openingFace(found, 'under')
     // Near a corner it moves off the centre rather than into the wall.
-    const middle = face.hi - face.lo >= width ? Math.min(face.hi - width / 2, Math.max(face.lo + width / 2, t)) : t
-    return {
-      ...atFace(face, middle, object, place.distance),
+    const middle = face.hi - face.lo >= wide ? Math.min(face.hi - wide / 2, Math.max(face.lo + wide / 2, t)) : t
+    return turned({
+      ...atFace(face, middle, atWall, place.distance),
       floor: inside ? found.floor.id : undefined,
       lift: wallLift(found.floor, inside),
-    }
+    })
   }
 
   if (place.outside !== undefined) {
     const side = place.outside
     if (stands === 'hung' || place.against !== undefined || distance <= 0) {
-      const floor = groundFloor(house)!
-      const faces = outsideFaces(floor).filter((face) => face.side === side)
-      if (faces.length) return best(spots(faces, floor, false))
+      const floor = groundFloor(house)
+      const faces = floor ? outsideFaces(floor).filter((face) => face.side === side) : []
+      if (floor && faces.length) return best(spots(faces, floor, false))
       throw new PlaceError(`place.outside: the house has no outer wall on its ${side} side`)
     }
     const [w, s, e, n] = houseBounds(house)

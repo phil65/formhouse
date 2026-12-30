@@ -39,7 +39,7 @@ export function curved(points: number[][], closed: boolean, most: number): numbe
 
 /** The points of a path without those that are doubled: they have no direction. */
 export const distinct = (path: number[][]): number[][] =>
-  path.filter((p, i) => i === 0 || distance(p, path[i - 1]!) > 1e-4)
+  path.reduce<number[][]>((kept, p) => (kept.length && distance(p, kept.at(-1)!) <= 1e-4 ? kept : [...kept, p]), [])
 
 const minus = (a: number[], b: number[]) => a.map((v, k) => v - b[k]!)
 const dot = (a: number[], b: number[]) => a.reduce((sum, v, k) => sum + v * b[k]!, 0)
