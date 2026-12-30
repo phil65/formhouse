@@ -787,6 +787,60 @@ begins with it. Of a camera in three.js, with the house where it was built, `at`
 The remarks are those of `checkFilm` that need no film, and `door`: a door less than a quarter open, or a garage door that
 hangs lower than the camera.
 
+### Built before one's eyes
+
+A house knows the order in which it would be built: slab, walls, windows and doors and the stairs of each storey from the
+bottom, the roofs, what is fixed to the house outside, cables, what stands inside, the garden last. Within each of these it goes
+around the house or from the front door inwards, never by the order of the file. It is worked out, not stored, and it knows no
+seconds: every thing has the share of the whole from which on it is there.
+
+```js
+import assert from 'node:assert/strict'
+import { Group } from 'three'
+import { buildOrder } from 'formhouse'
+import { exampleHouse } from 'formhouse/example'
+import { buildObject, buildStructure, MaterialLibrary, placeObject, showBuilt } from 'formhouse/three'
+
+const house = exampleHouse()
+const order = buildOrder(house)
+assert.deepEqual(
+  order.slice(0, 7).map(({ step, id }) => `${step} ${id}`),
+  ['slab room', 'walls south', 'walls east', 'walls north', 'walls west', 'openings front-door', 'openings window'],
+)
+assert.deepEqual([order[0].at, order.at(-1).at], [2 / 22, 1])
+
+const materials = new MaterialLibrary(house)
+const built = new Group().add(buildStructure(house, 'outside', materials))
+for (const object of house.objects) {
+  const group = buildObject(object, materials, house.scene)
+  placeObject(house, object, group)
+  built.add(group)
+}
+const there = (...ids) => ids.map((id) => built.getObjectByName(id).children[0].visible)
+
+// Halfway the walls stand with the door in them, the window, the roof and the table are still to come.
+showBuilt(built, order, 0.5)
+assert.deepEqual(there('west', 'front-door', 'window', 'roof', 'table'), [true, true, false, false, false])
+showBuilt(built, order, 1)
+assert.deepEqual(there('west', 'front-door', 'window', 'roof', 'table'), [true, true, true, true, true])
+// The picture depends on the number alone: back at 0.5 it is the one of before.
+showBuilt(built, order, 0.5)
+assert.deepEqual(there('window', 'roof'), [false, false])
+```
+
+`showBuilt(built, order, share)` is for every picture: it finds the things by the id and kind they were built with, anywhere in what
+it is given (`stage.scene` of a `Stage`, then `stage.shade()` for the shadows), and sets `visible` of their meshes alone. The groups
+stay the host's, so what a view has put away stays away, and a film is not touched. Lamps shine as before, also those of a room that
+isn't there yet. What was built after the last call is all there. A host with a clock of its own gives each step another `at`:
+`step` says which work it is (`HOUSE_WORK`), `floor` on which storey.
+
+- **A piece** has `partOrder(object)`, its parts as its file gave them back, what it puts on itself after its own. Built as
+  always its parts are one mesh for each material: `buildInParts(object, materials, scene)` builds each by itself.
+- **A place** has `growthOrder(grown)` from `formhouse/scenery`: a way before the first house at it, the houses as the layout
+  gave out their plots (around the square, then by the way to walk from it; a hill town from its gate as well), then what
+  stands outside and the trees. Houses come one by one where they were built `apart`, and so do the things outside that are
+  named there; all others are merged into few meshes with the ways and the trees, and stand from the start.
+
 ## Other languages
 
 Everything speaks English unless it is handed other texts: `names(house, GERMAN)`, `planSheet(house, floor, title, GERMAN)`,
