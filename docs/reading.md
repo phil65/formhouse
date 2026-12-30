@@ -123,7 +123,7 @@ counters in it. Neither is in the repository, and the copy was of an earlier sta
   so one point stays whatever the plan. A wish can change that: the home of 85 m² has its garden in the east, where a living room in the south-east corner has both. 5 of the 7 plans for light are the home with a dining room, where the first has kitchen and table at the garden
   and the living room in the middle.
 - **Lower costs for ways are paid with sizes**: 18 of the 26 have a warning, nearly always a room below its usual size. None of the 7 plans for light has one. A living room one walks through and a child's room of 6 m² is a choice, though not one many would take.
-- **Not exported, and why**: 69 calls of 100 give no choice, light gives one in 7 of 100, and 18 of the 26 plans for ways come with a warning. That is not worth names in the API of the package. So `growPlans` is in no entry and in no tool of an agent: the sheet and
+- **Not exported, and why**: 69 calls of 100 give no choice, light gives a second plan in 7 homes of 100, and 18 of the 26 plans for ways come with a warning. That is not worth names in the API of the package. So `growPlans` is in no entry and in no tool of an agent: the sheet and
   `test/three-plans.test.ts` reach it in its folder.
 - **The time is not why**: a call takes 1.5 to 1.7 times as long as `growPlan`: 249 and 274 ms a home with `--three` against 164 and 159 with `--grow`, twice over the 100 homes on a busy machine. Counted once: the 160 divisions that three searches could share are a seventh of
   a search, and a search is a sixth of `growPlan`, so handing them on would save 3% of a call. Most of the time is the walk from the front door into every room of each house that is drawn.
