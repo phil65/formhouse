@@ -1,7 +1,8 @@
 /** The rooms of a household in the empty house at hand, for an agent or the program of a house. What is there already stays. */
 import { frontDoor } from '../../house/names.js'
 import { outerSide } from '../../house/place.js'
-import { groundFloor, sideOf, wallDirection } from '../../house/plan.js'
+import { bounds, groundFloor, sideOf, wallDirection } from '../../house/plan.js'
+import { floorWays } from '../../house/room-free.js'
 import { isFurnished } from '../../house/rooms.js'
 import type { Floor, House, HouseObject, Room, Side } from '../../house/schema.js'
 import { isRecord } from '../../house/shapes.js'
@@ -20,6 +21,8 @@ export interface RoomWishes extends Wishes {
   seed?: number
 }
 
+/** Largest span (west-east or south-north, in metres) a home storey can have before frame search gets too large. */
+const MAX_SPAN = 35
 const EDGES: Record<Side, Edge> = { west: 0, south: 1, east: 2, north: 3 }
 const closed = ({ rooms }: Floor): Room[] => rooms.filter(({ open }) => !open)
 const quoted = (all: readonly { id: string }[]) => all.map(({ id }) => `"${id}"`).join(', ')
@@ -35,7 +38,7 @@ function emptyStoreys(house: House): Floor[] {
   const taken = storeys.filter((floor) => closed(floor).length > 1).flatMap(closed)
   if (taken.length)
     throw new Error(
-      `${quoted(taken)} are rooms already, and it divides only a house with one empty room on each storey. For another division take the last one back (undo), or begin with the empty house again, and give another seed. To change these rooms: split and join; for a whole new home: growPlan`,
+      `${quoted(taken)} are rooms already, and it divides only a house with one empty room on each storey. For another division take the last one back (undo, or mark()/back()), or begin with the empty house again, and give another seed. To change these rooms: split and join; for a whole new home: growPlan`,
     )
   for (const floor of storeys) {
     const [room] = closed(floor)
@@ -45,6 +48,9 @@ function emptyStoreys(house: House): Floor[] {
       throw new Error(`"${room.id}" furnishes itself as "${room.from}": set("${room.id}", {from: null}) empties it`)
     const inner = floor.walls.filter(({ exterior }) => !exterior)
     if (inner.length) throw new Error(`${quoted(inner)} stand in "${room.id}" already: remove them, or go on with split`) // prettier-ignore
+    const [w, s, e, n] = bounds(room.outline)
+    if (e - w > MAX_SPAN || n - s > MAX_SPAN)
+      throw new Error(`"${floor.id}" is ${Math.round(e - w)} x ${Math.round(n - s)} m, larger than the ${MAX_SPAN} m growRooms divides: divide large buildings with split`) // prettier-ignore
   }
   const below = house.objects.filter((one) => isStairsOn(house.floors.slice(0, ground), one))
   if (below.length)
@@ -68,22 +74,34 @@ function entryOf(house: House, ground: Floor): { id: string; side: Edge } {
   return { id: way.one.id, side: EDGES[sideOf([-dy * left, dx * left])] }
 }
 
-/** As the planner takes it: it puts in the stairs itself, minds no things, and comes in by the only outer door. */
-const asShell = (house: House, objects: HouseObject[], entry: string): House => ({
+/**
+ * As the planner takes it: it puts in the stairs itself, minds no things, and comes in by the only outer door.
+ * Cellar floors keep their ids and elevations, without interior doors or `from` that would trigger `hasInside`.
+ */
+const asShell = (house: House, storeys: readonly Floor[], objects: HouseObject[], entry: string): House => ({
   ...house,
   objects: objects.map((one) => ({ ...one, floor: undefined })),
-  floors: house.floors.map((floor) => ({
-    ...floor,
-    // Else each of the new rooms would have it.
-    rooms: floor.rooms.map(({ note, ...room }) => (room.open && note !== undefined ? { ...room, note } : room)),
-    walls: floor.walls.map((wall) => ({
-      ...wall,
-      openings: wall.openings.map((one) => {
-        const type = one.id === entry ? 'door' : one.type === 'door' ? 'passage' : one.type
-        return { ...one, type }
-      }),
-    })),
-  })),
+  floors: house.floors.map((floor) => {
+    if (!storeys.includes(floor)) {
+      return {
+        ...floor,
+        rooms: floor.rooms.map(({ from: _, options: __, seed: ___, changes: ____, ...room }) => room),
+        walls: floor.walls.map((wall) => (wall.exterior ? wall : { ...wall, exterior: true })),
+      }
+    }
+    return {
+      ...floor,
+      // Else each of the new rooms would have it.
+      rooms: floor.rooms.map(({ note, ...room }) => (room.open && note !== undefined ? { ...room, note } : room)),
+      walls: floor.walls.map((wall) => ({
+        ...wall,
+        openings: wall.openings.map((one) => {
+          const type = one.id === entry ? 'door' : one.type === 'door' ? 'passage' : one.type
+          return { ...one, type }
+        }),
+      })),
+    }
+  }),
 })
 
 const isLit = ({ walls }: Floor) =>
@@ -124,13 +142,16 @@ export function* growRooms(house: House, given: unknown = {}): Steps<{ house: Ho
   const { kitchen, ...others } = rooms
   const side = kitchen && (((SIDES[kitchen] + entry.side + 3) % 4) as Edge)
   const turned = (Object.keys(SIDES) as (keyof typeof SIDES)[]).find((one) => SIDES[one] === side)
-  const things = house.objects.filter((one) => !isStairsOn(storeys, one))
+  // Only replace stairs on storeys that lead up to another planned storey; keep stairs on the top/only storey.
+  const between = storeys.slice(0, -1)
+  const things = house.objects.filter((one) => !isStairsOn(between, one))
   const wished = { ...others, ...(turned && { kitchen: turned }) }
-  const made = yield* withInside(asShell(house, things, entry.id), String(seed), wished)
+  const made = yield* withInside(asShell(house, storeys, things, entry.id), String(seed), wished)
 
+  const newStairs = made.objects.filter((one) => isStairsOn(between, one))
   const grown: House = {
     ...house,
-    objects: [...things, ...made.objects.filter((one) => isStairsOn(storeys, one))],
+    objects: [...things, ...newStairs],
     floors: house.floors.map((old, i) => {
       if (!storeys.includes(old)) return old
       const { rooms, walls } = made.floors[i]!
@@ -143,13 +164,24 @@ export function* growRooms(house: House, given: unknown = {}): Steps<{ house: Ho
       }
     }),
   }
-  const shut = storeys.slice(1).find((_, i) => !grown.objects.some((one) => isStairsOn([storeys[i]!], one)))
+  const shut = storeys.slice(1).find((_, i) => !newStairs.some((one) => isStairsOn([storeys[i]!], one)))
   const isWhole = grown.floors.every(({ walls }, i) => walls.length === house.floors[i]!.walls.length)
   if (shut || (isWhole && storeys.length < 2))
     throw new Error(`it found no ${shut ? `place for stairs up to "${shut.id}"` : `way to divide "${ground.id}"`}: that is too small, or its walls don't meet at right angles. split cuts any room`) // prettier-ignore
   const [broken] = validateHouse(grown)
   if (broken) throw new Error(broken)
 
-  const notes = unmet(grown, others, false, 'another seed or a larger house').map(({ message }) => message)
-  return { house: grown, notes: [...notes, ...remarks(grown.floors.slice(-storeys.length), rooms, side)] }
+  // Ensure every generated room can be reached from its floor's entry (e.g. a very low roof can block all interior doors).
+  const plannedStoreys = grown.floors.filter((_, i) => storeys.includes(house.floors[i]!))
+  const bare: House = { ...grown, objects: newStairs }
+  const isolated = plannedStoreys.flatMap((floor) => {
+    const reached = floorWays(bare, floor)
+    return closed(floor).filter((room) => !reached.has(room))
+  })
+  if (isolated.length)
+    throw new Error(`it could not put doors into ${quoted(isolated)} (the ceiling or roof may be too low for an interior door): raise the storey or roof, or divide with split`) // prettier-ignore
+
+  const plannedHouse: House = { ...grown, floors: plannedStoreys }
+  const notes = unmet(plannedHouse, others, false, 'another seed or a larger house').map(({ message }) => message)
+  return { house: grown, notes: [...notes, ...remarks(plannedStoreys, rooms, side)] }
 }

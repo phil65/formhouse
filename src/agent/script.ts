@@ -1390,24 +1390,39 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         ),
         // The planning comes before the call, in short steps: the program waits for it, and the page can draw.
         growRooms: Host.observe(
-          Host.fn(([fields]) => {
-            const { house, notes } = grown.get(keyOf(fields))!
-            const old = new Map(entries(written).map(({ id, item }) => [id, item as object]))
-            for (const { id, kind, item } of entries(house)) {
-              if (old.get(id) !== item && kind !== 'house' && kind !== 'floor') changed.add(id)
-              old.delete(id)
-            }
-            for (const id of old.keys()) changed.add(id)
-            change(house)
-            for (const text of notes) hints.add(`growRooms: ${text}.`)
-            return house.floors.flatMap((floor) => floor.rooms.map((room) => room.id))
-          }),
+          Host.fn(([raw]) =>
+            guard(() => {
+              const fields = raw === undefined ? {} : raw
+              if (!isBag(fields))
+                throw new Error('growRooms: give fields such as {bedrooms: 2, seed: 1}. See guide("rooms")')
+              const { house, notes, changed: diff } = grown.get(keyOf(written, fields))!
+              if (props) refuseBroken(written, { house, changed: diff }, props)
+              for (const id of diff) changed.add(id)
+              change(house)
+              for (const text of notes) hints.add(`growRooms: ${text}.`)
+              return house.floors.flatMap((floor) => floor.rooms.map((room) => room.id))
+            }),
+          ),
           {
-            async before({ args: [fields], signal }) {
-              const key = keyOf(fields)
+            async before({ args: [raw], signal }) {
+              // A break before each: without one a cached loop goes on past the time limit.
+              await new Promise<void>((go) => setTimeout(go, 0))
+              const fields = raw === undefined ? {} : raw
+              if (!isBag(fields))
+                throw fail('growRooms: give fields such as {bedrooms: 2, seed: 1}. See guide("rooms")')
+              const key = keyOf(written, fields)
               if (grown.has(key)) return
               try {
-                grown.set(key, await new Turns(signal).run(growRooms(written, fields)))
+                const result = await new Turns(signal).run(growRooms(written, fields))
+                // Compute changed IDs against the exact `written` used to plan so cached replays don't mark untouched items.
+                const old = new Map(entries(written).map(({ id, item }) => [id, item as object]))
+                const diff: string[] = []
+                for (const { id, kind, item } of entries(result.house)) {
+                  if (old.get(id) !== item && kind !== 'house' && kind !== 'floor') diff.push(id)
+                  old.delete(id)
+                }
+                for (const id of old.keys()) diff.push(id)
+                grown.set(key, { ...result, changed: diff })
               } catch (error) {
                 throw error instanceof Error ? fail(`growRooms: ${error.message}. See guide("rooms")`) : error
               }
@@ -1527,7 +1542,9 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         (error.endless ||
           error.message.includes('call furnish(') ||
           error.message.includes('are furnished after the program runs') ||
-          (!unknown.length && !refit.isOpen && error.message.includes(': furnish: ')))
+          (!unknown.length &&
+            !refit.isOpen &&
+            (error.message.includes(': furnish: ') || error.message.includes(': growRooms: '))))
       /** How large a prop is, is only known once it has run: then the program begins anew. */
       const { value, logs } = await (async () => {
         for (let round = 0; round < MAX_ROUNDS; round++) {

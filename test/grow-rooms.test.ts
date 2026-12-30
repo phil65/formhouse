@@ -182,4 +182,163 @@ describe('growRooms', () => {
     port1.close()
     expect(turns).toBeGreaterThan(5)
   }, 30_000)
+
+  test('keeps stairs on the top or only storey instead of deleting them', () => {
+    const house = shellHouse(10, 8, 1)
+    house.objects.push({
+      id: 'spiral',
+      type: 'spiralstairs',
+      floor: house.floors[0]!.id,
+      position: [8, 6],
+      rotation: 0,
+      size: [1.5, 1.5, 2.75],
+    })
+    const made = atOnce(growRooms(house, { seed: 1 })).house
+    expect(made.objects.map(({ id }) => id)).toContain('spiral')
+
+    // On a two-storey house, ground-floor stairs are replaced while top-storey stairs stay.
+    const two = shellHouse(10, 8, 2)
+    two.objects.push(
+      { id: 'old-up', type: 'stairs', floor: two.floors[0]!.id, position: [5, 4], rotation: 0, size: [1, 3, 2.75] },
+      {
+        id: 'roof-up',
+        type: 'spiralstairs',
+        floor: two.floors[1]!.id,
+        position: [8, 6],
+        rotation: 0,
+        size: [1.5, 1.5, 2.75],
+      },
+    )
+    const madeTwo = atOnce(growRooms(two, { seed: 1 })).house
+    expect(madeTwo.objects.map(({ id }) => id)).not.toContain('old-up')
+    expect(madeTwo.objects.map(({ id }) => id)).toContain('roof-up')
+    expect(madeTwo.objects.some(({ type, floor }) => type === 'windingstairs' && floor === two.floors[0]!.id)).toBe(
+      true,
+    )
+  }, 30_000)
+
+  test('refuses a plan whose roof is too low for interior doors', () => {
+    const house = shellHouse(10, 8, 1)
+    house.roofs = [
+      { id: 'low', type: 'flat', rect: [0, 0, 10, 8], eaves: 2.1, pitch: 0, overhang: 0, surface: 'roof', items: [] },
+    ]
+    expect(() => atOnce(growRooms(house, { seed: 1 }))).toThrow(/could not put doors into/)
+  })
+
+  test('avoids room ids whose dotted prefix is already taken by an existing object', () => {
+    const house = shellHouse(10, 8, 1)
+    house.objects.push({ id: 'living.sofa', type: 'sofa', position: [-4, -4], rotation: 0 })
+    const made = atOnce(growRooms(house, { seed: 1 })).house
+    const roomIds = made.floors[0]!.rooms.map(({ id }) => id)
+    expect(roomIds).not.toContain('living')
+    expect(roomIds.some((id) => id.startsWith('living-'))).toBe(true)
+    expect(wrong(made)).toEqual([])
+  })
+
+  test('plans upstairs even when a cellar has interior doors and furnished rooms, and ignores cellar rooms in unmet wishes', () => {
+    const [house, below] = [shellHouse(10, 8, 1), shellHouse(10, 8, 1)]
+    const cellar = structuredClone(below.floors[0]!)
+    cellar.walls.forEach((wall) => Object.assign(wall, { id: `c-${wall.id}`, openings: [] }))
+    cellar.walls.push({
+      id: 'c-inner',
+      from: [5, 0],
+      to: [5, 8],
+      thickness: 0.12,
+      exterior: false,
+      openings: [{ id: 'c-door', type: 'door', at: 4, width: 0.9, height: 2.1, sill: 0 }],
+    })
+    const [room] = cellar.rooms
+    cellar.rooms = [
+      {
+        ...room!,
+        id: 'cellar-bath',
+        from: 'bath',
+        outline: [
+          [0, 0],
+          [5, 0],
+          [5, 8],
+          [0, 8],
+        ],
+      },
+      {
+        ...room!,
+        id: 'cellar-bed',
+        from: 'bedroom',
+        outline: [
+          [5, 0],
+          [10, 0],
+          [10, 8],
+          [5, 8],
+        ],
+      },
+    ]
+    house.floors.unshift({ ...cellar, id: 'cellar', elevation: -2.6, height: 2.3 })
+    const { house: made, notes } = atOnce(growRooms(house, { bedrooms: 4, baths: 3, seed: 1 }))
+    expect(made.floors[0]).toBe(house.floors[0]!)
+    expect(made.floors[1]!.rooms.length).toBeGreaterThan(3)
+    // Cellar bath/bedroom must not be counted toward the planned storeys' wishes.
+    expect(notes.join('\n')).toMatch(/4 bedrooms wished, but the house has 3:.*on 1 storey/)
+    expect(notes.join('\n')).not.toContain('cellar-')
+  })
+
+  test('refuses oversized shells immediately instead of hanging in frame search', () => {
+    const huge = shellHouse(400, 400, 1)
+    const began = performance.now()
+    expect(() => atOnce(growRooms(huge))).toThrow(/larger than the 35 m/)
+    expect(performance.now() - began).toBeLessThan(1_000)
+  })
+
+  test('refuses broken room files on replay, preserves untouched objects, validates null after cache, and composes with mark/back', async () => {
+    const store = new HouseStore({ original: blankHouse('Home', { floor: 'Ground', room: 'Room' }) })
+    const [tool] = createTools(store, undefined, { props: () => null })
+    const run = async (code: string) =>
+      ((await tool!.handler({ label: 'x', code })) as { text?: string }[]).map(({ text }) => text).join('\n')
+
+    // 1. Broken room file mapped via house.look must be refused (never committed silently).
+    const beforeBroken = store.house
+    await expect(run('set("house", {look: {kinds: {living: "missing.room.ts"}}}); growRooms()')).rejects.toThrow(
+      /missing\.room\.ts/,
+    )
+    expect(store.house).toBe(beforeBroken)
+
+    // 2. Cache hit after replay must not mark untouched sockets as changed (no spurious cable warning).
+    const withSock = structuredClone(blankHouse('Home', { floor: 'Ground', room: 'Room' }))
+    withSock.objects.push({ id: 'sock', type: 'socket', floor: 'ground', position: [0.2, 4], rotation: 0 })
+    const sockStore = new HouseStore({ original: withSock })
+    const [sockTool] = createTools(sockStore, undefined, { props: () => null })
+    const runSock = async (code: string) =>
+      ((await sockTool!.handler({ label: 'x', code })) as { text?: string }[]).map(({ text }) => text).join('\n')
+    const afterGrow = await runSock('set("room-1", {note: "Bright"}); growRooms()')
+    expect(afterGrow).not.toContain('No cable goes to sock')
+
+    // 3. Cached growRooms() must not allow a subsequent growRooms(null) on the same shell.
+    await expect(
+      run('const m = mark(); shell({size: [10, 8]}); growRooms(); shell({size: [10, 8]}); growRooms(null); back(m)'),
+    ).rejects.toThrow(/give fields/)
+
+    // 4. Composes with mark() / back() and furnish() to compare seeds cleanly.
+    const compared = JSON.parse(
+      await run(`
+        const start = mark()
+        shell({size: [10, 8]})
+        for (const wall of ["g-south", "g-north"]) for (const at of [2, 7]) add("window", {at}, wall)
+        const empty = mark()
+        const out = []
+        for (const seed of [1, 2]) {
+          growRooms({seed})
+          furnish("living")
+          out.push({seed, free: freeFloor("living"), rooms: house.rooms.length})
+          back(empty)
+        }
+        back(start)
+        return out
+      `),
+    ) as { seed: number; free: number; rooms: number }[]
+    expect(compared).toHaveLength(2)
+    for (const one of compared) {
+      expect(one.rooms).toBeGreaterThan(3)
+      expect(one.free).toBeGreaterThan(0)
+      expect(one.free).toBeLessThan(1)
+    }
+  }, 60_000)
 })
