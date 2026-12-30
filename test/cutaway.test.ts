@@ -5,6 +5,7 @@ import { cutOpen, sliced } from '../src/build/slice.js'
 import { partGeometry } from '../src/build/shapes.js'
 import { weightOf } from '../src/build/weight.js'
 import { cutOf } from '../src/view/cutaway.js'
+import { twin } from '../src/view/reel-look.js'
 import type { HouseObject, Part } from '../src/house/schema.js'
 import { testHouse } from './house.js'
 
@@ -87,6 +88,20 @@ test('a group is whole again without a height', () => {
   expect(mesh.geometry).toBe(whole)
   cutOpen(group, 0.5)
   expect(mesh.geometry).toBe(cut)
+})
+
+test('a film has the whole of a thing that is cut open, and keeps it when the cut goes', () => {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 2, 1))
+  const whole = mesh.geometry
+  const group = new THREE.Group().add(mesh)
+  let gone = 0
+  cutOpen(group, 0.5)
+  mesh.geometry.addEventListener('dispose', () => gone++)
+  const [copy] = twin(group, (material) => material).children as [THREE.Mesh]
+  expect(copy.geometry).toBe(whole)
+  whole.addEventListener('dispose', () => expect.unreachable())
+  cutOpen(group, 0.7)
+  expect(gone).toBe(1)
 })
 
 test('what stands at the walls is cut in the view of a storey, a tower in the garden is not', () => {

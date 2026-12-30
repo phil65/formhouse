@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { BladeMaterial } from '../build/blades.js'
 import { type DoorLeaf, leavesIn } from '../build/moving.js'
 import { share } from '../build/shared.js'
+import { wholeOf } from '../build/slice.js'
 
 /** Fainter than this is nothing. */
 export const NOTHING = 0.004
@@ -33,8 +34,10 @@ const isMesh = (node: THREE.Object3D): node is THREE.Mesh<THREE.BufferGeometry, 
   node instanceof THREE.Mesh
 
 function sameShape(mesh: THREE.Mesh, material: THREE.Material): THREE.Mesh {
-  if (!(mesh instanceof THREE.InstancedMesh)) return new THREE.Mesh(mesh.geometry, material)
-  const twin = new THREE.InstancedMesh(mesh.geometry, material, 0)
+  // The house on view may be cut open, and lets go of a cut when it makes another one.
+  const shape = wholeOf(mesh)
+  if (!(mesh instanceof THREE.InstancedMesh)) return new THREE.Mesh(shape, material)
+  const twin = new THREE.InstancedMesh(shape, material, 0)
   twin.count = mesh.count
   twin.instanceMatrix = mesh.instanceMatrix
   twin.instanceColor = mesh.instanceColor
