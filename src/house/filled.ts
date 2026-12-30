@@ -22,6 +22,9 @@ export interface Column {
 const PIECE = 0.25
 /** At most so many pieces of a part, however long it is. */
 const MOST = 200
+/** The strips an upright outline is cut into are at least so wide, and at most so many between its corners. */
+const NARROW = 0.05
+const MOST_STRIPS = 60
 /** Of what carries a step, below its top: under it there may be a cupboard. Above it somebody walks. */
 const STEP = 0.25
 const HEAD = 1.9
@@ -50,7 +53,12 @@ export function columnsOf(object: HouseObject): Column[] | undefined {
 
 export function column(outline: P2[], low: number, high: number): Column {
   const [xs, ys] = [outline.map(([x]) => x), outline.map(([, y]) => y)]
-  return { outline, low, high, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] }
+  return {
+    outline,
+    low,
+    high,
+    box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)],
+  }
 }
 
 /** By the list of parts, as their size: a house has hundreds of pieces, and each is asked for with every other one. */
@@ -59,7 +67,10 @@ const known = new WeakMap<Part[], { size: P3; columns: Column[] }>()
 function ownColumns(parts: Part[]) {
   const before = known.get(parts)
   if (before) return before
-  const own = { size: extentOfParts(parts).size, columns: parts.flatMap(columnsOfPart) }
+  const own = {
+    size: extentOfParts(parts).size,
+    columns: parts.flatMap(columnsOfPart),
+  }
   known.set(parts, own)
   return own
 }
@@ -111,7 +122,7 @@ function piecesOf(part: Part): P3[][] {
       const outline = (part.smooth ? curved(part.outline ?? [], true, 240) : (part.outline ?? [])) as P2[]
       if (part.flat) return [outline.flatMap(([a, b]): P3[] => [[a, b, 0], [a, b, deep]])] // prettier-ignore
       // Upright it may be an arch or a gable: under it there is room.
-      return strips(outline).map((strip) => strip.flatMap(([a, b]): P3[] => [[a, -deep / 2, b], [a, deep / 2, b]])) // prettier-ignore
+      return strips(outline, part.holes ?? []).map((strip) => strip.flatMap(([a, b]): P3[] => [[a, -deep / 2, b], [a, deep / 2, b]])) // prettier-ignore
     }
     case 'sheet': {
       const { rows, thick: cloth } = sheetOf(part)
@@ -168,25 +179,48 @@ function between(slope: P3[], low: number, high: number): P3[] {
   return cut(cut(slope, low, 1), high, -1)
 }
 
-/** An outline cut from left to right into pieces of about the same width. */
-function strips(outline: P2[]): P2[][] {
-  const along = outline.map(([a]) => a)
-  const [left, right] = [Math.min(...along), Math.max(...along)]
-  const count = Math.min(14, Math.ceil((right - left) / PIECE))
+/**
+ * What an upright outline fills, in pieces from left to right: cut at its corners, and where these are far apart in
+ * between. Above and below a gap, a gate in a wall or a hole, are two of them.
+ */
+function strips(outline: P2[], holes: P2[][]): P2[][] {
   // Four corners and less have no room under them.
-  if (outline.length < 5 || count < 2) return [outline]
-  const cut = (points: P2[], at: number, side: 1 | -1): P2[] =>
-    points.flatMap((p, i) => {
-      const q = points[(i + 1) % points.length]!
-      const [from, to] = [(p[0] - at) * side, (q[0] - at) * side]
-      const own: P2[] = from >= 0 ? [p] : []
-      if (from * to >= 0) return own
-      return [...own, [at, p[1] + ((q[1] - p[1]) * from) / (from - to)]]
+  if (outline.length < 5 && !holes.length) return [outline]
+  const edges = [outline, ...holes].flatMap((ring) =>
+    ring.map((p, i): [P2, P2] => {
+      const q = ring[(i + 1) % ring.length]!
+      return p[0] < q[0] ? [p, q] : [q, p]
+    }),
+  )
+  const corners = edges.flat().map(([a]) => a).sort((a, b) => a - b) // prettier-ignore
+  const [left, right] = [corners[0]!, corners.at(-1)!]
+  const least = Math.max(NARROW, (right - left) / MOST_STRIPS)
+  const cuts = [left]
+  for (const at of corners) {
+    const last = cuts.at(-1)!
+    if (at - last < least && at !== right) continue
+    // The last piece is not narrower either.
+    if (at === right && at - last < least && cuts.length > 1) cuts.pop()
+    const from = cuts.at(-1)!
+    const count = Math.max(1, Math.ceil((at - from) / Math.max(PIECE, (right - left) / 14)))
+    for (let i = 1; i <= count; i++) cuts.push(from + ((at - from) * i) / count)
+    if (at === right) break
+  }
+  return cuts.slice(1).flatMap((to, i) => {
+    const from = cuts[i]!
+    const middle = (from + to) / 2
+    const met = edges
+      .filter(([[a], [b]]) => a <= middle && b > middle)
+      .map(([p, q]) => {
+        const at = (x: number) => p[1] + ((q[1] - p[1]) * (Math.min(q[0], Math.max(p[0], x)) - p[0])) / (q[0] - p[0])
+        return { middle: at(middle), from: at(from), to: at(to) }
+      })
+      .sort((one, other) => one.middle - other.middle)
+    return met.flatMap((low, k): P2[][] => {
+      const high = met[k + 1]
+      return k % 2 || !high ? [] : [[[from, low.from], [to, low.to], [to, high.to], [from, high.from]]] // prettier-ignore
     })
-  const width = (right - left) / count
-  return Array.from({ length: count }, (_, i) =>
-    cut(cut(outline, left + i * width, 1), left + (i + 1) * width, -1),
-  ).filter((strip) => strip.length > 2)
+  })
 }
 
 /** A part with a size, cut where it is round upwards or leans: there each piece fills something else. */

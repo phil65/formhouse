@@ -5,9 +5,11 @@
 import { type Op, OPENING_DEFAULTS, slug } from './edit.js'
 import { entries, find } from './find.js'
 import {
+  type Corner,
   dedupeOutline,
   floorElevation,
   groundFloor,
+  isCorner,
   pointInPolygon,
   roomAt,
   SIDE_VECTOR,
@@ -47,10 +49,13 @@ export interface NewRoom extends Fields {
   roof?: boolean
 }
 export interface Division extends Fields {
-  /** Where the new room is, */
-  side: Side
-  /** and how far it reaches from there, up to the middle of the new wall; half without it. */
-  size?: number
+  /** Where the new room is: a side of the old one, or a corner such as "south-west", */
+  side: Side | Corner
+  /**
+   * and how far it reaches from there, up to the middle of the new wall; half without it. In a corner from west to east
+   * and from south to north, or one number for both.
+   */
+  size?: number | P2
   door?: DoorWish
 }
 
@@ -127,7 +132,7 @@ function doorOf(wish: DoorWish | undefined, id: string): (Fields & { type: strin
 function placeDoor(door: Fields, house: House, floor: Floor, shared: Shared, what: string): void {
   const half = widthOf(door) / 2
   if (door.at === undefined) {
-    door.at = placeFor(half * 2, house, floor, shared)
+    door.at = placeFor(half * 2, house, floor, shared)?.at
     if (door.at === undefined) throw new Error(`${what}: there is no place for a door in ${shared.wall.id}: ${what === 'split' ? '' : 'make the room larger, or '}say door: false`) // prettier-ignore
   } else if (typeof door.at === 'number' && (door.at - half < shared.start || door.at + half > shared.end))
     throw new Error(
@@ -146,41 +151,81 @@ function surfacesFor(house: House, { from }: Fields, beside: Room): Pick<Room, '
 
 // ---------------------------------------------------------------- one becomes two
 
-/** Divides a room by a wall across it. */
+/** What a division makes: the line of the new walls, one or two that meet, and the outlines on both sides of it. */
+interface Cut {
+  line: P2[]
+  beyond: P2[]
+  rest: P2[]
+}
+
+/** Divides a room by a wall across it, or by two around one of its corners. */
 export function splitRoom(house: House, given: string, options: Division): RoomChange {
   const { side, size, door, ...fields } = options ?? {}
   const { floor, room } = roomOf(house, given, 'split')
-  const dir = sideIn(side, 'split')
+  const inCorner = isCorner(side)
+  if (typeof side === 'string' && side.includes('-') && !inCorner)
+    throw new Error(`split: a corner is "north-east", "south-east", "south-west" or "north-west", not "${side}"`)
+  // Of a corner first the side in the west or east, as sizes go.
+  const dirs = inCorner ? side.split('-').toReversed().map((one) => SIDE_VECTOR[one as Side]) : [sideIn(side, 'split')] // prettier-ignore
   if (room.open) throw new Error(`split: "${room.id}" is open, no wall goes through it: give each part an outline`)
   const outline = dedupeOutline(room.outline)
-  const far = Math.max(...outline.map((p) => dot(p, dir)))
-  const wide = far - Math.min(...outline.map((p) => dot(p, dir)))
-  if (size !== undefined && !(typeof size === 'number' && Number.isFinite(size)))
-    throw new Error('split: size is a number, metres from that side to the new wall')
-  const most = round(wide - LEAST)
-  if (most < LEAST) throw new Error(`split: "${room.id}" is only ${round(wide)} m from there to the other side`)
-  const asked = size ?? wide / 2
-  if (asked < LEAST - 1e-6 || asked > most + 1e-6)
-    throw new Error(`split: size must be ${LEAST} to ${most} m, "${room.id}" is ${round(wide)} m that way`)
+  const extents = dirs.map((dir) => {
+    const all = outline.map((p) => dot(p, dir))
+    const far = Math.max(...all)
+    const wide = far - Math.min(...all)
+    return { dir, far, wide, most: round(wide - LEAST) }
+  })
+  const isMetres = (n: unknown) => typeof n === 'number' && Number.isFinite(n)
+  const sizes: unknown[] = inCorner && Array.isArray(size) ? size : dirs.map(() => size)
+  if (size !== undefined && !(sizes.length === dirs.length && sizes.every(isMetres)))
+    throw new Error(
+      inCorner
+        ? 'split: size of a corner is [west to east, south to north] in metres'
+        : 'split: size is a number, metres from that side to the new wall; [west to east, south to north] goes with a corner, side: "south-west"',
+    )
+  const asked = extents.map(({ wide, most }, i) => {
+    if (most < LEAST) throw new Error(`split: "${room.id}" is only ${round(wide)} m from there to the other side`)
+    const metres = (sizes[i] as number | undefined) ?? wide / 2
+    if (metres < LEAST - 1e-6 || metres > most + 1e-6) {
+      const which = inCorner ? ['west to east ', 'south to north '][i] : ''
+      throw new Error(`split: size ${which}must be ${LEAST} to ${most} m, "${room.id}" is ${round(wide)} m that way`)
+    }
+    return metres
+  })
   const ids = new Ids(house)
   const id = namedAs(fields, room.id, ids)
-  const wall = ids.take(`${room.id}-${id}`)
   const opening = doorOf(door, ids.take(`${id}-door`))
   const wells = stairOpenings(house, house.floors.indexOf(floor))
-  const isShort = ({ from, to }: { from: P2; to: P2 }) =>
-    opening !== undefined && Math.hypot(...minus(to, from)) < widthOf(opening) + 2 * CORNER
+  const cutFor = (metres: number[]): Cut | undefined => {
+    const [one, other] = extents.map(({ dir, far }, i) => ({ dir, at: far - metres[i]! }))
+    if (other) {
+      const cut = cornerAt(outline, [one!, other])
+      // Where the outline has a notch or a slant only a tip of it may lie in there.
+      const isWhole = extents.every(({ dir }, i) => {
+        const all = cut?.beyond.map((p) => dot(p, dir)) ?? [0]
+        return Math.max(...all) - Math.min(...all) > metres[i]! - NEAR
+      })
+      return isWhole ? cut : undefined
+    }
+    const cut = cutAt(outline, one!.dir, one!.at)
+    return cut && { ...cut, line: [cut.from, cut.to] }
+  }
+  const isShort = ({ line }: Cut) =>
+    opening !== undefined && linesOf(line).every(([p, q]) => Math.hypot(...minus(q, p)) < widthOf(opening) + 2 * CORNER)
   /** Along a side of the room that is as good as there: no wall right beside another one. */
-  const snapped = (size: number) =>
-    size - (outline.map((p) => size - (far - dot(p, dir))).find((off) => Math.abs(off) < BESIDE) ?? 0)
-  /** Openings in which the new wall would end, and the stairs that come up where it would stand. */
-  const inTheWay = (at: number): string[] | undefined => {
-    const cut = cutAt(outline, dir, far - at)
+  const wanted = asked.map((metres, i) => {
+    const { dir, far } = extents[i]!
+    return metres - (outline.map((p) => metres - (far - dot(p, dir))).find((off) => Math.abs(off) < BESIDE) ?? 0)
+  })
+  /** Openings in which a new wall would end, and the stairs that come up where it would stand. */
+  const inTheWay = (cut: Cut | undefined): string[] | undefined => {
     if (!cut) return undefined
-    if (wells.some((well) => crosses(well, cut.from, cut.to))) return ['the opening of the stairs']
+    const { line } = cut
+    if (wells.some((well) => linesOf(line).some((one) => crosses(well, ...one)))) return ['the opening of the stairs']
     return floor.walls.flatMap((wall) =>
       wall.openings
         .filter((one) =>
-          [cut.from, cut.to].some(
+          [line[0]!, line.at(-1)!].some(
             (p) =>
               distance(p, wall) < wall.thickness / 2 + NEAR &&
               Math.abs(dot(minus(p, wall.from), wallDirection(wall)) - one.at) < one.width / 2 + JOINT + 0.06,
@@ -189,38 +234,101 @@ export function splitRoom(house: House, given: string, options: Division): RoomC
         .map(({ id }) => id),
     )
   }
-  const wanted = snapped(asked)
-  const blocked = inTheWay(wanted)
-  let at = wanted
+  const blocked = inTheWay(cutFor(wanted))
+  let metres = wanted
   if (!blocked || blocked.length) {
-    const fits = [-1, 1].flatMap((way) => {
-      for (let other = wanted + way * STEP; other >= LEAST && other <= most; other += way * STEP)
-        if (inTheWay(other)?.length === 0 && !isShort(cutAt(outline, dir, far - other)!)) return [round(other)]
-      return []
-    })
-    const nearest = fits.toSorted((a, b) => Math.abs(a - wanted) - Math.abs(b - wanted))[0]
+    /** The next size that fits, when it changes in this direction only. */
+    const next = (ways: number[]): number[][] => {
+      const isIn = (all: number[]) => all.every((n, i) => n >= LEAST && n <= extents[i]!.most)
+      for (let k = 1; ; k++) {
+        const other = wanted.map((n, i) => (ways[i] ? round(n + ways[i]! * k * STEP) : n))
+        if (!isIn(other)) return []
+        const cut = cutFor(other)
+        if (inTheWay(cut)?.length === 0 && !isShort(cut!)) return [other]
+      }
+    }
+    const single = wanted.flatMap((_, i) => [-1, 1].flatMap((way) => next(wanted.map((__, k) => (k === i ? way : 0)))))
+    const fits = single.length || !inCorner ? single : [-1, 1].flatMap((a) => [-1, 1].flatMap((b) => next([a, b])))
+    const off = (other: number[]) => Math.hypot(...other.map((n, i) => n - wanted[i]!))
+    const nearest = fits.toSorted((a, b) => off(a) - off(b))
     // Nobody said where: beside the window will do.
-    if (size === undefined && nearest !== undefined) at = nearest
-    else
-      throw new Error(
-        `split: ${blocked ? `the new wall would end in ${blocked.join(' and ')}` : `a wall there would cut "${room.id}" into more than two`}${fits.length ? `; size ${fits.join(' or ')} fits` : ''}`,
+    if (size === undefined && nearest[0]) [metres] = nearest as [number[]]
+    else {
+      const said = (inCorner ? nearest.slice(0, 2) : fits).map((n) =>
+        inCorner ? `[${n.map(round).join(', ')}]` : n[0],
       )
+      const why = blocked ? `the new wall would end in ${blocked.join(' and ')}` : inCorner ? `"${room.id}" has no such corner that two walls could close off` : `a wall there would cut "${room.id}" into more than two` // prettier-ignore
+      throw new Error(`split: ${why}${said.length ? `; size ${said.join(' or ')} fits` : ''}`)
+    }
   }
-  const { from, to, beyond, rest } = cutAt(outline, dir, far - at)!
-  if (opening) {
-    const shared = { wall: { id: wall, from, to }, start: 0, end: Math.hypot(...minus(to, from)), openings: [] }
-    placeDoor(opening, house, floor, shared, 'split')
-  }
+  const { line, beyond, rest } = cutFor(metres)!
+  const walls = linesOf(line).map(([from, to]) => ({ id: ids.take(`${room.id}-${id}`), from, to }))
+  const into = opening && doorIn(opening, walls, house, floor)
   return {
     id,
     notes: [],
     ops: [
       { op: 'set', id: room.id, item: { outline: rest } },
-      { op: 'add', to: floor.id, item: { kind: 'wall', id: wall, from, to, exterior: false } },
+      ...walls.map((wall) => ({ op: 'add' as const, to: floor.id, item: { kind: 'wall', ...wall, exterior: false } })),
       { op: 'add', to: floor.id, item: { kind: 'room', ...surfacesFor(house, fields, room), ...fields, id, outline: beyond } }, // prettier-ignore
-      ...(opening ? [{ op: 'add' as const, to: wall, item: opening }] : []),
+      ...(opening && into ? [{ op: 'add' as const, to: into, item: opening }] : []),
     ],
   }
+}
+
+const linesOf = (points: P2[]): Line[] => points.slice(1).map((p, i) => [points[i]!, p])
+
+/** Puts a door into one of the new walls, the longest first, but rather where nothing stands before it; the wall. */
+function doorIn(door: Fields, walls: Pick<Wall, 'id' | 'from' | 'to'>[], house: House, floor: Floor): string {
+  const all = walls
+    .map((wall): Shared => ({ wall, start: 0, end: Math.hypot(...minus(wall.to, wall.from)), openings: [] }))
+    .toSorted((a, b) => b.end - a.end)
+  const spots = all.map((one) => ({ one, spot: placeFor(widthOf(door), house, floor, one) }))
+  const best = spots.find(({ spot }) => spot?.isFree) ?? spots.find(({ spot }) => spot)
+  const shared = (door.at === undefined ? best?.one : undefined) ?? all[0]!
+  placeDoor(door, house, floor, shared, 'split')
+  return shared.wall.id
+}
+
+/**
+ * The part of an outline beyond two lines, and the rest. Undefined when that isn't a corner: there have to be two parts,
+ * with one or two new walls between them, one after the other.
+ */
+function cornerAt(outline: P2[], lines: { dir: P2; at: number }[]): Cut | undefined {
+  let beyond = outline
+  for (const { dir, at } of lines) {
+    const off = (p: P2) => dot(p, dir) - at
+    beyond = withoutSpikes(
+      beyond.flatMap((p, i) => {
+        const q = beyond[(i + 1) % beyond.length]!
+        const [a, b] = [off(p), off(q)]
+        const own = a >= 0 ? [p] : []
+        if (a >= 0 === b >= 0) return own
+        return [...own, tidy(go(p, minus(q, p), a / (a - b)))]
+      }),
+    )
+    if (beyond.length < 3) return undefined
+  }
+  // What of its edge is none of the room's is new.
+  const [mine, theirs] = [cutEdges(beyond, outline), cutEdges(outline, beyond)]
+  const isSame = ([p, q]: Line, [r, s]: Line) => isAt(p, r) && isAt(q, s)
+  const fresh = mine.filter((one) => !theirs.some((other) => isSame(one, other)))
+  const first = fresh.findIndex(([p]) => !fresh.some(([, q]) => isAt(p, q)))
+  if (first < 0) return undefined
+  const line = [...fresh.splice(first, 1)[0]!]
+  while (fresh.length) {
+    const next = fresh.findIndex(([p]) => isAt(p, line.at(-1)!))
+    if (next < 0) return undefined
+    line.push(fresh.splice(next, 1)[0]![1])
+  }
+  const bends = line.filter((p, i) => {
+    const [a, b] = [line[i - 1], line[i + 1]]
+    return !a || !b || Math.abs(cross(minus(p, a), minus(b, p))) > 1e-6
+  })
+  const left = [...theirs.filter((one) => !mine.some((other) => isSame(one, other))), ...linesOf(bends.toReversed())]
+  const rest = ringOf(left)
+  if (bends.length > 3 || !rest || rest.length < 3) return undefined
+  return { line: bends, beyond, rest }
 }
 
 /** An outline cut by a line across a direction, so many metres along it; undefined when there are not just two parts. */
@@ -390,7 +498,6 @@ const cabled = (house: House, floor: Floor, wall: Wall, parts: Stretch[]): boole
 /** The outline of both, and the lines on which they met. No outline when it would have a hole. */
 function together(one: P2[], other: P2[]): { outline: P2[] | undefined; shared: Line[] } {
   const a = dedupeOutline(one)
-  const isAt = (p: P2, q: P2) => Math.hypot(...minus(p, q)) < NEAR
   /** The nearest point of the first outline, when it is that near. */
   const onto = (p: P2): P2 => {
     const corner = a.find((q) => isAt(p, q))
@@ -402,37 +509,44 @@ function together(one: P2[], other: P2[]): { outline: P2[] | undefined; shared: 
     return p
   }
   const b = dedupeOutline(other.map(onto))
-  /** Each edge in parts, from one corner on it to the next. */
-  const cut = (outline: P2[], corners: P2[]): Line[] =>
-    outline.flatMap((from, i) => {
-      const to = outline[(i + 1) % outline.length]!
-      const on = corners
-        .filter((p) => !isAt(p, from) && !isAt(p, to))
-        .filter((p) => {
-          const foot = footOn(p, from, to)
-          return foot && isAt(foot, p)
-        })
-        .sort((p, q) => Math.hypot(...minus(p, from)) - Math.hypot(...minus(q, from)))
-      const points = [from, ...on, to]
-      return points.slice(1).map((p, k): Line => [points[k]!, p])
-    })
-  const [mine, theirs] = [cut(a, b), cut(b, a)]
+  const [mine, theirs] = [cutEdges(a, b), cutEdges(b, a)]
   const isBack = ([p, q]: Line, [r, s]: Line) => isAt(p, s) && isAt(q, r)
   const shared = mine.filter((line) => theirs.some((back) => isBack(line, back)))
   const left = [
     ...mine.filter((line) => !shared.includes(line)),
     ...theirs.filter((line) => !shared.some((s) => isBack(s, line))),
   ]
-  const ring: P2[] = []
+  return { shared, outline: ringOf(left) }
+}
+
+const isAt = (p: P2, q: P2): boolean => Math.hypot(...minus(p, q)) < NEAR
+
+/** The edges of an outline, in parts from one of these corners on them to the next. */
+const cutEdges = (outline: P2[], corners: P2[]): Line[] =>
+  outline.flatMap((from, i) => {
+    const to = outline[(i + 1) % outline.length]!
+    const on = corners
+      .filter((p) => !isAt(p, from) && !isAt(p, to))
+      .filter((p) => {
+        const foot = footOn(p, from, to)
+        return foot && isAt(foot, p)
+      })
+      .sort((p, q) => Math.hypot(...minus(p, from)) - Math.hypot(...minus(q, from)))
+    return linesOf([from, ...on, to])
+  })
+
+/** One outline from all of these edges, or none. */
+function ringOf(edges: Line[]): P2[] | undefined {
+  const [left, ring]: [Line[], P2[]] = [[...edges], []]
   let line = left.shift()
   while (line) {
     ring.push(line[0])
     const [, to] = line
     const next = left.findIndex(([from]) => isAt(from, to))
-    if (next < 0) return { shared, outline: left.length || !isAt(to, ring[0]!) ? undefined : straight(ring).map(tidy) }
+    if (next < 0) return left.length || !isAt(to, ring[0]!) ? undefined : straight(ring).map(tidy)
     ;[line] = left.splice(next, 1)
   }
-  return { shared, outline: undefined }
+  return undefined
 }
 
 /** The point of a line nearest to this one; undefined beyond its ends. */
@@ -717,7 +831,7 @@ function placeFor(
   house: House,
   floor: Floor,
   { wall, start, end, openings }: Shared,
-): number | undefined {
+): { at: number; isFree: boolean } | undefined {
   const dir = wallDirection(wall as Wall)
   const on = (p: P2) => dot(minus(p, wall.from), dir)
   const met = floor.walls
@@ -740,6 +854,7 @@ function placeFor(
     .filter(({ off }) => Math.min(...off) < BEFORE && Math.max(...off) > -BEFORE)
   const isFree = (at: number) =>
     things.every(({ along: a }) => Math.min(...a) > at + width / 2 || Math.max(...a) < at - width / 2)
-  const place = places.find(isFree) ?? places[0]
-  return place === undefined ? undefined : round(place)
+  const free = places.find(isFree)
+  const place = free ?? places[0]
+  return place === undefined ? undefined : { at: round(place), isFree: free !== undefined }
 }

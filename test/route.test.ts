@@ -158,6 +158,32 @@ test('outside: over a terrace, and around what is wider than the way there', () 
   expect(wayIn(garden, at(2, 0), at(6, 0)).length).toBeGreaterThan(12)
 })
 
+test('through a gate in a wall made of one board, not through the board', () => {
+  /** Across the whole plot, 12 m and more: cut into even pieces the gate would be lost. */
+  const wall = (gate: 'arch' | 'hole' | 'none'): House => {
+    const [w, , e] = house.scene.plot
+    const [left, right] = [w - 7, e - 7]
+    const arch: P2[] = [[1.6, 0], [1.6, 1.7], [1.3, 2.1], [0.9, 2.1], [0.6, 1.7], [0.6, 0]] // prettier-ignore
+    const foot = arch.map(([x, y]): P2 => [x, y || 0.02])
+    const part = {
+      shape: 'outline' as const,
+      outline: [[left, 0], [left, 2.6], [right, 2.6], [right, 0], ...(gate === 'arch' ? arch : [])] as P2[], // prettier-ignore
+      ...(gate === 'hole' && { holes: [foot] }),
+      thick: 0.3,
+    }
+    const yard: HouseObject = { id: 'yard', type: 'custom', position: [7, -4], rotation: 0, parts: [part] }
+    return { ...house, objects: [...house.objects, yard] }
+  }
+  for (const gate of ['arch', 'hole'] as const) {
+    const { points } = wayIn(wall(gate), GATE, 'front-door')
+    const i = points.findIndex(({ position }) => position[1] > -4)
+    const [a, b] = [points[i - 1]!.position, points[i]!.position]
+    const x = a[0] + ((b[0] - a[0]) * (-4 - a[1])) / (b[1] - a[1])
+    expect(Math.abs(x - 8.1)).toBeLessThan(0.3)
+  }
+  expect((findWay(wall('none'), GATE, 'front-door') as NoWay).why).toContain('yard is in the way')
+})
+
 test('stairs in the garden, and nobody begins on stairs', () => {
   const on = findWay(house, { position: [5.55, 5.9], floor: 'ground' }, 'sofa') as NoWay
   expect(on.why).toContain('is on stairs')
