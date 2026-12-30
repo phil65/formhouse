@@ -3,22 +3,25 @@
  *
  *   bun scripts/plans.ts adobe timber --seeds 24 --keep out/before.json
  *   bun scripts/plans.ts adobe --seeds 12 --draw out/adobe.svg
+ *   bun scripts/plans.ts --three out/three.svg --only 1,2,3
  *
  * `plans`: how many houses are really different, by what their rooms are and where they lie, mirrored ones counted once.
  * `households`: the same for one shell with one seed after the other. `faults`: what the judge finds wrong in one home, 0 is nothing, and
  * below that what it says most often. `walk`: from the front door to the farthest room.
  * `--draw` puts the first plans of each style on a sheet, every storey side by side; `--wide 0.5` takes plots of one width, `--only 3,8`
  * these seeds.
+ * `--three` is about `growPlans` and no style: ten usual homes, a row each with the plans to choose from and their sums, north at the top,
+ * and how often there were three, two or one. Seed 1 unless `--only` names others.
  */
 import { writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { openingRooms } from '../src/house/place.js'
 import { bounds, clearArea, wallPoint } from '../src/house/plan.js'
 import { findWay, shutRooms } from '../src/house/route.js'
-import type { Floor, House, P2, Room } from '../src/house/schema.js'
+import type { Floor, House, P2, Room, Side } from '../src/house/schema.js'
 import { frontDoor } from '../src/house/names.js'
 import { judged } from '../src/scenery/homes/judge.js'
-import { growHouse, SceneryMemory } from '../src/scenery/index.js'
+import { growHouse, growPlans, type PlanSums, type PlanWishes, SceneryMemory } from '../src/scenery/index.js'
 import { withInside } from '../src/scenery/insides/index.js'
 import { SHIPPED } from '../src/scenery/styles/index.js'
 import { atOnce } from '../src/steps.js'
@@ -33,6 +36,7 @@ const { values, positionals } = parseArgs({
     draw: { type: 'string' },
     keep: { type: 'string' },
     only: { type: 'string' },
+    three: { type: 'string' },
     walks: { type: 'boolean', default: true },
   },
   allowNegative: true,
@@ -58,7 +62,7 @@ const percent = (n: number, of: number) => `${round((100 * n) / (of || 1), 10)}%
 
 const kept: Record<string, object> = {}
 const drawn: { title: string; house: House }[] = []
-for (const from of positionals.length ? positionals : [...HOMES, 'suburb']) {
+for (const from of positionals.length ? positionals : values.three ? [] : [...HOMES, 'suburb']) {
   const memory = new SceneryMemory()
   const { wide: [low, high] } = SHIPPED[from]?.room ?? { wide: [9, 14] as const } // prettier-ignore
   const share = values.wide === undefined ? undefined : Number(values.wide)
@@ -158,17 +162,45 @@ const COLORS: Record<string, string> = {
   storeroom: '#c4c0b8', hall: '#efece6', landing: '#efece6',
 } // prettier-ignore
 
-/** One house, its storeys side by side with the street below, 12 px a metre. */
-function drawnHouse({ title, house }: { title: string; house: House }): { text: string; wide: number; high: number } {
+interface Sheet {
+  text: string
+  wide: number
+  high: number
+}
+
+/** One house, its storeys side by side with the street below, 14 px a metre. With `sides`, what lies beyond each wall of the first. */
+function drawnHouse({
+  title,
+  house,
+  sides,
+}: {
+  title: string
+  house: House
+  sides?: Partial<Record<Side, string>>
+}): Sheet {
   const M = 14
-  let x = 6
+  const pad = sides ? 11 : 0
+  let x = 6 + pad
   let high = 0
   const out: string[] = []
   for (const floor of house.floors) {
     const rooms = closed(floor)
     if (!rooms.length) continue
     const [w, s, e, n] = bounds(rooms.flatMap(({ outline }) => outline))
-    const at = ([a, b]: P2) => `${round(x + (a - w) * M, 10)},${round(20 + (n - b) * M, 10)}`
+    const at = ([a, b]: P2) => `${round(x + (a - w) * M, 10)},${round(20 + pad + (n - b) * M, 10)}`
+    if (sides && floor === house.floors[0]) {
+      const [cx, cy] = [(w + e) / 2, (s + n) / 2]
+      const places: Record<Side, [P2, number, number]> = {
+        north: [[cx, n], 0, -4],
+        south: [[cx, s], 0, 10],
+        west: [[w, cy], -90, -4],
+        east: [[e, cy], 90, -4],
+      }
+      for (const [side, [point, turn, off]] of Object.entries(places)) {
+        const text = sides[side as Side]
+        if (text) out.push(`<text transform="translate(${at(point)}) rotate(${turn})" y="${off}" font-size="8" fill="#476" text-anchor="middle">${text}</text>`) // prettier-ignore
+      }
+    }
     for (const room of rooms) {
       const color = COLORS[kindOf(room)] ?? '#ffffff'
       out.push(`<polygon points="${room.outline.map(at).join(' ')}" fill="${color}"/>`)
@@ -197,11 +229,14 @@ function drawnHouse({ title, house }: { title: string; house: House }): { text: 
       const size = round(clearArea(floor, room))
       out.push(`<text x="${cx}" y="${cy}" font-size="7.5" text-anchor="middle">${kindOf(room)}</text><text x="${cx}" y="${cy! + 8}" font-size="7" text-anchor="middle">${size}</text>`) // prettier-ignore
     }
-    x += (e - w) * M + 14
+    x += (e - w) * M + 14 + pad
     high = Math.max(high, (n - s) * M)
   }
-  return { text: `<text x="6" y="12" font-size="9" font-weight="bold">${title}</text>${out.join('')}`, wide: x, high: high + 30 } // prettier-ignore
+  return { text: `<text x="6" y="12" font-size="9" font-weight="bold">${title}</text>${out.join('')}`, wide: x, high: high + 30 + 2 * pad } // prettier-ignore
 }
+
+const page = (wide: number, high: number, text: string) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${wide}" height="${high}" font-family="sans-serif"><rect width="100%" height="100%" fill="#fff"/>${text}</svg>`
 
 if (values.draw) {
   const ACROSS = 1500
@@ -213,8 +248,84 @@ if (values.draw) {
     x += one.wide + 10
     row = Math.max(row, one.high)
   }
-  writeFileSync(
-    values.draw,
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${ACROSS}" height="${y + row}" font-family="sans-serif"><rect width="100%" height="100%" fill="#fff"/>${out.join('')}</svg>`,
+  writeFileSync(values.draw, page(ACROSS, y + row, out.join('')))
+}
+
+// ---------------------------------------------------------------- plans to choose from
+
+const USUAL: [string, PlanWishes][] = [
+  ['a couple, 60 m²', { people: 2, area: 60 }],
+  ['two bedrooms, 85 m², garden to the east', { bedrooms: 2, area: 85, garden: 'east' }],
+  ['three people, 90 m²', { people: 3, area: 90 }],
+  ['three bedrooms, 105 m², street to the north', { bedrooms: 3, area: 105, street: 'north' }],
+  ['four people and a study, 110 m²', { people: 4, area: 110, rooms: ['study'] }],
+  ['three bedrooms, two baths, dining, 120 m²', { bedrooms: 3, baths: 2, area: 120, rooms: ['dining'] }],
+  ['four bedrooms, dining, study, 140 m², street to the west', { bedrooms: 4, area: 140, rooms: ['dining', 'study'], street: 'west' }],
+  ['a wing, three bedrooms, dining, 125 m²', { shape: 'L', bedrooms: 3, area: 125, rooms: ['dining'] }],
+  ['two storeys, four people, 130 m², kitchen at the back', { people: 4, area: 130, storeys: 2, rooms: ['study'], kitchen: 'back' }],
+  ['two storeys, five people, 150 m², street to the east', { people: 5, area: 150, storeys: 2, rooms: ['dining'], street: 'east' }],
+] // prettier-ignore
+
+/** What lies beyond each wall, as the costs see it: the garden is behind the house unless a wish says where. */
+function sidesOf({ street = 'south', garden, sun = 'south' }: PlanWishes): Partial<Record<Side, string>> {
+  const compass: Side[] = ['south', 'east', 'north', 'west']
+  const back = compass[(compass.indexOf(street) + 2) % 4]!
+  const sides: Partial<Record<Side, string>> = {}
+  for (const [side, word] of [
+    [street, 'street'],
+    [garden ?? back, 'garden'],
+    [sun, 'sun'],
+  ] as const)
+    // prettier-ignore
+    sides[side] = sides[side] ? `${sides[side]}, ${word}` : word
+  return sides
+}
+
+const total = ({ sizes, light, ways, rest }: PlanSums) => sizes + light + ways + rest
+const signed = (n: number) => (n > 0 ? '+' : '') + round(n, 10)
+/** The sums of the first, and of the others what they have more or less of. */
+function sumsSaid(sums: PlanSums, first: PlanSums): string {
+  const groups = Object.keys(sums) as (keyof PlanSums)[]
+  if (sums === first) return groups.map((group) => `${group} ${round(sums[group], 10)}`).join(', ')
+  const changes = groups
+    .map((group) => [group, sums[group] - first[group]] as const)
+    .filter(([, by]) => Math.abs(by) >= 0.5)
+  return `${changes.map(([group, by]) => `${group} ${signed(by)}`).join(', ')} beside the first`
+}
+
+if (values.three) {
+  const out: string[] = []
+  const counts = [0, 0, 0, 0]
+  const found = { light: 0, ways: 0 }
+  let [y, across, lower, took] = [0, 0, 0, 0]
+  for (const seed of values.only ? seeds : [1])
+    for (const [name, wishes] of USUAL) {
+      const began = performance.now()
+      const { plans } = growPlans({ ...wishes, seed })
+      took += performance.now() - began
+      counts[plans.length]!++
+      console.log(`${name}, seed ${seed}: ${plans.length}`)
+      out.push(`<text x="6" y="${y + 14}" font-size="11" font-weight="bold">${name}, seed ${seed}</text>`)
+      let [x, row] = [0, 0]
+      for (const { house, best, sums, problems } of plans) {
+        const first = plans[0]!.sums
+        if (best !== 'overall') found[best]++
+        if (total(sums) < total(first)) lower++
+        const title = `${best}: ${sumsSaid(sums, first)}${problems.length ? `, ${problems.length} warnings` : ''}`
+        console.log(`  ${title}`)
+        for (const { message } of problems) console.log(`    ${message}`)
+        const one = drawnHouse({ title, house, sides: sidesOf(wishes) })
+        out.push(`<g transform="translate(${round(x)} ${y + 18})">${one.text}</g>`)
+        x += Math.max(one.wide, 330) + 24
+        row = Math.max(row, one.high)
+      }
+      across = Math.max(across, x)
+      y += row + 30
+    }
+  const homes = counts.reduce((a, b) => a + b, 0)
+  console.log(
+    `${homes} homes: three plans ${counts[3]}, two ${counts[2]}, one ${counts[1]}, none ${counts[0]}; one for light ${found.light}, for ways ${found.ways}; ` +
+      `${lower} of these with a lower total than the first; ${round(took / homes)} ms a home`,
   )
+  writeFileSync(values.three, page(across, y, out.join('')))
 }
