@@ -66,6 +66,9 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
   once they stand: `words.ts` says what a file may say and what suits a ground, `site.ts` what is free, then `gardens.ts`, `things.ts`, `land.ts`; it moves nothing that was there. `src/build/scenery/` draws the result. The design: `docs/scenery.md`.
 - `src/steps.ts` is long work in short steps, at once or with breaks for the page and a signal that stops it; `src/kept.ts` what
   was made for one version of a place and serves the next. Both are for growing and building a scenery again after a change.
+- `src/many/` makes many of something and shows the best (`bestOfMany`): `candidates.ts` makes, drops and measures, `judge.ts` asks the
+  functions of the host about the short list, `choose.ts` takes the few, `wish.ts` says what is wrong with what was asked. Nothing there is
+  about houses; what code can say of a furnished room is in `src/house/room-free.ts`. The idea and what is open: `docs/ideas.md`.
 - `src/view/`: `stage.ts` has the scene and takes pictures, `cameras.ts` the ways of looking (its walk: `walk.ts`, the way
   down into it: `descent.ts`), `house-view.ts` is the slim viewer on both. Other viewers build on the same two: buttons, texts
   and whatever edits a house stay there. `projector.ts` shows films in the place of a stage, `reel*.ts` draw them.
