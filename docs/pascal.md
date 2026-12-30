@@ -34,7 +34,8 @@ more is meant (`wall-joins.ts`, same folder).
 the same room twice in one place, `checkHouse` says nothing.
 
 **Proposal.** A new kind of warning, `plan`: no way into the house; a room without a way in; a storey without stairs; an edge of a room with neither a wall
-nor another room; rooms on top of each other; wall ends that nearly meet.
+nor another room; rooms on top of each other; wall ends that nearly meet, and walls that are almost, but not quite, in line (there: 0.5° to 6°,
+`wall-joins.ts`).
 
 **Mind.** False alarms. Rooms that share an edge without a wall are one open space: that edge is a way. Balconies, sheds and houses that are half finished
 between two programs: each thing once, as a hint, and only what the last change made worse.
@@ -111,7 +112,11 @@ wish with it.
 
 - `write_furniture` with find and replace for large pieces, in the place of the whole program. Goes with [one tool for the library](ideas.md#one-tool-for-the-library-as-programs-2026-12-29).
 - Doors and windows with an arch.
-- Things on the shelves of own pieces: places derived from their boards.
+- **Places on own pieces**: a book on the middle shelf, a cushion on the seat and not on the backrest. Pascal has the resting surfaces of each object
+  (`packages/geometry-script/src/compile.ts`); here only some things of the catalog know theirs, own pieces count up to their top. A piece would name its
+  boards or seat itself, for guessing them from the parts takes a backrest for a shelf. A field in the format, so to be talked about.
+- A picture from the free corner of a room that sees the most of it: `look` takes a room as a place already, but not the best corner.
+- A hint when something that hangs on a wall faces it.
 - Walls and rooms rebuilt from a plan that remember which measures were guessed.
 - One saved house per release that added fields, and a test that opens them all.
 
