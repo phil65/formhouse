@@ -50,6 +50,18 @@ describe('homes', () => {
     30_000,
   )
 
+  test('of a family have a bath that one gets to without going through the dressing room', () => {
+    let dressing = 0
+    for (let seed = 1; seed <= 12; seed++) {
+      const house = inside(shellHouse(10, 8, 2, [2, 6.5]), seed)
+      expect([seed, wrong(house)]).toEqual([seed, []])
+      dressing += count(house, 'dressing')
+    }
+    // Nor through a bedroom that is the only one of its storey.
+    for (const seed of [1, 4]) expect([seed, wrong(inside(shellHouse(4.5, 8, 3), seed))]).toEqual([seed, []])
+    expect(dressing).toBeGreaterThan(0)
+  }, 30_000)
+
   test('in a narrow house in a row have what one needs, also when the front door leads into a room for that', () => {
     const needed = ['living', 'kitchen', 'bath', 'bedroom']
     for (const deep of [7, 8]) {

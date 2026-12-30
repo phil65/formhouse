@@ -5,6 +5,7 @@ All notable changes to **formhouse** are documented in this file.
 ## [Unreleased]
 
 - **[Built before one's eyes](README.md#built-before-ones-eyes)**: `buildOrder(house)`, `partOrder(object)` and `growthOrder(grown)` (`formhouse/scenery`) give the order in which a house, a piece or a place would be built, as plain data with a share from 0 to 1 for each thing. `showBuilt(built, order, share)` in `formhouse/three` shows what is there by a share, and `buildInParts` builds a piece part by part for it. Of a place the houses built `apart` come one by one.
+- The bath of a family with one opens onto the hall or the landing: in every eighth house children had to go through a dressing room or a bedroom to it.
 
 ## [0.35.0] - 2026-12-30
 

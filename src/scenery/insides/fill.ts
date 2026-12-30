@@ -23,6 +23,8 @@ export interface Want extends Sizes {
   price?: number
   /** Only from a bedroom, and not from the hall. */
   isOwn?: true
+  /** A bath of a home where several rooms are to sleep in: nobody goes through one of them to it. */
+  isForAll?: true
 }
 /** A room of a storey that is there as it is, beside the one that is divided. */
 export interface Fixed {
@@ -124,11 +126,10 @@ export class Filler {
     this.#after = groups.flatMap((group) => group.map((_, nth) => nth)).map((nth, i) => (nth ? 1 << (i - 1) : 0))
     this.#needed = this.wants.reduce((bits, { miss }, i) => (miss >= MUST ? bits | (1 << i) : bits), 0)
     this.#hopeless = isThorough ? HOPELESS + MUST : HOPELESS
-    const sleeping = some.filter(({ kind }) => KINDS[kind].part === 'night').length
-    this.#through = this.wants.map(({ kind, isOwn }) =>
+    this.#through = this.wants.map(({ kind, isOwn, isForAll }) =>
       this.wants.map(({ kind: near }) => {
-        const isForAll = kind === 'bath' && !isOwn && isPrivate(near)
-        const way = wayCost(kind, near) + (isForAll ? (sleeping > 1 ? NEVER : NOT_FOR_ALL) : 0)
+        const isShared = kind === 'bath' && !isOwn && isPrivate(near)
+        const way = wayCost(kind, near) + (isShared ? (isForAll ? NEVER : NOT_FOR_ALL) : 0)
         return way >= NEVER && isPrivate(near) ? Infinity : way
       }),
     )
@@ -494,7 +495,7 @@ export class Filler {
 
 const isAt = (a: number, b: number) => Math.abs(a - b) < 0.01
 /** Where nobody else goes through. */
-const isPrivate = (kind: KindName) => KINDS[kind].part === 'night' || kind === 'bath' || kind === 'toilet'
+const isPrivate = (kind: KindName) => KINDS[kind].part === 'night' || ['dressing', 'bath', 'toilet'].includes(kind)
 /** Rooms with the same text are as good as each other everywhere. */
 const alikeAs = ({ kind, usual, most, price, isOwn }: Want) => [kind, usual, most, price, isOwn].join(' ')
 
@@ -522,7 +523,7 @@ function apart(rooms: readonly (Placed & { kind: KindName })[]): number {
 /** How much the looks of a frame count beside what its rooms are like. */
 const FRAME = 0.35
 const NO_DOOR = NEVER + 10
-/** The only bath of a home behind the only bedroom. */
+/** The only bath of a home behind the only bedroom, or the dressing room of that. */
 const NOT_FOR_ALL = 7
 /** A kitchen at another side than somebody wants. */
 const ELSEWHERE = 45
