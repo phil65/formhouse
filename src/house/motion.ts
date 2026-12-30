@@ -3,6 +3,7 @@
  * is in the way. The house itself isn't changed by it. Every thing has a track on one time axis.
  */
 import { type Box, CATALOG, extentOfParts, objectSize, restHeight } from './catalog.js'
+import { clearHeight } from './doors.js'
 import type { Column } from './filled.js'
 import { restsOn } from './place.js'
 import {
@@ -760,7 +761,7 @@ export function surroundings(house: House, { open, away, elsewhere, near }: Arou
           to: o.at + o.width / 2,
           // A sill one steps over.
           low: o.sill < 0.05 ? -Infinity : low + o.sill,
-          high: low + o.sill + o.height,
+          high: low + o.sill + clearHeight(o),
         }))
       return [{ wall, along, length, low, high, holes }]
     })

@@ -2,6 +2,7 @@ import { storeyAbove } from './building.js'
 import { CATALOG, objectSize } from './catalog.js'
 import { isPattern, patternProblem } from './pattern.js'
 import { cutFaults } from './cuts.js'
+import { curveFault } from './doors.js'
 import { hullOf } from './hull.js'
 import { copiesOf, feetOf, MOST_COPIES } from './expand.js'
 import { closest, entries } from './find.js'
@@ -333,6 +334,8 @@ function checkRelations(house: House, say: Say) {
             'height',
           )
         }
+        const curve = curveFault(opening)
+        if (curve) say(where, curve[0], opening, curve[1])
         for (const other of wall.openings.slice(i + 1)) {
           if (openingsOverlap(opening, other)) {
             say(

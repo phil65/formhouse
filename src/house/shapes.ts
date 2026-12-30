@@ -396,6 +396,8 @@ export const SHAPES = {
     width: number(0.2, 12),
     height: number(0.2, 8),
     sill: number(0, 8),
+    arch: optional(number(0.01, 8)),
+    round: optional(number(0.01, 6)),
     surface: optional(surface),
     hinge: optional(oneOf('left', 'right')),
     panes: optional(integer(1, 12)),

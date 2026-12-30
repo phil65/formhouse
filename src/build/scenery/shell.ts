@@ -4,6 +4,7 @@
  * simple for is built like any other, only without the ground around it.
  */
 import * as THREE from 'three'
+import { isCurved, outlineOf } from '../../house/doors.js'
 import { bounds, floorElevation, roomAt, wallDirection, wallLength, wallPoint } from '../../house/plan.js'
 import { planeHeight, ROOF_THICKNESS, roofHeight, roofPlanes, roofPolygons } from '../../house/roof.js'
 import type { House, HouseObject, Opening, P2, Part, Rect, Roof, Wall } from '../../house/schema.js'
@@ -12,7 +13,21 @@ import { splitSurface } from '../../house/surface.js'
 import { chance } from '../../scenery/dice.js'
 import { atOnce, type Steps } from '../../steps.js'
 import { TRIM } from '../context.js'
-import { add, addAll, box, Builder, clipAll, type Frame, type Half, place, plate, rect, type V3 } from '../geometry.js'
+import {
+  add,
+  addAll,
+  box,
+  Builder,
+  clipAll,
+  type Frame,
+  edges,
+  type Half,
+  inset,
+  place,
+  plate,
+  rect,
+  type V3,
+} from '../geometry.js'
 import { PANE, surfaceColor } from '../materials.js'
 import { buildObject } from '../objects.js'
 import { shutterRoom } from '../openings.js'
@@ -42,7 +57,7 @@ interface Work {
 }
 
 /** The rectangle around the outer walls' centre lines. */
-const outlineOf = (walls: Wall[]): Rect =>
+const extentOf = (walls: Wall[]): Rect =>
   bounds(walls.filter((wall) => wall.exterior).flatMap(({ from, to }) => [from, to]))
 const alike = (a: Rect, b: Rect, by: number) => a.every((n, i) => Math.abs(n - b[i]!) <= by)
 
@@ -58,8 +73,8 @@ function isPlain({ floors, roofs, building, materials, scene }: House): boolean 
     )
   )
     return false
-  const around = outlineOf(ground.walls)
-  return alike(roofs[0]!.rect, around, 0.6) && floors.every((floor) => alike(outlineOf(floor.walls), around, 0.05))
+  const around = extentOf(ground.walls)
+  return alike(roofs[0]!.rect, around, 0.6) && floors.every((floor) => alike(extentOf(floor.walls), around, 0.05))
 }
 
 /** The outer face of a wall: `a` along it, `b` up from the ground, `c` out of it. */
@@ -79,11 +94,14 @@ function opening(
   const [x0, x1] = [item.at - item.width / 2, item.at + item.width / 2]
   const [z0, z1] = [floor + item.sill, floor + item.sill + item.height]
   const trim = lib.get(TRIM)
+  const shape = outlineOf(item).map(([x, z]): P2 => [item.at + x, z0 + z])
   if (item.type === 'door' || item.type === 'garage') {
     const leaf = lib.get(`#${surfaceColor(item.surface ?? 'wood').getHexString()}`)
-    plate(b, frame, rect(x0 - 0.08, z0, x1 + 0.08, z1 + 0.08), 0, 0.03, trim, onWall)
+    const [wider, higher] = [1 + 0.16 / item.width, 1 + 0.08 / item.height]
+    const around = shape.map(([x, z]): P2 => [item.at + (x - item.at) * wider, z0 + (z - z0) * higher])
+    plate(b, frame, around, 0, 0.03, trim, onWall)
     if (item.type === 'door') {
-      plate(b, frame, rect(x0, z0, x1, z1), 0.03, 0.05, leaf, onWall)
+      plate(b, frame, shape, 0.03, 0.05, leaf, onWall)
       // A step, where one comes in from the ground.
       if (floor < 1) plate(b, frame, rect(x0 - 0.2, BASE, x1 + 0.2, floor - 0.01), 0, 0.5, lib.get('stone'), onWall)
       return
@@ -97,11 +115,11 @@ function opening(
       plate(b, frame, rect(p, z0, q, z1), 0.03, 0.06, leaf, onWall)
     return
   }
-  if (item.type === 'passage') return plate(b, frame, rect(x0, z0, x1, z1), 0, 0.01, lib.get(PANE))
+  if (item.type === 'passage') return plate(b, frame, shape, 0, 0.01, lib.get(PANE))
   const count = Math.min(6, item.panes ?? 1)
-  if (lib.windows)
+  if (lib.windows && !isCurved(item))
     panes.add(frame, [x0, z0, x1, z1], GLASS, { panes: count, lamp: lights.ofOpening(storey, item), surface: item.surface ?? TRIM }) // prettier-ignore
-  else builtWindow(b, frame, [x0, z0, x1, z1], count, lib.get(item.surface ?? TRIM), lib.get(PANE))
+  else builtWindow(b, frame, shape, count, lib.get(item.surface ?? TRIM), lib.get(PANE))
   const room = item.shutters && shutterRoom(wall, item, [x0, z0, x1, z1], roofAt)
   if (!room) return
   for (const x of [x0 - 0.03 - room.width, x1 + 0.03])
@@ -112,17 +130,19 @@ function opening(
 function builtWindow(
   b: Builder,
   frame: Frame,
-  [x0, z0, x1, z1]: Rect,
+  shape: P2[],
   count: number,
   wood: THREE.Material,
   pane: THREE.Material,
 ): void {
-  // prettier-ignore
-  plate(b, frame, rect(x0, z0, x1, z1), 0, FRAME, wood, onWall)
+  const [x0, z0, x1, z1] = bounds(shape)
+  plate(b, frame, shape, 0, FRAME, wood, onWall)
   const wide = (x1 - x0 - 0.08) / count
+  const within = edges(inset(shape, 0.07))
   for (let i = 0; i < count; i++) {
     const left = x0 + 0.04 + i * wide
-    const corners = rect(left + 0.03, z0 + 0.07, left + wide - 0.03, z1 - 0.07)
+    const corners = clipAll(rect(left + 0.03, z0 + 0.07, left + wide - 0.03, z1 - 0.07), within)
+    if (corners.length === 0) continue
     b.face(
       corners.map((p) => place(frame, ...p, GLASS)),
       corners,
@@ -242,7 +262,7 @@ const isBeam = ({ shape, round, top, mirror, glow, cut, rotate = 0, size }: Part
 function bodyOf({ floors, roofs }: House): Solid[] {
   const all = floors.map(({ walls: own }) => {
     const outer = own.filter(({ exterior }) => exterior)
-    const [west, south, east, north] = outlineOf(own)
+    const [west, south, east, north] = extentOf(own)
     const thick = Math.min(...outer.map(({ thickness }) => thickness)) / 2
     const isEdge = ({ from, to }: Wall) =>
       ([0, 1] as const).some((k) => Math.abs(from[k] - to[k]) < 0.01 && [west, south, east, north].some((edge, i) => i % 2 === k && Math.abs(edge - from[k]) < 0.01)) // prettier-ignore

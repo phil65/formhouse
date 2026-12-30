@@ -1,6 +1,6 @@
 /** Walls: a grid of quads around the openings, on both sides, closed at the top and at free ends. */
 import type * as THREE from 'three'
-import { frameDepth, outerSide, PROBE, roomBeside } from '../house/doors.js'
+import { frameDepth, outerSide, outlineOf, PROBE, roomBeside } from '../house/doors.js'
 import { bounds, roomAt, wallDirection, wallLength, wallPoint } from '../house/plan.js'
 import { planeHeight, roofPlanes } from '../house/roof.js'
 import type { Opening, P2, Wall } from '../house/schema.js'
@@ -176,7 +176,6 @@ export function wallHoles(context: FloorContext, wall: Wall): Hole[] {
   const { elevation } = context
   const h = wall.thickness / 2
   return wall.openings.flatMap((opening) => {
-    const half = opening.width / 2
     const top = wallTop({ ...context, cut: Infinity }, wall, opening.at)
     const slopes = planesAt(top, wallPoint(wall, opening.at)).flatMap((height) =>
       [h, -h].map(
@@ -186,8 +185,10 @@ export function wallHoles(context: FloorContext, wall: Wall): Hole[] {
       ),
     )
     const low = elevation + opening.sill
-    const high = Math.min(low + opening.height, top.limit)
-    const outline = clipAll(rect(opening.at - half, low, opening.at + half, high), slopes)
+    const outline = clipAll(
+      outlineOf(opening).map(([x, z]): P2 => [opening.at + x, low + z]),
+      [(p) => top.limit - p[1], ...slopes],
+    )
     return outline.length ? [{ opening, outline }] : []
   })
 }
@@ -345,8 +346,12 @@ export function buildWall(context: FloorContext, walls: Wall[], wall: Wall, hole
     const cutOpen =
       cut !== undefined &&
       holes.some(({ outline }) => {
-        const [x0, z0, x1, z1] = bounds(outline)
-        return middle > x0 && middle < x1 && z0 < cut - 1e-3 && z1 > cut - 1e-3
+        const [x0, , x1] = bounds(outline)
+        if (middle <= x0 || middle >= x1) return false
+        // Of a round one what is over this place.
+        const there = clipAll(outline, [(p) => p[0] - middle + 1e-3, (p) => middle + 1e-3 - p[0]])
+        const [, z0, , z1] = bounds(there.length ? there : outline)
+        return z0 < cut - 1e-3 && z1 > cut - 1e-3
       })
     let cell = footprint
     if (!first) cell = clip(cell, (p) => p[0] - from)

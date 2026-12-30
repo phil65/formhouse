@@ -11,7 +11,8 @@ import { footprintOf } from '../src/build/walls'
 import { applyOps } from '../src/house/edit'
 import { blankFlat } from '../src/house/blank'
 import { testHouse } from './house'
-import { floorElevation } from '../src/house/plan'
+import { outlineOf } from '../src/house/doors'
+import { area, floorElevation } from '../src/house/plan'
 import type { House, Opening, P2, P3, Roof, Wall } from '../src/house/schema'
 import { CUT_HEIGHT } from '../src/house/schema'
 
@@ -214,12 +215,32 @@ const facing = (list: Triangle[], x: number, y: number) =>
   list.filter((t) => t.normal.dot(new THREE.Vector3(x, y, 0)) > 0.99)
 const outside = (made: House) => buildStructure(made, 'outside', fakeMaterials())
 
+/** One of each that has a curved top, in the four walls and in one across the room. */
+const curved = (): Wall[] => [
+  wall('s', [0, 0], [8, 0], [
+    opening('half', 1.5, { arch: 0.6, shutters: 'green' }),
+    opening('front', 4, { type: 'door', sill: 0, height: 2.2, arch: 0.7 }),
+    opening('flat', 6.5, { arch: 0.15, panes: 2, shutters: 'green' }),
+  ]),
+  wall('e', [8, 0], [8, 6], [
+    opening('disc', 1.5, { width: 1, round: 0.5 }),
+    opening('terrace', 4, { type: 'glassdoor', sill: 0, height: 2.1, panes: 1, arch: 0.8 }),
+  ]),
+  wall('n', [8, 6], [0, 6], [opening('soft', 3, { round: 0.2 })]),
+  wall('w', [0, 6], [0, 0]),
+  wall('mid', [4, 0], [4, 6], [
+    opening('inner', 1.5, { type: 'door', sill: 0, width: 0.9, height: 2, arch: 0.45 }),
+    opening('through', 4, { type: 'passage', sill: 0, width: 1.6, height: 2.2, round: 0.4 }),
+  ], { exterior: false, thickness: 0.12 }),
+] // prettier-ignore
+
 const variants: [string, House][] = [
   ['the example', house],
   ['an L-shaped house', lShape()],
   ['a box without a roof', box()],
   ['a hip roof', box((h) => (h.roofs = [gable('r', [-0.15, -0.15, 8.15, 6.15], 'x', { type: 'hip' })]))],
   ['a shed roof', box((h) => (h.roofs = [gable('r', [-0.15, -0.15, 8.15, 6.15], 'x', { type: 'shed', pitch: 12 })]))],
+  ['arches and round windows', box((h) => (h.floors[0]!.walls = curved()))],
   [
     'slanted walls',
     box((h) => {
@@ -381,6 +402,73 @@ describe('openings', () => {
       .flatMap((t) => t.corners.map((c) => c.x))
     expect(xs.some((x) => x > 1.4 && x < 2.6)).toBe(false)
     expect(Math.max(...xs)).toBeLessThan(3.1)
+  })
+})
+
+describe('arches and round corners', () => {
+  const made = box((h) => (h.floors[0]!.walls = curved()))
+  const built = outside(made)
+  const each = made.floors[0]!.walls.flatMap((w) => w.openings.map((o) => [o.id, o, w] as const))
+  const holes = (w: Wall) => w.openings.reduce((sum, o) => sum + Math.abs(area(outlineOf(o))), 0)
+
+  test('take as much out of the wall as their shape has', () => {
+    const disc = Math.abs(area(outlineOf(each.find(([id]) => id === 'disc')![1])))
+    expect(disc).toBeGreaterThan(Math.PI * 0.25 * 0.98)
+    expect(disc).toBeLessThan(Math.PI * 0.25)
+    for (const [id, x, y, length] of [
+      ['s', 0, -1, 8.3],
+      ['e', 1, 0, 6.3],
+      ['n', 0, 1, 8.3],
+    ] as const) {
+      const face = facing(triangles(part(built, id)), x, y).filter((t) => t.material === 'outside')
+      expect(total(face)).toBeCloseTo(length * 2.5 - holes(made.floors[0]!.walls.find((w) => w.id === id)!), 4)
+    }
+  })
+
+  test('are as wide and high as the opening says, with one side that turns up', () => {
+    for (const [, o] of each) {
+      const points = outlineOf(o)
+      expect(area(points)).toBeGreaterThan(0)
+      const [xs, zs] = [points.map((p) => p[0]), points.map((p) => p[1])]
+      expect(Math.max(...xs)).toBeCloseTo(o.width / 2, 5)
+      expect(Math.min(...xs)).toBeCloseTo(-o.width / 2, 5)
+      expect(Math.min(...zs)).toBeCloseTo(0, 5)
+      expect(Math.max(...zs)).toBeCloseTo(o.height, 5)
+    }
+  })
+
+  test('nothing of a door, a frame or a pane is outside the arch', () => {
+    for (const [id, o, w] of each) {
+      if (o.type === 'passage') continue
+      const shape = outlineOf(o)
+      const [ox, oy] = w.from
+      const [dx, dy] = [Math.sign(w.to[0] - ox), Math.sign(w.to[1] - oy)]
+      for (const { corners, material } of triangles(part(built, id))) {
+        if (material === 'green' || material === 'stone') continue
+        for (const c of corners) {
+          // Casing and sills are a little wider; a leaf that is ajar is somewhere else along the wall.
+          const x = (c.x - ox) * dx + (c.y - oy) * dy - o.at
+          const z = c.z - 0.15 - o.sill
+          if (z < 0.02 || id === 'inner') continue
+          const over = shape.some((p, i) => {
+            const q = shape[(i + 1) % shape.length]!
+            const [ax, az] = [q[0] - p[0], q[1] - p[1]]
+            return (ax * (z - p[1]) - az * (x - p[0])) / Math.hypot(ax, az) < -0.06
+          })
+          expect(over).toBe(false)
+        }
+      }
+    }
+  })
+
+  test('shutters have half the arch each, a round window no sill', () => {
+    const green = triangles(part(built, 'half')).filter((t) => t.material === 'green')
+    const highest = (from: number, to: number) =>
+      Math.max(...green.flatMap((t) => t.corners).filter((c) => c.x > from && c.x < to).map((c) => c.z)) // prettier-ignore
+    // The high side is away from the window, as when it is turned back over its hinge.
+    expect(highest(0.2, 0.35)).toBeGreaterThan(highest(0.75, 0.9) + 0.2)
+    const lowest = Math.min(...triangles(part(built, 'disc')).flatMap((t) => t.corners.map((c) => c.z)))
+    expect(lowest).toBeCloseTo(0.15 + 0.9, 2)
   })
 })
 

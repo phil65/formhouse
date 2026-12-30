@@ -1,6 +1,6 @@
 /** What sits in the walls: windows, doors, the garage door; and their sills, shutters and steps. */
 import * as THREE from 'three'
-import { frameDepth, type Hinges, hingesOf, outerSide, panesOf, PROBE, roomBeside } from '../house/doors.js'
+import { frameDepth, type Hinges, hingesOf, isCurved, outerSide, panesOf, PROBE, roomBeside } from '../house/doors.js'
 import { area, bounds, roomAt, wallDirection, wallLength, wallPoint } from '../house/plan.js'
 import type { Opening, P2, Rect, Wall } from '../house/schema.js'
 import { usuallyOpen } from '../house/switch.js'
@@ -157,13 +157,15 @@ function glazing(site: Site): void {
     }
   }
 
-  const [a0, sill, a1] = bounds(outline)
+  const [, sill] = bounds(outline)
   if (door) {
     if (wall.exterior) threshold(site)
     if (outdoors) steps(site)
     return
   }
-  if (!wall.exterior) return
+  // A round one stands on a point: it has no sills.
+  const [a0, a1] = acrossAt(outline, sill)
+  if (!wall.exterior || a1 - a0 < 0.15) return
   // Sills: stone outside, a board inside.
   plate(b, frame, rect(a0 - 0.04, sill - 0.035, a1 + 0.04, sill + 0.012), 0.045, -front - 0.01, lib.get('#cdc6b8'))
   if (wall.thickness - back > 0.06) {
@@ -182,6 +184,17 @@ function glazing(site: Site): void {
     plate(b, frame, rect(a0 + 0.02, sill + 0.035, a1 - 0.02, sill + 0.055), 0.015, -front + 0.005, snow)
   }
   if (opening.shutters && outdoors) shutters(site, opening.shutters)
+}
+
+/** From where to where a shape without dents goes at a height. */
+function acrossAt(outline: P2[], z: number): P2 {
+  const there = outline.flatMap((p, i) => {
+    const q = outline[(i + 1) % outline.length]!
+    if (Math.abs(p[1] - z) < 1e-6) return [p[0]]
+    if ((p[1] - z) * (q[1] - z) >= 0) return []
+    return [p[0] + ((q[0] - p[0]) * (z - p[1])) / (q[1] - p[1])]
+  })
+  return there.length ? [Math.min(...there), Math.max(...there)] : [0, 0]
 }
 
 function pane2d(b: Builder, frame: Frame, outline: P2[], c: number, glass: THREE.Material): void {
@@ -232,17 +245,30 @@ function shutters({ b, context, wall, opening, outline, frame }: Site, surface: 
   if (!room) return
   const { width, high } = room
   for (const x0 of [a0 - 0.03 - width, a1 + 0.03]) {
-    const shape = rect(x0, low + 0.02, x0 + width, high - 0.01)
+    const whole = rect(x0, low + 0.02, x0 + width, high - 0.01)
+    const shape = isCurved(opening) ? clipAll(whole, edges(halfOf(outline, [x0, x0 + width], x0 < a0))) : whole
     const field = inset(shape, 0.055)
+    if (field.length === 0) continue
     ring(b, frame, shape, field, 0.012, 0.045, paint)
     plate(b, frame, field, 0.012, 0.022, paint)
     const middle = (low + high) / 2
-    plate(b, frame, rect(x0 + 0.055, middle - 0.03, x0 + width - 0.055, middle + 0.03), 0.02, 0.044, paint)
+    const bar = rect(x0 + 0.055, middle - 0.03, x0 + width - 0.055, middle + 0.03)
+    plate(b, frame, clipAll(bar, edges(field)), 0.02, 0.044, paint)
     for (let z = low + 0.09; z < high - 0.09; z += 0.062) {
       if (Math.abs(z + 0.02 - middle) < 0.055) continue
-      slat(b, frame, x0 + 0.055, x0 + width - 0.055, z, paint)
+      const [from, to] = isCurved(opening) ? acrossAt(field, z + 0.048) : [x0 + 0.055, x0 + width - 0.055]
+      if (to - from > 0.02) slat(b, frame, from, to, z, paint)
     }
   }
+}
+
+/** The shape of an open shutter of a window with an arch: shut, both together cover it. */
+function halfOf(outline: P2[], [from, to]: P2, before: boolean): P2[] {
+  const [a0, , a1] = bounds(outline)
+  const by = (to - from) / ((a1 - a0) / 2)
+  // Turned over around its hinge, so the high side is the one away from the window.
+  const turned = outline.map(([x, z]): P2 => (before ? [to - (x - a0) * by, z] : [from + (a1 - x) * by, z]))
+  return turned.reverse()
 }
 
 /** One louvre: a board leaning outwards at its lower edge. */
@@ -323,23 +349,26 @@ function outerDoor(site: Site): void {
   const [a0, low, a1, high] = bounds(inner)
   const [c0, c1] = [-front - 0.02, -back + 0.015]
   const width = a1 - a0
-  const field = (x0: number, z0: number, x1: number, z1: number) => clipAll(rect(x0, z0, x1, z1), edges(inner))
+  // Under an arch what is on the leaf follows it.
+  const within = edges(isCurved(opening) ? inset(inner, 0.13) : inner)
+  const field = (x0: number, z0: number, x1: number, z1: number) => clipAll(rect(x0, z0, x1, z1), within)
 
   const hinges = hingesOf(context.floor, wall, opening)!
   // The hinges are opposite the handle.
-  const at = hinges.atStart ? a1 - 0.065 : a0 + 0.065
+  const [free0, free1] = isCurved(opening) ? acrossAt(inner, low + 1.03) : [a0, a1]
+  const at = hinges.atStart ? free1 - 0.065 : free0 + 0.065
   const turn = hinges.atStart ? -1 : 1
   const { b, frame: swing } = hang(site, [hinges.atStart ? a0 : a1, low, c1], turning(hinges))
 
   // The front door has a light at eye level; the others are plain.
-  const light = outdoors && high - low > 1.9 ? rect(a0 + width * 0.24, low + 1.38, a1 - width * 0.24, high - 0.22) : []
+  const light = outdoors && high - low > 1.9 ? field(a0 + width * 0.24, low + 1.38, a1 - width * 0.24, high - 0.22) : []
   if (light.length) {
     ring(b, swing, inner, light, c0, c1, leaf)
     ring(b, swing, inset(light, -0.03), light, c0 + 0.012, c0, leaf)
     pane2d(b, swing, light, (c0 + c1) / 2, b.noShadow(lib.glass(lit)))
     const [x0, z0, x1, z1] = bounds(light)
     plate(b, swing, rect((x0 + x1) / 2 - 0.012, z0, (x0 + x1) / 2 + 0.012, z1), c0, c1, leaf)
-    plate(b, swing, rect(x0, (z0 + z1) / 2 - 0.012, x1, (z0 + z1) / 2 + 0.012), c0, c1, leaf)
+    plate(b, swing, clipAll(rect(x0, (z0 + z1) / 2 - 0.012, x1, (z0 + z1) / 2 + 0.012), edges(light)), c0, c1, leaf)
   } else {
     plate(b, swing, inner, c0, c1, leaf)
   }
@@ -407,18 +436,20 @@ function innerDoor(site: Site): void {
   )
   if (shape.length === 0) return
   const paint = lib.get(opening.surface ?? TRIM)
+  const curved = isCurved(opening)
   plate(b, leaf, shape, -0.04, 0, paint)
   for (const [low2, high2] of [
     [z0 + 0.16, z0 + 0.9],
     [z0 + 1.12, z1 - 0.14],
   ] as const) {
     if (high2 - low2 < 0.2) continue
-    const panel = clipAll(rect(0.13, low2, width - 0.13, high2), edges(shape))
+    const panel = clipAll(rect(0.13, low2, width - 0.13, high2), edges(curved ? inset(shape, 0.12) : shape))
     if (panel.length === 0) continue
     plate(b, leaf, panel, -0.047, 0.007, paint)
   }
-  handle(b, leaf, width - 0.06, z0 + 1.03, 0, 1, -1, metal)
-  handle(b, leaf, width - 0.06, z0 + 1.03, -0.04, -1, -1, metal)
+  const free = curved ? acrossAt(shape, z0 + 1.03)[1] : width
+  handle(b, leaf, free - 0.06, z0 + 1.03, 0, 1, -1, metal)
+  handle(b, leaf, free - 0.06, z0 + 1.03, -0.04, -1, -1, metal)
 }
 
 function garageDoor(site: Site): void {

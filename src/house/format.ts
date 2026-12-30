@@ -242,6 +242,16 @@ export interface Opening {
   height: number
   /** Lower edge above the floor (0 for doors). */
   sill: number
+  /**
+   * Its top is an arch, so many metres high, within \`height\`: half the width makes a half circle, less a flat arch, more a
+   * pointed one. Not for a garage door.
+   */
+  arch?: number
+  /**
+   * Instead: radius of its corners, of one that stands on the floor only of the upper ones. A window as wide as high with
+   * half of that is round.
+   */
+  round?: number
   /** Frame, or door leaf color. */
   surface?: Surface
   /** Doors: where the hinges are, seen from outside (interior: from the wall's left side). */

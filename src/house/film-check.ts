@@ -3,6 +3,7 @@
  * needs only the camera's way is found by `followCamera`, for the way of any other camera too (`way-check.ts`).
  */
 import { CATALOG, objectSize } from './catalog.js'
+import { isCurved, outlineOf } from './doors.js'
 import { expanded } from './expand.js'
 import {
   type Aim,
@@ -158,7 +159,8 @@ function solids(house: House, { gone, carried, opens }: Moments) {
         (o) =>
           Math.abs(s - o.at) < o.width / 2 - near / 2 &&
           at[2] > low + o.sill &&
-          at[2] < low + o.sill + o.height - near / 2,
+          at[2] < low + o.sill + o.height - near / 2 &&
+          (!isCurved(o) || pointInPolygon([s - o.at, at[2] - low - o.sill], outlineOf(o))),
       )
       if (!opening) return [{ wall, at }]
       return [{ wall, at, opening, level: (at[2] - low - opening.sill) / opening.height }]

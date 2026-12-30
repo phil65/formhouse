@@ -178,6 +178,23 @@ test('whatever it is given, it answers and never throws', () => {
   expect(validateHouse({ ...house(), materials: { broken } })).toHaveLength(1)
 })
 
+test('an arch or round corners where they do not go say what does', () => {
+  const opening = (more: object) =>
+    after((h) => {
+      const { walls } = h.floors[0]
+      walls[0].openings = [{ id: 'one', type: 'window', at: 2, width: 1.2, height: 1.4, sill: 0.8, ...more }]
+    }).filter((text) => text.includes('one'))
+  expect(opening({ arch: 0.6, shutters: '#4f7a5a' })).toEqual([])
+  expect(opening({ round: 0.6, height: 1.2 })).toEqual([])
+  expect(opening({ arch: 0.6, round: 0.2 }).join()).toContain('not both')
+  expect(opening({ arch: 1.5 }).join()).toContain('its arch is 1.5 m high, the whole opening only 1.4')
+  expect(opening({ round: 0.7 }).join()).toContain('at most 0.6 with 1.2 x 1.4 m')
+  expect(opening({ round: 0.2, shutters: '#4f7a5a' }).join()).toContain('an arch may have them')
+  expect(opening({ type: 'garage', sill: 0, arch: 0.2 }).join()).toContain('is a garage door')
+  expect(opening({ type: 'glassdoor', sill: 0, width: 2, arch: 0.2 }).join()).toContain('panes: 1 swings')
+  expect(opening({ type: 'glassdoor', sill: 0, width: 1.2, panes: 1, arch: 0.2 })).toEqual([])
+})
+
 test('fields that every object has by itself are unknown ones, too', () => {
   const strange = JSON.parse(`{"toString": "bad", "constructor": 1, ${JSON.stringify(house()).slice(1)}`)
   expect(validateHouse(strange).filter((text) => text.includes('unknown field'))).toHaveLength(2)

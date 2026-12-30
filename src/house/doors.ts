@@ -30,6 +30,99 @@ export function frameDepth(wall: Wall, opening: Opening): P2 {
   return [front, front + depth]
 }
 
+/** Degrees of an arch that one straight piece takes. */
+const FACET = 8
+/**
+ * The shape of an opening, without dents, against the clock as seen from the right side of its wall: metres from the middle
+ * of its lower edge along the wall and up.
+ */
+export function outlineOf({
+  width,
+  height,
+  sill,
+  arch,
+  round,
+}: Pick<Opening, 'width' | 'height' | 'sill' | 'arch' | 'round'>): P2[] {
+  // prettier-ignore
+  const half = width / 2
+  /** From one angle to the other, in degrees, around a middle. */
+  const arc = (x: number, z: number, radius: number, from: number, to: number): P2[] => {
+    // An even number, so that there is a corner at the very top.
+    const steps = 2 * Math.max(1, Math.ceil(Math.abs(to - from) / FACET / 2))
+    return Array.from({ length: steps + 1 }, (_, i): P2 => {
+      const angle = ((from + ((to - from) * i) / steps) * Math.PI) / 180
+      return [x + radius * Math.cos(angle), z + radius * Math.sin(angle)]
+    })
+  }
+  const degrees = (sine: number) => (Math.asin(Math.min(1, sine)) * 180) / Math.PI
+  const feet: P2[] = [[-half, 0], [half, 0]] // prettier-ignore
+  let points: P2[]
+  if (arch && arch <= half + 1e-6) {
+    const radius = (half * half + arch * arch) / (2 * arch)
+    const reach = degrees(half / radius)
+    points = [...feet, ...arc(0, height - radius, radius, 90 - reach, 90 + reach)]
+  } else if (arch) {
+    // Two of them, each around a point as high as they begin.
+    const radius = (half * half + arch * arch) / (2 * half)
+    const reach = degrees(arch / radius)
+    points = [
+      ...feet,
+      ...arc(half - radius, height - arch, radius, 0, reach),
+      ...arc(radius - half, height - arch, radius, 180 - reach, 180).slice(1),
+    ]
+  } else if (round) {
+    const [x, z] = [half - round, height - round]
+    points = [
+      ...(sill > 0.01 ? [...arc(-x, round, round, 180, 270), ...arc(x, round, round, 270, 360)] : feet),
+      ...arc(x, z, round, 0, 90),
+      ...arc(-x, z, round, 90, 180),
+    ]
+  } else points = [...feet, [half, height], [-half, height]]
+  return points.filter((p, i) => {
+    const before = points.at(i - 1)!
+    return Math.abs(p[0] - before[0]) + Math.abs(p[1] - before[1]) > 1e-6
+  })
+}
+export const isCurved = ({ arch, round }: Pick<Opening, 'arch' | 'round'>): boolean => Boolean(arch || round)
+
+/** How high an opening is for what goes through it: under an arch, halfway to its sides. */
+export function clearHeight(opening: Opening): number {
+  if (!isCurved(opening)) return opening.height
+  const points = outlineOf(opening)
+  const at = opening.width / 4
+  const over = points.flatMap((p, i) => {
+    const q = points.at(i - 1)!
+    if (p[0] >= at === q[0] >= at) return []
+    return [p[1] + ((q[1] - p[1]) * (at - p[0])) / (q[0] - p[0])]
+  })
+  return Math.max(...over)
+}
+
+/** What doesn't go with a curved top, with what does. */
+export function curveFault(opening: Opening): [string, 'arch' | 'round' | 'shutters'] | undefined {
+  const { type, width, height, sill, arch, round, shutters } = opening
+  if (!isCurved(opening)) return undefined
+  const key = arch ? 'arch' : 'round'
+  if (arch && round) return ['has an arch or round corners, not both: leave out arch or round', 'round']
+  if (type === 'garage') return [`is a garage door, which lifts up and has no ${key}: leave it out`, key]
+  if (arch && arch > height)
+    return [
+      `its arch is ${arch} m high, the whole opening only ${height}: arch is a part of height, at most all of it`,
+      key,
+    ]
+  const most = Math.min(width / 2, sill > 0.01 ? height / 2 : height)
+  if (round && round > most + 1e-6)
+    return [
+      `round ${round} is more than fits: at most ${Math.floor(most * 1e4) / 1e4} with ${width} x ${height} m`,
+      key,
+    ]
+  if (type === 'glassdoor' && panesOf(opening) > 1)
+    return [`is a glass door whose panes slide past each other, which an arch or round corners don't allow: panes: 1 swings, or take several beside each other`, key] // prettier-ignore
+  if (round && shutters)
+    return ['has shutters, which need straight sides: leave out shutters or round; an arch may have them', 'shutters']
+  return undefined
+}
+
 /** So many panes beside each other. */
 export const panesOf = ({ panes, width }: Opening): number => Math.max(1, Math.round(panes ?? (width > 1.1 ? 2 : 1)))
 

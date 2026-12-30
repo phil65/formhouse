@@ -1,5 +1,6 @@
 import { buildingFaults, isBuildingChanged } from './building-check.js'
 import { CATALOG, objectSize, partBoxes, restSpot, topOf } from './catalog.js'
+import { isCurved, outlineOf } from './doors.js'
 import { closest, find, type Found, type Kind, unknownId, entries } from './find.js'
 import {
   SIDE_VECTOR,
@@ -1325,11 +1326,15 @@ function structureWarnings(house: House, found: FoundOf<'opening' | 'roofItem' |
   if (found.kind === 'opening') {
     const { item, wall, floor } = found
     const elevation = floorElevation(house, floor.id)
-    const pts = [item.at - item.width / 2, item.at, item.at + item.width / 2].map((t) => wallPoint(wall, t))
-    const slope = Math.min(
-      ...pts.map((p) => (hasFloorAbove(house, floor.id, p) ? Infinity : (roofAt(house, ...p) ?? Infinity) - elevation)),
-    )
-    const top = item.sill + item.height
+    const half = item.width / 2
+    const pts = isCurved(item) ? outlineOf(item) : [-half, 0, half].map((x): P2 => [x, item.height])
+    const [{ slope, top }] = pts
+      .map(([x, z]) => {
+        const p = wallPoint(wall, item.at + x)
+        const above = hasFloorAbove(house, floor.id, p) ? Infinity : (roofAt(house, ...p) ?? Infinity) - elevation
+        return { slope: above, top: item.sill + z }
+      })
+      .sort((a, b) => a.slope - a.top - b.slope + b.top) as [{ slope: number; top: number }]
     if (top > slope + 0.02) {
       out.push([
         `${id} roof`,

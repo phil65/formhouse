@@ -89,7 +89,7 @@ export function openingSpot(floor: Floor, wall: Wall, o: Opening): { range: stri
 
 function openingLine(floor: Floor, wall: Wall, o: Opening): string {
   const { range, sides } = openingSpot(floor, wall, o)
-  const extra = fields(o, 'surface', 'hinge', 'panes', 'shutters')
+  const extra = fields(o, 'arch', 'round', 'surface', 'hinge', 'panes', 'shutters')
   return `${o.id} ${o.type} at ${n(o.at)} (${range}), ${n(o.width)}x${n(o.height)}, sill ${n(o.sill)}, joins ${sides.join(' and ')}${extra.length ? `, ${extra.join(', ')}` : ''}`
 }
 

@@ -26,6 +26,8 @@ All notable changes to **formhouse** are documented in this file.
   in a vase, a round niche beside a square one. With `keep: true` only what lies in the shape stays, what both have in common. What takes nothing away, or everything, is still an error that says why. An older formhouse refuses a house that has it.
 - **`hull`**: a part around `points`, with flat faces between them: crystals, rocks, ramps, the hood over a stove. An older formhouse refuses a house that has one.
 - **`bevel`** in the place of `round`, on a box or an outline: edges that are cut off flat.
+- **Arches and round windows**: `arch` on a window, door, glass door or passage is the height of its rounded top (half the width = half a circle, less = a flat arch, more = a pointed one), `round` the radius of its corners, up to a round
+  window. The wall, frame, panes, leaf and shutters follow. An older formhouse refuses a house that has one.
 - **A look may choose among several pieces for a kind**: `kinds: { chair: ["shell.prop.ts", "spindle.prop.ts"] }` is rolled once per house, as lists in `values` are, so all chairs of a house match. And a kind may name another piece or room that comes along,
   by its name: `{ armchair: "sofa" }`; it is one step, never a chain. For hosts: a value of `look.kinds` may be a list now, and `filesOf` names the file this house has rolled.
 - **`examples/midcentury/`**: a look with ten pieces of its own: sofa, armchair, chair, table, bed, floor lamp, coffee table, dresser, nightstand and wardrobe.
