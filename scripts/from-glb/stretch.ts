@@ -180,11 +180,18 @@ function placedBy(thing: Thing, ends: Ends, keepsCorners = true): Record<string,
   const fixed = ([0, 1, 2] as const).filter((k) => !isMoved(k))
   const shifted = () => ([0, 1, 2] as const).map((k) => plus(sum(own[k]), minus(ends[k][0], sum(low[k])))) as Code
   if (!fixed.length) {
-    // A rod says best where it begins and ends.
+    // A rod or curved shell says best where its points lie.
     if (part.path && !part.rotate)
       return {
         ...sameOf(part),
         path: part.path.map((point) => ([0, 1, 2] as const).map((k) => spot(k, point[k]! + own[k]))),
+      }
+    if (part.lines && !part.rotate)
+      return {
+        ...sameOf(part),
+        lines: part.lines.map((line) =>
+          line.map((point) => ([0, 1, 2] as const).map((k) => spot(k, point[k]! + own[k]))),
+        ),
       }
     return { ...sameOf(part), at: shifted() }
   }
@@ -213,6 +220,13 @@ function placedBy(thing: Thing, ends: Ends, keepsCorners = true): Record<string,
     return {
       ...sameOf(part),
       path: part.path.map((point) => ([0, 1, 2] as const).map((k) => spot(k, point[k]! + own[k]))),
+    }
+  if (part.lines && !part.rotate)
+    return {
+      ...sameOf(part),
+      lines: part.lines.map((line) =>
+        line.map((point) => ([0, 1, 2] as const).map((k) => spot(k, point[k]! + own[k]))),
+      ),
     }
   if (part.shape === 'body') return bodied(part, own, spot, fixed, shifted)
   if (part.shape === 'outline') return outlined(part, own, spot, fixed, shifted, ends)
@@ -281,9 +295,9 @@ function outlined(
 }
 
 /** Its lists and its size as they are. */
-const sameOf = ({ size, outline, holes, sections, profile, path, thick, widths }: Part): Record<string, Code> =>
+const sameOf = ({ size, outline, holes, sections, profile, path, lines, thick, widths }: Part): Record<string, Code> =>
   Object.fromEntries(
-    Object.entries({ size, outline, holes, sections, profile, path, thick, widths }).filter(
+    Object.entries({ size, outline, holes, sections, profile, path, lines, thick, widths }).filter(
       ([, value]) => value !== undefined,
     ),
   ) as Record<string, Code>

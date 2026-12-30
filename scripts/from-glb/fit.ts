@@ -16,8 +16,8 @@ const EVERY = [0, 1, 2] as const
 
 /** What makes one worse than another, in metres: how far off, where it is farthest, and all the numbers it takes. */
 export const costOf = ({ part, mean, worst }: Fit): number => {
-  const { outline, holes = [], sections, points, profile, path, shape, rotate } = part
-  const count = [outline, ...holes, sections, points, profile, path].flat(2).length
+  const { outline, holes = [], sections, points, profile, path, lines = [], shape, rotate } = part
+  const count = [outline, ...holes, sections, points, profile, path, ...lines].flat(2).length
   return (
     mean +
     0.05 * worst +
@@ -116,6 +116,7 @@ function* axisTries(shape: Shape, surface: Surface): Generator<Part> {
 function* extraTries(shape: Shape): Generator<Part> {
   const size = shape.high.map((v, k) => v - shape.low[k]!) as V3
   yield* leaning(shape)
+  yield* sheets(shape, size)
   yield* bars(shape)
   for (const axis of EVERY) yield* loops(shape, axis, size)
 }
@@ -517,6 +518,87 @@ function* bodies(shape: Shape): Generator<Part> {
     if (own.every((v, k) => Math.abs(v - below[k]! - share * (above[k]! - below[k]!)) < 0.0015)) sections.splice(i, 1)
   }
   for (const square of [0, 0.4, 0.8]) yield { shape: 'body', sections, ...(square && { square }) }
+}
+
+/** Where a closed 2D polygon crosses `coord[axis] = u`, returning min and max along the other axis. */
+function spanAt(points: readonly P2[], axis: 0 | 1, u: number): [number, number] | undefined {
+  let [low, high] = [Infinity, -Infinity]
+  const other = 1 - axis
+  for (let i = 0; i < points.length; i++) {
+    const [a, b] = [points[i]!, points[(i + 1) % points.length]!]
+    const [va, vb] = [a[axis] - u, b[axis] - u]
+    if ((va <= 0 && vb >= 0) || (va >= 0 && vb <= 0)) {
+      if (Math.abs(vb - va) < 1e-12) continue
+      const t = -va / (vb - va)
+      const v = a[other]! + (b[other]! - a[other]!) * t
+      if (v < low) low = v
+      if (v > high) high = v
+    }
+  }
+  return low <= high ? [low, high] : undefined
+}
+
+/** Doubly-curved or tapered shells (chair backs, sofa backs, curved arms): horizontal midlines stacked upwards. */
+function* sheets(shape: Shape, size: V3): Generator<Part> {
+  if (Math.max(...size) < 0.12 || size[2] < 0.08 || Math.min(...size) < 0.004) return
+  const heights = [0.02, 0.16, 0.38, 0.62, 0.84, 0.95, 0.99]
+  const across = [0.05, 0.27, 0.5, 0.73, 0.95]
+  const slices = heights.map((share) => {
+    const z = shape.low[2] + share * size[2]
+    const [line, other] = cutAt(shape, 2, z)
+    return line && line.area > 1e-5 && (other?.area ?? 0) <= 0.1 * line.area ? { z, line } : undefined
+  })
+  if (slices.some((one) => !one)) return
+  const valid = slices as { z: number; line: Line }[]
+  for (const wide of [0, 1] as const) {
+    const deep = (1 - wide) as 0 | 1
+    const rows: V3[][] = []
+    const centerSpans: number[] = []
+    let ok = true
+    for (const { z, line } of valid) {
+      const [lo, hi] = [line.rect[wide], line.rect[wide + 2]!]
+      if (hi - lo < 0.03) {
+        ok = false
+        break
+      }
+      const row: V3[] = []
+      for (const [j, t] of across.entries()) {
+        const u = lo + t * (hi - lo)
+        const span = spanAt(line.points, wide, u)
+        if (!span) {
+          ok = false
+          break
+        }
+        const mid = (span[0] + span[1]) / 2
+        if (j === 2) centerSpans.push(span[1] - span[0])
+        const pt: V3 = [0, 0, z]
+        pt[wide] = u
+        pt[deep] = mid
+        row.push(pt)
+      }
+      if (!ok) break
+      rows.push(row)
+    }
+    if (!ok || !centerSpans.length) continue
+    // Extend first and last rows to the exact bottom/top Z so the shell reaches full height.
+    for (const [end, next, targetZ] of [
+      [0, 1, shape.low[2]],
+      [rows.length - 1, rows.length - 2, shape.high[2]],
+    ] as const) {
+      const [r0, r1] = [rows[end]!, rows[next]!]
+      const ratio = (targetZ - r0[0]![2]) / (r0[0]![2] - r1[0]![2] || 1)
+      rows[end] = r0.map((p, i) => [p[0], p[1] + (p[1] - r1[i]![1]) * ratio * (deep === 1 ? 1 : 0), targetZ])
+      if (deep === 0) rows[end] = r0.map((p, i) => [p[0] + (p[0] - r1[i]![0]) * ratio, p[1], targetZ])
+    }
+    centerSpans.sort((a, b) => a - b)
+    const medSpan = centerSpans[Math.floor(centerSpans.length / 2)]!
+    const dz = shape.high[2] - shape.low[2]
+    const dd = rows.at(-1)![2]![deep]! - rows[0]![2]![deep]!
+    const cosTilt = dz / Math.hypot(dz, dd)
+    const thick = mm(medSpan * cosTilt)
+    if (thick < 0.005 || thick > 0.5 * Math.max(...size)) continue
+    yield { shape: 'sheet', lines: rows.map((row) => row.map(all)), thick }
+  }
 }
 
 /** A thin one that goes around and comes back: a rim, a hoop, the piping of a cushion. */
