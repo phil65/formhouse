@@ -9,6 +9,7 @@ All notable changes to **formhouse** are documented in this file.
 - Walks: a room shaped like an L or a U lets one through all of its doors, also upstairs and out of a flat on the ground floor. In a building around a flat one no longer walks along the walls of the flat from outside.
 - A `gable` or `hip` roof with `pitch: 0` is one level roof: it was built two or four times in the same place and flickered.
 - `moveWall` of two walls that lie opposite takes both edges of the roof and of `building.rect` along.
+- `turn` also counts for a place `under` or `above` something, and `outside` at a wall says that there is none in a garden without a house, where it ended with a TypeError.
 
 ## [0.36.0] - 2026-12-30
 

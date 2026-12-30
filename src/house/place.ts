@@ -600,7 +600,7 @@ function placeAt(
     }
     if (found.kind === 'opening') {
       const { face, t, inside } = openingFace(found, 'above')
-      return over(face, t, found.floor, inside, found.item.sill + found.item.height)
+      return turned(over(face, t, found.floor, inside, found.item.sill + found.item.height))
     }
     const base = found.item
     const floor = house.floors.find((f) => f.id === base.floor)
@@ -613,7 +613,7 @@ function placeAt(
       : undefined
     if (!face)
       throw new PlaceError(`place.above: "${base.id}" has no wall right behind it; use {"on": …} or \`against\``)
-    return over(face, faceT(face, base.position), floor!, true, liftOf(house, base) + objectSize(base)[2])
+    return turned(over(face, faceT(face, base.position), floor!, true, liftOf(house, base) + objectSize(base)[2]))
   }
 
   if (place.next_to !== undefined) {
@@ -646,19 +646,19 @@ function placeAt(
     const { face, t, inside } = openingFace(found, 'under')
     // Near a corner it moves off the centre rather than into the wall.
     const middle = face.hi - face.lo >= width ? Math.min(face.hi - width / 2, Math.max(face.lo + width / 2, t)) : t
-    return {
+    return turned({
       ...atFace(face, middle, object, place.distance),
       floor: inside ? found.floor.id : undefined,
       lift: wallLift(found.floor, inside),
-    }
+    })
   }
 
   if (place.outside !== undefined) {
     const side = place.outside
     if (stands === 'hung' || place.against !== undefined || distance <= 0) {
-      const floor = groundFloor(house)!
-      const faces = outsideFaces(floor).filter((face) => face.side === side)
-      if (faces.length) return best(spots(faces, floor, false))
+      const floor = groundFloor(house)
+      const faces = floor ? outsideFaces(floor).filter((face) => face.side === side) : []
+      if (floor && faces.length) return best(spots(faces, floor, false))
       throw new PlaceError(`place.outside: the house has no outer wall on its ${side} side`)
     }
     const [w, s, e, n] = houseBounds(house)

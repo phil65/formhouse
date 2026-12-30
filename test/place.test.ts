@@ -9,6 +9,7 @@ import {
   depthAt,
   type Place,
   type Placeable,
+  PlaceError,
   normalRotation,
   placementWarnings,
   resolvePlace,
@@ -505,4 +506,33 @@ test('two prints in one spot are in each other, thin as they are', () => {
   expect(told(3)).toHaveLength(1)
   expect(told(3.6)).toHaveLength(1)
   expect(told(4.4)).toEqual([])
+})
+
+test('turn counts from how it would stand there, whatever says the place', () => {
+  const h: House = { ...empty, objects: [{ id: 'sofa', type: 'sofa', floor: 'ground', position: [2.55, 7.36], rotation: 0 }] } // prettier-ignore
+  const window = 'living-window-south'
+  const places: [string, Place][] = [
+    ['dresser', { room: 'living', against: 'west' }],
+    ['plant', { next_to: 'sofa' }],
+    ['plant', { on: 'sofa' }],
+    ['rug', { beneath: 'sofa' }],
+    ['dresser', { under: window }],
+    ['picture', { above: 'sofa' }],
+    ['picture', { above: window }],
+  ]
+  for (const [type, place] of places) {
+    const [as, turned] = [at(type, place, h), at(type, { ...place, turn: 90 }, h)]
+    expect([place, turned]).toEqual([place, { ...as, rotation: normalRotation(as.rotation + 90) }])
+  }
+})
+
+test('outside in a garden without a house: on its sides, but at no wall', () => {
+  const garden: House = { ...empty, floors: [], roofs: [] }
+  expect(at('tree', { outside: 'north', distance: 2 }, garden).position.every(Number.isFinite)).toBe(true)
+  for (const place of [
+    { outside: 'north', distance: 0 },
+    { outside: 'north', against: 'north' },
+  ] as Place[])
+    expect(() => at('bench', place, garden)).toThrow('place.outside: the house has no outer wall on its north side')
+  expect(() => at('picture', { outside: 'north' }, garden)).toThrow(PlaceError)
 })
