@@ -726,6 +726,110 @@ test('the first room that furnishes itself has its things in the same program', 
   expect(text).toContain('full')
 })
 
+/** Two rooms beside each other, "a" and "b", or as many as `count`; each with a sofa, a lamp and a socket. */
+const PLUGS = `export default (where) => ({ things: [
+  thing('lamp', { from: 'floorlamp', place: { against: 'north' } }),
+  thing('sofa', { from: 'sofa', place: { against: where.things.some(({ id, at }) => id === 'cat' && at[0] > where.zones[0].rect[0] + 2.5) ? 'west' : 'east' } }),
+  thing('socket', { type: 'socket', size: [0.1, 0.1, 0.1], place: { against: 'south' } }),
+] })`
+function rowOf(count: number, more: Partial<House> = {}, gap = 0): House {
+  const rooms = Array.from({ length: count }, (_, i) => ({
+    id: String.fromCharCode(97 + i),
+    name: 'Room',
+    outline: box(5, 4.2).map(([x, y]): P2 => [x + i * (5 + gap), y]),
+    floor: 'planks',
+    walls: '#ffffff',
+    from: 'plain.room.ts',
+  }))
+  const walls = rooms.flatMap(({ id, outline }) =>
+    outline.map((from, i) => {
+      const to = outline[(i + 1) % 4]!
+      return { id: `${id}-wall-${i}`, from, to, thickness: 0.1, exterior: false, openings: [] }
+    }),
+  )
+  return { ...bench(), floors: [{ id: 'ground', name: 'Ground', height: 2.6, walls, rooms }], ...more }
+}
+
+describe('what applyOps takes is the same once it was written and filled again', () => {
+  const files = { 'plain.room.ts': PLUGS }
+  const wall: HouseObject = { id: 's1', type: 'socket', floor: 'ground', position: [2, 4.14], rotation: 0 }
+  const house = rowOf(2, { objects: [wall], circuits: [{ id: 'c1', name: 'Rooms', fuse: 16, wire: 1.5 }] })
+  const round = async (ops: object[], from = house) => {
+    const { of } = await fillProps(from, files)
+    const { house: next } = applyOps(from, ops, undefined, { props: of })
+    const again = await fillProps(JSON.parse(JSON.stringify(next)), files)
+    const get = (id: string) => again.house.objects.filter((object) => object.id === id)
+    return { next, problems: messages(again.problems), get }
+  }
+
+  test.each([
+    ['a socket of the house', { outlet: 's1' }],
+    ['a circuit', { circuit: 'c1' }],
+    ['a socket of its own room', { outlet: 'a.socket' }],
+    ['one of the next room', { outlet: 'b.socket' }],
+    ['one of the next room, as another piece', { outlet: 'b.socket', from: 'tablelamp', position: [2, 2] }],
+  ])('a lamp at %s', async (_, fields) => {
+    const { next, problems, get } = await round([{ op: 'set', id: 'a.lamp', ...fields }])
+    expect(problems).toEqual([])
+    expect(next.floors[0]!.rooms[0]!.changes).toEqual({ lamp: fields })
+    expect(get('a.lamp')).toEqual([expect.objectContaining(fields)])
+    expect(get('a.lamp')[0]!.parts).toBeDefined()
+  })
+
+  test.each([{ outlet: 'b.socket' }, { circuit: 'c1' }])('%o together with a place', async (fields) => {
+    const place = { next_to: 'a.sofa', side: 'right' }
+    const { next, problems, get } = await round([{ op: 'set', id: 'a.lamp', place, ...fields }])
+    const { lamp } = next.floors[0]!.rooms[0]!.changes!
+    expect(problems).toEqual([])
+    expect(lamp).toMatchObject(fields)
+    expect(get('a.lamp')).toEqual([expect.objectContaining(lamp as object)])
+  })
+
+  test('a lamp at what another change makes a socket', async () => {
+    const socket = { op: 'set', id: 'a.sofa', type: 'socket' }
+    const { problems, get } = await round([socket, { op: 'set', id: 'a.lamp', outlet: 'a.sofa' }])
+    expect(problems).toEqual([])
+    expect(get('a.lamp')).toEqual([expect.objectContaining({ outlet: 'a.sofa' })])
+    // From the next room, too: there the change is not looked at by itself.
+    const far = await round([socket, { op: 'set', id: 'b.lamp', outlet: 'a.sofa' }])
+    expect(far.problems).toEqual([])
+    expect(far.get('b.lamp')).toEqual([expect.objectContaining({ outlet: 'a.sofa' })])
+  })
+
+  test('a socket that is gone is told, and the house can still be changed', async () => {
+    const { next } = await round([{ op: 'set', id: 'a.lamp', outlet: 'b.socket' }])
+    next.floors[0]!.rooms[1]!.changes = { socket: 'none' }
+    const { problems } = await round([{ op: 'set', id: 's1', name: 'Mine' }], next)
+    expect(problems).toEqual([expect.stringContaining('outlet must be the id of a socket')])
+  })
+
+  test('what somebody wrote under the id of a thing of the room stays, and that is told', async () => {
+    const cat: HouseObject = { id: 'a.sofa', type: 'cat', floor: 'ground', position: [2.5, 2], rotation: 0 }
+    const mine = { ...house, objects: [wall, cat] }
+    for (const op of [
+      { op: 'set', id: 's1', name: 'Mine' },
+      { op: 'set', id: 'a.sofa', name: 'Mine' },
+    ]) {
+      const { next, problems, get } = await round([op], mine)
+      expect(next.objects.map(({ id }) => id)).toEqual(['s1', 'a.sofa'])
+      expect(get('a.sofa')).toEqual([expect.objectContaining({ type: 'cat' })])
+      expect(problems).toEqual([expect.stringContaining('makes a "sofa" that is left out')])
+      expect(validateHouse((await settleRooms(next, files)).house)).toEqual([])
+    }
+  })
+
+  test.each([
+    ['of a thing that was taken away', []],
+    ['in a room that nothing furnishes any more', [{ op: 'set', id: 'a', from: null }]],
+  ])('a new object may have the id %s', async (_, more) => {
+    const cat = { op: 'add', id: 'a.sofa', type: 'cat', position: [2.5, 2], floor: 'ground' }
+    const { next, problems, get } = await round([{ op: 'remove', id: 'a.sofa' }, ...more, cat])
+    expect(next.objects.map(({ id }) => id)).toEqual(['s1', 'a.sofa'])
+    expect(get('a.sofa')).toEqual([expect.objectContaining({ type: 'cat', position: [2.5, 2] })])
+    expect(problems).toEqual([])
+  })
+})
+
 describe('as data', () => {
   const same = (house: House) =>
     house.objects.map(({ id, position, rotation, parts }) => ({ id, position, rotation, parts: parts?.length }))

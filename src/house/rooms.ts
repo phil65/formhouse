@@ -3,6 +3,7 @@
  * only looks at it. Its things are like those written by hand, called "living.sofa". What runs the files is in `src/props/`.
  */
 import { basisOf, changedHouse } from './changes.js'
+import { isPlug } from './lines.js'
 import { bounds } from './plan.js'
 import type { FindProp, PropFault } from './props.js'
 import type { Change, Control, Floor, House, HouseObject, Room, Surface } from './schema.js'
@@ -22,6 +23,8 @@ export interface Furnished {
   /** What there was no room for, by the names in the file, what matters most first. */
   left: string[]
   faults: PropFault[]
+  /** The other rooms of its house: a lamp may be plugged in next door. */
+  others?: FindRoom
 }
 export type FindRoom = (house: House, room: Room) => Furnished | undefined
 
@@ -51,27 +54,71 @@ export function roomKey(house: House, floor: Floor, room: Room): string {
   ])
 }
 
+const namesIn = (house: House, room: Room): Set<string> => {
+  const start = idIn(room, '')
+  return new Set(house.objects.flatMap(({ id }) => (id.startsWith(start) ? [id.slice(start.length)] : [])))
+}
+/** What a room makes and the house has under the same id: what somebody wrote stays, and that is told. */
+export function twice(house: House, room: Room, { things }: Furnished): PropFault[] {
+  const written = namesIn(house, room)
+  return things.flatMap(({ id }): PropFault[] => {
+    const name = id.slice(idIn(room, '').length)
+    if (!written.has(name) || room.changes?.[name] === 'none') return []
+    const message = `makes a "${name}" that is left out: the house has an object "${id}" already, give that another id to have both`
+    return [{ severity: 'warning', message }]
+  })
+}
+
+const outletIn = (change: 'none' | Change): unknown => (change === 'none' ? undefined : change.outlet)
+const isPluggedIn = (change: 'none' | Change) => typeof outletIn(change) === 'string'
+
+/** The sockets of the house, and those of other rooms that changes of this one name. */
+function plugsFor(house: House, room: Room, { others }: Furnished, changes: [string, 'none' | Change][]) {
+  const wanted = changes.flatMap(([, change]) => (isPluggedIn(change) ? [String(outletIn(change))] : []))
+  const rooms = house.floors.flatMap((floor) => floor.rooms)
+  const more = rooms.filter((one) => one.id !== room.id && wanted.some((id) => id.startsWith(idIn(one, ''))))
+  const inRooms = more.flatMap((one) => {
+    const made = isFurnished(one) ? others?.(house, one) : undefined
+    if (!made) return []
+    // What is plugged in itself is no socket, whatever it was before.
+    const all = Object.entries(one.changes ?? {})
+    const plugged = new Set(all.flatMap(([name, change]) => (isPluggedIn(change) ? [idIn(one, name)] : [])))
+    const rest = Object.fromEntries(all.filter(([, change]) => !isPluggedIn(change)))
+    return thingsOf(house, { ...one, changes: rest }, made).things.filter(({ id }) => !plugged.has(id))
+  })
+  return [...house.objects, ...inRooms].filter(({ type }) => isPlug(type))
+}
+
 /** The things of a room as somebody has changed them by hand, and what is wrong with those changes. */
-export function thingsOf(
-  house: House,
-  room: Room,
-  { things }: Furnished,
-): { things: HouseObject[]; faults: PropFault[] } {
-  if (!room.changes || !Object.keys(room.changes).length) return { things, faults: [] }
-  const length = idIn(room, '').length
-  const alone: House = {
-    ...house,
+export function thingsOf(house: House, room: Room, made: Furnished): { things: HouseObject[]; faults: PropFault[] } {
+  const written = namesIn(house, room)
+  const { length } = idIn(room, '')
+  const nameOf = ({ id }: HouseObject) => id.slice(length)
+  const things = written.size ? made.things.filter((one) => !written.has(nameOf(one))) : made.things
+  const changes = Object.entries(room.changes ?? {}).filter(([name]) => !written.has(name))
+  if (!changes.length) return { things, faults: [] }
+  const { building: _, lines: __, underlays: ___, films: ____, look: _____, circuits, ...rest } = house
+  // What they stand on (`stands`) or are plugged into has its id in the house, here as in the changes.
+  const alone: House = { ...rest, floors: [], roofs: [], objects: things.map((one) => ({ ...one, id: nameOf(one) })) }
+  const inHouse = {
+    ...rest,
     scene: { ...house.scene, zones: [] },
     floors: house.floors.map((floor) => ({ ...floor, walls: [], rooms: [] })),
     roofs: [],
-    // What they stand on (`stands`) has its id in the house, here as in the changes.
-    objects: things.map((one) => ({ ...one, id: one.id.slice(length) })),
+    ...(circuits && { circuits }),
   }
-  for (const key of ['building', 'lines', 'circuits', 'underlays', 'films', 'look'] as const) delete alone[key]
+  const plugs = plugsFor(house, room, made, changes)
+  const check = ({ objects }: House) =>
+    validateHouse({ ...inHouse, objects: [...plugs, ...objects.map((one) => ({ ...one, id: idIn(room, one.id) }))] })
   // What else is wrong with the house is no matter of these changes.
-  const known = new Set(validateHouse(alone))
-  const wrongWith = (one: House) => validateHouse(one).find((message) => !known.has(message))
-  const { house: next, faults } = changedHouse(alone, room.changes, wrongWith)
+  const known = new Set(check(alone))
+  const wrongWith = (one: House) => check(one).find((message) => !known.has(message))
+  // One may be plugged into what another change makes a socket.
+  const inOrder = [
+    ...changes.filter(([, change]) => !isPluggedIn(change)),
+    ...changes.filter(([, change]) => isPluggedIn(change)),
+  ]
+  const { house: next, faults } = changedHouse(alone, Object.fromEntries(inOrder), wrongWith)
   return { things: next.objects.map((one) => ({ ...one, id: idIn(room, one.id) })), faults }
 }
 
@@ -114,9 +161,9 @@ const without = <T extends object>(own: T, other: T): Fields =>
  * and what has changed about them is in the `changes` of their room.
  */
 export class RoomGuests {
-  /** `made`: without the changes there are already. */
+  /** By the thing in the draft: another one may have its id by the end. `made`: without the changes there are already. */
   readonly #things = new Map<
-    string,
+    HouseObject,
     { room: string; from: string; name: string; made: HouseObject; was: HouseObject }
   >()
 
@@ -128,23 +175,24 @@ export class RoomGuests {
         if (!made) continue
         const all = new Map(made.things.map((one) => [one.id, one]))
         for (const was of thingsOf(draft, room, made).things) {
-          draft.objects.push(structuredClone(was))
           const name = was.id.slice(idIn(room, '').length)
-          this.#things.set(was.id, { room: room.id, from: room.from!, name, made: all.get(was.id)!, was })
+          this.#things.set(structuredClone(was), { room: room.id, from: room.from!, name, made: all.get(was.id)!, was })
         }
       }
+    // Only now: each room is looked up in the house as it was written.
+    draft.objects.push(...this.#things.keys())
   }
 
   /** The ids of the rooms that have other changes now. */
   leave(draft: House): string[] {
     if (!this.#things.size) return []
-    const now = new Map(draft.objects.map((object) => [object.id, object]))
+    const there = new Set(draft.objects)
     const others: string[] = []
-    for (const [id, { room: at, from, name, made, was }] of this.#things) {
+    for (const [guest, { room: at, from, name, made, was }] of this.#things) {
       const room = draft.floors.flatMap(({ rooms }) => rooms).find((one) => one.id === at)
       // Another file has other things.
       if (room?.from !== from) continue
-      const object = now.get(id)
+      const object = there.has(guest) ? guest : undefined
       // Taking an option away again is a change as well.
       if (object && !Object.keys({ ...without(object, was), ...without(was, object) }).length) continue
       const change = changeOf(made, object)
@@ -153,7 +201,7 @@ export class RoomGuests {
       if (!Object.keys(room.changes).length) delete room.changes
       others.push(at)
     }
-    draft.objects = draft.objects.filter(({ id }) => !this.#things.has(id))
+    draft.objects = draft.objects.filter((object) => !this.#things.has(object))
     return [...new Set(others)]
   }
 }

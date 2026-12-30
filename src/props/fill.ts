@@ -36,7 +36,7 @@ import {
   roomFaults,
   type WrittenHouse,
 } from '../house/props.js'
-import { type Furnished, isFurnished, roomKey, thingsOf, withRooms } from '../house/rooms.js'
+import { type FindRoom, type Furnished, isFurnished, roomKey, thingsOf, twice, withRooms } from '../house/rooms.js'
 import type {
   Change,
   Changes,
@@ -545,8 +545,15 @@ export async function runHouse(
     }
     all.set(key, one)
     last.set(room.id, one.made)
-    of = await run(thingsOf(house, room, one.made).things, of)
   }
+  const roomIn: FindRoom = (now, room) => {
+    const floor = now.floors.find((one) => one.rooms.includes(room))
+    const made =
+      floor && isFurnished(room) ? (all.get(roomKey(now, floor, room))?.made ?? last.get(room.id)) : undefined
+    return made && { ...made, faults: [...made.faults, ...twice(now, room, made)], others: roomIn }
+  }
+  // Once all are there: a change may plug a thing in in another room.
+  for (const { room } of rooms) of = await run(thingsOf(house, room, roomIn(house, room)!).things, of)
   // What was known of these rooms before: whoever changes a house may begin anew with that.
   for (const [key, one] of old ?? []) {
     if (all.has(key) || all.size >= MOST_KEPT || one.sizes === 'late') continue
@@ -555,10 +562,7 @@ export async function runHouse(
   }
   const found = of
   const find: FindProp = Object.assign((object: NamedProp) => found(object), {
-    room: (now: House, room: Room) => {
-      const floor = now.floors.find((one) => one.rooms.includes(room))
-      return floor && isFurnished(room) ? (all.get(roomKey(now, floor, room))?.made ?? last.get(room.id)) : undefined
-    },
+    room: roomIn,
   })
   known.set(find, known.get(found)!)
   knownRooms.set(find, all)
