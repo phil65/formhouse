@@ -14,7 +14,33 @@ It is good at exact sizes, doors that work, limits for a whole place and ids tha
 Several approaches may stand side by side, each for what it is good at. For places the seam is there: `villageOf` and `cityOf` both return a
 `Plan` (`src/scenery/layout.ts`), and nothing after that asks which of them it was.
 
+## What comes first
+
+Added on 2026-12-30, after a talk with the owner; the works were looked up, not read in full. What an algorithm decides first looks meant, and the rest is what is left over. Every place of today decides its **streets first**, then plots, then houses,
+and so all of them look planned. The other orders give other kinds of places:
+
+| First | What it gives | Where to read | Here |
+| --- | --- | --- | --- |
+| Streets | planned towns, suburbs | "Procedural Modeling of Cities" (Parish and Müller, 2001) | all [layouts](layouts.md) |
+| Houses | a medina, a mountain village: the lanes are what is left between the houses | the "beady ring" in "The Social Logic of Space" (Hillier and Hanson, 1984): each house brings a piece of open ground, which joins that of the others | being tried as a layout `medina` |
+| Houses and ways in turns | a hamlet in the hills: a house looks for a good spot, the way there is made, the next house uses it | ["Procedural Generation of Villages on Arbitrary Terrains"](https://inria.hal.science/hal-00694525v1) (Emilien and others, 2012) | idea, see below |
+| Quarters | a walled town: cells first, then walls, gates and main roads, small streets where a cell is cut up | [TownGeneratorOS](https://github.com/watabou/TownGeneratorOS) (Watabou) | idea |
+| Squares and lines of sight | a baroque city: churches and squares first, straight avenues from one to the next | Rome under Sixtus V | idea |
+| Mass | houses piled on each other; fronts, stairs and arches follow from what is next to them | [Townscaper](https://www.gamedeveloper.com/game-platforms/how-townscaper-works-a-story-four-games-in-the-making) (Oskar Stålberg) | breaks with one house a plot: rather a project of its own |
+| The goal | "nobody walks more than five minutes to the square", and a search for a plan that does it | "Inverse Design of Urban Procedural Models" (Vanegas and others, 2012) | [floor plans from wishes](house.md) are searched that way; a town is not |
+
+After houses first, these look best:
+
+1. **In turns**, for places on a slope or a coast. A map says how good each spot is for each kind of building: near the water, near others, high up, flat. Which of these counts how much depends on the kind of village, and that is
+   a question a [decision model](weights.md) can answer from a sentence ("Fishermen live here"), before anything grows. To solve: each house changes the map for the next, so one more house must come last and move none.
+2. **Squares and lines of sight**: few lines of code, for the network and the plotter of today can do the rest. The `landmark` sites are the ends of the avenues.
+3. **Quarters** with a wall. It needs a wall that runs along a line; today there are only the gate and the tower of `hill-town`, each on a site.
+
+Each is worth a look only if ten maps beside those of `old-town` show another kind of place.
+
 ## First: a layout as data in the file
+
+Built since then, as [layouts](layouts.md). What it was for:
 
 Ways and plots with ids, written by hand or frozen from an algorithm. Today `freezeScenery` keeps houses only; ways and plots always follow from
 the file's few lines. Whatever grows a layout should end in such data: it is small, one can edit it, and houses, trees and cars still follow from
