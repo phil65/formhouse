@@ -11,6 +11,17 @@ export { checkStyledHouse, growHouse, type HouseGrowth, houseProgramOptions, isS
 export { isHouseProgram } from './grow.js'
 export { growInsides, type InsideOptions } from './insides/grow.js'
 export { growPlan, type PlanWishes, type PlanGrowth } from './plans/index.js'
+export {
+  BUILDINGS as CORRIDOR_BUILDINGS,
+  type BuildingKind,
+  type BuildingName,
+  type CorridorGrowth,
+  type CorridorWishes,
+  growCorridors,
+  type RoomKind,
+  SHAPES as CORRIDOR_SHAPES,
+  type Shape as CorridorShape,
+} from './corridors/index.js'
 export { heightAt } from './ground.js'
 export { measureLayout, measureLine, type Measures } from './measure.js'
 export { CLIMATES, type Climate } from './climate.js'
