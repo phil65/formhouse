@@ -24,8 +24,8 @@ export type { Field, Shape } from './shape.js'
 
 /** Metres a side. */
 export const LARGEST_SIZE = 400
-/** No place has as many plots. */
-export const MOST_CHANGES = 200
+/** No place has as many houses: each of them can be kept as it is. */
+export const MOST_CHANGES = 300
 /** Metres the edge of a city may take: further out the ground is only drawn roughly. */
 export const WIDEST_OUTSKIRTS = 160
 /** Letters in the name of a way. */

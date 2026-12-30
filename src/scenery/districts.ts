@@ -16,8 +16,8 @@ export interface Told {
 
 type Changed = Pick<Scenery, 'changes' | 'landmark'>
 
-/** Where a file says what stands on a site, as an id. */
-export const LANDMARK = 'landmark'
+/** The entry for what `landmark` says about a site. Nothing in a place can have this id. */
+export const LANDMARK = '(landmark)'
 
 /** What is said about a way or a block. */
 export const saidOf = ({ changes = {} }: Changed, id: string): PlotChange | 'none' | undefined =>
@@ -26,8 +26,10 @@ export const saidOf = ({ changes = {} }: Changed, id: string): PlotChange | 'non
 function entriesFor(scenery: Changed, { way, block, id, site }: Plot): { id: string; change: PlotChange | 'none' }[] {
   const own = scenery.changes?.[id]
   const { landmark: from } = scenery
+  // One that names what stands there has nothing to do with the landmark of the place.
+  const isOwn = typeof own === 'object' && (own.from ?? own.house) !== undefined
   const outer = site
-    ? from === undefined
+    ? from === undefined || isOwn
       ? []
       : [{ id: LANDMARK, change: { from } }]
     : [way, block].flatMap((one) => {

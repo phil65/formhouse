@@ -62,7 +62,7 @@ export function refusalsIn(scenery: Scenery, houses: readonly { plot: Plot; refu
   return [...all.values()].map(({ refused, teller, ids }) => {
     if (teller?.id === LANDMARK) {
       const message = `landmark: ${refused.message}. A plain house stands at ${ids[0]}`
-      return { message, item: scenery, key: LANDMARK }
+      return { message, item: scenery, key: 'landmark' }
     }
     const { message, ...own } = refusalFault(teller?.change ?? scenery, refused, teller && `changes "${teller.id}", `)
     if (ids[0] === teller?.id) return { ...own, message: `${message}. A plain house stands there` }

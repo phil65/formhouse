@@ -33,7 +33,7 @@ import { namesOf } from './city/names.js'
 import { isBlockId, OF_MANY, toldOf } from './districts.js'
 import { type Layout, layoutOf, type RoomOf } from './layout.js'
 import { type PlotChange, type Scenery, USUAL } from './schema.js'
-import { type Heard, ROOM, type Room } from './style.js'
+import { DEEP, type Heard, ROOM, type Room, WIDE } from './style.js'
 import { SHIPPED } from './styles/index.js'
 import type { GroundKind } from './kinds.js'
 import { landOf } from './said.js'
@@ -353,16 +353,19 @@ function idleFaults({ changes = {} }: Scenery, { plots, used, ways, wanted, city
     if (isBlock || (!ids.includes(id) && isWayChange(id, wayIds))) {
       if (city?.blocks.some((one) => one.id === id && one.is === 'square'))
         return fault('this block is the square, where no houses are: it stays as it is')
-      const isThere = used.some(({ way, block }) => way === id || block === id)
+      const isThere = used.some(({ way, block, site }) => !site && (way === id || block === id))
       return isThere || changes[id] === 'none'
         ? []
         : fault(`no house stands ${isBlock ? 'in this block' : 'at this way'}`)
     }
     if (city && isBlockId(id)) return fault(`there is no such block; there are ${blocks[0]} to ${blocks.at(-1)}`)
-    if (streets?.sites?.some((site) => site.id === id && isGreen(site.is)))
-      return changes[id] === 'none'
-        ? []
+    if (streets?.sites?.some((site) => site.id === id && isGreen(site.is))) {
+      const change = changes[id]!
+      if (change === 'none') return []
+      return change.from !== undefined || change.house
+        ? fault(`this site ${TOO_SMALL}`)
         : fault('nothing stands on this site: name a style with from, as in from: lighthouse, or in landmark')
+    }
     if (!ids.includes(id)) {
       // Which of these there are is only known once the houses stand.
       if (isThingId(id, ways, streets?.frontage === 'garden')) return []
@@ -390,18 +393,30 @@ export const noStyle = (id: string, change: PlotChange, why: string, main: strin
 })
 
 export const noLandmark = (scenery: Scenery, why: string): Fault => ({
-  message: `landmark: ${why}; its site stays a park`,
+  message: `landmark: ${why}; it is left out`,
   item: scenery,
   key: 'landmark',
 })
 
-/** A landmark in a place that keeps no site for one. */
-function landmarkFaults(scenery: Scenery, { sites = [] }: Layout): Fault[] {
-  const { landmark } = scenery
-  if (landmark === undefined || sites.some(({ is }) => isGreen(is))) return []
-  const why = scenery.layout ? 'there is no room for its site here' : 'only a layout keeps a site for one'
-  const message = `landmark: ${why}: ${scenery.layout ? 'another seed, a larger ground.size' : 'layout: old-town'}, or name the style at a plot, as in changes: { ${scenery.city ? 'block-1-1-s1' : 'square-1'}: { from: ${landmark} } }`
-  return [{ message, item: scenery, key: 'landmark' }]
+const TOO_SMALL = `is too small for a building: ${WIDE[0]} × ${DEEP[0]} m at least`
+
+/** A landmark in a place that has no site for one. */
+function landmarkFaults(scenery: Scenery, { sites = [], plots }: Layout): Fault[] {
+  const { landmark, changes = {}, layout, city } = scenery
+  if (landmark === undefined) return []
+  const fault = (message: string) => [{ message: `landmark: ${message}`, item: scenery, key: 'landmark' }]
+  const first = sites.find(({ is }) => isGreen(is))
+  if (first) {
+    const isPark = Object.hasOwn(changes, first.id) && changes[first.id] === 'none'
+    return isPark || plots.some(({ id, site }) => site && id === first.id)
+      ? []
+      : fault(`the site "${first.id}" ${TOO_SMALL}`)
+  }
+  const why = layout
+    ? 'there is no room for its site here: another seed, a larger ground.size'
+    : 'only a layout keeps a site for one: layout: old-town'
+  const plot = city ? 'block-1-1-s1' : 'square-1'
+  return fault(`${why}, or name the style at a plot, as in changes: { ${plot}: { from: ${landmark} } }`)
 }
 
 /** The same as far as it can be said without reading a style. */

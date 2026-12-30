@@ -103,8 +103,12 @@ export function drawingFaults(drawing: Drawn): Fault[] {
 }
 
 /** Checks which need the actual crossings and the water. */
-export function placedFaults(drawing: Drawn, { streets, ways, plots, size, water, paving }: Layout): Fault[] {
-  const here = { ...streets!, ways: ways as Streets['ways'] }
+export function placedFaults(
+  drawing: Drawn,
+  { streets, sites: all = [], ways, plots, size, water, paving }: Layout,
+): Fault[] {
+  // Also the sites with a landmark: those have to lie as right as the others.
+  const here = { ...streets!, sites: all, ways: ways as Streets['ways'] }
   const faults: Fault[] = []
   const fault = (item: unknown, key: string, message: string) =>
     faults.push({ item, key, message: 'layout: ' + message })
@@ -169,6 +173,13 @@ export function placedFaults(drawing: Drawn, { streets, ways, plots, size, water
     if (!inside(site) || !vacant(site) || sites.slice(0, i).some((other) => meet(site, other)))
       fault(site, 'at', `put "${site.id}" on free land`)
   }
+  for (const { id } of plots.filter(({ site }) => site))
+    if (plots.some((plot) => plot.id === id && !plot.site))
+      fault(
+        sites.find((site) => site.id === id),
+        'id',
+        `a house has the id "${id}" already, choose another one for the site`,
+      )
   if (!drawing.plots) return faults
   // A landmark is where its site is, which has been looked at.
   for (const [i, plot] of plots.filter((one) => !one.site).entries()) {

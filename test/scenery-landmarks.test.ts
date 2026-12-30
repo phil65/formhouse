@@ -72,7 +72,7 @@ test('what is said about its way is not for it, and it can be kept', async () =>
 
 test('says what is wrong with it', async () => {
   const texts = (more: object) => checkScenery({ ...place, ...more }).map(({ message }) => message)
-  expect(texts({ landmark: 'lighthose' })).toEqual(['landmark: there is no style "lighthose"; its site stays a park'])
+  expect(texts({ landmark: 'lighthose' })).toEqual(['landmark: there is no style "lighthose"; it is left out'])
   expect(texts({ changes: { quay: { seed: 2 } } })[0]).toContain('nothing stands on this site')
   expect(texts({ landmark: 'castle', layout: undefined, village: { houses: 5 } })[0]).toContain(
     'only a layout keeps a site',
@@ -94,3 +94,50 @@ test('a layout without a word about houses has as many as fit', () => {
   const [wrong] = checkScenery({ style: 'suburb', layout: { kind: 'old-town', houses: 100 } })
   expect(wrong!.message).toContain('room for')
 })
+
+const drawing = (sites: object[], more: object = {}) => ({
+  style: 'fachwerk',
+  layout: {
+    square: [[-8, -8], [8, -8], [8, 8], [-8, 8]],
+    ways: [{ name: 'Main', line: [[8, 0], [170, 0]], wide: 6 }],
+    sites,
+    houses: 4,
+  },
+  ...more,
+}) // prettier-ignore
+const site = (id: string, at: number[], half = [9, 9]) => ({ id, is: 'axis', at, rotation: 180, half })
+const said = (file: object) => checkScenery(file).map(({ message }) => message)
+
+test('a drawing has to put the site of a landmark on free land, and with an id of its own', () => {
+  expect(said(drawing([site('here', [60, -13])], { landmark: 'castle' }))).toEqual([])
+  expect(said(drawing([site('here', [0, 0])], { landmark: 'castle' }))[0]).toContain('put "here" on free land')
+  expect(said(drawing([site('main-l1', [60, -13])], { landmark: 'castle' }))[0]).toContain('choose another one')
+  expect(said(drawing([site('here', [60, -9], [2, 2])], { landmark: 'castle' }))[0]).toContain('too small')
+})
+
+test('with several sites landmark is for the first, and changes count for each', async () => {
+  const sites = [site('landmark', [60, -13]), site('second', [100, -13])]
+  const changes = { landmark: { name: 'Fort' }, second: { from: 'typo' } }
+  const file = drawing(sites, { landmark: 'castle', changes })
+  const { grown, problems } = await growScenery(file)
+  expect(grown!.houses.slice(-2).map(({ id, house }) => [id, house.name.startsWith('Castle')])).toEqual([
+    ['landmark', false],
+    ['second', false],
+  ])
+  expect(grown!.houses.at(-2)!.house.name).toBe('Fort')
+  expect(problems.map(({ message }) => message)).toEqual([expect.stringContaining('no style "typo"')])
+}, 30_000)
+
+test('a way called Landmark is told about itself', async () => {
+  const file = drawing([], { changes: { landmark: { from: 'pagoda', options: { tiers: 'five' } } } })
+  file.layout.ways[0]!.name = 'Landmark'
+  const { problems } = await growScenery({
+    ...file,
+    layout: {
+      ...file.layout,
+      plots: [{ id: 'one', way: 'landmark', at: [60, 8], rotation: 0, half: [4, 4], height: 0 }],
+      houses: 1,
+    },
+  })
+  expect(problems[0]!.path?.join('.') ?? '').toContain('changes')
+}, 30_000)

@@ -327,7 +327,7 @@ describe('what is wrong', () => {
     const [error, ...more] = checkScenery({ ...VILLAGE, changes })
     expect(more).toEqual([])
     expect(error!).toEqual({
-      message: 'changes can say something about 200 plots at most; got 3800',
+      message: 'changes can say something about 300 plots at most; got 3800',
       severity: 'error',
       path: ['changes'],
       field: 'changes',
