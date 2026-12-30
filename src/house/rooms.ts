@@ -279,7 +279,9 @@ export class RoomGuests {
     if (!this.#things.size) return []
     const there = new Set(draft.objects)
     const others: string[] = []
-    const gone = new Set([...this.#things.keys()].flatMap(({ id }) => (isInRoom(draft, id) ? [] : [id])))
+    // Somebody's own may have such an id by now.
+    const own = new Set(draft.objects.flatMap((one) => (this.#things.has(one) ? [] : [one.id])))
+    const gone = new Set([...this.#things.keys()].flatMap(({ id }) => (isInRoom(draft, id) || own.has(id) ? [] : [id])))
     for (const object of draft.objects) {
       if (object.outlet === undefined || !gone.has(object.outlet)) continue
       delete object.outlet

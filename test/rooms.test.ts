@@ -886,6 +886,19 @@ describe('what applyOps takes is the same once it was written and filled again',
       expect(changed).toEqual(expect.arrayContaining(['lamp', 'a']))
       expect(validateHouse(bare)).toEqual([])
     }
+    // Somebody's own that takes its id in the same edit is another one.
+    const socket = { id: 'b.socket', type: 'socket', floor: 'ground', position: [4, 2] }
+    const { house: mine } = set(
+      [
+        { op: 'remove', id: 'b.socket' },
+        { op: 'add', to: 'objects', item: socket },
+        { op: 'set', id: 'lamp', outlet: 'b.socket' },
+        { op: 'set', id: 'b', from: null },
+      ],
+      wired,
+    )
+    expect(mine.objects.find(({ id }) => id === 'lamp')!.outlet).toBe('b.socket')
+    expect(validateHouse(mine)).toEqual([])
   })
 
   test('one of two rooms is written down, plugged into the other one', async () => {

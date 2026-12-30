@@ -104,6 +104,11 @@ const BEFORE_OURS = `import __math from "Math"; const Math = Object.defineProper
 /** What the host gives a run, as the code around the file calls it. */
 const GIVEN = ['asked', 'input', 'settings', 'more', 'roll', 'help'] as const
 type Given = Readonly<Record<(typeof GIVEN)[number], unknown>>
+/**
+ * A file can read what a function of the host is called: without a name that is the one of its global, another one each time.
+ * Said as data, since a page that is made small loses the names in the code.
+ */
+const called = <F extends object>(name: string, run: F): F => Object.defineProperty(run, 'name', { value: name })
 
 /** Each notes where it was called: an error has its line by itself, but what is told later doesn't. */
 const helping = (names: readonly string[]) =>
@@ -210,15 +215,14 @@ export function generatorOf(
   if (!main) throw new CodeError(NO_FUNCTION, undefined, 'read')
   const tooMuch = (what: string) => new CodeError(`${what} more than ${options.most / 1000} kB`, undefined, 'run')
   const refused = refusing({ ...REFUSED, ...refuse })
-  // The file can read what these are called: a name of their own, or it would be that of the global.
-  const none = Host.fn(function rolls() {
-    return 0
-  })
+  const none = Host.fn(called('rolls', () => 0))
   const tooEarly = (name: string) =>
     fail(`${name}() is called outside of "export default function": only what that gives back counts`)
-  const early = Host.fn(function helped([helper]) {
-    throw tooEarly(String(helper))
-  })
+  const early = Host.fn(
+    called('helped', ([helper]: readonly unknown[]) => {
+      throw tooEarly(String(helper))
+    }),
+  )
   const notYet = Object.fromEntries(
     given.map((name) => [
       name,
@@ -251,13 +255,17 @@ export function generatorOf(
     },
     lineOf: (name, field) => lineOf(text, name, field),
     make: async (input, roll, { settings, more, help, globals = {}, ...limits } = {}) => {
-      const rolls = Host.fn(function rolls([name]) {
-        if (typeof name === 'string' || typeof name === 'number') return roll(String(name))
-        throw fail('the first thing dice take is a name of its own for each decision: dice.between("width", 6, 9)')
-      })
-      const helped = Host.fn(function helped([helper, name, fields, stack]) {
-        return help?.(String(helper), name, fields, code.lineIn(String(stack)))
-      })
+      const rolls = Host.fn(
+        called('rolls', ([name]: readonly unknown[]) => {
+          if (typeof name === 'string' || typeof name === 'number') return roll(String(name))
+          throw fail('the first thing dice take is a name of its own for each decision: dice.between("width", 6, 9)')
+        }),
+      )
+      const helped = Host.fn(
+        called('helped', ([helper, name, fields, stack]: readonly unknown[]) =>
+          help?.(String(helper), name, fields, code.lineIn(String(stack))),
+        ),
+      )
       const { value, cut } = await code(
         {
           ...refused,
