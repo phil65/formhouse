@@ -6,6 +6,7 @@ import * as THREE from 'three'
 import { type FileContent, type Files, pictureIn } from '../house/files.js'
 import { isModel } from '../house/model.js'
 import { isAddress } from '../house/pattern.js'
+import type { ModelError } from '../house/problem.js'
 import type { House, PhotoMaterial, Surface } from '../house/schema.js'
 import { cssColor, FINISHES, isPlainColor, splitSurface, TEXTURES } from '../house/surface.js'
 import { hasHoles, PictureMaterial } from './holes.js'
@@ -186,15 +187,17 @@ export class MaterialLibrary implements Materials {
   /** Called when all models that were asked for are there: `revision` is another one, and what was built is to be built again. */
   onModel: () => void = () => {}
   /** Why a model can't be shown, by the name of its file: a box stands there. */
-  readonly modelProblems = new Map<string, string>()
+  readonly modelProblems = new Map<string, ModelError>()
 
   #materials = new Map<string, THREE.Material>()
   #models = new Map<string, { content: Uint8Array; group?: THREE.Group }>()
   /** Models on their way. */
   #unpacking = 0
   #modelDecoders: ModelDecoders | undefined
-  /** What is in the files a house names; undefined: their names are addresses. */
-  #files: Files | undefined
+  /** What is in the files a house names. */
+  #files: Files
+  /** They came with the library: then every name is a file, else those that aren't among them are addresses. */
+  readonly #isAll: boolean
   /** The pictures in them. */
   #read = new Map<string, { content: FileContent; image: string | undefined }>()
   #photos = new Map<string, Photo>()
@@ -218,7 +221,8 @@ export class MaterialLibrary implements Materials {
   constructor(house?: House, files?: Files, { reflections = true, modelDecoders }: MaterialOptions = {}) {
     this.#reflections = reflections
     this.#modelDecoders = modelDecoders
-    this.#files = files
+    this.#files = files ?? {}
+    this.#isAll = files !== undefined
     onPainted.add(this.#painted)
     if (house) this.setHouse(house)
   }
@@ -263,14 +267,14 @@ export class MaterialLibrary implements Materials {
   }
 
   /**
-   * Takes what is in the files the house names (`filesOf`), all of them or those that have changed; from then on no name
-   * is loaded as an address. What is built stays, only its picture is another one.
+   * Takes what is in files the house names (`filesOf`), all of them or those that have changed. What is built stays, only its picture
+   * is another one. A name that was never handed in, not even as null, is an address, unless the library was made with `files`.
    */
   setFiles(files: Files): void {
     const before = this.#files
     this.#files = { ...before, ...files }
     // What shows one asks for it anew.
-    if (Object.keys(files).some((name) => isModel(name) && files[name] !== before?.[name])) this.revision++
+    if (Object.keys(files).some((name) => isModel(name) && files[name] !== before[name])) this.revision++
     for (const [name, photo] of this.#photos) {
       const image = this.#imageOf(photo.source.image)
       if (image === photo.image) continue
@@ -293,7 +297,7 @@ export class MaterialLibrary implements Materials {
 
   /** It is read when something is built that shows it for the first time, and once for all of these. */
   model(name: string): THREE.Group | undefined {
-    const content = this.#files?.[name]
+    const content = this.#files[name]
     const known = this.#models.get(name)
     if (known && known.content === content) return known.group
     if (known?.group) disposeModel(known.group)
@@ -311,9 +315,9 @@ export class MaterialLibrary implements Materials {
           if (this.#models.get(name) !== one) return disposeModel(group)
           one.group = group
         },
-        (error: Error) => {
+        (error: ModelError) => {
           if (this.#models.get(name) !== one) return
-          this.modelProblems.set(name, error.message)
+          this.modelProblems.set(name, error)
           console.warn(`The file "${name}" ${error.message}`)
         },
       )
@@ -331,8 +335,9 @@ export class MaterialLibrary implements Materials {
 
   /** The address of a picture; undefined when its file has none. */
   #imageOf(name: string): string | undefined {
-    if (!this.#files || isAddress(name)) return name
-    const content = Object.hasOwn(this.#files, name) ? this.#files[name] : undefined
+    const isGiven = Object.hasOwn(this.#files, name)
+    if (isAddress(name) || (!this.#isAll && !isGiven)) return name
+    const content = isGiven ? this.#files[name] : undefined
     const known = this.#read.get(name)
     if (known && known.content === content) return known.image
     const image = pictureIn(this.#files, name).image
@@ -710,7 +715,8 @@ export class MaterialLibrary implements Materials {
         const photo = this.#photos.get(name)
         if (photo?.texture !== texture) return texture.dispose()
         photo.before = [...(photo.before ?? []), texture]
-        photo.texture = this.#files && missingPicture()
+        const isFile = this.#isAll || Object.hasOwn(this.#files, photo.source.image)
+        photo.texture = isFile ? missingPicture() : undefined
         if (photo.texture) setUpTexture(photo.texture, photo.source.size)
         this.#hang(name, photo)
       },
