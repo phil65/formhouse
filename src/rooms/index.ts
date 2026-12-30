@@ -9,6 +9,22 @@ interface Standard {
 
 /** The rooms that come along, by their kinds. Their texts are only loaded when somebody wants them. */
 export const STANDARD_ROOM: Record<string, Standard> = {
+  backroom: {
+    meta: {
+      about: 'Behind a shop, a bakehouse, a galley for a café or a store for deliveries from the yard',
+      roles: ['backroom'],
+      tags: ['industrial', 'city'],
+    },
+    load: () => import('./backroom.js'),
+  },
+  barber: {
+    meta: {
+      about: 'A barber with hydraulic chairs facing mirrors and wash basins and a bench to wait by the window',
+      roles: ['barber'],
+      tags: ['city', 'midcentury'],
+    },
+    load: () => import('./barber.js'),
+  },
   bath: {
     meta: {
       about: 'A bathroom: a tub or a shower, a basin, a toilet, and a washing machine where there is room',
@@ -89,6 +105,14 @@ export const STANDARD_ROOM: Record<string, Standard> = {
     },
     load: () => import('./kitchen.js'),
   },
+  laundry: {
+    meta: {
+      about: 'A coin laundry with rows of washers and dryers, benches and tables to fold linen',
+      roles: ['laundry'],
+      tags: ['city', 'industrial'],
+    },
+    load: () => import('./laundry.js'),
+  },
   library: {
     meta: {
       about: 'A library with tall bookcases, a ladder and reading tables with lamps by the windows',
@@ -113,9 +137,17 @@ export const STANDARD_ROOM: Record<string, Standard> = {
     },
     load: () => import('./office.js'),
   },
+  pharmacy: {
+    meta: {
+      about: 'An apothecary with labelled drawers behind a long dispensing counter, scales and a waiting bench',
+      roles: ['pharmacy'],
+      tags: ['city', 'victorian'],
+    },
+    load: () => import('./pharmacy.js'),
+  },
   shop: {
     meta: {
-      about: 'A shop with a window display, shelves and islands of goods and a counter for wrapping purchases',
+      about: 'A bakery, florist, grocer or shop for books, records, hardware or lamps',
       roles: ['shop'],
       tags: ['village', 'city'],
     },
@@ -128,6 +160,14 @@ export const STANDARD_ROOM: Record<string, Standard> = {
       tags: [],
     },
     load: () => import('./study.js'),
+  },
+  tailor: {
+    meta: {
+      about: 'A tailor with a sewing machine, a cutting table, cloth by the bolt and a curtained fitting booth',
+      roles: ['tailor'],
+      tags: ['city', 'cloth'],
+    },
+    load: () => import('./tailor.js'),
   },
   tavern: {
     meta: {

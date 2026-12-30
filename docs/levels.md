@@ -47,7 +47,14 @@ Measured on 2026-12-30 with twelve seeds a size, in clear metres (width along th
 | --- | --- | --- | --- |
 | `cafe` | 3 × 3 | 6.5 × 7 | kitchen, storage |
 | `tavern` | 5 × 6 | 7 × 8 | kitchen, kegs |
-| `shop` | 3 × 3 | 4 × 4.5 | stockroom |
+| `shop` | 3 × 3 | 4 × 4.5 | stockroom or bakehouse |
+| `barber` | 2.5 × 3 | 4.5 × 4.5 | linen store if needed |
+| `laundry` | 2.5 × 3 | 4 × 4 | equipment store if needed |
+| `pharmacy` | 2.5 × 3 | 4 × 4 | stockroom |
+| `tailor` | 3 × 3.5 | 5 × 5 | cloth store if needed |
+| `backroom` (stock) | 2 × 2.5 | 3 × 3 | yard |
+| `backroom` (bakehouse) | 2.5 × 3 | 3 × 3.5 | yard |
+| `backroom` (galley) | 2.5 × 2.5 | 4 × 4.5 | yard |
 | `workshop` | 2.5 × 2.5 | 3.5 × 4 | a store, if there is room |
 | `library` | 3 × 3 | 4 × 4.5 | a staff room, if there is room |
 | `office` | 3 × 3.5 | 4 × 4 | a staff room, if there is room |
@@ -55,6 +62,8 @@ Measured on 2026-12-30 with twelve seeds a size, in clear metres (width along th
 | `gallery` | 3.5 × 3.5 | 3.5 × 4 | a store, if there is room |
 | `gym` | 3 × 3 | 6.5 × 7 | changing room |
 | `hotelroom` | 3 × 3.5 | 4 × 4.5 | bathroom |
+
+The trades were tried with a street window, the back rooms without windows. At the usual size a barber has two chairs and a waiting bench, a laundry four machines and a folding table, a pharmacy two banks of drawers and a counter at least 2 m long, and a tailor a fitting booth and dress form. A usual bakehouse has two racks and a trolley, a galley a washing run and prep table, and a store three shelving units and two stacks of crates.
 
 ## The first goal
 

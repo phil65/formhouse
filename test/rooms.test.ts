@@ -98,6 +98,10 @@ const MAIN: Record<string, string[]> = {
   gallery: ['picture', 'sculpture'],
 }
 
+const seats = ['bench', 'chair', 'barberchair', 'stool', 'armchair', 'taskchair', 'schooldesk', 'sofa', 'treadmill']
+const trades = ['shop', 'barber', 'laundry', 'pharmacy', 'tailor']
+const publicRooms = ['cafe', 'tavern', 'workshop', 'library', 'office', 'classroom', 'hotelroom', 'gallery', 'gym']
+
 describe('the standard rooms', () => {
   test('are listed with a line each, their options and their text', async () => {
     for (const name of Object.keys(MAIN)) expect(STANDARD_ROOMS[name]).toBeDefined()
@@ -140,14 +144,7 @@ describe('the standard rooms', () => {
         const there: HouseObject[] = []
         for (const object of full.objects) {
           if (object.from === 'counter' || object.id === 'living.teacher') access.set(object.id, 'counter')
-          if (
-            ['cafe', 'tavern', 'workshop', 'library', 'office', 'classroom', 'hotelroom', 'gallery', 'gym'].includes(
-              from,
-            ) &&
-            ['bench', 'chair', 'stool', 'armchair', 'taskchair', 'schooldesk', 'sofa', 'treadmill'].includes(
-              object.from ?? '',
-            )
-          )
+          if ((trades.includes(from) || publicRooms.includes(from)) && seats.includes(object.from ?? ''))
             access.set(object.id, 'seat')
           expect(object).not.toHaveProperty('access')
           expect([object.id, ways.leaves([...there], object, access)]).toEqual([object.id, true])
@@ -166,15 +163,53 @@ describe('the standard rooms', () => {
     )
   })
 
-  test.each(['bread', 'books', 'flowers', 'groceries'])(
-    'a shop selling %s puts its goods in the window',
-    async (goods) => {
-      const { house, problems } = await fillProps(houseOf('large', { from: 'shop', options: { goods }, seed: 3 }), {})
-      expect(problems).toEqual([])
-      expect(one(house, 'window')?.options).toMatchObject({ goods })
-      expect(house.objects.some((o) => o.id.includes('island-') && o.options?.goods === goods)).toBe(true)
-    },
-  )
+  test.each([
+    ['bread', 'cakecase'],
+    ['books', 'armchair'],
+    ['flowers', 'flowersteps'],
+    ['groceries', 'scales'],
+    ['records', 'recordplayer'],
+    ['hardware', 'tools'],
+    ['lamps', 'pendant'],
+  ] as const)('a shop selling %s puts its goods in the window and has a %s', async (goods, fixture) => {
+    const { house, problems } = await fillProps(houseOf('large', { from: 'shop', options: { goods }, seed: 3 }), {})
+    expect(problems).toEqual([])
+    expect(one(house, 'window')?.options).toMatchObject({ goods })
+    expect(house.objects.some((o) => o.from === fixture)).toBe(true)
+    expect(house.objects.some((o) => o.id.includes('island-') && o.options?.goods === goods)).toBe(true)
+  })
+
+  test.each([
+    ['barber', ['washstand', 'barberchair', 'bench']],
+    ['laundry', ['coinwasher', 'table', 'linen', 'bench']],
+    ['pharmacy', ['apothecary', 'counter', 'scales']],
+    ['tailor', ['sewingmachine', 'clothrack', 'dressform', 'fittingbooth']],
+    ['bakehouse', ['deckoven', 'display', 'dishes']],
+    ['galley', ['rangehood', 'counter', 'dishes', 'kitchenrun']],
+    ['stock', ['crates', 'cubes', 'trolley']],
+  ] as const)('%s keeps a way from the street to the yard', async (kind, fixtures) => {
+    const back = ['stock', 'galley', 'bakehouse'].includes(kind)
+    const shop = houseOf('usual', back ? { from: 'backroom', options: { serves: kind } } : { from: kind })
+    const floor = shop.floors[0]!
+    const outline = box(5.2, 9.2)
+    floor.rooms[0]!.outline = outline
+    for (const [i, wall] of floor.walls.entries()) {
+      wall.from = outline[i]!
+      wall.to = outline[(i + 1) % 4]!
+      wall.openings = i % 2 ? [] : [{ id: 'door-' + i, type: 'door', at: 0.75, width: 0.9, sill: 0, height: 2.05 }]
+    }
+    if (!back)
+      floor.walls[0]!.openings.push({ id: 'shopfront', type: 'window', at: 3.15, width: 3.1, sill: 0.56, height: 1.75 })
+    const { house, problems, of } = await fillProps(shop, {})
+    expect(messages([...problems, ...checkHouse(shop, { files: {}, props: of })])).toEqual([])
+    expect(house.objects.map((o) => o.from)).toEqual(expect.arrayContaining([...fixtures]))
+    const ways = new Ways(floor, floor.rooms[0]!)
+    const placed: HouseObject[] = []
+    for (const object of house.objects) {
+      expect(ways.leaves([...placed], object)).toBe(true)
+      placed.push(object)
+    }
+  })
 
   test.each([
     ['wood', 'pillar'],

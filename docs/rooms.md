@@ -145,7 +145,12 @@ All of this works for whoever furnishes by hand as well, in `place` of an op:
 | `bath` | A tub or a shower, a basin with a mirror, a toilet, and a washing machine where there is room for it | `wash`, `washer`, `full`, `colors`, `wood`, `paint` |
 | `cafe` | Window tables, a coffee bar and, in a hall, a lounge, wall benches and larger tables | `softSeat`, `rows`, `full` |
 | `tavern` | Shared tables, smaller tables along the walls, a bar, casks and fireside benches | `lit`, `rows`, `full` |
-| `shop` | A counter, a display in the window, stocked wall shelves and tables down the middle | `goods` (bread, books, flowers or groceries), `full` |
+| `shop` | A window display, till and fittings for the trade | `goods` (bread, books, flowers, groceries, records, hardware or lamps), `full` |
+| `barber` | Hydraulic chairs facing washstands and mirrors, with a bench in the window | `arch`, `waiting`, `full` |
+| `laundry` | Banks of coin washers, dryers, benches and tables to fold linen | `stacked`, `folding`, `full` |
+| `pharmacy` | A long dispensing counter with scales and walls of labelled drawers | `bottles`, `waiting`, `full` |
+| `tailor` | Cutting table and sewing machine, rolls of cloth, dress form and a curtained fitting booth | `fitting`, `open`, `full` |
+| `backroom` | A store, bakery kitchen or restaurant kitchen, with a trolley near a door | `serves` (stock, bakehouse or galley), `cart`, `full` |
 | `workshop` | Tools above the bench, work in progress and room to assemble it | `trade` (wood, smith, potter or bicycle), `full` |
 | `classroom` | A whiteboard, teaching desk and pupil desks in rows, facing pairs or a horseshoe | `age` (primary or secondary), `seating` (auto, rows, groups or horseshoe), `full` |
 | `office` | Workstations with task chairs, low shelves between teams and a meeting table | `meeting`, `plants`, `full` |
@@ -159,7 +164,9 @@ All of this works for whoever furnishes by hand as well, in `place` of an op:
 - With `fitted: true` a kitchen first tries a [fitted run](props.md#fitted-furniture) on a clear wall of at least 2.2 m.
   With `bunk: true` a children’s room at least 2.3 m high gets a loft bed for one, a bunk for two and a separate bed for a third child.
 - From 50 m², cafés and taverns use `roomAreas` for service, seating by the walls and shared tables in the middle. Choose `east-west` or `north-south` for `rows` to set the direction of the middle tables. In an office the desks favour side light from the walls with most windows.
-- The shop sells groceries by default. The workshop starts as a wood shop. For example, `"from": "workshop", "options": { "trade": "smith" }` gives it
+- A shop sells groceries by default. A baker keeps racks behind the counter and cakes under glass. A florist sets buckets on steps. A bookshop has a reading corner and a record shop a listening station. Hardware goes with tool boards and lamps hang over tables of smaller lights.
+- Behind the shop, give a separate room `"from": "backroom"`. It holds stock by default. Use `"options": { "serves": "bakehouse" }` behind a bakery, or `"options": { "serves": "galley" }` behind a café. Put the shop door first and the yard door second for the pass and the delivery trolley. See [measured sizes](levels.md#how-much-room-a-use-needs).
+- The workshop starts as a wood shop. For example, `"from": "workshop", "options": { "trade": "smith" }` gives it
   an anvil and a horseshoe on the bench, with a fire where there is room. Small rooms give up extras first, such as a second table or the ladder.
 - They only name [standard pieces](props.md#standard-pieces) as kinds. So a look furnishes them in its own way: with [examples/gnome](../examples/gnome) each becomes one
   for gnomes, with [examples/midcentury](../examples/midcentury) one of the fifties. By default the kitchen units, the stove, the fridge and all with water are from the catalog: of a look they only take the `wood`.

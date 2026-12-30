@@ -193,8 +193,10 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 | `daybed` | A single bed with a slatted back, bolsters and loose cushions for daytime | `pillows`, `bolsters`, `wood`, `fabric`, `soft`, `accent` |
 | `from` | | Options |
 | --- | --- | --- |
+| `apothecary` | A bank of labelled medicine drawers with brass pulls and a top shelf of amber bottles | `columns`, `wood`, `metal`, `bottles` |
 | `armchair` | A light armchair with a sloping seat and a wooden back rail | `width`, `height`, `wood`, `fabric`, `cloth`, `pillow`, `accent` |
 | `artwall` | A freestanding gallery wall with a print on either side | `width`, `paint`, `wood` |
+| `barberchair` | A hydraulic chair with a headrest, padded arms and a ribbed footplate | `fabric`, `metal`, `accent`, `headrest` |
 | `barrel` | A wooden cask with iron hoops and a bung | `height`, `wood`, `metal` |
 | `bed` | A bed for one or two with a blanket draped over the sides | `width`, `head`, `era`, `wood`, `soft`, `cover`, `throw`, `accent` |
 | `bench` | A bench of boards, for a garden or a hall | `width`, `back`, `boards`, `frame`, `wood`, `metal`, `pads`, `soft` |
@@ -202,16 +204,25 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 | `books` | A few books on each other, to lie on something | `count`, `accent` |
 | `bridge` | A bridge over a brook or a river, of wood or stone, with a gentle arch | `long`, `wide`, `high`, `rise`, `stuff`, `railing`, `wood`, `stone` |
 | `busstop` | A bus stop: a shelter of glass that is open to the front, with a bench in it and a sign | `width`, `depth`, `poster`, `seat`, `wood`, `metal`, `accent` |
+| `cakecase` | A glass bakery case with brass mullions, iced cakes and fruit tarts | `width`, `wood`, `accent` |
 | `campchair` | A folding chair for a camp: cloth between crossed rods | `width`, `height`, `cup`, `fabric`, `accent`, `metal` |
 | `campervan` | An old camper van in two colors, with its nose at the front | `roof`, `paint`, `top`, `accent` |
 | `car` | A car with its nose at the front and separate tyres | `kind`: sedan, taxi, family, van, pickup or truck, `paint`, `trim`, `lit` |
 | `chair` | A chair for a table or a desk | `width`, `height`, `era`, `back`, `wood`, `pad`, `fabric`, `cloth` |
+| `clothrack` | Bolts of patterned cloth on two rails with a shelf of folded linen | `width`, `wood`, `fabric`, `accent` |
 | `coffeetable` | A low table before a sofa, or a small high one beside a seat | `shape`, `width`, `height`, `era`, `wood`, `top`, `laid` |
+| `coinwasher` | A front loading washer with a coin slot, programme dial and optional dryer above | `stacked`, `metal`, `accent`, `loaded` |
 | `counter` | A panelled counter up to 6 m long with a till, coffee and cakes, beer taps and bottles, or a bare top | `width`, `service`, `wood`, `metal`, `accent` |
+| `crates` | Slatted packing boxes or a sloping greengrocer stand full of produce | `produce`, `wood`, `accent` |
+| `deckoven` | A bakery oven with stacked stone decks, inspection windows, levers and separate controls | `decks`, `metal`, `accent`, `lit` |
 | `desk` | A desk with up to four drawers under the right end | `width`, `depth`, `drawers`, `era`, `wood`, `metal`, `laid` |
-| `display` | One display table or a rack of shelves with bread, books, flowers or groceries | `width`, `levels`, `window`, `goods`, `wood`, `accent` |
+| `dishes` | A kitchen board with dough and a rolling pin, a plated meal or a stack of crockery | `serving`, `wood`, `accent` |
+| `display` | Trays of bread, books, flowers, groceries, records, hardware or lamps | `width`, `levels`, `window`, `goods`, `wood`, `accent` |
 | `dresser` | A chest of drawers | `width`, `height`, `rows`, `columns`, `era`, `handles`, `wood`, `metal` |
+| `dressform` | A linen dress form with a waist tape on an adjustable stand | `fabric`, `wood`, `accent` |
+| `fittingbooth` | A changing booth with a curtain on a rail, a mirror and a hook inside | `wood`, `soft`, `open` |
 | `floorlamp` | A floor lamp on a plate or three wooden legs | `height`, `shade`, `foot`, `wood`, `metal`, `shadeShape` (cone, drum or bell), `soft` |
+| `flowersteps` | A stepped stand of deep buckets of long stemmed cut flowers | `width`, `wood`, `metal`, `accent` |
 | `fountain` | A stone basin with a column, up to two bowls and optional jets | `width`, `height`, `bowls`, `jets`, `stone`, `water` |
 | `gazebo` | A folding gazebo: a pointed roof of cloth on four thin legs | `width`, `depth`, `height`, `walls`, `lights`, `fabric`, `accent`, `metal` |
 | `hearth` | A stone hearth with logs, an oak mantel and a hood up to the ceiling | `width`, `stone`, `wood`, `lit` |
@@ -220,6 +231,7 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 | `jug` | An earthenware jug with a pair of pewter cups | `cups`, `accent`, `metal` |
 | `kitchenrun` | A fitted kitchen with a continuous worktop, appliances, wall cupboards and an optional right return | `width`, `shape`, `equipment`, `upper`, `fridge`, `wood`, `accent`, `metal` |
 | `ladder` | A leaning ladder with flat steps for a library | `height`, `wood`, `metal` |
+| `linen` | A stack of folded towels with contrasting woven bands | `count`, `soft`, `accent` |
 | `luggage` | A travelling case with two straps on a folding luggage rack | `wood`, `accent`, `metal` |
 | `mailbox` | A mailbox for a pavement: a box with a round top on four short legs | `height`, `width`, `paint`, `metal`, `word` |
 | `mat` | An exercise mat with a rolled towel and two cork blocks | `length`, `soft`, `accent` |
@@ -231,9 +243,13 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 | `picture` | Colour fields, portrait, still life, city, sea or hills in a paper mount, chosen by seed or by hand | `width`, `wood`, `accent`, `night`, `motif` |
 | `plant` | A potted plant with arching leaves | `height`, `leaves`, `broad`, `green`, `pot`, `accent` |
 | `plinth` | A loop, balance, twist or spires on a plinth, optionally under glass | `height`, `case`, `accent`, `form` |
+| `rangehood` | A professional range with stockpots under a broad extractor canopy | `width`, `metal`, `accent`, `pots` |
+| `recordplayer` | A turntable with a pickup arm between two cloth fronted loudspeakers on a record cabinet | `wood`, `metal`, `accent`, `fabric` |
 | `rowboat` | A rowing boat with its oars in it | `long`, `hull`, `accent`, `wood`, `oars` |
 | `rug` | A rug | `shape`, `width`, `depth`, `pattern`, `fringe`, `soft`, `accent` |
+| `scales` | Counter scales with a graduated dial and a metal pan | `accent`, `metal`, `fruit` |
 | `schooldesk` | A school desk and matching chair on steel runners, with an exercise book and pencil | `junior`, `wood`, `metal`, `accent`, `book` |
+| `sewingmachine` | A cast sewing machine with a hand wheel, thread, needle and cloth under the foot | `metal`, `accent`, `fabric` |
 | `shelf` | A bookcase with rows spaced to fit books and a centre divider when wider than 1 m | `width`, `height`, `boards`, `back`, `full`, `wood`, `accent` |
 | `shoebench` | Hall bench with two slatted shoe racks and a loose seat pad | `pairs`, `pad`, `wood`, `metal`, `fabric` |
 | `signpost` | A signpost at a way, with the names on its boards | `height`, `arms`, `long`, `wood`, `board`, `letters` |
@@ -255,6 +271,7 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 | `wallshelf` | A wall shelf on folded steel brackets, with an optional lip for pictures | `width`, `use`, `wood`, `metal`, `accent` |
 | `wallunit` | Uprights and shelves with optional cupboards and a double bay for a desk or television | `bays`, `levels`, `centre`, `cupboards`, `wood`, `soft`, `metal` |
 | `wardrobe` | A wardrobe with doors; how many follows from its width | `width`, `height`, `era`, `drawers`, `mirror`, `wood`, `metal` |
+| `washstand` | A barber basin with a swan neck tap, lotions and a framed mirror | `width`, `wood`, `accent`, `arch` |
 | `weights` | Two tiers of dumbbells with a full height mirror behind them | `pairs`, `metal`, `mirror` |
 | `well` | A stone well with an open rim and optional roof and winch | `width`, `covered`, `stone`, `wood`, `roof`, `snow` |
 | `whiteboard` | A whiteboard with a marker tray and a geometry lesson | `width`, `metal`, `lesson` |

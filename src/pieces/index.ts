@@ -9,6 +9,14 @@ interface Standard {
 
 /** The pieces that come along, by their kinds. Their texts are only loaded when somebody wants them. */
 export const STANDARD: Record<string, Standard> = {
+  apothecary: {
+    meta: {
+      about: 'A bank of labelled medicine drawers with brass pulls and a top shelf of amber bottles',
+      roles: ['dresser', 'shelf'],
+      tags: ['victorian', 'wood'],
+    },
+    load: () => import('./apothecary.js'),
+  },
   armchair: {
     meta: {
       about: 'A light armchair: cushions in an open wooden frame',
@@ -24,6 +32,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['plain', 'contemporary'],
     },
     load: () => import('./artwall.js'),
+  },
+  barberchair: {
+    meta: {
+      about: 'A hydraulic chair with a headrest, padded arms and a ribbed footplate',
+      roles: ['chair'],
+      tags: ['midcentury', 'metal'],
+    },
+    load: () => import('./barberchair.js'),
   },
   barge: {
     meta: {
@@ -97,6 +113,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./busstop.js'),
   },
+  cakecase: {
+    meta: {
+      about: 'A glass bakery case with brass mullions, iced cakes and fruit tarts',
+      roles: ['bakery', 'display'],
+      tags: ['glass', 'city'],
+    },
+    load: () => import('./cakecase.js'),
+  },
   campchair: {
     meta: {
       about: 'A folding chair for a camp: cloth between crossed rods',
@@ -137,6 +161,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./closet.js'),
   },
+  clothrack: {
+    meta: {
+      about: 'Bolts of patterned cloth on two rails with a shelf of folded linen',
+      roles: ['sewing', 'shelf'],
+      tags: ['cloth', 'wood'],
+    },
+    load: () => import('./clothrack.js'),
+  },
   coatrack: {
     meta: {
       about: 'A wall rail with upturned coat hooks, a hat shelf and a choice of coloured tips',
@@ -153,6 +185,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./coffeetable.js'),
   },
+  coinwasher: {
+    meta: {
+      about: 'A front loading washer with a coin slot, programme dial and optional dryer above',
+      roles: ['laundry'],
+      tags: ['metal', 'industrial'],
+    },
+    load: () => import('./coinwasher.js'),
+  },
   cot: {
     meta: {
       about: 'A nursery cot with slatted sides, solid ends and a mattress at two levels',
@@ -168,6 +208,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['wood', 'metal', 'cosy'],
     },
     load: () => import('./counter.js'),
+  },
+  crates: {
+    meta: {
+      about: 'Slatted packing boxes or a sloping greengrocer stand full of produce',
+      roles: ['storage', 'display'],
+      tags: ['wood', 'village'],
+    },
+    load: () => import('./crates.js'),
   },
   cubes: {
     meta: {
@@ -193,6 +241,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./daybed.js'),
   },
+  deckoven: {
+    meta: {
+      about: 'A bakery oven with stacked stone decks, inspection windows, levers and separate controls',
+      roles: ['bakery', 'cooking'],
+      tags: ['industrial', 'metal'],
+    },
+    load: () => import('./deckoven.js'),
+  },
   desk: {
     meta: {
       about: 'A desk to sit at from the front, with a chest of drawers under one end',
@@ -200,6 +256,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: [],
     },
     load: () => import('./desk.js'),
+  },
+  dishes: {
+    meta: {
+      about: 'A kitchen board with dough and a rolling pin, a plated meal or a stack of crockery',
+      roles: ['cooking', 'ornament'],
+      tags: ['wood', 'plain'],
+    },
+    load: () => import('./dishes.js'),
   },
   display: {
     meta: {
@@ -217,6 +281,22 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./dresser.js'),
   },
+  dressform: {
+    meta: {
+      about: 'A linen dress form with a waist tape on an adjustable stand',
+      roles: ['sewing'],
+      tags: ['cloth', 'elegant'],
+    },
+    load: () => import('./dressform.js'),
+  },
+  fittingbooth: {
+    meta: {
+      about: 'A changing booth with a curtain on a rail, a mirror and a hook inside',
+      roles: ['curtain', 'mirror'],
+      tags: ['cloth', 'wood'],
+    },
+    load: () => import('./fittingbooth.js'),
+  },
   floorlamp: {
     meta: {
       about: 'A floor lamp with a shade of cloth',
@@ -224,6 +304,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['cloth'],
     },
     load: () => import('./floorlamp.js'),
+  },
+  flowersteps: {
+    meta: {
+      about: 'A stepped stand of deep buckets of long stemmed cut flowers',
+      roles: ['display'],
+      tags: ['metal', 'village'],
+    },
+    load: () => import('./flowersteps.js'),
   },
   fountain: {
     meta: {
@@ -288,6 +376,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['wood', 'metal'],
     },
     load: () => import('./ladder.js'),
+  },
+  linen: {
+    meta: {
+      about: 'A stack of folded towels with contrasting woven bands',
+      roles: ['laundry'],
+      tags: ['cloth', 'plain'],
+    },
+    load: () => import('./linen.js'),
   },
   luggage: {
     meta: {
@@ -385,6 +481,22 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./plinth.js'),
   },
+  rangehood: {
+    meta: {
+      about: 'A professional range with stockpots under a broad extractor canopy',
+      roles: ['cooking'],
+      tags: ['industrial', 'metal'],
+    },
+    load: () => import('./rangehood.js'),
+  },
+  recordplayer: {
+    meta: {
+      about: 'A turntable with a pickup arm between two cloth fronted loudspeakers on a record cabinet',
+      roles: ['display'],
+      tags: ['midcentury', 'wood'],
+    },
+    load: () => import('./recordplayer.js'),
+  },
   rowboat: {
     meta: {
       about: 'A rowing boat with its bow at the front, empty but for the oars',
@@ -401,6 +513,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./rug.js'),
   },
+  scales: {
+    meta: {
+      about: 'Counter scales with a graduated dial and a metal pan',
+      roles: ['scales'],
+      tags: ['metal', 'midcentury'],
+    },
+    load: () => import('./scales.js'),
+  },
   schooldesk: {
     meta: {
       about: 'A school desk and matching chair on steel runners, with an exercise book and pencil',
@@ -408,6 +528,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['metal', 'wood'],
     },
     load: () => import('./schooldesk.js'),
+  },
+  sewingmachine: {
+    meta: {
+      about: 'A cast sewing machine with a hand wheel, thread, needle and cloth under the foot',
+      roles: ['sewing'],
+      tags: ['metal', 'victorian'],
+    },
+    load: () => import('./sewingmachine.js'),
   },
   shed: {
     meta: {
@@ -592,6 +720,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['wood'],
     },
     load: () => import('./wardrobe.js'),
+  },
+  washstand: {
+    meta: {
+      about: 'A barber basin with a swan neck tap, lotions and a framed mirror',
+      roles: ['mirror', 'basin'],
+      tags: ['city', 'wood'],
+    },
+    load: () => import('./washstand.js'),
   },
   weights: {
     meta: {
