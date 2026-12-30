@@ -59,7 +59,7 @@ export interface Code {
 }
 
 /** Not `randomUUID`: a page that comes neither by https nor from localhost hasn't got that. */
-const randomName = () =>
+export const randomName = (): string =>
   [...crypto.getRandomValues(new Uint8Array(16))].map((byte) => byte.toString(16).padStart(2, '0')).join('')
 
 const bytesOf = (value: unknown) => new TextEncoder().encode(JSON.stringify(value) ?? '').length

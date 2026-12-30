@@ -239,7 +239,7 @@ export function applyOps(
     }
   }
   for (const [roof, eaves] of givenEaves) roof.eaves = eaves
-  problems.push(...validateHouse(draft))
+  problems.push(...validateHouse(draft), ...fromRooms.lost(house, draft))
   if (problems.length) throw new EditError(problems)
   const joined = join(draft, added)
 

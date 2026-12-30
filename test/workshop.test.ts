@@ -492,6 +492,11 @@ test('a control gets other ends, also without the value it began with', async ()
   await run('part("top", {size: [param("Width", 0.38, {min: 0.3, max: 0.5}), 0.5, 0.03]})')
   expect(onBench(store.house)!.recipe!.controls[0]).toMatchObject({ value: 0.38, initial: 0.38, max: 0.5 })
   await expect(run('setParam("Width", NaN)')).rejects.toThrow('Width')
+  // Ends and steps that no slider has, and no file could hold.
+  for (const wrong of ['{max: Infinity}', '{min: -Infinity}', '{min: "0", max: "5"}', '{min: null}'])
+    await expect(run(`param("Depth", 1, ${wrong})`)).rejects.toThrow('needs numbers min < max')
+  for (const step of ['0', '-0.1', 'NaN', 'Infinity', '"0.1"'])
+    await expect(run(`param("Depth", 1, {step: ${step}})`)).rejects.toThrow('step must be a number above 0')
   // Alone on an empty bench it is nothing yet.
   const empty = setup()
   await empty.run('param("Width", 1)')
