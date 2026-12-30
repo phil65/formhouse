@@ -230,14 +230,7 @@ test('a roof beside the house that only just reaches over it stays where it is',
   const [roof] = house.roofs
   house.roofs = [
     { ...roof!, id: 'main-roof', rect: [-0.4, 3.2, 10.4, 12] },
-    {
-      id: 'annex-roof',
-      type: 'flat',
-      rect: [9.55, 3.2, 13, 6],
-      eaves: roof!.eaves,
-      overhang: 0,
-      items: [],
-    } as House['roofs'][number],
+    { ...roof!, id: 'annex-roof', type: 'flat', rect: [9.55, 3.2, 13, 6], overhang: 0, items: [] },
   ]
   const { ops } = addStorey(house, { over: 'main', stairs: false })
   expect(JSON.stringify(ops)).toContain('main-roof')
