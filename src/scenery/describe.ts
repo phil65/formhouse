@@ -193,9 +193,10 @@ function villageIn(square: P2[], ways: Way[], used: Plot[]): Laid {
       `Square, ${Math.round(across)} m across: ${atSquare(used) || 'no houses'}.`,
       ...ways.map(({ id, name, line, until }) => {
         const end = line.at(-1)!
-        const count = used.filter(({ way }) => way === id).length
+        const count = used.filter(({ way, site }) => way === id && !site).length
         return `${name} (${id}) leads ${sideOf(end)} to ${until ? 'the shore at ' : ''}${metres(end)}: ${some(count, 'house')}${count ? `, ${sidesOf(id, used)}` : ''}.`
       }),
+      ...used.filter((p) => p.site).map((p) => `Landmark ${p.id} at ${metres(p.at)}, at ${p.way}.`),
     ],
   }
 }

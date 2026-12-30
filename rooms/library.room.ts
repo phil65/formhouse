@@ -8,7 +8,7 @@ export const meta = {
 
 export const options = {
   full: { type: 'number', minimum: 0, maximum: 1, default: 0.72, description: 'How many of the walls have books' },
-  ladder: { type: 'boolean', default: true },
+  ladder: { type: 'boolean', default: true, description: 'A ladder at the bookcases' },
 } as const
 
 export default function library(where: Where, dice: Dice, set: OptionsOf<typeof options>) {

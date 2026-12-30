@@ -6,6 +6,7 @@
 import * as THREE from 'three'
 import type { MaterialLibrary } from '../build/materials.js'
 import { buildObject } from '../build/objects.js'
+import { letGo } from '../build/shared.js'
 import type { Lid } from '../build/slabs.js'
 import { buildStructure } from '../build/structure.js'
 import { finishPainting } from '../build/textures.js'
@@ -631,7 +632,7 @@ export class Reel {
     for (const { looks } of this.#pieces) for (const look of looks.values()) look.dispose()
     for (const root of this.#built) {
       root.traverse((node) => {
-        if (node instanceof THREE.Mesh || node instanceof THREE.Line) node.geometry.dispose()
+        if (node instanceof THREE.Mesh || node instanceof THREE.Line) letGo(node.geometry)
         if (node instanceof THREE.InstancedMesh) node.dispose()
       })
     }

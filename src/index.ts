@@ -200,6 +200,7 @@ export {
   type NamedFile,
   readFiles,
 } from './house/files.js'
+export { isModel, type ModelFacts, readModel } from './house/model.js'
 export { type Fit, fitUnderlay, underlaySize } from './house/underlay.js'
 
 // Pieces in files of their own

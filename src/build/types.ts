@@ -57,6 +57,11 @@ export interface Materials {
   blades?(surface: Surface, field: Field, land?: Land): { material: THREE.Material; dispose: () => void }
   /** Whether the house has a photo or a pattern of this name: then "lavender" is no color. Missing: it has none. */
   isPhoto?(surface: Surface): boolean
+  /**
+   * The finished model in a file the house names (`from: "sofa.glb"`), for `modelAs`; nothing while it is on its way, or can't be shown.
+   * Missing: a box as large as it, in its color.
+   */
+  model?(name: string): THREE.Group | undefined
   /** Another number once surfaces have got other materials: what was built with the old ones is out of date. */
   readonly revision?: number
   /** Window glass; `lit` = warm light behind it (evening, night). */

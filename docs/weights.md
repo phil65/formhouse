@@ -1,6 +1,6 @@
 # What is usual in a place
 
-Ideas of the owner, tried and built on 2026-12-30: weights in a look, and `placeFrom`, which makes a place of a sentence.
+Ideas of the owner, tried and built on 2026-12-30: weights in a look, and `placeFrom`, which makes a place of a sentence. [`homeFrom` and `roomFrom`](#a-home-and-a-room) do the same for one home and one room.
 
 ## Three layers
 
@@ -52,20 +52,51 @@ An answer can be missing, be none of the options, or a `refusal`. Then the place
 | `horizon`, `landmark`, `use_…` | nothing of the kind |
 | `taste_…`, `color_…`, `option_…` | the default of each piece and of the style |
 
-A choice without probabilities counts as sure. What `decide` rejects with, `placeFrom` rejects with. Where a layout has no room for a lake, or a village by the sea none for 45 houses, the place has less of it.
+A choice without probabilities counts as sure. What `decide` rejects with, `placeFrom` rejects with. Where a layout has no room for a lake, or a village none for 45 houses beside the sea and a landmark, the place has less of it.
+A landmark has a site everywhere: in a [village](scenery.md#landmarks), beside the square of the main street, and in a city in a park for which one block stays free.
+
+### A home and a room
+
+```ts
+import { fillProps, growPlan } from 'formhouse'
+import { homeFrom, roomFrom } from 'formhouse/scenery'
+
+const { wishes, look } = await homeFrom('A family house with three children', decide)
+const { house } = growPlan(wishes) // { people: 5, bedrooms: 4, storeys: 2, … }
+const { house: furnished } = await fillProps({ ...house!, look }, {})
+
+const { room } = await roomFrom('The bedroom of twins who share a bunk bed', decide)
+Object.assign(house!.floors[0]!.rooms[0]!, room) // { from: 'children', seed: 1, options: { bunk: true, children: 2 }, look }
+```
+
+- **A home** is the [wishes of `growPlan`](house.md#a-floor-plan-from-wishes) and a look, from one request. How many people live there decides about the bedrooms, unless the sentence counts them.
+  `small`, `large` or `grand` is a share of the area its rooms need. What doesn't go together is left out, first the storeys and how the rooms lie, last what
+  the sentence says itself. It draws the plan to know that, which takes up to a second.
+- **A room** is one of the [standard rooms](rooms.md#standard-rooms) with the options that the sentence sets, and a look. The first request finds the kind, the second asks about its options, from their descriptions. How large it is and
+  where its doors are is up to the house it goes into. `options` is there also when it is empty: those of the room before are gone.
+- **The look** is heard as any other. The rooms take `paint` (their walls), `full` and `tidy` from it by the names of their options. It has one of each and no weights, for nothing in a house by itself is rolled by its seed; `weights` has the others.
+- Yes and no come with a third answer, *the text gives no hint*: without it a washing machine that nobody mentions was as unlikely as one that is ruled out. With it the usual stays.
+- No answer: a home has what `growPlan` does without a wish. Without a `kind` there is no room, and `roomFrom` rejects.
+- As in `placeFrom`, `seed` and `signal` are options, and `missing` names what wasn't answered.
 
 **As files**, as a step of a build:
 
 ```bash
 bun scripts/look.ts "A gold rush town in a desert, abandoned for ten years" -o out/gold-rush
+bun scripts/look.ts "The loft of a painter" --as home -o out/loft
+bun scripts/look.ts "My grandmother's kitchen" --as room --size 3.6x4.4 -o out/kitchen
 ```
 
-Two files one reads, changes and commits. The script is a thin caller of `placeFrom` that asks OpenRouter with `OPENROUTER_API_KEY`.
+Two files one reads, changes and commits: a scenery or a house, and its look. The script is a thin caller of the three that asks OpenRouter with `OPENROUTER_API_KEY`.
 
 [examples/places](../examples/places) has ten, as they came out: each got the style and the layout a person would have taken, where there is one. What was learnt:
 
 - **One plain statement a question.** "It is the age of the car, and people here drive one" took the cars from Brooklyn; "cars drive in these streets" gives 0.94 there, 0.17 in the abandoned town and 0.01 in 1650.
 - **Colors are asked by words** (`grey and weathered`), and the number stands beside them in `src/scenery/sentence/questions.ts`.
+- **What stands beside a word counts.** "A bunk for two and a separate bed for a third child" was ruled out for twins who share a bunk bed; what follows a colon in the description of an option is no longer asked. A study says that it has no bed, else a student
+  slept in none.
+- **What fits is not what is wished.** "The one large building that everybody knows it by" gave every farming village a windmill (0.80). "That the text names or clearly calls for" gives none (0.97), and still a castle to a knights' town (0.86).
+- **"This home has a dining room" is true of nearly every home** (0.54 for a cottage); "A separate dining room is among its rooms" is not (0.31, and 0.69 for a grand house).
 - **What is missing shows**: the first gold rush example got clay domes. The [frontier style](../examples/frontier.scenery.yaml) came later. Now the same sentence gives a main street of earth between boarded-up false fronts.
 
 A [decision model](https://openrouter.ai/docs/guides/features/decisions) fits that: it answers typed questions about a text or a picture with probabilities, in half a second. What was tried before:

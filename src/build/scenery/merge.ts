@@ -2,6 +2,7 @@
 import * as THREE from 'three'
 import type { Steps } from '../../steps.js'
 import { PAINT } from '../materials.js'
+import { letGo } from '../shared.js'
 import type { Materials } from '../types.js'
 import { shifted, WINDOW } from '../windows.js'
 import { isPaint } from './shell.js'
@@ -87,7 +88,7 @@ export function* thingOf(group: THREE.Object3D, lib: Materials): Steps<Thing> {
     if (!(node instanceof THREE.Mesh) || Array.isArray(node.material)) return
     if (node instanceof THREE.InstancedMesh && node.instanceColor) return void copies.push(node)
     // Plain colors go into the points of one mesh.
-    const material: THREE.Material = isPaint(node.material) ? lib.get(PAINT) : node.material
+    const material: THREE.Material = isPaint(node.material) ? lib.get(PAINT) : withOnePlace(node.material)
     // By what the points say: a host's material for windows may be of any class.
     const isWindow = node.geometry.hasAttribute(WINDOW)
     const key = `${material.uuid} ${node.castShadow} ${isWindow}`
@@ -104,12 +105,25 @@ export function* thingOf(group: THREE.Object3D, lib: Materials): Steps<Thing> {
     let at = 0
     for (const mesh of meshes) {
       at = write(mesh, points, at)
-      mesh.geometry.dispose()
+      letGo(mesh.geometry)
       yield
     }
     pieces.push({ key, material, casts, box: new THREE.Box3().setFromArray(points.position), ...points })
   }
   return { pieces, copies }
+}
+
+const plainer = new WeakMap<THREE.Material, THREE.Material>()
+/** A model may have its shadows in a picture with places of its own. Merged, points have only one. */
+function withOnePlace(material: THREE.Material): THREE.Material {
+  if (!(material as THREE.MeshStandardMaterial).aoMap?.channel) return material
+  let copy = plainer.get(material)
+  if (!copy) {
+    const own = (copy = Object.assign(material.clone(), { aoMap: null }))
+    plainer.set(material, own)
+    material.addEventListener('dispose', () => own.dispose())
+  }
+  return copy
 }
 
 const timesOf = (mesh: THREE.Mesh) => (mesh instanceof THREE.InstancedMesh ? mesh.count : 1)

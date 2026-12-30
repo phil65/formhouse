@@ -8,6 +8,7 @@ import { isCurved, outlineOf } from '../../house/doors.js'
 import { bounds, floorElevation, roomAt, wallDirection, wallLength, wallPoint } from '../../house/plan.js'
 import { liftOf } from '../../house/rests.js'
 import { planeHeight, roofHeight, roofPlanes, roofPolygons } from '../../house/roof.js'
+import { isModel } from '../../house/model.js'
 import type { House, HouseObject, Opening, P2, Part, Rect, Roof, Wall } from '../../house/schema.js'
 import { SLAB } from '../../house/schema.js'
 import { splitSurface } from '../../house/surface.js'
@@ -318,7 +319,8 @@ export function* shellSteps(house: House, lib: Materials): Steps<THREE.Group> {
     panes: new Panes(),
     lights: new Lights(`${chance(JSON.stringify(house))}`, house.floors.length),
   }
-  const isMadeOfBeams = ({ type, size, parts }: HouseObject) => type === 'custom' && !size && parts?.every(isBeam)
+  const isMadeOfBeams = ({ type, size, parts, from }: HouseObject) =>
+    type === 'custom' && !size && !isModel(from) && parts?.every(isBeam)
   const outside = house.objects.filter(({ floor }) => !floor)
   const beamed = outside.filter(isMadeOfBeams).map((object) => ({ ...object, lift: liftOf(house, object) }))
   yield* beams(work, beamed, plain ? bodyOf(house) : [])
