@@ -1407,7 +1407,7 @@ export function placementFaults(house: House, ids: Iterable<string>): Fault[] {
   const asked: Asked = {
     label,
     isSaid: (object, other) => {
-      const keys = [`${object.id} ${other}`, [object.id, other].sort().join(' ')]
+      const keys = [`${object.id} ${other}`, pairOf(object.id, other)]
       return problemsFor(object).some(({ key }) => keys.includes(key))
     },
     fits: (object) => {
@@ -1680,6 +1680,9 @@ function wallBoxOf(wall: Wall): WallBox {
   return { shape, box: bounds(shape), dir: wallDirection(wall) }
 }
 
+/** One key for two things, whichever is looked at first; `say` has others, for one of them may be called "wall". */
+const pairOf = (a: string, b: string) => [a, b].sort().join(' + ')
+
 /** What things fill, each worked out once: every one is held against all others. */
 interface Exact {
   /** By their parts. Undefined: only the size is known. */
@@ -1866,7 +1869,7 @@ function problemsOf(house: House, object: HouseObject, exact: Exact = bySize(hou
     for (const other of house.objects) {
       if (isAside(other) || other.floor !== object.floor || standing(other.type) !== 'ceiling') continue
       if (penetration(shape, footprint(other)) <= 0.05 || lampAtOutlet(house, object, other)) continue
-      const key = [object.id, other.id].sort().join(' ')
+      const key = pairOf(object.id, other.id)
       const text = `${name} hangs in the same spot as ${label(other)}: move one of them`
       out.push({ kind: 'overlap', key, text, other: other.id })
     }
@@ -1886,7 +1889,7 @@ function problemsOf(house: House, object: HouseObject, exact: Exact = bySize(hou
       if (lampAtOutlet(house, object, other)) continue
       const theirs = exact.columns(other)
       if (theirs && !inEachOther(whole(object, edge), theirs, 0.05)) continue
-      const key = [object.id, other.id].sort().join(' ')
+      const key = pairOf(object.id, other.id)
       const into = `${name} hangs down to ${edge} m, into ${label(other)}, which is ${round(top)} m high`
       out.push({ kind: 'hang', key, text: `${into}: hang it higher or move it`, other: other.id })
     }
@@ -1954,7 +1957,7 @@ function problemsOf(house: House, object: HouseObject, exact: Exact = bySize(hou
     const theirs = exact.columns(other)
     if ((filled || theirs) && !inEachOther(filled ?? whole(object, low), theirs ?? whole(other, otherLow), most))
       continue
-    const key = [object.id, other.id].sort().join(' ')
+    const key = pairOf(object.id, other.id)
     out.push({ kind: 'overlap', key, text: `${name} overlaps ${label(other)}: move one of them`, other: other.id })
   }
 

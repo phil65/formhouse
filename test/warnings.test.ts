@@ -7,6 +7,7 @@ import { entries } from '../src/house/find'
 import { placementWarnings, resolvePlace } from '../src/house/place'
 import { MOST_WARNINGS, type Warning, WARNING_KINDS, warningLines } from '../src/house/problem'
 import type { House, HouseObject, Part, Zone } from '../src/house/schema'
+import { shellHouse } from '../src/house/shell'
 import { testHouse } from './house'
 
 const base = blankHouse('Test', { floor: 'Ground floor', room: 'Room' })
@@ -316,5 +317,22 @@ describe('after a change of a large house only what may be new is looked at', ()
       warnings,
     } = applyOps(house, [{ op: 'add', to: 'ground', item: { kind: 'wall', id: 'div', from: [2.5, 0], to: [2.5, 8] } }])
     expect(warnings).toEqual(slowly(house, after, changed))
+  })
+
+  test('a thing called "wall" is not taken for a wall', () => {
+    const house = shellHouse('Shell', { size: [6, 4] })
+    house.objects = [thing('wall', 'chair', [0.48, 2]), thing('a', 'chair', [0.2, 2])].map((one) => ({
+      ...one,
+      floor: house.floors[0]!.id,
+    }))
+    const { warnings } = applyOps(house, [
+      { op: 'set', id: 'wall', position: [3, 2] },
+      { op: 'set', id: 'g-east', thickness: 0.25 },
+    ])
+    const before = placementWarnings(house, ['wall', 'a'])
+    expect(before).toHaveLength(2)
+    expect(before.join()).toContain('overlaps')
+    expect(before.join()).toContain('g-west')
+    expect(warnings).toEqual([])
   })
 })

@@ -15,6 +15,7 @@ import {
   bench,
   checkHouse,
   checkProp,
+  checkRoom,
   editWithProps,
   freezeHouse,
   fileProblems,
@@ -1093,6 +1094,15 @@ test('a prop by itself, for whoever edits its file', async () => {
     { severity: 'warning', message: expect.stringContaining('weird'), line: 2 },
   ])
   expect((await checkProp('export default () => { const x = = 1 }')).problems).toHaveLength(1)
+  // Also behind a byte order mark, and whoever changes what they got changes nothing for the next one.
+  const odd = `\uFEFFexport const meta = { weird: 1 }\n${LAMP}`
+  const weird = { severity: 'warning' as const, message: expect.stringContaining('weird') as string, line: 1 }
+  const { problems } = await checkProp(odd)
+  expect(problems).toEqual([weird])
+  problems[0]!.severity = 'error'
+  expect((await checkProp(odd)).problems).toEqual([weird])
+  const room = '\uFEFFexport const meta = { weird: 1 }\nexport default () => []'
+  expect((await checkRoom(room)).problems).toContainEqual(weird)
 })
 
 describe('the tools of an agent', () => {

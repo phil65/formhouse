@@ -81,7 +81,7 @@ export class HouseStore {
   #real: StoreOptions['real']
   /** What is saved can neither be used nor put aside: nothing is written over it. */
   #locked = false
-  /** Houses in the store are never changed in place, so their JSON stays valid. */
+  /** Of the houses in the store, which nobody changes; what someone hands in may still be changed by them. */
   #json = new WeakMap<House, string>()
 
   constructor({ original, storage, key = 'formhouse:house', photos, lasting = false, real }: StoreOptions) {
@@ -118,7 +118,7 @@ export class HouseStore {
   }
 
   get isOriginal(): boolean {
-    return this.#same(this.#house, this.original)
+    return this.#house === this.original || this.#jsonOf(this.#house) === this.#jsonOf(this.original)
   }
 
   /** Applies ops as one undo step; throws `EditError` and changes nothing when one is wrong. */
@@ -316,8 +316,9 @@ export class HouseStore {
     return text
   }
 
-  #same(a: House, b: House): boolean {
-    return a === b || this.#jsonOf(a) === this.#jsonOf(b)
+  /** Whether what someone hands in is the same as one of ours. */
+  #same(theirs: House, ours: House): boolean {
+    return theirs === ours || JSON.stringify(theirs) === this.#jsonOf(ours)
   }
 
   #save() {
@@ -329,10 +330,13 @@ export class HouseStore {
         this.#storage?.removeItem(this.#key)
         this.#text = null
       } else {
-        const text =
-          `{"version":1,"base":${JSON.stringify(this.#base)}` +
-          `${isOriginal ? '' : `,"house":${this.#jsonOf(this.#house)}`}` +
-          `${before ? `,"before":{"house":${this.#jsonOf(before.house)},"label":${JSON.stringify(before.label)}}` : ''}}`
+        const saved: Saved = {
+          version: 1,
+          base: this.#base,
+          ...(!isOriginal && { house: this.#house }),
+          ...(before && { before: { house: before.house, label: before.label } }),
+        }
+        const text = JSON.stringify(saved)
         this.#storage?.setItem(this.#key, text)
         this.#text = text
       }

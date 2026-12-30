@@ -839,8 +839,10 @@ export async function checkProp(
         ? wrongInLook(look, await textOf(look))
         : readLook(look).wrong.map(({ message }) => message)
   const { parts, lift } = prop
-  const compiled = readOnes.get(text) ?? programs.get(text)
-  const aside = compiled && !Array.isArray(compiled) ? compiled.aside : []
+  const { text: read = '' } = await textOf('')
+  const compiled = readOnes.get(read) ?? programs.get(read)
+  // Copies: the program is kept for the next check.
+  const aside = compiled && !Array.isArray(compiled) ? structuredClone(compiled.aside) : []
   return {
     ...prop,
     ...(parts && { size: partsSize(parts) }),
@@ -901,8 +903,13 @@ export async function checkRoom(
     Object.assign((one: NamedProp) => of(one), { room: () => alone }),
     'error',
   )
-  const compiled = textOf.rooms!.get(text)
-  const aside = compiled ? compiled.aside : textOf.rooms!.size >= 24 ? await asideOf(roomOptions(text, work)) : []
+  const { text: read = '' } = await textOf('')
+  const compiled = textOf.rooms!.get(read)
+  const aside = compiled
+    ? structuredClone(compiled.aside)
+    : textOf.rooms!.size >= 24
+      ? await asideOf(roomOptions(text, work))
+      : []
   return {
     problems: [
       ...made.faults,
