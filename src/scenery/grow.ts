@@ -23,7 +23,7 @@ import { levelled } from './ground.js'
 import { looksAt, seedAt } from './household.js'
 import { type GroundKind, ICE, waterSurfaces } from './kinds.js'
 import type { Layout } from './layout.js'
-import { frontsOf } from './outside/streets.js'
+import { frontsOf, pathsOf } from './outside/streets.js'
 import { withOutside } from './outside/index.js'
 import { factsOf } from './plots.js'
 import { ALL } from './limits.js'
@@ -176,7 +176,11 @@ function* grownFrom(
     ground: { ...land, ...ground },
     ...(water && { water }),
     square: paving,
-    ...(layout.streets && { layout: { ...streets, houses: layout.wanted }, fronts: frontsOf(layout) }),
+    ...(layout.streets && {
+      layout: { ...streets, houses: layout.wanted },
+      fronts: frontsOf(layout),
+      paths: pathsOf(layout),
+    }),
     ways,
     ...(city && { city }),
     plots,

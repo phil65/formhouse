@@ -48,6 +48,8 @@ export interface Refusal {
 
 /** How large the plots of a style are, in metres. Around the square all are as wide as the narrowest, or some 10.6. */
 export interface StyleRoom {
+  /** Width on a continuous row, if a style can build narrower there. */
+  row?: readonly [number, number]
   wide: readonly [number, number]
   deep: number
 }

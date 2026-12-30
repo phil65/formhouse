@@ -36,7 +36,7 @@ export const inOrder = (all: Found[]): Plot[] => all.sort((a, b) => a.far - b.fa
 export const isOnLand = (plot: Plot, size: number, { hills, water }: Lie, deepest = DEEPEST): boolean =>
   corners(plot).every(
     ([x, y]) => Math.max(Math.abs(x), Math.abs(y)) < size / 2 - 3 && Math.abs(hills([x, y]) - plot.height) <= deepest,
-  ) && !water?.isNear(plot, BANK)
+  ) && !water?.isNear(plot, BANK, 1)
 
 const turned = (degrees: number) => cm(((degrees % 360) + 360) % 360)
 

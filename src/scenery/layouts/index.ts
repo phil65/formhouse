@@ -7,6 +7,7 @@ import { nearestOn } from '../ground.js'
 import type { Ask, Beside, Plan } from '../layout.js'
 import type { Grown } from '../schema.js'
 import { along, lengthOf, wayId } from '../ways.js'
+import { banksOf } from '../water/canals.js'
 import { joinedWays } from './network.js'
 import { LAYOUTS } from './fields.js'
 import { inWalkingOrder, plotsBeside } from './plots.js'
@@ -19,7 +20,7 @@ export function freezeLayout(grown: Grown): Drawn {
   return structuredClone({ ...grown.layout, plots: grown.plots })
 }
 
-function drawn({ square, open, ways, sites, plots, frontage }: Drawn): Streets {
+function drawn({ square, open, ways, canals, sites, plots, frontage }: Drawn): Streets {
   return {
     open: open ?? [{ id: 'square', outline: square, is: 'square' }],
     ways: ways.map(({ name, line, id = wayId(name), wide = 4, is = 'lane', ...rest }) => ({
@@ -31,6 +32,7 @@ function drawn({ square, open, ways, sites, plots, frontage }: Drawn): Streets {
       ...rest,
     })),
     ...(frontage && { frontage }),
+    ...(canals && { canals }),
     ...(sites && { sites }),
     ...(plots && { plots }),
   }
@@ -99,6 +101,7 @@ export function networkOf(ask: Ask): Plan {
         bounds([
           [-r, -r],
           [r, r],
+          ...(streets.canals ?? []).flatMap(banksOf),
           ...open.flatMap((place) => place.outline),
           ...(streets.sites ?? []).flatMap(corners),
         ]),
@@ -123,6 +126,11 @@ export function networkOf(ask: Ask): Plan {
     slopes: (p) => 0.25 + 0.75 * smooth((reach(...p) - size * 0.25) / (size * 0.24)),
     usual: garden
       ? { gardens: 'hedge', cars: 18, fields: false, lamps: true, stalls: 0 }
-      : { gardens: 'open', stalls: 4, lamps: true },
+      : {
+          gardens: 'open',
+          stalls: 4,
+          lamps: true,
+          ...(streets.canals && { gardens: 'none', avenue: 'round', fields: false, boats: true }),
+        },
   }
 }

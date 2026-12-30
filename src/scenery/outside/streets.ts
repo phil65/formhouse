@@ -280,8 +280,17 @@ function isLevel(site: Site, at: P2, rotation: number): boolean {
 const endsOf = (deck: { at: P2; rotation: number; half: P2 }): P2[] =>
   [-1, 1].map((end) => onPlan(deck, [end * deck.half[0], 0]))
 
+export function pathsOf({ ways, used, square, streets, water }: Layout): string[] {
+  if (streets?.canals || streets?.frontage === 'garden') return []
+  const built = new Set(used.map((plot) => plot.way))
+  for (const bridge of water?.bridges ?? []) built.add(bridge.way)
+  return ways
+    .filter((way) => way.is !== 'street' && !built.has(way.id) && way.line.every((p) => square.off(p) > 24))
+    .map((way) => way.id)
+}
+
 /** In the centre the stone paving reaches the fronts of the houses. */
-export function frontsOf({ streets, used, ways, central, paving }: Layout): Box[] {
+export function frontsOf({ streets, used, ways, central, paving, water }: Layout): Box[] {
   if (!streets || streets.frontage === 'garden') return []
   // The paving continues past end walls and empty corners along each street bounding the market.
   const fronts: Box[] = []
@@ -298,13 +307,29 @@ export function frontsOf({ streets, used, ways, central, paving }: Layout): Box[
   }
   for (const plot of used) {
     const way = ways.find((one) => one.id === plot.way)
-    if (!way || central(plot.at) < 0.4) continue
+    if (!way || (!streets.canals && central(plot.at) < 0.4)) continue
     const [w, d] = plot.half
     const front = onPlan(plot, [0, -d])
     const depth = nearestOn(way.line, front).far - way.wide / 2 + 0.65
     if (depth <= 0) continue
-    const at = onPlan(plot, [0, -d + 0.1 - depth / 2]).map(mm) as P2
-    fronts.push({ at, rotation: plot.rotation, half: [w + 0.12, depth / 2] })
+    const inside = streets.canals ? 1.5 : 0.3
+    const at = onPlan(plot, [0, -d + (inside - depth) / 2]).map(mm) as P2
+    fronts.push({ at, rotation: plot.rotation, half: [w + 0.55, (depth + inside) / 2] })
+    // Turn the pavement around an exposed gable where a row runs up to the next street.
+    for (const side of [-1, 1]) {
+      const mid = onPlan(plot, [side * w, -d * 0.25])
+      const gap = Math.min(
+        ...ways.filter((other) => other !== way).map((other) => nearestOn(other.line, mid).far - other.wide / 2),
+      )
+      if (gap > 4.5) continue
+      const strip = Math.max(0.65, gap + 0.65)
+      const box = {
+        at: onPlan(plot, [side * (w + strip / 2 - 0.1), -d * 0.3]).map(mm) as P2,
+        rotation: plot.rotation,
+        half: [strip / 2, d * 0.78] as P2,
+      }
+      if (!water?.isNear(box, 0)) fronts.push(box)
+    }
   }
   return fronts
 }

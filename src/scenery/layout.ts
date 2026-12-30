@@ -10,6 +10,7 @@ import { type City, MOST_HOUSES, type Plot, type Scenery, USUAL, type Way } from
 import type { Square } from './square.js'
 import type { Room } from './style.js'
 import { villageOf } from './village.js'
+import { withCanals } from './water/canals.js'
 import { type Basin, basinOf } from './water/index.js'
 import type { WaterKind, Wished } from './water/words.js'
 import type { OutsideWords } from './outside/words.js'
@@ -95,8 +96,9 @@ export function layoutOf(scenery: Scenery, room: Room, wished?: Wished, roomOf: 
   const { plotsOn, core, ...plan } = make({ scenery, seed, size, room, roomOf, wished })
   const dry = hillsOf(seed, size, high, plan.square, plan.slopes)
   // A network reserves room for the river before a single plot is laid out.
-  const all = plan.streets && wished ? undefined : plotsOn({ hills: dry, ways: plan.ways })
-  const { basin: water, missing = [] } = wished
+  const canals = plan.streets?.canals
+  const all = plan.streets && (wished || canals) ? undefined : plotsOn({ hills: dry, ways: plan.ways })
+  const { basin, missing = [] } = wished
     ? basinOf(wished, {
         seed,
         size,
@@ -108,6 +110,7 @@ export function layoutOf(scenery: Scenery, room: Room, wished?: Wished, roomOf: 
         network: !!plan.streets,
       })
     : {}
+  const water = canals ? withCanals(canals, basin?.ways ?? plan.ways, basin?.hills ?? dry, basin) : basin
   const { hills, ways } = water ?? { hills: dry, ways: plan.ways }
   const plots = water || !all ? plotsOn({ hills, ways, water }) : all
   const open = plots.filter((plot) => isOpen(scenery, plot))

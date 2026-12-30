@@ -1,6 +1,6 @@
 /** A whole village from a small file, as plain data. Needs neither three.js nor a page. */
 export { LAYOUTS, freezeLayout } from './layouts/index.js'
-export type { Streets, Drawn, LayoutSaid } from './layouts/types.js'
+export type { Canal, Streets, Drawn, LayoutSaid } from './layouts/types.js'
 export { blocksIn } from './layouts/network.js'
 export { plotsBeside, type BesideOptions } from './layouts/plots.js'
 export { checkScenery } from './check.js'
@@ -31,7 +31,7 @@ export type { Dice } from '../sandbox/dice.js'
 export type { Option as StyleOption, Options as StyleOptions, OptionsOf, OptionsSchema } from '../sandbox/options.js'
 export { type StyleProblem, styleLines } from './reasons.js'
 export { depthAt, standAt } from './stand.js'
-export type { WaterKind, WaterSaid, WaterWords } from './water/words.js'
+export type { WaterSaid, WaterWords } from './water/words.js'
 export type { OutsideWords } from './outside/words.js'
 export type {
   Block,
@@ -50,6 +50,7 @@ export type {
   StyledHouse,
   Tree,
   Water,
+  WaterKind,
   Waters,
   Way,
   Wishes,

@@ -15,6 +15,8 @@ import { SIDES, type WaterKind, type Wished } from './words.js'
 
 /** The water of a place, as its layout knows it. */
 export interface Basin {
+  /** Ways with no room to land a bridge on both sides of a canal. */
+  badCrossings?: string[]
   waters: Omit<Water, 'surface'>[]
   /** The ways as they are with it, and what goes on over it. */
   ways: Way[]
@@ -25,7 +27,7 @@ export interface Basin {
   /** So far one is from where nothing can stand any more; less than 0 there. */
   off: (p: P2) => number
   /** Whether this comes nearer to water than that, and so much more. */
-  isNear: (box: Box, more: number) => boolean
+  isNear: (box: Box, more: number, quay?: number) => boolean
   /** Whether water is there, or its bank, which no way makes level. */
   isBank: (p: P2) => boolean
   isWet: (p: P2) => boolean
@@ -178,6 +180,7 @@ export function basinOf(wished: Wished, land: Land): { basin?: Basin; missing: W
       hills: (p) => {
         let [share, cut] = [1, 0]
         for (const body of bodies) {
+          if (body.nearBank && !body.nearBank(p, FLAT + slope)) continue
           const into = body.into(p)
           share *= smooth((-into - body.bank - FLAT) / slope)
           cut = Math.min(cut, body.cut(into))
@@ -187,7 +190,10 @@ export function basinOf(wished: Wished, land: Land): { basin?: Basin; missing: W
       off: (p) => Math.min(...bodies.map((body) => -body.into(p) - body.clear)),
       isNear: (box, more) => bodies.some((body) => isTooNear(body, box, more)),
       // A beach is so gentle that a way may go down on it.
-      isBank: (p) => bodies.some((body) => body.into(p) > (body === sea ? -2 : -body.bank)),
+      isBank: (p) =>
+        bodies.some(
+          (body) => (!body.nearBank || body.nearBank(p, 0)) && body.into(p) > (body === sea ? -2 : -body.bank),
+        ),
       isWet: (p) => waters.some(({ outline }) => pointInPolygon(p, outline)),
     },
   }

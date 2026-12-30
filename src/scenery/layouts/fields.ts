@@ -1,6 +1,7 @@
 /** The recipe and the drawing are two forms of the same field. */
 import { integer, isRecord, number, test, type Test } from '../../house/shapes.js'
 import { schemaOf, type Field, type Shape } from '../shape.js'
+import { canalCity, quayNames } from './canals.js'
 import { gardenNames, gardenSuburb } from './garden-suburb.js'
 import { oldTown, streetNames } from './old-town.js'
 
@@ -47,6 +48,15 @@ const box = {
   half: field(list(number(0.1, 100), 2, 2), 'Half width and half depth.'),
 }
 export const PARTS: Record<string, Shape> = {
+  canals: {
+    fields: {
+      id: box.id,
+      line: field(list(point, 2, 80), 'The middle of the water, in metres east and north.'),
+      wide: field(number(2, 60), 'Metres between the quay walls.'),
+      until: field(choice('sea', 'river'), 'Continue straight to this water.'),
+    },
+    needed: ['id', 'line', 'wide'],
+  },
   ways: {
     fields: {
       id: field(id, 'By default the name in lowercase with hyphens.'),
@@ -84,6 +94,7 @@ export const DRAWING: Shape = {
     houses,
     square: outline,
     frontage: field(choice('garden'), 'For groups of houses behind grass verges.'),
+    canals: field(items(PARTS.canals!, 1, 32), 'Level waterways with stone walls. Ways crossing them get bridges.'),
     ways: field(items(PARTS.ways!, 1, 80), 'The streets. Crossings share a point.'),
     open: field(items(PARTS.open!, 1, 40), 'The first is the square at the origin.'),
     sites: field(items(PARTS.sites!, 0, 40), 'Land set aside for large buildings.'),
@@ -107,6 +118,24 @@ export const LAYOUTS = {
         kind: field(choice('garden-suburb'), 'Crescents and closes around a green.'),
         houses: { ...houses, usual: TOWN_HOUSES },
         names: field(list(name, 1, 40), 'First the main road, then the side streets and footpaths.'),
+      },
+      needed: ['kind'],
+    },
+  },
+  canals: {
+    meta: {
+      about: 'A merchant city on canals: belts of water or long islands, with quays, arched bridges and a market',
+      roles: ['city'],
+      tags: ['northern-european', 'early-modern', 'harbour', 'city'],
+    },
+    make: canalCity,
+    names: quayNames,
+    houses: TOWN_HOUSES,
+    options: {
+      fields: {
+        kind: field(choice('canals'), 'A market by the water, with quays, alleys and arched bridges.'),
+        houses: { ...houses, usual: TOWN_HOUSES },
+        names: field(list(name, 1, 40), 'First the two quays of the main canal, then the other ways.'),
       },
       needed: ['kind'],
     },

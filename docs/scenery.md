@@ -39,7 +39,7 @@ changes:
 | `ground.size`, `.hills` | metres a side, 100 to 400; how far the highest point is above the square, 0 to 30 | 340, 0 |
 | `water` | `sea`, `river` or `lake`, or several with a side or a name, `{ sea: south, river: Mill Brook }`; or `none`: [below](#water) | what the look or the style proposes, else a sea on a `beach` and nothing elsewhere |
 | `village` | houses around a square and along winding ways | choose one of `village`, `city` and `layout` |
-| `layout` | [an old town or a drawing of the streets](layouts.md) | |
+| `layout` | [an old town, a canal city or a drawing of the streets](layouts.md) | |
 | `village.houses` | how many, 0 to 100 | needed |
 | `village.ways` | the names of 1 to 5 ways, up to 60 letters each; ids come from them: `Mühlgasse` is `muehlgasse` | three: `way-1` … |
 | `city` | blocks of houses between straight avenues and streets: [below](#a-city) | |
@@ -394,6 +394,8 @@ It is called once for each plot that gets a house. Types may be in it, they are 
 square each is as wide as the narrowest, or 10.6 m if the range has that in it, and the square is as large as ten of them need.
 Beside a way there is a gap of 1.8 m at least between two plots, and a front is 0.6 to 2.4 m from the edge of the way.
 In a [city](#a-city) there is none: houses that are to touch have to be as wide as their plot, and `free` is 0 on that side. A house at a corner has `street` on one side as well as in front.
+
+In a [street network](layouts.md) a style can ask for narrower plots along a row of houses with `room.row`, a pair of widths like `wide`.
 
 **`ground`**, if the style exports it, is the kind of ground it goes with: `export const ground = 'beach'`. The scenery and its look [may say
 another one](#the-ground). A house doesn't hear which it is.

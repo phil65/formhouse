@@ -83,3 +83,14 @@ export function metresAt(line: readonly P2[], lengths: readonly number[], p: P2)
   }
   return best
 }
+
+export function namesFrom(names: string[], defaults: string[]) {
+  const ids = new Set(names.map(wayId))
+  return Array.from({ length: Math.max(defaults.length, names.length) }, (_, n) => {
+    if (names[n]) return names[n]
+    let name = defaults[n]!
+    for (let i = 1; ids.has(wayId(name)); i++) name = `Lane ${n + 1} West ${i}`
+    ids.add(wayId(name))
+    return name
+  })
+}

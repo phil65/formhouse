@@ -8,7 +8,7 @@ import type { Horizon } from './horizon.js'
 import type { GroundKind } from './kinds.js'
 import type { LayoutSaid, Streets } from './layouts/types.js'
 import type { OutsideWords } from './outside/words.js'
-import type { Side, WaterKind, WaterSaid } from './water/words.js'
+import type { Side, WaterKind as NaturalWater, WaterSaid } from './water/words.js'
 
 /** What somebody writes. Everything else follows from it, always the same way within one release. */
 export interface Scenery {
@@ -219,9 +219,11 @@ export interface Outskirts {
   houses: GrownHouse[]
 }
 
-/** A sea, a river or a lake. Its surface is level, and lies over the ground wherever that is lower. */
+export type WaterKind = NaturalWater | 'canal'
+
+/** A sea, river, lake or canal. Its surface is level, and lies over the ground wherever that is lower. */
 export interface Water {
-  /** `sea`, `river`, `lake`: its mesh has this name. */
+  /** Its mesh has this name. A canal has its own id, the others that of their kind. */
   id: string
   kind: WaterKind
   name?: string
@@ -232,7 +234,7 @@ export interface Water {
   outline: P2[]
   /** Of a sea: where it is. */
   side?: Side
-  /** Of a river: its middle, the way it flows, and how wide it is at each of these points. */
+  /** Of a river or canal: its middle, the way it flows, and how wide it is at each of these points. */
   line?: P2[]
   wide?: number[]
   /** One can walk on it. */
@@ -333,6 +335,8 @@ export interface Grown {
   layout?: Streets & { houses: number }
   /** Paving between the ways and the houses of a row. */
   fronts?: Box[]
+  /** Unbuilt outer lanes drawn as paths until they have houses. */
+  paths?: string[]
   seed: number
   style: string
   ground: Ground

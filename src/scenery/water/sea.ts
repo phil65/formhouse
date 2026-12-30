@@ -47,6 +47,7 @@ export function seaAt(side: Side, { seed, size, core }: { seed: number; size: nu
       const [ahead, left] = seenTowards(p, to)
       return ahead - shore(left)
     },
+    nearBank: (p, margin) => p[0] * to[0] + p[1] * to[1] >= middle - wavy - BANK - margin - 0.001,
     bank: BANK,
     cut,
     clear: 9,

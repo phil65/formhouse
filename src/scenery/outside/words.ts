@@ -56,7 +56,7 @@ export const WORDS: Record<Word, { must: Test; text: string }> = {
     text: 'What is around the houses; mixed: some of each, open: only a path to the door, none: not even that.',
   },
   fields: { must: boolean, text: 'Fields in strips beyond the houses.' },
-  boats: { must: boolean, text: 'Rowing boats at a jetty, on the beach of a sea and at a lake, where there is one.' },
+  boats: { must: boolean, text: 'Boats on canals, at a jetty, on the beach and at a lake.' },
   signals: { must: boolean, text: 'In a city: traffic lights where its ways cross.' },
   cars: {
     must: integer(0, MOST_CARS),

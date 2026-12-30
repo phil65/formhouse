@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import { pointInPolygon } from '../../house/plan.js'
 import type { P2 } from '../../house/schema.js'
-import { heightAt, nearestOn, waterCutsOf } from '../../scenery/ground.js'
+import { landAt, nearestOn, waterCutsOf } from '../../scenery/ground.js'
 import type { Grown, Water } from '../../scenery/schema.js'
 import type { Steps } from '../../steps.js'
 import type { Materials } from '../types.js'
@@ -28,7 +28,7 @@ const waterAt = (waters: readonly Water[], p: P2): number =>
  * the ground; what is between the sea and the river that flows into it belongs to one of them.
  */
 export function* waterOf(grown: Grown, lib: Materials): Steps<THREE.Mesh[]> {
-  const { waters = [] } = grown.water ?? {}
+  const waters = (grown.water?.waters ?? []).filter((w) => w.kind !== 'canal')
   const [first] = waters
   if (!first) return []
   const { level } = first
@@ -36,7 +36,7 @@ export function* waterOf(grown: Grown, lib: Materials): Steps<THREE.Mesh[]> {
   const row = cuts.length
   const deep: Float64Array = new Float64Array(row * row)
   for (const [j, y] of cuts.entries()) {
-    for (const [i, x] of cuts.entries()) deep[j * row + i] = level - heightAt(grown, [x, y])
+    for (const [i, x] of cuts.entries()) deep[j * row + i] = level - landAt(grown, [x, y])
     yield
   }
   const meshes = waters.map(() => ({ points: [] as number[], uvs: [] as number[], colors: [] as number[], index: [] as number[], known: new Map<number, number>() })) // prettier-ignore

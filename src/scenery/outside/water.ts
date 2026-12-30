@@ -1,9 +1,10 @@
 /** What there is at the water: bridges and jetties, which the layout has already, and boats. */
 import type { P2 } from '../../house/schema.js'
-import { onPlan } from '../box.js'
+import { pointInPolygon } from '../../house/plan.js'
+import { corners, meet, onPlan } from '../box.js'
 import { angleOf, chance, cm, facing, mm, pick, point, reach, within } from '../dice.js'
 import { nearestOn } from '../ground.js'
-import type { Deck, Grown, Water } from '../schema.js'
+import type { Box, Deck, Grown, Water } from '../schema.js'
 import type { Site } from './site.js'
 import type { Wanted } from './things.js'
 
@@ -18,11 +19,20 @@ const EDGES = ['#4f6f7c', '#b8443a', '#3f7a6b', '#d19a35']
 const BOAT = 2.2
 
 /** The pieces that stand for them, as long and as wide as they are. */
-export const overWater = ({ seed, ground, city }: Grown, decks: readonly Deck[], from: 'bridge' | 'jetty'): Wanted[] =>
-  decks.map(({ id, at, rotation, half, height, rise }) => {
+export const overWater = (
+  { seed, ground, city, water }: Grown,
+  decks: readonly Deck[],
+  from: 'bridge' | 'jetty',
+): Wanted[] =>
+  decks.map(({ id, at, rotation, half, height, rise, water: over }) => {
     const high = POSTS[from]
     // Sand has no stones for one.
-    const stuffs = city ? ['stone'] : ground.kind === 'beach' ? ['wood'] : ['wood', 'stone', 'stone']
+    const stuffs =
+      city || water?.waters.some((w) => w.id === over && w.kind === 'canal')
+        ? ['stone']
+        : ground.kind === 'beach'
+          ? ['wood']
+          : ['wood', 'stone', 'stone']
     const size = { long: cm(2 * half[0]), wide: cm(2 * half[1]), high }
     // All bridges of a place are alike.
     const stuff = pick(stuffs, seed, 'outside', 'bridge')
@@ -60,6 +70,48 @@ export function* boats(site: Site, jetties: readonly Deck[]): Generator<Wanted> 
       seed: `${seed} ${id}`,
       options: { hull: pick(HULLS, seed, id, 'hull'), accent: pick(EDGES, seed, id, 'edge') },
       height: mm(height),
+    }
+  }
+  // The straight part of a quay between two bridges is a berth. Keep a fairway through the middle.
+  const occupied: Box[] = [...basin.bridges, ...jetties]
+  let barges = 0
+  for (const water of waters) {
+    if (water.kind !== 'canal') continue
+    const { outline, level } = water
+    for (const [i, a] of outline.entries()) {
+      if (i === outline.length / 2 - 1 || i === outline.length - 1) continue
+      const b = outline[i + 1]!
+      const angle = angleOf([b[0] - a[0], b[1] - a[1]])
+      const length = reach(b[0] - a[0], b[1] - a[1])
+      for (let m = 9; m < length - 5; m += 17) {
+        const key = [seed, water.id, i, m]
+        if (chance(...key, 'berth') > 0.63) continue
+        const large = water.wide![0]! >= 8 && chance(...key, 'cabin') < 0.44
+        const at = point(angle + 90, large ? 1.46 : 1.04, point(angle, m, a))
+        if (!site.isInside(at, 6) || reach(...at) > site.layout.size * 0.36) continue
+        const rotation = facing(angle + (chance(...key, 'bow') < 0.5 ? 0 : 180))
+        const berth: Box = { at, rotation, half: large ? [1.2, 4.6] : [0.87, 2.1] }
+        if (occupied.some((box) => meet(berth, box, 1)) || !corners(berth).every((p) => pointInPolygon(p, outline)))
+          continue
+        const bank = point(angle - 90, 0.2, point(angle, m, a))
+        if (basin.isWet(bank)) continue
+        occupied.push(berth)
+        if (large) {
+          const id = 'barge-' + ++barges
+          yield {
+            id,
+            from: 'barge',
+            at,
+            rotation,
+            seed: String(seed),
+            height: mm(level - 0.38),
+            options: {
+              hull: pick(['#223c48', '#294543', '#602f2f', '#28304c'], ...key, 'hull'),
+              accent: pick(EDGES, ...key, 'paint'),
+            },
+          }
+        } else yield boat(at, rotation, level - DRAUGHT)
+      }
     }
   }
   const sea = waters.find(({ kind }) => kind === 'sea')

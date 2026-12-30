@@ -270,7 +270,7 @@ function roomFaults(scenery: Scenery, { used, wanted, size, ways, water, short }
     ...(city ? ['another avenue or street'] : []),
     ...(size < LARGEST_SIZE ? [`a larger ground.size than ${size}`] : []),
     // A beach has a sea without a word about it.
-    ...(water ? ['water: none'] : []),
+    ...(water?.waters.some((w) => w.kind !== 'canal') ? ['water: none'] : []),
     ...((ground?.hills ?? USUAL.hills) > 4 ? ['lower ground.hills'] : []),
     ...(Object.values(scenery.changes ?? {}).includes('none') ? ['fewer plots with none'] : []),
   ])
@@ -448,6 +448,17 @@ export function placeOf(
     return { message: `options: the style "${style}" ${message}`, item: set, key }
   })
   const drawing = typeof scenery.layout === 'object' && !('kind' in scenery.layout) ? scenery.layout : undefined
+  const names = typeof scenery.layout === 'object' && 'kind' in scenery.layout && scenery.layout.names
+  if (names) {
+    const taken = [...(layout.streets?.canals ?? []), ...(layout.streets?.open ?? [])]
+    for (const [key, name] of names.entries())
+      if (taken.some(({ id }) => id === wayId(name)))
+        wrong.push({
+          item: names,
+          key,
+          message: `layout: the way "${name}" needs an id of its own, choose another name`,
+        })
+  }
   const faults = [
     ...wrong,
     ...(drawing ? placedFaults(drawing, layout) : []),

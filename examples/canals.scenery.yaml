@@ -1,0 +1,8 @@
+style: harbour
+seed: 1
+layout:
+  kind: canals
+  houses: 110
+water: sea
+ground:
+  hills: 4

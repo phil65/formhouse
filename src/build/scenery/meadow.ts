@@ -6,13 +6,14 @@ import { corners, onPlan } from '../../scenery/box.js'
 import { BEYOND, heightAt } from '../../scenery/ground.js'
 import { groundSurfaces, patchesOf } from '../../scenery/kinds.js'
 import type { Block, Box, Grown, GrownHouse } from '../../scenery/schema.js'
-import { drawnLine, laneBoxes, SQUARE } from '../../scenery/stand.js'
+import { drawnLine, drawnWidth, laneBoxes, SQUARE } from '../../scenery/stand.js'
 import type { Steps } from '../../steps.js'
 import { texelSteps } from '../blades.js'
 import { bladesOf, deepAt, GrassField, Hem, hemOf, isGrass, JOINT, standing, type Stitch, WALL } from '../lawn.js'
 import type { Materials } from '../types.js'
 import { ACROSS, coverOf, lieOf, pavedIn, rowsOf } from './land.js'
 import { housesOf, isWinter } from './winter.js'
+import { QUAY } from '../../scenery/water/body.js'
 
 /** Metres from one value of the field to the next, and how many there are along a side at most. */
 const CELL = 0.25
@@ -67,6 +68,13 @@ function* bareOf(grown: Grown, lib: Materials): Steps<Bare> {
   const { city, ways, square, outside } = grown
   const areas: Bare['areas'] = [[square, WALL]]
   for (const { outline, is } of grown.layout?.open.slice(1) ?? []) if (is !== 'green') areas.push([outline, WALL])
+  // A quay is wider than the half metre that the grass field samples around an area.
+  const banks: Bare['lines'] = []
+  for (const { kind, outline } of grown.water?.waters ?? []) {
+    if (kind !== 'canal') continue
+    areas.push([outline, 0])
+    banks.push([[...outline, outline[0]!], QUAY.wide])
+  }
   for (const site of grown.layout?.sites ?? []) areas.push([corners(site), WALL])
   for (const one of housesOf(grown)) {
     areas.push(...groundsOf(one, lib))
@@ -87,7 +95,8 @@ function* bareOf(grown: Grown, lib: Materials): Steps<Bare> {
   return {
     areas,
     lines: [
-      ...ways.map((way): [P2[], number] => [drawnLine(way), way.wide / 2]),
+      ...banks,
+      ...ways.map((way): [P2[], number] => [drawnLine(way), drawnWidth(grown, way) / 2]),
       ...paths.map(({ line, wide }): [P2[], number] => [line, wide / 2]),
     ],
   }

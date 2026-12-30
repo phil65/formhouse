@@ -20,12 +20,12 @@ export const isParked = (id: string): boolean => /^outskirts-car-\d+$/.test(id)
 export const STREET_KINDS = ['trafficlight', 'car', 'hydrant', 'mailbox', 'busstop', 'newsstand'] as const
 export type StreetKind = (typeof STREET_KINDS)[number]
 export const streetThing = ({ id }: Pick<Way, 'id'>, kind: StreetKind, n: number): string => `${id}-${kind}-${n}`
-const ALONG = new RegExp(`^-(lamp|${STREET_KINDS.join('|')})-\\d+$`)
+const ALONG = new RegExp(`^-(bridge|lamp|${STREET_KINDS.join('|')})-\\d+$`)
 
 /** Whether something outside may have this id, whatever is there. */
 export const isThingId = (id: string, ways: readonly Pick<Way, 'id'>[], garden = false): boolean =>
   (garden && /^(swing|shed|shops)-\d+$/.test(id)) ||
-  /^(fountain|well|(bench|stall|field|square-lamp|rowboat|outskirts-car|block-\d+-\d+-bench)-\d+)$/.test(id) ||
+  /^(fountain|well|(bench|stall|field|square-lamp|rowboat|barge|outskirts-car|block-\d+-\d+-bench)-\d+)$/.test(id) ||
   ways.some(
     (way) =>
       [signpost, bridge, jetty].some((idOf) => id === idOf(way)) ||

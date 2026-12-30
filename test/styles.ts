@@ -53,10 +53,10 @@ export async function styleFiles(folder: string): Promise<Record<string, string>
     const told = metaIn(meta, 'style')
     if (told.wrong.length) throw new Error(`${file}: ${told.wrong[0]!.message}`)
     const own = Object.entries(proposed).filter(([, value]) => value !== undefined)
-    const { wide, deep } = room as { wide: number[]; deep: number }
+    const { wide, deep, row } = room as { wide: number[]; deep: number; row?: number[] }
     rows.push(`  ${name}: {
     meta: ${written(whole(file, told.meta), '    ')},
-    room: { wide: [${wide.join(', ')}], deep: ${deep} },
+    room: { wide: [${wide.join(', ')}], deep: ${deep}${row ? `, row: [${row.join(', ')}]` : ''} },
     options: ${written(options, '    ')},${own.map(([name, value]) => `\n    ${name}: ${written(value, '    ')},`).join('')}
     text: () => import('./${name}.js'),
   },\n`)

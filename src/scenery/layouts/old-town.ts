@@ -3,7 +3,7 @@ import type { P2 } from '../../house/schema.js'
 import { corners } from '../box.js'
 import { angleOf, chance, mm, pick, point, reach, towards, within } from '../dice.js'
 import type { Ask } from '../layout.js'
-import { along, lengthOf, wayId } from '../ways.js'
+import { along, lengthOf, namesFrom, wayId } from '../ways.js'
 import { SIDES } from '../water/words.js'
 import { clearOf } from './plots.js'
 import type { Streets } from './types.js'
@@ -43,16 +43,7 @@ const NAMES = [
 
 const between = (a: P2, b: P2, t: number): P2 => [mm(a[0] + t * (b[0] - a[0])), mm(a[1] + t * (b[1] - a[1]))]
 
-export function streetNames(names: string[]) {
-  const ids = new Set(names.map(wayId))
-  return Array.from({ length: Math.max(NAMES.length, names.length) }, (_, n) => {
-    if (names[n]) return names[n]
-    let name = NAMES[n]!
-    for (let i = 1; ids.has(wayId(name)); i++) name = `Lane ${n + 1} West ${i}`
-    ids.add(wayId(name))
-    return name
-  })
-}
+export const streetNames = (names: string[]) => namesFrom(names, NAMES)
 
 /** Only one of the older roads gets the church. */
 function churchAt(streets: Streets, paths: P2[][], turn: number, size: number, wet: boolean) {

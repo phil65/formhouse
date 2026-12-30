@@ -1,18 +1,20 @@
 import { expect, test } from 'bun:test'
 import type { P2 } from '../src/house/schema.js'
-import { area } from '../src/house/plan.js'
-import { aheadOf, meet, onPlan } from '../src/scenery/box.js'
+import { area, pointInPolygon } from '../src/house/plan.js'
+import { aheadOf, corners, meet, onPlan } from '../src/scenery/box.js'
 import { nearestOn } from '../src/scenery/ground.js'
 import {
   blocksIn,
   checkScenery,
   describeScenery,
+  depthAt,
   freezeLayout,
   growScenery,
   LAYOUTS,
   measureLayout,
   SCENERY_SCHEMA,
   standAt,
+  type Canal,
   type Way,
 } from '../src/scenery/index.js'
 import { walksFrom } from '../src/scenery/layouts/network.js'
@@ -208,6 +210,17 @@ for (const kind of Object.keys(LAYOUTS))
           expect(ways.some((way) => way.is === 'footpath')).toBe(true)
         }
         if (water === 'river') expect(grown!.water!.bridges[0]!.way).toBe(ways[0]!.id)
+        if (kind === 'canals') {
+          const { bridges } = grown!.water!
+          expect(bridges.length).toBeGreaterThan(3)
+          expect(new Set(bridges.map((deck) => deck.id)).size).toBe(bridges.length)
+          for (const [i, deck] of bridges.entries()) {
+            expect(depthAt(grown!, deck.at)).toBeGreaterThan(0)
+            expect(standAt(grown!, deck.at)).toBeCloseTo(deck.height + deck.rise)
+            expect(bridges.slice(0, i).some((other) => meet(deck, other))).toBe(false)
+          }
+          for (const plot of plots) expect(corners(plot).some((p) => depthAt(grown!, p) > 0)).toBe(false)
+        }
         const segments = ways.flatMap(({ line, wide }) => line.slice(1).map((b, i) => ({ a: line[i]!, b, wide })))
         for (const [i, plot] of plots.entries()) {
           expect(plots.slice(0, i).some((other) => meet(plot, other))).toBe(false)
@@ -226,17 +239,18 @@ for (const kind of Object.keys(LAYOUTS))
         }
       })
 
-test('changing names and counts leaves streets in place, keeping them includes water and plots', async () => {
-  const given = { style, seed: 3, ground: { hills: 6 }, water: 'river', layout: { kind: 'old-town', houses: 30 } }
-  const first = await growScenery(given, only)
-  const more = await growScenery({ ...given, layout: { ...given.layout, houses: 90 } }, only)
-  expect(more.used!.slice(0, 30)).toEqual(first.used!)
-  expect(more.grown!.ways).toEqual(first.grown!.ways)
-  const named = await growScenery({ ...given, layout: { ...given.layout, names: ['Bridge Road', 'Ash Lane'] } }, only)
-  expect(named.grown!.ways.map((w) => w.line)).toEqual(first.grown!.ways.map((w) => w.line))
-  const kept = freezeLayout(first.grown!)
-  expect(await growScenery({ ...given, layout: kept }, only)).toEqual(first)
-})
+for (const kind of Object.keys(LAYOUTS))
+  test(kind + ' keeps streets when renamed, resized and frozen', async () => {
+    const given = { style, seed: 3, ground: { hills: 6 }, water: 'river', layout: { kind, houses: 30 } }
+    const first = await growScenery(given, only)
+    const more = await growScenery({ ...given, layout: { ...given.layout, houses: 90 } }, only)
+    expect(more.used!.slice(0, 30)).toEqual(first.used!)
+    expect(more.grown!.ways).toEqual(first.grown!.ways)
+    const named = await growScenery({ ...given, layout: { ...given.layout, names: ['Bridge Road', 'Ash Lane'] } }, only)
+    expect(named.grown!.ways.map((w) => w.line)).toEqual(first.grown!.ways.map((w) => w.line))
+    const kept = freezeLayout(first.grown!)
+    expect(await growScenery({ ...given, layout: kept }, only)).toEqual(first)
+  })
 
 test('church, market and lighting survive keeping a whole town', async () => {
   const given = { style, layout: { kind: 'old-town', houses: 30 }, seed: 2 }
@@ -315,3 +329,158 @@ test('a footpath may join a road but takes no fronts, even in a drawing', async 
     checkScenery({ style, layout: { square, ways, plots } }).some((problem) => problem.path.at(-1) === 'way'),
   ).toBe(true)
 })
+
+test('two canals crossed by the same road, with an open connection between the canals', async () => {
+  const canals: Canal[] = [
+    {
+      id: 'silk',
+      wide: 8,
+      line: [
+        [42, -50],
+        [42, 50],
+      ],
+    },
+    {
+      id: 'spice',
+      wide: 13,
+      line: [
+        [86, -50],
+        [86, 50],
+      ],
+    },
+    {
+      id: 'ferry',
+      wide: 6,
+      line: [
+        [42, 36],
+        [86, 36],
+      ],
+    },
+  ]
+  const layout = { square, ways: [drawing.ways[0]], canals, houses: 10 }
+  const { grown, problems } = await growScenery({ style, layout }, only)
+  expect(problems).toEqual([])
+  expect(grown!.water!.bridges.map((b) => b.id)).toEqual(['broad-bridge', 'broad-bridge-2'])
+  expect(depthAt(grown!, [42, 36])).toBe(2)
+  expect(depthAt(grown!, [46.01, 12])).toBe(0)
+  expect(depthAt(grown!, [45.99, 12])).toBe(2)
+  expect(standAt(grown!, [46.1, 12])).toBeGreaterThan(0)
+  expect(freezeLayout(grown!).canals).toEqual(canals)
+  expect(describeScenery(grown!)).toContain('broad-bridge-2')
+  for (const [bad, key] of [
+    [{ ...canals[0], wide: 0 }, 'wide'],
+    [
+      {
+        ...canals[0],
+        line: [
+          [20, 10],
+          [20, 10],
+        ],
+      },
+      'line',
+    ],
+    [
+      {
+        ...canals[0],
+        line: [
+          [0, 0],
+          [0, 30],
+        ],
+      },
+      'line',
+    ],
+    [{ ...canals[0], id: 'broad' }, 'name'],
+  ] as const) {
+    const faults = checkScenery({ style, layout: { ...layout, canals: [bad] } })
+    expect(faults.some((p) => p.path.at(-1) === key)).toBe(true)
+  }
+  expect(
+    checkScenery({
+      style,
+      layout: {
+        ...layout,
+        ways: [
+          {
+            name: 'Short',
+            line: [
+              [10, 0],
+              [42, 0],
+            ],
+          },
+        ],
+      },
+    })[0]?.path,
+  ).toEqual(['layout', 'ways', 0, 'line'])
+})
+
+test('the sea gate, houses and quay furniture in a harbour', async () => {
+  const given = { style: 'harbour', seed: 1, layout: { kind: 'canals', houses: 30 } }
+  const { grown, problems } = await growScenery(given)
+  expect(problems).toEqual([])
+  const things = grown!.outside!.things
+  const decks = grown!.water!.bridges
+  expect(grown!.water!.waters.some((w) => w.id === 'sea-gate')).toBe(true)
+  expect(decks.every((deck) => things.some((t) => t.id === deck.id))).toBe(true)
+  expect(grown!.trees.some((t) => t.way === 'market-quay')).toBe(true)
+  expect(things.some((t) => t.id.includes('-lamp-'))).toBe(true)
+  expect(things.some((t) => t.id.startsWith('barge-'))).toBe(true)
+  for (const tree of grown!.trees) expect(depthAt(grown!, tree.at)).toBe(0)
+  for (const thing of things) {
+    if (/bridge|jetty/.test(thing.id)) continue
+    if (/^(barge|rowboat)-/.test(thing.id)) {
+      expect(decks.some((deck) => meet(deck, thing))).toBe(false)
+      continue
+    }
+    expect(depthAt(grown!, thing.at)).toBe(0)
+  }
+  const preview = await growScenery(given, only)
+  expect(preview.grown!.plots).toEqual(grown!.plots)
+  expect(preview.grown!.ways).toEqual(grown!.ways)
+  expect((await growScenery({ ...given, layout: freezeLayout(grown!) }, only)).grown).toEqual(preview.grown)
+}, 20000)
+
+test('a skew crossing lands both edges of the road on dry ground', async () => {
+  const way = {
+    name: 'Diagonal',
+    wide: 6,
+    line: [
+      [0, 0],
+      [172, 172],
+    ],
+  }
+  const canal = {
+    id: 'silk',
+    wide: 10,
+    line: [
+      [50, -20],
+      [50, 100],
+    ],
+  }
+  const { grown, problems } = await growScenery(
+    { style, layout: { square, ways: [way], canals: [canal], houses: 0 } },
+    only,
+  )
+  expect(problems).toEqual([])
+  const deck = grown!.water!.bridges[0]!
+  expect(deck.half[0]).toBeGreaterThan(10)
+  for (const p of corners(deck)) expect(depthAt(grown!, p)).toBe(0)
+})
+
+for (const [size, seed] of [
+  [260, 13],
+  [400, 28],
+] as const)
+  test('bridges land clear of the next canal on a ground of ' + size + ' m', async () => {
+    const given = { style: 'harbour', seed, ground: { size }, layout: { kind: 'canals', houses: 30 } }
+    const { grown, problems } = await growScenery(given, only)
+    expect(problems).toEqual([])
+    const { bridges } = grown!.water!
+    for (const [i, deck] of bridges.entries()) {
+      expect(bridges.slice(0, i).some((other) => meet(deck, other))).toBe(false)
+    }
+    const canals = grown!.water!.waters.filter((w) => w.kind === 'canal')
+    for (const way of grown!.ways)
+      expect(way.line.some((p) => canals.some((c) => pointInPolygon(p, c.outline)))).toBe(false)
+    const kept = await growScenery({ ...given, layout: freezeLayout(grown!) }, only)
+    expect(kept.grown).toEqual(grown)
+  })

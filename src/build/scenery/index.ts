@@ -117,7 +117,16 @@ function* scenerySteps(
   // Their shapes follow the ground: they are made anew, which takes a moment.
   all.push({ thing: yield* thingOf(yield* gardensAndFields(grown, lib), lib), at: new THREE.Matrix4() })
   const place = named(
-    JSON.stringify([grown.seed, grown.ground, grown.water, grown.square, grown.ways, grown.city, pavedIn(grown)]),
+    JSON.stringify([
+      grown.seed,
+      grown.ground,
+      grown.water,
+      grown.square,
+      grown.ways,
+      grown.paths,
+      grown.city,
+      pavedIn(grown),
+    ]),
   )
   let ground = land.get(place)
   if (!ground) land.set(place, (ground = yield* landSteps(grown, lib)))

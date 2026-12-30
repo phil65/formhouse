@@ -5,6 +5,7 @@ import { heightAt, nearestOn } from './ground.js'
 import { farFrom, seenFrom } from './box.js'
 import { reach, smooth } from './dice.js'
 import type { Box, City, Deck, Grown, Outskirts, Way } from './schema.js'
+import { QUAY } from './water/body.js'
 
 /** Metres above the ground: a way, and the square over the ways that begin in it. */
 export const WAY = 0.06
@@ -17,6 +18,9 @@ export const EDGE = { share: 0.57, up: -0.35 }
 const KERB = 0.14
 /** Beyond the last houses a way comes up over so many metres. */
 export const RAMP = 9
+
+export const drawnWidth = ({ paths }: Pick<Grown, 'paths'>, way: Way) =>
+  paths?.includes(way.id) ? Math.min(1.45, way.wide) : way.wide
 
 /** The line of a way as it is drawn: beyond the edge of the ground it goes straight on, as far as the haze, if it goes there. */
 export function drawnLine({ line, until, through, is }: Way): P2[] {
@@ -89,7 +93,7 @@ export function depthAt(grown: Pick<Grown, 'ground' | 'seed' | 'ways' | 'water'>
  * which in water is its bed. Houses, their steps and terraces and all that stands around are not in it.
  */
 export function standAt(
-  grown: Pick<Grown, 'ground' | 'seed' | 'square' | 'ways' | 'water' | 'city' | 'layout' | 'fronts'>,
+  grown: Pick<Grown, 'ground' | 'seed' | 'square' | 'ways' | 'water' | 'city' | 'layout' | 'fronts' | 'paths'>,
   p: P2,
 ): number {
   const { waters = [], bridges = [], jetties = [] } = grown.water ?? {}
@@ -98,6 +102,15 @@ export function standAt(
     if (height !== undefined) return height
   }
   const ground = heightAt(grown, p)
+  let quay = -Infinity
+  for (const water of waters) {
+    if (water.kind !== 'canal') continue
+    if (pointInPolygon(p, water.outline)) return ground
+    const far = nearestOn([...water.outline, water.outline[0]!], p).far
+    if (far <= QUAY.lip) quay = QUAY.cap
+    else if (far <= QUAY.wide) quay = Math.max(quay, QUAY.height)
+  }
+  if (quay === QUAY.cap) return Math.max(quay, ground)
   // The square is level, and so is the ground below it.
   if (grown.layout?.open.some(({ is, outline }) => is !== 'green' && pointInPolygon(p, outline))) return ground + SQUARE
   if (pointInPolygon(p, grown.square)) return Math.max(ground, SQUARE)
@@ -105,9 +118,9 @@ export function standAt(
   if (grown.city && isWalk(grown.city, p)) return ground + WAY
   const paved = grown.city && outOf(grown.city, p) > -RAMP ? pavedAt(grown.city, p) : undefined
   if (paved !== undefined) return ground + paved
-  const share = Math.min(...grown.ways.map((way) => nearestOn(drawnLine(way), p).far / way.wide))
+  const share = Math.min(...grown.ways.map((way) => nearestOn(drawnLine(way), p).far / drawnWidth(grown, way)))
   const up = wayUp(grown, p)
   const over = share <= LEVEL ? up : Math.max(0, up + ((EDGE.up - up) * (share - LEVEL)) / (EDGE.share - LEVEL))
   const ice = waters.find(({ frozen, level, outline }) => frozen && ground < level && pointInPolygon(p, outline))
-  return ice ? ice.level : ground + over
+  return ice ? ice.level : Math.max(quay, ground + over)
 }

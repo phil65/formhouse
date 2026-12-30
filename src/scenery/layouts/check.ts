@@ -7,6 +7,7 @@ import { nearestOn } from '../ground.js'
 import type { Layout } from '../layout.js'
 import { isThingId } from '../outside/ids.js'
 import { crossOf, lengthOf, wayId } from '../ways.js'
+import { banksOf } from '../water/canals.js'
 import { walksFrom } from './network.js'
 import { clearOf } from './plots.js'
 import type { Drawn, Streets } from './types.js'
@@ -23,6 +24,14 @@ function simple(outline: P2[]) {
   )
 }
 
+function overlaps(a: P2[], b: P2[]) {
+  return (
+    pointInPolygon(a[0]!, b) ||
+    pointInPolygon(b[0]!, a) ||
+    a.some((p, i) => b.some((q, j) => crossOf(p, a[(i + 1) % a.length]!, q, b[(j + 1) % b.length]!)))
+  )
+}
+
 /** Check the drawing before doing any work proportional to the length of the streets. */
 export function drawingFaults(drawing: Drawn): Fault[] {
   const { square, open, ways, sites = [], plots = [] } = drawing
@@ -36,13 +45,22 @@ export function drawingFaults(drawing: Drawn): Fault[] {
   if (square && !simple(square)) fault(drawing, 'square', 'give the corners of a simple polygon once around its edge')
   const ids = new Set<string>()
   const take = (item: unknown, key: string, id: string) => {
-    if (!id || ids.has(id)) fault(item, key, `give each way, open place, site and plot its own id, got "${id}"`)
+    if (!id || ids.has(id)) fault(item, key, `give each way, canal, open place, site and plot its own id, got "${id}"`)
     ids.add(id)
   }
   if (square) ids.add('square')
   for (const place of open ?? []) {
     take(place, 'id', place.id)
     if (!simple(place.outline)) fault(place, 'outline', 'give the corners once around a simple polygon')
+  }
+  const canals = drawing.canals ?? []
+  if (canals.reduce((n, c) => n + c.line.length, 0) > 320)
+    fault(drawing, 'canals', 'use at most 320 points along the canals')
+  for (const canal of canals) {
+    take(canal, 'id', canal.id)
+    if (['sea', 'river', 'lake'].includes(canal.id)) fault(canal, 'id', 'give the canal a name of its own')
+    if (canal.line.some((p, i) => i && lengthOf([p, canal.line[i - 1]!]) < 0.01) || !simple(banksOf(canal)))
+      fault(canal, 'line', 'keep both banks apart, without repeated points or a bend that folds back on itself')
   }
   for (const one of [...sites, ...plots]) take(one, 'id', one.id)
   for (const way of ways) {
@@ -71,6 +89,25 @@ export function placedFaults(drawing: Drawn, { streets, ways, plots, size, water
   const { apart } = walksFrom(paving, ways)
   for (const way of apart)
     fault(drawing.ways[ways.indexOf(way)], 'line', `connect "${way.name}" to the square or a way that leads there`)
+  for (const id of new Set(water?.badCrossings)) {
+    const i = ways.findIndex((way) => way.id === id)
+    fault(
+      drawing.ways[i],
+      'line',
+      'cross the canal in a straight line under 95 m long, with room to land on both banks clear of other bridges',
+    )
+  }
+  const channels = water?.waters.filter((w) => w.kind === 'canal') ?? []
+  for (const [i, canal] of (drawing.canals ?? []).entries()) {
+    const channel = channels[i]!
+    if (
+      canal.until &&
+      !water?.waters.some((w) => w.id === canal.until && pointInPolygon(channel.line!.at(-1)!, w.outline))
+    )
+      fault(canal, 'until', `point the last reach at the ${canal.until} and include it in water, or leave until out`)
+    if (here.open.some((place) => overlaps(place.outline, channel.outline)))
+      fault(canal, 'line', 'keep the water clear of the square and other open places')
+  }
   const clear = clearOf(here)
   for (const [i, way] of streets!.ways.entries()) {
     const out = (p: P2) => Math.max(...p.map(Math.abs)) >= size / 2

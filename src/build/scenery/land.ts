@@ -2,10 +2,11 @@
 import * as THREE from 'three'
 import type { P2, Surface } from '../../house/schema.js'
 import { farFrom, onPlan } from '../../scenery/box.js'
-import { cutsOf, heightAt, nearestOn } from '../../scenery/ground.js'
+import { canalMeshes, cutGround } from './canals.js'
+import { cutsOf, heightAt, landAt, nearestOn } from '../../scenery/ground.js'
 import { groundSurfaces, KINDS, patchesOf } from '../../scenery/kinds.js'
 import type { Box, Grown, Way } from '../../scenery/schema.js'
-import { drawnLine, EDGE, LEVEL, outOf, SQUARE, wayUp } from '../../scenery/stand.js'
+import { drawnLine, drawnWidth, EDGE, LEVEL, outOf, SQUARE, wayUp } from '../../scenery/stand.js'
 import type { Steps } from '../../steps.js'
 import type { Land, Materials } from '../types.js'
 import { pavementsOf } from './city.js'
@@ -29,6 +30,7 @@ function skin(
   material: THREE.Material,
   /** Points at which a new one begins. */
   gaps: readonly number[] = [],
+  cuts?: Grown,
 ): THREE.Mesh {
   const index: number[] = []
   for (let i = 0; i + row < points.length; i++) {
@@ -36,6 +38,7 @@ function skin(
     // Cut from the north-west to the south-east, as `heightAt` has it.
     index.push(i, i + 1, i + row, i + 1, i + row + 1, i + row)
   }
+  const faces = cuts ? cutGround(cuts, points, uvs, index) : index
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute(
     'position',
@@ -45,7 +48,7 @@ function skin(
     ),
   )
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs.flat(), 2))
-  geometry.setIndex(index)
+  geometry.setIndex(faces)
   geometry.computeVertexNormals()
   geometry.computeBoundingSphere()
   const mesh = new THREE.Mesh(geometry, material)
@@ -92,17 +95,18 @@ function* groundOf(grown: Grown, lib: Materials): Steps<THREE.Mesh[]> {
   const line = cutsOf(grown.ground)
   const under = new Set<number>()
   for (const way of grown.ways) {
-    for (const i of underWay(way, line, overBridge(grown, way), grown.city)) under.add(i)
+    for (const i of underWay({ ...way, wide: drawnWidth(grown, way) }, line, overBridge(grown, way), grown.city))
+      under.add(i)
     yield
   }
   const points: [number, number, number][] = []
   for (const y of line) {
-    for (const x of line) points.push([x, y, heightAt(grown, [x, y]) - (under.has(points.length) ? SUNK : 0)])
+    for (const x of line) points.push([x, y, landAt(grown, [x, y]) - (under.has(points.length) ? SUNK : 0)])
     yield
   }
   const uvs = points.map(([x, y]): P2 => [x, y])
   const made = groundSurfaces(grown.ground)
-  const ground = skin(points, line.length, uvs, lib.get(made.ground))
+  const ground = skin(points, line.length, uvs, lib.get(made.ground), [], grown.layout?.canals ? grown : undefined)
   const fading = (surface: Surface) => lib.fading?.(surface) ?? lib.get(surface)
   const cover = patchesOf(grown)
   const [water] = grown.water?.waters ?? []
@@ -140,8 +144,10 @@ export function* lieOf(grown: Grown, { geometry }: THREE.Mesh, patches: boolean)
   const position = geometry.getAttribute('position')
   const cover = patchesOf(grown)
   const coverAt = cover && coverOf(grown, cover)
-  const points = new Float32Array(position.count * 2)
-  for (let i = 0; i < position.count; i++) {
+  // Vertices added at quay walls come after the grid. Only the grid goes into the texture.
+  const row = cutsOf(grown.ground).length
+  const points = new Float32Array(row * row * 2)
+  for (let i = 0; i < row * row; i++) {
     const [x, z, y] = [position.getX(i), position.getY(i), -position.getZ(i)]
     const share = coverAt?.([x, y, z]) ?? -1
     points[i * 2] = patches ? z + OVER : z
@@ -252,7 +258,7 @@ interface Rows {
 
 /** A way cut across again and again: `ACROSS.length` points each time, from its left to its right. */
 export function rowsOf(grown: Grown, way: Way): Rows {
-  const { wide } = way
+  const wide = drawnWidth(grown, way)
   const points: [number, number, number][] = []
   const uvs: P2[] = []
   const gaps: number[] = []
@@ -299,7 +305,7 @@ function wayOf(grown: Grown, way: Way, lib: Materials): THREE.Mesh {
     few.points,
     ACROSS.length,
     few.uvs,
-    lib.get(!way.is || way.is === 'footpath' ? surfaces.way : road),
+    lib.get(!way.is || way.is === 'footpath' || grown.paths?.includes(way.id) ? surfaces.way : road),
     few.gaps,
   )
 }
@@ -343,6 +349,7 @@ export function* landSteps(grown: Grown, lib: Materials): Steps<THREE.Mesh[]> {
     ...(yield* pavementsOf(grown, lib)),
     ...(yield* outskirtsMeshes(grown, lib)),
     ...(yield* waterOf(grown, lib)),
+    ...(grown.layout?.canals ? canalMeshes(grown, lib) : []),
   ]
   return [...meshes, ...flat, ...(yield* horizonOf(grown, lib))]
 }

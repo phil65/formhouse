@@ -8,6 +8,7 @@ import type { Layout } from './layout.js'
 import { KINDS } from './kinds.js'
 import type { Box, Ground, Grown, Way } from './schema.js'
 import type { Square } from './square.js'
+import { QUAY } from './water/body.js'
 
 /** So many metres from where they begin hills are as high as they get. */
 const FULL = 67
@@ -89,9 +90,9 @@ export function* levelled({ size, hills, square, ways, plots, water, streets }: 
   const around = ([x, y]: P2, reaches: number): number[] => {
     const [w, e] = [cell(x - reaches, Math.ceil), cell(x + reaches, Math.floor)]
     const [s, n] = [cell(y - reaches, Math.ceil), cell(y + reaches, Math.floor)]
-    return Array.from({ length: Math.max(0, n - s + 1) }, (_, j) => j + s).flatMap((j) =>
-      Array.from({ length: Math.max(0, e - w + 1) }, (_, i) => j * (count + 1) + i + w),
-    )
+    const indices: number[] = []
+    for (let j = s; j <= n; j++) for (let i = w; i <= e; i++) indices.push(j * (count + 1) + i)
+    return indices
   }
   /** So far from the edge of a level spot. What one stands on counts far more than what is beside it. */
   const level = (i: number, far: number, height: number) => {
@@ -110,9 +111,10 @@ export function* levelled({ size, hills, square, ways, plots, water, streets }: 
     const rim = [...outline, outline[0]!]
     const center = outline[0]!
     const radius = Math.max(...outline.map((p) => reach(p[0] - center[0], p[1] - center[1])))
+    const height = hills(center)
     for (const i of around(center, radius + APRON + RUNOUT)) {
       const p = points[i]!
-      level(i, (pointInPolygon(p, outline) ? 0 : nearestOn(rim, p).far) - APRON, hills(center))
+      level(i, (pointInPolygon(p, outline) ? 0 : nearestOn(rim, p).far) - APRON, height)
     }
   }
   for (const site of streets?.sites ?? []) {
@@ -133,7 +135,8 @@ export function* levelled({ size, hills, square, ways, plots, water, streets }: 
           ])
         })
       : line
-    const near = new Set(samples.flatMap((p) => around(p, beside + RUNOUT + STEP)))
+    const near = new Set<number>()
+    for (const p of samples) for (const i of around(p, beside + RUNOUT + STEP)) near.add(i)
     for (const i of near) {
       const { far, at } = nearestOn(line, points[i]!)
       if (far < beside + RUNOUT && !water?.isBank(points[i]!)) level(i, far - beside, hills(at))
@@ -147,7 +150,7 @@ export function* levelled({ size, hills, square, ways, plots, water, streets }: 
   }
   const heights: number[] = []
   for (const [i, { sum, total, most }] of levels.entries()) {
-    const natural = hills(points[i]!)
+    const natural = most === 1 ? 0 : hills(points[i]!)
     heights.push(mm(total ? natural * (1 - most) + (sum / total) * most : natural))
     if (i % 1000 === 0) yield
   }
@@ -250,6 +253,12 @@ function hillBeyond({ ground: { size, kind = 'meadow' }, seed, ways, water }: Pl
  * hills that some kinds of ground have there.
  */
 export function heightAt(place: Place, p: P2): number {
+  const canal = place.water?.waters.find((w) => w.kind === 'canal' && pointInPolygon(p, w.outline))
+  return canal ? canal.level - QUAY.depth : landAt(place, p)
+}
+
+/** Height before cutting the vertical walls of canals into the grid. */
+export function landAt(place: Place, p: P2): number {
   return withinAt(place.ground, p) + rimAt(place, p)
 }
 

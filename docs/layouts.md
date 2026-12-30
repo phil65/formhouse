@@ -41,10 +41,10 @@ layout:
 - A drawing has either `square` or `open` with the square first. Give each outline once around its edge, in metres east and north.
   A way needs a name and a line. By default it is a lane four metres wide. The reader inserts junctions, infers ends
   and derives ids from names. Use up to 80 ways, 1,200 points along them and 12 km of roads.
-- `houses` is 0 to 200. Old towns and garden suburbs default to 90, drawings to all open plots up to 100. If there are too few
+- `houses` is 0 to 200. Laid-out towns default to 90, drawings to all open plots up to 100. If there are too few
   plots you get what fits and a warning. A small ground or a style with large houses can make a big difference.
 - To keep a plan, replace the `layout` field in the same scenery with `freezeLayout(grown)`. It includes the plots and
-  the streets before water cuts them, so the same water can form the same bridges and jetties again. Remove `plots`
+  the canals and streets before natural water cuts them, so the same water can form the same bridges and jetties again. Remove `plots`
   to have the place find new plots after moving a street. This works for the `layout` field only.
   `freezeScenery` keeps the houses themselves.
 
@@ -57,6 +57,8 @@ interface Streets {
   ways: { id: string; name: string; line: P2[]; wide: number; is: 'street' | 'lane' | 'alley' | 'footpath'; until?: string; through?: true }[]
   /** Groups of houses behind a grass verge. Kept with a drawing so the same gardens grow again. */
   frontage?: 'garden'
+  /** Straight reaches between bends, with a stone wall on each bank. */
+  canals?: { id: string; line: P2[]; wide: number; until?: 'river' | 'sea' }[]
   /** Kept free for something large: a church, a gate, a keep. Its front is in the south at rotation 0. */
   sites?: { id: string; is: string; at: P2; rotation: number; half: P2 }[]
   /** Where houses may stand. Left out, they line the ways (`plotsBeside`). */
@@ -97,6 +99,10 @@ a strip free for the river, runs lanes along the near bank and, from 285 m, give
 The far road can fork at the mill or run between workshops. The water search tries four courses within the strip.
 The ground rises more gently in the middle. Hills affect plots and heights, while the routes follow the gates and water.
 
+In the centre the last house of a row can take the extra frontage at a crossing. The paving turns along exposed
+gable walls. An outer lane with no houses or bridge appears as a narrow path until a house goes up there. Its course
+and the plots beside it stay put. `grown.paths` gives the ids of such ways.
+
 ## The garden suburb
 
 ```yaml
@@ -120,6 +126,52 @@ rectangular, so at sharp bends there can still be grass between the gardens. Tre
 The `suburb` style uses a number shared by the street (`plot.street`) to relate roof colours and finishes.
 Drives cross the verge between the street trees. The usual `outside` words control the garden borders, lamps,
 signs, trees along the streets and number of cars at the kerb. The shops, sheds and swings are pieces.
+
+## The canal city
+
+```yaml
+style: harbour
+layout: { kind: canals, houses: 110, names: [Market Quay, Exchange Quay] }
+```
+
+The market opens onto the oldest canal, with a church court on one side and a bridge to the fish market.
+The seed chooses the plan. In one family the town digs polygonal belts around the old harbour. The outer one can
+turn back early, and a spoke can become a waterway. In the other, parallel drainage ditches become canals with
+a quay on one or both banks. Short cuts join them across the wider blocks. Some alleys end at a wall, others
+go on over a footbridge. There can be a timber basin behind the exchange or a cut to the sea. With a river,
+the main canal runs out to meet it. A small ground leaves out the outer districts first.
+
+[Harbour](../examples/canals.scenery.yaml) builds narrow rows on plots 6.8 to 9.6 m wide and 17 m deep.
+A style can give such a width separately as `room.row`. Quays are ordinary ways, offset from the line of the canal.
+Houses take their places by the distance to walk over the bridges. Quays have trees, lamps and boats by default.
+`outside: { boats: false }` leaves out the barges and rowboats. Harbour brings a sea. Use `water: none` for an
+inland town. The canals themselves belong to the layout and stay in either case.
+
+### Drawing canals
+
+```yaml
+style: harbour
+water: none
+layout:
+  square: [[-10, -8], [10, -8], [10, 8], [-10, 8]]
+  ways:
+    - { name: Broad, line: [[-172, 0], [172, 0]] }
+  canals:
+    - { id: silk, wide: 8, line: [[42, -50], [42, 50]] }
+    - { id: spice, wide: 13, line: [[86, -50], [86, 50]] }
+    - { id: ferry, wide: 6, line: [[42, 36], [86, 36]] }
+```
+
+- Give up to 32 canals, each with its own id, a centre line of 2 to 80 points (320 altogether) and a width of
+  2 to 60 m. Keep the banks from folding over at a bend. Canals may meet or cross. Where they join, the water
+  is open. Leave the market, other open places, sites and plots on dry land.
+- `until: sea` or `until: river` continues the last reach straight into that water once its course is known.
+  Include it in `water` and leave room for it beyond the end of the line. `freezeLayout` keeps the original line.
+- Cross straight, with land for the bridge at either end and at most 95 m over water. Here Broad gets
+  `broad-bridge` and `broad-bridge-2`. A bridge spans the whole crossing even where two canals meet.
+- The walls cut the ground vertically to a bed 2 m below water. The coping and paving along them are level.
+  `heightAt` gives the bed, `depthAt` the water above it, and `standAt` the deck where there is a bridge.
+  Give a way of its own along a quay for houses to face it.
 
 ## What an algorithm keeps to
 
@@ -146,7 +198,7 @@ By eye and by numbers, both on **ten seeds**, never on one.
 | Kind | Idea | State |
 | --- | --- | --- |
 | `old-town` | trade roads, a market and successive shortcuts between the roads | built |
-| `canals` | rings and spokes of water with quays on both sides, a bridge at each crossing | next |
+| `canals` | canal belts or long islands, quays and stone bridges | built |
 | `river-city` | streets follow a field that bends with the water; boulevards, quays | |
 | `hill-town` | switchbacks to a church or a keep, stairs straight up between them | |
 | `garden-suburb` | crescents, loops and closes with shorter walks between gardens | built |

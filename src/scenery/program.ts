@@ -88,7 +88,13 @@ function roomIn(value: unknown): Room {
     const says = `room must be like { wide: [11, 16], deep: 18 }: wide from ${WIDE.join(' to ')} m, deep from ${DEEP.join(' to ')} m`
     throw new StyleError([whole(says)])
   }
-  return { ...ROOM, wide: [from, to], deep: deep as number }
+  const row = isRecord(value) ? value.row : undefined
+  if (
+    row !== undefined &&
+    (!Array.isArray(row) || row.length !== 2 || !isIn(row[0], WIDE) || !isIn(row[1], [row[0], WIDE[1]]))
+  )
+    throw new StyleError([whole('room.row must give the narrowest and widest frontage, such as [7, 9]')])
+  return { ...ROOM, wide: [from, to], deep: deep as number, ...(row && { row: row as [number, number] }) }
 }
 
 const heardFault = (value: unknown): string | undefined =>

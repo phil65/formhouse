@@ -554,7 +554,7 @@ export const SHIPPED: Record<string, Shipped> = {
       roles: ['townhouse', 'warehouse', 'hall'],
       tags: ['early-modern', 'northern-european', 'harbour', 'city', 'brick'],
     },
-    room: { wide: [11, 14.5], deep: 17 },
+    room: { wide: [11, 14.5], deep: 17, row: [6.8, 9.6] },
     options: {
       storeys: {
         type: 'string',

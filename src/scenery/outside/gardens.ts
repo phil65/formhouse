@@ -187,7 +187,11 @@ function bedOf(around: Around, site: Site, seed: string): Field | undefined {
     const y = ground[3] - 1 - deep / 2
     const spots = [-1, 0, 1].flatMap((i) => [-1, 0, 1].map((j): P2 => [x + (i * wide) / 2, y + (j * deep) / 2]))
     const isBad = (p: P2) =>
-      isBlocked(p, 0.3) || isYard(p) || site.offWays(toPlan(p)) < 1 || site.isAtHouse(toPlan(p), 0.4, around)
+      isBlocked(p, 0.3) ||
+      isYard(p) ||
+      !site.isDry(toPlan(p), 0.3) ||
+      site.offWays(toPlan(p)) < 1 ||
+      site.isAtHouse(toPlan(p), 0.4, around)
     if (spots.some(isBad)) continue
     const at = toPlan([x, y]).map(mm) as P2
     const half: P2 = [mm(wide / 2), mm(deep / 2)]

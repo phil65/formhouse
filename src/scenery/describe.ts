@@ -93,10 +93,15 @@ function aroundThem({ things, gardens, fields }: Outside, trees: Tree[], ways: G
 
 /** Where the water is, what it is called and what leads over it. */
 function waterIn({ waters, bridges, jetties }: Waters): string[] {
-  const place = ({ id, side, line, wide, outline }: Water) => {
+  const place = ({ kind, id, side, line, wide, outline }: Water) => {
     if (side) return `in the ${side}`
     if (line) {
       const over = bridges.filter(({ water }) => water === id)
+      if (kind === 'canal') {
+        const route = line.map(metres).join(' → ')
+        const decks = over.map((deck) => deck.id + ' at ' + metres(deck.at)).join(', ')
+        return `${Math.round(wide![0]!)} m wide along ${route}, ${decks || 'no bridges'}`
+      }
       const mouth = waters.some(({ kind }) => kind === 'sea') ? 'the sea' : sideOf(line.at(-1)!)
       const wides = wide!.map(Math.round)
       const [least, most] = [Math.min(...wides), Math.max(...wides)]

@@ -17,6 +17,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./armchair.js'),
   },
+  barge: {
+    meta: {
+      about: 'A canal boat with a low cabin, brass portholes, a painted gunwale and a tiller at the stern',
+      roles: ['boat'],
+      tags: ['harbour', 'wood'],
+    },
+    load: () => import('./barge.js'),
+  },
   barrel: {
     meta: {
       about: 'A wooden cask bound with four iron hoops, with a bung in the head',
