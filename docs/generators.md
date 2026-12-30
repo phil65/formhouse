@@ -63,6 +63,19 @@ probabilities, in about half a second and for some 0.00002 dollars.
   lie close together (1.0 against 1.2 to 1.8 of 3), and "believable" told little. Good enough to pick from 100 seeds the ten somebody should look at, not to judge.
 - **Not** for where things stand: it knows no metres and nothing of what it said before. And never in formhouse itself, which asks no network: a host or a script does.
 
+## A thing that is built before one's eyes
+
+An idea of the owner (2026-12-30), after the decision models; nothing built. Programs run in psychoscript, which can stop a run, save it as bytes and go on later. Most of this doesn't need it:
+every `part(…)` and `thing(…)` is a call to the host, so parts come in order, each with its name and its line.
+
+1. **Time-lapse**: a chair puts itself together, a house rises, a town grows from its square outwards. An order as data beside the parts, houses and trees, and formshot films it. Houses and
+   towns are sorted by what a thing is (foundation, walls, roof; the old middle first), as the order in the code is often by chance. Where the algorithm has a story of its own (`old-town` by
+   walking distance, branches of trees) it is that one. In an app only when somebody asks for it. The smallest step, and the first.
+2. **Seeing an agent build**: parts show while it still writes the program. Not clear yet: code that is half there has to run up to its last whole statement.
+3. **Code and picture**: a click on a leg shows its line, and a slider goes through the program, for an editor and for an agent that looks for the step that went wrong.
+
+Not worth it: to stop halfway and go on in several ways. A program takes milliseconds, so it just runs again with other dice.
+
 ## What any of them has to keep to
 
 - The same file gives the same place, on every machine and in every engine (see `src/scenery/dice.ts`).
