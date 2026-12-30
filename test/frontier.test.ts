@@ -33,7 +33,7 @@ test('a sign without a trade leaves the rooms for a home', async () => {
 test.each([
   ['frontier', 28],
   ['ghost-town', 28],
-  ['fading-town', 25],
+  ['fading-town', 27],
 ])(
   '%s has a main street with shops or their old signs',
   async (name, count) => {

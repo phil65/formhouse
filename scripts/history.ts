@@ -8,20 +8,28 @@
  * To compare, `--scatter` deals the same outcomes out to plots by chance, and `--graded` the worse ones further out, both without a
  * word about neighbours. Only for a style with a `condition`, such as `frontier`.
  */
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { parseArgs } from 'node:util'
-import { meet, onPlan } from '../src/scenery/box.js'
+import { lookIn } from '../src/house/look.js'
+import { corners, farFrom, meet, onPlan } from '../src/scenery/box.js'
 import { chance, mm, reach } from '../src/scenery/dice.js'
-import { toldOf } from '../src/scenery/districts.js'
-import { growScenery, type Plot, type PlotChange, type Scenery, styleOptions } from '../src/scenery/index.js'
+import { lastOf, toldOf } from '../src/scenery/districts.js'
+import { nearestOn } from '../src/scenery/ground.js'
+import {
+  type Grown,
+  growScenery,
+  type Plot,
+  type PlotChange,
+  type Scenery,
+  styleOptions,
+} from '../src/scenery/index.js'
 
 const CONDITIONS = ['kept', 'weathered', 'abandoned'] as const
 type Condition = (typeof CONDITIONS)[number]
 
 interface Place {
   plot: Plot
-  /** On its front, or what its style calls it: both towns keep as many of each. */
-  name: string
   condition: Condition
   lived: boolean
   /** Years since somebody left or it last got worse. */
@@ -30,8 +38,9 @@ interface Place {
   /** 0 at the square, 1 at the far end of the town. */
   far: number
   beside: Place[]
-  /** The author has said how it looks, or that it stands there. */
+  /** The author has said how it looks, or it is of another style. */
   settled: boolean
+  /** The author has said something about it, its way or its block: it is no gap. */
   stays: boolean
 }
 
@@ -101,34 +110,47 @@ function isBeside(a: Plot, b: Plot): boolean {
   return turn > 45 && turn < 135 && meet(a, b, 4)
 }
 
+/** Nearer than this to the paving a plot is at the square: houses stand back a little, and not all the same. */
+const AT_SQUARE = 3
+/** How far a plot is from the edge of the square, 0 there. */
+function awayFrom({ square }: Grown, plot: Plot): number {
+  const rim = [...square, square[0]!]
+  const far = [...corners(plot).map((p) => nearestOn(rim, p).far), ...square.map((p) => farFrom(plot, p))]
+  return Math.max(0, Math.min(...far) - AT_SQUARE)
+}
+
 /** The town as it is before, with everybody at home. */
-async function townOf(scenery: Scenery): Promise<Place[]> {
+async function townOf(scenery: Scenery, read: (name: string) => string | null): Promise<Place[]> {
   const { schema } = await styleOptions(scenery.style)
   if (!schema?.properties.condition) throw new Error(`The style "${scenery.style}" has no option "condition"`)
   const start = (scenery.options?.condition ?? 'kept') as Condition
   if (start === 'abandoned') throw new Error('Everybody has left already: begin with options: { condition: kept }')
-  const { grown, problems } = await growScenery(scenery)
+  // Only options are stronger than a look, and those written here would hide what it says.
+  const inLook = ({ look }: Pick<Scenery, 'look'>) =>
+    (typeof look === 'string' ? lookIn(read(look) ?? '{}').look : look)?.values?.condition !== undefined
+  const { grown, problems, used = [] } = await growScenery(scenery, { only: 'layout', read })
   if (!grown) throw new Error(problems.map(({ message }) => message).join('\n'))
   for (const { message } of problems) console.log(`  ${message}`)
-  const furthest = Math.max(...grown.houses.map(({ at }) => reach(...at)))
-  const places = grown.houses.map(({ id, house }): Place => {
+  const away = new Map(grown.plots.map((plot) => [plot.id, awayFrom(grown, plot)]))
+  const furthest = Math.max(1, ...used.map((id) => away.get(id)!))
+  const places = used.map((id): Place => {
     const plot = grown.plots.find((one) => one.id === id)!
     const told = toldOf(scenery, plot)
+    const other = !!plot.site || !!lastOf(told, 'house') || (lastOf(told, 'from') ?? scenery.style) !== scenery.style
+    if (!other && scenery.options?.condition === undefined && [scenery, ...told.map((one) => one.change)].some(inLook))
+      throw new Error(`A look says the condition of ${id}: say it in options, there or for the whole place`)
     const said = told.findLast(({ change }) => change.options?.condition !== undefined)?.change.options?.condition
-    const other =
-      !!plot.site || told.some(({ change }) => change.house || (change.from ?? scenery.style) !== scenery.style)
     const condition = (said ?? start) as Condition
     return {
       plot,
-      name: house.name,
       condition,
       lived: condition !== 'abandoned',
       since: 0,
       gone: false,
-      far: mm(reach(...plot.at) / furthest),
+      far: mm(away.get(id)! / furthest),
       beside: [],
-      settled: said !== undefined || other,
-      stays: other || scenery.changes?.[id] !== undefined,
+      settled: other || said !== undefined,
+      stays: other || told.length > 0,
     }
   })
   for (const place of places) place.beside = places.filter((one) => one !== place && isBeside(one.plot, place.plot))
@@ -151,7 +173,10 @@ const DEALS = {
   graded: ({ far }: Place, die: number) => far + 0.4 * die,
 }
 
-/** The same outcomes on other plots: gaps go to houses of the same name, so that both towns have as many of each. */
+/**
+ * The same outcomes on other plots, as many of each condition and as many gaps. Trades aren't counted: there may be a baker more or
+ * less than in the history.
+ */
 function dealt(places: Place[], seed: number, how: keyof typeof DEALS): void {
   const inTurn = (list: Place[], what: string) =>
     list
@@ -160,19 +185,15 @@ function dealt(places: Place[], seed: number, how: keyof typeof DEALS): void {
       .map(({ place }) => place)
   const free = places.filter(({ settled }) => !settled)
   const conditions = free.flatMap(({ gone, condition }) => (gone ? [] : [CONDITIONS.indexOf(condition)])).sort()
-  for (const name of new Set(free.map((place) => place.name))) {
-    const same = free.filter((place) => place.name === name)
-    const gaps = same.filter(({ gone }) => gone).length
-    for (const place of same) place.gone = false
-    const open = same.filter(({ stays }) => !stays)
-    for (const place of inTurn(open, 'gone').slice(open.length - gaps)) place.gone = true
-  }
+  const open = free.filter(({ stays }) => !stays)
+  const standing = open.length - (free.length - conditions.length)
+  for (const [i, place] of inTurn(open, 'gone').entries()) place.gone = i >= standing
   const left = free.filter(({ gone }) => !gone)
   for (const [i, place] of inTurn(left, 'condition').entries()) place.condition = CONDITIONS[conditions[i]!]!
 }
 
 /** What the author says is laid over it. */
-function written(scenery: Scenery, places: Place[]): Scenery {
+function agedOf(scenery: Scenery, places: Place[]): Scenery {
   const start = scenery.options?.condition ?? 'kept'
   const changes = { ...scenery.changes }
   for (const { plot, condition, gone, settled } of places) {
@@ -183,23 +204,25 @@ function written(scenery: Scenery, places: Place[]): Scenery {
   if (Object.keys(changes).length > 200) throw new Error('More than 200 changes: take a smaller town')
   // Each `none` would bring one more house at the end of the town. A landmark isn't counted.
   const houses = places.filter(({ gone, plot }) => !gone && !plot.site).length
-  const { layout, city, village } = scenery
+  const { changes: _, ...rest } = scenery
+  const { layout, city, village } = rest
   return {
-    ...scenery,
+    ...rest,
     options: { ...scenery.options, condition: start },
     ...(layout && { layout: { ...(typeof layout === 'string' ? { kind: layout } : layout), houses } }),
     ...(city && { city: { ...city, houses } }),
     ...(village && { village: { ...village, houses } }),
-    changes,
+    ...(Object.keys(changes).length && { changes }),
   }
 }
 
+const keyOf = (key: string) => (/^[a-z][\w-]*$/i.test(key) ? key : JSON.stringify(key))
 const flow = (value: unknown): string =>
   Array.isArray(value)
     ? `[${value.map(flow).join(', ')}]`
     : value && typeof value === 'object'
       ? `{ ${Object.entries(value)
-          .map(([key, one]) => `${key}: ${flow(one)}`)
+          .map(([key, one]) => `${keyOf(key)}: ${flow(one)}`)
           .join(', ')} }`
       : Bun.YAML.stringify(value)
 const textOf = (scenery: Scenery) =>
@@ -210,7 +233,7 @@ const textOf = (scenery: Scenery) =>
             .map(([id, one]) =>
               id === 'ways' && Array.isArray(one)
                 ? `  ${id}:\n${one.map((way) => `    - ${flow(way)}\n`).join('')}`
-                : `  ${id}: ${flow(one)}\n`,
+                : `  ${keyOf(id)}: ${flow(one)}\n`,
             )
             .join('')}`
         : `${key}: ${flow(value)}\n`,
@@ -220,9 +243,7 @@ const textOf = (scenery: Scenery) =>
 function measured(places: Place[]): string {
   const state = ({ gone, condition }: Place) => (gone ? 'gone' : condition)
   const counts = [...CONDITIONS, 'gone'].map((one) => `${places.filter((p) => state(p) === one).length} ${one}`)
-  const pairs = places.flatMap((place) => place.beside.map((other) => state(place) === state(other)))
-  const alike = Math.round((100 * pairs.filter(Boolean).length) / Math.max(1, pairs.length))
-  return `${counts.join(', ')}; ${alike}% of neighbours alike`
+  return counts.join(', ')
 }
 
 const { values, positionals } = parseArgs({
@@ -242,13 +263,21 @@ if (!file || !values.out || !Number.isInteger(years) || years < 1 || years > 200
   throw new Error(
     'bun scripts/history.ts town.scenery.yaml -o out/old.scenery.yaml [--years 1 to 200] [--seed 3] [--scatter | --graded]',
   )
-const read = Bun.YAML.parse(readFileSync(file, 'utf8')) as Scenery
-const scenery = values.seed === undefined ? read : { ...read, seed: Number(values.seed) }
+if (values.scatter && values.graded) throw new Error('Take --scatter or --graded, not both')
+if (values.seed !== undefined && !/^\d+$/.test(values.seed)) throw new Error('--seed is a whole number')
+const written = Bun.YAML.parse(readFileSync(file, 'utf8')) as Scenery
+const scenery = values.seed === undefined ? written : { ...written, seed: Number(values.seed) }
 const { seed = 1 } = scenery
-const places = await townOf(scenery)
+const places = await townOf(scenery, (name) => {
+  const path = join(dirname(file), name)
+  return existsSync(path) ? readFileSync(path, 'utf8') : null
+})
 age(places, seed, years)
 const deal = values.scatter ? 'scatter' : values.graded ? 'graded' : undefined
 if (deal) dealt(places, seed, deal)
 const how = `scripts/history.ts ${file} --years ${years}${deal ? ` --${deal}` : ''}`
-writeFileSync(values.out, `# Made by ${how}\n${textOf(written(scenery, places))}`)
+const aged = agedOf(scenery, places)
+const text = `# Made by ${how}\n${textOf(aged)}`
+if (!Bun.deepEquals(Bun.YAML.parse(text), aged)) throw new Error('What was written reads back as another scenery')
+writeFileSync(values.out, text)
 console.log(`seed ${seed}: ${places.length} houses, ${measured(places)}`)

@@ -71,8 +71,8 @@ Tried on 2026-12-30 with `scripts/history.ts`. Each house is made from its plot 
 bun scripts/history.ts examples/frontier.scenery.yaml -o out/old.scenery.yaml --years 30
 ```
 
-It runs once over the finished town and writes ordinary `changes`: `condition` for a house, `none` for a gap, and as many fewer `houses`, so that none comes at the end instead. What the author has said stays. Every year each rule looks at every plot,
-in this order. The weight is the chance in a year where all speaks for it:
+It runs once over the finished town and writes ordinary `changes`: `condition` for a house, `none` for a gap, and as many fewer `houses`, so that none comes at the end instead. What the author has said stays, and where he says something about a
+plot, its way or its block, no gap comes. Every year each rule looks at every plot, in this order. The weight is the chance in a year where all speaks for it:
 
 | Rule | Weight |
 | --- | --- |
@@ -83,14 +83,17 @@ in this order. The weight is the chance in a year where all speaks for it:
 | Nobody paints a house beside a ruin. | 0.2 |
 | Empty houses are left to fall down here. | 0.1 |
 
-Does it look better? Two controls have the same outcomes on other plots, as many of each condition, gaps and signs: `--scatter` by chance, `--graded` the worse ones further out, with some chance in it.
+Does it look better? Two controls have as many houses of each condition and as many gaps on other plots: `--scatter` by chance, `--graded` the worse ones further from the square, with some chance in it. Tried with one style and
+one kind of town, the main street of `frontier` with 28 houses, seeds 1 to 10, and looked at by few:
 
-- **Better than scattered**, mostly from the street: people live around the square, and the street goes grey further out, as in [the example](../examples/fading-town.scenery.yaml). Scattered, a boarded-up shop stands at the square and a freshly painted house
-  at the end of the road. With names hidden the right one was found in 8 of 8 pairs, by the agent that wrote the rules. From above one sees mostly roofs, and in some seeds hardly a difference.
-- **No better than graded**: a town sorted by distance looks just as good. There 6 of 8 were found, by dead houses at the square, which is no merit. As many neighbours are alike in both (47% on average of ten seeds, 32% scattered).
-- **So it is the distance from the square that one sees**, not the reaction to neighbours. A larger town with four side streets (60 houses, four seeds) showed no more of it, neither from above nor from the street.
+- **Better than scattered**, most of all from the street: people live around the square and the street goes grey further out, as in [the example](../examples/fading-town.scenery.yaml). Scattered, boarded-up shops stand at the square in seven of ten
+  seeds, and fresh paint at the end of the road. From above one sees mostly roofs, and there the difference is small.
+- **Hardly different from graded.** From the square both look nearly the same, further out they differ without one being the better. With names hidden: BLIND2
+- **The rules do leave something of their own**: one end of the street dies and the other lives on. Of two houses about as far from the square, those at the same end are more alike than those at opposite ends, 0.63 against 0.79 steps apart on average
+  (kept, weathered, abandoned, gone; main street, 60 seeds). Graded it makes no such difference, 0.52 against 0.49. It is easier to measure than to see.
 
-For a fading town a gradient by distance would do, in a few lines and without rules. Rules could be worth it where one sees what caused what: a fire that jumps from roof to roof, a flood along a river. Not tried.
+So most of what one sees here is the distance from the square, and for a fading main street a gradient would do, in a few lines and without rules. That says nothing about other places. Rules may be worth more where one sees what caused what: a fire that
+jumps from roof to roof, a flood along a river. Not tried.
 
 ## The rest of the field
 

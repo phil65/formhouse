@@ -9,7 +9,7 @@ trees: { count: 40 }
 uses: { grocery: 3, bakery: 2, tavern: 3, barber: 2, tailor: 1, hardware: 2, workshop: 2, pharmacy: 1, cafe: 2 }
 layout:
   frontage: row
-  houses: 25
+  houses: 27
   square: [[-9, -7], [9, -7], [9, 7], [-9, 7]]
   ways:
     - { name: Main Street, is: street, wide: 13, line: [[-9, 0], [-88, 0]] }
@@ -28,9 +28,8 @@ changes:
   east-main-r4: { options: { condition: weathered } }
   main-street-r3: { options: { condition: abandoned } }
   main-street-l4: { options: { condition: abandoned } }
-  east-main-l3: { options: { condition: abandoned } }
-  east-main-r5: none
-  main-street-r4: none
+  east-main-r5: { options: { condition: abandoned } }
+  main-street-r4: { options: { condition: abandoned } }
   main-street-l5: { options: { condition: abandoned } }
   east-main-l4: { options: { condition: abandoned } }
   east-main-r6: { options: { condition: abandoned } }
@@ -38,6 +37,6 @@ changes:
   main-street-l6: { options: { condition: abandoned } }
   east-main-l5: { options: { condition: abandoned } }
   depot-road-l1: { options: { condition: abandoned } }
-  mill-lane-r1: { options: { condition: abandoned } }
+  mill-lane-r1: { options: { condition: weathered } }
   east-main-r7: none
   main-street-r6: { options: { condition: abandoned } }
