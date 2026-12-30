@@ -4,6 +4,7 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- [`growCorridors(wishes)`](docs/house.md#a-large-building-from-wishes) plans one storey of a school as a town is planned: the corridors first (a bar, an `L`, a `T`, a `U` or a comb), then classrooms in rows on both sides, a gym across the end of a corridor, toilets where corridors meet. It is an ordinary house whose rooms name their programs, and what a school is made of is a table (`CORRIDOR_BUILDINGS`). `bun scripts/corridors.ts` puts ten seeds on a sheet.
 - [`placeFrom(sentence, decide)`](docs/weights.md#who-fills-them-a-sentence-and-whoever-asks-a-model) in `formhouse/scenery`: a scenery and its look from a sentence, in a page, a worker or on a server. `decide` asks a decision model and is the caller's, for instance `client.decide` of acp-web. An answer that is missing leaves a gap that the style fills, and `missing` names it.
 - `scripts/look.ts` is a thin caller of it. A village by the sea gets as many houses as there is room for, and a town of canals no lake, where it ended with an error before.
 - **[Medinas](docs/layouts.md#the-medina)**, a trial: `layout: medina` puts the houses down first, wall to wall, and the lanes are what is left between them. A few streets lead from the gates to the square, narrow lanes branch off, and many end at a few front doors. [An example](examples/medina.scenery.yaml).
