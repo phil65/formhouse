@@ -1583,8 +1583,12 @@ function belongTogether(house: House, a: HouseObject, b: HouseObject): boolean {
   }
   const [upper, lower] = liftOf(house, a) > liftOf(house, b) ? [a, b] : [b, a]
   if (upper.stands !== undefined && standsOn(house, upper)?.base.id === lower.id) return true
+  // On a print or a mirror nothing stands: what is in the same spot there hangs in it.
   return (
-    standing(upper.type) !== 'hung' && liftOf(house, upper) > 0.2 && pointInPolygon(upper.position, footprint(lower))
+    standing(upper.type) !== 'hung' &&
+    thickness(lower) >= 0.1 &&
+    liftOf(house, upper) > 0.2 &&
+    pointInPolygon(upper.position, footprint(lower))
   )
 }
 
@@ -1635,6 +1639,8 @@ const exactly = (house: House): Exact => ({
 const whole = (object: HouseObject, low: number): Column[] => [
   column(footprint(object), low, low + objectSize(object)[2]),
 ]
+
+const thickness = (object: HouseObject) => Math.min(...objectSize(object).slice(0, 2))
 
 /** Whether anything of one is in something of the other, deeper than `more` on the plan. */
 function inEachOther(one: Column[], other: Column[], more: number): boolean {
@@ -1848,12 +1854,11 @@ function problemsOf(house: House, object: HouseObject, exact: Exact = bySize(hou
     if (Math.min(high, otherHigh) - Math.max(low, otherLow) < 0.03) continue
     if (CATALOG[other.type]?.flat || standing(other.type) === 'ceiling') continue
     const hung = stands === 'hung' || standing(other.type) === 'hung'
-    if (penetration(shape, otherShape) <= (hung ? 0.015 : 0.05) || belongTogether(house, object, other)) continue
+    // A print is thinner than what two things may reach into each other: at most half of the thinner one.
+    const most = Math.min(hung ? 0.015 : 0.05, thickness(object) / 2, thickness(other) / 2)
+    if (penetration(shape, otherShape) <= most || belongTogether(house, object, other)) continue
     const theirs = exact.columns(other)
-    if (
-      (filled || theirs) &&
-      !inEachOther(filled ?? whole(object, low), theirs ?? whole(other, otherLow), hung ? 0.015 : 0.05)
-    )
+    if ((filled || theirs) && !inEachOther(filled ?? whole(object, low), theirs ?? whole(other, otherLow), most))
       continue
     const key = [object.id, other.id].sort().join(' ')
     out.push({ kind: 'overlap', key, text: `${name} overlaps ${label(other)}: move one of them` })

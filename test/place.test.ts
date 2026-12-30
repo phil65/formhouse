@@ -494,3 +494,15 @@ test('a list of places: the first one where it stands well, else the least bad',
   expect(() => spot([])).toThrow('a list has 1 to')
   expect(() => spot([{ nextto: 'table' } as Place])).toThrow('unknown field "nextto"')
 })
+
+test('two prints in one spot are in each other, thin as they are', () => {
+  const print = (id: string, w: number, lift: number, x: number): HouseObject => ({
+    id, type: 'custom', name: id, floor: 'ground', position: [x, 3], rotation: 0, lift,
+    parts: [{ name: 'frame', shape: 'box', size: [w, 0.04, w * 0.7], at: [0, 0, 0] }],
+  }) as unknown as HouseObject // prettier-ignore
+  const both = (x: number): House => ({ ...empty, objects: [print('large', 1.6, 0.9, 3), print('small', 0.9, 1.1, x)] })
+  const told = (x: number) => placementWarnings(both(x), ['small']).filter((text) => text.includes('overlaps'))
+  expect(told(3)).toHaveLength(1)
+  expect(told(3.6)).toHaveLength(1)
+  expect(told(4.4)).toEqual([])
+})

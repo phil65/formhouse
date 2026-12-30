@@ -38,6 +38,24 @@ What it takes, field names included, is settled when it is built.
 - **No place is furnished as a whole.** A house takes seconds, and one sees few from inside.
 - Without `use` every file makes what it makes today.
 
+## How much room a use needs
+
+Measured on 2026-12-30 with twelve seeds a size, in clear metres (width along the street), with a door to the street and one at the back. **Least**: the main things are there with every seed.
+**Usual**: it looks furnished with at least nine of twelve. What belongs behind it is a judgement, not measured.
+
+| Room | Least | Usual | Behind it |
+| --- | --- | --- | --- |
+| `cafe` | 3 × 3 | 6.5 × 7 | kitchen, storage |
+| `tavern` | 5 × 6 | 7 × 8 | kitchen, kegs |
+| `shop` | 3 × 3 | 4 × 4.5 | stockroom |
+| `workshop` | 2.5 × 2.5 | 3.5 × 4 | a store, if there is room |
+| `library` | 3 × 3 | 4 × 4.5 | a staff room, if there is room |
+| `office` | 3 × 3.5 | 4 × 4 | a staff room, if there is room |
+| `classroom` | 5 × 5 | 7 × 8 | a staff room for several |
+| `gallery` | 3.5 × 3.5 | 3.5 × 4 | a store, if there is room |
+| `gym` | 3 × 3 | 6.5 × 7 | changing room |
+| `hotelroom` | 3 × 3.5 | 4 × 4.5 | bathroom |
+
 ## The first goal
 
 One street that is right all the way through: a café, a bakery, a bookshop and a tavern, each with its front, its sign and its rooms, and homes above. One walks along it, goes into the café
