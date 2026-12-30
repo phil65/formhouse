@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three'
 import { isCurved, outlineOf } from '../../house/doors.js'
+import { expanded } from '../../house/expand.js'
 import { bounds, floorElevation, roomAt, wallDirection, wallLength, wallPoint } from '../../house/plan.js'
 import { liftOf } from '../../house/rests.js'
 import { planeHeight, roofHeight, roofPlanes, roofPolygons } from '../../house/roof.js'
@@ -34,7 +35,7 @@ import { PANE, surfaceColor } from '../materials.js'
 import { buildObject } from '../objects.js'
 import { shutterRoom } from '../openings.js'
 import { snowOn } from '../roofs.js'
-import { placeObject } from '../placing.js'
+import { placeObject, terraceAt } from '../placing.js'
 import { structureSteps } from '../structure.js'
 import type { Materials } from '../types.js'
 import { BURIED, PLINTH_DEPTH } from '../walls.js'
@@ -252,9 +253,10 @@ const isIn = (outline: P2[], [x, y]: P2) =>
   })
 
 /** A box that at most leans to one side: of these the timber in front of a wall is made. */
-const isBeam = ({ shape, round, top, mirror, glow, cut, rotate = 0, size }: Part) =>
+const isBeam = ({ shape, round, bevel, top, mirror, glow, cut, rotate = 0, size }: Part) =>
   shape === 'box' &&
   !round &&
+  !bevel &&
   top === undefined &&
   !mirror &&
   !glow &&
@@ -285,7 +287,9 @@ function bodyOf({ floors, roofs }: House): Solid[] {
 function* beams({ b, lib, panes, lights }: Work, things: readonly HouseObject[], body: readonly Solid[]): Steps<void> {
   const all = things.map((thing) => ({ thing, beams: beamsOf(thing) }))
   const surfaceOf = ({ part: { surface = '#cccccc' } }: Beam) => lib.get(surface)
-  const solids = [...body, ...all.flatMap((one) => one.beams.flatMap((beam) => (beam.solid && !surfaceOf(beam).transparent ? [beam.solid] : [])))] // prettier-ignore
+  /** One sees through glass, and through the holes of cane or a net. */
+  const isClosed = ({ transparent, alphaTest }: THREE.Material) => !transparent && !alphaTest
+  const solids = [...body, ...all.flatMap((one) => one.beams.flatMap((beam) => (beam.solid && isClosed(surfaceOf(beam)) ? [beam.solid] : [])))] // prettier-ignore
   for (const { thing, beams: own } of all) {
     for (const [i, beam] of own.entries()) {
       const { part, frame, size } = beam
@@ -320,9 +324,13 @@ export function* shellSteps(house: House, lib: Materials): Steps<THREE.Group> {
     lights: new Lights(`${chance(JSON.stringify(house))}`, house.floors.length),
   }
   const isMadeOfBeams = ({ type, size, parts, from }: HouseObject) =>
-    type === 'custom' && !size && !isModel(from) && parts?.every(isBeam)
+    type === 'custom' && !size && !isModel(from) && parts?.length && parts.flatMap(expanded).every(isBeam)
   const outside = house.objects.filter(({ floor }) => !floor)
-  const beamed = outside.filter(isMadeOfBeams).map((object) => ({ ...object, lift: liftOf(house, object) }))
+  const beamed = outside.filter(isMadeOfBeams).map((object) => ({
+    ...object,
+    parts: object.parts!.flatMap(expanded),
+    lift: liftOf(house, object) + terraceAt(house, object.position),
+  }))
   yield* beams(work, beamed, plain ? bodyOf(house) : [])
   for (const object of outside) {
     if (isMadeOfBeams(object)) continue
@@ -401,6 +409,6 @@ export function* wholeSteps(house: House, lib: Materials): Steps<THREE.Group> {
   return group
 }
 
-/** Whether a surface is nothing but a color, so that many of them can be one mesh. */
-export const isPaint = ({ name }: THREE.Material): boolean =>
-  name.startsWith('#') && splitSurface(name).tint === undefined
+/** Whether a surface is nothing but a color, so that many of them can be one mesh. One that lies under others or runs out has its name, too. */
+export const isPaint = ({ name, polygonOffset, transparent }: THREE.Material): boolean =>
+  name.startsWith('#') && splitSurface(name).tint === undefined && !polygonOffset && !transparent

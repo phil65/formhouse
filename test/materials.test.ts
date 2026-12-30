@@ -272,6 +272,25 @@ describe('photo materials', () => {
     }
   })
 
+  test('on the horizon a photo is only a color, also when it comes late', () => {
+    let load = () => {}
+    const image = () => {
+      const made = { addEventListener: (type: string, done: () => void) => type === 'load' && (load = () => done.call(made)), removeEventListener: () => {} } // prettier-ignore
+      return made
+    }
+    Object.assign(globalThis, { document: { createElementNS: image } })
+    try {
+      const lib = new MaterialLibrary(withPhotos({ beach }))
+      const [near, far] = [standard(lib.get('beach')), lib.far('beach') as THREE.MeshLambertMaterial]
+      const color = far.color.getHex()
+      load()
+      expect(near.map!.image).toBeDefined()
+      expect([far.map, far.color.getHex()]).toEqual([null, color])
+    } finally {
+      Reflect.deleteProperty(globalThis, 'document')
+    }
+  })
+
   test('less sky in the glass at night', () => {
     const lib = new MaterialLibrary(withPhotos({}))
     const glass = standard(lib.glass(false))

@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { BladeMaterial } from '../build/blades.js'
 import { type DoorLeaf, leavesIn } from '../build/moving.js'
 import { share } from '../build/shared.js'
+import { copiesOf, wholeOf } from '../build/slice.js'
 
 /** Fainter than this is nothing. */
 export const NOTHING = 0.004
@@ -33,13 +34,22 @@ const isMesh = (node: THREE.Object3D): node is THREE.Mesh<THREE.BufferGeometry, 
   node instanceof THREE.Mesh
 
 function sameShape(mesh: THREE.Mesh, material: THREE.Material): THREE.Mesh {
-  if (!(mesh instanceof THREE.InstancedMesh)) return new THREE.Mesh(mesh.geometry, material)
-  const twin = new THREE.InstancedMesh(mesh.geometry, material, 0)
-  twin.count = mesh.count
+  // The house on view may be cut open, and lets go of a cut when it makes another one.
+  const shape = wholeOf(mesh)
+  if (!(mesh instanceof THREE.InstancedMesh)) return new THREE.Mesh(shape, material)
+  const twin = new THREE.InstancedMesh(shape, material, 0)
+  twin.count = copiesOf(mesh)
   twin.instanceMatrix = mesh.instanceMatrix
   twin.instanceColor = mesh.instanceColor
-  twin.boundingSphere = mesh.boundingSphere
   return twin
+}
+
+/** Gives back what the card has for a copy of many alike ones. Where they are and their colors belong to the house on view. */
+function letGoOf(twin: THREE.Mesh): void {
+  if (!(twin instanceof THREE.InstancedMesh)) return
+  twin.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(0), 16)
+  twin.instanceColor = null
+  twin.dispose()
 }
 
 /** The same thing once more, with the same shapes and surfaces. */
@@ -141,7 +151,11 @@ export class Look {
 
   dispose(): void {
     for (const shadow of this.#shadows) shadow.dispose()
-    for (const { faint } of this.#meshes) faint?.dispose()
+    for (const { mesh, faint, shape } of this.#meshes) {
+      faint?.dispose()
+      letGoOf(mesh)
+      if (shape) letGoOf(shape)
+    }
   }
 }
 

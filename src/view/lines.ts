@@ -168,7 +168,8 @@ export class LineLayer extends THREE.Group {
   #drawn = new Map<string, THREE.SpriteMaterial>()
   #size = 0.05
 
-  constructor() {
+  /** `sizeOf`: of the picture in pixels, for a line is as wide from near and far. */
+  constructor(private readonly sizeOf: () => THREE.Vector2) {
     super()
     this.add(this.#lines, this.#leads, this.#signs, this.#draft)
     this.visible = false
@@ -319,6 +320,11 @@ export class LineLayer extends THREE.Group {
     this.updateMatrixWorld(true)
     const [first] = ray.intersectObjects(this.#signs.children, false)
     if (first) return { id: first.object.userData.outlet as string, at: first.object.position.clone(), outlet: true }
+    const size = this.sizeOf()
+    this.#lines.traverse((node) => {
+      // Else they know it from the last picture only, and one that is new is nowhere.
+      if (node instanceof Line2) node.material.resolution = size
+    })
     ray.params.Line2 = { threshold: 10 }
     const hits = ray.intersectObjects(this.#lines.children, true)
     // The nearest in the picture, not the first one behind the other.

@@ -4,6 +4,12 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- A film that is played or put on a sheet while a storey is cut open shows a porch or a pergola whole, and keeps it when one goes to another storey.
+- `SceneryBuilder` makes the streets anew when a drawn layout gets another `frontage`, and lets go of the grass when it is stopped while trees grow.
+- In a place, things outside made of boxes have the copies of `repeat` and their bevels, and a colored yard no longer flickers with the paving on it. They stand on a raised terrace, not in it, and what is behind canework is seen.
+- Where a storey is cut open, the bulbs and baubles of a tree above the cut are gone with its top.
+- `setFiles` lets go of a 3D model whose file was taken away before, also when nothing asks for it any more, and notices what a host has written into the files it made the view with. More than 60 different signs in a town no longer take each other's lettering from the card.
+- `capture({ alone: true, focus })` of a room or an unknown id says that only objects can be shown alone, where it ended in a `TypeError`. A cable that was just selected can be hit before the next picture is drawn, and `PiecePictures.dispose()` gives its graphics card back at once.
 - For an agent whose rooms come from files: [`tryRoom(id, {from, seed})`](docs/quantities.md#how-free-a-room-is) in a program furnishes a room only to look at it, and says what is in it, how free it is and what is wrong. So a program can try ten seeds and set the best one. Setting one seed after the other never did that: only the last one is furnished, which is told now.
 - A room whose file goes by the name of the room is furnished anew when that changes. A file that is never read to its end stops an agent's program at its time limit also where the house names it already.
 - **[From finished 3D models to pieces](docs/from-models.md)**, a tool of this repository: `scripts/from-glb.ts all` makes a `*.prop.ts` of each `.glb` in a folder, without an agent. It takes the model apart, asks a decision model that sees what its parts are, writes drawers that slide, doors that swing and options that were tried at both ends, and says which pieces somebody has to look at again. For those there are `measure`, `look` and `compare`.
