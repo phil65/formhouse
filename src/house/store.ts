@@ -81,6 +81,8 @@ export class HouseStore {
   #real: StoreOptions['real']
   /** What is saved can neither be used nor put aside: nothing is written over it. */
   #locked = false
+  /** Of the houses in the store, which nobody changes; what someone hands in may still be changed by them. */
+  #json = new WeakMap<House, string>()
 
   constructor({ original, storage, key = 'formhouse:house', photos, lasting = false, real }: StoreOptions) {
     // Whoever has no types gives the house itself.
@@ -116,7 +118,7 @@ export class HouseStore {
   }
 
   get isOriginal(): boolean {
-    return same(this.#house, this.original)
+    return this.#house === this.original || this.#jsonOf(this.#house) === this.#jsonOf(this.original)
   }
 
   /** Applies ops as one undo step; throws `EditError` and changes nothing when one is wrong. */
@@ -124,7 +126,7 @@ export class HouseStore {
     this.refresh()
     const applied = applyOps(this.#house, ops, findPiece, options)
     const result = this.#photos ? { ...applied, house: this.filled(applied.house) } : applied
-    if (!same(result.house, this.#house)) this.#step(result.house, label ?? result.summary.join('; '), { merge })
+    if (!this.#same(result.house, this.#house)) this.#step(result.house, label ?? result.summary.join('; '), { merge })
     return result
   }
 
@@ -142,10 +144,10 @@ export class HouseStore {
   commit(house: WrittenHouse, label: string, merge?: string, from?: WrittenHouse): void {
     if (from) {
       this.refresh()
-      if (!same(from, this.#house)) throw new Error(MEANWHILE)
+      if (!this.#same(from, this.#house)) throw new Error(MEANWHILE)
     }
     const next = this.filled(house)
-    if (!same(next, this.#house)) this.#step(next, label, { merge })
+    if (!this.#same(next, this.#house)) this.#step(next, label, { merge })
   }
 
   /**
@@ -153,7 +155,7 @@ export class HouseStore {
    * to what was there before, not to the state in between.
    */
   retry(from: WrittenHouse, label: string): void {
-    if (same(from, this.#house)) return
+    if (this.#same(from, this.#house)) return
     this.#step(from, label)
     this.#past.at(-1)!.open = true
   }
@@ -229,13 +231,13 @@ export class HouseStore {
     const real = this.#real?.()
     // Deleted there, or put aside by an older version: what is shown here is all that is left.
     if (!text && (!real || this.#isAside())) return false
-    if (real && !same(real, this.#given)) this.#setOriginal(real)
+    if (real && !this.#same(real, this.#given)) this.#setOriginal(real)
     this.#text = text
     this.saved = true
     const house = saved?.house ?? this.original
     this.#base = saved?.house ? saved.base : hash(this.#given)
     if (!saved?.house) this.originalChanged = false
-    if (same(house, this.#house)) return false
+    if (this.#same(house, this.#house)) return false
     const last = this.#past.at(-1)
     if (last?.open) last.open = false
     // All that is done there until something is done here is one step.
@@ -305,18 +307,33 @@ export class HouseStore {
     }
   }
 
+  #jsonOf(house: House): string {
+    let text = this.#json.get(house)
+    if (text === undefined) {
+      text = JSON.stringify(house)
+      this.#json.set(house, text)
+    }
+    return text
+  }
+
+  /** Whether what someone hands in is the same as one of ours. */
+  #same(theirs: House, ours: House): boolean {
+    return theirs === ours || JSON.stringify(theirs) === this.#jsonOf(ours)
+  }
+
   #save() {
     try {
       if (this.#locked) throw new Error('Something else is kept there')
       const before = this.#past.findLast((step) => step.restore)
-      if (this.isOriginal && !before) {
+      const isOriginal = this.isOriginal
+      if (isOriginal && !before) {
         this.#storage?.removeItem(this.#key)
         this.#text = null
       } else {
         const saved: Saved = {
           version: 1,
           base: this.#base,
-          ...(!this.isOriginal && { house: this.#house }),
+          ...(!isOriginal && { house: this.#house }),
           ...(before && { before: { house: before.house, label: before.label } }),
         }
         const text = JSON.stringify(saved)
@@ -359,7 +376,7 @@ export class HouseStore {
       if (house) this.#past.push({ house: this.original, label: 'changes' })
     }
     if (house) {
-      this.originalChanged = base !== this.#base && !same(house, this.original)
+      this.originalChanged = base !== this.#base && !this.#same(house, this.original)
       // Kept until `restore`, so the page can say so again next time.
       this.#base = base
     }
@@ -446,8 +463,6 @@ function parse(text: string | null): Saved | undefined {
     return undefined
   }
 }
-
-const same = (a: House, b: House) => a === b || JSON.stringify(a) === JSON.stringify(b)
 
 /** FNV-1a over the JSON text. */
 function hash(value: unknown): string {

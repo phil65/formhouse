@@ -4,7 +4,7 @@
  * anew. It knows nothing of what the data are.
  */
 import { Host, type Runtime } from 'psychoscript'
-import { CodeError, codeOf, fail, lineOf, randomName, reader, type RunOptions } from './code.js'
+import { CodeError, codeOf, fail, randomName, reader, type RunOptions } from './code.js'
 import { isOurs } from './ours.js'
 
 export interface Generator {
@@ -253,7 +253,7 @@ export function generatorOf(
       if (cut) throw tooMuch(`${known.join(' and ')} is`)
       return value as Record<string, unknown>
     },
-    lineOf: (name, field) => lineOf(text, name, field),
+    lineOf: (name, field) => code.lineOf(name, field),
     make: async (input, roll, { settings, more, help, globals = {}, ...limits } = {}) => {
       const rolls = Host.fn(
         called('rolls', ([name]: readonly unknown[]) => {
