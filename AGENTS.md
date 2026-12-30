@@ -68,8 +68,9 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
 
 - `src/house`, `src/scenery`, `src/sandbox` and `src/agent` never import three.js, `src/build` or `src/view`, and touch no page
   (`test/entries.test.ts`): servers and workers load them. `src/build` touches a page only where there is one.
-- **The house format stays compatible.** Every house that was ever valid must still open: new fields are optional, and an
-  old one gets a new meaning only together with a migration and a test.
+- **The house format may change for the better** (owner, 2026-12-30: hardly anybody has houses in it yet). Judge a change by the format it leaves behind, not
+  by the work of converting. One that older houses don't survive raises `version`, says so in the changelog, and brings a conversion with a test: a host that
+  updates itself must not refuse the house of yesterday. What needs no break needs none: new fields are optional.
 - The library reads no files. `filesOf` says what a house names, the host hands in what is in it, and that stays beside
   the house (`MaterialLibrary.setFiles`), never in it. A new use of files gets a `FileKind` and an entry in `filesOf` and
   `fileProblems`.

@@ -1,6 +1,6 @@
 # What to take from Pascal Editor
 
-Proposals, not decided and not built (2026-12-30). [Pascal Editor](https://github.com/pascalorg/editor) is an open-source 3D building editor (TypeScript,
+Talked through with the owner, not built yet (2026-12-30). [Pascal Editor](https://github.com/pascalorg/editor) is an open-source 3D building editor (TypeScript,
 three.js, MIT) that agents operate over MCP. Read at commit `db211a2a7d4bb5740cbec634e70ff523ad3922c8`; paths under "There" are in that repository. Only
 read: nothing of it was run, and no finished houses were compared. We take ideas and write our own code; copied code would need its copyright notice.
 
@@ -15,14 +15,14 @@ file as the result stay.
 | 3 | [Say what went with it](#3-say-what-went-with-it) | medium | small |
 | 4 | [Stairs one can climb](#4-stairs-one-can-climb) | medium | small |
 | 5 | [Move a wall, and what hangs on it](#5-move-a-wall-and-what-hangs-on-it) | large | medium |
-| 6 | [A guide for open wishes](#6-a-guide-for-open-wishes) | uncertain, to be tried | small |
+| 6 | [A sentence for open wishes](#6-a-guide-for-open-wishes) | uncertain, to be tried | small |
 | 7 | [Who made a step](#7-who-made-a-step): decided against | | |
 | 8 | [Places on own pieces](#8-places-on-own-pieces) | large | medium |
 
 **First, without much to decide:** 1 to 4 and the repairs [found on the way](#found-on-the-way-to-repair). They are answers to the agent and change nothing in
 the format.
 
-**To talk about before:** whether open wishes need a guide at all (6: try first). Decided: the way for 5, and 8.
+**Decided, and next:** 5, 6 and 8.
 
 ## 1. Check the building
 
@@ -95,10 +95,14 @@ so; it can't be ruled out. "This room stays 4 m wide" can't be said in either wa
 **There.** Each request is split into what the person fixed and what is open; an open one owes pieces in six of eight layers: textiles, light, windows,
 walls, floor, plants, objects, small furniture (`packages/core/src/agent-tools/design-brief.ts`). It is a gate there: without a brief no furniture.
 
-**Proposal.** The thought, not the gate: a short guide `rooms` with contrasting examples. "Put a bed in here" leaves the rest alone; "make this a cosy guest
-room" invites curtains, a rug, two lamps and somewhere to put a bag.
+**Here.** "Pick something nice" and "change only what was asked for" pull in opposite directions when the wish is open.
 
-**Mind.** Nobody has shown that it helps. Try it with a handful of fixed wishes before it costs a line in the prompt.
+**Decided (owner, 2026-12-30): one sentence in the prompt, no guide and no gate.** Who has to look a guide up must know already that something is missing.
+Such as: "A clear wish gets exactly that. An open one ("make it cosy") is yours to design: think of light, textiles, walls, plants and small things, and keep
+what they have."
+
+**It has to earn its place**: three open wishes and two clear ones on the same house, with and without the sentence, the pictures judged without knowing
+which is which. "Put a bed in here" must not bring curtains along. No difference, no sentence.
 
 ## 7. Who made a step
 
