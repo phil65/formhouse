@@ -6,24 +6,32 @@ import { type Fault, type Problem, problemsIn } from '../../house/problem.js'
 import { shutRooms } from '../../house/route.js'
 import type { House } from '../../house/schema.js'
 import { cm } from '../dice.js'
-import { kindOf, KINDS } from '../homes/kinds.js'
 import { KITCHEN, LIVING, STORE } from '../insides/purpose.js'
 import { draw } from './draw.js'
 import { atSide, type Choice, joins, overlap, search } from './search.js'
-import { briefOf, type Brief, CannotPlan, type PlanWishes } from './wishes.js'
+import { briefOf, type Brief, CannotPlan, needsLight, type PlanWishes } from './wishes.js'
 
 export type { PlanWishes }
+export {
+  checkLayout,
+  drawPlan,
+  type PlanAssignment,
+  type PlanDoor,
+  type PlanFloor,
+  type PlanLayout,
+  planLayout,
+  type PlanOptions,
+  type PlanRoom,
+  planRooms,
+  type PlanScore,
+  type PlanSpace,
+  scorePlan,
+} from './steps.js'
 
 export interface PlanGrowth {
   house?: House
   /** In the wishes. With errors there is no plan. */
   problems: Problem[]
-}
-
-/** One lives or sleeps there. */
-function needsLight(id: string): boolean {
-  const kind = kindOf(id)
-  return kind !== undefined && KINDS[kind].part !== undefined
 }
 
 /** Cheap layout checks first, then building checks and one walkability search from the front door. */
@@ -47,7 +55,7 @@ function trouble(house: House, wishes: PlanWishes): string | undefined {
   if (shut) return 'no way into ' + shut.id + ' from the front door'
 }
 
-function remarks(brief: Brief, { floors, shell }: Choice, house: House): Problem[] {
+export function remarks(brief: Brief, { floors, shell }: Choice, house: House): Problem[] {
   const w = brief.wishes
   const faults: Fault[] = []
   const note = (key: keyof PlanWishes, message: string) => faults.push({ item: w, key, message, kind: 'plan' })
@@ -124,7 +132,8 @@ function remarks(brief: Brief, { floors, shell }: Choice, house: House): Problem
           `${a} and ${b} ${key === 'near' ? 'have no common wall wide enough for a door' : 'share a wall'} in this division. Try another seed or type`,
         )
     }
-  if (floors[0]!.order.some((n) => n.id === 'dining') && !nextTo('dining', 'kitchen'))
+  const hasRoom = (id: string) => floors.some(({ order }) => order.some((n) => n.id === id))
+  if (hasRoom('dining') && hasRoom('kitchen') && !nextTo('dining', 'kitchen'))
     note('rooms', 'dining and kitchen have no common doorway here. Try another seed')
   return problemsIn(w, faults, 'warning')
 }

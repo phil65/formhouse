@@ -114,6 +114,21 @@ function windowIn(s: Border, plan: Arrangement, level: number, garden: number): 
   }
 }
 
+/** Exterior stairwell rectangle for a flat, centred on its front door along the street wall. */
+export const flatStairwell = (entry: number, width: number): Rect => [
+  cm(Math.max(0, entry - 0.6)),
+  -3,
+  cm(Math.min(width, entry + ENTRY + 0.6)),
+  0,
+]
+
+/** Clips a street-side border of a flat against its exterior stairwell so window checks match what is drawn. */
+export function flatWindowSpan(s: Border, entry: number, width: number): Border {
+  if (!(outside(s) && side(s) === 0 && s.line === 0)) return s
+  const [left, , right] = flatStairwell(entry, width)
+  return s.start >= entry ? { ...s, start: Math.max(s.start, right) } : { ...s, end: Math.min(s.end, left) }
+}
+
 export function draw(brief: Brief, { shell, floors }: Choice): House {
   const { width: w, depth: d, stairs, type, entry } = shell
   const flat = type === 'flat'
@@ -151,7 +166,7 @@ export function draw(brief: Brief, { shell, floors }: Choice): House {
   }
   const ids = new Ids(house)
   const name = (base: string) => ids.take(base)
-  const stairwell: Rect = [cm(Math.max(0, entry - 0.6)), -3, cm(Math.min(w, entry + ENTRY + 0.6)), 0]
+  const stairwell = flatStairwell(entry, w)
   if (flat) house.building = { storey: 1, storeys: 3, rect: box([0, -3, w, d], EXTERIOR / 2) }
   else
     for (const roof of shell.roofs) {
@@ -263,12 +278,24 @@ function drawWalls(
     layout.borders.find(
       (s) => outside(s) && s.axis === 0 && s.line === cut[1] && which(s) === HALL && length(s) >= 1.25,
     )
+  // Split a flat's street-side hall border at the exterior stairwell edges so any overhang stays an exterior wall.
+  const borders = flat
+    ? layout.borders.flatMap((s) => {
+        const front = outside(s) && side(s) === 0 && s.line === 0
+        if (!front || which(s) !== HALL || s.end <= stairwell[0] || s.start >= stairwell[2]) return [s]
+        const pieces: Border[] = []
+        if (s.start < stairwell[0]) pieces.push({ ...s, end: stairwell[0] })
+        pieces.push({ ...s, start: Math.max(s.start, stairwell[0]), end: Math.min(s.end, stairwell[2]) })
+        if (s.end > stairwell[2]) pieces.push({ ...s, start: stairwell[2] })
+        return pieces
+      })
+    : layout.borders
   // A wall that runs through several rooms is still one wall.
   let last: Border | undefined
   let current: Wall | undefined
-  for (const s of layout.borders) {
+  for (const s of borders) {
     const front = outside(s) && side(s) === 0 && s.line === 0
-    const entryWall = front && which(s) === HALL
+    const entryWall = !level && front && which(s) === HALL && s.start <= entry + ENTRY / 2 && s.end >= entry + ENTRY / 2
     const exterior = outside(s) && !(flat && entryWall)
     if (
       !last ||
@@ -314,11 +341,8 @@ function drawWalls(
         panes: 2,
       }
     else if (exterior) {
-      const span = { ...s }
-      if (front && flat) {
-        if (s.start >= entry) span.start = start = Math.max(s.start, stairwell[2])
-        else span.end = Math.min(s.end, stairwell[0])
-      }
+      const span = flat ? flatWindowSpan(s, entry, w) : s
+      start = span.start
       opening = windowIn(span, plan, level, brief.garden)
     } else if (doors.includes(s)) opening = doorway(s, plan, type === 'open')
     if (opening) {

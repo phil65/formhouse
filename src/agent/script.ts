@@ -39,7 +39,19 @@ import { addRoom, type Division, joinRooms, type NewRoom, type RoomChange, split
 import { shellHouse } from '../house/shell.js'
 import { addStorey, type NewStorey } from '../house/storey.js'
 import { growRooms } from '../scenery/insides/grow-rooms.js'
-import { growPlan, type PlanGrowth, type PlanWishes } from '../scenery/plans/index.js'
+import {
+  checkLayout,
+  drawPlan,
+  growPlan,
+  type PlanAssignment,
+  type PlanGrowth,
+  type PlanLayout,
+  planLayout,
+  type PlanOptions,
+  planRooms,
+  type PlanWishes,
+  scorePlan,
+} from '../scenery/plans/index.js'
 import { emptySpot, floorWays, floorWindows, freeFloor } from '../house/room-free.js'
 import { Turns } from '../steps.js'
 import { lengthOf } from '../house/motion.js'
@@ -763,14 +775,19 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           for (const text of result.joined) hints.add(`${text[0]!.toUpperCase()}${text.slice(1)}.`)
           return result.changed
         })
-      // JSON has no NaN: it would be the key of null, which is allowed.
+      // JSON has no NaN or undefined in arrays: both would otherwise share a key with null.
       const keyOf = (...all: unknown[]) =>
         JSON.stringify(all, (_, value: unknown) =>
-          typeof value === 'number' && !Number.isFinite(value) ? String(value) : value,
+          value === undefined
+            ? '\0undefined'
+            : typeof value === 'number' && !Number.isFinite(value)
+              ? String(value)
+              : value,
         )
       /** Cached across replay rounds: furnishing and floor plans. */
       const furnishCache = new Map<string, FurnishedEntry>()
       const planned = new Map<string, PlanGrowth>()
+      const drawnPlans = new Map<string, PlanGrowth>()
       /** The rooms this program gave a seed since they were last furnished. */
       const seeded = new Set<string>()
       /** A room is furnished once the program has run: what it reads between two seeds is not of the first one. */
@@ -1506,6 +1523,39 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
               const key = keyOf(fields)
               if (planned.has(key)) return
               guard(() => planned.set(key, growPlan(fields as PlanWishes)))
+            },
+          },
+        ),
+        planRooms: Host.fn(([fields]) => guard(() => planRooms(fields as PlanWishes))),
+        planLayout: Host.fn(([fields]) => guard(() => planLayout(fields as PlanWishes))),
+        checkLayout: Host.fn(([layout]) => guard(() => checkLayout(layout as PlanLayout))),
+        scorePlan: Host.fn(([layout, rooms, options]) =>
+          guard(() => scorePlan(layout as PlanLayout, rooms as PlanAssignment, options as PlanOptions | undefined)),
+        ),
+        drawPlan: Host.observe(
+          Host.fn(([layout, rooms, options]) =>
+            guard(() => {
+              const found = drawnPlans.get(keyOf(layout, rooms, options))!
+              if (!found.house) throw new Error(`drawPlan: ${found.problems[0]!.message}. See guide("rooms")`)
+              const next: WrittenHouse = { ...structuredClone(found.house), name: written.name }
+              for (const { id, kind } of [...entries(written), ...entries(next)])
+                if (kind !== 'house' && kind !== 'scene') changed.add(id)
+              planProblems = found.problems.map(({ message }): Warning => ({ kind: 'plan', message }))
+              furnished.clear()
+              change(next)
+              const messages = found.problems.map(({ message }) => message)
+              return { rooms: next.floors.flatMap((floor) => floor.rooms.map((room) => room.id)), problems: messages }
+            }),
+          ),
+          {
+            async before({ args: [layout, rooms, options] }) {
+              const key = guard(() => keyOf(layout, rooms, options))
+              if (drawnPlans.has(key)) return
+              await new Promise<void>((go) => setTimeout(go, 0))
+              drawnPlans.set(
+                key,
+                drawPlan(layout as PlanLayout, rooms as PlanAssignment, options as PlanOptions | undefined),
+              )
             },
           },
         ),
