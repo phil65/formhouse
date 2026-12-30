@@ -57,6 +57,22 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./barrel.js'),
   },
+  basin: {
+    meta: {
+      about: 'One or two washbasins above drawers, a pedestal or a washstand with towels',
+      roles: ['basin'],
+      tags: ['wood', 'metal'],
+    },
+    load: () => import('./basin.js'),
+  },
+  bathtub: {
+    meta: {
+      about: 'A soaking bath with a mixer at the foot, on a plinth, on feet or in a wooden surround',
+      roles: ['bathtub'],
+      tags: ['metal', 'wood'],
+    },
+    load: () => import('./bathtub.js'),
+  },
   bed: {
     meta: {
       about: 'A bed with its head at the back, for one or two',
@@ -321,6 +337,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./fountain.js'),
   },
+  fridge: {
+    meta: {
+      about: 'A refrigerator with a separate freezer, rounded single door or panelled ice chest',
+      roles: ['fridge'],
+      tags: ['metal', 'wood'],
+    },
+    load: () => import('./fridge.js'),
+  },
   gazebo: {
     meta: {
       about: 'A folding gazebo: a pointed roof of cloth on four thin legs',
@@ -344,6 +368,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['city', 'american', 'metal'],
     },
     load: () => import('./hydrant.js'),
+  },
+  island: {
+    meta: {
+      about: 'A kitchen island with a thick chopping block, drawers and a pot shelf',
+      roles: ['counter'],
+      tags: ['wood'],
+    },
+    load: () => import('./island.js'),
   },
   jetty: {
     meta: {
@@ -561,6 +593,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./shoebench.js'),
   },
+  shower: {
+    meta: {
+      about: 'A glass enclosure with a sliding door, rain head and mixer over a drained tray',
+      roles: ['shower'],
+      tags: ['glass', 'metal'],
+    },
+    load: () => import('./shower.js'),
+  },
   signpost: {
     meta: {
       about: 'A signpost with a name on its arms, which point to the right',
@@ -568,6 +608,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['village', 'countryside', 'wood'],
     },
     load: () => import('./signpost.js'),
+  },
+  sinkunit: {
+    meta: {
+      about: 'A sink and draining board with sliding cupboards below and optional wall cupboards',
+      roles: ['sinkunit', 'counter'],
+      tags: ['wood', 'metal'],
+    },
+    load: () => import('./sinkunit.js'),
   },
   sofa: {
     meta: {
@@ -600,6 +648,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['wood', 'rustic'],
     },
     load: () => import('./stool.js'),
+  },
+  stove: {
+    meta: {
+      about: 'A range with an oven below an induction hob, gas burners or a wood-fired iron plate',
+      roles: ['stove'],
+      tags: ['metal'],
+    },
+    load: () => import('./stove.js'),
   },
   streetlamp: {
     meta: {
@@ -648,6 +704,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['camp', 'garden', 'cloth'],
     },
     load: () => import('./tent.js'),
+  },
+  toilet: {
+    meta: {
+      about: 'A glazed bowl with a lifting lid and a concealed, close coupled or raised cistern',
+      roles: ['toilet'],
+      tags: ['plain'],
+    },
+    load: () => import('./toilet.js'),
   },
   tools: {
     meta: {
@@ -720,6 +784,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['wood'],
     },
     load: () => import('./wardrobe.js'),
+  },
+  washer: {
+    meta: {
+      about: 'A washing machine with a glass porthole or a top lid, with an optional tumble dryer',
+      roles: ['washer'],
+      tags: ['metal', 'glass'],
+    },
+    load: () => import('./washer.js'),
   },
   washstand: {
     meta: {

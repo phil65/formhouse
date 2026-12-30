@@ -394,7 +394,7 @@ function placeAll(
       if (found && found.wrong < 1) {
         const { spot } = found
         const { floor, position, rotation, lift, stands } = spot
-        const { parts: _, lift: usual, ...rest } = piece
+        const { parts: _, as: __, lift: usual, ...rest } = piece
         placed.push({
           ...rest,
           floor: floor!,
@@ -518,7 +518,12 @@ export async function furnish(
         const prop = thing.from === undefined ? undefined : of(object)
         const { position: _, rotation: __, ...rest } = object
         if (!prop || prop.parts)
-          pieces.set(thing, { ...(prop?.lift !== undefined && { lift: prop.lift }), ...rest, parts: prop?.parts })
+          pieces.set(thing, {
+            ...(prop?.as && { as: prop.as }),
+            ...(prop?.lift !== undefined && { lift: prop.lift }),
+            ...rest,
+            parts: prop?.parts,
+          })
         for (const fault of errorsIn(prop?.faults ?? [])) {
           const at = fault.line === undefined || fault.option ? '' : `, line ${fault.line},`
           const message = `thing "${thing.id}": the file "${prop?.file ?? thing.from}"${at} ${fault.message}`

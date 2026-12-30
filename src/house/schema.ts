@@ -339,6 +339,8 @@ export interface RoofItem {
 
 export interface HouseObject {
   id: string
+  /** Catalog type whose name, power and use this custom piece shares. */
+  as?: string
   /** A catalog type, or "custom" with `parts` or `from`. */
   type: string
   /** What people call it ("Grandma's armchair"). */

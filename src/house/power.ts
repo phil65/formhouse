@@ -59,12 +59,13 @@ const BY_NAME: [RegExp, number][] = [
 ]
 
 /** What a thing takes when it runs, in watts; negative: it feeds in. `guessed`: nobody has said so. */
-export function wattsOf(o: Pick<HouseObject, 'type' | 'name' | 'power'>): { watts: number; guessed: boolean } {
+export function wattsOf(o: Pick<HouseObject, 'type' | 'as' | 'name' | 'power'>): { watts: number; guessed: boolean } {
   if (o.power !== undefined) return { watts: o.power, guessed: false }
-  const usual = CATALOG[o.type]?.power
+  const type = o.as ?? o.type
+  const usual = CATALOG[type]?.power
   if (usual !== undefined) return { watts: usual, guessed: true }
   const name = o.name?.trim() ?? ''
-  if (o.type !== 'custom' || (FURNITURE.test(name) && !COOLING.test(name))) return { watts: 0, guessed: true }
+  if (type !== 'custom' || (FURNITURE.test(name) && !COOLING.test(name))) return { watts: 0, guessed: true }
   return { watts: BY_NAME.find(([words]) => words.test(name))?.[1] ?? 0, guessed: true }
 }
 
@@ -260,7 +261,7 @@ function nearestPlug(house: House, o: HouseObject, plugs: HouseObject[]): HouseO
   const floor = house.floors.find((f) => f.id === o.floor)
   const room = floor && roomAt(floor, o.position)
   if (!room) return undefined
-  const hangs = CATALOG[o.type]?.stands === 'ceiling'
+  const hangs = CATALOG[o.as ?? o.type]?.stands === 'ceiling'
   const type = hangs ? 'lampoutlet' : 'socket'
   let best: { plug: HouseObject; off: number } | undefined
   for (const plug of plugs) {

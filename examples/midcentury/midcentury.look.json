@@ -19,6 +19,8 @@
     "base": "bottle"
   },
   "kinds": {
+    "fridge": "cooler.prop.ts",
+    "stove": "range.prop.ts",
     "sofa": "ledgesofa.prop.ts",
     "armchair": "scoopchair.prop.ts",
     "chair": "shellchair.prop.ts",

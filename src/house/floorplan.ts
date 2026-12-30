@@ -224,7 +224,7 @@ function furniture(
     : [place([-x, -y]), place([x, -y]), place([x, y]), place([-x, y])]
   const drawing = `<path d="${d(outline)}" fill="${flat ? 'none' : '#f0ece4'}" ${line}${flat ? ' stroke-dasharray="0.8 0.6"' : ''}/>`
   // A name where there is room for it; upright furniture has it upright.
-  const name = object.name ?? typeName(object.type, words)
+  const name = object.name ?? typeName(object.as ?? object.type, words)
   const size = 1.9
   const long = name.length * size * 0.56 + 0.8
   const turned = Math.abs(Math.sin(r)) > 0.7

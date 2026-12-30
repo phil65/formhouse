@@ -614,12 +614,13 @@ export async function freezeHouse(
     const { from, options: values = {}, seed = object.id, look: _, changes, ...own } = object
     const prop = meant.includes(object) ? of(object) : undefined
     if (!prop?.parts || errorsIn(prop.faults).length) return object
-    const { parts, controls, name, lift, puts, file = from!, look } = prop
+    const { parts, controls, name, as, lift, puts, file = from!, look } = prop
     const others = puts?.filter((one) => one !== file)
     // Of a kind more may have been asked than its file has.
     const known = Object.entries(values).filter(([option]) => controls.some((one) => one.name === option))
     return {
       ...own,
+      ...(own.as === undefined && as !== undefined && { as }),
       ...(own.name === undefined && name !== undefined && { name }),
       ...(own.lift === undefined && own.stands === undefined && lift !== undefined && { lift }),
       parts: structuredClone(parts),

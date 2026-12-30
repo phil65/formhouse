@@ -26,6 +26,8 @@ export interface Prop {
   parts?: Part[]
   /** What can be set, with the values of now: from the options of its file. */
   controls: Control[]
+  /** Catalog type whose name, power and use this custom piece shares. */
+  as?: string
   name?: string
   /** Its lower edge above the floor, where the house says nothing else. */
   lift?: number
@@ -80,10 +82,11 @@ export function filled(house: WrittenHouse, of: FindProp): FilledHouse {
   const objects = whole.objects.map((object) => {
     const prop = object.from === undefined ? undefined : of(object)
     if (!prop?.parts) return object
-    const { name, lift, parts } = prop
+    const { name, as, lift, parts } = prop
     putIn.add(parts)
     return {
       ...(name !== undefined && { name }),
+      ...(as !== undefined && { as }),
       ...(lift !== undefined && object.stands === undefined && { lift }),
       ...object,
       parts,
@@ -175,20 +178,22 @@ export function refuseFilled(house: unknown): void {
 
 /** Puts props into a house while it is changed, thing by thing, and takes them out again. */
 export class Guests {
-  readonly #put = new Map<HouseObject, { parts: Part[]; lift: number | undefined }>()
+  readonly #put = new Map<HouseObject, { parts: Part[]; lift: number | undefined; as?: string }>()
 
   constructor(private readonly of: FindProp | undefined) {}
 
   enter(object: HouseObject): void {
     // Nothing is checked yet while a house is changed.
     if (typeof object.from !== 'string' || object.parts || object.recipe) return
-    const { parts, lift } = this.of?.(object) ?? {}
+    const { parts, lift, as } = this.of?.(object) ?? {}
     if (!parts) return
     putIn.add(parts)
     object.parts = parts
     const brought = object.lift === undefined && object.stands === undefined ? lift : undefined
     if (brought !== undefined) object.lift = brought
-    this.#put.set(object, { parts, lift: brought })
+    const use = object.as === undefined ? as : undefined
+    if (use !== undefined) object.as = use
+    this.#put.set(object, { parts, lift: brought, as: use })
   }
 
   /** Whether it is another piece on the floor it came to: it may be as high as the room. */
@@ -210,6 +215,7 @@ export class Guests {
     if (!put) return
     this.#put.delete(object)
     if (object.parts === put.parts) delete object.parts
+    if (put.as !== undefined && object.as === put.as) delete object.as
     if (put.lift !== undefined && object.lift === put.lift) delete object.lift
   }
 }

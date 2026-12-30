@@ -10,7 +10,7 @@ export const options = {
   wash: { type: 'string', enum: ['any', 'tub', 'shower', 'both'], default: 'any', description: 'Any: what there is room for' },
   washer: { type: 'boolean', default: true, description: 'A washing machine in a larger one' },
   full: { type: 'number', minimum: 0, maximum: 1, multipleOf: 0.1, default: 0.6, description: 'How much else there is: a cupboard, a mat, a plant' },
-  colors: { type: 'string', enum: ['any', 'earth', 'sea', 'berry', 'forest', 'plain'], default: 'any' },
+  colors: { type: 'string', enum: ['any', 'earth', 'sea', 'berry', 'forest', 'plain'], default: 'any', description: 'Palette for the room' },
   wood: { type: 'string', anyOf: [{ enum: ['any'] }, { format: 'color' }], default: 'any', description: 'Under the basin, as the furniture of a look; any: as in the colors' },
   paint: { type: 'string', anyOf: [{ enum: ['none'] }, { format: 'color' }], default: 'none', description: 'Of the walls' },
 } as const
@@ -40,10 +40,10 @@ export default function bath(where: Where, dice: Dice, set: OptionsOf<typeof opt
   const turned = [...corners.slice(start % corners.length), ...corners.slice(0, start % corners.length)]
   const clear = (more: number): Place[] => turned.map((place) => ({ ...place, clear: more }))
 
-  const tub = thing('tub', { type: 'bathtub', place: [...clear(0.6), ...clear(0.4)] })
-  const small = thing('tub', { type: 'bathtub', size: [1.5, 0.7, 0.58], place: [...clear(0.5), ...clear(0.3)] })
-  const shower = thing('shower', { type: 'shower', place: [...clear(0.6), ...clear(0.4)] })
-  const tight = thing('shower', { type: 'shower', size: [0.8, 0.8, 2], place: clear(0.3) })
+  const tub = thing('tub', { from: 'bathtub', place: [...clear(0.6), ...clear(0.4)] })
+  const small = thing('tub', { from: 'bathtub', options: { length: 1.5 }, place: [...clear(0.5), ...clear(0.3)] })
+  const shower = thing('shower', { from: 'shower', place: [...clear(0.6), ...clear(0.4)] })
+  const tight = thing('shower', { from: 'shower', options: { width: 0.8 }, place: clear(0.3) })
   const fit = where.area > 11 ? 'both' : where.area < 4.5 ? 'shower' : dice.pick('wash', ['tub', 'tub', 'shower'] as const)
   const ways: Record<string, Things[]> = {
     both: [[tub, shower], [small, tight], [tub], [shower]],
@@ -57,10 +57,10 @@ export default function bath(where: Where, dice: Dice, set: OptionsOf<typeof opt
   return {
     arrangements: ways[set.wash === 'any' ? fit : set.wash]!,
     things: [
-      thing('basin', { type: 'basin', accent: wood, place: [...along(0.6), ...along(0.4)] }),
-      thing('toilet', { type: 'toilet', place: [...along(0.5, true), ...along(0.3, true)] }),
+      thing('basin', { from: 'basin', ...(set.wood !== 'any' && { options: { wood } }), place: [...along(0.6), ...along(0.4)] }),
+      thing('toilet', { from: 'toilet', place: [...along(0.5, true), ...along(0.3, true)] }),
       thing('mirror', { type: 'mirror', extra: true, surface: wood, place: { above: 'basin' } }),
-      set.washer && where.area > 5.5 && thing('washer', { type: 'washer', extra: true, place: [...clear(0.6), ...along(0.6, true)] }),
+      set.washer && where.area > 5.5 && thing('washer', { from: 'washer', extra: true, place: [...clear(0.6), ...along(0.6, true)] }),
       where.area > 6 && has('cupboard', 0.9) && [
         thing('cupboard', { from: 'dresser', extra: true, options: { width: 0.8, height: 1.1, rows: 4 }, place: along(0.6) }),
         thing('vase', { from: 'vase', extra: true, place: { on: 'cupboard' } }),

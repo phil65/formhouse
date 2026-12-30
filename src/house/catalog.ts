@@ -314,8 +314,23 @@ export function restHeight(type: string, height: number): number {
   return RESTS[type]?.(height) ?? height * (CATALOG[type]?.top ?? 1)
 }
 
-/** The sink in kitchen units of this size: how far right of their middle, its width and its depth. */
-export function sinkOf([w, d]: readonly number[]): { at: number; width: number; depth: number } {
+/** The sink in kitchen units of this size, measured from the middle to the right and back. */
+export function sinkOf(
+  [w, d]: readonly number[],
+  parts?: Part[],
+): { at: number; back?: number; width: number; depth: number } {
+  // A piece can put its bowl elsewhere, or be stretched to fit a wall.
+  const hole = parts?.find((part) => part.name === 'worktop')?.cut?.[0]
+  if (parts && hole?.size) {
+    const [width, depth] = extentOfParts(parts).size
+    const [x, y] = [w! / width, d! / depth]
+    return {
+      at: (hole.at?.[0] ?? 0) * x,
+      back: (hole.at?.[1] ?? 0) * y,
+      width: hole.size[0] * x,
+      depth: hole.size[1] * y,
+    }
+  }
   return { at: w! * 0.16, width: Math.min(0.56, w! * 0.4), depth: Math.min(0.38, d! * 0.62) }
 }
 
@@ -324,16 +339,16 @@ export function sinkOf([w, d]: readonly number[]): { at: number; width: number; 
  * kitchen beside the sink and before the wall cupboards, on others in the middle.
  */
 export function restSpot(
-  on: Pick<HouseObject, 'type' | 'size' | 'parts' | 'from'>,
+  on: Pick<HouseObject, 'type' | 'as' | 'size' | 'parts' | 'from'>,
   [w, d]: readonly number[],
 ): [number, number] {
-  if (on.type !== 'kitchen') return [0, 0]
+  if ((on.as ?? on.type) !== 'kitchen') return [0, 0]
   const size = objectSize(on)
-  const { at, width } = sinkOf(size)
+  const { at, width } = sinkOf(size, on.parts)
   const end = size[0] / 2
   const [left, right] = [at - width / 2 - 0.02, at + width / 2 + 0.02]
   // At the left end stands the kettle.
-  const x = w! <= end - right ? (right + end) / 2 : (left - end + (wallCupboards(size[2]) ? 0.33 : 0)) / 2
+  const x = w! <= end - right ? (right + end) / 2 : (left - end + (!on.as && wallCupboards(size[2]) ? 0.33 : 0)) / 2
   return [x, Math.max(0, (size[1] - d!) / 2 - 0.03)]
 }
 

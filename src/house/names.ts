@@ -147,7 +147,7 @@ function plainName(house: House, found: Found, words: Words): Name {
     case 'scene':
       return [words.garden]
     case 'object':
-      return [found.item.name ?? typeName(found.item.type, words)]
+      return [found.item.name ?? typeName(found.item.as ?? found.item.type, words)]
     case 'wall':
       return wallName(found.floor, found.item, words)
     case 'opening':

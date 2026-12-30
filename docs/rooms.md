@@ -169,7 +169,9 @@ All of this works for whoever furnishes by hand as well, in `place` of an op:
 - The workshop starts as a wood shop. For example, `"from": "workshop", "options": { "trade": "smith" }` gives it
   an anvil and a horseshoe on the bench, with a fire where there is room. Small rooms give up extras first, such as a second table or the ladder.
 - They only name [standard pieces](props.md#standard-pieces) as kinds. So a look furnishes them in its own way: with [examples/gnome](../examples/gnome) each becomes one
-  for gnomes, with [examples/midcentury](../examples/midcentury) one of the fifties. By default the kitchen units, the stove, the fridge and all with water are from the catalog: of a look they only take the `wood`.
+  for gnomes, with [examples/midcentury](../examples/midcentury) one of the fifties. In the [bath and kitchen](props.md#bath-and-kitchen)
+  a look can replace `bathtub`, `shower`, `basin`, `toilet`, `washer`, `sinkunit`, `stove` and `fridge`. The usual sink unit and a fitted run
+  both have the id `units`.
 - Each says [what it can be used as](programs.md#what-a-file-says-about-itself), for `findInStock`.
 - `STANDARD_ROOMS`, `standardRooms()` and `standardRoom('living')` list them as the pieces are, with options and text. To make one's own, copy the text from [rooms/](../rooms).
 

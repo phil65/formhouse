@@ -16,6 +16,8 @@
     "stuff": "wood"
   },
   "kinds": {
+    "fridge": "larder.prop.ts",
+    "bathtub": "caskbath.prop.ts",
     "armchair": "toadstool.prop.ts",
     "chair": "logstool.prop.ts",
     "coffeetable": "stump.prop.ts",

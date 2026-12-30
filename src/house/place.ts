@@ -445,7 +445,7 @@ function placeAt(
   const object = standingFree(given)
   const others: House = { ...house, objects: house.objects.filter((o) => o.id !== object.id) }
   const [width, depth] = objectSize(object)
-  const stands = standing(object.type)
+  const stands = standing(object.as ?? object.type)
   const outdoor = CATALOG[object.type]?.outdoor === true
   const { along, distance = 1.5 } = place
 
@@ -802,9 +802,10 @@ function placeAt(
   /** Spots around another object. */
   function* beside(base: HouseObject): Generator<Placement & { cost: number }> {
     const [bw, bd] = objectSize(base)
-    const isTable = TABLES.includes(base.type)
+    const isTable = TABLES.includes(base.as ?? base.type)
     const chair = object.type === 'chair' && isTable
-    const backs = standing(base.type) === 'wall' || standing(base.type) === 'hung' || hasBackToWall(house, base)
+    const usual = standing(base.as ?? base.type)
+    const backs = usual === 'wall' || usual === 'hung' || hasBackToWall(house, base)
     const sides = place.side ? [place.side] : (['right', 'left', 'front', 'behind'] as const)
     // Beside the lamp on the desk is on the desk as well.
     const isLoose = stands !== 'hung' && stands !== 'ceiling' && !isUnder(house, object, base)
@@ -1125,8 +1126,8 @@ export function restFor(house: House, stands: string, said: string): { base: Hou
 }
 
 /** Where something this wide and deep is put down on a surface: how far to the right of the middle of the thing and to its front. */
-function spotOn(base: HouseObject, { areas }: Rest, size: readonly number[]): P2 {
-  if (base.type === 'kitchen' && areas[0]![1] < 0) return restSpot(base, size)
+function spotOn(base: HouseObject, { areas, name }: Rest, size: readonly number[]): P2 {
+  if ((base.as ?? base.type) === 'kitchen' && (name === undefined || name === 'worktop')) return restSpot(base, size)
   const share = ([l, f, r, b]: Rect) => (r - l) * (b - f)
   const [l, f, r, b] = areas.reduce((a, one) => (share(one) > share(a) + 1e-6 ? one : a))
   return [(l + r) / 2, -(f + b) / 2]

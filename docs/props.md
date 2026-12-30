@@ -36,11 +36,14 @@ export default function armchair(where: Where, dice: Dice, set: OptionsOf<typeof
   12 at most. `propOptions(text)` reads them as one JSON Schema without making the piece. The function gets all of them.
 - **`part(name, { … })`** makes a shape and checks it at once, so a mistake has its line. All shapes with their fields, and examples of the unusual
   ones: [parts](parts.md); the types of `formhouse/piece` say the same in an editor. Each name is there once. It gives the part back, and
-  only what the function gives back counts: `{ name?, lift?, parts }`. Lists in lists are fine, `false` and `undefined` are left out. What was
+  only what the function gives back counts: `{ name?, as?, lift?, parts }`. Lists in lists are fine, `false` and `undefined` are left out. What was
   made but not given back is a warning with its line.
 - **`dice`** is chance by name: `between`, `whole`, `pick`, `chance`. The same name and seed always give the same number, so one more decision
   changes none of the others: name them after what they are for.
 - **`where.high`** is how high the room is, 2.5 where nobody knows. A piece hears nothing else: where it stands depends on how large it is.
+- A piece can say which catalog type it serves as. For example, `return { as: 'stove', parts }` gives it the usual 10,000 W and the
+  translated name of a stove. An explicit `power` or `name` wins. A seat such as `as: 'toilet'` also puts the camera at sitting height.
+  The shape and joints still come from the parts. The house may set `as` on a custom object too. Freezing keeps it.
 - `lift` is how high it hangs where the house says nothing else.
 - `rest: true` on a part says that things can stand on it: a board, a table top, a seat. In the house a vase then has `stands: 'shelf/middle'`, with the name of
   the part, and stays on it when the shelf is moved or gets taller. The highest of them is the top, what `stands: 'shelf'` means; those as high as that one (the
@@ -198,6 +201,8 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 | `artwall` | A freestanding gallery wall with a print on either side | `width`, `paint`, `wood` |
 | `barberchair` | A hydraulic chair with a headrest, padded arms and a ribbed footplate | `fabric`, `metal`, `accent`, `headrest` |
 | `barrel` | A wooden cask with iron hoops and a bung | `height`, `wood`, `metal` |
+| `basin` | One or two washbasins above drawers, a pedestal or a washstand with towels | `basins`, `era`, `wood`, `metal`, `soft` |
+| `bathtub` | A soaking bath with a mixer at the foot, on a plinth, on feet or in a wooden surround | `length`, `era`, `filled`, `wood`, `metal` |
 | `bed` | A bed for one or two with a blanket draped over the sides | `width`, `head`, `era`, `wood`, `soft`, `cover`, `throw`, `accent` |
 | `bench` | A bench of boards, for a garden or a hall | `width`, `back`, `boards`, `frame`, `wood`, `metal`, `pads`, `soft` |
 | `board` | A framed chalkboard with a cafe menu | `width`, `wood`, `accent` |
@@ -224,9 +229,11 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 | `floorlamp` | A floor lamp on a plate or three wooden legs | `height`, `shade`, `foot`, `wood`, `metal`, `shadeShape` (cone, drum or bell), `soft` |
 | `flowersteps` | A stepped stand of deep buckets of long stemmed cut flowers | `width`, `wood`, `metal`, `accent` |
 | `fountain` | A stone basin with a column, up to two bowls and optional jets | `width`, `height`, `bowls`, `jets`, `stone`, `water` |
+| `fridge` | A refrigerator with a separate freezer, rounded single door or panelled ice chest | `era`, `enamel`, `wood`, `metal`, `right` |
 | `gazebo` | A folding gazebo: a pointed roof of cloth on four thin legs | `width`, `depth`, `height`, `walls`, `lights`, `fabric`, `accent`, `metal` |
 | `hearth` | A stone hearth with logs, an oak mantel and a hood up to the ceiling | `width`, `stone`, `wood`, `lit` |
 | `hydrant` | A fire hydrant, as it stands at the kerb of a city | `height`, `paint`, `caps` |
+| `island` | A kitchen island with a thick chopping block, drawers and a pot shelf | `width`, `era`, `wood`, `metal` |
 | `jetty` | A jetty of boards on posts, from the shore out into the water | `long`, `wide`, `high`, `posts`, `ladder`, `wood` |
 | `jug` | An earthenware jug with a pair of pewter cups | `cups`, `accent`, `metal` |
 | `kitchenrun` | A fitted kitchen with a continuous worktop, appliances, wall cupboards and an optional right return | `width`, `shape`, `equipment`, `upper`, `fridge`, `wood`, `accent`, `metal` |
@@ -252,16 +259,20 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 | `sewingmachine` | A cast sewing machine with a hand wheel, thread, needle and cloth under the foot | `metal`, `accent`, `fabric` |
 | `shelf` | A bookcase with rows spaced to fit books and a centre divider when wider than 1 m | `width`, `height`, `boards`, `back`, `full`, `wood`, `accent` |
 | `shoebench` | Hall bench with two slatted shoe racks and a loose seat pad | `pairs`, `pad`, `wood`, `metal`, `fabric` |
+| `shower` | A glass enclosure with a sliding door, rain head and mixer over a drained tray | `width`, `era`, `wood`, `metal` |
 | `signpost` | A signpost at a way, with the names on its boards | `height`, `arms`, `long`, `wood`, `board`, `letters` |
+| `sinkunit` | A sink and draining board with sliding cupboards below and optional wall cupboards | `width`, `upper`, `era`, `wood`, `fronts`, `metal` |
 | `sofa` | A sofa with seats to fit its width. `era` gives it low, rolled or square arms | `width`, `arms`, `era`, `wood`, `fabric`, `cloth`, `pillows`, `accent` |
 | `stall` | A market stall with a striped awning and two tiers of goods | `width`, `goods`, `wood`, `accent`, `snow` |
 | `stepstool` | A two-step stool with notched cheeks, a hand slot and inset grip strips | `width`, `slot`, `wood`, `accent` |
 | `stool` | A round stool on splayed legs with a footrest | `height`, `wood`, `metal` |
+| `stove` | A range with an oven below an induction hob, gas burners or a wood-fired iron plate | `era`, `enamel`, `metal`, `accent` |
 | `streetlamp` | A lantern on a post or hanging from an arm | `height`, `form`, `lantern`, `metal`, `light` |
 | `table` | A dining table with extra legs on oblong tops over 2.2 m | `shape`, `width`, `depth`, `era`, `wood`, `top`, `runner`, `soft` |
 | `tablelamp` | A small lamp for a table or a chest | `height`, `base`, `stuff`, `accent`, `wood`, `metal`, `shadeShape` (cone, drum or bell), `soft` |
 | `taskchair` | A swivel chair with a padded back and five castors | `fabric`, `metal`, `arms`, `high` |
 | `tent` | A dome tent for a garden or a camp: two poles cross over it, one goes in from its front | `width`, `height`, `open`, `porch`, `ropes`, `fabric`, `accent`, `metal` |
+| `toilet` | A glazed bowl with a lifting lid and a concealed, close coupled or raised cistern | `era`, `wood`, `metal` |
 | `tools` | A board with a hammer, a handsaw, tongs and chisels | `width`, `wood`, `metal`, `accent` |
 | `trafficlight` | A traffic light: a pole at a corner, with an arm out over the road | `height`, `arm`, `lit`: red, yellow, green or none, `case`, `metal` |
 | `treadmill` | A treadmill with side steps, handrails and a raised control panel | `length`, `metal`, `accent` |
@@ -271,6 +282,7 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 | `wallshelf` | A wall shelf on folded steel brackets, with an optional lip for pictures | `width`, `use`, `wood`, `metal`, `accent` |
 | `wallunit` | Uprights and shelves with optional cupboards and a double bay for a desk or television | `bays`, `levels`, `centre`, `cupboards`, `wood`, `soft`, `metal` |
 | `wardrobe` | A wardrobe with doors; how many follows from its width | `width`, `height`, `era`, `drawers`, `mirror`, `wood`, `metal` |
+| `washer` | A washing machine with a glass porthole or a top lid, with an optional tumble dryer | `dryer`, `era`, `metal`, `accent` |
 | `washstand` | A barber basin with a swan neck tap, lotions and a framed mirror | `width`, `wood`, `accent`, `arch` |
 | `weights` | Two tiers of dumbbells with a full height mirror behind them | `pairs`, `metal`, `mirror` |
 | `well` | A stone well with an open rim and optional roof and winch | `width`, `covered`, `stone`, `wood`, `roof`, `snow` |
@@ -284,7 +296,7 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
   one. **To make one's own, copy the text** into `my-sofa.prop.ts` and change it.
 - Each says [what it can be used as and where it fits](programs.md#what-a-file-says-about-itself): `findInStock(STOCK, { role: 'seat' })`.
 - A text is only loaded when a house names the piece. A later release may draw one differently; `freezeHouse` keeps it as it is.
-- [examples/gnome](../examples/gnome) is a look with six pieces of its own, a toadstool for an armchair and a leaf for a blanket. It furnishes any
+- [examples/gnome](../examples/gnome) is a look with pieces of its own, a toadstool for an armchair and a leaf for a blanket. It furnishes any
   house that only names kinds. [examples/midcentury](../examples/midcentury) does the same with furniture of the fifties: slanted legs, bent shells.
 
 ### Fitted furniture
@@ -305,6 +317,17 @@ including the spaces left out for knees and a screen.
   For an island to eat at, use `shape: "island", equipment: "storage"`. To put things on the counter, use `stands: "id/worktop"`
   or `"id/return"` with the id of the run. Keep clear of the sink and hob.
 
+### Bath and kitchen
+
+`basin` takes `basins: 2` for two bowls on a 1.4 m stand. The washing machine takes `dryer: true` for a stack.
+Use `filled: false` for an empty bathtub. In a room, the id of the bathtub is still `tub`.
+The gnome look gives it a cask and keeps food in a hollow stump. The midcentury look pairs a two-tone fridge with a coil range.
+
+`sinkunit` fits where there is no room for a fitted kitchen. Use `upper: false` under a window. The separate `island` is a table
+with drawers. A piece with `as: 'kitchen'` marks a part called `worktop` with `rest: true` and cuts the sink out of it first.
+Then `place: { on: 'units' }` uses the worktop and leaves the bowl free, even with shelves above it. Use a shelf by name,
+such as `units/wall 1 shelf`. Slide one door of each pair at a time.
+
 ### Japanese rooms
 
 [The Japanese look](../examples/japanese/japanese.look.json) and its pieces are named from `examples/`, as in
@@ -314,6 +337,7 @@ so the whole piece is higher. Use `laid: false` for a bare top.
 
 | Kind | What stands there |
 | --- | --- |
+| `bathtub` | A deep wooden ofuro with a stool and pail for washing beside it |
 | `table`, `coffeetable` | Chabudai, round or oblong |
 | `chair`, `armchair` | A zabuton or a legless chair with a curved back |
 | `sofa`, `bench` | A low wooden platform with loose cushions |

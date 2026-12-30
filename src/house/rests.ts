@@ -2,11 +2,11 @@
  * What things stand on: table tops, the boards of a shelf, seats. A thing says it in `stands` ("shelf/middle"), and how high
  * it is follows from there, so it stays on its board when that gets another height.
  */
-import { CATALOG, objectSize, partBoxes, restHeight, wallCupboards } from './catalog.js'
+import { CATALOG, objectSize, partBoxes, restHeight, sinkOf, wallCupboards } from './catalog.js'
 import { stretchOf } from './joints.js'
 import type { House, HouseObject, P2, P3, Part, Rect } from './schema.js'
 
-type Thing = Pick<HouseObject, 'type' | 'size' | 'parts' | 'from'>
+type Thing = Pick<HouseObject, 'type' | 'as' | 'size' | 'parts' | 'from'>
 type Things = Pick<House, 'objects'>
 
 /** A surface of a thing, in its own frame and as large as it is there. */
@@ -100,6 +100,9 @@ export function restsOf(object: Thing): Rest[] {
       .filter(({ isSaid }) => isSaid)
       .map((one) => stretched(object, one))
       .sort((a, b) => b.height - a.height)
+    // A worktop remains the default even with cupboards above it. Keep those boards addressable too.
+    if (object.as === 'kitchen' && all.some(({ name }) => name === 'worktop'))
+      return all.map(({ isSaid: _, ...one }) => one)
     // The seats of a sofa, the boards of a bench: what is as high as the highest is the top with it, and needs no name.
     const { height } = all[0]!
     const isTop = (one: Rest) => one.height > height - 0.01
@@ -107,7 +110,7 @@ export function restsOf(object: Thing): Rest[] {
     return [top, ...all.flatMap(({ isSaid: _, ...one }) => (one.name && !isTop(one) ? [one] : []))]
   }
   const whole = wholeOf(object)
-  const top: Rest = { height: restHeight(object.type, high), areas: [whole] }
+  const top: Rest = { height: restHeight(object.as ?? object.type, high), areas: [whole] }
   if (object.type !== 'kitchen' || !wallCupboards(high)) return [top]
   return [{ name: CUPBOARDS, height: high, areas: [[whole[0], depth / 2 - 0.35, whole[2], whole[3]]] }, top]
 }
@@ -115,6 +118,7 @@ export function restsOf(object: Thing): Rest[] {
 /** The surface of a thing with this name, also of a part that doesn't say that one can stand on it; without a name its top. */
 export function restNamed(object: Thing, name?: string): Rest | undefined {
   const rests = restsOf(object)
+  if (name === undefined && object.as === 'kitchen') return rests.find((one) => one.name === 'worktop') ?? rests[0]
   if (name === undefined) return object.type === 'kitchen' ? rests.at(-1) : rests[0]
   const said = rests.find((one) => one.name === name)
   if (said || !object.parts) return said
@@ -163,8 +167,12 @@ export function pointOn({ position, rotation }: Pick<HouseObject, 'position' | '
 }
 
 /** Whether a point of the room is over a surface of a thing. */
-export function isOver(object: HouseObject, { areas }: Rest, point: P2, margin = 0.02): boolean {
+export function isOver(object: HouseObject, { areas, name }: Rest, point: P2, margin = 0.02): boolean {
   const [x, y] = pointOn(object, point)
+  if (object.as === 'kitchen' && name === 'worktop') {
+    const { at, width, depth, back = 0 } = sinkOf(objectSize(object), object.parts)
+    if (Math.abs(x - at) < width / 2 && Math.abs(y - back) < depth / 2) return false
+  }
   return areas.some(([l, f, r, b]) => x > l - margin && x < r + margin && y > f - margin && y < b + margin)
 }
 

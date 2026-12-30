@@ -27,7 +27,9 @@ export type PropText =
  * The file of a piece, with options for its sliders when it has programs; `{ op: 'set', id, item: { from, options, seed } }`
  * then names it in the house. `problem`: why it can't be one.
  */
-export async function propText(object: Pick<HouseObject, 'type' | 'name' | 'parts' | 'recipe'>): Promise<PropText> {
+export async function propText(
+  object: Pick<HouseObject, 'type' | 'name' | 'as' | 'parts' | 'recipe'>,
+): Promise<PropText> {
   const { type, name, parts, recipe } = object
   if (type !== 'custom' || !parts?.length) return { problem: 'only a piece made of parts can be a file' }
   let fixed: string | undefined
@@ -40,7 +42,7 @@ export async function propText(object: Pick<HouseObject, 'type' | 'name' | 'part
       fixed = wrong
     }
   }
-  const text = asTheyAre(name, parts)
+  const text = asTheyAre(name, parts, object.as)
   const wrong = await differs({ text, options: {} }, parts)
   return wrong ? { problem: wrong } : { text, options: {}, ...(fixed !== undefined && { fixed }) }
 }
@@ -216,9 +218,9 @@ const literal = (fields: object) => {
   return written.length ? `{ ${written.join(', ')} }` : '{}'
 }
 
-function asTheyAre(name: string | undefined, parts: Part[]): string {
+function asTheyAre(name: string | undefined, parts: Part[], as?: string): string {
   const calls = named(parts).map(({ name, ...fields }) => `      part(${JSON.stringify(name)}, ${literal(fields)}),\n`)
-  const own = name ? `    name: ${JSON.stringify(name)},\n` : ''
+  const own = (name ? `    name: ${JSON.stringify(name)},\n` : '') + (as ? `    as: ${JSON.stringify(as)},\n` : '')
   return `export default function () {\n  return {\n${own}    parts: [\n${calls.join('')}    ],\n  }\n}\n`
 }
 

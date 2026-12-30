@@ -27,6 +27,7 @@ import { validateObject } from './validate.js'
 export type Piece = Pick<
   HouseObject,
   | 'type'
+  | 'as'
   | 'name'
   | 'size'
   | 'surface'
@@ -64,6 +65,7 @@ export const isOutdoor = ({ type, outdoor }: Pick<Piece, 'type' | 'outdoor'>): b
 
 const LOOKS = [
   'type',
+  'as',
   'size',
   'surface',
   'accent',
@@ -204,7 +206,7 @@ export function placeInSight(house: House, piece: Piece, sight: Sight): Placemen
     const copy = { ...house, objects: [...house.objects, { ...object, ...spot } as HouseObject] }
     return { spot, fine: !placementWarnings(copy, ['new']).length }
   }
-  if (selected && selected.floor === floor?.id && (CATALOG[piece.type]?.stands ?? 'free') === 'free') {
+  if (selected && selected.floor === floor?.id && (CATALOG[piece.as ?? piece.type]?.stands ?? 'free') === 'free') {
     const beside = attempt({ next_to: selected.id })
     if (beside.fine) return beside.spot
   }
@@ -270,7 +272,7 @@ export function spotAt(house: House, piece: Piece, floorId: string | undefined, 
 
 /** Whether a piece belongs into the room of another one, as far as the names of the rooms tell. */
 function fitsBeside(house: House, object: HouseObject, piece: Piece): boolean {
-  const belongs = groupOf(piece.type)?.rooms
+  const belongs = groupOf(piece.as ?? piece.type)?.rooms
   const floor = house.floors.find((f) => f.id === object.floor)
   const room = floor && roomAt(floor, object.position)
   const fits = (r: Room) => belongs?.test(r.name) || belongs?.test(r.id)
@@ -290,7 +292,7 @@ function roomInSight(floor: Floor, sight: Sight, selected: HouseObject | undefin
     const [w, s, e, n] = bounds(room.outline)
     return (e - w) * (n - s)
   }
-  const belongs = groupOf(piece.type)?.rooms
+  const belongs = groupOf(piece.as ?? piece.type)?.rooms
   return (
     beside ??
     rooms.find((room) => belongs?.test(room.name) || belongs?.test(room.id)) ??

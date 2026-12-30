@@ -24,4 +24,4 @@ export function footingAt(house: House, object: HouseObject): number {
 
 /** Metres above the ground, of somebody who sits on it or stands beside it. */
 export const eyesAt = (house: House, object: HouseObject): number =>
-  SEATS.includes(object.type) ? restingPose(house, object).z + SITTING : footingAt(house, object) + EYES
+  SEATS.includes(object.as ?? object.type) ? restingPose(house, object).z + SITTING : footingAt(house, object) + EYES

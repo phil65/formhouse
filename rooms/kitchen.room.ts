@@ -9,10 +9,10 @@ export const meta = {
 export const options = {
   fitted: { type: 'boolean', default: false, description: 'Try a single fitted run with opening fronts on a clear wall of at least 2.2 m' },
   seats: { type: 'integer', minimum: 0, maximum: 8, default: 4, description: 'At a table, as far as there is room' },
-  fronts: { type: 'string', enum: ['any', 'light', 'wood', 'color'], default: 'any' },
+  fronts: { type: 'string', enum: ['any', 'light', 'wood', 'color'], default: 'any', description: 'Finish of the doors' },
   full: { type: 'number', minimum: 0, maximum: 1, multipleOf: 0.1, default: 0.6, description: 'How much else there is: a dresser, a shelf, plants' },
   tidy: { type: 'number', minimum: 0, maximum: 1, multipleOf: 0.1, default: 0.7, description: 'How straight everything stands' },
-  colors: { type: 'string', enum: ['any', 'earth', 'sea', 'berry', 'forest', 'plain'], default: 'any' },
+  colors: { type: 'string', enum: ['any', 'earth', 'sea', 'berry', 'forest', 'plain'], default: 'any', description: 'Palette for the room' },
   wood: { type: 'string', anyOf: [{ enum: ['any'] }, { format: 'color' }], default: 'any', description: 'Of the units, as the furniture of a look; any: as in the colors' },
   paint: { type: 'string', anyOf: [{ enum: ['none'] }, { format: 'color' }], default: 'none', description: 'Of the walls' },
 } as const
@@ -37,7 +37,7 @@ export default function kitchen(where: Where, dice: Dice, set: OptionsOf<typeof 
   const colors = COLORS[set.colors === 'any' ? dice.pick('colors', KINDS) : set.colors]
   const wood = set.wood === 'any' ? colors.wood : set.wood
   const fronts = set.fronts === 'any' ? dice.pick('fronts', ['light', 'light', 'wood', 'color'] as const) : set.fronts
-  const units = { surface: { light: colors.soft, wood, color: colors.fabric }[fronts], accent: wood }
+  const finish = { light: colors.soft, wood, color: colors.fabric }[fronts]
   const turn = (name: string, most = 12) => Math.round(dice.between(name, -most, most) * (1 - set.tidy))
   const has = (name: string, share: number) => dice.chance(name, Math.min(1, share * set.full * 1.6))
 
@@ -48,13 +48,13 @@ export default function kitchen(where: Where, dice: Dice, set: OptionsOf<typeof 
     const sides = [near, far]
     return (high ? free : low) >= 0.8 + STOVE + more && [
       thing('units', {
-        type: 'kitchen', ...units, size: [width, 0.62, high ? 2.1 : 0.9],
+        from: 'sinkunit', options: { width, upper: high, fronts: finish, ...(set.wood !== 'any' && { wood }) },
         // The rest stands beside them, away from the corner.
         place: [{ ...place, along, clear: 0.9 }, { ...place, clear: 0.9 }],
       }),
-      thing('stove', { type: 'stove', place: sides.map((side) => ({ next_to: 'units', side, distance: 0.01 })) }),
+      thing('stove', { from: 'stove', place: sides.map((side) => ({ next_to: 'units', side, distance: 0.01 })) }),
       thing('fridge', {
-        type: 'fridge',
+        from: 'fridge',
         place: [
           ...sides.flatMap((side) => [
             { next_to: 'stove', side, distance: 0.02 },
@@ -78,7 +78,7 @@ export default function kitchen(where: Where, dice: Dice, set: OptionsOf<typeof 
       from: 'kitchenrun',
       options: {
         width: step(free - 0.1, 0.1, 2.1, 4.8),
-        ...(set.fronts !== 'any' && { accent: units.surface }),
+        ...(set.fronts !== 'any' && { accent: finish }),
         ...(set.wood !== 'any' && { wood }),
       },
       place: [{ ...place, along: end, clear: 0.9 }, { ...place, clear: 0.9 }],

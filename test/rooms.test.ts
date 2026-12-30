@@ -19,6 +19,7 @@ import {
   type Opening,
   type P2,
   packHouse,
+  objectSize,
   type Props,
   type Room,
   settleRooms,
@@ -27,6 +28,7 @@ import {
   validateHouse,
 } from '../src/index'
 import { footprint, roomFaces } from '../src/house/place'
+import { eyesAt } from '../src/house/eyes'
 import { liftOf } from '../src/house/rests'
 import { createTools } from '../src/agent/tools'
 import { clearOutline, pointInPolygon } from '../src/house/plan'
@@ -755,4 +757,26 @@ describe('as data', () => {
     const house = plain()
     expect(() => applyOps(house, [{ op: 'remove', id: 'living.sofa' }])).toThrow('living.sofa')
   })
+})
+
+test('old room ids still take changes and seats still put eyes at sitting height', async () => {
+  const home = houseOf('usual', {
+    id: 'one',
+    from: 'bath',
+    options: { wash: 'both' },
+    changes: { tub: { name: 'Soak' }, washer: { options: { dryer: true } }, basin: { options: { basins: 2 } } },
+  })
+  const { house, problems } = await fillProps(home, {})
+  expect(problems).toEqual([])
+  const get = (id: string) => house.objects.find((one) => one.id === 'one.' + id)!
+  expect(get('tub')).toMatchObject({ name: 'Soak', from: 'bathtub' })
+  expect(objectSize(get('basin'))[0]).toBe(1.4)
+  expect(objectSize(get('washer'))[2]).toBe(1.7)
+  for (const [id, type] of Object.entries({ tub: 'bathtub', toilet: 'toilet', shower: 'shower' })) {
+    const object = get(id)
+    expect(object.as).toBe(type)
+    expect(eyesAt(house, object)).toBe(eyesAt(house, { ...object, type, as: undefined }))
+  }
+  const settled = await settleRooms(home, {})
+  expect(settled.house.objects.some((object) => object.as !== undefined)).toBe(false)
 })

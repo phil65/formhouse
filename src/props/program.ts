@@ -51,7 +51,7 @@ export type Placed = Required<Pick<Put, 'id' | 'from' | 'at' | 'turn'>> &
   Pick<Put, 'options' | 'seed'> & { line: number | undefined }
 
 /** What came of a run; with an error there are no parts. */
-export interface Made extends Pick<Prop, 'name' | 'lift' | 'faults'> {
+export interface Made extends Pick<Prop, 'name' | 'as' | 'lift' | 'faults'> {
   parts: Part[]
   puts: Placed[]
 }
@@ -151,9 +151,9 @@ export const rounded = (value: unknown): unknown =>
 function sorted(value: unknown, made: Map<string, { helper: string; line: number | undefined }>): Made {
   const like = 'give back { name, parts: [part(…), …] }'
   if (!isRecord(value) || !Array.isArray(value.parts)) return broken(error(`gives back ${got(value)}: ${like}`))
-  const { parts: given, name, lift, ...more } = value
+  const { parts: given, name, as, lift, ...more } = value
   const [odd] = Object.keys(more)
-  if (odd) return broken(error(`gives back "${odd}", but there is only name, lift and parts`))
+  if (odd) return broken(error(`gives back "${odd}", but there is only name, as, lift and parts`))
   const parts: Part[] = []
   const puts: Placed[] = []
   const back = new Set<string>()
@@ -177,6 +177,7 @@ function sorted(value: unknown, made: Map<string, { helper: string; line: number
   // With things on it only it is one, too.
   const wrong = wrongPiece({
     ...(name !== undefined && { name }),
+    ...(as !== undefined && { as }),
     ...(lift !== undefined && { lift }),
     parts: parts.length ? parts : [{ shape: 'box', size: [1, 1, 1], surface: 'wood' }],
   })
@@ -185,6 +186,7 @@ function sorted(value: unknown, made: Map<string, { helper: string; line: number
     parts,
     puts,
     ...(typeof name === 'string' && { name }),
+    ...(typeof as === 'string' && { as }),
     ...(typeof lift === 'number' && { lift }),
     faults: lost([...made].filter(([name]) => !back.has(name))),
   }

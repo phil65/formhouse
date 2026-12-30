@@ -419,7 +419,7 @@ describe('what is wrong with one', () => {
     expect(await said(back('[a]'))).toEqual([[undefined, expect.stringContaining(`: ${like}`)]])
     expect(await said(back('undefined'))).toEqual([[undefined, `gives back null: ${like}`]])
     expect(await said(back('{ parts: [a], colour: 1 }'))).toEqual([
-      [undefined, 'gives back "colour", but there is only name, lift and parts'],
+      [undefined, 'gives back "colour", but there is only name, as, lift and parts'],
     ])
     expect(await said(back('{ parts: [a, a] }'))).toEqual([[2, 'gives back "a" twice']])
     expect(await said(back(`{ parts: [{ name: 'b', shape: 'box' }] }`))).toEqual([

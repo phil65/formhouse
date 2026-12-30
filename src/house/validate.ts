@@ -375,6 +375,11 @@ function checkRelations(house: House, say: Say) {
       const hint = near.length ? `did you mean ${near.map((t) => `"${t}"`).join(', ')}?` : 'use "custom" with parts'
       say(where, `there is no type "${object.type}"; ${hint}`, object, 'type')
     }
+    if (object.as !== undefined) {
+      if (object.type !== 'custom') say(where, 'as is only for type "custom", leave it out', object, 'as')
+      else if (object.as === 'custom' || !Object.hasOwn(CATALOG, object.as))
+        say(where, `as needs a catalog type such as "stove", got "${object.as}"`, object, 'as')
+    }
     if (object.type === 'custom' && object.from === undefined && !object.parts?.length)
       say(where, 'type "custom" needs parts, or the name of a file in from', object, 'parts')
     if (object.from !== undefined) {
