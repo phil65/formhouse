@@ -1,6 +1,6 @@
 /** A lake: round, with an uneven shore. */
 import type { P2 } from '../../house/schema.js'
-import { chance, mm, reach, towards } from '../dice.js'
+import { angleOf, chance, mm, reach, towards } from '../dice.js'
 import { type Body, LEVEL } from './body.js'
 
 const BANK = 4.5
@@ -39,7 +39,7 @@ export function lakeAt(middle: P2, wide: number, name: string | undefined, seed:
       const far = reach(dx, dy)
       // Far away its bays don't matter.
       if (far > 4 * wide + 60) return wide * WIDEST - far
-      return radius((Math.atan2(dy, dx) * 180) / Math.PI) - far
+      return radius(angleOf([dx, dy])) - far
     },
     bank: BANK,
     cut,

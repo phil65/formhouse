@@ -1,3 +1,4 @@
+import { Glob } from 'bun'
 import { describe, expect, test } from 'bun:test'
 import { checkHouse, type House, type P2 } from '../src/index.js'
 import {
@@ -96,6 +97,21 @@ describe('the same file', () => {
     expect(kept.map((plot) => ({ ...plot }))).toEqual(kept.map(({ id }) => old.get(id)!))
     expect(village.plots.length - kept.length).toBeLessThan(6)
   })
+})
+
+test('nothing is reckoned with powers and lengths in which engines differ', async () => {
+  // In a style `Math` is steady (`src/sandbox/generator.ts`), only `**` is as the engine has it.
+  const broken = /\*\*(?!\s*\d+(?![\d.]))/
+  for (const [folder, wrong] of [
+    ['src/scenery', new RegExp(`Math\\.(hypot|pow|cbrt)\\b|${broken.source}`)],
+    ['styles', broken],
+  ] as const)
+    for (const name of new Glob('**/*.ts').scanSync(folder)) {
+      // Those are written from styles/.
+      if (name.startsWith('styles/')) continue
+      const code = (await Bun.file(`${folder}/${name}`).text()).replaceAll(/\/\*[^]*?\*\/|\/\/.*/g, '')
+      expect([name, wrong.exec(code)?.[0]]).toEqual([name, undefined])
+    }
 })
 
 test('another seed is another place', async () => {
