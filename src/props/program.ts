@@ -227,12 +227,17 @@ async function runOnce(
     const { parts, whole } = cutAll(list, cuts)
     const text = wholeText(whole)
     if (text) aside.push({ ...error(text, line), severity: 'warning' })
-    for (const [i, now] of parts.entries()) {
-      const { name } = list[i] as Part
-      if (now.length === 1 && now[0]!.name === name) continue
-      entries[i]!.grouped = true
-      for (const one of now) reserve(one.name!, 'part', line)
-    }
+    // First what is free now, then the new names: whoever catches the error goes on with what there was.
+    const isKept = (now: Part[], i: number) => now.length === 1 && now[0]!.name === (list[i] as Part).name
+    const free = new Set(entries.filter((_, i) => !isKept(parts[i]!, i)))
+    const names = parts.flatMap((now, i) => (isKept(now, i) ? [] : now.map(({ name }) => name!)))
+    const twice = names.find((name, i) => {
+      const entry = made.get(name)
+      return names.indexOf(name) < i || (entry && !entry.grouped && !free.has(entry))
+    })
+    if (twice) throw fail(`cutAll(parts, cuts): there is a "${twice}" already, and one of the copies would be called so, too`) // prettier-ignore
+    for (const entry of free) entry.grouped = true
+    for (const name of names) reserve(name, 'part', line)
     return parts.flat()
   }
   const groupOf = (name: unknown, fields: unknown, line: number | undefined): (Part | Put)[] => {

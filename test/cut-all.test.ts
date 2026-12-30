@@ -4,7 +4,7 @@ import { createTools } from '../src/agent/tools'
 import { blankHouse } from '../src/house/blank'
 import { partBoxes } from '../src/house/catalog'
 import { cutAll } from '../src/house/cut-all'
-import { cutFaces } from '../src/house/cuts'
+import { cutFaces, cutFaults } from '../src/house/cuts'
 import type { Cut, P3, Part } from '../src/house/schema'
 import { HouseStore } from '../src/house/store'
 import { checkProp, rebuild } from '../src/index'
@@ -79,6 +79,45 @@ describe('cutAll', () => {
     expect(() => cutAll([rail('rail', 0.5)], [PIPE])).toThrow('none of these parts is one')
   })
 
+  test('a cut of its own that a turned copy loses by the last digit is no trap', () => {
+    const row = board('row', [0, 0, 0], [1, 1, 1], { repeat: { count: 2, around: 'z', angle: 17 }, cut: [{ shape: 'box', size: [0.1, 0.1, 2], at: [0.5498, 0, -0.5] }] }) // prettier-ignore
+    const [all] = cutAll(row, [{ shape: 'box', size: [0.1, 0.1, 2], at: [0, 0, -0.5] }]).parts
+    expect(all).toHaveLength(2)
+    for (const one of all!) expect(cutFaults(one)).toEqual([])
+    // Also of a copy that the new cut doesn't meet.
+    const [beside] = cutAll(row, [{ shape: 'box', size: [0.02, 0.02, 2], at: [-0.49, -0.49, -0.5] }]).parts
+    for (const one of beside!) expect(cutFaults(one)).toEqual([])
+  })
+
+  test('meets a smooth body where it is drawn, not only where its sections are', () => {
+    const body: Part = { name: 'belly', shape: 'body', surface: 'wood', sections: [[0, 0.1, 0.1], [1, 1, 1], [2, 1, 1], [3, 0.1, 0.1]] } // prettier-ignore
+    const dent: Cut = { shape: 'box', size: [0.02, 0.1, 0.2], at: [0.52, 0, 1.4] }
+    expect(cutFaults({ ...body, cut: [dent] })).toEqual([])
+    expect(cutAll(body, [dent]).parts[0]![0]!.cut).toEqual([dent])
+  })
+
+  test('within a hole that is there already it takes nothing', () => {
+    const hole = (wide: number): Cut => ({ shape: 'box', size: [wide, 1, wide], at: [0, 0, 0.5 - wide / 2] })
+    const row = board('row', [0, 0, 0], [0.5, 0.02, 1], { repeat: { count: 3, step: [1, 0, 0] }, cut: [hole(0.2)] })
+    expect(() => cutAll(row, [hole(0.1)])).toThrow('takes nothing from any of them')
+    expect(cutAll([row, board('back', [0, 0.1, 0])], [hole(0.1)]).parts[0]).toEqual([row])
+    expect(cutAll(row, [hole(0.3)]).parts[0]!.map(({ cut }) => cut!.length)).toEqual([2, 1, 1])
+  })
+
+  test('works as far out as a part may be', () => {
+    const cut: Cut = { shape: 'box', size: [0.1, 0.1, 2], at: [250, 0, -0.5] }
+    expect(cutAll(board('far', [250, 0, 0]), [cut]).parts[0]![0]!.cut).toEqual([cut])
+    expect(cutAll(board('far', [250, 0, 0]), [{ ...cut, keep: true }]).parts[0]).toHaveLength(1)
+  })
+
+  test('stops after its time, also with what it does not cut', () => {
+    const lines = Array.from({ length: 7 }, (_, i): P3[] => [[0, i, 1], [1, i, 1]]) // prettier-ignore
+    const sheets = Array.from({ length: 40 }, (_, i): Part => ({ name: `sheet ${i}`, shape: 'sheet', lines, folds: 25, surface: 'fabric', repeat: { count: 2000, step: [0.1, 0, 0] } })) // prettier-ignore
+    const start = performance.now()
+    expect(() => cutAll([...boards, ...sheets], [{ ...PIPE, at: [0, 2, 0.5] }])).toThrow('it takes too long')
+    expect(performance.now() - start).toBeLessThan(8000)
+  }, 20_000)
+
   test('says what is wrong', () => {
     expect(() => cutAll(boards, [PIPE, { ...PIPE, at: [0, 2, 1.2] }])).toThrow(/cut 2 takes nothing from any .* nearest is part "front": .* 0\.15 m above/) // prettier-ignore
     expect(() => cutAll(boards, [])).toThrow('list of 1 to 60 shapes')
@@ -119,6 +158,22 @@ describe('cutAll in programs', () => {
     expect(missed.problems[0]).toMatchObject({ line: 3, message: expect.stringContaining('takes nothing from any of them') }) // prettier-ignore
     const twice = await checkProp(file(`const all = ${PARTS}\nreturn { parts: [all, cutAll(all, [${CUT}])] }`))
     expect(twice.problems[0]!.message).toContain('gives back "board 0" twice')
+  })
+
+  test('of pieces: names are free or taken whatever the order, and a call that fails changes nothing', async () => {
+    const slats = `const slat = part('slat', { shape: 'box', size: [0.08, 0.02, 1], at: [-0.1, 0, 0], surface: 'wood', repeat: { count: 3, step: [0.1, 0, 0] } })`
+    // This one is taken away, so its name is free.
+    const gone = `const gone = part('slat 1', { shape: 'box', size: [0.02, 0.02, 0.02], at: [0, 0, 0.49], surface: 'wood' })`
+    for (const list of ['[slat, gone]', '[gone, slat]']) {
+      const { problems, parts } = await checkProp(
+        file(`${slats}\n${gone}\nreturn { parts: cutAll(${list}, [${CUT}]) }`),
+      )
+      expect(problems.filter(({ severity }) => severity === 'error')).toEqual([])
+      expect(parts!.map(({ name }) => name)).toEqual(['slat 1', 'slat 2', 'slat 3'])
+    }
+    const caught = await checkProp(file(`${slats}\nconst other = part('slat 2', { shape: 'box', size: [1, 0.02, 0.1], at: [0, 0.1, 0], surface: 'wood' })\ntry { cutAll([slat], [${CUT}]) } catch {}\nreturn { parts: [slat, other] }`)) // prettier-ignore
+    expect(caught.parts!.map(({ name }) => name)).toEqual(['slat', 'slat 2'])
+    expect(caught.problems).toEqual([])
   })
 
   test('of the workshop, by name', async () => {
