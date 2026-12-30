@@ -28,7 +28,8 @@ const POOR = 22
 const TRIES = 3
 /** What it costs that a storey isn't divided, with its stairs in the only room. */
 const WHOLE = 12
-/** So many ways to divide a home without stairs are tried. */
+/** So many ways to divide a home without stairs are tried, and one of several flats on a storey. */
+const MOST_WAYS = 12
 const MOST_FLAT = 8
 
 /** A storey of a home as it is to be divided. */
@@ -148,7 +149,7 @@ export function* homeIn(
   areFlats: boolean,
 ): Steps<Omit<Found, 'cost'>> {
   if (!places) {
-    const around = [{ cost: 0, storeys: [framesFrom(levels[0]!.shell, MOST_FLAT)] }]
+    const around = [{ cost: 0, storeys: [framesFrom(levels[0]!.shell, MOST_WAYS)] }]
     return yield* bestOf({ levels: levels.slice(0, 1), places: around, hasStairs: false }, seed, wishes)
   }
   if (!areFlats) return yield* bestOf({ levels, places, hasStairs: true }, seed, wishes)
