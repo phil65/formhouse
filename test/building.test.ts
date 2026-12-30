@@ -4,6 +4,7 @@ import { blankHouse } from '../src/house/blank'
 import { blockedWays } from '../src/house/blocked'
 import { checkHouse } from '../src/house/check'
 import { applyOps } from '../src/house/edit'
+import { faultsAfter } from '../src/house/place'
 import type { House, HouseObject, P2, Room, Wall } from '../src/house/schema'
 import { validateHouse } from '../src/house/validate'
 import { growHouse, STYLES } from '../src/scenery/index'
@@ -288,6 +289,45 @@ test('after a change it is only what got worse', () => {
   expect(warnings([{ op: 'set', id: 'stairs', item: { surface: 'white' } }], result.house)).toEqual([])
 })
 
+test('stairs between two storeys upstairs do not hide that none lead up to them', () => {
+  const house = divided((house, inner) => {
+    inner.openings.push(door('d', 4))
+    upstairs(house, [room('first', box(0, 0, 10, 8))])
+    const [, first] = house.floors
+    const walls = first!.walls.map((one) => ({ ...one, id: `top-${one.id}` }))
+    house.floors.push({
+      ...first!,
+      id: 'second',
+      name: 'Second',
+      walls,
+      rooms: [room('second-room', box(0, 0, 10, 8))],
+    })
+    house.objects.push(thing('flight', 'stairs', [3, 5], { floor: 'upper', size: [0.95, 3.2, 2.75] }))
+  })
+  expect(told(house)).toEqual(['no stairs lead to "upper": add stairs on "ground", up to "upper"'])
+})
+
+test('also a new name, the first thing in a shell and a second gap make something new', () => {
+  const news = (before: House, ops: object[]) =>
+    applyOps(before, ops).wrong.flatMap(({ kind, message }) => (kind === 'plan' ? [message] : []))
+  const top = (house: House, inner: Wall) => {
+    inner.openings.push(door('d', 4))
+    upstairs(house, [room('studio', box(0, 0, 10, 8), { name: 'Attic' })])
+  }
+  expect(news(divided(top), [{ op: 'set', id: 'studio', item: { name: 'Bedroom' } }])).toHaveLength(1)
+  const shell = divided((house) => (house.objects = []))
+  const begun = { ...shell, objects: [thing('sofa', 'sofa', [2, 4])] }
+  expect(faultsAfter(shell, begun, ['sofa']).map(({ message }) => message)).toEqual([expect.stringContaining('into east')]) // prettier-ignore
+
+  const north = (id: string, from: number, to: number) => wall(id, [from, 8], [to, 8], { exterior: true })
+  const gap = small((_, floor) => {
+    floor.walls = floor.walls.filter(({ id }) => id !== 'g-north')
+    floor.walls.push(north('n-1', 0, 2), north('n-2', 3.2, 7), north('n-3', 7, 8.2), north('n-4', 8.2, 10))
+  })
+  expect(news(gap, [{ op: 'remove', id: 'n-3' }])).toEqual([expect.stringContaining('no wall on the north')])
+  expect(news(gap, [{ op: 'set', id: 'n-3', item: { surface: 'brick' } }])).toEqual([])
+})
+
 describe('what one does not get to any more', () => {
   /** A bedroom of 3 by 4 metres with its door at the west end of the south. */
   const bedroom = (...objects: HouseObject[]): House =>
@@ -347,6 +387,58 @@ describe('what one does not get to any more', () => {
       thing('chair', 'chair', [1.1, 1.5]),
     ]
     for (const one of quiet) expect([one.id, lines(bedroom(bed), bedroom(bed, one))]).toEqual([one.id, []])
+  })
+
+  test('a door that is blocked is told once; what became small is not out of reach', () => {
+    const before = bedroom(bed)
+    // The whole width of the room, right before the door: that it blocks the door is told elsewhere.
+    const close = shelf('rack', [1.5, 0.45], { size: [2.6, 0.4, 2] })
+    const all = checkHouse(bedroom(bed, close)).filter(({ kind }) => kind === 'door')
+    expect([all.length, lines(before, bedroom(bed, close))]).toEqual([1, []])
+    // Two that leave the door too little together, and each by itself enough.
+    const narrow = (...objects: HouseObject[]) => {
+      const house = bedroom(bed, ...objects)
+      house.floors[0]!.walls[0]!.openings[0]!.width = 0.8
+      return house
+    }
+    const pair = [shelf('a', [0.33, 0.62], { size: [0.3, 0.9, 2] }), shelf('b', [1.86, 0.62], { size: [1.9, 0.9, 2] })]
+    expect(checkHouse(narrow(...pair)).filter(({ kind }) => kind === 'door')).toEqual([])
+    expect(lines(narrow(), narrow(...pair))).toEqual([expect.stringContaining("can't get to bed any more")])
+
+    const rack = (width: number) => bedroom(thing('rack', 'shelf', [2, 3], { size: [width, 0.65, 2] }))
+    expect(lines(rack(0.8), rack(0.5))).toEqual([])
+  })
+
+  /** Upstairs ten metres long and three deep, over a hall that goes up through both storeys. */
+  const gallery = (flight: P2, ...objects: HouseObject[]) =>
+    divided((house, inner) => {
+      inner.openings.push(door('d', 4))
+      upstairs(house, [room('gallery', box(0, 5, 10, 8))])
+      house.floors[1]!.walls.find(({ id }) => id === 'u-g-west')!.openings = [door('west-door', 1.2)]
+      house.floors[1]!.walls.find(({ id }) => id === 'u-g-east')!.openings = [door('east-door', 6.5)]
+      const stairs = { rotation: 90, size: [0.95, 3.2, 2.75] as [number, number, number] }
+      house.objects = [thing('flight', 'stairs', flight, stairs), ...objects]
+    })
+
+  test('nobody comes over the railing of a gallery', () => {
+    const desk = thing('desk', 'desk', [8, 7.3], { floor: 'upper' })
+    const across = shelf('rack', [5, 6.4], { floor: 'upper', rotation: 90, size: [2.6, 0.4, 2] })
+    const shut = (...objects: HouseObject[]) => {
+      const house = gallery([3, 2], desk, ...objects)
+      house.floors[1]!.walls.find(({ id }) => id === 'u-g-east')!.openings = []
+      return house
+    }
+    expect(lines(shut(), shut(across))).toEqual([expect.stringMatching(/^rack is in the way in gallery.* to desk any more/)]) // prettier-ignore
+  })
+
+  test('stairs that are moved cut off what is over them', () => {
+    const wide = { size: [2.9, 3.2, 2.75] as [number, number, number] }
+    const at = (y: number) => {
+      const house = gallery([5, y])
+      Object.assign(house.objects[0]!, wide)
+      return house
+    }
+    expect(lines(at(2), at(6.5))).toEqual([expect.stringMatching(/^flight is in the way in gallery: one can't get from/)]) // prettier-ignore
   })
 
   test('a table with chairs all around it', () => {

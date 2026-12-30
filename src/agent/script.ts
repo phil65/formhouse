@@ -845,8 +845,9 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           if (id !== undefined) {
             const ids = idsOf(id)
             const looks = known ? surfaceFaults(store.filled(draft), known, ids) : []
-            const building = buildingFaults(draft).filter(({ item }) => ids.includes((item as { id: string }).id))
-            return texts(asWarnings([...placementFaults(draft, ids), ...building, ...looks]))
+            return texts(
+              asWarnings([...placementFaults(draft, ids), ...buildingFaults(draft, undefined, ids), ...looks]),
+            )
           }
           // Nothing is changed yet: it is about the last change, of which the agent may have heard only a part. Not when
           // the house is another one since then, by the person's hand or by "undo".

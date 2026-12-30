@@ -51,6 +51,13 @@ export function doorsOf(floor: Floor, faces: Face[]) {
   )
 }
 
+export interface Reach {
+  doors: Map<string, Set<number>>
+  /** There are ways in, and something stands before all of them. */
+  isShut: boolean
+  used: Set<string>
+}
+
 export class Ways {
   readonly #corner: P2
   readonly #across: number
@@ -58,7 +65,8 @@ export class Ways {
   readonly #empty: Uint8Array
   readonly #faces: Face[]
   readonly #doors: P2[]
-  readonly #openings: string[]
+  /** The same for each opening, but all along it: beside what stands before the middle of a wide one is room as well. */
+  readonly #openings: Map<string, P2[]>
   /** The room with what stood in it when it was last asked for. */
   #taken: { objects: readonly HouseObject[]; free: Uint8Array; doors: P2[]; used: HouseObject[] } | undefined
 
@@ -78,11 +86,19 @@ export class Ways {
       if (!isNear && pointInPolygon(p, room.outline)) this.#empty[i] = 1
     }
     const there = doorsOf(floor, faces)
-    this.#openings = there.map(({ opening }) => opening.id)
-    this.#doors = there.map(({ face, t, at: [x, y] }) => {
-      const off = depthAt(face, t) + 0.4
-      return [x + face.out[0] * off, y + face.out[1] * off]
-    })
+    const before = ({ out, dir }: Face, [x, y]: P2, off: number, along = 0): P2 => [
+      x + out[0] * off + dir[0] * along,
+      y + out[1] * off + dir[1] * along,
+    ]
+    this.#doors = there.map(({ face, t, at }) => before(face, at, depthAt(face, t) + 0.4))
+    this.#openings = new Map(
+      there.map(({ opening, face, t, at }) => {
+        const reach = Math.max(0, opening.width / 2 - AT_DOOR)
+        const count = Math.ceil(reach / 0.3)
+        const steps = Array.from({ length: 2 * count + 1 }, (_, i) => (count ? ((i - count) / count) * reach : 0))
+        return [opening.id, steps.map((along) => before(face, at, depthAt(face, t) + 0.4, along))]
+      }),
+    )
   }
 
   #at(i: number): P2 {
@@ -205,30 +221,36 @@ export class Ways {
   }
 
   /**
-   * Where one gets with these things in it, from its doors and from `open`, points on sides without a wall: which doors
-   * hang together, by the number of their part (-1: something stands before it), and what one gets to of the large things.
-   * Of a piece made of parts only these are in the way, and nothing that one puts aside, such as a chair.
+   * Where one gets with these things in it, from its doors, from `open`, points on sides without a wall, and from `ends`,
+   * those of stairs by their ids: to which parts of the room the doors and stairs lead (none: something stands before
+   * it), and what one gets to of the large things. Of a piece made of parts only these are in the way, and nothing that
+   * one puts aside, such as a chair.
    */
-  reach(objects: readonly HouseObject[], open: readonly P2[] = []): { doors: Map<string, number>; used: Set<string> } {
+  reach(objects: readonly HouseObject[], open: readonly P2[] = [], ends: ReadonlyMap<string, P2[]> = new Map()): Reach {
     const free = this.#empty.slice()
     for (const one of objects) for (const { outline, box } of obstaclesOf(one)) this.#block(free, outline, box)
     const parts: Uint8Array[] = []
-    const partOf = (at: P2): number => {
-      const begin = this.#near(free, at, AT_DOOR)
-      if (begin < 0) return -1
-      const known = parts.findIndex((part) => part[begin])
-      return known < 0 ? parts.push(this.#from(free, begin)) - 1 : known
+    const partsAt = (points: readonly P2[]): Set<number> => {
+      const begins = points.map((at) => this.#near(free, at, AT_DOOR)).filter((begin) => begin >= 0)
+      return new Set(
+        begins.map((begin) => {
+          const known = parts.findIndex((part) => part[begin])
+          return known < 0 ? parts.push(this.#from(free, begin)) - 1 : known
+        }),
+      )
     }
-    const doors = new Map(this.#doors.map((door, i) => [this.#openings[i]!, partOf(door)]))
-    for (const at of open) partOf(at)
-    // Of a room one gets into in another way, over stairs, the largest part.
-    if (!parts.length) parts.push(this.#most(free, []).reached)
+    const doors = new Map([...this.#openings, ...ends].map(([id, points]) => [id, partsAt(points)]))
+    partsAt(open)
+    const isShut = !parts.length && this.#openings.size + open.length > 0
+    // Nobody knows how one gets into it, or steps off the stairs there: the largest part.
+    if (!parts.length && !isShut) parts.push(this.#most(free, []).reached)
     const isAt = (one: HouseObject) =>
       this.#sides(one).some((at) => parts.some((part) => this.#near(part, at, AT_THING) >= 0))
-    const large = objects.filter((one) => isInTheWay(one) && isUsed(one))
     const seats = objects.filter((one) => isSeat(one) && isAt(one))
-    const used = large.filter((one) => isAt(one) || (isLow(one) && seats.some((seat) => isBeside(one, seat))))
-    return { doors, used: new Set(used.map(({ id }) => id)) }
+    const used = objects
+      .filter(isGoal)
+      .filter((one) => isAt(one) || (isLow(one) && seats.some((seat) => isBeside(one, seat))))
+    return { doors, isShut, used: new Set(used.map(({ id }) => id)) }
   }
 
   /** Takes away where one can't stand for a convex shape. */
@@ -245,10 +267,10 @@ export class Ways {
 }
 
 const hangs = ({ type }: HouseObject) => CATALOG[type]?.stands === 'ceiling'
-/** What somebody goes to: no plant, no curtain, no mirror that stands at the wall. */
-const isUsed = (object: HouseObject) => {
+/** Large things somebody goes to: no plant, no curtain, no mirror that stands at the wall. */
+export function isGoal(object: HouseObject): boolean {
   const [width, depth] = objectSize(object)
-  if (hangs(object) || width < LARGE || depth < THIN) return false
+  if (!isInTheWay(object) || hangs(object) || width < LARGE || depth < THIN) return false
   return !['plant', 'christmastree'].includes(object.type) && obstaclesOf(object).length > 0
 }
 const isLow = (object: HouseObject) => objectSize(object)[2] <= SEAT_HIGH

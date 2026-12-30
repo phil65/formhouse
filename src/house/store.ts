@@ -133,8 +133,9 @@ export class HouseStore {
 
   /**
    * Shows a house that `applyOps` made from the current one, as one undo step (`merge`: with the last one of it). `from`:
-   * the house it was made from. It throws and changes nothing when that is another one by now, also in another window:
-   * whoever takes time to make a house would write over what was done meanwhile.
+   * the house it was made from. It throws and changes nothing when that is another one by now, with `lasting` also in
+   * another window: whoever takes time to make a house would write over what was done meanwhile. That is about the seconds
+   * a program runs. Two windows that save at the very same instant are not kept apart: no storage has a lock.
    */
   commit(house: WrittenHouse, label: string, merge?: string, from?: WrittenHouse): void {
     if (from) {

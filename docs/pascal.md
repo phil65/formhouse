@@ -55,8 +55,8 @@ more". Our 52 cm, not the 90 cm of a building code.
 
 **Mind.** Real rooms are tight: one line per room, a hint. Widths in centimetres only later. How long it takes in a large house is to be looked at.
 
-**Built** (`src/house/blocked.ts`, `Ways.reach`). Each room in which a large thing or a wall changed is walked before and after, from all its doors and open sides, and a line is told when a large thing or another door could be reached before. The thing in the way is named when it
-is the only one without which all is well. Of own pieces only the parts at body height are in the way; chairs and other small things are not, nor what hangs from a ceiling. What is new and can't be reached itself is not told.
+**Built** (`src/house/blocked.ts`, `Ways.reach`). Each room in which a large thing or a wall changed is walked before and after, from all its doors, open sides and the stairs one comes by, and a line is told when a large thing or another door could be reached before. The thing in the way is named when it
+is the only one without which all is well. Of own pieces only the parts at body height are in the way; chairs and other small things are not, nor what hangs from a ceiling. What is new and can't be reached itself is not told. Nor is what lies behind a door that is told to be blocked.
 
 ## 3. Say what went with it
 

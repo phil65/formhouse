@@ -953,6 +953,12 @@ describe('what a change did besides', () => {
     expect((await run('remove("g-north")')).text).toContain('no wall on the north')
   })
 
+  test('a room that is told of together with others is found by its own name', async () => {
+    const { run } = setup()
+    await run('remove(["kitchen-door", "study-door"])')
+    expect((await run('return problems("study")')).text).toContain('no way leads into study:')
+  })
+
   test('what one does not get to any more, once and only when it is new', async () => {
     const { run } = setup()
     const across = 'add("shelf", {at: [2.5, 4.6], size: [4.7, 0.4, 2], name: "Rack"}, "ground")'

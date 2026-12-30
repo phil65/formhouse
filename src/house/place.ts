@@ -1254,6 +1254,10 @@ function among(warnings: string[]): (message: string) => boolean {
   }
 }
 
+/** Whether it is told of a thing that it blocks this door. */
+export const blocksDoor = (house: House, object: HouseObject, door: string): boolean =>
+  problemsOf(house, object, exactly()).some(({ kind, key }) => kind === 'door' && key === `${object.id} ${door}`)
+
 /** The same with the things: of two that are in each other's way, the one that comes first in `ids`. */
 export function placementFaults(house: House, ids: Iterable<string>): Fault[] {
   const told = new Map<string, Fault>()

@@ -1,12 +1,12 @@
 /** What one doesn't get to any more after a change: the way to it was there before, and now something stands in it. */
 import { objectSize } from './catalog.js'
 import { label, listed, sidesIn } from './building-check.js'
-import { footprint } from './place.js'
-import { bounds, roomAt } from './plan.js'
+import { blocksDoor, footprint } from './place.js'
+import { bounds, groundFloor, roomAt } from './plan.js'
 import type { Fault } from './problem.js'
 import type { Floor, House, HouseObject, P2, Rect, Room } from './schema.js'
-import { isStairs } from './stairs.js'
-import { obstaclesOf, Ways } from './ways.js'
+import { isStairs, wayUp } from './stairs.js'
+import { isGoal, obstaclesOf, type Reach, Ways } from './ways.js'
 
 /** Square metres: in a larger hall one gets around everything, and it takes long to look. */
 const HALL = 400
@@ -47,7 +47,10 @@ export function blockedWays(before: House, after: House, ids: Iterable<string>):
     const was = before.floors.find(({ id }) => id === floor.id)
     if (!was) return []
     const isRebuilt = !same([was.walls, was.rooms], [floor.walls, floor.rooms])
-    const moved = changed.filter((one) => one.floor === floor.id && obstaclesOf(one).length)
+    const below = after.floors[after.floors.indexOf(floor) - 1]?.id
+    // Stairs are open to the floor above.
+    const isHere = (one: HouseObject) => one.floor === floor.id || (one.floor === below && isStairs(one.type))
+    const moved = changed.filter((one) => isHere(one) && obstaclesOf(one).length)
     if (!isRebuilt && !moved.length) return []
     return floor.rooms.flatMap((room) => {
       const [w, s, e, n] = bounds(room.outline)
@@ -68,16 +71,21 @@ interface Place {
 
 function lostIn(before: Place, after: Place, moved: HouseObject[]): Fault | undefined {
   const [was, is] = [lookedAt(before), lookedAt(after)]
-  const start = was.ways.reach(was.things, was.open)
+  const start = was.ways.reach(was.things, was.open, was.ends)
   const missing = (things: HouseObject[]) => {
-    const now = is.ways.reach(things, is.open)
+    const now = is.ways.reach(things, is.open, is.ends)
     const lost = is.things.filter((one) => {
-      return start.used.has(one.id) && !now.used.has(one.id) && roomAt(after.floor, one.position) === after.room
+      // What is too small by now is no goal any more, and not out of reach.
+      if (!start.used.has(one.id) || now.used.has(one.id) || !isGoal(one)) return false
+      return roomAt(after.floor, one.position) === after.room
     })
-    return { lost, cut: cutOff(start.doors, now.doors) }
+    return { lost, cut: cutOff(start.doors, now.doors), now }
   }
-  const { lost, cut } = missing(is.things)
+  const { lost, cut, now } = missing(is.things)
   if (!lost.length && !cut) return undefined
+  // Mostly it is told of one of them that it blocks the door: then all that is behind it needs no second line.
+  if (now.isShut && [...now.doors.keys()].some((id) => is.things.some((one) => blocksDoor(after.house, one, id))))
+    return undefined
   // With it back where it was, everything can be reached again.
   const old = new Map(was.things.map((one) => [one.id, one]))
   const causes = moved.slice(0, TRIED).filter((one) => {
@@ -99,11 +107,12 @@ function lostIn(before: Place, after: Place, moved: HouseObject[]): Fault | unde
   return { kind: 'way', item: cause ?? lost[0] ?? room, message }
 }
 
-/** Two doors one could walk between. Where something stands right before one of them, it is told that it blocks it. */
-function cutOff(was: Map<string, number>, now: Map<string, number>): [string, string] | undefined {
-  const doors = [...was].filter(([id, part]) => part >= 0 && (now.get(id) ?? -1) >= 0)
-  for (const [i, [a, part]] of doors.entries())
-    for (const [b, other] of doors.slice(i + 1)) if (part === other && now.get(a) !== now.get(b)) return [a, b]
+/** Two doors, or stairs, one could walk between. Of what stands right before one of them it is told that it blocks it. */
+function cutOff(was: Reach['doors'], now: Reach['doors']): [string, string] | undefined {
+  const doors = [...was.keys()].filter((id) => now.get(id)?.size)
+  const isJoined = (all: Reach['doors'], a: string, b: string) => [...all.get(a)!].some((part) => all.get(b)!.has(part))
+  for (const [i, a] of doors.entries())
+    for (const b of doors.slice(i + 1)) if (isJoined(was, a, b) && !isJoined(now, a, b)) return [a, b]
   return undefined
 }
 
@@ -118,8 +127,30 @@ function lookedAt({ house, floor, room }: Place) {
     const reach = Math.hypot(w, d) / 2
     return meet([x - reach, y - reach, x + reach, y + reach], box)
   })
-  const open = sidesIn(house, floor, [room]).flatMap(({ from, to }) => pointsBetween(from, to))
-  return { ways: new Ways(floor, room), things, open }
+  // Nobody comes over a railing, or in where the roof meets the floor.
+  const sides = sidesIn(house, floor, [room]).filter(({ beyond }) => beyond !== 'void')
+  const open = sides.flatMap(({ from, to }) => pointsBetween(from, to))
+  return { ways: new Ways(floor, room), things, open, ends: stairsInto({ house, floor, room }, things) }
+}
+
+/** Where one comes into a room by stairs: at their upper end over the ground floor, at the lower one in a cellar. */
+function stairsInto({ house, floor, room }: Place, things: HouseObject[]): Map<string, P2[]> {
+  const level = house.floors.indexOf(groundFloor(house)!)
+  const i = house.floors.indexOf(floor)
+  if (i === level) return new Map()
+  const from = i < level ? floor.id : house.floors[i - 1]?.id
+  return new Map(
+    things.flatMap((one): [string, P2[]][] => {
+      if (!isStairs(one.type) || one.floor !== from) return []
+      const line = wayUp(one)
+      const [[ax, ay], [bx, by]] = i < level ? [line[1]!, line[0]!] : [line.at(-2)!, line.at(-1)!]
+      const far = Math.hypot(bx - ax, by - ay) || 1
+      // Off spiral stairs one steps over their own place first.
+      const ends = [0, 0.3, 0.6].map((off): P2 => [bx + ((bx - ax) / far) * off, by + ((by - ay) / far) * off])
+      const there = ends.filter((end) => roomAt(floor, end) === room)
+      return there.length ? [[one.id, there]] : []
+    }),
+  )
 }
 
 function pointsBetween([ax, ay]: P2, [bx, by]: P2): P2[] {

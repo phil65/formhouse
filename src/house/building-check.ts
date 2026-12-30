@@ -27,6 +27,8 @@ interface Finding {
   /** The same in two houses when it is the same fault. */
   key: string
   item: object
+  /** The other one, when it is about two. */
+  other?: object
   message: string
   /** Of several of a group it is one line, made from the names of all. */
   group?: { key: string; name: string; metres?: number; text: (names: string, metres: number) => string }
@@ -40,11 +42,14 @@ export const listed = (names: string[]) =>
 
 /**
  * What is wrong with the building; with the house as it was `before` only what is new since then: a house is unfinished
- * between two programs, and what the person lives with needs no second word.
+ * between two programs, and what the person lives with needs no second word. `ids`: only what is about these things.
  */
-export function buildingFaults(house: House, before?: House): Fault[] {
+export function buildingFaults(house: House, before?: House, ids?: readonly string[]): Fault[] {
   const old = new Set(before && findingsIn(before).map(({ key }) => key))
-  const found = findingsIn(house).filter(({ key }) => !old.has(key))
+  const isAsked = (thing?: object) => thing !== undefined && ids!.includes((thing as { id: string }).id)
+  const found = findingsIn(house).filter(
+    ({ key, item, other }) => !old.has(key) && (!ids || isAsked(item) || isAsked(other)),
+  )
   const told = new Set<string>()
   return found.flatMap(({ kind, item, message, group }) => {
     if (group) {
@@ -62,11 +67,12 @@ export function buildingFaults(house: House, before?: House): Fault[] {
 export function isBuildingChanged(before: House, after: House, ids: Iterable<string>): boolean {
   const shell = ({ floors, roofs, building }: House) =>
     JSON.stringify([floors.map(({ walls, rooms, ...floor }) => [floor, walls, rooms.map(planOf)]), roofs, building])
-  const planOf = ({ id, outline, open }: Room) => [id, outline, open]
-  if (shell(before) !== shell(after)) return true
+  // Its name says whether it is an attic.
+  const planOf = ({ id, name, outline, open }: Room) => [id, name, outline, open]
+  if (shell(before) !== shell(after) || isShell(before) !== isShell(after)) return true
   const only = new Set(ids)
   const leads = (house: House) =>
-    house.objects.filter((one) => only.has(one.id) && (isStairs(one.type) || reachesUp(one, 2)))
+    house.objects.filter((one) => only.has(one.id) && (isStairs(one.type) || isCalledSo(one) || reachesUp(one, 2)))
   return JSON.stringify(leads(before)) !== JSON.stringify(leads(after))
 }
 
@@ -164,14 +170,14 @@ export function sidesIn(house: House, floor: Floor, rooms = floor.rooms): Bare[]
 }
 
 function missingWalls(floor: Floor, sides: Bare[]): Finding[] {
-  return sides.flatMap(({ room, side, line, metres, beyond }): Finding[] => {
+  return sides.flatMap(({ room, side, line, metres, beyond, from }): Finding[] => {
     if (beyond !== 'outside' || room.open) return []
     const text = (names: string, length: number) =>
       `${names} ${names.includes(' and ') ? 'have' : 'has'} no wall on the ${side}, ${round(length)} m are open: add it from corner to corner of the outline, or set open: true for a balcony or terrace`
     return [
       {
         kind: 'plan',
-        key: `side ${room.id} ${line} ${Math.round(metres)}`,
+        key: `side ${room.id} ${line} ${from.map((n) => Math.round(n * 2)).join(' ')} ${Math.round(metres)}`,
         item: room,
         message: '',
         group: { key: `${floor.id} ${line}`, name: label(room), metres, text },
@@ -203,14 +209,16 @@ type Graph = Map<Node, Set<Node>>
 
 const closedIn = ({ rooms }: Floor) => rooms.filter((room) => !room.open)
 
+/** Nobody has begun with its inside: no doors in there, and no things. */
+const isShell = ({ objects, floors }: House): boolean =>
+  !objects.some(({ floor }) => floor !== undefined) &&
+  floors.every(({ walls }) => walls.every(({ exterior, openings }) => exterior || !openings.length))
+
 function waysIn(house: House, sides: Map<Floor, Bare[]>): Finding[] {
   const ground = groundFloor(house)
   // Into a tent of cloth one gets everywhere.
   if (!ground || !house.floors.some(({ walls }) => walls.length)) return []
-  /** Nobody has begun with its inside: no doors in there, and no things. */
-  const isShell =
-    !house.objects.some(({ floor }) => floor !== undefined) &&
-    house.floors.every(({ walls }) => walls.every(({ exterior, openings }) => exterior || !openings.length))
+  const isBare = isShell(house)
   const { ways, led } = joined(house, ground, sides)
   const reached = new Set<Node>()
   walk(ways, reached, ['outside'])
@@ -220,7 +228,7 @@ function waysIn(house: House, sides: Map<Floor, Bare[]>): Finding[] {
   const count = house.floors.reduce((sum, floor) => sum + closedIn(floor).length, 0)
   for (const floor of [ground, ...house.floors.slice(level + 1), ...house.floors.slice(0, level).reverse()]) {
     const rooms = closedIn(floor)
-    if (!rooms.length || !floor.walls.length || (isShell && floor !== ground)) continue
+    if (!rooms.length || !floor.walls.length || (isBare && floor !== ground)) continue
     if (!rooms.some((room) => reached.has(room))) {
       // A flat is entered from a stairwell, of which nobody knows how one gets there.
       if (floor === ground && count > 1 && !house.building) found.push(noEntry(floor))
@@ -228,7 +236,7 @@ function waysIn(house: House, sides: Map<Floor, Bare[]>): Finding[] {
       // That is told: now it is about the ways within.
       walk(ways, reached, largest(ways, rooms))
     }
-    const shut = isShell ? [] : rooms.filter((room) => !reached.has(room) && isLivedIn(room, floor))
+    const shut = isBare ? [] : rooms.filter((room) => !reached.has(room) && isLivedIn(room, floor))
     found.push(...shut.map((room) => noDoor(floor, room)))
   }
   return found
@@ -285,7 +293,7 @@ function largest(ways: Graph, rooms: Room[]): Set<Node> {
   return most
 }
 
-/** `led`: the storeys to which something leads. */
+/** `led`: the storeys to which something leads from the one nearer to the ground. */
 function joined(house: House, ground: Floor, sides: Map<Floor, Bare[]>): { ways: Graph; led: Set<Floor> } {
   const ways: Graph = new Map()
   const add = (from: Node, to: Node) => ways.set(from, (ways.get(from) ?? new Set()).add(to))
@@ -336,9 +344,10 @@ const isClimbed = (house: House, floor: Floor, [x, y]: P2): boolean =>
     return isNear && Math.abs(liftOf(one) + objectSize(one)[2] - floorElevation(house, floor.id)) < 1.2
   })
 
-/** Stairs, and pieces of one's own that lead up; the storeys to which some lead. */
+/** Stairs, and pieces of one's own that lead up; the storeys to which some lead from the one nearer to the ground. */
 function joinStoreys(house: House, join: Join): Set<Floor> {
   const led = new Set<Floor>()
+  const level = house.floors.indexOf(groundFloor(house)!)
   for (const [i, floor] of house.floors.entries()) {
     const above = house.floors[i + 1]
     if (!above) continue
@@ -347,7 +356,7 @@ function joinStoreys(house: House, join: Join): Set<Floor> {
     const stairs = here.filter((one) => isStairs(one.type) || isNamedSo(one, rise))
     // How high a piece made of parts is takes long to say: only where nothing else leads up.
     for (const one of stairs.length ? stairs : here.filter((one) => reachesUp(one, rise))) {
-      led.add(above).add(floor)
+      led.add(i < level ? floor : above)
       const line = isStairs(one.type) ? wayUp(one) : [one.position]
       const from = roomNear(floor, line)
       const to = roomNear(above, line.toReversed())
@@ -357,11 +366,11 @@ function joinStoreys(house: House, join: Join): Set<Floor> {
   return led
 }
 
-function isNamedSo(object: HouseObject, rise: number): boolean {
-  const name = `${object.id} ${object.name ?? ''}`
-  // And no railing beside them.
-  return object.type === 'custom' && LEADS_UP.test(name) && (HATCH.test(name) || reachesUp(object, rise * 0.6))
-}
+const isCalledSo = ({ type, id, name }: HouseObject) => type === 'custom' && LEADS_UP.test(`${id} ${name ?? ''}`)
+
+/** And no railing beside them. */
+const isNamedSo = (object: HouseObject, rise: number): boolean =>
+  isCalledSo(object) && (HATCH.test(`${object.id} ${object.name ?? ''}`) || reachesUp(object, rise * 0.6))
 
 const reachesUp = (object: HouseObject, rise: number): boolean =>
   object.type === 'custom' && liftOf(object) + objectSize(object)[2] > rise - 0.05
@@ -422,6 +431,7 @@ const twice = (floor: Floor): Finding[] =>
     kind: 'plan',
     key: `twice ${a.id} ${b.id}`,
     item: b,
+    other: a,
     message: `${label(b)} lies on ${label(a)}: change the outline of one of them, or remove it if it is there twice`,
   }))
 
@@ -447,6 +457,7 @@ function gaps(floor: Floor): Finding[] {
           kind: 'plan',
           key,
           item: wall,
+          other,
           message: `wall ${wall.id} stops ${Math.round(gap * 100)} cm short of ${other.id}: walls that meet share the exact point, so move its end [${end.join(', ')}] onto that one`,
         })
       }
@@ -502,6 +513,7 @@ function kinks(floor: Floor): Finding[] {
             kind: 'plan',
             key: `kink ${wall.id} ${next.id}`,
             item: wall,
+            other: next,
             message: `walls ${wall.id} and ${next.id} are almost in line, ${Math.round(off * 10) / 10}° off: put their ends on one line, unless the bend is real`,
           },
         ]
