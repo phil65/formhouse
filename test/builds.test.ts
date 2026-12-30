@@ -363,6 +363,58 @@ describe('what a review found', () => {
     const next = edit(house, { op: 'add', to: 'objects', item: { type: 'bench', position: [70, 0] } })
     expect(next.objects.at(-1)!.id).toBe('bench-2')
   })
+
+  test('prop replacement, cleared prop changes, replaced parts, id clash and code+like', async () => {
+    const two = program(
+      SWITCH,
+      `return { things: [thing('s1', { parts: ${box()} }), set.on && thing('s2', { at: [3, 0], parts: ${box()} })] }`,
+    )
+    const start = await make(two)
+    // 1. Inline thing replaced with a `from` prop keeps its prop changes across rebuild.
+    const asProp = edit(start, {
+      op: 'set',
+      id: 'a.s1',
+      changes: { parts: null, from: 'stall', changes: { canopy: { surface: '#b3261e' } } },
+    })
+    const rebuilt = await rebuild(asProp, 'a', { options: { on: false } })
+    expect(one(rebuilt.house, 'a.s1')).toMatchObject({ from: 'stall', changes: { canopy: { surface: '#b3261e' } } })
+    expect(rebuilt.waiting).toEqual([])
+
+    // 2. Clearing `changes` on a `from` thing stays cleared across rebuild.
+    const propCode = program(
+      SWITCH,
+      `return { things: [thing('c1', { from: 'chair', changes: { seat: { surface: '#aa2222' } } }), set.on && thing('c2', { from: 'chair', at: [2, 0] })] }`,
+    )
+    const pStart = await make(propCode)
+    const cleared = edit(pStart, { op: 'set', id: 'a.c1', changes: { changes: null } })
+    expect(one((await rebuild(cleared, 'a', { options: { on: false } })).house, 'a.c1').changes).toBeUndefined()
+
+    // 3. Waiting part changes are dropped when parts are replaced altogether by hand.
+    const partCode = program(
+      SWITCH,
+      `return { things: [thing('s1', { parts: [${box().slice(1, -1)}, ...(set.on ? [{ name: 'top', shape: 'box', size: [1, 1, 0.1], at: [0, 0, 1], surface: '#ffffff' }] : [])] })] }`,
+    )
+    const painted = structuredClone(await make(partCode))
+    one(painted, 'a.s1').parts!.find((p) => p.name === 'top')!.surface = '#b3261e'
+    const off = await rebuild(painted, 'a', { options: { on: false } })
+    expect(off.waiting).toEqual(['s1.top'])
+    const replaced = edit(off.house, {
+      op: 'set',
+      id: 'a.s1',
+      changes: { parts: [{ name: 'custom', shape: 'box', size: [1, 1, 1], at: [0, 0, 0], surface: '#333333' }] },
+    })
+    const back = await rebuild(replaced, 'a', { options: { on: true } })
+    expect(back.waiting).toEqual([])
+    expect(back.problems).toEqual([])
+
+    // 4. Growing into an id already in the house fails with a clear BuildError.
+    const oneOnly = (await rebuild(start, 'a', { options: { on: false } })).house
+    const clash = edit(oneOnly, { op: 'add', to: 'objects', item: { id: 'a.s2', type: 'chair', position: [8, 8] } })
+    await expect(rebuild(clash, 'a', { options: { on: true } })).rejects.toThrow('already in the house')
+
+    // 5. Passing both code and like says so directly.
+    await expect(rebuild(start, 'b', { code: two, like: 'a' })).rejects.toThrow('either code or like')
+  })
 })
 
 test('cables go along with the sockets of a build, each with its own', async () => {
