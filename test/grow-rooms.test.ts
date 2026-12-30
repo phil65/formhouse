@@ -341,4 +341,88 @@ describe('growRooms', () => {
       expect(one.free).toBeLessThan(1)
     }
   }, 60_000)
+
+  test('refuses broken room files even after a later edit changes room keys, and exposes unmet wishes in problems()', async () => {
+    const store = new HouseStore({ original: blankHouse('Home', { floor: 'Ground', room: 'Room' }) })
+    const [tool] = createTools(store, undefined, { props: () => null })
+    const run = async (code: string) =>
+      ((await tool!.handler({ label: 'x', code })) as { text?: string }[]).map(({ text }) => text).join('\n')
+
+    // Later edit changes room keys so growRooms' mid-program check misses it; final gate must still refuse.
+    const before = store.house
+    await expect(
+      run('set("house", {look: {kinds: {living: "missing.room.ts"}}}); growRooms(); add("window", {at: 3}, "g-south")'),
+    ).rejects.toThrow(/missing\.room\.ts/)
+    expect(store.house).toBe(before)
+
+    // Unmet wishes are visible via problems({kind: "plan"}).
+    const planWarnings = JSON.parse(
+      await run(
+        'const m = mark(); shell({size: [6, 4]}); growRooms({bedrooms: 5}); const p = problems({kind: "plan"}); back(m); return p',
+      ),
+    ) as string[]
+    expect(planWarnings.join('\n')).toContain('5 bedrooms wished')
+  }, 30_000)
+
+  test('keeps solid:false floor openings, handles subdivided outlines, furnished balconies, high sills, and seeded room hints', async () => {
+    // 1. solid: false floor opening on ground floor is preserved alongside new stairs.
+    const two = shellHouse(10, 8, 2)
+    two.objects.push({
+      id: 'gallery-hole',
+      type: 'stairs',
+      solid: false,
+      floor: two.floors[0]!.id,
+      position: [8, 6],
+      rotation: 0,
+      size: [1, 3, 0.05],
+    })
+    const madeTwo = atOnce(growRooms(two, { seed: 1 })).house
+    expect(madeTwo.objects.map(({ id }) => id)).toContain('gallery-hole')
+
+    // 2. Subdivided rectangular outline (400 collinear points) simplifies cleanly and finishes fast.
+    const sub = shellHouse(10, 8, 1)
+    const pts: [number, number][] = []
+    for (let i = 0; i < 100; i++) pts.push([(10 * i) / 100, 0])
+    for (let i = 0; i < 100; i++) pts.push([10, (8 * i) / 100])
+    for (let i = 0; i < 100; i++) pts.push([10 - (10 * i) / 100, 8])
+    for (let i = 0; i < 100; i++) pts.push([0, 8 - (8 * i) / 100])
+    sub.floors[0]!.rooms[0]!.outline = pts
+    const t0 = performance.now()
+    const madeSub = atOnce(growRooms(sub, { seed: 1 })).house
+    expect(madeSub.floors[0]!.rooms.length).toBeGreaterThan(3)
+    expect(performance.now() - t0).toBeLessThan(5_000)
+
+    // 3. Furnished open balcony does not block planning and stays intact.
+    const withBalcony = shellHouse(10, 8, 1)
+    const balcony: Room = {
+      id: 'balcony',
+      name: 'Balcony',
+      open: true,
+      from: 'living',
+      seed: 2,
+      outline: [
+        [2, 8],
+        [6, 8],
+        [6, 9.5],
+        [2, 9.5],
+      ],
+      floor: 'stone',
+      walls: '#fff',
+    }
+    withBalcony.floors[0]!.rooms.push(balcony)
+    const madeBalc = atOnce(growRooms(withBalcony, { seed: 1 })).house
+    expect(madeBalc.floors[0]!.rooms).toContainEqual(balcony)
+    expect(madeBalc.floors[0]!.rooms.length).toBeGreaterThan(4)
+
+    // 4. Exterior door with sill >= 0.3 is not accepted as a passable entrance.
+    const highSill = shellHouse(10, 8, 1)
+    for (const wall of highSill.floors[0]!.walls)
+      for (const opening of wall.openings) if (opening.type === 'door') opening.sill = 0.4
+    expect(() => atOnce(growRooms(highSill))).toThrow(/sill below 0\.3/)
+
+    // 5. Refusal message for a seeded furnished room includes seed: null so the suggested set() succeeds.
+    const seeded = shellHouse(10, 8, 1)
+    Object.assign(seeded.floors[0]!.rooms[0]!, { from: 'living', seed: 3 })
+    expect(() => atOnce(growRooms(seeded))).toThrow(/from: null, seed: null/)
+  }, 30_000)
 })

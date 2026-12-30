@@ -749,6 +749,10 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
         guard(() => {
           const result = apply(ops)
           if (props && !running) noteSeeds(written, result.house)
+          if (furnished.size) {
+            const roomIds = new Set(result.house.floors.flatMap(({ rooms }) => rooms.map(({ id }) => id)))
+            for (const id of furnished.keys()) if (!roomIds.has(id)) furnished.delete(id)
+          }
           change(result.house)
           for (const id of result.changed) changed.add(id)
           for (const text of result.joined) hints.add(`${text[0]!.toUpperCase()}${text.slice(1)}.`)
@@ -1397,9 +1401,12 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
                 throw new Error('growRooms: give fields such as {bedrooms: 2, seed: 1}. See guide("rooms")')
               const { house, notes, changed: diff } = grown.get(keyOf(written, fields))!
               if (props) refuseBroken(written, { house, changed: diff }, props)
-              for (const id of diff) changed.add(id)
+              for (const id of diff) {
+                changed.add(id)
+                furnished.delete(id)
+              }
+              planProblems = notes.map((text): Warning => ({ kind: 'plan', message: `growRooms: ${text}` }))
               change(house)
-              for (const text of notes) hints.add(`growRooms: ${text}.`)
               return house.floors.flatMap((floor) => floor.rooms.map((room) => room.id))
             }),
           ),
@@ -1575,6 +1582,8 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           'Nothing was changed: the program names other props, other options, looks or heights of floors each time it runs.',
         )
       })()
+      if (props && !running && written !== before)
+        refuseBroken(before, { house: written, changed: [...changed] }, props)
       if (!running && pieceProps && pieceProps.env === propEnv(written) && pieceProps.of !== ran) ran = pieceProps.of
       if (!active()) throw new Error('Nothing was done: the person has opened another house. Stop here.')
       if (store.house !== before)
