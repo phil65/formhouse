@@ -18,6 +18,7 @@ import {
   SCENE,
 } from './film.js'
 import { find } from './find.js'
+import { takesRoom } from './meant.js'
 import { type Block, blocks, placed, restingPose, shapeOf } from './motion.js'
 import { stairOpenings } from './place.js'
 import { floorElevation, houseBounds, pointInPolygon, roomAt, wallDirection, wallLength, wallPoint } from './plan.js'
@@ -212,7 +213,7 @@ function solids(house: House, { gone, carried, opens }: Moments) {
 
   const things = house.objects.flatMap((object) => {
     const [size, entry] = [objectSize(object), CATALOG[object.type]]
-    if (entry?.flat || isStairs(object.type) || Math.min(...size) < 0.04) return []
+    if (entry?.flat || isStairs(object.type) || !takesRoom(object) || Math.min(...size) < 0.04) return []
     const door = doorBehind(house, object)
     if (door && (opens(door) || find(house, door, 'opening')?.item.open)) return []
     const pose = restingPose(house, object)

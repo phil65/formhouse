@@ -33,6 +33,8 @@ export interface Warning {
   message: string
   /** The thing it is about. */
   id?: string
+  /** The second thing, where it is about two that are in each other. */
+  other?: string
 }
 
 export interface Problem {
@@ -60,6 +62,8 @@ export interface Fault {
   kind?: WarningKind
   /** The thing it is about, where `item` is only a part of it. */
   id?: string
+  /** The second thing, where it is about two that are in each other. */
+  other?: string
 }
 
 /** Nothing in a house is as deep as this. */

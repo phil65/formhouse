@@ -11,6 +11,7 @@ import { placementFaults } from '../src/house/place'
 import type { House, HouseObject, Part } from '../src/house/schema'
 import { HouseStore } from '../src/house/store'
 import { validateHouse } from '../src/house/validate'
+import { type CameraSample, checkWay } from '../src/house/way-check'
 import { isInTheWay, obstaclesOf } from '../src/house/ways'
 import { Memory } from './memory'
 
@@ -234,6 +235,19 @@ test('the helper hears of the guide with the notes it is about, once, and not in
   expect(later).not.toContain(MEANT_HINT)
 })
 
+test('the helper hears of the guide also when the thing of the catalog was the one that moved', async () => {
+  const { run } = program([hedge, fern()])
+  const answer = await run('set("hedge", {position: [2.1, -5]})')
+  expect(answer).toContain('hedge overlaps fern')
+  expect(answer).toContain(MEANT_HINT)
+})
+
+test('a note about two things names both, whichever came first', () => {
+  const faults = (ids: string[]) => placementFaults(withThings([hedge, fern()]), ids)
+  expect(faults(['fern', 'hedge'])).toMatchObject([{ kind: 'overlap', item: { id: 'fern' }, other: 'hedge' }])
+  expect(faults(['hedge', 'fern'])).toMatchObject([{ kind: 'overlap', item: { id: 'hedge' }, other: 'fern' }])
+})
+
 test('a note about furniture of the catalog names no guide', async () => {
   const sofa = thing('sofa', { type: 'sofa', floor: 'ground', position: [2.5, 4] })
   const table = thing('table', { type: 'table', floor: 'ground', position: [2.5, 6] })
@@ -241,4 +255,39 @@ test('a note about furniture of the catalog names no guide', async () => {
   const answer = await run('set("table", {position: [2.5, 4.2]})')
   expect(answer).toContain('overlaps')
   expect(answer).not.toContain('guide("meant")')
+})
+
+test("a wreath of one's own hangs on the front door as a wreath does", () => {
+  const ring = (more: Partial<HouseObject> = {}) =>
+    thing('ring', { position: [6, -0.24], lift: 1.55, parts: box(0.4, 0.06, 0.4), ...more })
+  expect(told([ring()])).toEqual(['door: ring blocks the door front-door: move it away from there'])
+  expect(told([ring({ as: 'wreath' })])).toEqual([])
+  // A shelf of one's own before the door stays a mistake, whatever else it says.
+  expect(told([ring({ as: 'shelf' })])).toHaveLength(1)
+})
+
+test('a camera goes through what takes no room, as people do', () => {
+  const beam = (more: Partial<HouseObject> = {}) =>
+    thing('beam', { floor: 'ground', position: [6, 1], lift: 1.5, parts: box(2, 0.3, 0.4), ...more })
+  // In at the front door, at the height of the eyes.
+  const way: CameraSample[] = Array.from({ length: 81 }, (_, i) => ({
+    time: i * 0.05,
+    at: [6, -2 + i * 0.05, 1.7],
+    yaw: 0,
+    pitch: 0,
+  }))
+  const through = (object: HouseObject) =>
+    checkWay(withThings([object]), way, {}).map(({ kind, id }) => `${kind} ${id}`)
+  expect(through(beam())).toContain('thing beam')
+  expect(through(beam({ solid: false }))).not.toContain('thing beam')
+})
+
+test('a group has a name: an empty one would make one building of all that have none', () => {
+  for (const group of ['', '  ']) {
+    const [problem] = checkHouse(withThings([thing('stand', { parts: box(1, 1, 1), group })]))
+    expect(problem).toMatchObject({
+      severity: 'error',
+      message: `object "stand": group must be a text, got "${group}"`,
+    })
+  }
 })

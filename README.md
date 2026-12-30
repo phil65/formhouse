@@ -104,8 +104,8 @@ is, and the checks follow from that:
 - `as: "bush"` on a `custom` piece is the catalog type it is. It shares that type's name, power and use, and its rules of
   placing: a plant of one's own stands in a hedge, a table of one's own has chairs under it.
 - `solid: false` is what takes no room: a beam under the roof, the cable of a lamp, flat stairs that only open the ceiling
-  over a room. Nothing is checked against it, doors open through it and ways lead through it. Of the thing itself only where it
-  is: in a room of its floor, or outside on the plot.
+  over a room. Nothing is checked against it, doors open through it, ways lead through it, and the camera of a film may go
+  through it. Of the thing itself only where it is: in a room of its floor, or outside on the plot.
 - `group: "stadium"` on the stands, the roof and the pylons makes them one building, whose parts may touch and stand in each
   other. Against walls, doors and all other things each of them is checked as before.
 

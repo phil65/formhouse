@@ -1262,11 +1262,14 @@ const OFTEN_MEANT: WarningKind[] = ['door', 'stairs', 'overlap', 'height', 'hang
 /** As low as an opening in the ceiling, which flat stairs stand for. */
 const NO_FLIGHT = 1
 
-/** Whether a note is about a piece of one's own, or about stairs nobody climbs: such a thing may be meant to be so. */
-function mayBeMeant(house: House, { kind, id }: Warning): boolean {
-  const thing = OFTEN_MEANT.includes(kind) ? house.objects.find((one) => one.id === id) : undefined
-  if (!thing) return false
-  return thing.type === 'custom' || (isStairs(thing.type) && objectSize(thing)[2] < NO_FLIGHT)
+/**
+ * Whether a note is about a piece of one's own, or about stairs nobody climbs: such a thing may be meant to be so. Of two that
+ * are in each other either may be the one.
+ */
+function mayBeMeant(house: House, { kind, id, other }: Warning): boolean {
+  if (!OFTEN_MEANT.includes(kind)) return false
+  const things = house.objects.filter((one) => one.id === id || one.id === other)
+  return things.some((one) => one.type === 'custom' || (isStairs(one.type) && objectSize(one)[2] < NO_FLIGHT))
 }
 
 /** The first kind there are several of: an example that says something. */

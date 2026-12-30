@@ -44,7 +44,8 @@ The idea: the house says what a thing is, and the checks follow from that. Two o
   `stairOpenings` then is one source of openings among two. Not built.
 
 The helper reads about them in `guide("meant")`. The prompt has no room for the line of one more guide, so the notes after a
-change name it, once in a chat, when one of them is about a piece of one's own or about stairs as low as a void. The guide says
+change name it, once in a chat, when one of them is about a piece of one's own or about stairs as low as a void. Of two things
+in each other either may be the one, so such a note names both (`other`). The guide says
 what each is for, and that a real mistake is fixed and not said away. Each of them takes notes away and adds none; a thing in a
 wall, a thing in no room and a thing in one that is not of its building stay warnings (`test/meant.test.ts`).
 
@@ -55,7 +56,8 @@ Open:
   Such stairs still count as a way up, for routes and for the checks of the building.
 - What is built a few centimetres into a wall on purpose: `solid: false` says too much of a shelf in a niche.
 - `as` reaches the rules in `place.ts`. Doors that meet a chair of one's own (`swing.ts`) and the things ways lead to (`ways.ts`)
-  go by `type` still, and how a type stands (hung, from the ceiling, flat) is not taken: `lift` counts another way there.
+  go by `type` still, and how a type stands (hung, from the ceiling, flat) is not taken: `lift` counts another way there, and a
+  piece of one's own that hung by its `as` would get notes it has not today. Only a wreath of one's own hangs on a door as a wreath does.
 - A piece in a file says `as`, not yet `solid`.
 - Whether a host shows them to the person, and whether a check should tell of furniture that says it takes no room.
 

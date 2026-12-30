@@ -727,7 +727,7 @@ function placeAt(
     const center = wallPoint(wall, opening.at)
     const wantsOutside =
       place.outside !== undefined ||
-      (place.room === undefined && rooms.length < 2 && (outdoor || ON_OPENINGS.includes(object.type)))
+      (place.room === undefined && rooms.length < 2 && (outdoor || ON_OPENINGS.includes(actsAs(object))))
     if (wantsOutside || !rooms.length) {
       if (left && right) throw new PlaceError(`place.${field}: "${opening.id}" is inside, between ${names}`)
       const face = outsideFace(wall, left ? -1 : 1)
@@ -1216,6 +1216,8 @@ interface Problem {
   text: string
   /** The same for both sides of a pair, so it is told once. */
   key: string
+  /** Of a pair the other one. */
+  other?: string
   /** A hint rather than a mistake. */
   mild?: boolean
 }
@@ -1306,7 +1308,13 @@ function onlyLook(before: House, after: House, ids: string[]): boolean {
 export const asWarnings = (faults: Fault[], kind: WarningKind = 'piece'): Warning[] =>
   faults.map((fault) => {
     const { id = (fault.item as { id?: unknown }).id } = fault
-    return { kind: fault.kind ?? kind, message: fault.message, ...(typeof id === 'string' && { id }) }
+    const { other } = fault
+    return {
+      kind: fault.kind ?? kind,
+      message: fault.message,
+      ...(typeof id === 'string' && { id }),
+      ...(other && { other }),
+    }
   })
 
 /**
@@ -1352,7 +1360,9 @@ export function placementFaults(house: House, ids: Iterable<string>): Fault[] {
     }
     const object = objects.get(id)
     for (const problem of object ? problemsOf(house, object, exact) : []) {
-      if (!told.has(problem.key)) told.set(problem.key, { message: problem.text, item: object, kind: problem.kind })
+      if (told.has(problem.key)) continue
+      const { text: message, kind, other } = problem
+      told.set(problem.key, { message, item: object, kind, ...(other && { other }) })
     }
     const nothing = object && openFault(object)
     if (nothing) told.set(`${id} open`, { message: nothing, item: object, kind: 'piece' })
@@ -1791,7 +1801,8 @@ function problemsOf(house: House, object: HouseObject, exact: Exact = bySize(hou
       if (isAside(other) || other.floor !== object.floor || standing(other.type) !== 'ceiling') continue
       if (penetration(shape, footprint(other)) <= 0.05 || lampAtOutlet(house, object, other)) continue
       const key = [object.id, other.id].sort().join(' ')
-      out.push({ kind: 'overlap', key, text: `${name} hangs in the same spot as ${label(other)}: move one of them` })
+      const text = `${name} hangs in the same spot as ${label(other)}: move one of them`
+      out.push({ kind: 'overlap', key, text, other: other.id })
     }
     if (!floor) return out
     const edge = lowerEdge(house, object)
@@ -1811,7 +1822,7 @@ function problemsOf(house: House, object: HouseObject, exact: Exact = bySize(hou
       if (theirs && !inEachOther(whole(object, edge), theirs, 0.05)) continue
       const key = [object.id, other.id].sort().join(' ')
       const into = `${name} hangs down to ${edge} m, into ${label(other)}, which is ${round(top)} m high`
-      out.push({ kind: 'hang', key, text: `${into}: hang it higher or move it` })
+      out.push({ kind: 'hang', key, text: `${into}: hang it higher or move it`, other: other.id })
     }
     return out
   }
@@ -1874,11 +1885,11 @@ function problemsOf(house: House, object: HouseObject, exact: Exact = bySize(hou
     if ((filled || theirs) && !inEachOther(filled ?? whole(object, low), theirs ?? whole(other, otherLow), most))
       continue
     const key = [object.id, other.id].sort().join(' ')
-    out.push({ kind: 'overlap', key, text: `${name} overlaps ${label(other)}: move one of them` })
+    out.push({ kind: 'overlap', key, text: `${name} overlaps ${label(other)}: move one of them`, other: other.id })
   }
 
-  // Doors and windows.
-  for (const wall of level?.walls ?? []) {
+  // Doors and windows. A wreath hangs on them.
+  for (const wall of ON_OPENINGS.includes(actsAs(object)) ? [] : (level?.walls ?? [])) {
     for (const opening of wall.openings) {
       const isWindow = opening.type === 'window'
       if (flat || (!floor && (isWindow || !wall.exterior))) continue
@@ -1899,7 +1910,7 @@ function problemsOf(house: House, object: HouseObject, exact: Exact = bySize(hou
       const [sill, top] = [bottom + opening.sill, bottom + opening.sill + opening.height]
       const what = `${opening.type === 'glassdoor' ? 'glass door' : opening.type} ${opening.id}`
       if (stands === 'hung') {
-        if (ON_OPENINGS.includes(object.type) || low >= top || high <= sill || covered < 0.05) continue
+        if (low >= top || high <= sill || covered < 0.05) continue
         say(isWindow ? 'window' : 'door', opening.id, `${name} hangs over the ${what}: move it along the wall`)
       } else if (isWindow) {
         if (WINDOW_FRIENDS.includes(actsAs(object)) || low >= top || high <= sill + 0.1) continue
