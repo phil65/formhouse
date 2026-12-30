@@ -4,10 +4,13 @@
  * What a warning is about, what matters most first. `door`, `window`: something is in front of one; `opens`: a door that
  * meets something before it is far open; `overlap`: two things in the same spot; `height`: into the ceiling or the roof;
  * `hang`: in the air, or down into something; `room`: in no room, or not where such things are; `opening`: a window or
- * door itself; `window` is mostly a remark, so it comes last.
+ * door itself; `plan`: the building, such as a room without a door or walls that don't meet; `way`: one doesn't get to
+ * something any more; `window` is mostly a remark, so it comes last.
  */
 export const WARNING_KINDS = [
+  'plan',
   'door',
+  'way',
   'stairs',
   'wall',
   'overlap',

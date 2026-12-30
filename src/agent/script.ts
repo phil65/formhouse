@@ -1,7 +1,9 @@
 import { Host } from 'psychoscript'
 import { objectSize, partsSize } from '../house/catalog.js'
+import { blockedWays } from '../house/blocked.js'
 import { applyOps, brief, fieldChange } from '../house/edit.js'
 import { entries, type Found, find, unknownId } from '../house/find.js'
+import { buildingFaults } from '../house/building-check.js'
 import { longFaults } from '../house/expanse.js'
 import {
   frontOf,
@@ -558,6 +560,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
       const warnings = (ids: string[], before = start): Warning[] => {
         const all = [
           ...asWarnings(faultsAfter(before, draft, ids)),
+          ...asWarnings(blockedWays(before, draft, ids)),
           ...stairsToNowhere(before, draft).map((message): Warning => ({ kind: 'stairs', message })),
           ...asWarnings(longFaults(before, draft, ids)),
           ...asWarnings(surfaces(ids, before)),
@@ -842,13 +845,13 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           if (id !== undefined) {
             const ids = idsOf(id)
             const looks = known ? surfaceFaults(store.filled(draft), known, ids) : []
-            return texts(asWarnings([...placementFaults(draft, ids), ...looks]))
+            const building = buildingFaults(draft).filter(({ item }) => ids.includes((item as { id: string }).id))
+            return texts(asWarnings([...placementFaults(draft, ids), ...building, ...looks]))
           }
           // Nothing is changed yet: it is about the last change, of which the agent may have heard only a part. Not when
           // the house is another one since then, by the person's hand or by "undo".
           if (written !== before || last?.after !== before) return texts(warnings([...changed]))
-          const ids = last.ids.filter((one) => find(draft, one))
-          return texts([...last.files, ...warnings(ids, last.before)])
+          return texts([...last.files, ...warnings(last.ids, last.before)])
         }),
         look: Host.fn(([value]) => {
           if (pictures.length >= MAX_PICTURES) throw fail(`at most ${MAX_PICTURES} pictures in one program`)
@@ -910,11 +913,11 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
               `pattern "${name}" ${draft.materials[name] ? (isPattern(draft.materials[name].image) ? 'drawn' : 'set') : 'gone'}`,
           ),
         ]
-        const problems = warnings(ids)
+        const problems = warnings([...changed])
         const names = Object.keys(draft.materials).filter((name) => draft.materials[name] !== before.materials[name])
         store.commit(written, typeof label === 'string' && label ? label : summary.join('; '), undefined, before)
         kept = store.house
-        last = { before: start, after: kept, ids, files: [] }
+        last = { before: start, after: kept, ids: [...changed], files: [] }
         lines.push(summary.length ? 'Done.' : 'Everything is as it was.', ...shorten(summary))
         if (options.files) {
           const found = await troubleOf(options.files, written)

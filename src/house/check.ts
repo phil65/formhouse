@@ -1,4 +1,5 @@
 /** Everything the library can say about a house file at once. */
+import { buildingFaults } from './building-check.js'
 import { type Files, fileFaults } from './files.js'
 import { entries } from './find.js'
 import { disguisedIn } from './pattern.js'
@@ -18,7 +19,7 @@ export interface CheckOptions {
   files?: Files
   /** What its props are (`of` of `fillProps`): it is checked with their parts, and their errors are told, too. */
   props?: FindProp
-  /** Also whether things stand well, block doors or are in each other: what takes longest. Default true. */
+  /** Also whether things stand well, block doors or are in each other, and the building holds together: what takes longest. Default true. */
   placement?: boolean
 }
 
@@ -26,7 +27,7 @@ export interface CheckOptions {
  * What is wrong with a house and where: its errors, or the warnings of one without any. With `props` an error can also be
  * that of a prop, before the warnings: then the house can be shown, with a box in its place. It is the house as it was
  * written: one that is filled in is refused. The texts are those of
- * `validateHouse`, `placementWarnings`, `surfaceWarnings` and `fileProblems`, and one about pieces out of shape.
+ * `validateHouse`, `placementWarnings`, `surfaceWarnings` and `fileProblems`, those about the building (`plan`), and one about pieces out of shape.
  */
 export function checkHouse(
   given: unknown,
@@ -41,6 +42,7 @@ export function checkHouse(
   const ids = entries(house).map(({ id }) => id)
   const warnings = [
     ...(placement ? placementFaults(full, [...ids, ...full.objects.map(({ id }) => id)]) : []),
+    ...(placement ? buildingFaults(full) : []),
     ...surfaceFaults(full, materials),
     ...lightFaults(house),
     ...patternFaults(house),
@@ -63,6 +65,7 @@ function asWritten(house: House, full: House): (fault: Fault) => Fault {
   // Those that come from the file of a room are after all others, and nowhere in the file.
   const at = (object: HouseObject, i: number) => house.objects[i] ?? roomOf(object)
   const written = new Map<unknown, unknown>(full.objects.map((object, i) => [object, at(object, i)]))
+  for (const [i, floor] of house.floors.entries()) written.set(full.floors[i], floor)
   // With the walls and the floor that its file gave it.
   const painted = full.floors.flatMap((floor) => floor.rooms)
   for (const [i, room] of rooms.entries()) if (painted[i] !== room) written.set(painted[i], room)

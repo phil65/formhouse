@@ -232,11 +232,14 @@ export function wayUp(stairs: HouseObject): P2[] {
   return [beyond(0, -0.5), ...line, beyond(length, 0.5)].map(frame(stairs).out)
 }
 
+/** How many steps lead so high up. */
+export const stepCount = (height: number): number => Math.max(3, Math.round(height / 0.18))
+
 /** Every step from above on the plan, the lowest first, with how high its top is above the foot. */
 export function stepsOf(stairs: HouseObject): { outline: P2[]; top: number }[] {
   const { length, tread } = flightOf(stairs)
   const height = objectSize(stairs)[2]
-  const count = Math.max(3, Math.round(height / 0.18))
+  const count = stepCount(height)
   const { out } = frame(stairs)
   return Array.from({ length: count }, (_, i) => ({
     outline: tread((i * length) / count, ((i + 1) * length) / count).map(out),

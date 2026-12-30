@@ -1,8 +1,10 @@
 /** Whether one can still walk through a room: from door to door, and to what one uses. */
-import { objectSize } from './catalog.js'
-import { depthAt, type Face, faceOff, faceT, frontOf, liftOf, roomFaces } from './place.js'
+import { CATALOG, objectSize } from './catalog.js'
+import { type Column, column, columnsOf } from './filled.js'
+import { depthAt, type Face, faceOff, faceT, footprint, frontOf, liftOf, roomFaces } from './place.js'
 import { bounds, pointInPolygon, wallPoint } from './plan.js'
 import type { Floor, HouseObject, P2, Room } from './schema.js'
+import { isStairs } from './stairs.js'
 
 /** Of the squares it is walked on, in metres. */
 const STEP = 0.1
@@ -15,6 +17,19 @@ const AT_THING = 0.32
 const LARGE = 0.6
 /** One gets into what is that deep from its long sides: a bed. */
 const LONG = 1.5
+
+/** The same past a thing, less by half a square: whether there are squares in a narrow way is chance. */
+const PAST = REACH - STEP / 2
+/** One steps onto what is lower, and walks under what is higher. */
+const ONTO = 0.25
+const UNDER = 1.9
+/** What one sits on, or puts aside: as far across, as high, and so near to the thing it belongs to. */
+const SEAT = 0.85
+const SEAT_HIGH = 1.3
+const BESIDE = 0.35
+
+/** As deep as a shelf for books. */
+const THIN = 0.18
 
 /** What one walks around, not over or under. */
 export const isInTheWay = (object: HouseObject): boolean => {
@@ -43,6 +58,7 @@ export class Ways {
   readonly #empty: Uint8Array
   readonly #faces: Face[]
   readonly #doors: P2[]
+  readonly #openings: string[]
   /** The room with what stood in it when it was last asked for. */
   #taken: { objects: readonly HouseObject[]; free: Uint8Array; doors: P2[]; used: HouseObject[] } | undefined
 
@@ -61,7 +77,9 @@ export class Ways {
       })
       if (!isNear && pointInPolygon(p, room.outline)) this.#empty[i] = 1
     }
-    this.#doors = doorsOf(floor, faces).map(({ face, t, at: [x, y] }) => {
+    const there = doorsOf(floor, faces)
+    this.#openings = there.map(({ opening }) => opening.id)
+    this.#doors = there.map(({ face, t, at: [x, y] }) => {
       const off = depthAt(face, t) + 0.4
       return [x + face.out[0] * off, y + face.out[1] * off]
     })
@@ -185,4 +203,84 @@ export class Ways {
     const isUsed = objectSize(object)[0] < LARGE || now.used.includes(object)
     return isUsed && now.doors.length === doors.length && used.every((one) => now.used.includes(one))
   }
+
+  /**
+   * Where one gets with these things in it, from its doors and from `open`, points on sides without a wall: which doors
+   * hang together, by the number of their part (-1: something stands before it), and what one gets to of the large things.
+   * Of a piece made of parts only these are in the way, and nothing that one puts aside, such as a chair.
+   */
+  reach(objects: readonly HouseObject[], open: readonly P2[] = []): { doors: Map<string, number>; used: Set<string> } {
+    const free = this.#empty.slice()
+    for (const one of objects) for (const { outline, box } of obstaclesOf(one)) this.#block(free, outline, box)
+    const parts: Uint8Array[] = []
+    const partOf = (at: P2): number => {
+      const begin = this.#near(free, at, AT_DOOR)
+      if (begin < 0) return -1
+      const known = parts.findIndex((part) => part[begin])
+      return known < 0 ? parts.push(this.#from(free, begin)) - 1 : known
+    }
+    const doors = new Map(this.#doors.map((door, i) => [this.#openings[i]!, partOf(door)]))
+    for (const at of open) partOf(at)
+    // Of a room one gets into in another way, over stairs, the largest part.
+    if (!parts.length) parts.push(this.#most(free, []).reached)
+    const isAt = (one: HouseObject) =>
+      this.#sides(one).some((at) => parts.some((part) => this.#near(part, at, AT_THING) >= 0))
+    const large = objects.filter((one) => isInTheWay(one) && isUsed(one))
+    const seats = objects.filter((one) => isSeat(one) && isAt(one))
+    const used = large.filter((one) => isAt(one) || (isLow(one) && seats.some((seat) => isBeside(one, seat))))
+    return { doors, used: new Set(used.map(({ id }) => id)) }
+  }
+
+  /** Takes away where one can't stand for a convex shape. */
+  #block(free: Uint8Array, outline: P2[], [west, south, east, north]: Column['box']): void {
+    const [w, s] = this.#corner
+    const rows = free.length / this.#across
+    const first = (edge: number, from: number) => Math.max(0, Math.floor((edge - PAST - from) / STEP))
+    for (let j = first(south, s); j < rows && s + j * STEP < north + PAST; j++)
+      for (let k = first(west, w); k < this.#across && w + k * STEP < east + PAST; k++) {
+        const i = j * this.#across + k
+        if (free[i] && isNearer(this.#at(i), outline, PAST)) free[i] = 0
+      }
+  }
+}
+
+const hangs = ({ type }: HouseObject) => CATALOG[type]?.stands === 'ceiling'
+/** What somebody goes to: no plant, no curtain, no mirror that stands at the wall. */
+const isUsed = (object: HouseObject) => {
+  const [width, depth] = objectSize(object)
+  if (hangs(object) || width < LARGE || depth < THIN) return false
+  return !['plant', 'christmastree'].includes(object.type) && obstaclesOf(object).length > 0
+}
+const isLow = (object: HouseObject) => objectSize(object)[2] <= SEAT_HIGH
+const isSeat = (object: HouseObject) => {
+  const [width, depth, height] = objectSize(object)
+  return isInTheWay(object) && Math.max(width, depth) <= SEAT && height <= SEAT_HIGH
+}
+const isBeside = (object: HouseObject, seat: HouseObject) =>
+  footprint(seat).some((corner) => isNearer(corner, footprint(object), BESIDE))
+
+/** What of a thing one has to walk around. */
+export function obstaclesOf(object: HouseObject): Column[] {
+  const [width, depth, height] = objectSize(object)
+  const lift = liftOf(object)
+  if (hangs(object) || Math.max(width, depth) < LARGE || isSeat(object) || lift > UNDER || lift + height < ONTO)
+    return []
+  const parts = isStairs(object.type) ? undefined : columnsOf(object)
+  if (parts) return parts.filter(({ low, high }) => low + lift < UNDER && high + lift > ONTO)
+  return [column(footprint(object), lift, lift + height)]
+}
+
+/** Whether a point is in a convex outline or nearer to it than this. */
+function isNearer([x, y]: P2, outline: P2[], reach: number): boolean {
+  let [left, right] = [true, true]
+  for (const [i, [ax, ay]] of outline.entries()) {
+    const [bx, by] = outline[(i + 1) % outline.length]!
+    const [dx, dy, px, py] = [bx - ax, by - ay, x - ax, y - ay]
+    const cross = dx * py - dy * px
+    if (cross < 0) left = false
+    if (cross > 0) right = false
+    const t = Math.min(1, Math.max(0, (px * dx + py * dy) / (dx * dx + dy * dy || 1)))
+    if ((px - dx * t) ** 2 + (py - dy * t) ** 2 < reach * reach) return true
+  }
+  return left || right
 }

@@ -1,3 +1,4 @@
+import { buildingFaults, isBuildingChanged } from './building-check.js'
 import { CATALOG, objectSize, partBoxes, restSpot, topOf } from './catalog.js'
 import { closest, find, type Found, type Kind, unknownId, entries } from './find.js'
 import {
@@ -1186,11 +1187,13 @@ export const placementWarnings = (house: House, ids: Iterable<string>): string[]
 
 /**
  * After a change to the things with these ids: what looks wrong about them, and what does since then about others. A new
- * wall cuts through a window nobody touched, a lower roof through a door; what was wrong before is not told again.
+ * wall cuts through a window nobody touched, a lower roof through a door; what was wrong before is not told again. Of the
+ * building it is only what is new. `ids` also has those that are gone.
  */
 export function faultsAfter(before: House, after: House, ids: string[]): Fault[] {
   const all = (house: House) => entries(house).map(({ id }) => id)
-  const own = placementFaults(after, ids)
+  const building = isBuildingChanged(before, after, ids) ? buildingFaults(after, before) : []
+  const own = [...placementFaults(after, ids), ...building]
   if (onlyLook(before, after, ids)) return own
   const told = new Set(own.map(({ message }) => message))
   // The changed ones first here, too: of two in each other's way it is the same line then.

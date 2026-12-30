@@ -780,7 +780,7 @@ test('more warnings than fit are counted, and problems() has all of them', async
   expect(JSON.parse((await run('return problems({id: "c5", kind: "overlap"})')).text).length).toBeLessThan(all.length)
   // A thing itself is no question for a kind, although it has one.
   expect((await run('return problems(house.get("c5"))')).text).toBe((await run('return problems("c5")')).text)
-  await expect(run('return problems({kind: "doors"})')).rejects.toThrow('kind must be one of door, stairs, wall')
+  await expect(run('return problems({kind: "doors"})')).rejects.toThrow('kind must be one of plan, door, way, stairs')
   // As it says: in the next program, until something else is changed.
   expect(JSON.parse((await run('return problems()')).text)).toEqual(all)
   expect((await run('remove(["c1", "c2", "c3", "c4", "c5"])')).text).not.toContain('Check these')
@@ -928,6 +928,24 @@ describe('a picture from a place of its own', () => {
 })
 
 describe('what a change did besides', () => {
+  test('a wall that is gone leaves rooms open to the outside, or to each other', async () => {
+    const { run } = setup()
+    const { text } = await run('remove("g-hall-east")')
+    // Hall, kitchen and study are one now: a way, no fault.
+    expect(text).not.toContain('no wall on')
+    expect((await run('remove("g-north")')).text).toContain('no wall on the north')
+  })
+
+  test('what one does not get to any more, once and only when it is new', async () => {
+    const { run } = setup()
+    const across = 'add("shelf", {at: [2.5, 4.6], size: [4.7, 0.4, 2], name: "Rack"}, "ground")'
+    const { text } = await run(across)
+    const line = text.split('\n').filter((one) => one.includes("can't get"))
+    expect(line).toEqual([expect.stringMatching(/^- rack is in the way in Living room \(living\): /)])
+    expect((await run('return problems({kind: "way"})')).text).toContain('rack')
+    expect((await run('set("sofa", {surface: "red"})')).text).not.toContain("can't get")
+  })
+
   test('another window saves while a program runs: it is refused, and the change there stays', async () => {
     const storage = new Memory()
     const [here, there] = [0, 1].map(() => new HouseStore({ original, storage, lasting: true, real: () => original }))
