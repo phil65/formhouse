@@ -1,5 +1,6 @@
 /** The library's texts in German: `names(house, GERMAN)`, `planSheet(house, floor, title, GERMAN)`. */
 import type { Examples } from './agent/examples.js'
+import type { WrittenHouse } from './house/props.js'
 import { renamed } from './house/renamed.js'
 import type { House, Side } from './house/schema.js'
 import type { Words } from './house/words.js'
@@ -8,7 +9,8 @@ const SIDES: Record<Side, string> = { north: 'Nord', east: 'Ost', south: 'Süd',
 
 /** Feminine names of rooms, by their end. */
 const FEMININE =
-  /(küche|diele|stube|kammer|garage|toilette|halle|sauna|werkstatt|terrasse|bibliothek|treppe|galerie|dusche|lounge|loggia|veranda|empore|ecke|nische|ankleide|garderobe|mansarde|wohnung|laube|remise|scheune|etage|bar|suite|zone)(\s+\d+)?$/i
+  /(küche|diele|stube|kammer|garage|toilette|halle|sauna|werkstatt|terrasse|bibliothek|treppe|galerie|dusche|lounge|loggia|veranda|empore|ecke|nische|ankleide|garderobe|mansarde|wohnung|laube|remise|scheune|etage|bar|suite|zone|erei|handlung|apotheke)(\s+\d+)?$/i
+const PLURAL = /(toiletten|räume|zimmern)(\s+\d+)?$/i
 
 export const GERMAN: Words = {
   language: 'de',
@@ -121,9 +123,12 @@ export const GERMAN: Words = {
   terraceDoor: 'Terrassentür',
   balconyDoor: 'Balkontür',
   garageDoor: 'Garagentor',
-  /** "im Wohnzimmer", "in der Küche", "in Annas Zimmer". */
+  /** "im Wohnzimmer", "in der Küche", "in den Toiletten", "in Annas Zimmer". */
   inRoom(room) {
-    if (/^\p{Lu}\p{L}*(s|['’]) /u.test(room)) return `in ${room}`
+    if (/^\p{Lu}\p{L}*((?<!e)s|['’]) /u.test(room)) return `in ${room}`
+    if (PLURAL.test(room)) return `in den ${room.replace(/räume(\s+\d+)?$/i, 'Räumen$1')}`
+    const adj = /^(\p{Lu}\p{L}*)es /u.exec(room)
+    if (adj) return `im ${adj[1]}en ${room.slice(adj[0].length)}`
     return `${FEMININE.test(room) ? 'in der' : 'im'} ${room}`
   },
   between: (one, other) => `zwischen ${one} und ${other}`,
@@ -191,6 +196,22 @@ const HOUSE_NAMES: Record<string, string> = {
   toilets: 'Toiletten',
   garage: 'Garage',
   'roof terrace': 'Dachterrasse',
+  café: 'Café',
+  tavern: 'Gasthaus',
+  bakery: 'Bäckerei',
+  bakehouse: 'Backstube',
+  grocery: 'Lebensmittelladen',
+  stockroom: 'Lager',
+  bookshop: 'Buchhandlung',
+  florist: 'Blumenladen',
+  'record shop': 'Plattenladen',
+  'hardware shop': 'Eisenwarenhandlung',
+  'lamp shop': 'Lampengeschäft',
+  barber: 'Friseur',
+  laundry: 'Wäscherei',
+  pharmacy: 'Apotheke',
+  tailor: 'Schneiderei',
+  gallery: 'Galerie',
   // Around the house
   path: 'Weg',
   drive: 'Einfahrt',
@@ -216,19 +237,28 @@ const HOUSE_NAMES: Record<string, string> = {
   bed: 'Bett',
   'bedside table': 'Nachttisch',
   bench: 'Bank',
+  books: 'Bücher',
   bookshelf: 'Bücherregal',
   chair: 'Stuhl',
   'chest of drawers': 'Kommode',
   'coffee table': 'Couchtisch',
+  'cube shelf': 'Würfelregal',
   desk: 'Schreibtisch',
+  'fitted kitchen': 'Einbauküche',
   'floor lamp': 'Stehlampe',
+  'library ladder': 'Bibliotheksleiter',
+  'loft bed': 'Hochbett',
+  monitor: 'Monitor',
   plant: 'Pflanze',
   rug: 'Teppich',
+  'school desk': 'Schulbank',
   sofa: 'Sofa',
   table: 'Tisch',
   'table lamp': 'Tischlampe',
+  'task chair': 'Bürostuhl',
   vase: 'Vase',
   wardrobe: 'Kleiderschrank',
+  whiteboard: 'Tafel',
 }
 
 /**
@@ -236,7 +266,7 @@ const HOUSE_NAMES: Record<string, string> = {
  * all parts of the style `suburb` have one; what has none here, such as the parts of other styles, keeps its name. Doors and
  * windows have no names of their own: `names(house, GERMAN)` calls them by their rooms.
  */
-export const inGerman = (house: House): House =>
+export const inGerman = (house: WrittenHouse): House =>
   renamed(house, (name) => {
     const [, word, number = ''] = /^(.*?)( \d+)?$/s.exec(name)!
     const own = word!.toLowerCase()

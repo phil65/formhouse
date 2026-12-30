@@ -11,13 +11,13 @@ import {
   heightAt,
   freezeLayout,
   growScenery,
-  LAYOUTS,
   measureLayout,
   SCENERY_SCHEMA,
   standAt,
   type Canal,
   type Way,
 } from '../src/scenery/index.js'
+import { LAYOUTS } from '../src/scenery/layouts/fields.js'
 import { walksFrom } from '../src/scenery/layouts/network.js'
 import { drawnLine, WAY } from '../src/scenery/stand.js'
 import { along, lengthOf } from '../src/scenery/ways.js'
@@ -420,9 +420,44 @@ test('stairs take no drawn plots and fachwerk fits small drawn plots', async () 
   const stairs = {
     square,
     ways: [
-      { id: 'road', name: 'Road', line: [[-170, 0], [30, 0], [170, 0]], wide: 5, is: 'street', through: true, levels: [0, 0, 0] },
-      { id: 'steps', name: 'Steps', is: 'stairs', line: [[30, 0], [30, 20]], wide: 3, until: 'top', levels: [0, 4] },
-      { id: 'top', name: 'Top', is: 'street', line: [[-170, 20], [30, 20], [170, 20]], wide: 5, through: true, levels: [4, 4, 4] },
+      {
+        id: 'road',
+        name: 'Road',
+        line: [
+          [-170, 0],
+          [30, 0],
+          [170, 0],
+        ],
+        wide: 5,
+        is: 'street',
+        through: true,
+        levels: [0, 0, 0],
+      },
+      {
+        id: 'steps',
+        name: 'Steps',
+        is: 'stairs',
+        line: [
+          [30, 0],
+          [30, 20],
+        ],
+        wide: 3,
+        until: 'top',
+        levels: [0, 4],
+      },
+      {
+        id: 'top',
+        name: 'Top',
+        is: 'street',
+        line: [
+          [-170, 20],
+          [30, 20],
+          [170, 20],
+        ],
+        wide: 5,
+        through: true,
+        levels: [4, 4, 4],
+      },
     ],
     plots: [{ id: 'p1', way: 'steps', at: [37.5, 10], rotation: 270, half: [5, 5], height: 2 }],
   }
@@ -430,7 +465,19 @@ test('stairs take no drawn plots and fachwerk fits small drawn plots', async () 
 
   const narrow = {
     square,
-    ways: [{ id: 'main', name: 'Main', line: [[-170, 0], [170, 0]], wide: 5, is: 'street', through: true }],
+    ways: [
+      {
+        id: 'main',
+        name: 'Main',
+        line: [
+          [-170, 0],
+          [170, 0],
+        ],
+        wide: 5,
+        is: 'street',
+        through: true,
+      },
+    ],
     plots: [{ id: 'p1', way: 'main', at: [30, 7.5], rotation: 0, half: [3, 4], height: 0 }],
   }
   const { grown } = await growScenery({ style: 'fachwerk', seed: 1, layout: narrow })

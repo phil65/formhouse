@@ -362,6 +362,10 @@ test('things have names for people', () => {
   for (const room of ['Bad', 'Flur', 'Bad 2']) {
     expect(WORDS.inRoom(room)).toBe(`im ${room}`)
   }
+  expect(WORDS.inRoom('Kleines Wohnzimmer')).toBe('im Kleinen Wohnzimmer')
+  expect(WORDS.inRoom('Toiletten')).toBe('in den Toiletten')
+  expect(WORDS.inRoom('Räume')).toBe('in den Räumen')
+  expect(WORDS.inRoom('Bäckerei')).toBe('in der Bäckerei')
 })
 
 test('a thing can be turned to any angle, the usual ones hold on', () => {

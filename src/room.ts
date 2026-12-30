@@ -8,10 +8,13 @@ import type { Look, Rect, Surface } from './house/schema.js'
 import type { Thing, ThingFields } from './props/room.js'
 
 export type { Place, Places } from './house/place.js'
-export type { Look, P2, P3, Rect, Side } from './house/schema.js'
+export type { Look, P2, P3, Rect, Side, Surface } from './house/schema.js'
+export type { Access } from './house/ways.js'
 export type { RoomWhere as Where, Thing, ThingFields, WhereDoor, Zone, ZoneWall } from './props/room.js'
+export type { Areas, Strips } from './props/room-areas.js'
+export type { Cell, Spacing } from './props/room-grid.js'
 export type { Dice } from './sandbox/dice.js'
-export type { Options, OptionsOf } from './sandbox/options.js'
+export type { Options, OptionsOf, OptionValues } from './sandbox/options.js'
 
 /** Lists in lists are fine, and what is false or undefined is left out: `set.full > 0.5 && thing('plant', { … })`. */
 export type Things = Thing | readonly Things[] | false | null | undefined

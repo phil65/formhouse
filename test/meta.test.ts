@@ -15,7 +15,8 @@ import {
   TAGS,
 } from '../src/index'
 import { metaIn } from '../src/meta'
-import { LAYOUTS, STOCK, styleOptions, STYLES } from '../src/scenery/index'
+import { STOCK, styleOptions, STYLES } from '../src/scenery/index'
+import { LAYOUTS } from '../src/scenery/layouts/fields'
 
 const root = resolve(import.meta.dir, '..')
 const namesOf = (items: readonly { name: string }[]) => items.map(({ name }) => name)

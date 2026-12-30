@@ -4,7 +4,7 @@
  */
 import type { Quantities } from './house/quantities.js'
 import type { Division, NewRoom } from './house/room-ops.js'
-import type { P2, Side } from './house/schema.js'
+import type { P2, P3, Side } from './house/schema.js'
 import type { NewShell } from './house/shell.js'
 import type { NewStorey } from './house/storey.js'
 import type { RoomWishes } from './scenery/insides/grow-rooms.js'
@@ -38,12 +38,25 @@ type Ids = string | Item | readonly (string | Item)[]
 declare global {
   /** What is there now, to read. */
   const house: Readonly<
-    Record<'objects' | 'rooms' | 'walls' | 'openings' | 'zones' | 'floors' | 'roofs' | 'lines', Item[]>
+    Record<
+      | 'objects'
+      | 'rooms'
+      | 'walls'
+      | 'openings'
+      | 'zones'
+      | 'floors'
+      | 'roofs'
+      | 'lines'
+      | 'circuits'
+      | 'underlays'
+      | 'films',
+      Item[]
+    >
   > & { get(id: string): Item; text(id?: string): string }
   /** An empty house of this size in the place of what is there; gives the id of its one room. */
   function shell(fields: NewShell): string
   /** A whole home from wishes in the place of what is there; gives the ids of its rooms. */
-  function growPlan(wishes: PlanWishes): string[]
+  function growPlan(wishes?: PlanWishes): string[]
   /** The rooms of a household in the house at hand, which has one empty room on each storey; gives the ids of its rooms. */
   function growRooms(wishes?: RoomWishes): string[]
   /** Keeps this state of the house so `back` can return to it. */
@@ -67,6 +80,12 @@ declare global {
   function add(type: string, fields?: Fields, to?: string | Item): string
   function set(ids: Ids, fields: Fields): void
   function remove(ids: Ids): void
+  /** Applies raw edit ops to the house; gives the ids of what changed. */
+  function edit(ops: readonly Fields[]): string[]
+  /** What a prop file or named object is: its name, size, lift and settable controls. */
+  function prop(ref: string): { name?: string; size: P3; lift?: number; controls: Fields[] }
+  /** Circuits, sockets and what is plugged into them, for the house or one circuit or room. */
+  function power(part?: string | Item): string
   /** What would be wrong with it there: nothing when the list is empty. */
   function check(what: string | { id: string }, fields?: Fields): string[]
   /** What is wrong with these things, or with all that was changed. */

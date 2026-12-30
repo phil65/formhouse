@@ -28,7 +28,7 @@ import { frontsOf, pathsOf } from './outside/streets.js'
 import { withOutside } from './outside/index.js'
 import { factsOf } from './plots.js'
 import { ALL } from './limits.js'
-import type { Count, Made, Program, Work } from './program.js'
+import type { Made, Program, Work } from './program.js'
 import { Reasons, StyleError, type StyleProblem } from './reasons.js'
 import { refusalsIn } from './refusal.js'
 import { type Land, landOf } from './said.js'
@@ -45,25 +45,24 @@ import { treesOf } from './trees.js'
  * same plot with the same seed and options then gets its house without running the style, in a place that is exactly the
  * same as without this. It holds what the latest place has and the one before it, as text: some 25 kB a house.
  */
+const memoryStates = new WeakMap<SceneryMemory, { programs: Kept<Program>; pieces?: FindProp; things?: FindProp }>()
+/** For `growScenery` and `growHouse`. */
+export const memoryOf = (memory: SceneryMemory) => memoryStates.get(memory)!
+
 export class SceneryMemory {
   /** How many houses styles have made so far, and how many were there already. */
-  readonly count: Count = { made: 0, kept: 0 }
-  readonly #programs = new Kept<Program>()
-  /** The pieces of the latest place, for `growScenery`. */
-  pieces: FindProp | undefined
-  /** The same for what stands around the houses. */
-  things: FindProp | undefined
+  readonly count: { made: number; kept: number } = { made: 0, kept: 0 }
 
-  /** For `growScenery`. */
-  round(): ReturnType<Kept<Program>['round']> {
-    return this.#programs.round()
+  constructor() {
+    memoryStates.set(this, { programs: new Kept<Program>() })
   }
 
   /** Forgets everything. */
   clear(): void {
-    this.#programs.clear()
-    this.pieces = undefined
-    this.things = undefined
+    const state = memoryStates.get(this)!
+    state.programs.clear()
+    state.pieces = undefined
+    state.things = undefined
   }
 }
 
@@ -233,7 +232,7 @@ export async function makerFrom(
   style: string,
   own: string | undefined,
   options: GrowOptions,
-  round: ReturnType<SceneryMemory['round']>,
+  round: ReturnType<Kept<Program>['round']>,
 ): Promise<Maker | undefined> {
   if (style === 'fachwerk') return { style, ...FACHWERK }
   if (isHouseProgram(style)) throw new StyleError([{ severity: 'error', message: ONE_HOUSE, plots: [] }])
@@ -273,8 +272,9 @@ export async function growScenery(given: unknown, options: GrowOptions = {}): Pr
   const { problems, scenery } = shapeOf(value, own === undefined ? STYLES : [...STYLES, name])
   if (!scenery) return { problems, style: [] }
   const { memory = new SceneryMemory() } = options
+  const state = memoryOf(memory)
   const turns = new Turns(options.signal)
-  const round = memory.round()
+  const round = state.programs.round()
   const { timeout = ALL } = options
   const since = performance.now()
   let grown: Grown | undefined
@@ -330,7 +330,7 @@ export async function growScenery(given: unknown, options: GrowOptions = {}): Pr
     const pieces = await withPieces(all, found, reasons, {
       timeout: left,
       signal: options.signal,
-      ...(memory.pieces && { before: { of: memory.pieces } }),
+      ...(state.pieces && { before: { of: state.pieces } }),
       textOf,
     })
     all = pieces.all
@@ -345,11 +345,11 @@ export async function growScenery(given: unknown, options: GrowOptions = {}): Pr
       // It has some time of its own: slow houses leave no village without lamps.
       timeout: timeout / 3,
       signal: options.signal,
-      ...(memory.things && { before: { of: memory.things } }),
+      ...(state.things && { before: { of: state.things } }),
     })
     grown = outside.grown
-    memory.pieces = pieces.of
-    memory.things = outside.of
+    state.pieces = pieces.of
+    state.things = outside.of
     return { grown, problems: [...rest.problems, ...problemsIn(scenery, found, 'warning')], style: reasons.list() }
   } catch (error) {
     if (error instanceof StyleError) return { problems, style: error.problems }
