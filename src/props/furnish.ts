@@ -27,7 +27,8 @@ import { type Access, doorsOf, isInTheWay, Ways } from '../house/ways.js'
 import { chance } from '../sandbox/dice.js'
 import { heard, optionFaults, taken, valuesOf } from '../sandbox/options.js'
 import type { PropsOptions, Text } from './fill.js'
-import { controlsOf, NoTime, ONE } from './program.js'
+import { controlsOf } from './controls.js'
+import { NoTime, ONE } from './program.js'
 import { type Listed, type RoomProgram, roomProgramOf, type RoomWhere, type Zone } from './room.js'
 
 const cm = (n: number) => Math.round(n * 100) / 100 + 0

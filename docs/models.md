@@ -24,7 +24,7 @@ A model longer than 8 m or shorter than 2 cm is a warning, with the factors that
 object "chair": the file "chair.glb" is 80 m long, so it is hardly in metres; set options.scale: 0.01 (centimetres) makes it 0.8 m, 0.0254 (inches) makes it 2.03 m
 ```
 
-Nothing is changed by itself: a flagpole is 8 m long, too.
+Nothing is changed by itself: a flagpole is 8 m long, too. Where the thing has a `size` of its own nothing is told.
 
 ## The host
 
@@ -32,31 +32,75 @@ It does what it does for pictures: `filesOf` names the file with the kind `model
 Reading the size is quick and needs no graphics (`readModel(bytes)`: size, triangles, color). The shapes and pictures are unpacked when something is built that shows them, which takes some tenths of a second. Until then a box
 stands there. `materials.loaded()` waits for it, `materials.modelProblems` says why a model can't be shown.
 
-### A file from a product page
+`setFiles` may name the models alone: photos that were never handed in stay the addresses they were. A view that was made with `files` (also `{}`) takes every name for a file.
+
+### Somebody drops a file
 
 Such files are likely packed with Draco, their pictures in WebP. WebP needs nothing. For Draco the host serves three files that come with three.js, those in `node_modules/three/examples/jsm/libs/draco/gltf/`, and hands in the loader that finds them:
 
 ```ts
-import { fillProps, type House, readFiles } from 'formhouse'
+import { fillModels, type House, HouseStore, ModelError, type ModelProblemKind } from 'formhouse'
+import { disposeModel, loadModel } from 'formhouse/three'
 import { HouseView } from 'formhouse/view'
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'
 
 declare const house: House
-/** What somebody has dropped, by the name the house has for it. */
-declare const dropped: Record<string, File>
+/** The host's own: where files are kept, and its words for what is wrong. */
+declare const keep: (name: string, bytes: Uint8Array) => Promise<void>
+declare const tell: (problem: ModelProblemKind) => void
 
-const draco = new DRACOLoader().setDecoderPath('/draco/')
-const view = new HouseView(document.body, house, { files: {}, modelDecoders: { draco } })
-const files = await readFiles(house, async (name) => (dropped[name] ? new Uint8Array(await dropped[name].arrayBuffer()) : null))
-const { house: full, problems } = await fillProps(house, files)
-view.setHouse(full)
-view.setFiles(files)
-await view.stage.materials.loaded()
-// By the names of the files, for whoever dropped them.
-console.log(problems, view.stage.materials.modelProblems)
+const modelDecoders = { draco: new DRACOLoader().setDecoderPath('/draco/') }
+/** What is in the files of the models, by the names the house has for them. */
+const files: Record<string, Uint8Array> = {}
+const store = new HouseStore({ original: house })
+const view = new HouseView(document.body, house, { modelDecoders })
+
+function show() {
+  // At once: a model says in its file how large it is. The store has the house as it is written, the view the one with sizes.
+  view.setHouse(fillModels(store.house, files).house)
+  view.setFiles(files)
+}
+
+async function drop(file: File) {
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  try {
+    // Before it is kept: one that can't be shown leaves nothing behind.
+    disposeModel(await loadModel(bytes, modelDecoders))
+  } catch (error) {
+    return tell(error instanceof ModelError ? error.kind : 'broken')
+  }
+  await keep(file.name, bytes)
+  files[file.name] = bytes
+  const item = { type: 'custom', from: file.name, place: { room: 'living' } }
+  // It is placed as large as it is, and so is what is put on it later.
+  const { of } = fillModels(store.house, files)
+  const [id] = store.edit([{ op: 'add', to: 'objects', item }], file.name, undefined, undefined, { props: of }).changed
+  show()
+  const size = fillModels(store.house, files).problems.find((one) => one.id === id && one.model?.kind === 'size')
+  // Buttons, say: "80 m? As 0.8 m" sets options.scale to 0.01.
+  if (size) console.log(size.model!.longest, size.model!.fits)
+}
 ```
 
-Without the loader a box stands there, and `modelProblems` says that Draco is why. With a Content-Security-Policy the page needs `script-src 'wasm-unsafe-eval' blob:`, `worker-src blob:`, `connect-src blob:` and `img-src blob:` beside its own.
+`fillModels` is for a house that names models and nothing else. A house with pieces or rooms from files takes `fillProps`, which waits for their programs; an agent's tools do that by themselves with `props: (name) => files[name] ?? null`.
+
+### What is wrong, as data
+
+`ModelError.kind`, and `model.kind` of a `Problem` of `fillModels`, `fillProps` and `checkHouse`. The text beside it is English and says what to do.
+
+| | |
+| --- | --- |
+| `missing` | there is no such file, or it can't be read |
+| `other` | it is no `.glb`, or one of another version |
+| `broken` | cut off, against the rules, or with nothing in it |
+| `large` | more than the [limits](#limits) |
+| `apart` | it needs other files |
+| `moving` | a skeleton, or shapes that change |
+| `unread` | something else that isn't read: strips, instances, pictures in AVIF |
+| `packed` | the host has handed in no decoder; only once it is to be drawn |
+| `size` | a warning: it is hardly in metres. `longest` is its longest side as it is now, `fits` has each `scale` that would do with the length it makes |
+
+Without the loader `loadModel` says `packed`; one that is in the house already is a box, with the same in `modelProblems`. With a Content-Security-Policy the page needs `script-src 'wasm-unsafe-eval' blob:`, `worker-src blob:`, `connect-src blob:` and `img-src blob:` beside its own.
 
 ### What is read
 

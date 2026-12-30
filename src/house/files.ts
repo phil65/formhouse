@@ -18,7 +18,7 @@ import {
 } from './look.js'
 import { isModel, readModel } from './model.js'
 import { isAddress, LARGEST_SVG_FILE, patternImage } from './pattern.js'
-import type { Fault } from './problem.js'
+import type { Fault, ModelError, ModelProblem } from './problem.js'
 import { isStandard } from '../pieces/index.js'
 import { isStandardRoom } from '../rooms/index.js'
 import { pointInPolygon } from './plan.js'
@@ -149,7 +149,8 @@ export const fileProblems = (house: House, files: Files): string[] =>
 export function fileFaults(house: House, files: Files): Fault[] {
   const others = filesOf(house).flatMap(({ name, kind, uses }) => {
     if (kind === 'look') return []
-    const { problem } = kind === 'picture' ? pictureIn(files, name) : textIn(files, name)
+    const { problem, model }: { problem?: string; model?: ModelProblem } =
+      kind === 'picture' ? pictureIn(files, name) : textIn(files, name)
     // Without a file of the host it is the one that comes along.
     const comesAlong = kind === 'prop' ? isStandard(name) : kind === 'room' && isStandardRoom(name)
     if (!problem || (comesAlong && isNone(problem))) return []
@@ -161,6 +162,7 @@ export function fileFaults(house: House, files: Files): Fault[] {
         item: itemAt(house, path.slice(0, -1)),
         key: path.at(-1)!,
         kind: 'file' as const,
+        ...(model && { model }),
       }
     })
   })
@@ -209,16 +211,18 @@ export const LONGEST_PROGRAM = 150_000
 export function textIn(
   files: Files,
   name: string,
-): { text: string; problem?: never } | { problem: string; text?: never } {
+): { text: string; problem?: never; model?: never } | { problem: string; text?: never; model?: ModelProblem } {
   const found = contentOf(files, name)
-  if ('problem' in found) return found
+  if ('problem' in found) return { ...found, ...(isModel(name) && { model: { kind: 'missing' } }) }
   const { content } = found
   if (isModel(name)) {
-    if (typeof content === 'string') return { problem: 'came as a text: a model is handed in as its bytes' }
+    if (typeof content === 'string')
+      return { problem: 'came as a text: a model is handed in as its bytes', model: { kind: 'other' } }
     try {
       return { text: JSON.stringify(readModel(content)) }
     } catch (error) {
-      return { problem: (error as Error).message }
+      const { message, kind } = error as ModelError
+      return { problem: message, model: { kind } }
     }
   }
   if (content.length > LONGEST_PROGRAM) return { problem: `is longer than ${LONGEST_PROGRAM / 1000},000 letters` }
