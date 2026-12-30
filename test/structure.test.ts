@@ -378,6 +378,17 @@ describe('walls', () => {
   })
 })
 
+test('a gable or hip roof without a pitch is one level slope, and the walls end at it', () => {
+  for (const type of ['gable', 'hip', 'shed'] as const) {
+    const roof = gable('r', [-0.15, -0.15, 8.15, 6.15], 'x', { type, pitch: 0 })
+    expect(roofPolygons(roof).map(({ outline }) => area(outline))).toEqual([expect.closeTo(9.1 * 7.1)])
+    const built = outside(box((h) => (h.roofs = [roof])))
+    const tiles = triangles(part(built, 'r')).filter((t) => t.material === 'tiles' && t.normal.z > 0.99)
+    expect(total(tiles)).toBeCloseTo(9.1 * 7.1, 4)
+    for (const id of ['s', 'e', 'n', 'w']) expect(top(triangles(part(built, id)))).toBeCloseTo(2.65, 6)
+  }
+})
+
 describe('roofs steep below and flatter above', () => {
   const rect: Roof['rect'] = [-0.15, -0.15, 8.15, 6.15]
   const kinked = (type: Roof['type'], more: Partial<Roof> = {}) => gable('r', rect, 'x', { type, pitch: 25, ...more })
