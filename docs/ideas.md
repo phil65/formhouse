@@ -10,6 +10,7 @@ How houses, films, people and a stage go together: [architecture.md](architectur
 
 Other ways to generate places, rooms and trees (simulated settlers, rewrite rules, optimization): [generators.md](generators.md).
 How places, houses, rooms and furniture fit together, and what comes next there: [levels.md](levels.md).
+Papers, and what could be taken from each: [reading.md](reading.md).
 
 ## Things that are meant to be that way (2026-12-28)
 
