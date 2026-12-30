@@ -4,7 +4,11 @@ import type { Result } from './run'
 
 const mm = (metres: number) => `${(metres * 1000).toFixed(1)} mm`
 const places = (offs: readonly Off[], who: (off: Off) => string) =>
-  offs.map((off) => `- ${mm(off.far)} at [${off.at.map((v) => v.toFixed(3)).join(', ')}], near "${who(off)}"`)
+  offs.map((off) => `- ${mm(off.far)} at [${off.at.map((v) => v.toFixed(3)).join(', ')}], near "${plain(who(off))}"`)
+/** One word for a shell, whatever is in it. */
+export const quoted = (word: string) => (/^[\w./-]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`)
+/** A name out of a file, on one line. */
+const plain = (name: string) => name.replace(/[^\p{L}\p{N} ._-]+/gu, ' ').slice(0, 60)
 const block = (title: string, lines: readonly string[]) => (lines.length ? [`## ${title}`, '', ...lines, ''] : [])
 
 export function briefOf(
@@ -36,9 +40,9 @@ export function briefOf(
     '## To try a change',
     '',
     '```bash',
-    ...(result.parts ? [] : [`bun scripts/from-glb.ts measure ${model} --draft ${program}`]),
-    `bun scripts/from-glb.ts look ${model} ${program} -o ${folder}/look.png`,
-    `bun scripts/from-glb.ts compare ${model} ${program}`,
+    ...(result.parts ? [] : [`bun scripts/from-glb.ts measure ${quoted(model)} --draft ${quoted(program)}`]),
+    `bun scripts/from-glb.ts look ${quoted(model)} ${quoted(program)} -o ${quoted(`${folder}/look.png`)}`,
+    `bun scripts/from-glb.ts compare ${quoted(model)} ${quoted(program)}`,
     '```',
     '',
   ].join('\n') // prettier-ignore

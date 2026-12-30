@@ -123,6 +123,8 @@ export function leavesOf(fronts: readonly Front[], { stretch, paint, part }: Wri
     const told: (Name | 'side')[] = OWN.filter((key) =>
       group.some(({ call }) => !isNear(call[key], first!.call[key], 0.002)),
     )
+    // Those above each other may become more, and lower then.
+    if (told.includes('z') && !told.includes('high')) told.push('high')
     if (isSided) told.push('side')
     const model = group.find(({ front }) => front.side === 1) ?? first!
     // Where they all have it on the left, that is what is written.

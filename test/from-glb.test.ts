@@ -1,10 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 import { deflateSync } from 'node:zlib'
+import { unanswered } from '../scripts/from-glb/ask'
+import { quoted } from '../scripts/from-glb/brief'
 import { compared } from '../scripts/from-glb/compare'
 import { cutAt, simpler } from '../scripts/from-glb/cut'
+import { fitsOf } from '../scripts/from-glb/fit'
 import type { FurnitureName, PartName, Stuff } from '../scripts/from-glb/furniture'
 import { verdictOf } from '../scripts/from-glb/gate'
-import { kindsOf, keptOf } from '../scripts/from-glb/kept'
+import { kindsOf, keptOf, signOf } from '../scripts/from-glb/kept'
 import { colorsApart, modelShapes, partShapes, type Shape } from '../scripts/from-glb/mesh'
 import { drafted, type Names } from '../scripts/from-glb/names'
 import { offsOf, overlap, Surface } from '../scripts/from-glb/near'
@@ -153,6 +156,19 @@ describe('doors and drawers', () => {
   )
 
   test(
+    'more drawers are lower ones, also where the piece itself never gets higher',
+    async () => {
+      const { text } = await rebuilt('bed', chest)
+      const { parts } = await checkProp(text, { options: { drawers: 5 } })
+      const fronts = parts!.filter(({ name }) => /^drawer \d$/.test(name!)).toSorted((a, b) => a.at![2] - b.at![2])
+      expect(fronts).toHaveLength(5)
+      for (const [i, { at }] of fronts.slice(1).entries())
+        expect(fronts[i]!.at![2] + fronts[i]!.size![2]).toBeLessThan(at![2])
+    },
+    SLOW,
+  )
+
+  test(
     'doors swing on the side where the handle is not',
     async () => {
       const { parts } = await rebuilt('cabinet', [
@@ -208,6 +224,28 @@ describe('what it goes by', () => {
     SLOW,
   )
 
+  test('a brace that leans to the other side is not taken for the first', () => {
+    const [one, other] = [30, -30].map((turn) => {
+      const [brace] = partShapes([{ ...box([0.6, 0.02, 0.04], [0, 0, 0.2]), rotate: [0, turn, 0] }])
+      const [built] = partShapes([fitsOf(brace!)[0]!.part])
+      return compared([brace!], [built!]).mean
+    })
+    expect(one).toBeLessThan(0.001)
+    expect(other).toBeLessThan(0.001)
+  })
+
+  test('a file in centimetres is none in metres', async () => {
+    const large = glbOf([{ name: 'a', size: [160, 80, 40], at: [0, 40, 0] }])
+    await expect(modelShapes(large)).rejects.toThrow('--scale 0.01')
+    expect((await modelShapes(large, { scale: 0.01 }))[0]!.high[2]).toBeCloseTo(0.8)
+  })
+
+  test('what was taken apart counts for this model only', async () => {
+    const [one, wider] = await Promise.all([0.6, 0.7].map((wide) => modelShapes(glbOf([{ name: 'a', size: [wide, 0.1, 0.2], at: [0, 0.05, 0] }])))) // prettier-ignore
+    expect(await signOf(one!)).toBe(await signOf(one!))
+    expect(await signOf(one!)).not.toBe(await signOf(wider!))
+  })
+
   test('a cut gives the lines there, with holes', () => {
     const [ring] = partShapes([
       { shape: 'outline', flat: true, thick: 0.1, outline: [[0, 0], [2, 0], [2, 1], [0, 1]], holes: [[[0.5, 0.25], [1, 0.25], [1, 0.75], [0.5, 0.75]]], surface: '#aaaaaa' }, // prettier-ignore
@@ -239,6 +277,23 @@ test('the gate: numbers and what a model sees each have a say', () => {
   expect(verdictOf({ ...fine, colors: 0.1 }, near).verdict).toBe('look again')
   expect(verdictOf({ ...fine, like: 0.05, filled: 0.98 }, near).verdict).toBe('for an agent')
   expect(verdictOf(fine, { ...near, mean: 0.026 })).toMatchObject({ verdict: 'for an agent', why: ['26 mm off on average', 'something is missing'] }) // prettier-ignore
+  expect(verdictOf(fine, near, ['"door 1" opens into the piece itself']).verdict).toBe('look again')
+})
+
+test('an answer that is missing, or none of those asked for, is no answer', () => {
+  const asked: Parameters<typeof unanswered>[1] = {
+    same: { type: 'noul', instructions: '' },
+    like: { type: 'score', instructions: '', criteria: ['no', 'yes'] },
+    is: { type: 'choice', instructions: '', criteria: { door: '', leg: '' } },
+  }
+  expect(unanswered({ same: { noul: 0 }, like: { score: 1 }, is: { choice: 'door' } }, asked)).toEqual([])
+  expect(unanswered({ same: {}, like: { score: 2 }, is: { choice: "'+x+'" } }, asked)).toEqual(['same', 'like', 'is'])
+  expect(unanswered(undefined, asked)).toHaveLength(3)
+})
+
+test('a name with anything in it is one word for a shell', () => {
+  expect(quoted('models/chair-2.glb')).toBe('models/chair-2.glb')
+  expect(quoted("a b's $(rm x).glb")).toBe(`'a b'\\''s $(rm x).glb'`)
 })
 
 describe('pictures and colors', () => {

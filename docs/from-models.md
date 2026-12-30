@@ -8,7 +8,7 @@ bun scripts/from-glb.ts all models/ --about about.json --credit "Whose models, t
 ```
 
 It takes some 30 s and a quarter of a cent for each, four at once. In `out/pieces` there is a page with pictures (`index.html`), a table, and a folder for each: the program, the pictures, `result.json`, and `agent.md` where somebody has to go on.
-`about.json` has what is said of each model by the name of its file, a text or fields with texts; without it the name has to do. What takes longest and what the models answered is kept: a second run costs nothing, and one that was stopped goes on.
+`about.json` has what is said of each model by the name of its file, a text or fields with texts; without it the name has to do. What takes longest and what the models answered is kept, as long as the model and the steps that take it apart stay the same: a second run costs nothing, and one that was stopped goes on. `--turn` and `--scale` count for the whole folder. One that takes more than five minutes is left to somebody.
 `OPENROUTER_API_KEY` is needed for new answers. The texts and pictures of the models go to OpenRouter and to who runs the decision model: only for models that may be shown.
 
 ## What it does
@@ -20,7 +20,7 @@ It takes some 30 s and a quarter of a cent for each, four at once. In `out/piece
 3. **Writes the program** from fixed rules: drawers slide and doors swing, with their handles and what sits on them, away from the side with the handle; a solid block behind them becomes boards around a room, and a drawer gets a box (`fronts.ts`, `leaves.ts`). What repeats is a loop, a `repeat` or a `mirror` (`rows.ts`).
    Boards get longer and not thicker, legs stay at the corners, a handle stays where it is on its door (`stretch.ts`). Options are `width`, `depth` and `height` as far as they make sense for the kind (`furniture.ts`), the number of drawers or boards where they are alike, and up to four colors.
 4. **Tries every option at both ends** (`tried.ts`) with the checks each piece has: nothing in the air, nothing through each other, as wide as it says. One that fails is left out, and why is noted.
-5. **Judges** (`gate.ts`): `good`, `look again` or `for an agent`, each with why. The model that sees compares the shapes in one light gray with lines at every edge, then the colors, then the piece at the ends of its options; the numbers of `compare` have a say. Its limits were set with 20 models, each rebuilt well and, by an earlier version, badly.
+5. **Judges** (`gate.ts`): `good`, `look again` or `for an agent`, each with why. The model that sees compares the shapes in one light gray with lines at every edge, then the colors, then the piece at the ends of its options; the numbers of `compare` and what the checks find have a say. A question without a proper answer stops the piece: it is never `good` by silence. Its limits were set with 20 models, each rebuilt well and, by an earlier version, badly.
 
 ## How good that is
 
@@ -91,6 +91,6 @@ Tried before there was `all`, with drafts of an earlier version. Four models, re
 ## Before it runs over thousands
 
 - **Rights**: a model that somebody may put into their house is not one whose rebuilt shape they may hand on. No name of a maker gets into a program but in the line that names the source.
-- Units, a front that isn't in front, files packed with Draco or meshopt (refused here, unpack them first), two things in one file: none of the forty had these.
+- A front that isn't in front, and two things in one file: none of the forty had these, and nothing looks for them. Refused with what to do: what isn't in metres (larger than 10 m or smaller than 3 cm), files packed with Draco or meshopt, strips, fans, instances and whatever else [a model in a house](models.md) can't have either.
 - **Glass** hides what is behind it: a refrigerator with a glass door has 348 of 379 shapes that "nobody sees".
 - Many models of one maker are the same piece in other colors or sizes. They should be one program with options; nothing here looks for that yet.

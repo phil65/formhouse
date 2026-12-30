@@ -45,7 +45,14 @@ if (!command || !file) throw new Error(HOW)
 if (command === 'all') {
   const { about, credit, only, out } = args
   if (!out) throw new Error(HOW)
-  await allOf(file, { out, ...(about && { about }), ...(credit && { credit }), ...(only && { only }) })
+  await allOf(file, {
+    out,
+    ...(about && { about }),
+    ...(credit && { credit }),
+    ...(only && { only }),
+    turn: Number(args.turn ?? 0),
+    scale: Number(args.scale ?? 1),
+  })
   process.exit()
 }
 
@@ -114,9 +121,9 @@ async function measure(): Promise<void> {
   }
   console.log(`left out: ${small} smaller than 25 mm, ${hidden} that nobody sees`)
   if (args.draft) {
-    const { text, notes } = await triedOut(drafted(kinds), model, args.credit)
+    const { text, notes, problems } = await triedOut(drafted(kinds), model, args.credit)
     await Bun.write(args.draft, text)
-    for (const note of notes) console.log(note)
+    for (const note of [...notes, ...problems]) console.log(note)
   }
 }
 

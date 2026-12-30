@@ -37,7 +37,19 @@ export function fitsOf(shape: Shape): Fit[] {
   const own = shapeOf('', '', '', corners)
   // Copies of one leg need to be tried once.
   const middle = [0, 1, 2].map((k) => corners.reduce((sum, v, i) => (i % 3 === k ? sum + v : sum), 0) / corners.length)
-  const key = [corners.length, ...[...own.low, ...own.high, ...middle].map((v) => Math.round(v * 2000))].join()
+  // One that leans to the other side has the same middle and the same size, but not the same `leans`.
+  const large = Math.max(...own.high.map((v, k) => v - own.low[k]!))
+  const leans = [0, 0, 0]
+  for (let i = 0; i < corners.length; i += 3)
+    for (const k of [0, 1, 2]) {
+      const [a, b] = [k, (k + 1) % 3]
+      leans[k]! +=
+        ((corners[i + a]! - 3 * middle[a]!) * (corners[i + b]! - 3 * middle[b]!) * 3) / corners.length / large
+    }
+  const key = [
+    corners.length,
+    ...[...own.low, ...own.high, ...middle, ...leans].map((v) => Math.round(v * 2000)),
+  ].join()
   let fits = known.get(key)
   if (!fits) known.set(key, (fits = bestOf(own)))
   return fits.map((fit) => {

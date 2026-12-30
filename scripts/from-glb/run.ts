@@ -1,10 +1,11 @@
 /** A model becomes a piece without anybody's help: each step leaves its files, so that it goes on where it stopped. */
+import { rm } from 'node:fs/promises'
 import type { Asker } from './ask'
 import { briefOf } from './brief'
 import { compared, type Compared } from './compare'
 import { type Judged, judged, picturesOf } from './gate'
 import type { PartName } from './furniture'
-import { type Kept, keptOf, kindsOf } from './kept'
+import { type Kept, keptOf, kindsOf, signOf } from './kept'
 import { modelShapes, partShapes } from './mesh'
 import { type Names, namesOf } from './names'
 import { sheet } from './picture'
@@ -34,15 +35,19 @@ export async function rebuilt(
   credit: string | undefined,
   out: string,
   asker: Asker,
+  how: { turn?: number; scale?: number } = {},
 ): Promise<Result> {
   const begun = performance.now()
-  const bytes = await Bun.file(model).bytes()
-  const shapes = await modelShapes(bytes)
+  // The verdict of an earlier run is none on what is written now, should this one stop halfway.
+  for (const name of ['result.json', 'agent.md']) await rm(`${out}/${key}/${name}`, { force: true })
+  const shapes = await modelShapes(await Bun.file(model).bytes(), how)
   const file = Bun.file(`${out}/${key}/shapes.json`)
-  const kinds = (await file.exists()) ? kindsOf((await file.json()) as Kept, shapes) : takenApart(shapes).kinds
-  if (!(await file.exists())) await Bun.write(file, JSON.stringify(keptOf(kinds, shapes)))
+  const sign = await signOf(shapes)
+  const kept = (await file.exists()) ? ((await file.json()) as Kept) : undefined
+  const kinds = kept?.sign === sign ? kindsOf(kept.kinds, shapes) : takenApart(shapes).kinds
+  if (kept?.sign !== sign) await Bun.write(file, JSON.stringify({ sign, kinds: keptOf(kinds, shapes) } satisfies Kept))
   const names = await namesOf(asker, about, shapes, kinds)
-  const { text, parts, ends, notes } = await triedOut(names, shapes, credit)
+  const { text, parts, ends, notes, problems } = await triedOut(names, shapes, credit)
   await Bun.write(`${out}/${key}/${key}.prop.ts`, text)
   const piece = partShapes(parts)
   const numbers = compared(shapes, piece)
@@ -55,7 +60,7 @@ export async function rebuilt(
   const { missing, added, ...plain } = numbers
   const result: Result = {
     key,
-    ...(await judged(asker, pictures, numbers)),
+    ...(await judged(asker, pictures, numbers, problems)),
     furniture: names.furniture,
     time: (performance.now() - begun) / 1000,
     cost: asker.kept,

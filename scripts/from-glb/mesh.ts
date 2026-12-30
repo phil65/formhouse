@@ -2,6 +2,7 @@
 import * as THREE from 'three'
 import { buildObject, MaterialLibrary } from '../../src/build/index'
 import { moved, numbersIn, openGlb, shapesOf } from '../../src/house/glb'
+import { readModel } from '../../src/house/model'
 import type { HouseObject, Part, Scene } from '../../src/house/schema'
 import { spotsOn } from './near'
 import { type Look, lookOf, seenAt } from './texture'
@@ -22,6 +23,9 @@ export interface Shape {
 }
 
 const AXES = [0, 1, 2] as const
+/** Metres: what is larger or smaller isn't in metres. */
+const LARGEST = 10
+const SMALLEST = 0.03
 /** Points nearer than that are the same one. */
 const SAME = 1e-4
 
@@ -43,10 +47,11 @@ export const boundsOf = (shapes: readonly Shape[]): [V3, V3] => [
 
 /** A model, taken apart where nothing connects it. `turn`: degrees until its front is in front; `scale`: for one that isn't in metres. */
 export async function modelShapes(bytes: Uint8Array, { turn = 0, scale = 1 } = {}): Promise<Shape[]> {
+  // What isn't read here must not be missing in silence: the piece would be compared with the rest.
+  readModel(bytes)
   const glb = openGlb(bytes)
   const [cos, sin] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)]
-  // Triangles: lines and points are no furniture.
-  const placed = shapesOf(glb).filter(({ primitive: { mode = 4 } }) => mode === 4)
+  const placed = shapesOf(glb)
   const looks = new Map<number | undefined, Look>()
   for (const { primitive } of placed)
     if (!looks.has(primitive.material)) looks.set(primitive.material, await lookOf(glb, primitive.material))
@@ -74,6 +79,11 @@ export async function modelShapes(bytes: Uint8Array, { turn = 0, scale = 1 } = {
     })
   })
   const [low, high] = boundsOf(all)
+  const large = Math.max(...high.map((v, k) => v - low[k]!))
+  if (large > LARGEST || large < SMALLEST)
+    throw new Error(
+      `It is ${Number(large.toPrecision(3))} m large, which no furniture is: is it in metres? --scale 0.01 is for one in centimetres`,
+    )
   const shift = [-(low[0] + high[0]) / 2, -(low[1] + high[1]) / 2, -low[2]]
   return inFewColors(all).map(({ name, color, material, corners, metal }) =>
     shapeOf(

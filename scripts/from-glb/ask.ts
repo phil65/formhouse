@@ -18,6 +18,20 @@ interface Reply {
   usage?: { cost?: number }
 }
 
+/** Questions without an answer that is one of those asked for. */
+export const unanswered = (answers: Answers | undefined, questions: Record<string, Question>): string[] =>
+  Object.entries(questions).flatMap(([key, question]) => {
+    const { noul, choice, score } = answers?.[key] ?? {}
+    const isIn = (value: number | undefined, most: number) => value !== undefined && value >= 0 && value <= most
+    const isFine =
+      question.type === 'noul'
+        ? isIn(noul, 1)
+        : question.type === 'score'
+          ? isIn(score, question.criteria.length - 1)
+          : choice !== undefined && Object.hasOwn(question.criteria, choice)
+    return isFine ? [] : [key]
+  })
+
 export class Asker {
   /** Dollars: of this run, and of all that is kept. */
   spent = 0
@@ -26,7 +40,7 @@ export class Asker {
   constructor(
     readonly folder: string,
     readonly model: string,
-    /** Dollars after which it asks no more. */
+    /** Dollars after which it asks no more; what is on its way by then still comes. */
     readonly most: number,
   ) {}
 
@@ -44,6 +58,9 @@ export class Asker {
     const file = Bun.file(`${this.folder}/${Bun.hash(body).toString(36)}.json`)
     const reply = (await file.exists()) ? ((await file.json()) as Reply) : await this.#fetched(body)
     this.kept += reply.usage?.cost ?? 0
+    // Neither kept nor taken for a yes: what isn't answered would count as fine.
+    const wrong = unanswered(reply.answers, questions)
+    if (wrong.length) throw new Error(`${this.model} gave no answer it could give to ${wrong.join(', ')}`)
     if (!(await file.exists())) await Bun.write(file, JSON.stringify(reply))
     return reply.answers
   }

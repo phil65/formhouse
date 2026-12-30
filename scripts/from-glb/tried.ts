@@ -18,6 +18,8 @@ export interface Tried {
   /** The piece with each option at each end. */
   ends: End[]
   notes: string[]
+  /** What the checks found in the piece as it is. */
+  problems: string[]
 }
 
 /** A door has a gap of some millimetres all around: it hangs on hinges that nobody sees, and is not "in the air". */
@@ -26,6 +28,9 @@ const isGap = (message: string) =>
   !/ and \d+ more$/.test(message) &&
   [...message.matchAll(/([\d.]+) (mm|cm)/g)].every(([, much, unit]) => Number(much) * (unit === 'cm' ? 10 : 1) < 8)
 
+/** The same is wrong with the same parts, by whatever length. */
+const alike = (message: string) => message.replace(/[\d.]+/g, '#')
+
 export async function triedOut(names: Names, shapes: readonly Shape[], credit?: string): Promise<Tried> {
   const without = new Set<string>()
   const lost: string[] = []
@@ -33,13 +38,14 @@ export async function triedOut(names: Names, shapes: readonly Shape[], credit?: 
     const { text, options, notes } = programOf(names, shapes, { without, ...(credit && { credit }) })
     const { parts, size, problems } = await checkProp(text)
     if (!parts || !size) throw new Error(`it makes no piece: ${problems.map(({ message }) => message).join('; ')}`)
-    const known = new Set(problems.map(({ message }) => message.split(':')[0]))
+    const wrong = problems.map(({ message }) => message).filter((message) => !isGap(message))
+    const known = new Set(wrong.map(alike))
     const ends: End[] = []
     const failed = async (values: Record<string, number>): Promise<string | undefined> => {
       const end = await checkProp(text, { options: values })
       const name = Object.entries(values).map(([key, value]) => `${key} ${value}`).join(', ') // prettier-ignore
       if (!end.parts || !end.size) return `${name}: ${end.problems[0]?.message}`
-      const worse = end.problems.find(({ message }) => !known.has(message.split(':')[0]) && !isGap(message))
+      const worse = end.problems.find(({ message }) => !known.has(alike(message)) && !isGap(message))
       if (worse) return `${name}: ${worse.message}`
       for (const [key, value] of Object.entries(values)) {
         const k = NAMES.indexOf(key as 'width')
@@ -69,7 +75,7 @@ export async function triedOut(names: Names, shapes: readonly Shape[], credit?: 
         lost.push(`not with all others: ${why}`)
       }
     }
-    if (!worst) return { text, parts, size, ends, notes: [...notes, ...lost, ...problems.filter(({ message }) => !isGap(message)).map(({ message }) => `check: ${message}`)] } // prettier-ignore
+    if (!worst) return { text, parts, size, ends, notes: [...notes, ...lost], problems: wrong }
     without.add(worst)
   }
 }

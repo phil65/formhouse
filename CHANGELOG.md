@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- **[From finished 3D models to pieces](docs/from-models.md)**, a tool of this repository: `scripts/from-glb.ts all` makes a `*.prop.ts` of each `.glb` in a folder, without an agent. It takes the model apart, asks a decision model that sees what its parts are, writes drawers that slide, doors that swing and options that were tried at both ends, and says which pieces somebody has to look at again. For those there are `measure`, `look` and `compare`.
+
 ## [0.36.0] - 2026-12-30
 
 - **New style `boathouse`**: a [fishing village](examples/boathouse.scenery.yaml) as in Norway, of red boards with white trim: cabins on decks, boat houses with a gate and a boat on skids, stores with a hoist, and racks with fish that dries. "A fishing village in snow with red boat houses" gets it from `placeFrom`.
@@ -17,7 +19,6 @@ All notable changes to **formhouse** are documented in this file.
 - A landmark in a city park gets a site of the size it needs where the plots there are too small: a windmill anywhere, a pagoda among town houses. A plain house stood there before.
 - `freezeScenery` keeps a landmark in a city where it is, also when `changes` named another style for it.
 - **[Finished 3D models](docs/models.md)**, a trial: a thing with `from: "sofa.glb"` is drawn as the file has it, with its pictures. It stands on the floor in its real size, and the checks take it for a box. `turn` says where its front is, `scale` is for files that aren't in metres; one that is hardly in metres is told, with the factor. `filesOf` names such files with the kind `model`, the host reads their bytes, and `setFiles` takes them as it takes pictures. What is measured otherwise than it is drawn (strips of triangles, skeletons, instances) is refused with what to do. meshopt and WebP work by themselves, for Draco and KTX2 the host hands in the decoder (`modelDecoders`).
-- **[From finished 3D models to pieces](docs/from-models.md)**, a tool of this repository: `scripts/from-glb.ts all` makes a `*.prop.ts` of each `.glb` in a folder, without an agent. It takes the model apart, asks a decision model that sees what its parts are, writes drawers that slide, doors that swing and options that were tried at both ends, and says which pieces somebody has to look at again. For those there are `measure`, `look` and `compare`.
 
 ## [0.35.0] - 2026-12-30
 

@@ -49,6 +49,7 @@ export async function judged(
   asker: Asker,
   pictures: ReturnType<typeof picturesOf>,
   numbers: Compared,
+  problems: readonly string[] = [],
 ): Promise<Judged> {
   const [shape, color, ends] = await Promise.all([
     asker.ask(
@@ -67,21 +68,26 @@ export async function judged(
         })
       : ({} as Answers),
   ]) // prettier-ignore
-  const value = (all: Answers, key: string) => all[key]?.noul ?? Number.NaN
+  const value = (all: Answers, key: string) => all[key]!.noul!
   const said: Record<string, number> = {
     ...Object.fromEntries(Object.keys(TRUE).map((key) => [key, value(shape, key)])),
-    like: (shape.like?.score ?? Number.NaN) / (LIKE.length - 1),
+    like: shape.like!.score! / (LIKE.length - 1),
     colors: value(color, 'colors'),
     ...(pictures.ends && { sound: value(ends, 'sound') }),
   }
-  return { ...verdictOf(said, numbers), said }
+  return { ...verdictOf(said, numbers, problems), said }
 }
 
 /** Below that, or above it, an answer counts: set with the drafts of 20 models, good and bad ones (docs/from-models.md). */
 const LEAST = { like: 0.72, colors: 0.4, sound: 0.4 }
 const POOR = 0.55
 
-export function verdictOf(said: Record<string, number>, { mean, within }: Compared): Omit<Judged, 'said'> {
+/** `problems`: what the checks each piece has found in it. */
+export function verdictOf(
+  said: Record<string, number>,
+  { mean, within }: Compared,
+  problems: readonly string[] = [],
+): Omit<Judged, 'said'> {
   const { same = 0, like = 0, missing = 0, boxy = 0, filled = 0, colors = 1, sound = 1 } = said
   // What it is that a low mark is given for.
   const details = [missing > 0.6 && WHY.missing, boxy > 0.8 && WHY.boxy, filled > 0.6 && WHY.filled].filter(
@@ -98,6 +104,7 @@ export function verdictOf(said: Record<string, number>, { mean, within }: Compar
     ...(isPoor || isLow ? (details.length ? details : [WHY.like]) : []),
     ...(colors < LEAST.colors ? [WHY.colors] : []),
     ...(sound < LEAST.sound ? [WHY.sound] : []),
+    ...problems,
   ]
   return { verdict: isPoor ? 'for an agent' : why.length ? 'look again' : 'good', why }
 }

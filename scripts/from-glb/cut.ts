@@ -79,7 +79,9 @@ export function cutAt({ corners }: Pick<Shape, 'corners'>, axis: 0 | 1 | 2, at: 
   lines.sort((one, other) => other.area - one.area)
   // One within another goes around a hole.
   return lines.map((line, i) => {
-    const around = lines.slice(0, i).filter(({ points }) => isIn(line.points[0]!, points)).length
+    const around = lines
+      .slice(0, i)
+      .filter(({ points, rect }) => isWithin(line.points[0]!, rect) && isIn(line.points[0]!, points)).length
     return {
       ...line,
       points: areaOf(line.points) < 0 ? line.points.toReversed() : line.points,
@@ -121,6 +123,9 @@ function joined(open: P2[][]): P2[][] {
   }
   return all
 }
+
+const isWithin = ([x, y]: P2, [left, low, right, high]: Line['rect']) =>
+  x >= left && x <= right && y >= low && y <= high
 
 function isIn([x, y]: P2, points: readonly P2[]): boolean {
   let inside = false

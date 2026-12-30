@@ -71,12 +71,14 @@ export async function namesOf(asker: Asker, about: string, shapes: readonly Shap
   }
   const answers = await asker.ask(state, questions)
   const doubts: string[] = []
+  // An answer is one of the names asked for, the asker sees to that. `otherwise`: for what wasn't asked.
   const chosen = <Name extends string>(key: string, otherwise: Name): Name => {
     const answer: Answer | undefined = answers[key]
-    if (!answer?.choice) return otherwise
-    const sure = answer.probabilities?.[answer.choice] ?? 1
-    if (sure < SURE) doubts.push(`${key} is "${answer.choice}" with only ${Math.round(sure * 100)} %`)
-    return answer.choice as Name
+    if (!answer) return otherwise
+    const { choice, probabilities } = answer
+    const sure = probabilities?.[choice!] ?? 1
+    if (sure < SURE) doubts.push(`${key} is "${choice}" with only ${Math.round(sure * 100)} %`)
+    return choice as Name
   }
   const named = kinds.map((bits, i): NamedKind => ({
     bits,

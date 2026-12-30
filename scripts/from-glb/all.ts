@@ -11,11 +11,16 @@ export interface AllOptions {
   /** Whose models these are. */
   credit?: string
   out: string
+  /** For all of them: degrees until the front is in front, and what makes metres of it. */
+  turn?: number
+  scale?: number
   /** Only this one, in this process. */
   only?: string
 }
 /** At once. */
 const JOBS = 4
+/** Milliseconds for one, which takes some 30 s: after that somebody has to look at it. */
+const LONGEST = 300_000
 /** It sees, and tells small losses apart from none: see docs/from-models.md. */
 const MODEL = 'google/gemini-decision-2'
 /** Dollars one model may cost: about ten times what it does. */
@@ -34,11 +39,14 @@ const lost = (key: string, message: string): Result => ({
   key, verdict: 'for an agent', why: [message], said: {}, time: 0, cost: 0, parts: 0, letters: 0, options: [], opens: 0, notes: [], doubts: [],
 }) // prettier-ignore
 
-export async function all(folder: string, { about, credit, out, only }: AllOptions): Promise<void> {
+export async function all(
+  folder: string,
+  { about, credit, out, only, turn = 0, scale = 1 }: AllOptions,
+): Promise<void> {
   if (only !== undefined) {
     const said = about ? ((await Bun.file(about).json()) as Said) : {}
     const asker = new Asker(`${out}/answers`, MODEL, MOST)
-    await rebuilt(only, `${folder}/${only}.glb`, wordsOf(said, only), credit, out, asker)
+    await rebuilt(only, `${folder}/${only}.glb`, wordsOf(said, only), credit, out, asker, { turn, scale })
     return
   }
   const keys = [...new Bun.Glob('*.glb').scanSync(folder)].map((file) => basename(file, '.glb')).toSorted()
@@ -46,10 +54,17 @@ export async function all(folder: string, { about, credit, out, only }: AllOptio
   const rest = [...keys]
   const work = async () => {
     for (let key = rest.shift(); key !== undefined; key = rest.shift()) {
-      const more = [...(about ? ['--about', about] : []), ...(credit ? ['--credit', credit] : [])]
-      const child = Bun.spawn(['bun', resolve(import.meta.dir, '../from-glb.ts'), 'all', folder, '-o', out, '--only', key, ...more], { stderr: 'pipe' }) // prettier-ignore
+      const more = [
+        ...(about ? ['--about', about] : []),
+        ...(credit ? ['--credit', credit] : []),
+        `--turn=${turn}`,
+        `--scale=${scale}`,
+      ]
+      const child = Bun.spawn(['bun', resolve(import.meta.dir, '../from-glb.ts'), 'all', folder, '-o', out, '--only', key, ...more], { stderr: 'pipe', timeout: LONGEST }) // prettier-ignore
       const [code, wrong] = await Promise.all([child.exited, new Response(child.stderr).text()])
-      const why = /^(?:\w*[Ee]rror): (.+)$/m.exec(wrong)?.[1] ?? 'it stopped'
+      const why =
+        /^(?:\w*[Ee]rror): (.+)$/m.exec(wrong)?.[1] ??
+        (child.signalCode ? `it took longer than ${LONGEST / 60_000} minutes` : 'it stopped')
       const result = code ? lost(key, why) : ((await Bun.file(`${out}/${key}/result.json`).json()) as Result)
       if (code) {
         await Bun.write(`${out}/${key}/result.json`, JSON.stringify({ ...result, wrong }, null, 1))
