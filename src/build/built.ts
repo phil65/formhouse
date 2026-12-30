@@ -1,6 +1,7 @@
 /** What of a house, a place or a piece is there by a share of the order in which it would be built. */
 import * as THREE from 'three'
 import { partsSize } from '../house/catalog.js'
+import { isModel } from '../house/model.js'
 import { type BuildStep, partName } from '../house/order.js'
 import type { HouseObject, Scene } from '../house/schema.js'
 import { buildObject } from './objects.js'
@@ -36,11 +37,11 @@ export function showBuilt(built: THREE.Object3D, order: readonly BuildStep[], sh
 /**
  * A piece of one's own as `buildObject` makes it, but each of its parts by itself, marked with its name: so `showBuilt` can
  * put it together part by part. It costs a draw call or more for each part, and nothing of it opens. A thing without parts
- * is built as always.
+ * is built as always, and so is a finished model, whose parts only say how large it is.
  */
 export function buildInParts(object: HouseObject, lib: Materials, scene: Scene): THREE.Group {
   const { parts, size, ...rest } = object
-  if (object.type !== 'custom' || !parts?.length) return buildObject(object, lib, scene)
+  if (object.type !== 'custom' || !parts?.length || isModel(object.from)) return buildObject(object, lib, scene)
   const natural = partsSize(parts)
   const [x, y, z] = (size ?? natural).map((n, i) => n / natural[i]!) as [number, number, number]
   const whole = new THREE.Group()

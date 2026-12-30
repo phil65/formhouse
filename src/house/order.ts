@@ -5,6 +5,7 @@
  */
 import { isAtHouse } from './at-house.js'
 import { CATALOG } from './catalog.js'
+import { isModel } from './model.js'
 import { frontDoor } from './names.js'
 import { houseBounds, middleIn, openingPoint, pointInPolygon, roomAt } from './plan.js'
 import { liftOf, readStands } from './rests.js'
@@ -67,6 +68,9 @@ const TAKES: Record<HouseStep['kind'], number> = {
   line: 1,
   zone: 1,
 }
+
+/** The catalog type a thing is built as: of a piece of one's own the one it names. */
+const typeOf = ({ type, as }: HouseObject): string => as ?? type
 
 type Key = readonly (number | string)[]
 
@@ -213,11 +217,11 @@ function withRiders(list: readonly HouseObject[]): HouseObject[] {
 function insideOf(house: House, floor: Floor, site: Site): HouseObject[] {
   const rooms = roomsOf(floor, site)
   const tier = (object: HouseObject) => {
-    const entry = CATALOG[object.type]
+    const entry = CATALOG[typeOf(object)]
     if (entry?.stands === 'ceiling') return 3
     return liftOf(house, object) > 0.05 ? 2 : entry?.flat ? 0 : 1
   }
-  const things = house.objects.filter((object) => object.floor === floor.id && !isStairs(object.type))
+  const things = house.objects.filter((object) => object.floor === floor.id && !isStairs(typeOf(object)))
   return withRiders(
     sortedBy(things, (object) => {
       const room = roomAt(floor, object.position)
@@ -226,9 +230,12 @@ function insideOf(house: House, floor: Floor, site: Site): HouseObject[] {
   )
 }
 
-/** What is fixed to the house outside: pieces of one's own at its walls, such as beams and a porch, and what hangs there. */
+/**
+ * What is fixed to the house outside: pieces of one's own at its walls, such as beams and a porch, and what hangs there. One
+ * from a file is of one's own before it is filled, too.
+ */
 const isFixed = (house: House, object: HouseObject): boolean =>
-  (Boolean(object.parts?.length) || CATALOG[object.type]?.stands === 'hung') && isAtHouse(house, object)
+  (object.type === 'custom' || CATALOG[object.type]?.stands === 'hung') && isAtHouse(house, object)
 
 /**
  * The order in which a house would be built, every thing of it once: storey by storey its slab, its walls, their windows
@@ -246,7 +253,7 @@ export function buildOrder(house: House): HouseStep[] {
   const outside = house.objects.filter(({ floor }) => floor === undefined)
   for (const floor of house.floors) {
     const walls = wallsOf(floor, site)
-    const stairs = house.objects.filter((object) => object.floor === floor.id && isStairs(object.type))
+    const stairs = house.objects.filter((object) => object.floor === floor.id && isStairs(typeOf(object)))
     add('slab', 'room', roomsOf(floor, site), floor.id)
     add('walls', 'wall', walls, floor.id)
     add(
@@ -300,9 +307,11 @@ export const partName = (part: Part, index: number): string => part.name ?? Stri
 
 /**
  * The parts of a piece in the order of its list, which is that in which its file gave them back: what a file puts on a
- * piece comes after the piece's own parts. Parts of the same name come together.
+ * piece comes after the piece's own parts. Parts of the same name come together, and so does one without a name with one
+ * that is named as its number. A finished model has none: it is there as a whole.
  */
-export function partOrder({ parts = [] }: Pick<HouseObject, 'parts'>): BuildStep[] {
+export function partOrder({ parts = [], from }: Pick<HouseObject, 'parts' | 'from'>): BuildStep[] {
+  if (isModel(from)) return []
   const names = [...new Set(parts.map(partName))]
   return timed(
     names.map((id) => ({ id, kind: 'part', step: 'part' })),

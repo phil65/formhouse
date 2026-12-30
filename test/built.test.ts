@@ -13,7 +13,9 @@ import {
 import type { Lid } from '../src/build/slabs.js'
 import { type BuildStep, buildOrder, partOrder } from '../src/house/order.js'
 import type { House, HouseObject } from '../src/house/schema.js'
+import { fillProps } from '../src/props/fill.js'
 import { growScenery, growthOrder } from '../src/scenery/index.js'
+import { tableGlb } from './glb.js'
 import { testHouse } from './house.js'
 
 const lib = new MaterialLibrary()
@@ -181,6 +183,36 @@ test('a piece built in parts puts itself together, and is as large as built in o
   // What has no parts of its own is built as always.
   const sofa = home.objects.find(({ id }) => id === 'sofa')!
   expect(buildInParts(sofa, lib, home.scene).userData).toEqual({ id: 'sofa', kind: 'object' })
+})
+
+test('a finished model is built as a whole, not once for each of the parts that say how large it is', async () => {
+  const files = { 'table.glb': tableGlb() }
+  const table: HouseObject = {
+    id: 'table',
+    type: 'custom',
+    from: 'table.glb',
+    floor: 'ground',
+    position: [3, 3],
+    rotation: 0,
+    size: [3.2, 0.9, 0.75],
+  }
+  const { house: full } = await fillProps({ ...home, objects: [table] }, files)
+  const filled = full.objects[0]!
+  expect(filled.parts!.length).toBeGreaterThan(0)
+  const library = new MaterialLibrary(full, files)
+  await library.loaded()
+  const [whole, apart] = [buildObject(filled, library, home.scene), buildInParts(filled, library, home.scene)]
+  const box = (group: THREE.Object3D) => new THREE.Box3().setFromObject(group, true).getSize(new THREE.Vector3())
+  expect(
+    box(apart)
+      .toArray()
+      .map((n) => Math.round(n * 1e3)),
+  ).toEqual([3200, 750, 900])
+  expect(box(apart).toArray()).toEqual(box(whole).toArray())
+  const kinds = (group: THREE.Object3D) => group.children.map(({ userData }) => (userData as { kind?: string }).kind)
+  expect(kinds(apart)).toEqual(kinds(whole))
+  expect(kinds(apart)).not.toContain('part')
+  expect(partOrder(filled)).toEqual([])
 })
 
 test('of a place the houses that were built apart come one by one, from the square outwards; merged ones stand from the start', async () => {

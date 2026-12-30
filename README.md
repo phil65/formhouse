@@ -842,7 +842,8 @@ isn't there yet. What was built after the last call is all there. A host with a 
 `step` says which work it is (`HOUSE_WORK`), `floor` on which storey.
 
 - **A piece** has `partOrder(object)`, its parts as its file gave them back, what it puts on itself after its own. Built as
-  always its parts are one mesh for each material: `buildInParts(object, materials, scene)` builds each by itself.
+  always its parts are one mesh for each material: `buildInParts(object, materials, scene)` builds each by itself. A finished
+  model (`from: "sofa.glb"`) has no parts and comes as a whole.
 - **A place** has `growthOrder(grown)` from `formhouse/scenery`: a way before the first house at it, the houses as the layout
   gave out their plots (around the square, then by the way to walk from it; a hill town from its gate as well), then what
   stands outside and the trees. Houses come one by one where they were built `apart`, and so do the things outside that are

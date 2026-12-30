@@ -167,4 +167,28 @@ test('a piece is put together in the order of its parts', () => {
     { id: 'lamp.shade', kind: 'part', step: 'part', at: 1 },
   ])
   expect(partOrder({})).toEqual([])
+  // A finished model is there as a whole: its parts only say how large it is.
+  expect(partOrder({ parts, from: 'sofa.glb' })).toEqual([])
+})
+
+test("a piece from a file at a wall is fixed to the house before it is filled, and a staircase of one's own goes up with the stairs", () => {
+  const porch: HouseObject = { id: 'porch', type: 'custom', from: 'porch.glb', position: [4, -0.2], rotation: 0 }
+  const steps: HouseObject = {
+    id: 'steps',
+    type: 'custom',
+    as: 'stairs',
+    floor: 'ground',
+    position: [6, 3],
+    rotation: 0,
+    parts: [{ shape: 'box', size: [1, 3, 2.6], surface: 'wood' }],
+  }
+  const lamp: HouseObject = { ...steps, id: 'chandelier', as: 'pendant', position: [6, 2] }
+  const all = buildOrder({ ...home, objects: [...home.objects, porch, steps, lamp] })
+  const stepOf = (id: string) => all.find((one) => one.id === id)!.step
+  expect([stepOf('porch'), stepOf('steps'), stepOf('chandelier')]).toEqual(['facade', 'stairs', 'inside'])
+  // What hangs from the ceiling comes last in its room, whoever made it.
+  const hall = all.filter(({ step, floor }) => step === 'inside' && floor === 'ground').map(({ id }) => id)
+  const room = hall.slice(0, hall.indexOf('chandelier') + 1)
+  expect(room.at(-1)).toBe('chandelier')
+  expect(room).toContain('hall-dresser')
 })
