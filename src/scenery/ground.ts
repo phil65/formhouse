@@ -58,10 +58,10 @@ const pointOf = (size: number, count: number, i: number): P2 => [
 ]
 
 /** What of a way is closest to a point: how far it is, and where. */
-export function nearestOn(line: readonly P2[], [x, y]: P2): { far: number; at: P2 } {
+export function nearestOn(line: readonly P2[], [x, y]: P2, from = 0, to = line.length): { far: number; at: P2 } {
   let best = Infinity
-  let [bestX, bestY] = line[0]!
-  for (let i = 1; i < line.length; i++) {
+  let [bestX, bestY] = line[from]!
+  for (let i = from + 1; i < to; i++) {
     const a = line[i - 1]!,
       b = line[i]!
     const ax = a[0],
@@ -252,6 +252,7 @@ function hillBeyond({ ground: { size, kind = 'meadow' }, seed, ways, water }: Pl
   const { rim } = KINDS[kind]
   if (!rim || out <= 0 || seed === undefined || !ways) return 0
   const open = openFrom(Math.min(offWays(ways, p), offWater(water, p)))
+  if (!open) return 0
   return mm(rim * smooth(out / RIM) * open * (0.35 + 0.65 * bumps(70, seed, 'rim')(...p)))
 }
 
