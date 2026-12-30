@@ -1,6 +1,7 @@
 /** What one doesn't get to any more after a change: the way to it was there before, and now something stands in it. */
 import { objectSize } from './catalog.js'
 import { label, listed, sidesIn } from './building-check.js'
+import { isFlight } from './meant.js'
 import { blocksDoor, footprint } from './place.js'
 import { bounds, groundFloor, roomAt } from './plan.js'
 import type { Fault } from './problem.js'
@@ -16,7 +17,8 @@ const TRIED = 8
 const NAMED = 3
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
-const placeOf = ({ position, rotation, size, lift, stands, type, parts, floor }: HouseObject) => [
+/** Where a thing is and how large, and whether it takes room: all that decides what it is in the way of. */
+const placeOf = ({ position, rotation, size, lift, stands, type, parts, floor, solid }: HouseObject) => [
   position,
   rotation,
   size,
@@ -25,6 +27,7 @@ const placeOf = ({ position, rotation, size, lift, stands, type, parts, floor }:
   type,
   parts,
   floor,
+  solid,
 ]
 const meet = (a: Rect, b: Rect) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]
 
@@ -142,7 +145,7 @@ function stairsInto({ house, floor, room }: Place, things: HouseObject[]): Map<s
   const from = i < level ? floor.id : house.floors[i - 1]?.id
   return new Map(
     things.flatMap((one): [string, P2[]][] => {
-      if (!isStairs(one.type) || one.floor !== from) return []
+      if (!isFlight(one) || one.floor !== from) return []
       const there = stepOffs(one)[i < level ? 0 : 1].filter((end) => roomAt(floor, end) === room)
       return there.length ? [[one.id, there]] : []
     }),

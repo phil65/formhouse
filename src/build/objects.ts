@@ -4,6 +4,7 @@ import { CATALOG, partSize, partsSize } from '../house/catalog.js'
 import { expanded } from '../house/expand.js'
 import { stretchedJoint } from '../house/joints.js'
 import { isModel } from '../house/model.js'
+import { partName } from '../house/order.js'
 import type { HouseObject, Part, Scene } from '../house/schema.js'
 import { CHRISTMAS } from './objects/christmas.js'
 import { CUPBOARDS } from './objects/cupboards.js'
@@ -35,15 +36,16 @@ const BUILDERS: Record<string, Builder> = {
  * turned. "ceiling" types hang down from y = 0, "hung" types have their back at z = -depth / 2.
  * Lights in it have `userData.light`. A type nobody knows becomes a plain box. Its doors, drawers and lids are groups of
  * their own (`leavesIn`), as far open as the object says; `shut` builds it in one piece, with nothing that opens. `rough`: so many
- * metres its parts may be from round, for things nobody comes close to.
+ * metres its parts may be from round, for things nobody comes close to. `apart`: each part of a piece of one's own in a group
+ * of its own, and nothing opens (`buildInParts`).
  */
 export function buildObject(
   object: HouseObject,
   lib: Materials,
   scene: Scene,
-  { shut = false, rough = 0 }: { shut?: boolean; rough?: number } = {},
+  { shut = false, rough = 0, apart = false }: { shut?: boolean; rough?: number; apart?: boolean } = {},
 ): THREE.Group {
-  const kit = new Kit(object, lib, scene, { shut, rough })
+  const kit = new Kit(object, lib, scene, { shut, rough, apart })
   const build = Object.hasOwn(BUILDERS, object.type) ? BUILDERS[object.type]! : unknown
   build(kit)
   return kit.finish()
@@ -70,7 +72,9 @@ function custom(k: Kit): void {
   }
   const stretch = new THREE.Matrix4().makeScale(sx, sz, sy)
   const rough = k.rough / Math.max(sx, sy, sz)
-  for (const part of parts.flatMap(expanded)) {
+  const named = parts.flatMap((one, i) => expanded(one).map((part) => ({ part, name: partName(one, i) })))
+  for (const { part, name } of named) {
+    k.part(name)
     k.hang(part.joint && stretchedJoint(part.joint, [sx, sy, sz]))
     const { shape, at = [0, 0, 0], rotate = 0, mirror = '', surface = '#cccccc', glow } = part
     const [rx, ry, rz] = (typeof rotate === 'number' ? [0, 0, rotate] : rotate).map(THREE.MathUtils.degToRad) as V3

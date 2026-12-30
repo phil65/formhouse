@@ -80,6 +80,16 @@ assert.deepEqual(warning.path, ['objects', 0, 'surface'])
 // What it is about, to show only some: `WARNING_KINDS`. `warningLines` sums up a long list for an agent.
 assert.equal(warning.kind, 'material')
 
+// What is meant to be so, the thing says itself: a fern of one's own grows under the tree as a bush does.
+const fern = { id: 'fern', type: 'custom', position: [6, 4.5], rotation: 0 }
+house.objects.push({ ...fern, parts: [{ shape: 'cone', size: [0.8, 0.8, 0.9], surface: '#527d40' }] })
+const [overlap] = checkHouse(house)
+assert.match(overlap.message, /tree overlaps fern: move one of them/)
+// Of two things that are in each other `id` is the one and `other` the second.
+assert.deepEqual([overlap.id, overlap.other], ['tree', 'fern'])
+house.objects.at(-1).as = 'bush'
+assert.equal(checkHouse(house).length, 1)
+
 delete house.floors[0].walls[0].thickness
 const [error] = checkHouse(house)
 assert.match(error.message, /thickness must be a number from 0.02 to 1.5 \(metres\), got nothing/)
@@ -90,6 +100,22 @@ assert.equal(error.id, house.floors[0].walls[0].id)
 // For editors: every field, what may be in it and what it means.
 assert.ok(houseSchema().$defs.wall.required.includes('thickness'))
 ```
+
+There is no list of warnings that somebody has accepted. Where something is meant to be the way it is, the thing says what it
+is, and the checks follow from that:
+
+- `as: "bush"` on a `custom` piece is the catalog type it is. It shares that type's name, power and use, and its rules of
+  placing: a plant of one's own stands in a hedge, a table of one's own has chairs under it, a wreath of one's own hangs on a
+  door and swings with it. A staircase of one's own stands over the stairs from below, with a floor before its first step.
+- `solid: false` is what takes no room: a beam under the roof, the cable of a lamp, flat stairs that only open the ceiling
+  over a room. Nothing is checked against it, doors open through it, ways lead through it, and the camera of a film may go
+  through it, though it still hides what is behind it. Of the thing itself only where it is: in a room of its floor, or
+  outside on the plot. Nobody climbs it: a storey whose only stairs take no room has no way up.
+- `group: "stadium"` on the stands, the roof and the pylons makes them one building, whose parts may touch and stand in each
+  other. Against walls, doors and all other things each of them is checked as before.
+
+A thing that becomes another one, by another `type` or another file in `from`, no longer says `as` and `solid` unless the
+same change says them. Its `group` stays: it is where it was.
 
 ## A house in one file
 
@@ -151,7 +177,9 @@ A host with tools of its own takes the texts by themselves: `guides({ materials:
 `edits` that `applyOps` takes, `placing`, the `catalog` of things, `parts`, `surfaces` and how to rebuild a `floorPlan`.
 
 What only some wishes need is not in the prompt: it names the guides, and the agent reads one with `guide(name)` in a program.
-`skills()` has them as data, each with the `name`, `description` and `body` of an [Agent Skill](https://agentskills.io).
+One it does not name, for lack of room: `meant`, about what is meant to be so, is named by the notes after a change that may
+be about it. `skills()` has all of them as data, each with the `name`, `description` and `body` of an
+[Agent Skill](https://agentskills.io).
 
 ## Files beside the house
 
@@ -787,6 +815,81 @@ begins with it. Of a camera in three.js, with the house where it was built, `at`
 `d = camera.getWorldDirection(new Vector3())` its `yaw` is `Math.atan2(d.x, -d.z)` and its `pitch` `Math.atan2(d.y, Math.hypot(d.x, d.z))`.
 The remarks are those of `checkFilm` that need no film, and `door`: a door less than a quarter open, or a garage door that
 hangs lower than the camera.
+
+### Built before one's eyes
+
+A house knows the order in which it would be built: slab, walls, windows and doors and the stairs of each storey from the
+bottom, the roofs, what is fixed to the house outside, cables, what stands inside, the garden last. Within each of these it goes
+around the house or from the front door inwards, never by the order of the file. It is worked out, not stored, and it knows no
+seconds: every thing has the share of the whole from which on it is there. Take it from the house that is drawn, filled as that one
+is (`fillProps`): the things of a room that furnishes itself are only in the filled house, and a piece from a file that says no
+size counts as half a metre wide until it is filled, which can decide whether it is at the wall.
+
+```js
+import assert from 'node:assert/strict'
+import { buildOrder } from 'formhouse'
+import { exampleHouse } from 'formhouse/example'
+
+const order = buildOrder(exampleHouse())
+assert.deepEqual(
+  order.slice(0, 7).map(({ step, id }) => `${step} ${id}`),
+  ['slab room', 'walls south', 'walls east', 'walls north', 'walls west', 'openings front-door', 'openings window'],
+)
+assert.deepEqual([order[0].at, order.at(-1).at], [2 / 22, 1])
+```
+
+In three.js, `showBuilt` from `formhouse/three` shows of what was built exactly what is there by a share of that order:
+
+```ts
+import { Group } from 'three'
+import { buildOrder } from 'formhouse'
+import { exampleHouse } from 'formhouse/example'
+import { buildObject, buildStructure, MaterialLibrary, placeObject, showBuilt } from 'formhouse/three'
+import type { Stage } from 'formhouse/view'
+
+const house = exampleHouse()
+const order = buildOrder(house)
+const materials = new MaterialLibrary(house)
+const built = new Group().add(buildStructure(house, 'outside', materials))
+for (const object of house.objects) {
+  const group = buildObject(object, materials, house.scene)
+  placeObject(house, object, group)
+  built.add(group)
+}
+const isThere = (id: string) => built.getObjectByName(id)?.children[0]?.visible
+
+// Halfway the walls stand with the door in them; the window, the roof and the table are still to come.
+showBuilt(built, order, 0.5)
+console.log(isThere('west'), isThere('front-door'), isThere('window'), isThere('roof'), isThere('table'))
+showBuilt(built, order, 1)
+// The picture depends on the number alone: back at 0.5 it is the one of before.
+showBuilt(built, order, 0.5)
+
+// On a `Stage`, before each picture. With the real sun a storey that is cut open has the shadows of the whole house, which
+// the stage would only build with its next picture, all of it there: `structure()` has it built before.
+function showOn(stage: Stage, share: number): void {
+  stage.structure()
+  showBuilt(stage.scene, order, share)
+  stage.shade()
+}
+```
+
+`showBuilt(built, order, share)` is for every picture: it finds the things by the id and kind they were built with, anywhere in what
+it is given, and sets `visible` of their meshes alone. The groups stay the host's, so what a view has put away stays away, and a
+film is not touched. Lamps shine as before, also those of a room that isn't there yet. What was built after the last call is all
+there: on a `Stage` call it after `build` and `show`, with `stage.structure()` before it and `stage.shade()` after it, as above.
+`boundsOf` finds of a thing only what is there by then, and what is not there is in the way of no look (`stage.hidden`) and of
+no click (`stage.hit`). A host with a clock of its own gives each step another `at`: `step` says which work it is
+(`HOUSE_WORK`), `floor` on which storey.
+
+- **A piece** has `partOrder(object)`, its parts as its file gave them back, what it puts on itself after its own. Built as
+  always its parts are one mesh for each material: `buildInParts(object, materials, scene)` builds a group for each name,
+  and with all of them there it is the same picture, to the grain of its wood. Nothing of it opens. A finished
+  model (`from: "sofa.glb"`) has no parts and comes as a whole.
+- **A place** has `growthOrder(grown)` from `formhouse/scenery`: a way before the first house at it, the houses as the layout
+  gave out their plots (around the square, then by the way to walk from it; a hill town from its gate as well), then what
+  stands outside and the trees. Houses come one by one where they were built `apart`, and so do the things outside that are
+  named there; all others are merged into few meshes with the ways and the trees, and stand from the start.
 
 ## Other languages
 

@@ -18,6 +18,7 @@ import {
   SCENE,
 } from './film.js'
 import { find } from './find.js'
+import { takesRoom } from './meant.js'
 import { type Block, blocks, placed, restingPose, shapeOf } from './motion.js'
 import { stairOpenings } from './place.js'
 import { floorElevation, houseBounds, pointInPolygon, roomAt, wallDirection, wallLength, wallPoint } from './plan.js'
@@ -230,15 +231,19 @@ function solids(house: House, { gone, carried, opens }: Moments) {
         middle,
         radius: Math.hypot(...size) / 2,
         big: Math.min(size[2], Math.max(size[0], size[1])) > 0.8,
+        solid: takesRoom(object),
       },
     ]
   })
-  /** The thing between two points. */
+  /**
+   * The thing between two points. With `near` it is the way of a camera, which goes through what takes no room; without, a
+   * look, which ends at whatever is large.
+   */
   function thingHit(a: P3, b: P3, time: number, near: number, except: (id: string) => boolean = () => false) {
     const way = minus(b, a)
     const length = Math.hypot(...way)
-    return things.find(({ id, parts, middle, radius, big }) => {
-      if (!near && !big) return false
+    return things.find(({ id, parts, middle, radius, big, solid }) => {
+      if (near ? !solid : !big) return false
       const k = length ? clamp(dot(minus(middle, a), way) / length ** 2) : 0
       if (Math.hypot(...minus(between(a, b, k), middle)) > radius + near) return false
       if (except(id) || gone(id, time) || carried(id, time)) return false

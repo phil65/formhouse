@@ -15,6 +15,7 @@ bun run fmt              # single quotes, no semicolons, 120 columns
 bun run build            # dist/ with types, one file per entry (bun build --dts)
 bun scripts/layouts.ts out/x.scenery.yaml --seeds 10   # street plans in numbers (docs/layouts.md); out/ is git-ignored
 bun scripts/look.ts "A quiet mountain village" -o out/village   # `placeFrom` as files, `--as home` or `--as room` the other two (docs/weights.md); needs OPENROUTER_API_KEY
+bun scripts/from-glb.ts all models/ -o out/pieces   # finished 3D models rebuilt as pieces, with a page to look through; `measure`, `look` and `compare` for one (docs/from-models.md)
 bun run demo             # demo/dist/, the page where a sentence becomes a town (each green push to main puts it on phil65.github.io/formhouse); `demo:serve` builds it and serves it on localhost:4180/formhouse/
 bun run test:node        # dist/ in Node, after a build
 bun run test:pack        # packs, installs in an empty folder, loads every entry, runs the README
@@ -25,7 +26,7 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
 - `src/house/`: the format (`schema.ts`; `format.ts` is its text, written by `bun scripts/format.ts` as is `docs/parts.md`, all shapes and fields of a part), the fields and
   what may be in them (`shapes.ts`, also for `json-schema.ts`), its checks (`validate.ts`, all of them as data:
   `check.ts`; `building-check.ts` for walls, rooms and stairs, `blocked.ts` for what a change has cut off), the way from one place to another (`route.ts`, on the map of `terrain.ts`), edits (`edit.ts`, `store.ts`; whole walls, rooms and storeys in one step: `move-wall.ts`, `room-ops.ts`, `storey.ts` on `walls.ts`), where things stand (`place.ts`, `snap.ts`), stairs, roofs, cables
-  (`lines.ts`), circuits (`power.ts`), how much there is of everything (`quantities.ts` on `wall-areas.ts` and `ceilings.ts`; where walls and roofs end is in `tops.ts` and `wall-faces.ts`, which the builders read, too), ways (`motion.ts`), films (`film.ts`, `film-check.ts`; `way-check.ts` for cameras of others), files a house names
+  (`lines.ts`), circuits (`power.ts`), how much there is of everything (`quantities.ts` on `wall-areas.ts` and `ceilings.ts`; where walls and roofs end is in `tops.ts` and `wall-faces.ts`, which the builders read, too), how free a furnished room is (`room-free.ts`), ways (`motion.ts`), films (`film.ts`, `film-check.ts`; `way-check.ts` for cameras of others), files a house names
   (`files.ts`), finished 3D models among them (`model.ts` on `glb.ts`; drawn by `src/build/models.ts`, see `docs/models.md`), plans to draw over (`underlay.ts`), a house in one file (`parcel.ts`), the plan as SVG.
 - `src/props/`: pieces in files of their own. `program.ts` runs one (the only file here that loads the sandbox), `fill.ts` all of a
   house with what stands on them (`onto.ts`), `edit.ts` changes a house that has some, `text.ts` makes a file from a piece. The types
@@ -62,7 +63,7 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
   and what of the pieces is a matter of taste is in `src/pieces/taste.ts`. Nothing in `src` asks a network. See `docs/weights.md`.
   Chance and sizes come from `dice.ts`. `house.ts` makes one house by itself with all of that, from the few lines that name a style (`docs/house.md`). `insides/` makes a house one can go into, only for those somebody asks for: `household.ts` says which
   rooms somebody wants, `frames.ts` where stairs and halls can go, `fill.ts` puts the rooms there, `home.ts` takes the best of it, `doors.ts` leads into all of them, `grow.ts` furnishes them. What a kitchen
-  or a bath is like, for all who plan homes, is the table in `homes/kinds.ts`, and `homes/judge.ts` says what is wrong with a plan (`bun scripts/plans.ts` for numbers and a sheet, `bun scripts/sweep.ts` for homes nobody would move into: run it after each change to `insides/`). `outside/` puts things around the houses
+  or a bath is like, for all who plan homes, is the table in `homes/kinds.ts`, and `homes/judge.ts` says what is wrong with a plan (`bun scripts/plans.ts` for numbers and a sheet, `bun scripts/sweep.ts` for homes nobody would move into: run it after each change to `insides/`). `corridors/` plans a large building, as a trial one storey of a school: the corridors first (`skeleton.ts`), then rooms in rows beside them (`rows.ts`) by the table of `kinds.ts`; `offers.ts` has the buildings of one shape for the rooms, `refusal.ts` says why none goes and what would, and `doors.ts` says whether doors lead into all of them (`bun scripts/corridors.ts` for a sheet). `outside/` puts things around the houses
   once they stand: `words.ts` says what a file may say and what suits a ground, `site.ts` what is free, then `gardens.ts`, `things.ts`, `land.ts`; it moves nothing that was there. `src/build/scenery/` draws the result. The design: `docs/scenery.md`.
 - `src/steps.ts` is long work in short steps, at once or with breaks for the page and a signal that stops it; `src/kept.ts` what
   was made for one version of a place and serves the next. Both are for growing and building a scenery again after a change.
@@ -103,7 +104,9 @@ bun run test:pack        # packs, installs in an empty folder, loads every entry
   sines, tangents and the like is rounded before anything is decided by it (`dice.ts`). In `styles/` the sandbox does that for all of `Math`, only `**` with
   fractions is not to be there. It may change from release to release.
 - The prompts have a limit: Codex cuts longer ones (`test/tools.test.ts`). What a simple wish needs is in it; long texts for
-  rare wishes are a guide (`topics` in `guides.ts`) with one line there. Ideas for later: `docs/ideas.md`.
+  rare wishes are a guide (`topics` in `guides.ts`) with one line there. Where the prompt has no room for that line, the guide says
+  `byNote`: it is found by `guide()` as the others, and the notes after a change name it once in a chat when one of them may be about it
+  (`MEANT_HINT`, `mayBeMeant` in `script.ts`). Only for a guide that such a note leads to. Ideas for later: `docs/ideas.md`.
 - Relative imports in `src` end in `.js`, for Node.
 - Comments are plain sentences and only where they say something the code doesn't. Short modules, small functions.
 - The code in the README runs in the tests (`js` blocks) or is type-checked (`ts`).
