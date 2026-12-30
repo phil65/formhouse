@@ -269,3 +269,31 @@ quarter of the detail. Older Claude models scale a picture down to about 1,570 t
 
 It belongs to a larger question: what else one powerful call should give back, in words, numbers and pictures, so that the next call is the right one. Not decided; a small series
 first, before anything is built.
+
+## Furniture as sets (2026-12-30)
+
+Tried with `examples/midcentury/`: the same rooms with the same seeds, once with standard pieces, once with those in the colors of the look, once with pieces of its own. Colors
+alone are the same home painted anew; pieces with an outline of their own make it another one, at eye level above all. From above colors do most of it. In a bedroom it took the
+wardrobe, dresser and nightstands: a bed is mostly blanket. So the stock grows by **sets of about ten pieces, not by more options** on the pieces there are.
+
+- **What a set costs**: a piece is 40 to 125 lines and one to three rounds of looking; ten pieces with all comparisons took two agents about 440,000 tokens.
+- **Next for this one**: bench, shelf, table lamp. **Other sets**: Japanese, art deco, industrial.
+- **Kitchen and bath** are still types with a look of their own, which no set reaches.
+- **Not there yet**: a set that comes along by its name (`look: "midcentury"`); today a host has its files.
+
+What still costs whoever writes a piece the most, in this order:
+
+1. Doors of one piece that go through each other when open: neither `checkProp` nor `checkHouse` says a word, and [props.md](props.md) has no rule for it.
+2. "in the air, touching nothing that stands" without how far it is off and from what: "4 mm behind drawer 1" saves a round.
+3. Sliding doors on two tracks are not in props.md; its only slide is a drawer.
+4. The corners of a thick `sheet`: narrower lines at its ends make the edge wavy. A `round` for `sheet` would do.
+
+The prompt for houses has some 25 characters left below the limits in `test/tools.test.ts`: whatever comes next has to replace something.
+
+## Make many, show the best (2026-12-30)
+
+Making a room costs little, choosing one costs a person's time. The checks say what is wrong (a blocked door), not what is dull (a large bedroom that is empty in the middle). With a
+score for a furnished room one could make fifty and show three; it would also drive [furniture by optimization](generators.md#worth-trying-the-best-first) and say whether a new set is worth it.
+
+A cheap first test: a person picks favorites among some 30 generated rooms, and one looks whether simple measures (free middle, light, what faces what) or a model that sees pictures
+pick the same. If neither does, there is no score to build on. Not started.

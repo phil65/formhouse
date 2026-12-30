@@ -76,9 +76,11 @@ question serves an animal, a camera that walks through a house, and residents of
 What this needs here, in this order:
 
 1. **Ways through a house** ([ideas](ideas.md#a-film-that-is-not-the-houses-what-a-stage-needs-from-here-2026-12-28)): rooms joined by their doors and stairs, then each room around what
-   stands in it.
+   stands in it. The checks of the building ([pascal.md](pascal.md#1-check-the-building)) ask the same map: no way in, a room nobody gets into. So it is one
+   module, built once, and routes and checks are two uses of it.
 2. **Places to sit.** For the types of the catalog the height of the seat is known (`restHeight`). A piece from a file is only parts, so its
-   whole height counts, up to the top of its back. The program knows it and should say so, beside `parts`.
+   whole height counts, up to the top of its back. The program knows it and should say so. Decided as part of
+   [places on own pieces](pascal.md#8-places-on-own-pieces), not a second thing beside it.
 3. **Evening in a place**: lit windows, as a single house has them.
 
 The scene is the test of this table. What it needs and doesn't find here is missing; what it never asks for was not worth it.
