@@ -121,11 +121,11 @@ export default function workbench(_: Where, dice: Dice, set: OptionsOf<typeof op
         part('shoe', {
           shape: 'tube',
           path: [
-            [-x - 0.08, 0.09, 0.88],
-            [-x - 0.12, -0.04, 0.88],
-            [-x, -0.14, 0.88],
-            [-x + 0.12, -0.04, 0.88],
-            [-x + 0.08, 0.09, 0.88],
+            [-x - 0.08, 0.09, 0.871],
+            [-x - 0.12, -0.04, 0.871],
+            [-x, -0.14, 0.871],
+            [-x + 0.12, -0.04, 0.871],
+            [-x + 0.08, 0.09, 0.871],
           ],
           thick: [0.036, 0.022],
           surface: metal,
