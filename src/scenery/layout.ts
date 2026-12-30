@@ -1,6 +1,8 @@
 /** The place without its houses and trees: ways, plots, and which of these get a house. */
 import type { P2 } from '../house/schema.js'
 import type { Core } from './box.js'
+import { networkOf } from './layouts/index.js'
+import type { Streets } from './layouts/types.js'
 import { cityOf } from './city/index.js'
 import { isOpen } from './districts.js'
 import { type Heights, hillsOf } from './ground.js'
@@ -22,13 +24,15 @@ export interface Lie {
   water?: Basin
 }
 
-/** How a kind of place is laid out: `villageOf` and `cityOf` make one, and nothing else asks which of them it was. */
+/** How a place is laid out. Villages, cities and street networks all supply a plan. */
 export interface Plan {
   square: Square
   /** Its outline. */
   paving: P2[]
   ways: Way[]
   city?: City
+  streets?: Streets
+  houses?: number
   /** All plots, in the order in which they get their houses. */
   plotsOn(lie: Lie): Plot[]
   /** What no water may take, by the plots there are without any. */
@@ -87,16 +91,27 @@ export interface Ask {
 export function layoutOf(scenery: Scenery, room: Room, wished?: Wished, roomOf: RoomOf = () => undefined): Layout {
   const { seed = USUAL.seed, ground = {}, village, city } = scenery
   const { size = USUAL.size, hills: high = USUAL.hills } = ground
-  const { plotsOn, core, ...plan } = (city ? cityOf : villageOf)({ scenery, seed, size, room, roomOf, wished })
+  const make = scenery.layout ? networkOf : city ? cityOf : villageOf
+  const { plotsOn, core, ...plan } = make({ scenery, seed, size, room, roomOf, wished })
   const dry = hillsOf(seed, size, high, plan.square, plan.slopes)
-  const all = plotsOn({ hills: dry, ways: plan.ways })
+  // A network reserves room for the river before a single plot is laid out.
+  const all = plan.streets && wished ? undefined : plotsOn({ hills: dry, ways: plan.ways })
   const { basin: water, missing = [] } = wished
-    ? basinOf(wished, { seed, size, hills: dry, high, ways: plan.ways, plots: all, core: core(all) })
+    ? basinOf(wished, {
+        seed,
+        size,
+        hills: dry,
+        high,
+        ways: plan.ways,
+        plots: all ?? [],
+        core: core(all ?? []),
+        network: !!plan.streets,
+      })
     : {}
   const { hills, ways } = water ?? { hills: dry, ways: plan.ways }
-  const plots = water ? plotsOn({ hills, ways, water }) : all
+  const plots = water || !all ? plotsOn({ hills, ways, water }) : all
   const open = plots.filter((plot) => isOpen(scenery, plot))
-  const wanted = village?.houses ?? city?.houses ?? Math.min(MOST_HOUSES, open.length)
+  const wanted = village?.houses ?? city?.houses ?? plan.houses ?? Math.min(MOST_HOUSES, open.length)
   return {
     ...{ ...plan, seed, size, room, hills, ways, plots, wanted },
     used: open.slice(0, wanted),

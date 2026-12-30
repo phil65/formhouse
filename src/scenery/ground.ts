@@ -2,7 +2,7 @@
 import { pointInPolygon } from '../house/plan.js'
 import type { P2 } from '../house/schema.js'
 import type { Steps } from '../steps.js'
-import { farFrom } from './box.js'
+import { farFrom, onPlan } from './box.js'
 import { bumps, mm, reach, smooth } from './dice.js'
 import type { Layout } from './layout.js'
 import { KINDS } from './kinds.js'
@@ -43,6 +43,7 @@ export function hillsOf(
   let top = 0
   const { count } = gridOf(size)
   for (let i = 0; i < (count + 1) ** 2; i++) top = Math.max(top, shape(pointOf(size, count, i)))
+  if (!top) return () => 0
   return (p) => mm((shape(p) * hills) / top)
 }
 
@@ -57,20 +58,28 @@ export function nearestOn(line: readonly P2[], [x, y]: P2): { far: number; at: P
   let best = Infinity
   let [bestX, bestY] = line[0]!
   for (let i = 1; i < line.length; i++) {
-    const [ax, ay] = line[i - 1]!
-    const [bx, by] = line[i]!
-    const [dx, dy] = [bx - ax, by - ay]
+    const a = line[i - 1]!,
+      b = line[i]!
+    const ax = a[0],
+      ay = a[1],
+      dx = b[0] - ax,
+      dy = b[1] - ay
     const t = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)))
-    const [px, py] = [ax + dx * t, ay + dy * t]
+    const px = ax + dx * t,
+      py = ay + dy * t
     const far = (x - px) * (x - px) + (y - py) * (y - py)
-    if (far < best) [best, bestX, bestY] = [far, px, py]
+    if (far < best) {
+      best = far
+      bestX = px
+      bestY = py
+    }
   }
   return { far: Math.sqrt(best), at: [bestX, bestY] }
 }
 
 type Levelled = Omit<Layout, 'plots'> & { plots: readonly (Box & { height: number })[] }
 /** The ground as it is in the end. Every plot is level, used or not, so that it never changes with the houses. */
-export function* levelled({ size, hills, square, ways, plots, water }: Levelled): Steps<Ground> {
+export function* levelled({ size, hills, square, ways, plots, water, streets }: Levelled): Steps<Ground> {
   const { count } = gridOf(size)
   const points = Array.from({ length: (count + 1) ** 2 }, (_, i) => pointOf(size, count, i))
   const levels = points.map(() => ({ sum: 0, total: 0, most: 0 }))
@@ -96,9 +105,35 @@ export function* levelled({ size, hills, square, ways, plots, water }: Levelled)
     at.most = Math.max(at.most, share)
   }
   for (const i of around([0, 0], square.radius + APRON + RUNOUT)) level(i, square.off(points[i]!) - APRON, 0)
+  for (const place of streets?.open.slice(1) ?? []) {
+    const { outline } = place
+    const rim = [...outline, outline[0]!]
+    const center = outline[0]!
+    const radius = Math.max(...outline.map((p) => reach(p[0] - center[0], p[1] - center[1])))
+    for (const i of around(center, radius + APRON + RUNOUT)) {
+      const p = points[i]!
+      level(i, (pointInPolygon(p, outline) ? 0 : nearestOn(rim, p).far) - APRON, hills(center))
+    }
+  }
+  for (const site of streets?.sites ?? []) {
+    const height = hills(onPlan(site, [0, -site.half[1]]))
+    for (const i of around(site.at, reach(...site.half) + APRON + RUNOUT))
+      level(i, farFrom(site, points[i]!) - APRON, height)
+  }
   for (const { line, wide } of ways) {
     const beside = wide / 2 + APRON / 2
-    const near = new Set(line.flatMap((p) => around(p, beside + RUNOUT + STEP)))
+    const samples = streets
+      ? line.flatMap((p, i) => {
+          const q = line[i + 1]
+          if (!q) return [p]
+          const count = Math.ceil(reach(q[0] - p[0], q[1] - p[1]) / STEP)
+          return Array.from({ length: count }, (_, j): P2 => [
+            p[0] + ((q[0] - p[0]) * j) / count,
+            p[1] + ((q[1] - p[1]) * j) / count,
+          ])
+        })
+      : line
+    const near = new Set(samples.flatMap((p) => around(p, beside + RUNOUT + STEP)))
     for (const i of near) {
       const { far, at } = nearestOn(line, points[i]!)
       if (far < beside + RUNOUT && !water?.isBank(points[i]!)) level(i, far - beside, hills(at))
@@ -178,13 +213,17 @@ const offWater = (water: Grown['water'], p: P2): number =>
 
 /** How far it is to where a way would go on beyond its end. */
 function offWays(ways: readonly Way[], p: P2): number {
-  const beyond = ([ax, ay]: P2, last: P2) => {
-    const on: P2 = [last[0] + (last[0] - ax) * 200, last[1] + (last[1] - ay) * 200]
+  const beyond = ([ax, ay]: P2, last: P2, is: Way['is']) => {
+    const by = is ? 900 / reach(last[0] - ax, last[1] - ay) : 200
+    const on: P2 = [last[0] + (last[0] - ax) * by, last[1] + (last[1] - ay) * by]
     return nearestOn([last, on], p).far
   }
   return Math.min(
-    ...ways.map(({ line, until, through }) =>
-      Math.min(until ? Infinity : beyond(line.at(-2)!, line.at(-1)!), through ? beyond(line[1]!, line[0]!) : Infinity),
+    ...ways.map(({ line, until, through, is }) =>
+      Math.min(
+        until ? Infinity : beyond(line.at(-2)!, line.at(-1)!, is),
+        through ? beyond(line[1]!, line[0]!, is) : Infinity,
+      ),
     ),
   )
 }

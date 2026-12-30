@@ -28,6 +28,8 @@ export interface StylePlot {
   central: number
   /** It is no place in a village: somebody wants this one home by itself. */
   alone?: true
+  /** Keep roofs within the frontage of a continuous row. */
+  row?: true
 }
 
 /** What a style may hear besides what every one does, with `export const hears = ['wishes']`. */

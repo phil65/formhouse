@@ -1,8 +1,8 @@
-/** The ways: from the square to the edge of the ground, each in a sector of its own, so that none crosses another. */
+/** Village roads, and distances and crossings on any way. */
 import { slug } from '../house/edit.js'
 import type { P2 } from '../house/schema.js'
 import { bumps, chance, mm, reach, smooth, towards } from './dice.js'
-import { STEP } from './ground.js'
+import { nearestOn, STEP } from './ground.js'
 import type { Way } from './schema.js'
 import { firstPlace, PLACES, type Square, TAKEN } from './square.js'
 
@@ -54,4 +54,32 @@ export function along(line: readonly P2[], metres: number): P2 | undefined {
     left -= step
   }
   return undefined
+}
+
+export const lengthsOf = (line: readonly P2[]): number[] => {
+  let sum = 0
+  return line.map((p, i) => {
+    const before = line[i - 1]
+    if (before) sum += reach(p[0] - before[0], p[1] - before[1])
+    return sum
+  })
+}
+
+/** Where two pieces cross, as shares of both; nothing when they don't. */
+export function crossOf([ax, ay]: P2, [bx, by]: P2, [cx, cy]: P2, [dx, dy]: P2): [number, number] | undefined {
+  const [ux, uy, vx, vy] = [bx - ax, by - ay, dx - cx, dy - cy]
+  const det = ux * vy - uy * vx
+  if (Math.abs(det) < 1e-9) return undefined
+  const [s, t] = [((cx - ax) * vy - (cy - ay) * vx) / det, ((cx - ax) * uy - (cy - ay) * ux) / det]
+  return s >= 0 && s <= 1 && t >= 0 && t <= 1 ? [s, t] : undefined
+}
+
+/** How many metres along a line the spot on it is that is nearest to a point, and how far that is. */
+export function metresAt(line: readonly P2[], lengths: readonly number[], p: P2): { at: number; far: number } {
+  let best = { at: 0, far: Infinity }
+  for (let i = 1; i < line.length; i++) {
+    const { far, at } = nearestOn([line[i - 1]!, line[i]!], p)
+    if (far < best.far) best = { far, at: lengths[i - 1]! + reach(at[0] - line[i - 1]![0], at[1] - line[i - 1]![1]) }
+  }
+  return best
 }

@@ -41,7 +41,7 @@ export const isOnLand = (plot: Plot, size: number, { hills, water }: Lie, deepes
 const turned = (degrees: number) => cm(((degrees % 360) + 360) % 360)
 
 /** A plot by the middle of its front and the direction one looks from there into the house, in degrees. */
-function plotFrom(front: P2, into: number, [wide, deep]: P2): Pick<Plot, 'at' | 'rotation' | 'half'> {
+export function plotFrom(front: P2, into: number, [wide, deep]: P2): Pick<Plot, 'at' | 'rotation' | 'half'> {
   const [c, s] = towards(into)
   const at: P2 = [mm(front[0] + (c * deep) / 2), mm(front[1] + (s * deep) / 2)]
   // At rotation 0 one looks north into it.
@@ -130,7 +130,7 @@ export function plotsOf({
 }
 
 /** What a house may know of the plot it stands on. */
-export function factsOf(plot: Plot, { plots, ways, hills, water, central }: Layout): StylePlot {
+export function factsOf(plot: Plot, { plots, ways, hills, water, central, streets }: Layout): StylePlot {
   const [w, d] = plot.half
   // Plots further away than this can't be within the range of `free`.
   const near = plots.filter(
@@ -177,8 +177,9 @@ export function factsOf(plot: Plot, { plots, ways, hills, water, central }: Layo
   const slope = (spot: P2) => cm(hills(onPlan(plot, spot)) - plot.height)
   return {
     id: plot.id,
+    ...(streets && { row: true as const }),
     at: plot.way ? 'way' : 'square',
-    number: Number(/\d+$/.exec(plot.id)![0]),
+    number: Number(/\d+$/.exec(plot.id)?.[0] ?? 1),
     wide: w * 2,
     deep: d * 2,
     edges: {

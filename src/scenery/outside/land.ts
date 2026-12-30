@@ -49,6 +49,11 @@ export function* fieldsOf(site: Site): Steps<Field[]> {
     const box: Box = { at, rotation, half }
     const around = corners(box)
     if (!around.every((p) => site.isInside(p, 3))) continue
+    if (
+      site.layout.streets?.sites?.some((one) => meet(one, box, OFF.plot)) ||
+      (site.layout.streets && [at, ...around].some((p) => site.isPaved(p)))
+    )
+      continue
     if (edgeOf(box).some((p) => site.offWays(p) < OFF.way)) continue
     if (water?.isNear(box, OFF.water) || city?.blocks.some((block) => meet(block, box, OFF.plot))) continue
     if (plots.some((plot) => meet(plot, box, OFF.plot)) || found.some((other) => meet(other, box, OFF.field))) continue

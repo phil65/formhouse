@@ -25,7 +25,7 @@ interface Line {
   wide: number
 }
 
-export type Land = Pick<Grown, 'ground' | 'seed' | 'square' | 'ways' | 'water' | 'city'>
+export type Land = Pick<Grown, 'ground' | 'seed' | 'square' | 'ways' | 'water' | 'city' | 'layout' | 'fronts'>
 
 const cellOf = ([x, y]: P2) => `${Math.floor(x / CELL)} ${Math.floor(y / CELL)}`
 /** In all cells within so many metres of the rectangle around these points. */
@@ -107,7 +107,7 @@ export class Site {
   }
 
   isPaved(p: P2): boolean {
-    return this.layout.isPaved(p)
+    return this.layout.isPaved(p) || !!this.land.fronts?.some((box) => farFrom(box, p) === 0)
   }
 
   isInside([x, y]: P2, margin: number): boolean {

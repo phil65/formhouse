@@ -1,6 +1,6 @@
 # Sceneries: a whole place from a small file
 
-A **scenery** is a village or a [city](#a-city) grown from some 5 to 15 lines, as a backdrop for pictures and films. Its 40 houses as data are 610 kB
+A **scenery** is a village, a [city](#a-city) or a [street network](layouts.md) grown from some 5 to 15 lines, as a backdrop for pictures and films. Its 40 houses as data are 610 kB
 of JSON; the file names a style and a seed, says how many, and gets a place and the names of what is there. **A first version is
 built** (`src/scenery`, `src/build/scenery`): styles, a square, ways, hills, kinds of ground, water, houses, trees, and what is around them. It is a trial. What is not built is
 under [Later](#later).
@@ -38,7 +38,8 @@ changes:
 | `ground.horizon` | `hills`, `mountains` or `mesas` far beyond the edge | nothing |
 | `ground.size`, `.hills` | metres a side, 100 to 400; how far the highest point is above the square, 0 to 30 | 340, 0 |
 | `water` | `sea`, `river` or `lake`, or several with a side or a name, `{ sea: south, river: Mill Brook }`; or `none`: [below](#water) | what the look or the style proposes, else a sea on a `beach` and nothing elsewhere |
-| `village` | houses around a square and along winding ways | this or `city` is needed, and never both |
+| `village` | houses around a square and along winding ways | choose one of `village`, `city` and `layout` |
+| `layout` | [an old town or a drawing of the streets](layouts.md) | |
 | `village.houses` | how many, 0 to 100 | needed |
 | `village.ways` | the names of 1 to 5 ways, up to 60 letters each; ids come from them: `Mühlgasse` is `muehlgasse` | three: `way-1` … |
 | `city` | blocks of houses between straight avenues and streets: [below](#a-city) | |
@@ -638,7 +639,7 @@ a plot is: the way, the side seen from the square, the number (`mill-lane-l3`), 
 
 `checkScenery` finds everything at once, as `Problem`s with their path, like `checkHouse`. Errors say what to write instead:
 
-- `village or city is needed, one of them: village: { houses: 40 }, or city: { avenues: 4, streets: 4 }`
+- `choose one of village, city and layout, for example layout: old-town`
 - `city: 6 avenues and 4 streets with houses of "timber" between them need a ground.size of 360: a larger one than 200, or fewer of them`
 - `village: houses is 90, but 3 ways have room for 62: fewer houses, another way or a larger ground.size than 340`
 - [what is wrong with `options`](#options-of-a-style)

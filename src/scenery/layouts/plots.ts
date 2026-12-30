@@ -1,0 +1,110 @@
+import { pointInPolygon } from '../../house/plan.js'
+import type { P2 } from '../../house/schema.js'
+import { aheadOf, meet } from '../box.js'
+import { angleOf, chance, mm, reach, smooth, towards } from '../dice.js'
+import type { Lie } from '../layout.js'
+import { isOnLand, plotFrom } from '../plots.js'
+import type { Box, Plot } from '../schema.js'
+import type { Room } from '../style.js'
+import { along, lengthOf } from '../ways.js'
+import { walksFrom } from './network.js'
+import type { Streets } from './types.js'
+
+export interface BesideOptions {
+  size: number
+  seed: number
+  hills: Lie['hills']
+  water?: Lie['water']
+  roomAt?: (way: string) => Room
+  gap?: number
+}
+
+/** A street has to miss the whole rectangle, even where it just clips a rear corner. */
+export function clearOf({ ways, open, sites = [] }: Streets) {
+  const edges = [...ways, ...open.map(({ outline }) => ({ line: [...outline, outline[0]!], wide: 0 }))].flatMap(
+    ({ line, wide }) =>
+      line.slice(1).map((b, i) => {
+        const a = line[i]!
+        const r = wide / 2 + 0.12
+        // A corner of the enlarged rectangle can move diagonally.
+        const margin = r * Math.SQRT2
+        return {
+          a,
+          step: [b[0] - a[0], b[1] - a[1]] as P2,
+          r,
+          west: Math.min(a[0], b[0]) - margin,
+          east: Math.max(a[0], b[0]) + margin,
+          south: Math.min(a[1], b[1]) - margin,
+          north: Math.max(a[1], b[1]) + margin,
+        }
+      }),
+  )
+  return (box: Box) => {
+    const {
+      at: [x, y],
+      half: [w, d],
+    } = box
+    const radius = reach(w, d)
+    for (const edge of edges) {
+      if (x + radius < edge.west || x - radius > edge.east || y + radius < edge.south || y - radius > edge.north)
+        continue
+      const { r, a, step } = edge
+      const hit = aheadOf({ at: box.at, rotation: box.rotation, half: [w + r, d + r] }, a, step)
+      if (hit !== undefined && hit <= 1) return false
+    }
+    return !open.some(({ outline }) => pointInPolygon(box.at, outline)) && !sites.some((site) => meet(site, box, 0.5))
+  }
+}
+
+export function inWalkingOrder({ open, ways }: Streets, plots: Plot[]) {
+  const walks = walksFrom(open[0]!.outline, ways)
+  return plots
+    .map((plot) => ({ plot, far: walks.far(plot) }))
+    .sort((a, b) => a.far - b.far)
+    .map(({ plot }) => plot)
+}
+
+/** The first streets get their corners first. Outside the core, setbacks and gaps increase. */
+export function plotsBeside(streets: Streets, room: Room, how: BesideOptions): Plot[] {
+  const { seed, size, hills } = how
+  const gap = Math.max(0, how.gap ?? 0.12)
+  const clear = clearOf(streets)
+  const plots: Plot[] = []
+  const lie = { ...how, ways: streets.ways }
+  for (const [i, way] of streets.ways.entries()) {
+    const {
+      wide: [low, high],
+      deep,
+      setback,
+    } = how.roomAt?.(way.id) ?? room
+    const length = lengthOf(way.line)
+    for (const side of [1, -1]) {
+      let n = 1
+      for (let m = 0; m + low <= length;) {
+        const roll = (what: string) => chance(seed, 'front', i, side, n, what)
+        const a = along(way.line, m)!
+        const outer = smooth((reach(...a) - size * 0.2) / (size * 0.28))
+        const wide = mm(low + (high - low) * (0.28 + outer * 0.55) * roll('width'))
+        const b = along(way.line, m + wide)
+        if (!b) break
+        const into = angleOf([b[0] - a[0], b[1] - a[1]]) + 90 * side
+        const [c, s] = towards(into)
+        const middle = along(way.line, m + wide / 2)!
+        const off =
+          way.wide / 2 + Math.max(0.65, setback[0]) + (setback[1] - setback[0]) * roll('back') * (0.1 + outer * 0.9)
+        const base = plotFrom([middle[0] + c * off, middle[1] + s * off], into, [wide, deep])
+        if (clear(base) && !plots.some((other) => meet(base, other, gap))) {
+          const plot = { ...base, id: `${way.id}-${side > 0 ? 'l' : 'r'}${n}`, way: way.id, height: hills(middle) }
+          if (isOnLand(plot, size, lie)) {
+            plots.push(plot)
+            m += wide + gap + 0.005 + outer * roll('gap') * 2.7
+            n++
+            continue
+          }
+        }
+        m += 0.7
+      }
+    }
+  }
+  return inWalkingOrder(streets, plots)
+}

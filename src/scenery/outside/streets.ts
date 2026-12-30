@@ -1,10 +1,11 @@
 /** What makes the ways of a city its streets: traffic lights where they cross, cars, and small things along the pavements. */
 import type { P2 } from '../../house/schema.js'
 import { nearestOn } from '../ground.js'
-import { chance, cm, mm, pick } from '../dice.js'
+import { angleOf, chance, cm, mm, pick, reach } from '../dice.js'
 import { corners, onPlan } from '../box.js'
 import { LEVEL, outOf } from '../stand.js'
-import type { Way } from '../schema.js'
+import type { Layout } from '../layout.js'
+import type { Box, Way } from '../schema.js'
 import { lengthOf } from '../ways.js'
 import { parkedCar, type StreetKind, streetThing } from './ids.js'
 import type { Site } from './site.js'
@@ -240,3 +241,30 @@ function isLevel(site: Site, at: P2, rotation: number): boolean {
 }
 const endsOf = (deck: { at: P2; rotation: number; half: P2 }): P2[] =>
   [-1, 1].map((end) => onPlan(deck, [end * deck.half[0], 0]))
+
+/** In the centre the stone paving reaches the fronts of the houses. */
+export function frontsOf({ streets, used, ways, central, paving }: Layout): Box[] {
+  if (!streets) return []
+  // The paving continues past end walls and empty corners along each street bounding the market.
+  const fronts: Box[] = []
+  for (const [i, a] of paving.entries()) {
+    const b = paving[(i + 1) % paving.length]!
+    const at: P2 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
+    const way = ways.find(({ line }) => [a, at, b].every((p) => nearestOn(line, p).far < 0.002))
+    if (!way) continue
+    const dx = b[0] - a[0]
+    const dy = b[1] - a[1]
+    fronts.push({ at, rotation: angleOf([dx, dy]), half: [reach(dx, dy) / 2 + 1, way.wide / 2 + 1.8] })
+  }
+  for (const plot of used) {
+    const way = ways.find((one) => one.id === plot.way)
+    if (!way || central(plot.at) < 0.4) continue
+    const [w, d] = plot.half
+    const front = onPlan(plot, [0, -d])
+    const depth = nearestOn(way.line, front).far - way.wide / 2 + 0.65
+    if (depth <= 0) continue
+    const at = onPlan(plot, [0, -d + 0.1 - depth / 2]).map(mm) as P2
+    fronts.push({ at, rotation: plot.rotation, half: [w + 0.12, depth / 2] })
+  }
+  return fronts
+}

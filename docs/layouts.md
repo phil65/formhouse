@@ -14,15 +14,39 @@ and more than one open place. Each kind is an algorithm of its own, and all of t
 
 ```yaml
 style: fachwerk
-layout: old-town                                  # a kind, with its defaults
-layout: { kind: old-town, houses: 90, names: [Mill Lane, Church Way] }
-layout: { square: [[-14, -9], …], ways: [{ name: Mill Lane, line: [[0, 9], [4, 40], …] }], houses: 40 }   # drawn by hand, or kept
+layout: old-town
 ```
 
-- `layout` stands beside `village` and `city`; a file has one of the three. These two stay as they are for now.
-- `kind` is one of `LAYOUTS`, a table with the options of each, checked and described as those of a style are.
-- Without `kind` it is data. `freezeLayout(grown)` writes what an algorithm has made in this form; the same place grows from it.
-- `houses` counts as in a village: how many plots, from the middle outwards, get one.
+Choose one of `layout`, `village` and `city`. The latter two keep their own plans and limits. Each kind in `LAYOUTS` has
+a table of fields shared by the checks and the JSON schema. The short form above uses the defaults. To name the first
+two roads and fill more of the town, write the following instead. See also [the riverside town](../examples/old-town.scenery.yaml).
+
+```yaml
+style: fachwerk
+layout: { kind: old-town, houses: 150, names: [Bridge Street, Church Way] }
+```
+
+Without `kind` it is a drawing. Here a lane leaves one road and comes back to the market.
+
+```yaml
+style: fachwerk
+layout:
+  square: [[-14, -9], [14, -9], [14, 9], [-14, 9]]
+  ways:
+    - { name: High Street, line: [[-172, 0], [172, 0]], is: street, wide: 6 }
+    - { name: Mill Lane, line: [[70, 0], [68, 32], [40, 56], [4, 40], [0, 9]] }
+  houses: 24
+```
+
+- A drawing has either `square` or `open` with the square first. Give each outline once around its edge, in metres east and north.
+  A way needs a name and a line. By default it is a lane four metres wide. The reader inserts junctions, infers ends
+  and derives ids from names. Use up to 80 ways, 1,200 points along them and 12 km of roads.
+- `houses` is 0 to 200. An old town defaults to 90 and a drawing to all open plots up to 100. If there are too few
+  plots you get what fits and a warning. A small ground or a style with large houses can make a big difference.
+- To keep a plan, replace the `layout` field in the same scenery with `freezeLayout(grown)`. It includes the plots and
+  the streets before water cuts them, so the same water can form the same bridges and jetties again. Remove `plots`
+  to have the place find new plots after moving a street. This works for the `layout` field only.
+  `freezeScenery` keeps the houses themselves.
 
 ## The data
 
@@ -40,7 +64,7 @@ interface Streets {
 
 - **Ways are a network.** A way begins at the square, at another way, or beyond the edge (`through`); it ends beyond the edge, or at what `until`
   names: a way, the square, water, or itself, which is a dead end. Where two meet they share a point, to the millimetre.
-- **Blocks are not data**: they are what the network encloses, and `blocksIn(ways)` finds them for whoever needs them (yards, metrics, pavements later).
+- **Blocks are not data**: they are what the network encloses, and `blocksIn(ways)` traces their outlines along the centre lines. It drops blind alleys and the outside face. Where streets encircle the market it counts as a face too.
 - **Heights** come from the hills, as today. A way that is to climb gets `is: 'stairs'` later, and levels above each other (bridges between roofs, cliffs)
   will be a `level` of ways and plots. No algorithm of the first round needs either, and nothing may rest on there being only one height per point.
 
@@ -52,21 +76,39 @@ have to know about roofs that would touch.
 
 Houses fill up by the distance **to walk** from the square, so a place with 30 houses is the heart of the same place with 90.
 
+The first way in the list has first choice at a corner. The plotter checks all four corners against the street widths,
+open places and sites, and the full rectangle against other plots. Plots face the local direction of the way. Near the
+market, Fachwerk houses fill the width with short eaves. Further out, gaps, plot widths and setbacks grow.
+For each front the shorter walk via either end of its segment counts, starting anywhere on the market.
+
+## The old town
+
+Two trade roads meet at the edge of a skewed market. One may fork before it gets there. A fifth road sometimes comes
+from a different gate. Each pair of roads acquires shortcuts at its own distances from the market. Some of these
+grow another row of lanes further out. Alleys cross between them, sometimes going on out of town. A church and its
+paved forecourt take the first suitable site beside one of the older roads. On very small grounds they may have to go without.
+
+With a river on a ground at least 190 m across, the main road leads to a crossing beside the market. The plan leaves
+a strip free for the river, runs lanes along the near bank and, from 285 m, gives the bridgehead its own streets.
+The far road can fork at the mill or run between workshops. The water search tries four courses within the strip.
+The ground rises more gently in the middle. Hills affect plots and heights, while the routes follow the gates and water.
+
 ## What an algorithm keeps to
 
-- `(ask, dice) → Streets`, in a file or folder of its own under `src/scenery/layouts/`. It knows the size of the ground, its hills, how wide and deep plots
-  are and how many houses there are to be. No three.js, no `Math.random`, no `Math.hypot`; each decision has dice by name.
-- A fixed amount of work: numbers of steps, never a time limit. A layout for 100 houses takes less than 300 ms.
-- One more house, or another name, moves no street.
-- Ids stay: ways by their name, plots by way, side and number.
+- Return `Streets` from a file under `src/scenery/layouts/`. The table passes `Ask` and the requested names.
+  Use the seed in `Ask` with the named dice in `dice.ts`, as villages and cities do. This keeps the same source of
+  chance for streets and plots without a second dice interface. No three.js, `Math.random` or `Math.hypot`.
+- Use a fixed amount of work. The target for a layout of 100 houses with a river is under 300 ms.
+- One more house or a different name moves no street. The house count comes into play once the plots are in walking order.
+- Ids stay with their way. Plots take its id, side and number. Left and right follow the line from first point to last.
 
 ## How one is judged
 
 By eye and by numbers, both on **ten seeds**, never on one.
 
 - `formshot x.scenery.yaml --view map --row '{seed: 1}' …` draws ten plans in some seconds.
-- `bun scripts/layouts.ts <file> --seeds 10` prints a line for each seed, the numbers of `measure(streets, plots)`: houses that found a place, crossings, dead ends,
-  how crooked the ways are, sizes of blocks, the share of the ways that has houses, the furthest walk to the square, and milliseconds. The village and the city are in it for comparison.
+- `bun scripts/layouts.ts <file> --seeds 10` prints a line for each seed, the numbers of `measureLayout(grown, ids)`: houses that found a place, crossings, dead ends,
+  how crooked the ways are, closed loops, the share of the ways that has houses, the furthest walk to the square, and milliseconds. The village and the city are in it for comparison.
 - `test/layouts.test.ts` holds for every kind, every seed and several styles: no plots meet, none lies on a way, all ways are connected to the square, every front is at its way,
   as many houses as asked for (or a warning), the same twice.
 
@@ -74,7 +116,7 @@ By eye and by numbers, both on **ten seeds**, never on one.
 
 | Kind | Idea | State |
 | --- | --- | --- |
-| `old-town` | paths worn in by people who walk between the well, the church, the gates and their houses | first |
+| `old-town` | trade roads, a market and successive shortcuts between the roads | built |
 | `canals` | rings and spokes of water with quays on both sides, a bridge at each crossing | next |
 | `river-city` | streets follow a field that bends with the water; boulevards, quays | |
 | `hill-town` | switchbacks to a church or a keep, stairs straight up between them | |

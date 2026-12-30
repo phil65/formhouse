@@ -15,17 +15,9 @@ import { DEEP, WIDE } from './style.js'
 import { WATER_WORDS, waterFault, WATERS } from './water/words.js'
 import { MOST_WAYS } from './ways.js'
 
-export interface Field {
-  must: Test
-  /** One line for the schema. */
-  text: string
-  /** What applies when it is left out. */
-  usual?: number
-}
-export interface Shape {
-  fields: Record<string, Field>
-  needed: readonly string[]
-}
+import { schemaOf, type Shape } from './shape.js'
+import { layoutTest } from './layouts/fields.js'
+export type { Field, Shape } from './shape.js'
 
 /** Metres a side. */
 export const LARGEST_SIZE = 400
@@ -94,19 +86,6 @@ const settings = {
   maxProperties: MOST_OPTIONS,
 }
 const record = (schema: JsonSchema): Test => test(schema, (v) => (isRecord(v) ? undefined : 'fields of its own'))
-
-function schemaOf({ fields, needed }: Shape): JsonSchema {
-  const properties = Object.entries(fields).map(([name, { must, text, usual }]) => [
-    name,
-    { ...must.schema, ...(usual !== undefined && { default: usual }), description: text },
-  ])
-  return {
-    type: 'object',
-    properties: Object.fromEntries(properties),
-    ...(needed.length > 0 && { required: [...needed] }),
-    additionalProperties: false,
-  }
-}
 
 export const GROUND: Shape = {
   fields: {
@@ -317,7 +296,8 @@ export const SCENERY: Shape = {
       ),
       text: 'All the water there is, one by its name or some with a side or a name; left out, a beach has a sea and other grounds nothing.',
     },
-    village: { must: record(schemaOf(VILLAGE)), text: 'The houses and the winding ways between them; this or city.' },
+    layout: { must: layoutTest, text: 'A kind of place or a drawing of its streets.' },
+    village: { must: record(schemaOf(VILLAGE)), text: 'The houses and the winding ways between them.' },
     city: {
       must: record(schemaOf(CITY)),
       text: 'Blocks of houses between straight ways that cross, in the place of a village; the block in the middle is the square.',
@@ -357,9 +337,9 @@ const frozen = <T>(value: T): T => {
 export const SCENERY_SCHEMA: Readonly<JsonSchema> = frozen({
   $schema: 'https://json-schema.org/draft/2020-12/schema',
   title: 'Scenery',
-  description: 'A whole village or city from a small file.',
+  description: 'A settlement from a small file.',
   ...schemaOf(SCENERY),
-  oneOf: [{ required: ['village'] }, { required: ['city'] }],
+  oneOf: [{ required: ['layout'] }, { required: ['village'] }, { required: ['city'] }],
 })
 
 /** A house that names a style (`StyledHouse`) as a JSON Schema, in the same way. `houseSchema` has that of one written out. */

@@ -3,7 +3,7 @@ import { pointInPolygon } from '../house/plan.js'
 import type { P2 } from '../house/schema.js'
 import { heightAt, nearestOn } from './ground.js'
 import { farFrom, seenFrom } from './box.js'
-import { smooth } from './dice.js'
+import { reach, smooth } from './dice.js'
 import type { Box, City, Deck, Grown, Outskirts, Way } from './schema.js'
 
 /** Metres above the ground: a way, and the square over the ways that begin in it. */
@@ -19,9 +19,9 @@ const KERB = 0.14
 export const RAMP = 9
 
 /** The line of a way as it is drawn: beyond the edge of the ground it goes straight on, as far as the haze, if it goes there. */
-export function drawnLine({ line, until, through }: Way): P2[] {
+export function drawnLine({ line, until, through, is }: Way): P2[] {
   const beyond = (before: P2, last: P2): P2 => {
-    const on = 40
+    const on = is ? 280 / reach(last[0] - before[0], last[1] - before[1]) : 40
     return [last[0] + (last[0] - before[0]) * on, last[1] + (last[1] - before[1]) * on]
   }
   return [
@@ -88,7 +88,10 @@ export function depthAt(grown: Pick<Grown, 'ground' | 'seed' | 'ways' | 'water'>
  * How high one stands at a point of the plan: on the square, on a bridge or a jetty, on ice, on a way or beside it, or else on the ground,
  * which in water is its bed. Houses, their steps and terraces and all that stands around are not in it.
  */
-export function standAt(grown: Pick<Grown, 'ground' | 'seed' | 'square' | 'ways' | 'water' | 'city'>, p: P2): number {
+export function standAt(
+  grown: Pick<Grown, 'ground' | 'seed' | 'square' | 'ways' | 'water' | 'city' | 'layout' | 'fronts'>,
+  p: P2,
+): number {
   const { waters = [], bridges = [], jetties = [] } = grown.water ?? {}
   for (const deck of [...bridges, ...jetties]) {
     const height = deckAt(deck, p)
@@ -96,7 +99,9 @@ export function standAt(grown: Pick<Grown, 'ground' | 'seed' | 'square' | 'ways'
   }
   const ground = heightAt(grown, p)
   // The square is level, and so is the ground below it.
+  if (grown.layout?.open.some(({ is, outline }) => is !== 'green' && pointInPolygon(p, outline))) return ground + SQUARE
   if (pointInPolygon(p, grown.square)) return Math.max(ground, SQUARE)
+  if (grown.fronts?.some((box) => farFrom(box, p) === 0)) return ground + PAVED
   if (grown.city && isWalk(grown.city, p)) return ground + WAY
   const paved = grown.city && outOf(grown.city, p) > -RAMP ? pavedAt(grown.city, p) : undefined
   if (paved !== undefined) return ground + paved

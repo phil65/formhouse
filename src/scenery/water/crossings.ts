@@ -55,12 +55,14 @@ export function toShore(given: Way, sea: Body, to: P2): { way: Way; jetty?: Deck
   // One that goes through the whole place goes to the sea, not out of it.
   const isFromIt = given.through && sea.into(given.line[0]!) > -END
   const way = isFromIt ? { ...given, line: given.line.toReversed() } : given
+  if (isFromIt && given.is && given.until) delete way.through
   const { line } = way
   const all = lengthOf(line)
   for (let metres = 0; metres < all; metres += LOOK) {
     // Rounding may leave nothing right at its end.
     const p = along(line, metres)
     if (!p || sea.into(p) < -END) continue
+    if (way.is && !metres) return { way: given }
     const own = pieceOf(line, 0, metres)
     const [before, end] = [own.at(-2)!, own.at(-1)!]
     const long = reach(end[0] - before[0], end[1] - before[1])
@@ -96,6 +98,20 @@ const isAt = (river: Body, { at: [x, y], half, rotation }: Deck) => {
   return [-1, -0.5, 0, 0.5, 1].some((t) => river.into([x + c * half[0] * t, y + s * half[0] * t]) > -6)
 }
 
+/** The samples are the same for every course, even at a bend and at the last fraction of a metre. */
+export function samplesOf(ways: readonly Way[]) {
+  return ways.map(({ line }) => {
+    const all = lengthOf(line)
+    const samples = []
+    for (let metres = 0; metres < all; metres += LOOK) {
+      const p = along(line, metres)
+      const q = along(line, metres + 0.1) ?? along(line, metres - 0.1)
+      if (p && q) samples.push({ metres, p, dx: (q[1] - p[1]) * 10, dy: (p[0] - q[0]) * 10 })
+    }
+    return { all, samples }
+  })
+}
+
 /**
  * Nothing when one of them can't get over it, for it would go along in it or meet it again and again. Nor when a bridge would
  * begin on the beach, where the ground goes down already, or when a jetty is in its mouth.
@@ -103,26 +119,20 @@ const isAt = (river: Body, { at: [x, y], half, rotation }: Deck) => {
 export function overIt(
   ways: readonly Way[],
   river: Body,
+  steps: ReturnType<typeof samplesOf>,
   sea?: Body,
   jetties: readonly Deck[] = [],
 ): Brook | undefined {
   if (jetties.some((one) => isAt(river, one))) return undefined
   const found: Brook = { ways: [], bridges: [] }
-  for (const way of ways) {
+  for (const [i, way] of ways.entries()) {
     const { line, wide } = way
-    const all = lengthOf(line)
-    // Where its middle or one of its edges is on a bank.
-    const isOn = (metres: number) => {
-      const [p, q] = [along(line, metres), along(line, metres + 0.1) ?? along(line, metres - 0.1)]
-      if (!p || !q) return false
-      const [dx, dy] = [(q[1] - p[1]) * 10, (p[0] - q[0]) * 10]
-      return [0, wide / 2, -wide / 2].some(
-        (aside) => river.into([p[0] + dx * aside, p[1] + dy * aside]) > -river.bank - FIRM,
-      )
-    }
+    const { all, samples } = steps[i]!
     let [from, to]: (number | undefined)[] = []
-    for (let metres = 0; metres < all; metres += LOOK) {
-      if (!isOn(metres)) continue
+    for (const { metres, p, dx, dy } of samples) {
+      if (river.nearBank && !river.nearBank(p, wide / 2 + FIRM + 0.001)) continue
+      const isOn = (aside: number) => river.into([p[0] + dx * aside, p[1] + dy * aside]) > -river.bank - FIRM
+      if (!isOn(0) && !isOn(wide / 2) && !isOn(-wide / 2)) continue
       from ??= metres
       if (to !== undefined && metres - to > LOOK * 1.5) return undefined
       to = metres
@@ -151,7 +161,16 @@ export function overIt(
       height: mm(WAY + OVER),
       rise: cm(2 * deck.half[0] * ARCH),
     })
+    if (
+      way.is &&
+      line.some((p) => {
+        if (!ways.some((other) => other !== way && other.line.some((q) => q[0] === p[0] && q[1] === p[1]))) return false
+        return Math.abs(p[0] - deck.at[0]) < deck.half[0] + wide && Math.abs(p[1] - deck.at[1]) < deck.half[0] + wide
+      })
+    )
+      return undefined
     const whole = [...pieceOf(line, 0, from).slice(0, -1), a, b, ...pieceOf(line, to, all - 0.001).slice(1)]
+    if (way.is) whole[whole.length - 1] = line.at(-1)!
     found.ways.push(away({ ...way, line: whole }, river))
   }
   return found
@@ -162,7 +181,14 @@ export function overIt(
  * at the edge and goes away from the place as the water does.
  */
 function away(way: Way, body: Body): Way {
-  if (way.until) return way
+  if (way.is && way.through) {
+    const reversed = turnEnd({ ...way, line: way.line.toReversed() }, body)
+    way = { ...way, line: reversed.line.toReversed() }
+  }
+  return way.until ? way : turnEnd(way, body)
+}
+
+function turnEnd(way: Way, body: Body): Way {
   const [before, last] = [way.line.at(-2)!, way.line.at(-1)!]
   const long = reach(last[0] - before[0], last[1] - before[1])
   const step: P2 = [(last[0] - before[0]) / long, (last[1] - before[1]) / long]

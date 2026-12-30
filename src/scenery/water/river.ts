@@ -29,18 +29,20 @@ export interface Course {
   hand: 1 | -1
   /** One of several for the same place. */
   n: number
+  /** Keep a strip free on the far bank for streets of its own. */
+  span?: number
 }
 
 /** Nothing where it would come too near to `core`: the houses around the square, or all of a city. */
 export function riverAt(
-  { to, hand, n }: Course,
+  { to, hand, n, span }: Course,
   name: string | undefined,
   { seed, size, core }: { seed: number; size: number; core: Core },
   sea?: Body,
 ): Body | undefined {
   const half = size / 2
   const near = core.out(fromTowards([0, hand], to)) + OFF
-  const room = half - EDGE - near
+  const room = Math.min(span ?? Infinity, half - EDGE - near)
   if (room < 1) return undefined
   const who = [seed, 'river', to[0], to[1], hand, n]
   const bends = Math.min(9, room / 2)
@@ -83,6 +85,28 @@ export function riverAt(
     const near = nearestOn(middle.slice(from, Math.max(from + 2, Math.ceil(at) + pieces + 1)), [ahead, left])
     return wideAt(near.at[0]) / 2 - near.far
   }
+  // Any point on the bank has a piece of the centre line within half the widest mouth plus BANK.
+  // Include even the submerged end, which the visible outline leaves out.
+  const strip = 12
+  const bands = new Map<number, P2>()
+  const radius = 9 + BANK
+  for (let i = 1; i < middle.length; i++) {
+    const a = middle[i - 1]!,
+      b = middle[i]!
+    for (let k = Math.floor((a[0] - radius) / strip); k <= Math.floor((b[0] + radius) / strip); k++) {
+      const [low, high] = bands.get(k) ?? [Infinity, -Infinity]
+      bands.set(k, [Math.min(low, a[1], b[1]), Math.max(high, a[1], b[1])])
+    }
+  }
+  const nearBank = (p: P2, margin: number) => {
+    const ahead = p[0] * to[0] + p[1] * to[1],
+      left = p[1] * to[0] - p[0] * to[1]
+    for (let k = Math.floor((ahead - margin) / strip); k <= Math.floor((ahead + margin) / strip); k++) {
+      const band = bands.get(k)
+      if (band && left >= band[0] - radius - margin && left <= band[1] + radius + margin) return true
+    }
+    return false
+  }
   // Told as far as it is one: to the shore of the sea.
   const told: { at: P2; wide: number }[] = []
   const banks: [P2[], P2[]] = [[], []]
@@ -121,6 +145,7 @@ export function riverAt(
     },
     into,
     bank: BANK,
+    nearBank,
     cut,
     clear: 4.5,
   }

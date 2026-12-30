@@ -22,6 +22,7 @@ import { levelled } from './ground.js'
 import { looksAt, seedAt } from './household.js'
 import { type GroundKind, ICE, waterSurfaces } from './kinds.js'
 import type { Layout } from './layout.js'
+import { frontsOf } from './outside/streets.js'
 import { withOutside } from './outside/index.js'
 import { factsOf } from './plots.js'
 import { ALL } from './limits.js'
@@ -159,6 +160,7 @@ function* grownFrom(
 ): Steps<Grown> {
   const { seed, paving, ways, plots, next, city } = layout
   const water = waterOf(layout, land.kind, tint)
+  const { plots: _, ...streets } = layout.streets ?? { ways: [], open: [] }
   const ground = yield* levelled(layout)
   const said = treesOfFile(scenery.trees)
   const foliage = foliageOf(said)
@@ -168,6 +170,7 @@ function* grownFrom(
     ground: { ...land, ...ground },
     ...(water && { water }),
     square: paving,
+    ...(layout.streets && { layout: { ...streets, houses: layout.wanted }, fronts: frontsOf(layout) }),
     ways,
     ...(city && { city }),
     plots,

@@ -240,7 +240,7 @@ describe('what is wrong', () => {
   })
 
   test('says the field and what to write', () => {
-    expect(messages('village')).toEqual(['a scenery has fields: style, village or city, and more'])
+    expect(messages('village')).toEqual(['a scenery has fields: style, village, city or layout, and more'])
     expect(messages({ style: 'bricks', seed: 1.5, village: { houses: '40' }, trees: 900, version: 1 })).toEqual([
       'version must be 0, or leave it out: sceneries are still a trial, got 1',
       'seed must be a whole number like 7; another one is another place, got 1.5',
@@ -250,7 +250,7 @@ describe('what is wrong', () => {
     ])
     expect(messages({})).toEqual([
       WHICH + ', got nothing',
-      'village or city is needed, one of them: village: { houses: 40 }, or city: { avenues: 4, streets: 4 }',
+      'choose one of village, city and layout, for example layout: old-town',
     ])
     expect(messages(small({ ground: { hills: 50, size: 20 } }))).toEqual([
       'ground: size must be a number from 100 to 400 (metres a side), got 20',

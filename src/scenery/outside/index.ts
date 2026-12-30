@@ -11,6 +11,7 @@ import { nearestOn } from '../ground.js'
 import { isTint } from '../kinds.js'
 import type { Layout } from '../layout.js'
 import type { Grown, Outside, Scenery, Tree } from '../schema.js'
+import { landmarks } from './church.js'
 import { aroundOf } from './around.js'
 import { gardensOf } from './gardens.js'
 import { isThingId } from './ids.js'
@@ -41,6 +42,7 @@ export async function withOutside(
   const arounds = grown.houses.map((house) => aroundOf(house, plots.get(house.id)!))
   await turns.next()
   const site = new Site(layout, grown, arounds, grown.trees)
+  for (const reserved of layout.streets?.sites ?? []) site.takeBox(reserved)
   for (const lot of grown.city?.outskirts?.lots ?? []) site.takeBox(lot)
   const gardens = await turns.run(
     gardensOf(site, {
@@ -88,6 +90,7 @@ export async function withOutside(
     }
   const { of, ...made } = await withShapes(wanted.filter(isThere), scenery, site, work)
   const outside: Outside = { ...made, gardens, fields: fields.filter(isThere) }
+  landmarks(grown, outside)
   for (const { id } of fields)
     if (changes[id!] !== undefined && isThere({ id }))
       work.found.push({ message: `changes "${id}": a field can only be none`, item: changes, key: id })

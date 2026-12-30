@@ -20,7 +20,7 @@ const TRIES = 60
  * comes at the end. There may be fewer than asked for where there is no room. The ground says what they are.
  */
 export function treesOf(
-  { seed, size, square, ways, plots, used, water, groves, isPaved }: Layout,
+  { seed, size, square, ways, plots, used, water, groves, isPaved, streets }: Layout,
   ground: GroundKind,
   said?: number,
 ): Tree[] {
@@ -29,8 +29,13 @@ export function treesOf(
   const kinds = KINDS[ground].trees
   const trees: Tree[] = []
   if (!count) return trees
-  trees.push({ at: [2.5, 1.5], kind: kinds.old, size: 1.2, rotation: cm(360 * chance(seed, 'linden')) })
+  if (
+    !streets ||
+    (isPaved([2.5, 1.5]) && ways.every(({ line, wide }) => nearestOn(line, [2.5, 1.5]).far > wide / 2 + 1))
+  )
+    trees.push({ at: [2.5, 1.5], kind: kinds.old, size: 1.2, rotation: cm(360 * chance(seed, 'linden')) })
   const isFree = (at: P2, room: number) =>
+    !streets?.sites?.some((site) => farFrom(site, at) < CLEAR * room) &&
     !(water && water.off(at) < 0) &&
     !used.some((plot) => farFrom(plot, at) < CLEAR * room) &&
     !trees.some((tree) => reach(tree.at[0] - at[0], tree.at[1] - at[1]) < 2.6 * (roomOf(tree) + room))

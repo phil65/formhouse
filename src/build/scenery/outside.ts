@@ -5,6 +5,7 @@ import { bounds } from '../../house/plan.js'
 import type { HouseObject, P2, Surface } from '../../house/schema.js'
 import { corners, onPlan } from '../../scenery/box.js'
 import { chance } from '../../scenery/dice.js'
+import { PAVED, SQUARE } from '../../scenery/stand.js'
 import { cutsOf, heightAt } from '../../scenery/ground.js'
 import { groundSurfaces } from '../../scenery/kinds.js'
 import { footOf } from '../../scenery/outside/foot.js'
@@ -408,6 +409,22 @@ export function* gardensAndFields(grown: Grown, lib: Materials): Steps<THREE.Gro
   const { outside } = grown
   const b = new Builder()
   const site = siteOf(b, grown, lib)
+  for (const { outline, is } of grown.layout?.open ?? []) {
+    if (is === 'green') continue
+    const material = lib.get(groundSurfaces(grown.ground).square)
+    const triangles = THREE.ShapeUtils.triangulateShape(
+      outline.map(([x, y]) => new THREE.Vector2(x, y)),
+      [],
+    )
+    for (const triangle of triangles)
+      drape(
+        site,
+        triangle.map((i) => outline[i]!),
+        SQUARE,
+        material,
+      )
+  }
+  for (const front of grown.fronts ?? []) slab(site, corners(front), PAVED, groundSurfaces(grown.ground).square)
   if (outside) footings(site)
   for (const one of outside?.gardens ?? []) {
     garden(site, one)

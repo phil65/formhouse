@@ -16,6 +16,8 @@ export interface Body {
   into: (p: P2) => number
   /** Metres from the water at which the ground begins to go down. */
   bank: number
+  /** Conservative bounds for testing many points against the banks of a river. */
+  nearBank?: (p: P2, margin: number) => boolean
   /** How much lower the ground is than the land around, at so many metres into the water: 0 or less. */
   cut: (into: number) => number
   /** Metres from the water to anything that stands on its own. */
@@ -38,5 +40,10 @@ export const fromTowards = ([ahead, left]: P2, [ox, oy]: P2): P2 => [
 /** Whether a box comes nearer to the water than what stands there may, and so much more. */
 export function isTooNear({ water: { outline }, clear }: Body, box: Box, more: number): boolean {
   const far = clear + more
-  return outline.some((p) => farFrom(box, p) < far) || pointInPolygon(box.at, outline)
+  const radius = far + box.half[0] + box.half[1]
+  return (
+    outline.some(
+      (p) => Math.abs(p[0] - box.at[0]) < radius && Math.abs(p[1] - box.at[1]) < radius && farFrom(box, p) < far,
+    ) || pointInPolygon(box.at, outline)
+  )
 }

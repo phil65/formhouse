@@ -84,7 +84,7 @@ export function planOf(plot: StylePlot, seed: string, options: Options): Plan {
   // The walls' centre lines, inside the rectangle there is room for.
   const inside = ([low, high]: readonly [number, number], most: number, who: string) =>
     cm(within([low, Math.min(high, most)], seed, who) - THICK)
-  const wide = inside(mass.wide, room[0], 'wide')
+  const wide = plot.row ? cm(room[0] - THICK) : inside(mass.wide, room[0], 'wide')
   const deep = inside(mass.deep, room[1], 'deep')
   const pitch = Math.round(within(mass.pitch, seed, 'pitch')) + options.pitch - OPTIONS.pitch.default
   const rise = Math.round(Math.tan((pitch * Math.PI) / 180) * 1e4) / 1e4

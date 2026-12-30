@@ -293,7 +293,8 @@ function wayOf(grown: Grown, way: Way, lib: Materials): THREE.Mesh {
   const { points, uvs, gaps } = rowsOf(grown, way)
   // Row by row to the right-hand side of the one before: seen from above.
   const few = thinned(points, ACROSS.length, uvs, gaps)
-  return skin(few.points, ACROSS.length, few.uvs, lib.get(groundSurfaces(grown.ground, grown.city).way), few.gaps)
+  const surfaces = groundSurfaces(grown.ground, grown.city)
+  return skin(few.points, ACROSS.length, few.uvs, lib.get(way.is ? surfaces.square : surfaces.way), few.gaps)
 }
 
 /** The direction to the right of a line at one of its points. */
@@ -331,7 +332,7 @@ export function* landSteps(grown: Grown, lib: Materials): Steps<THREE.Mesh[]> {
     yield
   }
   const flat = [
-    squareOf(grown, lib),
+    ...(grown.layout ? [] : [squareOf(grown, lib)]),
     ...(yield* pavementsOf(grown, lib)),
     ...(yield* outskirtsMeshes(grown, lib)),
     ...(yield* waterOf(grown, lib)),

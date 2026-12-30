@@ -1,6 +1,8 @@
 /** What a place has, in words for an agent that cannot see it: at most some 25 lines. */
-import { bounds, sideOf } from '../house/plan.js'
+import { bounds, pointInPolygon, sideOf } from '../house/plan.js'
 import type { P2 } from '../house/schema.js'
+import { keyOf } from './layouts/network.js'
+import { nearestOn } from './ground.js'
 import { reach } from './dice.js'
 import { KINDS as GROUNDS } from './kinds.js'
 import { isParked, STREET_KINDS } from './outside/ids.js'
@@ -8,7 +10,7 @@ import type { Block, City, Grown, Lot, Outside, Plot, Tree, Water, Waters, Way }
 
 const metres = ([x, y]: P2) => `[${Math.round(x)}, ${Math.round(y)}]`
 const some = (count: number, one: string, many = `${one}s`) => `${count || 'no'} ${count === 1 ? one : many}`
-const numberOf = ({ id }: Plot) => Number(/\d+$/.exec(id)![0])
+const numberOf = ({ id }: Plot) => Number(/\d+$/.exec(id)?.[0] ?? 1)
 
 /** So many kinds of houses are told by name. */
 const KINDS = 8
@@ -125,6 +127,47 @@ interface Laid {
   lines: string[]
 }
 
+function networkIn({ open, sites = [] }: NonNullable<Grown['layout']>, ways: Way[], used: Plot[]): Laid {
+  const at = new Map<string, string[]>()
+  for (const way of ways)
+    for (const p of way.line) {
+      const key = keyOf(p)
+      at.set(key, [...(at.get(key) ?? []), way.id])
+    }
+  const places = open.map(
+    ({ id, outline }) => `${id} from ${metres(outline[0]!)} around ${outline.slice(1).map(metres).join(' ')}`,
+  )
+  const large = sites.map(({ is, at }) => `${is} at ${metres(at)}`)
+  const routes = ways.map(({ name, id, is, line, until }) => {
+    const run = line.flatMap((p, i) => {
+      const others = at.get(keyOf(p))!.filter((other) => other !== id)
+      for (const { id, outline } of open)
+        if (pointInPolygon(p, outline) || nearestOn([...outline, outline[0]!], p).far < 0.01) others.push(id)
+      if (i === line.length - 1 && until && !others.includes(until)) others.push(until === id ? 'dead end' : until)
+      if (!others.length && i && i < line.length - 1) return []
+      return [`${others.join(' + ')} ${metres(p)}`.trim()]
+    })
+    const houses = used.filter((plot) => plot.way === id)
+    const named = houses.filter(
+      (plot) => !plot.id.startsWith(id + '-') || !/^[lr]\d+$/.test(plot.id.slice(id.length + 1)),
+    )
+    const names = [
+      sidesOf(
+        id,
+        houses.filter((plot) => !named.includes(plot)),
+      ),
+      ...named.map((plot) => plot.id),
+    ]
+      .filter(Boolean)
+      .join(', ')
+    return `${name} (${id}, ${is}) meets in order ${run.join(' → ')}. ${some(houses.length, 'house')}${names ? ', ' + names : ''}.`
+  })
+  return {
+    sides: 'l and r are left and right walking from the first point to the last.',
+    lines: [`${[...places, ...large].join('; ')}.`, ...routes],
+  }
+}
+
 function villageIn(square: P2[], ways: Way[], used: Plot[]): Laid {
   // The first two points are the front of one place, beside each other.
   const across = 2 * reach((square[0]![0] + square[1]![0]) / 2, (square[0]![1] + square[1]![1]) / 2)
@@ -206,6 +249,7 @@ export function describeScenery({
   ground,
   water,
   square,
+  layout,
   ways,
   city,
   plots,
@@ -231,7 +275,7 @@ export function describeScenery({
   // Told with the water.
   const decks = [...(water?.bridges ?? []), ...(water?.jetties ?? [])].map(({ id }) => id)
   const things = outside?.things.filter(({ id }) => !decks.includes(id)) ?? []
-  const laid = city ? cityIn(city, ways, used) : villageIn(square, ways, used)
+  const laid = city ? cityIn(city, ways, used) : layout ? networkIn(layout, ways, used) : villageIn(square, ways, used)
   const freeIds = city ? blocksOf(city, free) : [atSquare(free), ...ways.map(({ id }) => sidesOf(id, free))]
   return [
     `Style ${style}, seed ${seed}: ${some(houses.length, 'house')}, ${some(ways.length, 'way')} and ${grows} on ${ground.size} x ${ground.size} m; the highest point is ${high.toFixed(1)} m above the square.`,

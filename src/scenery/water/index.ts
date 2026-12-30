@@ -1,12 +1,13 @@
 /** The water of a place: where it goes, how the ground makes room for it, and how the ways get over it. */
 import { pointInPolygon } from '../../house/plan.js'
 import type { P2 } from '../../house/schema.js'
+import { keyOf } from '../layouts/network.js'
 import type { Core } from '../box.js'
-import { chance, mm, reach, smooth, towards, within } from '../dice.js'
+import { chance, mm, pick, reach, smooth, towards, within } from '../dice.js'
 import { type Heights, nearestOn } from '../ground.js'
 import type { Box, Deck, Plot, Water, Way } from '../schema.js'
 import { type Body, isTooNear, LEVEL, TOWARDS } from './body.js'
-import { type Brook, overIt, toShore } from './crossings.js'
+import { type Brook, overIt, samplesOf, toShore } from './crossings.js'
 import { lakeAt, WIDEST } from './lake.js'
 import { type Course, riverAt } from './river.js'
 import { seaAt } from './sea.js'
@@ -41,6 +42,7 @@ export interface Land {
   plots: Plot[]
   /** What it goes around. */
   core: Core
+  network?: boolean
 }
 
 /** So far beside its bank the land is level: ways come onto a bridge there. */
@@ -61,6 +63,20 @@ const least = <T>(all: readonly T[], cost: (one: T) => number): T | undefined =>
   return best
 }
 
+/** A beach can take the road beyond the last junction. */
+function lastJunction(ways: Way[], [x, y]: P2) {
+  const seen = new Set<string>()
+  let last = 0
+  for (const { line, through, until } of ways)
+    for (const [i, p] of line.entries()) {
+      const key = keyOf(p)
+      if ((!i && !through) || (i === line.length - 1 && until) || seen.has(key))
+        last = Math.max(last, x * p[0] + y * p[1])
+      seen.add(key)
+    }
+  return last
+}
+
 /** All water that is wished for, and what there is no room for. */
 export function basinOf(wished: Wished, land: Land): { basin?: Basin; missing: WaterKind[] } {
   const { seed, size, plots, core } = land
@@ -73,10 +89,16 @@ export function basinOf(wished: Wished, land: Land): { basin?: Basin; missing: W
   const bodies: Body[] = []
   const missing: WaterKind[] = []
 
+  const flow = typeof wished.sea === 'string' ? wished.sea : pick(SIDES, seed, 'flow')
   let sea: Body | undefined
   if (wished.sea) {
-    const sides = wished.sea === true ? SIDES : [wished.sea]
-    const all = sides.flatMap((side) => seaAt(side, place) ?? [])
+    const sides = land.network ? [flow] : wished.sea === true ? SIDES : [wished.sea]
+    const all = sides.flatMap((side) => {
+      if (!land.network) return seaAt(side, place) ?? []
+      const to = TOWARDS[side]
+      const last = Math.max(core.out(to), lastJunction(ways, to))
+      return seaAt(side, { ...place, core: { ...core, out: () => last } }) ?? []
+    })
     // Of two that cost the same the seed takes one.
     sea = least(all, (body) => lost(body) + 0.5 * dice('side', body.water.side!))
     if (!sea) missing.push('sea')
@@ -98,9 +120,15 @@ export function basinOf(wished: Wished, land: Land): { basin?: Basin; missing: W
     const courses = flows.flatMap((side) =>
       ([1, -1] as const).flatMap((hand) => [0, 1, 2, 3].map((n): Course => ({ to: TOWARDS[side], hand, n }))),
     )
-    const all = courses.flatMap((course) => {
+    const steps = samplesOf(ways)
+    const choices = land.network
+      ? courses
+          .filter((course) => course.to === TOWARDS[flow] && course.hand === -1)
+          .map((course) => ({ ...course, span: 21 }))
+      : courses
+    const all = choices.flatMap((course) => {
       const body = riverAt(course, name, place, sea)
-      const over = body && overIt(ways, body, sea, jetties)
+      const over = body && overIt(ways, body, steps, sea, jetties)
       return over ? [{ body: body!, over, roll: dice('course', ...course.to, course.hand, course.n) }] : []
     })
     brook = least(all, ({ body, over, roll }) => lost(body) + (over.bridges.length ? 0 : BRIDGE) + roll)

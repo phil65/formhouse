@@ -1,0 +1,122 @@
+/** The recipe and the drawing are two forms of the same field. */
+import { integer, isRecord, number, test, type Test } from '../../house/shapes.js'
+import { schemaOf, type Field, type Shape } from '../shape.js'
+import { oldTown, streetNames } from './old-town.js'
+
+const field = (must: Test, text: string): Field => ({ must, text })
+const choice = (...values: string[]) =>
+  test({ enum: values }, (v) => (values.includes(v as string) ? undefined : values.join(' or ')))
+const list = (one: Test, min: number, max: number) =>
+  test(
+    {
+      type: 'array',
+      minItems: min,
+      maxItems: max,
+      items: one.schema,
+    },
+    (v) => {
+      if (!Array.isArray(v) || v.length < min || v.length > max) return `a list of ${min} to ${max} entries`
+      for (const [i, item] of v.entries()) {
+        const wrong = one(item)
+        if (wrong) return `a list whose entry ${i + 1} is ${wrong}`
+      }
+    },
+  )
+const items = (shape: Shape, min: number, max: number) =>
+  list(
+    test(schemaOf(shape), (v) => (isRecord(v) ? undefined : 'an object')),
+    min,
+    max,
+  )
+const name = test({ type: 'string', pattern: '\\S', maxLength: 60 }, (v) =>
+  typeof v === 'string' && v.trim() && v.length <= 60 ? undefined : 'a name of up to 60 letters',
+)
+const id = test({ type: 'string', pattern: '^[a-z0-9][a-z0-9-]{0,59}$' }, (v) =>
+  typeof v === 'string' && /^[a-z0-9][a-z0-9-]{0,59}$/.test(v)
+    ? undefined
+    : 'an id of up to 60 lowercase letters, digits and hyphens',
+)
+const houses = field(integer(0, 200), 'How many plots get a house, in order of distance on foot.')
+const point = list(number(-250, 250), 2, 2)
+const outline = field(list(point, 3, 100), 'Around the edge, in metres east and north.')
+const box = {
+  id: field(id, 'Its own id.'),
+  at: field(point, 'Its middle.'),
+  rotation: field(number(-360, 360, ' degrees'), 'With the front to the south at zero.'),
+  half: field(list(number(0.1, 100), 2, 2), 'Half width and half depth.'),
+}
+export const PARTS: Record<string, Shape> = {
+  ways: {
+    fields: {
+      id: field(id, 'By default the name in lowercase with hyphens.'),
+      name: field(name, 'On the sign.'),
+      line: field(list(point, 2, 200), 'From one junction or edge to another.'),
+      is: field(choice('street', 'lane', 'alley'), 'A lane by default.'),
+      wide: field(number(1, 20), 'In metres, by default four.'),
+      until: field(id, 'Where it ends, its own id for a dead end.'),
+      through: field(
+        test({ const: true }, (v) => (v === true ? undefined : 'true or left out')),
+        'It comes from the edge.',
+      ),
+    },
+    needed: ['name', 'line'],
+  },
+  open: {
+    fields: { id: box.id, outline, is: field(choice('square', 'green', 'yard'), 'A green stays unpaved.') },
+    needed: ['id', 'outline', 'is'],
+  },
+  sites: {
+    fields: { ...box, is: field(name, 'What stands here, such as a church.') },
+    needed: [...Object.keys(box), 'is'],
+  },
+  plots: {
+    fields: {
+      ...box,
+      way: field(id, 'Where the front is.'),
+      height: field(number(-2, 30), 'Metres above the market.'),
+    },
+    needed: [...Object.keys(box), 'height'],
+  },
+}
+export const DRAWING: Shape = {
+  fields: {
+    houses,
+    square: outline,
+    ways: field(items(PARTS.ways!, 1, 80), 'The streets. Crossings share a point.'),
+    open: field(items(PARTS.open!, 1, 40), 'The first is the square at the origin.'),
+    sites: field(items(PARTS.sites!, 0, 40), 'Land set aside for large buildings.'),
+    plots: field(items(PARTS.plots!, 0, 1200), 'Left out, plots line the ways.'),
+  },
+  needed: ['ways'],
+}
+const TOWN_HOUSES = 90
+export const LAYOUTS = {
+  'old-town': {
+    make: oldTown,
+    names: streetNames,
+    houses: TOWN_HOUSES,
+    options: {
+      fields: {
+        kind: field(choice('old-town'), 'Trade roads and lanes around a market.'),
+        houses: { ...houses, usual: TOWN_HOUSES },
+        names: field(list(name, 1, 40), 'First the two old roads, then the lanes.'),
+      },
+      needed: ['kind'],
+    },
+  },
+}
+const kinds = Object.keys(LAYOUTS)
+const known = choice(...kinds)
+export const layoutTest = test(
+  {
+    oneOf: [
+      known.schema,
+      ...Object.values(LAYOUTS).map(({ options }) => schemaOf(options)),
+      { ...schemaOf(DRAWING), oneOf: [{ required: ['square'] }, { required: ['open'] }] },
+    ],
+  },
+  (v) =>
+    isRecord(v) || !known(v)
+      ? undefined
+      : `a kind (${kinds.join(', ')}), a kind with options, or a drawing with ways and a square`,
+)

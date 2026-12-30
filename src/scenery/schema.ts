@@ -6,6 +6,7 @@ import type { Changes, House, Look, P2, Part, Rect, Surface } from '../house/sch
 import type { Foliage, TreesSaid } from './foliage.js'
 import type { Horizon } from './horizon.js'
 import type { GroundKind } from './kinds.js'
+import type { LayoutSaid, Streets } from './layouts/types.js'
 import type { OutsideWords } from './outside/words.js'
 import type { Side, WaterKind, WaterSaid } from './water/words.js'
 
@@ -36,14 +37,16 @@ export interface Scenery {
    * Brook }`. Default what the look says, else the style; else a beach has a sea, and other grounds nothing.
    */
   water?: WaterSaid
-  /** Houses around a square and along winding ways. This or `city`. */
+  /** A settlement by kind or a drawing of its streets. Choose one of layout, village and city. */
+  layout?: LayoutSaid
+  /** Houses around a square and along winding ways. */
   village?: {
     /** How many. */
     houses: number
     /** Their names, 1 to 5; default three without a name of their own. */
     ways?: string[]
   }
-  /** Blocks between straight ways that cross. This or `village`. */
+  /** Blocks between straight ways that cross. */
   city?: {
     /** From north to south, told from the west: their names, or how many, 2 to 6; default 4. */
     avenues?: string[] | number
@@ -128,7 +131,7 @@ export interface Box {
 
 /** The room for one house, level, also when none stands there. */
 export interface Plot extends Box {
-  /** `square-3`, or the way, its side seen from the square and a number: `mill-lane-l3`. In a city its block, the side and a number: `block-2-1-s3`. */
+  /** `square-3`, or the way, its side in walking order and a number: `mill-lane-l3`. In a city its block, the side and a number: `block-2-1-s3`. */
   id: string
   /** Of the way it is at; none at the square. */
   way?: string
@@ -155,14 +158,15 @@ export interface GrownHouse extends Box {
 }
 
 export interface Way {
+  is?: 'street' | 'lane' | 'alley'
   id: string
   name: string
-  /** From the square outwards, or in a city from edge to edge. */
+  /** Along its centre. At a junction the streets of a layout share a point. */
   line: P2[]
   wide: number
   /** It comes from beyond the edge, too. */
   through?: true
-  /** The id of the water at whose shore it ends. Without it, it goes on beyond the edge. */
+  /** What it ends at, its own id for a dead end. Left out, it goes on beyond the edge. */
   until?: string
 }
 
@@ -325,6 +329,10 @@ export interface Outside {
 }
 
 export interface Grown {
+  /** Before water changes the ways. */
+  layout?: Streets & { houses: number }
+  /** Paving between the ways and the houses of a row. */
+  fronts?: Box[]
   seed: number
   style: string
   ground: Ground

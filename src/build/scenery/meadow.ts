@@ -66,12 +66,15 @@ function groundsOf(one: GrownHouse, lib: Materials): Bare['areas'] {
 function* bareOf(grown: Grown, lib: Materials): Steps<Bare> {
   const { city, ways, square, outside } = grown
   const areas: Bare['areas'] = [[square, WALL]]
+  for (const { outline, is } of grown.layout?.open.slice(1) ?? []) if (is !== 'green') areas.push([outline, WALL])
+  for (const site of grown.layout?.sites ?? []) areas.push([corners(site), WALL])
   for (const one of housesOf(grown)) {
     areas.push(...groundsOf(one, lib))
     yield
   }
   const { lanes = [], walks = [], lots = [] } = city?.outskirts ?? {}
   const boxes = [
+    ...(grown.fronts ?? []),
     ...(city?.blocks ?? []).flatMap(pavements),
     ...lanes.flatMap(laneBoxes),
     ...walks,

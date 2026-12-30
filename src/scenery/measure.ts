@@ -4,9 +4,10 @@
  */
 import { pointInPolygon } from '../house/plan.js'
 import type { P2 } from '../house/schema.js'
-import { reach } from './dice.js'
 import { nearestOn } from './ground.js'
-import type { Grown, Way } from './schema.js'
+import { networkMeasures } from './layouts/network.js'
+import { crossOf, lengthOf, lengthsOf, metresAt } from './ways.js'
+import type { Grown, Plot, Way } from './schema.js'
 
 export interface Measures {
   plots: number
@@ -37,34 +38,6 @@ const JOINED = 1.5
 interface Stop {
   at: number
   node: number
-}
-
-const lengthsOf = (line: readonly P2[]): number[] => {
-  let sum = 0
-  return line.map((p, i) => {
-    const before = line[i - 1]
-    if (before) sum += reach(p[0] - before[0], p[1] - before[1])
-    return sum
-  })
-}
-
-/** Where two pieces cross, as shares of both; nothing when they don't. */
-function crossOf([ax, ay]: P2, [bx, by]: P2, [cx, cy]: P2, [dx, dy]: P2): [number, number] | undefined {
-  const [ux, uy, vx, vy] = [bx - ax, by - ay, dx - cx, dy - cy]
-  const det = ux * vy - uy * vx
-  if (Math.abs(det) < 1e-9) return undefined
-  const [s, t] = [((cx - ax) * vy - (cy - ay) * vx) / det, ((cx - ax) * uy - (cy - ay) * ux) / det]
-  return s >= 0 && s <= 1 && t >= 0 && t <= 1 ? [s, t] : undefined
-}
-
-/** How many metres along a line the spot on it is that is nearest to a point, and how far that is. */
-function metresAt(line: readonly P2[], lengths: readonly number[], p: P2): { at: number; far: number } {
-  let best = { at: 0, far: Infinity }
-  for (let i = 1; i < line.length; i++) {
-    const { far, at } = nearestOn([line[i - 1]!, line[i]!], p)
-    if (far < best.far) best = { far, at: lengths[i - 1]! + reach(at[0] - line[i - 1]![0], at[1] - line[i - 1]![1]) }
-  }
-  return best
 }
 
 /** The ways as a net: where each stops at a crossing, and which of these are the same one. Node 0 is the square. */
@@ -192,17 +165,11 @@ function hullOf(points: readonly P2[]): number {
   return Math.abs(hull.reduce((sum, [x, y], i) => sum + x * hull[(i + 1) % hull.length]![1] - y * hull[(i + 1) % hull.length]![0], 0)) / 2 // prettier-ignore
 }
 
-/** `ids`: only these plots count, those with a house for example. */
-export function measureLayout(
-  { ways, square, plots: all, ground }: Pick<Grown, 'ways' | 'square' | 'plots' | 'ground'>,
-  ids?: ReadonlySet<string>,
-): Measures {
-  const plots = ids ? all.filter(({ id }) => ids.has(id)) : all
+function measuresOfRoads(ways: Way[], square: P2[], ground: Grown['ground']) {
   const net = new Net(ways, square)
   const walks = net.walks()
-  const length = net.lengths.reduce((sum, own) => sum + own.at(-1)!, 0)
   const nodes = new Set<number>()
-  let [links, deadEnds, turned, apart] = [0, 0, 0, 0]
+  let [links, deadEnds, apart] = [0, 0, 0]
   for (const [i, { line, until }] of ways.entries()) {
     const stops = net.stopsOf(i)
     for (const { node } of stops) nodes.add(node)
@@ -215,8 +182,28 @@ export function measureLayout(
     ] as const) {
       const isOut = Math.max(Math.abs(end[0]), Math.abs(end[1])) > ground.size / 2 - 2
       const isMet = net.stops[i]!.some((stop) => Math.abs(stop.at - at) < ways[i]!.wide)
-      if (!isOut && !isMet && !(until && at)) deadEnds++
+      if (!isOut && !isMet && (!(until && at) || until === ways[i]!.id)) deadEnds++
     }
+  }
+  const far = (plot: Plot) => {
+    const i = ways.findIndex(({ id }) => id === plot.way)
+    if (i < 0) return 0
+    const { at } = metresAt(ways[i]!.line, net.lengths[i]!, plot.at)
+    return Math.min(...net.stops[i]!.map((stop) => (walks.get(stop.node) ?? Infinity) + Math.abs(stop.at - at)))
+  }
+  return { far, apart, crossings: nodes.size, loops: links - nodes.size + net.parts(nodes), deadEnds }
+}
+
+/** `ids`: only these plots count, those with a house for example. */
+export function measureLayout(
+  { ways, square, plots: all, ground }: Pick<Grown, 'ways' | 'square' | 'plots' | 'ground'>,
+  ids?: ReadonlySet<string>,
+): Measures {
+  const plots = ids ? all.filter(({ id }) => ids.has(id)) : all
+  const { far, ...network } = ways[0]?.is ? networkMeasures(square, ways) : measuresOfRoads(ways, square, ground)
+  const length = ways.reduce((sum, { line }) => sum + lengthOf(line), 0)
+  let turned = 0
+  for (const { line } of ways) {
     for (let k = 2; k < line.length; k++) {
       const [a, b, c] = [line[k - 2]!, line[k - 1]!, line[k]!]
       const [ux, uy, vx, vy] = [b[0] - a[0], b[1] - a[1], c[0] - b[0], c[1] - b[1]]
@@ -224,20 +211,14 @@ export function measureLayout(
     }
   }
   const wide = plots.filter(({ way }) => way).reduce((sum, { half }) => sum + 2 * half[0], 0)
-  const far = plots.map((plot) => {
-    const i = ways.findIndex(({ id }) => id === plot.way)
-    if (i < 0) return 0
-    const { at } = metresAt(ways[i]!.line, net.lengths[i]!, plot.at)
-    return Math.min(...net.stops[i]!.map((stop) => (walks.get(stop.node) ?? Infinity) + Math.abs(stop.at - at)))
-  })
-  const sorted = far.filter(Number.isFinite).sort((a, b) => a - b)
+  const sorted = plots
+    .map(far)
+    .filter(Number.isFinite)
+    .sort((a, b) => a - b)
   return {
     plots: plots.length,
     length: Math.round(length),
-    crossings: nodes.size,
-    deadEnds,
-    loops: links - nodes.size + net.parts(nodes),
-    apart,
+    ...network,
     bend: Math.round((turned / Math.max(1, length)) * 100),
     lined: Math.round((wide / Math.max(1, 2 * length)) * 100) / 100,
     dense: plots.length > 2 ? Math.round((plots.length / hullOf(plots.map(({ at }) => at))) * 1e5) / 10 : 0,

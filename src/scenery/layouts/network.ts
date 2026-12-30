@@ -1,0 +1,172 @@
+/** A junction has one address, shared by every way that goes through it. */
+import { area, pointInPolygon } from '../../house/plan.js'
+import type { P2 } from '../../house/schema.js'
+import { onPlan } from '../box.js'
+import { angleOf, mm, reach } from '../dice.js'
+import { nearestOn } from '../ground.js'
+import { crossOf, lengthsOf, metresAt } from '../ways.js'
+import type { Plot, Way } from '../schema.js'
+
+export const keyOf = (p: P2) => p.join(',')
+const distance = (a: P2, b: P2) => reach(a[0] - b[0], a[1] - b[1])
+
+/** Insert crossings even in a drawing that only gives the corners. */
+export function joinedWays<T extends Way>(ways: readonly T[]): T[] {
+  const edges = ways.flatMap(({ line }) => line.slice(1).map((b, i) => ({ a: line[i]!, b, cuts: [] as P2[] })))
+  // Rotation and rounding of an endpoint and of the two ends of the street it meets can differ by two millimetres.
+  const ends = ways.flatMap(({ line }) => [line[0]!, line.at(-1)!])
+  for (const edge of edges)
+    for (const end of ends) {
+      if (
+        distance(edge.a, end) > 0.002 &&
+        distance(edge.b, end) > 0.002 &&
+        nearestOn([edge.a, edge.b], end).far < 0.002
+      )
+        edge.cuts.push(end)
+    }
+  for (const [i, edge] of edges.entries()) {
+    const { a, b } = edge
+    for (let j = 0; j < i; j++) {
+      const other = edges[j]!
+      const hit = crossOf(a, b, other.a, other.b)
+      if (!hit) continue
+      const [t, u] = hit
+      const p: P2 = [mm(a[0] + t * (b[0] - a[0])), mm(a[1] + t * (b[1] - a[1]))]
+      const end = [a, b, other.a, other.b].find((q) => distance(p, q) < 0.004) ?? p
+      if (t > 0 && t < 1 && end !== a && end !== b) edge.cuts.push(end)
+      if (u > 0 && u < 1 && end !== other.a && end !== other.b) other.cuts.push(end)
+    }
+  }
+  let k = 0
+  return ways.map((way) => {
+    const line = [way.line[0]!]
+    for (const b of way.line.slice(1)) {
+      const { a, cuts } = edges[k++]!
+      for (const p of [...cuts.sort((p, q) => distance(a, p) - distance(a, q)), b])
+        if (distance(line.at(-1)!, p) > 0.0005) line.push(p)
+    }
+    return { ...way, line }
+  })
+}
+
+interface Node {
+  at: P2
+  next: Node[]
+  far: number
+}
+
+function graphOf(ways: readonly Way[]) {
+  const nodes = new Map<string, Node>()
+  const node = (p: P2) => {
+    const key = keyOf(p)
+    if (!nodes.has(key)) nodes.set(key, { at: p, next: [], far: Infinity })
+    return nodes.get(key)!
+  }
+  for (const { line } of ways) {
+    let a = node(line[0]!)
+    for (const p of line.slice(1)) {
+      const b = node(p)
+      if (a !== b && !a.next.includes(b)) {
+        a.next.push(b)
+        b.next.push(a)
+      }
+      a = b
+    }
+  }
+  return nodes
+}
+
+/** Walk each side of each street once, keeping the block on the left. Omit the outside face and blind alleys. */
+export function blocksIn(ways: readonly Way[]): P2[][] {
+  const nodes = graphOf(joinedWays(ways))
+  for (const a of nodes.values()) {
+    const angle = (b: Node) => angleOf([b.at[0] - a.at[0], b.at[1] - a.at[1]])
+    a.next.sort((b, c) => angle(c) - angle(b))
+  }
+  const ends = [...nodes.values()].filter((a) => a.next.length === 1)
+  for (const a of ends) {
+    const b = a.next.pop()
+    if (!b) continue
+    b.next.splice(b.next.indexOf(a), 1)
+    if (b.next.length === 1) ends.push(b)
+  }
+  const blocks: P2[][] = []
+  const seen = new Set<string>()
+  for (const start of nodes.values())
+    for (const second of start.next) {
+      let a = start,
+        b = second
+      const face: P2[] = []
+      for (;;) {
+        const edge = keyOf(a.at) + ' ' + keyOf(b.at)
+        if (seen.has(edge)) break
+        seen.add(edge)
+        face.push(a.at)
+        const next = b.next[(b.next.indexOf(a) + 1) % b.next.length]!
+        a = b
+        b = next
+      }
+      if (face.length && area(face) > 0) blocks.push(face)
+    }
+  return blocks
+}
+
+/** Shortest walks from the square. A front can be reached from either end of its segment. */
+export function walksFrom(square: P2[], ways: readonly Way[]) {
+  const nodes = graphOf(ways)
+  const rim = [...square, square[0]!]
+  const open = new Set<Node>()
+  const visit = (node: Node, far: number) => {
+    if (far >= node.far) return
+    node.far = far
+    open.add(node)
+  }
+  const routes = new Map(
+    ways.map(({ id, line, wide }) => {
+      const lengths = lengthsOf(line)
+      const stops = line.map((p, i) => {
+        const node = nodes.get(keyOf(p))!
+        if (pointInPolygon(p, square) || nearestOn(rim, p).far <= wide / 2 + 0.001) visit(node, 0)
+        return { node, at: lengths[i]! }
+      })
+      return [id, { line, lengths, stops }]
+    }),
+  )
+  while (open.size) {
+    let a: Node | undefined
+    for (const node of open) if (!a || node.far < a.far) a = node
+    open.delete(a!)
+    for (const b of a!.next) visit(b, a!.far + distance(a!.at, b.at))
+  }
+  const far = (plot: Plot) => {
+    const { way, half } = plot
+    if (!way) return 0
+    const route = routes.get(way)
+    if (!route) return Infinity
+    const pos = metresAt(route.line, route.lengths, onPlan(plot, [0, -half[1]])).at
+    return Math.min(...route.stops.map((stop) => stop.node.far + Math.abs(stop.at - pos)))
+  }
+  const apart = ways.filter(({ line }) => !Number.isFinite(nodes.get(keyOf(line[0]!))!.far))
+  return { far, apart, nodes }
+}
+
+/** Streets leading to different sides of the market can belong to separate components. */
+export function networkMeasures(square: P2[], ways: readonly Way[]) {
+  const { far, apart, nodes } = walksFrom(square, ways)
+  const seen = new Set<Node>()
+  let loops = 0
+  let crossings = 0
+  for (const start of nodes.values()) {
+    if (seen.has(start)) continue
+    loops++
+    const part = new Set([start])
+    for (const node of part) {
+      seen.add(node)
+      if (node.next.length > 2) crossings++
+      loops += node.next.length / 2 - 1
+      for (const next of node.next) part.add(next)
+    }
+  }
+  const deadEnds = ways.filter((way) => way.until === way.id).length
+  return { far, apart: apart.length, crossings, loops, deadEnds }
+}

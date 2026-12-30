@@ -109,10 +109,10 @@ describe('the grid', () => {
     const own = (given: unknown, more = {}) => messages({ style: 'fachwerk', city: given, ...more })
     expect(own({})).toEqual([])
     expect(own({}, { village: { houses: 3 } })).toEqual([
-      'a place is a village or a city, and this has both: leave one of them out',
+      'choose one of village, city and layout, for example layout: old-town',
     ])
     expect(messages({ style: 'fachwerk' })).toEqual([
-      'village or city is needed, one of them: village: { houses: 40 }, or city: { avenues: 4, streets: 4 }',
+      'choose one of village, city and layout, for example layout: old-town',
     ])
     expect(own({ avenues: 7 })).toEqual([
       expect.stringMatching(/^city: avenues must be how many, 2 to 6, or a list of as many names/),
@@ -137,7 +137,7 @@ describe('the grid', () => {
     ])
     expect(own({ avenues: 6, streets: 8, houses: 60 })).toEqual([])
     const kinds = (SCENERY_SCHEMA as { oneOf?: { required: string[] }[] }).oneOf
-    expect(kinds?.map(({ required }) => required)).toEqual([['village'], ['city']])
+    expect(kinds?.map(({ required }) => required)).toEqual([['layout'], ['village'], ['city']])
   })
 })
 

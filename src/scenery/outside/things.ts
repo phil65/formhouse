@@ -4,7 +4,7 @@ import { farFrom } from '../box.js'
 import { angleOf, chance, cm, facing, mm, pick, point, reach, within } from '../dice.js'
 import type { GroundKind } from '../kinds.js'
 import type { Tree, Way } from '../schema.js'
-import { along, lengthOf } from '../ways.js'
+import { along, lengthOf, lengthsOf, metresAt } from '../ways.js'
 import { signpost, squareLamp, wayLamp } from './ids.js'
 import type { Site } from './site.js'
 import type { Decided } from './words.js'
@@ -47,7 +47,10 @@ export function* onSquare(site: Site, words: Decided, ground: GroundKind): Gener
   // Beside the old tree, on the other side of the middle.
   const middle: P2 = old ? point(angleOf(old.at) + 180, 5.2) : [0, 0]
   const isWell = words.square === 'well'
-  if (words.square !== 'none') {
+  if (
+    words.square !== 'none' &&
+    (!site.layout.streets || (site.isPaved(middle) && site.isFree(middle, isWell ? 1.3 : 2.1)))
+  ) {
     const wide = isWell ? 1.3 : 2.1
     site.take(middle, wide)
     const rotation = cm(360 * chance(seed, 'outside', 'middle'))
@@ -140,6 +143,10 @@ export function* signposts(site: Site): Generator<Wanted> {
 function lastHouse(site: Site, way: Way): number {
   const own = site.arounds.filter(({ plot }) => plot.way === way.id)
   if (!own.length) return 0
+  if (way.is) {
+    const lengths = lengthsOf(way.line)
+    return Math.max(...own.map(({ plot }) => metresAt(way.line, lengths, plot.at).at + plot.half[0] + 4))
+  }
   for (let metres = 0; ; metres += 4) {
     const p = along(way.line, metres)
     if (!p) return metres
@@ -157,7 +164,7 @@ function lastHouse(site: Site, way: Way): number {
 
 /** Where the houses along a way begin: at the square, or where it comes in from the edge. */
 function firstHouse(site: Site, way: Way): number {
-  if (!way.through) return 0
+  if (!way.through && !way.is) return 0
   const all = lengthOf(way.line)
   return Math.max(0, all - lastHouse(site, { ...way, line: way.line.toReversed() }) - TREES)
 }
@@ -196,7 +203,7 @@ export function avenueOf(site: Site, { avenue, isAsked }: Decided): Tree[] {
   const chosen = isAsked ? ways : ways.filter(({ id }) => lined.includes(id))
   const found: Tree[] = []
   for (const way of chosen) {
-    const [begin, end] = [firstHouse(site, way), way.through ? lastHouse(site, way) : Infinity]
+    const [begin, end] = [firstHouse(site, way), way.through || way.is ? lastHouse(site, way) : Infinity]
     for (let i = 0; ; i++) {
       const metres = begin + 10 + i * TREES
       if (metres > end || !along(way.line, metres)) break
