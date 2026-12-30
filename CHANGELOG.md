@@ -6,6 +6,12 @@ All notable changes to **formhouse** are documented in this file.
 
 - **[Built before one's eyes](README.md#built-before-ones-eyes)**: `buildOrder(house)`, `partOrder(object)` and `growthOrder(grown)` (`formhouse/scenery`) give the order in which a house, a piece or a place would be built, as plain data with a share from 0 to 1 for each thing. `showBuilt(built, order, share)` in `formhouse/three` shows what is there by a share, and `buildInParts` builds a piece part by part for it. Of a place the houses built `apart` come one by one.
 - The bath of a family with one opens onto the hall or the landing: in every eighth house children had to go through a dressing room or a bedroom to it.
+- **[A landmark in a village](docs/scenery.md#landmarks)**: `landmark: lighthouse` finds a site beside a way, a lighthouse at the shore, a castle on high ground, a windmill beyond the houses, a chapel near the square. Its id is `green`. A village without one is what it was.
+- **[A home or a room from a sentence](docs/weights.md#a-home-and-a-room)**: `homeFrom(sentence, decide)` gives the wishes for `growPlan` and a look, `roomFrom` one of the standard rooms with its options and a look. `scripts/look.ts --as home` and `--as room` try it.
+- `placeFrom` keeps the landmark of a sentence in villages, on a main street and in cities, where a block becomes its park. It has one only where the sentence names or clearly calls for it.
+- A landmark in a city park gets a site of the size it needs where the plots there are too small: a windmill anywhere, a pagoda among town houses. A plain house stood there before.
+- `freezeScenery` keeps a landmark in a city where it is, also when `changes` named another style for it.
+- **[Finished 3D models](docs/models.md)**, a trial: a thing with `from: "sofa.glb"` is drawn as the file has it, with its pictures. It stands on the floor in its real size, and the checks take it for a box. `turn` says where its front is, `scale` is for files that aren't in metres; one that is hardly in metres is told, with the factor. `filesOf` names such files with the kind `model`, the host reads their bytes, and `setFiles` takes them as it takes pictures. What is measured otherwise than it is drawn (strips of triangles, skeletons, instances) is refused with what to do. meshopt and WebP work by themselves, for Draco and KTX2 the host hands in the decoder (`modelDecoders`).
 
 ## [0.35.0] - 2026-12-30
 

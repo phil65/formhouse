@@ -16,6 +16,7 @@ import {
   rolled,
   withKind,
 } from './look.js'
+import { isModel, readModel } from './model.js'
 import { isAddress, LARGEST_SVG_FILE, patternImage } from './pattern.js'
 import type { Fault } from './problem.js'
 import { isStandard } from '../pieces/index.js'
@@ -26,10 +27,10 @@ import { SURFACE_FIELDS } from './surface.js'
 import { refuseBroken } from './validate.js'
 
 /**
- * What a file is used as: a picture on a surface, the program of a piece (`from`) or of a room, which `fillProps` runs, or a
- * `look`.
+ * What a file is used as: a picture on a surface, the program of a piece (`from`) or of a room, which `fillProps` runs, a
+ * `look`, or the finished shape of a thing (`from: "sofa.glb"`), of which the bytes are needed.
  */
-export type FileKind = 'picture' | 'prop' | 'room' | 'look'
+export type FileKind = 'picture' | 'prop' | 'room' | 'look' | 'model'
 
 export interface FileUse {
   /** As in the findings: `material "logo"`, `object "chair-1"`. */
@@ -84,7 +85,11 @@ export function filesOf(house: House): NamedFile[] {
     const { id } = object
     const from = object.from === undefined ? undefined : fileFor(looksOf(house, object), object.from)
     if (from === undefined) continue
-    note(from, 'prop', { where: `object "${id}"`, path: ['objects', String(i), 'from'], ids: [id] })
+    note(from, isModel(from) ? 'model' : 'prop', {
+      where: `object "${id}"`,
+      path: ['objects', String(i), 'from'],
+      ids: [id],
+    })
   }
   return [...files.values()]
 }
@@ -149,7 +154,8 @@ export function fileFaults(house: House, files: Files): Fault[] {
     const comesAlong = kind === 'prop' ? isStandard(name) : kind === 'room' && isStandardRoom(name)
     if (!problem || (comesAlong && isNone(problem))) return []
     return uses.map(({ where, path }) => {
-      const why = kind === 'picture' ? problem : withKind(name, problem, kind, itemAt(house, path) as string)
+      const why =
+        kind === 'picture' || kind === 'model' ? problem : withKind(name, problem, kind, itemAt(house, path) as string)
       return {
         message: `${where}: the file "${name}" ${why}`,
         item: itemAt(house, path.slice(0, -1)),
@@ -199,7 +205,7 @@ function contentOf(files: Files, name: string): { content: string | Uint8Array }
 /** Letters of a program, as many as a style may have. */
 export const LONGEST_PROGRAM = 150_000
 
-/** The text of a program, or what is wrong with the file. */
+/** The text of a program, or what is wrong with the file. Of a model it is what one has to know of it, as JSON (`ModelFacts`). */
 export function textIn(
   files: Files,
   name: string,
@@ -207,6 +213,14 @@ export function textIn(
   const found = contentOf(files, name)
   if ('problem' in found) return found
   const { content } = found
+  if (isModel(name)) {
+    if (typeof content === 'string') return { problem: 'came as a text: a model is handed in as its bytes' }
+    try {
+      return { text: JSON.stringify(readModel(content)) }
+    } catch (error) {
+      return { problem: (error as Error).message }
+    }
+  }
   if (content.length > LONGEST_PROGRAM) return { problem: `is longer than ${LONGEST_PROGRAM / 1000},000 letters` }
   const text = typeof content === 'string' ? content : new TextDecoder().decode(content)
   return { text: text.replace(/^\uFEFF/, '') }

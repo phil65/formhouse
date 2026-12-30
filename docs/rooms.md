@@ -139,7 +139,7 @@ All of this works for whoever furnishes by hand as well, in `place` of an op:
 | `living` | A sofa, a low table and seats; a large one also has a corner to read, to work or to eat | `seats`, `corner`, `full`, `tidy`, `colors`, `paint` |
 | `bedroom` | A bed for one or two, a wardrobe, and what else there is room for | `beds`, `corner`, `full`, `tidy`, `colors`, `paint` |
 | `dining` | A table with chairs around it, and a dresser | `seats`, `shape`, `corner`, `full`, `tidy`, `colors`, `paint` |
-| `study` | A desk with light from a window, shelves, and a chair to read in | `desks`, `middle`, `full`, `tidy`, `colors`, `paint` |
+| `study` | A desk with light from a window, shelves, and a chair to read in, but no bed | `desks`, `middle`, `full`, `tidy`, `colors`, `paint` |
 | `children` | Beds along the walls, a low shelf for toys, a desk, and a rug to play on | `bunk`, `children`, `desk`, `full`, `tidy`, `colors`, `paint` |
 | `kitchen` | Units with a sink, a stove and a fridge along a wall, and a table where there is room for one | `fitted`, `seats`, `fronts`, `full`, `tidy`, `colors`, `wood`, `paint` |
 | `bath` | A tub or a shower, a basin with a mirror, a toilet, and a washing machine where there is room for it | `wash`, `washer`, `full`, `colors`, `wood`, `paint` |
@@ -173,6 +173,7 @@ All of this works for whoever furnishes by hand as well, in `place` of an op:
   for gnomes, with [examples/midcentury](../examples/midcentury) one of the fifties. In the [bath and kitchen](props.md#bath-and-kitchen)
   a look can replace `bathtub`, `shower`, `basin`, `toilet`, `washer`, `sinkunit`, `stove` and `fridge`. The usual sink unit and a fitted run
   both have the id `units`.
+- [`roomFrom`](weights.md#a-home-and-a-room) chooses one and sets its options from a sentence, with a decision model.
 - Each says [what it can be used as](programs.md#what-a-file-says-about-itself), for `findInStock`.
 - `STANDARD_ROOMS`, `standardRooms()` and `standardRoom('living')` list them as the pieces are, with options and text. To make one's own, copy the text from [rooms/](../rooms).
 

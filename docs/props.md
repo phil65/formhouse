@@ -404,9 +404,8 @@ Nothing of this is built.
 1. **In a film**: a function that gives the three.js object of a prop by itself, without a house around it.
 2. **In a scenery, at any place**: `things: [{ from: cart.prop.ts, at: square }]`. A piece of one's own can take the place of what
    [stands there](scenery.md#around-the-houses), but not be put somewhere else. What a place is called there is open.
-3. **Models from elsewhere**: a `.glb` or a CAD part is a finished shape, with no parts, no sliders, no colors to change. It needs its size in
-   metres, which way its front is, and a box to check against. That is a kind of thing of its own (`type: "model"`) with a builder the host
-   gives: the checks see one box, and files are large.
+3. **Models from elsewhere**: [`.glb` files](models.md) are a trial. Not built: CAD parts, a model on a piece (`put`) or in a look, and more than one box
+   for the checks.
 
 Open:
 

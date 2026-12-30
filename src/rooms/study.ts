@@ -7,6 +7,7 @@ export const options: Options = {
     minimum: 1,
     maximum: 3,
     default: 1,
+    description: 'One for each who works there',
   },
   middle: {
     type: 'boolean',
@@ -52,13 +53,13 @@ export const options: Options = {
 const text: string = `import type { Dice, OptionsOf, Place, Things, Where, Zone } from 'formhouse/room'
 
 export const meta = {
-  about: 'A study: a desk with light from a window, shelves, and a chair to read in',
+  about: 'A study: a desk with light from a window, shelves, and a chair to read in, but no bed',
   roles: ['study'],
   tags: [],
 } as const
 
 export const options = {
-  desks: { type: 'integer', minimum: 1, maximum: 3, default: 1 },
+  desks: { type: 'integer', minimum: 1, maximum: 3, default: 1, description: 'One for each who works there' },
   middle: { type: 'boolean', default: false, description: 'The desk stands free and looks into the room, where there is room for that' },
   full: { type: 'number', minimum: 0, maximum: 1, multipleOf: 0.1, default: 0.6, description: 'How much else there is' },
   tidy: { type: 'number', minimum: 0, maximum: 1, multipleOf: 0.1, default: 0.6, description: 'How straight everything stands' },

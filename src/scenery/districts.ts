@@ -1,6 +1,7 @@
 /** What `changes` says about many houses at once: all along a way, or in a block. The inner one is laid over the outer one. */
 import { isWayChange } from './outside/ids.js'
 import type { Plot, PlotChange, Scenery } from './schema.js'
+import { SHIPPED } from './styles/index.js'
 
 /** What a way or a block can say; the rest is for one house. */
 export const OF_MANY = ['from', 'options', 'look', 'seed', 'garden', 'wishes', 'use'] as const
@@ -18,6 +19,14 @@ type Changed = Pick<Scenery, 'changes' | 'landmark'>
 
 /** The entry for what `landmark` says about a site. Nothing in a place can have this id. */
 export const LANDMARK = '(landmark)'
+
+/**
+ * The style that a site is chosen for: the one its change names, if it is one of ours, whose needs are known. Else it is the landmark.
+ */
+export const styleOnSite = (landmark: string, change: PlotChange | 'none' | undefined): string =>
+  typeof change === 'object' && change.from !== undefined && Object.hasOwn(SHIPPED, change.from)
+    ? change.from
+    : landmark
 
 /** What is said about a way or a block. */
 export const saidOf = ({ changes = {} }: Changed, id: string): PlotChange | 'none' | undefined =>
