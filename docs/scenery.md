@@ -432,8 +432,8 @@ for a house of three storeys (with other work on the machine) and adds 60 to 320
 - **Outside it is the same house**: outer walls, windows, doors, roofs, garden and place stay as they are.
 - **One way for all styles** (`src/scenery/insides`). The stairs go up in one place through all storeys. Around them is a hall, and around that are the
   rooms, each with a door; no wall ends at a window, no stairs stand before a door. Every room is reached from the front door. Under a low roof the attic is reached and stays one empty room.
-- **What a room is for** comes from its size and its storey: `living`, `kitchen`, `dining`, `bedroom`, `children`, `guestroom`, `study`, `sitting`, `bath`,
-  and `hall`, `landing`, `storeroom`, which stay empty. A second one is `bedroom-2`. [Standard rooms](rooms.md#standard-rooms) furnish them, or those a look names in `kinds`.
+- **What a room is for** is up to the household: [below](#what-a-home-has). The ids say it: `living`, `kitchen`, `dining`, `bedroom`, `children`, `guestroom`, `study`, `sitting`, `library`, `workshop`, `bath`, `toilet`, `dressing`,
+  `pantry`, `utility`, `storeroom`, and `hall` and `landing`, which stay empty. A second one is `bedroom-2`. [Standard rooms](rooms.md#standard-rooms) furnish them, or those a look names in `kinds`.
 - **Wishes** of a plot say what its rooms are to be, `square-3: { wishes: { bedrooms: 3, kitchen: back } }`: [the same as for a house by itself](house.md#wishes-for-the-rooms).
 - **The look** is that of the scenery and of the plot, as for the outside: with `look: gnome.look.json` there are toadstools to sit on.
 - **The dice** are those of the plot: the same file gives the same household, another `seed` another one.
@@ -449,6 +449,26 @@ for a house of three storeys (with other work on the machine) and adds 60 to 320
 - **`freezeScenery` with this `grown`** keeps the insides, and `growInsides` leaves such a house alone. A house frozen without one gets it from the seed and the look of the scenery.
 - **A style that has an inside of its own keeps it**: a house with stairs, inner doors or things on its floors is not divided, nor one with a room
   that says what furnishes it (`from: 'living'`). Those rooms are furnished. So does one [without walls](#houses-without-walls), such as a tent.
+
+### What a home has
+
+Every home has a living room, a kitchen, a bedroom and, from about 35 m² on, a bath. The rest is up to its size, its storeys and the seed:
+
+- **The table** stands in a large kitchen, in a dining room between kitchen and living room, or beside the sofa. These rooms are open to each other where a wall is long enough.
+- **Upstairs** are the bedrooms and a bath, in larger homes a second one with a door from the bedroom only, a dressing room, a library or a second living room. Guests sleep up there or on the ground floor.
+- **Beside the kitchen** may be a pantry, by the front door a toilet for guests, a study or a utility room, and a storeroom where a corner is left. A small house may have its stairs in the living room.
+- **One storey** has a short hall, or one comes in through the living room or a large kitchen.
+- **Tall, large houses are flats**, one or several around each landing, each with a kitchen and a bath of its own. Wish for `bedrooms`, `baths` or `rooms`, and it is one home. A house is furnished from the ground up as far as some 20 rooms go;
+  the flats above are empty until a [change](#changes) says what furnishes a room: `living-5: { from: living }`.
+
+[`wishes`](house.md#wishes-for-the-rooms) decide before the dice. To compare what a style gives, `bun scripts/plans.ts adobe --draw out/adobe.svg` puts the plans of many seeds on one sheet, and tells how many are different.
+
+#### How it is planned
+
+1. **What the household wants** (`insides/household.ts`): rooms for each storey by the table of [kinds](../src/scenery/homes/kinds.ts), which has their sizes, ways in, neighbours and how often a home has one.
+2. **Where stairs and halls can go** (`insides/frames.ts`): all places in steps of 1.2 m, and around each a handful of ways to divide a storey into blocks beside the hall.
+3. **Which room goes where** (`insides/fill.ts`): each block is cut into up to four rooms, every cut tried for all rooms that are wanted, and the best are taken that go together.
+4. **Which plan it is**: the [judge](../src/scenery/homes/judge.ts) says what is wrong with each room, from too small to no window. Among plans that are nearly as good the seed decides, and up to three households are tried.
 
 What it can't do: a tower or a dormer above the last storey as large as the house gets no stairs and stays empty; a wing behind a wall is one room. Rooms with slanting walls aren't
 divided. Stairs may cover part of a window where there is no better place. A house of three rooms or fewer may have no bath. Halls have no furniture yet.

@@ -150,6 +150,7 @@ All of this works for whoever furnishes by hand as well, in `place` of an op:
 | `laundry` | Banks of coin washers, dryers, benches and tables to fold linen | `stacked`, `folding`, `full` |
 | `pharmacy` | A long dispensing counter with scales and walls of labelled drawers | `bottles`, `waiting`, `full` |
 | `tailor` | Cutting table and sewing machine, rolls of cloth, dress form and a curtained fitting booth | `fitting`, `open`, `full` |
+| `closet` | The small rooms of a home, from a pantry with shelves to a toilet for guests | `serves` (boxes, food, laundry, clothes or toilet), `full` |
 | `backroom` | A store, bakery kitchen or restaurant kitchen, with a trolley near a door | `serves` (stock, bakehouse or galley), `cart`, `full` |
 | `workshop` | Tools above the bench, work in progress and room to assemble it | `trade` (wood, smith, potter or bicycle), `full` |
 | `classroom` | A whiteboard, teaching desk and pupil desks in rows, facing pairs or a horseshoe | `age` (primary or secondary), `seating` (auto, rows, groups or horseshoe), `full` |

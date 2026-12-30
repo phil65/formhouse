@@ -4,6 +4,9 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- **Homes that differ**: [insides](docs/scenery.md#what-a-home-has) have a large kitchen to eat in, a dining room or a table beside the sofa, a bath of one's own, a pantry, a study at the door or a guest room downstairs, by the size of the house and its seed. Baths have 4 to 9 m², large houses are divided into flats, and `suburb` plans another home for nearly every seed.
+- New standard room [`closet`](docs/rooms.md#standard-rooms): storeroom, pantry, utility room, dressing room or a toilet for guests. `scripts/plans.ts` puts the floor plans of a style into numbers and on a sheet.
+
 ## [0.33.0] - 2026-12-30
 
 - **`near` has a say in which storey a room comes to**: `near: [['bedroom', 'bath-2']]` brings both to one storey where there is space, before only a study, a sitting room or a store did that. A pair that stays on two storeys says so, and no longer to try another seed. Without `near` the plans are the same.

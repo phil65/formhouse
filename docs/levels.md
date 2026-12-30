@@ -75,8 +75,9 @@ Next, agreed with the owner on 2026-12-30:
 
 1. **Landmarks at their sites**: done. [`landmark`](scenery.md#landmarks) names a style, and the site of the layout becomes a plot of its own (`Plot.site`), so changes, insides and keeping a house work there as
    everywhere. Which one suits a place is chosen when it is written: by the tags in the stock, or by `scripts/look.ts`. Still open: a lighthouse in a town of canals stands at the head of the canal, also where there is a sea.
-2. **Floor plans with more life**, and one library of them for `insides`, for styles that plan by themselves and for a house from wishes: kinds of rooms as data, family houses that differ more from seed to seed, no
-   courtyards full of large baths.
+2. **Floor plans with more life**: done. The three planners stay apart, for their problems differ: `insides` has a shell that is given, `growPlan` a free one, `suburb` plans in its sandbox. What they share is knowledge:
+   the [kinds of rooms](../src/scenery/homes/kinds.ts) as data, and a [judge](../src/scenery/homes/judge.ts) that says of any finished house what is wrong with its plan. `suburb` keeps its own numbers, and a test compares them.
+   Still open: rooms in the middle of deep blocks (`warehouse`, `downtown`) have no window, and the large attics are one empty room.
 
 Smaller: taverns are a little bare, hanging signs are hard to read from straight ahead, the banks high up in a hill town are bare, large stockrooms are all alike.
 
@@ -85,6 +86,8 @@ Smaller: taverns are a little bare, hanging signs are hard to read from straight
 - **Walk there.** Counting stairs said all was well while nobody could get past them. `findWay` from each door to the last room upstairs, over many widths and seeds, found it in a minute.
 - **A narrow way up** needs stairs that begin on the side of the door, and doors only at the landing.
 - **Measure before one decides**: the table above says which use fits a plot, and a tavern of 3.7 m stayed empty behind its sign.
+
+- **Two households, one shell**: what makes homes differ is what somebody wants, not chance in the walls. One shell had the same plan with every seed before, for the walls were divided before anybody asked for rooms.
 
 ## Not known yet
 

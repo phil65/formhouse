@@ -52,7 +52,8 @@ same lines give the same house, within one release. So one looks at a few seeds,
 - **The rooms are `wishes`**, and nothing else says them. `area` is square metres to live on, of all storeys, hall included, garage not; the house has it within some 15 %. Without `area` it is as large as its rooms need;
   with it and without `bedrooms` there are as many as people have in that size. What is left over becomes a dining room, a study, a second bath.
 - **The plan** is one people know: front door and stairs in the hall, the living room to the garden, the kitchen beside the table, a toilet for guests at the door, bedrooms and bath upstairs or on the quiet side of a
-  bungalow. Every room to live in has a window. It is searched for among some hundred ways to spread the rooms; another `seed` is another one that is about as good, or its mirror image.
+  bungalow. Every room to live in has a window. It is searched for among some hundred ways to spread the rooms; another `seed` is another one that is about as good.
+- **Without `rooms` in the wishes each seed is another household**: it eats in a dining room, in a large kitchen or beside the sofa, and may have a study, a utility room, a guest room downstairs or a second bath, as far as the plot has room for that.
 - **What doesn't go together is an error at its field**, and there is no house:
 
   ```
@@ -84,8 +85,7 @@ same lines give the same house, within one release. So one looks at a few seeds,
 They are for [the step that makes the insides](scenery.md#inside-the-houses), or for a style that [hears them itself](scenery.md#styles-that-hear-the-wishes), such as `suburb`. So every style knows them, and a plot of a village takes them as well:
 `changes: { square-3: { wishes: { baths: 2 } } }`.
 
-- Walls and stairs are put so that there are rooms enough, and then the rooms that matter least are used for what is wished: a storeroom first, a dining room last. One
-  always lives and cooks somewhere.
+- The house is planned for what is wished, and what else it has comes after that. One always lives and cooks somewhere. Without wishes it is [up to the seed](scenery.md#what-a-home-has) what a home has.
 - **The outside follows no wish**, except in a style that hears them. The others have made the house before anybody asks for rooms, so a cottage has no five bedrooms. What has no place is told and
   is no error: `wishes: 4 bedrooms wished, but the house has 2: it has room for 5 rooms on 1 storey: …`. More storeys (an option of most
   styles), a larger plot or another seed help. A style that hears wishes [refuses](scenery.md#styles-that-hear-the-wishes) what can't be.
