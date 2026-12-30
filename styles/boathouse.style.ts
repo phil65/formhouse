@@ -4,7 +4,7 @@ import type { Dice, OptionsOf, StylePlot } from 'formhouse/scenery'
 export const meta = {
   about: 'A fishing village in Norway: red wooden boat houses and cabins with white trim, on posts and decks at the shore',
   roles: ['house', 'shop', 'inn'],
-  tags: ['nordic', 'coast', 'harbour', 'village', 'wood', 'rustic'],
+  tags: ['nordic', 'coast', 'village', 'wood', 'rustic'],
 } as const
 
 export const room = { wide: [9.2, 11], deep: 15.6 }
@@ -76,10 +76,10 @@ export default function house(plot: StylePlot, dice: Dice, set: OptionsOf<typeof
 
   // From the middle of the street front: x to the right, y into the house.
   const mid = wide / 2
-  const width = r(Math.min(wide - (use ? 0.8 : 1.1), use ? 9.6 : tall ? dice.between('width', 6.7, 7.7) : dice.between('width', 6.3, 7.4)))
+  const width = r(Math.min(wide - (use ? 0.8 : 1.1), use ? 9.6 : tall ? dice.between('width', 6.7, 7.7) : dice.between('width', 6.7, 7.6)))
   const half = width / 2
   const front = 2.9
-  const length = r(Math.min(deep - front - 0.8, use ? 10.2 : dice.between('long', 8.2, 9.6)))
+  const length = r(Math.min(deep - front - 0.8, use ? 10.2 : dice.between('long', 8.7, 9.8)))
   // A boat house lies low, for the boat has to come in.
   const base = gate ? 0.38 : 0.76
   const levels = tall ? [base, base + 2.95] : [base]

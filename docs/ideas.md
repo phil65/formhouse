@@ -342,6 +342,63 @@ The first test stays the one above: 30 rooms, a person picks the five best, then
 rooms differ at all before anybody chooses. In a room with windows on three sides the sofa has one place, whatever the seed; in usual ones it has three or four. In a dining room the table stands in one place in each of the six rooms
 tried, with all of 16 seeds.
 
+## Rooms from questions (2026-12-30)
+
+An idea of the owner: could a room be furnished by nothing but a decision model? The floor plan in areas, and the model says what goes where, again after each piece. Nothing of this is built or tried.
+
+[What such a model can't do](weights.md#what-it-is-not-for) stays true: it knows no metres, and nothing of what it said before. It answers in one go, without thinking. So it is never asked for a place in numbers. **Code knows what is
+possible, the model says what is usual**, and what it was told before stands in the text of the next question.
+
+### A kind of room, asked once
+
+The one to try first. The model doesn't furnish a room, it says what a *kind* of room is, and that is data: from then on every room of this kind, of any size and seed, is furnished by code and asks nobody.
+
+1. **What belongs there?** One request, a statement a piece, from the `about` of all that come along: "A workbench is among the things of a watchmaker's workshop." And how many: one, a few, many.
+2. **How does it stand?** One request, some questions for each piece that was chosen. The options are the [words of a place](rooms.md#places) that are there already:
+   - `against` a wall, `under` a window, in a corner, in the middle, `on` or `above` something;
+   - what it goes with, out of the other chosen ones: the stool belongs to the workbench;
+   - whether one must get to it, and from which side.
+3. **Code does the rest**, as for every standard room: free ways, doors, windows, what overlaps.
+
+- What comes of it is a small file one reads, changes and commits, like a look: `watchmaker.kind.json`. The programs in `src/rooms` stay for the rooms that need more.
+- The probabilities are the dice: against a wall 0.7, under the window 0.3, and the seeds differ in a way that makes sense.
+- Each question stands for itself, so two answers may not go together (the stool belongs to the bench, the bench to the stool). The order is made by code: the largest piece first, who goes with whom only towards larger ones.
+- Two requests for a kind, some hundredths of a cent. A town could have a trade that nobody has written a room for.
+
+### Other ways to ask
+
+| | Asks | Good for | Weak at |
+| --- | --- | --- | --- |
+| **Spot by spot** | code finds the five to eight spots where the next piece fits and says them in words ("north wall, between window and corner, looks at the door"); a choice, then the next piece | one room that is odd: a tower, a slope, an L | the first pieces take what later ones need; ten requests a room |
+| **Whole layouts** | code makes twenty that hold, says each in five short sentences; "which one?" | no piece takes another's place; one request | needs code that makes twenty different ones |
+| **Small steps** | move, turn or swap one thing; "is it better now, A or B?"; the better one stays | any room, also one somebody furnished by hand; [furniture by optimization](generators.md#worth-trying-the-best-first) without a score by hand | a hundred steps are a hundred requests, one after the other |
+| **A look from above** | a picture; "which is the emptiest part?", or a `box` around it; code puts something there | what is dull, which no check sees | whether they see that well is not known: marks for pictures lay close together |
+
+**Text rather than pictures** as long as code knows the facts: what stands where is a few lines, always right, and new after each piece at no cost. Pictures are for what no code knows, whether it looks good, and so for the last few only.
+
+### Further on
+
+- **Who lives here.** One line about somebody, rolled once per house ("a widowed sailor who mends clocks"), stands before every question about the house. The rooms then belong together without knowing of each other: the ship on the shelf, the bench at the
+  window, one chair at the table. In a town the line comes from the trade and the street.
+- **What has just happened.** The last question for a room: a chair pushed back, a book left open, a half-packed trunk. Few things tell more of a room, and today everything stands as if nobody lived there.
+- **Taste as numbers.** Twenty statements about a picture ("There is a clear centre", "It feels crowded") give twenty numbers. A person's picks say which of them count: a small sum with weights, no training of a model, and it can say why. It needs
+  some hundred picks, and those come by themselves where people choose between rooms.
+- **The same one level up**: which building belongs at this plot ("a corner at the market, the sun in the afternoon"), as a kind of town, asked once.
+- **Where a kind is weak**: the pieces that were wished for and don't exist ("a lathe", 0.9) are a list of what to build next. The model can only be asked about names, so an agent writes thirty candidates for a kind first.
+
+### The first trial
+
+A script and pictures in the owner's workspace, nothing in the package. It asks one thing: **are the answers of a model better than dice?**
+
+- **Five kinds of rooms**: a bedroom and a dining room, for which there is a program to compare with (the model isn't told of it), and a watchmaker's workshop, a witch's kitchen and a doctor's waiting room, which nobody has written.
+- **Two shells for each**: 4 by 3.5 m with a door and a window, and an L of 28 m² with two windows. That shows whether a kind works in more than one room.
+- **Three ways to furnish each**, through the same code: the kind from the model; the same pieces with places and company by dice; and pieces by dice, too, as many. For the first two rooms also today's program.
+- **The owner sees pairs**, model against dice, without knowing which is which. Ten pairs with the same pieces say whether the *places* are any good. Eight of ten or more is a yes; chance gets there once in eighteen times. Ten more pairs do the same for *what* is there.
+- **Counted besides**: things that found no place, how much each seed differs, requests, cost, time.
+- **If it is a yes**: the kind as a file in `formhouse`, and a trade in a town as the first use. If only what is there is good and the places are not: the model chooses the pieces, and an agent writes the places once. If neither: stop.
+
+It doesn't need the [30 rooms](#make-many-show-the-best-2026-12-30), and those don't need it: they ask whether a model can judge a finished room, this whether it can say what a room is.
+
 ## Building in larger steps (2026-12-30)
 
 Agreed with the owner as a plan; 1 to 4 are built, the others are not. The language of programs has the smallest step (`add("wall")`, `add("window")`) and the largest (a room that furnishes itself, `{from: "living"}`; a house from a few lines with `wishes`), and little

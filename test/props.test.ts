@@ -1140,6 +1140,10 @@ describe('the tools of an agent', () => {
       'caught the file',
     )
     expect(store.isOriginal).toBe(true)
+    // Also for a room, in a house that has a piece from a file: the reason, not that it is another one each time.
+    const wrong = 'export default function () { throw new Error("no rooms in files") }'
+    const other = setup(furnished(chair()), { ...FILES, living: wrong })
+    expect(await other.run(`set('room', {from: 'living'})`).catch(String)).toContain('no rooms in files')
     // In JavaScript of its own a program may roll dice, but then it never ends.
     const rolls = `add('custom', {from: 'a.prop.ts', options: {a: Math.random()}, room: 'room'})`
     expect(await run(rolls).catch(String)).toContain('each time it runs')

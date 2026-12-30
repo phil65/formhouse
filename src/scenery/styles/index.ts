@@ -113,7 +113,7 @@ export const SHIPPED: Record<string, Shipped> = {
       about:
         'A fishing village in Norway: red wooden boat houses and cabins with white trim, on posts and decks at the shore',
       roles: ['house', 'shop', 'inn'],
-      tags: ['nordic', 'coast', 'harbour', 'village', 'wood', 'rustic'],
+      tags: ['nordic', 'coast', 'village', 'wood', 'rustic'],
     },
     room: { wide: [9.2, 11], deep: 15.6 },
     options: {

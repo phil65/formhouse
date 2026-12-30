@@ -5,7 +5,17 @@ export * from './house/schema.js'
 export { surfaceWarnings, validateHouse } from './house/validate.js'
 export { type JsonSchema, MAX_POWER } from './house/shapes.js'
 export { checkHouse, type CheckOptions } from './house/check.js'
-export { type Problem, type Warning, WARNING_KINDS, type WarningKind, warningLines } from './house/problem.js'
+export {
+  MODEL_PROBLEMS,
+  ModelError,
+  type ModelProblem,
+  type ModelProblemKind,
+  type Problem,
+  type Warning,
+  WARNING_KINDS,
+  type WarningKind,
+  warningLines,
+} from './house/problem.js'
 export { houseSchema } from './house/json-schema.js'
 export { FORMAT } from './house/format.js'
 export { ATTIC, blankFlat, blankHouse } from './house/blank.js'
@@ -201,6 +211,7 @@ export type { FilledHouse, FindProp, NamedProp, Prop, PropFault, Props, WrittenH
 export {
   checkProp,
   checkRoom,
+  fillModels,
   fillProps,
   freezeHouse,
   type PropCheck,

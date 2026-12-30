@@ -4,6 +4,8 @@
  * whoever named it. Its axes are kept: x to its left, y up, z to its front.
  */
 
+import { ModelError } from './problem.js'
+
 type V3 = [number, number, number]
 /** By columns, as glTF and three.js have it. */
 export type Matrix = readonly number[]
@@ -84,9 +86,9 @@ const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes)
 export function openGlb(bytes: Uint8Array): Glb {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   if (bytes.length < 20 || view.getUint32(0, true) !== 0x46546c67)
-    throw new Error('is no .glb: it begins with other bytes')
+    throw new ModelError('other', 'is no .glb: it begins with other bytes')
   const version = view.getUint32(4, true)
-  if (version !== 2) throw new Error(`is glTF ${version}: only 2.0 is read, export it again`)
+  if (version !== 2) throw new ModelError('other', `is glTF ${version}: only 2.0 is read, export it again`)
   if (view.getUint32(8, true) > bytes.length) throw new Error('is cut off: it says it is longer than it is')
   const end = 20 + view.getUint32(12, true)
   let json: Document

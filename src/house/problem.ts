@@ -35,6 +35,43 @@ export interface Warning {
   id?: string
 }
 
+/**
+ * What is the matter with a finished 3D model (`from: "sofa.glb"`), for a host with words of its own. `missing`: there is no such file, or it
+ * can't be read; `other`: it is no `.glb`; `broken`; `large`: more than is taken; `apart`: it needs other files; `moving`: a skeleton or
+ * shapes that change; `unread`: what else isn't read; `packed`: the host has handed in no decoder for it; `size`: it is hardly in metres.
+ */
+export const MODEL_PROBLEMS = [
+  'missing',
+  'other',
+  'broken',
+  'large',
+  'apart',
+  'moving',
+  'unread',
+  'packed',
+  'size',
+] as const
+export type ModelProblemKind = (typeof MODEL_PROBLEMS)[number]
+export interface ModelProblem {
+  kind: ModelProblemKind
+  /** Of `size`: metres along its longest side as it is now. */
+  longest?: number
+  /** Of `size`: what `options.scale` may be instead, and how long it is then. The likely ones first, maybe none. */
+  fits?: { scale: number; longest: number }[]
+}
+
+/** Why a model can't be taken or shown, said behind the name of its file. */
+export class ModelError extends Error {
+  override name = 'ModelError'
+  constructor(
+    readonly kind: ModelProblemKind,
+    message: string,
+    options?: ErrorOptions,
+  ) {
+    super(message, options)
+  }
+}
+
 export interface Problem {
   /** For a person or a model, with the thing it is about: `wall "south": thickness must be …`. */
   message: string
@@ -42,6 +79,8 @@ export interface Problem {
   severity: 'error' | 'warning'
   /** What a warning is about; an error has none. */
   kind?: WarningKind
+  /** About a finished 3D model: what it is, as data. */
+  model?: ModelProblem
   /** The thing it is about; a shape of a piece has that of the piece, and the house itself has none. */
   id?: string
   /** The way to it in the JSON, `['floors', 0, 'walls', 2, 'from']`: always to something that is there. */
@@ -58,6 +97,7 @@ export interface Fault {
   key?: string | number
   /** Warnings have one. */
   kind?: WarningKind
+  model?: ModelProblem
   /** The thing it is about, where `item` is only a part of it. */
   id?: string
 }
@@ -73,13 +113,14 @@ interface Place {
 export function problemsIn(house: unknown, faults: Fault[], severity: Problem['severity']): Problem[] {
   if (!faults.length) return []
   const places = placesIn(house)
-  return faults.map(({ message, item, key, kind }) => {
+  return faults.map(({ message, item, key, kind, model }) => {
     const { path, id } = places.get(item) ?? { path: [] }
     const there = key !== undefined && Object.hasOwn(item as object, key)
     return {
       message,
       severity,
       ...(kind && { kind }),
+      ...(model && { model }),
       ...(id !== undefined && { id }),
       path: there ? [...path, key] : path,
       ...(typeof key === 'string' && { field: key }),
