@@ -9,7 +9,8 @@ import { readFilm } from '../src/agent/films'
 import { growScenery } from '../src/scenery/index'
 import { HouseView } from '../src/view/house-view'
 import { PiecePictures } from '../src/view/piece-pictures'
-import { Projector } from '../src/view/projector'
+import { rehearse } from '../src/house/film'
+import { DARK, isDark, Projector, stillsOf } from '../src/view/index'
 import { MAX_LIGHTS, Stage } from '../src/view/stage'
 import { testHouse } from './house'
 import { Element, onScreen } from './screen'
@@ -407,4 +408,39 @@ test('HouseView ticks without reading container layout size each frame', () =>
       if (prevMatch) Object.defineProperty(globalThis, 'matchMedia', prevMatch)
       else Reflect.deleteProperty(globalThis, 'matchMedia')
     }
+  }))
+test('stillsOf, DARK, isDark and sheet() report dark stills with their shot and time', () =>
+  onScreen(async () => {
+    const house = testHouse('en')
+    const film = readFilm(house, [
+      [
+        { focus: 'house', from: 'south' },
+        { orbit: 60, seconds: 6 },
+      ],
+      [{ at: 'hall', seconds: 2 }],
+    ])
+    const rehearsal = rehearse(house, film)
+    const stills = stillsOf(rehearsal)
+    // Shot 1 has a long way (> 4.5 s) so it includes its midpoint; shot 2 holds long enough for its end.
+    expect(stills).toEqual([
+      { name: '1.1', shot: 0, time: 0 },
+      { name: '1.1+', shot: 0, time: 3 },
+      { name: '1.2', shot: 0, time: 6 },
+      { name: '2.1', shot: 1, time: 6 },
+      { name: '2.1+', shot: 1, time: 7.95 },
+    ])
+    expect(DARK).toBe(0.07)
+    const fill = (v: number) => Uint8Array.from({ length: 4 * 37 }, (_, i) => (i % 4 === 3 ? 255 : v))
+    expect(isDark(fill(0))).toBe(true)
+    expect(isDark(fill(17))).toBe(true)
+    expect(isDark(new Uint8ClampedArray(fill(18)))).toBe(false)
+
+    const stage = new Stage(house)
+    const container = new Element() as unknown as HTMLElement
+    const projector = new Projector(stage, { container, draw: () => {}, restore: () => {} })
+    const sheet = await projector.sheet(film)
+    // The mock canvas returns black pixels, so every still is dark and carries its name, shot and time.
+    expect(sheet.dark).toEqual(stills)
+    projector.dispose()
+    stage.dispose()
   }))
