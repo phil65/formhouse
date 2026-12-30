@@ -139,6 +139,7 @@ export {
   quantities,
   type RoomQuantities,
 } from './house/quantities.js'
+export { emptySpot, freeFloor } from './house/room-free.js'
 export { type Mass, massOf } from './house/mass.js'
 export { DENSITY } from './house/material.js'
 export { dropAt, inFrontOf, standFor, standIn, standNear, startAt, step, type Walker } from './house/walk.js'
@@ -329,6 +330,9 @@ export {
   type Track,
   wordsAt,
 } from './house/motion.js'
+
+// The order in which it would be built, for whoever shows it rising
+export { type BuildStep, buildOrder, HOUSE_WORK, type HouseStep, partOrder } from './house/order.js'
 
 // Films of the house
 export { CURVES, type Film, fits, keyTimes, type Rehearsal, rehearse } from './house/film.js'

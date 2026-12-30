@@ -75,9 +75,13 @@ export function thingsOf(
   return { things: next.objects.map((one) => ({ ...one, id: idIn(room, one.id) })), faults }
 }
 
-/** The rooms as they are in a house to look at: no file has these. */
-const filledRooms = new WeakSet<Room>()
+/** The rooms as they are in a house to look at: no file has these. Each with the error of its file, if that left it empty. */
+const filledRooms = new WeakMap<Room, PropFault | undefined>()
 export const isFilledRoom = (room: Room): boolean => filledRooms.has(room)
+/** Why the file of a room in a house to look at put nothing there; a file that ran and made an empty room has none. */
+export const failureOf = (room: Room): PropFault | undefined => filledRooms.get(room)
+const failureIn = ({ things, faults }: Furnished): PropFault | undefined =>
+  things.length ? undefined : faults.find(({ severity }) => severity === 'error')
 
 /**
  * The house with the things of its rooms among its own. `settled`: as a file, in which they are written down and the rooms
@@ -94,7 +98,7 @@ export function withRooms(house: House, of: FindProp | undefined, settled?: (roo
       const { from, options, seed, changes, ...own } = room
       const painted = { ...own, ...(made.walls && { walls: made.walls }), ...(made.floor && { floor: made.floor }) }
       const next: Room = settled ? painted : { ...room, ...painted }
-      if (!settled) filledRooms.add(next)
+      if (!settled) filledRooms.set(next, failureIn(made))
       return next
     })
     return rooms.every((room, i) => room === floor.rooms[i]) ? floor : { ...floor, rooms }
