@@ -618,10 +618,17 @@ function wallHit(parts: Block[], lists: P3[][], barrier: Barrier): Hit[] {
   return inWall.length ? [...inWall, { kind: 'opening', id: hole.id, amount: worst, tight: false, fit }] : []
 }
 
-/** Whether the middle of something gets into a wall or to its other side. */
-function crosses({ wall, along: [dx, dy] }: Barrier, a: P2, b: P2): boolean {
+/** Whether the middle of something gets into a wall or to its other side, not past one of its ends. */
+function crosses({ wall, along: [dx, dy], length }: Barrier, a: P2, b: P2): boolean {
   const [one, other] = [a, b].map(([x, y]) => (y - wall.from[1]) * dx - (x - wall.from[0]) * dy) as P2
-  return one * other < 0 || Math.min(Math.abs(one), Math.abs(other)) <= wall.thickness / 2
+  const half = wall.thickness / 2
+  if (Math.min(one, other) > half || Math.max(one, other) < -half) return false
+  // Where along the wall it is as it comes into it, and as it comes out.
+  const ends = [half, -half].map((off, i) => {
+    const k = one === other ? i : Math.min(1, Math.max(0, (off - one) / (other - one)))
+    return (between(a[0], b[0], k) - wall.from[0]) * dx + (between(a[1], b[1], k) - wall.from[1]) * dy
+  })
+  return Math.max(...ends) >= 0 && Math.min(...ends) <= length
 }
 
 /** Where the edges of a box go through a level plane. */
