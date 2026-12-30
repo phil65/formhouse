@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import { type Change, checkHouse, type Floor, type House, type P2 } from '../src/index'
 import * as THREE from 'three'
 import { buildScenery, MaterialLibrary } from '../src/build/index'
+import { openingRooms } from '../src/house/place'
 import { area } from '../src/house/plan'
 import { isStairs } from '../src/house/stairs'
 import {
@@ -210,6 +211,23 @@ describe('houses no style of ours makes', () => {
     const of = (at: P2) => roomAt(floors[0]!, at)!.id
     expect([of([1.5, 1]), of([1, 3]), of([8, 7])]).toEqual(['hall', 'living', 'bedroom'])
     expect(floors[0]!.rooms.map(({ id }) => id)).toEqual(expect.arrayContaining(['kitchen', 'bath']))
+  })
+
+  test('over a shop one comes in by the stairs, not by the room over the front door', () => {
+    const ground = storey(
+      'ground',
+      0,
+      { porch: box(0, 0, 3, 2.2), way: box(0, 2.2, 3, 10), shop: box(3, 0, 9, 10) },
+      [1.5, 0],
+      [6, 0],
+    )
+    ground.rooms[2]!.use = 'bakery'
+    const all = [storey('upper', 2.8, { over: box(0, 0, 9, 10) }), storey('top', 5.6, { high: box(0, 0, 9, 10) })]
+    const { floors } = inside(ground, ...all)
+    const upper = floors[1]!
+    const doors = upper.walls.flatMap((wall) => wall.openings.map((one) => openingRooms(upper, wall, one)))
+    const beside = doors.flatMap((rooms) => (rooms.some((one) => one?.id === 'pantry') ? rooms : []))
+    expect(beside.map((one) => one?.id).toSorted()).toEqual(['kitchen', 'pantry'])
   })
 })
 
