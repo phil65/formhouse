@@ -26,6 +26,7 @@ import { roofFootprint, roofHeight, ROOF_THICKNESS } from './roof.js'
 import { isStairs } from './stairs.js'
 import type { House, Part, Opening, P2, P3, Roof, Wall } from './schema.js'
 import { timeOf } from './sun.js'
+import { usuallyOpen } from './switch.js'
 
 export interface Remark {
   kind:
@@ -83,6 +84,7 @@ const DOORS = ['door', 'glassdoor', 'passage', 'garage']
 const ASPECT = 16 / 9
 
 const dot = (a: P3, b: P3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+const mix = (a: number, b: number, k: number) => a + (b - a) * k
 const between = (a: P3, b: P3, k: number): P3 => [0, 1, 2].map((i) => a[i]! + (b[i]! - a[i]!) * k) as P3
 
 /** What is out of the way, and how far doors are open, at any second: as a film has it, or a host with a stage of its own. */
@@ -97,8 +99,8 @@ export interface Moments {
   open(wall: Wall, opening: Opening, time: number): number | undefined
 }
 
-/** In a film doors open for the camera, unless its author wants them shut. */
-const inFilm = ({ changing, number, shifted, onWay }: Rehearsal): Moments => ({
+/** In a film doors open for the camera; of one that its author moves it is told when it is shut by then. */
+const inFilm = ({ changing, number, between: valueAt, shifted, onWay }: Rehearsal): Moments => ({
   gone: (id, time) =>
     changing.has(id) &&
     (number(id, 'opacity', time, 1) < FAINT ||
@@ -106,7 +108,11 @@ const inFilm = ({ changing, number, shifted, onWay }: Rehearsal): Moments => ({
       Math.hypot(...shifted(id, time)) > 0.3),
   carried: (id, time) => onWay(id, time) !== undefined,
   opens: (door) => Boolean(changing.get(door)?.has('open')),
-  open: () => undefined,
+  open: (wall, opening, time) => {
+    const now = valueAt(opening.id, 'open', time)
+    const usual = usuallyOpen(wall, opening)
+    return now && mix(Number(now.a ?? usual), Number(now.b ?? usual), now.k)
+  },
 })
 
 interface Hit {
@@ -281,7 +287,8 @@ export function doorsOnTheWay(rehearsal: Rehearsal): { id: string; time: number 
   const found: { id: string; time: number }[] = []
   for (const [index, shot] of rehearsal.shots.entries()) {
     let last = rehearsal.eyeAt(index, shot.from).at
-    for (let time = shot.from + TICK; time < shot.until; time += TICK) {
+    for (let i = 1, count = ticksIn(shot.seconds); i <= count; i++) {
+      const time = shot.from + (shot.seconds * i) / count
       const { at } = rehearsal.eyeAt(index, time)
       for (const { opening } of wallsHit(last, at, time, 0)) {
         if (opening && DOORS.includes(opening.type) && opening.type !== 'passage') found.push({ id: opening.id, time })

@@ -773,18 +773,18 @@ export function surroundings(house: House, { open, away, elsewhere, near }: Arou
       const holes = wall.openings
         .filter((o) => (DOORS.includes(o.type) && o.sill < 0.3) || open?.includes(o.id))
         .map((o): Hole => {
-          // A sill one steps over.
-          const lowest = o.sill < 0.05 ? -Infinity : low + o.sill
+          // An edge one steps over.
+          const lowestAt = (up: number) => (o.sill + up < 0.05 ? -Infinity : low + o.sill + up)
           return {
             id: o.id,
             from: o.at - o.width / 2,
             to: o.at + o.width / 2,
-            low: lowest,
+            low: lowestAt(0),
             high: low + o.sill + o.height,
             ...(isCurved(o) && {
               within: (from: number, to: number): P2 => {
                 const [under, over] = freeWithin(o, from - o.at, to - o.at)
-                return [lowest + under, low + o.sill + over]
+                return [lowestAt(under), low + o.sill + over]
               },
             }),
           }

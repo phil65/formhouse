@@ -1463,8 +1463,12 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
               materials[name] = material
             }
             const next = { ...written, materials }
-            const problem = validateHouse(next).find((text) => text.startsWith(`material "${name}"`))
-            if (problem) throw new Error(problem)
+            // One that is gone may leave things behind that can't do without it.
+            const known = fields === null ? validateHouse(written) : []
+            const problem = validateHouse(next).find((text) =>
+              fields === null ? !known.includes(text) : text.startsWith(`material "${name}"`),
+            )
+            if (problem) throw new Error(fields === null ? `pattern "${name}" is still needed: ${problem}` : problem)
             change(next)
             patterned.add(name)
           }),

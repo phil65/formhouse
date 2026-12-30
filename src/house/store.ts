@@ -34,7 +34,16 @@ interface Step {
   open?: boolean
   /** This step went back to the original: what it left behind must survive a reload. */
   restore?: true
+  /** Of a step of another window: what its last one of these left behind. */
+  before?: Step | undefined
 }
+/** The same step from the other side. */
+const turned = ({ label, restore, before }: Step, house: House): Step => ({
+  house,
+  label,
+  ...(restore && { restore }),
+  ...(before && { before }),
+})
 
 interface Saved {
   version: 1
@@ -165,7 +174,7 @@ export class HouseStore {
     this.refresh()
     const step = this.#past.pop()
     if (!step) return undefined
-    this.#future.push({ house: this.#house, label: step.label, ...(step.restore && { restore: true }) })
+    this.#future.push(turned(step, this.#house))
     this.#show(step.house)
     return step.label
   }
@@ -174,7 +183,7 @@ export class HouseStore {
     this.refresh()
     const step = this.#future.pop()
     if (!step) return undefined
-    this.#past.push({ house: this.#house, label: step.label, ...(step.restore && { restore: true }) })
+    this.#past.push(turned(step, this.#house))
     this.#show(step.house)
     return step.label
   }
@@ -236,12 +245,23 @@ export class HouseStore {
     this.saved = true
     const house = saved?.house ?? this.original
     this.#base = saved?.house ? saved.base : hash(this.#given)
+    const before = saved && beforeOf(saved)
     if (!saved?.house) this.originalChanged = false
-    if (this.#same(house, this.#house)) return false
     const last = this.#past.at(-1)
+    if (this.#same(house, this.#house)) {
+      const known = this.#leftBehind()
+      if (!before || (known && this.#same(before.house, known.house))) return false
+      // Changed and brought back there: what that was can be had here, too, as after a reload.
+      if (last?.open) last.open = false
+      this.#remember(before)
+      this.#future = []
+      this.#tell(true)
+      return true
+    }
     if (last?.open) last.open = false
     // All that is done there until something is done here is one step.
-    if (last?.merge !== ELSEWHERE) this.#remember({ house: this.#house, label: ELSEWHERE, merge: ELSEWHERE })
+    if (last?.merge === ELSEWHERE) last.before = before
+    else this.#remember({ house: this.#house, label: ELSEWHERE, merge: ELSEWHERE, before })
     this.#future = []
     this.#house = house
     this.#tell(true)
@@ -271,6 +291,12 @@ export class HouseStore {
     refuseFilled(original)
     this.#given = original
     this.original = inOrder(original)
+  }
+
+  /** What the last "back to the original" left behind, here or in another window. */
+  #leftBehind(): Step | undefined {
+    const step = this.#past.findLast((one) => one.restore || one.before)
+    return step?.before ?? step
   }
 
   #remember(step: Step) {
@@ -324,7 +350,7 @@ export class HouseStore {
   #save() {
     try {
       if (this.#locked) throw new Error('Something else is kept there')
-      const before = this.#past.findLast((step) => step.restore)
+      const before = this.#leftBehind()
       const isOriginal = this.isOriginal
       if (isOriginal && !before) {
         this.#storage?.removeItem(this.#key)
@@ -369,9 +395,11 @@ export class HouseStore {
   }
 
   /** The house of a saved text, with what undo needs. */
-  #take({ house, before, base }: Saved, text: string | null): House {
-    if (before && !validateHouse(before.house).length) {
-      this.#past.push({ house: inOrder(before.house), label: before.label, restore: true })
+  #take(saved: Saved, text: string | null): House {
+    const { house, base } = saved
+    const before = beforeOf(saved)
+    if (before) {
+      this.#past.push(before)
       // The steps after it are gone; together they are one.
       if (house) this.#past.push({ house: this.original, label: 'changes' })
     }
@@ -462,6 +490,12 @@ function parse(text: string | null): Saved | undefined {
   } catch {
     return undefined
   }
+}
+
+/** The step back over the last "back to the original" of a saved text. */
+function beforeOf({ before }: Saved): Step | undefined {
+  if (!before || validateHouse(before.house).length) return undefined
+  return { house: inOrder(before.house), label: before.label, restore: true }
 }
 
 /** FNV-1a over the JSON text. */
