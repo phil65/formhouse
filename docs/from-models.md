@@ -34,7 +34,7 @@ It takes some 30 s and a quarter of a cent for each, four at once. In `out/piece
    `width`, `depth` and `height` as far as they make sense for the kind (`furniture.ts`), the number of drawers or boards
    where they are alike, and up to four colors.
 4. **Tries every option at both ends** (`tried.ts`) with the checks each piece has: nothing in the air, nothing through each other, as wide as it says. One that fails is left out, and why is noted.
-5. **Judges** (`gate.ts`): `good`, `look again` or `for an agent`, each with why. The model that sees compares the shapes in one light gray with lines at every edge, then the colors, then the piece at the ends of its options; the numbers of `compare` and what the checks find have a say. A question without a proper answer stops the piece: it is never `good` by silence. Its limits were set with 20 models, each rebuilt well and, by an earlier version, badly.
+5. **Judges** (`gate.ts`): `good`, `look again` or `for an agent`, each with why. The model that sees gets the furniture and the piece, in color and in one light gray from four sides, and says whether one would offer it to somebody who furnishes a room and never sees the original. Lost buttons and seams are fine, holes and crude lumps are not. Other colors, options that fall apart and what the checks find keep a piece from `good`; what is missing, straight or closed and the numbers of `compare` only say why. A question without a proper answer stops the piece: it is never `good` by silence.
 
 ## How good that is
 
@@ -58,9 +58,20 @@ What goes wrong, the most frequent first:
 2. **Details in a flat face**: straight grooves across doors, panel seams, inlaid tabletop borders, and center table joints are now detected as `box` `cut`s (and flush adjacent doors receive a small `bevel`). Small recessed handle cutouts (an oval slot in a rail, a shallow partial finger pull) still remain.
 3. **Thin sheet in one skin** and **open shades**: triangle-plane slicing now separates pressed-metal stools and single-skin chair frames into legs and seat, and open lampshades fit as hollow bodies or cut cylinders; fine stamped slots, embossings, and compound metal bends still miss.
 4. **Options** that are left out: slanted outlines or tilted compound parts still can't stretch in every direction, or a rail loses its hold at the end of a size (a lamp's head now moves as one piece with `height`). The notes in `agent.md` say which part it was.
-5. **The gate is rather strict**: a mirror of formhouse is brighter than a gray one in the file, and it finds that the colors differ.
+5. **Colors**: a mirror of formhouse is brighter than a gray one in the file, and the gate finds that the colors differ.
 
 A line at the top of each program says whose shape it is. `meta` has no field for that.
+
+## Whom the gate goes by
+
+At first it asked whether a piece is the same as its model. Then a model that sees and reasons (Claude Sonnet) looked at 80 pieces without knowing the verdicts, in the place of somebody who furnishes a room: `take`, `small` flaw or `no`. It would have taken 19 of 30 that were `look again`, and no limit of the old questions told those from the others. So the question is now the one that Sonnet was asked. Its limit was set with 60 pieces and tried with 20 that nobody had tuned for.
+
+| `good`, and what Sonnet said of them | 60 known | 20 unknown |
+| --- | --- | --- |
+| Is it the same? | 35: 33 take, 2 small, 0 no | 6: 6, 0, 0 |
+| Would one offer it? | 37: 37, 0, 0 | 11: 10, 1, 0 |
+
+Sonnet would take 47 and 13 of them. No person has looked at the 80 yet; where one sees it otherwise, their word counts. The verdicts further up are of the old question.
 
 ## For one model, with an agent
 
