@@ -66,7 +66,8 @@ export function wrongInside(house: House): string[] {
   return house.floors.flatMap((floor, i) => {
     // A tower or a dormer may have no stairs.
     const shut = floor.rooms.filter((room) => {
-      return !room.open && !reached.has(room) && (i === 0 || roomArea(house, floor, room) > 14)
+      const isKnown = i === 0 || kindOf(room.id) !== undefined || isHall(room)
+      return !room.open && !reached.has(room) && (isKnown || roomArea(house, floor, room) > 14)
     })
     const stairs = house.objects.filter((one) => {
       return isStairs(one.type) && [floor.id, house.floors[i - 1]?.id].includes(one.floor)
@@ -111,8 +112,8 @@ const isHall = (room: Room) => ['hall', 'landing'].includes(nameOf(room))
 /** Whether one puts up with going there through that room: a second bath behind a bedroom, a cupboard behind a bath. */
 const mayLieBehind = (room: Room, near: Room) =>
   (KINDS[nameOf(room) as KindName]?.by[nameOf(near) as KindName] ?? Infinity) <= 3
-/** Square metres of a home that is large enough for all one needs, and of a storey that is too large for one flat. */
-const WHOLE_HOME = 45
+/** From so many square metres on, halls apart, a home has each of these, and from so many a storey has more than one flat. */
+const NEEDED: readonly [size: number, ...kinds: string[]][] = [[15, 'kitchen'], [25, 'bath'], [25, 'living'], [40, ...SLEEPING]] // prettier-ignore
 const SEVERAL = 180
 
 /**
@@ -142,14 +143,11 @@ export function wrongHomes(house: House, { bedrooms, baths }: Wishes = {}): stri
     if (bad.length) say('behind a bedroom or a bath', bad)
     if (has(behind, 'bath').length && !has(reached, 'bath').length && has(rooms, ...SLEEPING).length > 1)
       say('the only bath is behind a bedroom', has(behind, 'bath'))
-    if (sizeOf(rooms) < WHOLE_HOME) return
-    for (const names of [
-      ['living'],
-      ['kitchen'],
-      ...(baths === 0 ? [] : [['bath']]),
-      ...(bedrooms === 0 ? [] : [SLEEPING]),
-    ])
-      if (!has(rooms, ...names).length) say(`home without a ${names[0]}`, rooms)
+    const space = sizeOf([...rooms].filter((room) => !isHall(room)))
+    for (const [size, ...names] of NEEDED) {
+      const isUnwished = (names[0] === 'bath' ? baths : names[0] === SLEEPING[0] ? bedrooms : undefined) === 0
+      if (space >= size && !isUnwished && !has(rooms, ...names).length) say(`home without a ${names[0]}`, rooms)
+    }
   }
 
   const seen = new Set<Room>()
@@ -179,18 +177,23 @@ export function wrongHomes(house: House, { bedrooms, baths }: Wishes = {}): stri
     for (const rooms of storeys) {
       const landing = rooms.find((room) => common.has(room))
       if (!landing) continue
-      if (has(rooms, 'kitchen').length < 2 && sizeOf(rooms) < SEVERAL) {
-        lookAt(new Set(rooms), [landing])
-        continue
-      }
+      // What lies behind one door of the landing: a flat, when one lives and sleeps in there and behind another door as well.
       const left = new Set(rooms.filter((room) => room !== landing))
       const own = new Map([...left].map((room) => [room, new Set([...ways.get(room)!].filter((one) => left.has(one)))]))
+      const parts: Set<Room>[] = []
       while (left.size) {
-        const flat = reachedFrom([[...left][0]!], own)
-        for (const room of flat) left.delete(room)
-        const from = [...flat].filter((room) => ways.get(room)!.has(landing))
-        if (sizeOf(flat) > 12) lookAt(flat, from.length ? from : [[...flat][0]!])
+        const part = reachedFrom([[...left][0]!], own)
+        for (const room of part) left.delete(room)
+        parts.push(part)
       }
+      const flats = parts.filter((part) => has(part, 'living', 'kitchen').length && has(part, ...SLEEPING).length)
+      if (flats.length < 2 && has(rooms, 'kitchen').length < 2 && sizeOf(rooms) < SEVERAL)
+        lookAt(new Set(rooms), [landing])
+      else
+        for (const part of parts.filter((one) => sizeOf(one) > 12)) {
+          const from = [...part].filter((room) => ways.get(room)!.has(landing))
+          lookAt(part, from.length ? from : [[...part][0]!])
+        }
     }
   }
   return wrong

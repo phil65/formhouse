@@ -84,6 +84,8 @@ interface Household {
 }
 interface Found {
   cost: number
+  /** So many rooms are missing that every home has. */
+  lacks: number
   place: number
   storeys: Filled[]
 }
@@ -112,9 +114,13 @@ function* bestOf({ levels, places, hasStairs }: Household, seed: string, wishes:
     fixed: fixed.map(({ lie }) => lie.size),
   }))
   let best: Found | undefined
-  for (let k = 0; k < TRIES && !(best && best.cost < POOR * levels.length); k++) {
-    const wants = wantsOf(spaces, wishes, k ? `${seed} ${k}` : seed)
-    const fillers = levels.map(({ shell }, i) => new Filler(shell, wants[i]!, i ? undefined : kitchen))
+  for (let k = 0; k < 2 * TRIES && !(best && best.cost < POOR * levels.length); k++) {
+    // Once more, and all of it, where something is missing that every home has.
+    const isThorough = k >= TRIES
+    if (isThorough && !best!.lacks) break
+    const nth = k % TRIES
+    const wants = wantsOf(spaces, wishes, nth ? `${seed} ${nth}` : seed, isThorough && nth > 0)
+    const fillers = levels.map(({ shell }, i) => new Filler(shell, wants[i]!, i ? undefined : kitchen, isThorough))
     for (const [p, place] of places.entries()) {
       let cost = chance(seed, 'place', p) * TASTE + place.cost
       const storeys: Filled[] = []
@@ -133,7 +139,8 @@ function* bestOf({ levels, places, hasStairs }: Household, seed: string, wishes:
         if (best && cost >= best.cost) break
       }
       if (!best || cost < best.cost) {
-        best = { cost, place: p, storeys }
+        const lacks = storeys.reduce((sum, one) => sum + one.lacks, 0)
+        best = { cost, lacks, place: p, storeys }
       }
     }
   }
@@ -180,7 +187,7 @@ export function* homeIn(
     }
     storeys.push(made)
   }
-  return { place, storeys }
+  return { place, storeys, lacks: 0 }
 }
 /** So many storeys from the ground up are each planned by themselves. */
 const DIFFERENT = 2
@@ -202,7 +209,7 @@ function* flatsAround(shell: Shell, frame: Frame, seed: string, wishes: Wishes):
     rooms.push({ rect: inner?.hub ?? block, flat, ...((hub ?? kind) && { kind: hub ?? kind! }) })
     for (const { by, ...room } of all) rooms.push({ ...room, flat, by: by === undefined ? first : first + 1 + by })
   }
-  return { cost: 0, frame, rooms, fixed: [] }
+  return { cost: 0, lacks: 0, frame, rooms, fixed: [] }
 }
 
 /** Part of a storey as a shell of its own, with a door in the middle of where one can walk to it. */

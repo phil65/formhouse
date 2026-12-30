@@ -238,10 +238,12 @@ function* build(house: House, { column }: Unit, names: Names, seed: string, wish
   // Over a shop the home begins one storey up.
   const lowest = storeys[0].isWay ? 1 : 0
   let count = storeys.length
+  const riseOf = (some: typeof storeys) =>
+    Math.max(...some.slice(0, -1).map(({ floor }) => stairsRise(house, floor.id)!))
   let places: Place[] = []
   for (; count > 1 && !places.length; count--) {
     const some = storeys.slice(0, count)
-    places = yield* placesOf(some, Math.max(...some.slice(0, -1).map(({ floor }) => stairsRise(house, floor.id)!)))
+    places = yield* placesOf(some, riseOf(some))
     if (places.length) break
   }
   const reached = storeys.slice(0, places.length ? count : 1)
@@ -253,15 +255,21 @@ function* build(house: House, { column }: Unit, names: Names, seed: string, wish
     return [{ ...one, level: i - lowest, others, fixed }]
   })
   const isLived = levels.length > 0
-  const home = isLived
-    ? yield* homeIn(
-        levels,
-        places.length ? places.map((one) => ({ ...one, storeys: one.storeys.slice(lowest) })) : undefined,
-        seed,
-        wishes,
-        areFlats,
-      )
-    : undefined
+  const planned = (some: Place[]) =>
+    homeIn(
+      levels,
+      some.length ? some.map((one) => ({ ...one, storeys: one.storeys.slice(lowest) })) : undefined,
+      seed,
+      wishes,
+      areFlats,
+    )
+  let home = isLived ? yield* planned(places) : undefined
+  if (home?.lacks && places.length && !lowest) {
+    // What one needs comes before the hall at the front door.
+    const others = yield* placesOf(reached, riseOf(reached), true)
+    const other = yield* planned(others)
+    if (other.lacks < home.lacks) [home, places] = [other, others]
+  }
   if (places.length) {
     const { position, rotation, size, isMirrored } = places[home?.place ?? 0]!.stairs
     for (const { floor } of reached.slice(0, -1))

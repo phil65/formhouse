@@ -66,14 +66,24 @@ const WISHES: Wishes[] = [
   { bedrooms: 3, baths: 2, kitchen: 'back', rooms: ['study', 'children'] },
 ]
 
+/** Narrow houses in a row, as there are many in old towns. */
+const ROWS = [3.3, 4, 4.5, 5].flatMap((wide) => [7, 8, 10].map((deep) => [wide, deep] as const))
+const ROW_WISHES: Wishes[] = [{}, { kitchen: 'left' }]
+
 const memory = new SceneryMemory()
-for (const from of positionals.length ? positionals : [...HOMES, 'shells']) {
+for (const from of positionals.length ? positionals : [...HOMES, 'shells', 'rows']) {
   const count = new Count(from)
   if (from === 'shells') {
     for (const [wide, deep] of SHELLS)
       for (const storeys of wide * deep < 20 ? [1, 2] : [1, 2, 4])
         for (const [i, wishes] of WISHES.entries())
           count.look(`${wide} x ${deep} m, ${storeys} storeys, wishes ${i}`, shellHouse(wide, deep, storeys), 'a', wishes) // prettier-ignore
+  } else if (from === 'rows') {
+    for (const [wide, deep] of ROWS)
+      for (const storeys of [1, 2, 3])
+        for (const [i, wishes] of ROW_WISHES.entries())
+          for (let seed = 1; seed <= Number(values.seeds); seed++)
+            count.look(`${wide} x ${deep} m, ${storeys} storeys, wishes ${i}, seed ${seed}`, shellHouse(wide, deep, storeys), `${seed}`, wishes) // prettier-ignore
   } else {
     const { wide: [low, high], deep: most } = SHIPPED[from]?.room ?? { wide: [9, 14] as const, deep: 16 } // prettier-ignore
     for (const share of SIDES)

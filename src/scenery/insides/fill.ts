@@ -11,6 +11,9 @@ import { doorway, type Frame, snapped, STAIRS_TAKE } from './frames.js'
 import type { Edge, Shell } from './shell.js'
 import { DOOR_WALL, THIN } from './walls.js'
 
+/** What it costs to go without a room every home has: more than all that can be wrong with one. */
+export const MUST = 400
+
 /** A room somebody would like to have on this storey. */
 export interface Want extends Sizes {
   kind: KindName
@@ -39,6 +42,8 @@ export interface Placed {
 }
 export interface Filled {
   cost: number
+  /** So many rooms are missing that every home has. */
+  lacks: number
   /** None: it stays one room, and `kind` is what that is. */
   frame?: Frame
   kind?: KindName
@@ -98,6 +103,9 @@ export class Filler {
   readonly #after: number[]
   /** The bits of rooms that are alike, for each kind of which there are several. */
   readonly #alike: number[] = []
+  /** The bits of those that every home has. */
+  readonly #needed: number
+  readonly #hopeless: number
   /** What it costs to get into each room through each other one. */
   readonly #through: number[][]
   readonly #uses = new Map<string, Use[]>()
@@ -107,11 +115,15 @@ export class Filler {
     readonly shell: Shell,
     wants: readonly Want[],
     readonly kitchen?: { isThere: (rect: Rect) => boolean; fixed: readonly boolean[] },
+    /** Looks also at uses of a block that are only good because a room has no other place. It takes longer. */
+    isThorough = false,
   ) {
     const some = wants.slice(0, MOST_WANTS)
     const groups = [...new Set(some.map(alikeAs))].map((text) => some.filter((one) => alikeAs(one) === text))
     this.wants = groups.flat()
     this.#after = groups.flatMap((group) => group.map((_, nth) => nth)).map((nth, i) => (nth ? 1 << (i - 1) : 0))
+    this.#needed = this.wants.reduce((bits, { miss }, i) => (miss >= MUST ? bits | (1 << i) : bits), 0)
+    this.#hopeless = isThorough ? HOPELESS + MUST : HOPELESS
     const sleeping = some.filter(({ kind }) => KINDS[kind].part === 'night').length
     this.#through = this.wants.map(({ kind, isOwn }) =>
       this.wants.map(({ kind: near }) => {
@@ -255,7 +267,7 @@ export class Filler {
           if (old && old.cost <= cost) return
           const all = cost + this.#ways(cut, chosen, fromHub)
           if (all < bound && (!old || all < old.cost)) best.set(mask, { mask, cost: all, cut, wants: [...chosen] })
-          bound = Math.min(bound, all + HOPELESS)
+          bound = Math.min(bound, all + this.#hopeless)
           return
         }
         const { costs } = parts[k]!
@@ -341,6 +353,13 @@ export class Filler {
     })
   }
 
+  /** How many rooms are missing that every home has. */
+  #lacks(mask: number): number {
+    let count = 0
+    for (let bits = this.#needed & ~mask; bits; bits &= bits - 1) count++
+    return count
+  }
+
   /** What the rooms cost that nobody gets. */
   #missing(mask: number): number {
     let cost = 0
@@ -396,7 +415,7 @@ export class Filler {
         }
       states = next
     }
-    let best: { cost: number; uses: Use[]; fixed: number[] } | undefined
+    let best: { mask: number; cost: number; uses: Use[]; fixed: number[] } | undefined
     /** Which rooms, and whether the hall, lie at a line. */
     const nearIn = ({ uses: all }: { uses: Use[] }, lines: readonly Rect[]): (KindName | 'hall')[] => [
       ...(frame.open.some((line) => lines.some((one) => alongside(line, one) >= DOOR_WALL)) ? [hub] : []),
@@ -406,7 +425,7 @@ export class Filler {
     ]
     for (const [mask, state] of this.#withFixed(states, fixed, nearIn)) {
       const cost = state.cost + this.#missing(mask)
-      if (cost < (best?.cost ?? most)) best = { ...state, cost }
+      if (cost < (best?.cost ?? most)) best = { ...state, mask, cost }
     }
     if (!best) return undefined
     const rooms: (Placed & { kind: KindName })[] = []
@@ -419,7 +438,7 @@ export class Filler {
     }
     const middle = start < 0 ? [] : [{ kind: wants[start]!.kind, rect: frame.hub }]
     return {
-      ...{ frame, rooms },
+      ...{ frame, rooms, lacks: this.#lacks(best.mask) },
       cost: best.cost + apart([...rooms, ...middle]),
       ...(middle[0] && { hub: middle[0].kind }),
       fixed: best.fixed.map((want) => wants[want]!.kind),
@@ -434,13 +453,13 @@ export class Filler {
         this.#isNext(i, 0) ? [[1 << i, { cost: this.#costOf(want, rect, lie), fixed: [i] }]] : [],
       ),
     )
-    let best = { cost: Infinity, fixed: [0] }
+    let best = { mask: 0, cost: Infinity, fixed: [0] }
     for (const [mask, state] of this.#withFixed(states, fixed)) {
       const cost = state.cost + this.#missing(mask)
-      if (cost < best.cost) best = { cost, fixed: state.fixed }
+      if (cost < best.cost) best = { mask, cost, fixed: state.fixed }
     }
     const [kind, ...others] = best.fixed.map((want) => this.wants[want]!.kind)
-    return { cost: best.cost, kind: kind!, rooms: [], fixed: others }
+    return { cost: best.cost, lacks: this.#lacks(best.mask), kind: kind!, rooms: [], fixed: others }
   }
 
   /** Each of these rooms becomes one of those that are still wanted. */

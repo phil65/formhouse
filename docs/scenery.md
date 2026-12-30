@@ -466,7 +466,7 @@ Every home has a living room, a kitchen, a bedroom and, from about 35 m² on, a 
 #### How it is planned
 
 1. **What the household wants** (`insides/household.ts`): rooms for each storey by the table of [kinds](../src/scenery/homes/kinds.ts), which has their sizes, ways in, neighbours and how often a home has one.
-2. **Where stairs and halls can go** (`insides/frames.ts`): all places in steps of 1.2 m, and around each a handful of ways to divide a storey into blocks beside the hall. Where it can be, the front door leads right to the stairs.
+2. **Where stairs and halls can go** (`insides/frames.ts`): all places in steps of 1.2 m, and around each a handful of ways to divide a storey into blocks beside the hall. Where it can be, the front door leads right to the stairs; in a small house a kitchen, a bath and a place to live and to sleep come first.
 3. **Which room goes where** (`insides/fill.ts`): each block is cut into up to four rooms, every cut tried for all rooms that are wanted, and the best are taken that go together. No room is behind a bedroom or a bath, but for a second bath, a dressing room, a study or a cupboard.
 4. **Which plan it is**: the [judge](../src/scenery/homes/judge.ts) says what is wrong with each room, from too small to no window. Among plans that are nearly as good the seed decides, and up to three households are tried.
 

@@ -5,7 +5,7 @@
 import { chance, pick } from '../dice.js'
 import { type KindName, KINDS, SLEEPING } from '../homes/kinds.js'
 import type { Wishes } from '../schema.js'
-import type { Want } from './fill.js'
+import { MUST, type Want } from './fill.js'
 
 /** What a home has, storey by storey from the one with the front door. */
 export interface Space {
@@ -15,12 +15,11 @@ export interface Space {
   fixed: readonly number[]
 }
 
-/** What it costs to go without: a room every home has, one that somebody wishes for, and those that a household would like. */
-const MUST = 120
+/** What it costs to go without: one that somebody wishes for, and those that a household would like. A room every home has is `MUST`. */
 const WISHED = 140
 const CHILD = 14
 /** Square metres of a home so small that one may sleep in its living room, and what it costs to have no other place. */
-const ONE_ROOM = 36
+const ONE_ROOM = 30
 const SOFA = 30
 const TABLE = 12
 const SECOND_BATH = 8
@@ -115,12 +114,12 @@ class Household {
 
 /**
  * The rooms each storey is to have, the most needed first. Some are only there for what is left over: `fill.ts` takes them where they
- * go in well.
+ * go in well. `isLivingUp`: one lives over the kitchen, as in narrow houses.
  */
-export function wantsOf(storeys: readonly Space[], wishes: Wishes, seed: string): Want[][] {
+export function wantsOf(storeys: readonly Space[], wishes: Wishes, seed: string, isLivingUp = false): Want[][] {
   const home = new Household(storeys, wishes, seed)
   const { total } = home
-  const [low, up] = [0, storeys.length > 1 ? 1 : 0]
+  const [low, up] = [0, storeys.length > 1 ? (isLivingUp && storeys.length > 2 ? 2 : 1) : 0]
   const has = (name: string, often: number) => chance(seed, 'has', name) < often / 10
   /** Rooms are a little larger in a large home. */
   const ease = Math.min(1.35, Math.max(0.8, Math.sqrt(total / 115)))
@@ -128,7 +127,7 @@ export function wantsOf(storeys: readonly Space[], wishes: Wishes, seed: string)
   const table = tableOf(total, wishes, seed)
   const { kitchen, living } = TABLES[table]
   const usual = Math.max(KINDS.living.least + 2, KINDS.living.usual * ease * living)
-  home.put('living', low, MUST * 2, { usual, most: Math.max(KINDS.living.most, usual * 1.4) })
+  home.put('living', isLivingUp ? Math.min(1, up) : low, MUST * 2, { usual, most: Math.max(KINDS.living.most, usual * 1.4) })
   home.put('kitchen', low, MUST * 2, { usual: Math.max(8, kitchen[0] * ease), most: kitchen[1] * ease })
   if (table === 'dining') home.put('dining', low, wishes.rooms?.includes('dining') ? WISHED : TABLE)
 
@@ -147,11 +146,11 @@ export function wantsOf(storeys: readonly Space[], wishes: Wishes, seed: string)
   // Baths where one sleeps, so that is known first.
   const baths = wishes.baths ?? (total > 125 && has('second bath', 6) ? 2 : 1)
   for (let i = 0; i < baths; i++) {
-    let at = up ? up + (i % (storeys.length - 1)) : 0
+    let at = up ? up + (i % (storeys.length - up)) : 0
     // Under a small upper storey it lies beside the kitchen.
     if (!i && home.left(at) < FOR_BATH && home.left(low) > KINDS.bath.usual) at = low
     const isOwn = i === 1 && at === up && has('own bath', 6)
-    const miss = (i ? 0 : MUST) + (wishes.baths !== undefined ? WISHED : i ? SECOND_BATH : 0)
+    const miss = (i ? 0 : MUST * 1.5) + (wishes.baths !== undefined ? WISHED : i ? SECOND_BATH : 0)
     home.put('bath', at, miss, isOwn ? { isOwn } : {})
   }
   for (const [i, kind] of sleeping.entries()) {
@@ -194,6 +193,6 @@ export function wantsOf(storeys: readonly Space[], wishes: Wishes, seed: string)
   }
   // What is needed stays, however much that is.
   return home.lists.map((list) =>
-    list.toSorted((a, b) => b.miss - a.miss).filter((one, i) => i < MOST || one.miss >= MUST),
+    list.toSorted((a, b) => b.miss - a.miss).filter((one, i) => i < MOST || one.miss >= WISHED),
   )
 }

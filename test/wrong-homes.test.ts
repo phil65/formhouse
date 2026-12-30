@@ -1,6 +1,7 @@
 /** Homes nobody would move into, each a case that was there once, and a small part of `scripts/sweep.ts`. */
 import { describe, expect, test } from 'bun:test'
 import { type House, type P2 } from '../src/index'
+import { openingRooms } from '../src/house/place'
 import { SLEEPING } from '../src/scenery/homes/kinds'
 import { growHouse, SceneryMemory, type StyledHouse, type Wishes } from '../src/scenery/index'
 import { withInside } from '../src/scenery/insides/index'
@@ -26,6 +27,8 @@ describe('homes', () => {
     ['harbour', 2, { plot: { wide: 11, deep: 17 } }],
     ['warehouse', 1, { plot: { wide: 24, deep: 18 } }],
     ['machiya', 3, { plot: { wide: 9, deep: 16 } }],
+    // Deep stairs, and walls only between broad windows.
+    ['warehouse', 8, { plot: { wide: 16, deep: 16 } }],
   ] as const)('of %s, seed %d, %j: nobody goes through the flat or the bedroom of others', async (from, seed, more) => {
     expect(wrong(inside(await outer(from, seed, more), seed))).toEqual([])
   }, 60_000) // prettier-ignore
@@ -46,6 +49,23 @@ describe('homes', () => {
     },
     30_000,
   )
+
+  test('in a narrow house in a row have what one needs, also when the front door leads into a room for that', () => {
+    const needed = ['living', 'kitchen', 'bath', 'bedroom']
+    for (const deep of [7, 8]) {
+      const house = atOnce(withInside(shellHouse(4, deep, 2), 'a'))
+      expect([deep, needed.filter((kind) => !count(house, kind))]).toEqual([deep, []])
+    }
+    expect(count(atOnce(withInside(shellHouse(3.3, 7), 'a', { kitchen: 'left' })), 'kitchen')).toBe(1)
+    const found: string[] = []
+    for (const wide of [3.3, 4, 5])
+      for (const deep of [7, 10])
+        for (const storeys of [1, 2, 3])
+          for (const seed of [1, 2])
+            for (const text of wrong(inside(shellHouse(wide, deep, storeys), seed)))
+              found.push(`${wide} x ${deep} m, ${storeys} storeys, seed ${seed}: ${text}`)
+    expect(found).toEqual([])
+  }, 60_000)
 
   test('of somebody with many wishes take no longer in one step than others', () => {
     const wishes: Wishes = { bedrooms: 12, baths: 6, rooms: ['dining', 'study', 'sitting', 'storeroom'] }
@@ -125,3 +145,27 @@ test('in houses of all kinds one gets into each room, and each home has what one
     }
   expect(found).toEqual([])
 }, 120_000)
+
+describe('the sweep sees', () => {
+  const flats = () => inside(shellHouse(15, 11, 3), 1)
+
+  test('a flat without a kitchen beside one that has all', () => {
+    const house = flats()
+    expect(wrongHomes(house)).toEqual([])
+    const [, floor] = house.floors
+    const kitchens = floor!.rooms.filter((room) => nameOf(room) === 'kitchen')
+    expect(kitchens.length).toBeGreaterThan(1)
+    Object.assign(kitchens[0]!, { id: 'study-9' })
+    expect(wrongHomes(house)).toEqual([expect.stringContaining('home without a kitchen')])
+  }, 30_000)
+
+  test('a room upstairs that has lost its door, also a small one', () => {
+    const house = inside(shellHouse(8, 7, 2), 1)
+    expect(wrong(house)).toEqual([])
+    const [, floor] = house.floors
+    const room = floor!.rooms.find((one) => nameOf(one) === 'bath')!
+    for (const wall of floor!.walls)
+      wall.openings = wall.openings.filter((one) => one.type === 'window' || !openingRooms(floor!, wall, one).includes(room)) // prettier-ignore
+    expect(wrongInside(house)).toContain(`nobody gets to ${room.id} on ${floor!.id}`)
+  }, 30_000)
+})

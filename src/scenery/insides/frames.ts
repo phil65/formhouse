@@ -196,7 +196,7 @@ function flatCost(part: Rect, shell: Shell, open: readonly Rect[]): number {
 /** What it costs that one walks through a room and not through a hall, and that this room is dark. */
 const THROUGH_ROOM = 8
 const DARK = 30
-const HALL_MOST = 24
+const HALL_MOST = 30
 const LANDING_MOST = 36
 /** What it costs when one doesn't come into the house in the hall. */
 const NOT_AT_DOOR = 16
@@ -258,16 +258,20 @@ class Best {
   constructor(
     readonly shell: Shell,
     readonly most: number,
+    readonly isAnywhere = false,
   ) {}
-  /** The ways to put blocks around it. A hub that is not where one comes in counts only as long as there is none that is. */
+  /**
+   * The ways to put blocks around it. A hub that is not where one comes in counts only as long as there is none that is, but with
+   * `isAnywhere` as well.
+   */
   look(middle: Middle | undefined): void {
-    if (!middle || (this.#isAtDoor && !middle.isAtDoor)) return
+    if (!middle || (this.#isAtDoor && !middle.isAtDoor && !this.isAnywhere)) return
     for (const parts of around(middle.hub, this.shell.rect)) {
       if (!parts.length) continue
       const frame = frameOf(middle, parts, this.shell)
       if (!frame) continue
-      if (middle.isAtDoor && !this.#isAtDoor) this.#all.clear()
-      this.#isAtDoor = middle.isAtDoor
+      if (middle.isAtDoor && !this.#isAtDoor && !this.isAnywhere) this.#all.clear()
+      this.#isAtDoor ||= middle.isAtDoor
       const key = keyOf(middle.is, parts)
       if (frame.cost < (this.#all.get(key)?.cost ?? Infinity)) this.#all.set(key, frame)
     }
@@ -306,8 +310,14 @@ function sidesOf(shell: Shell, stairs: Rect, landing: number): [number[], number
 export const STAIRS_TAKE = 3.9
 
 /** The ways to divide a storey around stairs that begin at their south side. */
-function framesAround({ isOpen, areFlats }: Storey, shell: Shell, stairs: Rect, landing: number): Frame[] {
-  const best = new Best(shell, MOST_FRAMES)
+function framesAround(
+  { isOpen, areFlats }: Storey,
+  shell: Shell,
+  stairs: Rect,
+  landing: number,
+  isAnywhere: boolean,
+): Frame[] {
+  const best = new Best(shell, MOST_FRAMES, isAnywhere)
   const [wests, souths, easts, norths] = sidesOf(shell, stairs, landing)
   for (const w of wests)
     for (const e of easts)
@@ -361,9 +371,10 @@ const UNDIVIDED = 30
 
 /**
  * `storeys`: from the one with the door to the last one that is to be reached. The stairs go up in one place, one flight over
- * the other. The best places for them, none when they have no room.
+ * the other. The best places for them, none when they have no room. Those where
+ * the front door leads right to them, if there are any; `isAnywhere`: the others as well.
  */
-export function* placesOf(storeys: readonly Storey[], rise: number): Steps<Place[]> {
+export function* placesOf(storeys: readonly Storey[], rise: number, isAnywhere = false): Steps<Place[]> {
   const size: [number, number] = [STAIRS_WIDE, deepFor(rise)]
   const landing = storeys.some(({ isWay }) => isWay) ? NARROW_LANDING : LANDING
   /** Where one is like another below it, that has been divided already. */
@@ -394,7 +405,8 @@ export function* placesOf(storeys: readonly Storey[], rise: number): Steps<Place
       let total = cost
       for (const [i, storey] of storeys.entries()) {
         const { high, isWay } = storey
-        const frames = high || isWay ? [] : (made[alike[i]!] ?? framesAround(storey, shells[i]!, stairs, landing))
+        const frames =
+          high || isWay ? [] : (made[alike[i]!] ?? framesAround(storey, shells[i]!, stairs, landing, isAnywhere))
         made.push(frames)
         total += high || isWay ? 0 : (frames[0]?.cost ?? UNDIVIDED)
       }
@@ -408,9 +420,9 @@ export function* placesOf(storeys: readonly Storey[], rise: number): Steps<Place
     }
   }
   // Where the front door leads into another room than the stairs, all go through that: only when it can't be otherwise.
-  const good = found.filter(({ storeys: all }) =>
-    storeys.every(({ high, isWay }, i) => high || isWay || all[i]![0]?.isAtDoor),
-  )
+  const good = isAnywhere
+    ? []
+    : found.filter(({ storeys: all }) => storeys.every(({ high, isWay }, i) => high || isWay || all[i]![0]?.isAtDoor))
   // Not three times nearly the same place.
   const some: typeof found = []
   for (const one of (good.length ? good : found).sort((a, b) => a.total - b.total)) {
@@ -468,7 +480,7 @@ export function framesFrom(shell: Shell, most: number): Frame[] {
   const turned = turnedShell(shell, quarters)
   const { rect } = turned
   const [from, to] = (() => {
-    const door = way && turned.holes.find(({ edge, isWayIn, kind }) => edge === 1 && (isWayIn || kind === 'door'))
+    const door = way && turned.holes[shell.holes.indexOf(way)]
     const middle = (rect[0] + rect[2]) / 2
     return door ? [door.from, door.to] : [middle - 0.5, middle + 0.5]
   })()
