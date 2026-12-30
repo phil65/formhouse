@@ -3,6 +3,7 @@ export { buildSeeThrough, buildStructure } from './structure.js'
 export { buildObject } from './objects.js'
 export { type DoorLeaf, type HouseLeaf, leafOf, leavesIn } from './moving.js'
 export { boundsOf, placeObject, roomBox } from './placing.js'
+export { buildInParts, showBuilt } from './built.js'
 export { type CameraPose, fitting, FOV, hasUnderlays, poseOf, resolve } from './poses.js'
 export { buildUnderlays, showUnderlays } from './underlays.js'
 export {
