@@ -69,14 +69,14 @@ type Topic = Skill & { simple?: string; byNote?: true }
 const topics = (examples: Examples): Topic[] => [
   {
     name: 'lines',
-    description: 'For cables and pipes in the walls: other kinds, corners, through a floor, measured ones, drilling.',
+    description: 'For cables and pipes: other kinds, corners, through a floor, drilling.',
     simple:
       'A cable to a socket that is there: add("power", {stops: ["fusebox", "socket-2"], state: "planned"}), its way is laid by itself; say that an electrician has to lay it. Never say a wall is free of cables.',
     body: LINES,
   },
   {
     name: 'patterns',
-    description: 'For wallpaper, tiles, fabric or a sign as SVG: seams, sizes.',
+    description: 'For wallpaper, tiles, fabric or a sign as SVG: seams.',
     simple:
       'Stripes: pattern("stripes", {svg: one tile with a viewBox, size: [width, height] in metres}), then "stripes" is a surface.',
     body: PATTERNS,
@@ -88,12 +88,12 @@ const topics = (examples: Examples): Topic[] => [
   },
   {
     name: 'cuts',
-    description: 'For custom parts with cut-outs (sinks, niches, bowls), panelled doors, open cupboards.',
+    description: 'For cut-outs (sinks, niches, bowls), panelled doors, open cupboards.',
     body: CUTS_GUIDE,
   },
   {
     name: 'rooms',
-    description: 'For new houses and rooms.',
+    description: 'For houses and rooms.',
     simple:
       'growPlan(wishes), growRooms(wishes), addRoom({beside: id, side: "east", size: [4, 3], from}), split(id, {side, size}), join(a, b), addStorey(), moveWall(id, 1).',
     body:
@@ -102,13 +102,19 @@ const topics = (examples: Examples): Topic[] => [
   },
   {
     name: 'floor-plan',
-    description: 'For rebuilding the house from a floor plan. Always read it before.',
+    description: 'For rebuilding from a floor plan. Always read it before.',
     body: floorPlanGuide(examples),
   },
   {
     name: 'joints',
-    description: 'For custom parts that open: doors, drawers, lids.',
+    description: 'For parts that open: doors, drawers, lids.',
     body: JOINTS_GUIDE,
+  },
+  {
+    name: 'builds',
+    description: 'For several things of one program, with something to set: a stadium, stalls, a fence.',
+    simple: 'Read it before: build() keeps the program, add() only what came of it.',
+    body: BUILDS,
   },
   {
     name: 'quantities',
@@ -124,7 +130,7 @@ const topics = (examples: Examples): Topic[] => [
   },
   {
     name: 'underlay',
-    description: 'For a plan or aerial picture to scale under a floor or the plot, to draw over.',
+    description: 'For a plan or aerial picture to draw over.',
     body: UNDERLAY_GUIDE,
   },
   {
@@ -168,6 +174,32 @@ const MEANT = `The house says of a thing what it is, and the notes follow from t
 - set(id, {solid: false}): it takes no room. For a beam under the roof, the cable of a hanging lamp, a garland, and for flat stairs that only open the ceiling over a room: {type: "stairs", size: [w, d, 0.05], solid: false}. Nothing is held against it any more, and of it only that it is in a room of its floor, or outside on the plot. Nobody climbs it: the way up needs stairs that take room. In a film the camera goes through it, but it still hides what is behind it. Never for furniture, nor for anything one walks around.
 - set(id, {group: "stadium"}) on each part of one building: its stands, roof and pylons may touch and stand in each other. Any name, the same on all of them. Walls, doors and every other thing are held against each part as before. Not for things that only stand close together.
 - null takes each of them away again; house.text(id) shows them. Another type or another file (from) is another thing: as and solid go with the old one unless the same set() says them, group stays.`
+
+const BUILDS = `build(id, {code, options, at, rotation, floor, seed}): one program makes several things together and stays with the house, so that you, another agent or the person can change one number later. What add() makes from a loop is only its result. For one chair add() is enough; take a build for what has rows, copies, or measures that hang together.
+build("market", {at: [12, -8], code: \`
+export const options = {
+  stalls: { type: "integer", minimum: 1, maximum: 12, default: 5 },
+  awning: { type: "string", format: "color", default: "#b5483a" },
+} as const
+const APART = 3.2
+export default function market({ stalls, awning }, dice) {
+  const stall = (i) => thing("stall-" + (i + 1), { at: [(i - (stalls - 1) / 2) * APART, 0], rotation: 0, name: "Stall", parts: [
+    { name: "table", shape: "box", size: [2.4, 0.9, 0.85], surface: "wood" },
+    { name: "posts", shape: "box", size: [0.06, 0.06, 2.4], at: [1.25, 0.65, 0], mirror: "xy", surface: "wood" },
+    { name: "roof", shape: "box", size: [2.8, 1.7, 0.05], at: [0, 0, 2.4], surface: awning },
+  ] })
+  return { things: [Array.from({ length: stalls }, (_, i) => stall(i)), thing("bench", { type: "bench", at: [0, 5] })] }
+}\`})
+- The program knows nothing of the house: no house, add, check or pattern, no Math.random. thing(name, fields) takes the fields of add() but no place in words: at: [x, y] in metres from the point where the build stands, rotation in degrees. Let that be the point that stays when it grows: the middle, or the corner by the house. Its result goes into things; lists in lists and false are fine. arc({…}), arcPoints({…}) and offset(points, by) are there. Patterns are drawn before, with pattern(), and used by name.
+- Names stay the same when an option changes: "stall-3", "row-12", for things and for parts. Changes by hand are kept by them.
+- options, at most 12: numbers with minimum, maximum and default (multipleOf: steps), {type: "string", enum: […]}, {type: "string", format: "color"}, {type: "boolean"}. What people would want to set: how many, how long, colors. Other measures are constants on top.
+- dice.between(name, from, to), .whole, .pick(name, list), .chance(name, share): the same every time; another seed is another throw.
+- In the house its things are "market.stall-1" and so on, with the group "market": they may touch. Everything works on them as on others, and what you or the person change there stays when the program runs again. A thing that was moved keeps its distance from where the program puts it, so it goes along when that moves: you are told from where to where.
+- set("market", {options: {stalls: 8}}) or {at}, {rotation}: makes it again. remove, look and select take "market" for all of it.
+- build("market") reads it: code, options with their ranges, things, byHand = what was changed since the program made it. Change the program by its text: build("market", {code: build("market").code.replace("APART = 3.2", "APART = 4")}). For more than a few lines give the whole text anew; options go into the same call. build() lists the ids.
+- fresh: true beside the other fields makes it without what was changed by hand.
+- A second one of the same program: build("market-2", {like: "market", at: [40, 0], options: {stalls: 3}}). A change of the program goes for both.
+- A change of something the program makes belongs into the program; set() on one of its things is for the exception.`
 
 const ROOMS = `Each does all of it in one step: walls that meet, outlines, a door, a roof. When it doesn't fit nothing changes, and the error says what would. What comes out are ordinary walls, rooms and doors: change them one by one afterwards. Sizes in metres, from the middle of one wall to that of the next.
 - Only for a whole new home. growPlan({people: 4, area: 130, storeys: 2, kitchen: "back", rooms: ["study"], seed: 7}) replaces the whole house including the plot and things, keeping its name. Returns room ids; some 0.2 s each, and its warnings are in problems(). Look at each floor and tell the person what couldn't fit. To change the present house use the other calls below.

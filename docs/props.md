@@ -45,7 +45,8 @@ export default function armchair(where: Where, dice: Dice, set: OptionsOf<typeof
   build on shapes whose bounds don't follow trivially from their fields (`sheet`, smooth `outline`, slanted `tube`). Refuses `put`.
 - **`arc({ center, radius, from, to, z })`**, **`arcPoints({ center, radius, from, to, steps })`**, and **`offset(points, by)`** build lying arcs for
   `tube`/`repeat`, 2D corners on a circle or ellipse for `outline`/`holes`, and sharp-cornered outward (`by > 0`) or inward (`by < 0`) outline offsets
-  for frames, rims and inlays.
+  for frames, rims and inlays. All of these are there only while the function runs, not in constants on top. A file that has a function or a constant of
+  its own called `group`, `box`, `arc`, `arcPoints` or `offset` keeps that one.
 - **`dice`** is chance by name: `between`, `whole`, `pick`, `chance`. The same name and seed always give the same number, so one more decision
   changes none of the others: name them after what they are for.
 - **`where.high`** is how high the room is, 2.5 where nobody knows. A piece hears nothing else: where it stands depends on how large it is.
@@ -189,7 +190,7 @@ For an editor of such files there is `checkProp(text, { options, seed, high, loo
   building on it.
 - `propText(object)` goes the other way round. A copy gives back its text, `options`, `seed`, `look`, `changes` and `files`, and its `product` and `mass` where they are not those of the file; else both are in the `meta` of the text. Of a piece from the workshop the sliders become
   `options`, and its programs run in the file with small functions in the place of those they had. It runs the text and compares. Where that can't be done
-  (`mine()`, `box()`, or programs that make something else by now), the file has the parts as they are, and `fixed` says why.
+  (`mine()`, or programs that make something else by now), the file has the parts as they are, and `fixed` says why.
 - A thing that is only in one house stays there. No house has to be cut into files.
 
 ## Standard pieces

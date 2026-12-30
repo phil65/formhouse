@@ -1387,3 +1387,43 @@ describe('box, group, arc, arcPoints and offset in .prop.ts', () => {
     expect(res.parts).toHaveLength(2)
   })
 })
+
+describe('helpers that came later', () => {
+  const box = "part('b', { shape: 'box', size: [0.2, 0.2, 0.2], surface: 'wood' })"
+  const file = (body: string, top = '') => `${top}\nexport default function () {\n${body}\n}`
+
+  test.each([
+    ['const box = (name) => part(name, { shape: "box", size: [1, 1, 1], surface: "wood" })', 'box("a")'],
+    ['function group() { return part("a", { shape: "box", size: [1, 1, 1], surface: "wood" }) }', 'group()'],
+  ])('a file keeps a name of its own: %s', async (top, call) => {
+    const { problems, parts } = await checkProp(file(`return { parts: [${call}] }`, top))
+    expect(problems).toEqual([])
+    expect(parts?.map(({ name }) => name)).toEqual(['a'])
+  })
+
+  test('but part is what it is', async () => {
+    const { problems } = await checkProp(file('return { parts: [] }', 'const part = 1'))
+    expect(problems[0]!.message).toContain('part is there already')
+  })
+
+  test('a part that was changed since is checked again', async () => {
+    const measured = await checkProp(
+      file(`const b = ${box}; box({ ...b, shape: 'tube', path: 5 }); return { parts: [b] }`),
+    )
+    expect(measured.problems[0]!.message).toContain('path')
+    expect(measured.problems[0]!.message).not.toContain('TypeError')
+    const grouped = await checkProp(
+      file(`const b = ${box}; return { parts: group('g', { parts: [{ ...b, cut: 5 }], rotate: 30 }) }`),
+    )
+    expect(grouped.problems[0]!.message).toContain('cut')
+    expect(grouped.problems[0]!.message).not.toContain('TypeError')
+  })
+
+  test('a group that would become thousands of parts is refused', async () => {
+    const many = `part('b', { shape: 'box', size: [0.1, 0.1, 0.1], at: [0.1, 0, 0], mirror: 'xy', surface: 'wood', repeat: { count: 1000, step: [0.001, 0, 0] } })`
+    const { problems } = await checkProp(
+      file(`return { parts: group('g', { parts: [${many}], rotate: [10, 20, 30] }) }`),
+    )
+    expect(problems[0]!.message).toContain('more than 2000 parts')
+  })
+})

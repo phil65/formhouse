@@ -252,6 +252,7 @@ export function fieldFaults(value: unknown): Fault[] {
   each(value.circuits, '', 'circuit')
   each(value.underlays, '', 'underlay')
   each(value.films, '', 'film')
+  each(value.builds, '', 'build')
   return problems
 }
 
@@ -296,6 +297,18 @@ function checkRelations(house: House, say: Say) {
   for (const film of house.films ?? []) {
     if (films.has(film.id)) say(`film "${film.id}"`, 'the id is already in use by another film', film, 'id')
     films.add(film.id)
+  }
+  const builds = new Set<string>()
+  for (const build of house.builds ?? []) {
+    const where = `build "${build.id}"`
+    const other = seen.get(build.id)
+    if (other) say(where, `the id is already in use (${other})`, build, 'id')
+    if (builds.has(build.id)) say(where, 'the id is already in use by another build', build, 'id')
+    builds.add(build.id)
+    if (!Object.hasOwn(house.sources ?? {}, build.from))
+      say(where, `sources has no program "${build.from}"`, build, 'from')
+    if (build.floor !== undefined && !house.floors.some(({ id }) => id === build.floor))
+      say(where, `there is no floor "${build.floor}"`, build, 'floor')
   }
 
   const ccw = (where: string, item: { outline: P2[] }) => {

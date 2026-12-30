@@ -1,19 +1,23 @@
 /** Runs the file of a prop: options, and a function that gives back parts and what stands on them. */
-import { type Box, partBoxes } from '../house/catalog.js'
+import { partBoxes } from '../house/catalog.js'
 import { placed, transformPart, turnPose } from '../house/expand.js'
-import { arcOf, arcPointsOf, offsetOutline } from '../house/outline.js'
 import type { Prop, PropFault } from '../house/props.js'
 import { isRecord, LONGEST_PART } from '../house/shapes.js'
 import type { HouseObject, P3, Part } from '../house/schema.js'
 import { validateObject } from '../house/validate.js'
 import { CodeError, fail, type RunOptions } from '../sandbox/code.js'
 import { type Level, type Meta, metaIn } from '../meta.js'
+import { arc, arcPoints, offset } from './arc.js'
 import { type Generator, generatorOf, type Help, NO_FUNCTION } from '../sandbox/generator.js'
 import { type Options, optionsIn, type OptionValues } from '../sandbox/options.js'
 import { got } from '../sandbox/words.js'
 
 /** The functions there are in the file of a piece. */
 export const HELPERS = ['part', 'put', 'group', 'box', 'arc', 'arcPoints', 'offset'] as const
+/** Files from before these were there may have functions of their own by such names. */
+const LATER = HELPERS.slice(2)
+/** Parts that one call of `group` or `box` takes or makes: no time limit stops what the host does in a call. */
+const MOST_AT_ONCE = 2000
 
 /** Milliseconds for one run. */
 export const ONE = 3000
@@ -108,7 +112,13 @@ const round = (n: number) => Math.round(n * 1e4) / 1e4 + 0
 /** Reads it, which runs what stands outside of its function: once for as many options and seeds as there are. */
 export async function programOf(text: string, limits: RunOptions = {}): Promise<PropProgram | PropFault[]> {
   try {
-    const generator = generatorOf(text, { timeout: ONE, most: LARGEST, helpers: HELPERS, refuse: REFUSE })
+    const generator = generatorOf(text, {
+      timeout: ONE,
+      most: LARGEST,
+      helpers: HELPERS,
+      yielding: LATER,
+      refuse: REFUSE,
+    })
     const found = await generator.constants(['options', 'meta'], limits)
     const { options, wrong } = optionsIn(found.options)
     if (wrong.length)
@@ -135,15 +145,6 @@ interface MadeEntry {
   line: number | undefined
   /** Consumed by `group(…)`: its name may be used again, and `lost()` won't warn on it. */
   grouped?: boolean
-}
-
-function pure<T>(work: () => T): T {
-  try {
-    return work()
-  } catch (problem) {
-    if (problem instanceof Error) throw fail(problem.message)
-    throw problem
-  }
 }
 
 const isSpot = (v: unknown): v is P3 =>
@@ -175,6 +176,7 @@ async function runOnce(
   const measure = (given: unknown): BoxBounds => {
     const list = (Array.isArray(given) ? given.flat(Infinity) : [given]).filter(Boolean)
     if (!list.length) throw fail('box(parts): give at least one part')
+    if (list.length > MOST_AT_ONCE) throw fail(`box(parts): ${list.length} parts, at most ${MOST_AT_ONCE}`)
     const parts: Part[] = []
     for (const one of list) {
       if (!isRecord(one)) throw fail(`box(parts): expected a part from part(…) or group(…), got ${got(one)}`)
@@ -184,11 +186,8 @@ async function runOnce(
         throw fail(
           `box() can't measure put "${String(one.id ?? '')}": another file only runs after this one has finished`,
         )
-      if (call?.helper === 'part') {
-        parts.push(one as unknown as Part)
-        continue
-      }
       if (typeof one.shape === 'string') {
+        // Also one that part(…) made: it may have been changed since.
         const wrong = wrongPiece({ parts: [one as unknown as Part] })
         if (wrong) throw fail(`box(): ${wrong}`)
         parts.push(one as unknown as Part)
@@ -196,9 +195,13 @@ async function runOnce(
       }
       throw fail(`box(parts): expected a part from part(…) or group(…), got ${got(one)}`)
     }
-    const boxes: Box[] = parts.flatMap(partBoxes)
-    const min = [0, 1, 2].map((i) => Math.min(...boxes.map((b) => b.min[i]!))) as P3
-    const max = [0, 1, 2].map((i) => Math.max(...boxes.map((b) => b.max[i]!))) as P3
+    const [min, max]: [P3, P3] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]] // prettier-ignore
+    for (const part of parts)
+      for (const own of partBoxes(part))
+        for (const i of [0, 1, 2] as const) {
+          min[i] = Math.min(min[i], own.min[i])
+          max[i] = Math.max(max[i], own.max[i])
+        }
     const [left, front, bottom] = min.map(round) as P3
     const [right, back, top] = max.map(round) as P3
     const size = max.map((v, i) => round(v - min[i]!)) as P3
@@ -242,8 +245,15 @@ async function runOnce(
         throw fail(`${own}: parts must come from part(…), put(…) or group(…), got ${got(one)}`)
       call.grouped = true
       if (call.helper === 'part') {
+        // It may have been changed since.
+        const broken = wrongPiece({ parts: [one as unknown as Part] })
+        if (broken) throw fail(`${own}: ${broken}`)
         const result = transformPart(one as unknown as Part, op)
         if (typeof result === 'string') throw fail(`${own}: ${result}`)
+        if (out.length + result.length > MOST_AT_ONCE)
+          throw fail(
+            `${own}: more than ${MOST_AT_ONCE} parts come of it. Turned out of its plane, a part with mirror or repeat becomes one part for each copy: take fewer copies`,
+          )
         for (let i = 0; i < result.length; i++) {
           const item = result[i]!
           const suffix = result.length > 1 ? ` ${i + 1}` : ''
@@ -289,19 +299,17 @@ async function runOnce(
   }
   const help: Help = (helper, name, fields, line) => {
     if (helper === 'box') return measure(name)
-    if (helper === 'arc') return pure(() => arcOf(name))
-    if (helper === 'arcPoints') return pure(() => arcPointsOf(name))
-    if (helper === 'offset') return pure(() => offsetOutline(name, fields))
+    if (helper === 'arc') return arc(name)
+    if (helper === 'arcPoints') return arcPoints(name)
+    if (helper === 'offset') return offset(name, fields)
     if (helper === 'group') return groupOf(name, fields, line)
     if (typeof name !== 'string' || !name.trim()) throw fail(`${helper}(name, { … }): the name is missing`)
     if (!isRecord(fields)) throw fail(`${helper}("${name}", { … }): the fields are missing`)
-    const existing = made.get(name)
-    if (existing && !existing.grouped) throw fail(`there is a "${name}" already: each has a name of its own`)
     const plain = Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined))
     const own = helper === 'part' ? { ...plain, name } : { ...plain, id: name }
     const wrong = helper === 'part' ? wrongPiece({ parts: [own as unknown as Part] }) : wrongPut(own)
     if (wrong) throw fail(wrong)
-    made.set(name, { helper: helper as 'part' | 'put', line })
+    reserve(name, helper as 'part' | 'put', line)
     return own
   }
   let value: unknown

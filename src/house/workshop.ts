@@ -101,10 +101,14 @@ export const forWorkshop = (type: string) => !isStairs(type) && Object.hasOwn(CA
 /** Gives every part a name of its own. */
 export function named(parts: Part[]): Part[] {
   const taken = new Set<string>()
+  /** Up to where the numbers of a name are taken: a stadium has thousands of boxes. */
+  const last = new Map<string, number>()
   return parts.map((part) => {
     const base = part.name?.trim() || part.shape
     let name = base
-    for (let i = 2; taken.has(name); i++) name = `${base}-${i}`
+    let i = last.get(base) ?? 1
+    while (taken.has(name)) name = `${base}-${++i}`
+    last.set(base, i)
     taken.add(name)
     return { ...part, name }
   })

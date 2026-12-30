@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { arc, arcPoints, offset } from '../src/agent/arc'
+import { arc, arcPoints, offset } from '../src/props/arc'
 import { rebuild } from '../src/agent/carpentry'
 import { createTools } from '../src/agent/tools'
 import { partGeometry } from '../src/build/shapes'

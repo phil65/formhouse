@@ -1,7 +1,7 @@
-/** Geometry helpers in agent programs (`arc`, `arcPoints`, `offset`), turning plain errors into sandbox `fail`s. */
+/** Geometry helpers in programs (`arc`, `arcPoints`, `offset`): what is wrong with a call is an error at its line. */
 import { arcOf, arcPointsOf, offsetOutline } from '../house/outline.js'
 import type { P2, P3 } from '../house/schema.js'
-import { fail } from './program.js'
+import { fail } from '../sandbox/code.js'
 
 function run<T>(work: () => T): T {
   try {
