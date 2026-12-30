@@ -28,6 +28,8 @@ All notable changes to **formhouse** are documented in this file.
 - **`bevel`** in the place of `round`, on a box or an outline: edges that are cut off flat.
 - **Arches and round windows**: `arch` on a window, door, glass door or passage is the height of its rounded top (half the width = half a circle, less = a flat arch, more = a pointed one), `round` the radius of its corners, up to a round
   window. The wall, frame, panes, leaf and shutters follow. An older formhouse refuses a house that has one.
+- **Roofs that are steep at the eaves and flatter above, and round ones**: `mansard` (on all sides), `gambrel` (with gables) and `barrel`. `pitch` is that of the upper part (0 = flat on top), `steep` and `kink` the pitch and the height
+  of the lower one. Rooms right under them, skylights and solar panels follow. The part `roof` has the same as `form`. An older formhouse refuses a house that has one.
 - **A look may choose among several pieces for a kind**: `kinds: { chair: ["shell.prop.ts", "spindle.prop.ts"] }` is rolled once per house, as lists in `values` are, so all chairs of a house match. And a kind may name another piece or room that comes along,
   by its name: `{ armchair: "sofa" }`; it is one step, never a chain. For hosts: a value of `look.kinds` may be a list now, and `filesOf` names the file this house has rolled.
 - **`examples/midcentury/`**: a look with ten pieces of its own: sofa, armchair, chair, table, bed, floor lamp, coffee table, dresser, nightstand and wardrobe.

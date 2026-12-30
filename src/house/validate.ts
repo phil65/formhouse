@@ -6,6 +6,7 @@ import { curveFault } from './doors.js'
 import { hullOf } from './hull.js'
 import { copiesOf, feetOf, MOST_COPIES } from './expand.js'
 import { closest, entries } from './find.js'
+import { kinkFault } from './roof.js'
 import { canMirror } from './stairs.js'
 import { CSS_COLORS, cssColor, FINISHES, SURFACE_FIELDS, TEXTURES } from './surface.js'
 import { area, wallLength } from './plan.js'
@@ -352,6 +353,8 @@ function checkRelations(house: House, say: Say) {
 
   for (const roof of house.roofs) {
     const [w, s, e, n] = roof.rect
+    const kink = kinkFault(roof)
+    if (kink) say(`roof "${roof.id}"`, kink[0], roof, kink[1])
     for (const item of roof.items) {
       const [x, y] = item.position
       if (x < w || x > e || y < s || y > n) {

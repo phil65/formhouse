@@ -13,6 +13,7 @@ import { blankFlat } from '../src/house/blank'
 import { testHouse } from './house'
 import { outlineOf } from '../src/house/doors'
 import { area, floorElevation } from '../src/house/plan'
+import { roofFootprint, roofHeight, roofPolygons } from '../src/house/roof'
 import type { House, Opening, P2, P3, Roof, Wall } from '../src/house/schema'
 import { CUT_HEIGHT } from '../src/house/schema'
 
@@ -239,6 +240,10 @@ const variants: [string, House][] = [
   ['an L-shaped house', lShape()],
   ['a box without a roof', box()],
   ['a hip roof', box((h) => (h.roofs = [gable('r', [-0.15, -0.15, 8.15, 6.15], 'x', { type: 'hip' })]))],
+  ...(['mansard', 'gambrel', 'barrel'] as const).map((type): [string, House] => [
+    `a ${type} roof`,
+    box((h) => (h.roofs = [gable('r', [-0.15, -0.15, 8.15, 6.15], 'x', { type, pitch: type === 'barrel' ? 60 : 25 })])),
+  ]),
   ['a shed roof', box((h) => (h.roofs = [gable('r', [-0.15, -0.15, 8.15, 6.15], 'x', { type: 'shed', pitch: 12 })]))],
   ['arches and round windows', box((h) => (h.floors[0]!.walls = curved()))],
   [
@@ -370,6 +375,75 @@ describe('walls', () => {
         for (const c of corners) expect(c.z).toBeLessThan(2.65 + Math.min(c.y + 0.15, 6.15 - c.y) + 1e-3)
       }
     }
+  })
+})
+
+describe('roofs steep below and flatter above', () => {
+  const rect: Roof['rect'] = [-0.15, -0.15, 8.15, 6.15]
+  const kinked = (type: Roof['type'], more: Partial<Roof> = {}) => gable('r', rect, 'x', { type, pitch: 25, ...more })
+  const tan = (degrees: number) => Math.tan((degrees * Math.PI) / 180)
+  const under = (roof: Roof, x: number, y: number) => roofHeight(roof, x, y) - roof.eaves
+
+  test('are as high as their two pitches say', () => {
+    const gambrel = kinked('gambrel', { steep: 60, kink: 1.5 })
+    const at = 1.5 / tan(60)
+    expect(under(gambrel, 4, -0.15)).toBeCloseTo(0, 6)
+    expect(under(gambrel, 4, -0.15 + at)).toBeCloseTo(1.5, 6)
+    expect(under(gambrel, 4, 3)).toBeCloseTo(1.5 + (3.15 - at) * tan(25), 6)
+    // Upright gables here, a slope there.
+    expect(under(gambrel, -0.15, 3)).toBeCloseTo(under(gambrel, 4, 3), 6)
+    expect(under({ ...gambrel, type: 'mansard' }, -0.15, 3)).toBeCloseTo(0, 6)
+    const flat = kinked('mansard', { pitch: 0 })
+    expect(under(flat, 4, 3)).toBeCloseTo(2.2, 6)
+    expect(under(flat, 2, 2)).toBeCloseTo(2.2, 6)
+    expect(roofPolygons(flat)).toHaveLength(5)
+    // The arc of a circle.
+    const barrel = kinked('barrel', { pitch: 60 })
+    const radius = 3.15 / Math.sin(Math.PI / 3)
+    expect(under(barrel, 4, 3)).toBeCloseTo(radius * 0.5, 6)
+  })
+
+  test('cover the house without a gap', () => {
+    for (const type of ['mansard', 'gambrel', 'barrel'] as const) {
+      for (const pitch of [0, 25, 60]) {
+        const roof = kinked(type, { pitch })
+        const [w, s, e, n] = roofFootprint(roof)
+        const sum = roofPolygons(roof).reduce((all, { outline }) => all + area(outline), 0)
+        expect(sum).toBeCloseTo((e - w) * (n - s), 6)
+      }
+    }
+  })
+
+  test('hang only a little over the walls at their eaves', () => {
+    const [w, s] = roofFootprint(kinked('gambrel', { overhang: 0.5 }))
+    expect(w).toBeCloseTo(-0.65, 6)
+    expect(roofHeight(kinked('gambrel', { overhang: 0.5 }), 4, s)).toBeCloseTo(2.65 - 0.25, 6)
+  })
+
+  test('the walls under them end at them, snow lies on the flat part only', () => {
+    for (const type of ['mansard', 'gambrel', 'barrel'] as const) {
+      const roof = kinked(type, { pitch: type === 'barrel' ? 70 : 25 })
+      const made = box((h) => {
+        h.roofs = [roof]
+        h.scene.season = 'winter'
+      })
+      const built = outside(made)
+      const highest = under(roof, 4, 3) + 2.65
+      expect(top(triangles(part(built, 'e')))).toBeCloseTo(type === 'mansard' ? 2.65 + 0.3 * tan(70) : highest, 2)
+      for (const id of ['s', 'e', 'n', 'w'])
+        for (const { corners } of triangles(part(built, id)))
+          for (const c of corners) expect(c.z).toBeLessThan(roofHeight(roof, c.x, c.y) + 1e-3)
+      const snow = triangles(part(built, 'r')).filter((t) => t.material === 'snow')
+      expect(snow.length).toBeGreaterThan(0)
+      for (const { corners } of snow) for (const c of corners) expect(c.z).toBeGreaterThan(2.65 + 0.7)
+    }
+  })
+
+  test('a wing with one runs on into the main roof', () => {
+    const made = lShape()
+    const [main, wing] = made.roofs as [Roof, Roof]
+    const joined = joinRoofs([main, { ...wing, type: 'gambrel', pitch: 25, steep: 60, kink: 1 }])
+    expect(joined[1]!.rect[3]).toBeGreaterThan(wing.rect[3] + 0.5)
   })
 })
 

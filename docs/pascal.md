@@ -18,6 +18,7 @@ file as the result stay.
 | 6 | [A sentence for open wishes](#6-a-guide-for-open-wishes) | small | small |
 | 7 | [Who made a step](#7-who-made-a-step): decided against | | |
 | 8 | [Places on own pieces](#8-places-on-own-pieces) | large | medium |
+| 9 | [Shapes and roofs](#9-shapes-and-roofs): the first round is built | medium | medium |
 
 **Built:** 1 to 4, 6 and the repairs [found on the way](#found-on-the-way-to-repair). They are answers to the agent and change nothing in the format.
 
@@ -151,6 +152,38 @@ frequent than things on top. A cushion on an own armchair lies on its back.
 A file with these fields can't be read by versions before them. Older houses need nothing; whoever wants places on their pieces asks the agent once: "Go through my own furniture and
 mark every board, seat and table top on which things can stand with `rest: true`. Change nothing else."
 
+## 9. Shapes and roofs
+
+**There.** Doors and windows are `rectangle`, `rounded` or `arch` (`packages/nodes/src/{door,window}`), a segment of a roof is one of seven types
+(`packages/core/src/schema/nodes/roof-types.ts`), and pieces are cut by any solid, with a library (`packages/geometry-script/src/cut.ts`).
+
+**Here, built 2026-12-30.** A few general words, no list of special cases:
+
+- **Pieces**: `cut` takes any shape with an inside and cuts it with any other, in any direction, also with `keep: true` for what both have in common;
+  `hull` is a skin of flat faces around points; `bevel` cuts edges off flat. How and why without a library: [forgeax.md](forgeax.md).
+- **Openings**: `arch` (height of the arched top) and `round` (radius of the corners, up to a round window). One convex outline (`outlineOf` in
+  `src/house/doors.ts`) makes the hole, frame, panes, leaf and shutters. Refused: garage doors, sliding panes, shutters beside round corners.
+- **Roofs**: `mansard`, `gambrel` and `barrel`. They are planes like all others (`roofPlanes` in `src/house/roof.ts`), the lowest at each point, so walls, ceilings, skylights and
+  solar panels under and on them came by themselves. A steep roof comes only 0.25 m down over its walls, whatever its `overhang`.
+
+**Left, each a round of its own:**
+
+- **Curved walls.** A wall is a line between two points everywhere: rooms, openings, checks, plan. A round tower with a cone on it waits for them.
+- **Roofs at an angle to the axes.** `rect` and all that asks whether a point is under a roof are along x and y.
+- **Dormers**, see below.
+- Openings with dents (a clover leaf, a keyhole): the outline has to be convex.
+
+**Proposal for dormers.** A `RoofItem` of type `dormer`: `position` and `size` as a skylight has them, `height` of its front, `roof`: "gable", "shed" or
+"flat", and a window as openings have it. Nothing new has to be cut for it, if one function turns it into what the builder knows already:
+
+- a small roof whose `rect` goes from its front to where it disappears in the slope, found as `joinRoofs` finds it for the wing of an L-shaped house. Of
+  two roofs the higher one counts at each point (`roofAt`, `topHeight`), and slopes are cut where another roof is above them (`swallowed`): so the main
+  slope opens, and the ceiling of the room below goes up into the dormer;
+- three short walls on the slope, the front with the window.
+
+To be thought through: the flat ceiling below (`slabs.ts` goes through the roofs one by one), the inner sides of its cheeks, the picture of a floor cut
+open, and whether films and checks see its window as an opening. Medium effort, and the one with the largest gain for how a house looks.
+
 ## Found on the way, to repair
 
 Both are done.
@@ -162,7 +195,6 @@ Both are done.
 ## Smaller, for later
 
 - `write_furniture` with find and replace for large pieces, in the place of the whole program. Goes with [one tool for the library](ideas.md#one-tool-for-the-library-as-programs-2026-12-29).
-- Doors and windows with an arch.
 - A picture from the free corner of a room that sees the most of it: `look` takes a room as a place already, but not the best corner.
 - A hint when something that hangs on a wall faces it.
 - A photo beside the picture of the same place, to compare: `view_scene` there returns both. Part of [what an agent gets to see](ideas.md#what-an-agent-gets-to-see-2026-12-30).

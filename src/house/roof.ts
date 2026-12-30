@@ -6,12 +6,102 @@ export interface RoofPlane {
   gx: number
   gy: number
   c: number
+  /** For what is laid on it: metres along the slopes below it that its own, as wide as it is, does not have. */
+  below?: number
 }
 
 export const ROOF_THICKNESS = 0.25
 
+/** Roofs with a ridge from one gable to the other. */
+export const hasRidge = ({ type }: Pick<Roof, 'type'>): boolean =>
+  type === 'gable' || type === 'gambrel' || type === 'barrel'
+/** Roofs that are steep at the eaves and flatter above. */
+export const isKinked = ({ type }: Pick<Roof, 'type'>): boolean => type === 'mansard' || type === 'gambrel'
+/** Those of several slopes above each other. */
+const isBent = (roof: Pick<Roof, 'type'>): boolean => isKinked(roof) || roof.type === 'barrel'
+
+const STEEP = 70
+const KINK = 2.2
+/** How far a steep roof comes down over its walls. */
+const DROP = 0.25
+/** Degrees that one slope of a barrel roof takes. */
+const FACET = 8
+const round = (n: number) => Math.round(n * 100) / 100
+const tan = (degrees: number) => Math.tan((degrees * Math.PI) / 180)
+
+/** From the eaves to the middle, where it is highest. */
+function halfSpan(roof: Roof): number {
+  const [w, s, e, n] = roof.rect
+  if (roof.type === 'mansard') return Math.min(e - w, n - s) / 2
+  return (roofRidge(roof) === 'x' ? n - s : e - w) / 2
+}
+
+/** Where a mansard or gambrel roof turns flatter: how far in from the eaves, and how high above them. */
+export function kinkOf(roof: Roof): P2 {
+  const steep = tan(roof.steep ?? STEEP)
+  const high = roof.kink ?? Math.min(KINK, 0.45 * halfSpan(roof) * steep)
+  return [high / steep, high]
+}
+
+/** The corners of a slope from the eaves up, as [metres in from the eaves, metres above them]. */
+function profileOf(roof: Roof): P2[] {
+  const half = halfSpan(roof)
+  if (roof.type !== 'barrel') {
+    const [at, high] = kinkOf(roof)
+    return [[0, 0], [at, high], [half, high + (half - at) * tan(roof.pitch)]] // prettier-ignore
+  }
+  // A part of a circle that begins as steep as the pitch.
+  const pitch = Math.max(roof.pitch, 5)
+  const radius = half / Math.sin((pitch * Math.PI) / 180)
+  const count = Math.ceil(pitch / FACET)
+  return Array.from({ length: count + 1 }, (_, i): P2 => {
+    const angle = (pitch * (1 - i / count) * Math.PI) / 180
+    return [half - radius * Math.sin(angle), radius * (Math.cos(angle) - Math.cos((pitch * Math.PI) / 180))]
+  })
+}
+
+/** What is wrong with the two parts of a mansard or gambrel roof. */
+export function kinkFault(roof: Roof): [string, 'kink' | 'pitch'] | undefined {
+  if (!isKinked(roof)) return undefined
+  const { pitch, steep = STEEP } = roof
+  if (pitch >= steep)
+    return [`pitch is that of its upper part and has to be less than the ${steep} degrees of the lower one (steep), got ${pitch}`, 'pitch'] // prettier-ignore
+  const [[at, high], half] = [kinkOf(roof), halfSpan(roof)]
+  if (at < half - 0.1) return undefined
+  const most = Math.floor((half - 0.1) * tan(steep) * 100) / 100
+  return [`its lower part would go on beyond the middle: with ${steep} degrees over ${round(2 * half)} m kink is at most ${most}, got ${high}`, 'kink'] // prettier-ignore
+}
+
+function bentPlanes(roof: Roof): RoofPlane[] {
+  const [w, s, e, n] = roof.rect
+  const profile = profileOf(roof)
+  const over = steepOverhang(roof)
+  const sides = roof.type === 'mansard' ? 'snwe' : roofRidge(roof) === 'x' ? 'sn' : 'we'
+  let below = 0
+  let last = 0
+  return profile.slice(1).flatMap(([to, high], i): RoofPlane[] => {
+    const [from, low] = profile[i]!
+    const g = (high - low) / (to - from)
+    if (i) below += (from + over) * (last - Math.hypot(1, g))
+    last = Math.hypot(1, g)
+    const c = roof.eaves + low - g * from
+    if (g < 1e-9) return [{ gx: 0, gy: 0, c }]
+    return [
+      ...(sides.includes('s') ? [{ gx: 0, gy: g, c: c - g * s, below }, { gx: 0, gy: -g, c: c + g * n, below }] : []), // prettier-ignore
+      ...(sides.includes('w') ? [{ gx: g, gy: 0, c: c - g * w, below }, { gx: -g, gy: 0, c: c + g * e, below }] : []), // prettier-ignore
+    ]
+  })
+}
+
+/** The overhang at the eaves of a roof that is steep there: a wide one would hang far down in front of the windows. */
+function steepOverhang(roof: Roof): number {
+  const [[from, low], [to, high]] = profileOf(roof) as [P2, P2]
+  return Math.min(roof.overhang, (DROP * (to - from)) / (high - low))
+}
+
 /** The slopes; the roof's underside is the lowest of them at every point. */
 export function roofPlanes(roof: Roof): RoofPlane[] {
+  if (isBent(roof)) return bentPlanes(roof)
   const [w, s, e, n] = roof.rect
   const t = roof.type === 'flat' ? 0 : Math.tan((roof.pitch * Math.PI) / 180)
   const south = { gx: 0, gy: t, c: roof.eaves - t * s }
@@ -25,7 +115,7 @@ export function roofPlanes(roof: Roof): RoofPlane[] {
       return [{ south, north, west, east }[roof.fall ?? 'south']]
     case 'hip':
       return [south, north, west, east]
-    case 'gable':
+    default:
       return roofRidge(roof) === 'x' ? [south, north] : [west, east]
   }
 }
@@ -59,7 +149,10 @@ export function roofAt(house: House, x: number, y: number, slack = 0.02): number
 export function roofFootprint(roof: Roof): Rect {
   const [w, s, e, n] = roof.rect
   const o = roof.overhang
-  return [w - o, s - o, e + o, n + o]
+  if (!isBent(roof)) return [w - o, s - o, e + o, n + o]
+  const eaves = steepOverhang(roof)
+  if (roof.type === 'mansard') return [w - eaves, s - eaves, e + eaves, n + eaves]
+  return roofRidge(roof) === 'x' ? [w - o, s - eaves, e + o, n + eaves] : [w - eaves, s - o, e + eaves, n + o]
 }
 
 /** The outline of every slope on the plan (counter-clockwise, overhang included). */

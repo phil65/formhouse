@@ -298,19 +298,27 @@ export const CUT_HEIGHT = 1.3
 
 export interface Roof {
   id: string
-  type: 'gable' | 'hip' | 'shed' | 'flat'
+  /**
+   * Mansard (all four sides) and gambrel (two, with gables): steep at the eaves, flatter above. Barrel: round, with gables.
+   */
+  type: 'gable' | 'hip' | 'shed' | 'flat' | 'mansard' | 'gambrel' | 'barrel'
   /** Footprint without overhang [west, south, east, north] (outer faces of the walls). */
   rect: Rect
   /** Height of the roof's underside at the outer face of the eaves walls, above the ground. */
   eaves: number
-  /** Degrees; ignored for "flat". */
+  /** Degrees; ignored for "flat". Mansard, gambrel: of the upper part, 0 = flat on top; barrel: at the eaves. */
   pitch: number
-  /** Gable: direction of the ridge; default the longer side. */
+  /** Mansard, gambrel: degrees of the lower part; default 70. */
+  steep?: number
+  /** Mansard, gambrel: metres above the eaves where the lower part ends; default 2.2, less on a narrow roof. */
+  kink?: number
+  /** Gable, gambrel, barrel: direction of the ridge; default the longer side. */
   ridge?: 'x' | 'y'
   /** Shed: the low side; default "south". */
   fall?: Side
   /** Thickness of the roof, measured across; default 0.25. */
   thickness?: number
+  /** Metres it goes out over the walls; over eaves with a steep part only so far that it comes 0.25 down. */
   overhang: number
   surface: Surface
   /** Color of a string of lights along the eaves; "multi" = colorful. */
@@ -559,8 +567,11 @@ export interface Part {
   to?: number
   /** Wheel: how many spokes, 8 without it; 0 is a full disc. */
   spokes?: number
-  /** Roof: gable, hip (all four sides slope), tent (to a point), shed (up to the back). */
-  form?: 'gable' | 'hip' | 'tent' | 'shed'
+  /**
+   * Roof: gable, hip (all four sides slope), tent (to a point), shed (up to the back); steep below and flatter above with
+   * gables (gambrel) or on all sides (mansard); barrel (half round).
+   */
+  form?: 'gable' | 'hip' | 'tent' | 'shed' | 'gambrel' | 'mansard' | 'barrel'
   /** Roof: which way the ridge goes; without it along the longer side. */
   ridge?: 'x' | 'y'
   /** Text: what it says. */

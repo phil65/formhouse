@@ -61,7 +61,7 @@ All but `piece` need a `surface`, too. The fields in the last column are only fo
 - **`from`**: `number`. *ring*: only from here to there, in degrees: 0 is to the right (of one that lies), 90 up or at the back.
 - **`to`**: `number`. *ring*: see `from`; without it 360.
 - **`spokes`**: `number`. *wheel*: how many spokes, 8 without it; 0 is a full disc.
-- **`form`**: `'gable' | 'hip' | 'tent' | 'shed'`. *roof*: gable, hip (all four sides slope), tent (to a point), shed (up to the back).
+- **`form`**: `'gable' | 'hip' | 'tent' | 'shed' | 'gambrel' | 'mansard' | 'barrel'`. *roof*: gable, hip (all four sides slope), tent (to a point), shed (up to the back); steep below and flatter above with gables (gambrel) or on all sides (mansard); barrel (half round).
 - **`ridge`**: `'x' | 'y'`. *roof*: which way the ridge goes; without it along the longer side.
 - **`text`**: `string`. *text*: what it says.
 - **`font`**: `'plain' | 'serif' | 'hand'`. *text*: plain without it.
@@ -136,12 +136,12 @@ Parts are in the piece's own frame, in metres: x right, y back, z up, the front 
 
 - box, cylinder, cone, sphere, cushion (upholstery): `size` [x, y, z], `at` = middle of the lower face, `rotate` [x, y, z] degrees around that point: x tips the top to the front, y to the right. `round` = radius of a box's edges (on nearly every box), `bevel` = cut off flat instead, `top` = width at the top as a share (legs under 1, pots over 1).
 - turned: spun on a lathe, with `profile` [[width, height], ...] upwards, both 0 to 1 (width 0: a point): table legs, vases, candlesticks.
-- tube: `path` [[x, y, z], ...], a smooth curve through the points (`sharp`: straight pieces with bent corners, `closed`: a ring), `thick` = diameter or [width, height] of a strip, `top` = its share at the end, `foot`: true cuts the end it stands on level. For every rod, slat, curved leg, armrest: give both ends, never work out angles. `widths`: one for every point (a neck, an animal's leg). `bend`: straight pieces with corners of this radius. `profile`: a cross-section [[across, up], ...] in shares of `thick`: cornices, steps of a stand.
+- tube: `path` [[x, y, z], ...], a smooth curve through the points (`sharp`: straight pieces with bent corners, `closed`: a ring), `thick` = diameter or [width, height] of a strip, `top` = its share at the end, `foot`: true cuts the end it stands on level. For every rod, slat, curved leg, armrest: give both ends. `widths`: one for every point (a neck, an animal's leg). `bend`: straight pieces with corners of this radius. `profile`: a cross-section [[across, up], ...] in shares of `thick`: cornices, steps of a stand.
 - outline: cut out of a board: `outline` [[x, z], ...] seen from the front, or [[x, y], ...] from above with `flat`; `thick`, `smooth` (curved through the corners), `holes`, `round`, `at` moves it. For chair backs, brackets, table tops, shelves; with `rotate`: 90 wedge cushions.
 - body: a smooth skin over `sections` [[z, width, depth], ...] or [z, width, depth, x, y], from the bottom up; `square` 0 round to 1 boxy, `hollow` = thickness of the wall when open at the top. For jugs, tubs, lampshades, animals; lying: `rotate`: [90, 0, 0].
 - wheel: `size`; it turns around its shortest side ([0.05, 0.6, 0.6] rolls to the front). `surface` = tyre, `accent` = rim, hub and `spokes` (12 a bicycle, 8 a cart, 5 a car, 0 a disc).
 - ring: around the shortest side of `size`, too; `thick` = width of a band, else a rod; `from`, `to` in degrees (0 right, 90 up) for an arch. Wheels and rings stand on `at`, their lowest point: around a dial with its middle at z it is z - half the height.
-- roof: `size`, `form` "gable"|"hip"|"tent"|"shed" (up to the back), `ridge` "x"|"y", `thick` = open below.
+- roof: `size`, `form` "gable"|"hip"|"tent"|"shed" (up to the back)|"gambrel"|"mansard"|"barrel", `ridge` "x"|"y", `thick` = open below.
 - hull: flat faces around `points` [[x, y, z], ...], any order: crystals, rocks, a hood.
 - sphere with `half`: a dome, with `hollow` open below; `rotate`: [-60, 0, 0] makes it a hood that opens to the front, [180, 0, 0] a bowl.
 - sheet: cloth, with `thick` a bent shell, over `lines` [[[x, y, z], ...], ...], from one to the next; `sag`, `folds`. An awning: its back and front edge; a curtain: top and bottom, folds 8.

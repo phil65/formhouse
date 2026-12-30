@@ -133,6 +133,11 @@ describe('shapes', () => {
     'a hip': { shape: 'roof', size: [2, 1, 0.8], form: 'hip', ...S },
     'a tent': { shape: 'roof', size: [1, 1, 0.8], form: 'tent', thick: 0.02, ...S },
     'a shed': { shape: 'roof', size: [2, 1, 0.8], form: 'shed', thick: 0.05, ...S },
+    'a gambrel': { shape: 'roof', size: [2, 1, 0.8], form: 'gambrel', ...S },
+    'a mansard': { shape: 'roof', size: [2, 1, 0.8], form: 'mansard', ...S },
+    'a mansard, open below': { shape: 'roof', size: [1, 1, 0.8], form: 'mansard', thick: 0.02, ...S },
+    'a barrel': { shape: 'roof', size: [1, 2, 0.8], form: 'barrel', ...S },
+    'a barrel, open below': { shape: 'roof', size: [2, 1, 0.8], form: 'barrel', thick: 0.04, ...S },
     'a dome': { shape: 'sphere', half: true, size: [2, 2, 1], ...S },
     'a hull': { shape: 'hull', points: [[-1, -1, 0], [1, -1, 0], [0.5, 1, 0], [0, 0, 2], [-0.5, 0.5, 1.8]], ...S }, // prettier-ignore
     'flat edges': { shape: 'box', size: [1, 1, 1], bevel: 0.1, ...S },
@@ -165,6 +170,14 @@ describe('shapes', () => {
     expect(v('a hip')).toBeCloseTo(0.4 + 0.8 / 3, 3)
     expect(v('a tent')).toBeCloseTo(0.02, 3)
     expect(v('a shed')).toBeCloseTo(0.1, 3)
+    expect(v('a gambrel')).toBeCloseTo(2 * 0.54, 3)
+    expect(v('a mansard')).toBeCloseTo(
+      (0.52 / 6) * (2 + 4 * 1.85 * 0.85 + 1.7 * 0.7) + 0.098 + (0.7 * 0.7 * 0.28) / 3,
+      3,
+    )
+    expect(v('a mansard, open below')).toBeCloseTo(0.02, 3)
+    expect(v('a barrel')).toBeCloseTo((Math.PI / 2) * 0.5 * 0.8 * 2, 1)
+    expect(v('a barrel, open below')).toBeCloseTo(2 * 0.04, 2)
     expect(v('a dome')).toBeCloseTo((2 / 3) * Math.PI, 1)
     expect(v('a hood')).toBeCloseTo((2 / 3) * Math.PI * (0.5 - 0.95 * 0.45 * 0.95), 1)
     expect(v('a cornice')).toBeCloseTo(8 * 0.03, 1)

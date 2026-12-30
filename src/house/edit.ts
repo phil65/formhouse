@@ -44,7 +44,7 @@ import { filled, type FindProp, Guests, refuseFilled, type WrittenHouse } from '
 import { RoomGuests } from './rooms.js'
 import { fitUnderlay, readFit } from './underlay.js'
 import { openingsOverlap, validateHouse } from './validate.js'
-import { lowerRoofs, shiftRoofsForFloor } from './roof.js'
+import { hasRidge, isKinked, lowerRoofs, shiftRoofsForFloor } from './roof.js'
 import { adaptFloorStairs, fitStairs, floorElevations, isStairs, stairsToNowhere } from './stairs.js'
 
 /** Fields of the house file; `null` removes an optional one. Objects also take a `place`. */
@@ -101,6 +101,8 @@ const OPENING_DEFAULTS: Record<Opening['type'], Partial<Opening>> = {
   passage: { width: 1.2, height: 2.1, sill: 0 },
   garage: { width: 2.5, height: 2.15, sill: 0 },
 }
+/** Degrees of a roof that comes without them; others 40. */
+const USUAL_PITCH: Partial<Record<Roof['type'], number>> = { flat: 0, mansard: 25, gambrel: 25, barrel: 60 }
 /** Types of what isn't an object. */
 const TYPE_WORDS = [
   ...Object.keys(OPENING_DEFAULTS),
@@ -109,6 +111,9 @@ const TYPE_WORDS = [
   'hip',
   'shed',
   'flat',
+  'mansard',
+  'gambrel',
+  'barrel',
   'chimney',
   'skylight',
   'solar',
@@ -407,12 +412,16 @@ function set(house: House, op: CleanOp, repositioned: Set<string>, guests: Guest
   }
   if (kind === 'object' && isOutlet(String(before.type)) && target.type !== before.type) unplug(house, found.item)
   if (kind === 'roof' && fields.type !== undefined && fields.type !== before.type) {
-    if (target.type !== 'gable') delete target.ridge
+    if (!hasRidge(found.item)) delete target.ridge
+    if (!isKinked(found.item)) {
+      delete target.steep
+      delete target.kink
+    }
     if (target.type !== 'shed') delete target.fall
     if (target.type === 'flat' && fields.pitch === undefined) target.pitch = 0
     else if (before.type === 'flat' && target.type !== 'flat' && fields.pitch === undefined && target.pitch === 0) {
-      target.pitch = 40
-    }
+      target.pitch = USUAL_PITCH[found.item.type] ?? 40
+    } else if (fields.pitch === undefined) target.pitch = USUAL_PITCH[found.item.type] ?? target.pitch
   }
   if (kind === 'object') keepOneSource(found.item, before as Partial<HouseObject>, fields)
   if (kind === 'object') stand(house, found.item, fields, place, op.height, guests)
@@ -858,7 +867,7 @@ function complete(house: House, kind: Kind, item: Bag, parent: Found | undefined
       const like = house.roofs[0]
       return fill({
         type: 'gable',
-        pitch: item.type === 'flat' ? 0 : 40,
+        pitch: USUAL_PITCH[item.type as Roof['type']] ?? 40,
         overhang: 0.4,
         surface: like?.surface ?? 'rooftiles',
         items: [],
@@ -1045,6 +1054,10 @@ function resetForType(found: Found, fields: Bag) {
       if (fitsWall && clear) found.item.width = width
     }
     if (nextType !== 'window') delete found.item.shutters
+    if (nextType === 'garage') {
+      delete found.item.arch
+      delete found.item.round
+    }
     if (nextType !== 'door') delete found.item.hinge
     if (nextType !== 'window' && nextType !== 'glassdoor') delete found.item.panes
     if (nextType === 'window' || nextType === 'passage') delete found.item.open
@@ -1073,10 +1086,15 @@ function counterClockwise(item: { outline: P2[] }) {
 /** Refuses fields that have no effect on the target's type, telling what to do instead. */
 function checkEffectiveFields(kind: Kind, id: string, fields: Bag, type: string | undefined, from?: unknown): void {
   if (kind === 'roof') {
-    if (fields.ridge !== undefined && fields.ridge !== null && type !== 'gable') {
+    const of = { type: type as Roof['type'] }
+    if (isGiven(fields.ridge) && !hasRidge(of)) {
       throw new OpError(
-        `${id}: "ridge" only applies to a gable roof (a ${type ?? 'non-gable'} roof has no ridge direction to choose)`,
+        `${id}: "ridge" only applies to a gable, gambrel or barrel roof (a ${type ?? 'non-gable'} roof has no ridge direction to choose)`,
       )
+    }
+    for (const key of ['steep', 'kink']) {
+      if (isGiven(fields[key]) && !isKinked(of))
+        throw new OpError(`${id}: "${key}" only applies to a mansard or gambrel roof; a ${type} roof has its pitch`)
     }
     if (fields.fall !== undefined && fields.fall !== null && type !== 'shed') {
       throw new OpError(`${id}: "fall" only applies to a shed roof`)

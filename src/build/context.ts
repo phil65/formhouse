@@ -3,7 +3,7 @@ import type * as THREE from 'three'
 import { isUpstairs } from '../house/building.js'
 import { PROBE, roomBeside } from '../house/doors.js'
 import { buried, floorElevation, roomAt, wallDirection, wallLength, wallPoint } from '../house/plan.js'
-import { planeHeight, ROOF_THICKNESS, roofHeight, roofPlanes, roofRidge } from '../house/roof.js'
+import { hasRidge, planeHeight, ROOF_THICKNESS, roofHeight, roofPlanes, roofRidge } from '../house/roof.js'
 import type { Floor, House, P2, Rect, Roof, View, Wall } from '../house/schema.js'
 import { CUT_HEIGHT, SLAB } from '../house/schema.js'
 import type { Materials } from './types.js'
@@ -87,7 +87,10 @@ export function roofTop(roof: Roof): number {
 /** How much higher the roof's surface is than its underside. */
 export function roofRaise(roof: Roof): number {
   const thickness = roof.thickness ?? ROOF_THICKNESS
-  return roof.type === 'flat' ? thickness : thickness / Math.cos((roof.pitch * Math.PI) / 180)
+  if (roof.type === 'flat') return thickness
+  // A round one is steep only at the eaves.
+  const pitch = roof.type === 'barrel' ? roof.pitch / 2 : roof.pitch
+  return thickness / Math.cos((pitch * Math.PI) / 180)
 }
 
 /** Whether a roof is part of the view: a floor view leaves out what covers that floor or a higher one. */
@@ -110,12 +113,12 @@ export function roofVisible(house: House, roof: Roof, view: View): boolean {
 }
 
 /**
- * A gable roof whose end meets a neighbour's slope (an L-shaped house) runs on into that slope,
+ * A roof with gables whose end meets a neighbour's slope (an L-shaped house) runs on into that slope,
  * until it disappears under it. The rest is cut where the roofs cross.
  */
 export function joinRoofs(roofs: Roof[]): Roof[] {
   return roofs.map((roof) => {
-    if (roof.type !== 'gable') return roof
+    if (!hasRidge(roof)) return roof
     const extended: Rect = [...roof.rect]
     const [w, s, e, n] = roof.rect
     const alongX = roofRidge(roof) === 'x'

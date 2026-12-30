@@ -6,13 +6,13 @@
 import * as THREE from 'three'
 import { isCurved, outlineOf } from '../../house/doors.js'
 import { bounds, floorElevation, roomAt, wallDirection, wallLength, wallPoint } from '../../house/plan.js'
-import { planeHeight, ROOF_THICKNESS, roofHeight, roofPlanes, roofPolygons } from '../../house/roof.js'
+import { planeHeight, roofHeight, roofPlanes, roofPolygons } from '../../house/roof.js'
 import type { House, HouseObject, Opening, P2, Part, Rect, Roof, Wall } from '../../house/schema.js'
 import { SLAB } from '../../house/schema.js'
 import { splitSurface } from '../../house/surface.js'
 import { chance } from '../../scenery/dice.js'
 import { atOnce, type Steps } from '../../steps.js'
-import { TRIM } from '../context.js'
+import { roofRaise, TRIM } from '../context.js'
 import {
   add,
   addAll,
@@ -31,7 +31,7 @@ import {
 import { PANE, surfaceColor } from '../materials.js'
 import { buildObject } from '../objects.js'
 import { shutterRoom } from '../openings.js'
-import { snowOn, STEEPEST_SNOW } from '../roofs.js'
+import { snowOn } from '../roofs.js'
 import { placeObject } from '../placing.js'
 import { structureSteps } from '../structure.js'
 import type { Materials } from '../types.js'
@@ -190,8 +190,8 @@ function walls(work: Work, house: House, roof: Roof): void {
 
 /** Gives back the snow on it, in winter. */
 function covering(b: Builder, roof: Roof, lib: Materials, winter: boolean): THREE.Mesh[] {
-  const { thickness = ROOF_THICKNESS, pitch, type, surface } = roof
-  const thick = type === 'flat' ? thickness : thickness / Math.cos((pitch * Math.PI) / 180)
+  const { surface } = roof
+  const thick = roofRaise(roof)
   const wood = lib.get(EAVES)
   const slopes = roofPolygons(roof)
   for (const { plane, outline } of slopes) {
@@ -238,7 +238,7 @@ function covering(b: Builder, roof: Roof, lib: Materials, winter: boolean): THRE
       lib.get(winter ? 'snow' : '#8d8b86'),
     )
   }
-  return winter && pitch < STEEPEST_SNOW ? snowOn(roof, thick, lib) : []
+  return winter ? snowOn(roof, thick, lib) : []
 }
 
 const isIn = (outline: P2[], [x, y]: P2) =>

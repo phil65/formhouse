@@ -179,7 +179,7 @@ function outsideLines(house: House): string[] {
 }
 
 export const roofLine = (roof: Roof) =>
-  `${roof.id}: ${roof.type}, ${extent(roof.rect)}, eaves ${n(roof.eaves)}, pitch ${n(roof.pitch)}, overhang ${n(roof.overhang)}, ${[roof.surface, ...fields(roof, 'ridge', 'fall', 'lights')].join(', ')}`
+  `${roof.id}: ${roof.type}, ${extent(roof.rect)}, eaves ${n(roof.eaves)}, pitch ${n(roof.pitch)}, overhang ${n(roof.overhang)}, ${[roof.surface, ...fields(roof, 'steep', 'kink', 'ridge', 'fall', 'lights')].join(', ')}`
 
 const roofItemLine = (i: RoofItem) =>
   [`${i.id} ${i.type} ${at(i.position)} ${i.size.map(n).join('x')}`, ...fields(i, 'surface')].join(', ')

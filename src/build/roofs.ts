@@ -1,8 +1,8 @@
 /** Roofs: slopes with thickness, edges, ridge tiles, gutters, snow, what lies on them, and lights. */
 import * as THREE from 'three'
-import { floorElevation, wallDirection, wallLength } from '../house/plan.js'
+import { bounds, floorElevation, wallDirection, wallLength } from '../house/plan.js'
 import type { RoofPlane } from '../house/roof.js'
-import { planeHeight, roofFootprint, roofPlanes, roofPolygons } from '../house/roof.js'
+import { isKinked, planeHeight, roofFootprint, roofPlanes, roofPolygons } from '../house/roof.js'
 import type { House, P2, Rect, Roof, RoofItem } from '../house/schema.js'
 import type { Context } from './context.js'
 import type { Materials } from './types.js'
@@ -121,7 +121,7 @@ export function buildRoof(context: Context, roof: Roof): THREE.Group {
   }
 
   const group = b.group(roof.id, 'roof')
-  if (winter && roof.pitch < STEEPEST_SNOW) {
+  if (winter) {
     const snow = snowCover(context, roof, slopes, raise, items)
     if (snow) addAll(group, snow.meshes())
   }
@@ -152,14 +152,14 @@ function swallowed(roofs: Roof[], roof: Roof, other: Roof, plane: RoofPlane, upp
 }
 
 /** Texture coordinates on a slope: along the eaves, up the slope from its lower edge. */
-function slopeUV(roof: Roof, { gx, gy }: RoofPlane): (p: P2) => P2 {
+function slopeUV(roof: Roof, { gx, gy, below = 0 }: RoofPlane): (p: P2) => P2 {
   const steep = Math.hypot(gx, gy)
   if (steep < 1e-9) return (p) => [p[0], p[1]]
   const [ux, uy] = [gx / steep, gy / steep]
   const stretch = Math.hypot(1, steep)
   const [w, s, e, n] = roofFootprint(roof)
   const low = Math.min(...rect(w, s, e, n).map((p) => p[0] * ux + p[1] * uy))
-  return (p) => [p[0] * uy - p[1] * ux, (p[0] * ux + p[1] * uy - low) * stretch]
+  return (p) => [p[0] * uy - p[1] * ux, (p[0] * ux + p[1] * uy - low) * stretch + below]
 }
 
 /** The edges of a piece that lie on the outline of the roof. */
@@ -224,6 +224,10 @@ function rim(b: Builder, { from, to, out, plane }: Edge, raise: number, material
 
 /** Half-round tiles where two slopes meet. */
 function ridges(b: Builder, { roofs, lib }: Context, roof: Roof, slopes: Slope[], raise: number): void {
+  // A round one has none.
+  if (roof.type === 'barrel') return
+  // Between two steep slopes one also sees them from below.
+  const around = isKinked(roof) ? 2 * Math.PI : Math.PI
   const material = lib.get(roof.surface)
   const footprint = roofFootprint(roof)
   const done = new Set<string>()
@@ -242,7 +246,7 @@ function ridges(b: Builder, { roofs, lib }: Context, roof: Roof, slopes: Slope[]
       }
       for (const [t0, t1] of spans) {
         const point = (t: number): V3 => [...at(t), planeHeight(plane, ...at(t)) + raise - 0.035]
-        rod(b, point(t0), point(t1), 0.11, material, { arc: [0, Math.PI], sides: 6 })
+        rod(b, point(t0), point(t1), 0.11, material, { arc: [0, around], sides: 6 })
       }
     })
   }
@@ -505,7 +509,10 @@ function snowCover(
 ): Builder | undefined {
   const b = new Builder()
   const snow = lib.get('snow')
-  const footprint = roofFootprint(roof)
+  slopes = slopes.filter(({ plane }) => Math.hypot(plane.gx, plane.gy) < Math.tan((STEEPEST_SNOW * Math.PI) / 180))
+  if (!slopes.length) return undefined
+  // Above the steep part, if it has one.
+  const footprint = bounds(slopes.flatMap(({ outline }) => outline))
   const flat = roof.type === 'flat'
   const depth = flat ? 0.05 : SNOW
   const eaves = new Set(

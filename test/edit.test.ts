@@ -423,3 +423,27 @@ test('a broken pattern is refused, whatever is wrong with it', () => {
   const item = { type: 'rug', surface: 'pat', patterns: { pat: { image, size: [1, 1] } }, place: { room: 'living' } }
   expect(() => run({ op: 'add', to: 'objects', item })).not.toThrow(URIError)
 })
+
+test('roofs steep at the eaves: what they get by themselves, and what does not go with them', () => {
+  const type = (roof: object) =>
+    run({ op: 'set', id: 'main-roof', ...roof }).house.roofs.find((r) => r.id === 'main-roof')!
+  expect(type({ type: 'mansard' })).toMatchObject({ type: 'mansard', pitch: 25 })
+  expect(type({ type: 'mansard' })).not.toHaveProperty('ridge')
+  expect(type({ type: 'barrel', pitch: 50, ridge: 'x' })).toMatchObject({ pitch: 50, ridge: 'x' })
+  const kinked = run({ op: 'set', id: 'main-roof', type: 'gambrel', steep: 65, kink: 1.5 }).house
+  const back = applyOps(kinked, [{ op: 'set', id: 'main-roof', type: 'hip', pitch: 40 }]).house
+  expect(back.roofs.find((r) => r.id === 'main-roof')).not.toHaveProperty('steep')
+  expect(problems([{ op: 'set', id: 'main-roof', steep: 60 }]).join()).toContain('mansard or gambrel')
+  expect(problems([{ op: 'set', id: 'main-roof', type: 'mansard', kink: 15 }]).join()).toMatch(
+    /kink is at most [\d.]+, got 15/,
+  )
+  expect(problems([{ op: 'set', id: 'main-roof', type: 'gambrel', steep: 50, pitch: 60 }]).join()).toContain(
+    'less than the 50',
+  )
+})
+
+test('a window with an arch becomes a garage door without it', () => {
+  const arched = run({ op: 'set', id: 'kitchen-window', arch: 0.3 }).house
+  const { item } = find(applyOps(arched, [{ op: 'set', id: 'kitchen-window', type: 'garage', sill: 0 }]).house, 'kitchen-window', 'opening')! // prettier-ignore
+  expect(item).not.toHaveProperty('arch')
+})

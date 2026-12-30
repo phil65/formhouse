@@ -502,6 +502,9 @@ export function normalAt(rows: P3[][], n: number, i: number): P3 {
   return length > 1e-12 ? (cross.map((v) => v / length) as P3) : [0, 0, 1]
 }
 
+/** A roof with a steep lower part: [how far from the middle, how high]. */
+const GAMBREL: P2[] = [[1, 0], [0.7, 0.65], [0, 1], [-0.7, 0.65], [-1, 0]] // prettier-ignore
+
 /**
  * The slopes of a roof: corners [x, y, how high: 0 to 1], against the clock seen from above, and those along its edge.
  * A gable's edge has the ends of the ridge in it.
@@ -520,6 +523,23 @@ export function slopesOf({ size = [1, 1, 1], form = 'gable', ridge }: Part): { s
   } else if (form === 'gable') {
     const [left, right]: [P3, P3] = [[-x, 0, 1], [x, 0, 1]] // prettier-ignore
     ;[slopes, edge] = [[[a, b, right, left], [c, e, left, right]], [a, b, right, c, e, left]] // prettier-ignore
+  } else if (form === 'gambrel' || form === 'barrel') {
+    // From the front eaves over the ridge to those at the back: [how far to the back, how high].
+    const over = form === 'gambrel' ? GAMBREL.map(([out, high]): P2 => [-y * out, high]) : arc(2 * y, 2, 180, 0).map(([p, q]): P2 => [p, q]) // prettier-ignore
+    const line = (at: number) => over.map(([p, high]): P3 => [at, p, high])
+    const [left, right] = [line(-x), line(x)]
+    slopes = left.slice(1).map((p, i) => [left[i]!, right[i]!, right[i + 1]!, p])
+    edge = [...right, ...left.toReversed()]
+  } else if (form === 'mansard') {
+    const [, [out, high]] = GAMBREL as [P2, P2]
+    const [half, by] = [Math.max(0, x - y), Math.min(x, y) * (1 - out)]
+    const [a2, b2, c2, e2]: P3[] = [[by - x, by - y, high], [x - by, by - y, high], [x - by, y - by, high], [by - x, y - by, high]] // prettier-ignore
+    const [left, right]: [P3, P3] = [[-half, 0, 1], [half, 0, 1]] // prettier-ignore
+    slopes = [
+      [a, b, b2!, a2!], [b, c, c2!, b2!], [c, e, e2!, c2!], [e, a, a2!, e2!],
+      ...(half ? [[a2!, b2!, right, left], [b2!, c2!, right], [c2!, e2!, left, right], [e2!, a2!, left]]
+        : [[a2!, b2!, left], [b2!, c2!, left], [c2!, e2!, left], [e2!, a2!, left]]),
+    ] // prettier-ignore
   } else {
     const half = form === 'hip' ? Math.max(0, x - y) : 0
     const [left, right]: [P3, P3] = [[-half, 0, 1], [half, 0, 1]] // prettier-ignore
