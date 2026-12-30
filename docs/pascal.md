@@ -122,7 +122,12 @@ frequent than things on top. A cushion on an own armchair lies on its back.
 - **Without the word**: what stands exactly on a part moves along with its piece as well, so older pieces work. It is not offered as a place, for a guess takes
   the back of a chair for a board.
 
-As with [walls](#5-move-a-wall-and-what-hangs-on-it), which thing stands where is found by the numbers and not written into the file. A file with the field
+**Open, asked on 2026-12-30: `stands: "shelf/middle"` in the thing itself**, in the place of a height (`lift: 0.83`) from which `restsOn` guesses. The height
+follows from the board, also when the shelf gets taller; moving has nothing to guess; the agent reads where a thing stands. Unlike a wall, which belongs to
+several rooms and neighbours, a thing stands on exactly one other. Placing, moving, removing and the checks all have to use it; today's guess can fill it in
+once for older houses. Without it, which thing stands where is found by the numbers, as with [walls](#5-move-a-wall-and-what-hangs-on-it).
+
+A file with the field
 can't be read by versions before it. Older houses need nothing; whoever wants places on their pieces asks the agent once: "Go through my own furniture and
 mark every board, seat and table top on which things can stand with `rest: true`. Change nothing else."
 
