@@ -1,6 +1,20 @@
 /** What is taken out of a part (`cut`): what is left of it, and what is wrong with cuts that take nothing or everything. */
 import { type Box, partBoxes } from './catalog.js'
-import { areaOf, carve, type Corner, dot, type Face, type Faces, planeOf, trianglesOf, volumeOf } from './carve.js'
+import {
+  areaOf,
+  carve,
+  type Corner,
+  cross,
+  dot,
+  type Face,
+  type Faces,
+  minus,
+  MOST_PIECES,
+  planeOf,
+  TooManyPieces,
+  trianglesOf,
+  volumeOf,
+} from './carve.js'
 import { placed, type Pose, seenFrom, shifted } from './expand.js'
 import type { Cut, P3, Part } from './schema.js'
 import { isSolid, skinOf, SOLID } from './solids.js'
@@ -27,6 +41,8 @@ const NEEDED: Record<Cut['shape'], (keyof Part & keyof Cut)[]> = {
 const MOST_FACES = 6000
 /** Cubic metres that are nothing. */
 const NOTHING = 1e-12
+/** Metres: a part that is thinner all over is gone. */
+const THINNEST = 1e-5
 /** No skin is left that is thinner than this: files are rounded to half of it, and a flush cut has to stay flush. */
 export const SKIN = 2e-4
 
@@ -80,13 +96,13 @@ function cutOut(part: Part, cuts: { cut: Cut; pose: Pose }[]): Result {
   const none: Faces = { positions: [], normals: [], isClosed: true }
   const wrong = (...faults: Result['faults']): Result => ({ faces: none, faults })
   const whole = skinOf(part)
-  const large = largeSides(whole)
+  const sides = flatSides(whole)
   const cutters = cuts.map(({ cut, pose }) => {
     const { turn } = pose
     const moved = skinOf(cut).map((face) =>
       face.map(({ at, normal }): Corner => ({ at: placed(pose, at), normal: placed({ turn, at: [0, 0, 0] }, normal) })),
     )
-    return { faces: flush(moved, large), keep: cut.keep ?? false }
+    return { faces: flush(moved, sides), keep: cut.keep ?? false }
   })
   const empty = cutters.flatMap(({ faces }, cut): Result['faults'] =>
     volumeOf(faces) > NOTHING ? [] : [(_, all) => ({ message: emptyIn(all[cut]!), cut, key: 'shape' })],
@@ -97,24 +113,57 @@ function cutOut(part: Part, cuts: { cut: Cut; pose: Pose }[]): Result {
     const message = `the part and its cuts have ${count} faces together, at most ${MOST_FACES}: a ball has 384, a smooth outline eight for each corner. Take fewer or simpler ones, or make two parts of it`
     return wrong(() => ({ message, key: 'cut' }))
   }
-  const { faces, takes } = carve(whole, cutters)
+  const carved = carveOf(whole, cutters)
+  if (!carved) {
+    const message = `its cuts go through each other so often that more than ${MOST_PIECES} pieces come of it: take fewer teeth, slots or cuts, or make several parts of it with some of the cuts each`
+    return wrong(() => ({ message, key: 'cut' }))
+  }
+  const { faces, takes } = carved
   const missed = takes.flatMap((some, cut): Result['faults'] =>
     some ? [] : [(there, all) => ({ message: missedBy(there, all[cut]!), cut, key: 'at' })],
   )
   if (missed.length) return wrong(...missed)
-  if (!faces.length) return wrong((_, all) => ({ message: goneFrom(all), key: 'cut' }))
-  return { faces: trianglesOf(faces), faults: [] }
+  const left = trianglesOf(faces)
+  // What is about as thin as corners can lie apart has partly fallen together by now.
+  if (!(thicknessOf(left) > THINNEST)) return wrong((_, all) => ({ message: goneFrom(all), key: 'cut' }))
+  return { faces: left, faults: [] }
+}
+
+function carveOf(...given: Parameters<typeof carve>): ReturnType<typeof carve> | undefined {
+  try {
+    return carve(...given)
+  } catch (error) {
+    if (error instanceof TooManyPieces) return undefined
+    throw error
+  }
+}
+
+/** Metres from one side to the other, on the whole: what is within the triangles, spread over half of them. */
+function thicknessOf({ positions }: Faces): number {
+  let [inside, area] = [0, 0]
+  for (let i = 0; i < positions.length; i += 3) {
+    const [a, b, c] = positions.slice(i, i + 3) as [P3, P3, P3]
+    inside += dot(a, cross(b, c)) / 6
+    area += Math.hypot(...cross(minus(b, a), minus(c, a))) / 2
+  }
+  return area && (2 * inside) / area
+}
+
+/** Whether the light falls on it as on a plane. */
+function isFlat(face: Face): boolean {
+  const { way } = planeOf(face)
+  return face.every(({ normal }) => dot(normal, way) > 1 - 1e-6)
 }
 
 interface Side {
   way: P3
   off: number
 }
-/** The sides one sees from afar, not the facets of what is round. */
-function largeSides(faces: Face[]): Side[] {
+/** What is flat, however narrow, and what one sees from afar; not the small facets of what is round. */
+function flatSides(faces: Face[]): Side[] {
   const sizes = faces.map((face) => Math.hypot(...areaOf(face)))
   const all = sizes.reduce((sum, size) => sum + size, 0)
-  return faces.flatMap((face, i) => (sizes[i]! > all / 40 ? [planeOf(face)] : []))
+  return faces.flatMap((face, i) => (sizes[i]! > all / 40 || isFlat(face) ? [planeOf(face)] : []))
 }
 
 /** A cut that nearly ends at a side of the part ends there: it is stretched as much as that takes. */

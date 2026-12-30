@@ -26,6 +26,8 @@ const KINK = 2.2
 const DROP = 0.25
 /** Degrees that one slope of a barrel roof takes. */
 const FACET = 8
+/** Degrees at the eaves of a barrel roof, at least. */
+const FLATTEST = 5
 const round = (n: number) => Math.round(n * 100) / 100
 const tan = (degrees: number) => Math.tan((degrees * Math.PI) / 180)
 
@@ -51,7 +53,7 @@ function profileOf(roof: Roof): P2[] {
     return [[0, 0], [at, high], [half, high + (half - at) * tan(roof.pitch)]] // prettier-ignore
   }
   // A part of a circle that begins as steep as the pitch.
-  const pitch = Math.max(roof.pitch, 5)
+  const pitch = Math.max(roof.pitch, FLATTEST)
   const radius = half / Math.sin((pitch * Math.PI) / 180)
   const count = Math.ceil(pitch / FACET)
   return Array.from({ length: count + 1 }, (_, i): P2 => {
@@ -60,8 +62,10 @@ function profileOf(roof: Roof): P2[] {
   })
 }
 
-/** What is wrong with the two parts of a mansard or gambrel roof. */
-export function kinkFault(roof: Roof): [string, 'kink' | 'pitch'] | undefined {
+/** What is wrong with the two parts of a mansard or gambrel roof, or with a round one. */
+export function roofFault(roof: Roof): [string, 'kink' | 'pitch'] | undefined {
+  if (roof.type === 'barrel' && roof.pitch < FLATTEST)
+    return [`a barrel roof is round from ${FLATTEST} degrees at the eaves on (60 is usual), got ${roof.pitch}: give it more, or take type "flat"`, 'pitch'] // prettier-ignore
   if (!isKinked(roof)) return undefined
   const { pitch, steep = STEEP } = roof
   if (pitch >= steep)

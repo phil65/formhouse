@@ -442,6 +442,12 @@ test('roofs steep at the eaves: what they get by themselves, and what does not g
   )
 })
 
+test('a barrel roof that is as good as flat is refused', () => {
+  const barrel = { op: 'set', id: 'main-roof', type: 'barrel' }
+  expect(problems([{ ...barrel, pitch: 3 }]).join()).toContain('from 5 degrees at the eaves on (60 is usual), got 3')
+  expect(problems([{ ...barrel, pitch: 5 }])).toEqual([])
+})
+
 test('a window with an arch becomes a garage door without it', () => {
   const arched = run({ op: 'set', id: 'kitchen-window', arch: 0.3 }).house
   const { item } = find(applyOps(arched, [{ op: 'set', id: 'kitchen-window', type: 'garage', sill: 0 }]).house, 'kitchen-window', 'opening')! // prettier-ignore

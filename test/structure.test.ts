@@ -499,6 +499,13 @@ describe('arches and round corners', () => {
     }
   })
 
+  test('also two round windows whose boxes overlap', () => {
+    const disc = (id: string, at: number, sill: number) => opening(id, at, { width: 1, height: 1, sill, round: 0.5 })
+    const near = box((h) => (h.floors[0]!.walls[0]!.openings = [disc('a', 3, 0.2), disc('b', 3.75, 0.95)]))
+    const face = facing(triangles(part(outside(near), 's')), 0, -1).filter((t) => t.material === 'outside')
+    expect(total(face)).toBeCloseTo(8.3 * 2.5 - 2 * area(outlineOf(disc('a', 0, 0.2))), 4)
+  })
+
   test('are as wide and high as the opening says, with one side that turns up', () => {
     for (const [, o] of each) {
       const points = outlineOf(o)

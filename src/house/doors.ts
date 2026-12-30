@@ -85,17 +85,25 @@ export function outlineOf({
 }
 export const isCurved = ({ arch, round }: Pick<Opening, 'arch' | 'round'>): boolean => Boolean(arch || round)
 
-/** How high an opening is for what goes through it: under an arch, halfway to its sides. */
-export function clearHeight(opening: Opening): number {
-  if (!isCurved(opening)) return opening.height
+/**
+ * How low and how high an opening is free for something as wide as from one place to the other, in metres from its middle and
+ * from its lower edge. Beyond its sides it counts as at them.
+ */
+export function freeWithin(opening: Opening, from: number, to: number): P2 {
+  const { width, height } = opening
+  if (!isCurved(opening)) return [0, height]
   const points = outlineOf(opening)
-  const at = opening.width / 4
-  const over = points.flatMap((p, i) => {
-    const q = points.at(i - 1)!
-    if (p[0] >= at === q[0] >= at) return []
-    return [p[1] + ((q[1] - p[1]) * (at - p[0])) / (q[0] - p[0])]
+  // It has no dents: of all places between two the lowest top is at one of them.
+  const ends = [from, to].map((x) => {
+    const at = Math.max(-width / 2, Math.min(width / 2, x))
+    const there = points.flatMap(([a, b], i) => {
+      const [c, d] = points[(i + 1) % points.length]!
+      if (Math.min(a, c) > at + 1e-9 || Math.max(a, c) < at - 1e-9) return []
+      return Math.abs(c - a) < 1e-9 ? [b, d] : [b + ((d - b) * (at - a)) / (c - a)]
+    })
+    return [Math.min(...there), Math.max(...there)] as const
   })
-  return Math.max(...over)
+  return [Math.max(...ends.map(([low]) => low)), Math.min(...ends.map(([, high]) => high))]
 }
 
 /** What doesn't go with a curved top, with what does. */

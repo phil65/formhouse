@@ -195,6 +195,21 @@ test('an arch or round corners where they do not go say what does', () => {
   expect(opening({ type: 'glassdoor', sill: 0, width: 1.2, panes: 1, arch: 0.2 })).toEqual([])
 })
 
+test('round windows may be nearer to each other than their boxes', () => {
+  const two = (at: number, sill: number, more: object = { round: 0.5 }) =>
+    after((h) => {
+      const one = { type: 'window', width: 1, height: 1, sill: 0.2 }
+      h.floors[0].walls[0].openings = [
+        { ...one, ...more, id: 'one', at: 2 },
+        { ...one, ...more, id: 'two', at, sill },
+      ]
+    }).filter((text) => text.includes('overlaps'))
+  expect(two(2.75, 0.95)).toEqual([])
+  expect(two(2.75, 0.95, {})).toHaveLength(1)
+  expect(two(2.6, 0.8)).toHaveLength(1)
+  expect(two(2, 0.2)).toHaveLength(1)
+})
+
 test('fields that every object has by itself are unknown ones, too', () => {
   const strange = JSON.parse(`{"toString": "bad", "constructor": 1, ${JSON.stringify(house()).slice(1)}`)
   expect(validateHouse(strange).filter((text) => text.includes('unknown field'))).toHaveLength(2)

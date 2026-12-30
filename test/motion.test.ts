@@ -87,6 +87,19 @@ test('too wide, too high, out of line: how much is missing and on which side', (
   expect(beside.text).toContain('there is room at the north: move that way')
 })
 
+test('under an arch what is wide has less room above it than what is narrow', () => {
+  const thin = (width: number, y?: number) => {
+    const made = structuredClone(house)
+    const door = made.floors.flatMap(({ walls }) => walls.flatMap(({ openings }) => openings)).find(({ id }) => id === 'living-door')! // prettier-ignore
+    Object.assign(door, { width: 0.9, height: 2.05, arch: 0.45 })
+    made.objects.find(({ id }) => id === 'chair-1')!.size = [width, 0.4, 1.9]
+    const there = y === undefined ? [{ at: 'living-door' }] : []
+    return go('chair-1', [{ at: [3.4, y ?? 2], faces: 'east' }, ...there, { at: [6, y ?? 2] }], AWAY, made)
+  }
+  expect(thin(0.4).text).not.toContain('too high')
+  expect(thin(0.8).text).toContain('too high')
+})
+
 test('a wardrobe is raised only where the ceiling lets it', () => {
   const low: House = {
     ...house,

@@ -6,7 +6,7 @@ import { curved } from '../house/curve.js'
 import { feetOf, normalAt, sheetOf, slopesOf, standing, tubeOf } from '../house/expand.js'
 import { area } from '../house/plan.js'
 import type { P2, P3, Part } from '../house/schema.js'
-import { bodyRings } from '../house/solids.js'
+import { boardEdge, bodyRings, contoursOf } from '../house/solids.js'
 import { cutGeometry, solidGeometry } from './cuts.js'
 import { softBox } from './objects/kit.js'
 
@@ -368,13 +368,14 @@ function dome([w, d, h]: P3, hollow = 0): THREE.BufferGeometry {
   return joined([...shells, facets(corners)])
 }
 
-function board({ outline = [], holes = [], thick = 0.02, round, smooth = false, flat = false }: Part) {
+function board(part: Part) {
+  const { outline = [], holes = [], thick = 0.02, round, smooth = false, flat = false } = part
   const deep = Array.isArray(thick) ? thick[0] : thick
   const curve = (points: P2[]) => (smooth ? curved(points, true, 240) : points).map(([x, y]) => new THREE.Vector2(x, y))
   const shape = new THREE.Shape(curve(outline))
   shape.holes.push(...holes.map((hole) => new THREE.Path(curve(hole))))
   // A fine edge catches the light even when nobody asked for one.
-  const edge = Math.min(round ?? Math.min(0.002, deep * 0.15), deep * 0.45)
+  const edge = boardEdge(contoursOf(part), round ?? Math.min(0.002, deep * 0.15), deep)
   const geometry = new THREE.ExtrudeGeometry(shape, {
     depth: deep - 2 * edge,
     bevelEnabled: edge > 0,

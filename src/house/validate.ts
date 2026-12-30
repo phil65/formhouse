@@ -2,11 +2,11 @@ import { storeyAbove } from './building.js'
 import { CATALOG, objectSize } from './catalog.js'
 import { isPattern, patternProblem } from './pattern.js'
 import { cutFaults } from './cuts.js'
-import { curveFault } from './doors.js'
+import { curveFault, isCurved, outlineOf } from './doors.js'
 import { hullOf } from './hull.js'
 import { copiesOf, feetOf, MOST_COPIES } from './expand.js'
 import { closest, entries } from './find.js'
-import { kinkFault } from './roof.js'
+import { roofFault } from './roof.js'
 import { canMirror } from './stairs.js'
 import { CSS_COLORS, cssColor, FINISHES, SURFACE_FIELDS, TEXTURES } from './surface.js'
 import { area, wallLength } from './plan.js'
@@ -353,8 +353,8 @@ function checkRelations(house: House, say: Say) {
 
   for (const roof of house.roofs) {
     const [w, s, e, n] = roof.rect
-    const kink = kinkFault(roof)
-    if (kink) say(`roof "${roof.id}"`, kink[0], roof, kink[1])
+    const fault = roofFault(roof)
+    if (fault) say(`roof "${roof.id}"`, fault[0], roof, fault[1])
     for (const item of roof.items) {
       const [x, y] = item.position
       if (x < w || x > e || y < s || y > n) {
@@ -546,8 +546,20 @@ export function openingsOverlap(a: Opening, b: Opening): boolean {
   return (
     Math.abs(a.at - b.at) < (a.width + b.width) / 2 - 0.001 &&
     a.sill < b.sill + b.height - 0.001 &&
-    b.sill < a.sill + a.height - 0.001
+    b.sill < a.sill + a.height - 0.001 &&
+    (!(isCurved(a) || isCurved(b)) || outlinesMeet(a, b))
   )
+}
+/** Two shapes without dents are apart where a line along an edge of one has all of the other before it. */
+function outlinesMeet(a: Opening, b: Opening): boolean {
+  const [p, q] = [a, b].map((o) => outlineOf(o).map(([x, z]): P2 => [o.at + x, o.sill + z])) as [P2[], P2[]]
+  const isApart = (own: P2[], other: P2[]) =>
+    own.some(([x, z], i) => {
+      const [u, v] = own[(i + 1) % own.length]!
+      const length = Math.hypot(u - x, v - z)
+      return other.every(([s, t]) => ((v - z) * (s - x) - (u - x) * (t - z)) / length > -0.001)
+    })
+  return !isApart(p, q) && !isApart(q, p)
 }
 
 /**

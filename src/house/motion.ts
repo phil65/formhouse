@@ -3,7 +3,7 @@
  * is in the way. The house itself isn't changed by it. Every thing has a track on one time axis.
  */
 import { type Box, CATALOG, extentOfParts, objectSize, restHeight } from './catalog.js'
-import { clearHeight } from './doors.js'
+import { freeWithin, isCurved } from './doors.js'
 import type { Column } from './filled.js'
 import { restsOn } from './place.js'
 import {
@@ -477,6 +477,8 @@ interface Hole {
   to: number
   low: number
   high: number
+  /** With an arch or round corners: how low and how high it is for what is in it from here to there. */
+  within?: (from: number, to: number) => P2
 }
 
 export interface Barrier {
@@ -575,11 +577,19 @@ function wallHit(parts: Block[], lists: P3[][], barrier: Barrier): Hit[] {
       return level > 0.3 && lined > 0.03 && lined < 0.9995
     })
     if (!near || beside(near) || !askew) return []
-    if (holes.some((hole) => near.from > hole.from && near.to < hole.to && near.high < hole.high)) return []
+    if (
+      holes.some(
+        (hole) =>
+          near.from > hole.from && near.to < hole.to && near.high < (hole.within?.(near.from, near.to)[1] ?? hole.high),
+      )
+    )
+      return []
     return [{ kind: 'wall', id: wall.id, amount: Math.max(0, TIGHT - near.deep), tight: true }]
   }
   const covered = (hole: Hole) => Math.min(cut.to, hole.to) - Math.max(cut.from, hole.from)
-  const hole = holes.filter((one) => covered(one) > 0).sort((a, b) => covered(b) - covered(a))[0]
+  const widest = holes.filter((one) => covered(one) > 0).sort((a, b) => covered(b) - covered(a))[0]
+  const [low, high] = widest?.within?.(cut.from, cut.to) ?? [widest?.low ?? 0, widest?.high ?? 0]
+  const hole = widest && { ...widest, low, high }
   const deep = Math.min(cut.deep, cut.to, length - cut.from)
   const inWall: Hit[] = deep > TOUCH.wall ? [{ kind: 'wall', id: wall.id, amount: deep, tight: false }] : []
   if (!hole) return inWall
@@ -755,14 +765,23 @@ export function surroundings(house: House, { open, away, elsewhere, near }: Arou
       }
       const holes = wall.openings
         .filter((o) => (DOORS.includes(o.type) && o.sill < 0.3) || open?.includes(o.id))
-        .map((o) => ({
-          id: o.id,
-          from: o.at - o.width / 2,
-          to: o.at + o.width / 2,
+        .map((o): Hole => {
           // A sill one steps over.
-          low: o.sill < 0.05 ? -Infinity : low + o.sill,
-          high: low + o.sill + clearHeight(o),
-        }))
+          const lowest = o.sill < 0.05 ? -Infinity : low + o.sill
+          return {
+            id: o.id,
+            from: o.at - o.width / 2,
+            to: o.at + o.width / 2,
+            low: lowest,
+            high: low + o.sill + o.height,
+            ...(isCurved(o) && {
+              within: (from: number, to: number): P2 => {
+                const [under, over] = freeWithin(o, from - o.at, to - o.at)
+                return [lowest + under, low + o.sill + over]
+              },
+            }),
+          }
+        })
       return [{ wall, along, length, low, high, holes }]
     })
   })

@@ -2,6 +2,7 @@
 import { expect, test } from 'bun:test'
 import * as THREE from 'three'
 import { cutOpen, sliced } from '../src/build/slice.js'
+import { partGeometry } from '../src/build/shapes.js'
 import { weightOf } from '../src/build/weight.js'
 import { cutOf } from '../src/view/cutaway.js'
 import type { HouseObject, Part } from '../src/house/schema.js'
@@ -99,4 +100,31 @@ test('what stands at the walls is cut in the view of a storey, a tower in the ga
   expect(cutOf(home, near, 'outside')).toBeUndefined()
   expect(cutOf(home, { ...near, floor: floor.id }, floor.id)).toBeUndefined()
   expect(cutOf(home, post([wall.from[0] - 40, wall.from[1] - 40]), floor.id)).toBeUndefined()
+})
+
+test('cut and faceted shapes are closed at any height', () => {
+  const surface = 'wood'
+  const parts: Part[] = [
+    // A bowl.
+    { shape: 'sphere', size: [0.5, 0.5, 0.5], surface, cut: [
+      { shape: 'box', size: [1, 1, 0.3], keep: true },
+      { shape: 'sphere', size: [0.44, 0.44, 0.44], at: [0, 0, 0.03] },
+    ] },
+    { shape: 'box', size: [1, 0.6, 0.9], surface, cut: [
+      { shape: 'sphere', size: [0.5, 0.5, 0.5], at: [0.1, 0.1, 0.3] },
+      { shape: 'cylinder', size: [0.3, 0.3, 2], at: [-0.3, 0, -0.5], rotate: [20, 15, 0] },
+    ] },
+    { shape: 'hull', points: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0.5, 0.5, 1.2], [0.2, 0.8, 0.9]], surface },
+    { shape: 'box', size: [0.8, 0.5, 0.9], bevel: 0.05, surface, rotate: [10, 20, 30] },
+  ] // prettier-ignore
+  const over = new THREE.Matrix4().makeRotationX(Math.PI)
+  for (const part of parts) {
+    const geometry = partGeometry(part)
+    const [low, high] = heights(geometry) as [number, number]
+    for (let k = 1; k < 12; k++) {
+      const at = low + ((high - low) * k) / 12
+      const both = volume(sliced(geometry, new THREE.Matrix4(), at)) + volume(sliced(geometry, over, -at))
+      expect(both).toBeCloseTo(volume(geometry), 4)
+    }
+  }
 })

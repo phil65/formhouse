@@ -26,6 +26,9 @@ export interface Carved {
   /** For each of what cuts whether it takes anything away. */
   takes: boolean[]
 }
+/** Teeth through teeth: so many pieces come of it that neither the check nor a picture can take them. */
+export class TooManyPieces extends Error {}
+export const MOST_PIECES = 60_000
 /** Corners of the triangles, three by three, with the normals there. */
 export interface Faces {
   positions: P3[]
@@ -118,6 +121,8 @@ const areApart = ([low, high]: [P3, P3], [from, to]: [P3, P3], near = SAME) =>
 // ---------------------------------------------------------------- one face and one plane
 
 type Side = 'on' | Face | undefined
+/** How many faces may still be cut in two; only while something is carved. */
+let left = Infinity
 /** The pieces of a face in front of a plane and behind it. */
 function split(face: Face, { way, off }: Plane): [Side, Side] {
   let [before, behind] = [false, false]
@@ -131,6 +136,7 @@ function split(face: Face, { way, off }: Plane): [Side, Side] {
   if (!before && !behind) return ['on', 'on']
   if (!behind) return [face, undefined]
   if (!before) return [undefined, face]
+  if (--left < 0) throw new TooManyPieces()
   const [front, back]: [Face, Face] = [[], []]
   for (const [i, corner] of face.entries()) {
     const j = (i + 1) % face.length
@@ -267,7 +273,17 @@ function byTree(face: Face, way: P3, side: 1 | -1, branch: Branch, isOutside = f
 
 const isThere = (faces: Face[]) => faces.reduce((sum, face) => sum + sizeOf(face), 0) > NOTHING
 
+/** Throws `TooManyPieces` where it would never end. */
 export function carve(target: Face[], cutters: Cutter[]): Carved {
+  left = MOST_PIECES
+  try {
+    return carved(target, cutters)
+  } finally {
+    left = Infinity
+  }
+}
+
+function carved(target: Face[], cutters: Cutter[]): Carved {
   const whole = solidOf({ faces: target })
   const solids = cutters.map(solidOf)
   const outsideOf = (faces: Face[], way: P3, side: 1 | -1, solid: Solid) =>
@@ -276,11 +292,11 @@ export function carve(target: Face[], cutters: Cutter[]): Carved {
     const { way } = planeOf(face)
     return solids.reduce((rest, solid) => outsideOf(rest, way, -1, solid), [face])
   })
-  const takes = cutters.map(({ faces: own, keep }, i) => {
+  const takes = cutters.map(({ faces: skin, keep }, i) => {
     let takesSome = false
     // What is left lies before what is taken, and within what is kept.
     const [before, behind] = keep ? ([-1, 1] as const) : ([1, -1] as const)
-    for (const face of own) {
+    for (const face of skin) {
       const { way } = planeOf(face)
       // On the skin of the one that is cut there is nothing before it or nothing behind it: that face is there already.
       const inner = ([1, -1] as const).reduce<Face[]>(
@@ -289,13 +305,13 @@ export function carve(target: Face[], cutters: Cutter[]): Carved {
       )
       if (!inner.length) continue
       takesSome ||= isThere(inner)
-      const left = solids.reduce((rest, solid, j) => {
+      const own = solids.reduce((rest, solid, j) => {
         if (j === i) return rest
         const free = outsideOf(rest, way, before, solid)
         // Where two of them end together only the first one has the face.
         return j < i ? outsideOf(free, way, behind, solid) : free
       }, inner)
-      faces.push(...(keep ? left : left.map(turnedRound)))
+      faces.push(...(keep ? own : own.map(turnedRound)))
     }
     // Without any face in it, all of it is inside or nothing.
     return takesSome || !isThere(target.flatMap((face) => sorted(face, planeOf(face).way, -1, solids[i]!).outside))

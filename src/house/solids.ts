@@ -227,12 +227,50 @@ export function contoursOf({ outline = [], holes = [], smooth }: Part | Cut): P2
   })
 }
 
+/**
+ * How far the edge of a board goes in: what is asked for, but at most to where two sides of it would meet, or both faces.
+ * `contours` as of `contoursOf`.
+ */
+export function boardEdge(contours: P2[][], wanted: number, deep: number): number {
+  const most = Math.min(wanted, deep * 0.45)
+  if (most <= SHARP || !isFolded(contours, most)) return most
+  let [fits, folds] = [0, most]
+  while (folds - fits > most / 200) {
+    const by = (fits + folds) / 2
+    if (isFolded(contours, by)) folds = by
+    else fits = by
+  }
+  return fits
+}
+/** Whether an outline or one of its holes, moved inwards by this much, turns inside out or runs into itself or another. */
+function isFolded(contours: P2[][], by: number): boolean {
+  const all = contours.flatMap((ring, r) => {
+    const own = inset(ring, by)
+    return ring.map((from, i) => {
+      const j = (i + 1) % ring.length
+      return { was: [from, ring[j]!], is: [own[i]!, own[j]!], r, i, last: ring.length - 1 } as const
+    })
+  })
+  const turned = ([[a, b], [c, d]]: readonly [P2, P2], [[e, f], [g, h]]: readonly [P2, P2]) =>
+    (c - a) * (g - e) + (d - b) * (h - f) <= 0
+  if (all.some(({ was, is }) => turned(was, is))) return true
+  const side = ([a, b]: P2, [c, d]: P2, [e, f]: P2) => (c - a) * (f - b) - (d - b) * (e - a) > 0
+  return all.some(({ is: [p, q], r, i, last }, n) =>
+    all.slice(n + 1).some(({ is: [s, t], r: other, i: j }) => {
+      if (r === other && (j - i === 1 || (i === 0 && j === last))) return false
+      if (Math.min(p[0], q[0]) > Math.max(s[0], t[0]) || Math.max(p[0], q[0]) < Math.min(s[0], t[0])) return false
+      if (Math.min(p[1], q[1]) > Math.max(s[1], t[1]) || Math.max(p[1], q[1]) < Math.min(s[1], t[1])) return false
+      return side(p, q, s) !== side(p, q, t) && side(s, t, p) !== side(s, t, q)
+    }),
+  )
+}
+
 function board(part: Part | Cut): Face[] {
   const { smooth, bevel } = part
   const deep = Array.isArray(part.thick) ? part.thick[0] : (part.thick ?? 0.02)
   const contours = contoursOf(part)
   if (contours.some((ring) => ring.length < 3)) return []
-  const edge = edgeOf(part, deep * 0.45)
+  const edge = edgeOf(part, boardEdge(contours, bevel ?? part.round ?? 0, deep))
   // a and b in the plane of the board, c towards the one who looks at it.
   const there = ([a, b]: P2, c: number): P3 => (part.flat ? [a, b, c] : [a, deep / 2 - c, b])
   const way = ([a, b]: P2, c: number): P3 => (part.flat ? [a, b, c] : [a, -c, b])

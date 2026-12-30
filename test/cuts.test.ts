@@ -287,6 +287,45 @@ describe('what is left is the part without what both share', () => {
     const triangles = (y: number) => measure(drawn(part([box([0.5, 0.2, 0.4], [0, y, 0.3])]))).triangles
     expect(triangles(-0.2 + 1e-4)).toBe(triangles(-0.2))
     expect(triangles(-0.2 + 3e-4)).not.toBe(triangles(-0.2))
+    // Also at a narrow side.
+    const plate = (x: number) => measure(drawn(part([box([0.2, 0.2, 0.04], [x, 0, -0.01])], { size: [1, 1, 0.02] })))
+    expect(plate(0.3999).volume).toBeCloseTo(plate(0.4).volume, 6)
+    expect(plate(0.3999).triangles).toBe(plate(0.4).triangles)
+  })
+
+  test('two sides of a hull that are nearly level are two', () => {
+    const roof = [0, 1].flatMap((y): P3[] => [[-5, y, 0], [5, y, 0], [5, y, 1], [0, y, 1.0001], [-5, y, 1]]) // prettier-ignore
+    const hull: Part = { shape: 'hull', points: roof, surface: 'red' }
+    expect(skinOf(hull)).toHaveLength(7)
+    const { volume, isClosed } = measure(partGeometry(hull))
+    expect(isClosed).toBe(true)
+    expect(volume).toBeCloseTo(10.0005, 4)
+    // Any cloud, also one of many points nearly in one plane.
+    let seed = 5
+    const next = () => (seed = (seed * 48271) % 2147483647) / 2147483647
+    for (let n = 0; n < 40; n++) {
+      const flat = n % 2 ? 1 : 2e-6
+      const points = Array.from({ length: 14 }, (_, i): P3 => [next(), next(), i % 3 ? next() * flat : 1])
+      expect(measure(partGeometry({ ...hull, points })).isClosed).toBe(true)
+    }
+  })
+
+  test('an edge goes in at most to the middle of a narrow outline, with a cut and without', () => {
+    const slat: Part = { shape: 'outline', outline: [[-0.02, 0], [0.02, 0], [0.02, 1], [-0.02, 1]], thick: 0.1, surface: 'red' } // prettier-ignore
+    // Narrow only in its middle, and between a hole and the rim.
+    const neck: Part = { ...slat, outline: [[-0.2, 0], [0.2, 0], [0.02, 0.5], [0.2, 1], [-0.2, 1], [-0.02, 0.5]] } // prettier-ignore
+    const frame: Part = { ...slat, outline: [[-0.2, 0], [0.2, 0], [0.2, 1], [-0.2, 1]], holes: [[[-0.17, 0.1], [0.17, 0.1], [0.17, 0.9], [-0.17, 0.9]]] } // prettier-ignore
+    for (const one of [slat, neck, frame]) {
+      const whole = volumeOf(skinOf(one))
+      for (const edge of [{ bevel: 0.03 }, { round: 0.03 }]) {
+        const made = measure(partGeometry({ ...one, ...edge }))
+        expect(made).toMatchObject({ isClosed: true, turned: 0 })
+        expect(made.volume).toBeLessThan(whole)
+        expect(made.volume).toBeGreaterThan(whole * 0.7)
+        const skin = volumeOf(skinOf({ ...one, ...edge }))
+        expect(Math.abs(skin - made.volume)).toBeLessThan(whole * 0.03)
+      }
+    }
   })
 })
 
@@ -424,6 +463,18 @@ describe('what can not be done is refused, with what to write instead', () => {
       'have 7686 faces together, at most 6000',
     ],
   ]
+  test('teeth through teeth, before they fill the memory', () => {
+    const teeth = Array.from({ length: 49 }, (_, i) => (48 - i) / 41 - 0.6)
+    const outline: P2[] = [[-0.6, -0.1], [0.6, -0.1], ...teeth.flatMap((x): P2[] => [[x + 0.02, 0], [x + 0.02, 1.2], [x + 0.01, 1.2], [x + 0.01, 0]])] // prettier-ignore
+    const comb: Cut = { shape: 'outline', outline, thick: 2 }
+    const cube = part([{ ...comb, at: [0, 0, -0.1] }, { ...comb, at: [0, 0, -0.1], rotate: 90 }, { ...comb, at: [-0.6, 0, 0.5], rotate: [0, 90, 0] }], { size: [1, 1, 1] }) // prettier-ignore
+    expect(wrongIn(cube).join()).toContain('more than 60000 pieces come of it: take fewer teeth')
+    expect(wrongIn({ ...cube, cut: cube.cut!.slice(0, 1) })).toEqual([])
+  })
+  test('a film between two cuts that only the last digits leave', () => {
+    const film = part([box([2, 2, 2], [1.000002, 0, -0.5]), box([2, 2, 2], [-1, 0, -0.5])])
+    expect(wrongIn(film).join()).toContain('its cuts take all of it away')
+  })
   test.each(cases)('%s', (_, one, words) => {
     const wrong = wrongIn(one)
     expect(wrong.join('\n')).toContain(words)

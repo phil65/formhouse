@@ -303,7 +303,7 @@ export interface Roof {
   rect: Rect
   /** Height of the roof's underside at the outer face of the eaves walls, above the ground. */
   eaves: number
-  /** Degrees; ignored for "flat". Mansard, gambrel: of the upper part, 0 = flat on top; barrel: at the eaves. */
+  /** Degrees; ignored for "flat". Mansard, gambrel: of the upper part, 0 = flat on top; barrel: at the eaves, 5 at least. */
   pitch: number
   /** Mansard, gambrel: degrees of the lower part; default 70. */
   steep?: number
@@ -313,7 +313,10 @@ export interface Roof {
   ridge?: 'x' | 'y'
   /** Shed: the low side; default "south". */
   fall?: Side
-  /** Thickness of the roof, measured across; default 0.25. */
+  /**
+   * Thickness of the roof, measured across; default 0.25. Of a mansard or gambrel roof that of the upper part, of a barrel
+   * that halfway up: upright they are as high everywhere, so the steep part is thinner.
+   */
   thickness?: number
   /** Metres it goes out over the walls; over eaves with a steep part only so far that it comes 0.25 down. */
   overhang: number
