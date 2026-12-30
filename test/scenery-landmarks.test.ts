@@ -171,6 +171,22 @@ test('a city park has room for each of them, whatever the style of the houses', 
     }
 }, 60_000)
 
+test('a city park handles fachwerk as landmark without creating an empty plot', async () => {
+  const { grown, problems } = await growScenery({
+    style: 'warehouse',
+    seed: 1,
+    city: { avenues: 3, streets: 2 },
+    landmark: 'fachwerk',
+    changes: { 'block-2-1': 'none' },
+  })
+  expect(problems.filter(({ severity }) => severity === 'error')).toEqual([])
+  const plot = grown!.plots.find(({ site }) => site)
+  expect(plot).toBeDefined()
+  expect(plot!.half[0]).toBeGreaterThan(0)
+  expect(plot!.half[1]).toBeGreaterThan(0)
+  expect(grown!.houses.some(({ id }) => id === plot!.id)).toBe(true)
+})
+
 test('in a village it can be changed, kept and walked into, and is told', async () => {
   const file: Scenery = { ...village, landmark: 'chapel' }
   const { grown, problems } = await growScenery(file)
