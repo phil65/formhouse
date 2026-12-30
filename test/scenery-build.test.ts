@@ -278,14 +278,12 @@ test('the points of a place take no more room than they need, and say the same',
   const painted = merged.find(({ material }) => material === lib.get('@paint'))!
   expect(Object.keys(painted.geometry.attributes).sort()).toEqual(['color', 'normal', 'position'])
   const perPoint = Object.values(painted.geometry.attributes).reduce((sum, { array }) => sum + array.byteLength, 0)
-  expect(perPoint / painted.geometry.attributes.position!.count).toBe(24)
+  expect(perPoint / painted.geometry.attributes.position!.count).toBe(28)
   const facing = new THREE.Vector3()
   for (const { geometry } of merged) {
-    const { normal, color } = geometry.attributes
-    for (let i = 0; i < normal!.count; i += 97) {
+    const { normal } = geometry.attributes
+    for (let i = 0; i < normal!.count; i += 97)
       expect(facing.fromBufferAttribute(normal!, i).length()).toBeCloseTo(1, 1)
-      if (color) expect(color.getW(i)).toBe(1)
-    }
   }
   dispose()
 })

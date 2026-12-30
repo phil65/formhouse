@@ -925,9 +925,9 @@ each with the pieces for its bridge, its jetty and its boats.
 
 | In the picture, triangles | Village, 45 houses | `island`, 48 houses | `downtown`, 100 houses |
 | --- | --- | --- | --- |
-| From above | 290,000 | 876,000 | 820,000 |
-| From the street, with 235,000 of grass around the camera | 486,000 | 623,000 | 746,000 |
-| Shapes in memory | 16 MB | 63 MB | 50 MB |
+| From above | 291,000 | 929,000 | 821,000 |
+| From the street, with 235,000 of grass around the camera | 487,000 | 646,000 | 746,000 |
+| Shapes in memory | 17 MB | 70 MB | 54 MB |
 
 Tried and left out (2026-12-30): parts smaller than a pixel. From above a city has 14 % fewer triangles without them, a village on a hill 34 %; from far away
 it is 27 % and 45 %, for two cities in one picture 42 %, and from the street next to nothing. It takes some 115 lines and a size noted at every face. What is far away is still in memory as a whole.

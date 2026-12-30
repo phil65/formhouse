@@ -6,15 +6,15 @@ import type { Materials } from '../types.js'
 import { shifted, WINDOW } from '../windows.js'
 import { isPaint } from './shell.js'
 
-/** Lists of numbers for the graphics card, of one mesh. Whole numbers stand for shares of the largest one of their kind. */
+/** Lists of numbers for the graphics card, of one mesh. */
 interface Points {
   position: Float32Array
-  /** Four each, as cards want it: the last one says nothing. */
+  /** In shares of 127, four each, as cards want it: the last one says nothing. */
   normal: Int8Array
-  /** Plain colors need none. */
+  /** Colors without a picture need none. */
   uv?: Float32Array
-  /** The last one of each four is how opaque it is: wholly. */
-  color?: Uint16Array
+  /** May be brighter than white. */
+  color?: Float32Array
   /** What is in a window, with its light. */
   pane?: Float32Array
 }
@@ -39,17 +39,21 @@ const SIZES = [
   ['position', 3],
   ['normal', 4],
   ['uv', 2],
-  ['color', 4],
+  ['color', 3],
   [WINDOW, 4],
 ] as const
 
-const [FACING, BRIGHT] = [0x7f, 0xffff]
+/** One less than there is room for: turned and rounded once more it may be a little longer. */
+const FACING = 126
 
-const pointsFor = (count: number, colored: boolean, isWindow: boolean): Points => ({
+const hasPicture = (material: THREE.Material): boolean =>
+  Object.entries(material).some(([name, one]) => name !== 'envMap' && one instanceof THREE.Texture)
+
+const pointsFor = (count: number, material: THREE.Material, isWindow: boolean): Points => ({
   position: new Float32Array(count * 3),
   normal: new Int8Array(count * 4),
-  ...((!colored || isWindow) && { uv: new Float32Array(count * 2) }),
-  ...(colored && { color: new Uint16Array(count * 4).fill(BRIGHT) }),
+  ...((!material.vertexColors || isWindow || hasPicture(material)) && { uv: new Float32Array(count * 2) }),
+  ...(material.vertexColors && { color: new Float32Array(count * 3).fill(1) }),
   ...(isWindow && { [WINDOW]: new Float32Array(count * 4) }),
 })
 
@@ -96,7 +100,7 @@ export function* thingOf(group: THREE.Object3D, lib: Materials): Steps<Thing> {
   for (const one of copies) one.removeFromParent()
   const pieces: Piece[] = []
   for (const [key, { material, casts, isWindow, meshes, count }] of wanted) {
-    const points = pointsFor(count, material.vertexColors, isWindow)
+    const points = pointsFor(count, material, isWindow)
     let at = 0
     for (const mesh of meshes) {
       at = write(mesh, points, at)
@@ -150,15 +154,13 @@ function write(mesh: THREE.Mesh, to: Points, at: number): number {
       }
       if (to.pane && pane) for (let n = 0; n < 4; n++) to.pane[at * 4 + n] = pane.array[k * 4 + n]!
       if (!to.color || !(painted || color)) continue
-      to.color[at * 4] = shareOf(painted ? own.color.r : color!.getX(k))
-      to.color[at * 4 + 1] = shareOf(painted ? own.color.g : color!.getY(k))
-      to.color[at * 4 + 2] = shareOf(painted ? own.color.b : color!.getZ(k))
+      to.color[at * 3] = painted ? own.color.r : color!.getX(k)
+      to.color[at * 3 + 1] = painted ? own.color.g : color!.getY(k)
+      to.color[at * 3 + 2] = painted ? own.color.b : color!.getZ(k)
     }
   }
   return at
 }
-
-const shareOf = (value: number) => Math.round(Math.min(1, value) * BRIGHT)
 
 /** Writes a list of points as they stand in the place: turned and moved. */
 function moved(from: Float32Array, to: Float32Array, at: number, { elements }: THREE.Matrix4): void {
@@ -206,7 +208,7 @@ function* shapeOf(pieces: readonly Put[]): Steps<THREE.BufferGeometry> {
   const geometry = new THREE.BufferGeometry()
   for (const [name, size] of SIZES) {
     if (!first[name]) continue
-    const Numbers = first[name].constructor as new (count: number) => Float32Array | Int8Array | Uint16Array
+    const Numbers = first[name].constructor as new (count: number) => Float32Array | Int8Array
     const all = new Numbers(pieces.reduce((sum, { piece }) => sum + piece[name]!.length, 0))
     let done = 0
     for (const { piece, at, roll } of pieces) {
@@ -217,7 +219,7 @@ function* shapeOf(pieces: readonly Put[]): Steps<THREE.BufferGeometry> {
       done += list.length
       yield
     }
-    geometry.setAttribute(name, new THREE.BufferAttribute(all, size, !(all instanceof Float32Array)))
+    geometry.setAttribute(name, new THREE.BufferAttribute(all, size, name === 'normal'))
   }
   // From the boxes of the pieces: else the first picture looks at every single point for it.
   geometry.boundingBox = new THREE.Box3()
@@ -252,6 +254,8 @@ export function* joined(things: readonly Placed[]): Steps<THREE.Mesh[]> {
     const corners = all.flat().reduce((sum, { piece }) => sum + piece.position.length / 3, 0)
     const mesh = new THREE.BatchedMesh(all.length, corners, 0, material)
     for (const block of all) mesh.addInstance(mesh.addGeometry(yield* shapeOf(block)))
+    // Panes behind each other would change their order while the camera moves.
+    mesh.sortObjects = !material.transparent
     mesh.computeBoundingSphere()
     mesh.castShadow = casts
     mesh.receiveShadow = !material.transparent
