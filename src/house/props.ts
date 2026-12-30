@@ -2,7 +2,7 @@
  * Pieces in files of their own, "armchair.prop.ts": a house names them, and somebody else runs their programs
  * (`fillProps`). Here is what comes out of that, and how it gets into a house for everything that only looks at one.
  */
-import type { Fault, Problem } from './problem.js'
+import type { Fault, ModelProblem, Problem } from './problem.js'
 import { type FindRoom, isFilledRoom, isFurnished, thingsOf, withRooms } from './rooms.js'
 import type { Control, House, HouseObject, Look, Part, Product, Room } from './schema.js'
 
@@ -19,6 +19,8 @@ export interface PropFault {
   change?: string[]
   /** It was stopped because it took too long. */
   endless?: true
+  /** About a finished 3D model: what it is, as data. */
+  model?: ModelProblem
 }
 
 /** What a prop is with some options. Without parts it has errors. */
@@ -160,7 +162,9 @@ const objectFaults = (objects: readonly HouseObject[], of: FindProp, severity: P
     return faults.flatMap((fault): Fault[] => {
       if (fault.severity !== severity || (severity === 'warning' && !fault.change && fault.option === undefined))
         return []
-      const { message, line, option, change } = fault
+      const { message, line, option, change, model } = fault
+      // Whoever says how large it is needs no other unit.
+      if (model?.kind === 'size' && object.size) return []
       const kind = severity === 'warning' ? { kind: 'piece' as const, id } : {}
       if (change) {
         const said = `object "${id}": changes "${change.join('.')}": ${message}`
@@ -171,6 +175,7 @@ const objectFaults = (objects: readonly HouseObject[], of: FindProp, severity: P
           message: `object "${id}": the file "${file}"${line === undefined ? '' : `, line ${line},`} ${message}`,
           ...(option === undefined || !options ? { item: object, key: 'from' } : { item: options, key: option }),
           ...kind,
+          ...(model && { model }),
         },
       ]
     })

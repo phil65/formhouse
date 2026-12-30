@@ -199,6 +199,26 @@ describe('on the surfaces', () => {
       Reflect.deleteProperty(globalThis, 'document')
     }
   })
+  test('what was never handed in stays an address, unless the host began with files', () => {
+    const images = page()
+    try {
+      const lib = new MaterialLibrary(signed('photos/logo.jpg'))
+      images[0]!.load()
+      const photo = map(lib)
+      const { revision } = lib
+      lib.setFiles({ 'other.svg': LOGO })
+      expect([map(lib), lib.revision, images.length]).toEqual([photo, revision, 1])
+      // One that was asked for and isn't there is a cross.
+      lib.setFiles({ 'photos/logo.jpg': null })
+      expect((map(lib)!.image as { width: number }).width).toBe(256)
+      const strict = new MaterialLibrary(signed('photos/logo.jpg'), {})
+      strict.setFiles({ 'other.svg': LOGO })
+      expect(images).toHaveLength(1)
+    } finally {
+      Reflect.deleteProperty(globalThis, 'document')
+    }
+  })
+
   test('no picture that was replaced stays on the card, whatever comes in between', () => {
     const images = page()
     try {
