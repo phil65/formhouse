@@ -117,8 +117,8 @@ All of this works for whoever furnishes by hand as well, in `place` of an op:
 | `bedroom` | A bed for one or two, a wardrobe, and what else there is room for | `beds`, `corner`, `full`, `tidy`, `colors`, `paint` |
 | `dining` | A table with chairs around it, and a dresser | `seats`, `shape`, `corner`, `full`, `tidy`, `colors`, `paint` |
 | `study` | A desk with light from a window, shelves, and a chair to read in | `desks`, `middle`, `full`, `tidy`, `colors`, `paint` |
-| `children` | Beds along the walls, a low shelf for toys, a desk, and a rug to play on | `children`, `desk`, `full`, `tidy`, `colors`, `paint` |
-| `kitchen` | Units with a sink, a stove and a fridge along a wall, and a table where there is room for one | `seats`, `fronts`, `full`, `tidy`, `colors`, `wood`, `paint` |
+| `children` | Beds along the walls, a low shelf for toys, a desk, and a rug to play on | `bunk`, `children`, `desk`, `full`, `tidy`, `colors`, `paint` |
+| `kitchen` | Units with a sink, a stove and a fridge along a wall, and a table where there is room for one | `fitted`, `seats`, `fronts`, `full`, `tidy`, `colors`, `wood`, `paint` |
 | `bath` | A tub or a shower, a basin with a mirror, a toilet, and a washing machine where there is room for it | `wash`, `washer`, `full`, `colors`, `wood`, `paint` |
 | `cafe` | Small tables by the windows, an espresso counter, a menu and an armchair | `softSeat`, `full` |
 | `tavern` | Shared tables with benches, a bar, casks and a hearth | `lit`, `full` |
@@ -128,10 +128,12 @@ All of this works for whoever furnishes by hand as well, in `place` of an op:
 
 - `full` is how much else there is, `tidy` how straight it stands (not in a bath), `colors` one of `any`, `earth`, `sea`, `berry`, `forest`, `plain`, and `paint` the color of the
   walls (`none`: as they are).
+- With `fitted: true` a kitchen first tries a [fitted run](props.md#fitted-furniture) on a clear wall of at least 2.2 m.
+  With `bunk: true` a children’s room at least 2.3 m high gets a loft bed for one, a bunk for two and a separate bed for a third child.
 - The shop sells groceries by default. The workshop starts as a wood shop. For example, `"from": "workshop", "options": { "trade": "smith" }` gives it
   an anvil and a horseshoe on the bench, with a fire where there is room. Small rooms give up extras first, such as a second table or the ladder.
 - They only name [standard pieces](props.md#standard-pieces) as kinds. So a look furnishes them in its own way: with [examples/gnome](../examples/gnome) each becomes one
-  for gnomes, with [examples/midcentury](../examples/midcentury) one of the fifties. The kitchen units, the stove, the fridge and all with water are from the catalog: of a look they only take the `wood`.
+  for gnomes, with [examples/midcentury](../examples/midcentury) one of the fifties. By default the kitchen units, the stove, the fridge and all with water are from the catalog: of a look they only take the `wood`.
 - Each says [what it can be used as](programs.md#what-a-file-says-about-itself), for `findInStock`.
 - `STANDARD_ROOMS`, `standardRooms()` and `standardRoom('living')` list them as the pieces are, with options and text. To make one's own, copy the text from [rooms/](../rooms).
 

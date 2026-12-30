@@ -1,0 +1,16 @@
+{
+  "meta": {
+    "about": "Pale oak, clay paint, dark steel and sage upholstery",
+    "roles": ["furniture", "colors"],
+    "tags": ["contemporary", "wood", "cosy"]
+  },
+  "values": {
+    "wood": "#c69b70",
+    "accent": "#b85739",
+    "metal": "#303e42",
+    "fabric": "#597c76",
+    "soft": "#f0e2c7",
+    "cloth": "fabric",
+    "era": "modern"
+  }
+}

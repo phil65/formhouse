@@ -7,6 +7,7 @@ export const meta = {
 } as const
 
 export const options = {
+  bunk: { type: 'boolean', default: false, description: 'A loft for one, a bunk for two and a separate bed for a third child' },
   children: { type: 'integer', minimum: 1, maximum: 3, default: 1, description: 'A bed for each, as far as there is room' },
   desk: { type: 'boolean', default: true, description: 'For school' },
   full: { type: 'number', minimum: 0, maximum: 1, multipleOf: 0.1, default: 0.6, description: 'How much else there is' },
@@ -39,13 +40,16 @@ export default function children(where: Where, dice: Dice, set: OptionsOf<typeof
 
   const corners = all.flatMap((zone) => zone.corners)
   const liked = corners.toSorted((a, b) => dice.between(`${b.against} ${b.along}`, 0, 1) - dice.between(`${a.against} ${a.along}`, 0, 1))
+  const stacked = set.bunk && where.high >= 2.3
   /** The first one in this corner, the others in the next ones where there is room. */
   const beds = (first: number): Things =>
-    Array.from({ length: set.children }, (_, i) => {
+    Array.from({ length: stacked ? Math.max(1, set.children - 1) : set.children }, (_, i) => {
       const bed = i ? `bed-${i + 1}` : 'bed'
       return [
         thing(bed, {
-          from: 'bed', options: { width: 0.8, head: 0.7, throw: i % 2 === 0 },
+          ...(stacked && !i
+            ? { from: 'bunkbed', options: { loft: set.children === 1 } }
+            : { from: 'bed', options: { width: 0.8, head: 0.7, throw: i % 2 === 0 } }),
           place: [...liked.map((_, at) => ({ ...liked[(at + first) % liked.length]!, clear: 0.4 })), ...walls({ clear: 0.4 })],
         }),
         thing(i ? `nightstand-${i + 1}` : 'nightstand', {

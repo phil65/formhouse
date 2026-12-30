@@ -73,6 +73,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./bridge.js'),
   },
+  bunkbed: {
+    meta: {
+      about: 'Two bunks or a loft bed with a ladder at either end of the guard rail',
+      roles: ['bed'],
+      tags: ['wood', 'playful'],
+    },
+    load: () => import('./bunkbed.js'),
+  },
   busstop: {
     meta: {
       about: 'A bus stop: a shelter of glass that is open to the front, with a bench in it and a sign',
@@ -113,6 +121,22 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./chair.js'),
   },
+  closet: {
+    meta: {
+      about: 'Paired wardrobe bays with hanging rails, shelves, drawers and a choice of hinged or bypass doors',
+      roles: ['wardrobe'],
+      tags: ['wood', 'contemporary'],
+    },
+    load: () => import('./closet.js'),
+  },
+  coatrack: {
+    meta: {
+      about: 'A wall rail with upturned coat hooks, a hat shelf and a choice of coloured tips',
+      roles: ['coatrack', 'shelf'],
+      tags: ['wood', 'metal'],
+    },
+    load: () => import('./coatrack.js'),
+  },
   coffeetable: {
     meta: {
       about: 'A low table before a sofa, or a small high one beside a seat',
@@ -121,6 +145,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./coffeetable.js'),
   },
+  cot: {
+    meta: {
+      about: 'A nursery cot with slatted sides, solid ends and a mattress at two levels',
+      roles: ['bed'],
+      tags: ['wood', 'plain'],
+    },
+    load: () => import('./cot.js'),
+  },
   counter: {
     meta: {
       about: 'A panelled counter with a till, an espresso machine and cakes, or beer taps and bottles',
@@ -128,6 +160,30 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['wood', 'metal', 'cosy'],
     },
     load: () => import('./counter.js'),
+  },
+  cubes: {
+    meta: {
+      about: 'Square shelves with interchangeable doors, pairs of drawers and fabric baskets',
+      roles: ['shelf'],
+      tags: ['wood', 'contemporary'],
+    },
+    load: () => import('./cubes.js'),
+  },
+  curtain: {
+    meta: {
+      about: 'A pair of curtains on a pole with rings, drawn together or gathered at the ends',
+      roles: ['curtain'],
+      tags: ['cloth', 'cosy'],
+    },
+    load: () => import('./curtain.js'),
+  },
+  daybed: {
+    meta: {
+      about: 'A single bed with a slatted back, bolsters and loose cushions for daytime',
+      roles: ['bed', 'sofa'],
+      tags: ['cosy', 'wood'],
+    },
+    load: () => import('./daybed.js'),
   },
   desk: {
     meta: {
@@ -209,6 +265,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./jug.js'),
   },
+  kitchenrun: {
+    meta: {
+      about: 'A fitted kitchen with a continuous worktop, appliances, wall cupboards and an optional right return',
+      roles: ['counter', 'kitchenrun'],
+      tags: ['contemporary', 'wood'],
+    },
+    load: () => import('./kitchenrun.js'),
+  },
   ladder: {
     meta: {
       about: 'A leaning library ladder with flat steps and brass shoes',
@@ -224,6 +288,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['city', 'american', 'metal'],
     },
     load: () => import('./mailbox.js'),
+  },
+  mirror: {
+    meta: {
+      about: 'A wall mirror with a timber frame, an optional arched head and a ledge for keys',
+      roles: ['mirror'],
+      tags: ['wood', 'glass'],
+    },
+    load: () => import('./mirror.js'),
   },
   newsstand: {
     meta: {
@@ -248,6 +320,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['suburb', 'brick'],
     },
     load: () => import('./parade.js'),
+  },
+  pendant: {
+    meta: {
+      about: 'A row of pendant lamps on one ceiling plate with spun shades and wooden collars',
+      roles: ['pendant'],
+      tags: ['contemporary', 'metal'],
+    },
+    load: () => import('./pendant.js'),
   },
   plant: {
     meta: {
@@ -289,6 +369,14 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./shelf.js'),
   },
+  shoebench: {
+    meta: {
+      about: 'Hall bench with two slatted shoe racks and a loose seat pad',
+      roles: ['bench', 'shelf'],
+      tags: ['wood', 'plain'],
+    },
+    load: () => import('./shoebench.js'),
+  },
   signpost: {
     meta: {
       about: 'A signpost with a name on its arms, which point to the right',
@@ -312,6 +400,14 @@ export const STANDARD: Record<string, Standard> = {
       tags: ['village', 'city', 'cloth', 'festive'],
     },
     load: () => import('./stall.js'),
+  },
+  stepstool: {
+    meta: {
+      about: 'A two-step stool with notched cheeks, a hand slot and inset grip strips',
+      roles: ['stool', 'ladder'],
+      tags: ['wood', 'plain'],
+    },
+    load: () => import('./stepstool.js'),
   },
   stool: {
     meta: {
@@ -377,6 +473,22 @@ export const STANDARD: Record<string, Standard> = {
     },
     load: () => import('./trafficlight.js'),
   },
+  trolley: {
+    meta: {
+      about: 'A serving trolley with lipped trays, a bent handle and four castors',
+      roles: ['trolley', 'shelf'],
+      tags: ['wood', 'metal'],
+    },
+    load: () => import('./trolley.js'),
+  },
+  tvbench: {
+    meta: {
+      about: 'A low cabinet with a television on twin feet, drop fronts and an open cable bay',
+      roles: ['shelf', 'television'],
+      tags: ['wood', 'contemporary'],
+    },
+    load: () => import('./tvbench.js'),
+  },
   vase: {
     meta: {
       about: 'A small vase, to stand on something',
@@ -384,6 +496,22 @@ export const STANDARD: Record<string, Standard> = {
       tags: [],
     },
     load: () => import('./vase.js'),
+  },
+  wallshelf: {
+    meta: {
+      about: 'A wall shelf on folded steel brackets, with an optional lip for pictures',
+      roles: ['shelf'],
+      tags: ['wood', 'metal'],
+    },
+    load: () => import('./wallshelf.js'),
+  },
+  wallunit: {
+    meta: {
+      about: 'Uprights and shelves with optional cupboards and a double bay for a desk or television',
+      roles: ['shelf', 'desk'],
+      tags: ['wood', 'contemporary'],
+    },
+    load: () => import('./wallunit.js'),
   },
   wardrobe: {
     meta: {

@@ -7,6 +7,7 @@ export const meta = {
 } as const
 
 export const options = {
+  fitted: { type: 'boolean', default: false, description: 'Try a single fitted run with opening fronts on a clear wall of at least 2.2 m' },
   seats: { type: 'integer', minimum: 0, maximum: 8, default: 4, description: 'At a table, as far as there is room' },
   fronts: { type: 'string', enum: ['any', 'light', 'wood', 'color'], default: 'any' },
   full: { type: 'number', minimum: 0, maximum: 1, multipleOf: 0.1, default: 0.6, description: 'How much else there is: a dresser, a shelf, plants' },
@@ -71,6 +72,18 @@ export default function kitchen(where: Where, dice: Dice, set: OptionsOf<typeof 
     .slice(0, 4)
     .map(({ wall }) => wall)
   const end = dice.whole('end', 0, 1)
+  const fitted = set.fitted && where.high >= 2.16 ? liked.flatMap(({ free, place }) => {
+    if (free < 2.2) return []
+    return [thing('units', {
+      from: 'kitchenrun',
+      options: {
+        width: step(free - 0.1, 0.1, 2.1, 4.8),
+        ...(set.fronts !== 'any' && { accent: units.surface }),
+        ...(set.wood !== 'any' && { wood }),
+      },
+      place: [{ ...place, along: end, clear: 0.9 }, { ...place, clear: 0.9 }],
+    })]
+  }) : []
   const rows = [FRIDGE, 0].flatMap((more) =>
     liked.flatMap((wall) => [true, false].flatMap((high) => [end, 1 - end].map((along) => row(wall, high, along, more)))),
   )
@@ -97,7 +110,7 @@ export default function kitchen(where: Where, dice: Dice, set: OptionsOf<typeof 
   ]
   const walls = where.zones.flatMap((one) => one.walls.map(({ place }) => ({ ...place, clear: 0.6 })))
   return {
-    arrangements: rows.filter(Boolean).slice(0, 24),
+    arrangements: [...fitted, ...rows].filter(Boolean).slice(0, 24),
     things: [
       table,
       where.area > 14 && has('dresser', 0.8) && [

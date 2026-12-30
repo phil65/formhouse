@@ -1,0 +1,221 @@
+{
+  "version": 1,
+  "name": "One-room flat",
+  "scene": { "time": "day", "season": "summer", "snowfall": false, "ground": "grass", "plot": [-1, -1, 7.6, 6.4], "zones": [] },
+  "materials": {},
+  "floors": [
+    {
+      "id": "ground",
+      "name": "Ground",
+      "height": 2.65,
+      "walls": [
+        {
+          "id": "south",
+          "from": [0, 0],
+          "to": [6.6, 0],
+          "thickness": 0.18,
+          "exterior": true,
+          "surface": "plaster",
+          "openings": [
+            { "id": "entrance", "type": "door", "at": 1.25, "width": 0.88, "sill": 0, "height": 2.1 },
+            { "id": "garden", "type": "window", "at": 3, "width": 1.35, "sill": 0.94, "height": 1.28 }
+          ]
+        },
+        {
+          "id": "east",
+          "from": [6.6, 0],
+          "to": [6.6, 5.4],
+          "thickness": 0.18,
+          "exterior": true,
+          "surface": "plaster",
+          "openings": [{ "id": "sun", "type": "window", "at": 2.62, "width": 1.9, "sill": 1.03, "height": 1.19 }]
+        },
+        { "id": "north", "from": [6.6, 5.4], "to": [0, 5.4], "thickness": 0.18, "exterior": true, "surface": "plaster", "openings": [] },
+        { "id": "west", "from": [0, 5.4], "to": [0, 0], "thickness": 0.18, "exterior": true, "surface": "plaster", "openings": [] },
+        { "id": "partition", "from": [2.2, 3.1], "to": [2.2, 5.4], "thickness": 0.12, "exterior": false, "surface": "plaster", "openings": [] },
+        {
+          "id": "inside",
+          "from": [0, 3.1],
+          "to": [2.2, 3.1],
+          "thickness": 0.12,
+          "exterior": false,
+          "surface": "plaster",
+          "openings": [{ "id": "bathdoor", "type": "door", "at": 1.5, "width": 0.88, "sill": 0, "height": 2.1 }]
+        }
+      ],
+      "rooms": [
+        {
+          "id": "studio",
+          "name": "Studio",
+          "outline": [[0, 0], [6.6, 0], [6.6, 5.4], [2.2, 5.4], [2.2, 3.1], [0, 3.1]],
+          "floor": "planks:#dfc4a4",
+          "walls": "plaster:#f5efdf"
+        },
+        {
+          "id": "bathroom",
+          "name": "Bathroom",
+          "outline": [[0, 3.1], [2.2, 3.1], [2.2, 5.4], [0, 5.4]],
+          "floor": "tiles:#b3bdb2",
+          "walls": "plaster:#f5efdf",
+          "from": "bath",
+          "options": { "wash": "shower", "washer": false }
+        }
+      ]
+    }
+  ],
+  "roofs": [],
+  "objects": [
+    {
+      "id": "kitchenrun",
+      "type": "custom",
+      "from": "kitchenrun",
+      "floor": "ground",
+      "position": [4.03, 4.975],
+      "rotation": 0,
+      "options": { "width": 3.3 }
+    },
+    {
+      "id": "closet",
+      "type": "custom",
+      "from": "closet",
+      "floor": "ground",
+      "position": [0.43, 1.98],
+      "rotation": 90,
+      "options": { "doors": "sliding" }
+    },
+    {
+      "id": "shoebench",
+      "type": "custom",
+      "from": "shoebench",
+      "floor": "ground",
+      "position": [0.56, 0.29],
+      "rotation": 180,
+      "options": { "pairs": 2 }
+    },
+    {
+      "id": "coatrack",
+      "type": "custom",
+      "from": "coatrack",
+      "floor": "ground",
+      "position": [0.56, 0.22],
+      "rotation": 180,
+      "options": { "hooks": 4 }
+    },
+    {
+      "id": "mirror",
+      "type": "custom",
+      "from": "mirror",
+      "floor": "ground",
+      "position": [2.15, 0.18],
+      "rotation": 180,
+      "options": { "width": 0.5 }
+    },
+    {
+      "id": "daybed",
+      "type": "custom",
+      "from": "daybed",
+      "floor": "ground",
+      "position": [6.03, 2.61],
+      "rotation": -90,
+      "options": { "pillows": 3 }
+    },
+    {
+      "id": "curtain",
+      "type": "custom",
+      "from": "curtain",
+      "floor": "ground",
+      "position": [6.425, 2.62],
+      "rotation": -90,
+      "options": { "width": 2.3, "drop": 1.3 }
+    },
+    {
+      "id": "cubes",
+      "type": "custom",
+      "from": "cubes",
+      "floor": "ground",
+      "position": [3.56, 2.32],
+      "rotation": 90,
+      "options": { "columns": 4, "rows": 3 },
+      "seed": 4
+    },
+    { "id": "books", "type": "custom", "from": "books", "floor": "ground", "position": [3.56, 2.66], "rotation": 90, "stands": "cubes" },
+    {
+      "id": "vase",
+      "type": "custom",
+      "from": "vase",
+      "floor": "ground",
+      "position": [3.56, 1.85],
+      "rotation": 0,
+      "options": { "twigs": 5 },
+      "stands": "cubes"
+    },
+    {
+      "id": "rug",
+      "type": "custom",
+      "from": "rug",
+      "floor": "ground",
+      "position": [4.73, 2.62],
+      "rotation": 90,
+      "options": { "width": 2.2, "depth": 1.5, "pattern": "bands" }
+    },
+    {
+      "id": "coffeetable",
+      "type": "custom",
+      "from": "coffeetable",
+      "floor": "ground",
+      "position": [4.72, 2.68],
+      "rotation": 0,
+      "options": { "shape": "round", "width": 0.65 }
+    },
+    {
+      "id": "wallunit",
+      "type": "custom",
+      "from": "wallunit",
+      "floor": "ground",
+      "position": [5.04, 0.43],
+      "rotation": 180,
+      "options": { "centre": "desk", "bays": 4 }
+    },
+    { "id": "deskseat", "type": "custom", "from": "chair", "floor": "ground", "position": [5.06, 1.09], "rotation": 0 },
+    {
+      "id": "tablelamp",
+      "type": "custom",
+      "from": "tablelamp",
+      "floor": "ground",
+      "position": [5.42, 0.49],
+      "rotation": 0,
+      "stands": "wallunit/bay 2 board 3"
+    },
+    {
+      "id": "table",
+      "type": "custom",
+      "from": "table",
+      "floor": "ground",
+      "position": [2.36, 1.67],
+      "rotation": 0,
+      "options": { "shape": "round", "width": 0.8 }
+    },
+    { "id": "seat1", "type": "custom", "from": "chair", "floor": "ground", "position": [2.36, 1], "rotation": 180 },
+    { "id": "seat2", "type": "custom", "from": "chair", "floor": "ground", "position": [2.36, 2.34], "rotation": 0 },
+    {
+      "id": "pendant",
+      "type": "custom",
+      "from": "pendant",
+      "floor": "ground",
+      "position": [2.36, 1.67],
+      "rotation": 0,
+      "options": { "lights": 1, "drop": 1 }
+    },
+    {
+      "id": "plant",
+      "type": "custom",
+      "from": "plant",
+      "floor": "ground",
+      "position": [6.08, 4.76],
+      "rotation": 0,
+      "options": { "height": 0.9 }
+    },
+    { "id": "floorlamp", "type": "custom", "from": "floorlamp", "floor": "ground", "position": [6.12, 3.99], "rotation": 0 }
+  ],
+  "look": "clay.look.json"
+}

@@ -89,7 +89,9 @@ const topics = (examples: Examples): Topic[] => [
     description: 'For rooms, storeys, walls that move.',
     simple:
       'addRoom({beside: id, side: "east", size: [4, 3], name, from}), split(id, {side: "north", size: 3}), join(id, id), addStorey({stairs: "hall"}), moveWall(id, metres).',
-    body: ROOMS,
+    body:
+      ROOMS +
+      `\n\nStandard pieces to use with from where the host takes files\n${Object.keys(STANDARD_PIECES).join(', ')}.`,
   },
   {
     name: 'floor-plan',
@@ -279,8 +281,8 @@ const literal = (value: unknown) => JSON.stringify(value).replace(/"(\w+)":/g, '
 
 /** Of a piece in a file of its own. */
 export const PROPS =
-  'Piece file: add("custom", {from: "armchair.prop.ts", options: {width: 0.9}, room: "living"}). Set options together, only differences. No parts or surface. Equal seeds give equal pieces. A kind without an ending uses a file or the look. Pieces: ' +
-  `${Object.keys(STANDARD_PIECES).join(', ')}. Furnish a room: set("living", {from: "living", seed: 3}), another seed for another arrangement. Rooms: ${Object.keys(STANDARD_ROOMS).join(', ')}. Set or remove its things ("living.sofa") as usual.`
+  'Piece file: add("custom", {from: "armchair.prop.ts", options: {width: 0.9}, room: "living"}). Set options together, only differences. No parts or surface. Equal seeds give equal pieces. A kind without an ending uses a file or the look. For all pieces (cubes, closet, kitchenrun, wallunit and more) see guide("rooms"). ' +
+  `Furnish a room: set("living", {from: "living", seed: 3}), another seed for another arrangement. Rooms: ${Object.keys(STANDARD_ROOMS).join(', ')}. Set or remove its things ("living.sofa") as usual.`
 
 /** How things are made of parts, with one that is worth copying. */
 export const pieceGuide = (examples: Examples, room: string): string => `${PARTS_GUIDE}

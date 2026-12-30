@@ -1,0 +1,143 @@
+{
+  "version": 1,
+  "name": "Family kitchen",
+  "scene": { "time": "day", "season": "summer", "snowfall": false, "ground": "grass", "plot": [-1, -1, 6.4, 5.7], "zones": [] },
+  "materials": {},
+  "floors": [
+    {
+      "id": "ground",
+      "name": "Ground",
+      "height": 2.65,
+      "walls": [
+        {
+          "id": "south",
+          "from": [0, 0],
+          "to": [5.4, 0],
+          "thickness": 0.18,
+          "exterior": true,
+          "surface": "plaster",
+          "openings": [
+            { "id": "entry", "type": "door", "at": 4.5, "width": 0.88, "sill": 0, "height": 2.1 },
+            { "id": "garden", "type": "window", "at": 2.1, "width": 2.4, "sill": 0.94, "height": 1.28 }
+          ]
+        },
+        {
+          "id": "east",
+          "from": [5.4, 0],
+          "to": [5.4, 4.7],
+          "thickness": 0.18,
+          "exterior": true,
+          "surface": "plaster",
+          "openings": [{ "id": "sun", "type": "window", "at": 2.82, "width": 1.9, "sill": 1.12, "height": 1.1 }]
+        },
+        { "id": "north", "from": [5.4, 4.7], "to": [0, 4.7], "thickness": 0.18, "exterior": true, "surface": "plaster", "openings": [] },
+        {
+          "id": "west",
+          "from": [0, 4.7],
+          "to": [0, 0],
+          "thickness": 0.18,
+          "exterior": true,
+          "surface": "plaster",
+          "openings": [{ "id": "side", "type": "window", "at": 3.04, "width": 1.65, "sill": 0.94, "height": 1.28 }]
+        }
+      ],
+      "rooms": [
+        {
+          "id": "family",
+          "name": "Kitchen",
+          "outline": [[0, 0], [5.4, 0], [5.4, 4.7], [0, 4.7]],
+          "floor": "planks:#dfc4a4",
+          "walls": "plaster:#f5efdf"
+        }
+      ]
+    }
+  ],
+  "roofs": [],
+  "objects": [
+    {
+      "id": "kitchenrun",
+      "type": "custom",
+      "from": "kitchenrun",
+      "floor": "ground",
+      "position": [2.79, 3.35],
+      "rotation": 0,
+      "options": { "width": 4.3, "shape": "corner" }
+    },
+    {
+      "id": "pot",
+      "type": "custom",
+      "from": "plant",
+      "floor": "ground",
+      "position": [4.91, 4.18],
+      "rotation": 0,
+      "options": { "height": 0.5 },
+      "stands": "kitchenrun/worktop"
+    },
+    { "id": "jug", "type": "custom", "from": "jug", "floor": "ground", "position": [4.98, 2.62], "rotation": 90, "stands": "kitchenrun/return" },
+    {
+      "id": "table",
+      "type": "custom",
+      "from": "table",
+      "floor": "ground",
+      "position": [2.4, 1.91],
+      "rotation": 0,
+      "options": { "width": 1.8, "depth": 0.9, "runner": true }
+    },
+    {
+      "id": "vase",
+      "type": "custom",
+      "from": "vase",
+      "floor": "ground",
+      "position": [2.46, 1.91],
+      "rotation": 0,
+      "options": { "height": 0.25, "twigs": 5 },
+      "stands": "table"
+    },
+    {
+      "id": "pendant",
+      "type": "custom",
+      "from": "pendant",
+      "floor": "ground",
+      "position": [2.4, 1.91],
+      "rotation": 0,
+      "options": { "lights": 3, "drop": 0.95 }
+    },
+    { "id": "seat-1x-1", "type": "custom", "from": "chair", "floor": "ground", "position": [1.89, 1.16], "rotation": 180 },
+    { "id": "seat-1x1", "type": "custom", "from": "chair", "floor": "ground", "position": [2.91, 1.16], "rotation": 180 },
+    { "id": "end-1", "type": "custom", "from": "chair", "floor": "ground", "position": [1.17, 1.91], "rotation": 90 },
+    { "id": "seat1x-1", "type": "custom", "from": "chair", "floor": "ground", "position": [1.89, 2.66], "rotation": 0 },
+    { "id": "seat1x1", "type": "custom", "from": "chair", "floor": "ground", "position": [2.91, 2.66], "rotation": 0 },
+    { "id": "end1", "type": "custom", "from": "chair", "floor": "ground", "position": [3.63, 1.91], "rotation": -90 },
+    { "id": "trolley", "type": "custom", "from": "trolley", "floor": "ground", "position": [0.37, 2.9], "rotation": 90 },
+    {
+      "id": "plant",
+      "type": "custom",
+      "from": "plant",
+      "floor": "ground",
+      "position": [0.63, 0.78],
+      "rotation": 0,
+      "options": { "height": 0.9 }
+    },
+    {
+      "id": "curtain",
+      "type": "custom",
+      "from": "curtain",
+      "floor": "ground",
+      "position": [0.178, 1.66],
+      "rotation": 90,
+      "options": { "width": 2.1, "drop": 1.3 }
+    },
+    { "id": "stepstool", "type": "custom", "from": "stepstool", "floor": "ground", "position": [4.95, 1.48], "rotation": -90 },
+    {
+      "id": "wallshelf",
+      "type": "custom",
+      "from": "wallshelf",
+      "floor": "ground",
+      "position": [0.232, 3.2],
+      "rotation": 90,
+      "options": { "width": 1 }
+    },
+    { "id": "books", "type": "custom", "from": "books", "floor": "ground", "position": [0.232, 3.4], "rotation": 90, "stands": "wallshelf" }
+  ],
+  "look": "clay.look.json"
+}

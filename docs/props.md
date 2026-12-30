@@ -184,6 +184,13 @@ For an editor of such files there is `checkProp(text, { options, seed, high, loo
 
 These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": "sofa", … }`.
 
+| `bunkbed` | Two bunks or a loft bed with a ladder at either end of the guard rail | `loft`, `ladder`, `wood`, `soft`, `accent` |
+| `closet` | Paired wardrobe bays with hanging rails, shelves, drawers and a choice of hinged or bypass doors | `pairs`, `doors`, `inside`, `drawers`, `wood`, `soft`, `metal` |
+| `coatrack` | A wall rail with upturned coat hooks, a hat shelf and a choice of coloured tips | `hooks`, `shelf`, `wood`, `metal`, `accent` |
+| `cot` | A nursery cot with slatted sides, solid ends and a mattress at two levels | `size`, `raised`, `wood`, `soft`, `accent` |
+| `cubes` | Square shelves with interchangeable doors, pairs of drawers and fabric baskets | `columns`, `rows`, `lying`, `inserts`, `wood`, `soft`, `accent`, `metal` |
+| `curtain` | A pair of curtains on a pole with rings, drawn together or gathered at the ends | `width`, `drop`, `open`, `soft`, `metal`, `wood` |
+| `daybed` | A single bed with a slatted back, bolsters and loose cushions for daytime | `pillows`, `bolsters`, `wood`, `fabric`, `soft`, `accent` |
 | `from` | | Options |
 | --- | --- | --- |
 | `armchair` | A light armchair with a sloping seat and a wooden back rail | `width`, `height`, `wood`, `fabric`, `cloth`, `pillow`, `accent` |
@@ -210,17 +217,22 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 | `hydrant` | A fire hydrant, as it stands at the kerb of a city | `height`, `paint`, `caps` |
 | `jetty` | A jetty of boards on posts, from the shore out into the water | `long`, `wide`, `high`, `posts`, `ladder`, `wood` |
 | `jug` | An earthenware jug with a pair of pewter cups | `cups`, `accent`, `metal` |
+| `kitchenrun` | A fitted kitchen with a continuous worktop, appliances, wall cupboards and an optional right return | `width`, `shape`, `equipment`, `upper`, `fridge`, `wood`, `accent`, `metal` |
 | `ladder` | A leaning ladder with flat steps for a library | `height`, `wood`, `metal` |
 | `mailbox` | A mailbox for a pavement: a box with a round top on four short legs | `height`, `width`, `paint`, `metal`, `word` |
+| `mirror` | A wall mirror with a timber frame, an optional arched head and a ledge for keys | `width`, `length`, `arch`, `ledge`, `wood`, `metal` |
 | `newsstand` | A newsstand for a pavement: a small kiosk with papers and magazines under a striped awning | `width`, `depth`, `open`, `paint`, `accent`, `metal` |
 | `nightstand` | A small chest beside a bed: drawers above, open below | `width`, `height`, `drawers`, `era`, `wood`, `metal`, `book` |
+| `pendant` | A row of pendant lamps on one ceiling plate with spun shades and wooden collars | `lights`, `drop`, `shade`, `metal`, `wood`, `soft`, `lit` |
 | `plant` | A potted plant with arching leaves | `height`, `leaves`, `broad`, `green`, `pot`, `accent` |
 | `rowboat` | A rowing boat with its oars in it | `long`, `hull`, `accent`, `wood`, `oars` |
 | `rug` | A rug | `shape`, `width`, `depth`, `pattern`, `fringe`, `soft`, `accent` |
 | `shelf` | A bookcase with rows spaced to fit books and a centre divider when wider than 1 m | `width`, `height`, `boards`, `back`, `full`, `wood`, `accent` |
+| `shoebench` | Hall bench with two slatted shoe racks and a loose seat pad | `pairs`, `pad`, `wood`, `metal`, `fabric` |
 | `signpost` | A signpost at a way, with the names on its boards | `height`, `arms`, `long`, `wood`, `board`, `letters` |
 | `sofa` | A sofa with seats to fit its width. `era` gives it low, rolled or square arms | `width`, `arms`, `era`, `wood`, `fabric`, `cloth`, `pillows`, `accent` |
 | `stall` | A market stall with a striped awning and two tiers of goods | `width`, `goods`, `wood`, `accent`, `snow` |
+| `stepstool` | A two-step stool with notched cheeks, a hand slot and inset grip strips | `width`, `slot`, `wood`, `accent` |
 | `stool` | A round stool on splayed legs with a footrest | `height`, `wood`, `metal` |
 | `streetlamp` | A lantern on a post or hanging from an arm | `height`, `form`, `lantern`, `metal`, `light` |
 | `table` | A dining table with extra legs on oblong tops over 2.2 m | `shape`, `width`, `depth`, `era`, `wood`, `top`, `runner`, `soft` |
@@ -228,7 +240,11 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 | `tent` | A dome tent for a garden or a camp: two poles cross over it, one goes in from its front | `width`, `height`, `open`, `porch`, `ropes`, `fabric`, `accent`, `metal` |
 | `tools` | A board with a hammer, a handsaw, tongs and chisels | `width`, `wood`, `metal`, `accent` |
 | `trafficlight` | A traffic light: a pole at a corner, with an arm out over the road | `height`, `arm`, `lit`: red, yellow, green or none, `case`, `metal` |
+| `trolley` | A serving trolley with lipped trays, a bent handle and four castors | `trays`, `width`, `wood`, `metal`, `accent` |
+| `tvbench` | A low cabinet with a television on twin feet, drop fronts and an open cable bay | `bays`, `screen`, `doors`, `wood`, `soft`, `metal` |
 | `vase` | A small vase, to stand on something | `height`, `twigs`, `accent` |
+| `wallshelf` | A wall shelf on folded steel brackets, with an optional lip for pictures | `width`, `use`, `wood`, `metal`, `accent` |
+| `wallunit` | Uprights and shelves with optional cupboards and a double bay for a desk or television | `bays`, `levels`, `centre`, `cupboards`, `wood`, `soft`, `metal` |
 | `wardrobe` | A wardrobe with doors; how many follows from its width | `width`, `height`, `era`, `drawers`, `mirror`, `wood`, `metal` |
 | `well` | A stone well with an open rim and optional roof and winch | `width`, `covered`, `stone`, `wood`, `roof`, `snow` |
 | `workbench` | A workbench with work in progress and a drill, anvil, throwing wheel or wheel truing stand | `width`, `trade`, `machine`, `wood`, `metal`, `accent` |
@@ -242,6 +258,24 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 - A text is only loaded when a house names the piece. A later release may draw one differently; `freezeHouse` keeps it as it is.
 - [examples/gnome](../examples/gnome) is a look with six pieces of its own, a toadstool for an armchair and a leaf for a blanket. It furnishes any
   house that only names kinds. [examples/midcentury](../examples/midcentury) does the same with furniture of the fifties: slanted legs, bent shells.
+
+### Fitted furniture
+
+[The flat](../examples/fitted/flat.house.json) and [the family kitchen](../examples/fitted/family.house.json) share
+[one look](../examples/fitted/clay.look.json). Keep the three files together. The flat uses the back of a cube shelf to divide
+the sleeping area from the table. The desk lamp stands on `wallunit/bay 2 board 3`. Count bays from the left and boards from the floor,
+including the spaces left out for knees and a screen.
+
+- `cubes` has 33.2 cm openings on a 35 cm grid. With `lying` the rows and columns trade places before the inserts go in.
+  A seed picks the inserts for `mixed`. Use `below` for baskets just along the floor.
+- `wallunit` is 60 cm per bay plus 24 mm overall. A desk or television recess takes two bays together. The desktop is 76 cm high.
+- `closet` takes one or two pairs of 80 cm bays. The sliding leaves pass each other on separate tracks. Open one at a time
+  to reach the shelves. The drawers below have their own fronts.
+- `kitchenrun` fits 30, 40, 45, 60, 80 and 90 cm units into the given width. With `equipment: "full"`, the sink, hob and oven
+  come first. From 2.1 m there is also room for the tall fridge, from 2.7 m for a dishwasher beside it. With `fridge: false`
+  or on an island that space goes to the lower units. A corner adds 70 cm on the right and brings the total depth to 2.5 m.
+  For an island to eat at, use `shape: "island", equipment: "storage"`. To put things on the counter, use `stands: "id/worktop"`
+  or `"id/return"` with the id of the run. Keep clear of the sink and hob.
 
 ### Japanese rooms
 
