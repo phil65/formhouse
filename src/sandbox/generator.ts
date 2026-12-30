@@ -5,6 +5,7 @@
  */
 import { Host, type Runtime } from 'psychoscript'
 import { CodeError, codeOf, fail, lineOf, reader, type RunOptions } from './code.js'
+import { isOurs } from './ours.js'
 
 export interface Generator {
   /** What it exports by these names, those it has, from one run. */
@@ -61,12 +62,17 @@ const refusing = (names: Readonly<Record<string, string>>) =>
 
 const oneLine = (code: string) => code.replace(/\n\s*/g, ' ')
 
+const LETTERS = `String.prototype.localeCompare = function (other) {
+      const [a, b] = [String(this), String(other)];
+      return a < b ? -1 : a > b ? 1 : 0;
+    };`
 /**
  * Put before all, so that it gives the same each time, with `REFUSED` among its globals. `Math.sin` and its like differ
- * between engines in the last digits: they are cut off. Texts are compared letter by letter, whatever language the host
- * speaks.
+ * between engines in the last digits: they are cut off. With `LETTERS` texts are compared letter by letter, whatever language
+ * the host speaks.
  */
-const STEADY = oneLine(`const __refuse = (what) => function () { throw new Error(what) };
+const steady = (letters: string) =>
+  oneLine(`const __refuse = (what) => function () { throw new Error(what) };
   const __clock = "${CLOCK}";
   class Date { constructor() { throw new Error(__clock) } static now() { throw new Error(__clock) } }
   (() => {
@@ -77,10 +83,7 @@ const STEADY = oneLine(`const __refuse = (what) => function () { throw new Error
       Math[name] = (...given) => cut(own(...given));
     }
     Math.random = __refuse("Math.random is another number each time: take dice.between(name, from, to)");
-    String.prototype.localeCompare = function (other) {
-      const [a, b] = [String(this), String(other)];
-      return a < b ? -1 : a > b ? 1 : 0;
-    };
+    ${letters}
   })();
   const crypto = { randomUUID: __refuse(__clock), getRandomValues: __refuse(__clock) };`)
 
@@ -91,7 +94,12 @@ const DICE = oneLine(`const __dice = {
     pick: (name, list) => list[Math.floor(__roll(name) * list.length)],
     chance: (name, share) => __roll(name) < share,
   };`)
-const BEFORE = `${STEADY} ${DICE}`
+const BEFORE = `${steady(LETTERS)} ${DICE}`
+/**
+ * Changes a copy of `Math` and nothing that is built in: only then the sandbox hands that on to the next run, and making it
+ * anew takes milliseconds. Not for others: `import("Math")` still gives the one that isn't steady.
+ */
+const BEFORE_OURS = `import __math from "Math"; const Math = Object.defineProperties({}, Object.getOwnPropertyDescriptors(__math)); ${steady('')} ${DICE}`
 
 /** Each notes where it was called: an error has its line by itself, but what is told later doesn't. */
 const helping = (names: readonly string[]) =>
@@ -184,7 +192,10 @@ export function generatorOf(
   if (source.length > LONGEST) throw new CodeError(`it is longer than ${LONGEST / 1000},000 letters`, undefined, 'read')
   const { text, constants, main } = withoutExports(source, options.timeout)
   const after = `if (__asked !== null) { const __all = { ${constants.join(', ')} }; return Object.fromEntries(__asked.map((name) => [name, __all[name]])) } if (typeof ${main} !== 'function') throw new Error('what "export default" stands before is no function'); return ${main}(__input, __dice, __settings, __more)`
-  const code = codeOf(text, { ...options, foreign: true, typescript: true, before: BEFORE + helping(helpers), after })
+  // Those of ours have no slow expressions and no localeCompare (`test/ours.test.ts`).
+  const foreign = !isOurs(source)
+  const before = (foreign ? BEFORE : BEFORE_OURS) + helping(helpers)
+  const code = codeOf(text, { ...options, foreign, typescript: true, before, after })
   if (!main) throw new CodeError(NO_FUNCTION, undefined, 'read')
   const tooMuch = (what: string) => new CodeError(`${what} more than ${options.most / 1000} kB`, undefined, 'run')
   const refused = refusing({ ...REFUSED, ...refuse })

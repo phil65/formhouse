@@ -7,6 +7,7 @@ import { isRecord } from '../house/shapes.js'
 import { Kept } from '../kept.js'
 import { reader, type ReadProp, type Text } from '../props/fill.js'
 import { heard, mayHear, type OptionsSchema, type OptionValues, schemaOf, taken, valuesOf } from '../sandbox/options.js'
+import { ours } from '../sandbox/ours.js'
 import { got } from '../sandbox/words.js'
 import type { Meta } from '../meta.js'
 import { type Steps, Turns } from '../steps.js'
@@ -93,7 +94,7 @@ export interface Growth {
 
 /** The text of a style that comes along, to read, copy and change it; none for `fachwerk`, which is built in. */
 export const styleText = async (name: string): Promise<string | undefined> =>
-  Object.hasOwn(SHIPPED, name) ? (await SHIPPED[name]!.text()).default : undefined
+  Object.hasOwn(SHIPPED, name) ? ours((await SHIPPED[name]!.text()).default) : undefined
 
 /**
  * What a style has to set, as one JSON Schema, and what it says about itself: of one that comes along by its name, of any other by its text. It grows

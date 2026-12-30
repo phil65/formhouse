@@ -6,6 +6,7 @@ import type { Meta } from '../meta.js'
 import { STANDARD, isStandard } from '../pieces/index.js'
 import { isStandardRoom, STANDARD_ROOM } from '../rooms/index.js'
 import { type OptionsSchema, schemaOf } from '../sandbox/options.js'
+import { ours } from '../sandbox/ours.js'
 
 export interface StandardPiece extends Meta {
   /** For `from`: "armchair". */
@@ -25,7 +26,7 @@ export async function standardPiece(name: string): Promise<StandardPiece | undef
   if (!isStandard(name)) return undefined
   const { meta, load } = STANDARD[name]!
   const { default: text, options } = await load()
-  return { name, ...meta, options: schemaOf(options), text }
+  return { name, ...meta, options: schemaOf(options), text: ours(text) }
 }
 
 /** All of them, for a list to choose from. */
@@ -42,7 +43,7 @@ export async function standardRoom(name: string): Promise<StandardPiece | undefi
   if (!isStandardRoom(name)) return undefined
   const { meta, load } = STANDARD_ROOM[name]!
   const { default: text, options } = await load()
-  return { name, ...meta, options: schemaOf(options), text }
+  return { name, ...meta, options: schemaOf(options), text: ours(text) }
 }
 
 export const standardRooms = async (): Promise<StandardPiece[]> =>
