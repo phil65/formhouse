@@ -239,18 +239,3 @@ test('what a file would hold as null is refused before it is in one', () => {
     expect(checkHouse(h, { placement: false }).filter(({ message }) => message.includes('recipe'))).toHaveLength(2)
   }
 })
-
-test('a body may come to a point, but is nowhere narrower than that', () => {
-  const body = (...sections: number[][]) =>
-    after((h) => {
-      const parts = [{ shape: 'body', surface: 'wood', sections }]
-      h.objects[0] = { id: 'x', type: 'custom', position: [3, 3], rotation: 0, floor: 'ground', parts }
-    })
-  expect(body([0, 1, 1], [1, 0, 0])).toEqual([])
-  expect(body([-1, 1, 1, -2, -2], [1, 1, 0, -2, -2])).toEqual([])
-  for (const wrong of [
-    [1, -1, 1],
-    [1, 1, -0.2, 0, 0],
-  ])
-    expect(body([0, 1, 1], wrong)[0]).toContain('no width or depth below 0')
-})

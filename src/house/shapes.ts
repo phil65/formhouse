@@ -124,15 +124,10 @@ const thick = either(
   numbers('width, height', 0.001, LONGEST_PART),
   'metres, or [width, height] of a flat strip',
 )
-const across = either(
+const section = either(
   numbers('z, width, depth', -LONGEST_PART, LONGEST_PART),
   numbers('z, width, depth, x, y', -LONGEST_PART, LONGEST_PART),
   'wrong',
-)
-/** Of no width it comes to a point there. */
-const section = test(
-  across.schema,
-  (v) => across(v) ?? ((v as number[]).slice(1, 3).some((side) => side < 0) ? 'wrong' : undefined),
 )
 const settings = (fields: JsonSchema): JsonSchema => ({
   type: 'object',
@@ -300,12 +295,7 @@ const PART = {
   smooth: optional(boolean),
   flat: optional(boolean),
   sections: optional(
-    listOf(
-      section,
-      2,
-      60,
-      'at least 2 cross-sections [z, width, depth] or [z, width, depth, x, y] from the bottom up, no width or depth below 0',
-    ),
+    listOf(section, 2, 60, 'at least 2 cross-sections [z, width, depth] or [z, width, depth, x, y] from the bottom up'),
   ),
   square: optional(number(0, 1, '')),
   hollow: optional(number(0.001, 1)),
