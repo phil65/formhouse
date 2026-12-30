@@ -386,7 +386,7 @@ export function standFor(house: House, id: string, before = BEFORE): (Walker & {
   return floor === streetFloor(house) ? { ...spotOn(house, undefined, position), facing } : undefined
 }
 
-function spotOn(house: House, floor: string | undefined, position: P2): Walker {
+export function spotOn(house: House, floor: string | undefined, position: P2): Walker {
   if (floor !== undefined) return { position, floor, height: floorElevation(house, floor) }
   const zone = house.scene.zones.findLast((one) => pointInPolygon(position, one.outline))
   return { position, floor, height: zone?.elevation ?? 0 }

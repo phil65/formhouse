@@ -47,7 +47,7 @@ made again in another style and the film still fits, as long as the ids stay.
 | `on` | off or on | lamps, what needs power | built in films |
 | a place to stand | point, storey, direction | doors, things, rooms, zones | built (`standFor`) |
 | a place to sit | point, height, direction | chairs, sofas, beds, benches | **missing** |
-| a way there | points with their storey, and the doors it goes through | a house, a place | **missing**; `step` and `Ways` have most of what it takes |
+| a way there | points with their storey, and the doors it goes through | a house | built (`findWay`); of a whole place **missing** |
 
 ## A door, from the file to the picture
 
@@ -75,12 +75,10 @@ question serves an animal, a camera that walks through a house, and residents of
 
 What this needs here, in this order:
 
-1. **Ways through a house** ([ideas](ideas.md#a-film-that-is-not-the-houses-what-a-stage-needs-from-here-2026-12-28)): rooms joined by their doors and stairs, then each room around what
-   stands in it. The checks of the building ([pascal.md](pascal.md#1-check-the-building)) ask the same map: no way in, a room nobody gets into. So it is one
-   module, built once, and routes and checks are two uses of it.
-   Planned (2026-12-30), and waiting for the check of the building: a new file `src/house/route.ts`. The way itself is searched on a grid of 10 cm for each storey, joined at the stairs, so sides without a wall, terraces and the garden need
-   nothing of their own. The grid and its rules (half a person 0.26 m, over what is below 0.25 m, under what is above 1.9 m, chairs are put aside) come out of `Ways` in `src/house/ways.ts`, and a test holds both to the same answer: a way never goes where the check says it is
-   blocked. The map of rooms only says why there is no way ("nobody gets into bath"). The answer: points with their storey, and the doors it goes through. Until there are seats it ends where `standFor` says.
+1. **Ways through a house**: built 2026-12-30 (`findWay`, `src/house/route.ts`). One map of 10 cm squares for each storey, that at the street with the garden around it, joined at the stairs (`terrain.ts`), so
+   sides without a wall, terraces and gardens need nothing of their own. Its rules are those of the rooms (`grid.ts`, `ways.ts`: half a person 0.26 m, over what is below 0.25 m, under what is above 1.9 m, chairs are put
+   aside), and a test holds the ways and the check of a room to the same answer. Their squares lie differently, so where a gap is just as wide as a person the two may
+   disagree: in 14 of 1,600 rooms with a shelf thrown in they did. If there is no way the answer names what stands in it. Until there are seats it ends in front of the thing.
 2. **Places to sit.** For the types of the catalog the height of the seat is known (`restHeight`). A piece from a file is only parts, so its
    whole height counts, up to the top of its back. The program knows it and should say so. Decided as part of
    [places on own pieces](pascal.md#8-places-on-own-pieces), not a second thing beside it.

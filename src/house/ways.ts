@@ -1,25 +1,20 @@
 /** Whether one can still walk through a room: from door to door, and to what one uses. */
 import { CATALOG, objectSize } from './catalog.js'
 import { type Column, column, columnsOf } from './filled.js'
+import { Grid, isNearer, REACH } from './grid.js'
 import { depthAt, type Face, faceOff, faceT, footprint, frontOf, liftOf, roomFaces } from './place.js'
 import { bounds, pointInPolygon, wallPoint } from './plan.js'
 import type { Floor, HouseObject, P2, Room } from './schema.js'
 import { isStairs } from './stairs.js'
 
-/** Of the squares it is walked on, in metres. */
-const STEP = 0.1
-/** Half of what one needs to get through. */
-const REACH = 0.26
 /** So far from a door, or from a thing, one has to stand to use it. */
-const AT_DOOR = 0.42
-const AT_THING = 0.32
+export const AT_DOOR = 0.42
+export const AT_THING = 0.32
 /** Nobody has to get to the front of what is smaller. */
 const LARGE = 0.6
 /** One gets into what is that deep from its long sides: a bed. */
 const LONG = 1.5
 
-/** The same past a thing, less by half a square: whether there are squares in a narrow way is chance. */
-const PAST = REACH - STEP / 2
 /** One steps onto what is lower, and walks under what is higher. */
 const ONTO = 0.25
 const UNDER = 1.9
@@ -59,8 +54,7 @@ export interface Reach {
 }
 
 export class Ways {
-  readonly #corner: P2
-  readonly #across: number
+  readonly #grid: Grid
   /** 1 where one can stand in the empty room. */
   readonly #empty: Uint8Array
   readonly #faces: Face[]
@@ -72,13 +66,11 @@ export class Ways {
 
   constructor(floor: Floor, room: Room) {
     const faces = roomFaces(floor, room)
-    const [w, s, e, n] = bounds(room.outline)
     this.#faces = faces
-    this.#corner = [w, s]
-    this.#across = Math.ceil((e - w) / STEP)
-    this.#empty = new Uint8Array(this.#across * Math.ceil((n - s) / STEP))
+    this.#grid = new Grid(bounds(room.outline))
+    this.#empty = new Uint8Array(this.#grid.count)
     for (let i = 0; i < this.#empty.length; i++) {
-      const p = this.#at(i)
+      const p = this.#grid.at(i)
       const isNear = faces.some((face) => {
         const t = faceT(face, p)
         return t > face.lo - REACH && t < face.hi + REACH && Math.abs(faceOff(face, p)) < depthAt(face, t) + REACH
@@ -101,16 +93,11 @@ export class Ways {
     )
   }
 
-  #at(i: number): P2 {
-    const [w, s] = this.#corner
-    return [w + ((i % this.#across) + 0.5) * STEP, s + (Math.floor(i / this.#across) + 0.5) * STEP]
-  }
-
   #take(free: Uint8Array, object: HouseObject): void {
     const [front, [w, d]] = [frontOf(object.rotation), objectSize(object)]
     for (let i = 0; i < free.length; i++) {
       if (!free[i]) continue
-      const p = this.#at(i)
+      const p = this.#grid.at(i)
       const [x, y] = [p[0] - object.position[0], p[1] - object.position[1]]
       const isOff =
         Math.abs(x * -front[1] + y * front[0]) >= w / 2 + REACH ||
@@ -119,31 +106,16 @@ export class Ways {
     }
   }
 
-  /** A square near a point, or -1. */
-  #near(cells: Uint8Array, [x, y]: P2, most: number): number {
-    let [best, off] = [-1, most]
-    const [w, s] = this.#corner
-    const [column, row] = [Math.floor((x - w) / STEP), Math.floor((y - s) / STEP)]
-    const reach = Math.ceil(most / STEP)
-    for (let j = Math.max(0, row - reach); j <= row + reach; j++)
-      for (let k = Math.max(0, column - reach); k <= Math.min(this.#across - 1, column + reach); k++) {
-        const i = j * this.#across + k
-        if (!cells[i]) continue
-        const far = Math.hypot(w + (k + 0.5) * STEP - x, s + (j + 0.5) * STEP - y)
-        if (far < off) [best, off] = [i, far]
-      }
-    return best
-  }
-
   /** Where one gets from a square. */
   #from(free: Uint8Array, begin: number): Uint8Array {
     const reached = new Uint8Array(free.length)
     if (begin < 0) return reached
     reached[begin] = 1
     const next = [begin]
+    const { across } = this.#grid
     for (const i of next) {
-      const x = i % this.#across
-      for (const to of [x ? i - 1 : -1, x < this.#across - 1 ? i + 1 : -1, i - this.#across, i + this.#across]) {
+      const x = i % across
+      for (const to of [x ? i - 1 : -1, x < across - 1 ? i + 1 : -1, i - across, i + across]) {
         if (to < 0 || !free[to] || reached[to]) continue
         reached[to] = 1
         next.push(to)
@@ -152,38 +124,17 @@ export class Ways {
     return reached
   }
 
-  /** Where one has to stand to use it: before it when it has its back to a wall, else at any side of it. */
-  #sides(object: HouseObject): P2[] {
-    const [front, [w, d]] = [frontOf(object.rotation), objectSize(object)]
-    const [x, y] = object.position
-    const beside = (right: number, forward: number): P2 => [
-      x - front[1] * right + front[0] * forward,
-      y + front[0] * right + front[1] * forward,
-    ]
-    // A low table stands before the middle of a sofa: one gets to it from its ends.
-    const before = [0, 1, -1].map((end) => beside(end * Math.max(0, w / 2 - 0.1), d / 2 + REACH))
-    const atWall = this.#faces.some((face) => {
-      const t = faceT(face, object.position)
-      const behind = faceOff(face, object.position) - d / 2 - depthAt(face, t)
-      const isThere = t > face.lo && t < face.hi
-      return isThere && face.out[0] * front[0] + face.out[1] * front[1] > 0.99 && Math.abs(behind) < 0.15
-    })
-    const ends = [beside(w / 2 + REACH, 0), beside(-w / 2 - REACH, 0)]
-    if (atWall) return d > LONG ? [...before, ...ends] : before
-    return [...before, ...ends, beside(0, -d / 2 - REACH)]
-  }
-
   /** Where one gets from the doors: something may stand before one of them, and there may be none. */
   #most(free: Uint8Array, doors: P2[]): { reached: Uint8Array; there: P2[] } {
     let most: { reached: Uint8Array; there: P2[]; size: number } | undefined
     const seen = new Uint8Array(free.length)
-    const starts = doors.length ? doors.map((door) => this.#near(free, door, AT_DOOR)) : free.keys()
+    const starts = doors.length ? doors.map((door) => this.#grid.near(free, door, AT_DOOR)) : free.keys()
     for (const start of starts) {
       if (start < 0 || !free[start] || seen[start]) continue
       const reached = this.#from(free, start)
       let size = 0
       for (let i = 0; i < reached.length; i++) if (reached[i]) size += seen[i] = 1
-      const there = doors.filter((door) => this.#near(reached, door, AT_DOOR) >= 0)
+      const there = doors.filter((door) => this.#grid.near(reached, door, AT_DOOR) >= 0)
       if (!most || there.length > most.there.length || (there.length === most.there.length && size > most.size))
         most = { reached, there, size }
     }
@@ -199,7 +150,9 @@ export class Ways {
         (one) =>
           isInTheWay(one) &&
           objectSize(one)[0] >= LARGE &&
-          this.#sides(one).some((at) => this.#near(reached, at, AT_THING) >= 0),
+          sidesOf(one, this.#faces)
+            .flat()
+            .some((at) => this.#grid.near(reached, at, AT_THING) >= 0),
       ),
     }
   }
@@ -228,10 +181,10 @@ export class Ways {
    */
   reach(objects: readonly HouseObject[], open: readonly P2[] = [], ends: ReadonlyMap<string, P2[]> = new Map()): Reach {
     const free = this.#empty.slice()
-    for (const one of objects) for (const { outline, box } of obstaclesOf(one)) this.#block(free, outline, box)
+    for (const one of objects) for (const column of obstaclesOf(one)) this.#grid.block(free, column)
     const parts: Uint8Array[] = []
     const partsAt = (points: readonly P2[]): Set<number> => {
-      const begins = points.map((at) => this.#near(free, at, AT_DOOR)).filter((begin) => begin >= 0)
+      const begins = points.map((at) => this.#grid.near(free, at, AT_DOOR)).filter((begin) => begin >= 0)
       return new Set(
         begins.map((begin) => {
           const known = parts.findIndex((part) => part[begin])
@@ -245,25 +198,39 @@ export class Ways {
     // Nobody knows how one gets into it, or steps off the stairs there: the largest part.
     if (!parts.length && !isShut) parts.push(this.#most(free, []).reached)
     const isAt = (one: HouseObject) =>
-      this.#sides(one).some((at) => parts.some((part) => this.#near(part, at, AT_THING) >= 0))
+      sidesOf(one, this.#faces)
+        .flat()
+        .some((at) => parts.some((part) => this.#grid.near(part, at, AT_THING) >= 0))
     const seats = objects.filter((one) => isSeat(one) && isAt(one))
     const used = objects
       .filter(isGoal)
       .filter((one) => isAt(one) || (isLow(one) && seats.some((seat) => isBeside(one, seat))))
     return { doors, isShut, used: new Set(used.map(({ id }) => id)) }
   }
+}
 
-  /** Takes away where one can't stand for a convex shape. */
-  #block(free: Uint8Array, outline: P2[], [west, south, east, north]: Column['box']): void {
-    const [w, s] = this.#corner
-    const rows = free.length / this.#across
-    const first = (edge: number, from: number) => Math.max(0, Math.floor((edge - PAST - from) / STEP))
-    for (let j = first(south, s); j < rows && s + j * STEP < north + PAST; j++)
-      for (let k = first(west, w); k < this.#across && w + k * STEP < east + PAST; k++) {
-        const i = j * this.#across + k
-        if (free[i] && isNearer(this.#at(i), outline, PAST)) free[i] = 0
-      }
-  }
+/**
+ * Where one has to stand to use it: first all that is before it, then its other sides, unless it has its back to a wall.
+ * `faces`: those of its room.
+ */
+export function sidesOf(object: HouseObject, faces: readonly Face[]): [before: P2[], others: P2[]] {
+  const [front, [w, d]] = [frontOf(object.rotation), objectSize(object)]
+  const [x, y] = object.position
+  const beside = (right: number, forward: number): P2 => [
+    x - front[1] * right + front[0] * forward,
+    y + front[0] * right + front[1] * forward,
+  ]
+  // A low table stands before the middle of a sofa: one gets to it from its ends.
+  const before = [0, 1, -1].map((end) => beside(end * Math.max(0, w / 2 - 0.1), d / 2 + REACH))
+  const atWall = faces.some((face) => {
+    const t = faceT(face, object.position)
+    const behind = faceOff(face, object.position) - d / 2 - depthAt(face, t)
+    const isThere = t > face.lo && t < face.hi
+    return isThere && face.out[0] * front[0] + face.out[1] * front[1] > 0.99 && Math.abs(behind) < 0.15
+  })
+  const ends = [beside(w / 2 + REACH, 0), beside(-w / 2 - REACH, 0)]
+  if (atWall) return [before, d > LONG ? ends : []]
+  return [before, [...ends, beside(0, -d / 2 - REACH)]]
 }
 
 const hangs = ({ type }: HouseObject) => CATALOG[type]?.stands === 'ceiling'
@@ -273,12 +240,12 @@ export function isGoal(object: HouseObject): boolean {
   if (!isInTheWay(object) || hangs(object) || width < LARGE || depth < THIN) return false
   return !['plant', 'christmastree'].includes(object.type) && obstaclesOf(object).length > 0
 }
-const isLow = (object: HouseObject) => objectSize(object)[2] <= SEAT_HIGH
-const isSeat = (object: HouseObject) => {
+export const isLow = (object: HouseObject) => objectSize(object)[2] <= SEAT_HIGH
+export const isSeat = (object: HouseObject) => {
   const [width, depth, height] = objectSize(object)
   return isInTheWay(object) && Math.max(width, depth) <= SEAT && height <= SEAT_HIGH
 }
-const isBeside = (object: HouseObject, seat: HouseObject) =>
+export const isBeside = (object: HouseObject, seat: HouseObject) =>
   footprint(seat).some((corner) => isNearer(corner, footprint(object), BESIDE))
 
 /** What of a thing one has to walk around. */
@@ -290,19 +257,4 @@ export function obstaclesOf(object: HouseObject): Column[] {
   const parts = isStairs(object.type) ? undefined : columnsOf(object)
   if (parts) return parts.filter(({ low, high }) => low + lift < UNDER && high + lift > ONTO)
   return [column(footprint(object), lift, lift + height)]
-}
-
-/** Whether a point is in a convex outline or nearer to it than this. */
-function isNearer([x, y]: P2, outline: P2[], reach: number): boolean {
-  let [left, right] = [true, true]
-  for (const [i, [ax, ay]] of outline.entries()) {
-    const [bx, by] = outline[(i + 1) % outline.length]!
-    const [dx, dy, px, py] = [bx - ax, by - ay, x - ax, y - ay]
-    const cross = dx * py - dy * px
-    if (cross < 0) left = false
-    if (cross > 0) right = false
-    const t = Math.min(1, Math.max(0, (px * dx + py * dy) / (dx * dx + dy * dy || 1)))
-    if ((px - dx * t) ** 2 + (py - dy * t) ** 2 < reach * reach) return true
-  }
-  return left || right
 }

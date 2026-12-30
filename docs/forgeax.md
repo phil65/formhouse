@@ -258,7 +258,7 @@ twice, with their engine and with plain three.js, and a person votes without kno
 ## Smaller things
 
 - **Ways for figures**: they bake a [navigation mesh](https://github.com/ForgeAX/forgeax-engine/blob/0ae96de42d466efc00024b0ac44f48a16266c824/packages/geometry/features/navigation-navmesh.md) with Recast from the size
-  of the walker, step and slope. In a house, rooms joined by doors and stairs with `src/house/ways.ts` in each will do ([ideas.md](ideas.md)). Worth having from theirs: different answers for "no floor near that point" and "no way there".
+  of the walker, step and slope. In a house squares of 10 cm do (`findWay`, `src/house/route.ts`). Worth having from theirs: different answers for "no floor near that point" and "no way there".
 - **Errors that carry the way out**: a shell too thick says which thickness would do, a cut that misses says how far off it is. We do that in many places; joints and cuts should from the start.
 - **What a game may change alone** ([principles](https://github.com/ForgeAX/forgeax-engine/blob/0ae96de42d466efc00024b0ac44f48a16266c824/PRINCIPLES.md)): can one thing be replaced and all else kept? A good question for looks and styles.
 

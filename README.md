@@ -723,6 +723,26 @@ Doors, drawers and lids of furniture are leaves, too: `leafOf(scene, 'wardrobe',
 one thing, each with its `name`. In a file they are parts with a [`joint`](docs/props.md#doors-drawers-lids).
 `frontOf(rotation)` and `middleIn(outline)` are what `standFor` goes by. `formhouse/package.json` can be imported for its version.
 
+How a figure gets there is the house's to know, too: `findWay` goes around the furniture, through doors and over stairs.
+
+```js
+import assert from 'node:assert/strict'
+import { findWay } from 'formhouse'
+import { exampleHouse } from 'formhouse/example'
+
+// From a point of the garden to a thing. Rooms, zones and doors are places as well, by their ids.
+const way = findWay(exampleHouse(), { position: [2, -4], floor: undefined }, 'table')
+if ('why' in way) throw new Error(way.why)
+// After 4.04 m one is in the doorway: time to have it open.
+assert.deepEqual(way.doors, [{ id: 'front-door', at: 4.04 }])
+// Straight from point to point, each with its storey (none outside) and the height of the feet.
+assert.deepEqual(way.points.at(-1), { position: [0.95, 1.05], floor: 'ground', height: 0.15 })
+console.log(way.length, way.facing)
+```
+
+It knows no time and no figure: the pace and what the legs do are the stage's. Without a way `why` says what is in it. It takes about 0.1 s,
+so ask once while planning, not for each picture. Shut doors don't stop it, chairs are put aside, and it ends in front of a thing, not on it.
+
 The camera is the stage's, too, but formhouse knows what stands in its way. `checkWay` takes where it was at which second, and
 what was open or away meanwhile: plain data, so a page can send it to where the agent is told.
 

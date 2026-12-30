@@ -115,6 +115,7 @@ export {
 } from './house/stairs.js'
 export { roofHeight } from './house/roof.js'
 export { dropAt, inFrontOf, standFor, standIn, standNear, startAt, step, type Walker } from './house/walk.js'
+export { findWay, type NoWay, type Way, type WayEnd } from './house/route.js'
 export { jointsOf } from './house/joints.js'
 export { onOpenDoor, switched, switchOps } from './house/switch.js'
 export { opensTo, type Reach } from './house/swing.js'

@@ -97,11 +97,12 @@ carry that.
 first host missed is there since (`leafOf`, `standFor`, a library without reflections, houses of a scenery built
 `apart`, how far a door turns before it meets something: see the README). Still open:
 
-- **A way for somebody from one place to another**: a figure on a stage walks straight through walls. Most of what it takes
-  is here: `step` (`src/house/walk.ts`) takes one step with walls, doors and the height on stairs, as the view's walk does, and
-  `Ways` (`src/house/ways.ts`) knows what is free in a room around its furniture. Missing is the way itself: the rooms joined by
-  their doors and stairs, then through each room around what stands in it, as points with their height and storey that a host's
-  walker follows. A host needs the storey with it: its ground knows only the floor one enters.
+- **A way for somebody from one place to another**: built 2026-12-30 (`findWay`). Open: a way through a whole place, from one house to the next, along its streets; and the time it takes to find one, 0.1 s in a
+  home and 0.5 s in a house of ten storeys, which is fine for planning a scene and not for each picture.
+- **Rooms nobody gets into in grown homes**: found with `findWay` from the start to each room, in 5 of 89 homes of eight styles (attics without stairs are meant to be so). `crooked` 5 and `fachwerk` 14, `coast` 5: winding stairs
+  fill the landing, one steps off them on one side and the doors are on the other. `coast` 2 and `adobe` 8: no way at all to a bedroom, or upstairs. `growHouse` could ask `findWay` for each room and roll again, or `layout` put the doors where one steps off.
+- **A door onto the stairwell**: in the example house `child-door` opens where the floor upstairs has its opening for the stairs, so nobody gets into the child's room. `findWay` tells it, `checkHouse` doesn't: the rooms are joined by
+  that door. The check could ask for a square to stand on behind each door. The house needs another place for the door or the stairs.
 - **The check for a way through a place**: `checkWay` knows one house. A camera in a village needs the houses where they stand
   and the ground; houses built `apart` are the ones it may go into.
 - **Words for a camera that is no film's**: `remarkText` tells a wall with "a key on either side of it" and "fade it out

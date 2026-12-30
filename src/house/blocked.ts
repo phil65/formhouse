@@ -142,15 +142,21 @@ function stairsInto({ house, floor, room }: Place, things: HouseObject[]): Map<s
   return new Map(
     things.flatMap((one): [string, P2[]][] => {
       if (!isStairs(one.type) || one.floor !== from) return []
-      const line = wayUp(one)
-      const [[ax, ay], [bx, by]] = i < level ? [line[1]!, line[0]!] : [line.at(-2)!, line.at(-1)!]
-      const far = Math.hypot(bx - ax, by - ay) || 1
-      // Off spiral stairs one steps over their own place first.
-      const ends = [0, 0.3, 0.6].map((off): P2 => [bx + ((bx - ax) / far) * off, by + ((by - ay) / far) * off])
-      const there = ends.filter((end) => roomAt(floor, end) === room)
+      const there = stepOffs(one)[i < level ? 0 : 1].filter((end) => roomAt(floor, end) === room)
       return there.length ? [[one.id, there]] : []
     }),
   )
+}
+
+/** Where one steps off stairs, at their foot and at their head: the nearest spot first. */
+export function stepOffs(stairs: HouseObject): [foot: P2[], head: P2[]] {
+  const line = wayUp(stairs)
+  const beyond = ([ax, ay]: P2, [bx, by]: P2): P2[] => {
+    const far = Math.hypot(bx - ax, by - ay) || 1
+    // Off spiral stairs one steps over their own place first.
+    return [0, 0.3, 0.6].map((off): P2 => [bx + ((bx - ax) / far) * off, by + ((by - ay) / far) * off])
+  }
+  return [beyond(line[1]!, line[0]!), beyond(line.at(-2)!, line.at(-1)!)]
 }
 
 function pointsBetween([ax, ay]: P2, [bx, by]: P2): P2[] {
