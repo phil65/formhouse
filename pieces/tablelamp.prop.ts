@@ -13,6 +13,7 @@ export const options = {
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Of a ceramic one' },
   wood: { type: 'string', format: 'color', default: '#b38a5e' },
   metal: { type: 'string', format: 'color', default: '#3b3d40' },
+  shadeShape: { type: 'string', enum: ['cone', 'drum', 'bell'], default: 'cone' },
   soft: { type: 'string', format: 'color', default: '#e6dac4', description: 'Of the shade' },
 } as const
 
@@ -27,18 +28,21 @@ export default function tablelamp(_: Where, _dice: Dice, set: OptionsOf<typeof o
   const { height, stuff } = set
   const surface = { ceramic: `ceramic:${set.accent}`, wood: `wood:${set.wood}`, metal: `metal:${set.metal}` }[stuff]
   const [foot, wide, shade] = [height * 0.52, height * 0.4, height * 0.68]
-  const high = height * 0.44
+  const high = height * 0.4
+  const top = shade * { cone: 0.7, drum: 1, bell: 0.45 }[set.shadeShape]
+  const sections = [[0, shade, shade], [high, top, top]]
+  if (set.shadeShape === 'bell') sections.splice(1, 0, [high * 0.4, shade * 0.62, shade * 0.62])
   return {
     name: 'Table lamp',
     parts: [
       part('foot', { shape: 'turned', size: [wide, wide, foot], profile: SHAPES[set.base], surface }),
-      part('neck', { shape: 'cylinder', size: [0.014, 0.014, height * 0.3], at: [0, 0, foot - 0.01], surface: `metal:${set.metal}` }),
+      part('neck', { shape: 'cylinder', size: [0.018, 0.018, height * 0.2], at: [0, 0, foot - 0.01], surface: `metal:${set.metal}` }),
       part('bulb', { shape: 'sphere', size: [height * 0.13, height * 0.13, height * 0.13], at: [0, 0, height * 0.66], glow: true, surface: '#ffe2ad' }),
       part('shade', {
-        shape: 'body', at: [0, 0, height - high], sections: [[0, shade, shade], [high, shade * 0.66, shade * 0.66]], sharp: true, hollow: 0.003,
+        shape: 'body', at: [0, 0, height - high], sections, sharp: true, hollow: 0.003,
         surface: `fabric:${set.soft}`,
       }),
-      part('spider', { shape: 'cylinder', size: [shade * 0.8, 0.005, 0.005], at: [0, 0, height * 0.8], surface: `metal:${set.metal}` }),
+      part('spider', { shape: 'box', size: [shade - 0.006, 0.005, 0.005], at: [0, 0, height - high + 0.003], surface: `metal:${set.metal}` }),
     ],
   }
 }

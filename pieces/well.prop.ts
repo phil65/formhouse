@@ -39,8 +39,8 @@ export default function well(_: Where, dice: Dice, set: OptionsOf<typeof options
         profile: [[1, 0], [0.985, 0.98], [0.7, 0.98], [0.7, 0.3]],
       }),
       part('rim', {
-        shape: 'turned', size: [width + 0.1, width + 0.1, 0.09], at: [0, 0, 0.78], surface: snow ? '#f7fafd' : `concrete:${set.stone}`,
-        profile: [[0.66, 0], [1, 0], [1, 0.8], [0.97, 1], [0.69, 1], [0.66, 0.8], [0.66, 0.01]],
+        shape: 'ring', size: [width + 0.1, width + 0.1, 0.09], thick: width * 0.16 + 0.05, at: [0, 0, 0.78],
+        surface: snow ? '#f7fafd' : `concrete:${set.stone}`,
       }),
       part('water', { shape: 'cylinder', size: [width * 0.7, width * 0.7, 0.01], at: [0, 0, 0.36], surface: '#2f4a4f' }),
       covered && [

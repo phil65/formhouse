@@ -8,6 +8,7 @@ export const options: Options = {
     maximum: 5,
     multipleOf: 0.2,
     default: 3.4,
+    description: 'Across the basin, plus 70 cm for the step',
   },
   height: {
     type: 'number',
@@ -51,7 +52,7 @@ export const meta = {
 } as const
 
 export const options = {
-  width: { type: 'number', minimum: 2, maximum: 5, multipleOf: 0.2, default: 3.4 },
+  width: { type: 'number', minimum: 2, maximum: 5, multipleOf: 0.2, default: 3.4, description: 'Across the basin, plus 70 cm for the step' },
   height: { type: 'number', minimum: 1.4, maximum: 3.4, multipleOf: 0.1, default: 2.3 },
   bowls: { type: 'integer', minimum: 0, maximum: 2, default: 1, description: 'On the column, above each other' },
   jets: { type: 'integer', minimum: 0, maximum: 8, default: 6, description: 'From the edge of the lowest bowl, or from the column' },
@@ -64,9 +65,11 @@ export default function fountain(_: Where, _dice: Dice, set: OptionsOf<typeof op
   const stone = \`concrete:\${set.stone}\`
   const water = \`lacquer:\${set.water}\`
   const edge = 0.62
-  // How wide a bowl is, and how high.
-  const all = Array.from({ length: bowls }, (_, i) => ({ wide: width * (0.42 - i * 0.17), at: edge + (height - edge) * (bowls === 1 ? 0.55 : 0.4 + i * 0.36) }))
-  const spout = all[0] ? { far: all[0].wide / 2 - 0.02, at: all[0].at + 0.2 } : { far: 0.13, at: height * 0.72 }
+  const bowl = Math.min(0.24, (height - edge) * 0.16)
+  const all = Array.from({ length: bowls }, (_, i) => ({
+    wide: width * (0.42 - i * 0.17), at: edge + (height - edge - bowl) * (bowls === 1 ? 0.56 : 0.34 + i * 0.46),
+  }))
+  const spout = all[0] ? { far: all[0].wide / 2 - 0.02, at: all[0].at + bowl } : { far: 0.105, at: height * 0.83 }
   return {
     name: 'Fountain',
     parts: [
@@ -82,20 +85,20 @@ export default function fountain(_: Where, _dice: Dice, set: OptionsOf<typeof op
       }),
       all.map(({ wide, at }, i) => [
         part(\`bowl \${i + 1}\`, {
-          shape: 'turned', size: [wide, wide, 0.24], at: [0, 0, at], surface: stone,
+          shape: 'turned', size: [wide, wide, bowl], at: [0, 0, at], surface: stone,
           profile: [[0.2, 0], [0.62, 0.22], [0.94, 0.7], [1, 0.86], [1, 1], [0.9, 1], [0.8, 0.7]],
         }),
-        part(\`water \${i + 1}\`, { shape: 'cylinder', size: [wide * 0.88, wide * 0.88, 0.015], at: [0, 0, at + 0.19], surface: water }),
+        part(\`water \${i + 1}\`, { shape: 'cylinder', size: [wide * 0.88, wide * 0.88, 0.015], at: [0, 0, at + bowl * 0.84], surface: water }),
       ]),
       Array.from({ length: jets }, (_, i) => {
         const angle = ((i + 0.5) / jets) * Math.PI * 2
         const [c, s] = [Math.cos(angle), Math.sin(angle)]
-        const [far, fall] = [width * 0.33 - spout.far * 0.4, spout.at - edge + 0.12]
-        const path = [0, 0.3, 0.6, 0.82, 1].map((t) => {
-          const out = spout.far + (far - spout.far * 0.6) * t
-          return [c * out, s * out, spout.at + 0.1 * Math.sin(t * Math.PI) * (1 - t) - fall * t * t] as [number, number, number]
+        const fall = spout.at - edge + 0.14
+        const path = [0, 0.17, 0.35, 0.56, 0.78, 1].map((t) => {
+          const out = spout.far + (width * 0.35 - spout.far) * t
+          return [c * out, s * out, spout.at + 0.32 * t * (1 - t) - fall * t * t] as [number, number, number]
         })
-        return part(\`jet \${i + 1}\`, { shape: 'tube', path, thick: [0.05, 0.03], sharp: true, surface: '#dcecf0' })
+        return part(\`jet \${i + 1}\`, { shape: 'tube', path, thick: 0.035, bend: 0, top: 0.72, surface: '#dcecf0' })
       }),
     ],
   }

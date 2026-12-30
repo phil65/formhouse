@@ -8,6 +8,7 @@ export const options: Options = {
     maximum: 3.6,
     multipleOf: 0.1,
     default: 2.6,
+    description: 'Of the counter, plus 30 cm for the awning',
   },
   goods: {
     type: 'string',
@@ -42,7 +43,7 @@ export const meta = {
 } as const
 
 export const options = {
-  width: { type: 'number', minimum: 1.8, maximum: 3.6, multipleOf: 0.1, default: 2.6 },
+  width: { type: 'number', minimum: 1.8, maximum: 3.6, multipleOf: 0.1, default: 2.6, description: 'Of the counter, plus 30 cm for the awning' },
   goods: { type: 'string', enum: ['fruit', 'bread', 'pots', 'flowers', 'none'], default: 'fruit', description: 'What lies there' },
   wood: { type: 'string', format: 'color', default: '#b38a5e' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'The stripes of the awning' },
@@ -50,31 +51,36 @@ export const options = {
 } as const
 
 const DEEP = 1.3
-/** A heap, round above. */
 const HEAP: [number, number][] = [[0.9, 0], [1, 0.3], [0.72, 0.8], [0, 1]]
 const FRUIT = ['#c8402f', '#e08a2c', '#7fa03c', '#d9b43a', '#7a3b56', '#b8552f']
 
 export default function stall(_: Where, dice: Dice, set: OptionsOf<typeof options>) {
   const { width, goods, snow } = set
   const wood = \`wood:\${set.wood}\`
-  const cloth = \`stripes:\${set.accent}\`
+  const cloth = \`fabric:\${set.accent}\`
   const x = width / 2 - 0.06
   const [front, back] = [-DEEP / 2 + 0.06, DEEP / 2 - 0.06]
   // Crates stand on the table side by side, a little higher at the back.
-  const count = Math.floor((width - 0.2) / 0.6)
+  const count = Math.round((width - 0.16) / 0.61)
   const wide = (width - 0.16) / count
-  const lean = 11
+  const [lean, high] = [11, 2.28]
   const rise = Math.tan((lean * Math.PI) / 180)
   const ware = (i: number, row: number) => {
     const at = [-width / 2 + 0.08 + (i + 0.5) * wide, row ? -0.02 : -0.4] as const
     const z = 0.87 + row * 0.14
     const name = \`\${row ? 'back' : 'front'} \${i + 1}\`
-    const color = dice.pick(\`color \${name}\`, FRUIT)
-    if (goods === 'fruit')
+    if (goods === 'fruit') {
+      const step = (wide - 0.07) / 4
       return [
         part(\`crate \${name}\`, { shape: 'box', size: [wide - 0.06, 0.36, 0.13], at: [...at, z], surface: wood }),
-        part(\`fruit \${name}\`, { shape: 'turned', profile: HEAP, size: [wide - 0.1, 0.34, 0.1], at: [...at, z + 0.12], surface: color }),
+        part(\`fruit \${name}\`, {
+          shape: 'hull', at: [at[0] - step * 1.5, at[1] - 0.078, z + 0.13],
+          points: [[0, 0, 0.12], [0, 0, -0.02], [0.07, 0, 0.04], [0, 0.07, 0.04], [-0.07, 0, 0.04], [0, -0.07, 0.04],
+            [0.04, 0.04, 0.09], [0.04, -0.04, 0.09], [-0.04, 0.04, 0.09], [-0.04, -0.04, 0.09]],
+          repeat: [{ count: 4, step: [step, 0, 0] }, { count: 2, step: [0, 0.156, 0] }], surface: dice.pick(\`color \${name}\`, FRUIT),
+        }),
       ]
+    }
     if (goods === 'bread')
       return [-1, 1].map((side) =>
         part(\`loaf \${name} \${side}\`, {
@@ -86,16 +92,28 @@ export default function stall(_: Where, dice: Dice, set: OptionsOf<typeof option
       shape: 'turned', size: [0.24, 0.24, tall], at: [...at, z], surface: dice.pick(\`glaze \${name}\`, ['#b5683f', '#8c5a3c', '#5f7f86', '#d8c7a4']),
       profile: goods === 'pots' ? [[0.55, 0], [1, 0.45], [0.8, 0.8], [0.55, 0.88], [0.7, 1]] : [[0.62, 0], [0.95, 0.9], [1, 1]],
     })
-    const color2 = dice.pick(\`bloom \${name}\`, ['#d9477a', '#e8c53a', '#f1ece0', '#8d5bb0', '#d9523b'])
-    return [
-      pot,
-      goods === 'flowers' && [
-        part(\`leaves \${name}\`, { shape: 'turned', profile: HEAP, size: [0.34, 0.32, 0.22], at: [...at, z + tall - 0.04], surface: '#5d8a45' }),
-        part(\`bloom \${name}\`, { shape: 'turned', profile: HEAP, size: [0.27, 0.26, 0.14], at: [...at, z + tall + 0.1], surface: color2 }),
-      ],
-    ]
+    const bloom = dice.pick(\`bloom \${name}\`, ['#d9477a', '#e8c53a', '#f1ece0', '#8d5bb0', '#d9523b'])
+    return [pot, goods === 'flowers' && [
+      part(\`leaves \${name}\`, { shape: 'turned', profile: HEAP, size: [0.34, 0.32, 0.22], at: [...at, z + tall - 0.04], surface: '#5d8a45' }),
+      part(\`bloom \${name}\`, { shape: 'turned', profile: HEAP, size: [0.27, 0.26, 0.14], at: [...at, z + tall + 0.1], surface: bloom }),
+    ]]
   }
-  const high = 2.35
+  const roof = high + (DEEP / 2 - 0.14) * rise
+  const pairs = Math.round((width + 0.3) / 0.48)
+  const band = (width + 0.3) / (2 * pairs + 1)
+  const awning = [cloth, 'fabric:#f6ebd0'].map((surface, i) => {
+    const count = pairs + 1 - i
+    const start = (1 - count) * band
+    const repeat = { count, step: [2 * band, 0, 0] as [number, number, number] }
+    const half = band / 2
+    return [
+      part(i ? 'canvas' : 'awning', { shape: 'box', size: [band, DEEP + 0.5, 0.025], at: [start, -0.08, roof], rotate: [lean, 0, 0], repeat, surface }),
+      part(i ? 'hem' : 'valance', {
+        shape: 'outline', thick: 0.016, at: [start, -0.96, roof - 0.18], repeat, surface,
+        outline: [[-half, 0.02], [half, 0.02], [half, -0.14], [0.6 * half, -0.19], [0, -0.205], [-0.6 * half, -0.19], [-half, -0.14]],
+      }),
+    ]
+  })
   return {
     name: 'Market stall',
     parts: [
@@ -104,11 +122,10 @@ export default function stall(_: Where, dice: Dice, set: OptionsOf<typeof option
       part('apron', { shape: 'box', size: [width - 0.02, 0.02, 0.56], at: [0, front + 0.02, 0.27], surface: cloth }),
       part('leg', { shape: 'box', size: [0.07, 0.07, 0.82], at: [x, 0.2, 0], surface: wood, mirror: 'x' }),
       goods !== 'none' && [0, 1].map((row) => Array.from({ length: count }, (_, i) => ware(i, row))),
-      part('post', { shape: 'box', size: [0.07, 0.07, high - 0.06], at: [x, front, 0], surface: wood, mirror: 'x' }),
-      part('rear post', { shape: 'box', size: [0.07, 0.07, high + (back - front) * rise - 0.06], at: [x, back, 0], surface: wood, mirror: 'x' }),
-      part('awning', { shape: 'box', size: [width + 0.3, DEEP + 0.5, 0.03], at: [0, -0.08, high + (DEEP / 2 - 0.1) * rise], rotate: [lean, 0, 0], surface: cloth }),
-      part('valance', { shape: 'box', size: [width + 0.3, 0.02, 0.24], at: [0, -DEEP / 2 - 0.32, high - 0.27], surface: cloth }),
-      snow && part('snow', { shape: 'box', size: [width + 0.24, DEEP + 0.42, 0.1], at: [0, -0.08, high + (DEEP / 2 - 0.1) * rise + 0.03], rotate: [lean, 0, 0], round: 0.04, surface: '#f7fafd' }),
+      part('post', { shape: 'box', size: [0.07, 0.07, high + 0.01], at: [x, front, 0], surface: wood, mirror: 'x' }),
+      part('rear post', { shape: 'box', size: [0.07, 0.07, high + (back - front) * rise + 0.01], at: [x, back, 0], surface: wood, mirror: 'x' }),
+      awning,
+      snow && part('snow', { shape: 'box', size: [width + 0.24, DEEP + 0.42, 0.1], at: [0, -0.08, roof + 0.022], rotate: [lean, 0, 0], round: 0.04, surface: '#f7fafd' }),
     ],
   }
 }

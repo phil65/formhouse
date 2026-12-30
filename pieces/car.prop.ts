@@ -40,9 +40,14 @@ export default function car(_: Where, dice: Dice, set: OptionsOf<typeof options>
   /** Something flat seen from the side, through its whole width. */
   const side = (name: string, outline: readonly (readonly [number, number])[], thick: number, surface: string, round = 0) =>
     part(name, { shape: 'outline', outline: outline.map(([y, z]): P2 => [y, z]), thick, ...(round && { round }), rotate: [0, 0, 90], surface })
-  /** All the way through below the car, where nobody sees that; with few corners, for there may be a hundred cars. */
-  const disc = (name: string, y: number, r: number, corners: number, long: number, surface: string, z = axle) =>
-    side(name, Array.from({ length: corners }, (_, i): P2 => [y + r * Math.sin((i * 2 * Math.PI) / corners), z - r * Math.cos((i * 2 * Math.PI) / corners)]), long, surface)
+  // Only the arches go all the way through. Leave daylight between the tyres under the car.
+  const disc = (name: string, y: number, r: number, corners: number, x: number, thick: number, surface: string) => {
+    const outline = Array.from({ length: corners }, (_, i): P2 => {
+      const angle = (i * 2 * Math.PI) / corners
+      return [y + r * Math.sin(angle), axle - r * Math.cos(angle)]
+    })
+    return part(name, { shape: 'outline', outline, thick, at: [x, 0, 0], rotate: 90, mirror: 'x', surface })
+  }
   const post = (name: string, low: number, high: number, broad: number) =>
     part(name, { shape: 'outline', outline: [[low, belt - 0.03], [low + broad, belt - 0.03], [high + broad * 0.8, top], [high, top]], thick: 0.06, at: [half - 0.17, 0, 0], rotate: [0, 0, 90], mirror: 'x', surface: paint })
   /** A window of a van, in the skin of its side. */
@@ -56,9 +61,12 @@ export default function car(_: Where, dice: Dice, set: OptionsOf<typeof options>
       wheels.map((y, i) => {
         const name = i ? 'rear' : 'front'
         return [
-          disc(`${name} arch`, y, radius + 0.06, 10, wide + 0.012, trim, axle + 0.07),
-          disc(`${name} wheels`, y, radius, 12, wide + 0.05, '#1b1c1e'),
-          disc(`${name} rims`, y, radius * 0.6, 8, wide + 0.07, isLarge ? '#c9c9c4' : '#b4b8bb'),
+          side(`${name} arch`, Array.from({ length: 6 }, (_, j): P2 => {
+            const angle = (j * Math.PI) / 5
+            return [y + (radius + 0.06) * Math.cos(angle), axle + (radius + 0.06) * Math.sin(angle)]
+          }), wide + 0.012, trim),
+          disc(`${name} wheels`, y, radius, 10, half - 0.09, 0.23, '#1b1c1e'),
+          disc(`${name} rims`, y, radius * 0.55, 8, half + 0.023, 0.024, isLarge ? '#c9c9c4' : '#b4b8bb'),
         ]
       }),
       cabin && [
@@ -71,7 +79,7 @@ export default function car(_: Where, dice: Dice, set: OptionsOf<typeof options>
       ],
       set.kind === 'van' && [
         pane('door window', [[-1.72, belt], [-0.72, belt], [-0.72, 1.98], [-1.24, 1.98]]),
-        part('windscreen', { shape: 'box', size: [wide - 0.24, 0.02, 1.12], at: [0, -1.625, 1.255], rotate: [-33.5, 0, 0], surface: GLASS }),
+        part('windscreen', { shape: 'box', size: [wide - 0.24, 0.02, 1.12], at: [0, -1.962, 1.255], rotate: [-33.5, 0, 0], surface: GLASS }),
         part('rear windows', { shape: 'box', size: [0.66, 0.02, 0.6], at: [0.42, tail + 0.002, 1.4], surface: GLASS, mirror: 'x' }),
         part('joint', { shape: 'box', size: [0.012, 0.02, 1.6], at: [half, -0.5, 0.6], surface: trim, mirror: 'x' }),
       ],
@@ -81,7 +89,7 @@ export default function car(_: Where, dice: Dice, set: OptionsOf<typeof options>
       ],
       isLarge && [
         pane('door window', [[-2.44, belt], [-1.3, belt], [-1.3, 2], [-2.1, 2]]),
-        part('windscreen', { shape: 'box', size: [wide - 0.24, 0.02, 0.88], at: [0, -2.6, 1.31], rotate: [-22.6, 0, 0], surface: GLASS }),
+        part('windscreen', { shape: 'box', size: [wide - 0.24, 0.02, 0.88], at: [0, -2.76, 1.31], rotate: [-22.6, 0, 0], surface: GLASS }),
         part('frame', { shape: 'box', size: [1.1, 4.4, 0.22], at: [0, 0.8, 0.5], surface: trim }),
         part('box', { shape: 'box', size: [2.2, 3.95, 2.15], at: [0, 1.06, 0.76], surface: '#e6e4dc' }),
         part('edge', { shape: 'box', size: [2.24, 3.99, 0.08], at: [0, 1.06, 0.72], surface: trim }),
@@ -93,12 +101,12 @@ export default function car(_: Where, dice: Dice, set: OptionsOf<typeof options>
         part('word', { shape: 'text', text: 'TAXI', size: [0.42, 0.012, 0.11], at: [0, 0.255, top + 0.06], surface: '#26282a' }),
         side('band', [[-0.85, 0.66], [1.95, 0.68], [1.95, 0.74], [-0.85, 0.72]], wide + 0.008, trim),
       ],
-      part('front bumper', { shape: 'box', size: [wide - 0.04, 0.16, 0.2], at: [0, nose + 0.07, isLarge ? 0.42 : 0.34], surface: trim }),
-      part('rear bumper', { shape: 'box', size: [wide - 0.04, 0.16, 0.18], at: [0, tail - 0.06, isLarge ? 0.46 : 0.38], surface: trim }),
-      part('grille', { shape: 'box', size: [wide * 0.44, 0.03, 0.14], at: [0, nose + 0.012, isLarge ? 0.78 : 0.62], surface: '#1b1c1e' }),
-      part('headlamp', { shape: 'box', size: [0.32, 0.05, 0.13], at: [half - 0.24, nose + 0.02, isLarge ? 0.8 : 0.63], surface: '#fff6dc', mirror: 'x', ...lamp }),
-      part('rear lamp', { shape: 'box', size: [0.2, 0.05, 0.14], at: [half - 0.16, tail - 0.012, isLarge ? 0.52 : 0.72], surface: '#b3261e', mirror: 'x', ...lamp }),
-      part('plate', { shape: 'box', size: [0.34, 0.02, 0.13], at: [0, tail + (isLarge ? 0.02 : 0.012), isLarge ? 0.5 : 0.6], surface: '#e8e4d6' }),
+      part('front bumper', { shape: 'box', size: [wide - 0.04, 0.21, 0.145], at: [0, nose + 0.08, isLarge ? 0.42 : 0.32], surface: trim }),
+      part('rear bumper', { shape: 'box', size: [wide - 0.04, 0.19, 0.14], at: [0, tail - 0.075, isLarge ? 0.46 : 0.34], surface: trim }),
+      part('grille', { shape: 'box', size: [wide * 0.44, 0.085, 0.18], at: [0, nose + 0.029, isLarge ? 0.74 : 0.535], surface: '#1b1c1e' }),
+      part('headlamp', { shape: 'box', size: [wide * 0.205, 0.095, 0.135], at: [half - wide * 0.143, nose + 0.035, isLarge ? 0.785 : 0.58], surface: '#fff6dc', mirror: 'x', ...lamp }),
+      part('rear lamp', { shape: 'box', size: [0.26, 0.08, 0.14], at: [half - 0.2, tail - 0.025, isLarge ? 0.55 : 0.72], surface: '#b3261e', mirror: 'x', ...lamp }),
+      part('plate', { shape: 'box', size: [0.34, 0.065, 0.13], at: [0, tail - 0.009, isLarge ? 0.5 : 0.6], surface: '#e8e4d6' }),
       part('mirror', { shape: 'box', size: [0.2, 0.09, 0.13], at: [half + 0.03, isLarge ? -2.42 : cabin ? cabin[0]![0] + 0.42 : -1.62, belt - 0.05], surface: trim, mirror: 'x' }),
     ],
   }

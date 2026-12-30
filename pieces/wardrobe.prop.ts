@@ -39,11 +39,13 @@ export default function wardrobe(_: Where, _dice: Dice, set: OptionsOf<typeof op
     // The outer ones have more room than two that hang side by side.
     const isOuter = side > 0 ? i === 0 : i === doors - 1
     const joint: Joint = { name: `door ${i + 1}`, at: [x - side * (wide / 2 - 0.003), front - 0.03, 0], turn: -side * (isOuter ? 100 : 85) }
+    const handle = era === 'modern' ? 0.38 : 0.15
+    const grip = x + side * (wide / 2 - 0.042)
     const drawer: Joint = { name: `drawer ${i + 1}`, by: [0, -0.4, 0] }
     return [
       Array.from({ length: planks }, (_, j) =>
         part(`door ${i + 1}.${j + 1}`, {
-          shape: 'box', size: [wide / planks - 0.006, 0.022, high], at: [x + ((j + 0.5) / planks - 0.5) * wide, front - 0.012, from], round: 0.003,
+          shape: 'box', size: [wide / planks - 0.009, 0.022, high], at: [x + ((j + 0.5) / planks - 0.5) * wide, front - 0.012, from], round: 0.006,
           surface: wood, joint,
         })),
       era === 'classic' && i !== mirrored &&
@@ -59,11 +61,12 @@ export default function wardrobe(_: Where, _dice: Dice, set: OptionsOf<typeof op
       i === mirrored &&
         part('mirror', { shape: 'box', size: [wide - 0.1, 0.006, high - 0.16], at: [x, front - 0.024, from + 0.08], surface: 'mirror', joint }),
       part(`handle ${i + 1}`, {
-        shape: 'cylinder', size: [0.014, 0.014, era === 'modern' ? 0.32 : 0.12], at: [x + side * (wide / 2 - 0.03), front - 0.035, height * 0.48],
+        shape: 'cylinder', size: [0.019, 0.019, handle], at: [grip, front - 0.05, 1.04 - handle / 2],
         surface: `metal:${set.metal}`, joint,
       }),
       part(`mount ${i + 1}`, {
-        shape: 'box', size: [0.01, 0.03, 0.02], at: [x + side * (wide / 2 - 0.03), front - 0.022, height * 0.48 + 0.05], surface: `metal:${set.metal}`, joint,
+        shape: 'box', size: [0.016, 0.03, 0.016], at: [grip, front - 0.035, 1.06 - handle / 2],
+        repeat: { count: 2, step: [0, 0, handle - 0.056] }, surface: `metal:${set.metal}`, joint,
       }),
       set.drawers && [
         part(`drawer ${i + 1}`, {

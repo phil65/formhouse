@@ -17,32 +17,32 @@ export const options = {
 
 export default function plant(_: Where, dice: Dice, set: OptionsOf<typeof options>) {
   const { height, leaves, broad, green } = set
-  const wide = 0.16 + height * 0.16
-  const high = 0.1 + height * 0.17
+  const wide = 0.11 + height * 0.2
+  const high = 0.065 + height * 0.2
   const top = high * 0.86
-  const long = 0.06 + height * 0.3
+  const long = (height - high) * 0.5
   // No stem goes through the pot.
   const rim = high + 0.01
   const leaf = (i: number) => {
     const degrees = (i * 137.5 + dice.between(`turn ${i}`, -12, 12)) % 360
     const turn = (degrees * Math.PI) / 180
-    // The first ones hang out low, the last ones stand up in the middle.
     const up = (i + 0.5) / leaves
-    const z = rim + (height - rim - long * 0.8) * (0.25 + 0.75 * up + dice.between(`up ${i}`, -0.06, 0.06))
-    const out = wide * (0.8 - up * 0.65) + height * 0.04
-    const [c, s] = [Math.cos(turn), Math.sin(turn)]
-    const size = long * dice.between(`size ${i}`, 0.8, 1.1)
-    const tilt = 58 - up * 44 + dice.between(`tilt ${i}`, -8, 8)
+    const size = long * dice.between(`size ${i}`, 0.85, 1.05)
+    const z = rim + (height - rim - size) * (0.25 + 0.75 * up)
+    const out = wide * (0.68 - up * 0.5)
+    const tilt = 74 - up * 62 + dice.between(`tilt ${i}`, -7, 7)
+    // The edges rise together at the stem and turn down at the tip.
+    const edge = (side: number): [number, number, number][] =>
+      [[0.02, 0, 0], [0.42, 0.07, 0.28], [0.48, 0.08, 0.56], [0.27, 0, 0.81], [0.01, -0.15, 0.98]]
+        .map(([x, y, h]) => [side * x! * size * broad, y! * size, h! * size])
     return [
       part(`stem ${i + 1}`, {
-        shape: 'tube', path: [[c * wide * 0.1, s * wide * 0.1, top - 0.02], [c * out * 0.4, s * out * 0.4, Math.max(rim, top + (z - top) * 0.6)], [c * out, s * out, z]],
-        thick: 0.005 + height * 0.006, top: 0.6, surface: green,
+        shape: 'tube', path: [[0, -wide * 0.08, top], [0, -out * 0.45, rim], [0, -out, z]],
+        thick: 0.0015 + height * 0.008, bend: 0.025, top: 0.6, rotate: degrees, surface: green,
       }),
       part(`leaf ${i + 1}`, {
-        shape: 'outline', smooth: true, thick: 0.004, at: [c * out, s * out, z],
-        outline: [[0, 0], [0.34, 0.22], [0.5, 0.5], [0.3, 0.8], [0, 1], [-0.3, 0.8], [-0.5, 0.5], [-0.34, 0.22]]
-          .map(([x, y]): [number, number] => [x! * size * broad, y! * size]),
-        rotate: [tilt, 0, degrees + 90], surface: green,
+        shape: 'sheet', lines: [edge(-1), edge(1)], thick: 0.003, at: [out * Math.sin(turn), -out * Math.cos(turn), z],
+        rotate: [tilt, 0, degrees], surface: green,
       }),
     ]
   }
@@ -50,10 +50,10 @@ export default function plant(_: Where, dice: Dice, set: OptionsOf<typeof option
     name: 'Plant',
     parts: [
       part('pot', {
-        shape: 'body', sections: [[0, wide * 0.72, wide * 0.72], [high * 0.6, wide * 0.94, wide * 0.94], [high, wide, wide]], hollow: 0.012,
+        shape: 'body', sections: [[0, wide * 0.72, wide * 0.72], [high * 0.6, wide * 0.94, wide * 0.94], [high, wide, wide]], sharp: true, hollow: wide * 0.036,
         surface: { ceramic: `ceramic:${set.accent}`, wicker: 'wicker', wood: 'wood' }[set.pot],
       }),
-      part('earth', { shape: 'cylinder', size: [wide * 0.9, wide * 0.9, 0.02], at: [0, 0, top - 0.02], surface: '#4a3a2c' }),
+      part('earth', { shape: 'cylinder', size: [wide * 0.86, wide * 0.86, 0.02], at: [0, 0, top - 0.02], surface: '#4a3a2c' }),
       Array.from({ length: leaves }, (_, i) => leaf(i)),
     ],
   }

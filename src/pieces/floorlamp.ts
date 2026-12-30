@@ -33,6 +33,11 @@ export const options: Options = {
     format: 'color',
     default: '#3b3d40',
   },
+  shadeShape: {
+    type: 'string',
+    enum: ['cone', 'drum', 'bell'],
+    default: 'cone',
+  },
   soft: {
     type: 'string',
     format: 'color',
@@ -55,6 +60,7 @@ export const options = {
   foot: { type: 'string', enum: ['plate', 'tripod'], default: 'tripod', description: 'A metal plate, or three legs of wood' },
   wood: { type: 'string', format: 'color', default: '#b38a5e' },
   metal: { type: 'string', format: 'color', default: '#3b3d40' },
+  shadeShape: { type: 'string', enum: ['cone', 'drum', 'bell'], default: 'cone' },
   soft: { type: 'string', format: 'color', default: '#e6dac4', description: 'Of the shade' },
 } as const
 
@@ -62,15 +68,19 @@ export default function floorlamp(_: Where, _dice: Dice, set: OptionsOf<typeof o
   const { height, shade, foot } = set
   const metal = \`metal:\${set.metal}\`
   const high = shade * 0.62
+  const spread = height * 0.15
   // Where the three legs meet, or where the plate ends.
   const hub = foot === 'tripod' ? height - high - 0.08 : 0.01
   const legs = () =>
-    [90, 210, 330].map((degrees, i) => {
+    [75, 195, 315].map((degrees, i) => {
       const [c, s] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)]
       return part(\`leg \${i + 1}\`, {
-        shape: 'tube', path: [[c * 0.22, s * 0.22, 0.008], [-c * 0.02, -s * 0.02, hub + 0.02]], thick: 0.026, surface: \`wood:\${set.wood}\`,
+        shape: 'tube', path: [[c * spread, s * spread, 0], [c * 0.016, s * 0.016, hub]], foot: true, thick: 0.024, top: 1.4, surface: \`wood:\${set.wood}\`,
       })
     })
+  const top = shade * { cone: 0.7, drum: 1, bell: 0.45 }[set.shadeShape]
+  const sections = [[0, shade, shade], [high, top, top]]
+  if (set.shadeShape === 'bell') sections.splice(1, 0, [high * 0.4, shade * 0.62, shade * 0.62])
   return {
     name: 'Floor lamp',
     parts: [
@@ -80,10 +90,10 @@ export default function floorlamp(_: Where, _dice: Dice, set: OptionsOf<typeof o
       part('rod', { shape: 'cylinder', size: [0.018, 0.018, height - high * 0.6 - hub], at: [0, 0, hub], surface: metal }),
       part('bulb', { shape: 'sphere', size: [shade * 0.22, shade * 0.22, shade * 0.22], at: [0, 0, height - high * 0.62], glow: true, surface: '#ffe2ad' }),
       part('shade', {
-        shape: 'body', at: [0, 0, height - high], sections: [[0, shade, shade], [high, shade * 0.72, shade * 0.72]], sharp: true, hollow: 0.004,
+        shape: 'body', at: [0, 0, height - high], sections, sharp: true, hollow: 0.004,
         surface: \`fabric:\${set.soft}\`,
       }),
-      part('spider', { shape: 'cylinder', size: [shade * 0.77, 0.008, 0.006], at: [0, 0, height - high * 0.2], surface: metal }),
+      part('spider', { shape: 'box', size: [shade - 0.008, 0.007, 0.006], at: [0, 0, height - high + 0.004], surface: metal }),
     ],
   }
 }
