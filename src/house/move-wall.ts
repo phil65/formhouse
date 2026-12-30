@@ -67,7 +67,9 @@ export function moveWall(
     return found
   })
   const way = wayOf(walls[0]!.floor, walls[0]!.item, options.to, house)
-  const by = go([0, 0], way, Math.sign(metres))
+  // Into a room is into that room, also with a minus before the metres.
+  const isInto = options.to !== undefined && !Object.hasOwn(DIRECTION_VECTOR, options.to)
+  const by = go([0, 0], way, isInto ? 1 : Math.sign(metres))
   for (const { item } of walls)
     if (Math.abs(dot(wallDirection(item), by)) > 0.02)
       throw new Error(`moveWall: ${item.id} doesn't run the same way as ${ids[0]}: move them one after the other`)

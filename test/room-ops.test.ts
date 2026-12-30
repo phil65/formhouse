@@ -66,6 +66,20 @@ describe('one more room', () => {
     expect(after.roofs).toHaveLength(home.roofs.length)
   })
 
+  test('a window in which a new wall would end moves aside, or goes when it has no space', () => {
+    const { after, notes } = add({ beside: 'living', side: 'west', size: [4, 3.5] })
+    // The wall ends 4.5 m along, half of it is 0.15 m.
+    const [window] = wall(after, 'g-west')!.openings
+    expect(window).toMatchObject({ id: 'living-window-west', width: 1.4 })
+    expect(window!.at).toBeCloseTo(3.57)
+    expect(notes[0]).toContain('living-window-west moved 0.43 m aside')
+    const full = structuredClone(home)
+    wall(full, 'g-west')!.openings.push({ id: 'other', type: 'window', at: 2.6, width: 1, height: 1.2, sill: 0.9 })
+    const tight = add({ beside: 'living', side: 'west', size: [4, 3.5] }, full)
+    expect(ids(wall(tight.after, 'g-west')!.openings)).toEqual(['other', 'room-door'])
+    expect(tight.notes[0]).toContain('living-window-west looked out')
+  })
+
   test('in a corner of the house: only what is missing of its walls', () => {
     const { after } = add({ beside: 'garage', side: 'north', size: 2, id: 'shed-room', door: 'passage' })
     expect(newWalls(after).toSorted()).toEqual(['shed-room-east', 'shed-room-north', 'shed-room-west'])
@@ -104,7 +118,7 @@ describe('one room divided', () => {
       [0, 0, 2, 4],
       [2, 0, 5, 4],
     ])
-    expect(bath).toMatchObject({ name: 'Bath 2', from: 'bath', floor: room(home, 'bedroom').floor })
+    expect(bath).toMatchObject({ name: 'Bath 2', from: 'bath' })
     expect(ids(wall(after, `bedroom-${id}`)!.openings)).toEqual(['bath-2-door'])
     expect(wall(after, `bedroom-${id}`)!.exterior).toBeFalsy()
   })
@@ -165,6 +179,103 @@ describe('two rooms made one', () => {
     expect(box(again.room.outline)).toEqual(box(room(home, 'living').outline))
     expect(again.room.outline).toHaveLength(4)
     expect(ids(again.after.floors[0]!.walls)).toEqual(ids(home.floors[0]!.walls))
+  })
+})
+
+describe('what a review found', () => {
+  const rect = (w: number, s: number, e: number, n: number): P2[] => [[w, s], [e, s], [e, n], [w, n]] // prettier-ignore
+  /** One storey of rooms with a wall around each line that is given. */
+  const plain = (rooms: Record<string, P2[]>, walls: [id: string, from: P2, to: P2][]): House => ({
+    ...structuredClone(home),
+    objects: [],
+    lines: [],
+    roofs: [],
+    floors: [
+      {
+        ...home.floors[0]!,
+        rooms: Object.entries(rooms).map(([id, outline]) => ({
+          id,
+          name: id,
+          outline,
+          floor: 'planks',
+          walls: '#fff',
+        })),
+        walls: walls.map(([id, from, to]) => ({ id, from, to, thickness: 0.3, exterior: true, openings: [] })),
+      },
+    ],
+  })
+  const ell = plain({ ell: [[0, 0], [6, 0], [6, 2], [2, 2], [2, 6], [0, 6]] }, [['s', [0, 0], [6, 0]], ['e', [6, 0], [6, 2]], ['in', [6, 2], [2, 2]], ['up', [2, 2], [2, 6]], ['n', [2, 6], [0, 6]], ['w', [0, 6], [0, 0]]]) // prettier-ignore
+
+  test('a corner of an L divided: a wall only where there is none', () => {
+    // Also a little beside it: no wall right along another one.
+    for (const size of [2, 1.9]) {
+      const { ops, id } = splitRoom(ell, 'ell', { side: 'south', size })
+      const { house: after } = applyOps(ell, ops)
+      const made = wall(after, `ell-${id}`)!
+      expect(box([made.from, made.to])).toEqual([0, 2, 2, 2])
+      expect(made.openings).toHaveLength(1)
+      expect([area(room(after, 'ell').outline), area(room(after, id).outline)]).toEqual([8, 12])
+    }
+  })
+
+  test('beside a slanted wall it says so instead of leaving a gap', () => {
+    const slanted = plain({ a: [[0, 0], [4, 0], [3.2, 20], [0, 20]] }, [['e', [4, 0], [3.2, 20]]]) // prettier-ignore
+    expect(why(() => addRoom(slanted, { beside: 'a', side: 'east', size: 3 }))).toContain('no straight side')
+  })
+
+  test('no wall over the opening of the stairs', () => {
+    // They come up in the landing, y 4.4 to 7.4 or so.
+    const said = why(() => splitRoom(home, 'landing', { side: 'north', size: 2 }))
+    expect(said).toContain('the opening of the stairs')
+    const { ops } = splitRoom(home, 'landing', { side: 'south', size: 2 })
+    expect(ops).toHaveLength(4)
+  })
+
+  test('a door that is asked for elsewhere, or a wall in a door', () => {
+    const far = why(() => addRoom(home, { beside: 'living', side: 'west', size: [4, 3], door: { at: 1 } }))
+    expect(far).toMatch(/not between the two rooms: at [\d.]+ to [\d.]+/)
+    // The front door is in the south wall at 6 m.
+    const inDoor = why(() => addRoom(home, { beside: 'living', side: 'south', size: [6, 3] }))
+    expect(inDoor).toContain('a wall of it would end in front-door; size: [')
+    const [, x, y] = /size: \[([\d.]+), ([\d.]+)\]/.exec(inDoor)!
+    expect(why(() => addRoom(home, { beside: 'living', side: 'south', size: [+x!, +y!] }))).toBe('it works')
+  })
+
+  test('partly under another storey: a roof over the rest', () => {
+    const two = plain({ a: rect(0, 0, 4, 4) }, [['n', [4, 4], [0, 4]]])
+    two.floors.push({ ...two.floors[0]!, id: 'top', name: 'Top', rooms: [{ ...two.floors[0]!.rooms[0]!, id: 'over', outline: rect(0, 4, 3, 8) }], walls: [] }) // prettier-ignore
+    const roof = addRoom(two, { beside: 'a', side: 'north', size: 3 }).ops.find(
+      (op) => op.op === 'add' && op.to === 'roofs',
+    ) as { item?: unknown } | undefined
+    expect(roof?.item).toMatchObject({ rect: [3.15, 4.15, 4.15, 7.15] })
+    two.floors[1]!.rooms[0]!.outline = rect(0, 4, 4, 8)
+    expect(
+      addRoom(two, { beside: 'a', side: 'north', size: 3 }).ops.some((op) => op.op === 'add' && op.to === 'roofs'),
+    ).toBe(false)
+    two.floors[1]!.rooms[0]!.outline = rect(0, 4, 2, 5.5)
+    expect(addRoom(two, { beside: 'a', side: 'north', size: 3 }).notes.join()).toContain('add a roof over the rest')
+  })
+
+  test('a cable that only passes through what goes is told', () => {
+    const wired: House = { ...structuredClone(home), lines: [{ id: 'long', type: 'power', floor: 'ground', state: 'planned', path: [[7, 0.5, 2.3], [7, 7.5, 2.3]] } as never] } // prettier-ignore
+    expect(joinRooms(wired, 'hall', 'study').notes.join()).toContain('cables or pipes ran in g-hall-east')
+    expect(joinRooms(home, 'hall', 'study').notes.join()).not.toContain('cables')
+  })
+
+  test('sizes that are told to fit leave space for the door', () => {
+    const narrow = plain({ a: rect(0, 0, 1.2, 6) }, [['e', [1.2, 0], [1.2, 6]], ['w', [0, 6], [0, 0]]]) // prettier-ignore
+    wall(narrow, 'e')!.openings.push({ id: 'window', type: 'window', at: 3, width: 1.2, height: 1.2, sill: 0.9 })
+    const said = why(() => splitRoom(narrow, 'a', { side: 'north', size: 3 }))
+    expect(said).toContain('would end in window')
+    expect(said).not.toContain('fits')
+    expect(why(() => splitRoom(narrow, 'a', { side: 'north', size: 3, door: false }))).toContain('fits')
+  })
+
+  test('a wide opening is a passage; floor and walls as in the bath that is there', () => {
+    const wide = split('living', { side: 'north', size: 3, id: 'x', door: { width: 2.6 } })
+    expect(wall(wide.after, 'living-x')!.openings[0]).toMatchObject({ type: 'passage', width: 2.6 })
+    const { floor, walls } = room(home, 'bath')
+    expect(split('bedroom', { side: 'west', size: 2, from: 'bath' }).room).toMatchObject({ floor, walls })
   })
 })
 

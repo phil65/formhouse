@@ -953,7 +953,7 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
       let heard = before
       /** Everything it asked for has run, for rooms as high as they are now and in their looks. */
       const isKnown = () =>
-        !refit.isOpen && !unknown.length && (!namesProps(written) || !ran || isAlike(written, heard))
+        !refit.isOpen && !unknown.length && (!namesProps(written) || (ran ? isAlike(written, heard) : !runNamed))
       /** How large a prop is, is only known once it has run: then the program begins anew. */
       const { value, logs } = await (async () => {
         for (let round = 0; round < MAX_ROUNDS; round++) {
@@ -1212,7 +1212,11 @@ const few = (names: string[]): string[] =>
 function summarize(before: House, after: House, ids: string[]): string[] {
   const named = new Set(ids)
   return ids.flatMap((id) => {
-    const [a, b] = [find(before, id), find(after, id)]
+    // By its id only: a new "bathroom" is not the "bath" that is called so.
+    const [a, b] = [before, after].map((house) => {
+      const found = find(house, id)
+      return found?.id === id ? found : undefined
+    })
     if (!b) return a ? [`removed ${id}${goneWith(before, after, a, named)}`] : []
     const item = (b.kind === 'object' ? asTold(after, b.item) : b.item) as unknown as Bag
     if (!a) {

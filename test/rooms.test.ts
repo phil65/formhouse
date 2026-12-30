@@ -528,6 +528,18 @@ test('an agent has a room furnish itself, and then changes a thing in it', async
   })
 })
 
+test('the first room that furnishes itself has its things in the same program', async () => {
+  const store = new HouseStore({ original: houseOf('usual', {}) })
+  const run = createTools(store, undefined, { props: () => null }).find(({ name }) => name === 'run')!
+  const text = JSON.stringify(
+    await run.handler({
+      label: 'room',
+      code: `const id = split('living', { side: 'east', size: 2.4, from: 'study', door: false }); return house.get(id).objects.length > 1 ? 'full' : 'empty'`,
+    }),
+  )
+  expect(text).toContain('full')
+})
+
 describe('as data', () => {
   const same = (house: House) =>
     house.objects.map(({ id, position, rotation, parts }) => ({ id, position, rotation, parts: parts?.length }))

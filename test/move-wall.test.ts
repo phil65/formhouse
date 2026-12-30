@@ -66,6 +66,12 @@ describe('a wall that moves', () => {
     expect(moved(home, 'g-east', 0.4).after.roofs[1]!.rect[0]).toBeCloseTo(10.55)
   })
 
+  test('goes into the room `to` names, also with a minus', () => {
+    expect(moveWall(home, 'g-hall-west', -0.5, { to: 'living' })).toEqual(
+      moveWall(home, 'g-hall-west', 0.5, { to: 'living' }),
+    )
+  })
+
   test('between two rooms takes from one what it gives to the other', () => {
     const { after, notes } = moved(home, 'g-hall-west', 0.5, { to: 'living' })
     const both = (house: House) => ['living', 'hall'].reduce((sum, id) => sum + area(room(house, id)), 0)

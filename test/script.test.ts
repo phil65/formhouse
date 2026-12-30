@@ -1063,3 +1063,9 @@ test('rooms in one step: added, divided and joined, with what one may not expect
   expect(caught.text).toContain('size must be')
   await expect(run('join("living", "sofa")')).rejects.toThrow('sofa')
 })
+
+test('a new bathroom is not a change of the bath that is called so', async () => {
+  const { text } = await setup().run('return split("bedroom", {side: "west", size: 2, name: "Bathroom", from: "bath"})')
+  expect(text).toContain('added "bathroom"')
+  expect(text).not.toContain('changed bathroom')
+})

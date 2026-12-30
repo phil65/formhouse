@@ -17,6 +17,7 @@ import {
 import { roofAt } from './roof.js'
 import type { Floor, House, Opening, P2, Rect, Room, Side, Wall } from './schema.js'
 import { obstaclesOf } from './ways.js'
+import { stairOpenings } from './place.js'
 import { along, cross, distance, dot, go, JOINT, minus, straight, tidy } from './walls.js'
 
 type Fields = Record<string, unknown>
@@ -63,8 +64,12 @@ const NEAR = 0.08
 const FRAME = 0.08
 /** From the end of the stretch: half a wall and the frame. */
 const CORNER = 0.23
+/** No new wall stands nearer to another one that runs the same way. */
+const BESIDE = 0.2
 /** So much stays free before a door. */
 const BEFORE = 0.75
+/** A wider opening that names no type is a passage. */
+const WIDEST = 1.4
 /** Steps in which another size is looked for. */
 const STEP = 0.1
 const FLAT = { overhang: 0.1, thickness: 0.2 }
@@ -114,8 +119,29 @@ const widthOf = ({ width, type }: Fields): number =>
 
 function doorOf(wish: DoorWish | undefined, id: string): (Fields & { type: string }) | undefined {
   if (wish === false) return undefined
-  const given = typeof wish === 'string' ? { type: wish } : typeof wish === 'object' && wish ? wish : {}
-  return { id, type: 'door', ...given }
+  const given: Fields = typeof wish === 'string' ? { type: wish } : typeof wish === 'object' && wish ? wish : {}
+  return { id, type: Number(given.width) > WIDEST ? 'passage' : 'door', ...given }
+}
+
+/** Puts it where there is a place, or says where it could be when the place that was asked for is beside the room. */
+function placeDoor(door: Fields, house: House, floor: Floor, shared: Shared, what: string): void {
+  const half = widthOf(door) / 2
+  if (door.at === undefined) {
+    door.at = placeFor(half * 2, house, floor, shared)
+    if (door.at === undefined) throw new Error(`${what}: there is no place for a door in ${shared.wall.id}: ${what === 'split' ? '' : 'make the room larger, or '}say door: false`) // prettier-ignore
+  } else if (typeof door.at === 'number' && (door.at - half < shared.start || door.at + half > shared.end))
+    throw new Error(
+      `${what}: a door at ${door.at} in ${shared.wall.id} is not between the two rooms: at ${round(shared.start + half)} to ${round(shared.end - half)}, or leave at out`,
+    )
+}
+
+/** Floor and walls of a new room: as in one like it, another bath for example, else as in the room beside it. */
+function surfacesFor(house: House, { from }: Fields, beside: Room): Pick<Room, 'floor' | 'walls'> {
+  const kind = typeof from === 'string' ? slug(from.replace(/\..*$/, '')) : undefined
+  const all = house.floors.flatMap(({ rooms }) => rooms).filter(({ open }) => !open)
+  const alike = kind && (all.find((one) => one.from === from) ?? all.find(({ id }) => id === kind))
+  const { floor, walls } = alike || beside
+  return { floor, walls }
 }
 
 // ---------------------------------------------------------------- one becomes two
@@ -133,13 +159,24 @@ export function splitRoom(house: House, given: string, options: Division): RoomC
     throw new Error('split: size is a number, metres from that side to the new wall')
   const most = round(wide - LEAST)
   if (most < LEAST) throw new Error(`split: "${room.id}" is only ${round(wide)} m from there to the other side`)
-  const wanted = size ?? wide / 2
-  if (wanted < LEAST - 1e-6 || wanted > most + 1e-6)
+  const asked = size ?? wide / 2
+  if (asked < LEAST - 1e-6 || asked > most + 1e-6)
     throw new Error(`split: size must be ${LEAST} to ${most} m, "${room.id}" is ${round(wide)} m that way`)
-  /** Openings in which the new wall would end. */
+  const ids = new Ids(house)
+  const id = namedAs(fields, room.id, ids)
+  const wall = ids.take(`${room.id}-${id}`)
+  const opening = doorOf(door, ids.take(`${id}-door`))
+  const wells = stairOpenings(house, house.floors.indexOf(floor))
+  const isShort = ({ from, to }: { from: P2; to: P2 }) =>
+    opening !== undefined && Math.hypot(...minus(to, from)) < widthOf(opening) + 2 * CORNER
+  /** Along a side of the room that is as good as there: no wall right beside another one. */
+  const snapped = (size: number) =>
+    size - (outline.map((p) => size - (far - dot(p, dir))).find((off) => Math.abs(off) < BESIDE) ?? 0)
+  /** Openings in which the new wall would end, and the stairs that come up where it would stand. */
   const inTheWay = (at: number): string[] | undefined => {
     const cut = cutAt(outline, dir, far - at)
     if (!cut) return undefined
+    if (wells.some((well) => crosses(well, cut.from, cut.to))) return ['the opening of the stairs']
     return floor.walls.flatMap((wall) =>
       wall.openings
         .filter((one) =>
@@ -152,12 +189,13 @@ export function splitRoom(house: House, given: string, options: Division): RoomC
         .map(({ id }) => id),
     )
   }
+  const wanted = snapped(asked)
   const blocked = inTheWay(wanted)
   let at = wanted
   if (!blocked || blocked.length) {
     const fits = [-1, 1].flatMap((way) => {
       for (let other = wanted + way * STEP; other >= LEAST && other <= most; other += way * STEP)
-        if (inTheWay(other)?.length === 0) return [round(other)]
+        if (inTheWay(other)?.length === 0 && !isShort(cutAt(outline, dir, far - other)!)) return [round(other)]
       return []
     })
     const nearest = fits.toSorted((a, b) => Math.abs(a - wanted) - Math.abs(b - wanted))[0]
@@ -169,15 +207,9 @@ export function splitRoom(house: House, given: string, options: Division): RoomC
       )
   }
   const { from, to, beyond, rest } = cutAt(outline, dir, far - at)!
-  const ids = new Ids(house)
-  const id = namedAs(fields, room.id, ids)
-  const wall = ids.take(`${room.id}-${id}`)
-  const opening = doorOf(door, ids.take(`${id}-door`))
-  if (opening && opening.at === undefined) {
+  if (opening) {
     const shared = { wall: { id: wall, from, to }, start: 0, end: Math.hypot(...minus(to, from)), openings: [] }
-    const place = placeFor(widthOf(opening), house, floor, shared)
-    if (place === undefined) throw new Error('split: the new wall is too short for a door: say door: false')
-    opening.at = place
+    placeDoor(opening, house, floor, shared, 'split')
   }
   return {
     id,
@@ -185,7 +217,7 @@ export function splitRoom(house: House, given: string, options: Division): RoomC
     ops: [
       { op: 'set', id: room.id, item: { outline: rest } },
       { op: 'add', to: floor.id, item: { kind: 'wall', id: wall, from, to, exterior: false } },
-      { op: 'add', to: floor.id, item: { kind: 'room', floor: room.floor, walls: room.walls, ...fields, id, outline: beyond } }, // prettier-ignore
+      { op: 'add', to: floor.id, item: { kind: 'room', ...surfacesFor(house, fields, room), ...fields, id, outline: beyond } }, // prettier-ignore
       ...(opening ? [{ op: 'add' as const, to: wall, item: opening }] : []),
     ],
   }
@@ -205,9 +237,41 @@ function cutAt(outline: P2[], dir: P2, at: number): { from: P2; to: P2; beyond: 
     rest.push(meet)
   }
   if (ends.length !== 2) return undefined
-  const [one, other] = [beyond, rest].map((part) => straight(dedupeOutline(part)))
-  if (one!.length < 3 || other!.length < 3) return undefined
-  return { from: ends[0]!, to: ends[1]!, beyond: one!, rest: other! }
+  const [one, other] = [beyond, rest].map(withoutSpikes) as [P2[], P2[]]
+  if (one.length < 3 || other.length < 3) return undefined
+  // Where the line runs along a side of the room for a while there is a wall already: only what both parts share is new.
+  const across: P2 = [-dir[1], dir[0]]
+  const shared = together(one, other)
+    .shared.map((line) => line.toSorted((p, q) => dot(p, across) - dot(q, across)))
+    .toSorted(([p], [q]) => dot(p!, across) - dot(q!, across))
+  if (!shared.length || shared.some(([p], i) => i > 0 && Math.hypot(...minus(p!, shared[i - 1]![1]!)) > NEAR))
+    return undefined
+  return { from: shared[0]![0]!, to: shared.at(-1)![1]!, beyond: one, rest: other }
+}
+
+/** An outline without points on straight edges and without edges that go back on themselves. */
+function withoutSpikes(outline: P2[]): P2[] {
+  const points = straight(dedupeOutline(outline))
+  for (let i = 0; i < points.length && points.length > 2; i++) {
+    const [a, p, b] = [points.at(i - 1)!, points[i]!, points[(i + 1) % points.length]!]
+    const [u, v] = [minus(p, a), minus(b, p)]
+    if (Math.abs(cross(u, v)) > 1e-3 * Math.hypot(...u) * Math.hypot(...v)) continue
+    points.splice(i, 1)
+    i = -1
+  }
+  return dedupeOutline(points)
+}
+
+/** Whether a line runs through a convex outline, not only along its edge. */
+function crosses(outline: P2[], from: P2, to: P2): boolean {
+  const dir = go([0, 0], minus(to, from), 1 / Math.hypot(...minus(to, from)))
+  const [sides, places] = [outline.map((p) => cross(dir, minus(p, from))), outline.map((p) => dot(minus(p, from), dir))]
+  return (
+    Math.min(...sides) < -JOINT &&
+    Math.max(...sides) > JOINT &&
+    Math.max(...places) > JOINT &&
+    Math.min(...places) < Math.hypot(...minus(to, from)) - JOINT
+  )
 }
 
 // ---------------------------------------------------------------- two become one
@@ -313,11 +377,12 @@ const cabled = (house: House, floor: Floor, wall: Wall, parts: Stretch[]): boole
     ({ floor: on, path }) =>
       on === floor.id &&
       path.slice(1).some((p, i) => {
-        const [a, b]: P2[] = [[path[i]![0], path[i]![1]], [p[0], p[1]]] // prettier-ignore
-        const middle: P2 = [(a![0] + b![0]) / 2, (a![1] + b![1]) / 2]
-        const at = dot(minus(middle, wall.from), wallDirection(wall))
+        const ends: P2[] = [[path[i]![0], path[i]![1]], [p[0], p[1]]] // prettier-ignore
+        const places = ends.map((q) => dot(minus(q, wall.from), wallDirection(wall)))
+        const [low, high] = [Math.min(...places), Math.max(...places)]
         return (
-          distance(middle, wall) < wall.thickness / 2 + JOINT && parts.some(({ start, end }) => at > start && at < end)
+          ends.every((q) => Math.abs(cross(minus(q, wall.from), wallDirection(wall))) < wall.thickness / 2 + JOINT) &&
+          parts.some(({ start, end }) => high > start && low < end)
         )
       }),
   )
@@ -390,7 +455,8 @@ export function addRoom(house: House, options: NewRoom): RoomChange {
     .map((from, i): Line => [from, outline[(i + 1) % outline.length]!])
     .filter(([from, to]) => {
       const d = minus(to, from)
-      return cross(dir, d) / Math.hypot(...d) > 0.999
+      // Slanted by a few centimetres it would leave a gap.
+      return cross(dir, d) / Math.hypot(...d) > 0.99995
     })
     .sort(([a], [b]) => dot(b, dir) - dot(a, dir))
   const [edge] = edges
@@ -411,7 +477,7 @@ export function addRoom(house: House, options: NewRoom): RoomChange {
     ) as Rect
   }
   const thick = floor.walls.find(({ exterior }) => exterior)?.thickness ?? 0.3
-  const why = (rect: Rect) => takenBy(house, floor, rect, thick)
+  const why = (rect: Rect) => takenBy(house, floor, rect, thick) ?? endsIn(floor, rect, thick)
   const rect = rectFor(out, wide)
   const wrong = why(rect)
   if (wrong) {
@@ -439,8 +505,18 @@ export function addRoom(house: House, options: NewRoom): RoomChange {
       if (!stretch) return []
       const mine = stretchesOf(wall, [[from, to]])[0]
       if (!mine) return []
-      const windows = wall.openings.filter((one) => one.type === 'window' && one.at > mine.start && one.at < mine.end)
-      for (const one of windows) ops.push({ op: 'remove', id: one.id })
+      const windows: Opening[] = []
+      for (const one of wall.openings.filter(({ type }) => type === 'window')) {
+        const at = besideOf(one, mine, wall, thick / 2)
+        if (at === one.at) continue
+        if (at === undefined) {
+          windows.push(one)
+          ops.push({ op: 'remove', id: one.id })
+        } else {
+          notes.push(`${one.id} moved ${round(Math.abs(at - one.at))} m aside: the new wall would have ended in it`)
+          ops.push({ op: 'set', id: one.id, item: { at } })
+        }
+      }
       if (windows.length)
         notes.push(`${windows.map((one) => one.id).join(', ')} looked out where the room is now: gone`)
       if (isShared) {
@@ -461,8 +537,8 @@ export function addRoom(house: House, options: NewRoom): RoomChange {
       if (isShared && !shared) shared = { wall: { id: wall, from: p, to: q }, openings: [], start: 0, end: b - a }
     }
   }
-  const like = floor.rooms.find((one) => !one.open) ?? room
-  ops.push({ op: 'add', to: floor.id, item: { kind: 'room', floor: like.floor, walls: like.walls, ...fields, id, outline: corners } }) // prettier-ignore
+  const like = room.open ? (floor.rooms.find((one) => !one.open) ?? room) : room
+  ops.push({ op: 'add', to: floor.id, item: { kind: 'room', ...surfacesFor(house, fields, like), ...fields, id, outline: corners } }) // prettier-ignore
 
   const wish = doorOf(door, ids.take(`${id}-door`))
   if (shared) {
@@ -470,9 +546,7 @@ export function addRoom(house: House, options: NewRoom): RoomChange {
     const there = openings.filter((one) => one.at > first && one.at < last)
     if (there.length) notes.push(`${there.map((one) => one.id).join(', ')} leads into it`)
     if (wish && (door !== undefined || !there.length)) {
-      wish.at ??= placeFor(widthOf(wish), house, floor, shared)
-      if (wish.at === undefined)
-        throw new Error(`addRoom: there is no place for a door in ${wall.id}: make the room larger, or say door: false`)
+      placeDoor(wish, house, floor, shared, 'addRoom')
       ops.push({ op: 'add', to: wall.id, item: wish })
     }
   }
@@ -480,29 +554,35 @@ export function addRoom(house: House, options: NewRoom): RoomChange {
   const i = house.floors.indexOf(floor)
   const middle: P2 = [(w + e) / 2, (s + n) / 2]
   const top = floorElevation(house, floor.id) + floor.height
-  const isOver =
-    house.floors.slice(i + 1).some((above) => roomAt(above, middle)) || (roofAt(house, ...middle) ?? 0) > top - 0.3
   if (fields.open !== true) notes.push(`"${id}" has no window yet`)
-  if (roof !== false && !isOver && fields.open !== true) {
-    const half = thick / 2
-    // It ends at the face of the wall that is there.
-    const outer = [w - half, s - half, e + half, n + half] as Rect
-    const edgeAt = dir[0] > 0 ? 0 : dir[0] < 0 ? 2 : dir[1] > 0 ? 1 : 3
-    if (sharing) outer[edgeAt] += edgeAt < 2 ? half + sharing.thickness / 2 : -half - sharing.thickness / 2
-    const flat = house.roofs.find((one) => one.type === 'flat')
-    ops.push({
-      op: 'add',
-      to: 'roofs',
-      item: {
-        id: ids.take(`${id}-roof`),
-        type: 'flat',
-        rect: outer.map(round4),
-        eaves: round4(top),
-        pitch: 0,
-        ...FLAT,
-        surface: flat?.surface ?? 'gravel',
-      },
-    })
+  if (roof !== false && fields.open !== true) {
+    const free = uncovered(house, i, rect, top)
+    if (free === 'parts')
+      notes.push(`only a part of "${id}" lies under another storey or roof: add a roof over the rest`)
+    else if (free) {
+      const half = thick / 2
+      const flat = house.roofs.find((one) => one.type === 'flat')
+      // Over the walls of the room, up to the face of what is there: the house beside it, the storey over a part of it.
+      const outer = free.map((n, edge) => {
+        const out = edge < 2 ? -1 : 1
+        const isAtHouse = sharing && Math.abs(n * Math.abs(dir[edge % 2]!) - line * dir[edge % 2]!) < 1e-3 && dir[edge % 2] === -out // prettier-ignore
+        const beside = isAtHouse ? sharing.thickness / 2 : half
+        return round4(n + (isAtHouse || Math.abs(n - rect[edge]!) > 1e-3 ? -out * beside : out * half))
+      }) as Rect
+      ops.push({
+        op: 'add',
+        to: 'roofs',
+        item: {
+          id: ids.take(`${id}-roof`),
+          type: 'flat',
+          rect: outer,
+          eaves: round4(top),
+          pitch: 0,
+          ...FLAT,
+          surface: flat?.surface ?? 'gravel',
+        },
+      })
+    }
   }
   const below = house.floors[i - 1]
   if (below && floor !== groundFloor(house) && !roomAt(below, middle))
@@ -513,6 +593,59 @@ export function addRoom(house: House, options: NewRoom): RoomChange {
       notes.push(`${garden.map((one) => one.id).join(', ')} stood where the room is now: move or remove`)
   }
   return { ops, notes, id }
+}
+
+/**
+ * Where a window is once a room lies along this stretch of its wall: where it was, or a little further when one of the
+ * new walls would end in it. Undefined when it looks into the room, or has no space beside it.
+ */
+function besideOf(one: Opening, { start, end }: Stretch, wall: Wall, half: number): number | undefined {
+  const reach = one.width / 2 + half + FRAME
+  if (one.at <= start - reach || one.at >= end + reach) return one.at
+  if (one.at > start && one.at < end) return undefined
+  const isBefore = one.at <= start
+  const at = round(isBefore ? Math.floor((start - reach) * 100) / 100 : Math.ceil((end + reach) * 100) / 100)
+  const isFree =
+    at - one.width / 2 > CORNER &&
+    at + one.width / 2 < wallLength(wall) - CORNER &&
+    wall.openings.every((other) => {
+      // Not over another one either, on the way there.
+      const isBeyond = isBefore ? other.at < one.at : other.at > one.at
+      return other === one || !isBeyond || Math.abs(other.at - at) >= (other.width + one.width) / 2 + FRAME
+    })
+  return isFree ? at : undefined
+}
+
+/**
+ * The part of a new room that has nothing over it: a rectangle, nothing, or 'parts' when it is no rectangle. Between the
+ * lines on which storeys and roofs above begin and end, all is alike.
+ */
+function uncovered(house: House, index: number, rect: Rect, top: number): Rect | 'parts' | undefined {
+  const [w, s, e, n] = rect
+  const above = house.floors.slice(index + 1)
+  const points = [
+    ...above.flatMap(({ rooms }) => rooms.flatMap(({ outline }) => outline)),
+    ...house.roofs.flatMap(({ rect: [a, b, c, d] }): P2[] => [[a, b], [c, d]]), // prettier-ignore
+  ]
+  const cuts = [0, 1].map((axis) => {
+    const [low, high] = axis ? [s, n] : [w, e]
+    // Something that overlaps only by a wall covers nothing.
+    const inside = points.map((p) => p[axis]!).filter((v) => v > low + 0.35 && v < high - 0.35)
+    return [low, ...new Set(inside.toSorted((a, b) => a - b)), high]
+  }) as [number[], number[]]
+  const cells: Rect[] = []
+  let all = 0
+  for (const [i, x] of cuts[0].slice(1).entries())
+    for (const [j, y] of cuts[1].slice(1).entries()) {
+      const cell: Rect = [cuts[0][i]!, cuts[1][j]!, x, y]
+      const middle: P2 = [(cell[0] + cell[2]) / 2, (cell[1] + cell[3]) / 2]
+      if (above.some((one) => roomAt(one, middle)) || (roofAt(house, ...middle) ?? 0) > top - 0.3) continue
+      cells.push(cell)
+      all += (cell[2] - cell[0]) * (cell[3] - cell[1])
+    }
+  if (!cells.length) return undefined
+  const [a, b, c, d] = [0, 1, 2, 3].map((k) => (k < 2 ? Math.min : Math.max)(...cells.map((cell) => cell[k]!))) as Rect
+  return Math.abs((c - a) * (d - b) - all) < 1e-3 ? [a, b, c, d] : 'parts'
 }
 
 function sizeOf(size: unknown, isAcross: boolean, long: number): { out: number; wide: number } {
@@ -553,6 +686,24 @@ function takenBy(house: House, floor: Floor, rect: Rect, thick: number): string 
       if (there) met.add(there.id)
     }
   return met.size ? `${quoted([...met])} is there already` : undefined
+}
+
+/** Which door a wall of the new room would end in; windows move aside, a door is where it is for a reason. */
+function endsIn(floor: Floor, [w, s, e, n]: Rect, thick: number): string | undefined {
+  const corners: P2[] = [[w, s], [e, s], [e, n], [w, n]] // prettier-ignore
+  const sides = corners.map((from, i): Line => [from, corners[(i + 1) % 4]!])
+  for (const wall of floor.walls)
+    for (const { start, end } of sides.flatMap((side) => stretchesOf(wall, [side])))
+      for (const one of wall.openings)
+        if (
+          one.type !== 'window' &&
+          // At its own end the wall meets another one already.
+          [start, end]
+            .filter((at) => at > CORNER && at < wallLength(wall) - CORNER)
+            .some((at) => Math.abs(one.at - at) < (one.width + thick) / 2)
+        )
+          return `a wall of it would end in ${one.id}`
+  return undefined
 }
 
 interface Shared extends Stretch {
