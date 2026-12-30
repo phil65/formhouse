@@ -1,0 +1,22 @@
+style: fachwerk
+seed: 5
+layout:
+  kind: old-town
+  houses: 45
+  names:
+    - Bridge Street
+    - Church Way
+    - Corn Market
+water:
+  river: Mill Brook
+ground:
+  hills: 6
+changes:
+  bridge-street-r12:
+    from: station
+    garden: none
+  church-way-l10:
+    from: pagoda
+    garden: none
+    options:
+      tiers: three

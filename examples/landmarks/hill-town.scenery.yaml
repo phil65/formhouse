@@ -1,0 +1,11 @@
+style: coast
+seed: 1
+layout:
+  kind: hill-town
+  houses: 45
+changes:
+  bell-street-r1:
+    from: castle
+    garden: none
+    options:
+      storeys: 5

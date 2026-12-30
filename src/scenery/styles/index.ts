@@ -194,6 +194,70 @@ export const SHIPPED: Record<string, Shipped> = {
     },
     text: () => import('./brownstone.js'),
   },
+  castle: {
+    meta: {
+      about: 'A stone keep with a flag above its battlements, a walled yard and towers guarding the gate',
+      roles: ['castle', 'tower', 'landmark'],
+      tags: ['medieval', 'northern-european', 'stone'],
+    },
+    room: { wide: [9, 24], deep: 24 },
+    options: {
+      keep: {
+        type: 'string',
+        enum: ['square', 'round'],
+        default: 'square',
+        description: 'Plan of the great tower',
+      },
+      storeys: {
+        type: 'integer',
+        minimum: 3,
+        maximum: 5,
+        default: 4,
+        description: 'Floors in the keep',
+      },
+      crowns: {
+        type: 'string',
+        enum: ['battlements', 'spires', 'mixed'],
+        default: 'mixed',
+        description: 'Open parapets or steep roofs over the towers',
+      },
+      walls: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed', 'yellow'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'Local stone',
+      },
+      roof: {
+        type: 'string',
+        format: 'color',
+        default: '#394756',
+        description: 'Slate on spires and lead on flat roofs',
+      },
+      wood: {
+        type: 'string',
+        format: 'color',
+        default: '#b38a5e',
+        description: 'Keep door and flagstaff',
+      },
+      accent: {
+        type: 'string',
+        format: 'color',
+        default: '#cf8a3c',
+        description: 'Colour of the pennant and gate shields',
+      },
+    },
+    outside: {
+      gardens: 'none',
+    },
+    text: () => import('./castle.js'),
+  },
   coast: {
     meta: {
       about: 'Mediterranean houses on a hillside, plastered in warm colors, with terraces, pergolas and outside stairs',
@@ -548,6 +612,63 @@ export const SHIPPED: Record<string, Shipped> = {
     },
     text: () => import('./festival.js'),
   },
+  greenhouse: {
+    meta: {
+      about: 'A garden glasshouse or a domed palm house with iron ribs, glazed doors and a lantern vent',
+      roles: ['greenhouse', 'landmark'],
+      tags: ['victorian', 'garden', 'metal', 'glass'],
+    },
+    room: { wide: [11, 19], deep: 20 },
+    options: {
+      kind: {
+        type: 'string',
+        enum: ['auto', 'garden', 'palm'],
+        default: 'auto',
+        description: 'A pitched roof or a dome, automatically a dome from 11 × 11 m',
+      },
+      metal: {
+        type: 'string',
+        format: 'color',
+        default: '#3b3d40',
+        description: 'Cast iron posts, glazing bars and finials',
+      },
+      roof: {
+        type: 'string',
+        format: 'color',
+        default: '#afd9d8',
+        description: 'Tint of the roof glass',
+      },
+      walls: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed', 'yellow'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'Brick plinth below the glass',
+      },
+      wood: {
+        type: 'string',
+        format: 'color',
+        default: '#b38a5e',
+        description: 'Frames of the glazed doors',
+      },
+      accent: {
+        type: 'string',
+        format: 'color',
+        default: '#cf8a3c',
+        description: 'Gilding at the ridge',
+      },
+    },
+    outside: {
+      gardens: 'none',
+    },
+    text: () => import('./greenhouse.js'),
+  },
   harbour: {
     meta: {
       about: "Warehouses and merchants' houses at a northern harbour: narrow brick fronts with gables and hoist beams",
@@ -617,6 +738,76 @@ export const SHIPPED: Record<string, Shipped> = {
     },
     water: 'sea',
     text: () => import('./harbour.js'),
+  },
+  lighthouse: {
+    meta: {
+      about: 'A banded light with a glazed lantern, a gallery on brackets and a cottage for the keeper',
+      roles: ['lighthouse', 'landmark'],
+      tags: ['coast', 'harbour', 'stone', 'glass'],
+    },
+    room: { wide: [9, 17], deep: 16 },
+    options: {
+      storeys: {
+        type: 'integer',
+        minimum: 4,
+        maximum: 8,
+        default: 6,
+        description: 'Storeys below the lantern',
+      },
+      mark: {
+        type: 'string',
+        enum: ['bands', 'belt', 'plain'],
+        default: 'bands',
+        description: 'Daymark painted around the tower',
+      },
+      shape: {
+        type: 'string',
+        enum: ['round', 'square'],
+        default: 'round',
+        description: 'Plan of the tower below the gallery',
+      },
+      walls: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed', 'yellow'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'Limewash on the tower and cottage',
+      },
+      roof: {
+        type: 'string',
+        format: 'color',
+        default: '#b83427',
+        description: 'Daymark, dome and tiles of the cottage',
+      },
+      metal: {
+        type: 'string',
+        format: 'color',
+        default: '#3b3d40',
+        description: 'Gallery, railings and lantern frame',
+      },
+      wood: {
+        type: 'string',
+        format: 'color',
+        default: '#b38a5e',
+        description: 'Cottage window frames',
+      },
+      accent: {
+        type: 'string',
+        format: 'color',
+        default: '#cf8a3c',
+        description: 'Paint on the doors',
+      },
+    },
+    outside: {
+      gardens: 'none',
+    },
+    text: () => import('./lighthouse.js'),
   },
   log: {
     meta: {
@@ -795,6 +986,132 @@ export const SHIPPED: Record<string, Shipped> = {
       stalls: 0,
     },
     text: () => import('./machiya.js'),
+  },
+  pagoda: {
+    meta: {
+      about: 'A three or five storey timber pagoda with upturned eaves on stepped brackets and a nine-ring finial',
+      roles: ['pagoda', 'landmark'],
+      tags: ['japanese', 'wood', 'medieval', 'garden'],
+    },
+    room: { wide: [11, 16], deep: 16 },
+    options: {
+      tiers: {
+        type: 'string',
+        enum: ['three', 'five'],
+        default: 'five',
+        description: 'Number of roofs',
+      },
+      eaves: {
+        type: 'string',
+        enum: ['low', 'swept'],
+        default: 'swept',
+        description: 'Rise of the corners above the middle of the eaves',
+      },
+      walls: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed', 'yellow'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'Plaster between posts',
+      },
+      paint: {
+        type: 'string',
+        format: 'color',
+        default: '#a63322',
+        description: 'Lacquer on posts and brackets',
+      },
+      roof: {
+        type: 'string',
+        format: 'color',
+        default: '#384353',
+        description: 'Glazed tiles and ridge caps',
+      },
+      wood: {
+        type: 'string',
+        format: 'color',
+        default: '#b38a5e',
+        description: 'Stairs and brackets',
+      },
+      accent: {
+        type: 'string',
+        format: 'color',
+        default: '#cf8a3c',
+        description: 'Gilded trim and rings of the finial',
+      },
+    },
+    outside: {
+      gardens: 'none',
+    },
+    text: () => import('./pagoda.js'),
+  },
+  station: {
+    meta: {
+      about: 'A railway station with a clock on a great fanlight, booking hall, side offices and covered platform',
+      roles: ['station', 'hall', 'landmark'],
+      tags: ['victorian', 'brick', 'metal', 'industrial'],
+    },
+    room: { wide: [9, 24], deep: 20 },
+    options: {
+      hall: {
+        type: 'string',
+        enum: ['barrel', 'gable'],
+        default: 'barrel',
+        description: 'Roof of the booking hall',
+      },
+      canopy: {
+        type: 'string',
+        enum: ['glass', 'slate'],
+        default: 'glass',
+        description: 'Cover over the platform',
+      },
+      walls: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed', 'yellow'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'Brickwork',
+      },
+      roof: {
+        type: 'string',
+        format: 'color',
+        default: '#475661',
+        description: 'Roofing on the hall and offices',
+      },
+      metal: {
+        type: 'string',
+        format: 'color',
+        default: '#3b3d40',
+        description: 'Ironwork and clock hands',
+      },
+      wood: {
+        type: 'string',
+        format: 'color',
+        default: '#b38a5e',
+        description: 'Bench in the booking hall',
+      },
+      accent: {
+        type: 'string',
+        format: 'color',
+        default: '#cf8a3c',
+        description: 'Clock bezel and platform edge',
+      },
+    },
+    outside: {
+      gardens: 'none',
+    },
+    text: () => import('./station.js'),
   },
   suburb: {
     meta: {
@@ -1245,5 +1562,62 @@ export const SHIPPED: Record<string, Shipped> = {
       signposts: false,
     },
     text: () => import('./warehouse.js'),
+  },
+  windmill: {
+    meta: {
+      about: 'A tower mill, boarded smock or post mill with four lattice sails and a working stage',
+      roles: ['windmill', 'landmark'],
+      tags: ['early-modern', 'northern-european', 'countryside', 'wood', 'brick'],
+    },
+    room: { wide: [18, 21], deep: 12 },
+    options: {
+      kind: {
+        type: 'string',
+        enum: ['tower', 'smock', 'post'],
+        default: 'smock',
+        description: 'Masonry tower, timber smock or a box on a central post',
+      },
+      sail: {
+        type: 'string',
+        enum: ['set', 'reefed', 'bare'],
+        default: 'set',
+        description: 'How much canvas is spread on the lattice',
+      },
+      wood: {
+        type: 'string',
+        format: 'color',
+        default: '#b38a5e',
+        description: 'The stage and the sail bars',
+      },
+      walls: {
+        type: 'string',
+        anyOf: [
+          {
+            enum: ['mixed', 'yellow'],
+          },
+          {
+            format: 'color',
+          },
+        ],
+        default: 'mixed',
+        description: 'Masonry and trim on a wooden mill, whitewash on a tower',
+      },
+      roof: {
+        type: 'string',
+        format: 'color',
+        default: '#40443d',
+        description: 'Tar on the cap',
+      },
+      accent: {
+        type: 'string',
+        format: 'color',
+        default: '#cf8a3c',
+        description: 'Doors, hub and tips of the stocks',
+      },
+    },
+    outside: {
+      gardens: 'none',
+    },
+    text: () => import('./windmill.js'),
   },
 }

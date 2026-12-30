@@ -3,12 +3,15 @@ import { openingRooms, roomArea } from '../src/house/place'
 import { groundFloor, pointInPolygon } from '../src/house/plan'
 import { isStairs, wayUp } from '../src/house/stairs'
 import { Ways } from '../src/house/ways'
-import { STYLES } from '../src/scenery/index'
+import { STOCK, STYLES } from '../src/scenery/index'
 
 /** Styles of cloth: a house has no walls, and each tent is one room. */
 export const CAMPS = ['tents', 'festival']
-/** The styles whose houses are divided into rooms: a tent is one room without walls, a toadstool has a round one a storey, and a home of `suburb` brings its own. */
-export const HOMES = STYLES.filter((style) => ![...CAMPS, 'toadstool', 'suburb'].includes(style))
+export const LANDMARKS = STOCK.filter(({ level, roles }) => level === 'style' && roles.includes('landmark')).map(
+  ({ name }) => name,
+)
+/** Styles whose houses are divided into rooms. Landmarks and suburb already have their own plans. */
+export const HOMES = STYLES.filter((style) => ![...CAMPS, ...LANDMARKS, 'toadstool', 'suburb'].includes(style))
 
 export const roomAt = ({ rooms }: Floor, point: P2): Room | undefined =>
   rooms.find(({ outline, open }) => !open && pointInPolygon(point, outline))

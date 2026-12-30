@@ -1,0 +1,14 @@
+style: harbour
+seed: 1
+layout:
+  kind: canals
+  houses: 45
+water: sea
+ground:
+  hills: 4
+changes:
+  market-quay-r12:
+    from: lighthouse
+    garden: none
+    options:
+      storeys: 8

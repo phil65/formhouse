@@ -1803,11 +1803,13 @@ function problemsOf(house: House, object: HouseObject, exact: Exact = bySize(hou
   const terrace = house.scene.zones.findLast((zone) => pointInPolygon(object.position, zone.outline))?.elevation ?? 0
   const bottom = floor || !level ? 0 : floorElevation(house, level.id) - terrace
   if (level) {
+    // A gallery above the ground floor can cross the line of its walls.
+    const atWall = floor ? parts : parts?.filter(({ low }) => low < bottom + level.height - 0.001)
     for (const wall of level.walls) {
       // What stands outside is in one within only by way of the outer ones.
       if (!floor && !wall.exterior) continue
       let depth = penetration(shape, wallFootprint(wall))
-      if (depth > 0 && parts) depth = depthInWall(parts, wall, bottom)
+      if (depth > 0 && atWall) depth = depthInWall(atWall, wall, bottom)
       if (depth > (stands === 'hung' ? 0.015 : 0.03)) {
         const move = `move it ${round(depth + WALL_GAP)} m or use place.against`
         say('wall', 'wall', `${name} is partly inside the wall ${wall.id}: ${move}`)

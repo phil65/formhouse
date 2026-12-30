@@ -1,0 +1,21 @@
+style: timber
+seed: 7
+village:
+  houses: 26
+  ways:
+    - Mill Lane
+    - Orchard Street
+    - School Lane
+ground:
+  size: 280
+  hills: 4
+changes:
+  mill-lane-r3:
+    from: windmill
+    garden: none
+    options:
+      kind: post
+  square-2:
+    from: greenhouse
+    garden: none
+

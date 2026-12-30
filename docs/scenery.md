@@ -533,10 +533,11 @@ const { grown, problems, style } = await growScenery(scenery, { styleOf: (name) 
 words. `checkScenery(scenery, { styles: ['coast.style.ts'] })` takes these names for known; how many houses there is room for only
 `growScenery` can say, for it depends on `room`.
 
-**Thirteen come along as such a text**, as examples to use, read and change:
+**These styles come along as texts** to use, read and change:
 
 - `suburb`: homes as most people have them, detached, in pairs, in rows or as bungalows, [planned from the wishes](house.md#a-home-to-begin-with);
 - `timber`: half-timbered houses with jettied floors;
+- `machiya`: Japanese town houses, shops, inns and storehouses;
 - `coast`: plastered houses in steps, with terraces;
 - `harbour`: tall brick fronts with gables and hoists;
 - `adobe`: a town of clay in the desert, with flat roofs one lives on, stairs outside, domes, sails for shade and wind towers;
@@ -547,7 +548,8 @@ words. `checkScenery(scenery, { styles: ['coast.style.ts'] })` takes these names
 - `brownstone`: rows of town houses with steps up to their doors, bay windows and heavy cornices, and tenements with fire escapes over shops;
 - `warehouse`: brick lofts with large windows of many panes, depots with loading docks, low factories with saw-tooth roofs, and water tanks on top;
 - `tents`: a camp of pavilions, yurts and tipis;
-- `festival`: a stage, a big top, food trucks and a wheel around the square, camps with small tents and vans along the ways.
+- `festival`: a stage, a big top, food trucks and a wheel around the square, camps with small tents and vans along the ways;
+- [landmarks](#landmarks): `lighthouse`, `windmill`, `castle`, `station`, `greenhouse` and `pagoda`.
 
 `adobe` proposes the ground `desert` with a lake and `log` `snow`; both also stand on another `kind`. `STYLES` has all names, `await styleText('coast')` the text of one, to show, copy and change.
 They are in `styles/`; `bun scripts/styles.ts` makes modules of them, which are only loaded when somebody asks for one.
@@ -637,6 +639,12 @@ The styles that come along:
 | `log` | `houses`: cabins, longhouses or lofts, `stores`: on posts in the yard, `carving`, `walls`: the logs, `roof`: turf, boards, shingles or a color, `wood`: what is carved, `accent`: doors and frames |
 | `crooked` | `houses`: gables, hats or turrets, `storeys`, `bend`: how crooked, 0 to 10, `walls`, `roof`, `wood`, `accent`: doors and shutters |
 | `toadstool` | `houses`: toadstools, pumpkins, stumps or acorns, `storeys`, `dots`, `walls`: the stems, `roof`: the caps, `wood`, `accent`: doors and flowers |
+| `lighthouse` | `storeys` below the lantern, `mark` (bands, belt or plain), `shape` (round or square), `walls`, `roof` including the daymark, `metal`, `wood`, `accent` |
+| `windmill` | `kind` (tower, smock or post), `sail` (set, reefed or bare), `wood`, `walls`, `roof`, `accent` |
+| `castle` | `keep` (square or round), `storeys`, `crowns` (battlements, spires or mixed), `walls`, `roof`, `wood`, `accent` |
+| `station` | `hall` (barrel or gable), `canopy` (glass or slate), `walls`, `roof`, `metal`, `wood`, `accent` |
+| `greenhouse` | `kind` (auto, garden or palm), `metal`, `roof` for the tint of the glass, `walls`, `wood`, `accent` |
+| `pagoda` | `tiers` (three or five), `eaves` (low or swept), `walls`, `paint` on posts and brackets, `roof`, `wood`, `accent` |
 
 **Machiya** fill the width of the plot. In a city and along the streets of an old town the gables meet. A village leaves space between houses,
 and out along its ways there is room for steep thatch. A corner has windows along the side street. A garden by the river leaves that side open.
@@ -649,6 +657,22 @@ tiles, the grain of wood. Walls of stone and boards aren't `walls`: stone stays,
 
 `mixed` is what a style does by itself. **An option for a new thing keeps the old houses**: a die thrown before is thrown under the same name,
 and the default takes the old way.
+
+### Landmarks
+
+These have the role `landmark` in the stock. Each has its own rooms and stairs. Try one [by itself](house.md) with
+`{ "from": "castle", "plot": { "wide": 20, "deep": 22 } }`. To put just one in a place, choose a plot on its map and use
+`changes`. Its size stays the same. A refusal says how much space to allow, width first.
+
+```yaml
+changes:
+  mill-lane-r3: { from: windmill, options: { kind: post }, garden: none }
+```
+
+- In the [village](../examples/landmarks/village.scenery.yaml) a post mill fits on 14 × 11 m. The taller mills need 18 × 11 m for their sails. At the square stands a palm house. From 11 × 11 m it gets a dome, down to 6 × 7 m a garden glasshouse stands there instead.
+- On the [canals](../examples/landmarks/canals.scenery.yaml) the keeper lives in front of the light on 9 × 15 m. On 14 × 9 m the cottage stands beside it.
+- The [hill town](../examples/landmarks/hill-town.scenery.yaml) has a keep on the high side of its plot. It needs 9 × 9 m. On 15 × 17 m it has a curtain wall and two towers at the gate, on 20 × 20 m two more at the back.
+- In the [old town](../examples/landmarks/old-town.scenery.yaml) a halt faces the market. It needs 9 × 12 m. From 15 m wide it has wings for waiting passengers and parcels. The pagoda in Church Way needs 11 × 11 m for its eaves.
 
 ## The style that is built in
 

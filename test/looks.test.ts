@@ -519,6 +519,11 @@ export default (plot, dice, set) => {
       const own = {
         ...{ tents: cloth, festival: cloth, machiya: { accent: 'fabric' }, log: { walls: 'wood' } },
         ...{ downtown: town, brownstone: { ...town, wood: 'wood' }, warehouse: town },
+        castle: { walls: 'stone', roof: 'rooftiles|metal' },
+        greenhouse: { walls: 'brick', roof: 'glass' },
+        pagoda: { accent: 'metal' },
+        station: { walls: 'brick', roof: 'metal' },
+        windmill: { walls: 'brick', roof: 'planks' },
       }
       const materials = { ...usual, ...own[style as keyof typeof own] }
       for (const [name, material] of Object.entries(materials))
@@ -536,7 +541,12 @@ export default (plot, dice, set) => {
         // The sides of a row, where neighbours stand, are of cheap bricks.
         house.floors.flatMap(({ walls }) => (isTown ? walls.slice(0, 1) : walls).map(({ surface }) => surface)),
       )
-      const made = style === 'log' ? ['wood'] : ['plaster', 'brick', ...(isTown ? ['concrete'] : [])]
+      const made =
+        style === 'log'
+          ? ['wood']
+          : style === 'castle'
+            ? ['stone']
+            : ['plaster', 'brick', ...(isTown ? ['concrete'] : [])]
       const first = outside.filter((surface) => made.some((one) => surface?.startsWith(one)))
       if (!CAMPS.includes(style))
         expect(first.filter((surface) => surface?.endsWith(values.walls)).length).toBeGreaterThan(first.length / 2)
