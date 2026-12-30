@@ -13,7 +13,7 @@ import { drafted, type Names } from '../scripts/from-glb/names'
 import { offsOf, overlap, Surface } from '../scripts/from-glb/near'
 import { sheet } from '../scripts/from-glb/picture'
 import { takenApart } from '../scripts/from-glb/pieces'
-import { split } from '../scripts/from-glb/split'
+import { clipTriangles, split } from '../scripts/from-glb/split'
 import { minus, plus, sum, textOf } from '../scripts/from-glb/sums'
 import { lookOf, pixelsOf } from '../scripts/from-glb/texture'
 import { triedOut } from '../scripts/from-glb/tried'
@@ -358,4 +358,283 @@ test('a picture is only looked for within the data of its file', async () => {
     )
   for (const view of [{ byteOffset: -40, byteLength: 40 }, { byteOffset: 8 }, { byteLength: 1e6 }])
     await expect(lookOf(of(view), 0)).rejects.toThrow('not within its data')
+})
+
+describe('general shapes and splits', () => {
+  test('clipTriangles separates a mesh cleanly at a plane', () => {
+    const [cube] = partShapes([box([0.4, 0.4, 0.6], [0, 0, 0])])
+    const [below, above] = clipTriangles(cube!.corners, 2, 0.25)
+    expect(below.length).toBeGreaterThan(0)
+    expect(above.length).toBeGreaterThan(0)
+    for (let i = 2; i < below.length; i += 3) expect(below[i]!).toBeLessThanOrEqual(0.25 + 1e-9)
+    for (let i = 2; i < above.length; i += 3) expect(above[i]!).toBeGreaterThanOrEqual(0.25 - 1e-9)
+  })
+
+  test('a shaker door splits into its frame and backing without seam error', () => {
+    const frame: Part = {
+      shape: 'outline',
+      outline: [
+        [-0.2, 0],
+        [0.2, 0],
+        [0.2, 0.4],
+        [-0.2, 0.4],
+      ],
+      holes: [
+        [
+          [-0.14, 0.06],
+          [0.14, 0.06],
+          [0.14, 0.34],
+          [-0.14, 0.34],
+        ],
+      ],
+      thick: 0.006,
+      at: [0, -0.013, 0],
+      surface: '#a07040',
+    }
+    const door = joined([frame, box([0.4, 0.02, 0.4], [0, 0, 0])])
+    const parts = split(door, { mean: 0.001, worst: 0.004 }, false)
+    expect(parts).toHaveLength(2)
+  })
+
+  test('an open lampshade stays open at both ends and moves with height', async () => {
+    const shade: Part = {
+      shape: 'cylinder',
+      size: [0.34, 0.34, 0.32],
+      top: 0.8,
+      at: [0, 0, 1.2],
+      cut: [{ shape: 'cylinder', size: [0.33, 0.33, 0.36], top: 0.8, at: [0, 0, 1.18] }],
+      surface: '#dddddd',
+    }
+    const [shape] = partShapes([shade])
+    const fit = fitsOf(shape!)[0]!
+    expect(fit.part.shape).toBe('cylinder')
+    expect(fit.part.cut?.length).toBe(1)
+    expect(fit.mean).toBeLessThan(0.002)
+    // Lamp head parts (shade + rim) stay together when height changes.
+    const { text } = await rebuilt('tablelamp', [
+      ['plinth', { shape: 'cylinder', size: [0.16, 0.16, 0.02], at: [0, 0, 0], surface: '#222222' }],
+      ['pole', { shape: 'cylinder', size: [0.015, 0.015, 0.3], at: [0, 0, 0.02], surface: '#555555' }],
+      [
+        'shade',
+        {
+          shape: 'body',
+          sections: [
+            [0, 0.12, 0.12],
+            [0.1, 0.06, 0.06],
+          ],
+          at: [0, 0, 0.28],
+          hollow: 0.004,
+          surface: '#333333',
+        },
+      ],
+      ['trim', { shape: 'ring', size: [0.12, 0.12, 0.01], thick: 0.004, at: [0, 0, 0.275], surface: '#aa9966' }],
+    ])
+    const tall = await checkProp(text, { options: { height: 0.5 } })
+    expect(tall.problems).toEqual([])
+    const rim = tall.parts!.find(({ shape: s }) => s === 'ring')!
+    const body = tall.parts!.find(({ shape: s }) => s === 'body')!
+    expect(body.at![2] - rim.at![2]).toBeCloseTo(0.005, 2)
+  })
+
+  test('a doubly-curved shell fits as a sheet and stretches in width', async () => {
+    const shell: Part = {
+      shape: 'sheet',
+      thick: 0.04,
+      lines: [
+        [
+          [-0.22, 0.08, 0.4],
+          [0, 0.13, 0.4],
+          [0.22, 0.08, 0.4],
+        ],
+        [
+          [-0.21, 0.14, 0.7],
+          [0, 0.19, 0.7],
+          [0.21, 0.14, 0.7],
+        ],
+        [
+          [-0.17, 0.22, 1.0],
+          [0, 0.26, 1.0],
+          [0.17, 0.22, 1.0],
+        ],
+      ],
+      surface: '#445566',
+    }
+    const [shape] = partShapes([shell])
+    const fit = fitsOf(shape!)[0]!
+    expect(fit.part.shape).toBe('sheet')
+    expect(fit.mean).toBeLessThan(0.003)
+    const { text } = await rebuilt('chair', [
+      ['leg', box([0.04, 0.04, 0.38], [-0.18, -0.18, 0])],
+      ['leg', box([0.04, 0.04, 0.38], [0.18, -0.18, 0])],
+      ['leg', box([0.04, 0.04, 0.38], [-0.18, 0.1, 0])],
+      ['leg', box([0.04, 0.04, 0.38], [0.18, 0.1, 0])],
+      ['seat', box([0.44, 0.4, 0.06], [0, -0.05, 0.38])],
+      ['backrest', shell],
+    ])
+    const wide = await checkProp(text, { options: { width: 0.54 } })
+    expect(wide.problems).toEqual([])
+    expect(wide.size![0]).toBeCloseTo(0.54, 1)
+  })
+
+  test('top end-caps on poles are kept while side fasteners stay out', () => {
+    const shapes = partShapes([
+      box([0.2, 0.2, 0.02], [0, 0, 0]),
+      { shape: 'cylinder', size: [0.02, 0.02, 0.6], at: [0, 0, 0.02], surface: '#aaaaaa' },
+      { shape: 'cylinder', size: [0.02, 0.02, 0.015], at: [0, 0, 0.62], surface: '#111111' },
+      { shape: 'box', size: [0.006, 0.006, 0.006], at: [0.012, 0, 0.3], surface: '#111111' },
+    ])
+    const { kinds, small } = takenApart(shapes)
+    expect(kinds.flat()).toHaveLength(3)
+    expect(small).toBe(1)
+  })
+
+  test('an octagonal rim stays an outline and is not misread as a round ring', () => {
+    const ring = (r: number) =>
+      Array.from({ length: 8 }, (_, i): [number, number] => [
+        r * Math.cos((i * Math.PI) / 4),
+        r * Math.sin((i * Math.PI) / 4),
+      ])
+    const [oct] = partShapes([
+      { shape: 'outline', flat: true, thick: 0.03, outline: ring(0.22), holes: [ring(0.18)], surface: '#997755' },
+    ])
+    const fit = fitsOf(oct!)[0]!
+    expect(fit.part.shape).toBe('outline')
+    expect(fit.mean).toBeLessThan(0.001)
+  })
+
+  test('grooves on a door stay inside one door and stretch with width and height', async () => {
+    const groovedDoor: Part = {
+      shape: 'box',
+      size: [0.5, 0.02, 1.0],
+      at: [0, -0.21, 0.04],
+      cut: [{ shape: 'box', size: [0.54, 0.014, 0.006], at: [0, -0.223, 0.65] }],
+      surface: '#dddddd',
+    }
+    const [shape] = partShapes([groovedDoor])
+    const { kinds } = takenApart([shape!])
+    const fitted = kinds.flat()
+    expect(fitted).toHaveLength(1)
+    expect(fitted[0]!.fits[0]!.part.cut?.length).toBe(1)
+    const { text } = await rebuilt('wardrobe', [
+      ['body', box([0.52, 0.4, 1.04], [0, 0, 0])],
+      ['door', groovedDoor],
+    ])
+    expect(text).toContain('cut:')
+    expect(text).toContain('joint')
+    const wide = await checkProp(text, { options: { width: 0.7, height: 1.2 } })
+    expect(wide.problems).toEqual([])
+  })
+
+  test('flush stacked doors get a small bevel so their seam stays visible', async () => {
+    const { text } = await rebuilt('wardrobe', [
+      ['body', box([0.6, 0.4, 1.2], [0, 0, 0])],
+      ['door', box([0.58, 0.02, 0.58], [0, -0.21, 0.02])],
+      ['door', box([0.58, 0.02, 0.58], [0, -0.21, 0.6])],
+    ])
+    expect(text).toContain('bevel:')
+  })
+
+  test('flat notched shelf boards stay one part so boards option survives', async () => {
+    const notched = (z: number): Part => ({
+      shape: 'outline',
+      flat: true,
+      thick: 0.025,
+      at: [0, 0, z],
+      outline: [
+        [-0.36, -0.1],
+        [-0.36, 0.1],
+        [-0.32, 0.1],
+        [-0.32, 0.15],
+        [0.32, 0.15],
+        [0.32, 0.1],
+        [0.36, 0.1],
+        [0.36, -0.1],
+        [0.32, -0.1],
+        [0.32, -0.15],
+        [-0.32, -0.15],
+        [-0.32, -0.1],
+      ],
+      surface: '#a07040',
+    })
+    const [board] = partShapes([notched(0.3)])
+    const { kinds } = takenApart([board!])
+    expect(kinds.flat()).toHaveLength(1)
+    expect(kinds.flat()[0]!.fits[0]!.part.shape).toBe('outline')
+  })
+
+  test('evenly spaced full-wrap channels become touching repeat ribs that stretch cleanly', async () => {
+    const profile: [number, number][] = [
+      [-0.25, 0],
+      [0.2, 0],
+      [0.25, 0.42],
+      [0.18, 0.42],
+      [0.12, 0.12],
+      [-0.25, 0.12],
+    ]
+    // One continuous cushion with 3 evenly spaced vertical grooves across both seat top and front.
+    const xs = [-0.24, 0, 0.24]
+    const sofaCushion = partShapes([
+      {
+        shape: 'outline',
+        outline: profile,
+        thick: 0.96,
+        at: [0, 0, 0.2],
+        rotate: 90,
+        cut: [
+          ...xs.map((x) => ({
+            shape: 'box' as const,
+            size: [0.008, 0.02, 0.32] as [number, number, number],
+            at: [x, 0.115, 0.32] as [number, number, number],
+            rotate: [-11.3, 0, 0] as [number, number, number],
+          })),
+          ...xs.map((x) => ({
+            shape: 'box' as const,
+            size: [0.008, 0.42, 0.02] as [number, number, number],
+            at: [x, -0.05, 0.315] as [number, number, number],
+          })),
+        ],
+        surface: '#335566',
+      },
+    ])[0]!
+    const base = partShapes([box([0.96, 0.4, 0.2], [0, 0, 0])])
+    const all = [...base, sofaCushion]
+    const found = takenApart(all)
+    const ribs = found.kinds.find((k) => k.length === 4)
+    expect(ribs).toBeDefined()
+    const names = { ...drafted(found.kinds), furniture: 'sofa' as const }
+    const { text } = await triedOut(names, all)
+    expect(text).toContain('repeat:')
+    const wide = await checkProp(text, { options: { width: 1.3 } })
+    expect(wide.problems).toEqual([])
+    expect(wide.size![0]).toBeCloseTo(1.3, 1)
+  })
+
+  test('slightly tilted flat outlines stretch in height', async () => {
+    const leg = (sx: number, sy: number): Part => ({
+      shape: 'outline',
+      flat: true,
+      thick: 0.5,
+      at: [sx * 0.14, sy * 0.14, 0],
+      rotate: [sy * 4, -sx * 4, 0],
+      outline: [
+        [-0.025, -0.025],
+        [0.025, -0.025],
+        [0.025, -0.015],
+        [-0.015, -0.015],
+        [-0.015, 0.025],
+        [-0.025, 0.025],
+      ],
+      surface: '#888888',
+    })
+    const { text } = await rebuilt('stool', [
+      ['leg', leg(-1, -1)],
+      ['leg', leg(1, -1)],
+      ['leg', leg(-1, 1)],
+      ['leg', leg(1, 1)],
+      ['seat', box([0.36, 0.36, 0.03], [0, 0, 0.49])],
+    ])
+    expect(text).toContain('height:')
+    const tall = await checkProp(text, { options: { height: 0.65 } })
+    expect(tall.problems).toEqual([])
+  })
 })

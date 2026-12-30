@@ -18,7 +18,7 @@ export interface Kept {
   kinds: Bits
 }
 
-const STEPS = ['cut', 'fit', 'mesh', 'near', 'pieces', 'split', 'texture']
+const STEPS = ['cut', 'fit', 'grooves', 'mesh', 'near', 'pieces', 'split', 'texture']
 /** Another one for a model that has changed or is turned, and when what takes it apart has changed. */
 export async function signOf(shapes: readonly Shape[]): Promise<string> {
   const steps = await Promise.all(STEPS.map((name) => Bun.file(`${import.meta.dir}/${name}.ts`).text()))

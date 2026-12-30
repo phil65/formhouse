@@ -127,7 +127,7 @@ export const restOf = ({ what, part, low, high }: Item, whole: Room): Record<str
     ? { rest: 'true' }
     : {}
 
-const FIRST = ['shape', 'size', 'path', 'outline', 'holes', 'sections', 'profile', 'thick', 'at', 'rotate']
+const FIRST = ['shape', 'size', 'path', 'lines', 'outline', 'holes', 'sections', 'profile', 'thick', 'at', 'rotate']
 export function partText(name: string, fields: Record<string, Code>): string {
   const place = (key: string) => (FIRST.includes(key) ? FIRST.indexOf(key) : FIRST.length)
   const inside = Object.entries(fields)
