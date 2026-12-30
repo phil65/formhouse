@@ -456,3 +456,199 @@ test('snow falls evenly through its box and around a camera, also after hours', 
   expect(stayed / before.length).toBeGreaterThan(0.9)
   snow.dispose()
 })
+
+test('prepare runs one sky PMREM pass and playback skips static pieces', () => {
+  const of = testHouse('en')
+  const { renderer, drawn } = screen()
+  const structure = buildStructure(of, 'outside', materials)
+  const objects = new Map(
+    of.objects.map((o) => {
+      const saw: Partial<Scene> = {}
+      const watched = new Proxy(of.scene, {
+        get: (target, name: keyof Scene) => (Object.assign(saw, { [name]: target[name] }), target[name]),
+      })
+      return [o.id, { group: buildObject(o, materials, watched), saw }]
+    }),
+  )
+  const lender = {
+    renderer,
+    materials,
+    structure: () => structure,
+    object: (id: string) => objects.get(id),
+  }
+
+  // 1. Sunset + season film: prepare() runs PMREM once, draw(0) reuses it.
+  let pmrem = 0
+  const fromEquirectangular = THREE.PMREMGenerator.prototype.fromEquirectangular
+  THREE.PMREMGenerator.prototype.fromEquirectangular = function (...args) {
+    pmrem++
+    return fromEquirectangular.apply(this, args)
+  }
+  try {
+    const sunset = new Reel(
+      rehearse(
+        of,
+        readFilm(
+          of,
+          [
+            [
+              { focus: 'house', from: 'south-west' },
+              { orbit: 90, seconds: 12 },
+            ],
+          ],
+          {
+            things: [
+              {
+                what: 'scene',
+                keys: [
+                  { sun: { month: 6, hour: 12 }, season: 'summer' },
+                  { sun: { month: 12, hour: 16 }, season: 'winter', seconds: 12 },
+                ],
+              },
+            ],
+          },
+        ),
+      ),
+      lender,
+    )
+    sunset.prepare()
+    expect(pmrem).toBe(1)
+    sunset.draw(0, FRAME)
+    expect(pmrem).toBe(1)
+    sunset.draw(12, FRAME)
+    expect(pmrem).toBe(2)
+    sunset.dispose()
+  } finally {
+    THREE.PMREMGenerator.prototype.fromEquirectangular = fromEquirectangular
+  }
+
+  // 2. Only dynamic pieces are evaluated per frame; jumping backwards stays exact.
+  const base = rehearse(
+    of,
+    readFilm(
+      of,
+      [
+        [
+          { at: [4, 2, 1.7], look: 'sofa' },
+          { at: [3, 2, 1.7], seconds: 4 },
+        ],
+      ],
+      {
+        things: [
+          { what: 'living-door', keys: [{ open: 0 }, { open: 1, seconds: 2 }] },
+          { what: 'living-lamp', keys: [{ on: false }, { on: true, seconds: 2 }] },
+        ],
+      },
+    ),
+  )
+  let shiftedCalls = 0
+  const counted = {
+    ...base,
+    shifted: (id: string, time: number) => {
+      shiftedCalls++
+      return base.shifted(id, time)
+    },
+  }
+  const film = new Reel(counted, lender)
+  film.prepare()
+  shiftedCalls = 0
+  film.draw(0, FRAME)
+  film.draw(1, FRAME)
+  film.draw(2, FRAME)
+  film.draw(1, FRAME)
+  // Only living-door and living-lamp are dynamic (2 pieces × 4 frames).
+  expect(shiftedCalls).toBe(8)
+  const litAt = (time: number) => {
+    film.draw(time, FRAME)
+    let on = 0
+    drawn.at(-1)!.traverseVisible((node) => {
+      if (node instanceof THREE.PointLight && node.intensity > 0.01) on++
+    })
+    return on
+  }
+  const off = litAt(0)
+  expect(litAt(3)).toBeGreaterThan(off)
+  expect(litAt(0)).toBe(off)
+  film.dispose()
+}, 30_000)
+
+test('prepare makes stars beforehand and does not stamp time 0 for the first draw', () => {
+  const of = testHouse('en')
+  const { renderer } = screen()
+  const structure = buildStructure(of, 'outside', materials)
+  const objects = new Map(
+    of.objects.map((o) => [o.id, { group: buildObject(o, materials, of.scene), saw: {} as Partial<Scene> }]),
+  )
+  const lender = { renderer, materials, structure: () => structure, object: (id: string) => objects.get(id) }
+
+  let pmrem = 0
+  const fromEquirectangular = THREE.PMREMGenerator.prototype.fromEquirectangular
+  THREE.PMREMGenerator.prototype.fromEquirectangular = function (...args) {
+    pmrem++
+    return fromEquirectangular.apply(this, args)
+  }
+  const context = {
+    createLinearGradient: () => ({ addColorStop: () => {} }),
+    fillRect: () => {},
+  }
+  let canvases = 0
+  const page = {
+    createElement: () => {
+      canvases++
+      return { width: 0, height: 0, getContext: () => context }
+    },
+  }
+  const before = Object.getOwnPropertyDescriptor(globalThis, 'document')
+  Object.defineProperty(globalThis, 'document', { value: page, configurable: true })
+  try {
+    // Finding 3: a short noon-to-midnight film jumped to 0.1 s right after prepare updates sky light.
+    const fast = new Reel(
+      rehearse(
+        of,
+        readFilm(of, [[{ focus: 'house', from: 'south' }, { seconds: 0.2 }]], {
+          things: [
+            {
+              what: 'scene',
+              keys: [{ sun: { month: 12, hour: 12 } }, { sun: { month: 12, hour: 24 }, seconds: 0.2 }],
+            },
+          ],
+        }),
+      ),
+      lender,
+    )
+    fast.prepare()
+    expect(pmrem).toBe(1)
+    fast.draw(0.1, FRAME)
+    expect(pmrem).toBe(2)
+    fast.dispose()
+
+    // Finding 5: day-to-night film creates the star texture during prepare, not mid-film.
+    pmrem = 0
+    canvases = 0
+    const night = new Reel(
+      rehearse(
+        of,
+        readFilm(of, [[{ focus: 'house', from: 'south' }, { seconds: 6 }]], {
+          things: [
+            {
+              what: 'scene',
+              keys: [{ sun: { month: 6, hour: 12 } }, { sun: { month: 6, hour: 24 }, seconds: 6 }],
+            },
+          ],
+        }),
+      ),
+      lender,
+    )
+    night.prepare()
+    expect(pmrem).toBe(1)
+    expect(canvases).toBe(1)
+    night.draw(0, FRAME)
+    night.draw(6, FRAME)
+    expect(canvases).toBe(1)
+    night.dispose()
+  } finally {
+    THREE.PMREMGenerator.prototype.fromEquirectangular = fromEquirectangular
+    if (before) Object.defineProperty(globalThis, 'document', before)
+    else delete (globalThis as { document?: unknown }).document
+  }
+}, 30_000)

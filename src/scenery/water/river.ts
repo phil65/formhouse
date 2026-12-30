@@ -82,7 +82,8 @@ export function riverAt(
     const at = (ahead - first) / step + 1
     const pieces = Math.ceil(off / step) + 1
     const from = Math.min(middle.length - 2, Math.max(0, Math.floor(at) - pieces))
-    const near = nearestOn(middle.slice(from, Math.max(from + 2, Math.ceil(at) + pieces + 1)), [ahead, left])
+    const end = Math.min(middle.length, Math.max(from + 2, Math.ceil(at) + pieces + 1))
+    const near = nearestOn(middle, [ahead, left], from, end)
     return wideAt(near.at[0]) / 2 - near.far
   }
   // Any point on the bank has a piece of the centre line within half the widest mouth plus BANK.

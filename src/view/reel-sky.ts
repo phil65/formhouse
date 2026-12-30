@@ -38,6 +38,9 @@ export function moodBetween(scene: Scene, a: Scene['season'], b: Scene['season']
   return mixed(mood({ ...scene, season: a }), mood({ ...scene, season: b }), k)
 }
 
+/** Whether this moment shows stars. */
+export const hasStars = (scene: Scene, sun?: Sun): boolean => (sun ? degrees(sun) < -1 : scene.time === 'night')
+
 /** The light at any hour, without the steps between day, evening and night. */
 export function moodAt(scene: Scene, sun: Sun): Mood & { night: number } {
   const high = degrees(sun)
@@ -100,6 +103,17 @@ export class ReelSky {
     this.dome.frustumCulled = false
   }
 
+  /** Paints the night sky picture beforehand so it isn't built halfway through a film. */
+  prepareStars(): void {
+    if (!this.#night) this.#night = skyTexture(mood({ time: 'night' } as Scene))
+    this.dome.material.uniforms.night!.value = this.#night
+  }
+
+  /** Clears the time stamp of the last light pass so preparing never holds back the first draw. */
+  reset(): void {
+    this.#litAt = Number.NaN
+  }
+
   /** The texture for the light of the scene at this second. */
   show(m: Mood, stars: number, time: number): THREE.Texture {
     const { uniforms } = this.dome.material
@@ -111,13 +125,14 @@ export class ReelSky {
     uniforms.stars!.value = stars
     // Its light follows in small steps: every one costs a few milliseconds.
     const key = colors.map((c) => [c.r, c.g, c.b].map((v) => Math.round(v * 24)).join()).join(' ')
-    if (key !== this.#lit && (!this.#light || Math.abs(time - this.#litAt) >= STEP)) {
+    const fresh = !this.#light || Number.isNaN(this.#litAt)
+    if (key !== this.#lit && (fresh || Math.abs(time - this.#litAt) >= STEP)) {
       this.#lit = key
       this.#litAt = time
       const texture = gradient(colors)
       this.#light = this.#pmrem.fromEquirectangular(texture, this.#light as never)
       texture.dispose()
-    }
+    } else if (fresh) this.#litAt = time
     return this.#light!.texture
   }
 

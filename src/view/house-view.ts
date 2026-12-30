@@ -46,6 +46,7 @@ export class HouseView implements ViewControl {
   #frame = 0
   /** Where a click or tap began; null once it is a drag. */
   #down: { x: number; y: number } | null = null
+  #size = { width: 0, height: 0 }
   #watch = new ResizeObserver(() => this.#resize())
 
   constructor(
@@ -327,7 +328,8 @@ export class HouseView implements ViewControl {
     const seconds = this.#pace.begin(now)
     if (this.#film) this.#roll(this.#film, now)
     // A film has no plan to write on.
-    this.#names.element.style.display = this.projector.on ? 'none' : ''
+    const display = this.projector.on ? 'none' : ''
+    if (this.#names.element.style.display !== display) this.#names.element.style.display = display
     if (this.projector.on) {
       this.projector.draw()
       return this.#pace.end(this.projector.running)
@@ -343,7 +345,7 @@ export class HouseView implements ViewControl {
       if (time >= length) this.#began = null
     }
     const snows = stage.snow(seconds, now / 1000)
-    const { clientWidth: width, clientHeight: height } = this.container
+    const { width, height } = this.#size
     stage.layer.face(this.camera, height)
     this.#names.place(this.camera, width, height)
     stage.render(this.camera)
@@ -366,6 +368,7 @@ export class HouseView implements ViewControl {
   #resize(): void {
     const { clientWidth: width, clientHeight: height } = this.container
     if (!width || !height) return
+    this.#size = { width, height }
     const { aspect } = this.camera
     this.#cameras.resize(width, height)
     // What was seen of the house still is, in a picture of another shape.
