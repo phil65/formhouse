@@ -1,0 +1,7 @@
+# Look down a blind alley from { eyes: [-22.7, -49.8], focus: [-31.1, -80.8] }.
+style: island
+seed: 1
+climate: mediterranean
+water: none
+layout: { kind: medina, houses: 100 }
+landmark: domechurch

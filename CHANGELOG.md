@@ -4,6 +4,7 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- **[Medinas](docs/layouts.md#the-medina)**, a trial: `layout: medina` puts the houses down first, wall to wall, and the lanes are what is left between them. A few streets lead from the gates to the square, narrow lanes branch off, and many end at a few front doors. [An example](examples/medina.scenery.yaml).
 - [What things weigh](docs/quantities.md#what-things-weigh): `massOf(object)` gives kilograms, whether they are stated, worked out from the parts or a guess, and the middle of gravity. `quantities` has them for each kind of piece and for all, with what is guessed and what is missing. `mass` says it for a thing or in the `meta` of a `*.prop.ts`, and `material` what a part is made of where its surface doesn't (`"oak"` below a color); `DENSITY` has the table.
 - The floor inside a hollow `body` (a tub, a bowl, a vase) is lit from above: it faced down and was dark.
 

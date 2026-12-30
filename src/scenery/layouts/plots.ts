@@ -78,6 +78,15 @@ export function inWalkingOrder({ open, ways, sites, canals }: Streets, plots: Pl
     .map(({ plot }) => plot)
 }
 
+/** Plots that were there before the hills and the water. */
+export const settled = ({ ways }: Streets, plots: Plot[], size: number, lie: Lie): Plot[] =>
+  plots
+    .map((plot) => {
+      const { line } = ways.find((way) => way.id === plot.way)!
+      return { ...plot, height: lie.hills(nearestOn(line, onPlan(plot, [0, -plot.half[1]])).at) }
+    })
+    .filter((plot) => isOnLand(plot, size, lie))
+
 /** The last house in a row can take a corner too narrow for another house. */
 function toCorner(plot: Plot, side: number, ways: Streets['ways'], low: number, high: number): Plot | undefined {
   const end = onPlan(plot, [side * plot.half[0], -plot.half[1]])

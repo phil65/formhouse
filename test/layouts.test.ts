@@ -219,7 +219,9 @@ for (const kind of Object.keys(LAYOUTS))
         const { plots, ways, layout } = grown!
         const measures = measureLayout(grown!)
         expect(measures.apart).toBe(0)
-        expect(measures.loops).toBeGreaterThan(4)
+        // On one bank of a river a medina is small, and it has blind alleys where the others go around.
+        if (kind === 'medina') expect(measures.deadEnds).toBeGreaterThan(4)
+        else expect(measures.loops).toBeGreaterThan(4)
         expect(blocksIn(ways).length).toBe(measures.loops)
         if (kind === 'old-town') expect(layout!.sites!.some((site) => site.is === 'church')).toBe(true)
         if (kind === 'garden-suburb') {

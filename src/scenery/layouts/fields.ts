@@ -4,6 +4,7 @@ import { schemaOf, type Field, type Shape } from '../shape.js'
 import { canalCity, quayNames } from './canals.js'
 import { gardenNames, gardenSuburb } from './garden-suburb.js'
 import { hillTown, hillNames } from './hill-town.js'
+import { medina, medinaNames } from './medina.js'
 import { oldTown, streetNames } from './old-town.js'
 
 const field = (must: Test, text: string): Field => ({ must, text })
@@ -174,6 +175,24 @@ export const LAYOUTS = {
         kind: field(choice('hill-town'), 'A winding road and stairs up to the summit.'),
         houses: { ...houses, usual: TOWN_HOUSES },
         names: field(list(name, 1, 40), 'The gate road, then the lanes from the top down, then the stairs.'),
+      },
+      needed: ['kind'],
+    },
+  },
+  medina: {
+    meta: {
+      about: 'A dense town of houses wall to wall, with a few streets from its gates and blind alleys between them',
+      roles: ['town'],
+      tags: ['medieval', 'mediterranean', 'arabic'],
+    },
+    make: medina,
+    names: medinaNames,
+    houses: TOWN_HOUSES,
+    options: {
+      fields: {
+        kind: field(choice('medina'), 'Houses first, and lanes in the gaps between them.'),
+        houses: { ...houses, usual: TOWN_HOUSES },
+        names: field(list(name, 1, 40), 'First the streets from the gates, then the lanes.'),
       },
       needed: ['kind'],
     },

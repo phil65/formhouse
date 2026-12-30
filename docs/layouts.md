@@ -67,7 +67,7 @@ interface Streets {
   canals?: { id: string; line: P2[]; wide: number; until?: 'river' | 'sea' }[]
   /** Kept free for something large: a church, a gate, a keep. Its front is in the south at rotation 0. */
   sites?: { id: string; is: string; at: P2; rotation: number; half: P2 }[]
-  /** Where houses may stand. Left out, they line the ways (`plotsBeside`). */
+  /** Where houses may stand. Left out, they line the ways (`plotsBeside`). From a kind, hills and water are seen to later. */
   plots?: Plot[]
 }
 ```
@@ -218,6 +218,35 @@ The ground grid is cut below these surfaces so a cell can straddle a vertical wa
 `heightAt` and `standAt` so they have the plots, paving and treads as well as the grid. Keeping the heights
 on the ways lets a drawing keep all this with `freezeLayout`, without a separate terrain file.
 
+## The medina
+
+```yaml
+style: island
+layout: { kind: medina, houses: 100, names: [Gate Street, Bakers Way] }
+```
+
+The other kinds draw their streets and line them with plots. Here the houses come first, and the lanes are read out of the
+gaps between them. See [the example](../examples/medina.scenery.yaml). The idea is the "beady ring" of Hillier and Hanson
+(*The Social Logic of Space*): each new building brings a bit of open ground that has to touch the open ground there is.
+
+1. Before any house there are the square, three or four streets from the gates to it, and the court beside one of them.
+2. Each step tries 18 spots: one at a street, the others beside a house that stands, behind it, across the lane, at its end
+   or round the corner. A spot counts if the house has room and one can walk from its doorstep, 2.3 m wide, to a street, to
+   the square or to another doorstep. Shared walls and a short way from the middle count for it, and so does leading a lane
+   round a corner. The best gets the house, until there are 200.
+3. `gaps.ts` looks for the shortest way from each door to the streets, the longest first. The others join it where they
+   meet it. Up to nine links go through where two lanes come close and the way round is over 60 m. The rest stay blind.
+4. A lane is as wide as its narrowest spot, 1.6 to 3.6 m, mostly around 2 m. A house that a lane can't get past is
+   taken away again. Each plot belongs to the way before its front.
+
+Names go to the streets from the gates first. All 200 plots are there however many houses a place asks for, so one more moves
+nothing. The land behind the rows is not all filled: over ten seeds there are 28 to 36 houses per hectare, a little less than in an old town,
+in dense clumps with gaps between them. Styles that fill their plot (`island`) look closer than those that don't (`adobe`).
+
+With a river the place stays on one bank and the first street crosses it. A sea gets a side without a gate. Both leave less room:
+beside a river there were plots for 76 to 174 houses, with a sea as well for 55 to 114. On hills a plot on too steep a spot is left out. The plots have the width and depth of the style of the
+place, also where `changes` gives a lane another one. It takes longer than the others, several times as long as an old town.
+
 ## What an algorithm keeps to
 
 - Return `Streets` from a file under `src/scenery/layouts/`. The table passes `Ask` and the requested names.
@@ -247,4 +276,5 @@ By eye and by numbers, both on **ten seeds**, never on one.
 | `river-city` | streets follow a field that bends with the water, boulevards, quays | | |
 | `hill-town` | a winding road from the gate to the hilltop church, with steps between terraces | built | `hilltop` near the summit |
 | `garden-suburb` | crescents, loops and closes with shorter walks between gardens | built | `green` near the common |
+| `medina` | houses first, lanes in the gaps between them, many of them blind | built, a trial | `court` beside a street near the square |
 | `spiral`, `stacked`, `crater`, `islands` | places nobody has seen | need levels, or water of their own | |
