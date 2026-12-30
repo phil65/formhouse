@@ -330,6 +330,9 @@ export {
   wordsAt,
 } from './house/motion.js'
 
+// The order in which it would be built, for whoever shows it rising
+export { type BuildStep, buildOrder, HOUSE_WORK, type HouseStep, partOrder } from './house/order.js'
+
 // Films of the house
 export { CURVES, type Film, fits, keyTimes, type Rehearsal, rehearse } from './house/film.js'
 export { checkFilm, inTheWay, type Remark } from './house/film-check.js'

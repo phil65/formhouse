@@ -13,6 +13,8 @@ export { growInsides, type InsideOptions } from './insides/grow.js'
 export { growPlan, type PlanWishes, type PlanGrowth } from './plans/index.js'
 export { heightAt } from './ground.js'
 export { measureLayout, measureLine, type Measures } from './measure.js'
+export { type GrowthStep, growthOrder } from './order.js'
+export type { BuildStep } from '../house/order.js'
 export { CLIMATES, type Climate } from './climate.js'
 export {
   SPECIES,
