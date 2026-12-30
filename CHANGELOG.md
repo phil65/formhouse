@@ -5,6 +5,9 @@ All notable changes to **formhouse** are documented in this file.
 ## [Unreleased]
 
 - Quicker with the same results: the checks of an edited house (`faultsAfter`), saving and undo in `HouseStore`, the changes to a generated house, and the checks of a prop or room file, which is compiled once.
+- For hosts that draw a film themselves (`formhouse/view`): `stillsOf(rehearsal)`, `DARK` and `isDark(pixels)` are exported, and `Sheet.dark` now holds `Still` objects (`name`, `shot`, `time`) instead of a list of names.
+- `readFilm` reports every broken shot and `things` entry at once, one line each by its real number, instead of stopping at the first one.
+- Places take fewer draw calls and build faster: flat and raised ways merge by material instead of emitting one to three meshes per way, instanced bulbs and baubles combine across houses by shape and material, and ground patch cover prunes distant terraces instead of testing every paved box at every vertex.
 - For an agent: [`tryPlan(wishes)`](docs/house.md#a-floor-plan-from-wishes) in a program looks at a floor plan and leaves the house as it is: the size of each room, the sides its windows look to, and the rooms one has to walk through to get there. So a program tries seeds and keeps the plan it wants. In a `*.house.ts`, too.
 - For an agent: [`judge(what, "a statement")`](docs/weights.md#asked-by-a-program) in a program asks a decision model how probable that is, or which of some choices fits. The host hands it in as `decide` in the options of `createTools`, the same function as for `placeFrom`; formhouse asks nobody itself. `tryRoom` returns `text`, too, with where each thing stands, to ask about.
 - A door between a room and a balcony, or a place without a room, opens into the room, in the plan as in 3D: in 3D it could swing out over the balcony. A glass door of one pane swings on the plan, too.

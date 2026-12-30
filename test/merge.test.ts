@@ -54,3 +54,41 @@ test('a surface with a picture and colors keeps both, and colors may be brighter
   expect(Math.max(...uv!.array)).toBe(1)
   for (const [i, value] of bright.entries()) expect(color!.getComponent(0, i)).toBeCloseTo(value, 5)
 })
+
+test('instanced copies with colors combine by material and shape without sharing geometry with the thing', () => {
+  const material = lib.glow('#ffffff', 1.1)
+  const make = (colors: string[]) => {
+    const mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), material, colors.length)
+    colors.forEach((hex, i) => {
+      mesh.setMatrixAt(i, new THREE.Matrix4().makeScale(0.05, 0.05, 0.05).setPosition(i, 1, 0))
+      mesh.setColorAt(i, new THREE.Color(hex))
+    })
+    return atOnce(thingOf(new THREE.Group().add(mesh), lib))
+  }
+  const [a, b] = [make(['#ff0000', '#00ff00']), make(['#0000ff'])]
+  const placed: Placed[] = [
+    { thing: a, at: new THREE.Matrix4().makeTranslation(10, 0, 0) },
+    { thing: b, at: new THREE.Matrix4().makeTranslation(20, 0, 0) },
+  ]
+  const joinedMeshes = atOnce(joined(placed))
+  expect(joinedMeshes).toHaveLength(1)
+  const combined = joinedMeshes[0] as THREE.InstancedMesh
+  expect(combined).toBeInstanceOf(THREE.InstancedMesh)
+  expect(combined.count).toBe(3)
+  const pos = new THREE.Vector3()
+  const mat = new THREE.Matrix4()
+  const xs = [0, 1, 2].map((i) => {
+    combined.getMatrixAt(i, mat)
+    return pos.set(0, 0, 0).applyMatrix4(mat).x
+  })
+  expect(xs).toEqual([10, 11, 20])
+  const color = new THREE.Color()
+  const hexes = [0, 1, 2].map((i) => `#${combined.getColorAt(i, color).getHexString()}`)
+  expect(hexes).toEqual(['#ff0000', '#00ff00', '#0000ff'])
+  // Disposing the combined mesh must not dispose the cached thing's geometry.
+  let cachedDisposed = false
+  a.copies[0]!.geometry.addEventListener('dispose', () => (cachedDisposed = true))
+  combined.geometry.dispose()
+  combined.dispose()
+  expect(cachedDisposed).toBe(false)
+})
