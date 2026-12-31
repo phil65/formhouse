@@ -1153,6 +1153,11 @@ test('who is plugged into a socket that a room no longer makes hears so', async 
   expect(await told(without)).toMatchObject([
     { severity: 'warning', id: 'lamp', path: ['objects', 0, 'outlet'], message: expect.stringContaining('"a.socket"') },
   ])
+  // The ids of two rooms may begin alike.
+  const two = rowOf(2, { objects: [{ ...lamp, outlet: 'a.b.socket' }] })
+  two.floors[0]!.rooms[1]!.id = 'a.b'
+  expect(await told(PLUGS, two)).toEqual([])
+  expect(await told(without, two)).toMatchObject([{ message: expect.stringContaining('the room "a.b"') }])
   // Taken away by hand it is gone as well. A file that fails says that, and nothing about sockets.
   const own = structuredClone(house)
   own.floors[0]!.rooms[0]!.changes = { socket: 'none' }

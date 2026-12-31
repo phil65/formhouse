@@ -184,12 +184,13 @@ export async function growHouse(given: unknown, options: GrowOptions = {}): Prom
   const name = isRecord(value) && typeof value.from === 'string' ? value.from : ''
   const isOurs = STYLES.includes(name)
   const isMixed = !isStyledHouse(value)
+  const { memory = new SceneryMemory(), signal, timeout = ALL } = options
+  // Before anything is waited for, as in `growScenery`.
+  const round = memory.round()
   const own = name && !isOurs && !isMixed ? await options.styleOf?.(name) : undefined
   const wrong = shapeFaults(value, own === undefined ? STYLES : [...STYLES, name])
   if (wrong.length) return { problems: problemsIn(value, wrong, 'error'), style: [] }
   const file = value as StyledHouse
-  const { memory = new SceneryMemory(), signal, timeout = ALL } = options
-  const round = memory.round()
   let isDone = false
   try {
     const since = performance.now()
@@ -256,7 +257,6 @@ export async function growHouse(given: unknown, options: GrowOptions = {}): Prom
       file.inside === false
         ? outer.house
         : await inside(outer, file, { found, reasons, textOf, turns, options, isWhole: !!built })
-    if (round.isLatest()) memory.pieces = pieces.of
     if (file.inside !== false) found.push(...shutFaults(house, file))
     // Of a style nobody asks how its things stand; whoever wrote the program put them there.
     if (built)
@@ -267,6 +267,7 @@ export async function growHouse(given: unknown, options: GrowOptions = {}): Prom
       }
     signal?.throwIfAborted()
     isDone = true
+    if (round.isLatest()) memory.pieces = pieces.of
     const { wide, deep } = maker.room
     const usual = file.plot ? ` (its plots are ${wide[0]} to ${wide[1]} m wide and ${deep} m deep)` : ''
     const style = reasons.list()

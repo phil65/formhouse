@@ -12,12 +12,13 @@ import { volumeOf } from '../src/house/carve'
 import { checkHouse } from '../src/house/check'
 import { movedTo } from '../src/house/cuts'
 import { turnedAbout } from '../src/house/expand'
-import type { Cut, HouseObject, P2, P3, Part } from '../src/house/schema'
+import type { Cut, House, HouseObject, P2, P3, Part } from '../src/house/schema'
 import { skinOf } from '../src/house/solids'
-import { validateObject } from '../src/house/validate'
+import { validateHouse, validateObject } from '../src/house/validate'
 import { checkProp } from '../src/props/fill'
 import { onto } from '../src/props/onto'
 import { propText } from '../src/props/text'
+import { testHouse } from './house'
 
 const box = (size: P3, at: P3 = [0, 0, 0], more: Partial<Cut> = {}): Cut => ({ shape: 'box', size, at, ...more })
 const round = (size: P3, at: P3 = [0, 0, 0], more: Partial<Cut> = {}): Cut => ({ shape: 'cylinder', size, at, ...more })
@@ -642,5 +643,13 @@ describe('repeat and mirror on a cut', () => {
     const wrong = cut([0, 0.4, 0.4], [0.4, 0.3, 0.3], [0.2, 0.2, 0.2])
     expect(wrong).toHaveLength(1)
     expect(wrong[0]).toContain('cut 1: sections must go upwards')
+    // A list with a hole in it is a mistake in the field, no exception.
+    const holed: number[][] = []
+    holed[1] = [1, 1, 1]
+    const { objects } = testHouse('en')
+    const object = { ...objects[0]!, id: 'x', type: 'custom', parts: [part([{ shape: 'body', sections: holed }])] }
+    expect(validateHouse({ ...testHouse('en'), objects: [object] } as House).join()).toContain(
+      'at least 2 cross-sections',
+    )
   })
 })

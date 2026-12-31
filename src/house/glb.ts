@@ -250,19 +250,33 @@ export function colorOf({ json }: Glb, material: number | undefined): { color: s
   return { color: `#${hex.join('')}`, pictured: baseColorTexture !== undefined }
 }
 
+/** The views whose lists all end within them, but one without the gap behind its last point. One that goes on behind its end stays as it is. */
+function gapless({ accessors = [], bufferViews = [] }: Document): Set<number> {
+  const [found, broken] = [new Set<number>(), new Set<number>()]
+  for (const { bufferView: i, byteOffset = 0, componentType, count, type } of accessors) {
+    const view = i === undefined ? undefined : bufferViews[i]
+    if (!view || view.buffer || view.extensions || !isWhole(view.byteStride) || view.byteStride > LONGEST_STRIDE)
+      continue
+    const [, bytes] = READ[componentType as keyof typeof READ] ?? []
+    const end = byteOffset + (count - 1) * view.byteStride + (bytes ?? NaN) * (WIDE[type] ?? NaN)
+    if (!(end <= view.byteLength)) broken.add(i!)
+    else if (Math.floor(byteOffset / view.byteStride + count) * view.byteStride > view.byteLength) found.add(i!)
+  }
+  return new Set([...found].filter((i) => !broken.has(i)))
+}
+
 /**
  * The file with nothing but its scene: no other scenes, animations, cameras, lights or notes, which a loader would read as well.
  * `pictures`: with them; without there are plain colors.
  */
 export function onlyScene({ json, bin }: Glb, pictures: boolean): ArrayBuffer {
   const { nodes = [], scenes = [], scene = 0, images, textures, bufferViews, ...rest } = json
+  const withGap = gapless(json)
   const own = {
     ...rest,
     // The last point of a list needs no gap behind it, but three.js reads one along.
-    bufferViews: bufferViews?.map((view) =>
-      isWhole(view.byteStride) && !view.buffer && !view.extensions
-        ? { ...view, byteLength: view.byteLength + Math.min(view.byteStride, LONGEST_STRIDE) }
-        : view,
+    bufferViews: bufferViews?.map((view, i) =>
+      withGap.has(i) ? { ...view, byteLength: view.byteLength + view.byteStride! } : view,
     ),
     ...(pictures && { images, textures }),
     scene: 0,

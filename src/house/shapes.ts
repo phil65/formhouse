@@ -37,31 +37,32 @@ const either = (a: Test, b: Test, what: string): Test =>
   test({ anyOf: [a.schema, b.schema] }, (v) => (a(v) && b(v) ? what : undefined))
 const listOf = (item: Test, min: number, max: number, what: string): Test =>
   test({ type: 'array', items: item.schema, minItems: min, maxItems: max }, (v) =>
-    Array.isArray(v) && v.length >= min && v.length <= max && v.every((one) => !item(one)) ? undefined : what,
+    Array.isArray(v) && v.length >= min && v.length <= max && v.findIndex((one) => item(one)) < 0 ? undefined : what,
   )
 
 /** Checked by who reads it. */
 const anything = test({}, () => undefined)
 /** So many shots a film has at most. */
 export const MOST_SHOTS = 24
-/** Shots, each with its keys, or the keys of a single one. What is in them says who reads them, for it needs the house. */
+const isSpot = (v: unknown) =>
+  Array.isArray(v) && (v.length === 2 || v.length === 3) && v.every((one) => typeof one === 'number')
+const LIST_OF_SHOTS = 'a list of shots as film() takes them, at least one: each a list of keys or an object'
+/** Shots, each with its keys, or the keys of a single one, also as an id or a place. What is in them says who reads them, for it needs the house. */
 const shots = test(
   {
     type: 'array',
-    items: { anyOf: [{ type: 'object' }, { type: 'array', minItems: 1 }] },
+    items: {
+      anyOf: [{ type: 'object' }, { type: 'array', minItems: 1 }, { type: 'string', pattern: '\\S' }],
+    },
     minItems: 1,
     maxItems: 40,
   },
   (v) => {
-    if (
-      !Array.isArray(v) ||
-      !v.length ||
-      v.length > 40 ||
-      !v.every((one) => (Array.isArray(one) ? one.length : isRecord(one)))
-    )
-      return 'a list of shots as film() takes them, at least one, each an object or a list of keys'
-    const isOne = !v.some((one) => Array.isArray(one) || (isRecord(one) && one.keys !== undefined))
-    return !isOne && v.length > MOST_SHOTS ? `at most ${MOST_SHOTS} shots` : undefined
+    const isMeant = (one: unknown) =>
+      Array.isArray(one) ? one.length > 0 : isRecord(one) || (typeof one === 'string' && !!one.trim())
+    if (!Array.isArray(v) || !v.length || v.length > 40 || !v.every(isMeant)) return LIST_OF_SHOTS
+    const isShot = (one: unknown) => (Array.isArray(one) && !isSpot(one)) || (isRecord(one) && one.keys !== undefined)
+    return v.length > MOST_SHOTS && v.some(isShot) ? `at most ${MOST_SHOTS} shots` : undefined
   },
 )
 const text = test({ type: 'string', pattern: '\\S' }, (v) => (typeof v === 'string' && v.trim() ? undefined : 'a text'))

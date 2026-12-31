@@ -420,11 +420,19 @@ test('an older growth that ends last takes nothing from the newer one, nor does 
   expect(newer).toBeDefined()
   await older
   expect(memory.things).toBe(newer)
-  const stopped = grow(place(2), { memory })
-  await Bun.sleep(1)
-  memory.clear()
-  await stopped
-  expect(memory.things).toBeUndefined()
+  // Also while it still waits for its style.
+  for (const wait of [0, 5]) {
+    const stopped = grow(place(2), { memory })
+    if (wait) await Bun.sleep(wait)
+    memory.clear()
+    await stopped
+    expect(memory.things).toBeUndefined()
+  }
+  const slow = growScenery(place(8), { memory, styleOf: () => Bun.sleep(200).then(() => style()) })
+  await grow(place(1), { memory })
+  const later = memory.things
+  await slow
+  expect(memory.things).toBe(later)
   await grow(place(2), { memory })
   expect(memory.things).toBeDefined()
 })

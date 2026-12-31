@@ -269,12 +269,13 @@ export interface Task extends Omit<Unchanged, 'house'> {
 export async function growScenery(given: unknown, options: GrowOptions = {}): Promise<Growth> {
   const value = unshared(given)
   const name = isRecord(value) && typeof value.style === 'string' ? value.style : ''
+  // Before anything is waited for: who began first is older, however long its style takes to come.
+  const { memory = new SceneryMemory() } = options
+  const round = memory.round()
   const own = name && !STYLES.includes(name) ? await options.styleOf?.(name) : undefined
   const { problems, scenery } = shapeOf(value, own === undefined ? STYLES : [...STYLES, name])
   if (!scenery) return { problems, style: [] }
-  const { memory = new SceneryMemory() } = options
   const turns = new Turns(options.signal)
-  const round = memory.round()
   const { timeout = ALL } = options
   const since = performance.now()
   let grown: Grown | undefined

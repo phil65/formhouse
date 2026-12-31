@@ -338,6 +338,14 @@ describe('files from strangers', () => {
     )
     const model = await loadModel(file)
     expect(builtSize(model).size).toEqual([1, 1, 1])
+    // One that lacks a whole point stays broken, whatever comes behind it.
+    const normals = { ...accessors[1], bufferView: 2, count: 24 }
+    const short = glbOf(one, {
+      accessors: [...accessors, normals],
+      meshes: [{ primitives: [{ attributes: { POSITION: 1, NORMAL: 2 }, indices: 0 }] }],
+      ...views({}, { buffer: 0, byteOffset: 0, byteLength: 23 * 12, byteStride: 12 }),
+    })
+    await expect(loadModel(short)).rejects.toThrow("can't be shown")
   })
 
   test('nothing but the bytes of the file is read, also where they lie in a larger buffer', () => {

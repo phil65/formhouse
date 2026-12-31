@@ -130,11 +130,16 @@ function unpluggedIn(house: House, of: FindProp): Fault[] {
   return house.objects.flatMap((object): Fault[] => {
     const { id, outlet } = object
     if (outlet === undefined || there.has(outlet)) return []
-    const room = rooms.find((one) => outlet.startsWith(idIn(one, '')))
-    const made = room && of.room?.(house, room)
-    // A file that failed says so itself.
-    if (!made || made.faults.some((fault) => fault.severity === 'error')) return []
-    if (thingsOf(house, room, made).things.some((one) => one.id === outlet && isPlug(one.type))) return []
+    // With rooms "a" and "a.b" it may be of either.
+    const meant = rooms.filter((one) => outlet.startsWith(idIn(one, '')))
+    const lacks = (room: Room): boolean => {
+      const made = of.room?.(house, room)
+      // A file that failed says so itself.
+      if (!made || made.faults.some((fault) => fault.severity === 'error')) return false
+      return !thingsOf(house, room, made).things.some((one) => one.id === outlet && isPlug(one.type))
+    }
+    if (!meant.length || !meant.every(lacks)) return []
+    const room = meant.reduce((a, b) => (b.id.length > a.id.length ? b : a))
     const message = `object "${id}": the room "${room.id}" has no socket "${outlet}" any more: plug it in elsewhere, or take outlet away`
     return [{ message, item: object, key: 'outlet', kind: 'room', id }]
   })
