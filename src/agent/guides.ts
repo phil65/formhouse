@@ -1,5 +1,5 @@
 /** What an agent needs to know to change a house, text by text: for the prompts here, and for hosts with tools of their own. */
-import { STANDARD_PIECES, STANDARD_ROOMS } from '../props/standard.js'
+import { STANDARD_PIECES, STANDARD_ROOMS, STANDARD_SUITES } from '../props/standard.js'
 import { CATALOG, type CatalogEntry } from '../house/catalog.js'
 import { FORMAT } from '../house/format.js'
 import type { Part } from '../house/schema.js'
@@ -225,6 +225,7 @@ const ROOMS = `Each does all of it in one step: walls that meet, outlines, a doo
 - from: "living", "bedroom", "children", "kitchen", "dining", "study" or "bath" furnishes the room. All other fields of a room go as well: floor, walls (without them as in another such room, else as beside it), id.
 - mark() and back(m): mark() saves the house and all state of the program and returns a mark; back(m) puts everything back to it (house, changes, hints, patterns, films, views). Program variables stay as they are. A mark stays valid across many back(m) calls and try/finally. If a program goes back to its first mark and keeps nothing, nothing is committed.
 - furnish(ids?): furnishes the named room or rooms (all rooms with from, plus any pieces from files whose surroundings changed, without an argument) right now and returns the ids of the things made, so house.objects, house.text(id), problems(id), freeFloor(id) and emptySpot(id) see the furniture. Some 0.3 s per room: name only the room(s) you read. Only where pieces and rooms come from files. Without furnish(), rooms are furnished only after the program ends.
+- Furniture suites (where pieces come from files): addSuite(name, {room, against|center|within|opposite, options, seed, prefix}) places a whole group as ordinary objects and returns {ids, dropped} (or throws without changing anything when it doesn't fit); pass place: [...] for fallback spots tried in order. suiteInfo(name, options?) returns {minSize, idealSize, drop, items, options}. Suites: seating, dining, sleeping, desk, reading (or any custom *.suite.ts file).
 - Reading rooms: every room in house.rooms and house.get(id) has size ([west-east, south-north] between walls), windows (compass sides with exterior windows or glass doors) and through (ids of rooms one has to walk through from the hall or landing, or null when unreachable). freeFloor(room) gives the share of the floor with nothing standing on it (0 to 1), emptySpot(room) the metres across the widest free circle; they say how much room is free, not whether the room is good, and need furnish(room) first when the room has from.
 - moveWall(wallId or [ids], metres, {to, only}): with its corners, rooms, roof and what stands against it. An outer one goes outwards without to; one inside needs to: "north"… or the id of the room it goes into. only: roomId, just the part along that room. For all storeys name the wall of each: ["g-west", "u-west"].
 Example, an empty house divided:
@@ -399,7 +400,8 @@ const literal = (value: unknown) => JSON.stringify(value).replace(/"(\w+)":/g, '
 /** Of a piece in a file of its own. */
 export const PROPS =
   'Piece file: add("custom", {from: "armchair.prop.ts", options: {width: 0.9}, room: "living"}). Set options together, only differences. No parts or surface. Equal seeds give equal pieces. A kind without an ending uses a file or the look. A finished 3D model has from: "sofa.glb", and options turn (90, 180, 270: its front is on another side) and scale (0.01: its file is in centimetres). For all pieces (cubes, closet, kitchenrun, wallunit and more) see guide("rooms"). ' +
-  `Furnish a room: set("living", {from: "living", seed: 3}), another seed for another arrangement. Rooms: ${Object.keys(STANDARD_ROOMS).join(', ')}. Set or remove its things ("living.sofa") as usual.`
+  `Furnish a room: set("living", {from: "living", seed: 3}), another seed for another arrangement. Rooms: ${Object.keys(STANDARD_ROOMS).join(', ')}. Set or remove its things ("living.sofa") as usual. ` +
+  `Suites: addSuite("dining", {room: "living", center: true, options: {seats: 6}}) places a group as ordinary objects (suiteInfo(name, options?) for size); suites: ${Object.keys(STANDARD_SUITES).join(', ')}.`
 
 /** How things are made of parts, with one that is worth copying. */
 export const pieceGuide = (examples: Examples, room: string): string => `${PARTS_GUIDE}

@@ -10,6 +10,7 @@ import {
   rolesOf,
   STANDARD_PIECES,
   STANDARD_ROOMS,
+  STANDARD_SUITES,
   standardPiece,
   stockItem,
   TAGS,
@@ -28,6 +29,7 @@ describe('the stock', () => {
   test('has all that comes along, each with a line, a role and tags others know', () => {
     const at = (level: Level) => namesOf(STOCK.filter((item) => item.level === level))
     expect(at('piece')).toEqual(Object.keys(STANDARD_PIECES))
+    expect(at('suite')).toEqual(Object.keys(STANDARD_SUITES))
     expect(at('room')).toEqual(Object.keys(STANDARD_ROOMS))
     expect(at('style')).toEqual([...STYLES])
     expect(at('layout')).toEqual(Object.keys(LAYOUTS))

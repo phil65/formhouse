@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { Runtime } from 'psychoscript'
-import { standardPieces, standardRooms } from '../src'
+import { standardPieces, standardRooms, standardSuites } from '../src'
 import { STOCK } from '../src/scenery/stock'
 import { styleText } from '../src/scenery'
 import { generatorOf } from '../src/sandbox/generator'
@@ -10,7 +10,9 @@ import { mostSteps } from '../src/sandbox/regexes'
 const LIMITS = { timeout: 5000, most: 200_000 }
 const files = async () => {
   const styles = STOCK.filter(({ level, name }) => level === 'style' && name !== 'fachwerk')
-  const made = [...(await standardPieces()), ...(await standardRooms())].map(({ name, text }) => ({ name, text }))
+  const made = [...(await standardPieces()), ...(await standardRooms()), ...(await standardSuites())].map(
+    ({ name, text }) => ({ name, text }),
+  )
   return [...made, ...(await Promise.all(styles.map(async ({ name }) => ({ name, text: (await styleText(name))! }))))]
 }
 const runs = (text: string) =>

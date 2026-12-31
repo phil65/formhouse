@@ -703,7 +703,8 @@ function placeAt(
   }
   if (target.kind === 'zone') {
     if (place.against) throw new PlaceError('place.against: a zone has no walls; use {"outside": side, "distance": 0}')
-    return best(areaSpots(target.item.outline, undefined, place.center === true))
+    const part = place.within
+    return best(areaSpots(part ? partOf(target.item, part) : target.item.outline, undefined, place.center === true))
   }
   const { item: room, floor } = target
   const part = place.within
@@ -945,11 +946,11 @@ const cornersOf = ([w, s, e, n]: Rect): P2[] => [
   [w, n],
 ]
 
-/** The corners of a part of a room, or an error when it isn't in it. */
-function partOf(room: Room, part: Rect): P2[] {
+/** The corners of a part of a room or zone, or an error when it isn't in it. */
+function partOf(area: { id: string; name?: string; outline: P2[] }, part: Rect): P2[] {
   const middle: P2 = [(part[0] + part[2]) / 2, (part[1] + part[3]) / 2]
-  if (!pointInPolygon(middle, room.outline))
-    throw new PlaceError(`place.within: the middle of [${part.join(', ')}] is not in ${label(room)}`)
+  if (!pointInPolygon(middle, area.outline))
+    throw new PlaceError(`place.within: the middle of [${part.join(', ')}] is not in ${label(area)}`)
   return cornersOf(part)
 }
 

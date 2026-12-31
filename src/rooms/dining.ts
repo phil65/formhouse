@@ -56,7 +56,7 @@ export const options: Options = {
   },
 }
 
-const text: string = `import type { Dice, OptionsOf, Place, Things, Where, Zone } from 'formhouse/room'
+const text: string = `import type { Dice, OptionsOf, Place, Where, Zone } from 'formhouse/room'
 
 export const meta = {
   about: 'A dining room: a table with chairs around it, and a dresser for what goes on it',
@@ -83,69 +83,23 @@ const COLORS = {
 }
 const KINDS = ['earth', 'sea', 'berry', 'forest', 'plain'] as const
 
-/** The nearest step of an option, between its limits. */
 const step = (n: number, by: number, least: number, most: number) =>
   Math.round(Math.min(most, Math.max(least, Math.floor(n / by + 1e-6) * by)) * 100) / 100
 
 export default function dining(where: Where, dice: Dice, set: OptionsOf<typeof options>) {
   const [main, ...others] = where.zones as [Zone, ...Zone[]]
-  const turn = (name: string, most = 12) => Math.round(dice.between(name, -most, most) * (1 - set.tidy))
   const has = (name: string, share: number) => dice.chance(name, Math.min(1, share * set.full * 1.6))
   const walls = (zone: Zone, clear: number): Place[] => zone.walls.map(({ place }) => ({ ...place, clear }))
 
-  const chairs = (count: number, needed: number): Things =>
-    Array.from({ length: count }, (_, i) =>
-      thing(\`chair-\${i + 1}\`, { from: 'chair', extra: i >= needed, place: { around: 'table', turn: turn(\`seat \${i}\`) } }),
-    )
-  const [wide, deep] = main.size
-  const [long, short] = [Math.max(wide, deep), Math.min(wide, deep)]
-  /** A table of another look may be larger than this one asks for. */
-  const inside = (free: number, turned = 0): Place[] =>
-    [free, free - 0.2].map((clear) => ({ center: true, within: main.rect, clear, turn: turned }))
-  /** In the middle, along the room; \`free\`: metres around it. */
-  const middle = (free: number): Things => {
-    const seats = Math.min(set.seats, 2 * Math.floor((long - 2 * free - 0.3) / 0.62) + 2)
-    const width = step((Math.ceil((seats - 2) / 2) || 1) * 0.62 + 0.45, 0.1, 0.8, 2.8)
-    return short - 2 * free > 0.6 && seats > 1 && [
-      thing('table', {
-        from: 'table', options: { width, runner: dice.chance('runner', 0.4) },
-        place: inside(free, wide >= deep ? 0 : 90),
-      }),
-      chairs(seats, Math.min(seats, 4)),
-      thing('rug', { from: 'rug', extra: true, options: { width: step(width + 1.4, 0.1, 1.8, 4), depth: 2.3 }, place: { beneath: 'table' } }),
-    ]
-  }
-  const round = (free: number): Things => {
-    const width = step(Math.min(short - 2 * free, 0.5 + set.seats * 0.15), 0.1, 0.8, 1.6)
-    return short - 2 * free >= 0.8 && [
-      thing('table', { from: 'table', options: { shape: 'round', width }, place: inside(free) }),
-      // Two on a side of a large one.
-      chairs(Math.min(set.seats, 2 * Math.floor((width - 0.3) / 0.62) + 2), 3),
-      thing('rug', { from: 'rug', extra: true, options: { shape: 'round', width: step(width + 1.4, 0.1, 2, 3) }, place: { beneath: 'table' } }),
-    ]
-  }
-  /** Where the room is too narrow to walk around it. */
-  const aside = main.walls
-    .toSorted((a, b) => b.low - a.low)
-    .map(({ place, side, low }): Things => {
-      const width = step(low * 0.5, 0.1, 0.8, 1.6)
-      const isAcross = side === 'north' || side === 'south'
-      const rows = Math.max(1, Math.floor((width - 0.3) / 0.62))
-      return [
-        thing('table', { from: 'table', options: { width, depth: 0.7 }, place: [0.8, 0.6].map((clear) => ({ ...place, clear })) }),
-        chairs(Math.min(set.seats, rows + 2), isAcross ? 2 : 1),
-      ]
-    })
-
-  const isRound = set.shape === 'round' || (set.shape === 'any' && set.seats < 7 && long - short < 1.2 && dice.chance('round', 0.45))
-  const free = [1.1, 0.95, 0.8]
-  const both = [free.map(isRound ? round : middle), free.map(isRound ? middle : round)]
   const far = others[0] ?? (where.area > 22 ? main : undefined)
   const isShelf = dice.chance('shelf', 0.35)
   const isAny = set.colors === 'any'
   return {
-    arrangements: [...both[0]!, ...(set.shape === 'any' ? both[1]! : []), ...aside].filter(Boolean),
     things: [
+      suite('dining', {
+        place: { within: main.rect },
+        options: { seats: set.seats, shape: set.shape, tidy: set.tidy },
+      }),
       has('dresser', 1) && [
         isShelf
           ? thing('shelf', { from: 'shelf', extra: true, options: { width: 1.2 }, place: walls(main, 0.5) })
@@ -153,23 +107,12 @@ export default function dining(where: Where, dice: Dice, set: OptionsOf<typeof o
         !isShelf && thing('vase', { from: 'vase', extra: true, options: { twigs: dice.whole('twigs', 0, 7) }, place: { on: 'dresser', aside: 0.2 } }),
       ],
       !!far && set.corner && [
-        Math.min(...far.size) < 3
-          ? thing('armchair', {
-              from: 'armchair', extra: true,
-              place: far.corners.map((place) => ({ ...place, distance: 0.25, clear: 0.6, turn: turn('armchair', 20) })),
-            })
-          : [
-              thing('low-table', {
-                from: 'coffeetable', extra: true, options: { shape: 'round', width: 0.6, height: 0.5 },
-                place: { within: far.rect, clear: 0.9, turn: far.size[0] > far.size[1] ? 0 : 90 },
-              }),
-              (['left', 'right'] as const).map((side) =>
-                thing(\`armchair-\${side}\`, {
-                  from: 'armchair', extra: true, place: { next_to: 'low-table', side, distance: 0.2, facing: 'low-table', turn: turn(side, 20) },
-                }),
-              ),
-              thing('low-rug', { from: 'rug', extra: true, options: { shape: 'round', width: 2.2 }, place: { beneath: 'low-table' } }),
-            ],
+        suite('reading', {
+          place: { within: far.rect },
+          prefix: 'corner',
+          options: { seats: Math.min(...far.size) >= 3 ? 2 : 1, tidy: set.tidy },
+          extra: true,
+        }),
         far !== main && thing('low-shelf', { from: 'shelf', extra: true, options: { width: 1.2 }, place: walls(far, 0.5) }),
       ],
       thing('floorlamp', { from: 'floorlamp', extra: true, place: [...(far?.corners ?? []), ...main.corners] }),
@@ -177,7 +120,9 @@ export default function dining(where: Where, dice: Dice, set: OptionsOf<typeof o
         (name, i) =>
           has(name, 0.9 - i * 0.3) &&
           thing(name, {
-            from: 'plant', extra: true, options: { height: step(dice.between(name, 0.7, 1.7), 0.1, 0.7, 1.7) },
+            from: 'plant',
+            extra: true,
+            options: { height: step(dice.between(name, 0.7, 1.7), 0.1, 0.7, 1.7) },
             place: [...others, main].flatMap(({ corners }) => corners),
           }),
       ),

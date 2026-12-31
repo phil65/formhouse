@@ -6,6 +6,7 @@ import type { RunOptions } from './sandbox/code.js'
 
 const LEVELS: Readonly<Record<string, Level>> = {
   '.prop.ts': 'piece',
+  '.suite.ts': 'suite',
   '.room.ts': 'room',
   '.style.ts': 'style',
   '.look.json': 'look',
@@ -13,6 +14,7 @@ const LEVELS: Readonly<Record<string, Level>> = {
 
 async function helpersOf(level: Level): Promise<readonly string[]> {
   if (level === 'piece') return (await import('./props/program.js')).HELPERS
+  if (level === 'suite') return (await import('./props/suite.js')).HELPERS
   if (level === 'room') return (await import('./props/room.js')).HELPERS
   return []
 }

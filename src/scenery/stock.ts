@@ -2,6 +2,7 @@
 import type { Meta, StockItem } from '../meta.js'
 import { STANDARD } from '../pieces/index.js'
 import { STANDARD_ROOM } from '../rooms/index.js'
+import { STANDARD_SUITE } from '../suites/index.js'
 import { LAYOUTS } from './layouts/fields.js'
 import { SHIPPED } from './styles/index.js'
 
@@ -17,6 +18,7 @@ const listed = (level: StockItem['level'], all: Readonly<Record<string, { meta: 
 /** Pieces, rooms, styles and layouts by the names a house or a place has for them. `findInStock` finds what fits. */
 export const STOCK: readonly StockItem[] = [
   ...listed('piece', STANDARD),
+  ...listed('suite', STANDARD_SUITE),
   ...listed('room', STANDARD_ROOM),
   ...listed('style', { fachwerk: { meta: FACHWERK }, ...SHIPPED }),
   ...listed('layout', LAYOUTS),
