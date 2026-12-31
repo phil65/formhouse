@@ -10,15 +10,17 @@ const OFFSET_USAGE =
 /** Short to read, and exact enough that a small part of a wide circle still has its direction. */
 const exact = (value: number) => Math.round(value * 1e6) / 1e6 + 0
 const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
+const isPoint = (value: unknown): value is P2 => Array.isArray(value) && value.length === 2 && value.every(isNumber)
 const isBag = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
 /** What a tube or a `repeat` takes: the corners around the circle, rounded by its radius, so it is one and no polygon. */
 export function arcOf(given: unknown): { path: P3[]; bend: number; closed?: true } {
-  const { center: middle = [0, 0], radius, from = 0, to = 360, z = 0 } = isBag(given) ? given : {}
+  const { center = [0, 0], radius, from = 0, to = 360, z = 0, ...others } = isBag(given) ? given : {}
+  const [other] = Object.keys(others)
+  if (other) throw new Error(`${ARC_USAGE}; there is no "${other}"`)
   if (!isNumber(radius) || radius <= 0) throw new Error(`${ARC_USAGE}; radius must be a number above 0`)
-  const center = Array.isArray(middle) ? (middle as unknown[]).filter(isNumber) : []
-  if (center.length < 2) throw new Error(`${ARC_USAGE}; center is [x, y]`)
+  if (!isPoint(center)) throw new Error(`${ARC_USAGE}; center is [x, y]`)
   if (![from, to, z].every(isNumber)) throw new Error(`${ARC_USAGE}; from, to and z are numbers`)
   const [first, sweep] = [from as number, (to as number) - (from as number)]
   if (!sweep || Math.abs(sweep) > 360) throw new Error(`${ARC_USAGE}; from ${from} to ${to} is no part of a circle`)
@@ -38,7 +40,7 @@ export function arcOf(given: unknown): { path: P3[]; bend: number; closed?: true
 
 /** 2D corners on a circle or ellipse, for an `outline` or `holes`. 0° is to the right, 90° up (or at the back when `flat`). */
 export function arcPointsOf(given: unknown): P2[] {
-  const { center: middle = [0, 0], radius, from = 0, to = 360, steps } = isBag(given) ? given : {}
+  const { center = [0, 0], radius, from = 0, to = 360, steps } = isBag(given) ? given : {}
   let rx: number
   let ry: number
   if (isNumber(radius) && radius > 0) {
@@ -48,8 +50,7 @@ export function arcPointsOf(given: unknown): P2[] {
   } else {
     throw new Error(`${ARC_POINTS_USAGE}; radius must be a number above 0, or [rx, ry]`)
   }
-  const center = Array.isArray(middle) && middle.length === 2 && middle.every(isNumber) ? (middle as P2) : undefined
-  if (!center) throw new Error(`${ARC_POINTS_USAGE}; center is [x, z]`)
+  if (!isPoint(center)) throw new Error(`${ARC_POINTS_USAGE}; center is [x, z]`)
   if (!isNumber(from) || !isNumber(to)) throw new Error(`${ARC_POINTS_USAGE}; from and to are numbers`)
   const sweep = to - from
   if (!sweep || Math.abs(sweep) > 360)

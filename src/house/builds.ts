@@ -111,7 +111,12 @@ function split(
     const thing = there.get(name)
     if (!thing) later[name] = change
     // Of a piece from a file the changes within are a field of its own.
-    else if (change === 'none' || !change.changes || thing.from !== undefined) now[name] = change
+    else if (
+      change === 'none' ||
+      !change.changes ||
+      (change.from !== undefined ? change.from !== null : thing.from !== undefined)
+    )
+      now[name] = change
     else {
       const { changes: within, ...fields } = change
       const parts = new Set(thing.parts?.map((part) => part.name))

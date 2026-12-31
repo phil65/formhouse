@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import * as THREE from 'three'
 import { buildScenery, MaterialLibrary, SceneryBuilder, surfaceColor } from '../src/build/index.js'
-import { coverOf, pavedIn } from '../src/build/scenery/land.js'
+import { coverOf, pavedIn, rowsOf } from '../src/build/scenery/land.js'
 import { buildShell } from '../src/build/scenery/shell.js'
 import { CSS_COLORS, splitSurface, TEXTURES } from '../src/house/surface.js'
 import { farFrom } from '../src/scenery/box.js'
@@ -379,4 +379,20 @@ test('nearestOn slices by index without allocating', () => {
     [30, 8],
   ] as [number, number][])
     expect(nearestOn(line, p, 1, 4)).toEqual(nearestOn(line.slice(1, 4), p))
+})
+
+test('rowsOf skips duplicate consecutive points without NaN', async () => {
+  const grown = await grow(file())
+  const { points } = rowsOf(grown, {
+    id: 'dup',
+    name: 'Dup',
+    wide: 3,
+    line: [
+      [0, 0],
+      [0, 0],
+      [10, 0],
+    ],
+  })
+  expect(points.length).toBeGreaterThan(0)
+  expect(points.flat().every(Number.isFinite)).toBe(true)
 })

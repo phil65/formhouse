@@ -1,3 +1,4 @@
+import { arcOf } from '../src/house/outline'
 import { describe, expect, test } from 'bun:test'
 import { arc, arcPoints, offset } from '../src/props/arc'
 import { rebuild } from '../src/agent/carpentry'
@@ -14,7 +15,8 @@ import { HouseProgram } from '../src/scenery/house-program'
 const SURFACE = { surface: 'red' }
 /** The corners of a tube as it is drawn, in the frame of the piece. */
 const drawn = (part: Part): P3[] => {
-  const place = partGeometry(part).getAttribute('position')
+  const geometry = partGeometry(part)
+  const place = (geometry.index ? geometry.toNonIndexed() : geometry).getAttribute('position')
   return Array.from({ length: place.count }, (_, i): P3 => [place.getX(i), -place.getZ(i), place.getY(i)])
 }
 const outAt = ([x, y]: number[], [cx, cy]: P2 = [0, 0]) => Math.hypot(x! - cx, y! - cy)
@@ -138,6 +140,25 @@ describe('bent tubes with odd paths', () => {
   test('half of a band weighs what is drawn of it', () => {
     const band: Part = { shape: 'tube', ...arc({ radius: 1, from: 0, to: 90 }), thick: [1.8, 1], profile: [[0.5, 0], [1, 0], [1, 1], [0.5, 1]], surface: 'red', material: 'water' } // prettier-ignore
     expect(massOf({ type: 'custom', parts: [band] } as never)!.kg / 1000 / volumeOf(band)).toBeCloseTo(1, 2)
+  })
+  test('a sharp 90-degree turn into the side axis keeps unit normals and volume', () => {
+    const parts: Part[] = [
+      { shape: 'tube', path: [[0, 0, 0], [0, 0, 1], [1, 0, 0]], bend: 0, thick: 0.1, ...SURFACE },
+      { shape: 'tube', path: [[0, 0, 0], [1, 0, 0], [0, 0, 1]], bend: 0, thick: [0.05, 0.02], ...SURFACE },
+      { shape: 'tube', path: [[0, 0, 0], [0, 0, 1], [1, 0, 1]], bend: 1, thick: [0.2, 0.04], ...SURFACE },
+    ] // prettier-ignore
+    for (const part of parts) {
+      const geo = partGeometry(part)
+      const normal = geo.getAttribute('normal')
+      for (let i = 0; i < normal.count; i++)
+        expect(Math.hypot(normal.getX(i), normal.getY(i), normal.getZ(i))).toBeCloseTo(1, 3)
+      if (Array.isArray(part.thick)) expect(volumeOf(part)).toBeGreaterThan(0.001)
+    }
+    // As thick all along, to whichever side it turns: 2.4 m of 10 cm.
+    for (const x of [1, -1]) {
+      const pole: Part = { shape: 'tube', path: [[0, 0, 0], [0, 0, 1], [x, 0, 0]], bend: 0, thick: 0.1, ...SURFACE } // prettier-ignore
+      expect(volumeOf(pole)).toBeGreaterThan(0.017)
+    }
   })
 })
 
@@ -305,4 +326,9 @@ part('frame', { shape: 'outline', outline: outer, holes: [offset(outer, -0.04)],
     const house = await program.build({ seed: '1', set: {}, name: 'Test' })
     expect(house.objects.some((o) => o.parts?.[0]?.outline?.length === 6)).toBe(true)
   })
+})
+
+test('an arc with a wrong center or a field it does not know is told', () => {
+  for (const center of [[1, Number.NaN, 2], [1, 2, 3]]) expect(() => arcOf({ radius: 5, center })).toThrow('center is [x, y]') // prettier-ignore
+  expect(() => arcOf({ radius: 5, centre: [5, 5] })).toThrow('there is no "centre"')
 })

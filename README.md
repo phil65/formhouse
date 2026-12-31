@@ -271,7 +271,7 @@ A finished 3D model is named the same way (`from: 'sofa.glb'`), as a trial: [doc
 **Several things that belong together**, such as the stands of a stadium, come out of one program that stays in the house: `rebuild(house, 'stadium', { options: { rows: 40 } })` makes them
 again, and what was changed by hand stays. [docs/builds.md](docs/builds.md) has how.
 
-**Eighteen pieces come along** and need no file: sofa, armchair, tables, chair, bench, bed, wardrobe, shelf, desk, lamps and more. A `look` gives all
+**Over a hundred pieces come along** and need no file: sofa, armchair, tables, chair, bench, bed, wardrobe, shelf, desk, lamps and more. A `look` gives all
 of them their colors, or says which files stand for them. [examples/gnome](examples/gnome) has a toadstool for an armchair.
 
 ```js
@@ -382,9 +382,9 @@ A view that is handed no `files` takes a name as an address the browser loads.
 An underlay shows on its floor (or on the plot, without `floor`) and from above, not from outside or in films, and no check,
 area or printed plan counts it. `opacity`, `rotation`, `position`, `size` and `hidden` are its other fields.
 
-Every file has a `kind`, so far always `'picture'`. Others would go the same way: a `'shape'`, the path of an SVG as the
-outline of a part (a logo in solid letters), or a `'mesh'`, a part from CAD that stands in the house as furniture. Each is
-one more place where `filesOf` looks for names, a check of its own, and what is built from it; hosts only read another file.
+Every file has a `kind`: `'picture'` for a photo, pattern or underlay, `'prop'` or `'room'` for a piece or room program,
+`'look'` for a look file, and `'model'` for a finished 3D model (`.glb`). Each has its own entry in `filesOf` and `fileProblems`;
+hosts only read the files named there.
 
 ## Does it fit through the door?
 

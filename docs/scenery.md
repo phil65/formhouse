@@ -49,7 +49,7 @@ changes:
 | `outside` | what is around the houses: a fountain, stalls, lamps, signposts, an avenue, gardens, fields, boats, and in a city traffic lights, cars and things on the pavements; or `none`: [below](#around-the-houses) | what suits the ground |
 | `landmark` | a style for a site in a layout, in a village or in a city park, such as `lighthouse` or `playground`: [landmarks](#landmarks) | none, a small park |
 | `look` | what the style and all pieces in the houses hear, or the name of a JSON file with that: [looks](programs.md#looks) | none |
-| `changes` | by the id of a plot what is different there, or `none`: then one more house comes at the end; by that of a way or a block for [all of its houses](#districts); or by the id of a thing outside; 200 at most: [below](#changes-by-hand) | none |
+| `changes` | by the id of a plot what is different there, or `none`: then one more house comes at the end; by that of a way or a block for [all of its houses](#districts); or by the id of a thing outside; 300 at most: [below](#changes-by-hand) | none |
 
 Two ways with the same id, or one with the id `square`, are an error.
 

@@ -28,6 +28,9 @@ const TREES = [
   'Cherry',
   'Apple',
   'Holly',
+  // One more than there can be roads: behind these come the names of the file, for the checks.
+  'Elder',
+  'Walnut',
 ]
 
 export function gardenNames(names: string[]) {

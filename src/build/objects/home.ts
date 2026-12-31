@@ -340,8 +340,8 @@ export const HOME: Record<string, Builder> = {
     k.lathe(
       '#4a382c',
       [
-        [0, pot * 0.9],
         [r * 0.87, pot * 0.89],
+        [0, pot * 0.9],
       ],
       [0, 0, 0],
       { sides: 14 },

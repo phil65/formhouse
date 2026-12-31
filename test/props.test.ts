@@ -649,6 +649,17 @@ describe('changing a house with props', () => {
     expect(await add({ type: 'custom', from: 5, place }).catch(String)).toContain('from must be a text')
     const { house: after } = await editWithProps(house, [{ op: 'set', id: 'gone', item: { position: [1, 1] } }], read)
     expect(after.objects[0]!.position).toEqual([1, 1])
+    // Changing house.look or room.look to point a kind at a missing file is refused, without blaming `gone`.
+    const withChair = furnished(
+      { id: 'gone', from: 'gone.prop.ts' },
+      { id: 'seat', from: 'armchair', position: [1, 1] },
+    )
+    const breakLook = { look: { kinds: { armchair: 'missing.prop.ts' } } }
+    for (const id of ['house', 'room']) {
+      const err = await editWithProps(withChair, [{ op: 'set', id, changes: breakLook }], read).catch(String)
+      expect(err).toContain('object "seat": the file "missing.prop.ts" is missing')
+      expect(err).not.toContain('gone.prop.ts')
+    }
   })
 
   test('new looks take the place of the old ones', () => {

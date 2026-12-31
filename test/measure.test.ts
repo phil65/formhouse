@@ -36,4 +36,17 @@ describe('a street plan in numbers', () => {
     const { grown } = await growScenery({ style: 'downtown', city: { avenues: 4, streets: 3 } }, { only: 'layout' })
     expect(measureLayout(grown!)).toMatchObject({ loops: 6, apart: 0, deadEnds: 0, bend: 0 })
   })
+
+  test('collinear plots have density 0 rather than Infinity', () => {
+    const main = way('main', [[-50, 0], [50, 0]]) // prettier-ignore
+    const plots = [-20, 0, 20].map((x, i) => ({
+      id: `p${i}`,
+      way: 'main',
+      at: [x, 10] as [number, number],
+      rotation: 0,
+      half: [5, 7] as [number, number],
+      height: 0,
+    }))
+    expect(measureLayout({ ways: [main], square, plots, ground }).dense).toBe(0)
+  })
 })

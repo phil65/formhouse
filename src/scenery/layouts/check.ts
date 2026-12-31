@@ -207,7 +207,12 @@ export function placedFaults(
     const front = onPlan(plot, [0, -plot.half[1]])
     const line = way?.line ?? [...paving, paving[0]!]
     const near = nearestOn(line, front)
-    if (way?.is === 'footpath') fault(plot, 'way', `footpaths have no fronts, choose a road for "${plot.id}"`)
+    if (way?.is === 'footpath' || way?.is === 'stairs')
+      fault(
+        plot,
+        'way',
+        `${way.is === 'footpath' ? 'footpaths' : 'stairs'} have no fronts, choose a road for "${plot.id}"`,
+      )
     else if ((plot.way && !way) || near.far > (way?.wide ?? 0) / 2 + 4 || nearestOn(line, plot.at).far <= near.far)
       fault(plot, 'way', `put the front of "${plot.id}" at its way or square`)
     if (!inside(plot) || !clear(plot) || plots.slice(0, i).some((other) => meet(plot, other)))

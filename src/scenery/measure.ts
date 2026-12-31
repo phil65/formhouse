@@ -215,13 +215,14 @@ export function measureLayout(
     .map(far)
     .filter(Number.isFinite)
     .sort((a, b) => a - b)
+  const area = plots.length > 2 ? hullOf(plots.map(({ at }) => at)) : 0
   return {
     plots: plots.length,
     length: Math.round(length),
     ...network,
     bend: Math.round((turned / Math.max(1, length)) * 100),
     lined: Math.round((wide / Math.max(1, 2 * length)) * 100) / 100,
-    dense: plots.length > 2 ? Math.round((plots.length / hullOf(plots.map(({ at }) => at))) * 1e5) / 10 : 0,
+    dense: area > 0 ? Math.round((plots.length / area) * 1e5) / 10 : 0,
     walk: [Math.round(sorted[Math.floor(sorted.length / 2)] ?? 0), Math.round(sorted.at(-1) ?? 0)],
   }
 }

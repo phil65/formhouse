@@ -87,21 +87,19 @@ async function show(get: (signal: AbortSignal) => Promise<Place> | Place): Promi
     shown = place
     tell(place)
     const before = memory.count.made + memory.count.kept
-    const { grown, style } = await counted(
+    const { grown, problems, style } = await counted(
       growScenery(place.scenery, { memory, signal, timeout: PATIENCE }),
       signal,
       () => {
         const made = memory.count.made + memory.count.kept - before
-        say(
-          `Making houses, ${Math.min(made, ids.size)} of ${ids.size}`,
-          SHARE.plan + (SHARE.grow - SHARE.plan) * (made / ids.size),
-        )
+        const frac = ids.size ? Math.min(1, made / ids.size) : 1
+        say(`Making houses, ${Math.min(made, ids.size)} of ${ids.size}`, SHARE.plan + (SHARE.grow - SHARE.plan) * frac)
       },
     )
-    if (!grown) throw new Error(style[0]?.message ?? 'nothing grew')
+    if (!grown) throw new Error(style[0]?.message ?? problems[0]?.message ?? 'nothing grew')
     const built = stage.count
     await counted(stage.set(grown, ids, signal), signal, () => {
-      const part = Math.min(1, (stage!.count - built) / grown.houses.length)
+      const part = grown.houses.length ? Math.min(1, (stage!.count - built) / grown.houses.length) : 1
       say(part < 1 ? 'Setting them up' : 'Painting', SHARE.grow + (1 - SHARE.grow) * 0.95 * part)
     })
     say('')
@@ -169,7 +167,10 @@ keys.addEventListener('close', () => {
   const key = keyField.value
   // It stays in no field.
   keyField.value = ''
-  if (keys.returnValue === 'forget') return asker.use('', false)
+  if (keys.returnValue === 'forget') {
+    work?.abort()
+    return asker.use('', false)
+  }
   if (keys.returnValue !== 'use') return
   if (key.trim()) asker.use(key, keep.checked)
   else if (asker.hasKey) return asker.keep(keep.checked)

@@ -38,9 +38,9 @@ export function changed<T extends object>(item: T, fields: Change): T {
   return next as T
 }
 
-/** Another file makes it, or it is of another type. */
-const isOther = ({ from, type }: Change, was: Change): boolean =>
-  from !== undefined ? from !== was.from : type !== undefined && type !== was.type
+/** Another file makes it, it is of another type, or its parts were replaced altogether. */
+const isOther = ({ from, type, parts }: Change, was: Change): boolean =>
+  from !== undefined ? from !== was.from : (type !== undefined && type !== was.type) || parts !== undefined
 /** What of a change still counts below another one: options, product and mass were those of what it was. */
 export function keptBelow(was: Change, over: Change): Change {
   const { options: _, changes: __, product: ___, mass: ____, ...rest } = was
@@ -144,7 +144,9 @@ export function changedHouse(
       const { changes: within, ...fields } = structuredClone(change)
       const own = found.item as HouseObject
       const item = changed(found.kind === 'object' ? basisOf(own, fields) : own, fields)
-      if (within && !(found.kind === 'object' && (item.parts || item.from !== undefined))) {
+      if (within === null) {
+        if (found.kind === 'object') delete item.changes
+      } else if (within && !(found.kind === 'object' && (item.parts || item.from !== undefined))) {
         say('has nothing in it that could have changes of its own: name that here by its id')
         continue
       }

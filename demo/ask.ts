@@ -60,6 +60,7 @@ export class Asker {
   }
 
   readonly decide: Decide = async (request, options) => {
+    if (!this.#key) throw new Error('No OpenRouter key is set.')
     const own = (this.#client ??= clientFor(this.#key))
     try {
       return await (await own).decide(request, options)

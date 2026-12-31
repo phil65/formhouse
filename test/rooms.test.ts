@@ -518,6 +518,17 @@ describe('the file of a room', () => {
     ])
   })
 
+  test('an arrangement with a missing piece does not beat a valid later one', async () => {
+    const text = `export default () => ({ arrangements: [
+      [thing('bad', { from: 'missing.prop.ts', place: { center: true } })],
+      [thing('good', { from: 'chair', place: { center: true } })],
+    ] })`
+    const { house, problems } = await checkRoom(text)
+    expect(namesIn(house, 'room')).toEqual(['good'])
+    // Still told, though it isn't needed: whoever named that file wants to know.
+    expect(messages(problems)).toEqual([expect.stringContaining('missing.prop.ts')])
+  })
+
   test('what is wrong with its look is told, and the rest of it counts', async () => {
     const look = (own: string) =>
       checkRoom(PLAIN.replace("fabric: '#112233'", "fabric: '#112233', 'no': { a: {} }").replace('look: {', own))

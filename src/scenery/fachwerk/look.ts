@@ -143,7 +143,7 @@ export const colorsFor = ({ walls, beams, roof, accent }: Options) => ({
 })
 
 export const RULES: readonly Rule[] = [
-  { id: 'inn', find: 'plot', where: { at: 'square', number: 1 }, do: { set: { mass: 'inn' } } },
+  { id: 'inn', find: 'plot', where: { at: 'square', number: 1, room: { min: 10 } }, do: { set: { mass: 'inn' } } },
   {
     id: 'barn',
     find: 'plot',
