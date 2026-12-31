@@ -473,8 +473,25 @@ const dark = matchMedia('(prefers-color-scheme: dark)')
 dark.addEventListener('change', () => setTime(dark.matches))
 setTime(dark.matches)
 
-// Load the first preset (Rothenburg) immediately on page open so visitors see a live 3D place right away.
-const first = PRESETS[0]!
-queryInput.value = first.query
-if (first.size) radiusSelect.value = String(first.size)
-void loadPlace(first.query, first.coords, first.size)
+// Honor `?q=...&size=...` deep links (e.g. from geo-eval.html), otherwise load the first preset immediately.
+const params = new URLSearchParams(location.search)
+const urlQuery = params.get('q')?.trim()
+const urlSize = Number(params.get('size'))
+if (urlQuery) {
+  queryInput.value = urlQuery
+  if (Number.isFinite(urlSize) && urlSize >= 180 && urlSize <= 400) {
+    const allowed = ['220', '300', '380']
+    const nearest = allowed.reduce((a, b) => (Math.abs(Number(b) - urlSize) < Math.abs(Number(a) - urlSize) ? b : a))
+    radiusSelect.value = nearest
+  }
+  void loadPlace(
+    urlQuery,
+    undefined,
+    Number.isFinite(urlSize) && urlSize >= 180 && urlSize <= 400 ? urlSize : undefined,
+  )
+} else {
+  const first = PRESETS[0]!
+  queryInput.value = first.query
+  if (first.size) radiusSelect.value = String(first.size)
+  void loadPlace(first.query, first.coords, first.size)
+}

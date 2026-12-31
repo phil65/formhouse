@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!-- Strictly scoped to public OSM tiles, Nominatim, and Overpass mirrors. No API keys are used here. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://tile.openstreetmap.org blob: data:; connect-src https://nominatim.openstreetmap.org https://overpass-api.de https://overpass.kumi.systems https://maps.mail.ru; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Side-by-side evaluation of formhouse real-world geo imports against OpenStreetMap across diverse neighborhoods."
+    />
+    <title>Geo eval · formhouse</title>
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./eval.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <h1>formhouse</h1>
+        <nav class="pages" aria-label="Demos">
+          <a href="./">Towns</a>
+          <a href="./geo.html">Real places</a>
+          <a href="./geo-eval.html" aria-current="page">Geo eval</a>
+        </nav>
+      </div>
+      <p class="subtitle">Import recall &amp; semantic map vs OpenStreetMap.</p>
+      <div class="actions">
+        <button type="button" id="run-all">Run all</button>
+        <button type="button" id="stop-all" hidden>Stop</button>
+        <button type="button" id="export-json" disabled>Export JSON</button>
+        <a href="https://github.com/phil65/formhouse" target="_blank" rel="noopener">Source</a>
+      </div>
+    </header>
+
+    <div class="shell">
+      <aside class="sidebar" aria-label="Evaluation places">
+        <form id="custom-form" class="custom-form">
+          <input
+            id="custom-query"
+            type="text"
+            maxlength="180"
+            autocomplete="off"
+            placeholder="Add address or lat, lon…"
+          />
+          <select id="custom-size" aria-label="Area size">
+            <option value="260">260 m</option>
+            <option value="320" selected>320 m</option>
+            <option value="380">380 m</option>
+          </select>
+          <button type="submit">Add</button>
+        </form>
+
+        <div id="summary-strip" class="summary-strip" hidden>
+          <span id="summary-count"></span>
+          <span id="summary-bldg"></span>
+          <span id="summary-ways"></span>
+          <span id="summary-health"></span>
+        </div>
+
+        <ul id="place-list" class="place-list"></ul>
+      </aside>
+
+      <main class="stage">
+        <div class="stage-bar">
+          <div>
+            <h2 id="active-title">Select a place</h2>
+            <p id="active-meta" class="meta"></p>
+          </div>
+          <div class="controls">
+            <label class="ctrl-toggle">
+              <input id="mode-overlay" type="checkbox" />
+              Overlay on OSM
+            </label>
+            <label id="opacity-wrap" class="ctrl-slider" hidden>
+              Import
+              <input id="overlay-opacity" type="range" min="0" max="100" value="72" />
+            </label>
+            <label class="ctrl-toggle">
+              <input id="show-dropped" type="checkbox" checked />
+              Show dropped source
+            </label>
+            <button type="button" id="rerun-one">Re-run</button>
+            <a id="open-3d" class="btn-link" href="./geo.html" target="_blank" rel="noopener">Open in 3D →</a>
+          </div>
+        </div>
+
+        <p id="stage-status" class="stage-status" role="status"></p>
+
+        <section id="compare" class="compare">
+          <figure class="panel" id="panel-osm">
+            <figcaption>
+              <span>OpenStreetMap (same bbox)</span>
+              <span class="attrib">© OpenStreetMap contributors</span>
+            </figcaption>
+            <div id="osm-frame" class="map-frame"></div>
+          </figure>
+          <figure class="panel" id="panel-import">
+            <figcaption>
+              <span>formhouse semantic import</span>
+              <span id="import-sub" class="attrib"></span>
+            </figcaption>
+            <div id="import-frame" class="map-frame">
+              <div id="overlay-tiles" class="overlay-tiles" hidden></div>
+              <svg id="semantic-svg" class="semantic-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+            </div>
+          </figure>
+        </section>
+
+        <section class="legend" aria-label="Map legend">
+          <span><i class="sw sw-res"></i>Residential</span>
+          <span><i class="sw sw-com"></i>Commercial</span>
+          <span><i class="sw sw-civ"></i>Civic / Church</span>
+          <span><i class="sw sw-ind"></i>Garage / Ind.</span>
+          <span><i class="sw sw-drop"></i>Skipped source bldg</span>
+          <span><i class="sw sw-road"></i>Street</span>
+          <span><i class="sw sw-green"></i>Park / Green</span>
+          <span><i class="sw sw-water"></i>Water / Canal</span>
+          <span><i class="sw sw-rail"></i>Rail / Tram</span>
+          <span><i class="sw sw-poi"></i>Transit / POI</span>
+          <span><i class="sw sw-tree"></i>Mapped tree</span>
+        </section>
+
+        <section id="metrics-grid" class="metrics-grid" hidden></section>
+        <section id="diagnostics" class="diagnostics" hidden>
+          <h3>Warnings &amp; diagnostics</h3>
+          <ul id="diag-list"></ul>
+        </section>
+      </main>
+    </div>
+
+    <noscript>This page needs JavaScript.</noscript>
+    <script type="module" src="./geo-eval.ts"></script>
+  </body>
+</html>
