@@ -24,6 +24,52 @@ const isShare = (value: unknown): value is number =>
 const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
 const round4 = (value: number) => Math.round(value * 10000) / 10000
 
+function everyDense<T>(value: unknown, pred: (item: unknown) => item is T): value is T[] {
+  if (!Array.isArray(value)) return false
+  for (let i = 0; i < value.length; i++) {
+    if (!(i in value) || !pred(value[i])) return false
+  }
+  return true
+}
+
+function isIsoDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const parsed = new Date(`${value}T00:00:00Z`)
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(value)
+}
+
+function isIsoTime(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    /^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)?$/i.test(value)
+  )
+}
+
+function isIsoDateTime(value: unknown): value is string {
+  if (typeof value !== 'string') return false
+  const match = /^(\d{4}-\d{2}-\d{2})[T ](.+)$/.exec(value)
+  return Boolean(match && isIsoDate(match[1]) && isIsoTime(match[2]))
+}
+
+const isValidValueFor = (type: ExtractType | MultiExtractType): ((v: unknown) => boolean) => {
+  switch (type) {
+    case 'extract_number':
+    case 'extract_duration':
+    case 'multi_extract_number':
+      return isFiniteNumber
+    case 'extract_date':
+    case 'multi_extract_date':
+      return isIsoDate
+    case 'extract_time':
+      return isIsoTime
+    case 'extract_datetime':
+      return isIsoDateTime
+    case 'extract_text':
+    case 'multi_extract_text':
+      return (v): v is string => typeof v === 'string'
+  }
+}
+
 const assetsOf = (image?: string, asset?: DecisionAsset): Record<string, DecisionAsset> | undefined =>
   asset ? { view: asset } : image ? { view: assetOf(image) } : undefined
 
@@ -47,6 +93,9 @@ export type ExtractNumberType = ExtractNumberQuestion['type']
 export type ExtractType = ExtractTextType | ExtractNumberType
 export type ExtractedValueOf<T extends ExtractType> = T extends ExtractNumberType ? number : string
 export type ExtractSettingsOf<T extends ExtractType> = T extends ExtractNumberType ? NumberSettings : ValueSettings
+export type ExtractQuestionOf<T extends ExtractType> = T extends ExtractNumberType
+  ? ExtractNumberQuestion
+  : ExtractQuestion
 
 export interface ExtractOptions<T extends ExtractType> {
   type: T
@@ -56,7 +105,7 @@ export interface ExtractOptions<T extends ExtractType> {
   image?: string
   asset?: DecisionAsset
   reference_date?: string
-  decide: Decide<ExtractQuestion | ExtractNumberQuestion>
+  decide: Decide<ExtractQuestionOf<T>>
   signal?: Stop
 }
 
@@ -71,9 +120,6 @@ export interface ExtractResult<Value> {
   source?: 'state' | 'image' | 'document'
   missing?: boolean
 }
-
-const isNumericExtract = (type: ExtractType): type is ExtractNumberType =>
-  type === 'extract_number' || type === 'extract_duration'
 
 /**
  * Extract one typed value (`extract_text`, `extract_date`, `extract_time`, `extract_datetime`, `extract_number`,
@@ -96,7 +142,7 @@ export async function extract<T extends ExtractType>({
     type,
     ...(instructions !== undefined && { instructions }),
     ...(criteria !== undefined && { criteria }),
-  } as ExtractQuestion | ExtractNumberQuestion
+  } as ExtractQuestionOf<T>
   const assets = assetsOf(image, asset)
   const { answers } = await decide(
     {
@@ -116,8 +162,7 @@ export async function extract<T extends ExtractType>({
   const meta = validateBaseMeta(raw)
   if (!meta.ok) return { value: null, missing: true }
 
-  const numeric = isNumericExtract(type)
-  const isVal = (v: unknown): v is ExtractedValueOf<T> => (numeric ? isFiniteNumber(v) : typeof v === 'string')
+  const isVal = isValidValueFor(type) as (v: unknown) => v is ExtractedValueOf<T>
   if (raw.value === undefined || (raw.value !== null && !isVal(raw.value))) {
     return { value: null, missing: true }
   }
@@ -127,10 +172,8 @@ export async function extract<T extends ExtractType>({
   let span: [number, number] | undefined
   if (raw.span !== undefined) {
     if (
-      !Array.isArray(raw.span) ||
+      !everyDense(raw.span, (v): v is number => Number.isSafeInteger(v)) ||
       raw.span.length !== 2 ||
-      !Number.isSafeInteger(raw.span[0]) ||
-      !Number.isSafeInteger(raw.span[1]) ||
       raw.span[0]! < 0 ||
       raw.span[1]! < raw.span[0]!
     ) {
@@ -152,6 +195,9 @@ export async function extract<T extends ExtractType>({
 
 export type MultiExtractType = MultiExtractQuestion['type'] | MultiExtractNumberQuestion['type']
 export type MultiExtractedValueOf<T extends MultiExtractType> = T extends 'multi_extract_number' ? number : string
+export type MultiExtractQuestionOf<T extends MultiExtractType> = T extends 'multi_extract_number'
+  ? MultiExtractNumberQuestion
+  : MultiExtractQuestion
 
 export interface ExtractManyOptions<T extends MultiExtractType> {
   type: T
@@ -161,7 +207,7 @@ export interface ExtractManyOptions<T extends MultiExtractType> {
   image?: string
   asset?: DecisionAsset
   reference_date?: string
-  decide: Decide<MultiExtractQuestion | MultiExtractNumberQuestion>
+  decide: Decide<MultiExtractQuestionOf<T>>
   signal?: Stop
 }
 
@@ -192,7 +238,7 @@ export async function extractMany<T extends MultiExtractType>({
     type,
     ...(instructions !== undefined && { instructions }),
     ...(criteria !== undefined && { criteria }),
-  } as MultiExtractQuestion | MultiExtractNumberQuestion
+  } as MultiExtractQuestionOf<T>
   const assets = assetsOf(image, asset)
   const { answers } = await decide(
     {
@@ -212,9 +258,8 @@ export async function extractMany<T extends MultiExtractType>({
   const meta = validateBaseMeta(raw)
   if (!meta.ok) return { value: null, missing: true }
 
-  const numeric = type === 'multi_extract_number'
-  const isEl = (v: unknown): v is MultiExtractedValueOf<T> => (numeric ? isFiniteNumber(v) : typeof v === 'string')
-  const isList = (v: unknown): v is MultiExtractedValueOf<T>[] => Array.isArray(v) && v.every(isEl)
+  const isEl = isValidValueFor(type) as (v: unknown) => v is MultiExtractedValueOf<T>
+  const isList = (v: unknown): v is MultiExtractedValueOf<T>[] => everyDense(v, isEl)
 
   if (raw.value === undefined || (raw.value !== null && !isList(raw.value))) {
     return { value: null, missing: true }
@@ -222,7 +267,7 @@ export async function extractMany<T extends MultiExtractType>({
   if (raw.guess !== undefined && !isList(raw.guess)) {
     return { value: null, missing: true }
   }
-  if (raw.confidences !== undefined && (!Array.isArray(raw.confidences) || !raw.confidences.every(isShare))) {
+  if (raw.confidences !== undefined && !everyDense(raw.confidences, isShare)) {
     return { value: null, missing: true }
   }
 
@@ -244,28 +289,43 @@ function validateEstimateBounds(criteria: EstimateSettings, who: string): boolea
     }
     return true
   }
-  if (
-    typeof criteria.min !== 'string' ||
-    typeof criteria.max !== 'string' ||
-    !criteria.min.trim() ||
-    !criteria.max.trim()
-  ) {
-    throw new RangeError(`${who} requires matching numeric or ISO-date min and max`)
+  if (!isIsoDate(criteria.min) || !isIsoDate(criteria.max) || criteria.min >= criteria.max) {
+    throw new RangeError(`${who} requires matching finite numeric or ISO-date (YYYY-MM-DD) min < max`)
   }
   return false
 }
 
+function orderedQuantiles(
+  p10: number | string | undefined,
+  median: number | string | undefined,
+  p90: number | string | undefined,
+): boolean {
+  if (p10 !== undefined && median !== undefined && p10 > median) return false
+  if (median !== undefined && p90 !== undefined && median > p90) return false
+  if (p10 !== undefined && p90 !== undefined && p10 > p90) return false
+  return true
+}
+
 function parseDistribution(raw: unknown, numeric: boolean): DecisionDistribution | undefined {
   if (!isRecord(raw)) return undefined
-  const isScalar = (v: unknown): v is number | string => (numeric ? isFiniteNumber(v) : typeof v === 'string')
+  const isScalar = (v: unknown): v is number | string => (numeric ? isFiniteNumber(v) : isIsoDate(v))
   if (raw.value === undefined || (raw.value !== null && !isScalar(raw.value))) return undefined
   for (const key of ['mean', 'median', 'p10', 'p90'] as const) {
     if (raw[key] !== undefined && !isScalar(raw[key])) return undefined
   }
-  if (numeric && typeof raw.p10 === 'number' && typeof raw.p90 === 'number' && raw.p10 > raw.p90) return undefined
+  if (
+    !orderedQuantiles(
+      raw.p10 as number | string | undefined,
+      raw.median as number | string | undefined,
+      raw.p90 as number | string | undefined,
+    )
+  )
+    return undefined
   if (raw.p_below !== undefined && !isShare(raw.p_below)) return undefined
   if (raw.p_above !== undefined && !isShare(raw.p_above)) return undefined
-  if (raw.quantiles !== undefined && (!Array.isArray(raw.quantiles) || !raw.quantiles.every(isScalar))) return undefined
+  if (((raw.p_below as number | undefined) ?? 0) + ((raw.p_above as number | undefined) ?? 0) > 1 + 1e-9)
+    return undefined
+  if (raw.quantiles !== undefined && !everyDense(raw.quantiles, isScalar)) return undefined
   return {
     value: raw.value as number | string | null,
     ...(raw.mean !== undefined && { mean: raw.mean as number | string }),
@@ -335,7 +395,7 @@ export async function estimate({
   if (!meta.ok) return { value: null, missing: true }
   const dist = parseDistribution(raw, numeric)
   if (!dist) return { value: null, missing: true }
-  const isScalar = (v: unknown): v is number | string => (numeric ? isFiniteNumber(v) : typeof v === 'string')
+  const isScalar = (v: unknown): v is number | string => (numeric ? isFiniteNumber(v) : isIsoDate(v))
   if (raw.guess !== undefined && !isScalar(raw.guess)) return { value: null, missing: true }
 
   return {
@@ -412,9 +472,8 @@ export async function forecast({
   const meta = validateBaseMeta(raw)
   if (!meta.ok) return { value: null, missing: true }
 
-  const isScalar = (v: unknown): v is number | string => (numeric ? isFiniteNumber(v) : typeof v === 'string')
-  const isSeries = (v: unknown): v is (number | string)[] =>
-    Array.isArray(v) && v.length === criteria.horizon && v.every(isScalar)
+  const isScalar = (v: unknown): v is number | string => (numeric ? isFiniteNumber(v) : isIsoDate(v))
+  const isSeries = (v: unknown): v is (number | string)[] => everyDense(v, isScalar) && v.length === criteria.horizon
 
   if (raw.value === undefined || (raw.value !== null && !isSeries(raw.value))) {
     return { value: null, missing: true }
@@ -422,17 +481,19 @@ export async function forecast({
   for (const key of ['guess', 'mean', 'median', 'p10', 'p90'] as const) {
     if (raw[key] !== undefined && !isSeries(raw[key])) return { value: null, missing: true }
   }
-  if (numeric && Array.isArray(raw.p10) && Array.isArray(raw.p90)) {
-    for (let i = 0; i < criteria.horizon; i++) {
-      if ((raw.p10[i] as number) > (raw.p90[i] as number)) return { value: null, missing: true }
-    }
+  for (let i = 0; i < criteria.horizon; i++) {
+    const p10 = Array.isArray(raw.p10) ? (raw.p10[i] as number | string) : undefined
+    const median = Array.isArray(raw.median) ? (raw.median[i] as number | string) : undefined
+    const p90 = Array.isArray(raw.p90) ? (raw.p90[i] as number | string) : undefined
+    if (!orderedQuantiles(p10, median, p90)) return { value: null, missing: true }
   }
   let steps: DecisionDistribution[] | undefined
   if (raw.steps !== undefined) {
     if (!Array.isArray(raw.steps) || raw.steps.length !== criteria.horizon) return { value: null, missing: true }
     steps = []
-    for (const step of raw.steps) {
-      const parsed = parseDistribution(step, numeric)
+    for (let i = 0; i < raw.steps.length; i++) {
+      if (!(i in raw.steps)) return { value: null, missing: true }
+      const parsed = parseDistribution(raw.steps[i], numeric)
       if (!parsed) return { value: null, missing: true }
       steps.push(parsed)
     }

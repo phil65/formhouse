@@ -8,6 +8,7 @@ const isShare = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1
 
 const round4 = (value: number) => Math.round(value * 10000) / 10000
+const round8 = (value: number) => Math.round(value * 1e8) / 1e8
 
 /** Validated normalized bounding box in image space (`[0, 1]`, origin at top-left). */
 export interface LocatedBox extends RawBox {
@@ -26,24 +27,25 @@ export function boxMetrics(raw: unknown): LocatedBox | undefined {
   if (!isRecord(raw)) return undefined
   const { top, bottom, left, right } = raw
   if (!isShare(top) || !isShare(bottom) || !isShare(left) || !isShare(right)) return undefined
-  if (left >= right || top >= bottom) return undefined
-  const width = round4(right - left)
-  const height = round4(bottom - top)
-  if (width <= 0 || height <= 0) return undefined
   const t = round4(top)
   const b = round4(bottom)
   const l = round4(left)
   const r = round4(right)
+  if (l >= r || t >= b) return undefined
+  const width = round4(r - l)
+  const height = round4(b - t)
+  const area = round8(width * height)
+  if (width <= 0 || height <= 0 || area <= 0) return undefined
   return {
     top: t,
     bottom: b,
     left: l,
     right: r,
     rect: [l, t, r, b],
-    center: [round4((left + right) / 2), round4((top + bottom) / 2)],
+    center: [round4((l + r) / 2), round4((t + b) / 2)],
     width,
     height,
-    area: round4(width * height),
+    area,
   }
 }
 
@@ -102,8 +104,9 @@ export async function locate({
   const boxes: LocatedBox[] = []
   if (raw.boxes !== undefined) {
     if (!Array.isArray(raw.boxes) || !raw.boxes.length) return { boxes: [], missing: true }
-    for (const item of raw.boxes) {
-      const parsed = boxMetrics(item)
+    for (let i = 0; i < raw.boxes.length; i++) {
+      if (!(i in raw.boxes)) return { boxes: [], missing: true }
+      const parsed = boxMetrics(raw.boxes[i])
       if (!parsed) return { boxes: [], missing: true }
       boxes.push(parsed)
     }

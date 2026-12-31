@@ -168,22 +168,25 @@ export interface PlaceAnswer {
   confidence?: number
   confidences?: readonly number[]
   source?: 'state' | 'image' | 'document'
+  spell_confidence?: number
+  evidence?: readonly unknown[]
 }
 
 /**
- * Has a decision model answer questions about a text (and optional images/documents): `client.decide` of acp-web is
- * one. Defaults to `Q = PlaceQuestion` for backwards compatibility with existing callers; pass `Decide<DecisionQuestion>`
- * (or `client.decide`) to handle every question type.
+ * Has a decision model answer questions about a text (and optional images/documents). Wrap `acp-web`'s `AcpClient` as
+ * `(req, opts) => client.decide(req, opts)` (or `client.decide.bind(client)`) so `this` stays bound. Defaults to
+ * `Q = PlaceQuestion` for backwards compatibility with existing callers; pass `Decide<DecisionQuestion>` to handle
+ * every question type.
  */
 export type Decide<Q extends DecisionQuestion = PlaceQuestion> = (
   request: {
     state: string
     questions: Record<string, Q>
-    assets?: Record<string, Q extends PlaceQuestion ? PlaceAsset : DecisionAsset>
+    assets?: Record<string, DecisionAsset>
     reference_date?: string
   },
   options: { signal?: Stop },
-) => Promise<{ answers: Readonly<Record<string, DecisionAnswer | PlaceAnswer | undefined>> }>
+) => Promise<{ answers: Readonly<Record<string, PlaceAnswer | undefined>> }>
 
 export interface PlaceOptions {
   /** Default 1. Another one is another one of the same kind, and needs no new answers: `{ ...scenery, seed: 2 }`. */

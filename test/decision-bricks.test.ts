@@ -14,15 +14,18 @@ import {
   type Decide,
   type DecisionQuestion,
   diagnoseWithDecide,
+  type EstimateQuestion,
   estimate,
   extract,
   extractMany,
+  type ExtractNumberQuestion,
   forecast,
   growScenery,
   isUsePriors,
   locate,
   type MultiChoiceQuestion,
   multiClassify,
+  type MultiExtractNumberQuestion,
   type PlaceAnswer,
   type PlaceQuestion,
   type PlanAssignment,
@@ -32,6 +35,7 @@ import {
   planRooms,
   PLOT_CONTEXTS,
   plotContext,
+  type PredicateQuestion,
   rate,
   repairLoop,
   repairRoom,
@@ -1370,5 +1374,124 @@ describe('Decision-model primitive bricks (choice, multi_choice, score, box, ext
         decide: async () => ({ answers: {} }),
       }),
     ).rejects.toThrow('positive integer horizon')
+  })
+
+  test('Codex round-2 review regressions (findings 1-10)', async () => {
+    // Finding 1: default Decide preserves direct property access on answers (answers.fits?.noul)
+    const legacyDecide: Decide = async () => ({ answers: { fits: { noul: 0.85 } } })
+    const { answers: legacyAnswers } = await legacyDecide(
+      { state: 'test', questions: { fits: { type: 'noul', instructions: 'Fits?' } } },
+      {},
+    )
+    expect(legacyAnswers.fits?.noul).toBe(0.85)
+
+    // Finding 5: near-tie unrounded probabilities pick true winner (`b` > `a` despite both rounding to 0.5)
+    const nearTie = await classify({
+      state: 'x',
+      instructions: 'Pick',
+      criteria: { a: 'A', b: 'B' },
+      decide: async () => ({ answers: { label: { type: 'choice', probabilities: { a: 0.49999, b: 0.50001 } } } }),
+    })
+    expect(nearTie.choice).toBe('b')
+
+    // Finding 6: malformed explicit choice is rejected even when probabilities are valid
+    const badChoice = await classify({
+      state: 'x',
+      instructions: 'Pick',
+      criteria: { a: 'A', b: 'B' },
+      decide: async () => ({
+        answers: { label: { type: 'choice', choice: 'unknown', probabilities: { a: 0.9, b: 0.1 } } },
+      }),
+    })
+    expect(badChoice.missing).toBe(true)
+
+    // Finding 7: rounding consistency & small positive box area in boxMetrics
+    expect(boxMetrics({ left: 0.10006, right: 0.10014, top: 0, bottom: 1 })).toBeUndefined()
+    const tiny = boxMetrics({ left: 0.1, right: 0.101, top: 0.2, bottom: 0.201 })
+    expect(tiny).toBeDefined()
+    expect(tiny!.area).toBe(0.000001)
+    expect(tiny!.area).toBeGreaterThan(0)
+
+    // Finding 8: specialized Decide<ExtractNumberQuestion> and Decide<MultiExtractNumberQuestion> accepted directly
+    const numOnlyDecide: Decide<ExtractNumberQuestion> = async () => ({
+      answers: { item: { type: 'extract_number', value: 42 } },
+    })
+    const manyNumDecide: Decide<MultiExtractNumberQuestion> = async () => ({
+      answers: { items: { type: 'multi_extract_number', value: [1, 2] } },
+    })
+    expect((await extract({ type: 'extract_number', state: '42', decide: numOnlyDecide })).value).toBe(42)
+    expect((await extractMany({ type: 'multi_extract_number', state: '1, 2', decide: manyNumDecide })).value).toEqual([
+      1, 2,
+    ])
+
+    // Finding 9: PredicateQuestion & structured DecisionText levels are valid DecisionQuestions
+    const pred: PredicateQuestion = { type: 'predicate', instructions: 'Is this occupied?' }
+    const structuredScore: ScoreQuestion = {
+      type: 'score',
+      instructions: { rubric: 'warmth' },
+      criteria: [{ level: 0 }, { level: 1 }],
+    }
+    const estQ: EstimateQuestion = { type: 'extract_estimate', criteria: { min: 0, max: 10 } }
+    const allQ: DecisionQuestion[] = [pred, structuredScore, estQ]
+    expect(allQ).toHaveLength(3)
+
+    // Finding 3: ISO date/time validation and date bounds ordering
+    await expect(
+      estimate({
+        state: 'x',
+        criteria: { min: '2027-01-01', max: '2026-01-01' },
+        decide: async () => ({ answers: {} }),
+      }),
+    ).rejects.toThrow('min < max')
+    const badDate = await extract({
+      type: 'extract_date',
+      state: 'yesterday',
+      decide: async () => ({ answers: { item: { type: 'extract_date', value: 'yesterday' } } }),
+    })
+    expect(badDate.missing).toBe(true)
+    const badDateDist = await estimate({
+      state: 'x',
+      criteria: { min: '2025-01-01', max: '2027-01-01' },
+      decide: async () => ({
+        answers: {
+          est: { type: 'extract_estimate', value: '2026-06-01', p10: '2026-09-01', p90: '2026-03-01' },
+        },
+      }),
+    })
+    expect(badDateDist.missing).toBe(true)
+
+    // Finding 4: impossible numeric distribution (median > p90 or p_below + p_above > 1) rejected
+    const badMedian = await estimate({
+      state: 'x',
+      criteria: { min: 0, max: 100 },
+      decide: async () => ({
+        answers: { est: { type: 'extract_estimate', value: 50, p10: 20, median: 90, p90: 70 } },
+      }),
+    })
+    expect(badMedian.missing).toBe(true)
+    const badTails = await estimate({
+      state: 'x',
+      criteria: { min: 0, max: 100 },
+      decide: async () => ({
+        answers: { est: { type: 'extract_estimate', value: 50, p_below: 0.8, p_above: 0.8 } },
+      }),
+    })
+    expect(badTails.missing).toBe(true)
+
+    // Finding 10: sparse arrays rejected across forecast, extractMany, and multiClassify
+    const sparseForecast = await forecast({
+      state: 'x',
+      criteria: { min: 0, max: 100, horizon: 3, interval: 'month' },
+      decide: async () => ({ answers: { fc: { type: 'extract_forecast', value: Array(3) as number[] } } }),
+    })
+    expect(sparseForecast.missing).toBe(true)
+
+    const sparseMulti = await multiClassify({
+      state: 'x',
+      instructions: 'Pick',
+      criteria: { a: 'A', b: 'B' },
+      decide: async () => ({ answers: { labels: { type: 'multi_choice', choices: Array(2) as string[] } } }),
+    })
+    expect(sparseMulti.missing).toBe(true)
   })
 })

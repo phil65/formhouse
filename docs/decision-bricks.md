@@ -168,7 +168,7 @@ OpenRouter's Decisions API and `acp-web`'s `client.decide` support more than `no
 ```ts
 import { classify, estimate, extract, locate, multiClassify, rate } from 'formhouse/scenery'
 
-const decide = (req, opts) => client.decide(req, opts) // acp-web AcpClient
+const decide = (req, opts) => client.decide(req, opts) // wrap (or bind) acp-web AcpClient so `this` stays bound
 
 // Multi-label classification (independent probabilities; may return choices: [])
 const tags = await multiClassify({

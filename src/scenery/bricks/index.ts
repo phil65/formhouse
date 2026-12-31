@@ -20,6 +20,7 @@ export {
   type ExtractManyResult,
   type ExtractNumberType,
   type ExtractOptions,
+  type ExtractQuestionOf,
   type ExtractResult,
   type ExtractSettingsOf,
   type ExtractTextType,
@@ -28,5 +29,6 @@ export {
   type ForecastOptions,
   type ForecastResult,
   type MultiExtractedValueOf,
+  type MultiExtractQuestionOf,
   type MultiExtractType,
 } from './extract.js'

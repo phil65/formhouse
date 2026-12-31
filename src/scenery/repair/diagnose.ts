@@ -71,6 +71,10 @@ export async function diagnoseWithDecide<Issue extends string>({
   const isOption = (name: string | undefined): name is Issue | 'none' =>
     name !== undefined && Object.hasOwn(criteria, name)
 
+  if (answer?.choice !== undefined && !isOption(answer.choice)) {
+    return { issue: 'none', probability: 0, defectScore: 0, probabilities: {}, missing: true }
+  }
+
   const probabilities: Record<string, number> = {}
   const rawProbs = answer?.probabilities
   const rawEntries = rawProbs ? Object.entries(rawProbs).filter(([, value]) => value !== undefined) : []

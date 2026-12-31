@@ -9,6 +9,14 @@ const isShare = (value: unknown): value is number =>
 
 const round4 = (value: number) => Math.round(value * 10000) / 10000
 
+function everyDense<T>(value: unknown, pred: (item: unknown) => item is T): value is T[] {
+  if (!Array.isArray(value)) return false
+  for (let i = 0; i < value.length; i++) {
+    if (!(i in value) || !pred(value[i])) return false
+  }
+  return true
+}
+
 export interface ClassifyOptions<Option extends string> {
   state: string
   /** Optional rendered image (data URL or bare base64 PNG) attached as `assets.view`. */
@@ -67,6 +75,9 @@ export async function classify<Option extends string>({
     return empty()
   }
   const isOption = (name: unknown): name is Option => typeof name === 'string' && Object.hasOwn(criteria, name)
+  if (raw.choice !== undefined && !isOption(raw.choice)) {
+    return empty()
+  }
   if (raw.confidence !== undefined && !isShare(raw.confidence)) {
     return empty()
   }
@@ -75,6 +86,7 @@ export async function classify<Option extends string>({
   }
 
   const probabilities = {} as Partial<Record<Option, number>>
+  const rawScored: [Option, number][] = []
   const rawEntries = raw.probabilities
     ? Object.entries(raw.probabilities).filter(([, value]) => value !== undefined)
     : []
@@ -84,16 +96,19 @@ export async function classify<Option extends string>({
     for (const [key, value] of rawEntries) {
       if (!isOption(key) || !isShare(value)) return empty()
       rawTotal += value
+      rawScored.push([key, value])
       probabilities[key] = round4(value)
     }
     if (rawTotal <= 0 || rawTotal < 0.95 || rawTotal > 1.05) {
       return empty()
     }
   } else if (isOption(raw.choice)) {
+    rawScored.push([raw.choice, 1])
     probabilities[raw.choice] = 1
   }
 
-  const ranked = (Object.entries(probabilities) as [Option, number][]).sort((a, b) => {
+  // Rank on unrounded probabilities so near-ties aren't flipped by rounding.
+  const ranked = rawScored.sort((a, b) => {
     if (b[1] !== a[1]) return b[1] - a[1]
     if (a[0] === raw.choice) return -1
     if (b[0] === raw.choice) return 1
@@ -104,7 +119,7 @@ export async function classify<Option extends string>({
 
   return {
     choice: best[0],
-    probability: best[1],
+    probability: probabilities[best[0]]!,
     probabilities,
     ...(raw.confidence !== undefined && { confidence: round4(raw.confidence) }),
   }
@@ -180,7 +195,7 @@ export async function multiClassify<Option extends string>({
   if (raw.probabilities !== undefined && !isRecord(raw.probabilities)) {
     return empty()
   }
-  if (raw.choices !== undefined && (!Array.isArray(raw.choices) || !raw.choices.every(isOption))) {
+  if (raw.choices !== undefined && !everyDense(raw.choices, isOption)) {
     return empty()
   }
 

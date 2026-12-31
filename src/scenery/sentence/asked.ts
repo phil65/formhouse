@@ -1,6 +1,9 @@
 /** The questions themselves, and those about taste and colors that a place, a home and a room have in common. */
 import { TASTE } from '../../pieces/taste.js'
 
+/** A text, or structured JSON guidance (matches acp-web's `DecisionText`). */
+export type DecisionText = string | { readonly [key: string]: unknown } | readonly unknown[]
+
 /** Which of these is it? Each with what it means. */
 export interface ChoiceQuestion {
   type: 'choice'
@@ -10,24 +13,30 @@ export interface ChoiceQuestion {
 /** Which of these apply? Each option is judged independently (possibly none). */
 export interface MultiChoiceQuestion {
   type: 'multi_choice'
-  instructions: string
-  criteria: Record<string, string>
+  instructions?: DecisionText | null
+  criteria: Readonly<Record<string, DecisionText | null>>
 }
 /** Is that so? */
 export interface NoulQuestion {
   type: 'noul'
   instructions: string
 }
+/** OpenRouter/acp-web alias for `noul` with optional explicit true/false criteria. */
+export interface PredicateQuestion {
+  type: 'predicate'
+  instructions?: DecisionText | null
+  criteria?: { readonly true?: DecisionText | null; readonly false?: DecisionText | null }
+}
 /** Where on this ordinal scale? Levels are ordered lowest first. */
 export interface ScoreQuestion {
   type: 'score'
-  instructions: string
-  criteria: readonly string[]
+  instructions?: DecisionText | null
+  criteria: readonly DecisionText[]
 }
 /** Where in the image? Returns normalized coordinates in `[0, 1]`. */
 export interface BoxQuestion {
   type: 'box'
-  instructions: string
+  instructions: DecisionText
 }
 
 /** Shared settings for value extraction questions (matches acp-web & OpenRouter Decisions API). */
@@ -88,7 +97,13 @@ export interface ForecastQuestion {
 /** Universal judgment questions used by `placeFrom`, `homeFrom`, `roomFrom`, compiled priors, and repair adapters. */
 export type PlaceQuestion = ChoiceQuestion | NoulQuestion
 /** All judgment questions supported by OpenRouter Decisions API / acp-web. */
-export type JudgmentQuestion = NoulQuestion | ChoiceQuestion | MultiChoiceQuestion | ScoreQuestion | BoxQuestion
+export type JudgmentQuestion =
+  | NoulQuestion
+  | PredicateQuestion
+  | ChoiceQuestion
+  | MultiChoiceQuestion
+  | ScoreQuestion
+  | BoxQuestion
 /** Value extraction, estimation, and forecasting questions (requires a value-capable model such as `liquid/d1.2`). */
 export type ValueQuestion =
   | ExtractQuestion
