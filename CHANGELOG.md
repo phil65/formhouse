@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- New [`formhouse/geo`](docs/geo.md) entry with three pure real-world 3D geographic importers and query/tile builders (no network or extra dependencies): German Open LoD2 (`importLod2`, `parseCityGml`, `parseCityJson`, `lod2TileFor`, `LOD2_SOURCES`), Overture Maps (`importOverture`, `overtureDuckDbSql`, `overtureCliCommands`), and OpenStreetMap Overpass (`importOverpass`, `overpassQuery`, `overpassRequest`), plus multi-source merging (`mergeGeoScenes`), single-house extraction (`importSingleHouse`), tile cropping (`cropGeoScene`), and AWS Terrarium DEM elevation sampling (`terrariumTilesFor`, `terrariumSampler`).
+
 - **Furniture suites** (`suites/*.suite.ts`, types in `formhouse/suite`): five stock groups (`seating`, `dining`, `sleeping`, `desk`, `reading`) authored on the uniform program contract (`meta`, `options`, `default(where, dice, set)` declaring `minSize`, `idealSize` and strict `drop` order) and placed through the shared room-furnishing engine (`src/props/furnish.ts`). Available via `placeSuite`, `suiteInfo`, `checkSuite`, `suiteOptions`, `STANDARD_SUITES`, `suite()` inside room programs, and `addSuite`/`suiteInfo` in agent `run` and `*.house.ts` programs; emits ordinary `HouseObject`s with no house-format change. The stock `living`, `dining`, `bedroom` and `study` rooms now use these suites as their single source of truth (secondary corner item ids in `dining` and `study` now follow their suite prefix, e.g. `corner-chair` and `reading-chair`).
 
 ## [0.38.0] - 2026-12-31

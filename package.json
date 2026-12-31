@@ -39,6 +39,10 @@
       "types": "./dist/scenery/index.d.ts",
       "import": "./dist/scenery/index.js"
     },
+    "./geo": {
+      "types": "./dist/geo/index.d.ts",
+      "import": "./dist/geo/index.js"
+    },
     "./piece": {
       "types": "./dist/piece.d.ts",
       "import": "./dist/piece.js"
@@ -76,7 +80,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "rm -rf dist && bun build src/index.ts src/agent/index.ts src/build/index.ts src/view/index.ts src/scenery/index.ts src/piece.ts src/room.ts src/suite.ts src/home.ts src/program.ts src/example.ts src/de.ts --outdir dist --root src --target browser --format esm --splitting --no-module-preload --packages external --dts",
+    "build": "rm -rf dist && bun build src/index.ts src/agent/index.ts src/build/index.ts src/view/index.ts src/scenery/index.ts src/geo/index.ts src/piece.ts src/room.ts src/suite.ts src/home.ts src/program.ts src/example.ts src/de.ts --outdir dist --root src --target browser --format esm --splitting --no-module-preload --packages external --dts",
     "typecheck": "bun check --no-script",
     "lint": "bun lint --no-script --max-warnings=0 src test scripts demo",
     "fmt": "bun fmt --no-script src test scripts demo",
