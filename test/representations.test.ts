@@ -370,6 +370,167 @@ describe('house compact representations', () => {
     expect(houseMarkdown(house)).toBe(houseMarkdown(house))
     expect(houseCanvas(house)).toBe(houseCanvas(house))
   })
+
+  test('settled review cases: detached-door garage, flat stairwell door, upstairs French window, custom ladder, west-door cellar canvas, bypassable rooms', () => {
+    // 1. Detached-door garage (exterior garage door, no inner door) is reachable, not UNREACHABLE.
+    const detachedGarage = multiStorey()
+    for (const wall of detachedGarage.floors[0]!.walls) {
+      wall.openings = wall.openings.filter((o) => o.id !== 'garage-door')
+    }
+    const dgTopo = houseTopology(detachedGarage)
+    expect(dgTopo.unreachable).toEqual([])
+    expect(houseDigest(detachedGarage)).not.toContain('UNREACHABLE')
+
+    // 4a. Upper storey with exterior glassdoor (French window) and no stairs stays connected: false.
+    const frenchUpper = multiStorey()
+    frenchUpper.objects = frenchUpper.objects.filter((o) => o.type !== 'stairs')
+    const upperWest = frenchUpper.floors[1]!.walls.find((w) => w.exterior)!
+    upperWest.openings.push({
+      id: 'french-win',
+      type: 'glassdoor',
+      at: 1.5,
+      width: 1.2,
+      height: 2.1,
+      sill: 0,
+    })
+    expect(houseTopology(frenchUpper).floors[1]!.connected).toBe(false)
+
+    // 4b. Custom ladder/stair piece connects the upper storey.
+    frenchUpper.objects.push({
+      id: 'loft-ladder',
+      type: 'custom',
+      as: 'stairs',
+      name: 'Wooden ladder',
+      floor: 'ground',
+      position: [5.8, 3.5],
+      rotation: 0,
+      size: [0.8, 2.0, 2.85],
+    })
+    expect(houseTopology(frenchUpper).floors[1]!.connected).toBe(true)
+
+    // 5. Cellar as floors[0] + west-facing front door on ground floor (floors[1]) -> zero Outside overlap in houseCanvas.
+    const cellarWest = multiStorey()
+    const groundFloor0 = cellarWest.floors[0]!
+    // Strip south/north exterior openings and place a single west front door on ground floor.
+    for (const w of groundFloor0.walls) if (w.exterior) w.openings = []
+    const westWall = groundFloor0.walls.find((w) => w.exterior && w.from[0] === 0 && w.to[0] === 0)!
+    westWall.openings.push({ id: 'front-door', type: 'door', at: 2, width: 1, height: 2.1, sill: 0 })
+    // Put a cellar below ground floor so ground is floors[1].
+    cellarWest.floors.unshift({
+      id: 'cellar',
+      name: 'Cellar',
+      height: 2.2,
+      elevation: -2.4,
+      walls: [],
+      rooms: [
+        {
+          id: 'vault',
+          name: 'Vault',
+          outline: [
+            [0, 0],
+            [6, 0],
+            [6, 6],
+            [0, 6],
+          ],
+          floor: 'concrete',
+          walls: 'concrete',
+        },
+      ],
+    })
+    const cellarCanvas = expectValidCanvas(houseCanvas(cellarWest), 20)
+    const outsideCard = cellarCanvas.nodes.find((n) => n.id === 'outside')!
+    const cellarGroup = cellarCanvas.nodes.find((n) => n.id === 'floor-cellar')!
+    expect(outsideCard.x).toBeGreaterThanOrEqual(cellarGroup.x + cellarGroup.width)
+
+    // 8. Flat whose front-door sits in an inner wall (to an undrawn stairwell) keeps an entrance link.
+    const flat = exampleHouse()
+    flat.building = { storey: 2, storeys: 4 }
+    flat.floors[0]!.walls[0]!.exterior = false
+    const flatTopo = houseTopology(flat)
+    expect(flatTopo.links.some((l) => l.to === 'outside')).toBe(true)
+    expect(houseMermaid(flat)).toContain('Outside')
+
+    // 10. Bypassable room (hall -> living & kitchen -> dining) does not falsely flag walkthroughFor.
+    const loopHouse = blankHouse('Loop', { floor: 'Ground', room: 'Hall' })
+    loopHouse.floors[0]!.rooms = [
+      {
+        id: 'hall',
+        name: 'Hall',
+        outline: [
+          [0, 0],
+          [10, 0],
+          [10, 2],
+          [0, 2],
+        ],
+        floor: 'tiles',
+        walls: '#fff',
+      },
+      {
+        id: 'living',
+        name: 'Living',
+        outline: [
+          [0, 2],
+          [5, 2],
+          [5, 6],
+          [0, 6],
+        ],
+        floor: 'parquet',
+        walls: '#fff',
+      },
+      {
+        id: 'kitchen',
+        name: 'Kitchen',
+        outline: [
+          [5, 2],
+          [10, 2],
+          [10, 6],
+          [5, 6],
+        ],
+        floor: 'tiles',
+        walls: '#fff',
+      },
+      {
+        id: 'dining',
+        name: 'Dining',
+        outline: [
+          [0, 6],
+          [10, 6],
+          [10, 8],
+          [0, 8],
+        ],
+        floor: 'parquet',
+        walls: '#fff',
+      },
+    ]
+    loopHouse.floors[0]!.walls.push(
+      {
+        id: 'w-hlk',
+        from: [0, 2],
+        to: [10, 2],
+        thickness: 0.12,
+        exterior: false,
+        openings: [
+          { id: 'd-hl', type: 'door', at: 2.5, width: 0.9, height: 2.1, sill: 0 },
+          { id: 'd-hk', type: 'door', at: 7.5, width: 0.9, height: 2.1, sill: 0 },
+        ],
+      },
+      { id: 'w-lk', from: [5, 2], to: [5, 6], thickness: 0.12, exterior: false, openings: [] },
+      {
+        id: 'w-d',
+        from: [0, 6],
+        to: [10, 6],
+        thickness: 0.12,
+        exterior: false,
+        openings: [
+          { id: 'd-ld', type: 'door', at: 2.5, width: 0.9, height: 2.1, sill: 0 },
+          { id: 'd-kd', type: 'door', at: 7.5, width: 0.9, height: 2.1, sill: 0 },
+        ],
+      },
+    )
+    const loopTopo = houseTopology(loopHouse)
+    expect(loopTopo.floors[0]!.rooms.find((r) => r.id === 'living')!.walkthroughFor).toEqual([])
+    expect(loopTopo.floors[0]!.rooms.find((r) => r.id === 'kitchen')!.walkthroughFor).toEqual([])
+  })
 })
 
 describe('scenery compact representations', () => {
@@ -474,5 +635,35 @@ describe('scenery compact representations', () => {
     const md = sceneryMarkdown(grown!)
     expectValidMarkdownTables(md)
     expect(md).toContain('"Old" Mill \\| Lane')
+  })
+
+  test('settled scenery review cases: city park landmark block, no bogus city omitted badge, exact outside id matching', async () => {
+    // 2. City park landmark attaches to the park block (not block-1-1).
+    const { grown: parkCity } = await growScenery({
+      seed: 2,
+      style: 'suburb',
+      city: { avenues: 4, streets: 4, houses: 24 },
+      landmark: 'lighthouse',
+      changes: { 'block-3-2': 'none' },
+    })
+    const pcTopo = sceneryTopology(parkCity!)
+    const lmEdge = pcTopo.edges.find((e) => e.kind === 'landmark')
+    expect(lmEdge).toBeDefined()
+    expect(lmEdge!.from).toBe('block-3-2')
+
+    // 6. City with more ways than maxWays does not emit a bogus "Minor ways omitted" badge in Mermaid.
+    expect(pcTopo.ways.length).toBeGreaterThan(4)
+    const cityMmd = sceneryMermaid(parkCity!, { maxWays: 4 })
+    expectValidMermaid(cityMmd)
+    expect(cityMmd).not.toContain('Minor ways omitted')
+
+    // 7. Ways named "Fountain Street" / "Lamplighter Lane" do not inflate fountain/lamp counts.
+    const { grown: namedVillage } = await growScenery({
+      seed: 3,
+      style: 'fachwerk',
+      village: { houses: 8, ways: ['Fountain Street', 'Lamplighter Lane'] },
+    })
+    const nvTopo = sceneryTopology(namedVillage!)
+    expect(nvTopo.outside?.fountains ?? 0).toBeLessThanOrEqual(1)
   })
 })

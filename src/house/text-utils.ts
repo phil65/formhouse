@@ -202,6 +202,21 @@ export function edgeSides(
   return dy >= 0 ? { fromSide: 'bottom', toSide: 'top' } : { fromSide: 'top', toSide: 'bottom' }
 }
 
+/** Minimum readable canvas card size `[width, height]` estimated from its Markdown text lines. */
+export function cardMinSize(text: string, minW = 120, minH = 64, maxW = 300): [number, number] {
+  const raw = text.split('\n')
+  const longest = raw.reduce((m, line) => Math.max(m, line.replace(/\*\*/g, '').length), 0)
+  const width = Math.min(maxW, Math.max(minW, Math.ceil(longest * 7.5) + 32))
+  // Estimate wrapped lines using available text columns (~7.5 px per char).
+  const cols = Math.max(12, Math.floor((width - 32) / 7.5))
+  const visualLines = raw.reduce(
+    (sum, line) => sum + Math.max(1, Math.ceil(line.replace(/\*\*/g, '').length / cols)),
+    0,
+  )
+  const height = Math.max(minH, visualLines * 22 + 28)
+  return [width, height]
+}
+
 /** Push overlapping canvas boxes apart deterministically while preserving relative spatial order and adding `gap` px. */
 export function separateBoxes(
   boxes: { x: number; y: number; width: number; height: number }[],

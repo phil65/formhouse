@@ -7,13 +7,14 @@ import { sidesIn } from './building-check.js'
 import { CATALOG, objectSize } from './catalog.js'
 import { outerSide } from './doors.js'
 import { lineLength } from './lines.js'
-import { isFlight } from './meant.js'
+import { isFlight, takesRoom } from './meant.js'
 import { openingRooms, roomArea, stairOpenings } from './place.js'
 import {
   area,
   bounds,
   clearSize,
   floorElevation,
+  groundFloor,
   houseBounds,
   isBox,
   pointInPolygon,
@@ -25,9 +26,10 @@ import {
 import { capacity, powerOf, type Trouble } from './power.js'
 import type { FilledHouse } from './props.js'
 import { quantities } from './quantities.js'
+import { liftOf } from './rests.js'
 import { emptySpot, floorWays, floorWindows, freeFloor } from './room-free.js'
-import type { Floor, House, HouseObject, LineType, Opening, Rect, Roof, Room, Side, Wall } from './schema.js'
-import { wayUp } from './stairs.js'
+import type { Floor, House, HouseObject, LineType, Opening, P2, Rect, Roof, Room, Side, Wall } from './schema.js'
+import { isStairs, wayUp } from './stairs.js'
 import { cmp, compassBox, type CompassZone, countBy, roundTo, shortNote, SIDE_ORDER } from './text-utils.js'
 
 export type { CompassZone }
@@ -251,9 +253,38 @@ function countRoomWindows(floor: Floor): Map<Room, number> {
   return counts
 }
 
+const LEADS_UP =
+  /stair|\bsteps|ladder|hatch|\blift|elevator|escalator|trepp|stieg|leiter|luke|aufzug|fahrstuhl|escal|échelle|ascens/i
+
+/** Whether an outdoor flight or custom piece climbs up to a door on an upper storey (matches `building-check.ts`). */
+function isClimbedOutside(house: House, floor: Floor, [x, y]: P2): boolean {
+  const elev = floorElevation(house, floor.id)
+  return house.objects.some((one) => {
+    if (one.floor !== undefined || !takesRoom(one) || !(isStairs(one.type) || one.type === 'custom')) return false
+    const [dx, dy] = [one.position[0] - x, one.position[1] - y]
+    const d2 = dx * dx + dy * dy
+    if (d2 > 36) return false
+    const [w, d, h] = objectSize(one)
+    const reach = Math.sqrt(w * w + d * d) / 2 + 1.5
+    return d2 < reach * reach && Math.abs(liftOf(house, one) + h - elev) < 1.2
+  })
+}
+
+/** Whether a door to outside on `floor` at `point` provides real access into the building. */
+function isAccessibleExterior(house: House, floor: Floor, wall: Wall, point: P2): boolean {
+  if (!wall.exterior) return true
+  const ground = groundFloor(house)
+  const isLow =
+    ground !== undefined &&
+    floorElevation(house, floor.id) <= floorElevation(house, ground.id) &&
+    !house.building?.storey
+  return isLow || isClimbedOutside(house, floor, point)
+}
+
 /** Extract all door, glassdoor, passage, garage and wall-less open links on one storey. */
-function floorLinks(house: House, floor: Floor): RoomLink[] {
+function floorLinks(house: House, floor: Floor): { links: RoomLink[]; entryLinks: Set<string> } {
   const links: RoomLink[] = []
+  const entryLinks = new Set<string>()
   for (const wall of floor.walls) {
     const [dx, dy] = wallDirection(wall)
     for (const o of wall.openings) {
@@ -267,7 +298,9 @@ function floorLinks(house: House, floor: Floor): RoomLink[] {
           if (seen.has(key)) continue
           seen.add(key)
           links.push({ id: o.id, floor: floor.id, kind: o.type, from, to, width: roundTo(o.width) })
-        } else if (wall.exterior && (a || b)) {
+        } else if (a || b) {
+          // Exterior wall door/garage/glassdoor, OR an inner-wall door with a room on only one side (e.g. a flat's stairwell door).
+          if (!wall.exterior && !house.building && o.id !== 'front-door') continue
           const room = (a ?? b)!
           const key = `${room.id}|outside`
           if (seen.has(key)) continue
@@ -283,6 +316,9 @@ function floorLinks(house: House, floor: Floor): RoomLink[] {
             width: roundTo(o.width),
             side,
           })
+          if (isAccessibleExterior(house, floor, wall, wallPoint(wall, o.at))) {
+            entryLinks.add(`${floor.id}\0${room.id}`)
+          }
         }
       }
     }
@@ -300,7 +336,7 @@ function floorLinks(house: House, floor: Floor): RoomLink[] {
   for (const { from, to, width } of openPairs.values()) {
     links.push({ id: `open:${from}-${to}`, floor: floor.id, kind: 'open', from, to, width: roundTo(width) })
   }
-  return links
+  return { links, entryLinks }
 }
 
 /** Rooms on either side of an opening, probing three points for wide passages so every joined room is captured. */
@@ -313,43 +349,50 @@ function openingPairs(floor: Floor, wall: Wall, o: Opening): [Room | undefined, 
   ])
 }
 
-/** Vertical stair links connecting storeys from bottom to top. */
+/** Vertical stair, ladder and lift links connecting storeys from bottom to top. */
 function stairLinks(house: House): StairLink[] {
   const result: StairLink[] = []
-  for (const obj of house.objects) {
-    if (!isFlight(obj) || !obj.floor) continue
-    const index = house.floors.findIndex((f) => f.id === obj.floor)
-    const floor = house.floors[index]
+  for (const [index, floor] of house.floors.entries()) {
     const above = house.floors[index + 1]
-    if (!floor || !above) continue
-    const points = wayUp(obj)
-    const fromRoom =
-      points.map((p) => roomAt(floor, p)).find((r) => r && !r.open)?.id ?? roomAt(floor, obj.position)?.id
-    let toRoom = points
-      .toReversed()
-      .map((p) => roomAt(above, p))
-      .find((r) => r && !r.open)?.id
-    if (!toRoom) {
-      for (const hole of stairOpenings(house, index + 1)) {
-        const [w, s, e, n] = bounds(hole)
-        const hit = roomAt(above, [(w + e) / 2, (s + n) / 2])
-        if (hit && !hit.open) {
-          toRoom = hit.id
-          break
+    if (!above) continue
+    const rise = roundTo(floorElevation(house, above.id) - floorElevation(house, floor.id))
+    const onFloor = house.objects.filter((o) => o.floor === floor.id && takesRoom(o))
+    const isCustomClimb = (o: HouseObject) =>
+      o.type === 'custom' &&
+      (o.as === 'stairs' ||
+        LEADS_UP.test(`${o.id} ${o.name ?? ''}`) ||
+        liftOf(house, o) + objectSize(o)[2] >= rise - 0.5)
+    for (const obj of onFloor) {
+      const flight = isFlight(obj)
+      if (!flight && !isCustomClimb(obj)) continue
+      const points = flight ? wayUp(obj) : [obj.position]
+      const fromRoom =
+        points.map((p) => roomAt(floor, p)).find((r) => r && !r.open)?.id ?? roomAt(floor, obj.position)?.id
+      let toRoom = points
+        .toReversed()
+        .map((p) => roomAt(above, p))
+        .find((r) => r && !r.open)?.id
+      if (!toRoom && flight) {
+        for (const hole of stairOpenings(house, index + 1)) {
+          const [w, s, e, n] = bounds(hole)
+          const hit = roomAt(above, [(w + e) / 2, (s + n) / 2])
+          if (hit && !hit.open) {
+            toRoom = hit.id
+            break
+          }
         }
       }
+      toRoom ??= roomAt(above, obj.position)?.id
+      result.push({
+        id: obj.id,
+        type: obj.type === 'custom' ? (obj.as ?? 'stairs') : obj.type,
+        fromFloor: floor.id,
+        ...(fromRoom && { fromRoom }),
+        toFloor: above.id,
+        ...(toRoom && { toRoom }),
+        rise,
+      })
     }
-    toRoom ??= roomAt(above, obj.position)?.id
-    const rise = roundTo(floorElevation(house, above.id) - floorElevation(house, floor.id))
-    result.push({
-      id: obj.id,
-      type: obj.type,
-      fromFloor: floor.id,
-      ...(fromRoom && { fromRoom }),
-      toFloor: above.id,
-      ...(toRoom && { toRoom }),
-      rise,
-    })
   }
   return result
 }
@@ -432,17 +475,16 @@ function extractSystems(house: House): SystemsSummary | undefined {
   }
 }
 
-/** Which storeys are reachable from outside or by stairs from a connected storey. */
-function connectedFloors(house: House, links: RoomLink[], stairs: StairLink[]): Set<string> {
+/** Which storeys are reachable from outside (at street level or via an outdoor climb) or by stairs from a connected storey. */
+function connectedFloors(house: House, entryLinks: ReadonlySet<string>, stairs: StairLink[]): Set<string> {
   const ok = new Set<string>()
   if (!house.floors.length) return ok
-  // Ground floor (or a flat's own entry floor) and any floor with an exterior door start connected.
   if (house.building) ok.add(house.floors[0]!.id)
   else {
-    const ground = house.floors.find((f) => floorElevation(house, f.id) >= 0) ?? house.floors[0]!
+    const ground = groundFloor(house) ?? house.floors[0]!
     ok.add(ground.id)
   }
-  for (const link of links) if (link.to === 'outside') ok.add(link.floor)
+  for (const key of entryLinks) ok.add(key.slice(0, key.indexOf('\0')))
   let grew = true
   while (grew) {
     grew = false
@@ -459,15 +501,87 @@ function connectedFloors(house: House, links: RoomLink[], stairs: StairLink[]): 
   return ok
 }
 
+/**
+ * Shortest paths and true walkthrough bottlenecks (graph dominators) on one storey.
+ * Starts interior paths from `interiorEntries` (the storey's main entry and stair landings) so back patio doors or
+ * garage doors don't hide interior walkthroughs, while any disconnected component that has its own accessible exterior
+ * door (`exteriorEntries`, e.g. a detached-door garage or duplex unit) is still reached with `through = []`.
+ */
+function floorAccess(
+  floor: Floor,
+  links: readonly RoomLink[],
+  interiorEntries: ReadonlySet<string>,
+  exteriorEntries: ReadonlySet<string>,
+): { through: Map<string, string[]>; walkthroughFor: Map<string, string[]> } {
+  const openSet = new Set(floor.rooms.filter((r) => r.open).map((r) => r.id))
+  const adj = new Map<string, Set<string>>()
+  const connect = (a: string, b: string) => {
+    if (a === b) return
+    adj.set(a, (adj.get(a) ?? new Set()).add(b))
+    adj.set(b, (adj.get(b) ?? new Set()).add(a))
+  }
+  for (const l of links) if (l.to !== 'outside') connect(l.from, l.to)
+
+  const bfs = (seeds: ReadonlySet<string>, skip?: string): Map<string, string[]> => {
+    const ways = new Map<string, string[]>()
+    const queue: string[] = []
+    for (const e of seeds) {
+      if (e === skip) continue
+      ways.set(e, [])
+      queue.push(e)
+    }
+    for (let i = 0; i < queue.length; i++) {
+      const cur = queue[i]!
+      if (!seeds.has(cur) && openSet.has(cur)) continue
+      const path = ways.get(cur)!
+      for (const next of adj.get(cur) ?? []) {
+        if (next === skip || ways.has(next)) continue
+        ways.set(next, seeds.has(cur) ? [] : [...path, cur])
+        queue.push(next)
+      }
+    }
+    return ways
+  }
+
+  const through = bfs(interiorEntries)
+  // Any component disconnected from the main interior entry but owning an accessible exterior door is reachable on its own.
+  const ownExteriors = new Set([...exteriorEntries].filter((id) => !through.has(id)))
+  if (ownExteriors.size) {
+    for (const [id, path] of bfs(ownExteriors)) {
+      if (!through.has(id)) through.set(id, path)
+    }
+  }
+  const allSeeds = new Set([...interiorEntries, ...ownExteriors])
+  const walkthroughFor = new Map<string, string[]>()
+  const candidates = new Set<string>()
+  for (const path of through.values()) for (const hop of path) candidates.add(hop)
+  for (const u of candidates) {
+    const withoutU = bfs(allSeeds, u)
+    const blocked: string[] = []
+    for (const room of floor.rooms) {
+      if (room.id === u || room.open) continue
+      if (through.has(room.id) && !withoutU.has(room.id)) blocked.push(room.id)
+    }
+    if (blocked.length) walkthroughFor.set(u, blocked)
+  }
+  return { through, walkthroughFor }
+}
+
 const sumAreas = (areas: Record<string, number>): number => roundTo(Object.values(areas).reduce((sum, v) => sum + v, 0))
 
 /** Extract a compact, deterministic architectural topology from any `House`. */
 export function houseTopology(house: House, options: TopologyOptions = {}): HouseTopology {
   const box = houseBounds(house)
   const footprint: [number, number] = [roundTo(box[2] - box[0]), roundTo(box[3] - box[1])]
-  const links = house.floors.flatMap((floor) => floorLinks(house, floor))
+  const links: RoomLink[] = []
+  const entryLinks = new Set<string>()
+  for (const floor of house.floors) {
+    const res = floorLinks(house, floor)
+    links.push(...res.links)
+    for (const k of res.entryLinks) entryLinks.add(k)
+  }
   const stairs = stairLinks(house)
-  const connected = connectedFloors(house, links, stairs)
+  const connected = connectedFloors(house, entryLinks, stairs)
   const unreachable: { floor: string; room: string }[] = []
 
   let totalArea = 0
@@ -478,8 +592,23 @@ export function houseTopology(house: House, options: TopologyOptions = {}): Hous
     const ways = floorWays(house, floor)
     const wins = floorWindows(floor)
     const winCounts = countRoomWindows(floor)
-    const entry = [...ways.entries()].find(([, path]) => path.length === 0)?.[0]
-    const floorObjects = house.objects.filter((o) => o.floor === floor.id && !isFlight(o))
+    const primaryEntry = [...ways.entries()].find(([, path]) => path.length === 0)?.[0]
+
+    const interiorEntries = new Set<string>()
+    if (primaryEntry) interiorEntries.add(primaryEntry.id)
+    for (const s of stairs) {
+      if (s.fromFloor === floor.id && s.fromRoom) interiorEntries.add(s.fromRoom)
+      if (s.toFloor === floor.id && s.toRoom) interiorEntries.add(s.toRoom)
+    }
+    const exteriorEntries = new Set<string>()
+    for (const r of floor.rooms) {
+      if (entryLinks.has(`${floor.id}\0${r.id}`)) exteriorEntries.add(r.id)
+    }
+    const flLinks = links.filter((l) => l.floor === floor.id)
+    const { through: accessPaths, walkthroughFor } = floorAccess(floor, flLinks, interiorEntries, exteriorEntries)
+
+    const stairIds = new Set(stairs.filter((s) => s.fromFloor === floor.id).map((s) => s.id))
+    const floorObjects = house.objects.filter((o) => o.floor === floor.id && !isFlight(o) && !stairIds.has(o.id))
     const byRoom = new Map<Room, HouseObject[]>()
     const lost: HouseObject[] = []
     for (const obj of floorObjects) {
@@ -493,16 +622,6 @@ export function houseTopology(house: House, options: TopologyOptions = {}): Hous
       }
     }
 
-    // Reverse map: which rooms must pass through each room to reach the entry.
-    const walkthrough = new Map<string, string[]>()
-    for (const [room, path] of ways) {
-      for (const hop of path) {
-        const list = walkthrough.get(hop)
-        if (list) list.push(room.id)
-        else walkthrough.set(hop, [room.id])
-      }
-    }
-
     let floorIndoor = 0
     let floorOpen = 0
     const rooms: RoomSummary[] = floor.rooms.map((room) => {
@@ -512,7 +631,7 @@ export function houseTopology(house: House, options: TopologyOptions = {}): Hous
       const [cw, cd] = clearSize(floor, room)
       const rBounds = bounds(room.outline)
       const rWins = (wins.get(room) ?? []).toSorted((a, b) => SIDE_ORDER.indexOf(a) - SIDE_ORDER.indexOf(b))
-      const through = ways.get(room)
+      const through = accessPaths.get(room.id)
       if (through === undefined && !room.open) unreachable.push({ floor: floor.id, room: room.id })
       const objs = byRoom.get(room) ?? []
       const note = shortNote(room.note)
@@ -528,9 +647,9 @@ export function houseTopology(house: House, options: TopologyOptions = {}): Hous
         zone: compassBox(rBounds, fBox),
         windows: rWins,
         windowCount: winCounts.get(room) ?? 0,
-        isEntry: room === entry,
+        isEntry: room === primaryEntry,
         through,
-        walkthroughFor: walkthrough.get(room.id) ?? [],
+        walkthroughFor: walkthroughFor.get(room.id) ?? [],
         surfaces: { floor: room.floor, walls: room.walls },
         ...(room.use && { use: room.use }),
         ...(room.from && { from: room.from }),
@@ -559,7 +678,7 @@ export function houseTopology(house: House, options: TopologyOptions = {}): Hous
       bounds: fBox,
       area: roundTo(floorIndoor),
       openArea: roundTo(floorOpen),
-      ...(entry && { entry: entry.id }),
+      ...(primaryEntry && { entry: primaryEntry.id }),
       connected: connected.has(floor.id),
       rooms,
       outsideObjects: rankObjects(lost),

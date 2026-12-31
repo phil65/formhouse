@@ -9,6 +9,7 @@ import {
   type CanvasEdge,
   type CanvasNode,
   type CanvasTextNode,
+  cardMinSize,
   countsLine,
   edgeSides,
   fmt,
@@ -93,6 +94,10 @@ export function houseCanvasData(house: House | HouseTopology, options: HouseCanv
   let edgeSeq = 1
 
   for (const [fi, floor] of topo.floors.entries()) {
+    // Leave extra space on the left when the Outside card sits on the west edge of a non-first storey (e.g. after a cellar).
+    if (primaryExt && primaryExt.floor === floor.id && primaryExt.side === 'west' && fi > 0) {
+      cursorX += OUTSIDE_W + 60
+    }
     const [fw, fs, fe, fn] = floor.bounds
     const spanW = Math.max(MIN_W, Math.round((fe - fw) * scale))
     const spanH = Math.max(MIN_H, Math.round((fn - fs) * scale))
@@ -103,8 +108,10 @@ export function houseCanvasData(house: House | HouseTopology, options: HouseCanv
       const x = Math.round(cursorX + GROUP_PAD + (rw - fw) * scale)
       // Invert Y so North (+y in formhouse) is Up (-y in Canvas).
       const y = Math.round(GROUP_PAD + (fn - rn) * scale)
-      const width = Math.max(MIN_W, Math.round((re - rw) * scale))
-      const height = Math.max(MIN_H, Math.round((rn - rs) * scale))
+      const text = roomCardText(room, furnishings)
+      const [textW, textH] = cardMinSize(text, MIN_W, MIN_H, 280)
+      const width = Math.max(textW, Math.round((re - rw) * scale))
+      const height = Math.max(textH, Math.round((rn - rs) * scale))
       const color = roomColor(room)
       const node: CanvasTextNode = {
         id: `room-${floor.id}-${room.id}`,
@@ -113,7 +120,7 @@ export function houseCanvasData(house: House | HouseTopology, options: HouseCanv
         y,
         width,
         height,
-        text: roomCardText(room, furnishings),
+        text,
         ...(color && { color }),
       }
       roomNodes.set(roomKey(floor.id, room.id), node)

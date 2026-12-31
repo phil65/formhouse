@@ -11,7 +11,7 @@ import { nearestOn } from './ground.js'
 import { keyOf } from './layouts/network.js'
 import { measureLayout, type Measures } from './measure.js'
 import type { Block, City, Grown, Plot, Water, WaterKind, Way } from './schema.js'
-import { lengthOf } from './ways.js'
+import { lengthOf, lengthsOf, metresAt } from './ways.js'
 
 export type SceneryKind = 'city' | 'village' | 'layout'
 export type PlaceKind = 'square' | 'green' | 'yard' | 'park' | 'block' | 'landmark' | 'junction' | 'exit'
@@ -276,12 +276,25 @@ function buildCityGraph(
       undefined,
     )
 
+  const bridgesBetween = (wayId: string, axis: 0 | 1, lo: number, hi: number): string[] => {
+    if (!grown.water) return []
+    const waterNames = new Map(grown.water.waters.map((w) => [w.id, w.name ?? w.id]))
+    return [
+      ...new Set(
+        grown.water.bridges
+          .filter((b) => b.way === wayId && b.at[axis] >= lo && b.at[axis] <= hi)
+          .map((b) => waterNames.get(b.water) ?? b.water),
+      ),
+    ]
+  }
+
   for (const [key, block] of byGrid) {
     const [col, row] = key.split(',').map(Number) as [number, number]
     const east = byGrid.get(`${col + 1},${row}`)
     if (east) {
       const midX = (block.at[0] + east.at[0]) / 2
       const ave = nearestWay(avenues, 0, midX)
+      const [lo, hi] = [block.at[1] - block.half[1], block.at[1] + block.half[1]]
       edges.push({
         id: `e-${block.id}-${east.id}`,
         wayId: ave?.id ?? 'avenue',
@@ -291,13 +304,14 @@ function buildCityGraph(
         to: east.id,
         length: Math.round(Math.abs(east.at[0] - block.at[0])),
         houses: 0,
-        bridges: ave ? bridgesOnWay(grown, ave.id) : [],
+        bridges: ave ? bridgesBetween(ave.id, 1, lo, hi) : [],
       })
     }
     const north = byGrid.get(`${col},${row + 1}`)
     if (north) {
       const midY = (block.at[1] + north.at[1]) / 2
       const st = nearestWay(streets, 1, midY)
+      const [lo, hi] = [block.at[0] - block.half[0], block.at[0] + block.half[0]]
       edges.push({
         id: `e-${block.id}-${north.id}`,
         wayId: st?.id ?? 'street',
@@ -307,12 +321,12 @@ function buildCityGraph(
         to: north.id,
         length: Math.round(Math.abs(north.at[1] - block.at[1])),
         houses: 0,
-        bridges: st ? bridgesOnWay(grown, st.id) : [],
+        bridges: st ? bridgesBetween(st.id, 0, lo, hi) : [],
       })
     }
   }
 
-  // Park landmarks
+  // Park landmarks (`markOf` in `city/park.ts` leaves `block` unset, so match by block box then nearest block).
   for (const p of used.filter((one) => one.site)) {
     const house = grown.houses.find((h) => h.id === p.id)
     const id = `landmark-${p.id}`
@@ -324,7 +338,15 @@ function buildCityGraph(
       zone: compassPoint(p.at, box),
       ...(house && { houseName: house.house.name }),
     })
-    const host = p.block && places.some((n) => n.id === p.block) ? p.block : places[0]?.id
+    const host =
+      (p.block && places.some((n) => n.id === p.block) ? p.block : undefined) ??
+      named.find((b) => Math.abs(p.at[0] - b.at[0]) <= b.half[0] && Math.abs(p.at[1] - b.at[1]) <= b.half[1])?.id ??
+      named.reduce<(Block & { id: string }) | undefined>((best, cur) => {
+        const [dx, dy] = [cur.at[0] - p.at[0], cur.at[1] - p.at[1]]
+        if (!best) return cur
+        const [bx, by] = [best.at[0] - p.at[0], best.at[1] - p.at[1]]
+        return dx * dx + dy * dy < bx * bx + by * by ? cur : best
+      }, undefined)?.id
     if (host) {
       edges.push({
         id: `e-${id}`,
@@ -446,12 +468,44 @@ function buildLayoutGraph(
     for (const s of stops) if (chain.at(-1) !== s.label) chain.push(s.label)
     connects.set(way.id, chain)
 
-    const bridges = bridgesOnWay(grown, way.id)
-    const totalHouses = used.filter((p) => p.way === way.id && !p.site).length
+    const lengths = lengthsOf(way.line)
+    const wayPlots = used.filter((p) => p.way === way.id && !p.site).map((p) => metresAt(way.line, lengths, p.at).at)
+    const waterNames = new Map((grown.water?.waters ?? []).map((w) => [w.id, w.name ?? w.id]))
+    const wayBridges = (grown.water?.bridges ?? [])
+      .filter((b) => b.way === way.id)
+      .map((b) => ({ name: waterNames.get(b.water) ?? b.water, at: metresAt(way.line, lengths, b.at).at }))
+
+    const segRanges: { s: number; a: (typeof stops)[number]; b: (typeof stops)[number]; lo: number; hi: number }[] = []
     for (let s = 1; s < stops.length; s++) {
       const a = stops[s - 1]!
       const b = stops[s]!
       if (a.nodeId === b.nodeId) continue
+      segRanges.push({ s, a, b, lo: lengths[a.idx]!, hi: lengths[b.idx]! })
+    }
+    const segHouses = segRanges.map(() => 0)
+    const segBridges: Set<string>[] = segRanges.map(() => new Set<string>())
+    const bucketFor = (pos: number): number => {
+      if (!segRanges.length) return -1
+      const hit = segRanges.findIndex(
+        (r, i) => pos >= r.lo - 1e-6 && (pos <= r.hi + 1e-6 || i === segRanges.length - 1),
+      )
+      if (hit >= 0) return hit
+      // Fallback to nearest segment midpoint.
+      return segRanges.reduce((best, r, i) => {
+        const mid = (r.lo + r.hi) / 2
+        const bestMid = (segRanges[best]!.lo + segRanges[best]!.hi) / 2
+        return Math.abs(pos - mid) < Math.abs(pos - bestMid) ? i : best
+      }, 0)
+    }
+    for (const pos of wayPlots) {
+      const idx = bucketFor(pos)
+      if (idx >= 0) segHouses[idx]!++
+    }
+    for (const br of wayBridges) {
+      const idx = bucketFor(br.at)
+      if (idx >= 0) segBridges[idx]!.add(br.name)
+    }
+    for (const [i, { s, a, b }] of segRanges.entries()) {
       const segLen = Math.round(lengthOf(way.line.slice(a.idx, b.idx + 1)))
       edges.push({
         id: `e-${way.id}-${s}`,
@@ -461,8 +515,8 @@ function buildLayoutGraph(
         from: a.nodeId,
         to: b.nodeId,
         length: segLen,
-        houses: s === 1 ? totalHouses : 0,
-        bridges: s === 1 ? bridges : [],
+        houses: segHouses[i]!,
+        bridges: [...segBridges[i]!],
       })
     }
   }
@@ -527,8 +581,11 @@ export function backboneEdges(
   topo: SceneryTopology,
   maxWays: number,
 ): { edges: WayEdge[]; omitted: Map<string, number> } {
-  let kept: Set<string>
   const omitted = new Map<string, number>()
+  // City graphs draw all named block-to-block edges directly; no way is omitted.
+  if (topo.kind === 'city') return { edges: topo.edges, omitted }
+
+  let kept: Set<string>
   if (topo.ways.length <= maxWays) {
     kept = new Set(topo.ways.map((w) => w.id))
   } else {
@@ -543,7 +600,7 @@ export function backboneEdges(
     for (const w of ranked.slice(maxWays)) omitted.set(w.kind, (omitted.get(w.kind) ?? 0) + 1)
   }
 
-  const filtered = topo.edges.filter((e) => topo.kind === 'city' || e.kind === 'landmark' || kept.has(e.wayId))
+  const filtered = topo.edges.filter((e) => e.kind === 'landmark' || kept.has(e.wayId))
   if (topo.kind !== 'layout') return { edges: filtered, omitted }
 
   const isJunction = new Set(topo.places.filter((p) => p.kind === 'junction').map((p) => p.id))
@@ -650,9 +707,10 @@ export function sceneryTopology(grown: Grown): SceneryTopology {
     let fountains = 0
     let otherThings = 0
     for (const t of grown.outside.things) {
-      if (t.id.includes('lamp')) lamps++
-      else if (t.id.includes('bench')) benches++
-      else if (t.id.includes('fountain')) fountains++
+      // Match exact naming patterns from `src/scenery/outside/ids.ts` so street names like "Fountain Street" don't misclassify.
+      if (/-lamp-\d+$/.test(t.id)) lamps++
+      else if (/(?:^|-)bench-\d+$/.test(t.id)) benches++
+      else if (/^fountain(?:-\d+)?$/.test(t.id)) fountains++
       else otherThings++
     }
     outside = {

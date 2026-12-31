@@ -8,6 +8,7 @@ import {
   type CanvasEdge,
   type CanvasNode,
   type CanvasTextNode,
+  cardMinSize,
   edgeSides,
   mdBold,
   separateBoxes,
@@ -36,12 +37,10 @@ function placeColor(kind: PlaceNode['kind']): CanvasColor | undefined {
   return undefined
 }
 
-function nodeDimensions(p: PlaceNode, scale: number): [number, number] {
-  if (p.size) return [Math.max(120, Math.round(p.size[0] * scale)), Math.max(70, Math.round(p.size[1] * scale))]
-  if (p.kind === 'junction') return [90, 48]
-  if (p.kind === 'landmark') return [160, 72]
-  if (p.kind === 'exit') return [140, 56]
-  return [140, 72]
+function nodeDimensions(p: PlaceNode, text: string, scale: number): [number, number] {
+  const [minW, minH] = cardMinSize(text, p.kind === 'junction' ? 110 : 130, p.kind === 'junction' ? 52 : 68, 280)
+  if (p.size) return [Math.max(minW, Math.round(p.size[0] * scale)), Math.max(minH, Math.round(p.size[1] * scale))]
+  return [minW, minH]
 }
 
 /** Build a JSON Canvas 1.0 object placing a scenery's squares, blocks, landmarks and water at true North-up coordinates. */
@@ -67,15 +66,16 @@ export function sceneryCanvasData(grown: Grown | SceneryTopology, options: Scene
 
   for (const p of topo.places) {
     if (!referenced.has(p.id)) continue
-    const [width, height] = nodeDimensions(p, scale)
-    const x = Math.round(p.at[0] * scale - width / 2)
-    // Invert Y so North (+y) is Up (-y).
-    const y = Math.round(-p.at[1] * scale - height / 2)
     const lines = [
       mdBold(p.name),
       ...(p.size ? [`${p.size[0]}×${p.size[1]} m`] : []),
       ...(p.houses ? [`${p.houses} house${p.houses === 1 ? '' : 's'}`] : []),
     ]
+    const text = lines.join('\n')
+    const [width, height] = nodeDimensions(p, text, scale)
+    const x = Math.round(p.at[0] * scale - width / 2)
+    // Invert Y so North (+y) is Up (-y).
+    const y = Math.round(-p.at[1] * scale - height / 2)
     const color = placeColor(p.kind)
     const node: CanvasTextNode = {
       id: `place-${p.id}`,
@@ -84,7 +84,7 @@ export function sceneryCanvasData(grown: Grown | SceneryTopology, options: Scene
       y,
       width,
       height,
-      text: lines.join('\n'),
+      text,
       ...(color && { color }),
     }
     byId.set(p.id, node)
@@ -92,8 +92,10 @@ export function sceneryCanvasData(grown: Grown | SceneryTopology, options: Scene
   }
 
   for (const w of topo.waters.slice(0, 6)) {
-    const width = w.size ? Math.max(130, Math.round(w.size[0] * scale)) : 150
-    const height = w.size ? Math.max(64, Math.round(w.size[1] * scale)) : 64
+    const text = `${mdBold(w.name ?? w.id)}\n${w.kind}${w.side ? ` (${SIDE_SHORT[w.side]})` : ''}${w.bridges ? ` · ${w.bridges} bridges` : ''}`
+    const [minW, minH] = cardMinSize(text, 130, 64, 280)
+    const width = w.size ? Math.max(minW, Math.round(w.size[0] * scale)) : minW
+    const height = w.size ? Math.max(minH, Math.round(w.size[1] * scale)) : minH
     nodes.push({
       id: `water-${w.id}`,
       type: 'text',
@@ -101,7 +103,7 @@ export function sceneryCanvasData(grown: Grown | SceneryTopology, options: Scene
       y: Math.round(-w.at[1] * scale - height / 2),
       width,
       height,
-      text: `${mdBold(w.name ?? w.id)}\n${w.kind}${w.side ? ` (${SIDE_SHORT[w.side]})` : ''}${w.bridges ? ` · ${w.bridges} bridges` : ''}`,
+      text,
       color: '5',
     })
   }
