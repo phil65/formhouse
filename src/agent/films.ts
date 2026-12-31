@@ -25,6 +25,7 @@ import { jointAt, jointsOf } from '../house/joints.js'
 import { awayIn, lengthOf, loadOf, type Motion, restingPose, turnBetween } from '../house/motion.js'
 import { bounds, clearOutline, floorElevation, houseBounds, pointInPolygon, roomAt, wallPoint } from '../house/plan.js'
 import type { Floor, House, P2, P3, Scene, Wall } from '../house/schema.js'
+import { MOST_SHOTS } from '../house/shapes.js'
 import { hoursOf } from '../house/sun.js'
 import { canBeOpen, switched } from '../house/switch.js'
 import { ENGLISH_EXAMPLES, type Examples } from './examples.js'
@@ -33,7 +34,7 @@ import { type Bag, isBag } from './program.js'
 
 /** Lens in millimetres, as photographers say it: 35 is what one sees of a house, 20 gets a room into the picture. */
 const LENS = { outside: 35, inside: 20 }
-const MOST = { shots: 24, keys: 40, changes: 80, seconds: 300, pieces: 1500 }
+const MOST = { shots: MOST_SHOTS, keys: 40, changes: 80, seconds: 300, pieces: 1500 }
 const DIRECTIONS: Record<string, P2> = {
   north: [0, 1],
   'north-east': [1, 1],

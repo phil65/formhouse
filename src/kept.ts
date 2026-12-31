@@ -4,6 +4,8 @@
 export interface Round<T> {
   get(key: string): T | undefined
   set(key: string, one: T): void
+  /** Whether nothing that began later is done, and nothing was forgotten meanwhile. */
+  isLatest(): boolean
   /** The place is complete. */
   done(): void
   /** It never will be. What was made for it serves the next one. */
@@ -54,6 +56,7 @@ export class Kept<T> {
         }
         made = true
       },
+      isLatest: () => age === this.#age && number > this.#latestOf,
       done: () => {
         if (age !== this.#age) return
         const same = own.size === this.#latest.size && [...own.keys()].every((key) => this.#latest.has(key))

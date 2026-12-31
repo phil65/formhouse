@@ -5,7 +5,7 @@ import { NO_VIEW } from '../src/agent/no-view'
 import { runTool } from '../src/agent/script'
 import { blankHouse } from '../src/house/blank'
 import { HouseStore } from '../src/house/store'
-import { growHouse, growScenery, houseProgramOptions, isHouseProgram } from '../src/scenery'
+import { growHouse, growScenery, houseProgramOptions, isHouseProgram, SceneryMemory } from '../src/scenery'
 import { HOUSE_FUNCTIONS } from '../src/scenery/house-program'
 
 const FILE = 'my-shed.house.ts'
@@ -99,6 +99,18 @@ export default function (_, dice, { depth }) { return { parts: [part('box', { sh
     const { house: own } = await growHouse({ from: FILE }, { styleOf: () => twice })
     expect(validateHouse(own!)).toEqual([])
     expect(own!.objects.find(({ id }) => id === 'room-1.bed')).toMatchObject({ type: 'chair', position: [5, 4] })
+  }, 20_000)
+
+  test('that comes to no house leaves the memory as it was', async () => {
+    const memory = new SceneryMemory()
+    const pieces = () => undefined
+    memory.pieces = pieces
+    // Whether the room makes such a socket is only known once it is furnished.
+    const text = `export default function () { set('room-1', { from: 'bedroom' }); add('floorlamp', { at: [5, 4], outlet: 'room-1.missing' }) }`
+    const { house, problems } = await growHouse({ from: FILE }, { styleOf: () => text, memory })
+    expect(house).toBeUndefined()
+    expect(problems[0]!.message).toContain('"room-1.missing"')
+    expect(memory.pieces).toBe(pieces)
   }, 20_000)
 
   test('stops when nobody waits for it any more', async () => {
