@@ -148,6 +148,74 @@ const { state: repaired, improved, trace } = await repairScenery(scenery, decide
 
 ---
 
+## Decision-model primitives (built)
+
+OpenRouter's Decisions API and `acp-web`'s `client.decide` support more than `noul` and `choice`. `formhouse/scenery` exports matching TypeScript types (`DecisionQuestion`, `DecisionAnswer`, `DecisionAsset`, generic `Decide<Q>`) and small, refusal-safe, strictly validated helpers for every question kind:
+
+| Question type(s) | Helper | Output | Model support |
+| --- | --- | --- | --- |
+| `choice` | `classify` | Winning option + validated probability distribution (sums near 1) | All judgment models |
+| `multi_choice` | `multiClassify` | Selected labels (possibly `[]`) + independent per-label probabilities | All judgment models |
+| `score` | `rate` | Expected level `0..levels-1`, normalized `0..1`, nearest label, level probs | All judgment models |
+| `box` | `locate`, `boxMetrics` | Validated normalized `{ top, bottom, left, right, rect, center, width, height, area }` | Vision judgment models (e.g. `~typesafe/jev-latest`) |
+| `extract_text`, `extract_date`, `extract_time`, `extract_datetime`, `extract_number`, `extract_duration` | `extract` | Typed `value \| null`, `guess`, `p_null`, `unit`, `span` | Value-capable models (e.g. `liquid/d1.2`) |
+| `multi_extract_text`, `multi_extract_date`, `multi_extract_number` | `extractMany` | Typed `value[] \| null`, `guess`, `p_null`, `confidences` | Value-capable models (e.g. `liquid/d1.2`) |
+| `extract_estimate` | `estimate` | Calibrated distribution (`value`, `mean`, `median`, `p10`, `p90`, `p_below`, `p_above`) | Value-capable models (e.g. `liquid/d1.2`) |
+| `extract_forecast` | `forecast` | `horizon`-step series (`value[]`, `p10[]`, `p90[]`, `steps[]`) | Value-capable models (e.g. `liquid/d1.2`) |
+
+> **Model capabilities:** `~typesafe/jev-latest` (default in `acp-web`) answers judgments including vision and `box` localization. Value questions (`extract_*`, `multi_extract_*`, `extract_estimate`, `extract_forecast`) require a value-capable model such as `liquid/d1.2` (see `fetchDecisionModels` in `acp-web`). Higher-level bricks (`placeFrom`, `compileUsePriors`, `compilePlanPriors`, `repairRoom`, `repairScenery`) stick to universal `noul` and `choice` so they work on every decision model out of the box.
+
+```ts
+import { classify, estimate, extract, locate, multiClassify, rate } from 'formhouse/scenery'
+
+const decide = (req, opts) => client.decide(req, opts) // acp-web AcpClient
+
+// Multi-label classification (independent probabilities; may return choices: [])
+const tags = await multiClassify({
+  state: 'Timber frame gable house with carved shutters beside a mountain brook',
+  instructions: 'Which architectural features are present?',
+  criteria: { timber: 'exposed timber frame', shutters: 'window shutters', flat_roof: 'flat roof' },
+  threshold: 0.6,
+  decide,
+})
+
+// Ordinal rating (0..levels.length-1, plus normalized 0..1)
+const warmth = await rate({
+  state: roomSummary,
+  image: roomPngDataUrl,
+  instructions: 'How inviting and lived-in does this room look?',
+  levels: ['sterile', 'plain', 'comfortable', 'inviting'],
+  decide,
+})
+
+// 2D image bounding-box localization (ready for visual local repair)
+const emptyArea = await locate({
+  image: roomPngDataUrl,
+  instructions: 'The largest conspicuously empty floor area in the room.',
+  decide,
+})
+// emptyArea.box -> { top, bottom, left, right, rect: [x1, y1, x2, y2], center: [cx, cy], width, height, area }
+
+// Typed extraction and calibrated numeric estimation (value-capable model, e.g. liquid/d1.2)
+const area = await extract({
+  type: 'extract_number',
+  state: 'A 145 m² family house with three bedrooms',
+  instructions: 'Total floor area in square metres',
+  criteria: { unit: 'm2' },
+  decide,
+})
+const budget = await estimate({
+  state: 'Small timber cabin with basic furnishings',
+  instructions: 'Approximate floor area in square metres',
+  criteria: { min: 20, max: 300, unit: 'm2' },
+  decide,
+})
+```
+
+All helpers treat refusals and malformed/out-of-range answers uniformly (`missing: true`) while keeping legitimate empty multi-label selections (`choices: []`) and legitimate absent extractions (`value: null` with `p_null`) distinct from errors.
+
+---
+
 ## Composable / proposed patterns
 
 The remaining three patterns are intentionally **not** monolithic library wrappers — agents and hosts can compose them directly from existing `formhouse` primitives, and their live quality awaits host-side evaluation (`contexter#408`, `#125`).

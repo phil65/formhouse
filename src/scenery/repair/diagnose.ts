@@ -1,5 +1,5 @@
 /** Shared diagnosis helper for Critique-Guided Local Repair (Pattern 4): turns one `decide` call into a typed `Diagnosis`. */
-import type { Decide, PlaceAsset, Stop } from '../sentence/answers.js'
+import type { Decide, PlaceAnswer, PlaceAsset, Stop } from '../sentence/answers.js'
 import type { ChoiceQuestion } from '../sentence/asked.js'
 
 export interface Diagnosis<Issue extends string = string> {
@@ -67,7 +67,7 @@ export async function diagnoseWithDecide<Issue extends string>({
   signal?.throwIfAborted()
 
   const raw = answers?.defect
-  const answer = raw?.type === 'refusal' ? undefined : raw
+  const answer = (raw?.type === 'refusal' ? undefined : raw) as PlaceAnswer | undefined
   const isOption = (name: string | undefined): name is Issue | 'none' =>
     name !== undefined && Object.hasOwn(criteria, name)
 

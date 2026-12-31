@@ -1,15 +1,28 @@
 import { describe, expect, test } from 'bun:test'
+import type { AcpClient } from 'acp-web'
 import { checkHouse, fillProps, growPlan } from '../src/index'
 import type { House } from '../src/house/schema'
 import { shellHouse } from '../src/house/shell'
 import {
+  boxMetrics,
+  type BoxQuestion,
   checkScenery,
+  type ChoiceQuestion,
+  classify,
   compilePlanPriors,
   compileUsePriors,
   type Decide,
+  type DecisionQuestion,
   diagnoseWithDecide,
+  estimate,
+  extract,
+  extractMany,
+  forecast,
   growScenery,
   isUsePriors,
+  locate,
+  type MultiChoiceQuestion,
+  multiClassify,
   type PlaceAnswer,
   type PlaceQuestion,
   type PlanAssignment,
@@ -19,14 +32,17 @@ import {
   planRooms,
   PLOT_CONTEXTS,
   plotContext,
+  rate,
   repairLoop,
   repairRoom,
   repairScenery,
   type Scenery,
   scorePlan,
+  type ScoreQuestion,
   type StylePlot,
   usePriorsQuestions,
   usesAt,
+  type ValueQuestion,
 } from '../src/scenery/index'
 
 const choice = (best: string, probabilities: Record<string, number>): PlaceAnswer => ({
@@ -933,4 +949,426 @@ describe('Pattern 4: Concrete room & scenery repair adapters', () => {
     expect(multiGrown.house).toBeDefined()
     expect(checkHouse(multiGrown.house!).filter((p) => p.severity === 'error')).toEqual([])
   }, 60_000)
+})
+
+describe('Decision-model primitive bricks (choice, multi_choice, score, box, extract/estimate/forecast)', () => {
+  test('acp-web client.decide is structurally assignable to every Decide<Q> specialization', () => {
+    // Compile-time parity check against installed acp-web types (never executes network).
+    const wrap = (client: AcpClient) => {
+      const place: Decide = (req, opts) => client.decide(req, opts)
+      const all: Decide<DecisionQuestion> = (req, opts) => client.decide(req, opts)
+      const c: Decide<ChoiceQuestion> = (req, opts) => client.decide(req, opts)
+      const mc: Decide<MultiChoiceQuestion> = (req, opts) => client.decide(req, opts)
+      const sc: Decide<ScoreQuestion> = (req, opts) => client.decide(req, opts)
+      const bx: Decide<BoxQuestion> = (req, opts) => client.decide(req, opts)
+      const val: Decide<ValueQuestion> = (req, opts) => client.decide(req, opts)
+      return { place, all, c, mc, sc, bx, val }
+    }
+    expect(typeof wrap).toBe('function')
+  })
+
+  test('classify validates choice distributions, tie-breaks by choice, and rejects malformed answers', async () => {
+    const res = await classify({
+      state: 'A stone lighthouse on a cliff',
+      image: 'data:image/jpeg;base64,AAAA',
+      instructions: 'What kind of building?',
+      criteria: { lighthouse: 'lighthouse', cottage: 'cottage' },
+      decide: async (req) => {
+        expect(req.assets).toEqual({ view: { type: 'image', format: 'jpeg', data_base64: 'AAAA' } })
+        return {
+          answers: {
+            label: {
+              type: 'choice',
+              choice: 'lighthouse',
+              probabilities: { lighthouse: 0.5, cottage: 0.5 },
+              confidence: 0.8,
+            },
+          },
+        }
+      },
+    })
+    expect(res).toEqual({
+      choice: 'lighthouse',
+      probability: 0.5,
+      probabilities: { lighthouse: 0.5, cottage: 0.5 },
+      confidence: 0.8,
+    })
+
+    // Choice-only answer works
+    const choiceOnly = await classify({
+      state: 'A cottage',
+      instructions: 'Kind?',
+      criteria: { lighthouse: 'lighthouse', cottage: 'cottage' },
+      decide: async () => ({ answers: { label: { type: 'choice', choice: 'cottage' } } }),
+    })
+    expect(choiceOnly).toEqual({ choice: 'cottage', probability: 1, probabilities: { cottage: 1 } })
+
+    // Malformed mass / negative / wrong type / refusal -> missing: true
+    for (const bad of [
+      { type: 'refusal' },
+      { type: 'score', score: 1 },
+      { type: 'choice', choice: 'cottage', probabilities: { cottage: -0.1, lighthouse: 1 } },
+      { type: 'choice', choice: 'cottage', probabilities: { cottage: 0.3 } },
+      { type: 'choice', choice: 'cottage', probabilities: { castle: 1 } },
+      { type: 'choice', choice: 'cottage', probabilities: { cottage: 1 }, confidence: 2 },
+    ]) {
+      const r = await classify({
+        state: 'x',
+        instructions: 'Kind?',
+        criteria: { lighthouse: 'lighthouse', cottage: 'cottage' },
+        decide: async () => ({ answers: { label: bad as PlaceAnswer } }),
+      })
+      expect(r.missing).toBe(true)
+      expect(r.choice).toBeUndefined()
+    }
+
+    await expect(
+      classify({ state: 'x', instructions: 'Kind?', criteria: {}, decide: async () => ({ answers: {} }) }),
+    ).rejects.toThrow('at least one option')
+  })
+
+  test('multiClassify handles independent probabilities, empty selections, thresholds, and malformed answers', async () => {
+    // Independent probabilities (sum > 1 is completely valid in multi_choice!)
+    const multi = await multiClassify({
+      state: 'Timber cottage with shutters and flower boxes',
+      instructions: 'Which features apply?',
+      criteria: { timber: 'timber', shutters: 'shutters', pool: 'pool' },
+      threshold: 0.7,
+      decide: async () => ({
+        answers: {
+          labels: {
+            type: 'multi_choice',
+            choices: ['timber'],
+            probabilities: { timber: 0.92, shutters: 0.75, pool: 0.05 },
+            confidence: 0.9,
+          },
+        },
+      }),
+    })
+    expect(multi).toEqual({
+      choices: ['timber', 'shutters'],
+      probabilities: { timber: 0.92, shutters: 0.75, pool: 0.05 },
+      confidence: 0.9,
+    })
+
+    // Legitimate empty selection (none apply) is NOT missing
+    const noneApply = await multiClassify({
+      state: 'Empty lot',
+      instructions: 'Which features apply?',
+      criteria: { timber: 'timber', shutters: 'shutters' },
+      decide: async () => ({
+        answers: { labels: { type: 'multi_choice', choices: [], probabilities: { timber: 0.05, shutters: 0.02 } } },
+      }),
+    })
+    expect(noneApply.missing).toBeUndefined()
+    expect(noneApply.choices).toEqual([])
+
+    // Deduplicates model choices when no threshold is passed
+    const dedup = await multiClassify({
+      state: 'Timber',
+      instructions: 'Features?',
+      criteria: { timber: 'timber', shutters: 'shutters' },
+      decide: async () => ({ answers: { labels: { type: 'multi_choice', choices: ['timber', 'timber'] } } }),
+    })
+    expect(dedup.choices).toEqual(['timber'])
+
+    // Rejects unknown choice, bad probability, refusal, or threshold without probabilities
+    for (const bad of [
+      { type: 'refusal' },
+      { type: 'multi_choice', choices: ['unknown'] },
+      { type: 'multi_choice', choices: ['timber'], probabilities: { timber: 1.5 } },
+      { type: 'multi_choice', choices: ['timber'] }, // missing probabilities when threshold is set below
+    ]) {
+      const r = await multiClassify({
+        state: 'x',
+        instructions: 'Features?',
+        criteria: { timber: 'timber', shutters: 'shutters' },
+        threshold: 0.5,
+        decide: async () => ({ answers: { labels: bad as PlaceAnswer } }),
+      })
+      expect(r.missing).toBe(true)
+    }
+  })
+
+  test('rate validates ordinal score bounds, normalized values, level probabilities, and refusals', async () => {
+    const levels = ['bare', 'sparse', 'balanced', 'inviting'] as const
+    const ok = await rate({
+      state: 'Warm living room with rug and lamps',
+      instructions: 'How inviting?',
+      levels,
+      decide: async (req) => {
+        expect(req.questions.rating!.type).toBe('score')
+        expect(req.questions.rating!.criteria).toEqual(levels)
+        return {
+          answers: {
+            rating: {
+              type: 'score',
+              score: 2.4,
+              probabilities: { '0': 0.02, '1': 0.08, '2': 0.4, '3': 0.5 },
+              confidence: 0.85,
+            },
+          },
+        }
+      },
+    })
+    expect(ok).toEqual({
+      score: 2.4,
+      normalized: 0.8,
+      level: 'balanced',
+      levels,
+      probabilities: { '0': 0.02, '1': 0.08, '2': 0.4, '3': 0.5 },
+      confidence: 0.85,
+    })
+
+    for (const bad of [
+      { type: 'refusal' },
+      { type: 'score', score: -0.1 },
+      { type: 'score', score: 3.1 },
+      { type: 'score', score: Number.NaN },
+      { type: 'score', score: 2, probabilities: { '4': 1 } },
+      { type: 'score', score: 2, probabilities: { '0': 0.2, '1': 0.2 } },
+    ]) {
+      const r = await rate({
+        state: 'x',
+        instructions: 'Rate?',
+        levels,
+        decide: async () => ({ answers: { rating: bad as PlaceAnswer } }),
+      })
+      expect(r.missing).toBe(true)
+      expect(r.score).toBeUndefined()
+    }
+
+    await expect(
+      rate({ state: 'x', instructions: 'Rate?', levels: ['only-one'], decide: async () => ({ answers: {} }) }),
+    ).rejects.toThrow('at least 2 levels')
+  })
+
+  test('locate and boxMetrics validate normalized bounding boxes and compute rect/center/area', async () => {
+    const res = await locate({
+      image: 'iVBORw0KGgo=',
+      instructions: 'The emptiest floor region',
+      decide: async (req) => {
+        expect(req.questions.region).toEqual({ type: 'box', instructions: 'The emptiest floor region' })
+        expect(req.assets?.view).toEqual({ type: 'image', format: 'png', data_base64: 'iVBORw0KGgo=' })
+        return {
+          answers: {
+            region: { type: 'box', box: { top: 0.2, bottom: 0.6, left: 0.25, right: 0.75 }, confidence: 0.88 },
+          },
+        }
+      },
+    })
+    expect(res).toEqual({
+      box: {
+        top: 0.2,
+        bottom: 0.6,
+        left: 0.25,
+        right: 0.75,
+        rect: [0.25, 0.2, 0.75, 0.6],
+        center: [0.5, 0.4],
+        width: 0.5,
+        height: 0.4,
+        area: 0.2,
+      },
+      boxes: [
+        {
+          top: 0.2,
+          bottom: 0.6,
+          left: 0.25,
+          right: 0.75,
+          rect: [0.25, 0.2, 0.75, 0.6],
+          center: [0.5, 0.4],
+          width: 0.5,
+          height: 0.4,
+          area: 0.2,
+        },
+      ],
+      confidence: 0.88,
+    })
+
+    // Multiple boxes array also supported
+    const multiBox = await locate({
+      image: 'iVBORw0KGgo=',
+      instructions: 'Bare walls',
+      decide: async () => ({
+        answers: {
+          region: {
+            type: 'box',
+            boxes: [
+              { top: 0, bottom: 0.5, left: 0, right: 0.5 },
+              { top: 0.5, bottom: 1, left: 0.5, right: 1 },
+            ],
+          },
+        },
+      }),
+    })
+    expect(multiBox.boxes).toHaveLength(2)
+    expect(multiBox.box?.area).toBe(0.25)
+
+    // Out-of-range, inverted, zero-area, or refused boxes are rejected
+    expect(boxMetrics({ top: 0.6, bottom: 0.2, left: 0.1, right: 0.5 })).toBeUndefined()
+    expect(boxMetrics({ top: 0.2, bottom: 0.2, left: 0.1, right: 0.5 })).toBeUndefined()
+    expect(boxMetrics({ top: -0.1, bottom: 0.5, left: 0.1, right: 0.5 })).toBeUndefined()
+    expect(boxMetrics({ top: 0.1, bottom: 1.2, left: 0.1, right: 0.5 })).toBeUndefined()
+    const refused = await locate({
+      image: 'iVBORw0KGgo=',
+      instructions: 'Empty floor',
+      decide: async () => ({ answers: { region: { type: 'refusal' } } }),
+    })
+    expect(refused).toEqual({ boxes: [], missing: true })
+
+    await expect(locate({ image: '  ', instructions: 'x', decide: async () => ({ answers: {} }) })).rejects.toThrow(
+      'non-empty image',
+    )
+  })
+
+  test('extract, extractMany, estimate, and forecast validate values, nulls, distributions, and errors', async () => {
+    // extract_number
+    const num = await extract({
+      type: 'extract_number',
+      state: 'Floor area is 142 m²',
+      instructions: 'Floor area',
+      criteria: { unit: 'm2', integer: true },
+      decide: async () => ({
+        answers: { item: { type: 'extract_number', value: 142, p_null: 0.01, confidence: 0.96, span: [14, 17] } },
+      }),
+    })
+    expect(num).toEqual({ value: 142, p_null: 0.01, confidence: 0.96, span: [14, 17] })
+
+    // extract_date with legitimate null + guess + reference_date + PDF asset
+    const absent = await extract({
+      type: 'extract_date',
+      state: 'No renovation date listed',
+      reference_date: '2026-12-31',
+      asset: { type: 'document', format: 'pdf', data_base64: 'JVBERi0=' },
+      decide: async (req) => {
+        expect(req.reference_date).toBe('2026-12-31')
+        expect(req.assets?.view).toEqual({ type: 'document', format: 'pdf', data_base64: 'JVBERi0=' })
+        return {
+          answers: {
+            item: { type: 'extract_date', value: null, guess: '2020-01-01', p_null: 0.92, source: 'document' },
+          },
+        }
+      },
+    })
+    expect(absent.missing).toBeUndefined()
+    expect(absent).toEqual({ value: null, guess: '2020-01-01', p_null: 0.92, source: 'document' })
+
+    // Wrong type / NaN rejected as missing
+    const badNum = await extract({
+      type: 'extract_number',
+      state: 'x',
+      decide: async () => ({ answers: { item: { type: 'extract_number', value: '142' as unknown as number } } }),
+    })
+    expect(badNum).toEqual({ value: null, missing: true })
+
+    // multi_extract_number
+    const many = await extractMany({
+      type: 'multi_extract_number',
+      state: 'Rooms: 12, 18, 24 m²',
+      decide: async () => ({
+        answers: {
+          items: { type: 'multi_extract_number', value: [12, 18, 24], p_null: 0.02, confidences: [0.9, 0.95, 0.92] },
+        },
+      }),
+    })
+    expect(many).toEqual({ value: [12, 18, 24], p_null: 0.02, confidences: [0.9, 0.95, 0.92] })
+
+    const badMany = await extractMany({
+      type: 'multi_extract_number',
+      state: 'x',
+      decide: async () => ({
+        answers: { items: { type: 'multi_extract_number', value: [12, Number.NaN] } },
+      }),
+    })
+    expect(badMany).toEqual({ value: null, missing: true })
+
+    // extract_estimate (numeric)
+    const est = await estimate({
+      state: 'Small alpine timber cabin',
+      instructions: 'Estimated floor area',
+      criteria: { min: 20, max: 250, unit: 'm2' },
+      decide: async () => ({
+        answers: {
+          est: {
+            type: 'extract_estimate',
+            value: 68,
+            mean: 72,
+            median: 68,
+            p10: 45,
+            p90: 105,
+            p_below: 0.01,
+            p_above: 0.02,
+            p_null: 0.0,
+          },
+        },
+      }),
+    })
+    expect(est).toEqual({
+      value: 68,
+      mean: 72,
+      median: 68,
+      p10: 45,
+      p90: 105,
+      p_below: 0.01,
+      p_above: 0.02,
+      p_null: 0,
+    })
+
+    // Inverted p10 > p90 rejected as missing
+    const invertedEst = await estimate({
+      state: 'x',
+      criteria: { min: 0, max: 100 },
+      decide: async () => ({
+        answers: { est: { type: 'extract_estimate', value: 50, p10: 80, p90: 20 } },
+      }),
+    })
+    expect(invertedEst).toEqual({ value: null, missing: true })
+
+    // extract_forecast (horizon = 3)
+    const fc = await forecast({
+      state: 'Monthly energy use in kWh',
+      criteria: { min: 0, max: 2000, horizon: 3, interval: 'month' },
+      decide: async () => ({
+        answers: {
+          fc: {
+            type: 'extract_forecast',
+            value: [410, 390, 350],
+            p10: [350, 330, 300],
+            p90: [470, 450, 410],
+            steps: [
+              { value: 410, p10: 350, p90: 470 },
+              { value: 390, p10: 330, p90: 450 },
+              { value: 350, p10: 300, p90: 410 },
+            ],
+            p_null: 0.03,
+          },
+        },
+      }),
+    })
+    expect(fc.missing).toBeUndefined()
+    expect(fc.value).toEqual([410, 390, 350])
+    expect(fc.steps).toHaveLength(3)
+
+    // Wrong horizon length rejected as missing
+    const shortFc = await forecast({
+      state: 'x',
+      criteria: { min: 0, max: 100, horizon: 3, interval: 'month' },
+      decide: async () => ({
+        answers: { fc: { type: 'extract_forecast', value: [10, 20] } },
+      }),
+    })
+    expect(shortFc).toEqual({ value: null, missing: true })
+
+    // Invalid criteria bounds throw RangeError
+    await expect(
+      estimate({ state: 'x', criteria: { min: 100, max: 50 }, decide: async () => ({ answers: {} }) }),
+    ).rejects.toThrow('min < max')
+    await expect(
+      forecast({
+        state: 'x',
+        criteria: { min: 0, max: 100, horizon: 0, interval: 'month' },
+        decide: async () => ({ answers: {} }),
+      }),
+    ).rejects.toThrow('positive integer horizon')
+  })
 })
