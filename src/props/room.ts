@@ -114,6 +114,8 @@ export interface SuiteFields {
   seed?: number | string
   /** Prefix added before the names of its things: 'reading' -> 'reading-chair'. */
   prefix?: string
+  /** Suffix added after the names of its things: '2' -> 'desk-2', 'chair-2'. */
+  suffix?: string
   /** Optional group: if its core items don't fit, leave the whole suite out without warning. */
   extra?: boolean
 }
@@ -236,12 +238,12 @@ export function wrongThing(name: string, fields: Record<string, unknown>): strin
   return first?.replace(/^object "piece"/, own)
 }
 
-const SUITE_FIELDS = ['place', 'options', 'seed', 'prefix', 'extra']
+const SUITE_FIELDS = ['place', 'options', 'seed', 'prefix', 'suffix', 'extra']
 function wrongSuiteCall(name: string, fields: Record<string, unknown>): string | undefined {
   const own = `suite "${name}"`
   const odd = Object.keys(fields).find((key) => !SUITE_FIELDS.includes(key))
   if (odd) return `${own} has no field "${odd}": there are ${SUITE_FIELDS.join(', ')}`
-  const { place, options, seed, prefix, extra } = fields
+  const { place, options, seed, prefix, suffix, extra } = fields
   if (place !== undefined) {
     try {
       for (const one of [place].flat()) checkPlace(one as Place)
@@ -255,6 +257,8 @@ function wrongSuiteCall(name: string, fields: Record<string, unknown>): string |
     return `${own}: seed must be a number or text, got ${got(seed)}`
   if (prefix !== undefined && (typeof prefix !== 'string' || !/^[a-z0-9][\w-]*$/i.test(prefix)))
     return `${own}: prefix must be letters, digits and "-", such as "reading"`
+  if (suffix !== undefined && (typeof suffix !== 'string' || !/^[a-z0-9][\w-]*$/i.test(suffix)))
+    return `${own}: suffix must be letters, digits and "-", such as "2"`
   if (extra !== undefined && typeof extra !== 'boolean') return `${own}: extra must be true or false, got ${got(extra)}`
   return undefined
 }

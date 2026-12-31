@@ -26,6 +26,7 @@ import {
 } from '../src/index'
 import { createTools } from '../src/agent/tools'
 import { NO_VIEW } from '../src/agent/no-view'
+import type { AddedSuite, SuiteInfo as HomeSuiteInfo, SuiteRequest as HomeSuiteRequest } from '../src/home'
 import { growHouse } from '../src/scenery'
 
 const root = resolve(import.meta.dir, '..')
@@ -363,6 +364,8 @@ describe('regression guards for all 10 PR #136 findings', () => {
       ['desk', { width: 1.4, middle: false }, { against: 'north' }],
       ['desk', { width: 1.4, middle: true }, { center: true }],
       ['reading', { seats: 1 }, { against: 'north' }],
+      ['reading', { seats: 1, tidy: 1 }, { center: true }],
+      ['reading', { seats: 2, tidy: 1 }, { against: 'north' }],
       ['reading', { seats: 2 }, { center: true }],
     ]
     for (const [name, opts, anchor] of cases) {
@@ -683,5 +686,315 @@ describe('cross-review regression guards', () => {
     expect(checked.problems).toEqual([])
     expect(checked.house.objects.some((o) => o.id === 'room.desk')).toBe(true)
     expect(checked.house.objects.some((o) => o.id === 'room.desk-desk')).toBe(false)
+  })
+})
+
+describe('Codex review regression guards', () => {
+  test('#1: duplicate IDs from unprefixed room suites are rejected with a prefix/suffix hint', async () => {
+    const roomFile = `export default () => ({
+      things: [
+        suite('desk', { place: { against: 'north' } }),
+        suite('desk', { place: { against: 'south' } }),
+      ],
+    })`
+    const checked = await checkRoom(roomFile, { house: rectHouse(6, 5), room: 'living' })
+    expect(
+      checked.problems.some(
+        (p) => p.message.includes('more than one "desk"') && p.message.includes('prefix or suffix'),
+      ),
+    ).toBe(true)
+    expect(checked.house.objects).toEqual([])
+  })
+
+  test('#2: suite pieces cannot escape onto another floor and bypass collision checks', async () => {
+    const upstairsChair: HouseObject = {
+      id: 'upstairs-chair',
+      type: 'armchair',
+      floor: 'upper',
+      position: [3.1, 2.6],
+      rotation: 0,
+      size: [0.8, 0.85, 0.85],
+    }
+    const house = twoStoreyHouse([upstairsChair])
+    const sneakySuite = `
+      export default () => ({
+        minSize: [1.2, 1.2],
+        things: [
+          thing('sneaky', { from: 'armchair', place: { room: 'upstairs', center: true } }),
+        ],
+      })
+    `
+    const files = { 'sneaky.suite.ts': sneakySuite }
+
+    // Standalone placement downstairs must refuse (never place on upper floor on top of upstairs-chair)
+    const placed = await placeSuite(house, 'sneaky.suite.ts', { room: 'living', center: true }, files)
+    expect(placed.ok).toBe(false)
+    expect(placed.objects).toEqual([])
+
+    // Room program downstairs must also reject the floor escape
+    const roomFile = `export default () => ({ things: [suite('sneaky.suite.ts', { place: { center: true } })] })`
+    const checked = await checkRoom(roomFile, { house, room: 'living', files })
+    expect(checked.house.objects.filter((o) => o.id === 'living.sneaky')).toEqual([])
+    expect(checked.problems.some((p) => p.message.includes('place.room'))).toBe(true)
+  })
+
+  test('#3: standalone placement reserves house.builds IDs so the returned house stays valid', async () => {
+    const base = rectHouse(6, 5)
+    const house: House = {
+      ...base,
+      sources: { 'desk.build.ts': 'export default () => {}' },
+      builds: [
+        {
+          id: 'desk',
+          from: 'desk.build.ts',
+          floor: 'ground',
+          position: [0.8, 0.8],
+          rotation: 0,
+          controls: [],
+          things: ['top'],
+        },
+      ],
+      objects: [
+        {
+          id: 'desk.top',
+          type: 'table',
+          floor: 'ground',
+          position: [0.8, 0.8],
+          rotation: 0,
+          size: [0.6, 0.4, 0.75],
+        },
+      ],
+    }
+    expect(validateHouse(house)).toEqual([])
+    const placed = await placeSuite(house, 'desk', { room: 'living', against: 'north', options: { width: 1.2 } })
+    expect(placed.ok).toBe(true)
+    expect(placed.ids).not.toContain('desk')
+    expect(placed.ids).toContain('desk-2')
+    expect(validateHouse(placed.house)).toEqual([])
+  })
+
+  test('#4: multi-desk study preserves legacy desk-2/chair-2 IDs so saved changes keep applying', async () => {
+    const base = rectHouse(6, 5)
+    const withTwoDesks: House = {
+      ...base,
+      floors: [
+        {
+          ...base.floors[0]!,
+          rooms: [{ ...base.floors[0]!.rooms[0]!, from: 'study', options: { desks: 2 }, seed: 's1' }],
+        },
+      ],
+    }
+    const filled = await fillProps(withTwoDesks, {})
+    expect(filled.problems).toEqual([])
+    const ids = filled.house.objects.map((o) => o.id)
+    expect(ids).toContain('living.desk')
+    expect(ids).toContain('living.chair')
+    expect(ids).toContain('living.desk-2')
+    expect(ids).toContain('living.chair-2')
+
+    const withRemovedChair2: House = {
+      ...base,
+      floors: [
+        {
+          ...base.floors[0]!,
+          rooms: [
+            {
+              ...base.floors[0]!.rooms[0]!,
+              from: 'study',
+              options: { desks: 2 },
+              changes: { 'chair-2': 'none' },
+              seed: 's1',
+            },
+          ],
+        },
+      ],
+    }
+    const edited = await fillProps(withRemovedChair2, {})
+    expect(edited.problems).toEqual([])
+    const editedIds = edited.house.objects.map((o) => o.id)
+    expect(editedIds).toContain('living.desk-2')
+    expect(editedIds).not.toContain('living.chair-2')
+  })
+
+  test('#5: room suite next_to an existing hand-placed object with the same local name resolves to the hand-placed object', async () => {
+    const existingDesk: HouseObject = {
+      id: 'desk',
+      type: 'desk',
+      floor: 'ground',
+      position: [1.5, 4.5],
+      rotation: 0,
+      size: [1.4, 0.66, 0.75],
+    }
+    const house = rectHouse(6, 5, { objects: [existingDesk] })
+    const roomFile = `export default () => ({
+      things: [suite('desk', { place: { next_to: 'desk' }, options: { width: 1.2 } })],
+    })`
+    const checked = await checkRoom(roomFile, { house, room: 'living' })
+    expect(checked.problems).toEqual([])
+    const roomDesk = checked.house.objects.find((o) => o.id === 'living.desk')!
+    const roomChair = checked.house.objects.find((o) => o.id === 'living.chair')!
+    expect(roomDesk).toBeDefined()
+    expect(roomChair).toBeDefined()
+    // Room desk stands beside hand-placed desk, and room chair stands closer to room desk than to hand-placed desk.
+    const dist = (a: HouseObject, b: HouseObject) =>
+      Math.hypot(a.position[0] - b.position[0], a.position[1] - b.position[1])
+    expect(dist(roomChair, roomDesk)).toBeLessThan(dist(roomChair, existingDesk))
+  })
+
+  test('#6: later room objects respect access requirements declared on placed suite objects', async () => {
+    const counterSuite = (withAccess: boolean) => `
+      export default () => ({
+        minSize: [1.6, 1.4],
+        things: [
+          thing('counter', {
+            from: 'counter',
+            options: { width: 1.4 },
+            ${withAccess ? `access: 'counter',` : ''}
+            place: { against: 'north', distance: 1.0 },
+          }),
+        ],
+      })
+    `
+    // A tall screen directly in front of the counter blocks its view of the south door while leaving walkable floor around both sides.
+    const roomFile = (suiteName: string) => `export default () => ({
+      things: [
+        suite('${suiteName}'),
+        thing('screen', {
+          from: 'wardrobe',
+          extra: true,
+          options: { width: 2.2, height: 2.0 },
+          place: { next_to: 'counter', side: 'front', distance: 1.0 },
+        }),
+      ],
+    })`
+    const house = rectHouse(4.6, 5)
+    const withoutAccess = await checkRoom(roomFile('plain.suite.ts'), {
+      house,
+      room: 'living',
+      files: { 'plain.suite.ts': counterSuite(false) },
+    })
+    expect(withoutAccess.problems).toEqual([])
+    expect(withoutAccess.house.objects.some((o) => o.id === 'living.screen')).toBe(true)
+
+    const withAccess = await checkRoom(roomFile('counter.suite.ts'), {
+      house,
+      room: 'living',
+      files: { 'counter.suite.ts': counterSuite(true) },
+    })
+    expect(withAccess.problems).toEqual([])
+    expect(withAccess.house.objects.some((o) => o.id === 'living.counter')).toBe(true)
+    expect(withAccess.house.objects.some((o) => o.id === 'living.screen')).toBe(false)
+  })
+
+  test('#7: room suite fallback spots keep separate drop lists and stop at the first core fit', async () => {
+    // Part A: spot 1 (north) fails core and allows dropping `chair`; spot 2 (south) requires `chair` (drop: []) and chair cannot fit.
+    // Spot 2 MUST NOT inherit spot 1's drop list!
+    const dropIsolation = `
+      export default (where) => {
+        if (where.place?.against === 'north') {
+          return {
+            minSize: [1.5, 1.5],
+            drop: ['chair'],
+            things: [
+              thing('desk', { from: 'wardrobe', options: { width: 2.2 }, place: { within: [0, 0, 0.2, 0.2] } }),
+              thing('chair', { from: 'chair', extra: true, place: { against: 'east' } }),
+            ],
+          }
+        }
+        return {
+          minSize: [1.5, 1.5],
+          drop: [],
+          things: [
+            thing('desk', { from: 'desk', options: { width: 1.2 }, place: { against: 'south' } }),
+            thing('chair', { from: 'wardrobe', options: { width: 2.2 }, place: { within: [0, 0, 0.2, 0.2] } }),
+          ],
+        }
+      }
+    `
+    const roomA = `export default () => ({
+      things: [suite('iso.suite.ts', { place: [{ against: 'north' }, { against: 'south' }], extra: true })],
+    })`
+    const resA = await checkRoom(roomA, {
+      house: rectHouse(6, 5),
+      room: 'living',
+      files: { 'iso.suite.ts': dropIsolation },
+    })
+    expect(resA.problems).toEqual([])
+    // Because optional suite requires all core items and spot 2's core `chair` failed, neither spot succeeds!
+    expect(resA.house.objects).toEqual([])
+
+    // Part B: spot 1 (north) fits core (with 1 extra dropped); spot 2 (south) fits core + extra.
+    // First core fit (spot 1, against north wall) MUST win instead of being displaced by spot 2.
+    const firstFitWins = `
+      export default (where) => {
+        const wall = where.place?.against ?? 'north'
+        return {
+          minSize: [1.5, 1.5],
+          drop: ['lamp'],
+          things: [
+            thing('desk', { from: 'desk', options: { width: 1.2 }, place: { against: wall } }),
+            thing('lamp', {
+              from: 'wardrobe',
+              extra: true,
+              options: { width: 2.0 },
+              place: wall === 'north' ? { within: [0, 0, 0.2, 0.2] } : { against: 'east' },
+            }),
+          ],
+        }
+      }
+    `
+    const roomB = `export default () => ({
+      things: [suite('first.suite.ts', { place: [{ against: 'north' }, { against: 'south' }] })],
+    })`
+    const resB = await checkRoom(roomB, {
+      house: rectHouse(6, 5),
+      room: 'living',
+      files: { 'first.suite.ts': firstFitWins },
+    })
+    expect(resB.problems).toEqual([])
+    const desk = resB.house.objects.find((o) => o.id === 'living.desk')!
+    expect(desk).toBeDefined()
+    expect(desk.position[1]).toBeGreaterThan(3.5) // north wall (spot 1), NOT south wall (spot 2)!
+  })
+
+  test('#8: reading pair against a wall stays parallel to the wall and fits in a 4 × 6 m room', async () => {
+    for (const tidy of [1, 0]) {
+      const placed = await placeSuite(rectHouse(4, 6), 'reading', {
+        room: 'living',
+        against: 'north',
+        options: { seats: 2, tidy },
+        seed: 1,
+      })
+      expect([tidy, placed.ok, placed.reason]).toEqual([tidy, true, undefined])
+      expect(placed.ids).toContain('table')
+      expect(placed.ids).toContain('chair-left')
+      expect(placed.ids).toContain('chair-right')
+      const { of } = await fillProps(placed.house, {})
+      expect(checkHouse(placed.house, { files: {}, props: of }).filter((p) => p.severity === 'error')).toEqual([])
+    }
+  })
+
+  test('#9: single reading chair reports accurate centered minSize (no self-contradiction in 1.5 × 2 m)', async () => {
+    const info = await suiteInfo('reading', { seats: 1, tidy: 1 }, {}, { place: { center: true } })
+    expect(info.minSize[0]).toBeGreaterThanOrEqual(1.9)
+    expect(info.minSize[1]).toBeGreaterThanOrEqual(2.0)
+
+    const tight = await placeSuite(rectHouse(1.5, 2.0, { door: false }), 'reading', {
+      room: 'living',
+      center: true,
+      options: { seats: 1, tidy: 1 },
+    })
+    expect(tight.ok).toBe(false)
+    expect(tight.minSize[0]).toBeGreaterThan(1.5)
+    expect(tight.reason).toContain('needs at least')
+  })
+
+  test('#10: formhouse/home entry exports suite types and declares addSuite/suiteInfo globals', () => {
+    const checkTypes = (info: HomeSuiteInfo, req: HomeSuiteRequest, added: AddedSuite) => [
+      info.minSize,
+      req.prefix,
+      added.ids,
+    ]
+    expect(typeof checkTypes).toBe('function')
   })
 })

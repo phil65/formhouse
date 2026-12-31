@@ -2,11 +2,13 @@
  * Types for the program of a house, "tiny-home.house.ts". `import type { Dice, OptionsOf } from 'formhouse/home'` also tells an editor
  * what `addRoom` and the others are, which are there in every such file while its function runs.
  */
+import type { Places } from './house/place.js'
 import type { Quantities } from './house/quantities.js'
 import type { Division, NewRoom } from './house/room-ops.js'
 import type { P2, P3, Side } from './house/schema.js'
 import type { NewShell } from './house/shell.js'
 import type { NewStorey } from './house/storey.js'
+import type { SuiteInfo, SuiteRequest } from './props/furnish.js'
 import type { RoomWishes } from './scenery/insides/grow-rooms.js'
 import type {
   PlanAssignment,
@@ -39,6 +41,14 @@ export type {
   PlanWishes,
   Quantities,
   RoomWishes,
+  SuiteInfo,
+  SuiteRequest,
+}
+
+/** What `addSuite` returns in a house program: placed object ids and any dropped optional item names. */
+export interface AddedSuite {
+  ids: string[]
+  dropped: string[]
 }
 
 /** What `drawPlan` returns in a house program: the room ids and any warnings in words. */
@@ -126,6 +136,10 @@ declare global {
   function edit(ops: readonly Fields[]): string[]
   /** What a prop file or named object is: its name, size, lift and settable controls. */
   function prop(ref: string): { name?: string; size: P3; lift?: number; controls: Fields[] }
+  /** Minimum/ideal floor size, drop order, items and options of a furniture suite. */
+  function suiteInfo(name: string, options?: Fields): SuiteInfo
+  /** Places a furniture suite as ordinary objects; returns their ids and any dropped optional items, or throws if it does not fit. */
+  function addSuite(name: string, placeOrOptions: SuiteRequest | Places): AddedSuite
   /** Circuits, sockets and what is plugged into them, for the house or one circuit or room. */
   function power(part?: string | Item): string
   /** What would be wrong with it there: nothing when the list is empty. */

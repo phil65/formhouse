@@ -44,7 +44,7 @@ export default function study(where: Where, dice: Dice, set: OptionsOf<typeof op
   const deskSet = (w: number, free: boolean) =>
     Array.from({ length: set.desks }, (_, i) =>
       suite('desk', {
-        ...(i > 0 && { prefix: `work-${i + 1}` }),
+        ...(i > 0 && { suffix: `${i + 1}` }),
         place: free ? { center: true, within: main.rect } : light.map((_, at) => light[(at + i) % light.length]!.place),
         options: { width: w, middle: free, tidy: set.tidy },
       }),

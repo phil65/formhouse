@@ -133,7 +133,7 @@ All of this works for whoever furnishes by hand as well, in `place` of an op:
 
 **A group** needs no word of its own: `clear` keeps the space, and the others go by the first with `around`, `next_to` and `beneath`.
 
-**`suite(name, { place?, options?, seed?, prefix?, extra? })`** places a furniture suite (`seating`, `dining`, `sleeping`, `desk`, `reading`, or a custom `*.suite.ts` file) inside a room program using the same placement engine, enforcing `within` on every piece, propagating `seed`, and dropping optional items in the suite's `drop` order when space is tight.
+**`suite(name, { place?, options?, seed?, prefix?, suffix?, extra? })`** places a furniture suite (`seating`, `dining`, `sleeping`, `desk`, `reading`, or a custom `*.suite.ts` file) inside a room program using the same placement engine, enforcing `within` on every piece, propagating `seed`, and dropping optional items in the suite's `drop` order when space is tight.
 
 ## Furniture suites
 
