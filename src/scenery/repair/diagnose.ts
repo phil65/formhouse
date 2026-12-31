@@ -16,6 +16,8 @@ export interface Diagnosis<Issue extends string = string> {
   probabilities: Readonly<Record<string, number | undefined>>
   /** True when the model refused or too few samples returned a usable answer. */
   missing?: boolean
+  /** True when all valid samples returned only a discrete `choice` without calibrated `probabilities`. */
+  choiceOnly?: boolean
 }
 
 const share = (value: unknown): value is number => typeof value === 'number' && value >= 0 && value <= 1
@@ -63,6 +65,7 @@ export interface DiagnoseOptions<Issue extends string> {
 interface ParsedSample<Issue extends string> {
   probabilities: Record<string, number>
   choice?: Issue | 'none'
+  choiceOnly: boolean
 }
 
 function parseSample<Issue extends string>(
@@ -76,6 +79,7 @@ function parseSample<Issue extends string>(
   const probabilities: Record<string, number> = {}
   const rawProbs = answer?.probabilities
   const rawEntries = rawProbs ? Object.entries(rawProbs).filter(([, value]) => value !== undefined) : []
+  let choiceOnly = false
 
   if (rawEntries.length) {
     let rawTotal = 0
@@ -88,10 +92,11 @@ function parseSample<Issue extends string>(
     if (rawTotal <= 0 || rawTotal < 0.95 || rawTotal > 1.05) return undefined
   } else if (isOption(answer?.choice)) {
     probabilities[answer.choice] = 1
+    choiceOnly = true
   }
 
   if (!Object.keys(probabilities).length) return undefined
-  return { probabilities, choice: isOption(answer?.choice) ? answer.choice : undefined }
+  return { probabilities, choice: isOption(answer?.choice) ? answer.choice : undefined, choiceOnly }
 }
 
 /**
@@ -120,18 +125,33 @@ export async function diagnoseWithDecide<Issue extends string>({
     ...(image ? { assets: { view: assetOf(image) } } : {}),
   }
 
-  const responses = await Promise.all(Array.from({ length: samples }, () => decide(request, { signal })))
+  const settled = await Promise.allSettled(Array.from({ length: samples }, () => decide(request, { signal })))
   signal?.throwIfAborted()
 
   const valid: ParsedSample<Issue>[] = []
-  for (const { answers } of responses) {
-    const parsed = parseSample<Issue>(answers?.defect, criteria)
+  let fulfilledCount = 0
+  let firstError: unknown
+  let hasError = false
+  for (const result of settled) {
+    if (result.status === 'rejected') {
+      if (!hasError) {
+        firstError = result.reason
+        hasError = true
+      }
+      continue
+    }
+    fulfilledCount++
+    const parsed = parseSample<Issue>(result.value.answers?.defect, criteria)
     if (parsed) valid.push(parsed)
   }
+
+  // Propagate transport/auth/abort failures when every sample rejected.
+  if (fulfilledCount === 0 && hasError) throw firstError
 
   // Fail safe when fewer than half of the samples yielded a valid probability distribution.
   if (valid.length * 2 < samples) return missingDiagnosis<Defect>()
 
+  const choiceOnly = valid.every((sample) => sample.choiceOnly)
   const sums = new Map<string, number>()
   const votes = new Map<string, number>()
   for (const sample of valid) {
@@ -157,13 +177,14 @@ export async function diagnoseWithDecide<Issue extends string>({
   const defectScore = Math.min(1, round4(defects.reduce((sum, [, p]) => sum + p, 0)))
   const top = defects[0]
 
-  if (!top) return { issue: 'none', probability: noneProb, defectScore, probabilities }
+  const meta = choiceOnly ? { choiceOnly: true as const } : {}
+  if (!top) return { issue: 'none', probability: noneProb, defectScore, probabilities, ...meta }
 
   const topProb = probabilities[top[0]] ?? 0
   const noneVotes = votes.get('none') ?? 0
   const topVotes = votes.get(top[0]) ?? 0
   if (noneAvg > top[1] || (noneProb === topProb && noneVotes > topVotes)) {
-    return { issue: 'none', probability: noneProb, defectScore, probabilities }
+    return { issue: 'none', probability: noneProb, defectScore, probabilities, ...meta }
   }
-  return { issue: top[0] as Defect, probability: topProb, defectScore, probabilities }
+  return { issue: top[0] as Defect, probability: topProb, defectScore, probabilities, ...meta }
 }

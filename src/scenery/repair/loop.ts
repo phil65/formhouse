@@ -91,7 +91,9 @@ function defaultAccept<Issue extends string>(
   const beforeProb = before.probabilities[before.issue] ?? before.probability
   const afterProb = after.probabilities[before.issue] ?? (after.issue === before.issue ? after.probability : 0)
   const drop = beforeProb - afterProb
-  if (drop <= 1e-9 || drop + 1e-9 < minDrop) return false
+  // Choice-only models lack calibrated probabilities: require at least a 50% vote-share drop so 1-vote jitter cannot pass.
+  const requiredDrop = before.choiceOnly || after.choiceOnly ? Math.max(minDrop, 0.5) : minDrop
+  if (drop <= 1e-9 || drop + 1e-9 < requiredDrop) return false
   const allowedRise =
     maxDefectRise === undefined
       ? Math.min(DEFAULT_MAX_DEFECT_RISE_CAP, drop * DEFAULT_MAX_DEFECT_RISE_RATIO)

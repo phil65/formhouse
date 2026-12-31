@@ -90,7 +90,7 @@ function nextSeed(seed: number | string | undefined, offset: number): number | s
 }
 
 /** Standard rooms constrain `full` and `tidy` to `multipleOf: 0.1` in `0..1`. */
-const snapTenth = (value: number): number => Math.max(0.1, Math.min(1, Math.round(value * 10) / 10))
+const snapTenth = (value: number): number => Math.max(0, Math.min(1, Math.round(value * 10) / 10))
 
 /** Read effective numeric `full`/`tidy`, preferring resolved room controls (which include look files & defaults). */
 function effectiveMoodValue(
@@ -224,7 +224,9 @@ function tryAddCatalogPiece(
   if (!canAddPiece(inRoom, room.id, type)) return false
   const id = uniqueId(candidate, `${room.id}-${type}`)
   try {
-    const { spot, wrong } = findPlace(filled, { id, type, floor: floor.id }, places)
+    // Pass a neutral judge so findPlace checks all candidate places for a clean (wrong === 0) spot
+    // instead of stopping at the first wall with a mild penalty (e.g. partial window overlap).
+    const { spot, wrong } = findPlace(filled, { id, type, floor: floor.id }, places, undefined, () => true)
     if (wrong >= 200) return false
     candidate.objects.push({
       id,
@@ -380,9 +382,11 @@ function mutateRoom(
         },
         () => {
           const { candidate, room } = fresh()
+          const current = effectiveMoodValue(candidate, room, 'full', controls) ?? 0.6
+          const nextFull = snapTenth(Math.min(current, 0.2))
           room.seed = nextSeed(room.seed, 1)
-          setRoomMood(room, { full: 0.2, tidy: 1 })
-          return { label: `re-seed "${roomId}" (${room.seed}) with full=0.2, tidy=1`, state: candidate }
+          setRoomMood(room, { full: nextFull, tidy: 1 })
+          return { label: `re-seed "${roomId}" (${room.seed}) with full=${nextFull}, tidy=1`, state: candidate }
         },
       ])
     }
@@ -551,22 +555,42 @@ export async function repairRoom(
     return prepared
   }
 
-  function roomWarnings(candidate: WrittenHouse, filled: FilledHouse, of?: FindProp): Set<string> {
+  /** Normalize warnings so shrinking `"there was no room for a, b"` to `"there was no room for a"` is not treated as new. */
+  function warningTokens(message: string): string[] {
+    const match = /^(.*?\bthere was no room for )(.+)$/i.exec(message)
+    if (!match) return [message]
+    const prefix = match[1]!
+    return match[2]!
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean)
+      .map((item) => `${prefix}${item}`)
+  }
+
+  function roomDiagnosticsBaseline(
+    candidate: WrittenHouse,
+    filled: FilledHouse,
+    of: FindProp | undefined,
+    propErrors: readonly string[],
+  ): { errors: Set<string>; warnings: Set<string> } {
     const { floor, room } = locateRoom(candidate, roomId)
     const ids = new Set([roomId, ...objectsInRoom(filled, floor, room).map(({ id }) => id)])
     const problems = checkHouse(candidate, { ...(of && { props: of }) })
-    return new Set(
-      problems
-        .filter(
-          ({ severity, message }) =>
-            severity === 'warning' && [...ids].some((id) => message.includes(`"${id}"`) || message.includes(id)),
-        )
-        .map(({ message }) => message),
-    )
+    const errors = new Set<string>([
+      ...propErrors,
+      ...problems.filter(({ severity }) => severity === 'error').map(({ message }) => message),
+    ])
+    const warnings = new Set<string>()
+    for (const { severity, message } of problems) {
+      if (severity !== 'warning') continue
+      if (![...ids].some((id) => message.includes(`"${id}"`) || message.includes(id))) continue
+      for (const token of warningTokens(message)) warnings.add(token)
+    }
+    return { errors, warnings }
   }
 
   const initialPrepared = await prepare(house)
-  let currentWarnings = roomWarnings(house, initialPrepared.filled, initialPrepared.of)
+  let baseline = roomDiagnosticsBaseline(house, initialPrepared.filled, initialPrepared.of, initialPrepared.propErrors)
 
   return repairLoop<WrittenHouse, RoomDefect>({
     initial: house,
@@ -592,22 +616,20 @@ export async function repairRoom(
       })
     },
     mutate: async (state, issue, attempt) => {
-      const { filled, of } = await prepare(state)
-      // Tighten warning baseline whenever the accepted state changes.
-      currentWarnings = roomWarnings(state, filled, of)
+      const { filled, of, propErrors } = await prepare(state)
+      // Tighten error/warning baseline whenever the accepted state changes.
+      baseline = roomDiagnosticsBaseline(state, filled, of, propErrors)
       const { room } = locateRoom(state, roomId)
       const controls = of?.room?.(state, room)?.controls
       return mutateRoom(state, filled, roomId, issue, attempt, controls)
     },
     check: async (candidate) => {
       const { filled, of, propErrors } = await prepare(candidate)
-      if (propErrors.length) return { ok: false, reason: propErrors[0] }
-      const problems = checkHouse(candidate, { ...(of && { props: of }) })
-      const error = problems.find(({ severity }) => severity === 'error')
-      if (error) return { ok: false, reason: error.message }
-      const warnings = roomWarnings(candidate, filled, of)
-      const added = [...warnings].filter((msg) => !currentWarnings.has(msg))
-      if (added.length) return { ok: false, reason: `introduced new room warning: ${added[0]}` }
+      const next = roomDiagnosticsBaseline(candidate, filled, of, propErrors)
+      const addedError = [...next.errors].find((msg) => !baseline.errors.has(msg))
+      if (addedError) return { ok: false, reason: addedError }
+      const addedWarning = [...next.warnings].find((msg) => !baseline.warnings.has(msg))
+      if (addedWarning) return { ok: false, reason: `introduced new room warning: ${addedWarning}` }
       return { ok: true }
     },
   })

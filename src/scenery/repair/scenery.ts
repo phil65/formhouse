@@ -68,20 +68,30 @@ function editOutside(scenery: Scenery, patch: Partial<NonNullable<Exclude<Scener
 
 function treeCount(trees: Scenery['trees'], grown: Grown): number {
   if (typeof trees === 'number') return trees
-  return trees?.count ?? grown.trees.length
+  // `trees.count` controls non-avenue trees; avenue trees carry `way`.
+  return trees?.count ?? grown.trees.filter((tree) => tree.way === undefined).length
 }
 
 const hasOwnChange = (scenery: Scenery, id: string): boolean =>
   scenery.changes !== undefined && Object.hasOwn(scenery.changes, id)
 
-/** Whether the caller's original scenery pinned this plot/block as `'none'`, a finished `house`, or a specific field. */
-function isPinned(pinned: Scenery['changes'] | undefined, id: string, ...fields: (keyof PlotChange)[]): boolean {
-  const entry = pinned?.[id]
+function isPinnedEntry(entry: PlotChange | 'none' | undefined, fields: (keyof PlotChange)[]): boolean {
   if (entry === undefined) return false
   if (entry === 'none') return true
   if (entry.house !== undefined) return true
   if (!fields.length) return true
   return fields.some((field) => entry[field] !== undefined)
+}
+
+/** Whether the caller's original scenery pinned this plot (or its way/block) as `'none'`, a finished `house`, or a field. */
+function isPinned(
+  pinned: Scenery['changes'] | undefined,
+  target: string | { id: string; way?: string; block?: string },
+  ...fields: (keyof PlotChange)[]
+): boolean {
+  if (!pinned) return false
+  if (typeof target === 'string') return isPinnedEntry(pinned[target], fields)
+  return [target.id, target.way, target.block].some((key) => key !== undefined && isPinnedEntry(pinned[key], fields))
 }
 
 function nthCandidate<T>(
@@ -152,7 +162,7 @@ function mutateScenery(
       },
       () => {
         const field = hearsUse ? 'use' : 'seed'
-        const pool = (squarePlots.length ? squarePlots : nonSitePlots).filter((p) => !isPinned(pinned, p.id, field))
+        const pool = (squarePlots.length ? squarePlots : nonSitePlots).filter((p) => !isPinned(pinned, p, field))
         const targets = pool.slice(0, 3)
         if (!targets.length) return undefined
         const candidate = fresh()
@@ -195,12 +205,12 @@ function mutateScenery(
   if (issue === 'monotonous_street') {
     const basePool = streetPlots.length ? streetPlots : nonSitePlots
     const seedTargets = basePool
-      .filter((p) => !isPinned(pinned, p.id, 'seed'))
+      .filter((p) => !isPinned(pinned, p, 'seed'))
       .filter((_, i) => i % 2 === 0)
       .slice(0, 4)
     const styleField = hearsUse ? 'use' : 'garden'
     const styleTargets = basePool
-      .filter((p) => !isPinned(pinned, p.id, 'seed', styleField))
+      .filter((p) => !isPinned(pinned, p, 'seed', styleField))
       .filter((_, i) => i % 2 === 0)
       .slice(0, 4)
 
@@ -265,7 +275,7 @@ function mutateScenery(
       () => (picks[1] ? withLandmark(picks[1]) : undefined),
       () => {
         const target = [...squarePlots, ...nonSitePlots].find(
-          (plot) => !isPinned(pinned, plot.id) && !hasOwnChange(scenery, plot.id),
+          (plot) => !isPinned(pinned, plot) && !hasOwnChange(scenery, plot.id),
         )
         if (!target) return undefined
         const candidate = fresh()
@@ -347,8 +357,15 @@ function mutateScenery(
           return { label: `reduce city houses to ${candidate.city.houses}`, state: candidate }
         }
       }
+      if (candidate.layout && typeof candidate.layout === 'object' && 'houses' in candidate.layout) {
+        const current = candidate.layout.houses ?? grown.houses.length
+        if (current > 6) {
+          candidate.layout.houses = Math.max(4, current - 5)
+          return { label: `reduce layout houses to ${candidate.layout.houses} for breathing room`, state: candidate }
+        }
+      }
       const outer = nonSitePlots
-        .filter((plot) => !hasOwnChange(candidate, plot.id) && !isPinned(pinned, plot.id))
+        .filter((plot) => !hasOwnChange(candidate, plot.id) && !isPinned(pinned, plot))
         .slice(-2)
       if (!outer.length) return undefined
       for (const plot of outer) candidate.changes = { ...candidate.changes, [plot.id]: 'none' }
@@ -376,6 +393,12 @@ function mutateScenery(
       } else if (candidate.city?.houses !== undefined && candidate.city.houses > 6) {
         candidate.city.houses = Math.max(4, candidate.city.houses - 8)
         changed = true
+      } else if (candidate.layout && typeof candidate.layout === 'object' && 'houses' in candidate.layout) {
+        const current = candidate.layout.houses ?? grown.houses.length
+        if (current > 6) {
+          candidate.layout.houses = Math.max(4, current - 8)
+          changed = true
+        }
       }
       const out = scenery.outside && scenery.outside !== 'none' ? scenery.outside : undefined
       if (!changed && out?.gardens === 'open' && (out.stalls ?? 0) === 0) return undefined
@@ -404,6 +427,7 @@ export async function repairScenery(
     grown?: Grown
     error?: string
     landmarkWarnings: Set<string>
+    styleErrors: Set<string>
   }
   const cache = new WeakMap<Scenery, GrownEntry>()
 
@@ -416,18 +440,25 @@ export async function repairScenery(
       ...(signal && { signal }),
     })
     const growErr = problems.find(({ severity }) => severity === 'error')
-    const styleErr = style.find(({ severity }) => severity === 'error')
     const landmarkWarnings = new Set(
       problems.filter(({ path }) => path[0] === 'landmark').map(({ message }) => message),
     )
-    const error = growErr?.message ?? styleErr?.message
+    const styleErrors = new Set(
+      style
+        .filter(({ severity }) => severity === 'error')
+        .flatMap(({ message, plots }) => (plots.length ? plots.map((plot) => `${message}|${plot}`) : [message])),
+    )
+    const error = growErr?.message ?? (!grown ? style.find(({ severity }) => severity === 'error')?.message : undefined)
     const res: GrownEntry =
-      !grown || error ? { error: error ?? 'could not grow scenery', landmarkWarnings } : { grown, landmarkWarnings }
+      !grown || error
+        ? { error: error ?? 'could not grow scenery', landmarkWarnings, styleErrors }
+        : { grown, landmarkWarnings, styleErrors }
     cache.set(candidate, res)
     return res
   }
 
   let currentLandmarkWarnings = new Set<string>()
+  let currentStyleErrors = new Set<string>()
 
   return repairLoop<Scenery, SceneryDefect>({
     initial: scenery,
@@ -457,14 +488,17 @@ export async function repairScenery(
       })
     },
     mutate: async (state, issue, attempt) => {
-      const { grown, landmarkWarnings } = await grow(state)
+      const { grown, landmarkWarnings, styleErrors } = await grow(state)
       if (!grown) return undefined
       currentLandmarkWarnings = landmarkWarnings
+      currentStyleErrors = styleErrors
       return mutateScenery(state, grown, issue, attempt, pinnedChanges)
     },
     check: async (candidate) => {
-      const { grown, error, landmarkWarnings } = await grow(candidate)
+      const { grown, error, landmarkWarnings, styleErrors } = await grow(candidate)
       if (!grown) return { ok: false, reason: error }
+      const addedStyle = [...styleErrors].filter((msg) => !currentStyleErrors.has(msg))
+      if (addedStyle.length) return { ok: false, reason: `introduced style error: ${addedStyle[0]!.split('|')[0]}` }
       const added = [...landmarkWarnings].filter((msg) => !currentLandmarkWarnings.has(msg))
       if (added.length) return { ok: false, reason: `introduced landmark warning: ${added[0]}` }
       return { ok: true }

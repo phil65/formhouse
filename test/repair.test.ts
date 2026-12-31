@@ -799,4 +799,120 @@ describe('repairScenery: targeted local settlement repairs and safety gates', ()
     expect(addHousesAttempt?.checkOk).toBe(false)
     expect(crowdCheck.state.village!.houses).toBe(40)
   }, 60_000)
+
+  test('cross-review regressions: partial sample errors, choice-only jitter, unrelated house error, way pins, layout.houses', async () => {
+    // 1. 1 of 3 samples throws transient error while 2 succeed -> averages the 2 valid samples without aborting
+    let call = 0
+    const resilient = await diagnoseWithDecide({
+      state: 'Room',
+      instructions: 'Defect?',
+      criteria: { empty_center: 'empty', none: 'ok' },
+      samples: 3,
+      decide: async () => {
+        call++
+        if (call === 2) throw new Error('429 rate limit')
+        return { answers: { defect: choice('empty_center', { empty_center: 0.72, none: 0.28 }) } }
+      },
+    })
+    expect(resilient.missing).toBeUndefined()
+    expect(resilient.issue).toBe('empty_center')
+    expect(resilient.probability).toBe(0.72)
+
+    // All 3 samples rejecting still throws
+    await expect(
+      diagnoseWithDecide({
+        state: 'Room',
+        instructions: 'Defect?',
+        criteria: { empty_center: 'empty', none: 'ok' },
+        samples: 3,
+        decide: async () => {
+          throw new Error('401 unauthorized')
+        },
+      }),
+    ).rejects.toThrow('401 unauthorized')
+
+    // 2. Choice-only model 1-vote jitter (A,A,A -> A,A,B on samples=3, drop=0.33) is rejected, while 2-vote flip is accepted
+    const choiceJitterVotes = [
+      ['empty_center', 'empty_center', 'empty_center'],
+      ['empty_center', 'empty_center', 'bare_walls'],
+    ]
+    let voteIdx = 0
+    const noOpChoice = await repairLoop<number, 'empty_center' | 'bare_walls'>({
+      initial: 0,
+      maxSteps: 1,
+      maxAttempts: 1,
+      diagnose: async (_s, { signal }) => {
+        const batch = choiceJitterVotes[voteIdx++]!
+        let b = 0
+        return diagnoseWithDecide({
+          state: 'room',
+          instructions: 'Defect?',
+          criteria: { empty_center: 'empty', bare_walls: 'bare', none: 'ok' },
+          samples: 3,
+          decide: async () => ({ answers: { defect: { type: 'choice', choice: batch[b++]! } } }),
+          signal,
+        })
+      },
+      mutate: (n) => ({ label: 'noop', state: n }),
+      check: () => true,
+    })
+    expect(noOpChoice.improved).toBe(false)
+
+    // 3. Unrelated broken prop in another room does not block repairing living room
+    const { house: planHouse } = growPlan({ bedrooms: 1, seed: 1 })
+    const brokenOther = structuredClone(planHouse!)
+    const kitchen = brokenOther.floors[0]!.rooms.find((r) => r.id === 'kitchen')!
+    kitchen.from = 'nonexistent-room.room.ts'
+    const livingRes = await repairRoom(
+      brokenOther,
+      'living',
+      async (req) =>
+        req.state.includes('picture')
+          ? { answers: { defect: choice('none', { none: 0.9, bare_walls: 0.1 }) } }
+          : { answers: { defect: choice('bare_walls', { bare_walls: 0.85, none: 0.15 }) } },
+      { maxSteps: 1, samples: 1, propsOptions: { timeout: 30_000 } },
+    )
+    expect(livingRes.improved).toBe(true)
+    expect(livingRes.state.objects.some((o) => o.type === 'picture')).toBe(true)
+
+    // 4. Way-level pinned change is preserved on monotonous_street, and too_dense lowers layout.houses
+    const layoutPlace: Scenery = {
+      style: 'fachwerk',
+      seed: 1,
+      layout: { kind: 'medina', houses: 18 },
+      trees: 12,
+    }
+    let lc = 0
+    const layoutDense = await repairScenery(
+      layoutPlace,
+      async () =>
+        ++lc === 1
+          ? { answers: { defect: choice('too_dense', { too_dense: 0.8, none: 0.2 }) } }
+          : { answers: { defect: choice('none', { none: 0.9, too_dense: 0.1 }) } },
+      { maxSteps: 1, samples: 1 },
+    )
+    expect(layoutDense.improved).toBe(true)
+    expect((layoutDense.state.layout as { houses?: number }).houses).toBe(13)
+
+    // Pin an entire village way by seed; monotonous_street must not override plots on that way
+    const wayPinnedVillage: Scenery = {
+      style: 'fachwerk',
+      seed: 1,
+      village: { houses: 12 },
+      trees: 10,
+      changes: { 'mill-lane': { seed: 42 } },
+    }
+    let wc = 0
+    const wayPinRes = await repairScenery(
+      wayPinnedVillage,
+      async () =>
+        ++wc === 1
+          ? { answers: { defect: choice('monotonous_street', { monotonous_street: 0.8, none: 0.2 }) } }
+          : { answers: { defect: choice('none', { none: 0.9, monotonous_street: 0.1 }) } },
+      { maxSteps: 1, samples: 1 },
+    )
+    expect(wayPinRes.state.changes?.['mill-lane']).toEqual({ seed: 42 })
+    const millLanePlotKeys = Object.keys(wayPinRes.state.changes ?? {}).filter((k) => k.startsWith('mill-lane-'))
+    expect(millLanePlotKeys).toEqual([])
+  }, 60_000)
 })
