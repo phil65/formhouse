@@ -285,8 +285,20 @@ function mercatorTile(lon: number, lat: number, z: number): [number, number] {
   return [x, y]
 }
 
-/** Render real OSM tiles cropped to the exact local square [-half, +half] around origin. */
-function renderOsmTiles(container: HTMLElement, coords: GeoLonLat, size: number): void {
+type BasemapKind = 'osm' | 'satellite' | 'street'
+
+function tileUrl(kind: BasemapKind, z: number, tx: number, ty: number): string {
+  if (kind === 'satellite') {
+    return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${ty}/${tx}`
+  }
+  if (kind === 'street') {
+    return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${ty}/${tx}`
+  }
+  return `https://tile.openstreetmap.de/${z}/${tx}/${ty}.png`
+}
+
+/** Render real reference map tiles cropped to the exact local square [-half, +half] around origin. */
+function renderReferenceTiles(container: HTMLElement, coords: GeoLonLat, size: number, kind: BasemapKind): void {
   const half = size / 2
   const origin = { lon: coords[0], lat: coords[1], elevation: 0 }
   const [west, south] = localToWgs84([-half, -half], origin)
@@ -309,7 +321,16 @@ function renderOsmTiles(container: HTMLElement, coords: GeoLonLat, size: number)
       img.className = 'map-tile'
       img.alt = ''
       img.decoding = 'async'
-      img.src = `https://tile.openstreetmap.org/${z}/${tx}/${ty}.png`
+      img.src = tileUrl(kind, z, tx, ty)
+      if (kind === 'osm') {
+        img.addEventListener(
+          'error',
+          () => {
+            img.src = tileUrl('street', z, tx, ty)
+          },
+          { once: true },
+        )
+      }
       img.style.left = `${((tx - xMin) / spanX) * 100}%`
       img.style.top = `${((ty - yMin) / spanY) * 100}%`
       img.style.width = `${(1 / spanX) * 100 + 0.15}%`
@@ -787,7 +808,17 @@ function renderActiveView(): void {
   const open3d = at<HTMLAnchorElement>('open-3d')
   open3d.href = `./geo.html?q=${encodeURIComponent(`${place.coords[1].toFixed(5)}, ${place.coords[0].toFixed(5)}`)}&size=${place.size}`
 
-  renderOsmTiles(at('osm-frame'), place.coords, place.size)
+  const basemap = at<HTMLSelectElement>('basemap').value as BasemapKind
+  at('ref-title').textContent =
+    basemap === 'satellite'
+      ? 'Satellite imagery (same bbox)'
+      : basemap === 'street'
+        ? 'Esri Street Map (same bbox)'
+        : 'OpenStreetMap (same bbox)'
+  at('ref-attrib').textContent =
+    basemap === 'osm' ? '© OpenStreetMap contributors' : '© Esri, Maxar, Earthstar Geographics'
+
+  renderReferenceTiles(at('osm-frame'), place.coords, place.size, basemap)
 
   const overlayOn = at<HTMLInputElement>('mode-overlay').checked
   const opacity = Number(at<HTMLInputElement>('overlay-opacity').value) / 100
@@ -797,7 +828,7 @@ function renderActiveView(): void {
 
   const overlayTiles = at('overlay-tiles')
   overlayTiles.hidden = !overlayOn
-  if (overlayOn) renderOsmTiles(overlayTiles, place.coords, place.size)
+  if (overlayOn) renderReferenceTiles(overlayTiles, place.coords, place.size, basemap)
 
   const svg = document.getElementById('semantic-svg') as unknown as SVGSVGElement
   svg.style.opacity = overlayOn ? String(opacity) : '1'
@@ -912,6 +943,7 @@ async function selectPlace(place: EvalPlace, force: boolean): Promise<void> {
   }
 }
 
+at('basemap').addEventListener('change', renderActiveView)
 at('mode-overlay').addEventListener('change', renderActiveView)
 at('overlay-opacity').addEventListener('input', renderActiveView)
 at('show-dropped').addEventListener('change', renderActiveView)

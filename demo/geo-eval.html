@@ -2,12 +2,12 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <!-- Strictly scoped to public OSM tiles, Nominatim, and Overpass mirrors. No API keys are used here. -->
+    <!-- Strictly scoped to public map tiles, Nominatim, and Overpass mirrors. No API keys are used here. -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://tile.openstreetmap.org blob: data:; connect-src https://nominatim.openstreetmap.org https://overpass-api.de https://overpass.kumi.systems https://maps.mail.ru; base-uri 'none'; form-action 'none'"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://tile.openstreetmap.de https://server.arcgisonline.com blob: data:; connect-src https://nominatim.openstreetmap.org https://overpass-api.de https://overpass.kumi.systems https://maps.mail.ru; base-uri 'none'; form-action 'none'"
     />
-    <meta name="referrer" content="no-referrer" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       name="description"
@@ -72,8 +72,16 @@
           </div>
           <div class="controls">
             <label class="ctrl-toggle">
+              Map
+              <select id="basemap" aria-label="Reference basemap">
+                <option value="osm" selected>OSM</option>
+                <option value="satellite">Satellite</option>
+                <option value="street">Esri Street</option>
+              </select>
+            </label>
+            <label class="ctrl-toggle">
               <input id="mode-overlay" type="checkbox" />
-              Overlay on OSM
+              Overlay on map
             </label>
             <label id="opacity-wrap" class="ctrl-slider" hidden>
               Import
@@ -93,8 +101,8 @@
         <section id="compare" class="compare">
           <figure class="panel" id="panel-osm">
             <figcaption>
-              <span>OpenStreetMap (same bbox)</span>
-              <span class="attrib">© OpenStreetMap contributors</span>
+              <span id="ref-title">OpenStreetMap (same bbox)</span>
+              <span id="ref-attrib" class="attrib">© OpenStreetMap contributors</span>
             </figcaption>
             <div id="osm-frame" class="map-frame"></div>
           </figure>
