@@ -42,6 +42,28 @@ const listOf = (item: Test, min: number, max: number, what: string): Test =>
 
 /** Checked by who reads it. */
 const anything = test({}, () => undefined)
+/** So many shots a film has at most. */
+export const MOST_SHOTS = 24
+/** Shots, each with its keys, or the keys of a single one. What is in them says who reads them, for it needs the house. */
+const shots = test(
+  {
+    type: 'array',
+    items: { anyOf: [{ type: 'object' }, { type: 'array', minItems: 1 }] },
+    minItems: 1,
+    maxItems: 40,
+  },
+  (v) => {
+    if (
+      !Array.isArray(v) ||
+      !v.length ||
+      v.length > 40 ||
+      !v.every((one) => (Array.isArray(one) ? one.length : isRecord(one)))
+    )
+      return 'a list of shots as film() takes them, at least one, each an object or a list of keys'
+    const isOne = !v.some((one) => Array.isArray(one) || (isRecord(one) && one.keys !== undefined))
+    return !isOne && v.length > MOST_SHOTS ? `at most ${MOST_SHOTS} shots` : undefined
+  },
+)
 const text = test({ type: 'string', pattern: '\\S' }, (v) => (typeof v === 'string' && v.trim() ? undefined : 'a text'))
 const remark = {
   optional: test(
@@ -361,7 +383,7 @@ export const SHAPES = {
   film: {
     id,
     name: text,
-    shots: listOf(anything, 1, 40, 'a list of shots as film() takes them, at least one'),
+    shots,
     things: optional(listOf(anything, 0, 80, 'a list of what changes, as film() takes it')),
     in: optional(number(0, 10, ' (seconds)')),
     out: optional(number(0, 10, ' (seconds)')),

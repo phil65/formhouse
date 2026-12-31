@@ -409,3 +409,22 @@ describe('what is kept', () => {
     expect(kept.weight).toBe(3)
   })
 })
+
+test('an older growth that ends last takes nothing from the newer one, nor does one from before clear()', async () => {
+  const memory = new SceneryMemory()
+  const place = (houses: number): Scenery => ({ ...PLACE, village: { houses } })
+  // Things outside are pieces of their own, so each place has some to remember.
+  const older = grow(place(8), { memory })
+  await grow(place(1), { memory })
+  const newer = memory.things
+  expect(newer).toBeDefined()
+  await older
+  expect(memory.things).toBe(newer)
+  const stopped = grow(place(2), { memory })
+  await Bun.sleep(1)
+  memory.clear()
+  await stopped
+  expect(memory.things).toBeUndefined()
+  await grow(place(2), { memory })
+  expect(memory.things).toBeDefined()
+})

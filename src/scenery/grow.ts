@@ -348,8 +348,10 @@ export async function growScenery(given: unknown, options: GrowOptions = {}): Pr
       ...(memory.things && { before: { of: memory.things } }),
     })
     grown = outside.grown
-    memory.pieces = pieces.of
-    memory.things = outside.of
+    if (round.isLatest()) {
+      memory.pieces = pieces.of
+      memory.things = outside.of
+    }
     return { grown, problems: [...rest.problems, ...problemsIn(scenery, found, 'warning')], style: reasons.list() }
   } catch (error) {
     if (error instanceof StyleError) return { problems, style: error.problems }

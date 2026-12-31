@@ -34,6 +34,8 @@ const KINDS: Partial<HouseObject>[] = [
   { type: 'spiralstairs' },
   { type: 'spiralstairs', turn: -270 },
   { type: 'spiralstairs', turn: 330, size: [1.6, 1.6, 2.85] },
+  { type: 'spiralstairs', turn: 360 },
+  { type: 'spiralstairs', turn: -360 },
 ]
 const along = (house: House, from: Walker, way: P2[]) => {
   let walker = from

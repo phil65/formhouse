@@ -44,11 +44,16 @@ function sameShape(mesh: THREE.Mesh, material: THREE.Material): THREE.Mesh {
   return twin
 }
 
-/** Gives back what the card has for a copy of many alike ones. Where they are and their colors belong to the house on view. */
-function letGoOf(twin: THREE.Mesh): void {
+/**
+ * Gives back what the card has for a copy of many alike ones. Where they are and their colors belong to the house on view,
+ * unless the film has built them: nobody else would give those back, for the card has only seen the copy.
+ */
+function letGoOf(twin: THREE.Mesh, isOwn: (matrix: THREE.InstancedBufferAttribute) => boolean): void {
   if (!(twin instanceof THREE.InstancedMesh)) return
-  twin.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(0), 16)
-  twin.instanceColor = null
+  if (!isOwn(twin.instanceMatrix)) {
+    twin.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(0), 16)
+    twin.instanceColor = null
+  }
   twin.dispose()
 }
 
@@ -149,12 +154,13 @@ export class Look {
     }
   }
 
-  dispose(): void {
+  /** `isOwn`: whether copies were built for the film, by where they are. */
+  dispose(isOwn: (matrix: THREE.InstancedBufferAttribute) => boolean): void {
     for (const shadow of this.#shadows) shadow.dispose()
     for (const { mesh, faint, shape } of this.#meshes) {
       faint?.dispose()
-      letGoOf(mesh)
-      if (shape) letGoOf(shape)
+      letGoOf(mesh, isOwn)
+      if (shape) letGoOf(shape, isOwn)
     }
   }
 }

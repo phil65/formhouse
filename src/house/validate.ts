@@ -117,6 +117,10 @@ const ALIASES: Record<string, string> = {
 }
 
 /** Problems of a house file, for a person or a model to fix; empty = valid. At most a dozen. */
+const UPWARDS = 'sections must go upwards: every z higher than the one before'
+const goesDown = ({ sections }: { sections?: number[][] }): boolean =>
+  !!sections?.some(([z], n, all) => n > 0 && z! <= all[n - 1]![0]!)
+
 export function validateHouse(value: unknown): string[] {
   const problems = houseFaults(value).map(({ message }) => message)
   if (problems.length <= MAX_MESSAGES) return problems
@@ -426,14 +430,7 @@ function checkRelations(house: House, say: Say) {
           'piece',
         )
       }
-      if (part.sections?.some(([z], n, all) => n > 0 && z! <= all[n - 1]![0]!)) {
-        say(
-          at,
-          'sections must go upwards: every z higher than the one before; turn the part with rotate',
-          part,
-          'sections',
-        )
-      }
+      if (goesDown(part)) say(at, `${UPWARDS}; turn the part with rotate`, part, 'sections')
       for (const [message, key] of shapeFaults(part)) say(at, message, part, key)
       let badCut = false
       if (part.cut?.length) {
@@ -446,6 +443,10 @@ function checkRelations(house: House, say: Say) {
               cut,
               cut.repeat ? 'repeat' : 'mirror',
             )
+            badCut = true
+          }
+          if (goesDown(cut)) {
+            say(`${at}, cut ${c + 1}`, `${UPWARDS}; turn the cut with rotate`, cut, 'sections')
             badCut = true
           }
           const wrongRepeat = repeatFaults(cut.repeat, MOST_CUTS)

@@ -172,6 +172,8 @@ export function shapesOf({ json }: Glb): Placed[] {
   return all
 }
 
+/** Bytes from one point to the next, as far apart as glTF allows. */
+const LONGEST_STRIDE = 252
 const READ = {
   5120: ['getInt8', 1, 127],
   5121: ['getUint8', 1, 255],
@@ -253,9 +255,15 @@ export function colorOf({ json }: Glb, material: number | undefined): { color: s
  * `pictures`: with them; without there are plain colors.
  */
 export function onlyScene({ json, bin }: Glb, pictures: boolean): ArrayBuffer {
-  const { nodes = [], scenes = [], scene = 0, images, textures, ...rest } = json
+  const { nodes = [], scenes = [], scene = 0, images, textures, bufferViews, ...rest } = json
   const own = {
     ...rest,
+    // The last point of a list needs no gap behind it, but three.js reads one along.
+    bufferViews: bufferViews?.map((view) =>
+      isWhole(view.byteStride) && !view.buffer && !view.extensions
+        ? { ...view, byteLength: view.byteLength + Math.min(view.byteStride, LONGEST_STRIDE) }
+        : view,
+    ),
     ...(pictures && { images, textures }),
     scene: 0,
     scenes: [{ nodes: scenes[scene]?.nodes ?? [] }],
@@ -268,12 +276,13 @@ export function onlyScene({ json, bin }: Glb, pictures: boolean): ArrayBuffer {
   )
   const head = new TextEncoder().encode(words)
   const long = Math.ceil(head.length / 4) * 4
-  const file = new Uint8Array(28 + long + bin.byteLength).fill(0x20, 20, 20 + long)
+  const data = Math.ceil(bin.byteLength / 4) * 4 + LONGEST_STRIDE
+  const file = new Uint8Array(28 + long + data).fill(0x20, 20, 20 + long)
   const view = new DataView(file.buffer)
   const numbers = [0x46546c67, 2, file.length, long, JSON_CHUNK]
   for (const [i, value] of numbers.entries()) view.setUint32(i * 4, value, true)
   file.set(head, 20)
-  view.setUint32(20 + long, bin.byteLength, true)
+  view.setUint32(20 + long, data, true)
   view.setUint32(24 + long, BIN_CHUNK, true)
   file.set(new Uint8Array(bin.buffer, bin.byteOffset, bin.byteLength), 28 + long)
   return file.buffer

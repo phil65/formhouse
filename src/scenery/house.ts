@@ -256,7 +256,7 @@ export async function growHouse(given: unknown, options: GrowOptions = {}): Prom
       file.inside === false
         ? outer.house
         : await inside(outer, file, { found, reasons, textOf, turns, options, isWhole: !!built })
-    memory.pieces = pieces.of
+    if (round.isLatest()) memory.pieces = pieces.of
     if (file.inside !== false) found.push(...shutFaults(house, file))
     // Of a style nobody asks how its things stand; whoever wrote the program put them there.
     if (built)

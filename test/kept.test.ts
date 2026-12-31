@@ -63,6 +63,12 @@ test('what a house file says about its films is checked, and the schema knows th
   const problems = validateHouse(bad as unknown as House).join('\n')
   expect(problems).toContain('film "a": shots must be a list of shots')
   expect(problems).toContain('film "b": unknown field "more"')
+  // What film() would refuse whatever the house is; the keys of a single shot may be more than there are shots in a film.
+  const about = (shots: unknown) => validateHouse({ ...house, films: [{ id: 'a', name: 'A', shots }] } as House)
+  for (const shots of [[null], [SHOTS[0], 3], [[]]]) expect(about(shots).join()).toContain('each an object or a list')
+  expect(about(Array(25).fill(SHOTS[0])).join()).toContain('at most 24 shots')
+  for (const shots of [Array(24).fill(SHOTS[0]), Array(40).fill(SHOTS[0]![0]), [{ keys: SHOTS[0], blend: 1 }]])
+    expect(about(shots)).toEqual([])
   const twice = { ...house, films: ['A', 'B'].map((name) => ({ id: 'a', name, shots: SHOTS })) }
   expect(validateHouse(twice).join('\n')).toContain('already in use by another film')
   const schema = houseSchema() as { $defs: Record<string, { properties: Record<string, { description?: string }> }> }

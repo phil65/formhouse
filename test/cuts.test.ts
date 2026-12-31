@@ -635,4 +635,12 @@ describe('repeat and mirror on a cut', () => {
       wrongIn(part([box([0.1, 0.1, 1.2], [0, 0, -0.1], { repeat: { count: 3, step: [0.4, 0, 0] } })]))[0],
     ).toContain('cut 1: takes nothing away')
   })
+
+  test('sections of a cut go upwards, as those of a part do', () => {
+    const cut = (...sections: number[][]) => wrongIn(part([{ shape: 'body', sections, at: [0, 0, 0.2] }]))
+    expect(cut([0, 0.4, 0.4], [0.4, 0.3, 0.3])).toEqual([])
+    const wrong = cut([0, 0.4, 0.4], [0.4, 0.3, 0.3], [0.2, 0.2, 0.2])
+    expect(wrong).toHaveLength(1)
+    expect(wrong[0]).toContain('cut 1: sections must go upwards')
+  })
 })
