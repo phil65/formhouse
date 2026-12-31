@@ -76,7 +76,8 @@ function defaultAccept<Issue extends string>(
   if (after.missing) return false
   const beforeProb = before.probabilities[before.issue] ?? before.probability
   const afterProb = after.probabilities[before.issue] ?? (after.issue === before.issue ? after.probability : 0)
-  return afterProb <= beforeProb - minDrop && after.defectScore <= before.defectScore + 1e-9
+  const drop = beforeProb - afterProb
+  return drop > 1e-9 && drop + 1e-9 >= Math.max(0, minDrop) && after.defectScore <= before.defectScore + 1e-9
 }
 
 /**

@@ -72,12 +72,26 @@ export async function diagnoseWithDecide<Issue extends string>({
     name !== undefined && Object.hasOwn(criteria, name)
 
   const probabilities: Record<string, number> = {}
-  for (const [key, value] of Object.entries(answer?.probabilities ?? {})) {
-    if (isOption(key) && share(value)) probabilities[key] = round4(value)
-  }
-  if (!Object.keys(probabilities).length && isOption(answer?.choice)) {
+  const rawProbs = answer?.probabilities
+  const rawEntries = rawProbs ? Object.entries(rawProbs).filter(([, value]) => value !== undefined) : []
+
+  if (rawEntries.length) {
+    let rawTotal = 0
+    for (const [key, value] of rawEntries) {
+      if (!isOption(key) || !share(value)) {
+        return { issue: 'none', probability: 0, defectScore: 0, probabilities: {}, missing: true }
+      }
+      rawTotal += value
+      probabilities[key] = round4(value)
+    }
+    // Reject malformed distributions with zero mass or totals far from 1.
+    if (rawTotal <= 0 || rawTotal < 0.95 || rawTotal > 1.05) {
+      return { issue: 'none', probability: 0, defectScore: 0, probabilities: {}, missing: true }
+    }
+  } else if (isOption(answer?.choice)) {
     probabilities[answer.choice] = 1
   }
+
   if (!Object.keys(probabilities).length) {
     return { issue: 'none', probability: 0, defectScore: 0, probabilities: {}, missing: true }
   }

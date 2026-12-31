@@ -89,7 +89,30 @@ export interface UsePriors {
 
 export const isUse = (name: unknown): name is UseName => typeof name === 'string' && Object.hasOwn(USES, name)
 
-export const isUsePriors = (value: unknown): value is UsePriors => isRecord(value) && isRecord(value.contexts)
+function isUseWeightTable(value: unknown): value is Partial<Record<UseName, number>> {
+  if (!isRecord(value)) return false
+  return Object.entries(value).every(
+    ([name, weight]) =>
+      weight === undefined || (isUse(name) && typeof weight === 'number' && Number.isFinite(weight) && weight >= 0),
+  )
+}
+
+export function isUsePriors(value: unknown): value is UsePriors {
+  if (!isRecord(value) || !isRecord(value.contexts)) return false
+  if (value.fallback !== undefined && !isUseWeightTable(value.fallback)) return false
+  for (const [ctx, entry] of Object.entries(value.contexts)) {
+    if (!(PLOT_CONTEXTS as readonly string[]).includes(ctx)) return false
+    if (entry === undefined) continue
+    if (!isRecord(entry)) return false
+    if (
+      entry.busy !== undefined &&
+      (typeof entry.busy !== 'number' || !Number.isFinite(entry.busy) || entry.busy < 0 || entry.busy > 1)
+    )
+      return false
+    if (!isUseWeightTable(entry.uses)) return false
+  }
+  return true
+}
 
 /** Classify a `StylePlot` into its spatial context without looking at any neighbouring house. */
 export function plotContext({ at, edges, central }: StylePlot): PlotContext {
@@ -117,7 +140,7 @@ function busy({ at, central, edges }: StylePlot): number {
 }
 
 function hasPositiveWeights(table: Partial<Record<UseName, number>> | undefined): boolean {
-  return table !== undefined && USE_NAMES.some((name) => (table[name] ?? 0) > 0)
+  return isRecord(table) && USE_NAMES.some((name) => typeof table[name] === 'number' && table[name]! > 0)
 }
 
 /**

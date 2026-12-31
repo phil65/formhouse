@@ -11,7 +11,7 @@ import { middleIn, pointInPolygon } from '../../house/plan.js'
 import { type FilledHouse, type FindProp, namesProps, type WrittenHouse } from '../../house/props.js'
 import { emptySpot, freeFloor } from '../../house/room-free.js'
 import { idIn, isFurnished } from '../../house/rooms.js'
-import type { Floor, HouseObject, Look, P2, Room, Side } from '../../house/schema.js'
+import type { Control, Floor, HouseObject, Look, P2, Room, Side } from '../../house/schema.js'
 import { fillProps, type PropsOptions } from '../../props/fill.js'
 import type { Decide, Stop } from '../sentence/answers.js'
 import { diagnoseWithDecide } from './diagnose.js'
@@ -84,8 +84,15 @@ function nextSeed(seed: number | string | undefined, offset: number): number | s
 /** Standard rooms constrain `full` and `tidy` to `multipleOf: 0.1` in `0..1`. */
 const snapTenth = (value: number): number => Math.max(0.1, Math.min(1, Math.round(value * 10) / 10))
 
-/** Read effective numeric `full`/`tidy` honoring `room.options` > `room.look` > `house.look` precedence. */
-function effectiveMoodValue(house: WrittenHouse, room: Room, key: string): number | undefined {
+/** Read effective numeric `full`/`tidy`, preferring resolved room controls (which include look files & defaults). */
+function effectiveMoodValue(
+  house: WrittenHouse,
+  room: Room,
+  key: string,
+  controls?: readonly Control[],
+): number | undefined {
+  const ctrl = controls?.find((c) => c.name === key && c.kind === 'number')
+  if (typeof ctrl?.value === 'number') return ctrl.value
   const opt = room.options?.[key]
   if (typeof opt === 'number') return opt
   if (room.look && typeof room.look === 'object') {
@@ -100,9 +107,9 @@ function effectiveMoodValue(house: WrittenHouse, room: Room, key: string): numbe
 }
 
 /**
- * Write snapped `full`/`tidy` values so they actually take effect: updates `room.options` for keys already pinned
- * there (so `room.options` never shadows `room.look`), and writes to `room.look.values` otherwise (avoiding invalid
- * option keys on rooms that only define `full`, e.g. `bath`).
+ * Write snapped `full`/`tidy` values so they actually take effect: updates a fresh clone of `room.options` for keys
+ * already pinned there (so shared `options` references on other rooms are never mutated and `room.options` never
+ * shadows `room.look`), and writes to `room.look.values` otherwise.
  */
 function setRoomMood(room: Room, patch: Record<string, number>): void {
   const snapped = Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, snapTenth(v)]))
@@ -118,10 +125,26 @@ function setRoomMood(room: Room, patch: Record<string, number>): void {
   look.values = { ...look.values, ...snapped }
   room.look = look
   if (room.options) {
-    for (const [k, v] of Object.entries(snapped)) {
-      if (Object.hasOwn(room.options, k)) room.options[k] = v
+    const pinnedUpdates = Object.entries(snapped).filter(([k]) => Object.hasOwn(room.options!, k))
+    if (pinnedUpdates.length) {
+      room.options = { ...room.options, ...Object.fromEntries(pinnedUpdates) }
     }
   }
+}
+
+/** Run ordered candidate factories and return the `attempt`-th applicable candidate without gaps or duplicates. */
+function nthCandidate<T>(
+  attempt: number,
+  factories: readonly (() => MutationCandidate<T> | undefined)[],
+): MutationCandidate<T> | undefined {
+  let seen = 0
+  for (const make of factories) {
+    const next = make()
+    if (!next) continue
+    if (seen === attempt) return next
+    seen++
+  }
+  return undefined
 }
 
 const objectsInRoom = (house: FilledHouse, floor: Floor, room: Room): HouseObject[] =>
@@ -176,52 +199,78 @@ function mutateRoom(
   roomId: string,
   issue: RoomDefect,
   attempt: number,
+  controls?: readonly Control[],
 ): MutationCandidate<WrittenHouse> | undefined {
-  const candidate = structuredClone(house)
-  const { floor, room } = locateRoom(candidate, roomId)
-  const inRoom = objectsInRoom(filled, floor, room)
-  const procedural = isFurnished(room)
-  const prefix = idIn(room, '')
+  const { floor: origFloor, room: origRoom } = locateRoom(house, roomId)
+  const inRoom = objectsInRoom(filled, origFloor, origRoom)
+  const procedural = isFurnished(origRoom)
+  const prefix = idIn(origRoom, '')
+
+  const fresh = () => {
+    const candidate = structuredClone(house)
+    const { floor, room } = locateRoom(candidate, roomId)
+    return { candidate, floor, room }
+  }
 
   if (issue === 'empty_center') {
     if (procedural) {
-      if (attempt === 0) {
-        const nextFull = snapTenth((effectiveMoodValue(candidate, room, 'full') ?? 0.6) + 0.3)
-        setRoomMood(room, { full: nextFull })
-        return { label: `raise "${roomId}" fullness to ${nextFull}`, state: candidate }
-      }
-      if (attempt === 1) {
-        room.seed = nextSeed(room.seed, 1)
-        setRoomMood(room, { full: 0.9 })
-        return { label: `re-seed "${roomId}" (${room.seed}) with full=0.9`, state: candidate }
-      }
-      if (attempt === 2) {
-        room.seed = nextSeed(room.seed, 2)
-        setRoomMood(room, { full: 1 })
-        return { label: `re-seed "${roomId}" (${room.seed}) with full=1`, state: candidate }
-      }
-      return undefined
+      return nthCandidate(attempt, [
+        () => {
+          const { candidate, room } = fresh()
+          const current = effectiveMoodValue(candidate, room, 'full', controls) ?? 0.6
+          const nextFull = snapTenth(current + 0.3)
+          if (Math.abs(nextFull - current) < 1e-6) return undefined
+          setRoomMood(room, { full: nextFull })
+          return { label: `raise "${roomId}" fullness to ${nextFull}`, state: candidate }
+        },
+        () => {
+          const { candidate, room } = fresh()
+          room.seed = nextSeed(room.seed, 1)
+          setRoomMood(room, { full: 0.9 })
+          return { label: `re-seed "${roomId}" (${room.seed}) with full=0.9`, state: candidate }
+        },
+        () => {
+          const { candidate, room } = fresh()
+          room.seed = nextSeed(room.seed, 2)
+          setRoomMood(room, { full: 1 })
+          return { label: `re-seed "${roomId}" (${room.seed}) with full=1`, state: candidate }
+        },
+      ])
     }
-    if (attempt === 0) {
-      const hasTable = inRoom.some((o) => o.type === 'coffeetable')
-      const kind = hasTable ? 'rug' : 'coffeetable'
-      if (tryAddCatalogPiece(candidate, filled, floor, room, kind, [{ room: roomId, center: true }, { room: roomId }]))
-        return { label: `place centered ${kind} in "${roomId}"`, state: candidate }
-    }
-    if (attempt <= 1) {
-      if (tryAddCatalogPiece(candidate, filled, floor, room, 'rug', [{ room: roomId, center: true }, { room: roomId }]))
+    const hasTable = inRoom.some((o) => o.type === 'coffeetable')
+    return nthCandidate(attempt, [
+      () => {
+        if (hasTable) return undefined
+        const { candidate, floor, room } = fresh()
+        if (
+          !tryAddCatalogPiece(candidate, filled, floor, room, 'coffeetable', [
+            { room: roomId, center: true },
+            { room: roomId },
+          ])
+        )
+          return undefined
+        return { label: `place centered coffeetable in "${roomId}"`, state: candidate }
+      },
+      () => {
+        const { candidate, floor, room } = fresh()
+        if (
+          !tryAddCatalogPiece(candidate, filled, floor, room, 'rug', [{ room: roomId, center: true }, { room: roomId }])
+        )
+          return undefined
         return { label: `add centered rug in "${roomId}"`, state: candidate }
-    }
-    if (attempt <= 2) {
-      if (
-        tryAddCatalogPiece(candidate, filled, floor, room, 'armchair', [
-          { room: roomId, center: true },
-          { room: roomId },
-        ])
-      )
+      },
+      () => {
+        const { candidate, floor, room } = fresh()
+        if (
+          !tryAddCatalogPiece(candidate, filled, floor, room, 'armchair', [
+            { room: roomId, center: true },
+            { room: roomId },
+          ])
+        )
+          return undefined
         return { label: `add accent armchair in "${roomId}"`, state: candidate }
-    }
-    return undefined
+      },
+    ])
   }
 
   if (issue === 'too_cramped') {
@@ -231,30 +280,38 @@ function mutateRoom(
       .sort((a, b) => a.rank - b.rank)
 
     if (procedural) {
-      if (attempt === 0) {
-        const nextFull = snapTenth((effectiveMoodValue(candidate, room, 'full') ?? 0.6) - 0.3)
-        setRoomMood(room, { full: nextFull, tidy: 0.9 })
-        return { label: `reduce "${roomId}" fullness to ${nextFull} and tidy to 0.9`, state: candidate }
-      }
-      if (attempt === 1 && prunable.length) {
-        const target = prunable[0]!.obj
-        if (target.id.startsWith(prefix)) {
-          const pieceName = target.id.slice(prefix.length)
-          room.changes = { ...room.changes, [pieceName]: 'none' }
-          return { label: `prune non-essential "${pieceName}" from "${roomId}"`, state: candidate }
-        }
-        candidate.objects = candidate.objects.filter(({ id }) => id !== target.id)
-        return { label: `remove non-essential "${target.id}" from "${roomId}"`, state: candidate }
-      }
-      if (attempt === 2) {
-        room.seed = nextSeed(room.seed, 1)
-        setRoomMood(room, { full: 0.2, tidy: 1 })
-        return { label: `re-seed "${roomId}" (${room.seed}) with full=0.2, tidy=1`, state: candidate }
-      }
-      return undefined
+      return nthCandidate(attempt, [
+        () => {
+          const { candidate, room } = fresh()
+          const current = effectiveMoodValue(candidate, room, 'full', controls) ?? 0.6
+          const nextFull = snapTenth(current - 0.3)
+          if (Math.abs(nextFull - current) < 1e-6) return undefined
+          setRoomMood(room, { full: nextFull, tidy: 0.9 })
+          return { label: `reduce "${roomId}" fullness to ${nextFull} and tidy to 0.9`, state: candidate }
+        },
+        () => {
+          if (!prunable.length) return undefined
+          const { candidate, room } = fresh()
+          const target = prunable[0]!.obj
+          if (target.id.startsWith(prefix)) {
+            const pieceName = target.id.slice(prefix.length)
+            room.changes = { ...room.changes, [pieceName]: 'none' }
+            return { label: `prune non-essential "${pieceName}" from "${roomId}"`, state: candidate }
+          }
+          candidate.objects = candidate.objects.filter(({ id }) => id !== target.id)
+          return { label: `remove non-essential "${target.id}" from "${roomId}"`, state: candidate }
+        },
+        () => {
+          const { candidate, room } = fresh()
+          room.seed = nextSeed(room.seed, 1)
+          setRoomMood(room, { full: 0.2, tidy: 1 })
+          return { label: `re-seed "${roomId}" (${room.seed}) with full=0.2, tidy=1`, state: candidate }
+        },
+      ])
     }
-    const target = prunable[attempt]?.obj ?? prunable[0]?.obj
+    const target = prunable[attempt]?.obj
     if (!target) return undefined
+    const { candidate } = fresh()
     const removeIds = new Set([target.id])
     if (attempt === 1 && prunable.length > 1) removeIds.add(prunable[0]!.obj.id)
     candidate.objects = candidate.objects.filter(({ id }) => !removeIds.has(id))
@@ -263,76 +320,94 @@ function mutateRoom(
 
   if (issue === 'poor_focal_point') {
     if (procedural) {
-      if (attempt === 0) {
-        room.seed = nextSeed(room.seed, 1)
-        setRoomMood(room, { tidy: 0.9 })
-        return { label: `re-seed "${roomId}" (${room.seed}) for cleaner focal grouping`, state: candidate }
-      }
-      if (attempt === 1) {
-        room.seed = nextSeed(room.seed, 2)
-        setRoomMood(room, { tidy: 0.8 })
-        return { label: `re-seed "${roomId}" (${room.seed}) with tidy=0.8`, state: candidate }
-      }
-      if (attempt === 2) {
-        room.seed = nextSeed(room.seed, 3)
-        setRoomMood(room, { full: 0.8, tidy: 0.9 })
-        return { label: `re-seed "${roomId}" (${room.seed}) with full=0.8, tidy=0.9`, state: candidate }
-      }
-      return undefined
+      return nthCandidate(attempt, [
+        () => {
+          const { candidate, room } = fresh()
+          room.seed = nextSeed(room.seed, 1)
+          setRoomMood(room, { tidy: 0.9 })
+          return { label: `re-seed "${roomId}" (${room.seed}) for cleaner focal grouping`, state: candidate }
+        },
+        () => {
+          const { candidate, room } = fresh()
+          room.seed = nextSeed(room.seed, 2)
+          setRoomMood(room, { tidy: 0.8 })
+          return { label: `re-seed "${roomId}" (${room.seed}) with tidy=0.8`, state: candidate }
+        },
+        () => {
+          const { candidate, room } = fresh()
+          room.seed = nextSeed(room.seed, 3)
+          setRoomMood(room, { full: 0.8, tidy: 0.9 })
+          return { label: `re-seed "${roomId}" (${room.seed}) with full=0.8, tidy=0.9`, state: candidate }
+        },
+      ])
     }
     const anchor = inRoom.find((o) => FOCAL_TYPES.has(o.type))
-    const focus: P2 = anchor?.position ?? middleIn(room.outline)
-    if (attempt === 0) {
-      let rotated = 0
-      for (const obj of candidate.objects) {
-        if (obj.floor !== floor.id || !pointInPolygon(obj.position, room.outline)) continue
-        if (!SECONDARY_SEATS.has(obj.type) || obj.id === anchor?.id) continue
-        const nextRot = rotationFacing(obj.position, focus)
-        if (Math.abs(nextRot - obj.rotation) > 5) {
-          obj.rotation = nextRot
-          rotated++
+    const focus: P2 = anchor?.position ?? middleIn(origRoom.outline)
+    return nthCandidate(attempt, [
+      () => {
+        const { candidate, floor, room } = fresh()
+        let rotated = 0
+        for (const obj of candidate.objects) {
+          if (obj.floor !== floor.id || !pointInPolygon(obj.position, room.outline)) continue
+          if (!SECONDARY_SEATS.has(obj.type) || obj.id === anchor?.id) continue
+          const nextRot = rotationFacing(obj.position, focus)
+          if (Math.abs(nextRot - obj.rotation) > 5) {
+            obj.rotation = nextRot
+            rotated++
+          }
         }
-      }
-      if (rotated > 0) return { label: `turn ${rotated} seat(s) toward focal point in "${roomId}"`, state: candidate }
-    }
-    if (attempt <= 1) {
-      const places = anchor
-        ? [
-            { room: roomId, beneath: anchor.id },
-            { room: roomId, center: true },
-          ]
-        : [{ room: roomId, center: true }]
-      if (tryAddCatalogPiece(candidate, filled, floor, room, 'rug', places))
+        return rotated > 0
+          ? { label: `turn ${rotated} seat(s) toward focal point in "${roomId}"`, state: candidate }
+          : undefined
+      },
+      () => {
+        const { candidate, floor, room } = fresh()
+        const places = anchor
+          ? [
+              { room: roomId, beneath: anchor.id },
+              { room: roomId, center: true },
+            ]
+          : [{ room: roomId, center: true }]
+        if (!tryAddCatalogPiece(candidate, filled, floor, room, 'rug', places)) return undefined
         return { label: `anchor focal area with rug in "${roomId}"`, state: candidate }
-    }
-    if (attempt <= 2) {
-      const places = anchor ? [{ room: roomId, next_to: anchor.id }, { room: roomId }] : [{ room: roomId }]
-      if (tryAddCatalogPiece(candidate, filled, floor, room, 'floorlamp', places))
+      },
+      () => {
+        const { candidate, floor, room } = fresh()
+        const places = anchor ? [{ room: roomId, next_to: anchor.id }, { room: roomId }] : [{ room: roomId }]
+        if (!tryAddCatalogPiece(candidate, filled, floor, room, 'floorlamp', places)) return undefined
         return { label: `add accent floorlamp near focal point in "${roomId}"`, state: candidate }
-    }
-    return undefined
+      },
+    ])
   }
 
   // bare_walls
   const wallPlaces = SIDES.map((against) => ({ room: roomId, against }))
-  if (attempt === 0 && tryAddCatalogPiece(candidate, filled, floor, room, 'picture', wallPlaces)) {
-    return { label: `hang framed picture on clear wall in "${roomId}"`, state: candidate }
-  }
-  if (attempt <= 1 && tryAddCatalogPiece(candidate, filled, floor, room, 'wallshelf', wallPlaces)) {
-    return { label: `mount wall shelf on clear wall in "${roomId}"`, state: candidate }
-  }
-  if (attempt <= 2) {
-    if (tryAddCatalogPiece(candidate, filled, floor, room, 'floorlamp', [{ room: roomId }])) {
+  return nthCandidate(attempt, [
+    () => {
+      const { candidate, floor, room } = fresh()
+      if (!tryAddCatalogPiece(candidate, filled, floor, room, 'picture', wallPlaces)) return undefined
+      return { label: `hang framed picture on clear wall in "${roomId}"`, state: candidate }
+    },
+    () => {
+      const { candidate, floor, room } = fresh()
+      if (!tryAddCatalogPiece(candidate, filled, floor, room, 'wallshelf', wallPlaces)) return undefined
+      return { label: `mount wall shelf on clear wall in "${roomId}"`, state: candidate }
+    },
+    () => {
+      const { candidate, floor, room } = fresh()
+      if (!tryAddCatalogPiece(candidate, filled, floor, room, 'floorlamp', [{ room: roomId }])) return undefined
       return { label: `add warm floorlamp in "${roomId}"`, state: candidate }
-    }
-    if (procedural) {
-      const nextFull = snapTenth((effectiveMoodValue(candidate, room, 'full') ?? 0.6) + 0.2)
+    },
+    () => {
+      if (!procedural) return undefined
+      const { candidate, room } = fresh()
+      const current = effectiveMoodValue(candidate, room, 'full', controls) ?? 0.6
+      const nextFull = snapTenth(current + 0.2)
       setRoomMood(room, { full: nextFull })
       room.seed = nextSeed(room.seed, 1)
       return { label: `increase "${roomId}" fullness to ${nextFull} and re-seed`, state: candidate }
-    }
-  }
-  return undefined
+    },
+  ])
 }
 
 /**
@@ -420,7 +495,9 @@ export async function repairRoom(
       const { filled, of } = await prepare(state)
       // Tighten warning baseline whenever the accepted state changes.
       currentWarnings = roomWarnings(state, filled, of)
-      return mutateRoom(state, filled, roomId, issue, attempt)
+      const { room } = locateRoom(state, roomId)
+      const controls = of?.room?.(state, room)?.controls
+      return mutateRoom(state, filled, roomId, issue, attempt, controls)
     },
     check: async (candidate) => {
       const { filled, of, propErrors } = await prepare(candidate)

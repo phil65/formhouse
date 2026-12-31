@@ -757,4 +757,180 @@ describe('Pattern 4: Concrete room & scenery repair adapters', () => {
     expect(customRes.improved).toBe(true)
     expect(customRes.state.outside).toMatchObject({ square: 'fountain' })
   }, 30_000)
+
+  test('Codex review regressions (findings 1-10)', async () => {
+    // Finding 1: malformed probability distributions are rejected as missing, while choice-only still works
+    for (const bad of [
+      { probabilities: { too_cramped: -1, none: 0 } },
+      { probabilities: { none: 0 } },
+      { probabilities: { too_cramped: 0.2 } },
+      { probabilities: { too_cramped: 0.8, none: 0.8 } },
+    ]) {
+      const d = await diagnoseWithDecide({
+        state: 'room',
+        instructions: 'Defect?',
+        criteria: { too_cramped: 'cramped', none: 'ok' },
+        decide: async () => ({ answers: { defect: bad } }),
+      })
+      expect(d.missing).toBe(true)
+    }
+    const choiceOnly = await diagnoseWithDecide({
+      state: 'room',
+      instructions: 'Defect?',
+      criteria: { too_cramped: 'cramped', none: 'ok' },
+      decide: async () => ({ answers: { defect: { type: 'choice', choice: 'none' } } }),
+    })
+    expect(choiceOnly.missing).toBeUndefined()
+    expect(choiceOnly.issue).toBe('none')
+
+    // Finding 4: isUsePriors rejects malformed contexts / null uses / bad weights
+    expect(isUsePriors({ contexts: { main: { busy: 1, uses: null } } })).toBe(false)
+    expect(isUsePriors({ contexts: { main: { busy: 1.5, uses: {} } } })).toBe(false)
+    expect(isUsePriors({ contexts: { bogus: { uses: { cafe: 10 } } } })).toBe(false)
+    expect(isUsePriors({ contexts: {}, fallback: { cafe: -5 } })).toBe(false)
+    expect(isUsePriors({ contexts: { main: { busy: 0.8, uses: { cafe: 50 } } }, fallback: { bakery: 10 } })).toBe(true)
+
+    // Finding 7: defaultAccept requires strict decrease even with minDrop: 0, and accepts exact 0.70 -> 0.68 at minDrop: 0.02
+    const noOp = await repairLoop<number, 'bad'>({
+      initial: 0,
+      minDrop: 0,
+      diagnose: async () => ({
+        issue: 'bad',
+        probability: 0.7,
+        defectScore: 0.7,
+        probabilities: { bad: 0.7, none: 0.3 },
+      }),
+      mutate: (n, _issue, attempt) => (attempt === 0 ? { label: 'noop', state: n + 1 } : undefined),
+      check: () => true,
+    })
+    expect(noOp.improved).toBe(false)
+
+    const exactBoundary = await repairLoop<number, 'bad'>({
+      initial: 0,
+      minDrop: 0.02,
+      maxSteps: 1,
+      diagnose: async (n) =>
+        n === 0
+          ? { issue: 'bad', probability: 0.7, defectScore: 0.7, probabilities: { bad: 0.7, none: 0.3 } }
+          : { issue: 'bad', probability: 0.68, defectScore: 0.68, probabilities: { bad: 0.68, none: 0.32 } },
+      mutate: (n, _issue, attempt) => (attempt === 0 ? { label: 'exact 0.02', state: n + 1 } : undefined),
+      check: () => true,
+    })
+    expect(exactBoundary.improved).toBe(true)
+    expect(exactBoundary.state).toBe(1)
+
+    // Finding 3: aliased room.options across two rooms is not mutated on the sibling room
+    const { house: twoBed } = growPlan({ bedrooms: 2, seed: 1 })
+    const aliased = structuredClone(twoBed!)
+    const sharedOpts = { full: 0.9 }
+    const bedA = aliased.floors[0]!.rooms.find((r) => r.id === 'bedroom')!
+    const bedB = aliased.floors[0]!.rooms.find((r) => r.id === 'children')!
+    bedA.from = 'bedroom'
+    bedB.from = 'children'
+    bedA.options = sharedOpts
+    bedB.options = sharedOpts
+    let aCalls = 0
+    const unaliased = await repairRoom(
+      aliased,
+      'bedroom',
+      async () =>
+        ++aCalls === 1
+          ? { answers: { defect: choice('too_cramped', { too_cramped: 0.8, none: 0.2 }) } }
+          : { answers: { defect: choice('none', { none: 0.9, too_cramped: 0.1 }) } },
+      { maxSteps: 1, propsOptions: { timeout: 30_000 } },
+    )
+    expect(unaliased.improved).toBe(true)
+    expect(unaliased.state.floors[0]!.rooms.find((r) => r.id === 'bedroom')!.options?.full).toBe(0.6)
+    expect(unaliased.state.floors[0]!.rooms.find((r) => r.id === 'children')!.options?.full).toBe(0.9)
+
+    // Finding 8 & 10: file-backed look with full=0.1 does not raise fullness to 0.3, and skips unavailable steps to reach reseed
+    const { house: oneBed } = growPlan({ bedrooms: 1, seed: 1 })
+    const fileLookHouse = structuredClone(oneBed!)
+    const bed = fileLookHouse.floors[0]!.rooms.find((r) => r.id === 'bedroom')!
+    bed.from = 'bedroom'
+    bed.seed = 1
+    bed.look = 'minimal.look.json'
+    let fCalls = 0
+    const fileRes = await repairRoom(
+      fileLookHouse,
+      'bedroom',
+      async () => {
+        fCalls++
+        // Accept only on re-seed (reject prune if any)
+        return fCalls === 1
+          ? { answers: { defect: choice('too_cramped', { too_cramped: 0.8, none: 0.2 }) } }
+          : { answers: { defect: choice('none', { none: 0.9, too_cramped: 0.1 }) } }
+      },
+      {
+        maxSteps: 1,
+        files: { 'minimal.look.json': JSON.stringify({ values: { full: 0.1 } }) },
+        propsOptions: { timeout: 30_000 },
+      },
+    )
+    expect(fileRes.improved).toBe(true)
+    const repairedBed = fileRes.state.floors[0]!.rooms.find((r) => r.id === 'bedroom')!
+    // Must never have increased fullness from 0.1 to 0.3!
+    expect(repairedBed.options?.full ?? 0.1).toBeLessThanOrEqual(0.2)
+
+    // Finding 2 & 5: street repairs preserve pinned user plot fields, and runtime `only: 'layout'` is overridden
+    const city: Scenery = {
+      style: 'brownstone',
+      seed: 3,
+      city: { avenues: 2, streets: 3, outskirts: 0, houses: 8 },
+      trees: 0,
+      outside: 'none',
+      changes: { 'block-1-1-s1': { seed: 42, use: 'home' } },
+    }
+    let mCalls = 0
+    const repairedCity = await repairScenery(
+      city,
+      async () =>
+        ++mCalls === 1
+          ? { answers: { defect: choice('monotonous_street', { monotonous_street: 0.8, none: 0.2 }) } }
+          : { answers: { defect: choice('none', { none: 0.9, monotonous_street: 0.1 }) } },
+      {
+        maxSteps: 1,
+        growOptions: { only: 'layout' } as never,
+      },
+    )
+    expect(repairedCity.improved).toBe(true)
+    expect(repairedCity.state.changes?.['block-1-1-s1']).toEqual({ seed: 42, use: 'home' })
+
+    // Finding 6: density edit that crowds out an existing landmark is rejected by the landmark warning gate
+    const alpineWithChapel: Scenery = {
+      style: 'chalet',
+      seed: 1,
+      village: { houses: 40 },
+      water: 'river',
+      landmark: 'chapel',
+    }
+    let lCalls = 0
+    const crowdCheck = await repairScenery(
+      alpineWithChapel,
+      async () => {
+        lCalls++
+        // Reject attempt 0 (trees) so loop reaches attempt 1 (+6 houses -> 46 houses, which loses the chapel site!)
+        if (lCalls <= 2) return { answers: { defect: choice('too_sparse', { too_sparse: 0.8, none: 0.2 }) } }
+        return { answers: { defect: choice('none', { none: 0.9, too_sparse: 0.1 }) } }
+      },
+      { maxSteps: 1, maxAttempts: 3 },
+    )
+    // Attempt 1 (+6 houses) must have been rejected by check (landmark warning or room error), never accepted without chapel
+    const addHousesAttempt = crowdCheck.trace[0]?.attempts.find((a) => a.label.includes('add houses'))
+    expect(addHousesAttempt?.checkOk).toBe(false)
+    expect(crowdCheck.state.village!.houses).toBe(40)
+
+    // Finding 9: multi-storey plan with repeated room kinds evaluates priors.adjacency consistently
+    const multiWishes = {
+      storeys: 2,
+      area: 150,
+      bedrooms: 4,
+      baths: 2,
+      seed: 1,
+      priors: { adjacency: [{ pair: ['children', 'bath'] as ['children', 'bath'], weight: 100 }] },
+    }
+    const multiGrown = growPlan(multiWishes)
+    expect(multiGrown.house).toBeDefined()
+    expect(checkHouse(multiGrown.house!).filter((p) => p.severity === 'error')).toEqual([])
+  }, 60_000)
 })
