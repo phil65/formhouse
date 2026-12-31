@@ -460,7 +460,7 @@ Every home has a living room, a kitchen, a bedroom and, from about 35 m² on, a 
 - **Beside the kitchen** may be a pantry, by the front door a toilet for guests, a study or a utility room, and a storeroom where a corner is left. A small house may have its stairs in the living room.
 - **One storey** has a short hall, or one comes in through the living room or a large kitchen.
 - **Tall, large houses are flats**, one or several around each landing, each with a kitchen and a bath of its own. Wish for `bedrooms`, `baths` or `rooms`, and it is one home. A house is furnished from the ground up as far as some 20 rooms go;
-  the flats above are empty until a [change](#changes) says what furnishes a room: `living-5: { from: living }`.
+  the flats above are empty until a [change](#changes-by-hand) says what furnishes a room: `living-5: { from: living }`.
 
 [`wishes`](house.md#wishes-for-the-rooms) decide before the dice. To compare what a style gives, `bun scripts/plans.ts adobe --draw out/adobe.svg` puts the plans of many seeds on one sheet, and tells how many are different. `bun scripts/sweep.ts adobe` counts homes nobody would move into: a room behind the flat or the bedroom of others, no bath, no kitchen.
 

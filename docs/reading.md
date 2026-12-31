@@ -8,9 +8,9 @@ detail before relying on it. Ideas without a paper of their own are in [generato
 | [Rooms first, the hallway last](#rooms-first-the-hallway-last) | hallways with a bend, as one more type of plan | idea |
 | [Which rooms touch comes first](#which-rooms-touch-comes-first) | patterns of rooms that no cutting gives; neighbours from a sentence | measured: `near` holds, and was mended for two storeys |
 | [From few wishes to a whole list of rooms](#a-survey-and-two-of-its-sources) | what goes together is rolled together, not one by one | idea |
-| [Three plans, each best at something](#three-plans-each-best-at-something) | show what one gives up for what, not one winner | idea, cheap |
+| [Three plans, each best at something](#three-plans-each-best-at-something) | show what one gives up for what, not one winner | tried, not in the package: 69 of 100 usual homes have no second plan |
 | [Large buildings from real ones](#large-buildings-from-real-ones) | schools, hotels and offices: corridors as streets, rooms as plots | a trial for one storey of a school: `growCorridors` |
-| [What comes first in a town](generators.md#what-comes-first) | houses first, or houses and ways in turns | `medina` is being tried |
+| [What comes first in a town](generators.md#what-comes-first) | houses first, or houses and ways in turns | houses first is built: `medina`, a trial with [too much empty ground](https://github.com/phil65/formhouse/issues/192); in turns: idea |
 
 ## Floor plans
 
@@ -23,7 +23,7 @@ What there is: `src/scenery/plans` places hall and stairs, divides the rest by c
 - **What it does**: puts the rooms around a living room, finds those one can't get to from there, and leads the shortest corridor along the walls to them.
 - **For us**: hallways with a bend and houses around a living room, beside the types `hall`, `corridor`, `open` and `shotgun`, compared by the same costs.
 - **Hard**: the corridor is cut out of rooms, which leaves some with an L, and plans know rectangles only. Stairs keep a part of the hall in its place, so houses of one storey first.
-- **Smallest test**: ten seeds of a house with three bedrooms beside those of today. After `medina`, which tries the same principle.
+- **Smallest test**: ten seeds of a house with three bedrooms beside those of today. [`medina`](layouts.md#the-medina) has the same principle for a town.
 - **By the way**: it rolls the number of bedrooms from a census, by how many rooms there are. That could be [weights](weights.md).
 
 ### Which rooms touch comes first
@@ -113,6 +113,11 @@ them (daylight 42 to 78, fitness 18 to 92) have no source in the text: nothing t
   the same search: the best overall, the one with most light, the one with the shortest ways. For an agent or a person that is a choice one can make by looking, and it goes with [many made, the best shown](ideas.md#make-many-show-the-best-2026-12-30).
 - **Hard**: they must look different. Three that differ by half a metre are no choice, so the second and third need another type or another order of rooms.
 - **Smallest test**: `growPlan` for ten usual homes, three plans each, on one sheet: does one see at once what each is good at?
+- **Tried on 2026-12-30, not in the package** ([pull request 93](https://github.com/phil65/formhouse/pull/93), closed): one search by the total, one with light and one with ways counting three times. A second plan had to be better by enough to see and to look different.
+  - Of 100 homes 69 have one plan, 29 two, 2 three. Light gives a second one in 7, for the sum knows little of light: the garden and the sun before the living room and the table.
+  - Plans with lower costs for ways are paid with sizes: 18 of 26 have a warning, mostly a room below its usual size. Whether one really walks less was not measured.
+  - One sees at once that the plans differ, not what each is good at: the sums have to stand beside the drawing.
+  - Who wants to choose takes the steps of `growPlan` one by one: [`planLayout` and `scorePlan`](house.md#the-steps-by-themselves), which gives the parts of the sum.
 - **Does a better search help?** Tried on 2026-12-30, not taken: rooms are put into the spaces of a division from one start, and two at a time change places while the sum gets lower. With four starts, and sixty for the best twelve, 39 of 100 usual homes came out different, the sum fell from 13.95
   to 12.88 in the mean, and 3 instead of 8 bedrooms were behind another room; `growPlan` took twice as long. A decision model that saw both plans took the old one in 24 of the 39. It had been right about all of 30 plans with their rooms in the wrong places, but it also was sure about two pairs that are nearly the same.
   A program that tries seeds with `mark()`/`back()` and [`growPlan`](house.md#a-floor-plan-from-wishes) gets rid of such bedrooms by its own rule (`through`), so the search stayed as it is.
