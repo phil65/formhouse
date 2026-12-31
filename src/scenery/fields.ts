@@ -14,7 +14,7 @@ import { GROUND_KINDS, isTint, kindFault } from './kinds.js'
 import { GARDEN, outsideFault, WORDS } from './outside/words.js'
 import { SHIPPED } from './styles/index.js'
 import { DEEP, WIDE } from './style.js'
-import { HOME, isUse, MOST_USES, USE_NAMES } from './uses.js'
+import { HOME, MOST_USES, PLOT_CONTEXTS, USE_NAMES } from './uses.js'
 import { WATER_WORDS, waterFault, WATERS } from './water/words.js'
 import { MOST_WAYS } from './ways.js'
 
@@ -257,32 +257,68 @@ const useTest = test(
       ? undefined
       : `${joined(PLACES)}, or a list of up to ${MOST_USES} of them`,
 )
+const useWeightsSchema = {
+  type: 'object',
+  properties: Object.fromEntries(
+    USE_NAMES.map((name) => [
+      name,
+      {
+        type: 'number',
+        minimum: 0,
+        maximum: MOST_OFTEN,
+        description: `How often a ${name} is there beside the others.`,
+      },
+    ]),
+  ),
+  additionalProperties: false,
+}
+const contextUsePriorSchema = {
+  type: 'object',
+  properties: {
+    busy: {
+      type: 'number',
+      minimum: 0,
+      maximum: 1,
+      description: 'Probability (0 to 1) that a plot in this site context has a shop, cafe, or trade.',
+    },
+    uses: {
+      ...useWeightsSchema,
+      description: 'Relative weights over building uses for this site context.',
+    },
+  },
+  required: ['uses'],
+  additionalProperties: false,
+}
+const usePriorsSchema = {
+  type: 'object',
+  properties: {
+    contexts: {
+      type: 'object',
+      description: 'Building-use weights and commercial rates conditioned on plot site context.',
+      properties: Object.fromEntries(
+        PLOT_CONTEXTS.map((ctx) => [
+          ctx,
+          { ...contextUsePriorSchema, description: `Priors for plots in the "${ctx}" site context.` },
+        ]),
+      ),
+      additionalProperties: false,
+    },
+    fallback: {
+      ...useWeightsSchema,
+      description: 'Fallback building-use weights when a plot context has no entry.',
+    },
+  },
+  required: ['contexts'],
+  additionalProperties: false,
+}
 const usesTest = test(
   {
-    type: ['object', 'string'],
-    pattern: '^mixed$',
-    properties: Object.fromEntries(
-      USE_NAMES.map((name) => [
-        name,
-        {
-          type: 'number',
-          minimum: 0,
-          maximum: MOST_OFTEN,
-          description: `How often a ${name} is there beside the others.`,
-        },
-      ]),
-    ),
-    additionalProperties: false,
+    oneOf: [{ const: 'mixed' }, useWeightsSchema, usePriorsSchema],
   },
   (v) =>
-    v === 'mixed' ||
-    (isRecord(v) &&
-      Object.entries(v).every(
-        ([name, often]) =>
-          isUse(name) && Number.isFinite(often) && (often as number) >= 0 && (often as number) <= MOST_OFTEN,
-      ))
+    v === 'mixed' || isRecord(v)
       ? undefined
-      : `mixed, or how often each is there, from 0 to ${MOST_OFTEN}, as in { cafe: 3, bakery: 1 }: ${joined(USE_NAMES)}`,
+      : `mixed, how often each is there from 0 to ${MOST_OFTEN} as in { cafe: 3, bakery: 1 }, or site-conditioned priors { contexts: { ... } }: ${joined(USE_NAMES)}`,
 )
 export const OUTSIDE: Shape = { fields: WORDS, needed: [] }
 /** What `changes` says about a plot that is to have a house, or about a thing outside. */
@@ -405,7 +441,7 @@ export const SCENERY: Shape = {
     },
     uses: {
       must: usesTest,
-      text: 'Shops, cafes and more where many come by: how often each is there beside the others, or mixed; left out, only homes.',
+      text: 'Shops, cafes and more where many come by: how often each is there beside the others, mixed, or site-conditioned UsePriors ({ contexts, fallback? }); left out, only homes.',
     },
     landmark: {
       must: test({ type: 'string', examples: LANDMARKS }, named),

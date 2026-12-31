@@ -1,6 +1,6 @@
 # What is usual in a place
 
-Ideas of the owner, tried and built on 2026-12-30: weights in a look, and `placeFrom`, which makes a place of a sentence. [`homeFrom` and `roomFrom`](#a-home-and-a-room) do the same for one home and one room. For programmable algorithmic bricks built on `Decide` — compiled spatial/floor-plan priors and critique-guided local repair — see [decision-bricks.md](decision-bricks.md).
+Ideas of the owner, tried and built on 2026-12-30: weights in a look, and `placeFrom`, which makes a place of a sentence. [`homeFrom` and `roomFrom`](#a-home-and-a-room) do the same for one home and one room, and [compiled priors](#compiled-priors) compile site-conditioned building uses and household floor-plan preferences into plain data.
 
 ## Three layers
 
@@ -108,6 +108,42 @@ A [decision model](https://openrouter.ai/docs/guides/features/decisions) fits th
   velvet sofas 0.82, style `harbour` 1.00. "A quiet Japanese mountain village with an inn": `machiya` 0.97, and drum shades on tripods.
 - **Not tried**: numbers. The API has `extract_estimate` with a least and a most, which gives a distribution.
 - **What would make the answers better**: a word of meaning for each value of an enum. Today the model hears only `tripod` and `plate`.
+
+## Compiled priors
+
+Ask a decision model **once** for a plain-JSON prior table, then grow towns and floor plans deterministically with zero further model calls. The compiled tables can be saved in a scenery or wish file, inspected, edited by hand, or written directly by an agent without any model.
+
+### Spatial building-use priors (`compileUsePriors` → `scenery.uses`)
+
+A flat `uses` map gives every street the same mix. `compileUsePriors` asks one batched request (13 `noul`/`choice` questions) for commercial activity (`busy`, 0–1) and building-use weights conditioned on each plot's site context (`plotContext(plot)`: `square`, `water`, `corner`, `main`, `lane`, `edge`), plus a `fallback`:
+
+```ts
+import { compileUsePriors, growScenery, placeFrom } from 'formhouse/scenery'
+
+const { scenery } = await placeFrom('1890s alpine spa town', decide)
+const { priors, missing } = await compileUsePriors('1890s alpine spa town', decide)
+// priors is plain JSON: { contexts: { square: { busy: 0.92, uses: { cafe: 55, bakery: 25 } }, edge: { busy: 0.05, uses: { workshop: 70 } } }, fallback: { ... } }
+
+const { grown } = await growScenery({ ...scenery, uses: priors })
+```
+
+- **`scenery.uses`** accepts `'mixed'`, a flat `{ cafe: 3, bakery: 1 }` map, or a `UsePriors` object (`{ contexts, fallback? }`), so the scenery stays self-contained and reproducible. `checkScenery` and `SCENERY_SCHEMA` validate all three forms.
+- **`usesAt(priors, plot, seed)`** evaluates `UsePriors` directly per plot; contexts without positive weights fall back to `fallback`, then to the usual `USES` mix, while `busy: 0` keeps a context residential.
+- **`plotContext`**, **`PLOT_CONTEXTS`**, **`isUsePriors`**, and **`usePriorsQuestions`** are exported from `formhouse/scenery`.
+
+### Household floor-plan priors (`compilePlanPriors` → `PlanWishes.priors`)
+
+`compilePlanPriors` asks one batched request (18 `choice` questions) about a household brief and synthesizes plain-JSON `PlanPriors`: room-pair `adjacency` (`-100..100`), window `orientation` (`garden`, `sun`, `street`), and room `sizeEmphasis` multipliers (`0.5..1.5`).
+
+```ts
+import { compilePlanPriors, growPlan } from 'formhouse/scenery'
+
+const { priors, missing } = await compilePlanPriors('Musician couple who cook and host dinners', decide)
+const { house } = growPlan({ bedrooms: 2, rooms: ['dining', 'study'], priors })
+```
+
+- **Pure additive scoring:** `scorePlan`, `planLayout`, and `growPlan` apply `priors` as additive terms in `neighbours`, `light`, and `sizes`, leaving plans bit-for-bit unchanged when `priors` is omitted.
+- Both `compileUsePriors` and `compilePlanPriors` take `{ signal }`, ignore refusals and malformed answers (recording their keys in `missing`), and never call the network themselves.
 
 ## Asked by a host
 

@@ -1,5 +1,6 @@
 /** What is wrong with a scenery, with the field and what to write instead. */
 import { closest } from '../house/find.js'
+import { MOST_OFTEN } from '../house/look.js'
 import { type Fault, type Problem, problemsIn, unshared } from '../house/problem.js'
 import type { House } from '../house/schema.js'
 import { isRecord, test, type Test } from '../house/shapes.js'
@@ -41,6 +42,7 @@ import { landOf } from './said.js'
 import { WATERS, type WaterSaid, type Wished } from './water/words.js'
 import { isThingId, isWayChange } from './outside/ids.js'
 import type { OutsideSaid } from './outside/words.js'
+import { isUse, PLOT_CONTEXTS, USE_NAMES } from './uses.js'
 import { MOST_WAYS, wayId } from './ways.js'
 
 /** So many wrong ids are told which ones are like them: comparing takes a while. */
@@ -248,11 +250,115 @@ function layoutFaults(value: Fields): Fault[] {
   return faults.length ? faults : drawingFaults(value as unknown as Drawn)
 }
 
+function useWeightFaults(table: Fields, where: string): Fault[] {
+  return Object.entries(table).flatMap(([name, weight]): Fault[] => {
+    if (!isUse(name)) {
+      const [like] = closest(name, USE_NAMES, 1)
+      const instead = like ? `did you mean "${like}"?` : `there are ${joined(USE_NAMES)}`
+      return [{ message: `${where}: no use is called "${name}"; ${instead}`, item: table, key: name }]
+    }
+    if (weight === undefined) return []
+    if (typeof weight !== 'number' || !Number.isFinite(weight) || weight < 0 || weight > MOST_OFTEN) {
+      return [
+        {
+          message: `${where}: "${name}" must be a number from 0 to ${MOST_OFTEN}, got ${got(weight)}`,
+          item: table,
+          key: name,
+        },
+      ]
+    }
+    return []
+  })
+}
+
+function usesFaults(uses: Fields): Fault[] {
+  if (!('contexts' in uses) && !('fallback' in uses)) return useWeightFaults(uses, 'uses')
+  const faults: Fault[] = []
+  for (const key of Object.keys(uses)) {
+    if (key !== 'contexts' && key !== 'fallback') {
+      faults.push({
+        message: `uses: no field is called "${key}"; a use-prior table takes contexts and optional fallback`,
+        item: uses,
+        key,
+      })
+    }
+  }
+  if (!('contexts' in uses) || !isRecord(uses.contexts)) {
+    faults.push({
+      message: `uses: contexts must be an object by site context (${joined(PLOT_CONTEXTS)}), got ${got(uses.contexts)}`,
+      item: uses,
+      key: 'contexts',
+    })
+  } else {
+    for (const [ctx, entry] of Object.entries(uses.contexts)) {
+      if (!(PLOT_CONTEXTS as readonly string[]).includes(ctx)) {
+        const [like] = closest(ctx, PLOT_CONTEXTS, 1)
+        const instead = like ? `did you mean "${like}"?` : `there are ${joined(PLOT_CONTEXTS)}`
+        faults.push({
+          message: `uses.contexts: no site context is called "${ctx}"; ${instead}`,
+          item: uses.contexts,
+          key: ctx,
+        })
+        continue
+      }
+      if (entry === undefined) continue
+      if (!isRecord(entry)) {
+        faults.push({
+          message: `uses.contexts.${ctx}: must be an object with uses and optional busy, got ${got(entry)}`,
+          item: uses.contexts,
+          key: ctx,
+        })
+        continue
+      }
+      for (const key of Object.keys(entry)) {
+        if (key !== 'busy' && key !== 'uses') {
+          faults.push({
+            message: `uses.contexts.${ctx}: no field is called "${key}"; only busy and uses are allowed`,
+            item: entry,
+            key,
+          })
+        }
+      }
+      if (
+        entry.busy !== undefined &&
+        (typeof entry.busy !== 'number' || !Number.isFinite(entry.busy) || entry.busy < 0 || entry.busy > 1)
+      ) {
+        faults.push({
+          message: `uses.contexts.${ctx}: busy must be a number from 0 to 1, got ${got(entry.busy)}`,
+          item: entry,
+          key: 'busy',
+        })
+      }
+      if (!isRecord(entry.uses)) {
+        faults.push({
+          message: `uses.contexts.${ctx}: uses must be weights over ${joined(USE_NAMES)}, got ${got(entry.uses)}`,
+          item: entry,
+          key: 'uses',
+        })
+      } else {
+        faults.push(...useWeightFaults(entry.uses, `uses.contexts.${ctx}.uses`))
+      }
+    }
+  }
+  if (uses.fallback !== undefined) {
+    if (!isRecord(uses.fallback)) {
+      faults.push({
+        message: `uses: fallback must be weights over ${joined(USE_NAMES)}, got ${got(uses.fallback)}`,
+        item: uses,
+        key: 'fallback',
+      })
+    } else {
+      faults.push(...useWeightFaults(uses.fallback, 'uses.fallback'))
+    }
+  }
+  return faults
+}
+
 /** Everything that can be said without knowing the style. */
 function shapeFaults(value: unknown, styles: readonly string[]): Fault[] {
   if (!isRecord(value))
     return [{ message: 'a scenery has fields: style, village, city or layout, and more', item: value }]
-  const { ground, village, city, changes, options, outside, water, trees, layout } = value
+  const { ground, village, city, changes, options, outside, water, trees, layout, uses } = value
   const style = { ...SCENERY.fields.style!, must: styleIn(styles) }
   return [
     ...fieldFaults('', value, { ...SCENERY, fields: { ...SCENERY.fields, style } }),
@@ -268,6 +374,7 @@ function shapeFaults(value: unknown, styles: readonly string[]): Fault[] {
       ? wayFaults('village', [village.ways as string[]])
       : []),
     ...(isRecord(city) ? [...fieldFaults('city', city, CITY), ...cityFaults(city)] : []),
+    ...(isRecord(uses) ? usesFaults(uses) : []),
     ...(isRecord(changes) ? changeFaults(changes, value) : []),
   ]
 }

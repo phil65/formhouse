@@ -64,8 +64,8 @@ export const USE_NAMES = Object.keys(USES) as UseName[]
 export const HOME = 'home'
 export type Used = UseName | typeof HOME
 
-/** How often each is there beside the others, or `mixed`: as usual. */
-export type UsesSaid = 'mixed' | Partial<Record<UseName, number>>
+/** How often each is there beside the others, `mixed`: as usual, or compiled site-conditioned `UsePriors`. */
+export type UsesSaid = 'mixed' | Partial<Record<UseName, number>> | UsePriors
 
 /** Site contexts derived purely from a plot's geometry and surroundings (`StylePlot`). */
 export const PLOT_CONTEXTS = ['square', 'water', 'corner', 'main', 'lane', 'edge'] as const
@@ -79,7 +79,7 @@ export interface ContextUsePrior {
   uses: Partial<Record<UseName, number>>
 }
 
-/** Plain serializable spatial-use prior table: save, edit by hand, and pass to `usesAt` or `growScenery`. */
+/** Plain serializable spatial-use prior table: save, edit by hand, and assign to `scenery.uses` or pass to `usesAt`. */
 export interface UsePriors {
   /** Weights and commercial rates conditioned on plot site context. */
   contexts: Partial<Record<PlotContext, ContextUsePrior>>
@@ -93,17 +93,23 @@ function isUseWeightTable(value: unknown): value is Partial<Record<UseName, numb
   if (!isRecord(value)) return false
   return Object.entries(value).every(
     ([name, weight]) =>
-      weight === undefined || (isUse(name) && typeof weight === 'number' && Number.isFinite(weight) && weight >= 0),
+      isUse(name) && (weight === undefined || (typeof weight === 'number' && Number.isFinite(weight) && weight >= 0)),
   )
 }
 
 export function isUsePriors(value: unknown): value is UsePriors {
   if (!isRecord(value) || !isRecord(value.contexts)) return false
+  for (const key of Object.keys(value)) {
+    if (key !== 'contexts' && key !== 'fallback') return false
+  }
   if (value.fallback !== undefined && !isUseWeightTable(value.fallback)) return false
   for (const [ctx, entry] of Object.entries(value.contexts)) {
     if (!(PLOT_CONTEXTS as readonly string[]).includes(ctx)) return false
     if (entry === undefined) continue
     if (!isRecord(entry)) return false
+    for (const key of Object.keys(entry)) {
+      if (key !== 'busy' && key !== 'uses') return false
+    }
     if (
       entry.busy !== undefined &&
       (typeof entry.busy !== 'number' || !Number.isFinite(entry.busy) || entry.busy < 0 || entry.busy > 1)
@@ -145,10 +151,11 @@ function hasPositiveWeights(table: Partial<Record<UseName, number>> | undefined)
 
 /**
  * What the houses on a plot are for, along the street; empty where people only live. A style takes as many as it has fronts.
- * It goes by the plot alone, so one more house or another one next door changes nothing here. When optional compiled
- * `priors` are provided, commercial activity and use weights are conditioned on `plotContext(plot)`.
+ * It goes by the plot alone, so one more house or another one next door changes nothing here. When `said` is a compiled
+ * `UsePriors` table, commercial activity and use weights are conditioned on `plotContext(plot)`.
  */
-export function usesAt(said: UsesSaid, plot: StylePlot, seed: number, priors?: UsePriors): UseName[] {
+export function usesAt(said: UsesSaid, plot: StylePlot, seed: number): UseName[] {
+  const priors = isUsePriors(said) ? said : undefined
   const ctx = priors ? priors.contexts[plotContext(plot)] : undefined
   const active = ctx?.busy !== undefined ? Math.max(0, Math.min(1, ctx.busy)) : busy(plot)
   if (chance(seed, plot.id, 'busy') >= active) return []
@@ -160,9 +167,8 @@ export function usesAt(said: UsesSaid, plot: StylePlot, seed: number, priors?: U
         : undefined
     : undefined
   const often = (name: UseName) => {
-    if (!priorTable) return said === 'mixed' ? USES[name].often : (said[name] ?? 0)
-    const w = priorTable[name] ?? 0
-    return said === 'mixed' ? w : (said[name] ?? 0) * w
+    if (priors) return priorTable ? (priorTable[name] ?? 0) : USES[name].often
+    return said === 'mixed' ? USES[name].often : ((said as Partial<Record<UseName, number>>)[name] ?? 0)
   }
   const fits = ({ least: [wide, deep] }: Use) => plot.wide >= wide + WALLS && plot.deep >= deep + WALLS
   const all = USE_NAMES.filter((name) => often(name) > 0 && fits(USES[name]))

@@ -3,7 +3,7 @@
  * matrix over `USES`, then run pure deterministic code across any number of plots with zero further model calls.
  */
 import type { Weights } from '../../house/schema.js'
-import { Answers, type Decide, type Stop } from '../sentence/answers.js'
+import { Answers, type Decide, type PlaceOptions } from '../sentence/answers.js'
 import { type ChoiceQuestion, noul, type PlaceQuestion } from '../sentence/asked.js'
 import {
   type ContextUsePrior,
@@ -22,11 +22,11 @@ export { type ContextUsePrior, isUsePriors, PLOT_CONTEXTS, type PlotContext, plo
 
 export interface CompilePriorsOptions {
   /** Stops the request before or during the `decide` call. */
-  signal?: Stop
+  signal?: PlaceOptions['signal']
 }
 
 export interface CompiledUsePriors {
-  /** Plain JSON spatial-use priors for `usesAt` and `growScenery(..., { usePriors })`. */
+  /** Plain JSON spatial-use priors for `scenery.uses` and `usesAt`. */
   priors: UsePriors
   /** Of 100 how well each choice option fit, best first, by question key. */
   weights: Record<string, Weights>
@@ -85,7 +85,7 @@ const roundRate = (value: number) => Math.round(Math.max(0, Math.min(1, value)) 
 
 /**
  * Compile a location-conditioned building-use prior matrix from a brief in ONE batched `decide` request.
- * The returned `priors` are plain JSON data that `usesAt` and `growScenery` evaluate deterministically with zero model calls.
+ * The returned `priors` are plain JSON data that go straight into `scenery.uses` and evaluate deterministically with zero model calls.
  */
 export async function compileUsePriors(
   brief: string,
