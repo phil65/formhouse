@@ -17,20 +17,16 @@ export const options: Options = {
     default: 1.3,
   },
   shelter: {
-    type: 'boolean',
-    default: true,
-    description: 'A glass shelter with roof; false leaves only the stop post and sign',
+    type: 'string',
+    enum: ['poster', 'glass', 'none'],
+    default: 'poster',
+    description: 'Glass shelter with a poster panel, all-glass shelter, or stop post only',
   },
   mode: {
     type: 'string',
     enum: ['bus', 'tram', 'rail'],
     default: 'bus',
     description: 'What stops here, shown on the sign',
-  },
-  poster: {
-    type: 'boolean',
-    default: true,
-    description: 'A picture at one end instead of glass',
   },
   seat: {
     type: 'boolean',
@@ -67,9 +63,10 @@ export const options = {
   width: { type: 'number', minimum: 2.4, maximum: 5, multipleOf: 0.1, default: 3.6 },
   depth: { type: 'number', minimum: 1, maximum: 1.8, multipleOf: 0.1, default: 1.3 },
   shelter: {
-    type: 'boolean',
-    default: true,
-    description: 'A glass shelter with roof; false leaves only the stop post and sign',
+    type: 'string',
+    enum: ['poster', 'glass', 'none'],
+    default: 'poster',
+    description: 'Glass shelter with a poster panel, all-glass shelter, or stop post only',
   },
   mode: {
     type: 'string',
@@ -77,7 +74,6 @@ export const options = {
     default: 'bus',
     description: 'What stops here, shown on the sign',
   },
-  poster: { type: 'boolean', default: true, description: 'A picture at one end instead of glass' },
   seat: { type: 'boolean', default: true, description: 'A bench for those who wait' },
   wood: { type: 'string', format: 'color', default: '#b38a5e' },
   metal: { type: 'string', format: 'color', default: '#3b3d40' },
@@ -89,7 +85,7 @@ const HIGH = 2.45
 export default function busstop(_: Where, _dice: Dice, set: OptionsOf<typeof options>) {
   const { width, depth, metal, accent } = set
   const label = set.mode.toUpperCase()
-  if (!set.shelter) {
+  if (set.shelter === 'none') {
     return {
       name: 'Bus stop',
       parts: [
@@ -116,7 +112,7 @@ export default function busstop(_: Where, _dice: Dice, set: OptionsOf<typeof opt
       part('rail', { shape: 'box', size: [2 * x, 0.05, 0.05], at: [0, back, 0.3], surface: metal }),
       part('upper rail', { shape: 'box', size: [2 * x, 0.05, 0.05], at: [0, back, 2.2], surface: metal }),
       part('end glass', { shape: 'box', size: [0.02, back * 1.35 - 0.08, 1.85], at: [x, back * 0.325, 0.35], surface: 'glass' }),
-      set.poster
+      set.shelter === 'poster'
         ? [
             part('frame', { shape: 'box', size: [0.1, back * 1.35 - 0.08, 1.95], at: [-x, back * 0.325, 0.3], surface: metal }),
             part('poster', { shape: 'box', size: [0.112, back * 1.35 - 0.2, 1.75], at: [-x, back * 0.325, 0.4], surface: '#efe8d8' }),

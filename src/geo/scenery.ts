@@ -849,7 +849,7 @@ function poiPieceSpec(poi: GeoPoi): PoiPieceSpec | undefined {
   switch (poi.kind) {
     case 'bus_stop': {
       const unsheltered = poi.shelter === false
-      const options = unsheltered ? { shelter: false } : undefined
+      const options = unsheltered ? { shelter: 'none' } : undefined
       return {
         from: 'busstop',
         setback: unsheltered ? 0.75 : 1.15,
@@ -863,7 +863,7 @@ function poiPieceSpec(poi: GeoPoi): PoiPieceSpec | undefined {
       const options: Record<string, number | string | boolean> = {
         accent: '#2f6f8f',
         mode: 'tram',
-        ...(unsheltered ? { shelter: false } : {}),
+        ...(unsheltered ? { shelter: 'none' } : {}),
       }
       return {
         from: 'busstop',

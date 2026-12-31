@@ -858,7 +858,7 @@ describe('geo core regression tests', () => {
     // Unsheltered tram stop south of y = 0 -> y = -3.75, facing north (180 deg) toward the road.
     expect(tram!.at[1]).toBeCloseTo(-3.75, 2)
     expect(tram!.rotation).toBeCloseTo(180, 1)
-    expect(tram!.options).toEqual({ accent: '#2f6f8f', mode: 'tram', shelter: false })
+    expect(tram!.options).toEqual({ accent: '#2f6f8f', mode: 'tram', shelter: 'none' })
 
     const { grown, problems } = await growScenery(res.scenery)
     expect(problems).toEqual([])

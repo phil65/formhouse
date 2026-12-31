@@ -37,7 +37,7 @@ export const isThingId = (id: string, ways: readonly Pick<Way, 'id'>[], garden =
 export function thingHalf(from: string, options?: Record<string, number | string | boolean>): P2 {
   switch (from) {
     case 'busstop': {
-      if (options?.shelter === false) return [0.3, 0.3]
+      if (options?.shelter === 'none') return [0.3, 0.3]
       const width =
         typeof options?.width === 'number' && Number.isFinite(options.width)
           ? Math.max(2.4, Math.min(5, options.width))
