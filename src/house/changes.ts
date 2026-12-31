@@ -48,13 +48,17 @@ export function keptBelow(was: Change, over: Change): Change {
 }
 
 type Within = NonNullable<Change['changes']>
-/** What makes these changes to what is in a thing of those its program gave it. */
+/** What makes these changes to what is in a thing of those its program gave it: only what is different. */
 export const changesOver = (was: Within, now: Within): Within =>
   Object.fromEntries([
     ...Object.keys(was).flatMap((id) => (Object.hasOwn(now, id) ? [] : [[id, null] as const])),
-    ...Object.entries(now).map(([id, change]) => {
-      const [old, own] = [was[id], change].map((one) => (typeof one === 'object' ? one?.changes : undefined))
-      return [id, old && own ? { ...(change as Change), changes: changesOver(old, own) } : change] as const
+    ...Object.entries(now).flatMap(([id, change]) => {
+      const old = was[id]
+      if (JSON.stringify(old) === JSON.stringify(change)) return []
+      // What another file was told is none of its business.
+      if (!change || typeof change !== 'object' || typeof old !== 'object' || !old?.changes || old.from !== change.from)
+        return [[id, change] as const]
+      return [[id, { ...change, changes: changesOver(old.changes, change.changes ?? {}) }] as const]
     }),
   ])
 /** Once they are laid over those there is nothing left to take away. */

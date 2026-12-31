@@ -121,7 +121,8 @@ function split(
       const { changes: within, ...fields } = change
       const parts = new Set(thing.parts?.map((part) => part.name))
       const [here, gone] = [true, false].map((is) =>
-        Object.fromEntries(Object.entries(within).filter(([part]) => parts.has(part) === is)),
+        // One that is taken away waits: a piece with parts of its own has none.
+        Object.fromEntries(Object.entries(within).filter(([part, one]) => (parts.has(part) && one !== null) === is)),
       ) as [Changes, Changes]
       if (Object.keys(gone).length) later[name] = { changes: gone }
       if (Object.keys(here).length || Object.keys(fields).length)
