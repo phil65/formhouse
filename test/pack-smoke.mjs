@@ -41,7 +41,7 @@ try {
   // Those have only types.
   const load = (some) =>
     some.map((entry) =>
-      /\/(piece|room|home)$/.test(entry)
+      /\/(piece|room|suite|home)$/.test(entry)
         ? `await import('${entry}')`
         : `assert.ok(Object.keys(await import('${entry}')).length, '${entry}')`,
     )

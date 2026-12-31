@@ -5,6 +5,7 @@
 import type { Meta } from '../meta.js'
 import { STANDARD, isStandard } from '../pieces/index.js'
 import { isStandardRoom, STANDARD_ROOM } from '../rooms/index.js'
+import { isStandardSuite, STANDARD_SUITE } from '../suites/index.js'
 import { type OptionsSchema, schemaOf } from '../sandbox/options.js'
 import { ours } from '../sandbox/ours.js'
 
@@ -48,3 +49,19 @@ export async function standardRoom(name: string): Promise<StandardPiece | undefi
 
 export const standardRooms = async (): Promise<StandardPiece[]> =>
   Promise.all(Object.keys(STANDARD_ROOM).map(async (name) => (await standardRoom(name))!))
+
+/** The furniture suites that come along: their names, with a line each. */
+export const STANDARD_SUITES: Readonly<Record<string, string>> = Object.fromEntries(
+  Object.entries(STANDARD_SUITE).map(([name, { meta }]) => [name, meta.about]),
+)
+
+/** One of them by its name, with its options and the text of its file; nothing for any other name. */
+export async function standardSuite(name: string): Promise<StandardPiece | undefined> {
+  if (!isStandardSuite(name)) return undefined
+  const { meta, load } = STANDARD_SUITE[name]!
+  const { default: text, options } = await load()
+  return { name, ...meta, options: schemaOf(options), text: ours(text) }
+}
+
+export const standardSuites = async (): Promise<StandardPiece[]> =>
+  Promise.all(Object.keys(STANDARD_SUITE).map(async (name) => (await standardSuite(name))!))

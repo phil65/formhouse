@@ -68,9 +68,12 @@ import { heard, optionFaults, type Options, type OptionsSchema, schemaOf, taken,
 import { controlsOf } from './controls.js'
 import { modelProp } from './model.js'
 import { onto } from './onto.js'
-import { standardPiece, standardRoom } from './standard.js'
+import { standardPiece, standardRoom, standardSuite } from './standard.js'
 import type { RoomProgram } from './room.js'
+import type { SuiteProgram } from './suite.js'
+import type { PlacedSuite, SuiteInfo, SuiteRequest } from './furnish.js'
 import type { About, Placed, PropProgram } from './program.js'
+import type { Place, Places } from '../house/place.js'
 
 /** Milliseconds for all props of a house, however many there are; one run may take 3000. */
 export const ALL = 15_000
@@ -183,9 +186,12 @@ const behind = (file: string, { line, message }: PropFault) =>
 /** With what somebody has changed about it, and as it was before that. */
 type ChangedPut = Placed & { by?: Change; was?: Placed }
 export type Text = ReturnType<typeof textIn>
-type Reader = ((name: string) => Promise<Text>) & { rooms?: Map<string, RoomProgram> }
+type Reader = ((name: string) => Promise<Text>) & {
+  rooms?: Map<string, RoomProgram>
+  suites?: Map<string, SuiteProgram>
+}
 
-/** The reader lasts for one house or place. Rooms can share a program, but each runs it from the start. */
+/** The reader lasts for one house or place. Rooms and suites can share a program, but each runs it from the start. */
 export function reader(files: Files, read: ReadProp | undefined): Reader {
   const texts = new Map<string, Promise<Text>>()
   const readOne = async (name: string) =>
@@ -195,7 +201,7 @@ export function reader(files: Files, read: ReadProp | undefined): Reader {
     texts.set(name, text)
     return text
   }
-  return Object.assign(find, { rooms: new Map<string, RoomProgram>() })
+  return Object.assign(find, { rooms: new Map<string, RoomProgram>(), suites: new Map<string, SuiteProgram>() })
 }
 /** The program of a piece: a kind the host has no file for is the one that comes along. */
 const programIn =
@@ -524,6 +530,7 @@ export async function runHouse(
   let of = await run([...house.objects, ...things])
   const rooms = house.floors.flatMap((floor) => floor.rooms.filter(isFurnished).map((room) => ({ floor, room })))
   const programs = textOf.rooms ?? new Map<string, RoomProgram>()
+  const suites = textOf.suites ?? new Map<string, SuiteProgram>()
   const old = before && knownRooms.get(before.of)
   // What was known of a room stays known while the house is without it: a change that was refused is tried again.
   if (!rooms.length && !old?.size) return of
@@ -555,6 +562,8 @@ export async function runHouse(
       const text = await programIn(heardText, standardRoom)(from)
       const made = await furnish(told, {
         programs,
+        suites,
+        suiteText: programIn(heardText, standardSuite),
         from,
         text,
         look,
@@ -778,6 +787,10 @@ export const propOptions = async (text: string, work?: OptionsWork): Promise<Fil
 export const roomOptions = async (text: string, work?: OptionsWork): Promise<FileOptions> =>
   optionsOf((await import('./room.js')).roomProgramOf, text, work)
 
+/** The same for the file of a furniture suite. */
+export const suiteOptions = async (text: string, work?: OptionsWork): Promise<FileOptions> =>
+  optionsOf((await import('./suite.js')).suiteProgramOf, text, work)
+
 type OptionsWork = Pick<PropsOptions, 'timeout' | 'signal'>
 interface FileOptions {
   schema?: OptionsSchema
@@ -928,6 +941,126 @@ export async function checkRoom(
 const without = ({ from: _, options: __, seed: ___, look: ____, changes: _____, ...room }: Room): Room => room
 const defined = <T extends object>(fields: T): Partial<T> =>
   Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)) as Partial<T>
+
+export type { PlacedSuite, SuiteInfo, SuiteRequest }
+
+/** Footprint, drop order and options of a standard or custom furniture suite, without needing a house. */
+export async function suiteInfo(
+  name: string,
+  options: Record<string, unknown> = {},
+  files: Files = {},
+  { timeout = ALL, signal, read, place }: Omit<PropsOptions, 'before'> & { place?: Place } = {},
+): Promise<SuiteInfo> {
+  const end = performance.now() + timeout
+  const textOf = reader(files, read)
+  const { inspectSuite } = await import('./furnish.js')
+  const { info, faults } = await inspectSuite(
+    name,
+    options as Values,
+    {
+      suites: textOf.suites!,
+      suiteText: programIn(textOf, standardSuite),
+      limits: () => ({ timeout: end - performance.now(), signal }),
+    },
+    place,
+  )
+  if (!info) throw new Error(faults[0]?.message ?? `suite "${name}" could not be read`)
+  return info
+}
+
+/**
+ * Places a standard or custom furniture suite into a house using the shared room-furnishing engine.
+ * Emits ordinary `HouseObject`s (no new house-format kind); leaves the house unchanged if it doesn't fit.
+ */
+export async function placeSuite(
+  house: WrittenHouse,
+  name: string,
+  request: SuiteRequest | Places,
+  files: Files = {},
+  {
+    timeout = ALL,
+    signal,
+    before,
+    read,
+    filledHouse,
+  }: PropsOptions & {
+    /** Optional pre-filled view of `house` (e.g. from `draft` in the `run` tool) so rooms are not furnished unexpectedly. */
+    filledHouse?: House
+  } = {},
+): Promise<PlacedSuite & { of: FindProp }> {
+  refuseOthers(house)
+  const end = performance.now() + timeout
+  const textOf = reader(files, read)
+  const work = { signal, before, around: aroundIn(house), textOf, programs: new Map() }
+  const run = (all: readonly NamedProp[], more?: FindProp) =>
+    runProps(all, files, { ...work, timeout: Math.max(0, end - performance.now()), more })
+  let of = await run(house.objects, before?.of)
+  const view = filledHouse ?? filled(house, of)
+  const looks = [house.look].filter((one) => one !== undefined)
+  const { look } = await lookFrom({ looks, roll: BY_ITSELF }, textOf)
+  const { furnishSuite } = await import('./furnish.js')
+  const placed = await furnishSuite(house, view, name, request, {
+    suites: textOf.suites!,
+    suiteText: programIn(textOf, standardSuite),
+    look,
+    limits: () => ({ timeout: end - performance.now(), signal }),
+    run: async (more) => (of = await run(more, of)),
+  })
+  return { ...placed, of }
+}
+
+export interface SuiteCheck {
+  ok: boolean
+  minSize: P2
+  idealSize?: P2
+  drop: string[]
+  dropped: string[]
+  objects: HouseObject[]
+  problems: PropFault[]
+  house: FilledHouse
+}
+export interface SuiteCheckOptions extends Omit<PropsOptions, 'before'> {
+  house?: WrittenHouse
+  place?: Places
+  options?: Values
+  seed?: number | string
+  prefix?: string
+  files?: Files
+}
+
+/** The file of a furniture suite by itself, for testing and authoring custom `*.suite.ts` files. */
+export async function checkSuite(
+  text: string,
+  { house = trialRoom(), place = { room: TRIAL }, options, seed, prefix, files, ...work }: SuiteCheckOptions = {},
+): Promise<SuiteCheck> {
+  refuseOthers(house)
+  const all = { ...files, 'check.suite.ts': text }
+  const request: SuiteRequest = {
+    place,
+    ...(options !== undefined && { options }),
+    ...(seed !== undefined && { seed }),
+    ...(prefix !== undefined && { prefix }),
+  }
+  const placed = await placeSuite(house, 'check.suite.ts', request, all, work)
+  const { problems: aside } = await suiteOptions(text, work)
+  const full = filled(placed.house, placed.of)
+  return {
+    ok: placed.ok,
+    minSize: placed.minSize,
+    ...(placed.idealSize && { idealSize: placed.idealSize }),
+    drop: (await suiteInfo('check.suite.ts', options, all, work).catch(() => undefined))?.drop ?? [],
+    dropped: placed.dropped,
+    objects: placed.objects,
+    problems: [
+      ...placed.faults,
+      ...aside,
+      ...(!placed.ok && placed.reason && !placed.faults.length
+        ? [{ severity: 'warning' as const, message: placed.reason }]
+        : []),
+    ],
+    house: full,
+  }
+}
 
 const TRIAL = 'room'
 function trialRoom(): House {
