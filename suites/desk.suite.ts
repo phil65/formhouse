@@ -33,7 +33,7 @@ export default function desk(where: Where, dice: Dice, set: OptionsOf<typeof opt
   })
 
   const byPlace = (place: Place, width: number): Things => {
-    const clears = place.clear !== undefined ? [place.clear] : [0.8, 0.7]
+    const clears = place.clear !== undefined ? [place.clear] : place.next_to !== undefined ? [0] : [0.8, 0.7]
     return [
       thing('desk', {
         from: 'desk',

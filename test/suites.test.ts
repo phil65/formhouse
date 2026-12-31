@@ -502,3 +502,186 @@ describe('agent run tool integration', () => {
     expect(store.house.objects).toHaveLength(beforeCount)
   })
 })
+
+describe('cross-review regression guards', () => {
+  test('next_to: "desk" places the new desk beside the old one and its chair in front of the NEW desk', async () => {
+    const existingDesk: HouseObject = {
+      id: 'desk',
+      type: 'desk',
+      floor: 'ground',
+      position: [1.5, 4.5],
+      rotation: 0,
+      size: [1.4, 0.66, 0.75],
+    }
+    const existingChair: HouseObject = {
+      id: 'old-chair',
+      type: 'chair',
+      floor: 'ground',
+      position: [1.5, 3.85],
+      rotation: 180,
+      size: [0.44, 0.58, 0.85],
+    }
+    const house = rectHouse(6, 5, { objects: [existingDesk, existingChair] })
+    const placed = await placeSuite(house, 'desk', { room: 'living', next_to: 'desk', options: { width: 1.2 } })
+    expect(placed.ok).toBe(true)
+    const desk2 = placed.objects.find((o) => o.id === 'desk-2')!
+    const chair = placed.objects.find((o) => o.id === 'chair')!
+    expect(desk2).toBeDefined()
+    expect(chair).toBeDefined()
+    // Chair must be closer to desk-2 than to the old desk!
+    const dist = (a: HouseObject, b: HouseObject) =>
+      Math.hypot(a.position[0] - b.position[0], a.position[1] - b.position[1])
+    expect(dist(chair, desk2)).toBeLessThan(dist(chair, existingDesk))
+  })
+
+  test('within works in outdoor zones even when not covering the zone centre', async () => {
+    const terrace = {
+      id: 'terrace',
+      name: 'Terrace',
+      outline: [
+        [0, -6],
+        [10, -6],
+        [10, -1],
+        [0, -1],
+      ] as P2[],
+      surface: 'stone',
+    }
+    const westHalf: Rect = [0.2, -5.8, 4.5, -1.2]
+    const placed = await placeSuite(rectHouse(5, 4, { zones: [terrace] }), 'dining', {
+      room: 'terrace',
+      within: westHalf,
+      options: { seats: 4 },
+    })
+    expect(placed.ok).toBe(true)
+    const { house: filled } = await fillProps(placed.house, {})
+    for (const obj of filled.objects) expect(insideRect(obj, westHalf)).toBe(true)
+  })
+
+  test('under: opening targets the opening room on a north wall even when it is not rooms[0]', async () => {
+    const base = bench()
+    const floor = {
+      id: 'ground',
+      name: 'Ground',
+      height: 2.6,
+      walls: [
+        {
+          id: 's1',
+          from: [0, 0] as P2,
+          to: [4, 0] as P2,
+          thickness: 0.2,
+          exterior: true,
+          surface: 'plaster',
+          openings: [],
+        },
+        {
+          id: 's2',
+          from: [4, 0] as P2,
+          to: [8, 0] as P2,
+          thickness: 0.2,
+          exterior: true,
+          surface: 'plaster',
+          openings: [],
+        },
+        {
+          id: 'e',
+          from: [8, 0] as P2,
+          to: [8, 4] as P2,
+          thickness: 0.2,
+          exterior: true,
+          surface: 'plaster',
+          openings: [],
+        },
+        {
+          id: 'n2',
+          from: [8, 4] as P2,
+          to: [4, 4] as P2,
+          thickness: 0.2,
+          exterior: true,
+          surface: 'plaster',
+          openings: [{ id: 'north-win', type: 'window' as const, at: 2, width: 1.4, sill: 0.9, height: 1.3 }],
+        },
+        {
+          id: 'n1',
+          from: [4, 4] as P2,
+          to: [0, 4] as P2,
+          thickness: 0.2,
+          exterior: true,
+          surface: 'plaster',
+          openings: [],
+        },
+        {
+          id: 'w',
+          from: [0, 4] as P2,
+          to: [0, 0] as P2,
+          thickness: 0.2,
+          exterior: true,
+          surface: 'plaster',
+          openings: [],
+        },
+        {
+          id: 'mid',
+          from: [4, 0] as P2,
+          to: [4, 4] as P2,
+          thickness: 0.12,
+          exterior: false,
+          surface: 'plaster',
+          openings: [{ id: 'd1', type: 'door' as const, at: 1, width: 0.9, sill: 0, height: 2.05 }],
+        },
+      ],
+      rooms: [
+        {
+          id: 'first',
+          name: 'First',
+          outline: [
+            [0, 0],
+            [4, 0],
+            [4, 4],
+            [0, 4],
+          ] as P2[],
+          floor: 'planks',
+          walls: '#ffffff',
+        },
+        {
+          id: 'second',
+          name: 'Second',
+          outline: [
+            [4, 0],
+            [8, 0],
+            [8, 4],
+            [4, 4],
+          ] as P2[],
+          floor: 'planks',
+          walls: '#ffffff',
+        },
+      ],
+    }
+    const house: House = { ...base, floors: [floor] }
+    const placed = await placeSuite(house, 'desk', { under: 'north-win', options: { width: 1.2 } })
+    expect(placed.ok).toBe(true)
+    const desk = placed.objects.find((o) => o.id === 'desk')!
+    expect(desk.position[0]).toBeGreaterThan(4)
+  })
+
+  test('room thing referencing a dropped suite piece stays quiet without an error fault, and prefix avoids doubling', async () => {
+    const suiteFile = `
+      export default () => ({
+        minSize: [1.5, 1.5],
+        drop: ['sidetable'],
+        things: [
+          thing('desk', { from: 'desk', options: { width: 1.2 }, place: { against: 'north' } }),
+          thing('sidetable', { from: 'wardrobe', extra: true, options: { width: 2.2 }, place: { within: [0, 0, 0.2, 0.2] } }),
+        ],
+      })
+    `
+    const roomFile = `export default () => ({
+      things: [
+        suite('own.suite.ts', { prefix: 'desk' }),
+        thing('vase', { from: 'vase', extra: true, place: { on: 'desk-sidetable' } }),
+      ],
+    })`
+    const checked = await checkRoom(roomFile, { files: { 'own.suite.ts': suiteFile } })
+    expect(checked.problems).toEqual([])
+    expect(checked.house.objects.some((o) => o.id === 'room.desk')).toBe(true)
+    expect(checked.house.objects.some((o) => o.id === 'room.desk-desk')).toBe(false)
+  })
+})

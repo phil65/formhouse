@@ -21,7 +21,7 @@ export default function sleeping(where: Where, dice: Dice, set: OptionsOf<typeof
   const along = dice.whole('end', 0, 1)
 
   const doubleOf = (place: Place, width: number, length?: number, free?: number): Things => {
-    const clears = place.clear !== undefined ? [place.clear] : [0.8, 0.6]
+    const clears = place.clear !== undefined ? [place.clear] : place.next_to !== undefined ? [0] : [0.8, 0.6]
     const lowHead = free !== undefined && free < width + 0.2
     const edge = length !== undefined && length < width + 1.25 && place.along === undefined ? { along } : {}
     const candidates =

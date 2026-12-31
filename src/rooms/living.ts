@@ -131,12 +131,12 @@ export default function living(where: Where, dice: Dice, set: OptionsOf<typeof o
   }
 
   // ---- the other part of a large living room, built from stock suites
+  // Keep secondary suite required so \`arrange\` tries the \`turned\` fallback corners when the first wish doesn't fit.
   const reading = (zone: Zone): Things => [
     suite('reading', {
       place: { within: zone.rect },
       prefix: 'reading',
       options: { seats: Math.min(...zone.size) >= 3 && dice.chance('pair', 0.7) ? 2 : 1, tidy: set.tidy },
-      extra: set.corner === 'any',
     }),
     thing('reading-shelf', { from: 'shelf', extra: true, options: { width: dice.pick('books', [0.8, 1.2, 1.6]) }, place: walls(zone) }),
   ]
@@ -145,7 +145,6 @@ export default function living(where: Where, dice: Dice, set: OptionsOf<typeof o
       place: { within: zone.rect },
       prefix: 'desk',
       options: { width: step(Math.max(...zone.walls.map(({ low }) => low)) * 0.6, 0.1, 1, 1.6), tidy: set.tidy },
-      extra: set.corner === 'any',
     }),
     thing('desk-shelf', { from: 'shelf', extra: true, place: walls(zone) }),
   ]
@@ -159,7 +158,6 @@ export default function living(where: Where, dice: Dice, set: OptionsOf<typeof o
         place: { within: zone.rect },
         prefix: 'table',
         options: { seats: isRoundOne || long < 3.4 ? 4 : 6, shape: isRoundOne ? 'round' : 'oblong', tidy: set.tidy },
-        extra: set.corner === 'any',
       }),
       has('sideboard', 0.8) && thing('sideboard', { from: 'dresser', extra: true, place: walls(zone, { clear: 0.35 }) }),
     ]

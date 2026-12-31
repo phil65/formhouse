@@ -99,10 +99,28 @@ export default function bedroom(where: Where, dice: Dice, set: OptionsOf<typeof 
       place: [0.7, 0.5].flatMap((clear) => walls({ clear })),
     }),
   )
-  const beds = suite('sleeping', { place: { within: main.rect }, options: { beds: set.beds, width: 1.6 } })
+  // Pair bed wall choices with wardrobe widths so \`arrange\` can move the bed to another wall when the wardrobe needs space.
+  const liked = main.walls
+    .map((wall) => ({
+      wall,
+      good: Math.min(wall.low, 4) - (wall.doors.length ? 1.5 : 0) - wall.windows.length * 0.4 + dice.between(wall.side, 0, 1.6),
+    }))
+    .toSorted((a, b) => b.good - a.good)
+    .map(({ wall }) => wall)
+  const bedOptions =
+    set.beds === 'any' && where.area > 9
+      ? [
+          ...liked.filter((w) => w.low >= 2.3).map((w) => suite('sleeping', { place: w.place, options: { beds: 'double', width: 1.6 } })),
+          ...liked.filter((w) => w.low >= 2.1).map((w) => suite('sleeping', { place: w.place, options: { beds: 'double', width: 1.4 } })),
+          ...liked.slice(0, 2).map((w) => suite('sleeping', { place: w.place, options: { beds: 'single', width: 0.9 } })),
+        ]
+      : liked.map((w) => suite('sleeping', { place: w.place, options: { beds: set.beds, width: set.beds === 'single' ? 0.9 : 1.6 } }))
+  const possible = bedOptions.length
+    ? bedOptions
+    : [suite('sleeping', { place: { within: main.rect }, options: { beds: set.beds, width: 1.6 } })]
 
   return {
-    arrangements: wardrobes.map((wardrobe) => [beds, wardrobe]),
+    arrangements: wardrobes.flatMap((wardrobe) => possible.map((beds) => [beds, wardrobe])).slice(0, 24),
     things: [
       has('dresser', 0.8) && [
         thing('dresser', {

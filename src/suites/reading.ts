@@ -36,9 +36,8 @@ export default function reading(where: Where, dice: Dice, set: OptionsOf<typeof 
   const turn = (name: string, most = 20) => Math.round(dice.between(name, -most, most) * (1 - set.tidy))
 
   if (set.seats === 2) {
-    const base: Place = where.place
-      ? { ...where.place }
-      : { center: true, ...(where.rect && { within: where.rect }) }
+    // With only \`within\` (no explicit \`center: true\`), search free floor in the rectangle rather than forcing its exact midpoint.
+    const base: Place = where.place ? { ...where.place } : where.rect ? { within: where.rect } : { center: true }
     const turned = where.size[0] >= where.size[1] ? 0 : 90
     const clears = base.clear !== undefined ? [base.clear] : [0.95, 0.75]
     return {

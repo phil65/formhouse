@@ -95,7 +95,7 @@ export default function seating(where: Where, dice: Dice, set: OptionsOf<typeof 
 
   const byPlace = (anchor: Place, wide: number, room: number, limit = wide): Things => {
     const width = step(Math.min(limit, wide * 0.65, set.seats > 5 ? 2.8 : 2.3), 0.1, 1.3, 3)
-    const clears = anchor.clear !== undefined ? [anchor.clear] : [1.05, 0.8, 0.6]
+    const clears = anchor.clear !== undefined ? [anchor.clear] : anchor.next_to !== undefined ? [0] : [1.05, 0.8, 0.6]
     return [
       thing('sofa', {
         from: 'sofa',

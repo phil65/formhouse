@@ -14,6 +14,7 @@ import {
   holes,
   type Judge,
   liftOf,
+  openingRooms,
   type Place,
   PLACE_FIELDS,
   PlaceError,
@@ -500,6 +501,8 @@ const inRect =
 
 interface PlacedGroup {
   things: HouseObject[]
+  /** Placed objects retaining `parts` / `as` for accurate collision checking of subsequent room items. */
+  placedFull: HouseObject[]
   placedLocal: Map<string, string>
   missingCore: string[]
   dropped: string[]
@@ -544,6 +547,7 @@ function placeGroup(
     const localNames = new Set(things.map(({ id }) => id))
 
     const placed: HouseObject[] = []
+    const placedFull: HouseObject[] = []
     const placedLocal = new Map<string, string>()
     const missingCore: string[] = []
     const dropped: string[] = []
@@ -575,7 +579,9 @@ function placeGroup(
             ...(stands === undefined && (lift ?? usual) !== undefined && { lift: lift ?? usual }),
             ...(stands !== undefined && { stands }),
           })
-          now = { ...now, objects: [...now.objects, { ...piece, ...spot } as HouseObject] }
+          const fullObject = { ...piece, ...spot } as HouseObject
+          placedFull.push(fullObject)
+          now = { ...now, objects: [...now.objects, fullObject] }
           placedLocal.set(thing.id, piece.id)
           return true
         }
@@ -619,13 +625,15 @@ function placeGroup(
     // Order `dropped` in declared `drop` order (first dropped first).
     dropped.sort((a, b) => (dropIndex.get(a) ?? Infinity) - (dropIndex.get(b) ?? Infinity))
     const candidate: PlacedGroup = coreFailed
-      ? { things: [], placedLocal: new Map(), missingCore, dropped: [], faults, cost }
-      : { things: placed, placedLocal, missingCore, dropped, faults, cost }
+      ? { things: [], placedFull: [], placedLocal: new Map(), missingCore, dropped: [], faults, cost }
+      : { things: placed, placedFull, placedLocal, missingCore, dropped, faults, cost }
     if (!best || candidate.cost < best.cost) best = candidate
     if (candidate.missingCore.length === 0 && candidate.dropped.length === 0) break
   }
 
-  return best ?? { things: [], placedLocal: new Map(), missingCore: [], dropped: [], faults: [], cost: 10 }
+  return (
+    best ?? { things: [], placedFull: [], placedLocal: new Map(), missingCore: [], dropped: [], faults: [], cost: 10 }
+  )
 }
 
 /** Every thing and suite in its order; nothing when it can't get better than another arrangement any more. */
@@ -640,7 +648,16 @@ function placeAll(
   const placed: HouseObject[] = []
   const left: string[] = []
   const faults: Arranged['faults'] = []
-  const names = new Set<string>(entries.flatMap((entry) => (isSuiteBlock(entry) ? [] : [entry.id])))
+  // Include all declared room-local names from suites too, so later things referencing a dropped suite piece stay quiet (not an error).
+  const names = new Set<string>(
+    entries.flatMap((entry) =>
+      isSuiteBlock(entry)
+        ? entry.localNameOf
+          ? entry.arrangements.flatMap(({ things }) => things.map((t) => entry.localNameOf!(t.id)))
+          : []
+        : [entry.id],
+    ),
+  )
   const access = new Map<string, Access>(
     entries.flatMap((entry) =>
       !isSuiteBlock(entry) && entry.access ? [[idIn(room, entry.id), entry.access] as const] : [],
@@ -648,7 +665,7 @@ function placeAll(
   )
   let cost = 0
   let now = house
-  const total = entries.reduce((sum, entry) => sum + (isSuiteBlock(entry) ? 1 : 1), 0)
+  const total = entries.length
   for (const [i, entry] of entries.entries()) {
     if (isSuiteBlock(entry)) {
       const group = placeGroup(now, entry, pieceOf, judge, room, room.id, names, access, entry.optional === true)
@@ -658,16 +675,8 @@ function placeAll(
         if (cost >= most) return undefined
         continue
       }
-      const allListed = entry.arrangements.flatMap(({ things }) => things)
-      for (const obj of group.things) {
-        placed.push(obj)
-        const piece = allListed.find((t) => entry.idOf(t.id) === obj.id)
-        const full = piece ? pieceOf(piece) : undefined
-        now = { ...now, objects: [...now.objects, full ? { ...full, ...obj } : obj] }
-      }
-      if (entry.localNameOf) {
-        for (const local of group.placedLocal.keys()) names.add(entry.localNameOf(local))
-      }
+      placed.push(...group.things)
+      now = { ...now, objects: [...now.objects, ...group.placedFull] }
       if (!entry.optional) left.push(...group.missingCore)
       cost += group.cost
       if (cost >= most) return undefined
@@ -732,27 +741,25 @@ function named(place: Place, room: Room, names: ReadonlySet<string>): Place {
   return next
 }
 
-/** Whether `place[key]` was inherited from the caller's anchor place (so it refers to an existing outer object, never a new suite piece). */
+/** Whether `place[key]` was inherited verbatim from the caller's anchor place (never a suite-internal relative placement). */
 function isCallerRef(place: Place, callerPlace: Place | undefined, key: NameKey | 'beneath'): boolean {
   if (!callerPlace || callerPlace[key] === undefined) return false
   const a = callerPlace[key]
   const b = place[key]
-  if (Array.isArray(a) || Array.isArray(b)) return JSON.stringify(a) === JSON.stringify(b)
-  if (a !== b) return false
-  // Confirm the place still carries the caller's spot keys (e.g. spread `{ ...where.place, clear }`) rather than an unrelated internal ref.
-  for (const field of [
-    'against',
-    'under',
-    'next_to',
-    'on',
-    'above',
-    'opposite',
-    'around',
-    'beneath',
-    'center',
-    'outside',
-  ] as const) {
-    if (callerPlace[field] !== undefined && JSON.stringify(place[field]) !== JSON.stringify(callerPlace[field]))
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (JSON.stringify(a) !== JSON.stringify(b)) return false
+  } else if (a !== b) {
+    return false
+  }
+  // A spread of `where.place` only adds/overrides layout fields (`clear`, `along`, `turn`, `within`, `room`);
+  // if `side`, `distance`, `aside`, `facing`, or any spot field differs from `callerPlace`, it is a suite-internal placement.
+  const IGNORE = new Set(['clear', 'along', 'turn', 'within', 'room'])
+  for (const field of new Set([...Object.keys(callerPlace), ...Object.keys(place)])) {
+    if (IGNORE.has(field)) continue
+    if (
+      JSON.stringify((callerPlace as Record<string, unknown>)[field]) !==
+      JSON.stringify((place as Record<string, unknown>)[field])
+    )
       return false
   }
   return true
@@ -855,7 +862,7 @@ async function expandRoomSuite(
   const arrangements: SuiteCandidate[] = []
   let drop: string[] = []
   const faults: PropFault[] = []
-  const localNameOf = (local: string) => (call.prefix ? `${call.prefix}-${local}` : local)
+  const localNameOf = (local: string) => (!call.prefix || local === call.prefix ? local : `${call.prefix}-${local}`)
   const idOf = (local: string) => idIn(room, localNameOf(local))
 
   for (const place of places) {
@@ -1219,17 +1226,16 @@ function resolveTarget(house: House, place: Place): ResolvedTarget {
       return outsideTarget()
     }
     const { floor, wall, item: opening } = found
-    const mid = wallPoint(wall, opening.at)
-    const room = floor.rooms.find((r) => pointInPolygon(mid, r.outline)) ?? floor.rooms[0]
+    const room = openingRooms(floor, wall, opening).find((r) => r !== undefined)
     if (room) return roomTarget(floor, room)
     return outsideTarget()
   }
   throw new PlaceError('place: say in which `room`, or use `opposite`, `next_to`, `under` or `outside`')
 }
 
-/** Allocates a non-colliding house ID for a suite piece, honouring `prefix` if given. */
+/** Allocates a non-colliding house ID for a suite piece, honouring `prefix` if given (avoiding doubled `desk-desk`). */
 function allocateId(used: Set<string>, localName: string, prefix?: string): string {
-  const base = prefix ? `${prefix}-${localName}` : localName
+  const base = !prefix || localName === prefix ? localName : `${prefix}-${localName}`
   if (!used.has(base)) {
     used.add(base)
     return base

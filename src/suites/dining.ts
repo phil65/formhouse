@@ -68,10 +68,12 @@ export default function dining(where: Where, dice: Dice, set: OptionsOf<typeof o
       }),
     )
 
-  const anchor = (clear: number, turned?: number): Place => {
+  const anchor = (clear: number, turned?: number, exactCenter = true): Place => {
     const base: Place = where.place
       ? { ...where.place }
-      : { center: true, ...(where.rect && { within: where.rect }) }
+      : where.rect
+        ? { ...(exactCenter && { center: true }), within: where.rect }
+        : { center: true }
     return {
       ...base,
       clear: base.clear ?? clear,
@@ -79,16 +81,17 @@ export default function dining(where: Where, dice: Dice, set: OptionsOf<typeof o
     }
   }
 
-  const middle = (clear: number): Things => {
-    const width = oblongWidth
+  const middle = (clear: number, seatsCount = set.seats, exactCenter = true): Things => {
+    const width = step((Math.ceil((seatsCount - 2) / 2) || 1) * 0.62 + 0.45, 0.1, 0.8, 2.8)
+    const needed = Math.min(seatsCount, 4)
     const turned = wide >= deep ? 0 : 90
     return [
       thing('table', {
         from: 'table',
         options: { width, runner: dice.chance('runner', 0.4) },
-        place: [anchor(clear, turned), anchor(clear, turned === 0 ? 90 : 0)],
+        place: [anchor(clear, turned, exactCenter), anchor(clear, turned === 0 ? 90 : 0, exactCenter)],
       }),
-      chairs(set.seats, coreCount),
+      chairs(seatsCount, needed),
       thing('rug', {
         from: 'rug',
         extra: true,
@@ -98,14 +101,14 @@ export default function dining(where: Where, dice: Dice, set: OptionsOf<typeof o
     ]
   }
 
-  const round = (clear: number): Things => {
+  const round = (clear: number, exactCenter = true): Things => {
     const width = roundWidth
     const maxSeats = Math.min(set.seats, 2 * Math.floor((width - 0.3) / 0.62) + 2)
     return [
       thing('table', {
         from: 'table',
         options: { shape: 'round', width },
-        place: anchor(clear),
+        place: anchor(clear, undefined, exactCenter),
       }),
       chairs(Math.max(2, maxSeats), Math.min(coreCount, Math.max(2, maxSeats))),
       thing('rug', {
@@ -152,18 +155,30 @@ export default function dining(where: Where, dice: Dice, set: OptionsOf<typeof o
     arrangements.push(againstWall(where.place!, wall ? wall.low - 0.1 : 1.6))
   } else {
     const clears = where.place?.clear !== undefined ? [where.place.clear] : [1.0, 0.8, minClear]
-    const primary = isRound ? round : middle
-    const secondary = isRound ? middle : round
-    for (const c of clears) arrangements.push(primary(c))
-    if (set.shape === 'any') for (const c of clears) arrangements.push(secondary(c))
-    if (!where.place && where.walls.length) {
+    const primary = isRound ? (c: number, exact: boolean) => round(c, exact) : (c: number, exact: boolean) => middle(c, set.seats, exact)
+    const secondary = isRound ? (c: number, exact: boolean) => middle(c, set.seats, exact) : (c: number, exact: boolean) => round(c, exact)
+    for (const c of clears) arrangements.push(primary(c, true))
+    if (set.shape === 'any') for (const c of clears) arrangements.push(secondary(c, true))
+    if (!where.place) {
+      // Without an explicit anchor, also search off-centre free floor and adapt seat count to room length before falling back to a wall.
+      if (where.rect) {
+        arrangements.push(primary(minClear, false))
+        if (set.shape === 'any') arrangements.push(secondary(minClear, false))
+      }
+      if (set.shape !== 'round') {
+        const adapted = Math.min(set.seats, 2 * Math.floor((long - 2 * minClear - 0.3) / 0.62) + 2)
+        if (adapted >= 2 && adapted < set.seats) {
+          arrangements.push(middle(minClear, adapted, true))
+          if (where.rect) arrangements.push(middle(minClear, adapted, false))
+        }
+      }
       for (const wall of where.walls.toSorted((a, b) => b.low - a.low)) {
         arrangements.push(againstWall(wall.place, wall.low * 0.5))
       }
     }
   }
 
-  return { minSize, idealSize, drop, arrangements }
+  return { minSize, idealSize, drop, arrangements: arrangements.slice(0, 24) }
 }
 `
 
