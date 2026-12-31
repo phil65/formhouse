@@ -1577,4 +1577,64 @@ describe('geo core regression tests', () => {
     expect(problems).toEqual([])
     expect(grown?.outside?.fields ?? []).toEqual([])
   })
+
+  test('orients buildings beside a wide street toward the street curb instead of a diagonal plaza corner', () => {
+    const scene: GeoScene = {
+      origin: ORIGIN,
+      open: [
+        {
+          id: 'market',
+          name: 'Market Square',
+          is: 'square',
+          outline: [
+            [-8, -8],
+            [8, -8],
+            [8, 8],
+            [-8, 8],
+          ],
+        },
+      ],
+      ways: [
+        {
+          name: 'High Street',
+          is: 'street',
+          wide: 9,
+          line: [
+            [-120, 0],
+            [0, 0],
+            [120, 0],
+          ],
+        },
+      ],
+      buildings: [
+        {
+          id: 'south-row',
+          footprint: [
+            [-24, -19],
+            [-12, -19],
+            [-12, -9],
+            [-24, -9],
+          ],
+          height: 11,
+        },
+        {
+          id: 'north-row',
+          footprint: [
+            [-24, 9],
+            [-12, 9],
+            [-12, 19],
+            [-24, 19],
+          ],
+          height: 11,
+        },
+      ],
+    }
+
+    const res = buildGeoScenery(scene, { size: 220 })
+    expect(checkScenery(res.scenery)).toEqual([])
+    expect(res.stats.placedInScenery).toBe(2)
+    for (const h of res.houses) {
+      expect(h.plot?.way).toBe('high-street')
+    }
+  })
 })

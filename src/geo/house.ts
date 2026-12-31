@@ -42,33 +42,92 @@ function dominantAngle(ring: readonly P2[], preferredAngle?: number): number {
   return normalizeAngle(bestAngle)
 }
 
-/** Choose a rotation in 90° steps from `baseAngle` so the house front (-y) faces the nearest street (or preferred side). */
+/** Choose a rotation in 90° steps from `baseAngle` so the house front (-y) faces the nearest street curb or plaza. */
 function pickFrontRotation(
   center: P2,
+  half: P2,
   baseAngle: number,
   frontAngle: number | undefined,
   ways: readonly GeoWay[],
 ): number {
   // At rotation R, local front (0, -1) points in world direction (sin R, -cos R).
-  let targetVec: P2 | undefined
   if (frontAngle !== undefined && Number.isFinite(frontAngle)) {
     const r = frontAngle * DEG
-    targetVec = [Math.sin(r), -Math.cos(r)]
-  } else if (ways.length) {
-    let bestDist = Infinity
-    let nearest: P2 | undefined
-    for (const way of ways) {
-      for (let i = 1; i < way.line.length; i++) {
-        const p = closestOnSegment(center, way.line[i - 1]!, way.line[i]!)
-        const d = dist(center, p)
-        if (d < bestDist) {
-          bestDist = d
-          nearest = p
-        }
+    const targetVec: P2 = [Math.sin(r), -Math.cos(r)]
+    let bestRot = baseAngle
+    let bestDot = -Infinity
+    for (let k = 0; k < 4; k++) {
+      const rot = normalizeAngle(baseAngle + k * 90)
+      const rad = rot * DEG
+      const dot = Math.sin(rad) * targetVec[0] - Math.cos(rad) * targetVec[1]
+      if (dot > bestDot) {
+        bestDot = dot
+        bestRot = rot
       }
     }
-    if (nearest && bestDist > 0.1 && bestDist < 80) {
-      targetVec = [(nearest[0] - center[0]) / bestDist, (nearest[1] - center[1]) / bestDist]
+    return bestRot
+  }
+
+  if (!ways.length) return normalizeAngle(baseAngle)
+
+  const nearestTo = (pt: P2, way: GeoWay): { point: P2; dist: number } | undefined => {
+    let bestDist = Infinity
+    let bestPt: P2 | undefined
+    for (let i = 1; i < way.line.length; i++) {
+      const p = closestOnSegment(pt, way.line[i - 1]!, way.line[i]!)
+      const d = dist(pt, p)
+      if (d < bestDist) {
+        bestDist = d
+        bestPt = p
+      }
+    }
+    return bestPt ? { point: bestPt, dist: bestDist } : undefined
+  }
+
+  // Evaluate each of the 4 candidate front faces against curb clearance (`dist - wide / 2`) so a wide road
+  // straight ahead beats a diagonal square corner, matching `attachPlotToStreet`'s forward reachability.
+  let bestFaceRot: number | undefined
+  let bestCurb = Infinity
+  let bestLat = Infinity
+  for (let k = 0; k < 4; k++) {
+    const rot = normalizeAngle(baseAngle + k * 90)
+    const rad = rot * DEG
+    const fx = Math.sin(rad)
+    const fy = -Math.cos(rad)
+    const frontHalf = k % 2 === 0 ? half[1] : half[0]
+    const frontMid: P2 = [center[0] + fx * frontHalf, center[1] + fy * frontHalf]
+
+    for (const way of ways) {
+      const nearFront = nearestTo(frontMid, way)
+      if (!nearFront || nearFront.dist >= 80) continue
+      const nearCenter = nearestTo(center, way)
+      if (!nearCenter || nearCenter.dist <= nearFront.dist + 0.05) continue
+      const dx = nearFront.point[0] - frontMid[0]
+      const dy = nearFront.point[1] - frontMid[1]
+      const fwd = dx * fx + dy * fy
+      const lat = Math.abs(dx * -fy + dy * fx)
+      const halfWide = (way.wide ?? 0) / 2
+      if (fwd < -0.1 || lat > halfWide + 3.8) continue
+      const curb = Math.max(0, nearFront.dist - halfWide)
+      if (curb < bestCurb - 0.05 || (Math.abs(curb - bestCurb) <= 0.05 && lat < bestLat - 0.05)) {
+        bestCurb = curb
+        bestLat = lat
+        bestFaceRot = rot
+      }
+    }
+  }
+  if (bestFaceRot !== undefined) return bestFaceRot
+
+  // Fallback when no road/plaza lies directly ahead of a face: orient toward the nearest curb from the center.
+  let bestCurbCenter = Infinity
+  let targetVec: P2 | undefined
+  for (const way of ways) {
+    const near = nearestTo(center, way)
+    if (!near || near.dist <= 0.1 || near.dist >= 80) continue
+    const curb = Math.max(0, near.dist - (way.wide ?? 0) / 2)
+    if (curb < bestCurbCenter) {
+      bestCurbCenter = curb
+      targetVec = [(near.point[0] - center[0]) / near.dist, (near.point[1] - center[1]) / near.dist]
     }
   }
   if (!targetVec) return normalizeAngle(baseAngle)
@@ -1797,8 +1856,9 @@ export function buildGeoHouse(building: GeoBuilding, ctx: BuildHouseContext): Im
   const preliminRotated = worldRing.map((p) => rotatePoint(p, -baseAngle))
   const [pw, ps, pe, pn] = pointsBounds(preliminRotated)
   const approxCenter = rotatePoint([(pw + pe) / 2, (ps + pn) / 2], baseAngle)
+  const approxHalf: P2 = [(pe - pw) / 2, (pn - ps) / 2]
 
-  const rotation = pickFrontRotation(approxCenter, baseAngle, building.frontAngle, ways)
+  const rotation = pickFrontRotation(approxCenter, approxHalf, baseAngle, building.frontAngle, ways)
 
   // Rotate world ring and all valid parts into local frame so the envelope encloses 100% of building geometry.
   const rotated = worldRing.map((p) => rotatePoint(p, -rotation))
