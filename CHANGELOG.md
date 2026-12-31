@@ -29,6 +29,11 @@ All notable changes to **formhouse** are documented in this file.
 - **Fixed**, builds: what was changed by hand stays when a thing got another file or other parts, `changes: null` stays cleared, and one that would make a thing whose id is taken says so.
 - **Fixed**, pieces and rooms: a look that breaks a piece is refused as the piece itself would be, a room goes on to its next arrangement when a piece of the first one is missing, and `arc()` refuses fields it doesn't know.
 - **Fixed**, what is drawn: tubes keep their thickness at sharp corners, and palms, mirrored models and `turned` profiles written from the top down are no longer inside out.
+- **Fixed**, what `validateHouse` lets through: films that `film()` would refuse in any house (`null` for a shot, more than 24 shots), and `sections` of a cut that go down again, which took away something else than was written.
+- **Fixed**: a `.glb` without a gap behind its last point, which glTF permits, is shown and no longer a box.
+- What is plugged into a socket that its room no longer makes is a warning at that thing. Nothing was said before.
+- **Fixed**, on the graphics card: films give back the bulbs they have built themselves, and a picture that fails while shadows are drawn no longer leaves the stage at one pixel.
+- **Fixed**: a growth that ends after a later one, or after `clear()`, no longer puts its pieces into the `SceneryMemory`.
 - `formhouse/home`, `formhouse/room`, `formhouse/view` and `formhouse/three` have the types and globals that were missing, and more names of rooms and furniture have a German one.
 - **Fixed**: a change that the program of a build makes to a piece, such as a chair without its cushion, no longer comes back after it was taken away by hand. The format has `null` for that: `changes: { pad: null }` within the changes of a thing.
 

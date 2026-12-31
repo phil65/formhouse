@@ -1134,3 +1134,33 @@ test('a socket that the same edit brings back or takes away in a room counts as 
   without.floors[0]!.rooms[0]!.changes = { jack: 'none' }
   expect((await edit(null, without)).house.objects[0]).toMatchObject({ outlet: 'room-1.jack' })
 })
+
+test('who is plugged into a socket that a room no longer makes hears so', async () => {
+  const lamp: HouseObject = {
+    ...{ id: 'lamp', type: 'floorlamp', floor: 'ground', position: [2.5, 2], rotation: 0 },
+    outlet: 'a.socket',
+  }
+  const house = rowOf(1, { objects: [lamp] })
+  const told = async (text: string, from = house) => {
+    const { problems, of } = await fillProps(from, { 'plain.room.ts': text })
+    expect(checkHouse(from, { props: of }).filter(({ message }) => message.includes('socket "a.')).length).toBe(
+      messages(problems).filter((one) => one.includes('socket "a.')).length,
+    )
+    return problems.filter(({ message }) => message.includes('no socket'))
+  }
+  expect(await told(PLUGS)).toEqual([])
+  const without = PLUGS.replace(/ {2}thing\('socket'.*\n/, '')
+  expect(await told(without)).toMatchObject([
+    { severity: 'warning', id: 'lamp', path: ['objects', 0, 'outlet'], message: expect.stringContaining('"a.socket"') },
+  ])
+  // The ids of two rooms may begin alike.
+  const two = rowOf(2, { objects: [{ ...lamp, outlet: 'a.b.socket' }] })
+  two.floors[0]!.rooms[1]!.id = 'a.b'
+  expect(await told(PLUGS, two)).toEqual([])
+  expect(await told(without, two)).toMatchObject([{ message: expect.stringContaining('the room "a.b"') }])
+  // Taken away by hand it is gone as well. A file that fails says that, and nothing about sockets.
+  const own = structuredClone(house)
+  own.floors[0]!.rooms[0]!.changes = { socket: 'none' }
+  expect(await told(PLUGS, own)).toHaveLength(1)
+  expect(await told('export default () => { throw new Error("no") }')).toEqual([])
+})

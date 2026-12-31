@@ -609,12 +609,15 @@ export class Stage {
         // The shadows come with a picture; of that nobody needs more than a dot.
         renderer.setScissorTest(true)
         renderer.setScissor(0, 0, 1, 1)
-        renderer.render(this.scene, camera)
-        renderer.setScissorTest(false)
-        whole.visible = false
-        cut.visible = true
-        for (const [group, visible] of objects) group.visible = visible
-        for (const back of sliced) back()
+        try {
+          renderer.render(this.scene, camera)
+        } finally {
+          renderer.setScissorTest(false)
+          whole.visible = false
+          cut.visible = true
+          for (const [group, visible] of objects) group.visible = visible
+          for (const back of sliced) back()
+        }
       }
     }
     renderer.render(this.scene, camera)

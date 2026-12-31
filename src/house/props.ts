@@ -3,8 +3,9 @@
  * (`fillProps`). Here is what comes out of that, and how it gets into a house for everything that only looks at one.
  */
 import type { Fault, ModelProblem, Problem } from './problem.js'
+import { isPlug } from './lines.js'
 import { isPutIn, markPutIn, propOf } from './put-in.js'
-import { type FindRoom, isFilledRoom, isFurnished, thingsOf, withRooms } from './rooms.js'
+import { type FindRoom, idIn, isFilledRoom, isFurnished, thingsOf, withRooms } from './rooms.js'
 import type { Control, House, HouseObject, Look, Part, Product, Room } from './schema.js'
 
 /** What is wrong with a prop, said behind the name of its file: "stopped: part "leg", shape …". */
@@ -119,7 +120,30 @@ export function filled(house: WrittenHouse, of: FindProp): FilledHouse {
 export const propFaults = (house: House, of: FindProp, severity: PropFault['severity'] = 'error'): Fault[] => [
   ...objectFaults(house.objects, of, severity),
   ...house.floors.flatMap(({ rooms }) => rooms.flatMap((room) => roomFaults(house, room, of, severity))),
+  ...(severity === 'warning' ? unpluggedIn(house, of) : []),
 ]
+
+/** What somebody has plugged into a socket that its room, whose file has run, doesn't make any more. */
+function unpluggedIn(house: House, of: FindProp): Fault[] {
+  const there = new Set(house.objects.map(({ id }) => id))
+  const rooms = house.floors.flatMap((floor) => floor.rooms.filter(isFurnished))
+  return house.objects.flatMap((object): Fault[] => {
+    const { id, outlet } = object
+    if (outlet === undefined || there.has(outlet)) return []
+    // With rooms "a" and "a.b" it may be of either.
+    const meant = rooms.filter((one) => outlet.startsWith(idIn(one, '')))
+    const lacks = (room: Room): boolean => {
+      const made = of.room?.(house, room)
+      // A file that failed says so itself.
+      if (!made || made.faults.some((fault) => fault.severity === 'error')) return false
+      return !thingsOf(house, room, made).things.some((one) => one.id === outlet && isPlug(one.type))
+    }
+    if (!meant.length || !meant.every(lacks)) return []
+    const room = meant.reduce((a, b) => (b.id.length > a.id.length ? b : a))
+    const message = `object "${id}": the room "${room.id}" has no socket "${outlet}" any more: plug it in elsewhere, or take outlet away`
+    return [{ message, item: object, key: 'outlet', kind: 'room', id }]
+  })
+}
 
 /** The same for the file of one room, and for what it names. */
 export function roomFaults(house: House, room: Room, of: FindProp, severity: PropFault['severity']): Fault[] {
