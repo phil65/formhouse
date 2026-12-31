@@ -36,7 +36,7 @@ import type { Grown, GrownHouse, Plot, Scenery, Water, Waters } from './schema.j
 import { STOCK } from './stock.js'
 import { SHIPPED } from './styles/index.js'
 import type { Room } from './style.js'
-import { HOME, type Used, usesAt } from './uses.js'
+import { HOME, type Used, type UsePriors, usesAt } from './uses.js'
 import { foliageOf, treesOfFile } from './foliage.js'
 import { treesOf } from './trees.js'
 
@@ -79,6 +79,8 @@ export interface GrowOptions extends Work {
   memory?: SceneryMemory
   /** Ways, plots, water and ground alone, without houses, trees and all that stands around them: some milliseconds. */
   only?: 'layout'
+  /** Compiled spatial-use priors (from `compileUsePriors`): conditions building uses on each plot's site context. */
+  usePriors?: UsePriors
 }
 
 export interface Growth {
@@ -318,7 +320,14 @@ export async function growScenery(given: unknown, options: GrowOptions = {}): Pr
       return { grown: plain, problems: all, style: [], used: layout.used.map(({ id }) => id) }
     }
     const reasons = new Reasons()
-    const tasks = await tasksOf(scenery, layout, { main, other, textOf, looks, found })
+    const tasks = await tasksOf(scenery, layout, {
+      main,
+      other,
+      textOf,
+      looks,
+      found,
+      usePriors: options.usePriors,
+    })
     const work = { ...options, since, turns, count: memory.count, reasons }
     let all: Standing[] = []
     const made = await madeBy(tasks, work)
@@ -394,6 +403,7 @@ async function tasksOf(
     textOf,
     looks: outer,
     found,
+    usePriors,
   }: {
     main: Maker
     other: Other
@@ -401,6 +411,7 @@ async function tasksOf(
     /** Of the whole place. */
     looks: Look[]
     found: Fault[]
+    usePriors?: UsePriors
   },
 ): Promise<Task[]> {
   const tasks: Task[] = []
@@ -443,7 +454,9 @@ async function tasksOf(
       const message = `changes "${from}": use: the style "${maker.style}" has no fronts for that: all its houses are homes`
       tell(`${from} use ${maker.style}`, [{ message, item: change, key: 'use' }])
     }
-    const said = own ?? (scenery.uses && !plot.site && usesAt(scenery.uses, facts, layout.seed))
+    const said =
+      own ??
+      ((scenery.uses || usePriors) && !plot.site && usesAt(scenery.uses ?? 'mixed', facts, layout.seed, usePriors))
     tasks.push({
       plot,
       facts: { ...facts, ...(hears && said && { use: usedOf(said) }) },

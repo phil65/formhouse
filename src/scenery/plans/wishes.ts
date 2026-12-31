@@ -18,6 +18,34 @@ import {
 import { type KindName, kindOf, KINDS, SLEEPING } from '../homes/kinds.js'
 import type { Wishes } from '../schema.js'
 
+export const ORIENTATION_SIDES = ['garden', 'sun', 'street'] as const
+export type OrientationSide = (typeof ORIENTATION_SIDES)[number]
+
+/** Soft adjacency preference between two room kinds. */
+export interface RoomAdjacencyPrior {
+  pair: [KindName, KindName]
+  /** Positive (-100..100): prefer sharing a wall (`near`); negative: prefer staying apart (`away`). */
+  weight: number
+}
+
+/** Soft daylight or orientation preference for one room kind. */
+export interface RoomLightPrior {
+  kind: KindName
+  side: OrientationSide
+  /** Positive (-100..100): prefer facing `side`; negative: prefer avoiding `side`. */
+  weight: number
+}
+
+/** Plain serializable floor-plan priors compiled from a household brief, or edited by hand. */
+export interface PlanPriors {
+  /** Soft room-kind adjacency preferences (positive = touch, negative = apart). */
+  adjacency?: RoomAdjacencyPrior[]
+  /** Soft orientation preferences (garden, sun, street) by room kind. */
+  orientation?: RoomLightPrior[]
+  /** Soft size emphasis multiplier by room kind (> 1 generous, < 1 compact, e.g. 0.75..1.25). */
+  sizeEmphasis?: Partial<Record<KindName, number>>
+}
+
 export interface PlanWishes extends Wishes {
   seed?: number
   people?: number
@@ -36,6 +64,8 @@ export interface PlanWishes extends Wishes {
   /** Pairs of room ids that should share a wall, or should be apart. */
   near?: [string, string][]
   away?: [string, string][]
+  /** Compiled soft adjacency, daylight/orientation, and size-emphasis priors (from `compilePlanPriors`). */
+  priors?: PlanPriors
 }
 
 export interface Need {
@@ -104,6 +134,7 @@ const fields = [
   'baths',
   'rooms',
   'kitchen',
+  'priors',
 ]
 
 export class CannotPlan extends Error {
@@ -166,6 +197,69 @@ export function checkWishes(w: PlanWishes) {
     throw new CannotPlan('storeys', `a ${w.type} plan has one storey, leave out type for more`)
   if (w.type === 'shotgun' && w.shape && w.shape !== 'long')
     throw new CannotPlan('shape', 'a shotgun row is long, leave out shape')
+  if (w.priors !== undefined) checkPriors(w.priors)
+}
+
+function checkPriors(priors: PlanPriors) {
+  if (!isRecord(priors))
+    throw new CannotPlan('priors', 'give compiled plan priors with adjacency, orientation, or sizeEmphasis')
+  if (priors.adjacency !== undefined) {
+    if (!Array.isArray(priors.adjacency) || priors.adjacency.length > 64)
+      throw new CannotPlan('priors', 'priors.adjacency must list up to 64 room-kind pairs')
+    for (const item of priors.adjacency) {
+      if (
+        !isRecord(item) ||
+        !Array.isArray(item.pair) ||
+        item.pair.length !== 2 ||
+        !Object.hasOwn(KINDS, item.pair[0] as string) ||
+        !Object.hasOwn(KINDS, item.pair[1] as string) ||
+        typeof item.weight !== 'number' ||
+        !Number.isFinite(item.weight) ||
+        item.weight < -100 ||
+        item.weight > 100
+      )
+        throw new CannotPlan(
+          'priors',
+          'each priors.adjacency entry needs { pair: [kindA, kindB], weight } with weight in -100..100',
+        )
+    }
+  }
+  if (priors.orientation !== undefined) {
+    if (!Array.isArray(priors.orientation) || priors.orientation.length > 64)
+      throw new CannotPlan('priors', 'priors.orientation must list up to 64 orientation entries')
+    for (const item of priors.orientation) {
+      if (
+        !isRecord(item) ||
+        !Object.hasOwn(KINDS, item.kind as string) ||
+        !(ORIENTATION_SIDES as readonly string[]).includes(item.side as string) ||
+        typeof item.weight !== 'number' ||
+        !Number.isFinite(item.weight) ||
+        item.weight < -100 ||
+        item.weight > 100
+      )
+        throw new CannotPlan(
+          'priors',
+          'each priors.orientation entry needs { kind, side, weight } with weight in -100..100',
+        )
+    }
+  }
+  if (priors.sizeEmphasis !== undefined) {
+    if (!isRecord(priors.sizeEmphasis))
+      throw new CannotPlan('priors', 'priors.sizeEmphasis must map room kinds to multipliers in 0.5..2')
+    for (const [kind, factor] of Object.entries(priors.sizeEmphasis)) {
+      if (
+        !Object.hasOwn(KINDS, kind) ||
+        typeof factor !== 'number' ||
+        !Number.isFinite(factor) ||
+        factor < 0.5 ||
+        factor > 2
+      )
+        throw new CannotPlan(
+          'priors',
+          `priors.sizeEmphasis.${kind} must be a known room kind with multiplier in 0.5..2`,
+        )
+    }
+  }
 }
 
 export function need(purpose: Purpose, id: string, size?: number | P2): Need {

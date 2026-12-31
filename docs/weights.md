@@ -1,6 +1,6 @@
 # What is usual in a place
 
-Ideas of the owner, tried and built on 2026-12-30: weights in a look, and `placeFrom`, which makes a place of a sentence. [`homeFrom` and `roomFrom`](#a-home-and-a-room) do the same for one home and one room.
+Ideas of the owner, tried and built on 2026-12-30: weights in a look, and `placeFrom`, which makes a place of a sentence. [`homeFrom` and `roomFrom`](#a-home-and-a-room) do the same for one home and one room. For programmable algorithmic bricks built on `Decide` — compiled spatial/floor-plan priors and critique-guided local repair — see [decision-bricks.md](decision-bricks.md).
 
 ## Three layers
 

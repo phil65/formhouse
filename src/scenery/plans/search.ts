@@ -1,6 +1,7 @@
 /** Compare divisions cheaply. Only the finalists need walls, furniture programs or a walk on a grid. */
 import type { Rect } from '../../house/schema.js'
 import { chance, cm } from '../dice.js'
+import type { KindName } from '../homes/kinds.js'
 import { BATH, DINING, KITCHEN, LIVING, STUDY } from '../insides/purpose.js'
 import { type Bay, type Border, HALL, type Layout, layoutOf, outside } from './borders.js'
 import { divideFloor, shellOf, type Shell } from './divide.js'
@@ -57,6 +58,24 @@ function roomParts(brief: Brief, shell: Shell, n: Need, bay: Bay, hasHallDoor = 
   if (p === LIVING || p === DINING) {
     if (!faces.includes(brief.garden)) light += p === LIVING ? (brief.wishes.garden ? 18 : 4) : 1
     if (!faces.includes(brief.sun)) light += brief.wishes.sun ? 5 : 1
+  }
+  const priors = brief.wishes.priors
+  if (priors) {
+    const kind = p.id as KindName
+    const emphasis = priors.sizeEmphasis?.[kind]
+    if (emphasis !== undefined && emphasis !== 1 && !brief.wishes.sizes?.[n.id]) {
+      const clamped = Math.max(0.6, Math.min(1.5, emphasis))
+      const aimed = target * clamped
+      if (clamped > 1 && size < aimed) sizes += (clamped - 1) * 8 * ((aimed - size) / target) ** 2
+      else if (clamped < 1 && size > aimed) sizes += (1 - clamped) * 8 * ((size - aimed) / target) ** 2
+    }
+    for (const pref of priors.orientation ?? []) {
+      if (pref.kind !== kind || !pref.weight) continue
+      const targetSide = pref.side === 'garden' ? brief.garden : pref.side === 'sun' ? brief.sun : 0
+      const delta = (Math.abs(pref.weight) / 100) * 12
+      if (pref.weight > 0 && !faces.includes(targetSide)) light += delta
+      else if (pref.weight < 0 && faces.includes(targetSide)) light += delta
+    }
   }
   return { sizes, shape, light, ways, dark, narrow }
 }
@@ -131,6 +150,21 @@ function floorParts(
         if (i >= 0 && j >= 0 && (key === 'near' ? !adjacent(i, j) : layout.borders.some((s) => joins(s, i, j))))
           neighbours += 65
       }
+    for (const {
+      pair: [ka, kb],
+      weight,
+    } of brief.wishes.priors?.adjacency ?? []) {
+      if (!weight) continue
+      const as = order.flatMap((n, i) => (n.purpose.id === ka ? [i] : []))
+      const bs = order.flatMap((n, i) => (n.purpose.id === kb ? [i] : []))
+      if (!as.length || !bs.length) continue
+      const penalty = (Math.abs(weight) / 100) * 30
+      if (weight > 0) {
+        if (!as.some((i) => bs.some((j) => i !== j && adjacent(i, j)))) neighbours += penalty
+      } else if (as.some((i) => bs.some((j) => i !== j && layout.borders.some((s) => joins(s, i, j))))) {
+        neighbours += penalty
+      }
+    }
   }
   for (const s of doors) {
     if (s.before < 0 || s.after < 0) continue
@@ -378,6 +412,36 @@ export function scoreChoice(
       )
         neighbours += 65
     }
+  for (const {
+    pair: [ka, kb],
+    weight,
+  } of brief.wishes.priors?.adjacency ?? []) {
+    if (!weight) continue
+    const as = floors.flatMap((fl, level) =>
+      fl.order.flatMap((n, index) => (n.purpose.id === ka ? [{ level, index }] : [])),
+    )
+    const bs = floors.flatMap((fl, level) =>
+      fl.order.flatMap((n, index) => (n.purpose.id === kb ? [{ level, index }] : [])),
+    )
+    if (!as.length || !bs.length) continue
+    const penalty = (Math.abs(weight) / 100) * 30
+    if (weight > 0) {
+      const touches = as.some((a) =>
+        bs.some((b) => a.level === b.level && a.index !== b.index && adjacent(a.level, a.index, b.index)),
+      )
+      if (!touches) neighbours += penalty
+    } else {
+      const shares = as.some((a) =>
+        bs.some(
+          (b) =>
+            a.level === b.level &&
+            a.index !== b.index &&
+            floors[a.level]!.layout.borders.some((s) => joins(s, a.index, b.index)),
+        ),
+      )
+      if (shares) neighbours += penalty
+    }
+  }
 
   const whole = houseParts(
     brief,
