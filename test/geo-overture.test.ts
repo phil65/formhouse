@@ -466,6 +466,10 @@ describe('Overture Maps importer', () => {
     expect(scene.canals).toHaveLength(1)
     expect(scene.canals![0]).toMatchObject({ name: 'Mill Canal', wide: 8 })
 
+    // Surface rail segment is emitted into scene.railways rather than scene.ways.
+    expect(scene.railways).toHaveLength(1)
+    expect(scene.railways![0]).toMatchObject({ id: 'seg-rail', kind: 'rail' })
+
     // Full import + validation + growth.
     const result = importOverture(fc, { origin: ORIGIN, size: 300 })
     expect(result.houses).toHaveLength(6)
@@ -752,6 +756,9 @@ describe('Overture Maps importer', () => {
     )
     expect(sql).toContain(`s3://overturemaps-us-west-2/release/${OVERTURE_DEFAULT_RELEASE}/theme=base/type=land_use/*`)
     expect(sql).toContain(`s3://overturemaps-us-west-2/release/${OVERTURE_DEFAULT_RELEASE}/theme=base/type=water/*`)
+    expect(sql).toContain(`s3://overturemaps-us-west-2/release/${OVERTURE_DEFAULT_RELEASE}/theme=places/type=place/*`)
+    expect(sql).toContain('names, taxonomy, basic_category, geometry')
+    expect(sql).not.toContain('categories')
     expect(sql).toContain('bbox.xmin <= 11.579 AND bbox.xmax >= 11.572')
     expect(sql).toContain('bbox.ymin <= 48.14 AND bbox.ymax >= 48.135')
     expect(sql).toContain("DRIVER 'GeoJSON'")
@@ -766,11 +773,14 @@ describe('Overture Maps importer', () => {
     expect(customSql).not.toContain('type=water')
 
     const cmds = overtureCliCommands(bbox)
-    expect(Object.keys(cmds)).toEqual(['building', 'building_part', 'segment', 'land_use', 'water'])
+    expect(Object.keys(cmds)).toEqual(['building', 'building_part', 'segment', 'land_use', 'water', 'place'])
     expect(cmds.building).toBe(
       'overturemaps download --bbox=11.572,48.135,11.579,48.14 -f geojson --type=building -o building.geojson',
     )
     expect(cmds.segment).toContain('--type=segment')
+    expect(cmds.place).toBe(
+      'overturemaps download --bbox=11.572,48.135,11.579,48.14 -f geojson --type=place -o place.geojson',
+    )
 
     const customCmds = overtureCliCommands(bbox, {
       release: '2026-11-18.0',
@@ -830,5 +840,628 @@ describe('Overture Maps importer', () => {
     expect(westWing.parts).toBeUndefined()
     expect(eastWing.parts).toHaveLength(1)
     expect(eastWing.parts![0]!.height).toBe(14)
+  })
+
+  test('parses Overture places into GeoPoi in mixed FeatureCollection and OvertureThemeBundle', () => {
+    const places: OvertureFeature[] = [
+      {
+        type: 'Feature',
+        id: 'poi-bus',
+        geometry: { type: 'Point', coordinates: localToWgs84([12, 4], ORIGIN) },
+        properties: {
+          theme: 'places',
+          type: 'place',
+          names: { primary: 'Marienplatz Bus' },
+          categories: { primary: 'bus_stop' },
+        },
+      },
+      {
+        type: 'Feature',
+        id: 'poi-train',
+        geometry: { type: 'Point', coordinates: localToWgs84([-25, 18], ORIGIN) },
+        properties: {
+          theme: 'places',
+          type: 'place',
+          names: { primary: 'Central Station' },
+          categories: { primary: 'train_station' },
+        },
+      },
+      {
+        type: 'Feature',
+        id: 'poi-tram',
+        geometry: { type: 'Point', coordinates: localToWgs84([5, -14], ORIGIN) },
+        properties: {
+          type: 'place',
+          names: { primary: 'Sendlinger Tor' },
+          categories: { primary: 'tram_stop' },
+        },
+      },
+      {
+        type: 'Feature',
+        id: 'poi-subway',
+        geometry: { type: 'Point', coordinates: localToWgs84([-10, -8], ORIGIN) },
+        properties: {
+          names: { primary: 'U-Bahn Marienplatz' },
+          categories: { primary: 'subway_station' },
+        },
+      },
+      {
+        type: 'Feature',
+        id: 'poi-cafe',
+        geometry: { type: 'Point', coordinates: localToWgs84([20, 15], ORIGIN) },
+        properties: {
+          theme: 'places',
+          type: 'place',
+          names: { primary: 'Roastery Cafe' },
+          categories: { primary: 'coffee_shop', alternate: ['cafe'] },
+        },
+      },
+      {
+        type: 'Feature',
+        id: 'poi-ferry',
+        geometry: { type: 'Point', coordinates: localToWgs84([40, -30], ORIGIN) },
+        properties: {
+          theme: 'places',
+          type: 'place',
+          names: { primary: 'Harbor Pier' },
+          categories: { primary: 'ferry_terminal' },
+        },
+      },
+      {
+        type: 'Feature',
+        id: 'poi-multi',
+        geometry: {
+          type: 'MultiPoint',
+          coordinates: [localToWgs84([1, 2], ORIGIN), localToWgs84([3, 4], ORIGIN)],
+        },
+        properties: {
+          theme: 'places',
+          type: 'place',
+          names: { primary: 'Town Fountain' },
+          categories: { primary: 'fountain' },
+        },
+      },
+      {
+        type: 'Feature',
+        id: 'poi-urban-alt',
+        geometry: { type: 'Point', coordinates: localToWgs84([-15, 6], ORIGIN) },
+        properties: {
+          theme: 'places',
+          type: 'place',
+          names: { primary: 'Corner Kiosk' },
+          categories: { primary: 'retail', alternate: ['kiosk'] },
+        },
+      },
+      {
+        type: 'Feature',
+        id: 'poi-mailbox',
+        geometry: { type: 'Point', coordinates: localToWgs84([-6, 3], ORIGIN) },
+        properties: {
+          theme: 'places',
+          type: 'place',
+          categories: { primary: 'post_box' },
+        },
+      },
+      {
+        type: 'Feature',
+        id: 'poi-landmark',
+        geometry: { type: 'Point', coordinates: localToWgs84([0, 22], ORIGIN) },
+        properties: {
+          theme: 'places',
+          type: 'place',
+          names: { primary: 'Victory Column' },
+          categories: { primary: 'monument' },
+        },
+      },
+      {
+        type: 'Feature',
+        id: 'poi-ignored',
+        geometry: { type: 'Point', coordinates: localToWgs84([8, 8], ORIGIN) },
+        properties: {
+          theme: 'places',
+          type: 'place',
+          names: { primary: 'Dental Clinic' },
+          categories: { primary: 'dentist' },
+        },
+      },
+    ]
+
+    const mixedScene = parseOverture({ type: 'FeatureCollection', features: places }, { origin: ORIGIN })
+    expect(mixedScene.pois).toHaveLength(11)
+    expect(mixedScene.pois!.find((p) => p.id === 'poi-bus')).toEqual({
+      id: 'poi-bus',
+      kind: 'bus_stop',
+      at: [12, 4],
+      name: 'Marienplatz Bus',
+    })
+    expect(mixedScene.pois!.find((p) => p.id === 'poi-train')).toEqual({
+      id: 'poi-train',
+      kind: 'train_station',
+      at: [-25, 18],
+      name: 'Central Station',
+    })
+    expect(mixedScene.pois!.find((p) => p.id === 'poi-tram')).toMatchObject({
+      kind: 'tram_stop',
+      at: [5, -14],
+      name: 'Sendlinger Tor',
+    })
+    expect(mixedScene.pois!.find((p) => p.id === 'poi-subway')).toMatchObject({
+      kind: 'subway_entrance',
+      at: [-10, -8],
+      name: 'U-Bahn Marienplatz',
+    })
+    expect(mixedScene.pois!.find((p) => p.id === 'poi-cafe')).toMatchObject({
+      kind: 'cafe',
+      at: [20, 15],
+      name: 'Roastery Cafe',
+    })
+    expect(mixedScene.pois!.find((p) => p.id === 'poi-ferry')).toMatchObject({
+      kind: 'ferry_terminal',
+      name: 'Harbor Pier',
+    })
+    expect(mixedScene.pois!.find((p) => p.id === 'poi-multi-1')).toMatchObject({ kind: 'fountain', at: [1, 2] })
+    expect(mixedScene.pois!.find((p) => p.id === 'poi-multi-2')).toMatchObject({ kind: 'fountain', at: [3, 4] })
+    expect(mixedScene.pois!.find((p) => p.id === 'poi-urban-alt')).toMatchObject({ kind: 'newsstand' })
+    expect(mixedScene.pois!.find((p) => p.id === 'poi-mailbox')).toEqual({
+      id: 'poi-mailbox',
+      kind: 'mailbox',
+      at: [-6, 3],
+    })
+    expect(mixedScene.pois!.find((p) => p.id === 'poi-landmark')).toMatchObject({
+      kind: 'landmark',
+      name: 'Victory Column',
+    })
+    expect(mixedScene.pois!.find((p) => p.id === 'poi-ignored')).toBeUndefined()
+
+    const bundle: OvertureThemeBundle = {
+      places: { type: 'FeatureCollection', features: places.slice(0, 5) },
+    }
+    const bundleScene = parseOverture(bundle, { origin: ORIGIN })
+    expect(bundleScene.pois).toHaveLength(5)
+    expect(bundleScene.pois!.map((p) => p.kind)).toEqual([
+      'bus_stop',
+      'train_station',
+      'tram_stop',
+      'subway_entrance',
+      'cafe',
+    ])
+  })
+
+  test('parses surface rail segments into GeoRailway and filters underground rail tunnels', () => {
+    const segments: OvertureFeature[] = [
+      {
+        type: 'Feature',
+        id: 'rail-tram',
+        geometry: {
+          type: 'LineString',
+          coordinates: lineCoords([
+            [-60, 0],
+            [60, 0],
+          ]),
+        },
+        properties: {
+          theme: 'transportation',
+          type: 'segment',
+          subtype: 'rail',
+          class: 'tram',
+          names: { primary: 'Tram Line 19' },
+        },
+      },
+      {
+        type: 'Feature',
+        id: 'rail-main',
+        geometry: {
+          type: 'MultiLineString',
+          coordinates: [
+            lineCoords([
+              [-80, 40],
+              [80, 40],
+            ]),
+            lineCoords([
+              [-80, 44],
+              [80, 44],
+            ]),
+          ],
+        },
+        properties: {
+          theme: 'transportation',
+          type: 'segment',
+          subtype: 'rail',
+          class: 'standard_gauge',
+          names: { primary: 'Main Line' },
+        },
+      },
+      {
+        type: 'Feature',
+        id: 'rail-light',
+        geometry: {
+          type: 'LineString',
+          coordinates: lineCoords([
+            [-40, -20],
+            [40, -20],
+          ]),
+        },
+        properties: {
+          theme: 'transportation',
+          type: 'segment',
+          subtype: 'rail',
+          class: 'light_rail',
+        },
+      },
+      {
+        type: 'Feature',
+        id: 'rail-subway-tunnel',
+        geometry: {
+          type: 'LineString',
+          coordinates: lineCoords([
+            [-70, -10],
+            [70, -10],
+          ]),
+        },
+        properties: {
+          theme: 'transportation',
+          type: 'segment',
+          subtype: 'rail',
+          class: 'subway',
+          names: { primary: 'U3 Tunnel' },
+          rail_flags: [{ values: ['is_tunnel'] }],
+        },
+      },
+      {
+        type: 'Feature',
+        id: 'rail-subway-level',
+        geometry: {
+          type: 'LineString',
+          coordinates: lineCoords([
+            [-50, -30],
+            [50, -30],
+          ]),
+        },
+        properties: {
+          theme: 'transportation',
+          type: 'segment',
+          subtype: 'rail',
+          class: 'subway',
+          level: -2,
+        },
+      },
+      {
+        type: 'Feature',
+        id: 'rail-monorail',
+        geometry: {
+          type: 'LineString',
+          coordinates: lineCoords([
+            [10, -50],
+            [10, 50],
+          ]),
+        },
+        properties: {
+          theme: 'transportation',
+          type: 'segment',
+          subtype: 'rail',
+          class: 'monorail',
+          names: { primary: 'Sky Loop' },
+        },
+      },
+    ]
+
+    const scene = parseOverture({ segments }, { origin: ORIGIN })
+    expect(scene.ways).toHaveLength(0)
+    expect(scene.railways).toHaveLength(5)
+    expect(scene.railways!.map((r) => ({ id: r.id, kind: r.kind, name: r.name }))).toEqual([
+      { id: 'rail-tram', kind: 'tram', name: 'Tram Line 19' },
+      { id: 'rail-main-1', kind: 'rail', name: 'Main Line' },
+      { id: 'rail-main-2', kind: 'rail', name: 'Main Line' },
+      { id: 'rail-light', kind: 'light_rail', name: undefined },
+      { id: 'rail-monorail', kind: 'monorail', name: 'Sky Loop' },
+    ])
+    expect(scene.railways![0]!.line).toEqual([
+      [-60, 0],
+      [60, 0],
+    ])
+  })
+
+  test('supports place type in OVERTURE_THEMES, overtureDuckDbSql, and overtureCliCommands', () => {
+    const bbox: GeoBbox = [11.572, 48.135, 11.579, 48.14]
+    expect(OVERTURE_THEMES).toContainEqual({ theme: 'places', type: 'place' })
+
+    const sql = overtureDuckDbSql(bbox, { types: ['building', 'segment', 'place'], outputDir: 'out/transit' })
+    expect(sql).toContain('theme=buildings/type=building/*')
+    expect(sql).toContain('theme=transportation/type=segment/*')
+    expect(sql).toContain("AND subtype IN ('road', 'rail')")
+    expect(sql).toContain('rail_flags')
+    expect(sql).toContain(`s3://overturemaps-us-west-2/release/${OVERTURE_DEFAULT_RELEASE}/theme=places/type=place/*`)
+    expect(sql).toContain('names, taxonomy, basic_category, geometry')
+    expect(sql).not.toContain('categories')
+    expect(sql).toContain("TO 'out/transit/place.geojson'")
+
+    const cmds = overtureCliCommands(bbox, { types: ['building', 'segment', 'place'], outputDir: 'out/transit' })
+    expect(Object.keys(cmds)).toEqual(['building', 'segment', 'place'])
+    expect(cmds.place).toBe(
+      'overturemaps download --bbox=11.572,48.135,11.579,48.14 -f geojson --type=place -o out/transit/place.geojson',
+    )
+  })
+
+  test('parses 2026-09+ Places taxonomy, basic_category, JSON-stringified taxonomy, and legacy categories', () => {
+    const features: OvertureFeature[] = [
+      {
+        type: 'Feature',
+        id: 'tax-primary-untyped',
+        geometry: { type: 'Point', coordinates: localToWgs84([4, 6], ORIGIN) },
+        properties: {
+          names: { primary: 'North Bus Stop' },
+          taxonomy: { primary: 'bus_stop', hierarchy: ['travel_and_transportation', 'bus_stop'] },
+        },
+      },
+      {
+        type: 'Feature',
+        id: 'tax-alternates',
+        geometry: { type: 'Point', coordinates: localToWgs84([8, 6], ORIGIN) },
+        properties: {
+          theme: 'places',
+          type: 'place',
+          names: { primary: 'Station Kiosk' },
+          taxonomy: { primary: 'convenience_store', alternates: ['kiosk'] },
+        },
+      },
+      {
+        type: 'Feature',
+        id: 'tax-hierarchy-specific',
+        geometry: { type: 'Point', coordinates: localToWgs84([12, 6], ORIGIN) },
+        properties: {
+          theme: 'places',
+          type: 'place',
+          names: { primary: 'Tram Platform' },
+          taxonomy: { primary: 'regional_tram_platform', hierarchy: ['public_transit_stop', 'tram_stop'] },
+        },
+      },
+      {
+        type: 'Feature',
+        id: 'tax-json-string',
+        geometry: { type: 'Point', coordinates: localToWgs84([16, 6], ORIGIN) },
+        properties: {
+          names: { primary: 'East Rail Hub' },
+          taxonomy: JSON.stringify({
+            primary: 'local_hub',
+            alternates: ['commuter_rail_station'],
+            hierarchy: ['transportation', 'train_station'],
+          }),
+        },
+      },
+      {
+        type: 'Feature',
+        id: 'basic-category-only',
+        geometry: { type: 'Point', coordinates: localToWgs84([20, 6], ORIGIN) },
+        properties: {
+          names: { primary: 'Plaza Fountain' },
+          basic_category: 'fountain',
+        },
+      },
+      {
+        type: 'Feature',
+        id: 'basic-category-fallback',
+        geometry: { type: 'Point', coordinates: localToWgs84([24, 6], ORIGIN) },
+        properties: {
+          theme: 'places',
+          type: 'place',
+          names: { primary: 'Artisan Espresso' },
+          taxonomy: { primary: 'specialty_roaster', hierarchy: ['food_and_drink', 'specialty_roaster'] },
+          basic_category: 'coffee_shop',
+        },
+      },
+      {
+        type: 'Feature',
+        id: 'legacy-categories-json',
+        geometry: { type: 'Point', coordinates: localToWgs84([28, 6], ORIGIN) },
+        properties: {
+          names: { primary: 'Old Pier' },
+          categories: JSON.stringify({ primary: 'ferry_terminal' }),
+        },
+      },
+    ]
+
+    const scene = parseOverture({ type: 'FeatureCollection', features }, { origin: ORIGIN })
+    expect(scene.pois).toHaveLength(7)
+    expect(scene.pois!.map((p) => ({ id: p.id, kind: p.kind }))).toEqual([
+      { id: 'tax-primary-untyped', kind: 'bus_stop' },
+      { id: 'tax-alternates', kind: 'newsstand' },
+      { id: 'tax-hierarchy-specific', kind: 'tram_stop' },
+      { id: 'tax-json-string', kind: 'train_station' },
+      { id: 'basic-category-only', kind: 'fountain' },
+      { id: 'basic-category-fallback', kind: 'cafe' },
+      { id: 'legacy-categories-json', kind: 'ferry_terminal' },
+    ])
+  })
+
+  test('falls back unknown rail classes to rail, merges multi-interval tunnels/levels, and excludes is_covered', () => {
+    const segLine = (y: number) => ({
+      type: 'LineString' as const,
+      coordinates: lineCoords([
+        [-50, y],
+        [50, y],
+      ]),
+    })
+
+    const segments: OvertureFeature[] = [
+      {
+        type: 'Feature',
+        id: 'rail-unknown-class',
+        geometry: segLine(10),
+        properties: {
+          theme: 'transportation',
+          type: 'segment',
+          subtype: 'rail',
+          class: 'unknown',
+          names: { primary: 'Branch Line' },
+        },
+      },
+      {
+        type: 'Feature',
+        id: 'rail-unrecognized-class',
+        geometry: segLine(15),
+        properties: {
+          theme: 'transportation',
+          type: 'segment',
+          subtype: 'rail',
+          class: 'preserved_steam',
+        },
+      },
+      {
+        type: 'Feature',
+        id: 'rail-missing-class',
+        geometry: segLine(20),
+        properties: {
+          theme: 'transportation',
+          type: 'segment',
+          subtype: 'rail',
+        },
+      },
+      {
+        type: 'Feature',
+        id: 'rail-covered-flag',
+        geometry: segLine(25),
+        properties: {
+          theme: 'transportation',
+          type: 'segment',
+          subtype: 'rail',
+          class: 'standard_gauge',
+          rail_flags: [{ values: ['is_covered'] }],
+        },
+      },
+      {
+        type: 'Feature',
+        id: 'rail-covered-prop',
+        geometry: segLine(30),
+        properties: {
+          theme: 'transportation',
+          type: 'segment',
+          subtype: 'rail',
+          class: 'light_rail',
+          is_covered: true,
+        },
+      },
+      {
+        type: 'Feature',
+        id: 'rail-multi-tunnel-excluded',
+        geometry: segLine(35),
+        properties: {
+          theme: 'transportation',
+          type: 'segment',
+          subtype: 'rail',
+          class: 'standard_gauge',
+          rail_flags: [
+            { values: ['is_tunnel'], between: [0, 0.35] },
+            { values: ['is_covered'], between: [0.35, 0.75] },
+          ],
+        },
+      },
+      {
+        type: 'Feature',
+        id: 'rail-overlap-under-half-kept',
+        geometry: segLine(40),
+        properties: {
+          theme: 'transportation',
+          type: 'segment',
+          subtype: 'rail',
+          class: 'tram',
+          rail_flags: [
+            { values: ['is_tunnel'], between: [0, 0.3] },
+            { values: ['is_covered'], between: [0.1, 0.35] },
+          ],
+        },
+      },
+      {
+        type: 'Feature',
+        id: 'rail-exact-half-excluded',
+        geometry: segLine(45),
+        properties: {
+          theme: 'transportation',
+          type: 'segment',
+          subtype: 'rail',
+          class: 'standard_gauge',
+          rail_flags: JSON.stringify([{ values: ['is_tunnel'], between: [0.2, 0.7] }]),
+        },
+      },
+      {
+        type: 'Feature',
+        id: 'rail-level-rules-merged-excluded',
+        geometry: segLine(50),
+        properties: {
+          theme: 'transportation',
+          type: 'segment',
+          subtype: 'rail',
+          class: 'subway',
+          level_rules: [
+            { value: -1, between: [0, 0.35] },
+            { value: -2, between: [0.35, 0.75] },
+          ],
+        },
+      },
+      {
+        type: 'Feature',
+        id: 'rail-level-rules-overlap-kept',
+        geometry: segLine(55),
+        properties: {
+          theme: 'transportation',
+          type: 'segment',
+          subtype: 'rail',
+          class: 'light_rail',
+          level_rules: [
+            { value: -1, between: [0, 0.3] },
+            { value: -1, between: [0.1, 0.35] },
+          ],
+        },
+      },
+      {
+        type: 'Feature',
+        id: 'road-covered-excluded',
+        geometry: segLine(-10),
+        properties: {
+          theme: 'transportation',
+          type: 'segment',
+          subtype: 'road',
+          class: 'residential',
+          road_flags: ['is_covered'],
+        },
+      },
+      {
+        type: 'Feature',
+        id: 'road-multi-tunnel-excluded',
+        geometry: segLine(-15),
+        properties: {
+          theme: 'transportation',
+          type: 'segment',
+          subtype: 'road',
+          class: 'primary',
+          road_flags: [
+            { values: ['is_tunnel'], between: [0, 0.25] },
+            { values: ['is_tunnel'], between: [0.6, 0.9] },
+          ],
+        },
+      },
+      {
+        type: 'Feature',
+        id: 'road-surface-kept',
+        geometry: segLine(-20),
+        properties: {
+          theme: 'transportation',
+          type: 'segment',
+          subtype: 'road',
+          class: 'residential',
+          names: { primary: 'Open Street' },
+          road_flags: [{ values: ['is_covered'], between: [0.1, 0.35] }],
+        },
+      },
+    ]
+
+    const scene = parseOverture({ type: 'FeatureCollection', features: segments }, { origin: ORIGIN })
+    expect(scene.railways!.map((r) => ({ id: r.id, kind: r.kind }))).toEqual([
+      { id: 'rail-unknown-class', kind: 'rail' },
+      { id: 'rail-unrecognized-class', kind: 'rail' },
+      { id: 'rail-missing-class', kind: 'rail' },
+      { id: 'rail-overlap-under-half-kept', kind: 'tram' },
+      { id: 'rail-level-rules-overlap-kept', kind: 'light_rail' },
+    ])
+    expect(scene.ways.map((w) => w.id)).toEqual(['road-surface-kept'])
   })
 })

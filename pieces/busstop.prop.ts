@@ -9,6 +9,17 @@ export const meta = {
 export const options = {
   width: { type: 'number', minimum: 2.4, maximum: 5, multipleOf: 0.1, default: 3.6 },
   depth: { type: 'number', minimum: 1, maximum: 1.8, multipleOf: 0.1, default: 1.3 },
+  shelter: {
+    type: 'boolean',
+    default: true,
+    description: 'A glass shelter with roof; false leaves only the stop post and sign',
+  },
+  mode: {
+    type: 'string',
+    enum: ['bus', 'tram', 'rail'],
+    default: 'bus',
+    description: 'What stops here, shown on the sign',
+  },
   poster: { type: 'boolean', default: true, description: 'A picture at one end instead of glass' },
   seat: { type: 'boolean', default: true, description: 'A bench for those who wait' },
   wood: { type: 'string', format: 'color', default: '#b38a5e' },
@@ -20,6 +31,17 @@ const HIGH = 2.45
 
 export default function busstop(_: Where, _dice: Dice, set: OptionsOf<typeof options>) {
   const { width, depth, metal, accent } = set
+  const label = set.mode.toUpperCase()
+  if (!set.shelter) {
+    return {
+      name: 'Bus stop',
+      parts: [
+        part('pole', { shape: 'box', size: [0.06, 0.06, 2.9], at: [0, 0, 0], surface: metal }),
+        part('sign', { shape: 'box', size: [0.44, 0.03, 0.5], at: [0, -0.02, 2.75], surface: accent }),
+        part('word', { shape: 'text', text: label, size: [0.34, 0.012, 0.16], at: [0, -0.042, 2.92], surface: '#fbf7ec' }),
+      ],
+    }
+  }
   const [x, back] = [width / 2 - 0.04, depth / 2 - 0.06]
   const count = Math.round(width / 1.2)
   const long = (2 * x) / count
@@ -50,7 +72,7 @@ export default function busstop(_: Where, _dice: Dice, set: OptionsOf<typeof opt
       ],
       part('pole', { shape: 'box', size: [0.05, 0.05, 2.9], at: [x - 0.1, -depth / 2 + 0.04, 0], surface: metal }),
       part('sign', { shape: 'box', size: [0.44, 0.03, 0.5], at: [x - 0.1, -depth / 2 - 0.0, 2.75], surface: accent }),
-      part('word', { shape: 'text', text: 'BUS', size: [0.34, 0.012, 0.16], at: [x - 0.1, -depth / 2 - 0.022, 2.92], surface: '#fbf7ec' }),
+      part('word', { shape: 'text', text: label, size: [0.34, 0.012, 0.16], at: [x - 0.1, -depth / 2 - 0.022, 2.92], surface: '#fbf7ec' }),
     ],
   }
 }

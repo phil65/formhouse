@@ -6,7 +6,7 @@ import { cm, mm } from '../dice.js'
 import { flight, gradeOf } from '../grades.js'
 import { nearestOn } from '../ground.js'
 import type { Layout } from '../layout.js'
-import { isThingId } from '../outside/ids.js'
+import { isThingId, thingHalf } from '../outside/ids.js'
 import type { Scenery } from '../schema.js'
 import { crossOf, lengthOf, wayId } from '../ways.js'
 import { banksOf } from '../water/canals.js'
@@ -39,7 +39,7 @@ function overlaps(a: P2[], b: P2[]) {
 
 /** Check the drawing before doing any work proportional to the length of the streets. */
 export function drawingFaults(drawing: Drawn): Fault[] {
-  const { square, open, ways, sites = [], plots = [] } = drawing
+  const { square, open, ways, sites = [], plots = [], things = [] } = drawing
   const faults: Fault[] = []
   const fault = (item: unknown, key: string, message: string) =>
     faults.push({ item, key, message: 'layout: ' + message })
@@ -67,8 +67,9 @@ export function drawingFaults(drawing: Drawn): Fault[] {
     if (canal.line.some((p, i) => i && lengthOf([p, canal.line[i - 1]!]) < 0.01) || !simple(banksOf(canal)))
       fault(canal, 'line', 'keep both banks apart, without repeated points or a bend that folds back on itself')
   }
-  for (const one of [...sites, ...plots]) take(one, 'id', one.id)
+  for (const one of [...sites, ...plots, ...things]) take(one, 'id', one.id)
   const graded = ways.some((way) => way.levels || way.is === 'stairs')
+  const wayRefs: { id: string }[] = []
   for (const way of ways) {
     if (graded && way.levels?.length !== way.line.length)
       fault(way, 'levels', 'with stairs or heights, give one height per point on every way')
@@ -91,12 +92,21 @@ export function drawingFaults(drawing: Drawn): Fault[] {
       }
     }
     const id = wayId(way.name)
+    wayRefs.push({ id })
     take(way, 'name', id)
     if (way.id !== undefined && way.id !== id) fault(way, 'id', `use "${id}" for "${way.name}" or leave id out`)
     if (isThingId(id, [], drawing.frontage === 'garden') || /^square(-\d+)?$/.test(id))
       fault(way, 'name', 'use a name of its own for the way')
     if (way.line.some((p, i) => i && p.every((v, k) => mm(v) === mm(way.line[i - 1]![k]!))))
       fault(way, 'line', 'leave out repeated points')
+  }
+  for (const thing of things) {
+    if (
+      isThingId(thing.id, wayRefs, drawing.frontage === 'garden') ||
+      /^square(-\d+)?$/.test(thing.id) ||
+      /^block-\d+-\d+/.test(thing.id)
+    )
+      fault(thing, 'id', `the id "${thing.id}" is reserved for generated outside objects, choose another one`)
   }
   if (ways.reduce((n, w) => n + w.line.length, 0) > 1200 || ways.reduce((n, w) => n + lengthOf(w.line), 0) > 12000)
     fault(drawing, 'ways', 'use at most 1200 points and 12000 metres of ways')
@@ -109,7 +119,7 @@ export function drawingFaults(drawing: Drawn): Fault[] {
 /** Checks which need the actual crossings and the water. */
 export function placedFaults(
   drawing: Drawn,
-  { streets, sites: all = [], ways, plots, size, water, paving }: Layout,
+  { streets, sites: all = [], ways, plots, used, size, water, paving }: Layout,
   { outside, changes }: Pick<Scenery, 'outside' | 'changes'>,
 ): Fault[] {
   // Also the sites with a landmark: those have to lie as right as the others.
@@ -200,6 +210,32 @@ export function placedFaults(
         'id',
         `a house has the id "${id}" already, choose another one for the site`,
       )
+  const thingBoxes = (drawing.things ?? []).map((thing) => ({
+    at: thing.at,
+    rotation: thing.rotation,
+    half: thingHalf(thing.from, thing.options),
+  }))
+  for (const [i, thing] of (drawing.things ?? []).entries()) {
+    if (plots.some((plot) => plot.id === thing.id))
+      fault(thing, 'id', `a house has the id "${thing.id}" already, choose another one for the thing`)
+    const box = thingBoxes[i]!
+    const samplePts: P2[] = [
+      box.at,
+      ...corners(box),
+      onPlan(box, [box.half[0], 0]),
+      onPlan(box, [-box.half[0], 0]),
+      onPlan(box, [0, box.half[1]]),
+      onPlan(box, [0, -box.half[1]]),
+    ]
+    const inGround = corners(box).every((p) => Math.max(...p.map(Math.abs)) < size / 2)
+    const dry = !water?.isNear(box, 0.2)
+    const offRoad = !ways.some((way) => samplePts.some((p) => nearestOn(way.line, p).far < way.wide / 2 - 0.05))
+    const activePlots = drawing.plots ? plots : used
+    const clearOfBuilt = !activePlots.some((plot) => meet(box, plot)) && !sites.some((site) => meet(box, site))
+    const clearOfThings = !thingBoxes.slice(0, i).some((other) => meet(box, other))
+    if (!inGround || !dry || !offRoad || !clearOfBuilt || !clearOfThings)
+      fault(thing, 'at', `put "${thing.id}" on free dry land inside the ground`)
+  }
   if (!drawing.plots) return faults
   // A landmark is where its site is, which has been looked at.
   for (const [i, plot] of plots.filter((one) => !one.site).entries()) {

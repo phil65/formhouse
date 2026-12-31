@@ -376,7 +376,7 @@ function idleFaults(scenery: Scenery, { plots, used, ways, wanted, city, streets
     if (!ids.includes(id)) {
       if (id === takenBack(scenery, { ways })) return []
       // Which of these there are is only known once the houses stand.
-      if (isThingId(id, ways, streets?.frontage === 'garden')) return []
+      if (isThingId(id, ways, streets?.frontage === 'garden') || streets?.things?.some((t) => t.id === id)) return []
       const like = id.length <= 2 * LONGEST_NAME && compared++ < COMPARED ? closest(id, ids, 3) : []
       return fault(`there is no such plot in this place${like.length ? `; there is ${joined(like)}` : ''}`)
     }

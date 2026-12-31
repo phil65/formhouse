@@ -109,6 +109,54 @@ export interface GeoCanal {
   wide: number
 }
 
+export type GeoPoiKind =
+  | 'bus_stop'
+  | 'tram_stop'
+  | 'train_station'
+  | 'subway_entrance'
+  | 'ferry_terminal'
+  | 'bench'
+  | 'fountain'
+  | 'mailbox'
+  | 'hydrant'
+  | 'newsstand'
+  | 'traffic_light'
+  | 'cafe'
+  | 'shop'
+  | 'landmark'
+
+/** A point of interest (transit stop, station, fountain, bench, etc.) in local metres [east, north]. */
+export interface GeoPoi {
+  id: string
+  kind: GeoPoiKind
+  at: P2
+  name?: string
+  /** Transit line refs or route numbers (e.g. ["1", "9", "153"]). */
+  lines?: string[]
+  /** Transit operator or network name (e.g. "KVB", "VRS"). */
+  operator?: string
+  /** Whether a transit stop has a shelter. */
+  shelter?: boolean
+  /** Optional facing direction in degrees CCW (0 = front faces south). */
+  rotation?: number
+}
+
+export type GeoRailwayKind = 'rail' | 'tram' | 'light_rail' | 'subway' | 'monorail' | 'funicular'
+
+/** A railway, tram or light-rail line in local plan coordinates. */
+export interface GeoRailway {
+  id: string
+  kind: GeoRailwayKind
+  name?: string
+  line: P2[]
+  /** Track gauge in millimetres (e.g. 1435). */
+  gauge?: number
+  /** True when electrified (overhead line or third rail). */
+  electrified?: boolean
+  /** Ground elevation per point in metres above the scene's origin elevation. */
+  levels?: number[]
+}
+
 /** Normalized intermediate scene produced by each importer before emitting formhouse data. */
 export interface GeoScene {
   origin: GeoOrigin
@@ -116,6 +164,10 @@ export interface GeoScene {
   ways: GeoWay[]
   open: GeoOpen[]
   canals?: GeoCanal[]
+  /** Points of interest, including public transport stops, stations, fountains and street furniture. */
+  pois?: GeoPoi[]
+  /** Surface railway, tram and light-rail tracks. */
+  railways?: GeoRailway[]
   water?: WaterSaid
   trees?: number
   warnings?: string[]
@@ -183,6 +235,9 @@ export interface GeoImportStats {
   importedWays: number
   openSpaces: number
   canals: number
+  pois: number
+  placedThings: number
+  railways: number
 }
 
 export interface GeoImportResult {

@@ -1,5 +1,5 @@
 /** High-level wizard helpers: merging multi-source scenes, cropping large tiles, and extracting one house. */
-import { pointInPolygon } from '../house/plan.js'
+import { innerPoint, pointInPolygon } from '../house/plan.js'
 import type { P2, Rect } from '../house/schema.js'
 import { buildGeoHouse } from './house.js'
 import { cleanPolygon, dist, localToWgs84, pointsBounds, polygonArea, roundCm, wgs84ToLocal } from './project.js'
@@ -9,6 +9,9 @@ import type {
   GeoCanal,
   GeoOpen,
   GeoOrigin,
+  GeoPoi,
+  GeoPoiKind,
+  GeoRailway,
   GeoRoofSpec,
   GeoScene,
   GeoWay,
@@ -16,19 +19,88 @@ import type {
   ImportOptions,
 } from './types.js'
 
+/** Area-weighted centroid of a polygon ring, falling back to vertex mean when area is near zero. */
 function ringCentroid(ring: readonly P2[]): P2 {
   if (!ring.length) return [0, 0]
+  if (ring.length >= 3) {
+    const [ox, oy] = ring[0]!
+    let twiceArea = 0
+    let cx = 0
+    let cy = 0
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i]!
+      const b = ring[(i + 1) % ring.length]!
+      const ax = a[0] - ox
+      const ay = a[1] - oy
+      const bx = b[0] - ox
+      const by = b[1] - oy
+      const cross = ax * by - bx * ay
+      twiceArea += cross
+      cx += (ax + bx) * cross
+      cy += (ay + by) * cross
+    }
+    if (Math.abs(twiceArea) > 1e-6) {
+      return [ox + cx / (3 * twiceArea), oy + cy / (3 * twiceArea)]
+    }
+  }
+  const n =
+    ring.length > 1 && ring[0]![0] === ring.at(-1)![0] && ring[0]![1] === ring.at(-1)![1]
+      ? ring.length - 1
+      : ring.length
   let sx = 0
   let sy = 0
-  for (const [x, y] of ring) {
-    sx += x
-    sy += y
+  for (let i = 0; i < n; i++) {
+    sx += ring[i]![0]
+    sy += ring[i]![1]
   }
-  return [sx / ring.length, sy / ring.length]
+  return [sx / n, sy / n]
 }
 
 function rectsOverlap(a: Rect, b: Rect, pad = 0): boolean {
   return a[0] - pad <= b[2] && a[2] + pad >= b[0] && a[1] - pad <= b[3] && a[3] + pad >= b[1]
+}
+
+function pointInRect([x, y]: P2, [w, s, e, n]: Rect): boolean {
+  return x >= w && x <= e && y >= s && y <= n
+}
+
+/** Liang-Barsky test for whether segment a-b intersects axis-aligned rectangle [w, s, e, n]. */
+function segmentIntersectsRect(a: P2, b: P2, rect: Rect): boolean {
+  if (pointInRect(a, rect) || pointInRect(b, rect)) return true
+  const [w, s, e, n] = rect
+  let t0 = 0
+  let t1 = 1
+  const dx = b[0] - a[0]
+  const dy = b[1] - a[1]
+  const checks: [number, number][] = [
+    [-dx, a[0] - w],
+    [dx, e - a[0]],
+    [-dy, a[1] - s],
+    [dy, n - a[1]],
+  ]
+  for (const [p, q] of checks) {
+    if (Math.abs(p) < 1e-12) {
+      if (q < 0) return false
+    } else {
+      const r = q / p
+      if (p < 0) {
+        if (r > t1) return false
+        if (r > t0) t0 = r
+      } else {
+        if (r < t0) return false
+        if (r < t1) t1 = r
+      }
+    }
+  }
+  return t0 <= t1
+}
+
+function polylineIntersectsRect(line: readonly P2[], rect: Rect): boolean {
+  if (line.length < 2 || !rectsOverlap(pointsBounds(line), rect)) return false
+  for (let i = 1; i < line.length; i++) {
+    if (segmentIntersectsRect(line[i - 1]!, line[i]!, rect)) return true
+  }
+  return false
 }
 
 function reprojectPoint(p: P2, from: GeoOrigin, to: GeoOrigin): P2 {
@@ -75,6 +147,17 @@ export function reprojectGeoScene(scene: GeoScene, targetOrigin: GeoOrigin): Geo
     line: c.line.map(move),
   }))
 
+  const pois: GeoPoi[] | undefined = scene.pois?.map((poi) => ({
+    ...poi,
+    at: move(poi.at),
+  }))
+
+  const railways: GeoRailway[] | undefined = scene.railways?.map((rail) => ({
+    ...rail,
+    line: rail.line.map(move),
+    ...(rail.levels ? { levels: rail.levels.map((z) => shiftZ(z)!) } : {}),
+  }))
+
   return {
     ...scene,
     origin: { ...targetOrigin },
@@ -82,6 +165,8 @@ export function reprojectGeoScene(scene: GeoScene, targetOrigin: GeoOrigin): Geo
     ways,
     open,
     ...(canals ? { canals } : {}),
+    ...(pois ? { pois } : {}),
+    ...(railways ? { railways } : {}),
   }
 }
 
@@ -103,9 +188,11 @@ export function cropGeoScene(scene: GeoScene, options: CropGeoSceneOptions = {})
   const buildings = scene.buildings.filter(
     (b) => b.footprint.length >= 3 && rectsOverlap(pointsBounds(b.footprint), rect),
   )
-  const ways = scene.ways.filter((w) => w.line.length >= 2 && rectsOverlap(pointsBounds(w.line), rect))
+  const ways = scene.ways.filter((w) => polylineIntersectsRect(w.line, rect))
   const open = scene.open.filter((o) => o.outline.length >= 3 && rectsOverlap(pointsBounds(o.outline), rect))
-  const canals = scene.canals?.filter((c) => c.line.length >= 2 && rectsOverlap(pointsBounds(c.line), rect))
+  const canals = scene.canals?.filter((c) => polylineIntersectsRect(c.line, rect))
+  const pois = scene.pois?.filter((p) => pointInRect(p.at, rect))
+  const railways = scene.railways?.filter((rail) => polylineIntersectsRect(rail.line, rect))
 
   return {
     ...scene,
@@ -113,7 +200,19 @@ export function cropGeoScene(scene: GeoScene, options: CropGeoSceneOptions = {})
     ways,
     open,
     ...(canals ? { canals } : {}),
+    ...(pois ? { pois } : {}),
+    ...(railways ? { railways } : {}),
   }
+}
+
+export type GeoMergeConflictKind = 'footprint-split' | 'footprint-area' | 'roof-type' | 'height'
+
+/** A detected disagreement between two geo sources (e.g. OSM vs German LoD2) on the same building. */
+export interface GeoMergeConflict {
+  kind: GeoMergeConflictKind
+  buildingId: string
+  relatedIds: string[]
+  message: string
 }
 
 export interface MergeGeoScenesOptions {
@@ -127,6 +226,8 @@ export interface MergeGeoScenesOptions {
   keepUnmatchedBase?: boolean
   /** Maximum centroid distance in metres to treat two non-containing buildings as the same structure (default 6). */
   matchDistance?: number
+  /** Emit building conflict/inconsistency warnings into `merged.warnings` (default true). */
+  reportConflicts?: boolean
 }
 
 function mergeRoof(primary?: GeoRoofSpec, secondary?: GeoRoofSpec): GeoRoofSpec | undefined {
@@ -158,53 +259,190 @@ function mergeBuildingPair(primary: GeoBuilding, secondary: GeoBuilding): GeoBui
   }
 }
 
-/**
- * Combine two GeoScenes (for example an OSM Overpass scene for streets, colors, names and water
- * with a German Open LoD2 scene for measured 3D roof geometry and heights).
- *
- * Automatically reprojects `overlay` into `base.origin`, matches overlapping buildings to fuse
- * geometry + semantic metadata, and merges ways, open spaces, canals, water and tree counts.
- */
-export function mergeGeoScenes(base: GeoScene, overlay: GeoScene, options: MergeGeoScenesOptions = {}): GeoScene {
-  const prefer = options.preferGeometry ?? 'overlay'
-  const keepUnmatchedBase = options.keepUnmatchedBase ?? true
-  const maxMatchDist = options.matchDistance ?? 6
+function totalHeightOf(b: GeoBuilding): { value: number; measured: boolean } | undefined {
+  const total = b.height ?? b.roof?.top
+  if (total !== undefined) return { value: total, measured: true }
+  if (b.floors !== undefined && b.floors >= 1) return { value: roundCm(b.floors * 3.0), measured: false }
+  return undefined
+}
 
-  // Adopt overlay's elevation reference when base has no elevation (e.g. OSM base with elevation 0 + LoD2 overlay at 350 m).
+function poiMatchDistance(kind: GeoPoiKind): number {
+  switch (kind) {
+    case 'bus_stop':
+    case 'tram_stop':
+    case 'train_station':
+    case 'subway_entrance':
+    case 'ferry_terminal':
+      return 12
+    case 'bench':
+    case 'mailbox':
+    case 'hydrant':
+    case 'traffic_light':
+      return 2.5
+    case 'fountain':
+    case 'newsstand':
+      return 4
+    case 'cafe':
+    case 'shop':
+    case 'landmark':
+      return 6
+  }
+}
+
+function labelOf(b: GeoBuilding): string {
+  return b.name ? `${b.name} (${b.id})` : b.id
+}
+
+function collectConflicts(
+  baseInfo: readonly { b: GeoBuilding; bounds: Rect; center: P2; sample: P2; area: number }[],
+  ovInfo: readonly { b: GeoBuilding; valid: boolean; bounds: Rect; center: P2; sample: P2; area: number }[],
+  matchedOv: ReadonlyMap<number, number>,
+  ovContainsBase: ReadonlyMap<number, readonly number[]>,
+  baseContainsOv: ReadonlyMap<number, readonly number[]>,
+): GeoMergeConflict[] {
+  const conflicts: GeoMergeConflict[] = []
+
+  // 1. 1-to-many footprint splits/merges (e.g. ALKIS LoD2 block covering multiple OSM terrace parcels).
+  for (const [ovIdx, baseIdxs] of ovContainsBase) {
+    if (baseIdxs.length < 2) continue
+    const ov = ovInfo[ovIdx]!
+    const covered = baseIdxs.map((i) => baseInfo[i]!.b)
+    conflicts.push({
+      kind: 'footprint-split',
+      buildingId: ov.b.id,
+      relatedIds: covered.map((b) => b.id),
+      message: `${labelOf(ov.b)} overlaps ${covered.length} base buildings (${covered.map(labelOf).join(', ')})`,
+    })
+  }
+  for (const [baseIdx, ovIdxs] of baseContainsOv) {
+    if (ovIdxs.length < 2) continue
+    const base = baseInfo[baseIdx]!
+    const covered = ovIdxs.map((i) => ovInfo[i]!.b)
+    conflicts.push({
+      kind: 'footprint-split',
+      buildingId: base.b.id,
+      relatedIds: covered.map((b) => b.id),
+      message: `${labelOf(base.b)} overlaps ${covered.length} overlay buildings (${covered.map(labelOf).join(', ')})`,
+    })
+  }
+
+  // 2. Per-matched-pair discrepancies: roof shape, comparable height, and large footprint area mismatch.
+  for (const [ovIdx, baseIdx] of matchedOv) {
+    const ov = ovInfo[ovIdx]!
+    const base = baseInfo[baseIdx]!
+    const ovRoof = ov.b.roof?.type
+    const baseRoof = base.b.roof?.type
+    if (ovRoof && baseRoof && ovRoof !== baseRoof) {
+      conflicts.push({
+        kind: 'roof-type',
+        buildingId: ov.b.id,
+        relatedIds: [base.b.id],
+        message: `${labelOf(ov.b)} roof mismatch: base=${baseRoof}, overlay=${ovRoof}`,
+      })
+    }
+    const baseTotal = totalHeightOf(base.b)
+    const ovTotal = totalHeightOf(ov.b)
+    const baseEaves = base.b.eaves ?? base.b.roof?.eaves
+    const ovEaves = ov.b.eaves ?? ov.b.roof?.eaves
+    if (baseTotal?.measured && ovTotal?.measured) {
+      const diff = Math.abs(ovTotal.value - baseTotal.value)
+      if (diff > 2.5) {
+        conflicts.push({
+          kind: 'height',
+          buildingId: ov.b.id,
+          relatedIds: [base.b.id],
+          message: `${labelOf(ov.b)} height differs by ${roundCm(diff)} m (base=${baseTotal.value} m, overlay=${ovTotal.value} m)`,
+        })
+      }
+    } else if (baseEaves !== undefined && ovEaves !== undefined) {
+      const diff = Math.abs(ovEaves - baseEaves)
+      if (diff > 2.5) {
+        conflicts.push({
+          kind: 'height',
+          buildingId: ov.b.id,
+          relatedIds: [base.b.id],
+          message: `${labelOf(ov.b)} eaves height differs by ${roundCm(diff)} m (base=${baseEaves} m, overlay=${ovEaves} m)`,
+        })
+      }
+    } else if (baseTotal && ovTotal) {
+      const diff = Math.abs(ovTotal.value - baseTotal.value)
+      if (diff > 3.5) {
+        const baseTag = baseTotal.measured ? `${baseTotal.value} m` : `${baseTotal.value} m (estimated)`
+        const ovTag = ovTotal.measured ? `${ovTotal.value} m` : `${ovTotal.value} m (estimated)`
+        conflicts.push({
+          kind: 'height',
+          buildingId: ov.b.id,
+          relatedIds: [base.b.id],
+          message: `${labelOf(ov.b)} height differs by ${roundCm(diff)} m (base=${baseTag}, overlay=${ovTag})`,
+        })
+      }
+    }
+    const maxArea = Math.max(ov.area, base.area)
+    if (maxArea > 5 && Math.abs(ov.area - base.area) / maxArea > 0.35) {
+      conflicts.push({
+        kind: 'footprint-area',
+        buildingId: ov.b.id,
+        relatedIds: [base.b.id],
+        message: `${labelOf(ov.b)} footprint area differs by ${Math.round((Math.abs(ov.area - base.area) / maxArea) * 100)}% (base=${Math.round(base.area)} m², overlay=${Math.round(ov.area)} m²)`,
+      })
+    }
+  }
+  return conflicts
+}
+
+function buildingMetrics(b: GeoBuilding) {
+  const valid = b.footprint.length >= 3
+  const bounds: Rect = valid ? pointsBounds(b.footprint) : [0, 0, 0, 0]
+  const center = ringCentroid(b.footprint)
+  const sample = valid && !pointInPolygon(center, b.footprint) ? innerPoint(b.footprint) : center
+  const area = Math.abs(polygonArea(b.footprint))
+  return { b, valid, bounds, center, sample, area }
+}
+
+function matchBuildingScenes(base: GeoScene, overlay: GeoScene, maxMatchDist: number) {
+  const baseHasVertical =
+    base.buildings.some((b) => b.ground !== undefined) ||
+    base.ways.some((w) => Boolean(w.levels?.length)) ||
+    (base.railways ?? []).some((r) => Boolean(r.levels?.length))
   const mergedOrigin: GeoOrigin = {
     lon: base.origin.lon,
     lat: base.origin.lat,
     elevation:
-      base.origin.elevation === 0 && overlay.origin.elevation !== 0 ? overlay.origin.elevation : base.origin.elevation,
+      base.origin.elevation === 0 && overlay.origin.elevation !== 0 && !baseHasVertical
+        ? overlay.origin.elevation
+        : base.origin.elevation,
   }
   const aligned = reprojectGeoScene(overlay, mergedOrigin)
 
-  const baseInfo = base.buildings.map((b) => ({
-    b,
-    bounds: b.footprint.length >= 3 ? pointsBounds(b.footprint) : ([0, 0, 0, 0] as Rect),
-    center: ringCentroid(b.footprint),
-    area: Math.abs(polygonArea(b.footprint)),
-  }))
+  const baseInfo = base.buildings.map(buildingMetrics)
+  const ovInfo = aligned.buildings.map(buildingMetrics)
 
-  const ovInfo = aligned.buildings.map((b) => ({
-    b,
-    valid: b.footprint.length >= 3,
-    bounds: b.footprint.length >= 3 ? pointsBounds(b.footprint) : ([0, 0, 0, 0] as Rect),
-    center: ringCentroid(b.footprint),
-    area: Math.abs(polygonArea(b.footprint)),
-  }))
-
-  // Score all candidate pairs globally and match best-first so building order never steals an exact match.
   const pairs: { ovIdx: number; baseIdx: number; score: number }[] = []
+  const ovContainsBase = new Map<number, number[]>()
+  const baseContainsOv = new Map<number, number[]>()
   for (let ovIdx = 0; ovIdx < ovInfo.length; ovIdx++) {
     const ov = ovInfo[ovIdx]!
     if (!ov.valid) continue
     for (let baseIdx = 0; baseIdx < baseInfo.length; baseIdx++) {
       const cand = baseInfo[baseIdx]!
-      if (cand.b.footprint.length < 3) continue
+      if (!cand.valid) continue
       if (!rectsOverlap(ov.bounds, cand.bounds, 1)) continue
+      const ovInBase = pointInPolygon(ov.sample, cand.b.footprint)
+      const baseInOv = pointInPolygon(cand.sample, ov.b.footprint)
+      if (rectsOverlap(ov.bounds, cand.bounds)) {
+        if (baseInOv && cand.area > 4) {
+          const list = ovContainsBase.get(ovIdx)
+          if (list) list.push(baseIdx)
+          else ovContainsBase.set(ovIdx, [baseIdx])
+        }
+        if (ovInBase && ov.area > 4) {
+          const list = baseContainsOv.get(baseIdx)
+          if (list) list.push(ovIdx)
+          else baseContainsOv.set(baseIdx, [ovIdx])
+        }
+      }
       const d = dist(ov.center, cand.center)
-      const contains = pointInPolygon(ov.center, cand.b.footprint) || pointInPolygon(cand.center, ov.b.footprint)
+      const contains = ovInBase || baseInOv
       if (!contains && d > maxMatchDist) continue
       const areaRatio = Math.abs(ov.area - cand.area) / Math.max(1, ov.area, cand.area)
       const score = (contains ? d * 0.5 : d + 2) + areaRatio * 0.5
@@ -220,6 +458,45 @@ export function mergeGeoScenes(base: GeoScene, overlay: GeoScene, options: Merge
     matchedOv.set(pair.ovIdx, pair.baseIdx)
     matchedBase.add(pair.baseIdx)
   }
+
+  return { mergedOrigin, aligned, baseInfo, ovInfo, matchedOv, matchedBase, ovContainsBase, baseContainsOv }
+}
+
+/**
+ * Inspect two GeoScenes (e.g. OSM Overpass and German Open LoD2) and report structured building
+ * inconsistencies (1-to-many footprint splits, area mismatches, roof type and height conflicts)
+ * without modifying either scene.
+ */
+export function diffGeoScenes(
+  base: GeoScene,
+  overlay: GeoScene,
+  options: Pick<MergeGeoScenesOptions, 'matchDistance'> = {},
+): GeoMergeConflict[] {
+  const { baseInfo, ovInfo, matchedOv, ovContainsBase, baseContainsOv } = matchBuildingScenes(
+    base,
+    overlay,
+    options.matchDistance ?? 6,
+  )
+  return collectConflicts(baseInfo, ovInfo, matchedOv, ovContainsBase, baseContainsOv)
+}
+
+/**
+ * Combine two GeoScenes (for example an OSM Overpass scene for streets, colors, names and water
+ * with a German Open LoD2 scene for measured 3D roof geometry and heights).
+ *
+ * Automatically reprojects `overlay` into `base.origin`, matches overlapping buildings to fuse
+ * geometry + semantic metadata, reports inconsistencies in `warnings`, and merges ways, open spaces,
+ * canals, POIs, railways, water and tree counts.
+ */
+export function mergeGeoScenes(base: GeoScene, overlay: GeoScene, options: MergeGeoScenesOptions = {}): GeoScene {
+  const prefer = options.preferGeometry ?? 'overlay'
+  const keepUnmatchedBase = options.keepUnmatchedBase ?? true
+  const maxMatchDist = options.matchDistance ?? 6
+  const reportConflicts = options.reportConflicts !== false
+
+  const { mergedOrigin, aligned, baseInfo, ovInfo, matchedOv, matchedBase, ovContainsBase, baseContainsOv } =
+    matchBuildingScenes(base, overlay, maxMatchDist)
+  const conflicts = reportConflicts ? collectConflicts(baseInfo, ovInfo, matchedOv, ovContainsBase, baseContainsOv) : []
 
   const mergedBuildings: GeoBuilding[] = []
   for (let ovIdx = 0; ovIdx < ovInfo.length; ovIdx++) {
@@ -243,12 +520,56 @@ export function mergeGeoScenes(base: GeoScene, overlay: GeoScene, options: Merge
   const ways = base.ways.length && !aligned.ways.length ? base.ways : [...base.ways, ...aligned.ways]
   const open = [...base.open, ...aligned.open]
   const canals = [...(base.canals ?? []), ...(aligned.canals ?? [])]
+  const railways = [...(base.railways ?? []), ...(aligned.railways ?? [])]
+
+  // Merge POIs one-to-one against original base POIs using kind-specific tolerances and nearest matching.
+  const basePois: GeoPoi[] = (base.pois ?? []).map((p) => ({ ...p, ...(p.lines ? { lines: [...p.lines] } : {}) }))
+  const ovPois = aligned.pois ?? []
+  const poiPairs: { ovIdx: number; baseIdx: number; distance: number }[] = []
+  for (let ovIdx = 0; ovIdx < ovPois.length; ovIdx++) {
+    const ov = ovPois[ovIdx]!
+    const maxDist = poiMatchDistance(ov.kind)
+    const ovName = ov.name?.trim().toLowerCase()
+    for (let baseIdx = 0; baseIdx < basePois.length; baseIdx++) {
+      const b = basePois[baseIdx]!
+      if (b.kind !== ov.kind) continue
+      const bName = b.name?.trim().toLowerCase()
+      if (bName && ovName && bName !== ovName) continue
+      const distance = dist(b.at, ov.at)
+      if (distance <= maxDist) poiPairs.push({ ovIdx, baseIdx, distance })
+    }
+  }
+  poiPairs.sort((a, b) => a.distance - b.distance || a.ovIdx - b.ovIdx || a.baseIdx - b.baseIdx)
+
+  const matchedBasePoi = new Set<number>()
+  const matchedOvPoi = new Set<number>()
+  for (const { ovIdx, baseIdx } of poiPairs) {
+    if (matchedOvPoi.has(ovIdx) || matchedBasePoi.has(baseIdx)) continue
+    matchedOvPoi.add(ovIdx)
+    matchedBasePoi.add(baseIdx)
+    const match = basePois[baseIdx]!
+    const ov = ovPois[ovIdx]!
+    match.name ??= ov.name
+    match.operator ??= ov.operator
+    if (match.shelter === undefined) match.shelter = ov.shelter
+    match.rotation ??= ov.rotation
+    if (ov.lines?.length) {
+      match.lines = [...new Set([...(match.lines ?? []), ...ov.lines])]
+    }
+  }
+  const pois: GeoPoi[] = [...basePois]
+  for (let ovIdx = 0; ovIdx < ovPois.length; ovIdx++) {
+    if (matchedOvPoi.has(ovIdx)) continue
+    const ov = ovPois[ovIdx]!
+    pois.push({ ...ov, ...(ov.lines ? { lines: [...ov.lines] } : {}) })
+  }
+
   const water = base.water ?? aligned.water
   const trees =
     base.trees !== undefined && aligned.trees !== undefined
       ? Math.max(base.trees, aligned.trees)
       : (base.trees ?? aligned.trees)
-  const warnings = [...(base.warnings ?? []), ...(aligned.warnings ?? [])]
+  const warnings = [...(base.warnings ?? []), ...(aligned.warnings ?? []), ...conflicts.map((c) => c.message)]
 
   return {
     origin: mergedOrigin,
@@ -256,6 +577,8 @@ export function mergeGeoScenes(base: GeoScene, overlay: GeoScene, options: Merge
     ways,
     open,
     ...(canals.length ? { canals } : {}),
+    ...(pois.length ? { pois } : {}),
+    ...(railways.length ? { railways } : {}),
     ...(water ? { water } : {}),
     ...(trees !== undefined ? { trees } : {}),
     ...(warnings.length ? { warnings } : {}),

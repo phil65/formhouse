@@ -17,12 +17,12 @@ import { landmarks } from './church.js'
 import { aroundOf } from './around.js'
 import { gardensOf } from './gardens.js'
 import { approaches, onGreens } from './greens.js'
-import { isThingId } from './ids.js'
+import { isThingId, thingHalf } from './ids.js'
 import { fieldsOf } from './land.js'
 import { plantedRows, shelter } from './plant.js'
 import { parksOf } from './parks.js'
 import { type PieceWork, withShapes } from './pieces.js'
-import { Site } from './site.js'
+import { Site, trunkOf } from './site.js'
 import { cars, onPavements, parkedCars, trafficLights } from './streets.js'
 import { avenueOf, lamps, onSquare, signposts, type Wanted } from './things.js'
 import { boats, overWater } from './water.js'
@@ -53,6 +53,23 @@ export async function withOutside(
   if (layout.streets?.frontage === 'garden') for (const front of grown.fronts ?? []) site.takeBox(front)
   for (const reserved of layout.streets?.sites ?? []) site.takeBox(reserved)
   for (const lot of grown.city?.outskirts?.lots ?? []) site.takeBox(lot)
+  const rawThings =
+    typeof scenery.layout === 'object' && !('kind' in scenery.layout) ? scenery.layout.things : undefined
+  const explicit: Wanted[] = (layout.streets?.things ?? []).map((thing) => {
+    if (changes[thing.id] !== 'none') {
+      site.takeBox({ at: thing.at, rotation: thing.rotation, half: thingHalf(thing.from, thing.options) })
+    }
+    return {
+      id: thing.id,
+      from: thing.from,
+      at: thing.at,
+      rotation: thing.rotation,
+      seed: `${layout.seed}-${thing.id}`,
+      source: rawThings?.find((one) => one.id === thing.id) ?? thing,
+      ...(thing.name ? { name: thing.name } : {}),
+      ...(thing.options ? { options: thing.options } : {}),
+    }
+  })
   const gardens = await turns.run(
     gardensOf(site, {
       gardens: words.gardens,
@@ -75,6 +92,7 @@ export async function withOutside(
   const wanted: Wanted[] = [
     ...needed,
     ...led,
+    ...explicit,
     ...onSquare(site, words, kind),
     ...parks.flatMap(({ benches }) => benches),
   ]
@@ -110,7 +128,9 @@ export async function withOutside(
     [...wanted, ...fields].map(({ id }) => id!),
     work,
   )
-  const trees = grown.trees.filter((tree) => !isInWay(tree, outside))
+  const explicitIds = new Set(explicit.map(({ id }) => id))
+  const explicitBoxes = outside.things.filter((thing) => explicitIds.has(thing.id))
+  const trees = grown.trees.filter((tree) => !isInWay(tree, outside, explicitBoxes))
   if (local.orchard && local.orchard !== 'none') plantedRows(site, trees, outside, local.orchard)
   if (local.brush) shelter(site, trees, outside)
   trees.push(...avenue)
@@ -124,12 +144,18 @@ export async function withOutside(
 
 const isNear = (lines: readonly P2[][], tree: Tree, far: number) =>
   lines.some((line) => nearestOn(line, tree.at).far < far)
-const isInWay = (tree: Tree, { gardens, fields }: Outside): boolean =>
+const isInWay = (
+  tree: Tree,
+  { gardens, fields }: Outside,
+  explicit: readonly Outside['things'][number][] = [],
+): boolean =>
   gardens.some(
     ({ path, border }) =>
       (path && isNear([path.line], tree, path.wide / 2 + CLEAR.path)) ||
       isNear(border?.lines ?? [], tree, CLEAR.border),
-  ) || fields.some((field) => farFrom(field, tree.at) < CLEAR.field || isNear(field.hedges ?? [], tree, CLEAR.border))
+  ) ||
+  fields.some((field) => farFrom(field, tree.at) < CLEAR.field || isNear(field.hedges ?? [], tree, CLEAR.border)) ||
+  explicit.some((thing) => farFrom(thing, tree.at) < trunkOf(tree) + 0.3)
 
 /** Changes to things that aren't there. */
 function idle({ changes = {} }: Scenery, { ways, plots, streets }: Layout, ids: string[], { found }: PieceWork): void {

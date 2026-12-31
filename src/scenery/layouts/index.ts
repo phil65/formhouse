@@ -21,7 +21,7 @@ export function freezeLayout(grown: Grown): Drawn {
   return structuredClone({ ...grown.layout, plots: grown.plots.filter((plot) => !plot.site) })
 }
 
-function drawn({ square, open, ways, canals, sites, plots, frontage }: Drawn): Streets {
+function drawn({ square, open, ways, canals, sites, plots, things, frontage }: Drawn): Streets {
   return {
     open: open ?? [{ id: 'square', outline: square, is: 'square' }],
     ways: ways.map(({ name, line, id = wayId(name), wide = 4, is = 'lane', ...rest }) => ({
@@ -36,6 +36,7 @@ function drawn({ square, open, ways, canals, sites, plots, frontage }: Drawn): S
     ...(canals && { canals }),
     ...(sites && { sites }),
     ...(plots && { plots }),
+    ...(things && { things }),
   }
 }
 

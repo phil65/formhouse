@@ -1,4 +1,4 @@
-/** Overture Maps GeoJSON importer (buildings, building parts, transportation, base) and pure query builders. */
+/** Overture Maps GeoJSON importer (buildings, building parts, transportation, base, places) and pure query builders. */
 import { pointInPolygon, sideOf } from '../house/plan.js'
 import type { P2, Roof, Surface } from '../house/schema.js'
 import type { WaterSaid, WaterWords } from '../scenery/water/words.js'
@@ -25,6 +25,10 @@ import type {
   GeoLonLat,
   GeoOpen,
   GeoOrigin,
+  GeoPoi,
+  GeoPoiKind,
+  GeoRailway,
+  GeoRailwayKind,
   GeoRoofSpec,
   GeoScene,
   GeoWay,
@@ -46,11 +50,19 @@ export const OVERTURE_THEMES = [
   { theme: 'base', type: 'land_use' },
   { theme: 'base', type: 'land' },
   { theme: 'base', type: 'water' },
+  { theme: 'places', type: 'place' },
 ] as const
 
 export type OvertureThemeType = (typeof OVERTURE_THEMES)[number]['type']
 
-const DEFAULT_QUERY_TYPES: readonly OvertureThemeType[] = ['building', 'building_part', 'segment', 'land_use', 'water']
+const DEFAULT_QUERY_TYPES: readonly OvertureThemeType[] = [
+  'building',
+  'building_part',
+  'segment',
+  'land_use',
+  'water',
+  'place',
+]
 
 export type OvertureGeometry =
   | { type: 'Point'; coordinates: readonly number[] }
@@ -65,6 +77,17 @@ export interface OvertureNames {
   primary?: string | null
   common?: Record<string, string> | null
   rules?: readonly unknown[] | null
+}
+
+export interface OvertureTaxonomy {
+  primary?: string | null
+  alternates?: readonly string[] | null
+  hierarchy?: readonly string[] | null
+}
+
+export interface OvertureCategories {
+  primary?: string | null
+  alternate?: readonly string[] | null
 }
 
 export interface OvertureRoadFlag {
@@ -89,6 +112,7 @@ export interface OvertureProperties {
   has_parts?: boolean | null
   is_underground?: boolean | null
   is_tunnel?: boolean | null
+  is_covered?: boolean | null
   height?: number | string | null
   num_floors?: number | string | null
   num_floors_underground?: number | string | null
@@ -104,8 +128,12 @@ export interface OvertureProperties {
   facade_material?: string | null
   level?: number | string | null
   width?: number | string | null
+  taxonomy?: OvertureTaxonomy | string | null
+  basic_category?: string | null
+  categories?: OvertureCategories | string | null
   road_flags?: readonly (string | OvertureRoadFlag)[] | string | null
-  level_rules?: readonly OvertureLevelRule[] | null
+  rail_flags?: readonly (string | OvertureRoadFlag)[] | string | null
+  level_rules?: readonly OvertureLevelRule[] | string | null
   [key: string]: unknown
 }
 
@@ -133,6 +161,7 @@ export interface OvertureThemeBundle {
   land?: OvertureFeatureSource
   landCover?: OvertureFeatureSource
   water?: OvertureFeatureSource
+  places?: OvertureFeatureSource
 }
 
 export type OvertureInput = OvertureFeatureCollection | readonly OvertureFeature[] | OvertureThemeBundle
@@ -140,7 +169,7 @@ export type OvertureInput = OvertureFeatureCollection | readonly OvertureFeature
 export interface OvertureQueryOptions {
   /** Overture Maps release identifier (default OVERTURE_DEFAULT_RELEASE). */
   release?: string
-  /** Feature types to include (default: building, building_part, segment, land_use, water). */
+  /** Feature types to include (default: building, building_part, segment, land_use, water, place). */
   types?: readonly OvertureThemeType[]
   /** Output format for `overturemaps download` commands (default 'geojson'). */
   format?: 'geojson' | 'geojsonseq' | 'geoparquet'
@@ -153,7 +182,43 @@ export interface OvertureImportOptions extends ImportOptions {
   bbox?: GeoBbox
 }
 
-type FeatureKind = 'building' | 'building_part' | 'segment' | 'land_use' | 'land' | 'water' | 'ignore'
+type FeatureKind = 'building' | 'building_part' | 'segment' | 'land_use' | 'land' | 'water' | 'place' | 'ignore'
+
+const RAIL_CLASS_MAP: Record<string, GeoRailwayKind> = {
+  standard_gauge: 'rail',
+  narrow_gauge: 'rail',
+  rail: 'rail',
+  light_rail: 'light_rail',
+  tram: 'tram',
+  subway: 'subway',
+  monorail: 'monorail',
+  funicular: 'funicular',
+}
+
+const PLACE_CATEGORY_MAP: Record<string, GeoPoiKind> = {
+  bus_stop: 'bus_stop',
+  bus_station: 'bus_stop',
+  public_transit_stop: 'bus_stop',
+  tram_stop: 'tram_stop',
+  tram_station: 'tram_stop',
+  light_rail_station: 'tram_stop',
+  train_station: 'train_station',
+  railway_station: 'train_station',
+  commuter_rail_station: 'train_station',
+  subway_station: 'subway_entrance',
+  metro_station: 'subway_entrance',
+  subway_entrance: 'subway_entrance',
+  ferry_terminal: 'ferry_terminal',
+  ferry_port: 'ferry_terminal',
+  fountain: 'fountain',
+  cafe: 'cafe',
+  coffee_shop: 'cafe',
+  newsstand: 'newsstand',
+  kiosk: 'newsstand',
+  post_box: 'mailbox',
+  landmark: 'landmark',
+  monument: 'landmark',
+}
 
 const ROAD_CLASS_MAP: Record<string, { is: GeoWayKind; wide: number }> = {
   motorway: { is: 'street', wide: 12 },
@@ -364,6 +429,89 @@ function isLandTag(tag?: string): boolean {
   )
 }
 
+function parseJsonObject<T extends object>(raw: unknown): T | undefined {
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw as T
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim()
+    if (trimmed.startsWith('{')) {
+      try {
+        const obj = JSON.parse(trimmed)
+        if (obj && typeof obj === 'object' && !Array.isArray(obj)) return obj as T
+      } catch {
+        // Ignore malformed JSON string.
+      }
+    }
+  }
+  return undefined
+}
+
+function parseJsonArray<T>(raw: unknown): readonly T[] | undefined {
+  if (Array.isArray(raw)) return raw as readonly T[]
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim()
+    if (trimmed.startsWith('[')) {
+      try {
+        const parsed = JSON.parse(trimmed)
+        if (Array.isArray(parsed)) return parsed as readonly T[]
+      } catch {
+        // Ignore malformed JSON string.
+      }
+    }
+  }
+  return undefined
+}
+
+function extractCategories(props?: OvertureProperties | null): string[] {
+  if (!props) return []
+  const out: string[] = []
+  const seen = new Set<string>()
+  const push = (value: unknown) => {
+    const tag = normalizeTag(typeof value === 'string' ? value : undefined)
+    if (tag && !seen.has(tag)) {
+      seen.add(tag)
+      out.push(tag)
+    }
+  }
+
+  const taxonomy = parseJsonObject<OvertureTaxonomy>(props.taxonomy)
+  if (taxonomy) {
+    push(taxonomy.primary)
+    if (Array.isArray(taxonomy.alternates)) {
+      for (const alt of taxonomy.alternates) push(alt)
+    }
+    if (Array.isArray(taxonomy.hierarchy)) {
+      for (let i = taxonomy.hierarchy.length - 1; i >= 0; i--) push(taxonomy.hierarchy[i])
+    }
+  } else if (typeof props.taxonomy === 'string' && !props.taxonomy.trim().startsWith('{')) {
+    push(props.taxonomy)
+  }
+
+  push(props.basic_category)
+
+  const categories = parseJsonObject<OvertureCategories>(props.categories)
+  if (categories) {
+    push(categories.primary)
+    if (Array.isArray(categories.alternate)) {
+      for (const alt of categories.alternate) push(alt)
+    }
+  } else if (typeof props.categories === 'string' && !props.categories.trim().startsWith('{')) {
+    push(props.categories)
+  }
+
+  return out
+}
+
+function classifyPlaceKind(props: OvertureProperties): GeoPoiKind | undefined {
+  for (const tag of extractCategories(props)) {
+    const kind = PLACE_CATEGORY_MAP[tag]
+    if (kind) return kind
+  }
+  for (const fallback of [normalizeTag(props.class), normalizeTag(props.subtype)]) {
+    if (fallback && fallback in PLACE_CATEGORY_MAP) return PLACE_CATEGORY_MAP[fallback]
+  }
+  return undefined
+}
+
 function classifyFeature(feature: OvertureFeature, forced?: FeatureKind): FeatureKind {
   const props = feature.properties ?? {}
   const explicitType = normalizeTag(props.type)
@@ -380,6 +528,7 @@ function classifyFeature(feature: OvertureFeature, forced?: FeatureKind): Featur
   if (explicitType === 'land_use') return 'land_use'
   if (explicitType === 'land' || explicitType === 'land_cover') return 'land'
   if (explicitType === 'water') return 'water'
+  if (explicitType === 'place') return 'place'
   if (explicitType === 'connector') return 'ignore'
 
   const theme = normalizeTag(props.theme)
@@ -395,9 +544,18 @@ function classifyFeature(feature: OvertureFeature, forced?: FeatureKind): Featur
     if (isLandTag(cls) || isLandTag(subtype)) return 'land_use'
     return 'land'
   }
+  if (theme === 'places') return 'place'
 
   if (geomType === 'LineString' || geomType === 'MultiLineString') {
-    if (subtype === 'road' || props.road_flags != null || (cls && cls in ROAD_CLASS_MAP)) return 'segment'
+    if (
+      subtype === 'road' ||
+      subtype === 'rail' ||
+      props.road_flags != null ||
+      props.rail_flags != null ||
+      (cls && (cls in ROAD_CLASS_MAP || cls in RAIL_CLASS_MAP))
+    ) {
+      return 'segment'
+    }
     if (isWaterTag(cls) || isWaterTag(subtype)) return 'water'
     if (cls === 'tree_row' || subtype === 'tree_row') return 'land'
     return 'ignore'
@@ -405,6 +563,7 @@ function classifyFeature(feature: OvertureFeature, forced?: FeatureKind): Featur
 
   if (geomType === 'Point' || geomType === 'MultiPoint') {
     if (WOODLAND_KINDS.has(cls ?? '') || WOODLAND_KINDS.has(subtype ?? '')) return 'land'
+    if (props.taxonomy != null || props.basic_category != null || extractCategories(props).length > 0) return 'place'
     return 'ignore'
   }
 
@@ -657,54 +816,78 @@ function surfaceFromProps(material: unknown, color: unknown, fallback: Surface):
   return normalizeSurface(mat, col, fallback)
 }
 
+const UNDERGROUND_FLAGS = new Set(['is_tunnel', 'is_underground', 'is_covered'])
+
+function mergedSpan(intervals: readonly [number, number][]): number {
+  if (!intervals.length) return 0
+  const sorted = [...intervals].sort((a, b) => a[0] - b[0] || a[1] - b[1])
+  let total = 0
+  let [curLo, curHi] = sorted[0]!
+  for (let i = 1; i < sorted.length; i++) {
+    const [lo, hi] = sorted[i]!
+    if (lo <= curHi) {
+      if (hi > curHi) curHi = hi
+    } else {
+      total += curHi - curLo
+      curLo = lo
+      curHi = hi
+    }
+  }
+  total += curHi - curLo
+  return total
+}
+
+function betweenInterval(between: readonly number[] | null | undefined): [number, number] | 'full' {
+  if (!between || between.length < 2) return 'full'
+  const a = num(between[0])
+  const b = num(between[1])
+  if (a === undefined || b === undefined) return 'full'
+  const lo = clamp(Math.min(a, b), 0, 1)
+  const hi = clamp(Math.max(a, b), 0, 1)
+  return [lo, hi]
+}
+
+function hasUndergroundFlag(rawFlags: OvertureProperties['road_flags']): boolean {
+  const flags = parseJsonArray<string | OvertureRoadFlag>(rawFlags)
+  if (!flags) return false
+  const intervals: [number, number][] = []
+  for (const entry of flags) {
+    if (typeof entry === 'string') {
+      const tag = normalizeTag(entry)
+      if (tag && UNDERGROUND_FLAGS.has(tag)) return true
+    } else if (entry && typeof entry === 'object' && Array.isArray(entry.values)) {
+      const hits = entry.values.some((v) => {
+        const tag = normalizeTag(v)
+        return Boolean(tag && UNDERGROUND_FLAGS.has(tag))
+      })
+      if (!hits) continue
+      const span = betweenInterval(entry.between)
+      if (span === 'full') return true
+      if (span[1] > span[0]) intervals.push(span)
+    }
+  }
+  return mergedSpan(intervals) >= 0.5 - 1e-9
+}
+
 function isUndergroundSegment(props: OvertureProperties): boolean {
-  if (props.is_underground === true || props.is_tunnel === true) return true
+  if (props.is_underground === true || props.is_tunnel === true || props.is_covered === true) return true
   const level = num(props.level)
   if (level !== undefined && level < 0) return true
 
-  if (Array.isArray(props.level_rules)) {
-    for (const rule of props.level_rules) {
+  const levelRules = parseJsonArray<OvertureLevelRule>(props.level_rules)
+  if (levelRules) {
+    const intervals: [number, number][] = []
+    for (const rule of levelRules) {
       const val = num(rule?.value)
       if (val === undefined || val >= 0) continue
-      const between = rule?.between
-      if (!between || between.length < 2) return true
-      const span = Math.abs((between[1] ?? 1) - (between[0] ?? 0))
-      if (span >= 0.5) return true
+      const span = betweenInterval(rule?.between)
+      if (span === 'full') return true
+      if (span[1] > span[0]) intervals.push(span)
     }
+    if (mergedSpan(intervals) >= 0.5 - 1e-9) return true
   }
 
-  const rawFlags = props.road_flags
-  let flags: readonly (string | OvertureRoadFlag)[] | undefined
-  if (Array.isArray(rawFlags)) {
-    flags = rawFlags
-  } else if (typeof rawFlags === 'string' && rawFlags.trim().startsWith('[')) {
-    try {
-      const parsed = JSON.parse(rawFlags)
-      if (Array.isArray(parsed)) flags = parsed
-    } catch {
-      // Ignore malformed JSON string.
-    }
-  }
-  if (flags) {
-    for (const entry of flags) {
-      if (typeof entry === 'string') {
-        const tag = normalizeTag(entry)
-        if (tag === 'is_tunnel' || tag === 'is_underground') return true
-      } else if (entry && typeof entry === 'object' && Array.isArray(entry.values)) {
-        const hits = entry.values.some((v) => {
-          const tag = normalizeTag(v)
-          return tag === 'is_tunnel' || tag === 'is_underground'
-        })
-        if (!hits) continue
-        const between = entry.between
-        if (!between || between.length < 2) return true
-        const span = Math.abs((between[1] ?? 1) - (between[0] ?? 0))
-        if (span >= 0.5) return true
-      }
-    }
-  }
-
-  return false
+  return hasUndergroundFlag(props.road_flags) || hasUndergroundFlag(props.rail_flags)
 }
 
 function parseBuildings(
@@ -878,15 +1061,41 @@ function parseBuildings(
   return buildings
 }
 
-function parseSegments(segmentFeatures: readonly OvertureFeature[], origin: GeoOrigin): GeoWay[] {
+function parseSegments(
+  segmentFeatures: readonly OvertureFeature[],
+  origin: GeoOrigin,
+): { ways: GeoWay[]; railways: GeoRailway[] } {
   const ways: GeoWay[] = []
+  const railways: GeoRailway[] = []
+
   for (const [idx, feature] of segmentFeatures.entries()) {
     const props = feature.properties ?? {}
     const subtype = normalizeTag(props.subtype)
     const cls = normalizeTag(props.class)
+    if (isUndergroundSegment(props)) continue
+
+    const isRail = subtype === 'rail' || (!subtype && Boolean(cls && cls in RAIL_CLASS_MAP))
+    if (isRail) {
+      const kind: GeoRailwayKind = (cls && RAIL_CLASS_MAP[cls]) || 'rail'
+      const name = extractName(props)
+      const rawId = featureId(feature) ?? `overture-rail-${idx + 1}`
+      const lines = lineStrings(feature.geometry)
+
+      for (const [lineIdx, lonLats] of lines.entries()) {
+        const line = lonLats.map((pt) => wgs84ToLocal(pt, origin))
+        if (line.length < 2) continue
+        railways.push({
+          id: lines.length === 1 ? rawId : `${rawId}-${lineIdx + 1}`,
+          kind,
+          ...(name ? { name } : {}),
+          line,
+        })
+      }
+      continue
+    }
+
     if (subtype && subtype !== 'road') continue
     if (!subtype && (!cls || !(cls in ROAD_CLASS_MAP))) continue
-    if (isUndergroundSegment(props)) continue
 
     const mapped = (cls && ROAD_CLASS_MAP[cls]) || { is: 'lane' as GeoWayKind, wide: 5 }
     const explicitWidth = num(props.width)
@@ -907,7 +1116,31 @@ function parseSegments(segmentFeatures: readonly OvertureFeature[], origin: GeoO
       })
     }
   }
-  return ways
+  return { ways, railways }
+}
+
+function parsePlaces(placeFeatures: readonly OvertureFeature[], origin: GeoOrigin): GeoPoi[] {
+  const pois: GeoPoi[] = []
+  for (const [idx, feature] of placeFeatures.entries()) {
+    const props = feature.properties ?? {}
+    const kind = classifyPlaceKind(props)
+    if (!kind) continue
+
+    const pts = pointCoords(feature.geometry)
+    if (!pts.length) continue
+
+    const rawId = featureId(feature) ?? `overture-place-${idx + 1}`
+    const name = extractName(props)
+    for (const [ptIdx, lonLat] of pts.entries()) {
+      pois.push({
+        id: pts.length === 1 ? rawId : `${rawId}-${ptIdx + 1}`,
+        kind,
+        at: wgs84ToLocal(lonLat, origin),
+        ...(name ? { name } : {}),
+      })
+    }
+  }
+  return pois
 }
 
 function openKindOf(cls?: string, subtype?: string): GeoOpen['is'] | undefined {
@@ -1061,6 +1294,7 @@ function collectInput(input: OvertureInput): { feature: OvertureFeature; kind: F
   pushBucket(input.land, 'land')
   pushBucket(input.landCover, 'land')
   pushBucket(input.water, 'water')
+  pushBucket(input.places, 'place')
   return out
 }
 
@@ -1074,6 +1308,7 @@ export function parseOverture(input: OvertureInput, options?: OvertureImportOpti
   const segmentFeatures: OvertureFeature[] = []
   const landFeatures: OvertureFeature[] = []
   const waterFeatures: OvertureFeature[] = []
+  const placeFeatures: OvertureFeature[] = []
 
   for (const { feature, kind } of classified) {
     if (kind === 'building') buildingFeatures.push(feature)
@@ -1081,12 +1316,14 @@ export function parseOverture(input: OvertureInput, options?: OvertureImportOpti
     else if (kind === 'segment') segmentFeatures.push(feature)
     else if (kind === 'land_use' || kind === 'land') landFeatures.push(feature)
     else if (kind === 'water') waterFeatures.push(feature)
+    else if (kind === 'place') placeFeatures.push(feature)
   }
 
   const buildings = parseBuildings(buildingFeatures, partFeatures, origin, options)
-  const ways = parseSegments(segmentFeatures, origin)
+  const { ways, railways } = parseSegments(segmentFeatures, origin)
   const { open, trees } = parseLand(landFeatures, origin)
   const { canals, water } = parseWater(waterFeatures, origin)
+  const pois = parsePlaces(placeFeatures, origin)
 
   return {
     origin,
@@ -1094,6 +1331,8 @@ export function parseOverture(input: OvertureInput, options?: OvertureImportOpti
     ways,
     open,
     ...(canals.length ? { canals } : {}),
+    ...(pois.length ? { pois } : {}),
+    ...(railways.length ? { railways } : {}),
     ...(water ? { water } : {}),
     ...(trees > 0 ? { trees: clamp(trees, 0, 400) } : {}),
   }
@@ -1112,6 +1351,7 @@ const THEME_BY_TYPE: Record<OvertureThemeType, string> = {
   land_use: 'base',
   land: 'base',
   water: 'base',
+  place: 'places',
 }
 
 const DUCKDB_COLUMNS: Record<OvertureThemeType, string> = {
@@ -1119,10 +1359,12 @@ const DUCKDB_COLUMNS: Record<OvertureThemeType, string> = {
     "id, 'buildings' AS theme, 'building' AS type, names, subtype, class, height, num_floors, roof_shape, roof_height, roof_orientation, roof_direction, roof_color, roof_material, facade_color, facade_material, is_underground, has_parts, geometry",
   building_part:
     "id, 'buildings' AS theme, 'building_part' AS type, building_id, names, height, min_height, num_floors, min_floor, roof_shape, roof_height, roof_orientation, roof_direction, roof_color, roof_material, facade_color, facade_material, is_underground, geometry",
-  segment: "id, 'transportation' AS theme, 'segment' AS type, names, subtype, class, road_flags, level_rules, geometry",
+  segment:
+    "id, 'transportation' AS theme, 'segment' AS type, names, subtype, class, road_flags, rail_flags, level_rules, geometry",
   land_use: "id, 'base' AS theme, 'land_use' AS type, names, subtype, class, geometry",
   land: "id, 'base' AS theme, 'land' AS type, names, subtype, class, geometry",
   water: "id, 'base' AS theme, 'water' AS type, names, subtype, class, geometry",
+  place: "id, 'places' AS theme, 'place' AS type, names, taxonomy, basic_category, geometry",
 }
 
 function sanitizeSqlToken(raw: string): string {
@@ -1161,7 +1403,7 @@ export function overtureDuckDbSql(bbox: GeoBbox, options?: OvertureQueryOptions)
     const cols = DUCKDB_COLUMNS[type]
     const path = `s3://overturemaps-us-west-2/release/${release}/theme=${theme}/type=${type}/*`
     const outFile = dir === '.' ? `${type}.geojson` : `${dir}/${type}.geojson`
-    const extraWhere = type === 'segment' ? "\n    AND subtype = 'road'" : ''
+    const extraWhere = type === 'segment' ? "\n    AND subtype IN ('road', 'rail')" : ''
     return [
       'COPY (',
       `  SELECT ${cols}`,

@@ -184,6 +184,14 @@ function tell(state: LoadedState): void {
   at('place').hidden = false
   at('short').textContent = `${label} · ${stats.placedInScenery} houses, ${stats.importedWays} streets`
 
+  const transitParts: string[] = []
+  if (stats.pois > 0) {
+    transitParts.push(`${stats.pois} stops/POIs (${stats.placedThings} placed in 3D)`)
+  }
+  if (stats.railways > 0) {
+    transitParts.push(`${stats.railways} rail ${stats.railways === 1 ? 'line' : 'lines'}`)
+  }
+
   const rows: [string, string][] = [
     ['Sources', sources.join(' + ')],
     [
@@ -195,6 +203,7 @@ function tell(state: LoadedState): void {
       'Streets',
       `${stats.importedWays} ways (${stats.openSpaces} open places${stats.canals ? `, ${stats.canals} canals` : ''})`,
     ],
+    ...(transitParts.length ? [['Transit & POIs', transitParts.join(', ')] as [string, string]] : []),
     ...(scene.trees ? [['Trees', `${scene.trees}`] as [string, string]] : []),
   ]
   at('facts').replaceChildren(

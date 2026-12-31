@@ -1,5 +1,6 @@
 /** The recipe and the drawing are two forms of the same field. */
-import { integer, isRecord, number, test, type Test } from '../../house/shapes.js'
+import { integer, isRecord, isSetting, number, test, type Test } from '../../house/shapes.js'
+import { MOST_OPTIONS } from '../../sandbox/options.js'
 import { schemaOf, type Field, type Shape } from '../shape.js'
 import { canalCity, quayNames } from './canals.js'
 import { gardenNames, gardenSuburb } from './garden-suburb.js'
@@ -49,6 +50,17 @@ const box = {
   rotation: field(number(-360, 360, ' degrees'), 'With the front to the south at zero.'),
   half: field(list(number(0.1, 100), 2, 2), 'Half width and half depth.'),
 }
+const thingOptions = test(
+  {
+    type: 'object',
+    additionalProperties: { type: ['number', 'string', 'boolean'] },
+    maxProperties: MOST_OPTIONS,
+  },
+  (v) =>
+    isRecord(v) && Object.keys(v).length <= MOST_OPTIONS && Object.values(v).every(isSetting)
+      ? undefined
+      : `up to ${MOST_OPTIONS} numbers, texts or booleans`,
+)
 export const PARTS: Record<string, Shape> = {
   canals: {
     fields: {
@@ -91,6 +103,17 @@ export const PARTS: Record<string, Shape> = {
     },
     needed: [...Object.keys(box), 'height'],
   },
+  things: {
+    fields: {
+      id: box.id,
+      from: field(name, 'Name of the piece, such as "busstop" or "fountain".'),
+      at: box.at,
+      rotation: box.rotation,
+      name: field(name, 'Label for the piece, such as a transit stop name.'),
+      options: field(thingOptions, 'Options passed to the piece.'),
+    },
+    needed: ['id', 'from', 'at', 'rotation'],
+  },
 }
 export const DRAWING: Shape = {
   fields: {
@@ -102,6 +125,7 @@ export const DRAWING: Shape = {
     open: field(items(PARTS.open!, 1, 40), 'The first is the square at the origin.'),
     sites: field(items(PARTS.sites!, 0, 40), 'Land set aside for large buildings.'),
     plots: field(items(PARTS.plots!, 0, 1200), 'Left out, plots line the ways.'),
+    things: field(items(PARTS.things!, 0, 120), 'Explicit outside pieces, such as transit stops or fountains.'),
   },
   needed: ['ways'],
 }

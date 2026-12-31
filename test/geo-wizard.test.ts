@@ -6,6 +6,7 @@ import {
   buildGeoScenery,
   cropGeoScene,
   decodeTerrariumPixel,
+  diffGeoScenes,
   importSingleHouse,
   mergeGeoScenes,
   reprojectGeoScene,
@@ -347,7 +348,7 @@ describe('Terrarium DEM tile math and bilinear sampler', () => {
 
 describe('second-round review regressions', () => {
   test('common vertical offset preserves relative heights for negative road levels and 350 m LoD2 merges', () => {
-    const osm: GeoScene = {
+    const flatOsm: GeoScene = {
       origin: { lon: 10, lat: 50, elevation: 0 },
       open: [],
       ways: [
@@ -360,10 +361,14 @@ describe('second-round review regressions', () => {
             [0, 0],
             [170, 0],
           ],
-          levels: [-8, -5, -3],
         },
       ],
       buildings: [],
+    }
+    const valleyOsm: GeoScene = {
+      ...flatOsm,
+      origin: { lon: 10, lat: 50, elevation: 350 },
+      ways: [{ ...flatOsm.ways[0]!, levels: [-8, -5, -3] }],
     }
     const lod2: GeoScene = {
       origin: { lon: 10, lat: 50, elevation: 350 },
@@ -395,7 +400,13 @@ describe('second-round review regressions', () => {
       ],
     }
 
-    const merged = mergeGeoScenes(osm, lod2)
+    // Flat OSM (elevation=0, no explicit vertical coordinates) adopts LoD2's 350 m datum.
+    const flatMerged = mergeGeoScenes(flatOsm, lod2)
+    expect(flatMerged.origin.elevation).toBe(350)
+    expect(flatMerged.buildings.find((b) => b.id === 'low-bldg')?.ground).toBe(0)
+
+    // Same-datum negative road levels + LoD2 ground heights shift together cleanly.
+    const merged = mergeGeoScenes(valleyOsm, lod2)
     expect(merged.origin.elevation).toBe(350)
     const res = buildGeoScenery(merged)
     expect(checkScenery(res.scenery)).toEqual([])
@@ -568,5 +579,406 @@ describe('second-round review regressions', () => {
     }
     const denseRes = buildGeoScenery({ origin: ORIGIN, open: [], buildings: [], ways: gridWays }, { size: 100 })
     expect(checkScenery(denseRes.scenery)).toEqual([])
+  })
+
+  test('diffGeoScenes and mergeGeoScenes report footprint splits, area, roof and height conflicts and merge POIs/railways', () => {
+    const osm: GeoScene = {
+      origin: ORIGIN,
+      open: [],
+      ways: [],
+      pois: [
+        { id: 'osm-stop-1', kind: 'bus_stop', at: [5, -4], name: 'Hauptstraße', lines: ['153'] },
+        { id: 'osm-fountain', kind: 'fountain', at: [0, 0], name: 'Brunnen' },
+      ],
+      railways: [
+        {
+          id: 'rail-1',
+          kind: 'tram',
+          name: 'Linie 1',
+          line: [
+            [-50, -10],
+            [50, -10],
+          ],
+          gauge: 1435,
+          electrified: true,
+        },
+      ],
+      buildings: [
+        // Two terrace parcels that ALKIS LoD2 merged into one wide block.
+        {
+          id: 'osm-12',
+          name: 'Hauptstraße 12',
+          floors: 3,
+          roof: { type: 'gable' },
+          footprint: [
+            [0, 5],
+            [10, 5],
+            [10, 15],
+            [0, 15],
+          ],
+        },
+        {
+          id: 'osm-14',
+          name: 'Hauptstraße 14',
+          floors: 3,
+          roof: { type: 'gable' },
+          footprint: [
+            [10, 5],
+            [20, 5],
+            [20, 15],
+            [10, 15],
+          ],
+        },
+      ],
+    }
+
+    const lod2: GeoScene = {
+      origin: ORIGIN,
+      open: [],
+      ways: [],
+      pois: [{ id: 'ov-stop-1', kind: 'bus_stop', at: [7, -4], name: 'Hauptstraße', lines: ['159'], shelter: true }],
+      buildings: [
+        {
+          id: 'DENW_BLOCK',
+          height: 13.4,
+          roof: { type: 'flat', pitch: 0, eaves: 13.4, top: 13.4 },
+          footprint: [
+            [0, 5],
+            [20, 5],
+            [20, 15],
+            [0, 15],
+          ],
+        },
+      ],
+    }
+
+    const conflicts = diffGeoScenes(osm, lod2)
+    const kinds = new Set(conflicts.map((c) => c.kind))
+    expect(kinds.has('footprint-split')).toBe(true)
+    expect(kinds.has('footprint-area')).toBe(true)
+    expect(kinds.has('roof-type')).toBe(true)
+    expect(kinds.has('height')).toBe(true)
+
+    const merged = mergeGeoScenes(osm, lod2)
+    expect(merged.warnings?.length).toBeGreaterThanOrEqual(4)
+    expect(merged.pois).toHaveLength(2) // deduplicated co-located bus_stop
+    const stop = merged.pois!.find((p) => p.kind === 'bus_stop')!
+    expect(stop.lines).toEqual(['153', '159'])
+    expect(stop.shelter).toBe(true)
+    expect(merged.railways).toHaveLength(1)
+
+    const cropped = cropGeoScene(merged, { radius: 8 })
+    expect(cropped.pois).toHaveLength(2)
+  })
+
+  test('mergeGeoScenes POI deduplication preserves distinct overlay benches, picks nearest base POI, and enriches rotation', () => {
+    const emptyBase: GeoScene = { origin: ORIGIN, open: [], ways: [], buildings: [] }
+    const overlayBenches: GeoScene = {
+      origin: ORIGIN,
+      open: [],
+      ways: [],
+      buildings: [],
+      pois: [
+        { id: 'bench-a', kind: 'bench', at: [0, 0] },
+        { id: 'bench-b', kind: 'bench', at: [7, 0] },
+      ],
+    }
+    const preserved = mergeGeoScenes(emptyBase, overlayBenches)
+    expect(preserved.pois).toHaveLength(2)
+    expect(preserved.pois!.map((p) => p.id)).toEqual(['bench-a', 'bench-b'])
+
+    // Nearest matching one-to-one against original base POIs with kind-specific tolerances + rotation enrichment.
+    const baseWithPois: GeoScene = {
+      origin: ORIGIN,
+      open: [],
+      ways: [],
+      buildings: [],
+      pois: [
+        { id: 'base-bench-far', kind: 'bench', at: [0, 0] },
+        { id: 'base-bench-near', kind: 'bench', at: [2, 0] },
+        { id: 'base-stop', kind: 'bus_stop', at: [0, 20], lines: ['10'] },
+      ],
+    }
+    const ovWithPois: GeoScene = {
+      origin: ORIGIN,
+      open: [],
+      ways: [],
+      buildings: [],
+      pois: [
+        { id: 'ov-bench-match', kind: 'bench', at: [1.8, 0], name: 'Park Bench', rotation: 90 },
+        { id: 'ov-bench-too-far', kind: 'bench', at: [5.5, 0], rotation: 45 },
+        { id: 'ov-stop', kind: 'bus_stop', at: [10, 20], operator: 'KVB', shelter: true, rotation: 180, lines: ['12'] },
+      ],
+    }
+
+    const merged = mergeGeoScenes(baseWithPois, ovWithPois)
+    expect(merged.pois).toHaveLength(4)
+    const farBench = merged.pois!.find((p) => p.id === 'base-bench-far')!
+    const nearBench = merged.pois!.find((p) => p.id === 'base-bench-near')!
+    expect(farBench.rotation).toBeUndefined()
+    expect(nearBench.rotation).toBe(90)
+    expect(nearBench.name).toBe('Park Bench')
+    expect(merged.pois!.some((p) => p.id === 'ov-bench-too-far')).toBe(true)
+
+    const stop = merged.pois!.find((p) => p.id === 'base-stop')!
+    expect(stop.rotation).toBe(180)
+    expect(stop.operator).toBe('KVB')
+    expect(stop.shelter).toBe(true)
+    expect(stop.lines).toEqual(['10', '12'])
+  })
+
+  test('mergeGeoScenes keeps base elevation datum when base has explicit vertical coordinates', () => {
+    const base: GeoScene = {
+      origin: { lon: 10, lat: 50, elevation: 0 },
+      open: [],
+      ways: [],
+      buildings: [],
+      railways: [
+        {
+          id: 'base-rail',
+          kind: 'rail',
+          line: [
+            [-40, 0],
+            [40, 0],
+          ],
+          levels: [5, 5],
+        },
+      ],
+    }
+    const overlay: GeoScene = {
+      origin: { lon: 10, lat: 50, elevation: 350 },
+      open: [],
+      ways: [],
+      buildings: [
+        {
+          id: 'ov-bldg',
+          ground: 0,
+          floors: 2,
+          footprint: [
+            [10, 10],
+            [20, 10],
+            [20, 18],
+            [10, 18],
+          ],
+        },
+      ],
+      railways: [
+        {
+          id: 'ov-rail',
+          kind: 'tram',
+          line: [
+            [-20, 25],
+            [20, 25],
+          ],
+          levels: [2, 2],
+        },
+      ],
+    }
+
+    const merged = mergeGeoScenes(base, overlay)
+    expect(merged.origin.elevation).toBe(0)
+    expect(merged.railways!.find((r) => r.id === 'base-rail')?.levels).toEqual([5, 5])
+    expect(merged.railways!.find((r) => r.id === 'ov-rail')?.levels).toEqual([352, 352])
+    expect(merged.buildings.find((b) => b.id === 'ov-bldg')?.ground).toBe(350)
+  })
+
+  test('diffGeoScenes compares comparable height measurements without conflating eaves and ridge heights', () => {
+    const rect: [number, number][] = [
+      [0, 0],
+      [10, 0],
+      [10, 8],
+      [0, 8],
+    ]
+    const makeScene = (b: GeoScene['buildings'][number]): GeoScene => ({
+      origin: ORIGIN,
+      open: [],
+      ways: [],
+      buildings: [b],
+    })
+
+    // eaves: 6 + roof.top: 10 vs height: 10 -> total heights both 10 m -> NO conflict.
+    const noConflict = diffGeoScenes(
+      makeScene({ id: 'b1', eaves: 6, roof: { type: 'gable', top: 10 }, footprint: rect }),
+      makeScene({ id: 'o1', height: 10, footprint: rect }),
+    )
+    expect(noConflict.filter((c) => c.kind === 'height')).toEqual([])
+
+    // height: 14 vs height: 10 -> 4 m measured difference -> height conflict.
+    const measuredConflict = diffGeoScenes(
+      makeScene({ id: 'b2', height: 14, footprint: rect }),
+      makeScene({ id: 'o2', height: 10, footprint: rect }),
+    )
+    expect(measuredConflict.filter((c) => c.kind === 'height')).toHaveLength(1)
+
+    // eaves-only vs total-height-only -> incomparable -> NO conflict.
+    const incomparable = diffGeoScenes(
+      makeScene({ id: 'b3', eaves: 6, footprint: rect }),
+      makeScene({ id: 'o3', height: 10, footprint: rect }),
+    )
+    expect(incomparable.filter((c) => c.kind === 'height')).toEqual([])
+
+    // eaves vs eaves -> comparable (> 2.5 m triggers conflict).
+    const eavesConflict = diffGeoScenes(
+      makeScene({ id: 'b4', eaves: 6, footprint: rect }),
+      makeScene({ id: 'o4', eaves: 9.5, footprint: rect }),
+    )
+    expect(eavesConflict.filter((c) => c.kind === 'height')).toHaveLength(1)
+
+    // estimated floor height vs measured total height uses 3.5 m threshold and marks (estimated).
+    const estClose = diffGeoScenes(
+      makeScene({ id: 'b5', floors: 3, footprint: rect }),
+      makeScene({ id: 'o5', height: 12, footprint: rect }),
+    )
+    expect(estClose.filter((c) => c.kind === 'height')).toEqual([])
+
+    const estFar = diffGeoScenes(
+      makeScene({ id: 'b6', floors: 3, footprint: rect }),
+      makeScene({ id: 'o6', height: 13.5, footprint: rect }),
+    )
+    const estHeightConflicts = estFar.filter((c) => c.kind === 'height')
+    expect(estHeightConflicts).toHaveLength(1)
+    expect(estHeightConflicts[0]!.message).toContain('(estimated)')
+  })
+
+  test('cropGeoScene uses real segment-rectangle intersection for railways, ways and canals', () => {
+    const scene: GeoScene = {
+      origin: ORIGIN,
+      open: [],
+      buildings: [],
+      ways: [
+        {
+          name: 'Missed Diagonal Road',
+          is: 'street',
+          line: [
+            [-30, 80],
+            [80, -30],
+          ],
+        },
+      ],
+      canals: [
+        {
+          id: 'missed-canal',
+          wide: 4,
+          line: [
+            [-30, 80],
+            [80, -30],
+          ],
+        },
+      ],
+      railways: [
+        {
+          // Bounding box [-30, -30, 80, 80] encloses [-20, -20, 20, 20], but x + y = 50 never enters it.
+          id: 'missed-diagonal-rail',
+          kind: 'rail',
+          line: [
+            [-30, 80],
+            [80, -30],
+          ],
+        },
+        {
+          // Endpoints outside [-20, -20, 20, 20], but x + y = 30 crosses from [10, 20] to [20, 10].
+          id: 'crossing-diagonal-rail',
+          kind: 'rail',
+          line: [
+            [-30, 60],
+            [60, -30],
+          ],
+        },
+      ],
+    }
+
+    const cropped = cropGeoScene(scene, { rect: [-20, -20, 20, 20] })
+    expect(cropped.ways).toEqual([])
+    expect(cropped.canals).toEqual([])
+    expect(cropped.railways!.map((r) => r.id)).toEqual(['crossing-diagonal-rail'])
+  })
+
+  test('concave L-shaped building with uneven vertex density uses area-weighted centroid and filters tiny split noise', () => {
+    // Thick L-shape [0,0]-[12,0]-[12,6]-[6,6]-[6,12]-[0,12]: area=108, area-weighted centroid=(5,5).
+    // Add 20 extra vertices along the right edge [12,0]->[12,6], which pulls vertex mean to ~(10.7, 3.5).
+    const denseEdge: [number, number][] = []
+    for (let i = 1; i <= 20; i++) denseEdge.push([12, (6 * i) / 21])
+    const denseL: [number, number][] = [[0, 0], [12, 0], ...denseEdge, [12, 6], [6, 6], [6, 12], [0, 12]]
+
+    const base: GeoScene = {
+      origin: ORIGIN,
+      open: [],
+      ways: [],
+      buildings: [{ id: 'base-l', name: 'Corner Hall', footprint: denseL }],
+    }
+    const overlay: GeoScene = {
+      origin: ORIGIN,
+      open: [],
+      ways: [],
+      buildings: [
+        // Equal-area squares inside the L: corner-sq center (3,3) is closer to (5,5) than tip-sq center (11,3).
+        {
+          id: 'corner-sq',
+          footprint: [
+            [1, 1],
+            [5, 1],
+            [5, 5],
+            [1, 5],
+          ],
+        },
+        {
+          id: 'tip-sq',
+          footprint: [
+            [9, 1],
+            [13, 1],
+            [13, 5],
+            [9, 5],
+          ],
+        },
+      ],
+    }
+
+    const merged = mergeGeoScenes(base, overlay)
+    expect(merged.buildings.find((b) => b.id === 'corner-sq')?.name).toBe('Corner Hall')
+    expect(merged.buildings.find((b) => b.id === 'tip-sq')?.name).toBeUndefined()
+
+    // Tiny <= 4 m² noise shed inside an overlay block alongside 1 real house must not trigger a footprint-split.
+    const splitNoiseBase: GeoScene = {
+      origin: ORIGIN,
+      open: [],
+      ways: [],
+      buildings: [
+        {
+          id: 'real-house',
+          footprint: [
+            [0, 0],
+            [10, 0],
+            [10, 10],
+            [0, 10],
+          ],
+        },
+        {
+          id: 'tiny-shed',
+          footprint: [
+            [12, 2],
+            [13.5, 2],
+            [13.5, 3.5],
+            [12, 3.5],
+          ],
+        },
+      ],
+    }
+    const splitNoiseOv: GeoScene = {
+      origin: ORIGIN,
+      open: [],
+      ways: [],
+      buildings: [
+        {
+          id: 'big-block',
+          footprint: [
+            [0, 0],
+            [16, 0],
+            [16, 10],
+            [0, 10],
+          ],
+        },
+      ],
+    }
+    expect(diffGeoScenes(splitNoiseBase, splitNoiseOv).filter((c) => c.kind === 'footprint-split')).toEqual([])
   })
 })

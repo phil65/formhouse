@@ -27,6 +27,10 @@ import type {
   GeoLonLat,
   GeoOpen,
   GeoOrigin,
+  GeoPoi,
+  GeoPoiKind,
+  GeoRailway,
+  GeoRailwayKind,
   GeoRoofSpec,
   GeoScene,
   GeoWay,
@@ -110,6 +114,10 @@ export interface OverpassQueryOptions {
   water?: boolean
   /** Include natural=tree, natural=wood and landuse=forest (default true). */
   trees?: boolean
+  /** Include public transport stops, stations and surface railway/tram lines (default true). */
+  transit?: boolean
+  /** Include urban POIs such as fountains, mailboxes, fire hydrants and newsstands (default true). */
+  pois?: boolean
 }
 
 export interface OverpassImportOptions extends ImportOptions {
@@ -172,6 +180,18 @@ const CANAL_WATERWAYS: Record<string, number> = {
   stream: 3.5,
   ditch: 2.2,
 }
+const RAILWAY_KINDS = new Set<GeoRailwayKind>(['rail', 'tram', 'light_rail', 'subway', 'monorail', 'funicular'])
+const TRANSIT_POI_KINDS = new Set<GeoPoiKind>([
+  'bus_stop',
+  'tram_stop',
+  'train_station',
+  'subway_entrance',
+  'ferry_terminal',
+])
+const DEDUP_TRANSIT_KINDS = new Set<GeoPoiKind>(['bus_stop', 'tram_stop', 'train_station'])
+const STOP_DEDUP_RADIUS = 14
+const PLATFORM_EXACT_DEDUP_RADIUS = 3
+const STATION_BUILDING_DEDUP_RADIUS = 30
 
 /**
  * Parse an OSM length value (metric or imperial) into metres.
@@ -430,7 +450,12 @@ function resolveOrigin(
         allCoords.push(avg)
         if (
           el.tags &&
-          (el.tags.building || el.tags['building:part'] || el.tags.highway || el.tags.place === 'square')
+          (el.tags.building ||
+            el.tags['building:part'] ||
+            el.tags.highway ||
+            el.tags.railway ||
+            el.tags.public_transport ||
+            el.tags.place === 'square')
         ) {
           featureCenters.push(avg)
         }
@@ -531,13 +556,22 @@ function isUndergroundOrExcluded(tags: Record<string, string>): boolean {
   return false
 }
 
+function isStopNonBuilding(tags: Record<string, string>): boolean {
+  const highway = tags.highway?.trim().toLowerCase()
+  if (highway === 'bus_stop') return true
+  const railway = tags.railway?.trim().toLowerCase()
+  return railway === 'tram_stop'
+}
+
 function isBuildingElement(tags: Record<string, string>): boolean {
+  if (isStopNonBuilding(tags)) return false
   const b = tags.building?.trim().toLowerCase()
   if (!b || b === 'no') return false
   return !isUndergroundOrExcluded(tags)
 }
 
 function isBuildingPartElement(tags: Record<string, string>): boolean {
+  if (isStopNonBuilding(tags)) return false
   if (isBuildingElement(tags)) return false
   const part = tags['building:part']?.trim().toLowerCase()
   if (!part || part === 'no') return false
@@ -723,6 +757,298 @@ function isWoodland(tags: Record<string, string>): boolean {
   return tags.natural?.trim().toLowerCase() === 'wood' || tags.landuse?.trim().toLowerCase() === 'forest'
 }
 
+function parseLayer(tags: Record<string, string>): number | undefined {
+  return parseSignedNumber(tags.layer)
+}
+
+function isUndergroundTransit(tags: Record<string, string>): boolean {
+  if (tags.location?.trim().toLowerCase() === 'underground') return true
+  if (tags.tunnel?.trim().toLowerCase() === 'yes') return true
+  const layer = parseLayer(tags)
+  if (layer !== undefined && layer < 0) return true
+  if (tags.station?.trim().toLowerCase() === 'subway') return true
+  if (
+    tags.subway?.trim().toLowerCase() === 'yes' &&
+    tags.train?.trim().toLowerCase() !== 'yes' &&
+    tags.light_rail?.trim().toLowerCase() !== 'yes' &&
+    tags.tram?.trim().toLowerCase() !== 'yes'
+  ) {
+    return true
+  }
+  return false
+}
+
+function classifyPoi(tags: Record<string, string>): GeoPoiKind | undefined {
+  const railway = tags.railway?.trim().toLowerCase()
+  const highway = tags.highway?.trim().toLowerCase()
+  const pt = tags.public_transport?.trim().toLowerCase()
+  const amenity = tags.amenity?.trim().toLowerCase()
+  const emergency = tags.emergency?.trim().toLowerCase()
+  const shop = tags.shop?.trim().toLowerCase()
+
+  if (railway === 'subway_entrance') return 'subway_entrance'
+  if (amenity === 'ferry_terminal') return 'ferry_terminal'
+  if (amenity === 'bus_station') {
+    return (railway === 'station' || railway === 'halt') && !isUndergroundTransit(tags) ? 'train_station' : 'bus_stop'
+  }
+  if (railway === 'tram_stop') return isUndergroundTransit(tags) ? undefined : 'tram_stop'
+  if (highway === 'bus_stop') return isUndergroundTransit(tags) ? undefined : 'bus_stop'
+
+  if (railway === 'station' || railway === 'halt' || pt === 'station') {
+    if (isUndergroundTransit(tags)) return undefined
+    const train = tags.train?.trim().toLowerCase()
+    if (tags.tram?.trim().toLowerCase() === 'yes' && train !== 'yes') return 'tram_stop'
+    if (tags.ferry?.trim().toLowerCase() === 'yes' && train !== 'yes') return 'ferry_terminal'
+    return 'train_station'
+  }
+
+  if (pt === 'platform' || pt === 'stop_position') {
+    if (isUndergroundTransit(tags)) return undefined
+    const tram = tags.tram?.trim().toLowerCase()
+    const lightRail = tags.light_rail?.trim().toLowerCase()
+    if (tram === 'yes' || lightRail === 'yes') return 'tram_stop'
+    const bus = tags.bus?.trim().toLowerCase()
+    if (bus === 'yes') return 'bus_stop'
+  }
+
+  if (amenity === 'fountain') return 'fountain'
+  if (amenity === 'bench') return 'bench'
+  if (amenity === 'post_box') return 'mailbox'
+  if (emergency === 'fire_hydrant') return 'hydrant'
+  if (shop === 'newsagent' || shop === 'kiosk') return 'newsstand'
+  if (highway === 'traffic_signals') return 'traffic_light'
+
+  return undefined
+}
+
+function classifyBuildingTransitPoi(tags: Record<string, string>): GeoPoiKind | undefined {
+  const poiKind = classifyPoi(tags)
+  if (poiKind && TRANSIT_POI_KINDS.has(poiKind)) return poiKind
+  if (tags.building?.trim().toLowerCase() === 'train_station' && !isUndergroundTransit(tags)) {
+    return 'train_station'
+  }
+  return undefined
+}
+
+type PoiStopRole = 'platform' | 'stop_position' | 'station' | 'other'
+
+function poiStopRole(tags: Record<string, string>): PoiStopRole {
+  const pt = tags.public_transport?.trim().toLowerCase()
+  const highway = tags.highway?.trim().toLowerCase()
+  const railway = tags.railway?.trim().toLowerCase()
+  const amenity = tags.amenity?.trim().toLowerCase()
+  const building = tags.building?.trim().toLowerCase()
+
+  if (pt === 'platform') return 'platform'
+  if (highway === 'bus_stop' && pt !== 'stop_position') return 'platform'
+  if (railway === 'tram_stop' && pt !== 'stop_position') return 'platform'
+  if (pt === 'stop_position') return 'stop_position'
+  if (
+    railway === 'station' ||
+    railway === 'halt' ||
+    pt === 'station' ||
+    amenity === 'bus_station' ||
+    building === 'train_station'
+  ) {
+    return 'station'
+  }
+  return 'other'
+}
+
+function poiRolePriority(role: PoiStopRole): number {
+  if (role === 'platform' || role === 'station') return 3
+  if (role === 'other') return 2
+  return 1
+}
+
+function splitLineTokens(raw: string, maxTokenLen?: number): string[] {
+  const out: string[] = []
+  for (const part of raw.split(/[;,]/)) {
+    const token = part.trim()
+    if (!token) continue
+    if (maxTokenLen !== undefined && token.length > maxTokenLen) continue
+    out.push(token)
+  }
+  return out
+}
+
+function extractPoiLines(tags: Record<string, string>, kind: GeoPoiKind): string[] | undefined {
+  if (!TRANSIT_POI_KINDS.has(kind)) return undefined
+  const seen = new Set<string>()
+  const out: string[] = []
+  const push = (tokens: readonly string[]) => {
+    for (const token of tokens) {
+      if (seen.has(token)) continue
+      seen.add(token)
+      out.push(token)
+    }
+  }
+
+  if (tags.route_ref) push(splitLineTokens(tags.route_ref))
+  if (tags.lines) push(splitLineTokens(tags.lines))
+
+  if (out.length === 0 && tags.ref) {
+    const trimmedRef = tags.ref.trim()
+    if (trimmedRef.length > 0 && (trimmedRef.length <= 10 || /[;,]/.test(trimmedRef))) {
+      push(splitLineTokens(trimmedRef, 10))
+    }
+  }
+
+  return out.length ? out : undefined
+}
+
+function parseGaugeMm(raw?: string): number | undefined {
+  if (typeof raw !== 'string') return undefined
+  const first = raw.split(';')[0]?.trim()
+  if (!first || !/^\d+$/.test(first)) return undefined
+  const n = Number(first)
+  return Number.isFinite(n) && n >= 200 && n <= 3000 ? n : undefined
+}
+
+function centroidMm(ring: readonly P2[]): P2 {
+  const [x, y] = polygonCentroid(ring)
+  return [roundMm(x), roundMm(y)]
+}
+
+function polylineMidpoint(line: readonly P2[]): P2 {
+  if (line.length === 1) return [roundMm(line[0]![0]), roundMm(line[0]![1])]
+  let total = 0
+  for (let i = 1; i < line.length; i++) {
+    total += dist(line[i - 1]!, line[i]!)
+  }
+  if (total < 1e-6) return [roundMm(line[0]![0]), roundMm(line[0]![1])]
+  const halfLen = total / 2
+  let walked = 0
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1]!
+    const b = line[i]!
+    const seg = dist(a, b)
+    if (walked + seg >= halfLen && seg > 1e-9) {
+      const t = (halfLen - walked) / seg
+      return [roundMm(a[0] + (b[0] - a[0]) * t), roundMm(a[1] + (b[1] - a[1]) * t)]
+    }
+    walked += seg
+  }
+  const last = line.at(-1)!
+  return [roundMm(last[0]), roundMm(last[1])]
+}
+
+function mergeLines(a?: readonly string[], b?: readonly string[]): string[] | undefined {
+  if (!a?.length && !b?.length) return undefined
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const list of [a, b]) {
+    if (!list) continue
+    for (const item of list) {
+      if (seen.has(item)) continue
+      seen.add(item)
+      out.push(item)
+    }
+  }
+  return out.length ? out : undefined
+}
+
+function namesCompatible(a?: string, b?: string): boolean {
+  if (!a || !b) return true
+  return a.trim().toLowerCase() === b.trim().toLowerCase()
+}
+
+interface RawPoi {
+  poi: GeoPoi
+  role: PoiStopRole
+  fromBuilding: boolean
+  order: number
+}
+
+function findStopMatch(cand: RawPoi, kept: readonly RawPoi[]): RawPoi | undefined {
+  let match: RawPoi | undefined
+  let bestDist = Infinity
+  let bestTier = Infinity
+
+  for (const existing of kept) {
+    if (existing.poi.kind !== cand.poi.kind) continue
+    if (!namesCompatible(existing.poi.name, cand.poi.name)) continue
+
+    let maxDist: number
+    let tier = 0
+
+    if (cand.role === 'stop_position') {
+      if (existing.role === 'platform') {
+        maxDist = STOP_DEDUP_RADIUS
+        tier = 0
+      } else if (existing.role === 'stop_position' || existing.role === 'station') {
+        maxDist = STOP_DEDUP_RADIUS
+        tier = 1
+      } else {
+        continue
+      }
+    } else if (cand.role === 'platform') {
+      // Distinct opposite-direction platforms across a street must stay separate;
+      // only merge duplicate representations of the same physical platform.
+      maxDist = PLATFORM_EXACT_DEDUP_RADIUS
+    } else if (cand.role === 'station') {
+      if (existing.role === 'station') {
+        maxDist = existing.fromBuilding !== cand.fromBuilding ? STATION_BUILDING_DEDUP_RADIUS : STOP_DEDUP_RADIUS
+      } else if (existing.role === 'platform') {
+        maxDist = PLATFORM_EXACT_DEDUP_RADIUS
+      } else {
+        maxDist = STOP_DEDUP_RADIUS
+      }
+    } else {
+      maxDist = STOP_DEDUP_RADIUS
+    }
+
+    const d = dist(existing.poi.at, cand.poi.at)
+    if (d > maxDist) continue
+    if (tier < bestTier || (tier === bestTier && d < bestDist)) {
+      bestTier = tier
+      bestDist = d
+      match = existing
+    }
+  }
+
+  return match
+}
+
+function deduplicatePois(rawPois: readonly RawPoi[]): GeoPoi[] {
+  // Process platforms and stations before stop_positions so stop_positions snap to their nearest platform.
+  const ordered = [...rawPois].sort((a, b) => poiRolePriority(b.role) - poiRolePriority(a.role) || a.order - b.order)
+  const kept: RawPoi[] = []
+
+  for (const cand of ordered) {
+    if (!DEDUP_TRANSIT_KINDS.has(cand.poi.kind)) {
+      kept.push(cand)
+      continue
+    }
+
+    const match = findStopMatch(cand, kept)
+    if (!match) {
+      kept.push({ ...cand, poi: { ...cand.poi } })
+      continue
+    }
+
+    const mergedLines = mergeLines(match.poi.lines, cand.poi.lines)
+    const name = match.poi.name ?? cand.poi.name
+    const operator = match.poi.operator ?? cand.poi.operator
+    const shelter = match.poi.shelter !== undefined ? match.poi.shelter : cand.poi.shelter
+    const rotation = match.poi.rotation ?? cand.poi.rotation
+    match.poi = {
+      id: match.poi.id,
+      kind: match.poi.kind,
+      at: match.poi.at,
+      ...(name ? { name } : {}),
+      ...(mergedLines ? { lines: mergedLines } : {}),
+      ...(operator ? { operator } : {}),
+      ...(shelter !== undefined ? { shelter } : {}),
+      ...(rotation !== undefined ? { rotation } : {}),
+    }
+    match.fromBuilding = match.fromBuilding || cand.fromBuilding
+    match.order = Math.min(match.order, cand.order)
+  }
+
+  return kept.sort((a, b) => a.order - b.order).map((entry) => entry.poi)
+}
+
 interface PendingPart {
   id: string
   footprint: P2[]
@@ -766,6 +1092,8 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
   const ways: GeoWay[] = []
   const open: GeoOpen[] = []
   const canals: GeoCanal[] = []
+  const rawPois: RawPoi[] = []
+  const railways: GeoRailway[] = []
   const waterWords: WaterWords = {}
   const coastlinePoints: P2[] = []
   let treeCount = 0
@@ -774,6 +1102,40 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
   const consumedBuildingWays = new Set<number>()
   const consumedOpenWays = new Set<number>()
   const consumedWoodWays = new Set<number>()
+  const consumedPoiWays = new Set<number>()
+
+  const addPoi = (id: string, at: P2, tags: Record<string, string>, kind: GeoPoiKind, fromBuilding = false) => {
+    const name = tags.name?.trim() || undefined
+    const operator = tags.operator?.trim() || tags.network?.trim() || undefined
+    const shelterRaw = tags.shelter?.trim().toLowerCase()
+    const shelter = shelterRaw === 'yes' ? true : shelterRaw === 'no' ? false : undefined
+    const lines = extractPoiLines(tags, kind)
+    const rotation = parseOsmDirection(tags.direction)
+    rawPois.push({
+      poi: {
+        id,
+        kind,
+        at,
+        ...(name ? { name } : {}),
+        ...(lines ? { lines } : {}),
+        ...(operator ? { operator } : {}),
+        ...(shelter !== undefined ? { shelter } : {}),
+        ...(rotation !== undefined ? { rotation } : {}),
+      },
+      role: poiStopRole(tags),
+      fromBuilding,
+      order: rawPois.length,
+    })
+  }
+
+  const wayPoiPosition = (coords: readonly GeoLonLat[], isClosed: boolean): P2 | undefined => {
+    if (isClosed) {
+      const ring = projectRing(coords)
+      if (ring.length >= 3) return centroidMm(ring)
+    }
+    const line = projectLine(coords)
+    return line.length ? polylineMidpoint(line) : undefined
+  }
 
   const addBuilding = (id: string, ring: P2[], tags: Record<string, string>) => {
     if (ring.length < 3) return
@@ -837,14 +1199,39 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
     }
   }
 
-  // First pass: multipolygon relations.
+  // First pass: relations (multipolygons and transit/POI relations).
   for (const el of elements) {
     if (el.type !== 'relation' || !el.tags) continue
     const tags = el.tags
-    if (tags.type !== 'multipolygon') continue
+    const rings = tags.type === 'multipolygon' ? resolveRelationOuterRings(el, wayMap, nodeMap) : []
 
-    const rings = resolveRelationOuterRings(el, wayMap, nodeMap)
-    if (!rings.length) continue
+    if (tags.type !== 'multipolygon' || !rings.length) {
+      const poiKind = classifyPoi(tags)
+      if (poiKind) {
+        let at: P2 | undefined
+        if (el.center && Number.isFinite(el.center.lon) && Number.isFinite(el.center.lat)) {
+          at = wgs84ToLocal([el.center.lon, el.center.lat], origin)
+        } else if (el.members?.length) {
+          const pts: GeoLonLat[] = []
+          for (const member of el.members) {
+            if (member.type === 'node') {
+              if (Number.isFinite(member.lon) && Number.isFinite(member.lat)) {
+                pts.push([member.lon!, member.lat!])
+              } else {
+                const pt = nodeMap.get(member.ref)
+                if (pt) pts.push(pt)
+              }
+            } else if (member.type === 'way') {
+              pts.push(...resolveMemberCoords(member, wayMap, nodeMap))
+            }
+          }
+          const avg = averageLonLat(pts)
+          if (avg) at = wgs84ToLocal(avg, origin)
+        }
+        if (at) addPoi(`relation-${el.id}`, at, tags, poiKind)
+      }
+      continue
+    }
 
     const outerWayIds = (el.members ?? [])
       .filter((m) => m.type === 'way' && (!m.role || m.role === 'outer'))
@@ -852,9 +1239,16 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
 
     if (isBuildingElement(tags)) {
       for (const id of outerWayIds) consumedBuildingWays.add(id)
+      let firstRing: P2[] | undefined
       for (const [idx, ringCoords] of rings.entries()) {
         const ring = projectRing(ringCoords)
+        if (!firstRing && ring.length >= 3) firstRing = ring
         addBuilding(idx === 0 ? `relation-${el.id}` : `relation-${el.id}-${idx + 1}`, ring, tags)
+      }
+      const poiKind = classifyBuildingTransitPoi(tags)
+      if (poiKind && firstRing) {
+        for (const id of outerWayIds) consumedPoiWays.add(id)
+        addPoi(`relation-${el.id}`, centroidMm(firstRing), tags, poiKind, true)
       }
       continue
     }
@@ -889,14 +1283,28 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
       for (const id of outerWayIds) consumedWoodWays.add(id)
       for (const ringCoords of rings) addWoodland(projectRing(ringCoords))
     }
+
+    const poiKind = classifyPoi(tags)
+    if (poiKind) {
+      const ring = projectRing(rings[0]!)
+      if (ring.length >= 3) {
+        for (const id of outerWayIds) consumedPoiWays.add(id)
+        addPoi(`relation-${el.id}`, centroidMm(ring), tags, poiKind)
+      }
+    }
   }
 
-  // Second pass: nodes (trees) and ways (buildings, parts, roads, plazas/parks, waterways, woodland).
+  // Second pass: nodes (trees, POIs) and ways (buildings, parts, roads, railways, plazas/parks, waterways, woodland, POIs).
   for (const el of elements) {
     if (el.type === 'node') {
-      if (el.tags?.natural?.trim().toLowerCase() === 'tree') {
+      if (!el.tags || !Number.isFinite(el.lon) || !Number.isFinite(el.lat)) continue
+      if (el.tags.natural?.trim().toLowerCase() === 'tree') {
         const [x, y] = wgs84ToLocal([el.lon, el.lat], origin)
         if (Math.abs(x) <= half && Math.abs(y) <= half) treeCount += 1
+      }
+      const poiKind = classifyPoi(el.tags)
+      if (poiKind) {
+        addPoi(`node-${el.id}`, wgs84ToLocal([el.lon, el.lat], origin), el.tags, poiKind)
       }
       continue
     }
@@ -904,13 +1312,32 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
     if (el.type !== 'way' || !el.tags) continue
     const tags = el.tags
     const coords = resolveWayCoords(el, nodeMap)
-    if (coords.length < 2) continue
+    if (coords.length < 2) {
+      const poiKind = classifyPoi(tags)
+      if (
+        poiKind &&
+        !consumedPoiWays.has(el.id) &&
+        el.center &&
+        Number.isFinite(el.center.lon) &&
+        Number.isFinite(el.center.lat)
+      ) {
+        addPoi(`way-${el.id}`, wgs84ToLocal([el.center.lon, el.center.lat], origin), tags, poiKind)
+      }
+      continue
+    }
 
     const isClosed = coords.length >= 4 && coordsEqual(coords[0]!, coords.at(-1)!, CLOSE_EPS)
 
     // Buildings & building parts.
     if (isBuildingElement(tags) && !consumedBuildingWays.has(el.id)) {
-      if (isClosed) addBuilding(`way-${el.id}`, projectRing(coords), tags)
+      if (isClosed) {
+        const ring = projectRing(coords)
+        addBuilding(`way-${el.id}`, ring, tags)
+        const poiKind = classifyBuildingTransitPoi(tags)
+        if (poiKind && !consumedPoiWays.has(el.id) && ring.length >= 3) {
+          addPoi(`way-${el.id}`, centroidMm(ring), tags, poiKind, true)
+        }
+      }
       continue
     }
     if (isBuildingPartElement(tags)) {
@@ -952,6 +1379,28 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
       })
     }
 
+    // Surface railways, trams, light rail, monorail and funicular lines.
+    const railway = tags.railway?.trim().toLowerCase()
+    if (
+      railway &&
+      RAILWAY_KINDS.has(railway as GeoRailwayKind) &&
+      !isWayExcluded(tags) &&
+      tags.covered?.trim().toLowerCase() !== 'yes'
+    ) {
+      const name = tags.name?.trim() || tags.ref?.trim() || undefined
+      const gauge = parseGaugeMm(tags.gauge)
+      const electrifiedRaw = tags.electrified?.trim().toLowerCase()
+      const electrified = electrifiedRaw ? electrifiedRaw !== 'no' : undefined
+      railways.push({
+        id: `rail-${el.id}`,
+        kind: railway as GeoRailwayKind,
+        ...(name ? { name } : {}),
+        line: projectLine(coords),
+        ...(gauge !== undefined ? { gauge } : {}),
+        ...(electrified !== undefined ? { electrified } : {}),
+      })
+    }
+
     // Waterways: canals / streams / ditches vs rivers / lakes / coastline.
     const waterway = tags.waterway?.trim().toLowerCase()
     if (waterway && Object.hasOwn(CANAL_WATERWAYS, waterway) && !isWayExcluded(tags)) {
@@ -975,6 +1424,13 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
     // Woodland polygons contribute estimated tree counts.
     if (isClosed && isWoodland(tags) && !consumedWoodWays.has(el.id)) {
       addWoodland(projectRing(coords))
+    }
+
+    // Way-mapped POIs (platforms, stop areas, stations, fountains, etc.).
+    const poiKind = classifyPoi(tags)
+    if (poiKind && !consumedPoiWays.has(el.id)) {
+      const at = wayPoiPosition(coords, isClosed)
+      if (at) addPoi(`way-${el.id}`, at, tags, poiKind)
     }
   }
 
@@ -1032,12 +1488,16 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
       ? waterWords
       : undefined
 
+  const pois = deduplicatePois(rawPois)
+
   return {
     origin,
     buildings,
     ways,
     open,
     ...(canals.length ? { canals } : {}),
+    ...(pois.length ? { pois } : {}),
+    ...(railways.length ? { railways } : {}),
     ...(water ? { water } : {}),
     ...(treeCount > 0 ? { trees: clamp(Math.round(treeCount), 0, 400) } : {}),
     ...(warnings.length ? { warnings } : {}),
@@ -1096,6 +1556,22 @@ export function overpassQuery(bbox: GeoBbox, options: OverpassQueryOptions = {})
     lines.push(`  way["landuse"="forest"]${box};`)
     lines.push(`  relation["natural"="wood"]${box};`)
     lines.push(`  relation["landuse"="forest"]${box};`)
+  }
+  if (options.transit !== false) {
+    lines.push(`  nwr["highway"="bus_stop"]${box};`)
+    lines.push(`  nwr["public_transport"~"^(platform|stop_position|station)$"]${box};`)
+    lines.push(`  nwr["railway"~"^(station|halt|tram_stop|subway_entrance)$"]${box};`)
+    lines.push(`  nwr["amenity"="bus_station"]${box};`)
+    lines.push(`  nwr["amenity"="ferry_terminal"]${box};`)
+    lines.push(`  way["railway"~"^(rail|tram|light_rail|subway|monorail|funicular)$"]${box};`)
+  }
+  if (options.pois !== false) {
+    lines.push(`  nwr["amenity"="fountain"]${box};`)
+    lines.push(`  node["amenity"="bench"]${box};`)
+    lines.push(`  node["amenity"="post_box"]${box};`)
+    lines.push(`  node["emergency"="fire_hydrant"]${box};`)
+    lines.push(`  nwr["shop"~"^(newsagent|kiosk)$"]${box};`)
+    lines.push(`  node["highway"="traffic_signals"]${box};`)
   }
 
   const out = outputMode === 'body' ? 'out body;\n>;\nout skel qt;' : 'out geom;'

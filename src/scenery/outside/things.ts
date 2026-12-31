@@ -1,5 +1,6 @@
 /** What stands by itself: on the square, and along the ways as far as there are houses. */
 import type { P2 } from '../../house/schema.js'
+import type { PlacedThing } from '../layouts/types.js'
 import { farFrom } from '../box.js'
 import { angleOf, chance, cm, facing, mm, pick, point, reach, within } from '../dice.js'
 import type { GroundKind } from '../kinds.js'
@@ -28,6 +29,8 @@ export interface Wanted {
   isFitted?: true
   /** What glows in it is only to be seen, and lights nothing around it. */
   isDim?: true
+  /** Explicit `layout.things` entry, so piece and option faults report against its own path. */
+  source?: PlacedThing
 }
 
 export const BENCHES = 3

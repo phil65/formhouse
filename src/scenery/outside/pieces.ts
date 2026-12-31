@@ -38,7 +38,7 @@ export async function withShapes(
   // What the place would like is the weakest look, and nothing for another file.
   const looksOf = new Map<unknown, Look[]>()
   for (const [i, one] of wanted.entries()) {
-    const usual = one.options ? [{ values: one.options }] : []
+    const usual = one.options && !one.source ? [{ values: one.options }] : []
     looksOf.set(named[i], [...usual, ...looks])
     const change = changeOf(one)
     if (change)
@@ -69,14 +69,26 @@ export async function withShapes(
       for (const { message } of faults) tell(`changes "${id}": ${message}`, all, id)
       if (!faults.length && !parts?.length) tell(`changes "${id}": nothing of it is left; none takes it away`, all, id)
     }
-    const made = (change && of(changed[i]!)!.parts?.length ? of(changed[i]!) : of(named[i]!))!
+    const baseResult = of(named[i]!)!
+    if (one.source && (!change || change.from === undefined)) {
+      for (const fault of baseResult.faults) {
+        if (fault.option) {
+          tell(`layout.things "${id}": ${fault.message}`, one.source.options ?? one.source, fault.option)
+        } else {
+          tell(`layout.things "${id}": ${fault.message}`, one.source, 'from')
+        }
+      }
+    }
+    const made = (change && of(changed[i]!)!.parts?.length ? of(changed[i]!) : baseResult)!
     if (!made.parts?.length) {
-      const [why] = made.faults
-      tell(
-        `outside: "${id}" is not there, its piece "${from}" can't be made: ${why?.message ?? 'it has no parts'}`,
-        all,
-        id,
-      )
+      if (!one.source || !baseResult.faults.length) {
+        const [why] = made.faults
+        tell(
+          `outside: "${id}" is not there, its piece "${from}" can't be made: ${why?.message ?? 'it has no parts'}`,
+          one.source ?? all,
+          one.source ? 'from' : id,
+        )
+      }
       return []
     }
     const { name } = made
@@ -84,8 +96,10 @@ export async function withShapes(
     const text = JSON.stringify(parts)
     let piece = known.get(text)
     if (piece === undefined) {
-      // A thing that is like no other goes by its own id.
-      piece = Object.hasOwn(pieces, from) || change ? id : from
+      // A thing that is like no other goes by its own id (with a numeric suffix if that key is taken).
+      const base = !change && !Object.hasOwn(pieces, from) ? from : id
+      piece = base
+      for (let n = 2; Object.hasOwn(pieces, piece); n++) piece = `${base}-${n}`
       known.set(text, piece)
       pieces[piece] = { ...(name !== undefined && { name }), parts: structuredClone(parts) }
     }
@@ -110,27 +124,33 @@ export async function withShapes(
   return { pieces, things, of }
 }
 
-const asProp = ({ id, from, seed }: Wanted): NamedProp => ({ id, from, seed, options: {} })
+const asProp = ({ id, from, seed, options, source }: Wanted): NamedProp => ({
+  id,
+  from,
+  seed,
+  options: source ? (options ?? {}) : {},
+})
 
 const withChange = (prop: NamedProp, { from, options, seed, changes }: PlotChange): NamedProp => ({
   ...prop,
   ...(from !== undefined && { from }),
-  ...(options && { options }),
+  ...(from !== undefined ? { options: options ?? {} } : options ? { options: { ...prop.options, ...options } } : {}),
   ...(seed !== undefined && { seed }),
   ...(changes && { changes }),
 })
 
-/** With the name on the boards of a signpost, also of another file that has such, unless somebody wrote there. */
-const lettered = (parts: Part[], name: string | undefined, { changes = {} }: PlotChange = {}): Part[] =>
-  name === undefined
-    ? parts
-    : parts.map((part) => {
-        const own = changes[part.name ?? '']
-        const isFree = typeof own !== 'object' || own === null || !('text' in own)
-        return isFree && part.text !== undefined && /^name 1( behind)?$/.test(part.name ?? '')
-          ? { ...part, text: name }
-          : part
-      })
+/** With the name on the boards of a signpost (or the `word` sign of a stop/kiosk), unless somebody wrote there. */
+const lettered = (parts: Part[], name: string | undefined, { changes = {} }: PlotChange = {}): Part[] => {
+  if (name === undefined) return parts
+  const hasName = parts.some((part) => part.text !== undefined && /^name 1( behind)?$/.test(part.name ?? ''))
+  return parts.map((part) => {
+    const own = changes[part.name ?? '']
+    const isFree = typeof own !== 'object' || own === null || !('text' in own)
+    if (!isFree || part.text === undefined) return part
+    if (hasName ? /^name 1( behind)?$/.test(part.name ?? '') : part.name === 'word') return { ...part, text: name }
+    return part
+  })
+}
 
 /** The middle of what shines in it. */
 function lightOf(parts: readonly Part[]): [number, number, number] | undefined {

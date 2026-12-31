@@ -6,10 +6,10 @@ import { checkScenery } from '../scenery/check.js'
 import { LARGEST_SIZE, MOST_CHANGES } from '../scenery/fields.js'
 import { flight } from '../scenery/grades.js'
 import { nearestOn } from '../scenery/ground.js'
-import { isThingId } from '../scenery/outside/ids.js'
+import { isThingId, thingHalf } from '../scenery/outside/ids.js'
 import { joinedWays, walksFrom } from '../scenery/layouts/network.js'
 import { clearOf } from '../scenery/layouts/plots.js'
-import type { Drawn, Streets } from '../scenery/layouts/types.js'
+import type { Drawn, PlacedThing, Streets } from '../scenery/layouts/types.js'
 import type { Plot, PlotChange, Scenery } from '../scenery/schema.js'
 import { banksOf } from '../scenery/water/canals.js'
 import { crossOf, lengthOf, wayId } from '../scenery/ways.js'
@@ -26,7 +26,7 @@ import {
   simplifyPolyline,
   slugId,
 } from './project.js'
-import type { GeoImportResult, GeoOpen, GeoScene, GeoWay, ImportedHouse, ImportOptions } from './types.js'
+import type { GeoImportResult, GeoOpen, GeoPoi, GeoScene, GeoWay, ImportedHouse, ImportOptions } from './types.js'
 
 const MAX_WAYS = 80
 const MAX_WAY_POINTS = 1200
@@ -36,6 +36,7 @@ const CHAIN_SNAP_DIST = 0.05
 const MAX_CANALS = 32
 const MAX_CANAL_POINTS = 320
 const MAX_OPEN = 40
+const MAX_THINGS = 60
 const MAX_SCENERY_HOUSES = 200
 const RESERVED_WAY_IDS = new Set(['square', 'church', 'churchyard', 'sea', 'lake', 'river'])
 const GENERIC_FOOTPATH_NAMES = new Set(['', 'footpath', 'path'])
@@ -804,6 +805,312 @@ function verticalOffsetFor(
   return 0
 }
 
+/** Normalize an angle in degrees to [0, 360) rounded to 0.01 deg. */
+function normalizeDegrees(deg: number): number {
+  const norm = roundCm(((deg % 360) + 360) % 360)
+  return norm >= 360 ? 0 : norm + 0
+}
+
+/** Rotation in degrees so a piece's front (-y at rotation 0, pointing in (sin R, -cos R)) faces along (dx, dy). */
+function facingAngle(dx: number, dy: number): number {
+  return normalizeDegrees((Math.atan2(dx, -dy) * 180) / Math.PI)
+}
+
+/** Unit perpendicular side normal of the polyline segment closest to `pt`. */
+function segmentNormal(line: readonly P2[], pt: P2): P2 {
+  let bestD = Infinity
+  let bestNormal: P2 = [0, 1]
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1]!
+    const b = line[i]!
+    const segD = nearestOn([a, b], pt).far
+    if (segD < bestD) {
+      const dx = b[0] - a[0]
+      const dy = b[1] - a[1]
+      const len = Math.sqrt(dx * dx + dy * dy)
+      if (len > 1e-6) {
+        bestD = segD
+        bestNormal = [-dy / len, dx / len]
+      }
+    }
+  }
+  return bestNormal
+}
+
+interface PoiPieceSpec {
+  from: 'busstop' | 'fountain' | 'bench' | 'mailbox' | 'hydrant' | 'newsstand'
+  setback?: number
+  half: P2
+  priority: number
+  options?: Record<string, number | string | boolean>
+}
+
+function poiPieceSpec(poi: GeoPoi): PoiPieceSpec | undefined {
+  switch (poi.kind) {
+    case 'bus_stop': {
+      const unsheltered = poi.shelter === false
+      const options = unsheltered ? { shelter: false } : undefined
+      return {
+        from: 'busstop',
+        setback: unsheltered ? 0.75 : 1.15,
+        half: thingHalf('busstop', options),
+        priority: 0,
+        ...(options ? { options } : {}),
+      }
+    }
+    case 'tram_stop': {
+      const unsheltered = poi.shelter === false
+      const options: Record<string, number | string | boolean> = {
+        accent: '#2f6f8f',
+        mode: 'tram',
+        ...(unsheltered ? { shelter: false } : {}),
+      }
+      return {
+        from: 'busstop',
+        setback: unsheltered ? 0.75 : 1.15,
+        half: thingHalf('busstop', options),
+        priority: 0,
+        options,
+      }
+    }
+    case 'fountain':
+      return { from: 'fountain', half: thingHalf('fountain'), priority: 1 }
+    case 'newsstand':
+      return { from: 'newsstand', setback: 1.45, half: thingHalf('newsstand'), priority: 2 }
+    case 'mailbox':
+      return { from: 'mailbox', setback: 0.78, half: thingHalf('mailbox'), priority: 3 }
+    case 'hydrant':
+      return { from: 'hydrant', setback: 0.7, half: thingHalf('hydrant'), priority: 3 }
+    case 'bench':
+      return { from: 'bench', half: thingHalf('bench'), priority: 4 }
+    default:
+      return undefined
+  }
+}
+
+/** Collect candidate `green` landmark sites near `train_station` POIs so `landmark: 'station'` builds a 3D railway station when space allows. */
+function stationSiteCandidates(
+  pois: readonly GeoPoi[],
+  ways: Streets['ways'],
+  plots: readonly Plot[],
+  half: number,
+  isClear: (box: { at: P2; rotation: number; half: P2 }) => boolean,
+): { at: P2; rotation: number; half: P2 }[] {
+  const stationPois = pois
+    .filter((p) => p.kind === 'train_station' && Number.isFinite(p.at[0]) && Number.isFinite(p.at[1]))
+    .sort((a, b) => dist([0, 0], a.at) - dist([0, 0], b.at))
+  if (!stationPois.length) return []
+
+  const drivable = ways.filter((w) => isDrivableKind(w.is))
+  const roadPool = drivable.length ? drivable : ways.filter((w) => w.is !== 'stairs')
+  if (!roadPool.length) return []
+
+  const siteHalf: P2 = [9, 6]
+  const fits = (box: { at: P2; rotation: number; half: P2 }): boolean =>
+    corners(box).every((p) => Math.max(Math.abs(p[0]), Math.abs(p[1])) < half - 1) &&
+    isClear(box) &&
+    !plots.some((p) => meet(box, p, 0.55))
+
+  const out: { at: P2; rotation: number; half: P2 }[] = []
+  for (const poi of stationPois) {
+    let bestWay: Streets['ways'][number] | undefined
+    let bestNear: { at: P2; far: number } | undefined
+    for (const way of roadPool) {
+      const near = nearestOn(way.line, poi.at)
+      if (!bestNear || near.far < bestNear.far) {
+        bestNear = near
+        bestWay = way
+      }
+    }
+    if (!bestWay || !bestNear) continue
+
+    const vx = poi.at[0] - bestNear.at[0]
+    const vy = poi.at[1] - bestNear.at[1]
+    const d = Math.sqrt(vx * vx + vy * vy)
+    const [nx, ny] = d > 1e-3 ? [vx / d, vy / d] : segmentNormal(bestWay.line, bestNear.at)
+    const rot = poi.rotation !== undefined ? normalizeDegrees(poi.rotation) : facingAngle(-nx, -ny)
+
+    const candidates: { at: P2; rotation: number }[] = [{ at: [roundCm(poi.at[0]), roundCm(poi.at[1])], rotation: rot }]
+    const minCenterOff = bestWay.wide / 2 + siteHalf[1] + 1.2
+    if (d < minCenterOff) {
+      candidates.push({
+        at: [roundCm(bestNear.at[0] + nx * minCenterOff), roundCm(bestNear.at[1] + ny * minCenterOff)],
+        rotation: rot,
+      })
+      if (d <= 1e-3) {
+        candidates.push({
+          at: [roundCm(bestNear.at[0] - nx * minCenterOff), roundCm(bestNear.at[1] - ny * minCenterOff)],
+          rotation: poi.rotation !== undefined ? normalizeDegrees(poi.rotation) : facingAngle(nx, ny),
+        })
+      }
+    }
+
+    for (const cand of candidates) {
+      const box = { at: cand.at, rotation: cand.rotation, half: siteHalf }
+      if (fits(box)) out.push(box)
+    }
+  }
+  return out
+}
+
+/** Allocate a unique ID for an explicit thing that cannot collide with reserved procedural outside IDs. */
+function makeUniqueThingId(
+  raw: string,
+  usedIds: Set<string>,
+  fallback: string,
+  ways: Streets['ways'],
+  garden: boolean,
+): string {
+  const base = slugId(raw, fallback).slice(0, 52)
+  const safeBase =
+    isThingId(base, ways, garden) || /^square(-\d+)?$/.test(base) || /^block-\d+-\d+/.test(base)
+      ? `poi-${base}`.slice(0, 52)
+      : base
+  let id = safeBase
+  for (let n = 2; usedIds.has(id) || isThingId(id, ways, garden); n++) {
+    id = `${safeBase}-${n}`
+  }
+  usedIds.add(id)
+  return id
+}
+
+/** Translate real-world POIs (transit stops, fountains, street furniture) into explicit coordinate-placed `PlacedThing`s. */
+function placePoiThings(
+  pois: readonly GeoPoi[],
+  ways: Streets['ways'],
+  open: Streets['open'],
+  plots: readonly Plot[],
+  canals: NonNullable<Streets['canals']>,
+  half: number,
+  usedIds: Set<string>,
+  garden: boolean,
+  sites: NonNullable<Streets['sites']> = [],
+): PlacedThing[] {
+  if (!pois.length) return []
+
+  const drivable = ways.filter((w) => isDrivableKind(w.is))
+  const roadPool = drivable.length ? drivable : ways
+  const canalBanks = canals.map((c) => {
+    const poly = banksOf(c)
+    return { poly, ring: [...poly, poly[0]!] as P2[] }
+  })
+  const openCentroids = open.map((o) => {
+    const n = o.outline.length || 1
+    const cx = o.outline.reduce((s, p) => s + p[0], 0) / n
+    const cy = o.outline.reduce((s, p) => s + p[1], 0) / n
+    return { outline: o.outline, center: [cx, cy] as P2 }
+  })
+
+  const ranked = pois
+    .map((poi) => ({ poi, spec: poiPieceSpec(poi) }))
+    .filter(
+      (entry): entry is { poi: GeoPoi; spec: PoiPieceSpec } =>
+        Boolean(entry.spec) && Number.isFinite(entry.poi.at[0]) && Number.isFinite(entry.poi.at[1]),
+    )
+    .sort((a, b) => a.spec.priority - b.spec.priority || dist([0, 0], a.poi.at) - dist([0, 0], b.poi.at))
+
+  const placed: { thing: PlacedThing; box: { at: P2; rotation: number; half: P2 } }[] = []
+
+  const isSpotClear = (at: P2, rotation: number, spec: PoiPieceSpec): boolean => {
+    const thingBox = { at, rotation, half: spec.half }
+    const boxCorners = corners(thingBox)
+    if (!boxCorners.every((p) => Math.max(Math.abs(p[0]), Math.abs(p[1])) < half - 0.5)) return false
+    const samplePts: P2[] = [
+      at,
+      ...boxCorners,
+      onPlan(thingBox, [spec.half[0], 0]),
+      onPlan(thingBox, [-spec.half[0], 0]),
+      onPlan(thingBox, [0, spec.half[1]]),
+      onPlan(thingBox, [0, -spec.half[1]]),
+    ]
+    for (const w of ways) {
+      if (samplePts.some((p) => nearestOn(w.line, p).far < w.wide / 2 + 0.05)) return false
+    }
+    if (plots.some((plot) => meet(thingBox, plot, 0.1))) return false
+    if (sites.some((site) => meet(thingBox, site, 0.1))) return false
+    for (const bank of canalBanks) {
+      if (samplePts.some((p) => pointInPolygon(p, bank.poly) || nearestOn(bank.ring, p).far < 0.25)) {
+        return false
+      }
+    }
+    for (const prev of placed) {
+      if (meet(thingBox, prev.box, 0.35)) return false
+    }
+    return true
+  }
+
+  for (const { poi, spec } of ranked) {
+    if (placed.length >= MAX_THINGS) break
+
+    let bestWay: Streets['ways'][number] | undefined
+    let bestNear: { at: P2; far: number } | undefined
+    for (const way of roadPool) {
+      const near = nearestOn(way.line, poi.at)
+      if (near.far <= 18 && (!bestNear || near.far < bestNear.far)) {
+        bestNear = near
+        bestWay = way
+      }
+    }
+
+    const candidates: { at: P2; rotation: number }[] = []
+    if (spec.setback !== undefined && bestWay && bestNear) {
+      const vx = poi.at[0] - bestNear.at[0]
+      const vy = poi.at[1] - bestNear.at[1]
+      const d = Math.sqrt(vx * vx + vy * vy)
+      const onCenterline = d < 1e-3
+      const [nx, ny] = onCenterline ? segmentNormal(bestWay.line, bestNear.at) : [vx / d, vy / d]
+      const computeOff = (rot: number): number => {
+        if (poi.rotation === undefined) return bestWay!.wide / 2 + spec.setback!
+        // When an explicit rotation turns the piece relative to the road normal, push it back enough to clear the curb.
+        const probe = { at: [0, 0] as P2, rotation: rot, half: spec.half }
+        const maxProj = Math.max(...corners(probe).map((c) => Math.abs(c[0] * nx + c[1] * ny)))
+        return bestWay!.wide / 2 + Math.max(spec.setback!, maxProj + 0.35)
+      }
+      const rot = poi.rotation !== undefined ? normalizeDegrees(poi.rotation) : facingAngle(-nx, -ny)
+      const off = computeOff(rot)
+      const snapped: P2 = [roundCm(bestNear.at[0] + nx * off), roundCm(bestNear.at[1] + ny * off)]
+      candidates.push({ at: snapped, rotation: rot })
+      if (onCenterline) {
+        const oppRot = poi.rotation !== undefined ? normalizeDegrees(poi.rotation) : facingAngle(nx, ny)
+        const oppOff = computeOff(oppRot)
+        const opp: P2 = [roundCm(bestNear.at[0] - nx * oppOff), roundCm(bestNear.at[1] - ny * oppOff)]
+        candidates.push({ at: opp, rotation: oppRot })
+      }
+    } else {
+      const at: P2 = [roundCm(poi.at[0]), roundCm(poi.at[1])]
+      let rot = 0
+      if (poi.rotation !== undefined) {
+        rot = normalizeDegrees(poi.rotation)
+      } else if (spec.from === 'bench' && bestNear && dist(at, bestNear.at) > 1e-3) {
+        rot = facingAngle(bestNear.at[0] - at[0], bestNear.at[1] - at[1])
+      } else if (spec.from === 'bench') {
+        const hostOpen = openCentroids.find((o) => pointInPolygon(at, o.outline))
+        if (hostOpen && dist(at, hostOpen.center) > 0.5) {
+          rot = facingAngle(hostOpen.center[0] - at[0], hostOpen.center[1] - at[1])
+        }
+      }
+      candidates.push({ at, rotation: rot })
+    }
+
+    const chosen = candidates.find((c) => isSpotClear(c.at, c.rotation, spec))
+    if (!chosen) continue
+
+    const id = makeUniqueThingId(poi.id || poi.name || spec.from, usedIds, `poi-${spec.from}`, ways, garden)
+    const label = poi.name?.trim().slice(0, 60).trim()
+    const thing: PlacedThing = {
+      id,
+      from: spec.from,
+      at: chosen.at,
+      rotation: chosen.rotation,
+      ...(label ? { name: label } : {}),
+      ...(spec.options && Object.keys(spec.options).length ? { options: spec.options } : {}),
+    }
+    placed.push({ thing, box: { at: chosen.at, rotation: chosen.rotation, half: spec.half } })
+  }
+
+  return placed.map((entry) => entry.thing)
+}
+
 /** Build a validated formhouse Scenery + ImportedHouse[] from any normalized GeoScene. */
 export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): GeoImportResult {
   const warnings = [...(scene.warnings ?? [])]
@@ -927,6 +1234,18 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
     }
   }
 
+  const stationCandidates = stationSiteCandidates(scene.pois ?? [], ways, plots, half, isClear)
+  const stationSiteId = stationCandidates.length ? makeUniqueId('station', usedIds, 'station') : undefined
+  let stationIdx = 0
+  const stationAt = (idx: number): NonNullable<Streets['sites']> =>
+    stationSiteId && stationCandidates[idx] ? [{ id: stationSiteId, is: 'green', ...stationCandidates[idx]! }] : []
+  const baseUsedIds = new Set(usedIds)
+  const rebuildThings = (currentSites: NonNullable<Streets['sites']>): PlacedThing[] =>
+    placePoiThings(scene.pois ?? [], ways, open, plots, canals, half, new Set(baseUsedIds), garden, currentSites)
+
+  const sites = stationAt(0)
+  const things = rebuildThings(sites)
+
   // If no ways have custom levels, compute gentle hill range from building ground heights.
   const hasLevels = ways.some((w) => w.levels)
   const groundHeights = houses.map((h) => h.height)
@@ -940,7 +1259,9 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
     ways,
     ...(canals.length ? { canals } : {}),
     ...(options.frontage ? { frontage: options.frontage } : {}),
-    ...(plots.length ? { plots } : {}),
+    ...(sites.length ? { sites } : {}),
+    plots,
+    ...(things.length ? { things } : {}),
     houses: plots.length,
   }
 
@@ -948,6 +1269,7 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
     version: 0,
     seed: 1,
     style: options.style ?? 'fachwerk',
+    ...(sites.length ? { landmark: 'station' } : {}),
     ...(options.climate ? { climate: options.climate } : {}),
     ground: {
       size,
@@ -960,13 +1282,39 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
     ...(Object.keys(changes).length ? { changes } : {}),
   }
 
-  // Final layout check: drop procedural water if dense real-world streets leave no room for it,
-  // surgically drop only canals that create illegal bridge crossings, and drop plots that collide with procedural water.
-  for (let pass = 0; pass < 10; pass++) {
-    const problems = checkScenery(scenery).filter((p) => p.severity === 'error')
-    if (!problems.length) break
+  // Final layout check: try relocating or dropping an optional station landmark BEFORE dropping procedural water,
+  // drop procedural water only if streets alone leave no room, surgically drop canals with bad crossings,
+  // and drop individual plots or explicit POIs that collide with procedural water or boundaries.
+  for (let pass = 0; pass < 12; pass++) {
+    const allProblems = checkScenery(scenery)
+    const problems = allProblems.filter((p) => p.severity === 'error')
+    const landmarkProblems = allProblems.filter((p) => p.message.startsWith('landmark:'))
+    if (!problems.length && !landmarkProblems.length) break
     let fixed = false
-    if (scenery.water && problems.some((p) => p.message.startsWith('water:'))) {
+    const hasWaterFault = problems.some((p) => p.message.startsWith('water:'))
+    const hasStationFault =
+      Boolean(layout.sites?.length || scenery.landmark) &&
+      (landmarkProblems.length > 0 ||
+        hasWaterFault ||
+        problems.some((p) => layout.sites?.some((s) => p.message.includes(`"${s.id}"`))))
+    if (hasStationFault) {
+      if (stationIdx + 1 < stationCandidates.length) {
+        stationIdx++
+        const nextSites = stationAt(stationIdx)
+        layout.sites = nextSites
+        const nextThings = rebuildThings(nextSites)
+        if (nextThings.length) layout.things = nextThings
+        else delete layout.things
+      } else {
+        delete layout.sites
+        delete scenery.landmark
+        const nextThings = rebuildThings([])
+        if (nextThings.length) layout.things = nextThings
+        else delete layout.things
+      }
+      continue
+    }
+    if (scenery.water && hasWaterFault) {
       delete scenery.water
       warnings.push('Dropped procedural water because dense real-world streets left no room for it')
       fixed = true
@@ -1045,8 +1393,19 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
       layout.plots = layout.plots.filter((p) => !badPlots.has(p.id))
       for (const id of badPlots) delete changes[id]
       layout.houses = layout.plots.length
-      if (!layout.plots.length) delete layout.plots
       if (!Object.keys(changes).length) delete scenery.changes
+      fixed = true
+    }
+    // If procedural water or layout bounds overlapped specific POIs, drop only those POIs cleanly.
+    const badThings = new Set(
+      problems
+        .filter((p) => layout.things?.some((t) => p.message.includes(`"${t.id}"`)))
+        .map((p) => p.message.match(/"([^"]+)"/)?.[1])
+        .filter((id): id is string => Boolean(id)),
+    )
+    if (badThings.size && layout.things) {
+      layout.things = layout.things.filter((t) => !badThings.has(t.id))
+      if (!layout.things.length) delete layout.things
       fixed = true
     }
     if (!fixed) break
@@ -1066,6 +1425,9 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
       importedWays: ways.length,
       openSpaces: open.length,
       canals: canals.length,
+      pois: scene.pois?.length ?? 0,
+      placedThings: layout.things?.length ?? 0,
+      railways: scene.railways?.length ?? 0,
     },
   }
 }

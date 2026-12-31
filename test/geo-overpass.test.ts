@@ -743,3 +743,729 @@ describe('Way classification and filtering', () => {
     expect(scene.canals![0]!.wide).toBe(9)
   })
 })
+
+describe('Public transport, surface railways and urban POIs', () => {
+  const bbox: GeoBbox = [10.175, 49.375, 10.183, 49.379]
+
+  test('overpassQuery includes transit and POI selectors by default and respects toggles', () => {
+    const qDefault = overpassQuery(bbox)
+    expect(qDefault).toContain('nwr["highway"="bus_stop"](49.375,10.175,49.379,10.183);')
+    expect(qDefault).toContain(
+      'nwr["public_transport"~"^(platform|stop_position|station)$"](49.375,10.175,49.379,10.183);',
+    )
+    expect(qDefault).toContain(
+      'nwr["railway"~"^(station|halt|tram_stop|subway_entrance)$"](49.375,10.175,49.379,10.183);',
+    )
+    expect(qDefault).toContain('nwr["amenity"="bus_station"](49.375,10.175,49.379,10.183);')
+    expect(qDefault).toContain('nwr["amenity"="ferry_terminal"](49.375,10.175,49.379,10.183);')
+    expect(qDefault).toContain(
+      'way["railway"~"^(rail|tram|light_rail|subway|monorail|funicular)$"](49.375,10.175,49.379,10.183);',
+    )
+    expect(qDefault).toContain('nwr["amenity"="fountain"](49.375,10.175,49.379,10.183);')
+    expect(qDefault).toContain('node["amenity"="bench"](49.375,10.175,49.379,10.183);')
+    expect(qDefault).toContain('node["amenity"="post_box"](49.375,10.175,49.379,10.183);')
+    expect(qDefault).toContain('node["emergency"="fire_hydrant"](49.375,10.175,49.379,10.183);')
+    expect(qDefault).toContain('nwr["shop"~"^(newsagent|kiosk)$"](49.375,10.175,49.379,10.183);')
+    expect(qDefault).toContain('node["highway"="traffic_signals"](49.375,10.175,49.379,10.183);')
+
+    const qNoTransit = overpassQuery(bbox, { transit: false })
+    expect(qNoTransit).not.toContain('highway"="bus_stop')
+    expect(qNoTransit).not.toContain('public_transport')
+    expect(qNoTransit).not.toContain('railway')
+    expect(qNoTransit).not.toContain('amenity"="bus_station')
+    expect(qNoTransit).not.toContain('amenity"="ferry_terminal')
+    expect(qNoTransit).toContain('nwr["amenity"="fountain"]')
+    expect(qNoTransit).toContain('node["amenity"="bench"]')
+    expect(qNoTransit).toContain('node["amenity"="post_box"]')
+    expect(qNoTransit).toContain('node["emergency"="fire_hydrant"]')
+    expect(qNoTransit).toContain('nwr["shop"~"^(newsagent|kiosk)$"]')
+    expect(qNoTransit).toContain('node["highway"="traffic_signals"]')
+
+    const qNoPois = overpassQuery(bbox, { pois: false })
+    expect(qNoPois).toContain('highway"="bus_stop')
+    expect(qNoPois).toContain('nwr["amenity"="bus_station"]')
+    expect(qNoPois).toContain('nwr["amenity"="ferry_terminal"]')
+    expect(qNoPois).not.toContain('amenity"="fountain')
+    expect(qNoPois).not.toContain('amenity"="bench')
+    expect(qNoPois).not.toContain('amenity"="post_box')
+    expect(qNoPois).not.toContain('emergency"="fire_hydrant')
+    expect(qNoPois).not.toContain('newsagent|kiosk')
+    expect(qNoPois).not.toContain('highway"="traffic_signals')
+  })
+
+  test('deduplicates co-located stop_position and platform/bus_stop pairs, preferring platform coords and merging metadata', () => {
+    const data: OverpassResponse = {
+      elements: [
+        // Stop position appears BEFORE the platform node (6 m away) -> platform must still win position.
+        {
+          type: 'node',
+          id: 1001,
+          ...pt(10, 0),
+          tags: {
+            public_transport: 'stop_position',
+            bus: 'yes',
+            name: 'Neumarkt',
+            route_ref: '136;146',
+            network: 'VRS',
+          },
+        },
+        {
+          type: 'node',
+          id: 1002,
+          ...pt(10, 6),
+          tags: {
+            highway: 'bus_stop',
+            public_transport: 'platform',
+            name: 'Neumarkt',
+            route_ref: '146, 153',
+            operator: 'KVB',
+            shelter: 'yes',
+          },
+        },
+        // Unnamed platform way paired with a named stop_position 8 m away -> keeps platform centroid and inherits name/lines.
+        {
+          type: 'way',
+          id: 1003,
+          geometry: lineGeom([
+            [50, 8],
+            [62, 8],
+          ]),
+          tags: {
+            public_transport: 'platform',
+            tram: 'yes',
+            shelter: 'no',
+          },
+        },
+        {
+          type: 'node',
+          id: 1004,
+          ...pt(56, 0),
+          tags: {
+            railway: 'tram_stop',
+            public_transport: 'stop_position',
+            name: 'Heumarkt',
+            lines: '1; 7; 9; 1',
+            operator: 'KVB',
+          },
+        },
+        // Farther bus stop with same name (> 14 m away) -> must NOT merge.
+        {
+          type: 'node',
+          id: 1005,
+          ...pt(10, 26),
+          tags: {
+            highway: 'bus_stop',
+            name: 'Neumarkt',
+            ref: 'DE:05315:99999', // long stop pole code -> ignored
+          },
+        },
+        // Nearby bus stop with a DIFFERENT name (8 m away) -> must NOT merge.
+        {
+          type: 'node',
+          id: 1006,
+          ...pt(18, 6),
+          tags: {
+            highway: 'bus_stop',
+            name: 'Appellhofplatz',
+            ref: '132',
+          },
+        },
+      ],
+    }
+
+    const scene = parseOverpass(data, { origin: ORIGIN })
+    expect(scene.pois).toHaveLength(4)
+
+    const neumarkt = scene.pois!.find((p) => p.id === 'node-1002')!
+    expect(neumarkt).toBeDefined()
+    expect(neumarkt.kind).toBe('bus_stop')
+    expect(neumarkt.at[0]).toBeCloseTo(10, 1)
+    expect(neumarkt.at[1]).toBeCloseTo(6, 1)
+    expect(neumarkt.name).toBe('Neumarkt')
+    expect(neumarkt.operator).toBe('KVB')
+    expect(neumarkt.shelter).toBe(true)
+    expect(neumarkt.lines).toEqual(['146', '153', '136'])
+
+    const heumarkt = scene.pois!.find((p) => p.id === 'way-1003')!
+    expect(heumarkt).toBeDefined()
+    expect(heumarkt.kind).toBe('tram_stop')
+    expect(heumarkt.at[0]).toBeCloseTo(56, 1)
+    expect(heumarkt.at[1]).toBeCloseTo(8, 1)
+    expect(heumarkt.name).toBe('Heumarkt')
+    expect(heumarkt.operator).toBe('KVB')
+    expect(heumarkt.shelter).toBe(false)
+    expect(heumarkt.lines).toEqual(['1', '7', '9'])
+
+    const farNeumarkt = scene.pois!.find((p) => p.id === 'node-1005')!
+    expect(farNeumarkt.lines).toBeUndefined()
+
+    const appellhof = scene.pois!.find((p) => p.id === 'node-1006')!
+    expect(appellhof.lines).toEqual(['132'])
+  })
+
+  test('parses stations, subway entrances, non-building stop polygons and urban POIs', () => {
+    const data: OverpassResponse = {
+      elements: [
+        // Station building with railway=station -> MUST produce BOTH a building AND a train_station POI.
+        {
+          type: 'way',
+          id: 2001,
+          geometry: rectGeom(-20, 10, 20, 30),
+          tags: {
+            building: 'train_station',
+            railway: 'station',
+            name: 'Hauptbahnhof',
+            operator: 'DB Station&Service',
+            height: '15 m',
+          },
+        },
+        // Bus stop polygon tagged with building=roof -> must NEVER become a building, only a bus_stop POI.
+        {
+          type: 'way',
+          id: 2002,
+          geometry: rectGeom(30, 10, 36, 13),
+          tags: {
+            building: 'roof',
+            highway: 'bus_stop',
+            name: 'Breslauer Platz',
+            shelter: 'yes',
+          },
+        },
+        // Tram stop polygon tagged with building=yes -> must NEVER become a building, only a tram_stop POI.
+        {
+          type: 'way',
+          id: 2003,
+          geometry: rectGeom(45, 10, 51, 13),
+          tags: {
+            building: 'yes',
+            railway: 'tram_stop',
+            name: 'Dom/Hbf',
+          },
+        },
+        // Bus station without railway -> bus_stop.
+        {
+          type: 'node',
+          id: 2004,
+          ...pt(-40, 0),
+          tags: { amenity: 'bus_station', public_transport: 'station', name: 'ZOB' },
+        },
+        // Subway entrance & ferry terminal.
+        {
+          type: 'node',
+          id: 2005,
+          ...pt(5, 5),
+          tags: { railway: 'subway_entrance', name: 'Ausgang Dom', direction: 'N' },
+        },
+        {
+          type: 'node',
+          id: 2006,
+          ...pt(-50, -30),
+          tags: { amenity: 'ferry_terminal', name: 'Rheinfähre' },
+        },
+        // Urban POIs: fountain (as closed way), bench, mailbox, hydrant, newsstand, traffic light.
+        {
+          type: 'way',
+          id: 2007,
+          geometry: rectGeom(-4, -14, 4, -6),
+          tags: { amenity: 'fountain', name: 'Heinzelmännchenbrunnen' },
+        },
+        {
+          type: 'node',
+          id: 2008,
+          ...pt(12, -10),
+          tags: { amenity: 'bench' },
+        },
+        {
+          type: 'node',
+          id: 2009,
+          ...pt(16, -10),
+          tags: { amenity: 'post_box', operator: 'Deutsche Post', ref: '50667' },
+        },
+        {
+          type: 'node',
+          id: 2010,
+          ...pt(20, -10),
+          tags: { emergency: 'fire_hydrant', ref: '42' },
+        },
+        {
+          type: 'node',
+          id: 2011,
+          ...pt(24, -10),
+          tags: { shop: 'newsagent', name: 'Kiosk am Dom' },
+        },
+        {
+          type: 'node',
+          id: 2012,
+          ...pt(28, -10),
+          tags: { highway: 'traffic_signals' },
+        },
+      ],
+    }
+
+    const scene = parseOverpass(data, { origin: ORIGIN })
+
+    // Only the train_station building should be a GeoBuilding (bus_stop & tram_stop polygons excluded).
+    expect(scene.buildings).toHaveLength(1)
+    expect(scene.buildings[0]!.id).toBe('way-2001')
+    expect(scene.buildings[0]!.use).toBe('train_station')
+
+    const byId = new Map(scene.pois!.map((p) => [p.id, p]))
+    expect(byId.size).toBe(12)
+
+    expect(byId.get('way-2001')?.kind).toBe('train_station')
+    expect(byId.get('way-2001')?.at).toEqual([0, 20])
+    expect(byId.get('way-2001')?.operator).toBe('DB Station&Service')
+
+    expect(byId.get('way-2002')?.kind).toBe('bus_stop')
+    expect(byId.get('way-2002')?.shelter).toBe(true)
+    expect(byId.get('way-2003')?.kind).toBe('tram_stop')
+    expect(byId.get('node-2004')?.kind).toBe('bus_stop')
+    expect(byId.get('node-2005')?.kind).toBe('subway_entrance')
+    expect(byId.get('node-2005')?.rotation).toBe(180)
+    expect(byId.get('node-2006')?.kind).toBe('ferry_terminal')
+
+    expect(byId.get('way-2007')?.kind).toBe('fountain')
+    expect(byId.get('way-2007')?.at).toEqual([0, -10])
+    expect(byId.get('node-2008')?.kind).toBe('bench')
+    expect(byId.get('node-2009')?.kind).toBe('mailbox')
+    expect(byId.get('node-2009')?.lines).toBeUndefined()
+    expect(byId.get('node-2010')?.kind).toBe('hydrant')
+    expect(byId.get('node-2010')?.lines).toBeUndefined()
+    expect(byId.get('node-2011')?.kind).toBe('newsstand')
+    expect(byId.get('node-2012')?.kind).toBe('traffic_light')
+  })
+
+  test('parses surface tram and rail tracks with gauge and electrified while excluding underground tunnels', () => {
+    const data: OverpassResponse = {
+      elements: [
+        // Surface tram track with gauge & overhead contact_line.
+        {
+          type: 'way',
+          id: 3001,
+          geometry: lineGeom([
+            [-80, 0],
+            [0, 0],
+            [80, 0],
+          ]),
+          tags: {
+            railway: 'tram',
+            name: 'Linie 1',
+            gauge: '1435',
+            electrified: 'contact_line',
+          },
+        },
+        // Surface non-electrified narrow-gauge rail with ref fallback name.
+        {
+          type: 'way',
+          id: 3002,
+          geometry: lineGeom([
+            [-60, 20],
+            [60, 20],
+          ]),
+          tags: {
+            railway: 'rail',
+            ref: 'RB 25',
+            gauge: '1000',
+            electrified: 'no',
+          },
+        },
+        // Surface light_rail.
+        {
+          type: 'way',
+          id: 3003,
+          geometry: lineGeom([
+            [-50, -20],
+            [50, -20],
+          ]),
+          tags: {
+            railway: 'light_rail',
+            name: 'Stadtbahn',
+            electrified: 'yes',
+          },
+        },
+        // Underground subway tunnel (tunnel=yes) -> excluded.
+        {
+          type: 'way',
+          id: 3004,
+          geometry: lineGeom([
+            [-80, -40],
+            [80, -40],
+          ]),
+          tags: {
+            railway: 'subway',
+            name: 'U-Bahn Tunnel',
+            tunnel: 'yes',
+            layer: '-1',
+          },
+        },
+        // Underground track (location=underground) -> excluded.
+        {
+          type: 'way',
+          id: 3005,
+          geometry: lineGeom([
+            [-80, -50],
+            [80, -50],
+          ]),
+          tags: {
+            railway: 'tram',
+            location: 'underground',
+          },
+        },
+        // Negative layer rail without tunnel tag -> excluded.
+        {
+          type: 'way',
+          id: 3006,
+          geometry: lineGeom([
+            [-80, -60],
+            [80, -60],
+          ]),
+          tags: {
+            railway: 'rail',
+            layer: '-2',
+          },
+        },
+        // Covered rail track -> excluded.
+        {
+          type: 'way',
+          id: 3007,
+          geometry: lineGeom([
+            [-80, -70],
+            [80, -70],
+          ]),
+          tags: {
+            railway: 'rail',
+            covered: 'yes',
+          },
+        },
+      ],
+    }
+
+    const scene = parseOverpass(data, { origin: ORIGIN })
+    expect(scene.railways).toHaveLength(3)
+
+    const tram = scene.railways!.find((r) => r.id === 'rail-3001')!
+    expect(tram.kind).toBe('tram')
+    expect(tram.name).toBe('Linie 1')
+    expect(tram.gauge).toBe(1435)
+    expect(tram.electrified).toBe(true)
+    expect(tram.line).toHaveLength(3)
+
+    const rail = scene.railways!.find((r) => r.id === 'rail-3002')!
+    expect(rail.kind).toBe('rail')
+    expect(rail.name).toBe('RB 25')
+    expect(rail.gauge).toBe(1000)
+    expect(rail.electrified).toBe(false)
+
+    const lightRail = scene.railways!.find((r) => r.id === 'rail-3003')!
+    expect(lightRail.kind).toBe('light_rail')
+    expect(lightRail.name).toBe('Stadtbahn')
+    expect(lightRail.gauge).toBeUndefined()
+    expect(lightRail.electrified).toBe(true)
+  })
+
+  test('keeps opposite-direction platforms separate while merging co-located stop_positions, exact duplicates and station building/node pairs', () => {
+    const data: OverpassResponse = {
+      elements: [
+        // Two opposite-direction bus platforms 8.85 m apart across a street -> MUST remain 2 distinct stops.
+        {
+          type: 'node',
+          id: 4001,
+          ...pt(0, 0),
+          tags: {
+            highway: 'bus_stop',
+            public_transport: 'platform',
+            name: 'Rudolfplatz',
+            shelter: 'yes',
+          },
+        },
+        {
+          type: 'node',
+          id: 4002,
+          ...pt(0, 8.85),
+          tags: {
+            highway: 'bus_stop',
+            public_transport: 'platform',
+            name: 'Rudolfplatz',
+            shelter: 'no',
+          },
+        },
+        // Stop position 6 m south of platform 4001 -> merges into nearest platform (4001), NOT 4002.
+        {
+          type: 'node',
+          id: 4003,
+          ...pt(0, -6),
+          tags: {
+            public_transport: 'stop_position',
+            bus: 'yes',
+            name: 'Rudolfplatz',
+            route_ref: '136;146',
+            operator: 'KVB',
+          },
+        },
+        // Duplicate node + way for the exact same physical tram platform (2.0 m apart <= 3 m) -> merges into 1.
+        {
+          type: 'node',
+          id: 4004,
+          ...pt(40, 0),
+          tags: {
+            railway: 'tram_stop',
+            public_transport: 'platform',
+            name: 'Zülpicher Platz',
+          },
+        },
+        {
+          type: 'way',
+          id: 4005,
+          geometry: lineGeom([
+            [38, 2],
+            [46, 2],
+          ]),
+          tags: {
+            public_transport: 'platform',
+            tram: 'yes',
+            name: 'Zülpicher Platz',
+            lines: '9;12',
+          },
+        },
+        // Opposite-direction tram platform 8.85 m north of 4004 -> MUST remain separate.
+        {
+          type: 'node',
+          id: 4006,
+          ...pt(40, 8.85),
+          tags: {
+            railway: 'tram_stop',
+            name: 'Zülpicher Platz',
+          },
+        },
+        // Station building way + station node 22 m apart with compatible name -> deduplicate within 30 m.
+        {
+          type: 'way',
+          id: 4007,
+          geometry: rectGeom(-60, -20, -30, 0),
+          tags: {
+            building: 'train_station',
+            name: 'Köln Süd',
+            height: '12 m',
+          },
+        },
+        {
+          type: 'node',
+          id: 4008,
+          ...pt(-45, 12),
+          tags: {
+            railway: 'station',
+            name: 'Köln Süd',
+            operator: 'DB Station&Service',
+          },
+        },
+      ],
+    }
+
+    const scene = parseOverpass(data, { origin: ORIGIN })
+
+    const rudolfplatz = scene.pois!.filter((p) => p.name === 'Rudolfplatz')
+    expect(rudolfplatz).toHaveLength(2)
+    const p1 = rudolfplatz.find((p) => p.id === 'node-4001')!
+    const p2 = rudolfplatz.find((p) => p.id === 'node-4002')!
+    expect(p1.lines).toEqual(['136', '146'])
+    expect(p1.operator).toBe('KVB')
+    expect(p1.shelter).toBe(true)
+    expect(p2.lines).toBeUndefined()
+    expect(p2.shelter).toBe(false)
+
+    // 4004 and 4005 (2 m apart) merged; 4006 (8.85 m away) stayed separate.
+    const zuelpicher = scene.pois!.filter((p) => p.name === 'Zülpicher Platz')
+    expect(zuelpicher).toHaveLength(2)
+    const z1 = zuelpicher.find((p) => p.id === 'node-4004')!
+    expect(z1.lines).toEqual(['9', '12'])
+    expect(zuelpicher.find((p) => p.id === 'node-4006')).toBeDefined()
+
+    // Station building + station node 22 m apart merged into 1 train_station POI, while keeping the building.
+    expect(scene.buildings).toHaveLength(1)
+    expect(scene.buildings[0]!.id).toBe('way-4007')
+    const koelnSued = scene.pois!.filter((p) => p.name === 'Köln Süd')
+    expect(koelnSued).toHaveLength(1)
+    expect(koelnSued[0]!.kind).toBe('train_station')
+    expect(koelnSued[0]!.operator).toBe('DB Station&Service')
+  })
+
+  test('classifies specific transit modes before generic station, filters underground transit, and emits building=train_station POIs', () => {
+    const data: OverpassResponse = {
+      elements: [
+        // Ferry terminal also tagged public_transport=station -> MUST be ferry_terminal, not train_station.
+        {
+          type: 'node',
+          id: 5001,
+          ...pt(0, 0),
+          tags: {
+            amenity: 'ferry_terminal',
+            public_transport: 'station',
+            name: 'Anleger Altstadt',
+          },
+        },
+        // Generic public_transport=station with tram=yes (no train=yes) -> tram_stop.
+        {
+          type: 'node',
+          id: 5002,
+          ...pt(20, 0),
+          tags: {
+            public_transport: 'station',
+            tram: 'yes',
+            name: 'Ebertplatz Tram',
+          },
+        },
+        // Generic public_transport=station with ferry=yes (no train=yes) -> ferry_terminal.
+        {
+          type: 'node',
+          id: 5003,
+          ...pt(40, 0),
+          tags: {
+            public_transport: 'station',
+            ferry: 'yes',
+            name: 'Fähranleger Süd',
+          },
+        },
+        // Underground metro station (station=subway) -> MUST NOT emit a surface train_station POI.
+        {
+          type: 'node',
+          id: 5004,
+          ...pt(-20, 0),
+          tags: {
+            railway: 'station',
+            station: 'subway',
+            name: 'U-Bf Dom/Hbf',
+          },
+        },
+        // Underground station via negative layer -> MUST NOT emit a surface train_station POI.
+        {
+          type: 'node',
+          id: 5005,
+          ...pt(-40, 0),
+          tags: {
+            railway: 'station',
+            layer: '-1',
+            name: 'Tiefbahnhof',
+          },
+        },
+        // Underground station via subway=yes (no train/light_rail/tram) -> MUST NOT emit.
+        {
+          type: 'node',
+          id: 5006,
+          ...pt(-60, 0),
+          tags: {
+            public_transport: 'station',
+            subway: 'yes',
+            name: 'U-Bf Poststraße',
+          },
+        },
+        // Underground platform (location=underground) and tunnel tram_stop -> MUST NOT emit.
+        {
+          type: 'node',
+          id: 5007,
+          ...pt(-20, -20),
+          tags: {
+            public_transport: 'platform',
+            bus: 'yes',
+            location: 'underground',
+            name: 'Tiefbussteig',
+          },
+        },
+        {
+          type: 'node',
+          id: 5008,
+          ...pt(-40, -20),
+          tags: {
+            railway: 'tram_stop',
+            tunnel: 'yes',
+            name: 'U-Tram',
+          },
+        },
+        // Subway entrance tagged subway=yes -> MUST STILL emit subway_entrance.
+        {
+          type: 'node',
+          id: 5009,
+          ...pt(-20, 20),
+          tags: {
+            railway: 'subway_entrance',
+            subway: 'yes',
+            name: 'Eingang Nord',
+          },
+        },
+        // Mixed surface train + subway station -> MUST STILL emit train_station.
+        {
+          type: 'node',
+          id: 5010,
+          ...pt(60, 0),
+          tags: {
+            railway: 'station',
+            subway: 'yes',
+            train: 'yes',
+            name: 'Bahnhof Deutz',
+          },
+        },
+        // Station building way WITHOUT railway=station -> MUST emit BOTH a building AND a train_station POI.
+        {
+          type: 'way',
+          id: 5011,
+          geometry: rectGeom(10, 20, 30, 36),
+          tags: {
+            building: 'train_station',
+            name: 'Alter Bahnhof',
+            height: '11 m',
+          },
+        },
+        // Multipolygon building=train_station relation WITHOUT railway=station -> BOTH building AND train_station POI.
+        {
+          type: 'way',
+          id: 5012,
+          geometry: rectGeom(-30, 30, -10, 44),
+        },
+        {
+          type: 'relation',
+          id: 5013,
+          tags: {
+            type: 'multipolygon',
+            building: 'train_station',
+            name: 'Westbahnhof',
+            height: '14 m',
+          },
+          members: [{ type: 'way', ref: 5012, role: 'outer' }],
+        },
+        // Bus station with underground railway=station -> stays bus_stop, not train_station.
+        {
+          type: 'node',
+          id: 5014,
+          ...pt(80, 0),
+          tags: {
+            amenity: 'bus_station',
+            railway: 'station',
+            station: 'subway',
+            name: 'ZOB Nord',
+          },
+        },
+      ],
+    }
+
+    const scene = parseOverpass(data, { origin: ORIGIN })
+
+    expect(scene.buildings.map((b) => b.id).sort()).toEqual(['relation-5013', 'way-5011'])
+
+    const byId = new Map(scene.pois!.map((p) => [p.id, p]))
+    expect(byId.get('node-5001')?.kind).toBe('ferry_terminal')
+    expect(byId.get('node-5002')?.kind).toBe('tram_stop')
+    expect(byId.get('node-5003')?.kind).toBe('ferry_terminal')
+    expect(byId.has('node-5004')).toBe(false)
+    expect(byId.has('node-5005')).toBe(false)
+    expect(byId.has('node-5006')).toBe(false)
+    expect(byId.has('node-5007')).toBe(false)
+    expect(byId.has('node-5008')).toBe(false)
+    expect(byId.get('node-5009')?.kind).toBe('subway_entrance')
+    expect(byId.get('node-5010')?.kind).toBe('train_station')
+    expect(byId.get('way-5011')?.kind).toBe('train_station')
+    expect(byId.get('way-5011')?.at).toEqual([20, 28])
+    expect(byId.get('relation-5013')?.kind).toBe('train_station')
+    expect(byId.get('relation-5013')?.at).toEqual([-20, 37])
+    expect(byId.get('node-5014')?.kind).toBe('bus_stop')
+    expect(byId.size).toBe(8)
+  })
+})

@@ -1,4 +1,5 @@
 /** What the things outside are called. */
+import type { P2 } from '../../house/schema.js'
 import type { Way } from '../schema.js'
 
 /** The lamps around the square; those along a way have its id before them. */
@@ -31,3 +32,39 @@ export const isThingId = (id: string, ways: readonly Pick<Way, 'id'>[], garden =
       [signpost, bridge, jetty].some((idOf) => id === idOf(way)) ||
       (id.startsWith(way.id) && ALONG.test(id.slice(way.id.length))),
   )
+
+/** Conservative half-extents `[width/2, depth/2]` in metres for known outside pieces. */
+export function thingHalf(from: string, options?: Record<string, number | string | boolean>): P2 {
+  switch (from) {
+    case 'busstop': {
+      if (options?.shelter === false) return [0.3, 0.3]
+      const width =
+        typeof options?.width === 'number' && Number.isFinite(options.width)
+          ? Math.max(2.4, Math.min(5, options.width))
+          : 3.6
+      const depth =
+        typeof options?.depth === 'number' && Number.isFinite(options.depth)
+          ? Math.max(1, Math.min(1.8, options.depth))
+          : 1.3
+      return [width / 2 + 0.1, depth / 2 + 0.1]
+    }
+    case 'newsstand':
+      return [1.45, 1.05]
+    case 'fountain':
+      return [1.45, 1.45]
+    case 'bench':
+      return [0.95, 0.45]
+    case 'mailbox':
+      return [0.35, 0.35]
+    case 'hydrant':
+      return [0.28, 0.28]
+    case 'stall':
+      return [1.4, 1.0]
+    case 'well':
+      return [1.2, 1.2]
+    case 'signpost':
+      return [0.7, 0.3]
+    default:
+      return [0.6, 0.6]
+  }
+}

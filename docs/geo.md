@@ -85,6 +85,11 @@ const result = importOverpass(overpassJson, {
 - **Coordinates**: Local plans are `[east, north]` in metres centered at `origin` (`wgs84ToLocal`, `localToWgs84`,
   `utmToWgs84`, `wgs84ToUtm`). Houses stay in their own axis-aligned local frame (`inPlot: true`) so `growScenery`
   places every building at its exact imported coordinates.
+- **Public transport & POIs**: `GeoScene` includes normalized points of interest (`pois`: bus and tram stops, railway
+  stations, fountains, benches, mailboxes, hydrants, newsstands) and surface rail tracks (`railways`). `buildGeoScenery`
+  snaps roadside stops and street furniture beside the nearest road into `layout.things` (explicit 3D pieces rendered by
+  `growScenery`), reserves a `station` landmark site when a `train_station` POI fits on free land, and reports counts in
+  `stats` (`pois`, `placedThings`, `railways`).
 - **Large tiles**: By default `buildGeoScenery` skips buildings lying outside the scenery square (`size / 2 + 15 m`) so
   dropping a 1 × 1 km German LoD2 tile stays fast. Pass `includeOutsideHouses: true` if you want all buildings in
   `houses`.

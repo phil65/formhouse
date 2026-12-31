@@ -741,4 +741,359 @@ describe('geo core regression tests', () => {
     expect(layout.ways.every((w) => w.name.startsWith('Market Lane'))).toBe(true)
     expect(layout.ways.every((w) => Boolean(w.levels?.length))).toBe(true)
   })
+
+  test('places transit stops, fountains, mailboxes and station landmarks from GeoPoi into 3D scenery', async () => {
+    const scene: GeoScene = {
+      origin: ORIGIN,
+      open: [
+        {
+          id: 'plaza',
+          name: 'Bahnhofsplatz',
+          is: 'square',
+          outline: [
+            [-12, -12],
+            [12, -12],
+            [12, 12],
+            [-12, 12],
+          ],
+        },
+      ],
+      ways: [
+        {
+          name: 'Bahnhofstrasse',
+          is: 'street',
+          wide: 6,
+          line: [
+            [-140, 0],
+            [0, 0],
+            [140, 0],
+          ],
+        },
+      ],
+      buildings: [
+        {
+          id: 'corner-shop',
+          footprint: [
+            [-40, 6],
+            [-30, 6],
+            [-30, 14],
+            [-40, 14],
+          ],
+          floors: 3,
+        },
+      ],
+      pois: [
+        {
+          id: 'stop-north',
+          kind: 'bus_stop',
+          at: [25, 2],
+          name: 'Bahnhof Nord',
+          lines: ['153'],
+        },
+        {
+          id: 'tram-south',
+          kind: 'tram_stop',
+          at: [45, -2],
+          name: 'Bahnhof Sued',
+          shelter: false,
+        },
+        {
+          id: 'plaza-fountain',
+          kind: 'fountain',
+          at: [5, 5],
+          name: 'Marktbrunnen',
+        },
+        {
+          id: 'post-box',
+          kind: 'mailbox',
+          at: [-20, -2],
+        },
+        {
+          id: 'main-station',
+          kind: 'train_station',
+          at: [75, 20],
+          name: 'Hauptbahnhof',
+        },
+      ],
+      railways: [
+        {
+          id: 'rail-1',
+          kind: 'rail',
+          name: 'Main Line',
+          line: [
+            [-120, 35],
+            [120, 35],
+          ],
+          gauge: 1435,
+          electrified: true,
+        },
+      ],
+    }
+
+    const res = buildGeoScenery(scene, { size: 260 })
+    expect(checkScenery(res.scenery)).toEqual([])
+    expect(res.stats.pois).toBe(5)
+    expect(res.stats.placedThings).toBe(4)
+    expect(res.stats.railways).toBe(1)
+    expect(res.scenery.landmark).toBe('station')
+
+    const layout = res.scenery.layout as {
+      things?: { id: string; from: string; at: [number, number]; rotation: number; options?: Record<string, unknown> }[]
+      sites?: { id: string; is: string }[]
+    }
+    expect(layout.sites).toHaveLength(1)
+    expect(layout.sites![0]!.id).toBe('station')
+
+    const bus = layout.things?.find((t) => t.id === 'stop-north')
+    expect(bus).toBeDefined()
+    expect(bus!.from).toBe('busstop')
+    // Road is at y = 0 (wide 6 -> half 3), busstop setback 1.15 -> y = +4.15, facing south (0 deg) toward the road.
+    expect(bus!.at[0]).toBeCloseTo(25, 2)
+    expect(bus!.at[1]).toBeCloseTo(4.15, 2)
+    expect(bus!.rotation).toBeCloseTo(0, 1)
+
+    const tram = layout.things?.find((t) => t.id === 'tram-south')
+    expect(tram).toBeDefined()
+    expect(tram!.from).toBe('busstop')
+    // Unsheltered tram stop south of y = 0 -> y = -3.75, facing north (180 deg) toward the road.
+    expect(tram!.at[1]).toBeCloseTo(-3.75, 2)
+    expect(tram!.rotation).toBeCloseTo(180, 1)
+    expect(tram!.options).toEqual({ accent: '#2f6f8f', mode: 'tram', shelter: false })
+
+    const { grown, problems } = await growScenery(res.scenery)
+    expect(problems).toEqual([])
+    expect(grown).toBeDefined()
+
+    const grownBus = grown!.outside?.things.find((t) => t.id === 'stop-north')
+    const grownTram = grown!.outside?.things.find((t) => t.id === 'tram-south')
+    const grownFountain = grown!.outside?.things.find((t) => t.id === 'plaza-fountain')
+    const grownMailbox = grown!.outside?.things.find((t) => t.id === 'post-box')
+    expect(grownBus).toBeDefined()
+    expect(grownBus!.rotation).toBeCloseTo(0, 1)
+    expect(grownTram).toBeDefined()
+    expect(grownTram!.rotation).toBeCloseTo(180, 1)
+    // Unsheltered tram stop has pole + sign + word (with stop name) and no roof part.
+    const tramParts = grown!.outside!.pieces[grownTram!.piece]!.parts
+    expect(tramParts.some((p) => p.name === 'roof')).toBe(false)
+    expect(tramParts.find((p) => p.name === 'word')?.text).toBe('Bahnhof Sued')
+    // Sheltered bus stop has roof and custom stop name on its sign.
+    const busParts = grown!.outside!.pieces[grownBus!.piece]!.parts
+    expect(busParts.some((p) => p.name === 'roof')).toBe(true)
+    expect(busParts.find((p) => p.name === 'word')?.text).toBe('Bahnhof Nord')
+    expect(grownFountain).toBeDefined()
+    expect(grownMailbox).toBeDefined()
+    expect(grown!.houses.some((h) => h.id === 'station')).toBe(true)
+  })
+
+  test('validates explicit layout.things bounds, water, reserved IDs, plot ID collisions, piece collisions, and options', async () => {
+    const baseLayout = () => ({
+      square: [
+        [-10, -10],
+        [10, -10],
+        [10, 10],
+        [-10, 10],
+      ] as [number, number][],
+      ways: [
+        {
+          name: 'Main',
+          line: [
+            [-100, 0],
+            [100, 0],
+          ] as [number, number][],
+          wide: 6,
+          through: true as const,
+        },
+      ],
+    })
+
+    // H2: out-of-bounds bench and underwater bench fail checkScenery.
+    const outOfBounds = {
+      version: 0 as const,
+      style: 'fachwerk',
+      ground: { size: 200 },
+      layout: {
+        ...baseLayout(),
+        houses: 0,
+        things: [{ id: 'far-bench', from: 'bench', at: [150, 0] as [number, number], rotation: 0 }],
+      },
+    }
+    expect(checkScenery(outOfBounds).some((p) => p.severity === 'error' && p.message.includes('"far-bench"'))).toBe(
+      true,
+    )
+
+    const underwater = {
+      version: 0 as const,
+      style: 'fachwerk',
+      ground: { size: 200 },
+      water: { sea: 'north' as const },
+      layout: {
+        ...baseLayout(),
+        houses: 0,
+        things: [{ id: 'wet-bench', from: 'bench', at: [0, 95] as [number, number], rotation: 0 }],
+      },
+    }
+    expect(checkScenery(underwater).some((p) => p.severity === 'error' && p.message.includes('"wet-bench"'))).toBe(true)
+
+    // H3: reserved procedural outside ID (`stall-1`) and generated plot ID (`main-r1`) are rejected.
+    const reservedId = {
+      version: 0 as const,
+      style: 'fachwerk',
+      ground: { size: 200 },
+      layout: {
+        ...baseLayout(),
+        houses: 0,
+        things: [{ id: 'stall-1', from: 'bench', at: [25, 15] as [number, number], rotation: 0 }],
+      },
+    }
+    expect(checkScenery(reservedId).some((p) => p.severity === 'error' && p.message.includes('"stall-1"'))).toBe(true)
+
+    const plotCollision = {
+      version: 0 as const,
+      style: 'fachwerk',
+      ground: { size: 200 },
+      layout: {
+        ...baseLayout(),
+        houses: 4,
+        things: [{ id: 'main-r1', from: 'bench', at: [40, 40] as [number, number], rotation: 0 }],
+      },
+    }
+    expect(checkScenery(plotCollision).some((p) => p.severity === 'error' && p.message.includes('"main-r1"'))).toBe(
+      true,
+    )
+
+    // H4: explicit thing whose id matches another piece name (`bench`) must not overwrite `pieces.bench`.
+    const pieceCollision = {
+      version: 0 as const,
+      style: 'fachwerk',
+      ground: { size: 200 },
+      layout: {
+        ...baseLayout(),
+        houses: 0,
+        things: [
+          { id: 'park-seat', from: 'bench', at: [20, 18] as [number, number], rotation: 0 },
+          {
+            id: 'bench',
+            from: 'busstop',
+            at: [35, 18] as [number, number],
+            rotation: 0,
+            options: { accent: '#2f6f8f', mode: 'tram' },
+          },
+        ],
+      },
+    }
+    expect(checkScenery(pieceCollision)).toEqual([])
+    const grownCollision = await growScenery(pieceCollision)
+    expect(grownCollision.problems).toEqual([])
+    const seatThing = grownCollision.grown!.outside!.things.find((t) => t.id === 'park-seat')!
+    const stopThing = grownCollision.grown!.outside!.things.find((t) => t.id === 'bench')!
+    expect(seatThing.piece).not.toBe(stopThing.piece)
+    expect(grownCollision.grown!.outside!.pieces[seatThing.piece]!.name).toBe('Bench')
+    expect(grownCollision.grown!.outside!.pieces[stopThing.piece]!.name).toBe('Bus stop')
+    expect(grownCollision.grown!.outside!.pieces[stopThing.piece]!.parts.find((p) => p.name === 'word')?.text).toBe(
+      'TRAM',
+    )
+
+    // M2: invalid options and unknown piece names report warnings against `layout.things[i].options` / `.from`.
+    const badOptions = {
+      version: 0 as const,
+      style: 'fachwerk',
+      ground: { size: 200 },
+      layout: {
+        ...baseLayout(),
+        houses: 0,
+        things: [
+          {
+            id: 'bad-stop',
+            from: 'busstop',
+            at: [25, 18] as [number, number],
+            rotation: 0,
+            options: { width: 50, typo: true },
+          },
+          { id: 'ghost-thing', from: 'no_such_piece', at: [40, 18] as [number, number], rotation: 0 },
+        ],
+      },
+    }
+    const badGrown = await growScenery(badOptions)
+    expect(badGrown.problems.some((p) => p.path.join('.').startsWith('layout.things.0.options'))).toBe(true)
+    expect(badGrown.problems.some((p) => p.path.join('.') === 'layout.things.1.from')).toBe(true)
+  })
+
+  test('prevents newsstand overlap, preserves water over optional station, drops underwater POIs, and clears trees (H2/H5/M1/M3)', async () => {
+    // H5: two newsstands 1.5 m apart must not overlap, and the kept one must clear the road carriageway.
+    const newsstandScene: GeoScene = {
+      origin: { lon: 7.0, lat: 50.93, elevation: 0 },
+      buildings: [],
+      open: [],
+      ways: [
+        {
+          id: 'w1',
+          name: 'Kiosk Road',
+          is: 'street',
+          wide: 6,
+          line: [
+            [-100, 0],
+            [100, 0],
+          ],
+        },
+      ],
+      pois: [
+        { id: 'kiosk-1', kind: 'newsstand', at: [20, 2] },
+        { id: 'kiosk-2', kind: 'newsstand', at: [21.5, 2] },
+        // H3: reserved source ID gets prefixed safely.
+        { id: 'stall-1', kind: 'bench', at: [40, 18] },
+      ],
+    }
+    const newsRes = buildGeoScenery(newsstandScene, { size: 200 })
+    expect(checkScenery(newsRes.scenery)).toEqual([])
+    const newsLayout = newsRes.scenery.layout as { things?: { id: string; from: string; at: [number, number] }[] }
+    const kiosks = (newsLayout.things ?? []).filter((t) => t.from === 'newsstand')
+    expect(kiosks).toHaveLength(1)
+    expect(kiosks[0]!.at[1]).toBeCloseTo(4.45, 2)
+    expect((newsLayout.things ?? []).some((t) => t.id === 'poi-stall-1')).toBe(true)
+
+    // M1 + H2: northern sea survives when an optional train station at [0, 89] or bench at [0, 95] conflicts with sea.
+    const coastalScene: GeoScene = {
+      origin: { lon: 7.0, lat: 50.93, elevation: 0 },
+      buildings: [],
+      open: [],
+      ways: [
+        {
+          id: 'w1',
+          name: 'Harbor Street',
+          is: 'street',
+          wide: 6,
+          line: [
+            [-100, 0],
+            [100, 0],
+          ],
+        },
+      ],
+      water: { sea: 'north' },
+      trees: 120,
+      pois: [
+        { id: 'sea-station', kind: 'train_station', at: [0, 89] },
+        { id: 'sea-bench', kind: 'bench', at: [0, 95] },
+        { id: 'dry-stop', kind: 'bus_stop', at: [20, -2] },
+      ],
+    }
+    const coastalRes = buildGeoScenery(coastalScene, { size: 200 })
+    expect(checkScenery(coastalRes.scenery)).toEqual([])
+    expect(coastalRes.scenery.water).toEqual({ sea: 'north' })
+    expect(coastalRes.scenery.landmark).toBeUndefined()
+    const coastalLayout = coastalRes.scenery.layout as { things?: { id: string }[] }
+    expect(coastalLayout.things?.some((t) => t.id === 'sea-bench')).toBe(false)
+    expect(coastalLayout.things?.some((t) => t.id === 'dry-stop')).toBe(true)
+    expect(coastalRes.stats.placedThings).toBe(coastalLayout.things?.length ?? 0)
+
+    // M3: grown explicit bus shelter has no tree trunk inside its footprint.
+    const grownCoast = await growScenery(coastalRes.scenery)
+    expect(grownCoast.problems).toEqual([])
+    const stop = grownCoast.grown!.outside!.things.find((t) => t.id === 'dry-stop')!
+    expect(stop).toBeDefined()
+    for (const tree of grownCoast.grown!.trees) {
+      const dx = tree.at[0] - stop.at[0]
+      const dy = tree.at[1] - stop.at[1]
+      expect(Math.sqrt(dx * dx + dy * dy)).toBeGreaterThan(0.8)
+    }
+  })
 })
