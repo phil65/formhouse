@@ -386,6 +386,7 @@ describe('Overpass out geom S3DB import', () => {
     expect(scene.ways[0]!.wide).toBe(6.4) // 2 lanes * 3.2 m
     expect(scene.ways[1]!.wide).toBe(6.5) // explicit width
     expect(scene.ways[2]!.is).toBe('footpath')
+    expect(scene.ways[2]!.wide).toBe(2)
 
     // Open spaces: Marktplatz square + Stadtpark green.
     expect(scene.open).toHaveLength(2)
@@ -562,5 +563,183 @@ describe('Water detection and origin auto-computation', () => {
     })
     expect(fromElements.origin.lat).toBeCloseTo(48.2, 6)
     expect(fromElements.origin.lon).toBeCloseTo(11.6, 6)
+  })
+})
+
+describe('Way classification and filtering', () => {
+  test('keeps footways/paths as footpath (leaving car-free promotion to buildGeoScenery) and excludes sidewalks', () => {
+    const data: OverpassResponse = {
+      elements: [
+        {
+          type: 'way',
+          id: 1,
+          geometry: lineGeom([
+            [-30, 0],
+            [30, 0],
+          ]),
+          tags: { highway: 'footway', name: 'Calle Larga' },
+        },
+        {
+          type: 'way',
+          id: 2,
+          geometry: lineGeom([
+            [-30, 10],
+            [30, 10],
+          ]),
+          tags: { highway: 'path', name: 'Old Wynd', width: '3.2 m' },
+        },
+        {
+          type: 'way',
+          id: 3,
+          geometry: lineGeom([
+            [-30, 20],
+            [30, 20],
+          ]),
+          tags: { highway: 'footway' },
+        },
+        {
+          type: 'way',
+          id: 4,
+          geometry: lineGeom([
+            [-30, 30],
+            [30, 30],
+          ]),
+          tags: { highway: 'cycleway', name: 'Radweg' },
+        },
+        {
+          type: 'way',
+          id: 5,
+          geometry: lineGeom([
+            [-30, 40],
+            [30, 40],
+          ]),
+          tags: { highway: 'footway', footway: 'sidewalk', name: 'Calle Larga' },
+        },
+        {
+          type: 'way',
+          id: 6,
+          geometry: lineGeom([
+            [-30, 50],
+            [30, 50],
+          ]),
+          tags: { highway: 'footway', name: 'Sotoportego', covered: 'yes' },
+        },
+      ],
+    }
+
+    const scene = parseOverpass(data, { origin: ORIGIN })
+    expect(scene.ways.map((w) => [w.id, w.is, w.wide])).toEqual([
+      ['way-1', 'footpath', 2],
+      ['way-2', 'footpath', 3.2],
+      ['way-3', 'footpath', 2],
+      ['way-4', 'footpath', 2.5],
+      ['way-6', 'footpath', 2],
+    ])
+  })
+
+  test('excludes parking_aisle, driveway, drive-through and emergency_access service roads while keeping alleys', () => {
+    const data: OverpassResponse = {
+      elements: [
+        {
+          type: 'way',
+          id: 10,
+          geometry: lineGeom([
+            [-20, 0],
+            [20, 0],
+          ]),
+          tags: { highway: 'service', service: 'parking_aisle' },
+        },
+        {
+          type: 'way',
+          id: 11,
+          geometry: lineGeom([
+            [-20, 10],
+            [20, 10],
+          ]),
+          tags: { highway: 'service', service: 'driveway' },
+        },
+        {
+          type: 'way',
+          id: 12,
+          geometry: lineGeom([
+            [-20, 20],
+            [20, 20],
+          ]),
+          tags: { highway: 'service', service: 'drive-through' },
+        },
+        {
+          type: 'way',
+          id: 13,
+          geometry: lineGeom([
+            [-20, 30],
+            [20, 30],
+          ]),
+          tags: { highway: 'service', service: 'emergency_access' },
+        },
+        {
+          type: 'way',
+          id: 14,
+          geometry: lineGeom([
+            [-20, 40],
+            [20, 40],
+          ]),
+          tags: { highway: 'service', service: 'alley', name: 'Back Alley' },
+        },
+        {
+          type: 'way',
+          id: 15,
+          geometry: lineGeom([
+            [-20, 50],
+            [20, 50],
+          ]),
+          tags: { highway: 'service' },
+        },
+      ],
+    }
+
+    const scene = parseOverpass(data, { origin: ORIGIN })
+    expect(scene.ways.map((w) => [w.id, w.is])).toEqual([
+      ['way-14', 'alley'],
+      ['way-15', 'alley'],
+    ])
+  })
+
+  test('excludes covered canals and streams while keeping uncovered canals', () => {
+    const data: OverpassResponse = {
+      elements: [
+        {
+          type: 'way',
+          id: 20,
+          geometry: lineGeom([
+            [-40, 0],
+            [40, 0],
+          ]),
+          tags: { waterway: 'canal', covered: 'yes', name: 'Culverted Canal' },
+        },
+        {
+          type: 'way',
+          id: 21,
+          geometry: lineGeom([
+            [-40, 10],
+            [40, 10],
+          ]),
+          tags: { waterway: 'stream', covered: 'yes', name: 'Duessel' },
+        },
+        {
+          type: 'way',
+          id: 22,
+          geometry: lineGeom([
+            [-40, 20],
+            [40, 20],
+          ]),
+          tags: { waterway: 'canal', name: 'Rio San Barnaba', width: '9 m' },
+        },
+      ],
+    }
+
+    const scene = parseOverpass(data, { origin: ORIGIN })
+    expect(scene.canals).toHaveLength(1)
+    expect(scene.canals![0]!.id).toBe('way-22')
+    expect(scene.canals![0]!.wide).toBe(9)
   })
 })

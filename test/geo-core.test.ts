@@ -370,4 +370,375 @@ describe('geo core regression tests', () => {
     expect(parsed.ways).toHaveLength(0)
     expect(parsed.water).toBeUndefined()
   })
+
+  test('buildings beside stairs do not attach to stairs so checkScenery and growScenery stay clean', async () => {
+    const scene: GeoScene = {
+      origin: ORIGIN,
+      open: [],
+      ways: [
+        {
+          name: 'Market Street',
+          is: 'street',
+          wide: 6,
+          line: [
+            [-170, 0],
+            [0, 0],
+            [170, 0],
+          ],
+        },
+        {
+          name: 'Hill Steps',
+          is: 'stairs',
+          wide: 2.5,
+          line: [
+            [40, 0],
+            [40, 50],
+          ],
+        },
+      ],
+      buildings: [
+        {
+          id: 'stairs-house',
+          // Beside Hill Steps only, too far from Market Street (> 20 m away).
+          footprint: [
+            [44, 24],
+            [52, 24],
+            [52, 32],
+            [44, 32],
+          ],
+          floors: 2,
+        },
+        {
+          id: 'street-house',
+          footprint: [
+            [16, 6],
+            [24, 6],
+            [24, 14],
+            [16, 14],
+          ],
+          floors: 2,
+        },
+      ],
+    }
+
+    const res = buildGeoScenery(scene)
+    expect(checkScenery(res.scenery)).toEqual([])
+    expect(res.houses.find((h) => h.sourceId === 'stairs-house')?.plot).toBeUndefined()
+    expect(res.houses.find((h) => h.sourceId === 'street-house')?.plot?.way).toBe('market-street')
+    const { grown, problems } = await growScenery(res.scenery)
+    expect(problems).toEqual([])
+    expect(grown?.houses).toHaveLength(1)
+  })
+
+  test('chains split same-name road segments before the 80-way cap and promotes car-free alleys', () => {
+    // 90 consecutive 3 m segments of the same street (alternating direction) + 20 cross segments = 110 raw ways (> 80).
+    const splitWays: GeoScene['ways'] = []
+    for (let i = 0; i < 90; i++) {
+      const x0 = -135 + i * 3
+      const x1 = x0 + 3
+      splitWays.push({
+        name: 'Rue de Rivoli',
+        is: 'street',
+        wide: 6,
+        line:
+          i % 2 === 0
+            ? [
+                [x0, 0],
+                [x1, 0],
+              ]
+            : [
+                [x1, 0],
+                [x0, 0],
+              ],
+      })
+    }
+    for (let i = 0; i < 20; i++) {
+      const y0 = i * 3
+      const y1 = y0 + 3
+      splitWays.push({
+        name: 'Rue Cross',
+        is: 'lane',
+        wide: 4,
+        line: [
+          [0, y0],
+          [0, y1],
+        ],
+      })
+    }
+
+    const res = buildGeoScenery({ origin: ORIGIN, open: [], buildings: [], ways: splitWays }, { size: 260 })
+    expect(checkScenery(res.scenery)).toEqual([])
+    expect(res.stats.importedWays).toBe(2)
+
+    // When nothing touches the square, Square Link connects to the largest connected component (not a closer isolated stub).
+    const offCenter: GeoScene = {
+      origin: ORIGIN,
+      open: [],
+      buildings: [],
+      ways: [
+        {
+          name: 'Isolated Stub',
+          is: 'lane',
+          wide: 4,
+          line: [
+            [10, 0],
+            [18, 0],
+          ],
+        },
+        {
+          name: 'Main Spine',
+          is: 'street',
+          wide: 6,
+          line: [
+            [-24, -120],
+            [-24, 120],
+          ],
+        },
+        {
+          name: 'Side A',
+          is: 'lane',
+          wide: 4,
+          line: [
+            [-24, 10],
+            [-70, 10],
+          ],
+        },
+        {
+          name: 'Side B',
+          is: 'lane',
+          wide: 4,
+          line: [
+            [-24, -10],
+            [-70, -10],
+          ],
+        },
+      ],
+    }
+    const offRes = buildGeoScenery(offCenter, { size: 220 })
+    expect(checkScenery(offRes.scenery)).toEqual([])
+    expect(offRes.stats.importedWays).toBeGreaterThanOrEqual(4)
+
+    // Car-free pedestrian city (0 drivable ways, 6 named footpaths) promotes footpaths to alleys so houses attach.
+    const venice: GeoScene = {
+      origin: ORIGIN,
+      open: [],
+      ways: [
+        {
+          name: 'Calle Larga',
+          is: 'footpath',
+          wide: 2.6,
+          line: [
+            [-110, 0],
+            [0, 0],
+            [110, 0],
+          ],
+        },
+        ...[-40, -20, 20, 40, 60].map((x, i) => ({
+          name: `Calle ${i + 1}`,
+          is: 'footpath' as const,
+          wide: 2.4,
+          line: [
+            [x, 0],
+            [x, 40],
+          ] as [number, number][],
+        })),
+      ],
+      buildings: [
+        {
+          id: 'palazzo',
+          footprint: [
+            [24, 4],
+            [32, 4],
+            [32, 12],
+            [24, 12],
+          ],
+          floors: 3,
+        },
+      ],
+    }
+
+    const vRes = buildGeoScenery(venice, { size: 200 })
+    expect(checkScenery(vRes.scenery)).toEqual([])
+    expect(vRes.stats.placedInScenery).toBe(1)
+  })
+
+  test('surgically drops only canals with invalid bridge crossings while keeping clean canals', async () => {
+    const scene: GeoScene = {
+      origin: ORIGIN,
+      open: [],
+      buildings: [],
+      ways: [
+        {
+          name: 'Canal Boulevard',
+          is: 'street',
+          wide: 6,
+          line: [
+            [-140, 0],
+            [0, 0],
+            [140, 0],
+          ],
+        },
+        {
+          // Ends inside bad-canal so formhouse flags a bad crossing on this way only.
+          name: 'Dead End Pier',
+          is: 'lane',
+          wide: 4,
+          line: [
+            [-40, 0],
+            [-40, 25],
+          ],
+        },
+      ],
+      canals: [
+        {
+          id: 'good-canal',
+          wide: 8,
+          line: [
+            [45, -60],
+            [45, 60],
+          ],
+        },
+        {
+          id: 'bad-canal',
+          wide: 8,
+          line: [
+            [-60, 25],
+            [-20, 25],
+          ],
+        },
+      ],
+    }
+
+    const res = buildGeoScenery(scene, { size: 260 })
+    expect(checkScenery(res.scenery)).toEqual([])
+    expect(res.stats.canals).toBe(1)
+    const layout = res.scenery.layout as { canals?: { id: string }[] }
+    expect(layout.canals?.map((c) => c.id)).toEqual(['good-canal'])
+    const { grown, problems } = await growScenery(res.scenery)
+    expect(problems).toEqual([])
+    expect(grown?.water?.waters.some((w) => w.id === 'good-canal')).toBe(true)
+  })
+
+  test('touching wall-to-wall row houses both get placed on plots with exact world coordinates', async () => {
+    const scene: GeoScene = {
+      origin: ORIGIN,
+      open: [],
+      ways: [
+        {
+          name: 'Row Street',
+          is: 'street',
+          wide: 6,
+          line: [
+            [-140, 0],
+            [0, 0],
+            [140, 0],
+          ],
+        },
+      ],
+      buildings: [
+        {
+          id: 'row-west',
+          // Center [15, 10], front wall at y = 6 (3 m from street edge).
+          footprint: [
+            [10, 6],
+            [20, 6],
+            [20, 14],
+            [10, 14],
+          ],
+          floors: 3,
+        },
+        {
+          id: 'row-east',
+          // Barely kisses/overlaps row-west by 8 cm (common in OSM/LoD2 row blocks), center [24.92, 10].
+          footprint: [
+            [19.92, 6],
+            [29.92, 6],
+            [29.92, 14],
+            [19.92, 14],
+          ],
+          floors: 3,
+        },
+        {
+          id: 'yard-west',
+          // Set back 7 m from street edge (needs front yard extension), center [-25, 14].
+          footprint: [
+            [-30, 10],
+            [-20, 10],
+            [-20, 18],
+            [-30, 18],
+          ],
+          floors: 2,
+        },
+        {
+          id: 'yard-east',
+          // Barely kisses yard-west by 8 cm AND needs front yard extension, center [-15.08, 14].
+          footprint: [
+            [-20.08, 10],
+            [-10.08, 10],
+            [-10.08, 18],
+            [-20.08, 18],
+          ],
+          floors: 2,
+        },
+      ],
+    }
+
+    const res = buildGeoScenery(scene, { size: 260 })
+    expect(checkScenery(res.scenery)).toEqual([])
+    expect(res.stats.placedInScenery).toBe(4)
+
+    const { grown, problems } = await growScenery(res.scenery)
+    expect(problems).toEqual([])
+    expect(grown?.houses).toHaveLength(4)
+
+    const expected: Record<string, [number, number]> = {
+      'row-west': [15, 10],
+      'row-east': [24.92, 10],
+      'yard-west': [-25, 14],
+      'yard-east': [-15.08, 14],
+    }
+    for (const [sourceId, [ex, ey]] of Object.entries(expected)) {
+      const imp = res.houses.find((h) => h.sourceId === sourceId)!
+      const placed = grown!.houses.find((h) => h.id === imp.plot!.id)!
+      expect(placed.at[0]).toBeCloseTo(ex, 2)
+      expect(placed.at[1]).toBeCloseTo(ey, 2)
+    }
+  })
+
+  test('chainWays does not merge across the square or discard explicit levels', () => {
+    // Two same-name segments meeting at [0, 0] inside the square must stay anchored instead of merging into an unanchored floating segment.
+    const acrossSquare: GeoScene = {
+      origin: ORIGIN,
+      open: [],
+      buildings: [],
+      ways: [
+        {
+          name: 'Market Lane',
+          is: 'lane',
+          wide: 4,
+          line: [
+            [-30, 0],
+            [0, 0],
+          ],
+          levels: [0, 0],
+        },
+        {
+          name: 'Market Lane',
+          is: 'lane',
+          wide: 4,
+          line: [
+            [0, 0],
+            [30, 0],
+          ],
+        },
+      ],
+    }
+
+    const res = buildGeoScenery(acrossSquare, { size: 200 })
+    expect(checkScenery(res.scenery)).toEqual([])
+    const layout = res.scenery.layout as { ways: { name: string; levels?: number[] }[] }
+    expect(layout.ways.length).toBe(2)
+    expect(layout.ways.every((w) => w.name.startsWith('Market Lane'))).toBe(true)
+    expect(layout.ways.every((w) => Boolean(w.levels?.length))).toBe(true)
+  })
 })

@@ -619,9 +619,66 @@ describe('3D roof plane analyzer', () => {
       0,
     )!
     expect(mansard.roof.type).toBe('mansard')
+    expect(mansard.roof.eaves).toBeCloseTo(6, 1)
     expect(mansard.roof.steep!).toBeGreaterThan(60)
     expect(mansard.roof.pitch!).toBeLessThan(35)
     expect(mansard.roof.kink!).toBeCloseTo(2.5, 1)
+  })
+
+  test('ignores a low 1-storey annex when computing main roof eaves', () => {
+    // 10x10 m gable house (eaves 8 m, ridge 12 m) with an attached 4x4 m flat annex at 3 m
+    const withAnnex = analyzeRoofSurfaces(
+      [
+        // Main gable south slope (eaves 8 m, ridge 12 m)
+        [
+          [0, 0, 8],
+          [10, 0, 8],
+          [10, 5, 12],
+          [0, 5, 12],
+        ],
+        // Main gable north slope (eaves 8 m, ridge 12 m)
+        [
+          [10, 10, 8],
+          [0, 10, 8],
+          [0, 5, 12],
+          [10, 5, 12],
+        ],
+        // Low 1-storey 4x4 m flat annex roof at 3 m
+        [
+          [10, 0, 3],
+          [14, 0, 3],
+          [14, 4, 3],
+          [10, 4, 3],
+        ],
+      ],
+      0,
+    )!
+    expect(withAnnex.roof.type).toBe('gable')
+    expect(withAnnex.roof.eaves).toBeCloseTo(8, 1)
+    expect(withAnnex.roof.top).toBeCloseTo(12, 1)
+    expect(withAnnex.eavesZ).toBeCloseTo(8, 1)
+
+    // Subdivided coplanar shed slope (6 -> 9 -> 12 m) must keep true lower eaves (6 m), not mid-split 9 m.
+    const splitShed = analyzeRoofSurfaces(
+      [
+        [
+          [0, 0, 6],
+          [10, 0, 6],
+          [10, 5, 9],
+          [0, 5, 9],
+        ],
+        [
+          [0, 5, 9],
+          [10, 5, 9],
+          [10, 10, 12],
+          [0, 10, 12],
+        ],
+      ],
+      0,
+    )!
+    expect(splitShed.roof.type).toBe('shed')
+    expect(splitShed.roof.eaves).toBeCloseTo(6, 1)
+    expect(splitShed.roof.top).toBeCloseTo(12, 1)
   })
 })
 

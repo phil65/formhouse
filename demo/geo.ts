@@ -36,7 +36,11 @@ const walk = at<HTMLButtonElement>('walk')
 const time = at<HTMLButtonElement>('time')
 const lod2Link = at<HTMLAnchorElement>('lod2-link')
 
-const OVERPASS_ENDPOINTS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']
+const OVERPASS_ENDPOINTS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+]
 
 interface PresetPlace {
   label: string
@@ -111,11 +115,13 @@ async function geocode(query: string, signal: AbortSignal): Promise<{ coords: Ge
 async function fetchOverpassJson(coords: GeoLonLat, size: number, signal: AbortSignal): Promise<OverpassResponse> {
   const bbox = bboxFromCenter(coords, size)
   let lastError: unknown
+  let rateLimited = false
   for (const endpoint of OVERPASS_ENDPOINTS) {
     const req = overpassRequest(bbox, { endpoint, timeout: 25 })
     try {
       const res = await fetch(req.url, { method: req.method, headers: req.headers, body: req.body, signal })
       if (!res.ok) {
+        if (res.status === 429 || res.status === 504) rateLimited = true
         lastError = new Error(`Overpass returned HTTP ${res.status}`)
         continue
       }
@@ -124,6 +130,9 @@ async function fetchOverpassJson(coords: GeoLonLat, size: number, signal: AbortS
       if (signal.aborted) throw err
       lastError = err
     }
+  }
+  if (rateLimited) {
+    throw new Error('Overpass is rate-limited right now — wait a few seconds or drop a local .gml / .geojson file')
   }
   throw lastError instanceof Error ? lastError : new Error('Overpass request failed')
 }
@@ -201,13 +210,20 @@ function tell(state: LoadedState): void {
   at('unsaid').hidden = !warnings.length
   at('unsaid').textContent = warnings.slice(0, 3).join(' · ')
 
-  // Show direct NRW LoD2 tile download shortcut whenever the origin falls inside NRW.
+  // Show direct NRW or Bayern LoD2 tile download shortcut whenever the origin falls inside either state.
   const inNrw = origin.lon >= 5.85 && origin.lon <= 9.5 && origin.lat >= 50.3 && origin.lat <= 52.55
-  if (inNrw) {
-    const tile = lod2TileFor([origin.lon, origin.lat], 'nrw')
+  // South of 49.5°N Bavaria starts east of the Iller (~10.05°E), keeping Baden-Württemberg towns like Tübingen out.
+  const inBayern =
+    origin.lat >= 47.27 &&
+    origin.lat <= 50.56 &&
+    origin.lon <= 13.84 &&
+    origin.lon >= (origin.lat >= 49.5 ? 8.98 : 10.05)
+  const lod2State = inBayern ? 'bayern' : inNrw ? 'nrw' : undefined
+  if (lod2State) {
+    const tile = lod2TileFor([origin.lon, origin.lat], lod2State)
     if (tile.request) {
       lod2Link.href = tile.request.url
-      lod2Link.textContent = `NRW LoD2 (${tile.tileName})`
+      lod2Link.textContent = `${lod2State === 'nrw' ? 'NRW' : 'Bayern'} LoD2 (${tile.tileName})`
       lod2Link.hidden = false
     } else {
       lod2Link.hidden = true

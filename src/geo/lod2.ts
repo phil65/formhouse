@@ -549,6 +549,87 @@ function clusterAzimuths(planes: readonly RoofPlaneInfo[], tolDeg = 28): SlopeCl
 }
 
 /**
+ * Choose the main roof eaves elevation from a set of 3D roof planes.
+ * Coplanar polygons (a subdivided single roof slope) are merged first so subdivision never inflates eaves.
+ * When unified planes still span > 2 m in eaves height (e.g. a main house with a lower 1-storey annex),
+ * group planes into 1.5 m eaves-height clusters and pick the highest major cluster (>= 35% area).
+ */
+function pickMainEavesZ(planes: readonly (RoofPlaneInfo & { planeD?: number })[]): number {
+  if (!planes.length) return 0
+  const merged: { area: number; normal: P3; minZ: number; maxZ: number; planeD?: number }[] = []
+  for (const p of planes) {
+    let hit: (typeof merged)[number] | undefined
+    if (p.planeD !== undefined) {
+      for (const m of merged) {
+        if (m.planeD === undefined) continue
+        const dot = m.normal[0] * p.normal[0] + m.normal[1] * p.normal[1] + m.normal[2] * p.normal[2]
+        if (dot >= 0.995 && Math.abs(m.planeD - p.planeD) <= 0.25) {
+          hit = m
+          break
+        }
+      }
+    }
+    if (hit) {
+      hit.area += p.area
+      if (p.minZ < hit.minZ) hit.minZ = p.minZ
+      if (p.maxZ > hit.maxZ) hit.maxZ = p.maxZ
+    } else {
+      merged.push({ area: p.area, normal: p.normal, minZ: p.minZ, maxZ: p.maxZ, planeD: p.planeD })
+    }
+  }
+
+  let minEaves = Infinity
+  let maxEaves = -Infinity
+  for (const p of merged) {
+    if (p.minZ < minEaves) minEaves = p.minZ
+    if (p.minZ > maxEaves) maxEaves = p.minZ
+  }
+  if (merged.length <= 1 || maxEaves - minEaves <= 2.0) return minEaves
+
+  // Weight each unified roof face by its horizontal projected area so steep narrow strips cannot outweigh main roof planes.
+  const weightOf = (p: (typeof merged)[number]) => p.area * Math.max(0.15, p.normal[2])
+  const sorted = [...merged].sort((a, b) => weightOf(b) - weightOf(a))
+
+  interface EavesCluster {
+    weight: number
+    zSum: number
+    meanZ: number
+  }
+  const clusters: EavesCluster[] = []
+  let totalWeight = 0
+  for (const p of sorted) {
+    const w = weightOf(p)
+    totalWeight += w
+    let matched: EavesCluster | undefined
+    let bestDiff = 1.5 + 1e-6
+    for (const c of clusters) {
+      const diff = Math.abs(p.minZ - c.meanZ)
+      if (diff <= bestDiff) {
+        bestDiff = diff
+        matched = c
+      }
+    }
+    if (matched) {
+      matched.weight += w
+      matched.zSum += w * p.minZ
+      matched.meanZ = matched.zSum / matched.weight
+    } else {
+      clusters.push({ weight: w, zSum: w * p.minZ, meanZ: p.minZ })
+    }
+  }
+
+  const major = clusters.filter((c) => c.weight >= totalWeight * 0.35)
+  if (major.length) {
+    major.sort((a, b) => b.meanZ - a.meanZ)
+    return major[0]!.meanZ
+  }
+  clusters.sort((a, b) =>
+    Math.abs(b.weight - a.weight) > totalWeight * 0.02 ? b.weight - a.weight : b.meanZ - a.meanZ,
+  )
+  return clusters[0]!.meanZ
+}
+
+/**
  * Analyze 3D roof surface polygons (in local metres) to extract eaves/top heights, pitch,
  * orientation (`ridgeAngle` or `fallAngle`), mansard break parameters, and roof type.
  */
@@ -558,17 +639,22 @@ export function analyzeRoofSurfaces(
   hintType?: Roof['type'],
   roofSurface?: Surface,
 ): RoofAnalysis | undefined {
-  const planes: RoofPlaneInfo[] = []
-  let eavesZ = Infinity
+  const planes: (RoofPlaneInfo & { planeD: number })[] = []
   let topZ = -Infinity
 
   for (const ring of polygons) {
     if (ring.length < 3) continue
     let minZ = Infinity
     let maxZ = -Infinity
+    let cx = 0
+    let cy = 0
+    let cz = 0
     for (const p of ring) {
       if (p[2] < minZ) minZ = p[2]
       if (p[2] > maxZ) maxZ = p[2]
+      cx += p[0]
+      cy += p[1]
+      cz += p[2]
     }
     const raw = polygonNormal3d(ring)
     if (raw.area < 0.05) continue
@@ -579,7 +665,8 @@ export function analyzeRoofSurfaces(
     const slope = Math.acos(clamp(nz, 0, 1)) * RAD
     if (slope > 86) continue
 
-    if (minZ < eavesZ) eavesZ = minZ
+    const n = ring.length
+    const planeD = (nx * cx + ny * cy + nz * cz) / n
     if (maxZ > topZ) topZ = maxZ
     planes.push({
       area: raw.area,
@@ -588,13 +675,29 @@ export function analyzeRoofSurfaces(
       azimuth: Math.atan2(ny, nx) * RAD,
       minZ,
       maxZ,
+      planeD,
     })
   }
 
-  if (!planes.length || !Number.isFinite(eavesZ)) return undefined
+  if (!planes.length || !Number.isFinite(topZ)) return undefined
 
   const totalArea = planes.reduce((s, p) => s + p.area, 0)
   const avgSlope = planes.reduce((s, p) => s + p.area * p.slope, 0) / totalArea
+
+  // Flat roof check: area-weighted slope < 4°
+  const tilted = planes.filter((p) => p.slope >= 4)
+  const tiltedArea = tilted.reduce((s, p) => s + p.area, 0)
+  const isFlat = avgSlope < 4 || tiltedArea < totalArea * 0.12
+
+  // Mansard check: 2 distinct slope bands (steep lower > 52° and flatter upper < 45° sitting above the steep skirt)
+  const steepPlanes = planes.filter((p) => p.slope > 52)
+  const steepArea = steepPlanes.reduce((s, p) => s + p.area, 0)
+  const steepEavesZ = steepPlanes.length ? pickMainEavesZ(steepPlanes) : Infinity
+  const upperPlanes = steepPlanes.length ? planes.filter((p) => p.slope < 45 && p.minZ >= steepEavesZ + 0.2) : []
+  const upperArea = upperPlanes.reduce((s, p) => s + p.area, 0)
+  const hasMansardBands = !isFlat && steepArea >= totalArea * 0.15 && upperArea >= totalArea * 0.15
+
+  const eavesZ = hasMansardBands ? steepEavesZ : pickMainEavesZ(planes)
   const eaves = roundCm(Math.max(0, eavesZ - groundZ))
   const top = roundCm(Math.max(eaves, topZ - groundZ))
   const baseSpec = (type: Roof['type']): GeoRoofSpec => ({
@@ -604,10 +707,7 @@ export function analyzeRoofSurfaces(
     ...(roofSurface ? { surface: roofSurface } : {}),
   })
 
-  // Flat roof check: area-weighted slope < 4°
-  const tilted = planes.filter((p) => p.slope >= 4)
-  const tiltedArea = tilted.reduce((s, p) => s + p.area, 0)
-  if (avgSlope < 4 || tiltedArea < totalArea * 0.12) {
+  if (isFlat) {
     return {
       roof: { ...baseSpec('flat'), pitch: 0 },
       eavesZ,
@@ -615,13 +715,6 @@ export function analyzeRoofSurfaces(
       planes,
     }
   }
-
-  // Mansard check: 2 distinct slope bands (steep lower > 52° and flatter upper < 45°)
-  const steepPlanes = planes.filter((p) => p.slope > 52)
-  const upperPlanes = planes.filter((p) => p.slope < 45)
-  const steepArea = steepPlanes.reduce((s, p) => s + p.area, 0)
-  const upperArea = upperPlanes.reduce((s, p) => s + p.area, 0)
-  const hasMansardBands = steepArea >= totalArea * 0.15 && upperArea >= totalArea * 0.15
 
   const clusters = clusterAzimuths(tilted)
   const tiltedMeanPitch = roundCm(clamp(tilted.reduce((s, p) => s + p.area * p.slope, 0) / tiltedArea, 4, 72))

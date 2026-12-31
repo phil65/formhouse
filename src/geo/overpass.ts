@@ -548,7 +548,15 @@ function isWayExcluded(tags: Record<string, string>): boolean {
   if (tags.tunnel && tags.tunnel.trim().toLowerCase() !== 'no') return true
   if (tags.indoor?.trim().toLowerCase() === 'yes') return true
   if (tags.location?.trim().toLowerCase() === 'underground') return true
+  if (tags.waterway?.trim() && tags.covered?.trim().toLowerCase() === 'yes') return true
   if (tags.footway && /^(sidewalk|crossing|traffic_island)$/.test(tags.footway.trim().toLowerCase())) return true
+  if (
+    tags.highway?.trim().toLowerCase() === 'service' &&
+    tags.service &&
+    /^(parking_aisle|driveway|drive-through|emergency_access)$/.test(tags.service.trim().toLowerCase())
+  ) {
+    return true
+  }
   const layer = parseSignedNumber(tags.layer)
   return layer !== undefined && layer < 0
 }
@@ -919,9 +927,12 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
     }
 
     // Roads, lanes, alleys, footpaths, stairs.
+    // Note: keep named footways/paths as `footpath` here; `prepareWays` promotes named footpaths to
+    // `alley` automatically in car-free pedestrian towns (e.g. Venice) while keeping park trails as footpaths.
     const highway = tags.highway?.trim().toLowerCase()
     if (highway && Object.hasOwn(HIGHWAY_SPEC, highway) && !isWayExcluded(tags)) {
       const spec = HIGHWAY_SPEC[highway]!
+      const explicitName = tags.name?.trim()
       const explicitWidth = parseOsmLength(tags.width)
       const lanes = parsePositiveNumber(tags.lanes)
       const wide =
@@ -931,7 +942,7 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
             ? roundCm(clamp(lanes * 3.2, 2.5, 18))
             : spec.wide
       const line = projectLine(coords)
-      const name = tags.name?.trim() || tags.ref?.trim() || spec.label
+      const name = explicitName || tags.ref?.trim() || spec.label
       ways.push({
         id: `way-${el.id}`,
         name,
@@ -954,7 +965,10 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
         line: projectLine(coords),
         wide,
       })
-    } else if (tags.natural === 'water' || tags.natural === 'coastline' || waterway === 'river') {
+    } else if (
+      (tags.natural === 'water' || tags.natural === 'coastline' || waterway === 'river') &&
+      !isWayExcluded(tags)
+    ) {
       handleWaterTags(tags, projectLine(coords))
     }
 
