@@ -358,28 +358,41 @@ export function simplifyPolyline(
   line: readonly P2[],
   tolerance = 0.25,
   levels?: readonly number[],
+  zTolerance?: number,
 ): { line: P2[]; levels?: number[] } {
   if (line.length <= 2) return levels ? { line: [...line], levels: [...levels] } : { line: [...line] }
   const keep = new Uint8Array(line.length)
   keep[0] = 1
   keep[line.length - 1] = 1
   const stack: [number, number][] = [[0, line.length - 1]]
+  const checkZ = Boolean(levels && levels.length === line.length && zTolerance !== undefined && zTolerance > 0)
   while (stack.length) {
     const [start, end] = stack.pop()!
     const a = line[start]!
     const b = line[end]!
     const ab = dist(a, b)
-    let best = -1
+    const ab2 = ab * ab
+    let bestScore = -1
     let bestIdx = -1
     for (let i = start + 1; i < end; i++) {
       const p = line[i]!
-      const d = ab < 1e-6 ? dist(a, p) : Math.abs((p[0] - a[0]) * (b[1] - a[1]) - (p[1] - a[1]) * (b[0] - a[0])) / ab
-      if (d > best) {
-        best = d
+      const dXY = ab < 1e-6 ? dist(a, p) : Math.abs((p[0] - a[0]) * (b[1] - a[1]) - (p[1] - a[1]) * (b[0] - a[0])) / ab
+      let score = tolerance > 0 ? dXY / tolerance : dXY > 0 ? Infinity : 0
+      if (checkZ) {
+        const t =
+          ab2 < 1e-12
+            ? (i - start) / (end - start)
+            : clamp(((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / ab2, 0, 1)
+        const zInterp = levels![start]! + t * (levels![end]! - levels![start]!)
+        const dZ = Math.abs(levels![i]! - zInterp)
+        score = Math.max(score, dZ / zTolerance!)
+      }
+      if (score > bestScore) {
+        bestScore = score
         bestIdx = i
       }
     }
-    if (best > tolerance && bestIdx !== -1) {
+    if (bestScore > 1 && bestIdx !== -1) {
       keep[bestIdx] = 1
       stack.push([start, bestIdx], [bestIdx, end])
     }

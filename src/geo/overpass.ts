@@ -33,6 +33,7 @@ import type {
   GeoRailwayKind,
   GeoRoofSpec,
   GeoScene,
+  GeoTree,
   GeoWay,
   GeoWayKind,
   ImportOptions,
@@ -483,7 +484,11 @@ function resolveOrigin(
 
   const sample = featureCenters.length ? featureCenters : allCoords
   if (!sample.length) {
-    return { lon: options.origin?.lon ?? 0, lat: options.origin?.lat ?? 0, elevation }
+    return {
+      lon: options.origin?.lon ?? 0,
+      lat: options.origin?.lat ?? 0,
+      elevation,
+    }
   }
   const lon = median(sample.map((p) => p[0]))
   const lat = median(sample.map((p) => p[1]))
@@ -1094,6 +1099,7 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
   const canals: GeoCanal[] = []
   const rawPois: RawPoi[] = []
   const railways: GeoRailway[] = []
+  const treePoints: GeoTree[] = []
   const waterWords: WaterWords = {}
   const coastlinePoints: P2[] = []
   let treeCount = 0
@@ -1158,7 +1164,11 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
 
   const addPart = (id: string, ring: P2[], tags: Record<string, string>) => {
     if (ring.length < 3) return
-    pendingParts.push({ id, footprint: ring, attrs: parseBuildingAttrs(tags, ring, options) })
+    pendingParts.push({
+      id,
+      footprint: ring,
+      attrs: parseBuildingAttrs(tags, ring, options),
+    })
   }
 
   const addOpen = (id: string, ring: P2[], kind: GeoOpen['is'], name?: string) => {
@@ -1300,6 +1310,19 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
       if (!el.tags || !Number.isFinite(el.lon) || !Number.isFinite(el.lat)) continue
       if (el.tags.natural?.trim().toLowerCase() === 'tree') {
         const [x, y] = wgs84ToLocal([el.lon, el.lat], origin)
+        const at: P2 = [roundMm(x), roundMm(y)]
+        const height = parseOsmLength(el.tags.height ?? el.tags.est_height)
+        const species =
+          el.tags.species?.trim() ||
+          el.tags['species:en']?.trim() ||
+          el.tags.genus?.trim() ||
+          el.tags.leaf_type?.trim() ||
+          undefined
+        treePoints.push({
+          at,
+          ...(height !== undefined && height > 0 ? { height } : {}),
+          ...(species ? { species } : {}),
+        })
         if (Math.abs(x) <= half && Math.abs(y) <= half) treeCount += 1
       }
       const poiKind = classifyPoi(el.tags)
@@ -1391,6 +1414,15 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
       const gauge = parseGaugeMm(tags.gauge)
       const electrifiedRaw = tags.electrified?.trim().toLowerCase()
       const electrified = electrifiedRaw ? electrifiedRaw !== 'no' : undefined
+      const overhead =
+        electrifiedRaw === 'rail' ||
+        electrifiedRaw === 'third_rail' ||
+        electrifiedRaw === '4th_rail' ||
+        electrifiedRaw === 'ground-level_power_supply'
+          ? false
+          : electrifiedRaw === 'contact_line' || electrifiedRaw === 'yes' || electrifiedRaw === 'overhead'
+            ? true
+            : undefined
       railways.push({
         id: `rail-${el.id}`,
         kind: railway as GeoRailwayKind,
@@ -1398,6 +1430,7 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
         line: projectLine(coords),
         ...(gauge !== undefined ? { gauge } : {}),
         ...(electrified !== undefined ? { electrified } : {}),
+        ...(overhead !== undefined ? { overhead } : {}),
       })
     }
 
@@ -1498,6 +1531,7 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
     ...(canals.length ? { canals } : {}),
     ...(pois.length ? { pois } : {}),
     ...(railways.length ? { railways } : {}),
+    ...(treePoints.length ? { treePoints } : {}),
     ...(water ? { water } : {}),
     ...(treeCount > 0 ? { trees: clamp(Math.round(treeCount), 0, 400) } : {}),
     ...(warnings.length ? { warnings } : {}),

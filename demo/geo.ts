@@ -189,8 +189,15 @@ function tell(state: LoadedState): void {
     transitParts.push(`${stats.pois} stops/POIs (${stats.placedThings} placed in 3D)`)
   }
   if (stats.railways > 0) {
-    transitParts.push(`${stats.railways} rail ${stats.railways === 1 ? 'line' : 'lines'}`)
+    transitParts.push(`${stats.railways} rail ${stats.railways === 1 ? 'line' : 'lines'} (${stats.placedRails} in 3D)`)
   }
+
+  const treeText =
+    stats.placedTrees > 0
+      ? `${stats.placedTrees} mapped in 3D${scene.trees && scene.trees > stats.placedTrees ? ` (${scene.trees} total)` : ''}`
+      : scene.trees
+        ? `${scene.trees}`
+        : ''
 
   const rows: [string, string][] = [
     ['Sources', sources.join(' + ')],
@@ -204,7 +211,7 @@ function tell(state: LoadedState): void {
       `${stats.importedWays} ways (${stats.openSpaces} open places${stats.canals ? `, ${stats.canals} canals` : ''})`,
     ],
     ...(transitParts.length ? [['Transit & POIs', transitParts.join(', ')] as [string, string]] : []),
-    ...(scene.trees ? [['Trees', `${scene.trees}`] as [string, string]] : []),
+    ...(treeText ? [['Trees', treeText] as [string, string]] : []),
   ]
   at('facts').replaceChildren(
     ...rows.flatMap(([k, v]) => {

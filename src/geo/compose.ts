@@ -14,6 +14,7 @@ import type {
   GeoRailway,
   GeoRoofSpec,
   GeoScene,
+  GeoTree,
   GeoWay,
   ImportedHouse,
   ImportOptions,
@@ -103,6 +104,27 @@ function polylineIntersectsRect(line: readonly P2[], rect: Rect): boolean {
   return false
 }
 
+function polylineMidpoint(line: readonly P2[]): P2 {
+  if (line.length === 0) return [0, 0]
+  if (line.length === 1) return line[0]!
+  let total = 0
+  for (let i = 1; i < line.length; i++) total += dist(line[i - 1]!, line[i]!)
+  if (total < 1e-6) return line[0]!
+  const half = total / 2
+  let walked = 0
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1]!
+    const b = line[i]!
+    const seg = dist(a, b)
+    if (walked + seg >= half && seg > 1e-9) {
+      const t = (half - walked) / seg
+      return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
+    }
+    walked += seg
+  }
+  return line.at(-1)!
+}
+
 function reprojectPoint(p: P2, from: GeoOrigin, to: GeoOrigin): P2 {
   if (from.lon === to.lon && from.lat === to.lat) return p
   return wgs84ToLocal(localToWgs84(p, from), to)
@@ -158,6 +180,11 @@ export function reprojectGeoScene(scene: GeoScene, targetOrigin: GeoOrigin): Geo
     ...(rail.levels ? { levels: rail.levels.map((z) => shiftZ(z)!) } : {}),
   }))
 
+  const treePoints: GeoTree[] | undefined = scene.treePoints?.map((tree) => ({
+    ...tree,
+    at: move(tree.at),
+  }))
+
   return {
     ...scene,
     origin: { ...targetOrigin },
@@ -167,6 +194,7 @@ export function reprojectGeoScene(scene: GeoScene, targetOrigin: GeoOrigin): Geo
     ...(canals ? { canals } : {}),
     ...(pois ? { pois } : {}),
     ...(railways ? { railways } : {}),
+    ...(treePoints ? { treePoints } : {}),
   }
 }
 
@@ -193,6 +221,11 @@ export function cropGeoScene(scene: GeoScene, options: CropGeoSceneOptions = {})
   const canals = scene.canals?.filter((c) => polylineIntersectsRect(c.line, rect))
   const pois = scene.pois?.filter((p) => pointInRect(p.at, rect))
   const railways = scene.railways?.filter((rail) => polylineIntersectsRect(rail.line, rect))
+  const treePoints = scene.treePoints?.filter((tree) => pointInRect(tree.at, rect))
+  const trees =
+    scene.trees !== undefined && scene.treePoints !== undefined && treePoints !== undefined
+      ? Math.max(0, scene.trees - (scene.treePoints.length - treePoints.length))
+      : scene.trees
 
   return {
     ...scene,
@@ -202,6 +235,8 @@ export function cropGeoScene(scene: GeoScene, options: CropGeoSceneOptions = {})
     ...(canals ? { canals } : {}),
     ...(pois ? { pois } : {}),
     ...(railways ? { railways } : {}),
+    ...(treePoints ? { treePoints } : {}),
+    ...(trees !== undefined ? { trees } : {}),
   }
 }
 
@@ -294,8 +329,21 @@ function labelOf(b: GeoBuilding): string {
 }
 
 function collectConflicts(
-  baseInfo: readonly { b: GeoBuilding; bounds: Rect; center: P2; sample: P2; area: number }[],
-  ovInfo: readonly { b: GeoBuilding; valid: boolean; bounds: Rect; center: P2; sample: P2; area: number }[],
+  baseInfo: readonly {
+    b: GeoBuilding
+    bounds: Rect
+    center: P2
+    sample: P2
+    area: number
+  }[],
+  ovInfo: readonly {
+    b: GeoBuilding
+    valid: boolean
+    bounds: Rect
+    center: P2
+    sample: P2
+    area: number
+  }[],
   matchedOv: ReadonlyMap<number, number>,
   ovContainsBase: ReadonlyMap<number, readonly number[]>,
   baseContainsOv: ReadonlyMap<number, readonly number[]>,
@@ -459,7 +507,16 @@ function matchBuildingScenes(base: GeoScene, overlay: GeoScene, maxMatchDist: nu
     matchedBase.add(pair.baseIdx)
   }
 
-  return { mergedOrigin, aligned, baseInfo, ovInfo, matchedOv, matchedBase, ovContainsBase, baseContainsOv }
+  return {
+    mergedOrigin,
+    aligned,
+    baseInfo,
+    ovInfo,
+    matchedOv,
+    matchedBase,
+    ovContainsBase,
+    baseContainsOv,
+  }
 }
 
 /**
@@ -520,10 +577,68 @@ export function mergeGeoScenes(base: GeoScene, overlay: GeoScene, options: Merge
   const ways = base.ways.length && !aligned.ways.length ? base.ways : [...base.ways, ...aligned.ways]
   const open = [...base.open, ...aligned.open]
   const canals = [...(base.canals ?? []), ...(aligned.canals ?? [])]
-  const railways = [...(base.railways ?? []), ...(aligned.railways ?? [])]
+
+  // Deduplicate railways against original base railways by ID or coincident endpoints + midpoint (within 2 m).
+  const baseRails: GeoRailway[] = (base.railways ?? []).map((r) => ({
+    ...r,
+    line: [...r.line],
+    ...(r.levels ? { levels: [...r.levels] } : {}),
+  }))
+  const baseRailMids = baseRails.map((r) => polylineMidpoint(r.line))
+  const ovRails = aligned.railways ?? []
+  const railPairs: { ovIdx: number; baseIdx: number; score: number }[] = []
+  for (let ovIdx = 0; ovIdx < ovRails.length; ovIdx++) {
+    const ov = ovRails[ovIdx]!
+    const ovMid = polylineMidpoint(ov.line)
+    for (let baseIdx = 0; baseIdx < baseRails.length; baseIdx++) {
+      const b = baseRails[baseIdx]!
+      if (b.id === ov.id) {
+        railPairs.push({ ovIdx, baseIdx, score: -1 })
+        continue
+      }
+      if (b.kind !== ov.kind || b.line.length < 2 || ov.line.length < 2) continue
+      const bStart = b.line[0]!
+      const bEnd = b.line.at(-1)!
+      const ovStart = ov.line[0]!
+      const ovEnd = ov.line.at(-1)!
+      const dMid = dist(baseRailMids[baseIdx]!, ovMid)
+      if (dMid > 2.0) continue
+      const fwd = Math.max(dist(bStart, ovStart), dist(bEnd, ovEnd))
+      const rev = Math.max(dist(bStart, ovEnd), dist(bEnd, ovStart))
+      const endDist = Math.min(fwd, rev)
+      if (endDist <= 2.0) railPairs.push({ ovIdx, baseIdx, score: endDist + dMid })
+    }
+  }
+  railPairs.sort((a, b) => a.score - b.score || a.ovIdx - b.ovIdx || a.baseIdx - b.baseIdx)
+  const matchedBaseRail = new Set<number>()
+  const matchedOvRail = new Set<number>()
+  for (const { ovIdx, baseIdx } of railPairs) {
+    if (matchedOvRail.has(ovIdx) || matchedBaseRail.has(baseIdx)) continue
+    matchedOvRail.add(ovIdx)
+    matchedBaseRail.add(baseIdx)
+    const match = baseRails[baseIdx]!
+    const ov = ovRails[ovIdx]!
+    match.name ??= ov.name
+    match.gauge ??= ov.gauge
+    if (match.electrified === undefined) match.electrified = ov.electrified
+    if (match.overhead === undefined) match.overhead = ov.overhead
+  }
+  const railways: GeoRailway[] = [...baseRails]
+  for (let ovIdx = 0; ovIdx < ovRails.length; ovIdx++) {
+    if (matchedOvRail.has(ovIdx)) continue
+    const ov = ovRails[ovIdx]!
+    railways.push({
+      ...ov,
+      line: [...ov.line],
+      ...(ov.levels ? { levels: [...ov.levels] } : {}),
+    })
+  }
 
   // Merge POIs one-to-one against original base POIs using kind-specific tolerances and nearest matching.
-  const basePois: GeoPoi[] = (base.pois ?? []).map((p) => ({ ...p, ...(p.lines ? { lines: [...p.lines] } : {}) }))
+  const basePois: GeoPoi[] = (base.pois ?? []).map((p) => ({
+    ...p,
+    ...(p.lines ? { lines: [...p.lines] } : {}),
+  }))
   const ovPois = aligned.pois ?? []
   const poiPairs: { ovIdx: number; baseIdx: number; distance: number }[] = []
   for (let ovIdx = 0; ovIdx < ovPois.length; ovIdx++) {
@@ -564,6 +679,34 @@ export function mergeGeoScenes(base: GeoScene, overlay: GeoScene, options: Merge
     pois.push({ ...ov, ...(ov.lines ? { lines: [...ov.lines] } : {}) })
   }
 
+  // Deduplicate co-located trees within 2.5 m against original base trees only.
+  const baseTrees: GeoTree[] = (base.treePoints ?? []).map((t) => ({ ...t }))
+  const ovTrees = aligned.treePoints ?? []
+  const treePairs: { ovIdx: number; baseIdx: number; distance: number }[] = []
+  for (let ovIdx = 0; ovIdx < ovTrees.length; ovIdx++) {
+    const ov = ovTrees[ovIdx]!
+    for (let baseIdx = 0; baseIdx < baseTrees.length; baseIdx++) {
+      const distance = dist(baseTrees[baseIdx]!.at, ov.at)
+      if (distance <= 2.5) treePairs.push({ ovIdx, baseIdx, distance })
+    }
+  }
+  treePairs.sort((a, b) => a.distance - b.distance || a.ovIdx - b.ovIdx || a.baseIdx - b.baseIdx)
+  const matchedBaseTree = new Set<number>()
+  const matchedOvTree = new Set<number>()
+  for (const { ovIdx, baseIdx } of treePairs) {
+    if (matchedOvTree.has(ovIdx) || matchedBaseTree.has(baseIdx)) continue
+    matchedOvTree.add(ovIdx)
+    matchedBaseTree.add(baseIdx)
+    const match = baseTrees[baseIdx]!
+    const ov = ovTrees[ovIdx]!
+    match.height ??= ov.height
+    match.species ??= ov.species
+  }
+  const treePoints: GeoTree[] = [...baseTrees]
+  for (let ovIdx = 0; ovIdx < ovTrees.length; ovIdx++) {
+    if (!matchedOvTree.has(ovIdx)) treePoints.push({ ...ovTrees[ovIdx]! })
+  }
+
   const water = base.water ?? aligned.water
   const trees =
     base.trees !== undefined && aligned.trees !== undefined
@@ -579,6 +722,7 @@ export function mergeGeoScenes(base: GeoScene, overlay: GeoScene, options: Merge
     ...(canals.length ? { canals } : {}),
     ...(pois.length ? { pois } : {}),
     ...(railways.length ? { railways } : {}),
+    ...(treePoints.length ? { treePoints } : {}),
     ...(water ? { water } : {}),
     ...(trees !== undefined ? { trees } : {}),
     ...(warnings.length ? { warnings } : {}),

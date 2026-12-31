@@ -1,7 +1,7 @@
 /** Assemble a validated formhouse Scenery from a normalized GeoScene. */
 import { area, pointInPolygon } from '../house/plan.js'
 import type { House, P2, Rect } from '../house/schema.js'
-import { corners, meet, onPlan } from '../scenery/box.js'
+import { corners, farFrom, meet, onPlan } from '../scenery/box.js'
 import { checkScenery } from '../scenery/check.js'
 import { LARGEST_SIZE, MOST_CHANGES } from '../scenery/fields.js'
 import { flight } from '../scenery/grades.js'
@@ -9,8 +9,9 @@ import { nearestOn } from '../scenery/ground.js'
 import { isThingId, thingHalf } from '../scenery/outside/ids.js'
 import { joinedWays, walksFrom } from '../scenery/layouts/network.js'
 import { clearOf } from '../scenery/layouts/plots.js'
-import type { Drawn, PlacedThing, Streets } from '../scenery/layouts/types.js'
+import type { Drawn, PlacedThing, PlacedTree, RailTrack, Streets } from '../scenery/layouts/types.js'
 import type { Plot, PlotChange, Scenery } from '../scenery/schema.js'
+import { HABITS, isSpecies, type Species } from '../scenery/species.js'
 import { banksOf } from '../scenery/water/canals.js'
 import { crossOf, lengthOf, wayId } from '../scenery/ways.js'
 import { buildGeoHouse } from './house.js'
@@ -26,7 +27,17 @@ import {
   simplifyPolyline,
   slugId,
 } from './project.js'
-import type { GeoImportResult, GeoOpen, GeoPoi, GeoScene, GeoWay, ImportedHouse, ImportOptions } from './types.js'
+import type {
+  GeoImportResult,
+  GeoOpen,
+  GeoPoi,
+  GeoRailway,
+  GeoScene,
+  GeoTree,
+  GeoWay,
+  ImportedHouse,
+  ImportOptions,
+} from './types.js'
 
 const MAX_WAYS = 80
 const MAX_WAY_POINTS = 1200
@@ -35,6 +46,10 @@ const MAX_CHAIN_POINTS = 150
 const CHAIN_SNAP_DIST = 0.05
 const MAX_CANALS = 32
 const MAX_CANAL_POINTS = 320
+const MAX_RAILS = 60
+const MAX_RAIL_POINTS = 950
+const MAX_RAIL_LENGTH = 3900
+const MAX_TREES = 300
 const MAX_OPEN = 40
 const MAX_THINGS = 60
 const MAX_SCENERY_HOUSES = 200
@@ -328,14 +343,24 @@ function prepareWays(
       ? chained.map((w) =>
           w.is === 'footpath' &&
           ((w.wide !== undefined && w.wide >= 2.2) || !GENERIC_FOOTPATH_NAMES.has(w.name.trim().toLowerCase()))
-            ? { ...w, is: 'alley' as const, ...(w.wide === undefined ? { wide: 2.5 } : {}) }
+            ? {
+                ...w,
+                is: 'alley' as const,
+                ...(w.wide === undefined ? { wide: 2.5 } : {}),
+              }
             : w,
         )
       : chained
 
   // Prioritize drivable streets/lanes closest to the origin so dense OSM areas keep the main road
   // network rather than filling the 80-way cap with peripheral sidewalks. Reserve 1 slot for Square Link.
-  const KIND_PRIORITY: Record<string, number> = { street: 0, lane: 1, alley: 2, footpath: 3, stairs: 4 }
+  const KIND_PRIORITY: Record<string, number> = {
+    street: 0,
+    lane: 1,
+    alley: 2,
+    footpath: 3,
+    stairs: 4,
+  }
   const wayNearOrigin = (w: GeoWay) => Math.min(...w.line.map((p) => dist([0, 0], p)))
   const prioritized = [...preparedRaw].sort((a, b) => {
     const pa = KIND_PRIORITY[a.is ?? 'lane'] ?? 2
@@ -418,7 +443,13 @@ function prepareWays(
   const joinWithSquare = (list: Streets['ways']): Streets['ways'] =>
     joinedWays([
       ...list,
-      { id: 'square', name: '', is: 'lane' as const, wide: 0, line: [...square, square[0]!] },
+      {
+        id: 'square',
+        name: '',
+        is: 'lane' as const,
+        wide: 0,
+        line: [...square, square[0]!],
+      },
     ]).slice(0, -1)
 
   const checkConnected = (ways: Streets['ways']) => walksFrom(square, joinWithSquare(ways))
@@ -654,7 +685,10 @@ function houseInPlot(house: House, shiftX: number, shiftY: number): House {
         roundCm(house.scene.plot[2] + shiftX),
         roundCm(house.scene.plot[3] + shiftY),
       ],
-      zones: house.scene.zones.map((z) => ({ ...z, outline: z.outline.map(move) })),
+      zones: house.scene.zones.map((z) => ({
+        ...z,
+        outline: z.outline.map(move),
+      })),
     },
     floors: house.floors.map((f) => ({
       ...f,
@@ -669,7 +703,10 @@ function houseInPlot(house: House, shiftX: number, shiftY: number): House {
         roundCm(r.rect[2] + shiftX),
         roundCm(r.rect[3] + shiftY),
       ],
-      items: r.items.map((item) => ({ ...item, position: move(item.position) })),
+      items: r.items.map((item) => ({
+        ...item,
+        position: move(item.position),
+      })),
     })),
   }
 }
@@ -682,7 +719,13 @@ function attachPlotToStreet(
   halfSize: number,
   isClear: (box: { at: P2; rotation: number; half: P2 }) => boolean,
   existingPlots: Plot[],
-): { box: { at: P2; rotation: number; half: P2 }; wayId?: string; frontYard: number } | undefined {
+):
+  | {
+      box: { at: P2; rotation: number; half: P2 }
+      wayId?: string
+      frontYard: number
+    }
+  | undefined {
   const candidates: { id?: string; line: P2[]; maxDist: number }[] = [
     ...ways
       .filter((w) => w.is !== 'footpath' && w.is !== 'stairs')
@@ -690,7 +733,11 @@ function attachPlotToStreet(
     { id: undefined, line: squareRim, maxDist: 3.8 },
   ]
 
-  const baseBox = { at: imported.at, rotation: imported.rotation, half: imported.half }
+  const baseBox = {
+    at: imported.at,
+    rotation: imported.rotation,
+    half: imported.half,
+  }
   const inBoundsAndClear = (box: { at: P2; rotation: number; half: P2 }) =>
     corners(box).every((p) => Math.max(Math.abs(p[0]), Math.abs(p[1])) < halfSize - 1) && isClear(box)
   const fits = (box: { at: P2; rotation: number; half: P2 }) =>
@@ -768,7 +815,7 @@ function polylineMeetsPolygon(line: readonly P2[], poly: readonly P2[]): boolean
   return false
 }
 
-/** Compute a common vertical offset so relative road levels and building grounds stay inside formhouse's [0, 60] / [-2, 60] limits. */
+/** Compute a common vertical offset so relative road/rail levels and building grounds stay inside formhouse's [0, 60] / [-2, 60] limits. */
 function verticalOffsetFor(
   scene: GeoScene,
   activeBuildings: readonly GeoScene['buildings'][number][],
@@ -790,6 +837,14 @@ function verticalOffsetFor(
         if (z < minRoadZ) minRoadZ = z
         if (z > maxRoadZ) maxRoadZ = z
       }
+    }
+  }
+  for (const r of scene.railways ?? []) {
+    if (!r.levels || r.levels.length !== r.line.length) continue
+    for (const z of r.levels) {
+      if (!Number.isFinite(z)) continue
+      if (z < minRoadZ) minRoadZ = z
+      if (z > maxRoadZ) maxRoadZ = z
     }
   }
   if (Number.isFinite(minRoadZ) && (minRoadZ < 0 || maxRoadZ > 60)) return roundCm(minRoadZ)
@@ -876,11 +931,26 @@ function poiPieceSpec(poi: GeoPoi): PoiPieceSpec | undefined {
     case 'fountain':
       return { from: 'fountain', half: thingHalf('fountain'), priority: 1 }
     case 'newsstand':
-      return { from: 'newsstand', setback: 1.45, half: thingHalf('newsstand'), priority: 2 }
+      return {
+        from: 'newsstand',
+        setback: 1.45,
+        half: thingHalf('newsstand'),
+        priority: 2,
+      }
     case 'mailbox':
-      return { from: 'mailbox', setback: 0.78, half: thingHalf('mailbox'), priority: 3 }
+      return {
+        from: 'mailbox',
+        setback: 0.78,
+        half: thingHalf('mailbox'),
+        priority: 3,
+      }
     case 'hydrant':
-      return { from: 'hydrant', setback: 0.7, half: thingHalf('hydrant'), priority: 3 }
+      return {
+        from: 'hydrant',
+        setback: 0.7,
+        half: thingHalf('hydrant'),
+        priority: 3,
+      }
     case 'bench':
       return { from: 'bench', half: thingHalf('bench'), priority: 4 }
     default:
@@ -1009,7 +1079,10 @@ function placePoiThings(
     )
     .sort((a, b) => a.spec.priority - b.spec.priority || dist([0, 0], a.poi.at) - dist([0, 0], b.poi.at))
 
-  const placed: { thing: PlacedThing; box: { at: P2; rotation: number; half: P2 } }[] = []
+  const placed: {
+    thing: PlacedThing
+    box: { at: P2; rotation: number; half: P2 }
+  }[] = []
 
   const isSpotClear = (at: P2, rotation: number, spec: PoiPieceSpec): boolean => {
     const thingBox = { at, rotation, half: spec.half }
@@ -1105,10 +1178,170 @@ function placePoiThings(
       ...(label ? { name: label } : {}),
       ...(spec.options && Object.keys(spec.options).length ? { options: spec.options } : {}),
     }
-    placed.push({ thing, box: { at: chosen.at, rotation: chosen.rotation, half: spec.half } })
+    placed.push({
+      thing,
+      box: { at: chosen.at, rotation: chosen.rotation, half: spec.half },
+    })
   }
 
   return placed.map((entry) => entry.thing)
+}
+
+const SPECIES_PATTERNS: readonly [RegExp, Species][] = [
+  [/\b(acer|maple|ahorn|érable|liquidambar)\b/, 'maple'],
+  [/\b(betula|birch|birke|bouleau)\b/, 'birch'],
+  [/\b(populus|poplar|pappel|aspen|peuplier)\b/, 'poplar'],
+  [/\b(salix|willow|weide|saule)\b/, 'willow'],
+  [/\b(prunus|cherry|kirsche|malus|apple|pyrus|pear|magnolia|blossom|sakura|crataegus)\b/, 'cherry'],
+  [/\b(olea|olive|olivenbaum)\b/, 'olive'],
+  [/\b(pinus|pine|kiefer|pinie|stone-pine)\b/, 'stone-pine'],
+  [/\b(cupressus|cypress|zypresse|thuja|chamaecyparis|taxus|yew|juniperus)\b/, 'cypress'],
+  [/\b(larix|larch|lärche)\b/, 'larch'],
+  [/\b(picea|spruce|fichte|abies|fir|tanne|pseudotsuga|douglas|cedrus|cedar|needleleaved|conifer)\b/, 'spruce'],
+  [/\b(phoenix|washingtonia|trachycarpus|cocos|arecaceae|palm|palme)\b/, 'palm'],
+  [/\b(acacia|robinia|gleditsia|mimosa|akazie)\b/, 'acacia'],
+  [/\b(adansonia|baobab)\b/, 'baobab'],
+  [/\b(bambusa|phyllostachys|bamboo|bambus)\b/, 'bamboo'],
+  [/\b(carnegiea|saguaro|cactus)\b/, 'saguaro'],
+  [
+    /\b(quercus|oak|eiche|chêne|fagus|beech|buche|tilia|linden|lime|linde|platanus|plane|platane|aesculus|chestnut|kastanie|ulmus|elm|ulme|fraxinus|ash|esche|carpinus|hornbeam|hainbuche|alnus|alder|erle|juglans|walnut|broadleaved)\b/,
+    'oak',
+  ],
+]
+
+/** Map an OSM species, genus, or leaf_type tag to a valid formhouse tree species. */
+function mapOsmTreeSpecies(raw?: string): Species | undefined {
+  if (!raw) return undefined
+  const s = raw.trim().toLowerCase()
+  if (!s) return undefined
+  if (isSpecies(s)) return s
+  for (const [pattern, species] of SPECIES_PATTERNS) {
+    if (pattern.test(s)) return species
+  }
+  return undefined
+}
+
+/** Allocate a unique ID for a rail track that cannot collide with reserved outside or plot IDs. */
+function makeUniqueRailId(raw: string, usedIds: Set<string>, ways: Streets['ways'], garden: boolean): string {
+  const base = slugId(raw, 'rail').slice(0, 52)
+  const isReserved = (id: string) =>
+    isThingId(id, ways, garden) ||
+    /^square(-\d+)?$/.test(id) ||
+    /^block-\d+-\d+/.test(id) ||
+    ways.some((w) => id.startsWith(`${w.id}-`) && /^[lr]\d+$/.test(id.slice(w.id.length + 1)))
+  const safeBase = isReserved(base) ? `rail-${base}`.slice(0, 52) : base
+  let id = safeBase
+  for (let n = 2; usedIds.has(id) || isReserved(id); n++) {
+    id = `${safeBase}-${n}`
+  }
+  usedIds.add(id)
+  return id
+}
+
+/** Clip, simplify, and validate real-world railways/trams into `layout.rails`. */
+function prepareRails(
+  rawRails: readonly GeoRailway[],
+  clipRect: Rect,
+  usedIds: Set<string>,
+  ways: Streets['ways'],
+  garden: boolean,
+  warnings: string[],
+): RailTrack[] {
+  if (!rawRails.length) return []
+  const rails: RailTrack[] = []
+  let railPoints = 0
+  let railLength = 0
+  for (const raw of rawRails) {
+    if (rails.length >= MAX_RAILS) break
+    const rawLevels = raw.levels && raw.levels.length === raw.line.length ? raw.levels : undefined
+    const runs = clipPolyline(raw.line, clipRect, rawLevels)
+    for (const run of runs) {
+      if (rails.length >= MAX_RAILS) break
+      const simplified = simplifyPolyline(run.line, 0.4, run.levels, 0.15)
+      const clampedAny = Boolean(simplified.levels?.some((z) => z < 0 || z > 60))
+      const cleaned = dedupLine(simplified.line, simplified.levels)
+      if (cleaned.line.length < 2 || cleaned.line.length > 120) continue
+      const len = lengthOf(cleaned.line)
+      if (len < 2) continue
+      if (railPoints + cleaned.line.length > MAX_RAIL_POINTS || railLength + len > MAX_RAIL_LENGTH) continue
+      const id = makeUniqueRailId(raw.id || raw.name || raw.kind || 'rail', usedIds, ways, garden)
+      if (clampedAny) warnings.push(`Clamped out-of-range elevation levels on rail "${id}" to [0, 60] m`)
+      const gauge =
+        raw.gauge !== undefined && Number.isFinite(raw.gauge)
+          ? roundMm(clamp(raw.gauge > 20 ? raw.gauge / 1000 : raw.gauge, 0.6, 2.0))
+          : undefined
+      rails.push({
+        id,
+        line: cleaned.line,
+        kind: raw.kind,
+        ...(gauge !== undefined ? { gauge } : {}),
+        ...(raw.electrified !== undefined ? { electrified: raw.electrified } : {}),
+        ...(raw.overhead !== undefined ? { overhead: raw.overhead } : {}),
+        ...(cleaned.levels ? { levels: cleaned.levels } : {}),
+      })
+      railPoints += cleaned.line.length
+      railLength += len
+    }
+  }
+  return rails
+}
+
+/** Filter and convert real-world OSM tree nodes into explicit `layout.trees` clear of roads, plots, canals and things. */
+function placeGeoTrees(
+  rawTrees: readonly GeoTree[],
+  ways: Streets['ways'],
+  plots: readonly Plot[],
+  sites: NonNullable<Streets['sites']>,
+  canals: NonNullable<Streets['canals']>,
+  things: readonly PlacedThing[],
+  rails: readonly RailTrack[],
+  half: number,
+): PlacedTree[] {
+  if (!rawTrees.length) return []
+  const limit = half - 1.5
+  const canalBanks = canals.map((c) => {
+    const poly = banksOf(c)
+    return { poly, ring: [...poly, poly[0]!] as P2[] }
+  })
+  const thingBoxes = things.map((t) => ({
+    at: t.at,
+    rotation: t.rotation,
+    half: thingHalf(t.from, t.options),
+  }))
+
+  const ranked = rawTrees
+    .filter(
+      (t) =>
+        Number.isFinite(t.at[0]) && Number.isFinite(t.at[1]) && Math.abs(t.at[0]) < limit && Math.abs(t.at[1]) < limit,
+    )
+    .sort((a, b) => dist([0, 0], a.at) - dist([0, 0], b.at))
+
+  const placed: PlacedTree[] = []
+  for (const tree of ranked) {
+    if (placed.length >= MAX_TREES) break
+    const at: P2 = [roundMm(tree.at[0]), roundMm(tree.at[1])]
+    if (plots.some((p) => farFrom(p, at) < 0.8)) continue
+    if (sites.some((s) => farFrom(s, at) < 0.8)) continue
+    if (canalBanks.some((b) => pointInPolygon(at, b.poly) || nearestOn(b.ring, at).far < 0.5)) continue
+    if (ways.some((w) => nearestOn(w.line, at).far < w.wide / 2 + 0.5)) continue
+    if (thingBoxes.some((box) => farFrom(box, at) < 0.6)) continue
+    if (rails.some((r) => nearestOn(r.line, at).far < (r.gauge ?? 1.435) / 2 + (r.kind === 'tram' ? 0.7 : 1.1)))
+      continue
+    if (placed.some((other) => dist(other.at, at) < 1.2)) continue
+
+    const species = mapOsmTreeSpecies(tree.species)
+    const naturalHeight = species ? HABITS[species].height : 9
+    const size =
+      tree.height !== undefined && Number.isFinite(tree.height) && tree.height > 0
+        ? roundCm(clamp(tree.height / naturalHeight, 0.4, 2.0))
+        : undefined
+    placed.push({
+      at,
+      ...(size !== undefined ? { size } : {}),
+      ...(species ? { species } : {}),
+    })
+  }
+  return placed
 }
 
 /** Build a validated formhouse Scenery + ImportedHouse[] from any normalized GeoScene. */
@@ -1135,6 +1368,10 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
     zOffset !== 0
       ? scene.ways.map((w) => (w.levels ? { ...w, levels: w.levels.map((z) => roundCm(z - zOffset)) } : w))
       : scene.ways
+  const shiftedRailways =
+    zOffset !== 0 && scene.railways
+      ? scene.railways.map((r) => (r.levels ? { ...r, levels: r.levels.map((z) => roundCm(z - zOffset)) } : r))
+      : scene.railways
   const shiftedElevationAt =
     options.elevationAt && zOffset !== 0
       ? (east: number, north: number) => roundCm(options.elevationAt!(east, north) - zOffset)
@@ -1144,7 +1381,12 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
       ? rawActiveBuildings.map((b) => (b.ground !== undefined ? { ...b, ground: roundCm(b.ground - zOffset) } : b))
       : rawActiveBuildings
   const resultOrigin =
-    zOffset !== 0 ? { ...scene.origin, elevation: roundCm(scene.origin.elevation + zOffset) } : { ...scene.origin }
+    zOffset !== 0
+      ? {
+          ...scene.origin,
+          elevation: roundCm(scene.origin.elevation + zOffset),
+        }
+      : { ...scene.origin }
 
   const usedIds = new Set<string>()
   const open = prepareOpen(scene.open, clipRect, usedIds)
@@ -1164,7 +1406,11 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
       if (cleaned.length < 2 || cleaned.length > 70 || canalPoints + cleaned.length > MAX_CANAL_POINTS) continue
       const id = makeUniqueId(raw.id ?? raw.name ?? 'canal', usedIds, 'canal')
       if (['sea', 'river', 'lake'].includes(id)) continue
-      const candidate = { id, line: cleaned, wide: roundCm(clamp(raw.wide, 2, 40)) }
+      const candidate = {
+        id,
+        line: cleaned,
+        wide: roundCm(clamp(raw.wide, 2, 40)),
+      }
       const banks = banksOf(candidate)
       if (!isSimplePolygon(banks) || open.some((o) => polygonsOverlap(o.outline, banks))) continue
       if (elevatedWays.some((w) => polylineMeetsPolygon(w.line, banks))) {
@@ -1195,12 +1441,15 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
     houses.push(built)
   }
 
+  const rails = prepareRails(shiftedRailways ?? [], clipRect, usedIds, ways, garden, warnings)
+
   // Place converted houses onto explicit non-overlapping scenery plots inside bounds.
   const maxHouses = clamp(options.maxHouses ?? MAX_SCENERY_HOUSES, 0, Math.min(MAX_SCENERY_HOUSES, MOST_CHANGES))
   const streetsForCheck: Streets = {
     open,
     ways,
     ...(canals.length ? { canals } : {}),
+    ...(rails.length ? { rails } : {}),
     ...(options.frontage ? { frontage: options.frontage } : {}),
   }
   // Include buffered canal bank outlines so plots stay clear of canals by >= 1 m (matching `placedFaults`).
@@ -1242,9 +1491,12 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
   const baseUsedIds = new Set(usedIds)
   const rebuildThings = (currentSites: NonNullable<Streets['sites']>): PlacedThing[] =>
     placePoiThings(scene.pois ?? [], ways, open, plots, canals, half, new Set(baseUsedIds), garden, currentSites)
+  const rebuildTrees = (currentSites: NonNullable<Streets['sites']>, currentThings: PlacedThing[]): PlacedTree[] =>
+    placeGeoTrees(scene.treePoints ?? [], ways, plots, currentSites, canals, currentThings, rails, half)
 
   const sites = stationAt(0)
   const things = rebuildThings(sites)
+  const placedTrees = rebuildTrees(sites, things)
 
   // If no ways have custom levels, compute gentle hill range from building ground heights.
   const hasLevels = ways.some((w) => w.levels)
@@ -1262,8 +1514,13 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
     ...(sites.length ? { sites } : {}),
     plots,
     ...(things.length ? { things } : {}),
+    ...(placedTrees.length ? { trees: placedTrees } : {}),
+    ...(rails.length ? { rails } : {}),
     houses: plots.length,
   }
+
+  const woodlandTrees =
+    scene.trees !== undefined ? Math.max(0, Math.round(scene.trees) - (scene.treePoints?.length ?? 0)) : 0
 
   const scenery: Scenery = {
     version: 0,
@@ -1278,7 +1535,6 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
     },
     ...(scene.water ? { water: scene.water } : {}),
     layout,
-    ...(scene.trees !== undefined ? { trees: clamp(Math.round(scene.trees), 0, 400) } : {}),
     ...(Object.keys(changes).length ? { changes } : {}),
   }
 
@@ -1305,12 +1561,18 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
         const nextThings = rebuildThings(nextSites)
         if (nextThings.length) layout.things = nextThings
         else delete layout.things
+        const nextTrees = rebuildTrees(nextSites, nextThings)
+        if (nextTrees.length) layout.trees = nextTrees
+        else delete layout.trees
       } else {
         delete layout.sites
         delete scenery.landmark
         const nextThings = rebuildThings([])
         if (nextThings.length) layout.things = nextThings
         else delete layout.things
+        const nextTrees = rebuildTrees([], nextThings)
+        if (nextTrees.length) layout.trees = nextTrees
+        else delete layout.trees
       }
       continue
     }
@@ -1408,7 +1670,26 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
       if (!layout.things.length) delete layout.things
       fixed = true
     }
+    // If procedural water or layout bounds overlapped specific explicit trees, drop only those trees cleanly.
+    const badTreeIndices = new Set<number>()
+    for (const p of problems) {
+      if (p.path[0] === 'layout' && p.path[1] === 'trees' && typeof p.path[2] === 'number') {
+        badTreeIndices.add(p.path[2])
+      }
+    }
+    if (badTreeIndices.size && layout.trees) {
+      layout.trees = layout.trees.filter((_, idx) => !badTreeIndices.has(idx))
+      if (!layout.trees.length) delete layout.trees
+      fixed = true
+    }
     if (!fixed) break
+  }
+
+  // Recompute scenery.trees after cleanup so dropped explicit trees never trigger default procedural trees.
+  if (scene.treePoints?.length) {
+    scenery.trees = clamp(Math.round((layout.trees?.length ?? 0) + woodlandTrees), 0, 400)
+  } else if (scene.trees !== undefined) {
+    scenery.trees = clamp(Math.round(scene.trees), 0, 400)
   }
 
   return {
@@ -1428,6 +1709,8 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
       pois: scene.pois?.length ?? 0,
       placedThings: layout.things?.length ?? 0,
       railways: scene.railways?.length ?? 0,
+      placedRails: layout.rails?.length ?? 0,
+      placedTrees: layout.trees?.length ?? 0,
     },
   }
 }

@@ -39,7 +39,7 @@ function overlaps(a: P2[], b: P2[]) {
 
 /** Check the drawing before doing any work proportional to the length of the streets. */
 export function drawingFaults(drawing: Drawn): Fault[] {
-  const { square, open, ways, sites = [], plots = [], things = [] } = drawing
+  const { square, open, ways, sites = [], plots = [], things = [], rails = [] } = drawing
   const faults: Fault[] = []
   const fault = (item: unknown, key: string, message: string) =>
     faults.push({ item, key, message: 'layout: ' + message })
@@ -68,6 +68,15 @@ export function drawingFaults(drawing: Drawn): Fault[] {
       fault(canal, 'line', 'keep both banks apart, without repeated points or a bend that folds back on itself')
   }
   for (const one of [...sites, ...plots, ...things]) take(one, 'id', one.id)
+  if (rails.reduce((n, r) => n + r.line.length, 0) > 1000 || rails.reduce((n, r) => n + lengthOf(r.line), 0) > 4000)
+    fault(drawing, 'rails', 'use at most 1000 points and 4000 metres of rails')
+  for (const rail of rails) {
+    take(rail, 'id', rail.id)
+    if (rail.levels && rail.levels.length !== rail.line.length)
+      fault(rail, 'levels', 'give one height per point on the rail track')
+    if (rail.line.some((p, i) => i && p.every((v, k) => mm(v) === mm(rail.line[i - 1]![k]!))))
+      fault(rail, 'line', 'leave out repeated points')
+  }
   const graded = ways.some((way) => way.levels || way.is === 'stairs')
   const wayRefs: { id: string }[] = []
   for (const way of ways) {
@@ -107,6 +116,14 @@ export function drawingFaults(drawing: Drawn): Fault[] {
       /^block-\d+-\d+/.test(thing.id)
     )
       fault(thing, 'id', `the id "${thing.id}" is reserved for generated outside objects, choose another one`)
+  }
+  for (const rail of rails) {
+    if (
+      isThingId(rail.id, wayRefs, drawing.frontage === 'garden') ||
+      /^square(-\d+)?$/.test(rail.id) ||
+      /^block-\d+-\d+/.test(rail.id)
+    )
+      fault(rail, 'id', `the id "${rail.id}" is reserved for generated outside objects, choose another one`)
   }
   if (ways.reduce((n, w) => n + w.line.length, 0) > 1200 || ways.reduce((n, w) => n + lengthOf(w.line), 0) > 12000)
     fault(drawing, 'ways', 'use at most 1200 points and 12000 metres of ways')
@@ -215,6 +232,7 @@ export function placedFaults(
     rotation: thing.rotation,
     half: thingHalf(thing.from, thing.options),
   }))
+  const activePlots = drawing.plots ? plots : used
   for (const [i, thing] of (drawing.things ?? []).entries()) {
     if (plots.some((plot) => plot.id === thing.id))
       fault(thing, 'id', `a house has the id "${thing.id}" already, choose another one for the thing`)
@@ -230,11 +248,34 @@ export function placedFaults(
     const inGround = corners(box).every((p) => Math.max(...p.map(Math.abs)) < size / 2)
     const dry = !water?.isNear(box, 0.2)
     const offRoad = !ways.some((way) => samplePts.some((p) => nearestOn(way.line, p).far < way.wide / 2 - 0.05))
-    const activePlots = drawing.plots ? plots : used
     const clearOfBuilt = !activePlots.some((plot) => meet(box, plot)) && !sites.some((site) => meet(box, site))
     const clearOfThings = !thingBoxes.slice(0, i).some((other) => meet(box, other))
     if (!inGround || !dry || !offRoad || !clearOfBuilt || !clearOfThings)
       fault(thing, 'at', `put "${thing.id}" on free dry land inside the ground`)
+  }
+  const rails = streets!.rails ?? []
+  const treePts: P2[] = []
+  for (const [i, tree] of (drawing.trees ?? []).entries()) {
+    const at = streets!.trees?.[i]?.at ?? (tree.at.map(mm) as P2)
+    const inGround = Math.max(Math.abs(at[0]), Math.abs(at[1])) < size / 2
+    const dry = !water || water.off(at) >= 0.3
+    const offRoad = ways.every((w) => nearestOn(w.line, at).far >= w.wide / 2 + 0.35)
+    const offRail = rails.every((r) => r.kind === 'tram' || nearestOn(r.line, at).far >= (r.gauge ?? 1.435) / 2 + 1.0)
+    const clearOfBuilt =
+      !used.some((plot) => farFrom(plot, at) < 0.4) &&
+      !sites.some((site) => farFrom(site, at) < 0.4) &&
+      !thingBoxes.some((box) => farFrom(box, at) < 0.3)
+    const unique = treePts.every((prev) => lengthOf([prev, at]) >= 0.5)
+    treePts.push(at)
+    if (!inGround || !dry || !offRoad || !offRail || !clearOfBuilt || !unique)
+      fault(tree, 'at', 'put each tree on free dry land clear of roads, rails, buildings and other trees')
+  }
+  for (const [i, rail] of (drawing.rails ?? []).entries()) {
+    if (plots.some((plot) => plot.id === rail.id))
+      fault(rail, 'id', `a house has the id "${rail.id}" already, choose another one for the rail`)
+    const line = rails[i]?.line ?? rail.line
+    if (line.some((p) => Math.max(Math.abs(p[0]), Math.abs(p[1])) > size / 2 + 1))
+      fault(rail, 'line', `keep "${rail.id}" within the ground`)
   }
   if (!drawing.plots) return faults
   // A landmark is where its site is, which has been looked at.

@@ -18,10 +18,13 @@ export { LAYOUTS }
 export function freezeLayout(grown: Grown): Drawn {
   if (!grown.layout) throw new Error('Only a place with layout can keep its streets')
   // What stands on a site follows from the scenery, as every other house does.
-  return structuredClone({ ...grown.layout, plots: grown.plots.filter((plot) => !plot.site) })
+  return structuredClone({
+    ...grown.layout,
+    plots: grown.plots.filter((plot) => !plot.site),
+  })
 }
 
-function drawn({ square, open, ways, canals, sites, plots, things, frontage }: Drawn): Streets {
+function drawn({ square, open, ways, canals, sites, plots, things, trees, rails, frontage }: Drawn): Streets {
   return {
     open: open ?? [{ id: 'square', outline: square, is: 'square' }],
     ways: ways.map(({ name, line, id = wayId(name), wide = 4, is = 'lane', ...rest }) => ({
@@ -37,6 +40,8 @@ function drawn({ square, open, ways, canals, sites, plots, things, frontage }: D
     ...(sites && { sites }),
     ...(plots && { plots }),
     ...(things && { things }),
+    ...(trees && { trees: trees.map((tree) => ({ ...tree, at: tree.at.map(mm) as P2 })) }),
+    ...(rails && { rails: rails.map((rail) => ({ ...rail, line: rail.line.map((p) => p.map(mm) as P2) })) }),
   }
 }
 
@@ -47,7 +52,13 @@ export function streetsOf(ask: Ask, said: LayoutSaid) {
   const square = streets.open[0]!.outline
   const ways = joinedWays([
     ...streets.ways,
-    { id: 'square', name: '', is: 'lane' as const, wide: 0, line: [...square, square[0]!] },
+    {
+      id: 'square',
+      name: '',
+      is: 'lane' as const,
+      wide: 0,
+      line: [...square, square[0]!],
+    },
   ]).slice(0, -1)
   const out = (p: P2) => Math.max(...p.map(Math.abs)) >= ask.size / 2
   for (const way of ways) {
@@ -95,7 +106,13 @@ export function networkOf(ask: Ask): Plan {
   return {
     streets,
     houses,
-    square: { radius, level: Math.min(size / 3, radius + 8), off, lamps: spots(3.65, 13), stalls: spots(4.5, 4) },
+    square: {
+      radius,
+      level: Math.min(size / 3, radius + 8),
+      off,
+      lamps: spots(3.65, 13),
+      stalls: spots(4.5, 4),
+    },
     paving,
     ways,
     core: () =>
@@ -133,7 +150,12 @@ export function networkOf(ask: Ask): Plan {
           gardens: 'open',
           stalls: 4,
           lamps: true,
-          ...(streets.canals && { gardens: 'none', avenue: 'round', fields: false, boats: true }),
+          ...(streets.canals && {
+            gardens: 'none',
+            avenue: 'round',
+            fields: false,
+            boats: true,
+          }),
         },
   }
 }

@@ -8,7 +8,7 @@ import type { Brush, Species } from './species.js'
 import type { Foliage, TreesSaid } from './foliage.js'
 import type { Horizon } from './horizon.js'
 import type { GroundKind } from './kinds.js'
-import type { LayoutSaid, Streets } from './layouts/types.js'
+import type { LayoutSaid, RailTrack, Streets } from './layouts/types.js'
 import type { OutsideWords } from './outside/words.js'
 import type { Used, UsesSaid } from './uses.js'
 import type { Side, WaterKind as NaturalWater, WaterSaid } from './water/words.js'
@@ -376,6 +376,8 @@ export interface Grown {
   /** Its paving. */
   square: P2[]
   ways: Way[]
+  /** Surface railway, tram and light-rail tracks. */
+  rails?: RailTrack[]
   /** Only there in a city. */
   city?: City
   /** All there are, from the square outwards. */
@@ -394,4 +396,10 @@ export interface Grown {
 /** No place has more. */
 export const MOST_HOUSES = 100
 /** What applies where the file says nothing. */
-export const USUAL = { seed: 1, size: 340, hills: 0, ways: ['Way 1', 'Way 2', 'Way 3'], outskirts: 110 }
+export const USUAL = {
+  seed: 1,
+  size: 340,
+  hills: 0,
+  ways: ['Way 1', 'Way 2', 'Way 3'],
+  outskirts: 110,
+}

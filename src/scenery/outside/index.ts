@@ -12,6 +12,7 @@ import { lastOf, toldOf } from '../districts.js'
 import { nearestOn } from '../ground.js'
 import { isTint } from '../kinds.js'
 import type { Layout } from '../layout.js'
+import type { RailTrack } from '../layouts/types.js'
 import type { Grown, Outside, Scenery, Tree } from '../schema.js'
 import { landmarks } from './church.js'
 import { aroundOf } from './around.js'
@@ -44,7 +45,10 @@ export async function withOutside(
   const { values } = rolled(overlaid(work.looks), String(layout.seed))
   const said = treesOfFile(scenery.trees)
   const local = planting(scenery.climate, kind, said)
-  const usual = { ...layout.usual, ...(local.avenue && { avenue: local.avenue }) }
+  const usual = {
+    ...layout.usual,
+    ...(local.avenue && { avenue: local.avenue }),
+  }
   const words = wordsOf(layout.seed, kind, scenery.outside, values, proposed, usual)
   const arounds = grown.houses.map((house) => aroundOf(house, plots.get(house.id)!))
   await turns.next()
@@ -53,11 +57,18 @@ export async function withOutside(
   if (layout.streets?.frontage === 'garden') for (const front of grown.fronts ?? []) site.takeBox(front)
   for (const reserved of layout.streets?.sites ?? []) site.takeBox(reserved)
   for (const lot of grown.city?.outskirts?.lots ?? []) site.takeBox(lot)
+  for (const rail of layout.streets?.rails ?? []) {
+    if (rail.kind !== 'tram') site.takeLine(rail.line, (rail.gauge ?? 1.435) + 1.8)
+  }
   const rawThings =
     typeof scenery.layout === 'object' && !('kind' in scenery.layout) ? scenery.layout.things : undefined
   const explicit: Wanted[] = (layout.streets?.things ?? []).map((thing) => {
     if (changes[thing.id] !== 'none') {
-      site.takeBox({ at: thing.at, rotation: thing.rotation, half: thingHalf(thing.from, thing.options) })
+      site.takeBox({
+        at: thing.at,
+        rotation: thing.rotation,
+        half: thingHalf(thing.from, thing.options),
+      })
     }
     return {
       id: thing.id,
@@ -102,7 +113,8 @@ export async function withOutside(
   if (words.lamps) wanted.push(...lamps(site))
   await turns.next()
   wanted.push(...trafficLights(site, words), ...onPavements(site, words))
-  const avenue = avenueOf(site, words, !!local.avenue || !!said.species)
+  const hasExplicitTrees = Boolean(layout.streets?.trees?.length)
+  const avenue = hasExplicitTrees && !words.isAsked ? [] : avenueOf(site, words, !!local.avenue || !!said.species)
   await turns.next()
   const parked = [...parkedCars(site, words)]
   wanted.push(...cars(site, { ...words, cars: words.cars - parked.length }, gardens), ...parked)
@@ -121,7 +133,11 @@ export async function withOutside(
   landmarks(grown, outside, changes)
   for (const { id } of fields)
     if (changes[id!] !== undefined && isThere({ id }))
-      work.found.push({ message: `changes "${id}": a field can only be none`, item: changes, key: id })
+      work.found.push({
+        message: `changes "${id}": a field can only be none`,
+        item: changes,
+        key: id,
+      })
   idle(
     scenery,
     layout,
@@ -130,7 +146,8 @@ export async function withOutside(
   )
   const explicitIds = new Set(explicit.map(({ id }) => id))
   const explicitBoxes = outside.things.filter((thing) => explicitIds.has(thing.id))
-  const trees = grown.trees.filter((tree) => !isInWay(tree, outside, explicitBoxes))
+  const rails = layout.streets?.rails ?? []
+  const trees = grown.trees.filter((tree) => !isInWay(tree, outside, explicitBoxes, rails))
   if (local.orchard && local.orchard !== 'none') plantedRows(site, trees, outside, local.orchard)
   if (local.brush) shelter(site, trees, outside)
   trees.push(...avenue)
@@ -139,7 +156,10 @@ export async function withOutside(
     ...grown.water,
     jetties: jetties.filter((one) => led.some(({ id }) => id === one.id) && isThere(one)),
   }
-  return { grown: { ...grown, ...(water && { water }), trees, outside }, ...(of && { of }) }
+  return {
+    grown: { ...grown, ...(water && { water }), trees, outside },
+    ...(of && { of }),
+  }
 }
 
 const isNear = (lines: readonly P2[][], tree: Tree, far: number) =>
@@ -148,6 +168,7 @@ const isInWay = (
   tree: Tree,
   { gardens, fields }: Outside,
   explicit: readonly Outside['things'][number][] = [],
+  rails: readonly RailTrack[] = [],
 ): boolean =>
   gardens.some(
     ({ path, border }) =>
@@ -155,7 +176,8 @@ const isInWay = (
       isNear(border?.lines ?? [], tree, CLEAR.border),
   ) ||
   fields.some((field) => farFrom(field, tree.at) < CLEAR.field || isNear(field.hedges ?? [], tree, CLEAR.border)) ||
-  explicit.some((thing) => farFrom(thing, tree.at) < trunkOf(tree) + 0.3)
+  explicit.some((thing) => farFrom(thing, tree.at) < trunkOf(tree) + 0.3) ||
+  rails.some((rail) => rail.kind !== 'tram' && nearestOn(rail.line, tree.at).far < (rail.gauge ?? 1.435) / 2 + 1.0)
 
 /** Changes to things that aren't there. */
 function idle({ changes = {} }: Scenery, { ways, plots, streets }: Layout, ids: string[], { found }: PieceWork): void {

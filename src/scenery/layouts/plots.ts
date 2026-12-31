@@ -23,7 +23,7 @@ export interface BesideOptions {
 }
 
 /** A street has to miss the whole rectangle, even where it just clips a rear corner. */
-export function clearOf({ ways, open, sites = [] }: Streets, banks: P2[][] = []) {
+export function clearOf({ ways, open, sites = [], rails = [] }: Streets, banks: P2[][] = []) {
   const outlines = [...open.map((place) => place.outline), ...banks]
   const edges = [...ways, ...outlines.map((outline) => ({ line: [...outline, outline[0]!], wide: 0 }))].flatMap(
     ({ line, wide }) =>
@@ -43,6 +43,25 @@ export function clearOf({ ways, open, sites = [] }: Streets, banks: P2[][] = [])
         }
       }),
   )
+  for (const rail of rails) {
+    if (rail.kind === 'tram') continue
+    const r = (rail.gauge ?? 1.435) / 2 + 1.2
+    const margin = r * Math.SQRT2
+    for (let i = 0; i < rail.line.length - 1; i++) {
+      if (rail.levels?.length === rail.line.length && rail.levels[i]! > 4 && rail.levels[i + 1]! > 4) continue
+      const a = rail.line[i]!
+      const b = rail.line[i + 1]!
+      edges.push({
+        a,
+        step: [b[0] - a[0], b[1] - a[1]] as P2,
+        r,
+        west: Math.min(a[0], b[0]) - margin,
+        east: Math.max(a[0], b[0]) + margin,
+        south: Math.min(a[1], b[1]) - margin,
+        north: Math.max(a[1], b[1]) + margin,
+      })
+    }
+  }
   return (box: Box) => {
     const {
       at: [x, y],

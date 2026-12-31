@@ -1,6 +1,6 @@
 /** A whole village from a small file, as plain data. Needs neither three.js nor a page. */
 export { LAYOUTS, freezeLayout } from './layouts/index.js'
-export type { Canal, PlacedThing, Streets, Drawn, LayoutSaid } from './layouts/types.js'
+export type { Canal, PlacedThing, PlacedTree, RailTrack, Streets, Drawn, LayoutSaid } from './layouts/types.js'
 export { blocksIn } from './layouts/network.js'
 export { plotsBeside, type BesideOptions } from './layouts/plots.js'
 export { checkScenery } from './check.js'

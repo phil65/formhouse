@@ -12,6 +12,43 @@ Other ways to generate places, rooms and trees (simulated settlers, rewrite rule
 How places, houses, rooms and furniture fit together, and what comes next there: [levels.md](levels.md).
 Papers, and what could be taken from each: [reading.md](reading.md).
 
+## Real-world neighborhoods, commercial archetypes and brands (2026-12-31)
+
+With `formhouse/geo` importing real buildings, streets, transit stops, rail tracks and street trees from OSM, Overture
+Maps and German Open LoD2, the next step is making imported neighborhoods recognizable down to individual shops,
+interiors and terrain without writing brand-specific geometry code.
+
+### Archetypes + data-driven brands + lazy interiors
+
+Instead of hardcoded per-brand algorithms (e.g. a `lidlAlgo()`), compose three layers that fit `formhouse`'s existing
+primitives:
+
+1. **~15–25 parametric building-type archetypes** (`supermarket`, `bakery`, `cafe`, `pharmacy`, `kiosk`, `petrol_station`,
+   `school`, `church`, `apartment_block`, `warehouse`, etc.) built as standard `rooms/*.room.ts`, `suites/*.suite.ts`
+   (e.g. checkout row, gondola aisles, refrigerated wall) and facade/entrance templates.
+2. **Brands as pure data (`Look` palette + fascia sign text)** rather than code: a supermarket archetype turns into
+   Lidl (`#0050aa` / `#fff000` / `#e60a14` + `LIDL`), REWE (`#cc071e` / `#ffffff` + `REWE`), or ALDI via options/look
+   values. Offline demos can ship a tiny archetype/regional palette table (or show the OSM `name` on a clean fascia),
+   while an agent in `housewizard` can pick the archetype + brand palette directly from OSM tags and street-level
+   imagery (Panoramax / Mapillary) or orthophotos (e.g. NRW DOP20).
+3. **Lazy interiors (`growInsides` on demand):** At neighborhood scale render only the exterior shell, shopfront
+   glazing and brand sign (plus an optional shallow behind-glass hint). Only generate full walkable shelves, checkouts
+   and backrooms inside the building's real polygon when the user opens or enters it.
+
+### Data-model bridges to keep in mind
+
+- **Mixed-use ground-floor tenants on `GeoBuilding`:** In OSM, shops are often point nodes inside an apartment
+  building's footprint (`shop=supermarket`, `brand=Lidl`, `name=Lidl` alongside `shop=bakery`). Attaching contained
+  commercial POI nodes to their host `GeoBuilding` (e.g. `tenants?: { name?: string; brand?: string; kind: string; at: P2 }[]`)
+  unlocks mixed-use ground floors for both deterministic fascia signs and agent wizards.
+- **Drawn scenery limits to relax for real neighborhoods:**
+  - Make `square` around `[0, 0]` optional in `Drawn` and allow real cul-de-sacs / disconnected side paths.
+  - Support polygon-aware plots / party-wall tolerance for dense curved or wedge-shaped European corner blocks.
+  - Add real terrain heightfields (optional DEM grid on `Scenery.ground` / `Grown.ground`) and arbitrary areal water
+    polygons (riverbanks, ponds, harbors) alongside uniform `canals`.
+  - Add explicit barriers (`barrier=fence/wall/hedge`), richer land-cover surfaces (parking lots, courtyards,
+    cobblestone, sidewalks/curbs), and an optional low-detail background ring beyond the 400 m core.
+
 ## Things that are meant to be that way (2026-12-28)
 
 A house that someone built with care still has warnings, and they are about things that are meant to be that way. Since

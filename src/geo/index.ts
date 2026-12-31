@@ -21,6 +21,7 @@ export type {
   GeoRailwayKind,
   GeoRoofSpec,
   GeoScene,
+  GeoTree,
   GeoWay,
   GeoWayKind,
   ImportedHouse,

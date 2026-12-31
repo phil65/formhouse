@@ -14,6 +14,7 @@ import type { Land, Materials } from '../types.js'
 import { pavementsOf } from './city.js'
 import { horizonOf } from './horizon.js'
 import { outskirtsMeshes } from './outskirts.js'
+import { railSteps } from './rails.js'
 import { raisedWay } from './terraces.js'
 import { waterOf } from './water.js'
 import { housesOf } from './winter.js'
@@ -221,7 +222,11 @@ export const pavedIn = (grown: Grown): Box[] =>
             const [xs, ys] = [outline.map(([x]) => x), outline.map(([, y]) => y)]
             const [west, east, south, north] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
             const middle: P2 = [(west + east - walls[0] - walls[2]) / 2, (south + north - walls[1] - walls[3]) / 2]
-            return { at: onPlan({ at, rotation }, middle), rotation, half: [(east - west) / 2, (north - south) / 2] }
+            return {
+              at: onPlan({ at, rotation }, middle),
+              rotation,
+              half: [(east - west) / 2, (north - south) / 2],
+            }
           }),
       )
     : []
@@ -267,7 +272,12 @@ function patchesOn(ground: THREE.Mesh, cover: number[], material: THREE.Material
       }
   }
   const geometry = new THREE.BufferGeometry()
-  const lists = { position: [points, 3], normal: [normals, 3], uv: [uvs, 2], color: [colors, 4] } as const
+  const lists = {
+    position: [points, 3],
+    normal: [normals, 3],
+    uv: [uvs, 2],
+    color: [colors, 4],
+  } as const
   for (const [name, [list, size]] of Object.entries(lists))
     geometry.setAttribute(name, new THREE.Float32BufferAttribute(list!, size))
   geometry.computeBoundingSphere()
@@ -411,6 +421,7 @@ export function* landSteps(grown: Grown, lib: Materials): Steps<THREE.Mesh[]> {
     ...(yield* outskirtsMeshes(grown, lib)),
     ...(yield* waterOf(grown, lib)),
     ...(grown.layout?.canals ? canalMeshes(grown, lib) : []),
+    ...(grown.rails?.length ? yield* railSteps(grown, lib) : []),
   ]
   return [...meshes, ...flat, ...(yield* horizonOf(grown, lib))]
 }

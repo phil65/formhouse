@@ -153,8 +153,19 @@ export interface GeoRailway {
   gauge?: number
   /** True when electrified (overhead line or third rail). */
   electrified?: boolean
+  /** True when electrified with overhead contact line; false for third-rail or ground-level power. */
+  overhead?: boolean
   /** Ground elevation per point in metres above the scene's origin elevation. */
   levels?: number[]
+}
+
+/** An explicit individual tree in local plan coordinates (metres, x = east, y = north). */
+export interface GeoTree {
+  at: P2
+  /** Tree height in metres (e.g. from OSM `height`). */
+  height?: number
+  /** Raw species, genus, or leaf_type tag (e.g. "Quercus", "oak", "needleleaved"). */
+  species?: string
 }
 
 /** Normalized intermediate scene produced by each importer before emitting formhouse data. */
@@ -168,6 +179,8 @@ export interface GeoScene {
   pois?: GeoPoi[]
   /** Surface railway, tram and light-rail tracks. */
   railways?: GeoRailway[]
+  /** Explicit individual trees (e.g. OSM `natural=tree` nodes). */
+  treePoints?: GeoTree[]
   water?: WaterSaid
   trees?: number
   warnings?: string[]
@@ -238,6 +251,8 @@ export interface GeoImportStats {
   pois: number
   placedThings: number
   railways: number
+  placedRails: number
+  placedTrees: number
 }
 
 export interface GeoImportResult {
