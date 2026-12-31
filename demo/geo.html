@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!-- Strictly scoped to public geo endpoints (Nominatim, Overpass, AWS Terrarium). No API keys are used here. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://s3.amazonaws.com blob: data:; connect-src https://nominatim.openstreetmap.org https://overpass-api.de https://overpass.kumi.systems https://s3.amazonaws.com; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
+    <meta
+      name="description"
+      content="Type any address or drop German Open LoD2 / Overture Maps files to walk real places in 3D."
+    />
+    <title>Real places · formhouse</title>
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main id="view">
+      <header>
+        <h1>formhouse</h1>
+        <nav class="pages" aria-label="Demos">
+          <a href="./">Towns</a>
+          <a href="./geo.html" aria-current="page">Real places</a>
+        </nav>
+        <p>OSM, Overture &amp; German LoD2 in 3D.</p>
+        <a href="https://github.com/phil65/formhouse" target="_blank" rel="noopener">Source</a>
+      </header>
+      <div id="ways">
+        <button type="button" id="walk" aria-pressed="false">Walk</button>
+        <button type="button" id="time" aria-pressed="false">Evening</button>
+      </div>
+      <p id="hint" hidden></p>
+      <details id="place" hidden>
+        <summary><span id="short"></span></summary>
+        <div>
+          <dl id="facts"></dl>
+          <p id="unsaid" hidden></p>
+          <p id="files">
+            <button type="button" id="scenery">Scenery, YAML</button>
+            <button type="button" id="scene-json">GeoScene, JSON</button>
+            <button type="button" id="center-house">Center house, JSON</button>
+            <a id="lod2-link" hidden target="_blank" rel="noopener">NRW LoD2 tile</a>
+          </p>
+        </div>
+      </details>
+    </main>
+    <footer>
+      <progress id="progress" max="1" value="0" aria-label="Loading real place" hidden></progress>
+      <form id="ask">
+        <label for="sentence">Address, city, or lat, lon</label>
+        <input
+          id="sentence"
+          type="text"
+          maxlength="200"
+          autocomplete="off"
+          enterkeyhint="go"
+          placeholder="Address, city, or lat, lon (e.g. Chlodwigplatz, Köln)"
+        />
+        <select id="radius" aria-label="Area size">
+          <option value="220">220 m</option>
+          <option value="300" selected>300 m</option>
+          <option value="380">380 m</option>
+        </select>
+        <button type="submit" id="build">Load</button>
+        <button type="button" id="upload">Drop / Open file</button>
+        <input id="file-input" type="file" accept=".gml,.xml,.json,.geojson,.cityjson" hidden />
+      </form>
+      <div id="below">
+        <p id="status" role="status"></p>
+        <button type="button" id="stop" hidden>Stop</button>
+        <nav id="examples" aria-label="Example places"></nav>
+        <label class="dem-toggle"><input id="use-dem" type="checkbox" checked /> Terrain</label>
+      </div>
+    </footer>
+    <noscript>This page needs JavaScript and WebGL.</noscript>
+    <script type="module" src="./geo.ts"></script>
+  </body>
+</html>

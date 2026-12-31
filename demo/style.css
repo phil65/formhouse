@@ -44,7 +44,8 @@ body {
   color: var(--ink);
 }
 button,
-input {
+input,
+select {
   font: inherit;
   color: inherit;
 }
@@ -102,6 +103,59 @@ h1 {
 }
 header a {
   font-size: 13px;
+}
+.pages {
+  display: flex;
+  gap: 10px;
+}
+.pages a {
+  color: var(--soft);
+  text-decoration: none;
+}
+.pages a[aria-current='page'] {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+#view.dropping::after {
+  content: 'Drop CityGML (.gml), CityJSON, Overture GeoJSON, or Overpass JSON';
+  position: absolute;
+  inset: 14px;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--act);
+  border-radius: 10px;
+  background: rgb(20 35 45 / 0.55);
+  color: #fff;
+  font-size: 18px;
+  pointer-events: none;
+}
+#radius {
+  min-height: 42px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--field);
+  cursor: pointer;
+}
+.dem-toggle {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  align-items: center;
+  color: var(--soft);
+  cursor: pointer;
+}
+#files a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 13px;
+  text-decoration: none;
 }
 #ways {
   top: 12px;
