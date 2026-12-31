@@ -49,6 +49,36 @@ primitives:
   - Add explicit barriers (`barrier=fence/wall/hedge`), richer land-cover surfaces (parking lots, courtyards,
     cobblestone, sidewalks/curbs), and an optional low-detail background ring beyond the 400 m core.
 
+### Where the import loses buildings (2026-12-31)
+
+Measured on the 16 places of the geo eval (#218): 513 of 1287 buildings are placed. 9 fail in the conversion to a
+`House`; nearly all others fail at one of three rules for a plot, one after the other: the footprint is inside the
+corridor of a way, square, canal or rail (381, a way by 0.6 m in the median, and its width is a guess from the class of
+the road), the plot has no road or square in reach (208), its box overlaps the box of a placed plot (162). Only 44
+buildings have a real conflict in the source. So a surveyed building should not be moved, shrunk or dropped by a check:
+the guessed thing gives way, or the conflict is told. The reasons should come out of `buildGeoScenery` as data.
+
+### Decision models in the import (2026-12-31)
+
+Which of two overlapping plots stays is no question for a model: nearly none of those conflicts is real. A model fits
+where the source says too little. Only 18 % of the buildings in the eval's places have `roof:shape`, 3 % a roof color,
+4 % a wall color, and the import fills in `fachwerk`, plaster and terracotta everywhere. As with `placeFrom`, the host
+would hand in `decide`, asked once before the import; without it nothing changes, and `src/geo` asks no network.
+
+- **What is usual in the place**, once: the place and a count of its tags as the state, weights for wall, roof surface
+  and roof type as the answer. Not tried.
+- **What a building is for** (#216): `name=Bäckerei Müller, shop=yes` to one of the archetypes, a `choice` per
+  building or shop. Not tried.
+- **The roof of each building from an aerial picture: tried, no.** Two models (`typesafe/jev-1.16`,
+  `google/gemini-decision-2`), 403 crops from open aerial pictures, OSM's tags of Rothenburg and Tübingen as the truth:
+  20 to 41 % right, where "gable" for every building is 72 % right. Most gabled roofs are called flat, also without the
+  darkened surroundings, and the color follows the shadow. A person sees the ridge at once in the same pictures, so
+  what is left to try is a measurement of the two differently lit halves on the pixels, or a sheet of crops for a
+  language model that sees. Script, answers and sheets are in the owner's workspace (`experiments/roofs-from-aerial`).
+- **A verdict for the eval**: the import from above beside the aerial picture, a `score` for how well they match. The
+  eval counts recall and reports no error while 60 % of the buildings are missing. Not tried; after the roofs, try it
+  on a few pairs with a known answer first.
+
 ## Things that are meant to be that way (2026-12-28)
 
 A house that someone built with care still has warnings, and they are about things that are meant to be that way. Since
