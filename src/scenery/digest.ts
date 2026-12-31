@@ -117,8 +117,11 @@ export function sceneryDigest(grown: Grown, options: SceneryDigestOptions = {}):
   }
 
   if (topo.houseKinds.length) {
-    const shown = topo.houseKinds.slice(0, maxKinds).map((k) => `${k.count}× ${k.name}`)
-    const extra = topo.houseKinds.length > maxKinds ? `, +${topo.houseKinds.length - maxKinds} more kinds` : ''
+    // Avoid hiding a single leftover kind behind "+1 more kind" (same token cost, loses the landmark/special building).
+    const limit = topo.houseKinds.length === maxKinds + 1 ? topo.houseKinds.length : maxKinds
+    const shown = topo.houseKinds.slice(0, limit).map((k) => `${k.count}× ${k.name}`)
+    const hidden = topo.houseKinds.length - limit
+    const extra = hidden > 0 ? `, +${hidden} more ${hidden === 1 ? 'kind' : 'kinds'}` : ''
     out.push(`Buildings: ${shown.join(', ')}${extra}`)
   }
 

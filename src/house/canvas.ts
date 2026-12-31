@@ -13,6 +13,7 @@ import {
   edgeSides,
   fmt,
   roundTo,
+  separateBoxes,
   serializeCanvas,
   SIDE_SHORT,
 } from './text-utils.js'
@@ -23,6 +24,8 @@ export interface HouseCanvasOptions {
   scale?: number
   /** Horizontal gap in pixels between storeys placed side-by-side. Default `140`. */
   gap?: number
+  /** Minimum pixel gap enforced between room cards within a storey so edges and labels have breathing room. Default `28`. */
+  roomGap?: number
   /** Include compact room furnishings inside cards. Default `true`. */
   furnishings?: boolean
   /** JSON indentation spaces (0 for minified). Default `2`. */
@@ -75,6 +78,7 @@ export function houseCanvasData(house: House | HouseTopology, options: HouseCanv
   const topo = 'version' in house ? houseTopology(house) : house
   const scale = options.scale ?? 80
   const gap = options.gap ?? 140
+  const roomGap = options.roomGap ?? 28
   const furnishings = options.furnishings ?? true
 
   const nodes: CanvasNode[] = []
@@ -83,10 +87,12 @@ export function houseCanvasData(house: House | HouseTopology, options: HouseCanv
   const floorGroups = new Map<string, CanvasNode>()
   const roomKey = (floor: string, room: string) => `${floor}\0${room}`
 
+  const exteriorLinks = topo.links.filter((l) => l.to === 'outside')
+  const primaryExt = exteriorLinks[0]
   let cursorX = 0
   let edgeSeq = 1
 
-  for (const floor of topo.floors) {
+  for (const [fi, floor] of topo.floors.entries()) {
     const [fw, fs, fe, fn] = floor.bounds
     const spanW = Math.max(MIN_W, Math.round((fe - fw) * scale))
     const spanH = Math.max(MIN_H, Math.round((fn - fs) * scale))
@@ -114,6 +120,19 @@ export function houseCanvasData(house: House | HouseTopology, options: HouseCanv
       return node
     })
 
+    // Separate touching or minimum-clamped room cards so no two cards overlap and door labels have breathing room.
+    separateBoxes(placed, roomGap)
+    if (placed.length) {
+      const minX = placed.reduce((m, n) => Math.min(m, n.x), Infinity)
+      const minY = placed.reduce((m, n) => Math.min(m, n.y), Infinity)
+      const dx = cursorX + GROUP_PAD - minX
+      const dy = GROUP_PAD - minY
+      for (const n of placed) {
+        n.x += dx
+        n.y += dy
+      }
+    }
+
     const maxRight = placed.reduce((m, n) => Math.max(m, n.x + n.width), cursorX + GROUP_PAD + spanW)
     const maxBottom = placed.reduce((m, n) => Math.max(m, n.y + n.height), GROUP_PAD + spanH)
     const groupW = maxRight - cursorX + GROUP_PAD
@@ -130,14 +149,18 @@ export function houseCanvasData(house: House | HouseTopology, options: HouseCanv
     floorGroups.set(floor.id, group)
     // Emit group before its children per JSON Canvas layering convention.
     nodes.push(group, ...placed)
-    cursorX += groupW + gap
+    // Leave extra space when the Outside card sits on the east edge of this storey before another storey follows.
+    const eastExtra =
+      primaryExt && primaryExt.floor === floor.id && primaryExt.side === 'east' && fi < topo.floors.length - 1
+        ? OUTSIDE_W + 60
+        : 0
+    cursorX += groupW + gap + eastExtra
   }
 
   // Place an Outside node adjacent to the primary exterior door on the ground floor if any exists.
-  const exteriorLinks = topo.links.filter((l) => l.to === 'outside')
   let outsideNode: CanvasTextNode | undefined
-  if (exteriorLinks.length && topo.floors.length) {
-    const first = exteriorLinks[0]!
+  if (primaryExt && topo.floors.length) {
+    const first = primaryExt
     const target = roomNodes.get(roomKey(first.floor, first.from))
     const fg = floorGroups.get(first.floor)
     const side = first.side ?? 'south'

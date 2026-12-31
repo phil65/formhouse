@@ -4,6 +4,7 @@
  * Mermaid, Markdown and JSON Canvas representations.
  */
 import { sidesIn } from './building-check.js'
+import { CATALOG, objectSize } from './catalog.js'
 import { outerSide } from './doors.js'
 import { lineLength } from './lines.js'
 import { isFlight } from './meant.js'
@@ -187,6 +188,47 @@ export interface TopologyOptions {
 
 const toTypeCounts = (items: readonly { type: string }[]): TypeCount[] =>
   countBy(items, (one) => one.type).map(({ key, count }) => ({ type: key, count }))
+
+/** Architectural importance of one object: standing floor furniture > flat rugs > wall-hung/ceiling/tabletop decor. */
+function objectWeight(o: HouseObject): { tier: number; score: number } {
+  const entry = CATALOG[o.as ?? o.type]
+  const [w, d, h] = objectSize(o)
+  const footprint = w * d
+  if (o.solid === false || o.stands || entry?.stands === 'ceiling' || entry?.stands === 'hung') {
+    return { tier: 1, score: footprint }
+  }
+  if (entry?.flat) return { tier: 2, score: footprint }
+  // Tall architectural fixtures (wardrobe, fireplace, fridge, kitchen) get a height factor alongside footprint area.
+  const heightBoost = 0.5 + (0.5 * Math.min(h, 2)) / 2
+  return { tier: 3, score: footprint * heightBoost }
+}
+
+/** Group objects by type ranked by architectural importance so anchor pieces appear ahead of small decor. */
+function rankObjects(objects: readonly HouseObject[]): TypeCount[] {
+  const groups = new Map<string, { count: number; tier: number; best: number; total: number }>()
+  for (const o of objects) {
+    const { tier, score } = objectWeight(o)
+    const prev = groups.get(o.type)
+    if (prev) {
+      prev.count++
+      if (tier > prev.tier) prev.tier = tier
+      if (score > prev.best) prev.best = score
+      prev.total += score
+    } else {
+      groups.set(o.type, { count: 1, tier, best: score, total: score })
+    }
+  }
+  return [...groups.entries()]
+    .map(([type, g]) => ({
+      type,
+      count: g.count,
+      tier: g.tier,
+      // Single anchor weight plus a damped contribution for multiples (e.g. a dining set of 4 chairs).
+      rank: roundTo(g.best + 0.25 * (g.total - g.best), 4),
+    }))
+    .sort((a, b) => b.tier - a.tier || b.rank - a.rank || b.count - a.count || cmp(a.type, b.type))
+    .map(({ type, count }) => ({ type, count }))
+}
 
 /** Bounds of one storey from its walls and room outlines. */
 function floorBounds(floor: Floor, fallback: Rect): Rect {
@@ -493,7 +535,7 @@ export function houseTopology(house: House, options: TopologyOptions = {}): Hous
         ...(room.use && { use: room.use }),
         ...(room.from && { from: room.from }),
         ...(note && { note }),
-        objects: toTypeCounts(objs),
+        objects: rankObjects(objs),
         objectCount: objs.length,
         ...(options.freeFloor &&
           !room.open && {
@@ -520,7 +562,7 @@ export function houseTopology(house: House, options: TopologyOptions = {}): Hous
       ...(entry && { entry: entry.id }),
       connected: connected.has(floor.id),
       rooms,
-      outsideObjects: toTypeCounts(lost),
+      outsideObjects: rankObjects(lost),
     }
   })
 
@@ -533,7 +575,7 @@ export function houseTopology(house: House, options: TopologyOptions = {}): Hous
   }))
 
   const [pw, ps, pe, pn] = house.scene.plot
-  const outdoorObjects = toTypeCounts(house.objects.filter((o) => !o.floor))
+  const outdoorObjects = rankObjects(house.objects.filter((o) => !o.floor))
   const zones = house.scene.zones.map((z) => ({
     id: z.id,
     name: z.name,

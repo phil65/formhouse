@@ -44,22 +44,22 @@ Measured on `formhouse`'s built-in houses and generated sceneries (`tokens ≈ c
 | | `planText` | 1,321 | 330 | 0.23 |
 | | `planSheet` SVG | 2,941 | 735 | 0.57 |
 | | **`houseDigest`** | **373** | **93** | 0.68 |
-| | **`houseMermaid`** | **286** | **72** | 0.27 |
-| | **`houseMarkdown`** | **713** | **178** | 0.25 |
+| | **`houseMermaid`** | **290** | **73** | 0.27 |
+| | **`houseMarkdown`** | **717** | **179** | 0.25 |
 | | **`houseCanvas`** | **887** | **222** | 0.44 |
 | `test/house.json` (2 storeys, 10 rooms, 59 objects) | `raw JSON` | 11,572 | 2,893 | — |
 | | `describeHouse` | 8,893 | 2,223 | 1.44 |
 | | `planText` | 7,139 | 1,785 | 1.95 |
 | | `planSheet` SVG (ground floor only) | 16,069 | 4,017 | 1.59 |
-| | **`houseDigest`** | **1,571** | **393** | 5.57 |
-| | **`houseMermaid`** | **1,260** | **315** | 2.12 |
-| | **`houseMarkdown`** | **2,932** | **733** | 3.84 |
+| | **`houseDigest`** | **1,565** | **391** | 5.57 |
+| | **`houseMermaid`** | **1,292** | **323** | 2.12 |
+| | **`houseMarkdown`** | **2,962** | **741** | 3.84 |
 | | **`houseCanvas`** | **5,640** | **1,410** | 3.48 |
 | `growPlan` (2 storeys, 10 rooms, unfilled) | `planText` | 5,102 | 1,276 | 0.67 |
 | | **`houseDigest`** | **1,250** | **313** | 2.51 |
-| | **`houseMermaid`** | **1,218** | **305** | 3.09 |
-| | **`houseMarkdown`** | **2,652** | **663** | 2.37 |
-| | **`houseCanvas`** | **5,047** | **1,262** | 2.49 |
+| | **`houseMermaid`** | **1,254** | **314** | 3.09 |
+| | **`houseMarkdown`** | **2,688** | **672** | 2.37 |
+| | **`houseCanvas`** | **5,048** | **1,262** | 2.49 |
 
 ### Sceneries
 
@@ -76,10 +76,10 @@ Measured on `formhouse`'s built-in houses and generated sceneries (`tokens ≈ c
 | | **`sceneryMarkdown`** | **1,361** | **340** | 7.51 |
 | | **`sceneryCanvas`** | **1,826** | **457** | 7.47 |
 | `old-town` + river + landmark + mixed uses (79 houses, 23 ways) | `describeScenery` | 5,790 | 1,448 | 2.38 |
-| | **`sceneryDigest`** | **1,814** | **454** | 3.07 |
-| | **`sceneryMermaid`** | **3,076** | **769** | 2.62 |
-| | **`sceneryMarkdown`** | **5,942** | **1,486** | 1.90 |
-| | **`sceneryCanvas`** | **16,330** | **4,083** | 2.06 |
+| | **`sceneryDigest`** | **1,778** | **445** | 3.07 |
+| | **`sceneryMermaid`** | **3,081** | **770** | 2.62 |
+| | **`sceneryMarkdown`** | **5,910** | **1,478** | 1.90 |
+| | **`sceneryCanvas`** | **16,341** | **4,085** | 2.06 |
 
 ## API Quick Reference
 
@@ -107,47 +107,51 @@ import {
 
 ## Real Example Outputs
 
-### 1. Multi-Storey House — `houseDigest(house)` (`test/house.json`, 1,571 chars / ~393 tokens)
+### 1. Multi-Storey House — `houseDigest(house)` (`test/house.json`, 1,565 chars / ~391 tokens)
+
+Furniture inside each room is ranked by architectural importance (standing floor furniture weighted by footprint & height ahead of flat rugs, hung/ceiling items, and small decor):
 
 ```text
 House: Example house | 2 storeys | 13.5×8 m | 159.6 m² indoor | gable 42° (skylight×2, chimney, solar) + flat
 Storey ground "Ground floor" (z=0.15 m, h=2.6 m, 90.8 m², entry: hall):
-  - living "Living room" [W]: 36.9 m² (4.8×7.7 m), windows: N, S, W; chair×4, armchair, cat, christmastree, coffeetable, fireplace, +7 more
+  - living "Living room" [W]: 36.9 m² (4.8×7.7 m), windows: N, S, W; christmastree, sofa, table, armchair, fireplace, coffeetable, +10 more
   - hall [center]: 14.5 m² (1.9×7.7 m), entry, no windows; dresser, mirror
-  - kitchen [S]: 12 m² (2.8×4.3 m), walkthrough for garage, windows: S; chair×2, fridge, kitchen, roundtable
-  - study [N]: 9.2 m² (2.8×3.3 m), windows: N; chair, desk, shelf
+  - kitchen [S]: 12 m² (2.8×4.3 m), walkthrough for garage, windows: S; kitchen, roundtable, fridge, chair×2
+  - study [N]: 9.2 m² (2.8×3.3 m), windows: N; desk, shelf, chair
   - garage [E]: 18.2 m² (3.2×5.7 m), via kitchen, windows: E; car
 Storey upper "Upstairs" (z=3 m, h=2.5 m, 68.9 m², entry: landing):
   - bedroom [SW]: 18.2 m² (4.8×3.8 m), windows: W; bed, wardrobe
-  - child "Children's room" [NW]: 18.2 m² (4.8×3.8 m), windows: W; bed, rug, shelf
+  - child "Children's room" [NW]: 18.2 m² (4.8×3.8 m), windows: W; bed, shelf, rug
   - landing [center]: 11.4 m² (1.9×7.7 m), entry, no windows
-  - bath "Bathroom" [SE]: 10.6 m² (2.8×3.8 m), windows: E; basin, bathtub, toilet
-  - craft "Craft room" [NE]: 10.6 m² (2.8×3.8 m), windows: E; chair, desk
+  - bath "Bathroom" [SE]: 10.6 m² (2.8×3.8 m), windows: E; bathtub, basin, toilet
+  - craft "Craft room" [NE]: 10.6 m² (2.8×3.8 m), windows: E; desk, chair
 Connections:
   ground: outside(S) -[door]-> hall; outside(N) -[glassdoor]-> living; outside(S) -[garage]-> garage; kitchen -[door]- garage; hall -[door]- living, kitchen, study
   upper: landing -[door]- bedroom, child, bath, craft
   stairs: ground/hall -> upper/landing (stairs, rise 2.85 m)
-Outside: plot 28×28 m (grass, winter day) | zones: Garden path (paving, 11.8 m²), Driveway (gravel, 35.8 m²), Terrace (planks, 18.5 m²) | fence×4, bush×3, conifer×2, birdhouse, gardenshed, gardentable, +9 more
+Outside: plot 28×28 m (grass, winter day) | zones: Garden path (paving, 11.8 m²), Driveway (gravel, 35.8 m²), Terrace (planks, 18.5 m²) | tree, hedge, conifer×2, pickup, gardenshed, gardentable, +14 more
 ```
 
-### 2. Multi-Storey House — `houseMermaid(house)` (1,260 chars / ~315 tokens)
+### 2. Multi-Storey House — `houseMermaid(house)` (1,292 chars / ~323 tokens)
+
+Verified against `pele` (the Mermaid renderer used by `contexter`):
 
 ```mermaid
 flowchart LR
   ext_outside(["Outside"]):::outside
   subgraph f_ground ["Ground floor · 90.8 m²"]
-    r_ground_living["Living room<br/>36.9 m² · N,S,W"]
+    r_ground_living["Living room<br/>36.9 m² · win N,S,W"]
     r_ground_hall["Hall<br/>14.5 m²"]:::entry
-    r_ground_kitchen["Kitchen<br/>12 m² · S"]
-    r_ground_study["Study<br/>9.2 m² · N"]
-    r_ground_garage["Garage<br/>18.2 m² · E"]
+    r_ground_kitchen["Kitchen<br/>12 m² · win S"]
+    r_ground_study["Study<br/>9.2 m² · win N"]
+    r_ground_garage["Garage<br/>18.2 m² · win E"]
   end
   subgraph f_upper ["Upstairs · 68.9 m²"]
-    r_upper_bedroom["Bedroom<br/>18.2 m² · W"]
-    r_upper_child["Children's room<br/>18.2 m² · W"]
+    r_upper_bedroom["Bedroom<br/>18.2 m² · win W"]
+    r_upper_child["Children's room<br/>18.2 m² · win W"]
     r_upper_landing["Landing<br/>11.4 m²"]:::entry
-    r_upper_bath["Bathroom<br/>10.6 m² · E"]
-    r_upper_craft["Craft room<br/>10.6 m² · E"]
+    r_upper_bath["Bathroom<br/>10.6 m² · win E"]
+    r_upper_craft["Craft room<br/>10.6 m² · win E"]
   end
   ext_outside ---|"door (S)"| r_ground_hall
   r_ground_garage ---|"door"| r_ground_kitchen
@@ -165,7 +169,14 @@ flowchart LR
   classDef outside stroke-dasharray:3 3
 ```
 
-### 3. Garden House — `houseCanvas(exampleHouse())` (887 chars / ~222 tokens)
+### 3. JSON Canvas 1.0 — `houseCanvas(exampleHouse())` & Multi-Room Separation
+
+Both `houseCanvas` (`roomGap`, default `28` px) and `sceneryCanvas` (`nodeGap`, default `24` px) run a deterministic
+2D separation pass after projecting North-up coordinates so adjacent rooms, clamped narrow hallways, and nearby street
+junctions never overlap and edge labels have breathing room. On `test/house.json` (2 storeys, 10 rooms + `Outside`),
+all 11 cards maintain ≥ 28 px clearance while preserving West-to-East and North-to-South plan geometry.
+
+Single-room example (`houseCanvas(exampleHouse())`, 887 chars / ~222 tokens):
 
 ```json
 {
@@ -215,7 +226,7 @@ flowchart LR
 }
 ```
 
-### 4. Old-Town Scenery — `sceneryDigest(grown)` (1,814 chars / ~454 tokens)
+### 4. Old-Town Scenery — `sceneryDigest(grown)` (1,778 chars / ~445 tokens)
 
 ```text
 Scenery: suburb (layout, seed 3) | 79/79 plots (100%) | 23 ways | 164 trees | 340×340 m meadow
@@ -231,11 +242,11 @@ Ways:
   - The Shambles (the-shambles): lane, 181 m, 7/7 houses (tanners-row -> new-lane -> S edge)
   - School Lane (school-lane): lane, 108 m, 6/6 houses (bakehouse-lane -> E edge)
   - Sheep Street (sheep-street): lane, 149 m, 4/4 houses (rose-alley -> ferry-lane -> rose-alley)
-  - Rose Alley (rose-alley): lane, 191 m, 3/3 houses (high-street+dyers-row+bakehouse-lane -> sheep-street -> sheep-street -> high-street)
+  - Rose Alley (rose-alley): lane, 191 m, 3/3 houses (high-street (+2) -> sheep-street -> high-street)
   - Ferry Lane (ferry-lane): lane, 68 m, 3/3 houses (sheep-street -> W edge)
   - Salt Lane (salt-lane): lane, 145 m, 2/2 houses (cloth-hall -> mill-street -> S edge)
   - +13 more ways (9 lane, 4 alley)
-Buildings: 21× Detached house, 19× Bungalow, 19× Semi-detached house, 13× Shop, 4× Semi-detached houses, 2× Terraced houses, +1 more kinds
+Buildings: 21× Detached house, 19× Bungalow, 19× Semi-detached house, 13× Shop, 4× Semi-detached houses, 2× Terraced houses, 1× Lighthouse
 Uses: 7× cafe, 5× bookshop, 5× tavern, 4× grocery, 3× bakery, 3× barber, 2× tailor, 1× florist, 1× hardware, 1× laundry, 1× pharmacy, 1× records
 Outside: 76 gardens, 80 lamps
 ```

@@ -57,8 +57,8 @@ function expectValidMermaid(diagram: string) {
   expect(diagram).not.toContain('undefined')
 }
 
-/** Structural assertions for JSON Canvas 1.0 documents. */
-function expectValidCanvas(json: string): CanvasDocument {
+/** Structural assertions for JSON Canvas 1.0 documents, including zero pairwise text-card overlaps. */
+function expectValidCanvas(json: string, minGap = 0): CanvasDocument {
   const doc = JSON.parse(json) as CanvasDocument
   expect(Array.isArray(doc.nodes)).toBe(true)
   expect(Array.isArray(doc.edges)).toBe(true)
@@ -71,6 +71,16 @@ function expectValidCanvas(json: string): CanvasDocument {
     expect(Number.isFinite(node.width) && node.width > 0).toBe(true)
     expect(Number.isFinite(node.height) && node.height > 0).toBe(true)
     if (node.type === 'text') expect(typeof node.text).toBe('string')
+  }
+  const texts = doc.nodes.filter((n) => n.type === 'text')
+  for (let i = 0; i < texts.length; i++) {
+    const a = texts[i]!
+    for (let j = i + 1; j < texts.length; j++) {
+      const b = texts[j]!
+      const sepX = Math.max(b.x - (a.x + a.width), a.x - (b.x + b.width))
+      const sepY = Math.max(b.y - (a.y + a.height), a.y - (b.y + b.height))
+      expect(Math.max(sepX, sepY)).toBeGreaterThanOrEqual(minGap)
+    }
   }
   for (const edge of doc.edges) {
     expect(ids.has(edge.fromNode)).toBe(true)
@@ -146,6 +156,12 @@ describe('house compact representations', () => {
     expect(digest).toContain('landing -[door]- bedroom, child, bath, craft')
     expect(digest).toContain('stairs: ground/hall -> upper/landing')
     expect(digest).toContain('walkthrough for garage')
+    // Anchor furniture (sofa, table, fireplace) ranked ahead of small decor/pets (cat)
+    const livingLine = digest.split('\n').find((l) => l.includes('living "Living room"'))!
+    expect(livingLine).toContain('sofa')
+    expect(livingLine).toContain('table')
+    expect(livingLine).toContain('fireplace')
+    expect(livingLine).not.toContain('cat')
     // Significantly more compact than agent planText and full describeHouse
     expect(digest.length).toBeLessThan(planText(house).length / 3)
     expect(digest.length).toBeLessThan(describeHouse(house).length / 4)
@@ -154,6 +170,7 @@ describe('house compact representations', () => {
 
     const mmd = houseMermaid(house, { direction: 'TB', dimensions: true })
     expectValidMermaid(mmd)
+    expect(mmd).toContain('· win N,S,W')
     expect(mmd).toContain('-.->|"stairs ↑')
 
     const md = houseMarkdown(house, { quantities: true, freeFloor: true })
@@ -161,7 +178,7 @@ describe('house compact representations', () => {
     expect(md).toContain('## Quantities')
     expect(md).toContain('| Free floor |')
 
-    const canvas = expectValidCanvas(houseCanvas(house))
+    const canvas = expectValidCanvas(houseCanvas(house), 28)
     // North-up check: child (NW) must have smaller canvas Y than bedroom (SW)
     const childNode = canvas.nodes.find((n) => n.id === 'room-upper-child')!
     const bedNode = canvas.nodes.find((n) => n.id === 'room-upper-bedroom')!
@@ -182,7 +199,7 @@ describe('house compact representations', () => {
     expect(digest).toContain('stairs:')
     expectValidMermaid(houseMermaid(plan.house!))
     expectValidMarkdownTables(houseMarkdown(plan.house!))
-    expectValidCanvas(houseCanvas(plan.house!))
+    expectValidCanvas(houseCanvas(plan.house!), 28)
   })
 
   test('detects disconnected rooms, isolated upper storeys, balconies and open boundaries', () => {
@@ -430,6 +447,9 @@ describe('scenery compact representations', () => {
     expect(digest).toContain('Mill Brook (river,')
     expect(digest).toContain('Lighthouse')
     expect(digest).toContain('Uses:')
+    // Consecutive duplicate junction names are collapsed and multi-way hubs stay concise
+    expect(digest).not.toContain('sheep-street -> sheep-street')
+    expect(digest).toContain('high-street (+2)')
     expect(digest.length).toBeLessThan(describeScenery(grown!).length * 0.4)
 
     const mmd = sceneryMermaid(grown!, { maxWays: 8 })
@@ -438,7 +458,7 @@ describe('scenery compact representations', () => {
     expect(mmd).toContain('Mill Brook')
 
     expectValidMarkdownTables(sceneryMarkdown(grown!))
-    expectValidCanvas(sceneryCanvas(grown!))
+    expectValidCanvas(sceneryCanvas(grown!), 24)
   })
 
   test('escapes special characters in scenery way names cleanly', async () => {

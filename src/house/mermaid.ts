@@ -35,7 +35,8 @@ function roomNode(
   const details: string[] = [`${fmt(room.area, 1)} m²`]
   if (options.dimensions && room.isBox) details.push(`${fmt(room.clearSize[0], 1)}×${fmt(room.clearSize[1], 1)} m`)
   if (room.open) details.push('open')
-  else if (options.daylight && room.windows.length) details.push(room.windows.map((s) => SIDE_SHORT[s]).join(','))
+  else if (options.daylight && room.windows.length)
+    details.push(`win ${room.windows.map((s) => SIDE_SHORT[s]).join(',')}`)
   const lines = [room.name || room.id, details.join(' · ')]
   if (room.use) lines.push(room.use)
   const label = mermaidLines(lines)

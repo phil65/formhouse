@@ -398,16 +398,16 @@ function buildLayoutGraph(
     if (info.ways.length < 2 || openAt(info.at)) continue
     const id = `j-${jSeq++}`
     junctionIds.set(k, id)
+    const label =
+      info.ways.length > 2 ? `${info.ways[0]} × ${info.ways[1]} (+${info.ways.length - 2})` : info.ways.join(' × ')
     places.push({
       id,
-      name: info.ways.slice(0, 2).join(' × '),
+      name: label,
       kind: 'junction',
       at: [roundTo(info.at[0], 1), roundTo(info.at[1], 1)],
       zone: compassPoint(info.at, box),
     })
   }
-
-  const nodeLabel = new Map(places.map((p) => [p.id, p.kind === 'junction' ? p.name : p.id]))
 
   for (const way of grown.ways) {
     const stops: { nodeId: string; label: string; idx: number }[] = []
@@ -422,7 +422,8 @@ function buildLayoutGraph(
       const jid = junctionIds.get(keyOf(p))
       if (jid) {
         const others = waysAtPoint.get(keyOf(p))!.ways.filter((id) => id !== way.id)
-        if (stops.at(-1)?.nodeId !== jid) stops.push({ nodeId: jid, label: others.join('+'), idx: i })
+        const label = others.length > 2 ? `${others[0]} (+${others.length - 1})` : others.join('+')
+        if (stops.at(-1)?.nodeId !== jid) stops.push({ nodeId: jid, label, idx: i })
         continue
       }
       if (i === 0 || i === lastIdx) {
@@ -436,15 +437,14 @@ function buildLayoutGraph(
           at: [roundTo(p[0], 1), roundTo(p[1], 1)],
           zone: compassPoint(p, box),
         })
-        nodeLabel.set(eid, dest)
         stops.push({ nodeId: eid, label: dest, idx: i })
       }
     }
 
-    connects.set(
-      way.id,
-      stops.map((s) => s.label),
-    )
+    // Collapse consecutive identical labels (e.g. a curved lane crossing the same street twice in a row).
+    const chain: string[] = []
+    for (const s of stops) if (chain.at(-1) !== s.label) chain.push(s.label)
+    connects.set(way.id, chain)
 
     const bridges = bridgesOnWay(grown, way.id)
     const totalHouses = used.filter((p) => p.way === way.id && !p.site).length

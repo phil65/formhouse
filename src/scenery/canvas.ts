@@ -10,6 +10,7 @@ import {
   type CanvasTextNode,
   edgeSides,
   mdBold,
+  separateBoxes,
   serializeCanvas,
   SIDE_SHORT,
 } from '../house/text-utils.js'
@@ -21,6 +22,8 @@ export interface SceneryCanvasOptions {
   scale?: number
   /** Maximum distinct ways drawn as individual edges before minor ways are omitted. Default `16`. */
   maxWays?: number
+  /** Minimum pixel gap enforced between cards so nearby junctions/landmarks never overlap. Default `24`. */
+  nodeGap?: number
   /** JSON indentation spaces (0 for minified). Default `2`. */
   indent?: number
 }
@@ -46,8 +49,9 @@ export function sceneryCanvasData(grown: Grown | SceneryTopology, options: Scene
   const topo = 'square' in grown ? sceneryTopology(grown) : grown
   const scale = options.scale ?? 4
   const maxWays = options.maxWays ?? 16
+  const nodeGap = options.nodeGap ?? 24
 
-  const nodes: CanvasNode[] = []
+  const nodes: CanvasTextNode[] = []
   const edges: CanvasEdge[] = []
   const byId = new Map<string, CanvasTextNode>()
 
@@ -102,6 +106,9 @@ export function sceneryCanvasData(grown: Grown | SceneryTopology, options: Scene
     })
   }
 
+  // Separate nearby junctions, landmarks and water cards so no two cards overlap.
+  separateBoxes(nodes, nodeGap)
+
   const seen = new Set<string>()
   let seq = 1
   for (const e of activeEdges) {
@@ -128,7 +135,7 @@ export function sceneryCanvasData(grown: Grown | SceneryTopology, options: Scene
     })
   }
 
-  return { nodes, edges }
+  return { nodes: nodes as CanvasNode[], edges }
 }
 
 /** Serialize a grown scenery as a valid JSON Canvas 1.0 (`.canvas`) string with true 2D North-up layout. */

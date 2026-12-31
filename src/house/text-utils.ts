@@ -202,5 +202,53 @@ export function edgeSides(
   return dy >= 0 ? { fromSide: 'bottom', toSide: 'top' } : { fromSide: 'top', toSide: 'bottom' }
 }
 
+/** Push overlapping canvas boxes apart deterministically while preserving relative spatial order and adding `gap` px. */
+export function separateBoxes(
+  boxes: { x: number; y: number; width: number; height: number }[],
+  gap = 24,
+  maxPasses = 80,
+): void {
+  const n = boxes.length
+  if (n < 2) return
+  for (let pass = 0; pass < maxPasses; pass++) {
+    let moved = false
+    for (let i = 0; i < n; i++) {
+      const a = boxes[i]!
+      for (let j = i + 1; j < n; j++) {
+        const b = boxes[j]!
+        const ox = Math.min(a.x + a.width, b.x + b.width) + gap - Math.max(a.x, b.x)
+        if (ox <= 0) continue
+        const oy = Math.min(a.y + a.height, b.y + b.height) + gap - Math.max(a.y, b.y)
+        if (oy <= 0) continue
+        moved = true
+        if (ox <= oy) {
+          const push = Math.ceil(ox / 2)
+          const ac = a.x + a.width / 2
+          const bc = b.x + b.width / 2
+          if (ac <= bc) {
+            a.x -= push
+            b.x += ox - push
+          } else {
+            b.x -= push
+            a.x += ox - push
+          }
+        } else {
+          const push = Math.ceil(oy / 2)
+          const ac = a.y + a.height / 2
+          const bc = b.y + b.height / 2
+          if (ac <= bc) {
+            a.y -= push
+            b.y += oy - push
+          } else {
+            b.y -= push
+            a.y += oy - push
+          }
+        }
+      }
+    }
+    if (!moved) break
+  }
+}
+
 /** Serialize a JSON Canvas 1.0 document deterministically. */
 export const serializeCanvas = (doc: CanvasDocument, indent = 2): string => JSON.stringify(doc, null, indent)
