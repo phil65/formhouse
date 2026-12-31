@@ -1,6 +1,7 @@
-import { pointInPolygon } from '../../house/plan.js'
-import type { P2 } from '../../house/schema.js'
-import { aheadOf, meet, onPlan } from '../box.js'
+import { innerPoint, pointInPolygon } from '../../house/plan.js'
+import { roofFootprint } from '../../house/roof.js'
+import type { House, P2 } from '../../house/schema.js'
+import { aheadOf, corners, meet, onPlan } from '../box.js'
 import { angleOf, chance, mm, reach, smooth, towards } from '../dice.js'
 import { gradeOf, isGraded } from '../grades.js'
 import { nearestOn } from '../ground.js'
@@ -8,7 +9,7 @@ import type { Lie } from '../layout.js'
 import { isOnLand, plotFrom } from '../plots.js'
 import type { Box, Plot } from '../schema.js'
 import type { Room } from '../style.js'
-import { along, lengthOf } from '../ways.js'
+import { along, crossOf, lengthOf } from '../ways.js'
 import { banksOf } from '../water/canals.js'
 import { walksFrom } from './network.js'
 import type { Streets } from './types.js'
@@ -79,8 +80,269 @@ export function clearOf({ ways, open, sites = [], rails = [] }: Streets, banks: 
   }
 }
 
+const ENVELOPE_SLACK = 0.5
+
+function pointToSegDist([x, y]: P2, [ax, ay]: P2, [bx, by]: P2): number {
+  const dx = bx - ax
+  const dy = by - ay
+  const len2 = dx * dx + dy * dy
+  if (len2 < 1e-12) return reach(x - ax, y - ay)
+  const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / len2))
+  return reach(x - (ax + dx * t), y - (ay + dy * t))
+}
+
+function segToSegDist(a: P2, b: P2, p: P2, q: P2): number {
+  if (crossOf(a, b, p, q)) return 0
+  return Math.min(pointToSegDist(p, a, b), pointToSegDist(q, a, b), pointToSegDist(a, p, q), pointToSegDist(b, p, q))
+}
+
+function strictCross(a: P2, b: P2, p: P2, q: P2): boolean {
+  const hit = crossOf(a, b, p, q)
+  return Boolean(hit && hit[0] > 1e-6 && hit[0] < 1 - 1e-6 && hit[1] > 1e-6 && hit[1] < 1 - 1e-6)
+}
+
+function polyRimDist(p: P2, poly: readonly P2[]): number {
+  let best = Infinity
+  for (let i = 0; i < poly.length; i++) {
+    const d = pointToSegDist(p, poly[i]!, poly[(i + 1) % poly.length]!)
+    if (d < best) best = d
+  }
+  return best
+}
+
+function polyBounds(poly: readonly P2[]): [number, number, number, number] {
+  let w = Infinity,
+    s = Infinity,
+    e = -Infinity,
+    n = -Infinity
+  for (const [x, y] of poly) {
+    if (x < w) w = x
+    if (x > e) e = x
+    if (y < s) s = y
+    if (y > n) n = y
+  }
+  return [w, s, e, n]
+}
+
+function boundsDisjoint(a: [number, number, number, number], b: [number, number, number, number], margin = 0): boolean {
+  return a[2] + margin < b[0] || a[0] - margin > b[2] || a[3] + margin < b[1] || a[1] - margin > b[3]
+}
+
+/** True when two simple polygons overlap (strict crossings, bidirectional containment, or interior point), with optional boundary grazing tolerance. */
+function polysOverlap(
+  a: P2[],
+  b: P2[],
+  aBounds: [number, number, number, number],
+  bBounds: [number, number, number, number],
+  aInner: P2,
+  bInner: P2,
+  grazeTol = 0,
+): boolean {
+  if (boundsDisjoint(aBounds, bBounds)) return false
+  for (let i = 0; i < a.length; i++) {
+    const a0 = a[i]!
+    const a1 = a[(i + 1) % a.length]!
+    for (let j = 0; j < b.length; j++) {
+      const b0 = b[j]!
+      const b1 = b[(j + 1) % b.length]!
+      if (grazeTol > 0 ? strictCross(a0, a1, b0, b1) : Boolean(crossOf(a0, a1, b0, b1))) return true
+    }
+  }
+  const inside = (p: P2, poly: P2[]) => pointInPolygon(p, poly) && (grazeTol <= 0 || polyRimDist(p, poly) > grazeTol)
+  if (a.some((p) => inside(p, b)) || b.some((p) => inside(p, a))) return true
+  return inside(aInner, b) || inside(bInner, a)
+}
+
+/** True when two simple polygons intersect or come closer than `margin` metres. */
+function polysWithinMargin(
+  a: P2[],
+  b: P2[],
+  aBounds: [number, number, number, number],
+  bBounds: [number, number, number, number],
+  aInner: P2,
+  bInner: P2,
+  margin: number,
+): boolean {
+  if (boundsDisjoint(aBounds, bBounds, margin)) return false
+  if (a.some((p) => pointInPolygon(p, b)) || b.some((p) => pointInPolygon(p, a))) return true
+  if (pointInPolygon(aInner, b) || pointInPolygon(bInner, a)) return true
+  for (let i = 0; i < a.length; i++) {
+    const a0 = a[i]!
+    const a1 = a[(i + 1) % a.length]!
+    for (let j = 0; j < b.length; j++) {
+      if (segToSegDist(a0, a1, b[j]!, b[(j + 1) % b.length]!) < margin) return true
+    }
+  }
+  return false
+}
+
+/**
+ * Full world-space envelope of an `inPlot` house: every floor's exterior walls (expanded by `thickness / 2`),
+ * every floor's rooms, and every roof rect (expanded by `overhang`), plus whether all geometry stays within the plot box.
+ */
+export function houseWorldEnvelope(plot: Box, house: House): { polys: P2[][]; insidePlot: boolean } {
+  const wide = plot.half[0] * 2
+  const deep = plot.half[1] * 2
+  const polys: P2[][] = []
+  let insidePlot = true
+
+  const addLocalPoly = (local: readonly P2[]) => {
+    if (local.length < 3) return
+    const world: P2[] = []
+    for (const p of local) {
+      if (
+        p[0] < -ENVELOPE_SLACK ||
+        p[0] > wide + ENVELOPE_SLACK ||
+        p[1] < -ENVELOPE_SLACK ||
+        p[1] > deep + ENVELOPE_SLACK
+      ) {
+        insidePlot = false
+      }
+      world.push(onPlan(plot, [p[0] - plot.half[0], p[1] - plot.half[1]]))
+    }
+    polys.push(world)
+  }
+
+  for (const floor of house.floors) {
+    for (const wall of floor.walls) {
+      if (!wall.exterior) continue
+      const long = reach(wall.to[0] - wall.from[0], wall.to[1] - wall.from[1])
+      if (long < 1e-6) continue
+      const halfT = wall.thickness / 2
+      const dx = ((wall.to[0] - wall.from[0]) / long) * halfT
+      const dy = ((wall.to[1] - wall.from[1]) / long) * halfT
+      addLocalPoly([
+        [wall.from[0] - dx + dy, wall.from[1] - dy - dx],
+        [wall.to[0] + dx + dy, wall.to[1] + dy - dx],
+        [wall.to[0] + dx - dy, wall.to[1] + dy + dx],
+        [wall.from[0] - dx - dy, wall.from[1] - dy + dx],
+      ])
+    }
+    for (const room of floor.rooms) {
+      if (room.outline.length >= 3) addLocalPoly(room.outline)
+    }
+  }
+  for (const roof of house.roofs) {
+    const [w, s, e, n] = roofFootprint(roof)
+    addLocalPoly([
+      [w, s],
+      [e, s],
+      [e, n],
+      [w, n],
+    ])
+  }
+
+  return { polys, insidePlot }
+}
+
+/**
+ * Exact polygon-level clearance check for a flat `inPlot` house with an explicit envelope:
+ * allows concave/cruciform footprints whose rectangular plot corners touch plazas or side walkways,
+ * while rejecting any building whose actual walls, rooms, or roofs encroach on a road, rail, canal, site, or open plaza.
+ */
+export function clearFootprintOf({ ways, open, sites = [], rails = [] }: Streets, banks: P2[][] = []) {
+  const waySegs = ways.flatMap(({ line, wide }) => {
+    const clearance = wide / 2 + 0.12
+    return line.slice(1).map((b, i) => {
+      const a = line[i]!
+      return {
+        a,
+        b,
+        clearance,
+        bounds: [
+          Math.min(a[0], b[0]) - clearance,
+          Math.min(a[1], b[1]) - clearance,
+          Math.max(a[0], b[0]) + clearance,
+          Math.max(a[1], b[1]) + clearance,
+        ] as [number, number, number, number],
+      }
+    })
+  })
+
+  const railSegs: { a: P2; b: P2; clearance: number; bounds: [number, number, number, number] }[] = []
+  for (const rail of rails) {
+    if (rail.kind === 'tram') continue
+    const clearance = (rail.gauge ?? 1.435) / 2 + 1.2
+    for (let i = 1; i < rail.line.length; i++) {
+      if (rail.levels?.length === rail.line.length && rail.levels[i - 1]! > 4 && rail.levels[i]! > 4) continue
+      const a = rail.line[i - 1]!
+      const b = rail.line[i]!
+      railSegs.push({
+        a,
+        b,
+        clearance,
+        bounds: [
+          Math.min(a[0], b[0]) - clearance,
+          Math.min(a[1], b[1]) - clearance,
+          Math.max(a[0], b[0]) + clearance,
+          Math.max(a[1], b[1]) + clearance,
+        ],
+      })
+    }
+  }
+
+  const openPolys = open.map((place) => ({
+    poly: place.outline,
+    bounds: polyBounds(place.outline),
+    inner: innerPoint(place.outline),
+  }))
+
+  const bankPolys = banks.map((bank) => ({
+    poly: bank,
+    bounds: polyBounds(bank),
+    inner: innerPoint(bank),
+  }))
+
+  const sitePolys = sites.map((site) => {
+    const poly = corners(site)
+    return {
+      site,
+      poly,
+      bounds: polyBounds(poly),
+      inner: site.at,
+    }
+  })
+
+  return (box: Box, worldPolys: readonly (readonly P2[])[]) => {
+    if (sites.some((site) => meet(site, box, 0.5))) return false
+    if (!worldPolys.length) return false
+
+    for (const rawPoly of worldPolys) {
+      if (rawPoly.length < 3) continue
+      const poly = rawPoly as P2[]
+      const pBounds = polyBounds(poly)
+      const pInner = innerPoint(poly)
+
+      for (const s of sitePolys) {
+        if (polysWithinMargin(poly, s.poly, pBounds, s.bounds, pInner, s.inner, 0.5)) return false
+      }
+      for (const bank of bankPolys) {
+        if (polysWithinMargin(poly, bank.poly, pBounds, bank.bounds, pInner, bank.inner, 0.12)) return false
+      }
+      for (const place of openPolys) {
+        if (polysOverlap(poly, place.poly, pBounds, place.bounds, pInner, place.inner, 0.05)) return false
+      }
+      for (const seg of waySegs) {
+        if (boundsDisjoint(pBounds, seg.bounds)) continue
+        if (pointInPolygon(seg.a, poly) || pointInPolygon(seg.b, poly)) return false
+        for (let i = 0; i < poly.length; i++) {
+          if (segToSegDist(seg.a, seg.b, poly[i]!, poly[(i + 1) % poly.length]!) < seg.clearance) return false
+        }
+      }
+      for (const seg of railSegs) {
+        if (boundsDisjoint(pBounds, seg.bounds)) continue
+        if (pointInPolygon(seg.a, poly) || pointInPolygon(seg.b, poly)) return false
+        for (let i = 0; i < poly.length; i++) {
+          if (segToSegDist(seg.a, seg.b, poly[i]!, poly[(i + 1) % poly.length]!) < seg.clearance) return false
+        }
+      }
+    }
+    return true
+  }
+}
+
 export function inWalkingOrder({ open, ways, sites, canals }: Streets, plots: Plot[]) {
-  const walks = walksFrom(open[0]!.outline, ways)
+  const walks = walksFrom(open[0]!.outline, ways, open)
   // A second cluster grows just inside the gate while the market fills.
   const gate = isGraded(ways) && sites?.some((site) => site.is === 'gate') && walksFrom([ways[0]!.line[0]!], ways)
   const quays = canals?.length && new Set(ways.filter((way) => way.is === 'street').map((way) => way.id))
@@ -93,7 +355,11 @@ export function inWalkingOrder({ open, ways, sites, canals }: Streets, plots: Pl
   }
   return plots
     .map((plot) => ({ plot, far: order(plot) }))
-    .sort((a, b) => a.far - b.far)
+    .sort((a, b) => {
+      if (Number.isFinite(a.far) && Number.isFinite(b.far)) return a.far - b.far
+      if (a.far !== b.far) return a.far < b.far ? -1 : 1
+      return reach(...a.plot.at) - reach(...b.plot.at)
+    })
     .map(({ plot }) => plot)
 }
 

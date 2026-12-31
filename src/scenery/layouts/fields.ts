@@ -151,7 +151,7 @@ export const DRAWING: Shape = {
     frontage: field(choice('garden', 'row'), 'Groups behind grass verges or a continuous row along the street.'),
     canals: field(items(PARTS.canals!, 1, 32), 'Level waterways with stone walls. Ways crossing them get bridges.'),
     ways: field(items(PARTS.ways!, 1, 80), 'The streets. Crossings share a point.'),
-    open: field(items(PARTS.open!, 1, 40), 'The first is the square at the origin.'),
+    open: field(items(PARTS.open!, 1, 40), 'The first is the square inside the ground.'),
     sites: field(items(PARTS.sites!, 0, 40), 'Land set aside for large buildings.'),
     plots: field(items(PARTS.plots!, 0, 1200), 'Left out, plots line the ways.'),
     things: field(items(PARTS.things!, 0, 120), 'Explicit outside pieces, such as transit stops or fountains.'),

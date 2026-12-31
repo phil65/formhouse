@@ -47,7 +47,7 @@ export interface RailTrack {
 }
 
 export interface Streets {
-  /** The first is the square at the origin. */
+  /** The first is the square inside the ground. */
   open: { id: string; outline: P2[]; is: 'square' | 'green' | 'yard' }[]
   ways: (Way & Required<Pick<Way, 'is'>>)[]
   canals?: Canal[]

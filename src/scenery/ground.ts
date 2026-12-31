@@ -83,9 +83,9 @@ export function nearestOn(line: readonly P2[], [x, y]: P2, from = 0, to = line.l
 
 type Levelled = Omit<Layout, 'plots'> & { plots: readonly (Box & { height: number })[] }
 /** The ground as it is in the end. Every plot is level, used or not, so that it never changes with the houses. */
-export function* levelled({ size, hills, square, ways, plots, water, streets }: Levelled): Steps<Ground> {
+export function* levelled({ size, hills, square, paving, ways, plots, water, streets }: Levelled): Steps<Ground> {
   const { count } = gridOf(size)
-  if (isGraded(ways)) return yield* terraced({ size, hills, square, ways, streets, plots, water }, count)
+  if (isGraded(ways)) return yield* terraced({ size, hills, square, paving, ways, streets, plots, water }, count)
   // Levelling zero against zero leaves every grid point at zero.
   if (hills === flat && plots.every((plot) => plot.height === 0))
     return { size, count, heights: new Array<number>((count + 1) ** 2).fill(0) }
@@ -112,7 +112,10 @@ export function* levelled({ size, hills, square, ways, plots, water, streets }: 
     at.total += weight
     at.most = Math.max(at.most, share)
   }
-  for (const i of around([0, 0], square.radius + APRON + RUNOUT)) level(i, square.off(points[i]!) - APRON, 0)
+  const squareCenter: P2 = square.center ?? [0, 0]
+  const squareHeight = square.center ? hills(squareCenter) : 0
+  for (const i of around(squareCenter, square.radius + APRON + RUNOUT))
+    level(i, square.off(points[i]!) - APRON, squareHeight)
   for (const place of streets?.open.slice(1) ?? []) {
     const { outline } = place
     const rim = [...outline, outline[0]!]

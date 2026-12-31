@@ -1,4 +1,5 @@
 /** What stands by itself: on the square, and along the ways as far as there are houses. */
+import { innerPoint, pointInPolygon } from '../../house/plan.js'
 import type { P2 } from '../../house/schema.js'
 import type { PlacedThing } from '../layouts/types.js'
 import { farFrom } from '../box.js'
@@ -46,10 +47,16 @@ const GOODS = ['fruit', 'bread', 'pots', 'flowers']
 
 /** What stands in the middle, benches at it and under the old tree, and stalls where no way comes in. */
 export function* onSquare(site: Site, words: Decided, ground: GroundKind): Generator<Wanted> {
-  const { seed, square } = site.layout
-  const old = site.trees.find(({ at }) => reach(...at) < 6)
+  const { seed, square, paving, streets } = site.layout
+  const originInPaving = !streets || pointInPolygon([0, 0], paving)
+  const anchor: P2 = originInPaving ? [0, 0] : (innerPoint(paving).map(mm) as P2)
+  const old = site.trees.find(({ at }) => reach(at[0] - anchor[0], at[1] - anchor[1]) < 6)
   // Beside the old tree, on the other side of the middle.
-  const middle: P2 = old ? point(angleOf(old.at) + 180, 5.2) : [0, 0]
+  const middle: P2 = old
+    ? originInPaving
+      ? point(angleOf(old.at) + 180, 5.2)
+      : point(angleOf([old.at[0] - anchor[0], old.at[1] - anchor[1]]) + 180, 5.2, anchor)
+    : anchor
   const isWell = words.square === 'well'
   if (
     words.square !== 'none' &&

@@ -10,8 +10,8 @@ import { isThingId, thingHalf } from '../outside/ids.js'
 import type { Scenery } from '../schema.js'
 import { crossOf, lengthOf, wayId } from '../ways.js'
 import { banksOf } from '../water/canals.js'
-import { keyOf, walksFrom } from './network.js'
-import { clearOf } from './plots.js'
+import { entersGround, keyOf, walksFrom } from './network.js'
+import { clearFootprintOf, clearOf, houseWorldEnvelope } from './plots.js'
 import type { Drawn, Streets } from './types.js'
 
 /** Metres a way may be above the plain where a bridge goes on. */
@@ -44,9 +44,9 @@ export function drawingFaults(drawing: Drawn): Fault[] {
   const fault = (item: unknown, key: string, message: string) =>
     faults.push({ item, key, message: 'layout: ' + message })
   if (!!square === !!open) fault(drawing, 'open', 'give either square or open with the square first')
-  const market = square ?? open?.[0]?.outline
-  if (market && (!pointInPolygon([0, 0], market) || (open && open[0]!.is !== 'square')))
-    fault(drawing, square ? 'square' : 'open', 'the first open place must be a square around [0, 0]')
+  if (square && !pointInPolygon([0, 0], square))
+    fault(drawing, 'square', 'the square shorthand must contain [0, 0]; use open for a square elsewhere')
+  if (open && open[0]?.is !== 'square') fault(drawing, 'open', 'the first open place must be a square')
   if (square && !simple(square)) fault(drawing, 'square', 'give the corners of a simple polygon once around its edge')
   const ids = new Set<string>()
   const take = (item: unknown, key: string, id: string) => {
@@ -144,9 +144,40 @@ export function placedFaults(
   const faults: Fault[] = []
   const fault = (item: unknown, key: string, message: string) =>
     faults.push({ item, key, message: 'layout: ' + message })
-  const { apart } = walksFrom(paving, ways)
-  for (const way of apart)
-    fault(drawing.ways[ways.indexOf(way)], 'line', `connect "${way.name}" to the square or a way that leads there`)
+  const out = (p: P2) => Math.max(...p.map(Math.abs)) >= size / 2
+  for (const place of drawing.open ?? []) {
+    if (place.outline.some((p) => Math.max(Math.abs(p[0]), Math.abs(p[1])) > size / 2 + 1))
+      fault(place, 'outline', `keep "${place.id}" within the ground`)
+  }
+  if (drawing.square && drawing.square.some((p) => Math.max(Math.abs(p[0]), Math.abs(p[1])) > size / 2 + 1))
+    fault(drawing, 'square', 'keep the square within the ground')
+  const { apart, nodes } = walksFrom(paving, ways, here.open)
+  if (apart.length) {
+    const anchored = new Set<NonNullable<ReturnType<typeof nodes.get>>>()
+    const stack = ways
+      .filter((way) => way.through && entersGround(way.line, size / 2) && (out(way.line[0]!) || out(way.line.at(-1)!)))
+      .map((way) => nodes.get(keyOf(way.line[0]!)))
+      .filter((node): node is NonNullable<typeof node> => Boolean(node))
+    for (const node of stack) anchored.add(node)
+    while (stack.length) {
+      const node = stack.pop()!
+      for (const next of node.next) {
+        if (!anchored.has(next)) {
+          anchored.add(next)
+          stack.push(next)
+        }
+      }
+    }
+    for (const way of apart) {
+      const firstNode = nodes.get(keyOf(way.line[0]!))
+      if (firstNode && anchored.has(firstNode)) continue
+      fault(
+        drawing.ways[ways.indexOf(way)],
+        'line',
+        `connect "${way.name}" to the square or a through way reaching the edge`,
+      )
+    }
+  }
   for (const id of new Set(water?.badCrossings)) {
     const i = ways.findIndex((way) => way.id === id)
     fault(
@@ -181,7 +212,14 @@ export function placedFaults(
     if (here.open.some((place) => overlaps(place.outline, channel.outline)))
       fault(canal, 'line', 'keep the water clear of the square and other open places')
   }
-  const clear = clearOf(here)
+  const clear = clearOf(
+    here,
+    channels.map((c) => c.outline),
+  )
+  const clearFootprint = clearFootprintOf(
+    here,
+    channels.map((c) => c.outline),
+  )
   const heights = new Map<string, number>()
   for (const [i, way] of streets!.ways.entries()) {
     for (const [j, z] of way.levels?.entries() ?? []) {
@@ -190,7 +228,6 @@ export function placedFaults(
         fault(drawing.ways[i], 'levels', `give the same height to all ways at [${key}]`)
       heights.set(key, z)
     }
-    const out = (p: P2) => Math.max(...p.map(Math.abs)) >= size / 2
     const first = way.line[0]!
     const last = way.line.at(-1)!
     const touches = (p: P2, id?: string) =>
@@ -202,7 +239,9 @@ export function placedFaults(
           (!id || id === own) &&
           (pointInPolygon(p, outline) || nearestOn([...outline, outline[0]!], p).far <= way.wide / 2),
       )
-    if (way.through ? !out(first) : !touches(first))
+    if (way.through && !entersGround(way.line, size / 2))
+      fault(drawing.ways[i], 'line', `bring "${way.name}" inside the ground`)
+    else if (way.through ? !out(first) : !touches(first))
       fault(drawing.ways[i], 'line', `start "${way.name}" at a way, the square or the edge`)
     if (
       way.until &&
@@ -278,11 +317,14 @@ export function placedFaults(
       fault(rail, 'line', `keep "${rail.id}" within the ground`)
   }
   if (!drawing.plots) return faults
+  const gradedWays = ways.some((way) => Boolean(way.levels))
   // A landmark is where its site is, which has been looked at.
   for (const [i, plot] of plots.filter((one) => !one.site).entries()) {
     const way = ways.find((one) => one.id === plot.way)
+    const openPlace =
+      !way && plot.way ? here.open.find((o) => o.id === plot.way && (o.is === 'square' || o.is === 'yard')) : undefined
     const front = onPlan(plot, [0, -plot.half[1]])
-    const line = way?.line ?? [...paving, paving[0]!]
+    const line = way?.line ?? (openPlace ? [...openPlace.outline, openPlace.outline[0]!] : [...paving, paving[0]!])
     const near = nearestOn(line, front)
     if (way?.is === 'footpath' || way?.is === 'stairs')
       fault(
@@ -290,9 +332,22 @@ export function placedFaults(
         'way',
         `${way.is === 'footpath' ? 'footpaths' : 'stairs'} have no fronts, choose a road for "${plot.id}"`,
       )
-    else if ((plot.way && !way) || near.far > (way?.wide ?? 0) / 2 + 4 || nearestOn(line, plot.at).far <= near.far)
+    else if (
+      (plot.way && !way && !openPlace) ||
+      near.far > (way?.wide ?? 0) / 2 + 4 ||
+      nearestOn(line, plot.at).far <= near.far
+    )
       fault(plot, 'way', `put the front of "${plot.id}" at its way or square`)
-    if (!inside(plot) || !clear(plot) || plots.slice(0, i).some((other) => meet(plot, other)))
+    const change = changes?.[plot.id]
+    const useFootprint =
+      !gradedWays &&
+      Math.abs(plot.height) <= 0.05 &&
+      typeof change === 'object' &&
+      Boolean(change.inPlot) &&
+      Boolean(change.house)
+    const envelope = useFootprint ? houseWorldEnvelope(plot, change.house!) : undefined
+    const isClear = envelope?.polys.length ? envelope.insidePlot && clearFootprint(plot, envelope.polys) : clear(plot)
+    if (!inside(plot) || !isClear || plots.slice(0, i).some((other) => meet(plot, other)))
       fault(plot, 'at', `put "${plot.id}" on free land beside its way`)
   }
   return faults

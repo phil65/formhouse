@@ -25,6 +25,8 @@ export interface Spot {
 export interface Square {
   /** From its middle to where it ends at the furthest. */
   radius: number
+  /** Its middle, when the square does not lie around [0, 0]. */
+  center?: P2
   /** How far a point is outside of it. So far the ground is level. */
   off(p: P2): number
   /** From here on the ground may rise. */

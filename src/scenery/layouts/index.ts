@@ -8,7 +8,7 @@ import type { Ask, Beside, Plan } from '../layout.js'
 import type { Grown } from '../schema.js'
 import { along, lengthOf, wayId } from '../ways.js'
 import { banksOf } from '../water/canals.js'
-import { joinedWays } from './network.js'
+import { entersGround, joinedWays } from './network.js'
 import { LAYOUTS } from './fields.js'
 import { inWalkingOrder, plotsBeside, settled } from './plots.js'
 import type { Drawn, LayoutSaid, Streets } from './types.js'
@@ -62,7 +62,7 @@ export function streetsOf(ask: Ask, said: LayoutSaid) {
   ]).slice(0, -1)
   const out = (p: P2) => Math.max(...p.map(Math.abs)) >= ask.size / 2
   for (const way of ways) {
-    if (out(way.line[0]!)) way.through = true
+    if (out(way.line[0]!) && entersGround(way.line, ask.size / 2)) way.through = true
     const end = way.line.at(-1)!
     if (!out(end) && !way.until) {
       const other = ways.find((one) => one !== way && nearestOn(one.line, end).far < 0.001)
@@ -84,7 +84,10 @@ export function networkOf(ask: Ask): Plan {
   const { open, ways } = streets
   const garden = streets.frontage === 'garden'
   const paving = open[0]!.outline
-  const radius = Math.max(...paving.map((p) => reach(...p)))
+  const [west, south, east, north] = bounds(paving)
+  const center: P2 | undefined = pointInPolygon([0, 0], paving) ? undefined : [(west + east) / 2, (south + north) / 2]
+  const [cx, cy] = center ?? [0, 0]
+  const radius = Math.max(...paving.map((p) => reach(p[0] - cx, p[1] - cy)))
   const rim = [...paving, paving[0]!]
   const off = (p: P2) => (pointInPolygon(p, paving) ? 0 : nearestOn(rim, p).far)
   const spots = (margin: number, each: number) =>
@@ -108,6 +111,7 @@ export function networkOf(ask: Ask): Plan {
     houses,
     square: {
       radius,
+      ...(center && { center }),
       level: Math.min(size / 3, radius + 8),
       off,
       lamps: spots(3.65, 13),

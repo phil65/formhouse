@@ -530,18 +530,28 @@ function roofRectsFor(localRing: readonly P2[], outerRect: Rect): Rect[] {
   // If the polygon fills >= 82% of its OBB, a single roof rect fits cleanly.
   if (polyArea >= boxArea * 0.82 || localRing.length <= 4) return [outerRect]
 
-  const allXs = uniqueCoords(localRing.map((p) => p[0]))
-  const allYs = uniqueCoords(localRing.map((p) => p[1]))
-  const xs1 = limitSplits(
+  const allXs = uniqueCoords(
+    localRing.map((p) => p[0]),
+    0.05,
+  )
+  const allYs = uniqueCoords(
+    localRing.map((p) => p[1]),
+    0.05,
+  )
+  const xs1 = prominentSplits(
     allXs.filter((x) => x > w + 0.6 && x < e - 0.6),
-    12,
+    localRing,
+    'x',
+    16,
   )
-  const ys1 = limitSplits(
+  const ys1 = prominentSplits(
     allYs.filter((y) => y > s + 0.6 && y < n - 0.6),
-    12,
+    localRing,
+    'y',
+    16,
   )
-  const xs = limitSplits(xs1, 8)
-  const ys = limitSplits(ys1, 8)
+  const xs = xs1.slice(0, 10).sort((a, b) => a - b)
+  const ys = ys1.slice(0, 10).sort((a, b) => a - b)
 
   const initialWaste = Math.max(0, boxArea - polyArea)
   let best: Rect[] = [outerRect]
@@ -657,26 +667,143 @@ function roofRectsFor(localRing: readonly P2[], outerRect: Rect): Rect[] {
         ])
       }
     }
+    // 3-cut parallel strips (4 rects) for stepped/cruciform footprints with tapered apses or wings.
+    if (bestWaste > boxArea * 0.08) {
+      for (let i = 0; i < xs.length; i++) {
+        for (let j = i + 1; j < xs.length; j++) {
+          for (let k = j + 1; k < xs.length; k++) {
+            evaluateSplit([
+              [w, s, xs[i]!, n],
+              [xs[i]!, s, xs[j]!, n],
+              [xs[j]!, s, xs[k]!, n],
+              [xs[k]!, s, e, n],
+            ])
+          }
+        }
+      }
+      for (let i = 0; i < ys.length; i++) {
+        for (let j = i + 1; j < ys.length; j++) {
+          for (let k = j + 1; k < ys.length; k++) {
+            evaluateSplit([
+              [w, s, e, ys[i]!],
+              [w, ys[i]!, e, ys[j]!],
+              [w, ys[j]!, e, ys[k]!],
+              [w, ys[k]!, e, n],
+            ])
+          }
+        }
+      }
+    }
   }
 
-  return best
+  // Refine any remaining single rect with large over-coverage (e.g. semicircular cathedral apses or stepped wings).
+  const refineRects = (rects: Rect[]): Rect[] => {
+    let cur = [...rects]
+    for (let step = 0; step < 8 && cur.length < 13; step++) {
+      const candidates: { idx: number; over: number; inside: number }[] = []
+      for (let i = 0; i < cur.length; i++) {
+        const r = cur[i]!
+        const clipped = clipRingToRect(localRing, r)
+        const inside = clipped.length >= 3 ? Math.abs(polygonArea(clipped)) : 0
+        const rectArea = (r[2] - r[0]) * (r[3] - r[1])
+        const over = Math.max(0, rectArea - inside)
+        if (over > 15 && over > rectArea * 0.05) candidates.push({ idx: i, over, inside })
+      }
+      candidates.sort((a, b) => b.over - a.over)
+      let split = false
+      for (const { idx, over, inside } of candidates) {
+        const [rw, rs, re, rn] = cur[idx]!
+        let bestPair: Rect[] | undefined
+        let bestPairOver = over * 0.8
+        const tryPair = (a: Rect, b: Rect) => {
+          const ca = clipRectByPolygon(a, localRing, allXs, allYs)
+          const cb = clipRectByPolygon(b, localRing, allXs, allYs)
+          if (!ca || !cb) return
+          if (ca.insideArea + cb.insideArea < inside * 0.96) return
+          const pairOver = ca.overArea + cb.overArea
+          if (pairOver < bestPairOver) {
+            bestPairOver = pairOver
+            bestPair = [ca.rect, cb.rect]
+          }
+        }
+        const subXs = prominentSplits(
+          allXs.filter((x) => x > rw + 1.2 && x < re - 1.2),
+          localRing,
+          'x',
+          12,
+        )
+        const subYs = prominentSplits(
+          allYs.filter((y) => y > rs + 1.2 && y < rn - 1.2),
+          localRing,
+          'y',
+          12,
+        )
+        for (const x of subXs) tryPair([rw, rs, x, rn], [x, rs, re, rn])
+        for (const y of subYs) tryPair([rw, rs, re, y], [rw, y, re, rn])
+        if (bestPair) {
+          cur = [...cur.slice(0, idx), ...bestPair, ...cur.slice(idx + 1)]
+          split = true
+          break
+        }
+      }
+      if (!split) break
+    }
+    return cur
+  }
+
+  return refineRects(best)
 }
 
-function limitSplits(coords: number[], maxCount: number): number[] {
+/** Measure total length of `ring` interior along the scanline `axis = coord`. */
+function scanlineSpan(ring: readonly P2[], axis: 'x' | 'y', coord: number): number {
+  const hits: number[] = []
+  const cIdx = axis === 'x' ? 0 : 1
+  const vIdx = axis === 'x' ? 1 : 0
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i]!
+    const b = ring[(i + 1) % ring.length]!
+    const ac = a[cIdx]!
+    const bc = b[cIdx]!
+    if (ac > coord !== bc > coord) {
+      hits.push(a[vIdx]! + ((b[vIdx]! - a[vIdx]!) * (coord - ac)) / (bc - ac))
+    }
+  }
+  hits.sort((a, b) => a - b)
+  let total = 0
+  for (let i = 0; i + 1 < hits.length; i += 2) total += hits[i + 1]! - hits[i]!
+  return total
+}
+
+/** Select up to `maxCount` split coordinates ranked by step change in orthogonal cross-section span. */
+function prominentSplits(coords: number[], ring: readonly P2[], axis: 'x' | 'y', maxCount: number): number[] {
   if (coords.length <= maxCount) return coords
-  const out: number[] = []
-  for (let i = 0; i < maxCount; i++) {
-    const idx = Math.round((i * (coords.length - 1)) / (maxCount - 1))
-    out.push(coords[idx]!)
+  const scored = coords.map((coord) => {
+    const lo = scanlineSpan(ring, axis, coord - 0.5)
+    const hi = scanlineSpan(ring, axis, coord + 0.5)
+    const tightLo = scanlineSpan(ring, axis, coord - 0.06)
+    const tightHi = scanlineSpan(ring, axis, coord + 0.06)
+    return {
+      coord,
+      jump: Math.abs(hi - lo),
+      // Prefer the outer side of a step (smaller narrow-side span) so slivers don't bleed into the narrower strip.
+      minSpan: Math.min(tightLo, tightHi),
+    }
+  })
+  scored.sort((a, b) => b.jump - a.jump || a.minSpan - b.minSpan || a.coord - b.coord)
+  const picked: number[] = []
+  for (const { coord } of scored) {
+    if (picked.length >= maxCount) break
+    if (picked.some((prev) => Math.abs(prev - coord) < 0.8)) continue
+    picked.push(coord)
   }
-  return out
+  return picked
 }
 
-function uniqueCoords(values: number[]): number[] {
+function uniqueCoords(values: number[], tol = 0.4): number[] {
   const sorted = [...values].sort((a, b) => a - b)
   const out: number[] = []
   for (const v of sorted) {
-    if (!out.length || Math.abs(v - out.at(-1)!) > 0.4) out.push(roundCm(v))
+    if (!out.length || Math.abs(v - out.at(-1)!) > tol) out.push(roundCm(v))
   }
   return out
 }
@@ -1633,6 +1760,26 @@ function clampOpeningsToRoofs(house: House): void {
   }
 }
 
+/** Choose the dominant explicit roof surface among accepted parts, weighted by footprint area with deterministic tie-breaking. */
+function dominantPartRoofSurface(accepted: readonly ResolvedPart[]): Surface | undefined {
+  if (!accepted.length) return undefined
+  const weights = new Map<Surface, number>()
+  for (const item of accepted) {
+    const surface = item.part.roof?.surface ?? item.part.roofSurface
+    if (!surface) continue
+    weights.set(surface, (weights.get(surface) ?? 0) + item.area)
+  }
+  let best: Surface | undefined
+  let bestWeight = 0
+  for (const [surface, weight] of weights) {
+    if (best === undefined || weight > bestWeight + 1e-6 || (Math.abs(weight - bestWeight) <= 1e-6 && surface < best)) {
+      bestWeight = weight
+      best = surface
+    }
+  }
+  return best
+}
+
 /** Convert a single normalized GeoBuilding into an ImportedHouse. Returns undefined if the footprint is degenerate. */
 export function buildGeoHouse(building: GeoBuilding, ctx: BuildHouseContext): ImportedHouse | undefined {
   const worldRing = cleanPolygon(building.footprint, 0.25, 0.04)
@@ -1643,7 +1790,8 @@ export function buildGeoHouse(building: GeoBuilding, ctx: BuildHouseContext): Im
   const wallThickness = clamp(options.wallThickness ?? 0.3, 0.12, 0.6)
   const storeyDefault = clamp(options.storeyHeight ?? 3.0, 2.4, 4.5)
   const wallSurface = building.wallSurface ?? options.wallSurface ?? 'plaster:#ece6da'
-  const roofSurface = building.roof?.surface ?? building.roofSurface ?? options.roofSurface ?? 'rooftiles'
+  const explicitRoofSurface = building.roof?.surface ?? building.roofSurface
+  const fallbackRoofSurface = explicitRoofSurface ?? options.roofSurface ?? 'rooftiles'
 
   const baseAngle = dominantAngle(worldRing, building.roof?.ridgeAngle)
   const preliminRotated = worldRing.map((p) => rotatePoint(p, -baseAngle))
@@ -1672,7 +1820,7 @@ export function buildGeoHouse(building: GeoBuilding, ctx: BuildHouseContext): Im
     localMid,
     initialStoreys.eaves,
     wallSurface,
-    roofSurface,
+    fallbackRoofSurface,
     storeyDefault,
   )
   const validParts = resolvedParts.filter((p) => p.validForWalls)
@@ -1914,6 +2062,10 @@ export function buildGeoHouse(building: GeoBuilding, ctx: BuildHouseContext): Im
     acceptedLowerParts.push(p)
   }
   const acceptedUpperParts = orderedParts.filter((p) => placedParts.has(p))
+  const roofSurface =
+    explicitRoofSurface ??
+    dominantPartRoofSurface([...acceptedLowerParts, ...acceptedUpperParts]) ??
+    fallbackRoofSurface
 
   // Build roofs ONLY from accepted part volumes and ensure any exposed base area gets properly roofed.
   const roofs = buildRoofs(
@@ -1983,10 +2135,9 @@ function buildRoofs(
   const out: Roof[] = []
   const pushPartRoofs = (partInfo: ResolvedPart) => {
     const rects = roofRectsFor(partInfo.localRing, partInfo.rect)
+    const surface = partInfo.part.roofSurface ?? partInfo.part.roof?.surface ?? defaultRoofSurface
     for (const rect of rects) {
-      out.push(
-        makeRoof(`roof-${out.length + 1}`, rect, partInfo.eavesZ, partInfo.roofSpec, rotation, partInfo.roofSurface),
-      )
+      out.push(makeRoof(`roof-${out.length + 1}`, rect, partInfo.eavesZ, partInfo.roofSpec, rotation, surface))
     }
   }
 
@@ -1999,8 +2150,11 @@ function buildRoofs(
 
   // Otherwise cover the exposed base footprint first, then add roofs for accepted upper parts.
   const rects = roofRectsFor(localRing, mainRect)
+  const mainSpan = Math.min(mainRect[2] - mainRect[0], mainRect[3] - mainRect[1])
+  const baseRoofSpec: GeoRoofSpec | undefined =
+    building.roof ?? (rects.length > 1 && mainSpan > 18 ? { type: 'flat' } : undefined)
   for (const rect of rects) {
-    out.push(makeRoof(`roof-${out.length + 1}`, rect, mainEaves, building.roof, rotation, defaultRoofSurface))
+    out.push(makeRoof(`roof-${out.length + 1}`, rect, mainEaves, baseRoofSpec, rotation, defaultRoofSurface))
   }
   for (const upper of acceptedUpperParts) pushPartRoofs(upper)
   for (const lower of acceptedLowerParts) {

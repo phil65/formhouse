@@ -490,8 +490,8 @@ describe('geo core regression tests', () => {
           is: 'street',
           wide: 6,
           line: [
-            [-24, -120],
-            [-24, 120],
+            [-24, -10],
+            [-24, 10],
           ],
         },
         {
@@ -1095,5 +1095,486 @@ describe('geo core regression tests', () => {
       const dy = tree.at[1] - stop.at[1]
       expect(Math.sqrt(dx * dx + dy * dy)).toBeGreaterThan(0.8)
     }
+  })
+
+  test('places a cathedral centered directly over [0, 0] by moving the synthetic square onto free land', async () => {
+    const scene: GeoScene = {
+      origin: ORIGIN,
+      open: [],
+      ways: [
+        {
+          name: 'Cathedral Boulevard',
+          is: 'street',
+          wide: 6,
+          line: [
+            [-140, 36],
+            [140, 36],
+          ],
+        },
+        {
+          name: 'South Ring',
+          is: 'street',
+          wide: 6,
+          line: [
+            [-140, -50],
+            [140, -50],
+          ],
+        },
+      ],
+      buildings: [
+        {
+          id: 'central-cathedral',
+          name: 'Central Cathedral',
+          use: 'cathedral',
+          // 40 x 60 m cathedral directly covering [0, 0] (x in [-20, 20], y in [-30, 30]).
+          footprint: [
+            [-20, -30],
+            [20, -30],
+            [20, 30],
+            [-20, 30],
+          ],
+          height: 28,
+        },
+      ],
+    }
+
+    const res = buildGeoScenery(scene, { size: 260 })
+    expect(checkScenery(res.scenery)).toEqual([])
+    expect(res.stats.placedInScenery).toBe(1)
+    expect(res.stats.importedWays).toBe(2)
+    const cathedral = res.houses.find((h) => h.sourceId === 'central-cathedral')
+    expect(cathedral?.plot).toBeDefined()
+    const layout = res.scenery.layout as { open: { id: string; outline: [number, number][] }[] }
+    // Synthetic square must be placed away from [0, 0] (outside the cathedral footprint).
+    const [sqX0, sqY0] = layout.open[0]!.outline[0]!
+    expect(Math.max(Math.abs(sqX0), Math.abs(sqY0))).toBeGreaterThan(20)
+
+    const { grown, problems } = await growScenery(res.scenery)
+    expect(problems).toEqual([])
+    expect(grown?.houses).toHaveLength(1)
+    expect(grown!.houses[0]!.at[0]).toBeCloseTo(0, 1)
+    expect(grown!.houses[0]!.at[1]).toBeCloseTo(0, 1)
+  })
+
+  test('multi-part building with grey-roofed parts and no top-level roofSurface inherits grey base roof', () => {
+    const built = buildGeoHouse(
+      {
+        id: 'grey-cathedral',
+        name: 'Grey Cathedral',
+        use: 'cathedral',
+        footprint: [
+          [-20, -10],
+          [20, -10],
+          [20, 10],
+          [-20, 10],
+        ],
+        height: 18,
+        parts: [
+          {
+            footprint: [
+              [-18, -8],
+              [-10, -8],
+              [-10, 8],
+              [-18, 8],
+            ],
+            height: 36,
+            roof: { type: 'hip', surface: 'metal:#eaedf4' },
+          },
+          {
+            footprint: [
+              [10, -8],
+              [18, -8],
+              [18, 8],
+              [10, 8],
+            ],
+            height: 36,
+            roof: { type: 'hip', surface: 'metal:#eaedf4' },
+          },
+          {
+            footprint: [
+              [-6, -6],
+              [6, -6],
+              [6, 6],
+              [-6, 6],
+            ],
+            height: 24,
+            roof: { type: 'gable', surface: 'stone:grey' },
+          },
+        ],
+      },
+      { index: 0, allFootprints: [], ways: [], options: {} },
+    )!
+
+    expect(validateHouse(built.house)).toEqual([])
+    expect(built.house.roofs.some((r) => r.surface === 'rooftiles')).toBe(false)
+    expect(built.house.roofs[0]!.surface).toBe('metal:#eaedf4')
+  })
+
+  test('H6: procedural sea truncating an edge-anchored through road recovers to checkScenery === []', async () => {
+    const scene: GeoScene = {
+      origin: ORIGIN,
+      open: [],
+      buildings: [],
+      water: { sea: 'east' },
+      ways: [
+        {
+          name: 'Coast Road',
+          is: 'street',
+          wide: 6,
+          line: [
+            [55, 28],
+            [10, 28],
+          ],
+        },
+      ],
+    }
+
+    const res = buildGeoScenery(scene, { size: 100 })
+    expect(checkScenery(res.scenery)).toEqual([])
+    const { problems } = await growScenery(res.scenery)
+    expect(problems).toEqual([])
+  })
+
+  test('H7: 5 cm pinned segment with 5 mm rise passes checkScenery without 20% slope error', () => {
+    const scene: GeoScene = {
+      origin: ORIGIN,
+      open: [],
+      buildings: [],
+      ways: [
+        {
+          name: 'Main Hill',
+          is: 'street',
+          wide: 6,
+          line: [
+            [-60, 0],
+            [0, 0],
+            [0.05, 0],
+            [60, 0],
+          ],
+          levels: [0, 0, 0.005, 2],
+        },
+        {
+          name: 'North Spur',
+          is: 'lane',
+          wide: 4,
+          line: [
+            [0, 0],
+            [0, 25],
+          ],
+          levels: [0, 0],
+        },
+        {
+          name: 'East Spur',
+          is: 'lane',
+          wide: 4,
+          line: [
+            [0.05, 0],
+            [0.05, -25],
+          ],
+          levels: [0.005, 0],
+        },
+      ],
+    }
+
+    const res = buildGeoScenery(scene, { size: 100 })
+    expect(checkScenery(res.scenery)).toEqual([])
+  })
+
+  test('M1: 2 connected interior roads plus an unrelated 3 m edge stub still keeps the main interior roads', () => {
+    const scene: GeoScene = {
+      origin: ORIGIN,
+      open: [],
+      buildings: [],
+      ways: [
+        {
+          name: 'Edge Stub',
+          is: 'footpath',
+          wide: 2,
+          line: [
+            [47, 40],
+            [52, 40],
+          ],
+        },
+        {
+          name: 'Central Avenue',
+          is: 'street',
+          wide: 6,
+          line: [
+            [12, -20],
+            [12, 20],
+          ],
+        },
+        {
+          name: 'Cross Street',
+          is: 'street',
+          wide: 6,
+          line: [
+            [12, 0],
+            [38, 0],
+          ],
+        },
+      ],
+    }
+
+    const res = buildGeoScenery(scene, { size: 100 })
+    expect(checkScenery(res.scenery)).toEqual([])
+    const layout = res.scenery.layout as { ways: { name: string }[] }
+    const names = layout.ways.map((w) => w.name)
+    expect(names).toContain('Central Avenue')
+    expect(names).toContain('Cross Street')
+  })
+
+  test('M2 & M3: 100 m ground with [-35,-35]..[35,35] building places synthetic square on free corner land and avoids canals', () => {
+    const scene: GeoScene = {
+      origin: ORIGIN,
+      open: [],
+      ways: [
+        {
+          name: 'North Ring',
+          is: 'street',
+          wide: 6,
+          line: [
+            [-54, 42],
+            [54, 42],
+          ],
+        },
+      ],
+      canals: [
+        {
+          id: 'east-canal',
+          wide: 8,
+          line: [
+            [42, -46],
+            [42, 46],
+          ],
+        },
+      ],
+      buildings: [
+        {
+          id: 'mega-block',
+          footprint: [
+            [-35, -35],
+            [35, -35],
+            [35, 35],
+            [-35, 35],
+          ],
+          height: 15,
+        },
+      ],
+    }
+
+    const res = buildGeoScenery(scene, { size: 100 })
+    expect(checkScenery(res.scenery)).toEqual([])
+    const layout = res.scenery.layout as {
+      open: { outline: [number, number][] }[]
+      canals?: { id: string }[]
+    }
+    const sq = layout.open[0]!.outline
+    // Must NOT overlap the [-35,-35]..[35,35] building!
+    expect(sq.every(([x, y]) => Math.abs(x) >= 35 || Math.abs(y) >= 35)).toBe(true)
+    // Must NOT sit on top of the x=42 east canal (should pick free west/south/north land instead)!
+    expect(sq.every(([x]) => x < 37 || x > 47)).toBe(true)
+    expect(layout.canals?.some((c) => c.id === 'east-canal')).toBe(true)
+  })
+
+  test('M6 & M7: slightly offset 1 cm T-junction branch and rotated closed loop stay connected', () => {
+    const scene: GeoScene = {
+      origin: ORIGIN,
+      open: [],
+      buildings: [],
+      ways: [
+        {
+          name: 'Trunk Road',
+          is: 'street',
+          wide: 6,
+          line: [
+            [-60, 0],
+            [0, 0],
+            [60, 0],
+          ],
+        },
+        {
+          // Offset 1 cm from [0, 0] (within 5 cm canonical snap tolerance).
+          name: 'Offset Branch',
+          is: 'lane',
+          wide: 4,
+          line: [
+            [0.01, 0],
+            [0.01, 25],
+          ],
+        },
+        {
+          // Closed loop starting/ending at unanchored [20, 20], touching Trunk Road at interior vertex [20, 0].
+          name: 'Ring Loop',
+          is: 'lane',
+          wide: 4,
+          line: [
+            [20, 20],
+            [35, 20],
+            [35, 0],
+            [20, 0],
+            [20, 20],
+          ],
+        },
+      ],
+    }
+
+    const res = buildGeoScenery(scene, { size: 100 })
+    expect(checkScenery(res.scenery)).toEqual([])
+    const layout = res.scenery.layout as { ways: { name: string }[] }
+    const names = layout.ways.map((w) => w.name)
+    expect(names).toContain('Trunk Road')
+    expect(names).toContain('Offset Branch')
+    expect(names).toContain('Ring Loop')
+  })
+
+  test('M12: road hillcrest [0, 5, 0] is preserved during polyline simplification', () => {
+    const scene: GeoScene = {
+      origin: ORIGIN,
+      open: [],
+      buildings: [],
+      ways: [
+        {
+          name: 'Crest Road',
+          is: 'street',
+          wide: 6,
+          // Straight XY line, but with a 5 m hillcrest at the midpoint!
+          line: [
+            [-80, 0],
+            [0, 0],
+            [80, 0],
+          ],
+          levels: [0, 5, 0],
+        },
+      ],
+    }
+
+    const res = buildGeoScenery(scene, { size: 140 })
+    expect(checkScenery(res.scenery)).toEqual([])
+    const layout = res.scenery.layout as { ways: { name: string; levels?: number[] }[] }
+    const road = layout.ways.find((w) => w.name === 'Crest Road')!
+    expect(road.levels).toBeDefined()
+    expect(Math.max(...road.levels!)).toBeGreaterThanOrEqual(4.5)
+  })
+
+  test('L1: rejected empty/degenerate part does not override parent roof surface, and valid parts weight by area', () => {
+    const withRejectedPart = buildGeoHouse(
+      {
+        id: 'rejected-part-house',
+        footprint: [
+          [-10, -8],
+          [10, -8],
+          [10, 8],
+          [-10, 8],
+        ],
+        height: 10,
+        parts: [
+          {
+            // Degenerate/empty footprint -> rejected by resolveParts; must NOT override parent roof!
+            footprint: [],
+            height: 12,
+            roof: { type: 'hip', surface: 'slate' },
+          },
+          {
+            // Tiny < 1.5 m² sliver -> also rejected!
+            footprint: [
+              [0, 0],
+              [0.5, 0],
+              [0.5, 0.5],
+              [0, 0.5],
+            ],
+            height: 12,
+            roofSurface: 'metal',
+          },
+        ],
+      },
+      { index: 0, allFootprints: [], ways: [], options: {} },
+    )!
+    expect(withRejectedPart.house.roofs[0]!.surface).toBe('rooftiles')
+
+    // Area-weighted: 1 huge 160 m² copper part beats 2 small 16 m² slate parts!
+    const areaWeighted = buildGeoHouse(
+      {
+        id: 'area-weighted-house',
+        footprint: [
+          [-12, -10],
+          [12, -10],
+          [12, 10],
+          [-12, 10],
+        ],
+        height: 12,
+        parts: [
+          {
+            footprint: [
+              [-10, -8],
+              [6, -8],
+              [6, 2],
+              [-10, 2],
+            ],
+            height: 18,
+            roofSurface: 'metal:#6f9e8c',
+          },
+          {
+            footprint: [
+              [6, -8],
+              [10, -8],
+              [10, -4],
+              [6, -4],
+            ],
+            height: 22,
+            roofSurface: 'slate',
+          },
+          {
+            footprint: [
+              [6, -2],
+              [10, -2],
+              [10, 2],
+              [6, 2],
+            ],
+            height: 22,
+            roofSurface: 'slate',
+          },
+        ],
+      },
+      { index: 0, allFootprints: [], ways: [], options: {} },
+    )!
+    expect(areaWeighted.house.roofs[0]!.surface).toBe('metal:#6f9e8c')
+  })
+
+  test('urban geo sceneries disable procedural farm fields by default', async () => {
+    const scene: GeoScene = {
+      origin: ORIGIN,
+      open: [],
+      ways: [
+        {
+          name: 'City Street',
+          is: 'street',
+          wide: 6,
+          line: [
+            [-90, 0],
+            [90, 0],
+          ],
+        },
+      ],
+      buildings: [
+        {
+          id: 'townhouse',
+          footprint: [
+            [15, 5],
+            [27, 5],
+            [27, 15],
+            [15, 15],
+          ],
+          height: 10,
+        },
+      ],
+    }
+
+    const res = buildGeoScenery(scene, { size: 160 })
+    expect(res.scenery.outside).toEqual({ fields: false })
+    expect(checkScenery(res.scenery)).toEqual([])
+    const { grown, problems } = await growScenery(res.scenery)
+    expect(problems).toEqual([])
+    expect(grown?.outside?.fields ?? []).toEqual([])
   })
 })
