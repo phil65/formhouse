@@ -47,16 +47,18 @@ export function boundsOf(root: THREE.Object3D, id: string): THREE.Box3 | null {
   root.updateMatrixWorld()
   root.traverseVisible((node) => {
     if (node.userData.id !== id || node.userData.kind === 'ground') return
-    node.traverse((one) => {
-      if ('geometry' in one && one.visible) box.expandByObject(one, true)
+    node.traverseVisible((one) => {
+      if ('geometry' in one) box.expandByObject(one, true)
     })
   })
   return box.isEmpty() ? null : box
 }
+
+const shown = (node: THREE.Object3D | null): boolean => !node || (node.visible && shown(node.parent))
 
 /**
  * Whether anything that is drawn of these is in the way of a ray. A door that is up and away is in a group that is hidden,
  * and what is not built yet (`showBuilt`) is hidden itself.
  */
 export const inTheWay = (ray: THREE.Raycaster, roots: THREE.Object3D[]): boolean =>
-  ray.intersectObjects(roots, true).some(({ object }) => object.visible && object.parent?.visible)
+  ray.intersectObjects(roots, true).some(({ object }) => shown(object))

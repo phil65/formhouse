@@ -245,7 +245,7 @@ export function changesFault(value: unknown, depth = 0): string | undefined {
   if (!isRecord(value)) return `like ${LIKE_CHANGES}, by the names of what is changed`
   if (depth > DEEPEST) return `at most ${DEEPEST} changes in each other`
   for (const [id, change] of Object.entries(value)) {
-    if (change === 'none') continue
+    if (change === 'none' || (change === null && depth)) continue
     const say = (what: string) => `like ${LIKE_CHANGES}: ${JSON.stringify(id).slice(0, MOST)} ${what}`
     if (!isRecord(change)) return say(`is "none", or the fields that are different, got ${shown(change)}`)
     // Null takes the field away.

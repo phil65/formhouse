@@ -111,12 +111,18 @@ function split(
     const thing = there.get(name)
     if (!thing) later[name] = change
     // Of a piece from a file the changes within are a field of its own.
-    else if (change === 'none' || !change.changes || thing.from !== undefined) now[name] = change
+    else if (
+      change === 'none' ||
+      !change.changes ||
+      (change.from !== undefined ? change.from !== null : thing.from !== undefined)
+    )
+      now[name] = change
     else {
       const { changes: within, ...fields } = change
       const parts = new Set(thing.parts?.map((part) => part.name))
       const [here, gone] = [true, false].map((is) =>
-        Object.fromEntries(Object.entries(within).filter(([part]) => parts.has(part) === is)),
+        // One that is taken away waits: a piece with parts of its own has none.
+        Object.fromEntries(Object.entries(within).filter(([part, one]) => (parts.has(part) && one !== null) === is)),
       ) as [Changes, Changes]
       if (Object.keys(gone).length) later[name] = { changes: gone }
       if (Object.keys(here).length || Object.keys(fields).length)

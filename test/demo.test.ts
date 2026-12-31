@@ -128,7 +128,7 @@ test('the page may load nothing from elsewhere and ask nobody but OpenRouter', (
   expect(page).not.toMatch(/<input id="keep"[^>]*checked/)
 })
 
-test('a key the browser has no room for is good until the page is closed', () => {
+test('a key the browser has no room for is good until the page is closed', async () => {
   const full = {
     getItem: () => null,
     removeItem: () => {},
@@ -144,6 +144,8 @@ test('a key the browser has no room for is good until the page is closed', () =>
     const asker = new Asker()
     asker.use(' sk-or-1 ', true)
     expect([asker.hasKey, asker.isKept]).toEqual([true, false])
+    asker.use('', false)
+    await expect(asker.decide({ state: 'town', questions: {} }, {})).rejects.toThrow('No OpenRouter key')
   } finally {
     for (const [name, own] of before) {
       if (own) Object.defineProperty(globalThis, name, own)

@@ -112,8 +112,10 @@ export function fronds(plant: Plant) {
         if (close) {
           const x = edge(t + 0.15 / cuts)
           const b = wood.point(out(at(u), a + side * 90, half(u) * 1.32, -half(u)), leaves, 0.8)
-          wood.strip(first, x, b, last)
-        } else wood.strip(first, edge(t), edge(u), last)
+          if (side < 0) wood.strip(first, last, b, x)
+          else wood.strip(first, x, b, last)
+        } else if (side < 0) wood.strip(first, last, edge(u), edge(t))
+        else wood.strip(first, edge(t), edge(u), last)
       }
     }
   }

@@ -306,7 +306,7 @@ export async function growScenery(given: unknown, options: GrowOptions = {}): Pr
         found.push(noLandmark(scenery, maker))
         // A copy of our own: the site stays a park.
         delete scenery.landmark
-      }
+      } else rooms.set(scenery.landmark, maker.room)
     }
     const { layout, ...rest } = placeOf(scenery, main, water, { roomOf: (style) => rooms.get(style) })
     // A look that can't be read may be the reason: it could have said that there is no water.

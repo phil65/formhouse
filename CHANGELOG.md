@@ -26,6 +26,12 @@ All notable changes to **formhouse** are documented in this file.
 - **Fixed**, ways: `findWay` no longer goes through a shelf on its last step to a point, and `move()` tells when a thing hits the lower curve of a round passage with a low sill.
 - **Fixed**, films: a door the camera comes to within the first second is open from the start, one that the film itself keeps shut is told, and the camera follows what turns or grows along with something else.
 - **Fixed**, [pieces from finished 3D models](docs/from-models.md): colors at the corners of a model count, a round and a square post of the same size are told apart, and an empty answer of the decision model is an error.
+- **Fixed**, places: `garden-suburb` and a city park with a landmark no longer break on some seeds, the grand canal of `canals` goes around the market square, fields and yards of a city stay out of the river, and `fachwerk` stays within small plots.
+- **Fixed**, builds: what was changed by hand stays when a thing got another file or other parts, `changes: null` stays cleared, and one that would make a thing whose id is taken says so.
+- **Fixed**, pieces and rooms: a look that breaks a piece is refused as the piece itself would be, a room goes on to its next arrangement when a piece of the first one is missing, and `arc()` refuses fields it doesn't know.
+- **Fixed**, what is drawn: tubes keep their thickness at sharp corners, and palms, mirrored models and `turned` profiles written from the top down are no longer inside out.
+- `formhouse/home`, `formhouse/room`, `formhouse/view` and `formhouse/three` have the types and globals that were missing, and more names of rooms and furniture have a German one.
+- **Fixed**: a change that the program of a build makes to a piece, such as a chair without its cushion, no longer comes back after it was taken away by hand. The format has `null` for that: `changes: { pad: null }` within the changes of a thing.
 
 ## [0.37.0] - 2026-12-30
 

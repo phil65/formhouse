@@ -38,21 +38,47 @@ export function changed<T extends object>(item: T, fields: Change): T {
   return next as T
 }
 
-/** Another file makes it, or it is of another type. */
-const isOther = ({ from, type }: Change, was: Change): boolean =>
-  from !== undefined ? from !== was.from : type !== undefined && type !== was.type
+/** Another file makes it, it is of another type, or its parts were replaced altogether. */
+const isOther = ({ from, type, parts }: Change, was: Change): boolean =>
+  from !== undefined ? from !== was.from : (type !== undefined && type !== was.type) || parts !== undefined
 /** What of a change still counts below another one: options, product and mass were those of what it was. */
 export function keptBelow(was: Change, over: Change): Change {
   const { options: _, changes: __, product: ___, mass: ____, ...rest } = was
   return isOther(over, was) ? rest : was
 }
 
+type Within = NonNullable<Change['changes']>
+/** What makes these changes to what is in a thing of those its program gave it: only what is different. */
+export const changesOver = (was: Within, now: Within): Within =>
+  Object.fromEntries([
+    ...Object.keys(was).flatMap((id) => (Object.hasOwn(now, id) ? [] : [[id, null] as const])),
+    ...Object.entries(now).flatMap(([id, change]) => {
+      const old = was[id]
+      if (JSON.stringify(old) === JSON.stringify(change)) return []
+      // What another file was told is none of its business.
+      if (!change || typeof change !== 'object' || typeof old !== 'object' || !old?.changes || old.from !== change.from)
+        return [[id, change] as const]
+      return [[id, { ...change, changes: changesOver(old.changes, change.changes ?? {}) }] as const]
+    }),
+  ])
+/** Once they are laid over those there is nothing left to take away. */
+export const withoutGone = (changes: Within): Changes =>
+  Object.fromEntries(
+    Object.entries(changes).flatMap(([id, change]) => {
+      if (change === null) return []
+      const within = change === 'none' ? undefined : change.changes
+      return [[id, within ? { ...(change as Change), changes: withoutGone(within) } : change] as const]
+    }),
+  )
+
 /** Changes over changes: of the same thing field by field, and of one with another file only the new ones. */
-export function laidOver(own: Changes, over: Changes): Changes {
+export function laidOver(own: Changes, over: Changes): Changes
+export function laidOver(own: Within, over: Within): Within
+export function laidOver(own: Within, over: Within): Within {
   const next = { ...own }
   for (const [id, change] of Object.entries(over)) {
     const was = Object.hasOwn(own, id) ? own[id]! : 'none'
-    if (was === 'none' || change === 'none') {
+    if (was === 'none' || !was || !change || change === 'none') {
       next[id] = change
       continue
     }
@@ -144,7 +170,9 @@ export function changedHouse(
       const { changes: within, ...fields } = structuredClone(change)
       const own = found.item as HouseObject
       const item = changed(found.kind === 'object' ? basisOf(own, fields) : own, fields)
-      if (within && !(found.kind === 'object' && (item.parts || item.from !== undefined))) {
+      if (within === null) {
+        if (found.kind === 'object') delete item.changes
+      } else if (within && !(found.kind === 'object' && (item.parts || item.from !== undefined))) {
         say('has nothing in it that could have changes of its own: name that here by its id')
         continue
       }
@@ -153,11 +181,11 @@ export function changedHouse(
         say(broken.replace(/^object "piece"[,:] /, ''))
         continue
       }
-      if (within && item.from !== undefined) item.changes = laidOver(item.changes ?? {}, within)
+      if (within && item.from !== undefined) item.changes = withoutGone(laidOver(item.changes ?? {}, within))
       else if (within) {
         // Its programs would undo that.
         delete item.recipe
-        for (const [name, one] of Object.entries(within)) {
+        for (const [name, one] of Object.entries(withoutGone(within))) {
           const parts = changedParts(item.parts!, name, one)
           if (!parts) say(gone(item.parts!.map((part, i) => part.name ?? String(i + 1))), [id, name], 'warning')
           else if ('wrong' in parts) say(parts.wrong, [id, name])

@@ -142,10 +142,13 @@ function write(mesh: THREE.Mesh, to: Points, at: number): number {
     if (mesh instanceof THREE.InstancedMesh) mesh.getMatrixAt(one, matrix)
     else matrix.identity()
     matrix.premultiply(mesh.matrixWorld)
+    const flip = matrix.determinant() < 0
     const [a, b, c, , d, e, f, , g, h, i, , x0, y0, z0] = matrix.elements
     const [n0, n1, n2, n3, n4, n5, n6, n7, n8] = new THREE.Matrix3().getNormalMatrix(matrix).elements
     for (let j = 0; j < count; j++, at++) {
-      const k = index ? index.getX(j) : j
+      const r = j % 3
+      const m = flip && r ? j + (r === 1 ? 1 : -1) : j
+      const k = index ? index.getX(m) : m
       const x = from[k * 3]!
       const y = from[k * 3 + 1]!
       const z = from[k * 3 + 2]!

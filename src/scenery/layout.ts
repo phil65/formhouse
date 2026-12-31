@@ -135,7 +135,7 @@ export function layoutOf(scenery: Scenery, room: Room, wished?: Wished, roomOf: 
   // What nobody has said is as many as there is room for.
   const wanted = said ?? Math.min(plan.houses ?? MOST_HOUSES, open.length)
   const { streets } = plan
-  const park = plan.city && parkSite(plan.city, every, ways, seed, scenery)
+  const park = plan.city && parkSite(plan.city, every, ways, seed, scenery, roomOf, size, { hills, ways, water })
   const kept = streets ?? (green && { open: [], ways: [], sites: green.sites })
   const marks = kept ? landmarksOn(kept, scenery, { hills, ways }) : []
   const isBuilt = park && scenery.changes?.[park.mark.id] !== 'none'

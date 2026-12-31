@@ -440,6 +440,18 @@ describe('custom objects', () => {
       { path: ring.toReversed(), thick: 0.1, closed: true },
     ])
       expect(volume({ shape: 'tube', ...more })).toBeGreaterThan(0.0005)
+    // A turned profile written from the top down still faces outwards.
+    expect(
+      volume({
+        shape: 'turned',
+        size: [1, 1, 1],
+        profile: [
+          [0.5, 1],
+          [1, 0.5],
+          [0.5, 0],
+        ],
+      }),
+    ).toBeGreaterThan(0.2)
   })
 
   test('a smooth board or tube counts as large as it is between its points, and still fits a given size', () => {
