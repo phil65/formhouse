@@ -172,6 +172,8 @@ export function shapesOf({ json }: Glb): Placed[] {
   return all
 }
 
+/** Bytes from one point to the next, as far apart as glTF allows. */
+const LONGEST_STRIDE = 252
 const READ = {
   5120: ['getInt8', 1, 127],
   5121: ['getUint8', 1, 255],
@@ -248,14 +250,34 @@ export function colorOf({ json }: Glb, material: number | undefined): { color: s
   return { color: `#${hex.join('')}`, pictured: baseColorTexture !== undefined }
 }
 
+/** The views whose lists all end within them, but one without the gap behind its last point. One that goes on behind its end stays as it is. */
+function gapless({ accessors = [], bufferViews = [] }: Document): Set<number> {
+  const [found, broken] = [new Set<number>(), new Set<number>()]
+  for (const { bufferView: i, byteOffset = 0, componentType, count, type } of accessors) {
+    const view = i === undefined ? undefined : bufferViews[i]
+    if (!view || view.buffer || view.extensions || !isWhole(view.byteStride) || view.byteStride > LONGEST_STRIDE)
+      continue
+    const [, bytes] = READ[componentType as keyof typeof READ] ?? []
+    const end = byteOffset + (count - 1) * view.byteStride + (bytes ?? NaN) * (WIDE[type] ?? NaN)
+    if (!(end <= view.byteLength)) broken.add(i!)
+    else if (Math.floor(byteOffset / view.byteStride + count) * view.byteStride > view.byteLength) found.add(i!)
+  }
+  return new Set([...found].filter((i) => !broken.has(i)))
+}
+
 /**
  * The file with nothing but its scene: no other scenes, animations, cameras, lights or notes, which a loader would read as well.
  * `pictures`: with them; without there are plain colors.
  */
 export function onlyScene({ json, bin }: Glb, pictures: boolean): ArrayBuffer {
-  const { nodes = [], scenes = [], scene = 0, images, textures, ...rest } = json
+  const { nodes = [], scenes = [], scene = 0, images, textures, bufferViews, ...rest } = json
+  const withGap = gapless(json)
   const own = {
     ...rest,
+    // The last point of a list needs no gap behind it, but three.js reads one along.
+    bufferViews: bufferViews?.map((view, i) =>
+      withGap.has(i) ? { ...view, byteLength: view.byteLength + view.byteStride! } : view,
+    ),
     ...(pictures && { images, textures }),
     scene: 0,
     scenes: [{ nodes: scenes[scene]?.nodes ?? [] }],
@@ -268,12 +290,13 @@ export function onlyScene({ json, bin }: Glb, pictures: boolean): ArrayBuffer {
   )
   const head = new TextEncoder().encode(words)
   const long = Math.ceil(head.length / 4) * 4
-  const file = new Uint8Array(28 + long + bin.byteLength).fill(0x20, 20, 20 + long)
+  const data = Math.ceil(bin.byteLength / 4) * 4 + LONGEST_STRIDE
+  const file = new Uint8Array(28 + long + data).fill(0x20, 20, 20 + long)
   const view = new DataView(file.buffer)
   const numbers = [0x46546c67, 2, file.length, long, JSON_CHUNK]
   for (const [i, value] of numbers.entries()) view.setUint32(i * 4, value, true)
   file.set(head, 20)
-  view.setUint32(20 + long, bin.byteLength, true)
+  view.setUint32(20 + long, data, true)
   view.setUint32(24 + long, BIN_CHUNK, true)
   file.set(new Uint8Array(bin.buffer, bin.byteOffset, bin.byteLength), 28 + long)
   return file.buffer

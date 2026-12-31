@@ -10,6 +10,7 @@ import {
   wrongName,
 } from '../house/builds.js'
 import { settled } from '../house/edit.js'
+import { entries } from '../house/find.js'
 import { refuseFilled, type WrittenHouse } from '../house/props.js'
 import { laidOver } from '../house/changes.js'
 import type { Build, Changes, Control, House, HouseObject, P2 } from '../house/schema.js'
@@ -216,9 +217,9 @@ export async function rebuild(
   if (!old) {
     const wrong = wrongName(house, id)
     if (wrong) throw new BuildError(wrong)
+    if (code !== undefined && like !== undefined) throw new BuildError('give either code or like, not both')
     if (like !== undefined && !model) throw new BuildError(noBuild(house, like))
-    if ((code === undefined) === (model === undefined))
-      throw new BuildError(`${noBuild(house, id)}. A new one needs code`)
+    if (code === undefined && !model) throw new BuildError(`${noBuild(house, id)}. A new one needs code`)
   } else if (like !== undefined) throw new BuildError(`"${id}" is there already: like is for a new build`)
 
   const from = old?.from ?? model?.from ?? freeName(house, id)
@@ -236,6 +237,12 @@ export async function rebuild(
   const lists = { things: [] as string[], gone: [] as string[], waiting: [] as string[] }
   const problems = all.flatMap((one) => one.problems)
   for (const { build, made, changes, before } of all) {
+    const own = new Set(before)
+    const clash = made.find(({ id: one }) => !own.has(one) && entries(done).some((item) => item.id === one))
+    if (clash)
+      throw new BuildError(
+        `build "${build.id}" would make "${clash.id}", which is already in the house: rename or remove it first`,
+      )
     const { house: after, faults, ...more } = withBuild(done, build, made, changes, before)
     done = after
     for (const key of ['things', 'gone', 'waiting'] as const) lists[key].push(...more[key])

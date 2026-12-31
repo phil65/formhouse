@@ -142,6 +142,7 @@ export function raisedWay(b: Builder, way: Way, grown: Grown, lib: Materials, ov
           b.strip(u, v, low, low + 0.28, wall, [-out[0], -out[1]])
           b.strip(p, q, low, low + 0.28, wall, out)
           b.strip(p, u, low, low + 0.28, wall, [-dx, -dy])
+          b.strip(q, v, low, low + 0.28, wall, [dx, dy])
         }
       }
       from = to

@@ -1,5 +1,6 @@
 import { Glob } from 'bun'
 import { describe, expect, test } from 'bun:test'
+import { blankHouse } from '../src/house/blank'
 import { adjusted } from '../src/agent/carpentry'
 import {
   applyOps,
@@ -340,6 +341,11 @@ describe('changes by hand to a piece', () => {
       'object "chair": changes "cushion": the file "gone.prop.ts" is missing',
     ])
     expect((await changedBy({ seat: 'none', back: 'none', cushion: 'none' })).said[0]).toContain('has nothing left')
+    const emptied = await fill(
+      furnished(undefined, chair({ changes: { cushion: { changes: { pad: 'none', button: 'none' } } } })),
+    )
+    expect(emptied.said).toEqual(['object "chair": changes "cushion": has nothing left with these changes'])
+    expect(emptied.problems[0]!.path).toEqual(['objects', 0, 'changes', 'cushion'])
   })
 
   test('one that can not be done leaves what stands on it as it was; null is what it is without', async () => {
@@ -849,4 +855,17 @@ test('the places made of a sentence are right, and so are their looks', async ()
     expect([name, checkScenery(scenery)]).toEqual([name, []])
     expect([name, lookIn(await Bun.file(`examples/places/${scenery.look}`).text()).wrong]).toEqual([name, []])
   }
+})
+
+test('a look that breaks nothing new can be set while a piece is broken, and one that repairs it, too', async () => {
+  const home = blankHouse('Home', { floor: 'Ground', room: 'Room' })
+  const chair = { type: 'custom' as const, from: 'chair', floor: 'ground', position: [3, 3] as [number, number], rotation: 0 } // prettier-ignore
+  home.objects = [
+    { ...chair, id: 'chair' },
+    { ...chair, id: 'odd', from: 'gone.prop.ts', position: [6, 3] },
+  ]
+  const look = (value: unknown, on = home) => editWithProps(on, [{ op: 'set', id: 'house', item: { look: value } }], async () => undefined) // prettier-ignore
+  const { house } = await look({ values: { wood: '#86512f' } })
+  await expect(look({ kinds: { chair: 'none.prop.ts' } })).rejects.toThrow('none.prop.ts')
+  expect((await look(null, { ...house, look: { kinds: { chair: 'none.prop.ts' } } })).house.look).toBeUndefined()
 })

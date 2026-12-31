@@ -68,7 +68,8 @@ export async function editWithProps(
 ): Promise<EditResult & { of: FindProp }> {
   const runNamed = propRunner(house, read, options)
   let now: WrittenHouse = house
-  let of = await runNamed([], before?.of)
+  const start = await runNamed([], before?.of)
+  let of = start
   for (let round = 0; round < MOST_ROUNDS; round++) {
     const unknown: NamedProp[] = []
     const props = asking(of, unknown)
@@ -76,7 +77,10 @@ export async function editWithProps(
       const result = applyOps(house, ops, findPiece, { fromFloor, props })
       // A floor these ops make higher, or another look: what stands there is another piece.
       const same = isAlike(result.house, now)
-      if (same) refuseBroken(house, result, props)
+      if (same) {
+        refuseBroken(house, result, props)
+        if (looksIn(house) !== looksIn(result.house)) refuseLook([house, start], [result.house, props])
+      }
       if (same && !unknown.length) return { ...result, of }
       now = result.house
     } catch (error) {
@@ -116,6 +120,16 @@ export const asking = (of: FindProp | undefined, unknown: NamedProp[]): FindProp
     },
     { room: of?.room },
   )
+
+const looksIn = ({ look, floors }: House) =>
+  JSON.stringify([look, floors.map(({ rooms }) => rooms.map((one) => one.look))])
+
+/** Throws when another look breaks what was fine before, whoever it belongs to. */
+function refuseLook(before: [House, FindProp], after: [House, FindProp]): void {
+  const old = new Set(propFaults(...before).map(({ message }) => message))
+  const fresh = propFaults(...after).filter(({ message }) => !old.has(message))
+  if (fresh.length) throw new EditError(fresh.map(({ message }) => message))
+}
 
 /** Throws when these ops name a prop with an error; those that were there before are not their fault. */
 export function refuseBroken(

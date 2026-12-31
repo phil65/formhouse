@@ -16,6 +16,7 @@ import { horizonOf } from './horizon.js'
 import { outskirtsMeshes } from './outskirts.js'
 import { raisedWay } from './terraces.js'
 import { waterOf } from './water.js'
+import { housesOf } from './winter.js'
 
 /** Metres between the cuts of a way, and the cuts across it as shares of its width; its edges go into the ground. */
 const PIECE = 1
@@ -211,9 +212,9 @@ const WET = 0.2
 /** Metres around paving without patches: more than a cell of the ground from corner to corner. */
 const CLEAR = 3.2
 /** The terraces and yards of the houses that lie on the ground: patches would cover them. Nothing where there are no patches. */
-export const pavedIn = ({ ground, houses }: Grown): Box[] =>
-  groundSurfaces(ground).patches
-    ? houses.flatMap(({ at, rotation, walls, house }) =>
+export const pavedIn = (grown: Grown): Box[] =>
+  groundSurfaces(grown.ground).patches
+    ? housesOf(grown).flatMap(({ at, rotation, walls, house }) =>
         house.scene.zones
           .filter(({ elevation = 0 }) => elevation < 0.05)
           .map(({ outline }) => {
@@ -310,7 +311,9 @@ export function rowsOf(grown: Grown, way: Way): Rows {
   const uvs: P2[] = []
   const gaps: number[] = []
   let run = 0
-  const ends = drawnLine(way)
+  const ends = drawnLine(way).filter(
+    (p, i, all) => !i || Math.hypot(p[0] - all[i - 1]![0], p[1] - all[i - 1]![1]) >= 1e-6,
+  )
   const [isOnBridge, isInAnother] = [overBridge(grown, way), inAnother(grown, way)]
   const isOver = (a: P2, b: P2) => isOnBridge(a, b) || isInAnother(a, b)
   for (let i = 1; i < ends.length; i++) {
@@ -352,7 +355,7 @@ function waySurface(grown: Grown, way: Way, lib: Materials): THREE.Material {
 /** The direction to the right of a line at one of its points. */
 function across(line: P2[], i: number): P2 {
   const [a, b] = [line[Math.max(0, i - 1)]!, line[Math.min(line.length - 1, i + 1)]!]
-  const long = Math.hypot(b[0] - a[0], b[1] - a[1])
+  const long = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
   return [(b[1] - a[1]) / long, (a[0] - b[0]) / long]
 }
 

@@ -89,7 +89,7 @@ export function canalCity({ seed, size, wished }: Ask, names: string[]): Streets
   ]
   const course = (a: number, b: number, y: number): P2[] => [
     bank(a, y),
-    ...(westSlope ? [bank(-45, y), bank(45, y)] : []),
+    ...(westSlope || eastSlope ? [bank(-45, y), bank(45, y)] : []),
     bank(b, y),
   ]
   cut('grand-canal', course(west, east, port), width)

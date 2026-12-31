@@ -702,7 +702,12 @@ export class Reel {
   }
 
   dispose(): void {
-    for (const { looks } of this.#pieces) for (const look of looks.values()) look.dispose()
+    const own = new Set<THREE.InstancedBufferAttribute>()
+    for (const root of this.#built)
+      root.traverse((node) => {
+        if (node instanceof THREE.InstancedMesh) own.add(node.instanceMatrix)
+      })
+    for (const { looks } of this.#pieces) for (const look of looks.values()) look.dispose((matrix) => own.has(matrix))
     for (const root of this.#built) disposeBuilt(root)
     for (const own of this.#shiny.values()) own.dispose()
     this.#snow?.dispose()

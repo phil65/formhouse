@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { applyOps, BuildError, type House, type HouseObject, rebuild, thingsOfBuild, validateHouse } from '../src/index'
 import { blankHouse } from '../src/house/blank'
+import { changesOver } from '../src/house/changes'
 import { anchorOf } from '../src/house/lines'
 import type { P3 } from '../src/house/schema'
 import { HouseStore } from '../src/house/store'
@@ -372,6 +373,58 @@ describe('what a review found', () => {
     const next = edit(house, { op: 'add', to: 'objects', item: { type: 'bench', position: [70, 0] } })
     expect(next.objects.at(-1)!.id).toBe('bench-2')
   })
+
+  test('prop replacement, cleared prop changes, replaced parts, id clash and code+like', async () => {
+    const two = program(
+      SWITCH,
+      `return { things: [thing('s1', { parts: ${box()} }), set.on && thing('s2', { at: [3, 0], parts: ${box()} })] }`,
+    )
+    const start = await make(two)
+    // 1. Inline thing replaced with a `from` prop keeps its prop changes across rebuild.
+    const asProp = edit(start, {
+      op: 'set',
+      id: 'a.s1',
+      changes: { parts: null, from: 'stall', changes: { canopy: { surface: '#b3261e' } } },
+    })
+    const rebuilt = await rebuild(asProp, 'a', { options: { on: false } })
+    expect(one(rebuilt.house, 'a.s1')).toMatchObject({ from: 'stall', changes: { canopy: { surface: '#b3261e' } } })
+    expect(rebuilt.waiting).toEqual([])
+
+    // 2. Clearing `changes` on a `from` thing stays cleared across rebuild.
+    const propCode = program(
+      SWITCH,
+      `return { things: [thing('c1', { from: 'chair', changes: { seat: { surface: '#aa2222' } } }), set.on && thing('c2', { from: 'chair', at: [2, 0] })] }`,
+    )
+    const pStart = await make(propCode)
+    const cleared = edit(pStart, { op: 'set', id: 'a.c1', changes: { changes: null } })
+    expect(one((await rebuild(cleared, 'a', { options: { on: false } })).house, 'a.c1').changes).toBeUndefined()
+
+    // 3. Waiting part changes are dropped when parts are replaced altogether by hand.
+    const partCode = program(
+      SWITCH,
+      `return { things: [thing('s1', { parts: [${box().slice(1, -1)}, ...(set.on ? [{ name: 'top', shape: 'box', size: [1, 1, 0.1], at: [0, 0, 1], surface: '#ffffff' }] : [])] })] }`,
+    )
+    const painted = structuredClone(await make(partCode))
+    one(painted, 'a.s1').parts!.find((p) => p.name === 'top')!.surface = '#b3261e'
+    const off = await rebuild(painted, 'a', { options: { on: false } })
+    expect(off.waiting).toEqual(['s1.top'])
+    const replaced = edit(off.house, {
+      op: 'set',
+      id: 'a.s1',
+      changes: { parts: [{ name: 'custom', shape: 'box', size: [1, 1, 1], at: [0, 0, 0], surface: '#333333' }] },
+    })
+    const back = await rebuild(replaced, 'a', { options: { on: true } })
+    expect(back.waiting).toEqual([])
+    expect(back.problems).toEqual([])
+
+    // 4. Growing into an id already in the house fails with a clear BuildError.
+    const oneOnly = (await rebuild(start, 'a', { options: { on: false } })).house
+    const clash = edit(oneOnly, { op: 'add', to: 'objects', item: { id: 'a.s2', type: 'chair', position: [8, 8] } })
+    await expect(rebuild(clash, 'a', { options: { on: true } })).rejects.toThrow('already in the house')
+
+    // 5. Passing both code and like says so directly.
+    await expect(rebuild(start, 'b', { code: two, like: 'a' })).rejects.toThrow('either code or like')
+  })
 })
 
 test('cables go along with the sockets of a build, each with its own', async () => {
@@ -404,4 +457,45 @@ test('two outlets that change places keep a cable each, and the one between them
   const [first, second] = next.objects.map((one) => anchorOf(next, one))
   expect([first, second]).toEqual([b, a])
   expect(next.lines!.map(({ path }) => path.at(-1))).toEqual([first, second, b])
+})
+
+test('a piece from a file that is made of parts by hand stays so', async () => {
+  const code = "export default () => ({ things: [thing('c', { from: 'chair', changes: { pad: 'none' } })] })"
+  const { house } = await rebuild(blank(), 'kit', { code, position: [5, 4], floor: blank().floors[0]!.id })
+  const parts = [{ name: 'box', shape: 'box', size: [0.5, 0.5, 0.5], surface: 'wood' }]
+  const byHand = edit(house, { op: 'set', id: 'kit.c', item: { parts, from: null, changes: null } })
+  const { house: next, waiting } = await rebuild(byHand, 'kit', { rotation: 90 })
+  expect(waiting).toEqual([])
+  expect(next.objects[0]).toMatchObject({ parts })
+})
+
+test('a change its program made to a piece stays away once it is taken away by hand', async () => {
+  const code = `export const options = { spare: { type: 'boolean', default: false } }
+export default (options) => {
+  const chair = thing('c', { from: 'chair', changes: { pad: 'none', seat: { surface: 'blue' } } })
+  const bench = thing('d', { type: 'bench', at: [2, 0] })
+  return { things: options.spare ? [bench] : [chair, bench] }
+}`
+  const { house } = await rebuild(blank(), 'kit', { code, position: [5, 4], floor: blank().floors[0]!.id })
+  const changes = (one: House) => one.objects.find(({ id }) => id === 'kit.c')?.changes
+  const seat = { seat: { surface: 'blue' } }
+  const byHand = edit(house, { op: 'set', id: 'kit.c', item: { changes: seat } })
+  const turned = (await rebuild(byHand, 'kit', { rotation: 90 })).house
+  expect(changes(turned)).toEqual(seat)
+  // It waits while the chair isn't there, also in the file.
+  const without = (await rebuild(turned, 'kit', { options: { spare: true } })).house
+  expect(without.builds![0]!.changes).toEqual({ c: { changes: { pad: null } } })
+  expect(validateHouse(without)).toEqual([])
+  expect(changes((await rebuild(without, 'kit', { options: { spare: false } })).house)).toEqual(seat)
+  // Another change by hand after that.
+  const back = { back: { surface: 'red' } }
+  const more = edit(turned, { op: 'set', id: 'kit.c', item: { changes: back } })
+  expect(changes((await rebuild(more, 'kit', { rotation: 0 })).house)).toEqual(back)
+})
+
+test('of what is in a piece on a piece only what is different counts as changed by hand', () => {
+  const book = { seed: 2, changes: { cover: 'none' as const } }
+  expect(changesOver({ book, pad: 'none' }, { book: { seed: 2 }, pad: 'none' })).toEqual({ book: { seed: 2, changes: { cover: null } } }) // prettier-ignore
+  expect(changesOver({ book }, { book: { from: 'box.prop.ts' } })).toEqual({ book: { from: 'box.prop.ts' } })
+  expect(changesOver({ book }, { book, pad: 'none' })).toEqual({ pad: 'none' })
 })

@@ -197,19 +197,13 @@ For an editor of such files there is `checkProp(text, { options, seed, high, loo
 
 These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": "sofa", … }`.
 
-| `bunkbed` | Two bunks or a loft bed with a ladder at either end of the guard rail | `loft`, `ladder`, `wood`, `soft`, `accent` |
-| `closet` | Paired wardrobe bays with hanging rails, shelves, drawers and a choice of hinged or bypass doors | `pairs`, `doors`, `inside`, `drawers`, `wood`, `soft`, `metal` |
-| `coatrack` | A wall rail with upturned coat hooks, a hat shelf and a choice of coloured tips | `hooks`, `shelf`, `wood`, `metal`, `accent` |
-| `cot` | A nursery cot with slatted sides, solid ends and a mattress at two levels | `size`, `raised`, `wood`, `soft`, `accent` |
-| `cubes` | Square shelves with interchangeable doors, pairs of drawers and fabric baskets | `columns`, `rows`, `lying`, `inserts`, `wood`, `soft`, `accent`, `metal` |
-| `curtain` | A pair of curtains on a pole with rings, drawn together or gathered at the ends | `width`, `drop`, `open`, `soft`, `metal`, `wood` |
-| `daybed` | A single bed with a slatted back, bolsters and loose cushions for daytime | `pillows`, `bolsters`, `wood`, `fabric`, `soft`, `accent` |
 | `from` | | Options |
 | --- | --- | --- |
 | `apothecary` | A bank of labelled medicine drawers with brass pulls and a top shelf of amber bottles | `columns`, `wood`, `metal`, `bottles` |
 | `armchair` | A light armchair with a sloping seat and a wooden back rail | `width`, `height`, `wood`, `fabric`, `cloth`, `pillow`, `accent` |
 | `artwall` | A freestanding gallery wall with a print on either side | `width`, `paint`, `wood` |
 | `barberchair` | A hydraulic chair with a headrest, padded arms and a ribbed footplate | `fabric`, `metal`, `accent`, `headrest` |
+| `barge` | A canal boat with a low cabin, brass portholes, a painted gunwale and a tiller at the stern | `hull`, `accent`, `cabin` |
 | `barrel` | A wooden cask with iron hoops and a bung | `height`, `wood`, `metal` |
 | `basin` | One or two washbasins above drawers, a pedestal or a washstand with towels | `basins`, `era`, `wood`, `metal`, `soft` |
 | `bathtub` | A soaking bath with a mixer at the foot, on a plinth, on feet or in a wooden surround | `length`, `era`, `filled`, `wood`, `metal` |
@@ -218,6 +212,7 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 | `board` | A framed chalkboard with a cafe menu | `width`, `wood`, `accent` |
 | `books` | A few books on each other, to lie on something | `count`, `accent` |
 | `bridge` | A bridge over a brook or a river, of wood or stone, with a gentle arch | `long`, `wide`, `high`, `rise`, `stuff`, `railing`, `wood`, `stone` |
+| `bunkbed` | Two bunks or a loft bed with a ladder at either end of the guard rail | `loft`, `ladder`, `wood`, `soft`, `accent` |
 | `busstop` | A bus stop: a shelter of glass that is open to the front, with a bench in it and a sign | `width`, `depth`, `poster`, `seat`, `wood`, `metal`, `accent` |
 | `cakecase` | A glass bakery case with brass mullions, iced cakes and fruit tarts | `width`, `wood`, `accent` |
 | `campchair` | A folding chair for a camp: cloth between crossed rods | `width`, `height`, `cup`, `fabric`, `accent`, `metal` |
@@ -226,11 +221,17 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 | `carousel` | An old fairground carousel with galloping horses, a striped canopy and lights along the scalloped cornice | `horses`, `paint`, `wood`, `accent` |
 | `chair` | A chair for a table or a desk | `width`, `height`, `era`, `back`, `wood`, `pad`, `fabric`, `cloth` |
 | `climbingframe` | Monkey bars with a rung ladder at one end and a rope net at the other | `wood`, `metal`, `accent`, `bars` |
+| `closet` | Paired wardrobe bays with hanging rails, shelves, drawers and a choice of hinged or bypass doors | `pairs`, `doors`, `inside`, `drawers`, `wood`, `soft`, `metal` |
 | `clothrack` | Bolts of patterned cloth on two rails with a shelf of folded linen | `width`, `wood`, `fabric`, `accent` |
+| `coatrack` | A wall rail with upturned coat hooks, a hat shelf and a choice of coloured tips | `hooks`, `shelf`, `wood`, `metal`, `accent` |
 | `coffeetable` | A low table before a sofa, or a small high one beside a seat | `shape`, `width`, `height`, `era`, `wood`, `top`, `laid` |
 | `coinwasher` | A front loading washer with a coin slot, programme dial and optional dryer above | `stacked`, `metal`, `accent`, `loaded` |
+| `cot` | A nursery cot with slatted sides, solid ends and a mattress at two levels | `size`, `raised`, `wood`, `soft`, `accent` |
 | `counter` | A panelled counter up to 6 m long with a till, coffee and cakes, beer taps and bottles, or a bare top | `width`, `service`, `wood`, `metal`, `accent` |
 | `crates` | Slatted packing boxes or a sloping greengrocer stand full of produce | `produce`, `wood`, `accent` |
+| `cubes` | Square shelves with interchangeable doors, pairs of drawers and fabric baskets | `columns`, `rows`, `lying`, `inserts`, `wood`, `soft`, `accent`, `metal` |
+| `curtain` | A pair of curtains on a pole with rings, drawn together or gathered at the ends | `width`, `drop`, `open`, `soft`, `metal`, `wood` |
+| `daybed` | A single bed with a slatted back, bolsters and loose cushions for daytime | `pillows`, `bolsters`, `wood`, `fabric`, `soft`, `accent` |
 | `deckoven` | A bakery oven with stacked stone decks, inspection windows, levers and separate controls | `decks`, `metal`, `accent`, `lit` |
 | `desk` | A desk with up to four drawers under the right end | `width`, `depth`, `drawers`, `era`, `wood`, `metal`, `laid` |
 | `dishes` | A kitchen board with dough and a rolling pin, a plated meal or a stack of crockery | `serving`, `wood`, `accent` |
@@ -264,6 +265,7 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 | `netrack` | A fishing net drying on a rack, with cork floats | `wide`, `wood`, `net`, `accent` |
 | `newsstand` | A newsstand for a pavement: a small kiosk with papers and magazines under a striped awning | `width`, `depth`, `open`, `paint`, `accent`, `metal` |
 | `nightstand` | A small chest beside a bed: drawers above, open below | `width`, `height`, `drawers`, `era`, `wood`, `metal`, `book` |
+| `parade` | Three neighbourhood shops under striped awnings, with flats over the shop windows | `trim`, `roof`, `brick` |
 | `pendant` | A row of pendant lamps on one ceiling plate with spun shades and wooden collars | `lights`, `drop`, `shade`, `metal`, `wood`, `soft`, `lit` |
 | `picture` | Colour fields, portrait, still life, city, sea or hills in a paper mount, chosen by seed or by hand | `width`, `wood`, `accent`, `night`, `motif` |
 | `pithos` | A large earthenware oil jar with four handles and an optional lid | `high`, `clay`, `lid`, `wood` |
@@ -279,6 +281,7 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 | `schooldesk` | A school desk and matching chair on steel runners, with an exercise book and pencil | `junior`, `wood`, `metal`, `accent`, `book` |
 | `seesaw` | A timber seesaw on steel cheeks with hand grips and rubber stops | `wood`, `metal`, `accent` |
 | `sewingmachine` | A cast sewing machine with a hand wheel, thread, needle and cloth under the foot | `metal`, `accent`, `fabric` |
+| `shed` | A timber garden shed with a felt roof, a little window and a braced door | `trim`, `felt`, `wood` |
 | `shelf` | A bookcase with rows spaced to fit books and a centre divider when wider than 1 m | `width`, `height`, `boards`, `back`, `full`, `wood`, `accent` |
 | `shoebench` | Hall bench with two slatted shoe racks and a loose seat pad | `pairs`, `pad`, `wood`, `metal`, `fabric` |
 | `shower` | A glass enclosure with a sliding door, rain head and mixer over a drained tray | `width`, `era`, `wood`, `metal` |
@@ -293,6 +296,7 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 | `stool` | A round stool on splayed legs with a footrest | `height`, `wood`, `metal` |
 | `stove` | A range with an oven below an induction hob, gas burners or a wood-fired iron plate | `era`, `enamel`, `metal`, `accent` |
 | `streetlamp` | A lantern on a post or hanging from an arm | `height`, `form`, `lantern`, `metal`, `light` |
+| `swing` | A pair of swings on a timber frame with steel brackets and painted seats | `wood`, `metal`, `accent` |
 | `table` | A dining table with extra legs on oblong tops over 2.2 m | `shape`, `width`, `depth`, `era`, `wood`, `top`, `runner`, `soft` |
 | `tablelamp` | A small lamp for a table or a chest | `height`, `base`, `stuff`, `accent`, `wood`, `metal`, `shadeShape` (cone, drum or bell), `soft` |
 | `tabletennis` | An outdoor table tennis table on concrete trestles with a steel net | `metal`, `paint`, `bats` |

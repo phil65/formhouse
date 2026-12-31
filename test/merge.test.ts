@@ -92,3 +92,19 @@ test('instanced copies with colors combine by material and shape without sharing
   combined.dispose()
   expect(cachedDisposed).toBe(false)
 })
+
+test('merging a mirrored mesh preserves outward triangle winding', () => {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), lib.get('wood'))
+  mesh.scale.set(-1, 1, 1)
+  const thing = atOnce(thingOf(new THREE.Group().add(mesh), lib))
+  const [merged] = atOnce(joined([{ thing, at: new THREE.Matrix4() }]))
+  const { position, normal } = merged!.geometry.attributes as Record<string, THREE.BufferAttribute>
+  const [a, b, c, n] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]
+  for (let i = 0; i < position!.count; i += 3) {
+    a.fromBufferAttribute(position!, i)
+    b.fromBufferAttribute(position!, i + 1)
+    c.fromBufferAttribute(position!, i + 2)
+    n.fromBufferAttribute(normal!, i)
+    expect(b.sub(a).cross(c.sub(a)).dot(n)).toBeGreaterThan(0)
+  }
+})

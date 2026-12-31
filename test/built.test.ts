@@ -167,6 +167,21 @@ test('what is not built yet has no bounds and is in the way of no ray', () => {
   expect(inTheWay(ray, [house])).toBe(true)
   showBuilt(house, order, 1)
   expect(['sofa', 'g-south', 'main-roof'].map(size)).toEqual(whole)
+
+  // A hidden child group is excluded from boundsOf, and a deeply nested mesh under a hidden ancestor is excluded from inTheWay.
+  const outer = new THREE.Group()
+  outer.userData = { id: 'nested' }
+  const mid = new THREE.Group()
+  const leaf = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1))
+  leaf.position.set(0, 5, 0)
+  mid.add(leaf)
+  outer.add(mid)
+  const root = new THREE.Group().add(outer)
+  mid.visible = false
+  expect(boundsOf(root, 'nested')).toBeNull()
+  mid.visible = true
+  outer.visible = false
+  expect(inTheWay(new THREE.Raycaster(new THREE.Vector3(0, 5, 5), new THREE.Vector3(0, 0, -1)), [root])).toBe(false)
 })
 
 test('a piece built in parts puts itself together, and is as large as built in one', () => {

@@ -198,6 +198,28 @@ describe('the grass of a place', () => {
     expect(fieldAt(bladesOf(group)[0]!.material, at)).toBeGreaterThan(0)
   })
 
+  test('blades on a plain color have the patches of grass', () => {
+    const field = {
+      rect: [0, 0, 4, 4] as [number, number, number, number],
+      columns: 4,
+      rows: 4,
+      values: new Float32Array(16),
+    }
+    const { material, dispose } = lib.blades('#4f7a32', field)
+    try {
+      expect(material.map).not.toBeNull()
+      expect(`#${material.color.getHexString()}`).toBe('#4f7a32')
+      const shader = {
+        uniforms: {} as Record<string, { value: unknown }>,
+        vertexShader: '#include <common>\n#include <begin_vertex>',
+        fragmentShader: '#include <common>\n#include <map_fragment>\n#include <normal_fragment_begin>',
+      } as THREE.WebGLProgramParametersWithUniforms
+      expect(() => material.onBeforeCompile(shader)).not.toThrow()
+    } finally {
+      dispose()
+    }
+  })
+
   test('needs a library that knows blades', () => {
     const plain: Materials = {
       get: (one) => lib.get(one),

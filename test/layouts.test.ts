@@ -4,6 +4,7 @@ import { area, pointInPolygon } from '../src/house/plan.js'
 import { aheadOf, corners, farFrom, meet, onPlan } from '../src/scenery/box.js'
 import { nearestOn } from '../src/scenery/ground.js'
 import {
+  LAYOUTS,
   blocksIn,
   checkScenery,
   describeScenery,
@@ -11,7 +12,6 @@ import {
   heightAt,
   freezeLayout,
   growScenery,
-  LAYOUTS,
   measureLayout,
   SCENERY_SCHEMA,
   standAt,
@@ -361,6 +361,24 @@ test('garden streets keep their shape and fill from the green, including the sho
   expect(await growScenery({ ...given, layout: freezeLayout(named.grown!) }, only)).toEqual(named)
 })
 
+test('garden-suburb keeps unique way ids when a seed has 21 roads', async () => {
+  const plain = await growScenery({ style: 'suburb', layout: 'garden-suburb', seed: 4426 }, only)
+  expect(plain.problems).toEqual([])
+  expect(new Set(plain.grown!.ways.map((w) => w.id)).size).toBe(plain.grown!.ways.length)
+  const named = await growScenery(
+    { style: 'suburb', layout: { kind: 'garden-suburb', names: ['Alpha Road'] }, seed: 4426 },
+    only,
+  )
+  expect(named.problems).toEqual([])
+  expect(new Set(named.grown!.ways.map((w) => w.id)).size).toBe(named.grown!.ways.length)
+})
+
+test('canals keeps the straight square reach when only the east arm bends', async () => {
+  const { grown, problems } = await growScenery({ style: 'harbour', layout: 'canals', seed: 1455 }, only)
+  expect(problems).toEqual([])
+  expect(checkScenery({ style: 'harbour', seed: 1455, layout: freezeLayout(grown!) })).toEqual([])
+})
+
 test('the shops, swings and street furniture of a suburb survive keeping its streets', async () => {
   const given = {
     style: 'suburb',
@@ -396,6 +414,76 @@ test('a footpath may join a road but takes no fronts, even in a drawing', async 
   expect(
     checkScenery({ style, layout: { square, ways, plots } }).some((problem) => problem.path.at(-1) === 'way'),
   ).toBe(true)
+})
+
+test('stairs take no drawn plots and fachwerk fits small drawn plots', async () => {
+  const stairs = {
+    square,
+    ways: [
+      {
+        id: 'road',
+        name: 'Road',
+        line: [
+          [-170, 0],
+          [30, 0],
+          [170, 0],
+        ],
+        wide: 5,
+        is: 'street',
+        through: true,
+        levels: [0, 0, 0],
+      },
+      {
+        id: 'steps',
+        name: 'Steps',
+        is: 'stairs',
+        line: [
+          [30, 0],
+          [30, 20],
+        ],
+        wide: 3,
+        until: 'top',
+        levels: [0, 4],
+      },
+      {
+        id: 'top',
+        name: 'Top',
+        is: 'street',
+        line: [
+          [-170, 20],
+          [30, 20],
+          [170, 20],
+        ],
+        wide: 5,
+        through: true,
+        levels: [4, 4, 4],
+      },
+    ],
+    plots: [{ id: 'p1', way: 'steps', at: [37.5, 10], rotation: 270, half: [5, 5], height: 2 }],
+  }
+  expect(checkScenery({ style: 'fachwerk', layout: stairs }).some((p) => p.path.at(-1) === 'way')).toBe(true)
+
+  const narrow = {
+    square,
+    ways: [
+      {
+        id: 'main',
+        name: 'Main',
+        line: [
+          [-170, 0],
+          [170, 0],
+        ],
+        wide: 5,
+        is: 'street',
+        through: true,
+      },
+    ],
+    plots: [{ id: 'p1', way: 'main', at: [30, 7.5], rotation: 0, half: [3, 4], height: 0 }],
+  }
+  const { grown } = await growScenery({ style: 'fachwerk', seed: 1, layout: narrow })
+  const [w, s, e, n] = grown!.houses[0]!.walls
+  expect(e - w).toBeLessThanOrEqual(6)
+  expect(n - s).toBeLessThanOrEqual(8)
 })
 
 test('two canals crossed by the same road, with an open connection between the canals', async () => {

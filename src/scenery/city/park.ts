@@ -3,8 +3,11 @@ import type { P2 } from '../../house/schema.js'
 import { aheadOf, corners, farFrom, meet, onPlan } from '../box.js'
 import { chance, mm } from '../dice.js'
 import { styleOnSite } from '../districts.js'
+import type { Lie, RoomOf } from '../layout.js'
 import { idIn } from '../layouts/sites.js'
+import { isOnLand } from '../plots.js'
 import type { Block, Box, City, Plot, Scenery, Way } from '../schema.js'
+import { ROOM } from '../style.js'
 import { SHIPPED } from '../styles/index.js'
 
 export const PATH = 2.2
@@ -36,11 +39,15 @@ export function parkSite(
   ways: Way[],
   seed: number,
   { landmark, changes }: Pick<Scenery, 'landmark' | 'changes'>,
+  roomOf: RoomOf,
+  size: number,
+  lie: Lie,
 ): { mark: Plot; plots: Plot[] } | undefined {
   if (landmark === undefined) return undefined
   const id = idIn(ways, 'green')
-  const { room } = SHIPPED[styleOnSite(landmark, changes?.[id])] ?? {}
-  const [wide, deep] = room ? [room.wide[0] / 2, Math.min(DEEP, room.deep) / 2] : [0, 0]
+  const style = styleOnSite(landmark, changes?.[id])
+  const room = roomOf(style) ?? SHIPPED[style]?.room ?? ROOM
+  const [wide, deep] = [room.wide[0] / 2, Math.min(DEEP, room.deep) / 2]
   const isLarge = ({ half: [w, d] }: Box) => w >= wide && d >= deep
   const markOf = ({ way, height, ...plot }: Plot, half: P2, aside = 0): Plot => {
     const at = onPlan(plot, [aside, half[1] - plot.half[1]]).map(mm) as P2
@@ -65,6 +72,7 @@ export function parkSite(
     const laid = SLIDES.flatMap((aside) => spare.map((plot) => markOf(plot, [wide, deep], aside))).find(
       (mark) =>
         free(mark) &&
+        isOnLand(mark, size, lie) &&
         corners(mark).every((p) => farFrom(inner, p) < 0.01) &&
         own.every((plot) => spare.includes(plot) || !meet(plot, mark, 0.5)),
     )
@@ -77,5 +85,10 @@ export function parkSite(
   if (!found) return undefined
   // In the list it stands in the place of the first plot that it lies on.
   const taken = plots.filter((one) => meet(one, found, -0.01))
-  return { mark: found, plots: plots.flatMap((one) => (one === taken[0] ? [found] : taken.includes(one) ? [] : [one])) }
+  return {
+    mark: found,
+    plots: taken.length
+      ? plots.flatMap((one) => (one === taken[0] ? [found] : taken.includes(one) ? [] : [one]))
+      : [...plots, found],
+  }
 }

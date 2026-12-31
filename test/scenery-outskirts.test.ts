@@ -2,9 +2,10 @@ import { describe, expect, test } from 'bun:test'
 import * as THREE from 'three'
 import { buildScenery, MaterialLibrary } from '../src/build/index.js'
 import type { P2 } from '../src/index.js'
-import { corners, farFrom, meet } from '../src/scenery/box.js'
+import { corners, farFrom, meet, onPlan } from '../src/scenery/box.js'
 import {
   checkScenery,
+  depthAt,
   describeScenery,
   type Grown,
   growScenery,
@@ -114,6 +115,20 @@ describe('the outskirts of a city', () => {
     const { outline } = grown.water!.waters[0]!
     expect(houses.length).toBeGreaterThan(8)
     for (const lot of lots) expect(outline.every((p) => farFrom(lot, p) > 3)).toBe(true)
+  })
+
+  test('keep out of a river beyond the edge of the ground', async () => {
+    const { grown } = await growScenery({
+      style: 'fachwerk',
+      seed: 5,
+      ground: { size: 300 },
+      city: { avenues: 3, streets: 3, outskirts: 140 },
+      water: 'river',
+    })
+    for (const lot of grown!.city!.outskirts!.lots)
+      for (let u = -1; u <= 1; u += 0.5)
+        for (let v = -1; v <= 1; v += 0.5)
+          expect(depthAt(grown!, onPlan(lot, [u * lot.half[0], v * lot.half[1]]))).toBe(0)
   })
 
   test('have no pavement through a pond between the city and a lane', () => {

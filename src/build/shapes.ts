@@ -77,6 +77,12 @@ function newGeometry(part: Part, rough: number): THREE.BufferGeometry {
       // Closed at both ends, so nobody looks into it.
       if (points[0]?.x) points.unshift(new THREE.Vector2(0, points[0].y))
       if (points.at(-1)?.x) points.push(new THREE.Vector2(0, points.at(-1)!.y))
+      // A profile written from the top down is inside out.
+      const volume = points.slice(1).reduce((sum, b, i) => {
+        const a = points[i]!
+        return sum + (a.x * a.x + a.x * b.x + b.x * b.x) * (b.y - a.y)
+      }, 0)
+      if (volume < 0) points.reverse()
       geometry = new THREE.LatheGeometry(points, sides(24))
       break
     }
@@ -164,6 +170,8 @@ function sectionOf(profile: P2[] | undefined): P2[] {
   return area(corners) < 0 ? corners.toReversed() : corners
 }
 
+const TURN = new THREE.Quaternion()
+
 function tube(part: Part, rough: number): THREE.BufferGeometry {
   const { closed = false, sharp = false, top = 1, bend, widths, profile } = part
   const flat = Array.isArray(part.thick) || profile !== undefined
@@ -205,7 +213,10 @@ function tube(part: Part, rough: number): THREE.BufferGeometry {
   let rings = points.map((p, i) => {
     const t = tangents[i]!
     if (flat && Math.abs(t.y) < 0.9) side = up.clone()
-    const normal = side.clone().addScaledVector(t, -side.dot(t)).normalize()
+    const normal = side.clone().addScaledVector(t, -side.dot(t))
+    // It points where the path goes now: it turns around the corner with that.
+    if (normal.lengthSq() < 1e-8) normal.copy(side).applyQuaternion(TURN.setFromUnitVectors(tangents[i - 1] ?? up, t))
+    normal.normalize()
     side = normal
     const across = normal.clone().cross(t)
     const by = widths ? (shares[i] ?? 1) : 1 + (top - 1) * (i / Math.max(1, count - 1))

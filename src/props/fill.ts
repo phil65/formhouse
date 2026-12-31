@@ -3,7 +3,7 @@
  * host. What runs them is only loaded when there is one to run.
  */
 import { partsSize } from '../house/catalog.js'
-import { changed, changedParts, gone } from '../house/changes.js'
+import { changed, changedParts, gone, withoutGone } from '../house/changes.js'
 import { type FileContent, type Files, filesOf, isNone, lookFaults, textIn, wrongInLook } from '../house/files.js'
 import {
   BY_ITSELF,
@@ -259,7 +259,7 @@ export async function runProps(
       looks,
       roll,
       // The check of the house says what is wrong with them.
-      changes: changes && !changesFault(changes) ? changes : {},
+      changes: changes && !changesFault(changes) ? withoutGone(changes) : {},
     }
   }
   const lookOf = (one: Pick<Asked, 'looks' | 'roll'>) => lookFrom(one, textOf)
@@ -415,7 +415,7 @@ export async function runProps(
         ...(by?.from === undefined ? { options, wishes: {} } : { options: by.options ?? {}, wishes: options }),
         seed,
         looks: !by?.look ? one.looks : [...one.looks, by.look],
-        changes: by?.changes ?? {},
+        changes: withoutGone(by?.changes ?? {}),
       }
       const { look, read } = await lookOf(child)
       const from = fileOf(kind, look)
@@ -466,7 +466,8 @@ export async function runProps(
     if (count > MOST_PARTS) prop.faults.push(failed(`makes ${count} parts, at most ${MOST_PARTS}`))
     else if (wrong)
       prop.faults.push(failed(`is no piece with all that is on it: ${wrong.replace(/^object "piece", /, '')}`))
-    else if (!count && Object.keys(one.changes).length) prop.faults.push(failed('has nothing left with these changes'))
+    else if (!count && Object.keys(one.changes).length)
+      prop.faults.push(failed('has nothing left with these changes', { change: [] }))
     // All that was to be on it failed, and there was nothing else.
     if (!count || count > MOST_PARTS || wrong) delete prop.parts
   }

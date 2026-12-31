@@ -482,15 +482,12 @@ export class MaterialLibrary implements Materials {
 
   blades(surface: Surface, one: Field, land?: Land) {
     const ground = this.get(surface) as TintedMaterial
-    const [w, s, e, n] = one.rect
+    // A plain color has no patches: those of grass.
+    const { map, patches } = ground instanceof TintedMaterial ? ground : (this.get('grass') as TintedMaterial)
     const field = fieldTexture(one)
-    const material = new BladeMaterial({
-      map: ground.map,
-      color: ground.color,
-      roughness: 1,
-      side: THREE.DoubleSide,
-    })
-    Object.assign(material, { name: surface, field, patches: ground.patches })
+    const [w, s, e, n] = one.rect
+    const material = new BladeMaterial({ map, color: ground.color, roughness: 1, side: THREE.DoubleSide })
+    Object.assign(material, { name: surface, field, patches })
     material.place.set(w, -s, e - w, n - s)
     if (land) material.lieOn(land, landTexture(land))
     const dispose = () => {

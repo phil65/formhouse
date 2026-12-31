@@ -13,6 +13,7 @@ import { twin } from '../src/view/reel-look'
 import { rehearse } from '../src/house/film'
 import { DARK, isDark, Projector, stillsOf } from '../src/view/index'
 import { MAX_LIGHTS, Stage, unmutated } from '../src/view/stage'
+import type { HouseObject } from '../src/house/schema'
 import { testHouse } from './house'
 import { Element, onScreen } from './screen'
 
@@ -528,5 +529,49 @@ test('stillsOf, DARK, isDark and sheet() report dark stills with their shot and 
     // The mock canvas returns black pixels, so every still is dark and carries its name, shot and time.
     expect(sheet.dark).toEqual(stills)
     projector.dispose()
+    stage.dispose()
+  }))
+
+test('a film gives back all it has drawn, also bulbs it has built itself', () =>
+  onScreen(({ cards }) => {
+    const tree = { id: 'tree', type: 'christmastree', floor: 'ground', position: [3, 3], rotation: 0 } as HouseObject
+    const base = testHouse('en')
+    const stage = new Stage({ ...base, objects: [{ ...tree, floor: base.floors[0]!.id, on: false }] })
+    const container = new Element() as unknown as HTMLElement
+    const projector = new Projector(stage, { container, draw: () => {}, restore: () => {} })
+    const buffers = () => cards()[0]!.held.get('Buffer')!.size
+    const play = (to: boolean) => {
+      const things = [{ what: 'tree', keys: [{ on: false }, { on: to, seconds: 1 }] }]
+      projector.load(readFilm(stage.house, [[{ focus: 'tree', from: 'south' }, { seconds: 2 }]], { things }))
+      projector.forget()
+      return buffers()
+    }
+    // What stays after the first ones belongs to the house on view.
+    play(true)
+    const after = play(true)
+    expect([play(true), play(true)]).toEqual([after, after])
+    projector.dispose()
+    stage.dispose()
+  }))
+
+test('a picture that fails while the shadows are drawn leaves the stage as it was', () =>
+  onScreen(() => {
+    const house = testHouse('en')
+    const stage = new Stage({ ...house, scene: { ...house.scene, sun: { month: 6, hour: 12 } } })
+    const camera = new THREE.PerspectiveCamera()
+    const target = { view: house.floors[0]!.id }
+    stage.show(target)
+    const seen = () => stage.scene.children.map(({ visible }) => visible)
+    stage.render(camera)
+    const before = seen()
+    const scissor = spyOn(stage.renderer, 'setScissorTest')
+    const render = spyOn(stage.renderer, 'render').mockImplementationOnce(() => {
+      throw new Error('the card is gone')
+    })
+    stage.shade()
+    expect(() => stage.render(camera)).toThrow('the card is gone')
+    expect(scissor.mock.calls.map(([on]) => on)).toEqual([true, false])
+    expect(seen()).toEqual(before)
+    render.mockRestore()
     stage.dispose()
   }))

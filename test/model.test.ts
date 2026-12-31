@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import * as THREE from 'three'
-import { buildObject, buildScenery, disposeBuilt, MaterialLibrary, modelAs } from '../src/build/index'
+import { buildObject, buildScenery, disposeBuilt, loadModel, MaterialLibrary, modelAs } from '../src/build/index'
 import { letGo } from '../src/build/shared'
 import { objectSize } from '../src/house/catalog'
 import { checkHouse } from '../src/house/check'
@@ -316,10 +316,36 @@ describe('files from strangers', () => {
     for (const byteStride of [0, 8, -12, 12.5, '12'])
       expect(wrongWith(glbOf(one, { ...many, ...views({ byteStride }) }))).toContain('byteStride')
     expect(wrongWith(glbOf(one, views({ byteStride: 12 })))).toBeUndefined()
-    // Every second one: half as many, the last of them without its gap. That is measured; three.js wants the gap, see below.
+    // Every second one: half as many, the last of them without its gap.
     const half = { accessors: [accessors[0], { ...accessors[1], count: 12 }] }
     expect(wrongWith(glbOf(one, { ...half, ...views({ byteStride: 24, byteLength: 276 }) }))).toBeUndefined()
     expect(wrongWith(glbOf(one, { ...half, ...views({ byteStride: 28 }) }))).toContain('go on behind its end')
+  })
+
+  test('one without a gap behind its last point is shown, also where its points are the last of the file', async () => {
+    const points = new Uint8Array(12 * 24 - 12)
+    const view = new DataView(points.buffer)
+    for (let i = 0; i < 12; i++)
+      for (const [k, on] of [i & 1, i & 2, i & 4].entries()) view.setFloat32(i * 24 + k * 4, on ? 0.5 : -0.5, true)
+    const last = { ...accessors[1], bufferView: 2, count: 12 }
+    const file = glbOf(
+      one,
+      {
+        accessors: [{ ...accessors[0], count: 6 }, last],
+        ...views({}, { buffer: 0, byteOffset: 360, byteLength: points.length, byteStride: 24 }),
+      },
+      [...points],
+    )
+    const model = await loadModel(file)
+    expect(builtSize(model).size).toEqual([1, 1, 1])
+    // One that lacks a whole point stays broken, whatever comes behind it.
+    const normals = { ...accessors[1], bufferView: 2, count: 24 }
+    const short = glbOf(one, {
+      accessors: [...accessors, normals],
+      meshes: [{ primitives: [{ attributes: { POSITION: 1, NORMAL: 2 }, indices: 0 }] }],
+      ...views({}, { buffer: 0, byteOffset: 0, byteLength: 23 * 12, byteStride: 12 }),
+    })
+    await expect(loadModel(short)).rejects.toThrow("can't be shown")
   })
 
   test('nothing but the bytes of the file is read, also where they lie in a larger buffer', () => {
@@ -609,11 +635,11 @@ describe('drawn', () => {
   })
 
   test('what is measured but not taken by three.js stays a box, and says so', async () => {
-    // Without the gap behind its last point, which glTF permits.
-    const { accessors, bufferViews } = JSON.parse(wordsOf(glbOf(one))) as Record<'accessors' | 'bufferViews', object[]>
+    // Its normals, which nothing is measured by, go on behind the end.
+    const { accessors } = JSON.parse(wordsOf(glbOf(one))) as { accessors: object[] }
     const more = {
-      accessors: [accessors[0], { ...accessors[1], count: 12 }],
-      bufferViews: [{ ...bufferViews[0], byteStride: 24, byteLength: 276 }, bufferViews[1]],
+      accessors: [...accessors, { ...accessors[1], count: 1000 }],
+      meshes: [{ primitives: [{ attributes: { POSITION: 1, NORMAL: 2 }, indices: 0 }] }],
     }
     const { library } = await drawn({}, glbOf(one, more))
     expect(library.modelProblems.get('table.glb')).toMatchObject({
