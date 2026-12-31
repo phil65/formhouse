@@ -29,6 +29,11 @@
       </div>
       <p class="subtitle">Import recall &amp; semantic map vs OpenStreetMap.</p>
       <div class="actions">
+        <label class="ctrl-toggle">
+          Compare
+          <select id="baseline-select" aria-label="Baseline milestone to compare against"></select>
+        </label>
+        <button type="button" id="save-local" disabled>Save local</button>
         <button type="button" id="run-all">Run all</button>
         <button type="button" id="stop-all" hidden>Stop</button>
         <button type="button" id="export-json" disabled>Export JSON</button>
@@ -133,6 +138,31 @@
         </section>
 
         <section id="metrics-grid" class="metrics-grid" hidden></section>
+        <section id="history-panel" class="history-panel" hidden>
+          <div class="history-head">
+            <h3>History &amp; trend</h3>
+            <span id="history-sub" class="attrib"></span>
+          </div>
+          <svg id="history-spark" class="history-spark" xmlns="http://www.w3.org/2000/svg"></svg>
+          <div class="history-table-wrap">
+            <table class="history-table">
+              <thead>
+                <tr>
+                  <th>Milestone</th>
+                  <th>Date</th>
+                  <th>Bldg</th>
+                  <th>Road</th>
+                  <th>Park</th>
+                  <th>Rail</th>
+                  <th>POI</th>
+                  <th>Trees</th>
+                  <th>Err</th>
+                </tr>
+              </thead>
+              <tbody id="history-body"></tbody>
+            </table>
+          </div>
+        </section>
         <section id="diagnostics" class="diagnostics" hidden>
           <h3>Warnings &amp; diagnostics</h3>
           <ul id="diag-list"></ul>

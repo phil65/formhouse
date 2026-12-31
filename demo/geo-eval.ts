@@ -1,7 +1,6 @@
-/** Side-by-side Geo evaluation workbench: compares real OSM tiles against formhouse semantic imports. */
+/** Side-by-side Geo evaluation workbench: compares real OSM/Satellite tiles against formhouse semantic imports and tracks history. */
 import {
   bboxFromCenter,
-  buildGeoScenery,
   localToWgs84,
   overpassRequest,
   parseOverpass,
@@ -10,44 +9,24 @@ import {
   type GeoScene,
   type OverpassResponse,
 } from '../src/geo/index.js'
-import { checkHouse } from '../src/index.js'
 import type { P2 } from '../src/house/schema.js'
-import { checkScenery, growScenery, type Drawn, type Grown } from '../src/scenery/index.js'
+import type { Drawn, Grown } from '../src/scenery/index.js'
 import { corners, onPlan } from '../src/scenery/box.js'
 import { banksOf } from '../src/scenery/water/canals.js'
-
-interface EvalPlace {
-  id: string
-  name: string
-  tag: string
-  coords: GeoLonLat
-  size: number
-}
-
-interface EvalMetrics {
-  sourceBuildingsInBounds: number
-  placedBuildings: number
-  buildingAreaRecallPct: number
-  sourceDrivableLenM: number
-  importedDrivableLenM: number
-  streetRecallPct: number
-  sourceOpenAreaM2: number
-  placedOpenAreaM2: number
-  openRecallPct: number
-  sourceRailLenM: number
-  placedRailLenM: number
-  railRecallPct: number | null
-  sourcePoisInBounds: number
-  placedThings: number
-  sourceTreesInBounds: number
-  placedTrees: number
-  sceneryErrors: number
-  sceneryWarnings: number
-  houseErrors: number
-  houseWarnings: number
-  growProblems: number
-  elapsedMs: number
-}
+import historyData from './eval-history.json' with { type: 'json' }
+import {
+  diffMetrics,
+  EVAL_PLACES,
+  evaluateScene,
+  insideHalf,
+  OVERPASS_ENDPOINTS,
+  ringCentroid,
+  totalErrorsOf,
+  type EvalHistory,
+  type EvalMetrics,
+  type EvalMilestone,
+  type EvalPlace,
+} from './geo-eval-core.js'
 
 interface EvalRun {
   place: EvalPlace
@@ -58,91 +37,8 @@ interface EvalRun {
   diagnostics: string[]
 }
 
-const PLACES: EvalPlace[] = [
-  {
-    id: 'cologne-suedstadt',
-    name: 'Chlodwigplatz, Köln-Südstadt',
-    tag: 'Residential · KVB transit',
-    coords: [6.9598, 50.9212],
-    size: 340,
-  },
-  {
-    id: 'cologne-deutz',
-    name: 'Köln Messe/Deutz',
-    tag: 'Rail hub · Trams · Trees',
-    coords: [6.975, 50.9408],
-    size: 340,
-  },
-  {
-    id: 'cologne-volksgarten',
-    name: 'Volksgarten, Köln',
-    tag: 'City park · Pond · Paths',
-    coords: [6.953, 50.9222],
-    size: 340,
-  },
-  {
-    id: 'cologne-dom',
-    name: 'Kölner Dom & Plaza',
-    tag: 'Cathedral · Multi-part · Transit',
-    coords: [6.9583, 50.9413],
-    size: 300,
-  },
-  {
-    id: 'rothenburg',
-    name: 'Rothenburg ob der Tauber',
-    tag: 'Medieval old town',
-    coords: [10.1789, 49.3769],
-    size: 300,
-  },
-  {
-    id: 'munich-park',
-    name: 'Englischer Garten, München',
-    tag: 'Large park · Paths · Trees',
-    coords: [11.5921, 48.1525],
-    size: 340,
-  },
-  {
-    id: 'munich-suburb',
-    name: 'München-Bogenhausen',
-    tag: 'Suburban · Cul-de-sacs',
-    coords: [11.6175, 48.1518],
-    size: 340,
-  },
-  {
-    id: 'hamburg-speicher',
-    name: 'Hamburg Speicherstadt',
-    tag: 'Historic canals · Bridges',
-    coords: [9.9922, 53.5438],
-    size: 340,
-  },
-  { id: 'tuebingen', name: 'Tübingen Altstadt', tag: 'Hilltop · Narrow lanes', coords: [9.0534, 48.52], size: 300 },
-  { id: 'amsterdam', name: 'Amsterdam Jordaan', tag: 'Canals · Row houses', coords: [4.8812, 52.3745], size: 300 },
-  { id: 'barcelona', name: 'Barcelona Eixample', tag: 'Chamfered superblocks', coords: [2.1649, 41.3917], size: 300 },
-  {
-    id: 'san-francisco',
-    name: 'San Francisco Russian Hill',
-    tag: 'Steep grid · Stairs',
-    coords: [-122.4187, 37.802],
-    size: 300,
-  },
-  {
-    id: 'manhattan-soho',
-    name: 'Manhattan SoHo',
-    tag: 'Dense grid · Commercial',
-    coords: [-74.0005, 40.7233],
-    size: 300,
-  },
-  { id: 'tokyo-yanaka', name: 'Tokyo Yanaka', tag: 'Fine-grain lanes · Shrines', coords: [139.766, 35.727], size: 300 },
-  { id: 'hallstatt', name: 'Hallstatt, Austria', tag: 'Alpine lake · Slope', coords: [13.6493, 47.5622], size: 300 },
-  { id: 'venice', name: 'Venice San Polo', tag: 'Car-free alleys · Canals', coords: [12.3308, 45.4375], size: 280 },
-]
-
-const OVERPASS_ENDPOINTS = [
-  'https://overpass-api.de/api/interpreter',
-  'https://overpass.kumi.systems/api/interpreter',
-  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
-]
-
+const LOCAL_HISTORY_KEY = 'formhouse.geo-eval.snapshots.v1'
+const PLACES: EvalPlace[] = [...EVAL_PLACES]
 const SVG_NS = 'http://www.w3.org/2000/svg'
 const at = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 
@@ -152,54 +48,36 @@ let activeId = PLACES[0]!.id
 let batchAbort: AbortController | undefined
 let oneAbort: AbortController | undefined
 
-function polylineLength(line: readonly P2[]): number {
-  let total = 0
-  for (let i = 1; i < line.length; i++) {
-    const dx = line[i]![0] - line[i - 1]![0]
-    const dy = line[i]![1] - line[i - 1]![1]
-    total += Math.sqrt(dx * dx + dy * dy)
+const bundledMilestones: EvalMilestone[] = ((historyData as EvalHistory).milestones ?? []).map((m) => ({ ...m }))
+let localMilestones: EvalMilestone[] = loadLocalMilestones()
+let selectedBaselineId = bundledMilestones.at(-1)?.id ?? localMilestones.at(-1)?.id ?? ''
+
+function loadLocalMilestones(): EvalMilestone[] {
+  try {
+    const raw = localStorage.getItem(LOCAL_HISTORY_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw) as unknown
+    return Array.isArray(parsed) ? (parsed as EvalMilestone[]) : []
+  } catch {
+    return []
   }
-  return total
 }
 
-function insideHalf(p: P2, half: number): boolean {
-  return Math.abs(p[0]) <= half && Math.abs(p[1]) <= half
+function saveLocalMilestones(): void {
+  try {
+    localStorage.setItem(LOCAL_HISTORY_KEY, JSON.stringify(localMilestones.slice(-12)))
+  } catch {
+    // Ignore storage quota errors in private browsing.
+  }
 }
 
-function clipLengthToSquare(line: readonly P2[], half: number): number {
-  let total = 0
-  for (let i = 1; i < line.length; i++) {
-    const a = line[i - 1]!
-    const b = line[i]!
-    const mid: P2 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
-    if (insideHalf(a, half) || insideHalf(b, half) || insideHalf(mid, half)) {
-      const dx = b[0] - a[0]
-      const dy = b[1] - a[1]
-      total += Math.sqrt(dx * dx + dy * dy)
-    }
-  }
-  return total
+function allMilestones(): EvalMilestone[] {
+  return [...bundledMilestones, ...localMilestones]
 }
 
-function polygonArea(ring: readonly P2[]): number {
-  let sum = 0
-  for (let i = 0; i < ring.length; i++) {
-    const a = ring[i]!
-    const b = ring[(i + 1) % ring.length]!
-    sum += a[0] * b[1] - b[0] * a[1]
-  }
-  return sum / 2
-}
-
-function ringCentroid(ring: readonly P2[]): P2 {
-  if (!ring.length) return [0, 0]
-  let sx = 0
-  let sy = 0
-  for (const p of ring) {
-    sx += p[0]
-    sy += p[1]
-  }
-  return [sx / ring.length, sy / ring.length]
+function activeBaseline(): EvalMilestone | undefined {
+  if (!selectedBaselineId) return undefined
+  return allMilestones().find((m) => m.id === selectedBaselineId)
 }
 
 function useCategory(use?: string): 'res' | 'com' | 'civ' | 'ind' {
@@ -373,7 +251,6 @@ function renderSemanticSvg(svg: SVGSVGElement, run: EvalRun, showDropped: boolea
   const layout = run.result.scenery.layout as Drawn
   const placedSourceIds = new Set(run.result.houses.filter((h) => h.plot).map((h) => h.sourceId))
 
-  // 1. Open spaces (greens, squares, yards)
   for (const open of layout.open ?? []) {
     const fill = open.is === 'green' ? '#b7dfa0' : open.is === 'square' ? '#ece5d4' : '#e4dfd3'
     frag.append(
@@ -391,12 +268,17 @@ function renderSemanticSvg(svg: SVGSVGElement, run: EvalRun, showDropped: boolea
     )
   }
 
-  // 2. Water polygons (grown procedural water + canals)
   for (const w of run.grown?.water?.waters ?? []) {
     frag.append(
       svgEl(
         'polygon',
-        { points: ptsAttr(w.outline), fill: '#7ab8e0', 'fill-opacity': 0.85, stroke: '#4d8cb5', 'stroke-width': 0.4 },
+        {
+          points: ptsAttr(w.outline),
+          fill: '#7ab8e0',
+          'fill-opacity': 0.85,
+          stroke: '#4d8cb5',
+          'stroke-width': 0.4,
+        },
         `water (${w.kind}): ${w.id}`,
       ),
     )
@@ -409,7 +291,6 @@ function renderSemanticSvg(svg: SVGSVGElement, run: EvalRun, showDropped: boolea
     }
   }
 
-  // 3. Dropped source open spaces & ways (when toggle enabled)
   if (showDropped) {
     const keptWayNames = new Set((layout.ways ?? []).map((w) => w.name.toLowerCase()))
     for (const w of run.scene.ways) {
@@ -431,7 +312,6 @@ function renderSemanticSvg(svg: SVGSVGElement, run: EvalRun, showDropped: boolea
     }
   }
 
-  // 4. Imported ways (casing + fill)
   for (const w of layout.ways ?? []) {
     const wide = w.wide ?? 4
     const isFoot = w.is === 'footpath' || w.is === 'stairs'
@@ -462,7 +342,6 @@ function renderSemanticSvg(svg: SVGSVGElement, run: EvalRun, showDropped: boolea
     )
   }
 
-  // 5. Rails & Trams
   for (const r of layout.rails ?? []) {
     const isTram = r.kind === 'tram'
     frag.append(
@@ -491,7 +370,6 @@ function renderSemanticSvg(svg: SVGSVGElement, run: EvalRun, showDropped: boolea
     }
   }
 
-  // 6. Dropped source buildings (faint red dashed outlines)
   if (showDropped) {
     for (const b of run.scene.buildings) {
       if (b.footprint.length < 3 || placedSourceIds.has(b.id)) continue
@@ -514,7 +392,6 @@ function renderSemanticSvg(svg: SVGSVGElement, run: EvalRun, showDropped: boolea
     }
   }
 
-  // 7. Placed 3D houses (exact world-rotated local polygons)
   const catColors: Record<'res' | 'com' | 'civ' | 'ind', [string, string]> = {
     res: ['#d88f6c', '#9c5a3c'],
     com: ['#5b8ec9', '#325a8a'],
@@ -543,7 +420,6 @@ function renderSemanticSvg(svg: SVGSVGElement, run: EvalRun, showDropped: boolea
     )
   }
 
-  // 8. Landmark sites (e.g. station)
   for (const site of layout.sites ?? []) {
     frag.append(
       svgEl(
@@ -560,7 +436,6 @@ function renderSemanticSvg(svg: SVGSVGElement, run: EvalRun, showDropped: boolea
     )
   }
 
-  // 9. Explicit mapped trees
   for (const tree of layout.trees ?? []) {
     frag.append(
       svgEl(
@@ -579,7 +454,6 @@ function renderSemanticSvg(svg: SVGSVGElement, run: EvalRun, showDropped: boolea
     )
   }
 
-  // 10. Explicit POIs / Transit stops
   for (const thing of layout.things ?? []) {
     const isStop = thing.from === 'busstop'
     const isTram = thing.options?.mode === 'tram'
@@ -602,91 +476,6 @@ function renderSemanticSvg(svg: SVGSVGElement, run: EvalRun, showDropped: boolea
   svg.replaceChildren(frag)
 }
 
-function computeMetrics(
-  place: EvalPlace,
-  scene: GeoScene,
-  result: GeoImportResult,
-  grown: Grown | undefined,
-  sceneryProblems: ReturnType<typeof checkScenery>,
-  growProblemCount: number,
-  elapsedMs: number,
-): EvalMetrics {
-  const half = place.size / 2
-  const layout = result.scenery.layout as Drawn
-
-  // Buildings in bounds
-  const inBoundsBldgs = scene.buildings.filter(
-    (b) => b.footprint.length >= 3 && insideHalf(ringCentroid(b.footprint), half),
-  )
-  const sourceBldgArea = inBoundsBldgs.reduce((s, b) => s + Math.abs(polygonArea(b.footprint)), 0)
-  const placedSourceIds = new Set(result.houses.filter((h) => h.plot).map((h) => h.sourceId))
-  const placedBldgArea = inBoundsBldgs
-    .filter((b) => placedSourceIds.has(b.id))
-    .reduce((s, b) => s + Math.abs(polygonArea(b.footprint)), 0)
-
-  // Drivable streets
-  const isDrivable = (k?: string) => k !== 'footpath' && k !== 'stairs'
-  const sourceDrivableLenM = scene.ways
-    .filter((w) => isDrivable(w.is))
-    .reduce((s, w) => s + clipLengthToSquare(w.line, half), 0)
-  const importedDrivableLenM = (layout.ways ?? [])
-    .filter((w) => isDrivable(w.is))
-    .reduce((s, w) => s + polylineLength(w.line), 0)
-
-  // Open spaces / parks
-  const inBoundsOpen = scene.open.filter((o) => o.outline.length >= 3 && insideHalf(ringCentroid(o.outline), half))
-  const sourceOpenAreaM2 = inBoundsOpen.reduce((s, o) => s + Math.abs(polygonArea(o.outline)), 0)
-  // Exclude synthetic tiny fallback square when measuring real open area recall.
-  const placedOpenAreaM2 = (layout.open ?? [])
-    .filter((o) => o.id !== 'square' || Math.abs(polygonArea(o.outline)) > 160)
-    .reduce((s, o) => s + Math.abs(polygonArea(o.outline)), 0)
-
-  // Rails
-  const sourceRailLenM = (scene.railways ?? []).reduce((s, r) => s + clipLengthToSquare(r.line, half), 0)
-  const placedRailLenM = (layout.rails ?? []).reduce((s, r) => s + polylineLength(r.line), 0)
-
-  // POIs & Trees inside bounds
-  const sourcePoisInBounds = (scene.pois ?? []).filter((p) => insideHalf(p.at, half)).length
-  const sourceTreesInBounds = (scene.treePoints ?? []).filter((t) => insideHalf(t.at, half)).length
-
-  // Check placed houses
-  let houseErrors = 0
-  let houseWarnings = 0
-  for (const h of result.houses) {
-    if (!h.plot) continue
-    for (const p of checkHouse(h.house)) {
-      if (p.severity === 'error') houseErrors++
-      else houseWarnings++
-    }
-  }
-
-  const pct = (num: number, den: number) => (den > 1 ? Math.min(100, Math.round((num / den) * 100)) : 100)
-  return {
-    sourceBuildingsInBounds: inBoundsBldgs.length,
-    placedBuildings: result.stats.placedInScenery,
-    buildingAreaRecallPct: pct(placedBldgArea, sourceBldgArea),
-    sourceDrivableLenM: Math.round(sourceDrivableLenM),
-    importedDrivableLenM: Math.round(importedDrivableLenM),
-    streetRecallPct: pct(importedDrivableLenM, sourceDrivableLenM),
-    sourceOpenAreaM2: Math.round(sourceOpenAreaM2),
-    placedOpenAreaM2: Math.round(placedOpenAreaM2),
-    openRecallPct: pct(placedOpenAreaM2, sourceOpenAreaM2),
-    sourceRailLenM: Math.round(sourceRailLenM),
-    placedRailLenM: Math.round(placedRailLenM),
-    railRecallPct: sourceRailLenM > 5 ? pct(placedRailLenM, sourceRailLenM) : null,
-    sourcePoisInBounds,
-    placedThings: result.stats.placedThings,
-    sourceTreesInBounds,
-    placedTrees: result.stats.placedTrees,
-    sceneryErrors: sceneryProblems.filter((p) => p.severity === 'error').length,
-    sceneryWarnings: sceneryProblems.filter((p) => p.severity !== 'error').length,
-    houseErrors,
-    houseWarnings,
-    growProblems: grown ? growProblemCount : growProblemCount + 1,
-    elapsedMs: Math.round(elapsedMs),
-  }
-}
-
 async function evaluatePlace(place: EvalPlace, signal: AbortSignal): Promise<EvalRun> {
   const t0 = performance.now()
   const origin = { lon: place.coords[0], lat: place.coords[1], elevation: 0 }
@@ -695,18 +484,7 @@ async function evaluatePlace(place: EvalPlace, signal: AbortSignal): Promise<Eva
   if (signal.aborted) throw new DOMException('Aborted', 'AbortError')
 
   const scene = parseOverpass(raw, { origin })
-  const result = buildGeoScenery(scene, { size: place.size })
-  const scProblems = checkScenery(result.scenery)
-  const { grown, problems: growProblems } = await growScenery(result.scenery, { signal, timeout: 60_000 })
-  if (signal.aborted) throw new DOMException('Aborted', 'AbortError')
-
-  const elapsedMs = performance.now() - t0
-  const metrics = computeMetrics(place, scene, result, grown, scProblems, growProblems.length, elapsedMs)
-  const diagnostics = [
-    ...result.warnings,
-    ...scProblems.map((p) => `checkScenery (${p.severity}): ${p.message}`),
-    ...growProblems.map((p) => `growScenery: ${p.message}`),
-  ]
+  const { result, grown, metrics, diagnostics } = await evaluateScene(place, scene, signal, t0)
   return { place, scene, result, grown, metrics, diagnostics }
 }
 
@@ -716,8 +494,149 @@ function scoreClass(pct: number): string {
   return 'score-bad'
 }
 
+function makeDeltaPill(delta: number | null, suffix = '%', invert = false): HTMLSpanElement | undefined {
+  if (delta === null || delta === 0) return undefined
+  const good = invert ? delta < 0 : delta > 0
+  const span = document.createElement('span')
+  span.className = `delta-pill ${good ? 'delta-up' : 'delta-down'}`
+  span.textContent = `${delta > 0 ? '+' : ''}${delta}${suffix}`
+  return span
+}
+
+function renderBaselineSelector(): void {
+  const select = at<HTMLSelectElement>('baseline-select')
+  const items = allMilestones()
+  const options: HTMLOptionElement[] = []
+  const none = document.createElement('option')
+  none.value = ''
+  none.textContent = 'No baseline'
+  options.push(none)
+  for (const m of [...items].reverse()) {
+    const opt = document.createElement('option')
+    opt.value = m.id
+    opt.textContent = `${m.commit} (${m.date})`
+    opt.title = m.note
+    options.push(opt)
+  }
+  select.replaceChildren(...options)
+  if (selectedBaselineId && items.some((m) => m.id === selectedBaselineId)) {
+    select.value = selectedBaselineId
+  } else {
+    selectedBaselineId = ''
+    select.value = ''
+  }
+}
+
+function renderHistoryPanel(place: EvalPlace, liveRun: EvalRun | undefined): void {
+  const panel = at('history-panel')
+  const entries: { label: string; date: string; metrics: EvalMetrics; live?: boolean }[] = []
+  for (const m of allMilestones()) {
+    const pm = m.places[place.id]
+    if (pm) entries.push({ label: `${m.commit} · ${m.note}`, date: m.date, metrics: pm })
+  }
+  if (liveRun) {
+    entries.push({ label: 'Current live run', date: 'now', metrics: liveRun.metrics, live: true })
+  }
+  if (!entries.length) {
+    panel.hidden = true
+    return
+  }
+
+  panel.hidden = false
+  at('history-sub').textContent =
+    `${entries.length} point${entries.length === 1 ? '' : 's'} (green = buildings %, blue = roads %)`
+
+  // Render sparkline SVG
+  const spark = document.getElementById('history-spark') as unknown as SVGSVGElement
+  const w = 600
+  const h = 76
+  const padX = 16
+  const padY = 10
+  spark.setAttribute('viewBox', `0 0 ${w} ${h}`)
+  const sfrag = document.createDocumentFragment()
+  for (const yPct of [0, 50, 100]) {
+    const y = padY + ((100 - yPct) / 100) * (h - 2 * padY)
+    sfrag.append(
+      svgEl('line', {
+        x1: padX,
+        y1: y,
+        x2: w - padX,
+        y2: y,
+        stroke: '#9aa7bd',
+        'stroke-opacity': 0.25,
+        'stroke-width': 1,
+      }),
+    )
+  }
+  const drawSeries = (vals: number[], color: string) => {
+    const pts = vals.map((v, i): [number, number] => {
+      const x = entries.length === 1 ? w / 2 : padX + (i / (entries.length - 1)) * (w - 2 * padX)
+      const y = padY + ((100 - Math.max(0, Math.min(100, v))) / 100) * (h - 2 * padY)
+      return [x, y]
+    })
+    if (pts.length > 1) {
+      sfrag.append(
+        svgEl('polyline', {
+          points: pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' '),
+          fill: 'none',
+          stroke: color,
+          'stroke-width': 2.2,
+          'stroke-linecap': 'round',
+          'stroke-linejoin': 'round',
+        }),
+      )
+    }
+    for (const [i, [x, y]] of pts.entries()) {
+      sfrag.append(
+        svgEl(
+          'circle',
+          { cx: x.toFixed(1), cy: y.toFixed(1), r: 3.5, fill: color },
+          `${entries[i]!.label}: ${vals[i]}%`,
+        ),
+      )
+    }
+  }
+  drawSeries(
+    entries.map((e) => e.metrics.streetRecallPct),
+    '#5b8ec9',
+  )
+  drawSeries(
+    entries.map((e) => e.metrics.buildingAreaRecallPct),
+    '#2f9e62',
+  )
+  spark.replaceChildren(sfrag)
+
+  // Render history table rows (newest first)
+  const tbody = at('history-body')
+  tbody.replaceChildren(
+    ...[...entries].reverse().map((e) => {
+      const tr = document.createElement('tr')
+      if (e.live) tr.className = 'is-live'
+      const m = e.metrics
+      const cells = [
+        e.label,
+        e.date,
+        `${m.buildingAreaRecallPct}% (${m.placedBuildings}/${m.sourceBuildingsInBounds})`,
+        `${m.streetRecallPct}%`,
+        m.sourceOpenAreaM2 > 100 ? `${m.openRecallPct}%` : '—',
+        m.railRecallPct !== null ? `${m.railRecallPct}%` : '—',
+        String(m.placedThings),
+        String(m.placedTrees),
+        String(totalErrorsOf(m)),
+      ]
+      for (const text of cells) {
+        const td = document.createElement('td')
+        td.textContent = text
+        tr.append(td)
+      }
+      return tr
+    }),
+  )
+}
+
 function renderList(): void {
   const list = at('place-list')
+  const baseline = activeBaseline()
   const frag = document.createDocumentFragment()
   for (const place of PLACES) {
     const li = document.createElement('li')
@@ -734,13 +653,15 @@ function renderList(): void {
     row.append(name)
 
     const run = runs.get(place.id)
+    const baseMetrics = baseline?.places[place.id]
     const err = errors.get(place.id)
     const badge = document.createElement('span')
     badge.className = 'place-tag'
     if (run) {
-      const ok = run.metrics.sceneryErrors === 0 && run.metrics.houseErrors === 0 && run.metrics.growProblems === 0
-      badge.className = ok ? 'score-good' : 'score-bad'
-      badge.textContent = ok ? '✓' : '!'
+      const delta = baseMetrics ? diffMetrics(run.metrics, baseMetrics) : undefined
+      const ok = totalErrorsOf(run.metrics) === 0
+      badge.className = !ok || delta?.hasRegression ? 'score-bad' : 'score-good'
+      badge.textContent = !ok ? '!' : delta?.hasRegression ? '↓' : '✓'
     } else if (err) {
       badge.className = 'score-bad'
       badge.textContent = 'err'
@@ -755,20 +676,27 @@ function renderList(): void {
 
     btn.append(row, tag)
 
-    if (run) {
+    const shown = run?.metrics ?? baseMetrics
+    if (shown) {
       const scores = document.createElement('div')
-      scores.className = 'place-scores'
-      const m = run.metrics
+      scores.className = `place-scores${run ? '' : ' is-baseline'}`
+      const delta = run && baseMetrics ? diffMetrics(run.metrics, baseMetrics) : undefined
       const addSpan = (text: string, cls?: string) => {
         const s = document.createElement('span')
         if (cls) s.className = cls
         s.textContent = text
         scores.append(s)
       }
-      addSpan(`Bldg ${m.buildingAreaRecallPct}%`, scoreClass(m.buildingAreaRecallPct))
-      addSpan(`Road ${m.streetRecallPct}%`, scoreClass(m.streetRecallPct))
-      if (m.sourceOpenAreaM2 > 100) addSpan(`Park ${m.openRecallPct}%`, scoreClass(m.openRecallPct))
-      if (m.railRecallPct !== null) addSpan(`Rail ${m.railRecallPct}%`, scoreClass(m.railRecallPct))
+      const dBldg =
+        delta && delta.buildingAreaRecallPct !== 0
+          ? ` (${delta.buildingAreaRecallPct > 0 ? '+' : ''}${delta.buildingAreaRecallPct})`
+          : ''
+      const dRoad =
+        delta && delta.streetRecallPct !== 0 ? ` (${delta.streetRecallPct > 0 ? '+' : ''}${delta.streetRecallPct})` : ''
+      addSpan(`Bldg ${shown.buildingAreaRecallPct}%${dBldg}`, scoreClass(shown.buildingAreaRecallPct))
+      addSpan(`Road ${shown.streetRecallPct}%${dRoad}`, scoreClass(shown.streetRecallPct))
+      if (shown.sourceOpenAreaM2 > 100) addSpan(`Park ${shown.openRecallPct}%`, scoreClass(shown.openRecallPct))
+      if (shown.railRecallPct !== null) addSpan(`Rail ${shown.railRecallPct}%`, scoreClass(shown.railRecallPct))
       btn.append(scores)
     }
 
@@ -782,21 +710,25 @@ function renderList(): void {
   }
   list.replaceChildren(frag)
 
-  // Summary strip across all completed runs
   const strip = at('summary-strip')
-  if (runs.size > 0) {
-    const all = [...runs.values()].map((r) => r.metrics)
-    const avg = (fn: (m: EvalMetrics) => number) => Math.round(all.reduce((s, m) => s + fn(m), 0) / all.length)
-    const clean = all.filter((m) => m.sceneryErrors === 0 && m.houseErrors === 0 && m.growProblems === 0).length
-    at('summary-count').textContent = `${runs.size}/${PLACES.length} run`
+  const metricsPool = runs.size > 0 ? [...runs.values()].map((r) => r.metrics) : Object.values(baseline?.places ?? {})
+  if (metricsPool.length > 0) {
+    const avg = (fn: (m: EvalMetrics) => number) =>
+      Math.round(metricsPool.reduce((s, m) => s + fn(m), 0) / metricsPool.length)
+    const clean = metricsPool.filter((m) => totalErrorsOf(m) === 0).length
+    at('summary-count').textContent =
+      runs.size > 0
+        ? `${runs.size}/${PLACES.length} live`
+        : `Baseline ${baseline?.commit ?? ''} (${metricsPool.length})`
     at('summary-bldg').textContent = `Avg bldg ${avg((m) => m.buildingAreaRecallPct)}%`
     at('summary-ways').textContent = `Avg road ${avg((m) => m.streetRecallPct)}%`
-    at('summary-health').textContent = `${clean}/${all.length} clean`
+    at('summary-health').textContent = `${clean}/${metricsPool.length} clean`
     strip.hidden = false
-    at<HTMLButtonElement>('export-json').disabled = false
   } else {
     strip.hidden = true
   }
+  at<HTMLButtonElement>('export-json').disabled = runs.size === 0
+  at<HTMLButtonElement>('save-local').disabled = runs.size === 0
 }
 
 function renderActiveView(): void {
@@ -834,6 +766,8 @@ function renderActiveView(): void {
   svg.style.opacity = overlayOn ? String(opacity) : '1'
 
   const run = runs.get(place.id)
+  renderHistoryPanel(place, run)
+
   if (!run) {
     svg.replaceChildren()
     at('import-sub').textContent = ''
@@ -844,46 +778,65 @@ function renderActiveView(): void {
 
   renderSemanticSvg(svg, run, showDropped, overlayOn)
   const m = run.metrics
+  const baseMetrics = activeBaseline()?.places[place.id]
+  const delta = baseMetrics ? diffMetrics(m, baseMetrics) : undefined
   at('import-sub').textContent = `${m.placedBuildings} bldg · ${run.result.stats.importedWays} ways · ${m.elapsedMs} ms`
 
-  const cards: [string, string, string, string?][] = [
+  const cards: [string, string, string, string | undefined, HTMLSpanElement | undefined][] = [
     [
       'Buildings (area)',
       `${m.buildingAreaRecallPct}%`,
       `${m.placedBuildings} / ${m.sourceBuildingsInBounds} in bounds`,
       scoreClass(m.buildingAreaRecallPct),
+      delta ? makeDeltaPill(delta.buildingAreaRecallPct) : undefined,
     ],
     [
       'Drivable streets',
       `${m.streetRecallPct}%`,
       `${m.importedDrivableLenM} m / ${m.sourceDrivableLenM} m`,
       scoreClass(m.streetRecallPct),
+      delta ? makeDeltaPill(delta.streetRecallPct) : undefined,
     ],
     [
       'Parks & open',
       m.sourceOpenAreaM2 > 100 ? `${m.openRecallPct}%` : '—',
       `${m.placedOpenAreaM2} m² / ${m.sourceOpenAreaM2} m²`,
       m.sourceOpenAreaM2 > 100 ? scoreClass(m.openRecallPct) : undefined,
+      delta && m.sourceOpenAreaM2 > 100 ? makeDeltaPill(delta.openRecallPct) : undefined,
     ],
     [
       'Rails & trams',
       m.railRecallPct !== null ? `${m.railRecallPct}%` : '—',
       `${m.placedRailLenM} m / ${m.sourceRailLenM} m (${run.result.stats.placedRails} tracks)`,
       m.railRecallPct !== null ? scoreClass(m.railRecallPct) : undefined,
+      delta ? makeDeltaPill(delta.railRecallPct) : undefined,
     ],
-    ['Transit & POIs', `${m.placedThings}`, `${m.sourcePoisInBounds} parsed in bounds`],
-    ['Mapped trees', `${m.placedTrees}`, `${m.sourceTreesInBounds} OSM trees in bounds`],
+    [
+      'Transit & POIs',
+      `${m.placedThings}`,
+      `${m.sourcePoisInBounds} parsed in bounds`,
+      undefined,
+      delta ? makeDeltaPill(delta.placedThings, '') : undefined,
+    ],
+    [
+      'Mapped trees',
+      `${m.placedTrees}`,
+      `${m.sourceTreesInBounds} OSM trees in bounds`,
+      undefined,
+      delta ? makeDeltaPill(delta.placedTrees, '') : undefined,
+    ],
     [
       'Validation',
-      m.sceneryErrors === 0 && m.houseErrors === 0 && m.growProblems === 0 ? 'Clean' : 'Issues',
+      totalErrorsOf(m) === 0 ? 'Clean' : 'Issues',
       `scenery ${m.sceneryErrors}E/${m.sceneryWarnings}W · houses ${m.houseErrors}E/${m.houseWarnings}W · grow ${m.growProblems}`,
-      m.sceneryErrors === 0 && m.houseErrors === 0 && m.growProblems === 0 ? 'score-good' : 'score-bad',
+      totalErrorsOf(m) === 0 ? 'score-good' : 'score-bad',
+      delta ? makeDeltaPill(delta.totalErrors, 'E', true) : undefined,
     ],
   ]
 
   const grid = at('metrics-grid')
   grid.replaceChildren(
-    ...cards.map(([label, val, sub, cls]) => {
+    ...cards.map(([label, val, sub, cls, pill]) => {
       const card = document.createElement('div')
       card.className = 'metric-card'
       const l = document.createElement('div')
@@ -892,6 +845,7 @@ function renderActiveView(): void {
       const v = document.createElement('div')
       v.className = `metric-value${cls ? ` ${cls}` : ''}`
       v.textContent = val
+      if (pill) v.append(pill)
       const s = document.createElement('div')
       s.className = 'metric-sub'
       s.textContent = sub
@@ -943,6 +897,33 @@ async function selectPlace(place: EvalPlace, force: boolean): Promise<void> {
   }
 }
 
+at('baseline-select').addEventListener('change', () => {
+  selectedBaselineId = at<HTMLSelectElement>('baseline-select').value
+  renderList()
+  renderActiveView()
+})
+
+at('save-local').addEventListener('click', () => {
+  if (!runs.size) return
+  const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ')
+  const places: Record<string, EvalMetrics> = {}
+  for (const [id, r] of runs) places[id] = r.metrics
+  const snap: EvalMilestone = {
+    id: `local-${Date.now()}`,
+    commit: 'local',
+    date: stamp,
+    note: `Browser snapshot (${runs.size} places)`,
+    places,
+  }
+  localMilestones = [...localMilestones, snap]
+  saveLocalMilestones()
+  selectedBaselineId = snap.id
+  renderBaselineSelector()
+  renderList()
+  renderActiveView()
+  at('stage-status').textContent = `Saved local snapshot (${runs.size} places) for comparison.`
+})
+
 at('basemap').addEventListener('change', renderActiveView)
 at('mode-overlay').addEventListener('change', renderActiveView)
 at('overlay-opacity').addEventListener('input', renderActiveView)
@@ -969,7 +950,6 @@ at('run-all').addEventListener('click', async () => {
       errors.delete(place.id)
       renderList()
       if (activeId === place.id) renderActiveView()
-      // Polite spacing between Overpass calls to avoid 429 rate-limits.
       await new Promise((r) => setTimeout(r, 900))
     } catch (err) {
       if (signal.aborted) break
@@ -1025,5 +1005,6 @@ at<HTMLFormElement>('custom-form').addEventListener('submit', async (e) => {
   }
 })
 
+renderBaselineSelector()
 renderList()
 void selectPlace(PLACES[0]!, false)

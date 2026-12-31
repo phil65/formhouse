@@ -447,9 +447,70 @@ button:disabled {
   background: var(--panel);
   padding: 10px 14px;
 }
-.diagnostics h3 {
+.diagnostics h3,
+.history-panel h3 {
   margin: 0 0 6px;
   font-size: 13px;
+}
+.history-panel {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.history-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.history-head h3 {
+  margin: 0;
+}
+.history-spark {
+  width: 100%;
+  height: 76px;
+  display: block;
+}
+.history-table-wrap {
+  overflow-x: auto;
+}
+.history-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.history-table th,
+.history-table td {
+  text-align: left;
+  padding: 5px 8px;
+  border-top: 1px solid var(--line);
+  white-space: nowrap;
+}
+.history-table th {
+  color: var(--soft);
+  font-weight: 600;
+  border-top: 0;
+}
+.history-table tr.is-live {
+  font-weight: 600;
+}
+.delta-pill {
+  font-size: 12px;
+  font-weight: 600;
+  margin-left: 6px;
+}
+.delta-up {
+  color: var(--good);
+}
+.delta-down {
+  color: var(--bad);
+}
+.place-scores.is-baseline {
+  opacity: 0.65;
 }
 .diagnostics ul {
   margin: 0;
