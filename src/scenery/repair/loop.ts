@@ -46,8 +46,8 @@ export interface RepairLoopOptions<T, Issue extends string = string> {
   ) => MutationCandidate<T> | undefined | Promise<MutationCandidate<T> | undefined>
   check: (state: T, options: { signal?: Stop }) => boolean | CheckResult | Promise<boolean | CheckResult>
   /**
-   * Custom acceptance gate. Default: accepts when `after.issue === 'none'` (strictly resolved), OR when the diagnosed
-   * issue's probability drops by at least `minDrop` without increasing overall `defectScore`.
+   * Custom acceptance gate. Default: accepts only when the diagnosed issue's probability drops by at least `minDrop`
+   * AND overall `defectScore` does not increase.
    */
   accept?: (before: Diagnosis<Issue>, after: Diagnosis<Issue>) => boolean
   /** Minimum probability drop required by the default `accept` rule. Default `0.02`. */
@@ -74,7 +74,6 @@ function defaultAccept<Issue extends string>(
   minDrop: number,
 ): boolean {
   if (after.missing) return false
-  if (after.issue === 'none' && before.issue !== 'none') return true
   const beforeProb = before.probabilities[before.issue] ?? before.probability
   const afterProb = after.probabilities[before.issue] ?? (after.issue === before.issue ? after.probability : 0)
   return afterProb <= beforeProb - minDrop && after.defectScore <= before.defectScore + 1e-9

@@ -553,7 +553,7 @@ describe('Pattern 4: Concrete room & scenery repair adapters', () => {
     expect(res.improved).toBe(true)
     expect(res.steps).toBe(1)
     const repairedRoom = res.state.floors[0]!.rooms.find((r) => r.id === 'living')!
-    expect((repairedRoom.look as { values?: Record<string, unknown> })?.values?.full).toBe(0.55)
+    expect((repairedRoom.look as { values?: Record<string, unknown> })?.values?.full).toBe(0.6)
   }, 30_000)
 
   test('repairScenery fixes bare_square and monotonous_street locally without mutating input or changing town seed', async () => {
@@ -696,5 +696,65 @@ describe('Pattern 4: Concrete room & scenery repair adapters', () => {
     expect(refused.steps).toBe(0)
     expect(refused.initialDiagnosis?.missing).toBe(true)
     expect(refused.state).toEqual(village)
+  }, 30_000)
+
+  test('review regressions: strict defaultAccept, room options precedence, host styleOf, and non-clobbering changes', async () => {
+    // 1. defaultAccept rejects a candidate where after.issue === 'none' but diagnosed defect prob rose
+    const strict = await repairLoop<number, 'cramped'>({
+      initial: 0,
+      diagnose: async (n) =>
+        n === 0
+          ? { issue: 'cramped', probability: 0.3, defectScore: 0.71, probabilities: { cramped: 0.3, none: 0.29 } }
+          : { issue: 'none', probability: 0.32, defectScore: 0.68, probabilities: { cramped: 0.31, none: 0.32 } },
+      mutate: (n, _issue, attempt) => (attempt === 0 ? { label: 'bad flip', state: n + 1 } : undefined),
+      check: () => true,
+    })
+    expect(strict.improved).toBe(false)
+    expect(strict.state).toBe(0)
+
+    // 2. repairRoom updates room.options.full when pinned there (not shadowed by room.look), snapped to 0.1
+    const { house } = growPlan({ bedrooms: 1, seed: 1 })
+    const pinned = structuredClone(house!)
+    const living = pinned.floors[0]!.rooms.find((r) => r.id === 'living')!
+    living.from = 'living'
+    living.seed = 1
+    living.options = { full: 0.9 }
+    let rCalls = 0
+    const uncramped = await repairRoom(
+      pinned,
+      'living',
+      async () =>
+        ++rCalls === 1
+          ? { answers: { defect: choice('too_cramped', { too_cramped: 0.8, none: 0.2 }) } }
+          : { answers: { defect: choice('none', { none: 0.9, too_cramped: 0.1 }) } },
+      { maxSteps: 1, propsOptions: { timeout: 30_000 } },
+    )
+    expect(uncramped.improved).toBe(true)
+    const afterLiving = uncramped.state.floors[0]!.rooms.find((r) => r.id === 'living')!
+    expect(afterLiving.options?.full).toBe(0.6)
+
+    // 3. repairScenery supports host-supplied styleOf and preserves desert tree count baseline
+    const customStyle = await import('../src/scenery/index').then(({ styleText }) => styleText('chalet'))
+    let sCalls = 0
+    const desert: Scenery = {
+      style: 'custom-cabins.style.ts',
+      seed: 1,
+      ground: { kind: 'desert' },
+      village: { houses: 8 },
+      outside: { square: 'none', stalls: 0, lamps: false },
+    }
+    const customRes = await repairScenery(
+      desert,
+      async () =>
+        ++sCalls === 1
+          ? { answers: { defect: choice('bare_square', { bare_square: 0.8, none: 0.2 }) } }
+          : { answers: { defect: choice('none', { none: 0.95, bare_square: 0.05 }) } },
+      {
+        maxSteps: 1,
+        growOptions: { styleOf: (name) => (name === 'custom-cabins.style.ts' ? customStyle : undefined) },
+      },
+    )
+    expect(customRes.improved).toBe(true)
+    expect(customRes.state.outside).toMatchObject({ square: 'fountain' })
   }, 30_000)
 })

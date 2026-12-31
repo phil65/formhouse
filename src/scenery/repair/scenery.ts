@@ -4,7 +4,6 @@
  * `outside`, `landmark`, `trees`, house counts — never throwing away the whole town), and gates every candidate on
  * `checkScenery` + `growScenery` + strict defect probability reduction.
  */
-import { checkScenery } from '../check.js'
 import { describeScenery } from '../describe.js'
 import { MOST_TREES } from '../foliage.js'
 import { type GrowOptions, growScenery, SceneryMemory } from '../grow.js'
@@ -63,10 +62,13 @@ function editOutside(scenery: Scenery, patch: Partial<NonNullable<Exclude<Scener
   scenery.outside = { ...base, ...patch }
 }
 
-function treeCount(trees: Scenery['trees']): number {
+function treeCount(trees: Scenery['trees'], grown: Grown): number {
   if (typeof trees === 'number') return trees
-  return trees?.count ?? 60
+  return trees?.count ?? grown.trees.length
 }
+
+const hasOwnChange = (scenery: Scenery, id: string): boolean =>
+  scenery.changes !== undefined && Object.hasOwn(scenery.changes, id)
 
 function setTrees(scenery: Scenery, patch: { count?: number; square?: 'oak' | 'birch' | 'none' }): void {
   const base = typeof scenery.trees === 'number' ? { count: scenery.trees } : { ...scenery.trees }
@@ -176,7 +178,9 @@ function mutateScenery(
       const landmark = picks[attempt] ?? picks[0]!
       candidate.landmark = landmark
       if (candidate.city && !Object.values(candidate.changes ?? {}).includes('none')) {
-        const parkBlock = grown.city?.blocks.find((b) => b.id && b.is !== 'square')?.id
+        const parkBlock = grown.city?.blocks.find(
+          (b) => b.id && b.is !== 'square' && !hasOwnChange(candidate, b.id),
+        )?.id
         if (parkBlock) candidate.changes = { ...candidate.changes, [parkBlock]: 'none' }
       }
       return { label: `set landmark to "${landmark}"`, state: candidate }
@@ -192,7 +196,7 @@ function mutateScenery(
   }
 
   if (issue === 'too_sparse') {
-    const trees = treeCount(candidate.trees)
+    const trees = treeCount(candidate.trees, grown)
     if (attempt === 0) {
       setTrees(candidate, { count: Math.min(MOST_TREES, trees + 25) })
       if (candidate.outside === 'none') editOutside(candidate, { lamps: true, gardens: 'mixed' })
@@ -227,7 +231,7 @@ function mutateScenery(
     }
     if (candidate.city) {
       const openBlock = grown.city?.blocks.find(
-        (b) => b.id && b.is !== 'square' && b.is !== 'park' && candidate.changes?.[b.id] !== 'none',
+        (b) => b.id && b.is !== 'square' && b.is !== 'park' && !hasOwnChange(candidate, b.id),
       )
       if (openBlock?.id) {
         candidate.changes = { ...candidate.changes, [openBlock.id]: 'none' }
@@ -238,7 +242,7 @@ function mutateScenery(
         return { label: `reduce city houses to ${candidate.city.houses}`, state: candidate }
       }
     }
-    const outer = nonSitePlots.slice(-2)
+    const outer = nonSitePlots.filter((plot) => !hasOwnChange(candidate, plot.id)).slice(-2)
     if (outer.length) {
       for (const plot of outer) candidate.changes = { ...candidate.changes, [plot.id]: 'none' }
       return { label: `clear outer plots (${outer.map((p) => p.id).join(', ')}) for open space`, state: candidate }
@@ -246,10 +250,14 @@ function mutateScenery(
     return undefined
   }
   if (attempt === 1) {
-    const nextTrees = Math.max(10, Math.round(treeCount(candidate.trees) * 0.7))
-    setTrees(candidate, { count: nextTrees })
+    const current = treeCount(candidate.trees, grown)
+    const nextTrees = Math.max(0, Math.round(current * 0.7))
+    if (nextTrees < current) setTrees(candidate, { count: nextTrees })
     editOutside(candidate, { gardens: 'open' })
-    return { label: `open gardens and thin trees to ${nextTrees}`, state: candidate }
+    return {
+      label: nextTrees < current ? `open gardens and thin trees to ${nextTrees}` : 'open gardens for breathing room',
+      state: candidate,
+    }
   }
   if (attempt === 2) {
     if (candidate.village && candidate.village.houses > 6) {
@@ -276,23 +284,23 @@ export async function repairScenery(
   const memory = growOptions?.memory ?? new SceneryMemory()
   const cache = new WeakMap<Scenery, { grown?: Grown; error?: string }>()
 
-  async function grow(candidate: Scenery): Promise<{ grown?: Grown; error?: string }> {
+  async function grow(candidate: Scenery, isCandidate = false): Promise<{ grown?: Grown; error?: string }> {
     const cached = cache.get(candidate)
     if (cached) return cached
-    const checkProblems = checkScenery(candidate)
-    const checkErr = checkProblems.find(({ severity }) => severity === 'error')
-    if (checkErr) {
-      const res = { error: checkErr.message }
-      cache.set(candidate, res)
-      return res
-    }
-    const { grown, problems } = await growScenery(candidate, {
+    // Let `growScenery` validate (supporting host-supplied `growOptions.styleOf`) and build in one pass.
+    const { grown, problems, style } = await growScenery(candidate, {
       ...growOptions,
       memory,
       ...(signal && { signal }),
     })
     const growErr = problems.find(({ severity }) => severity === 'error')
-    const res = !grown || growErr ? { error: growErr?.message ?? 'could not grow scenery' } : { grown }
+    const styleErr = style.find(({ severity }) => severity === 'error')
+    const landmarkWarn =
+      isCandidate && candidate.landmark !== scenery.landmark
+        ? problems.find(({ path }) => path[0] === 'landmark')
+        : undefined
+    const error = growErr?.message ?? styleErr?.message ?? landmarkWarn?.message
+    const res = !grown || error ? { error: error ?? 'could not grow scenery' } : { grown }
     cache.set(candidate, res)
     return res
   }
@@ -305,7 +313,7 @@ export async function repairScenery(
     accept,
     signal,
     diagnose: async (state, { signal: s }) => {
-      const { grown, error } = await grow(state)
+      const { grown, error } = await grow(state, state !== scenery)
       if (!grown) throw new Error(`cannot diagnose invalid scenery: ${error}`)
       const summary = describeScenery(grown)
       const builtIds = new Set(grown.houses.map(({ id }) => id))
@@ -323,12 +331,12 @@ export async function repairScenery(
       })
     },
     mutate: async (state, issue, attempt) => {
-      const { grown } = await grow(state)
+      const { grown } = await grow(state, state !== scenery)
       if (!grown) return undefined
       return mutateScenery(state, grown, issue, attempt)
     },
     check: async (candidate) => {
-      const { grown, error } = await grow(candidate)
+      const { grown, error } = await grow(candidate, true)
       return grown ? { ok: true } : { ok: false, reason: error }
     },
   })

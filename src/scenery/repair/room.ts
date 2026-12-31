@@ -81,23 +81,47 @@ function nextSeed(seed: number | string | undefined, offset: number): number | s
   return offset + 1
 }
 
-function numericLookValue(room: Room, key: string): number | undefined {
-  if (room.look && typeof room.look === 'object') {
-    const value = room.look.values?.[key]
-    if (typeof value === 'number') return value
-  }
+/** Standard rooms constrain `full` and `tidy` to `multipleOf: 0.1` in `0..1`. */
+const snapTenth = (value: number): number => Math.max(0.1, Math.min(1, Math.round(value * 10) / 10))
+
+/** Read effective numeric `full`/`tidy` honoring `room.options` > `room.look` > `house.look` precedence. */
+function effectiveMoodValue(house: WrittenHouse, room: Room, key: string): number | undefined {
   const opt = room.options?.[key]
-  return typeof opt === 'number' ? opt : undefined
+  if (typeof opt === 'number') return opt
+  if (room.look && typeof room.look === 'object') {
+    const own = room.look.values?.[key]
+    if (typeof own === 'number') return own
+  }
+  if (house.look && typeof house.look === 'object') {
+    const outer = house.look.values?.[key]
+    if (typeof outer === 'number') return outer
+  }
+  return undefined
 }
 
+/**
+ * Write snapped `full`/`tidy` values so they actually take effect: updates `room.options` for keys already pinned
+ * there (so `room.options` never shadows `room.look`), and writes to `room.look.values` otherwise (avoiding invalid
+ * option keys on rooms that only define `full`, e.g. `bath`).
+ */
 function setRoomMood(room: Room, patch: Record<string, number>): void {
+  const snapped = Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, snapTenth(v)]))
   if (typeof room.look === 'string') {
-    room.options = { ...room.options, ...patch }
+    // Only write `full` (supported across all standard rooms) or keys already explicitly set on `room.options`.
+    const allowed = Object.fromEntries(
+      Object.entries(snapped).filter(([k]) => k === 'full' || (room.options && Object.hasOwn(room.options, k))),
+    )
+    if (Object.keys(allowed).length) room.options = { ...room.options, ...allowed }
     return
   }
   const look: Look = room.look ? structuredClone(room.look) : {}
-  look.values = { ...look.values, ...patch }
+  look.values = { ...look.values, ...snapped }
   room.look = look
+  if (room.options) {
+    for (const [k, v] of Object.entries(snapped)) {
+      if (Object.hasOwn(room.options, k)) room.options[k] = v
+    }
+  }
 }
 
 const objectsInRoom = (house: FilledHouse, floor: Floor, room: Room): HouseObject[] =>
@@ -162,7 +186,7 @@ function mutateRoom(
   if (issue === 'empty_center') {
     if (procedural) {
       if (attempt === 0) {
-        const nextFull = Math.min(1, Math.round(((numericLookValue(room, 'full') ?? 0.55) + 0.25) * 100) / 100)
+        const nextFull = snapTenth((effectiveMoodValue(candidate, room, 'full') ?? 0.6) + 0.3)
         setRoomMood(room, { full: nextFull })
         return { label: `raise "${roomId}" fullness to ${nextFull}`, state: candidate }
       }
@@ -208,7 +232,7 @@ function mutateRoom(
 
     if (procedural) {
       if (attempt === 0) {
-        const nextFull = Math.max(0.15, Math.round(((numericLookValue(room, 'full') ?? 0.65) - 0.25) * 100) / 100)
+        const nextFull = snapTenth((effectiveMoodValue(candidate, room, 'full') ?? 0.6) - 0.3)
         setRoomMood(room, { full: nextFull, tidy: 0.9 })
         return { label: `reduce "${roomId}" fullness to ${nextFull} and tidy to 0.9`, state: candidate }
       }
@@ -224,8 +248,8 @@ function mutateRoom(
       }
       if (attempt === 2) {
         room.seed = nextSeed(room.seed, 1)
-        setRoomMood(room, { full: 0.2, tidy: 0.95 })
-        return { label: `re-seed "${roomId}" (${room.seed}) with full=0.2, tidy=0.95`, state: candidate }
+        setRoomMood(room, { full: 0.2, tidy: 1 })
+        return { label: `re-seed "${roomId}" (${room.seed}) with full=0.2, tidy=1`, state: candidate }
       }
       return undefined
     }
@@ -246,13 +270,13 @@ function mutateRoom(
       }
       if (attempt === 1) {
         room.seed = nextSeed(room.seed, 2)
-        setRoomMood(room, { tidy: 0.85 })
-        return { label: `re-seed "${roomId}" (${room.seed}) with tidy=0.85`, state: candidate }
+        setRoomMood(room, { tidy: 0.8 })
+        return { label: `re-seed "${roomId}" (${room.seed}) with tidy=0.8`, state: candidate }
       }
       if (attempt === 2) {
         room.seed = nextSeed(room.seed, 3)
-        setRoomMood(room, { full: 0.75, tidy: 0.9 })
-        return { label: `re-seed "${roomId}" (${room.seed}) with full=0.75, tidy=0.9`, state: candidate }
+        setRoomMood(room, { full: 0.8, tidy: 0.9 })
+        return { label: `re-seed "${roomId}" (${room.seed}) with full=0.8, tidy=0.9`, state: candidate }
       }
       return undefined
     }
@@ -302,7 +326,7 @@ function mutateRoom(
       return { label: `add warm floorlamp in "${roomId}"`, state: candidate }
     }
     if (procedural) {
-      const nextFull = Math.min(1, Math.round(((numericLookValue(room, 'full') ?? 0.55) + 0.15) * 100) / 100)
+      const nextFull = snapTenth((effectiveMoodValue(candidate, room, 'full') ?? 0.6) + 0.2)
       setRoomMood(room, { full: nextFull })
       room.seed = nextSeed(room.seed, 1)
       return { label: `increase "${roomId}" fullness to ${nextFull} and re-seed`, state: candidate }
@@ -352,18 +376,22 @@ export async function repairRoom(
     return prepared
   }
 
-  function roomWarningCount(candidate: WrittenHouse, filled: FilledHouse, of?: FindProp): number {
+  function roomWarnings(candidate: WrittenHouse, filled: FilledHouse, of?: FindProp): Set<string> {
     const { floor, room } = locateRoom(candidate, roomId)
     const ids = new Set([roomId, ...objectsInRoom(filled, floor, room).map(({ id }) => id)])
     const problems = checkHouse(candidate, { ...(of && { props: of }) })
-    return problems.filter(
-      ({ severity, message }) =>
-        severity === 'warning' && [...ids].some((id) => message.includes(`"${id}"`) || message.includes(id)),
-    ).length
+    return new Set(
+      problems
+        .filter(
+          ({ severity, message }) =>
+            severity === 'warning' && [...ids].some((id) => message.includes(`"${id}"`) || message.includes(id)),
+        )
+        .map(({ message }) => message),
+    )
   }
 
   const initialPrepared = await prepare(house)
-  const baselineWarnings = roomWarningCount(house, initialPrepared.filled, initialPrepared.of)
+  let currentWarnings = roomWarnings(house, initialPrepared.filled, initialPrepared.of)
 
   return repairLoop<WrittenHouse, RoomDefect>({
     initial: house,
@@ -389,7 +417,9 @@ export async function repairRoom(
       })
     },
     mutate: async (state, issue, attempt) => {
-      const { filled } = await prepare(state)
+      const { filled, of } = await prepare(state)
+      // Tighten warning baseline whenever the accepted state changes.
+      currentWarnings = roomWarnings(state, filled, of)
       return mutateRoom(state, filled, roomId, issue, attempt)
     },
     check: async (candidate) => {
@@ -398,9 +428,9 @@ export async function repairRoom(
       const problems = checkHouse(candidate, { ...(of && { props: of }) })
       const error = problems.find(({ severity }) => severity === 'error')
       if (error) return { ok: false, reason: error.message }
-      const warnings = roomWarningCount(candidate, filled, of)
-      if (warnings > baselineWarnings)
-        return { ok: false, reason: `introduced ${warnings - baselineWarnings} new room warning(s)` }
+      const warnings = roomWarnings(candidate, filled, of)
+      const added = [...warnings].filter((msg) => !currentWarnings.has(msg))
+      if (added.length) return { ok: false, reason: `introduced new room warning: ${added[0]}` }
       return { ok: true }
     },
   })
