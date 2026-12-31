@@ -1,7 +1,14 @@
 import { describe, expect, test } from 'bun:test'
 import { roofHeight, validateHouse } from '../src/index.js'
 import { checkScenery, growScenery } from '../src/scenery/index.js'
-import { buildGeoHouse, buildGeoScenery, importLod2, type GeoScene } from '../src/geo/index.js'
+import {
+  buildGeoHouse,
+  buildGeoScenery,
+  importLod2,
+  parseOverpass,
+  type GeoScene,
+  type OverpassResponse,
+} from '../src/geo/index.js'
 
 const ORIGIN = { lon: 10.0, lat: 50.0, elevation: 0 }
 
@@ -284,5 +291,83 @@ describe('geo core regression tests', () => {
     expect(checkScenery(res.scenery)).toEqual([])
     expect(res.houses[0]!.half[0]).toBeGreaterThan(4)
     expect(res.houses[0]!.half[1]).toBeGreaterThan(4)
+  })
+
+  test('drops procedural water that does not fit dense streets, prioritizes roads over 80+ footpaths, and skips OSM sidewalks/fountains', async () => {
+    // 1. Prioritize real streets over 85 peripheral footpaths, and drop procedural lake when tight streets leave no room.
+    const denseWithLake: GeoScene = {
+      origin: ORIGIN,
+      open: [],
+      buildings: [],
+      water: { lake: 'Tiny Fountain' },
+      ways: [
+        // 85 peripheral footpaths + a tight central street grid: streets must win over footpaths.
+        ...Array.from({ length: 85 }, (_, i) => ({
+          name: `Footpath ${i + 1}`,
+          is: 'footpath' as const,
+          wide: 2,
+          line: [
+            [-95 + (i % 10) * 10, 90 - Math.floor(i / 10) * 5],
+            [-85 + (i % 10) * 10, 90 - Math.floor(i / 10) * 5],
+          ] as [number, number][],
+        })),
+        ...[-30, 0, 30].map((y, i) => ({
+          name: `Main Avenue ${i + 1}`,
+          is: 'street' as const,
+          wide: 6,
+          line: [
+            [-60, y],
+            [60, y],
+          ] as [number, number][],
+        })),
+        ...[-30, 0, 30].map((x, i) => ({
+          name: `Cross Street ${i + 1}`,
+          is: 'street' as const,
+          wide: 6,
+          line: [
+            [x, -60],
+            [x, 60],
+          ] as [number, number][],
+        })),
+      ],
+    }
+
+    const res = buildGeoScenery(denseWithLake, { size: 100 })
+    expect(checkScenery(res.scenery)).toEqual([])
+    expect(res.scenery.water).toBeUndefined()
+    expect(res.stats.importedWays).toBeGreaterThanOrEqual(6)
+    const { grown, problems } = await growScenery(res.scenery)
+    expect(problems).toEqual([])
+    expect(grown).toBeDefined()
+
+    // 2. Overpass skips footway=sidewalk / crossing and tiny fountains tagged natural=water.
+    const osm: OverpassResponse = {
+      elements: [
+        {
+          type: 'way',
+          id: 1,
+          tags: { highway: 'footway', footway: 'sidewalk', name: 'Sidewalk' },
+          geometry: [
+            { lat: 50.0, lon: 10.0 },
+            { lat: 50.0005, lon: 10.0 },
+          ],
+        },
+        {
+          type: 'way',
+          id: 2,
+          tags: { natural: 'water', water: 'fountain', name: 'Herrnbrunnen' },
+          geometry: [
+            { lat: 50.0, lon: 10.0 },
+            { lat: 50.0, lon: 10.00005 },
+            { lat: 50.00005, lon: 10.00005 },
+            { lat: 50.00005, lon: 10.0 },
+            { lat: 50.0, lon: 10.0 },
+          ],
+        },
+      ],
+    }
+    const parsed = parseOverpass(osm, { origin: ORIGIN })
+    expect(parsed.ways).toHaveLength(0)
+    expect(parsed.water).toBeUndefined()
   })
 })

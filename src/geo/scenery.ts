@@ -2,6 +2,7 @@
 import { area, pointInPolygon } from '../house/plan.js'
 import type { House, P2, Rect } from '../house/schema.js'
 import { corners, meet, onPlan } from '../scenery/box.js'
+import { checkScenery } from '../scenery/check.js'
 import { LARGEST_SIZE, MOST_CHANGES } from '../scenery/fields.js'
 import { flight } from '../scenery/grades.js'
 import { nearestOn } from '../scenery/ground.js'
@@ -211,14 +212,26 @@ function prepareWays(
   const reach = Math.min(248, half + 4)
   const clipRect: Rect = [-reach, -reach, reach, reach]
 
-  const wantLevels = rawWays.some((w) => w.levels?.length || w.is === 'stairs') || Boolean(elevationAt)
+  // Prioritize drivable streets/lanes closest to the origin so dense OSM areas keep the main road
+  // network rather than filling the 80-way cap with peripheral sidewalks. Reserve 1 slot for Square Link.
+  const KIND_PRIORITY: Record<string, number> = { street: 0, lane: 1, alley: 2, footpath: 3, stairs: 4 }
+  const wayNearOrigin = (w: GeoWay) => Math.min(...w.line.map((p) => dist([0, 0], p)))
+  const prioritized = [...rawWays].sort((a, b) => {
+    const pa = KIND_PRIORITY[a.is ?? 'lane'] ?? 2
+    const pb = KIND_PRIORITY[b.is ?? 'lane'] ?? 2
+    if (pa !== pb) return pa - pb
+    return wayNearOrigin(a) - wayNearOrigin(b)
+  })
+  const maxRawWays = MAX_WAYS - 1
+
+  const wantLevels = prioritized.some((w) => w.levels?.length || w.is === 'stairs') || Boolean(elevationAt)
   const candidates: Streets['ways'] = []
   let totalPoints = 0
   let totalLength = 0
 
-  for (const [idx, raw] of rawWays.entries()) {
-    if (candidates.length >= MAX_WAYS) {
-      warnings.push(`Dropped ${rawWays.length - idx} additional ways (limit ${MAX_WAYS})`)
+  for (const [idx, raw] of prioritized.entries()) {
+    if (candidates.length >= maxRawWays) {
+      warnings.push(`Dropped ${prioritized.length - idx} additional ways (limit ${MAX_WAYS})`)
       break
     }
     const rawLevels =
@@ -230,7 +243,7 @@ function prepareWays(
 
     const runs = clipPolyline(raw.line, clipRect, rawLevels)
     for (const run of runs) {
-      if (candidates.length >= MAX_WAYS) break
+      if (candidates.length >= maxRawWays) break
       const simplified = simplifyPolyline(run.line, 0.35, run.levels)
       const cleaned = dedupLine(simplified.line, simplified.levels)
       if (cleaned.line.length < 2 || cleaned.line.length > 180) continue
@@ -290,16 +303,16 @@ function prepareWays(
   const checkConnected = (ways: Streets['ways']) => walksFrom(square, joinWithSquare(ways))
   let { apart } = checkConnected(candidates)
   if (apart.length === candidates.length) {
-    // Nothing touches the square yet; add a short connector from [0, 0] to the closest vertex of the closest way.
-    let bestPt: P2 = candidates[0]!.line[0]!
+    // Nothing touches the square yet; connect [0, 0] to the closest point on a drivable road (preferring streets/lanes).
+    const drivable = candidates.filter((w) => w.is !== 'footpath' && w.is !== 'stairs')
+    const pool = drivable.length ? drivable : candidates
+    let bestPt: P2 = pool[0]!.line[0]!
     let bestD = Infinity
-    for (const way of candidates) {
-      for (const p of way.line) {
-        const d = dist([0, 0], p)
-        if (d < bestD) {
-          bestD = d
-          bestPt = p
-        }
+    for (const way of pool) {
+      const near = nearestOn(way.line, [0, 0])
+      if (near.far < bestD) {
+        bestD = near.far
+        bestPt = [roundMm(near.at[0]), roundMm(near.at[1])]
       }
     }
     if (bestD > 0.2 && candidates.length < MAX_WAYS) {
@@ -764,6 +777,45 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
     ...(Object.keys(changes).length ? { changes } : {}),
   }
 
+  // Final layout check: drop procedural water if dense real-world streets leave no room for it,
+  // drop any canals that create illegal bridge crossings, and drop plots that collide with procedural water.
+  for (let pass = 0; pass < 3; pass++) {
+    const problems = checkScenery(scenery).filter((p) => p.severity === 'error')
+    if (!problems.length) break
+    let fixed = false
+    if (scenery.water && problems.some((p) => p.message.startsWith('water:'))) {
+      delete scenery.water
+      warnings.push('Dropped procedural water because dense real-world streets left no room for it')
+      fixed = true
+    }
+    if (
+      canals.length &&
+      problems.some((p) => p.message.includes('cross the canal') || p.message.includes('water lies below'))
+    ) {
+      canals.length = 0
+      delete layout.canals
+      warnings.push('Dropped canal(s) whose real-world road crossings did not meet bridge geometry limits')
+      fixed = true
+    }
+    // If procedural water overlapped specific plots, drop only those plots cleanly.
+    const badPlots = new Set(
+      problems
+        .filter((p) => p.message.includes('free land beside its way'))
+        .map((p) => p.message.match(/"([^"]+)"/)?.[1])
+        .filter((id): id is string => Boolean(id)),
+    )
+    if (badPlots.size && layout.plots) {
+      for (const h of houses) if (h.plot && badPlots.has(h.plot.id)) delete h.plot
+      layout.plots = layout.plots.filter((p) => !badPlots.has(p.id))
+      for (const id of badPlots) delete changes[id]
+      layout.houses = layout.plots.length
+      if (!layout.plots.length) delete layout.plots
+      if (!Object.keys(changes).length) delete scenery.changes
+      fixed = true
+    }
+    if (!fixed) break
+  }
+
   return {
     scenery,
     houses,
@@ -772,7 +824,7 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
     stats: {
       sourceBuildings: scene.buildings.length,
       importedHouses: houses.length,
-      placedInScenery: plots.length,
+      placedInScenery: layout.plots?.length ?? 0,
       skippedBuildings,
       sourceWays: scene.ways.length,
       importedWays: ways.length,

@@ -548,6 +548,7 @@ function isWayExcluded(tags: Record<string, string>): boolean {
   if (tags.tunnel && tags.tunnel.trim().toLowerCase() !== 'no') return true
   if (tags.indoor?.trim().toLowerCase() === 'yes') return true
   if (tags.location?.trim().toLowerCase() === 'underground') return true
+  if (tags.footway && /^(sidewalk|crossing|traffic_island)$/.test(tags.footway.trim().toLowerCase())) return true
   const layer = parseSignedNumber(tags.layer)
   return layer !== undefined && layer < 0
 }
@@ -819,6 +820,9 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
       return
     }
     if (natural === 'water') {
+      // Skip tiny fountains, basins, or ornamental ponds that should not trigger a full procedural lake.
+      if (waterType && /^(fountain|basin|pond|reflecting_pool|moat)$/.test(waterType)) return
+      if (localPoints.length >= 3 && Math.abs(polygonArea(localPoints)) < 400) return
       if (waterWords.lake === undefined || waterWords.lake === true) {
         waterWords.lake = cleanWaterName(tags.name)
       }
