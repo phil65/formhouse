@@ -4,6 +4,8 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- **Furniture suites** (`suites/*.suite.ts`, types in `formhouse/suite`): five stock groups (`seating`, `dining`, `sleeping`, `desk`, `reading`) authored on the uniform program contract (`meta`, `options`, `default(where, dice, set)` declaring `minSize`, `idealSize` and strict `drop` order) and placed through the shared room-furnishing engine (`src/props/furnish.ts`). Available via `placeSuite`, `suiteInfo`, `checkSuite`, `suiteOptions`, `STANDARD_SUITES`, `suite()` inside room programs, and `addSuite`/`suiteInfo` in agent `run` and `*.house.ts` programs; emits ordinary `HouseObject`s with no house-format change. The stock `living`, `dining`, `bedroom` and `study` rooms now use these suites as their single source of truth.
+
 ## [0.38.0] - 2026-12-31
 
 - **Breaking:** `mark()` and `back(m)` in a program replace `tryRoom` and `tryPlan` (`tryRoom` and `tryPlan` are removed): they save and restore the house and all program state (changes, hints, patterns, films, views), so a program can try any edits (`growPlan`, `split`, `add`, `set` …) and keep nothing when it goes back; works in `*.house.ts`, too. Where rooms come from files, `furnish(ids?)` furnishes the named rooms (or all of them) mid-program so `house.objects`, `house.text(id)`, `problems(id)`, `freeFloor(id)` and `emptySpot(id)` read the furnished result.

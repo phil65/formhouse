@@ -48,6 +48,8 @@ export const HOUSE_FUNCTIONS = [
   'problems',
   'pattern',
   'prop',
+  'suiteInfo',
+  'addSuite',
   'power',
   'arc',
   'arcPoints',

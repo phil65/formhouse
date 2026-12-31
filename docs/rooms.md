@@ -133,6 +133,24 @@ All of this works for whoever furnishes by hand as well, in `place` of an op:
 
 **A group** needs no word of its own: `clear` keeps the space, and the others go by the first with `around`, `next_to` and `beneath`.
 
+**`suite(name, { place?, options?, seed?, prefix?, extra? })`** places a furniture suite (`seating`, `dining`, `sleeping`, `desk`, `reading`, or a custom `*.suite.ts` file) inside a room program using the same placement engine, enforcing `within` on every piece, propagating `seed`, and dropping optional items in the suite's `drop` order when space is tight.
+
+## Furniture suites
+
+Between a single piece and a whole room stand **suites** (`suites/*.suite.ts`, types in `formhouse/suite`): small program files on the same uniform contract (`meta`, `options`, `default(where, dice, set)`). Each receives a box (`rect`, `size`, `walls`, `corners`, optional caller `place`) and returns `{ minSize, idealSize?, drop?, arrangements?, things? }`.
+
+| Suite | What is in it | Options |
+| --- | --- | --- |
+| `seating` | Sofa, coffee table, optional armchairs, rug, side table and lamps | `seats`, `shape`, `free`, `tidy`, `full` |
+| `dining` | Dining table, chairs around it, rug | `seats`, `shape`, `tidy` |
+| `sleeping` | Double, single, or two single beds with nightstands, lamps and rug | `beds`, `width` |
+| `desk` | Desk, chair, optional lamp and rug | `width`, `middle`, `tidy` |
+| `reading` | One or two armchairs with small table, floor lamp and rug | `seats`, `tidy` |
+
+- `placeSuite(house, 'dining', { room: 'living', center: true, options: { seats: 6 } })` (and `addSuite` in agent `run` / `*.house.ts` programs) places a suite as ordinary `HouseObject`s — no new kind in `house.json` — and leaves the house unchanged if it does not fit. Pass `place: [...]` for fallback spots tried in order, `prefix` to namespace ids, and `seed` for deterministic variation.
+- `suiteInfo('dining', { seats: 6 })` returns `{ minSize, idealSize, drop, items, options }` without needing a house. `checkSuite(text, options?)` and `suiteOptions(text)` validate custom `*.suite.ts` files.
+- `STANDARD_SUITES`, `standardSuites()` and `standardSuite('seating')` list the stock suites. The stock `living`, `dining`, `bedroom` and `study` rooms all build on them through `suite()`.
+
 ## Standard rooms
 
 | `from` | | Options |

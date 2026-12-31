@@ -15,7 +15,9 @@ import { got } from '../sandbox/words.js'
 import { type About, aboutOf, NoTime, ONE, rounded } from './program.js'
 
 /** The functions there are in the file of a room. */
-export const HELPERS = ['thing', 'roomGrid', 'roomAreas'] as const
+export const HELPERS = ['thing', 'suite', 'roomGrid', 'roomAreas'] as const
+/** Helpers added after earlier room files may have used the same name locally. */
+const LATER = ['suite'] as const
 
 const LARGEST = 500_000
 /** Things of one arrangement. */
@@ -102,13 +104,32 @@ export type Thing = ThingFields & { id: string }
 /** With where the file says so. */
 export type Listed = Thing & { line: number | undefined }
 
+/** A furniture suite placed inside a room program. */
+export interface SuiteFields {
+  /** Where to put the suite: one place, or a list of places tried in order. */
+  place?: Places
+  /** Options for the suite file. */
+  options?: OptionValues
+  /** Seed for the suite and its pieces; without one it follows from that of the room. */
+  seed?: number | string
+  /** Prefix added before the names of its things: 'reading' -> 'reading-chair'. */
+  prefix?: string
+  /** Optional group: if its core items don't fit, leave the whole suite out without warning. */
+  extra?: boolean
+}
+export type SuiteCall = SuiteFields & { suite: string }
+/** With where the file says so. */
+export type ListedSuite = SuiteCall & { line: number | undefined }
+export type RoomItem = Listed | ListedSuite
+export const isListedSuite = (item: RoomItem): item is ListedSuite => 'suite' in item
+
 /** What came of a run; with an error there are no arrangements. */
 export interface RoomRun {
   walls?: Surface
   floor?: Surface
   look?: Look
-  /** At least one: each with all its things, the one that is liked best first. */
-  arrangements: Listed[][]
+  /** At least one: each with all its things and suites, the one that is liked best first. */
+  arrangements: RoomItem[][]
   faults: PropFault[]
 }
 export interface RoomProgram extends About {
@@ -129,6 +150,7 @@ export async function roomProgramOf(text: string, limits: RunOptions = {}): Prom
       timeout: ONE,
       most: LARGEST,
       helpers: HELPERS,
+      yielding: LATER,
       refuse: REFUSE,
     })
     const found = await generator.constants(['options', 'meta'], limits)
@@ -159,10 +181,21 @@ async function runOnce(
   limits: RunOptions,
 ): Promise<RoomRun> {
   /** By their calls, as they were checked: two arrangements may have a thing of the same name, each its own. */
-  const made: Listed[] = []
+  const made: RoomItem[] = []
   const help: Help = (helper, name, fields, line) => {
     if (helper === 'roomAreas') return roomAreas(where, name)
     if (helper === 'roomGrid') return roomGrid(name, fields)
+    if (helper === 'suite') {
+      if (typeof name !== 'string' || !name.trim())
+        throw fail('the name of a suite is missing: suite("seating", { place: { against: "north" } })')
+      const given = fields === undefined ? {} : fields
+      if (!isRecord(given)) throw fail(`suite("${name}", { … }): the fields must be an object`)
+      const plain = Object.fromEntries(Object.entries(given).filter(([, value]) => value !== undefined))
+      const wrong = wrongSuiteCall(name, plain)
+      if (wrong) throw fail(wrong)
+      const call = made.push({ ...(rounded(plain) as SuiteFields), suite: name, line })
+      return { ...plain, suite: name, call }
+    }
     if (typeof name !== 'string' || !name.trim()) throw fail(`the name of a thing is missing: ${LIKE}`)
     if (!isRecord(fields)) throw fail(`thing("${name}", { … }): the fields are missing`)
     const plain = Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined))
@@ -181,7 +214,7 @@ async function runOnce(
 }
 
 const FIELDS = ['from', 'options', 'seed', 'type', 'size', 'surface', 'accent', 'lift', 'place', 'extra', 'access']
-function wrongThing(name: string, fields: Record<string, unknown>): string | undefined {
+export function wrongThing(name: string, fields: Record<string, unknown>): string | undefined {
   const own = `thing "${name}"`
   if (!/^[a-z0-9][\w-]*$/i.test(name)) return `${own}: its name must be letters, digits and "-", such as chair-left`
   const odd = Object.keys(fields).find((key) => !FIELDS.includes(key))
@@ -203,7 +236,30 @@ function wrongThing(name: string, fields: Record<string, unknown>): string | und
   return first?.replace(/^object "piece"/, own)
 }
 
-function sorted(value: unknown, made: Listed[]): RoomRun {
+const SUITE_FIELDS = ['place', 'options', 'seed', 'prefix', 'extra']
+function wrongSuiteCall(name: string, fields: Record<string, unknown>): string | undefined {
+  const own = `suite "${name}"`
+  const odd = Object.keys(fields).find((key) => !SUITE_FIELDS.includes(key))
+  if (odd) return `${own} has no field "${odd}": there are ${SUITE_FIELDS.join(', ')}`
+  const { place, options, seed, prefix, extra } = fields
+  if (place !== undefined) {
+    try {
+      for (const one of [place].flat()) checkPlace(one as Place)
+    } catch (problem) {
+      if (problem instanceof PlaceError) return `${own}: ${problem.message}`
+      throw problem
+    }
+  }
+  if (options !== undefined && !isRecord(options)) return `${own}: options must be an object, got ${got(options)}`
+  if (seed !== undefined && typeof seed !== 'string' && !(typeof seed === 'number' && Number.isFinite(seed)))
+    return `${own}: seed must be a number or text, got ${got(seed)}`
+  if (prefix !== undefined && (typeof prefix !== 'string' || !/^[a-z0-9][\w-]*$/i.test(prefix)))
+    return `${own}: prefix must be letters, digits and "-", such as "reading"`
+  if (extra !== undefined && typeof extra !== 'boolean') return `${own}: extra must be true or false, got ${got(extra)}`
+  return undefined
+}
+
+function sorted(value: unknown, made: RoomItem[]): RoomRun {
   const like = `give back { things: [${LIKE}, …] }`
   if (!isRecord(value)) return broken(error(`gives back ${got(value)}: ${like}`))
   const { things = [], arrangements = [], walls, floor, look, ...more } = value
@@ -215,17 +271,19 @@ function sorted(value: unknown, made: Listed[]): RoomRun {
   const all = (arrangements as unknown[]).filter(Boolean)
   if (all.length > MOST_ARRANGEMENTS)
     return broken(error(`gives back ${all.length} arrangements, at most ${MOST_ARRANGEMENTS} are tried`))
-  const listed: Listed[][] = []
+  const listed: RoomItem[][] = []
   for (const one of all.length ? all : [[]]) {
-    const own: Listed[] = []
+    const own: RoomItem[] = []
     for (const item of [...flat(one), ...flat(things)]) {
       // Only what was checked counts, whatever has become of it since.
-      const thing = isRecord(item) ? made[Number(item.call) - 1] : undefined
-      if (!thing) return broken(error(`gives back something that no thing(…) made: ${got(item)}`))
-      const { id, line } = thing
-      if (own.some((one) => one.id === id))
-        return broken(error(`there is more than one "${id}" in an arrangement: each has a name of its own`, line))
-      own.push({ ...thing })
+      const entry = isRecord(item) ? made[Number(item.call) - 1] : undefined
+      if (!entry) return broken(error(`gives back something that no thing(…) made: ${got(item)}`))
+      if (!isListedSuite(entry)) {
+        const { id, line } = entry
+        if (own.some((existing) => !isListedSuite(existing) && existing.id === id))
+          return broken(error(`there is more than one "${id}" in an arrangement: each has a name of its own`, line))
+      }
+      own.push({ ...entry })
     }
     if (own.length > MOST_THINGS) return broken(error(`has ${own.length} things, at most ${MOST_THINGS}`))
     // One that is empty would have nothing left out, and be better than any other.

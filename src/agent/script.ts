@@ -96,7 +96,15 @@ import {
   type WrittenHouse,
 } from '../house/props.js'
 import { asking, isAlike, propRunner, readOnce, refuseBroken } from '../props/edit.js'
-import type { PropsOptions } from '../props/fill.js'
+import {
+  type PlacedSuite,
+  placeSuite,
+  type PropsOptions,
+  type SuiteInfo,
+  suiteInfo,
+  type SuiteRequest,
+} from '../props/fill.js'
+import type { Places } from '../house/place.js'
 import { bringOwn, isFileName, isPattern, ownOf, patternImage, svgOf } from '../house/pattern.js'
 import { surfaceFaults, validateHouse } from '../house/validate.js'
 import type { Run } from '../sandbox/code.js'
@@ -784,8 +792,10 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
               ? String(value)
               : value,
         )
-      /** Cached across replay rounds: furnishing and floor plans. */
+      /** Cached across replay rounds: furnishing, suites, and floor plans. */
       const furnishCache = new Map<string, FurnishedEntry>()
+      const suiteInfoCache = new Map<string, SuiteInfo>()
+      const suitePlaceCache = new WeakMap<House, Map<string, PlacedSuite & { of: FindProp }>>()
       const planned = new Map<string, PlanGrowth>()
       const drawnPlans = new Map<string, PlanGrowth>()
       /** The rooms this program gave a seed since they were last furnished. */
@@ -1213,6 +1223,73 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
               const { parts, controls, name, lift } = found
               return { name, size: partsSize(parts).map(round), lift, controls: settable(controls) }
             }),
+          ),
+          suiteInfo: Host.observe(
+            Host.fn(([name, opts]) =>
+              guard(() => {
+                if (typeof name !== 'string' || !name.trim())
+                  throw new Error('suiteInfo(name, options?): the suite name is missing')
+                return suiteInfoCache.get(keyOf(name, opts))!
+              }),
+            ),
+            {
+              async before({ args: [name, opts], signal }) {
+                await new Promise<void>((go) => setTimeout(go, 0))
+                if (typeof name !== 'string' || !name.trim())
+                  throw fail('suiteInfo(name, options?): the suite name is missing')
+                const key = keyOf(name, opts)
+                if (suiteInfoCache.has(key)) return
+                try {
+                  const info = await suiteInfo(name, isBag(opts) ? opts : {}, {}, { read, signal })
+                  suiteInfoCache.set(key, info)
+                } catch (error) {
+                  throw error instanceof Error ? fail(`suiteInfo: ${error.message}`) : error
+                }
+              },
+            },
+          ),
+          addSuite: Host.observe(
+            Host.fn(([name, req]) =>
+              guard(() => {
+                if (typeof name !== 'string' || !name.trim())
+                  throw new Error('addSuite(name, placeOrOptions): the suite name is missing')
+                const placed = suitePlaceCache.get(draft)?.get(keyOf(name, req))
+                if (!placed) throw new Error(`addSuite: suite "${name}" could not be placed`)
+                if (!placed.ok) throw new Error(`addSuite: ${placed.reason ?? `suite "${name}" does not fit`}`)
+                const env = propEnv(placed.house)
+                const prev = pieceProps?.env === env ? pieceProps.of : undefined
+                const merged: FindProp = (obj) => placed.of(obj) ?? prev?.(obj)
+                pieceProps = { env, of: merged }
+                change(placed.house)
+                for (const id of placed.ids) changed.add(id)
+                return { ids: placed.ids, dropped: placed.dropped }
+              }),
+            ),
+            {
+              async before({ args: [name, req], signal }) {
+                await new Promise<void>((go) => setTimeout(go, 0))
+                if (typeof name !== 'string' || !name.trim())
+                  throw fail('addSuite(name, placeOrOptions): the suite name is missing')
+                let map = suitePlaceCache.get(draft)
+                if (!map) suitePlaceCache.set(draft, (map = new Map()))
+                const key = keyOf(name, req)
+                if (map.has(key)) return
+                const currentOf = pieceProps?.env === propEnv(written) ? pieceProps.of : ran
+                try {
+                  // Pass `filledHouse: draft` so `*.house.ts` keeps rooms empty while interactive `run` sees furnished rooms.
+                  const placed = await placeSuite(
+                    written,
+                    name,
+                    req as SuiteRequest | Places,
+                    {},
+                    { read, signal, filledHouse: draft, ...(currentOf && { before: { of: currentOf } }) },
+                  )
+                  map.set(key, placed)
+                } catch (error) {
+                  throw error instanceof Error ? fail(`addSuite: ${error.message}`) : error
+                }
+              },
+            },
           ),
         }),
         mark: Host.fn(() => {
@@ -1731,7 +1808,10 @@ export function runTool(store: HouseStore, view: ViewControl, options: ToolOptio
           error.message.includes('are furnished after the program runs') ||
           (!unknown.length &&
             !refit.isOpen &&
-            (error.message.includes(': furnish: ') || error.message.includes(': growRooms: '))))
+            (error.message.includes(': furnish: ') ||
+              error.message.includes(': growRooms: ') ||
+              error.message.includes(': addSuite: ') ||
+              error.message.includes(': suiteInfo: '))))
       /** How large a prop is, is only known once it has run: then the program begins anew. */
       const { value, logs } = await (async () => {
         for (let round = 0; round < MAX_ROUNDS; round++) {

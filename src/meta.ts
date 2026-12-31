@@ -22,7 +22,7 @@ export interface Meta {
   mass?: number
 }
 /** What such a file is. */
-export type Level = 'piece' | 'room' | 'look' | 'style' | 'layout'
+export type Level = 'piece' | 'suite' | 'room' | 'look' | 'style' | 'layout'
 
 /** The roles of each level. Under a wider one stand those that are one as well: who looks for a `seat` finds a `chair`. */
 export const ROLES: Readonly<Record<Level, Readonly<Record<string, readonly string[]>>>> = {
@@ -63,6 +63,13 @@ export const ROLES: Readonly<Record<Level, Readonly<Record<string, readonly stri
     crossing: ['bridge', 'jetty'],
     play: [],
     street: ['signpost', 'trafficlight', 'hydrant', 'mailbox'],
+  },
+  suite: {
+    seating: [],
+    dining: [],
+    sleeping: [],
+    desk: [],
+    reading: [],
   },
   room: {
     bedroom: ['children', 'hotelroom'],

@@ -1,4 +1,4 @@
-import type { Dice, OptionsOf, Place, Things, Where, Zone } from 'formhouse/room'
+import type { Dice, OptionsOf, Place, Where, Zone } from 'formhouse/room'
 
 export const meta = {
   about: 'A study: a desk with light from a window, shelves, and a chair to read in, but no bed',
@@ -24,67 +24,59 @@ const COLORS = {
 }
 const KINDS = ['earth', 'sea', 'berry', 'forest', 'plain'] as const
 
-/** The nearest step of an option, between its limits. */
 const step = (n: number, by: number, least: number, most: number) =>
   Math.round(Math.min(most, Math.max(least, Math.floor(n / by + 1e-6) * by)) * 100) / 100
 
 export default function study(where: Where, dice: Dice, set: OptionsOf<typeof options>) {
   const all = where.zones
   const [main] = all as [Zone]
-  const turn = (name: string, most = 20) => Math.round(dice.between(name, -most, most) * (1 - set.tidy))
   const has = (name: string, share: number) => dice.chance(name, Math.min(1, share * set.full * 1.6))
   const walls = (more: Place = {}): Place[] => all.flatMap((zone) => zone.walls.map(({ place }) => ({ ...place, ...more })))
 
-  // Light from the side or from the front is best.
   const light = all
     .flatMap((zone) => zone.walls)
     .map((wall) => ({ ...wall, good: Math.min(wall.low, 2) + (wall.windows.length ? 1 : 0) + dice.between(`${wall.side} ${wall.length}`, 0, 1.5) }))
     .toSorted((a, b) => b.good - a.good)
-  const names = Array.from({ length: set.desks }, (_, i) => (i ? `desk-${i + 1}` : 'desk'))
-  const chair = (desk: string): Things =>
-    thing(desk.replace('desk', 'chair'), {
-      from: 'chair', place: { next_to: desk, side: 'front', distance: 0.02, facing: desk, turn: turn(desk) },
-    })
-  /** One in front of each other wall, or beside each other. */
-  const byWall = (first: number, width: number): Things =>
-    names.map((name, i) => [
-      thing(name, {
-        from: 'desk', options: { width },
-        place: light.map((_, at) => ({ ...light[(at + first + i) % light.length]!.place, clear: 0.8 })),
-      }),
-      chair(name),
-    ])
-  const [wide, deep] = main.size
-  /** Whoever sits there has a wall behind and looks into the room. */
-  const free = (turned: number): Things =>
-    Math.min(wide, deep) > 2.8 && names.length === 1 && [
-      thing('desk', { from: 'desk', options: { width: 1.6, depth: 0.8 }, place: { center: true, within: main.rect, clear: 0.7, turn: turned } }),
-      chair('desk'),
-      thing('rug', { from: 'rug', extra: true, options: { width: 2.6, depth: 2 }, place: { beneath: 'desk' } }),
-    ]
-  const middle = [0, 90, 180, 270].toSorted((a, b) => dice.between(`${b}`, 0, 1) - dice.between(`${a}`, 0, 1)).map(free)
   const width = step(Math.min(...light.slice(0, set.desks).map(({ low }) => low)) * 0.7, 0.1, 1, 1.8)
-  const besides = [width, 1].flatMap((one) => light.map((_, i) => byWall(i, one)))
+  const [wide, deep] = main.size
+  const wantMiddle = set.middle && set.desks === 1 && Math.min(wide, deep) > 2.8
+
+  const deskSet = (w: number, free: boolean) =>
+    Array.from({ length: set.desks }, (_, i) =>
+      suite('desk', {
+        ...(i > 0 && { prefix: `work-${i + 1}` }),
+        place: free ? { center: true, within: main.rect } : light.map((_, at) => light[(at + i) % light.length]!.place),
+        options: { width: w, middle: free, tidy: set.tidy },
+      }),
+    )
+
   return {
-    arrangements: [...(set.middle ? middle : []), ...besides].filter(Boolean).slice(0, 24),
+    arrangements: [
+      ...(wantMiddle ? [deskSet(1.6, true)] : []),
+      deskSet(width, false),
+      ...(width > 1 ? [deskSet(1, false)] : []),
+    ],
     things: [
       thing('shelf', { from: 'shelf', options: { width: dice.pick('shelf', [1, 1.3, 1.6]), height: 2.1, boards: 6 }, place: walls({ clear: 0.5 }) }),
-      thing('shelf-2', { from: 'shelf', extra: true, options: { width: 1, height: 2.1, boards: 6 }, place: [{ next_to: 'shelf', side: 'right', distance: 0.02 }, { next_to: 'shelf', side: 'left', distance: 0.02 }] }),
-      has('armchair', 1) && [
-        thing('armchair', {
-          from: 'armchair', extra: true,
-          place: all.toReversed().flatMap(({ corners }) => corners).map((place) => ({ ...place, distance: 0.25, clear: 0.5, turn: turn('armchair') })),
+      thing('shelf-2', {
+        from: 'shelf',
+        extra: true,
+        options: { width: 1, height: 2.1, boards: 6 },
+        place: [{ next_to: 'shelf', side: 'right', distance: 0.02 }, { next_to: 'shelf', side: 'left', distance: 0.02 }],
+      }),
+      has('armchair', 1) &&
+        suite('reading', {
+          place: all.toReversed().map((zone) => ({ within: zone.rect })),
+          prefix: 'reading',
+          options: { seats: 1, tidy: set.tidy },
+          extra: true,
         }),
-        thing('floorlamp', {
-          from: 'floorlamp', extra: true,
-          place: [...(['left', 'right'] as const).map((side) => ({ next_to: 'armchair', side, distance: 0.05 })), ...main.corners],
-        }),
-        thing('armchair-rug', { from: 'rug', extra: true, options: { shape: 'round', width: 1.6 }, place: { beneath: 'armchair' } }),
-      ],
       has('dresser', 0.5) && thing('dresser', { from: 'dresser', extra: true, options: { width: 0.8 }, place: walls({ clear: 0.5 }) }),
       has('plant', 0.8) &&
         thing('plant', {
-          from: 'plant', extra: true, options: { height: step(dice.between('plant', 0.6, 1.5), 0.1, 0.6, 1.5) },
+          from: 'plant',
+          extra: true,
+          options: { height: step(dice.between('plant', 0.6, 1.5), 0.1, 0.6, 1.5) },
           place: all.flatMap(({ corners }) => corners),
         }),
     ],

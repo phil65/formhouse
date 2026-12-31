@@ -211,9 +211,12 @@ export type { FilledHouse, FindProp, NamedProp, Prop, PropFault, Props, WrittenH
 export {
   checkProp,
   checkRoom,
+  checkSuite,
   fillModels,
   fillProps,
   freezeHouse,
+  type PlacedSuite,
+  placeSuite,
   type PropCheck,
   type PropCheckOptions,
   propOptions,
@@ -223,6 +226,12 @@ export {
   type RoomCheckOptions,
   roomOptions,
   settleRooms,
+  type SuiteCheck,
+  type SuiteCheckOptions,
+  type SuiteInfo,
+  suiteInfo,
+  suiteOptions,
+  type SuiteRequest,
 } from './props/fill.js'
 export { BuildError, thingsOfBuild } from './house/builds.js'
 export { type BuildFields, type BuildResult, type BuildWork, changesByHand, rebuild } from './props/rebuild.js'
@@ -231,11 +240,14 @@ export type { Furnished } from './house/rooms.js'
 export {
   STANDARD_PIECES,
   STANDARD_ROOMS,
+  STANDARD_SUITES,
   type StandardPiece,
   standardPiece,
   standardPieces,
   standardRoom,
   standardRooms,
+  standardSuite,
+  standardSuites,
 } from './props/standard.js'
 export { findInStock, type Level, type Meta, ROLES, rolesOf, type StockItem, type StockWish, TAGS } from './meta.js'
 export { stockItem } from './meta-file.js'
