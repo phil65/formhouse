@@ -155,6 +155,34 @@ export { ENGLISH, type Words } from './house/words.js'
 export { groupOf, GROUPS, names, type TypeGroup, typeName } from './house/names.js'
 export { planSheet, type PlanSheet } from './house/floorplan.js'
 export {
+  type CircuitSummary,
+  type CompassZone,
+  type FloorSummary,
+  type HouseTopology,
+  houseTopology,
+  type QuantitiesSummary,
+  type RoofSummary,
+  type RoomLink,
+  type RoomLinkKind,
+  type RoomSummary,
+  type StairLink,
+  type SystemsSummary,
+  type TopologyOptions,
+  type TypeCount,
+} from './house/topology.js'
+export { houseDigest, type HouseDigestOptions, houseMarkdown, type HouseMarkdownOptions } from './house/digest.js'
+export { houseMermaid, type HouseMermaidOptions } from './house/mermaid.js'
+export { houseCanvas, houseCanvasData, type HouseCanvasOptions } from './house/canvas.js'
+export type {
+  CanvasColor,
+  CanvasDocument,
+  CanvasEdge,
+  CanvasGroupNode,
+  CanvasNode,
+  CanvasSide,
+  CanvasTextNode,
+} from './house/text-utils.js'
+export {
   type Family,
   materialOf,
   MATERIALS,
