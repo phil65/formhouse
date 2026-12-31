@@ -115,7 +115,7 @@ changes:
   mill-lane-l3: { seed: 2, changes: { front-door: { surface: '#b3261e' } } }
 ```
 
-- An id, and `none` or what is different: `seed`, `options`, `from`, `look`, a plain field, and `changes` for what is in it. `null` takes a field away.
+- An id, and `none` or what is different: `seed`, `options`, `from`, `look`, a plain field, and `changes` for what is in it. `null` takes a field away, and in the `changes` of a thing one that its program made.
 - `changes` may stand in a [scenery](scenery.md#changes-by-hand), by plots, ways and blocks, in a [house from a style](house.md#changes-and-freezing), by its things, and at a thing with `from` in a [house](props.md#changes-by-hand), by
   parts, and at a [room](rooms.md#changing-something-by-hand) with `from`, by its things. Inside
   of these it goes on: the things of the house, their parts, the parts of what stands on them, six deep at most.

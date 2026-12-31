@@ -47,12 +47,34 @@ export function keptBelow(was: Change, over: Change): Change {
   return isOther(over, was) ? rest : was
 }
 
+type Within = NonNullable<Change['changes']>
+/** What makes these changes to what is in a thing of those its program gave it. */
+export const changesOver = (was: Within, now: Within): Within =>
+  Object.fromEntries([
+    ...Object.keys(was).flatMap((id) => (Object.hasOwn(now, id) ? [] : [[id, null] as const])),
+    ...Object.entries(now).map(([id, change]) => {
+      const [old, own] = [was[id], change].map((one) => (typeof one === 'object' ? one?.changes : undefined))
+      return [id, old && own ? { ...(change as Change), changes: changesOver(old, own) } : change] as const
+    }),
+  ])
+/** Once they are laid over those there is nothing left to take away. */
+export const withoutGone = (changes: Within): Changes =>
+  Object.fromEntries(
+    Object.entries(changes).flatMap(([id, change]) => {
+      if (change === null) return []
+      const within = change === 'none' ? undefined : change.changes
+      return [[id, within ? { ...(change as Change), changes: withoutGone(within) } : change] as const]
+    }),
+  )
+
 /** Changes over changes: of the same thing field by field, and of one with another file only the new ones. */
-export function laidOver(own: Changes, over: Changes): Changes {
+export function laidOver(own: Changes, over: Changes): Changes
+export function laidOver(own: Within, over: Within): Within
+export function laidOver(own: Within, over: Within): Within {
   const next = { ...own }
   for (const [id, change] of Object.entries(over)) {
     const was = Object.hasOwn(own, id) ? own[id]! : 'none'
-    if (was === 'none' || change === 'none') {
+    if (was === 'none' || !was || !change || change === 'none') {
       next[id] = change
       continue
     }
@@ -155,11 +177,11 @@ export function changedHouse(
         say(broken.replace(/^object "piece"[,:] /, ''))
         continue
       }
-      if (within && item.from !== undefined) item.changes = laidOver(item.changes ?? {}, within)
+      if (within && item.from !== undefined) item.changes = withoutGone(laidOver(item.changes ?? {}, within))
       else if (within) {
         // Its programs would undo that.
         delete item.recipe
-        for (const [name, one] of Object.entries(within)) {
+        for (const [name, one] of Object.entries(withoutGone(within))) {
           const parts = changedParts(item.parts!, name, one)
           if (!parts) say(gone(item.parts!.map((part, i) => part.name ?? String(i + 1))), [id, name], 'warning')
           else if ('wrong' in parts) say(parts.wrong, [id, name])
