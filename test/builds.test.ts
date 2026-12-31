@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { applyOps, BuildError, type House, type HouseObject, rebuild, thingsOfBuild, validateHouse } from '../src/index'
 import { blankHouse } from '../src/house/blank'
+import { changesOver } from '../src/house/changes'
 import { anchorOf } from '../src/house/lines'
 import type { P3 } from '../src/house/schema'
 import { HouseStore } from '../src/house/store'
@@ -466,4 +467,35 @@ test('a piece from a file that is made of parts by hand stays so', async () => {
   const { house: next, waiting } = await rebuild(byHand, 'kit', { rotation: 90 })
   expect(waiting).toEqual([])
   expect(next.objects[0]).toMatchObject({ parts })
+})
+
+test('a change its program made to a piece stays away once it is taken away by hand', async () => {
+  const code = `export const options = { spare: { type: 'boolean', default: false } }
+export default (options) => {
+  const chair = thing('c', { from: 'chair', changes: { pad: 'none', seat: { surface: 'blue' } } })
+  const bench = thing('d', { type: 'bench', at: [2, 0] })
+  return { things: options.spare ? [bench] : [chair, bench] }
+}`
+  const { house } = await rebuild(blank(), 'kit', { code, position: [5, 4], floor: blank().floors[0]!.id })
+  const changes = (one: House) => one.objects.find(({ id }) => id === 'kit.c')?.changes
+  const seat = { seat: { surface: 'blue' } }
+  const byHand = edit(house, { op: 'set', id: 'kit.c', item: { changes: seat } })
+  const turned = (await rebuild(byHand, 'kit', { rotation: 90 })).house
+  expect(changes(turned)).toEqual(seat)
+  // It waits while the chair isn't there, also in the file.
+  const without = (await rebuild(turned, 'kit', { options: { spare: true } })).house
+  expect(without.builds![0]!.changes).toEqual({ c: { changes: { pad: null } } })
+  expect(validateHouse(without)).toEqual([])
+  expect(changes((await rebuild(without, 'kit', { options: { spare: false } })).house)).toEqual(seat)
+  // Another change by hand after that.
+  const back = { back: { surface: 'red' } }
+  const more = edit(turned, { op: 'set', id: 'kit.c', item: { changes: back } })
+  expect(changes((await rebuild(more, 'kit', { rotation: 0 })).house)).toEqual(back)
+})
+
+test('of what is in a piece on a piece only what is different counts as changed by hand', () => {
+  const book = { seed: 2, changes: { cover: 'none' as const } }
+  expect(changesOver({ book, pad: 'none' }, { book: { seed: 2 }, pad: 'none' })).toEqual({ book: { seed: 2, changes: { cover: null } } }) // prettier-ignore
+  expect(changesOver({ book }, { book: { from: 'box.prop.ts' } })).toEqual({ book: { from: 'box.prop.ts' } })
+  expect(changesOver({ book }, { book, pad: 'none' })).toEqual({ pad: 'none' })
 })

@@ -84,8 +84,8 @@ export interface Change {
   options?: Record<string, number | string | boolean> | null
   seed?: number | string | null
   look?: string | Look | null
-  /** To what is in it. */
-  changes?: Changes | null
+  /** To what is in it; null takes away one that its program gave it. */
+  changes?: Record<string, 'none' | Change | null> | null
   [field: string]: unknown
 }
 
