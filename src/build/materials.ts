@@ -18,8 +18,6 @@ import { missingPicture, onPainted, paintTextures, RECIPES, roomTexture, setUpTe
 import type { Field, Land, Materials } from './types.js'
 import { WindowMaterial } from './windows.js'
 
-/** Bark for the trees of a place, colored per vertex. */
-export const TREE_BARK = '@bark'
 /** Reserved surfaces: white, colored per vertex. Many colors in one mesh, matt or glossy. */
 export const PAINT = '@paint'
 export const GLOSS = '@gloss'
@@ -515,6 +513,20 @@ export class MaterialLibrary implements Materials {
     return material
   }
 
+  bark(): THREE.Material {
+    return this.#cached('@bark', () => {
+      const recipe = RECIPES.bark!
+      return new THREE.MeshStandardMaterial({
+        ...paintTextures(recipe),
+        // Divide out the bark recipe's mean linear RGB so the species supplies the color.
+        color: new THREE.Color(1.74, 1.82, 1.95),
+        vertexColors: true,
+        roughness: recipe.roughness,
+        side: THREE.DoubleSide,
+      })
+    })
+  }
+
   leaves(): { material: THREE.Material; depth: THREE.Material } {
     return { material: this.#cached('@leaves', leafMaterial), depth: this.#cached('@leaves-depth', leafDepthMaterial) }
   }
@@ -641,17 +653,6 @@ export class MaterialLibrary implements Materials {
   }
 
   #create(surface: Surface): THREE.Material {
-    if (surface === TREE_BARK) {
-      const recipe = RECIPES.bark!
-      return new THREE.MeshStandardMaterial({
-        ...paintTextures(recipe),
-        // Divide out the bark recipe's mean linear RGB so the species supplies the color.
-        color: new THREE.Color(1.74, 1.82, 1.95),
-        vertexColors: true,
-        roughness: recipe.roughness,
-        side: THREE.DoubleSide,
-      })
-    }
     if (surface === PAINT || surface === GLOSS) {
       const material = new THREE.MeshStandardMaterial({
         vertexColors: true,

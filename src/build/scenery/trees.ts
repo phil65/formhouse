@@ -4,7 +4,7 @@ import { blankHouse } from '../../house/blank.js'
 import type { HouseObject } from '../../house/schema.js'
 import { heightAt } from '../../scenery/ground.js'
 import type { Grown, Tree } from '../../scenery/schema.js'
-import { PAINT, TREE_BARK } from '../materials.js'
+import { PAINT } from '../materials.js'
 import { buildObject } from '../objects.js'
 import type { Materials } from '../types.js'
 import { atOnce, type Steps } from '../../steps.js'
@@ -251,7 +251,7 @@ function standing(grown: Grown, { at, size, rotation }: Tree): THREE.Matrix4 {
 }
 
 /** Crowns that are made of leaves, and their wood. */
-function leafyTrees(grown: Grown, lib: Materials, near: Set<Tree>, bark: Branches): THREE.InstancedMesh[] {
+function leafyTrees(grown: Grown, lib: Materials, near: Set<Tree>, bark?: Branches): THREE.InstancedMesh[] {
   const { material, depth } = lib.leaves!()
   return leafyShapes(
     grown.trees.filter((tree) => !tree.species && isLeafy(tree)),
@@ -265,7 +265,7 @@ function leafyTrees(grown: Grown, lib: Materials, near: Set<Tree>, bark: Branche
     for (const [i, tree] of trees.entries()) {
       const matrix = standing(grown, tree)
       crowns.setMatrixAt(i, matrix)
-      if (near.has(tree)) {
+      if (bark && near.has(tree)) {
         for (const [a, b, r, end] of wood)
           bark.limb(
             a.clone().applyMatrix4(matrix),
@@ -317,13 +317,13 @@ export function* treeSteps(
     mesh.castShadow = mesh.receiveShadow = true
     return [mesh]
   })
+  const bark = lib.bark ? new Branches(true) : undefined
   const near = nearest(
-    grown.trees.filter((tree) => tree.species || (isLeafed && isLeafy(tree))),
+    grown.trees.filter((tree) => tree.species || (bark && isLeafed && isLeafy(tree))),
     focus,
   )
-  const bark = new Branches(true)
   const leafy = isLeafed ? leafyTrees(grown, lib, near, bark) : []
   const meshes = [...simple, ...leafy, ...(yield* forest(grown, lib, near, bark))]
-  if (bark.positions.length) meshes.push(bark.mesh(lib.get(TREE_BARK)))
+  if (bark?.positions.length) meshes.push(bark.mesh(lib.bark!()))
   return meshes
 }

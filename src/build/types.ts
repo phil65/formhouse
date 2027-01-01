@@ -43,6 +43,8 @@ export interface Materials {
    * trees are simple ones.
    */
   leaves?(): { material: THREE.Material; depth: THREE.Material }
+  /** Bark on nearby trees, tinted by vertex colors. Missing: the wood shares the painted mesh with distant wood. */
+  bark?(): THREE.Material
   /**
    * The same surface for level ground so many layers below others: from far away, where the card can't tell millimetres apart any more, those
    * over it hide it. Missing: `get` does, and they flicker there.

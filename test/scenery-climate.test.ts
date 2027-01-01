@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test'
 import * as THREE from 'three'
-import { MaterialLibrary } from '../src/build/index.js'
+import { MaterialLibrary, PAINT } from '../src/build/index.js'
 import { buildTrees } from '../src/build/scenery/trees.js'
+import type { Materials } from '../src/build/types.js'
 import { farFrom, seenFrom } from '../src/scenery/box.js'
 import { nearestOn } from '../src/scenery/ground.js'
 import {
@@ -165,7 +166,7 @@ test('nearby trees share one bark mesh and distant wood stays untextured', () =>
   expect(far).toHaveLength(1)
   expect(far[0]!.geometry.hasAttribute('uv')).toBe(false)
   const near = buildTrees(place, lib, trees[0]!.at)
-  const bark = lib.get('@bark') as THREE.MeshStandardMaterial
+  const bark = lib.bark() as THREE.MeshStandardMaterial
   const trunks = near.filter((m) => m.material === bark)
   expect(trunks).toHaveLength(1)
   expect(bark.map).toBe((lib.get('bark') as THREE.MeshStandardMaterial).map)
@@ -175,4 +176,27 @@ test('nearby trees share one bark mesh and distant wood stays untextured', () =>
   expect(uv!.count).toBe(position!.count)
   expect(color!.array.some((n) => n > 0.7)).toBe(true)
   expect(color!.array.some((n) => n < 0.1)).toBe(true)
+})
+
+test('a host without bark keeps nearby wood in the painted mesh with its species color', () => {
+  const plain: Materials = {
+    get(surface) {
+      expect(surface).toBe(PAINT)
+      return lib.get(surface)
+    },
+    glass: (lit) => lib.glass(lit),
+    glow: (color, intensity) => lib.glow(color, intensity),
+  }
+  for (const species of ['oak', 'birch'] as const) {
+    const tree = { ...village.trees[0]!, species }
+    const place = { ...village, trees: [tree] }
+    const far = buildTrees(place, plain, false)
+    const near = buildTrees(place, plain, tree.at)
+    expect(near).toHaveLength(1)
+    expect(near[0]!.material).toBe(lib.get(PAINT))
+    expect(near[0]!.geometry.hasAttribute('uv')).toBe(false)
+    expect(cost(near)).toBeGreaterThan(cost(far))
+    const trunk = (mesh: THREE.Mesh) => mesh.geometry.attributes.color!.array.slice(0, 3)
+    expect(trunk(near[0]!)).toEqual(trunk(far[0]!))
+  }
 })

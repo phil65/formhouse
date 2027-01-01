@@ -12,7 +12,7 @@ import { undergrowth, canes, fronds, ribs, whorls } from './shoots.js'
 
 export interface Plant {
   wood: Branches
-  /** Shares the painted mesh with foliage except on nearby trees. */
+  /** Shares the painted mesh with foliage except on nearby trees with textured bark. */
   timber: Branches
   sprays?: Branches
   root: Point
@@ -179,7 +179,7 @@ export function nearest(trees: Tree[], focus: readonly [number, number] | false 
   )
 }
 
-export function* forest(grown: Grown, lib: Materials, near: Set<Tree>, bark: Branches): Steps<THREE.Mesh[]> {
+export function* forest(grown: Grown, lib: Materials, near: Set<Tree>, bark?: Branches): Steps<THREE.Mesh[]> {
   const wood = new Branches()
   const leaves = new Branches()
   const trees = grown.trees.filter((tree) => tree.species)
@@ -194,7 +194,7 @@ export function* forest(grown: Grown, lib: Materials, near: Set<Tree>, bark: Bra
     const color = season === 'autumn' ? habit.autumn : season === 'spring' ? habit.blossom : undefined
     const plant: Plant = {
       wood,
-      timber: close ? bark : wood,
+      timber: close && bark ? bark : wood,
       root: new THREE.Vector3(at[0], heightAt(grown, at), -at[1]),
       angle: rotation,
       close,
