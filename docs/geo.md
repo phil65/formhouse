@@ -93,3 +93,11 @@ const result = importOverpass(overpassJson, {
 - **Large tiles**: By default `buildGeoScenery` skips buildings lying outside the scenery square (`size / 2 + 15 m`) so
   dropping a 1 × 1 km German LoD2 tile stays fast. Pass `includeOutsideHouses: true` if you want all buildings in
   `houses`.
+- **Shells**: Multi-part buildings whose geometry exceeds what the storey-and-roof `House` format can hold — parts
+  higher than the 60 m storey/eaves ceiling, roofs steeper than the 75° pitch limit by more than 2 m, or three or more
+  vertically stacked tiers without storey counts (`shouldBeShell` / `shellReason`) — are built as roomless **shells**:
+  valid `House` objects whose `custom` object carries extruded part outlines, roof shapes (`flat`, `gable`, `hip`,
+  `pyramidal`, `shed`, `barrel`, `dome`, `onion`, `cone`, `mansard`), and repeated facade openings matched to the
+  building's use. Separate map buildings lying mostly inside a shell's outline are folded into its parts automatically,
+  while touching neighbors stay distinct. Placing, clearance, slope terraces, and walking use the shell's ground
+  footprint and envelope through the same `plotClearance` path as regular houses.

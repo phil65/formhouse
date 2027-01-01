@@ -3,7 +3,7 @@ import { buildingRect } from '../house/building.js'
 import { objectSize, partBoxes, partsSize } from '../house/catalog.js'
 import { expanded } from '../house/expand.js'
 import { footprint } from '../house/place.js'
-import { bounds } from '../house/plan.js'
+import { bounds, isShellHouse, shellPartCorners } from '../house/plan.js'
 import { roofFootprint } from '../house/roof.js'
 import type { House, HouseObject, P2, Rect, Wall } from '../house/schema.js'
 import { cm, mm, reach, towards } from './dice.js'
@@ -31,10 +31,12 @@ const outerOf = ({ floors }: House) => floors.flatMap(({ walls }) => walls.filte
 const roomsOf = ({ floors }: House): P2[] =>
   floors.some(({ walls }) => walls.length) ? [] : floors.flatMap(({ rooms }) => rooms.flatMap(({ outline }) => outline))
 
-/** The rectangle around the outer walls of a house, or without any around its rooms. */
+/** The rectangle around the outer walls of a house, or without any around its rooms or shell parts. */
 export function wallsOf(house: House): Rect {
   const outer = outerOf(house)
-  return bounds(outer.length ? facesOf(outer) : roomsOf(house)).map(mm) as Rect
+  if (outer.length) return bounds(facesOf(outer)).map(mm) as Rect
+  const rooms = roomsOf(house)
+  return bounds(rooms.length ? rooms : shellPartCorners(house)).map(mm) as Rect
 }
 
 /** What a house may stick out of its plot: a step, a gutter, a bay on the street. */
@@ -88,9 +90,9 @@ function fuller({ floors, roofs, objects, scene }: House, most: number): string 
   return `it holds too much: ${all} walls, openings, parts and so on, at most ${most}; a whole piece like a tree counts as ${PIECE}`
 }
 
-/** The walls say where a house is, or its rooms when it has none. */
+/** The walls say where a house is, or its rooms or shell parts when it has none. */
 export const wallless = (house: House): string | undefined =>
-  outerOf(house).length || roomsOf(house).length
+  outerOf(house).length || roomsOf(house).length || isShellHouse(house)
     ? undefined
     : 'it has no outer walls: walls with exterior: true, or for a tent and the like none at all and a room'
 
@@ -124,7 +126,15 @@ function tooLarge(house: House, { wide, deep }: StylePlot): string | undefined {
   for (const object of house.objects) {
     // Going through all parts takes a while, and few pieces are at the edge.
     const around = aroundOf(object)
-    if (over(around)[1] > most) note(`object "${object.id}"`, object.parts?.length ? cornersOf(object) : around)
+    if (over(around)[1] > most) {
+      const pts =
+        isShellHouse(house) && object.solid === false
+          ? shellPartCorners(house)
+          : object.parts?.length
+            ? cornersOf(object)
+            : around
+      note(`object "${object.id}"`, pts)
+    }
   }
   return said
 }

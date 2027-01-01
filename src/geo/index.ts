@@ -19,6 +19,7 @@ export type {
   GeoPoiKind,
   GeoRailway,
   GeoRailwayKind,
+  GeoRoofShape,
   GeoRoofSpec,
   GeoScene,
   GeoTree,
@@ -32,6 +33,7 @@ export {
   bboxCenter,
   bboxFromCenter,
   localToWgs84,
+  mapRoofShape,
   mapRoofType,
   metresPerDegree,
   normalizeSurface,
@@ -41,6 +43,7 @@ export {
   wgs84ToUtm,
 } from './project.js'
 export { buildGeoHouse, type BuildHouseContext } from './house.js'
+export { buildGeoShell, type BuildShellContext, shellReason, shouldBeShell } from './shell.js'
 export { buildGeoScenery } from './scenery.js'
 export {
   cropGeoScene,

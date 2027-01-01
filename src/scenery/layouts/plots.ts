@@ -1,4 +1,4 @@
-import { area, groundFloor, innerPoint, pointInPolygon } from '../../house/plan.js'
+import { area, groundFloor, innerPoint, isShellHouse, pointInPolygon, shellPartPolys } from '../../house/plan.js'
 import { roofFootprint } from '../../house/roof.js'
 import type { House, P2 } from '../../house/schema.js'
 import { aheadOf, corners, meet, onPlan } from '../box.js'
@@ -201,6 +201,7 @@ function polysWithinMargin(
 /**
  * Full world-space envelope of an `inPlot` house: every floor's exterior walls (expanded by `thickness / 2`),
  * every floor's rooms, and every roof rect (expanded by `overhang`), plus whether all geometry stays within the plot box.
+ * For a roomless shell without walls or roofs, falls back to the outlines of its custom parts.
  */
 export function houseWorldEnvelope(plot: Box, house: House): { polys: P2[][]; insidePlot: boolean } {
   const wide = plot.half[0] * 2
@@ -254,10 +255,14 @@ export function houseWorldEnvelope(plot: Box, house: House): { polys: P2[][]; in
     ])
   }
 
+  if (!polys.length && isShellHouse(house)) {
+    for (const poly of shellPartPolys(house, false)) addLocalPoly(poly)
+  }
+
   return { polys, insidePlot }
 }
 
-/** Ground-level counter-clockwise world polygons of an `inPlot` house: rooms and exterior walls of its ground floor. */
+/** Ground-level counter-clockwise world polygons of an `inPlot` house: rooms and exterior walls of its ground floor, or ground parts of a shell. */
 export function houseGroundFootprint(plot: Box, house: House): P2[][] {
   const ground = groundFloor(house)
   if (!ground) return []
@@ -284,6 +289,9 @@ export function houseGroundFootprint(plot: Box, house: House): P2[][] {
         ].map((p) => toWorld(p as P2)),
       ),
     )
+  }
+  if (!polys.length && isShellHouse(house)) {
+    for (const poly of shellPartPolys(house, true)) polys.push(ccw(poly.map(toWorld)))
   }
   return polys
 }

@@ -8,6 +8,7 @@ import {
   cleanPolygon,
   clipPolygon,
   dist,
+  mapRoofShape,
   mapRoofType,
   normalizeAngle,
   normalizeSurface,
@@ -399,6 +400,21 @@ function resolveRelationOuterRings(
   return stitchOuterRings(outerSegments)
 }
 
+function resolveRelationInnerRings(
+  rel: OverpassRelation,
+  wayMap: Map<number, OverpassWay>,
+  nodeMap: Map<number, GeoLonLat>,
+): GeoLonLat[][] {
+  if (!rel.members?.length) return []
+  const innerSegments: GeoLonLat[][] = []
+  for (const member of rel.members) {
+    if (member.type !== 'way' || member.role !== 'inner') continue
+    const coords = resolveMemberCoords(member, wayMap, nodeMap)
+    if (coords.length >= 2) innerSegments.push(coords)
+  }
+  return stitchOuterRings(innerSegments)
+}
+
 function median(values: number[]): number {
   const sorted = [...values].sort((a, b) => a - b)
   const mid = Math.floor(sorted.length / 2)
@@ -648,6 +664,7 @@ function parseBuildingAttrs(
   const roofLevels = parsePositiveNumber(tags['roof:levels'])
   const roofHeight = parseOsmLength(tags['roof:height'])
   const roofType = mapRoofType(tags['roof:shape'])
+  const roofShape = mapRoofShape(tags['roof:shape'])
   const roofAngle = parsePositiveNumber(tags['roof:angle'])
   const roofDirection = parseOsmDirection(tags['roof:direction'])
   const roofOrientation = tags['roof:orientation']?.trim().toLowerCase()
@@ -672,6 +689,7 @@ function parseBuildingAttrs(
 
   const hasRoofTags = Boolean(
     roofType ||
+    roofShape ||
     roofAngle !== undefined ||
     effectiveRoofHeight !== undefined ||
     roofDirection !== undefined ||
@@ -683,7 +701,7 @@ function parseBuildingAttrs(
   let roof: GeoRoofSpec | undefined
   if (hasRoofTags) {
     const resolvedType = roofType ?? 'gable'
-    roof = { type: resolvedType }
+    roof = { type: resolvedType, ...(roofShape ? { shape: roofShape } : {}) }
     if (roofAngle !== undefined && resolvedType !== 'flat') {
       roof.pitch = roundCm(clamp(roofAngle, 0, 72))
     }
@@ -1143,13 +1161,14 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
     return line.length ? polylineMidpoint(line) : undefined
   }
 
-  const addBuilding = (id: string, ring: P2[], tags: Record<string, string>) => {
+  const addBuilding = (id: string, ring: P2[], tags: Record<string, string>, holes?: P2[][]) => {
     if (ring.length < 3) return
     const attrs = parseBuildingAttrs(tags, ring, options)
     const ground = options.elevationAt ? roundCm(options.elevationAt(...polygonCentroid(ring))) : undefined
     buildings.push({
       id,
       footprint: ring,
+      ...(holes?.length ? { holes } : {}),
       ...(attrs.name ? { name: attrs.name } : {}),
       ...(ground !== undefined ? { ground } : {}),
       ...(attrs.height !== undefined ? { height: attrs.height } : {}),
@@ -1249,11 +1268,18 @@ export function parseOverpass(data: OverpassResponse, options: OverpassImportOpt
 
     if (isBuildingElement(tags)) {
       for (const id of outerWayIds) consumedBuildingWays.add(id)
+      const innerRings = resolveRelationInnerRings(el, wayMap, nodeMap)
+        .map(projectRing)
+        .filter((r) => r.length >= 3)
       let firstRing: P2[] | undefined
       for (const [idx, ringCoords] of rings.entries()) {
         const ring = projectRing(ringCoords)
         if (!firstRing && ring.length >= 3) firstRing = ring
-        addBuilding(idx === 0 ? `relation-${el.id}` : `relation-${el.id}-${idx + 1}`, ring, tags)
+        const ringHoles =
+          ring.length >= 3 && innerRings.length
+            ? innerRings.filter((h) => pointInPolygon(polygonCentroid(h), ring))
+            : undefined
+        addBuilding(idx === 0 ? `relation-${el.id}` : `relation-${el.id}-${idx + 1}`, ring, tags, ringHoles)
       }
       const poiKind = classifyBuildingTransitPoi(tags)
       if (poiKind && firstRing) {

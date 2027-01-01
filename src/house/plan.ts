@@ -1,4 +1,5 @@
-import type { Floor, House, Opening, P2, Rect, Room, Side, View, Wall } from './schema.js'
+import { partBoxes, partSize, partsSize, turnedPart } from './catalog.js'
+import type { Floor, House, HouseObject, Opening, P2, Rect, Room, Side, View, Wall } from './schema.js'
 import { PLINTH, SLAB } from './schema.js'
 
 /** A cellar is looked at without the garden on top of it: no ground, no zones and nothing that stands outside. */
@@ -279,12 +280,148 @@ export const DIRECTION_VECTOR: Record<Side | Corner, P2> = {
 export const isCorner = (from: string | undefined): from is Corner =>
   from !== undefined && Object.hasOwn(DIRECTION_VECTOR, from) && !Object.hasOwn(SIDE_VECTOR, from)
 
-/** Bounds of the building on the plan (centre lines of all walls); without walls its rooms, else a spot on the plot. */
-export function houseBounds({ floors, scene }: House): Rect {
+/** 2D counter-clockwise convex hull (Monotone Chain). */
+export function convexHull2D(points: readonly P2[]): P2[] {
+  if (points.length < 3) return [...points]
+  const cross = (a: P2, b: P2, c: P2) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+  const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1])
+  const lower: P2[] = []
+  for (const p of sorted) {
+    while (lower.length >= 2 && cross(lower.at(-2)!, lower.at(-1)!, p) <= 1e-6) lower.pop()
+    lower.push(p)
+  }
+  const upper: P2[] = []
+  for (let i = sorted.length - 1; i >= 0; i--) {
+    const p = sorted[i]!
+    while (upper.length >= 2 && cross(upper.at(-2)!, upper.at(-1)!, p) <= 1e-6) upper.pop()
+    upper.push(p)
+  }
+  lower.pop()
+  upper.pop()
+  return [...lower, ...upper]
+}
+
+const ROUND_PART_SHAPES = new Set(['sphere', 'cone', 'cylinder', 'turned'])
+const ELLIPSE_SIDES = 16
+
+/** True for an outside custom object carrying shell building geometry (not garden furniture). */
+export const isShellObject = (object: HouseObject): boolean =>
+  object.floor === undefined && object.type === 'custom' && Boolean(object.parts?.length) && object.solid === false
+
+/** Shell objects of a roomless, wallless, roofless shell house; empty for any normal house or garden plot. */
+export const shellObjects = (house: House): HouseObject[] =>
+  house.roofs.length || house.floors.some((f) => f.walls.length || f.rooms.length)
+    ? []
+    : house.objects.filter(isShellObject)
+
+/** True when `house` is a roomless shell whose geometry lives in outside non-solid custom part objects. */
+export const isShellHouse = (house: House): boolean => shellObjects(house).length > 0
+
+/**
+ * House-local 2D polygons of a shell house's structural parts (using the true inscribed ellipse for round shapes).
+ * When `groundOnly` is true, returns only parts touching ground level (falling back to the lowest parts).
+ */
+export function shellPartPolys(house: House, groundOnly = false): P2[][] {
+  const objects = shellObjects(house)
+  if (!objects.length) return []
+  const items: { poly: P2[]; minZ: number }[] = []
+  for (const object of objects) {
+    const parts = object.parts!
+    const natural = partsSize(parts)
+    const [sx, sy] = object.size ? [object.size[0] / natural[0], object.size[1] / natural[1]] : [1, 1]
+    const rad = (object.rotation * Math.PI) / 180
+    const [oc, os] = [Math.cos(rad), Math.sin(rad)]
+    const toHouse = ([x, y]: P2): P2 => [
+      object.position[0] + x * sx * oc - y * sy * os,
+      object.position[1] + x * sx * os + y * sy * oc,
+    ]
+    const lift = object.lift ?? 0
+    for (const part of parts) {
+      if (part.shape === 'outline' && !part.flat) continue
+      if (
+        part.shape === 'box' &&
+        part.size &&
+        Math.min(part.size[0], part.size[1]) < 0.25 &&
+        (part.at?.[2] ?? 0) + lift > 0.2
+      ) {
+        continue
+      }
+      if (
+        part.shape === 'outline' &&
+        part.flat &&
+        part.outline &&
+        part.outline.length >= 3 &&
+        !part.repeat &&
+        !part.mirror &&
+        (part.rotate === undefined || typeof part.rotate === 'number')
+      ) {
+        const pr = ((part.rotate ?? 0) * Math.PI) / 180
+        const [pc, ps] = [Math.cos(pr), Math.sin(pr)]
+        const [ax, ay, az] = part.at ?? [0, 0, 0]
+        const poly = part.outline.map(([x, y]): P2 => toHouse([ax + x * pc - y * ps, ay + x * ps + y * pc]))
+        if (Math.abs(area(poly)) >= 0.2) items.push({ poly, minZ: az + lift })
+        continue
+      }
+      if (part.shape === 'hull' && part.points && part.points.length >= 4 && !part.repeat && !part.mirror) {
+        const pts = part.points.map((p) => turnedPart(part, p))
+        const minZ = Math.min(...pts.map((p) => p[2])) + lift
+        const hull = convexHull2D(pts.map(([x, y]): P2 => [x, y])).map(toHouse)
+        if (hull.length >= 3 && Math.abs(area(hull)) >= 0.2) items.push({ poly: hull, minZ })
+        continue
+      }
+      if (
+        ROUND_PART_SHAPES.has(part.shape) &&
+        !part.repeat &&
+        !part.mirror &&
+        (part.rotate === undefined || typeof part.rotate === 'number')
+      ) {
+        const [w, d] = partSize(part)
+        const scale = part.shape === 'cylinder' ? Math.max(1, part.top ?? 1) : 1
+        const [rx, ry] = [(w * scale) / 2, (d * scale) / 2]
+        const pr = ((part.rotate ?? 0) * Math.PI) / 180
+        const [pc, ps] = [Math.cos(pr), Math.sin(pr)]
+        const [ax, ay, az] = part.at ?? [0, 0, 0]
+        const poly: P2[] = []
+        for (let i = 0; i < ELLIPSE_SIDES; i++) {
+          const a = (i / ELLIPSE_SIDES) * Math.PI * 2
+          const ex = Math.cos(a) * rx
+          const ey = Math.sin(a) * ry
+          poly.push(toHouse([ax + ex * pc - ey * ps, ay + ex * ps + ey * pc]))
+        }
+        if (Math.abs(area(poly)) >= 0.2) items.push({ poly, minZ: az + lift })
+        continue
+      }
+      for (const { min, max } of partBoxes(part)) {
+        const poly: P2[] = [
+          [min[0], min[1]],
+          [max[0], min[1]],
+          [max[0], max[1]],
+          [min[0], max[1]],
+        ].map((p) => toHouse(p as P2))
+        if (Math.abs(area(poly)) >= 0.2) items.push({ poly, minZ: min[2] + lift })
+      }
+    }
+  }
+  if (!items.length) return []
+  if (!groundOnly) return items.map((item) => item.poly)
+  const ground = items.filter((item) => item.minZ <= 1.0)
+  if (ground.length) return ground.map((item) => item.poly)
+  const lowest = Math.min(...items.map((item) => item.minZ))
+  return items.filter((item) => item.minZ <= lowest + 1.0).map((item) => item.poly)
+}
+
+/** All transformed 2D corners of a shell house's structural parts; empty for non-shell houses. */
+export const shellPartCorners = (house: House): P2[] => shellPartPolys(house, false).flat()
+
+/** Bounds of the building on the plan (centre lines of all walls); without walls its rooms or shell parts, else a spot on the plot. */
+export function houseBounds(house: House): Rect {
+  const { floors, scene } = house
   const walls = floors.flatMap((f) => f.walls.flatMap((w) => [w.from, w.to]))
   if (walls.length) return bounds(walls)
   const rooms = floors.flatMap((f) => f.rooms.flatMap((room) => room.outline))
   if (rooms.length) return bounds(rooms)
+  const shellPts = shellPartCorners(house)
+  if (shellPts.length) return bounds(shellPts)
   const [w, s, e, n] = scene.plot
   return bounds([[(w + e) / 2, (s + n) / 2]])
 }

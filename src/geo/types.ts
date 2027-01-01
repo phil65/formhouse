@@ -19,9 +19,14 @@ export interface GeoOrigin {
   elevation: number
 }
 
+/** Finer roof shape when the source distinguishes them (used by shells; regular houses use `type`). */
+export type GeoRoofShape = 'pyramidal' | 'dome' | 'onion' | 'cone' | 'round'
+
 /** A measured or inferred roof shape on a building or building part. */
 export interface GeoRoofSpec {
   type: Roof['type']
+  /** Optional finer roof shape from the source (e.g. "dome", "onion", "cone", "pyramidal"). */
+  shape?: GeoRoofShape
   /** Degrees; ignored for flat roofs. */
   pitch?: number
   /** Degrees counter-clockwise from east (world plan), or left out to follow the longer axis. */
@@ -60,6 +65,8 @@ export interface GeoBuilding {
   name?: string
   /** Outer footprint ring in local metres [east, north]. */
   footprint: P2[]
+  /** Optional interior courtyard holes in local metres [east, north] (from multipolygon inner rings). */
+  holes?: P2[][]
   /** Ground elevation above the scene's origin elevation, in metres. Default 0. */
   ground?: number
   /** Total height from ground to roof top, in metres. */
@@ -244,6 +251,7 @@ export interface GeoImportStats {
   importedHouses: number
   placedInScenery: number
   skippedBuildings: number
+  absorbedBuildings: number
   sourceWays: number
   importedWays: number
   openSpaces: number

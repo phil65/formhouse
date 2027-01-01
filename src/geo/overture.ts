@@ -7,6 +7,7 @@ import {
   clamp,
   cleanPolygon,
   dist,
+  mapRoofShape,
   mapRoofType,
   normalizeAngle,
   normalizeSurface,
@@ -578,22 +579,36 @@ function classifyFeature(feature: OvertureFeature, forced?: FeatureKind): Featur
   return 'ignore'
 }
 
-function outerRings(geom: OvertureGeometry | null): GeoLonLat[][] {
+function polygonRings(geom: OvertureGeometry | null): { outer: GeoLonLat[]; holes: GeoLonLat[][] }[] {
   if (!geom) return []
   if (geom.type === 'Polygon') {
     const outer = geom.coordinates[0]
-    return outer?.length ? [toLonLats(outer)] : []
+    if (!outer?.length) return []
+    const holes = geom.coordinates
+      .slice(1)
+      .map(toLonLats)
+      .filter((h) => h.length >= 3)
+    return [{ outer: toLonLats(outer), holes }]
   }
   if (geom.type === 'MultiPolygon') {
-    const out: GeoLonLat[][] = []
+    const out: { outer: GeoLonLat[]; holes: GeoLonLat[][] }[] = []
     for (const poly of geom.coordinates) {
       const outer = poly[0]
-      if (outer?.length) out.push(toLonLats(outer))
+      if (!outer?.length) continue
+      const holes = poly
+        .slice(1)
+        .map(toLonLats)
+        .filter((h) => h.length >= 3)
+      out.push({ outer: toLonLats(outer), holes })
     }
     return out
   }
-  if (geom.type === 'GeometryCollection') return geom.geometries.flatMap(outerRings)
+  if (geom.type === 'GeometryCollection') return geom.geometries.flatMap(polygonRings)
   return []
+}
+
+function outerRings(geom: OvertureGeometry | null): GeoLonLat[][] {
+  return polygonRings(geom).map((p) => p.outer)
 }
 
 function lineStrings(geom: OvertureGeometry | null): GeoLonLat[][] {
@@ -760,6 +775,7 @@ function buildRoofSpec(
   roofSurface: Surface | undefined,
 ): { roof?: GeoRoofSpec; eaves?: number } {
   const roofType = resolveRoofType(props.roof_shape)
+  const roofShape = typeof props.roof_shape === 'string' ? mapRoofShape(props.roof_shape) : undefined
   const roofHeight = num(props.roof_height)
   const roofDirection = num(props.roof_direction)
   const roofOrientation = normalizeTag(props.roof_orientation)
@@ -771,6 +787,7 @@ function buildRoofSpec(
 
   const hasExplicitRoof =
     roofType !== undefined ||
+    roofShape !== undefined ||
     roofHeight !== undefined ||
     roofDirection !== undefined ||
     roofOrientation === 'along' ||
@@ -780,7 +797,7 @@ function buildRoofSpec(
 
   const type: Roof['type'] = roofType ?? (roofHeight !== undefined && roofHeight <= 0.1 ? 'flat' : 'gable')
 
-  const spec: GeoRoofSpec = { type }
+  const spec: GeoRoofSpec = { type, ...(roofShape ? { shape: roofShape } : {}) }
   if (roofSurface) spec.surface = roofSurface
 
   if (type === 'flat') {
@@ -904,8 +921,8 @@ function parseBuildings(
   for (const [idx, feature] of buildingFeatures.entries()) {
     const props = feature.properties ?? {}
     if (props.is_underground === true) continue
-    const rings = outerRings(feature.geometry)
-    if (!rings.length) continue
+    const polys = polygonRings(feature.geometry)
+    if (!polys.length) continue
 
     const rawId = featureId(feature) ?? `overture-building-${idx + 1}`
     const name = extractName(props)
@@ -915,22 +932,32 @@ function parseBuildings(
     const roofSurface = surfaceFromProps(props.roof_material, props.roof_color, roofFallback)
     const use = str(props.class) ?? str(props.subtype)
 
-    for (const [ringIdx, lonLats] of rings.entries()) {
+    for (const [ringIdx, { outer: lonLats, holes: rawHoles }] of polys.entries()) {
       const local = cleanPolygon(
         lonLats.map((pt) => wgs84ToLocal(pt, origin)),
         0.2,
         0.04,
       )
       if (local.length < 3 || Math.abs(polygonArea(local)) < 2) continue
+      const holes = rawHoles
+        .map((h) =>
+          cleanPolygon(
+            h.map((pt) => wgs84ToLocal(pt, origin)),
+            0.2,
+            0.04,
+          ),
+        )
+        .filter((h) => h.length >= 3 && Math.abs(polygonArea(h)) >= 1)
 
       const { roof, eaves } = buildRoofSpec(props, local, height, roofSurface)
       const centroid = polygonCentroid(local)
       const ground = options?.elevationAt ? roundCm(options.elevationAt(centroid[0], centroid[1])) : undefined
 
       const building: GeoBuilding = {
-        id: rings.length === 1 ? rawId : `${rawId}-${ringIdx + 1}`,
+        id: polys.length === 1 ? rawId : `${rawId}-${ringIdx + 1}`,
         ...(name ? { name } : {}),
         footprint: local,
+        ...(holes.length ? { holes } : {}),
         ...(ground !== undefined ? { ground } : {}),
         ...(height !== undefined && height > 0 ? { height: roundCm(height) } : {}),
         ...(eaves !== undefined ? { eaves } : {}),
