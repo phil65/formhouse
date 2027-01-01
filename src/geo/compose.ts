@@ -144,6 +144,7 @@ export function reprojectGeoScene(scene: GeoScene, targetOrigin: GeoOrigin): Geo
   const buildings: GeoBuilding[] = scene.buildings.map((b) => ({
     ...b,
     footprint: b.footprint.map(move),
+    ...(b.tenants ? { tenants: b.tenants.map((tenant) => ({ ...tenant, at: move(tenant.at) })) } : {}),
     ...(b.holes ? { holes: b.holes.map((h) => h.map(move)) } : {}),
     ...(b.ground !== undefined || dz !== 0 ? { ground: roundCm((b.ground ?? 0) + dz) } : {}),
     ...(b.parts
@@ -288,6 +289,13 @@ function partUnder(part: GeoBuildingPart, roof: GeoRoofSpec | undefined): GeoBui
 
 function mergeBuildingPair(primary: GeoBuilding, secondary: GeoBuilding): GeoBuilding {
   const roof = mergeRoof(primary.roof, secondary.roof)
+  const tenants = [...(primary.tenants ?? [])]
+  for (const tenant of secondary.tenants ?? []) {
+    const duplicate = tenants.some(
+      (other) => other.kind === tenant.kind && other.name === tenant.name && dist(other.at, tenant.at) < 0.5,
+    )
+    if (!duplicate) tenants.push(tenant)
+  }
   return {
     ...primary,
     name: primary.name ?? secondary.name,
@@ -300,6 +308,7 @@ function mergeBuildingPair(primary: GeoBuilding, secondary: GeoBuilding): GeoBui
     wallSurface: primary.wallSurface ?? secondary.wallSurface,
     roofSurface: primary.roofSurface ?? secondary.roofSurface,
     use: primary.use ?? secondary.use,
+    ...(tenants.length ? { tenants } : {}),
     frontAngle: primary.frontAngle ?? secondary.frontAngle,
   }
 }

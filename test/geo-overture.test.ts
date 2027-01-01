@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { mergeGeoScenes, reprojectGeoScene } from '../src/geo/compose.js'
 import {
   importOverture,
   OVERTURE_DEFAULT_RELEASE,
@@ -1468,4 +1469,31 @@ describe('Overture Maps importer', () => {
     ])
     expect(scene.ways.map((w) => w.id)).toEqual(['road-surface-kept'])
   })
+})
+
+test('Overture places keep their positions and join the tenants of a second source', () => {
+  const scene = parseOverture(
+    {
+      buildings: [{ type: 'Feature', id: 'house', geometry: { type: 'Polygon', coordinates: rectRing(0, 0, 15, 12) } }],
+      places: [
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: localToWgs84([5, 6], ORIGIN) },
+          properties: { taxonomy: { primary: 'coffee_shop' }, names: { primary: 'Bean' } },
+        },
+      ],
+    },
+    { origin: ORIGIN },
+  )
+  const cafe = { at: [5, 6] as P2, kind: 'cafe', name: 'Bean' }
+  expect(scene.buildings[0]?.tenants).toEqual([cafe])
+  const shifted = reprojectGeoScene(scene, { ...ORIGIN, lon: ORIGIN.lon + 0.001 })
+  expect(shifted.buildings[0]?.tenants?.[0]?.at).not.toEqual(cafe.at)
+  const base = {
+    ...scene,
+    buildings: scene.buildings.map((b) => ({ ...b, tenants: [{ kind: 'bank', at: [10, 5] as P2 }] })),
+  }
+  const merged = mergeGeoScenes(base, shifted)
+  expect(merged.buildings[0]?.tenants).toEqual([cafe, ...base.buildings[0]!.tenants])
+  expect(mergeGeoScenes(merged, shifted).buildings[0]?.tenants).toHaveLength(2)
 })

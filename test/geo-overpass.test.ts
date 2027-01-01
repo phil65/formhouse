@@ -1488,3 +1488,37 @@ describe('Public transport, surface railways and urban POIs', () => {
     expect(b.roof?.top).toBe(12)
   })
 })
+
+test('building queries include tenants, and only the smallest enclosing building gets each one', () => {
+  const box: GeoBbox = [10.175, 49.375, 10.183, 49.379]
+  expect(overpassQuery(box)).toContain('node["shop"]')
+  expect(overpassQuery(box)).toContain('cafe|restaurant|bar|pub|fast_food|pharmacy|bank')
+  expect(overpassQuery(box, { buildings: false })).not.toContain('node["shop"]')
+  const buildings: OverpassElement[] = [
+    { type: 'node', id: 13, ...pt(15, 15), tags: { amenity: 'school' } },
+    { type: 'way', id: 1, tags: { building: 'apartments' }, geometry: rectGeom(1, 1, 6, 6) },
+    {
+      type: 'relation',
+      id: 2,
+      tags: { type: 'multipolygon', building: 'yes' },
+      members: [
+        { type: 'way', ref: 3, role: 'outer', geometry: rectGeom(0, 0, 20, 20) },
+        { type: 'way', ref: 4, role: 'inner', geometry: rectGeom(8, 8, 12, 12) },
+      ],
+    },
+  ]
+  const elements: OverpassElement[] = [
+    { type: 'node', id: 10, ...pt(2, 2), tags: { shop: 'bakery', name: ' Bread ' } },
+    { type: 'node', id: 11, ...pt(10, 10), tags: { shop: 'supermarket' } },
+    { type: 'node', id: 12, ...pt(15, 15), tags: { amenity: 'cafe' } },
+    { type: 'node', id: 14, ...pt(3, 3), tags: { shop: 'no' } },
+    { type: 'node', id: 15, ...pt(50, 50), tags: { shop: 'fishmonger' } },
+    ...buildings,
+  ]
+  const scene = parseOverpass({ elements }, { origin: ORIGIN })
+  expect(scene.buildings.find((b) => b.use === 'apartments')?.tenants).toEqual([
+    { at: [2, 2], kind: 'bakery', name: 'Bread' },
+  ])
+  expect(scene.buildings.find((b) => !b.use)?.tenants).toEqual([{ at: [15, 15], kind: 'cafe' }])
+  expect(parseOverpass({ elements }).origin).toEqual(parseOverpass({ elements: buildings }).origin)
+})

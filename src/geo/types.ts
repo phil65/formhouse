@@ -61,6 +61,13 @@ export interface GeoBuildingPart {
   roofSurface?: Surface
 }
 
+/** A shop or other business mapped as a point in local metres [east, north]. */
+export interface GeoTenant {
+  at: P2
+  kind: string
+  name?: string
+}
+
 /** One real-world building in local plan coordinates (metres, x = east, y = north). */
 export interface GeoBuilding {
   id: string
@@ -84,6 +91,7 @@ export interface GeoBuilding {
   roofSurface?: Surface
   /** Building use or class (e.g. "residential", "commercial", "church", "garage"). */
   use?: string
+  tenants?: GeoTenant[]
   /** Optional explicit front direction in world degrees (0 = south, 90 = east, 180 = north, 270 = west). */
   frontAngle?: number
 }
