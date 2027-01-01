@@ -1,7 +1,7 @@
 /** Deterministic coordinate projection, polygon cleaning, clipping and surface mapping for geo importers. */
 import type { P2, Rect, Roof, Surface } from '../house/schema.js'
 import { CSS_COLORS, FINISHES, TEXTURES } from '../house/surface.js'
-import type { GeoBbox, GeoLonLat, GeoOrigin } from './types.js'
+import type { GeoBbox, GeoLonLat, GeoOrigin, GeoRoofShape } from './types.js'
 
 /** WGS84 equatorial radius in metres. */
 const WGS84_A = 6_378_137
@@ -537,6 +537,9 @@ export function mapRoofType(raw?: string): Roof['type'] | undefined {
     case 'half_hipped':
     case 'side_hipped':
     case 'pyramidal':
+    case 'cone':
+    case 'conical':
+    case 'kegeldach':
     case 'walmdach':
     case 'krueppelwalmdach':
     case 'zeltdach':
@@ -569,6 +572,36 @@ export function mapRoofType(raw?: string): Roof['type'] | undefined {
     case 'kuppeldach':
     case '5000':
       return 'barrel'
+    default:
+      return undefined
+  }
+}
+
+/** Preserve finer source roof shapes (dome, onion, cone, pyramidal, round) for shell builders. */
+export function mapRoofShape(raw?: string): GeoRoofShape | undefined {
+  if (!raw) return undefined
+  const key = raw
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_')
+  switch (key) {
+    case 'pyramidal':
+    case 'zeltdach':
+      return 'pyramidal'
+    case 'dome':
+    case 'spherical':
+    case 'kuppeldach':
+      return 'dome'
+    case 'onion':
+      return 'onion'
+    case 'cone':
+    case 'conical':
+    case 'kegeldach':
+      return 'cone'
+    case 'round':
+    case 'barrel':
+    case 'tonnendach':
+      return 'round'
     default:
       return undefined
   }

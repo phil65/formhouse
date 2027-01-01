@@ -4,6 +4,7 @@ import { roofAt } from '../house/roof.js'
 import type { Floor, House, Opening, P2, Rect, Roof, Room, Side, Surface, Wall } from '../house/schema.js'
 import { PLINTH, SLAB } from '../house/schema.js'
 import { clamp, cleanPolygon, dist, normalizeAngle, pointsBounds, polygonArea, roundCm, slugId } from './project.js'
+import { buildGeoShell, shouldBeShell } from './shell.js'
 import type { GeoBuilding, GeoBuildingPart, GeoRoofSpec, GeoWay, ImportedHouse, ImportOptions } from './types.js'
 
 const DEG = Math.PI / 180
@@ -17,7 +18,7 @@ function rotatePoint([x, y]: P2, angleDeg: number): P2 {
 }
 
 /** Find the orientation (degrees CCW) that yields the minimum-area bounding box of a polygon. */
-function dominantAngle(ring: readonly P2[], preferredAngle?: number): number {
+export function dominantAngle(ring: readonly P2[], preferredAngle?: number): number {
   const candidates: number[] = []
   if (preferredAngle !== undefined && Number.isFinite(preferredAngle)) candidates.push(preferredAngle)
   for (let i = 0; i < ring.length; i++) {
@@ -43,7 +44,7 @@ function dominantAngle(ring: readonly P2[], preferredAngle?: number): number {
 }
 
 /** Choose a rotation in 90° steps from `baseAngle` so the house front (-y) faces the nearest street curb or plaza. */
-function pickFrontRotation(
+export function pickFrontRotation(
   center: P2,
   half: P2,
   baseAngle: number,
@@ -1031,7 +1032,7 @@ function makeRoof(
   return roof
 }
 
-type FacadeArchetype = 'commercial' | 'garage' | 'church' | 'civic' | 'industrial' | 'residential'
+export type FacadeArchetype = 'commercial' | 'garage' | 'church' | 'civic' | 'industrial' | 'residential'
 
 const CHURCH_PHRASES = new Set(['place_of_worship', 'religious'])
 const CHURCH_TOKENS = new Set([
@@ -1139,7 +1140,7 @@ const CIVIC_TOKENS = new Set([
   'stadium',
 ])
 
-function classifyBuildingUse(use?: string): FacadeArchetype {
+export function classifyBuildingUse(use?: string): FacadeArchetype {
   if (!use) return 'residential'
   const lower = use.trim().toLowerCase()
   if (!lower) return 'residential'
@@ -1841,6 +1842,9 @@ function dominantPartRoofSurface(accepted: readonly ResolvedPart[]): Surface | u
 
 /** Convert a single normalized GeoBuilding into an ImportedHouse. Returns undefined if the footprint is degenerate. */
 export function buildGeoHouse(building: GeoBuilding, ctx: BuildHouseContext): ImportedHouse | undefined {
+  if (shouldBeShell(building)) {
+    return buildGeoShell(building, { index: ctx.index, ways: ctx.ways, options: ctx.options })
+  }
   const worldRing = cleanPolygon(building.footprint, 0.25, 0.04)
   if (worldRing.length < 3) return undefined
   if (Math.abs(polygonArea(worldRing)) < 3) return undefined

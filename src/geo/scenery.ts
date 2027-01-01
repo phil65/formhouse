@@ -27,6 +27,7 @@ import {
   simplifyPolyline,
   slugId,
 } from './project.js'
+import { absorbContainedBuildings } from './shell.js'
 import type {
   GeoImportResult,
   GeoOpen,
@@ -1304,6 +1305,10 @@ function houseInPlot(house: House, shiftX: number, shiftY: number): House {
         position: move(item.position),
       })),
     })),
+    objects: house.objects.map((o) => ({
+      ...o,
+      position: move(o.position),
+    })),
   }
 }
 
@@ -2277,6 +2282,9 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
     }
   }
 
+  const { buildings: mergedActive, absorbed } = absorbContainedBuildings(activeBuildings)
+  const effectiveFootprints = allFootprints.map((fp, idx) => (absorbed.has(idx) ? [] : fp))
+
   const drivableWays = ways.filter((w) => isDrivableKind(w.is))
   const openFronts: GeoWay[] = open
     .filter((o) => o.is === 'square' || o.is === 'yard')
@@ -2286,16 +2294,17 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
   const houseMeta = new Map<ImportedHouse, { explicitName?: string; area: number; inSquare: boolean }>()
   const unplaced: UnplacedBuilding[] = []
   let skippedBuildings = scene.buildings.length - activeBuildings.length
-  for (let i = 0; i < activeBuildings.length; i++) {
-    const raw = activeBuildings[i]!
+  for (let i = 0; i < mergedActive.length; i++) {
+    if (absorbed.has(i)) continue
+    const raw = mergedActive[i]!
     const inSquare = touchesSquare(raw)
     const built = buildGeoHouse(raw, {
       index: i,
-      allFootprints,
+      allFootprints: effectiveFootprints,
       ways: orientWays,
       options,
     })
-    const ring = allFootprints[i]!
+    const ring = effectiveFootprints[i]!
     const rawArea =
       ring.length >= 3 ? Math.abs(area(ring)) : raw.footprint.length >= 3 ? Math.abs(area(raw.footprint)) : 0
     if (!built) {

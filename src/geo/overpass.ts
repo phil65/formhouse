@@ -8,6 +8,7 @@ import {
   cleanPolygon,
   clipPolygon,
   dist,
+  mapRoofShape,
   mapRoofType,
   normalizeAngle,
   normalizeSurface,
@@ -648,6 +649,7 @@ function parseBuildingAttrs(
   const roofLevels = parsePositiveNumber(tags['roof:levels'])
   const roofHeight = parseOsmLength(tags['roof:height'])
   const roofType = mapRoofType(tags['roof:shape'])
+  const roofShape = mapRoofShape(tags['roof:shape'])
   const roofAngle = parsePositiveNumber(tags['roof:angle'])
   const roofDirection = parseOsmDirection(tags['roof:direction'])
   const roofOrientation = tags['roof:orientation']?.trim().toLowerCase()
@@ -683,7 +685,7 @@ function parseBuildingAttrs(
   let roof: GeoRoofSpec | undefined
   if (hasRoofTags) {
     const resolvedType = roofType ?? 'gable'
-    roof = { type: resolvedType }
+    roof = { type: resolvedType, ...(roofShape ? { shape: roofShape } : {}) }
     if (roofAngle !== undefined && resolvedType !== 'flat') {
       roof.pitch = roundCm(clamp(roofAngle, 0, 72))
     }

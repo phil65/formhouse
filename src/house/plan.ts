@@ -1,3 +1,4 @@
+import { partBoxes, partsSize } from './catalog.js'
 import type { Floor, House, Opening, P2, Rect, Room, Side, View, Wall } from './schema.js'
 import { PLINTH, SLAB } from './schema.js'
 
@@ -279,12 +280,29 @@ export const DIRECTION_VECTOR: Record<Side | Corner, P2> = {
 export const isCorner = (from: string | undefined): from is Corner =>
   from !== undefined && Object.hasOwn(DIRECTION_VECTOR, from) && !Object.hasOwn(SIDE_VECTOR, from)
 
-/** Bounds of the building on the plan (centre lines of all walls); without walls its rooms, else a spot on the plot. */
-export function houseBounds({ floors, scene }: House): Rect {
+/** Bounds of the building on the plan (centre lines of all walls); without walls its rooms or shell parts, else a spot on the plot. */
+export function houseBounds({ floors, objects, scene }: House): Rect {
   const walls = floors.flatMap((f) => f.walls.flatMap((w) => [w.from, w.to]))
   if (walls.length) return bounds(walls)
   const rooms = floors.flatMap((f) => f.rooms.flatMap((room) => room.outline))
   if (rooms.length) return bounds(rooms)
+  const shellPts = objects.flatMap((object): P2[] => {
+    if (object.floor !== undefined || object.type !== 'custom' || !object.parts?.length) return []
+    const natural = partsSize(object.parts)
+    const [sx, sy] = object.size ? [object.size[0] / natural[0], object.size[1] / natural[1]] : [1, 1]
+    const rad = (object.rotation * Math.PI) / 180
+    const [c, s] = [Math.cos(rad), Math.sin(rad)]
+    return object.parts
+      .flatMap(partBoxes)
+      .flatMap(({ min, max }): P2[] => [
+        [min[0] * sx, min[1] * sy],
+        [max[0] * sx, min[1] * sy],
+        [max[0] * sx, max[1] * sy],
+        [min[0] * sx, max[1] * sy],
+      ])
+      .map(([x, y]): P2 => [object.position[0] + x * c - y * s, object.position[1] + x * s + y * c])
+  })
+  if (shellPts.length) return bounds(shellPts)
   const [w, s, e, n] = scene.plot
   return bounds([[(w + e) / 2, (s + n) / 2]])
 }

@@ -7,6 +7,7 @@ import {
   clamp,
   cleanPolygon,
   dist,
+  mapRoofShape,
   mapRoofType,
   normalizeAngle,
   normalizeSurface,
@@ -760,6 +761,7 @@ function buildRoofSpec(
   roofSurface: Surface | undefined,
 ): { roof?: GeoRoofSpec; eaves?: number } {
   const roofType = resolveRoofType(props.roof_shape)
+  const roofShape = typeof props.roof_shape === 'string' ? mapRoofShape(props.roof_shape) : undefined
   const roofHeight = num(props.roof_height)
   const roofDirection = num(props.roof_direction)
   const roofOrientation = normalizeTag(props.roof_orientation)
@@ -780,7 +782,7 @@ function buildRoofSpec(
 
   const type: Roof['type'] = roofType ?? (roofHeight !== undefined && roofHeight <= 0.1 ? 'flat' : 'gable')
 
-  const spec: GeoRoofSpec = { type }
+  const spec: GeoRoofSpec = { type, ...(roofShape ? { shape: roofShape } : {}) }
   if (roofSurface) spec.surface = roofSurface
 
   if (type === 'flat') {

@@ -19,9 +19,14 @@ export interface GeoOrigin {
   elevation: number
 }
 
+/** Finer roof shape when the source distinguishes them (used by shells; regular houses use `type`). */
+export type GeoRoofShape = 'pyramidal' | 'dome' | 'onion' | 'cone' | 'round'
+
 /** A measured or inferred roof shape on a building or building part. */
 export interface GeoRoofSpec {
   type: Roof['type']
+  /** Optional finer roof shape from the source (e.g. "dome", "onion", "cone", "pyramidal"). */
+  shape?: GeoRoofShape
   /** Degrees; ignored for flat roofs. */
   pitch?: number
   /** Degrees counter-clockwise from east (world plan), or left out to follow the longer axis. */

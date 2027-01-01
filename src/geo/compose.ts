@@ -3,6 +3,7 @@ import { innerPoint, pointInPolygon } from '../house/plan.js'
 import type { P2, Rect } from '../house/schema.js'
 import { buildGeoHouse } from './house.js'
 import { cleanPolygon, dist, localToWgs84, pointsBounds, polygonArea, roundCm, wgs84ToLocal } from './project.js'
+import { absorbIntoShell } from './shell.js'
 import type {
   GeoBuilding,
   GeoBuildingPart,
@@ -751,7 +752,7 @@ export function importSingleHouse(
       : scene.buildings.findIndex((b) => b.id === buildingIdOrIndex)
   if (idx < 0 || idx >= scene.buildings.length) return undefined
 
-  const target = scene.buildings[idx]!
+  const target = absorbIntoShell(scene.buildings[idx]!, scene.buildings)
   const targetClean = cleanPolygon(target.footprint, 0.25, 0.04)
   if (targetClean.length < 3) return undefined
 

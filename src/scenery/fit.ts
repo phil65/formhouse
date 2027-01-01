@@ -31,10 +31,20 @@ const outerOf = ({ floors }: House) => floors.flatMap(({ walls }) => walls.filte
 const roomsOf = ({ floors }: House): P2[] =>
   floors.some(({ walls }) => walls.length) ? [] : floors.flatMap(({ rooms }) => rooms.flatMap(({ outline }) => outline))
 
-/** The rectangle around the outer walls of a house, or without any around its rooms. */
+/** Of a shell without walls or rooms: the corners of its outside custom parts. */
+const shellCornersOf = ({ floors, objects }: House): P2[] =>
+  floors.some(({ walls, rooms }) => walls.length || rooms.length)
+    ? []
+    : objects
+        .filter((object) => object.floor === undefined && object.type === 'custom' && object.parts?.length)
+        .flatMap(cornersOf)
+
+/** The rectangle around the outer walls of a house, or without any around its rooms or shell parts. */
 export function wallsOf(house: House): Rect {
   const outer = outerOf(house)
-  return bounds(outer.length ? facesOf(outer) : roomsOf(house)).map(mm) as Rect
+  if (outer.length) return bounds(facesOf(outer)).map(mm) as Rect
+  const rooms = roomsOf(house)
+  return bounds(rooms.length ? rooms : shellCornersOf(house)).map(mm) as Rect
 }
 
 /** What a house may stick out of its plot: a step, a gutter, a bay on the street. */
@@ -88,9 +98,9 @@ function fuller({ floors, roofs, objects, scene }: House, most: number): string 
   return `it holds too much: ${all} walls, openings, parts and so on, at most ${most}; a whole piece like a tree counts as ${PIECE}`
 }
 
-/** The walls say where a house is, or its rooms when it has none. */
+/** The walls say where a house is, or its rooms or shell parts when it has none. */
 export const wallless = (house: House): string | undefined =>
-  outerOf(house).length || roomsOf(house).length
+  outerOf(house).length || roomsOf(house).length || shellCornersOf(house).length
     ? undefined
     : 'it has no outer walls: walls with exterior: true, or for a tent and the like none at all and a room'
 
