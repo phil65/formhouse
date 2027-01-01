@@ -12,7 +12,7 @@ import { buildStructure } from '../build/structure.js'
 import { finishPainting } from '../build/textures.js'
 import { expanseOf, radiusOf, sightOf } from '../house/expanse.js'
 import { CATALOG, objectSize } from '../house/catalog.js'
-import { clamp, doorBehind, extentOf, hangs, type Rehearsal, SCENE } from '../house/film.js'
+import { clamp, doorBehind, extentOf, hangs, type Property, type Rehearsal, SCENE } from '../house/film.js'
 import { entries, find } from '../house/find.js'
 import { isOpen, jointsOf } from '../house/joints.js'
 import { placed, restingPose } from '../house/motion.js'
@@ -352,33 +352,9 @@ export class Reel {
     drawing(this.lender.renderer, () => this.#prepare())
   }
   #prepare(): void {
-    const { seconds, house, sunAt } = this.rehearsal
-    let starry = hasStars(house.scene, sunAt(seconds))
-    // Every look anything has during the film is built now; the sky's light only once at the start.
-    const keys = new Set([0, seconds])
-    for (const channels of this.rehearsal.changing.values())
-      for (const property of ['season', 'on', 'color', 'hour', 'month'] as const)
-        for (const { steps } of channels.get(property) ?? [])
-          for (const { arrives, leaves } of steps) {
-            keys.add(clamp(arrives, 0, seconds))
-            keys.add(clamp(leaves, 0, seconds))
-          }
-    // Between keys even two short changes can overlap. Keep sampling the moving sun as well.
-    const times = new Set<number>()
-    let last = 0
-    for (const time of [...keys].sort((a, b) => a - b)) {
-      times.add((last + time) / 2)
-      times.add(time)
-      last = time
-    }
-    for (let time = 0; time < seconds; time += 0.25) times.add(time)
-    for (const time of times) {
-      this.#setLight(time, time === 0)
-      this.#setPieces(time)
-      for (const piece of this.#dynamic) this.#buildBetween(piece, time)
-      starry ||= hasStars(house.scene, sunAt(time))
-    }
-    if (starry) this.#sky.prepareStars()
+    this.#setLight(0)
+    this.#setPieces(0)
+    this.#prepareLooks()
     // Surfaces nobody has seen yet would be painted bit by bit.
     finishPainting()
     const fades = (id?: string) => id !== undefined && this.rehearsal.changing.get(id)?.has('opacity')
@@ -405,6 +381,49 @@ export class Reel {
     this.#sky.reset()
     this.#shadowsDue = 'now'
     this.#time = Number.NaN
+  }
+
+  /** Each thing needs only its own keys and the changes of the scene it sees. */
+  #prepareLooks(): void {
+    const { changing, seconds, house, sunAt } = this.rehearsal
+    const keys = (id: string, ...properties: Property[]) => {
+      const channels = changing.get(id)
+      return properties.flatMap((property) =>
+        (channels?.get(property) ?? []).flatMap(({ steps }) =>
+          steps.flatMap(({ arrives, leaves }) => [clamp(arrives, 0, seconds), clamp(leaves, 0, seconds)]),
+        ),
+      )
+    }
+    // Even two short changes can overlap between keys.
+    const samples = (times: number[]) => {
+      const sorted = [...new Set([0, ...times, seconds])].sort((a, b) => a - b)
+      return sorted.flatMap((time, i) => (i ? [(sorted[i - 1]! + time) / 2, time] : [time]))
+    }
+    const seasons = keys(SCENE, 'season')
+    const sun = keys(SCENE, 'hour', 'month')
+    const daylight = new Map<number, number>()
+    let starry = false
+    const darkAt = (time: number) => {
+      const known = daylight.get(time)
+      if (known !== undefined) return known
+      const at = sunAt(time)
+      starry ||= hasStars(house.scene, at)
+      const dark = at ? darkness(at) : 0
+      daylight.set(time, dark)
+      return dark
+    }
+    const grid = new Set(samples(sun))
+    if (this.#sunny) for (let time = 0; time < seconds; time += 0.25) grid.add(time)
+    for (const time of grid) darkAt(time)
+    for (const piece of this.#dynamic) {
+      const times = keys(piece.id, 'on', 'color')
+      if ('season' in piece.saw) times.push(...seasons)
+      const lit = this.#sunny && 'time' in piece.saw
+      if (!lit && !times.length) continue
+      const moments = lit ? new Set([...grid, ...samples([...times, ...sun])]) : samples(times)
+      for (const time of moments) this.#buildBetween(piece, time, lit ? darkAt(time) : 0)
+    }
+    if (starry) this.#sky.prepareStars()
   }
 
   /** Draws the picture of a second; `only` this shot, without what lies over its beginning and its end. */
@@ -491,7 +510,7 @@ export class Reel {
   }
 
   /** What changes about how a thing looks: from what to what, and how far it has got. */
-  #changing({ id, object, saw }: Piece, time: number): Changes {
+  #changing({ id, object, saw }: Piece, time: number, dark = this.#dark): Changes {
     const { house, between } = this.rehearsal
     const { scene } = house
     const change = <T>(now: { a: T | null; b: T | null; k: number } | undefined, usual: T): Change<T> => {
@@ -504,7 +523,7 @@ export class Reel {
     return {
       season: change('season' in saw ? between(SCENE, 'season', time) : undefined, scene.season),
       time: change<Scene['time']>(
-        this.#sunny && 'time' in saw ? { a: 'day', b: 'evening', k: this.#dark } : undefined,
+        this.#sunny && 'time' in saw ? { a: 'day', b: 'evening', k: dark } : undefined,
         scene.time,
       ),
       on: change<boolean | null>(object && between(id, 'on', time), object?.on ?? null),
@@ -531,11 +550,10 @@ export class Reel {
     return [...all.filter((one) => !onTop(one)), ...all.filter(onTop)]
   }
 
-  /** Builds what a thing may look like while several changes are under way: between two pictures one can overtake another. */
-  #buildBetween(piece: Piece, time: number): void {
-    const changes = this.#changing(piece, time)
+  /** Builds every combination in case one change overtakes another between samples. */
+  #buildBetween(piece: Piece, time: number, dark: number): void {
+    const changes = this.#changing(piece, time, dark)
     const under = KEYS.filter((key) => changes[key][2] > 0)
-    if (under.length < 2) return
     for (let one = 0; one < 2 ** under.length; one++)
       this.#look(piece, appearanceIn(changes, (_, key) => Boolean((one >> under.indexOf(key)) & 1) && under.includes(key))) // prettier-ignore
   }

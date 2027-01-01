@@ -9,6 +9,7 @@ import { rehearse } from '../src/house/film'
 import type { Scene } from '../src/house/schema'
 import { Reel } from '../src/view/reel'
 import { opacityUnder } from '../src/view/reel-look'
+import { moodBetween } from '../src/view/reel-sky'
 import { Snowfall } from '../src/view/sky'
 import { blankFlat } from '../src/house/blank'
 import { testHouse } from './house'
@@ -841,3 +842,8 @@ test('summer grass and the apple crown fade over winter in daylight', () => {
   expect(mask.material.polygonOffsetUnits).toBeGreaterThanOrEqual(ground.material.polygonOffsetUnits)
   film.dispose()
 }, 30_000)
+
+test('stars stay out through a change of season at night', () => {
+  const night = { ...house.scene, time: 'night' } as const
+  expect(moodBetween(night, 'summer', 'winter', 0.5).stars).toBe(true)
+})

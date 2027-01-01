@@ -31,6 +31,7 @@ function mixed(a: Mood, b: Mood, k: number): Mood {
   return {
     sky: a.sky.map((color, i) => blended(color, b.sky[i]!, k)) as Mood['sky'],
     sun,
+    stars: Boolean(a.stars && b.stars),
     fill: between(a.fill, b.fill, k),
     environment: between(a.environment, b.environment, k),
     exposure: between(a.exposure, b.exposure, k),
