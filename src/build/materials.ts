@@ -53,6 +53,22 @@ export function surfaceColor(surface: Surface): THREE.Color {
   return (tint && parseColor(tint)) || new THREE.Color((TEXTURES[name] ?? FINISHES[name])?.tint ?? '#a9a9a9')
 }
 
+/** Schlick reflectance for air over water. Use the sky already sampled by the material, or the fill light without one. */
+const waterLight = `
+  float grazing = 1.0 - saturate(dot(geometryNormal, geometryViewDir));
+  float fresnel = mix(0.02037, 1.0, pow(grazing, 5.0));
+  #ifdef USE_ENVMAP
+    vec3 sky = radiance;
+  #else
+    vec3 sky = irradiance * RECIPROCAL_PI;
+  #endif
+  outgoingLight = reflectedLight.directSpecular + mix(totalDiffuse, 0.7 * sky, fresnel) + totalEmissiveRadiance;
+  #ifdef USE_COLOR_ALPHA
+    // Keep opacity outside the mix so a fully visible surface rounds as before.
+    diffuseColor.a = opacity * mix(vColor.a, 1.0, fresnel);
+  #endif
+  #include <opaque_fragment>`
+
 /** Multiplies the tint only where the texture's alpha says so, so mortar and joints keep their color. */
 class TintedMaterial extends THREE.MeshStandardMaterial {
   /** Large, soft brightness changes that hide the repetition. */
@@ -63,6 +79,7 @@ class TintedMaterial extends THREE.MeshStandardMaterial {
   holes = false
   /** Runs out where the alpha of the points does, between its blades and grains. */
   fades = false
+  water = false
 
   override onBeforeCompile(shader: THREE.WebGLProgramParametersWithUniforms): void {
     const patches = this.patches.toFixed(3)
@@ -92,6 +109,7 @@ class TintedMaterial extends THREE.MeshStandardMaterial {
           diffuseColor.a *= smoothstep(0.3, 0.7, vColor.a + 0.55 * lift);
         #endif`,
       )
+    if (this.water) shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', waterLight)
     if (!this.sheen) return
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <normal_fragment_maps>',
@@ -103,7 +121,7 @@ class TintedMaterial extends THREE.MeshStandardMaterial {
   }
 
   override customProgramCacheKey(): string {
-    return `tinted ${this.patches} ${this.sheen} ${this.holes} ${this.fades}`
+    return `tinted ${this.patches} ${this.sheen} ${this.holes} ${this.fades} ${this.water}`
   }
 
   override copy(source: this): this {
@@ -112,6 +130,7 @@ class TintedMaterial extends THREE.MeshStandardMaterial {
     this.sheen = source.sheen
     this.holes = source.holes
     this.fades = source.fades
+    this.water = source.water
     return this
   }
 }
@@ -447,7 +466,11 @@ export class MaterialLibrary implements Materials {
     const material = this.#cached(`${surface}:@fading`, () => {
       const copy = this.get(surface).clone()
       Object.assign(copy, { vertexColors: true, transparent: true, depthWrite: false })
-      if (copy instanceof TintedMaterial) copy.fades = !RECIPES[splitSurface(surface).name]?.even
+      if (copy instanceof TintedMaterial) {
+        const { name } = splitSurface(surface)
+        copy.fades = !RECIPES[name]?.even
+        copy.water = name === 'water'
+      }
       return copy
     })
     material.name = surface
