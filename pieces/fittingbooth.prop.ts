@@ -23,8 +23,8 @@ export default function fittingbooth(_: Where, _dice: Dice, set: OptionsOf<typeo
       part('return', { shape: 'box', size: [0.04,1.12,2.28], at: [0.57,-0.02,0], mirror: 'x', surface: wood }),
       box('rail',1.1,0.06,0.13,0,-0.405,2.15,wood),
       box('peg',0.09,0.036,0.036,0.512,0.2,1.72,'metal:#bf934c'),
-      put('curtain', { from: 'curtain', options: { width: 1, open: set.open, drop: 2.1, soft: set.soft }, at: [0,-0.5,0.09] }),
-      put('glass', { from: 'mirror', options: { length: 'full', ledge: false }, at: [0,0.526,0.35] }),
+      put('curtain', { from: 'curtain', options: { width: 1.06, open: set.open, drop: 2.1, soft: set.soft }, at: [0,-0.5,0.09] }),
+      put('glass', { from: 'mirror', options: { width: 0.6, length: 'full', ledge: false }, at: [0,0.526,0.35] }),
     ],
   }
 }

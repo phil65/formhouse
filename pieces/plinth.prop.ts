@@ -7,14 +7,14 @@ export const meta = {
 } as const
 
 export const options = {
-  height: { type: 'number', minimum: 0.65, maximum: 1.15, default: 0.9, description: 'Height of plinth' },
+  baseHeight: { type: 'number', minimum: 0.65, maximum: 1.15, default: 0.9, description: 'Height of plinth' },
   case: { type: 'boolean', default: false, description: 'Glass cover over the sculpture' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Enamel on the sculpture' },
   form: { type: 'string', enum: ['loop', 'balance', 'twist', 'spires', 'empty'], default: 'loop', description: 'Form of the exhibit, or a bare plinth' },
 } as const
 
 export default function plinth(_: Where, dice: Dice, set: OptionsOf<typeof options>) {
-  const z = set.height
+  const z = set.baseHeight
   const surface = 'metal:' + set.accent
   const size = dice.between('size', 0.38, 0.53)
   return {

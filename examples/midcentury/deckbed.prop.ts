@@ -7,7 +7,7 @@ export const meta = {
 } as const
 
 export const options = {
-  width: { type: 'number', minimum: 0.8, maximum: 2, multipleOf: 0.1, default: 1.6, description: 'Of the mattress; two pillows from 1.4' },
+  width: { type: 'number', minimum: 0.8, maximum: 2.16, multipleOf: 0.02, default: 1.76, description: 'Across the deck, two pillows from 1.54' },
   head: { type: 'number', minimum: 0.6, maximum: 1.4, multipleOf: 0.05, default: 0.9, description: 'How high its headboard is' },
   wood: { type: 'string', format: 'color', default: '#b38a5e' },
   soft: { type: 'string', format: 'color', default: '#e6dac4', description: 'Of the blanket' },
@@ -23,13 +23,13 @@ const TOP = DECK + 0.2
 type P2 = [number, number]
 
 export default function deckbed(_: Where, dice: Dice, set: OptionsOf<typeof options>) {
-  const { width, head } = set
+  const { width: wide, head } = set
   const wood = `wood:${set.wood}`
   const sheet = '#f7f4ec'
-  const wide = width + 0.16
+  const width = wide - 0.16
   const back = LONG / 2 + 0.03
   const high = Math.min(0.26, head - 0.42)
-  const sleepers = width >= 1.4 ? 2 : 1
+  const sleepers = wide >= 1.54 ? 2 : 1
   const pillow = Math.min(0.75, (width - 0.06) / sleepers)
   const spindles = Math.round(wide / 0.12)
   const x = wide / 2

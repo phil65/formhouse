@@ -14,12 +14,13 @@ export const options: Options = {
     multipleOf: 0.05,
     default: 1.1,
   },
-  height: {
+  topHeight: {
     type: 'number',
     minimum: 0.3,
     maximum: 0.65,
     multipleOf: 0.01,
     default: 0.4,
+    description: 'Height of the tabletop',
   },
   era: {
     type: 'string',
@@ -55,7 +56,7 @@ export const meta = {
 export const options = {
   shape: { type: 'string', enum: ['oblong', 'round'], default: 'oblong' },
   width: { type: 'number', minimum: 0.4, maximum: 1.4, multipleOf: 0.05, default: 1.1 },
-  height: { type: 'number', minimum: 0.3, maximum: 0.65, multipleOf: 0.01, default: 0.4 },
+  topHeight: { type: 'number', minimum: 0.3, maximum: 0.65, multipleOf: 0.01, default: 0.4, description: 'Height of the tabletop' },
   era: { type: 'string', enum: ['modern', 'classic', 'rustic'], default: 'modern', description: 'Slim, turned or square legs' },
   wood: { type: 'string', format: 'color', default: '#b38a5e' },
   top: { type: 'string', enum: ['wood', 'marble', 'glass'], default: 'wood' },
@@ -71,7 +72,7 @@ const LEGS: Record<string, PartFields> = {
 }
 
 export default function coffeetable(_: Where, dice: Dice, set: OptionsOf<typeof options>) {
-  const { width, height, era } = set
+  const { width, topHeight: height, era } = set
   const isRound = set.shape === 'round'
   const depth = isRound ? width : Math.min(0.62, width * 0.56)
   const wood = \`wood:\${set.wood}\`
@@ -95,7 +96,7 @@ export default function coffeetable(_: Where, dice: Dice, set: OptionsOf<typeof 
         put('books', { from: 'books', at: [-width * 0.2, depth * 0.06, height], turn: dice.between('books', -25, 25) }),
       set.laid &&
         put('vase', {
-          from: 'vase', options: { height: 0.18 }, at: [isLarge ? width * 0.2 : 0, dice.between('vase', -0.05, 0.05), height],
+          from: 'vase', options: { bodyHeight: 0.18 }, at: [isLarge ? width * 0.2 : 0, dice.between('vase', -0.05, 0.05), height],
         }),
     ],
   }

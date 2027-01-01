@@ -76,8 +76,8 @@ Three things that cost a detour otherwise:
 - **An outline that is the same on both sides** is one half and that half back again. With `half` from the bottom right up to the middle:
   `[...half, ...half.toReversed().map(([x, z]): [number, number] => [-x, z])]`. A point at x 0 would be there twice: leave it out of the second half
   (`half.slice(0, -1).toReversed()`). Don't take `mirror` for that: it makes two boards with a joint between them.
-- **`checkProp` gives the real `size`.** Compare it with the option called `width`, at both ends of it. Curves bulge out over their points, and a `sheet` is up to
-  `thick` larger than its lines. Where the two differ on purpose, the option's `description` says of what it is the width.
+- **`width`, `depth` and `height`** give the whole piece's outer size in metres as measured by `checkProp`, including overhangs, handles and anything it puts on itself.
+  Use a name such as `rimHeight` for the size of one part. Check the smallest, usual and largest settings with each shape.
 
 An option called `wood`, `fabric` or `accent` also follows the [look](programs.md#looks) of the house, where nobody has set it.
 
@@ -218,7 +218,7 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 | `books` | A few books on each other, to lie on something | `count`, `accent` |
 | `bridge` | A bridge over a brook or a river, of wood or stone, with a gentle arch | `long`, `wide`, `high`, `rise`, `stuff`, `railing`, `wood`, `stone` |
 | `bunkbed` | Two bunks or a loft bed with a ladder at either end of the guard rail | `loft`, `ladder`, `wood`, `soft`, `accent` |
-| `busstop` | A bus stop: a shelter of glass that is open to the front, with a bench in it and a sign | `width`, `depth`, `shelter`, `mode`, `seat`, `wood`, `metal`, `accent` |
+| `busstop` | A bus stop: a shelter of glass that is open to the front, with a bench in it and a sign | `shelterWidth`, `shelterDepth`, `shelter`, `mode`, `seat`, `wood`, `metal`, `accent` |
 | `cakecase` | A glass bakery case with brass mullions, iced cakes and fruit tarts | `width`, `wood`, `accent` |
 | `campchair` | A folding chair for a camp: cloth between crossed rods | `width`, `height`, `cup`, `fabric`, `accent`, `metal` |
 | `campervan` | An old camper van in two colors, with its nose at the front | `roof`, `paint`, `top`, `accent` |
@@ -229,7 +229,7 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 | `closet` | Paired wardrobe bays with hanging rails, shelves, drawers and a choice of hinged or bypass doors | `pairs`, `doors`, `inside`, `drawers`, `wood`, `soft`, `metal` |
 | `clothrack` | Bolts of patterned cloth on two rails with a shelf of folded linen | `width`, `wood`, `fabric`, `accent` |
 | `coatrack` | A wall rail with upturned coat hooks, a hat shelf and a choice of coloured tips | `hooks`, `shelf`, `wood`, `metal`, `accent` |
-| `coffeetable` | A low table before a sofa, or a small high one beside a seat | `shape`, `width`, `height`, `era`, `wood`, `top`, `laid` |
+| `coffeetable` | A low table before a sofa, or a small high one beside a seat | `shape`, `width`, `topHeight`, `era`, `wood`, `top`, `laid` |
 | `coinwasher` | A front loading washer with a coin slot, programme dial and optional dryer above | `stacked`, `metal`, `accent`, `loaded` |
 | `cot` | A nursery cot with slatted sides, solid ends and a mattress at two levels | `size`, `raised`, `wood`, `soft`, `accent` |
 | `counter` | A panelled counter up to 6 m long with a till, coffee and cakes, beer taps and bottles, or a bare top | `width`, `service`, `wood`, `metal`, `accent` |
@@ -249,11 +249,11 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 | `flowersteps` | A stepped stand of deep buckets of long stemmed cut flowers | `width`, `wood`, `metal`, `accent` |
 | `fountain` | A stone basin with a column, up to two bowls and optional jets | `width`, `height`, `bowls`, `jets`, `stone`, `water` |
 | `fridge` | A refrigerator with a separate freezer, rounded single door or panelled ice chest | `era`, `enamel`, `wood`, `metal`, `right` |
-| `gazebo` | A folding gazebo: a pointed roof of cloth on four thin legs | `width`, `depth`, `height`, `walls`, `lights`, `fabric`, `accent`, `metal` |
-| `goal` | A small football goal with a sloping net and striped posts | `metal`, `accent`, `width` |
+| `gazebo` | A folding gazebo: a pointed roof of cloth on four thin legs | `width`, `depth`, `eavesHeight`, `walls`, `lights`, `fabric`, `accent`, `metal` |
+| `goal` | A small football goal with a sloping net and striped posts | `metal`, `accent`, `clearWidth` |
 | `hearth` | A stone hearth with logs, an oak mantel and a hood up to the ceiling | `width`, `stone`, `wood`, `lit` |
 | `hitchingrail` | A timber rail with two iron rings for tying horses | `length`, `wood`, `metal` |
-| `hoop` | A basketball hoop with a marked backboard and a chain net on a cantilevered post | `metal`, `accent`, `height` |
+| `hoop` | A basketball hoop with a marked backboard and a chain net on a cantilevered post | `metal`, `accent`, `rimHeight` |
 | `hydrant` | A fire hydrant, as it stands at the kerb of a city | `height`, `paint`, `caps` |
 | `island` | A kitchen island with a thick chopping block, drawers and a pot shelf | `width`, `era`, `wood`, `metal` |
 | `jetty` | A jetty of boards on posts, from the shore out into the water | `long`, `wide`, `high`, `posts`, `ladder`, `wood` |
@@ -275,7 +275,7 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 | `picture` | Colour fields, portrait, still life, city, sea or hills in a paper mount, chosen by seed or by hand | `width`, `wood`, `accent`, `night`, `motif` |
 | `pithos` | A large earthenware oil jar with four handles and an optional lid | `high`, `clay`, `lid`, `wood` |
 | `plant` | A potted plant with arching leaves | `height`, `leaves`, `broad`, `green`, `pot`, `accent` |
-| `plinth` | A loop, balance, twist or spires on a plinth, optionally under glass | `height`, `case`, `accent`, `form` |
+| `plinth` | A loop, balance, twist or spires on a plinth, optionally under glass | `baseHeight`, `case`, `accent`, `form` |
 | `rangehood` | A professional range with stockpots under a broad extractor canopy | `width`, `metal`, `accent`, `pots` |
 | `recordplayer` | A turntable with a pickup arm between two cloth fronted loudspeakers on a record cabinet | `wood`, `metal`, `accent`, `fabric` |
 | `roundabout` | A low playground merry-go-round with a push rail behind each curved seat | `wood`, `accent`, `metal` |
@@ -315,7 +315,7 @@ These come along and need no file: `{ "id": "sofa-1", "type": "custom", "from": 
 | `trolley` | A serving trolley with lipped trays, a bent handle and four castors | `trays`, `width`, `wood`, `metal`, `accent` |
 | `trough` | A wooden horse trough on two sleepers, full or dry | `full`, `wood`, `metal` |
 | `tvbench` | A low cabinet with a television on twin feet, drop fronts and an open cable bay | `bays`, `screen`, `doors`, `wood`, `soft`, `metal` |
-| `vase` | A small vase, to stand on something | `height`, `twigs`, `accent` |
+| `vase` | A small vase, to stand on something | `bodyHeight`, `twigs`, `accent` |
 | `wagon` | A freight wagon on spoked wheels with an optional canvas cover | `covered`, `wood`, `metal`, `accent`, `canvas` |
 | `wallshelf` | A wall shelf on folded steel brackets, with an optional lip for pictures | `width`, `use`, `wood`, `metal`, `accent` |
 | `wallunit` | Uprights and shelves with optional cupboards and a double bay for a desk or television | `bays`, `levels`, `centre`, `cupboards`, `wood`, `soft`, `metal` |
@@ -351,7 +351,8 @@ including the spaces left out for knees and a screen.
   to reach the shelves. The drawers below have their own fronts.
 - `kitchenrun` fits 30, 40, 45, 60, 80 and 90 cm units into the given width. With `equipment: "full"`, the sink, hob and oven
   come first. From 2.1 m there is also room for the tall fridge, from 2.7 m for a dishwasher beside it. With `fridge: false`
-  or on an island that space goes to the lower units. A corner adds 70 cm on the right and brings the total depth to 2.5 m.
+  or on an island that space goes to the lower units. A corner uses 70 cm of the width on the right and brings the total depth to 2.5 m.
+  The shortest corner runs also use 50 and 70 cm units.
   For an island to eat at, use `shape: "island", equipment: "storage"`. To put things on the counter, use `stands: "id/worktop"`
   or `"id/return"` with the id of the run. Keep clear of the sink and hob.
 

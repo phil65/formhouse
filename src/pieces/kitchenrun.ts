@@ -5,10 +5,10 @@ export const options: Options = {
   width: {
     type: 'number',
     minimum: 1.8,
-    maximum: 4.8,
+    maximum: 5.5,
     multipleOf: 0.1,
     default: 3.3,
-    description: 'Straight units in metres, before a 70 cm corner',
+    description: 'Overall width including the corner',
   },
   shape: {
     type: 'string',
@@ -61,7 +61,7 @@ export const meta = {
 } as const
 
 export const options = {
-  width: { type: 'number', minimum: 1.8, maximum: 4.8, multipleOf: 0.1, default: 3.3, description: 'Straight units in metres, before a 70 cm corner' },
+  width: { type: 'number', minimum: 1.8, maximum: 5.5, multipleOf: 0.1, default: 3.3, description: 'Overall width including the corner' },
   shape: { type: 'string', enum: ['straight', 'corner', 'island'], default: 'straight', description: 'Add a 1.8 m return or a breakfast overhang' },
   equipment: { type: 'string', enum: ['full', 'cooking', 'washing', 'storage'], default: 'full', description: 'Full fits sink, oven and hob, then dishwasher when space permits' },
   upper: { type: 'boolean', default: true, description: 'Wall cupboards and hood against a wall' },
@@ -75,10 +75,12 @@ type P3 = [number, number, number]
 type Unit = { cm: number; kind: string }
 
 // Reserve the appliances in whole centimetres. Never leave less than a pull-out.
-function row(set: OptionsOf<typeof options>): Unit[] {
+function row(set: OptionsOf<typeof options>, width: number): Unit[] {
   const sink = set.equipment === 'full' || set.equipment === 'washing'
   const stove = set.equipment === 'full' || set.equipment === 'cooking'
-  let free = Math.round(set.width * 100) - (sink ? 60 : 0) - (stove ? 60 : 0)
+  let free = Math.round(width * 100) - (sink ? 60 : 0) - (stove ? 60 : 0)
+  // In the shortest corners the basin and oven fill the entire straight run.
+  if (sink && stove && free < 30) return [{ cm: 60 + free, kind: 'sink' }, { cm: 60, kind: 'oven' }]
   const units: Unit[] = []
   if (set.fridge && set.shape !== 'island' && free >= 90) {
     units.push({ cm: 60, kind: 'fridge' })
@@ -93,10 +95,10 @@ function row(set: OptionsOf<typeof options>): Unit[] {
     free -= cm
   }
   if (sink) units.push({ cm: basin, kind: 'sink' })
-  // 50 and 70 cannot stand alone. Leave a pair of 30 and 40 for 70.
+  // Leave a pair of 30 and 40 for 70. Only use a 50 cm unit if nothing else fits.
   let first = true
   while (free > 0) {
-    const cm = [90, 80, 60, 45, 40, 30].find((w) => {
+    const cm = [90, 80, 60, 45, 40, 30, 50].find((w) => {
       const left = free - w
       return left === 0 || (left >= 30 && left !== 50 && (left % 10 === 0 || left === 45))
     })!
@@ -109,7 +111,7 @@ function row(set: OptionsOf<typeof options>): Unit[] {
 }
 
 export default function kitchenrun(_: Where, _dice: Dice, set: OptionsOf<typeof options>) {
-  const { width, shape, accent } = set
+  const { shape, accent } = set
   const corner = shape === 'corner'
   const island = shape === 'island'
   const upper = set.upper && !island
@@ -118,9 +120,10 @@ export default function kitchenrun(_: Where, _dice: Dice, set: OptionsOf<typeof 
   const steel = 'metal:#b6bab9'
   const enamel = '#edeae1'
   const dark = '#22272e'
-  const right = (width + (corner ? 0.7 : 0)) / 2
+  const right = set.width / 2
+  const width = set.width - (corner ? 0.7 : 0)
   const back = corner ? 1.25 : island ? 0.18 : 0.315
-  const units = row(set)
+  const units = row(set, width)
   const tall = units[0]!.kind === 'fridge'
   const left = -right + (tall ? 0.6 : 0)
   const span = width - (tall ? 0.6 : 0)

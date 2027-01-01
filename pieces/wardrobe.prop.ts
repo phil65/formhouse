@@ -21,7 +21,8 @@ const BOARD = 0.02
 type P3 = [number, number, number]
 
 export default function wardrobe(_: Where, _dice: Dice, set: OptionsOf<typeof options>) {
-  const { width, height, era, mirror } = set
+  const { height, era, mirror } = set
+  const width = set.width - (era === 'modern' ? 0 : 0.09)
   const wood = `wood:${set.wood}`
   const front = -DEEP / 2
   const doors = Math.max(1, Math.round(width / 0.5))
@@ -109,7 +110,7 @@ export default function wardrobe(_: Where, _dice: Dice, set: OptionsOf<typeof op
       Array.from({ length: doors }, (_, i) => door(i)),
       crown > 0 && [
         part('cornice', { shape: 'box', size: [width + 0.04, DEEP + 0.04, 0.04], at: [0, -0.01, height - crown], round: 0.01, surface: wood }),
-        part('crown', { shape: 'box', size: [width + 0.09, DEEP + 0.09, 0.032], at: [0, -0.01, height - 0.032], round: 0.012, surface: wood, rest: true }),
+        part('crown', { shape: 'box', size: [set.width, DEEP + 0.09, 0.032], at: [0, -0.01, height - 0.032], round: 0.012, surface: wood, rest: true }),
       ],
     ],
   }

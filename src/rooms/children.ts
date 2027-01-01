@@ -106,7 +106,7 @@ export default function children(where: Where, dice: Dice, set: OptionsOf<typeof
         thing(bed, {
           ...(stacked && !i
             ? { from: 'bunkbed', options: { loft: set.children === 1 } }
-            : { from: 'bed', options: { width: 0.8, head: 0.7, throw: i % 2 === 0 } }),
+            : { from: 'bed', options: { width: 0.94, head: 0.7, throw: i % 2 === 0 } }),
           place: [...liked.map((_, at) => ({ ...liked[(at + first) % liked.length]!, clear: 0.4 })), ...walls({ clear: 0.4 })],
         }),
         thing(i ? \`nightstand-\${i + 1}\` : 'nightstand', {
@@ -116,6 +116,8 @@ export default function children(where: Where, dice: Dice, set: OptionsOf<typeof
       ]
     })
   const playing = Math.min(...main.size)
+  const shape = dice.pick('rug', ['round', 'oblong'])
+  const width = step(playing * 0.45, 0.1, 1.2, 2.2)
   return {
     arrangements: liked.map((_, i) => beds(i)).slice(0, 24),
     things: [
@@ -130,12 +132,12 @@ export default function children(where: Where, dice: Dice, set: OptionsOf<typeof
       has('shelf', 0.7) && thing('shelf', { from: 'shelf', extra: true, options: { width: 0.7, height: 1.5, boards: 4 }, place: walls({ clear: 0.4 }) }),
       thing('rug', {
         from: 'rug', extra: true,
-        options: { shape: dice.pick('rug', ['round', 'oblong']), width: step(playing * 0.45, 0.1, 1.2, 2.2), depth: step(playing * 0.35, 0.1, 1, 1.6) },
+        options: { shape, width, depth: shape === 'round' ? width : step(playing * 0.35, 0.1, 1, 1.6) },
         place: { center: true, within: main.rect, turn: turn('rug', 20) },
       }),
       has('table', 0.5) && playing > 3.4 && [
         thing('table', {
-          from: 'coffeetable', extra: true, options: { shape: 'round', width: 0.7, height: 0.45, laid: false },
+          from: 'coffeetable', extra: true, options: { shape: 'round', width: 0.7, topHeight: 0.45, laid: false },
           place: { within: main.rect, clear: 0.4 },
         }),
       ],

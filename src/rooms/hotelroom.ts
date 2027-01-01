@@ -46,7 +46,7 @@ export default function hotelroom(where: Where, dice: Dice, set: OptionsOf<typeo
   const entry = walls.toSorted((a, b) => b.doors.length - a.doors.length).slice(0, 20).map(w => w.place)
   const sides = walls.slice(0, 20).map(w => w.place)
   const light = windows.slice(0, 12).map(w => ({ under: w.id, distance: 0.14 }))
-  const options = { width: single ? 0.9 : 1.6, head: narrow ? 0.8 : dorm ? 0.9 : 1.15 }
+  const options = { width: single ? 1.04 : 1.74, head: narrow ? 0.8 : dorm ? 0.9 : 1.15 }
   const lamp = (bed: string, side: 'left' | 'right', extra: boolean) => {
     const id = bed + '-' + side
     return [

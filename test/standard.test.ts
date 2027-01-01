@@ -13,6 +13,7 @@ import {
   type Look,
   objectSize,
   type Option,
+  type Options,
   type OptionValues,
   type P2,
   propOptions,
@@ -27,6 +28,19 @@ import { standardFiles } from './standard'
 const root = resolve(import.meta.dir, '..')
 const KINDS = Object.keys(STANDARD_PIECES)
 const SMALL = ['books', 'vase']
+const AXES = ['width', 'depth', 'height']
+
+function checkSize(name: string, options: Options, set: OptionValues, size: number[]) {
+  for (const [i, axis] of AXES.entries()) {
+    const option = options[axis]
+    if (!option) continue
+    const asked = set[axis] ?? option.default
+    if (typeof asked !== 'number') throw new Error(`${name}.${axis} must be a number in metres`)
+    const measured = size[i]!
+    const message = `${name}.${axis} measured ${measured} m instead of ${asked} m for ${JSON.stringify(set)}`
+    expect(Math.abs(measured - asked), message).toBeLessThanOrEqual(0.02 + 1e-9)
+  }
+}
 
 /** One of each kind, far from each other. */
 const furnished = (look?: House['look'], kinds = KINDS): House => {
@@ -86,7 +100,7 @@ describe('the standard pieces', () => {
     expect(drawings.size).toBeGreaterThanOrEqual(5)
   })
 
-  test.each(KINDS)('%s has no fault, whatever it is set to', async (name) => {
+  test.each(KINDS)('%s has its stated outer size and no faults across its options', async (name) => {
     const { options, text } = (await standardPiece(name))!
     const ends = (option: Option): OptionValues[string][] => {
       if (option.type === 'boolean') return [true, false]
@@ -96,10 +110,22 @@ describe('the standard pieces', () => {
     const all = Object.entries(options.properties)
     const least = Object.fromEntries(all.map(([key, option]) => [key, ends(option)[0]!]))
     const most = Object.fromEntries(all.map(([key, option]) => [key, ends(option).at(-1)!]))
-    const sets = all.flatMap(([key, option]) => ends(option).map((value) => ({ [key]: value })))
-    for (const [seed, set] of [{}, {}, {}, least, most, ...sets].entries()) {
-      const { problems, parts } = await checkProp(text, { options: set, seed })
+    const sets: OptionValues[] = [{}, {}, {}, least, most]
+    for (const [key, option] of all)
+      for (const value of ends(option)) {
+        sets.push({ [key]: value })
+        // Try each shape, switch or count with each size at both ends as well as its default.
+        if (value === option.default || 'format' in option) continue
+        for (const axis of AXES) {
+          const dimension = options.properties[axis]
+          if (!dimension || axis === key || (AXES.includes(key) && key < axis)) continue
+          for (const end of ends(dimension)) sets.push({ [key]: value, [axis]: end })
+        }
+      }
+    for (const [seed, set] of sets.entries()) {
+      const { problems, parts, size } = await checkProp(text, { options: set, seed })
       expect({ set, problems, some: parts && parts.length < 450 }).toEqual({ set, problems: [], some: true })
+      checkSize(name, options.properties, set, size!)
     }
   })
 
@@ -201,8 +227,10 @@ test.each([
         Object.fromEntries(Object.entries(options).flatMap(([key, one]) => ('maximum' in one ? [[key, one[end]]] : [])))
       const sets = [{}, set('maximum'), set('minimum')]
       for (let seed = 0; seed < 12; seed++) {
-        const { problems: wrong } = await checkProp(read(name)!, { seed, options: sets[seed % 3] })
+        const values = sets[seed % 3]!
+        const { problems: wrong, size } = await checkProp(read(name)!, { seed, options: values })
         expect([name, seed, wrong]).toEqual([name, seed, []])
+        checkSize(name, options, values, size!)
       }
     }
   },

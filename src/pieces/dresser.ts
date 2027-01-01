@@ -81,7 +81,8 @@ const FEET: Record<string, PartFields> = {
 }
 
 export default function dresser(_: Where, _dice: Dice, set: OptionsOf<typeof options>) {
-  const { width, height, rows, columns, era, handles } = set
+  const { height, rows, columns, era, handles } = set
+  const width = set.width - (era === 'modern' ? 0.004 : 0.05)
   const wood = \`wood:\${set.wood}\`
   const metal = \`metal:\${set.metal}\`
   const wide = (width - 0.04) / columns
@@ -139,7 +140,7 @@ export default function dresser(_: Where, _dice: Dice, set: OptionsOf<typeof opt
         })),
       part('back', { shape: 'box', size: [width - 0.04, 0.01, height - FOOT - 0.028], at: [0, DEEP / 2 - 0.006, FOOT], surface: wood }),
       part('top', {
-        shape: 'box', size: [width + (era === 'modern' ? 0.004 : 0.05), DEEP + (era === 'modern' ? 0.02 : 0.05), 0.028], at: [0, 0, height - 0.028],
+        shape: 'box', size: [set.width, DEEP + (era === 'modern' ? 0.02 : 0.05), 0.028], at: [0, 0, height - 0.028],
         round: 0.008, surface: wood, rest: true,
       }),
       // Over the first row, up to the top.

@@ -9,7 +9,7 @@ export const meta = {
 export const options = {
   shape: { type: 'string', enum: ['oblong', 'round'], default: 'oblong' },
   width: { type: 'number', minimum: 0.4, maximum: 1.4, multipleOf: 0.05, default: 1.1 },
-  height: { type: 'number', minimum: 0.3, maximum: 0.65, multipleOf: 0.01, default: 0.4 },
+  topHeight: { type: 'number', minimum: 0.3, maximum: 0.65, multipleOf: 0.01, default: 0.4 },
   wood: { type: 'string', format: 'color', default: '#b38a5e' },
   tier: { type: 'boolean', default: true, description: 'The smaller top below' },
   laid: { type: 'boolean', default: true, description: 'Books and a vase on it' },
@@ -19,7 +19,7 @@ const THICK = 0.024
 type P2 = [number, number]
 
 export default function wingtable(_: Where, dice: Dice, set: OptionsOf<typeof options>) {
-  const { width, height } = set
+  const { width, topHeight: height } = set
   const isRound = set.shape === 'round'
   const depth = isRound ? width : Math.min(0.68, width * 0.62)
   const wood = `wood:${set.wood}`
@@ -50,7 +50,7 @@ export default function wingtable(_: Where, dice: Dice, set: OptionsOf<typeof op
       set.laid && isLarge &&
         put('books', { from: 'books', at: [-width * 0.18, -depth * 0.08, height], turn: dice.between('books', -25, 25) }),
       set.laid &&
-        put('vase', { from: 'vase', options: { height: 0.18 }, at: [isLarge ? width * 0.2 : 0, dice.between('vase', -0.04, 0.02), height] }),
+        put('vase', { from: 'vase', options: { bodyHeight: 0.18 }, at: [isLarge ? width * 0.2 : 0, dice.between('vase', -0.04, 0.02), height] }),
     ],
   }
 }

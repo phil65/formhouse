@@ -8,7 +8,7 @@ export const meta = {
 } as const
 
 export const options = {
-  height: { type: 'number', minimum: 3, maximum: 7, multipleOf: 0.1, default: 5.6 },
+  height: { type: 'number', minimum: 3, maximum: 7.43, multipleOf: 0.01, default: 6.03 },
   arm: { type: 'number', minimum: 0, maximum: 7, multipleOf: 0.1, default: 4.2, description: 'How far it goes out; 0: the lamps are on the pole' },
   lit: { type: 'string', enum: ['red', 'yellow', 'green', 'none'], default: 'red' },
   case: { type: 'string', format: 'color', default: '#d6a21e', description: 'Around the lamps' },
@@ -25,7 +25,9 @@ const LAMPS = [
 const ROUND = Array.from({ length: 7 }, (_, i): [number, number] => [0.125 * Math.sin((i * 2 * Math.PI) / 7), 0.125 * Math.cos((i * 2 * Math.PI) / 7)])
 
 export default function trafficlight(_: Where, _dice: Dice, set: OptionsOf<typeof options>) {
-  const { height, arm, metal } = set
+  const { arm, metal } = set
+  // The shield reaches 1.11 m above the bottom of its case.
+  const height = set.height - (arm > 1 ? 0.43 : 0)
   // The middle of all is in the middle of the arm.
   const x = arm / 2
   const lamps = (which: string, at: number, y: number, low: number) => [
@@ -49,7 +51,7 @@ export default function trafficlight(_: Where, _dice: Dice, set: OptionsOf<typeo
         part('arm', { shape: 'outline', outline: [[x + 0.04, height - 0.5], [x + 0.04, height - 0.3], [x - arm * 0.35, height - 0.14], [x - arm, height - 0.06], [x - arm, height - 0.14], [x - arm * 0.35, height - 0.25]], thick: 0.09, surface: metal }),
         arm > 1 && lamps('far', x - arm + 0.2, -0.14, height - 0.68),
       ],
-      lamps('near', x, -0.16, arm > 1 ? 2.7 : height - 1.1),
+      lamps('near', x, -0.16, arm > 1 ? Math.min(2.7, set.height - 1.11) : height - 1.11),
       // For those on foot, at both sides of the corner.
       part('box', { shape: 'box', size: [0.3, 0.16, 0.34], at: [x, 0.17, 2.3], surface: '#1d1e20' }),
       part('hand', { shape: 'box', size: [0.14, 0.02, 0.18], at: [x, 0.255, 2.38], surface: '#e8803a' }),

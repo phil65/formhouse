@@ -61,7 +61,7 @@ export default function dining(where: Where, dice: Dice, set: OptionsOf<typeof o
               thing('low-table', {
                 from: 'coffeetable',
                 extra: true,
-                options: { shape: 'round', width: 0.6, height: 0.5 },
+                options: { shape: 'round', width: 0.6, topHeight: 0.5 },
                 place: { within: far.rect, clear: 0.9, turn: far.size[0] > far.size[1] ? 0 : 90 },
               }),
               (['left', 'right'] as const).map((side) =>
@@ -71,7 +71,7 @@ export default function dining(where: Where, dice: Dice, set: OptionsOf<typeof o
                   place: { next_to: 'low-table', side, distance: 0.2, facing: 'low-table', turn: turn(side) },
                 }),
               ),
-              thing('low-rug', { from: 'rug', extra: true, options: { shape: 'round', width: 2.2 }, place: { beneath: 'low-table' } }),
+              thing('low-rug', { from: 'rug', extra: true, options: { shape: 'round', width: 2.2, depth: 2.2 }, place: { beneath: 'low-table' } }),
             ],
         far !== main && thing('low-shelf', { from: 'shelf', extra: true, options: { width: 1.2 }, place: walls(far, 0.5) }),
       ],

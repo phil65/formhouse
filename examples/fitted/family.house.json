@@ -61,7 +61,7 @@
       "floor": "ground",
       "position": [2.79, 3.35],
       "rotation": 0,
-      "options": { "width": 4.3, "shape": "corner" }
+      "options": { "width": 5, "shape": "corner" }
     },
     {
       "id": "pot",
@@ -90,7 +90,7 @@
       "floor": "ground",
       "position": [2.46, 1.91],
       "rotation": 0,
-      "options": { "height": 0.25, "twigs": 5 },
+      "options": { "bodyHeight": 0.25, "twigs": 5 },
       "stands": "table"
     },
     {

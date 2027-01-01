@@ -9,10 +9,10 @@ export const meta = {
 export const options = {
   metal: { type: 'string', format: 'color', default: '#3b3d40', description: 'Post and brackets' },
   accent: { type: 'string', format: 'color', default: '#cf8a3c', description: 'Rim and markings' },
-  height: { type: 'number', minimum: 2.45, maximum: 3.05, default: 3.05, description: 'Height of the rim' },
+  rimHeight: { type: 'number', minimum: 2.45, maximum: 3.05, default: 3.05, description: 'Height of the rim' },
 } as const
 
-export default function hoop(_: Where, _dice: Dice, { metal, accent, height: h }: OptionsOf<typeof options>) {
+export default function hoop(_: Where, _dice: Dice, { metal, accent, rimHeight: h }: OptionsOf<typeof options>) {
   const steel = 'metal:' + metal
   const rim = 'metal:' + accent
   const net = '#eceae2'

@@ -5,24 +5,24 @@ export const options: Options = {
   width: {
     type: 'number',
     minimum: 2,
-    maximum: 6,
-    multipleOf: 0.5,
-    default: 3,
+    maximum: 6.11,
+    multipleOf: 0.01,
+    default: 3.11,
   },
   depth: {
     type: 'number',
     minimum: 2,
-    maximum: 6,
-    multipleOf: 0.5,
-    default: 3,
+    maximum: 6.11,
+    multipleOf: 0.01,
+    default: 3.11,
   },
-  height: {
+  eavesHeight: {
     type: 'number',
     minimum: 1.9,
     maximum: 2.6,
     multipleOf: 0.1,
     default: 2.1,
-    description: 'Below its edge',
+    description: 'Height at the edge of the roof',
   },
   walls: {
     type: 'string',
@@ -63,9 +63,9 @@ export const meta = {
 } as const
 
 export const options = {
-  width: { type: 'number', minimum: 2, maximum: 6, multipleOf: 0.5, default: 3 },
-  depth: { type: 'number', minimum: 2, maximum: 6, multipleOf: 0.5, default: 3 },
-  height: { type: 'number', minimum: 1.9, maximum: 2.6, multipleOf: 0.1, default: 2.1, description: 'Below its edge' },
+  width: { type: 'number', minimum: 2, maximum: 6.11, multipleOf: 0.01, default: 3.11 },
+  depth: { type: 'number', minimum: 2, maximum: 6.11, multipleOf: 0.01, default: 3.11 },
+  eavesHeight: { type: 'number', minimum: 1.9, maximum: 2.6, multipleOf: 0.1, default: 2.1, description: 'Height at the edge of the roof' },
   walls: { type: 'string', enum: ['none', 'back', 'three'], default: 'none', description: 'Cloth that hangs down on some sides' },
   lights: { type: 'boolean', default: true, description: 'A string of small lamps along the edge' },
   fabric: { type: 'string', format: 'color', default: '#6f8a80' },
@@ -76,7 +76,10 @@ export const options = {
 type V3 = [number, number, number]
 
 export default function gazebo(_: Where, _dice: Dice, set: OptionsOf<typeof options>) {
-  const { width, depth, height } = set
+  const height = set.eavesHeight
+  // The borders project 45 mm on each side and are 20 mm thick.
+  const width = set.width - 0.11
+  const depth = set.depth - 0.11
   const cloth = \`fabric:\${set.fabric}\`
   const metal = \`metal:\${set.metal}\`
   const [x, y] = [width / 2 - 0.04, depth / 2 - 0.04]

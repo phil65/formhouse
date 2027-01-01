@@ -156,7 +156,7 @@
       "floor": "ground",
       "position": [4.73, 2.62],
       "rotation": 90,
-      "options": { "width": 2.2, "depth": 1.5, "pattern": "bands" }
+      "options": { "width": 2.3, "depth": 1.5, "pattern": "bands" }
     },
     {
       "id": "coffeetable",
@@ -193,7 +193,7 @@
       "floor": "ground",
       "position": [2.36, 1.67],
       "rotation": 0,
-      "options": { "shape": "round", "width": 0.8 }
+      "options": { "shape": "round", "width": 0.8, "depth": 0.8 }
     },
     { "id": "seat1", "type": "custom", "from": "chair", "floor": "ground", "position": [2.36, 1], "rotation": 180 },
     { "id": "seat2", "type": "custom", "from": "chair", "floor": "ground", "position": [2.36, 2.34], "rotation": 0 },

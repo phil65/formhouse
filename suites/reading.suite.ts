@@ -38,7 +38,7 @@ export default function reading(where: Where, dice: Dice, set: OptionsOf<typeof 
       things: [
         thing('table', {
           from: 'coffeetable',
-          options: { width: 0.6, height: 0.5, shape: 'round' },
+          options: { width: 0.6, topHeight: 0.5, shape: 'round' },
           place: clears.map((clear) => ({
             ...base,
             ...wallDist,
@@ -64,7 +64,7 @@ export default function reading(where: Where, dice: Dice, set: OptionsOf<typeof 
         thing('rug', {
           from: 'rug',
           extra: true,
-          options: { shape: 'round', width: 2.2 },
+          options: { shape: 'round', width: 2.2, depth: 2.2 },
           place: { beneath: 'table' },
         }),
       ] satisfies Things[],
@@ -116,7 +116,7 @@ export default function reading(where: Where, dice: Dice, set: OptionsOf<typeof 
       thing('table', {
         from: 'coffeetable',
         extra: true,
-        options: { width: 0.45, height: 0.5, shape: 'round' },
+        options: { width: 0.45, topHeight: 0.5, shape: 'round' },
         place: [
           { next_to: 'chair', side: 'left', distance: 0.1 },
           { next_to: 'chair', side: 'right', distance: 0.1 },

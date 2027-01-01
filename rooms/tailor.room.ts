@@ -36,7 +36,7 @@ export default function tailor(where: Where, dice: Dice, set: OptionsOf<typeof o
       thing('form', { from: 'dressform', options: { fabric: '#dbbf94' }, extra: true, place: [...light,...sides] }),
       set.fitting && thing('curtain', { from: 'fittingbooth', options: { open: set.open }, extra: true,
         place: sides.map(p => ({ ...p, clear: 0.65 })) }),
-      thing('mirror', { from: 'mirror', options: { length: 'full', ledge: false }, extra: true, place: sides }),
+      thing('mirror', { from: 'mirror', options: { width: 0.6, length: 'full', ledge: false }, extra: true, place: sides }),
       !small && thing('work', { from: 'linen', options: { count: 2 }, extra: true, place: { on: 'cut', aside: 0.41 } }),
       tables.slice(1).map(({ place },i) => [
         thing('table-' + i, { from: 'table', options: { width: 1.6, runner: true }, extra: true, place }),

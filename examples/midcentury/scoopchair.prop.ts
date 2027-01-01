@@ -7,8 +7,8 @@ export const meta = {
 } as const
 
 export const options = {
-  width: { type: 'number', minimum: 0.65, maximum: 1.1, multipleOf: 0.05, default: 0.8, description: 'Of its shell; 6 cm more with the upholstery' },
-  height: { type: 'number', minimum: 0.75, maximum: 1.1, multipleOf: 0.05, default: 0.95, description: 'Of its back' },
+  width: { type: 'number', minimum: 0.65, maximum: 1.16, multipleOf: 0.01, default: 0.86, description: 'Including the upholstery' },
+  height: { type: 'number', minimum: 0.75, maximum: 1.125, multipleOf: 0.025, default: 0.975, description: 'Of its back' },
   wood: { type: 'string', format: 'color', default: '#b38a5e', description: 'Of its legs' },
   fabric: { type: 'string', format: 'color', default: '#6f8a80' },
   cloth: { type: 'string', enum: ['fabric', 'velvet', 'leather', 'checked', 'stripes'], default: 'fabric' },
@@ -19,7 +19,8 @@ export const options = {
 type P3 = [number, number, number]
 
 export default function scoopchair(_: Where, dice: Dice, set: OptionsOf<typeof options>) {
-  const { width, height } = set
+  const width = set.width - 0.06
+  const height = set.height - 0.025
   const cover = `${set.cloth}:${set.fabric}`
   const up = (share: number) => 0.34 + share * (height - 0.34)
   /** From the left edge to the right one; its edges are further to the front and higher than its middle. */

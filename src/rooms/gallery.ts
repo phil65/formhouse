@@ -46,7 +46,7 @@ export default function gallery(where: Where, dice: Dice, set: OptionsOf<typeof 
   const sculpture = (id: string, place: Place | Place[], extra: boolean) => thing(id, {
     from: 'plinth', extra, place,
     options: {
-      case: set.museum, height: dice.pick(id + ' height', [0.78,0.9,1.05]),
+      case: set.museum, baseHeight: dice.pick(id + ' height', [0.78,0.9,1.05]),
       form: dice.pick(id, ['balance','loop','spires','twist']), accent: dice.pick(id + ' glaze', ['#cf883c','#286668','#a93c21']),
     },
   })

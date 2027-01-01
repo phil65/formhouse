@@ -8,8 +8,8 @@ export const meta = {
 
 export const options = {
   shape: { type: 'string', enum: ['oblong', 'round'], default: 'oblong' },
-  width: { type: 'number', minimum: 0.7, maximum: 2.8, multipleOf: 0.1, default: 1.6, description: 'A round one is 1.6 at most' },
-  depth: { type: 'number', minimum: 0.6, maximum: 1.1, multipleOf: 0.05, default: 0.85, description: 'Of an oblong one' },
+  width: { type: 'number', minimum: 0.7, maximum: 2.8, multipleOf: 0.1, default: 1.6 },
+  depth: { type: 'number', minimum: 0.6, maximum: 1.6, multipleOf: 0.05, default: 0.85, description: 'For a circle, set this equal to the width' },
   era: { type: 'string', enum: ['modern', 'classic', 'rustic'], default: 'modern', description: 'Splayed, turned or square legs' },
   wood: { type: 'string', format: 'color', default: '#b38a5e' },
   top: { type: 'string', enum: ['wood', 'marble', 'glass'], default: 'wood' },
@@ -27,14 +27,12 @@ const LEGS: Record<string, PartFields> = {
 }
 
 export default function table(_: Where, _dice: Dice, set: OptionsOf<typeof options>) {
-  const { era } = set
+  const { width, depth, era } = set
   const isRound = set.shape === 'round'
-  const width = isRound ? Math.min(1.6, set.width) : set.width
-  const depth = isRound ? width : set.depth
   const wood = `wood:${set.wood}`
   const top = set.top === 'wood' ? wood : set.top
   const thick = era === 'rustic' ? 0.05 : 0.03
-  const [x, y] = isRound ? [width * 0.235, width * 0.235] : [width / 2 - 0.11, depth / 2 - 0.11]
+  const [x, y] = isRound ? [width * 0.235, depth * 0.235] : [width / 2 - 0.11, depth / 2 - 0.11]
   const leg = (at: number): PartFields => era === 'modern'
     ? { shape: 'tube', path: [[at, y, HIGH - thick], [at ? at + 0.065 : 0, y + 0.055, 0]], thick: 0.068, top: 0.55, foot: true }
     : { ...LEGS[era]!, at: [at, y, 0] }
@@ -44,15 +42,15 @@ export default function table(_: Where, _dice: Dice, set: OptionsOf<typeof optio
       part('leg', { ...leg(x), mirror: 'xy', surface: wood }),
       !isRound && width > 2.2 && part('middle leg', { ...leg(0), mirror: 'y', surface: wood }),
       set.top !== 'glass' && (isRound
-        ? part('rim', { shape: 'cylinder', size: [width * 0.76, width * 0.76, 0.07], at: [0, 0, HIGH - thick - 0.07], surface: wood })
+        ? part('rim', { shape: 'cylinder', size: [width * 0.76, depth * 0.76, 0.07], at: [0, 0, HIGH - thick - 0.07], surface: wood })
         : part('rim', { shape: 'box', size: [2 * x + 0.04, 2 * y + 0.04, 0.065], at: [0, 0, HIGH - thick - 0.065], surface: wood })),
       isRound
-        ? part('top', { shape: 'cylinder', size: [width, width, thick], at: [0, 0, HIGH - thick], surface: top, rest: true })
+        ? part('top', { shape: 'cylinder', size: [width, depth, thick], at: [0, 0, HIGH - thick], surface: top, rest: true })
         : part('top', {
             shape: 'box', size: [width, depth, thick], at: [0, 0, HIGH - thick], round: era === 'classic' ? 0.014 : 0.006, surface: top, rest: true,
           }),
       set.runner &&
-        part('runner', { shape: 'box', size: [isRound ? Math.sqrt(width ** 2 - 0.32 ** 2) - 0.04 : width * 0.86, 0.32, 0.004], at: [0, 0, HIGH], surface: `fabric:${set.soft}` }),
+        part('runner', { shape: 'box', size: [isRound ? width * Math.sqrt(1 - (0.32 / depth) ** 2) - 0.04 : width * 0.86, 0.32, 0.004], at: [0, 0, HIGH], surface: `fabric:${set.soft}` }),
     ],
   }
 }

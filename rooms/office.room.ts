@@ -64,7 +64,7 @@ export default function office(where: Where, dice: Dice, set: OptionsOf<typeof o
       small && [station('desk', work, false), station('second', work)],
       !small && teams,
       meet && [
-        thing('meeting', { from: 'table', options: { width: small ? 0.8 : 1.5, shape: small ? 'round' : 'oblong' }, extra: true, place: table }),
+        thing('meeting', { from: 'table', options: { width: small ? 0.8 : 1.5, depth: small ? 0.8 : 0.85, shape: small ? 'round' : 'oblong' }, extra: true, place: table }),
         Array.from({ length: small ? 2 : 4 }, (_, i) => thing('visitor-' + i, {
           from: 'chair', access: 'seat', extra: true, place: { around: 'meeting' },
         })),

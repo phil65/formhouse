@@ -4,11 +4,11 @@ import type { Options } from '../sandbox/options.js'
 export const options: Options = {
   width: {
     type: 'number',
-    minimum: 0.5,
-    maximum: 1.2,
-    multipleOf: 0.05,
-    default: 0.6,
-    description: 'Between its arms; from 1 on it is for two',
+    minimum: 0.725,
+    maximum: 1.425,
+    multipleOf: 0.025,
+    default: 0.825,
+    description: 'Including the arms and cup holder',
   },
   height: {
     type: 'number',
@@ -51,7 +51,7 @@ export const meta = {
 } as const
 
 export const options = {
-  width: { type: 'number', minimum: 0.5, maximum: 1.2, multipleOf: 0.05, default: 0.6, description: 'Between its arms; from 1 on it is for two' },
+  width: { type: 'number', minimum: 0.725, maximum: 1.425, multipleOf: 0.025, default: 0.825, description: 'Including the arms and cup holder' },
   height: { type: 'number', minimum: 0.8, maximum: 1.1, multipleOf: 0.05, default: 0.95, description: 'Of its back' },
   cup: { type: 'boolean', default: true, description: 'In one of its arms' },
   fabric: { type: 'string', format: 'color', default: '#6f8a80' },
@@ -60,7 +60,8 @@ export const options = {
 } as const
 
 export default function campchair(_: Where, dice: Dice, set: OptionsOf<typeof options>) {
-  const { width, height } = set
+  const { height } = set
+  const width = set.width - (set.cup ? 2 * 0.07 + 0.085 : 0.075)
   const x = width / 2
   const cloth = \`fabric:\${set.fabric}\`
   const rod = { shape: 'tube', thick: 0.022, surface: \`metal:\${set.metal}\` } as const

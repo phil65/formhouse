@@ -8,7 +8,7 @@ export const meta = {
 // `changes` write another name on it: the part is called name 1.
 
 export const options = {
-  height: { type: 'number', minimum: 1.8, maximum: 3.2, multipleOf: 0.1, default: 2.5 },
+  height: { type: 'number', minimum: 1.8, maximum: 3.29, multipleOf: 0.01, default: 2.59 },
   arms: { type: 'integer', minimum: 1, maximum: 4, default: 1, description: 'Every second one points to the left' },
   long: { type: 'number', minimum: 0.8, maximum: 1.8, multipleOf: 0.1, default: 1.3, description: 'An arm' },
   wood: { type: 'string', format: 'color', default: '#b38a5e' },
@@ -17,7 +17,8 @@ export const options = {
 } as const
 
 export default function signpost(_: Where, dice: Dice, set: OptionsOf<typeof options>) {
-  const { height, long, arms } = set
+  const { long, arms } = set
+  const height = set.height - 0.09
   // A single arm would leave the post at one end of the piece.
   const x = arms === 1 ? -(long - 0.16) / 2 : 0
   const arm = (i: number) => {
