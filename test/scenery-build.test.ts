@@ -337,9 +337,12 @@ test('the points of a place take no more room than they need, and say the same',
   const { group, dispose } = buildScenery(grown, lib)
   const merged = meshes(group).filter(({ geometry }) => geometry.attributes.normal?.normalized)
   const painted = merged.find(({ material }) => material === lib.get('@paint'))!
-  expect(Object.keys(painted.geometry.attributes).sort()).toEqual(['color', 'normal', 'position'])
+  // The linden shares its paint with the houses.
+  expect(Object.keys(painted.geometry.attributes).sort()).toEqual(['color', 'foliage', 'normal', 'position'])
+  expect(painted.geometry.attributes.foliage!.array.includes(1)).toBe(true)
+  expect(painted.geometry.attributes.foliage!.array.includes(0)).toBe(true)
   const perPoint = Object.values(painted.geometry.attributes).reduce((sum, { array }) => sum + array.byteLength, 0)
-  expect(perPoint / painted.geometry.attributes.position!.count).toBe(28)
+  expect(perPoint / painted.geometry.attributes.position!.count).toBe(29)
   const facing = new THREE.Vector3()
   for (const { geometry } of merged) {
     const { normal } = geometry.attributes

@@ -12,7 +12,7 @@ import { forest } from './growth.js'
 import { isLeafy, leafyShapes } from './leafy.js'
 import { isWinter } from './winter.js'
 
-type Piece = [geometry: THREE.BufferGeometry, color: string]
+type Piece = [geometry: THREE.BufferGeometry, color: string, foliage?: boolean]
 const BARK = '#6b5641'
 const PINE_BARK = '#8a6248'
 const SNOW = '#f7fafd'
@@ -163,15 +163,14 @@ function shrub(): Piece[] {
   }
   const twigs = [points!, light!].map((list) => {
     const shape = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(list, 3))
-    // Lit from the side they are seen from: a normal that points up would turn down at their backs, and make them black.
-    const facing = list.map((n, k) => (k % 3 === 1 ? 0.05 : n))
+    const facing = list.map((n, k) => (k % 3 === 1 ? 0.45 : n))
     return shape.setAttribute('normal', new THREE.Float32BufferAttribute(facing, 3))
   })
   const cushion = new THREE.IcosahedronGeometry(1, 1).scale(0.46, 0.4, 0.46).translate(0, 0.1, 0)
   return [
     [cushion, '#7c8653'],
-    [twigs[0]!, '#8f9a5f'],
-    [twigs[1]!, '#a9ab70'],
+    [twigs[0]!, '#8f9a5f', true],
+    [twigs[1]!, '#a9ab70', true],
   ]
 }
 
@@ -221,17 +220,22 @@ const SHAPES: Record<Exclude<Tree['kind'], 'linden'>, () => Piece[]> = {
 
 function whole(pieces: Piece[]): THREE.BufferGeometry {
   const [position, normal, colors]: number[][] = [[], [], []]
-  for (const [indexed, color] of pieces) {
+  const foliage = pieces.some((piece) => piece[2]) ? ([] as number[]) : undefined
+  for (const [indexed, color, leaves] of pieces) {
     const geometry = indexed.index ? indexed.toNonIndexed() : indexed
     position!.push(...geometry.attributes.position!.array)
     normal!.push(...geometry.attributes.normal!.array)
     const { r, g, b } = new THREE.Color(color)
-    for (let i = 0; i < geometry.attributes.position!.count; i++) colors!.push(r, g, b)
+    for (let i = 0; i < geometry.attributes.position!.count; i++) {
+      colors!.push(r, g, b)
+      foliage?.push(leaves ? 1 : 0)
+    }
   }
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(position!, 3))
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normal!, 3))
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors!, 3))
+  if (foliage) geometry.setAttribute('foliage', new THREE.Uint8BufferAttribute(foliage, 1))
   return geometry
 }
 

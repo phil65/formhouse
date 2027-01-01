@@ -46,6 +46,10 @@ class Foliage {
     geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.#position), 3))
     geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(this.#normal), 3))
     geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(this.#color), 3))
+    geometry.setAttribute(
+      'foliage',
+      new THREE.Uint8BufferAttribute(new Uint8Array(this.#position.length / 3).fill(1), 1),
+    )
     return geometry
   }
 }

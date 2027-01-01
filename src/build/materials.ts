@@ -647,7 +647,20 @@ export class MaterialLibrary implements Materials {
         // Thin leaves are double-sided; casting from the back keeps shadow acne off the front.
         shadowSide: THREE.BackSide,
       })
-      return surface === GLOSS ? this.#mirrorSky(material) : material
+      if (surface === GLOSS) return this.#mirrorSky(material)
+      // Leaves share the draw with solid paint. Only their canopy normals survive a back view.
+      material.onBeforeCompile = (shader) => {
+        shader.vertexShader =
+          'attribute float foliage; varying float keepNormal;\n' +
+          shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nkeepNormal = foliage;')
+        shader.fragmentShader =
+          'varying float keepNormal;\n' +
+          shader.fragmentShader.replace(
+            '#include <normal_fragment_begin>',
+            '#include <normal_fragment_begin>\nif (keepNormal > 0.5) normal = nonPerturbedNormal = normalize(vNormal);',
+          )
+      }
+      return material
     }
     const { name, tint } = splitSurface(surface)
     const photo = this.#photos.get(name)

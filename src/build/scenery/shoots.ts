@@ -13,6 +13,7 @@ function blade(wood: Branches, a: Point, b: Point, angle: number, wide: number, 
   const first = wood.point(a, color, 0.62)
   const m = wood.point(mid, color, 1.18)
   const end = wood.point(b, color)
+  wood.blades.push([l, out(up(0.65), angle, 1).normalize()])
   wood.faces.push(first, l, m, m, l, end, first, m, r, m, end, r)
 }
 
