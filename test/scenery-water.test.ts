@@ -364,6 +364,28 @@ describe('is drawn', () => {
       }
   })
 
+  test('the bed fades with depth, red before blue, and ice stays opaque', async () => {
+    const winter = await grow({ ground: { kind: 'snow', size: 260 }, water: { river: true, lake: true } })
+    const built = buildScenery(winter, lib)
+    const meshes = meshesIn(built).filter(({ userData }) => userData.kind === 'water')
+    const colors = (id: string) => meshes.find((mesh) => mesh.name === id)!.geometry.getAttribute('color')
+    const river = colors('river')
+    let bank = 0
+    let deep = 0
+    for (let i = 1; i < river.count; i++) {
+      if (river.getW(i) < river.getW(bank)) bank = i
+      if (river.getW(i) > river.getW(deep)) deep = i
+    }
+    expect(river.getW(bank)).toBeLessThan(0.4)
+    expect(river.getW(deep)).toBeGreaterThan(0.8)
+    expect(river.getX(deep)).toBeLessThan(river.getY(deep))
+    expect(river.getY(deep)).toBeLessThan(river.getZ(deep))
+    expect(river.getZ(deep)).toBeLessThan(river.getZ(bank))
+    const ice = colors('lake')
+    expect(ice.array.every((value, i) => i % 4 !== 3 || value === 1)).toBe(true)
+    built.dispose()
+  })
+
   test('for a host with plain materials, too', () => {
     const plain = {
       get: (name: string) => Object.assign(new THREE.MeshBasicMaterial(), { name }),

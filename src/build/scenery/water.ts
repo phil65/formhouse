@@ -7,13 +7,22 @@ import type { Grown, Water } from '../../scenery/schema.js'
 import type { Steps } from '../../steps.js'
 import type { Materials } from '../types.js'
 
-/** From this depth on nothing of the ground is seen, and from this one on all is one color. */
-const HIDDEN = 1.5
+/** Beyond this depth whole blocks of the bed can share a color. */
 const DEEP = 3.2
-/** How much one sees of the water where it begins, and where the ground is hidden. */
-const CLEAR = [0.3, 0.97] as const
-/** How bright it is where it begins, and where it is deep. */
-const BRIGHT = [1.15, 0.6] as const
+
+/** Schlick reflectance for air over water. Use the sky already sampled by the material, or the fill light without one. */
+export const waterLight = `
+  float grazing = 1.0 - saturate(dot(geometryNormal, geometryViewDir));
+  float fresnel = mix(0.02037, 1.0, pow(grazing, 5.0));
+  #ifdef USE_ENVMAP
+    vec3 sky = radiance;
+  #else
+    vec3 sky = irradiance * RECIPROCAL_PI;
+  #endif
+  outgoingLight = reflectedLight.directSpecular + mix(totalDiffuse, 0.7 * sky, fresnel);
+  diffuseColor.a = mix(diffuseColor.a, 1.0, fresnel);
+  #include <opaque_fragment>`
+
 /** So many cells of the ground a side are one where the water is deep all over. */
 const BLOCK = 4
 /** Before panes and after the ground with all that lies on it. */
@@ -50,12 +59,17 @@ export function* waterOf(grown: Grown, lib: Materials): Steps<THREE.Mesh[]> {
       if (n === undefined) {
         known.set(at, (n = known.size))
         const [x, y] = [cuts[at % row]!, cuts[Math.floor(at / row)]!]
-        const share = (most: number, [from, to]: readonly [number, number]) =>
-          from + (to - from) * Math.min(1, Math.max(0, deep[at]! / most))
-        const bright = share(DEEP, BRIGHT)
+        const depth = Math.min(DEEP, Math.max(0, deep[at]!))
+        if (waters[k]!.frozen) {
+          const bright = 1.15 - (0.55 * depth) / DEEP
+          colors.push(bright, bright, bright, 1)
+        } else {
+          // Beer–Lambert attenuation per metre. Red is absorbed first, and the bed fades faster than the water tint.
+          const light = (rate: number) => 1.15 * Math.exp(-rate * depth)
+          colors.push(light(0.5), light(0.26), light(0.18), 1 - 0.78 * Math.exp(-1.65 * depth))
+        }
         points.push(x, level, -y)
         uvs.push(x, y)
-        colors.push(bright, bright, bright, waters[k]!.frozen ? 1 : share(HIDDEN, CLEAR))
       }
       index.push(n)
     }

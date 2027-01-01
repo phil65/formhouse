@@ -14,6 +14,7 @@ import { BladeMaterial, fieldTexture, landTexture } from './blades.js'
 import { leafDepthMaterial, leafMaterial } from './leaves.js'
 import { type Lettering, paintLettering } from './lettering.js'
 import { disposeModel, loadModel, type ModelDecoders } from './models.js'
+import { waterLight } from './scenery/water.js'
 import { missingPicture, onPainted, paintTextures, RECIPES, roomTexture, setUpTexture, skyTexture } from './textures.js'
 import type { Field, Land, Materials } from './types.js'
 import { WindowMaterial } from './windows.js'
@@ -63,6 +64,7 @@ class TintedMaterial extends THREE.MeshStandardMaterial {
   holes = false
   /** Runs out where the alpha of the points does, between its blades and grains. */
   fades = false
+  water = false
 
   override onBeforeCompile(shader: THREE.WebGLProgramParametersWithUniforms): void {
     const patches = this.patches.toFixed(3)
@@ -92,6 +94,7 @@ class TintedMaterial extends THREE.MeshStandardMaterial {
           diffuseColor.a *= smoothstep(0.3, 0.7, vColor.a + 0.55 * lift);
         #endif`,
       )
+    if (this.water) shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', waterLight)
     if (!this.sheen) return
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <normal_fragment_maps>',
@@ -103,7 +106,7 @@ class TintedMaterial extends THREE.MeshStandardMaterial {
   }
 
   override customProgramCacheKey(): string {
-    return `tinted ${this.patches} ${this.sheen} ${this.holes} ${this.fades}`
+    return `tinted ${this.patches} ${this.sheen} ${this.holes} ${this.fades} ${this.water}`
   }
 
   override copy(source: this): this {
@@ -112,6 +115,7 @@ class TintedMaterial extends THREE.MeshStandardMaterial {
     this.sheen = source.sheen
     this.holes = source.holes
     this.fades = source.fades
+    this.water = source.water
     return this
   }
 }
@@ -447,7 +451,11 @@ export class MaterialLibrary implements Materials {
     const material = this.#cached(`${surface}:@fading`, () => {
       const copy = this.get(surface).clone()
       Object.assign(copy, { vertexColors: true, transparent: true, depthWrite: false })
-      if (copy instanceof TintedMaterial) copy.fades = !RECIPES[splitSurface(surface).name]?.even
+      if (copy instanceof TintedMaterial) {
+        const { name } = splitSurface(surface)
+        copy.fades = !RECIPES[name]?.even
+        copy.water = name === 'water'
+      }
       return copy
     })
     material.name = surface
