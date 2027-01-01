@@ -67,8 +67,20 @@ export async function editWithProps(
   { findPiece, fromFloor = false, before, ...options }: PropEditOptions = {},
 ): Promise<EditResult & { of: FindProp }> {
   const runNamed = propRunner(house, read, options)
-  let now: WrittenHouse = house
   const start = await runNamed([], before?.of)
+  return editRunning(house, ops, runNamed, start, findPiece, fromFloor)
+}
+
+/** The pieces already tried with this runner are known, including sizes tried before an edit. */
+export async function editRunning(
+  house: WrittenHouse,
+  ops: unknown,
+  runNamed: ReturnType<typeof propRunner>,
+  start: FindProp,
+  findPiece?: FindPiece,
+  fromFloor = false,
+): Promise<EditResult & { of: FindProp }> {
+  let now: WrittenHouse = house
   let of = start
   for (let round = 0; round < MOST_ROUNDS; round++) {
     const unknown: NamedProp[] = []

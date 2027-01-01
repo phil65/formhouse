@@ -1,5 +1,16 @@
 import type { Control } from '../house/schema.js'
-import { type Option, type Options, type OptionValues, textsOf, valuesOf } from '../sandbox/options.js'
+import { AXES, type Option, type Options, type OptionValues, textsOf, valuesOf } from '../sandbox/options.js'
+import { isRecord } from '../sandbox/values.js'
+
+/** Fill in implicit measures on a piece file's declarations before checking or showing them. */
+export function markAxes(options: unknown): void {
+  if (!isRecord(options)) return
+  for (const axis of AXES) {
+    const one = options[axis]
+    if (isRecord(one) && (one.type === 'number' || one.type === 'integer') && one.axis === undefined)
+      options[axis] = { ...one, axis }
+  }
+}
 
 /** What a host that knows no schema makes sliders and switches of. */
 export function controlsOf(options: Options, set: OptionValues): Control[] {
@@ -15,7 +26,7 @@ export function controlsOf(options: Options, set: OptionValues): Control[] {
 function kindOf(
   option: Option,
   value: number | string | boolean,
-): Pick<Control, 'kind' | 'min' | 'max' | 'step' | 'whole' | 'options'> {
+): Pick<Control, 'kind' | 'axis' | 'min' | 'max' | 'step' | 'whole' | 'options'> {
   if (option.type === 'boolean') return { kind: 'switch' }
   if (option.type === 'string') {
     const texts = textsOf(option)
@@ -27,5 +38,5 @@ function kindOf(
   const { minimum: min, maximum: max, type } = option
   const whole = type === 'integer'
   const step = option.multipleOf ?? (whole ? 1 : max - min > 0.3 ? 0.01 : 0.005)
-  return { kind: 'number', min, max, step, ...(whole && { whole }) }
+  return { kind: 'number', min, max, step, ...(option.axis && { axis: option.axis }), ...(whole && { whole }) }
 }

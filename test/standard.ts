@@ -36,6 +36,10 @@ export async function standardFiles(folder: string): Promise<Record<string, stri
     const reader = isRoom ? roomOptions : isSuite ? suiteOptions : propOptions
     const { schema, meta, problems } = await reader(text)
     if (!schema || problems.length) throw new Error(`${file}: ${problems[0]!.message}`)
+    // standardPiece infers these again from the name. Keep the generated declarations as short as the originals.
+    if (!isRoom && !isSuite)
+      for (const [key, option] of Object.entries(schema.properties))
+        if ('axis' in option && option.axis === key) delete option.axis
     addTaste(taste, schema.properties, meta?.about)
     files[`${name}.ts`] = `${head}import type { Options } from '../sandbox/options.js'
 

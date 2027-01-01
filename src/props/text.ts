@@ -219,6 +219,7 @@ function optionOf({ name, control, own }: { name: string; control: Control; own:
     minimum: min,
     maximum: max,
     ...(even && { multipleOf: step }),
+    ...(control.axis && { axis: control.axis }),
     default: own,
     ...title,
   }

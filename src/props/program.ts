@@ -8,6 +8,7 @@ import { validateObject } from '../house/validate.js'
 import { CodeError, fail, type RunOptions } from '../sandbox/code.js'
 import { type Level, type Meta, metaIn } from '../meta.js'
 import { arc, arcPoints, offset } from './arc.js'
+import { markAxes } from './controls.js'
 import { cutAll, wholeText } from './cut-all.js'
 import { type Generator, generatorOf, type Help, NO_FUNCTION } from '../sandbox/generator.js'
 import { type Options, optionsIn, type OptionValues } from '../sandbox/options.js'
@@ -121,6 +122,7 @@ export async function programOf(text: string, limits: RunOptions = {}): Promise<
       refuse: REFUSE,
     })
     const found = await generator.constants(['options', 'meta'], limits)
+    markAxes(found.options)
     const { options, wrong } = optionsIn(found.options)
     if (wrong.length)
       return wrong.map(({ message, name }) => error(`can't run: ${message}`, generator.lineOf('options', name)))

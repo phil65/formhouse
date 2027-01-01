@@ -496,6 +496,8 @@ export interface Control {
   min?: number
   max?: number
   step?: number
+  /** The outer measure of the piece in metres. Only one number control per axis. */
+  axis?: 'width' | 'depth' | 'height'
   /** A count rather than metres. */
   whole?: boolean
   options?: string[]
