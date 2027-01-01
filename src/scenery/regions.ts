@@ -91,12 +91,18 @@ export function occupies(region: Region, box: Box): boolean {
 export function deepOverlap(a: Region, b: Region): boolean {
   if (apart(a.bounds, b.bounds)) return false
   let free = [rect(-1, -1, 1, 1)]
-  for (const one of a.pieces)
-    for (const two of b.pieces) {
+  const near = b.pieces.map((poly) => ({ poly, box: bounds(poly) }))
+  for (const one of a.pieces) {
+    // Farther apart than the square of translations looked at, they say nothing about it.
+    const [w, s, e, n] = bounds(one)
+    const around: Rect = [w - 1, s - 1, e + 1, n + 1]
+    for (const { poly: two, box } of near) {
+      if (apart(around, box)) continue
       const hull = convexHull2D(one.flatMap(([x, y]) => two.map(([u, v]): P2 => [x - u, y - v])))
       free = subtractEach(free, edges(hull))
       if (!free.length) return true
     }
+  }
   return farFromPolys(free, [0, 0]) > 0.5 + EPS
 }
 
