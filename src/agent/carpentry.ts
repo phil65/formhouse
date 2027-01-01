@@ -15,6 +15,7 @@ import { designProblems, forBench, named, PIECE } from '../house/workshop.js'
 import { runProps } from '../props/fill.js'
 import { chance } from '../sandbox/dice.js'
 import { arc, arcPoints, offset } from '../props/arc.js'
+import { cutAll, wholeText } from '../props/cut-all.js'
 import { type Bag, fail, isBag, ProgramError, runProgram, TIMEOUT } from './program.js'
 
 export type Angle = 'angle' | 'front' | 'back' | 'left' | 'right' | 'above'
@@ -366,6 +367,18 @@ export function toolsFor(draft: Draft, code: string, furniture: Own, hooks: Hook
     arc: Host.fn(([fields]) => arc(fields)),
     arcPoints: Host.fn(([fields]) => arcPoints(fields)),
     offset: Host.fn(([points, by]) => offset(points, by)),
+    cutAll: Host.fn(([names, cuts]) => {
+      const wanted = new Set(pick(names))
+      const given = draft.parts.filter((p) => wanted.has(p.name!))
+      const { parts, whole } = cutAll(given, cuts)
+      const text = wholeText(whole)
+      if (text) hooks.note?.(text)
+      const next = draft.parts.flatMap((p) => parts[given.indexOf(p)] ?? [p])
+      const twice = next.find((p, i) => next.findIndex((other) => other.name === p.name) < i)
+      if (twice) throw fail(`cutAll: there is a "${twice.name}" already, and one of the copies would be called so, too`)
+      draft.parts = next
+      return parts.flat().map((p) => p.name)
+    }),
     problems: Host.fn(() => designProblems(draft.parts, typeof draft.lift === 'number')),
     look: Host.fn(([wanted, of]) => {
       const angles = (wanted === undefined ? ['angle', 'front', 'left', 'back'] : [wanted].flat()).map(angleOf)

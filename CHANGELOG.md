@@ -22,6 +22,7 @@ All notable changes to **formhouse** are documented in this file.
 - **Fixed**, `formhouse/geo`: LoD2 buildings and the directions of their roofs lie where OSM and Overture have them (they were up to 5 m off, as UTM's north isn't true north), parts that adjoin within a wall are no longer lost, and the EPSG codes 5649, 5650, 5554 and 5556 are known as UTM.
 - **Fixed**: a drawn way with both ends in the sea stops at each shore, with a jetty at both (`broad-jetty`, `broad-jetty-2`).
 - **Fixed**, films: looks shorter than a quarter of a second, and what hangs on a door, are ready before the film plays. From summer to winter the lawn and the leaves fade instead of changing at the end, it stays light halfway, and at night the stars stay.
+- `cutAll(parts, cuts)` in all programs takes the same hole out of several parts at once: each part gets the cuts that go through it, a row made with `repeat` or `mirror` becomes one part for each copy, and only a cut that meets none of them is an error. In the workshop it is `cutAll(names, cuts)`.
 
 ## [0.38.0] - 2026-12-31
 

@@ -54,6 +54,7 @@ export const HOUSE_FUNCTIONS = [
   'arc',
   'arcPoints',
   'offset',
+  'cutAll',
   'quantities',
 ] as const
 

@@ -1,11 +1,11 @@
 /**
  * Types for the file of a piece, "armchair.prop.ts". `import type { Dice, OptionsOf, Where } from 'formhouse/piece'` also
- * tells an editor what `part`, `put`, `group`, `box`, `arc`, `arcPoints` and `offset` are, which are there in every such file.
+ * tells an editor what `part`, `put`, `group`, `box`, `arc`, `arcPoints`, `offset` and `cutAll` are, which are there in every such file.
  */
-import type { P2, P3, Part } from './house/schema.js'
+import type { Cut, P2, P3, Part } from './house/schema.js'
 import type { BoxBounds, Put, PutFields } from './props/program.js'
 
-export type { Joint, P2, P3, Part } from './house/schema.js'
+export type { Cut, Joint, P2, P3, Part } from './house/schema.js'
 export type { BoxBounds, Put, PutFields, Where } from './props/program.js'
 export type { Dice } from './sandbox/dice.js'
 export type { Options, OptionsOf } from './sandbox/options.js'
@@ -57,4 +57,9 @@ declare global {
   function arcPoints(fields: { center?: P2; radius: number | P2; from?: number; to?: number; steps?: number }): P2[]
   /** Shifts every edge of a 2D outline outwards (`by > 0`) or inwards (`by < 0`) with sharp corners. */
   function offset(points: P2[], by: number): P2[]
+  /**
+   * Takes the same shapes out of several parts, which it gives back: each gets what goes through it, the others stay as they are.
+   * A part with `mirror` or `repeat` that is cut becomes one for each copy, "slat 1" and so on.
+   */
+  function cutAll(parts: Part | PieceParts, cuts: readonly Cut[]): Part[]
 }
