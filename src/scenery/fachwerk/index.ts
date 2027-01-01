@@ -1,7 +1,7 @@
 /** The style `fachwerk`: a village of half-timbered houses. */
+import type { OptionValues } from 'madmanscript/options'
 import type { House, Opening, P2, Wall } from '../../house/schema.js'
 import { chance, cm, pick } from '../dice.js'
-import type { OptionValues } from '../../sandbox/options.js'
 import type { StylePlot, Style } from '../style.js'
 import { frameOf } from './frame.js'
 import { colorsFor, DOOR, GATE, type Options, OPTIONS, WINDOW } from './look.js'

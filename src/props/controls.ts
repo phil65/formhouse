@@ -1,5 +1,6 @@
+import { type OptionValues, textsOf, valuesOf } from 'madmanscript/options'
 import type { Control } from '../house/schema.js'
-import { AXES, type Option, type Options, type OptionValues, textsOf, valuesOf } from '../sandbox/options.js'
+import { AXES, type Option, type Options } from '../sandbox/options.js'
 import { isRecord } from '../sandbox/values.js'
 
 /** Fill in implicit measures on a piece file's declarations before checking or showing them. */

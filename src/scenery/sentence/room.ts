@@ -1,7 +1,8 @@
 /** A room of a sentence: which of the standard rooms it is, what is set there, and its look. See docs/weights.md. */
+import type { OptionValues } from 'madmanscript/options'
 import type { Look, Room, Weights } from '../../house/schema.js'
 import { STANDARD_ROOM } from '../../rooms/index.js'
-import type { Option, Options, OptionValues } from '../../sandbox/options.js'
+import type { Option, Options } from '../../sandbox/options.js'
 import { Answers, type Decide, type PlaceOptions, under } from './answers.js'
 import { choosing, type PlaceQuestion, same, UNSAID } from './asked.js'
 import { lookOf, lookQuestions } from './own.js'

@@ -3,7 +3,9 @@
  * functions an agent has (`growPlan`, `addRoom`, `split`, `add`, `set` …) from a small empty house. The same options and seed always give
  * the same house.
  */
-import type { Runtime } from 'psychoscript'
+import { CodeError, type Functions, type Generator, generatorOf } from 'madmanscript'
+import { chance, type OptionValues } from 'madmanscript/options'
+import { isOurs } from '../sandbox/ours.js'
 import { runTool } from '../agent/script.js'
 import { NO_VIEW } from '../agent/no-view.js'
 import { HOUSE_TIMEOUT } from '../agent/program.js'
@@ -13,10 +15,7 @@ import { HouseStore } from '../house/store.js'
 import { MATERIAL_NAMES } from '../house/surface.js'
 import { type Meta, metaIn } from '../meta.js'
 import type { ReadProp } from '../props/fill.js'
-import { CodeError } from '../sandbox/code.js'
-import { chance } from '../sandbox/dice.js'
-import { type Generator, generatorOf } from '../sandbox/generator.js'
-import { type Options, optionsIn, type OptionValues } from '../sandbox/options.js'
+import { type Options, optionsIn } from '../sandbox/options.js'
 import { plainText, type Work } from './program.js'
 import { StyleError, type StyleProblem } from './reasons.js'
 
@@ -102,7 +101,12 @@ export class HouseProgram {
   static async read(text: string, { timeout = HOUSE_TIMEOUT, signal }: Work = {}): Promise<HouseProgram> {
     const most = Math.min(timeout, HOUSE_TIMEOUT)
     try {
-      const generator = generatorOf(text, { timeout: most, most: LARGEST, globals: HOUSE_FUNCTIONS })
+      const generator = generatorOf(text, {
+        trusted: isOurs(text),
+        timeout: most,
+        most: LARGEST,
+        during: HOUSE_FUNCTIONS,
+      })
       signal?.throwIfAborted()
       const found = await generator.constants(['options', 'meta'], { timeout: most, signal })
       const { options, wrong } = optionsIn(found.options)
@@ -133,12 +137,11 @@ export class HouseProgram {
     const store = new HouseStore({ original: look ? { ...blank, look } : blank })
     const until = performance.now() + timeout
     const late = () => new StyleError([problem(`it isn't done after ${Math.round(timeout / 1000)} s`)])
-    const run = async (all: Runtime.Globals) => {
+    const run = async (functions: Functions) => {
       signal?.throwIfAborted()
       const left = Math.min(HOUSE_TIMEOUT, until - performance.now())
       if (left <= 0) throw late()
-      const globals = Object.fromEntries(HOUSE_FUNCTIONS.flatMap((one) => (all[one] ? [[one, all[one]]] : [])))
-      await this.generator.make(set, (roll) => chance(seed, roll), { timeout: left, signal, globals })
+      await this.generator.make(set, (roll) => chance(seed, roll), { timeout: left, signal, functions })
       return { value: undefined, logs: [] }
     }
     // The pieces that come along need nobody to read them

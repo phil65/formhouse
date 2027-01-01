@@ -4,6 +4,14 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- Programs now run through madmanscript. In `formhouse/program`, replace `generatorOf(text, { globals: names, … })` with
+  `generatorOf(text, { during: names, … })` and pass `functions` in place of `globals` to `make`. Functions given to
+  `generatorOf` itself are also available while reading constants. Generators now have `globals()` and `together()`.
+  The entry exports the types `Functions` and `GeneratorOptions`. The base `CodeError` type no longer declares `twice`,
+  and `fail(message)` returns an `Error`. The new `trusted` option skips the regular expression guard for verified texts.
+- In `formhouse/agent`, the callback of `runProgram` returns ordinary functions that take their arguments one by one.
+  Pass plain data such as arrays in the third argument as `{ data: { rooms } }`.
+
 ## [0.40.0] - 2027-01-01
 
 - [`formhouse/geo`](docs/geo.md) no longer makes a gable of every roof the map doesn't name: one-storey buildings, garages and wide commercial buildings get a flat one, and all do where the named roofs are mostly flat or with `usualRoof: 'flat'`. `guessRoofs` is that step by itself, and `roof.guessed` says which ones are guesses. Flat roofs without a surface are gravel instead of tiles.

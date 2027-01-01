@@ -9,7 +9,7 @@ the walls. TypeScript, three.js for the pictures.
   walls take their rooms along, stairs open the floor above them, cables find their way around doors.
 - **It looks like a house**: walls with real openings, roofs that join, some 70 kinds of furniture, computed textures,
   sun and shadows by month and hour. Any piece can also be described by its parts.
-- **Tools for an agent**: it writes small programs that run in a sandbox ([psychoscript](https://github.com/phil65/psychoscript)),
+- **Tools for an agent**: it writes small programs that run in a sandbox ([madmanscript](https://github.com/phil65/madmanscript)),
   all or nothing, and looks at pictures of what it did.
 - **Answers about a real house**: areas and [how much of everything](docs/quantities.md), floor plans to print, circuits
   and what may hang on them, and whether the sofa gets up the stairs.
@@ -22,7 +22,7 @@ It needs Node 24 or newer: the programs of an agent don't run in an older one.
 
 `three` is only needed for the entries that draw. Metres and degrees everywhere; x is east, y is north, z is up.
 
-| Entry | What is in it | Needs |
+| Entry | What is in it | Also needs |
 | --- | --- | --- |
 | `formhouse` | format, checks, edits, undo, places, stairs, plans, quantities, cables, circuits, ways, films | nothing |
 | `formhouse/agent` | tools, prompts and guides for an agent | nothing |

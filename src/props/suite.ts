@@ -1,11 +1,12 @@
 /** Runs the file of a furniture suite: options, and a function that gives back things, minimum floor footprint and drop order. */
+import { CodeError, fail, type Generator, generatorOf, type Help, NO_FUNCTION, type RunOptions } from 'madmanscript'
+import type { OptionValues } from 'madmanscript/options'
+import { isOurs } from '../sandbox/ours.js'
 import type { Place } from '../house/place.js'
 import type { PropFault } from '../house/props.js'
 import { isRecord } from '../house/shapes.js'
 import type { P2, Rect } from '../house/schema.js'
-import { CodeError, fail, type RunOptions } from '../sandbox/code.js'
-import { type Generator, generatorOf, type Help, NO_FUNCTION } from '../sandbox/generator.js'
-import { type Options, optionsIn, type OptionValues } from '../sandbox/options.js'
+import { type Options, optionsIn } from '../sandbox/options.js'
 import { got } from '../sandbox/words.js'
 import { type About, aboutOf, NoTime, ONE, rounded } from './program.js'
 import { type Listed, type ThingFields, wrongThing, type ZoneWall } from './room.js'
@@ -69,6 +70,7 @@ const broken = (...faults: PropFault[]): SuiteRun => ({ minSize: [0, 0], drop: [
 export async function suiteProgramOf(text: string, limits: RunOptions = {}): Promise<SuiteProgram | PropFault[]> {
   try {
     const generator = generatorOf(text, {
+      trusted: isOurs(text),
       timeout: ONE,
       most: LARGEST,
       helpers: HELPERS,

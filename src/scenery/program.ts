@@ -1,13 +1,13 @@
 /** A style somebody has written: a program that makes one house a plot. It runs in a sandbox, plot after plot. */
+import { CodeError, type Generator, generatorOf, type Signal } from 'madmanscript'
+import { chance, type OptionValues } from 'madmanscript/options'
+import { isOurs } from '../sandbox/ours.js'
 import { checkHouse } from '../house/check.js'
 import { isRecord } from '../house/shapes.js'
 import type { House } from '../house/schema.js'
 import { Kept } from '../kept.js'
-import { CodeError, type Signal } from '../sandbox/code.js'
-import { chance } from '../sandbox/dice.js'
 import { type Meta, metaIn } from '../meta.js'
-import { type Generator, generatorOf } from '../sandbox/generator.js'
-import { type Options, optionsIn, type OptionValues } from '../sandbox/options.js'
+import { type Options, optionsIn } from '../sandbox/options.js'
 import { got, joined } from '../sandbox/words.js'
 import type { Turns } from '../steps.js'
 import { misfit } from './fit.js'
@@ -130,7 +130,7 @@ export class Program {
   static async read(text: string, work: Work = {}): Promise<Program> {
     const timeout = Math.min(ONE, work.timeout ?? ALL)
     try {
-      const generator = generatorOf(text, { timeout, most: LARGEST })
+      const generator = generatorOf(text, { trusted: isOurs(text), timeout, most: LARGEST })
       work.signal?.throwIfAborted()
       const limits = { timeout, signal: work.signal }
       const names = ['room', 'options', 'ground', 'water', 'outside', 'hears', 'meta']

@@ -1,6 +1,6 @@
 /** What a decision model has said about a sentence, for a place, a home and a room alike. */
+import type { Signal } from 'madmanscript'
 import type { Look, Weights } from '../../house/schema.js'
-import type { Signal } from '../../sandbox/code.js'
 import { type PlaceQuestion, UNSAID } from './asked.js'
 
 /** An `AbortSignal`, where there are types of one. */

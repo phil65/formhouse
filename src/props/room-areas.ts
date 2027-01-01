@@ -1,6 +1,6 @@
+import { fail } from 'madmanscript'
 import type { Place } from '../house/place.js'
 import type { Rect, Side } from '../house/schema.js'
-import { fail } from '../sandbox/code.js'
 import type { RoomWhere } from './room.js'
 
 export interface Strips {

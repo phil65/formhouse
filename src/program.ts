@@ -10,18 +10,30 @@
  *
  * What it throws is a `CodeError` with the line of the text. What the data are is up to the host: check them.
  */
-export { CodeError, fail, type RunOptions, type Signal } from './sandbox/code.js'
-export { chance, type Dice } from './sandbox/dice.js'
-export { generatorOf, NO_FUNCTION, type Generator, type Help } from './sandbox/generator.js'
+import { schemaOf as schema } from 'madmanscript/options'
+import type { Options, OptionsSchema } from './sandbox/options.js'
+
 export {
+  CodeError,
+  fail,
+  type Functions,
+  type Generator,
+  generatorOf,
+  type GeneratorOptions,
+  type Help,
+  NO_FUNCTION,
+  type RunOptions,
+  type Signal,
+} from 'madmanscript'
+export {
+  chance,
+  type Dice,
   MOST_OPTIONS,
   optionFaults,
-  optionsIn,
-  schemaOf,
-  valuesOf,
-  type Option,
-  type Options,
   type OptionsOf,
-  type OptionsSchema,
   type OptionValues,
-} from './sandbox/options.js'
+  valuesOf,
+} from 'madmanscript/options'
+export { optionsIn, type Option, type Options, type OptionsSchema } from './sandbox/options.js'
+
+export const schemaOf: (options: Options) => OptionsSchema = schema

@@ -2,9 +2,9 @@
  * Looks: a few names for colors and more that every program hears, whatever level it is on, and which file stands for a
  * kind of thing. And what may be written as a look, or as changes by hand.
  */
+import { chance } from 'madmanscript/options'
 import { isStandard, STANDARD } from '../pieces/index.js'
 import { isStandardRoom, STANDARD_ROOM } from '../rooms/index.js'
-import { chance } from '../sandbox/dice.js'
 import { closest, isRecord } from '../sandbox/values.js'
 import { metaIn } from '../meta.js'
 import { roomAt } from './plan.js'

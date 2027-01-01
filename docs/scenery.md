@@ -634,8 +634,8 @@ words. `checkScenery(scenery, { styles: ['coast.style.ts'] })` takes these names
 `adobe` proposes the ground `desert` with a lake and `log` `snow`; both also stand on another `kind`. `STYLES` has all names, `await styleText('coast')` the text of one, to show, copy and change.
 They are in `styles/`; `bun scripts/styles.ts` makes modules of them, which are only loaded when somebody asks for one.
 
-The part that isn't about houses is in `src/sandbox/`: `generatorOf(text, limits)` runs any file with `export default function
-(input, dice)` and constants beside it.
+Formhouse runs styles with `generatorOf(text, limits)` from madmanscript. Hosts can use the same function for
+[files of their own](programs.md#kinds-of-your-own).
 
 ## Options of a style
 

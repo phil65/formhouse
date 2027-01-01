@@ -1,9 +1,9 @@
 /** The way back: a piece that is in a house, as the text of a file. */
+import { isMultiple, MOST_OPTIONS, type OptionValues } from 'madmanscript/options'
 import { BY_ITSELF } from '../house/look.js'
 import type { Prop } from '../house/props.js'
 import type { Changes, Control, HouseObject, Look, Part, Product, Recipe } from '../house/schema.js'
 import { named } from '../house/workshop.js'
-import { isMultiple, MOST_OPTIONS, type OptionValues } from '../sandbox/options.js'
 import { runProps, USUAL_HIGH } from './fill.js'
 
 export type PropText =
@@ -96,7 +96,7 @@ async function fromRecipe(recipe: Recipe, meta: string): Promise<Exclude<PropTex
       ...(changes && { changes }),
     }
   }
-  const { globalsOf } = await import('../sandbox/code.js')
+  const { globalsOf } = await import('madmanscript')
   const used = steps.map(globalsOf)
   const missing = ONLY_THERE.find((name) => used.flat().includes(name))
   if (missing) return `its programs use ${missing}(), which only the workshop has`

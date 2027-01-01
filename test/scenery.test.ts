@@ -17,7 +17,7 @@ import { chance } from '../src/scenery/dice.js'
 import { FACHWERK } from '../src/scenery/fachwerk/index.js'
 import { nearestOn } from '../src/scenery/ground.js'
 import { layoutOf } from '../src/scenery/layout.js'
-import { valuesOf } from '../src/sandbox/options.js'
+import { valuesOf } from 'madmanscript/options'
 import { grow as growRules, type Rule, type Thing } from '../src/scenery/rules.js'
 import type { Box } from '../src/scenery/schema.js'
 
@@ -100,7 +100,7 @@ describe('the same file', () => {
 })
 
 test('nothing is reckoned with powers and lengths in which engines differ', async () => {
-  // In a style `Math` is steady (`src/sandbox/generator.ts`), only `**` is as the engine has it.
+  // In a style `Math` is steady (`madmanscript`), only `**` is as the engine has it.
   const broken = /\*\*(?!\s*\d+(?![\d.]))/
   for (const [folder, wrong] of [
     ['src/scenery', new RegExp(`Math\\.(hypot|pow|cbrt)\\b|${broken.source}`)],

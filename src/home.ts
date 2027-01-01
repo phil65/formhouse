@@ -23,8 +23,8 @@ import type {
 } from './scenery/plans/index.js'
 
 export type { P2, P3, Side } from './house/schema.js'
-export type { Dice } from './sandbox/dice.js'
-export type { Options, OptionsOf } from './sandbox/options.js'
+export type { Dice, OptionsOf } from 'madmanscript/options'
+export type { Options } from './sandbox/options.js'
 export type {
   Division,
   NewRoom,

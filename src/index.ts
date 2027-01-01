@@ -280,7 +280,8 @@ export {
 } from './props/standard.js'
 export { findInStock, type Level, type Meta, ROLES, rolesOf, type StockItem, type StockWish, TAGS } from './meta.js'
 export { stockItem } from './meta-file.js'
-export type { Option, Options, OptionsOf, OptionsSchema, OptionValues } from './sandbox/options.js'
+export type { Option, Options, OptionsSchema } from './sandbox/options.js'
+export type { OptionsOf, OptionValues } from 'madmanscript/options'
 export { type PropText, propText } from './props/text.js'
 
 // Pieces of one's own, as parts
