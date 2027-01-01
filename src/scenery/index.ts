@@ -80,6 +80,7 @@ export { findInStock, type Meta, type StockItem, type StockWish } from '../meta.
 export type { Dice } from '../sandbox/dice.js'
 export type { Option as StyleOption, Options as StyleOptions, OptionsOf, OptionsSchema } from '../sandbox/options.js'
 export { type StyleProblem, styleLines } from './reasons.js'
+export { pavingAt, type Paving, type Paved, type Kerb } from './paved.js'
 export { depthAt, standAt } from './stand.js'
 export type { WaterSaid, WaterWords } from './water/words.js'
 export type { OutsideWords } from './outside/words.js'

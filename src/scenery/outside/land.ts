@@ -56,6 +56,7 @@ export function* fieldsOf(site: Site): Steps<Field[]> {
       (site.layout.streets && [at, ...around].some((p) => site.isPaved(p)))
     )
       continue
+    if (site.meetsStreet({ ...box, half: [half[0] + HEDGE + 0.6, half[1] + HEDGE + 0.6] })) continue
     if (edgeOf(box).some((p) => site.offWays(p) < OFF.way)) continue
     if (site.layout.streets?.rails?.some((rail) => railMeetsBox(rail.line, box, (rail.gauge ?? 1.435) / 2 + 1.5)))
       continue

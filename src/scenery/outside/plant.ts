@@ -29,7 +29,7 @@ export function shelter(site: Site, trees: Tree[], { gardens, fields, things }: 
       const x = dx ? (dx > 0 ? e + 1 : w - 1) : w + (e - w) * t
       const y = dy ? (dy > 0 ? n + 1 : s - 1) : s + (n - s) * t
       const at = toPlan([x, y]).map(mm) as P2
-      if (farFrom(plot, at) > 0 || site.isPaved(at) || !site.isFree(at, 0.55, 0.15)) continue
+      if (farFrom(plot, at) > 0 || site.onStreet(at) || site.isPaved(at) || !site.isFree(at, 0.55, 0.15)) continue
       if (
         gardens.some(({ bed }) => bed && farFrom(bed, at) < 0.6) ||
         [...fields, ...things].some((box) => farFrom(box, at) < 0.7)

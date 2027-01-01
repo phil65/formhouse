@@ -2,7 +2,7 @@
 import type { P2, Surface } from '../house/schema.js'
 import { got, joined } from '../sandbox/words.js'
 import { bumps, reach, smooth } from './dice.js'
-import type { Ground, Grown, Tree } from './schema.js'
+import type { Ground, Grown, Tree, Way } from './schema.js'
 
 export const GROUND_KINDS = ['meadow', 'beach', 'heath', 'desert', 'snow'] as const
 export type GroundKind = (typeof GROUND_KINDS)[number]
@@ -50,6 +50,39 @@ interface Kind {
 }
 
 const ASPHALT: Kind['city'] = { way: 'concrete:#63676b', walk: 'concrete:#c2beb5', middle: '#d8ab3c', lines: '#e8e6de' }
+
+const roads: Record<string, Surface> = {
+  concrete: 'concrete',
+  sett: 'paving:#8f8a82',
+  gravel: 'gravel',
+  sand: 'sand',
+  earth: 'sand:#987759',
+}
+const snowy: Record<string, Surface> = {
+  concrete: 'snow:#d1d5d9',
+  sett: 'snow:#c7c7c6',
+  gravel: 'snow:#cdd0d2',
+  sand: 'snow:#dbd6ca',
+  earth: 'snow:#c9c1b6',
+}
+
+export const kerbstone = ({ kind }: Ground) => (kind === 'snow' ? 'snow:#e9eaec' : 'concrete:#d5d1c8')
+
+export function roadSurface(grown: Grown, way: Way): Surface {
+  const { ground, city, paths, layout } = grown
+  const { kind = 'meadow' } = ground
+  const { surface } = way
+  const asphalt = KINDS[kind].city.way
+  const made = groundSurfaces(ground, city)
+  if (surface) {
+    if (surface === 'asphalt') return asphalt
+    if (surface === 'paving') return made.square
+    return Object.hasOwn(roads, surface) ? (kind === 'snow' ? snowy : roads)[surface]! : surface
+  }
+  if (way.levels) return made.square
+  if (!way.is || way.is === 'footpath' || paths?.includes(way.id)) return made.way
+  return layout?.frontage === 'garden' && !ground.unpaved ? asphalt : made.square
+}
 
 export const KINDS: Record<GroundKind, Kind> = {
   meadow: {

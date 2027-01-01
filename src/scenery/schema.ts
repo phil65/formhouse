@@ -2,6 +2,7 @@
  * A scenery: a whole village from a small file, and what grows from it. Plain data, no three.js types. Metres and
  * degrees as in a house: x = east, y = north; a paved square lies around [0, 0], the ways lead out from it.
  */
+import type { Paving } from './paved.js'
 import type { Changes, House, Look, P2, Part, Rect, Surface } from '../house/schema.js'
 import type { Climate } from './climate.js'
 import type { Brush, Species } from './species.js'
@@ -382,6 +383,7 @@ export interface Region {
 }
 
 export interface Grown {
+  paving?: Paving
   /** The ground of free houses, smallest first. */
   regions?: Region[]
   /** Before water changes the ways. */

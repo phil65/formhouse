@@ -28,9 +28,9 @@ const list = (one: Test, min: number, max: number) =>
       }
     },
   )
-const items = (shape: Shape, min: number, max: number) =>
+const items = (shape: Shape, min: number, max: number, rules = {}) =>
   list(
-    test(schemaOf(shape), (v) => (isRecord(v) ? undefined : 'an object')),
+    test({ ...schemaOf(shape), ...rules }, (v) => (isRecord(v) ? undefined : 'an object')),
     min,
     max,
   )
@@ -94,7 +94,10 @@ export const PARTS: Record<string, Shape> = {
         number(0, 0.2),
         'Height of the pavement in metres, 0.12 by default. Zero continues the road surface.',
       ),
-      surface: field(surface, 'Asphalt, concrete, sett, paving, gravel, sand, earth or a material of the road.'),
+      surface: field(
+        surface,
+        'Road surface, one of asphalt, concrete, sett, paving, gravel, sand, earth or a material of the road.',
+      ),
       wide: field(number(1, 20), 'In metres, by default four.'),
       until: field(id, 'Where it ends, its own id for a dead end.'),
       through: field(
@@ -161,13 +164,24 @@ export const PARTS: Record<string, Shape> = {
     needed: ['id', 'line'],
   },
 }
+const roadRules = {
+  dependentRequired: { kerb: ['walk'] },
+  allOf: [
+    {
+      if: { required: ['is'], properties: { is: { enum: ['footpath', 'stairs'] } } },
+      then: { properties: { walk: false, kerb: false } },
+    },
+    { if: { required: ['is'], properties: { is: { const: 'stairs' } } }, then: { properties: { surface: false } } },
+  ],
+}
+
 export const DRAWING: Shape = {
   fields: {
     houses,
     square: outline,
     frontage: field(choice('garden', 'row'), 'Groups behind grass verges or a continuous row along the street.'),
     canals: field(items(PARTS.canals!, 1, 32), 'Level waterways with stone walls. Ways crossing them get bridges.'),
-    ways: field(items(PARTS.ways!, 1, 80), 'The streets. Crossings share a point.'),
+    ways: field(items(PARTS.ways!, 1, 80, roadRules), 'The streets. Crossings share a point.'),
     open: field(items(PARTS.open!, 1, 40), 'The first is the square inside the ground.'),
     sites: field(items(PARTS.sites!, 0, 40), 'Land set aside for large buildings.'),
     plots: field(items(PARTS.plots!, 0, 1200), 'Left out, plots line the ways.'),

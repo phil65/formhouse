@@ -57,7 +57,7 @@ function pathOf({ door, isBlocked, isYard, toPlan }: Around, site: Site): Garden
   for (let far = STEP; far < LONGEST; far += STEP) {
     const p: P2 = [first[0], first[1] - far]
     const on = toPlan(p)
-    const isThere = site.isPaved(on) || site.isOnWay(on, LEVEL)
+    const isThere = site.onStreet(on) || site.isPaved(on) || site.isOnWay(on, LEVEL)
     if (isThere) {
       if (start[1] - p[1] < 0.4) return undefined
       const line = start === first && first !== at ? [at, first, p] : [start, p]
@@ -122,7 +122,10 @@ function borderOf(
   const [left, right] = [ground[0] + INSET, ground[2] - INSET]
   const back = ground[3] - INSET
   const across = [0, 0.25, 0.5, 0.75, 1].map((t) => left + (right - left) * t)
-  const isOff = (y: number) => across.every((x) => site.offWays(toPlan([x, y])) >= OFF && !site.isPaved(toPlan([x, y])))
+  const isOff = (y: number) =>
+    across.every(
+      (x) => site.offWays(toPlan([x, y])) >= OFF && !site.onStreet(toPlan([x, y])) && !site.isPaved(toPlan([x, y])),
+    )
   const verge = site.layout.streets?.frontage === 'garden'
   let front = verge ? ground[1] + INSET : ground[1] - 2
   while (!verge && front < walls[1] && !isOff(front)) front += STEP
@@ -162,6 +165,7 @@ function borderOf(
       !site.isInside(p, 1) ||
       !site.isDry(p) ||
       site.offWays(p) < 0.5 ||
+      site.meetsStreet({ at: p, rotation: 0, half: [0.3, 0.3] }) ||
       site.isPaved(p) ||
       site.isAtHouse(p, 0.1, around) ||
       (path !== undefined && nearestOn(path.line, p).far < gap)
@@ -205,7 +209,7 @@ function bedOf(around: Around, site: Site, seed: string): Field | undefined {
     const at = toPlan([x, y]).map(mm) as P2
     const half: P2 = [mm(wide / 2), mm(deep / 2)]
     const bed = { at, rotation: plot.rotation, half }
-    if (site.trees.some((tree) => farFrom(bed, tree.at) < 0.8)) continue
+    if (site.meetsStreet(bed) || site.trees.some((tree) => farFrom(bed, tree.at) < 0.8)) continue
     const rows = Math.round(wide / 0.55)
     const soil = pick(SOILS, seed, 'soil')
     const strips = Array.from({ length: 2 * rows + 1 }, (_, i) =>

@@ -10,7 +10,6 @@ import { mm, reach } from './dice.js'
 import { KINDS as GROUNDS } from './kinds.js'
 import { isParked, STREET_KINDS } from './outside/ids.js'
 import type { Block, City, Grown, Lot, Outside, Plot, Tree, Water, Waters, Way } from './schema.js'
-
 import { roadDetails } from './ways.js'
 
 const metres = ([x, y]: P2) => `[${Math.round(x)}, ${Math.round(y)}]`
