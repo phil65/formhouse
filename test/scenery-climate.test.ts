@@ -153,7 +153,7 @@ test('two hundred trees stay within the cost of leafy trees', async () => {
     const grown = await grow({ ...town, climate, trees: 200 })
     expect(grown.trees).toHaveLength(200)
     const trees = buildTrees(grown, lib)
-    expect(trees.length).toBeLessThanOrEqual(2)
+    expect(trees.length).toBeLessThanOrEqual(3)
     expect(cost(trees)).toBeLessThan(cost(leafy))
   }
 })
@@ -172,4 +172,23 @@ test('only folded leaves keep their outward normals on the back of a painted tre
   expect(shader.fragmentShader).toContain(
     '#include <normal_fragment_begin>\nif (keepNormal > 0.5) normal = nonPerturbedNormal = normalize(vNormal)',
   )
+})
+
+test('nearby trees share one bark mesh and distant wood stays untextured', () => {
+  const trees = (['oak', 'birch', 'spruce'] as const).map((species) => ({ ...village.trees[0]!, species }))
+  const place = { ...village, trees }
+  const far = buildTrees(place, lib, false)
+  expect(far).toHaveLength(1)
+  expect(far[0]!.geometry.hasAttribute('uv')).toBe(false)
+  const near = buildTrees(place, lib, trees[0]!.at)
+  const bark = lib.get('@bark') as THREE.MeshStandardMaterial
+  const trunks = near.filter((m) => m.material === bark)
+  expect(trunks).toHaveLength(1)
+  expect(bark.map).toBe((lib.get('bark') as THREE.MeshStandardMaterial).map)
+  expect(bark.normalMap).toBeTruthy()
+  expect(bark.vertexColors).toBe(true)
+  const { position, uv, color } = trunks[0]!.geometry.attributes
+  expect(uv!.count).toBe(position!.count)
+  expect(color!.array.some((n) => n > 0.7)).toBe(true)
+  expect(color!.array.some((n) => n < 0.1)).toBe(true)
 })

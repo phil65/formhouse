@@ -12,6 +12,7 @@ import { CATALOG, objectSize } from '../../house/catalog.js'
 import { isOpen } from '../../house/joints.js'
 import type { HouseObject, Joint, Scene, Surface } from '../../house/schema.js'
 import { deepen, GLOSS, PAINT, parseColor, plainColor, surfaceColor } from '../materials.js'
+import { barkWidth } from '../scenery/branches.js'
 import { hungOn, moveLeaf } from '../moving.js'
 import type { Materials } from '../types.js'
 
@@ -310,7 +311,15 @@ export class Kit {
       part = part.toNonIndexed()
       geometry.dispose()
     }
-    if (kind === 'textured') metreUvs(part, typeof skin === 'string' ? skin : '', this.#count++)
+    if (kind === 'textured') {
+      const surface = typeof skin === 'string' ? skin : ''
+      if (geometry instanceof THREE.CylinderGeometry && /^bark(:|$)/.test(surface)) {
+        const { radiusBottom, height } = geometry.parameters
+        const width = barkWidth(radiusBottom)
+        const uv = part.attributes.uv!
+        for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * width, uv.getY(i) * height)
+      } else metreUvs(part, surface, this.#count++)
+    }
     part.applyMatrix4(this.#matrix.clone().multiply(transform(at, rot)))
     if (color) tint(part, color)
     for (const name of Object.keys(part.attributes)) {

@@ -5,6 +5,7 @@ import { paintLeaves } from '../src/build/leaves.js'
 import { chance } from '../src/scenery/dice.js'
 import { Branches, slots } from '../src/build/scenery/branches.js'
 import { fronds } from '../src/build/scenery/shoots.js'
+import { buildTrees } from '../src/build/scenery/trees.js'
 import type { Materials } from '../src/build/types.js'
 import {
   checkScenery,
@@ -71,6 +72,7 @@ describe('leafy trees', () => {
         trunk: 0.25,
         radius: 2.5,
         wood,
+        timber: wood,
         leaves: new THREE.Color('#2d5a27'),
         bark: new THREE.Color('#6b4e38'),
         roll: () => 0.5,
@@ -171,4 +173,50 @@ test('shoots cover each height band and sector once, with a seeded order', () =>
   expect(sectors(3).sort()).toEqual(bands)
   expect(sectors(3)).not.toEqual(sectors(4))
   expect(spread(3)).toEqual(spread(3))
+})
+
+test('bark meets itself on a taper and keeps its scale along a bend', () => {
+  const wood = new Branches(true)
+  const color = new THREE.Color('#65503d')
+  const root = new THREE.Vector3()
+  const fork = new THREE.Vector3(0, 3, 0)
+  const tip = new THREE.Vector3(3, 7, 0)
+  wood.stem(
+    [
+      [root, 0.34],
+      [fork, 0.19],
+      [tip, 0.04],
+    ],
+    color,
+    6,
+  )
+  wood.limb(fork, tip, 0.05, 0.02, color, 5)
+  const { position, normal, uv } = wood.mesh(lib.get('@bark')).geometry.attributes
+  expect(uv!.count).toBe(position!.count)
+  for (const [first, last, width, length] of [
+    [0, 6, 2.1, 0],
+    [7, 13, 2.1, 3],
+    [14, 20, 2.1, 8],
+    [21, 26, 0.7, 0],
+    [27, 32, 0.7, 5],
+  ] as const) {
+    for (const data of [position!, normal!]) {
+      expect(new THREE.Vector3().fromBufferAttribute(data, first)).toEqual(
+        new THREE.Vector3().fromBufferAttribute(data, last),
+      )
+    }
+    expect(uv!.getX(first)).toBe(0)
+    expect(uv!.getX(last)).toBeCloseTo(width)
+    expect(uv!.getY(last)).toBeCloseTo(length)
+  }
+})
+
+test('leafy trees keep only distant trunks in the untextured instances', () => {
+  const tree = { ...leafy.trees[0]!, kind: 'round' as const }
+  const place = { ...leafy, trees: [tree, { ...tree, at: [100, 100] as [number, number] }] }
+  const meshes = buildTrees(place, lib, tree.at)
+  const plain = meshes.find((mesh) => mesh.material === lib.get('@paint')) as THREE.InstancedMesh
+  expect(plain.count).toBe(1)
+  expect(meshes.filter((mesh) => mesh.material === lib.get('@bark'))).toHaveLength(1)
+  expect(buildTrees(place, lib, false).some((mesh) => mesh.material === lib.get('@bark'))).toBe(false)
 })

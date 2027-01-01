@@ -4,11 +4,12 @@ import { blankHouse } from '../../house/blank.js'
 import type { HouseObject } from '../../house/schema.js'
 import { heightAt } from '../../scenery/ground.js'
 import type { Grown, Tree } from '../../scenery/schema.js'
-import { PAINT } from '../materials.js'
+import { PAINT, TREE_BARK } from '../materials.js'
 import { buildObject } from '../objects.js'
 import type { Materials } from '../types.js'
 import { atOnce, type Steps } from '../../steps.js'
-import { forest } from './growth.js'
+import { Branches } from './branches.js'
+import { forest, nearest } from './growth.js'
 import { isLeafy, leafyShapes } from './leafy.js'
 import { isWinter } from './winter.js'
 
@@ -254,23 +255,38 @@ function standing(grown: Grown, { at, size, rotation }: Tree): THREE.Matrix4 {
 }
 
 /** Crowns that are made of leaves, and their wood. */
-function leafyTrees(grown: Grown, lib: Materials): THREE.InstancedMesh[] {
+function leafyTrees(grown: Grown, lib: Materials, near: Set<Tree>, bark: Branches): THREE.InstancedMesh[] {
   const { material, depth } = lib.leaves!()
   return leafyShapes(
     grown.trees.filter((tree) => !tree.species && isLeafy(tree)),
     grown.foliage!,
   ).flatMap(({ leaves, wood, trees, colors }) => {
-    const pieces = wood.map(([from, to, thick, thin]) => limb(from.toArray(), to.toArray(), thick, thin))
     const crowns = new THREE.InstancedMesh(leaves, material, trees.length)
-    const trunks = new THREE.InstancedMesh(whole(pieces), lib.get(PAINT), trees.length)
+    crowns.castShadow = crowns.receiveShadow = true
+    const distant: THREE.Matrix4[] = []
+    const color = new THREE.Color(BARK)
     crowns.customDepthMaterial = depth
     for (const [i, tree] of trees.entries()) {
       const matrix = standing(grown, tree)
       crowns.setMatrixAt(i, matrix)
-      trunks.setMatrixAt(i, matrix)
+      if (near.has(tree)) {
+        for (const [a, b, r, end] of wood)
+          bark.limb(
+            a.clone().applyMatrix4(matrix),
+            b.clone().applyMatrix4(matrix),
+            r * tree.size,
+            end * tree.size,
+            color,
+            5,
+          )
+      } else distant.push(matrix)
       crowns.setColorAt(i, colors[i]!)
     }
-    for (const mesh of [crowns, trunks]) mesh.castShadow = mesh.receiveShadow = true
+    if (!distant.length) return [crowns]
+    const pieces = wood.map(([from, to, thick, thin]) => limb(from.toArray(), to.toArray(), thick, thin))
+    const trunks = new THREE.InstancedMesh(whole(pieces), lib.get(PAINT), distant.length)
+    distant.forEach((matrix, i) => trunks.setMatrixAt(i, matrix))
+    trunks.castShadow = trunks.receiveShadow = true
     return [crowns, trunks]
   })
 }
@@ -305,5 +321,13 @@ export function* treeSteps(
     mesh.castShadow = mesh.receiveShadow = true
     return [mesh]
   })
-  return [...simple, ...(isLeafed ? leafyTrees(grown, lib) : []), ...(yield* forest(grown, lib, focus))]
+  const near = nearest(
+    grown.trees.filter((tree) => tree.species || (isLeafed && isLeafy(tree))),
+    focus,
+  )
+  const bark = new Branches(true)
+  const leafy = isLeafed ? leafyTrees(grown, lib, near, bark) : []
+  const meshes = [...simple, ...leafy, ...(yield* forest(grown, lib, near, bark))]
+  if (bark.positions.length) meshes.push(bark.mesh(lib.get(TREE_BARK)))
+  return meshes
 }

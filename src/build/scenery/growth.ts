@@ -12,6 +12,8 @@ import { undergrowth, canes, fronds, ribs, whorls } from './shoots.js'
 
 export interface Plant {
   wood: Branches
+  /** Shares the painted mesh with foliage except on nearby trees. */
+  timber: Branches
   sprays?: Branches
   root: Point
   bark: THREE.Color
@@ -92,7 +94,7 @@ function hanging(plant: Plant, p: Point, r: number, drop: number, id: number) {
 }
 
 function spreading(plant: Plant, habit: Growth & { form: 'fork' }) {
-  const { wood, root, height, radius, start, trunk, angle, bark, roll, bare, close } = plant
+  const { wood, timber, root, height, radius, start, trunk, angle, bark, roll, bare, close } = plant
   const [c, s] = towards(habit.angle)
   const fork = out(root, angle, radius * 0.2 * roll(1), start)
   const knee = out(root, angle + 90, Math.min(trunk, radius * 0.09) * roll(2), start * 0.37)
@@ -101,7 +103,7 @@ function spreading(plant: Plant, habit: Growth & { form: 'fork' }) {
   const h = r * habit.loft
   const depth = height - start - h
   const leader = out(fork, angle + 140, radius * (0.1 + 0.18 * roll(3)), depth)
-  wood.stem(
+  timber.stem(
     [
       [root.clone().sub(up(0.32)), trunk * 1.25],
       [knee, trunk],
@@ -134,7 +136,7 @@ function spreading(plant: Plant, habit: Growth & { form: 'fork' }) {
     id: number,
   ) {
     const tip = out(base, direction, long, rise)
-    wood.limb(base, tip, width, width * 0.38, bark, close && order < 2 ? 5 : 3)
+    timber.limb(base, tip, width, width * 0.38, bark, close && order < 2 ? 5 : 3)
     if (order < (close ? 2 : 1)) {
       for (const sign of [-1, 1])
         branch(
@@ -160,28 +162,27 @@ function spreading(plant: Plant, habit: Growth & { form: 'fork' }) {
     const lift = Math.min(depth * (1 - t * 0.9), (length * s) / c)
     const elbow = out(from, a, length * 0.58, lift * 0.64)
     const thick = Math.min(trunk * 0.48, 0.27) * (1 - t * 0.65)
-    wood.limb(from, elbow, thick, thick * 0.65, bark, close ? 7 : 4)
+    timber.limb(from, elbow, thick, thick * 0.65, bark, close ? 7 : 4)
     const open = Math.min(1, habit.loft / 1.5)
     const rise = (leader.y - elbow.y) * (0.76 - open * 0.61 + 0.26 * roll(6, i))
     branch(elbow, a + habit.fork * (roll(7, i) - 0.5), length * 0.47, rise, thick * 0.72, 0, 10 + i)
   }
 }
 
-export function* forest(
-  grown: Grown,
-  lib: Materials,
-  focus: readonly [number, number] | false = [0, 0],
-): Steps<THREE.Mesh[]> {
-  const wood = new Branches()
-  const leaves = new Branches()
-  const trees = grown.trees.filter((tree) => tree.species)
+export function nearest(trees: Tree[], focus: readonly [number, number] | false = [0, 0]) {
   const distance = ({ at: [x, y] }: Tree) => (focus ? reach(x - focus[0], y - focus[1]) : Infinity)
-  const near = new Set(
+  return new Set(
     trees
       .filter((tree) => distance(tree) < 28)
       .sort((a, b) => distance(a) - distance(b))
       .slice(0, 8),
   )
+}
+
+export function* forest(grown: Grown, lib: Materials, near: Set<Tree>, bark: Branches): Steps<THREE.Mesh[]> {
+  const wood = new Branches()
+  const leaves = new Branches()
+  const trees = grown.trees.filter((tree) => tree.species)
   const snow = grown.ground.kind === 'snow'
   for (const tree of trees) {
     yield
@@ -193,6 +194,7 @@ export function* forest(
     const color = season === 'autumn' ? habit.autumn : season === 'spring' ? habit.blossom : undefined
     const plant: Plant = {
       wood,
+      timber: close ? bark : wood,
       root: new THREE.Vector3(at[0], heightAt(grown, at), -at[1]),
       angle: rotation,
       close,
@@ -228,8 +230,7 @@ export function* forest(
   for (const { at, size, rotation, brush } of grown.trees) {
     if (brush) undergrowth(wood, new THREE.Vector3(at[0], heightAt(grown, at), -at[1]), brush, size, rotation, snow)
   }
-  if (!wood.positions.length) return []
-  const meshes = [wood.mesh(lib.get(PAINT))]
+  const meshes = wood.positions.length ? [wood.mesh(lib.get(PAINT))] : []
   if (leaves.positions.length) {
     const { material, depth } = lib.leaves!()
     const mesh = leaves.mesh(material)

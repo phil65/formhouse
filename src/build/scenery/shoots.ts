@@ -20,7 +20,7 @@ function blade(wood: Branches, a: Point, b: Point, angle: number, wide: number, 
 export function whorls(plant: Plant, habit: Growth & { form: 'whorl' }) {
   const { root, angle, height, start, trunk, radius, wood, leaves, bark, roll, close, bare, snow } = plant
   const tip = root.clone().add(up(height))
-  wood.limb(root.clone().sub(up(0.3)), tip, trunk, 0.012, bark, close ? 9 : 5)
+  plant.timber.limb(root.clone().sub(up(0.3)), tip, trunk, 0.012, bark, close ? 9 : 5)
   const [c, s] = towards(habit.angle)
   const step = (height - start) / habit.tiers
   const white = new THREE.Color('#f3f5ff')
@@ -34,13 +34,13 @@ export function whorls(plant: Plant, habit: Growth & { form: 'whorl' }) {
       const length = width * (0.78 + 0.31 * roll(i, k + 10))
       const rise = Math.min(height + root.y - bough.y, (length * s) / c)
       const end = out(bough, a, length, rise)
-      if (close || bare) wood.limb(bough, end, trunk * 0.19 * (1 - t), 0.009, bark, 3)
+      if (close || bare) plant.timber.limb(bough, end, trunk * 0.19 * (1 - t), 0.009, bark, 3)
       if (bare) {
         if (close)
           for (let j = 1; j <= 6; j++) {
             const side = a + (j % 2 ? 47 : -47)
             const base = bough.clone().lerp(end, j / 7)
-            wood.limb(base, out(base, side, width * 0.37, step * 0.15), 0.018, 0.004, bark, 3)
+            plant.timber.limb(base, out(base, side, width * 0.37, step * 0.15), 0.018, 0.004, bark, 3)
           }
         continue
       }
@@ -94,7 +94,7 @@ export function fronds(plant: Plant) {
   for (let i = 0; i < n; i++) {
     const t = i / n
     const r = trunk * (1 - 0.45 * t)
-    wood.limb(stem(i ? t : -0.04), stem((i + 1) / n), r, r * (close ? 1.12 : 0.94), bark, close ? 9 : 6, true)
+    plant.timber.limb(stem(i ? t : -0.04), stem((i + 1) / n), r, r * (close ? 1.12 : 0.94), bark, close ? 9 : 6, true)
   }
   for (const [i, slot] of slots(17, (j) => roll(20, j)).entries()) {
     const a = angle + slot.angle
