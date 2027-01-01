@@ -101,15 +101,16 @@ const PART_FUNCTIONS = `- part(name, fields): makes a part, or changes only thes
 - move(names, [right, back, up]). turn(names, {about: [x, y, z], toward: [x, y, z]}): what is built upright over \`about\` leans so that its top points there (the head of a lamp); or {about, rotate: [x, y, z]}.`
 const PARAM_KINDS =
   'A number with {min, max, step} is a slider (metres or a whole count), "#rrggbb" a color, true or false a switch, {options: ["floral", "checked:#7a8f6a", "velvet:#5d6f4f"]} a list of up to 12. For each direction people may resize, mark one slider with axis: "width", "depth" or "height" for the full outer measure in metres. All your programs run again when a control changes. Add seats or boards as they fit and keep legs the same thickness.'
-const stoolProgram = ({ stool }: Examples) => `A stool with a cushion for each seat:
-const w = param("${stool.width}", 0.45, {min: 0.35, max: 1.8, axis: "width"}), n = Math.max(1, Math.round(w / 0.45))
-const padded = param("${stool.cushion}", true), fabric = param("${stool.fabric}", "checked", {options: ["checked", "floral", "velvet"]})
-const h = param("${stool.height}", 0.48, {min: 0.35, max: 0.75, axis: "height"}) - (padded ? 0.05 : 0)
-const W = "wood:#8a5a3c", x = w / 2 - 0.05
-part("${stool.seat}", {shape: "box", size: [w, 0.36, 0.035], round: 0.01, at: [0, 0, h - 0.035], surface: W})
-part("${stool.leg}", {shape: "box", size: [0.04, 0.04, h - 0.035], at: [x, 0.13, 0], mirror: "xy", surface: W})
-part("${stool.rung}", {shape: "box", size: [0.02, 0.22, 0.03], at: [x, 0, h * 0.4], mirror: "x", surface: W})
-if (padded) for (let i = 0; i < n; i++) part("${stool.cushion} " + (i + 1), {shape: "cushion", size: [w/n - 0.02, 0.34, 0.05], at: [(i + 0.5) * w/n - w/2, 0, h], surface: fabric})`
+const stoolProgram = ({
+  stool,
+}: Examples) => `Use the language: constants for the measures, \`repeat\` for slats and spokes, functions for what comes twice. A stool, with a cushion for each seat:
+const W = "wood:#8a5a3c", w = param("${stool.width}", 0.4, {min: 0.3, max: 1.6, axis: "width"}), b = w / 2, n = Math.max(1, Math.round(w / 0.42))
+const padded = param("${stool.cushion}", true), h = param("${stool.height}", 0.5, {min: 0.35, max: 0.8, axis: "height"}) - (padded ? 0.045 : 0)
+part("${stool.seat}", {shape: "box", size: [w, 0.32, 0.035], round: 0.015, at: [0, 0, h - 0.035], surface: W})
+part("${stool.leg}", {shape: "tube", path: [[b - 0.07, -0.1, h - 0.03], [b - 0.02, -0.14, 0]], thick: 0.035, top: 0.75, foot: true, mirror: "xy", surface: W})
+part("${stool.rung}", {shape: "tube", path: [[b - 0.045, -0.12, h * 0.45], [b - 0.045, 0.12, h * 0.45]], thick: 0.02, mirror: "x", surface: W})
+const fabric = param("${stool.fabric}", "checked", {options: ["checked", "floral", "velvet"]})
+if (padded) for (let i = 0; i < n; i++) part("${stool.cushion} " + (i + 1), {shape: "cushion", size: [w / n - 0.04, 0.27, 0.05], at: [(i + 0.5) * w / n - b, 0, h - 0.005], surface: fabric})`
 const partRules = (materials: string[]) => `# Parts
 ${PARTS_GUIDE}
 

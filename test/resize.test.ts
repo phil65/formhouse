@@ -27,22 +27,21 @@ async function workshop(code: string, values = {}) {
 
 test('the stool in the prompt gains seats, keeps its legs, and comes back in one undo step', async () => {
   const prompt = workshopPrompt('', { examples: GERMAN_EXAMPLES })
-  const code = prompt.slice(prompt.indexOf('const w = param('), prompt.indexOf('\npiece({name:'))
+  const code = prompt.slice(prompt.indexOf('const W = "wood'), prompt.indexOf('\npiece({name:'))
   const house = await workshop(code, { Stoff: 'velvet' })
   const store = new HouseStore({ original: house })
-  for (const width of [0.9, 1.791]) {
+  for (const width of [0.9, 1.241]) {
     const from = store.house
     const result = await resizeObject(from, PIECE, { width })
     store.commit(result.house, 'wider', 'drag', from)
   }
   const piece = onBench(store.house)!
-  expect(piece.recipe!.values).toEqual({ Breite: 1.79, Stoff: 'velvet' })
+  expect(piece.recipe!.values).toEqual({ Breite: 1.24, Stoff: 'velvet' })
   expect(piece.size).toBeUndefined()
-  expect(piece.parts!.filter((p) => p.surface === 'velvet')).toHaveLength(4)
-  expect(piece.parts!.find((p) => p.name === 'Bein')).toEqual(
-    expect.objectContaining({ size: [0.04, 0.04, expect.any(Number)] }),
-  )
-  const back = await resizeObject(store.house, PIECE, { width: 0.45 })
+  expect(piece.parts!.filter((p) => p.surface === 'velvet')).toHaveLength(3)
+  expect(piece.parts!.find((p) => p.name === 'Bein')).toMatchObject({ thick: 0.035 })
+  expect(partsSize(piece.parts!)[0]).toBeCloseTo(1.24, 2)
+  const back = await resizeObject(store.house, PIECE, { width: 0.4 })
   expect(back.house).toEqual(house)
   store.undo()
   expect(store.house).toEqual(house)
