@@ -688,7 +688,8 @@ export function analyzeRoofSurfaces(
   // Flat roof check: area-weighted slope < 4°
   const tilted = planes.filter((p) => p.slope >= 4)
   const tiltedArea = tilted.reduce((s, p) => s + p.area, 0)
-  const isFlat = avgSlope < 4 || tiltedArea < totalArea * 0.12
+  // Without a kind from the source (a mixed roof, say), the larger part decides: one sloping bay makes no gable of a hall.
+  const isFlat = avgSlope < 4 || tiltedArea < totalArea * (hintType ? 0.12 : 0.5)
 
   // Mansard check: 2 distinct slope bands (steep lower > 52° and flatter upper < 45° sitting above the steep skirt)
   const steepPlanes = planes.filter((p) => p.slope > 52)

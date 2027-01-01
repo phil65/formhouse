@@ -52,7 +52,7 @@ const { scenery, houses } = buildGeoScenery(combined)
 
 Each of these is a step from a `GeoScene` to a `GeoScene` between reading and building, and a host puts its own in the
 same place. The last one is built in: `guessRoofs` makes roofs flat that no source names and that probably are (one
-storey, garages, wide commercial buildings, or all where the named roofs of the place are mostly flat). A host that
+storey, garages, wide commercial buildings, all over 18 m wide, or every one where the named roofs of the place are mostly flat). A host that
 knows the place says so: `buildGeoScenery(scene, { usualRoof: 'flat' })`. Guessed roofs have `guessed: true`.
 
 ### 3. Single-house picker ("Import my house")

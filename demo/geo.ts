@@ -4,6 +4,7 @@ import {
   buildGeoScenery,
   cropGeoScene,
   importSingleHouse,
+  localToWgs84,
   lod2TileFor,
   mergeGeoScenes,
   overpassRequest,
@@ -20,6 +21,8 @@ import {
   type OverpassResponse,
   type OvertureInput,
   type UsualRoof,
+  utmToWgs84,
+  wgs84ToUtm,
 } from '../src/geo/index.js'
 import { growScenery, SceneryMemory } from '../src/scenery/index.js'
 import { nameOf, yamlOf } from './place.js'
@@ -67,6 +70,8 @@ interface LoadedState {
   scene: GeoScene
   result: GeoImportResult
   elevationAt?: (east: number, north: number) => number
+  size: number
+  usualRoof?: UsualRoof
 }
 
 const memory = new SceneryMemory()
@@ -272,9 +277,6 @@ async function renderScene(
   const { lon, lat } = scene.origin
   const usualRoof = PRESETS.find(({ coords }) => coords[0] === lon && coords[1] === lat)?.usualRoof
   const result = buildGeoScenery(scene, { size, elevationAt, usualRoof })
-  const state: LoadedState = { label, sources, scene, result, elevationAt }
-  current = state
-  tell(state)
 
   say('Growing streets and houses', 0.65)
   const { grown, problems } = await growScenery(result.scenery, { memory, signal, timeout: 120_000 })
@@ -284,6 +286,10 @@ async function renderScene(
   say('Drawing 3D scene', 0.85)
   const ids = new Set(grown.plots.map((p) => p.id))
   await stage.set(grown, ids, signal)
+  if (signal.aborted) return
+  // Only now: who stops it before keeps the place that is on the stage, with its facts and downloads.
+  current = { label, sources, scene, result, elevationAt, size, usualRoof }
+  tell(current)
   say('')
 }
 
@@ -321,31 +327,34 @@ async function loadMeasured(): Promise<void> {
   work?.abort()
   const own = (work = new AbortController())
   const { signal } = own
-  const size = Number(radiusSelect.value)
-  const { scene, label, sources, elevationAt } = current
-  const { lon, lat } = scene.origin
+  const { scene, label, sources, elevationAt, size } = current
   try {
-    // A place at the edge of a tile has houses on the next one.
-    const [west, south, east, north] = bboxFromCenter([lon, lat], size)
-    const corners: GeoLonLat[] = [
-      [west, south],
-      [east, south],
-      [west, north],
-      [east, north],
-    ]
-    const urls = new Set(corners.flatMap((p) => lod2TileFor(p, 'nrw').request?.url ?? []))
-    let merged = scene
+    // A place at the edge of a tile has houses on the next one. The tiles lie along the UTM grid, the square does not.
+    const utm = [-size / 2, size / 2].flatMap((x) =>
+      [-size / 2, size / 2].map((y) => wgs84ToUtm(localToWgs84([x, y], scene.origin), 32)),
+    )
+    const ends = (values: number[]) => [Math.min(...values), Math.max(...values)]
+    const urls = new Set(
+      ends(utm.map((p) => p.easting)).flatMap((e) =>
+        ends(utm.map((p) => p.northing)).flatMap((n) => lod2TileFor(utmToWgs84(e, n, 32), 'nrw').request?.url ?? []),
+      ),
+    )
+    const measured: GeoScene[] = []
     let n = 0
     for (const url of urls) {
       say(`Fetching measured roofs, file ${++n} of ${urls.size}`, 0.1 + (0.35 * n) / urls.size)
       const res = await fetch(url, { signal })
-      // Beyond the border, or on a lake, there is no tile.
+      // Beyond the border there is no tile.
       if (res.status === 404) continue
       if (!res.ok) throw new Error(`NRW's server returned HTTP ${res.status}`)
-      const parsed = parseLod2(await res.text(), { origin: scene.origin })
+      const text = await res.text()
       if (signal.aborted) return
-      merged = mergeGeoScenes(merged, cropGeoScene(parsed, { radius: size / 2 + 25 }))
+      measured.push(cropGeoScene(parseLod2(text, { origin: scene.origin }), { radius: size / 2 + 25 }))
     }
+    // All tiles at once: merged one after the other, neighbors across the edge would be taken for the same house.
+    const buildings = measured.flatMap((m) => m.buildings)
+    if (!buildings.length) throw new Error('NRW has no measured roofs here')
+    const merged = mergeGeoScenes(scene, { ...measured[0]!, buildings })
     await renderScene(label, merged, [...sources, 'NRW LoD2 (measured)'], size, elevationAt, signal)
   } catch (err) {
     if (work !== own) return
@@ -493,7 +502,7 @@ at('center-house').addEventListener('click', () => {
       bestIdx = i
     }
   }
-  const single = importSingleHouse(current.scene, bestIdx)
+  const single = importSingleHouse(current.scene, bestIdx, { usualRoof: current.usualRoof })
   if (!single) return
   const slug = nameOf(single.name)
   downloadText(`${slug}.house.json`, `${JSON.stringify(single.house, null, 2)}\n`)

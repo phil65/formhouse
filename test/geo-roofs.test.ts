@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import {
+  analyzeRoofSurfaces,
   buildGeoScenery,
   type GeoBuilding,
   type GeoScene,
@@ -72,6 +73,43 @@ describe('roofs that no source names', () => {
   })
 })
 
+describe('the height of a roof', () => {
+  const built = (b: GeoBuilding, usualRoof?: 'flat') => importSingleHouse(sceneOf(b), b.id, { usualRoof })!.house.roofs
+  const ring = (...points: [number, number, number][]) => points
+
+  test('a bay that slopes makes no slope of a flat building', () => {
+    const strip = ring([0, 0, 6], [14, 0, 6], [14, 2, 8], [0, 2, 8])
+    const rest = ring([0, 2, 6], [14, 2, 6], [14, 12, 6], [0, 12, 6])
+    expect(analyzeRoofSurfaces([strip, rest], 0)!.roof.type).toBe('flat')
+    // Named a shed by the source it is one, but no higher than measured: 8 m.
+    const { roof } = analyzeRoofSurfaces([strip, rest], 0, 'shed')!
+    const [shed] = built(building('b', { height: 8, roof }, [0, 0, 14, 12]))
+    expect(shed!.type).toBe('shed')
+    const run = shed!.fall === 'south' || shed!.fall === 'north' ? 12 : 14
+    expect(shed!.eaves + run * Math.tan((shed!.pitch * Math.PI) / 180)).toBeCloseTo(8, 1)
+  })
+
+  test('a vault is as high as measured', () => {
+    const roof = { type: 'barrel', eaves: 6, top: 8, pitch: 26, ridgeAngle: 0 } as const
+    const [vault] = built(building('b', { roof }, [0, 0, 20, 8]))
+    // An arc over 8 m, 2 m high, rises with 2 · atan(2 / 4) at its eaves.
+    expect(vault!.pitch).toBeCloseTo(53.13, 1)
+  })
+
+  test('a roof known to rise is not guessed flat', () => {
+    expect(built(building('b', { height: 10, eaves: 7 }), 'flat')[0]!.type).toBe('gable')
+    expect(built(building('b', { height: 10, eaves: 10 }), 'flat')[0]).toMatchObject({ type: 'flat', eaves: 10 })
+  })
+
+  test('a very wide building without a name for its roof is as high as it is', () => {
+    expect(built(building('b', { height: 9 }, [0, 0, 22, 22]))[0]).toMatchObject({
+      type: 'flat',
+      eaves: 9,
+      surface: 'gravel',
+    })
+  })
+})
+
 describe('a roof with a color and no shape', () => {
   const osm = (tags: Record<string, string>) =>
     parseOverpass({
@@ -107,5 +145,25 @@ describe('a roof with a color and no shape', () => {
       expect(merged.buildings[0]!.roof).toEqual({ type: 'flat', eaves: 9, surface: b!.roof!.surface })
       expect(merged.warnings ?? []).toEqual([])
     }
+  })
+
+  test('takes the shape of another source and keeps its own height', () => {
+    const scene = osm({ 'roof:colour': 'grey', height: '15' })
+    const other = {
+      ...scene,
+      buildings: [{ ...scene.buildings[0]!, height: undefined, roof: { type: 'hip' as const } }],
+    }
+    expect(mergeGeoScenes(scene, other, { preferGeometry: 'base' }).buildings[0]!.roof).toMatchObject({
+      type: 'hip',
+      top: 15,
+    })
+  })
+
+  test('on a part gives way to the named roof of the building', () => {
+    const roof = { type: 'gable', guessed: true, surface: 'metal' } as const
+    const whole = building('b', { parts: [{ footprint: building('p').footprint, roof }] })
+    const named = building('b', { roof: { type: 'flat' } })
+    const [merged] = mergeGeoScenes(sceneOf(whole), sceneOf(named), { preferGeometry: 'base' }).buildings
+    expect(merged!.parts).toEqual([{ footprint: whole.footprint, roofSurface: 'metal' }])
   })
 })
