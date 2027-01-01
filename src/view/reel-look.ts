@@ -10,9 +10,13 @@ export const NOTHING = 0.004
 
 /** For the shapes of what fades: so that only its outside is seen through, not everything within. */
 const SHAPES = new Map<string, THREE.Material>()
-function shape(side: THREE.Side, many: boolean): THREE.Material {
+function shape(surface: THREE.Material, many: boolean): THREE.Material {
+  // The mask must lie behind the paint even where the ground is set back under paths.
+  const { side, polygonOffset, polygonOffsetFactor, polygonOffsetUnits } = surface
+  const factor = 0.5 + (polygonOffset ? polygonOffsetFactor : 0)
+  const units = 1 + (polygonOffset ? polygonOffsetUnits : 0)
   // The card wants a surface for one thing or for many alike ones, not now this and now that.
-  const key = `${side} ${many}`
+  const key = `${side} ${many} ${factor} ${units}`
   let material = SHAPES.get(key)
   if (!material) {
     material = share(
@@ -21,8 +25,8 @@ function shape(side: THREE.Side, many: boolean): THREE.Material {
         transparent: true,
         side,
         polygonOffset: true,
-        polygonOffsetFactor: 0.5,
-        polygonOffsetUnits: 1,
+        polygonOffsetFactor: factor,
+        polygonOffsetUnits: units,
       }),
     )
     SHAPES.set(key, material)
@@ -163,7 +167,7 @@ export class Look {
       if (casts) mesh.customDepthMaterial = this.#shadows[Number(mesh instanceof THREE.InstancedMesh)]!
       mesh.renderOrder = one.solid.transparent ? 0 : order + 1
       if (one.solid.transparent || one.solid.alphaTest || one.solid instanceof BladeMaterial) continue
-      one.shape ??= sameShape(mesh, shape(one.solid.side, mesh instanceof THREE.InstancedMesh))
+      one.shape ??= sameShape(mesh, shape(one.solid, mesh instanceof THREE.InstancedMesh))
       one.shape.renderOrder = order
       if (!one.shape.parent) mesh.add(one.shape)
     }

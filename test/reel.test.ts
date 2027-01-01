@@ -9,6 +9,7 @@ import { rehearse } from '../src/house/film'
 import type { Scene } from '../src/house/schema'
 import { Reel } from '../src/view/reel'
 import { opacityUnder } from '../src/view/reel-look'
+import { moodBetween } from '../src/view/reel-sky'
 import { Snowfall } from '../src/view/sky'
 import { blankFlat } from '../src/house/blank'
 import { testHouse } from './house'
@@ -785,3 +786,64 @@ test('prepare builds every look, also of two changes that overtake each other be
   expect(looks()).toEqual(ready)
   film.dispose()
 }, 30_000)
+
+for (const [what, keys] of [
+  ['living-lamp', [{ on: false }, { on: true, seconds: 0.1 }, { on: false, seconds: 0.1 }]],
+  ['front-door', [{ open: 0 }, { open: 1, seconds: 1, ease: 'linear' }]],
+] as const) {
+  test(`prepare draws the materials needed at 0.1 s for ${what} and what hangs on it`, () => {
+    const { reel, state } = stage()
+    const film = reel([[{ focus: 'house' }, { seconds: 1 }]], { things: [{ what, keys }] })
+    const ready = new Set<THREE.Material>()
+    let preparing = true
+    let fresh = 0
+    state.render = (scene) => {
+      scene.traverseVisible((node) => {
+        if (!(node instanceof THREE.Mesh)) return
+        if (preparing) ready.add(node.material)
+        else if (!ready.has(node.material)) fresh++
+      })
+    }
+    film.prepare()
+    preparing = false
+    film.draw(0.1, FRAME)
+    expect(fresh).toBe(0)
+    film.dispose()
+  }, 30_000)
+}
+
+test('summer grass and the apple crown fade over winter in daylight', () => {
+  const { reel, drawn } = stage()
+  const film = reel([[{ focus: 'house', from: 'south-west' }, { seconds: 4 }]], {
+    things: [{ what: 'scene', keys: [{ season: 'summer' }, { season: 'winter', seconds: 4 }] }],
+  })
+  film.prepare()
+  film.draw(0, FRAME)
+  const [x, y] = house.objects.find(({ id }) => id === 'apple-tree')!.position
+  type Mesh = THREE.Mesh<THREE.BufferGeometry, THREE.Material>
+  const grass: Mesh[] = []
+  const tree: Mesh[] = []
+  drawn.at(-1)!.traverseVisible((node) => {
+    if (!(node instanceof THREE.Mesh)) return
+    if (node.material.name === 'grass') grass.push(node)
+    const at = node.getWorldPosition(new THREE.Vector3())
+    if (at.x === x && at.z === -y) tree.push(node)
+  })
+  film.draw(2, FRAME)
+  const sun = drawn.at(-1)!.children.find((node) => node instanceof THREE.DirectionalLight)!
+  expect(sun.intensity).toBeCloseTo(2.9)
+  expect(tree.length).toBeGreaterThan(0)
+  for (const mesh of [...grass, ...tree]) expect(mesh.material.opacity).toBeCloseTo(0.5)
+  const ground = grass.find(({ material }) => material.polygonOffset && material.polygonOffsetUnits > 0)!
+  const mask = ground.children.find(
+    (child): child is Mesh => child instanceof THREE.Mesh && !child.material.colorWrite,
+  )!
+  expect(mask.material.polygonOffsetFactor).toBeGreaterThanOrEqual(ground.material.polygonOffsetFactor)
+  expect(mask.material.polygonOffsetUnits).toBeGreaterThanOrEqual(ground.material.polygonOffsetUnits)
+  film.dispose()
+}, 30_000)
+
+test('stars stay out through a change of season at night', () => {
+  const night = { ...house.scene, time: 'night' } as const
+  expect(moodBetween(night, 'summer', 'winter', 0.5).stars).toBe(true)
+})
