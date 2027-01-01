@@ -150,7 +150,7 @@ Parts are in the piece's own frame, in metres: x right, y back, z up, the front 
 - hull: flat faces around `points` [[x, y, z], ...], any order: crystals, rocks, a hood.
 - sphere with `half`: a dome, with `hollow` open below; `rotate`: [-60, 0, 0] makes it a hood that opens to the front, [180, 0, 0] a bowl.
 - sheet: cloth, with `thick` a bent shell, over `lines` [[[x, y, z], ...], ...], from one to the next; `sag`, `folds`. An awning: its back and front edge; a curtain: top and bottom, folds 8.
-- text: `text`, `font` "plain"|"serif"|"hand", `size` [w, depth, h], `at`; reads from the front, solid if deeper than 0.02.
+- text: `text`, `font` "plain"|"serif"|"hand", `size` [w, d, h], `at`, read from front, solid if d > 0.02
 - piece: a finished thing from the catalog: `piece`: "plant", `size`, `at`, `surface`, `accent`.
 - All: `surface` (needed), `mirror` "x", "y" or "xy" makes the other side or all four, `glow`: true shines in its color, `rest`: true on boards, seats and table tops to put things on.
 - `repeat` makes copies of any part, instead of loops and sin/cos: {count, step: [x, y, z]} or {count, to: `at` of the last} in a row; {count, around: "x"|"y"|"z", center: [x, y, z]} around an axis (`angle` < 360: to the last copy); {count or every: metres, path: [[x, y, z], ...], closed, bend} along a line, where `at` counts from the line: x along it, y to its left. A list: rows of rows. The same on several parts repeats them together.
