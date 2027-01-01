@@ -107,6 +107,8 @@ export function layoutOf(scenery: Scenery, room: Room, wished?: Wished, roomOf: 
   // A network reserves room for the river before a single plot is laid out.
   const canals = plan.streets?.canals
   const all = plan.streets && (wished || canals) ? undefined : plotsOn({ hills: dry, ways: plan.ways })
+  // The drawing already has the finished houses before a lake or river chooses its place.
+  const drawnFree = wished && plan.streets?.plots ? freePlots(plan.streets.plots, scenery) : undefined
   const { basin, missing = [] } = wished
     ? basinOf(wished, {
         seed,
@@ -116,6 +118,7 @@ export function layoutOf(scenery: Scenery, room: Room, wished?: Wished, roomOf: 
         ways: plan.ways,
         plots: all ?? [],
         core: core(all ?? []),
+        ...(drawnFree && { regions: drawnFree.regions }),
         network: !!plan.streets,
         drawn: typeof scenery.layout === 'object' && 'ways' in scenery.layout,
       })
@@ -135,7 +138,7 @@ export function layoutOf(scenery: Scenery, room: Room, wished?: Wished, roomOf: 
     village && villageSite(scenery, { size, hills, ways, water, paving: plan.paving, plots: every, houses: said ?? 0 })
   const plots = green?.plots ?? every
   const open = plots.filter((plot) => !plot.free && isOpen(scenery, plot))
-  const free = freePlots(plots, scenery)
+  const free = drawnFree ?? freePlots(plots, scenery)
   // What nobody has said is as many as there is room for.
   const wanted = said ?? Math.min(plan.houses ?? MOST_HOUSES, open.length)
   const { streets } = plan

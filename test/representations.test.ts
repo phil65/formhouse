@@ -705,7 +705,7 @@ describe('scenery compact representations', () => {
     expect(nvTopo.outside?.fountains ?? 0).toBeLessThanOrEqual(1)
   })
 
-  test('counts the houses at every open place, whatever it is called', async () => {
+  test('counts free houses separately even beside named open places', async () => {
     const box = (x: number, y: number, half: number): [number, number][] => [
       [x - half, y - half],
       [x + half, y - half],
@@ -742,7 +742,10 @@ describe('scenery compact representations', () => {
     )
     const { places, ways } = sceneryTopology((await growScenery(scenery)).grown!)
     const at = (id: string) => places.find((one) => one.id === id)?.houses
-    expect([at('plaza'), at('court')]).toEqual([2, 1])
-    expect(ways.reduce((sum, { houses }) => sum + houses, 0)).toBe(1)
+    expect(places.filter((p) => p.kind === 'house')).toHaveLength(4)
+    expect(places.map((p) => p.id)).toContain('plaza')
+    expect(places.map((p) => p.id)).toContain('court')
+    expect([at('plaza'), at('court')]).toEqual([undefined, undefined])
+    expect(ways.reduce((sum, { houses }) => sum + houses, 0)).toBe(0)
   })
 })

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { computeMetrics } from '../demo/geo-eval-core.js'
 import { Walk } from '../demo/walk.js'
 import { Builder } from '../src/build/geometry.js'
 import { MaterialLibrary } from '../src/build/materials.js'
@@ -9,7 +10,7 @@ import { roofHeight, validateHouse } from '../src/index.js'
 import { frontAt } from '../src/scenery/grades.js'
 import { landAt } from '../src/scenery/ground.js'
 import { checkScenery, growScenery, heightAt, standAt } from '../src/scenery/index.js'
-import { PAVED, WAY } from '../src/scenery/stand.js'
+import { WAY } from '../src/scenery/stand.js'
 import {
   buildGeoHouse,
   buildGeoScenery,
@@ -92,7 +93,7 @@ describe('geo core regression tests', () => {
     expect(res.stats.importedWays).toBe(2)
   })
 
-  test('buildings overlapping a canal are kept out of scenery plots so checkScenery stays clean', () => {
+  test('buildings overlapping a canal stand with a warning for the canal centre line', () => {
     const scene: GeoScene = {
       origin: ORIGIN,
       open: [],
@@ -143,10 +144,12 @@ describe('geo core regression tests', () => {
     }
 
     const res = buildGeoScenery(scene)
-    expect(checkScenery(res.scenery)).toEqual([])
+    expect(checkScenery(res.scenery)).toMatchObject([
+      { severity: 'warning', code: 'free-crossing', id: 'bldg-wet-house', other: 'mill-canal' },
+    ])
     expect(res.houses).toHaveLength(2)
-    expect(res.stats.placedInScenery).toBe(1)
-    expect(res.houses.find((h) => h.sourceId === 'wet-house')?.plot).toBeUndefined()
+    expect(res.stats.placedInScenery).toBe(2)
+    expect(res.houses.find((h) => h.sourceId === 'wet-house')?.plot?.free).toBe(true)
     expect(res.houses.find((h) => h.sourceId === 'dry-house')?.plot).toBeDefined()
   })
 
@@ -343,7 +346,8 @@ describe('geo core regression tests', () => {
 
     const res = buildGeoScenery(denseWithLake, { size: 100 })
     expect(checkScenery(res.scenery)).toEqual([])
-    expect(res.scenery.water).toBeUndefined()
+    expect(res.scenery.water).toBe('none')
+    expect(res.warnings.some((w) => w.includes('Dropped procedural water'))).toBe(true)
     expect(res.stats.importedWays).toBeGreaterThanOrEqual(6)
     const { grown, problems } = await growScenery(res.scenery)
     expect(problems).toEqual([])
@@ -432,11 +436,14 @@ describe('geo core regression tests', () => {
 
     const res = buildGeoScenery(scene)
     expect(checkScenery(res.scenery)).toEqual([])
-    expect(res.houses.find((h) => h.sourceId === 'stairs-house')?.plot).toBeUndefined()
-    expect(res.houses.find((h) => h.sourceId === 'street-house')?.plot?.way).toBe('market-street')
+    for (const id of ['stairs-house', 'street-house']) {
+      const plot = res.houses.find((h) => h.sourceId === id)?.plot
+      expect(plot?.free).toBe(true)
+      expect(plot?.way).toBeUndefined()
+    }
     const { grown, problems } = await growScenery(res.scenery)
     expect(problems).toEqual([])
-    expect(grown?.houses).toHaveLength(1)
+    expect(grown?.houses).toHaveLength(2)
   })
 
   test('chains split same-name road segments before the 80-way cap and promotes car-free alleys', () => {
@@ -479,7 +486,7 @@ describe('geo core regression tests', () => {
     expect(checkScenery(res.scenery)).toEqual([])
     expect(res.stats.importedWays).toBe(2)
 
-    // When nothing touches the square, Square Link connects to the largest connected component (not a closer isolated stub).
+    // Place the synthetic square on the largest connected component (not a closer isolated stub).
     const offCenter: GeoScene = {
       origin: ORIGIN,
       open: [],
@@ -525,7 +532,12 @@ describe('geo core regression tests', () => {
     }
     const offRes = buildGeoScenery(offCenter, { size: 220 })
     expect(checkScenery(offRes.scenery)).toEqual([])
-    expect(offRes.stats.importedWays).toBeGreaterThanOrEqual(4)
+    expect(offRes.stats.importedWays).toBe(3)
+    expect((offRes.scenery.layout as { ways: { name: string }[] }).ways.map((w) => w.name).sort()).toEqual([
+      'Main Spine',
+      'Side A',
+      'Side B',
+    ])
 
     // Car-free pedestrian city (0 drivable ways, 6 named footpaths) promotes footpaths to alleys so houses attach.
     const venice: GeoScene = {
@@ -1643,7 +1655,9 @@ describe('geo core regression tests', () => {
     expect(checkScenery(res.scenery)).toEqual([])
     expect(res.stats.placedInScenery).toBe(2)
     for (const h of res.houses) {
-      expect(h.plot?.way).toBe('high-street')
+      expect(h.plot?.free).toBe(true)
+      expect(h.plot?.way).toBeUndefined()
+      expect(Math.abs(h.plot!.rotation)).toBe(h.sourceId === 'south-row' ? 180 : 0)
     }
   })
 
@@ -1871,16 +1885,15 @@ describe('geo core regression tests', () => {
     const { grown, problems } = await growScenery(res.scenery)
     expect(problems).toEqual([])
     const plot = grown!.plots[0]!
-    expect(grown!.footprints?.[plot.id]?.length).toBeGreaterThan(0)
+    expect(grown!.regions?.find((r) => r.id === plot.id)?.pieces.length).toBeGreaterThan(0)
 
     // Inside the cross footprint and out to the outer face of its exterior walls (y = 9.85):
-    // walk height equals the building's terrace height, and the doorway gets a supported front ramp.
+    // the building owns the ground up to its wall. There is no ramp to a street.
     expect(heightAt(grown!, [30, 30])).toBeCloseTo(plot.height, 2)
     expect(heightAt(grown!, [30, 9.85])).toBeCloseTo(plot.height, 2)
-    expect(grown!.fronts?.length).toBe(1)
-    const doorX = grown!.fronts![0]!.at[0]
-    expect(standAt(grown!, [doorX, 9.85])).toBeCloseTo(plot.height + PAVED, 1)
-    expect(Math.abs(standAt(grown!, [doorX, 9.8]) - standAt(grown!, [doorX, 9.85]))).toBeLessThan(0.15)
+    expect(grown!.fronts ?? []).toEqual([])
+    expect(standAt(grown!, [30, 9.85])).toBeCloseTo(plot.height, 2)
+    expect(standAt(grown!, [30, 9.85]) - standAt(grown!, [30, 9.8])).toBeGreaterThan(0.15)
 
     // Demo walker can enter the empty SW corner on Corner Lane without hitting an invisible bounding-box wall.
     const walker = new Walk(grown!)
@@ -1919,7 +1932,7 @@ describe('geo core regression tests', () => {
     }
   })
 
-  test('building whose outline touches a street is refused and named in warnings while unnamed ones are only counted', () => {
+  test('street crossings warn by id and both named and unnamed houses stand', async () => {
     const slope = (e: number) => 0.03 * (e + 80)
     const scene: GeoScene = {
       origin: ORIGIN,
@@ -1975,24 +1988,25 @@ describe('geo core regression tests', () => {
     }
 
     const res = buildGeoScenery(scene, { size: 180, elevationAt: slope })
-    expect(checkScenery(res.scenery)).toEqual([])
-    expect(res.stats.placedInScenery).toBe(1)
+    const crossings = checkScenery(res.scenery)
+    expect(crossings.map((p) => p.id).sort()).toEqual(['bldg-bad-named', 'bldg-bad-unnamed'])
+    for (const problem of crossings)
+      expect(problem).toMatchObject({ severity: 'warning', code: 'free-crossing', other: 'main-street' })
+    expect(res.stats.placedInScenery).toBe(3)
 
     expect(res.buildings.map((b) => [b.sourceId, b.status, b.touches])).toEqual([
       ['good-house', 'placed', true],
-      ['bad-named', 'unplaced', true],
-      ['bad-unnamed', 'unplaced', true],
+      ['bad-named', 'placed', true],
+      ['bad-unnamed', 'placed', true],
     ])
     expect(res.buildings[0]!.id).toBe(res.houses[0]!.plot!.id)
-    const dropWarning = res.warnings.find((w) => w.startsWith('Did not place'))
-    expect(dropWarning).toBeDefined()
-    expect(dropWarning).toContain('2 buildings')
-    expect(dropWarning).toContain('Market Gatehouse')
-    expect(dropWarning).toContain('on a street or square')
-    expect(dropWarning).not.toContain('Building 3')
+    expect(res.warnings.some((w) => w.startsWith('Did not place'))).toBe(false)
+    expect(res.scenery.changes?.['bldg-bad-named']).toMatchObject({ name: 'Market Gatehouse' })
+    const { grown } = await growScenery(res.scenery)
+    expect(grown?.houses).toHaveLength(3)
   })
 
-  test('ordinary graded front slopes smoothly from street kerb to doorstep with no kerb-middle jump', async () => {
+  test('a free house leaves the graded kerb smooth and owns its doorstep', async () => {
     const scene: GeoScene = {
       origin: ORIGIN,
       open: [],
@@ -2029,7 +2043,7 @@ describe('geo core regression tests', () => {
     expect(problems).toEqual([])
     // Kerb transition at y = 2.4 -> 2.5 stays smooth near street height (0.06), never jumping to doorstep height (1.07).
     expect(Math.abs(standAt(grown!, [20, 2.5]) - standAt(grown!, [20, 2.4]))).toBeLessThan(0.1)
-    expect(standAt(grown!, [20, 6])).toBeCloseTo(1 + PAVED, 1)
+    expect(standAt(grown!, [20, 6])).toBeCloseTo(1, 2)
 
     // Where door === (left + right) / 2, frontAt matches the original formula identically.
     const levelFront = {
@@ -2045,7 +2059,7 @@ describe('geo core regression tests', () => {
 
   test('rail viaduct check is relative to the land under a vertical shift and ground rails flatten with flattened ways', async () => {
     // 1. A basin at -6 m shifts road/rail/villa up by +6 m so rail.levels becomes [6, 6] (> 4),
-    // but relative to the land (z = 6) it is still on the ground -> Villa on the tracks is refused as "on a railway".
+    // but relative to the land (z = 6) it is still on the ground -> the villa stands with a crossing warning.
     const shiftedRailScene: GeoScene = {
       origin: { lon: 10, lat: 50, elevation: 100 },
       open: [],
@@ -2101,10 +2115,11 @@ describe('geo core regression tests', () => {
       size: 160,
       elevationAt: (_, y) => (y < -5 ? -6 : 0),
     })
-    expect(checkScenery(shiftedRes.scenery)).toEqual([])
-    expect(shiftedRes.stats.placedInScenery).toBe(1)
-    expect(shiftedRes.houses.find((h) => h.sourceId === 'villa')?.plot).toBeUndefined()
-    expect(shiftedRes.warnings.some((w) => w.includes('Trackside Villa (on a railway)'))).toBe(true)
+    expect(checkScenery(shiftedRes.scenery)).toMatchObject([
+      { severity: 'warning', code: 'free-crossing', id: 'bldg-villa', other: 'train' },
+    ])
+    expect(shiftedRes.stats.placedInScenery).toBe(2)
+    expect(shiftedRes.houses.find((h) => h.sourceId === 'villa')?.plot?.free).toBe(true)
 
     // 2. When ways are flattened due to conflicting junction grades, ground-level tram rails lose their levels too.
     const flatTramScene: GeoScene = {
@@ -2165,7 +2180,8 @@ describe('geo core regression tests', () => {
     const flatRes = buildGeoScenery(flatTramScene, { size: 160, elevationAt: () => 5 })
     expect(checkScenery(flatRes.scenery)).toEqual([])
     expect(flatRes.origin.elevation).toBe(100)
-    expect(flatRes.houses[0]!.plot!.height).toBe(0)
+    expect(flatRes.houses[0]!.plot!.height).toBe(5)
+    expect(flatRes.warnings.some((w) => w.includes('Kept surveyed building elevations'))).toBe(true)
     const rails = (flatRes.scenery.layout as { rails?: { levels?: number[] }[] }).rails ?? []
     expect(rails[0]?.levels).toBeUndefined()
   })
@@ -2508,4 +2524,142 @@ test('building outcomes include crossings without a corner inside and reserve sk
   expect(buildings.map((b) => b.touches)).toEqual([false, true, false])
   expect(buildings.map((b) => b.id)).toEqual(['bldg-north-east', 'bldg-north-east-2', 'bldg-far'])
   expect(buildings[2]).toMatchObject({ status: 'unplaced', reason: 'beyond the edge', converted: false })
+})
+
+test('surveyed paving and the nearest free house survive a cap, with all source outcomes in the evaluation', async () => {
+  const box = (west: number, east: number): [number, number][] => [
+    [west, 6],
+    [east, 6],
+    [east, 12],
+    [west, 12],
+  ]
+  const scene: GeoScene = {
+    origin: ORIGIN,
+    ways: [
+      {
+        name: 'Towpath',
+        is: 'footpath',
+        wide: 2,
+        line: [
+          [-52, -20],
+          [52, -20],
+        ],
+      },
+    ],
+    open: [{ id: 'arcade', is: 'square', outline: box(-12, 12) }],
+    buildings: [
+      { id: 'far', footprint: box(20, 30) },
+      { id: 'near', footprint: box(-4, 4) },
+      { id: 'thin', footprint: box(-20, -19) },
+      { id: 'edge', footprint: box(45, 55) },
+    ],
+  }
+  const result = buildGeoScenery(scene, { size: 100, maxHouses: 1 })
+  const { grown, problems } = await growScenery(result.scenery)
+  expect(problems).toEqual([])
+  expect(grown!.houses.map((h) => h.id)).toEqual(['bldg-near'])
+  expect(grown!.ways.map((w) => w.wide)).toEqual([2])
+  expect(result.stats.openSpaces).toBe(2)
+  const metrics = computeMetrics(
+    { id: 'town', name: 'Town', tag: '', size: 100, coords: [10, 50] },
+    scene,
+    result,
+    grown,
+    [],
+    0,
+    0,
+  )
+  expect(metrics).toMatchObject({ sourceBuildingsInBounds: 4, eligibleBuildings: 2, placedBuildings: 1 })
+  expect(metrics.missingBuildings).toMatchObject([
+    { sourceId: 'far', reason: 'house limit' },
+    { sourceId: 'thin', reason: expect.stringContaining('2–190 m') },
+    { sourceId: 'edge', reason: 'beyond the edge' },
+  ])
+})
+
+test('a grade away from a canal leaves the bridge, a high deck rules it out', () => {
+  const crossing = (z: number) =>
+    buildGeoScenery(
+      {
+        origin: ORIGIN,
+        open: [],
+        buildings: [],
+        ways: [
+          {
+            name: 'Hill',
+            is: 'street',
+            wide: 6,
+            line: [
+              [-90, 0],
+              [-10, 0],
+              [90, 0],
+            ],
+            levels: [6, z, z],
+          },
+        ],
+        canals: [
+          {
+            id: 'cut',
+            wide: 6,
+            line: [
+              [35, -45],
+              [35, 45],
+            ],
+          },
+        ],
+      },
+      { size: 160 },
+    )
+  const low = crossing(0)
+  expect(checkScenery(low.scenery)).toEqual([])
+  expect(low.stats.canals).toBe(1)
+  const high = crossing(2)
+  expect(checkScenery(high.scenery)).toEqual([])
+  expect(high.stats.canals).toBe(0)
+  expect(high.warnings.some((w) => w.includes('"cut"') && w.includes('"hill"'))).toBe(true)
+})
+
+test('a side path ending in a canal gives way when the rest of the streets stay connected', () => {
+  const result = buildGeoScenery(
+    {
+      origin: ORIGIN,
+      open: [],
+      buildings: [],
+      ways: [
+        {
+          name: 'Bank',
+          is: 'street',
+          wide: 6,
+          line: [
+            [-90, 0],
+            [90, 0],
+          ],
+        },
+        {
+          name: 'Pier',
+          is: 'footpath',
+          wide: 2,
+          line: [
+            [30, 0],
+            [30, 20],
+          ],
+        },
+      ],
+      canals: [
+        {
+          id: 'cut',
+          wide: 6,
+          line: [
+            [-60, 20],
+            [60, 20],
+          ],
+        },
+      ],
+    },
+    { size: 160 },
+  )
+  expect(checkScenery(result.scenery)).toEqual([])
+  expect(result.stats.canals).toBe(1)
+  expect(result.stats.importedWays).toBe(1)
+  expect(result.warnings.some((w) => w.includes('"cut"') && w.includes('pier'))).toBe(true)
 })

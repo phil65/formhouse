@@ -5,6 +5,7 @@
  *
  * Usage:
  *   bun scripts/geo-eval.ts                          # run all 16 places (cached in out/geo-eval/cache/)
+ *   bun scripts/geo-eval.ts --slope                  # same places on a synthetic 4% east, 2% north grade
  *   bun scripts/geo-eval.ts --only cologne-dom       # run one or more comma-separated place ids
  *   bun scripts/geo-eval.ts --refresh                # re-fetch Overpass JSON instead of using cache
  *   bun scripts/geo-eval.ts --record "Milestone"     # append/update milestone in demo/eval-history.json
@@ -38,6 +39,7 @@ const opt = (name: string) => {
   return i >= 0 && i + 1 < args.length ? args[i + 1] : undefined
 }
 
+const slope = flag('--slope')
 const refresh = flag('--refresh')
 const saveScenery = flag('--save-scenery')
 const recordNote = opt('--record')
@@ -105,7 +107,7 @@ async function main(): Promise<void> {
   }
 
   const history = loadHistory()
-  const baseline = history.milestones.at(-1)
+  const baseline = slope ? undefined : history.milestones.at(-1)
   const results: Record<string, EvalMetrics> = {}
   let regressions = 0
   let failures = 0
@@ -126,7 +128,9 @@ async function main(): Promise<void> {
       const origin = { lon: place.coords[0], lat: place.coords[1], elevation: 0 }
       const t0 = performance.now()
       const scene = parseOverpass(raw, { origin })
-      const { result, metrics } = await evaluateScene(place, scene, undefined, t0)
+      const { result, metrics, grown } = await evaluateScene(place, scene, undefined, t0, slope)
+      if (slope && !grown?.ways.some((w) => w.levels?.some((z) => z !== w.levels![0])))
+        throw Error('No relief survived the import')
       results[place.id] = metrics
       if (saveScenery) {
         writeFileSync(resolve(SCENERY_DIR, `${place.id}.scenery.json`), `${JSON.stringify(result.scenery, null, 2)}\n`)
@@ -148,6 +152,11 @@ async function main(): Promise<void> {
       console.log(
         `${pad(place.id, 28)} ${pad(metrics.placedBuildings + '/' + metrics.sourceBuildingsInBounds, 10)} ${pad(bldg, 14)} ${pad(road, 14)} ${pad(park, 13)} ${pad(rail, 11)} ${pad(String(metrics.placedThings), 5)} ${pad(String(metrics.placedTrees), 5)} ${pad(String(errs), 5)} ${metrics.elapsedMs}${mark}`,
       )
+      const eligible = metrics.eligibleBuildings!
+      console.log(
+        `  ${metrics.placedBuildings}/${eligible} eligible${metrics.placedBuildings < eligible * 0.95 ? ' BELOW 95%' : ''}`,
+      )
+      for (const b of metrics.missingBuildings ?? []) console.log(`    ${b.sourceId}: ${b.reason}`)
     } catch (err) {
       failures++
       console.log(`${pad(place.id, 28)} ERROR: ${err instanceof Error ? err.message : String(err)}`)
@@ -167,8 +176,8 @@ async function main(): Promise<void> {
   }
 
   if (recordNote !== undefined) {
-    if (onlyIds && all.length < EVAL_PLACES.length) {
-      console.error('Refusing to --record a partial --only run; run all 16 places to record a milestone.')
+    if (slope || failures || all.length !== EVAL_PLACES.length) {
+      console.error('Only a complete flat evaluation without errors can be recorded.')
       process.exit(1)
     }
     const commit = currentCommit()

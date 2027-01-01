@@ -6,7 +6,8 @@ import type { Core } from '../box.js'
 import { chance, mm, pick, reach, smooth, towards, within } from '../dice.js'
 import { isGraded } from '../grades.js'
 import { type Heights, nearestOn } from '../ground.js'
-import type { Box, Deck, Plot, Water, Way } from '../schema.js'
+import { inWater, occupies } from '../regions.js'
+import type { Box, Deck, Plot, Region, Water, Way } from '../schema.js'
 import { type Body, isTooNear, LEVEL, TOWARDS } from './body.js'
 import { type Brook, overIt, samplesOf, toShore } from './crossings.js'
 import { lakeAt, WIDEST } from './lake.js'
@@ -43,6 +44,7 @@ export interface Land {
   ways: Way[]
   /** Those there are without any water. */
   plots: Plot[]
+  regions?: Region[]
   /** What it goes around. */
   core: Core
   network?: boolean
@@ -88,7 +90,10 @@ export function basinOf(wished: Wished, land: Land): { basin?: Basin; missing: W
   /** The least it goes out: nearer there is no room for anything. */
   const ring = Math.min(...Object.values(TOWARDS).map((to) => core.out(to)))
   let { ways } = land
-  const lost = (body: Body) => plots.filter((plot) => isTooNear(body, plot, 4)).length
+  const lost = (body: Body) =>
+    land.regions?.some((region) => inWater(region, body.water.outline))
+      ? Infinity
+      : plots.filter((plot) => isTooNear(body, plot, 4)).length
   const dice = (...who: (string | number)[]) => chance(seed, 'water', ...who)
   const bodies: Body[] = []
   const missing: WaterKind[] = []
@@ -135,7 +140,9 @@ export function basinOf(wished: Wished, land: Land): { basin?: Basin; missing: W
     const all = choices.flatMap((course) => {
       const body = riverAt(course, name, place, sea)
       const over = body && overIt(ways, body, steps, sea, jetties)
-      return over ? [{ body: body!, over, roll: dice('course', ...course.to, course.hand, course.n) }] : []
+      return over && !over.bridges.some((deck) => land.regions?.some((r) => occupies(r, deck)))
+        ? [{ body: body!, over, roll: dice('course', ...course.to, course.hand, course.n) }]
+        : []
     })
     brook = least(all, ({ body, over, roll }) => lost(body) + (over.bridges.length ? 0 : BRIDGE) + roll)
     if (!brook) missing.push('river')

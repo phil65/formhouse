@@ -107,7 +107,8 @@ export function nearGround(regions: readonly Region[] | undefined, p: P2, margin
 export function regionAt(regions: readonly Region[] | undefined, p: P2): Region | undefined {
   const [x, y] = p
   return regions?.find(
-    ({ bounds: [w, s, e, n], pieces }) => x >= w && x <= e && y >= s && y <= n && farFromPolys(pieces, p, EPS) <= EPS,
+    ({ bounds: [w, s, e, n], pieces }) =>
+      x >= w - EPS && x <= e + EPS && y >= s - EPS && y <= n + EPS && farFromPolys(pieces, p, EPS) <= EPS,
   )
 }
 

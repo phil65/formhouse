@@ -4,13 +4,14 @@ import type { House, P2, Rect } from '../house/schema.js'
 import { corners, farFrom, meet, onPlan } from '../scenery/box.js'
 import { checkScenery } from '../scenery/check.js'
 import { LARGEST_SIZE, MOST_CHANGES } from '../scenery/fields.js'
-import { flight, hillOf, isGraded } from '../scenery/grades.js'
+import { flight, hillOf } from '../scenery/grades.js'
 import { nearestOn } from '../scenery/ground.js'
 import { isThingId, thingHalf } from '../scenery/outside/ids.js'
 import { entersGround, joinedWays, keyOf, walksFrom } from '../scenery/layouts/network.js'
-import { clearFootprintOf, clearOf, houseWorldEnvelope, plotClearance } from '../scenery/layouts/plots.js'
+import { groundOf, occupies, nearGround } from '../scenery/regions.js'
+import { clearOf } from '../scenery/layouts/plots.js'
 import type { Drawn, PlacedThing, PlacedTree, RailTrack, Streets } from '../scenery/layouts/types.js'
-import type { Plot, PlotChange, Scenery } from '../scenery/schema.js'
+import type { Plot, PlotChange, Region, Scenery } from '../scenery/schema.js'
 import { HABITS, isSpecies, type Species } from '../scenery/species.js'
 import { banksOf } from '../scenery/water/canals.js'
 import { crossOf, lengthOf, wayId } from '../scenery/ways.js'
@@ -56,7 +57,6 @@ const MAX_RAIL_LENGTH = 3900
 const MAX_TREES = 300
 const MAX_OPEN = 40
 const MAX_THINGS = 60
-const MAX_SCENERY_HOUSES = 200
 const RESERVED_WAY_IDS = new Set(['square', 'church', 'churchyard', 'sea', 'lake', 'river'])
 const GENERIC_FOOTPATH_NAMES = new Set(['', 'footpath', 'path'])
 
@@ -457,17 +457,6 @@ function clampWayLevels(line: P2[], levels: number[], isStairs: boolean): number
   return out
 }
 
-function polygonCentroid(ring: readonly P2[]): P2 {
-  let cx = 0
-  let cy = 0
-  for (const p of ring) {
-    cx += p[0]
-    cy += p[1]
-  }
-  const n = ring.length || 1
-  return [cx / n, cy / n]
-}
-
 interface RailCorridor {
   a: P2
   b: P2
@@ -475,7 +464,7 @@ interface RailCorridor {
   bounds: Rect
 }
 
-/** Pick the open places list, guaranteeing open[0] is a valid simple 'square' on free land (never inside a building, canal, or rail corridor). */
+/** Keep surveyed open places, including paved ground with buildings on it. */
 function prepareOpen(
   rawOpen: readonly GeoOpen[],
   clipRect: Rect,
@@ -484,29 +473,18 @@ function prepareOpen(
   canalKeepouts: readonly P2[][],
   railCorridors: readonly RailCorridor[],
   half: number,
-  warnings: string[],
-): Streets['open'] {
+  roads: readonly GeoWay[],
+) {
   const buildings = footprints
     .filter((fp) => fp.length >= 3)
     .map((ring) => ({
       ring,
       bounds: pointsBounds(ring),
-      centroid: polygonCentroid(ring),
-      area: Math.abs(area(ring as P2[])),
     }))
   const canalBoxes = canalKeepouts
     .filter((bank) => bank.length >= 3)
     .map((bank) => ({ bank, bounds: pointsBounds(bank) }))
 
-  const overlapsAnyBuilding = (outline: readonly P2[], ob = pointsBounds(outline)): boolean => {
-    const [w, s, e, n] = ob
-    for (const b of buildings) {
-      const [bw, bs, be, bn] = b.bounds
-      if (e < bw || w > be || n < bs || s > bn) continue
-      if (polygonsOverlap(outline, b.ring)) return true
-    }
-    return false
-  }
   const overlapsAnyCanal = (outline: readonly P2[], ob = pointsBounds(outline)): boolean => {
     const [w, s, e, n] = ob
     for (const c of canalBoxes) {
@@ -528,20 +506,12 @@ function prepareOpen(
     }
     return false
   }
-  const hasConflict = (outline: readonly P2[]): boolean => {
-    const ob = pointsBounds(outline)
-    return overlapsAnyBuilding(outline, ob) || overlapsAnyCanal(outline, ob) || overlapsAnyRail(outline, ob)
-  }
-
+  const wetOrRail = (outline: P2[]) => overlapsAnyCanal(outline) || overlapsAnyRail(outline)
   const clipped: Streets['open'] = []
   for (const place of rawOpen) {
     if (clipped.length >= MAX_OPEN) break
     const ring = clipPolygon(place.outline, clipRect)
     if (ring.length < 3 || ring.length > 90 || !isSimplePolygon(ring)) continue
-    // Drop mapped plazas/yards that swallow an actual building's centroid (parks may contain small structures).
-    if (place.is !== 'green' && buildings.some((b) => b.area >= 25 && pointInPolygon(b.centroid, ring))) {
-      continue
-    }
     clipped.push({
       id: makeUniqueId(place.id ?? place.name ?? place.is, usedIds, place.is),
       outline: ring,
@@ -549,173 +519,102 @@ function prepareOpen(
     })
   }
 
-  // 1. Prefer a clipped real open space that already contains [0, 0] and does not conflict with buildings, canals, or rails.
-  const originIdx = clipped.findIndex((p) => pointInPolygon([0, 0], p.outline) && !hasConflict(p.outline))
-  if (originIdx >= 0) {
-    const [first] = clipped.splice(originIdx, 1)
-    first!.is = 'square'
-    clipped.unshift(first!)
-    return clipped
-  }
+  const clear = (outline: P2[]) => !wetOrRail(outline) && !buildings.some((b) => polygonsOverlap(outline, b.ring))
+  const atOrigin = clipped.find((p) => pointInPolygon([0, 0], p.outline) && clear(p.outline))
+  const real =
+    atOrigin ??
+    clipped
+      .filter((p) => p.is === 'square' && clear(p.outline))
+      .sort((a, b) => nearestOn(a.outline, [0, 0]).far - nearestOn(b.outline, [0, 0]).far)[0]
+  const squareAt = ([x, y]: P2, r = 3): P2[] =>
+    [
+      [x - r, y - r],
+      [x + r, y - r],
+      [x + r, y + r],
+      [x - r, y + r],
+    ].map(([u, v]) => [roundCm(u!), roundCm(v!)])
 
-  // 2. Otherwise promote the closest clipped real square to [0, 0] that is free of buildings, canals, and rails.
-  let bestSquareIdx = -1
-  let bestSquareDist = Infinity
-  for (let i = 0; i < clipped.length; i++) {
-    const p = clipped[i]!
-    if (p.is !== 'square' || hasConflict(p.outline)) continue
-    const d = nearestOn([...p.outline, p.outline[0]!], [0, 0]).far
-    if (d < bestSquareDist) {
-      bestSquareDist = d
-      bestSquareIdx = i
-    }
-  }
-  if (bestSquareIdx >= 0) {
-    const [first] = clipped.splice(bestSquareIdx, 1)
-    clipped.unshift(first!)
-    return clipped
-  }
-
-  // 3. Otherwise search a deterministic grid over [-half + 8, half - 8] (including corners), sorted by distance to [0, 0].
-  const makeBox = (cx: number, cy: number, r: number): P2[] => [
-    [roundCm(cx - r), roundCm(cy - r)],
-    [roundCm(cx + r), roundCm(cy - r)],
-    [roundCm(cx + r), roundCm(cy + r)],
-    [roundCm(cx - r), roundCm(cy + r)],
-  ]
-  const limit = Math.max(0, half - 8)
-  const isFreeSpot = (cx: number, cy: number): boolean => {
-    if (Math.abs(cx) > limit + 1e-6 || Math.abs(cy) > limit + 1e-6) return false
-    const padded = makeBox(cx, cy, 3.5)
-    if (hasConflict(padded)) return false
-    const exact = makeBox(cx, cy, 3)
-    return !clipped.some((p) => polygonsOverlap(exact, p.outline))
-  }
-
-  let syntheticOutline: P2[] | undefined
-  const step = Math.max(4, Math.min(6, Math.floor(limit / 6) || 4))
-  const coords = new Set<number>([0])
-  for (let v = step; v < limit; v += step) {
-    coords.add(roundCm(v))
-    coords.add(roundCm(-v))
-  }
-  if (limit > 0) {
-    coords.add(roundCm(limit))
-    coords.add(roundCm(-limit))
-  }
-  const axis = [...coords].sort((a, b) => a - b)
-  const spots: P2[] = []
-  for (const cx of axis) {
-    for (const cy of axis) {
-      spots.push([cx, cy])
-    }
-  }
-  spots.sort((a, b) => a[0] * a[0] + a[1] * a[1] - (b[0] * b[0] + b[1] * b[1]) || a[0] - b[0] || a[1] - b[1])
-  for (const [cx, cy] of spots) {
-    if (isFreeSpot(cx, cy)) {
-      syntheticOutline = makeBox(cx, cy, 3)
-      break
-    }
-  }
-
-  if (syntheticOutline) {
-    const square: Streets['open'][number] = {
-      id: makeUniqueId('square', usedIds, 'square'),
-      outline: syntheticOutline,
-      is: 'square',
-    }
-    return [square, ...clipped.slice(0, MAX_OPEN - 1)]
-  }
-
-  // Last-resort fallback only if no free spot exists anywhere in the ground.
-  warnings.push('Could not find free land for the synthetic square; fell back to origin')
-  const fallbackSquare: Streets['open'][number] = {
-    id: makeUniqueId('square', usedIds, 'square'),
-    outline: [
-      [-6, -6],
-      [6, -6],
-      [6, 6],
-      [-6, 6],
-    ],
-    is: 'square',
-  }
-  const filtered = clipped.filter((p) => !polygonsOverlap(fallbackSquare.outline, p.outline))
-  return [fallbackSquare, ...filtered.slice(0, MAX_OPEN - 1)]
-}
-
-/** Trim an unanchored dead-end tip of a polyline back from building envelopes it terminates inside or against (e.g. OSM entrance spurs). */
-function trimDeadEndFromBuildings(
-  line: P2[],
-  levels: number[] | undefined,
-  clearance: number,
-  buildings: readonly { ring: readonly P2[]; bounds: Rect }[],
-  stopAtIndex = 0,
-): { line: P2[]; levels?: number[] } {
-  const hitsBuilding = (p: P2): boolean => {
-    for (const b of buildings) {
-      const [bw, bs, be, bn] = b.bounds
-      if (p[0] < bw - clearance || p[0] > be + clearance || p[1] < bs - clearance || p[1] > bn + clearance) continue
-      if (pointInPolygon(p, b.ring as P2[])) return true
-      for (let i = 0; i < b.ring.length; i++) {
-        if (pointToSegDist(p, b.ring[i]!, b.ring[(i + 1) % b.ring.length]!) < clearance) return true
-      }
-    }
-    return false
-  }
-  if (!hitsBuilding(line.at(-1)!)) return levels ? { line, levels } : { line }
-
-  const out = [...line]
-  const outZ = levels ? [...levels] : undefined
-  while (out.length - 1 > stopAtIndex) {
-    const prev = out[out.length - 2]!
-    const tip = out[out.length - 1]!
-    const segLen = dist(prev, tip)
-    if (segLen < 0.05) {
-      out.pop()
-      outZ?.pop()
-      continue
-    }
-    if (!hitsBuilding(prev)) {
-      let lo = 0
-      let hi = 1
-      for (let iter = 0; iter < 10; iter++) {
-        const mid = (lo + hi) / 2
-        const cand: P2 = [prev[0] + (tip[0] - prev[0]) * mid, prev[1] + (tip[1] - prev[1]) * mid]
-        if (hitsBuilding(cand)) hi = mid
-        else lo = mid
-      }
-      const trimmed: P2 = [roundMm(prev[0] + (tip[0] - prev[0]) * lo), roundMm(prev[1] + (tip[1] - prev[1]) * lo)]
-      if (dist(prev, trimmed) >= 0.3) {
-        out[out.length - 1] = trimmed
-        if (outZ) {
-          outZ[outZ.length - 1] = roundMm(
-            outZ[outZ.length - 2]! + (outZ[outZ.length - 1]! - outZ[outZ.length - 2]!) * lo,
-          )
+  // Try the closest spot first. At a tight junction keep the spot with the fewest buildings under it.
+  function beside(ways: readonly GeoWay[]) {
+    const spots: P2[] = []
+    for (const way of ways)
+      for (const { line } of clipPolyline(way.line, clipRect)) {
+        for (let i = 1; i < line.length; i++) {
+          const a = line[i - 1]!,
+            b = line[i]!
+          const steps = Math.max(1, Math.ceil(dist(a, b) / 3))
+          spots.push(nearestOn([a, b], [0, 0]).at)
+          for (let k = 0; k <= steps; k++)
+            spots.push([a[0] + ((b[0] - a[0]) * k) / steps, a[1] + ((b[1] - a[1]) * k) / steps])
         }
-      } else {
-        out.pop()
-        outZ?.pop()
       }
-      break
+    const limit = half - 4
+    if (!spots.length)
+      for (let x = -limit; x <= limit; x += 6) for (let y = -limit; y <= limit; y += 6) spots.push([x, y])
+    let best: P2[] | undefined
+    let least = Infinity
+    for (const [x, y] of spots.sort((a, b) => dist(a, [0, 0]) - dist(b, [0, 0]))) {
+      const centre: P2 = [clamp(x, -limit, limit), clamp(y, -limit, limit)]
+      const padded = squareAt(centre, 3.5)
+      const [w, s, e, n] = pointsBounds(padded)
+      if (wetOrRail(padded)) continue
+      const count = buildings.filter(
+        ({ bounds: [l, b, r, t], ring }) => e >= l && w <= r && n >= b && s <= t && polygonsOverlap(padded, ring),
+      ).length
+      if (count < least) {
+        best = squareAt(centre)
+        least = count
+        if (!count) break
+      }
     }
-    out.pop()
-    outZ?.pop()
+    return best
   }
-  return outZ ? { line: out, levels: outZ } : { line: out }
+  const open = clipped.filter((p) => p !== real)
+  const anchor = (ways: readonly GeoWay[], id = makeUniqueId('square', usedIds, 'square')) => ({
+    id,
+    outline: beside(ways) ?? beside([]) ?? squareAt([0, 0]),
+    is: 'square' as const,
+  })
+  open.unshift(real ? { ...real, is: 'square' } : anchor(roads))
+  return { open: open.slice(0, MAX_OPEN), real, anchor }
 }
 
-/** Clip, deduplicate, connect to the square, and cap ways to stay within formhouse layout limits. */
+/** An edge-to-edge street for a map without roads. Prefer an empty strip nearest the square. */
+function throughStreet(half: number, square: P2[], footprints: readonly (readonly P2[])[]): P2[] {
+  const centre = pointInPolygon([0, 0], square) ? ([0, 0] as P2) : square[0]!
+  const boxes = footprints.filter((p) => p.length > 2).map(pointsBounds)
+  let best: P2[] = []
+  let least = Infinity
+  for (let d = 0; d < half * 2; d += 3)
+    for (const side of [1, -1])
+      for (const axis of [1, 0] as const) {
+        const y = roundMm(centre[axis] + side * d)
+        if (Math.abs(y) > half - 4) continue
+        const count = boxes.filter((b) => b[axis] <= y + 3 && b[axis + 2]! >= y - 3).length
+        if (count >= least) continue
+        least = count
+        best = [-half - 2, centre[axis === 1 ? 0 : 1], half + 2].map((x) =>
+          axis === 1 ? [roundMm(x), y] : [y, roundMm(x)],
+        )
+        if (!count) return best
+      }
+  return best
+}
+
+/** Clip, join and cap surveyed ways before giving them their grades. */
 function prepareWays(
   rawWays: readonly GeoWay[],
-  open: Streets['open'],
+  places: ReturnType<typeof prepareOpen>,
+  fallbackLine: P2[],
   size: number,
   usedIds: Set<string>,
   garden: boolean,
   elevationAt: ((east: number, north: number) => number) | undefined,
   footprints: readonly (readonly P2[])[],
   warnings: string[],
-): { ways: Streets['ways']; flattened: boolean } {
+) {
   const half = size / 2
+  const { open } = places
   // Extend slightly past size/2 (still within [-250, 250]) so through-ways cleanly cross the boundary.
   const reach = Math.min(248, half + 4)
   const clipRect: Rect = [-reach, -reach, reach, reach]
@@ -733,7 +632,7 @@ function prepareWays(
   // Chain consecutive split segments before applying the 80-way cap so real OSM streets stay intact.
   const chained = chainWays(canonicalized, open, half)
 
-  // In car-free pedestrian towns (e.g. Venice), promote wide or named footpaths to alleys so houses can face them.
+  // In car-free towns the named or wide paths serve as alleys for orientation and street furniture.
   const drivableCount = chained.filter((w) => isDrivableKind(w.is)).length
   const footpathCount = chained.filter((w) => w.is === 'footpath').length
   const preparedRaw =
@@ -751,7 +650,7 @@ function prepareWays(
       : chained
 
   // Prioritize drivable streets/lanes closest to the origin so dense OSM areas keep the main road
-  // network rather than filling the 80-way cap with peripheral sidewalks. Reserve 1 slot for Square Link.
+  // network rather than filling the 80-way cap with peripheral sidewalks.
   const KIND_PRIORITY: Record<string, number> = {
     street: 0,
     lane: 1,
@@ -766,7 +665,6 @@ function prepareWays(
     if (pa !== pb) return pa - pb
     return wayNearOrigin(a) - wayNearOrigin(b)
   })
-  const maxRawWays = MAX_WAYS - 1
 
   // Pin vertices shared by >= 2 ways so polyline simplification never detaches T-junctions.
   const vertexKey = (p: P2) => `${roundMm(p[0])},${roundMm(p[1])}`
@@ -808,7 +706,7 @@ function prepareWays(
   let totalLength = 0
 
   for (const [idx, raw] of prioritized.entries()) {
-    if (candidates.length >= maxRawWays) {
+    if (candidates.length >= MAX_WAYS) {
       warnings.push(`Dropped ${prioritized.length - idx} additional ways (limit ${MAX_WAYS})`)
       break
     }
@@ -821,7 +719,7 @@ function prepareWays(
 
     const runs = clipPolyline(raw.line, clipRect, rawLevels)
     for (const run of runs) {
-      if (candidates.length >= maxRawWays) break
+      if (candidates.length >= MAX_WAYS) break
       const simplified = simplifyWithJunctions(run.line, run.levels)
       const cleaned = dedupLine(simplified.line, simplified.levels)
       if (cleaned.line.length < 2 || cleaned.line.length > 180) continue
@@ -850,19 +748,11 @@ function prepareWays(
   }
 
   // Fallback: a valid formhouse drawing always needs at least one anchored way.
-  const square = open[0]!.outline
-  const squareRim: P2[] = [...square, square[0]!]
-  const squareCenter = pointInPolygon([0, 0], square) ? ([0, 0] as P2) : polygonCentroid(square)
-  const fallbackY = pointInPolygon([0, 0], square) ? 0 : roundMm(square[0]![1])
+  let square = open[0]!.outline
   const atEdge = (p: P2) => Math.max(Math.abs(p[0]), Math.abs(p[1])) >= half
 
   if (!candidates.length) {
     const { name, id } = makeUniqueWayName('Main Street', usedIds, garden, 0)
-    const fallbackLine: P2[] = [
-      [roundMm(-half - 2), fallbackY],
-      [roundMm(square[0]![0]), fallbackY],
-      [roundMm(half + 2), fallbackY],
-    ]
     const fallbackWay: Streets['ways'][number] = {
       id,
       name,
@@ -903,7 +793,7 @@ function prepareWays(
         name: '',
         is: 'lane' as const,
         wide: 0,
-        line: squareRim,
+        line: [...square, square[0]!],
       },
     ]).slice(0, -1)
 
@@ -936,8 +826,7 @@ function prepareWays(
 
   let joinedCandidates = joinWithSquare(candidates)
   let apart = findDisconnected(joinedCandidates)
-  const squareHasWays = walksFrom(square, joinedCandidates, open).apart.length < joinedCandidates.length
-  if (apart.length > 0 && (apart.length === joinedCandidates.length || !squareHasWays)) {
+  if (apart.length > 0) {
     // Group currently disconnected ways into connected components.
     const vertexWays = new Map<string, number[]>()
     for (let i = 0; i < apart.length; i++) {
@@ -971,57 +860,20 @@ function prepareWays(
       components.push({ ways: comp, totalLen: comp.reduce((s, w) => s + lengthOf(w.line), 0) })
     }
 
-    // Bridge when nothing is anchored at all, OR when open[0] has no connected ways and a meaningful interior
-    // component (>= 2 ways or >= 25 m) would otherwise be dropped because of an unrelated tiny edge stub.
-    const meaningful =
-      apart.length === joinedCandidates.length
-        ? components
-        : components.filter((c) => c.ways.length >= 2 || c.totalLen >= 25)
-    if (meaningful.length) {
-      const drivableComps = meaningful.filter((c) => c.ways.some((w) => isDrivableKind(w.is)))
-      const compPool = drivableComps.length ? drivableComps : meaningful
-      let best = compPool[0]!
-      for (let i = 1; i < compPool.length; i++) {
-        const cand = compPool[i]!
-        if (
-          cand.ways.length > best.ways.length ||
-          (cand.ways.length === best.ways.length && cand.totalLen > best.totalLen)
-        ) {
-          best = cand
-        }
-      }
-
-      let bestPt: P2 = best.ways[0]!.line[0]!
-      let bestD = Infinity
-      for (const way of best.ways) {
-        const near = nearestOn(way.line, squareCenter)
-        if (near.far < bestD) {
-          bestD = near.far
-          bestPt = [roundMm(near.at[0]), roundMm(near.at[1])]
-        }
-      }
-      const linkStart: P2 = pointInPolygon([0, 0], square)
-        ? [0, 0]
-        : (nearestOn(squareRim, bestPt).at.map(roundMm) as P2)
-      if (dist(linkStart, bestPt) > 0.2 && candidates.length < MAX_WAYS) {
-        const { name, id } = makeUniqueWayName('Square Link', usedIds, garden, candidates.length)
-        const link: Streets['ways'][number] = {
-          id,
-          name,
-          line: [linkStart, bestPt],
-          wide: 4,
-          is: 'lane',
-        }
-        if (wantLevels) {
-          const z0 = elevationAt ? clamp(elevationAt(linkStart[0], linkStart[1]), 0, 60) : 0
-          const z1 = elevationAt ? clamp(elevationAt(bestPt[0], bestPt[1]), 0, 60) : 0
-          link.levels = clampWayLevels(link.line, [z0, z1], false)
-        }
-        candidates.unshift(link)
-        joinedCandidates = joinWithSquare(candidates)
-        apart = findDisconnected(joinedCandidates)
-      }
-    }
+    // Prefer a square on the largest unanchored component if that keeps more surveyed ways.
+    // Moving a synthetic square costs no street. A real open place stays where it was.
+    const best = components.sort((a, b) => b.ways.length - a.ways.length || b.totalLen - a.totalLen)[0]!
+    const previous = square
+    const candidate = places.anchor(best.ways, places.real ? undefined : open[0]!.id)
+    square = candidate.outline
+    const joined = joinWithSquare(candidates)
+    const lost = findDisconnected(joined)
+    if (lost.length < apart.length && (!places.real || open.length < MAX_OPEN)) {
+      if (!places.real) open.shift()
+      open.unshift(candidate)
+      joinedCandidates = joined
+      apart = lost
+    } else square = previous
   }
 
   // Drop remaining disconnected interior stubs not reachable from open[0] or any edge-anchored `through` way.
@@ -1185,11 +1037,6 @@ function prepareWays(
     finalWays = validWays
   } else {
     const { name, id } = makeUniqueWayName('Main Street', usedIds, garden, candidates.length)
-    const fallbackLine: P2[] = [
-      [roundMm(-half - 2), fallbackY],
-      [roundMm(square[0]![0]), fallbackY],
-      [roundMm(half + 2), fallbackY],
-    ]
     const fallbackWay: Streets['ways'][number] = {
       id,
       name,
@@ -1252,10 +1099,12 @@ function prepareWays(
     }
   }
 
-  return { ways: finalWays, flattened }
+  const stillConnected = (rest: Streets['ways']) =>
+    rest.every((w) => w.through || touchesAny(rest, w, w.line[0]!)) && !findDisconnected(rest).length
+  return { ways: finalWays, flattened, stillConnected }
 }
 
-/** Shift a house's local coordinates into plot-space (x from 0..2*hw, y from 0 at front) when a front yard extends the plot. */
+/** Shift a house's local coordinates into plot-space (x from 0..2*hw, y from 0 at front). */
 function houseInPlot(house: House, shiftX: number, shiftY: number): House {
   const move = ([x, y]: P2): P2 => [roundCm(x + shiftX), roundCm(y + shiftY)]
   return {
@@ -1305,11 +1154,9 @@ interface UnplacedBuilding {
 }
 
 const REASON_ORDER: readonly DropReason[] = [
-  'on a street or square',
-  'on a railway',
+  'no ground',
+  'on a bridge',
   'beyond the edge',
-  'no street beside it',
-  'overlaps another',
   'could not be built',
   'house limit',
 ]
@@ -1332,138 +1179,6 @@ function formatUnplacedWarning(unplaced: readonly UnplacedBuilding[]): string {
   const list = shown.map((u) => `${u.name} (${u.reason})`).join(', ')
   if (shown.length === n) return `Did not place ${n} ${word}: ${list}`
   return `Did not place ${n} ${word} (${summary}), including ${list}`
-}
-
-/** Find a valid way or open square/yard anchor for a building box, optionally extending a front yard toward it. */
-function attachPlotToStreet(
-  imported: ImportedHouse,
-  ways: Streets['ways'],
-  open: Streets['open'],
-  halfSize: number,
-  graded: boolean,
-  isFootprintClear: (
-    box: { at: P2; rotation: number; half: P2; height?: number },
-    worldPolys: readonly (readonly P2[])[],
-  ) => boolean,
-  isRectClear: (box: { at: P2; rotation: number; half: P2; height?: number }) => boolean,
-  isFootprintClearNoRails: (
-    box: { at: P2; rotation: number; half: P2; height?: number },
-    worldPolys: readonly (readonly P2[])[],
-  ) => boolean,
-  isRectClearNoRails: (box: { at: P2; rotation: number; half: P2; height?: number }) => boolean,
-  existingPlots: Plot[],
-):
-  | {
-      ok: true
-      box: { at: P2; rotation: number; half: P2 }
-      wayId?: string
-      frontYard: number
-    }
-  | { ok: false; reason: DropReason } {
-  const openCandidates: { id?: string; line: P2[]; maxDist: number; isOpen: boolean }[] = open.flatMap((o, idx) =>
-    o.is === 'square' || o.is === 'yard'
-      ? [{ id: idx === 0 ? undefined : o.id, line: [...o.outline, o.outline[0]!], maxDist: 3.8, isOpen: true }]
-      : [],
-  )
-
-  const candidates: { id?: string; line: P2[]; maxDist: number; isOpen: boolean }[] = [
-    ...ways
-      .filter((w) => w.is !== 'footpath' && w.is !== 'stairs')
-      .map((w) => ({ id: w.id, line: w.line, maxDist: w.wide / 2 + 3.8, isOpen: false })),
-    ...openCandidates,
-  ]
-
-  const baseBox = {
-    at: imported.at,
-    rotation: imported.rotation,
-    half: imported.half,
-  }
-  const inBounds = (box: { at: P2; rotation: number; half: P2 }) =>
-    corners(box).every((p) => Math.max(Math.abs(p[0]), Math.abs(p[1])) < halfSize - 1)
-  const isEnvelopeClear = (box: { at: P2; rotation: number; half: P2 }, frontYard: number) => {
-    const placed = houseInPlot(imported.house, box.half[0], box.half[1] + frontYard / 2)
-    return plotClearance({ ...box, height: imported.height }, placed, {
-      graded,
-      isRectClear,
-      isFootprintClear,
-    }).clear
-  }
-  const inBoundsAndClear = (box: { at: P2; rotation: number; half: P2 }, frontYard: number) =>
-    inBounds(box) && isEnvelopeClear(box, frontYard)
-  const fits = (box: { at: P2; rotation: number; half: P2 }, frontYard: number) =>
-    inBoundsAndClear(box, frontYard) && !existingPlots.some((other) => meet(box, other))
-  // When a wall-to-wall row house barely touches an adjacent placed plot, trim 0.12 m off its plot box
-  // while `inPlot: true` still positions the house at its exact world centroid.
-  const tryInset = (box: { at: P2; rotation: number; half: P2 }, frontYard: number) => {
-    if (fits(box, frontYard)) return box
-    if (!inBoundsAndClear(box, frontYard) || box.half[0] <= 1.0 || box.half[1] <= 1.0) return undefined
-    const inset = {
-      at: box.at,
-      rotation: box.rotation,
-      half: [roundCm(box.half[0] - 0.12), roundCm(box.half[1] - 0.12)] as P2,
-    }
-    return fits(inset, frontYard) ? inset : undefined
-  }
-
-  // First try placing the plot snugly around the building footprint.
-  const snugBox = tryInset(baseBox, 0)
-  if (snugBox) {
-    const front = onPlan(snugBox, [0, -snugBox.half[1]])
-    let best: { id?: string; dist: number } | undefined
-    for (const cand of candidates) {
-      const near = nearestOn(cand.line, front).far
-      const mid = nearestOn(cand.line, snugBox.at).far
-      if (near <= cand.maxDist && mid > near + 0.05 && (!best || near < best.dist)) {
-        best = { id: cand.id, dist: near }
-      }
-    }
-    if (best) return { ok: true, box: snugBox, wayId: best.id, frontYard: 0 }
-  }
-
-  // If set back from the nearest road or plaza, extend the plot forward while keeping the house in place via `inPlot`.
-  const front0 = onPlan(baseBox, [0, -baseBox.half[1]])
-  const isLargeLandmark = Math.max(baseBox.half[0], baseBox.half[1]) >= 15
-  const targets: { id?: string; line: P2[]; need: number; maxDist: number }[] = []
-  for (const cand of candidates) {
-    const near = nearestOn(cand.line, front0).far
-    const mid = nearestOn(cand.line, baseBox.at).far
-    if (mid <= near + 0.05) continue
-    const need = near - (cand.maxDist - 0.3)
-    const maxYard = cand.isOpen || isLargeLandmark ? 22 : 14
-    if (need > 0 && need <= maxYard) {
-      targets.push({ id: cand.id, line: cand.line, need, maxDist: cand.maxDist })
-    }
-  }
-  targets.sort((a, b) => a.need - b.need)
-
-  for (const target of targets) {
-    const extra = Math.round(target.need * 50) / 50
-    const extended = {
-      at: onPlan(baseBox, [0, -extra / 2]).map(roundCm) as P2,
-      rotation: baseBox.rotation,
-      half: [baseBox.half[0], roundCm(baseBox.half[1] + extra / 2)] as P2,
-    }
-    const fitExtended = tryInset(extended, extra)
-    if (!fitExtended) continue
-    const extFront = onPlan(fitExtended, [0, -fitExtended.half[1]])
-    const near = nearestOn(target.line, extFront).far
-    const mid = nearestOn(target.line, fitExtended.at).far
-    if (near <= target.maxDist && mid > near + 0.05) {
-      return { ok: true, box: fitExtended, wayId: target.id, frontYard: extra }
-    }
-  }
-  if (!inBounds(baseBox)) return { ok: false, reason: 'beyond the edge' }
-  if (!isEnvelopeClear(baseBox, 0)) {
-    const placed0 = houseInPlot(imported.house, baseBox.half[0], baseBox.half[1])
-    const clearNoRails = plotClearance({ ...baseBox, height: imported.height }, placed0, {
-      graded,
-      isRectClear: isRectClearNoRails,
-      isFootprintClear: isFootprintClearNoRails,
-    }).clear
-    return { ok: false, reason: clearNoRails ? 'on a railway' : 'on a street or square' }
-  }
-  if (!snugBox) return { ok: false, reason: 'overlaps another' }
-  return { ok: false, reason: 'no street beside it' }
 }
 
 /** Perimeter-length-weighted mean elevation under a building outline, invariant to uneven vertex density. */
@@ -1501,19 +1216,6 @@ function sampleFootprintElevation(
     }
   }
   return vCount > 0 ? roundCm(vSum / vCount) : undefined
-}
-
-/** Check whether a polyline enters or intersects a polygon (used to detect elevated roads crossing a canal). */
-function polylineMeetsPolygon(line: readonly P2[], poly: readonly P2[]): boolean {
-  for (const p of line) if (pointInPolygon(p, poly as P2[])) return true
-  for (let i = 1; i < line.length; i++) {
-    const a = line[i - 1]!
-    const b = line[i]!
-    for (let j = 0; j < poly.length; j++) {
-      if (crossOf(a, b, poly[j]!, poly[(j + 1) % poly.length]!)) return true
-    }
-  }
-  return false
 }
 
 /** Compute a common vertical offset so relative road/rail levels and building grounds stay inside formhouse's [0, 60] / [-2, 60] limits whenever one exists. */
@@ -1567,6 +1269,10 @@ function verticalOffsetFor(
     }
   }
 
+  return commonOffset(buildingGrounds, minRoadZ, maxRoadZ)
+}
+
+function commonOffset(buildingGrounds: readonly (number | undefined)[], minRoadZ = Infinity, maxRoadZ = -Infinity) {
   let minBldgZ = Infinity
   let maxBldgZ = -Infinity
   for (const z of buildingGrounds) {
@@ -1690,7 +1396,7 @@ function poiPieceSpec(poi: GeoPoi): PoiPieceSpec | undefined {
 function stationSiteCandidates(
   pois: readonly GeoPoi[],
   ways: Streets['ways'],
-  plots: readonly Plot[],
+  regions: readonly Region[],
   half: number,
   isClear: (box: { at: P2; rotation: number; half: P2 }) => boolean,
 ): { at: P2; rotation: number; half: P2 }[] {
@@ -1707,7 +1413,7 @@ function stationSiteCandidates(
   const fits = (box: { at: P2; rotation: number; half: P2 }): boolean =>
     corners(box).every((p) => Math.max(Math.abs(p[0]), Math.abs(p[1])) < half - 1) &&
     isClear(box) &&
-    !plots.some((p) => meet(box, p, 0.55))
+    !regions.some((r) => occupies(r, box))
 
   const out: { at: P2; rotation: number; half: P2 }[] = []
   for (const poi of stationPois) {
@@ -1777,7 +1483,7 @@ function placePoiThings(
   pois: readonly GeoPoi[],
   ways: Streets['ways'],
   open: Streets['open'],
-  plots: readonly Plot[],
+  regions: readonly Region[],
   canals: NonNullable<Streets['canals']>,
   half: number,
   usedIds: Set<string>,
@@ -1827,7 +1533,7 @@ function placePoiThings(
     for (const w of ways) {
       if (samplePts.some((p) => nearestOn(w.line, p).far < w.wide / 2 + 0.05)) return false
     }
-    if (plots.some((plot) => meet(thingBox, plot, 0.1))) return false
+    if (regions.some((r) => occupies(r, thingBox))) return false
     if (sites.some((site) => meet(thingBox, site, 0.1))) return false
     for (const bank of canalBanks) {
       if (samplePts.some((p) => pointInPolygon(p, bank.poly) || nearestOn(bank.ring, p).far < 0.25)) {
@@ -2018,7 +1724,7 @@ function prepareRails(
 function placeGeoTrees(
   rawTrees: readonly GeoTree[],
   ways: Streets['ways'],
-  plots: readonly Plot[],
+  regions: readonly Region[],
   sites: NonNullable<Streets['sites']>,
   canals: NonNullable<Streets['canals']>,
   things: readonly PlacedThing[],
@@ -2048,7 +1754,7 @@ function placeGeoTrees(
   for (const tree of ranked) {
     if (placed.length >= MAX_TREES) break
     const at: P2 = [roundMm(tree.at[0]), roundMm(tree.at[1])]
-    if (plots.some((p) => farFrom(p, at) < 0.8)) continue
+    if (nearGround(regions, at, 0.4)) continue
     if (sites.some((s) => farFrom(s, at) < 0.8)) continue
     if (canalBanks.some((b) => pointInPolygon(at, b.poly) || nearestOn(b.ring, at).far < 0.5)) continue
     if (ways.some((w) => nearestOn(w.line, at).far < w.wide / 2 + 0.5)) continue
@@ -2169,7 +1875,7 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
   }
 
   const usedIds = new Set<string>()
-  const open = prepareOpen(
+  const places = prepareOpen(
     scene.open,
     clipRect,
     usedIds,
@@ -2177,8 +1883,9 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
     preCanalKeepouts,
     preRailCorridors,
     half,
-    warnings,
+    scene.ways,
   )
+  const { open } = places
 
   // Sample ground elevations for buildings without explicit `ground` when `elevationAt` is provided,
   // and include buildings touching the square (plus any synthesized fallback street) in the common vertical shift.
@@ -2192,13 +1899,7 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
   const squareBuildingGrounds = rawActiveBuildings.map((b, i) => (touchesSquare(b) ? rawBuildingGrounds[i] : undefined))
   const reach = Math.min(248, half + 4)
   const wayClipRect: Rect = [-reach, -reach, reach, reach]
-  const squareOutline = open[0]!.outline
-  const fallbackY = pointInPolygon([0, 0], squareOutline) ? 0 : roundMm(squareOutline[0]![1])
-  const fallbackLine: P2[] = [
-    [roundMm(-half - 2), fallbackY],
-    [roundMm(squareOutline[0]![0]), fallbackY],
-    [roundMm(half + 2), fallbackY],
-  ]
+  const fallbackLine = throughStreet(half, open[0]!.outline, allFootprints)
   const zOffset = verticalOffsetFor(scene, squareBuildingGrounds, options.elevationAt, wayClipRect, half, fallbackLine)
   const shiftedWays =
     zOffset !== 0
@@ -2213,31 +1914,31 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
       ? (east: number, north: number) => roundCm(options.elevationAt!(east, north) - zOffset)
       : options.elevationAt
 
-  const { ways, flattened: waysFlattened } = prepareWays(
-    shiftedWays,
-    open,
-    size,
-    usedIds,
-    garden,
-    shiftedElevationAt,
-    allFootprints,
-    warnings,
-  )
+  const {
+    ways,
+    flattened: waysFlattened,
+    stillConnected,
+  } = prepareWays(shiftedWays, places, fallbackLine, size, usedIds, garden, shiftedElevationAt, allFootprints, warnings)
+  // Once the streets have lost their grades, only measured house grounds need a common datum.
+  const houseOffset = waysFlattened
+    ? commonOffset(rawActiveBuildings.map((b) => (touchesSquare(b) ? b.ground : undefined)))
+    : zOffset
+  if (waysFlattened && rawActiveBuildings.some((b) => b.ground !== undefined))
+    warnings.push('Kept surveyed building elevations relative to one another on the flattened streets')
   const activeBuildings = rawActiveBuildings.map((b, i) => {
-    if (waysFlattened) return { ...b, ground: 0 }
+    if (waysFlattened && b.ground === undefined) return { ...b, ground: 0 }
     const rawZ = rawBuildingGrounds[i]
-    return rawZ !== undefined ? { ...b, ground: roundCm(rawZ - zOffset) } : b
+    return rawZ !== undefined ? { ...b, ground: roundCm(rawZ - houseOffset) } : b
   })
   const resultOrigin =
-    zOffset !== 0 && !waysFlattened
+    houseOffset !== 0
       ? {
           ...scene.origin,
-          elevation: roundCm(scene.origin.elevation + zOffset),
+          elevation: roundCm(scene.origin.elevation + houseOffset),
         }
       : { ...scene.origin }
 
-  // Filter canals cleanly so they stay simple, clear of open spaces, and never crossed by elevated roads (bridges must lie at z <= 0.1 m).
-  const elevatedWays = ways.filter((w) => w.levels?.some((z) => z > 0.05))
+  // Check elevations on the actual bridge decks once the layout has them.
   const canals: NonNullable<Streets['canals']> = []
   let canalPoints = 0
   for (const raw of scene.canals ?? []) {
@@ -2256,9 +1957,13 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
         wide: roundCm(clamp(raw.wide, 2, 40)),
       }
       const banks = banksOf(candidate)
-      if (!isSimplePolygon(banks) || open.some((o) => polygonsOverlap(o.outline, banks))) continue
-      if (elevatedWays.some((w) => polylineMeetsPolygon(w.line, banks))) {
-        warnings.push(`Dropped canal "${id}" crossed by an elevated road (bridges require ground level <= 0.1 m)`)
+      if (!isSimplePolygon(banks)) {
+        warnings.push(`Dropped canal "${id}" because its banks fold over one another`)
+        continue
+      }
+      const over = open.find((o) => polygonsOverlap(o.outline, banks))
+      if (over) {
+        warnings.push(`Dropped canal "${id}" because its banks overlap open place "${over.id}"`)
         continue
       }
       canals.push(candidate)
@@ -2278,10 +1983,8 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
   const absorbed = new Map<number, number>()
   for (const [hostIdx, candIdxs] of absorptionPlan) {
     // Rebase absorbed parts only between source-provided grounds (e.g. LoD2), not relief grounds sampled above.
-    const rawHost = waysFlattened ? { ...rawActiveBuildings[hostIdx]!, ground: 0 } : rawActiveBuildings[hostIdx]!
-    const rawCands = candIdxs.map((c) =>
-      waysFlattened ? { ...rawActiveBuildings[c]!, ground: 0 } : rawActiveBuildings[c]!,
-    )
+    const rawHost = rawActiveBuildings[hostIdx]!
+    const rawCands = candIdxs.map((c) => rawActiveBuildings[c]!)
     const mergedRaw = mergeAbsorbedBuilding(rawHost, rawCands)
     const hostGround = activeBuildings[hostIdx]!.ground
     const mergedHost = hostGround !== undefined ? { ...mergedRaw, ground: hostGround } : mergedRaw
@@ -2296,6 +1999,7 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
   const houses: ImportedHouse[] = []
   const converted = new Map<number, ImportedHouse>()
   const reasons = new Map<ImportedHouse, DropReason>()
+  const failures = new Map<number, string>()
   for (let i = 0; i < activeBuildings.length; i++) {
     if (absorbed.has(i)) continue
     const raw = activeBuildings[i]!
@@ -2304,53 +2008,13 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
       buildGeoHouse(raw, {
         index: i,
         allFootprints: effectiveFootprints,
+        onFailure: (reason) => failures.set(i, reason),
         ways: orientWays,
         options,
       })
     if (!built) continue
     converted.set(i, built)
     houses.push(built)
-  }
-
-  // Pull back unanchored dead-end entrance spurs (e.g. OSM walkways/steps terminating at a building portal)
-  // against actual built house footprints and roofs, without moving any connected junction or through road.
-  if (houses.length > 0 && ways.length > 1) {
-    const atEdge = (p: P2) => Math.max(Math.abs(p[0]), Math.abs(p[1])) >= half
-    const touchesOther = (way: Streets['ways'][number], p: P2) =>
-      ways.some((other) => other !== way && nearestOn(other.line, p).far < 0.002) ||
-      open.some(
-        ({ outline }) => pointInPolygon(p, outline) || nearestOn([...outline, outline[0]!], p).far <= way.wide / 2,
-      )
-    const housePolys: { ring: P2[]; bounds: Rect }[] = []
-    for (const imported of houses) {
-      const box = { at: imported.at, rotation: imported.rotation, half: imported.half }
-      const placed = houseInPlot(imported.house, box.half[0], box.half[1])
-      for (const poly of houseWorldEnvelope(box, placed).polys) {
-        if (poly.length >= 3) housePolys.push({ ring: poly, bounds: pointsBounds(poly) })
-      }
-    }
-    if (housePolys.length) {
-      const keptWays: Streets['ways'] = []
-      for (const way of ways) {
-        const end = way.line.at(-1)!
-        if (!atEdge(end) && !touchesOther(way, end) && way.line.length >= 2) {
-          // Never trim past the last interior vertex that connects to another way or open space.
-          let stopIdx = 0
-          for (let k = way.line.length - 2; k >= 1; k--) {
-            if (touchesOther(way, way.line[k]!)) {
-              stopIdx = k
-              break
-            }
-          }
-          const res = trimDeadEndFromBuildings(way.line, way.levels, way.wide / 2 + 0.25, housePolys, stopIdx)
-          if (res.line.length < 2 || lengthOf(res.line) < 1.5) continue
-          way.line = res.line
-          if (res.levels) way.levels = res.levels
-        }
-        keptWays.push(way)
-      }
-      if (keptWays.length) ways.splice(0, ways.length, ...keptWays)
-    }
   }
 
   // When ways were flattened to 0, ground-level rails lose their levels too; elevated viaducts keep height above ground.
@@ -2367,8 +2031,7 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
     : (shiftedRailways ?? [])
   const rails = prepareRails(effectiveRailways, clipRect, usedIds, ways, garden, warnings)
 
-  // Place converted houses onto explicit non-overlapping scenery plots inside bounds.
-  const maxHouses = clamp(options.maxHouses ?? MAX_SCENERY_HOUSES, 0, Math.min(MAX_SCENERY_HOUSES, MOST_CHANGES))
+  const maxHouses = Math.floor(clamp(options.maxHouses ?? MOST_CHANGES, 0, MOST_CHANGES))
   const streetsForCheck: Streets = {
     open,
     ways,
@@ -2376,17 +2039,14 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
     ...(rails.length ? { rails } : {}),
     ...(options.frontage ? { frontage: options.frontage } : {}),
   }
-  const streetsNoRails: Streets = { ...streetsForCheck, rails: [] }
-  // Include buffered canal bank outlines so plots stay clear of canals by >= 1 m (matching `placedFaults`).
-  const canalKeepouts = canals.map((c) => banksOf({ ...c, wide: c.wide + 2.4 }))
-  const isClear = clearFootprintOf(streetsForCheck, canalKeepouts)
-  const isSiteClear = clearOf(streetsForCheck, canalKeepouts)
-  const isClearNoRails = clearFootprintOf(streetsNoRails, canalKeepouts)
-  const isSiteClearNoRails = clearOf(streetsNoRails, canalKeepouts)
+  const isSiteClear = clearOf(
+    streetsForCheck,
+    canals.map((c) => banksOf({ ...c, wide: c.wide + 2.4 })),
+  )
+  const regions: Region[] = []
   const plots: Plot[] = []
   const changes: Record<string, PlotChange> = {}
 
-  const graded = isGraded(ways)
   const hasLevels = ways.some((w) => w.levels)
   // Give even a skipped source its name, so a change in what fits cannot rename a neighbour.
   const ids = new Set(usedIds)
@@ -2395,58 +2055,42 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
     id: makeUniqueId(`bldg-${slugId(id, `house-${i + 1}`)}`, ids, 'bldg'),
     touches: footprint.length >= 3 && polygonsOverlap(square, footprint),
   }))
-  for (const [i, imported] of converted) {
+  const nearest = [...converted].sort(([, a], [, b]) => dist(a.at, [0, 0]) - dist(b.at, [0, 0]))
+  for (const [i, imported] of nearest) {
+    const { at, rotation, half: extent, height } = imported
+    const id = sources[active[i]!]!.id
+    const plot: Plot = { id, at, rotation, half: extent, height, free: true }
+    const house = houseInPlot(imported.house, ...extent)
+    const region = groundOf(plot, house)
+    if (!region) {
+      reasons.set(imported, 'no ground')
+      continue
+    }
+    if (extent.some((d) => d > 200) || region.bounds.some((v) => Math.abs(v) >= half)) {
+      reasons.set(imported, 'beyond the edge')
+      continue
+    }
     if (plots.length >= maxHouses) {
       reasons.set(imported, 'house limit')
       continue
     }
-    const attached = attachPlotToStreet(
-      imported,
-      ways,
-      open,
-      half,
-      graded,
-      isClear,
-      isSiteClear,
-      isClearNoRails,
-      isSiteClearNoRails,
-      plots,
-    )
-    if (!attached.ok) {
-      reasons.set(imported, attached.reason)
-      continue
-    }
-
-    const plotId = sources[active[i]!]!.id
-    usedIds.add(plotId)
-    const plot: Plot = {
-      id: plotId,
-      at: attached.box.at,
-      rotation: attached.box.rotation,
-      half: attached.box.half,
-      ...(attached.wayId ? { way: attached.wayId } : {}),
-      height: imported.height,
-    }
+    usedIds.add(id)
     imported.plot = plot
     plots.push(plot)
-    // Always use `inPlot: true` so `asItLies` preserves the exact world centroid regardless of wall thickness, inset, or front yard.
-    changes[plotId] = {
-      name: imported.name,
-      house: houseInPlot(imported.house, attached.box.half[0], attached.box.half[1] + attached.frontYard / 2),
-      inPlot: true,
-    }
+    regions.push(region)
+    changes[id] = { name: imported.name, house, inPlot: true }
   }
 
-  const stationCandidates = stationSiteCandidates(scene.pois ?? [], ways, plots, half, isSiteClear)
+  const stationCandidates = stationSiteCandidates(scene.pois ?? [], ways, regions, half, isSiteClear)
   const stationSiteId = stationCandidates.length ? makeUniqueId('station', usedIds, 'station') : undefined
   let stationIdx = 0
   const stationAt = (idx: number): NonNullable<Streets['sites']> =>
     stationSiteId && stationCandidates[idx] ? [{ id: stationSiteId, is: 'green', ...stationCandidates[idx]! }] : []
   const baseUsedIds = new Set(usedIds)
   const rebuildThings = (currentSites: NonNullable<Streets['sites']>): PlacedThing[] =>
-    placePoiThings(scene.pois ?? [], ways, open, plots, canals, half, new Set(baseUsedIds), garden, currentSites)
+    placePoiThings(scene.pois ?? [], ways, open, regions, canals, half, new Set(baseUsedIds), garden, currentSites)
   const rebuildTrees = (currentSites: NonNullable<Streets['sites']>, currentThings: PlacedThing[]): PlacedTree[] =>
-    placeGeoTrees(scene.treePoints ?? [], ways, plots, currentSites, canals, currentThings, rails, half)
+    placeGeoTrees(scene.treePoints ?? [], ways, regions, currentSites, canals, currentThings, rails, half)
 
   const sites = stationAt(0)
   const things = rebuildThings(sites)
@@ -2469,7 +2113,7 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
     ...(things.length ? { things } : {}),
     ...(placedTrees.length ? { trees: placedTrees } : {}),
     ...(rails.length ? { rails } : {}),
-    houses: plots.length,
+    houses: 0,
   }
 
   const woodlandTrees =
@@ -2491,224 +2135,111 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
     ...(Object.keys(changes).length ? { changes } : {}),
   }
 
-  // Final layout check: try relocating or dropping an optional station landmark BEFORE dropping procedural water,
-  // drop procedural water only if streets alone leave no room, surgically drop canals with bad crossings,
-  // and drop individual plots or explicit POIs that collide with procedural water or boundaries.
-  for (let pass = 0; pass < 12; pass++) {
-    const allProblems = checkScenery(scenery)
-    const problems = allProblems.filter((p) => p.severity === 'error')
-    const landmarkProblems = allProblems.filter((p) => p.message.startsWith('landmark:'))
-    if (!problems.length && !landmarkProblems.length) break
-    let fixed = false
-    const hasWaterFault = problems.some((p) => p.message.startsWith('water:'))
-    const hasStationFault =
-      Boolean(layout.sites?.length || scenery.landmark) &&
-      (landmarkProblems.length > 0 ||
-        hasWaterFault ||
-        problems.some((p) => layout.sites?.some((s) => p.message.includes(`"${s.id}"`))))
-    if (hasStationFault) {
-      if (stationIdx + 1 < stationCandidates.length) {
-        stationIdx++
-        const nextSites = stationAt(stationIdx)
-        layout.sites = nextSites
-        const nextThings = rebuildThings(nextSites)
-        if (nextThings.length) layout.things = nextThings
-        else delete layout.things
-        const nextTrees = rebuildTrees(nextSites, nextThings)
-        if (nextTrees.length) layout.trees = nextTrees
-        else delete layout.trees
-      } else {
+  // Each pass removes a conflict or advances to the next station site. Recheck the new layout
+  // before acting on faults which might have gone away with it.
+  for (;;) {
+    const problems = checkScenery(scenery).filter((p) => p.severity === 'error' || p.code === 'landmark-space')
+    if (!problems.length) break
+    if (
+      layout.sites &&
+      problems.some((p) => p.code === 'site-space' || p.code === 'landmark-space' || p.code === 'water-space')
+    ) {
+      const next = stationAt(++stationIdx)
+      if (next.length) layout.sites = next
+      else {
         delete layout.sites
         delete scenery.landmark
-        const nextThings = rebuildThings([])
-        if (nextThings.length) layout.things = nextThings
-        else delete layout.things
-        const nextTrees = rebuildTrees([], nextThings)
-        if (nextTrees.length) layout.trees = nextTrees
-        else delete layout.trees
       }
+      const things = rebuildThings(next)
+      const trees = rebuildTrees(next, things)
+      if (things.length) layout.things = things
+      else delete layout.things
+      if (trees.length) layout.trees = trees
+      else delete layout.trees
       continue
     }
-    if (scenery.water && hasWaterFault) {
-      delete scenery.water
-      warnings.push('Dropped procedural water because dense real-world streets left no room for it')
-      fixed = true
-    }
-    const canalProblems = problems.filter(
-      (p) => p.message.includes('cross the canal') || p.message.includes('water lies below'),
+    const disconnected = problems.filter(
+      (p) => p.code === 'way-start' || p.code === 'way-outside' || p.code === 'way-disconnected',
     )
-    if (canals.length && canalProblems.length) {
-      const badCanalIds = new Set<string>()
-      const badWayIds = new Set<string>()
-      for (const p of canalProblems) {
-        if (p.id) badWayIds.add(p.id)
-        const overId = p.message.match(/over "([^"]+)"/)?.[1]
-        if (overId && canals.some((c) => c.id === overId)) badCanalIds.add(overId)
-        const quoted = p.message.match(/"([^"]+)"/)?.[1]
-        if (quoted) {
-          badWayIds.add(quoted)
-          badWayIds.add(wayId(quoted))
-        }
+    if (
+      scenery.water !== 'none' &&
+      (problems.some(
+        (p) =>
+          p.code === 'water-space' ||
+          p.code === 'free-water' ||
+          (p.code === 'crossing-height' && !canals.some((c) => c.id === p.other)),
+      ) ||
+        (scenery.water && disconnected.length))
+    ) {
+      scenery.water = 'none'
+      warnings.push('Dropped procedural water because the buildings and streets left no room for it')
+      continue
+    }
+    if (disconnected.length) {
+      const drop = new Set(disconnected.map((p) => p.id))
+      const remaining = ways.filter((w) => !drop.has(w.id))
+      if (remaining.length && remaining.length < ways.length) {
+        ways.splice(0, ways.length, ...remaining)
+        warnings.push(`Dropped ${drop.size} disconnected road segment(s): ${[...drop].join(', ')}`)
+        continue
       }
-      const offendingWays = ways.filter((w) => badWayIds.has(w.id) || badWayIds.has(w.name))
-      // Prefer dropping explicitly named canals first; otherwise remove ONE worst-offending canal per pass
-      // (favoring canals containing a road endpoint) so clean canals crossed by the same road survive.
-      if (!badCanalIds.size && offendingWays.length) {
-        const intersecting = canals.filter((canal) => {
-          const banks = banksOf(canal)
-          return offendingWays.some((w) => polylineMeetsPolygon(w.line, banks))
-        })
-        const pool = intersecting.length
-          ? intersecting
-          : canals.filter((canal) =>
-              offendingWays.some((w) =>
-                polylineMeetsPolygon(w.line, banksOf({ ...canal, wide: canal.wide + w.wide + 0.2 })),
-              ),
-            )
-        if (pool.length) {
-          // Score candidate canals: ending inside a canal bank is the strongest signal of a bad crossing.
-          let worst = pool[0]!
-          let worstScore = -1
-          for (const canal of pool) {
-            const banks = banksOf(canal)
-            let score = 0
-            for (const w of offendingWays) {
-              if (pointInPolygon(w.line[0]!, banks) || pointInPolygon(w.line.at(-1)!, banks)) score += 10
-              if (polylineMeetsPolygon(w.line, banks)) score += 1
-            }
-            if (score > worstScore) {
-              worstScore = score
-              worst = canal
-            }
-          }
-          badCanalIds.add(worst.id)
-        }
-      }
-      const kept = badCanalIds.size ? canals.filter((c) => !badCanalIds.has(c.id)) : []
-      const droppedCount = canals.length - kept.length
-      if (droppedCount > 0) {
-        canals.splice(0, canals.length, ...kept)
-        if (canals.length) layout.canals = canals
-        else delete layout.canals
-        warnings.push(
-          `Dropped ${droppedCount} canal(s) whose real-world road crossings did not meet bridge geometry limits`,
+    }
+    // A height conflict already rules out the canal, even if a side path also ends in it.
+    const crossing =
+      problems.find((p) => p.code === 'crossing-height' && canals.some((c) => c.id === p.other)) ??
+      problems.find((p) => p.code === 'canal-crossing' && canals.some((c) => c.id === p.other))
+    if (crossing) {
+      // A footbridge split into paths ending in the water has no dry landings. Keep the
+      // canal if losing just those side paths leaves the rest of the network connected.
+      if (crossing.code === 'canal-crossing') {
+        const ids = new Set(
+          problems.filter((p) => p.code === 'canal-crossing' && p.other === crossing.other).map((p) => p.id),
         )
-        fixed = true
-      }
-    }
-    // Handle way connectivity / anchor / ground-entry faults (e.g. procedural sea truncating an edge-anchored through road).
-    const badWayIndices = new Set<number>()
-    for (const p of problems) {
-      if (
-        p.path[0] === 'layout' &&
-        p.path[1] === 'ways' &&
-        typeof p.path[2] === 'number' &&
-        (p.message.includes('connect "') || p.message.includes('start "') || p.message.includes('inside the ground'))
-      ) {
-        badWayIndices.add(p.path[2])
-      }
-    }
-    if (badWayIndices.size) {
-      const remaining = layout.ways.filter((_, idx) => !badWayIndices.has(idx))
-      if (remaining.length === 0 && scenery.water) {
-        delete scenery.water
-        warnings.push('Dropped procedural water because it severed the real-world street network')
-        fixed = true
-      } else if (remaining.length > 0) {
-        const droppedIds = new Set(layout.ways.filter((_, idx) => badWayIndices.has(idx)).map((w) => w.id))
-        layout.ways = remaining
-        if (layout.plots) {
-          const orphaned = new Set(
-            layout.plots.filter((plot) => plot.way && droppedIds.has(plot.way)).map((plot) => plot.id),
-          )
-          if (orphaned.size) {
-            for (const h of houses) {
-              if (h.plot && orphaned.has(h.plot.id)) {
-                delete h.plot
-                reasons.set(h, 'no street beside it')
-              }
-            }
-            layout.plots = layout.plots.filter((plot) => !orphaned.has(plot.id))
-            for (const id of orphaned) delete changes[id]
-            layout.houses = layout.plots.length
-            if (!Object.keys(changes).length) delete scenery.changes
-          }
-        }
-        warnings.push(`Dropped ${badWayIndices.size} road segment(s) disconnected by water or ground bounds`)
-        fixed = true
-      } else {
-        const square = layout.open[0]!.outline
-        const fallbackY = pointInPolygon([0, 0], square) ? 0 : roundMm(square[0]![1])
-        const { name, id } = makeUniqueWayName('Main Street', usedIds, garden, layout.ways.length)
-        layout.ways = [
-          {
-            id,
-            name,
-            line: [
-              [roundMm(-half - 2), fallbackY],
-              [roundMm(square[0]![0]), fallbackY],
-              [roundMm(half + 2), fallbackY],
-            ],
-            wide: 6,
-            is: 'street',
-            through: true,
-            ...(hasLevels ? { levels: [0, 0, 0] } : {}),
-          },
-        ]
-        warnings.push('Replaced severed street network with a default through-street')
-        fixed = true
-      }
-    }
-    // If procedural water or dropped ways invalidated specific plots, drop only those plots cleanly.
-    const badPlotReasons = new Map<string, DropReason>()
-    for (const p of problems) {
-      if (!p.message.includes('free land beside its way') && !p.message.includes('at its way or square')) continue
-      const id = p.message.match(/"([^"]+)"/)?.[1]
-      if (!id) continue
-      badPlotReasons.set(
-        id,
-        p.message.includes('at its way or square') ? 'no street beside it' : 'on a street or square',
-      )
-    }
-    if (badPlotReasons.size && layout.plots) {
-      for (const h of houses) {
-        if (h.plot && badPlotReasons.has(h.plot.id)) {
-          const reason = badPlotReasons.get(h.plot.id)!
-          delete h.plot
-          reasons.set(h, reason)
+        const paths = ways.filter((w) => ids.has(w.id))
+        const rest = ways.filter((w) => !ids.has(w.id))
+        if (
+          paths.length &&
+          rest.length &&
+          paths.every((w) => !w.through && w.is !== 'street' && w.is !== 'lane') &&
+          stillConnected(rest)
+        ) {
+          ways.splice(0, ways.length, ...rest)
+          warnings.push(`Dropped paths without dry bridge landings at "${crossing.other}": ${[...ids].join(', ')}`)
+          continue
         }
       }
-      layout.plots = layout.plots.filter((p) => !badPlotReasons.has(p.id))
-      for (const id of badPlotReasons.keys()) delete changes[id]
-      layout.houses = layout.plots.length
-      if (!Object.keys(changes).length) delete scenery.changes
-      fixed = true
+      const index = canals.findIndex((c) => c.id === crossing.other)
+      canals.splice(index, 1)
+      if (!canals.length) delete layout.canals
+      warnings.push(`Dropped canal "${crossing.other}" at "${crossing.id}": ${crossing.message}`)
+      continue
     }
-    // If procedural water or layout bounds overlapped specific POIs, drop only those POIs cleanly.
-    const badThings = new Set(
-      problems
-        .filter((p) => layout.things?.some((t) => p.message.includes(`"${t.id}"`)))
-        .map((p) => p.message.match(/"([^"]+)"/)?.[1])
-        .filter((id): id is string => Boolean(id)),
-    )
-    if (badThings.size && layout.things) {
+    const blocked = new Set(problems.filter((p) => p.code === 'bridge-space').map((p) => p.other))
+    if (blocked.size && plots.some((p) => blocked.has(p.id))) {
+      for (const house of houses)
+        if (house.plot && blocked.has(house.plot.id)) {
+          delete changes[house.plot.id]
+          delete house.plot
+          reasons.set(house, 'on a bridge')
+        }
+      plots.splice(0, plots.length, ...plots.filter((p) => !blocked.has(p.id)))
+      if (!plots.length) delete scenery.changes
+      continue
+    }
+    const badThings = new Set(problems.filter((p) => p.code === 'thing-space').map((p) => p.id))
+    if (layout.things?.some((t) => badThings.has(t.id))) {
       layout.things = layout.things.filter((t) => !badThings.has(t.id))
       if (!layout.things.length) delete layout.things
-      fixed = true
+      continue
     }
-    // If procedural water or layout bounds overlapped specific explicit trees, drop only those trees cleanly.
-    const badTreeIndices = new Set<number>()
-    for (const p of problems) {
-      if (p.path[0] === 'layout' && p.path[1] === 'trees' && typeof p.path[2] === 'number') {
-        badTreeIndices.add(p.path[2])
-      }
-    }
-    if (badTreeIndices.size && layout.trees) {
-      layout.trees = layout.trees.filter((_, idx) => !badTreeIndices.has(idx))
+    const badTrees = new Set(problems.filter((p) => p.code === 'tree-space').map((p) => p.path[2]))
+    if (layout.trees?.some((_, i) => badTrees.has(i))) {
+      layout.trees = layout.trees.filter((_, i) => !badTrees.has(i))
       if (!layout.trees.length) delete layout.trees
-      fixed = true
+      continue
     }
-    if (!fixed) break
+    warnings.push(...problems.map((p) => p.message))
+    break
   }
 
   const buildings: BuildingOutcome[] = sources.map((source) => ({
@@ -2729,6 +2260,7 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
         status: 'unplaced',
         converted: !!house,
         reason: house ? reasons.get(house)! : 'could not be built',
+        ...(!house && { detail: failures.get(i)! }),
       }
   }
   const unplaced = buildings.flatMap((one, i) => {

@@ -15,6 +15,9 @@ export interface EvalPlace {
 export interface EvalMetrics {
   sourceBuildingsInBounds: number
   placedBuildings: number
+  /** Present since the change to free plots. Earlier milestones counted centres. */
+  eligibleBuildings?: number
+  missingBuildings?: { sourceId: string; reason: string }[]
   buildingAreaRecallPct: number
   sourceDrivableLenM: number
   importedDrivableLenM: number
@@ -254,6 +257,22 @@ export function computeMetrics(
       return b.touches && b.status !== 'unplaced' && standing.has(id) ? [b.sourceId] : []
     }),
   )
+  const outcomes = new Map(result.buildings.map((b) => [b.id, b]))
+  const missingBuildings: { sourceId: string; reason: string }[] = []
+  let eligibleBuildings = 0
+  for (const b of result.buildings) {
+    if (!b.touches) continue
+    const host = b.status === 'absorbed' ? outcomes.get(b.hostId) : b
+    const reason = host?.status === 'unplaced' ? host.reason : undefined
+    if (reason !== 'could not be built' && reason !== 'beyond the edge' && reason !== 'no ground') eligibleBuildings++
+    if (!placedSourceIds.has(b.sourceId)) {
+      const detail = host?.status === 'unplaced' ? host.detail : undefined
+      missingBuildings.push({
+        sourceId: b.sourceId,
+        reason: detail ? `${reason} (${detail})` : (reason ?? 'did not grow as itself'),
+      })
+    }
+  }
   const placedBldgArea = inBoundsBldgs
     .filter((b) => placedSourceIds.has(b.id))
     .reduce((s, b) => s + Math.abs(polygonArea(b.footprint)), 0)
@@ -292,6 +311,8 @@ export function computeMetrics(
   return {
     sourceBuildingsInBounds: inBoundsBldgs.length,
     placedBuildings: placedSourceIds.size,
+    eligibleBuildings,
+    missingBuildings,
     buildingAreaRecallPct: pct(placedBldgArea, sourceBldgArea),
     sourceDrivableLenM: Math.round(sourceDrivableLenM),
     importedDrivableLenM: Math.round(importedDrivableLenM),
@@ -320,13 +341,17 @@ export async function evaluateScene(
   scene: GeoScene,
   signal?: AbortSignal,
   t0 = performance.now(),
+  slope = false,
 ): Promise<{
   result: GeoImportResult
   grown: Grown | undefined
   metrics: EvalMetrics
   diagnostics: string[]
 }> {
-  const result = buildGeoScenery(scene, { size: place.size })
+  const result = buildGeoScenery(scene, {
+    size: place.size,
+    ...(slope && { elevationAt: (x: number, y: number) => 15 + 0.04 * x + 0.02 * y }),
+  })
   const scProblems = checkScenery(result.scenery)
   const { grown, problems: growProblems } = await growScenery(result.scenery, {
     ...(signal ? { signal } : {}),
@@ -334,8 +359,17 @@ export async function evaluateScene(
   })
   if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
   const elapsedMs = performance.now() - t0
-  const metrics = computeMetrics(place, scene, result, grown, scProblems, growProblems.length, elapsedMs)
+  const metrics = computeMetrics(
+    place,
+    scene,
+    result,
+    grown,
+    scProblems,
+    growProblems.filter((p) => p.severity === 'error').length,
+    elapsedMs,
+  )
   const diagnostics = [
+    ...(metrics.missingBuildings ?? []).map((b) => `${b.sourceId}: ${b.reason}`),
     ...result.warnings,
     ...scProblems.map((p) => `checkScenery (${p.severity}): ${p.message}`),
     ...growProblems.map((p) => `growScenery: ${p.message}`),

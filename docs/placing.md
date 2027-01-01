@@ -135,8 +135,9 @@ point or box with the occupied ground, which is the rectangle for an ordinary pl
 
 ## When it is done
 
-1. 95 % or more of the 1289 buildings grown as themselves (no stand-ins), 90 % or more at every single place, each at its source position. Counted by
-   source id after growing, touching = the outline meets the square.
+1. At least 95 % of all 1289 buildings grow as themselves at their source positions, without stand-ins. At every place at least 95 % of the buildings
+   that could be converted and have their ground inside the square must stand. Count by source id after growing. A building touches when its outline
+   meets the square. List conversion failures and buildings over the edge with their reasons for each place.
 2. The same with relief: once flat, once on a made-up slope that is really there after import.
 3. No fewer ways, canals, open places and trees than before.
 4. Sceneries without `free` unchanged: villages, cities, drawn and graded layouts compared with main.

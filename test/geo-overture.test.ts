@@ -482,9 +482,11 @@ describe('Overture Maps importer', () => {
     const multiHouse = result.houses.find((h) => h.sourceId === 'bldg-multipart')!
     expect(multiHouse.house.roofs).toHaveLength(2)
 
-    expect(checkScenery(result.scenery)).toEqual([])
+    const crossing = { severity: 'warning', code: 'free-crossing', id: 'bldg-bldg-hip', other: 'linden-lane' }
+    expect(checkScenery(result.scenery)).toMatchObject([crossing])
     const growth = await growScenery(result.scenery)
-    expect(growth.problems).toEqual([])
+    expect(growth.problems).toMatchObject([crossing])
+    expect(growth.grown?.houses.some((h) => h.id === crossing.id)).toBe(true)
     expect(growth.grown?.houses.length).toBeGreaterThanOrEqual(4)
   })
 
@@ -504,9 +506,11 @@ describe('Overture Maps importer', () => {
     expect(result.stats.importedWays).toBeGreaterThanOrEqual(3)
     expect(result.stats.canals).toBe(1)
     for (const h of result.houses) expect(validateHouse(h.house)).toEqual([])
-    expect(checkScenery(result.scenery)).toEqual([])
+    const crossing = { severity: 'warning', code: 'free-crossing', id: 'bldg-bldg-hip', other: 'linden-lane' }
+    expect(checkScenery(result.scenery)).toMatchObject([crossing])
     const growth = await growScenery(result.scenery)
-    expect(growth.problems).toEqual([])
+    expect(growth.problems).toMatchObject([crossing])
+    expect(growth.grown?.houses.some((h) => h.id === crossing.id)).toBe(true)
     expect(growth.grown?.houses.length).toBeGreaterThanOrEqual(4)
   })
 
