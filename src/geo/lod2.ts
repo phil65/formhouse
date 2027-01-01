@@ -38,7 +38,10 @@ const RAD = 180 / Math.PI
 /** A 3D point [x, y, z] in metres (or [lon, lat, z] before projection). */
 export type P3 = [number, number, number]
 
-/** AdV / ALKIS LoD2 roofType code mapping to formhouse roof types. */
+/**
+ * The roof codes of German LoD2 (AdV code list `RoofTypeTypeAdV`) as formhouse's roof types. Without 5000 (Mischform) and
+ * 9999 (Sonstiges): these name no kind of roof, so the measured surfaces decide.
+ */
 export const ADV_ROOF_TYPES: Readonly<Record<string, Roof['type']>> = {
   '1000': 'flat',
   '2100': 'shed',
@@ -46,15 +49,13 @@ export const ADV_ROOF_TYPES: Readonly<Record<string, Roof['type']>> = {
   '3100': 'gable',
   '3200': 'hip',
   '3300': 'hip',
-  '3350': 'mansard',
-  '3400': 'hip',
-  '3500': 'gable',
-  '3600': 'gable',
-  '3700': 'gable',
-  '3800': 'gable',
-  '3900': 'gable',
-  '4000': 'mansard',
-  '5000': 'barrel',
+  '3400': 'mansard',
+  '3500': 'hip', // Zeltdach
+  '3600': 'hip', // Kegeldach
+  '3700': 'barrel', // Kuppeldach
+  '3800': 'gable', // Sheddach: a saw-tooth roof
+  '3900': 'barrel', // Bogendach
+  '4000': 'hip', // Turmdach
 }
 
 /** Common AdV / ALKIS bldg:function codes mapped to readable building uses. */
@@ -687,7 +688,8 @@ export function analyzeRoofSurfaces(
   // Flat roof check: area-weighted slope < 4°
   const tilted = planes.filter((p) => p.slope >= 4)
   const tiltedArea = tilted.reduce((s, p) => s + p.area, 0)
-  const isFlat = avgSlope < 4 || tiltedArea < totalArea * 0.12
+  // Without a kind from the source (a mixed roof, say), the larger part decides: one sloping bay makes no gable of a hall.
+  const isFlat = avgSlope < 4 || tiltedArea < totalArea * (hintType ? 0.12 : 0.5)
 
   // Mansard check: 2 distinct slope bands (steep lower > 52° and flatter upper < 45° sitting above the steep skirt)
   const steepPlanes = planes.filter((p) => p.slope > 52)

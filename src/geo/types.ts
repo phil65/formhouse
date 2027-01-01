@@ -25,6 +25,8 @@ export type GeoRoofShape = 'pyramidal' | 'dome' | 'onion' | 'cone' | 'round'
 /** A measured or inferred roof shape on a building or building part. */
 export interface GeoRoofSpec {
   type: Roof['type']
+  /** The source says nothing of its kind, not even that it slopes (only a color, say): `type` is a guess. */
+  guessed?: true
   /** Optional finer roof shape from the source (e.g. "dome", "onion", "cone", "pyramidal"). */
   shape?: GeoRoofShape
   /** Degrees; ignored for flat roofs. */
@@ -213,6 +215,8 @@ export interface ImportOptions {
   wallSurface?: Surface
   /** Default roof surface when the source has none (default "terracotta"). */
   roofSurface?: Surface
+  /** What roofs usually are in this place, for those no source names (default: what the named ones are). See `guessRoofs`. */
+  usualRoof?: 'flat' | 'gable'
   /** Generate heuristic entrance doors and windows on exposed exterior walls (default true). */
   openings?: boolean
   /** Maximum number of houses embedded in scenery.changes (default 300). */

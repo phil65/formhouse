@@ -78,15 +78,32 @@ would hand in `decide`, asked once before the import; without it nothing changes
   and roof type as the answer. Not tried.
 - **What a building is for** (#216): `name=Bäckerei Müller, shop=yes` to one of the archetypes, a `choice` per
   building or shop. Not tried.
-- **The roof of each building from an aerial picture: tried, no.** Two models (`typesafe/jev-1.16`,
-  `google/gemini-decision-2`), 403 crops from open aerial pictures, OSM's tags of Rothenburg and Tübingen as the truth:
-  20 to 41 % right, where "gable" for every building is 72 % right. Most gabled roofs are called flat, also without the
-  darkened surroundings, and the color follows the shadow. A person sees the ridge at once in the same pictures, so
-  what is left to try is a measurement of the two differently lit halves on the pixels, or a sheet of crops for a
-  language model that sees. Script, answers and sheets are in the owner's workspace (`experiments/roofs-from-aerial`).
+- **The roof of each building from an aerial picture**: works for "flat or sloped" once one asks for what is visible,
+  see [below](#flat-or-sloped-seen-from-above-2027-01-01). The first try (2026-12-31, seven kinds of
+  roof, surroundings darkened) was worse than "gable" for all.
 - **A verdict for the eval**: the import from above beside the aerial picture, a `score` for how well they match. The
   eval counts recall and reports no error while 60 % of the buildings are missing. Not tried; after the roofs, try it
   on a few pairs with a known answer first.
+
+### Flat or sloped, seen from above (2027-01-01)
+
+Built: a step takes a `GeoScene` and returns one ([geo](geo.md)): `mergeGeoScenes` for what is measured, `guessRoofs` for
+what nobody says. Between them fits a third, **not built**, for places without free LoD2:
+
+```ts
+scene = await roofsSeen(scene, { decide, picture })
+```
+
+- `decide` is the one of `placeFrom`, with a picture in the state. Whose model answers (OpenRouter, a bridge, acp-web's
+  local one) is the host's choice. Without `decide` there is no step.
+- `picture` is the host's too: the step gives the request of the aerial picture (as `overpassRequest` does) and the
+  outline in pixels, the host fetches it, draws the outline and returns it.
+- It asks only for roofs no source names, and a missing, refused or unsure answer leaves the roof to the guess.
+
+Measured on 399 buildings in Cologne with the truth from LoD2 (how well flat and sloped are told apart, 0.5 is guessing,
+1 perfect): with the building outlined and the statement "A straight line runs across the roof from one end to the other
+and divides it into two halves", `google/gemini-decision-2` has 0.83, `liquid/d1.3` 0.80, `typesafe/jev` 0.74. Which way
+the ridge runs and mixed roofs (about 30 % of the buildings) are not tried.
 
 ## Things that are meant to be that way (2026-12-28)
 

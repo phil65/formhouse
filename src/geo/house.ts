@@ -844,7 +844,7 @@ function makeRoof(
   const fall = type === 'shed' ? resolveFall(spec?.fallAngle, houseRotation) : undefined
   let pitch = spec?.pitch !== undefined ? clamp(spec.pitch, 0, 72) : defaultPitchFor(type)
 
-  if (spec?.pitch === undefined && spec?.top !== undefined && spec.top > safeEaves + 0.2 && type !== 'flat') {
+  if (spec?.top !== undefined && spec.top > safeEaves + 0.2 && type !== 'flat') {
     const horizontalRun =
       type === 'shed'
         ? fall === 'south' || fall === 'north'
@@ -855,7 +855,12 @@ function makeRoof(
           : ridge === 'y'
             ? (e - w) / 2
             : span / 2
-    pitch = clamp(Math.atan2(spec.top - safeEaves, Math.max(0.5, horizontalRun)) * RAD, 8, 65)
+    const toTop = Math.atan2(spec.top - safeEaves, Math.max(0.5, horizontalRun)) * RAD
+    // A barrel has its pitch at the eaves, twice that of the straight line to the top.
+    if (type === 'barrel') pitch = clamp(2 * toTop, 10, 72)
+    else if (spec.pitch === undefined) pitch = clamp(toTop, 8, 65)
+    // The slope of one wing or bay, over the whole width, would rise above the measured top.
+    else if (type !== 'mansard' && type !== 'gambrel') pitch = Math.min(pitch, Math.max(toTop, 2))
   }
 
   if (type === 'flat') pitch = 0
@@ -1858,10 +1863,15 @@ export function buildGeoHouse(building: GeoBuilding, ctx: BuildHouseContext): Im
     acceptedLowerParts.push(p)
   }
   const acceptedUpperParts = orderedParts.filter((p) => placedParts.has(p))
-  const roofSurface =
+  const namedRoofSurface =
     explicitRoofSurface ??
     dominantPartRoofSurface([...acceptedLowerParts, ...acceptedUpperParts]) ??
-    fallbackRoofSurface
+    options.roofSurface
+  const roofSurface = namedRoofSurface ?? fallbackRoofSurface
+
+  // Nobody lays tiles on a flat roof.
+  const surfaced = (roof: Roof): Roof =>
+    roof.type === 'flat' && namedRoofSurface === undefined ? { ...roof, surface: 'gravel' } : roof
 
   // Build roofs ONLY from accepted part volumes and ensure any exposed base area gets properly roofed.
   const roofs = buildRoofs(
@@ -1873,7 +1883,7 @@ export function buildGeoHouse(building: GeoBuilding, ctx: BuildHouseContext): Im
     roofSurface,
     acceptedLowerParts,
     acceptedUpperParts,
-  )
+  ).map(surfaced)
 
   const pad = Math.max(1.5, Math.min(4, Math.max(half[0], half[1]) * 0.2))
   const plotRect: Rect = [

@@ -542,17 +542,10 @@ export function mapRoofType(raw?: string): Roof['type'] | undefined {
   switch (key) {
     case 'flat':
     case 'flachdach':
-    case '1000':
       return 'flat'
     case 'gabled':
     case 'gable':
     case 'satteldach':
-    case '3100':
-    case '3500':
-    case '3600':
-    case '3700':
-    case '3800':
-    case '3900':
     case 'saltbox':
     case 'double_saltbox':
     case 'sawtooth':
@@ -566,22 +559,17 @@ export function mapRoofType(raw?: string): Roof['type'] | undefined {
     case 'walmdach':
     case 'krueppelwalmdach':
     case 'zeltdach':
-    case '3200':
-    case '3300':
-    case '3400':
+    case 'kegeldach':
       return 'hip'
     case 'skillion':
     case 'shed':
     case 'lean_to':
     case 'mono_pitched':
     case 'pultdach':
-    case '2100':
-    case '2200':
       return 'shed'
     case 'mansard':
     case 'mansarddach':
-    case '3350':
-    case '4000':
+    case 'mansardendach':
       return 'mansard'
     case 'gambrel':
     case 'gambrel_roof':
@@ -593,7 +581,6 @@ export function mapRoofType(raw?: string): Roof['type'] | undefined {
     case 'spherical':
     case 'tonnendach':
     case 'kuppeldach':
-    case '5000':
       return 'barrel'
     default:
       return undefined

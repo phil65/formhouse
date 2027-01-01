@@ -4,6 +4,11 @@ All notable changes to **formhouse** are documented in this file.
 
 ## [Unreleased]
 
+- [`formhouse/geo`](docs/geo.md) no longer makes a gable of every roof the map doesn't name: one-storey buildings, garages and wide commercial buildings get a flat one, and all do where the named roofs are mostly flat or with `usualRoof: 'flat'`. `guessRoofs` is that step by itself, and `roof.guessed` says which ones are guesses. Flat roofs without a surface are gravel instead of tiles.
+- **Fixed**, [`formhouse/geo`](docs/geo.md): German LoD2 roof codes from 3400 on were read wrongly. Mixed roofs (5000) became barrel vaults, now their measured surfaces decide; mansard, tent, dome and vault are what they say.
+- **Fixed**, [`formhouse/geo`](docs/geo.md): no roof rises above its measured top (one sloping bay could make a building twice as high), and vaults are as high as measured.
+- The page of real places loads the measured roofs of North Rhine-Westphalia by itself, on a click.
+
 - Free plots keep edits together, leave entrances clear and clip light openings at the roof. Geographic imports avoid reserved building ids and keep surveyed roads when a beach has no room for its sea.
 
 - Geographic imports keep buildings at their surveyed positions on free plots. The evaluation lists conversion and boundary losses for each place.

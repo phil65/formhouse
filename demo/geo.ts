@@ -4,6 +4,7 @@ import {
   buildGeoScenery,
   cropGeoScene,
   importSingleHouse,
+  localToWgs84,
   lod2TileFor,
   mergeGeoScenes,
   overpassRequest,
@@ -19,6 +20,9 @@ import {
   type GeoScene,
   type OverpassResponse,
   type OvertureInput,
+  type UsualRoof,
+  utmToWgs84,
+  wgs84ToUtm,
 } from '../src/geo/index.js'
 import { growScenery, SceneryMemory } from '../src/scenery/index.js'
 import { nameOf, yamlOf } from './place.js'
@@ -35,6 +39,7 @@ const stop = at<HTMLButtonElement>('stop')
 const walk = at<HTMLButtonElement>('walk')
 const time = at<HTMLButtonElement>('time')
 const lod2Link = at<HTMLAnchorElement>('lod2-link')
+const lod2Load = at<HTMLButtonElement>('lod2-load')
 
 const OVERPASS_ENDPOINTS = [
   'https://overpass-api.de/api/interpreter',
@@ -47,6 +52,8 @@ interface PresetPlace {
   query: string
   coords: GeoLonLat
   size?: number
+  /** Where OSM names no roofs, but everybody knows them. */
+  usualRoof?: UsualRoof
 }
 
 const PRESETS: PresetPlace[] = [
@@ -54,7 +61,7 @@ const PRESETS: PresetPlace[] = [
   { label: 'Köln-Südstadt', query: 'Chlodwigplatz, Köln', coords: [6.9598, 50.9212], size: 220 },
   { label: 'Delft', query: 'Markt, Delft', coords: [4.3571, 52.0116], size: 300 },
   { label: 'Tübingen', query: 'Holzmarkt, Tübingen', coords: [9.0558, 48.5204], size: 300 },
-  { label: 'SoHo, NYC', query: 'SoHo, New York', coords: [-74.0005, 40.7233], size: 300 },
+  { label: 'SoHo, NYC', query: 'SoHo, New York', coords: [-74.0005, 40.7233], size: 300, usualRoof: 'flat' },
 ]
 
 interface LoadedState {
@@ -63,6 +70,8 @@ interface LoadedState {
   scene: GeoScene
   result: GeoImportResult
   elevationAt?: (east: number, north: number) => number
+  size: number
+  usualRoof?: UsualRoof
 }
 
 const memory = new SceneryMemory()
@@ -247,6 +256,8 @@ function tell(state: LoadedState): void {
   } else {
     lod2Link.hidden = true
   }
+  // Bavaria's server lets no other page read its files: there the link and a drop have to do.
+  lod2Load.hidden = lod2State !== 'nrw' || sources.some((s) => s.includes('LoD2'))
 
   for (const btn of at('examples').querySelectorAll('button')) {
     btn.ariaPressed = String(btn.dataset.query === queryInput.value.trim())
@@ -263,10 +274,9 @@ async function renderScene(
 ): Promise<void> {
   if (!stage) return
   say('Building formhouse scenery', 0.48)
-  const result = buildGeoScenery(scene, { size, elevationAt })
-  const state: LoadedState = { label, sources, scene, result, elevationAt }
-  current = state
-  tell(state)
+  const { lon, lat } = scene.origin
+  const usualRoof = PRESETS.find(({ coords }) => coords[0] === lon && coords[1] === lat)?.usualRoof
+  const result = buildGeoScenery(scene, { size, elevationAt, usualRoof })
 
   say('Growing streets and houses', 0.65)
   const { grown, problems } = await growScenery(result.scenery, { memory, signal, timeout: 120_000 })
@@ -276,6 +286,10 @@ async function renderScene(
   say('Drawing 3D scene', 0.85)
   const ids = new Set(grown.plots.map((p) => p.id))
   await stage.set(grown, ids, signal)
+  if (signal.aborted) return
+  // Only now: who stops it before keeps the place that is on the stage, with its facts and downloads.
+  current = { label, sources, scene, result, elevationAt, size, usualRoof }
+  tell(current)
   say('')
 }
 
@@ -301,6 +315,47 @@ async function loadPlace(query: string, explicitCoords?: GeoLonLat, explicitSize
     const scene = parseOverpass(osmJson, { origin })
     const sources = ['OSM Overpass', ...(dem ? ['Terrarium DEM'] : [])]
     await renderScene(label, scene, sources, size, dem?.elevationAt, signal)
+  } catch (err) {
+    if (work !== own) return
+    say(signal.aborted ? 'Stopped.' : err instanceof Error ? err.message : String(err))
+  }
+}
+
+/** The measured roofs of NRW for the place on the stage. A tile has 16 to 67 MB, so only when somebody asks. */
+async function loadMeasured(): Promise<void> {
+  if (!stage || !current) return
+  work?.abort()
+  const own = (work = new AbortController())
+  const { signal } = own
+  const { scene, label, sources, elevationAt, size } = current
+  try {
+    // A place at the edge of a tile has houses on the next one. The tiles lie along the UTM grid, the square does not.
+    const utm = [-size / 2, size / 2].flatMap((x) =>
+      [-size / 2, size / 2].map((y) => wgs84ToUtm(localToWgs84([x, y], scene.origin), 32)),
+    )
+    const ends = (values: number[]) => [Math.min(...values), Math.max(...values)]
+    const urls = new Set(
+      ends(utm.map((p) => p.easting)).flatMap((e) =>
+        ends(utm.map((p) => p.northing)).flatMap((n) => lod2TileFor(utmToWgs84(e, n, 32), 'nrw').request?.url ?? []),
+      ),
+    )
+    const measured: GeoScene[] = []
+    let n = 0
+    for (const url of urls) {
+      say(`Fetching measured roofs, file ${++n} of ${urls.size}`, 0.1 + (0.35 * n) / urls.size)
+      const res = await fetch(url, { signal })
+      // Beyond the border there is no tile.
+      if (res.status === 404) continue
+      if (!res.ok) throw new Error(`NRW's server returned HTTP ${res.status}`)
+      const text = await res.text()
+      if (signal.aborted) return
+      measured.push(cropGeoScene(parseLod2(text, { origin: scene.origin }), { radius: size / 2 + 25 }))
+    }
+    // All tiles at once: merged one after the other, neighbors across the edge would be taken for the same house.
+    const buildings = measured.flatMap((m) => m.buildings)
+    if (!buildings.length) throw new Error('NRW has no measured roofs here')
+    const merged = mergeGeoScenes(scene, { ...measured[0]!, buildings })
+    await renderScene(label, merged, [...sources, 'NRW LoD2 (measured)'], size, elevationAt, signal)
   } catch (err) {
     if (work !== own) return
     say(signal.aborted ? 'Stopped.' : err instanceof Error ? err.message : String(err))
@@ -385,6 +440,7 @@ at('ask').addEventListener('submit', (e) => {
 })
 
 stop.addEventListener('click', () => work?.abort())
+lod2Load.addEventListener('click', () => void loadMeasured())
 at('upload').addEventListener('click', () => fileInput.click())
 fileInput.addEventListener('change', () => {
   const file = fileInput.files?.[0]
@@ -446,7 +502,7 @@ at('center-house').addEventListener('click', () => {
       bestIdx = i
     }
   }
-  const single = importSingleHouse(current.scene, bestIdx)
+  const single = importSingleHouse(current.scene, bestIdx, { usualRoof: current.usualRoof })
   if (!single) return
   const slug = nameOf(single.name)
   downloadText(`${slug}.house.json`, `${JSON.stringify(single.house, null, 2)}\n`)

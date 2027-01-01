@@ -5,7 +5,7 @@
     <!-- Strictly scoped to public geo endpoints (Nominatim, Overpass, AWS Terrarium). No API keys are used here. -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://s3.amazonaws.com blob: data:; connect-src https://nominatim.openstreetmap.org https://overpass-api.de https://overpass.kumi.systems https://maps.mail.ru https://s3.amazonaws.com; base-uri 'none'; form-action 'none'"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://s3.amazonaws.com blob: data:; connect-src https://nominatim.openstreetmap.org https://www.opengeodata.nrw.de https://overpass-api.de https://overpass.kumi.systems https://maps.mail.ru https://s3.amazonaws.com; base-uri 'none'; form-action 'none'"
     />
     <meta name="referrer" content="no-referrer" />
     <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
@@ -43,6 +43,7 @@
             <button type="button" id="scenery">Scenery, YAML</button>
             <button type="button" id="scene-json">GeoScene, JSON</button>
             <button type="button" id="center-house">Center house, JSON</button>
+            <button id="lod2-load" type="button" hidden>Measured roofs</button>
             <a id="lod2-link" hidden target="_blank" rel="noopener">LoD2 tile</a>
           </p>
         </div>
