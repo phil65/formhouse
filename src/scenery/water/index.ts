@@ -17,7 +17,7 @@ import { SIDES, type WaterKind, type Wished } from './words.js'
 /** The water of a place, as its layout knows it. */
 export interface Basin {
   /** Ways with no room to land a bridge on both sides of a canal. */
-  badCrossings?: string[]
+  badCrossings?: { id: string; other: string }[]
   waters: Omit<Water, 'surface'>[]
   /** The ways as they are with it, and what goes on over it. */
   ways: Way[]

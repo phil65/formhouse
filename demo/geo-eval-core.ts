@@ -245,11 +245,15 @@ export function computeMetrics(
   const half = place.size / 2
   const layout = result.scenery.layout as Drawn
 
-  const inBoundsBldgs = scene.buildings.filter(
-    (b) => b.footprint.length >= 3 && insideHalf(ringCentroid(b.footprint), half),
-  )
+  const inBoundsBldgs = scene.buildings.filter((_, i) => result.buildings[i]!.touches)
   const sourceBldgArea = inBoundsBldgs.reduce((s, b) => s + Math.abs(polygonArea(b.footprint)), 0)
-  const placedSourceIds = new Set(result.houses.filter((h) => h.plot).map((h) => h.sourceId))
+  const standing = new Set(grown?.houses.filter((h) => h.inPlot && !h.plain).map((h) => h.id))
+  const placedSourceIds = new Set(
+    result.buildings.flatMap((b) => {
+      const id = b.status === 'absorbed' ? b.hostId : b.id
+      return b.touches && b.status !== 'unplaced' && standing.has(id) ? [b.sourceId] : []
+    }),
+  )
   const placedBldgArea = inBoundsBldgs
     .filter((b) => placedSourceIds.has(b.id))
     .reduce((s, b) => s + Math.abs(polygonArea(b.footprint)), 0)
@@ -287,7 +291,7 @@ export function computeMetrics(
   const pct = (num: number, den: number) => (den > 1 ? Math.min(100, Math.round((num / den) * 100)) : 100)
   return {
     sourceBuildingsInBounds: inBoundsBldgs.length,
-    placedBuildings: result.stats.placedInScenery,
+    placedBuildings: placedSourceIds.size,
     buildingAreaRecallPct: pct(placedBldgArea, sourceBldgArea),
     sourceDrivableLenM: Math.round(sourceDrivableLenM),
     importedDrivableLenM: Math.round(importedDrivableLenM),

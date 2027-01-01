@@ -75,6 +75,8 @@ export class ModelError extends Error {
 }
 
 export interface Problem {
+  /** A machine-readable reason for a scenery fault. */
+  code?: string
   /** For a person or a model, with the thing it is about: `wall "south": thickness must be …`. */
   message: string
   /** An error: no house until it is fixed. A warning: it is shown, but looks wrong. */
@@ -95,6 +97,8 @@ export interface Problem {
 
 /** Something wrong with an object or a list in a house; where that is only matters when somebody asks. */
 export interface Fault {
+  code?: string
+  severity?: Problem['severity']
   message: string
   item: unknown
   /** The field of `item`, or the place in it. */
@@ -119,14 +123,15 @@ interface Place {
 export function problemsIn(house: unknown, faults: Fault[], severity: Problem['severity']): Problem[] {
   if (!faults.length) return []
   const places = placesIn(house)
-  return faults.map(({ message, item, key, kind, model, other, id: about }) => {
+  return faults.map(({ message, item, key, kind, model, other, id: about, code, severity: level }) => {
     const place = places.get(item)
     const path = place?.path ?? []
     const id = about ?? place?.id
     const there = key !== undefined && Object.hasOwn(item as object, key)
     return {
       message,
-      severity,
+      severity: level ?? severity,
+      ...(code && { code }),
       ...(kind && { kind }),
       ...(model && { model }),
       ...(id !== undefined && { id }),

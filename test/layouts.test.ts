@@ -690,6 +690,7 @@ test('a way with heights comes down to the water, or the check says where', asyn
   ] as const) {
     const [high] = checkScenery({ style, seed: 1, water, layout: { ...over([6, 6, 6, 6, 6]), ...more } })
     expect(high).toMatchObject({ severity: 'error', path: ['layout', 'ways', 0, 'levels'] })
+    expect(high).toMatchObject({ code: 'crossing-height', id: 'broad', other: name })
     expect(high!.message).toContain(`where it goes over "${name}"`)
     const given = { style, seed: 1, water, layout: { ...over([2, 2, 0, 0, 0]), ...more } }
     const { grown, problems } = await growScenery(given, only)

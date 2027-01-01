@@ -114,7 +114,7 @@ async function main(): Promise<void> {
     `\nRunning geo-eval on ${places.length} place(s)${baseline ? ` vs baseline ${baseline.commit} (${baseline.date})` : ''}:\n`,
   )
   console.log(
-    `${pad('Place', 28)} ${pad('Bldg %', 14)} ${pad('Road %', 14)} ${pad('Park %', 13)} ${pad('Rail %', 11)} ${pad('POI', 5)} ${pad('Tree', 5)} ${pad('Err', 5)} ms`,
+    `${pad('Place', 28)} ${pad('Grown', 10)} ${pad('Area %', 14)} ${pad('Road %', 14)} ${pad('Park %', 13)} ${pad('Rail %', 11)} ${pad('POI', 5)} ${pad('Tree', 5)} ${pad('Err', 5)} ms`,
   )
   console.log('-'.repeat(104))
 
@@ -146,7 +146,7 @@ async function main(): Promise<void> {
         metrics.railRecallPct !== null ? `${metrics.railRecallPct}%${delta ? fmtDelta(delta.railRecallPct) : ''}` : '—'
       const mark = delta?.hasRegression ? ' !' : ''
       console.log(
-        `${pad(place.id, 28)} ${pad(bldg, 14)} ${pad(road, 14)} ${pad(park, 13)} ${pad(rail, 11)} ${pad(String(metrics.placedThings), 5)} ${pad(String(metrics.placedTrees), 5)} ${pad(String(errs), 5)} ${metrics.elapsedMs}${mark}`,
+        `${pad(place.id, 28)} ${pad(metrics.placedBuildings + '/' + metrics.sourceBuildingsInBounds, 10)} ${pad(bldg, 14)} ${pad(road, 14)} ${pad(park, 13)} ${pad(rail, 11)} ${pad(String(metrics.placedThings), 5)} ${pad(String(metrics.placedTrees), 5)} ${pad(String(errs), 5)} ${metrics.elapsedMs}${mark}`,
       )
     } catch (err) {
       failures++
@@ -156,6 +156,9 @@ async function main(): Promise<void> {
 
   const all = Object.values(results)
   if (all.length) {
+    const total = all.reduce((n, m) => n + m.sourceBuildingsInBounds, 0)
+    const grown = all.reduce((n, m) => n + m.placedBuildings, 0)
+    console.log(`Grown ${grown}/${total} (${((100 * grown) / total).toFixed(1)}%)`)
     const avg = (fn: (m: EvalMetrics) => number) => Math.round(all.reduce((s, m) => s + fn(m), 0) / all.length)
     console.log('-'.repeat(104))
     console.log(

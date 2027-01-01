@@ -30,6 +30,8 @@ import {
 } from './project.js'
 import { buildGeoShell, mergeAbsorbedBuilding, shellAbsorptionPlan } from './shell.js'
 import type {
+  BuildingOutcome,
+  DropReason,
   GeoImportResult,
   GeoOpen,
   GeoPoi,
@@ -1296,15 +1298,6 @@ function houseInPlot(house: House, shiftX: number, shiftY: number): House {
   }
 }
 
-type DropReason =
-  | 'on a street or square'
-  | 'on a railway'
-  | 'beyond the edge'
-  | 'no street beside it'
-  | 'overlaps another'
-  | 'could not be built'
-  | 'house limit'
-
 interface UnplacedBuilding {
   name?: string
   area: number
@@ -2099,7 +2092,14 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
     const [w, s, e, n] = pointsBounds(b.footprint)
     return e >= -half && w <= half && n >= -half && s <= half
   }
-  const rawActiveBuildings = options.includeOutsideHouses ? scene.buildings : scene.buildings.filter(inArea)
+  const square: P2[] = [
+    [-half, -half],
+    [half, -half],
+    [half, half],
+    [-half, half],
+  ]
+  const active = scene.buildings.flatMap((b, i) => (options.includeOutsideHouses || inArea(b) ? [i] : []))
+  const rawActiveBuildings = active.map((i) => scene.buildings[i]!)
   const allFootprints = rawActiveBuildings.map((b) => cleanPolygon(b.footprint, 0.25, 0.04))
 
   // Land elevation in the raw scene frame so rail viaduct checks (> 4 m above land) stay invariant to any vertical shift.
@@ -2275,7 +2275,7 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
   // Only commit absorption once the merged shell actually succeeds; otherwise build host and candidates separately.
   const absorptionPlan = shellAbsorptionPlan(activeBuildings, options)
   const prebuiltShells = new Map<number, ImportedHouse>()
-  const absorbed = new Set<number>()
+  const absorbed = new Map<number, number>()
   for (const [hostIdx, candIdxs] of absorptionPlan) {
     // Rebase absorbed parts only between source-provided grounds (e.g. LoD2), not relief grounds sampled above.
     const rawHost = waysFlattened ? { ...rawActiveBuildings[hostIdx]!, ground: 0 } : rawActiveBuildings[hostIdx]!
@@ -2288,19 +2288,17 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
     const builtShell = buildGeoShell(mergedHost, { index: hostIdx, ways: orientWays, options })
     if (builtShell) {
       prebuiltShells.set(hostIdx, builtShell)
-      for (const c of candIdxs) absorbed.add(c)
+      for (const c of candIdxs) absorbed.set(c, hostIdx)
     }
   }
   const effectiveFootprints = allFootprints.map((fp, idx) => (absorbed.has(idx) ? [] : fp))
 
   const houses: ImportedHouse[] = []
-  const houseMeta = new Map<ImportedHouse, { explicitName?: string; area: number; inSquare: boolean }>()
-  const unplaced: UnplacedBuilding[] = []
-  let skippedBuildings = scene.buildings.length - activeBuildings.length
+  const converted = new Map<number, ImportedHouse>()
+  const reasons = new Map<ImportedHouse, DropReason>()
   for (let i = 0; i < activeBuildings.length; i++) {
     if (absorbed.has(i)) continue
     const raw = activeBuildings[i]!
-    const inSquare = touchesSquare(raw)
     const built =
       prebuiltShells.get(i) ??
       buildGeoHouse(raw, {
@@ -2309,26 +2307,8 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
         ways: orientWays,
         options,
       })
-    const ring = effectiveFootprints[i]!
-    const rawArea =
-      ring.length >= 3 ? Math.abs(area(ring)) : raw.footprint.length >= 3 ? Math.abs(area(raw.footprint)) : 0
-    if (!built) {
-      skippedBuildings++
-      if (inSquare) {
-        const explicitName = raw.name?.trim() || undefined
-        unplaced.push({
-          ...(explicitName ? { name: explicitName } : {}),
-          area: rawArea,
-          reason: 'could not be built',
-        })
-      }
-      continue
-    }
-    houseMeta.set(built, {
-      explicitName: raw.name?.trim() || undefined,
-      area: rawArea || 4 * built.half[0] * built.half[1],
-      inSquare,
-    })
+    if (!built) continue
+    converted.set(i, built)
     houses.push(built)
   }
 
@@ -2408,18 +2388,16 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
 
   const graded = isGraded(ways)
   const hasLevels = ways.some((w) => w.levels)
-  const noteUnplaced = (imported: ImportedHouse, reason: DropReason) => {
-    const meta = houseMeta.get(imported)
-    if (meta && !meta.inSquare) return
-    unplaced.push({
-      ...(meta?.explicitName ? { name: meta.explicitName } : {}),
-      area: meta?.area ?? 4 * imported.half[0] * imported.half[1],
-      reason,
-    })
-  }
-  for (const imported of houses) {
+  // Give even a skipped source its name, so a change in what fits cannot rename a neighbour.
+  const ids = new Set(usedIds)
+  const sources = scene.buildings.map(({ id, footprint }, i) => ({
+    sourceId: id,
+    id: makeUniqueId(`bldg-${slugId(id, `house-${i + 1}`)}`, ids, 'bldg'),
+    touches: footprint.length >= 3 && polygonsOverlap(square, footprint),
+  }))
+  for (const [i, imported] of converted) {
     if (plots.length >= maxHouses) {
-      noteUnplaced(imported, 'house limit')
+      reasons.set(imported, 'house limit')
       continue
     }
     const attached = attachPlotToStreet(
@@ -2435,11 +2413,12 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
       plots,
     )
     if (!attached.ok) {
-      noteUnplaced(imported, attached.reason)
+      reasons.set(imported, attached.reason)
       continue
     }
 
-    const plotId = makeUniqueId(`bldg-${imported.id}`, usedIds, 'bldg')
+    const plotId = sources[active[i]!]!.id
+    usedIds.add(plotId)
     const plot: Plot = {
       id: plotId,
       at: attached.box.at,
@@ -2646,7 +2625,7 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
             for (const h of houses) {
               if (h.plot && orphaned.has(h.plot.id)) {
                 delete h.plot
-                noteUnplaced(h, 'no street beside it')
+                reasons.set(h, 'no street beside it')
               }
             }
             layout.plots = layout.plots.filter((plot) => !orphaned.has(plot.id))
@@ -2696,7 +2675,7 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
         if (h.plot && badPlotReasons.has(h.plot.id)) {
           const reason = badPlotReasons.get(h.plot.id)!
           delete h.plot
-          noteUnplaced(h, reason)
+          reasons.set(h, reason)
         }
       }
       layout.plots = layout.plots.filter((p) => !badPlotReasons.has(p.id))
@@ -2732,6 +2711,31 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
     if (!fixed) break
   }
 
+  const buildings: BuildingOutcome[] = sources.map((source) => ({
+    ...source,
+    status: 'unplaced',
+    reason: 'beyond the edge',
+    converted: false,
+  }))
+  for (const [i, index] of active.entries()) {
+    const source = sources[index]!
+    const host = absorbed.get(i)
+    const house = converted.get(i)
+    if (host !== undefined) buildings[index] = { ...source, status: 'absorbed', hostId: sources[active[host]!]!.id }
+    else if (house?.plot) buildings[index] = { ...source, status: 'placed' }
+    else
+      buildings[index] = {
+        ...source,
+        status: 'unplaced',
+        converted: !!house,
+        reason: house ? reasons.get(house)! : 'could not be built',
+      }
+  }
+  const unplaced = buildings.flatMap((one, i) => {
+    if (!one.touches || one.status !== 'unplaced') return []
+    const { name, footprint } = scene.buildings[i]!
+    return [{ name: name?.trim(), area: Math.abs(area(footprint)), reason: one.reason }]
+  })
   if (unplaced.length) warnings.push(formatUnplacedWarning(unplaced))
 
   // Avoid sprouting procedural farm fields around urban buildings or dense street networks.
@@ -2749,14 +2753,15 @@ export function buildGeoScenery(scene: GeoScene, options: ImportOptions = {}): G
   return {
     scenery,
     houses,
+    buildings,
     origin: resultOrigin,
     warnings,
     stats: {
-      sourceBuildings: scene.buildings.length,
+      sourceBuildings: buildings.length,
       importedHouses: houses.length,
-      placedInScenery: layout.plots?.length ?? 0,
-      skippedBuildings,
-      absorbedBuildings: absorbed.size,
+      placedInScenery: buildings.filter((b) => b.status === 'placed').length,
+      skippedBuildings: buildings.filter((b) => b.status === 'unplaced' && !b.converted).length,
+      absorbedBuildings: buildings.filter((b) => b.status === 'absorbed').length,
       sourceWays: scene.ways.length,
       importedWays: layout.ways.length,
       openSpaces: open.length,

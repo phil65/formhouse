@@ -263,7 +263,28 @@ export interface GeoImportStats {
   placedTrees: number
 }
 
+export type DropReason =
+  | 'on a street or square'
+  | 'on a railway'
+  | 'beyond the edge'
+  | 'no street beside it'
+  | 'overlaps another'
+  | 'could not be built'
+  | 'house limit'
+
+/** One per source, in input order. The id is reserved even when no plot could be made. */
+export type BuildingOutcome = {
+  sourceId: string
+  id: string
+  touches: boolean
+} & (
+  | { status: 'placed' }
+  | { status: 'absorbed'; hostId: string }
+  | { status: 'unplaced'; reason: DropReason; converted: boolean }
+)
+
 export interface GeoImportResult {
+  buildings: BuildingOutcome[]
   /** Validated formhouse Scenery ready for checkScenery / growScenery. */
   scenery: Scenery
   /** All converted houses (including any that fell outside the scenery plot cap or overlapped). */

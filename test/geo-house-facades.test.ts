@@ -1829,6 +1829,7 @@ describe('Stage 3: shell buildings for non-storeyed multi-part structures', () =
       },
       { openings: false },
     )
+    expect(res.buildings[0]).toMatchObject({ sourceId: 'inner', status: 'absorbed', hostId: res.buildings[1]!.id })
     expect(res.stats.absorbedBuildings).toBe(1)
     expect(res.stats.importedHouses + res.stats.skippedBuildings + res.stats.absorbedBuildings).toBe(
       res.stats.sourceBuildings,

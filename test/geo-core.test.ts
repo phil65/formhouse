@@ -1978,6 +1978,12 @@ describe('geo core regression tests', () => {
     expect(checkScenery(res.scenery)).toEqual([])
     expect(res.stats.placedInScenery).toBe(1)
 
+    expect(res.buildings.map((b) => [b.sourceId, b.status, b.touches])).toEqual([
+      ['good-house', 'placed', true],
+      ['bad-named', 'unplaced', true],
+      ['bad-unnamed', 'unplaced', true],
+    ])
+    expect(res.buildings[0]!.id).toBe(res.houses[0]!.plot!.id)
     const dropWarning = res.warnings.find((w) => w.startsWith('Did not place'))
     expect(dropWarning).toBeDefined()
     expect(dropWarning).toContain('2 buildings')
@@ -2461,4 +2467,45 @@ describe('geo core regression tests', () => {
     b2.dispose()
     fresh2.dispose()
   })
+})
+
+test('building outcomes include crossings without a corner inside and reserve skipped ids', () => {
+  const scene: GeoScene = {
+    origin: ORIGIN,
+    ways: [],
+    open: [],
+    buildings: [
+      {
+        id: 'North/East',
+        footprint: [
+          [45, 65],
+          [65, 45],
+          [70, 50],
+          [50, 70],
+        ],
+      },
+      {
+        id: 'North East',
+        footprint: [
+          [-60, 20],
+          [60, 20],
+          [60, 25],
+          [-60, 25],
+        ],
+      },
+      {
+        id: 'far',
+        footprint: [
+          [200, 200],
+          [220, 200],
+          [220, 220],
+          [200, 220],
+        ],
+      },
+    ],
+  }
+  const { buildings } = buildGeoScenery(scene, { size: 100 })
+  expect(buildings.map((b) => b.touches)).toEqual([false, true, false])
+  expect(buildings.map((b) => b.id)).toEqual(['bldg-north-east', 'bldg-north-east-2', 'bldg-far'])
+  expect(buildings[2]).toMatchObject({ status: 'unplaced', reason: 'beyond the edge', converted: false })
 })
