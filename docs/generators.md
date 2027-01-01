@@ -22,7 +22,7 @@ and so all of them look planned. The other orders give other kinds of places:
 | First | What it gives | Where to read | Here |
 | --- | --- | --- | --- |
 | Streets | planned towns, suburbs | "Procedural Modeling of Cities" (Parish and Müller, 2001) | all [layouts](layouts.md) |
-| Houses | a medina, a mountain village: the lanes are what is left between the houses | the "beady ring" in "The Social Logic of Space" (Hillier and Hanson, 1984): each house brings a piece of open ground, which joins that of the others | being tried as a layout `medina` |
+| Houses | a medina, a mountain village: the lanes are what is left between the houses | the "beady ring" in "The Social Logic of Space" (Hillier and Hanson, 1984): each house brings a piece of open ground, which joins that of the others | built as a trial: [`medina`](layouts.md#the-medina) |
 | Houses and ways in turns | a hamlet in the hills: a house looks for a good spot, the way there is made, the next house uses it | ["Procedural Generation of Villages on Arbitrary Terrains"](https://inria.hal.science/hal-00694525v1) (Emilien and others, 2012) | idea, see below |
 | Quarters | a walled town: cells first, then walls, gates and main roads, small streets where a cell is cut up | [TownGeneratorOS](https://github.com/watabou/TownGeneratorOS) (Watabou) | idea |
 | Squares and lines of sight | a baroque city: churches and squares first, straight avenues from one to the next | Rome under Sixtus V | idea |

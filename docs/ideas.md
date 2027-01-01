@@ -12,6 +12,15 @@ Other ways to generate places, rooms and trees (simulated settlers, rewrite rule
 How places, houses, rooms and furniture fit together, and what comes next there: [levels.md](levels.md).
 Papers, and what could be taken from each: [reading.md](reading.md).
 
+## What comes first
+
+The order of 2026-12-31, the most useful first. Small faults are [issues](https://github.com/phil65/formhouse/issues) and don't stand here.
+
+1. **[Ambient occlusion](forgeax.md#2-ambient-occlusion)**: things stop floating, in every picture. The design is there, what it costs is not measured.
+2. **[Dormers](pascal.md#9-shapes-and-roofs)**: the largest gain for how a house looks from outside.
+
+Two more stood here and are built: groups of furniture as [suites](rooms.md#furniture-suites), and [lit windows in the evening](scenery.md#windows-in-the-evening) in a whole place.
+
 ## Real-world neighborhoods, commercial archetypes and brands (2026-12-31)
 
 With `formhouse/geo` importing real buildings, streets, transit stops, rail tracks and street trees from OSM, Overture
@@ -81,47 +90,11 @@ would hand in `decide`, asked once before the import; without it nothing changes
 
 ## Things that are meant to be that way (2026-12-28)
 
-A house that someone built with care still has warnings, and they are about things that are meant to be that way. Since
-0.6.1 plants in each other, flights of stairs and what stands in the opening of the stairs no longer count. What is left
-in a large house is of these kinds:
+A house that someone built with care still has warnings, and they are about things that are meant to be that way. The warnings are help for the agent, not a list for the person to clear. There is no list of accepted ones on a thing: such a list
+says nothing about the thing, and the next change brings the warning back under another name. Instead the house says what a thing is, and the checks follow from that. Built are `solid: false`, `as` and `group` ([README](../README.md#what-is-wrong-and-where),
+`src/house/meant.ts`, for the agent `guide("meant")`).
 
-- a flat `stairs` object that is only there to cut an opening into the ceiling (a void over a room): doors "blocked" by
-  it, a flight that is "too low";
-- parts of a hand-built staircase (`custom`): outside every room, over the opening, in a wall;
-- plants built as `custom` that stand in a bush;
-- roof beams, a railing, the cable of a lamp that hangs from a high ceiling, a shutter in front of a glass door;
-- something that is built a few centimetres into a wall on purpose.
-
-Decided so far: the warnings are help for the agent, not a list for the person to clear, and the prompt says they are
-only hints. No list of accepted warnings on a thing: such a list says nothing about the thing, and
-the next change brings the warning back under another name. False alarms are fixed where they come from.
-
-The idea: the house says what a thing is, and the checks follow from that. Two of its three parts are built
-([README](../README.md#what-is-wrong-and-where), `src/house/meant.ts`):
-
-- **Takes no room** is `solid: false` on an object, for what is in nobody's way: a void, a cable, a beam under the roof,
-  decoration. Nothing is checked against it, doors open through it and ways lead through it. Of the thing itself only where it
-  is: in a room of its floor, or outside on the plot. Nobody climbs it (`isFlight`): flat stairs that take no room open the
-  floor above and are no way up, for routes, walks, moves and the checks of the building, nor is a beam that reaches the
-  ceiling. The camera of a film goes through it, but a look ends at it as at anything large. `solid` because that is the word
-  for what nothing bumps into; `room: false` would read as "in no room", and a place has a `room` already.
-- **Behaves like** is `as`, which a `custom` piece had already for the name, the power and the use of a catalog type. It takes
-  the type's rules of placing now, too: a plant of one's own with `as: "bush"` stands in a hedge, a staircase of one's own with
-  `as: "stairs"` over the stairs from below as the next flight does, with a floor before its first step. No second field: what
-  is called a bush and counted as one behaves as one. So the two are not one field (`like: "nothing"`): what takes no room is
-  still something, as the flat `stairs` of a void are.
-- **An opening in a floor**: a field of its own instead of the trick with the stairs, for a void, a gallery, a shaft.
-  `stairOpenings` then is one source of openings among two. Not built.
-
-The helper reads about them in `guide("meant")`. The prompt has no room for the line of one more guide, so the notes after a
-change name it, once in a chat, when one of them is about a piece of one's own or about stairs as low as a void. Of two things
-in each other either may be the one, so such a note names both (`other`). The guide says
-what each is for, and that a real mistake is fixed and not said away. Each of them takes notes about the thing away and adds
-none to it; a thing in a wall, a thing in no room and a thing in one that is not of its building stay warnings
-(`test/meant.test.ts`). One note follows from what a thing says: a storey whose only stairs take no room is told that no stairs
-lead to it. And what a thing says is said of that thing: with another `type`, another file in `from` or another kept piece in
-its place, `as` and `solid` go unless the same change says them (`applyOps`, as `basisOf` has it for changes by hand). Its
-`group` stays, since it is where it was.
+**Not built: an opening in a floor** as a field of its own instead of the trick with flat stairs, for a void, a gallery, a shaft. `stairOpenings` then is one source of openings among two.
 
 Open:
 
@@ -145,22 +118,8 @@ Open:
 
 ## The helper's guides on demand, as skills (2026-12-28)
 
-Built: the prompt has the plan of the house in short (`src/agent/plan.ts`), and what only rare wishes need is a guide that
-the helper reads with `guide(name)` in a program (`topics` in `src/agent/guides.ts`). The usual wish still needs no
-lookup: the prompt keeps placing, the building, the catalog and the design of pieces in full, and of each guide one line,
-with the call for the simple case where there is one. `skills()` gives the guides as data in the form of
-[Agent Skills](https://agentskills.io).
-
-| characters, with papers (`documents: true`) | before | now |
-| --- | --- | --- |
-| whole prompt, example house | 26,649 | 22,399 |
-| the plan, example house | 8,808 | 7,139 |
-| the plan, with 300 more things in the garden | 23,678 | 7,365 |
-| the plan, with 450 more things that all have a name, and 90 cables | 57,091 | 16,942 |
-
-A plan of up to 12,000 characters has every thing with its place. A longer one has the things as ids by type in each room,
-and over 25,000 characters what is outside and the cables are mostly counted: a wish then takes a look into the house in
-the same program, no call of its own.
+Built (`src/agent/guides.ts`, and in the README under the tools of an agent): the prompt has the plan of the house in short, and what only rare wishes need is a guide that the helper reads with `guide(name)`. That took the prompt of the example house from 26,649 to
+22,399 characters, and that of one with 450 more things from 57,091 to 16,942 for the plan alone.
 
 Open:
 
@@ -225,7 +184,6 @@ And for a scenery on a stage, which is next there:
 `growInsides` divides and furnishes a house ([scenery.md](scenery.md#inside-the-houses)). What comes after that:
 
 - **A hall with something in it**: a room `hall` with coats, a bench and a mirror; shelves for the storeroom, chests for the attic.
-- **Kitchen and bath as pieces**: units, a stove, a tub that a look can replace, as it does all other furniture. Today a gnome has a fridge.
 - **What the style knows of its rooms**: floors and walls by the kind of room; a hint such as `inside: { stairs: 'back' }` where the common way isn't good enough. Wishes
   for the rooms are [built](house.md#wishes-for-the-rooms), but the style doesn't hear them: it makes the house no larger.
 - **Towers and wings**: spiral stairs up a tower, a wing divided as well.
@@ -295,19 +253,14 @@ Order: a flat village first, with the style, the surfaces and the trees. Ground 
 
 ## Helpers that several programs share (2026-12-29)
 
-An agent that builds something large writes functions (`stand(length, rows)`, `goal(at)`) and has to send them again with every program, and the whole
-program once more when one line of it failed. The idea: helpers that stay for a conversation, defined once and called by its later programs. To be decided:
-how they are shown to the agent again, what a program in the history means whose helpers have changed since, and that they never get into the house file.
+An agent that builds something large writes functions (`stand(length, rows)`, `goal(at)`) and had to send them again with every program. A store of helpers that stays for a conversation was **decided against** (owner, 2026-12-30): what belongs together is one program that stays in the
+house, a [build](builds.md). Files of pieces have the common helpers (`group`, `box`, `arc`, `offset`). Open: [builds that share functions through a file](builds.md#later).
 
 ## Things that are one building (2026-12-29)
 
-The stands, the roof and the pylons of a stadium are things of their own that touch and stand in each other: 53 warnings at once, all of them meant to be.
-Built ([README](../README.md#what-is-wrong-and-where)): things say that they belong together with a common `group`, any name. Their parts may touch and stand in each other
-without a warning; against everything else they are checked as before: walls, doors, things of no group or of another one. A name rather than a thing they are part of: none of
-the three is the stadium, and one that goes leaves the others as they are. It goes further than "behaves like" [above](#things-that-are-meant-to-be-that-way-2026-12-28),
-which is about one thing at a time.
+The stands, the roof and the pylons of a stadium touch and stand in each other. Things say that they belong together with a common `group` ([README](../README.md#what-is-wrong-and-where)), and what one program has made is a [build](builds.md) that moves as one.
 
-Open: that they can be moved, hidden and counted as one. A program finds them with `house.objects.filter((o) => o.group === "stadium")`, but no edit, view or tool takes a
+Open: that things with a common `group` can be moved, hidden and counted as one. A program finds them with `house.objects.filter((o) => o.group === "stadium")`, but no edit, view or tool takes a
 group in the place of an id, and `quantities` counts each part by itself. A door of one part that opens against another part is still told (`swing.ts`).
 
 ## One tool for the library, as programs (2026-12-29)
@@ -385,7 +338,7 @@ wardrobe, dresser and nightstands: a bed is mostly blanket. So the stock grows b
 
 - **What a set costs**: a piece is 40 to 125 lines and one to three rounds of looking; ten pieces with all comparisons took two agents about 440,000 tokens.
 - **Next for this one**: bench, shelf, table lamp. **Other sets** include art deco and industrial.
-- **Kitchen and bath** are still types with a look of their own, which no set reaches.
+- **Kitchen and bath** are pieces since, which a look [can replace](rooms.md); this set has none of its own for them yet.
 - **Not there yet**: a set that comes along by its name (`look: "midcentury"`); today a host has its files.
 - **Since the files have [roles and tags](programs.md#what-a-file-says-about-itself)** a set could be put together: a look whose `kinds` are the best of the stock for each role and a few tags, written into the file once.
   The lists of types in `house/eyes.ts`, `place.ts` and `snap.ts` (seats, tables, tops) miss pieces from files, which are all `custom`: roles could take their place.
@@ -513,7 +466,7 @@ The owner's aim behind all this: **an agent says what makes something good, and 
 | Part | Question | By | Is there |
 | --- | --- | --- | --- |
 | Make | what could it be? | a seed and options | yes, on every level |
-| Check | does it hold? | code, free | mostly: `checkHouse`, `quantities`, `freeFloor` (trial); short names are missing |
+| Check | does it hold? | code, free | mostly: `checkHouse`, `quantities`, `freeFloor`; short names are missing |
 | Judge | does it feel right? | a small model, about a text or a picture | a function of the host; a picture for a script is missing |
 
 ```ts
@@ -530,8 +483,8 @@ const best = await bestOf({
 - **What it finds is written down** as a seed and options. Nothing is asked while something is drawn, and formhouse asks nobody: `look` belongs to the host.
 - **A test of ours is the same with fixed tasks**: ten of them ("a tea room by the sea"), solved by an agent with the old and the new version, mistakes counted by code, ten pairs picked blind by a person. That took a minute a round.
 - **Not known: whether a small model tells a good picture from a bad one.** A [first look](weights.md#a-first-look-at-many-seeds) had the levels close together. If it can't, `check` still holds and `look` only sorts roughly.
-- **First step**: one case from end to end, outside the package. 30 old towns, the broken ones dropped by code, the others judged by picture, three shown; does a person take those rather than three by chance? `bestOfMany` ([pull request 94](https://github.com/phil65/formhouse/pull/94)) is the
-  search.
+- **First step**: one case from end to end, outside the package. 30 old towns, the broken ones dropped by code, the others judged by picture, three shown; does a person take those rather than three by chance? The search is
+  [a few lines in the program itself](#make-many-show-the-best-2026-12-30).
 
 ## Building in larger steps (2026-12-30)
 
@@ -547,7 +500,7 @@ The most useful first; the names are drafts:
    before it counts; places that keep a door or drawer from opening come last. Tried on some 60 grown homes of 9 styles: valid houses, or refused with a reason (round towers with one small room, a house that ends in a parapet). Open: only on top, never in between; the front of a house in one piece from the
    ground (`log`, `harbour`) stays as high as it was, which is told; balconies are not covered.
 5. **Windows in a row**: `windows("south", {count: 4})`, even, and above those of the storey below.
-6. **A group of furniture**: a dining place for six, a corner to read in; less than a room, placed as one.
+6. **A group of furniture**: a dining place for six, a corner to read in; less than a room, placed as one. See [the next section](#groups-of-furniture-2026-12-31).
 
 **Rules for all of them**
 
@@ -568,6 +521,11 @@ All houses had the rooms that were asked for and no findings of the building che
 One run each, one simple house with right angles, no pictures, no rooms that furnish themselves: a direction, no measurement.
 
 **A corner**: built 2026-12-30. For a small bath three of four agents wanted a corner of the bedroom, not a strip across it, so that bed and window stay; one put it together from `split`, `split` and `join`. `split("bedroom", {side: "south-west", size: [2.2, 1.7]})` is that in one step.
+
+## Groups of furniture (2026-12-31)
+
+**Built** as [furniture suites](rooms.md#furniture-suites): a group is a small program file, placed by what places the furniture of rooms (`src/props/furnish.ts`), and the rooms that come along use the same files. What a first try had shown ([pull request 136](https://github.com/phil65/formhouse/pull/136), closed):
+ordinary things with ids are the right result, but a second way of placing them puts things into each other, and with a fixed list in the package nobody can bring a group of one's own.
 
 ## Shell first, or free? (2026-12-30)
 
@@ -613,18 +571,14 @@ of piece or material, multiplied by what [`quantities`](quantities.md) counts, w
 
 ## A catalogue rebuilt from open models (2026-12-30)
 
-A finished 3D model (`.glb`) has the exact shape of a piece, but no parts, colors or sizes to change. An agent rebuilds it as a program (`*.prop.ts`), with
-sliders for width and color, and files of some kilobytes instead of megabytes. Two experiments come first, as pull requests: the model in the house as it is,
-and the way to a program.
+A finished 3D model (`.glb`) has the exact shape of a piece, but no parts, colors or sizes to change. Both ways to use one are built: [the model in the house as it is](models.md), and [a program made of it](from-models.md) (`*.prop.ts`), with sliders for width and color, and files of
+some kilobytes instead of megabytes. `scripts/from-glb.ts` does most of the second without an agent. What is not there is the catalogue:
 
-- **The loop**: look at the original and the rebuilt piece from the same sides; measure its parts and how well simple shapes fit; compare in numbers
-  (distance of the surfaces in mm, overlap of the outlines). So an agent sees whether a round made it better, and when to stop.
 - **From where**: [Amazon Berkeley Objects](https://amazon-berkeley-objects.s3.amazonaws.com/index.html) has more than 7,900 products with 3D models under CC BY 4.0,
   with type, color, material and dimensions. Each piece from there needs its credit: in the `meta` of its file, and in a list that comes with the package.
   To look at before anything is published: whether brand names of the data should be left out.
 - **Not from shops**: their models and names aren't ours to pass on. A person's own model of what they own goes the same way, for their house alone.
-- **Steps**: (1) a shelf, two chairs and a sofa; (2) some 20 pieces of the set, of the kinds the catalog is weak in, with what they cost in tokens and rounds;
-  (3) a few hundred, if (2) is good and somebody has looked at the pictures. In between a check for pieces that are nearly the same: one program with
+- **Steps**: some 20 pieces of the kinds the catalog is weak in, then a few hundred, if those are good and somebody has looked at the pictures. In between a check for pieces that are nearly the same: one program with
   sliders is better than ten chairs.
 - **Open**: where they live (a package of its own rather than this one, for its size), and how a person finds a piece among hundreds (pictures, search by kind and size).
 

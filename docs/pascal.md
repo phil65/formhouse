@@ -1,6 +1,6 @@
 # What to take from Pascal Editor
 
-Talked through with the owner on 2026-12-30; 1 to 4, 6 and the repairs are built, 5 and 8 are not. [Pascal Editor](https://github.com/pascalorg/editor) is an open-source 3D building editor (TypeScript,
+Talked through with the owner on 2026-12-30; 1 to 6, 8, the first round of 9 and the repairs are built. [Pascal Editor](https://github.com/pascalorg/editor) is an open-source 3D building editor (TypeScript,
 three.js, MIT) that agents operate over MCP. Read at commit `db211a2a7d4bb5740cbec634e70ff523ad3922c8`; paths under "There" are in that repository. Only
 read: nothing of it was run, and no finished houses were compared. We take ideas and write our own code; copied code would need its copyright notice.
 
@@ -20,9 +20,7 @@ file as the result stay.
 | 8 | [Places on own pieces](#8-places-on-own-pieces) | large | medium |
 | 9 | [Shapes and roofs](#9-shapes-and-roofs): the first round is built | medium | medium |
 
-**Built:** 1 to 4, 6 and the repairs [found on the way](#found-on-the-way-to-repair). They are answers to the agent and change nothing in the format.
-
-**Decided, and next:** 5 and 8.
+**Built:** all but 7, and of 9 the first round. **Left:** [dormers, curved walls and roofs at an angle](#9-shapes-and-roofs), and what is [smaller](#smaller-for-later).
 
 ## 1. Check the building
 
